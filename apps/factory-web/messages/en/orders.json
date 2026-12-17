@@ -599,7 +599,8 @@
     },
     "own": {
       "refused": "{words}"
-    }
+    },
+    "asksUnread": "We could not read the new lines this customer asked for."
   },
   "orderFacts": {
     "ref": {
@@ -715,7 +716,13 @@
     "gone_one": "{count} line you changed was removed meanwhile: your changes on it are dropped.",
     "gone_other": "{count} lines you changed were removed meanwhile: your changes on them are dropped.",
     "show": "Show",
-    "lineName": "line {seq} ({colour})"
+    "lineName": "line {seq} ({colour})",
+    "partly_one": "Saved. {count} thing did not go: {what}. Do it again on its own page.",
+    "partly_other": "Saved. {count} things did not go: {what}. Do them again on their own page.",
+    "left": {
+      "agreed": "line {seq}, the agreed price",
+      "own": "line {seq}, the customer’s own columns"
+    }
   },
   "lineMenu": {
     "options": "Options and artwork…",

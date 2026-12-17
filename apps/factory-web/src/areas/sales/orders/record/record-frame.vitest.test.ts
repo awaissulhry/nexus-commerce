@@ -570,7 +570,7 @@ describe('F-SA-262 — the order dock picks ONE conversation, the scope in the a
 
 // ---- F-OP-134 (N-5): the order page's acts live in one container hook per tab; the views draw what they return -------------------
 describe('F-OP-134 — one acts hook per tab, mounted by the container, never by a view', () => {
-  const HOOKS = ['use-band-acts', 'use-overview-acts', 'use-lines-acts', 'use-lines-draft' /* F-OL-03 */, 'use-production-acts', 'use-shipments-acts', 'use-money-acts'] as const
+  const HOOKS = ['use-band-acts', 'use-overview-acts', 'use-lines-acts', 'lines/use-office-lines' /* F-OL-03 */, 'lines/use-lines-reads' /* session 2 PR 4: the tab's own reads */, 'use-production-acts', 'use-shipments-acts', 'use-money-acts'] as const
   const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
   /** Every file in a `view/` folder under record/ (the views draw one model and fetch nothing). */
   const views = (dir: URL): string[] =>
@@ -599,9 +599,10 @@ describe('F-OP-134 — one acts hook per tab, mounted by the container, never by
     for (const call of ['changePromise(', 'markReady(', 'closeOrder(', 'copyAsQuote(', 'openPreview(', 'useAssignSupervisor(', 'useNoteDialog(']) expect(band, call).toContain(call)
     const lines = source('./use-lines-acts.ts')
     for (const call of ['applyAmendment(', 'closeLines(', 'reopenLines(', 'cancelOrder(', 'getCancelCheck(']) expect(lines, call).toContain(call)
-    // F-OL-03: the Lines tab's draft — its preview, its save, the ask and the words to the customer — is use-lines-draft's.
-    const draft = source('./use-lines-draft.ts')
-    for (const call of ['previewAmendment(', 'applyAmendment(', 'applyPricedChange(', 'askRevisedOrder(', 'listStylesForOrder(' /* owr-s2-f2b: the Add a line window's model list */]) expect(draft, call).toContain(call)
+    // F-OL-03: the Lines tab's draft — its preview, its save, the ask and the words to the customer — is use-office-lines's.
+    const draft = source('./lines/use-office-lines.ts')
+    for (const call of ['previewAmendment(', 'applyAmendment(', 'applyPricedChange(', 'askRevisedOrder(']) expect(draft, call).toContain(call)
+    expect(source('./lines/use-lines-reads.ts')).toContain('findCustomerStyles(api, ') // the product list of a new row: this customer's only
     // owr-s2-42 (pin moved; the S2 lead's review, prototype rec.js leSave): the words for the customer go with the ask only — the draft's
     // save posts no second message in the order's conversation any more.
     expect(draft).not.toContain('postPortalReplyKeyed(')
@@ -671,7 +672,7 @@ describe('F-OP-210 — the tabs and the in-page moves keep `thread=`', () => {
   })
   it('a door to Lines keeps the scope and every other term (no more `?tab=lines` alone); below 1280 px the full-width thread gives way', () => {
     const container = source('./OrderRecord.tsx')
-    expect(container).toContain("router.replace(tabAddress(pathname, window.location.search, 'lines', { narrow: narrowNow() }))")
+    expect(container).toContain('if (tab !== next) router.replace(tabAddress(pathname, window.location.search, next, { narrow: narrowNow() }))')
     expect(container).not.toContain('router.replace(`${pathname}?tab=lines`)')
     expect(tabAddress(BASE, '?tab=overview&thread=all&open=r1', 'lines')).toBe(`${BASE}?tab=lines&thread=all&open=r1`)
     expect(tabAddress(BASE, '?tab=overview&thread=all', 'lines', { narrow: true })).toBe(`${BASE}?tab=lines`)
@@ -881,14 +882,14 @@ describe('F-OP-129 — the order page at the end in the design screen: Review an
 
 // ---- F-OP-305 → F-OL-02 (Order LINES lane, 18-lead-settles F6): the Lines tab for a reader without orders.manage — no box, no Add a
 // style, no save bar; the production manager keeps the tab ⋯ with its own act (Make work orders…), never a held edit mode.
-describe('F-OL-02: Lines for the production manager (no orders.manage) — plain numbers, no Add a style, the tab ⋯ with Make work orders', () => {
-  it('drawn (en, it): no box, no Add a style, no "Amend order"; the ⋯ "More for the lines" is there', () => {
+describe('F-OL-02: Lines for the production manager (no orders.manage) — nothing to type, "Make work orders…" a button under the grid', () => {
+  it('drawn (en, it): no box, no Add a style, no "Amend order"; "Make work orders…" is there', () => {
     for (const locale of ['en', 'it'] as const) {
       const html = draw('manager-lines', locale)
       expect(textOf(html)).not.toContain(locale === 'en' ? 'Amend order' : 'Modifica ordine')
       expect(textOf(html)).not.toContain(locale === 'en' ? 'Add a line' : 'Aggiungi una riga') // owr-s2-f2b: the door's words
       expect(html).not.toMatch(/<input[^>]*aria-label="[^"]*, (?:size|taglia) /)
-      expect(html).toContain(locale === 'en' ? 'aria-label="More for the lines"' : 'aria-label="Altro per le righe"')
+      expect(textOf(html)).toContain(createTranslator(locale, messagesFor(locale, ['orders']).orders!)('bandMenu.makeWorkOrders'))
     }
   })
 })

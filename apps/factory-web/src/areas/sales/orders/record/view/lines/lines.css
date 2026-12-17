@@ -11,6 +11,30 @@
   min-width: 0;
 }
 
+/* ---- the sheet: edge to edge (the page's own gutter, 30 px from 720 px up); beside the open conversation only its start side is free; on
+   a phone the lines are cards, inside the gutter ---- */
+.fw-lt-sheet {
+  min-width: 0;
+  border-block: 1px solid var(--nds-border);
+  background: var(--nds-surface);
+}
+@media (min-width: 720px) {
+  .fw-lt-sheet {
+    margin-inline: calc(-1 * var(--nds-space-30));
+  }
+}
+@media (min-width: 1280px) {
+  .fw-rcf.has-thread:not(.is-hidden) .fw-lt-sheet {
+    margin-inline-end: 0;
+  }
+}
+@media (max-width: 719px) {
+  .fw-lt-sheet {
+    border: 0;
+    background: none;
+  }
+}
+
 /* ---- S1: the head (one row; wraps) ---- */
 .fw-lt-head {
   display: flex;

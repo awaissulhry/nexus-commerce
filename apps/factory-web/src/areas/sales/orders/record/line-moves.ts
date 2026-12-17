@@ -1,6 +1,7 @@
 import type { Order } from '../api'
-import { amendHeld, closableLines, closeLinesHeld, reopenHeld } from '../daily-model'
+import { cellFloorsOf, closableLines, closeLinesHeld, reopenHeld } from '../daily-model'
 import { isFinal, linePromisesAllowed, promiseHeld, splitHeld, splitLinesOf, type OrderAbilities, type Phrase } from '../model'
+import { takeOutWayOf } from './lines/office-model'
 import type { ProductionLine } from './overview/api'
 
 /**
@@ -10,13 +11,13 @@ import type { ProductionLine } from './overview/api'
  *   change   Options and artwork… · Ready-by date…
  *   pieces   Close with fewer pieces… / Reopen this line… · Move to a new order… · Make work orders…
  *   talk     Discuss this line
- *   danger   Remove line (into the draft: Put back undoes it)
+ *   danger   Remove line (typed as 0 pieces in the Lines tab, or the close window: takeOutWayOf)
  * Each opens TODAY's window with today's rules (only the reason became optional). Hidden by right (F6): the change and pieces acts need
  * orders.manage; Make work orders shows for who holds workorders.manage and stays held for Sales in words (held.noWorkOrders, F-OO-122);
  * Finance reads Discuss only; Read-only and Warehouse get no ⋯ at all. Held by the order's or the line's state, always with words.
  */
 
-export type LineMoveId = 'options' | 'readyBy' | 'close' | 'reopen' | 'split' | 'make' | 'discuss' | 'remove' | 'putBack'
+export type LineMoveId = 'options' | 'readyBy' | 'close' | 'reopen' | 'split' | 'make' | 'discuss' | 'remove'
 export type LineMoveGroup = 'change' | 'pieces' | 'talk' | 'danger'
 
 export interface LineMove {
@@ -54,8 +55,6 @@ export interface LineMovesInput {
   readonly lines: readonly ProductionLine[]
   /** The page has the order's conversation (Discuss). */
   readonly thread: boolean
-  /** The Lines table's draft of this row: removed (only Put back and Discuss), a new row (only Remove). Overview: none. */
-  readonly draft?: { readonly removed?: boolean; readonly isNew?: boolean }
   /** A save is running: every act but Discuss waits. */
   readonly busy?: boolean
 }
@@ -68,20 +67,6 @@ export function lineMovesOf(target: LineTarget, order: Order, can: OrderAbilitie
   const busy = input.busy ? said('held.busy') : null
   const moves: LineMove[] = []
   const push = (id: LineMoveId, group: LineMoveGroup, held: Phrase | null, lineIds: readonly string[] = target.lineIds, lineId: string = first) => moves.push({ id, group, lineIds, lineId, held: held ?? (id === 'discuss' ? null : busy) })
-  const discuss = () => {
-    if (input.thread) push('discuss', 'talk', null)
-  }
-  // A new row of the draft: only Remove (it is not on the order yet).
-  if (input.draft?.isNew) {
-    if (can.manage) push('remove', 'danger', null)
-    return moves
-  }
-  // A removed row of the draft: Put back first, then Discuss.
-  if (input.draft?.removed) {
-    if (can.manage) push('putBack', 'danger', null)
-    discuss()
-    return moves
-  }
   const open = own.filter((line) => !line.closedShort)
   const closed = own.filter((line) => line.closedShort)
   const state = isFinal(order) ? said('held.final') : null
@@ -107,10 +92,10 @@ export function lineMovesOf(target: LineTarget, order: Order, can: OrderAbilitie
     const held = !can.makeWorkOrders ? said('held.noWorkOrders') : open.length === 0 ? said('progress.held.closedLine') : !short ? said('progress.held.allInWork') : null
     push('make', 'pieces', held, target.lineIds, short?.lineId ?? open[0]?.id ?? first)
   }
-  discuss()
+  if (input.thread) push('discuss', 'talk', null)
   if (can.manage && !target.mtm) {
-    const changeHeld = amendHeld(order, can)
-    push('remove', 'danger', changeHeld ?? (closed.length > 0 ? said('lineMenu.held.removeClosed') : null))
+    const out = takeOutWayOf(order, first, cellFloorsOf(input.lines), can)
+    push('remove', 'danger', out.way === 'held' ? out.why : null)
   }
   return moves
 }

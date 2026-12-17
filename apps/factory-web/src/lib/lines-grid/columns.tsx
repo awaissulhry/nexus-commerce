@@ -55,6 +55,8 @@ export interface PriceColumnsOf<R> {
   /** Under the factory price: where it comes from ("agreed", "this order only"). */
   readonly factorySub?: (line: R) => string | null
   readonly factoryNothing?: (line: R) => string
+  /** What else there is to say of the factory price (pieces are sent already; a rule that asks for a reason). */
+  readonly factoryHint?: (line: R) => string | null
   readonly typesBrand: boolean
   readonly typesFactory: boolean
   /** May this line's price be typed at all, and why not (a line that is only asked). */
@@ -123,6 +125,7 @@ export function priceColumnsOf<R>(of: PriceColumnsOf<R>): LinesGridColumn<R>[] {
       text: (line) => (line === null ? '' : money(of.factory(line))),
       sub: (line) => (line === null ? null : (of.factorySub?.(line) ?? null)),
       nothing: of.factoryNothing ?? t(door === 'portal' ? 'price.toFollow' : 'price.toSet'),
+      ...(of.factoryHint ? { hint: of.factoryHint } : {}),
       ...(of.factoryChange ? { change: of.factoryChange } : {}),
       ...typed(of.typesFactory, of.factory, of.factoryOf, of.factoryKeep),
       aliases: ['factory price', 'our price', 'prezzo fabbrica', 'il nostro prezzo'],

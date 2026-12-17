@@ -24,8 +24,8 @@ export const HISTORY_TYPE = 'OrderBrandPrice'
 /** The live event that reads the card again (B-CP-017, `money.price`, office only). */
 export const BRAND_PRICE_EVENT = 'sales_order.brand_price_changed'
 
-/** The check is read only by a price holder, while Money shows (else no call: the section is hidden). */
-export const asksPriceCheck = (can: Pick<OrderAbilities, 'price'>, tab: string): boolean => can.price && tab === 'money'
+/** The check is read only by a price holder, while Money or Lines shows (the customer's price beside ours); else no call: both are hidden. */
+export const asksPriceCheck = (can: Pick<OrderAbilities, 'price'>, tab: string): boolean => can.price && (tab === 'money' || tab === 'lines')
 
 /** The card's read: held (no price grain), reading, failed, or the check (with "Here they are now" after a refused take-over). */
 export type PriceCheckRead =

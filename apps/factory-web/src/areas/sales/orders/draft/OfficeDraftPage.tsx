@@ -304,7 +304,7 @@ function OfficeDraftContainer() {
       const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null
       const href = linesLeftBy(event, anchor instanceof HTMLAnchorElement ? { href: anchor.href, target: anchor.target, download: anchor.hasAttribute('download') } : null, window.location)
       if (!href) return
-      // Before the link's own handler (the router's), as the confirmed order's lines (use-lines-draft).
+      // Before the link's own handler (the router's), as the confirmed order's lines (use-office-lines).
       event.preventDefault()
       event.stopPropagation()
       void settled('leave').then((go) => (go ? router.push(href, { scroll: false }) : undefined))

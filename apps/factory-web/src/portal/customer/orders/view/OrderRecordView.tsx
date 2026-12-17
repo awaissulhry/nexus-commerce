@@ -5,7 +5,7 @@ import { useActiveTabInView } from '../../../shell/view/active-tab' // pp-fx7 (r
 import { AlertCircle, WifiOff } from 'lucide-react'
 import { Banner, EmptyState, Tabs, type TabItem } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
-import type { ApprovalPage, ChangeRequest, ChangeRules, OrderRecord, ProgressRead, ShipmentsRead } from '../api'
+import type { ApprovalPage, ChangeRequest, OrderRecord, ProgressRead, ShipmentsRead } from '../api'
 import type { RecordTab } from '../model'
 import { useOrderWords } from '../words'
 import type { MockupSheets } from '../../../../lib/mockup-view/MockupView' // owr-s2-where

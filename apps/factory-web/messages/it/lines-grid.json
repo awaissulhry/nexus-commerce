@@ -77,7 +77,9 @@
     "takeOutPeople_other": "Togli la riga ({count} persone)",
     "askOut": "Chiedi di toglierla…",
     "refusedStays": "La fabbrica l’ha rifiutata. Resta qui, barrata, finché non la chiedi di nuovo.",
-    "openDesign": "Apri il disegno"
+    "openDesign": "Apri il disegno",
+    "notes": "Note…",
+    "openProduct": "Apri il prodotto"
   },
   "bar": {
     "columns": "Colonne",
@@ -101,7 +103,9 @@
     "confirmed_one": "{count} confermata",
     "confirmed_other": "{count} confermate",
     "waits_one": "{count} riga nuova in attesa",
-    "waits_other": "{count} righe nuove in attesa"
+    "waits_other": "{count} righe nuove in attesa",
+    "confirmAll_one": "Conferma la riga nuova…",
+    "confirmAll_other": "Conferma tutte le righe nuove ({count})…"
   },
   "foot": {
     "rows_one": "{count} riga",
@@ -119,7 +123,13 @@
     "asks_one": "{count} riga · una taglia per riga · ambra = chiesto, aspetta la fabbrica",
     "asks_other": "{count} righe · una taglia per riga · ambra = chiesto, aspetta la fabbrica",
     "reads_one": "{count} riga · una taglia per riga",
-    "reads_other": "{count} righe · una taglia per riga"
+    "reads_other": "{count} righe · una taglia per riga",
+    "office_one": "{count} riga · una taglia per riga · ambra = il cliente chiede · blu = la tua modifica, non ancora salvata",
+    "office_other": "{count} righe · una taglia per riga · ambra = il cliente chiede · blu = la tua modifica, non ancora salvata",
+    "colours": "Ambra = il cliente chiede · blu = la tua modifica, non ancora salvata",
+    "priceCheck": "Controllo prezzi: {same} uguali · {differ} diversi · {none} senza prezzo del brand",
+    "accept": "Accetta una differenza…",
+    "acceptWho": "(Titolare, Amministrazione)"
   },
   "keys": {
     "move": "Spostarsi tra le celle",
@@ -158,7 +168,9 @@
     "allPeople_one": "la sua persona ({count})",
     "allPeople_other": "tutte le {count} persone",
     "atConfirm": "alla conferma",
-    "afterConfirm": "Questa riga non ha ancora un prezzo: la fabbrica lo fissa quando conferma la riga."
+    "afterConfirm": "Questa riga non ha ancora un prezzo: la fabbrica lo fissa quando conferma la riga.",
+    "agreed": "concordato",
+    "hand": "solo quest’ordine"
   },
   "state": {
     "CONFIRMED": "Confermata",
@@ -222,7 +234,16 @@
     "colourFromList": "Scegli uno dei colori di questo prodotto. Per un altro colore, aggiungi una riga nuova.",
     "materialStays": "Scrivi il materiale che vuoi al suo posto.",
     "mtmStays": "Questa riga è fatta per una persona: la sua taglia e i suoi pezzi restano. Per un’altra persona, aggiungi una riga.",
-    "refusedStays": "La fabbrica ha rifiutato questa riga. Chiedi di nuovo (nello Stato), o aggiungi una riga nuova."
+    "refusedStays": "La fabbrica ha rifiutato questa riga. Chiedi di nuovo (nello Stato), o aggiungi una riga nuova.",
+    "askStays": "Il cliente ha chiesto questa riga: confermala o rifiutala, nello Stato.",
+    "closedStays": "Questa riga è chiusa: prima rimettila.",
+    "newFromList": "Scegli un prodotto dalla lista. Un prodotto che il cliente non ha ancora si crea quando confermi una riga che ha chiesto.",
+    "newNotMtm": "Scegli una taglia. Una riga fatta per una persona nasce da una richiesta del cliente, con le misure.",
+    "newNeeds": "{name}: da completare: {cells}",
+    "newRow": "la riga nuova",
+    "priceStays": "Scrivi il prezzo.",
+    "shipped_one": "{count} pezzo è già partito: resta nell’ordine, nella sua taglia.",
+    "shipped_other": "{count} pezzi sono già partiti: restano nell’ordine, nella loro taglia."
   },
   "removed": {
     "title_one": "Tolte ({count})",
@@ -271,5 +292,23 @@
     "changeRefused": "La fabbrica ha rifiutato la modifica: la riga resta com’era.",
     "changeRefusedWhy": "La fabbrica ha rifiutato la modifica: “{reason}” La riga resta com’era.",
     "stays": "La riga resta qui."
+  },
+  "notes": {
+    "title": "Note · riga {n}",
+    "titleNew": "Note · riga nuova",
+    "use": "Usa queste note",
+    "how": "Si salvano con “Controlla e salva”."
+  },
+  "keep": {
+    "title": "Prezzo della fabbrica · riga {n}",
+    "tick": "Tieni come prezzo concordato per {customer}",
+    "from_one": "da {count} pezzo",
+    "from_other": "da {count} pezzi",
+    "agreedToday": "concordato oggi: {price}",
+    "offeredToday": "proposto oggi: {price}",
+    "noneToday": "oggi nulla di concordato",
+    "foot": "Senza passare dalla pagina Prezzi. Si salva con “Controlla e salva”. È concordato quando {customer} dice di sì.",
+    "done": "Fatto",
+    "review": "Prezzo concordato {year}"
   }
 }

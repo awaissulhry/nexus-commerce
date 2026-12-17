@@ -89,6 +89,8 @@ export interface LinesGridProps<R> {
   readonly title?: ReactNode
   readonly count?: ReactNode
   readonly barAside?: ReactNode
+  /** The host's own acts of the bar, before Columns ("Confirm all new lines (2)…"). */
+  readonly barActs?: ReactNode
   /** The bar's words while everything is saved ("Saved 14:02"); null: nothing to say yet; absent: "Autosave on". */
   readonly saved?: string | null
   /** The foot's words, or how to say them of the rows there are (absent: how many rows, and that empty rows are never sent); `footAside`: what stands after them. */
@@ -528,6 +530,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   const toolbarRight = (
     <>
       {said}
+      {props.barActs}
       {props.onLayout ? (
         <Button size="sm" variant="secondary" onClick={() => setColumnsOpen(true)}>
           <Columns3 size={14} aria-hidden />
@@ -561,7 +564,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
         <>
           <LineCards rows={rows} columns={shown} labels={Object.fromEntries(shown.map((column) => [column.colId, labelOf(column, layout)]))} writes={writes} onInput={(row, columnId, input) => writer.queue(row.key, columnId, input)} onNew={(row, column, typedWords) => {
             if (column.edit?.kind === 'list') void column.edit.onNew?.(row, typedWords).then((made) => made && writer.queue(row.key, column.colId, made))
-          }} actions={props.actions} {...(takesOut ? { ticks } : {})} context={context} wordsOfList={(column) => listWordsOf(editorWords, column.edit?.kind === 'list' ? column.edit : {})} title={props.title} count={tickedBar ? t('bar.ticked', { count: tickedRows.length }) : props.count} barAside={tickedBar ?? props.barAside} toolbarRight={cardsRight} foot={foot} rowTone={props.rowTone} />
+          }} actions={props.actions} {...(takesOut ? { ticks } : {})} context={context} wordsOfList={(column) => listWordsOf(editorWords, column.edit?.kind === 'list' ? column.edit : {})} title={props.title} count={tickedBar ? t('bar.ticked', { count: tickedRows.length }) : props.count} barAside={tickedBar ?? (props.barActs ? <>{props.barAside}{props.barActs}</> : props.barAside)} toolbarRight={cardsRight} foot={foot} rowTone={props.rowTone} />
           {writes && withEmpties && !props.ownAddLines ? (
             <Button size="sm" variant="secondary" onClick={addLines}>
               <Plus size={14} aria-hidden />

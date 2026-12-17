@@ -144,7 +144,7 @@ export interface OutLine {
 }
 
 /** A size's row keeps its key when the line's other sizes come and go, so a cell typed in it stays (the key is the size, never its place). */
-const sizeKey = (lineId: string, size: string): string => `${lineId}~${size}`
+export const sizeKey = (lineId: string, size: string): string => `${lineId}~${size}`
 
 const STATE_OF: Readonly<Record<OrderLineCode, LineState>> = Object.freeze({ CONFIRMED: 'CONFIRMED', CHANGE_ASKED: 'CHANGE', COUNTER_OFFER: 'COUNTER', REFUSED: 'CHANGE_REFUSED', TAKEN_OUT: 'TAKEN_OUT' })
 

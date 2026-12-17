@@ -54,7 +54,7 @@ import type { PriceCheckDialogActions, PriceCheckDialogModel } from '../price-ch
 import { amendHeld } from '../daily-model' // F-OO-144: Requested's small dialog (the amendment's own rule)
 import type { MilestonesActions, MilestonesModel } from '../../../planning/milestones/view-model' // F-OO-145: Planning's gate dialogs in place
 import type { CreditState } from './overview/where' // F-OO-106: the order's own credit hold
-import type { LinesTabActions, LinesTabModel } from './lines-tab-model' // F-OL-01: the Lines tab (use-lines-draft.ts)
+import type { LinesTabActions, LinesTabModel } from './lines-tab-model' // F-OL-01: the Lines tab (lines/use-office-lines.ts)
 import type { OrderOwnColumnsActions } from './use-own-columns' // owr-s2-f2a (finish row 5)
 import type { Words } from './overview/api' // F-MS-102: a refusal of the stage set by hand in the domain's own words
 import type { StageByHandAsk } from './overview/stage-by-hand' // F-MS-103: what the stage dialog sends
@@ -467,7 +467,7 @@ export interface OrderRecordModel {
   priceCheck?: PriceCheckCardModel | null
   priceCheckDialog?: PriceCheckDialogModel | null
   // ---- end F-CP-142
-  // ---- F-OL-01: the Lines tab — the draft of my changes, Review and save, Add a style, two people (use-lines-draft.ts); absent: a
+  // ---- F-OL-01: the Lines tab — the draft of my changes, Review and save, Add a style, two people (lines/use-office-lines.ts); absent: a
   // design case that draws the order as saved.
   linesTab?: LinesTabModel | null
   // ---- end F-OL-01

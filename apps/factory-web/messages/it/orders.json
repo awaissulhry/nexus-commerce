@@ -599,7 +599,8 @@
     },
     "own": {
       "refused": "{words}"
-    }
+    },
+    "asksUnread": "Non siamo riusciti a leggere le righe nuove chieste da questo cliente."
   },
   "orderFacts": {
     "ref": {
@@ -715,7 +716,13 @@
     "gone_one": "{count} riga che hai cambiato è stata tolta nel frattempo: le tue modifiche su di essa non ci sono più.",
     "gone_other": "{count} righe che hai cambiato sono state tolte nel frattempo: le tue modifiche su di esse non ci sono più.",
     "show": "Mostra",
-    "lineName": "riga {seq} ({colour})"
+    "lineName": "riga {seq} ({colour})",
+    "partly_one": "Salvato. {count} cosa non è andata: {what}. Rifalla sulla sua pagina.",
+    "partly_other": "Salvato. {count} cose non sono andate: {what}. Rifalle sulla loro pagina.",
+    "left": {
+      "agreed": "riga {seq}, il prezzo concordato",
+      "own": "riga {seq}, le colonne del cliente"
+    }
   },
   "lineMenu": {
     "options": "Opzioni e grafica…",

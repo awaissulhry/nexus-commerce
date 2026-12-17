@@ -4,8 +4,6 @@ import { LOCALES } from '../i18n/locales'
 import { CATALOGUE } from '../i18n/messages'
 import { render, textOf } from '../record-thread/parts/testing'
 import { draftRecord, describedLine, kindsRecord } from '../../portal/customer/neworder/design-data'
-import { orderLineRowsOf as officeOrderRows } from '../../areas/sales/orders/record/lines-one/adapter'
-import { order } from '../../areas/sales/orders/_demo/fixtures'
 import { designScreen } from './fixtures'
 import { lineRowsOfDraft, type LineRow } from './model'
 import { OrderLinesTable, type OrderLinesModel } from './view/OrderLinesTable'
@@ -47,10 +45,5 @@ describe('owr-b-83 F16: the Material cell is the leather', () => {
     expect(textOf(html)).toContain('Not decided yet')
     expect(textOf(draw(rows, {}, 'it'))).toContain('Colore')
     for (const locale of LOCALES) for (const key of ['colour.label', 'colour.aria']) expect(CATALOGUE[locale][ORDER_LINES_NS]?.[key], `${locale} ${key}`).toBeTruthy()
-  })
-
-  it('a confirmed order: the office\'s read-only table says the leather, never the colourway', () => {
-    const office = officeOrderRows({ ...order('SHIPPED'), lines: order('SHIPPED').lines.map((line, index) => ({ ...line, material: index === 0 ? { valueId: 'v-1', name: 'Kangaroo' } : null })) })
-    expect(office.map((row) => [row.material.how, row.material.words, row.material.leather])).toEqual(office.map((_, index) => (index === 0 ? ['NONE', 'Kangaroo', 'Kangaroo'] : ['NONE', null, null])))
   })
 })

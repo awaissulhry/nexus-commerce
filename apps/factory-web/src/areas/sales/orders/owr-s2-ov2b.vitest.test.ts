@@ -6,14 +6,12 @@ import { canOf, MANUAL_PREVIEW, TODAY } from './_demo/fixtures'
 import { manualLines, piecesOf, type DraftLine } from './daily-model'
 import { confirmBodyOf, confirmHeldOf, missingOf, type ConfirmEntry } from './draft/confirm-model'
 import { confirmHeld, parseDraft, previewStopsOf, sentLines } from './new/new-model'
-import { EMPTY_DRAFT, piecesOfLine } from './record/lines-draft'
 
 /**
  * owr-s2-ov2b (design/finish-audit-2026-12-03 BLOCKS A11, A13 "Sizes to follow"; P office.js:149 "Line N: sizes come later") — an order
  * line may keep its count with only the sizes known so far. The office Confirm window no longer holds a row with its count (its people
  * or its total) for its pieces by size: the server asks "Line N: sizes come later" in the ONE "Do it anyway…" window. The typed New
- * order's line says "Sizes to follow" with its pieces. The Lines tab keeps the count while sizes are typed; Make work orders names the
- * pieces whose sizes follow.
+ * order's line says "Sizes to follow" with its pieces. Make work orders names the pieces whose sizes follow.
  */
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
@@ -93,17 +91,6 @@ describe('the typed New order: "Sizes to follow" with the line’s pieces', () =
       expect(t('editor.toFollow'), locale).not.toBe('editor.toFollow')
       expect(t('editor.toFollowPieces', { colour: 'BLK' }), locale).toContain('BLK')
     }
-  })
-})
-
-describe('the order’s Lines tab keeps a line’s count while its sizes are typed (the amendment’s rule)', () => {
-  const line = { id: 'L1', kind: 'SIZE_GRID', quantity: 20, sizes: [{ size: '50', quantity: 5 }] } as unknown as Parameters<typeof piecesOfLine>[1]
-  it('sizes up to the count keep it; more raise it; a line whose sizes are its pieces changes as before', () => {
-    expect(piecesOfLine(EMPTY_DRAFT, line)).toBe(20)
-    expect(piecesOfLine({ ...EMPTY_DRAFT, lines: { L1: { sizes: { '52': 10 } } } }, line)).toBe(20)
-    expect(piecesOfLine({ ...EMPTY_DRAFT, lines: { L1: { sizes: { '52': 18 } } } }, line)).toBe(23)
-    const sized = { ...line, quantity: 5 } as Parameters<typeof piecesOfLine>[1]
-    expect(piecesOfLine({ ...EMPTY_DRAFT, lines: { L1: { sizes: { '50': 3 } } } }, sized)).toBe(3)
   })
 })
 

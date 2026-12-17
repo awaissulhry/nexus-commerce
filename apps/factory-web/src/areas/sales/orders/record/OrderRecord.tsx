@@ -9,7 +9,8 @@ import { useOrderMargin } from './margin/use-margin'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { RecordCustomFields } from '../../../../record-panels/custom-fields/RecordCustomFields' // B-TH-280
 import { NoCustomFieldCard } from './view/overview/FlowParts' // owr-buildc-f6 (row 18): the design's empty Custom fields card
-import { getStyle, listVersions, type StyleDetail, type VersionsAnswer } from '../../quotes/api'
+import { readStyle } from '../../inquiries/api'
+import { listVersions, type StyleDetail, type VersionsAnswer } from '../../quotes/api'
 import {
   getSchedule,
   listAmendments,
@@ -45,11 +46,12 @@ import { useMoneyActs } from './use-money-acts'
 import { withSalesOf } from './with-sales' // owr-s2-4 step 5 (O16)
 import { customerNameOf } from '../../../../lib/order-cells/customer-name' // owr-s2-39a step 2: the files' customer by its short name
 import { usePriceCheckCard } from './use-price-check-card' // F-CP-142: Money's Price check card
-import { useLinesDraft } from './use-lines-draft' // F-OL-03: the Lines tab's draft, Review and save, two people
+import { useLinesReads } from './lines/use-lines-reads' // session 2 PR 4: what the Lines tab reads for itself
+import { useOfficeLines } from './lines/use-office-lines' // F-OL-03: what is typed in the Lines tab, Review and save, two people
 import { ADD_TERM, addDoorOf, withoutAddTerm } from './lines-add-door' // owr-s2-27: S4's ?tab=lines&add=1 door
 // ---- end F-OP-134
 // ---- B-W2b-323 (orders in depth on screen) ----
-import { useLocale } from '../../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useOrderDepth } from '../depth/use-order-depth'
 import { NAMESPACE as DEPTH } from '../depth/model'
 // B-W2b-340: the configurator of an order line (its "Options" dialog).
@@ -60,6 +62,7 @@ import { ReviewBanner } from './review-banner/view/ReviewBanner'
 import { createElement } from 'react'
 // B-W2b-380 (XF6:02): cost changed since priced, on the order's lines.
 import { useCostChanged } from '../../_shared/cost-changed/use-cost-changed'
+import { costChangeWords } from '../../_shared/cost-changed/model'
 import { CostChangedMark } from '../../_shared/cost-changed/view/CostChangedMark'
 // ---- B-TH-214: the docked thread on the order (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
@@ -244,7 +247,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
           const own = new Set(value.lines.map((line) => line.styleId))
           const missing = [...new Set(answer.amendments.flatMap((entry) => entry.diff.lines.map((line) => line.styleId)))].filter((styleId) => !own.has(styleId))
           for (const styleId of missing)
-            getStyle(api, styleId)
+            readStyle(api, styleId, undefined, value.partyId)
               .then((style) => setChangeStyles((known) => ({ ...known, [styleId]: style })))
               .catch(() => setChangeStyles((known) => ({ ...known, [styleId]: null })))
         })
@@ -391,10 +394,10 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // ---- end F-PT-401
   // ---- F-OP-134 (N-5): the tabs' acts, one container hook per tab, each with the one write and the order as last read ----------------
   const ready = order.status === 'ready' ? order.value : null
-  const ownColumns = useOrderOwnColumns({ api, order: ready, can, setNotice, load }) // owr-s2-f2a (finish row 5): the customer's own columns
+  const ownColumns = useOrderOwnColumns({ api, order: ready, can, load }) // owr-s2-f2a (finish row 5): the customer's own columns
   const actsBase: RecordActsBase = { api, orderId, current, write, version, setNotice, load, loadParts }
   const band = useBandActs({ ...actsBase, order: ready, permissions: session.permissions, stepUp: { ensureFresh, guard }, setDialog /* F-OP-101: the yes in place */, againProduction: production.again /* F-OO-142: a promise save reads the headline and dates again */, againAsks: asks.again /* F-PT-103 */ })
-  // F-OL-05: the lines' own windows (close, reopen, cancel, split, the order fields); the old amendment draft went (use-lines-draft.ts).
+  // F-OL-05: the lines' own windows (close, reopen, cancel, split, the order fields); the lines themselves are typed in the Lines tab (use-office-lines.ts).
   const lines = useLinesActs({
     ...actsBase,
     setDialog,
@@ -431,7 +434,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // B-W2a-72: the Margin tab reads the order's margin while it is open.
   // F-SA-230: Margin is Money's last section (#margin), read while Money shows, with the margin grain.
   const margin = useOrderMargin(api, orderId, tab === 'money' && can.margin, session.permissions, order.status === 'ready' ? order.value.version : null)
-  // gh-s1-lines (B11): set below, once the Lines draft exists — Make the invoice leaves through its guard.
+  // gh-s1-lines (B11): set below, once the Lines tab's changes exist — Make the invoice leaves through its guard.
   const leaveToRef = useRef<(href: string) => void>((href) => router.push(href))
   const money = useMoneyActs({
     ...actsBase,
@@ -452,6 +455,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const costChanges = useCostChanged({ api, companyId: order.status === 'ready' ? order.value.companyId : null, lines: order.status === 'ready' ? order.value.lines : NO_LINES, enabled: order.status === 'ready' && can.cost && tab === 'lines' })
   // B-W2b-323: the orders in depth (reads by tab, writes with the order's version; an answered order replaces the page's).
   const locale = useLocale()
+  const t = useT('orders')
   const depth = useOrderDepth({
     api,
     session,
@@ -469,18 +473,21 @@ function RecordContainer({ orderId }: { orderId: string }) {
     },
   })
   packRef.current = { inquiryId: depth.model.techPack?.value?.inquiry?.id ?? null, again: () => depth.actions.onRetry?.('techPack') } // F-PT-402
-  // ---- F-OL-03 (Order LINES lane): the Lines tab's draft of MY changes, Review and save, Add a style, two people — mounted after the
-  // depth read (the company's freeze rules make a change priced); a door lands on a box through the page's one focus.
-  const linesDraft = useLinesDraft({
+  // ---- F-OL-03, session 2 PR 4: the Lines tab's own reads (the new lines asked, this customer's products), and what I typed in it, Review
+  // and save, two people — mounted after the depth read (the company's freeze rules make a change priced).
+  const linesReads = useLinesReads({ api, orderId, order: ready, can, permissions: session.permissions, open: tab === 'lines', load })
+  const officeLines = useOfficeLines({
     ...actsBase,
     order: ready,
     can,
     freeze: depth.model.freeze?.value ?? null,
     language: locale === 'en' ? 'en' : 'it',
-    showLines: () => {
-      if (tab !== 'lines') router.replace(tabAddress(pathname, window.location.search, 'lines', { narrow: narrowNow() }))
+    showTab: (next) => {
+      if (tab !== next) router.replace(tabAddress(pathname, window.location.search, next, { narrow: narrowNow() }))
     },
-    focus: (anchor) => setFocusRow({ anchor, at: Date.now() }),
+    reads: linesReads.reads,
+    readsActs: linesReads.acts,
+    leftWords: (what, seq) => t(`save.left.${what}`, { seq: seq ?? '' }),
     // F-OL-04: the line's ⋯ "Options and artwork…" opens today's window (OrderLineOptions, its own container) for that line.
     options: (lineId, onClose) => {
       const value = current.current
@@ -490,12 +497,14 @@ function RecordContainer({ orderId }: { orderId: string }) {
     go: (href) => router.push(href), // F-OL-07: after "Leave and discard"
   })
   // ---- end F-OL-03
-  // ---- owr-s2-27 (S4's ask, shared-asks 21:09): `?tab=lines&add=1` opens "Add a line" ONCE on load — only when the order may still
+  // ---- owr-s2-27 (S4's ask, shared-asks 21:09): `?tab=lines&add=1` opens the Lines tab's first empty row ONCE on load — only when the order may still
   // change and this person may add lines (else the tab only, no window, no error) — then drops `add=1` (replace: no history entry).
   const addAsked = params?.get(ADD_TERM) ?? null
   const addDone = useRef(false)
-  leaveToRef.current = linesDraft.leaveTo // gh-s1-lines (B11)
-  const openAddLine = linesDraft.actions.onAddLineOpen
+  leaveToRef.current = officeLines.leaveTo // gh-s1-lines (B11)
+  const landRef = useRef(officeLines.actions.onLand)
+  landRef.current = officeLines.actions.onLand
+  const openAddLine = officeLines.actions.onNewLine
   useEffect(() => {
     if (addDone.current) return
     const door = addDoorOf({ tab, add: addAsked }, ready, can)
@@ -738,6 +747,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const [focusRow, setFocusRow] = useState<{ anchor: string; at: number } | null>(null)
   const showOnPage = useCallback(
     (about: { kind: string; id: string }) => {
+      // An order's line is a row of the Lines grid, which draws it only where it is scrolled to: the grid goes there itself.
+      if (about.kind === 'SalesOrderLine') return landRef.current?.({ lineId: about.id, box: 'first' })
       const place = aboutPlace(about)
       if (!place) return
       // F-OP-210: the dock's scope kept; below 1280 px the full-width thread gives way to the row.
@@ -804,7 +815,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // ---- F-SA-239: what a due part reads (the latest closures, through a ref the timer calls) ----
   // Z02 cleanup (W11's note): the credit's Check again dialog holds nothing typed (it only says what the check does): a live change
   // reads the order under it, as under the deposit's and Before → after.
-  // F-OL-03: the Lines draft no longer holds the order back — it is rebased on the fresh order (use-lines-draft.ts).
+  // F-OL-03: what is typed in the Lines tab does not hold the order back — it is rebased on the fresh order (use-office-lines.ts).
   const typedOpen = (): boolean => {
     const open = dialogRef.current
     return !!open && (open.kind !== 'depositLink' && open.kind !== 'depositPayment' && open.kind !== 'compare' && open.kind !== 'creditCheck')
@@ -981,8 +992,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
     ...shipments.model, // F-OP-119: the tracking dialog of the shipment opened
     // B-W2b-340 → F-OL-04: a line's options window opens from its ⋯ (linesTab.options below), no button per line any more.
     // B-W2b-380 (XF6:02)
-    lineCost: order.status === 'ready' ? (line) => createElement(CostChangedMark, { key: `cost-${line.id}`, change: costChanges.get(line.id), currency: order.value.currency }) : undefined,
-    linesTab: linesDraft.model, // F-OL-03
+    lineCost: order.status === 'ready' ? (line) => (costChangeWords(costChanges.get(line.id)) ? createElement(CostChangedMark, { change: costChanges.get(line.id), currency: order.value.currency }) : null) : undefined,
+    linesTab: officeLines.model, // F-OL-03
   }
 
   const value = order.status === 'ready' ? order.value : null
@@ -1051,7 +1062,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
         ...shipments.actions, // F-OP-119
         // ---- end F-OP-134
         onRetry: () => void load(),
-        linesTab: linesDraft.actions, // F-OL-03
+        linesTab: { ...officeLines.actions, ...linesReads.acts, onProduct: (styleId) => officeLines.leaveTo(`${prefix}/products/styles/${encodeURIComponent(styleId)}`) }, // F-OL-03
         ownColumns: ownColumns.actions, // owr-s2-f2a (finish row 5)
         onRetryMargin: margin.retry,
         priceCheck: priceCheck.actions, // F-CP-142

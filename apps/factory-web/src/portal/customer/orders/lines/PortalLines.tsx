@@ -10,11 +10,11 @@ import { FILES_CELL_NS, type CellFile } from '../../../../lib/files-cell/model'
 import { useCellFiles } from '../../../../lib/files-cell/use-cell-files'
 import { FilesWindow, type FileUpload } from '../../../../lib/files-cell/view/FilesWindow'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
-import { inputOfWrite, layoutForDraft, layoutOfDraft, newRowKey, type RowInputContext } from '../../../../lib/lines-grid/draft/model'
+import { inputOfWrite, layoutForDraft, layoutOfDraft, type RowInputContext } from '../../../../lib/lines-grid/draft/model'
 import { NotSavedWindow } from '../../../../lib/lines-grid/draft/NotSavedWindow'
 import { useSettledLines } from '../../../../lib/lines-grid/draft/use-settled-lines'
 import type { GridLayout } from '../../../../lib/lines-grid/labels'
-import { LINES_GRID_NS, type CellInput, type CellMark, type GridRow, type GridRowActions, type RowResult, type RowWrite } from '../../../../lib/lines-grid/model'
+import { LINES_GRID_NS, newRowKey, type CellInput, type CellMark, type GridRow, type GridRowActions, type RowResult, type RowWrite } from '../../../../lib/lines-grid/model'
 import { askRefusalOf, asksOf, reviewRowsOf } from '../../../../lib/lines-grid/order/asks'
 import { copiedCellsOf, nowWordsOf, typedWordsOf, type OrderCell } from '../../../../lib/lines-grid/order/cells'
 import { isOrderLine, orderCountsOf, orderGridLinesOf, type OrderGridLine, type OutLine } from '../../../../lib/lines-grid/order/model'
@@ -31,7 +31,7 @@ import { askNewDesign, fetchDesignKinds } from '../../catalogue/api'
 import { readModelStyles } from '../../catalogue/model-styles'
 import { putBackPortalFile, removePortalFile, renamePortalFile, replacePortalFile, type ChangeRules, type OrderRecord } from '../api'
 import { uploadFailureOf } from '../ask-model'
-import { countedLinesOf } from '../model'
+import { countedLinesOf, orderTitleOf } from '../model'
 import { linesModeOf } from '../order-lines'
 import { usePageWords } from '../page-words'
 import type { PriceCheckModel } from '../view/PriceCheck'
@@ -497,7 +497,7 @@ function Lines(host: PortalLinesHost): ReactElement {
         <ReviewAskWindow
           model={{
             open: true,
-            subtitle: page('review.changes', { count: reviewRows.length }),
+            subtitle: `${orderTitleOf(record.order, locale, words.t)} · ${page('review.changes', { count: reviewRows.length })}`, // owr-s2-36: every window names its order
             rows: reviewRows,
             why: asked.change ? review.why : null,
             adds: asked.change ? (rules.read?.addsTo?.words[locale] ?? null) : null,

@@ -76,14 +76,8 @@ describe('F-OL-01 (c): lineMovesOf — this round\'s items, in their groups', ()
     expect(final.find((move) => move.id === 'remove')!.held).toEqual({ key: 'held.final' })
   })
 
-  it('a draft row: a removed one offers Put back (and Discuss); a new one only Remove; a save running holds all but Discuss', () => {
-    const value = order('IN_PRODUCTION')
-    expect(brief(movesOf(value, 'owner', [LINE_BLK], LINES, { draft: { removed: true } }))).toEqual([
-      ['putBack', null],
-      ['discuss', null],
-    ])
-    expect(brief(movesOf(value, 'owner', ['new:x:y'], LINES, { draft: { isNew: true } }))).toEqual([['remove', null]])
-    const busy = movesOf(value, 'owner', [LINE_BLK], LINES, { busy: true })
+  it('a save running holds every act but Discuss', () => {
+    const busy = movesOf(order('IN_PRODUCTION'), 'owner', [LINE_BLK], LINES, { busy: true })
     expect(busy.find((move) => move.id === 'discuss')!.held).toBeNull()
     expect(busy.find((move) => move.id === 'options')!.held).toEqual({ key: 'held.busy' })
   })
@@ -141,7 +135,7 @@ describe('F-OL-01 (c): parity — Overview › Progress by line and the Lines ta
     expect(table).toContain("from './LineMenu'")
     const menu = read('./view/LineMenu.tsx')
     expect(menu).toContain('lineMovesOf(lineTargetOf(lineIds, order), order, model.can,')
-    for (const door of ["actions?.onDialog?.({ kind: 'promise', lineIds: [move.lineId] })", "actions?.onDialog?.({ kind: 'closeLines', lineIds: move.lineIds })", "actions?.onDialog?.({ kind: 'reopenLines', lineIds: move.lineIds })", "actions?.onDialog?.({ kind: 'split', lineId: move.lineId })", 'actions?.makeWorkOrders?.onOpenLine?.(move.lineId)', 'actions?.linesTab?.onRemove?.(move.lineId)', 'actions?.linesTab?.onOptions?.(move.lineId)'])
+    for (const door of ["actions?.onDialog?.({ kind: 'promise', lineIds: [move.lineId] })", "actions?.onDialog?.({ kind: 'closeLines', lineIds: move.lineIds })", "actions?.onDialog?.({ kind: 'reopenLines', lineIds: move.lineIds })", "actions?.onDialog?.({ kind: 'split', lineId: move.lineId })", 'actions?.makeWorkOrders?.onOpenLine?.(move.lineId)', 'actions?.linesTab?.onTakeOut?.(move.lineIds)', 'actions?.linesTab?.onOptions?.(move.lineId)'])
       expect(menu, door).toContain(door)
     expect(read('./overview/progress.ts')).not.toContain('export function lineMovesOf')
   })
@@ -149,7 +143,7 @@ describe('F-OL-01 (c): parity — Overview › Progress by line and the Lines ta
   it('every item, group and held word exists in both languages', () => {
     for (const locale of LOCALES) {
       const t = createTranslator(locale, messagesFor(locale, ['orders']).orders!)
-      for (const key of ['options', 'readyBy', 'close', 'reopen', 'split', 'make', 'discuss', 'remove', 'putBack', 'group.change', 'group.pieces', 'held.readyByShipped', 'held.splitClosed', 'held.splitInWork', 'held.removeClosed']) expect(t(`lineMenu.${key}`), `${locale}: lineMenu.${key}`).not.toBe(`lineMenu.${key}`)
+      for (const key of ['options', 'readyBy', 'close', 'reopen', 'split', 'make', 'discuss', 'remove', 'group.change', 'group.pieces', 'held.readyByShipped', 'held.splitClosed', 'held.splitInWork', 'held.removeClosed']) expect(t(`lineMenu.${key}`), `${locale}: lineMenu.${key}`).not.toBe(`lineMenu.${key}`)
     }
     const it = createTranslator('it', messagesFor('it', ['orders']).orders!)
     expect(it('lineMenu.close')).toBe('Chiudi con meno capi…')

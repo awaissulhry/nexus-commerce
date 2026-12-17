@@ -25,7 +25,7 @@ import { changeOf, nowWordsOf, ownWordsOf, productFaceOfRow, toneOf, type OrderC
 import { isOrderLine } from './model'
 import { isNewKey, type TypedLine } from './typed'
 
-/** The prices of the order's lines by line id: only for a reader with the price right (the money wall: else there is no price column). */
+/** The prices of the order's lines by line id, and by row id where a size has its own: only for a reader with the price right (the money wall: else there is no price column). */
 export interface OrderGridPrices {
   readonly currency: string
   readonly byLine: Readonly<Record<string, { readonly brand: string | null; readonly factory: string | null }>>
@@ -73,6 +73,8 @@ export interface OrderGridHost {
   }
   /** Who refused it, and why; what its new line still needs. */
   readonly hintOf: (row: TypedLine) => string | null
+  /** What there is to know of a cell before it is typed in (pieces are cut or sent already; a rule that asks for a reason). */
+  readonly cellHintOf?: (row: TypedLine, cell: string) => string | null
   /** Confirm… / Answer… / See… / Ask again, beside the state of a row. */
   readonly onVerb?: (row: TypedLine, verb: StateVerb) => void
   readonly actions: GridRowActions<TypedLine>
@@ -81,6 +83,8 @@ export interface OrderGridHost {
   readonly onAddColumn?: () => void
   readonly count: string | null
   readonly barAside?: ReactNode
+  /** The host's own acts of the bar, before Columns. */
+  readonly barActs?: ReactNode
   readonly foot: ReactNode
   readonly footAside?: ReactNode
   readonly onDoor?: (door: LinesGridDoor | null) => void
@@ -134,6 +138,7 @@ function Grid(host: OrderGridHost): ReactElement {
       change: (row: TypedLine) => changeOf(row, id, door, t),
       editable: (row: TypedLine | null) => row === null || now.current.heldOf(row, id) === null,
       heldWhy: (row: TypedLine | null) => (row ? now.current.heldOf(row, id) : null),
+      ...(host.cellHintOf ? { hint: (row: TypedLine) => now.current.cellHintOf?.(row, id) ?? null } : {}),
     })
     const out: LinesGridColumn<TypedLine>[] = [
       {
@@ -250,7 +255,7 @@ function Grid(host: OrderGridHost): ReactElement {
       })
     }
     if (prices) {
-      const of = (row: TypedLine) => (row.lineId ? prices.byLine[row.lineId] : undefined)
+      const of = (row: TypedLine) => (row.lineId ? (prices.byLine[row.id] ?? prices.byLine[row.lineId]) : undefined)
       const factoryTyped = (row: TypedLine) => row.typed['price:factory']
       // What is typed counts at once (design 4: the difference and the line's total follow the price typed); the line's own stands under it.
       const factory = (row: TypedLine): string | null => {
@@ -278,6 +283,7 @@ function Grid(host: OrderGridHost): ReactElement {
           brandSub: (row) => (row.rowsOfLine > 1 && of(row)?.brand ? t('price.allSizes', { count: row.rowsOfLine }) : null),
           ...(prices.source ? { factorySub: prices.source } : {}),
           factoryNothing: (row) => (priced(row) ? t(door === 'portal' ? 'price.toFollow' : 'price.toSet') : row.state === 'REFUSED' ? '—' : t('price.atConfirm')),
+          ...(host.cellHintOf ? { factoryHint: (row: TypedLine) => now.current.cellHintOf?.(row, 'price:factory') ?? null } : {}),
           typesBrand: prices.typesBrand,
           typesFactory: prices.typesFactory,
           brandOf: held('price:brand', isOrderLine),
@@ -294,7 +300,7 @@ function Grid(host: OrderGridHost): ReactElement {
     return out
     // What a cell reads of the host it reads when it is asked (`now`): the columns are made again only when what they are changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [t, pc, locale, door, products, productOptions, deliverOptions, delivers, byPerson, materials, own, prices, onNewProduct, onNewAddress, makesNew, host.customer])
+  }, [t, pc, locale, door, products, productOptions, deliverOptions, delivers, byPerson, materials, own, prices, onNewProduct, onNewAddress, makesNew, host.customer, !!host.cellHintOf])
 
   return (
     <>
@@ -303,6 +309,7 @@ function Grid(host: OrderGridHost): ReactElement {
         title={t('name')}
         count={host.count}
         barAside={host.barAside}
+        barActs={host.barActs}
         lines={rows}
         idOf={idOf}
         columns={columns}

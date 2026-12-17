@@ -1,0 +1,232 @@
+import { describe, expect, it } from 'vitest'
+import { BRN, canOf, LINE_BLK, LINE_RED, order, STYLE, STYLE_ID } from '../../_demo/fixtures'
+import type { AgreedSheet } from '../../../../../lib/agreed-grid/schema'
+import type { RowCells } from '../../../../../lib/lines-grid/model'
+import { orderGridLinesOf, sizeKey, type OrderGridLine } from '../../../../../lib/lines-grid/order/model'
+import { rowsWithTyped, stepOf, typedCellsOf, type Typed } from '../../../../../lib/lines-grid/order/typed'
+import type { Order, OrderLine } from '../../api'
+import { checksOf, heldOfOffice, keepsALine, keepTargetOf, keptPricesOf, lostOf, missingOfNew, moneyNowOf, officeLinesIn, officePricesOf, officeRefusalOf, officeSameOf, piecesNowOf, priceSourceOf, rebaseTyped, sameClash, saveBodyOf, takeOutWayOf, withoutCell, type OfficeRules } from './office-model'
+
+/**
+ * Session 2 PR 4 (O1, O2, D5, D6) — the office's Lines tab, pure: the walls (no price without the price right), what a cell refuses and
+ * why, what "Review and save" sends (only what is typed), how a line is taken out, the agreed price a tick keeps, and another person's
+ * save under what is typed. Every name and number is made up.
+ */
+
+const confirmed = order('CONFIRMED')
+const black = confirmed.lines.find((line) => line.id === LINE_BLK)!
+const changed = (value: Order, lineId: string, over: Partial<OrderLine>): Order => ({ ...value, lines: value.lines.map((line) => (line.id === lineId ? { ...line, ...over } : line)) })
+const rowsOf = (value: Order): OrderGridLine[] => [...orderGridLinesOf({ lines: officeLinesIn(value, () => null), asks: [] }).rows]
+const typedOn = (value: Order, cells: Readonly<Record<string, RowCells>>): Typed => [stepOf(Object.entries(cells).map(([key, entry]) => ({ key, cells: entry })), rowsOf(value))]
+const cellsOn = (value: Order, cells: Readonly<Record<string, RowCells>>) => typedCellsOf(typedOn(value, cells), rowsOf(value), officeSameOf(value))
+const pieces = (value: number): RowCells => ({ pieces: { kind: 'number', value } })
+const price = (value: number, keep?: boolean): RowCells => ({ 'price:factory': { kind: 'number', value, ...(keep ? { keep } : {}) } })
+const words = (text: string) => ({ kind: 'words' as const, text })
+const BLK50 = sizeKey(LINE_BLK, '50')
+const bodyOf = (value: Order, cells: Readonly<Record<string, RowCells>>, sees = true) => saveBodyOf(value, rowsOf(value), cellsOn(value, cells), () => STYLE, sees)
+const newBrown: RowCells = { product: { kind: 'pick', value: STYLE_ID, label: STYLE.name }, colour: { kind: 'pick', value: BRN.id, label: BRN.name }, size: words('50'), ...pieces(2) }
+
+describe('the money wall', () => {
+  it('without the price right there are no prices at all, whatever the order read carries; no sum and no check either', () => {
+    const none = officePricesOf(confirmed, [{ lineId: LINE_BLK, row: { unitPrice: '410' } }], { sees: false, types: false })
+    expect(none).toBeNull()
+    const rows = rowsOf(confirmed).map((row) => ({ ...row, typed: {}, isTyped: false })) as never
+    expect(moneyNowOf(rows, none)).toBeNull()
+    expect(checksOf(rows, none)).toEqual([])
+  })
+
+  it('no row of the grid holds a price', () => {
+    expect(JSON.stringify(rowsOf(confirmed))).not.toMatch(/unitPrice|netAmount|"price/i)
+  })
+
+  it('a price typed is sent only with the price right', () => {
+    expect(bodyOf(confirmed, { [BLK50]: price(460) }).lines[0]).toEqual({ id: LINE_BLK, unitPrice: '460' })
+    expect(JSON.stringify(bodyOf(confirmed, { [BLK50]: price(460), 'r-1': { ...newBrown, ...price(400) } }, false))).not.toMatch(/price/i)
+  })
+
+  it('with it: the factory\'s price of each line beside the customer\'s own; a size priced apart says its own; one to follow has none', () => {
+    const apart = changed(confirmed, LINE_BLK, { sizes: black.sizes.map((size) => (size.size === '54' ? { ...size, unitPrice: '600' } : size)) })
+    const prices = officePricesOf(apart, [{ lineId: LINE_BLK, row: { unitPrice: '410' } }], { sees: true, types: true })!
+    expect(prices.byLine[LINE_BLK]).toEqual({ brand: '410', factory: '450' })
+    expect(prices.byLine[sizeKey(LINE_BLK, '54')]).toEqual({ brand: '410', factory: '600' })
+    expect(prices.byLine[LINE_RED]).toEqual({ brand: null, factory: '440' })
+    expect(officePricesOf(changed(confirmed, LINE_BLK, { priceToFollow: true }), null, { sees: true, types: true })!.byLine[LINE_BLK]!.factory).toBeNull()
+  })
+})
+
+describe('what "Review and save" sends: only what is typed', () => {
+  it('a line nobody touched goes as { id }; the sizes of a line go together', () => {
+    const body = bodyOf(confirmed, { [BLK50]: pieces(3) })
+    expect(body.lines).toEqual([{ id: LINE_BLK, sizes: expect.arrayContaining([{ size: '50', quantity: 3 }]) }, { id: LINE_RED }])
+    expect((body.lines[0] as { sizes: unknown[] }).sizes).toHaveLength(black.sizes.length)
+    expect(body.of).toEqual([LINE_BLK, LINE_RED])
+  })
+
+  it('a size changed for another on its row: the old one goes, the pieces stay', () => {
+    const line = bodyOf(confirmed, { [BLK50]: { size: words('60') } }).lines[0] as { sizes: { size: string; quantity: number }[] }
+    expect(line.sizes.find((size) => size.size === '50')).toBeUndefined()
+    expect(line.sizes.find((size) => size.size === '60')?.quantity).toBe(2)
+  })
+
+  it('every size at 0: the line is left out; with nothing left the order keeps no line', () => {
+    const none = (lineId: string) => Object.fromEntries(confirmed.lines.find((line) => line.id === lineId)!.sizes.map((size) => [sizeKey(lineId, size.size!), pieces(0)]))
+    expect(bodyOf(confirmed, none(LINE_RED)).lines).toEqual([{ id: LINE_BLK }])
+    expect(keepsALine(bodyOf(confirmed, none(LINE_RED)), confirmed)).toBe(true)
+    expect(keepsALine(bodyOf(confirmed, { ...none(LINE_RED), ...none(LINE_BLK) }), confirmed)).toBe(false)
+  })
+
+  it('the customer\'s note, the material, where it goes: details of the line; the two texts: the line\'s own', () => {
+    const body = bodyOf(confirmed, { [BLK50]: { note: words('soft collar'), material: words('Kangaroo'), deliver: { kind: 'pick', value: 'address-1', label: 'Magazzino Esempio' }, 'text:floor': words('double stitch') } })
+    expect(body.lineDetails).toEqual([{ lineId: LINE_BLK, customerNote: 'soft collar', materialText: 'Kangaroo', shipToAddressId: 'address-1' }])
+    expect(body.lines[0]).toEqual({ id: LINE_BLK, note: 'double stitch' })
+  })
+
+  it('a new row goes when it is complete, after the order\'s lines; one that misses something stays on the page', () => {
+    const body = bodyOf(confirmed, { 'r-1': { ...newBrown, note: words('as agreed') }, 'r-2': { product: newBrown.product! } })
+    expect(body.lines.at(-1)).toEqual({ styleId: STYLE_ID, colourwayId: BRN.id, sizes: [{ size: '50', quantity: 2 }] })
+    expect(body.lines).toHaveLength(3)
+    expect(body.added).toEqual(['r-1'])
+    expect(body.of.at(-1)).toBe('r-1')
+    expect(body.lineDetails).toEqual([{ newLine: 2, customerNote: 'as agreed' }])
+    expect(missingOfNew({ product: newBrown.product! }, STYLE)).toContain('pieces')
+    expect(missingOfNew({}, null)).toEqual(['product', 'pieces'])
+    expect(missingOfNew(newBrown, STYLE)).toEqual([])
+  })
+
+  it('a cell typed back to what the line says is no change; a ticked price is one, also at the same amount', () => {
+    expect(cellsOn(confirmed, { [BLK50]: pieces(2) }).size).toBe(0)
+    expect(cellsOn(confirmed, { [BLK50]: price(450) }).size).toBe(0)
+    const kept = cellsOn(confirmed, { [BLK50]: price(450, true) })
+    expect(kept.size).toBeGreaterThan(0)
+    expect(keptPricesOf(rowsOf(confirmed), kept)).toEqual([{ lineId: LINE_BLK, price: '450' }])
+    expect(saveBodyOf(confirmed, rowsOf(confirmed), kept, () => STYLE, true).lines[0]).toEqual({ id: LINE_BLK })
+  })
+
+  it('what is lost with it, each line once: for the question before the page is left', () => {
+    const rows = rowsOf(confirmed)
+    expect(lostOf(rows, cellsOn(confirmed, { [BLK50]: pieces(3), [sizeKey(LINE_BLK, '52')]: pieces(3), 'r-1': newBrown })).map((row) => row.seq)).toEqual([10, null])
+  })
+
+  it('the pieces of the order move with what is typed and with a new row', () => {
+    const cells = cellsOn(confirmed, { [BLK50]: pieces(3), 'r-1': newBrown })
+    const typed = rowsWithTyped(rowsOf(confirmed), cells, 'NOT_SAVED', () => null)
+    expect(piecesNowOf(confirmed, typed)).toBe(14 + 1 + 2)
+  })
+})
+
+describe('what a cell takes, and why not', () => {
+  const t = (key: string) => key
+  const open = { change: null, own: null, t }
+  const row = (value: Order, id = BLK50) => rowsOf(value).find((entry) => entry.id === id || entry.lineId === id)!
+  const rules = (value: Order, floors: OfficeRules['floors'] = {}): OfficeRules => ({ order: value, rows: rowsOf(value), styleOf: () => STYLE, floors, context: { door: 'office', own: [], materials: [], otherMaterial: '' } })
+
+  it('the order\'s own hold is said on every cell; the customer\'s own columns have theirs', () => {
+    expect(heldOfOffice(row(confirmed), 'pieces', confirmed, { ...open, change: 'It left the factory' })).toBe('It left the factory')
+    expect(heldOfOffice(row(confirmed), 'own:c1', confirmed, { ...open, change: 'It left the factory' })).toBeNull()
+    expect(heldOfOffice(row(confirmed), 'own:c1', confirmed, { ...open, own: 'no right' })).toBe('no right')
+    expect(heldOfOffice(row(confirmed), 'pieces', confirmed, open)).toBeNull()
+  })
+
+  it('made to measure and closed lines say why, the words of a made-to-measure line may be typed', () => {
+    const measured = changed(confirmed, LINE_BLK, { kind: 'MADE_TO_MEASURE', sizes: [], quantity: 1 })
+    for (const cell of ['size', 'pieces', 'colour', 'price:factory']) expect(heldOfOffice(row(measured, LINE_BLK), cell, measured, open), cell).toBe('order.mtmStays')
+    expect(heldOfOffice(row(measured, LINE_BLK), 'note', measured, open)).toBeNull()
+    const closed = changed(confirmed, LINE_BLK, { closedShort: { quantity: 1, at: null, byId: null, reason: null, reasonCode: null } })
+    expect(heldOfOffice(row(closed), 'pieces', closed, open)).toBe('order.closedStays')
+  })
+
+  it('pieces already shipped hold their size, the rest goes: never under what left', () => {
+    const floors = { [LINE_BLK]: { '50': { cut: 2, shipped: 1 } } }
+    expect(officeRefusalOf(pieces(0), row(confirmed), rules(confirmed, floors))).toEqual({ cell: 'pieces', key: 'order.shipped', params: { count: 1 } })
+    expect(officeRefusalOf(pieces(1), row(confirmed), rules(confirmed, floors))).toBeNull()
+    expect(officeRefusalOf({ size: words('54 long') }, row(confirmed), rules(confirmed, floors))?.cell).toBe('size')
+  })
+
+  it('0 typed on an order\'s row takes the size out; a new row needs a piece', () => {
+    expect(officeRefusalOf(pieces(0), row(confirmed), rules(confirmed))).toBeNull()
+    expect(officeRefusalOf({ ...newBrown, ...pieces(0) }, null, rules(confirmed))).toMatchObject({ cell: 'pieces', key: 'draft.pieces' })
+    expect(officeRefusalOf(pieces(-1), row(confirmed), rules(confirmed))).toMatchObject({ cell: 'pieces', key: 'draft.pieces' })
+  })
+
+  it('a size the line has already, or the product is not made in; a price emptied; another product', () => {
+    expect(officeRefusalOf({ size: words('52') }, row(confirmed), rules(confirmed))?.cell).toBe('size')
+    expect(officeRefusalOf({ size: words('99') }, row(confirmed), rules(confirmed))).toMatchObject({ cell: 'size', key: 'order.sizeNotMade' })
+    expect(officeRefusalOf({ 'price:factory': { kind: 'number', value: null } }, row(confirmed), rules(confirmed))).toEqual({ cell: 'price:factory', key: 'order.priceStays' })
+    expect(officeRefusalOf({ product: newBrown.product! }, row(confirmed), rules(confirmed))?.cell).toBe('product')
+  })
+
+  it('a new line is a product of the list, in a size: free words and made to measure say the way on', () => {
+    expect(officeRefusalOf({ product: words('a belt') }, null, rules(confirmed))).toEqual({ cell: 'product', key: 'order.newFromList' })
+    expect(officeRefusalOf(newBrown, null, rules(confirmed))).toBeNull()
+  })
+})
+
+describe('taking a line out', () => {
+  it('typed as 0 for the same Review; with pieces gone, or made to measure, it is closed with the pieces it has', () => {
+    expect(takeOutWayOf(confirmed, LINE_BLK, {}, canOf('owner'))).toEqual({ way: 'type' })
+    const production = order('IN_PRODUCTION')
+    expect(takeOutWayOf(production, LINE_BLK, { [LINE_BLK]: { '50': { cut: 2, shipped: 1 } } }, canOf('owner')).way).toBe('close')
+    expect(takeOutWayOf(changed(production, LINE_BLK, { kind: 'MADE_TO_MEASURE' }), LINE_BLK, {}, canOf('owner')).way).toBe('close')
+  })
+
+  it('never silent: no right, or closed already, says why', () => {
+    expect(takeOutWayOf(confirmed, LINE_BLK, {}, canOf('manager'))).toMatchObject({ way: 'held', why: { key: 'held.noManage' } })
+    const closed = changed(confirmed, LINE_BLK, { closedShort: { quantity: 1, at: null, byId: null, reason: null, reasonCode: null } })
+    expect(takeOutWayOf(closed, LINE_BLK, {}, canOf('owner'))).toMatchObject({ way: 'held', why: { key: 'lineMenu.held.removeClosed' } })
+  })
+})
+
+describe('the agreed price a tick keeps (D6)', () => {
+  const sheet = {
+    year: 2026,
+    currency: 'EUR',
+    steps: [{ id: 's1', from: 1, upTo: 9 }, { id: 's10', from: 10, upTo: null }],
+    rows: [{ styleId: STYLE_ID, materialValueId: 'leather-1', product: { name: 'x' }, material: 'Leather', cells: [{ stepId: 's1', price: '455', state: 'AGREED', version: 3 }] }],
+    choices: [],
+  } as unknown as AgreedSheet
+  const leather = (value: Order, lineId = LINE_BLK) => changed(value, lineId, { styleId: STYLE_ID, material: { valueId: 'leather-1', name: 'Leather' } })
+  const target = (value: Order, on: AgreedSheet | null = sheet) => keepTargetOf(value, value.lines.find((line) => line.id === LINE_BLK)!, on)
+
+  it('the step of the pieces of this product and material in the whole order', () => {
+    expect(target(leather(changed(confirmed, LINE_RED, { material: null })))).toMatchObject({ stepId: 's1', price: '455', state: 'AGREED', version: 3, year: 2026 })
+    expect(target(leather(leather(confirmed), LINE_RED))).toMatchObject({ stepId: 's10', price: null })
+  })
+
+  it('no tick: sheet not read (no right to it), a material in words only, a price with the tax in it, another currency', () => {
+    expect(target(leather(confirmed), null)).toBeNull()
+    expect(target(changed(confirmed, LINE_BLK, { styleId: STYLE_ID, material: null }))).toBeNull()
+    expect(target({ ...leather(confirmed), priceBasis: 'GROSS' })).toBeNull()
+    expect(target({ ...leather(confirmed), currency: 'USD' })).toBeNull()
+  })
+
+  it('where a price comes from: agreed, typed by hand, else nothing', () => {
+    expect(priceSourceOf({ ...black, priceSource: 'AGREED' })).toBe('agreed')
+    expect(priceSourceOf({ ...black, priceSource: 'HAND' })).toBe('hand')
+    expect(priceSourceOf({ ...black, priceSource: null })).toBeNull()
+    expect(priceSourceOf({ ...black, priceSource: 'AGREED', priceToFollow: true })).toBeNull()
+  })
+})
+
+describe('two people: another person saved while I typed', () => {
+  const theirs = (over: Partial<OrderLine>) => changed({ ...confirmed, version: confirmed.version + 1 }, LINE_BLK, over)
+  const sized = (size: string, quantity: number) => ({ sizes: black.sizes.map((entry) => (entry.size === size ? { ...entry, quantity } : entry)) })
+  const at = (value: Order) => ({ order: value, rows: rowsOf(value) })
+  const typed = typedOn(confirmed, { [BLK50]: pieces(4) })
+
+  it('their other cell is no clash: the line is named as moved, mine stays', () => {
+    expect(rebaseTyped(typed, at(confirmed), at(theirs(sized('52', 7))))).toEqual({ clashes: [], moved: [LINE_BLK], gone: [] })
+  })
+
+  it('the same cell to another value waits for Keep mine or Take theirs; to my value it is no change of mine any more', () => {
+    const { clashes } = rebaseTyped(typed, at(confirmed), at(theirs(sized('50', 5))))
+    expect(clashes).toEqual([{ rowId: BLK50, cell: 'pieces' }])
+    expect(sameClash(clashes[0]!, { rowId: BLK50, cell: 'pieces' })).toBe(true)
+    expect(withoutCell(typed, clashes[0]!, rowsOf(confirmed))).toEqual([])
+    expect(rebaseTyped(typed, at(confirmed), at(theirs(sized('50', 4)))).clashes).toEqual([])
+  })
+
+  it('a size they took out: what I typed on it went with it, and that is counted', () => {
+    const without = theirs({ sizes: black.sizes.filter((size) => size.size !== '50') })
+    expect(rebaseTyped(typed, at(confirmed), at(without)).gone).toEqual([BLK50])
+  })
+})

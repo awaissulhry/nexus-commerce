@@ -10,7 +10,6 @@ import { orderTabsOf } from './band'
 import { orderRecord, orderWords, PREFIX } from './design-data'
 import { dueStepOf, minorOf, moneySchema, noticeBodyOf, noticeProblem, stepOpen, toldOn, type PlanStep } from './money'
 import { linesModeOf } from './order-lines'
-import { ORDER_PAGE_NS } from './page-words'
 import { pictureChoicesOf } from './picture'
 import { designScreen as recordScreen } from './record/fixtures'
 

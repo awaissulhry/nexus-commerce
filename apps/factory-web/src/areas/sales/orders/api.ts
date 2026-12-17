@@ -14,7 +14,6 @@ import { APPLY_ROUTES } from '@nexus/factory-domain/order-apply/plan'
 import { EXTRA_OUTCOMES, WORK_ORDER_CHANGE_KINDS, type ApplyRoute } from '@nexus/factory-domain/order-apply/rules'
 import { OUTCOME_NEEDS } from '@nexus/factory-domain/sales/change-requests/apply-plan' // owr-s1-s7-2
 import type { PromiseReasonCode } from '@nexus/factory-domain/sales/portal-orders/promise' // F-OO-142
-import { styleRowSchema } from '../quotes/api' // F-OL-01: the style search of one order (Add a style)
 import type { AcceptShortWhy } from '@nexus/factory-domain/sales/orders/money-plan' // F-OM-201 (S2 #1855)
 import { PRODUCT_TYPES } from '@nexus/factory-domain/product/styles/rules' // owr-a-f15b (W10): a line's kind
 
@@ -1616,8 +1615,10 @@ const shipToAddressSchema = z.object({
   kinds: z.array(z.string()),
   name: z.string().nullable(),
   line1: z.string(),
+  line2: z.string().nullish(),
   postalCode: z.string(),
   city: z.string(),
+  province: z.string().nullish(),
   country: z.string(),
   status: z.string(),
   isDefaultShipTo: z.boolean(),
@@ -1641,24 +1642,3 @@ export async function doneStillToDoTask(api: ApiClient, orderId: string, taskId:
   return (await api.post(`${orderPath(orderId)}/still-to-do/tasks/${encodeURIComponent(taskId)}/done`, { body: { version }, schema: z.object({ task: z.object({ id: z.string(), status: z.string(), version: z.number() }) }), idempotencyKey })).task
 }
 // ---- end F-OP-116
-
-// ---- F-OL-01 (Order LINES lane; ol-s1, B-OL-033): the style search of ONE order — our collection and this customer's own styles only
-// (another customer's style answers as an unknown one: the brand wall), each active colourway saying whether the customer's price
-// list prices it (`listPriced`; absent in an older answer: not known — never claimed either way). Add a style reads only this.
-export const orderStyleRowSchema = styleRowSchema.extend({
-  colourways: z.array(z.object({ id: z.string(), code: z.string().optional(), name: z.string().optional(), listPriced: z.boolean().optional() })).optional(),
-  // owr-s2-f2b (finish row 6; prototype oplus.js:45 modelOptions): the brand the style is made for — set: "Your designs" (only the
-  // order's customer or its team can appear, style-search.ts); null: "The factory's range". Absent in an older answer.
-  brand: z.object({ id: z.string() }).nullable().optional(),
-})
-export type OrderStyleRow = z.infer<typeof orderStyleRowSchema>
-
-/**
- * owr-s2-f2b (finish row 6; prototype oplus.js:44 `p.status === 'active'`): every ACTIVE style the order may take — the "Add a line"
- * window's model list, read once when it opens (the same forOrder search: our range and THIS customer's own styles; ≤ 200).
- */
-export async function listStylesForOrder(api: ApiClient, orderId: string, signal?: AbortSignal): Promise<OrderStyleRow[]> {
-  const answer = await api.get('/product/styles', { query: { forOrder: orderId, status: 'ACTIVE', limit: 200 }, schema: z.object({ styles: z.array(orderStyleRowSchema) }), signal })
-  return answer.styles
-}
-// ---- end F-OL-01

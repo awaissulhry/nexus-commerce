@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { CONFIRMED_ROW, DRAFT_ROW, HELD_ROW, PRODUCTION_ROW, SENT_ROW, TEXT_ROW, readLine } from './fixtures'
 import { commitRouteOf, confirmPlanOf, orderKeyOf, patchRow, restrictPlanOf, rowOfKey, sizesFromText } from './map'
 import { changedKeysOf, sheetTouches } from './use-office-sheet'
-import { stagedHistoryOf } from './windows/ReviewChangeWindow'
+import { createTranslator, messagesFor } from '../../../../../lib/i18n/messages'
+import { bodyLinesOf } from '../../record/lines-draft'
+import { reviewLinesOf } from './windows/ReviewChangeWindow'
 import { pictureChoicesOf } from './windows/SheetPictureWindow'
 
 const lineOf = (row: typeof DRAFT_ROW, seq: number) => row.lines.find((line) => line.seq === seq) ?? null
@@ -56,10 +58,13 @@ describe('owb-of3 step 3 — L2: where a typed cell goes, per row kind', () => {
     expect(commitRouteOf(PRODUCTION_ROW, lineOf(PRODUCTION_ROW, 1), 'sizes', '48:9')).toEqual({ kind: 'refused', why: 'readOnly' })
   })
 
-  it('the staged change keeps every other size of the line as it is and zeroes a size not typed', () => {
+  it('the change sent names the line’s sizes as typed (a size not typed goes to 0); Review says each size that moves', () => {
     const order = { lines: [{ id: 'line-1', seq: 1, kind: 'SIZE_GRID', quantity: 5, closedShort: null, sizes: [{ size: '48', quantity: 2 }, { size: '50', quantity: 3 }], description: null, note: null, unitPrice: undefined }] }
-    const history = stagedHistoryOf(order as never, 'line-1', { '48': 4 })
-    expect(history.draft.lines['line-1']?.sizes).toEqual({ '48': 4, '50': 0 })
+    expect(bodyLinesOf(order as never, 'line-1', { '48': 4 })).toEqual([{ id: 'line-1', sizes: [{ size: '48', quantity: 4 }] }])
+    // Review says the sizes that move, before and after; typed as it was: nothing to review.
+    const t = createTranslator('en', messagesFor('en', ['orders']).orders!)
+    expect(reviewLinesOf(order as never, 'line-1', { '48': 4 }, t).map((row) => [row.field, row.before, row.after])).toEqual([['Sizes', '48: 2 · 50: 3', '48: 4 · 50: 0']])
+    expect(reviewLinesOf(order as never, 'line-1', { '48': 2, '50': 3 }, t)).toEqual([])
   })
 
   it('a saved draft cell stands in place on the row (the version moves; pieces follow sizes)', () => {

@@ -4,11 +4,10 @@ import { describe, expect, it, vi } from 'vitest'
 import { LOCALES } from '../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../lib/i18n/messages'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
-import { AMEND_PREVIEW, LINE_BLK, LINE_RED, order as demoOrder } from './_demo/fixtures'
+import { AMEND_PREVIEW, order as demoOrder } from './_demo/fixtures'
 import type { AmendPreview } from './api'
-import { EMPTY_HISTORY, removeLine, reviewRowsOf, setCell, setText } from './record/lines-draft'
 import type { ReviewState } from './record/lines-tab-model'
-import { ReviewSave } from './record/view/lines/ReviewSave'
+import { ReviewSave, type ReviewLine } from './record/view/lines/ReviewSave'
 import { flowMaterialsOf } from './record/production/materials'
 import { printAgainShownOf } from './record/print/model'
 import { DesignBarCount, PhoneDesignCard } from './list/view/OrdersListView'
@@ -147,20 +146,20 @@ describe('owr-s2-42 item 3 — the Sent page: the chat\'s title is the band\'s; 
 // ---- item 4: W-14e Review and save (prototype rec.js:392-405 leReviewModal) — ONE window, two hosts ------------------------------------
 describe('owr-s2-42 item 4 — Review and save as the design: ONE window (the Lines tab\'s ReviewSave), the orders sheet its second host', () => {
   const production = demoOrder('IN_PRODUCTION')
-  const draft = removeLine(setCell(EMPTY_HISTORY, production, LINE_BLK, '50', 3), production, LINE_RED).draft
+  // What the two hosts hand the window: one row per thing that changes (the grid's own typed cells: lines/office-model.vitest).
+  const rows: ReviewLine[] = [
+    { key: 'a', what: 'Line 10 · Demo jacket', field: 'Sizes', before: '50: 2', after: '50: 3' },
+    { key: 'b', what: 'Line 20 · Demo jacket', field: 'Pieces', before: '2', after: '' },
+  ]
   const preview = (over: Partial<AmendPreview> = {}): AmendPreview => ({ ...AMEND_PREVIEW, ok: true, problems: [], amountChanges: true, totalUp: true, ...over })
   const review = (over: Partial<ReviewState> = {}): ReviewState => ({ phase: 'ready', key: 'k', preview: preview(), problem: null, words: '', ask: null, tell: { words: '' }, extraOutcome: null, fee: '', changedMeanwhile: false, ...over })
   const draw = (over: { subject?: string | null; seesPrices?: boolean; locale?: 'en' | 'it' } = {}) =>
-    render(createElement(ReviewSave, { order: production, subject: over.subject ?? null, draft, review: review(), seesPrices: over.seesPrices ?? true, freeze: null, floors: {}, saving: false }), over.locale ?? 'en')
+    render(createElement(ReviewSave, { order: production, subject: over.subject ?? null, rows, labelOf: () => null, review: review(), seesPrices: over.seesPrices ?? true, freeze: null, saving: false }), over.locale ?? 'en')
 
-  it('the table: ONE row per field that changes — the sizes typed ("50: 2" → "50: 3"), a removed line, a note in its own row', () => {
-    const rows = reviewRowsOf(draft, production, { seesPrices: true })
-    expect(rows.map((row) => [row.field, row.before, row.after])).toEqual([
-      ['sizes', '50: 2', '50: 3'],
-      ['removed', String(production.lines.find((line) => line.id === LINE_RED)!.quantity), null],
-    ])
-    const noted = setText({ draft, undo: [], last: null }, production, LINE_BLK, 'note', 'Smaller logo').draft
-    expect(reviewRowsOf(noted, production, { seesPrices: true }).map((row) => row.field)).toEqual(['sizes', 'note', 'removed'])
+  it('the table: ONE row per field that changes, before and after as the host words them; an empty one is a line, never a gap', () => {
+    const cells = [...draw().matchAll(/<td[^>]*>(.*?)<\/td>/gs)].map((found) => textOf(found[1]!))
+    expect(cells.slice(0, 5)).toEqual(['Line 10 · Demo jacket · Sizes', '50: 2', '', '50: 3', 'applies now'])
+    expect(cells.slice(5, 10)).toEqual(['Line 20 · Demo jacket · Pieces', '2', '', '—', 'applies now'])
   })
 
   it('the head: "Review and save" · "<number> · <subject, else New order> · n changes" (the ONE title rule), en and it', () => {
@@ -185,7 +184,7 @@ describe('owr-s2-42 item 4 — Review and save as the design: ONE window (the Li
   })
 
   it('the money wall: Sales reads no money block, no amount, no currency', () => {
-    const text = textOf(render(createElement(ReviewSave, { order: { ...production, netAmount: undefined, vatAmount: undefined, grossAmount: undefined }, draft, review: review(), seesPrices: false, freeze: null, floors: {}, saving: false }), 'en'))
+    const text = textOf(render(createElement(ReviewSave, { order: { ...production, netAmount: undefined, vatAmount: undefined, grossAmount: undefined }, rows, labelOf: () => null, review: review(), seesPrices: false, freeze: null, saving: false }), 'en'))
     expect(text).not.toContain('Total before')
     expect(text).not.toMatch(/€|EUR/)
   })
@@ -195,12 +194,14 @@ describe('owr-s2-42 item 4 — Review and save as the design: ONE window (the Li
     expect(view).toContain('onClick={() => actions?.onDiscard?.()}')
     expect(view).toContain('const close = () => actions?.onReviewClose?.()')
     expect(view).toContain('reasonOf(review.words)') // owr-s2-fl1 row 17: the picks' argument is gone with them
-    expect(read('./record/view/LinesTab.tsx')).toContain('<ReviewSave order={order} subject={model.flow?.subject ?? null} draft={draft}')
+    const tab = read('./record/view/LinesTab.tsx')
+    expect(tab).toContain('<ReviewSave order={order} subject={model.flow?.subject ?? null} rows={reviewRows()}')
+    expect(tab).toContain('actions={{ ...acts, onDiscard: discard }}')
   })
 
   it('the sheet hosts the SAME window with the Lines tab\'s commands: the amendment (or the priced change), then the ask on the revision', () => {
     const host = read('./list/office-sheet/windows/ReviewChangeWindow.tsx')
-    expect(host).toContain("import { ReviewSave } from '../../../record/view/lines/ReviewSave'")
+    expect(host).toContain("import { ReviewSave, type ReviewLine } from '../../../record/view/lines/ReviewSave'")
     expect(host).not.toContain('<Modal')
     // owr-ov-b2 (BLOCKS B45; pin moved by owr-s2-f2b — main changed the line): + the kit's override on "Change anyway".
     expect(host).toContain('await applyAmendment(api, row.id, { version: order.version, lines, ...(reason ? { reason } : {}), ...extra, askCustomer: ask, ...(override ? { override } : {}) }, idempotency)')

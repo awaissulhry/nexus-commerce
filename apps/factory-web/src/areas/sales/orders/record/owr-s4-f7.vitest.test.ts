@@ -6,11 +6,10 @@ import { PROMISE_DAY_PAST, promiseBodyOf, promiseOddOf, promiseProblems } from '
 import { ORDER_FLOW_NS } from './flow-words'
 
 /**
- * owr-s4-f7 (S2's F7, given to S4; OFFICE-ORDERS rows 22, 23, 24, 33; the lead's decisions 2026-12-05) — the Lines tab and the promise
+ * owr-s4-f7 (S2's F7, given to S4; OFFICE-ORDERS rows 22, 23, 33; the lead's decisions 2026-12-05) — the Lines tab and the promise
  * window as the design:
  *  22 the designer reads the lines: "You read the lines. Sales changes them." (P rec.js:327, :386);
  *  23 ⌘S again while Review and save is open keeps the window (the words typed in it);
- *  24 the design face drops the parts with another door: Ready by, the table foot, the artwork chip, "+ Add a colour" (Q1);
  *  33 Change the promise: a past day or one more than two years away warns first, "Save it anyway"; a past day needs the Why, sent as
  *     the override kit's reason (PROMISE_DAY_PAST; Q3 A).
  */
@@ -50,9 +49,8 @@ describe('row 33: warn, don\'t stop — a past day or one more than two years aw
 })
 
 describe('row 22: the designer reads the lines', () => {
-  it('the one table of a designer on the design face says it, with its lock; a shipped order keeps the table\'s own words', () => {
-    const tab = read('./view/LinesTab.tsx')
-    expect(tab).toContain("{model.flow && model.can.viewOwn && oneMode === 'confirmed' ? <Banner tone=\"info\" icon={<Lock size={16} aria-hidden />} title={f('lm.lines.designerReads')} /> : null}")
+  it('a designer on the design face is told so, with the lock; not on an order that is shipped or closed', () => {
+    expect(read('./view/LinesTab.tsx')).toContain("{model.flow && can.viewOwn && !can.manage && !gone ? <Banner tone=\"info\" icon={<Lock size={16} aria-hidden />} title={f('lm.lines.designerReads')} />")
     expect(words('en', 'lm.lines.designerReads')).toBe('You read the lines. Sales changes them.')
     for (const locale of LOCALES) expect(words(locale, 'lm.lines.designerReads'), locale).toBeTruthy()
   })
@@ -60,20 +58,6 @@ describe('row 22: the designer reads the lines', () => {
 
 describe('row 23: ⌘S again while Review and save is open', () => {
   it('keeps the open window (the words typed in it)', () => {
-    expect(read('./use-lines-draft.ts')).toContain('if (!order || reviewRef.current) return')
-  })
-})
-
-describe('row 24: the design face drops the parts with another door', () => {
-  it('no Ready by column, no table foot, no artwork chip; "+ Add a colour" goes, "+ Add a size" stays, the keys tip moves to the card foot', () => {
-    expect(read('./view/LinesTab.tsx')).toContain('readyBy: !model.flow && ownDatesOf(order),')
-    const table = read('./view/lines/StyleTable.tsx')
-    expect(table).toContain('{model.flow ? null : <Foot card={card} columns={columns} ctx={ctx} first={first} />}')
-    expect(table).toContain('{!model.flow && artwork.count > 0 &&')
-    expect(table).toContain('{ctx.boxes && <CardFoot card={card} ctx={ctx} style={style} first={first} />}')
-    expect(table).toContain("const keys = design && first ? <InfoTip tip={`${t('lines.keys')}: ${t('lines.keysList')}`} /> : null")
-    expect(table).toContain('if (design && keys === null && more.length === 0) return null')
-    // "+ Add a size" is drawn on both faces (the only door to a size not on the order yet).
-    expect(table).toMatch(/\{more\.length > 0 && \(\n\s+<Menu/)
+    expect(read('./lines/use-office-lines.ts')).toContain('if (order && !reviewRef.current) setReview(')
   })
 })

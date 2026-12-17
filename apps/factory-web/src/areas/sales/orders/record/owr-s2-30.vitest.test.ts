@@ -5,7 +5,6 @@ import { LOCALES } from '../../../../lib/i18n/locales'
 import { rolePermissions } from '../../../../shell/design-data'
 import { printAgainShownOf, PRINT_AGAIN_STATUSES } from './print/model'
 import { SECTION_MARKS, sectionMarkOf } from './marks'
-import { columnsOf } from './lines-table'
 import { ORDER_FLOW_NS } from './flow-words'
 import { ddmmOf } from '../../../../lib/record-thread/files-view/day'
 
@@ -112,37 +111,6 @@ describe('owr-s2-30 step 5: Money › Price check and Margin draw the design\'s 
     expect(view).toContain('const low = view.meter.now !== null && against !== null && view.meter.now < against')
     expect(view).toContain("...(low ? { tone: 'yellow' as const } : {})")
     expect(view.match(/sectionMarkOf\(model\.flow, 'margin'\)/g)).toHaveLength(3)
-  })
-})
-
-// ---- step 6: S2-13 the CONFIRMED order's Lines on the design face (prototype rec.js:368-379 linesTab: Line · … · Material select ·
-// "agreed" € price · the notes icon) ---------------------------------------------------------------------------------------------------
-describe('owr-s2-30 step 6: the confirmed Lines — "Line" head, the Material select face, "agreed" before the price, the notes icon', () => {
-  const table = read('./view/lines/StyleTable.tsx')
-  it('the columns: a notes column before the ⋯ only when asked (the design face); the others as before', () => {
-    const reader = { writes: true, prices: true, salesHint: false, moves: true }
-    expect(columnsOf(reader, ['50'], false, true, true, true).map((column) => column.key)).toEqual(['colour', 'sizes', 'pieces', 'material', 'unitPrice', 'lineTotal', 'notes', 'more'])
-    expect(columnsOf(reader, ['50'], false, true, true).map((column) => column.key)).not.toContain('notes')
-    expect(table).toContain("!!model.flow /* owr-s2-30: the notes icon at the row's end */")
-  })
-  it('the head says "Line" on the design face; the notes open from the icon at the row\'s end (owr-s2-37a: closed at first, but a floor note)', () => {
-    expect(table).toContain("{ctx.model.flow ? <LineHead /> : t('lines.col.colour')}")
-    // owr-s2-37a step 2 (pin moved, look round 6 S2-13): the server's default description is no note — only a floor note opens the row.
-    expect(table).toContain("useState(() => !!ctx.model.flow && notesOf(row, ctx.draft).note.trim() !== '')")
-    expect(table).toContain('if (!removed && (hasNotes || ctx.boxes) && !model.flow)')
-    expect(table).toContain('<td className="fw-lt-notecell fw-lt-keep">\n          {removed ? null : <NotesIcon name={rowName(row)} open={open} onOpen={onOpen} />}')
-    // not sticky: the ⋯ alone holds the right edge while a narrow table scrolls (two sticky cells at right: 0 would lie on each other)
-    expect(read('./view/lines/lines.css')).toContain('.fw-lt-table .fw-lt-notecell { text-align: right; }')
-    expect(table).toContain("f(open ? 'owr.lines.notesHide' : 'owr.lines.notesShow', { line: name })")
-  })
-  it('Material: the select face for who may change the line\'s options — a press opens that line\'s Options window; dashed while not decided', () => {
-    expect(table).toContain("ctx.menu.movesOf([row.key]).find((move) => move.id === 'options' && move.held === null)")
-    expect(table).toContain('onClick={() => ctx.actions?.linesTab?.onOptions?.(door.lineId)}')
-    expect(table).toContain("className={material ? 'fw-lt-matbtn' : 'fw-lt-matbtn is-open'}")
-    expect(read('./view/lines/lines.css')).toContain('.fw-lt-matbtn.is-open { border-style: dashed; }')
-  })
-  it('every new word in en and it', () => {
-    for (const locale of LOCALES) for (const key of ['owr.lines.line', 'owr.lines.notes', 'owr.lines.notesShow', 'owr.lines.notesHide', 'owr.lines.materialOpen']) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
   })
 })
 
