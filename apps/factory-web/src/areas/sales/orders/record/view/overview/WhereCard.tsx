@@ -42,6 +42,7 @@ import { handDoorOf, handRowOf, type HandDoor, type HandRow } from '../../overvi
 import { MockupPages } from './MockupPages' // owr-s2-4 step 1 (O7): the mockup viewer
 import { confirmedPlaceKeysOf } from './FlowParts' // gh-s1-walk2-order (E19)
 import { printedOnceOf } from '../../print/model' // gh-s1-walk2-order (E19): the ONE first-print fact
+import { linesLeftOut } from '../../../../../../lib/mockup-view/where-lines'
 import { CardInfo, LinesWhere, WhereHero } from './FlowParts' // owr-s2-16: CardInfo · owb-of5 step 2: the mockup, the next box, the departments strip · owb-of7: Send the design for approval
 import { lifeOfOrder, warehouseFactsOf } from '../../band/model' // owb-of5: the order's life (L9); owr-buildc-f5 (row 15): the legs' facts
 import { noMockupOf, waitingLinesOf } from '../../overview/waits' // owr-buildc-f5f6s (row 21): the line that waits for its mockup (S2's ONE rule)
@@ -291,7 +292,7 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
             onAll={
               <Button size="sm" variant="secondary" asChild>
                 <TabLink href={tabOf('lines')}>
-                  <List size={14} aria-hidden /> {f('lm.where.allLines')}
+                  <List size={14} aria-hidden /> {linesLeftOut(lines.length) ? f('lm.where.allLinesCount', { count: lines.length }) : f('lm.where.allLines')}
                 </TabLink>
               </Button>
             }

@@ -23,6 +23,8 @@ import { useCellWords } from '../../../../../../lib/order-cells/words' // owb-of
 import { StateChip } from '../../../../../../lib/order-cells/view/StateChip'
 import { MockSheet, MockStage } from '../../../../../../lib/mockup-view/MockupView' // owr-s2-where: the shared stage
 import { MockCap } from '../../../../../../lib/mockup-view/MockupView' // owr-buildc-f5f6s (row 21): the ONE file row, for "No mockup yet"
+import { LINES_IN_LEAD } from '../../../../../../lib/mockup-view/where-lines'
+import '../../../../../../lib/mockup-view/small.css' // Owner round 2026-12-17: the design page small in the lead card
 import type { Translate } from '../../../../../../lib/i18n/messages' // owr-buildc-f5f6s (row 13): "Remake of {number}" cut at its number
 import { Avatar } from '../../../../../../lib/record-thread/parts/Avatar' // owr-ord-fin1: a basket's worker (as Production › On it)
 import type { DesignState } from '../../band/model'
@@ -322,6 +324,8 @@ export function CardInfo({ title, children }: { readonly title: string; readonly
  * owr-s2-where (prototype rec.js:61 `qline('slate', 'hourglass', …)`, v2.css:73 `.chip.line`): a waiting place is the design's line chip.
  * owr-buildc-f6 (row 25; P rec.js:48-51 pieceWhere): each line its own place when the page gives one (`where`, lines-progress whereNowOf:
  * "2 of 3 shipped", Shipped, its department, Ready, In production); none, or the life (`kind: 'life'`): the order's life chip as before.
+ * Owner round 2026-12-17 (question 1 = A): the first LINES_IN_LEAD lines, so the customer's message under the card is in sight; the count stays
+ * the whole order's and the host's button says it ("All 12 lines"). No place in this table is a warning or a wait: those are the card's strips.
  */
 export function LinesWhere({ lines, life, onAll }: { readonly lines: readonly { readonly id: string; readonly name: string; readonly pieces: number; readonly picture: string | null; /** owr-buildc-f6 (row 25): this line's own place; absent: the order's life. */ readonly where?: LineWhere | null }[]; readonly life: OrderLife; readonly onAll?: ReactNode }) {
   const f = useFlowWords()
@@ -346,7 +350,7 @@ export function LinesWhere({ lines, life, onAll }: { readonly lines: readonly { 
         <span className="fw-flow-lw-grow" />
         {onAll}
       </div>
-      <LinesTable rows={lines.map((line) => ({ ...line, where: line.where && line.where.kind !== 'life' ? <LineWhereChip where={line.where} life={life} /> : where }))} />
+      <LinesTable rows={lines.slice(0, LINES_IN_LEAD).map((line) => ({ ...line, where: line.where && line.where.kind !== 'life' ? <LineWhereChip where={line.where} life={life} /> : where }))} />
     </div>
   )
 }
@@ -448,7 +452,7 @@ export function LinesTable({ rows, more = false }: { readonly rows: readonly Lin
  */
 export function WhereHero({ orderId, number, read, life, departments, stage, facts, lines, tone, printsNot = false, source = 'order', mockup, next, warehouse = null, said = null, hand = null }: { /** N16 (Session 3; picture 01): the head line over the steps ("Shipped · set by hand. The facts say: …") and the strip's hand step; absent: as before. */ readonly said?: ReactNode; readonly hand?: LifeHand | null; /** owr-s2-4 step 1 (O7): the mockup viewer (each line's design page); absent: the order's ONE picture. */ readonly mockup?: ReactNode; readonly tone?: SectionTone; readonly printsNot?: boolean; /* owb-of-lm14 */ readonly source?: PictureSource; readonly orderId: string; readonly number: string; readonly read: ReadPictures | null; readonly life: OrderLife; /** owr-buildc-f5 (row 15): the next box's facts. */ readonly next?: NextFacts; /** owr-buildc-f5 (row 15): at our warehouse — the label came, where it waits (warehouseFactsOf's `here`). */ readonly warehouse?: { readonly label: boolean | null; readonly place: string | null } | null; readonly departments: readonly { readonly dept: Department; readonly count: number }[] | null; /* owb-of-lm2 */ readonly stage?: string | null; readonly facts?: readonly { readonly label: string; readonly value: string }[]; readonly lines?: ReactNode }) {
   return (
-    <div className={said ? 'fw-flow-hero has-said' : 'fw-flow-hero'}>
+    <div className={said ? 'fw-flow-hero fw-mk-small has-said' : 'fw-flow-hero fw-mk-small'}>
       {said ? <div className="fw-flow-hero-said">{said}</div> : null}
       {mockup ?? <MockupViewer orderId={orderId} number={number} read={read} source={source} />}
       <div className="fw-flow-hero-side">

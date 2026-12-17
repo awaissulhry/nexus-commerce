@@ -1034,6 +1034,7 @@
     "progress": {
       "title": "Avanzamento per riga",
       "all": "Tutte le righe",
+      "allCount": "Tutte le {count} righe",
       "picture": "Immagine",
       "piece": "Pezzo",
       "whereItIs": "Dove si trova",
