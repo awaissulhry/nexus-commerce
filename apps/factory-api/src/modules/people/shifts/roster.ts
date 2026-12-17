@@ -18,10 +18,13 @@ import {
   type CellSource,
   type CellValue,
 } from '@nexus/factory-domain/people/shifts/rules'
+import type { Actor } from '@nexus/factory-domain/core/permissions'
+import { ROSTER_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
-import type { OfficeContext } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
+import { asksOf, filterWhere } from '../../../platform/list-filters/where'
 import { ownerKey, workingCalendarsFor } from '../../../platform/calendars/service'
-import { actorIdOf, dateOf, may, officeOf, refuse, scopeOf, todayOf } from '../employees/access'
+import { actorIdOf, dateOf, may, officeOf, refuse, scopeOf, todayOf, wallOf } from '../employees/access'
 import { absencesFor, ATTENDANCE_CLOSED_WORDS, type Absences } from './attendance'
 import { blocking, rosterCheck, type WarningOut } from './checks'
 import type { AssignBody, CopyBody, ShiftSet } from './contract'
@@ -88,20 +91,33 @@ interface Selection {
   readonly siteId?: string | undefined
   readonly lineId?: string | undefined
   readonly teamId?: string | undefined
+  /** N33: the roster's filter bar (ROSTER_FILTERS). */
+  readonly f?: string | undefined
   readonly employeeIds?: readonly string[] | undefined
   readonly from: BusinessDate
   readonly to: BusinessDate
 }
 
-/** The people a roster shows: employed some day of the range, at the sites in reach, by site, line, team or ids. */
+/** The people whose roster this person may see: the sheet's wall, and its bar's choices' (N33). */
+export const rosterWall = (actor: Actor): Prisma.EmployeeWhereInput => wallOf(actor, PEOPLE_SHIFTS_VIEW) as Prisma.EmployeeWhereInput
+
+/** The people a roster shows: employed some day of the range, at the sites in reach, by site, line, team, ids or the filter bar. Copy and Publish mean the same people. */
 async function selectPeople(client: Client, context: OfficeContext, selection: Selection, today: BusinessDate): Promise<PlannedPerson[]> {
   const current = { since: { lte: dateOf(today) }, OR: [{ until: null }, { until: { gte: dateOf(today) } }] }
+  const actor = actorOf(context)
+  const onLines = (lines: readonly string[]): Prisma.EmployeeWhereInput => ({ OR: [{ homeLineId: { in: [...lines] } }, { teamMemberships: { some: { ...current, team: { lineId: { in: [...lines] } } } } }] })
+  const bar = filterWhere<typeof ROSTER_FILTERS, Prisma.EmployeeWhereInput>(ROSTER_FILTERS, asksOf(actor, ROSTER_FILTERS, selection.f), {
+    line: ({ values }) => onLines(values),
+    team: ({ values }) => ({ teamMemberships: { some: { ...current, teamId: { in: [...values] } } } }),
+    site: ({ values }) => ({ siteId: { in: [...values] } }),
+  })
   const where: Prisma.EmployeeWhereInput = {
     AND: [
-      scopeOf(context, PEOPLE_SHIFTS_VIEW) as Prisma.EmployeeWhereInput,
+      rosterWall(actor),
+      bar,
       { startDate: { lte: dateOf(selection.to) }, OR: [{ endDate: null }, { endDate: { gte: dateOf(selection.from) } }] },
       selection.siteId ? { siteId: selection.siteId } : {},
-      selection.lineId ? { OR: [{ homeLineId: selection.lineId }, { teamMemberships: { some: { ...current, team: { lineId: selection.lineId } } } }] } : {},
+      selection.lineId ? onLines([selection.lineId]) : {},
       selection.teamId ? { teamMemberships: { some: { ...current, teamId: selection.teamId } } } : {},
       selection.employeeIds ? { id: { in: [...selection.employeeIds] } } : {},
     ],
@@ -181,6 +197,7 @@ export interface RosterQuery {
   readonly to: BusinessDate
   readonly lineId?: string | undefined
   readonly teamId?: string | undefined
+  readonly f?: string | undefined
 }
 
 /** GET /people/shifts/roster. */
@@ -611,7 +628,7 @@ async function copyPlan(client: Client, context: OfficeContext, body: CopyBody, 
   if (!site || !may(context, PEOPLE_SHIFTS_VIEW, { companyId: site.companyId, siteId: body.siteId })) throw new NotFoundError('Site not found.')
   const source = { from: plusDays(body.week, -7), to: plusDays(body.week, -1) }
   const window = { from: source.from, to: plusDays(body.week, 6) }
-  const people = await selectPeople(client, context, { siteId: body.siteId, lineId: body.lineId, teamId: body.teamId, employeeIds: body.employeeIds, from: window.from, to: window.to }, today)
+  const people = await selectPeople(client, context, { siteId: body.siteId, lineId: body.lineId, teamId: body.teamId, f: body.f, employeeIds: body.employeeIds, from: window.from, to: window.to }, today)
   const canEdit = await editRights(client, context, today)
   const before = await planningFor(client, people, window)
   const absences = await absencesFor(client, people, { from: body.week, to: window.to })

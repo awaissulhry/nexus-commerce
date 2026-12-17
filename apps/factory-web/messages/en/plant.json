@@ -410,8 +410,6 @@
     "sheet": "Job sheet (print)",
     "assignMany_one": "Assign {count}",
     "assignMany_other": "Assign {count}",
-    "thisMachine": "Machine {machine}",
-    "clearMachine": "Show every machine",
     "foot": "Per machine and job only: no figure names a technician.",
     "footEdit": "Priority, due and technician save as you change them. Per machine and job only: no figure names a technician."
   },
@@ -549,7 +547,6 @@
     "new": "New machine",
     "more": "More for the machines",
     "search": "Search asset number, make, model, serial",
-    "allTypes": "All types",
     "tableLabel": "Machines & tools",
     "failed": "The machines couldn't be read",
     "noMatch": "No machines match",
@@ -655,7 +652,8 @@
     "requestsTable": "Open requests",
     "requestsFoot": "Unsafe first, then the oldest. No worker is named on paper.",
     "none": "No open requests.",
-    "done": "Done ✓"
+    "done": "Done ✓",
+    "filtered": "Only the open requests that the filters of the list show."
   },
   "sheet": {
     "title": "Job sheet · {number} · {machine}",

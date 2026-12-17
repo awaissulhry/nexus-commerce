@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayRange, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { costingCurrency } from '@nexus/factory-domain/costing/inputs'
 import { isProvisional, type CostingMethod } from '@nexus/factory-domain/costing/ledger/entries'
@@ -23,8 +23,12 @@ import type { ValuationMethod } from '@nexus/factory-domain/inventory/ledger/val
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
+import { STOCK_VALUE_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { rowTest } from '@nexus/factory-domain/views/filters/spec'
 import type { CommandCaller } from '../../../core/command'
-import { actorOf } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
+import { serverClock } from '../../../core/time'
+import { asksOf, choiceOf } from '../../../platform/list-filters/where' // N33
 import { officeContextOf } from '../../inventory/ledger/access'
 import { unique, type Reader } from '../actual/store'
 import { methodInForce } from '../method/method'
@@ -61,6 +65,8 @@ export interface StockValuationFilters {
   readonly lotId?: string | undefined
   readonly categories?: readonly ValuationCategory[] | undefined
   readonly q?: string | undefined
+  /** N33: only the rows the filter bar asks for (a residue belongs to stock that is gone: it is not told then). */
+  readonly keep?: ((row: ValuationRowView) => boolean) | undefined
 }
 
 /** The sites a valuation reads: the caller's, narrowed to the one asked for. */
@@ -236,14 +242,15 @@ export async function valueStockAsOf(db: Reader, filters: StockValuationFilters,
 
   // B-W2b-407 (FIN-045): a customer's own lots keep their quantity, no value and no "move without a cost".
   const marked = await markCustomerOwned(db, rows)
-  rows.splice(0, rows.length, ...marked.rows)
+  rows.splice(0, rows.length, ...(filters.keep ? marked.rows.filter(filters.keep) : marked.rows))
+  const owned = filters.keep ? rows.filter((row) => row.customerOwned).length : marked.owned
   const valueOf = (row: ValuationRowView) => ({ value: row.value as number, currency: row.currency })
   const categories = VALUATION_CATEGORIES.filter((category) => wanted.has(category)).map((category) => {
     const mine = rows.filter((row) => row.category === category)
     const total = totalsOf(mine.map(valueOf))
     return { category, rows: mine.length, value: asMoney('cost', total.value), currency: total.currency }
   })
-  const shownResidues = residues.filter((row) => wanted.has(categoryOfKind(items.get(row.itemId)!.kind)) && !needle)
+  const shownResidues = residues.filter((row) => wanted.has(categoryOfKind(items.get(row.itemId)!.kind)) && !needle && !filters.keep)
   const total = totalsOf(rows.map(valueOf))
   const residue = totalsOf(shownResidues.map((row) => ({ value: row.value, currency: row.currency })))
   const unvaluedMoves = rows.reduce((sum, row) => sum + row.unvaluedMoves, 0)
@@ -254,7 +261,7 @@ export async function valueStockAsOf(db: Reader, filters: StockValuationFilters,
     unvaluedMoves > 0 ? `${unvaluedMoves} move(s) have no cost yet: their stock is counted but not valued.` : null,
     // B-W2b-407
     landed.lots > 0 ? `The value of ${landed.lots} lot(s) includes the landed cost (freight, duty, a broker's fee) posted on them.` : null,
-    marked.owned > 0 ? `${marked.owned} row(s) are customers' own material (cut-make-trim): counted, never valued in our stock.` : null,
+    owned > 0 ? `${owned} row(s) are customers' own material (cut-make-trim): counted, never valued in our stock.` : null,
     residue.value ? 'The residue is value left on stock that is gone (the rounding of lot costs): the rows and the residue add up to the ledger.' : null,
     ...new Set(methodViews.map((row) => row.words)),
     total.words,
@@ -275,15 +282,24 @@ export async function valueStockAsOf(db: Reader, filters: StockValuationFilters,
   }
 }
 
-/** The sites the caller may see the stock of (a company or a site asked for narrows them). */
-export async function visibleSites(caller: CommandCaller, db: Reader, filters: { readonly companyId?: string | undefined; readonly siteId?: string | undefined }): Promise<string[]> {
+/** N33: the door of the stock's value (the report's read and the choices of its filter bar). */
+export function valuationDoor(caller: CommandCaller): OfficeContext {
   const context = officeContextOf(caller)
   // B-PR-10 (the warehouse decision): the stock's value adds up every customer's stock and work: every customer only.
   // fix-pg-2: judged with the permission these reports are read with (the manifest's inventory.stock.view, as the stock itself):
   // the warehouse and the planner see the quantities without costing.view.
   assertEveryParty(actorOf(context), INVENTORY_STOCK_VIEW)
+  return context
+}
+
+/** N33: the sites whose stock a person may see valued. */
+export const valuedSites = (actor: Actor): Prisma.SiteWhereInput => scopeWhere(actor, INVENTORY_STOCK_VIEW, SITE_SCOPE) as Prisma.SiteWhereInput
+
+/** The sites the caller may see the stock of (a company or a site asked for narrows them). */
+export async function visibleSites(caller: CommandCaller, db: Reader, filters: { readonly companyId?: string | undefined; readonly siteId?: string | undefined }): Promise<string[]> {
+  const context = valuationDoor(caller)
   const sites = await db.site.findMany({
-    where: { AND: [scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, SITE_SCOPE) as Prisma.SiteWhereInput, filters.companyId ? { companyId: filters.companyId } : {}, filters.siteId ? { id: filters.siteId } : {}] },
+    where: { AND: [valuedSites(actorOf(context)), filters.companyId ? { companyId: filters.companyId } : {}, filters.siteId ? { id: filters.siteId } : {}] },
     select: { id: true },
   })
   return sites.map((row) => row.id)
@@ -292,9 +308,21 @@ export async function visibleSites(caller: CommandCaller, db: Reader, filters: {
 /** GET /costing/valuation: the report for the caller's sites. */
 export async function stockValuation(caller: CommandCaller, query: ValuationQuery): Promise<ValuationAnswer> {
   const at = query.asOf ? endOfDay(query.asOf) : null
+  // N33: the bar narrows the rows before they are cut and the totals with them; its sites and categories narrow what is read.
+  const asks = asksOf(actorOf(valuationDoor(caller)), STOCK_VALUE_FILTERS, query.f)
+  const byRow = ['item', 'lot', 'valued', 'value'].some((key) => asks.has(key))
+  const [picked, sites] = [choiceOf(asks, 'category') as ValuationCategory[] | null, choiceOf(asks, 'site')]
+  const keep = rowTest<typeof STOCK_VALUE_FILTERS, ValuationRowView>(
+    STOCK_VALUE_FILTERS,
+    asks,
+    { category: (row) => row.category, site: (row) => row.site.id, item: (row) => row.item?.id, lot: (row) => row.lot?.id, valued: (row) => row.valued, value: (row) => row.value as number },
+    businessDate(serverClock.now()),
+  )
   return caller.withClient(async (db) => {
-    const siteIds = await visibleSites(caller, db, query)
-    const answer = await valueStockAsOf(db, { siteIds, companyId: query.companyId, itemId: query.itemId, lotId: query.lotId, categories: query.category, q: query.q }, at)
+    const siteIds = (await visibleSites(caller, db, query)).filter((id) => !sites || sites.includes(id))
+    const categories = picked ? picked.filter((category) => !query.category?.length || query.category.includes(category)) : query.category
+    if (picked && categories?.length === 0) return { ...(await valueStockAsOf(db, { siteIds: [] }, at)), truncated: false }
+    const answer = await valueStockAsOf(db, { siteIds, companyId: query.companyId, itemId: query.itemId, lotId: query.lotId, categories, q: query.q, ...(byRow ? { keep } : {}) }, at)
     return { ...answer, rows: answer.rows.slice(0, ROW_LIMIT), truncated: answer.rows.length > ROW_LIMIT }
   })
 }

@@ -8,7 +8,7 @@ import { addressOf, readProblem, reportsCanOf, romeToday } from '../model'
 import { ValuationPrintView } from './view/ValuationPrintView'
 
 /**
- * `/w/<company>/finance/reports/print?asOf=&site=&category=&q=&group=` (SCR-239 tab:print, "a dated document for the
+ * `/w/<company>/finance/reports/print?asOf=&f=&q=&group=` (SCR-239 tab:print, "a dated document for the
  * accountant"): the stock valuation of the address, read once, drawn for paper. Opened in a new tab from the report's ⋯.
  */
 export function ValuationPrint() {
@@ -23,7 +23,7 @@ export function ValuationPrint() {
   useEffect(() => {
     if (!can.view) return
     let live = true
-    getValuation(api, { asOf: address.asOf, companyId, siteId: address.site, category: address.category, q: address.q })
+    getValuation(api, { asOf: address.asOf, companyId, f: address.f, q: address.q })
       .then((value) => {
         if (!live) return
         setValuation({ value, problem: null })

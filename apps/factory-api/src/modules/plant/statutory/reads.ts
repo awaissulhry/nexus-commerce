@@ -5,11 +5,13 @@ import type { MachineStatus } from '@nexus/factory-domain/plant/rules'
 import { PLANT_CHECKS_MANAGE } from '@nexus/factory-domain/plant/statutory/permissions'
 import { CHECK_LIMITS, dateOf, dayOf, daysBetween, dueStateOf, projectedDates, type CheckIntervalUnit, type CheckOutcome, type CheckPlanStatus } from '@nexus/factory-domain/plant/statutory/rules'
 import { holds } from '@nexus/factory-domain/core/permissions'
+import { CHECK_RESULT_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CommandCaller } from '../../../core/command'
-import { actorOf } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
+import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { officeOf, scopeOf } from '../access'
-import { cursorOf, dueWhere } from './plans'
+import { cursorOf, dueWhere, planBar } from './plans'
 import { PLAN_COLUMNS, planViews, reportOnFile, RESULT_COLUMNS, resultViews, todayOf } from './store'
 
 /**
@@ -27,23 +29,46 @@ import { PLAN_COLUMNS, planViews, reportOnFile, RESULT_COLUMNS, resultViews, tod
 
 const siteFilter = (siteId: string | undefined) => (siteId ? { siteId } : {})
 
-/** The results in force with no report on file, among those the caller sees (at most CHECK_LIMITS.page × 4 read). */
-async function missingReports(client: Parameters<Parameters<CommandCaller['withClient']>[0]>[0], where: Prisma.MachineCheckResultWhereInput): Promise<string[]> {
-  const rows = await client.machineCheckResult.findMany({ where: { AND: [where, { correctedBy: { none: {} } }] }, orderBy: [{ performedOn: 'desc' }, { id: 'desc' }], take: CHECK_LIMITS.page * 4, select: { id: true, correctsId: true } })
-  const onFile = await reportOnFile(client, rows)
-  return rows.filter((row) => !onFile.get(row.id)).map((row) => row.id)
+type Db = Parameters<Parameters<CommandCaller['withClient']>[0]>[0]
+
+/** The results in force with no report on file, among those the caller sees: every one (N33: a filter never works on the newest rows only). */
+async function missingReports(client: Db, where: Prisma.MachineCheckResultWhereInput): Promise<string[]> {
+  const missing: string[] = []
+  for (let after: string | null = null; ; ) {
+    const from: Prisma.MachineCheckResultWhereInput = after ? { id: { gt: after } } : {}
+    const rows: { id: string; correctsId: string | null }[] = await client.machineCheckResult.findMany({ where: { AND: [where, { correctedBy: { none: {} } }, from] }, orderBy: { id: 'asc' }, take: CHECK_LIMITS.page * 4, select: { id: true, correctsId: true } })
+    const onFile = await reportOnFile(client, rows)
+    missing.push(...rows.filter((row) => !onFile.get(row.id)).map((row) => row.id))
+    if (rows.length < CHECK_LIMITS.page * 4) return missing
+    after = rows.at(-1)!.id
+  }
 }
 
-/** GET /plant/checks/counts. */
-export async function checkCounts(caller: CommandCaller, query: { readonly siteId?: string | undefined }) {
+/** N33 — the filter bar of the check register. `without`: the tile "Reports missing" speaks about that field itself. `wall`: the rows whose reports are looked up. */
+export async function resultBar(client: Db, context: OfficeContext, term: string | undefined, wall: Prisma.MachineCheckResultWhereInput, without?: 'reportMissing'): Promise<Prisma.MachineCheckResultWhereInput> {
+  const asks = new Map([...asksOf(actorOf(context), CHECK_RESULT_FILTERS, term)].filter(([key]) => key !== without))
+  const missing = asks.has('reportMissing') ? await missingReports(client, wall) : []
+  return filterWhere<typeof CHECK_RESULT_FILTERS, Prisma.MachineCheckResultWhereInput>(CHECK_RESULT_FILTERS, asks, {
+    machine: (ask) => ({ machineId: { in: [...ask.values] } }),
+    check: (ask) => ({ checkTypeId: { in: [...ask.values] } }),
+    outcome: (ask) => ({ outcome: { in: ask.values as CheckOutcome[] } }),
+    reportMissing: ({ values }) => ({ OR: values.map((value) => ({ id: value === 'yes' ? { in: missing } : { notIn: missing } })) }),
+    date: (ask) => dayWhere<Prisma.MachineCheckResultWhereInput>(ask, { today: todayOf(new Date()), column: (value) => (value ? { performedOn: value } : { id: { in: [] } }) }),
+    body: (ask) => ({ outsideBodyPartyId: { in: [...ask.values] } }),
+    site: (ask) => ({ siteId: { in: [...ask.values] } }),
+  })
+}
+
+/** GET /plant/checks/counts, each tile under its own list's bar (N33). */
+export async function checkCounts(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly f?: string | undefined; readonly f2?: string | undefined }) {
   const context = officeOf(caller)
   const today = todayOf(new Date())
-  const plans: Prisma.MachineCheckPlanWhereInput = { AND: [scopeOf(context, PLANT_VIEW) as Prisma.MachineCheckPlanWhereInput, siteFilter(query.siteId)] }
+  const plans: Prisma.MachineCheckPlanWhereInput = { AND: [scopeOf(context, PLANT_VIEW) as Prisma.MachineCheckPlanWhereInput, siteFilter(query.siteId), planBar(context, query.f, 'due')] }
   const results: Prisma.MachineCheckResultWhereInput = { AND: [scopeOf(context, PLANT_VIEW) as Prisma.MachineCheckResultWhereInput, siteFilter(query.siteId)] }
   return caller.withClient(async (client) => {
     const overdue = await client.machineCheckPlan.count({ where: { AND: [plans, dueWhere('OVERDUE', today)] } })
     const soon = await client.machineCheckPlan.count({ where: { AND: [plans, dueWhere('DUE_SOON', today)] } })
-    const missing = await missingReports(client, results)
+    const missing = await missingReports(client, { AND: [results, await resultBar(client, context, query.f2, results, 'reportMissing')] })
     return { tiles: { OVERDUE: overdue, DUE_SOON: soon, REPORTS_MISSING: missing.length }, today }
   })
 }
@@ -135,6 +160,8 @@ export interface RegisterQuery {
   readonly inForce?: boolean | undefined
   /** Only results in force with no report on file (the tile "Reports missing"). */
   readonly reportMissing?: boolean | undefined
+  /** N33: the filter bar. */
+  readonly f?: string | undefined
   readonly cursor?: string | undefined
   readonly limit: number
 }
@@ -152,6 +179,7 @@ export async function listResults(caller: CommandCaller, query: RegisterQuery) {
   if (query.to) filters.push({ performedOn: { lte: dateOf(query.to) } })
   if (query.inForce || query.reportMissing) filters.push({ correctedBy: { none: {} } })
   return caller.withClient(async (client) => {
+    filters.push(await resultBar(client, context, query.f, { AND: [...filters] }))
     if (query.reportMissing) filters.push({ id: { in: await missingReports(client, { AND: filters }) } })
     const cursor = cursorOf(query.cursor)
     if (cursor) filters.push({ OR: [{ performedOn: { lt: dateOf(cursor.day) } }, { performedOn: dateOf(cursor.day), id: { lt: cursor.id } }] })

@@ -210,6 +210,21 @@ describe('a CSV statement: upload, dry run, import, the same lines refused (FIN-
     const { lines } = await ok('blind', 'GET', `/payments/bank/lines?companyId=${A.company}&limit=5`)
     expect(lines[0].amount).toBeUndefined()
   })
+
+  it('N33: the filter bar narrows the lines, a statement and the tiles; a payer is a name; an amount is the size of the line and needs the price grain', async () => {
+    const read = async (f: string, session = 'finance') => (await ok(session, 'GET', `/payments/bank/lines?companyId=${A.company}&view=ALL&limit=200&f=${encodeURIComponent(f)}`)).lines
+    const payers = (await ok('finance', 'GET', `/list-filters/finance.bank.lines/payer?q=walk-in`)).choices
+    expect(payers).toEqual([{ value: expect.any(String), label: 'Test Walk-in Payer' }])
+    const walkIn = await read(`payer:${payers[0].value};direction:IN;booked:last-30-days;amount>=3300;amount<=3300`)
+    expect(walkIn.map((line: Json) => line.bankReference)).toEqual(['CAMT-T393-1'])
+    expect((await read('amount>=400;amount<=400;direction:OUT')).map((line: Json) => line.bankReference)).toEqual(['OFX-T393-1'])
+    expect(await read(`payer:${payers[0].value};direction:OUT`)).toEqual([])
+    const statement = async (f: string) => (await ok('finance', 'GET', `/payments/bank/statements/${walkIn[0].statementId}?f=${encodeURIComponent(f)}`)).lines
+    expect(await statement('direction:IN')).toHaveLength(1)
+    expect(await statement('direction:OUT')).toEqual([])
+    expect((await ok('finance', 'GET', `/payments/bank/lines/counts?companyId=${A.company}&f=${encodeURIComponent(`payer:${payers[0].value};amount>=3300;amount<=3300`)}`)).toMatch).toBe(1)
+    expect((await call('blind', 'GET', `/payments/bank/lines?companyId=${A.company}&f=${encodeURIComponent('amount>=1')}`)).statusCode).toBe(403)
+  })
 })
 
 describe('matching with how sure and why, the unapplied queue, write-offs (FIN-132, FIN-117, FIN-119)', () => {
@@ -272,6 +287,14 @@ describe('matching with how sure and why, the unapplied queue, write-offs (FIN-1
     const waiting = queue.payments.find((entry: Json) => entry.id === chosen.paymentId)
     expect(waiting).toMatchObject({ unplacedAmount: 20000, writeOffWithinTolerance: false, bankLine: { id: walkIn } })
     expect(queue.totals.count).toBeGreaterThan(0)
+    // N33: the filter bar narrows the queue and its totals before the page is cut; a person of some customers has only their choices.
+    const bar = async (term: string, session = 'finance') => ok(session, 'GET', `/payments/unapplied?companyId=${A.company}&limit=1&f=${encodeURIComponent(term)}`)
+    expect(await bar('writeOff:yes')).toMatchObject({ totals: { count: queue.payments.filter((entry: Json) => entry.writeOffWithinTolerance).length } })
+    const exact = await bar(`customer:${A.P1};notPlaced>=20000;notPlaced<=20000`)
+    expect(exact.totals.count).toBe(queue.payments.filter((entry: Json) => entry.partyId === A.P1 && entry.unplacedAmount === 20000).length)
+    expect(exact.payments).toHaveLength(1)
+    const choices = (await ok('kept', 'GET', '/list-filters/finance.payments.not-placed/customer')).choices.map((choice: Json) => choice.value)
+    expect(choices.every((value: string) => value === A.P1)).toBe(true)
     const over = await refused('finance', 'POST', `/payments/${chosen.paymentId}/write-offs`, { kind: 'OVERPAYMENT', reason: 'OTHER', note: 'Test' }, 409)
     expect(over.issues[0].path).toBe('writeOff/OVER_TOLERANCE')
     // The tolerance raised for every company (the accountant's): now it is written off, and taken back again.

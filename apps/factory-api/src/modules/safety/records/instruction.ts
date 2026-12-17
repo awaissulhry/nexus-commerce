@@ -5,7 +5,10 @@ import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { SAFETY_VIEW } from '@nexus/factory-domain/safety/organisation/permissions'
 import { SAFETY_INSTRUCTION_RECORD } from '@nexus/factory-domain/safety/records/permissions'
 import { INSTRUCTION_LAW, INSTRUCTION_STATEMENT, instructionProblems, LANGUAGE_LAW, languageOf, RECORD_LIMITS, RECORDS_REFUSALS, type InstructionDraft } from '@nexus/factory-domain/safety/records/rules'
+import { INSTRUCTION_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
+import { actorOf } from '../../../core/context'
+import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { actorIdOf, assertMayAt, assertMayWriteAt, assertVersion, dateOf, officeOf, problemsError, refuse, siteScope, todayOf } from '../organisation/access'
 import { fullName, INSTRUCTION_SELECT, instructionViews, placeOf, readInstruction, RECORD_INSTRUCTION, type InstructionRow } from './store'
 import { recordRights } from './records'
@@ -39,7 +42,11 @@ export interface ListQuery {
   readonly from?: BusinessDate | undefined
   readonly to?: BusinessDate | undefined
   readonly q?: string | undefined
+  /** N33: the filter bar (INSTRUCTION_FILTERS). */
+  readonly f?: string | undefined
 }
+
+const STATE_WHERE = { unsigned: { signedAt: null, voidedAt: null }, signed: { signedAt: { not: null }, voidedAt: null }, voided: { voidedAt: { not: null } } } as const satisfies Record<string, Prisma.InstructionRecordWhereInput>
 
 /** GET /safety/training/instruction. */
 export async function listInstruction(caller: CommandCaller, query: ListQuery, now: Date = new Date()) {
@@ -55,7 +62,13 @@ export async function listInstruction(caller: CommandCaller, query: ListQuery, n
           ...(query.siteId ? [{ siteId: query.siteId }] : []),
           ...(query.employeeId ? [{ employeeId: query.employeeId }] : []),
           ...(query.machineClassId ? [{ machineClassId: query.machineClassId }] : []),
-          ...(view === 'unsigned' ? [{ signedAt: null, voidedAt: null }] : view === 'signed' ? [{ signedAt: { not: null }, voidedAt: null }] : view === 'voided' ? [{ voidedAt: { not: null } }] : []),
+          ...(view === 'all' ? [] : [STATE_WHERE[view]]),
+          filterWhere<typeof INSTRUCTION_FILTERS, Prisma.InstructionRecordWhereInput>(INSTRUCTION_FILTERS, asksOf(actorOf(context), INSTRUCTION_FILTERS, query.f), {
+            date: (ask) => dayWhere<Prisma.InstructionRecordWhereInput>(ask, { today: todayOf(now), column: (instructedOn) => (instructedOn ? { instructedOn } : { id: { in: [] } }) }),
+            state: ({ values }) => ({ OR: values.map((value) => STATE_WHERE[value as keyof typeof STATE_WHERE]) }),
+            machine: ({ values }) => ({ machineClassId: { in: [...values] } }),
+            site: ({ values }) => ({ siteId: { in: [...values] } }),
+          }),
           ...(query.from ? [{ instructedOn: { gte: dateOf(query.from) } }] : []),
           ...(query.to ? [{ instructedOn: { lte: dateOf(query.to) } }] : []),
           ...(words

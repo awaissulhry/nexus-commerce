@@ -1,6 +1,6 @@
 import type { StepUpState } from '../_shared/hooks'
 import type { IntegrityActions, IntegrityModel } from './checks/use-integrity'
-import type { AccountingPackage, CheckCode, ExportFile, ExportRecord, ExportRow, ExportStatus, Intrastat, LockLevel, PeriodAnswer, PeriodLock, Periods } from './api'
+import type { AccountingPackage, CheckCode, ExportFile, ExportRecord, ExportRow, Intrastat, LockLevel, PeriodAnswer, PeriodLock, Periods } from './api'
 import type { AccountingAddress, AccountingCan, Explanations, LockState, Phrase, WizardStep, WriteProblem } from './model'
 
 /**
@@ -121,8 +121,8 @@ export interface AccountingActions {
   /** `c` on the history: the wizard from step 1. */
   onNew?: () => void
   // the history
-  onStatus?: (status: ExportStatus | null) => void
-  onYear?: (year: number | null) => void
+  /** N33: the filter bar changed. */
+  onFilter?: (term: string) => void
   onMore?: () => void
   onRetry?: () => void
   onShowUpdates?: () => void

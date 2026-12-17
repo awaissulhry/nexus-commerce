@@ -245,6 +245,10 @@ describe('reminder stops (FIN-112)', () => {
     reminder = (await ok(call('finance', 'POST', '/receivables/reminders', { companyId: ids.companyA, partyId: ids.P9, invoiceIds: [inv2.id] }), 201)).reminder
     expect(reminder.held.map((entry: Json) => entry.code)).toContain('STOP_PROMISE_TO_PAY')
     expect((await ok(call('finance', 'GET', `/receivables/stops?invoiceId=${inv2.id}`))).stops[0].holdsReminders).toEqual([reminder.id])
+    // N33: the filter bar.
+    const stopped = async (term: string) => (await ok(call('finance', 'GET', `/receivables/stops?state=all&f=${encodeURIComponent(term)}`))).stops.map((entry: Json) => entry.id)
+    expect(await stopped(`reason:PROMISE_TO_PAY;state:holding;until<=${addDays(TODAY, 7)}`)).toContain(stop.id)
+    for (const term of ['reason:DISPUTE', 'state:lifted', 'until:none']) expect(await stopped(term), term).not.toContain(stop.id)
     expect(await refusal(call('finance', 'POST', `/receivables/reminders/${reminder.id}/approve`, { version: reminder.version, send: false }), 409)).toEqual(['receivables/REMINDER_STOPPED'])
     const lifted = (await ok(call('finance', 'POST', `/receivables/stops/${stop.id}/lift`, { version: stop.version, reason: 'Test: the promise was withdrawn.' }))).stop
     expect(lifted).toMatchObject({ state: 'lifted', liftReason: 'Test: the promise was withdrawn.', can: { change: false, lift: false } })

@@ -127,7 +127,6 @@
   },
   "common": {
     "cancel": "Annulla",
-    "clearFilters": "Togli i filtri",
     "close": "Chiudi",
     "no": "No",
     "retry": "Riprova",
@@ -194,9 +193,6 @@
   },
   "days": {
     "addCode": "Aggiungi un codice…",
-    "allAnomalies": "Tutte le anomalie",
-    "allStatuses": "Tutti gli stati",
-    "anomalyFilter": "Anomalia",
     "approveSelected_one": "Approva {count} giorno pulito",
     "approveSelected_other": "Approva {count} giorni puliti",
     "approved_one": "{count} giorno approvato.",
@@ -207,17 +203,13 @@
     "count_other": "{count} giorni",
     "failed": "Impossibile leggere i giorni",
     "manual": "Manuale",
-    "manualChip": "Giorni manuali",
-    "manualOnly": "Solo manuali",
     "more": "Mostra altri",
-    "noMatch": "Nessun giorno corrisponde",
-    "noMatchBody": "Niente in questa vista: togli i filtri per vedere il mese.",
     "noShift": "Nessun turno",
     "none": "Nessuna presenza per ora",
     "noneBody": "Le timbrature partono dal reparto (Entrata e uscita).",
     "noneClean": "Nessun giorno pulito da approvare.",
+    "notAbsent": "Nessuna assenza",
     "notClocked": "Non timbrato",
-    "statusFilter": "Stato",
     "title": "Giorni",
     "toApproveNote": "I giorni con un'anomalia aperta sono sotto Anomalie aperte.",
     "willBeHeld_one": "{count} fermo",
@@ -656,15 +648,12 @@
   },
   "tile": {
     "ANOMALIES": {
-      "chip": "Anomalie aperte",
       "label": "Anomalie aperte"
     },
     "NO_CODE": {
-      "chip": "Assenze senza codice",
       "label": "Assenze senza codice"
     },
     "TO_APPROVE": {
-      "chip": "Giorni da approvare",
       "label": "Giorni da approvare"
     },
     "clockedIn": {

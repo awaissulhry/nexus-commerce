@@ -117,7 +117,7 @@ export const designScreen = defineDesignScreen<HealthCase>({
     },
     { id: 'doctor', label: 'The occupational doctor: keeps visits, judgements and plans; no Who looked', model: base('doctor') },
     { id: 'all-sites', label: 'All sites: a Site column and the site chip', model: base('hr', {}, {}, SCOPE_ALL, VISITS_ALL_SITES) },
-    { id: 'tile-overdue', label: 'Tile "Visits overdue" as the filter', model: base('hr', {}, { tile: 'overdue' }) },
+    { id: 'tile-overdue', label: 'Tile "Visits overdue" as the filter', model: base('hr', {}, { f: 'due:late' }, SCOPE_ONE, [RETURN_VISIT]) },
     { id: 'status-all', label: 'Every status: done and cancelled visits cannot be chosen (said on their box)', model: base('hr', {}, { status: 'all' }, SCOPE_ONE, VISITS_ALL_STATES) },
     { id: 'selected', label: 'Two visits chosen: Mark 2 booked and Print 2 for the doctor', model: base('hr', { dueSelected: [RETURN_VISIT.id, STARTER_VISIT.id] }) },
     { id: 'book', label: 'Mark booked: "Mark 2 booked for 14 Nov"', model: base('hr', { dueSelected: [RETURN_VISIT.id, STARTER_VISIT.id], book: { ids: [RETURN_VISIT.id, STARTER_VISIT.id], draft: { on: '2026-11-14', place: 'Ambulatorio Demo, via Esempio 1' }, busy: false, problem: null } }) },

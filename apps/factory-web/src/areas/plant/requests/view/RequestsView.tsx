@@ -6,11 +6,13 @@ import { Camera, CheckCheck, Download, Mic, MoreHorizontal, Play, Printer, Trian
 import { EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Select, Tag } from '@nexus/ui/primitives'
+import { BREAKDOWN_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
+import { listFilter, withoutField } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
 import { formatDate, formatDateTime, formatTime } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
-import { ageWords, labelOf, personWords, REQUEST_VIEWS, type RequestsAddress } from '../../_shared/model'
+import { ageWords, labelOf, personWords, REQUEST_VIEWS, REQUESTS_BAR, requestsAddressText, type RequestsAddress } from '../../_shared/model'
 import { KeysModal, LiveLine, MachinePill, NoPlantAccess, NoticeBanner, PlantMessages, RequestPill, say, StepUpDialog, SymptomText, UnsafeTag, useWords } from '../../_shared/parts'
 import type { DeepRequest } from '../depth/api'
 import { escalatedWords, escalationTone, routedWords } from '../depth/model'
@@ -184,7 +186,15 @@ function Requests({ model, actions, thread, threadEmpty }: { model: RequestsList
   const pickedNew = picked.filter((row) => row.status === 'NEW')
   const fresh = model.tiles?.NEW.count ?? items.filter((row) => row.status === 'NEW').length
   const firstOpen = items.find((row) => row.status === 'NEW' || row.status === 'ACKNOWLEDGED' || row.locking) ?? null
-  const filtered = model.address.view !== 'open' || model.address.tile !== null || model.address.siteId !== null
+  const filtered = model.address.view !== 'open' || model.address.tile !== null
+  // N33: the bar. "No rows with these filters" is the frame's; the page's own words are for its rows and tiles.
+  const bar = listFilter(BREAKDOWN_FILTERS, {
+    term: REQUESTS_BAR.term(model.address),
+    onTerm: (term) => actions?.onAddress?.(REQUESTS_BAR.change(model.address, term)),
+    labels: { status: t('col.state') },
+    words: { status: (value) => t(`requestStatus.${value}`) },
+    hide: model.sites.length > 1 ? [] : ['site'],
+  })
   const ownKeys: ListKey[] = [
     { keys: ['r'], does: t('keys.report') },
     { keys: ['t'], does: t('keys.triage') },
@@ -203,7 +213,7 @@ function Requests({ model, actions, thread, threadEmpty }: { model: RequestsList
 
   const state = model.rows.problem ? (
     <EmptyState title={t('requests.failed')} description={t(model.rows.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : model.rows.items && model.rows.items.length === 0 ? (
+  ) : model.rows.items && model.rows.items.length === 0 && (filtered || !bar.term) ? (
     filtered ? (
       <EmptyState
         title={t('requests.noMatch')}
@@ -211,11 +221,7 @@ function Requests({ model, actions, thread, threadEmpty }: { model: RequestsList
         action={
           <Button
             size="sm"
-            onClick={() => {
-              actions?.onTile?.(null)
-              actions?.onView?.('open')
-              actions?.onSite?.(null)
-            }}
+            onClick={() => actions?.onAddress?.({ view: 'open', tile: null, siteId: null, f: '' })}
           >
             {t('common.clearFilters')}
           </Button>
@@ -227,34 +233,19 @@ function Requests({ model, actions, thread, threadEmpty }: { model: RequestsList
   ) : undefined
 
   const tools = (
-    <>
-      <Select
-        size="sm"
-        aria-label={t('list.rowsLabel')}
-        value={model.address.tile ? '' : model.address.view}
-        onChange={(event) => {
-          actions?.onTile?.(null)
-          if (event.target.value) actions?.onView?.(event.target.value as RequestsAddress['view'])
-        }}
-      >
-        {model.address.tile && <option value="">{t(`requestTile.${model.address.tile}`)}</option>}
-        {REQUEST_VIEWS.map((view) => (
-          <option key={view} value={view}>
-            {t(`requestView.${view}`)}
-          </option>
-        ))}
-      </Select>
-      {model.sites.length > 1 && (
-        <Select size="sm" aria-label={t('common.site')} value={model.address.siteId ?? ''} onChange={(event) => actions?.onSite?.(event.target.value || null)}>
-          <option value="">{t('common.allSites')}</option>
-          {model.sites.map((site) => (
-            <option key={site.id} value={site.id}>
-              {`${site.code} · ${site.name}`}
-            </option>
-          ))}
-        </Select>
-      )}
-    </>
+    <Select
+      size="sm"
+      aria-label={t('list.rowsLabel')}
+      value={model.address.tile ? '' : model.address.view}
+      onChange={(event) => (event.target.value ? actions?.onView?.(event.target.value as RequestsAddress['view']) : undefined)}
+    >
+      {model.address.tile && <option value="">{t(`requestTile.${model.address.tile}`)}</option>}
+      {REQUEST_VIEWS.map((view) => (
+        <option key={view} value={view}>
+          {t(`requestView.${view}`)}
+        </option>
+      ))}
+    </Select>
   )
 
   return (
@@ -270,7 +261,7 @@ function Requests({ model, actions, thread, threadEmpty }: { model: RequestsList
             align="right"
             triggerProps={{ 'aria-label': t('requests.more') }}
             items={[
-              { id: 'print', label: t('requests.print'), href: `${model.prefix}/plant/requests/print${model.address.siteId ? `?site=${encodeURIComponent(model.address.siteId)}` : ''}`, target: '_blank' },
+              { id: 'print', label: t('requests.print'), href: `${model.prefix}/plant/requests/print${requestsAddressText({ ...model.address, view: 'open', tile: null, open: null, report: false, machineId: null, f: withoutField(model.address.f, 'status') })}`, target: '_blank' },
               { id: 'keys', label: t('keys.title'), onSelect: () => setHelp(true) },
             ]}
           />
@@ -296,6 +287,7 @@ function Requests({ model, actions, thread, threadEmpty }: { model: RequestsList
         columns={columns}
         count={model.rows.items ? t(model.rows.truncated || model.rows.more ? 'list.countMore' : 'list.count', { count: model.rows.items.length }) : '—'}
         tools={tools}
+        filter={bar}
         selection={{
           selected,
           onChange: setSelected,

@@ -169,7 +169,8 @@ export function addressBar<const Spec extends ListFilterSpec, Address extends Ba
         const view = viewOf(address)
         const picked = valuesIn(spec, next, views.field)
         const about = views.about?.[view]
-        const said = about !== undefined && valuesIn(spec, next, about).length > 0
+        // Any kind of field: a view may speak about a day ("Overdue" is the due day), not only about a choice.
+        const said = about !== undefined && readTerm(spec, next, () => true).asks.has(about)
         const beside = !said && view !== views.all && view !== views.base && views.states[view] === undefined && !picked.some((state) => views.excludes?.[view]?.includes(state))
         const own = picked.length === 1 ? Object.keys(views.states).find((name) => views.states[name] === picked[0]) : undefined
         if (!beside) {

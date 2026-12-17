@@ -21,7 +21,6 @@ import { designScreen as costingScreen } from './fixtures'
 import {
   addressOf,
   bridgeSteps,
-  closedIn,
   costingCanOf,
   costingHref,
   liveTouches,
@@ -34,7 +33,9 @@ import {
   reasonHeld,
   recentMonths,
   reverseHeld,
+  overOnly,
   rowsQuery,
+  withOver,
   signedMoney,
   // B-W2b-GB02 (G053)
   statePhrase,
@@ -89,13 +90,26 @@ describe('who sees what', () => {
 })
 
 describe('the address and the period', () => {
-  it('reads site, rows, search, month and the open work order; ignores what is not one', () => {
+  it('reads the bars, site, search, month and the open work order; ignores what is not one', () => {
     const site = '0190f0e2-2222-7000-8000-000000000001'
-    expect(addressOf(new URLSearchParams(`site=${site}&rows=over&q=WO-22&month=2026-09&open=${ROWS[0]!.workOrder.id}`))).toEqual({ site, rows: 'over', q: 'WO-22', month: '2026-09', open: ROWS[0]!.workOrder.id })
-    expect(addressOf(new URLSearchParams('site=nope&rows=gold&month=2026-13&open=x'))).toEqual({ site: null, rows: 'all', q: null, month: null, open: null })
-    const address = addressOf(new URLSearchParams('rows=closed&month=2026-09'))
-    expect(costingHref('/w/DEMO', address)).toBe('/w/DEMO/finance/costing?rows=closed&month=2026-09')
-    expect(printHref('/w/DEMO', { ...address, open: ROWS[0]!.workOrder.id })).toBe('/w/DEMO/finance/costing/print?rows=closed&month=2026-09')
+    const none = { f: '', f2: '', f3: '', f4: '', f5: '', site: null, q: null, month: null, open: null }
+    expect(addressOf(new URLSearchParams(`site=${site}&f=over:yes&f3=kind:LABOUR&q=WO-22&month=2026-09&open=${ROWS[0]!.workOrder.id}`))).toEqual({ ...none, site, f: 'over:yes', f3: 'kind:LABOUR', q: 'WO-22', month: '2026-09', open: ROWS[0]!.workOrder.id })
+    expect(addressOf(new URLSearchParams('site=nope&rows=gold&month=2026-13&open=x'))).toEqual(none)
+    const address = addressOf(new URLSearchParams('f=reason:SCRAP&f2=kind:FINISHED&f4=document:INVOICE&f5=category:SCRAP&month=2026-09'))
+    expect(costingHref('/w/DEMO', address)).toBe('/w/DEMO/finance/costing?f=reason%3ASCRAP&f2=kind%3AFINISHED&f4=document%3AINVOICE&f5=category%3ASCRAP&month=2026-09')
+    expect(printHref('/w/DEMO', { ...address, open: ROWS[0]!.workOrder.id })).toBe('/w/DEMO/finance/costing/print?f=reason%3ASCRAP&f2=kind%3AFINISHED&f4=document%3AINVOICE&f5=category%3ASCRAP&month=2026-09')
+  })
+
+  it('N33: the older rows views are fields of the bar; the tile "Over standard" is the bar\'s own field', () => {
+    const at = (query: string) => addressOf(new URLSearchParams(query), '2026-10-30').f
+    expect(at('rows=over')).toBe('over:yes')
+    expect(at('rows=closed')).toBe('closed:this-month')
+    expect(at('rows=closed&month=2026-09')).toBe('closed>=2026-09-01;closed<=2026-09-30')
+    expect(at('rows=over&f=over:no')).toBe('over:no')
+    expect(overOnly({ f: 'over:yes;reason:SCRAP' })).toBe(true)
+    expect(overOnly({ f: 'over:yes,no' })).toBe(false)
+    expect(withOver({ f: 'reason:SCRAP' }, true)).toBe('reason:SCRAP;over:yes')
+    expect(withOver({ f: 'reason:SCRAP;over:yes' }, false)).toBe('reason:SCRAP')
   })
 
   it('a month ends on its last day, this month today; the choice is the twelve months to this one', () => {
@@ -106,17 +120,8 @@ describe('the address and the period', () => {
     expect(recentMonths('2026-01-15')[1]).toBe('2025-12')
   })
 
-  // ---- B-W2b-GB02 (G053; B-W2b-424's gap 3): "Closed in <month>" is the period's closes (the API's closedFrom / closedTo).
-  it('rows views are the API\'s own filters; "closed in <month>" asks the API for the work orders closed in the period', () => {
-    expect(rowsQuery(addressOf(new URLSearchParams('rows=over&q=22')), 'c1')).toEqual({ companyId: 'c1', siteId: null, status: null, over: true, q: '22', cursor: null, limit: 50 })
-    const period = periodOf(null, '2026-10-30')
-    expect(rowsQuery(addressOf(new URLSearchParams('rows=closed')), null, 'cur', period)).toEqual({ companyId: null, siteId: null, status: ['CLOSED'], over: null, q: null, closedFrom: '2026-10-01', closedTo: '2026-10-30', cursor: 'cur', limit: 50 })
-    expect(rowsQuery(addressOf(new URLSearchParams('rows=over')), null, null, period)).not.toHaveProperty('closedFrom')
-    // Completed is not closed: only the work order whose close stands, by the day of that close.
-    expect(ROWS.filter((row) => closedIn(row, period))).toEqual([])
-    expect(closedIn(CLOSED_198, period)).toBe(true)
-    expect(closedIn(CLOSED_198, periodOf('2026-09', '2026-10-30'))).toBe(false)
-    expect(closedIn({ workOrder: { ...CLOSED_198.workOrder, status: 'COMPLETED' } }, period)).toBe(false)
+  it('the work orders are asked with the search, the site and the bar', () => {
+    expect(rowsQuery(addressOf(new URLSearchParams('f=over:yes&q=22')), 'c1')).toEqual({ companyId: 'c1', siteId: null, f: 'over:yes', q: '22', cursor: null, limit: 50 })
   })
 
   // ---- B-W2b-GB02 (G053; B-W2b-424's gap 2): the cost DetailModal and the Labour & cost tab say closed.
@@ -201,21 +206,18 @@ describe('the calls', () => {
 
   it('reads the work orders, one work order, the ledger and the standards with the API\'s own filters', async () => {
     const list = recording({ rows: ROWS, nextCursor: null, tiles: TILES })
-    await getWorkOrderCosts(list.api, { companyId: 'c1', status: ['COMPLETED', 'CLOSED'], over: true, q: 'WO' })
-    expect(list.calls[0]!.url).toBe('http://api.test/costing/work-orders?companyId=c1&status=COMPLETED%2CCLOSED&over=true&q=WO&limit=50')
-    // B-W2b-GB02 (G053): the days of the closes.
-    await getWorkOrderCosts(list.api, { companyId: 'c1', status: ['CLOSED'], closedFrom: '2026-10-01', closedTo: '2026-10-31' })
-    expect(list.calls[1]!.url).toBe('http://api.test/costing/work-orders?companyId=c1&status=CLOSED&closedFrom=2026-10-01&closedTo=2026-10-31&limit=50')
+    await getWorkOrderCosts(list.api, { companyId: 'c1', f: 'over:yes', q: 'WO' })
+    expect(list.calls[0]!.url).toBe('http://api.test/costing/work-orders?companyId=c1&q=WO&f=over%3Ayes&limit=50')
     const one = recording({ detail: DETAIL_221 })
     const detail = await getWorkOrderCost(one.api, DETAIL_221.workOrder.id)
     expect(one.calls[0]!.url).toBe(`http://api.test/costing/work-orders/${DETAIL_221.workOrder.id}`)
     expect(detail.bridge).toHaveLength(7)
     const ledger = recording({ entries: LEDGER, nextCursor: null })
-    await getLedger(ledger.api, { companyId: 'c1', kinds: ['LABOUR'], from: '2026-10-01', to: '2026-10-30' })
-    expect(ledger.calls[0]!.url).toBe('http://api.test/costing/ledger?companyId=c1&kind=LABOUR&from=2026-10-01&to=2026-10-30&limit=50')
+    await getLedger(ledger.api, { companyId: 'c1', kinds: ['LABOUR'], f: 'kind:SCRAP', from: '2026-10-01', to: '2026-10-30' })
+    expect(ledger.calls[0]!.url).toBe('http://api.test/costing/ledger?companyId=c1&kind=LABOUR&f=kind%3ASCRAP&from=2026-10-01&to=2026-10-30&limit=50')
     const standards = recording({ standards: STANDARDS, nextCursor: null })
-    await getStandards(standards.api, { companyId: 'c1', on: '2026-10-30' })
-    expect(standards.calls[0]!.url).toBe('http://api.test/costing/standards?companyId=c1&on=2026-10-30&limit=50')
+    await getStandards(standards.api, { companyId: 'c1', on: '2026-10-30', f: 'kind:FINISHED' })
+    expect(standards.calls[0]!.url).toBe('http://api.test/costing/standards?companyId=c1&on=2026-10-30&f=kind%3AFINISHED&limit=50')
   })
 
   it('reverses an entry with its reason and one Idempotency-Key', async () => {
@@ -336,7 +338,7 @@ describe('every design case draws in both languages with no key or placeholder l
       for (const source of STANDARD_COST_SOURCES) has(`source.${source}`)
       for (const code of WAITING_CODES) has(`waiting.${code}`, { count: 2 })
       for (const method of COSTING_METHODS.filter((entry) => entry !== 'UNDECIDED')) has(`method.name.${method}`)
-      for (const view of ['all', 'over', 'closed']) has(`rows.${view}`, { month: 'October' })
+      has('rows.all')
       for (const kind of ['signed_out', 'forbidden', 'not_found', 'unavailable', 'rate_limited', 'invalid', 'conflict', 'step_up', 'internal']) has(`problem.${kind}`)
       for (const column of ['workOrder', 'style', 'pieces', 'basis', 'standard', 'estimate', 'actual', 'variance', 'variancePct', 'currency', 'reason', 'state']) has(`csv.${column}`)
       for (const state of ['connecting', 'live', 'offline']) has(`live.${state}`)

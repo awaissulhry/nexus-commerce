@@ -35,6 +35,10 @@ export const PAYABLES_LIMITS = Object.freeze({
 export const TILES = ['NEW_FROM_SDI', 'DIFFERENCES', 'TO_APPROVE', 'DUE_THIS_WEEK'] as const
 export type Tile = (typeof TILES)[number]
 
+/** A delivery SDI handed over that the pickup could not record: where it stands, and why it waits (SdiInboxItem). */
+export const SDI_INBOX_STATUSES = ['OPEN', 'RECORDED', 'DISMISSED'] as const
+export const SDI_INBOX_PROBLEMS = ['UNREADABLE', 'SUPPLIER_UNKNOWN', 'OTHER_ADDRESSEE', 'DUPLICATE_NUMBER', 'PERIOD_LOCKED', 'FILE_UNAVAILABLE', 'OTHER'] as const
+
 /** The states an invoice may still be matched in (its lines and match rows are written only then). */
 export const OPEN_STATUSES: readonly InvoiceStatus[] = Object.freeze(['RECEIVED', 'DISPUTED'])
 /** The match results an invoice may be approved with. */

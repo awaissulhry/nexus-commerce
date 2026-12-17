@@ -68,15 +68,11 @@
     "DUE_THIS_WEEKHint": "Due by Sunday, overdue included",
     "dueHint": "Due by {date}, overdue included"
   },
-  "filter": {
-    "clear": "Remove the filter {name}"
-  },
   "list": {
     "title": "Supplier invoices",
     "hint": "Arrived through SDI or typed from a PDF, with the match result. Amounts are costs.",
     "noCost": "Amounts are not shown: your role does not see purchase costs.",
     "search": "Search number, supplier, line",
-    "clearFilters": "Clear filters",
     "failed": "Couldn't load supplier invoices",
     "slow": "Still loading…",
     "more": "Show 50 more",
@@ -88,8 +84,9 @@
     },
     "noMatch": {
       "title": "No invoices match these filters",
-      "body": "Clear a filter or the search."
-    }
+      "body": "No invoice has this tile, this search and these filters together."
+    },
+    "showAll": "Show every invoice"
   },
   "col": {
     "supplier": "Supplier",

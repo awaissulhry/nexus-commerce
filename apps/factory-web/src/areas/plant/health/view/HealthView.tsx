@@ -9,7 +9,7 @@ import { useDsWords, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { isListKey } from '../../../../list-frame/model'
-import { HEALTH_PATH, isFilterTile, pageMode, tileChange, TILES, wordsIn, type TileId } from '../model'
+import { HEALTH_PATH, isFilterTile, pageMode, tileActive, tileChange, TILES, wordsIn, type TileId } from '../model'
 import type { HealthPageActions, HealthPageModel } from '../view-model'
 import '../health.css'
 import { BookDialog } from './BookDialog'
@@ -216,7 +216,7 @@ function TilesSection({ model, actions }: { model: HealthPageModel; actions?: He
       hint: t(`tile.${id}.hint`),
       ...((id === 'overdue' || id === 'returnVisits') && (value ?? 0) > 0 ? { accent: 'var(--nds-danger)' } : {}),
       ...((id === 'dueIn30' || id === 'beforeTask' || id === 'unfitEnding') && (value ?? 0) > 0 ? { accent: 'var(--nds-warning)' } : {}),
-      ...(filter ? { onClick: () => actions?.onAddress?.(tileChange(id, model.address)), active: model.address.tile === id } : {}),
+      ...(filter ? { onClick: () => actions?.onAddress?.(tileChange(id, model.address)), active: tileActive(id, model.address) } : {}),
     }
   })
   return (

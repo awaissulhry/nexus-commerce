@@ -76,6 +76,8 @@ export interface EmployeesQuery {
   teamId?: string | null
   lineId?: string | null
   q?: string | null
+  /** N33: the filter bar's term. */
+  f?: string | null
   cursor?: string | null
   limit?: number
 }
@@ -84,7 +86,7 @@ const employeePage = z.object({ employees: z.array(employeeSchema), nextCursor: 
 export type EmployeePage = z.infer<typeof employeePage>
 
 export const listEmployees = (api: ApiClient, query: EmployeesQuery) =>
-  api.get('/people/employees', { query: clean({ siteId: query.siteId, tile: query.tile, rows: query.rows, teamId: query.teamId, lineId: query.lineId, q: query.q?.trim(), cursor: query.cursor, limit: query.limit }), schema: employeePage })
+  api.get('/people/employees', { query: clean({ siteId: query.siteId, tile: query.tile, rows: query.rows, teamId: query.teamId, lineId: query.lineId, q: query.q?.trim(), f: query.f, cursor: query.cursor, limit: query.limit }), schema: employeePage })
 
 const countsSchema = z.object({
   tiles: z.object(Object.fromEntries(EMPLOYEE_TILES.map((tile) => [tile, z.number()])) as Record<EmployeeTile, z.ZodNumber>),
@@ -93,13 +95,14 @@ const countsSchema = z.object({
 export type EmployeeCounts = z.infer<typeof countsSchema>
 export type DataProblem = EmployeeCounts['problems'][number]
 
-export const employeeCounts = (api: ApiClient, siteId: string | null) => api.get('/people/employees/counts', { query: clean({ siteId }), schema: countsSchema })
+/** N33: the tiles count under the search and the filter bar (`f3`: the bar of the floor workers with no record). */
+export const employeeCounts = (api: ApiClient, siteId: string | null, under: { q?: string; f?: string; f3?: string } = {}) => api.get('/people/employees/counts', { query: clean({ siteId, ...under }), schema: countsSchema })
 
 const workerSchema = z.object({ id: z.string(), site: ref, displayName: z.string(), employeeCode: z.string().nullable(), locale: z.string(), status: z.enum(['ACTIVE', 'INACTIVE']), createdAt: z.string() })
 export type UnlinkedWorker = z.infer<typeof workerSchema>
 
-export const unlinkedWorkers = (api: ApiClient, siteId: string | null) =>
-  api.get('/people/employees/unlinked-workers', { query: clean({ siteId }), schema: z.object({ workers: z.array(workerSchema), complete: z.boolean() }) })
+export const unlinkedWorkers = (api: ApiClient, siteId: string | null, f?: string) =>
+  api.get('/people/employees/unlinked-workers', { query: clean({ siteId, f }), schema: z.object({ workers: z.array(workerSchema), complete: z.boolean() }) })
 
 const stepSchema = z.object({
   id: z.string(),

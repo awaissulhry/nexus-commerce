@@ -1,17 +1,21 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { SAFETY_VIEW } from '@nexus/factory-domain/safety/organisation/permissions'
 import { SAFETY_PPE_ISSUE } from '@nexus/factory-domain/safety/ppe/permissions'
 import { gapLines, PPE_LAW, PPE_LIMITS, receiptsOf, standingIssues, type GapLine, type HeldRow, type PpeIssueKind } from '@nexus/factory-domain/safety/ppe/rules'
 import { holdingKey } from '@nexus/factory-domain/safety/rolesheets/rules'
+import { PPE_GAP_FILTERS, PPE_KIT_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
+import { rowTest } from '@nexus/factory-domain/views/filters/spec'
 import type { CommandCaller, CommandTx } from '../../../core/command'
-import type { OfficeContext } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
+import { asksOf, filterWhere } from '../../../platform/list-filters/where'
 import { nameOf } from '../../people/employees/store'
 import { asked, assertMayAt, mayAt, officeOf, siteScope, todayOf } from '../organisation/access'
 import { holdingsOf, roleNeedsOf } from '../rolesheets/needs'
-import { ISSUE_SELECT, RECEIPT_KIND, RECORD_ISSUE, receiptViews, type IssueRow } from './store'
+import { issueWhere } from './issues'
+import { ISSUE_SELECT, personSays, RECEIPT_KIND, RECORD_ISSUE, receiptViews, wholeReceipts, wordsOf, type IssueRow } from './store'
 
 /**
  * Who lacks what (B-W2b-134; QHS-260, QHS-261; design plant.ppe tiles "People missing kit items", "Receipts not signed", the
@@ -106,9 +110,33 @@ interface PlaceQuery {
   readonly siteId?: string | undefined
 }
 
+/** The people a list shows: who misses a unit, whose units are past their life, everyone. */
+export type GapView = 'missing' | 'replace' | 'all'
+const inView = (entry: PersonGaps, view: GapView): boolean => view === 'all' || entry[view] > 0
+const linesIn = (entry: PersonGaps, view: GapView) => (view === 'all' ? entry.lines : entry.lines.filter((line) => line[view] > 0))
+
+/** N33 — the filter bar of the gaps: role and site in the read, the item and the last issue once the kits are worked out. */
+export function gapBar(context: OfficeContext, term: string | undefined, today: BusinessDate) {
+  const asks = asksOf(actorOf(context), PPE_GAP_FILTERS, term)
+  return {
+    where: filterWhere<typeof PPE_GAP_FILTERS, Prisma.EmployeeWhereInput>(PPE_GAP_FILTERS, asks, {
+      role: (ask) => ({ roleSheetId: { in: [...ask.values] } }),
+      ppe: null,
+      date: null,
+      site: (ask) => ({ siteId: { in: [...ask.values] } }),
+    }),
+    passes: (view: GapView) =>
+      rowTest<typeof PPE_GAP_FILTERS, PersonGaps>(PPE_GAP_FILTERS, asks, {
+        role: (entry) => entry.person.roleSheetId,
+        ppe: (entry) => linesIn(entry, view).map((line) => line.ppeItemId),
+        date: (entry) => (entry.lastIssueAt ? businessDate(entry.lastIssueAt) : null),
+        site: (entry) => entry.person.siteId,
+      }, today),
+  }
+}
+
 /** The ACTIVE people of the caller's reach (safety.view over their company and site), by last name. */
-async function peopleInScope(client: Client, context: OfficeContext, query: PlaceQuery & { readonly roleSheetId?: string | undefined; readonly q?: string | undefined }): Promise<PersonRow[]> {
-  const q = query.q?.trim()
+async function peopleInScope(client: Client, context: OfficeContext, query: PlaceQuery & { readonly roleSheetId?: string | undefined; readonly q?: string | undefined }, bar: Prisma.EmployeeWhereInput = {}): Promise<PersonRow[]> {
   return (await client.employee.findMany({
     where: {
       AND: [
@@ -116,7 +144,8 @@ async function peopleInScope(client: Client, context: OfficeContext, query: Plac
         asked(query, 'strict') as Prisma.EmployeeWhereInput,
         { status: 'ACTIVE' },
         ...(query.roleSheetId ? [{ roleSheetId: query.roleSheetId }] : []),
-        ...(q ? [{ OR: [{ firstName: { contains: q, mode: 'insensitive' as const } }, { lastName: { contains: q, mode: 'insensitive' as const } }, { employeeCode: { contains: q, mode: 'insensitive' as const } }] }] : []),
+        ...wordsOf(query.q).map(personSays),
+        bar,
       ],
     },
     orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }],
@@ -126,15 +155,17 @@ async function peopleInScope(client: Client, context: OfficeContext, query: Plac
 }
 
 /** GET /safety/ppe/gaps. */
-export async function listGaps(caller: CommandCaller, query: PlaceQuery & { readonly roleSheetId?: string | undefined; readonly view?: 'missing' | 'all' | undefined; readonly q?: string | undefined }, now: Date = new Date()) {
+export async function listGaps(caller: CommandCaller, query: PlaceQuery & { readonly roleSheetId?: string | undefined; readonly view?: GapView | undefined; readonly f?: string | undefined; readonly q?: string | undefined }, now: Date = new Date()) {
   const context = officeOf(caller)
   const today = todayOf(now)
   const view = query.view ?? 'missing'
+  const bar = gapBar(context, query.f, today)
+  const passes = bar.passes(view)
   return caller.withClient(async (client) => {
-    const read = await peopleInScope(client, context, query)
+    const read = await peopleInScope(client, context, query, bar.where)
     const people = read.slice(0, PPE_LIMITS.people)
     const gaps = await gapsOf(client, people, today)
-    const shown = view === 'all' ? gaps : gaps.filter((entry) => entry.missing > 0)
+    const shown = gaps.filter((entry) => inView(entry, view) && passes(entry))
     return {
       people: shown.slice(0, PPE_LIMITS.list).map((entry) => ({
         employee: { id: entry.person.id, name: nameOf(entry.person), employeeCode: entry.person.employeeCode },
@@ -142,7 +173,7 @@ export async function listGaps(caller: CommandCaller, query: PlaceQuery & { read
         siteId: entry.person.siteId,
         site: { code: entry.person.site.code, name: entry.person.site.name },
         role: entry.role,
-        lines: (view === 'all' ? entry.lines : entry.lines.filter((line) => line.missing > 0)).map(lineView),
+        lines: linesIn(entry, view).map(lineView),
         missing: entry.missing,
         replace: entry.replace,
         lastIssueAt: entry.lastIssueAt ? toUtcIso(entry.lastIssueAt) : null,
@@ -170,21 +201,26 @@ export async function unsignedPaper(client: Client, rows: readonly IssueRow[]): 
   return open.filter((receipt) => !scanned.has(receipt.receiptId)).length
 }
 
-/** GET /safety/ppe/counts. */
-export async function ppeCounts(caller: CommandCaller, query: PlaceQuery, now: Date = new Date()) {
+/** GET /safety/ppe/counts. N33: the tiles of the list on screen (`of`) count under its bar and its search, never under its own view; the other list's tile counts whole. */
+export async function ppeCounts(caller: CommandCaller, query: PlaceQuery & { readonly of?: 'gaps' | 'issues' | undefined; readonly f?: string | undefined; readonly q?: string | undefined; readonly employeeId?: string | undefined }, now: Date = new Date()) {
   const context = officeOf(caller)
   const today = todayOf(now)
+  const place: PlaceQuery = { companyId: query.companyId, siteId: query.siteId }
+  const ofIssues = query.of === 'issues'
+  const bar = gapBar(context, ofIssues ? undefined : query.f, today)
+  const under = { missing: bar.passes('missing'), replace: bar.passes('replace') }
+  const paperAsked = ofIssues ? issueWhere(context, query, today) : issueWhere(context, place, today)
   return caller.withClient(async (client) => {
-    const read = await peopleInScope(client, context, query)
+    const read = await peopleInScope(client, context, { ...place, q: ofIssues ? undefined : query.q }, bar.where)
     const gaps = await gapsOf(client, read.slice(0, PPE_LIMITS.people), today)
     const paper = (await client.ppeIssue.findMany({
-      where: { AND: [siteScope(context, SAFETY_VIEW) as Prisma.PpeIssueWhereInput, asked(query, 'strict') as Prisma.PpeIssueWhereInput, { kind: 'ISSUE', method: 'PAPER' }] },
+      where: { AND: [paperAsked.where, { method: 'PAPER', voidedBy: { none: {} } }] },
       select: ISSUE_SELECT,
     })) as IssueRow[]
     return {
-      peopleMissingKit: gaps.filter((entry) => entry.missing > 0).length,
-      receiptsNotSigned: await unsignedPaper(client, paper),
-      replacementsDue: gaps.filter((entry) => entry.replace > 0).length,
+      peopleMissingKit: gaps.filter((entry) => inView(entry, 'missing') && under.missing(entry)).length,
+      receiptsNotSigned: await unsignedPaper(client, await wholeReceipts(client, paper)),
+      replacementsDue: gaps.filter((entry) => inView(entry, 'replace') && under.replace(entry)).length,
       itemsBelowMinimum: null,
       complete: read.length <= PPE_LIMITS.people,
       today,
@@ -192,12 +228,21 @@ export async function ppeCounts(caller: CommandCaller, query: PlaceQuery, now: D
   })
 }
 
+/** N33 — the filter bar of the kits. */
+export const kitBar = (context: OfficeContext, term: string | undefined): Prisma.RoleSheetWhereInput =>
+  filterWhere<typeof PPE_KIT_FILTERS, Prisma.RoleSheetWhereInput>(PPE_KIT_FILTERS, asksOf(actorOf(context), PPE_KIT_FILTERS, term), {
+    role: (ask) => ({ id: { in: [...ask.values] } }),
+    ppe: (ask) => ({ kitLines: { some: { ppeItemId: { in: [...ask.values] } } } }),
+    site: (ask) => ({ siteId: { in: [...ask.values] } }),
+  })
+
 /** GET /safety/ppe/kits: the ACTIVE roles of the caller's sites × the items of their kits. */
-export async function listKits(caller: CommandCaller, query: PlaceQuery) {
+export async function listKits(caller: CommandCaller, query: PlaceQuery & { readonly f?: string | undefined }) {
   const context = officeOf(caller)
+  const bar = kitBar(context, query.f)
   return caller.withClient(async (client) => {
     const roles = await client.roleSheet.findMany({
-      where: { AND: [siteScope(context, SAFETY_VIEW) as Prisma.RoleSheetWhereInput, asked(query, 'strict') as Prisma.RoleSheetWhereInput, { status: 'ACTIVE' }] },
+      where: { AND: [siteScope(context, SAFETY_VIEW) as Prisma.RoleSheetWhereInput, asked(query, 'strict') as Prisma.RoleSheetWhereInput, { status: 'ACTIVE' }, bar] },
       orderBy: [{ site: { code: 'asc' } }, { code: 'asc' }, { id: 'asc' }],
       take: PPE_LIMITS.list + 1,
       select: { id: true, code: true, name: true, companyId: true, siteId: true, site: { select: { code: true, name: true } }, _count: { select: { employees: { where: { status: 'ACTIVE' } } } } },

@@ -12,8 +12,10 @@ import {
   type PpeIssueReason,
   type ReceiptState,
 } from '@nexus/factory-domain/safety/ppe/rules'
+import { PPE_GAP_FILTERS, PPE_ISSUE_FILTERS, PPE_ITEM_FILTERS, PPE_KIT_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { issuePath, isApiError } from '../../../lib/api/errors'
-import type { CountsAnswer, GapLine, GapRow, IssueLine, IssueLineBody, ItemBody, KitsAnswer, PpeItem } from './api'
+import { addressBar, olderWindow, termOfAddress, withOlder, type AddressRules } from '../../../list-frame/filters/model'
+import type { CountsAnswer, CountsUnder, GapLine, GapRow, IssueLine, IssueLineBody, ItemBody, KitsAnswer, PpeItem } from './api'
 
 /**
  * Plant › Health & safety › PPE for workers (SCR-211; B-W2b-147; design plant.ppe): the page's rules, pure. The address ⇄
@@ -64,7 +66,7 @@ export const TABLET_RECEIPT_READY = true
 
 export const LENSES = ['gaps', 'issues', 'kits', 'catalogue'] as const
 export type Lens = (typeof LENSES)[number]
-/** Gaps: who misses kit items (the API's `missing`), whose units are past their life, everyone (`all`). */
+/** Gaps: who misses kit items, whose units are past their life, everyone (the API's `view`). */
 export const GAP_SHOWS = ['missing', 'replace', 'all'] as const
 export type GapShow = (typeof GAP_SHOWS)[number]
 /** Issues: every line, the paper receipts whose scan is not on file, the voided lines (the API's `view`). */
@@ -74,20 +76,17 @@ export const ITEM_STATUSES = ['ACTIVE', 'ARCHIVED', 'all'] as const
 export type ItemStatus = (typeof ITEM_STATUSES)[number]
 
 /**
- * `?view=gaps|issues|kits|catalogue` and its filters (Gaps `show`, `role`, `q`; Issues `signed`, `person`, `ppe`, `from`, `to`,
- * `q`; Catalogue `status`, `q`), the dialogs: Issue PPE (`issue=new|<employee id>`, prefilled from the person's kit), PPE item
+ * `?view=gaps|issues|kits|catalogue`, its filter bar (N33: `f`; the older `role`, `ppe`, `from` and `to` are read into it) and its own
+ * terms (Gaps `show`, `q`; Issues `signed`, `person`, `q`; Catalogue `status`, `q`), the dialogs: Issue PPE (`issue=new|<employee id>`, prefilled from the person's kit), PPE item
  * (`item=new|<item id>`), Void an issue (`void=<issue line id>`), the signed scan of a paper receipt (`scan=<receipt id>`).
  */
 export interface PpeAddress {
   view: Lens
   show: GapShow
-  role: string | null
+  f: string
   q: string
   signed: IssueView
   person: string | null
-  ppe: string | null
-  from: string | null
-  to: string | null
   status: ItemStatus
   issue: string | null
   item: string | null
@@ -95,9 +94,8 @@ export interface PpeAddress {
   scan: string | null
 }
 
-export const EMPTY_ADDRESS: PpeAddress = { view: 'gaps', show: 'missing', role: null, q: '', signed: 'all', person: null, ppe: null, from: null, to: null, status: 'ACTIVE', issue: null, item: null, void: null, scan: null }
+export const EMPTY_ADDRESS: PpeAddress = { view: 'gaps', show: 'missing', f: '', q: '', signed: 'all', person: null, status: 'ACTIVE', issue: null, item: null, void: null, scan: null }
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/
 const pick = <T extends string>(value: string | null, allowed: readonly T[], fallback: T): T => (value && (allowed as readonly string[]).includes(value) ? (value as T) : fallback)
 const idOf = (value: string | null): string | null => {
   const id = value?.trim() ?? ''
@@ -105,18 +103,15 @@ const idOf = (value: string | null): string | null => {
 }
 
 export function addressOf(params: { get(name: string): string | null }): PpeAddress {
-  const from = params.get('from')
-  const to = params.get('to')
+  const view = pick(params.get('view'), LENSES, 'gaps')
+  const term = termOfAddress(params)
   return {
-    view: pick(params.get('view'), LENSES, 'gaps'),
+    view,
+    f: view === 'gaps' ? withOlder(PPE_GAP_FILTERS, term, { role: params.get('role') }) : view === 'issues' ? withOlder(PPE_ISSUE_FILTERS, term, { ppe: params.get('ppe'), date: olderWindow(params.get('from'), params.get('to')) }) : term,
     show: pick(params.get('show'), GAP_SHOWS, 'missing'),
-    role: idOf(params.get('role')),
     q: params.get('q')?.trim().slice(0, 100) ?? '',
     signed: pick(params.get('signed'), ISSUE_VIEWS, 'all'),
     person: idOf(params.get('person')),
-    ppe: idOf(params.get('ppe')),
-    from: from && DAY.test(from) ? from : null,
-    to: to && DAY.test(to) ? to : null,
     status: pick(params.get('status'), ITEM_STATUSES, 'ACTIVE'),
     issue: idOf(params.get('issue')),
     item: idOf(params.get('item')),
@@ -125,28 +120,40 @@ export function addressOf(params: { get(name: string): string | null }): PpeAddr
   }
 }
 
-/** The address with a change: another lens starts without the words typed in the last one (each lens's search is its own). */
+/** The address with a change: another lens starts without the words typed and the bar of the last one (each lens's are its own). */
 export function withAddress(address: PpeAddress, change: Partial<PpeAddress>): PpeAddress {
   const next = { ...address, ...change }
-  if (change.view && change.view !== address.view && !('q' in change)) next.q = ''
+  if (change.view && change.view !== address.view) {
+    if (!('q' in change)) next.q = ''
+    if (!('f' in change)) next.f = ''
+  }
   return next
 }
+
+/** N33 — the bar of each lens. Receipts not signed and Voided lines are the issues' saved rows, Archived the catalogue's. */
+export const GAPS_BAR: AddressRules<PpeAddress> = addressBar<typeof PPE_GAP_FILTERS, PpeAddress>(PPE_GAP_FILTERS, {})
+export const ISSUES_BAR: AddressRules<PpeAddress> = addressBar<typeof PPE_ISSUE_FILTERS, PpeAddress>(PPE_ISSUE_FILTERS, {
+  views: { key: 'signed', field: 'signed', states: { notSigned: 'NOT_SIGNED', voided: 'VOIDED' }, all: 'all', base: 'all' },
+})
+export const KITS_BAR: AddressRules<PpeAddress> = addressBar<typeof PPE_KIT_FILTERS, PpeAddress>(PPE_KIT_FILTERS, {})
+export const CATALOGUE_BAR: AddressRules<PpeAddress> = addressBar<typeof PPE_ITEM_FILTERS, PpeAddress>(PPE_ITEM_FILTERS, {
+  views: { key: 'status', field: 'status', states: { ARCHIVED: 'ARCHIVED' }, all: 'all', base: 'ACTIVE' },
+})
+
+/** What the tiles count under: the bar and the search of the lens on screen, when it is one the tiles speak about. */
+export const countsUnder = (address: PpeAddress): CountsUnder | null =>
+  address.view === 'gaps' ? { of: 'gaps', f: GAPS_BAR.counts(address), q: address.q } : address.view === 'issues' ? { of: 'issues', f: ISSUES_BAR.counts(address), q: address.q, employeeId: address.person } : null
 
 export function addressText(address: PpeAddress): string {
   const params = new URLSearchParams()
   if (address.view !== 'gaps') params.set('view', address.view)
-  if (address.view === 'gaps') {
-    if (address.show !== 'missing') params.set('show', address.show)
-    if (address.role) params.set('role', address.role)
-  }
+  if (address.view === 'gaps' && address.show !== 'missing') params.set('show', address.show)
   if (address.view === 'issues') {
     if (address.signed !== 'all') params.set('signed', address.signed)
     if (address.person) params.set('person', address.person)
-    if (address.ppe) params.set('ppe', address.ppe)
-    if (address.from) params.set('from', address.from)
-    if (address.to) params.set('to', address.to)
   }
   if (address.view === 'catalogue' && address.status !== 'ACTIVE') params.set('status', address.status)
+  if (address.f) params.set('f', address.f)
   if (address.q && address.view !== 'kits') params.set('q', address.q)
   if (address.issue) params.set('issue', address.issue)
   if (address.item) params.set('item', address.item)
@@ -207,16 +214,6 @@ export const missingText = (lines: readonly GapLine[], name: (line: GapLine) => 
     .filter((line) => (show === 'replace' ? line.replace > 0 : line.missing > 0))
     .map((line) => `${name(line)} ×${show === 'replace' ? line.replace : line.missing}`)
     .join(', ')
-
-/** The gaps rows the lens shows (the API answers `missing` or `all`; Replacements due are the `all` rows with a unit past its life). */
-export const gapRowsFor = (rows: readonly GapRow[], show: GapShow): GapRow[] => (show === 'replace' ? rows.filter((row) => row.replace > 0) : [...rows])
-
-/** The Issues lens's words typed (the API has no text filter): person, employee number, item code or name, size. */
-export function issueMatches(row: IssueLine, q: string, locale: string): boolean {
-  const words = q.trim().toLowerCase()
-  if (!words) return true
-  return [row.employee.name, row.employee.employeeCode ?? '', row.item.code, itemName(row.item, locale), row.size ?? ''].some((text) => text.toLowerCase().includes(words))
-}
 
 /** The receipts the chosen issue lines belong to, each once, in the order chosen. */
 export const receiptsOfLines = (rows: readonly IssueLine[], ids: readonly string[]): string[] => [...new Set(ids.map((id) => rows.find((row) => row.id === id)?.receiptId).filter((id): id is string => !!id))]

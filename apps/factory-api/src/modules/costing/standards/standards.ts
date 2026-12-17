@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { costingCurrency, type CostingMaterial } from '@nexus/factory-domain/costing/inputs'
 import { COSTING_STANDARDS_MANAGE, COSTING_VIEW } from '@nexus/factory-domain/costing/permissions'
@@ -26,9 +26,11 @@ import {
 } from '@nexus/factory-domain/costing/standards/rules'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { decimalOf, decimalText, QUANTITY_SCALE, roundTo } from '@nexus/factory-domain/product/units/units'
+import { STANDARD_COST_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where' // N33
 import { LEDGER_SELECT, valueMovesInCommand } from '../../inventory/ledger/post-moves'
 import { finishedItemFor } from '../../inventory/finished/post'
 import { REVISION_COLUMNS } from '../../product/bom/store'
@@ -132,19 +134,29 @@ const strip = ({ breakdown: _breakdown, ...view }: StandardCostRecordView): Stan
 
 // ---- reads ---------------------------------------------------------------------------------------------------------------
 
+/** N33: the standards a person may read (the choices of the bar). */
+export const standardWall = (actor: Actor): Prisma.StandardCostWhereInput => scopeWhere(actor, COSTING_VIEW, { company: 'companyId' }) as Prisma.StandardCostWhereInput
+
 /** GET /costing/standards: newest first, in pages. */
 export async function listStandards(caller: CommandCaller, query: StandardsQuery): Promise<{ standards: StandardCostView[]; nextCursor: string | null }> {
   const actor = actorOf(contextOf(caller))
   const on = query.on ? dateOf(query.on) : null
   const where: Prisma.StandardCostWhereInput = {
     AND: [
-      scopeWhere(actor, COSTING_VIEW, { company: 'companyId' }) as Prisma.StandardCostWhereInput,
+      standardWall(actor),
       query.companyId ? { companyId: query.companyId } : {},
       query.itemId ? { itemId: query.itemId } : {},
       query.status ? { status: query.status } : {},
       on ? { status: 'FROZEN', validFrom: { lte: on }, OR: [{ validTo: null }, { validTo: { gte: on } }] } : {},
       query.kind === 'FINISHED' ? { item: { kind: 'FINISHED' } } : query.kind === 'MATERIAL' ? { item: { kind: { not: 'FINISHED' } } } : {},
       query.q ? { item: { OR: [{ code: { contains: query.q, mode: 'insensitive' } }, { name: { contains: query.q, mode: 'insensitive' } }] } } : {},
+      // N33: the filter bar.
+      filterWhere<typeof STANDARD_COST_FILTERS, Prisma.StandardCostWhereInput>(STANDARD_COST_FILTERS, asksOf(actor, STANDARD_COST_FILTERS, query.f), {
+        item: ({ values }) => ({ itemId: { in: [...values] } }),
+        kind: ({ values }) => ({ OR: values.map((kind) => ({ item: { is: { kind: kind === 'FINISHED' ? 'FINISHED' as const : { not: 'FINISHED' as const } } } })) }),
+        source: ({ values }) => ({ source: { in: values as StandardCostView['source'][] } }),
+        validFrom: (ask) => dayWhere<Prisma.StandardCostWhereInput>(ask, { today: businessDate(serverClock.now()), column: (validFrom) => (validFrom ? { validFrom } : { id: { in: [] } }) }),
+      }),
       query.cursor ? { id: { lt: query.cursor } } : {},
     ],
   }

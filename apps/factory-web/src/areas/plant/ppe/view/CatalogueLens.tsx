@@ -7,13 +7,15 @@ import { LawRef } from '@nexus/ui/components/LawRef/index'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Select, Spinner } from '@nexus/ui/primitives'
 import { CATALOGUE_LAW } from '@nexus/factory-domain/safety/ppe/rules'
+import { PPE_ITEM_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../lib/i18n/provider'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { PpeItem } from '../api'
-import { categoryMark, ITEM_STATUSES, itemName, type ItemStatus } from '../model'
+import { CATALOGUE_BAR, categoryMark, ITEM_STATUSES, itemName, type ItemStatus } from '../model'
 import type { PpePageActions, PpePageModel } from '../view-model'
-import { moneyOf, PAGE_KEYS, SectionFailed, SectionHead, SectionLoading, useWords } from './parts'
+import { moneyOf, PAGE_KEYS, failedIn, SectionHead, useWords } from './parts'
 
 /**
  * Catalogue (design sec catalogue; QHS-259; D.Lgs. 81/2008 art. 77 c.1): the company's PPE items — Item · category (I / II /
@@ -61,7 +63,7 @@ export function CatalogueLens({ model, actions, onHelp }: { model: PpePageModel;
   const filters = (
     <span className="fw-ppe-row">
       <Input size="sm" type="search" value={address.q} placeholder={t('catalogue.search')} aria-label={t('catalogue.search')} onChange={(event) => actions?.onAddress?.({ q: event.target.value })} />
-      <Select size="sm" value={address.status} aria-label={t('catalogue.statusFilter')} onChange={(event) => actions?.onAddress?.({ status: event.target.value as ItemStatus })}>
+      <Select size="sm" value={address.status} aria-label={t('catalogue.statusFilter')} onChange={(event) => actions?.onAddress?.(CATALOGUE_BAR.view(address, event.target.value as ItemStatus))}>
         {ITEM_STATUSES.map((status) => (
           <option key={status} value={status}>
             {t(`catalogue.status.${status}`)}
@@ -71,29 +73,19 @@ export function CatalogueLens({ model, actions, onHelp }: { model: PpePageModel;
     </span>
   )
 
+  const bar = listFilter(PPE_ITEM_FILTERS, {
+    term: CATALOGUE_BAR.term(address),
+    onTerm: (term) => actions?.onAddress?.(CATALOGUE_BAR.change(address, term)),
+    words: { status: (value) => t(`itemStatus.${value}`), category: (value) => categoryMark(value) },
+  })
+
   const head = (
     <SectionHead id="fw-ppe-catalogue" title={t('catalogue.title')} note={<LawRef law={answer?.law.catalogue ?? CATALOGUE_LAW} plain={t('law.catalogue')} labels={ds.lawRef} />}>
       <span className="fw-ppe-muted">{t('catalogue.instructionLater')}</span>
     </SectionHead>
   )
 
-  if (model.items.status === 'error') {
-    return (
-      <>
-        {head}
-        <SectionFailed title={t('catalogue.failed')} problem={model.items.problem} onRetry={() => actions?.onRetry?.('catalogue')} />
-      </>
-    )
-  }
-  if (!answer || !rows) {
-    return (
-      <>
-        {head}
-        <SectionLoading rows={6} />
-      </>
-    )
-  }
-
+  const failed = failedIn(model.items, t('catalogue.failed'), () => actions?.onRetry?.('catalogue'))
   const filtered = address.q !== '' || address.status !== 'ACTIVE'
   const commonHeld = !canManage ? t('held.manage') : !model.companyId ? t('held.company') : model.commonBusy ? t('held.busy') : null
   return (
@@ -106,8 +98,9 @@ export function CatalogueLens({ model, actions, onHelp }: { model: PpePageModel;
         rows={rows}
         rowId={(row) => row.id}
         columns={columns}
-        count={t('catalogue.count', { count: rows.length })}
+        count={rows ? t('catalogue.count', { count: rows.length }) : '—'}
         search={filters}
+        filter={bar}
         withheld={can.cost ? [] : [{ label: t('catalogue.col.unitCost'), reason: t('catalogue.costHidden') }]}
         selection={
           canManage
@@ -126,9 +119,10 @@ export function CatalogueLens({ model, actions, onHelp }: { model: PpePageModel;
         keys={PAGE_KEYS(t)}
         onHelp={onHelp}
         onOpen={(row) => actions?.onAddress?.({ item: row.id })}
-        more={answer.complete ? null : { label: t('catalogue.more'), onMore: () => undefined, held: t('catalogue.moreHeld') }}
+        more={!answer || answer.complete ? null : { label: t('catalogue.more'), onMore: () => undefined, held: t('catalogue.moreHeld') }}
         state={
-          rows.length === 0 ? (
+          failed ??
+          (rows?.length === 0 && !bar.term ? (
             filtered ? (
               <EmptyState icon={<Shirt size={22} aria-hidden />} title={t('catalogue.noneFiltered')} description={t('common.noneFilteredHint')} />
             ) : (
@@ -148,7 +142,7 @@ export function CatalogueLens({ model, actions, onHelp }: { model: PpePageModel;
                 }
               />
             )
-          ) : undefined
+          ) : undefined)
         }
         cards={{ fields: { name: { role: 'title' }, category: { role: 'subtitle' } } }}
       />

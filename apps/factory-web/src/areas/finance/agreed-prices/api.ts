@@ -20,8 +20,8 @@ export const officeAgreedReadSchema = z.object({
 export type OfficeAgreedRead = z.infer<typeof officeAgreedReadSchema>
 
 /** Every customer the person reaches (no `partyId`), or one; the year of today unless one is asked. */
-export const readAgreed = (api: ApiClient, query: { readonly year?: number; readonly partyId?: string } = {}, signal?: AbortSignal): Promise<OfficeAgreedRead> =>
-  api.get('/pricing/agreed', { query: { year: query.year, partyId: query.partyId }, schema: officeAgreedReadSchema, signal })
+export const readAgreed = (api: ApiClient, query: { readonly year?: number; readonly partyId?: string; /** N33: the filter bar's term (AGREED_PRICE_FILTERS). */ readonly f?: string } = {}, signal?: AbortSignal): Promise<OfficeAgreedRead> =>
+  api.get('/pricing/agreed', { query: { year: query.year, partyId: query.partyId, f: query.f || undefined }, schema: officeAgreedReadSchema, signal })
 
 export const setCell = (api: ApiClient, body: { partyId: string; year: number; ref: AgreedRef; stepId: string; price: string | null; version: number | null }) =>
   api.request('PUT', '/pricing/agreed/cells', { body, schema: sheetAnswerSchema })

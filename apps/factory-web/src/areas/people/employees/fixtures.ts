@@ -24,7 +24,7 @@ interface EmployeesCase {
   teamThread?: 'notes' | 'empty' | 'none'
 }
 
-const ADDRESS: EmployeesListModel['address'] = { tile: null, rows: 'ACTIVE', q: '', view: 'people', isNew: false, isImport: false, lineId: null, teamId: null }
+const ADDRESS: EmployeesListModel['address'] = { tile: null, rows: 'ACTIVE', q: '', view: 'people', isNew: false, isImport: false, lineId: null, teamId: null, f: '', f2: '', f3: '' }
 
 function list(role: PeopleRole, over: Partial<EmployeesListModel> = {}, address: Partial<EmployeesAddress & { teamId: string | null }> = {}): EmployeesCase {
   return {

@@ -66,6 +66,8 @@ import {
   standardHeld,
   standardRowsOf,
   trainingProblem,
+  COURSES_BAR,
+  ENTRIES_BAR,
   type ClassLine,
   type CourseDraft,
   type InstructionDraft,
@@ -146,15 +148,21 @@ export function useTraining(api: ApiClient, can: TrainingCan, address: TrainingA
   const lens = address.lens
   const { companyId, siteId } = facts
 
+  // N33: the bar of the lens on screen, the view it opens with in it; an answer of an older question is dropped.
+  const barred = lens === 'courses' ? COURSES_BAR.term(address) : lens === 'instruction' ? ENTRIES_BAR.term(address) : ''
+  const courseReads = useRef(0)
+  const entryReads = useRef(0)
   const readCourses = useCallback(async (quiet = false) => {
     if (!can.view) return
-    if (!quiet) setCourses({ status: 'loading' })
+    const id = ++courseReads.current
+    if (!quiet) setCourses((before) => (before.status === 'ready' ? before : { status: 'loading' }))
     try {
-      setCourses({ status: 'ready', value: await listCourses(api, { companyId, status: address.status, q: address.q }) })
+      const value = await listCourses(api, { companyId, status: address.status, q: address.q, f: barred })
+      if (id === courseReads.current) setCourses({ status: 'ready', value })
     } catch (error) {
-      setCourses({ status: 'error', problem: readProblemOf(error) })
+      if (id === courseReads.current) setCourses({ status: 'error', problem: readProblemOf(error) })
     }
-  }, [api, can.view, companyId, address.status, address.q])
+  }, [api, can.view, companyId, address.status, address.q, barred])
 
   const readRequirements = useCallback(async (quiet = false) => {
     if (!can.view) return
@@ -168,13 +176,15 @@ export function useTraining(api: ApiClient, can: TrainingCan, address: TrainingA
 
   const readInstruction = useCallback(async (quiet = false) => {
     if (!can.view) return
-    if (!quiet) setInstruction({ status: 'loading' })
+    const id = ++entryReads.current
+    if (!quiet) setInstruction((before) => (before.status === 'ready' ? before : { status: 'loading' }))
     try {
-      setInstruction({ status: 'ready', value: await listInstruction(api, { companyId, siteId, view: address.entries, q: address.q }) })
+      const value = await listInstruction(api, { companyId, siteId, view: address.entries, q: address.q, f: barred })
+      if (id === entryReads.current) setInstruction({ status: 'ready', value })
     } catch (error) {
-      setInstruction({ status: 'error', problem: readProblemOf(error) })
+      if (id === entryReads.current) setInstruction({ status: 'error', problem: readProblemOf(error) })
     }
-  }, [api, can.view, companyId, siteId, address.entries, address.q])
+  }, [api, can.view, companyId, siteId, address.entries, address.q, barred])
 
   const readLens = useCallback(
     (quiet = false) => {

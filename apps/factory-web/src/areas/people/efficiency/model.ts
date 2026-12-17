@@ -2,9 +2,12 @@ import type { SectionSpec } from '@nexus/ui/patterns'
 import { ATTENDANCE_RULES } from '@nexus/factory-domain/people/attendance/rules'
 import { EFFICIENCY_LIMITS } from '@nexus/factory-domain/people/efficiency/rules'
 import { OPEN_NOTE_MAX } from '@nexus/factory-domain/people/privacy/figures'
+import { EFFICIENCY_OPERATION_FILTERS, STANDARD_REVIEW_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
+import { readTerm, rowTest } from '@nexus/factory-domain/views/filters/spec'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
+import { addressBar, barAt, termOfAddress } from '../../../list-frame/filters/model'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { fieldOf, problemOf, type Words } from '../_shared/model'
 import type { DayPoint, Decision, LineFigures, LineRow, OpenReason, OperationFigures, OperationRow, Overview, ReviewDecision, ReviewEntry, ReviewQueue, TrendLine } from './api'
@@ -57,11 +60,27 @@ export interface EfficiencyAddress {
   day: string | null
   /** The standard review's DetailModal. */
   open: string | null
+  /** N33: the filter bars: planned against actual (`f`; the older `?style=` is its Product), the standards to review (`f2`). */
+  f: string
+  f2: string
 }
+
+export const OPERATIONS_BAR = addressBar<typeof EFFICIENCY_OPERATION_FILTERS, EfficiencyAddress>(EFFICIENCY_OPERATION_FILTERS, { single: { product: 'styleId' } })
+export const REVIEW_BAR = barAt<EfficiencyAddress>('f2', addressBar<typeof STANDARD_REVIEW_FILTERS, EfficiencyAddress>(STANDARD_REVIEW_FILTERS, {}))
+
+/** Both lists are read whole, so the browser picks. A row of too few people stays one row that says so. */
+export const operationsUnder = (rows: readonly OperationRow[], term: string): OperationRow[] =>
+  rows.filter(
+    rowTest<typeof EFFICIENCY_OPERATION_FILTERS, OperationRow>(EFFICIENCY_OPERATION_FILTERS, readTerm(EFFICIENCY_OPERATION_FILTERS, term, () => true).asks, { product: (row) => row.style.id, operation: (row) => row.operation.id, state: (row) => (row.tooFew ? 'TOO_FEW_PEOPLE' : (row.figures.state ?? 'TOO_FEW_BUNDLES')) }, ''),
+  )
+export const reviewUnder = (rows: readonly ReviewEntry[], term: string, today: string): ReviewEntry[] =>
+  rows.filter(
+    rowTest<typeof STANDARD_REVIEW_FILTERS, ReviewEntry>(STANDARD_REVIEW_FILTERS, readTerm(STANDARD_REVIEW_FILTERS, term, () => true).asks, { product: (row) => row.style.id, operation: (row) => row.operation.id, reason: (row) => row.reason, since: (row) => row.since }, today),
+  )
 
 const dayOr = (value: string | null | undefined): string | null => (value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null)
 
-export function efficiencyAddressOf(params: URLSearchParams | { get(name: string): string | null } | null): EfficiencyAddress {
+export function efficiencyAddressOf(params: { get(name: string): string | null } | null): EfficiencyAddress {
   return {
     from: dayOr(params?.get('from')),
     to: dayOr(params?.get('to')),
@@ -70,6 +89,8 @@ export function efficiencyAddressOf(params: URLSearchParams | { get(name: string
     compare: params?.get('compare') === '1',
     day: dayOr(params?.get('day')),
     open: params?.get('open') || null,
+    f: termOfAddress(params),
+    f2: termOfAddress(params, 'f2'),
   }
 }
 
@@ -82,6 +103,8 @@ export function efficiencyAddressText(address: EfficiencyAddress): string {
   if (address.compare) terms.set('compare', '1')
   if (address.day) terms.set('day', address.day)
   if (address.open) terms.set('open', address.open)
+  if (address.f) terms.set('f', address.f)
+  if (address.f2) terms.set('f2', address.f2)
   const text = terms.toString()
   return text ? `?${text}` : ''
 }
@@ -96,8 +119,8 @@ export function rangeShown(address: Pick<EfficiencyAddress, 'from' | 'to'>, answ
   return { from: address.from ?? answer?.from ?? `${today.slice(0, 7)}-01`, to: address.to ?? answer?.to ?? today }
 }
 
-/** The band's Print: the same scope, without the pop-up. */
-export const printAddress = (prefix: string, address: EfficiencyAddress): string => `${prefix}/people/efficiency/print${efficiencyAddressText({ ...address, open: null, day: null })}`
+/** The band's Print: the same scope, without the pop-up; a report of the lines, so without the two lists' filters. */
+export const printAddress = (prefix: string, address: EfficiencyAddress): string => `${prefix}/people/efficiency/print${efficiencyAddressText({ ...address, open: null, day: null, styleId: null, f: '', f2: '' })}`
 
 /** Where the grid reads: the chosen day, else the period. */
 export const operationsRange = (address: Pick<EfficiencyAddress, 'from' | 'to' | 'day'>) => (address.day ? { from: address.day, to: address.day } : { from: address.from, to: address.to })

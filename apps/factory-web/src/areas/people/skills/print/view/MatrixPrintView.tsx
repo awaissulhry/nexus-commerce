@@ -9,9 +9,11 @@ import { ScrollHint } from '../../../../../lib/scroll-hint/ScrollHint'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { PrintRefused } from '../../../../../lib/print-page/PrintPageState' // gh-b-34 (VS9)
+import { SKILL_MATRIX_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
+import { filteredBy } from '../../../_shared/model'
 import { useWords } from '../../../_shared/parts'
 import type { Matrix } from '../../api'
-import { authorisationOf, className, groupOf, levelOf, matrixColumns, SKILLS_NAMESPACES, skillName, TIME_ZONE, trainingOf, type SkillsAddress } from '../../model'
+import { authorisationOf, className, groupOf, levelOf, matrixColumns, SKILLS_BAR, SKILLS_NAMESPACES, skillName, TIME_ZONE, trainingOf, type SkillsAddress } from '../../model'
 import { courseName } from '../../training/model'
 import '../../skills.css'
 
@@ -47,11 +49,13 @@ function Sheet({ model }: { model: MatrixPrintModel }) {
   const day = (value: string) => formatDate(`${value}T12:00:00Z`, { locale, timeZone: TIME_ZONE })
   const value = model.matrix.value
   const columns = value ? matrixColumns(value, model.address.show) : []
+  const bar = SKILLS_BAR.term(model.address)
   const filters = [
     t('print.company', { name: model.company }),
     model.site ? t('print.site', { name: model.site }) : t('print.allSites'),
     t('print.show', { show: t(`show.${model.address.show}`) }),
     ...(model.address.tile ? [t('print.tile', { tile: t(`tile.${model.address.tile}`) })] : []),
+    ...(bar ? [t('print.filters', { filters: filteredBy(SKILL_MATRIX_FILTERS, bar, (field) => t(field === 'machine' ? 'column.machine' : `list.${field}`)) })] : []),
     ...(model.address.q.trim() ? [t('print.search', { q: model.address.q.trim() })] : []),
     ...(model.picked > 0 ? [t('print.picked', { count: model.picked })] : []),
   ]

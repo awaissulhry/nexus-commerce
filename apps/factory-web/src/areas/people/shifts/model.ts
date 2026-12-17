@@ -1,6 +1,8 @@
 import { daysFrom, eachDay, plusDays } from '@nexus/factory-domain/calendars/dates'
 import { mondayOf, OFF_KEY, overtimeActionRefusal, SHIFT_LIMITS, type OvertimeAction, type OvertimeStatus } from '@nexus/factory-domain/people/shifts/rules'
+import { OVERTIME_REQUEST_FILTERS, ROSTER_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
 import { isApiError, issuePath } from '../../../lib/api/errors'
+import { addressBar, barAt, termOfAddress, valuesIn } from '../../../list-frame/filters/model'
 import type { CellWrite, FooterDay, LimitWarning, OvertimeInCell, OvertimeListed, OvertimeRequest, PlanPreview, Ref, Roster, RosterCell, RosterRow, RosterValue, ShiftChoice, ShiftSet, ShiftWindow } from './api'
 
 /**
@@ -61,8 +63,12 @@ export interface ShiftsAddress {
   /** The range's first day (any day of the week or month); a custom range also has `to`. */
   from: string | null
   to: string | null
+  /** Older links: one line, one team. They show in the bars and leave with the first change of one. */
   lineId: string | null
   teamId: string | null
+  /** N33: the filter bars of the roster (`f`) and of the overtime requests (`f2`). */
+  f: string
+  f2: string
   /** ?open=<id>: an overtime request. */
   open: string | null
   /** ?overtime=1: Request overtime (the palette, `o`). */
@@ -87,6 +93,8 @@ export function shiftsAddressOf(params: URLSearchParams | null): ShiftsAddress {
     to: isDay(to) ? to : null,
     lineId: params?.get('line') || null,
     teamId: params?.get('team') || null,
+    f: termOfAddress(params),
+    f2: termOfAddress(params, 'f2'),
     open: params?.get('open') || null,
     isNew: params?.get('overtime') === '1',
   }
@@ -95,16 +103,32 @@ export function shiftsAddressOf(params: URLSearchParams | null): ShiftsAddress {
 /** The terms of a state (defaults left out); other terms (`print`, `mode`) are kept. */
 export function shiftsAddressText(address: ShiftsAddress, keep?: URLSearchParams | null): string {
   const terms = new URLSearchParams()
-  for (const [name, value] of keep?.entries() ?? []) if (!['span', 'from', 'to', 'line', 'team', 'open', 'overtime'].includes(name)) terms.set(name, value)
+  for (const [name, value] of keep?.entries() ?? []) if (!['span', 'from', 'to', 'line', 'team', 'f', 'f2', 'open', 'overtime'].includes(name)) terms.set(name, value)
   if (address.span !== 'week') terms.set('span', address.span)
   if (address.from) terms.set('from', address.from)
   if (address.to) terms.set('to', address.to)
   if (address.lineId) terms.set('line', address.lineId)
   if (address.teamId) terms.set('team', address.teamId)
+  if (address.f) terms.set('f', address.f)
+  if (address.f2) terms.set('f2', address.f2)
   if (address.open) terms.set('open', address.open)
   if (address.isNew) terms.set('overtime', '1')
   const text = terms.toString()
   return text ? `?${text}` : ''
+}
+
+const ROSTER = addressBar<typeof ROSTER_FILTERS, ShiftsAddress>(ROSTER_FILTERS, { older: { line: (address) => address.lineId, team: (address) => address.teamId } })
+const REQUESTS = barAt<ShiftsAddress>('f2', addressBar<typeof OVERTIME_REQUEST_FILTERS, ShiftsAddress>(OVERTIME_REQUEST_FILTERS, { older: { line: (address) => address.lineId } }))
+/** An older `?line=` filters the sheet AND the requests: a change of one bar writes both the new way, so the other keeps what it shows. */
+const asBars = (address: ShiftsAddress): Pick<ShiftsAddress, 'lineId' | 'teamId' | 'f' | 'f2'> => ({ lineId: null, teamId: null, f: ROSTER.term(address), f2: REQUESTS.term(address) })
+/** The bar above the roster sheet: copy, publish, the file and the paper mean the people it shows. */
+export const ROSTER_BAR = { term: ROSTER.term, change: (address: ShiftsAddress, term: string): Partial<ShiftsAddress> => ({ ...asBars(address), f: term }) }
+/** The bar of the overtime requests. */
+export const REQUESTS_BAR = { term: REQUESTS.term, change: (address: ShiftsAddress, term: string): Partial<ShiftsAddress> => ({ ...asBars(address), f2: term }) }
+/** The one line the sheet shows (none, or several: null): what Request overtime starts with. */
+export function oneLine(term: string): string | null {
+  const lines = valuesIn(ROSTER_FILTERS, term, 'line')
+  return lines.length === 1 ? lines[0]! : null
 }
 
 const lastOfMonth = (date: string): string => new Date(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)), 0)).toISOString().slice(0, 10)
@@ -282,15 +306,10 @@ export function sheetRowsOf(roster: Pick<Roster, 'rows' | 'footer'>): SheetRow[]
 export const personRows = (rows: readonly SheetRow[]): PersonRow[] => rows.filter((row): row is PersonRow => row.kind === 'person')
 
 /** The lines and teams people of this read are on, for the filters (kept across reads: a narrowed read must not shrink them). */
-export function filterOptions(rows: readonly RosterRow[], known: { lines: readonly Ref[]; teams: readonly (Ref & { lineId: string | null })[] }): { lines: Ref[]; teams: (Ref & { lineId: string | null })[] } {
-  const lines = new Map(known.lines.map((line) => [line.id, line]))
-  const teams = new Map(known.teams.map((team) => [team.id, team]))
-  for (const row of rows) {
-    if (row.line) lines.set(row.line.id, row.line)
-    if (row.team) teams.set(row.team.id, { ...row.team, lineId: row.line?.id ?? null })
-  }
-  const byCode = (a: Ref, b: Ref) => a.code.localeCompare(b.code)
-  return { lines: [...lines.values()].sort(byCode), teams: [...teams.values()].sort(byCode) }
+export function linesSeen(rows: readonly RosterRow[], known: readonly Ref[]): Ref[] {
+  const lines = new Map(known.map((line) => [line.id, line]))
+  for (const row of rows) if (row.line) lines.set(row.line.id, row.line)
+  return [...lines.values()].sort((a, b) => a.code.localeCompare(b.code))
 }
 
 // ---- what a key, the fill handle or Set shift writes ------------------------------------------------------------------------

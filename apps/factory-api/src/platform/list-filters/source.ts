@@ -34,6 +34,8 @@ export interface ChoicesCaller {
   readonly actor: Actor
   /** The one customer whose page the list is on (a customer's Work tab): only their rows give choices. It can only narrow. */
   readonly party?: string | undefined
+  /** The company of the screen (`/w/<company>`), for the lists that stand inside it. It can only narrow. */
+  readonly companyId?: string | undefined
 }
 
 export interface Choices {
@@ -288,6 +290,58 @@ export const siteChoices =
     choicesOf(
       ask,
       ({ search, ids }, take) => db.site.findMany({ where: { AND: [wall(actor), ids ? { id: { in: [...ids] } } : {}, search ? { OR: [{ code: has(search) }, { name: has(search) }] } : {}] }, orderBy: { code: 'asc' }, take, select: { id: true, code: true, name: true } }),
+      (row) => `${row.code} · ${row.name}`,
+    )
+
+/** The companies of the list's rows. */
+export const companyChoices =
+  (wall: (actor: Actor) => Prisma.CompanyWhereInput): ChoicesRead =>
+  ({ db, actor }, ask) =>
+    choicesOf(
+      ask,
+      ({ search, ids }, take) => db.company.findMany({ where: { AND: [wall(actor), ids ? { id: { in: [...ids] } } : {}, search ? { OR: [{ code: has(search) }, { legalName: has(search) }] } : {}] }, orderBy: { code: 'asc' }, take, select: { id: true, code: true, legalName: true } }),
+      (row) => `${row.code} · ${row.legalName}`,
+    )
+
+/** The machines of the list's rows: the asset number on the tag, and the type in the reader's language. */
+export const machineChoices =
+  (wall: (actor: Actor) => Prisma.MachineWhereInput): ChoicesRead =>
+  async ({ db, actor }, ask) => {
+    const named = new Map<string, { readonly it: string; readonly en: string }>()
+    const read = await choicesOf(
+      ask,
+      async ({ search, ids }, take) => {
+        const typed = search ? { OR: [{ assetNumber: has(search) }, { make: has(search) }, { modelName: has(search) }, { machineClass: { is: { OR: [{ labelIt: has(search) }, { labelEn: has(search) }] } } }] } : {}
+        const rows = await db.machine.findMany({ where: { AND: [wall(actor), ids ? { id: { in: [...ids] } } : {}, typed] }, orderBy: [{ assetNumber: 'asc' }, { id: 'asc' }], take, select: { id: true, assetNumber: true, machineClass: { select: { labelIt: true, labelEn: true } } } })
+        for (const row of rows) named.set(row.id, { it: `${row.assetNumber} · ${row.machineClass.labelIt}`, en: `${row.assetNumber} · ${row.machineClass.labelEn}` })
+        return rows
+      },
+      (row) => `${row.assetNumber} · ${row.machineClass.labelEn}`,
+    )
+    return { ...read, choices: read.choices.map((choice) => ({ ...choice, names: named.get(choice.value)! })) }
+  }
+
+/** The types of machine of the list's rows, in the reader's language (a short list, read whole: typing searches its words). */
+export const machineClassChoices = (wall: (actor: Actor) => Prisma.MachineClassWhereInput): ChoicesRead =>
+  rowChoices(async ({ db, actor }) => (await db.machineClass.findMany({ where: wall(actor), select: { id: true, labelIt: true, labelEn: true } })).map((row) => ({ value: row.id, label: row.labelEn, names: { it: row.labelIt, en: row.labelEn } })))
+
+/** The work centres of the list's rows. */
+export const workCentreChoices =
+  (wall: (actor: Actor) => Prisma.WorkCentreWhereInput): ChoicesRead =>
+  ({ db, actor }, ask) =>
+    choicesOf(
+      ask,
+      ({ search, ids }, take) => db.workCentre.findMany({ where: { AND: [wall(actor), ids ? { id: { in: [...ids] } } : {}, search ? { OR: [{ code: has(search) }, { name: has(search) }] } : {}] }, orderBy: [{ code: 'asc' }, { id: 'asc' }], take, select: { id: true, code: true, name: true } }),
+      (row) => `${row.code} · ${row.name}`,
+    )
+
+/** The teams of people (People › Employees, Teams) of the list's rows. */
+export const teamChoices =
+  (wall: (actor: Actor) => Prisma.TeamWhereInput): ChoicesRead =>
+  ({ db, actor }, ask) =>
+    choicesOf(
+      ask,
+      ({ search, ids }, take) => db.team.findMany({ where: { AND: [wall(actor), ids ? { id: { in: [...ids] } } : {}, search ? { OR: [{ code: has(search) }, { name: has(search) }] } : {}] }, orderBy: [{ code: 'asc' }, { id: 'asc' }], take, select: { id: true, code: true, name: true } }),
       (row) => `${row.code} · ${row.name}`,
     )
 

@@ -3,15 +3,17 @@
 import { useMemo } from 'react'
 import Link from 'next/link'
 import { Clock, FileQuestion, Send, ThumbsUp } from 'lucide-react'
+import { OVERTIME_REQUEST_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
 import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
 import { EmptyState } from '@nexus/ui/components'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { SelectionLabel } from '@nexus/ui/grid'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../list-frame/ListFrame'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { siteColumn } from '../../../../shell/scope/scope-context'
 import type { OvertimeListed } from '../api'
-import { bulkOfRequests, checksWords, clockFull, dayLong, hoursWords, requestSelectable, STAGE_TONE } from '../model'
+import { bulkOfRequests, checksWords, clockFull, dayLong, hoursWords, REQUESTS_BAR, requestSelectable, STAGE_TONE } from '../model'
 import type { ShiftsActions, ShiftsModel } from '../view-model'
 import { said, useShiftWords } from './parts'
 
@@ -65,6 +67,14 @@ export function OvertimePanel({ model, actions, onHelp }: { model: ShiftsModel; 
   const picked = useMemo(() => (items ?? []).filter((row) => model.selectedRequests.includes(row.id)), [items, model.selectedRequests])
   const bulk = bulkOfRequests(picked, model.can)
   const manages = model.can.overtime || model.can.approve
+  // N33: the list's filter bar.
+  const bar = listFilter(OVERTIME_REQUEST_FILTERS, {
+    term: REQUESTS_BAR.term(model.address),
+    onTerm: (term) => actions?.onAddress(REQUESTS_BAR.change(model.address, term)),
+    labels: { line: t('ot.line') },
+    words: { stage: (value) => t(`stage.${value}`) },
+    hide: model.scope.allSites ? [] : ['site'],
+  })
 
   return (
     <section className="fw-rs-section" aria-label={t('ot.title')}>
@@ -76,6 +86,7 @@ export function OvertimePanel({ model, actions, onHelp }: { model: ShiftsModel; 
         columns={columns}
         count={items ? t('ot.count', { count: items.length }) : ''}
         rowKind="text"
+        filter={bar}
         onOpen={(row) => actions?.onOpenRequest(row.id)}
         onHelp={onHelp}
         cards={{ hrefOf: (row) => `?open=${encodeURIComponent(row.id)}` }}
@@ -110,7 +121,7 @@ export function OvertimePanel({ model, actions, onHelp }: { model: ShiftsModel; 
                 </Button>
               }
             />
-          ) : items && items.length === 0 ? (
+          ) : items && items.length === 0 && !bar.term ? (
             <EmptyState
               icon={<Clock size={22} aria-hidden />}
               title={t('ot.none')}

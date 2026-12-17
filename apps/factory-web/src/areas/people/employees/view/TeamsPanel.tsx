@@ -6,12 +6,16 @@ import { ArrowRightLeft, MessageSquare, MoreHorizontal, Plus } from 'lucide-reac
 import { Banner, Card, EmptyState, Menu } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Select, Skeleton, Tag } from '@nexus/ui/primitives'
+import { TEAM_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
 import { ListFrame } from '../../../../list-frame/ListFrame'
+import { ListFilterBar, NoRowsWithFilters } from '../../../../list-frame/filters/ListFilterBar'
+import { listFilter, rowChoices } from '../../../../list-frame/filters/model'
 import { isListKey, type ListKey } from '../../../../list-frame/model'
 import { formatTime } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { ScopeSiteChip } from '../../../../shell/scope/view/ScopeSiteChip'
 import type { Team } from '../../_shared/api'
+import { TEAM_BAR, teamsUnder } from '../../_shared/model'
 import { useWords } from '../../_shared/parts'
 import type { EmployeesListActions, EmployeesListModel, MemberRow, Person } from '../view-model'
 // ---- B-TH-271 (PL6): a team's window with its office notes docked ----
@@ -77,7 +81,23 @@ export function TeamsPanel({ model, actions, viewSwitch, onHelp, thread, threadE
   const t = useWords()
   const locale = useLocale()
   const can = model.can
-  const teams = (model.teams.items ?? []).filter((team) => team.status === 'ACTIVE' && (!model.address.lineId || team.line?.id === model.address.lineId) && (!model.address.teamId || team.id === model.address.teamId))
+  // N33: one filter bar above the cards and the members; the page reads every team, so its teams say the choices.
+  const every = useMemo(() => model.teams.items?.filter((team) => team.status === 'ACTIVE') ?? null, [model.teams.items])
+  const term = TEAM_BAR.term(model.address)
+  const teams = useMemo(() => teamsUnder(every ?? [], term), [every, term])
+  const bar = listFilter(TEAM_FILTERS, {
+    term,
+    onTerm: (next) => actions?.onAddress?.(TEAM_BAR.change(model.address, next)),
+    drawn: true,
+    words: {},
+    labels: { line: t('col.homeLine') },
+    hide: model.sites.length === 1 ? ['site'] : [],
+    own: {
+      team: rowChoices(every, (team) => ({ value: team.id, label: `${team.code} · ${team.name}` })),
+      line: rowChoices(every, (team) => team.line && { value: team.line.id, label: `${team.line.code} · ${team.line.name}` }),
+      site: rowChoices(every, (team) => ({ value: team.site.id, label: `${team.site.code} · ${team.site.name}` })),
+    },
+  })
   const rows = useMemo(() => memberRows(teams), [teams])
   const columns = useTeamColumns(model)
   const [selected, setSelected] = useState<readonly string[]>(model.selected ?? [])
@@ -96,8 +116,6 @@ export function TeamsPanel({ model, actions, viewSwitch, onHelp, thread, threadE
     return () => window.removeEventListener('keydown', onKey)
   }, [])
   const place = { locale, timeZone: model.timeZone }
-  const filterLine = model.address.lineId ? (model.lines.find((line) => line.id === model.address.lineId) ?? null) : null
-  const filterTeam = model.address.teamId ? ((model.teams.items ?? []).find((team) => team.id === model.address.teamId) ?? null) : null
   // B-TH-271: the team whose window is open (an archived or unknown team opens nothing).
   const openTeam = model.openTeamId ? (teams.find((team) => team.id === model.openTeamId) ?? null) : null
   const ownKeys: ListKey[] = [
@@ -122,6 +140,8 @@ export function TeamsPanel({ model, actions, viewSwitch, onHelp, thread, threadE
         ))}
       </div>
     )
+  } else if (teams.length === 0 && term) {
+    body = <NoRowsWithFilters filter={bar} />
   } else if (teams.length === 0) {
     body = <EmptyState title={t('teams.empty')} description={t('teams.emptyBody')} action={can.manageTeams ? addButton : undefined} />
   } else {
@@ -232,22 +252,13 @@ export function TeamsPanel({ model, actions, viewSwitch, onHelp, thread, threadE
       <div className="fw-pp-head">
         <span className="fw-pp-actions">
           {viewSwitch}
-          {filterLine && (
-            <Button size="sm" variant="quiet" onClick={() => actions?.onView?.('teams')} aria-label={t('teams.clearLine', { line: filterLine.code })}>
-              <Tag tone="info">{`${filterLine.code} · ${filterLine.name} ✕`}</Tag>
-            </Button>
-          )}
-          {filterTeam && (
-            <Button size="sm" variant="quiet" onClick={() => actions?.onView?.('teams')} aria-label={t('teams.clearTeam', { team: filterTeam.code })}>
-              <Tag tone="info">{`${filterTeam.code} · ${filterTeam.name} ✕`}</Tag>
-            </Button>
-          )}
         </span>
         <span className="fw-pp-actions">
           <p className="fw-pp-hint">{t('teams.linesFrom')}</p>
           {addButton}
         </span>
       </div>
+      <ListFilterBar filter={bar} />
       {body}
       {/* B-TH-271 (PL6): the open team's window (`?view=teams&open=<team>`): its facts and, beside them, its office notes. */}
       {openTeam && <TeamWindow team={openTeam} teams={teams} prefix={model.prefix} timeZone={model.timeZone} thread={thread} threadEmpty={threadEmpty} onGo={(id) => actions?.onOpenTeam?.(id)} onClose={() => actions?.onOpenTeam?.(null)} />}

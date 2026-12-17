@@ -22,18 +22,18 @@ import { blankDieDraft, createBodyOf, csvRows, dieCan, dieDraftHeld, dieProblemO
 const params = (text: string) => new URLSearchParams(text)
 
 describe('the section\'s address and the API\'s filters', () => {
-  it('reads and writes only its own terms (dq, drows, dnew), keeping the page\'s', () => {
-    expect(diesAddressOf(params('section=dies&dq=FD&drows=worn&dnew=1'))).toEqual({ q: 'FD', rows: 'worn', isNew: true })
-    expect(diesAddressOf(params('drows=nonsense'))).toEqual({ q: '', rows: 'inUse', isNew: false })
-    expect(withDiesAddress('?section=dies&site=s1&dq=old', { q: ' rack ', rows: 'retired', isNew: false })).toBe('?section=dies&site=s1&dq=rack&drows=retired')
-    expect(withDiesAddress('section=dies', { q: '', rows: 'inUse', isNew: true })).toBe('?section=dies&dnew=1')
-    expect(withDiesAddress('dq=x', { q: '', rows: 'inUse', isNew: false })).toBe('')
+  it('reads and writes only its own terms (dq, drows, dnew, f2) and the page\'s one site, keeping the rest', () => {
+    expect(diesAddressOf(params('section=dies&dq=FD&drows=worn&dnew=1'))).toEqual({ q: 'FD', rows: 'worn', isNew: true, siteId: null, f: '' })
+    expect(diesAddressOf(params('drows=nonsense'))).toEqual({ q: '', rows: 'inUse', isNew: false, siteId: null, f: '' })
+    expect(withDiesAddress('?section=dies&site=s1&dq=old&f=ce:no', { q: ' rack ', rows: 'retired', isNew: false, siteId: 's1', f: 'size:50' })).toBe('?section=dies&f=ce%3Ano&site=s1&dq=rack&drows=retired&f2=size%3A50')
+    expect(withDiesAddress('section=dies', { q: '', rows: 'inUse', isNew: true, siteId: null, f: '' })).toBe('?section=dies&dnew=1')
+    expect(withDiesAddress('dq=x', { q: '', rows: 'inUse', isNew: false, siteId: null, f: '' })).toBe('')
   })
 
   it('a saved row is the API\'s conditions; in use never lists retired dies', () => {
-    expect(diesQuery({ q: '', rows: 'inUse' }, 's1')).toEqual({ siteId: 's1', condition: ['GOOD', 'WORN', 'DAMAGED'] })
-    expect(diesQuery({ q: ' manica ', rows: 'worn' }, null)).toEqual({ siteId: null, condition: ['WORN', 'DAMAGED'], q: 'manica' })
-    expect(diesQuery({ q: '', rows: 'all' }, null).condition).toEqual([...DIE_CONDITIONS])
+    expect(diesQuery({ q: '', rows: 'inUse', siteId: 's1', f: '' })).toEqual({ siteId: 's1', condition: ['GOOD', 'WORN', 'DAMAGED'] })
+    expect(diesQuery({ q: ' manica ', rows: 'worn', siteId: null, f: '' })).toEqual({ siteId: null, condition: ['WORN', 'DAMAGED'], q: 'manica' })
+    expect(diesQuery({ q: '', rows: 'all', siteId: null, f: '' }).condition).toEqual([...DIE_CONDITIONS])
     expect(diesFiltered({ q: '', rows: 'inUse' })).toBe(false)
     expect(diesFiltered({ q: '', rows: 'retired' })).toBe(true)
   })
@@ -123,7 +123,7 @@ describe('the calls as the API takes them', () => {
       { status: 200, body: { dies: [DIES.front50], nextCursor: 'c1', canManage: true } },
       { status: 200, body: { styles: [{ id: 'st', code: 'S', name: 'Style', sizes: ['50'] }] } },
     ])
-    const page = await listDies(api, { ...diesQuery({ q: ' manica ', rows: 'worn' }, 's1'), limit: 50 })
+    const page = await listDies(api, { ...diesQuery({ q: ' manica ', rows: 'worn', siteId: 's1', f: '' }), limit: 50 })
     expect(calls[0]!.url).toBe('/api/plant/dies?siteId=s1&condition=WORN%2CDAMAGED&q=manica&limit=50')
     expect(page.nextCursor).toBe('c1')
     await findDieStyles(api, ' gia ')

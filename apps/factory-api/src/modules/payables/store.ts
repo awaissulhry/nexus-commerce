@@ -2,7 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { ForbiddenError, NotFoundError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
+import { can, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { PAYABLES_VIEW } from '@nexus/factory-domain/payables/permissions'
 import { PREPARING_ACTIONS, preparersOf } from '@nexus/factory-domain/payables/rules'
 import type { CommandCaller, CommandTools, CommandTx } from '../../core/command'
@@ -39,8 +39,9 @@ export function assertMay(context: OfficeContext, permission: Permission, scope:
   if (!mayOn(context, permission, scope)) throw new ForbiddenError()
 }
 
-export const scopeOf = (context: OfficeContext, permission: Permission = PAYABLES_VIEW): Prisma.SupplierInvoiceWhereInput =>
-  scopeWhere(actorOf(context), permission, { company: 'companyId', party: 'partyId' }) as Prisma.SupplierInvoiceWhereInput
+/** The supplier invoices a person reaches: their companies, and only their suppliers when their grant names some. N33: the filter bar's choices stand behind it too. */
+export const payableWall = (actor: Actor, permission: Permission = PAYABLES_VIEW): Prisma.SupplierInvoiceWhereInput => scopeWhere(actor, permission, { company: 'companyId', party: 'partyId' }) as Prisma.SupplierInvoiceWhereInput
+export const scopeOf = (context: OfficeContext, permission: Permission = PAYABLES_VIEW): Prisma.SupplierInvoiceWhereInput => payableWall(actorOf(context), permission)
 
 /** The caller holds the cost grain (A1 §2.6): what a supplier charges is a cost. */
 export const seesCost = (context: OfficeContext): boolean => heldGrains(actorOf(context)).has('cost')

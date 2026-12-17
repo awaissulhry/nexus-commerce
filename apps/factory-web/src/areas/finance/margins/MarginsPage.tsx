@@ -7,7 +7,7 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { romeToday } from '../costing/model'
 import { downloadText, useLive } from '../_shared/hooks'
 import { getMargins, getOrderMargin, type Margins, type OrderMarginRow } from './api'
-import { addressOf, liveTouches, marginsCanOf, marginsCsv, marginsHref, marginsQueryOf, readProblem, type MarginsAddress } from './model'
+import { addressOf, liveTouches, marginsCanOf, marginsCsv, marginsHref, marginsQueryOf, readProblem, type CsvWords, type MarginsAddress } from './model'
 import { MarginsView, type MarginsModel, type OrderDetailState } from './view/MarginsView'
 // B-W2b-416 (FIN-053): the open order's documents, read beside its profitability.
 import { getOrderDocuments } from './documents/api'
@@ -18,7 +18,7 @@ const SEARCH_MS = 300
 
 /**
  * `/w/<company>/finance/margins` (SCR-155): reads each order's margin with the tiles and the groups by customer and style
- * (one call: `GET /costing/margins` with the address's order dates, customer, style and search), 50 a page with Show
+ * (one call: `GET /costing/margins` with the address's filter bar and search), 50 a page with Show
  * more; counts the live cost and order events behind "N updates · Show"; opens one order's profitability (`?open=`, J /
  * K over the list). Without costing.view it asks the API nothing (the view says why).
  */
@@ -43,21 +43,23 @@ export function MarginsPage() {
   const [notice, setNotice] = useState<MarginsModel['notice']>(null)
   const asked = useRef(address)
   asked.current = address
+  const readId = useRef(0)
 
   const load = useCallback(async () => {
     if (!can.view) return
     const target = asked.current
+    const id = ++readId.current // N33: an answer of filters that no longer stand is dropped
     const slow = setTimeout(() => setMargins((current) => (current.value || current.problem ? current : { ...current, slow: true })), SLOW_MS)
     try {
       const value = await getMargins(api, marginsQueryOf(target, companyId))
-      if (asked.current !== target) return
+      if (id !== readId.current) return
       setMargins({ value, problem: null, slow: false })
       setRows(value.rows)
       setCursor(value.nextCursor)
       setReadAt(Date.now())
       setUpdates(0)
     } catch (error) {
-      if (asked.current === target) {
+      if (id === readId.current) {
         setMargins({ value: null, problem: readProblem(error), slow: false })
         setRows(null)
       }
@@ -66,7 +68,7 @@ export function MarginsPage() {
     }
   }, [api, can.view, companyId])
 
-  const filterKey = `${address.from}|${address.to}|${address.party}|${address.style}|${address.q}|${address.floor}`
+  const filterKey = `${address.f}|${address.q}`
   useEffect(() => {
     setMargins({ value: null, problem: null, slow: false })
     setRows(null)
@@ -121,10 +123,27 @@ export function MarginsPage() {
 
   const more = async () => {
     if (!cursor) return
+    const id = readId.current
     try {
       const page = await getMargins(api, marginsQueryOf(address, companyId, cursor))
+      if (id !== readId.current) return
       setRows((current) => [...(current ?? []), ...page.rows.filter((row) => !current?.some((seen) => seen.order.id === row.order.id))])
       setCursor(page.nextCursor)
+    } catch (error) {
+      if (id === readId.current) setNotice({ tone: 'danger', words: { key: readProblem(error) } })
+    }
+  }
+
+  // N33: "Export this view" is every order the search and the bar find, not only the rows on screen.
+  const exportAll = async (words: CsvWords, fileName: string) => {
+    try {
+      const every: OrderMarginRow[] = []
+      for (let next: string | null | undefined; next !== null; ) {
+        const page: Margins = await getMargins(api, marginsQueryOf(address, companyId, next ?? null, 100))
+        every.push(...page.rows)
+        next = page.nextCursor
+      }
+      downloadText(fileName, marginsCsv(every, can, words, locale))
     } catch (error) {
       setNotice({ tone: 'danger', words: { key: readProblem(error) } })
     }
@@ -153,6 +172,7 @@ export function MarginsPage() {
             readDocuments(address.open)
           }
         },
+        onExportAll: (words, fileName) => void exportAll(words, fileName),
         onExport: (picked, words, fileName) => downloadText(fileName, marginsCsv(picked, can, words, locale)),
         onDismissNotice: () => setNotice(null),
       }}

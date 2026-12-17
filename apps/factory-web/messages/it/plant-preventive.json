@@ -17,9 +17,18 @@
   "tile": {
     "title": "Cosa è in scadenza",
     "failed": "Non è stato possibile leggere i riquadri",
-    "OVERDUE": { "label": "Verifiche scadute", "hint": "Oltre la scadenza: le mostra nei Piani" },
-    "DUE_SOON": { "label": "In scadenza entro 30 giorni", "hint": "Scadono entro 30 giorni: le mostra nei Piani" },
-    "REPORTS_MISSING": { "label": "Verbali mancanti", "hint": "Esiti in vigore senza verbale caricato: li mostra nel registro" }
+    "OVERDUE": {
+      "label": "Verifiche scadute",
+      "hint": "Oltre la scadenza: le mostra nei Piani"
+    },
+    "DUE_SOON": {
+      "label": "In scadenza entro 30 giorni",
+      "hint": "Scadono entro 30 giorni: le mostra nei Piani"
+    },
+    "REPORTS_MISSING": {
+      "label": "Verbali mancanti",
+      "hint": "Esiti in vigore senza verbale caricato: li mostra nel registro"
+    }
   },
   "calendar": {
     "title": "Calendario",
@@ -77,8 +86,6 @@
     "countMore_other": "{count} piani mostrati, altri da leggere",
     "noneTitle": "Nessun piano",
     "none": "Nuovo piano mette nel calendario la verifica periodica di una macchina.",
-    "noneFilteredTitle": "Nessuno in questo riquadro",
-    "noneFiltered": "Nessun piano è ora in questo stato. Togli il filtro per vederli tutti.",
     "noneEndedTitle": "Nessun piano chiuso",
     "noneEnded": "Un piano si chiude quando viene sostituito o la sua macchina esce."
   },
@@ -150,8 +157,6 @@
     "title": "Registro delle verifiche",
     "label": "Registro delle verifiche",
     "law": "Ogni esito delle verifiche periodiche delle attrezzature di lavoro si conserva almeno tre anni e si mostra all’organo di vigilanza su richiesta.",
-    "outcome": "Esito",
-    "anyOutcome": "Qualsiasi esito",
     "failed": "Non è stato possibile leggere il registro delle verifiche",
     "count_one": "{count} esito",
     "count_other": "{count} esiti",
@@ -159,8 +164,6 @@
     "countMore_other": "{count} esiti mostrati, altri da leggere",
     "noneTitle": "Ancora nessun esito",
     "none": "Registra l’esito quando una verifica è fatta: resta qui almeno tre anni.",
-    "noneFilteredTitle": "Nessuno con questo filtro",
-    "noneFiltered": "Nessun esito corrisponde. Togli il filtro per vedere tutto il registro.",
     "correctedBy": "Corretto dall’esito del {date}",
     "corrects": "Corregge l’esito del {date}",
     "noJobYet": "Nessun intervento: apri"
@@ -198,7 +201,6 @@
     "byPlan": "Secondo la periodicità del piano"
   },
   "list": {
-    "clearTile": "Togli",
     "more": "Mostra altri"
   },
   "facts": {

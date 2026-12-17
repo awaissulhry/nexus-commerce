@@ -24,6 +24,7 @@ import {
   everOn,
   everOnRow,
   hasRight,
+  LEDGER_BAR,
   missingOf,
   monthText,
   pieceAddressOf,
@@ -150,7 +151,7 @@ export function usePieceRates(): { model: PieceModel; actions: PieceActions } {
     return (valueOf(overview)?.sites ?? []).some(everOnRow)
   }, [siteId, gateValue, overview])
 
-  const [rates, readRatesAgain] = useRead(ready && !!siteId, () => call.readRates(api, siteId!, address.allVersions ? 'ALL' : 'CURRENT', address.q), [siteId, address.allVersions, address.q])
+  const [rates, readRatesAgain] = useRead(ready && !!siteId, () => call.readRates(api, siteId!, address.allVersions ? 'ALL' : 'CURRENT', { q: address.q, tile: address.tile, f: address.f }), [siteId, address.allVersions, address.q, address.tile, address.f])
   const [tablesRead, readTablesAgain] = useRead(ready && !!siteId, () => call.readTables(api, siteId!), [siteId])
   const [schemes, readSchemesAgain] = useRead(ready && !!companyId, () => call.readSchemes(api, companyId!), [companyId])
   const [schemePicked, setSchemePicked] = useState<string | null>(null)
@@ -162,18 +163,19 @@ export function usePieceRates(): { model: PieceModel; actions: PieceActions } {
   const people = ready && ever
   const right = hasRight(can)
   const [periods, readPeriodsAgain] = useRead(people && can.earnings && !!companyId, () => call.readPeriods(api, companyId!).then((answer) => answer.periods), [companyId])
-  const [held, readHeldAgain] = useRead(people && can.earnings, () => call.readHeld(api, { siteId, status: address.heldAll ? null : 'OPEN' }), [siteId, address.heldAll])
+  const [held, readHeldAgain] = useRead(people && can.earnings, () => call.readHeld(api, { siteId, status: address.heldAll ? null : 'OPEN', f: address.f3 }), [siteId, address.heldAll, address.f3])
   const [countsRead, readCountsAgain] = useRead(people && can.earnings, () => call.readCounts(api, companyId, siteId), [companyId, siteId])
   const [reviewRead] = useRead(ready && can.efficiency && !!siteId, () => call.reviewQueueCount(api, siteId!), [siteId])
 
   const [ledger, setLedger] = useState<PieceModel['ledger']>(null)
   const ledgerTurn = useRef(0)
+  const ledgerTerm = LEDGER_BAR.term(address)
   const readLedger = useCallback(
     async (cursor: string | null = null) => {
       const mine = ++ledgerTurn.current
       setLedger((current) => (cursor ? { ...(current ?? { entries: [], problem: null, more: false, loadingMore: false }), loadingMore: true } : (current ?? { entries: null, problem: null, more: false, loadingMore: false })))
       try {
-        const page = await call.readLedger(api, { siteId, periodId: address.ledgerPeriod, lineId: address.ledgerLine, kind: address.ledgerKind, cursor })
+        const page = await call.readLedger(api, { siteId, f: ledgerTerm, cursor })
         if (mine !== ledgerTurn.current) return
         ledgerCursor.current = page.nextCursor
         setLedger((current) => ({ entries: cursor ? [...(current?.entries ?? []), ...page.entries] : page.entries, problem: null, more: page.nextCursor !== null, loadingMore: false }))
@@ -181,7 +183,7 @@ export function usePieceRates(): { model: PieceModel; actions: PieceActions } {
         if (mine === ledgerTurn.current) setLedger({ entries: null, problem: problemWords(error), more: false, loadingMore: false })
       }
     },
-    [api, siteId, address.ledgerPeriod, address.ledgerLine, address.ledgerKind],
+    [api, siteId, ledgerTerm],
   )
   const ledgerCursor = useRef<string | null>(null)
   useEffect(() => {
@@ -270,7 +272,8 @@ export function usePieceRates(): { model: PieceModel; actions: PieceActions } {
   const actions: PieceActions = {
     onAddress: go,
     onTile: (tile: RateTile | null) => {
-      go({ tile })
+      // The tile counts every rate it names: it opens all of them, not those the bar or the search left.
+      go(tile ? { tile, q: '', f: '' } : { tile })
       setSelectedRates([])
     },
     onSelectSite: (id) => scope.setSite(id),
@@ -717,7 +720,7 @@ export function usePieceRates(): { model: PieceModel; actions: PieceActions } {
     },
     onHeldNote: (note) => setHeldForm((form) => ({ ...form, note })),
     onCountHeld: (ids) => {
-      const rows = valueOf(held) ?? []
+      const rows = valueOf(held)?.held ?? []
       const one = valueOf(heldRecordRead)
       const chosen = ids ? rows.filter((row) => ids.includes(row.id)) : one ? [one] : []
       if (chosen.length === 0) return
@@ -738,7 +741,7 @@ export function usePieceRates(): { model: PieceModel; actions: PieceActions } {
     onNotPaid: (ids) => setDialog({ kind: 'notPaid', ids: ids ?? (address.resolve ? [address.resolve] : []), reason: '', busy: false, problem: null }),
     onNotPaidSave: () => {
       if (dialog?.kind !== 'notPaid') return
-      const rows = valueOf(held) ?? []
+      const rows = valueOf(held)?.held ?? []
       const one = valueOf(heldRecordRead)
       const chosen = dialog.ids.map((id) => rows.find((row) => row.id === id) ?? (one?.id === id ? one : null)).filter((row): row is call.HeldRow => row !== null)
       patchDialog('notPaid', { busy: true, problem: null })

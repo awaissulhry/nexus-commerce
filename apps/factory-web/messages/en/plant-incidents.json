@@ -289,7 +289,6 @@
     "peoplePlain": "Health data are special categories: only those who need them see them, and every view is recorded."
   },
   "list": {
-    "clear": "Clear filters",
     "count_one": "{count} incident",
     "count_other": "{count} incidents",
     "empty": "Anyone reports from a station or a phone in three taps; the office reports here.",
@@ -303,7 +302,6 @@
     "note": "Anonymised: no person in the list.",
     "rows": "Rows",
     "search": "Number",
-    "status": "Status",
     "title": "Incidents"
   },
   "madeInto": {
@@ -431,12 +429,13 @@
   },
   "print": {
     "allSites": "All sites",
+    "filtered": "Only the incidents that the filters of the list show",
+    "filters": "Filters",
     "more": "Only the first {count} incidents are printed: narrow the filters for the rest.",
     "note": "Anonymised list for the safety meeting: no person, injury or filing type.",
     "number": "Number",
     "tableLabel": "Incidents",
-    "title": "Incidents (anonymised)",
-    "window": "When"
+    "title": "Incidents (anonymised)"
   },
   "priority": {
     "P1": "P1 · urgent",
@@ -579,11 +578,12 @@
     "notSeen": "Not seen yet"
   },
   "rows": {
-    "HAZARD": "Hazards",
-    "INAIL_DUE": "INAIL due",
-    "INJURY": "Injuries",
-    "NEAR_MISS": "Near misses",
-    "all": "All kinds"
+    "all": "All, cancelled too",
+    "cancelled": "Cancelled",
+    "closed": "Closed",
+    "current": "Open and closed",
+    "inail": "INAIL due",
+    "open": "Open"
   },
   "rule": {
     "manual": "INAIL has no link with Nexus: the filing is sent on its portal, then recorded here.",
@@ -605,13 +605,6 @@
     "CANCELLED": "Cancelled",
     "CLOSED": "Closed",
     "OPEN": "Open"
-  },
-  "statusFilter": {
-    "ALL": "All, cancelled too",
-    "CANCELLED": "Cancelled",
-    "CLOSED": "Closed",
-    "OPEN": "Open",
-    "default": "Open and closed"
   },
   "tab": {
     "actions": "Actions",

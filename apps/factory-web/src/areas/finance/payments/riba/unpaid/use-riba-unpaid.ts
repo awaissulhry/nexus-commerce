@@ -5,6 +5,9 @@ import type { ApiClient } from '../../../../../lib/api/client'
 import { useCoalesced, useLive } from '../../../_shared/hooks'
 import { readProblem } from '../../../_shared/model'
 import { ribaUnpaid, type RibaUnpaid } from '../api'
+// N33: the filter bar.
+import { RIBA_UNPAID_FILTERS, RIBA_UNPAID_VALUES, type RibaUnpaidFacts } from '@nexus/factory-domain/views/filters/lists/finance'
+import { readTerm, rowTest } from '@nexus/factory-domain/views/filters/spec'
 
 export interface RibaUnpaidState {
   value: RibaUnpaid | null
@@ -44,6 +47,19 @@ export function useRibaUnpaid(api: ApiClient, companyId: string | null, enabled:
     enabled,
   )
   return { ribaUnpaid: state, readRibaUnpaid: read }
+}
+
+/** N33: what the filter bar leaves of it — the rows, and the tile's sums of those rows (as the API adds them: what an invoice still owes, never more than the instalment). */
+export function ribaUnpaidUnder(value: RibaUnpaid | null, term: string, today: string): RibaUnpaid | null {
+  if (!value || !term) return value
+  const passes = rowTest<typeof RIBA_UNPAID_FILTERS, RibaUnpaidFacts>(RIBA_UNPAID_FILTERS, readTerm(RIBA_UNPAID_FILTERS, term, () => true).asks, RIBA_UNPAID_VALUES, today)
+  const items = value.items.filter((item) => passes(item))
+  const tiles = [...new Set(items.map((item) => item.currency))].map((currency) => {
+    const own = items.filter((item) => item.currency === currency)
+    const sum = (read: (item: (typeof own)[number]) => number | undefined) => (own.some((item) => read(item) === undefined) ? undefined : own.reduce((total, item) => total + read(item)!, 0))
+    return { currency, count: own.length, open: sum((item) => (item.amount === undefined || item.invoiceOpen === undefined ? undefined : Math.min(item.amount, item.invoiceOpen))), fees: sum((item) => item.unpaidFee) }
+  })
+  return { tiles, items }
 }
 
 /** The tile "Ri.Ba. unpaid": the euro tile (else the first), how many came back, what they still owe (null: no grain). */

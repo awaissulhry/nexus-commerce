@@ -44,7 +44,7 @@ export const designScreen = defineDesignScreen<Case>({
   view: PrintDesign,
   cases: [
     { id: 'finance', label: 'Finance · October, every work order with its variance', model: base('finance'), note: 'Total variance of the rows: +428.00 − 729.60 − 48.00 = −349.60.' },
-    { id: 'over', label: 'Over standard only', model: base('finance', { address: { ...addressOf(null), rows: 'over' }, read: { rows: ROWS.filter((row) => row.over), tiles: TILES, more: false, problem: null } }) },
+    { id: 'over', label: 'Over standard only', model: base('finance', { address: { ...addressOf(null), f: 'over:yes' }, read: { rows: ROWS.filter((row) => row.over), tiles: TILES, more: false, problem: null } }) },
     { id: 'manager', label: 'Production manager · no money grain: no amount columns', model: base('manager') },
     { id: 'more', label: 'More than fits: the note says how many are printed', model: base('finance', { read: { rows: ROWS, tiles: TILES, more: true, problem: null } }) },
     { id: 'loading', label: 'Reading', model: base('finance', { read: { rows: null, tiles: null, more: false, problem: null }, readAt: null }) },

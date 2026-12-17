@@ -8,10 +8,12 @@ import { DueCell } from '@nexus/ui/components/DueCell/index'
 import { PrivacyNote } from '@nexus/ui/components/PrivacyNote/index'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Select } from '@nexus/ui/primitives'
+import { JUDGEMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { Modal, useDsWords } from '../../../../lib/i18n/ds-parts'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { SHOW_MOST, type JudgementRow, type ShownJudgement } from '../api'
-import { addressTerms, HEALTH_PATH, JUDGEMENT_FILTERS, withAddress } from '../model'
+import { addressTerms, HEALTH_PATH, JUDGEMENT_ROWS, JUDGEMENTS_BAR, withAddress, type HealthAddress } from '../model'
 import type { HealthPageActions, HealthPageModel } from '../view-model'
 import { JudgementStateTag, OutcomeTag, PAGE_KEYS, personText, ProtectedLaw, SectionFailed, SectionHead, useWhen, useWords, WhoLooked } from './parts'
 
@@ -119,10 +121,16 @@ export function JudgementsSection({ model, actions, onHelp }: { model: HealthPag
 
   const pageIds = (rows ?? []).slice(0, SHOW_MOST).map((row) => row.id)
   const showHeld = rows && rows.length === 0 ? t('held.show.none') : model.shown.state === 'reading' ? t('common.reading') : null
+  // N33. Never the outcome, the limits or the site: the rows are anonymised, and the bar asks only what they say.
+  const bar = listFilter(JUDGEMENT_FILTERS, {
+    term: JUDGEMENTS_BAR.term(address),
+    onTerm: (term) => actions?.onAddress?.(JUDGEMENTS_BAR.change(address, term)),
+    words: { state: (value) => t(`judgementState.${value}`) },
+  })
   const tools = (
     <span className="fw-hv-tools">
-      <Select size="sm" aria-label={t('judgements.stateLabel')} value={address.jstate ?? 'current'} onChange={(event) => actions?.onAddress?.({ jstate: event.target.value === 'current' ? null : (event.target.value as typeof address.jstate) })}>
-        {JUDGEMENT_FILTERS.map((filter) => (
+      <Select size="sm" aria-label={t('judgements.stateLabel')} value={address.jstate} onChange={(event) => actions?.onAddress?.(JUDGEMENTS_BAR.view(address, event.target.value as HealthAddress['jstate']))}>
+        {JUDGEMENT_ROWS.map((filter) => (
           <option key={filter} value={filter}>
             {t(`judgementFilter.${filter}`)}
           </option>
@@ -144,8 +152,8 @@ export function JudgementsSection({ model, actions, onHelp }: { model: HealthPag
   const state =
     model.judgements?.status === 'error' ? (
       <SectionFailed title={t('judgements.failed')} problem={model.judgements.problem} onRetry={actions?.onRetryJudgements} />
-    ) : rows && rows.length === 0 ? (
-      address.jstate && address.jstate !== 'current' ? <EmptyState title={t('judgements.noneMatchTitle')} description={t('judgements.noneMatch')} /> : <EmptyState title={t('judgements.emptyTitle')} description={t('judgements.empty')} />
+    ) : rows && rows.length === 0 && !bar.term ? (
+      address.jstate !== 'current' ? <EmptyState title={t('judgements.noneMatchTitle')} description={t('judgements.noneMatch')} /> : <EmptyState title={t('judgements.emptyTitle')} description={t('judgements.empty')} />
     ) : undefined
 
   return (
@@ -162,6 +170,7 @@ export function JudgementsSection({ model, actions, onHelp }: { model: HealthPag
         columns={columns}
         count={rows ? t('judgements.count', { count: rows.length }) : '—'}
         tools={tools}
+        filter={bar}
         selection={{
           selected,
           onChange: (ids) => actions?.onJudgementSelected?.(ids),

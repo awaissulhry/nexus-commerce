@@ -317,6 +317,18 @@ describe('the first export of a month (FIN-046 numbered batch)', () => {
 })
 
 describe('the re-export: only the changes (never twice)', () => {
+  it('N33: the filter bar of the batches: its status, the year and what it carries; the years offered are the own ones', async () => {
+    const numbers = async (f: string, session = 'finance') => (await ok(call(session, 'GET', `/accounting/exports?companyId=${ids.companyA}&f=${encodeURIComponent(f)}`))).rows.map((row: Json) => row.number)
+    expect(await numbers('status:EXPORTED')).toEqual(['EXP-2026-0002', 'EXP-2026-0001'])
+    expect(await numbers('status:EXPORTED,CANCELLED;year:2026')).toHaveLength(3)
+    expect(await numbers('year:2025')).toEqual([])
+    expect(await numbers('package:PAYMENTS;status:EXPORTED')).toContain('EXP-2026-0002')
+    expect(await numbers('exported>=2026-10-30;exported<=2026-10-30')).toContain('EXP-2026-0002')
+    expect(await numbers('amends:yes')).toEqual([])
+    expect((await ok(call('finance', 'GET', '/list-filters/finance.accounting.exports/year'))).choices.map((choice: Json) => choice.value)).toEqual(['2026'])
+    expect((await ok(call('companyB', 'GET', '/list-filters/finance.accounting.exports/year'))).choices).toEqual([])
+  })
+
   it('is refused when nothing changed; a payment of 31 October goes alone in EXP-2026-0003', async () => {
     const body = { companyId: ids.companyA, month: '2026-10', packages: OCTOBER, supersedesId: first.id, explanations: [{ code: 'PERIOD_ENDED', explanation: 'Still the same day.' }, SEED_DDT_EXPLAINED] }
     expect(await problemOf(call('finance', 'POST', '/accounting/exports', body), 409)).toEqual(['problem/NOTHING_CHANGED'])

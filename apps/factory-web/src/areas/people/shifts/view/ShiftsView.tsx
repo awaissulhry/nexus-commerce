@@ -6,15 +6,18 @@ import { CalendarClock, ChevronLeft, ChevronRight, MoreHorizontal, ShieldOff } f
 import { Banner, Card, EmptyState, Menu } from '@nexus/ui/components'
 import { useCardList } from '@nexus/ui/grid/card-list/index'
 import { Button, SegmentedControl, Select, Skeleton, Spinner } from '@nexus/ui/primitives'
+import { ROSTER_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
 import { DateRangePicker } from '../../../../lib/i18n/ds-parts'
 import { formatTime } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
+import { ListFilterBar, NoRowsWithFilters } from '../../../../list-frame/filters/ListFilterBar'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { isListKey } from '../../../../list-frame/model'
 import { ScopeSiteChip } from '../../../../shell/scope/view/ScopeSiteChip'
 import { KeysModal, LiveLine, PeoplePrivacyNote } from '../../_shared/parts'
 import { TIME_ZONE } from '../../_shared/model'
 import type { RosterDay } from '../api'
-import { type CellRef, dayLong, dayOfInstant, localDate, OPTION_DEFAULT, optionOfCell, personRows, rangeText, valueWords, weekFrom } from '../model'
+import { type CellRef, dayLong, dayOfInstant, localDate, OPTION_DEFAULT, optionOfCell, personRows, rangeText, ROSTER_BAR, valueWords, weekFrom } from '../model'
 import type { ShiftsActions, ShiftsModel } from '../view-model'
 import { OvertimePanel } from './OvertimePanel'
 import { said, ShiftMessages, ShiftNotice, useShiftWords } from './parts'
@@ -79,6 +82,15 @@ function Shifts({ model, actions }: { model: ShiftsModel; actions?: ShiftsAction
           : null
   const copyHeld = !editable ? t('held.noEdit') : allSites ? t('held.pickSite') : null
   const planning = `${model.prefix}/planning/settings`
+  // N33: the filter bar of the roster, above the sheet (and a phone's cards). The range stays a control of its own.
+  const bar = listFilter(ROSTER_FILTERS, {
+    term: ROSTER_BAR.term(model.address),
+    onTerm: (term) => actions?.onAddress(ROSTER_BAR.change(model.address, term)),
+    drawn: true,
+    words: {},
+    labels: { line: t('ot.line') },
+    hide: model.scope.allSites ? [] : ['site'],
+  })
 
   const more = [
     { id: 'copy', label: t('band.copy'), onSelect: () => actions?.onCopy(), ...(copyHeld ? { disabled: true, description: copyHeld } : {}) },
@@ -161,27 +173,10 @@ function Shifts({ model, actions }: { model: ShiftsModel; actions?: ShiftsAction
             {t('scope.today')}
           </Button>
         </span>
-        <Select size="sm" aria-label={t('scope.line')} value={model.address.lineId ?? ''} onChange={(event) => actions?.onLine(event.target.value || null)}>
-          <option value="">{t('scope.allLines')}</option>
-          {model.lines.map((line) => (
-            <option key={line.id} value={line.id}>
-              {line.code} · {line.name}
-            </option>
-          ))}
-        </Select>
-        <Select size="sm" aria-label={t('scope.team')} value={model.address.teamId ?? ''} onChange={(event) => actions?.onTeam(event.target.value || null)}>
-          <option value="">{t('scope.allTeams')}</option>
-          {model.teams
-            .filter((team) => !model.address.lineId || team.lineId === model.address.lineId)
-            .map((team) => (
-              <option key={team.id} value={team.id}>
-                {team.code} · {team.name}
-              </option>
-            ))}
-        </Select>
         <ScopeSiteChip model={model.scope} />
       </section>
 
+      {model.can.view && <ListFilterBar filter={bar} />}
       {absenceOff && <p className="fw-pp-hint">{t('scope.absencesOff')}</p>}
 
       {!model.can.view ? (
@@ -218,6 +213,8 @@ function Shifts({ model, actions }: { model: ShiftsModel; actions?: ShiftsAction
               : {})}
           />
         </Card>
+      ) : personRows(model.rows).length === 0 && bar.term ? (
+        <NoRowsWithFilters filter={bar} />
       ) : personRows(model.rows).length === 0 ? (
         <Card padded>
           <EmptyState icon={<CalendarClock size={24} aria-hidden />} title={t('sheet.nobody')} description={t('sheet.nobodyBody')} />
@@ -238,8 +235,8 @@ function Shifts({ model, actions }: { model: ShiftsModel; actions?: ShiftsAction
 
 function printAddress(model: ShiftsModel): string {
   const terms = new URLSearchParams({ from: model.range.from, to: model.range.to })
-  if (model.address.lineId) terms.set('line', model.address.lineId)
-  if (model.address.teamId) terms.set('team', model.address.teamId)
+  const term = ROSTER_BAR.term(model.address)
+  if (term) terms.set('f', term)
   return `${model.prefix}/people/shifts/print?${terms.toString()}`
 }
 

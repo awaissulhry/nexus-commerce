@@ -1,3 +1,6 @@
+import { ACCOUNT_MAPPING_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { readTerm, rowTest, type RowValues } from '@nexus/factory-domain/views/filters/spec'
+import { addressBar, termOfAddress, withOlder } from '../../../../list-frame/filters/model' // N33
 import { isApiError, issuePath } from '../../../../lib/api/errors'
 import type { Locale } from '../../../../lib/i18n/locales'
 import { ACCOUNT_CODE, MAPPING_KINDS, MAPPING_NOTE_MAX, REASON_MAX, type AddMappingBody, type JournalsSettings, type MappingAnswer, type MappingKey, type MappingKind, type MappingRow } from './api'
@@ -5,7 +8,7 @@ import { ACCOUNT_CODE, MAPPING_KINDS, MAPPING_NOTE_MAX, REASON_MAX, type AddMapp
 /**
  * B-W2b-426 — Account mapping (SCR-480), the pure rules: who may do what (read: accounting.view; a row:
  * accounting.mapping.manage; the journals switch: accounting.journals.switch and a fresh code), the page's address
- * (`?kind=&view=&q=&open=`), the keys a view shows and their counts, a key's words in the person's language, what holds
+ * (`?f=&view=&q=&open=`), the keys a view shows and their counts, a key's words in the person's language, what holds
  * adding a row (a key Nexus does not post, the account's shape, a day before today for a key mapped already, a second row
  * on one day), changing or removing one (fixed from its first day), the switch and the bulk "Map N keys", the CSV a person
  * hands the accountant to confirm, the API's refusals as words, and the live events that concern the page. No fetching,
@@ -41,7 +44,8 @@ export const MAPPING_VIEWS = ['all', 'unmapped', 'upcoming', 'other'] as const
 export type MappingView = (typeof MAPPING_VIEWS)[number]
 
 export interface MappingAddress {
-  readonly kind: MappingKind | null
+  /** N33: the filter bar's term (ACCOUNT_MAPPING_FILTERS). An older link's `kind` is read into it. */
+  readonly f: string
   readonly view: MappingView
   readonly q: string
   /** The key open in its dialog: `KIND/KEY` (a check's fix) or a row's id (an audit row). */
@@ -53,7 +57,7 @@ export function mappingAddressOf(params: { get(name: string): string | null } | 
   const view = params?.get('view') ?? ''
   const open = (params?.get('open') ?? '').trim()
   return {
-    kind: (MAPPING_KINDS as readonly string[]).includes(kind) ? (kind as MappingKind) : null,
+    f: withOlder(ACCOUNT_MAPPING_FILTERS, termOfAddress(params), { kind: (MAPPING_KINDS as readonly string[]).includes(kind) ? kind : null }),
     view: (MAPPING_VIEWS as readonly string[]).includes(view) ? (view as MappingView) : 'all',
     q: (params?.get('q') ?? '').slice(0, 80),
     open: open !== '' && open.length <= 200 ? open : null,
@@ -62,13 +66,16 @@ export function mappingAddressOf(params: { get(name: string): string | null } | 
 
 export function mappingHref(prefix: string, address: Partial<MappingAddress> = {}): string {
   const query = new URLSearchParams()
-  if (address.kind) query.set('kind', address.kind)
+  if (address.f) query.set('f', address.f)
   if (address.view && address.view !== 'all') query.set('view', address.view)
   if (address.q) query.set('q', address.q)
   if (address.open) query.set('open', address.open)
   const qs = query.toString()
   return `${prefix}/finance/accounting/mapping${qs ? `?${qs}` : ''}`
 }
+
+/** N33: the view "Without an account" is the bar's own "Has an account: no"; the other views stand beside the bar. */
+export const MAPPING_BAR = addressBar<typeof ACCOUNT_MAPPING_FILTERS, MappingAddress>(ACCOUNT_MAPPING_FILTERS, { views: { key: 'view', field: 'mapped', states: { unmapped: 'no' }, all: 'all', base: 'all' } })
 
 /** A key's id in the list and in the address (`TAX_CODE/22`). */
 export const keyId = (key: Pick<MappingKey, 'kind' | 'key'>): string => `${key.kind}/${key.key}`
@@ -86,11 +93,19 @@ export const keyWordsOf = (key: Pick<MappingKey, 'words'>, locale: Locale): stri
 
 const fold = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
 
-/** The keys of a view, a kind and a search (key, words in either language, account). */
-export function keysOf(keys: readonly MappingKey[], address: Pick<MappingAddress, 'kind' | 'view' | 'q'>): MappingKey[] {
+const MAPPING_VALUES: RowValues<typeof ACCOUNT_MAPPING_FILTERS, MappingKey> = {
+  kind: (key) => key.kind,
+  mapped: (key) => (key.current ? 'yes' : 'no'),
+  validFrom: (key) => key.current?.validFrom,
+  nextFrom: (key) => key.upcoming[0]?.validFrom,
+}
+
+/** The keys of a view, the filter bar and a search (key, words in either language, account). */
+export function keysOf(keys: readonly MappingKey[], address: Pick<MappingAddress, 'f' | 'view' | 'q'>, today: string): MappingKey[] {
   const q = fold(address.q.trim())
+  const passes = rowTest<typeof ACCOUNT_MAPPING_FILTERS, MappingKey>(ACCOUNT_MAPPING_FILTERS, readTerm(ACCOUNT_MAPPING_FILTERS, address.f, () => true).asks, MAPPING_VALUES, today)
   return keys.filter((key) => {
-    if (address.kind && key.kind !== address.kind) return false
+    if (!passes(key)) return false
     if (address.view === 'other' ? key.posted : !key.posted) return false
     if (address.view === 'unmapped' && key.current) return false
     if (address.view === 'upcoming' && key.upcoming.length === 0) return false
@@ -100,9 +115,9 @@ export function keysOf(keys: readonly MappingKey[], address: Pick<MappingAddress
   })
 }
 
-/** The views' counts, within the chosen kind. */
-export function viewCounts(keys: readonly MappingKey[], kind: MappingKind | null): Record<MappingView, number> {
-  const of = (view: MappingView) => keysOf(keys, { kind, view, q: '' }).length
+/** The views' counts, under the filter bar and the search: what each view shows when it is picked. */
+export function viewCounts(keys: readonly MappingKey[], address: MappingAddress, today: string): Record<MappingView, number> {
+  const of = (view: MappingView) => keysOf(keys, { ...address, ...MAPPING_BAR.view(address, view) }, today).length
   return { all: of('all'), unmapped: of('unmapped'), upcoming: of('upcoming'), other: of('other') }
 }
 

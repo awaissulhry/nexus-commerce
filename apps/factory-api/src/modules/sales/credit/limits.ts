@@ -6,7 +6,12 @@ import { isCustomer, type PartyRole } from '@nexus/factory-domain/parties/rules'
 import { availableOf, CREDIT_LIMITS, findingsOf, limitProblems, ORDER_STEPS, overLimitBy, usedOf, usedPercent, type CreditReading, type CreditStep } from '@nexus/factory-domain/sales/credit/credit'
 import { SALES_CREDIT_LIMITS, SALES_CREDIT_VIEW } from '@nexus/factory-domain/sales/credit/permissions'
 import { command, type CommandCaller } from '../../../core/command'
-import type { OfficeContext } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
+// N33: the filter bar.
+import { can, type Actor } from '@nexus/factory-domain/core/permissions'
+import { CREDIT_LIMIT_FILTERS, CREDIT_LIMIT_VALUES, type CreditLimitFacts } from '@nexus/factory-domain/views/filters/lists/finance'
+import { rowTest } from '@nexus/factory-domain/views/filters/spec'
+import { asksOf } from '../../../platform/list-filters/where'
 import { serverClock } from '../../../core/time'
 import { companyTermsRow } from '../../parties/company-terms/in-force'
 import { assertWritable, lockParty } from '../../parties/store'
@@ -41,6 +46,8 @@ export interface LimitsQuery {
   readonly partyId?: string | undefined
   readonly q?: string | undefined
   readonly view?: LimitView | undefined
+  /** N33: the filter bar's term. */
+  readonly f?: string | undefined
   readonly cursor?: number | undefined
   readonly limit?: number | undefined
 }
@@ -123,6 +130,13 @@ async function readRows(db: Reader, context: OfficeContext, filter: { companyId?
   return rows
 }
 
+/** N33: the customers with a credit limit this person may read, for the filter bar's choices. */
+export async function limitParties(db: Reader, actor: Actor): Promise<{ id: string; legalName: string }[]> {
+  const terms = await db.partyCompanyTerms.findMany({ where: { endedAt: null, creditLimitAmount: { not: null } }, select: { partyId: true, companyId: true } })
+  const ids = [...new Set(terms.filter((row) => can(actor, SALES_CREDIT_VIEW, { companyId: row.companyId, partyId: row.partyId })).map((row) => row.partyId))]
+  return db.party.findMany({ where: { id: { in: ids } }, select: { id: true, legalName: true } })
+}
+
 const heldCount = (row: LimitRow): number => row.held.orders + row.held.releases + row.held.shipments
 
 /** GET /sales/credit/limits (sales.credit.view). */
@@ -133,11 +147,14 @@ export async function listLimits(caller: CommandCaller, query: LimitsQuery) {
   const view = query.view ?? 'ALL'
   const size = Math.min(Math.max(query.limit ?? 100, 1), 200)
   const start = Math.max(query.cursor ?? 0, 0)
+  const passes = rowTest<typeof CREDIT_LIMIT_FILTERS, CreditLimitFacts>(CREDIT_LIMIT_FILTERS, asksOf(actorOf(context), CREDIT_LIMIT_FILTERS, query.f), CREDIT_LIMIT_VALUES, '') // N33: no day among its fields
   return caller.withClient(async (db) => {
     const all = await readRows(db, context, { companyId: query.companyId, partyId: query.partyId /* F-CM-S2 */ })
     const needle = query.q?.trim().toLowerCase() ?? ''
-    const matching = needle ? all.filter((row) => row.party.code.toLowerCase().includes(needle) || row.party.name.toLowerCase().includes(needle)) : all
+    const found = needle ? all.filter((row) => row.party.code.toLowerCase().includes(needle) || row.party.name.toLowerCase().includes(needle)) : all
     const over = (row: LimitRow) => row.findings.includes('OVER_LIMIT') || (row.available !== null && (row.available as number) < 0)
+    // N33: the filter bar over every row, before the counts and the page.
+    const matching = found.filter((row) => passes({ partyId: row.party.id, held: row.held, over: over(row), usedPct: row.usedPct, available: row.available as number | null }))
     const filtered = matching
       .filter((row) => (view === 'OVER' ? over(row) : view === 'HELD' ? heldCount(row) > 0 : true))
       .sort((a, b) => heldCount(b) - heldCount(a) || (b.usedPct ?? 0) - (a.usedPct ?? 0) || a.party.name.localeCompare(b.party.name) || a.termsId.localeCompare(b.termsId))

@@ -3,16 +3,18 @@
 import { useMemo } from 'react'
 import Link from 'next/link'
 import { Clock, FileQuestion, ThumbsUp } from 'lucide-react'
+import { OVERTIME_ENTRY_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
 import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
 import { SelectionLabel } from '@nexus/ui/grid'
 import { EmptyState } from '@nexus/ui/components'
 import { Button, Pill, SegmentedControl } from '@nexus/ui/primitives'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../list-frame/ListFrame'
+import { listFilter } from '../../../../list-frame/filters/model'
 import type { EntryRow } from '../api'
-import { blockingLimit, dayShort, ENTRY_TONE, entryNotSelectable } from '../model'
+import { blockingLimit, dayShort, ENTRY_TONE, entryNotSelectable, OVERTIME_BAR, OVERTIME_ROWS, placesHidden, type OvertimeRows } from '../model'
 import type { AttendanceActions, AttendanceModel } from '../view-model'
-import { LimitPills, useAttendanceWords } from './parts'
+import { LimitPills, placeChoices, useAttendanceWords } from './parts'
 
 /**
  * Overtime to approve (design people.attendance sec:overtime, MES-229): overtime is paid only after approval. The shared list
@@ -47,6 +49,15 @@ export function OvertimePanel({ model, actions, onHelp }: { model: AttendanceMod
 
   const picked = useMemo(() => (items ?? []).filter((row) => model.overtime.selected.includes(row.id)), [items, model.overtime.selected])
   const free = picked.filter((row) => !blockingLimit(row.checks)).length
+  // N33: the list's filter bar; a state picked in it looks in every entry, not only in what waits.
+  const bar = listFilter(OVERTIME_ENTRY_FILTERS, {
+    term: OVERTIME_BAR.term(model.address),
+    onTerm: (term) => actions?.onAddress(OVERTIME_BAR.change(model.address, term)),
+    labels: { line: t('col.line') },
+    words: { class: (value) => t(`class.${value}`), state: (value) => t(`entryStatus.${value}`) },
+    hide: placesHidden(model),
+    own: placeChoices(model),
+  })
 
   return (
     <section id="fw-at-overtime" className="fw-at-section" aria-label={t('overtime.title')}>
@@ -67,14 +78,12 @@ export function OvertimePanel({ model, actions, onHelp }: { model: AttendanceMod
           <SegmentedControl
             size="sm"
             ariaLabel={t('overtime.show')}
-            value={model.overtime.all ? 'all' : 'waiting'}
-            onChange={(value) => actions?.onOvertimeAll(value === 'all')}
-            options={[
-              { value: 'waiting', label: t('overtime.waiting') },
-              { value: 'all', label: t('overtime.all') },
-            ]}
+            value={model.address.overtime}
+            onChange={(value) => actions?.onOvertimeRows(value as OvertimeRows)}
+            options={OVERTIME_ROWS.map((value) => ({ value, label: t(`overtime.${value}`) }))}
           />
         }
+        filter={bar}
         {...(model.overtime.more ? { more: { label: t('days.more'), onMore: () => actions?.onMoreOvertime() } } : {})}
         {...(model.can.reviewOvertime
           ? {
@@ -105,7 +114,7 @@ export function OvertimePanel({ model, actions, onHelp }: { model: AttendanceMod
                 </Button>
               }
             />
-          ) : items && items.length === 0 ? (
+          ) : items && items.length === 0 && !bar.term ? (
             <EmptyState icon={<Clock size={22} aria-hidden />} title={t('overtime.none')} description={t('overtime.noneBody')} />
           ) : undefined
         }

@@ -179,6 +179,30 @@ describe('what customers owe and the statement (FIN-109, FIN-110)', () => {
     expect((await ok(call('companyB', 'GET', `/receivables/ageing?partyId=${ids.P1}`))).customers).toEqual([])
   })
 
+  // N33: the filter bars of the page. P1 holds one late invoice and one reminder to approve here.
+  it('N33: the bar filters every row before the tiles and the page; the tiles do not follow its age; a money field needs the price; the choices keep the wall', async () => {
+    const bar = async (term: string, session = 'finance') => ok(call(session, 'GET', `/receivables/ageing?f=${encodeURIComponent(term)}`))
+    const owes = (answer: Json) => answer.customers.some((entry: Json) => entry.customer.id === ids.P1)
+    expect(owes(await bar(`customer:${ids.P1};overdue:yes;ageing:D1_30;oldest:late;owed>=41000`))).toBe(true)
+    const other = await bar(`customer:${ids.P1};ageing:OVER_90`)
+    expect(other.customers).toEqual([])
+    expect(other.tiles.find((tile: Json) => tile.currency === 'EUR')).toMatchObject({ customers: 1, open: 41000 })
+    expect((await bar('owed>=41001')).customers.some((entry: Json) => entry.customer.id === ids.P1)).toBe(false)
+    await refusal(call('viewer', 'GET', `/receivables/ageing?f=${encodeURIComponent('owed>=1')}`), 403)
+    await refusal(call('finance', 'GET', '/receivables/ageing?f=nobody:x'), 400)
+    const reminded = async (term: string) => ok(call('finance', 'GET', `/receivables/reminders?view=all&f=${encodeURIComponent(term)}`))
+    const all = (await reminded('')).reminders
+    const [first] = all
+    expect((await reminded(`customer:${ids.P1};level:${first.level};state:${first.status};sentBy:${first.action}`)).reminders.map((entry: Json) => entry.id)).toContain(first.id)
+    const none = await reminded(`state:SENT;level:${first.level}`)
+    expect(none.reminders).toEqual(all.filter((entry: Json) => entry.status === 'SENT' && entry.level === first.level))
+    expect(none.counts).toEqual((await reminded(`level:${first.level}`)).counts)
+    for (const list of ['finance.receivables', 'finance.receivables.2']) {
+      expect((await ok(call('viewer', 'GET', `/list-filters/${list}/customer`))).choices.map((choice: Json) => choice.value), list).toContain(ids.P1)
+      expect((await ok(call('companyB', 'GET', `/list-filters/${list}/customer`))).choices, list).toEqual([])
+    }
+  })
+
   it('the statement: opening + invoices − payments − credits = running balance; the open items; the PDF', async () => {
     const statement = await ok(call('finance', 'GET', `/receivables/customers/${ids.P1}/statement?companyId=${ids.companyA}&from=2026-10-01&to=2026-12-10&language=it`))
     expect(statement).toMatchObject({ currency: 'EUR', from: '2026-10-01', to: '2026-12-10', opening: 0 })

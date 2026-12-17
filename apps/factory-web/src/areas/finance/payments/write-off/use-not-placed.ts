@@ -18,9 +18,9 @@ export interface NotPlacedState {
 /**
  * Payments' "Not placed on an invoice" (B-W2b-425 on B-W2b-393's unapplied queue): ONE read serves the tile (its totals) and
  * the rows (`?rows=notPlaced`, 50 a page with Show more). Live: a payment moved, a bank line accepted or taken back reads it
- * again (coalesced). Without payments.view nothing is asked.
+ * again (coalesced). Without payments.view nothing is asked. N33: `term` is the rows' filter bar; the tile counts under it too.
  */
-export function useNotPlaced(api: ApiClient, companyId: string | null, enabled: boolean) {
+export function useNotPlaced(api: ApiClient, companyId: string | null, enabled: boolean, term = '') {
   const [state, setState] = useState<NotPlacedState>({ answer: null, items: null, more: false, problem: null })
   const cursor = useRef<number | null>(null)
   const asked = useRef(0)
@@ -29,7 +29,7 @@ export function useNotPlaced(api: ApiClient, companyId: string | null, enabled: 
     if (!enabled || !companyId) return
     const id = ++asked.current
     try {
-      const answer = await unapplied(api, { companyId })
+      const answer = await unapplied(api, { companyId, f: term })
       if (id !== asked.current) return
       cursor.current = answer.nextCursor
       setState({ answer, items: answer.payments, more: answer.nextCursor !== null, problem: null })
@@ -37,22 +37,26 @@ export function useNotPlaced(api: ApiClient, companyId: string | null, enabled: 
       if (id !== asked.current) return
       setState({ answer: null, items: null, more: false, problem: readProblem(error) })
     }
-  }, [api, companyId, enabled])
+  }, [api, companyId, enabled, term])
 
   useEffect(() => {
+    setState({ answer: null, items: null, more: false, problem: null })
     void read()
   }, [read])
 
   const more = useCallback(async () => {
     if (!companyId || cursor.current === null) return
+    const id = asked.current // N33: a page of an older filter never joins the new rows
     try {
-      const answer = await unapplied(api, { companyId, cursor: cursor.current })
+      const answer = await unapplied(api, { companyId, f: term, cursor: cursor.current })
+      if (id !== asked.current) return
       cursor.current = answer.nextCursor
       setState((current) => ({ ...current, items: [...(current.items ?? []), ...answer.payments.filter((row) => !current.items?.some((seen) => seen.id === row.id))], more: answer.nextCursor !== null }))
     } catch (error) {
+      if (id !== asked.current) return
       setState((current) => ({ ...current, problem: readProblem(error) }))
     }
-  }, [api, companyId])
+  }, [api, companyId, term])
 
   const reread = useCoalesced(() => void read(), 900)
   useLive(

@@ -17,6 +17,7 @@ import {
   attendanceAddressOf,
   attendanceAddressText,
   attendanceCan,
+  DAYS_BAR,
   daysCsvRows,
   gateOf,
   isGateClosed,
@@ -24,11 +25,13 @@ import {
   limitsOf,
   manualBodyOf,
   monthOfDay,
+  OVERTIME_BAR,
   problemOf,
   readProblem,
   reasonOf,
   seesThePage,
   showMeOf,
+  tileTo,
   type AttendanceAddress,
   type ManualDraft,
   type ManualReason,
@@ -295,11 +298,8 @@ export function AttendancePage() {
     onMonth: (next) => go({ month: next }),
     onLine: (lineId) => go({ lineId, teamId: null }),
     onTeam: (teamId) => go({ teamId }),
-    onTile: (tile) => go({ tile, status: null, anomaly: null, manual: false }),
-    onStatus: (status) => go({ status, tile: null }),
-    onAnomaly: (anomaly) => go({ anomaly, tile: null }),
-    onManualFilter: (manual) => go({ manual, tile: null }),
-    onClearFilters: () => go({ tile: null, status: null, anomaly: null, manual: false }),
+    onTile: (tile) => go(tileTo(address, tile)),
+    onAddress: go,
     onRetryDays: () => void attendance.readList(false),
     onMoreDays: attendance.moreDays,
     onShowUpdates: attendance.showUpdates,
@@ -334,7 +334,7 @@ export function AttendancePage() {
     },
     onEntryClose: () => setEntryDialog(null),
     onRetryEntry: readOne,
-    onOvertimeAll: attendance.setOvertimeAll,
+    onOvertimeRows: (rows) => go(OVERTIME_BAR.view(address, rows)),
     onMoreOvertime: attendance.moreOvertime,
     onRetryOvertime: attendance.readOvertime,
     onSelectEntries: attendance.setEntriesSelected,
@@ -347,8 +347,9 @@ export function AttendancePage() {
     onRetryPanel: attendance.readPanel,
     onShowItem: (item) => {
       const target = showMeOf(item)
-      if ('tile' in target) go({ tile: target.tile, status: null, anomaly: null, manual: false })
-      else if ('manual' in target) go({ manual: true, tile: null, status: null, anomaly: null })
+      // Show me means every one of the month: the bar asks that and nothing else.
+      if ('tile' in target) go(tileTo({ ...address, ...DAYS_BAR.change(address, '') }, target.tile))
+      else if ('manual' in target) go(DAYS_BAR.change(address, 'manual:yes'))
       else if ('section' in target) document.getElementById('fw-at-overtime')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
       else router.push(`${prefix}${target.page}`)
       if ('tile' in target || 'manual' in target) document.getElementById('fw-at-days')?.scrollIntoView({ behavior: 'smooth', block: 'start' })

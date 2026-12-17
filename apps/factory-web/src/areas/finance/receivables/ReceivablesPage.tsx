@@ -20,6 +20,7 @@ import {
   sendReminder,
   sendStatement,
   skipReminder,
+  type Ageing,
   type AgeingRow,
   type Reminder,
   type ReminderCounts,
@@ -34,11 +35,13 @@ import {
   readProblem,
   receivablesCanOf,
   receivablesHref,
+  remindersTerm,
   rowStatement,
   statementKey,
   statementOfAddress,
   statementPdfHref,
   statementQueryOf,
+  type CsvWords,
   type ReceivablesAddress,
   type StatementRef,
 } from './model'
@@ -58,7 +61,7 @@ const SEARCH_MS = 300
 
 /**
  * `/w/<company>/finance/receivables` (SCR-151): reads what customers owe (`GET /receivables/ageing` with the address's
- * day, search and tile; 100 customers a page with Show more), the header's count (`GET /receivables/reminders/counts`),
+ * day, search and filter bar; 100 customers a page with Show more), the header's count (`GET /receivables/reminders/counts`),
  * the reminders of the chosen view (`GET /receivables/reminders`) and the company's switch (`GET /receivables/settings`);
  * opens a customer's statement (`?statement=&company=&currency=`, J / K over the table) and a reminder (`?reminder=`);
  * prints statements in the PDF tab (new tab), e-mails one, approves (and sends while switched on), edits and skips
@@ -99,21 +102,25 @@ export function ReceivablesPage() {
   const [notice, setNotice] = useState<Notice | null>(null)
   const asked = useRef(address)
   asked.current = address
+  // N33: the answer of an older filter never takes the place of the new one (the customers, the reminders).
+  const readId = useRef(0)
+  const remindersId = useRef(0)
 
   const load = useCallback(async () => {
     if (!can.view) return
+    const id = ++readId.current
     const target = asked.current
     const slow = setTimeout(() => setAgeing((current) => (current.value || current.problem ? current : { ...current, slow: true })), SLOW_MS)
     try {
       const value = await getAgeing(api, ageingQueryOf(target, companyId))
-      if (asked.current !== target) return
+      if (id !== readId.current) return
       setAgeing({ value, problem: null, slow: false })
       setRows(value.customers)
       setNext(value.next)
       setReadAt(Date.now())
       setUpdates(0)
     } catch (error) {
-      if (asked.current === target) {
+      if (id === readId.current) {
         setAgeing({ value: null, problem: readProblem(error), slow: false })
         setRows(null)
       }
@@ -124,10 +131,11 @@ export function ReceivablesPage() {
 
   const loadReminders = useCallback(async () => {
     if (!can.view) return
-    const view = asked.current.reminders
+    const id = ++remindersId.current
+    const { reminders: view, f2 } = asked.current
     try {
-      const [page, count] = await Promise.all([listReminders(api, { companyId, view }), getReminderCounts(api, companyId)])
-      if (asked.current.reminders !== view) return
+      const [page, count] = await Promise.all([listReminders(api, { companyId, view, f: f2 }), getReminderCounts(api, companyId, undefined, f2)])
+      if (id !== remindersId.current) return
       setReminders({
         value: page.reminders,
         problem: null,
@@ -136,6 +144,7 @@ export function ReceivablesPage() {
       setReminderCursor(page.nextCursor)
       setCounts(count)
     } catch (error) {
+      if (id !== remindersId.current) return
       setReminders({ value: null, problem: readProblem(error), more: false })
     }
   }, [api, can.view, companyId])
@@ -149,7 +158,7 @@ export function ReceivablesPage() {
     }
   }, [api, can.view, companyId])
 
-  const filterKey = `${address.bucket}|${address.party}|${address.q}|${address.asOf}`
+  const filterKey = `${address.f}|${address.q}|${address.asOf}`
   useEffect(() => {
     setAgeing({ value: null, problem: null, slow: false })
     setRows(null)
@@ -159,7 +168,7 @@ export function ReceivablesPage() {
   useEffect(() => {
     setReminders({ value: null, problem: null, more: false })
     void loadReminders()
-  }, [loadReminders, address.reminders])
+  }, [loadReminders, address.reminders, address.f2])
 
   useEffect(() => {
     void loadSettings()
@@ -230,7 +239,7 @@ export function ReceivablesPage() {
   )
 
   const go = (nextAddress: Partial<ReceivablesAddress>) =>
-    router.replace(receivablesHref(prefix, { ...address, ...nextAddress }), {
+    router.replace(receivablesHref(prefix, { ...address, ...nextAddress }, params), {
       scroll: false,
     })
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -243,10 +252,28 @@ export function ReceivablesPage() {
 
   const more = async () => {
     if (next === null) return
+    const id = readId.current // N33
     try {
       const page = await getAgeing(api, ageingQueryOf(address, companyId, next))
+      if (id !== readId.current) return
       setRows((current) => [...(current ?? []), ...page.customers.filter((row) => !current?.some((seen) => statementKey(rowStatement(seen)) === statementKey(rowStatement(row))))])
       setNext(page.next)
+    } catch (error) {
+      if (id !== readId.current) return
+      setNotice({ tone: 'danger', words: { key: readProblem(error) } })
+    }
+  }
+
+  // N33: the file of the view holds every customer of it (the screen's own filters), not only the pages shown so far.
+  const exportAll = async (words: CsvWords, fileName: string) => {
+    try {
+      const every: AgeingRow[] = []
+      for (let cursor: number | null = 0; cursor !== null; ) {
+        const page: Ageing = await getAgeing(api, { ...ageingQueryOf(address, companyId, cursor), limit: 500 })
+        every.push(...page.customers)
+        cursor = page.next
+      }
+      downloadText(fileName, ageingCsv(every, can, words, locale))
     } catch (error) {
       setNotice({ tone: 'danger', words: { key: readProblem(error) } })
     }
@@ -254,12 +281,15 @@ export function ReceivablesPage() {
 
   const moreReminders = async () => {
     if (!reminderCursor) return
+    const id = remindersId.current // N33
     try {
       const page = await listReminders(api, {
         companyId,
         view: address.reminders,
+        f: address.f2,
         cursor: reminderCursor,
       })
+      if (id !== remindersId.current) return
       setReminders((current) => ({
         value: [...(current.value ?? []), ...page.reminders.filter((entry) => !current.value?.some((seen) => seen.id === entry.id))],
         problem: null,
@@ -267,6 +297,7 @@ export function ReceivablesPage() {
       }))
       setReminderCursor(page.nextCursor)
     } catch (error) {
+      if (id !== remindersId.current) return
       setNotice({ tone: 'danger', words: { key: readProblem(error) } })
     }
   }
@@ -336,6 +367,8 @@ export function ReceivablesPage() {
       depth={{ stops: <ReminderStops prefix={prefix} />, reminder: reminder?.value ? <ReminderDepth key={reminder.value.id} reminder={reminder.value} onChanged={() => readReminder(reminder.value!.id)} /> : null, reminderThread /* B-TH-271 */ }}
       actions={{
         onAddress: go,
+        onRemindersFilter: (term) => go(remindersTerm(address, term)), // N33
+        onExportAll: (words, fileName) => void exportAll(words, fileName), // N33
         onSearch: (text) => {
           if (searchTimer.current) clearTimeout(searchTimer.current)
           searchTimer.current = setTimeout(() => go({ q: text.trim() || null }), SEARCH_MS)

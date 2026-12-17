@@ -3,7 +3,7 @@
 import { useMemo, type ReactNode } from 'react'
 import { ShieldOff } from 'lucide-react'
 import { Card, EmptyState } from '@nexus/ui/components'
-import { Button, Skeleton } from '@nexus/ui/primitives'
+import { Button } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime, formatNumber } from '../../../../lib/i18n/format'
 import type { Locale } from '../../../../lib/i18n/locales'
@@ -11,11 +11,12 @@ import type { Translate } from '../../../../lib/i18n/messages'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
 import type { Problem } from '../model'
+import type { Read } from '../view-model'
 
 /**
  * View parts every SCR-211 view shares (B-W2b-147): the catalogues (`plant-ppe`, the list frame's `lists`, `shell` for the site
  * chip and the PDF viewer's words), the words hook, a day and an instant in words, money in words (the cost grain only), a
- * section's loading (its shape, "Still loading…" after a second) and failed states (our words + Try again, never an empty
+ * section's failed state (our words + Try again, never an empty
  * list), the no-access card, a section's heading row and the keys list behind `?`.
  */
 
@@ -48,20 +49,8 @@ export function problemText(t: Translate, problem: Problem): string {
   return problem.line === null ? words : t('problem.atLine', { line: problem.line + 1, words })
 }
 
-/** A section loading in its own shape; "Still loading…" shows by itself after about a second (CSS, no timer). */
-export function SectionLoading({ rows = 4, height = 30 }: { rows?: number; height?: number }) {
-  const t = useWords()
-  return (
-    <div className="fw-ppe-loading" aria-busy="true">
-      {Array.from({ length: rows }, (_, index) => (
-        <Skeleton key={index} height={index === 0 ? height + 4 : height} />
-      ))}
-      <span className="fw-ppe-slow" role="status">
-        {t('common.stillLoading')}
-      </span>
-    </div>
-  )
-}
+/** A list's read that failed, in the list's own frame: its search and its filter bar stay (N33). */
+export const failedIn = (read: Read<unknown>, title: string, onRetry: () => void): ReactNode => (read.status === 'error' ? <SectionFailed title={title} problem={read.problem} onRetry={onRetry} /> : null)
 
 /** A failed read: said in our words with Try again (a missing right says so and offers nothing). */
 export function SectionFailed({ title, problem, onRetry }: { title: string; problem: string; onRetry?: (() => void) | undefined }) {

@@ -15,8 +15,7 @@ const SEARCH_MS = 300
 
 /**
  * `/w/<company>/finance/reports` (SCR-239): reads the stock valuation of the company on the day in the address
- * (`?asOf=`, else today) with its filters (`?site=&category=&q=`), keeps the sites of the last read of every site for
- * the site choice, counts the live stock and cost events behind "N updates · Show", reads "How this lot is valued" when
+ * (`?asOf=`, else today) with its filter bar and search (`?f=&q=`), counts the live stock and cost events behind "N updates · Show", reads "How this lot is valued" when
  * a value cell opens it, and writes the CSV of the view or the rows chosen. Without inventory.stock.view it asks the API
  * nothing (the view says why).
  */
@@ -34,31 +33,26 @@ export function ValuationPage() {
   const [valuation, setValuation] = useState<{ value: Valuation | null; problem: string | null; slow: boolean }>({ value: null, problem: null, slow: false })
   const [readAt, setReadAt] = useState<number | null>(null)
   const [now, setNow] = useState(() => Date.now())
-  const [sites, setSites] = useState<Array<{ id: string; code: string }>>([])
   const [updates, setUpdates] = useState(0)
   const [howValued, setHowValued] = useState<HowValuedState | null>(null)
   const asked = useRef(address)
   asked.current = address
+  const readId = useRef(0)
 
   const load = useCallback(async () => {
     if (!can.view) return
     const target = asked.current
+    const id = ++readId.current // N33: an answer of filters that no longer stand is dropped
     const slow = setTimeout(() => setValuation((current) => (current.value || current.problem ? current : { ...current, slow: true })), SLOW_MS)
     try {
-      const value = await getValuation(api, { asOf: target.asOf, companyId, siteId: target.site, category: target.category, q: target.q })
-      if (asked.current !== target) return
+      const value = await getValuation(api, { asOf: target.asOf, companyId, f: target.f, q: target.q })
+      if (id !== readId.current) return
       setValuation({ value, problem: null, slow: false })
       setReadAt(Date.now())
       setNow(Date.now())
       setUpdates(0)
-      // The site choice: every site the person's stock is at, from a read of every site.
-      if (!target.site && !target.category && !target.q) {
-        const seen = new Map<string, { id: string; code: string }>()
-        for (const row of value.rows) seen.set(row.site.id, row.site)
-        setSites([...seen.values()].sort((a, b) => a.code.localeCompare(b.code)))
-      }
     } catch (error) {
-      if (asked.current === target) setValuation({ value: null, problem: readProblem(error), slow: false })
+      if (id === readId.current) setValuation({ value: null, problem: readProblem(error), slow: false })
     } finally {
       clearTimeout(slow)
     }
@@ -68,15 +62,7 @@ export function ValuationPage() {
     setValuation({ value: null, problem: null, slow: false })
     setHowValued(null)
     void load()
-  }, [load, address])
-
-  // The site's code when the page opens on one site (no read of every site yet).
-  useEffect(() => {
-    const value = valuation.value
-    if (!value || !address.site || sites.some((site) => site.id === address.site)) return
-    const row = value.rows.find((entry) => entry.site.id === address.site)
-    if (row) setSites((current) => [...current, row.site].sort((a, b) => a.code.localeCompare(b.code)))
-  }, [valuation.value, address.site, sites])
+  }, [load, address.asOf, address.f, address.q])
 
   const live = useLive(
     (change) => {
@@ -97,8 +83,7 @@ export function ValuationPage() {
 
   const actions: ValuationActions = {
     onAsOf: (day) => go({ asOf: day }),
-    onSite: (site) => go({ site }),
-    onCategory: (category) => go({ category }),
+    onFilter: (f) => go({ f }),
     onGroup: (group) => go({ group }),
     onSearch: (text) => {
       if (searchTimer.current) clearTimeout(searchTimer.current)
@@ -122,6 +107,6 @@ export function ValuationPage() {
     },
   }
 
-  const model: ValuationModel = { prefix, can, today: romeToday(), address, sites, valuation, readAt, now, live, updates, howValued }
+  const model: ValuationModel = { prefix, can, today: romeToday(), address, valuation, readAt, now, live, updates, howValued }
   return <ValuationView model={model} actions={actions} />
 }

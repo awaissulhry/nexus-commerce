@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { PRICED_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import type { ApiClient } from '../../../lib/api/client'
 import { catalogueFor, createTranslator } from '../../../lib/i18n/messages'
 import { NS } from '../../../lib/prices-sheet/model'
 import { DRAFT_21, OFFICE_PRICES, ORDER_14, ORDER_15 } from '../../../lib/prices-sheet/fixtures'
-import { officeDoorOf } from '../agreed-prices/model'
+import { officeDoorOf, pressedCustomer, withCustomer } from '../agreed-prices/model'
 import { readOfficeNotEqual, readOfficePrices, runOfficePricesAct } from './api'
-import { AGREED_PATH, customersOf, officeActsOf, officeOrderHref } from './model'
+import { AGREED_PATH, officeActsOf, officeOrderHref, PRICES_BAR, pricesAddressOf, pricesQueryOf } from './model'
 
 /**
  * owr-s4-4 step 4.3 — Finance › Prices by customer: who opens it (Agreed prices' door: pricelists.view AND the price grain; Sam and Dina
@@ -46,13 +47,13 @@ describe('owr-s4-4 4.3 — who opens Prices by customer', () => {
 })
 
 describe('owr-s4-4 4.3 — the office routes (server A Shape)', () => {
-  it('the read: GET /pricing/prices with the tab, the search and the chosen customer', async () => {
+  it('the read: GET /pricing/prices with the tab, the search and the filter bar (N33)', async () => {
     const { api, calls } = recording(OFFICE_PRICES)
-    await readOfficePrices(api, { tab: 'neq', q: ' 0107 ', partyId: 'party-c1' })
-    await readOfficePrices(api, { tab: 'all', q: '', partyId: null })
+    await readOfficePrices(api, { tab: 'neq', q: ' 0107 ', f: 'state:DRAFT' })
+    await readOfficePrices(api, { tab: 'all', q: '', f: '' })
     expect(calls.map((call) => [call.method, call.path, call.query])).toEqual([
-      ['GET', '/pricing/prices', { tab: 'neq', q: '0107', partyId: 'party-c1' }],
-      ['GET', '/pricing/prices', { tab: 'all', q: undefined, partyId: undefined }],
+      ['GET', '/pricing/prices', { tab: 'neq', q: '0107', f: 'state:DRAFT' }],
+      ['GET', '/pricing/prices', { tab: 'all', q: undefined, f: undefined }],
     ])
   })
 
@@ -88,8 +89,7 @@ describe('owr-s4-4 4.3 — the office routes (server A Shape)', () => {
 })
 
 describe('owr-s4-4 4.3 — chips, doors, words', () => {
-  it('the chips: each customer with a line, once; an order opens its page, a draft or a sent order today’s request page (not Incoming)', () => {
-    expect(customersOf(OFFICE_PRICES)).toEqual([{ id: 'party-c1', name: 'Seed Racing' }])
+  it('an order opens its page, a draft or a sent order today’s request page (not Incoming)', () => {
     expect(officeOrderHref('/w/ACME', ORDER_14('x', SEED))).toBe('/w/ACME/sales/orders/so-0107')
     expect(officeOrderHref('/w/ACME', DRAFT_21('x', SEED))).toBe('/w/ACME/sales/orders/new?draft=req-21')
     expect(officeOrderHref('/w/ACME', DRAFT_21('x', SEED), 'confirm')).toBe('/w/ACME/sales/orders/new?draft=req-21&confirm=1')
@@ -114,10 +114,31 @@ describe('owr-s4-4 4.3 — chips, doors, words', () => {
     expect(en('foot.lock.office')).toBe('A draft can be deleted. After Confirm the customer’s changes wait for your yes.')
   })
 
-  it('the page order: chips, then the sheet with the note; live on every price change', () => {
+  it('N33: a tab and one price state of the bar say the same; several states look in every tab', () => {
+    const address = pricesAddressOf(new URLSearchParams('tab=neq&f=state:DRAFT'))
+    expect(address).toEqual({ tab: 'neq', f: 'state:DRAFT' })
+    expect(PRICES_BAR.term(address)).toBe('state:DRAFT;price:neq')
+    expect(pricesQueryOf({ ...address, ...PRICES_BAR.change(address, 'state:DRAFT;price:neq,open') })).toBe('?f=state%3ADRAFT%3Bprice%3Aneq%2Copen')
+    expect(pricesQueryOf({ ...address, ...PRICES_BAR.view({ tab: 'all', f: 'price:neq,open' }, 'eq') })).toBe('?tab=eq')
+    expect(pricesQueryOf({ ...address, ...PRICES_BAR.change(address, '') })).toBe('')
+    expect(pricesAddressOf(new URLSearchParams('tab=nope'))).toEqual({ tab: 'all', f: '' })
+  })
+
+  it('N33: a customer button writes the bar’s own term, so the tab and the other fields stay', () => {
+    const id = '11111111-1111-4111-8111-111111111111'
+    const address = pricesAddressOf(new URLSearchParams('tab=neq&f=state:DRAFT'))
+    const pressed = { ...address, ...PRICES_BAR.change(address, withCustomer(PRICES_BAR.term(address), id)) }
+    expect(pressed.tab).toBe('neq')
+    expect(pressedCustomer({ spec: PRICED_ORDER_FILTERS, term: PRICES_BAR.term(pressed) })).toBe(id)
+    const all = { ...pressed, ...PRICES_BAR.change(pressed, withCustomer(PRICES_BAR.term(pressed), null)) }
+    expect(all).toEqual(address)
+  })
+
+  it('the page order: the filter bar, the customer buttons, then the sheet with the note; live on every price change', () => {
     const source = readFileSync(new URL('./PricesByCustomerPage.tsx', import.meta.url), 'utf8')
     const open = source.slice(source.indexOf('function Open('))
-    expect(open.indexOf('<CustomerChips')).toBeLessThan(open.indexOf('<PricesSheet'))
+    expect(open.indexOf('<ListFilterBar')).toBeLessThan(open.indexOf('<BarCustomers filter={bar} />'))
+    expect(open.indexOf('<BarCustomers')).toBeLessThan(open.indexOf('<PricesSheet'))
     expect(open).toContain('note={<PricesNote door="office"')
     expect(open).toContain('useLiveBus({ onChange: (change) => prices.onLive(change.type), onReconnect: prices.onReconnect })')
     expect(open).toContain('mayTake={false}')

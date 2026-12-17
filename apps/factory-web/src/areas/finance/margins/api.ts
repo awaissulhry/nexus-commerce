@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { ApiClient } from '../../../lib/api/client'
 import { COSTING_METHODS } from '../costing/api'
 // B-W2b-416: the floor an order is held to (the margin grain).
-import { floorSchema, type FloorFilter } from './floor/model'
+import { floorSchema } from './floor/model'
 
 /**
  * Every call of Finance › Costing › Margins (SCR-155, design finance.margins; B-W2a-29's API) and of the sales order's
@@ -167,8 +167,8 @@ export interface MarginsQuery {
   readonly from?: string | null
   readonly to?: string | null
   readonly q?: string | null
-  /** B-W2b-416: only the orders below their margin floor. */
-  readonly floor?: FloorFilter | null
+  /** N33: the filter bar's term (ORDER_MARGIN_FILTERS). */
+  readonly f?: string | null
   readonly cursor?: string | null
   readonly limit?: number
 }
@@ -178,7 +178,7 @@ const clean = (query: Readonly<Record<string, string | number | null | undefined
 /** GET /costing/margins: a page of orders with their margin quoted, now and so far, the tiles and the groups over every order in scope. */
 export function getMargins(api: ApiClient, query: MarginsQuery, signal?: AbortSignal): Promise<Margins> {
   return api.get('/costing/margins', {
-    query: clean({ companyId: query.companyId, partyId: query.partyId, styleId: query.styleId, status: query.status?.length ? query.status.join(',') : null, from: query.from, to: query.to, q: query.q, floor: query.floor, cursor: query.cursor, limit: query.limit ?? 50 }),
+    query: clean({ companyId: query.companyId, partyId: query.partyId, styleId: query.styleId, status: query.status?.length ? query.status.join(',') : null, from: query.from, to: query.to, q: query.q, f: query.f, cursor: query.cursor, limit: query.limit ?? 50 }),
     schema: marginsSchema,
     signal,
   })

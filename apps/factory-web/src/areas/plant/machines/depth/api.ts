@@ -37,9 +37,9 @@ export type MachineDepth = z.infer<typeof depthRow>
 const depthAnswer = z.object({ tiles: z.object({ checksOverdue: z.number(), noCe: z.number() }), machines: z.array(depthRow), today: z.string() })
 export type DepthAnswer = z.infer<typeof depthAnswer>
 
-/** GET /plant/machines/depth: the two tiles, and the facts of the machines named (at most 200). */
-export const readDepth = (api: ApiClient, siteId: string | null, ids: readonly string[], signal?: AbortSignal) =>
-  api.get('/plant/machines/depth', { query: { ...(siteId ? { siteId } : {}), ...(ids.length > 0 ? { ids: ids.slice(0, 200).join(',') } : {}) }, schema: depthAnswer, signal })
+/** GET /plant/machines/depth: the two tiles (under the search and the bar, N33), and the facts of the machines named (at most 200). */
+export const readDepth = (api: ApiClient, siteId: string | null, ids: readonly string[], under: { q?: string; f?: string } = {}, signal?: AbortSignal) =>
+  api.get('/plant/machines/depth', { query: { ...(siteId ? { siteId } : {}), ...(ids.length > 0 ? { ids: ids.slice(0, 200).join(',') } : {}), ...(under.q?.trim() ? { q: under.q.trim() } : {}), ...(under.f ? { f: under.f } : {}) }, schema: depthAnswer, signal })
 
 export type Need = 'CE' | 'CHECKS'
 

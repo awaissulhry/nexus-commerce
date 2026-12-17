@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import { IMPACT_KINDS } from '@nexus/factory-domain/safety/rolesheets/rules'
 import { COURSE_FIELDS, COURSE_STATUSES, COURSE_TYPES, HOURS, NEED_STATES, TRAINING_LIMITS } from '@nexus/factory-domain/safety/training/rules'
 
@@ -58,6 +59,8 @@ export const listCoursesContract = defineContract({
     status: z.enum(['ACTIVE', 'ARCHIVED', 'all']).optional(),
     type: courseType.optional(),
     q: z.string().trim().max(100).optional(),
+    /** N33: the filter bar (COURSE_FILTERS). */
+    f: filterTerm(),
   }),
   response: { 200: output({ courses: z.array(courseOut), complete: z.boolean(), canAdd: z.boolean(), canAddGroupWide: z.boolean(), law, today: businessDate() }) },
 })

@@ -1,13 +1,18 @@
 import type { Prisma } from '@nexus/factory-db'
+// N33: the filter bar.
+import type { Actor } from '@nexus/factory-domain/core/permissions'
+import { REMINDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import type { Ask } from '@nexus/factory-domain/views/filters/spec'
+import { asksOf, dayWhere, filterWhere, numberRange } from '../../platform/list-filters/where'
 import { ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { ApproveBody, BulkApproveBody, EditBody, PrepareBody, ReasonBody, RemindersQuery, SendBody } from '@nexus/factory-domain/receivables/contracts'
-import { stepWords, type EffectiveSettings, type LadderStep } from '@nexus/factory-domain/receivables/ladder'
+import { stepWords, type EffectiveSettings, type LadderStep, type ReminderAction } from '@nexus/factory-domain/receivables/ladder'
 import { firstOpenDueDate, instalmentsOf } from '@nexus/factory-domain/receivables/ledger'
 import { RECEIVABLES_REMINDERS_APPROVE, RECEIVABLES_REMINDERS_MANAGE, RECEIVABLES_VIEW } from '@nexus/factory-domain/receivables/permissions'
-import { claimLinesOf, claimNow, claimOffsetOf, HELD_REASONS, reminderByHand, type HeldReason, type OpenInvoice, type PlannedReminder } from '@nexus/factory-domain/receivables/reminders'
+import { claimLinesOf, claimNow, claimOffsetOf, HELD_REASONS, reminderByHand, type HeldReason, type OpenInvoice, type PlannedReminder, type ReminderStatus } from '@nexus/factory-domain/receivables/reminders'
 import { reminderLanguageOf, reminderText } from '@nexus/factory-domain/receivables/wording'
 import type { CommandCaller, CommandTools } from '../../core/command'
 import { actorOf, SYSTEM_ACTOR_ID, type OfficeContext, type RequestContext } from '../../core/context'
@@ -228,9 +233,21 @@ const VIEW_STATUSES: Readonly<Record<RemindersQuery['view'], Prisma.PaymentRemin
   all: {},
 }
 
-function scopeOf(context: OfficeContext): Prisma.PaymentReminderWhereInput {
-  return scopeWhere(actorOf(context), RECEIVABLES_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.PaymentReminderWhereInput
-}
+/** N33: exported for the filter bar's choices: the reminders this person may see. */
+export const reminderWall = (actor: Actor): Prisma.PaymentReminderWhereInput => scopeWhere(actor, RECEIVABLES_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.PaymentReminderWhereInput
+const scopeOf = (context: OfficeContext): Prisma.PaymentReminderWhereInput => reminderWall(actorOf(context))
+
+/** N33: the filter bar, beside the wall. The counts take every field but the state: a count is of one state. */
+const barWhere = (asks: ReadonlyMap<string, Ask>): Prisma.PaymentReminderWhereInput =>
+  filterWhere<typeof REMINDER_FILTERS, Prisma.PaymentReminderWhereInput>(REMINDER_FILTERS, asks, {
+    customer: ({ values }) => ({ partyId: { in: [...values] } }),
+    level: ({ values }) => ({ level: { in: values.map(Number) } }),
+    sentBy: ({ values }) => ({ action: { in: [...values] as ReminderAction[] } }),
+    state: ({ values }) => ({ status: { in: [...values] as ReminderStatus[] } }),
+    due: (ask) => dayWhere<Prisma.PaymentReminderWhereInput>(ask, { today: today(), column: (range) => (range ? { oldestDueDate: range } : { id: { in: [] } }), open: { status: { in: ['PREPARED', 'APPROVED'] } } }),
+    amount: (ask) => ({ amountDue: numberRange(ask) }),
+  })
+const besideState = (asks: ReadonlyMap<string, Ask>): ReadonlyMap<string, Ask> => new Map([...asks].filter(([key]) => key !== 'state'))
 
 async function countsIn(db: Reader, where: Prisma.PaymentReminderWhereInput) {
   const since = new Date(receivablesClock().now().getTime() - 30 * 86_400_000)
@@ -246,24 +263,26 @@ async function countsIn(db: Reader, where: Prisma.PaymentReminderWhereInput) {
 export async function listReminders(caller: CommandCaller, query: RemindersQuery) {
   const context = officeContextOf(caller)
   const scope = scopeOf(context)
+  const asks = asksOf(actorOf(context), REMINDER_FILTERS, query.f) // N33
   const filters: Prisma.PaymentReminderWhereInput = { AND: [scope, query.companyId ? { companyId: query.companyId } : {}, query.partyId ? { partyId: query.partyId } : {}, query.level ? { level: query.level } : {}] }
   return caller.withClient(async (db) => {
     const rows = await db.paymentReminder.findMany({
-      where: { AND: [filters, VIEW_STATUSES[query.view]] },
+      where: { AND: [filters, VIEW_STATUSES[query.view], barWhere(asks)] },
       orderBy: query.view === 'toApprove' ? [{ oldestDueDate: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }] : [{ createdAt: 'desc' }, { id: 'desc' }],
       take: query.limit + 1,
       ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
       select: REMINDER_COLUMNS,
     })
     const page = rows.slice(0, query.limit)
-    return { reminders: await reminderViews(db, context, page), counts: await countsIn(db, filters), nextCursor: rows.length > query.limit ? page.at(-1)!.id : null }
+    return { reminders: await reminderViews(db, context, page), counts: await countsIn(db, { AND: [filters, barWhere(besideState(asks))] }), nextCursor: rows.length > query.limit ? page.at(-1)!.id : null }
   })
 }
 
 /** GET /receivables/reminders/counts (receivables.view): the header's "Reminders to approve (n)". */
-export async function reminderCounts(caller: CommandCaller, query: { readonly companyId?: string | undefined }) {
+export async function reminderCounts(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly f?: string | undefined }) {
   const context = officeContextOf(caller)
-  return caller.withClient((db) => countsIn(db, { AND: [scopeOf(context), query.companyId ? { companyId: query.companyId } : {}] }))
+  const asks = besideState(asksOf(actorOf(context), REMINDER_FILTERS, query.f)) // N33
+  return caller.withClient((db) => countsIn(db, { AND: [scopeOf(context), query.companyId ? { companyId: query.companyId } : {}, barWhere(asks)] }))
 }
 
 /** GET /receivables/reminders/:id (receivables.view). */

@@ -34,7 +34,8 @@ import {
   correctionHeld,
   dayNotSelectable,
   daysCsvRows,
-  daysFilterOf,
+  DAYS_BAR,
+  daysUnder,
   entryNotSelectable,
   eventWords,
   figureOf,
@@ -46,7 +47,11 @@ import {
   holdsOf,
   inlineCodeOffered,
   isCleanDay,
-  isFiltered,
+  OVERTIME_BAR,
+  placesHidden,
+  SHEETS_BAR,
+  tileOf,
+  tileTo,
   isGateClosed,
   isLimitBlocked,
   limitsOf,
@@ -128,14 +133,35 @@ describe('the month', () => {
 })
 
 describe('which days a view asks', () => {
-  it('turns a tile into the API filter, and the code tile into a filter of its own', () => {
-    const base = { tile: null, status: null, anomaly: null, manual: false }
-    expect(daysFilterOf({ ...base, tile: 'ANOMALIES' })).toMatchObject({ status: 'NEEDS_FIX', onlyMissingCode: false })
-    expect(daysFilterOf({ ...base, tile: 'TO_APPROVE' })).toMatchObject({ status: 'OPEN' })
-    expect(daysFilterOf({ ...base, tile: 'NO_CODE' })).toMatchObject({ status: null, onlyMissingCode: true })
-    expect(daysFilterOf({ ...base, manual: true })).toMatchObject({ manual: true })
-    expect(isFiltered(base)).toBe(false)
-    expect(isFiltered({ ...base, status: 'OPEN' })).toBe(true)
+  it('N33: a tile, an older link and the bar say the same; the tiles count without the state each picks', () => {
+    const at = (text: string) => attendanceAddressOf(new URLSearchParams(text))
+    expect(DAYS_BAR.term(at('tile=ANOMALIES&anomaly=NO_BREAK'))).toBe('status:NEEDS_FIX;anomaly:NO_BREAK')
+    expect(DAYS_BAR.term(at('tile=NO_CODE'))).toBe('absence:MISSING')
+    expect(DAYS_BAR.term(at('status=APPROVED&manual=1'))).toBe('status:APPROVED;manual:yes')
+    expect(tileOf(at('f=status:OPEN;manual:yes'))).toBe('TO_APPROVE')
+    expect(tileOf(at('f=status:OPEN,NEEDS_FIX'))).toBeNull()
+    expect(tileOf(at('f=absence:MISSING;status:OPEN'))).toBeNull()
+    const pressed = tileTo(at('tile=ANOMALIES&f=manual:yes'), 'NO_CODE')
+    expect(pressed).toEqual({ tile: null, status: null, anomaly: null, manual: false, f: 'manual:yes;absence:MISSING' })
+    expect(tileTo({ ...at(''), ...pressed }, null)).toMatchObject({ f: 'manual:yes' })
+    expect(daysUnder(at('tile=TO_APPROVE&f=anomaly:NO_BREAK,LONG_DAY'))).toBe('anomaly:NO_BREAK,LONG_DAY')
+  })
+
+  it('N33: overtime opens with what waits, kept in the address; a state picked in its bar looks in every entry', () => {
+    const start = attendanceAddressOf(null)
+    expect(start.overtime).toBe('waiting')
+    const picked = { ...start, ...OVERTIME_BAR.change(start, 'class:NIGHT;state:REJECTED') }
+    expect(picked).toMatchObject({ overtime: 'all', f: '', f2: 'class:NIGHT;state:REJECTED' })
+    expect(attendanceAddressOf(new URLSearchParams(attendanceAddressText(picked)))).toEqual(picked)
+    expect(OVERTIME_BAR.counts(picked)).toBe('class:NIGHT')
+    expect({ ...picked, ...OVERTIME_BAR.change(picked, 'class:NIGHT') }).toMatchObject({ overtime: 'waiting', f2: 'class:NIGHT' })
+    expect({ ...picked, ...OVERTIME_BAR.view(picked, 'waiting') }).toMatchObject({ overtime: 'waiting', f2: 'class:NIGHT' })
+    expect(SHEETS_BAR.change(picked, 'stage:LEAD,HR')).toEqual({ f3: 'stage:LEAD,HR' })
+  })
+
+  it('N33: the bars do not ask a place the head of the page says, nor a list this person cannot read', () => {
+    expect(placesHidden({ address: { teamId: null, lineId: 'l' }, teams: [{}], lines: [{}] })).toEqual(['line'])
+    expect(placesHidden({ address: { teamId: null, lineId: null }, teams: [], lines: [{}] })).toEqual(['team'])
   })
 
   it('calls a day clean only when nothing holds it', () => {
@@ -422,12 +448,12 @@ describe('the calls', () => {
     const { calls, api } = client({ 'what-you-see': { siteId: 's', purpose: 'ATTENDANCE', open: false, level: 'GROUPS_ONLY', minimumGroupSize: 3, leadsSeeFigures: false, words: ['x'] }, '/days': { days: DAY_ROWS, nextCursor: null, today: '2026-11-02', words: ['English'] }, '/entries': { entries: [], nextCursor: null }, '/people/timesheets': { timesheets: [], nextCursor: null, canPrepare: false } })
     expect((await readSight(api, 's')).open).toBe(false)
     expect(calls[0]!.url).toContain('purpose=ATTENDANCE')
-    const page = await readDays(api, { siteId: 's', from: '2026-10-01', to: '2026-10-31', manual: true, teamId: null })
+    const page = await readDays(api, { siteId: 's', from: '2026-10-01', to: '2026-10-31', f: 'manual:yes', teamId: null })
     expect(page).not.toHaveProperty('words')
     await readEntries(api, { siteId: 's', from: '2026-10-01', to: '2026-10-31' })
     await readTimesheets(api, { siteId: 's', month: '2026-10' })
     for (const call of calls) expect(call.url).not.toMatch(/employeeId|workerId|personId/)
-    expect(calls[1]!.url).toContain('manual=true')
+    expect(calls[1]!.url).toContain('f=manual%3Ayes')
     expect(calls[1]!.url).not.toContain('teamId')
   })
 

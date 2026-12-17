@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { id, input, instant, output } from '../core/contracts'
 import { money, notMoney } from '../money/marked'
+import { filterTerm } from '../views/filters/term' // N33
 
 /**
  * The agreed prices' routes (lane owr-, S4: owr-s4-1 step 1.4, owr-s4-2), shared by the API (apps/factory-api modules/pricing) and the
@@ -103,7 +104,7 @@ export type SheetAnswer = z.output<typeof sheetAnswer>
 // ---- the office --------------------------------------------------------------------------------------------------------------
 
 /** GET /pricing/agreed?year=&partyId= — no year: each customer's sheet that holds today; no partyId: every customer reached. */
-export const officeAgreedQuery = input({ year: z.coerce.number().int().optional(), partyId: z.uuid({ error: 'Name the customer.' }).optional() })
+export const officeAgreedQuery = input({ year: z.coerce.number().int().optional(), partyId: z.uuid({ error: 'Name the customer.' }).optional(), /** N33: the filter bar's term (AGREED_PRICE_FILTERS). */ f: filterTerm() })
 export type OfficeAgreedQuery = z.output<typeof officeAgreedQuery>
 
 export const officeAgreedView = output({
@@ -192,7 +193,7 @@ export const pricesTab = z.enum(['all', 'neq', 'open', 'eq'])
 
 export const portalPricesQuery = input({ tab: pricesTab.optional(), q: z.string().max(200).optional() })
 export type PortalPricesQuery = z.output<typeof portalPricesQuery>
-export const officePricesQuery = input({ partyId: z.uuid({ error: 'Name the customer.' }).optional(), tab: pricesTab.optional(), q: z.string().max(200).optional() })
+export const officePricesQuery = input({ partyId: z.uuid({ error: 'Name the customer.' }).optional(), tab: pricesTab.optional(), q: z.string().max(200).optional(), /** N33: the filter bar's term (PRICED_ORDER_FILTERS). */ f: filterTerm() })
 export type OfficePricesQuery = z.output<typeof officePricesQuery>
 
 /** One line: the customer's own price beside the factory's (equal / not equal / not priced yet), per piece and per line. */
@@ -298,6 +299,8 @@ export const pricesView = output({
   kpis: output({ notEqual: z.number().int(), notPriced: notMoney(z.number().int()), equal: z.number().int(), ownTotal: money.price(z.string()), officialTotal: money.price(z.string()) }),
   tabs: output({ all: z.number().int(), neq: z.number().int(), open: z.number().int(), eq: z.number().int() }),
   lastChange: instant().nullable(),
+  /** N33, the office: more drafts and sent orders, or more orders, than one read holds (the newest of each are here). */
+  cut: z.boolean().optional(),
 })
 export type PricesView = z.output<typeof pricesView>
 

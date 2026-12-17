@@ -18,12 +18,16 @@ import {
 } from './api'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../lib/i18n/rights'
+// N33: the filter bars.
+import { RECEIVABLES_FILTERS, REMINDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { withAsk } from '@nexus/factory-domain/views/filters/spec'
+import { termOfAddress, valuesIn, withOlder, withoutField } from '../../../list-frame/filters/model'
 
 /**
  * Finance › Receivables & credit (SCR-151) and its statement PDF tab: the pure rules — who may see and do what (the page
  * with receivables.view; every amount with the price grain; approving with receivables.reminders.approve; e-mailing a
- * statement with receivables.statements.send), the page's address (`?bucket=&q=&asOf=&statement=&company=&currency=
- * &reminders=&reminder=`), the tiles and what each filters, the age bar of a customer, the order J / K walks, the API's
+ * statement with receivables.statements.send), the page's address (`?f=&q=&asOf=&statement=&company=&currency=
+ * &reminders=&f2=&reminder=`; N33: `f` is the customers' filter bar, `f2` the reminders'), the tiles and what each filters, the age bar of a customer, the order J / K walks, the API's
  * refusals in this page's words, the CSV of a view and the live events that change it. No fetching, no React: the
  * tests hold them. No person is named in a figure.
  */
@@ -67,10 +71,8 @@ export function receivablesCanOf(permissions: readonly string[]): ReceivablesCan
 // ---- the address ----------------------------------------------------------------------------------------------------------
 
 export interface ReceivablesAddress {
-  /** A tile pressed (the API's own `bucket`); null: every customer who owes. */
-  readonly bucket: AgeingFilter | null
-  /** One customer (from its record's Overdue tile: the API's own `partyId`). */
-  readonly party: string | null
+  /** N33: the filter bar of the customers. A tile sets its age; a link of before (`?bucket=`, `?party=`) is read into it. */
+  readonly f: string
   readonly q: string | null
   /** The day the ageing is counted on (Europe/Rome); null: today. */
   readonly asOf: string | null
@@ -80,6 +82,8 @@ export interface ReceivablesAddress {
   readonly currency: string | null
   /** The reminders shown: to approve (default), waiting, sent, closed, all. */
   readonly reminders: ReminderView
+  /** N33: the filter bar of the reminders; a state picked in it shows every reminder of that state (`all`). */
+  readonly f2: string
   /** The reminder open in its dialog. */
   readonly reminder: string | null
 }
@@ -95,31 +99,36 @@ export function addressOf(params: { get(name: string): string | null } | null): 
   }
   const q = params?.get('q')?.trim() ?? ''
   const bucket = pick('bucket', (value) => (AGEING_FILTERS as readonly string[]).includes(value)) as AgeingFilter | null
-  const reminders = (pick('reminders', (value) => (REMINDER_VIEWS as readonly string[]).includes(value)) ?? 'toApprove') as ReminderView
+  const f2 = termOfAddress(params, 'f2')
+  const reminders = valuesIn(REMINDER_FILTERS, f2, 'state').length > 0 ? 'all' : ((pick('reminders', (value) => (REMINDER_VIEWS as readonly string[]).includes(value)) ?? 'toApprove') as ReminderView)
   return {
-    bucket,
-    party: pick('party', (value) => UUID.test(value)),
+    f: withOlder(RECEIVABLES_FILTERS, termOfAddress(params), { customer: pick('party', (value) => UUID.test(value)), ageing: bucket === 'OVERDUE' ? null : bucket, overdue: bucket === 'OVERDUE' ? 'yes' : null }),
     q: q.length > 0 ? q.slice(0, 100) : null,
     asOf: pick('asOf', (value) => DAY.test(value)),
     statement: pick('statement', (value) => UUID.test(value)),
     company: pick('company', (value) => UUID.test(value)),
     currency: pick('currency', (value) => CURRENCY.test(value)),
     reminders,
+    f2,
     reminder: pick('reminder', (value) => UUID.test(value)),
   }
 }
 
-export function receivablesHref(prefix: string, address: ReceivablesAddress): string {
+/** N33: the address terms of the two sections with a container of their own: the credit limits (view, bar), the reminder stops (rows, bar). */
+export const SECTION_TERMS = ['credit', 'f3', 'stops', 'f4'] as const
+
+export function receivablesHref(prefix: string, address: ReceivablesAddress, /** N33: the address as it is, for the terms of the other sections. */ now: { get(name: string): string | null } | null = null): string {
   const query = new URLSearchParams()
-  if (address.bucket) query.set('bucket', address.bucket)
-  if (address.party) query.set('party', address.party)
+  if (address.f) query.set('f', address.f)
   if (address.q) query.set('q', address.q)
   if (address.asOf) query.set('asOf', address.asOf)
   if (address.statement) query.set('statement', address.statement)
   if (address.statement && address.company) query.set('company', address.company)
   if (address.statement && address.currency) query.set('currency', address.currency)
   if (address.reminders !== 'toApprove') query.set('reminders', address.reminders)
+  if (address.f2) query.set('f2', address.f2)
   if (address.reminder) query.set('reminder', address.reminder)
+  for (const name of SECTION_TERMS) if (now?.get(name)) query.set(name, now.get(name)!)
   const qs = query.toString()
   return `${prefix}/finance/receivables${qs ? `?${qs}` : ''}`
 }
@@ -127,10 +136,9 @@ export function receivablesHref(prefix: string, address: ReceivablesAddress): st
 /** The API's ageing query for the address: 100 customers a page (the API's own filters; Show more with its `next`). */
 export const ageingQueryOf = (address: ReceivablesAddress, companyId: string | null, cursor: number | null = null): AgeingQuery => ({
   companyId,
-  partyId: address.party,
   asOf: address.asOf,
   q: address.q,
-  bucket: address.bucket,
+  f: address.f,
   limit: 100,
   cursor,
 })
@@ -206,8 +214,25 @@ export function statementPdfAddressOf(params: { get(name: string): string | null
 export const TILE_IDS = ['OPEN', 'OVERDUE', 'D1_30', 'D31_60', 'D61_90', 'OVER_90'] as const
 export type TileId = (typeof TILE_IDS)[number]
 
-/** What a tile filters the table by: Open shows every customer who owes (no filter), the others the API's bucket. */
-export const tileFilter = (tile: TileId): AgeingFilter | null => (tile === 'OPEN' ? null : tile)
+const besideAge = (term: string): string => withoutField(withoutField(term, 'ageing'), 'overdue')
+/** N33: the tile the bar's age and overdue say (Open: neither); null: the bar asks something no tile says (two ages). */
+export function tileOf(term: string): TileId | null {
+  const ages = valuesIn(RECEIVABLES_FILTERS, term, 'ageing')
+  const overdue = valuesIn(RECEIVABLES_FILTERS, term, 'overdue')
+  if (ages.length === 0) return overdue.length === 0 ? 'OPEN' : overdue.length === 1 && overdue[0] === 'yes' ? 'OVERDUE' : null
+  return ages.length === 1 && overdue.length === 0 ? (TILE_IDS.find((tile) => tile === ages[0]) ?? null) : null
+}
+/** N33: a tile pressed: its age in the bar, in place of the one before; pressed again, or Open: every customer who owes. The other fields stay. */
+export function tileTerm(term: string, tile: TileId): string {
+  const rest = besideAge(term)
+  if (tile === 'OPEN' || tileOf(term) === tile) return rest
+  return tile === 'OVERDUE' ? withAsk(rest, 'overdue', { kind: 'choice', values: ['yes'] }) : withAsk(rest, 'ageing', { kind: 'choice', values: [tile] })
+}
+/** N33: the reminders' bar changed. Its state taken out again: the reminders the list opens with. */
+export const remindersTerm = (address: ReceivablesAddress, term: string): Partial<ReceivablesAddress> => ({
+  f2: term,
+  ...(valuesIn(REMINDER_FILTERS, address.f2, 'state').length > 0 && valuesIn(REMINDER_FILTERS, term, 'state').length === 0 ? { reminders: 'toApprove' as const } : {}),
+})
 
 /** The tile's amount (null without the price grain or before the read). */
 export function tileAmount(tile: AgeingTile | null, id: TileId): number | null {

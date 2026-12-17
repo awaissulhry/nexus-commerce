@@ -3,6 +3,7 @@ import { businessDate, id, input, instant, output, quantity, unitPrice } from '.
 import { money } from '../../money/marked'
 import { ITEM_KINDS } from '../../product/materials/rules'
 import { UOMS } from '../../product/units/units'
+import { filterTerm } from '../../views/filters/term' // N33
 import { COSTING_METHODS, DECIDED_METHODS } from '../ledger/entries'
 import { STANDARD_COST_SOURCES, STANDARD_COST_STATUSES } from './rules'
 
@@ -61,6 +62,8 @@ export const standardsQuery = input({
   kind: z.enum(['FINISHED', 'MATERIAL']).optional(),
   /** The item's code or name. */
   q: z.string().trim().min(1).max(100).optional(),
+  /** N33: the filter bar (STANDARD_COST_FILTERS). */
+  f: filterTerm(),
   cursor: id().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 })

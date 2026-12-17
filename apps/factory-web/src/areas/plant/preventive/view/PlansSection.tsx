@@ -2,24 +2,27 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { CalendarClock, ListChecks, X } from 'lucide-react'
+import { CalendarClock, ListChecks } from 'lucide-react'
 import { DueCell } from '@nexus/ui/components/DueCell/index'
 import { EmptyState } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Pill, SegmentedControl, Tag } from '@nexus/ui/primitives'
+import { Button, Pill, SegmentedControl } from '@nexus/ui/primitives'
+import { CHECK_PLAN_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../lib/i18n/provider'
+import { ListFilterBar } from '../../../../list-frame/filters/ListFilterBar'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { ScopeSiteChip } from '../../../../shell/scope/view/ScopeSiteChip'
 import type { CheckPlan } from '../api'
-import { machineText, modelText, planSelectHeld, preventiveAddressText, typeLabel, withAddress } from '../model'
+import { machineText, modelText, PLANS_BAR, planSelectHeld, preventiveAddressText, typeLabel, withAddress } from '../model'
 import type { PreventivePageActions, PreventivePageModel } from '../view-model'
 import { CheckLaw, intervalText, OutcomePill, PAGE_KEYS, SectionFailed, SectionHead, useDay, useWords } from './parts'
 
 /**
  * Plans (design sec plans): each recurring check — the check and its law, the machine, the kind (statutory; preventive
  * maintenance by time or use comes later), the interval, last done, next due (a tone and words), the outside body, the
- * owner. Active | Ended; a tile's due filter (Checks overdue, Due in 30 days) as a chip. Enter opens the Plan window;
+ * owner. Active | Ended; the filter bar (N33: a tile, Checks overdue or Due in 30 days, is its Next due). Enter opens the Plan window;
  * Move N moves the chosen checks to one day with one reason. "Show more" reads the next page.
  */
 export function PlansSection({ model, actions, onHelp }: { model: PreventivePageModel; actions?: PreventivePageActions | undefined; onHelp: () => void }) {
@@ -111,20 +114,32 @@ export function PlansSection({ model, actions, onHelp }: { model: PreventivePage
     return built
   }, [t, locale, day, ds, scope.allSites, model.prefix, model.today, model.path, address])
 
+  // Drawn by the section, above the rows, the reading and a read that failed: the bar never goes away with them.
+  const bar = listFilter(CHECK_PLAN_FILTERS, {
+    term: PLANS_BAR.term(address),
+    onTerm: (term) => actions?.onAddress?.(PLANS_BAR.change(address, term)),
+    labels: { due: t('col.nextDue') },
+    words: {},
+    hide: scope.allSites ? [] : ['site'],
+    drawn: true,
+  })
   const head = (
-    <SectionHead id="fw-pv-plans" title={t('plans.title')} note={t('plans.note')}>
-      <SegmentedControl
-        size="sm"
-        ariaLabel={t('plans.status')}
-        value={address.ended ? 'ENDED' : 'ACTIVE'}
-        onChange={(value) => actions?.onAddress?.({ ended: value === 'ENDED', due: null })}
-        options={[
-          { value: 'ACTIVE', label: t('plans.active') },
-          { value: 'ENDED', label: t('plans.ended') },
-        ]}
-      />
-      <ScopeSiteChip model={scope} />
-    </SectionHead>
+    <>
+      <SectionHead id="fw-pv-plans" title={t('plans.title')} note={t('plans.note')}>
+        <SegmentedControl
+          size="sm"
+          ariaLabel={t('plans.status')}
+          value={address.ended ? 'ENDED' : 'ACTIVE'}
+          onChange={(value) => actions?.onAddress?.({ ended: value === 'ENDED' })}
+          options={[
+            { value: 'ACTIVE', label: t('plans.active') },
+            { value: 'ENDED', label: t('plans.ended') },
+          ]}
+        />
+        <ScopeSiteChip model={scope} />
+      </SectionHead>
+      <ListFilterBar filter={bar} />
+    </>
   )
 
   if (model.plans.status === 'error') {
@@ -135,15 +150,6 @@ export function PlansSection({ model, actions, onHelp }: { model: PreventivePage
       </>
     )
   }
-
-  const tools = address.due ? (
-    <span className="fw-pv-tools">
-      <Tag tone={address.due === 'OVERDUE' ? 'danger' : 'warning'}>{t(`tile.${address.due}.label`)}</Tag>
-      <Button size="sm" variant="quiet" onClick={() => actions?.onAddress?.({ due: null })}>
-        <X size={13} aria-hidden /> {t('list.clearTile')}
-      </Button>
-    </span>
-  ) : null
 
   return (
     <>
@@ -156,7 +162,7 @@ export function PlansSection({ model, actions, onHelp }: { model: PreventivePage
         rowId={(row) => row.id}
         columns={columns}
         count={rows ? t(paged?.next ? 'plans.countMore' : 'plans.count', { count: rows.length }) : '—'}
-        tools={tools}
+        filter={bar}
         selection={
           can.manage
             ? {
@@ -176,11 +182,11 @@ export function PlansSection({ model, actions, onHelp }: { model: PreventivePage
         onHelp={onHelp}
         onOpen={(row) => actions?.onAddress?.({ plan: row.id, result: null })}
         state={
-          rows && rows.length === 0 ? (
+          rows && rows.length === 0 && !bar.term ? (
             <EmptyState
               icon={<ListChecks size={22} aria-hidden />}
-              title={t(address.due ? 'plans.noneFilteredTitle' : address.ended ? 'plans.noneEndedTitle' : 'plans.noneTitle')}
-              description={t(address.due ? 'plans.noneFiltered' : address.ended ? 'plans.noneEnded' : 'plans.none')}
+              title={t(address.ended ? 'plans.noneEndedTitle' : 'plans.noneTitle')}
+              description={t(address.ended ? 'plans.noneEnded' : 'plans.none')}
             />
           ) : undefined
         }

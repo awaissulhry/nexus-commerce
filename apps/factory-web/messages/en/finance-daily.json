@@ -292,21 +292,9 @@
         "body": "Refunds come from credit notes and from customers’ credit balances.",
         "title": "No refunds yet"
       },
-      "closed": {
-        "body": "A refund cancelled while due, or voided once made by mistake, shows here.",
-        "title": "Nothing cancelled or voided"
-      },
-      "due": {
-        "body": "Refunds recorded to make by a day show here.",
-        "title": "No refund due"
-      },
       "open": {
         "body": "No credit note gives back money already paid, and no refund is due.",
         "title": "Nothing to refund"
-      },
-      "paid": {
-        "body": "Refunds made show here with their bank reference.",
-        "title": "No refund made yet"
       }
     },
     "failed": "Couldn’t load the refunds",
@@ -352,10 +340,7 @@
     "rowMenu": "Refund actions",
     "rows": {
       "all": "All refunds",
-      "closed": "Cancelled or voided",
-      "due": "Due",
-      "open": "To make now",
-      "paid": "Made"
+      "open": "To make now"
     },
     "rowsLabel": "Which refunds",
     "state": {
@@ -367,7 +352,11 @@
     },
     "tile": "Refunds to make",
     "tileHint": "Due: {due} · credit notes to refund: {notes}",
-    "title": "Refunds"
+    "title": "Refunds",
+    "source": {
+      "CREDIT_NOTE": "A credit note",
+      "PAYMENT": "Money paid too much"
+    }
   },
   "returnCredit": {
     "after": "After the issue, a credit note that gives back money already paid shows under Payments › Refunds to make.",

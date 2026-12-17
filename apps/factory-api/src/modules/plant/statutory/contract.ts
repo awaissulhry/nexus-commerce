@@ -1,3 +1,4 @@
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { DOCUMENT_LANGUAGES } from '@nexus/factory-domain/documents/model'
@@ -128,6 +129,8 @@ export const listPlansContract = defineContract({
     /** Default ACTIVE. */
     status: z.enum(CHECK_PLAN_STATUSES).optional(),
     due: z.enum(['OVERDUE', 'DUE_SOON']).optional(),
+    /** N33: the filter bar. */
+    f: filterTerm(),
     cursor: z.string().max(60).optional(),
     limit,
   }),
@@ -216,6 +219,8 @@ export const listResultsContract = defineContract({
     to: businessDate().optional(),
     inForce: flag().optional(),
     reportMissing: flag().optional(),
+    /** N33: the filter bar. */
+    f: filterTerm(),
     cursor: z.string().max(60).optional(),
     limit,
   }),
@@ -286,7 +291,8 @@ export const planRecordContract = defineContract({
 // ---- the page's reads ---------------------------------------------------------------------------------------------------------------
 
 export const countsContract = defineContract({
-  querystring: input({ siteId: id().optional() }),
+  // N33: the plans' tiles under the plans' bar (`f`), Reports missing under the register's (`f2`).
+  querystring: input({ siteId: id().optional(), f: filterTerm(), f2: filterTerm() }),
   response: { 200: output({ tiles: output({ OVERDUE: z.number().int(), DUE_SOON: z.number().int(), REPORTS_MISSING: z.number().int() }), today: businessDate() }) },
 })
 

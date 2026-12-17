@@ -46,7 +46,7 @@ const ROWS: SelfInvoice[] = [
   row(4, { kind: 'TD17', status: 'ISSUED', deadlineState: { state: 'DONE', daysLeft: 0 }, invoice: { id: uid('8181', 62), docType: 'TD17', status: 'DELIVERED', number: 'AF-2026-0003', issueDate: '2026-11-08' }, can: { draft: false, cancel: false, issue: false } }),
 ]
 
-const LIST: SelfInvoices = { companyId: DEMO.id, selfInvoices: ROWS, selfInvoicesOn: false }
+const LIST: SelfInvoices = { companyId: DEMO.id, selfInvoices: ROWS, cut: false, selfInvoicesOn: false }
 
 const CANDIDATES: SelfInvoiceCandidate[] = [
   { supplierInvoiceId: uid('5858', 9), partyId: uid('6767', 9), supplier: { code: 'SUP-9', legalName: 'Lederwerk Demo GmbH', country: 'DE' }, number: 'R-2026-0977', issueDate: '2026-11-10', receivedOn: '2026-11-11', currency: 'EUR', suggestion: { kind: 'TD18' }, deadline: '2026-12-15', deadlineState: { state: 'OPEN', daysLeft: 31 } },

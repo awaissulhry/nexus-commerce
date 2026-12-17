@@ -68,8 +68,3 @@ export function floorTileOf(tiles: { readonly belowFloor?: number | null } | nul
   if (typeof count !== 'number') return { value: '—', hintKey: 'tile.unknown', active }
   return { value: String(count), hintKey: active ? 'tile.active' : count === 0 ? 'tile.none' : 'tile.hint', active }
 }
-
-/** The address's `floor` part: only the orders below it, or every order. */
-export const FLOOR_FILTERS = ['below'] as const
-export type FloorFilter = (typeof FLOOR_FILTERS)[number]
-export const floorFilterOf = (value: string | null | undefined): FloorFilter | null => (value === 'below' ? 'below' : null)

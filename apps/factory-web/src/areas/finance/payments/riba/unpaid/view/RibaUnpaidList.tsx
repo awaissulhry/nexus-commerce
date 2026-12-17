@@ -13,6 +13,10 @@ import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../../record-panels/i18n'
 import { dayInstant, money } from '../../../../_shared/model'
 import type { RibaUnpaidItem } from '../../api'
+// N33: the filter bar.
+import { RIBA_UNPAID_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import type { FilterChoice } from '../../../../../../list-frame/filters/host'
+import { listFilter } from '../../../../../../list-frame/filters/model'
 import { PAY_DEPTH, PAY_DEPTH_NAMESPACES } from '../../depth'
 
 export interface RibaUnpaidListModel {
@@ -20,11 +24,15 @@ export interface RibaUnpaidListModel {
   price: boolean
   items: RibaUnpaidItem[] | null
   problem: string | null
+  /** N33: the filter bar's term, and the customers of every row (the list is read whole). */
+  filter?: string
+  customers?: readonly FilterChoice[] | null
   /** Design cases: the starting selection. */
   selected?: string[]
 }
 
 export interface RibaUnpaidListActions {
+  onFilter?: (term: string) => void
   onRetry?: () => void
   onExport?: (ids: string[]) => void
   /** Enter on a row: its invoice. */
@@ -103,7 +111,7 @@ function List({ model, actions, tools, keys, onHelp }: { model: RibaUnpaidListMo
   const picked = (items ?? []).filter((row) => selected.includes(row.itemId))
   const state = model.problem ? (
     <EmptyState title={p('ribaUnpaid.failed')} description={t(model.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : items && items.length === 0 ? (
+  ) : items && items.length === 0 && !model.filter /* N33: the frame says that no row has these filters */ ? (
     <EmptyState title={p('ribaUnpaid.empty.title')} description={p('ribaUnpaid.empty.body')} />
   ) : undefined
   return (
@@ -115,6 +123,7 @@ function List({ model, actions, tools, keys, onHelp }: { model: RibaUnpaidListMo
         columns={columns}
         count={items ? p('ribaUnpaid.count', { count: items.length }) : '—'}
         tools={tools}
+        filter={listFilter(RIBA_UNPAID_FILTERS, { term: model.filter ?? '', onTerm: (term) => actions?.onFilter?.(term), words: {}, labels: { back: p('ribaUnpaid.col.back') }, own: { customer: model.customers ?? null } })}
         listKey="finance.payments.riba-unpaid"
         selection={{
           selected,

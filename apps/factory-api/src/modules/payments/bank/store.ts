@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
-import { can, EVERY_PARTY_WORDS, reachesEveryParty, type Permission } from '@nexus/factory-domain/core/permissions'
+import { can, EVERY_PARTY_WORDS, reachesEveryParty, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { PAYMENTS_BANK_VIEW } from '@nexus/factory-domain/payments/bank/permissions'
@@ -27,6 +27,15 @@ export function bankAccess(caller: CommandCaller, companyId: string, permission:
   if (!reachesEveryParty(actorOf(context), permission, { companyId })) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
   return context
 }
+
+/** N33: the filter bar's choices: the same door for a person who names no company (every party, somewhere), and the companies whose bank they see whole. */
+export function bankDoor(caller: CommandCaller): OfficeContext {
+  const context = officeContextOf(caller)
+  if (!reachesEveryParty(actorOf(context), PAYMENTS_BANK_VIEW, {})) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
+  return context
+}
+export const bankWall = (actor: Actor): Prisma.BankLineWhereInput & Prisma.BankAccountWhereInput =>
+  scopeWhere({ ...actor, grants: actor.grants.filter((grant) => grant.parties === 'all') }, PAYMENTS_BANK_VIEW, { company: 'companyId' }) as Prisma.BankLineWhereInput & Prisma.BankAccountWhereInput
 
 const day = (value: Date | null): string | null => (value ? value.toISOString().slice(0, 10) : null)
 

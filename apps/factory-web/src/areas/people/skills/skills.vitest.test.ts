@@ -26,13 +26,11 @@ import {
   levelChange,
   levelOfKey,
   matrixColumns,
-  placesOf,
   tileValue,
   trainingOf,
   printAddress,
   printIdsOf,
   reasonHeld,
-  rowsShown,
   signOffHeld,
   skillRefusalOf,
   skillsAddressOf,
@@ -62,7 +60,7 @@ describe('skills: who may do what', () => {
 describe('skills: the address', () => {
   it('a state goes in the address and back, defaults left out, other terms kept', () => {
     const address = skillsAddressOf(new URLSearchParams('tile=TRAINEES&show=MACHINES&sort=NAME&line=l1&team=t1&q=Rossi'))
-    expect(address).toEqual({ tile: 'TRAINEES', show: 'MACHINES', sort: 'NAME', lineId: 'l1', teamId: 't1', q: 'Rossi' })
+    expect(address).toEqual({ tile: 'TRAINEES', show: 'MACHINES', sort: 'NAME', lineId: 'l1', teamId: 't1', q: 'Rossi', f: '' })
     expect(skillsAddressOf(new URLSearchParams(skillsAddressText(address).slice(1)))).toEqual(address)
     expect(skillsAddressText(skillsAddressOf(null))).toBe('')
     expect(skillsAddressText(skillsAddressOf(null), new URLSearchParams('mode=cards'))).toBe('?mode=cards')
@@ -101,11 +99,7 @@ describe('skills: the matrix', () => {
     expect(trainingOf({ ...ROWS[1]!, trainings: null }, MATRIX.courses[1]!.id)).toBeNull()
   })
 
-  it('line and team narrow by what each row shows', () => {
-    const { lines, teams } = placesOf(ROWS)
-    expect(lines).toHaveLength(2)
-    expect(teams).toHaveLength(2)
-    expect(rowsShown(ROWS, { lineId: lines[1]!.id, teamId: null }).map((row) => row.name)).toEqual(['Sara Demo', 'Davide Modello'])
+  it('a row says its place', () => {
     expect(groupOf(ROWS[0]!)).toBe('L-A › A1')
   })
 

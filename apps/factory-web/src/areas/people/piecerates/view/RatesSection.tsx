@@ -6,9 +6,11 @@ import { Banner, EmptyState } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, SegmentedControl } from '@nexus/ui/primitives'
 import { useLocale } from '../../../../lib/i18n/provider'
+import { RATE_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
 import { ListFrame } from '../../../../list-frame/ListFrame'
+import { listFilter } from '../../../../list-frame/filters/model'
 import type { RateRow } from '../api'
-import { byStyle, confirmHeld, dayText, minutesText, rateText, rowsOfTile, STATE_TONE, versionsOfRows } from '../model'
+import { byStyle, confirmHeld, dayText, minutesText, rateText, RATES_BAR, STATE_TONE, versionsOfRows } from '../model'
 import type { PieceActions, PieceModel } from '../view-model'
 import { Figure, said, Section, usePieceWords, type PieceWords } from './parts'
 
@@ -41,7 +43,14 @@ export function RatesSection({ model, actions }: { model: PieceModel; actions?: 
   })
   const page = model.rates?.status === 'ready' ? model.rates.value : null
   const payShown = page?.payShown ?? can.pay
-  const rows = useMemo<Row[]>(() => (page ? byStyle(rowsOfTile(page.rows, model.address.tile, model.today)) : []), [page, model.address.tile, model.today])
+  const rows = useMemo<Row[]>(() => (page ? byStyle(page.rows) : []), [page])
+  // N33: the list's filter bar. No pay figure is a filter.
+  const bar = listFilter(RATE_FILTERS, {
+    term: RATES_BAR.term(model.address),
+    onTerm: (term) => actions?.onAddress(RATES_BAR.change(model.address, term)),
+    words: { status: (value) => t(`state.${value}`) },
+    labels: { product: t('rates.style'), operation: t('rates.operation'), effective: t('rates.effective') },
+  })
   const hidden = t('rates.hidden')
   const columns = useMemo<ColDef<Row>[]>(() => {
     const open = (row: Row) => actions?.onOpenVersion(row.version.id)
@@ -123,8 +132,10 @@ export function RatesSection({ model, actions }: { model: PieceModel; actions?: 
           </Button>
         }
       />
-    ) : page && page.rows.length === 0 ? (
-      model.address.q ? (
+    ) : page && page.rows.length === 0 && bar.term ? undefined : page && page.rows.length === 0 ? (
+      model.address.tile ? (
+        <EmptyState title={t('rates.noMatch')} description={t('rates.tileEmpty')} />
+      ) : model.address.q ? (
         <EmptyState title={t('rates.noMatch')} description={t('rates.noMatchBody')} />
       ) : (
         <EmptyState
@@ -144,8 +155,6 @@ export function RatesSection({ model, actions }: { model: PieceModel; actions?: 
           }
         />
       )
-    ) : page && rows.length === 0 ? (
-      <EmptyState title={t('rates.noMatch')} description={t('rates.tileEmpty')} />
     ) : undefined
 
   return (
@@ -165,6 +174,7 @@ export function RatesSection({ model, actions }: { model: PieceModel; actions?: 
       {page && !page.complete && <Banner tone="warning" title={t('rates.cut')} />}
       <ListFrame<Row>
         listKey="people.piecerates"
+        filter={bar}
         label={t('rates.title')}
         rows={model.rates?.status === 'loading' ? null : rows}
         rowId={(row) => row.rate.id}

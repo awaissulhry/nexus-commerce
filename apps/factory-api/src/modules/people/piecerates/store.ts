@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
+import { can, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { PEOPLE_PIECERATES_MANAGE, PEOPLE_PIECERATES_VIEW } from '@nexus/factory-domain/people/piecerates/permissions'
@@ -13,19 +13,24 @@ import {
   editRefusal,
   inForceOn,
   inForcePlan,
+  inRateTile,
   publishRefusal,
   readByOf,
   trialTiles,
   versionStateOf,
   type ChangeReason,
   type RateBasis,
+  type RateTile,
   type VersionRefusal,
   type VersionRow,
   type VersionStatus,
 } from '@nexus/factory-domain/people/piecerates/rates'
+import { RATE_FILTERS, RATE_VALUES, type RateFacts } from '@nexus/factory-domain/views/filters/lists/people'
+import { rowTest } from '@nexus/factory-domain/views/filters/spec'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { asksOf } from '../../../platform/list-filters/where'
 import { officeOf, seesPay } from './access'
 import type { VersionDetail } from './contract'
 import { missingBySite } from './switch'
@@ -407,7 +412,9 @@ export async function tableDetailOf(db: Db, context: OfficeContext, tableId: str
 // ---- routes ---------------------------------------------------------------------------------------------------------
 
 // fix-pr-8 (the brand wall): a table of another customer's private-label style is that customer's.
-const tableScope = (context: OfficeContext) => ({ AND: [scopeWhere(actorOf(context), PEOPLE_PIECERATES_VIEW, { company: 'companyId', site: 'siteId' }), optionalStyleWall(actorOf(context), PEOPLE_PIECERATES_VIEW)] }) as Prisma.PieceRateTableWhereInput
+const tableScope = (context: OfficeContext) => tableWall(actorOf(context))
+/** The tables this person sees (N33: the choices of the rates' filter bar stand behind it too). */
+export const tableWall = (actor: Actor) => ({ AND: [scopeWhere(actor, PEOPLE_PIECERATES_VIEW, { company: 'companyId', site: 'siteId' }), optionalStyleWall(actor, PEOPLE_PIECERATES_VIEW)] }) as Prisma.PieceRateTableWhereInput
 
 /** people.piecerates.view: each site in reach with its switch and the tiles (provisional trials ending, unread, drafts). */
 export async function overview(caller: CommandCaller, query: { companyId?: string | undefined; siteId?: string | undefined }) {
@@ -459,7 +466,7 @@ export async function overview(caller: CommandCaller, query: { companyId?: strin
 /** people.piecerates.view: the rate table of a site, one row per rate of the versions shown (grouped by style on screen). */
 export async function rates(
   caller: CommandCaller,
-  query: { siteId: string; tableId?: string | undefined; styleId?: string | undefined; view?: 'CURRENT' | 'ALL' | undefined; state?: string | undefined; q?: string | undefined; limit?: number | undefined },
+  query: { siteId: string; tableId?: string | undefined; styleId?: string | undefined; view?: 'CURRENT' | 'ALL' | undefined; state?: string | undefined; tile?: RateTile | undefined; f?: string | undefined; q?: string | undefined; limit?: number | undefined },
 ) {
   const { context, site } = await siteOf(caller, query.siteId, PEOPLE_PIECERATES_VIEW)
   const today = todayOf(serverClock.now())
@@ -487,6 +494,7 @@ export async function rates(
       entries.map((row) => row.operationId),
     )
     const needle = query.q?.trim().toLowerCase() ?? ''
+    const asked = rowTest<typeof RATE_FILTERS, RateFacts>(RATE_FILTERS, asksOf(actorOf(context), RATE_FILTERS, query.f), RATE_VALUES, today)
     const versionById = new Map(versions.map((row) => [row.id, row]))
     const rows = []
     for (const entry of entries) {
@@ -494,7 +502,8 @@ export async function rates(
       const table = views.get(version.tableId)!
       const operation = operations.get(entry.operationId)
       if (needle !== '' && ![operation?.code, operation?.name, table.code, table.name, table.style?.code, table.style?.name].some((value) => value?.toLowerCase().includes(needle))) continue
-      rows.push({ table: { id: table.id, code: table.code, name: table.name, currency: table.currency }, style: table.style, line: table.line, rate: rateViewOf(entry, operation), version: summaries.get(version.id)! })
+      const row = { table: { id: table.id, code: table.code, name: table.name, currency: table.currency }, style: table.style, line: table.line, rate: rateViewOf(entry, operation), version: summaries.get(version.id)! }
+      if (asked(row) && (!query.tile || inRateTile(query.tile, row.version, today))) rows.push(row)
     }
     rows.sort((a, b) => (a.style?.code ?? '').localeCompare(b.style?.code ?? '') || a.table.code.localeCompare(b.table.code) || a.rate.operation.code.localeCompare(b.rate.operation.code) || b.version.versionNo - a.version.versionNo)
     return { today, payShown: seesPay(context), rows: rows.slice(0, limit), complete: rows.length <= limit }

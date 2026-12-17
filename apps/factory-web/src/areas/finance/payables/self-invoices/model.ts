@@ -4,7 +4,7 @@ import type { DeadlineState, SelfInvoice, SelfInvoiceCandidate, SelfInvoiceKind,
 /**
  * Self-invoices, pure (B-W2b-417; design finance.payables sec:selfinv "Purchase, kind (TD17 services from abroad · TD18
  * goods from the EU · TD19 goods already in Italy), deadline, status", "Create from the supplier invoice"): who may do what,
- * the rows (to do, issued, cancelled, all), the deadline in words, what holds each verb and the bulk "Make drafts", and
+ * the rows (to do, all; N33: the states are in the filter bar), the deadline in words, what holds each verb and the bulk "Make drafts", and
  * the refusals' codes (`finance-invoices-depth`).
  */
 
@@ -26,9 +26,10 @@ export const selfInvoiceAbilitiesOf = (permissions: readonly string[]): SelfInvo
   return { view: held.has('invoices.view'), payables: held.has('payables.view'), manage: held.has('invoices.manage'), cost: held.has('money.cost'), issue: held.has('invoices.issue') }
 }
 
-export const SELF_ROWS = ['open', 'issued', 'cancelled', 'all'] as const
+/** N33: the rows the list opens with, and every one; issued and cancelled are in the filter bar. */
+export const SELF_ROWS = ['open', 'all'] as const
 export type SelfRows = (typeof SELF_ROWS)[number]
-export const statusOfRows = (rows: SelfRows): SelfInvoiceStatus | null => (rows === 'open' ? 'PENDING' : rows === 'issued' ? 'ISSUED' : rows === 'cancelled' ? 'CANCELLED' : null)
+export const statusOfRows = (rows: SelfRows): SelfInvoiceStatus | null => (rows === 'open' ? 'PENDING' : null)
 
 export const DEADLINE_TONE: Record<DeadlineState, Tone> = { OPEN: 'neutral', DUE_SOON: 'warning', LATE: 'danger', DONE: 'success' }
 export const STATUS_TONE: Record<SelfInvoiceStatus, Tone> = { PENDING: 'warning', ISSUED: 'success', CANCELLED: 'neutral' }

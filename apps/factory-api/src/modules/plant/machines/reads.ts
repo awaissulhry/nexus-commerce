@@ -8,6 +8,7 @@ import { dateOf, dayOf, dueStateOf } from '@nexus/factory-domain/plant/statutory
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { officeOf, scopeOf, type PlantContext } from '../access'
+import { machineBar, machineSearch } from './bar'
 import { classBrief, locksOf, machineViews, MACHINE_COLUMNS, wordsOf, type MachineRow, type Reader } from '../store'
 
 /**
@@ -54,16 +55,17 @@ async function overdueOf(db: DepthReader, where: Prisma.MachineWhereInput, today
   return rows.map((row) => row.machineId)
 }
 
-export async function machineDepth(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly ids?: readonly string[] | undefined }) {
+export async function machineDepth(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly ids?: readonly string[] | undefined; readonly q?: string | undefined; readonly f?: string | undefined }) {
   const context = officeOf(caller)
   const today = businessDate(serverClock.now())
   return caller.withClient(async (client) => {
     const db = client as unknown as DepthReader
-    const where = inUse(context, query.siteId)
-    const machines = await db.machine.findMany({ where, select: { id: true } })
+    // N33: the tiles count under the search and the bar, each without the field it sets itself.
+    const under = async (without: 'nextCheck' | 'ce'): Promise<Prisma.MachineWhereInput> => ({ AND: [inUse(context, query.siteId), machineSearch(query.q), await machineBar(client, context, query.f, without)] })
+    const machines = await db.machine.findMany({ where: await under('ce'), select: { id: true } })
     const all = machines.map((row) => row.id)
     const withCe = all.length === 0 ? new Set<string>() : (await documentsOf(db, all)).ce
-    const overdue = await overdueOf(db, where, today)
+    const overdue = await overdueOf(db, await under('nextCheck'), today)
     const named = query.ids && query.ids.length > 0 ? (await db.machine.findMany({ where: { AND: [scopeOf(context, PLANT_VIEW) as Prisma.MachineWhereInput, { id: { in: [...query.ids] } }] }, select: { id: true } })).map((row) => row.id) : []
     const docs = await documentsOf(db, named)
     const plans = named.length === 0 ? [] : await db.machineCheckPlan.findMany({

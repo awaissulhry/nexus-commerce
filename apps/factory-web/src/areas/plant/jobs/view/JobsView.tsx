@@ -6,7 +6,10 @@ import { AlertCircle, Check, Download, Kanban, List, MoreHorizontal, Plus, UserP
 import { EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
 import { BoardView, type BoardCard, type BoardLane } from '@nexus/ui/grid/views/board/index'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, SegmentedControl, Select, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, Input, SegmentedControl, Select, Spinner } from '@nexus/ui/primitives'
+import { REPAIR_JOB_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
+import { ListFilterBar, NoRowsWithFilters } from '../../../../list-frame/filters/ListFilterBar'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
@@ -14,7 +17,7 @@ import { INTL_LOCALE } from '../../../../lib/i18n/locales'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { useBoardViewWords } from '../../../_shared/board-view/words'
 import { PRIORITIES, type MaintenanceJob } from '../../_shared/api'
-import { ageWords, assigneeValue, assigneeWords, BOARD_LANES, dueWords, instantOf, JOB_TONE, JOB_VIEWS, labelOf, laneHeld, localOf, moveToLane, type JobsAddress } from '../../_shared/model'
+import { ageWords, assigneeValue, assigneeWords, BOARD_LANES, dueWords, instantOf, JOB_TONE, JOB_VIEWS, JOBS_BAR, labelOf, laneHeld, localOf, moveToLane, type JobsAddress } from '../../_shared/model'
 import { JobPill, KeysModal, LiveLine, MachinePill, NoPlantAccess, NoticeBanner, PlantMessages, PriorityTag, say, useWords } from '../../_shared/parts'
 import type { CellState, JobsListActions, JobsListModel } from '../view-model'
 import { JobDialogs } from './JobDialogs'
@@ -229,7 +232,16 @@ function Jobs({ model, actions }: { model: JobsListModel; actions?: JobsListActi
   const picked = items.filter((row) => selected.includes(row.id))
   const pickedOpen = picked.filter((row) => row.open)
   const pickedSites = new Set(pickedOpen.map((row) => row.siteId))
-  const filtered = model.address.view !== 'open' || model.address.siteId !== null || model.address.machineId !== null
+  const filtered = model.address.view !== 'open'
+  // N33: one bar over the list and the board (it stays when the one takes the other's place). "No rows with these filters" is the frame's.
+  const bar = listFilter(REPAIR_JOB_FILTERS, {
+    term: JOBS_BAR.term(model.address),
+    onTerm: (term) => actions?.onAddress?.(JOBS_BAR.change(model.address, term)),
+    labels: { status: t('col.state') },
+    words: { status: (value) => t(`jobStatus.${value}`), priority: (value) => t(`priority.${value}`), kind: (value) => t(`jobType.${value}`) },
+    hide: model.sites.length > 1 ? [] : ['site'],
+    drawn: true,
+  })
   const ownKeys: ListKey[] = [
     { keys: ['c'], does: t('keys.newJob') },
     { keys: ['b'], does: t('keys.board') },
@@ -242,7 +254,7 @@ function Jobs({ model, actions }: { model: JobsListModel; actions?: JobsListActi
 
   const state = model.rows.problem ? (
     <EmptyState title={t('jobs.failed')} description={t(model.rows.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : model.rows.items && model.rows.items.length === 0 ? (
+  ) : model.rows.items && model.rows.items.length === 0 && (filtered || !bar.term) ? (
     filtered ? (
       <EmptyState
         title={t('jobs.noMatch')}
@@ -250,11 +262,7 @@ function Jobs({ model, actions }: { model: JobsListModel; actions?: JobsListActi
         action={
           <Button
             size="sm"
-            onClick={() => {
-              actions?.onView?.('open')
-              actions?.onSite?.(null)
-              actions?.onMachine?.(null)
-            }}
+            onClick={() => actions?.onAddress?.({ view: 'open', siteId: null, machineId: null, f: '' })}
           >
             {t('common.clearFilters')}
           </Button>
@@ -266,33 +274,13 @@ function Jobs({ model, actions }: { model: JobsListModel; actions?: JobsListActi
   ) : undefined
 
   const tools = (
-    <>
-      <Select size="sm" aria-label={t('list.rowsLabel')} value={model.address.view} onChange={(event) => actions?.onView?.(event.target.value as JobsAddress['view'])}>
-        {JOB_VIEWS.map((view) => (
-          <option key={view} value={view}>
-            {t(`jobView.${view}`)}
-          </option>
-        ))}
-      </Select>
-      {model.sites.length > 1 && (
-        <Select size="sm" aria-label={t('common.site')} value={model.address.siteId ?? ''} onChange={(event) => actions?.onSite?.(event.target.value || null)}>
-          <option value="">{t('common.allSites')}</option>
-          {model.sites.map((site) => (
-            <option key={site.id} value={site.id}>
-              {`${site.code} · ${site.name}`}
-            </option>
-          ))}
-        </Select>
-      )}
-      {model.address.machineId && (
-        <Tag tone="info">
-          {t('jobs.thisMachine', { machine: model.machine?.assetNumber ?? '…' })}{' '}
-          <Button size="sm" variant="quiet" aria-label={t('jobs.clearMachine')} onClick={() => actions?.onMachine?.(null)}>
-            ×
-          </Button>
-        </Tag>
-      )}
-    </>
+    <Select size="sm" aria-label={t('list.rowsLabel')} value={model.address.view} onChange={(event) => actions?.onView?.(event.target.value as JobsAddress['view'])}>
+      {JOB_VIEWS.map((view) => (
+        <option key={view} value={view}>
+          {t(`jobView.${view}`)}
+        </option>
+      ))}
+    </Select>
   )
 
   const lanes: BoardLane[] = BOARD_LANES.map((lane) => ({ id: lane, label: t(`jobStatus.${lane}`), tone: JOB_TONE[lane] }))
@@ -350,10 +338,11 @@ function Jobs({ model, actions }: { model: JobsListModel; actions?: JobsListActi
         }))}
       />
 
+      <ListFilterBar filter={bar} />
       {model.address.mode === 'board' ? (
         <div className="fw-pl-stack tight">
           <span className="fw-pl-row">{tools}</span>
-          {state ?? (
+          {state ?? (bar.term && items.length === 0 && model.rows.items ? <NoRowsWithFilters filter={bar} /> : null) ?? (
             <BoardView
               label={t('jobs.boardLabel')}
               lanes={lanes}
@@ -393,6 +382,7 @@ function Jobs({ model, actions }: { model: JobsListModel; actions?: JobsListActi
           columns={columns}
           count={model.rows.items ? t(model.rows.more ? 'list.countMore' : 'list.count', { count: model.rows.items.length }) : '—'}
           tools={tools}
+          filter={bar}
           selection={{
             selected,
             onChange: setSelected,

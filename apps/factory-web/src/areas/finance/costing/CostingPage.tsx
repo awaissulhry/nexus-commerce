@@ -7,8 +7,8 @@ import { useLocale } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { listSites } from '../../_shared/buying/api'
 import { downloadText, useCoalesced, useLive } from '../_shared/hooks'
-import { getLedger, getMethod, getStandards, getWorkOrderCost, getWorkOrderCosts, reverseEntry, type CostEntryKind, type CostTiles, type LedgerEntry, type MethodView, type StandardCost, type WorkOrderCostRow } from './api'
-import { addressOf, closedIn, costingCanOf, costingHref, liveTouches, periodOf, readProblem, recentMonths, romeToday, rowsQuery, workOrdersCsv, type CostingAddress } from './model'
+import { getLedger, getMethod, getStandards, getWorkOrderCost, getWorkOrderCosts, reverseEntry, type CostTiles, type LedgerEntry, type MethodView, type StandardCost, type WorkOrderCostRow, type WorkOrderCosts } from './api'
+import { addressOf, costingCanOf, costingHref, liveTouches, periodOf, readProblem, recentMonths, romeToday, rowsQuery, workOrdersCsv, type CostingAddress, type CsvWords } from './model'
 import { CostingView, type CostingModel, type CostingPart, type ListPart } from './view/CostingView'
 import type { DetailState, ReverseState } from './view/CostDialogs'
 // B-W2b-424: Purchase price variance (sec:ppv) and the closed status's live update (page.live "finance.cost.closed → Status").
@@ -29,7 +29,7 @@ type Paged<T> = ListPart<T> & { readonly cursor: string | null }
 const EMPTY = { rows: null, more: false, problem: null, slow: false, cursor: null } as const
 
 /**
- * `/w/<company>/finance/costing` (SCR-154): reads the work orders with standard vs actual and the tiles (`?rows=&q=&site=`),
+ * `/w/<company>/finance/costing` (SCR-154): reads the work orders with standard vs actual and the tiles (`?f=&q=&site=`),
  * the frozen standards in force at the period's end, the cost ledger of the period (`?month=`, else this month), the
  * company's costing method, and the company's sites for the scope; counts the live cost events behind "N updates · Show";
  * opens a work order's cost (`?open=`, J / K over the list); reverses a ledger entry with its reason (one Idempotency-Key
@@ -53,7 +53,6 @@ export function CostingPage() {
   const [workOrders, setWorkOrders] = useState<Paged<WorkOrderCostRow> & { tiles: CostTiles | null }>({ ...EMPTY, tiles: null })
   const [standards, setStandards] = useState<Paged<StandardCost>>(EMPTY)
   const [ledger, setLedger] = useState<Paged<LedgerEntry>>(EMPTY)
-  const [ledgerKind, setLedgerKind] = useState<CostEntryKind | null>(null)
   const [method, setMethod] = useState<MethodView | null>(null)
   const [sites, setSites] = useState<Array<{ id: string; code: string }>>([])
   const [readAt, setReadAt] = useState<number | null>(null)
@@ -65,34 +64,37 @@ export function CostingPage() {
   asked.current = address
   const attempt = useRef<string | null>(null)
 
-  const keep = (rows: readonly WorkOrderCostRow[], target: CostingAddress) => (target.rows === 'closed' ? rows.filter((row) => closedIn(row, period)) : rows)
+  // N33: an answer of filters that no longer stand is dropped, per list.
+  const readId = useRef({ workOrders: 0, standards: 0, ledger: 0 })
 
   const readWorkOrders = useCallback(async () => {
     if (!can.view) return
     const target = asked.current
+    const id = ++readId.current.workOrders
     const slow = setTimeout(() => setWorkOrders((current) => (current.rows || current.problem ? current : { ...current, slow: true })), SLOW_MS)
     try {
-      // B-W2b-GB02 (G053): "Closed in <month>" asks the API for the period's closes.
-      const page = await getWorkOrderCosts(api, rowsQuery(target, companyId, null, period))
-      if (asked.current !== target) return
-      setWorkOrders({ rows: keep(page.rows, target), more: page.nextCursor !== null, problem: null, slow: false, cursor: page.nextCursor, tiles: page.tiles })
+      const page = await getWorkOrderCosts(api, rowsQuery(target, companyId))
+      if (id !== readId.current.workOrders) return
+      setWorkOrders({ rows: page.rows, more: page.nextCursor !== null, problem: null, slow: false, cursor: page.nextCursor, tiles: page.tiles })
       setReadAt(Date.now())
       setUpdates(0)
     } catch (error) {
-      if (asked.current === target) setWorkOrders((current) => ({ ...current, rows: null, problem: readProblem(error), slow: false }))
+      if (id === readId.current.workOrders) setWorkOrders((current) => ({ ...current, rows: null, problem: readProblem(error), slow: false }))
     } finally {
       clearTimeout(slow)
     }
-  }, [api, can.view, companyId, period])
+  }, [api, can.view, companyId])
 
   const readStandards = useCallback(async () => {
     if (!can.view) return
+    const id = ++readId.current.standards
     const slow = setTimeout(() => setStandards((current) => (current.rows || current.problem ? current : { ...current, slow: true })), SLOW_MS)
     try {
-      const page = await getStandards(api, { companyId, on: period.to })
+      const page = await getStandards(api, { companyId, on: period.to, f: asked.current.f2 })
+      if (id !== readId.current.standards) return
       setStandards({ rows: page.standards, more: page.nextCursor !== null, problem: null, slow: false, cursor: page.nextCursor })
     } catch (error) {
-      setStandards({ ...EMPTY, problem: readProblem(error) })
+      if (id === readId.current.standards) setStandards({ ...EMPTY, problem: readProblem(error) })
     } finally {
       clearTimeout(slow)
     }
@@ -100,16 +102,18 @@ export function CostingPage() {
 
   const readLedger = useCallback(async () => {
     if (!can.view) return
+    const id = ++readId.current.ledger
     const slow = setTimeout(() => setLedger((current) => (current.rows || current.problem ? current : { ...current, slow: true })), SLOW_MS)
     try {
-      const page = await getLedger(api, { companyId, siteId: asked.current.site, kinds: ledgerKind ? [ledgerKind] : null, from: period.from, to: period.to })
+      const page = await getLedger(api, { companyId, siteId: asked.current.site, f: asked.current.f3, from: period.from, to: period.to })
+      if (id !== readId.current.ledger) return
       setLedger({ rows: page.entries, more: page.nextCursor !== null, problem: null, slow: false, cursor: page.nextCursor })
     } catch (error) {
-      setLedger({ ...EMPTY, problem: readProblem(error) })
+      if (id === readId.current.ledger) setLedger({ ...EMPTY, problem: readProblem(error) })
     } finally {
       clearTimeout(slow)
     }
-  }, [api, can.view, companyId, period.from, period.to, ledgerKind])
+  }, [api, can.view, companyId, period.from, period.to])
 
   const readDetail = useCallback(
     (id: string) => {
@@ -124,15 +128,15 @@ export function CostingPage() {
   useEffect(() => {
     setWorkOrders({ ...EMPTY, tiles: null })
     void readWorkOrders()
-  }, [readWorkOrders, address.rows, address.q, address.site])
+  }, [readWorkOrders, address.f, address.q, address.site])
   useEffect(() => {
     setStandards(EMPTY)
     void readStandards()
-  }, [readStandards])
+  }, [readStandards, address.f2])
   useEffect(() => {
     setLedger(EMPTY)
     void readLedger()
-  }, [readLedger, address.site])
+  }, [readLedger, address.site, address.f3])
   useEffect(() => {
     if (!can.view) return
     getMethod(api, companyId)
@@ -184,19 +188,39 @@ export function CostingPage() {
   )
 
   const more = async (part: 'workOrders' | 'standards' | 'ledger') => {
+    const id = readId.current[part]
+    const stale = () => id !== readId.current[part]
     try {
       if (part === 'workOrders' && workOrders.cursor) {
-        const page = await getWorkOrderCosts(api, rowsQuery(address, companyId, workOrders.cursor, period))
-        setWorkOrders((current) => ({ ...current, rows: [...(current.rows ?? []), ...keep(page.rows, address).filter((row) => !current.rows?.some((seen) => seen.workOrder.id === row.workOrder.id))], more: page.nextCursor !== null, cursor: page.nextCursor }))
+        const page = await getWorkOrderCosts(api, rowsQuery(address, companyId, workOrders.cursor))
+        if (stale()) return
+        setWorkOrders((current) => ({ ...current, rows: [...(current.rows ?? []), ...page.rows.filter((row) => !current.rows?.some((seen) => seen.workOrder.id === row.workOrder.id))], more: page.nextCursor !== null, cursor: page.nextCursor }))
       }
       if (part === 'standards' && standards.cursor) {
-        const page = await getStandards(api, { companyId, on: period.to, cursor: standards.cursor })
+        const page = await getStandards(api, { companyId, on: period.to, f: address.f2, cursor: standards.cursor })
+        if (stale()) return
         setStandards((current) => ({ ...current, rows: [...(current.rows ?? []), ...page.standards], more: page.nextCursor !== null, cursor: page.nextCursor }))
       }
       if (part === 'ledger' && ledger.cursor) {
-        const page = await getLedger(api, { companyId, siteId: address.site, kinds: ledgerKind ? [ledgerKind] : null, from: period.from, to: period.to, cursor: ledger.cursor })
+        const page = await getLedger(api, { companyId, siteId: address.site, f: address.f3, from: period.from, to: period.to, cursor: ledger.cursor })
+        if (stale()) return
         setLedger((current) => ({ ...current, rows: [...(current.rows ?? []), ...page.entries], more: page.nextCursor !== null, cursor: page.nextCursor }))
       }
+    } catch (error) {
+      if (!stale()) setNotice({ tone: 'danger', words: { key: readProblem(error) } })
+    }
+  }
+
+  // N33: "Export this view" is every work order the search and the bar find, not only the rows on screen.
+  const exportAll = async (words: CsvWords, fileName: string) => {
+    try {
+      const every: WorkOrderCostRow[] = []
+      for (let cursor: string | null | undefined; cursor !== null; ) {
+        const page: WorkOrderCosts = await getWorkOrderCosts(api, rowsQuery(address, companyId, cursor ?? null, 100))
+        every.push(...page.rows)
+        cursor = page.nextCursor
+      }
+      downloadText(fileName, workOrdersCsv(every, can, words, locale))
     } catch (error) {
       setNotice({ tone: 'danger', words: { key: readProblem(error) } })
     }
@@ -230,10 +254,10 @@ export function CostingPage() {
 
   // B-W2b-424
   // B-W2b-GB02 (G053): Reverse… and Post a document… with costing.ledger.manage (the API's right for both).
-  const ppv = usePpv(api, can.view, can.cost, companyId, period, locale, prefix, (href) => router.push(href), can.reverse)
+  const ppv = usePpv(api, can.view, can.cost, companyId, period, locale, prefix, (href) => router.push(href), can.reverse, address.f4)
 
   // B-W2b-GB02 (G053)
-  const variances = useVariances(api, can.view, can.cost, companyId, period, locale, prefix, (href) => router.push(href))
+  const variances = useVariances(api, can.view, can.cost, companyId, period, locale, prefix, (href) => router.push(href), address.f5)
 
   const model: CostingModel = {
     prefix,
@@ -247,7 +271,6 @@ export function CostingPage() {
     workOrders,
     standards,
     ledger,
-    ledgerKind,
     readAt,
     live,
     updates,
@@ -258,12 +281,12 @@ export function CostingPage() {
   return (
     <CostingView
       model={model}
-      ppv={can.view ? <PpvSection model={ppv.model} prefix={prefix} actions={ppv.actions} /> : null}
+      ppv={can.view ? <PpvSection model={ppv.model} prefix={prefix} actions={{ ...ppv.actions, onFilter: (f4) => go({ f4 }) }} /> : null}
       mass={can.view ? <MassCostUpdate prefix={prefix} /> : null /* B-W2b-430 */}
-      variances={can.view ? <VariancesSection model={variances.model} prefix={prefix} actions={variances.actions} /> : null /* B-W2b-GB02 (G053) */}
+      variances={can.view ? <VariancesSection model={variances.model} prefix={prefix} actions={{ ...variances.actions, onFilter: (f5) => go({ f5 }) }} oneSite={sites.length === 1} /> : null /* B-W2b-GB02 (G053) */}
       actions={{
         onSite: (site) => go({ site }),
-        onRows: (rows) => go({ rows }),
+        onBar: (next) => go(next),
         onMonth: (month) => go({ month }),
         onSearch: (text) => {
           if (searchTimer.current) clearTimeout(searchTimer.current)
@@ -273,12 +296,12 @@ export function CostingPage() {
         onMore: (part) => void more(part),
         onShowUpdates: () => refreshAll(),
         onOpen: (id) => go({ open: id }),
-        onLedgerKind: setLedgerKind,
         onReverse: (entry) => {
           attempt.current = null
           setReverse(entry ? { entry, busy: false, problem: null } : null)
         },
         onReverseSubmit: submitReverse,
+        onExportAll: (words, fileName) => void exportAll(words, fileName),
         onExport: (rows, words, fileName) => downloadText(fileName, workOrdersCsv(rows, can, words, locale)),
         onDismissNotice: () => setNotice(null),
       }}

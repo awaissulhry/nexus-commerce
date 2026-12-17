@@ -17,6 +17,7 @@ import {
   cleanAccount,
   keyId,
   keyOfOpen,
+  MAPPING_BAR,
   mappingAddressOf,
   mappingCanOf,
   mappingCsv,
@@ -40,7 +41,7 @@ const keyDialog = (key: MappingKey, today: string): KeyDialogModel => ({ key, dr
 
 /**
  * `/w/<company>/finance/accounting/mapping` (SCR-480; B-W2b-426 on B-W2b-408's API): the company's account mapping —
- * every key Nexus posts with its account in force today, the next one and the earlier ones (`?kind=&view=&q=`), one key's
+ * every key Nexus posts with its account in force today, the next one and the earlier ones (`?f=&view=&q=`), one key's
  * rows in its dialog (`?open=KIND/KEY`: add a row from a day; change or remove an upcoming one before its day), "Map N
  * keys" to one account, Export N / the whole mapping as a CSV for the accountant to confirm, and the journals switch
  * (a fresh authenticator code first). Live: a row or the switch changed elsewhere → "N updates · Show". Nothing is sent to
@@ -119,8 +120,8 @@ export function MappingPage() {
   }
 
   const actions: MappingActions = {
-    onKind: (kind) => go({ kind }),
-    onView: (view) => go({ view }),
+    onFilter: (term) => go(MAPPING_BAR.change(addressRef.current, term)),
+    onView: (view) => go(MAPPING_BAR.view(addressRef.current, view)),
     // The list filters as the person types; the address follows a moment later (one history entry, not one per key).
     onSearch: (q) => {
       if (searchTimer.current) clearTimeout(searchTimer.current)
@@ -128,7 +129,7 @@ export function MappingPage() {
     },
     onClear: () => {
       if (searchTimer.current) clearTimeout(searchTimer.current)
-      go({ kind: null, view: 'all', q: '' })
+      go({ view: 'all', q: '' })
     },
     onRetry: () => void load(),
     onShowUpdates: () => void load(),

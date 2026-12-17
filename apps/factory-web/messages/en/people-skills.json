@@ -49,8 +49,6 @@
     "sort": "Order of the rows",
     "line": "Line",
     "team": "Team",
-    "allLines": "All lines",
-    "allTeams": "All teams",
     "failed": "Couldn't load the matrix",
     "noMatch": "Nobody matches this view",
     "clear": "Clear the filters",
@@ -65,7 +63,8 @@
     "printCount_one": "Print {count}",
     "printCount_other": "Print {count}",
     "foot": "Levels are a person's judgement, never computed. Rows go by team or by name only: nothing adds people up or ranks them.",
-    "holds": "Holds"
+    "holds": "Holds",
+    "skill": "Skill"
   },
   "show": {
     "ALL": "All",
@@ -337,6 +336,7 @@
     "by": "Printed by {name}, {at}",
     "print": "Print",
     "empty": "Nobody in this view.",
-    "foot": "Skills and machine authorisations only: no health data, no figure about anyone's work."
+    "foot": "Skills and machine authorisations only: no health data, no figure about anyone's work.",
+    "filters": "Filters: {filters}"
   }
 }

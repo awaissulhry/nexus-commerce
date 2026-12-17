@@ -137,16 +137,6 @@
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-hv-chip {
-  display: inline-flex;
-  align-items: center;
-  padding: var(--nds-space-2) var(--nds-space-8);
-  border: 1px solid var(--nds-border);
-  border-radius: var(--nds-radius-md);
-  background: var(--nds-surface);
-  font-size: var(--nds-font-size-sm);
-}
-
 .fw-hv-who {
   display: inline-flex;
   align-items: center;

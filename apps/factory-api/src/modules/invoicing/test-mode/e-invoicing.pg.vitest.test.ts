@@ -499,6 +499,10 @@ describe('self-invoices TD17-TD19 (FIN-095): listed with their deadline, issued 
     expect(await admin('SELECT id FROM "Invoice" WHERE id = $1', [usSelf.invoice.id])).toEqual([])
     const { selfInvoices } = await as('GET', `/invoicing/self-invoices?companyId=${c1()}`)
     expect(selfInvoices.map((row: Json) => row.status).sort()).toEqual(['CANCELLED', 'ISSUED'])
+    // N33: the filter bar; late is only what is still to send.
+    const barred = async (f: string) => (await as('GET', `/invoicing/self-invoices?companyId=${c1()}&f=${encodeURIComponent(f)}`)).selfInvoices.map((row: Json) => row.status)
+    expect(await barred(`status:ISSUED;kind:TD17;supplier:${ids.supplierDe}`)).toEqual(['ISSUED'])
+    expect(await barred('due:late')).toEqual([])
     expect((await as('GET', `/invoicing/self-invoices/candidates?companyId=${c1()}`)).candidates.map((row: Json) => row.supplierInvoiceId)).toEqual([S.us.id])
   })
 })

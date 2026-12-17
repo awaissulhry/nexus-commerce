@@ -85,11 +85,11 @@ export type ListAnswer = z.infer<typeof listAnswer>
 
 export interface ListQuery {
   readonly siteId: string | null
-  readonly rows: 'INJURY' | 'NEAR_MISS' | 'HAZARD' | 'INAIL_DUE' | null
+  readonly rows: 'INAIL_DUE' | null
   readonly status: IncidentStatus | 'ALL' | null
-  readonly from: string | null
-  readonly to: string | null
   readonly q: string | null
+  /** N33: the filter bar's term. */
+  readonly f: string
 }
 
 /** GET /safety/incidents (safety.incidents.view): the anonymised list, newest first, 50 a page with the cursor. */
@@ -99,9 +99,8 @@ export const readIncidents = (api: ApiClient, query: ListQuery, cursor: string |
       ...(query.siteId ? { siteId: query.siteId } : {}),
       ...(query.rows ? { rows: query.rows } : {}),
       ...(query.status ? { status: query.status } : {}),
-      ...(query.from ? { from: query.from } : {}),
-      ...(query.to ? { to: query.to } : {}),
       ...(query.q ? { q: query.q } : {}),
+      ...(query.f ? { f: query.f } : {}),
       ...(cursor ? { cursor } : {}),
       limit: 50,
     },
@@ -119,8 +118,8 @@ const countsAnswer = z.object({
 })
 export type CountsAnswer = z.infer<typeof countsAnswer>
 
-/** GET /safety/incidents/counts: the tiles, the critical banner (a deadline under 24 h or late) and the band's chip. */
-export const readCounts = (api: ApiClient, siteId: string | null, signal?: AbortSignal) => api.get('/safety/incidents/counts', { query: siteId ? { siteId } : {}, schema: countsAnswer, signal })
+/** GET /safety/incidents/counts: the tiles, the critical banner (a deadline under 24 h or late) and the band's chip; only the tiles count under the bar and the search (N33). */
+export const readCounts = (api: ApiClient, siteId: string | null, under: { q?: string | null; f?: string } = {}, signal?: AbortSignal) => api.get('/safety/incidents/counts', { query: { ...(siteId ? { siteId } : {}), ...(under.q ? { q: under.q } : {}), ...(under.f ? { f: under.f } : {}) }, schema: countsAnswer, signal })
 
 // ---- the record ------------------------------------------------------------------------------------------------------------
 

@@ -78,7 +78,7 @@ const ROWS: OperationRow[] = [
   row(4, STYLE_B, 'CUC-07', 'Cucitura laterale', '1.800', { figures: { bundles: 9, pieces: 180, actualMinutes: '1.530', differencePercent: '-15.0', state: 'REVIEW' } }),
   row(5, STYLE_B, 'TAG-01', 'Taglio rinforzi', '0.600', hiddenRow),
 ]
-const OPERATIONS: Operations = { siteId: SITE_N.id, from: FROM, to: TO, rule: { tolerancePercent: 10, minBundles: 5 }, operations: ROWS, hiddenGroups: 1, untimedReports: 6, traineeBundles: 2 }
+export const OPERATIONS: Operations = { siteId: SITE_N.id, from: FROM, to: TO, rule: { tolerancePercent: 10, minBundles: 5 }, operations: ROWS, hiddenGroups: 1, untimedReports: 6, traineeBundles: 2 }
 
 const entry = (source: OperationRow, over: Partial<ReviewEntry> = {}): ReviewEntry => ({
   routingOperationId: source.routingOperationId,
@@ -95,7 +95,7 @@ const entry = (source: OperationRow, over: Partial<ReviewEntry> = {}): ReviewEnt
   lastDecision: null,
   ...over,
 })
-const QUEUE: ReviewQueue = {
+export const QUEUE: ReviewQueue = {
   siteId: SITE_N.id,
   from: '2026-09-03',
   to: '2026-11-02',
@@ -168,7 +168,6 @@ const base = (over: Partial<EfficiencyModel> = {}): EfficiencyModel => ({
   operations: ready(OPERATIONS),
   review: ready(QUEUE),
   lines: [LINE_A, LINE_B, LINE_C],
-  styles: [STYLE_A, STYLE_B],
   updates: 0,
   notice: null,
   bulk: null,
@@ -184,7 +183,7 @@ const base = (over: Partial<EfficiencyModel> = {}): EfficiencyModel => ({
 })
 
 const hr = (over: Partial<EfficiencyModel> = {}): EfficiencyModel => base({ can: efficiencyCan(HR), sight: SIGHT_REQUEST, overview: ready({ ...OVERVIEW, individual: { available: true } }), ...over })
-const waiting = (sight: SightState, over: Partial<EfficiencyModel> = {}): EfficiencyModel => base({ sight, overview: idle, trend: idle, operations: idle, review: idle, lines: [], styles: [], ...over })
+const waiting = (sight: SightState, over: Partial<EfficiencyModel> = {}): EfficiencyModel => base({ sight, overview: idle, trend: idle, operations: idle, review: idle, lines: [], ...over })
 const person = (over: Partial<NonNullable<EfficiencyModel['person']>> = {}): NonNullable<EfficiencyModel['person']> => ({ people: { status: 'ready', people: PEOPLE_LIST }, draft: EMPTY_PERSON, busy: false, problem: null, figures: null, ...over })
 const detail = (over: Partial<NonNullable<EfficiencyModel['detail']>> = {}): NonNullable<EfficiencyModel['detail']> => ({ read: ready(DETAIL) as NonNullable<EfficiencyModel['detail']>['read'], draft: EMPTY_DECISION, busy: false, problem: null, done: null, id: DETAIL.routingOperationId, ids: QUEUE.queue.map((item) => item.routingOperationId), ...over })
 const opened = (over: Partial<NonNullable<EfficiencyModel['detail']>> = {}) => ({ address: { ...efficiencyAddressOf(null), open: DETAIL.routingOperationId }, detail: detail(over) })

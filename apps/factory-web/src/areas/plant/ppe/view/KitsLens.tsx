@@ -6,15 +6,17 @@ import { EmptyState } from '@nexus/ui/components'
 import { LawRef } from '@nexus/ui/components/LawRef/index'
 import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
 import { CATALOGUE_LAW } from '@nexus/factory-domain/safety/ppe/rules'
+import { PPE_KIT_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../lib/i18n/provider'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { siteColumn } from '../../../../shell/scope/scope-context'
 import { ScopeSiteChip } from '../../../../shell/scope/view/ScopeSiteChip'
 import type { KitRole } from '../api'
-import { categoryMark, itemName, kitMatrix } from '../model'
+import { categoryMark, itemName, kitMatrix, KITS_BAR } from '../model'
 import type { PpePageActions, PpePageModel } from '../view-model'
-import { PAGE_KEYS, SectionFailed, SectionHead, SectionLoading, useWords } from './parts'
+import { PAGE_KEYS, failedIn, SectionHead, useWords } from './parts'
 
 /**
  * Kits per role (design sec kits; QHS-260): the roles of the top bar's site × the items their kits name, each cell how many and
@@ -25,7 +27,7 @@ export function KitsLens({ model, actions, onHelp }: { model: PpePageModel; acti
   const t = useWords()
   const ds = useDsWords()
   const locale = useLocale()
-  const { scope } = model
+  const { address, scope } = model
   const answer = model.kits.status === 'ready' ? model.kits.value : null
   const matrix = useMemo(() => (answer ? kitMatrix(answer) : null), [answer])
 
@@ -73,6 +75,13 @@ export function KitsLens({ model, actions, onHelp }: { model: PpePageModel; acti
     ]
   }, [matrix, t, scope, locale])
 
+  const bar = listFilter(PPE_KIT_FILTERS, {
+    term: KITS_BAR.term(address),
+    onTerm: (term) => actions?.onAddress?.(KITS_BAR.change(address, term)),
+    labels: { ppe: t('issues.col.item') },
+    hide: scope.allSites ? [] : ['site'],
+  })
+
   const head = (
     <SectionHead id="fw-ppe-kits" title={t('kits.title')} note={<LawRef law={CATALOGUE_LAW} plain={t('law.catalogue')} labels={ds.lawRef} />}>
       {model.riskPage ? (
@@ -89,23 +98,7 @@ export function KitsLens({ model, actions, onHelp }: { model: PpePageModel; acti
     </SectionHead>
   )
 
-  if (model.kits.status === 'error') {
-    return (
-      <>
-        {head}
-        <SectionFailed title={t('kits.failed')} problem={model.kits.problem} onRetry={() => actions?.onRetry?.('kits')} />
-      </>
-    )
-  }
-  if (!answer || !matrix) {
-    return (
-      <>
-        {head}
-        <SectionLoading rows={5} />
-      </>
-    )
-  }
-
+  const failed = failedIn(model.kits, t('kits.failed'), () => actions?.onRetry?.('kits'))
   return (
     <>
       {head}
@@ -113,17 +106,18 @@ export function KitsLens({ model, actions, onHelp }: { model: PpePageModel; acti
         label={t('kits.label')}
         title={t('kits.title')}
         listKey="plant.ppe.3"
-        rows={matrix.roles}
+        rows={matrix?.roles ?? null}
         rowId={(row) => row.id}
         columns={columns}
-        count={t('kits.count', { count: matrix.roles.length, items: matrix.items.length })}
+        count={matrix ? t('kits.count', { count: matrix.roles.length, items: matrix.items.length }) : '—'}
+        filter={bar}
         keys={PAGE_KEYS(t)}
         onHelp={onHelp}
-        more={answer.complete ? null : { label: t('kits.more'), onMore: () => undefined, held: t('kits.moreHeld') }}
+        more={!answer || answer.complete ? null : { label: t('kits.more'), onMore: () => undefined, held: t('kits.moreHeld') }}
         state={
-          matrix.roles.length === 0 || matrix.items.length === 0 ? (
+          failed ?? (matrix && !bar.term && (matrix.roles.length === 0 || matrix.items.length === 0) ? (
             <EmptyState icon={<ShieldCheck size={22} aria-hidden />} title={t(matrix.roles.length === 0 ? 'kits.noRoles' : 'kits.noKits')} description={t(model.riskPage ? 'kits.emptyHint' : 'kits.emptyHintLater')} />
-          ) : undefined
+          ) : undefined)
         }
         cards={{ fields: { role: { role: 'title' } } }}
       />

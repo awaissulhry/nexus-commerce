@@ -1,18 +1,20 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { entryKey } from '@nexus/factory-domain/people/earnings/ledger'
 import { PEOPLE_EARNINGS_MANAGE, PEOPLE_EARNINGS_RECORDS, PEOPLE_EARNINGS_VIEW } from '@nexus/factory-domain/people/earnings/permissions'
 import { ALREADY_REVERSED, IS_REVERSAL, LIST_LIMIT, NO_WORKER, OWN_RECORD, type EarningsKind } from '@nexus/factory-domain/people/earnings/rules'
+import { LEDGER_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
 import { command, type CommandCaller } from '../../../core/command'
-import { actorOf } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { lockPerson } from '../attendance/compute'
 import { fullName, type Client } from '../attendance/store'
-import { dateOf, dayOf } from '../employees/access'
+import { dateOf, dayOf, todayOf } from '../employees/access'
 import { assertPersonDecides } from '../privacy/decide'
 import { refusePersonKeys } from '../privacy/groups'
 import { officeOf, refuseEarnings, requireRight, seesPay, tenantOf } from './access'
@@ -66,23 +68,43 @@ async function monthsOf(db: Client, rows: readonly EntryRecord[]): Promise<Map<s
   return new Map((ids.length === 0 ? [] : await db.payPeriod.findMany({ where: { id: { in: ids } }, select: { id: true, periodStart: true } })).map((row) => [row.id, monthOfPeriod(row)]))
 }
 
-export async function ledger(caller: CommandCaller, query: LedgerQuery) {
+/** The entries this person sees (N33: the choices of the ledger's filter bar stand behind it too). */
+export const ledgerWall = (actor: Actor): Prisma.EarningsEntryWhereInput => scopeWhere(actor, PEOPLE_EARNINGS_RECORDS, SCOPE) as Prisma.EarningsEntryWhereInput
+/** The ledger's door: the office, with the pay grain. */
+export function ledgerDoor(caller: CommandCaller): OfficeContext {
   const context = officeOf(caller)
-  refusePersonKeys({ filters: query.employeeId !== undefined ? ['employeeId'] : [], groupBy: query.groupBy ? [query.groupBy] : [] })
   if (!seesPay(context)) throw new ForbiddenError('The ledger needs the pay grain.')
+  return context
+}
+/** A scan's line: its station's, else the tablet's. */
+const onLines = (lines: readonly string[]): Prisma.EarningsEntryWhereInput => ({ operationScan: { is: { OR: [{ station: { is: { lineId: { in: [...lines] } } } }, { stationId: null, device: { is: { lineId: { in: [...lines] } } } }] } } })
+
+const ledgerBar = (actor: Actor, term: string | undefined): Prisma.EarningsEntryWhereInput =>
+  filterWhere<typeof LEDGER_FILTERS, Prisma.EarningsEntryWhereInput>(LEDGER_FILTERS, asksOf(actor, LEDGER_FILTERS, term), {
+    period: ({ values }) => ({ payPeriodId: { in: [...values] } }),
+    date: (ask) => dayWhere<Prisma.EarningsEntryWhereInput>(ask, { today: todayOf(serverClock.now()), column: (workDate) => (workDate ? { workDate } : { id: { in: [] } }) }),
+    line: ({ values }) => onLines(values),
+    operation: ({ values }) => ({ operationScan: { is: { operation: { is: { code: { in: [...values] } } } } } }),
+    kind: ({ values }) => ({ kind: { in: values as EarningsKind[] } }),
+    site: ({ values }) => ({ siteId: { in: [...values] } }),
+  })
+
+export async function ledger(caller: CommandCaller, query: LedgerQuery) {
+  const context = ledgerDoor(caller)
+  refusePersonKeys({ filters: query.employeeId !== undefined ? ['employeeId'] : [], groupBy: query.groupBy ? [query.groupBy] : [] })
   return caller.withClient(async (db) => {
     const cursor = query.cursor ? /^([0-9a-f-]{36})$/.exec(query.cursor) : null
     if (query.cursor && !cursor) throw new ValidationError('The cursor is not one this list gave.', [{ path: 'querystring/cursor', message: 'Use nextCursor as given.' }])
-    const line: Prisma.EarningsEntryWhereInput = query.lineId ? { operationScan: { is: { OR: [{ station: { is: { lineId: query.lineId } } }, { stationId: null, device: { is: { lineId: query.lineId } } }] } } } : {}
     const where: Prisma.EarningsEntryWhereInput = {
       AND: [
-        scopeWhere(actorOf(context), PEOPLE_EARNINGS_RECORDS, SCOPE) as Prisma.EarningsEntryWhereInput,
+        ledgerWall(actorOf(context)),
+        ledgerBar(actorOf(context), query.f),
         query.periodId ? { payPeriodId: query.periodId } : {},
         query.siteId ? { siteId: query.siteId } : {},
         query.kind ? { kind: query.kind } : {},
         query.from ? { workDate: { gte: dateOf(query.from) } } : {},
         query.to ? { workDate: { lte: dateOf(query.to) } } : {},
-        line,
+        query.lineId ? onLines([query.lineId]) : {},
         cursor ? { id: { lt: cursor[1]! } } : {},
       ],
     }

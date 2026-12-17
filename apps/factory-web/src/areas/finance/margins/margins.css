@@ -29,12 +29,6 @@
   min-width: 0;
 }
 
-.fw-fmg-date {
-  display: inline-block;
-  width: 11rem;
-  max-width: 100%;
-}
-
 .fw-fmg-section {
   display: flex;
   flex-direction: column;

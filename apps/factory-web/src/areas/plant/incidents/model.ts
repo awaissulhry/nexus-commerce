@@ -1,3 +1,6 @@
+import { INCIDENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
+import { addressBar, olderWindow, termOfAddress, withOlder, withoutField } from '../../../list-frame/filters/model'
+import { tileOn } from '../_shared/bar-tile'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import {
   BODY_PARTS,
@@ -57,22 +60,21 @@ export function incidentsCan(permissions: Iterable<string>): IncidentsCan {
 
 // ---- the list's address ----------------------------------------------------------------------------------------------------
 
-export const ROWS = ['INJURY', 'NEAR_MISS', 'HAZARD', 'INAIL_DUE'] as const
-export type RowsFilter = (typeof ROWS)[number]
-export const STATUS_FILTERS = [...INCIDENT_STATUSES, 'ALL'] as const
-export type StatusFilter = (typeof STATUS_FILTERS)[number]
+/** The saved rows (Rows ▾): what the address says of each, `?status=` or `?rows=INAIL_DUE` (the tile), as it always did. */
+export const VIEWS = ['current', 'open', 'closed', 'cancelled', 'all', 'inail'] as const
+export type IncidentsView = (typeof VIEWS)[number]
+const VIEW_STATUS = { current: null, open: 'OPEN', closed: 'CLOSED', cancelled: 'CANCELLED', all: 'ALL', inail: null } as const
 
 export interface IncidentsAddress {
-  readonly rows: RowsFilter | null
-  readonly status: StatusFilter | null
-  readonly from: string | null
-  readonly to: string | null
+  readonly view: IncidentsView
+  /** N33: the filter bar. The older `?rows=INJURY|NEAR_MISS|HAZARD`, `?from=` and `?to=` are read into it. */
+  readonly f: string
   readonly q: string | null
   /** Report an incident (`?new=1`, the band's primary, `c`). */
   readonly report: boolean
 }
 
-export const EMPTY_ADDRESS: IncidentsAddress = Object.freeze({ rows: null, status: null, from: null, to: null, q: null, report: false })
+export const EMPTY_ADDRESS: IncidentsAddress = Object.freeze({ view: 'current', f: '', q: null, report: false })
 
 const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/
 const pick = <T extends string>(value: string | null | undefined, allowed: readonly T[]): T | null => (value && (allowed as readonly string[]).includes(value) ? (value as T) : null)
@@ -84,16 +86,25 @@ export function addressOf(params: Pick<URLSearchParams, 'get'> | null): Incident
     return value && DAY.test(value) ? value : null
   }
   const q = (params.get('q') ?? '').trim().slice(0, 40)
-  return { rows: pick(params.get('rows'), ROWS), status: pick(params.get('status'), STATUS_FILTERS), from: day('from'), to: day('to'), q: q || null, report: params.get('new') === '1' }
+  const rows = params.get('rows')
+  const status = params.get('status')
+  const inail = rows === 'INAIL_DUE'
+  const f = withOlder(INCIDENT_FILTERS, termOfAddress(params), {
+    kind: pick(rows, INCIDENT_KINDS),
+    date: olderWindow(day('from'), day('to')),
+    // INAIL due is a saved row of its own: the status that stood beside it is the bar's.
+    status: inail ? pick(status, INCIDENT_STATUSES) : null,
+  })
+  return { view: inail ? 'inail' : (VIEWS.find((view) => VIEW_STATUS[view] !== null && VIEW_STATUS[view] === status) ?? 'current'), f, q: q || null, report: params.get('new') === '1' }
 }
 
 /** The address terms (the export and a saved view read the same: the list's filters, never a dialog). */
 export function addressTerms(address: IncidentsAddress, withDialog = true): string {
   const query = new URLSearchParams()
-  if (address.rows) query.set('rows', address.rows)
-  if (address.status) query.set('status', address.status)
-  if (address.from) query.set('from', address.from)
-  if (address.to) query.set('to', address.to)
+  if (address.view === 'inail') query.set('rows', 'INAIL_DUE')
+  const status = VIEW_STATUS[address.view]
+  if (status) query.set('status', status)
+  if (address.f) query.set('f', address.f)
   if (address.q) query.set('q', address.q)
   if (withDialog && address.report) query.set('new', '1')
   const text = query.toString()
@@ -102,37 +113,46 @@ export function addressTerms(address: IncidentsAddress, withDialog = true): stri
 
 export const withAddress = (address: IncidentsAddress, change: Partial<IncidentsAddress>): IncidentsAddress => ({ ...address, ...change })
 
-export const listQueryOf = (address: IncidentsAddress, siteId: string | null): ListQuery => ({ siteId, rows: address.rows, status: address.status, from: address.from, to: address.to, q: address.q })
+/** N33 — the filter bar: one status is its own saved row; INAIL due never shows a cancelled incident. */
+export const INCIDENTS_BAR = addressBar<typeof INCIDENT_FILTERS, IncidentsAddress>(INCIDENT_FILTERS, {
+  views: { key: 'view', field: 'status', states: { open: 'OPEN', closed: 'CLOSED', cancelled: 'CANCELLED' }, all: 'all', base: 'current', excludes: { inail: ['CANCELLED'] } },
+})
 
-/** Any filter of the list set (the empty state says "nothing matches" then, not "nothing recorded"). */
-export const filtered = (address: IncidentsAddress): boolean => Boolean(address.rows || address.status || address.from || address.to || address.q)
+export const listQueryOf = (address: IncidentsAddress, siteId: string | null): ListQuery => ({ siteId, rows: address.view === 'inail' ? 'INAIL_DUE' : null, status: VIEW_STATUS[address.view], q: address.q, f: address.f })
+
+/** Rows or a search beside the bar (the empty state says "nothing matches" then, not "nothing recorded"). */
+export const filtered = (address: IncidentsAddress): boolean => address.view !== 'current' || Boolean(address.q)
 
 // ---- tiles -----------------------------------------------------------------------------------------------------------------
 
 export const TILES = ['openIncidents', 'inailOpen', 'nearMissesThisMonth', 'hazardsOpen', 'actionsOverdue'] as const
 export type TileId = (typeof TILES)[number]
 
-/** A tile and the list's filter it sets (Actions overdue has none: the API lists no such rows; it says so in its hint). */
-export function tileFilter(tile: TileId, today: string): Partial<IncidentsAddress> | null {
-  switch (tile) {
-    case 'openIncidents':
-      return { rows: null, status: 'OPEN', from: null, to: null }
-    case 'inailOpen':
-      return { rows: 'INAIL_DUE', status: null, from: null, to: null }
-    case 'nearMissesThisMonth':
-      return { rows: 'NEAR_MISS', status: null, from: `${today.slice(0, 7)}-01`, to: null }
-    case 'hazardsOpen':
-      return { rows: 'HAZARD', status: 'OPEN', from: null, to: null }
-    default:
-      return null
-  }
+/** Each tile in the list's own words (N33): a saved row, and the fields of the bar it sets. Actions overdue has none: the API lists no such rows; it says so in its hint. */
+const TILE: Readonly<Record<TileId, { readonly view: IncidentsView; readonly sets: Readonly<Record<string, string>> } | null>> = {
+  openIncidents: { view: 'open', sets: {} },
+  inailOpen: { view: 'inail', sets: {} },
+  nearMissesThisMonth: { view: 'current', sets: { kind: 'NEAR_MISS', date: 'this-month' } },
+  hazardsOpen: { view: 'open', sets: { kind: 'HAZARD' } },
+  actionsOverdue: null,
+}
+export const tileFilters = (tile: TileId): boolean => TILE[tile] !== null
+
+/** Whether a tile is the list's now. Hazards open is also an open incident: only the closer tile is pressed. */
+export function tileActive(tile: TileId, address: IncidentsAddress): boolean {
+  const own = TILE[tile]
+  if (!own || own.view !== address.view) return false
+  if (tile === 'openIncidents') return !tileActive('hazardsOpen', address)
+  return Object.entries(own.sets).every(([key, value]) => tileOn(INCIDENT_FILTERS, address.f, key, value))
 }
 
-/** Whether a tile's filter is the list's now. */
-export function tileActive(tile: TileId, address: IncidentsAddress, today: string): boolean {
-  const filter = tileFilter(tile, today)
-  if (!filter) return false
-  return (filter.rows ?? null) === address.rows && (filter.status ?? null) === address.status && (filter.from ?? null) === address.from && address.to === null && address.q === null
+/** A tile pressed: its saved row and fields, beside the rest of the bar; pressed again: the list as it opens, its fields gone. */
+export function tilePress(tile: TileId, address: IncidentsAddress): Partial<IncidentsAddress> | null {
+  const own = TILE[tile]
+  if (!own) return null
+  const active = tileActive(tile, address)
+  const bare = Object.keys(own.sets).reduce(withoutField, INCIDENTS_BAR.view(address, 'current').f ?? '')
+  return { view: active ? 'current' : own.view, f: active ? bare : withOlder(INCIDENT_FILTERS, bare, own.sets) }
 }
 
 export function tilesOf(counts: CountsAnswer | null): { id: TileId; value: number | null }[] {

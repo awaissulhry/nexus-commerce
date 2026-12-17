@@ -126,15 +126,6 @@
       "title": "No exports yet",
       "body": "Make the first numbered batch for the accountant with New export."
     },
-    "noMatch": {
-      "title": "No batch matches",
-      "body": "No batch has this status in this year."
-    },
-    "clearFilters": "Clear the filters",
-    "statusLabel": "Status",
-    "allStatuses": "Every status",
-    "yearLabel": "Year",
-    "allYears": "Every year",
     "col": {
       "batch": "Batch",
       "period": "Period",

@@ -23,6 +23,7 @@ import {
   uploadScan,
   voidIssue,
   type CountsAnswer,
+  type CountsUnder,
   type GapsAnswer,
   type IssuesAnswer,
   type ItemsAnswer,
@@ -31,6 +32,7 @@ import {
 import {
   addressOf,
   addressText,
+  countsUnder,
   EMPTY_ISSUE,
   EMPTY_ITEM,
   itemBodyOf,
@@ -112,27 +114,30 @@ export function PpePage() {
     )
   }, [])
 
-  const { view, show, role, q, signed, person, ppe, from, to, status } = address
+  const { view, show, f, q, signed, person, status } = address
   const wantsKits = view === 'gaps' || view === 'kits'
-  // One reader per section, each with only the terms it reads: typing in a lens's search never reads the tiles again.
-  const readCountsNow = useCallback(() => (can.view ? settle('counts', setCounts, readCounts(api, siteId)) : Promise.resolve()), [api, can.view, settle, siteId])
+  // One reader per section, each with only the terms it reads. N33: the tiles count under the bar and the search of the lens on screen.
+  const countsTerm = JSON.stringify(countsUnder(address))
+  const readCountsNow = useCallback(() => (can.view ? settle('counts', setCounts, readCounts(api, siteId, JSON.parse(countsTerm) as CountsUnder | null)) : Promise.resolve()), [api, can.view, settle, siteId, countsTerm])
   const gapsView = view === 'gaps'
   const readGapsNow = useCallback(
-    () => (can.view && gapsView ? settle('gaps', setGaps, readGaps(api, { siteId, view: show === 'missing' ? 'missing' : 'all', roleSheetId: role, q })) : Promise.resolve()),
-    [api, can.view, settle, siteId, gapsView, show, role, q],
+    () => (can.view && gapsView ? settle('gaps', setGaps, readGaps(api, { siteId, view: show, f, q })) : Promise.resolve()),
+    [api, can.view, settle, siteId, gapsView, show, f, q],
   )
   const issuesView = view === 'issues'
   const readIssuesNow = useCallback(
-    () => (can.view && issuesView ? settle('issues', setIssues, readIssues(api, { siteId, view: signed, employeeId: person, ppeItemId: ppe, from, to })) : Promise.resolve()),
-    [api, can.view, settle, siteId, issuesView, signed, person, ppe, from, to],
+    () => (can.view && issuesView ? settle('issues', setIssues, readIssues(api, { siteId, view: signed, employeeId: person, f, q })) : Promise.resolve()),
+    [api, can.view, settle, siteId, issuesView, signed, person, f, q],
   )
-  const readKitsNow = useCallback(() => (can.view && wantsKits ? settle('kits', setKits, readKits(api, siteId)) : Promise.resolve()), [api, can.view, settle, siteId, wantsKits])
+  const kitsTerm = view === 'kits' ? f : ''
+  const readKitsNow = useCallback(() => (can.view && wantsKits ? settle('kits', setKits, readKits(api, siteId, kitsTerm)) : Promise.resolve()), [api, can.view, settle, siteId, wantsKits, kitsTerm])
   const catalogueView = view === 'catalogue'
-  const readItemsNow = useCallback(() => (can.view && catalogueView ? settle('catalogue', setItems, readItems(api, { status, q })) : Promise.resolve()), [api, can.view, settle, catalogueView, status, q])
+  const readItemsNow = useCallback(() => (can.view && catalogueView ? settle('catalogue', setItems, readItems(api, { status, f, q })) : Promise.resolve()), [api, can.view, settle, catalogueView, status, f, q])
   const readers = useMemo(() => ({ counts: readCountsNow, gaps: readGapsNow, issues: readIssuesNow, kits: readKitsNow, catalogue: readItemsNow }), [readCountsNow, readGapsNow, readIssuesNow, readKitsNow, readItemsNow])
 
   useEffect(() => {
-    setCounts({ status: 'loading' })
+    // The figures stay while the same tiles are counted again under another filter.
+    setCounts((current) => (current.status === 'ready' ? current : { status: 'loading' }))
     void readCountsNow()
   }, [readCountsNow])
   useEffect(() => {

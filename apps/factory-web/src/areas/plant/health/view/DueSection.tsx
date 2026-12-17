@@ -2,24 +2,25 @@
 
 import { useMemo } from 'react'
 import Link from 'next/link'
-import { CalendarCheck, Printer, X } from 'lucide-react'
+import { CalendarCheck, Printer } from 'lucide-react'
 import { EmptyState } from '@nexus/ui/components'
 import { DueCell } from '@nexus/ui/components/DueCell/index'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Select } from '@nexus/ui/primitives'
-import { VISIT_TYPES } from '@nexus/factory-domain/safety/health/rules'
+import { HEALTH_VISIT_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { ScopeSiteChip } from '../../../../shell/scope/view/ScopeSiteChip'
 import type { VisitRow } from '../api'
-import { addressTerms, dueDayOf, dueFiltered, DUE_STATUSES, HEALTH_PATH, tileRows, visitSelectHeld, withAddress, type DueStatus } from '../model'
+import { addressTerms, DUE_BAR, dueDayOf, DUE_STATUSES, HEALTH_PATH, visitSelectHeld, withAddress, type DueStatus } from '../model'
 import type { HealthPageActions, HealthPageModel } from '../view-model'
 import { PAGE_KEYS, personText, SectionFailed, SectionHead, useWhen, useWords, VisitStateTag, WhoLooked } from './parts'
 
 /**
  * design sec:due — the due list, "Visits to book (QHS-253; art. 41)": person · role · visit type · due (DueCell) · booked ·
  * status. Its names come from a RECORDED read (one LIST view per company, said above the table): live changes wait behind
- * "N updates · Show" so nothing re-reads by itself. Choose open visits → "Mark N booked" (pop:booked) and "Print N for the
+ * "N updates · Show" so nothing re-reads by itself. The filter bar (N33) asks no person, no role, no absence. Choose open visits → "Mark N booked" (pop:booked) and "Print N for the
  * doctor"; a row opens the visit (its own recorded read); Who looked per row for HR and the DPO.
  */
 export function DueSection({ model, actions, onHelp }: { model: HealthPageModel; actions?: HealthPageActions | undefined; onHelp: () => void }) {
@@ -28,7 +29,7 @@ export function DueSection({ model, actions, onHelp }: { model: HealthPageModel;
   const when = useWhen()
   const { address, scope } = model
   const due = model.due?.status === 'ready' ? model.due.value : null
-  const rows = useMemo(() => (due ? tileRows(due.rows, address.tile, model.today) : null), [due, address.tile, model.today])
+  const rows = due?.rows ?? null
   const selected = model.dueSelected ?? []
   const picked = (rows ?? []).filter((row) => selected.includes(row.id) && visitSelectHeld(row) === null)
   const frame = model.frame.status === 'ready' ? model.frame.value : null
@@ -85,36 +86,27 @@ export function DueSection({ model, actions, onHelp }: { model: HealthPageModel;
   }, [t, ds, when, scope.allSites, views, model.today, model.whoLooked, model.prefix, address])
 
   const tools = (
-    <span className="fw-hv-tools">
-      <Select size="sm" aria-label={t('due.statusLabel')} value={address.status ?? 'open'} onChange={(event) => actions?.onAddress?.({ status: event.target.value === 'open' ? null : (event.target.value as DueStatus), tile: null })}>
-        {DUE_STATUSES.map((status) => (
-          <option key={status} value={status}>
-            {t(`dueStatus.${status}`)}
-          </option>
-        ))}
-      </Select>
-      <Select size="sm" aria-label={t('due.typeLabel')} value={address.type ?? ''} onChange={(event) => actions?.onAddress?.({ type: (event.target.value || null) as typeof address.type })}>
-        <option value="">{t('due.allTypes')}</option>
-        {VISIT_TYPES.map((type) => (
-          <option key={type} value={type}>
-            {t(`visitType.${type}`)}
-          </option>
-        ))}
-      </Select>
-      {address.tile && <span className="fw-hv-chip">{t(`tile.${address.tile}.label`)}</span>}
-      {dueFiltered(address) && (
-        <Button size="sm" variant="quiet" onClick={() => actions?.onAddress?.({ tile: null, status: null, type: null })}>
-          <X size={13} aria-hidden /> {t('due.clear')}
-        </Button>
-      )}
-    </span>
+    <Select size="sm" aria-label={t('due.statusLabel')} value={address.status} onChange={(event) => actions?.onAddress?.(DUE_BAR.view(address, event.target.value as DueStatus))}>
+      {DUE_STATUSES.map((status) => (
+        <option key={status} value={status}>
+          {t(`dueStatus.${status}`)}
+        </option>
+      ))}
+    </Select>
   )
+  const bar = listFilter(HEALTH_VISIT_FILTERS, {
+    term: DUE_BAR.term(address),
+    onTerm: (term) => actions?.onAddress?.(DUE_BAR.change(address, term)),
+    labels: { type: t('col.type') },
+    words: { status: (value) => t(value === 'DUE' ? 'visitStatus.DUE' : `visitState.${value}`), type: (value) => t(`visitType.${value}`) },
+    hide: scope.allSites ? [] : ['site'],
+  })
 
   const state =
     model.due?.status === 'error' ? (
       <SectionFailed title={t('due.failed')} problem={model.due.problem} onRetry={actions?.onRetryDue} />
-    ) : rows && rows.length === 0 ? (
-      dueFiltered(address) ? (
+    ) : rows && rows.length === 0 && !bar.term ? (
+      address.status !== 'open' ? (
         <EmptyState title={t('due.noneMatchTitle')} description={t('due.noneMatch')} />
       ) : (
         <EmptyState
@@ -148,6 +140,7 @@ export function DueSection({ model, actions, onHelp }: { model: HealthPageModel;
         columns={columns}
         count={rows ? t('due.count', { count: rows.length }) : '—'}
         tools={tools}
+        filter={bar}
         selection={{
           selected,
           onChange: (ids) => actions?.onDueSelected?.(ids),

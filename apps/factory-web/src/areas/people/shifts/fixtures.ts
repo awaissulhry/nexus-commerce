@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { defineDesignScreen } from '../../../lib/design/design-screen'
 import { inShell, PEOPLE, PEOPLE_ROLES, PREFIX, SCOPE_ALL, SCOPE_ONE, SIGHT_OFF, TODAY, type PeopleRole } from '../_shared/fixtures'
 import { cellId, datesOf, draftsOf, optionOf, personRows, shiftsCan, sheetRowsOf, type ShiftsAddress } from './model'
-import { AFTERNOON, DEMO_ROSTER, DEMO_ROWS, LINE_A_REF, LINE_B_REF, LINE_S_REF, MONTH, MONTH_ROSTER, PREVIEW, RANGE, recordOf, REQUESTS, rosterOf, rosterRows, SOUTH_ROW, TEAM_A, TEAM_B, CAP_WARNING, REST_WARNING } from './demo/fixtures'
+import { AFTERNOON, DEMO_ROSTER, DEMO_ROWS, LINE_A_REF, LINE_B_REF, LINE_S_REF, MONTH, MONTH_ROSTER, PREVIEW, RANGE, recordOf, REQUESTS, rosterOf, rosterRows, SOUTH_ROW, CAP_WARNING, REST_WARNING } from './demo/fixtures'
 import type { AssignDraft, OvertimeDraft, ShiftsModel } from './view-model'
 import { ShiftsView } from './view/ShiftsView'
 
@@ -14,9 +14,8 @@ import { ShiftsView } from './view/ShiftsView'
  * (every roster), the production manager, the floor supervisor (their team; overtime asked, not approved), read-only.
  */
 
-const ADDRESS: ShiftsAddress = { span: 'week', from: null, to: null, lineId: null, teamId: null, open: null, isNew: false }
+const ADDRESS: ShiftsAddress = { span: 'week', from: null, to: null, lineId: null, teamId: null, f: '', f2: '', open: null, isNew: false }
 const LINES = [LINE_A_REF, LINE_B_REF]
-const TEAMS = [TEAM_A, TEAM_B]
 
 const mine = (role: PeopleRole) => shiftsCan(PEOPLE_ROLES[role])
 
@@ -46,7 +45,6 @@ function shifts(role: PeopleRole = 'hr', over: Partial<ShiftsModel> = {}): Shift
       dates: datesOf(range),
       choices: value?.choices ?? [],
       lines: LINES,
-      teams: TEAMS,
       marks: {},
       save: { kind: 'idle' },
       canRetry: false,
@@ -110,7 +108,7 @@ export const designScreen = defineDesignScreen<ShiftsCase>({
     { id: 'week', label: 'HR: a week, every kind of cell', model: shifts(), note: 'Type M / A / D / O in a cell; Delete back to the default; drag the fill handle across days; ⌘Z undoes. Tick people for Assign.' },
     { id: 'month', label: 'A month: letters in narrow columns', model: shifts('hr', { range: MONTH, roster: { status: 'ready', value: MONTH_ROSTER }, address: { ...ADDRESS, span: 'month' } }) },
     { id: 'custom', label: 'A range picked by hand (10 days)', model: shifts('hr', { range: { from: '2026-11-02', to: '2026-11-11', custom: true }, roster: { status: 'ready', value: rosterOf({ from: '2026-11-02', to: '2026-11-11', custom: true }, rosterRows(datesOf({ from: '2026-11-02', to: '2026-11-11' }))) } }) },
-    { id: 'line', label: 'Filtered to one line', model: shifts('hr', { address: { ...ADDRESS, lineId: LINE_A_REF.id }, roster: { status: 'ready', value: rosterOf(RANGE, DEMO_ROWS.slice(0, 3)) } }) },
+    { id: 'line', label: 'Filtered to one line', model: shifts('hr', { address: { ...ADDRESS, f: `line:${LINE_A_REF.id}` }, roster: { status: 'ready', value: rosterOf(RANGE, DEMO_ROWS.slice(0, 3)) } }) },
     { id: 'all-sites', label: 'All sites: Site column and chip', model: shifts('hr', { scope: SCOPE_ALL, sight: { status: 'allSites' }, roster: { status: 'ready', value: allSites }, lines: [...LINES, LINE_S_REF] }) },
     { id: 'why', label: 'Why this warning (toned cell)', model: shifts('hr', { whyOpen: toned }) },
     { id: 'why-block', label: 'Why this warning: a limit that holds', model: shifts('hr', { whyOpen: blocked }) },

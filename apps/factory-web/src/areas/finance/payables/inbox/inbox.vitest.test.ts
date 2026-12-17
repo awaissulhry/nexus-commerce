@@ -10,12 +10,13 @@ const list = (items: number, dismissed = 0): InboxList => ({ items: Array.from({
 
 describe('the SDI inbox', () => {
   it('shows the waiting deliveries by default, and is not drawn while nothing ever waited', () => {
-    expect(INBOX_ROWS.map(statusOfInboxRows)).toEqual(['OPEN', 'DISMISSED', 'RECORDED', null])
+    expect(INBOX_ROWS.map(statusOfInboxRows)).toEqual(['OPEN', null]) // N33: the states are in the filter bar
     expect(inboxShown(list(0), 'open', null)).toBe(false)
     expect(inboxShown(null, 'open', null)).toBe(false)
     expect(inboxShown(list(2), 'open', null)).toBe(true)
     expect(inboxShown(list(0, 1), 'open', null)).toBe(true)
-    expect(inboxShown(list(0), 'recorded', null)).toBe(true)
+    expect(inboxShown(list(0), 'all', null)).toBe(true)
+    expect(inboxShown(list(0), 'open', null, 'reason:OTHER')).toBe(true) // the bar that emptied it stays on screen
     expect(inboxShown(null, 'open', 'problem.read.unavailable')).toBe(true)
   })
 

@@ -30,7 +30,7 @@ export const designScreen = defineDesignScreen<PrintCase>({
   view: PrintDesign,
   cases: [
     { id: 'list', label: 'The list as filtered, anonymised', model: model(), note: 'Number, kind, when, where, machine, severity, INAIL state, status, open actions: never a person.' },
-    { id: 'filtered', label: 'Filtered: injuries, open', model: model({ address: { ...EMPTY_ADDRESS, rows: 'INJURY', status: 'OPEN' }, list: { rows: ROWS.filter((row) => row.kind === 'INJURY'), problem: null, more: false } }) },
+    { id: 'filtered', label: 'Filtered: injuries, open', model: model({ address: { ...EMPTY_ADDRESS, view: 'open', f: 'kind:INJURY' }, list: { rows: ROWS.filter((row) => row.kind === 'INJURY'), problem: null, more: false } }) },
     { id: 'all-sites', label: 'All sites: each row says its site', model: model({ site: null, allSites: true, list: { rows: [...ROWS, ROW_SUD], problem: null, more: false } }) },
     { id: 'more', label: 'More than the paper takes', model: model({ list: { rows: ROWS, problem: null, more: true } }), note: 'The first 200 are printed; the rest is said.' },
     { id: 'empty', label: 'Nothing to print', model: model({ list: { rows: [], problem: null, more: false } }) },

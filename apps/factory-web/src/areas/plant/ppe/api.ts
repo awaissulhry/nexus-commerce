@@ -169,30 +169,38 @@ export type PersonCard = z.infer<typeof cardAnswer>
 
 const place = (siteId: string | null) => (siteId ? { siteId } : {})
 
+/** N33: the list on screen, whose bar and search its tiles count under. */
+export interface CountsUnder {
+  readonly of: 'gaps' | 'issues'
+  readonly f?: string | undefined
+  readonly q?: string | undefined
+  readonly employeeId?: string | null | undefined
+}
+const under = ({ of, f, q, employeeId }: CountsUnder) => ({ of, ...(f ? { f } : {}), ...(q ? { q } : {}), ...(employeeId ? { employeeId } : {}) })
+
 /** GET /safety/ppe/counts (safety.view): the tiles. */
-export const readCounts = (api: ApiClient, siteId: string | null, signal?: AbortSignal) => api.get('/safety/ppe/counts', { query: place(siteId), schema: countsAnswer, signal })
+export const readCounts = (api: ApiClient, siteId: string | null, on: CountsUnder | null = null, signal?: AbortSignal) => api.get('/safety/ppe/counts', { query: { ...place(siteId), ...(on ? under(on) : {}) }, schema: countsAnswer, signal })
 
 export interface GapsQuery {
   readonly siteId: string | null
-  readonly view: 'missing' | 'all'
-  readonly roleSheetId?: string | null | undefined
+  readonly view: 'missing' | 'replace' | 'all'
+  readonly f?: string | undefined
   readonly q?: string | null | undefined
 }
 
 /** GET /safety/ppe/gaps (safety.view): each person against their role's kit (`all`: everyone, every kit line). */
 export const readGaps = (api: ApiClient, query: GapsQuery, signal?: AbortSignal) =>
-  api.get('/safety/ppe/gaps', { query: { ...place(query.siteId), view: query.view, ...(query.roleSheetId ? { roleSheetId: query.roleSheetId } : {}), ...(query.q ? { q: query.q } : {}) }, schema: gapsAnswer, signal })
+  api.get('/safety/ppe/gaps', { query: { ...place(query.siteId), view: query.view, ...(query.f ? { f: query.f } : {}), ...(query.q ? { q: query.q } : {}) }, schema: gapsAnswer, signal })
 
 /** GET /safety/ppe/kits (safety.view): roles × items, read here (edited in the role sheet). */
-export const readKits = (api: ApiClient, siteId: string | null, signal?: AbortSignal) => api.get('/safety/ppe/kits', { query: place(siteId), schema: kitsAnswer, signal })
+export const readKits = (api: ApiClient, siteId: string | null, f = '', signal?: AbortSignal) => api.get('/safety/ppe/kits', { query: { ...place(siteId), ...(f ? { f } : {}) }, schema: kitsAnswer, signal })
 
 export interface IssuesQuery {
   readonly siteId: string | null
   readonly view: 'all' | 'notSigned' | 'voided'
   readonly employeeId?: string | null | undefined
-  readonly ppeItemId?: string | null | undefined
-  readonly from?: string | null | undefined
-  readonly to?: string | null | undefined
+  readonly f?: string | undefined
+  readonly q?: string | undefined
 }
 
 /** GET /safety/ppe/issues (safety.view): one row per line handed over, newest first (500 at most). */
@@ -202,17 +210,16 @@ export const readIssues = (api: ApiClient, query: IssuesQuery, signal?: AbortSig
       ...place(query.siteId),
       view: query.view,
       ...(query.employeeId ? { employeeId: query.employeeId } : {}),
-      ...(query.ppeItemId ? { ppeItemId: query.ppeItemId } : {}),
-      ...(query.from ? { from: query.from } : {}),
-      ...(query.to ? { to: query.to } : {}),
+      ...(query.f ? { f: query.f } : {}),
+      ...(query.q ? { q: query.q } : {}),
     },
     schema: issuesAnswer,
     signal,
   })
 
 /** GET /safety/ppe/items (safety.view): the company's catalogue. */
-export const readItems = (api: ApiClient, query: { readonly status: 'ACTIVE' | 'ARCHIVED' | 'all'; readonly q?: string | null | undefined }, signal?: AbortSignal) =>
-  api.get('/safety/ppe/items', { query: { status: query.status, ...(query.q ? { q: query.q } : {}) }, schema: itemsAnswer, signal })
+export const readItems = (api: ApiClient, query: { readonly status: 'ACTIVE' | 'ARCHIVED' | 'all'; readonly f?: string | undefined; readonly q?: string | null | undefined }, signal?: AbortSignal) =>
+  api.get('/safety/ppe/items', { query: { status: query.status, ...(query.f ? { f: query.f } : {}), ...(query.q ? { q: query.q } : {}) }, schema: itemsAnswer, signal })
 
 /** GET /safety/ppe/items/:id (safety.view): one item and the ACTIVE role kits that name it. */
 export const readItem = (api: ApiClient, id: string, signal?: AbortSignal) => api.get(`/safety/ppe/items/${seg(id)}`, { schema: itemRecordAnswer, signal })

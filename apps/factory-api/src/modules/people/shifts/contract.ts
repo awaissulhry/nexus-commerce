@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { LIMIT_KINDS, LIMIT_LEVELS } from '@nexus/factory-domain/people/shifts/limits'
 import { CELL_ISSUES, CELL_SOURCES, OVERTIME_ANSWERS, OVERTIME_STATUSES, ROSTER_KINDS, ROSTER_STATUSES, SHIFT_LIMITS } from '@nexus/factory-domain/people/shifts/rules'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import { refOut } from '../employees/contract'
 
 /**
@@ -104,7 +105,7 @@ export const rowOut = output({
 })
 
 export const rosterContract = defineContract({
-  querystring: input({ siteId: id().optional(), from: businessDate(), to: businessDate(), lineId: id().optional(), teamId: id().optional() }),
+  querystring: input({ siteId: id().optional(), from: businessDate(), to: businessDate(), lineId: id().optional(), teamId: id().optional(), /** N33: the filter bar (ROSTER_FILTERS); copy and publish mean the people it shows. */ f: filterTerm() }),
   response: {
     200: output({
       from: z.string(),
@@ -189,6 +190,7 @@ const copyBody = input({
   week: businessDate(),
   lineId: id().optional(),
   teamId: id().optional(),
+  f: filterTerm(),
   employeeIds: z.array(id()).min(1).max(SHIFT_LIMITS.rosterPeople).optional(),
 })
 export type CopyBody = z.infer<typeof copyBody>
@@ -197,7 +199,7 @@ export const copyWeekPreviewContract = defineContract({ body: copyBody, response
 export const copyWeekContract = defineContract({ body: copyBody, response: { 200: output({ changed: z.number().int(), people: z.number().int(), skipped: z.number().int(), warnings: z.number().int() }) } })
 
 export const publishContract = defineContract({
-  body: input({ siteId: id(), from: businessDate(), to: businessDate(), lineId: id().optional(), teamId: id().optional(), employeeIds: z.array(id()).min(1).max(SHIFT_LIMITS.rosterPeople).optional() }),
+  body: input({ siteId: id(), from: businessDate(), to: businessDate(), lineId: id().optional(), teamId: id().optional(), f: filterTerm(), employeeIds: z.array(id()).min(1).max(SHIFT_LIMITS.rosterPeople).optional() }),
   response: { 200: output({ published: z.number().int(), people: z.number().int(), warnings: z.number().int() }) },
 })
 
@@ -253,6 +255,8 @@ export const listRequestsContract = defineContract({
     from: businessDate().optional(),
     to: businessDate().optional(),
     stage: z.enum(OVERTIME_STATUSES).optional(),
+    /** N33: the filter bar (OVERTIME_REQUEST_FILTERS). */
+    f: filterTerm(),
   }),
   response: { 200: output({ requests: z.array(requestOut.extend({ checks: output({ warn: z.number().int(), block: z.number().int() }) })), today: z.string() }) },
 })

@@ -88,7 +88,7 @@ export const designScreen = defineDesignScreen<PayrollCase>({
     { id: 'list-updates', label: 'Someone made or sent a file: N updates · Show', model: page('hr', MONTH, { exports: { rows: EXPORTS, more: false, problem: null, slow: false, updates: 2 } }) },
     { id: 'list-more', label: 'More exports than a page: Show more', model: page('hr', MONTH, { exports: { rows: EXPORTS, more: true, problem: null, slow: false, updates: 0 } }) },
     { id: 'list-empty', label: 'No export yet', model: page('hr', MONTH, { exports: { rows: [], more: false, problem: null, slow: false, updates: 0 } }) },
-    { id: 'list-no-match', label: 'No export in that year', model: page('hr', MONTH, { address: payrollAddressOf(new URLSearchParams('year=2024')), exports: { rows: [], more: false, problem: null, slow: false, updates: 0 } }) },
+    { id: 'list-no-match', label: 'No export under the filters', model: page('hr', MONTH, { address: payrollAddressOf(new URLSearchParams('year=2024&f=sent:no')), exports: { rows: [], more: false, problem: null, slow: false, updates: 0 } }) },
     { id: 'list-loading', label: 'Loading: the list and the band', model: page('hr', null, { exports: { rows: null, more: false, problem: null, slow: true, updates: 0 }, asOf: null, live: 'connecting' }) },
     { id: 'list-error', label: "The exports couldn't be read", model: page('hr', MONTH, { exports: { rows: null, more: false, problem: 'problem.unavailable', slow: false, updates: 0 } }) },
     { id: 'month-error', label: "The month couldn't be read: held with why", model: page('hr', null, { month: { status: 'error', problem: 'problem.unavailable' } }) },

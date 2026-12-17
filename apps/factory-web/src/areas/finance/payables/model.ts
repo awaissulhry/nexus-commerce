@@ -1,3 +1,6 @@
+// N33: the filter bar.
+import { payableTileTerm } from '@nexus/factory-domain/views/filters/lists/finance'
+import { termOfAddress } from '../../../list-frame/filters/model'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { LiveChange } from '../../../record-panels/model'
 import {
@@ -64,6 +67,8 @@ export function payablesCanOf(permissions: readonly string[]): PayablesCan {
 // ---- the list's address -------------------------------------------------------------------------------------------------------
 
 export interface PayablesAddress {
+  /** N33: the filter bar of the invoices. */
+  readonly f: string
   readonly tile: Tile | null
   readonly q: string | null
   /** "Add foreign invoice" open. */
@@ -73,14 +78,23 @@ export interface PayablesAddress {
 export function addressOf(params: { get(name: string): string | null } | null): PayablesAddress {
   const tile = params?.get('tile') ?? null
   const q = params?.get('q')?.trim() ?? ''
-  return { tile: tile && (TILES as readonly string[]).includes(tile) ? (tile as Tile) : null, q: q ? q.slice(0, 100) : null, adding: params?.get('new') === '1' }
+  return { f: termOfAddress(params), tile: tile && (TILES as readonly string[]).includes(tile) ? (tile as Tile) : null, q: q ? q.slice(0, 100) : null, adding: params?.get('new') === '1' }
 }
 
-export function payablesHref(prefix: string, address: PayablesAddress): string {
+/** N33: the address terms of the two sections with a container of their own: the SDI inbox (rows, bar), the self-invoices (rows, bar). */
+export const SECTION_TERMS = ['sdi', 'f2', 'self', 'f3'] as const
+
+/** N33: a tile and the bar stand together; a pick of the bar that leaves the tile no row puts the tile out, and the other way round. */
+export const withTile = (address: PayablesAddress, tile: Tile | null): Partial<PayablesAddress> => ({ tile, ...(tile ? { f: payableTileTerm(tile, address.f) } : {}) })
+export const withBar = (address: PayablesAddress, f: string): Partial<PayablesAddress> => ({ f, tile: address.tile && payableTileTerm(address.tile, f) === f ? address.tile : null })
+
+export function payablesHref(prefix: string, address: PayablesAddress, /** N33: the address as it is, for the terms of the other sections. */ now: { get(name: string): string | null } | null = null): string {
   const query = new URLSearchParams()
+  if (address.f) query.set('f', address.f)
   if (address.tile) query.set('tile', address.tile)
   if (address.q) query.set('q', address.q)
   if (address.adding) query.set('new', '1')
+  for (const name of SECTION_TERMS) if (now?.get(name)) query.set(name, now.get(name)!)
   const qs = query.toString()
   return `${prefix}/finance/payables${qs ? `?${qs}` : ''}`
 }
@@ -89,7 +103,7 @@ export const invoiceHref = (prefix: string, invoiceId: string, tab?: RecordTab):
 export const xmlHref = (prefix: string, invoiceId: string): string => `${prefix}/finance/payables/${encodeURIComponent(invoiceId)}/xml`
 export const orderHref = (prefix: string, orderId: string): string => `${prefix}/purchasing/orders/${encodeURIComponent(orderId)}`
 
-export const queryOf = (address: PayablesAddress, companyId: string | null, cursor: string | null = null): InvoiceQuery => ({ companyId, tile: address.tile, q: address.q, cursor, limit: 50 })
+export const queryOf = (address: PayablesAddress, companyId: string | null, cursor: string | null = null): InvoiceQuery => ({ companyId, f: address.f, tile: address.tile, q: address.q, cursor, limit: 50 })
 
 /** The tiles in the design's order with their count (null: not known yet → '—', never 0). */
 export function tilesOf(counts: InvoiceCounts | null): { id: Tile; count: number | null }[] {

@@ -30,7 +30,7 @@ import {
   type Team,
   type UnlinkedWorker,
 } from '../_shared/api'
-import { csvRowOf, csvText, CSV_COLUMNS, employeesAddressOf, employeesAddressText, employeesQuery, ORDER_KEY, peopleCan, problemOf, readProblem, TIME_ZONE, todayIn, type EmployeesAddress } from '../_shared/model'
+import { csvRowOf, csvText, CSV_COLUMNS, EMPLOYEE_BAR, employeeCountsQuery, employeesAddressOf, employeesAddressText, employeesQuery, MISSING_CODES, ORDER_KEY, peopleCan, problemOf, readProblem, TIME_ZONE, todayIn, type EmployeesAddress } from '../_shared/model'
 import type { Notice, SightState } from '../_shared/parts'
 import { EmployeesImport } from './import/EmployeesImport'
 import { useEmployeeDialogs } from './use-dialogs'
@@ -42,7 +42,8 @@ import { readsTeamNotes, teamTitle, teamWindowHref, teamWindowOf } from './teams
 
 /**
  * `/w/<company>/people/employees` (SCR-084): the address holds the list's state (`?tile=`, `?rows=`, `?q=`,
- * `?view=teams`, `?line=`, `?team=`, `?new=1`, `?import=1`); the site is the top bar's. The privacy note's rules are read
+ * `?view=teams`, `?line=`, `?team=`, `?new=1`, `?import=1`; N33: the filter bars `?f=` the register's, `?f2=` the Teams view's,
+ * `?f3=` the floor workers' with no record); the site is the top bar's. The privacy note's rules are read
  * FIRST (`GET /people/privacy/what-you-see`), then the register (pages of 100 with "Show more"), its tiles and problems,
  * the teams with today's loans, the leavers in progress; live changes wait behind "N updates · Show". Team and home line
  * save inline; every pop-up goes through use-dialogs.ts.
@@ -159,6 +160,14 @@ function EmployeesContainer() {
   const [notice, setNotice] = useState<Notice | null>(null)
   const readId = useRef(0)
   const query = useMemo(() => employeesQuery(address, address.rows === 'MY_TEAM' ? (myTeam?.id ?? null) : null), [address, myTeam?.id])
+  // N33: each tile's number is the rows its press shows: under the search and the bar.
+  const countsId = useRef(0)
+  const readCounts = useCallback(() => {
+    const id = ++countsId.current
+    employeeCounts(api, siteId, employeeCountsQuery(address))
+      .then((value) => id === countsId.current && setCounts(value))
+      .catch(() => id === countsId.current && setCounts(null))
+  }, [api, siteId, address])
 
   const load = useCallback(async () => {
     if (!can.view || !sightRead) return
@@ -179,38 +188,43 @@ function EmployeesContainer() {
       if (id !== readId.current) return
       setRows({ items: null, more: false, problem: readProblem(error) })
     }
-    employeeCounts(api, siteId)
-      .then((value) => id === readId.current && setCounts(value))
-      .catch(() => id === readId.current && setCounts(null))
+    readCounts()
     listLeavers(api, siteId)
       .then((answer) => id === readId.current && setLeavers({ items: answer.leavers, problem: null }))
       .catch((error: unknown) => id === readId.current && setLeavers({ items: null, problem: readProblem(error) }))
-  }, [api, can.view, sightRead, query, siteId])
+  }, [api, can.view, sightRead, query, siteId, readCounts])
 
   useEffect(() => {
     setRows({ items: null, more: false, problem: null })
     void load()
   }, [load])
 
+  const unlinkedId = useRef(0)
   const loadUnlinked = useCallback(async () => {
     if (!can.view || !sightRead || address.tile !== 'UNLINKED_WORKERS') return
+    const id = ++unlinkedId.current
     setUnlinked({ items: null, problem: null, complete: true })
     try {
-      const answer = await unlinkedWorkers(api, siteId)
+      const answer = await unlinkedWorkers(api, siteId, address.f3)
+      if (id !== unlinkedId.current) return
       setUnlinked({ items: answer.workers, problem: null, complete: answer.complete })
     } catch (error) {
+      if (id !== unlinkedId.current) return
       setUnlinked({ items: null, problem: readProblem(error), complete: true })
     }
-  }, [api, can.view, sightRead, address.tile, siteId])
+  }, [api, can.view, sightRead, address.tile, address.f3, siteId])
   useEffect(() => void loadUnlinked(), [loadUnlinked])
 
   const more = useCallback(async () => {
     if (!cursor) return
+    const id = readId.current
     try {
       const page = await listEmployees(api, { ...query, siteId, cursor, limit: PAGE })
+      if (id !== readId.current) return // N33: a page of the older filter
       setRows((current) => ({ items: [...(current.items ?? []), ...page.employees.filter((row) => !current.items?.some((seen) => seen.id === row.id))], more: page.nextCursor !== null, problem: null }))
       setCursor(page.nextCursor)
     } catch (error) {
+      if (id !== readId.current) return
       setNotice({ tone: 'danger', words: problemOf(error) })
     }
   }, [api, cursor, query, siteId])
@@ -231,7 +245,7 @@ function EmployeesContainer() {
         if (quiet.current) return
         quiet.current = setTimeout(() => {
           quiet.current = null
-          employeeCounts(api, siteId).then(setCounts).catch(() => undefined)
+          readCounts()
           listLeavers(api, siteId)
             .then((answer) => setLeavers({ items: answer.leavers, problem: null }))
             .catch(() => undefined)
@@ -404,8 +418,10 @@ function EmployeesContainer() {
         teamThreadEmpty={teamThreadEmpty}
         extra={<EmployeesImport open={address.isImport && can.view} companyId={session.company?.id ?? null} prefix={prefix} can={can} onClose={() => go({ isImport: false })} onApplied={reloadAll} />}
         actions={{
-          onTile: (tile) => go({ tile, rows: 'ACTIVE' }),
-          onRows: (next) => go({ rows: next, tile: null }),
+          onTile: (tile) => go(EMPLOYEE_BAR.tile(address, tile)),
+          onRows: (next) => go(EMPLOYEE_BAR.rows(address, next)),
+          onMissingCodes: () => go(MISSING_CODES),
+          onAddress: go,
           onSearch: (q) => go({ q }),
           onView: (view) => go({ view, lineId: null, teamId: null, tile: null }),
           onRetry: reloadAll,

@@ -90,7 +90,7 @@ export const designScreen = defineDesignScreen<IncidentsCase>({
     },
     { id: 'deadline-late', label: 'A deadline already late, and one more', model: base('safety', { counts: ready(late) }), note: 'Late by 3 h, "1 more deadline under 24 hours or late".' },
     { id: 'no-deadline', label: 'No deadline under 24 h: the banner hides', model: base('safety', { counts: ready({ ...COUNTS, deadline: null, next: { incidentId: INCIDENT_IDS.cut, number: 'INC-2026-0012', countdown: countdown(40) } }) }), note: 'The band chip still counts down to the nearest one (40 h).' },
-    { id: 'rows-inail', label: 'Rows ▾ INAIL due (the tile)', model: base('safety', { list: ready({ rows: ROWS.filter((row) => row.inail.open > 0), nextCursor: null, canReport: true, now: NOW }) }, { rows: 'INAIL_DUE' }), note: 'A tile is a filter of the list; Clear filters takes it off.' },
+    { id: 'rows-inail', label: 'Rows ▾ INAIL due (the tile)', model: base('safety', { list: ready({ rows: ROWS.filter((row) => row.inail.open > 0), nextCursor: null, canReport: true, now: NOW }) }, { view: 'inail' }), note: 'A tile is a filter of the list; Clear filters takes it off.' },
     { id: 'all-sites', label: 'All sites: Site column and chip', model: base('safety', {}, {}, SCOPE_ALL), note: '"All sites" in the top bar: a Site column; the report dialog asks for the site.' },
     {
       id: 'people-confirm',

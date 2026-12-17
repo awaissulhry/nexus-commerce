@@ -8,7 +8,7 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { useCoalesced, useLive } from '../_shared/hooks'
 import { markSeen, readCounts, readIncidents, readMachines, readPeople, readPlaces, reportIncident, showPeople, uploadPhoto, type CountsAnswer, type IncidentRow } from './api'
-import { addressOf, addressTerms, incidentOfChange, incidentsCan, INCIDENTS_PATH, listQueryOf, newReportDraft, problemOf, readProblemOf, reportBody, reportHeld, reportHeldFirst, tileActive, tileFilter, todayIn, withAddress, type IncidentsAddress } from './model'
+import { addressOf, addressTerms, incidentOfChange, incidentsCan, INCIDENTS_PATH, listQueryOf, newReportDraft, problemOf, readProblemOf, reportBody, reportHeld, INCIDENTS_BAR, reportHeldFirst, tilePress, todayIn, withAddress, type IncidentsAddress } from './model'
 import type { ListState, PageNotice, Read, ReportDialogState, ShowPeople } from './view-model'
 import { IncidentsView } from './view/IncidentsView'
 
@@ -45,11 +45,13 @@ export function IncidentsPage() {
   const [report, setReport] = useState<ReportDialogState | null>(null)
   const turns = useRef({ counts: 0, list: 0 })
   const query = useMemo(() => listQueryOf(address, siteId), [address, siteId])
+  // N33: the tiles count under the whole bar; the API leaves out, for each tile, the fields it sets itself.
+  const f = INCIDENTS_BAR.term(address)
 
   const readCountsNow = useCallback(() => {
     if (!can.view) return Promise.resolve()
     const turn = ++turns.current.counts
-    return readCounts(api, siteId).then(
+    return readCounts(api, siteId, { q: address.q, f }).then(
       (value) => {
         if (turn === turns.current.counts) setCounts({ status: 'ready', value })
       },
@@ -57,7 +59,7 @@ export function IncidentsPage() {
         if (turn === turns.current.counts) setCounts({ status: 'error', problem: readProblemOf(error) })
       },
     )
-  }, [api, can.view, siteId])
+  }, [api, can.view, siteId, address.q, f])
 
   const readListNow = useCallback(() => {
     if (!can.view) return Promise.resolve()
@@ -215,11 +217,14 @@ export function IncidentsPage() {
 
   const more = async () => {
     if (list.status !== 'ready' || !list.value.nextCursor || listMore) return
+    const turn = turns.current.list
     setListMore(true)
     try {
       const answer = await readIncidents(api, query, list.value.nextCursor)
+      if (turn !== turns.current.list) return // the list was asked otherwise meanwhile
       setList((current) => (current.status === 'ready' ? { status: 'ready', value: { ...current.value, rows: [...current.value.rows, ...answer.incidents.filter((row) => !current.value.rows.some((seen) => seen.id === row.id))], nextCursor: answer.nextCursor } } : current))
     } catch (error) {
+      if (turn !== turns.current.list) return
       setNotice({ tone: 'warning', key: readProblemOf(error) === 'problem.read' ? 'notice.moreFailed' : readProblemOf(error) })
     } finally {
       setListMore(false)
@@ -249,9 +254,8 @@ export function IncidentsPage() {
       actions={{
         onAddress: go,
         onTile: (tile) => {
-          const filter = tileFilter(tile, today)
-          if (!filter) return
-          go(tileActive(tile, address, today) ? { rows: null, status: null, from: null, to: null, q: null } : { ...filter, q: null })
+          const change = tilePress(tile, address)
+          if (change) go(change)
         },
         onRetryCounts: () => {
           setCounts({ status: 'loading' })

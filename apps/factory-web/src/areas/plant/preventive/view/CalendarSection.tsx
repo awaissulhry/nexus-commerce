@@ -6,12 +6,15 @@ import { CalendarClock, CalendarDays, List } from 'lucide-react'
 import { EmptyState } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, SegmentedControl } from '@nexus/ui/primitives'
+import { CHECK_CALENDAR_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { ListFilterBar } from '../../../../list-frame/filters/ListFilterBar'
+import { listFilter, rowChoices, type ListFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { ScopeSiteChip } from '../../../../shell/scope/view/ScopeSiteChip'
 import { CalendarView, DueState } from '../../_shared/calendar/CalendarView'
 import type { Chip } from '../api'
-import { calendarItems, chipKey, chipMoves, chipRows, chipState, chipTarget, chipWords, preventiveAddressText, typeLabel, withAddress } from '../model'
+import { CALENDAR_BAR, calendarItems, chipKey, chipMoves, chipRows, chipState, chipsUnder, chipTarget, chipWords, preventiveAddressText, typeLabel, withAddress } from '../model'
 import type { PreventivePageActions, PreventivePageModel } from '../view-model'
 import { CheckLaw, OutcomePill, PAGE_KEYS, SectionFailed, SectionHead, useDay, useWords } from './parts'
 
@@ -25,7 +28,7 @@ export function chipHref(model: Pick<PreventivePageModel, 'path' | 'address'>, c
  * The calendar section (design sec calendar): Month (the Plant CalendarView: each day its worst state; the chosen day's
  * agenda — a check's next due date, its later checks by the interval, the checks done; a next due date drags onto another
  * day: Move a check asks why) | List (the list frame over the same chips: Day, Machine, Check, Outside body, State, What).
- * Site from the top bar; with "All sites" a Site column and the chip. A failed read says so with Try again.
+ * One filter bar over both (N33). Site from the top bar; with "All sites" a Site column and the chip. A failed read says so with Try again.
  */
 export function CalendarSection({ model, actions, onHelp }: { model: PreventivePageModel; actions?: PreventivePageActions | undefined; onHelp: () => void }) {
   const t = useWords()
@@ -33,25 +36,45 @@ export function CalendarSection({ model, actions, onHelp }: { model: PreventiveP
   const day = useDay()
   const { address, scope } = model
   const answer = model.calendar.status === 'ready' ? model.calendar.value : null
-  const chips = useMemo(() => answer?.chips ?? null, [answer])
+  const all = useMemo(() => answer?.chips ?? null, [answer])
+  const term = CALENDAR_BAR.term(address)
+  const chips = useMemo(() => (all ? chipsUnder(all, term, model.today) : null), [all, term, model.today])
+  // The calendar is read whole for its days, so its own rows name the choices.
+  const bar = listFilter(CHECK_CALENDAR_FILTERS, {
+    term,
+    onTerm: (next) => actions?.onAddress?.(CALENDAR_BAR.change(address, next)),
+    labels: { kind: t('col.what') },
+    words: { kind: (value) => t(`chipKind.${value}`), state: (value) => t(`state.${value}`) },
+    own: {
+      machine: rowChoices(all, (chip) => ({ value: chip.machine.id, label: chip.machine.assetNumber })),
+      check: rowChoices(all, (chip) => ({ value: chip.checkType.id, label: typeLabel(chip.checkType, locale) })),
+      body: rowChoices(all, (chip) => (chip.outsideBody ? { value: chip.outsideBody, label: chip.outsideBody } : null)),
+      site: rowChoices(all, (chip) => ({ value: chip.site.id, label: `${chip.site.code} · ${chip.site.name}` })),
+    },
+    hide: scope.allSites ? [] : ['site'],
+    drawn: true,
+  })
   const byKey = useMemo(() => new Map((chips ?? []).map((chip) => [chipKey(chip), chip])), [chips])
   const items = useMemo(() => (chips ? calendarItems(chips, locale, t, scope.allSites) : null), [chips, locale, t, scope.allSites])
   const moveHeld = model.can.manage ? null : t('held.manage')
 
   const head = (
-    <SectionHead id="fw-pv-calendar" title={t('calendar.title')} note={answer ? t(address.view === 'list' ? 'calendar.windowList' : 'calendar.windowMonth', { from: day(answer.from), to: day(answer.to) }) : null}>
-      <SegmentedControl
-        size="sm"
-        ariaLabel={t('calendar.mode')}
-        value={address.view}
-        onChange={(view) => actions?.onAddress?.({ view: view === 'list' ? 'list' : 'month' })}
-        options={[
-          { value: 'month', label: t('calendar.month'), icon: <CalendarDays size={13} aria-hidden /> },
-          { value: 'list', label: t('calendar.list'), icon: <List size={13} aria-hidden /> },
-        ]}
-      />
-      <ScopeSiteChip model={scope} />
-    </SectionHead>
+    <>
+      <SectionHead id="fw-pv-calendar" title={t('calendar.title')} note={answer ? t(address.view === 'list' ? 'calendar.windowList' : 'calendar.windowMonth', { from: day(answer.from), to: day(answer.to) }) : null}>
+        <SegmentedControl
+          size="sm"
+          ariaLabel={t('calendar.mode')}
+          value={address.view}
+          onChange={(view) => actions?.onAddress?.({ view: view === 'list' ? 'list' : 'month' })}
+          options={[
+            { value: 'month', label: t('calendar.month'), icon: <CalendarDays size={13} aria-hidden /> },
+            { value: 'list', label: t('calendar.list'), icon: <List size={13} aria-hidden /> },
+          ]}
+        />
+        <ScopeSiteChip model={scope} />
+      </SectionHead>
+      <ListFilterBar filter={bar} />
+    </>
   )
 
   if (model.calendar.status === 'error') {
@@ -63,7 +86,7 @@ export function CalendarSection({ model, actions, onHelp }: { model: PreventiveP
     )
   }
 
-  const empty = chips !== null && chips.length === 0
+  const empty = all !== null && all.length === 0 && !term
   const emptyState = (
     <EmptyState
       icon={<CalendarDays size={22} aria-hidden />}
@@ -110,7 +133,7 @@ export function CalendarSection({ model, actions, onHelp }: { model: PreventiveP
         )
       ) : (
         <>
-          <ChipList model={model} chips={chips} empty={empty ? emptyState : null} onHelp={onHelp} actions={actions} />
+          <ChipList model={model} chips={chips} filter={bar} empty={empty ? emptyState : null} onHelp={onHelp} actions={actions} />
           {model.calendar.status === 'loading' && <span className="fw-pv-slow">{t('common.stillLoading')}</span>}
         </>
       )}
@@ -118,7 +141,7 @@ export function CalendarSection({ model, actions, onHelp }: { model: PreventiveP
   )
 }
 
-function ChipList({ model, chips, empty, onHelp, actions }: { model: PreventivePageModel; chips: readonly Chip[] | null; empty: ReactNode; onHelp: () => void; actions?: PreventivePageActions | undefined }) {
+function ChipList({ model, chips, filter, empty, onHelp, actions }: { model: PreventivePageModel; chips: readonly Chip[] | null; filter: ListFilter; empty: ReactNode; onHelp: () => void; actions?: PreventivePageActions | undefined }) {
   const t = useWords()
   const cv = useT('plant-calendar-view')
   const locale = useLocale()
@@ -212,7 +235,8 @@ function ChipList({ model, chips, empty, onHelp, actions }: { model: PreventiveP
         const target = chipTarget(row)
         if (target) actions?.onAddress?.(target)
       }}
-      state={rows && rows.length === 0 ? (empty ?? <EmptyState title={t('calendar.emptyTitle')} description={t('calendar.empty')} />) : undefined}
+      filter={filter}
+      state={empty ?? undefined}
       cards={{ fields: { check: { role: 'title' } } }}
       today={model.today}
     />

@@ -1,5 +1,5 @@
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
-import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
+import { can, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
@@ -35,7 +35,9 @@ export function assertMayWrite(context: OfficeContext, permission: Permission, r
 const SCOPE = { company: 'companyId', site: 'siteId' } as const
 
 /** A list's filter: the rows of the companies and sites the permission reaches. */
-export const scopeOf = (context: OfficeContext, permission: Permission): Record<string, unknown> => scopeWhere(actorOf(context), permission, SCOPE) as Record<string, unknown>
+export const scopeOf = (context: OfficeContext, permission: Permission): Record<string, unknown> => wallOf(actorOf(context), permission)
+/** The same for an actor (N33: the choices of a list's filter bar stand behind the list's own wall). */
+export const wallOf = (actor: Actor, permission: Permission): Record<string, unknown> => scopeWhere(actor, permission, SCOPE) as Record<string, unknown>
 
 export class PeopleRefusedError extends ConflictError {
   override name = 'PeopleRefusedError'

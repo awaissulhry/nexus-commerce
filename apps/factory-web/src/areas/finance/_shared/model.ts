@@ -11,7 +11,6 @@ import {
   type DocType,
   type Invoice,
   type InvoiceLine,
-  type InvoiceQuery,
   type InvoiceRow,
   type InvoiceStatus,
   type OpenItem,
@@ -22,6 +21,10 @@ import {
   type SdiStateCode,
 } from './api'
 import { parsePrice } from '../../../lib/typed-price'
+// N33: the filter bars above the lists.
+import { INVOICE_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { withAsk } from '@nexus/factory-domain/views/filters/spec'
+import { addressBar, termOfAddress, valuesIn, withoutField } from '../../../list-frame/filters/model'
 
 /**
  * The Finance screens' pure rules (SCR-080 invoices, SCR-081 the invoice record, SCR-082 payments, SCR-083 settings): what
@@ -210,57 +213,59 @@ export function dueDateOf(invoice: Pick<Invoice, 'paymentTerms'>): string | null
 /** How the record is called: its number, else "Draft …". */
 export const isFinal = (invoice: Pick<Invoice, 'status'>): boolean => invoice.status !== 'DRAFT'
 
-// ---- the saved rows, the address, the API query (one filter model) ------------------------------------------------------------
-
-export const ROW_VIEWS = ['all', 'drafts', 'atSdi', 'rejected', 'notDelivered', 'creditNotes', 'depositInvoices'] as const
-export type RowView = (typeof ROW_VIEWS)[number]
-
-const ROW_QUERY: Record<RowView, InvoiceQuery> = {
-  all: {},
-  drafts: { status: 'DRAFT' },
-  atSdi: { status: 'SENT' },
-  rejected: { status: 'REJECTED' },
-  notDelivered: { status: 'NOT_DELIVERABLE' },
-  creditNotes: { docType: 'TD04' },
-  depositInvoices: { docType: 'TD02' },
-}
+// ---- the address of the invoices page and its two filter bars (N33) ----------------------------------------------------------------
 
 const isStatus = (value: string | null | undefined): value is InvoiceStatus => !!value && (INVOICE_STATUSES as readonly string[]).includes(value)
 const isDocType = (value: string | null | undefined): value is DocType => !!value && (INVOICE_DOC_TYPES as readonly string[]).includes(value)
 
 /**
- * The rows the address asks for, in the API's own filter names (`?status=REJECTED`, `?docType=TD04`): Home › Today's
- * links and the tiles land here. A status or type no saved view names keeps its own filter (`custom`).
+ * What filters the page: ONE status and ONE type stay the API's own terms (`?status=REJECTED`, `?docType=TD04`: Home › Today's links and
+ * the tiles land here), the rest of the bar of "All invoices" is `f`; "Shipped, not invoiced" has its own bar, `f2`.
  */
-export function queryFromAddress(params: { get(name: string): string | null } | null): { rows: RowView | 'custom'; query: InvoiceQuery } {
-  const status = params?.get('status') ?? null
-  const docType = params?.get('docType') ?? null
-  const query: InvoiceQuery = { ...(isStatus(status) ? { status } : {}), ...(isDocType(docType) ? { docType } : {}) }
-  const rows = (ROW_VIEWS as readonly RowView[]).find((view) => {
-    const known = ROW_QUERY[view]
-    return (known.status ?? null) === (query.status ?? null) && (known.docType ?? null) === (query.docType ?? null)
-  })
-  return { rows: rows ?? 'custom', query }
+export interface InvoicesAddress {
+  readonly status: InvoiceStatus | null
+  readonly docType: DocType | null
+  readonly f: string
+  readonly f2: string
 }
 
-export const rowsQuery = (rows: RowView): InvoiceQuery => ROW_QUERY[rows]
-
-/** The list's address for a saved rows view (the API's filter names). */
-export function invoicesAddress(base: string, rows: RowView): string {
-  const query = ROW_QUERY[rows]
-  const search = new URLSearchParams({ ...(query.status ? { status: query.status } : {}), ...(query.docType ? { docType: query.docType } : {}) }).toString()
-  return search ? `${base}?${search}` : base
+export function invoicesAddressOf(params: { get(name: string): string | null } | null): InvoicesAddress {
+  const status = params?.get('status')
+  const docType = params?.get('docType')
+  return { status: isStatus(status) ? status : null, docType: isDocType(docType) ? docType : null, f: termOfAddress(params), f2: termOfAddress(params, 'f2') }
 }
 
-/** The tiles (A2 SCR-080 "Where invoices stand"): each a saved rows view, but the first, which is its own section. */
+/** The page's address with these terms changed; the others (the saved rows of the shipped goods, an open dialog) stay. */
+export function invoicesAddressWith(search: string, next: Partial<InvoicesAddress>): string {
+  const params = new URLSearchParams(search)
+  for (const [key, value] of Object.entries(next)) {
+    if (value) params.set(key, value)
+    else params.delete(key)
+  }
+  const text = params.toString()
+  return text ? `?${text}` : ''
+}
+
+export const INVOICES_BAR = addressBar<typeof INVOICE_FILTERS, InvoicesAddress>(INVOICE_FILTERS, { single: { status: 'status', type: 'docType' } })
+/** What the tiles count under: the bar without its status, which each tile picks itself. */
+export const tilesUnder = (address: InvoicesAddress): string => withoutField(INVOICES_BAR.term(address), 'status')
+
+/** The tiles (A2 SCR-080 "Where invoices stand"): each one status of the bar, but the first, which is its own section. */
 export const TILES = [
-  { key: 'shipped', rows: null },
-  { key: 'drafts', rows: 'drafts' },
-  { key: 'atSdi', rows: 'atSdi' },
-  { key: 'rejected', rows: 'rejected' },
-  { key: 'notDelivered', rows: 'notDelivered' },
-] as const satisfies ReadonlyArray<{ key: string; rows: RowView | null }>
+  { key: 'shipped', status: null },
+  { key: 'drafts', status: 'DRAFT' },
+  { key: 'atSdi', status: 'SENT' },
+  { key: 'rejected', status: 'REJECTED' },
+  { key: 'notDelivered', status: 'NOT_DELIVERABLE' },
+] as const satisfies ReadonlyArray<{ key: string; status: InvoiceStatus | null }>
 export type TileKey = (typeof TILES)[number]['key']
+/** The tile the bar says: its ONE status. */
+export const tileOf = (term: string): TileKey | null => {
+  const picked = valuesIn(INVOICE_FILTERS, term, 'status')
+  return picked.length === 1 ? (TILES.find((tile) => tile.status === picked[0])?.key ?? null) : null
+}
+/** The bar after a press on a tile: its status alone; pressed again, every status. */
+export const tileTerm = (term: string, tile: (typeof TILES)[number]): string => (tile.status === null ? term : withAsk(term, 'status', tileOf(term) === tile.key ? null : { kind: 'choice', values: [tile.status] }))
 
 /** A count read with a limit: the limit reached reads "200+". */
 export const countText = (count: number | null, limit = 200): string => (count === null ? '—' : count >= limit ? `${limit}+` : String(count))
@@ -752,4 +757,17 @@ export const paymentsTouched = (change: { type: string }): boolean => change.typ
 export function recordTouched(change: { type: string; fields: Readonly<Record<string, unknown>> }, known: ReadonlySet<string>): boolean {
   if (!(change.type.startsWith('invoice.') || change.type.startsWith('payment.') || change.type.startsWith('order.') || change.type.startsWith('deposit_request.'))) return false
   return idsOf(change.fields).some((id) => known.has(id))
+}
+
+// ---- N33: a section of a page that keeps its own terms in the page's address -------------------------------------------------
+
+/** N33: the page's address with these terms changed (null or empty: taken out), the rest as it is. */
+export function withParams(search: string, next: Readonly<Record<string, string | null>>): string {
+  const params = new URLSearchParams(search)
+  for (const [key, value] of Object.entries(next)) {
+    if (value) params.set(key, value)
+    else params.delete(key)
+  }
+  const text = params.toString()
+  return text ? `?${text}` : ''
 }

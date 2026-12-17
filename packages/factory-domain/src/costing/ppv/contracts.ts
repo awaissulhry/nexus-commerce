@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { businessDate, id, input, instant, output } from '../../core/contracts'
 import { money, notMoney } from '../../money/marked'
 import { UOMS } from '../../product/units/units'
+import { filterTerm } from '../../views/filters/term' // N33
 import { PPV_AT, PPV_SKIPS } from './rules'
 
 /**
@@ -58,6 +59,8 @@ export const ppvQuery = input({
   to: businessDate().optional(),
   receiptId: id().optional(),
   supplierInvoiceId: id().optional(),
+  /** N33: the filter bar (PPV_FILTERS). */
+  f: filterTerm(),
   cursor: id().optional(),
   limit: z.coerce.number().int().min(1).max(500).optional(),
 })

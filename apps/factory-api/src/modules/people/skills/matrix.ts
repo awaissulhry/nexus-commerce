@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { can } from '@nexus/factory-domain/core/permissions'
+import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { addDays } from '@nexus/factory-domain/people/employees/rules'
 import { PEOPLE_AUTHORISATIONS_MANAGE, PEOPLE_SKILLS_MANAGE, PEOPLE_SKILLS_VIEW } from '@nexus/factory-domain/people/skills/permissions'
@@ -9,13 +9,15 @@ import { authorisationStateOf, endsWithin, traineeStateOf, type SkillLevel } fro
 import { SAFETY_VIEW } from '@nexus/factory-domain/safety/organisation/permissions'
 import { countDue, dueCellsOf, heldByTrainingOf, type DueCell } from '@nexus/factory-domain/safety/records/rules'
 import { holdingKey } from '@nexus/factory-domain/safety/rolesheets/rules'
+import { SKILL_MATRIX_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { asksOf, filterWhere } from '../../../platform/list-filters/where'
 import { serverClock } from '../../../core/time'
 import { recordFactsOf } from '../../safety/records/holdings'
 import { trainingNeedsOf } from '../../safety/training/needs'
 import { courseRefs } from '../../safety/training/store'
-import { assertMay, dateOf, dayOf, dayOrNull, may, officeOf, scopeOf } from '../employees/access'
+import { assertMay, dateOf, dayOf, dayOrNull, may, officeOf, wallOf } from '../employees/access'
 import { userNames } from '../employees/employees'
 import { AUTHORISATION_SELECT, authorisationViews, LEVEL_SELECT, levelViews, SKILL_SELECT, skillView } from './store'
 
@@ -59,9 +61,25 @@ export interface MatrixQuery {
   readonly tile?: 'TRAINEES' | 'AUTHORISATIONS_ENDING' | 'TRAINING_OVERDUE' | 'TRAINING_DUE_SOON' | 'AUTHORISATIONS_HELD' | 'LANGUAGE_NOT_CHECKED' | undefined
   readonly sort?: 'TEAM' | 'NAME' | undefined
   readonly q?: string | undefined
+  /** N33: the filter bar (SKILL_MATRIX_FILTERS). */
+  readonly f?: string | undefined
 }
 
-/** GET /people/skills/matrix. */
+/** The people of the matrix: at work today, where this person may read skills. The choices of its filter bar stand behind the same wall (N33). */
+export const matrixWall = (actor: Actor, today: BusinessDate = businessDate(serverClock.now())): Prisma.EmployeeWhereInput => ({ AND: [wallOf(actor, PEOPLE_SKILLS_VIEW) as Prisma.EmployeeWhereInput, { status: 'ACTIVE', startDate: { lte: dateOf(today) } }] })
+
+/** The bar's where. A row shows its team's line, else the person's home line: the filter asks the same. */
+function matrixBar(actor: Actor, term: string | undefined): Prisma.EmployeeWhereInput {
+  return filterWhere<typeof SKILL_MATRIX_FILTERS, Prisma.EmployeeWhereInput>(SKILL_MATRIX_FILTERS, asksOf(actor, SKILL_MATRIX_FILTERS, term), {
+    line: ({ values }) => ({ OR: [{ teamMemberships: { some: { until: null, team: { lineId: { in: [...values] } } } } }, { homeLineId: { in: [...values] }, teamMemberships: { none: { until: null, team: { lineId: { not: null } } } } }] }),
+    team: ({ values }) => ({ teamMemberships: { some: { until: null, teamId: { in: [...values] } } } }),
+    skill: ({ values }) => ({ skills: { some: { removedAt: null, skillId: { in: [...values] } } } }),
+    machine: ({ values }) => ({ machineAuthorisations: { some: { revokedAt: null, machineClassId: { in: [...values] } } } }),
+    site: ({ values }) => ({ siteId: { in: [...values] } }),
+  })
+}
+
+/** GET /people/skills/matrix. The bar, like the search, stands before the tiles count and before the 500 rows are cut. */
 export async function skillsMatrix(caller: CommandCaller, query: MatrixQuery) {
   const context = officeOf(caller)
   const today = businessDate(serverClock.now())
@@ -71,8 +89,8 @@ export async function skillsMatrix(caller: CommandCaller, query: MatrixQuery) {
     const words = query.q?.trim()
     const where: Prisma.EmployeeWhereInput = {
       AND: [
-        scopeOf(context, PEOPLE_SKILLS_VIEW) as Prisma.EmployeeWhereInput,
-        { status: 'ACTIVE', startDate: { lte: dateOf(today) } },
+        matrixWall(actorOf(context), today),
+        matrixBar(actorOf(context), query.f),
         query.siteId ? { siteId: query.siteId } : {},
         query.companyId ? { companyId: query.companyId } : {},
         query.lineId ? { homeLineId: query.lineId } : {},

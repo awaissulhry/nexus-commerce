@@ -14,6 +14,9 @@ import { WithMessages } from '../../../../../record-panels/i18n'
 import { dayInstant, money } from '../../../_shared/model'
 import { PAY_DEPTH, PAY_DEPTH_NAMESPACES } from '../../riba/depth'
 import type { UnappliedPayment } from '../api'
+// N33: the filter bar.
+import { NOT_PLACED_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { listFilter } from '../../../../../list-frame/filters/model'
 
 export interface NotPlacedListModel {
   prefix: string
@@ -21,11 +24,14 @@ export interface NotPlacedListModel {
   items: UnappliedPayment[] | null
   more: boolean
   problem: string | null
+  /** N33: the filter bar's term. */
+  filter?: string
   /** Design cases: the starting selection. */
   selected?: string[]
 }
 
 export interface NotPlacedListActions {
+  onFilter?: (term: string) => void
   onRetry?: () => void
   onMore?: () => void
   onExport?: (ids: string[]) => void
@@ -107,7 +113,7 @@ function List({ model, actions, tools, keys, onHelp }: { model: NotPlacedListMod
   const picked = (items ?? []).filter((row) => selected.includes(row.id))
   const state = model.problem ? (
     <EmptyState title={p('notPlaced.failed')} description={t(model.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : items && items.length === 0 ? (
+  ) : items && items.length === 0 && !model.filter /* N33: the frame says that no row has these filters */ ? (
     <EmptyState title={p('notPlaced.empty.title')} description={p('notPlaced.empty.body')} />
   ) : undefined
   return (
@@ -118,6 +124,7 @@ function List({ model, actions, tools, keys, onHelp }: { model: NotPlacedListMod
       columns={columns}
       count={items ? p(model.more ? 'notPlaced.countMore' : 'notPlaced.count', { count: items.length }) : '—'}
       tools={tools}
+      filter={listFilter(NOT_PLACED_FILTERS, { term: model.filter ?? '', onTerm: (term) => actions?.onFilter?.(term), words: {} })}
       listKey="finance.payments.not-placed"
       selection={{
         selected,

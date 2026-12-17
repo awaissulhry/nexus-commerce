@@ -50,6 +50,18 @@ export const ITEM_SELECT = {
   supplier: { select: { id: true, code: true, legalName: true, tradeName: true } },
   _count: { select: { kitLines: { where: { roleSheet: { status: 'ACTIVE' } } }, issues: { where: { kind: 'ISSUE' } } } },
 } as const satisfies Prisma.PpeItemSelect
+/** What a person types finds a person: each word in the first name, the last name or the employee number. */
+export const personSays = (word: string): Prisma.EmployeeWhereInput => ({ OR: [{ firstName: { contains: word, mode: 'insensitive' } }, { lastName: { contains: word, mode: 'insensitive' } }, { employeeCode: { contains: word, mode: 'insensitive' } }] })
+export const wordsOf = (q: string | undefined): string[] => (q ?? '').split(/\s+/).filter((word) => word !== '')
+
+/** The WHOLE receipts these lines belong to (a filter or a page may hold some of a receipt's lines: its id, state, scan and PDF are the whole receipt's). */
+export async function wholeReceipts(client: Client, rows: readonly IssueRow[]): Promise<IssueRow[]> {
+  const keys = [...new Map(rows.map((row) => [`${row.siteId}|${row.employeeId}|${row.issuedAt.toISOString()}|${row.method}`, { siteId: row.siteId, employeeId: row.employeeId, issuedAt: row.issuedAt, method: row.method }])).values()]
+  const whole: IssueRow[] = []
+  for (let at = 0; at < keys.length; at += 500) whole.push(...((await client.ppeIssue.findMany({ where: { kind: 'ISSUE', OR: keys.slice(at, at + 500) }, select: ISSUE_SELECT })) as IssueRow[]))
+  return whole
+}
+
 export type ItemRow = Prisma.PpeItemGetPayload<{ select: typeof ITEM_SELECT }>
 
 export const readItem = (client: Client, id: string): Promise<ItemRow | null> => client.ppeItem.findUnique({ where: { id }, select: ITEM_SELECT }) as Promise<ItemRow | null>

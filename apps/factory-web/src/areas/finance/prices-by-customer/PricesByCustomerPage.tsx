@@ -1,30 +1,35 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { Banner } from '@nexus/ui/components'
+import { PRICED_ORDERS_READ } from '@nexus/factory-domain/pricing/lives'
+import { PRICED_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { WithMessages } from '../../../record-panels/i18n'
+import { listFilter } from '../../../list-frame/filters/model' // N33
+import { ListFilterBar, NoRowsWithFilters } from '../../../list-frame/filters/ListFilterBar'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
 import { useT } from '../../../lib/i18n/provider'
 import { useLiveBus } from '../../../shell/live/use-live'
 import { useBrowserNetwork } from '../../../shell/office/use-network'
 import { NS as AGREED_NS } from '../../../lib/agreed-grid/model'
-import { CustomerChips, type CustomerChoice } from '../../../lib/agreed-grid/view/CustomerChips'
 import { PricesShut } from '../../../lib/agreed-grid/view/PricesShut'
-import { NS, isPriceTab, refusalWhyOf, type PriceTab, type PricesAct, type PricesAnswer } from '../../../lib/prices-sheet/model'
+import { NS, refusalWhyOf, type PriceTab, type PricesAct, type PricesAnswer } from '../../../lib/prices-sheet/model'
 import { usePricesRead } from '../../../lib/prices-sheet/use-prices-read'
 import { PricesNote } from '../../../lib/prices-sheet/view/PricesNote'
 import { PricesSheet } from '../../../lib/prices-sheet/view/PricesSheet'
 import { useMockupBig } from '../../../lib/order-lines/mockup-big' // owr-s4-f2b
 import { FileViewer } from '../../../lib/record-thread/popups/view/FileViewer'
 import { officeDoorOf } from '../agreed-prices/model'
+import { BarCustomers } from '../agreed-prices/BarCustomers'
 import { FinancePageHead } from '../agreed-prices/FinancePageHead'
 import { readOfficePrices, runOfficePricesAct } from './api'
-import { AGREED_PATH, customersOf, officeActsOf, officeOrderHref } from './model'
+import { AGREED_PATH, officeActsOf, officeOrderHref, PRICES_BAR, pricesAddressOf, pricesQueryOf, type PricesAddress } from './model'
 
 /**
- * owr-s4-4 step 4.3 — Finance › Prices by customer (`/w/<company>/finance/prices-by-customer?tab=`; design § 5c; prototype sheet.js
- * `pricesPage('office')`, office.js:112): the customer chips, the five KPI tiles ("The customer's own total"), the note with "Agreed
+ * owr-s4-4 step 4.3 — Finance › Prices by customer (`/w/<company>/finance/prices-by-customer?tab=&f=`; design § 5c; prototype sheet.js
+ * `pricesPage('office')`, office.js:112): the filter bar (N33), the customer chips (a fast way into its Customer field), the five KPI tiles ("The customer's own total"), the note with "Agreed
  * prices 2027", the card with the tabs and the sheet with "Customer" ("The customer's prices" = "Our prices"). Our price is typed on an
  * ORDER line (it becomes "by hand"; the undo arrow puts the agreed price back). Only a person with the price right opens it (pricelists.view
  * AND the price grain — Agreed prices' door): anybody else gets the shut page and NOTHING is read. Live as the portal's page.
@@ -33,7 +38,7 @@ import { AGREED_PATH, customersOf, officeActsOf, officeOrderHref } from './model
  */
 export function PricesByCustomerPage() {
   return (
-    <WithMessages namespaces={[NS, AGREED_NS, 'lists']}>
+    <WithMessages namespaces={[NS, AGREED_NS, 'lists', 'order-life']}>
       <Door />
     </WithMessages>
   )
@@ -68,26 +73,27 @@ function Open({ mayPrice }: { mayPrice: boolean }) {
   const router = useRouter()
   const pathname = usePathname()
   const params = useSearchParams()
-  const asked = params.get('tab')
-  const tab: PriceTab = isPriceTab(asked) ? asked : 'all'
+  const life = useT('order-life')
+  const address = useMemo(() => pricesAddressOf(params), [params])
+  const { tab, f } = address
   const [query, setQuery] = useState('')
-  const [chosen, setChosen] = useState<string | null>(null)
-  const [customers, setCustomers] = useState<readonly CustomerChoice[]>([])
-  const chosenRef = useRef(chosen)
-  chosenRef.current = chosen
+  const addressRef = useRef(address)
+  addressRef.current = address
+  const go = useCallback((next: Partial<PricesAddress>) => router.replace(`${pathname}${pricesQueryOf({ ...addressRef.current, ...next })}`, { scroll: false }), [pathname, router])
 
-  const readOf = useCallback((terms: { readonly tab: PriceTab; readonly q: string }, signal: AbortSignal) => readOfficePrices(api, { ...terms, partyId: chosenRef.current }, signal), [api])
-  const prices = usePricesRead(readOf, tab, query, chosen ?? '')
+  const readOf = useCallback((terms: { readonly tab: PriceTab; readonly q: string }, signal: AbortSignal) => readOfficePrices(api, { ...terms, f: addressRef.current.f }, signal), [api])
+  const prices = usePricesRead(readOf, tab, query, f)
   const live = useLiveBus({ onChange: (change) => prices.onLive(change.type), onReconnect: prices.onReconnect })
   // owr-gh-c-visual-p4 (V13-P26): no connection (the browser's network, or the API does not answer): the sheet's foot says Offline.
   const offline = useBrowserNetwork() === 'offline' || live === 'offline'
 
-  // The chips: the customers of a read over every customer (a chosen customer's read keeps the chips as they were).
-  useEffect(() => {
-    if (chosen === null && prices.read) setCustomers(customersOf(prices.read))
-  }, [chosen, prices.read])
-
-  const onTab = useCallback((next: PriceTab) => router.replace(next === 'all' ? pathname : `${pathname}?tab=${next}`, { scroll: false }), [pathname, router])
+  const onTab = useCallback((next: PriceTab) => go(PRICES_BAR.view(addressRef.current, next)), [go])
+  // N33: the filter bar, above the sheet and there while it reads, fails or is empty.
+  const bar = listFilter(PRICED_ORDER_FILTERS, {
+    term: PRICES_BAR.term(address),
+    onTerm: (term) => go(PRICES_BAR.change(addressRef.current, term)),
+    words: { state: (value) => life(`life.${value}`), price: (value) => t(`tabs.${value}`) },
+  })
 
   const load = prices.load
   const onAct = useCallback(
@@ -113,7 +119,9 @@ function Open({ mayPrice }: { mayPrice: boolean }) {
 
   return (
     <div className="fw-prs-page">
-      {customers.length > 0 && <CustomerChips customers={customers} chosen={chosen} onChoose={setChosen} />}
+      <ListFilterBar filter={bar} />
+      <BarCustomers filter={bar} />
+      {prices.read?.cut && <Banner tone="warning" title={t('page.cut', { count: PRICED_ORDERS_READ })} />}
       <PricesSheet
         door="office"
         read={prices.read}
@@ -135,6 +143,7 @@ function Open({ mayPrice }: { mayPrice: boolean }) {
         onOpenMockup={mockupBig.open}
         offline={offline}
       />
+      {f !== '' && prices.state === 'ready' && prices.read?.orders.length === 0 && <NoRowsWithFilters filter={bar} />}
       {mockupBig.model ? (
         <FileViewer files={mockupBig.model.files} index={0} onIndex={() => undefined} onClose={mockupBig.onClose} returnFocusTo={mockupBig.model.returnTo} onDownload={mockupBig.onDownload} onRetry={mockupBig.onRetry} />
       ) : null}

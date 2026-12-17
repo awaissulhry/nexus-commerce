@@ -274,8 +274,10 @@
     "button": "Print or save as PDF",
     "drafts_one": "{count} cell is a draft: workers do not see it until it is published.",
     "drafts_other": "{count} cells are drafts: workers do not see them until they are published.",
+    "filters": "Filters: {filters}",
     "held": "Nothing to print.",
     "meta": "{company} · printed {at} by {person}",
+    "team": "Team",
     "title": "Roster {range}"
   },
   "privacy": {
@@ -339,9 +341,6 @@
   },
   "scope": {
     "absencesOff": "Absences are not shown here: attendance data is off at this site until the worker notice and the impact assessment are on record.",
-    "allLines": "All lines",
-    "allTeams": "All teams",
-    "line": "Line",
     "month": "Month",
     "next": "Next range",
     "nextDay": "Next day",
@@ -349,7 +348,6 @@
     "previous": "Previous range",
     "previousDay": "Previous day",
     "span": "Week or month",
-    "team": "Team",
     "thisWeek": "This week",
     "title": "Range and people",
     "today": "Today",

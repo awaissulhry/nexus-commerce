@@ -52,16 +52,16 @@ describe('who sees what', () => {
 })
 
 describe('the address', () => {
-  it('reads the day, the site, the category, the search and the grouping; ignores what is not one', () => {
+  it('reads the day, the bar, the search and the grouping; the site and category of an older link are read into the bar; ignores what is not one', () => {
     const site = ROWS[0]!.site.id
-    expect(addressOf(new URLSearchParams(`asOf=2026-09-30&site=${site}&category=LEATHER&q=LTH&group=0`))).toEqual({ asOf: '2026-09-30', site, category: 'LEATHER', q: 'LTH', group: false })
-    expect(addressOf(new URLSearchParams('asOf=2026-13-01&site=nope&category=GOLD'))).toEqual({ asOf: null, site: null, category: null, q: null, group: true })
+    expect(addressOf(new URLSearchParams(`asOf=2026-09-30&site=${site}&category=LEATHER&q=LTH&group=0`))).toEqual({ asOf: '2026-09-30', f: `site:${site};category:LEATHER`, q: 'LTH', group: false })
+    expect(addressOf(new URLSearchParams('asOf=2026-13-01&site=nope&category=GOLD'))).toEqual({ asOf: null, f: '', q: null, group: true })
   })
 
   it('writes the same address back, and the print tab has it too', () => {
-    const address = addressOf(new URLSearchParams('asOf=2026-09-30&category=TRIMS&group=0'))
-    expect(reportsHref('/w/DEMO', address)).toBe('/w/DEMO/finance/reports?asOf=2026-09-30&category=TRIMS&group=0')
-    expect(printHref('/w/DEMO', address)).toBe('/w/DEMO/finance/reports/print?asOf=2026-09-30&category=TRIMS&group=0')
+    const address = addressOf(new URLSearchParams('asOf=2026-09-30&f=category:TRIMS&group=0'))
+    expect(reportsHref('/w/DEMO', address)).toBe('/w/DEMO/finance/reports?asOf=2026-09-30&f=category%3ATRIMS&group=0')
+    expect(printHref('/w/DEMO', address)).toBe('/w/DEMO/finance/reports/print?asOf=2026-09-30&f=category%3ATRIMS&group=0')
     expect(reportsHref('/w/DEMO', addressOf(null))).toBe('/w/DEMO/finance/reports')
   })
 })
@@ -141,8 +141,8 @@ describe('the calls', () => {
 
   it('reads the valuation with the API\'s own filters, and how a lot is valued', async () => {
     const read = recording(VALUATION)
-    await getValuation(read.api, { asOf: '2026-09-30', companyId: 'c1', siteId: null, category: 'LEATHER', q: 'LTH' })
-    expect(read.calls[0]!.url).toBe('http://api.test/costing/valuation?asOf=2026-09-30&companyId=c1&category=LEATHER&q=LTH')
+    await getValuation(read.api, { asOf: '2026-09-30', companyId: 'c1', f: 'category:LEATHER', q: 'LTH' })
+    expect(read.calls[0]!.url).toBe('http://api.test/costing/valuation?asOf=2026-09-30&companyId=c1&q=LTH&f=category%3ALEATHER')
     const layers = recording(LAYERS_101)
     const key = layerKeyOf(ROWS[0]!, null, { cost: true })!
     const answer = await getLayers(layers.api, key)
