@@ -111,6 +111,8 @@ export interface StateViews<Address, Field extends string> {
   readonly states: Readonly<Record<string, string>>
   readonly all: string
   readonly base: string
+  /** The view the list opens with, when it is another one than `base` and stands beside the bar ("My projects"): Clear goes back to it. */
+  readonly opens?: string
   /** A view beside the bar → the states it can never show ("Late" holds no closed row): one of them picked in the bar looks in every row. */
   readonly excludes?: Readonly<Record<string, readonly string[]>>
   /** A view beside the bar → the field it speaks about ("Leather" is a kind): the field picked in the bar takes the view's place, and the view picked takes the field out of the bar. */
@@ -133,7 +135,7 @@ export interface BarRules<Address, Field extends string> {
 export function addressBar<const Spec extends ListFilterSpec, Address extends BarAddress>(spec: Spec, rules: BarRules<Address, KeyOf<Spec>>) {
   const { views, cleared } = rules
   // Clear opens the list as it opens: a first view that IS one state would put that state back into the bar (Clear then does nothing).
-  if (views && views.states[views.base]) throw new Error(`${spec.list}: the view the list opens with is not a state of its bar`)
+  if (views && (views.states[views.base] || (views.opens && views.states[views.opens]))) throw new Error(`${spec.list}: the view the list opens with is not a state of its bar`)
   const single = Object.entries(rules.single ?? {}) as [string, KeysOf<Address, string | null>][]
   const older = Object.entries(rules.older ?? {}) as [string, (address: Address) => string | null | undefined][]
   const viewOf = (address: Address): string => (views ? (address[views.key] as string) : '')
@@ -174,7 +176,7 @@ export function addressBar<const Spec extends ListFilterSpec, Address extends Ba
         const own = picked.length === 1 ? Object.keys(views.states).find((name) => views.states[name] === picked[0]) : undefined
         if (!beside) {
           const had = valuesIn(spec, term(address), views.field).length > 0
-          out[views.key] = own ?? (picked.length > 0 ? views.all : had || said ? views.base : view)
+          out[views.key] = own ?? (picked.length > 0 ? views.all : had || said ? (views.opens ?? views.base) : view)
           if (own) f = withoutField(f, views.field)
         }
       }
@@ -238,9 +240,10 @@ export function windowTyped(from: string, to: string): Pick<DayAsk, 'from' | 'to
 function boundTyped(text: string, kind: RangeAsk['kind']): number | null | undefined {
   const plain = text.replace(/\s/g, '')
   if (plain === '') return null
-  // The last sign is the decimal one; the others group the thousands.
+  // The last sign is the decimal one; the others group the thousands. A number holds three decimals ("1,125" minutes), an amount never does: one sign in a number is always the decimal one.
   const at = Math.max(plain.lastIndexOf(','), plain.lastIndexOf('.'))
-  const grouped = at >= 0 && plain.length - at - 1 === 3 && !/^0/.test(plain)
+  const thousands = kind === 'amount' || /^\d+(\.\d{3}){2,}$|^\d+(,\d{3}){2,}$/.test(plain)
+  const grouped = thousands && at >= 0 && plain.length - at - 1 === 3 && !/^0/.test(plain)
   const value = Number(at < 0 || grouped ? plain.replace(/[.,]/g, '') : `${plain.slice(0, at).replace(/[.,]/g, '')}.${plain.slice(at + 1)}`)
   if (!Number.isFinite(value) || value < 0 || value > 999_999_999) return undefined
   return kind === 'amount' ? Math.round(value * 100) : Math.round(value * 10_000) / 10_000

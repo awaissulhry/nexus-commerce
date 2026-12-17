@@ -169,7 +169,7 @@ export async function listProjects(caller: CommandCaller, query: ProjectListQuer
     const scope = readableWhere(actor)
     const own = filterOf(actor, query, now)
     // MINE: the projects I am in (any reason; muted ones too: the row says so).
-    const mineIds = (query.view ?? 'MINE') === 'MINE' ? (await db.recordFollower.findMany({ where: { recordType: 'Project', userId: context.actorId }, select: { recordId: true }, take: most })).map((row) => row.recordId) : null
+    const mineIds = (query.view ?? 'MINE') === 'MINE' ? (await db.recordFollower.findMany({ where: { recordType: 'Project', userId: context.actorId }, select: { recordId: true } })).map((row) => row.recordId) : null
     const where: Prisma.ProjectWhereInput = { AND: [scope, own, ...(mineIds ? [{ id: { in: mineIds } }] : [])] }
     const read = await db.project.findMany({ where, orderBy: [{ targetDate: 'asc' }, { id: 'asc' }], take: most + 1, select: PROJECT_COLUMNS })
     const complete = read.length <= most

@@ -158,6 +158,11 @@ describe('N33 Corrective actions', () => {
     expect(changed(BAR, board, `owner:${two}`)).toMatchObject({ mode: 'board', type: 'EIGHT_D', priority: null, f: `owner:${two}` })
     expect(queryOf(read('mode=board'))).toEqual({ view: 'open', type: 'CAPA', q: '', f: '' })
     expect(countsQuery(read('mode=board'))).toEqual({ q: '', f: 'type:CAPA' })
+    // Both types picked on the list, then the board: it shows one, and the tiles count that one.
+    const both = read(`mode=board&f=type:CAPA,EIGHT_D;owner:${two}`)
+    expect(BAR.term(both)).toBe(`owner:${two}`)
+    expect(queryOf(both)).toMatchObject({ type: 'CAPA', f: `owner:${two}` })
+    expect(countsQuery(both).f.split(';').sort()).toEqual([`owner:${two}`, 'type:CAPA'])
   })
 })
 
