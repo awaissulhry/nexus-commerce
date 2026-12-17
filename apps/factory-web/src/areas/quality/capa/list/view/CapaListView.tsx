@@ -6,15 +6,19 @@ import { Copy, MoreHorizontal, Plus } from 'lucide-react'
 import { EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, SegmentedControl, Select, Tag } from '@nexus/ui/primitives'
-import { CAPA_PRIORITIES, CAPA_TYPES, CAPA_VIEWS } from '@nexus/factory-domain/quality/capa/rules'
+import { CAPA_TYPES, CAPA_VIEWS } from '@nexus/factory-domain/quality/capa/rules'
+import { CAPA_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
+import { listFilter } from '../../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../list-frame/model'
 import { recordAddress } from '../../../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../../../shell/nav/office-nav'
 import { isPageKey } from '../../../_shared/hooks'
 import { Freshness, NoAccess, PageHead } from '../../../_shared/parts'
-import type { CapaPriority, CapaRow, CapaType, CapaView } from '../../api'
-import { boardLanesOf, boardMoveHeld, boardRowsOf, boardTypeOf, CAPA_TILES, dueSay, editHeld, isFiltered, recordHref, reportHref, stageTone } from '../../model'
+import { formatDate } from '../../../../../lib/i18n/format'
+import { useLocale } from '../../../../../lib/i18n/provider'
+import type { CapaRow, CapaType, CapaView } from '../../api'
+import { boardLanesOf, boardMoveHeld, boardRowsOf, boardTypeOf, CAPA_BAR, CAPA_TILES, dueSay, editHeld, isBarred, isFiltered, recordHref, reportHref, stageTone } from '../../model'
 import { CapaMessages, KeysDialog, NoticeLine, personWords, PriorityTag, StagePill, TypeTag, useCapaWords } from '../../parts'
 import { CloseCapaDialog } from '../../view/CloseCapaDialog'
 import type { CapaListActions, CapaListModel } from '../view-model'
@@ -25,7 +29,7 @@ export type { CapaListActions, CapaListModel } from '../view-model'
 /**
  * SCR-146 — Quality › Problems › Corrective actions (design quality.capa, a workspace list): every CAPA and 8D the person
  * may see. The tiles are saved rows (Open, Actions overdue, Mine; the W3 tiles stay out); the rows (Open, Mine, Actions
- * overdue, Closed, Cancelled, All), the type and the priority are the API's own filters. The shared list frame — CAPA, title,
+ * overdue, Closed, Cancelled, All) are the API's own filters, the filter bar beside them (N33). The shared list frame — CAPA, title,
  * type, sources (links to the NCRs and complaints), customer, owner, team, stage, next due, actions open / overdue,
  * priority, age — or the same rows as a board by stage (one type at a time: their stages differ; a drop is the CAPA's own
  * stage step, a drop on Closed opens the close). New CAPA (`c`), the row verbs Open · Add action · Print 8D · Copy number,
@@ -41,6 +45,7 @@ export function CapaListView({ model, actions }: { model: CapaListModel; actions
 
 function CapaList({ model, actions }: { model: CapaListModel; actions?: CapaListActions }) {
   const { t, say } = useCapaWords()
+  const locale = useLocale()
   const [selected, setSelected] = useState<readonly string[]>(model.selected ?? [])
   const [keysOpen, setKeysOpen] = useState(!!model.keysOpen)
   const [search, setSearch] = useState(model.address.q)
@@ -106,8 +111,13 @@ function CapaList({ model, actions }: { model: CapaListModel; actions?: CapaList
     const NextDueCell = ({ data }: ICellRendererParams<CapaRow>) => {
       if (!data) return null
       const words = dueSay(data.nextDue, model.today)
-      if (!words) return <span className="fw-q-hint">—</span>
-      return words.key === 'due.late' ? <Tag tone="danger">{say(words)}</Tag> : <span className="fw-q-num">{say(words)}</span>
+      return (
+        <span className="fw-q-cell">
+          {!words ? <span className="fw-q-hint">—</span> : words.key === 'due.late' ? <Tag tone="danger">{say(words)}</Tag> : <span className="fw-q-num">{say(words)}</span>}
+          {/* N33: the CAPA's own day, what the bar's deadline asks. */}
+          <span className="fw-q-hint">{t('due.capa', { day: formatDate(data.dueOn, { locale }) })}</span>
+        </span>
+      )
     }
     const ActionsCell = ({ data }: ICellRendererParams<CapaRow>) =>
       data ? (
@@ -149,7 +159,7 @@ function CapaList({ model, actions }: { model: CapaListModel; actions?: CapaList
         menuLabel: (data) => t('row.menu', { number: data.number }),
       }),
     ]
-  }, [t, say, model.prefix, model.people, model.me, model.today, model.can])
+  }, [t, say, locale, model.prefix, model.people, model.me, model.today, model.can])
 
   if (!model.can.view) return <NoAccess title={t('list.noAccessTitle')} body={t('list.noAccessBody')} />
 
@@ -165,6 +175,15 @@ function CapaList({ model, actions }: { model: CapaListModel; actions?: CapaList
       <Plus size={14} aria-hidden /> {t('list.new')}
     </Button>
   )
+  // N33: with something asked in the bar, the frame's own "No rows with these filters" says it.
+  const barred = isBarred(model.address)
+  const bar = listFilter(CAPA_FILTERS, {
+    term: CAPA_BAR.term(model.address),
+    onTerm: (term) => actions?.onFilter?.(term),
+    words: { status: (value) => t(`stage.${value}`), type: (value) => t(`type.${value}`), priority: (value) => t(`priority.${value}`), source: (value) => t(`source.${value}`) },
+    labels: { status: t('col.stage'), due: t('due.label') },
+    ...(board ? { hide: ['type'] } : {}),
+  })
   const state = model.rows.problem ? (
     <EmptyState
       title={t('list.failed')}
@@ -175,15 +194,17 @@ function CapaList({ model, actions }: { model: CapaListModel; actions?: CapaList
         </Button>
       }
     />
-  ) : model.rows.items !== null && rows.length === 0 ? (
-    filtered || (board && all.length > 0) ? (
+  ) : model.rows.items !== null && rows.length === 0 && (!barred || model.address.q.trim()) ? (
+    filtered || board ? (
       <EmptyState
         title={t('list.noMatch')}
-        description={board && all.length > 0 && !filtered ? t('list.noMatchBoard', { type: t(`type.${boardType}`) }) : t('list.noMatchBody')}
+        description={board && !filtered ? t('list.noMatchBoard', { type: t(`type.${boardType}`) }) : t('list.noMatchBody')}
         action={
-          <Button size="sm" onClick={() => actions?.onClearFilters?.()}>
-            {t('common.clearFilters')}
-          </Button>
+          filtered ? (
+            <Button size="sm" onClick={() => actions?.onClearFilters?.()}>
+              {t('common.clearFilters')}
+            </Button>
+          ) : undefined
         }
       />
     ) : (
@@ -202,24 +223,7 @@ function CapaList({ model, actions }: { model: CapaListModel; actions?: CapaList
       </Select>
       {board ? (
         <SegmentedControl size="sm" ariaLabel={t('list.boardType')} value={boardType} onChange={(value) => actions?.onType?.(value as CapaType)} options={CAPA_TYPES.map((type) => ({ value: type, label: t(`type.${type}`) }))} />
-      ) : (
-        <Select size="sm" aria-label={t('list.typeLabel')} value={model.address.type ?? ''} onChange={(event) => actions?.onType?.((event.target.value || null) as CapaType | null)}>
-          <option value="">{t('list.allTypes')}</option>
-          {CAPA_TYPES.map((type) => (
-            <option key={type} value={type}>
-              {t(`type.${type}`)}
-            </option>
-          ))}
-        </Select>
-      )}
-      <Select size="sm" aria-label={t('list.priorityLabel')} value={model.address.priority ?? ''} onChange={(event) => actions?.onPriority?.((event.target.value || null) as CapaPriority | null)}>
-        <option value="">{t('list.allPriorities')}</option>
-        {CAPA_PRIORITIES.map((priority) => (
-          <option key={priority} value={priority}>
-            {t(`priority.${priority}`)}
-          </option>
-        ))}
-      </Select>
+      ) : null}
     </>
   )
 
@@ -312,6 +316,7 @@ function CapaList({ model, actions }: { model: CapaListModel; actions?: CapaList
             onBlur={() => search !== model.address.q && actions?.onSearch?.(search)}
           />
         }
+        filter={bar}
         tools={tools}
         selection={{
           selected,

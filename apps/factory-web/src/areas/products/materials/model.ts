@@ -3,6 +3,9 @@ import { dimensionOf, fixedRatio, UOMS, type Uom } from '@nexus/factory-domain/p
 import type { Issue } from '@nexus/factory-domain/core/errors'
 import { csvOf, type LibraryCan } from '../library/model'
 import type { MaterialQuery, MaterialRow, MaterialView, NewMaterialBody } from './api'
+// N33: the filter bar above the list.
+import { MATERIAL_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { addressBar, termOfAddress, valuesIn } from '../../../list-frame/filters/model'
 
 /**
  * Materials & trims rules (SCR-047/048), pure: the saved views and tiles (each a filter the API applies, so a tile's
@@ -64,20 +67,57 @@ export function viewQuery(view: MaterialListView): MaterialQuery {
 export interface MaterialFilters {
   view: MaterialListView
   q: string
-  /** One kind on top of the view, or ''. */
+  /** One kind on top of the view (an older link), or ''. The bar's kinds are in `f`. */
   kind: '' | ItemKind
+  /** N33: the filter bar's term (`?f=`). */
+  f: string
 }
 
-export const NO_FILTERS: MaterialFilters = { view: 'open', q: '', kind: '' }
+export const NO_FILTERS: MaterialFilters = { view: 'open', q: '', kind: '', f: '' }
 
-/** The list's query: the view's filters, the kind (narrowed inside the view's kinds) and the search. */
+/** The filters in the address (`?view=leather&q=…&f=supplier:…`), so a filtered list can be shared. An older `?kind=` still reads. */
+export function filtersOf(params: { get(name: string): string | null } | null, seesCost: boolean): MaterialFilters {
+  const view = viewOf(params?.get('view'))
+  const kind = params?.get('kind') ?? ''
+  return { view: view === 'missingCost' && !seesCost ? 'open' : view, q: params?.get('q') ?? '', kind: (ITEM_KINDS as readonly string[]).includes(kind) ? (kind as ItemKind) : '', f: termOfAddress(params) }
+}
+
+export function searchOf(filters: MaterialFilters): string {
+  const search = new URLSearchParams()
+  if (filters.view !== 'open') search.set('view', filters.view)
+  if (filters.kind) search.set('kind', filters.kind)
+  if (filters.q.trim()) search.set('q', filters.q.trim())
+  if (filters.f) search.set('f', filters.f)
+  const text = search.toString()
+  return text ? `?${text}` : ''
+}
+
+/** N33: the bar beside the older terms. A view that speaks about a field of the bar (Leather: the kind) gives way to what the bar picks there. */
+export const MATERIAL_BAR = addressBar<typeof MATERIAL_FILTERS, MaterialFilters>(MATERIAL_FILTERS, {
+  views: {
+    key: 'view',
+    field: 'status',
+    states: { archived: 'ARCHIVED' },
+    all: 'all',
+    base: 'open',
+    about: { leather: 'kind', textiles: 'kind', trims: 'kind', protectors: 'kind', labels: 'kind', crvi: 'crVi', ppe: 'ppePart', unused: 'used' },
+  },
+  // The older kind, narrowed inside the view's kinds as before.
+  older: { kind: (filters) => (filters.kind && (KIND_GROUPS[filters.view]?.includes(filters.kind) ?? true) ? filters.kind : null) },
+  cleared: { kind: '' },
+})
+
+/** The views of the Rows menu: the bar's Status says the archived ones. */
+export const menuViews = (can: Pick<LibraryCan, 'seesCost'>): MaterialListView[] => viewsFor(can).filter((view) => view !== 'archived')
+
+/** The list's query: the view's filters, the search and the bar's term; a state asked looks in every material, not only in the active ones. */
 export function listQuery(filters: MaterialFilters, cursor: string | null): MaterialQuery {
-  const base = viewQuery(filters.view)
-  const kind = filters.kind ? (base.kind ? (base.kind.includes(filters.kind) ? [filters.kind] : base.kind) : [filters.kind]) : base.kind
-  return { ...base, kind, q: filters.q, cursor }
+  const f = MATERIAL_BAR.term(filters)
+  return { ...viewQuery(filters.view), ...(valuesIn(MATERIAL_FILTERS, f, 'status').length > 0 ? { status: 'ALL' } : {}), q: filters.q, f: f || undefined, cursor }
 }
 
-export const isFiltered = (filters: MaterialFilters): boolean => filters.view !== 'open' || filters.kind !== '' || filters.q.trim() !== ''
+/** What a tile counts: its view under the search and the bar, so its number is its press. */
+export const tileQuery = (filters: MaterialFilters, tile: MaterialTile): MaterialQuery => ({ ...viewQuery(tile), q: filters.q, f: MATERIAL_BAR.counts(filters, tile) })
 
 // ---- units in words ----------------------------------------------------------------------------------------------------
 

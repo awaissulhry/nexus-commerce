@@ -8,12 +8,15 @@ import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } 
 import { Button, InfoTip, Input, Pill, Select, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
-import { formatDate, formatDateTime, formatTime } from '../../../../lib/i18n/format'
+import { DEFAULT_TIME_ZONE, formatDate, formatDateTime, formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
-import { dayAt, money, quantity } from '../../../_shared/buying/model'
+import { dayAt, money, quantity, todayIn } from '../../../_shared/buying/model'
 import type { PlanLine } from '../api'
-import { decisionPhrase, draftHeld, draftReach, heldByReason, heldReason, MRP_NAMESPACE, PLAN_VIEWS, planState, runSeconds, shortWorkOrders, TILES, unfirmHeld /* W1-BGF */, visibleLines, type PlanActions, type PlanModel, type PlanView as PlanViewName } from '../model'
+// N33: the filter bar over the plan's lines.
+import { MRP_FILTERS } from '@nexus/factory-domain/views/filters/lists/planning'
+import { listFilter, rowChoices } from '../../../../list-frame/filters/model'
+import { decisionPhrase, draftHeld, draftReach, heldByReason, heldReason, lineFilter, MRP_NAMESPACE, PLAN_BAR, planState, ROW_VIEWS, runSeconds, shortWorkOrders, tileCount, TILES, unfirmHeld /* W1-BGF */, visibleLines, visibleShortages, type PlanActions, type PlanModel, type PlanView as PlanViewName } from '../model'
 import { PlanDialogs } from './PlanDialogs'
 import { ShortList } from './ShortList'
 import { WhyModal } from './WhyModal'
@@ -70,7 +73,10 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
   useEffect(() => setSelected(model.selected ?? []), [model.selected])
 
   const plan = model.plan.status === 'ready' ? model.plan.value : null
-  const lines = useMemo(() => (plan ? visibleLines(plan.lines, model.view, model.q) : null), [plan, model.view, model.q])
+  // N33: the bar's term, and the lines inside it.
+  const here = { view: model.view, q: model.q, f: model.f ?? '', f2: model.f2 ?? '' }
+  const today = model.today ?? todayIn(DEFAULT_TIME_ZONE)
+  const lines = useMemo(() => (plan ? visibleLines(plan.lines, model.view, model.q, lineFilter(model.f, today)) : null), [plan, model.view, model.q, model.f, today])
   const linesKey = lines?.map((line) => line.id).join(',') ?? ''
   useEffect(() => setSelected((current) => current.filter((id) => linesKey.includes(id))), [linesKey])
   const picked = (lines ?? []).filter((line) => selected.includes(line.id))
@@ -271,7 +277,8 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
         }
       />
     )
-  } else if (plan && lines && lines.length === 0) {
+  } else if (plan && lines && lines.length === 0 && !(model.f && model.q.trim() === '')) {
+    // N33: no line because of the bar alone: the frame's own words, with its Clear.
     listState =
       model.q.trim() !== '' || (model.view !== 'open' && model.view !== 'all') ? (
         <EmptyState
@@ -281,9 +288,9 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
             <Button
               size="sm"
               onClick={() => {
+                typed.current = false
                 setQuery('')
-                actions?.onSearch?.('')
-                actions?.onView?.('open')
+                actions?.onClear?.()
               }}
             >
               {t('common.clearFilters')}
@@ -311,13 +318,25 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
   )
   const viewSelect = (
     <Select size="sm" aria-label={t('plan.viewLabel')} value={model.view} onChange={(event) => actions?.onView?.(event.target.value as PlanViewName)}>
-      {PLAN_VIEWS.map((view) => (
+      {(ROW_VIEWS.includes(model.view) ? ROW_VIEWS : [...ROW_VIEWS, model.view]).map((view) => (
         <option key={view} value={view}>
           {viewName(view)}
         </option>
       ))}
     </Select>
   )
+
+  // N33: the plan is read whole, so its own lines say the choices.
+  const bar = listFilter(MRP_FILTERS, {
+    term: PLAN_BAR.term(here),
+    onTerm: (term) => actions?.onFilter?.(term),
+    words: { action: (value) => t(`plan.action.${value}`), decision: (value) => t(value === 'OPEN' ? 'decision.open' : value === 'DRAFT' ? 'plan.view.inDraft' : value === 'ORDERED' ? 'plan.view.ordered' : 'plan.view.setAside') },
+    own: {
+      supplier: rowChoices(plan?.lines, (line) => line.supplier && { value: line.supplier.id, label: line.supplier.name }),
+      material: rowChoices(plan?.lines, (line) => ({ value: line.item.id, label: `${line.item.code} · ${line.item.name}` })),
+      order: rowChoices(plan?.lines, (line) => line.orders.map((order) => ({ value: order.id, label: order.number }))),
+    },
+  })
 
   return (
     <div className="fw-by">
@@ -482,7 +501,7 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
                 }
               : {
                   label: t(`plan.tile.${tile.id}`),
-                  value: plan?.run ? String(tile.count(plan.summary)) : '—',
+                  value: plan?.run ? String(tileCount(plan.lines, here, tile.view, today)) : '—', // N33: under the bar and the search
                   onClick: () => actions?.onView?.(model.view === tile.view ? 'open' : tile.view),
                   active: tileView === tile.view,
                 },
@@ -490,7 +509,7 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
           // B-W2a-70: Short on open work orders, its own view (counted now from the live plan, not the run).
           {
             label: w('tile.shortWo'),
-            value: model.shortages?.status === 'ready' ? String(shortWorkOrders(model.shortages.value)) : '—',
+            value: model.shortages?.status === 'ready' ? String(shortWorkOrders({ ...model.shortages.value, rows: visibleShortages(model.shortages.value.rows, model.q, model.f2 ?? '', today) })) : '—', // N33: under the list's own bar and the search
             hint: w('tile.shortWoHint'),
             onClick: () => actions?.onView?.(model.view === 'shortWo' ? 'open' : 'shortWo'),
             active: model.view === 'shortWo',
@@ -510,6 +529,7 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
           columns={columns}
           count={lines ? t('plan.count', { count: lines.length }) : '—'}
           search={searchField}
+          filter={bar}
           tools={viewSelect}
           selection={{
             selected,

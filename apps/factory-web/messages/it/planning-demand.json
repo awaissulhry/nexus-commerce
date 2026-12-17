@@ -253,7 +253,6 @@
     "count_one": "{count} riga mostrata · {sources} · {pieces}",
     "count_other": "{count} righe mostrate · {sources} · {pieces}",
     "search": "Cerca un modello o un documento",
-    "layer": "Livello",
     "allLayers": "Tutti i livelli",
     "more": "Mostra altre",
     "moreFailed": "Impossibile caricarne altre: riprova",
@@ -316,11 +315,6 @@
       "kind": "Tipo",
       "strategy": "Strategia",
       "setLabel": "Impostata o predefinita",
-      "all": {
-        "kind": "Tutti i tipi",
-        "strategy": "Tutte le strategie",
-        "set": "Impostate e predefinite"
-      },
       "set": {
         "set": "Impostata da una persona",
         "default": "Predefinita (su ordine)"

@@ -5,6 +5,10 @@ import { CalendarDays, Keyboard, List, MoreHorizontal, Plus, Rows3, Search, Shie
 import { Banner, Card, EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
 import { Button, Input, SegmentedControl, Skeleton } from '@nexus/ui/primitives'
 import { WAITING_TILES } from '@nexus/factory-domain/planning/milestones/rules'
+// N33: the page's one filter bar.
+import { MILESTONE_FILTERS } from '@nexus/factory-domain/views/filters/lists/planning'
+import { ListFilterBar } from '../../../../list-frame/filters/ListFilterBar'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { MODE_NAMESPACES } from '../../../../list-frame/w2b/words'
 import { WithMessages } from '../../../../record-panels/i18n'
@@ -84,6 +88,14 @@ function MilestonesScreen({ model, actions }: { model: MilestonesModel; actions?
   }
 
   const world = model.world.status === 'ready' ? model.world.value : null
+  // N33: ONE bar above the tiles and the milestones: the calendar, the list and the rows per order ask the same.
+  const bar = listFilter(MILESTONE_FILTERS, {
+    term: model.controls.f,
+    onTerm: (f) => actions?.onFilter?.(f),
+    words: { milestone: (value) => t(value === 'START' || value === 'SHIP' ? `milestone.${value}` : `kind.${value}`), state: (value) => t(`state.${value}`) },
+    labels: { milestone: t('col.milestone'), owner: t('col.owner'), target: t('col.target') },
+    drawn: true,
+  })
   const addHeld = !model.can.manage ? t('needs.planning.milestones.manage') : model.world.status !== 'ready' ? t('held.loading') : null
 
   return (
@@ -136,6 +148,8 @@ function MilestonesScreen({ model, actions }: { model: MilestonesModel; actions?
 
       {model.notice && <Banner tone={model.notice.tone} title={t(model.notice.key, model.notice.params)} onDismiss={() => actions?.onDismissNotice?.()} />}
 
+      <ListFilterBar filter={bar} />
+
       <section className="fw-tna-section" aria-labelledby="fw-tna-gates">
         <div className="fw-tna-section-head">
           <h2 className="fw-tna-h2" id="fw-tna-gates">
@@ -183,9 +197,9 @@ function MilestonesScreen({ model, actions }: { model: MilestonesModel; actions?
         ) : model.controls.view === 'calendar' ? (
           <CalendarSection model={model} actions={actions} words={words} />
         ) : model.controls.view === 'list' ? (
-          <ListSection model={model} actions={actions} words={words} />
+          <ListSection model={model} actions={actions} words={words} bar={bar} />
         ) : (
-          <OrdersSection model={model} actions={actions} words={words} />
+          <OrdersSection model={model} actions={actions} words={words} bar={bar} />
         )}
       </section>
 

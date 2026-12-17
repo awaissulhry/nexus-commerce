@@ -37,6 +37,8 @@ export interface DemandModel {
   readonly demand: Loaded<Demand>
   /** GET /planning/demand/rows: the list. */
   readonly list: Loaded<ListRows>
+  /** N33: the bar's choices of this site, kept while the demand is read again; null: not read yet. */
+  readonly choices: Demand['choices'] | null
   /** The style-colour lines opened to their sizes. */
   readonly open: readonly string[]
   readonly popover: DemandPopover | null
@@ -59,6 +61,8 @@ export interface DemandActions {
   onWeeks?: (weeks: number | null) => void
   onLayers?: (layers: readonly DemandLayer[]) => void
   onSearch?: (q: string) => void
+  /** N33: the page's filter bar. */
+  onFilter?: (f: string) => void
   /** A tile pressed: the list shows that layer (null: every layer). */
   onTile?: (layer: DemandLayer | null) => void
   onToggleOpen?: (lineIds: readonly string[], open: boolean) => void

@@ -133,6 +133,12 @@ function tilesOf(rows: readonly DemandRow[], sources: Partial<Record<DemandLayer
   ]
 }
 
+const CHOICES: Demand['choices'] = {
+  customer: [{ value: CUSTOMER.id, label: CUSTOMER.name }],
+  product: [JKT07, JKT12, PNT03, GLV01].map((style) => ({ value: style.id, label: `${style.code} · ${style.name}` })),
+  size: ['8', '9', '10', '48', '50', '52', '54', 'L', 'M'].map((size) => ({ value: size, label: size })),
+}
+
 const demandOf = (rows: readonly DemandRow[], horizon: DemandHorizon = WEEK_HORIZON, over: Partial<Demand> = {}): Demand => ({
   site: SITE_VIEW,
   asOf: AS_OF,
@@ -142,6 +148,7 @@ const demandOf = (rows: readonly DemandRow[], horizon: DemandHorizon = WEEK_HORI
   rows: [...rows],
   truncated: false,
   unplaced: { orderLines: 0, quoteLines: 0, sampleRounds: 0 },
+  choices: CHOICES,
   ...over,
 })
 const DEMAND = demandOf(ROWS)
@@ -248,6 +255,7 @@ function make(over: Partial<Omit<DemandModel, 'controls'>> & { controls?: Partia
       siteId: SITE.id,
       demand: { status: 'ready', value: DEMAND },
       list: { status: 'ready', value: listOf(SOURCES) },
+      choices: DEMAND.choices,
       open: [],
       popover: null,
       live: 'live',
@@ -283,6 +291,7 @@ export const designScreen = defineDesignScreen<DemandCase>({
     { id: 'list-cell', label: 'Demand rows narrowed to one cell (Show all in Demand rows)', model: make({ controls: onCell, list: { status: 'ready', value: listOf(POPOVER_ROWS) } }) },
     { id: 'tile-remakes', label: 'Tile Remakes pressed: the list shows remakes', model: make({ controls: { layer: 'REMAKES' }, list: { status: 'ready', value: listOf(SOURCES.filter((entry) => entry.layer === 'REMAKES')) } }) },
     { id: 'list-more', label: 'More rows to read: Show more', model: make({ list: { status: 'ready', value: listOf(SOURCES.slice(0, 10), SOURCES[9]!.key) } }) },
+    { id: 'bar', label: 'N33: the filter bar over the tiles, the weeks and the rows (remakes of one product)', model: make({ controls: { f: `source:REWORK,RECUT;product:${JKT07.id}` }, list: { status: 'ready', value: listOf(SOURCES.filter((entry) => entry.kind === 'REWORK')) } }) },
     { id: 'many', label: 'Many style-colours', model: make({ demand: { status: 'ready', value: demandOf(MANY_ROWS) } }) },
     { id: 'selection', label: 'Selection in the grid: Open sizes, Close sizes, Export', model: make({ selected: [ROWS[0]!.key, ROWS[2]!.key] }) },
     { id: 'selection-rows', label: 'Selection in the rows: Export N', model: make({ selectedRows: [SOURCES[2]!.key, SOURCES[3]!.key] }) },

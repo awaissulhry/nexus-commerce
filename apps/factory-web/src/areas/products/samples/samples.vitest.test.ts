@@ -79,7 +79,7 @@ describe('the address: the same filters for the board, the list and the calendar
   it('reads and writes every term; the board is the page with no term; nonsense is dropped', () => {
     const id = ROWS[0]!.style.id
     const address = addressOf(new URLSearchParams(`tile=LATE&kind=FIT&internal=1&style=${id}&revision=${ROWS[0]!.revision.id}&q=jacket&mode=calendar&new=1`))
-    expect(address).toEqual({ tile: 'LATE', kind: 'FIT', party: null, internal: true, style: id, revision: ROWS[0]!.revision.id, q: 'jacket', mode: 'calendar', isNew: true })
+    expect(address).toEqual({ tile: 'LATE', kind: 'FIT', party: null, internal: true, style: id, revision: ROWS[0]!.revision.id, q: 'jacket', f: '', mode: 'calendar', isNew: true })
     expect(addressOf(new URLSearchParams(addressText(address)))).toEqual(address)
     expect(addressOf(new URLSearchParams('tile=NOPE&kind=x&style=not-an-id&mode=cards'))).toEqual(HOME_ADDRESS)
     expect(addressText(HOME_ADDRESS)).toBe('')

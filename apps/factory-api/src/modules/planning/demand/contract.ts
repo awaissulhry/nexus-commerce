@@ -4,6 +4,7 @@ import { DEMAND_BUCKETS, DEMAND_KINDS, DEMAND_LAYERS, DEMAND_LIMITS, LATER_LAYER
 import { notMoney } from '@nexus/factory-domain/money/marked'
 import { PRODUCTION_STRATEGIES } from '@nexus/factory-domain/planning/strategy/rules'
 import { SAMPLE_KINDS } from '@nexus/factory-domain/sales/samples/rules'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 
 /**
  * One demand view (B-W2b-319; PLN-017, PLN-040, PLN-041, PLN-042; design planning.demand, SCR-201). Office only, read with
@@ -23,6 +24,8 @@ const bucketQuery = {
   bucket: z.enum(DEMAND_BUCKETS).optional(),
   /** The horizon in weeks from this week's Monday; default the site's planning horizon (26 without settings). */
   weeks: z.coerce.number().int().min(DEMAND_LIMITS.weeks.min).max(DEMAND_LIMITS.weeks.max).optional(),
+  /** N33: the page's filter bar (factory-domain views/filters, DEMAND_FILTERS): the same term in both reads. */
+  f: filterTerm(),
 }
 const siteView = output({ id: id(), companyId: id(), code: z.string(), name: z.string(), timeZone: z.string() })
 const horizonView = output({
@@ -44,6 +47,9 @@ const counts = {
 }
 const cell = output({ bucket: z.string(), ...counts })
 const totals = output(counts)
+
+/** N33: a choice of the filter bar. */
+const choice = output({ value: z.string(), label: z.string() })
 
 export const demandTileView = output({
   layer: z.enum([...DEMAND_LAYERS, ...LATER_LAYERS]),
@@ -95,6 +101,8 @@ export const demandContract = defineContract({
       truncated: z.boolean(),
       /** Sources of the site's company with no making site while it has several plants: not counted here. */
       unplaced: output({ orderLines: z.number().int(), quoteLines: z.number().int(), sampleRounds: z.number().int() }),
+      /** N33: what the site's demand names, whatever the bar asks: the choices of the bar. */
+      choices: output({ customer: z.array(choice), product: z.array(choice), size: z.array(choice) }),
     }),
   },
 })

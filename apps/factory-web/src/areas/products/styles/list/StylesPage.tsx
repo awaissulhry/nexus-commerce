@@ -8,9 +8,9 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import { useLiveChanges } from '../../../../record-panels/live'
 import { archiveStyle, countStyles, createStyle, listBrands, listScales, listStyles, startRevision, updateStyle } from '../api'
 import { listTypes } from '../../settings/api'
-import { abilitiesOf, grainsOf, stylesCsv, viewOf, viewQuery } from '../model'
+import { abilitiesOf, grainsOf, stylesCsv, viewQuery } from '../model'
 import { readProblem, writeProblem } from '../problems'
-import { CHIP_VIEWS, CODE_TRIES, codeFromName, codeTry, isFamily, isTypeId, whoQuery, type NewStyleDraft, type NewStyleModel, type StyleFilters, type StylesListViewModel, type TypeChip } from './list-model'
+import { CHIP_VIEWS, CODE_TRIES, codeFromName, codeTry, filtersOf, rowsQuery, searchOf, STYLE_BAR, type NewStyleDraft, type NewStyleModel, type StyleFilters, type StylesListViewModel, type TypeChip } from './list-model'
 import { StylesListView } from './view/StylesListView'
 // owb-pd4 (step 4.1): the picture column's looks.
 import { useGalleryLooks } from '../gallery/use-gallery-looks'
@@ -20,31 +20,6 @@ import { depthProblem } from '../record/overview/model'
 import { NO_GATE, unreadIds, type ListGate, type SeasonResult } from './depth/model'
 // B-TH-251: "Add to project" on the selected styles.
 import { useAddToProject } from '../../projects/add-to/use-add-to-project'
-
-const PPE_CATEGORIES = ['NOT_PPE', 'CATEGORY_I', 'CATEGORY_II', 'CATEGORY_III']
-
-/** The filters in the address (`?view=waiting&type=<product type id>&ppe=CATEGORY_II&brand=<customer>&q=…`), so a filtered list can be shared. */
-function filtersOf(params: URLSearchParams | null): StyleFilters {
-  const type = params?.get('type') ?? ''
-  const ppe = params?.get('ppe') ?? ''
-  // owb-pd4 (step 4.1): the family "Made for ⟨customer⟩" — a party id (the API checks it; another brand's answers nothing).
-  const brand = (params?.get('brand') ?? '').trim().slice(0, 64)
-  // owb-pd5 (step 5.0): our range or made for a customer (pd4s `family=`).
-  const family = params?.get('family')
-  return { view: viewOf(params?.get('view')), q: params?.get('q') ?? '', type: isTypeId(type) ? type : '', ppe: PPE_CATEGORIES.includes(ppe) ? ppe : '', brand, family: !brand && isFamily(family) ? family : '' }
-}
-
-function searchOf(filters: StyleFilters): string {
-  const search = new URLSearchParams()
-  if (filters.view !== 'open') search.set('view', filters.view)
-  if (filters.type) search.set('type', filters.type)
-  if (filters.ppe) search.set('ppe', filters.ppe)
-  if (filters.brand) search.set('brand', filters.brand)
-  else if (filters.family) search.set('family', filters.family)
-  if (filters.q.trim()) search.set('q', filters.q.trim())
-  const text = search.toString()
-  return text ? `?${text}` : ''
-}
 
 /** owr-s4-f1: a new product starts on the factory's first own product type (none: a jacket, as before). */
 function emptyDraft(companyId: string | null, type: TypeChip | undefined): NewStyleDraft {
@@ -112,16 +87,11 @@ function StylesContainer() {
   const [season, setSeason] = useState<{ result: SeasonResult | null }>({ result: null })
   const addToProject = useAddToProject('Style', false) // B-TH-251
 
-  const query = useCallback(
-    (from: StyleFilters, at: string | null) => ({ ...viewQuery(from.view), q: from.q, productTypeProfileId: from.type || undefined, ppeCategory: from.ppe || undefined, ...whoQuery(from), cursor: at }),
-    [],
-  )
-
   const load = useCallback(async () => {
     const mine = ++readSeq.current
     setRows((current) => ({ ...current, items: null, problem: null }))
     try {
-      const page = await listStyles(api, query(filters, null))
+      const page = await listStyles(api, rowsQuery(filters))
       if (mine !== readSeq.current) return
       setRows({ items: page.styles, more: page.nextCursor !== null, count: page.count, problem: null })
       setCursor(page.nextCursor)
@@ -129,17 +99,25 @@ function StylesContainer() {
     } catch (error) {
       if (mine === readSeq.current) setRows({ items: null, more: false, count: null, problem: readProblem(error) })
     }
-  }, [api, filters, query])
+  }, [api, filters])
 
+  // N33: each status chip counts under the search and the bar (its type, customer, season …), without the status: the number is its press.
+  const { q } = filters
+  const under = STYLE_BAR.counts(filters)
+  const tilesSeq = useRef(0)
   const loadTiles = useCallback(() => {
+    const mine = ++tilesSeq.current
+    const put = (tile: (typeof CHIP_VIEWS)[number], count: number | null) => {
+      if (mine === tilesSeq.current) setTiles((current) => ({ ...current, [tile]: count }))
+    }
     // owb-pd-lm1 (A1): every status chip carries its own count (Open too), read as the tiles were.
     for (const tile of CHIP_VIEWS) {
       setTiles((current) => ({ ...current, [tile]: current[tile] ?? null }))
-      countStyles(api, viewQuery(tile))
-        .then((count) => setTiles((current) => ({ ...current, [tile]: count })))
-        .catch(() => setTiles((current) => ({ ...current, [tile]: null })))
+      countStyles(api, { ...viewQuery(tile), q, f: under })
+        .then((count) => put(tile, count))
+        .catch(() => put(tile, null))
     }
-  }, [api])
+  }, [api, q, under])
 
   useEffect(() => {
     void load()
@@ -214,16 +192,19 @@ function StylesContainer() {
     },
   })
 
-  const setFilters = (next: StyleFilters) => router.replace(`${pathname}${searchOf(next)}`)
+  const setFilters = (next: StyleFilters) => router.replace(`${pathname}${searchOf(next)}`, { scroll: false })
 
   const more = async () => {
     if (!cursor) return
+    // N33: an answer for older filters never comes under the new ones.
+    const mine = readSeq.current
     try {
-      const page = await listStyles(api, query(filters, cursor))
+      const page = await listStyles(api, { ...rowsQuery(filters), cursor })
+      if (mine !== readSeq.current) return
       setRows((current) => ({ items: [...(current.items ?? []), ...page.styles], more: page.nextCursor !== null, count: page.count, problem: null }))
       setCursor(page.nextCursor)
     } catch (error) {
-      setNotice({ key: readProblem(error), tone: 'danger' })
+      if (mine === readSeq.current) setNotice({ key: readProblem(error), tone: 'danger' })
     }
   }
 

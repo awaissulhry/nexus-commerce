@@ -1,5 +1,5 @@
 import type { Party } from '../../../parties/_shared/api'
-import type { BankAccount, BankView, ChangeRequest, ClaimRow, DocumentsSummary, Qualifications, ReceiptRow, SupplierProfile, SupplierRow, Vault } from './api'
+import type { BankAccount, BankView, ChangeRequest, ClaimRow, DocumentsSummary, Qualifications, ReceiptRow, SupplierProfile, Vault } from './api'
 import { depthCan, type DepthCan } from './model'
 
 /**
@@ -314,8 +314,4 @@ export function summaryOf(rows: ReadonlyArray<{ id: string; code: string }>): Do
   ]
   const suppliers = rows.map((row, index) => ({ partyId: row.id, code: row.code, ...counts[index % counts.length]! }))
   return { suppliers, expiringIn30Days: suppliers.filter((row) => row.expiring > 0).length }
-}
-
-export function supplierRowsOf(rows: ReadonlyArray<{ id: string; code: string; legalName: string; tradeName: string | null; country: string; roles: readonly string[] }>): SupplierRow[] {
-  return rows.map((row) => ({ id: row.id, code: row.code, name: row.tradeName ?? row.legalName, kinds: row.roles.includes('SUBCONTRACTOR') ? ['SUBCONTRACTOR'] : row.roles.includes('CARRIER') ? ['CARRIER'] : ['TANNERY'], status: 'APPROVED', country: row.country }))
 }

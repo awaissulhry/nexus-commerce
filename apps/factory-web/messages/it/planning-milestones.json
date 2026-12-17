@@ -12,7 +12,7 @@
     "add": "Aggiungi gate",
     "more": "Altro",
     "keys": "Scorciatoie da tastiera",
-    "truncated": "Sono mostrati solo i 400 ordini aperti con le date promesse più vicine: cerca un ordine per trovare gli altri."
+    "truncated": "Sono mostrati solo i primi 400 ordini aperti, dalle date promesse più vicine: cerca o filtra per trovare gli altri."
   },
   "live": {
     "connecting": "Si aggiorna ogni 30 s",

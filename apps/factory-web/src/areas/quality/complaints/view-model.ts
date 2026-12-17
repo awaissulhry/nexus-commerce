@@ -1,5 +1,5 @@
 import type { LiveState } from '../_shared/model'
-import type { Complaint, ComplaintCounts, ComplaintPeople, ComplaintRow, ContactOption, DocOption, LogPreview, PartyOption, SafetyAlert, StyleOption } from './api'
+import type { Complaint, ComplaintCounts, ComplaintPeople, ComplaintRow, ComplaintView, ContactOption, DocOption, LogPreview, PartyOption, SafetyAlert, StyleOption } from './api'
 import type { ComplaintsAddress, ComplaintsCan, LogDraft, TriageDraft, Words } from './model'
 
 /**
@@ -128,6 +128,9 @@ export interface ComplaintsListModel {
 
 export interface ComplaintsListActions extends TriageActions, LogActions {
   onAddress?: (patch: Partial<ComplaintsAddress>) => void
+  onView?: (view: ComplaintView) => void
+  /** N33: the filter bar changed; `term` is all it asks now. */
+  onFilter?: (term: string) => void
   onClearFilters?: () => void
   onRetry?: () => void
   onMore?: () => void

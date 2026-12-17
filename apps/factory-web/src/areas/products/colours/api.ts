@@ -5,7 +5,7 @@ import { colourCountsView, colourLibraryRow, colourLibraryView, type CreateColou
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { downloadLink, presignedSchema } from '../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
-import type { BrandChoice, BrandingSetRow, BrandingSetView, ColourCountsView, ColourLibraryRow, SetView } from './model'
+import type { BrandChoice, BrandingSetRow, BrandingSetView, ColourCountsView, ColourLibraryRow } from './model'
 
 /**
  * Products › Colours & artwork (B-W2b-247): every call of the page, each answer checked against factory-domain's own
@@ -23,7 +23,7 @@ const setAnswer = z.object({ set: brandingSetView })
 export const listColours = (api: ApiClient, query: Record<string, string | number | undefined>, signal?: AbortSignal): Promise<ColourPage> =>
   api.get('/product/colours/library', { query, schema: colourLibraryView, signal })
 
-export const colourCounts = (api: ApiClient, signal?: AbortSignal): Promise<ColourCountsView> => api.get('/product/colours/counts', { schema: colourCountsView, signal })
+export const colourCounts = (api: ApiClient, query: Record<string, string | undefined> = {}, signal?: AbortSignal): Promise<ColourCountsView> => api.get('/product/colours/counts', { query, schema: colourCountsView, signal })
 
 export const createColour = (api: ApiClient, body: CreateColourBody): Promise<ColourLibraryRow> =>
   api.post('/product/colours', { body, schema: colourAnswer, idempotencyKey: newIdempotencyKey() }).then((answer) => answer.colour)
@@ -52,8 +52,9 @@ async function uploadFile(api: ApiClient, record: { type: string; id: string; co
 /** A colour's photo: a PHOTO file of the colour (the newest one is its photo). */
 export const uploadColourPhoto = (api: ApiClient, row: Pick<ColourLibraryRow, 'id' | 'companyId'>, file: File) => uploadFile(api, { type: 'Colour', id: row.id, companyId: row.companyId }, file, 'PHOTO')
 
-export const listSets = (api: ApiClient, sets: SetView, signal?: AbortSignal): Promise<BrandingSetRow[]> =>
-  api.get('/product/branding-sets', { query: { status: sets === 'active' ? 'ACTIVE' : sets === 'archived' ? 'ARCHIVED' : 'ALL' }, schema: brandingSetsView, signal }).then((answer) => answer.sets)
+/** Every set, or (N33) those the filter bar's term asks. */
+export const listSets = (api: ApiClient, f: string, signal?: AbortSignal): Promise<BrandingSetRow[]> =>
+  api.get('/product/branding-sets', { query: { f: f || undefined }, schema: brandingSetsView, signal }).then((answer) => answer.sets)
 
 export const getSet = (api: ApiClient, id: string, signal?: AbortSignal): Promise<BrandingSetView> => api.get(`/product/branding-sets/${encodeURIComponent(id)}`, { schema: setAnswer, signal }).then((answer) => answer.set)
 

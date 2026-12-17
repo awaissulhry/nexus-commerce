@@ -17,9 +17,11 @@ import {
   cutPlanRows,
   dismissHeld,
   draftPoHeld,
+  filterWords,
   leatherCan,
   NAMESPACE,
   neighbours,
+  orderLineChoices,
   proposalWords,
   queryOf,
   reasonHeld,
@@ -31,6 +33,7 @@ import {
   visibleNeed,
   visibleProtectors,
   visibleYield,
+  yieldChoices,
   type Words,
 } from './model'
 import { ApiError } from '../../../lib/api/errors'
@@ -49,23 +52,46 @@ const words = (locale: 'it' | 'en' = 'en'): Words => {
 const PLANNER = leatherCan(['planning.view', 'planning.run', 'planning.leather.manage', 'inventory.reserve', 'threads.post'])
 const READER = leatherCan(['planning.view'])
 
+const NO_FILTER = { q: '', f: '', f2: '', f3: '' }
+
 describe('leather plan: the address and the tiles', () => {
   it('keeps site, tile, the one-shade filter, the search and the open drawer in the address', () => {
     const controls = controlsOf(new URLSearchParams('site=s1&tile=shade&feas=SPLIT&q=jkt&open=r1'))
-    expect(controls).toEqual({ site: 's1', tile: 'shade', feas: 'SPLIT', q: 'jkt', open: 'r1' })
-    expect(queryOf(controls)).toBe('site=s1&tile=shade&feas=SPLIT&q=jkt&open=r1')
-    expect(controlsOf(new URLSearchParams('tile=nope&feas=NOPE'))).toMatchObject({ tile: null, feas: 'all' })
+    expect(controls).toEqual({ site: 's1', tile: 'shade', q: 'jkt', f: 'feasibility:SPLIT', f2: '', f3: '', open: 'r1' })
+    expect(queryOf(controls)).toBe('site=s1&tile=shade&q=jkt&f=feasibility%3ASPLIT&open=r1')
+    expect(controlsOf(new URLSearchParams('tile=nope&feas=NOPE'))).toMatchObject({ tile: null, f: '' })
   })
 
   it('counts each tile as its filter lists it, and says unknown while a section is not read', () => {
-    const counts = tileCounts(FIXTURES.NEED, FIXTURES.PROTECTORS, FIXTURES.YIELD)
+    const counts = tileCounts(FIXTURES.NEED, FIXTURES.PROTECTORS, FIXTURES.YIELD, NO_FILTER)
     expect(counts).toEqual({ orders: 4, shade: 3, protectors: 2, drift: 2 })
-    expect(new Set(visibleNeed(FIXTURES.NEED.rows, { tile: 'orders', feas: 'all', q: '' }).map((row) => row.order.id)).size).toBe(counts.orders)
-    expect(visibleNeed(FIXTURES.NEED.rows, { tile: 'shade', feas: 'all', q: '' })).toHaveLength(counts.shade!)
-    expect(visibleProtectors(FIXTURES.PROTECTORS.rows, { tile: 'protectors', q: '' })).toHaveLength(counts.protectors!)
-    expect(visibleYield(FIXTURES.YIELD.rows, { tile: 'drift', q: '' })).toHaveLength(counts.drift!)
-    expect(tileCounts(null, FIXTURES.PROTECTORS, null)).toEqual({ orders: null, shade: null, protectors: 2, drift: null })
-    expect(visibleNeed(FIXTURES.NEED.rows, { tile: null, feas: 'all', q: 'pnt-demo' }).map((row) => row.style.code)).toEqual(['PNT-DEMO-03'])
+    expect(new Set(visibleNeed(FIXTURES.NEED.rows, { tile: 'orders', f: '', q: '' }).map((row) => row.order.id)).size).toBe(counts.orders)
+    expect(visibleNeed(FIXTURES.NEED.rows, { tile: 'shade', f: '', q: '' })).toHaveLength(counts.shade!)
+    expect(visibleProtectors(FIXTURES.PROTECTORS.rows, { tile: 'protectors', f2: '', q: '' })).toHaveLength(counts.protectors!)
+    expect(visibleYield(FIXTURES.YIELD.rows, { tile: 'drift', f3: '', q: '' })).toHaveLength(counts.drift!)
+    expect(tileCounts(null, FIXTURES.PROTECTORS, null, NO_FILTER)).toEqual({ orders: null, shade: null, protectors: 2, drift: null })
+    expect(visibleNeed(FIXTURES.NEED.rows, { tile: null, f: '', q: 'pnt-demo' }).map((row) => row.style.code)).toEqual(['PNT-DEMO-03'])
+  })
+
+  it('N33: each list has its own bar over its whole answer; a tile counts the rows it opens, under the search and the bar; the print says what was asked', () => {
+    const { NEED, PROTECTORS, YIELD } = FIXTURES
+    const customer = NEED.rows.find((row) => row.customer)!.customer!
+    const f = `customer:${customer.id}`
+    const shown = visibleNeed(NEED.rows, { tile: null, q: '', f })
+    expect(shown.length).toBeGreaterThan(0)
+    expect(shown.length).toBeLessThan(NEED.rows.length)
+    expect(shown.every((row) => row.customer?.id === customer.id)).toBe(true)
+    const counts = tileCounts(NEED, PROTECTORS, YIELD, { ...NO_FILTER, f, f2: 'state:NO_CERTIFICATE' })
+    expect(counts.shade).toBe(visibleNeed(NEED.rows, { tile: 'shade', q: '', f }).length)
+    expect(counts.protectors).toBe(PROTECTORS.rows.filter((row) => row.state === 'NO_CERTIFICATE').length)
+    expect(counts.drift).toBe(2)
+    expect(orderLineChoices(NEED.rows).customer).toContainEqual({ value: customer.id, label: customer.name })
+    expect(orderLineChoices(null).order).toBeNull()
+    const leather = { id: 'lea-1', code: 'DEMO-LEA-01', name: 'Cow' }
+    const cut = [{ ...YIELD.rows[0]!, leathers: [leather] }, YIELD.rows[1]!]
+    expect(yieldChoices(cut).material).toEqual([{ value: 'lea-1', label: 'DEMO-LEA-01 · Cow' }])
+    expect(visibleYield(cut, { tile: null, q: '', f3: `product:${cut[0]!.style.id}` })).toHaveLength(1)
+    expect(filterWords(NEED.rows, `${f};feasibility:SPLIT,MUST_BUY`, words().t)).toEqual([customer.name, 'Split by garment, Must buy'])
   })
 
   it('opens the page and its print among the built pages; the reads open the page', () => {

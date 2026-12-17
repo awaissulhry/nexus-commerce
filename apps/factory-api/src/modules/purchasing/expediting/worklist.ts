@@ -8,13 +8,18 @@ import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import { actorOf } from '../../../core/context'
 import { dayOf, officeContextOf, officeOrder, readLines, type Reader } from '../store'
 import { assertEveryPartyAt, assertPeggingReached } from '../plan-wall' // gh-c WS-PU-3
+// N33: the filter bar of Purchasing › Orders, above this grid too.
+import { PURCHASE_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
+import { dayPasses } from '@nexus/factory-domain/views/filters/spec'
+import { asksOf, choiceOf } from '../../../platform/list-filters/where'
+import { orderColumnsWhere } from '../orders'
 import { atRiskOf, blocksOf, namesOf, orderFiltersOf, workLinesOf, type Blocked, type WorkLine } from './lines'
 
 /**
  * The expediting worklist and the demand each line serves (B-W2b-305; SCM-068, SCM-064; the rules: factory-domain
  * purchasing/expediting/worklist.ts). Read only, purchasing.view over the orders' company, site and supplier; no money.
  *
- *   GET /purchasing/expediting ?companyId&siteId&partyId&reason&atRisk&cursor&limit
+ *   GET /purchasing/expediting ?companyId&siteId&partyId&reason&atRisk&q&f&cursor&limit
  *       the open lines late, not confirmed in time or confirmed later than needed, ranked by the customer orders they put
  *       at risk; tiles per reason; each line with what it blocks
  *   GET /purchasing/orders/:purchaseOrderId/demand
@@ -28,6 +33,9 @@ export interface WorklistQuery {
   readonly reason?: ExpediteReason | undefined
   /** Only lines that put a customer order or a work order late. */
   readonly atRisk?: boolean | undefined
+  /** N33: in the order's number, and the filter bar's term (PURCHASE_ORDER_FILTERS). */
+  readonly q?: string | undefined
+  readonly f?: string | undefined
   readonly cursor?: string | undefined
   readonly limit: number
 }
@@ -72,12 +80,18 @@ function rowOf(line: WorkLine, blocks: readonly Blocked[], names: Awaited<Return
 export async function expeditingWorklist(caller: CommandCaller, query: WorklistQuery) {
   // gh-c WS-PU-3: what each line blocks is the plan's pegging, which names every customer's orders: every party, as planning.
   assertEveryPartyAt(actorOf(officeContextOf(caller)), PURCHASING_VIEW, query)
-  const filters = orderFiltersOf(caller, query)
   const now = serverClock.now()
   const today = businessDate(now)
+  // N33: the bar's fields of the order in the question; a material and the expected day are the LINE's own here (each row is a line).
+  const asks = asksOf(actorOf(officeContextOf(caller)), PURCHASE_ORDER_FILTERS, query.f)
+  const bar = orderColumnsWhere(asks, today)
+  const materials = choiceOf(asks, 'material')
+  const expected = asks.get('expectedOn')
+  const inBar = (line: WorkLine) => (!materials || materials.includes(line.itemId)) && (expected?.kind !== 'day' || dayPasses(expected, line.expectedDate, today))
+  const filters = [...orderFiltersOf(caller, query), bar.rest, bar.status, query.q ? { number: { contains: query.q, mode: 'insensitive' as const } } : {}]
   return caller.withClient(async (client) => {
     const read = await workLinesOf(client, filters, today, now)
-    const listed = read.lines.filter((line) => line.reasons.length > 0)
+    const listed = read.lines.filter((line) => line.reasons.length > 0 && inBar(line))
     const { runs, blocks } = await blocksOf(client, listed.map((line) => ({ id: line.lineId, siteId: line.order.siteId, expectedDate: line.expectedDate })))
     const ranked = listed
       .map((line) => ({ line, blocks: blocks.get(line.lineId) ?? [] }))

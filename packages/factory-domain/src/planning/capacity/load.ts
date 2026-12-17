@@ -261,3 +261,22 @@ export function loadOf(booked: Decimal, available: Decimal): { loadPct: string |
     overMinutes: minutesText(over.gt(0) ? over : new Dec(0)),
   }
 }
+
+/** N33: what a lane says for the tiles, whatever period was asked: this week (Monday to Sunday) and the next four weeks from today. */
+export interface LaneGlance {
+  readonly overThisWeek: boolean
+  readonly loadPctThisWeek: string | null
+  readonly freeMinutesNext4Weeks: string
+}
+
+/** Capacity at a glance over these lanes: every lane of the site, or the ones under the list's filter bar (N33). One count for the API and the screen. */
+export function capacityTiles<Lane extends { readonly kind: LaneKind; readonly id: string; readonly code: string; readonly glance: LaneGlance }>(lanes: readonly Lane[]) {
+  const free = (kind: LaneKind) => minutesText(lanes.filter((lane) => lane.kind === kind).reduce((sum, lane) => sum.plus(lane.glance.freeMinutesNext4Weeks), new Dec(0)))
+  let most: Lane | null = null
+  for (const lane of lanes) if (Number(lane.glance.loadPctThisWeek ?? 0) > Number(most?.glance.loadPctThisWeek ?? 0)) most = lane
+  return {
+    lanesOverThisWeek: lanes.filter((lane) => lane.glance.overThisWeek).length,
+    freeMinutesNext4Weeks: { lines: free('LINE'), workCentres: free('WORK_CENTRE') },
+    mostLoadedThisWeek: most ? { kind: most.kind, id: most.id, code: most.code, loadPct: most.glance.loadPctThisWeek! } : null,
+  }
+}

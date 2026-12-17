@@ -321,6 +321,21 @@ describe('a return prepared first, its goods back later (SCM-134)', () => {
     draft = back.claim
   })
 
+  it('N33: the filter bar — the list, its tiles and its choices under it; a tile counts the rows it opens', async () => {
+    const claims = async (query: string, session = 'viewer') => (await ok(session, 'GET', `/purchasing/claims?${query}`)).items as Json[]
+    const ofLot = await ok('viewer', 'GET', `/purchasing/claims/counts?lotId=${leatherLot}`)
+    expect((await claims(`lotId=${leatherLot}`)).length).toBe(ofLot.open)
+    expect((await claims(`open=false&f=lot:${leatherLot}`)).map((row) => row.id)).toEqual((await claims(`lotId=${leatherLot}&open=false`)).map((row) => row.id))
+    const counts = await ok('viewer', 'GET', '/purchasing/claims/counts')
+    expect((await claims('status=CLOSED&closedThisMonth=true')).length).toBe(counts.closedThisMonth)
+    expect((await claims('status=ACCEPTED&creditExpected=true')).length).toBe(counts.creditExpected)
+    expect((await claims('open=false&f=opened:today')).length).toBeGreaterThan(0)
+    expect((await call('viewer', 'GET', '/purchasing/claims?f=kind:GIFT')).statusCode).toBe(400)
+    const lots = async (session: string) => ((await ok(session, 'GET', '/list-filters/purchasing.claims/lot')).choices as Json[]).map((choice) => choice.value)
+    expect(await lots('viewer')).toContain(leatherLot)
+    expect(await lots('otherSupplier')).toEqual([])
+  })
+
   it('a stale version is a 409; another tenant and a role limited to another supplier find nothing', async () => {
     expect((await refused('warehouse', 'POST', url(draft.id, '/answer'), { version: draft.version - 1, outcome: 'REJECTED', answer: 'No.' }, 409)).message).toBeTruthy()
     await refused('otherTenant', 'GET', url(draft.id), undefined, 404)

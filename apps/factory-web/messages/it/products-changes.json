@@ -254,21 +254,12 @@
     "RELEASED_THIS_MONTH": "Rilasciate questo mese",
     "failed": "Conteggio non riuscito"
   },
-  "rows": {
-    "TO_TRIAGE": "Da valutare",
-    "MINE_TO_APPROVE": "Da approvare da me",
-    "TO_RELEASE": "Approvate",
-    "RELEASED_THIS_MONTH": "Rilasciate questo mese",
-    "RELEASED": "Rilasciate",
-    "REJECTED": "Respinte",
-    "ALL": "Tutte le modifiche"
-  },
   "notice": {
     "fewer": "Mostra un solo avviso",
     "smvFailed": "Non è stato possibile leggere le modifiche dei tempi standard da Operazioni: sono mostrate le richieste e gli ordini di modifica.",
     "smvRole": "Le modifiche dei tempi standard da Operazioni non sono in questo elenco: il tuo ruolo non legge le operazioni.",
-    "smvStyle": "Il filtro per prodotto non vale per le modifiche dei tempi standard (riguardano un’operazione): sono escluse.",
-    "incomplete": "Sono mostrate solo le prime 100 richieste e i primi 100 ordini di modifica: restringi i filtri per vedere il resto.",
+    "smvStyle": "I filtri per prodotto e cliente non valgono per le modifiche dei tempi standard (riguardano un’operazione): sono escluse.",
+    "incomplete": "Sono mostrate solo le prime 100 richieste, i primi 100 ordini di modifica e le prime 200 modifiche dei tempi standard: restringi i filtri per vedere il resto.",
     "more_one": "{count} altro avviso",
     "more_other": "Altri {count} avvisi"
   },
@@ -279,12 +270,6 @@
     "more": "Altre azioni",
     "tableLabel": "Modifiche",
     "search": "Cerca numero, titolo o prodotto",
-    "rowsLabel": "Righe",
-    "kindLabel": "Tipo",
-    "allKinds": "Ogni tipo",
-    "styleChip": "Prodotto {style}",
-    "clearStyle": "Togli il filtro prodotto {style}",
-    "thisStyle": "questo prodotto",
     "countReading": "Lettura…",
     "failed": "Non è stato possibile caricare le modifiche",
     "empty": "Ancora nessuna modifica",

@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { Download, Search } from 'lucide-react'
 import { Banner, EmptyState } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
+import { Button, Input, Pill, Tag } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
@@ -15,17 +15,19 @@ import type { SubcontractingActions, SubcontractingModel } from '../list-model'
 // B-W2b-344: days out (W2b ageing) beside each stock line, first in first out at the workshop's place.
 import { daysOutBy, DEPTH, workshopAgeing } from '../../depth/model'
 import { LONG_OUT_DAYS } from '@nexus/factory-domain/purchasing/subcontract-depth/ageing'
+// N33: the filter bar above the stock (the API tests every balance before it cuts).
+import { WORKSHOP_STOCK_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
+import { listFilter } from '../../../../../list-frame/filters/model'
 
 const QUALITY_TONE: Readonly<Record<string, 'neutral' | 'success' | 'warning' | 'danger'>> = { RELEASED: 'success', QUARANTINE: 'warning', BLOCKED: 'danger', REJECTED: 'danger' }
 
 /** A stock line's key: the workshop's place, the material, its colour, lot and hide (one ledger balance). */
 export const stockKey = (row: WorkshopStockRow): string => [row.location.id, row.item.id, row.colour?.id ?? '-', row.lot?.id ?? '-', row.hide?.id ?? '-'].join('|')
 
-/** The rows the stock view shows: the workshop filter and the search (workshop, material, colour, lot, hide) on what was read. */
-export function stockRowsOf(rows: readonly WorkshopStockRow[], workshop: string | null, q: string): WorkshopStockRow[] {
+/** The rows the stock view shows: the search (workshop, material, colour, lot, hide) on what was read. */
+export function stockRowsOf(rows: readonly WorkshopStockRow[], q: string): WorkshopStockRow[] {
   const needle = q.trim().toLowerCase()
   return rows.filter((row) => {
-    if (workshop && row.workshop.id !== workshop) return false
     if (!needle) return true
     return [row.workshop.code, row.workshop.name, row.location.code, row.item.code, row.item.name, row.colour?.code, row.lot?.code, row.hide?.code].some((text) => text?.toLowerCase().includes(needle))
   })
@@ -36,7 +38,7 @@ export function stockRowsOf(rows: readonly WorkshopStockRow[], workshop: string 
  * material there by lot (and hide), still in our books while the workshop holds it. Per workshop its lines and value (the
  * cost grain only), then the list frame: workshop, material, lot (a link to the lot), quantity in the material's unit,
  * value (cost grain only: not drawn without it), last sent, days out (B-W2b-344: GET …/ageing joined by place, material,
- * colour, lot and hide; long out past the long-out days; '—' while unknown). A workshop filter and a search over what was
+ * colour, lot and hide; long out past the long-out days; '—' while unknown). The filter bar (N33) and a search over what was
  * read; Export N (CSV) while lines are selected.
  */
 export function StockSection({ model, actions, onHelp }: { model: SubcontractingModel; actions?: SubcontractingActions; onHelp: () => void }) {
@@ -56,7 +58,7 @@ export function StockSection({ model, actions, onHelp }: { model: Subcontracting
     const timer = setTimeout(() => latest.current?.onStockSearch?.(query), 250)
     return () => clearTimeout(timer)
   }, [query])
-  const rows = useMemo(() => (stock ? stockRowsOf(stock.rows, model.stockWorkshop, model.stockQ) : null), [stock, model.stockWorkshop, model.stockQ])
+  const rows = useMemo(() => (stock ? stockRowsOf(stock.rows, model.stockQ) : null), [stock, model.stockQ])
   const [selected, setSelected] = useState<readonly string[]>(model.selected ?? [])
   const rowsKey = rows?.map(stockKey).join(',') ?? ''
   useEffect(() => setSelected((current) => current.filter((id) => rowsKey.includes(id))), [rowsKey])
@@ -144,9 +146,10 @@ export function StockSection({ model, actions, onHelp }: { model: Subcontracting
   }, [t, depth, locale, model.prefix, model.can.cost, model.can.stock, model.timeZone, days])
 
   const workshops = stock?.workshops ?? []
+  const bar = listFilter(WORKSHOP_STOCK_FILTERS, { term: model.stockFilter ?? '', onTerm: (term) => actions?.onFilter?.('f2', term), words: {} })
   const state = model.stock.problem ? (
     <EmptyState title={t('stock.failed')} description={t(model.stock.problem)} action={<Button size="sm" onClick={() => actions?.onRetryStock?.()}>{t('common.retry')}</Button>} />
-  ) : stock && stock.rows.length === 0 ? (
+  ) : stock && stock.rows.length === 0 && bar.term ? undefined /* N33 */ : stock && stock.rows.length === 0 ? (
     <EmptyState title={t('stock.empty')} description={t('stock.emptyBody')} />
   ) : rows && rows.length === 0 ? (
     <EmptyState
@@ -157,7 +160,6 @@ export function StockSection({ model, actions, onHelp }: { model: Subcontracting
           onClick={() => {
             setQuery('')
             actions?.onStockSearch?.('')
-            actions?.onStockWorkshop?.(null)
           }}
         >
           {t('common.clearFilters')}
@@ -214,18 +216,7 @@ export function StockSection({ model, actions, onHelp }: { model: Subcontracting
             }}
           />
         }
-        tools={
-          workshops.length > 1 ? (
-            <Select size="sm" aria-label={t('stock.workshopFilter')} value={model.stockWorkshop ?? ''} onChange={(event) => actions?.onStockWorkshop?.(event.target.value || null)}>
-              <option value="">{t('stock.allWorkshops')}</option>
-              {[...new Map(workshops.map((entry) => [entry.workshop.id, entry.workshop])).values()].map((workshop) => (
-                <option key={workshop.id} value={workshop.id}>
-                  {workshop.name}
-                </option>
-              ))}
-            </Select>
-          ) : undefined
-        }
+        filter={bar}
         selection={{
           selected,
           onChange: setSelected,

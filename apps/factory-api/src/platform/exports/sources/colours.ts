@@ -2,12 +2,14 @@ import { COLOUR_VIEWS, type ColourView } from '@nexus/factory-domain/product/col
 import type { ColourLibraryQuery } from '@nexus/factory-domain/product/colours/contracts'
 import { PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
 import { listLibrary } from '../../../modules/product/colours/library'
-import { defineExportSource } from '../source'
+import { COLOUR_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { readTerm } from '@nexus/factory-domain/views/filters/spec'
+import { barTerm, defineExportSource } from '../source'
 
 /**
  * Products › Libraries › Colours & artwork (SCR-118, `/products/colours`; B-W2b-247): the export of the colour library as
  * the screen shows it. The address is the list's own (apps/factory-web areas/products/colours model.ts addressOf):
- * `?view=active|unused|archived|all` (nothing: active), `?q=`, `?system=`, `?family=`. Read through the module's
+ * `?view=active|unused|archived|all` (nothing: active), `?q=`, `?system=`, `?family=` and (N33) the filter bar's `?f=`; a status asked there looks in every colour. Read through the module's
  * listLibrary (product.styles.view, its companies), which also counts the view before the run. A "used by" count the reader
  * may not see (material colours without product.materials.view) is left empty. No money, no person.
  */
@@ -21,7 +23,9 @@ export const colours = defineExportSource<Query, Row>({
   query(address) {
     const view = address.get('view') ?? 'active'
     const text = (key: string, max: number) => address.get(key)?.trim().slice(0, max) || undefined
-    return { view: (COLOUR_VIEWS as readonly string[]).includes(view) ? (view as ColourView) : 'active', q: text('q', 100), system: text('system', 20), family: text('family', 40) }
+    const f = barTerm(address, COLOUR_FILTERS)
+    const stated = view !== 'unused' && !!f && readTerm(COLOUR_FILTERS, f, () => true).asks.has('status')
+    return { view: stated ? 'all' : (COLOUR_VIEWS as readonly string[]).includes(view) ? (view as ColourView) : 'active', f, q: text('q', 100), system: text('system', 20), family: text('family', 40) }
   },
   async read(caller, query, cursor, limit) {
     const page = await listLibrary(caller, { ...query, cursor: cursor ?? undefined, limit })

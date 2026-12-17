@@ -353,3 +353,31 @@ describe('the branding sets of private-label customers (PRD-045)', () => {
     expect(inB.companyId).toBe(companyB)
   })
 })
+
+describe('N33: the filter bars of Colours & artwork', () => {
+  it('the colours: status, system, family, photo, the tiles with them; the choices stop at the companies the person reaches', async () => {
+    const codes = async (term: string, more = '') => (await library('viewer', `f=${encodeURIComponent(term)}${more}`)).colours.map((colour: Json) => colour.code)
+    expect(await codes('system:RAL;family:black')).toEqual(['SEED-BLK'])
+    const pictured = await codes('photo:yes', '&view=all')
+    expect(pictured).toContain('NX-NAVY')
+    expect(await codes('photo:no', '&view=all')).not.toContain('NX-NAVY')
+    const counts = await ok('viewer', 'GET', `/product/colours/counts?f=${encodeURIComponent('system:RAL')}&f2=${encodeURIComponent(`customer:${customerP3}`)}`)
+    expect(counts.tiles.unused).toBe((await library('viewer', `view=unused&f=${encodeURIComponent('system:RAL')}`)).count)
+    expect(counts.tiles.brandingSets).toBe((await ok('viewer', 'GET', `/product/branding-sets?f=${encodeURIComponent(`customer:${customerP3};status:ACTIVE`)}`)).sets.length)
+    const families = async (who: string) => (await ok(who, 'GET', '/list-filters/products.colours/family')).choices.map((one: Json) => one.value)
+    expect(await families('viewer')).toEqual(expect.arrayContaining(['black', 'red']))
+    expect(await families('otherTenant')).toEqual([])
+    await refused('viewer', 'GET', '/product/colours/library?f=system:HKS', undefined, 400)
+    await refused('nobody', 'GET', '/list-filters/products.colours/family', undefined, 403)
+  })
+
+  it('the branding sets: one customer, and only customers with a set the person reads', async () => {
+    const asked = async (who: string, term: string) => (await ok(who, 'GET', `/product/branding-sets?f=${encodeURIComponent(term)}`)).sets
+    expect((await asked('viewer', `customer:${brandP1};status:ARCHIVED`)).map((set: Json) => set.code)).toContain('SEED-BS-P1-2026')
+    const customers = async (who: string) => (await ok(who, 'GET', '/list-filters/products.colours.2/customer')).choices.map((one: Json) => one.value)
+    const all = (await ok('viewer', 'GET', '/product/branding-sets')).sets as Json[]
+    expect((await customers('viewer')).sort()).toEqual([...new Set(all.map((set) => set.party.id))].sort())
+    const inB = (await ok('makerB', 'GET', '/product/branding-sets')).sets as Json[]
+    expect((await customers('makerB')).sort()).toEqual([...new Set(inB.map((set) => set.party.id))].sort())
+  })
+})

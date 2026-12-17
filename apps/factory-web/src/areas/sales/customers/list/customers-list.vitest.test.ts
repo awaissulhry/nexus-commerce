@@ -580,9 +580,9 @@ describe('N33: the customers’ filter bar and its address', () => {
     expect(bandTermsOf({ ...list, f: 'work:READY,DONE' })).not.toHaveProperty('f')
   })
 
-  it('the bar stands in place of Filters ▾ and its chips for Customers; Suppliers keeps them until its own', () => {
+  it('the bar stands in place of Filters ▾ and its chips', () => {
     const view = readFileSync(new URL('../../../parties/_shared/view/PartiesListView.tsx', import.meta.url), 'utf8')
-    expect(view).toContain("const barred = side === 'customers'")
+    expect(view).not.toContain('FilterChip')
     expect(view).toContain('filter={model.filter}')
     expect(readFileSync(new URL('../CustomersPage.tsx', import.meta.url), 'utf8')).toContain('bar={bar}')
   })

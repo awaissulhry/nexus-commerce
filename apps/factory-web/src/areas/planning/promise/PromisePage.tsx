@@ -43,7 +43,7 @@ const isPromiseChange = (type: string) => PROMISE_EVENTS.some((prefix) => type.s
 /**
  * `/w/<company>/planning/promise` (SCR-109; Planning › Dates › Promise dates, planning.promise.view): the sites (the planning
  * sites; without planning.view — sales — the person's own sites), then per site: GET /planning/promises (the tiles and the
- * open order lines, `?tile=` `?risk=` `?q=`), the stock styles and, for the style picked (`?style=` `?weeks=` `?week=`),
+ * open order lines, `?tile=` `?q=` and the filter bar's `?f=`), the stock styles and, for the style picked (`?style=` `?weeks=` `?week=`),
  * Available to promise. A line's history is read when its popover opens; the Re-promise modal (`?repromise=<line>`) reads the
  * draft and sends the planner's proposal, or sales' word on one that waits (`?proposal=<id>` from its task opens its line);
  * the Promise calculator (`?calc=1`, `&quote=<id>` from a quote's "Suggest date") asks the engine and writes nothing but
@@ -130,7 +130,7 @@ function PromiseContainer() {
     if (!siteId) return
     const id = ++reads.current.list
     try {
-      const value = await listPromises(api, { siteId, tile: controls.tile, risk: controls.risk, q: controls.q })
+      const value = await listPromises(api, { siteId, tile: controls.tile, q: controls.q, f: controls.f })
       if (id === reads.current.list) {
         setList({ status: 'ready', value })
         setUpdates(0)
@@ -138,7 +138,7 @@ function PromiseContainer() {
     } catch (error) {
       if (id === reads.current.list) setList({ status: 'error', problem: readProblemOf(error) })
     }
-  }, [api, siteId, controls.tile, controls.risk, controls.q])
+  }, [api, siteId, controls.tile, controls.q, controls.f])
 
   const loadStyles = useCallback(async () => {
     if (!siteId) return
@@ -418,9 +418,10 @@ function PromiseContainer() {
       model={model}
       actions={{
         onSite: (next) => setControls({ site: next, style: null, week: null, repromise: null }),
-        onTile: (tile) => setControls({ tile, risk: null }),
-        onRisk: (risk) => setControls({ risk }),
+        onTile: (tile) => setControls({ tile }),
         onSearch: (q) => setControls({ q }),
+        onFilter: (f) => setControls({ f }),
+        onClear: () => setControls({ tile: null, q: '', f: '' }),
         onRetry: (section) => {
           if (sites.status === 'error') setSiteTry((count) => count + 1)
           else if (section === 'list') void loadList()

@@ -3,6 +3,7 @@ import { REGISTER_RISKS } from '@nexus/factory-domain/compliance/register/rules'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { DOCUMENT_LANGUAGES } from '@nexus/factory-domain/documents/model'
 import { money } from '@nexus/factory-domain/money/marked'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { CAPA_STATUSES, CAPA_TYPES } from '@nexus/factory-domain/quality/capa/rules'
 import { ANSWER_LIMITS, ANSWER_TEMPLATES, ANSWER_VIAS } from '@nexus/factory-domain/quality/complaints/answer'
 import {
@@ -158,6 +159,8 @@ export const listContract = defineContract({
     owner: z.string().max(40).optional(),
     /** Number, customer code or name, their reference, serial or batch. */
     q: z.string().max(100).optional(),
+    /** The filter bar (N33, ./bar.ts). */
+    f: filterTerm(),
     /** The `nextCursor` of the page before. */
     cursor: z.string().max(200).optional(),
     limit: z.coerce.number().int().min(1).max(200).optional(),
@@ -173,8 +176,12 @@ export const listContract = defineContract({
 })
 
 export const countsContract = defineContract({
+  /** N33: the tiles count under the list's own bar, search, owner and link: each number is its press. */
+  querystring: input({ shipmentId: id().optional(), returnId: id().optional(), owner: z.string().max(40).optional(), q: z.string().max(100).optional(), f: filterTerm() }),
   response: {
     200: output({
+      /** Every new complaint, whatever the bar asks: the queue of Triage. */
+      toTriage: z.number().int(),
       /** The tiles (design cmp-metrics): new to triage, safety open, answer due in 3 days (overdue too), open, answered this month. */
       tiles: output({ new: z.number().int(), safety: z.number().int(), dueSoon: z.number().int(), open: z.number().int(), answeredMonth: z.number().int() }),
       /** The safety banner (design cmp-safety): raised, not acknowledged by the owner, oldest first (at most 20; `more`). */

@@ -2,11 +2,13 @@ import type { Issue } from '@nexus/factory-domain/core/errors'
 import type { BrandingSetRow, BrandingSetView, PackagingRuleView, UpdateSetBody } from '@nexus/factory-domain/product/branding-sets/contracts'
 import { normaliseSetCode, packagingRuleProblems, setProblems, storedRule, type PackagingPer } from '@nexus/factory-domain/product/branding-sets/rules'
 import type { ColourCountsView, ColourLibraryRow, CreateColourBody, UpdateColourBody } from '@nexus/factory-domain/product/colours/contracts'
-import { COLOUR_SYSTEMS, COLOUR_VIEWS, colourProblems, noticesOf, normaliseColour, normaliseHex, shownNotices, type ColourNotice, type ColourSystem, type ColourView } from '@nexus/factory-domain/product/colours/rules'
+import { COLOUR_SYSTEMS, COLOUR_VIEWS, colourProblems, noticesOf, normaliseColour, normaliseFamily, normaliseHex, shownNotices, type ColourNotice, type ColourSystem, type ColourView } from '@nexus/factory-domain/product/colours/rules'
+import { BRANDING_SET_FILTERS, COLOUR_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { addressBar, termOfAddress, valuesIn } from '../../../list-frame/filters/model'
 
 /**
  * Products › Colours & artwork (B-W2b-247; SCR-118; design products.colours), the pure rules of the page: what a person may
- * do, the list's address (its filters ARE the API's: `?view=&q=&system=&family=`, the branding sets' `?sets=`, the open set
+ * do, the list's address (its filters ARE the API's: `?view=&q=&f=`, older links' `?system=&family=`, the branding sets' `?sets=&f2=`, the open set
  * `?open=<id>`, `?new=colour|set`), the words of a colour's reference and use, the colour form and the branding set draft
  * (what Save sends, what is held and why), the notices (factory-domain's order; a dismissal kept by value). Nothing here
  * renders or fetches.
@@ -47,13 +49,17 @@ export type SetView = (typeof SET_VIEWS)[number]
 export interface ColourFilters {
   view: ColourView
   q: string
-  /** A system code as the address has it (an unknown one is kept: the API names it as ignored). */
+  /** A system code of an older link (an unknown one is kept: the API names it as ignored). */
   system: string
+  /** A family of an older link. */
   family: string
   sets: SetView
+  /** N33: the filter bar's own term, of the colours (`?f=`) and of the branding sets (`?f2=`). */
+  f: string
+  f2: string
 }
 
-export const NO_FILTERS: ColourFilters = { view: 'active', q: '', system: '', family: '', sets: 'all' }
+export const NO_FILTERS: ColourFilters = { view: 'active', q: '', system: '', family: '', sets: 'all', f: '', f2: '' }
 
 const viewOf = (value: string | null | undefined): ColourView => ((COLOUR_VIEWS as readonly string[]).includes(value ?? '') ? (value as ColourView) : 'active')
 const setsOf = (value: string | null | undefined): SetView => ((SET_VIEWS as readonly string[]).includes(value ?? '') ? (value as SetView) : 'all')
@@ -65,6 +71,8 @@ export function filtersOf(params: { get(name: string): string | null } | null): 
     system: params?.get('system') ?? '',
     family: params?.get('family') ?? '',
     sets: setsOf(params?.get('sets')),
+    f: termOfAddress(params),
+    f2: termOfAddress(params, 'f2'),
   }
 }
 
@@ -75,20 +83,46 @@ export function searchOf(filters: ColourFilters, extra: { open?: string | null; 
   if (filters.q.trim()) search.set('q', filters.q.trim())
   if (filters.system) search.set('system', filters.system)
   if (filters.family) search.set('family', filters.family)
+  if (filters.f) search.set('f', filters.f)
   if (filters.sets !== 'all') search.set('sets', filters.sets)
+  if (filters.f2) search.set('f2', filters.f2)
   if (extra.open) search.set('open', extra.open)
   if (extra.new) search.set('new', extra.new)
   const text = search.toString()
   return text ? `?${text}` : ''
 }
 
-/** The colour list is filtered (a chip row and "No rows match" instead of "No colours yet"). */
-export const isFiltered = (filters: ColourFilters): boolean => filters.view !== 'active' || filters.q.trim() !== '' || filters.system !== '' || filters.family !== ''
+const isSystem = (value: string): value is ColourSystem => (COLOUR_SYSTEMS as readonly string[]).includes(value)
 
-/** The API's own query of the list (pages of 50). */
+/** N33: the bar above the colours, beside the older terms ("Unused" is an active colour nothing names). */
+export const COLOUR_BAR = addressBar<typeof COLOUR_FILTERS, ColourFilters>(COLOUR_FILTERS, {
+  views: { key: 'view', field: 'status', states: { archived: 'ARCHIVED' }, all: 'all', base: 'active', excludes: { unused: ['ARCHIVED'] } },
+  older: { system: (filters) => (isSystem(filters.system.toUpperCase()) ? filters.system.toUpperCase() : null), family: (filters) => normaliseFamily(filters.family) },
+  cleared: { system: '', family: '' },
+})
+
+/** N33: the bar above the branding sets (`?f2=`); "Sets in use" and "Archived sets" are its Status. */
+const SETS = addressBar<typeof BRANDING_SET_FILTERS, ColourFilters>(BRANDING_SET_FILTERS, {
+  views: { key: 'sets', field: 'status', states: { active: 'ACTIVE', archived: 'ARCHIVED' }, all: 'all', base: 'all' },
+})
+const ofSets = (filters: ColourFilters): ColourFilters => ({ ...filters, f: filters.f2 })
+const back = ({ f, ...rest }: Partial<ColourFilters>): Partial<ColourFilters> => ({ ...rest, f2: f ?? '' })
+export const setsTerm = (filters: ColourFilters): string => SETS.term(ofSets(filters))
+export const setsBar = (filters: ColourFilters, term: string): Partial<ColourFilters> => back(SETS.change(ofSets(filters), term))
+export const setsShown = (filters: ColourFilters, sets: SetView): Partial<ColourFilters> => back(SETS.view(ofSets(filters), sets))
+
+/** The views of the Rows menu: the bar's Status says the archived ones. */
+export const MENU_VIEWS = COLOUR_VIEWS.filter((view) => view !== 'archived')
+
+/** The API's own query of the list (pages of 50). A status asked looks in every colour, not only in the active ones. */
 export function listQuery(filters: ColourFilters, cursor: string | null): Record<string, string | number | undefined> {
-  return { view: filters.view, q: filters.q.trim() || undefined, system: filters.system || undefined, family: filters.family || undefined, cursor: cursor ?? undefined, limit: 50 }
+  const f = COLOUR_BAR.term(filters)
+  const stated = filters.view !== 'unused' && valuesIn(COLOUR_FILTERS, f, 'status').length > 0
+  return { view: stated ? 'all' : filters.view, q: filters.q.trim() || undefined, f: f || undefined, system: filters.system && !isSystem(filters.system.toUpperCase()) ? filters.system : undefined, cursor: cursor ?? undefined, limit: 50 }
 }
+
+/** What the tiles count: their own rows under the search and the bars, so a tile's number is its press. */
+export const countsQuery = (filters: ColourFilters): Record<string, string | undefined> => ({ q: filters.q.trim() || undefined, f: COLOUR_BAR.counts(filters), f2: SETS.counts(ofSets(filters)) })
 
 // ---- words of a row ----------------------------------------------------------------------------------------------------
 

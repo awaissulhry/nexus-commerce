@@ -1,3 +1,6 @@
+// N33: the filter bar above the board, the list and the calendar.
+import { SAMPLE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { addressBar, termOfAddress, valuesIn } from '../../../list-frame/filters/model'
 import {
   BOARD_LANES,
   isOpenStage,
@@ -109,12 +112,14 @@ export interface ListAddress {
   readonly style: string | null
   readonly revision: string | null
   readonly q: string
+  /** N33: the filter bar's term (`?f=`). */
+  readonly f: string
   readonly mode: SamplesMode
   /** New sample request (`?new=1`, with `&style=` from the Style studio). */
   readonly isNew: boolean
 }
 
-export const HOME_ADDRESS: ListAddress = { tile: null, kind: null, party: null, internal: false, style: null, revision: null, q: '', mode: 'board', isNew: false }
+export const HOME_ADDRESS: ListAddress = { tile: null, kind: null, party: null, internal: false, style: null, revision: null, q: '', f: '', mode: 'board', isNew: false }
 
 const oneOf = <T extends string>(values: readonly T[], value: string | null): T | null => (value !== null && (values as readonly string[]).includes(value) ? (value as T) : null)
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -130,6 +135,7 @@ export function addressOf(params: { get(name: string): string | null }): ListAdd
     style: idOf(params.get('style')),
     revision: idOf(params.get('revision')),
     q: (params.get('q') ?? '').slice(0, 100),
+    f: termOfAddress(params),
     mode: mode === 'table' || mode === 'calendar' ? mode : 'board',
     isNew: params.get('new') === '1',
   }
@@ -144,15 +150,43 @@ export function addressText(address: ListAddress): string {
   if (address.style) params.set('style', address.style)
   if (address.style && address.revision) params.set('revision', address.revision)
   if (address.q.trim()) params.set('q', address.q.trim())
+  if (address.f) params.set('f', address.f)
   if (address.mode !== 'board') params.set('mode', address.mode)
   if (address.isNew) params.set('new', '1')
   const text = params.toString()
   return text ? `?${text}` : ''
 }
 
-/** Anything narrowing the rounds beyond "every round". */
-export const isFiltered = (address: ListAddress): boolean =>
-  (address.tile !== null && address.tile !== 'ALL') || !!address.kind || !!address.party || address.internal || !!address.style || !!address.q.trim()
+/** The search, a tile or one pinned revision narrows the rounds beside the filter bar (which says its own empty list). */
+export const isFiltered = (address: ListAddress): boolean => (address.tile !== null && address.tile !== 'ALL') || (!!address.style && !!address.revision) || !!address.q.trim()
+
+/** N33: the bar beside the older terms: ONE kind, customer, product stays its own address term (the Style studio's link is one). */
+export const SAMPLE_BAR = addressBar<typeof SAMPLE_FILTERS, ListAddress>(SAMPLE_FILTERS, {
+  single: { kind: 'kind', customer: 'party', product: 'style' },
+  older: { internal: (address) => (address.internal ? 'yes' : null) },
+  cleared: { internal: false },
+})
+
+/** The stages a tile can never show: one of them picked in the bar looks in every round. */
+const TILE_WITHOUT: Readonly<Record<RoundTile, readonly SampleStage[]>> = {
+  ALL: [],
+  OPEN: ['DECIDED', 'CANCELLED'],
+  DUE_THIS_WEEK: ['DECIDED', 'CANCELLED'],
+  LATE: ['DECIDED', 'CANCELLED'],
+  WAITING_DECISION: ['REQUESTED', 'IN_MAKING', 'SENT', 'DECIDED', 'CANCELLED'],
+  REJECTED_THIS_MONTH: ['REQUESTED', 'IN_MAKING', 'SENT', 'UNDER_REVIEW', 'CANCELLED'],
+}
+
+/** The address after the bar changed. The pinned revision is the product's: another product (or none) leaves it. */
+export function barChange(address: ListAddress, term: string): Partial<ListAddress> {
+  const next = SAMPLE_BAR.change(address, term)
+  const stages = valuesIn(SAMPLE_FILTERS, term, 'stage') as readonly SampleStage[]
+  return {
+    ...next,
+    ...(next.style !== address.style ? { revision: null } : {}),
+    ...(address.tile && stages.some((stage) => TILE_WITHOUT[address.tile!].includes(stage)) ? { tile: null } : {}),
+  }
+}
 
 export const listHref = (prefix: string, address: Partial<ListAddress> = {}): string => `${prefix}/products/samples${addressText({ ...HOME_ADDRESS, ...address })}`
 

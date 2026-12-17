@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
+import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
 import type {
   AddLineBody,
@@ -56,6 +56,7 @@ import { followInCommand } from '../../../platform/threads/followers'
 import { assertEveryParty, workOrderWhere } from '../../production/work-orders/scope' // B-PR-37
 import { copyRevision, releaseRevision } from '../bom/revisions'
 import { numberIfNeeded } from './requests'
+import { changeAsks, orderBar, ordersSeen } from './bar' // N33
 import {
   assertMay,
   ChangeRefusedError,
@@ -68,7 +69,6 @@ import {
   ORDER_COLUMNS,
   orderRowsOf,
   personMay,
-  orderWall,
   lockOrder, // owr-s4-eb E13
   readOrderFor,
   refuse,
@@ -577,8 +577,7 @@ export async function releaseOrder(caller: CommandCaller, changeOrderId: string,
 
 // ---- reads ---------------------------------------------------------------------------------------------------------------
 
-function orderWhere(context: OfficeContext, query: OrderListQuery, tile: OrderTile, today: string): Prisma.ChangeOrderWhereInput {
-  const scope = scopeWhere(actorOf(context), PRODUCT_CHANGES_VIEW, { company: 'companyId' }) as Prisma.ChangeOrderWhereInput
+function orderWhere(context: OfficeContext, query: OrderListQuery, tile: OrderTile, today: string, state = true): Prisma.ChangeOrderWhereInput {
   const byTile: Prisma.ChangeOrderWhereInput =
     tile === 'MINE_TO_APPROVE'
       ? { status: 'SUBMITTED', approvals: { some: { approverId: context.actorId, decision: null } } }
@@ -591,8 +590,8 @@ function orderWhere(context: OfficeContext, query: OrderListQuery, tile: OrderTi
             : {}
   return {
     AND: [
-      scope,
-      orderWall(actorOf(context), PRODUCT_CHANGES_VIEW), // B-PR-10
+      ordersSeen(actorOf(context)),
+      orderBar(changeAsks(actorOf(context), query.f, state)), // N33
       byTile,
       query.status ? { status: query.status } : {},
       query.styleId ? { styleId: query.styleId } : {},
@@ -611,7 +610,7 @@ export async function listOrders(caller: CommandCaller, query: OrderListQuery) {
   return caller.withClient(async (db) => {
     const found = await db.changeOrder.findMany({ where: orderWhere(context, query, tile, today), select: ORDER_COLUMNS, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit + 1 })
     const rows = await orderRowsOf(db, found.slice(0, limit))
-    const counts = Object.fromEntries(await Promise.all(ORDER_TILES.map(async (each) => [each, await db.changeOrder.count({ where: orderWhere(context, { ...query, status: undefined }, each, today) })] as const)))
+    const counts = Object.fromEntries(await Promise.all(ORDER_TILES.map(async (each) => [each, await db.changeOrder.count({ where: orderWhere(context, { ...query, status: undefined }, each, today, false) })] as const)))
     return { rows, counts: counts as Record<OrderTile, number>, complete: found.length <= limit }
   })
 }

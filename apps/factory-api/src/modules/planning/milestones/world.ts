@@ -20,12 +20,15 @@ import {
   removeRefusal,
   startBeforeRefusal,
   tileCounts,
+  tileOf,
   workOrdersByKind,
   type GateFacts,
   type GateKind,
   type LeatherState,
   type MilestoneKind,
+  type WaitingTile,
 } from '@nexus/factory-domain/planning/milestones/rules'
+import type { MilestoneFacts } from '@nexus/factory-domain/views/filters/lists/planning'
 import type { GateView, MilestoneView, OrderView } from './contract'
 import { action, GATE_COLUMNS, lacking, namesOf, ORDER_COLUMNS, SYSTEM_PASSER, type GateRow, type OrderRow, type Reader } from './store'
 // B-PR-38: a gate waiting for a customer's own round says why "Mark done" is held.
@@ -98,7 +101,21 @@ export interface WorldFilter {
   readonly companyId?: string | undefined
   readonly orderIds?: readonly string[] | undefined
   readonly q?: string | undefined
+  /** N33: what the page's filter bar asks of the order itself. */
+  readonly where?: Prisma.SalesOrderWhereInput | undefined
+  /** N33: what it asks of a milestone: an order without one that passes is left out; the others stay whole. */
+  readonly passes?: ((row: MilestoneFacts) => boolean) | undefined
+  /** N33: a tile pressed: the orders that wait on a gate of it. */
+  readonly tile?: WaitingTile | undefined
 }
+
+/** N33: the open orders worked out before the bar, the tiles and the cut at GATE_LIMITS.orders; never more than this. */
+const ORDERS_READ = 3_000
+
+/** The open orders whose gates and milestones a person plans for (N33: the filter bar's choices come from these). */
+export const openOrderWall = (actor: Actor): Prisma.SalesOrderWhereInput => ({
+  AND: [scopeWhere(actor, PLANNING_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.SalesOrderWhereInput, { status: { in: [...OPEN_ORDER_STATUSES] } }],
+})
 
 interface OrderFacts {
   /** B-W2b-284: each with its kind and its own earliest bar on the working plan (the START milestone reads production ones only). */
@@ -281,11 +298,13 @@ export async function readWorld(db: Reader, world: WorldContext, filter: WorldFi
       scopeWhere(world.actor, options.permission ?? PLANNING_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.SalesOrderWhereInput, // B-SA-030
       filter.orderIds ? { id: { in: [...filter.orderIds] } } : { status: { in: [...OPEN_ORDER_STATUSES] } },
       filter.companyId ? { companyId: filter.companyId } : {},
-      q ? { OR: [{ number: { contains: q, mode: 'insensitive' } }, { customerRef: { contains: q, mode: 'insensitive' } }] } : {},
+      // N33: the customer's name and code too, as the rows say them (the page searched them in the browser before).
+      q ? { OR: [{ number: { contains: q, mode: 'insensitive' } }, { customerRef: { contains: q, mode: 'insensitive' } }, { party: { OR: [{ code: { contains: q, mode: 'insensitive' } }, { tradeName: { contains: q, mode: 'insensitive' } }, { legalName: { contains: q, mode: 'insensitive' } }] } }] } : {},
+      filter.where ?? {},
     ],
   }
-  const found = await db.salesOrder.findMany({ where, orderBy: [{ promiseDate: { sort: 'asc', nulls: 'last' } }, { number: 'asc' }], take: GATE_LIMITS.orders + 1, select: ORDER_COLUMNS })
-  const orders = found.slice(0, GATE_LIMITS.orders)
+  const found = await db.salesOrder.findMany({ where, orderBy: [{ promiseDate: { sort: 'asc', nulls: 'last' } }, { number: 'asc' }], take: ORDERS_READ + 1, select: ORDER_COLUMNS })
+  const orders = found.slice(0, ORDERS_READ)
   const ids = orders.map((row) => row.id)
   const [gates, parties, facts] = await Promise.all([
     ids.length ? db.orderGate.findMany({ where: { salesOrderId: { in: ids } }, select: GATE_COLUMNS, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }) : Promise.resolve([] as GateRow[]),
@@ -327,8 +346,16 @@ export async function readWorld(db: Reader, world: WorldContext, filter: WorldFi
       })(),
     }
   })
-  const tiles = tileCounts(views.flatMap((order) => order.gates.map((gate) => ({ salesOrderId: order.id, kind: gate.kind, state: gate.state, leather: gate.leather }))))
-  return { today, timeZone: BUSINESS_TIME_ZONE, tiles, orders: views, truncated: found.length > GATE_LIMITS.orders }
+  // N33: the gates the bar asks for (a gate and its milestone are one); a tile counts what it opens.
+  const { passes, tile } = filter
+  const asked = (order: OrderView) => {
+    const passed = new Set(order.milestones.filter((row) => !passes || passes({ ...row, order })).map((row) => row.id))
+    return { order, shown: passed.size > 0, gates: order.gates.filter((gate) => passed.has(`gate:${gate.id}`)) }
+  }
+  const under = views.map(asked).filter((entry) => entry.shown)
+  const tiles = tileCounts(under.flatMap(({ order, gates: own }) => own.map((gate) => ({ salesOrderId: order.id, kind: gate.kind, state: gate.state, leather: gate.leather }))))
+  const shown = under.filter((entry) => !tile || entry.gates.some((gate) => gate.state === 'WAITING' && tileOf(gate.kind, gate.leather) === tile)).map((entry) => entry.order)
+  return { today, timeZone: BUSINESS_TIME_ZONE, tiles, orders: shown.slice(0, GATE_LIMITS.orders), truncated: shown.length > GATE_LIMITS.orders || found.length > ORDERS_READ }
 }
 
 /** One gate's view after a write (its order's facts read again). */

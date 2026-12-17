@@ -61,7 +61,7 @@
     "count_other": "{count} sample orders",
     "more": "Show more",
     "noneFiltered": "No sample order matches",
-    "noneFilteredHint": "Change the words or the status, or clear the filters.",
+    "noneFilteredHint": "Change the words, or clear the filters.",
     "clearFilters": "Clear filters",
     "emptyTitle": "No sample orders",
     "empty": "Buy sample hides, swatches and colour cards for a style or a sample round: they stay apart from production buying."

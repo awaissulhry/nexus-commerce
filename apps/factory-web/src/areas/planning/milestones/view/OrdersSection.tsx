@@ -6,10 +6,11 @@ import { MilestoneTracker } from '@nexus/ui/components/MilestoneTracker/index'
 import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
+import type { ListFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
 import type { Order } from '../api'
-import { dayText, gateName, milestoneName, trackerSteps, visibleOrders, type Words } from '../model'
+import { dayText, gateName, milestoneName, trackerSteps, type Words } from '../model'
 import type { MilestonesActions, MilestonesModel } from '../view-model'
 
 /**
@@ -19,11 +20,11 @@ import type { MilestonesActions, MilestonesModel } from '../view-model'
  * reader with its date or its target), the gates it waits on, how many milestones are late, the next one. Enter opens the
  * next milestone; ⋯ Add a gate to it, open the order in a new tab.
  */
-export function OrdersSection({ model, actions, words }: { model: MilestonesModel; actions?: MilestonesActions; words: Words }) {
+export function OrdersSection({ model, actions, words, bar }: { model: MilestonesModel; actions?: MilestonesActions; words: Words; bar: ListFilter }) {
   const { t, locale } = words
   const ds = useDsWords()
   const world = model.world.status === 'ready' ? model.world.value : null
-  const orders = useMemo(() => (world ? visibleOrders(world, model.controls) : null), [world, model.controls])
+  const orders = world?.orders ?? null // N33: the API left out the orders the search, the bar or a pressed tile does not ask for
   const labels = useMemo(() => ({ ...ds.milestoneTracker, usually: (date: string) => t('tracker.target', { date }), states: { ...ds.milestoneTracker.states, skipped: t('state.STARTED_BEFORE') } }), [ds, t])
   const day = (iso: string) => dayText(iso, locale)
 
@@ -113,18 +114,12 @@ export function OrdersSection({ model, actions, words }: { model: MilestonesMode
           title={t('empty.noMatch.title')}
           description={t('empty.noMatch.body')}
           action={
-            <Button
-              size="sm"
-              onClick={() => {
-                actions?.onSearch?.('')
-                actions?.onTile?.(null)
-              }}
-            >
+            <Button size="sm" onClick={() => actions?.onClear?.()}>
               {t('common.clearFilters')}
             </Button>
           }
         />
-      ) : (
+      ) : bar.term ? undefined : (
         <EmptyState title={t('orders.empty')} description={t('empty.body')} />
       )
   }
@@ -145,6 +140,7 @@ export function OrdersSection({ model, actions, words }: { model: MilestonesMode
         else actions?.onOpenOrder?.(row.id, false)
       }}
       state={state}
+      filter={bar /* N33: drawn above the tiles */}
       focusRow={model.focusRow}
       keysOpen={model.keysOpen}
     />

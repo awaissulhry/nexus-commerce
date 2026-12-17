@@ -170,7 +170,8 @@ function Bar({ filter, host }: { filter: ListFilter; host: ListFilterHost }) {
     )
   }
 
-  const choiceFields = useMemo(() => fields.filter((field): field is ChoiceField => field.kind === 'choice' && !field.values), [fields])
+  const ownKeys = Object.keys(filter.own ?? {}).join()
+  const choiceFields = useMemo(() => fields.filter((field): field is ChoiceField => field.kind === 'choice' && !field.values && !ownKeys.split(',').includes(field.key)), [fields, ownKeys])
   const pickedOf = (key: string) => (read.asks.get(key) as ChoiceAsk | undefined)?.values ?? []
   const choices = useChoices(host, spec.list, choiceFields, pickedOf, phone ? touched : open, filter.party)
 
@@ -179,11 +180,14 @@ function Bar({ filter, host }: { filter: ListFilter; host: ListFilterHost }) {
     if (field.kind === 'choice') {
       const value = [...pickedOf(field.key)]
       const onChange = (next: string[]) => ask(field.key, next.length > 0 ? { kind: 'choice', values: next } : null)
-      if (field.values) return [{ key: field.key, label, kind: 'multiselect', options: field.values.map((entry) => ({ value: entry, label: filter.words[field.key]?.(entry) ?? entry })), value, onChange }]
-      const { choices: found, more, state } = choices.of(field.key)
+      if (field.values) return [{ key: field.key, label, kind: 'multiselect', options: field.values.map((entry) => ({ value: entry, label: filter.words[field.key]?.(entry) ?? (entry === 'yes' || entry === 'no' ? t(entry) : entry) })), value, onChange }]
+      const rows = filter.own?.[field.key]
+      const { choices: found, more, state }: Read = rows === undefined ? choices.of(field.key) : { choices: rows ?? [], more: false, state: rows ? 'ready' : 'waiting' }
       const option = (choice: FilterChoice) => ({ value: choice.value, label: choice.names?.[locale] ?? choice.label })
       const named = value.filter((entry) => !found.some((choice) => choice.value === entry)).flatMap((entry) => choices.nameOf(field.key, entry) ?? [])
-      const options = [...found, ...named].map(option)
+      // A pick of a whole list that no row has any more (another site, a newer plan) stays there to take out, as "Not in this list now".
+      const gone = rows ? value.filter((entry) => !rows.some((choice) => choice.value === entry)).map((entry) => ({ value: entry, label: t('gone') })) : []
+      const options = [...[...found, ...named].map(option), ...gone]
       const heldReason = options.length > 0 || more ? null : state === 'waiting' ? t('reading') : state === 'failed' ? t('failed') : t('nothing')
       return [{ key: field.key, label, kind: 'multiselect', options, value, onChange, searchable: true, heldReason, ...(more ? { onSearch: (q: string) => choices.search(field.key, q) } : {}) }]
     }

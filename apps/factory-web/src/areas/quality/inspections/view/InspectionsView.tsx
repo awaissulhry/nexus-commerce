@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
-import { CalendarClock, ClipboardCheck, Download, FileText, Hand, MoreHorizontal, Printer, Settings2, UserCheck, X } from 'lucide-react'
+import { CalendarClock, ClipboardCheck, Download, FileText, Hand, MoreHorizontal, Printer, Settings2, UserCheck } from 'lucide-react'
 import { Banner, EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, FilterChip, Input, Pill, Select, Skeleton, Tag } from '@nexus/ui/primitives'
+import { Button, Input, Pill, Select, Skeleton, Tag } from '@nexus/ui/primitives'
 import { CellSaveMark } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -17,8 +17,13 @@ import { dash, Freshness, NoAccess, NoticeBanner, PageHead, StepUpDialog } from 
 import type { StepUpState } from '../../_shared/hooks'
 import type { InspectionRow, Release } from '../api'
 // B-W2b-127: incoming and in-line rows in the one list, the kind chips, the report verbs and Print N reports.
-import { finalRowsOf, KINDS, kindChipHeld, lotOf, numberOf, otherStatusOf, planOf, printHeld, reportAddress, reportHeld, rowHref, sampleOf, subjectOf, unionRows, viewJoins, type Kind, type ListRow } from '../depth/model'
+import { finalRowsOf, KINDS, kindsRead, lotOf, numberOf, otherStatusOf, planOf, printHeld, reportAddress, reportHeld, rowHref, sampleOf, subjectOf, unionRows, viewJoins, type ListRow } from '../depth/model'
 import { DepthMessages, KindTag, useDepthT, useSay } from '../depth/parts'
+// N33: the filter bar, one above the page's three grids.
+import { INSPECTION_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
+import { ListFilterBar } from '../../../../list-frame/filters/ListFilterBar'
+import { listFilter } from '../../../../list-frame/filters/model'
+import { hiddenFields, INSPECTION_BAR, kindsLeft } from '../bar'
 import { AssignDialog } from './AssignDialog'
 import { DueDialog } from './DueDialog'
 import {
@@ -70,8 +75,9 @@ export interface InspectionsListActions {
   onOpenLot?: (lot: Lot) => void
   onRetryRelease?: () => void
   onExport?: (kind: 'inspections' | 'releases' | 'lots', ids: readonly string[]) => void
-  /** B-W2b-127: the kind chips (`?kind=`), Print N reports (a new tab), a part of the list read again. */
-  onKind?: (kind: 'all' | Kind) => void
+  /** N33: the filter bar's term changed. */
+  onFilter?: (term: string) => void
+  /** B-W2b-127: Print N reports (a new tab), a part of the list read again. */
   onPrintReports?: (ids: readonly string[]) => void
   onRetryPart?: (part: 'incoming' | 'inline') => void
   onOpenEntry?: (entry: ListRow) => void
@@ -147,7 +153,6 @@ function Inspections({ model, actions, stepUp }: { model: InspectionsListModel; 
   const depth = model.depth
   const dialog = model.dialog ?? null
   const kind = viewKind(model.view)
-  const kindFilter = model.kind ?? 'all'
   const sees = { inspectionsView: can.inspectionsView, incomingView: depth?.incomingView ?? false, inprocessView: depth?.inprocessView ?? false }
   const open = (next: ListDialog | null) => actions?.onDialog?.(next)
   // W2a: New inspection has kinds (a final one, an incoming lot, a return); it is held only when none is open to this person.
@@ -273,7 +278,7 @@ function Inspections({ model, actions, stepUp }: { model: InspectionsListModel; 
     const DueCell = ({ data: entry }: ICellRendererParams<ListRow>) => {
       if (!entry) return null
       if (entry.kind !== 'FINAL') {
-        const dueAt = entry.kind === 'INCOMING' ? entry.row.dueAt : null
+        const dueAt = entry.row.dueAt
         return <span className={dueAt ? 'fw-q-num' : 'fw-q-hint'}>{dueAt ? formatDateTime(dueAt, { locale }) : '—'}</span>
       }
       const data = entry.row
@@ -323,7 +328,7 @@ function Inspections({ model, actions, stepUp }: { model: InspectionsListModel; 
     const InspectorCell = ({ data }: ICellRendererParams<ListRow>) =>
       data ? <span>{data.kind === 'FINAL' ? t(whoKey(data.row.inspector, model.me).key) : data.kind === 'INCOMING' && data.row.status === 'DECIDED' ? td(data.row.inspectorKind === 'FLOOR' ? 'who.bench' : 'who.office') : '—'}</span> : null
     const DecidedCell = ({ data }: ICellRendererParams<ListRow>) => {
-      const at = data?.kind === 'FINAL' ? data.row.decidedAt : data?.kind === 'INLINE' ? data.row.decidedAt : null
+      const at = data?.row.decidedAt ?? null
       return data ? <span>{dash(at ? formatDateTime(at, { locale }) : null)}</span> : null
     }
     const column = (colId: string, header: string, cellRenderer: ColDef<ListRow>['cellRenderer'], size: { flex?: number; minWidth?: number }): ColDef<ListRow> => ({
@@ -523,32 +528,24 @@ function Inspections({ model, actions, stepUp }: { model: InspectionsListModel; 
       onSelect: () => actions?.onView?.(view),
     })),
   ]
-  // B-W2b-127 (design qi-grid filter row "Kind (Incoming · In-line · Final · Return) first"): the kinds this person sees, in the
-  // views that read them; elsewhere one line says why only final inspections are listed. Returns are graded on the return.
-  const kindsShown = KINDS.filter((entry) => kindChipHeld(entry, 'all', sees) === null)
-  const kindChips =
-    kind !== 'inspections' || kindsShown.length < 2 ? null : viewJoins(model.view) ? (
-      <span className="fw-q-chips" role="group" aria-label={td('kind.label')}>
-        {kindsShown.map((entry) => (
-          <FilterChip key={entry} pressed={kindFilter === entry} onClick={() => actions?.onKind?.(kindFilter === entry ? 'all' : entry)}>
-            {td(`kind.${entry}`)}
-          </FilterChip>
-        ))}
-      </span>
-    ) : (
-      <span className="fw-q-hint">{td('kind.held.view')}</span>
-    )
+  // N33: the fields the rows of this grid have; a filter only some kinds of rows can answer says which rows are left.
+  const address = { view: model.view, open: model.open?.id ?? null, f: model.f ?? '' }
+  const term = INSPECTION_BAR.term(address)
+  const bar = listFilter(INSPECTION_FILTERS, {
+    term,
+    onTerm: (next) => actions?.onFilter?.(next),
+    words: { kind: (value) => td(`kind.${value}`), status: (value) => (value === 'AMBER' ? td('outcome.AMBER') : t(`status.${value}`)) },
+    hide: hiddenFields(model.view, term, model.oneSite ?? false),
+    drawn: true,
+  })
+  const kindsSeen = kindsRead(model.view, KINDS, sees)
+  const left = kind === 'inspections' && viewJoins(model.view) ? kindsLeft(term, kindsSeen) : null
+  const listed = (names: readonly string[]) => new Intl.ListFormat(locale, { type: 'conjunction' }).format(names)
+  const hint = kind !== 'inspections' || (viewJoins(model.view) && !left) ? null : !left ? td('kind.held.view') : left.length === 0 ? td('kind.nothing') : td('kind.only', { kinds: listed(left.map((entry) => td(`kind.${entry}`))) })
   const tools = (
     <>
       <Menu label={t('list.rows', { view: model.view === 'amended' ? td('view.amended') : t(`view.${model.view}`) })} items={viewItems} />
-      {model.view !== 'all' && (
-        <span className="fw-q-chips" aria-label={t('list.activeFilters')}>
-          <FilterChip pressed onClick={() => actions?.onView?.('all')} aria-label={t('list.removeFilter', { name: model.view === 'amended' ? td('view.amended') : t(`view.${model.view}`) })}>
-            {model.view === 'amended' ? td('view.amended') : t(`view.${model.view}`)} <X size={12} aria-hidden />
-          </FilterChip>
-        </span>
-      )}
-      {kindChips}
+      {hint && <span className="fw-q-hint">{hint}</span>}
     </>
   )
   const moreItems: MenuItemDef[] = [
@@ -603,7 +600,7 @@ function Inspections({ model, actions, stepUp }: { model: InspectionsListModel; 
         </Button>
       }
     />
-  ) : read.value !== null && rows.length === 0 ? (
+  ) : read.value !== null && rows.length === 0 && !model.f ? (
     model.view === 'all' ? (
       <EmptyState
         icon={<ClipboardCheck size={24} aria-hidden />}
@@ -617,7 +614,7 @@ function Inspections({ model, actions, stepUp }: { model: InspectionsListModel; 
       />
     ) : (
       <EmptyState
-        title={model.view === 'amended' ? td('view.amendedNone') : kindFilter !== 'all' ? td('kind.none', { kind: td(`kind.${kindFilter}`) }) : t(`list.none.${model.view}`)}
+        title={model.view === 'amended' ? td('view.amendedNone') : t(`list.none.${model.view}`)}
         action={
           <Button size="sm" onClick={() => actions?.onView?.('all')}>
             {t('list.showAll')}
@@ -640,6 +637,7 @@ function Inspections({ model, actions, stepUp }: { model: InspectionsListModel; 
     keys: ownKeys,
     onHelp: () => open({ kind: 'shortcuts' }),
     state,
+    filter: bar,
     focusRow: model.focusRow,
   }
 
@@ -693,6 +691,7 @@ function Inspections({ model, actions, stepUp }: { model: InspectionsListModel; 
         </Banner>
       ) : null}
       <MetricStrip metrics={tiles} />
+      <ListFilterBar filter={bar} />
 
       {kind === 'inspections' &&
         (['incoming', 'inline'] as const).map((part) => {

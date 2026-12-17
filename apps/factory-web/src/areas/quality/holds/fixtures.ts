@@ -1,4 +1,6 @@
 import { createElement, Fragment, useEffect, useState } from 'react'
+import { HOLD_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
+import { readTerm, rowTest, type RowValues } from '@nexus/factory-domain/views/filters/spec'
 import { defineDesignScreen } from '../../../lib/design/design-screen'
 // B-TH-270 (PL6): the hold's thread docked in its review window (office notes only), as the page mounts OfficeRecordThread.
 import { designDockedThread } from '../../_shared/record-frame/fixtures'
@@ -7,7 +9,7 @@ import { failedRead, qualityCan, ready, reading } from '../_shared/model'
 import { canFor, inShell, ME, NOW, PREFIX, ROLE_PERMISSIONS, uid, type RoleCase } from '../_shared/fixtures'
 import type { Hold, HoldDetail } from './api'
 import { CLOSED, COUNTS, DETAIL_CR_VI, DETAIL_MAKER, DETAIL_PLACER, DETAIL_PLACER_MAY, DETAIL_READY, SETTINGS_COMPANY, SETTINGS_DEFAULT, SETTINGS_READ_ONLY, DETAIL_RELEASED, DETAIL_STATEMENT, detailOf, HOLDS, PEOPLE, PREVIEW, PREVIEW_PROBLEMS, PREVIEW_WORK_ORDER, QUARANTINE_PLACE, REASONS, REASON_WORDS, RELEASED } from './demo/fixtures'
-import { placeDraftOf, RELEASE_DRAFT, settingsDraftOf, type HoldsDialog, type HoldSettingsDraft, type HoldsListModel, type PlaceDraft, type PlaceModel, type RecordTab, type ReleaseDraft, type View } from './model'
+import { HOLD_BAR, placeDraftOf, RELEASE_DRAFT, settingsDraftOf, type HoldsAddress, type HoldsDialog, type HoldSettingsDraft, type HoldsListModel, type PlaceDraft, type PlaceModel, type RecordTab, type ReleaseDraft, type View } from './model'
 import { PlaceHoldDialog } from './place/view/PlaceHoldDialog'
 import { AFFECTED, AFFECTED_PARCELS, AFFECTED_READ_ONLY, BOARD_HOLDS, GENEALOGY, GENEALOGY_EXTEND, GENEALOGY_NOTHING, GENEALOGY_NO_PLACE, GENEALOGY_OTHER_SITE, IN_GROUP } from './demo/fixtures'
 import type { ListMode } from '../../../list-frame/w2b/model'
@@ -27,6 +29,8 @@ import { HoldsView } from './view/HoldsView'
 interface DesignModel {
   readonly role: RoleCase
   readonly model: HoldsListModel
+  /** N33: the filter bar's own term. */
+  readonly f?: string
   readonly stepUp?: StepUpState
   readonly place?: PlaceModel
 }
@@ -37,6 +41,18 @@ const DETAILS: Record<string, HoldDetail> = Object.fromEntries([DETAIL_READY, DE
 const SEARCHED = HOLDS.filter((hold) => hold.number?.includes('0093'))
 const OLDER = HOLDS.find((hold) => hold.number === null)!
 const detailFor = (id: string): HoldDetail => DETAILS[id] ?? detailOf(ALL.find((hold) => hold.id === id) ?? HOLDS[0]!)
+
+/** What the made-up rows answer to the bar (no customer: a hold's row names its goods only). */
+const HOLD_VALUES: RowValues<typeof HOLD_FILTERS, Hold> = {
+  status: (hold) => hold.status,
+  subject: (hold) => hold.subjectType,
+  customer: () => null,
+  reason: (hold) => hold.reasonCode,
+  owner: (hold) => hold.ownerId,
+  expected: (hold) => ({ day: hold.expectedReleaseOn, open: hold.status === 'ACTIVE' }),
+  placed: (hold) => hold.placedAt.slice(0, 10),
+  site: (hold) => hold.siteId,
+}
 
 const rowsOf = (view: View): Hold[] => {
   switch (view) {
@@ -106,7 +122,6 @@ const list = (over: Partial<HoldsListModel> = {}, role: RoleCase = 'owner'): Des
     can: canFor(role),
     today: '2026-10-29',
     view: 'open',
-    subjectType: null,
     subjectId: null,
     rows: ready(HOLDS),
     truncated: false,
@@ -148,6 +163,7 @@ const FROM_INSPECTION: PlaceDraft = { ...placeDraftOf({ subjectType: 'WorkOrder'
 
 function HoldsDesign({ model: design }: { model: DesignModel }) {
   const [view, setView] = useState<View>(design.model.view)
+  const [f, setF] = useState(design.f ?? '') // N33: the filter bar
   const [selected, setSelected] = useState<readonly string[]>(design.model.selected)
   const [dialog, setDialog] = useState<HoldsDialog | null>(design.model.dialog ?? null)
   const [open, setOpen] = useState(design.model.open ?? null)
@@ -173,16 +189,22 @@ function HoldsDesign({ model: design }: { model: DesignModel }) {
   }, [design])
   useEffect(() => {
     setView(design.model.view)
+    setF(design.f ?? '')
     setSelected(design.model.selected)
     setDialog(design.model.dialog ?? null)
     setOpen(design.model.open ?? null)
     setPlace(design.place ?? null)
   }, [design])
-  const changedView = view !== design.model.view
+  const address: HoldsAddress = { view, subjectType: null, subjectId: null, open: null, tab: 'hold', mode: 'table', f }
+  const term = HOLD_BAR.term(address)
+  const passes = rowTest<typeof HOLD_FILTERS, Hold>(HOLD_FILTERS, readTerm(HOLD_FILTERS, term, () => true).asks, HOLD_VALUES, design.model.today)
+  const changedView = view !== design.model.view || f !== ''
   const settingsRead = design.model.settings ?? (dialog?.kind === 'settings' ? ready(SETTINGS_DEFAULT) : null)
   const model: HoldsListModel = {
     ...design.model,
     view,
+    term,
+    filtered: f !== '',
     selected,
     details: { ...DETAILS, ...design.model.details },
     dialog,
@@ -193,7 +215,7 @@ function HoldsDesign({ model: design }: { model: DesignModel }) {
     settings: settingsRead,
     q,
     rows: (() => {
-      const read = q === (design.model.q ?? '') ? (design.model.rows.value && changedView ? ready(rowsOf(view)) : design.model.rows) : ready(rowsOf(view).filter((row) => (row.number ?? '').toLowerCase().includes(q.trim().toLowerCase())))
+      const read = q === (design.model.q ?? '') ? (design.model.rows.value && changedView ? ready(rowsOf(view).filter(passes)) : design.model.rows) : ready(rowsOf(view).filter((row) => (row.number ?? '').toLowerCase().includes(q.trim().toLowerCase())))
       return read.value ? ready(read.value.map((row) => (steps[row.id] ? { ...row, nextStep: steps[row.id]! } : row))) : read
     })(),
     depth: {
@@ -216,7 +238,15 @@ function HoldsDesign({ model: design }: { model: DesignModel }) {
         thread: hold && design.model.can.threadsRead ? holdThread(hold) : null,
         actions: {
           onView: (next: View) => {
-            setView(next)
+            const to = { ...address, ...HOLD_BAR.view(address, next) }
+            setView(to.view)
+            setF(to.f)
+            setSelected([])
+          },
+          onFilter: (next: string) => {
+            const to = { ...address, ...HOLD_BAR.change(address, next) }
+            setView(to.view)
+            setF(to.f)
             setSelected([])
           },
           onSelect: (ids: readonly string[]) => setSelected([...ids]),
@@ -269,6 +299,7 @@ export const designScreen = defineDesignScreen<DesignModel>({
     { id: 'tile-system', label: 'Tile pressed: placed by the system', model: list({ view: 'system', rows: ready(rowsOf('system')) }) },
     { id: 'tile-mine', label: 'Tile pressed: waiting for my decision', model: list({ view: 'mine', rows: ready(rowsOf('mine')) }) },
     { id: 'tile-quarantine', label: 'Tile pressed: waiting quarantine move (the notice gives way to the list)', model: list({ view: 'quarantine', rows: ready(rowsOf('quarantine')) }) },
+    { id: 'filters', label: 'N33: two filters in the bar, the late holds of two kinds of goods', model: { ...list(), f: 'subject:Lot,WorkOrder;expected:late' } },
     { id: 'view-released', label: 'View: released holds (read only)', model: list({ view: 'released', rows: ready(RELEASED) }) },
     { id: 'view-closed', label: 'View: closed in an NCR', model: list({ view: 'closed', rows: ready(CLOSED) }) },
     { id: 'one-record', label: "One record's holds (Q3: from a lot, a work order, an inspection)", model: list({ subjectId: HOLDS[1]!.subjects[0]!.id, rows: ready([HOLDS[1]!]) }) },

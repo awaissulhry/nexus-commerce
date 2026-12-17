@@ -21,7 +21,7 @@ export const SCALES: ScaleRow[] = [
 ]
 
 const open = SCALES.filter((row) => row.status === 'ACTIVE')
-const base: SizesListViewModel = { prefix: PREFIX, can: canFor('owner'), filters: { view: 'open', q: '' }, rows: { items: open, more: false, count: open.length, problem: null }, asOf: NOW, updates: 0, newScale: null, busy: false, notice: null, /* B-W2b-240 */ library: { library: 'scales', importHeld: null } }
+const base: SizesListViewModel = { prefix: PREFIX, can: canFor('owner'), filters: { view: 'open', q: '', f: '' }, rows: { items: open, more: false, count: open.length, problem: null }, asOf: NOW, updates: 0, newScale: null, busy: false, notice: null, /* B-W2b-240 */ library: { library: 'scales', importHeld: null } }
 const newScale = (draft: Partial<NewScaleModel['draft']> = {}, extra: Partial<NewScaleModel> = {}): NewScaleModel => ({
   draft: { companyId: COMPANY_ID, code: '', name: '', sizes: '', ...draft },
   companies: [
@@ -45,13 +45,13 @@ export const designScreen = defineDesignScreen<SizesListViewModel>({
     { id: 'sales', label: 'Sales (reads)', model: { ...base, can: canFor('sales') } },
     { id: 'selected', label: 'Two rows selected', model: { ...base, selected: [SCALES[2]!.id, SCALES[3]!.id] } },
     { id: 'archive-dialog', label: 'Archive 1', model: { ...base, selected: [SCALES[3]!.id], dialog: 'archive' } },
-    { id: 'archived', label: 'Archived view', model: { ...base, filters: { view: 'archived', q: '' }, rows: { items: [SCALES[4]!], more: false, count: 1, problem: null } } },
-    { id: 'filtered', label: 'Searched', model: { ...base, filters: { view: 'open', q: 'guanti' }, rows: { items: [SCALES[2]!], more: false, count: 1, problem: null } } },
+    { id: 'archived', label: 'Archived view', model: { ...base, filters: { view: 'archived', q: '', f: '' }, rows: { items: [SCALES[4]!], more: false, count: 1, problem: null } } },
+    { id: 'filtered', label: 'Searched', model: { ...base, filters: { view: 'open', q: 'guanti', f: '' }, rows: { items: [SCALES[2]!], more: false, count: 1, problem: null } } },
     { id: 'updates', label: 'Live changes waiting', model: { ...base, updates: 1 } },
     { id: 'new', label: 'New size scale', model: { ...base, newScale: newScale() } },
     { id: 'new-filled', label: 'New size scale, pasted sizes', model: { ...base, newScale: newScale({ code: 'DEMO-BAMBINO', name: 'Bambino 4–14', sizes: '4, 6, 8, 10, 12, 14' }) }, note: 'Sizes typed or pasted in order: "6 sizes: 4 · 6 · 8 · 10 · 12 · 14".' },
     { id: 'new-bad', label: 'New size scale: a bad size', model: { ...base, newScale: newScale({ code: 'DEMO-X', name: 'Prova', sizes: '44 46-48 50' }) }, note: '"46-48" is not a size code (no hyphen): Create says so.' },
-    { id: 'no-match', label: 'Nothing matches', model: { ...base, filters: { view: 'open', q: 'zzz' }, rows: { items: [], more: false, count: 0, problem: null } } },
+    { id: 'no-match', label: 'Nothing matches', model: { ...base, filters: { view: 'open', q: 'zzz', f: '' }, rows: { items: [], more: false, count: 0, problem: null } } },
     { id: 'empty', label: 'No size scales yet', model: { ...base, rows: { items: [], more: false, count: 0, problem: null } } },
     { id: 'loading', label: 'Loading', model: { ...base, rows: { items: null, more: false, count: null, problem: null }, asOf: null } },
     { id: 'error', label: 'Could not load', model: { ...base, rows: { items: null, more: false, count: null, problem: 'problem.read.unavailable' } } },

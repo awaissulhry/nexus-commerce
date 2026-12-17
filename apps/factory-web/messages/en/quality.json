@@ -259,8 +259,6 @@
     "ruleFailed": "The release rule could not be read",
     "rowsHeading": "Show",
     "rows": "Rows: {view}",
-    "activeFilters": "Filters in use",
-    "removeFilter": "Remove filter {name}",
     "count_one": "{count} row",
     "count_other": "{count} rows",
     "countAtLeast": "At least {count} rows",

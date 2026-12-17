@@ -1,10 +1,15 @@
 import { daysFrom } from '@nexus/factory-domain/calendars/dates'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { capacityTiles } from '@nexus/factory-domain/planning/capacity/load'
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
+import { CAPACITY_FILTERS, CAPACITY_VALUES, laneFacts, type CapacityFacts } from '@nexus/factory-domain/views/filters/lists/planning'
+import { rowTest } from '@nexus/factory-domain/views/filters/spec'
 import type { CommandCaller } from '../../../core/command'
+import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
-import { everyPartySiteFor } from '../access'
+import { asksOf } from '../../../platform/list-filters/where'
+import { everyPartySiteFor, officeContextOf } from '../access'
 import { readSettings } from '../settings/store'
 import { CAPACITY_MAX_DAYS, type CapacityCellQuery, type CapacityQuery } from './contract'
 import { capacityAnswer, capacityWorld, cellAnswer, periodOf } from './service'
@@ -19,12 +24,16 @@ import { capacityAnswer, capacityWorld, cellAnswer, periodOf } from './service'
 /** planning.view: every lane's available, booked and load per bucket over the period, and the tiles. */
 export async function capacity(caller: CommandCaller, query: CapacityQuery) {
   const site = await everyPartySiteFor(caller, query.siteId, PLANNING_VIEW) // B-PR-07: mixes customers
+  const asks = asksOf(actorOf(officeContextOf(caller)), CAPACITY_FILTERS, query.f) // N33
   const now = serverClock.now()
   const today = businessDate(now, site.timezone)
   return caller.withClient(async (client) => {
     const period = periodOf(await readSettings(client, site.id), today, query)
     const world = await capacityWorld(client, site, period, today)
-    return { ...capacityAnswer(world, period), bucket: period.bucket, asOf: toUtcIso(now) }
+    const answer = capacityAnswer(world, period)
+    const passes = rowTest<typeof CAPACITY_FILTERS, CapacityFacts>(CAPACITY_FILTERS, asks, CAPACITY_VALUES, '')
+    const lanes = asks.size === 0 ? answer.lanes : answer.lanes.filter((lane) => passes(laneFacts(lane)))
+    return { ...answer, lanes, tiles: capacityTiles(lanes), bucket: period.bucket, asOf: toUtcIso(now) }
   })
 }
 

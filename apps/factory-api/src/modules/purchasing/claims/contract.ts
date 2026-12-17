@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { amountMinor, businessDate, defineContract, id, input, instant, output, quantity, unitPrice } from '@nexus/factory-domain/core/contracts'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { DOCUMENT_LANGUAGES } from '@nexus/factory-domain/documents/model'
 import { money } from '@nexus/factory-domain/money/marked'
 import { ITEM_TRACKINGS } from '@nexus/factory-domain/product/materials/rules'
@@ -147,6 +148,10 @@ export const listClaimsContract = defineContract({
     lotId: id().optional(),
     goodsReceiptId: id().optional(),
     q: z.string().trim().min(1).max(100).optional(),
+    /** N33: the rows of the tiles "Credit expected" (accepted, for a credit) and "Closed this month"; the filter bar's term (SUPPLIER_CLAIM_FILTERS). */
+    creditExpected: flag(),
+    closedThisMonth: flag(),
+    f: filterTerm(),
     cursor: id().optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
   }),
@@ -154,7 +159,8 @@ export const listClaimsContract = defineContract({
 })
 
 export const claimCountsContract = defineContract({
-  querystring: input({ siteId: id().optional(), partyId: id().optional() }),
+  /** N33: the list's other limits, so a tile counts what its press shows. */
+  querystring: input({ siteId: id().optional(), partyId: id().optional(), lotId: id().optional(), goodsReceiptId: id().optional(), q: z.string().trim().min(1).max(100).optional(), f: filterTerm() }),
   response: { 200: output({ open: z.number().int(), waitingForSupplier: z.number().int(), creditExpected: z.number().int(), closedThisMonth: z.number().int() }) },
 })
 

@@ -335,6 +335,37 @@ describe('the exception list of each run (PLN-193)', () => {
     expect(back.id).not.toBe(short.id)
   })
 
+  it('N33: the search and the filter bar narrow the queue and its tiles alike; its choices come from the exceptions the person sees', async () => {
+    const term = (f: string) => `&f=${encodeURIComponent(f)}`
+    const all = 'status=NEW,ACKNOWLEDGED,RESOLVED&limit=200'
+    const every = (await exceptionsOf(`&${all}`)).exceptions as Json[]
+    const ids = (rows: Json[]) => rows.map((row) => row.id).sort()
+    const choices = async (field: string) => (await ok('viewer', 'GET', `/list-filters/planning.exceptions/${field}`)).choices as Json[]
+    // One field at a time.
+    expect(ids((await exceptionsOf(`&${all}${term('kind:SHORT')}`)).exceptions)).toEqual(ids(every.filter((row) => row.kind === 'SHORT')))
+    expect(ids((await exceptionsOf(`&${all}${term('status:RESOLVED')}`)).exceptions)).toEqual(ids(every.filter((row) => row.status === 'RESOLVED')))
+    expect(ids((await exceptionsOf(`&${all}${term(`owner:${PLANNER_ID}`)}`)).exceptions)).toEqual(ids(every.filter((row) => row.owner?.id === PLANNER_ID)))
+    expect(ids((await exceptionsOf(`&${all}${term(`material:${A.leather}`)}`)).exceptions)).toEqual(ids(every.filter((row) => row.item?.id === A.leather)))
+    expect((await exceptionsOf(`&${all}${term('raised>=2020-01-01;raised<=2020-01-31')}`)).exceptions).toEqual([])
+    // An order: the lines of material it needs, and its own lines past their day.
+    const orders = await choices('order')
+    const first = orders.find((choice) => choice.label.startsWith('SEED-SO-0001'))!
+    const forOrder = (await exceptionsOf(`&${all}${term(`order:${first.value}`)}`)).exceptions as Json[]
+    expect(forOrder.some((row) => row.kind === 'SHORT')).toBe(true)
+    // The search reads what the row says, over every page.
+    expect(((await exceptionsOf(`&${all}&q=mrp-po-late`)).exceptions as Json[]).some((row) => row.kind === 'SUPPLY_LATE')).toBe(true)
+    expect((await exceptionsOf(`&${all}&q=no-such-thing`)).exceptions).toEqual([])
+    // A tile counts the rows it opens, under the bar and the search.
+    const under = term('kind:SUPPLY_LATE;status:NEW')
+    const { tiles } = await exceptionsOf(under)
+    expect(tiles.new).toBe((await exceptionsOf(`&status=NEW&limit=200${term('kind:SUPPLY_LATE')}`)).exceptions.length)
+    expect(tiles.supplyLate).toBe((await exceptionsOf(`&snoozed=false&limit=200${term('kind:SUPPLY_LATE')}`)).exceptions.length)
+    expect((await exceptionsOf('&q=no-such-thing')).tiles).toEqual({ open: 0, new: 0, mine: 0, snoozedUntilToday: 0, supplyLate: 0 })
+    expect((await choices('owner')).map((choice) => choice.value)).toContain(PLANNER_ID)
+    expect((await choices('material')).map((choice) => choice.value)).toContain(A.leather)
+    await refused('viewer', 'GET', `/planning/exceptions?siteId=${A.siteA1}${term('kind:NOPE')}`, undefined, 400)
+  })
+
   it('a condition the run no longer finds is CLEARED by the run, with no person and no note', async () => {
     const late = exceptionOf(await exceptionsOf(), 'SUPPLY_LATE')!
     // The late purchase line is asked earlier now: it arrives in time.

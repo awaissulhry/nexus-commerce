@@ -1,15 +1,17 @@
 import { PROMISE_TILES, RISK_STATES } from '@nexus/factory-domain/planning/promise-keep/risk'
+import { PROMISE_FILTERS } from '@nexus/factory-domain/views/filters/lists/planning'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { INTL_LOCALE, type Locale } from '../../../lib/i18n/locales'
 import type { Translate } from '../../../lib/i18n/messages'
 import { recordAddress } from '../../../lib/records/record-links'
+import { termOfAddress, withOlder } from '../../../list-frame/filters/model'
 import type { ListKey } from '../../../list-frame/model'
 import { csvOf } from '../../_shared/buying/model'
 import type { AskAnswer, Atp, AtpCell, AtpSize, AtpSource, Bridge, CalculateBody, PromiseLine, PromiseTile, Proposal, ProposeBody, RepromiseDraft, RiskState, SizeAnswer } from './api'
 import type { CustomerAnswerState } from './api' // F-PR-20
 
 /**
- * Planning › Promise dates (SCR-109; design planning.promise, a workspace list), pure: the address (site, a tile, the risk,
+ * Planning › Promise dates (SCR-109; design planning.promise, a workspace list), pure: the address (site, a tile, the filter bar,
  * the search, the style and weeks of Available to promise, the calculator, the re-promise of a line, a proposal from a task),
  * what a person may do (the planner proposes, sales gives the word; nobody decides their own proposal, the Owner included),
  * the lines' words (risk, slack, where the planned finish comes from, certificate cover, changes), the re-promise form and
@@ -29,8 +31,8 @@ export interface PromiseControls {
   site: string | null
   /** A saved filter (`?tile=`). */
   tile: PromiseTile | null
-  /** One risk state (`?risk=`). */
-  risk: RiskState | null
+  /** N33: the filter bar (`?f=`; an older link's `?risk=` is read into it). */
+  f: string
   /** The lines' search: an order, a style or a customer. */
   q: string
   /** Available to promise: the style (`?style=`), the weeks (`?weeks=`), the week the size grid shows (`?week=`). */
@@ -47,7 +49,6 @@ export interface PromiseControls {
 }
 
 export const isTile = (value: string | null | undefined): value is PromiseTile => (PROMISE_TILES as readonly string[]).includes(value ?? '')
-export const isRisk = (value: string | null | undefined): value is RiskState => (RISK_STATES as readonly string[]).includes(value ?? '')
 
 export function controlsOf(params: { get(name: string): string | null } | null | undefined): PromiseControls {
   const get = (name: string) => params?.get(name) ?? null
@@ -57,7 +58,7 @@ export function controlsOf(params: { get(name: string): string | null } | null |
   return {
     site: get('site'),
     tile: isTile(tile) ? tile : null,
-    risk: isRisk(risk) ? risk : null,
+    f: withOlder(PROMISE_FILTERS, termOfAddress(params), { risk: (RISK_STATES as readonly string[]).includes(risk ?? '') ? risk : null }),
     q: get('q') ?? '',
     style: get('style'),
     weeks: Number.isInteger(weeks) && weeks >= 1 && weeks <= 52 ? weeks : null,
@@ -73,7 +74,7 @@ export function queryOf(controls: PromiseControls): string {
   const query = new URLSearchParams()
   if (controls.site) query.set('site', controls.site)
   if (controls.tile) query.set('tile', controls.tile)
-  if (controls.risk) query.set('risk', controls.risk)
+  if (controls.f) query.set('f', controls.f)
   if (controls.q.trim()) query.set('q', controls.q.trim())
   if (controls.style) query.set('style', controls.style)
   if (controls.weeks) query.set('weeks', String(controls.weeks))

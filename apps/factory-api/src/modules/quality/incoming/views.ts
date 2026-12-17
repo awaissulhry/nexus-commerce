@@ -35,6 +35,7 @@ import { gradesOf, ruleFactsOf, rulesOf, toleranceOfLot } from '../../inventory/
 import { workerGateFor } from '../../people/privacy/worker-gate'
 import { planOfProfile, planView, resultView } from '../aql/chain'
 import { inspectorOf, mayOn, type Inspector } from '../final/access'
+import { incomingBar } from '../inspections-bar' // N33
 import { certificateExtras, type CertificateExtras } from './certificates'
 import { classOfDefect, hideDefectsOf, readComponents, readRolls, sampleFactsOf, type SampleFacts } from './facts'
 import { incomingFor, isOwn, readIncoming, receiptAs, type IncomingRow, type Reader, type Subject } from './store'
@@ -451,6 +452,8 @@ export interface ListQuery {
   readonly status?: 'OPEN' | 'DECIDED' | 'CANCELLED' | undefined
   readonly lotId?: string | undefined
   readonly subcontractReceiptId?: string | undefined
+  /** N33: the filter bar's term. */
+  readonly f?: string | undefined
   readonly cursor?: string | undefined
   readonly limit: number
 }
@@ -466,7 +469,7 @@ export async function listIncoming(caller: CommandCaller, query: ListQuery) {
   return caller.withClient(async (db) => {
     const rows = await db.incomingInspection.findMany({
       where: {
-        AND: [scope, ...(query.lotId ? [{ lotId: query.lotId }] : []), ...(query.subcontractReceiptId ? [{ subcontractReceiptId: query.subcontractReceiptId }] : []), ...(query.status ? [{ status: query.status }] : []), ...(query.cursor ? [{ id: { lt: query.cursor } }] : [])],
+        AND: [scope, ...(query.lotId ? [{ lotId: query.lotId }] : []), ...(query.subcontractReceiptId ? [{ subcontractReceiptId: query.subcontractReceiptId }] : []), ...(query.status ? [{ status: query.status }] : []), ...(query.cursor ? [{ id: { lt: query.cursor } }] : []), incomingBar(context, query.f)],
       },
       select: {
         id: true,
@@ -484,6 +487,7 @@ export async function listIncoming(caller: CommandCaller, query: ListQuery) {
         inspectorWorkerId: true,
         inspectorUserId: true,
         dueAt: true,
+        decidedAt: true,
         inspectedCount: true,
         openedByTriggerId: true,
         createdAt: true,
@@ -522,6 +526,7 @@ export async function listIncoming(caller: CommandCaller, query: ListQuery) {
         decision: row.status === 'DECIDED' ? { accepted: fixed4(row.acceptedQuantity!), rejected: fixed4(row.rejectedQuantity!), toSort: fixed4(row.toSortQuantity!) } : null,
         inspectorKind: row.inspectorWorkerId ? ('FLOOR' as const) : row.inspectorUserId ? ('OFFICE' as const) : null,
         dueAt: row.dueAt ? toUtcIso(row.dueAt) : null,
+        decidedAt: row.decidedAt ? toUtcIso(row.decidedAt) : null,
         openedByRule: row.openedByTriggerId !== null,
         createdAt: toUtcIso(row.createdAt),
         supplier: row.lot?.supplierId ? (suppliers.get(row.lot.supplierId) ?? null) : null,

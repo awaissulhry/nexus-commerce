@@ -10,7 +10,7 @@ import { listAddress, recordAddress } from '../../../lib/records/record-links'
 import { permissionCheck } from '../../../lib/session/session'
 import { OFFICE_PAGES, officeNavFor } from '../../../shell/nav/office-nav'
 import { ROLE_PERMISSIONS } from '../library/demo'
-import { EFFECTS, GROUP, ROWS, STYLE_OPTIONS, VALUES, withoutPrices } from './demo'
+import { EFFECTS, GROUP, ROWS, VALUES, withoutPrices } from './demo'
 import { designScreen as listScreen } from './fixtures'
 import {
   addValueBodyOf,
@@ -25,7 +25,6 @@ import {
   filtersOf,
   groupDraftOf,
   groupDraftProblems,
-  isFiltered,
   listQueryOf,
   moveHeldKey,
   movedSeq,
@@ -41,7 +40,6 @@ import {
   rulesBodyOf,
   rulesChangeCount,
   searchOf,
-  shownRows,
   surchargeOf,
   surchargeText,
   tabOf,
@@ -56,12 +54,12 @@ import { designScreen as recordScreen } from './record/fixtures'
 describe('Options & rules, the list (B-W2b-242, SCR-114)', () => {
   it('keeps the filters and New option group in the address; a word that is no kind is not sent, and said', () => {
     const filters = filtersOf(new URLSearchParams('view=all&q=perf&kind=MULTI&outside=1&style=S1'))
-    expect(filters).toEqual({ view: 'all', q: 'perf', kind: 'MULTI', outside: true, style: 'S1' })
-    expect(searchOf(filters, { new: true })).toBe('?view=all&q=perf&kind=MULTI&outside=1&style=S1&new=1')
+    // A product that is no id is not asked.
+    expect(filters).toEqual({ view: 'all', q: 'perf', kind: 'MULTI', outside: true, style: null, f: '' })
+    expect(searchOf(filters, { new: true })).toBe('?view=all&q=perf&kind=MULTI&outside=1&new=1')
     expect(filtersOf(new URLSearchParams('view=gone'))).toEqual(NO_FILTERS)
-    expect(isFiltered(NO_FILTERS)).toBe(false)
-    expect(listQueryOf(filters)).toEqual({ query: { status: 'ALL', kind: 'MULTI', q: 'perf', outsideCertificate: 'true' }, ignored: [] })
-    expect(listQueryOf({ ...NO_FILTERS, kind: 'HUMP' })).toEqual({ query: { status: 'ACTIVE', kind: undefined, q: undefined, outsideCertificate: undefined }, ignored: ['kind=HUMP'] })
+    expect(listQueryOf(filters)).toEqual({ query: { status: 'ALL', q: 'perf', f: 'kind:MULTI;outside:yes' }, ignored: [] })
+    expect(listQueryOf({ ...NO_FILTERS, kind: 'HUMP' })).toEqual({ query: { status: 'ACTIVE', q: undefined, f: undefined }, ignored: ['kind=HUMP'] })
   })
 
   it('reads the rights from the permissions and grains: the library, the surcharge, offers', () => {
@@ -83,13 +81,6 @@ describe('Options & rules, the list (B-W2b-242, SCR-114)', () => {
     expect(empty).toMatchObject({ kind: 'NO_OPTIONS', value: 'DEMO-HUMP', count: 1 })
     expect(noticesOf({ ignored: [], styleUnread: null, rows }, new Set(['NO_OPTIONS:DEMO-HUMP'])).map((notice) => notice.kind)).toEqual(['NOT_OFFERED'])
     expect(noticesOf({ ignored: ['kind=X'], styleUnread: null, rows: null }, new Set(['IGNORED_FILTER:kind=X']))).toHaveLength(1)
-  })
-
-  it("narrows the rows to a style's offers once they are read", () => {
-    expect(shownRows(ROWS, null)).toHaveLength(ROWS.length)
-    expect(shownRows(ROWS, { options: null, problem: null })).toBeNull()
-    expect(shownRows(ROWS, { options: null, problem: 'problem.read.forbidden' })).toHaveLength(ROWS.length)
-    expect(shownRows(ROWS, { options: STYLE_OPTIONS, problem: null })!.map((row) => row.code)).toEqual(['DEMO-ARMOUR', 'DEMO-PERF'])
   })
 
   it('New option group: the picks follow the kind, the rules in words, the body; Edit sends only what changed', () => {

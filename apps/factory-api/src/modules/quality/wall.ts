@@ -168,10 +168,10 @@ export async function ncrCustomersOf(db: Reader, ncrs: readonly NcrFacts[]): Pro
 
 /**
  * A hold list's `where` behind the wall: `where` less the holds the permission does not reach (one of their customers is not
- * reached); with `partyId` (the customer filter), only the holds of that customer's goods. A person who reaches every customer
+ * reached); with `partyId` (the customer filter), only the holds of that customer's goods (N33: or of several customers asked, any of them). A person who reaches every customer
  * and asks no customer gets `where` as it is, without a read.
  */
-export async function holdListWhere(db: Reader, actor: Actor, permission: Permission, where: Prisma.QualityHoldWhereInput, partyId?: string): Promise<Prisma.QualityHoldWhereInput> {
+export async function holdListWhere(db: Reader, actor: Actor, permission: Permission, where: Prisma.QualityHoldWhereInput, partyId?: string | readonly string[]): Promise<Prisma.QualityHoldWhereInput> {
   const every = seesEveryCustomer(actor, permission)
   if (every && !partyId) return where
   const rows = await db.qualityHold.findMany({ where: { AND: [where, { subjectType: { in: [...CUSTOMER_SUBJECTS] } }] }, select: { id: true, companyId: true, siteId: true, subjectType: true, subjectIds: true } })
@@ -180,7 +180,7 @@ export async function holdListWhere(db: Reader, actor: Actor, permission: Permis
 }
 
 /** An NCR list's `where` behind the wall (as holdListWhere): less the NCRs not reached; with `partyId`, only that customer's. */
-export async function ncrListWhere(db: Reader, actor: Actor, permission: Permission, where: Prisma.NonconformanceWhereInput, partyId?: string): Promise<Prisma.NonconformanceWhereInput> {
+export async function ncrListWhere(db: Reader, actor: Actor, permission: Permission, where: Prisma.NonconformanceWhereInput, partyId?: string | readonly string[]): Promise<Prisma.NonconformanceWhereInput> {
   const every = seesEveryCustomer(actor, permission)
   if (every && !partyId) return where
   const rows = await db.nonconformance.findMany({ where, select: NCR_FACTS })
@@ -188,11 +188,15 @@ export async function ncrListWhere(db: Reader, actor: Actor, permission: Permiss
   return narrowed(where, rows, customers, every ? null : (row) => reachesCustomers(actor, permission, row, customers.get(row.id) ?? NO_CUSTOMER), partyId) as Prisma.NonconformanceWhereInput
 }
 
-function narrowed<W extends object, R extends { readonly id: string }>(where: W, rows: readonly R[], customers: ReadonlyMap<string, Customers>, reached: ((row: R) => boolean) | null, partyId: string | undefined): { AND: object[] } {
+function narrowed<W extends object, R extends { readonly id: string }>(where: W, rows: readonly R[], customers: ReadonlyMap<string, Customers>, reached: ((row: R) => boolean) | null, partyId: string | readonly string[] | undefined): { AND: object[] } {
+  const asked = partyId === undefined ? null : [partyId].flat()
   const hidden = reached ? rows.filter((row) => !reached(row)).map((row) => row.id) : []
-  const naming = partyId ? rows.filter((row) => (customers.get(row.id) ?? NO_CUSTOMER).parties.includes(partyId)).map((row) => row.id) : null
+  const naming = asked ? rows.filter((row) => (customers.get(row.id) ?? NO_CUSTOMER).parties.some((party) => asked.includes(party))).map((row) => row.id) : null
   return { AND: [where, hidden.length > 0 ? { id: { notIn: hidden } } : {}, naming ? { id: { in: naming } } : {}] }
 }
+
+/** N33: the customer filter of a list and the customers its filter bar asks, as one ask. */
+export const customersAsked = (partyId: string | undefined, customers: readonly string[] | undefined): readonly string[] | undefined => (partyId && customers ? customers.filter((id) => id === partyId) : partyId ? [partyId] : customers)
 
 /** A hold the permission reaches: its company and site, and every customer of what it holds. */
 export async function reachesHold(db: Reader, actor: Actor, permission: Permission, hold: { readonly id: string; readonly companyId: string; readonly siteId: string; readonly subjectType: string; readonly subjectIds: readonly string[] }): Promise<boolean> {
