@@ -191,7 +191,7 @@ export function SectionHead({ id, title, count, tone, children }: { readonly id?
 }
 
 /** The empty state of the floor (P/v2.css .fempty): a big icon, a sentence, the next step. */
-export function FloorEmpty({ icon, title, next }: { readonly icon?: ReactNode; readonly title: string; readonly next?: string | null }) {
+export function FloorEmpty({ icon, title, next, children }: { readonly icon?: ReactNode; readonly title: string; readonly next?: string | null; readonly children?: ReactNode }) {
   return (
     <div className="fw-ld-empty" role="status">
       <span className="fw-ld-empty-icon" aria-hidden="true">
@@ -199,6 +199,8 @@ export function FloorEmpty({ icon, title, next }: { readonly icon?: ReactNode; r
       </span>
       <span className="fw-ld-empty-title">{title}</span>
       {next ? <span className="fw-ld-empty-next">{next}</span> : null}
+      {/* N27: the next step as a button (the Baskets part's All departments) */}
+      {children}
     </div>
   )
 }

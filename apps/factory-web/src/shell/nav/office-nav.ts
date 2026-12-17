@@ -7,8 +7,8 @@ import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
  * `officeArea = { order, area }` (the design system's `AreaNavArea`). This file finds them by itself (no central list
  * to edit), orders them by `order` (the approved tree's area order — owr-b-2, the Owner's pick E: the 13 areas kept, the order
  * workflow design's first in its order and words; owr-b-9 (O13, O14; the Owner 2026-11-30 "follow the design"): + its Design and
- * Shipping areas — Design (the Design desk; the designer and the Owner), Today (the Home area), Sales, Products, Production, Finance,
- * People, Shipping (Ready to ship, Our warehouses); then Warehouse (the stock pages), Planning, Purchasing, Quality, Compliance,
+ * Shipping areas — Today (the Home area), Sales, Products, Production, Design (the Design desk; the designer and the Owner; N21,
+ * 2026-12-17: under Production), Finance, People, Shipping (Ready to ship, Our warehouses); then Warehouse (the stock pages), Planning, Purchasing, Quality, Compliance,
  * Plant, Admin), and gives the shell:
  *  - `officeNavFor(can)` — only what this person may open (`areaNavForPerson`: a row with a permission they lack is
  *    gone, a section or area left empty goes with it; a row without a permission is shown to everyone in the office);
@@ -19,7 +19,7 @@ import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
  */
 
 export interface OfficeAreaNav {
-  /** The area's place in the main sidebar, top to bottom: the approved tree's area `order` (Design 0 on top, Admin 14 at the foot). */
+  /** The area's place in the main sidebar, top to bottom: the approved tree's area `order` (Today 0 on top, Design 4 under Production, Admin 14 at the foot). */
   order: number
   area: AreaNavArea
   /**
@@ -101,7 +101,10 @@ function forDesigner(nav: AreaNav, can: (permission: string) => boolean, keepAre
   if (!isOfficeDesigner(can)) return nav
   const beyond = (permission: string): boolean => !DESIGNER_OWN_RIGHTS.has(permission) && can(permission)
   const opensBeyond = (item: AreaNavItem): boolean => (item.permission !== undefined && beyond(item.permission)) || (ALSO_OPENS[item.id] ?? []).some(beyond) || (item.children ?? []).some(opensBeyond)
-  const areas = keepAreas ? nav.areas : nav.areas.filter((area) => DESIGNER_AREAS.has(area.id) || (area.sections ?? []).some((section) => section.items.some(opensBeyond)))
+  const kept = keepAreas ? nav.areas : nav.areas.filter((area) => DESIGNER_AREAS.has(area.id) || (area.sections ?? []).some((section) => section.items.some(opensBeyond)))
+  // N21 (the Owner, 2026-12-17): Design sits under Production in the office menu, but the designer's own menu keeps Design first,
+  // so the designer still starts on the Design desk (`firstOfficePage` takes the first area when there is no Today).
+  const areas = keepAreas ? kept : [...kept.filter((area) => area.id === 'design'), ...kept.filter((area) => area.id !== 'design')]
   return { ...nav, areas: areas.map((area) => (area.sections ? { ...area, sections: area.sections.map((section) => ({ ...section, items: section.items.filter((item) => !DESIGNER_HIDDEN_ROWS.has(item.id)) })) } : area)) }
 }
 
@@ -705,8 +708,8 @@ export const FRAME_PAGES: ReadonlyArray<{ id: string; label: string; area: strin
 ])
 
 /**
- * owr-b-9 (O13): the office's own start area. The design's Design area sits above Today in the rail (the Owner holds both), yet the
- * Owner starts on Today, as in the prototype; the designer, whose rail has no Today, starts on the Design desk.
+ * owr-b-9 (O13): the office's own start area. The Owner starts on Today; the designer, whose rail has no Today, starts on the
+ * Design desk (Design is first in the designer's rail; N21, 2026-12-17: under Production in everyone else's).
  */
 const START_AREA = 'home'
 

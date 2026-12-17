@@ -15,7 +15,6 @@ import { CustomersTop } from '../list/view/CustomersTop' // owr-s2-10b step 1 (O
 import { LEAN_HIDDEN_COLUMNS, LEAN_PROMOTED, leanColumnGroupsOf } from '../list/lean' // owr-s2-10b step 1 (O8); owr-s2-10c: + leanColumnGroupsOf
 import { useOverdueColumns, type OverdueListModel } from '../money/columns'
 import { CUSTOMER_MONEY_NAMESPACE } from '../money/model'
-import '../list/list.css' // owr-s2-32 step 1: `.fw-cul`
 
 /**
  * SCR-032 Customers (design sales.customers): the parties list seen from Sales — the roles we sell to (Customer, Brand). The
@@ -94,10 +93,6 @@ function Customers({ model, actions, headActions, overdue, unread, rights, work 
     }),
     [columns, rights, model.prefix, model.total, model.rows.items, c, p, ticked, work, lean, leanGroups, pressed, bandWords, actions, overdue],
   )
-  // owr-s2-32 step 1 (look C-O8): the same wrapper as the page (square row ticks, list.css `.fw-cul`).
-  return (
-    <div className="fw-cul">
-      <PartiesListView model={{ ...model, side: 'customers' }} actions={actions} headActions={headActions} depth={depth} />
-    </div>
-  )
+  // owr-s2-32 step 1 (look C-O8): square row ticks — N19 (2026-12-17): one rule for the whole Factory (shell/base.css).
+  return <PartiesListView model={{ ...model, side: 'customers' }} actions={actions} headActions={headActions} depth={depth} />
 }

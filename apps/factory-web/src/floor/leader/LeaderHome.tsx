@@ -22,10 +22,10 @@ import { useLiveChanges } from '../../record-panels/live'
 import { leaderReadsAgainOn } from '../basket/home/live'
 import { readFloorChain, readPhoneChain, type FloorChain } from '../chains/api'
 import { homeChainOf } from '../chains/model'
-import { usePhoneHead } from '../frame/phone-head'
+import { headDepartmentOf, usePhoneHead } from '../frame/phone-head'
 import { GiveWindow } from './GiveWindow'
 import { givePeopleOf, namesNoWorkers } from './give'
-import { asksOf, deptOfBasket, groupLate, groupsOf, handoverSeenItemOf, handoverSeenOf, holdersOf, leaderForYouOf, loadOf, rowLookOf, teamBasketsOf, teamNumbersOf, teamOrderCountOf, type TeamFilter } from './model'
+import { asksOf, basketsOf, deptOfBasket, groupLate, groupsOf, handoverSeenItemOf, handoverSeenOf, holdersOf, leaderForYouOf, loadOf, numbersOf, rowLookOf, teamOrderCountOf, type TeamFilter } from './model'
 import { LeaderHomeView, type LeaderGroup, type LeaderHomeAction, type LeaderPerson } from './view/LeaderHomeView'
 import { askTeamOffice, isAskOpen, nextMissing, setTeamMissing, teamCardOf, type TeamAskKind } from './team-card'
 import { TeamAskWindowView } from './view/TeamAskWindowView'
@@ -117,10 +117,11 @@ export function LeaderHome() {
     setLoad({ state: answer.problem.kind === 'offline' ? 'offline' : 'unavailable' })
   }, [api, sessionEnded])
 
+  // N27: and after a department pick in the phone's head (the For you lines of a changed design follow the session's department).
   useEffect(() => {
     if (!person) return
     void read()
-  }, [read, person, online, undone])
+  }, [read, person, online, undone, head.picks])
 
   // owr-s5-ov-c4-web (BLOCKS.md C41): the team leader is told — quality sent a basket back, Do this first, Will be late: the lists read again.
   // owr-a-gh2 (A2): and a call raised, answered or changed, a give changed — For you holds the team's open calls.
@@ -170,7 +171,11 @@ export function LeaderHome() {
   // the office recorded it (or refused it).
   const { pending, answer } = usePendingAnswer(read)
   const team = load.state === 'ready' ? load.team : null
-  const groups = useMemo(() => (team ? groupsOf(team, filter) : []), [team, filter])
+  // N27 (the Owner, 2026-12-17): the Baskets part shows the department picked in the phone's head (its list, its four numbers, its count,
+  // its empty sentence), at once and with no second read; All departments (or none picked) shows every basket of the team. The Team part
+  // and For you stay the whole team: an ask or a problem never hides behind a pick.
+  const department = head.allDepartments || !head.look ? null : head.look.id
+  const groups = useMemo(() => (team ? groupsOf(team, filter, department) : []), [team, filter, department])
   if (!me) return null
 
   const words = (n: number) => tb('give.person', { n })
@@ -325,12 +330,14 @@ export function LeaderHome() {
           part,
           state: load.state,
           team,
-          numbers: team ? teamNumbersOf(team) : null,
+          numbers: team ? numbersOf(team, department) : null,
           filter,
           // owr-s5-19 step 12 (W-82 (1)): a changed design got on this device leaves For you.
           forYou: team ? leaderForYouOf(team, seen, gotItHere()) : [],
           groups: looks,
-          total: team ? teamBasketsOf(team) : 0,
+          total: team ? basketsOf(team, department) : 0,
+          // N27: the department picked (its name in the empty sentence); null: All departments.
+          department: department ? (headDepartmentOf(head, locale)?.name ?? null) : null,
           readAt: load.state === 'ready' ? load.at : 0,
           people,
           noNames: team ? namesNoWorkers(team) : false,

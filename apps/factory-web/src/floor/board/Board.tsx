@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLiveChanges } from '../../record-panels/live'
 import { fetchBasketHome } from '../basket/api'
 import { StepsWindowOf, type StepsTarget } from '../basket/steps/StepsWindow'
@@ -78,6 +78,15 @@ export function FloorBoardPage() {
   useEffect(() => {
     if (board && here !== undefined) setChip((now) => now ?? firstChip(chipsOf(board), here))
   }, [board, here])
+
+  // N27 (the Owner, 2026-12-17): a department picked in the phone's head on this page moves the chip to it, as the Baskets tab follows
+  // the same pick (All departments keeps the chip: the board's chips have no All).
+  const picks = useRef(head.picks)
+  useEffect(() => {
+    if (picks.current === head.picks || !board) return
+    picks.current = head.picks
+    if (!head.allDepartments) setChip(firstChip(chipsOf(board), head.look?.id ?? null))
+  }, [head.picks, head.look, head.allDepartments, board])
 
   useLiveChanges({ onChange: (change) => (LIVE(change.type) ? void read() : undefined), onReconnect: () => void read() }, Boolean(me) && online && leader)
 

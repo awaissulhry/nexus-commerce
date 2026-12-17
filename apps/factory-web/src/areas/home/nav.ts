@@ -10,7 +10,7 @@ import type { OfficeAreaNav } from '../../shell/nav/office-nav'
  * Alerts (SCR-234, B-W2a-78); its other pages come with their steps (W2a/W2b).
  */
 export const officeArea: OfficeAreaNav = {
-  order: 1,
+  order: 0,
   area: {
     id: 'home',
     label: 'shell:nav.home.area',

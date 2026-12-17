@@ -354,9 +354,9 @@ body:has(.fw-portal) > .fw-skip {
 
 /* owr-s1-19 (S2's ask 2026-11-30 20:45, M-114; look r35 F39; prototype v2.css:98 `.portal .band h1{font-size:17px}`, at every width): the
    PORTAL band's title is 17 px / 700 — the DS dense band's own is 15 px (BASE's DetailHeader, frozen; BASE's YES 2026-12-01 01:02: the
-   portal band's sizes are set here, portal-scoped, as owr-s1-17 did its buttons). A band folded while the page scrolls keeps the DS
-   fold's smaller title (the fold is the DS's, not the design's). */
-.fw-pband:not(.is-folded) .nds-detailhdr.dense .nds-detailhdr-title h1 {
+   portal band's sizes are set here, portal-scoped, as owr-s1-17 did its buttons). N17 (2026-12-17): no fold any more — one size, before
+   and after scroll. */
+.fw-pband .nds-detailhdr.dense .nds-detailhdr-title h1 {
   font-size: 17px;
   font-weight: var(--nds-font-weight-bold);
 }
@@ -476,25 +476,20 @@ span.fw-pband-pic {
 
 /* owr-s1-17 (look r35, r11, r12; prototype ui.js:164-168 `bandHTML`, rec.js:77 `orderBand`, v2.css:951-952 "the title of a page is never cut:
    when the title bar has too little room, its buttons go to a second row", v2.css:1342 8 px above and below): an ORDER's band
-   (`is-two-rows`, PortalShellView) from 720 px is two rows — the title row (‹ Orders · picture · title · chip), then "Chat · n new" · the
-   people · the ONE filled act on a row of their own at the right end (the design's `.acts{margin-left:auto}` after the wrap). In a narrow
-   page the buttons wrap among themselves (at 600 px of page the act goes to a third row); the title is never cut, the band never folds
-   to one 32 px line. On a phone the band's own phone rules below draw the same rows, at the left. */
+   (`is-two-rows`, PortalShellView) from 720 px — the title (‹ Orders · picture · title · chip), then "Chat · n new" · the people · the ONE
+   filled act at the right end (the design's `.acts{margin-left:auto}`). N17 (the Owner, 2026-12-17): ONE row when it fits; the buttons go
+   to a second row (at the right) only when the title would be cut — the title takes its own width (at most the row's) and never gives
+   way (as the office's design band, record-frame.css `.fw-rcf-dtitle`). In a narrow page the buttons wrap among themselves; the band's
+   height and padding are the shared band row's (lib/band/band-row.css). On a phone the band's own phone rules below draw the rows. */
 @media (min-width: 720px) {
-  .fw-pband.is-two-rows .nds-detailhdr.dense,
-  .fw-pband.is-two-rows.nds-detailhdr-fold.is-folded .nds-detailhdr.dense {
-    height: auto;
-    min-height: var(--nds-space-48);
-  }
-
   .fw-pband.is-two-rows .nds-detailhdr.dense .nds-detailhdr-row {
     flex-wrap: wrap;
     row-gap: var(--nds-space-6);
-    padding-block: var(--nds-space-8);
   }
 
   .fw-pband.is-two-rows .nds-detailhdr.dense .nds-detailhdr-title {
-    flex: 1 0 100%;
+    flex: 0 0 auto;
+    max-width: 100%;
     flex-wrap: wrap;
   }
 
@@ -507,7 +502,8 @@ span.fw-pband-pic {
   }
 
   .fw-pband.is-two-rows .nds-detailhdr-right {
-    flex: 1 0 100%;
+    flex: 0 1 auto;
+    margin-left: auto;
     justify-content: flex-end;
     min-width: 0;
   }
@@ -1242,14 +1238,5 @@ span.fw-pband-pic {
     flex: 0 0 auto;
   }
 
-  /* pp-fx6 (re-walk N-02; the DS fold, older than this lane): scrolled, the band folds — the DS fades its pills in place, and on a phone
-     (≤ 760 px) it keeps the band's height on purpose (a band that shrinks while the page scrolls moves the page under the reader and
-     flips the fold). Since the reference stays whole (W-07) the status chip has a line of its own, so the fade left an EMPTY row (156 px,
-     customer and supplier orders). On a phone the folded band keeps its pills: nothing empty, nothing moves. */
-  .fw-pband.nds-detailhdr-fold.is-folded .nds-detailhdr.dense .nds-detailhdr-meta > *,
-  .fw-pband.nds-detailhdr-fold.is-folded .nds-detailhdr.dense .nds-detailhdr-meta .nds-pill {
-    opacity: 1;
-    transform: none;
-    pointer-events: auto;
-  }
+  /* pp-fx6 (re-walk N-02): the fold's phone fix went with the fold (N17, 2026-12-17: the band no longer folds). */
 }

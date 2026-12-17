@@ -133,11 +133,11 @@ describe('owr-s2-32 step 1 (look S2-23a / C-O8; prototype rec.js:258 bulkBar, v2
     expect(read('./use-customers-depth.tsx')).toContain('acts: lean ? leanBarActs(acts, c) : acts')
     expect(read('../view/CustomersView.tsx')).toContain('lean ? leanBarActs(')
   })
-  it('the rows’ tick boxes square: the page’s wrapper names the DS’s smallest radius, draws no box of its own; never packages/ui', () => {
-    const css = read('./list.css')
-    expect(css).toMatch(/\.fw-cul \{\s*display: contents;\s*--nds-grid-checkbox-radius: var\(--nds-radius-xs\);\s*\}/)
-    expect(read('../CustomersPage.tsx')).toContain('<div className="fw-cul">')
-    expect(read('../view/CustomersView.tsx')).toContain('<div className="fw-cul">')
+  it('the rows’ tick boxes square: N19 (2026-12-17) made it ONE rule for the whole Factory (shell/base.css); no wrapper of its own; never packages/ui', () => {
+    expect(read('./list.css')).not.toContain('fw-cul')
+    expect(read('../CustomersPage.tsx')).not.toContain('fw-cul')
+    expect(read('../view/CustomersView.tsx')).not.toContain('fw-cul')
+    expect(read('../../../../shell/base.css')).toMatch(/html:root \{\s*--nds-grid-checkbox-radius: var\(--nds-radius-xs\);\s*\}/)
   })
 })
 

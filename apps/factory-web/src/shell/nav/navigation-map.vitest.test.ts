@@ -24,7 +24,7 @@ import { permissionCheck } from '../../lib/session/session'
 import { LINK_TASK_RULES, LINK_TASKS, linkKinds, linkTaskOf } from '../../links/_nav/link-types'
 import { matchPages } from '../palette/palette-model'
 import { FLOOR, FLOOR_NO_TILE, FRAME, LINKS, LINKS_NO_TOKEN, OFFICE, type TreePage } from './approved-tree'
-import { FRAME_PAGES, OFFICE_NAV, OFFICE_PAGES, officeAreaDeclarations, officeNavFor, palettePages, translateNav } from './office-nav'
+import { FRAME_PAGES, OFFICE_NAV, OFFICE_PAGES, firstOfficePage, officeAreaDeclarations, officeNavFor, palettePages, translateNav } from './office-nav'
 import { builtRowsOnly, DECLARED_PAGES } from './office-nav' // owb- (base settle 7)
 import { officeRedirects, RENAMED_PAGES, renamedAddress } from './renamed'
 
@@ -75,9 +75,9 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
     // People is W2b: B-W2b-55 ships its first page (Employees); its other rows show once their pages are built. owr-b-2 (the Owner's
     // pick E): the order workflow design's seven come first (People 6th), so Compliance sits right above Plant and Admin.
     expect(OFFICE_NAV.areas.map((area) => area.id).slice(-3)).toEqual(['compliance', 'plant', 'admin'])
-    // owr-b-9 (O13, O14): the design's Design area on top (the designer's and the Owner's) and its Shipping area after People;
-    // Warehouse (the stock pages) right after Shipping.
-    expect(OFFICE_NAV.areas.map((area) => area.id).slice(0, 9)).toEqual(['design', 'home', 'sales', 'products', 'production', 'finance', 'people', 'shipping', 'warehouse'])
+    // owr-b-9 (O13, O14): the design's Design area (the designer's and the Owner's) and its Shipping area after People;
+    // Warehouse (the stock pages) right after Shipping. N21 (the Owner, 2026-12-17): Design right under Production, no longer on top.
+    expect(OFFICE_NAV.areas.map((area) => area.id).slice(0, 9)).toEqual(['home', 'sales', 'products', 'production', 'design', 'finance', 'people', 'shipping', 'warehouse'])
   })
 
   for (const locale of LOCALES) {
@@ -406,17 +406,21 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
       '/sales/reports',
       '/sales/settings',
     ])
-    // owr-b-9 (O13; the design's Dina): the Factory designer's rail is Design + Products, her start the Design desk; the Owner's rail
-    // opens with Design (the desk's right, orders.view.own), the warehouse and sales roles have none (no orders.view.own).
+    // owr-b-9 (O13; the design's Dina): the Factory designer's rail is Design + Products (Design first), the designer's start the
+    // Design desk; the Owner's rail has Design right under Production (N21, 2026-12-17; the desk's right, orders.view.own), the
+    // warehouse and sales roles have none (no orders.view.own).
     const designer = officeNavFor(permissionCheck(templateOf('designer')!.permissions))
     expect(designer.areas.map((area) => area.id)).toEqual(['design', 'products'])
     expect(rows(designer).filter((row) => !row.href.startsWith('/products/')).map((row) => row.href)).toEqual(['/home/design-desk'])
-    expect(owner.areas[0]?.id).toBe('design')
+    const ownerIds = owner.areas.map((area) => area.id)
+    expect(ownerIds.indexOf('design')).toBe(ownerIds.indexOf('production') + 1)
+    expect(firstOfficePage(designer)).toBe('/home/design-desk')
     for (const nav of [warehouse, sales]) expect(nav.areas.map((area) => area.id)).not.toContain('design')
-    // A role's rows keep the full map's order.
+    // A role's rows keep the full map's order (the designer's: after the Design desk, which leads the designer's rail, N21).
     const order = rows(OFFICE_NAV).map((row) => row.href)
+    expect(rows(designer)[0]?.href).toBe('/home/design-desk')
     for (const nav of [warehouse, sales, designer]) {
-      const mine = rows(nav).map((row) => order.indexOf(row.href))
+      const mine = rows(nav).filter((row) => nav !== designer || row.href !== '/home/design-desk').map((row) => order.indexOf(row.href))
       expect(mine).toEqual([...mine].sort((a, b) => a - b))
     }
   })

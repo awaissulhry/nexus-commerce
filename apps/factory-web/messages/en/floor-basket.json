@@ -46,6 +46,7 @@
   "dept": {
     "button": "Department: {name}. Tap to change it.",
     "none": "Pick a department",
+    "all": "All departments",
     "title": "Department",
     "note": "This phone stands in one department. Tap to change it.",
     "noteWorker": "The office sets the department of this device. Here you can tap, to test each department.",
