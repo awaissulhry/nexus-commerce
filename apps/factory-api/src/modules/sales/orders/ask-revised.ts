@@ -58,6 +58,15 @@ export function revisedQuestion(revision: number, language: string | null): stri
   return language === 'it' ? `Abbiamo cambiato il vostro ordine (revisione ${revision}). Accettate la nuova versione?` : `We changed your order (revision ${revision}). Do you accept the new version?`
 }
 
+/** Why an ask of an older version was taken back, in the customer's language. */
+export const orderChangedAgain = (revision: number, locale: ApprovalLocale): string => (locale === 'it' ? `L’ordine è cambiato di nuovo: vi chiediamo la revisione ${revision}.` : `The order changed again: we ask you about revision ${revision}.`)
+
+/** The asks still open on any version of the order. */
+export async function openRevisedAsks(tx: CommandTools['tx'], orderId: string): Promise<{ readonly id: string; readonly recordId: string }[]> {
+  const amendments = await tx.salesOrderAmendment.findMany({ where: { orderId }, select: { id: true } })
+  return tx.approvalRequest.findMany({ where: { recordType: 'SalesOrderAmendment', recordId: { in: amendments.map((row) => row.id) }, kind: 'REVISED_ORDER', status: 'OPEN' }, select: { id: true, recordId: true } })
+}
+
 /** Before the command: the ids, the link's token, who it is mailed to (null: nobody is mailed the link, the portal asks all the same). */
 export async function prepareRevisedAsk(caller: CommandCaller, context: OfficeContext, order: Pick<OrderRow, 'companyId' | 'partyId'>, reach: AskReach): Promise<RevisedAsk> {
   const linkId = newId()
@@ -94,9 +103,8 @@ export async function askRevisedInCommand(tools: CommandTools, context: OfficeCo
   if (order.reapprovalNeededAt === null || order.status === 'CLOSED' || order.status === 'CANCELLED') return null
   const latest = await latestAmendmentOf(tx, orderId)
   if (!latest) return null
-  const amendments = await tx.salesOrderAmendment.findMany({ where: { orderId }, select: { id: true } })
-  const open = await tx.approvalRequest.findMany({ where: { recordType: 'SalesOrderAmendment', recordId: { in: amendments.map((row) => row.id) }, kind: 'REVISED_ORDER', status: 'OPEN' }, select: { id: true, recordId: true } })
-  for (const old of open.filter((row) => row.recordId !== latest.id)) await withdrawOpenInCancel(tools, old.id, context.actorId, ask.locale === 'it' ? `L’ordine è cambiato di nuovo: vi chiediamo la revisione ${latest.revision}.` : `The order changed again: we ask you about revision ${latest.revision}.`)
+  const open = await openRevisedAsks(tx, orderId)
+  for (const old of open.filter((row) => row.recordId !== latest.id)) await withdrawOpenInCancel(tools, old.id, context.actorId, orderChangedAgain(latest.revision, ask.locale))
   if (open.some((row) => row.recordId === latest.id)) return null
   // The address only when it may be written to now (it bounced, or it is not this customer's: the portal asks all the same).
   const to = ask.to !== null && (await suppressedAmong(tx, [ask.to])).size === 0 ? ask.to : null

@@ -1,5 +1,5 @@
 import type { ApprovalLocale } from '@nexus/factory-domain/approvals-out/kinds'
-import { amendmentDiff, type OrderSnapshot } from '@nexus/factory-domain/sales/amendments/amendments'
+import { amendmentDiff } from '@nexus/factory-domain/sales/amendments/amendments'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import type { FactoryClient } from '@nexus/factory-db'
 import type { CommandTx } from '../../../core/command'
@@ -8,7 +8,9 @@ import { orderEndedWords, words, type RecordAdapter } from '../../../platform/ap
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { formatDate, formatMoney } from '@nexus/factory-domain/documents/format'
 import { diffView } from './amend'
-import { isAutomaticReason } from '@nexus/factory-domain/sales/amendments/reasons' // B-OL-004
+import { reasonForCustomer } from '@nexus/factory-domain/sales/amendments/reasons' // B-OL-004
+import { acceptedAndNow } from '@nexus/factory-domain/sales/amendments/waiting' // s2-lines-tabs
+import { waitingChangesOf, type ChangeRow } from './waiting-changes'
 
 /**
  * The customer's re-acceptance of a revised order (B-W2b-184; SAL-222; W2a's SalesOrderAmendment, B-W2a-30: an amendment
@@ -17,6 +19,8 @@ import { isAutomaticReason } from '@nexus/factory-domain/sales/amendments/reason
  * approval request of kind REVISED_ORDER on the amendment (platform/approvals-out); the customer reads the order line by
  * line, old → new, with its own prices (the price grain: the link's, the portal person's) and accepts it as it stands or
  * refuses it with its words (a change is a new amendment). Asked only on the order's LATEST amendment that still waits.
+ * s2-lines-tabs: the latest alone does not say what is accepted with it: of three prices typed one after the other the page showed the
+ * last. It shows the order as the customer accepted it last → as this version has it, every waiting change together (./waiting-changes.ts).
  *
  * The answer, settled in the tenant's system scope (the partner role reads neither the amendment nor writes the order):
  * accepted → the order's wait is cleared (`reapprovalNeededAt` null, its version + 1, audited on the order) when this is
@@ -30,15 +34,8 @@ const AMENDMENT = {
   id: true,
   orderId: true,
   revision: true,
-  reason: true,
   reacceptanceNeeded: true,
-  before: true,
-  after: true,
   order: { select: { id: true, number: true, companyId: true, partyId: true, status: true, currency: true, reapprovalNeededAt: true } },
-  // B-W2b-309 (SAL-219, SAL-221): a priced change's parts, its fee and its extra deposit, shown to the customer.
-  priceDeltaLines: true,
-  feeAmount: true,
-  depositRequestId: true,
 } as const
 
 async function latestRevision(client: Client, orderId: string): Promise<number> {
@@ -48,9 +45,9 @@ async function latestRevision(client: Client, orderId: string): Promise<number> 
 
 // B-W2b-309 (SAL-219, SAL-221) --------------------------------------------------------------------------------------------
 /** The priced parts, the fee and the extra deposit of a priced change, as facts the customer reads (its own prices: `priceFacts`, the price grain). */
-async function pricedFacts(client: Client, row: { readonly priceDeltaLines: unknown; readonly feeAmount: number | null; readonly depositRequestId: string | null; readonly order: { readonly currency: string } }, locale: ApprovalLocale) {
+async function pricedFacts(client: Client, row: Pick<ChangeRow, 'priceDeltaLines' | 'feeAmount' | 'depositRequestId'>, currency: string, locale: ApprovalLocale) {
   const language = locale === 'it' ? 'it' : 'en'
-  const money = (amount: number) => formatMoney(amount, row.order.currency, language)
+  const money = (amount: number) => formatMoney(amount, currency, language)
   const parts = Array.isArray(row.priceDeltaLines) ? (row.priceDeltaLines as { label: string; amount: number }[]) : []
   const facts = parts.map((part) => ({ label: words(locale, 'Prezzo della modifica', 'Price of the change'), value: `${part.label}: ${part.amount > 0 ? '+' : ''}${money(part.amount)}` }))
   if (row.feeAmount !== null) facts.push({ label: words(locale, 'Costo della modifica', 'Change fee'), value: money(row.feeAmount) })
@@ -92,13 +89,17 @@ export const REACCEPTANCE_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>(
   async content(client, request, locale: ApprovalLocale) {
     const row = await client.salesOrderAmendment.findUnique({ where: { id: request.recordId }, select: AMENDMENT })
     if (!row) return { facts: [], revisedOrder: null }
-    const diff = amendmentDiff(row.before as unknown as OrderSnapshot, row.after as unknown as OrderSnapshot)
+    const { waiting, putBack } = await waitingChangesOf(client, row.orderId, row.revision)
+    const ends = acceptedAndNow(waiting)
+    if (!ends) return { facts: [], revisedOrder: null }
+    const standing = waiting.filter((change) => !putBack.has(change.revision))
+    const diff = amendmentDiff(ends.accepted, ends.now)
     const styleIds = [...new Set(diff.lines.map((line) => line.styleId))]
     const colourwayIds = [...new Set(diff.lines.map((line) => line.colourwayId))]
     const styles = await client.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true } })
     const colourways = await client.colourway.findMany({ where: { id: { in: colourwayIds } }, select: { id: true, code: true, name: true } })
     // B-OL-004 (order lines plan D2): an automatic reason (nobody typed one) is the office's, never the customer's to read.
-    const typed = isAutomaticReason(row.reason) ? '' : row.reason
+    const typed = [...new Set(standing.map((change) => reasonForCustomer(change.reason)).filter((reason) => reason !== ''))].join(' · ')
     return {
       facts: [
         { label: words(locale, 'Ordine', 'Order'), value: row.order.number, ownOrder: true }, // owr-s3-asks: "Your order 12"
@@ -107,13 +108,13 @@ export const REACCEPTANCE_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>(
         { label: words(locale, 'Attenzione', 'Please note'), value: words(locale, "La vostra accettazione precedente decade se cambia il valore netto dell'ordine.", 'Your earlier acceptance ends if the net value changes.') },
       ],
       // B-W2b-309 (SAL-219, SAL-221): the price of a change after production started, and the extra deposit it asks (owr-s3-asks: apart).
-      priceFacts: await pricedFacts(client, row, locale),
+      priceFacts: (await Promise.all(standing.map((change) => pricedFacts(client, change, row.order.currency, locale)))).flat(),
       revisedOrder: {
         orderNumber: row.order.number,
         revision: row.revision,
         reason: typed, // B-OL-004: '' — no reason given
         currency: row.order.currency,
-        vatLater: (row.after as unknown as OrderSnapshot).header.taxMode === null,
+        vatLater: ends.now.header.taxMode === null,
         diff: diffView(diff),
         styles: Object.fromEntries(styles.map((style) => [style.id, { code: style.code, name: style.name }])),
         colourways: Object.fromEntries(colourways.map((colourway) => [colourway.id, { code: colourway.code, name: colourway.name }])),

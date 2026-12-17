@@ -31,7 +31,7 @@ import { feeMinorOf, type PricedInput } from '@nexus/factory-domain/sales/order-
 import { afterAmendment, amendmentExtras, beforeAmendmentWrites, type ChangeOptions } from '../order-changes/apply'
 import { previewFrozen } from '../order-changes/freeze'
 import { can } from '@nexus/factory-domain/core/permissions' // owr-ov-b2 (B45)
-import { actorOf } from '../../../core/context' // owr-ov-b2 (B45)
+import { actorOf, type OfficeContext } from '../../../core/context' // owr-ov-b2 (B45)
 // B-W2b-374 (XF3:02): a new line's options.
 import { entryOptionsAudit, planEntryOptions, writeEntryOptions, type EntryOptions } from './lines/options-entry'
 // owr-s4-1 (step 1.3): the ONE price function prices a new line (the agreed price of its product + leather before the list).
@@ -683,15 +683,16 @@ const actorIdOf = (tools: Pick<CommandTools, 'context'>): string | null => (tool
  * orders.manage: apply an amendment (ONE command; see the module's head). B-OP-012: its work orders follow in it where the person may.
  * B-OP-015: with a new delivery address it moves in the same command; when only the address changes (the lines and header as they
  * are), it moves alone — no amendment is written (`amendment` null), the order's row locked at the version read.
- * s2-lines-tabs: `by` is what a caller other than the order page says (pricing/prices-writes.ts): the customer's yes it knows of, and its
- * own last step in the same command (it asks the customer there).
+ * s2-lines-tabs: `by` is what the caller adds: the customer's yes it knows of (pricing/prices-writes.ts), and the customer's ask, prepared
+ * before the command with the order as read and run as its last step (./ask-again.ts; never imported here: it reaches approvals-out).
  */
-export async function applyAmendment(caller: CommandCaller, orderId: string, body: AmendBody, idempotencyKey?: string, by: { readonly customerSaidYes?: boolean; readonly afterInCommand?: (tools: CommandTools) => Promise<void> } = {}): Promise<{ order: OrderView; amendment: AmendmentView | null; workOrders: FollowedWorkOrders }> {
+export async function applyAmendment(caller: CommandCaller, orderId: string, body: AmendBody, idempotencyKey?: string, by: { readonly customerSaidYes?: boolean; readonly asks?: (context: OfficeContext, order: OrderRow) => Promise<((tools: CommandTools) => Promise<void>) | null> } = {}): Promise<{ order: OrderView; amendment: AmendmentView | null; workOrders: FollowedWorkOrders }> {
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId, ORDERS_MANAGE)
   // B-OP-015: read before the command; the version locked in it says nothing changed since.
   // s2-lines-tabs: the lines' own words and addresses go alone the same way.
   const addressOnly = body.shipToAddressId || body.lineDetails?.length ? await caller.withClient(async (client) => onlyTheAddress(await planAmendment(client, order, order.status, await readOrderFacts(client, order), body, serverClock.now()))) : false
+  const asks = await by.asks?.(context, order)
   const { result } = await withAutoApply((autoApply) =>
     command(caller, { name: 'orders.amend', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
       if (addressOnly) {
@@ -715,7 +716,7 @@ export async function applyAmendment(caller: CommandCaller, orderId: string, bod
       // owb-of-f1a (S1 po2.3, design § 5zi F): the office's own Lines save says each line added, changed or taken out in one quiet line
       // on the order's thread (its id only, never words, never a figure).
       for (const line of done.lineChanges) await writeQuietLine(tools, { record: { type: 'SalesOrder', id: order.id }, actorId: context.actorId, eventKey: QUIET_OF_CHANGE[line.change], eventArgs: { lineId: line.lineId } })
-      await by.afterInCommand?.(tools) // s2-lines-tabs
+      await asks?.(tools) // s2-lines-tabs
       return { amendmentId: done.amendmentId as string | null, workOrders: done.workOrders } /* plain JSON: never its `before` Map */
     }),
   )

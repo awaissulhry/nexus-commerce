@@ -84,6 +84,7 @@ import { designerPeople, designerPeopleContract, giveToDesigner, giveToDesignerC
 // owr-s2-9 (the walk gaps): G2 Ask <customer> to accept; G1 the order's floor asks and Ask the customer.
 import { addChargeContract, askAcceptanceContract, askCustomerContract, customerAnswerContract, floorAsksContract } from './walk-gaps-contract' // owr-s2-9b: + addChargeContract
 import { addCharge } from './add-charge' // owr-s2-9b G3
+import { askAgainStep } from './ask-again'
 import { askMailerOf } from './ask-revised'
 import { appClock } from '../../../platform/portal/tasks/clock'
 import { askAcceptance } from './ask-acceptance'
@@ -175,7 +176,7 @@ export default defineRoutes('sales.orders', manifest, async (app) => {
 
   app.post('/sales/orders/:orderId/amendments/preview', { schema: previewAmendmentContract }, async (request) => previewAmendment(request, request.params.orderId, request.body))
 
-  app.post('/sales/orders/:orderId/amendments', { schema: applyAmendmentContract }, async (request, reply) => reply.code(201).send(await applyAmendment(request, request.params.orderId, request.body, idempotencyKeyFrom(request))))
+  app.post('/sales/orders/:orderId/amendments', { schema: applyAmendmentContract }, async (request, reply) => reply.code(201).send(await applyAmendment(request, request.params.orderId, request.body, idempotencyKeyFrom(request), { asks: (context, order) => askAgainStep(request, context, order, 'WINDOW') })))
 
   app.post('/sales/orders/:orderId/close-lines', { schema: closeLinesContract }, async (request) => closeLines(request, request.params.orderId, request.body, idempotencyKeyFrom(request)))
 
