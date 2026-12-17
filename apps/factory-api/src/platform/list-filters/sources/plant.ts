@@ -4,7 +4,7 @@ import { PLANT_VIEW } from '@nexus/factory-domain/plant/permissions'
 import { SAFETY_HEALTH_VIEW } from '@nexus/factory-domain/safety/health/permissions'
 import { SAFETY_INCIDENTS_VIEW } from '@nexus/factory-domain/safety/incidents/permissions'
 import { SAFETY_VIEW } from '@nexus/factory-domain/safety/organisation/permissions'
-import { BREAKDOWN_FILTERS, CHECK_PLAN_FILTERS, CHECK_RESULT_FILTERS, DIE_FILTERS, HEALTH_VISIT_FILTERS, INCIDENT_FILTERS, MACHINE_FILTERS, PPE_GAP_FILTERS, PPE_ISSUE_FILTERS, PPE_ITEM_FILTERS, PPE_KIT_FILTERS, REPAIR_JOB_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
+import { BREAKDOWN_FILTERS, CHEMICAL_FILTERS, CHECK_PLAN_FILTERS, CHECK_RESULT_FILTERS, DIE_FILTERS, HEALTH_VISIT_FILTERS, INCIDENT_FILTERS, MACHINE_FILTERS, PPE_GAP_FILTERS, PPE_ISSUE_FILTERS, PPE_ITEM_FILTERS, PPE_KIT_FILTERS, REPAIR_JOB_FILTERS, RISK_MEASURE_FILTERS, ROLE_SHEET_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { officeOf as plantDoor, plantWall } from '../../../modules/plant/access'
 import { dieStyleWall, dieWall } from '../../../modules/plant/dies/dies'
 import { officeOf as healthDoor } from '../../../modules/safety/health/access'
@@ -99,6 +99,20 @@ export const PLANT_FILTERS: readonly FilterSource[] = [
   filterSource(PPE_ITEM_FILTERS, safetyDoor, SAFETY_VIEW, {
     // The catalogue itself says the supplier's name to everybody who reads it.
     supplier: (caller, ask) => partyChoices((actor) => ({ ppeItemsSupplied: { some: ppeItemWall(actor, caller.companyId) } }), 'shown')(caller, ask),
+  }),
+  // The risk assessments themselves are read whole: their own rows name the sites.
+  filterSource(RISK_MEASURE_FILTERS, safetyDoor, SAFETY_VIEW, {
+    role: inSafety((wall) => roleChoices((actor) => wall(actor))),
+    site: inSafety((wall) => siteChoices((actor) => ({ riskAssessments: { some: wall(actor) } }))),
+  }),
+  filterSource(ROLE_SHEET_FILTERS, safetyDoor, SAFETY_VIEW, {
+    site: inSafety((wall) => siteChoices((actor) => ({ roleSheets: { some: wall(actor) } }))),
+  }),
+  // The library of data sheets is read whole: its own rows name the languages and the sites.
+  filterSource(CHEMICAL_FILTERS, safetyDoor, SAFETY_VIEW, {
+    cabinet: inSafety((wall) => plainChoices(async ({ db, actor }) => (await db.chemical.findMany({ where: wall(actor), distinct: ['cabinetCode'], select: { cabinetCode: true } })).map((row) => row.cabinetCode))),
+    place: inSafety((wall) => plainChoices(async ({ db, actor }) => (await db.chemical.findMany({ where: wall(actor), distinct: ['storagePlace'], select: { storagePlace: true } })).map((row) => row.storagePlace))),
+    site: inSafety((wall) => siteChoices((actor) => ({ chemicals: { some: wall(actor) } }))),
   }),
   filterSource(DIE_FILTERS, plantDoor, PLANT_VIEW, {
     // Another customer's private-label style is neither a row nor a choice.

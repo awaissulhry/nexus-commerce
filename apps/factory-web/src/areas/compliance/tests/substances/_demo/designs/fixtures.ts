@@ -25,7 +25,7 @@ export const DEMO_TILE_COUNTS: DepthCounts = { declarationsOverdue: 1, profilesI
 export function useDemoFrame(view: TestsView, active: DepthTile | null = null, counts: DepthCounts = DEMO_TILE_COUNTS, withDepth = true, withLots = true): PageFrame {
   const t = useT('lab')
   const depth = useDepthMetrics(counts, active, () => undefined)
-  const lots = withLots ? LOT_TILES.map((id) => ({ label: t(`tile.${id}`), value: String(LOT_COUNTS[id]), hint: t(`tile.${id}Hint`, { max: 200 }), active: false, onClick: () => undefined })) : []
+  const lots = withLots ? LOT_TILES.map((id) => ({ label: t(`tile.${id}`), value: String(LOT_COUNTS[id]), hint: t(`tile.${id}Hint`), active: false, onClick: () => undefined })) : []
   return { tiles: [...lots, ...(withDepth ? depth : [])], switcher: createElement(ViewSwitch, { prefix: PREFIX, view }) }
 }
 

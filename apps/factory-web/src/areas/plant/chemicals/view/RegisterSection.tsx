@@ -6,23 +6,25 @@ import { EmptyState, Field } from '@nexus/ui/components'
 import { LawRef } from '@nexus/ui/components/LawRef/index'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select } from '@nexus/ui/primitives'
-import { REGISTER_LAW, type ChemicalUse, type QuantityUnit } from '@nexus/factory-domain/safety/chemicals/rules'
+import { REGISTER_LAW, type QuantityUnit } from '@nexus/factory-domain/safety/chemicals/rules'
+import { CHEMICAL_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { Modal, Textarea, useDsWords } from '../../../../lib/i18n/ds-parts'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { siteColumn } from '../../../../shell/scope/scope-context'
 import { ScopeSiteChip } from '../../../../shell/scope/view/ScopeSiteChip'
 import type { Chemical } from '../api'
-import { archiveHeld, CHEMICAL_USES, placeOf, quantityOf, sheetsText, sheetStateKey, type RegisterStatus } from '../model'
+import { archiveHeld, placeOf, quantityOf, REGISTER_BAR, sheetsText, sheetStateKey, type RegisterStatus } from '../model'
 import type { ArchiveManyState, ChemicalsPageActions, ChemicalsPageModel } from '../view-model'
-import { GhsMarks, PAGE_KEYS, SectionFailed, SectionHead, SectionLoading, useDay, useWords } from './parts'
+import { failedIn, GhsMarks, PAGE_KEYS, SectionHead, useDay, useWords } from './parts'
 
 const STATE_TONE = { MISSING: 'danger', OTHER_LANGUAGE: 'warning', OK: 'success' } as const
 
 /**
  * The chemical register (design sec register; QHS-277, D.Lgs. 81/2008 art. 223): every product in use at the top bar's site
  * (with "All sites" a Site column and the site chip), as the list frame — Product with its supplier, Use, GHS pictograms, H
- * and P statements, Location / cabinet, Most kept, Roles that use it, SDS version and date — its filters (use, cabinet,
- * status, the words typed) in the address as the API's own; Enter opens the chemical's window; Archive N over the rows
+ * and P statements, Location / cabinet, Most kept, Roles that use it, SDS version and date — its filter bar (N33),
+ * its status and the words typed in the address as the API's own; Enter opens the chemical's window; Archive N over the rows
  * chosen (one reason, one call each). Chemicals | Waste: waste stays Later (hidden until built). No money, no person.
  */
 export function RegisterSection({ model, actions, onHelp }: { model: ChemicalsPageModel; actions?: ChemicalsPageActions | undefined; onHelp: () => void }) {
@@ -81,31 +83,19 @@ export function RegisterSection({ model, actions, onHelp }: { model: ChemicalsPa
   const filters = (
     <span className="fw-ch-row">
       <Input size="sm" type="search" value={address.q} placeholder={t('register.search')} aria-label={t('register.search')} onChange={(event) => actions?.onAddress?.({ q: event.target.value })} />
-      <Select size="sm" value={address.use ?? ''} aria-label={t('register.filterUse')} onChange={(event) => actions?.onAddress?.({ use: (event.target.value || null) as ChemicalUse | null })}>
-        <option value="">{t('register.allUses')}</option>
-        {CHEMICAL_USES.map((use) => (
-          <option key={use} value={use}>
-            {t(`use.${use}`)}
-          </option>
-        ))}
-      </Select>
-      <Select size="sm" value={address.status} aria-label={t('register.filterStatus')} onChange={(event) => actions?.onAddress?.({ status: event.target.value as RegisterStatus })}>
+      <Select size="sm" value={address.status} aria-label={t('register.filterStatus')} onChange={(event) => actions?.onAddress?.(REGISTER_BAR.view(address, event.target.value as RegisterStatus))}>
         <option value="ACTIVE">{t('register.status.ACTIVE')}</option>
         <option value="ARCHIVED">{t('register.status.ARCHIVED')}</option>
         <option value="all">{t('register.status.all')}</option>
       </Select>
-      {address.cabinet && (
-        <Button size="sm" variant="quiet" aria-label={t('register.clearCabinet', { cabinet: address.cabinet })} onClick={() => actions?.onAddress?.({ cabinet: null })}>
-          {t('register.cabinetChip', { cabinet: address.cabinet })} ×
-        </Button>
-      )}
-      {address.tile && (
-        <Button size="sm" variant="quiet" aria-label={t('register.clearTile')} onClick={() => actions?.onAddress?.({ tile: null })}>
-          {t(`tile.${address.tile}.label`)} ×
-        </Button>
-      )}
     </span>
   )
+  const bar = listFilter(CHEMICAL_FILTERS, {
+    term: REGISTER_BAR.term(address),
+    onTerm: (term) => actions?.onAddress?.(REGISTER_BAR.change(address, term)),
+    words: { status: (value) => t(`status.${value}`), use: (value) => t(`use.${value}`), hazard: (value) => t(`ghs.${value}`), sheet: (value) => t(`sds.filter.${value}`) },
+    hide: scope.allSites ? [] : ['site'],
+  })
 
   const head = (
     <SectionHead id="fw-ch-register" title={t('register.title')} note={<LawRef law={answer?.law.register ?? REGISTER_LAW} plain={t('law.register')} labels={ds.lawRef} />}>
@@ -114,24 +104,8 @@ export function RegisterSection({ model, actions, onHelp }: { model: ChemicalsPa
     </SectionHead>
   )
 
-  if (model.register.status === 'error') {
-    return (
-      <>
-        {head}
-        <SectionFailed title={t('register.failed')} problem={model.register.problem} onRetry={actions?.onRetryRegister} />
-      </>
-    )
-  }
-  if (!answer) {
-    return (
-      <>
-        {head}
-        <SectionLoading rows={6} />
-      </>
-    )
-  }
-
-  const filtered = address.q !== '' || address.use !== null || address.cabinet !== null || address.tile !== null || address.status !== 'ACTIVE'
+  const failed = failedIn(model.register, t('register.failed'), actions?.onRetryRegister)
+  const filtered = address.q !== '' || address.status !== 'ACTIVE'
   return (
     <>
       {head}
@@ -142,8 +116,9 @@ export function RegisterSection({ model, actions, onHelp }: { model: ChemicalsPa
         rows={rows}
         rowId={(row) => row.id}
         columns={columns}
-        count={t('register.count', { count: answer.chemicals.length })}
+        count={rows ? t('register.count', { count: rows.length }) : '—'}
         search={filters}
+        filter={bar}
         selection={{
           selected,
           onChange: (ids) => actions?.onSelected?.(ids),
@@ -158,9 +133,10 @@ export function RegisterSection({ model, actions, onHelp }: { model: ChemicalsPa
         keys={PAGE_KEYS(t)}
         onHelp={onHelp}
         onOpen={(row) => actions?.onAddress?.({ open: row.id })}
-        more={answer.complete ? null : { label: t('register.more'), onMore: () => undefined, held: t('register.moreHeld') }}
+        more={!answer || answer.complete ? null : { label: t('register.more'), onMore: () => undefined, held: t('register.moreHeld') }}
         state={
-          answer.chemicals.length === 0 ? (
+          failed ??
+          (rows?.length === 0 && !bar.term ? (
             filtered ? (
               <EmptyState icon={<FlaskConical size={22} aria-hidden />} title={t('register.noneFiltered')} description={t('register.noneFilteredHint')} />
             ) : (
@@ -177,7 +153,7 @@ export function RegisterSection({ model, actions, onHelp }: { model: ChemicalsPa
                 }
               />
             )
-          ) : undefined
+          ) : undefined)
         }
         cards={{ fields: { name: { role: 'title' }, use: { role: 'subtitle' } } }}
       />

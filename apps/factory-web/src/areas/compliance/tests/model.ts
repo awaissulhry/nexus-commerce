@@ -1,6 +1,8 @@
 import { CHECK_CODES, crViVerdict, CR_VI_METHODS, LOT_DOCUMENT_KINDS, type CrViEvidence, type EvidenceRule, type LotDocumentKind } from '@nexus/factory-domain/quality/lab/rules'
+import { LOT_TEST_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
+import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
 import type { StepUpState } from '../../quality/_shared/hooks'
-import { LIST_MAX, type Lot, type LotQuery, type LotStatus } from '../../quality/_shared/lots'
+import type { Lot, LotStatus } from '../../quality/_shared/lots'
 import type { LiveState, Notice, QualityCan, Read } from '../../quality/_shared/model'
 import type { LabResult, LabSettings, LotDecision, LotDetail, RecordAnswer, WorkOrderUse } from './api'
 // B-W2b-288 (FU2:03): the lab's price of a result.
@@ -24,35 +26,40 @@ export type LotTile = (typeof LOT_TILES)[number]
 
 const STATUS_OF: Partial<Record<LotView, LotStatus>> = { quarantine: 'QUARANTINE', blocked: 'BLOCKED', released: 'RELEASED', rejected: 'REJECTED' }
 
-/** Lots waiting for chromium VI evidence: in quarantine, the test needed and no result yet. */
+/** Lots waiting for chromium VI evidence: in quarantine, the test needed and no result yet (the API's view `waiting`). */
 export const isWaitingEvidence = (lot: Lot): boolean => lot.qualityStatus === 'QUARANTINE' && lot.crVi.required && lot.crVi.status === 'PENDING'
 /** Lots whose Cr VI test failed and that are not rejected yet (quarantine or blocked). */
 export const isFailedOnHold = (lot: Lot): boolean => (lot.qualityStatus === 'QUARANTINE' || lot.qualityStatus === 'BLOCKED') && lot.crVi.status === 'FAIL'
 
-/** What the API is asked for a view (two views are filtered here from the lots on hold: the API has no such filter). */
-export function viewQuery(view: LotView, q: string, limit: number): LotQuery {
-  const query = q.trim()
-  if (view === 'waiting' || view === 'failed') return { onHold: true, q: query || null, limit: LIST_MAX }
-  if (view === 'onHold') return { onHold: true, q: query || null, limit }
-  const status = STATUS_OF[view]
-  return { ...(status ? { status } : {}), q: query || null, limit }
+/** The list's own words of its address: the saved row, the filter bar (N33, LOT_TEST_FILTERS) and the search. */
+export interface LotFilters {
+  readonly view: LotView
+  readonly f: string
+  readonly q: string
 }
+export const NO_LOT_FILTERS: LotFilters = { view: 'all', f: '', q: '' }
 
-/** The rows of a view from what the API answered. */
-export function viewRows(view: LotView, lots: readonly Lot[]): Lot[] {
-  if (view === 'waiting') return lots.filter(isWaitingEvidence)
-  if (view === 'failed') return lots.filter(isFailedOnHold)
-  return [...lots]
+/** N33: one status is the bar's own Status; on hold, waiting and failed stand beside it and never hold a released or a rejected lot. */
+export const LOTS_BAR = addressBar<typeof LOT_TEST_FILTERS, LotFilters>(LOT_TEST_FILTERS, {
+  views: {
+    key: 'view',
+    field: 'status',
+    states: { quarantine: 'QUARANTINE', blocked: 'BLOCKED', released: 'RELEASED', rejected: 'REJECTED' },
+    all: 'all',
+    base: 'all',
+    excludes: { onHold: ['RELEASED', 'REJECTED'], waiting: ['BLOCKED', 'RELEASED', 'REJECTED'], failed: ['RELEASED', 'REJECTED'] },
+  },
+})
+
+export const lotFiltersOf = (params: { get(name: string): string | null } | null | undefined): LotFilters => ({ view: viewFromAddress(params), f: termOfAddress(params), q: (params?.get('q') ?? '').slice(0, 60) })
+
+export function lotsQuery(filters: LotFilters): string {
+  const search = new URLSearchParams()
+  if (filters.view !== 'all') search.set('view', filters.view)
+  if (filters.f) search.set('f', filters.f)
+  if (filters.q.trim()) search.set('q', filters.q.trim())
+  return search.size > 0 ? `?${search}` : ''
 }
-
-/** Whether the view's list may hold more rows than were read ("Show more", up to LIST_MAX). */
-export function hasMore(view: LotView, read: number, limit: number): boolean {
-  if (view === 'waiting' || view === 'failed') return false
-  return read >= limit && limit < LIST_MAX
-}
-
-/** Whether a view's read stopped at the largest page (its count is "at least"). */
-export const capped = (read: number, limit: number): boolean => read >= limit && limit >= LIST_MAX
 
 /** The view the address names: `?view=`, or the API's own filters (`?onHold=true`, `?status=RELEASED`) from a link. */
 export function viewFromAddress(params: { get(name: string): string | null } | null | undefined): LotView {
@@ -64,22 +71,9 @@ export function viewFromAddress(params: { get(name: string): string | null } | n
   return byStatus ? (byStatus[0] as LotView) : 'all'
 }
 
-/** One tile's count: unknown (null: the read failed), not read yet (undefined), or a number, "at least" when cut. */
-export interface TileCount {
-  readonly count: number | null | undefined
-  readonly atLeast: boolean
-}
-
-/** The tiles' counts from the two reads they rest on: the lots on hold and the released lots (each up to LIST_MAX). */
-export function tileCounts(onHold: readonly Lot[] | null, released: readonly Lot[] | null): Record<LotTile, TileCount> {
-  const held = onHold === null ? null : onHold.length >= LIST_MAX
-  return {
-    onHold: { count: onHold === null ? null : onHold.length, atLeast: held === true },
-    waiting: { count: onHold === null ? null : onHold.filter(isWaitingEvidence).length, atLeast: held === true },
-    failed: { count: onHold === null ? null : onHold.filter(isFailedOnHold).length, atLeast: held === true },
-    released: { count: released === null ? null : released.length, atLeast: released !== null && released.length >= LIST_MAX },
-  }
-}
+export type LotTileCounts = Readonly<Record<LotTile, number>>
+/** The tiles' numbers: null: the read failed ("—"); undefined: being read. */
+export type LotTileRead = LotTileCounts | null | undefined
 
 // ---- Cr VI words ----------------------------------------------------------------------------------------------------------
 
@@ -356,17 +350,13 @@ export interface RuleDraft {
 export interface LotsListModel {
   readonly prefix: string
   readonly can: QualityCan
-  readonly view: LotView
-  readonly query: string
-  /** The rows of the view (null value: still reading). */
+  readonly filters: LotFilters
+  /** The rows read (null value: still reading). */
   readonly rows: Read<Lot[]>
-  /** The page size read (50, 100 … up to LIST_MAX). */
-  readonly limit: number
-  readonly more: boolean
-  /** The read stopped at the largest page (LIST_MAX): more lots may exist than are listed. */
-  readonly capped: boolean
+  /** The next page (null: the last one is here). */
+  readonly nextCursor: string | null
   readonly loadingMore?: boolean
-  readonly tiles: Record<LotTile, TileCount>
+  readonly tiles: LotTileRead
   /** The Cr VI evidence rule in force (the banner at rest). */
   readonly rule: Read<LabSettings>
   readonly asOf: string | null

@@ -75,6 +75,9 @@ export function SectionLoading({ rows = 4, height = 30 }: { rows?: number; heigh
   )
 }
 
+/** A list's read that failed, in the list's own frame: its filter bar stays (N33). */
+export const failedIn = (read: Read<unknown>, title: string, onRetry: (() => void) | undefined): ReactNode => (read.status === 'error' ? <SectionFailed title={title} problem={read.problem} onRetry={onRetry} /> : null)
+
 /** A failed read: said in our words with Try again (a missing right says so and offers nothing). */
 export function SectionFailed({ title, problem, onRetry }: { title: string; problem: string; onRetry?: (() => void) | undefined }) {
   const t = useWords()

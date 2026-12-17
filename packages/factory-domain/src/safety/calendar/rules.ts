@@ -79,6 +79,34 @@ export function calendarTiles(items: readonly { readonly state: ItemState }[]): 
   return { overdue: items.filter((item) => item.state === 'OVERDUE').length, dueSoon: items.filter((item) => item.state === 'DUE_SOON').length }
 }
 
+/** N33 — what the calendar's filter bar reads of an item (screen, tiles and export the same). Late = before today and still to do; a day to confirm is never late. */
+interface BarItem {
+  readonly kind: string
+  readonly state: ItemState
+  readonly dueOn: BusinessDate
+  readonly siteId: string | null
+}
+export const CALENDAR_BAR_VALUES = Object.freeze({
+  kind: (item: BarItem) => item.kind,
+  state: (item: BarItem) => item.state,
+  due: (item: BarItem) => ({ day: item.dueOn, open: item.state === 'OVERDUE' || item.state === 'DUE_SOON' || item.state === 'PLANNED' }),
+  site: (item: BarItem) => item.siteId,
+})
+
+/** N33 — the days to read for the days somebody asked for: both ends, or one end and as far as one read covers (a longer wish ends there too); none: `usual`. */
+export function windowAsked(days: { readonly from: BusinessDate | null; readonly to: BusinessDate | null }, usual: { readonly from: BusinessDate; readonly to: BusinessDate }): { from: BusinessDate; to: BusinessDate } {
+  const { from, to } = days
+  if (from && to && to < from) return { from: usual.from, to: usual.to }
+  if (from) {
+    const last = addDays(from, CALENDAR_WINDOW_MAX_DAYS)
+    return { from, to: to && to < last ? to : last }
+  }
+  return to ? { from: addDays(to, -CALENDAR_WINDOW_MAX_DAYS), to } : { from: usual.from, to: usual.to }
+}
+
+/** What the List and its export read: 35 days back to a year on (400 days). */
+export const listDays = (today: BusinessDate): { from: BusinessDate; to: BusinessDate } => ({ from: addDays(today, -35), to: addDays(today, 365) })
+
 /** A window of days to read (null: it may be read). */
 export function windowProblems(from: BusinessDate, to: BusinessDate): Issue[] {
   if (to < from) return [{ path: 'to', message: 'The window ends on or after its first day.' }]

@@ -9,6 +9,11 @@ import { ROLE_PERMISSIONS } from '../../quality/_shared/fixtures'
 import { BRANDS, byNumber, CERTIFICATES, COMPANIES, COVERAGE_0001, coveredBy, demoCoverage, demoDetail, designScreen as listScreen, JACKET, refusedFor, STYLE_FACTS, TODAY, TROUSERS } from './fixtures'
 import {
   addressOf,
+  CERT_BAR,
+  CERT_TILES,
+  certificateChoices,
+  NO_FILTERS,
+  type CertFilters,
   blankCheck,
   blankCoverage,
   blankDraft,
@@ -75,20 +80,46 @@ describe('kinds, states and the validity in words', () => {
 
 describe('views, tiles and notices: one filter model (a tile is a view)', () => {
   it('reads the filters from the address and writes them back', () => {
-    expect(filtersFromAddress(new URLSearchParams('view=expiring&kind=PROTECTOR&q=0000'))).toEqual({ view: 'expiring', kind: 'PROTECTOR', q: '0000' })
-    expect(filtersFromAddress(new URLSearchParams('view=nonsense&kind=x'))).toEqual({ view: 'all', kind: 'all', q: '' })
-    expect(addressOf({ view: 'drafts', kind: 'all', q: ' demo ' })).toBe('?view=drafts&q=demo')
-    expect(addressOf({ view: 'all', kind: 'all', q: '' })).toBe('')
+    expect(filtersFromAddress(new URLSearchParams('view=expiring&kind=PROTECTOR&q=0000'))).toEqual({ view: 'expiring', f: 'kind:PROTECTOR', q: '0000' })
+    expect(filtersFromAddress(new URLSearchParams('view=nonsense&kind=x'))).toEqual({ view: 'all', f: '', q: '' })
+    expect(addressOf({ view: 'drafts', f: '', q: ' demo ' })).toBe('?view=drafts&q=demo')
+    expect(addressOf({ view: 'all', f: '', q: '' })).toBe('')
   })
 
   it('counts each tile from the register, and the view shows exactly those rows', () => {
     const counts = tileCounts(CERTIFICATES)
     expect(counts).toEqual({ valid: 4, expiring: 2, suspended: 2, drafts: 1, within90: 1, within30: 1 })
-    expect(filterRows(CERTIFICATES, { view: 'expiring', kind: 'all', q: '' }).map((row) => row.number)).toEqual(['CERT-DEMO-0002', 'CERT-DEMO-0003'])
-    expect(filterRows(CERTIFICATES, { view: 'suspended', kind: 'all', q: '' }).map((row) => row.number)).toEqual(['CERT-DEMO-0004', 'CERT-DEMO-0007'])
-    expect(filterRows(CERTIFICATES, { view: 'expired', kind: 'all', q: '' }).map((row) => row.number)).toEqual(['CERT-DEMO-0006'])
-    expect(filterRows(CERTIFICATES, { view: 'all', kind: 'PROTECTOR', q: '9990' }).map((row) => row.number)).toEqual(['CERT-DEMO-0003', 'CERT-DEMO-0007'])
-    expect(filterRows(CERTIFICATES, { view: 'all', kind: 'all', q: 'touring aa' }).map((row) => row.number)).toEqual(['CERT-DEMO-0001'])
+    expect(filterRows(CERTIFICATES, { view: 'expiring', f: '', q: '' }).map((row) => row.number)).toEqual(['CERT-DEMO-0002', 'CERT-DEMO-0003'])
+    expect(filterRows(CERTIFICATES, { view: 'suspended', f: '', q: '' }).map((row) => row.number)).toEqual(['CERT-DEMO-0004', 'CERT-DEMO-0007'])
+    expect(filterRows(CERTIFICATES, { view: 'expired', f: '', q: '' }).map((row) => row.number)).toEqual(['CERT-DEMO-0006'])
+    expect(filterRows(CERTIFICATES, { view: 'all', f: 'kind:PROTECTOR', q: '9990' }).map((row) => row.number)).toEqual(['CERT-DEMO-0003', 'CERT-DEMO-0007'])
+    expect(filterRows(CERTIFICATES, { view: 'all', f: '', q: 'touring aa' }).map((row) => row.number)).toEqual(['CERT-DEMO-0001'])
+  })
+
+  it('N33: the bar, a view and the search hold together, and a tile counts what it shows when it is pressed', () => {
+    const covered = (id: string) => ({ styles: [{ id, code: 'DEMO-JKT-01', name: 'Giacca' }], items: [] })
+    const rows = CERTIFICATES.map((row, index) => (index < 2 ? { ...row, covered: covered(JACKET.id) } : row))
+    const shown = (filters: Partial<CertFilters>) => filterRows(rows, { ...NO_FILTERS, ...filters }, {}, TODAY).map((row) => row.number.slice(-1))
+    expect(shown({ f: 'status:DRAFT,WITHDRAWN' })).toEqual(['5', '7'])
+    expect(shown({ f: `product:${JACKET.id}` })).toEqual(['1', '2'])
+    expect(shown({ f: `holder:${CERTIFICATES[7]!.holderPartyId}` })).toEqual(['8'])
+    expect(shown({ f: 'validUntil:late' })).toEqual(['6'])
+    expect(shown({ f: 'standard:EN 17092-3:2020', view: 'valid' })).toEqual(['1', '8'])
+    // A state picked in the bar that the view cannot show opens the whole register; one state is its own tile.
+    expect(CERT_BAR.change({ view: 'valid', f: '', q: 'x' }, 'status:EXPIRED,DRAFT')).toEqual({ view: 'all', f: 'status:EXPIRED,DRAFT' })
+    expect(CERT_BAR.change(NO_FILTERS, 'status:DRAFT')).toEqual({ view: 'drafts', f: '' })
+    expect(CERT_BAR.change({ view: 'drafts', f: '', q: '' }, '')).toEqual({ view: 'all', f: '' })
+    expect(CERT_BAR.change({ view: 'garment', f: '', q: '' }, 'kind:GLOVE')).toEqual({ view: 'all', f: 'kind:GLOVE' })
+    for (const filters of [NO_FILTERS, { view: 'all', f: 'kind:GARMENT;status:VALID', q: '' }, { view: 'expiring', f: '', q: '0624' }] as const) {
+      for (const tile of CERT_TILES) expect(tileCounts(rows, filters, TODAY)[tile], `${filters.f} ${tile}`).toBe(filterRows(rows, { ...filters, ...CERT_BAR.view(filters, tile) }, {}, TODAY).length)
+    }
+    // The address keeps the bar beside the view and the search.
+    expect(filtersFromAddress(new URLSearchParams(addressOf({ view: 'valid', f: 'kind:GLOVE,OTHER', q: 'a' }).slice(1)))).toEqual({ view: 'valid', f: 'kind:GLOVE,OTHER', q: 'a' })
+    // The choices are the register's own rows; a holder whose name is not known here is no choice.
+    const choices = certificateChoices(rows, (row) => (row.companyId ? 'Demo' : null))
+    expect(choices.product).toEqual([{ value: JACKET.id, label: 'DEMO-JKT-01 · Giacca' }])
+    expect(choices.holder!.map((choice) => choice.label)).toEqual(['Demo'])
+    expect(certificateChoices(null, () => null).body).toBeNull()
   })
 
   it('puts the most serious notice first: a suspension, then a day past validity, then 30 days', () => {

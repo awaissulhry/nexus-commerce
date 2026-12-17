@@ -47,6 +47,19 @@ export function rowChoices<Row>(rows: readonly Row[] | null | undefined, read: (
   return [...found.values()].sort((a, b) => a.label.localeCompare(b.label))
 }
 
+/** A language or a country as a choice of a whole list, by its name in the reader's language (the code when it has none). */
+export function codeChoice(type: 'language' | 'region', code: string): FilterChoice {
+  const nameIn = (locale: 'en' | 'it'): string => {
+    try {
+      const name = new Intl.DisplayNames([locale], { type }).of(code) ?? code
+      return name.charAt(0).toLocaleUpperCase(locale) + name.slice(1)
+    } catch {
+      return code
+    }
+  }
+  return { value: code, label: nameIn('en'), names: { en: nameIn('en'), it: nameIn('it') } }
+}
+
 /** The term as this person may read it. `refused`: fields of the link that are not available to them. */
 export const readFilter = (filter: Pick<ListFilter, 'spec' | 'term'>, can: (permission: Permission) => boolean): TermRead => readTerm(filter.spec, filter.term, can)
 

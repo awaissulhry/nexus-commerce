@@ -55,15 +55,6 @@
       "hint": "Signers still to sign the version waiting"
     }
   },
-  "filter": {
-    "clear": "Clear the tile's filter",
-    "reviews": "Review due",
-    "signatures": "Signatures missing",
-    "roles": "Without PPE kit or training",
-    "reviewsNone": "No assessment has its review late or within 30 days.",
-    "signaturesNone": "No version is waiting for signatures.",
-    "rolesNone": "Every role has its PPE kit and its training set."
-  },
   "assessments": {
     "title": "Assessments",
     "label": "Risk assessments",
@@ -635,7 +626,9 @@
     "title": "Improvement plan",
     "allSites": "All sites",
     "roles": "Roles",
-    "note": "The measures of the risk assessment's improvement plan, {law}."
+    "note": "The measures of the risk assessment's improvement plan, {law}.",
+    "filters": "Filters",
+    "filtered": "Only the measures that the filters of the plan show"
   },
   "law": {
     "dvr": "The employer assesses every risk and keeps the risk assessment document (DVR) with a certain date.",

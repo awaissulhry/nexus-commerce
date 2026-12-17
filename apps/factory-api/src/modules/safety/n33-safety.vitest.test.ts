@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { HEALTH_VISIT_FILTERS, INCIDENT_FILTERS, JUDGEMENT_FILTERS, PPE_GAP_FILTERS, PPE_ISSUE_FILTERS, PPE_ITEM_FILTERS, PPE_KIT_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
+import { CHEMICAL_FILTERS, HEALTH_VISIT_FILTERS, INCIDENT_FILTERS, JUDGEMENT_FILTERS, PPE_GAP_FILTERS, PPE_ISSUE_FILTERS, PPE_ITEM_FILTERS, PPE_KIT_FILTERS, RISK_ASSESSMENT_FILTERS, RISK_MEASURE_FILTERS, ROLE_SHEET_FILTERS, SAFETY_CALENDAR_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { askOnlyCaller, askOnlyClient, everyAsk } from '../../platform/list-filters/testing/ask-only'
 import { listJudgements } from './health/judgements'
 import { listVisits, visitBar } from './health/protected'
 import { gapBar, listGaps, listKits, ppeCounts, type PersonGaps } from './ppe/gaps'
 import { issueWhere, listIssues } from './ppe/issues'
 import { listItems } from './ppe/items'
+import { chemicalBar, chemicalCounts, listChemicals } from './chemicals/reads'
+import { calendarCounts, calendarUnder } from './calendar/calendar'
+import { useSources } from './calendar/registry'
+import { defineCalendarSource, type SourceItem } from './calendar/source'
+import { riskCounts } from './risk/assessments'
+import { listMeasures, measureBar } from './risk/measures'
+import { listSheets, sheetWhere } from './rolesheets/sheets'
 import { incidentBar, incidentCounts, listIncidents } from './incidents/reads'
 
 /** N33 — the filter bars of the safety lists: each field is a question the database can answer, an unknown one is refused; nothing filters by a person or tells one person's health. */
@@ -85,5 +92,66 @@ describe('N33 — Protection', () => {
   it('the words typed on the issues look in the person, the item and the size, each word by itself', () => {
     const where = JSON.stringify(issueWhere(context, { q: 'rossi 42' }).where)
     for (const word of ['rossi', '42']) for (const column of ['lastName', 'employeeCode', 'size', 'code']) expect(where).toContain(`"${column}":{"contains":"${word}"`)
+  })
+})
+
+describe('N33 — Risk', () => {
+  const caller = as('safety.view')
+  const context = caller.factoryContext as never
+
+  it('the plan, the role sheets and the tiles answer every field, and refuse a person', async () => {
+    for (const f of everyAsk(RISK_MEASURE_FILTERS)) expect((await listMeasures(caller, { f, view: 'all' })).measures, f).toEqual([])
+    for (const f of everyAsk(ROLE_SHEET_FILTERS)) expect((await listSheets(caller, { f, q: 'ta' })).roleSheets, f).toEqual([])
+    for (const f of everyAsk(RISK_ASSESSMENT_FILTERS)) expect(await riskCounts(caller, { f }), f).toMatchObject({ reviewsDue: 0, signaturesMissing: 0 })
+    await expect(listMeasures(caller, { f: `owner:${ID}` })).rejects.toThrow(UNKNOWN)
+    await expect(riskCounts(caller, { f2: `owner:${ID}` })).rejects.toThrow(UNKNOWN)
+  })
+  it('a tile leaves out the fields it sets and keeps the others', () => {
+    expect(measureBar(context, 'status:DONE;due:late;source:DVR', '2026-12-17' as never, 'status', 'due')).toEqual({ AND: [{ source: { in: ['DVR'] } }] })
+    expect(sheetWhere(context, { f: 'missing:KIT,TRAINING' }, '2026-12-17' as never)).toEqual({ AND: [{ AND: [{ OR: [{ kitLines: { none: {} } }, { requirements: { none: {} } }] }] }] })
+  })
+})
+
+describe('N33 — Chemicals', () => {
+  const caller = as('safety.view')
+  const context = caller.factoryContext as never
+  const COMPANIES = [{ id: ID, locale: 'it' }]
+
+  it('the register and its tiles answer every field, and refuse an unknown one', async () => {
+    for (const f of everyAsk(CHEMICAL_FILTERS)) {
+      expect(await listChemicals(caller, { f, q: 'colla', status: 'all' }), f).toMatchObject({ chemicals: [], complete: true })
+      expect(await chemicalCounts(caller, { f, q: 'colla' }), f).toEqual({ active: 0, withoutSds: 0, toRequest: 0, cabinets: 0 })
+    }
+    await expect(listChemicals(caller, { f: `role:${ID}` })).rejects.toThrow(UNKNOWN)
+  })
+  it('a sheet in another language is asked of the database, company by company', () => {
+    expect(chemicalBar(context, 'sheet:MISSING,OTHER_LANGUAGE;cabinet:cab-1', COMPANIES, '2026-12-17' as never)).toEqual({
+      AND: [{ OR: [{ dataSheets: { none: { status: 'CURRENT' } } }, { OR: [{ companyId: ID, dataSheets: { some: { status: 'CURRENT' }, none: { status: 'CURRENT', language: 'it' } } }] }] }, { cabinetCode: { in: ['CAB-1'] } }],
+    })
+    expect(chemicalBar(context, 'sheet:OK;status:ARCHIVED', COMPANIES, '2026-12-17' as never, 'sheet', 'status')).toEqual({ AND: [] })
+  })
+})
+
+describe('N33 — Safety calendar', () => {
+  const caller = as('safety.view')
+  const context = caller.factoryContext as never
+
+  it('the tiles count under the bar, answer every field, and refuse an owner (a person)', async () => {
+    const item = (kind: string, dueOn: string) => ({ key: `${kind}:${dueOn}`, kind, dueOn, siteId: null, done: false }) as unknown as SourceItem
+    useSources([defineCalendarSource({ kind: 'DEADLINE', read: async () => [item('DEADLINE', '2026-12-01'), item('DEADLINE', '2026-12-20'), item('MACHINE_CHECK', '2026-12-02')] })])
+    const now = new Date('2026-12-17T10:00:00Z')
+    expect(await calendarCounts(caller, {}, now)).toMatchObject({ overdue: 2, dueSoon: 1, failed: [] })
+    expect(await calendarCounts(caller, { f: 'kind:DEADLINE;state:DONE' }, now)).toMatchObject({ overdue: 1, dueSoon: 1 })
+    for (const f of everyAsk(SAFETY_CALENDAR_FILTERS)) expect(await calendarCounts(caller, { f }, now), f).toMatchObject({ failed: [] })
+    await expect(calendarCounts(caller, { f: `owner:${ID}` })).rejects.toThrow(UNKNOWN)
+    useSources(undefined)
+  })
+  it('the export and the tiles keep the items of the bar; a tile leaves out the state it sets', () => {
+    const items = [
+      { kind: 'DEADLINE', state: 'OVERDUE' as const, dueOn: '2026-12-01', siteId: ID },
+      { kind: 'MACHINE_CHECK', state: 'DUE_SOON' as const, dueOn: '2026-12-20', siteId: null },
+    ]
+    expect(calendarUnder(context, items, 'state:OVERDUE', '2026-12-17' as never)).toEqual([items[0]])
+    expect(calendarUnder(context, items, 'state:OVERDUE;kind:MACHINE_CHECK', '2026-12-17' as never, 'state')).toEqual([items[1]])
   })
 })

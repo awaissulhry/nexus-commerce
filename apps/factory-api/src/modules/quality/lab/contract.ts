@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
+import { LOT_TEST_VIEWS } from './lots'
 import { CR_VI_STATUSES } from '@nexus/factory-domain/planning/usable'
 import {
   CHECK_CODES,
@@ -169,12 +171,22 @@ export const listLotsContract = defineContract({
     /** N33: any of these suppliers, at any of these sites (ids with commas: Quality › Inspections' bar over the lots on hold). */
     supplierIds: idList.optional(),
     siteIds: idList.optional(),
+    // N33: the filter bar of Tests & substances, and its rows that are no status.
+    f: filterTerm(),
+    view: z.enum(LOT_TEST_VIEWS).optional(),
     q: z.string().trim().max(60).optional(),
+    cursor: id().optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
   }),
   // B-W2b-288 (FU2:03): the Lab cost column of Material tests — the lab prices of the lot's results per currency (none: []); the
   // cost grain only.
-  response: { 200: output({ lots: z.array(lotView.extend({ labCost: money.cost(z.array(output({ currency: z.string(), cents: z.number().int(), results: z.number().int() }))) })) }) },
+  response: { 200: output({ lots: z.array(lotView.extend({ labCost: money.cost(z.array(output({ currency: z.string(), cents: z.number().int(), results: z.number().int() }))) })), nextCursor: id().nullable() }) },
+})
+
+/** N33: the tiles of Tests & substances, counted under its filter bar and its search. */
+export const countLotsContract = defineContract({
+  querystring: input({ f: filterTerm(), q: z.string().trim().max(60).optional() }),
+  response: { 200: output({ onHold: z.number().int(), waiting: z.number().int(), failed: z.number().int(), released: z.number().int() }) },
 })
 
 export const releaseCheckContract = defineContract({

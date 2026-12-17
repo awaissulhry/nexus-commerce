@@ -26,7 +26,6 @@ import {
   type PackPurpose,
   type PackScopeKind,
   type ResidualRisk,
-  type TechnicalFileStatus,
   type TestKind,
   type TestResult,
 } from '@nexus/factory-domain/compliance/techfiles/rules'
@@ -168,9 +167,10 @@ export type EvidenceOption = z.infer<typeof optionSchema>
 const optionsAnswer = z.object({ options: z.array(optionSchema), point: z.enum(ANNEX_III_POINTS).nullable() })
 
 export interface ListQuery {
-  readonly status: TechnicalFileStatus | null
+  /** N33: the filter bar. */
+  readonly f: string
   readonly q: string
-  readonly tile: ListTile | null
+  readonly tile: ListTile | 'ALL'
   /** One style's files (New technical file: the live one a style already has). */
   readonly styleId?: string | null
 }
@@ -178,7 +178,7 @@ export interface ListQuery {
 /** GET /compliance/techfiles: the rows and the tiles (`?tile=` is a saved filter of the API's own). */
 export const listFiles = (api: ApiClient, query: ListQuery, signal?: AbortSignal) =>
   api.get('/compliance/techfiles', {
-    query: { ...(query.status ? { status: query.status } : {}), ...(query.q ? { q: query.q } : {}), ...(query.tile ? { tile: query.tile } : {}), ...(query.styleId ? { styleId: query.styleId } : {}) },
+    query: { ...(query.f ? { f: query.f } : {}), ...(query.q ? { q: query.q } : {}), ...(query.tile !== 'ALL' ? { tile: query.tile } : {}), ...(query.styleId ? { styleId: query.styleId } : {}) },
     schema: listAnswer,
     signal,
   })

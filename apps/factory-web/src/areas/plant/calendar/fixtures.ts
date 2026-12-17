@@ -144,7 +144,7 @@ export const designScreen = defineDesignScreen<CalendarCase>({
       model: base('safety', {}, { view: 'list' }),
       note: 'Due · What · Owner · Evidence · State · Kept on. A training refresher opens Skills (built); a typed deadline, an appointment ending and the RLS notice open here. At phone width (390) the list becomes cards.',
     },
-    { id: 'list-overdue', label: 'Tile "Overdue": the List filtered', model: base('safety', {}, { view: 'list', tile: 'overdue' }), note: 'A tile is a filter of the List (?tile=overdue); the chip clears it.' },
+    { id: 'list-overdue', label: 'Tile "Overdue": the List filtered', model: base('safety', {}, { view: 'list', f: 'state:OVERDUE' }), note: 'A tile is a filter of the List: it shows in the filter bar.' },
     { id: 'selected', label: 'List: rows chosen, Mark done N', model: base('safety', { selected: [`DEADLINE:${DEADLINE_IDS.meeting}`, `DEADLINE:${DEADLINE_IDS.drill}`] }, { view: 'list' }), note: 'Only open deadlines typed here may be chosen (others say why on their box). The drill asks for evidence that is not on file: it stays, said in words.' },
     {
       id: 'bulk-result',

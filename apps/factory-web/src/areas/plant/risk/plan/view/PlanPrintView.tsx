@@ -25,6 +25,8 @@ export interface PlanPrintModel {
   /** money.cost: the cost column. */
   seesCost: boolean
   view: MeasureView
+  /** N33: the plan's filter bar was on: the print says so. */
+  filtered?: boolean
   measures: Measure[] | null
   problem: string | null
 }
@@ -63,7 +65,7 @@ function Print({ model }: { model: PlanPrintModel }) {
       meta={[model.company, model.site ?? t('planPrint.allSites')]}
       printedAt={formatDateTime(model.at, { locale })}
       printedBy={model.person}
-      filters={[{ label: t('measures.viewLabel'), value: t(`view.${model.view}`) }]}
+      filters={[{ label: t('measures.viewLabel'), value: t(`view.${model.view}`) }, ...(model.filtered ? [{ label: t('planPrint.filters'), value: t('planPrint.filtered') }] : [])]}
       printHeld={waiting ? t('common.stillLoading') : null}
       labels={ds.printView}
     >

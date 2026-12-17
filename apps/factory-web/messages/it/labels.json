@@ -17,7 +17,6 @@
     "draftsHint": "In preparazione; si attivano quando ogni controllo è superato",
     "retired": "Ritirate",
     "retiredHint": "Conservate com’erano; nessun nuovo ordine di lavoro le usa",
-    "atLeast": "{count}+",
     "unknown": "Conteggio non riuscito"
   },
   "revisionStatus": {
@@ -43,7 +42,6 @@
     "bulkExport_other": "Esporta {count} etichette",
     "count_one": "{count} etichetta",
     "count_other": "{count} etichette",
-    "countCapped": "{count} etichette (le prime {max})",
     "codeRevision": "{code} r{revision}",
     "shared": "Condivisa",
     "sharedHint": "Usata da più modelli",

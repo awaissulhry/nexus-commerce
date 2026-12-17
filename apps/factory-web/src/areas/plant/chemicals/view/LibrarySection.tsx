@@ -7,12 +7,15 @@ import { LawRef } from '@nexus/ui/components/LawRef/index'
 import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button } from '@nexus/ui/primitives'
 import { SDS_LAW } from '@nexus/factory-domain/safety/chemicals/rules'
+import { DATA_SHEET_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
+import { listFilter, rowChoices } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { siteColumn } from '../../../../shell/scope/scope-context'
 import type { LibraryRow } from '../api'
+import { libraryUnder, LIBRARY_BAR } from '../model'
 import type { ChemicalsPageActions, ChemicalsPageModel } from '../view-model'
-import { PAGE_KEYS, SectionFailed, SectionHead, SectionLoading, useDay, useWords } from './parts'
+import { failedIn, PAGE_KEYS, SectionHead, useDay, useWords } from './parts'
 
 /** The SDS (PDF) tab of a sheet: a new window page (design plant.chemicals/tab:sds "Printable."). */
 export const sdsHref = (prefix: string, chemicalId: string, sheetId: string): string => `${prefix}/plant/chemicals/sds?chemical=${encodeURIComponent(chemicalId)}&sheet=${encodeURIComponent(sheetId)}`
@@ -29,6 +32,19 @@ export function LibrarySection({ model, actions, onHelp }: { model: ChemicalsPag
   const day = useDay()
   const answer = model.library.status === 'ready' ? model.library.value : null
   const canManage = model.can.manage
+  const { address, scope, today } = model
+  const term = LIBRARY_BAR.term(address)
+  const sheets = useMemo(() => (answer ? libraryUnder(answer.sheets, term, today) : null), [answer, term, today])
+  // The library is read whole, so its own rows name the languages and the sites.
+  const bar = listFilter(DATA_SHEET_FILTERS, {
+    term,
+    onTerm: (next) => actions?.onAddress?.(LIBRARY_BAR.change(address, next)),
+    own: {
+      language: rowChoices(answer?.sheets ?? null, (row) => ({ value: row.language, label: t(`lang.${row.language}`) })),
+      site: rowChoices(answer?.sheets ?? null, (row) => ({ value: row.siteId, label: `${row.site.code} · ${row.site.name}` })),
+    },
+    hide: scope.allSites ? [] : ['site'],
+  })
 
   const columns = useMemo<ColDef<LibraryRow>[]>(() => {
     const FileCell = ({ data }: ICellRendererParams<LibraryRow>) =>
@@ -78,27 +94,10 @@ export function LibrarySection({ model, actions, onHelp }: { model: ChemicalsPag
 
   const head = <SectionHead id="fw-ch-sds" title={t('library.title')} note={<LawRef law={SDS_LAW} plain={t('law.sds')} labels={ds.lawRef} />}><span className="fw-ch-muted">{t('library.offline')}</span></SectionHead>
 
-  if (model.library.status === 'error') {
-    return (
-      <>
-        {head}
-        <SectionFailed title={t('library.failed')} problem={model.library.problem} onRetry={actions?.onRetryLibrary} />
-      </>
-    )
-  }
-  if (!answer) {
-    return (
-      <>
-        {head}
-        <SectionLoading rows={4} />
-      </>
-    )
-  }
-
   return (
     <>
       {head}
-      {answer.missing.length > 0 && (
+      {answer && answer.missing.length > 0 && (
         <div className="fw-ch-fieldset" role="group" aria-label={t('library.missingLabel')}>
           <span className="fw-ch-warn">{t('library.missing', { count: answer.missing.length })}</span>
           <ul className="fw-ch-picks">
@@ -117,14 +116,15 @@ export function LibrarySection({ model, actions, onHelp }: { model: ChemicalsPag
         label={t('library.label')}
         title={t('library.title')}
         listKey="plant.chemicals.2"
-        rows={answer.sheets}
+        rows={sheets}
         rowId={(row) => row.id}
         columns={columns}
-        count={t('library.count', { count: answer.sheets.length })}
+        count={sheets ? t('library.count', { count: sheets.length }) : '—'}
+        filter={bar}
         keys={PAGE_KEYS(t)}
         onHelp={onHelp}
         onOpen={(row) => actions?.onAddress?.({ open: row.chemicalId, sheet: row.id })}
-        state={answer.sheets.length === 0 ? <EmptyState icon={<FileText size={22} aria-hidden />} title={t('library.emptyTitle')} description={t('library.empty')} /> : undefined}
+        state={failedIn(model.library, t('library.failed'), actions?.onRetryLibrary) ?? (sheets?.length === 0 && !bar.term ? <EmptyState icon={<FileText size={22} aria-hidden />} title={t('library.emptyTitle')} description={t('library.empty')} /> : undefined)}
         cards={{ fields: { chemical: { role: 'title' }, version: { role: 'subtitle' } } }}
       />
     </>

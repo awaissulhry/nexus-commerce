@@ -1,19 +1,23 @@
 import { SAFETY_VIEW } from '@nexus/factory-domain/safety/organisation/permissions'
-import { addDays } from '@nexus/factory-domain/safety/calendar/rules'
+import { listDays, windowAsked } from '@nexus/factory-domain/safety/calendar/rules'
+import { SAFETY_CALENDAR_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
+import { readTerm } from '@nexus/factory-domain/views/filters/spec'
 import { businessDate, isBusinessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
-import { readCalendar } from '../../../modules/safety/calendar/calendar'
+import { officeOf } from '../../../modules/safety/organisation/access'
+import { calendarUnder, readCalendar } from '../../../modules/safety/calendar/calendar'
 import type { CalendarItemOut } from '../../../modules/safety/calendar/contract'
-import { defineExportSource } from '../source'
+import { barTermWith, defineExportSource } from '../source'
 
 /**
  * Plant › Health & safety › Safety calendar (`/plant/calendar`, the List mode of SCR-267; B-W2b-120; design "⋯ Export
  * calendar"): every EHS deadline of the window as the list shows it, through the calendar's own read (safety.view over its
- * companies and sites; every source of modules/safety/calendar/sources). The address is the list's: `?from=&to=` (default
- * today − 35 days … today + 365, 400 days, and what is still late from before it), `?siteId=`, `?tile=overdue|dueSoon`. Health visits stay counts and INAIL reports counts
+ * companies and sites; every source of modules/safety/calendar/sources). The address is the list's: `?f=` (N33: the
+ * filter bar; an older `?from=&to=` and `?tile=overdue|dueSoon` are read into it), `?siteId=`. Without days of its own: today − 35 days …
+ * today + 365, and what is still late from before it. Health visits stay counts and INAIL reports counts
  * per incident (no person, ever); appointments name their appointee as the organisation register does. No money.
  */
 
-type Query = { readonly from: BusinessDate; readonly to: BusinessDate; readonly siteId?: string; readonly tile?: 'overdue' | 'dueSoon' }
+type Query = { readonly from: BusinessDate; readonly to: BusinessDate; readonly siteId?: string; readonly f?: string }
 
 const fill = (template: string, params: Readonly<Record<string, string | number>>): string => template.replace(/\{(\w+)\}/g, (all, name: string) => (name in params ? String(params[name]) : all))
 
@@ -37,17 +41,20 @@ export const safetyCalendar = defineExportSource<Query, CalendarItemOut>({
     const to = address.get('to') ?? ''
     const siteId = address.get('siteId') ?? ''
     const tile = address.get('tile') ?? ''
+    const f = barTermWith(address, SAFETY_CALENDAR_FILTERS, {
+      state: tile === 'overdue' ? 'OVERDUE' : tile === 'dueSoon' ? 'DUE_SOON' : null,
+      due: { from: isBusinessDate(from) ? from : null, to: isBusinessDate(to) ? to : null },
+    })
+    const due = readTerm(SAFETY_CALENDAR_FILTERS, f ?? '', () => true).asks.get('due')
     return {
-      from: isBusinessDate(from) ? from : addDays(today, -35),
-      to: isBusinessDate(to) ? to : addDays(today, 365),
+      ...windowAsked(due?.kind === 'day' ? due : { from: null, to: null }, listDays(today)),
       ...(/^[0-9a-f-]{36}$/i.test(siteId) ? { siteId } : {}),
-      ...(tile === 'overdue' || tile === 'dueSoon' ? { tile } : {}),
+      ...(f ? { f } : {}),
     }
   },
   async read(caller, query) {
     const answer = await readCalendar(caller, { from: query.from, to: query.to, late: true, ...(query.siteId ? { siteId: query.siteId } : {}) })
-    const wanted = query.tile === 'overdue' ? 'OVERDUE' : query.tile === 'dueSoon' ? 'DUE_SOON' : null
-    return { rows: wanted ? answer.items.filter((item) => item.state === wanted) : answer.items, next: null }
+    return { rows: calendarUnder(officeOf(caller), answer.items, query.f, answer.today), next: null }
   },
   idOf: (row) => row.key,
   columns: {

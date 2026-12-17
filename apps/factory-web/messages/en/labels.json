@@ -17,7 +17,6 @@
     "draftsHint": "Being written; activate when every check passes",
     "retired": "Retired",
     "retiredHint": "Kept as they were; no new work order uses them",
-    "atLeast": "{count}+",
     "unknown": "Could not count"
   },
   "revisionStatus": {
@@ -43,7 +42,6 @@
     "bulkExport_other": "Export {count} labels",
     "count_one": "{count} label",
     "count_other": "{count} labels",
-    "countCapped": "{count} labels (the first {max})",
     "codeRevision": "{code} r{revision}",
     "shared": "Shared",
     "sharedHint": "Named by several styles",

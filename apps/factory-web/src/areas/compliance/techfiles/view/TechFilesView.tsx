@@ -6,9 +6,12 @@ import { Archive, Download, FolderCheck, MoreHorizontal, PackagePlus, Plus } fro
 import { Banner, EmptyState, Field, Menu, MetricStrip, ProgressBar, type Metric, type MenuItemDef } from '@nexus/ui/components'
 import { LawRef } from '@nexus/ui/components/LawRef/index'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Pill, Select, Skeleton } from '@nexus/ui/primitives'
-import { ANNEX_III_LAW, TECHNICAL_FILE_STATUSES, type TechnicalFileStatus } from '@nexus/factory-domain/compliance/techfiles/rules'
+import { Button, Input, Pill, Skeleton } from '@nexus/ui/primitives'
+import { ANNEX_III_LAW } from '@nexus/factory-domain/compliance/techfiles/rules'
+import { TECHNICAL_FILE_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
 import { Combobox, Modal, Textarea, useDsWords, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
+import { ListFilterBar } from '../../../../list-frame/filters/ListFilterBar'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { isListKey } from '../../../../list-frame/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { LiveState } from '../../../quality/_shared/model'
@@ -23,6 +26,7 @@ import {
   reasonProblem,
   recordAddress,
   RETENTION_TONE,
+  TECHFILES_BAR,
   tileOfAddress,
   tilesOf,
   valueOf,
@@ -146,7 +150,7 @@ function Page({ model, actions }: { model: TechFilesModel; actions?: TechFilesAc
   }
 
   const activeTile = tileOfAddress(address)
-  const tileClick = (id: TileId, tile: ListAddress['tile']) => actions?.onAddress?.({ tile: activeTile === id ? null : tile })
+  const tileClick = (id: TileId, tile: ListAddress['tile']) => actions?.onAddress?.(TECHFILES_BAR.view(address, activeTile === id ? 'ALL' : tile))
   const metrics: Metric[] = tilesOf(answer?.tiles ?? null).map((tile): Metric => ({
     label: t(`tile.${tile.id}.label`),
     value: tile.value === null ? model.list.status === 'loading' ? <Skeleton width={40} height={24} /> : '—' : String(tile.value),
@@ -331,18 +335,21 @@ function FilesGrid({ model, actions, onHelp }: { model: TechFilesModel; actions?
   }, [t, day, prefix, model.can.manage, model.online, actions])
 
   const search = <Input size="sm" type="search" value={address.q} placeholder={t('grid.search')} aria-label={t('grid.search')} onChange={(event) => actions?.onAddress?.({ q: event.target.value })} />
-  const filters = (
-    <Select size="sm" value={address.status ?? ''} aria-label={t('grid.filterStatus')} onChange={(event) => actions?.onAddress?.({ status: (event.target.value || null) as TechnicalFileStatus | null })}>
-      <option value="">{t('grid.allStatuses')}</option>
-      {TECHNICAL_FILE_STATUSES.map((status) => (
-        <option key={status} value={status}>
-          {t(`status.${status}`)}
-        </option>
-      ))}
-    </Select>
-  )
+  // N33: one bar above the list, its loading and its failure, so a pick never takes it away.
+  const bar = listFilter(TECHNICAL_FILE_FILTERS, {
+    term: TECHFILES_BAR.term(address),
+    onTerm: (next) => actions?.onAddress?.(TECHFILES_BAR.change(address, next)),
+    words: { status: (value) => t(`status.${value}`), risk: (value) => (value === 'NONE' ? t('cell.noRisk') : t(`assessment.${value}`)) },
+    labels: { risk: t('col.risk') },
+    drawn: true,
+  })
 
-  const head = <SectionHead id="fw-tf-grid" title={t('grid.title')} note={t('grid.note')} />
+  const head = (
+    <>
+      <SectionHead id="fw-tf-grid" title={t('grid.title')} note={t('grid.note')} />
+      <ListFilterBar filter={bar} />
+    </>
+  )
 
   if (model.list.status === 'error') {
     return (
@@ -372,7 +379,7 @@ function FilesGrid({ model, actions, onHelp }: { model: TechFilesModel; actions?
         columns={columns}
         count={t('grid.count', { count: answer.files.length })}
         search={search}
-        tools={filters}
+        filter={bar}
         updates={model.updates > 0 ? { count: model.updates, onShow: () => actions?.onShowUpdates?.() } : null}
         selection={{
           selected,
@@ -407,12 +414,12 @@ function FilesGrid({ model, actions, onHelp }: { model: TechFilesModel; actions?
                 title={t('grid.noneFiltered')}
                 description={t('grid.noneFilteredHint')}
                 action={
-                  <Button size="sm" onClick={() => actions?.onAddress?.({ status: null, q: '', tile: null })}>
+                  <Button size="sm" onClick={() => actions?.onAddress?.({ f: '', q: '', tile: 'ALL' })}>
                     {t('grid.clearFilters')}
                   </Button>
                 }
               />
-            ) : (
+            ) : bar.term ? undefined : (
               <EmptyState
                 icon={<FolderCheck size={22} aria-hidden />}
                 title={t('grid.emptyTitle')}

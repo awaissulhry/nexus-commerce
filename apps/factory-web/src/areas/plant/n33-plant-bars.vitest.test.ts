@@ -10,6 +10,12 @@ import { listJudgements, listVisits } from './health/api'
 import { addressOf as healthAddressOf, addressTerms as healthAddressTerms, DUE_BAR, JUDGEMENTS_BAR, visitQueryOf } from './health/model'
 import { readCounts as readPpeCounts, readGaps, readIssues, readItems, readKits } from './ppe/api'
 import { addressOf as ppeAddressOf, addressText as ppeAddressText, CATALOGUE_BAR, countsUnder, ISSUES_BAR, withAddress as withPpe } from './ppe/model'
+import { listMeasures, listSheets, readCounts as readRiskCounts } from './risk/api'
+import { addressOf as riskAddressOf, addressText as riskAddressText, MEASURES_BAR, planPrintHref, tileActive as riskTileActive, tileChange as riskTileChange } from './risk/model'
+import { listChemicals, readCounts as readChemicalCounts, type LibraryRow } from './chemicals/api'
+import { addressOf as chemicalsAddressOf, addressText as chemicalsAddressText, libraryUnder, REGISTER_BAR as CHEMICALS_BAR, tileActive as chemicalTileActive, tileChange as chemicalTileChange } from './chemicals/model'
+import { readCounts as readSafetyCounts, type Appointment, type CalendarItem } from './calendar/api'
+import { calendarAddressOf, calendarAddressText, itemsUnder, readsEnded, termsUnder, tileActive as safetyTileActive, tileChange as safetyTileChange } from './calendar/model'
 import { readCounts as readIncidentCounts, readIncidents } from './incidents/api'
 import { addressOf as incidentsAddressOf, addressTerms as incidentsAddressTerms, INCIDENTS_BAR, listQueryOf } from './incidents/model'
 import { readCounts, readPlans, readResults } from './preventive/api'
@@ -44,6 +50,12 @@ describe('N33 — every list asks the API with the bar’s term', () => {
     'protection, kits': (api) => readKits(api, null, 'machine:x'),
     'protection, catalogue': (api) => readItems(api, { status: 'all', f: 'machine:x' }),
     'protection, tiles': (api) => readPpeCounts(api, null, { of: 'gaps', f: 'machine:x' }),
+    'improvement plan': (api) => listMeasures(api, { view: 'all', f: 'machine:x' }),
+    'role sheets': (api) => listSheets(api, { f: 'machine:x' }),
+    'risk, tiles': (api) => readRiskCounts(api, null, { f: 'machine:x' }),
+    chemicals: (api) => listChemicals(api, { siteId: null, f: 'machine:x' }),
+    'chemicals, tiles': (api) => readChemicalCounts(api, null, { f: 'machine:x' }),
+    'safety calendar, tiles': (api) => readSafetyCounts(api, null, 'machine:x'),
     'incidents, tiles': (api) => readIncidentCounts(api, null, { f: 'machine:x' }),
   }
   it.each(Object.entries(READS))('%s', async (_, read) => {
@@ -227,5 +239,76 @@ describe('N33 — Protection, four lists on one page', () => {
     expect(countsUnder(at(`show=replace&f=ppe:${M}`))).toEqual({ of: 'gaps', f: `ppe:${M}`, q: '' })
     expect(countsUnder(at('view=issues&signed=voided&f=reason:LOST'))).toEqual({ of: 'issues', f: 'reason:LOST', q: '', employeeId: null })
     expect(countsUnder(at('view=kits'))).toBeNull()
+  })
+})
+
+describe('N33 — Risk: assessments, improvement plan, role sheets', () => {
+  const at = (text: string) => riskAddressOf(new URLSearchParams(text))
+  it('three bars in one address; an older tile shows in its own bar', () => {
+    expect(at('tile=reviews')).toMatchObject({ f: 'review:late,next-30-days', f2: '', f3: '' })
+    expect(riskTileActive('signaturesMissing', at('tile=signatures'))).toBe(true)
+    const address = at(`view=overdue&f=review:late&f2=source:DVR;role:${S}&f3=missing:KIT&q=ta`)
+    expect(at(riskAddressText(address).slice(1))).toEqual(address)
+  })
+  it('a tile of the plan sets its view and takes the due day out; a closed state looks in every measure', () => {
+    expect(riskTileChange('measuresOverdue', at('f2=due:this-week;source:DVR'))).toEqual({ view: 'overdue', f2: 'source:DVR' })
+    expect(riskTileChange('measuresOverdue', at('view=overdue&f2=source:DVR'))).toEqual({ view: 'open', f2: 'source:DVR' })
+    expect(MEASURES_BAR.change(at('view=overdue'), 'status:DONE')).toEqual({ view: 'all', f2: 'status:DONE' })
+    expect(MEASURES_BAR.change(at(''), 'status:CANCELLED')).toEqual({ view: 'cancelled', f2: '' })
+    expect(MEASURES_BAR.change(at('view=mine'), 'source:DVR')).toEqual({ f2: 'source:DVR' })
+  })
+  it('the printed plan is the plan on screen', () => {
+    expect(planPrintHref('/w/x', { assessments: [M], view: 'all', f: 'source:DVR' })).toBe(`/w/x/plant/risk/plan?assessment=${M}&view=all&f=source%3ADVR`)
+  })
+})
+
+describe('N33 — Chemicals and their data sheets', () => {
+  const at = (text: string) => chemicalsAddressOf(new URLSearchParams(text))
+  it('older tiles, uses and cabinets of a link show in the bar; two bars in one address', () => {
+    expect(at('tile=toRequest&use=GLUE&cabinet=CAB-1')).toMatchObject({ f: 'sheet:OTHER_LANGUAGE;use:GLUE;cabinet:CAB-1' })
+    const address = at(`status=all&f=hazard:GHS02&f2=language:it&q=col`)
+    expect(at(chemicalsAddressText(address).slice(1))).toEqual(address)
+  })
+  it('a tile shows the products in use with that state, beside the rest of the bar; pressed again, off', () => {
+    expect(chemicalTileChange('withoutSds', at('status=all&f=status:ACTIVE;use:GLUE'))).toEqual({ status: 'ACTIVE', f: 'use:GLUE;sheet:MISSING' })
+    expect(chemicalTileActive('withoutSds', at('f=use:GLUE;sheet:MISSING'))).toBe(true)
+    expect(chemicalTileActive('withoutSds', at('status=all&f=sheet:MISSING'))).toBe(false)
+    expect(chemicalTileChange('withoutSds', at('f=use:GLUE;sheet:MISSING'))).toEqual({ status: 'ACTIVE', f: 'use:GLUE' })
+    expect(chemicalTileChange('active', at('f=use:GLUE;sheet:OK'))).toEqual({ status: 'ACTIVE', f: 'use:GLUE' })
+    expect(CHEMICALS_BAR.change(at(''), 'status:ARCHIVED')).toEqual({ status: 'ARCHIVED', f: '' })
+  })
+  it('the library is filtered by language, revision day and site', () => {
+    const row = (over: Partial<LibraryRow>) => ({ language: 'it', revisedOn: '2026-10-01', siteId: S, ...over }) as LibraryRow
+    const rows = [row({}), row({ language: 'en' }), row({ revisedOn: '2020-01-01' }), row({ siteId: S2 })]
+    expect(libraryUnder(rows, `language:it;revised>=2026-01-01;site:${S}`, '2026-12-17')).toEqual([rows[0]])
+    expect(libraryUnder(rows, '', '2026-12-17')).toHaveLength(4)
+  })
+})
+
+describe('N33 — Safety calendar and organisation', () => {
+  const at = (text: string) => calendarAddressOf(new URLSearchParams(text))
+  it('older tiles and days show in the bar; two bars in one address', () => {
+    expect(at('tile=dueSoon&from=2026-12-01&to=2026-12-31')).toMatchObject({ view: 'list', f: 'state:DUE_SOON;due>=2026-12-01;due<=2026-12-31' })
+    const address = at(`view=list&f=kind:MACHINE_CHECK&f2=role:RSPP&ended=1`)
+    expect(at(calendarAddressText(address).slice(1))).toEqual(address)
+  })
+  it('a tile shows its state in the List, beside the rest of the bar; pressed again, off', () => {
+    expect(safetyTileChange('overdue', at('f=kind:DEADLINE;state:DONE'))).toEqual({ view: 'list', f: 'kind:DEADLINE;state:OVERDUE' })
+    expect(safetyTileActive('overdue', at('f=state:OVERDUE'))).toBe(true)
+    expect(safetyTileActive('roles', at('f=state:OVERDUE'))).toBe(false)
+    expect(safetyTileChange('overdue', at('f=state:OVERDUE'))).toEqual({ view: 'list', f: '' })
+  })
+  it('late is before today and still to do: not done, not a day to confirm', () => {
+    const item = (over: Partial<CalendarItem>) => ({ kind: 'DEADLINE', state: 'OVERDUE', dueOn: '2026-12-01', siteId: S, ...over }) as CalendarItem
+    const items = [item({}), item({ state: 'DONE' }), item({ state: 'TO_CONFIRM' }), item({ siteId: null }), item({ kind: 'HEALTH_VISIT' })]
+    expect(itemsUnder(items, 'due:late', '2026-12-17')).toEqual([items[0], items[3], items[4]])
+    expect(itemsUnder(items, `due:late;kind:DEADLINE;site:${S}`, '2026-12-17')).toEqual([items[0]])
+  })
+  it('the organisation: ended terms are read when the bar asks for them', () => {
+    expect(['', 'role:RSPP', 'until:next-30-days', 'status:ENDED', 'until<=2025-12-31'].map((f2) => readsEnded({ ended: false, f2 }))).toEqual([false, false, false, true, true])
+    const term = (over: Partial<Appointment>) => ({ role: 'RSPP', inForce: true, ended: false, untilDate: null, siteId: S, ...over }) as Appointment
+    const terms = [term({}), term({ ended: true, inForce: false, untilDate: '2025-06-30' }), term({ inForce: false, untilDate: '2026-12-31' })]
+    expect(termsUnder(terms, 'status:LATER', '2026-12-17')).toEqual([terms[2]])
+    expect(termsUnder(terms, 'role:RSPP;until:none', '2026-12-17')).toEqual([terms[0]])
   })
 })

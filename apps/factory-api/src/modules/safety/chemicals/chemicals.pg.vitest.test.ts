@@ -180,6 +180,11 @@ describe('the data sheet library (QHS-278; REACH art. 35)', () => {
     expect(one.superseded).toBeNull()
     expect(one.chemical).toMatchObject({ sheetState: 'OTHER_LANGUAGE' })
     expect(await ok('officer', 'GET', `/safety/chemicals/counts?siteId=${T.siteA1}`)).toMatchObject({ withoutSds: 0, toRequest: 1 })
+    // N33: the filter bar asks the same of the database as the row says (`sheetState`), and the revision day.
+    const found = async (f: string) => (await ok('officer', 'GET', `/safety/chemicals?siteId=${T.siteA1}&f=${encodeURIComponent(f)}`)).chemicals.map((row: Json) => row.id)
+    expect(await found('sheet:OTHER_LANGUAGE')).toEqual([primer.id])
+    expect(await found('sheet:OK,MISSING')).not.toContain(primer.id)
+    expect(await found(`revised<=${addDays(today, -300)}`)).toContain(primer.id)
     // The same file twice, an older revision, the same version: refused in words.
     expect(await no('officer', 'POST', `/safety/chemicals/${primer.id}/data-sheets`, { fileId: first.fileId, versionLabel: '1.1', revisedOn: today, language: 'en' }, 409)).toEqual(['refusal/FILE_NOT_READY', 'body/fileId'])
     const second = await upload('officer', primer.id, 'v2')

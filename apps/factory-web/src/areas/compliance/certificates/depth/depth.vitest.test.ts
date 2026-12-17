@@ -151,7 +151,7 @@ describe('the Notified bodies directory (PRD-286)', () => {
 
 describe('the register’s W2b saved views (design ce-grid)', () => {
   it('lists garments, protectors, gloves, the 90-day horizon and the brand-held certificates', () => {
-    const numbers = (view: Parameters<typeof inView>[1]) => filterRows(CERTIFICATES, { view, kind: 'all', q: '' }).map((row) => row.number)
+    const numbers = (view: Parameters<typeof inView>[1]) => filterRows(CERTIFICATES, { view, f: '', q: '' }).map((row) => row.number)
     expect(numbers('garment')).toEqual(['CERT-DEMO-0001', 'CERT-DEMO-0002', 'CERT-DEMO-0004', 'CERT-DEMO-0005', 'CERT-DEMO-0008'])
     expect(numbers('protectors')).toEqual(['CERT-DEMO-0003', 'CERT-DEMO-0007'])
     expect(numbers('gloves')).toEqual(['CERT-DEMO-0006'])

@@ -72,8 +72,6 @@
     "search": "Search number, body, model",
     "rows": "Rows: {view}",
     "rowsHeading": "Saved views",
-    "kindFilter": "Kind of certificate",
-    "allKinds": "Every kind",
     "activeFilters": "Active filters",
     "removeFilter": "Remove the filter {name}",
     "clearAll": "Clear all",
@@ -84,7 +82,6 @@
     "exportNothing": "Nothing to export in this view",
     "bulkExport_one": "Export {count} (CSV)",
     "bulkExport_other": "Export {count} (CSV)",
-    "moreCapped": "Show more",
     "failedTitle": "The register could not be read",
     "noMatch": "No certificate matches these filters",
     "empty": {
@@ -155,7 +152,6 @@
     "drafts": "They cover nothing until registered"
   },
   "held": {
-    "registerMax": "The register shows the first {max} certificates: narrow it with a view or a search.",
     "manage": "Your role does not change certificates.",
     "upload": "Your role does not upload files.",
     "busy": "Working…",

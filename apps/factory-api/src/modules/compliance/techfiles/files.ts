@@ -20,10 +20,12 @@ import { ConflictError, DomainError, NotFoundError, ValidationError } from '@nex
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { TECHNICAL_FILE_FILTERS, technicalFileTest } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
 import { runCommand, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { readsThroughModule } from '../../../platform/files/owned'
 import { retainFilesInCommand } from '../../../platform/files/files'
+import { asksOf } from '../../../platform/list-filters/where'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { assertMay, dateOfDay, dayOf, guarded, mayOn, namesFor, officeOf, settings, techfilesClock, todayOf, type Reader } from './common'
 import { batchesOf, productionSummary } from './production'
@@ -166,14 +168,19 @@ export interface ListQuery {
   readonly q?: string | undefined
   readonly styleId?: string | undefined
   readonly tile?: ListTile | undefined
+  /** N33: the filter bar (TECHNICAL_FILE_FILTERS). */
+  readonly f?: string | undefined
 }
 
-/** GET /compliance/techfiles: the grid's rows and the five tiles (saved filters). */
+/** GET /compliance/techfiles: the grid's rows and the five tiles (saved filters), counted under the search and the bar, but for its status: each tile picks its own rows. */
 export async function listFiles(request: FastifyRequest, query: ListQuery) {
   const actor = actorOf(officeOf(request))
   const now = techfilesClock().now()
   const today = todayOf(now)
   const yearStart = `${today.slice(0, 4)}-01-01`
+  const asks = asksOf(actor, TECHNICAL_FILE_FILTERS, query.f)
+  const inTiles = technicalFileTest(new Map([...asks].filter(([key]) => key !== 'status')))
+  const inList = technicalFileTest(asks)
   return request.withClient(async (db) => {
     const where: Prisma.TechnicalFileWhereInput[] = [fileReach(actor)]
     if (query.status) where.push({ status: query.status })
@@ -187,7 +194,9 @@ export async function listFiles(request: FastifyRequest, query: ListQuery) {
         return file.number.toLowerCase().includes(q) || (style !== undefined && (style.code.toLowerCase().includes(q) || style.name.toLowerCase().includes(q)))
       })
     }
-    let rows = files.map((file) => summaryOf(file, gathered, actor, today))
+    let rows = files.map((file) => summaryOf(file, gathered, actor, today)).filter(inTiles)
+    const shown = new Set(rows.map((row) => row.id))
+    files = files.filter((file) => shown.has(file.id))
 
     // The tiles' facts beyond the rows: the packs, the recorded tests' keeping and the files on legal hold.
     const fileIds = files.map((file) => file.id)
@@ -199,7 +208,7 @@ export async function listFiles(request: FastifyRequest, query: ListQuery) {
     )
     const styleIds = [...new Set(files.map((file) => file.styleId))]
     const recordedTests = await db.productionControlTest.findMany({ where: { styleId: { in: styleIds }, result: { not: null } }, select: { id: true, styleId: true, retainUntil: true, labReportFileId: true } })
-    const itemFiles = [...gathered.items.values()].flat().map((item) => item.fileId).filter((value): value is string => value !== null)
+    const itemFiles = [...gathered.items].filter(([fileId]) => shown.has(fileId)).flatMap(([, items]) => items).map((item) => item.fileId).filter((value): value is string => value !== null)
     const held = await db.storedFile.count({ where: { id: { in: [...new Set([...packFiles, ...itemFiles, ...recordedTests.map((test) => test.labReportFileId).filter((value): value is string => value !== null)])] }, legalHold: true } })
     const ending = (day: Date | null) => retentionState(dayOf(day), today) === 'ENDS_WITHIN_YEAR'
     const endingStyles = new Set([...files.filter((file) => ending(file.retainUntil)).map((file) => file.styleId), ...recordedTests.filter((test) => ending(test.retainUntil)).map((test) => test.styleId)])
@@ -221,7 +230,7 @@ export async function listFiles(request: FastifyRequest, query: ListQuery) {
     if (query.tile === 'RETENTION_ENDING') rows = rows.filter((row) => endingStyles.has(row.style.id) || endingFiles.has(row.id))
     if (query.tile === 'AUTHORITY_PACKS') rows = rows.filter((row) => [...sentThisYear].some((pack) => pack.technicalFileId === row.id))
     const mayCreate = holds(actor, TECHFILES_MANAGE)
-    return { files: rows, tiles, mayCreate, asOf: toUtcIso(now) }
+    return { files: rows.filter(inList), tiles, mayCreate, asOf: toUtcIso(now) }
   })
 }
 

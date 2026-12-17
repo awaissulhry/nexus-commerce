@@ -7,7 +7,7 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { useCoalesced, useLive } from '../_shared/hooks'
 import { listAssessments, listMeasures, listSheets, readCounts, readMeasure, type AssessmentsAnswer, type CountsAnswer, type Measure, type MeasuresAnswer, type SheetsAnswer } from './api'
-import { addressOf, addressText, isRiskChange, readProblemOf, recordHref, riskCan, todayInRome, withAddress, type RiskAddress } from './model'
+import { addressOf, addressText, isRiskChange, MEASURES_BAR, readProblemOf, recordHref, riskCan, todayInRome, withAddress, type RiskAddress } from './model'
 import { useMeasureDesk } from './use-measures'
 import { useSheetDesk } from './use-sheet'
 import { useVersionDesk } from './use-version'
@@ -19,7 +19,7 @@ type Section = 'counts' | 'assessments' | 'measures' | 'sheets'
 /**
  * `/w/<company>/plant/risk` (SCR-209; B-W2b-144; design plant.risk): four reads — the tiles (GET /safety/risk/counts), the
  * assessments (GET /safety/risk/assessments), the improvement plan (GET /safety/risk/measures, the address's view) and the
- * role sheets (GET /safety/rolesheets, `?q=`) — each loading and failing on its own, all with the top bar's site. Every
+ * role sheets (GET /safety/rolesheets, `?q=`), each with its own filter bar (N33: `?f=`, `?f2=`, `?f3=`) — each loading and failing on its own, all with the top bar's site. Every
  * dialog lives in the address (`model.ts` addressOf): Add measure (`?new=measure`), New DVR version (`?new=version`), Add
  * role (`?new=role`), a role sheet's window (`?sheet=<id>&do=edit`); `?measure=<id>` (a measure's own address) goes to its
  * assessment's plan tab. Live: the five risk and role sheet events read the parts they move again (coalesced).
@@ -60,7 +60,11 @@ export function RiskPage() {
     )
   }, [])
 
-  const readCountsNow = useCallback(() => (can.view ? settle('counts', setCounts, readCounts(api, siteId)) : Promise.resolve()), [api, can.view, settle, siteId])
+  const { view, q, f } = address
+  // The plan's tiles set its view: they count under its bar without the status and the due day (the API leaves those out).
+  const f2 = MEASURES_BAR.term(address)
+  const { f3 } = address
+  const readCountsNow = useCallback(() => (can.view ? settle('counts', setCounts, readCounts(api, siteId, { f, f2, f3, q })) : Promise.resolve()), [api, can.view, settle, siteId, f, f2, f3, q])
   const readAssessmentsNow = useCallback(
     () =>
       can.view
@@ -71,13 +75,12 @@ export function RiskPage() {
         : Promise.resolve(),
     [api, can.view, settle, siteId],
   )
-  const view = address.view
-  const readMeasuresNow = useCallback(() => (can.view ? settle('measures', setMeasures, listMeasures(api, { siteId, view })) : Promise.resolve()), [api, can.view, settle, siteId, view])
-  const q = address.q
-  const readSheetsNow = useCallback(() => (can.view ? settle('sheets', setSheets, listSheets(api, { siteId, q })) : Promise.resolve()), [api, can.view, settle, siteId, q])
+  const readMeasuresNow = useCallback(() => (can.view ? settle('measures', setMeasures, listMeasures(api, { siteId, view, f: address.f2 })) : Promise.resolve()), [api, can.view, settle, siteId, view, address.f2])
+  const readSheetsNow = useCallback(() => (can.view ? settle('sheets', setSheets, listSheets(api, { siteId, q, f: f3 })) : Promise.resolve()), [api, can.view, settle, siteId, q, f3])
 
   useEffect(() => {
-    setCounts({ status: 'loading' })
+    // The figures stay while they are counted again under another filter.
+    setCounts((current) => (current.status === 'ready' ? current : { status: 'loading' }))
     void readCountsNow()
   }, [readCountsNow])
   useEffect(() => {

@@ -21,7 +21,7 @@ import { actorOf, type RequestContext } from '../../../core/context'
 import { ApiError } from '../../../core/errors'
 import { serverClock, type Clock } from '../../../core/time'
 import { retainFilesInCommand } from '../../../platform/files/files'
-import type { CertificateDetail, CertificateView, CoverageView } from './contract'
+import type { CertificateDetail, CertificateView, CoverageView, ListedCertificate } from './contract'
 import { bodyNumberKept, inWords } from '../certificates-depth/guarded'
 
 /**
@@ -237,8 +237,11 @@ export interface ListQuery {
   readonly itemId?: string | undefined
 }
 
-/** SCR-050: the certificates the caller may view, by last valid day; "expiring soon" = VALID and ending within N days. */
-export async function listCertificates(caller: CommandCaller, query: ListQuery): Promise<{ certificates: CertificateView[]; today: BusinessDate }> {
+/**
+ * SCR-050: the certificates the caller may view, by last valid day; "expiring soon" = VALID and ending within N days. The WHOLE register
+ * (N33: the page counts, searches and filters what it read, so nothing may be cut before), each with what it covers.
+ */
+export async function listCertificates(caller: CommandCaller, query: ListQuery): Promise<{ certificates: ListedCertificate[]; today: BusinessDate }> {
   const context = officeOf(caller)
   const today = todayOf()
   const covering = query.styleId || query.itemId ? { coverage: { some: { status: 'ACTIVE' as const, ...(query.styleId ? { styleId: query.styleId } : {}), ...(query.itemId ? { itemId: query.itemId } : {}) } } } : {}
@@ -253,12 +256,15 @@ export async function listCertificates(caller: CommandCaller, query: ListQuery):
   const rows = await caller.withClient((client) =>
     client.certificate.findMany({
       where,
-      select: { ...CERTIFICATE_SELECT, _count: { select: { coverage: { where: { status: 'ACTIVE' } } } } },
+      select: { ...CERTIFICATE_SELECT, coverage: { where: { status: 'ACTIVE' }, select: { style: { select: { id: true, code: true, name: true } }, item: { select: { id: true, code: true, name: true } } } } },
       orderBy: [{ validTo: 'asc' }, { number: 'asc' }, { id: 'asc' }],
-      take: 500,
     }),
   )
-  return { certificates: rows.map(({ _count, ...row }) => certificateView(row, _count.coverage, today)), today }
+  const refs = (found: readonly ({ readonly id: string; readonly code: string; readonly name: string } | null)[]) => [...new Map(found.flatMap((ref) => (ref ? [[ref.id, ref] as const] : []))).values()]
+  return {
+    certificates: rows.map(({ coverage, ...row }) => ({ ...certificateView(row, coverage.length, today), covered: { styles: refs(coverage.map((entry) => entry.style)), items: refs(coverage.map((entry) => entry.item)) } })),
+    today,
+  }
 }
 
 export interface CertificateInput {

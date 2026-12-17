@@ -2,7 +2,10 @@ import { DIE_CONDITIONS } from '../../../plant/machines/dies'
 import { JOB_STATUSES, JOB_TYPES, MACHINE_STATUSES, PRIORITIES, REQUEST_STATUSES } from '../../../plant/rules'
 import { CHECK_OUTCOMES } from '../../../plant/statutory/rules'
 import { JUDGEMENT_STATES, VISIT_STATUSES, VISIT_TYPES } from '../../../safety/health/rules'
+import { ITEM_STATES, KNOWN_CALENDAR_KINDS } from '../../../safety/calendar/rules'
+import { CHEMICAL_STATUSES, CHEMICAL_USES, GHS_PICTOGRAMS } from '../../../safety/chemicals/rules'
 import { INCIDENT_KINDS, INCIDENT_SEVERITIES, INCIDENT_STATUSES } from '../../../safety/incidents/rules'
+import { SAFETY_ROLES } from '../../../safety/organisation/rules'
 import { PPE_CATEGORIES, PPE_ISSUE_REASONS, RECEIPT_STATES } from '../../../safety/ppe/rules'
 import { DEADLINE, DEADLINE_ALWAYS, listFilters, PAST } from '../spec'
 
@@ -183,6 +186,91 @@ export const PPE_ITEM_FILTERS = listFilters({
     { key: 'category', kind: 'choice', values: PPE_CATEGORIES },
     { key: 'supplier', kind: 'choice' },
     { key: 'inKit', kind: 'choice', values: YES_NO },
+  ],
+})
+
+/** Risk assessments (DVR), one per site or production unit. A row can be in force AND have a newer version waiting; NONE = nothing signed yet. Late = the review's day is past. */
+export const RISK_ASSESSMENT_FILTERS = listFilters({
+  list: 'plant.risk.assessments',
+  fields: [
+    { key: 'state', kind: 'choice', values: ['IN_FORCE', 'AWAITING_SIGNATURES', 'NONE'] },
+    { key: 'review', kind: 'day', words: DEADLINE },
+    { key: 'site', kind: 'choice' },
+  ],
+})
+
+/**
+ * Improvement plan. The states and the sources are written out: safety/risk/rules reaches node:crypto, which no browser takes (a test
+ * holds them equal). Late = due before today and still planned or in progress. Its owner is a person: no field ("Mine" stays).
+ */
+export const RISK_MEASURE_FILTERS = listFilters({
+  list: 'plant.risk.measures',
+  fields: [
+    { key: 'status', kind: 'choice', values: ['PLANNED', 'IN_PROGRESS', 'DONE', 'VERIFIED', 'CANCELLED'] },
+    { key: 'source', kind: 'choice', values: ['DVR', 'INCIDENT', 'INSPECTION', 'MEETING', 'OTHER'] },
+    { key: 'role', kind: 'choice' },
+    { key: 'due', kind: 'day', words: DEADLINE },
+    { key: 'site', kind: 'choice' },
+  ],
+})
+
+/** Role sheets. `missing` = what a sheet does not have yet: a protection kit, a training set. */
+export const ROLE_SHEET_FILTERS = listFilters({
+  list: 'plant.risk.roles',
+  fields: [
+    { key: 'missing', kind: 'choice', values: ['KIT', 'TRAINING'] },
+    { key: 'changed', kind: 'day', words: PAST },
+    { key: 'site', kind: 'choice' },
+  ],
+})
+
+/**
+ * The chemical register. `hazard` = the pictograms on the product; `sheet` = its current safety data sheets (none, none in the company's
+ * language, on file); `revised` = the day a current sheet was revised (no sheet has an expiry day here: the law names none).
+ */
+export const CHEMICAL_FILTERS = listFilters({
+  list: 'plant.chemicals',
+  fields: [
+    { key: 'status', kind: 'choice', values: CHEMICAL_STATUSES },
+    { key: 'use', kind: 'choice', values: CHEMICAL_USES },
+    { key: 'hazard', kind: 'choice', values: GHS_PICTOGRAMS },
+    { key: 'sheet', kind: 'choice', values: ['MISSING', 'OTHER_LANGUAGE', 'OK'] },
+    { key: 'revised', kind: 'day', words: PAST },
+    { key: 'cabinet', kind: 'choice', codes: true },
+    { key: 'place', kind: 'choice', codes: true },
+    { key: 'site', kind: 'choice' },
+  ],
+})
+
+/** The library of the current safety data sheets, one row per product and language. */
+export const DATA_SHEET_FILTERS = listFilters({
+  list: 'plant.chemicals.sds',
+  fields: [
+    { key: 'language', kind: 'choice', codes: true },
+    { key: 'revised', kind: 'day', words: PAST },
+    { key: 'site', kind: 'choice' },
+  ],
+})
+
+/** The safety calendar, its month and its list. Late = before today and still to do. A deadline of the whole company has no site. No owner: that is a person. */
+export const SAFETY_CALENDAR_FILTERS = listFilters({
+  list: 'plant.calendar',
+  fields: [
+    { key: 'kind', kind: 'choice', values: KNOWN_CALENDAR_KINDS },
+    { key: 'state', kind: 'choice', values: ITEM_STATES },
+    { key: 'due', kind: 'day', words: DEADLINE_ALWAYS },
+    { key: 'site', kind: 'choice' },
+  ],
+})
+
+/** The safety organisation: who holds each role. `until` = the last day of the term, none = open-ended. */
+export const SAFETY_ORGANISATION_FILTERS = listFilters({
+  list: 'plant.calendar.organisation',
+  fields: [
+    { key: 'role', kind: 'choice', values: SAFETY_ROLES },
+    { key: 'status', kind: 'choice', values: ['IN_FORCE', 'LATER', 'ENDED'] },
+    { key: 'until', kind: 'day', words: ['today', 'this-week', 'next-week', 'next-30-days', 'none'] },
+    { key: 'site', kind: 'choice' },
   ],
 })
 

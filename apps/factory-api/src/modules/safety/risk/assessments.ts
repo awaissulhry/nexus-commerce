@@ -22,9 +22,14 @@ import {
   type MeasureStatus,
   type RiskRefusal,
 } from '@nexus/factory-domain/safety/risk/rules'
+import { RISK_ASSESSMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
+import { rowTest } from '@nexus/factory-domain/views/filters/spec'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { asksOf } from '../../../platform/list-filters/where'
 import { actorIdOf, assertMayAt, assertMayWriteAt, assertVersion, dateOf, dayOf, dayOrNull, mayAt, officeOf, refuse, siteScope, todayOf } from '../organisation/access'
+import { sheetWhere } from '../rolesheets/sheets'
+import { measureBar } from './measures'
 import { ASSESSMENT_SELECT, assessmentViews, organisationOf, readAssessment, romeDay, VERSION_SELECT, versionViews, type AssessmentRow } from './store'
 
 /**
@@ -72,29 +77,45 @@ export async function listAssessments(caller: CommandCaller, query: { readonly c
   })
 }
 
-/** GET /safety/risk/counts: what the assessment still owes (the tiles). No money. */
-export async function riskCounts(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly siteId?: string | undefined }, now: Date = new Date()) {
+/** GET /safety/risk/counts: what the assessment still owes (the tiles). No money. N33: each tile counts under the bar of its own list, without the field it sets. */
+export async function riskCounts(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly siteId?: string | undefined; readonly f?: string | undefined; readonly f2?: string | undefined; readonly f3?: string | undefined; readonly q?: string | undefined }, now: Date = new Date()) {
   const context = officeOf(caller)
   const today = todayOf(now)
   const soon = addDays(today, 30)
+  const asks = asksOf(actorOf(context), RISK_ASSESSMENT_FILTERS, query.f)
+  interface Row {
+    readonly siteId: string
+    readonly nextReviewOn: Date | null
+    readonly versions: readonly { readonly status: string }[]
+  }
+  const passes = (without: string) =>
+    rowTest<typeof RISK_ASSESSMENT_FILTERS, Row>(RISK_ASSESSMENT_FILTERS, new Map([...asks].filter(([key]) => key !== without)), {
+      state: (row) => [row.versions.some((version) => version.status === 'SIGNED') ? 'IN_FORCE' : 'NONE', row.versions.some((version) => version.status === 'AWAITING_SIGNATURES') ? 'AWAITING_SIGNATURES' : null],
+      review: (row) => dayOrNull(row.nextReviewOn),
+      site: (row) => row.siteId,
+    }, today)
+  const forReview = passes('review')
+  const forSignatures = passes('state')
+  const ofMeasures = measureBar(context, query.f2, today, 'status', 'due')
+  const ofSheets = sheetWhere(context, { f: query.f3, q: query.q }, today, 'missing')
   return caller.withClient(async (client) => {
     const reach = siteScope(context, SAFETY_VIEW)
-    const open = await client.riskMeasure.findMany({ where: { AND: [reach, asked(query), { status: { in: [...OPEN_MEASURE_STATUSES] } }] }, select: { dueOn: true } })
+    const open = await client.riskMeasure.findMany({ where: { AND: [reach, asked(query), { status: { in: [...OPEN_MEASURE_STATUSES] } }, ofMeasures] }, select: { dueOn: true } })
     const assessments = await client.riskAssessment.findMany({
       where: { AND: [reach, asked(query), { status: 'ACTIVE' }] },
-      select: { id: true, nextReviewOn: true, versions: { where: { status: 'SIGNED' }, select: { id: true }, take: 1 } },
+      select: { id: true, siteId: true, nextReviewOn: true, versions: { where: { status: { in: ['SIGNED', 'AWAITING_SIGNATURES'] } }, select: { status: true } } },
     })
-    const sheets = await client.roleSheet.findMany({ where: { AND: [reach, asked(query), { status: 'ACTIVE' }] }, select: { kitLines: { select: { id: true }, take: 1 }, requirements: { select: { id: true }, take: 1 } } })
-    const waiting = await client.riskAssessmentVersion.findMany({ where: { AND: [reach, asked(query), { status: 'AWAITING_SIGNATURES' }] }, select: { signersRequired: true, signatures: { select: { role: true, signedOn: true } } } })
+    const sheets = await client.roleSheet.findMany({ where: { AND: [reach, asked(query), { status: 'ACTIVE' }, ofSheets] }, select: { kitLines: { select: { id: true }, take: 1 }, requirements: { select: { id: true }, take: 1 } } })
+    const waiting = await client.riskAssessmentVersion.findMany({ where: { AND: [reach, asked(query), { status: 'AWAITING_SIGNATURES' }, asks.size > 0 ? { assessmentId: { in: assessments.filter(forSignatures).map((row) => row.id) } } : {}] }, select: { signersRequired: true, signatures: { select: { role: true, signedOn: true } } } })
     const due = open.map((measure) => dayOrNull(measure.dueOn)).filter((day): day is BusinessDate => day !== null)
     return {
       measuresOverdue: due.filter((day) => day < today).length,
       measuresDueSoon: due.filter((day) => day >= today && day <= soon).length,
-      reviewsDue: assessments.filter((row) => row.nextReviewOn !== null && dayOf(row.nextReviewOn) <= soon).length,
+      reviewsDue: assessments.filter((row) => forReview(row) && row.nextReviewOn !== null && dayOf(row.nextReviewOn) <= soon).length,
       rolesWithoutKitOrTraining: sheets.filter((sheet) => sheet.kitLines.length === 0 || sheet.requirements.length === 0).length,
       signaturesMissing: waiting.reduce((total, version) => total + completion(version.signersRequired as DvrSignerRole[], version.signatures.map((signature) => ({ role: signature.role as DvrSignerRole, signedOn: dayOf(signature.signedOn) }))).missing.length, 0),
       assessments: assessments.length,
-      withoutVersion: assessments.filter((row) => row.versions.length === 0).length,
+      withoutVersion: assessments.filter((row) => !row.versions.some((version) => version.status === 'SIGNED')).length,
       today,
     }
   })

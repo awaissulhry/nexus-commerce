@@ -40,6 +40,7 @@ import {
   filingHeld,
   itemSelectHeld,
   itemWords,
+  itemsUnder,
   listRows,
   listWindow,
   missingPlaces,
@@ -70,24 +71,26 @@ const item = (key: string): CalendarItem => ITEMS.find((entry) => entry.key.star
 describe('safety calendar: the address', () => {
   it('round-trips every term; a tile means the List; a role and a site only for a new appointment', () => {
     const address = calendarAddressOf(new URLSearchParams('view=list&month=2026-11&day=2026-11-03&from=2026-10-01&to=2026-12-31&ended=1&open=DEADLINE:d1&new=1&filing=n1'))
-    expect(address).toMatchObject({ view: 'list', month: '2026-11', day: '2026-11-03', from: '2026-10-01', to: '2026-12-31', ended: true, open: 'DEADLINE:d1', newDeadline: true, filing: 'n1' })
+    expect(address).toMatchObject({ view: 'list', month: '2026-11', day: '2026-11-03', f: 'due>=2026-10-01;due<=2026-12-31', f2: '', ended: true, open: 'DEADLINE:d1', newDeadline: true, filing: 'n1' })
     expect(calendarAddressOf(new URLSearchParams(calendarAddressText(address).slice(1)))).toEqual(address)
-    expect(calendarAddressOf(new URLSearchParams('tile=overdue'))).toMatchObject({ view: 'list', tile: 'overdue' })
-    expect(calendarAddressText(calendarAddressOf(new URLSearchParams('tile=dueSoon&view=list')))).toBe('?tile=dueSoon')
+    expect(calendarAddressOf(new URLSearchParams('tile=overdue'))).toMatchObject({ view: 'list', f: 'state:OVERDUE' })
+    expect(calendarAddressText(calendarAddressOf(new URLSearchParams('tile=dueSoon&view=list')))).toBe('?view=list&f=state%3ADUE_SOON')
     expect(calendarAddressOf(new URLSearchParams('appoint=new&role=RLS&at=s1'))).toMatchObject({ appoint: 'new', role: 'RLS', at: 's1' })
     expect(calendarAddressOf(new URLSearchParams('appoint=a1&role=RLS&at=s1'))).toMatchObject({ appoint: 'a1', role: null, at: null })
-    expect(calendarAddressOf(new URLSearchParams('month=2026-13&day=2026-02-30&tile=nope&role=NOPE&appoint=new'))).toMatchObject({ view: 'month', month: null, day: null, tile: null, role: null })
+    expect(calendarAddressOf(new URLSearchParams('month=2026-13&day=2026-02-30&tile=nope&role=NOPE&appoint=new'))).toMatchObject({ view: 'month', month: null, day: null, f: '', role: null })
     expect(calendarAddressText(calendarAddressOf(null))).toBe('')
   })
 
   it('the Month reads its month and one each side; the List 35 days back to a year on (400 days); the print this month and 11 more', () => {
     expect(monthWindow('2026-11')).toEqual({ from: '2026-10-01', to: '2026-12-31' })
     expect(monthWindow('2027-01')).toEqual({ from: '2026-12-01', to: '2027-02-28' })
-    expect(listWindow(TODAY, { from: null, to: null })).toEqual({ from: '2026-09-29', to: '2027-11-03' })
-    expect(listWindow(TODAY, { from: '2026-01-01', to: '2026-03-31' })).toEqual({ from: '2026-01-01', to: '2026-03-31' })
-    // Longer than the API's 400 days: the default instead.
-    expect(listWindow(TODAY, { from: '2025-01-01', to: '2026-12-31' })).toEqual({ from: '2026-09-29', to: '2027-11-03' })
-    expect(printWindow(TODAY, { from: null, to: null })).toEqual({ from: '2026-11-01', to: '2027-10-31' })
+    expect(listWindow(TODAY, { f: '' })).toEqual({ from: '2026-09-29', to: '2027-11-03' })
+    expect(listWindow(TODAY, { f: 'due>=2026-01-01;due<=2026-03-31' })).toEqual({ from: '2026-01-01', to: '2026-03-31' })
+    // N33: longer than the API's 400 days: as far as one read covers (the head says the days). One end alone: 400 days from there.
+    expect(listWindow(TODAY, { f: 'due>=2025-01-01;due<=2026-12-31' })).toEqual({ from: '2025-01-01', to: '2026-02-05' })
+    expect(listWindow(TODAY, { f: 'due<=2028-12-31' })).toEqual({ from: '2027-11-27', to: '2028-12-31' })
+    expect(listWindow(TODAY, { f: 'due:this-week' })).toEqual({ from: '2026-09-29', to: '2027-11-03' })
+    expect(printWindow(TODAY, { f: '' })).toEqual({ from: '2026-11-01', to: '2027-10-31' })
   })
 })
 
@@ -149,8 +152,8 @@ describe('safety calendar: where an item opens', () => {
   })
 
   it('the List: by due day, a tile filters by state', () => {
-    expect(listRows(ITEMS, 'overdue').map((entry) => entry.state)).toEqual(['OVERDUE', 'OVERDUE'])
-    expect(listRows(ITEMS, null).map((entry) => entry.dueOn)).toEqual([...ITEMS.map((entry) => entry.dueOn)].sort())
+    expect(itemsUnder(ITEMS, 'state:OVERDUE', TODAY).map((entry) => entry.state)).toEqual(['OVERDUE', 'OVERDUE'])
+    expect(listRows(ITEMS).map((entry) => entry.dueOn)).toEqual([...ITEMS.map((entry) => entry.dueOn)].sort())
     expect(monthGroups(ITEMS).map((group) => group.month)).toEqual(['2026-10', '2026-11', '2026-12', '2027-01'])
   })
 

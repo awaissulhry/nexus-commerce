@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
 import { CHEMICAL_LIMITS, CHEMICAL_STATUSES, CHEMICAL_USES, GHS_PICTOGRAMS, QUANTITY_UNITS, SHEET_STATUSES, SIGNAL_WORDS } from '@nexus/factory-domain/safety/chemicals/rules'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import { fileView, presignedView } from '../../../platform/files/contract'
 
 /**
@@ -75,6 +76,7 @@ export const listContract = defineContract({
     tile: z.enum(['withoutSds', 'toRequest']).optional(),
     use: z.enum(CHEMICAL_USES).optional(),
     cabinet: z.string().trim().min(1).max(CHEMICAL_LIMITS.cabinet).optional(),
+    f: filterTerm(),
     q: z.string().trim().max(80).optional(),
     limit: z.coerce.number().int().min(1).max(CHEMICAL_LIMITS.list).optional(),
   }),
@@ -84,7 +86,7 @@ export const listContract = defineContract({
 })
 
 export const countsContract = defineContract({
-  querystring: input(scopeQuery),
+  querystring: input({ ...scopeQuery, f: filterTerm(), q: z.string().trim().max(80).optional() }),
   response: { 200: output({ active: z.number().int(), withoutSds: z.number().int(), toRequest: z.number().int(), cabinets: z.number().int() }) },
 })
 

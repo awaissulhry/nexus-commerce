@@ -2,7 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Permission } from '@nexus/factory-domain/core/permissions'
-import type { BusinessDate } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { SAFETY_VIEW } from '@nexus/factory-domain/safety/organisation/permissions'
 import { SAFETY_ROLESHEETS_MANAGE } from '@nexus/factory-domain/safety/rolesheets/permissions'
 import {
@@ -25,8 +25,10 @@ import {
   type SheetChanges,
   type SheetContent,
 } from '@nexus/factory-domain/safety/rolesheets/rules'
+import { ROLE_SHEET_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { actorIdOf, asked, assertMayAt, assertMayWriteAt, assertVersion, bodyIssue, dateOf, officeOf, problemsError, refuse, siteScope, todayOf } from '../organisation/access'
 import { holdingsOf, peopleOfRoles, roleNeedsOf } from './needs'
 import { changesView, impactView, readSheetRow, refsOf, RECORD_ROLE_SHEET, SHEET_ROW_SELECT, sheetRowView, sheetView, type SheetRow } from './store'
@@ -71,21 +73,39 @@ export interface ListQuery {
   readonly siteId?: string | undefined
   readonly status?: 'ACTIVE' | 'ARCHIVED' | 'all' | undefined
   readonly q?: string | undefined
+  /** N33: the filter bar. */
+  readonly f?: string | undefined
+}
+
+/** N33 — the role sheets' filter bar and the words typed; `without` = the fields a tile sets itself. */
+export function sheetWhere(context: OfficeContext, query: Pick<ListQuery, 'f' | 'q'>, today: BusinessDate, ...without: readonly string[]): Prisma.RoleSheetWhereInput {
+  const q = query.q?.trim()
+  const asks = new Map([...asksOf(actorOf(context), ROLE_SHEET_FILTERS, query.f)].filter(([key]) => !without.includes(key)))
+  return {
+    AND: [
+      ...(q ? [{ OR: [{ code: { contains: q, mode: 'insensitive' as const } }, { name: { contains: q, mode: 'insensitive' as const } }] }] : []),
+      filterWhere<typeof ROLE_SHEET_FILTERS, Prisma.RoleSheetWhereInput>(ROLE_SHEET_FILTERS, asks, {
+        missing: (ask) => ({ OR: ask.values.map((value): Prisma.RoleSheetWhereInput => (value === 'KIT' ? { kitLines: { none: {} } } : { requirements: { none: {} } })) }),
+        changed: (ask) => dayWhere<Prisma.RoleSheetWhereInput>(ask, { today, zone: BUSINESS_TIME_ZONE, column: (value) => (value ? { updatedAt: value } : { id: { in: [] } }) }),
+        site: (ask) => ({ siteId: { in: [...ask.values] } }),
+      }),
+    ],
+  }
 }
 
 /** GET /safety/rolesheets. */
 export async function listSheets(caller: CommandCaller, query: ListQuery, now: Date = new Date()) {
   const context = officeOf(caller)
+  const under = sheetWhere(context, query, todayOf(now))
   return caller.withClient(async (client) => {
     const status = query.status ?? 'ACTIVE'
-    const q = query.q?.trim()
     const rows = (await client.roleSheet.findMany({
       where: {
         AND: [
           siteScope(context, SAFETY_VIEW) as Prisma.RoleSheetWhereInput,
           asked(query, 'strict') as Prisma.RoleSheetWhereInput,
           ...(status === 'all' ? [] : [{ status }]),
-          ...(q ? [{ OR: [{ code: { contains: q, mode: 'insensitive' as const } }, { name: { contains: q, mode: 'insensitive' as const } }] }] : []),
+          under,
         ],
       },
       orderBy: [{ site: { code: 'asc' } }, { code: 'asc' }, { id: 'asc' }],

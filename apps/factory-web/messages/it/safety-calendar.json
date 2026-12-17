@@ -58,16 +58,26 @@
     "failedTitle": "Alcune scadenze non sono state lette",
     "failedNote": "Quello che queste fonti contengono non è mostrato qui: non significa che non scada nulla. Riprova più tardi o controlla la loro pagina.",
     "emptyTitle": "Ancora nessuna scadenza",
-    "empty": "Si riempie da solo con le altre pagine; 'Aggiungi scadenza' per tutto il resto."
+    "empty": "Si riempie da solo con le altre pagine; 'Aggiungi scadenza' per tutto il resto.",
+    "kind": {
+      "APPOINTMENT_END": "Fine di un incarico",
+      "DEADLINE": "Scadenza inserita qui",
+      "DVR_REVIEW": "Revisione della valutazione dei rischi",
+      "HEALTH_VISIT": "Visite mediche",
+      "INAIL_REPORT": "Denuncia INAIL",
+      "MACHINE_CHECK": "Verifica di una macchina",
+      "RLS_NOTICE": "Comunicazione RLS all'INAIL",
+      "RLS_TRAINING": "Formazione RLS",
+      "TRAINING_REFRESHER": "Aggiornamento della formazione"
+    }
   },
   "list": {
     "label": "Scadenze della sicurezza",
     "title": "Scadenzario sicurezza",
     "count_one": "1 scadenza",
     "count_other": "{count} scadenze",
-    "clearTile": "Mostra tutto",
     "noneTitle": "Niente qui",
-    "none": "Nessuna scadenza corrisponde a questo riquadro nel periodo mostrato."
+    "none": "Nessuna scadenza nei giorni mostrati."
   },
   "col": {
     "dueOn": "Scadenza",
@@ -361,6 +371,11 @@
       "letter": "Lettera",
       "signed": "Firma",
       "training": "Formazione valida"
+    },
+    "status": {
+      "ENDED": "Terminato",
+      "IN_FORCE": "In vigore",
+      "LATER": "Inizia più avanti"
     }
   },
   "training": {
@@ -567,7 +582,9 @@
     "title": "Scadenzario sicurezza",
     "window": "Periodo",
     "note": "Per la riunione periodica di prevenzione. Le visite mediche sono conteggi; i nomi restano nelle loro pagine.",
-    "tableLabel": "Scadenze di {month}"
+    "tableLabel": "Scadenze di {month}",
+    "filters": "Filtri",
+    "filtered": "Solo le scadenze che i filtri dell’elenco mostrano"
   },
   "keys": {
     "title": "Scorciatoie da tastiera",

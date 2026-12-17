@@ -307,7 +307,8 @@ export type SheetApplied = z.infer<typeof applyAnswer>
 const place = (siteId: string | null | undefined) => (siteId ? { siteId } : {})
 
 /** GET /safety/risk/counts (safety.view): the tiles of the top bar's site. */
-export const readCounts = (api: ApiClient, siteId: string | null, signal?: AbortSignal) => api.get('/safety/risk/counts', { query: place(siteId), schema: countsAnswer, signal })
+export const readCounts = (api: ApiClient, siteId: string | null, under: { readonly f?: string | undefined; readonly f2?: string | undefined; readonly f3?: string | undefined; readonly q?: string | undefined } = {}, signal?: AbortSignal) =>
+  api.get('/safety/risk/counts', { query: { ...place(siteId), ...(under.f ? { f: under.f } : {}), ...(under.f2 ? { f2: under.f2 } : {}), ...(under.f3 ? { f3: under.f3 } : {}), ...(under.q ? { q: under.q } : {}) }, schema: countsAnswer, signal })
 
 /** GET /safety/risk/assessments (safety.view): one row per site or production unit (ACTIVE). */
 export const listAssessments = (api: ApiClient, siteId: string | null, signal?: AbortSignal) => api.get('/safety/risk/assessments', { query: place(siteId), schema: assessmentsAnswer, signal })
@@ -319,12 +320,14 @@ export interface MeasureQuery {
   readonly siteId?: string | null
   readonly assessmentId?: string | null
   readonly view?: MeasureView
+  /** N33: the filter bar. */
+  readonly f?: string | undefined
 }
 
 /** GET /safety/risk/measures (safety.view): by due day (no day last); the cost key only with the cost grain. */
 export const listMeasures = (api: ApiClient, query: MeasureQuery, signal?: AbortSignal) =>
   api.get('/safety/risk/measures', {
-    query: { ...place(query.siteId), ...(query.assessmentId ? { assessmentId: query.assessmentId } : {}), ...(query.view && query.view !== 'open' ? { view: query.view } : {}), limit: 500 },
+    query: { ...place(query.siteId), ...(query.assessmentId ? { assessmentId: query.assessmentId } : {}), ...(query.view && query.view !== 'open' ? { view: query.view } : {}), ...(query.f ? { f: query.f } : {}), limit: 500 },
     schema: measuresAnswer,
     signal,
   })
@@ -336,8 +339,8 @@ export const readMeasure = (api: ApiClient, id: string, signal?: AbortSignal) =>
 export const readOwners = async (api: ApiClient, companyId: string, signal?: AbortSignal) => (await api.get('/safety/risk/owners', { query: { companyId }, schema: z.object({ owners: z.array(ownerSchema) }), signal })).owners
 
 /** GET /safety/rolesheets (safety.view): the index. */
-export const listSheets = (api: ApiClient, query: { siteId?: string | null; q?: string | null; status?: 'ACTIVE' | 'ARCHIVED' | 'all' }, signal?: AbortSignal) =>
-  api.get('/safety/rolesheets', { query: { ...place(query.siteId), ...(query.q ? { q: query.q } : {}), ...(query.status && query.status !== 'ACTIVE' ? { status: query.status } : {}) }, schema: sheetsAnswer, signal })
+export const listSheets = (api: ApiClient, query: { siteId?: string | null; q?: string | null; f?: string | undefined; status?: 'ACTIVE' | 'ARCHIVED' | 'all' }, signal?: AbortSignal) =>
+  api.get('/safety/rolesheets', { query: { ...place(query.siteId), ...(query.q ? { q: query.q } : {}), ...(query.f ? { f: query.f } : {}), ...(query.status && query.status !== 'ACTIVE' ? { status: query.status } : {}) }, schema: sheetsAnswer, signal })
 
 /** GET /safety/rolesheets/:id (safety.view): one sheet with its people. */
 export const readSheet = (api: ApiClient, id: string, signal?: AbortSignal) => api.get(`/safety/rolesheets/${seg(id)}`, { schema: sheetAnswer, signal })

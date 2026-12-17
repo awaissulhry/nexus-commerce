@@ -7,10 +7,10 @@ import { useT } from '../../../lib/i18n/provider'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { csvLine, downloadText, isStepUpCancelled, liveMatches, useLive, useStepUp } from '../../quality/_shared/hooks'
-import { LIST_MAX, listLots, type Lot } from '../../quality/_shared/lots'
+import type { Lot } from '../../quality/_shared/lots'
 import { failedAgain, failedRead, problemKey, qualityCan, reading, ready, type Notice, type Read } from '../../quality/_shared/model'
-import { getSettings, saveSettings, type LabSettings } from './api'
-import { capped as isCapped, crViWord, hasMore, isWaitingEvidence, loosens, lotsCsvRows, tileCounts, viewFromAddress, viewQuery, viewRows, type ListDialog, type LotTile, type LotView, type RuleDraft, type TileCount } from './model'
+import { countLotTests, getSettings, listLotTests, saveSettings, type LabSettings } from './api'
+import { crViWord, loosens, lotFiltersOf, lotsCsvRows, lotsQuery, NO_LOT_FILTERS, type ListDialog, type LotFilters, type LotTileRead, type RuleDraft } from './model'
 import { lotHref, LotsView } from './view/LotsView'
 // B-W2b-267: the W2b views of the page (Supplier declarations, Material profiles, Substance list) and the frame they share.
 import { MaterialTestsPage } from './substances/frame/MaterialTestsPage'
@@ -19,11 +19,11 @@ import { useLotsDepth } from './substances/frame/use-depth'
 import { depthViewOf } from './substances/frame/views'
 
 /**
- * The Tests & substances container (`/w/<company>/compliance/tests`, SCR-054): reads the view's lots (`GET /quality/lots`,
- * a page of 50, then larger pages up to 200: the list has no cursor), the tiles' two reads (the lots on hold, the released
- * lots), the Cr VI evidence rule in force for the company, and listens to the live stream (lot.* and the rule's change:
- * changes wait behind "N updates · Show", rows never move under the cursor). Changing the rule saves at once when it
- * tightens; when it loosens it carries the reason and the fresh code (step-up). `?view=` keeps the view in the address.
+ * The Tests & substances container (`/w/<company>/compliance/tests`, SCR-054): reads the lots of the address (`GET /quality/lots`:
+ * `?view=`, N33 `?f=` the filter bar, `?q=`; 50 a page, Show more), the tiles under the same bar and search
+ * (`GET /quality/lots/counts`), the Cr VI evidence rule in force for the company, and listens to the live stream (lot.* and the
+ * rule's change: changes wait behind "N updates · Show", rows never move under the cursor). Changing the rule saves at once when it
+ * tightens; when it loosens it carries the reason and the fresh code (step-up).
  */
 export function LotsPage() {
   // B-W2b-267: `?view=declarations|profiles|substances` is a W2b view with its own container; every other address is Lot tests.
@@ -36,8 +36,6 @@ export function LotsPage() {
   )
 }
 
-const EMPTY_TILES: Record<LotTile, TileCount> = { onHold: { count: undefined, atLeast: false }, waiting: { count: undefined, atLeast: false }, failed: { count: undefined, atLeast: false }, released: { count: undefined, atLeast: false } }
-
 function LotsContainer() {
   const api = useOfficeApi()
   const session = useOfficeSession()
@@ -48,14 +46,11 @@ function LotsContainer() {
   const can = useMemo(() => qualityCan(session.permissions), [session.permissions])
   const prefix = companyPrefix(session.company?.code ?? '')
   const companyId = session.company?.id ?? null
-  const [view, setView] = useState<LotView>(() => viewFromAddress(params))
-  const [query, setQuery] = useState('')
-  const [limit, setLimit] = useState(50)
+  const filters = useMemo(() => lotFiltersOf(params), [params])
   const [rows, setRows] = useState<Read<Lot[]>>(reading())
-  const [more, setMore] = useState(false)
-  const [capped, setCapped] = useState(false)
+  const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
-  const [tiles, setTiles] = useState<Record<LotTile, TileCount>>(EMPTY_TILES)
+  const [tiles, setTiles] = useState<LotTileRead>(undefined)
   const [rule, setRule] = useState<Read<LabSettings>>(reading())
   const [asOf, setAsOf] = useState<string | null>(null)
   const [updates, setUpdates] = useState(0)
@@ -74,40 +69,53 @@ function LotsContainer() {
   // owr-b-40: the ask the rows on screen answer — a failed read of the SAME ask keeps them (the frame says it could not refresh);
   // a new filter never shows old rows.
   const shownAsk = useRef<string | null>(null)
-  const load = useCallback(
-    async (size = limit) => {
-      if (!can.lotsView) return
-      request.current?.abort()
-      const controller = new AbortController()
-      request.current = controller
-      const asked = viewQuery(view, query, size)
-      const askKey = JSON.stringify({ view, asked })
-      try {
-        const lots = await listLots(api, asked, controller.signal)
-        if (controller.signal.aborted) return
-        const shown = viewRows(view, lots)
-        setRows(ready(shown))
-        shownAsk.current = askKey
-        setMore(hasMore(view, lots.length, asked.limit ?? size))
-        setCapped(isCapped(lots.length, asked.limit ?? size))
-        setAsOf(new Date().toISOString())
-        setUpdates(0)
-        setSelected((current) => current.filter((id) => shown.some((row) => row.id === id)))
-      } catch (error) {
-        if ((error as { name?: string } | null)?.name === 'AbortError') return
-        setRows(shownAsk.current === askKey ? failedAgain(problemKey(error)) : failedRead(problemKey(error)))
-      } finally {
-        setLoadingMore(false)
-      }
-    },
-    [api, can.lotsView, limit, query, view],
-  )
+  const load = useCallback(async () => {
+    if (!can.lotsView) return
+    request.current?.abort()
+    const controller = new AbortController()
+    request.current = controller
+    setLoadingMore(false)
+    const askKey = JSON.stringify(filters)
+    try {
+      const page = await listLotTests(api, filters, null, 50, controller.signal)
+      if (controller.signal.aborted) return
+      setRows(ready(page.lots))
+      shownAsk.current = askKey
+      setNextCursor(page.nextCursor)
+      setAsOf(new Date().toISOString())
+      setUpdates(0)
+      setSelected((current) => current.filter((id) => page.lots.some((row) => row.id === id)))
+    } catch (error) {
+      if (controller.signal.aborted || (error as { name?: string } | null)?.name === 'AbortError') return
+      setRows(shownAsk.current === askKey ? failedAgain(problemKey(error)) : failedRead(problemKey(error)))
+    }
+  }, [api, can.lotsView, filters])
 
+  // Show more: the next page under the rows on screen, only while the same ask is on screen.
+  const loadMore = async () => {
+    const controller = request.current
+    if (!nextCursor || loadingMore || !controller) return
+    setLoadingMore(true)
+    try {
+      const page = await listLotTests(api, filters, nextCursor, 50, controller.signal)
+      if (controller !== request.current || controller.signal.aborted) return
+      setRows((current) => ready([...(current.value ?? []), ...page.lots]))
+      setNextCursor(page.nextCursor)
+      setLoadingMore(false)
+    } catch (error) {
+      if (controller !== request.current || controller.signal.aborted) return
+      setLoadingMore(false)
+      setNotice({ key: 'list.moreFailed', tone: 'warning' })
+    }
+  }
+
+  const tilesId = useRef(0)
   const loadTiles = useCallback(async () => {
     if (!can.lotsView) return
-    const [held, released] = await Promise.all([listLots(api, { onHold: true, limit: LIST_MAX }).catch(() => null), listLots(api, { status: 'RELEASED', limit: LIST_MAX }).catch(() => null)])
-    setTiles(tileCounts(held, released))
-  }, [api, can.lotsView])
+    const id = ++tilesId.current
+    const counts = await countLotTests(api, filters).catch(() => null)
+    if (id === tilesId.current) setTiles(counts)
+  }, [api, can.lotsView, filters])
 
   const loadRule = useCallback(async () => {
     if (!can.lotsView) return
@@ -118,15 +126,9 @@ function LotsContainer() {
     }
   }, [api, can.lotsView, companyId])
 
-  // The search waits for a pause in typing (250 ms); a view change reads at once.
-  useEffect(() => {
-    const timer = setTimeout(() => void load(), query ? 250 : 0)
-    return () => clearTimeout(timer)
-  }, [load, query])
-  useEffect(() => {
-    void loadTiles()
-    void loadRule()
-  }, [loadTiles, loadRule])
+  useEffect(() => void load(), [load])
+  useEffect(() => void loadTiles(), [loadTiles])
+  useEffect(() => void loadRule(), [loadRule])
 
   const live = useLive(
     (change) => {
@@ -140,14 +142,9 @@ function LotsContainer() {
     },
   )
 
-  const chooseView = (next: LotView) => {
-    setView(next)
-    setLimit(50)
+  const setFilters = (next: LotFilters) => {
     setSelected([])
-    setRows(reading())
-    const search = new URLSearchParams()
-    if (next !== 'all') search.set('view', next)
-    router.replace(`${pathname}${search.toString() ? `?${search}` : ''}`, { scroll: false })
+    router.replace(`${pathname}${lotsQuery(next)}`, { scroll: false })
   }
 
   const openDialog = (next: ListDialog | null) => {
@@ -157,8 +154,8 @@ function LotsContainer() {
     if (next?.kind === 'pick') {
       setPick(reading())
       setPickQuery('')
-      listLots(api, { onHold: true, limit: LIST_MAX })
-        .then((lots) => setPick(ready(lots.filter(isWaitingEvidence))))
+      listLotTests(api, { ...NO_LOT_FILTERS, view: 'waiting' }, null, 200)
+        .then((page) => setPick(ready(page.lots)))
         .catch((error) => setPick(failedRead(problemKey(error))))
     }
   }
@@ -214,12 +211,9 @@ function LotsContainer() {
       model={{
         prefix,
         can,
-        view,
-        query,
+        filters,
         rows,
-        limit,
-        more,
-        capped,
+        nextCursor,
         loadingMore,
         tiles,
         rule,
@@ -237,20 +231,8 @@ function LotsContainer() {
         stepUp,
       }}
       actions={{
-        onQuery: (text) => {
-          setQuery(text)
-          setLimit(50)
-        },
-        onView: chooseView,
-        onClearAll: () => {
-          setQuery('')
-          chooseView('all')
-        },
-        onMore: () => {
-          const next = Math.min(LIST_MAX, limit + 50)
-          setLoadingMore(true)
-          setLimit(next)
-        },
+        onFilters: setFilters,
+        onMore: () => void loadMore(),
         onRetry: () => void load(),
         onRetryRule: () => void loadRule(),
         onShowUpdates: () => {

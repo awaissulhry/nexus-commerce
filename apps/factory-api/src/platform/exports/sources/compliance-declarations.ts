@@ -1,39 +1,36 @@
-import { COVERAGE_KINDS, type CoverageKind } from '@nexus/factory-domain/compliance/declarations/coverage'
 import { DECLARATIONS_VIEW } from '@nexus/factory-domain/compliance/declarations/permissions'
+import { DECLARATION_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance'
 import { listDeclarations, type DeclarationRowView } from '../../../modules/compliance/declarations/read'
-import { defineExportSource } from '../source'
+import { barTermWith, defineExportSource } from '../source'
 
 /**
  * Compliance › Declarations & instructions (`/compliance/declarations`, the declarations grid of SCR-052; B-W2b-268 on B-W2b-257's
  * read; design "Export ▾ (This view (CSV))"): every DoC and user-information leaflet as the list shows them, through the module's
- * own read (compliance.certificates.view over their companies). The address is the list's: `?kind=`, `?status=`, `?origin=`,
- * `?language=`, `?q=`. No money; a person's name only as the signatory a declaration prints.
+ * own read (compliance.certificates.view over their companies). The address is the list's: N33 `?f=` (the filter bar; the older
+ * `?kind=`, `?status=`, `?origin=`, `?language=` are read into it), `?tile=`, `?q=`; every document, past the page's 500. No money; a person's name only as the signatory a declaration prints.
  */
 
-const STATUSES = ['DRAFT', 'ISSUED', 'SUPERSEDED', 'WITHDRAWN'] as const
-const ORIGINS = ['SIGNED', 'GENERATED'] as const
-type Query = { readonly kind?: CoverageKind; readonly status?: (typeof STATUSES)[number]; readonly origin?: (typeof ORIGINS)[number]; readonly language?: string; readonly q?: string }
+const PAGE = 500
+const TILE_STATUS: Readonly<Record<string, string>> = { issued: 'ISSUED', drafts: 'DRAFT' }
+type Query = { readonly f?: string | undefined; readonly recent?: 'SUPERSEDED'; readonly q?: string }
 
 export const complianceDeclarations = defineExportSource<Query, DeclarationRowView>({
   listKey: 'compliance.declarations',
   permission: DECLARATIONS_VIEW,
   query(address) {
-    const kind = address.get('kind') ?? ''
-    const status = address.get('status') ?? ''
-    const origin = address.get('origin') ?? ''
-    const language = address.get('language') ?? ''
+    const tile = address.get('tile') ?? ''
     const q = (address.get('q') ?? '').trim()
+    const older = (key: string) => address.get(key)?.trim() || null
     return {
-      ...((COVERAGE_KINDS as readonly string[]).includes(kind) ? { kind: kind as CoverageKind } : {}),
-      ...((STATUSES as readonly string[]).includes(status) ? { status: status as Query['status'] } : {}),
-      ...((ORIGINS as readonly string[]).includes(origin) ? { origin: origin as Query['origin'] } : {}),
-      ...(/^[a-z]{2,3}$/.test(language) ? { language } : {}),
+      f: barTermWith(address, DECLARATION_FILTERS, { kind: older('kind'), status: TILE_STATUS[tile] ?? older('status'), origin: older('origin'), language: older('language') }),
+      ...(tile === 'supersededIn30Days' ? { recent: 'SUPERSEDED' as const } : {}),
       ...(q && q.length <= 100 ? { q } : {}),
     }
   },
-  async read(caller, query) {
-    const answer = await listDeclarations(caller, query)
-    return { rows: answer.declarations, next: null }
+  async read(caller, query, cursor) {
+    const skip = cursor ? Number(cursor) : 0
+    const answer = await listDeclarations(caller, { ...query, limit: PAGE, skip })
+    return { rows: answer.declarations, next: answer.more ? String(skip + PAGE) : null }
   },
   columns: {
     style: { value: (row) => `${row.style.code} · ${row.style.name}` },
