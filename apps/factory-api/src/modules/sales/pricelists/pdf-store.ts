@@ -78,7 +78,7 @@ export async function printableEntries<Entry extends { readonly id: string; read
   entries: readonly Entry[],
   surcharged: readonly (string | null)[] = [],
 ): Promise<{ readonly entries: readonly Entry[]; readonly hidden: ReadonlySet<string>; readonly styles: ReadonlySet<string> }> {
-  const madeFor = (ids: readonly (string | null)[]) => ({ where: { id: { in: [...new Set(ids.flatMap((id) => (id ? [id] : [])))] }, brandPartyId: { not: null } }, select: { id: true, brandPartyId: true } }) as const
+  const madeFor = (ids: readonly (string | null)[]) => ({ where: { id: { in: [...new Set(ids.flatMap((id) => (id ? [id] : [])))] }, brandPartyId: { not: null } }, select: { id: true, brandPartyId: true } as const })
   const products = await db.style.findMany(madeFor([...entries.map((entry) => entry.styleId), ...surcharged]))
   const colours = await db.colourway.findMany(madeFor(entries.map((entry) => entry.colourwayId)))
   if (products.length + colours.length === 0) return { entries, hidden: new Set(), styles: new Set() }
