@@ -89,4 +89,11 @@ describe('N33 — every list with a bar', () => {
       expect(() => file.query(new URLSearchParams({ f: 'notAField:1' })), spec.list).toThrow(/one of its filters is not known/)
     }
   })
+
+  it('every list has its own door and a right: a door lost in an import would open the choices to nobody, or to all', () => {
+    for (const source of filterSources()) {
+      expect(typeof source.door, source.spec.list).toBe('function')
+      expect(source.permissions.length, source.spec.list).toBeGreaterThan(0)
+    }
+  })
 })

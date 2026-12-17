@@ -46,7 +46,8 @@ export const PRODUCTION_FILTERS: readonly FilterSource[] = [
     lot: lotChoices((actor) => ({ hides: { some: { cutLogs: { some: { reversalOfId: null, reversals: { none: {} }, workOrder: { is: cutsOf(actor) } } } } } })),
   }),
   filterSource(BUNDLE_FILTERS, officeContextOf, PRODUCTION_BUNDLES_VIEW, {
-    customer: partyChoices((actor) => ({ workOrders: { some: bundledOf(actor) } }), 'code'),
+    // The work order's customer, or its cells' where the work order names none (made before the one-customer rule).
+    customer: partyChoices((actor) => ({ OR: [{ workOrders: { some: bundledOf(actor) } }, { salesOrders: { some: { lines: { some: { workOrderSizes: { some: { AND: [bundledCells(actor), { workOrder: { is: { partyId: null } } }] } } } } } } }] }), 'code'),
     order: workOrderChoices(bundledOf),
     product: styleChoices((actor) => ({ workOrders: { some: bundledOf(actor) } })),
     colour: colourwayChoices((actor) => ({ workOrderSizes: { some: bundledCells(actor) } })),

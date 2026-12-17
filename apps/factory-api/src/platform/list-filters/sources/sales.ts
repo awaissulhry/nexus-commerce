@@ -9,8 +9,7 @@ import { PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permiss
 import { QUOTES_VIEW } from '@nexus/factory-domain/sales/quotes/permissions'
 import { SALES_SERVICE_VIEW } from '@nexus/factory-domain/sales/service/permissions'
 import { CUSTOMER_FILTERS, INCOMING_FILTERS, PRICE_LIST_FILTERS, QUOTE_FILTERS, RIDER_FILTERS, SALES_ORDER_FILTERS, SERVICE_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
-import { officeContextOf } from '../../../core/context'
-import { PARTY_SCOPE } from '../../../modules/parties/store'
+import { contextOf as partiesDoor, PARTY_SCOPE } from '../../../modules/parties/store'
 import { incomingWalls } from '../../../modules/sales/incoming/incoming'
 import { officeOf } from '../../../modules/sales/inquiries/store'
 import { riderWall } from '../../../modules/sales/mtm/profiles'
@@ -19,6 +18,7 @@ import { officeContextOf as ordersDoor, seenOrdersOf } from '../../../modules/sa
 import { ordersUserIsOn, seesOwnOrdersOnly } from '../../../modules/sales/orders/on-the-order'
 import { priceListCustomers, priceListWall } from '../../../modules/sales/pricelists/lists'
 import { quoteWall } from '../../../modules/sales/quotes/list-terms'
+import { officeContextOf as quotesDoor } from '../../../modules/sales/quotes/store'
 import { officeOf as serviceOfficeOf } from '../../../modules/sales/service/access'
 import { caseWall } from '../../../modules/sales/service/list'
 import { choicesOf, filterSource, partyChoices, siteChoices, styleChoices, type ChoicesCaller, type ChoicesRead, type FilterChoice, type FilterSource } from '../source'
@@ -98,15 +98,15 @@ export const SALES_FILTERS: readonly FilterSource[] = [
     })),
     owner: userChoices((actor) => ({ assignedInquiries: { some: incomingWalls.request(actor) } })),
   }),
-  filterSource(QUOTE_FILTERS, officeContextOf, QUOTES_VIEW, {
+  filterSource(QUOTE_FILTERS, quotesDoor, QUOTES_VIEW, {
     customer: partyChoices((actor) => ({ quotes: { some: quoteWall(actor) } })),
     madeBy: peopleOf(async ({ db, actor }) => (await db.quote.findMany({ where: quoteWall(actor), distinct: ['createdById'], select: { createdById: true } })).map((quote) => quote.createdById)),
   }),
-  filterSource(CUSTOMER_FILTERS, officeContextOf, PARTIES_VIEW, {
+  filterSource(CUSTOMER_FILTERS, partiesDoor, PARTIES_VIEW, {
     country: namedCodes('region', async ({ db, actor }) => (await db.party.findMany({ where: customerWall(actor), distinct: ['country'], select: { country: true } })).map((row) => row.country)),
     language: namedCodes('language', async ({ db, actor }) => (await db.party.findMany({ where: customerWall(actor), distinct: ['language'], select: { language: true } })).map((row) => row.language)),
   }),
-  filterSource(PRICE_LIST_FILTERS, officeContextOf, PRICE_LISTS_VIEW, {
+  filterSource(PRICE_LIST_FILTERS, quotesDoor, PRICE_LISTS_VIEW, {
     customer: partyChoices((actor) => ({ AND: [priceListCustomers(actor), { priceList: priceListWall(actor) }] })),
     currency: ({ db, actor }, ask) =>
       choicesOf(
