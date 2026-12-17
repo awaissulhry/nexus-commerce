@@ -75,6 +75,7 @@ describe('s3-files: "Removed (n)" on a Draft / Sent order, from its own read', (
         const html = draw(null)
         expect(html).toContain('<s class="fw-ft-name">old-logo.pdf</s>')
         expect(html).toContain('<s class="fw-ft-name">old-photo.pdf</s>')
+        expect(textOf(html)).not.toMatch(/No documents yet|Ancora nessun documento/)
         const putBack = locale === 'it' ? 'Rimetti' : 'Put back'
         expect(html).toContain(`aria-label="${putBack} old-logo.pdf"`)
         expect(html).not.toContain(`aria-label="${putBack} old-photo.pdf"`)
