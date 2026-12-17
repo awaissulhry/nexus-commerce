@@ -486,6 +486,8 @@ const catalogueRecord = z.object({
     note: z.string().nullable(),
     currency: z.string(),
     shipTo: z.object({ id: z.string(), name: z.string().nullable(), line1: z.string(), line2: z.string().nullable(), postalCode: z.string(), city: z.string(), province: z.string().nullable(), country: z.string(), status: z.string(), approvalStatus: z.string().nullable() }).nullable(),
+    /** N22 (session 6): the brand does not share its addresses with the designers: `shipTo` is null and this says why. */
+    shipToHidden: z.boolean().optional(),
     sentAt: z.string().nullable(),
     sentBy: z.string().nullable(),
     decidedAt: z.string().nullable(),

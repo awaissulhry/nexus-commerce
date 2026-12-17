@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { createElement } from 'react'
 import { describe, expect, it, vi } from 'vitest'
+import { HIDDEN_ADDRESS } from '@nexus/factory-domain/brand-privacy/rules' // N22 (session 6)
 import { LOCALES } from '../../../../../lib/i18n/locales'
 import { render, textOf } from '../../../../../lib/record-thread/parts/testing'
 import { rolePermissions } from '../../../../../shell/design-data'
@@ -97,6 +98,8 @@ describe('F-OO-209: Order facts\' rules', () => {
     // owr-s2-ov3 (BLOCKS A18): made with "Address later" (the read's shipTo null): "To follow"; an older read that sends none: —.
     expect(shipToFactOf(withFacts('IN_PRODUCTION', { shipTo: null }))).toEqual({ key: 'facts.shipToFollows' })
     expect(shipToFactOf(withFacts())).toBe('Brand Alpha · Via Esempio 1 · 59100 Prato')
+    // N22 (session 6): an address the brand does not share with the designers says so, never "To follow" or a dash.
+    expect(shipToFactOf(withFacts('IN_PRODUCTION', { shipTo: { ...HIDDEN_ADDRESS } }))).toEqual({ key: 'facts.hiddenByBrand' })
     expect(shipToFactOf(order('IN_PRODUCTION'))).toBe('—')
     // Not sent (an older answer, B-OO-013 not there yet): the row is left out; sent: what it says, "as ready" / "complete".
     expect(incotermOf(order('IN_PRODUCTION'))).toBeNull()
@@ -127,6 +130,15 @@ describe('F-OO-209: Order facts drawn', () => {
         : ["Dati dell'ordine", 'Ordine del cliente', 'Spedire a', 'Priorità', 'Alta', 'Stagione', 'Pagamento · valuta', 'Lingua · regime fiscale', 'Italiano · Impresa italiana', 'EXW · Franco fabbrica · Prato · Spedizione appena pronto', 'Creato', '28/10/2026 da Sara Vendite · modificato il 29/10/2026'])
         expect(text, `${locale}: ${words}`).toContain(words)
       expect(html).not.toMatch(/\bfacts\.[a-zA-Z.]+|\boverview\.facts\.[a-zA-Z.]+|\bterms\.[a-zA-Z.]+|\bincoterm\.[A-Z]+/)
+    }
+  })
+
+  it('N22 (session 6): an address the brand does not share with the designers says "Hidden by the customer" at Ship to (en, it)', () => {
+    const value = withFacts('IN_PRODUCTION', { shipTo: { ...HIDDEN_ADDRESS } })
+    for (const locale of LOCALES) {
+      const text = textOf(draw(value, modelOf('sales', value), locale))
+      expect(text, locale).toContain(locale === 'en' ? 'Hidden by the customer' : 'Nascosto dal cliente')
+      expect(text, locale).not.toContain(locale === 'en' ? 'To follow' : 'Da comunicare')
     }
   })
 

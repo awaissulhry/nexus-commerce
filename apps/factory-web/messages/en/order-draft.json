@@ -112,6 +112,7 @@
     "shipToChoose": "Choose a delivery address",
     "shipToGone": "This address is no longer in use: choose another one.",
     "shipToHint": "Addresses checked by us. A new one can be added here.",
+    "shipToHidden": "Hidden by your Admin",
     "shipToNone": "You have no delivery address yet: add one.",
     "shipToWaiting": "We check this new address before the first delivery. You can still send the request: we check it when we confirm.",
     "waiting": "waits for our check",
@@ -200,6 +201,9 @@
     "people_one": "{count} person"
   },
   "office": {
+    "head": {
+      "shipToHidden": "Hidden by the customer"
+    },
     "cell": {
       "productPh": "Type a product or pick one from the catalogue"
     },

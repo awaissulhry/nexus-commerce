@@ -60,6 +60,8 @@ export interface DraftWindowModel {
   readonly header: HeaderDraft
   readonly headerErrors: Partial<Record<HeaderField, string>>
   readonly shipTo: readonly ShipToOption[]
+  /** N22 (session 6): the addresses are hidden from this reader. */
+  readonly shipToHidden?: boolean
   readonly today: string
   readonly lines: OrderLinesModel
   /** The order's files (its own: mockups, size files, other files) and the ones going up. */
@@ -368,6 +370,7 @@ export function DraftWindowBody({ model, actions, slots, draftsShown = false, on
           today: model.today,
           writeHeld: model.writeHeld,
           shipTo: model.shipTo,
+          shipToHidden: model.shipToHidden === true,
           to: model.to ?? null,
           forCustomer: model.forCustomer ?? null,
           letter: { ...model.files, files: [...model.files.files, ...model.files.sheets] },

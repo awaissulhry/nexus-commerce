@@ -152,6 +152,8 @@ export interface OrderRecordViewModel {
   priceCheck?: PriceCheckModel | null
   /** owr-s2-7 step 1: "For your customer" — the brand's own book for this order (never read in the office's preview); absent: none. */
   book?: OrderBookModel | null
+  /** N22 (session 6): the order fact "Designers see" (the page mounts it for a person who sees private details); absent: none. */
+  designersSee?: ReactNode
   /**
    * N32 (owner round 2026-12-17, Session 3; pictures 04–06; was owr-s2-28's "The order as it was written" at the page's end): the order as
    * a message — who, when, the whole text, the files — and the mark "not read"; `message.model` null or absent: no card.

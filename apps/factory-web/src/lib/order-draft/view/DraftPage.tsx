@@ -171,6 +171,7 @@ function DraftBody({ model, grid, actions, slots, onSendKey }: { model: DraftPag
           today: model.today,
           writeHeld: model.writeHeld,
           shipTo: shipToOptions(model.draft?.addresses ?? [], model.header.shipToAddressId || null),
+          shipToHidden: model.draft?.addressesHidden === true, // N22 (session 6)
           letter: model.letter
             ? {
                 files: own,

@@ -976,6 +976,7 @@
       "delivery": "Delivery",
       "notDecided": "Not decided yet",
       "notChosen": "Not chosen yet",
+      "hiddenByAdmin": "Hidden by your Admin",
       "way": {
         "ALONE": "Alone, in its own box",
         "TOGETHER": "Together with other orders",

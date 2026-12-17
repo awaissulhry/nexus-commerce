@@ -976,6 +976,7 @@
       "delivery": "Consegna",
       "notDecided": "Non ancora deciso",
       "notChosen": "Non ancora scelta",
+      "hiddenByAdmin": "Nascosto dal vostro Admin",
       "way": {
         "ALONE": "Da solo, nella sua scatola",
         "TOGETHER": "Insieme ad altri ordini",

@@ -256,6 +256,7 @@
     "removeN_other": "Remove {count}",
     "rowMenu": "More for {name}",
     "empty": "No delivery addresses yet.",
+    "hiddenByAdmin": "Hidden by your Admin",
     "emptyHint": "Add the places where your goods should arrive.",
     "failed": "We could not read your delivery addresses."
   },
@@ -310,6 +311,7 @@
     "pec": "PEC",
     "invoiceAddress": "Invoice address",
     "registeredOffice": "Registered office",
+    "hiddenByAdmin": "Hidden by your Admin",
     "paymentTerms": "Payment terms",
     "currency": "Currency",
     "wrong": "Something wrong?",

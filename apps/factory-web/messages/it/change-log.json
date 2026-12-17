@@ -75,6 +75,8 @@
     "STEP_BY_HAND": "Fase dell’ordine impostata a mano",
     "STEP_BY_HAND_UNDONE": "Fase a mano annullata",
     "STEP_SHOWN": "Stato",
+    "DESIGNERS_SHARED": "Condiviso con i designer",
+    "DESIGNERS_STOPPED": "Non più condiviso con i designer",
     "OTHER": "Una modifica"
   },
   "what": {
@@ -130,6 +132,8 @@
     "STEP_BY_HAND": "Stato",
     "STEP_BY_HAND_UNDONE": "Stato",
     "STEP_SHOWN": "Stato",
+    "DESIGNERS_SHARED": "Che cosa vedono i designer",
+    "DESIGNERS_STOPPED": "Che cosa vedono i designer",
     "OTHER": "Una modifica"
   },
   "subject": {
@@ -146,7 +150,10 @@
   "value": {
     "none": "niente",
     "design": "Il design",
-    "picture": "Immagine"
+    "picture": "Immagine",
+    "PRICE": "Prezzi",
+    "ADDRESS": "Indirizzi",
+    "END_CUSTOMER": "Contatti dei clienti"
   },
   "kind": {
     "label": "Tipi di modifica",

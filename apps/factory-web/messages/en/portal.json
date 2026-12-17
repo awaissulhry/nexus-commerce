@@ -363,6 +363,8 @@
       "portal_orderPeople_manage": "Add people to your orders and order requests",
       "portal_brandCustomers_view": "See your own customers (amounts only for roles that show prices)",
       "portal_brandCustomers_manage": "Keep your own customers and their payments",
+      "portal_designerShares_manage": "Decide what the designers see",
+      "portal_privateDetails_view": "See addresses and your customers' contact details",
       "portal_accounting_view": "See the periods finance handed over: exports, e-invoices and registers (files only)",
       "portal_jobs_view": "See our jobs for your workshop",
       "portal_shipNotices_view": "See and announce your deliveries",

@@ -33,6 +33,7 @@ export const OFFICE_VOICE: ReadonlySet<string> = new Set([
   'lines.fromDayRef',
   'lines.fromOwn',
   'lines.fromOwnRef',
+  'head.shipToHidden', // N22 (session 6): "Hidden by the customer"
   'mail.drop',
   'opt.alwaysOpen',
   'opt.namesOnly',

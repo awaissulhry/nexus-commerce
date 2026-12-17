@@ -56,6 +56,8 @@ export const requestViewSchema = requestRowSchema.extend({
   request: z.string(),
   source: z.string(),
   shipTo: z.object({ id: z.string(), name: z.string().nullable(), line1: z.string(), postalCode: z.string(), city: z.string(), country: z.string(), waiting: z.boolean() }).nullable(),
+  /** N22 (session 6): the request names an address that is hidden from this reader (`shipTo` null then). */
+  shipToHidden: z.boolean().optional(),
   lines: z.array(lineSchema),
   made: z.object({
     quote: z.object({ id: z.string(), number: z.string(), yourNumber, sent: z.boolean() }).nullable(),

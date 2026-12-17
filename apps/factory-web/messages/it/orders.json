@@ -1234,7 +1234,8 @@
       "same": "È già questa la nota",
       "saved": "Nota dell'ufficio salvata."
     },
-    "shipToFollows": "Da comunicare"
+    "shipToFollows": "Da comunicare",
+    "hiddenByBrand": "Nascosto dal cliente"
   },
   "editor": {
     "add": {

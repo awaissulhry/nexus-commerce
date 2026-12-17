@@ -8,6 +8,7 @@ import { Button, Pill, Skeleton } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { ComposeFiles, type ComposeFilesActions, type ComposeFilesModel } from '../../../../lib/request-compose/view/ComposeFiles'
 import type { RequestView as RequestRead } from '../api'
+import { HiddenWords } from '../../designers/view/HiddenWords' // N22 (session 6)
 import { quoteText, shipToText, stateTone, type StateLinks } from '../model'
 import { useRequestWords } from '../words'
 import '../requests.css'
@@ -189,6 +190,13 @@ export function RequestRecordView({ model, actions, thread }: { model: RequestRe
                   <dd>
                     {shipToText(request.shipTo)}
                     {request.shipTo.waiting ? <span className="fw-preq-when"> · {t('details.shipToWaiting')}</span> : null}
+                  </dd>
+                </>
+              ) : request.shipToHidden ? (
+                <>
+                  <dt>{t('details.shipTo')}</dt>
+                  <dd>
+                    <HiddenWords>{t('details.hiddenByAdmin')}</HiddenWords>
                   </dd>
                 </>
               ) : null}

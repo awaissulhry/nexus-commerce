@@ -36,6 +36,7 @@ import { orderSectionsOf, orderShownFilesOf } from '../../../lib/record-thread/f
 import { useOrderFileViewer } from '../../../lib/record-thread/files-view/use-order-file-viewer'
 import { FileViewer } from '../../../lib/record-thread/popups/view/FileViewer'
 import { useOrderBook } from './book-doors'
+import { OrderDesignersSee } from '../designers/OrderDesignersSee' // N22 (session 6)
 import { useFilesTabActs, type FilesTabPort, type PortalFilesSide } from './files-tab'
 import { usePortalFileTiles } from './files-tiles' // s3-files (Session 3 PR 1): the ONE list's acts on a Draft / Sent order too
 import { useMockupBig } from '../../../lib/order-lines/mockup-big' // owr-s4-f2b: moved to lib
@@ -418,6 +419,11 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
             waiting,
             materials: requestMaterialsOf(orderLines, words.t('look.facts.notDecided')),
             delivery: requestDeliveryOf(record),
+            deliveryHidden: record.addressesHidden === true, // N22 (session 6)
+            // N22: "Designers see" — for who sees private details, as on the confirmed order.
+            designersSee: can('portal.privateDetails.view') ? (
+              <OrderDesignersSee order={{ recordType: 'PortalOrderRequest', recordId: id }} name={shown.name} customerRef={shown.customerRef} customer={book.model.customer?.name ?? null} offline={offline} />
+            ) : null,
             currency: record.request.currency,
             remake,
             designerHelps, // owr-s1-p2

@@ -790,6 +790,7 @@
       "quantity": "Quantity",
       "po": "Their PO",
       "shipTo": "Ship to",
+      "hiddenByBrand": "Hidden by the customer",
       "shipToWaiting": "Added in the portal: not checked yet",
       "target": "Target price",
       "contact": "Contact",

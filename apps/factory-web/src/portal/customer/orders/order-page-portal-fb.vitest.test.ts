@@ -49,6 +49,16 @@ function lookOf(record: DraftRecord, asks: readonly PortalFileAsk[] = []): Reque
   }
 }
 
+describe('N22 (session 6) — a hidden address and the fact “Designers see” on a Draft / Sent order', () => {
+  it('the delivery says "Hidden by your Admin"; the page’s own fact stands under the book’s', () => {
+    const record = draftOf({ status: 'SENT', lines: true })
+    const overview = (look: RequestLook) => textOf(render(createElement(RequestOverview, { frame: frameOf(record), look, href: `${PREFIX}/orders/requests/r`, prefix: PREFIX, page: null, actions: {} as RequestTabActions })))
+    expect(overview({ ...lookOf(record), delivery: null, deliveryHidden: true })).toContain('Hidden by your Admin')
+    expect(overview({ ...lookOf(record), designersSee: 'DESIGNERS-SEE' })).toContain('DESIGNERS-SEE')
+    expect(overview(lookOf(record))).not.toContain('Hidden by your Admin')
+  })
+})
+
 describe('H7 — the Draft / Sent page draws the confirmed order’s Overview (P/rec.js:83-138)', () => {
   it('a draft: Where your order is (Draft · every step to come · NEXT STEP · Progress by line Not started), the flowing cards, no "Nothing waits" kit', () => {
     const text = textOf(drawCase('draft'))

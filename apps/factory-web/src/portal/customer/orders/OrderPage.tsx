@@ -3,6 +3,7 @@
 import { createElement, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fetchRequestsOpen } from '../requests/api' // gh-s1-words (E11): the outside uploads' gate
 import { useRouter, useSearchParams } from 'next/navigation'
+import { isHiddenAddress } from '@nexus/factory-domain/brand-privacy/rules' // N22 (session 6)
 import { failureWords } from '@nexus/factory-domain/payments/online/rules'
 import { shares } from '@nexus/factory-domain/production-brand/levels' // B-PR-40
 import { newIdempotencyKey } from '../../../lib/api/client'
@@ -143,6 +144,7 @@ import { useClaimWords } from '../../../lib/order-claim/words' // owr-s2-33: its
 import { PortalLineOptions } from './options/PortalLineOptions'
 import { usePortalPriceCheck } from './use-price-check' // F-CP-143: the customer's own price check (a price holder's)
 import { useOrderBook } from './book-doors' // owr-s2-7 step 1: For your customer
+import { OrderDesignersSee } from '../designers/OrderDesignersSee' // N22 (session 6)
 import { BOOK_NS } from '../book/model' // owr-s2-28 step 6
 // ---- owner round 2026-12-17, Session 3 PR 2: the message card (N32), "Things that wait" (N14), not read (N15), who chose the picture (N9)
 import { pictureChangeOf } from '../../../lib/order-message/model'
@@ -1423,6 +1425,7 @@ function OrderContainer({ id }: { id: string }) {
             problem: dialog.problem,
             discard: dialog.discard,
             shipTo: shipToLines(record.order.shipTo),
+            shipToHidden: isHiddenAddress(record.order.shipTo), // N22 (session 6)
             today,
             impact: dialog.draft.step === 'review' ? (dialog.impact ?? null) : null,
           },
@@ -1546,6 +1549,11 @@ function OrderContainer({ id }: { id: string }) {
         report: problemDialog.model,
         priceCheck: priceCheck.model, // F-CP-143
         book: book.model, // owr-s2-7 step 1
+        // N22 (session 6): "Designers see" — for who sees private details; a designer reads "Hidden by your Admin" in its place.
+        designersSee:
+          record && can('portal.privateDetails.view') ? (
+            <OrderDesignersSee order={{ recordType: 'SalesOrder', recordId: id }} name={orderNameOf(record.order, locale, t)} customerRef={record.order.customerRef} customer={book.model.customer?.name ?? null} offline={offline} />
+          ) : null,
         page, // owner round 2026-12-17 (Session 3 PR 2): the message card
         agreedHref: moneyPages ? `${frame.prefix}/agreed-prices` : null, // owr-s2-7 step 2: Linked records "Agreed prices <year>"
         pricesHref: moneyPages ? `${frame.prefix}/prices` : null, // owr-s2-7 step 2: Price check "Open Prices"
