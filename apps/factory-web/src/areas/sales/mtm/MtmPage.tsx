@@ -144,14 +144,17 @@ function RidersSegment({ segmented }: { segmented: boolean }) {
   }, [api, can.styles])
 
   const more = useCallback(async () => {
+    const id = readId.current // N33: a page of the old filter never comes under the new one
     try {
       const page = await listProfiles(api, queryOf(address, offset.current))
+      if (id !== readId.current) return
       offset.current += page.rows.length
       setRows((now) => {
         const items = [...(now.items ?? []), ...page.rows.filter((row) => !now.items?.some((seen) => seen.id === row.id))]
         return { items, more: page.matching > items.length && page.rows.length === PAGE_SIZE, problem: null, matching: page.matching }
       })
     } catch (error) {
+      if (id !== readId.current) return
       setNotice({ key: readProblem(error), tone: 'danger' })
     }
   }, [api, address])

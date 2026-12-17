@@ -109,11 +109,14 @@ function Container() {
 
   const more = useCallback(async () => {
     if (!cursor) return
+    const id = readId.current // N33: a page of the old filter never comes under the new one
     try {
       const page = await listBundles(api, viewQuery(address.view, address.q, siteId, cursor, partyId, f))
+      if (id !== readId.current) return
       setRows((current) => ({ items: [...(current.items ?? []), ...page.bundles.filter((row) => !current.items?.some((seen) => seen.id === row.id))], more: page.nextCursor !== null, problem: null }))
       setCursor(page.nextCursor)
     } catch (error) {
+      if (id !== readId.current) return
       setNotice({ tone: 'danger', words: { key: `production:${readProblem(error)}` } })
     }
   }, [api, cursor, address.view, address.q, siteId, partyId, f])

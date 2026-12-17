@@ -262,6 +262,7 @@ export function useQuotesList(host: QuotesListHost): { model: QuotesListViewMode
         setCursor(page.nextCursor)
         if (!more) setAsOf(new Date().toISOString())
       } catch (error) {
+        if (wanted !== filtersRef.current) return // N33
         // F-CQ-102: more than 2,000 quotes for Most urgent first: its own words (the view offers Newest first).
         setRows((current) => ({ ...current, problem: urgentRefused(error) ? URGENT_TOO_MANY : readProblem(error) }))
       }
@@ -272,8 +273,10 @@ export function useQuotesList(host: QuotesListHost): { model: QuotesListViewMode
   // F-SA-224: the tiles count the chosen customer's quotes as the rows do (F-SA-277: the host's lock wins).
   const tileParty = quotesPartyOf(lockHost, filters)
   const tileTerm = withoutField(filters.f, 'status') // N33: the tiles count under the bar, but its state
+  const tilesId = useRef(0)
   const loadTiles = useCallback(async () => {
     if (noTiles) return // F-CQ-102: a host that draws no tiles reads none
+    const id = ++tilesId.current // N33: the numbers of the newest filter only
     const today = romeToday()
     const entries = await Promise.all(
       (Object.keys(TILE_READS) as QuoteTile[]).map(async (tile): Promise<[QuoteTile, TileCount]> => {
@@ -293,7 +296,7 @@ export function useQuotesList(host: QuotesListHost): { model: QuotesListViewMode
         }
       }),
     )
-    setTiles(Object.fromEntries(entries) as Record<QuoteTile, TileCount>)
+    if (id === tilesId.current) setTiles(Object.fromEntries(entries) as Record<QuoteTile, TileCount>)
   }, [api, session.user.id, tileParty, tileTerm, lockHost, noTiles])
 
   useEffect(() => {

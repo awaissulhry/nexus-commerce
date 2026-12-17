@@ -105,7 +105,7 @@ function MovesContainer() {
     const id = ++readId.current
     ledgerCounts(api, underTiles(address))
       .then((answer) => id === readId.current && setCounts(answer))
-      .catch(() => setCounts(null))
+      .catch(() => id === readId.current && setCounts(null))
     if (explainsFigure(address)) {
       setExplain({ status: 'loading' })
       // B-W2b-327: the balance bridge over the address's period (by the days the moves happened, or count on in the books).
@@ -148,6 +148,7 @@ function MovesContainer() {
       setRows((current) => [...(current ?? []), ...page.moves.filter((row) => !current?.some((seen) => seen.id === row.id))])
       setCursor(page.nextCursor)
     } catch (error) {
+      if (id !== readId.current) return
       setNotice({ tone: 'danger', key: readProblem(error) === 'problem.offline' ? 'mv.notice.moreOffline' : 'mv.notice.moreFailed' })
     } finally {
       setLoadingMore(false)

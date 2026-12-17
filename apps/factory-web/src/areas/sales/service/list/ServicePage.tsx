@@ -55,16 +55,20 @@ export function ServicePage() {
   useEffect(() => setDismissed(readDismissed()), [])
   const cursor = useRef<string | null>(null)
   const readId = useRef(0)
+  const countsId = useRef(0)
   const query = useMemo(() => ({ view: address.view, kind: address.kind, cover: address.cover, serial: address.serial, q: address.q, f: address.f }), [address.view, address.kind, address.cover, address.serial, address.q, address.f])
   const tilesUnder = SERVICE_BAR.counts(address) // N33: the tiles count under the bar, without its status, and under the search and the serial
 
   const readCounts = useCallback(() => {
+    const id = ++countsId.current // N33: the numbers of the newest filter only
     caseCounts(api, { f: tilesUnder, q: address.q, serial: address.serial })
       .then((answer) => {
+        if (id !== countsId.current) return
         setCounts(answer)
         setCountsFailed(false)
       })
       .catch(() => {
+        if (id !== countsId.current) return
         setCounts(null)
         setCountsFailed(true)
       })
@@ -95,12 +99,15 @@ export function ServicePage() {
 
   const more = useCallback(async () => {
     if (!cursor.current) return
+    const id = readId.current // N33: a page of the old filter never comes under the new one
     try {
       const page = await listCases(api, query, cursor.current)
+      if (id !== readId.current) return
       cursor.current = page.nextCursor
       setRows((now) => ({ items: [...(now.items ?? []), ...page.cases.filter((row) => !now.items?.some((seen) => seen.id === row.id))], more: page.nextCursor !== null, problem: null }))
       setPeople((now) => [...(now ?? []), ...page.people.filter((person) => !now?.some((seen) => seen.id === person.id))])
     } catch (error) {
+      if (id !== readId.current) return
       setNotice({ key: readProblem(error), tone: 'danger' })
     }
   }, [api, query])
