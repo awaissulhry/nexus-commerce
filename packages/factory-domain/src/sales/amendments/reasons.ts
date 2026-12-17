@@ -74,3 +74,22 @@ export function serverReasonOf(reason: string | null | undefined): ServerReasonC
   return null
 }
 // ── end B-OC-012 ──
+
+// ── session 2 (owner round 2026-12-17): what the customer reads of a reason, now that a change by itself asks for its yes ──
+/** Finance › Prices: the reason of a price typed there, or put back to the agreed one. */
+export const PRICE_REASONS = Object.freeze({ typed: 'Our price typed on the Prices sheet.', back: 'Back to the agreed price.' } as const)
+const SPLIT_REASON = 'Split: parts moved to '
+/** A split with no typed reason: the numbers of the orders its parts moved to. */
+export const splitReasonWords = (numbers: readonly string[]): string => `${SPLIT_REASON}${numbers.join(', ')}.`
+
+/** The office's history: what an ask of a changed order is about (its page names the same; never read by the customer). */
+export const askedForWords = (names: readonly number[]): string => `The customer is asked to accept: revision ${names.join(', ')}.`
+/** The office's history of both orders, when a split moved a line the customer had still to accept (never read by the customer). */
+export const splitNotAcceptedWords = (revision: number, number: string): string => `The customer has not accepted the change of revision ${revision} yet. The line is on ${number} now: ask there, with a message or its order confirmation.`
+
+/** The reason as the customer reads it ("Why it changed"): '' when the server wrote it for the office (B-OL-004's rule). */
+export function reasonForCustomer(reason: string): string {
+  const code = serverReasonOf(reason)
+  const ours = code === 'AUTOMATIC' || code === 'PUT_BACK' || (Object.values(PRICE_REASONS) as string[]).includes(reason) || reason.startsWith(SPLIT_REASON)
+  return ours ? '' : reason
+}

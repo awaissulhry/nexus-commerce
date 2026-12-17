@@ -18,6 +18,7 @@ import { officeAuthOf } from '../auth/sessions/office-auth'
 import { systemCallerOf } from '../files/files'
 import { recordMarkupInCommand } from '../files/markup/markup'
 import { linkSessionOf, linkUnavailable } from '../links/authenticator'
+import { registerLinkAskedAgainCheck } from '../links/records' // s2-lines-tabs
 import { linkCommand, useLink } from '../links/use'
 import { commandOn } from '../portal/tasks/clock'
 import { closeTasksInCommand } from '../portal/tasks/store'
@@ -192,6 +193,13 @@ async function answererHeldOf(system: CommandCaller, row: PartnerRow, who: Pick<
 // ---- end B-PR-26
 
 // ---- the link -----------------------------------------------------------------------------------------------------------
+
+// s2-lines-tabs: the link of a request we took back, when its party is asked again about the same thing (the record's module knows).
+registerLinkAskedAgainCheck('APPROVAL', async (client, link) => {
+  const row = link.recordType === RECORD ? await readPartner(client, link.recordId) : null
+  if (!row || row.status !== 'WITHDRAWN' || row.partyId !== link.partyId) return false
+  return (await adapterOf(row.kind as ApprovalKind, row.recordType)?.askedAgain?.(client, refOf(row))) ?? false
+})
 
 function approvalLink(request: FastifyRequest) {
   const link = linkSessionOf(request)

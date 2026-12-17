@@ -31,7 +31,9 @@ export const events = [
     type: 'approval_request.asked',
     context: 'approvals-out',
     description: 'The office asked a customer, supplier or outside signer to approve a record (by link and in its portal).',
-    payload: z.strictObject({ ...about, dueAt: z.string(), linkId: z.uuid(), taskId: z.uuid(), files: z.number().int().min(0) }),
+    // `quiet` (./quiet.ts): its mail waits ten minutes and makes the link then, so a quiet ask names none yet (`linkId` null). A flag
+    // only: never a live field.
+    payload: z.strictObject({ ...about, dueAt: z.string(), linkId: z.uuid().nullable(), taskId: z.uuid(), files: z.number().int().min(0), quiet: z.boolean().optional() }),
     live: live([...FIELDS]),
   }),
   defineEvent({

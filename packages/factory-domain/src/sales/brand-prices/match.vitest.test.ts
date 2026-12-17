@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PRICE_MATCHES, brandAmountOf, priceCheckOf, type BrandPriceRow, type PriceCheckLine } from './match'
+import { PRICE_MATCHES, brandAmountOf, isCustomersPrice, priceCheckOf, type BrandPriceRow, type PriceCheckLine } from './match'
 
 /**
  * The price check (customer page lane B-CP-010; D4, D5; review G5, B4): our price beside the customer's, per line and per
@@ -141,5 +141,22 @@ describe('the price check of an order', () => {
     const money = /cost|margin|price|amount|total|wage/i
     for (const key of Object.keys(check.total)) expect(key, key).toMatch(money)
     for (const key of Object.keys(check.lines[0]!).filter((key) => key !== 'lineId')) expect(key, key).toMatch(money)
+  })
+})
+
+describe("our price typed on a line is the customer's own price of it (its yes: nobody is asked)", () => {
+  const ours = (unitPrice: string, pieces = 10, currency = 'EUR') => ({ unitPrice, pieces, currency })
+
+  it('compares the amounts, so a line total counts as the unit price it makes', () => {
+    expect(isCustomersPrice(unit('l1', '150.00'), ours('150'))).toBe(true)
+    expect(isCustomersPrice(lineTotal('l1', 150_000), ours('150'))).toBe(true)
+    expect(isCustomersPrice(unit('l1', '33.333333'), ours('33.33', 3))).toBe(false)
+  })
+
+  it('another price, one cent off, another currency or no price at all is not their yes', () => {
+    expect(isCustomersPrice(unit('l1', '150.00'), ours('150.01'))).toBe(false)
+    expect(isCustomersPrice(lineTotal('l1', 149_999), ours('150'))).toBe(false)
+    expect(isCustomersPrice(unit('l1', '150.00', 'USD'), ours('150'))).toBe(false)
+    expect(isCustomersPrice({ unitPrice: null, netAmount: null, currency: 'EUR' }, ours('0'))).toBe(false)
   })
 })

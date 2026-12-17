@@ -759,6 +759,8 @@
       "printHint": "Print the pages and the basket cards: the work starts",
       "printAgain": "Print again",
       "printAgainHint": "The floor lost a page: print it again",
+      "fileAfterPrint": "File changed after print",
+      "fileAfterPrintHint": "The customer changed a file after the print: open the files",
       "designWaits": "Design: waits",
       "designWaitsHint": "The design waits for the customer’s yes",
       "designApproved": "Design approved",

@@ -9,6 +9,7 @@ import type { LinkState } from '../link-state'
  *
  *  - Offered on a used, expired or unavailable link (the API's one 404 for used, expired, withdrawn or unknown), with
  *    the dead link's own token: the page never asks for an address — a new link only ever goes to the address on file.
+ *    Also where the order changed again and a newer e-mail asks (`asked_again`): it may not arrive.
  *  - ONE answer whatever the token was (202), in our words, saying who was told (B-W2b-F17): "We passed this on to
  *    <sender>, who sent you this link…" (the sender's name when the page knows it). Pressed once → held "Asked — we
  *    passed it on". The reader may add a note (optional, LINK_RENEW_NOTE_MAX characters): where no renewer makes a new
@@ -44,7 +45,7 @@ export function noteToSend(note: string | undefined): string | undefined {
 }
 
 /** The link states that offer it (design: "Button 'Ask for a new link' on used / expired / unavailable"). */
-export const ASKS_FOR_NEW_LINK: ReadonlySet<LinkState> = new Set<LinkState>(['used', 'expired', 'unavailable'])
+export const ASKS_FOR_NEW_LINK: ReadonlySet<LinkState> = new Set<LinkState>(['used', 'expired', 'asked_again', 'unavailable'])
 
 /** A 429 that asks for a solved challenge first (proof of work, after suspicious traffic). */
 export const wantsChallenge = (error: unknown): boolean => isApiError(error) && error.kind === 'rate_limited' && error.issues.some((issue) => issuePath(issue) === 'challenge')

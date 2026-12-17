@@ -73,6 +73,8 @@ export const sheetNewsSchema = z.object({
   label: z.enum(['RECEIVED', 'WAITS']).nullable(),
   next: z.enum(['CONFIRM', 'PRINT', 'PRINT_AGAIN', 'SHIP']).nullable(),
   paymentNotices: z.number(),
+  // s3-after-print (N11): the customer changed a file after the print, not seen yet. Absent: an older answer (no chip).
+  fileChangedAfterPrint: z.boolean().optional().catch(undefined),
   // N15 (owner round 2026-12-17, Session 3 PR 2; contract § 9.2): why the row is bold for this person — the customer sent it, its files, its
   // messages since they last opened it. Absent: an older answer (then `unread`, the chat's own count, as before).
   newOrder: z.boolean().optional().catch(undefined),
