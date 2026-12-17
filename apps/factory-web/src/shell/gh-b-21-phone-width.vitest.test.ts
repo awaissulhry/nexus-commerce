@@ -59,6 +59,16 @@ describe('gh-b-21 VS7 — the window bar: the page name first, the live notice s
     expect(bar).toMatch(/<h1 class="fw-window-title">[^<]+<\/h1>/)
     expect(bar).toMatch(/<button type="button" class="nds-btn" aria-label="[^"]+"[^>]*><svg[\s\S]*?<span class="fw-switcher-name">/)
   })
+
+  it('N18 (the Owner, 2026-12-17): the eye stays in the bar on a phone, after the live notice and beside the theme button; no rule hides it', () => {
+    const model = designScreen.cases.find((entry) => entry.id === 'window-offline')!.model
+    const html = renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell', 'ds-words']) }, createElement(OfficeShellView, { model }, createElement('p', null, 'page'))))
+    const bar = html.slice(html.indexOf('<header class="fw-topbar fw-window-bar"'), html.indexOf('</header>'))
+    const at = ['fw-live ', 'fw-topbar-money', 'theme. Switch'].map((part) => bar.indexOf(part))
+    expect(at.every((index) => index >= 0)).toBe(true)
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
+    expect(shellCss).not.toContain('fw-topbar-money')
+  })
 })
 
 describe('gh-b-21 V07-P14 — the DS DocumentSeal fingerprint breaks only between its groups of eight', () => {

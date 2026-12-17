@@ -295,7 +295,7 @@ function WorkTab({ model, actions }: { model: CustomerBodyModel; actions: Custom
               {money ? (
                 model.mayManage ? (
                   <span className="fw-bk-sale">
-                    <BookInput value={minorToTyped(link.saleAmount)} label={t('pay.sellForLabel', { order: number })} placeholder={t('pay.sellForPh')} prefix="€" inputMode="decimal" maxLength={24} className="fw-bk-num" cellKey={`${link.id}|sale`} onCommit={(typed) => actions.onSale(link, typed)} />
+                    <BookInput value={minorToTyped(link.saleAmount)} label={t('pay.sellForLabel', { order: number })} placeholder={t('pay.sellForPh')} prefix="€" inputMode="decimal" maxLength={24} className="fw-bk-num fw-money-input" cellKey={`${link.id}|sale`} onCommit={(typed) => actions.onSale(link, typed)} />
                   </span>
                 ) : link.saleAmount != null ? (
                   <span>{words.money(link.saleAmount)}</span>

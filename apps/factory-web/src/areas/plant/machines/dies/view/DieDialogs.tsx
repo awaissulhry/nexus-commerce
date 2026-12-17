@@ -192,7 +192,7 @@ function NewDie({ model, dialog, actions }: { model: DiesModel; dialog: Extract<
           )}
           {model.can.cost && (
             <Field label={t('die.cost')} hint={t('die.costHint')} error={costProblem ? t('die.costProblem') : fieldError('purchaseCost')}>
-              <Input value={draft.cost} inputMode="decimal" prefix="€" onChange={(event) => actions?.onDraft?.({ cost: event.target.value })} />
+              <Input value={draft.cost} inputMode="decimal" prefix="€" className="fw-money-input" onChange={(event) => actions?.onDraft?.({ cost: event.target.value })} />
             </Field>
           )}
           <Field label={t('die.note')} className="wide">

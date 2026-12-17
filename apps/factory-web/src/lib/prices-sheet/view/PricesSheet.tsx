@@ -411,6 +411,7 @@ function Sheet(props: PricesSheetProps) {
           if (editableOf(params.data)) classes.push('fw-prs-cell-ed')
           if ((id === 'ownPrice' && door === 'office') || (id === 'factoryPrice' && door === 'portal')) classes.push('fw-prs-cell-lock')
           if (id === 'ownPrice' && door === 'office') classes.push('fw-prs-cell-theirs')
+          if (id === 'ownPrice' || id === 'factoryPrice') classes.push('fw-money-input') // N18: its editor's typed price hides with the amounts
           return classes
         },
       }

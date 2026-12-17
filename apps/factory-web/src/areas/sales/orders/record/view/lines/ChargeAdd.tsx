@@ -27,7 +27,7 @@ export function ChargeAdd({ order, model, actions }: { readonly order: Order; re
     <>
       <div className="fw-lt-chgadd">
         <Input size="sm" value={model.draft.label} maxLength={CHARGE_LABEL_MAX} placeholder={f('owr.charge.labelHint')} aria-label={f('owr.charge.label')} onChange={(event) => actions?.onDraft({ label: event.target.value })} onKeyDown={enter} />
-        <Input size="sm" fieldClassName="fw-lt-chgadd-amt" prefix={currencyMarkOf(order.currency, locale)} affix="outside" inputMode="decimal" value={model.draft.amount} placeholder={f('owr.charge.amountHint')} aria-label={f('owr.charge.amount')} onChange={(event) => actions?.onDraft({ amount: event.target.value })} onKeyDown={enter} />
+        <Input size="sm" className="fw-money-input" fieldClassName="fw-lt-chgadd-amt" prefix={currencyMarkOf(order.currency, locale)} affix="outside" inputMode="decimal" value={model.draft.amount} placeholder={f('owr.charge.amountHint')} aria-label={f('owr.charge.amount')} onChange={(event) => actions?.onDraft({ amount: event.target.value })} onKeyDown={enter} />
         <Button size="sm" variant="secondary" heldReason={model.saving ? t('held.busy') : null} onClick={() => actions?.onAdd()}>
           <Plus size={14} aria-hidden /> {f('owr.charge.add')}
         </Button>

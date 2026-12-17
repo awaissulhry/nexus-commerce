@@ -2,7 +2,7 @@
 
 import { forwardRef, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Bell, LogOut, Mail, Monitor, Moon, Search, Sun, UserRound, X } from 'lucide-react'
+import { ArrowLeft, Bell, Eye, EyeOff, LogOut, Mail, Monitor, Moon, Search, Sun, UserRound, X } from 'lucide-react'
 import { Banner, Menu, SearchTrigger, type MenuItemDef } from '@nexus/ui/components'
 import { BottomBar } from '@nexus/ui/components/BottomBar/index'
 import { DetailHeader, WorkspaceSubheader, type WorkspaceSubheaderProps } from '@nexus/ui/patterns'
@@ -12,6 +12,7 @@ import { Button, Kbd, ToolbarButton, TooltipPortalProvider } from '@nexus/ui/pri
 import { useScopedT, useT } from '../../../lib/i18n/provider'
 import { companyPrefix } from '../../../lib/session/session'
 import { useTheme } from '../../../lib/theme/use-theme'
+import { useMoneyHidden } from '../../../lib/money-privacy/use-money-hidden' // N18: the eye
 import { bellWords, type BellState } from '../../../areas/home/notifications/model'
 import type { LiveState } from '../../live/bus'
 import { liveNoticeOf, type BrowserNetwork } from '../network'
@@ -147,6 +148,11 @@ export interface OfficeShellViewModel {
    * `officeEntryOf`): the page says "You cannot see <area>" once, never a silent landing. Absent or null: nothing.
    */
   refusedArea?: string | null
+  /**
+   * N18 (the Owner, 2026-12-17; pick 1A): the eye that hides or shows every amount on the screen (lib/money-privacy), for a person
+   * who holds ANY money grain (eye.ts `officeMoneyEye`). Absent or false: no eye.
+   */
+  moneyEye?: boolean
 }
 
 export interface OfficeShellViewProps {
@@ -188,6 +194,7 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
   // B-W2b-437: the TEST MODE banner names its sites and companies as a list in the person's language ("A1, A2 e A3").
   const listOf = (names: readonly string[]) => new Intl.ListFormat(locale, { type: 'conjunction' }).format(names)
   const { mode, cycleTheme } = useTheme()
+  const money = useMoneyHidden() // N18
   const [paletteOpen, setPaletteOpen] = useState(model.paletteOpen ?? false)
   const [areaNavOpen, setAreaNavOpen] = useState(false)
   const [phoneFinder, setPhoneFinder] = useState(false) // owr-b-3: the company finder opened from the phone's person menu
@@ -265,6 +272,18 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
   }
 
   const ThemeIcon = mode === 'light' ? Sun : mode === 'dark' ? Moon : Monitor
+  // N18: the eye — ONE name (a toggle's name never changes), pressed while the amounts are hidden. The office bar before Chat, a window's
+  // bar beside the theme button (it has no person menu); on a phone it stays in the bar (F · eye · Chat · bell · letters fit).
+  const moneyEye = model.moneyEye ? (
+    <ToolbarButton
+      className="fw-topbar-money"
+      icon={money.hidden ? <EyeOff size={16} /> : <Eye size={16} />}
+      label={t('topbar.money.hide')}
+      description={t('topbar.money.tip')}
+      active={money.hidden}
+      onClick={money.toggle}
+    />
+  ) : null
   const bell = model.bell ? bellWords(model.bell) : null
   const notificationsHref = toHref('/home/notifications')
   const searchLabel = t('topbar.searchLabel')
@@ -330,6 +349,7 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
             </div>
             <div className="fw-topbar-utility">
               {liveStatus}
+              {moneyEye}
               <ToolbarButton icon={<ThemeIcon size={16} />} label={t(`topbar.theme.${mode}`)} onClick={cycleTheme} />
               {closable && <ToolbarButton icon={<X size={16} />} label={t('window.close')} onClick={() => window.close()} />}
             </div>
@@ -412,6 +432,7 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
             />
           </div>
           <div className="fw-topbar-utility">
+            {moneyEye /* N18: before Chat */}
             {/* owr-b-3 (A1): Chat + its count — drawn only where S1's panel provides its context (the slot's stub: none). */}
             <OfficeChatButton />
             {bell && (

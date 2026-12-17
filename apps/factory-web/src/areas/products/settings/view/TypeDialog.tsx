@@ -267,7 +267,7 @@ export function TypeDialog({ model, actions }: { model: ProductSettingsModel; ac
           {draft.roughStandard !== undefined ? (
             <Field label={t('type.rough')} hint={draft.roughStandard.trim() === '' ? (roughFrom ?? t('type.roughHint')) : t('type.roughHint')} error={at('roughStandard')}>
               {model.can.ratesManage ? (
-                <Input size="sm" inputMode="decimal" prefix="€" value={draft.roughStandard} maxLength={11} onChange={(event) => set({ roughStandard: event.target.value })} />
+                <Input size="sm" inputMode="decimal" prefix="€" className="fw-money-input" value={draft.roughStandard} maxLength={11} onChange={(event) => set({ roughStandard: event.target.value })} />
               ) : (
                 <span className="fw-pst-text">{roughWords(draft.roughStandard)}</span>
               )}

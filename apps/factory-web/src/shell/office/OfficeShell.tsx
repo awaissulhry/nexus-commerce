@@ -34,6 +34,9 @@ import { useShellNotices } from './use-test-mode'
 import { OfficeShellView, type OfficeFrame, type SystemBanner } from './view/OfficeShellView'
 // F-PR-02: the Production pages' customer filter, carried from page to page.
 import { carryParty } from '../../areas/production/_shared/customer/model'
+// N18: the eye that hides every amount (for a person who sees any) and its ONE screen mask (the office and its window pages).
+import { officeMoneyEye } from '../../lib/money-privacy/eye'
+import { MoneyMask } from '../../lib/money-privacy/MoneyMask'
 
 /**
  * The live Office shell: the signed-in person (from the office layout) → the shell's view model. It owns what the view
@@ -128,12 +131,15 @@ export function OfficeShell({ session, company, site: initialSite = null, childr
   const frame: OfficeFrame = isWindowPage(path) ? 'window' : 'office'
   // owr-b-3 (R2 A6, B): on a phone the person menu holds the switcher, the search and the areas the phone bar does not hold.
   const phoneMenu = usePhoneWidth()
+  // N18 (pick 1A): any money grain gets the eye; its choice is kept per person on this device.
+  const moneyEye = useMemo(() => officeMoneyEye(session.permissions), [session.permissions])
 
   // owr-b-33: the company session around the WHOLE shell, not only the page: the shell's own parts read it too — S1's chat host (its
   // client's x-factory-company), the top bar's Chat, the panel and its docked threads (their /w/<company>/… links). Above it sits only the
   // office layout's session, whose company is null in a tenant of several companies (app/(office)/layout.tsx). One provider, one host.
   return (
     <OfficeSessionProvider session={session}>
+      {moneyEye && <MoneyMask person={personKey} />}
       <OfficeShellView
         model={{
           nav,
@@ -156,6 +162,7 @@ export function OfficeShell({ session, company, site: initialSite = null, childr
           counts, // F-SA-210
           catalogue: OFFICE_NAV, // gh-b-23 (VS10)
           refusedArea: search.get(REFUSED_AREA_PARAM), // gh-b-23 (VS10)
+          moneyEye, // N18
         }}
         // F-PR-02: a move between two Production pages keeps their one customer filter (`?party=`).
         onNavigate={(href) => router.push(carryParty(href, path, search))}
