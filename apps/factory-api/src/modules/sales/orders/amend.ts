@@ -682,8 +682,9 @@ const actorIdOf = (tools: Pick<CommandTools, 'context'>): string | null => (tool
  * orders.manage: apply an amendment (ONE command; see the module's head). B-OP-012: its work orders follow in it where the person may.
  * B-OP-015: with a new delivery address it moves in the same command; when only the address changes (the lines and header as they
  * are), it moves alone — no amendment is written (`amendment` null), the order's row locked at the version read.
+ * s2-lines-tabs: `afterInCommand` is the caller's own last step in the same command (pricing/prices-writes.ts asks the customer there).
  */
-export async function applyAmendment(caller: CommandCaller, orderId: string, body: AmendBody, idempotencyKey?: string): Promise<{ order: OrderView; amendment: AmendmentView | null; workOrders: FollowedWorkOrders }> {
+export async function applyAmendment(caller: CommandCaller, orderId: string, body: AmendBody, idempotencyKey?: string, afterInCommand?: (tools: CommandTools) => Promise<void>): Promise<{ order: OrderView; amendment: AmendmentView | null; workOrders: FollowedWorkOrders }> {
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId, ORDERS_MANAGE)
   // B-OP-015: read before the command; the version locked in it says nothing changed since.
@@ -712,6 +713,7 @@ export async function applyAmendment(caller: CommandCaller, orderId: string, bod
       // owb-of-f1a (S1 po2.3, design § 5zi F): the office's own Lines save says each line added, changed or taken out in one quiet line
       // on the order's thread (its id only, never words, never a figure).
       for (const line of done.lineChanges) await writeQuietLine(tools, { record: { type: 'SalesOrder', id: order.id }, actorId: context.actorId, eventKey: QUIET_OF_CHANGE[line.change], eventArgs: { lineId: line.lineId } })
+      await afterInCommand?.(tools) // s2-lines-tabs
       return { amendmentId: done.amendmentId as string | null, workOrders: done.workOrders } /* plain JSON: never its `before` Map */
     }),
   )
