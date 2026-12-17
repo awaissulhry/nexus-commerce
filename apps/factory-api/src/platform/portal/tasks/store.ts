@@ -53,6 +53,8 @@ export interface OpenTask {
   readonly dueAt: Date | null
   /** Who at the factory asked (the name the partner sees); null: the system. */
   readonly askedBy: { readonly id: string; readonly name: string } | null
+  /** The notice waits ten minutes, and tells nobody when the request is closed by then (factory-domain approvals-out/quiet). */
+  readonly quiet?: boolean
 }
 
 const iso = (value: Date | null): string | null => (value ? toUtcIso(value) : null)
@@ -112,7 +114,7 @@ export async function openTaskInCommand(tools: CommandTools, input: OpenTask): P
     type: 'partner_task.opened',
     subject: id,
     companyId: input.companyId,
-    payload: { taskId: id, partyId: input.partyId, kind: input.kind, recordType: input.record.type, recordId: input.record.id, dueAt: iso(input.dueAt), byOffice: input.askedBy !== null },
+    payload: { taskId: id, partyId: input.partyId, kind: input.kind, recordType: input.record.type, recordId: input.record.id, dueAt: iso(input.dueAt), byOffice: input.askedBy !== null, ...(input.quiet ? { quiet: true } : {}) },
   })
   return { task, made: true }
 }

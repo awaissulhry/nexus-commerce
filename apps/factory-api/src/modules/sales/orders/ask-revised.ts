@@ -35,7 +35,14 @@ export interface AskMailer {
 
 export const askMailerOf = (app: FastifyInstance, request: FastifyRequest): AskMailer => ({ link: (token) => officeAuthOf(app).link('/l', token), system: systemCallerOf(request) })
 
+/**
+ * How an ask reaches the customer: at once (its mailer), at once in the portal only (null), or quietly — the mail and the notice ten
+ * minutes later, one for all the changes of one sitting (factory-domain approvals-out/quiet; the worker mails it: nothing to deliver).
+ */
+export type AskReach = AskMailer | 'quiet' | null
+
 export interface RevisedAsk {
+  readonly quiet: boolean
   readonly requestId: string
   readonly linkId: string
   readonly token: string
@@ -51,17 +58,18 @@ export function revisedQuestion(revision: number, language: string | null): stri
   return language === 'it' ? `Abbiamo cambiato il vostro ordine (revisione ${revision}). Accettate la nuova versione?` : `We changed your order (revision ${revision}). Do you accept the new version?`
 }
 
-/** Before the command: the ids, the link's token, who it is mailed to (no mailer: nobody is mailed the link, the portal asks all the same). */
-export async function prepareRevisedAsk(caller: CommandCaller, context: OfficeContext, order: Pick<OrderRow, 'companyId' | 'partyId'>, mailer: AskMailer | null): Promise<RevisedAsk> {
+/** Before the command: the ids, the link's token, who it is mailed to (null: nobody is mailed the link, the portal asks all the same). */
+export async function prepareRevisedAsk(caller: CommandCaller, context: OfficeContext, order: Pick<OrderRow, 'companyId' | 'partyId'>, reach: AskReach): Promise<RevisedAsk> {
   const linkId = newId()
   const facts = await caller.withClient(async (client: FactoryClient) => {
-    const contact = mailer ? await ordersContactOf(client, order.partyId) : null
+    const contact = reach ? await ordersContactOf(client, order.partyId) : null
     const party = await client.party.findUnique({ where: { id: order.partyId }, select: { language: true } })
     const company = await client.company.findUnique({ where: { id: order.companyId }, select: { legalName: true, tradeName: true } })
     const user = await client.user.findUnique({ where: { id: context.actorId }, select: { displayName: true, email: true } })
     return { contact, party, company, user }
   })
   return {
+    quiet: reach === 'quiet',
     requestId: newId(),
     linkId,
     token: mintLinkToken({ tenantId: context.tenantId, partyId: order.partyId, linkId }).value,
@@ -118,6 +126,7 @@ export async function askRevisedInCommand(tools: CommandTools, context: OfficeCo
     mailFacts: mail,
     copies: [],
     sentOutside,
+    quiet: ask.quiet,
   })
   return { requestId: ask.requestId, outboundId, mail }
 }

@@ -13,13 +13,13 @@ import { isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller } from '../../core/command'
 import { actorOf } from '../../core/context'
-import { serverClock, type Clock } from '../../core/time'
+import { serverClock } from '../../core/time'
 import { appClock, commandOn } from '../../platform/portal/tasks/clock'
 import { NOT_A_PRICE_HOLDER } from '../sales/brand-prices/store'
 import { savePortalBrandPrices } from '../sales/brand-prices/portal'
 import { assertSees, officeContextOf } from '../sales/orders/access'
 import { applyAmendment } from '../sales/orders/amend'
-import { askRevisedInCommand, deliverRevisedAsk, prepareRevisedAsk, type AskMailer, type RevisedAsked } from '../sales/orders/ask-revised' // s2-lines-tabs
+import { askRevisedInCommand, prepareRevisedAsk } from '../sales/orders/ask-revised' // s2-lines-tabs
 import { officeOrder } from '../sales/orders/moves'
 import { orderPriceChain } from '../sales/orders/pricing'
 import { changeLine } from '../sales/portal-ordering/requests'
@@ -290,24 +290,16 @@ async function officeLineView(caller: CommandCaller, orderId: string, lineId: st
   return line.view
 }
 
-/** How the customer's ask of a raised total is mailed (the route's): its link, and the clock of the mail. */
-export interface PriceAsk {
-  readonly mailer: AskMailer | null
-  readonly clock: Clock
-}
-const PORTAL_ASK: PriceAsk = { mailer: null, clock: serverClock }
-
 /**
  * Our price on an order line through an amendment (its rules), with where the price came from.
  * s2-lines-tabs (session 2 PR 3): a price that raises the total leaves the order waiting for the customer's yes, and this sheet has no
  * window that asks for it: the customer is asked in the same command (orders/ask-revised.ts; nothing to ask: nothing is written), so no
- * order waits for a yes nobody was asked for.
+ * order waits for a yes nobody was asked for. Quietly: prices are typed one after the other, and the customer gets ONE mail for them.
  */
-async function amendLinePrice(caller: CommandCaller, found: Awaited<ReturnType<typeof orderLineFor>>, input: { readonly price: string; readonly priceSource: 'AGREED' | 'HAND'; readonly agreedUnitPrice: string | null; readonly reason: string }, idempotencyKey?: string, to: PriceAsk = PORTAL_ASK): Promise<void> {
+async function amendLinePrice(caller: CommandCaller, found: Awaited<ReturnType<typeof orderLineFor>>, input: { readonly price: string; readonly priceSource: 'AGREED' | 'HAND'; readonly agreedUnitPrice: string | null; readonly reason: string }, idempotencyKey?: string): Promise<void> {
   const { order, goods, line } = found
   const context = officeContextOf(caller)
-  const ask = await prepareRevisedAsk(caller, context, order, to.mailer)
-  let asked: RevisedAsked | null = null
+  const ask = await prepareRevisedAsk(caller, context, order, 'quiet')
   await applyAmendment(
     caller,
     order.id,
@@ -320,14 +312,13 @@ async function amendLinePrice(caller: CommandCaller, found: Awaited<ReturnType<t
     },
     idempotencyKey,
     async (tools) => {
-      asked = await askRevisedInCommand(tools, context, order.id, ask)
+      await askRevisedInCommand(tools, context, order.id, ask)
     },
   )
-  await deliverRevisedAsk(context, ask, asked, to.mailer, to.clock)
 }
 
 /** PUT /pricing/prices/lines/:lineId (see the module's head). */
-export async function setOfficeLinePrice(caller: CommandCaller, lineId: string, body: OfficeLinePriceBody, idempotencyKey?: string, to?: PriceAsk): Promise<{ line: PriceLineView }> {
+export async function setOfficeLinePrice(caller: CommandCaller, lineId: string, body: OfficeLinePriceBody, idempotencyKey?: string): Promise<{ line: PriceLineView }> {
   officePriceHolder(caller)
   const typed = body.price === undefined ? '' : body.price.trim()
   if (!/^\d+(\.\d{1,6})?$/.test(typed) || new Dec(typed).greaterThan('999999')) throw new ValidationError(AGREED_WORDS.price.en, [{ path: 'body/price', message: AGREED_WORDS.price.en }])
@@ -347,12 +338,12 @@ export async function setOfficeLinePrice(caller: CommandCaller, lineId: string, 
   // HAND keeps the agreed price it knew: the line's own, else the customer's agreed price now (if any).
   const agreed = found.line.agreedUnitPrice === null ? await liveAgreedOf(caller, found) : priceText(found.line.agreedUnitPrice.toString())
   if (same) await setLineSource(caller, found, { version: body.version, priceSource: 'HAND', agreedUnitPrice: agreed }, idempotencyKey)
-  else await amendLinePrice(caller, found, { price, priceSource: 'HAND', agreedUnitPrice: agreed, reason: PRICES_WRITE_WORDS.typed }, idempotencyKey, to)
+  else await amendLinePrice(caller, found, { price, priceSource: 'HAND', agreedUnitPrice: agreed, reason: PRICES_WRITE_WORDS.typed }, idempotencyKey)
   return { line: await officeLineView(caller, body.orderId, lineId) }
 }
 
 /** POST /pricing/prices/lines/:lineId/back (see the module's head). */
-export async function backToAgreedPrice(caller: CommandCaller, lineId: string, body: BackBody, idempotencyKey?: string, to?: PriceAsk): Promise<{ line: PriceLineView }> {
+export async function backToAgreedPrice(caller: CommandCaller, lineId: string, body: BackBody, idempotencyKey?: string): Promise<{ line: PriceLineView }> {
   officePriceHolder(caller)
   // owb-of-wf4: on a request line our price typed by hand goes; the line follows the live price again (none typed: nothing changes).
   const onRequest = await requestLineFor(caller, body.orderId, lineId)
@@ -367,7 +358,7 @@ export async function backToAgreedPrice(caller: CommandCaller, lineId: string, b
   if (agreed === null) throw new ConflictError(PRICES_WRITE_WORDS.noAgreed.en)
   if (samePrice(found.line.unitPrice.toString(), agreed)) {
     if (found.line.priceSource !== 'AGREED' || !samePrice(found.line.agreedUnitPrice?.toString() ?? null, agreed)) await setLineSource(caller, found, { version: body.version, priceSource: 'AGREED', agreedUnitPrice: agreed }, idempotencyKey)
-  } else await amendLinePrice(caller, found, { price: agreed, priceSource: 'AGREED', agreedUnitPrice: agreed, reason: PRICES_WRITE_WORDS.back }, idempotencyKey, to)
+  } else await amendLinePrice(caller, found, { price: agreed, priceSource: 'AGREED', agreedUnitPrice: agreed, reason: PRICES_WRITE_WORDS.back }, idempotencyKey)
   return { line: await officeLineView(caller, body.orderId, lineId) }
 }
 
