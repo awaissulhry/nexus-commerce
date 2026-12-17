@@ -216,6 +216,7 @@
       "takeOutPeople_one": "Take out the line ({count} person)",
       "takeOutPeople_other": "Take out the line ({count} people)",
       "askOut": "Ask to take it out…",
+      "askPrice": "Ask for a price",
       "refusedStays": "The factory refused it. It stays here, struck, until you ask again.",
       "openDesign": "Open the design"
     },
