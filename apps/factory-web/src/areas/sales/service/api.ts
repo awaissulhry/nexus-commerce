@@ -176,6 +176,8 @@ export interface CaseQuery {
   cover: CoverState | null
   serial: string
   q: string
+  /** N33: the filter bar's term. */
+  f: string
 }
 
 const listAnswer = z.object({ cases: z.array(caseRowSchema), nextCursor: z.string().nullable(), people: z.array(person), asOf: z.string() })
@@ -184,7 +186,7 @@ export type CasePage = z.infer<typeof listAnswer>
 /** GET /sales/service/cases: one page (200 at most; `nextCursor` names the next), newest first. */
 export const listCases = (api: ApiClient, query: CaseQuery, cursor: string | null, signal?: AbortSignal): Promise<CasePage> =>
   api.get('/sales/service/cases', {
-    query: clean({ view: (CASE_VIEWS as readonly string[]).includes(query.view) ? query.view : 'open', kind: query.kind, cover: query.cover, serial: query.serial.trim().slice(0, 100), q: query.q.trim().slice(0, 100), cursor, limit: 200 }),
+    query: clean({ view: (CASE_VIEWS as readonly string[]).includes(query.view) ? query.view : 'open', kind: query.kind, cover: query.cover, serial: query.serial.trim().slice(0, 100), f: query.f || null, q: query.q.trim().slice(0, 100), cursor, limit: 200 }),
     schema: listAnswer,
     signal,
   })
@@ -195,7 +197,8 @@ const countsAnswer = z.object({
   asOf: z.string(),
 })
 export type CaseCounts = z.infer<typeof countsAnswer>
-export const caseCounts = (api: ApiClient, signal?: AbortSignal): Promise<CaseCounts> => api.get('/sales/service/cases/counts', { schema: countsAnswer, signal })
+/** `f` (N33): the filter bar without its status: each tile picks its own. */
+export const caseCounts = (api: ApiClient, f?: string, signal?: AbortSignal): Promise<CaseCounts> => api.get('/sales/service/cases/counts', { query: clean({ f: f || null }), schema: countsAnswer, signal })
 
 /** Who may own a case of the company (sales.service.manage there). */
 export const caseOwners = (api: ApiClient, companyId: string, signal?: AbortSignal): Promise<Person[]> =>

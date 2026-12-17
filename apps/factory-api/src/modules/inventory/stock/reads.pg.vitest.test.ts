@@ -88,6 +88,27 @@ describe('hides one by one (design warehouse.hides; SCM-233, SCM-253, SCM-258)',
     expect(new Set([...first.hides, ...second.hides].map((hide: Json) => hide.id)).size).toBe(3)
   })
 
+  it('N33: the filter bar narrows the hides, their tiles and the matching figure alike, the place as the ledger has it; the choices stop at the wall', async () => {
+    const read = (term: string, session?: string) => ok(`/inventory/hides?f=${encodeURIComponent(term)}`, session)
+    const codes = async (term: string, session?: string) => (await read(term, session)).hides.map((hide: Json) => hide.code).sort()
+    expect(await codes(`place:${ids.cut}`)).toEqual(['TEST-HIDE-1'])
+    expect(await codes(`place:${ids.cut},${ids.store}`)).toEqual(['TEST-HIDE-1', 'TEST-HIDE-2', 'TEST-HIDE-3'])
+    expect(await codes(`material:${ids.leather};colour:BLK;lot:${ids.quarantineLot}`)).toEqual(['TEST-HIDE-3'])
+    expect(await codes('state:REMNANT')).toEqual([])
+    // The tiles count under the bar, without its state (each tile picks that itself).
+    const consumed = await read(`lot:${ids.quarantineLot};state:CONSUMED`)
+    expect(consumed.hides).toEqual([])
+    expect(consumed.counts.full).toEqual({ hides: 1, area: [{ uom: 'FT2', quantity: '40.0000' }] })
+    expect((await read(`place:${ids.cut}`)).matching).toEqual({ hides: 1, area: [{ uom: 'FT2', quantity: '53.2000' }] })
+    expect(await codes(`lot:${ids.leatherLot}`, 'company-two')).toEqual([])
+    expect((await get(`/inventory/hides?f=${encodeURIComponent('state:NOPE')}`)).status).toBe(400)
+    const choices = async (field: string, session?: string) => ((await ok(`/list-filters/warehouse.hides/${field}`, session)).choices as Json[]).map((choice) => choice.value)
+    expect(await choices('material')).toEqual([ids.leather])
+    expect((await choices('lot')).sort()).toEqual([ids.leatherLot, ids.quarantineLot].sort())
+    expect((await choices('place')).sort()).toEqual([ids.cut, ids.store].sort())
+    for (const field of ['material', 'lot', 'place', 'colour']) expect(await choices(field, 'company-two'), field).toEqual([])
+  })
+
   it('one hide: its lot, what happened to its area, and its cuts; another company or tenant does not find it', async () => {
     const record = await ok(`/inventory/hides/${ids.hide1}`, 'viewer')
     expect(record.hide).toMatchObject({ code: 'TEST-HIDE-1', onHand: '53.2000' })
@@ -113,6 +134,25 @@ describe('lots with their stock and trace (design warehouse.lots; SCM-232, SCM-2
     expect((await ok(`/inventory/lots?q=lin`)).lots.map((lot: Json) => lot.code)).toEqual(['TEST-LOT-LIN-1'])
     expect((await ok(`/inventory/lots?inStock=true`)).lots).toHaveLength(3)
     expect((await ok(`/inventory/lots`, 'manager-b')).lots).toEqual([])
+  })
+
+  it('N33: the filter bar narrows the lots and their tiles inside the wall, in both lists of the screen; the choices stop there too', async () => {
+    const read = (path: string, term: string, session?: string) => ok(`${path}${path.includes('?') ? '&' : '?'}f=${encodeURIComponent(term)}`, session)
+    const codes = (lots: Json[]) => lots.map((lot) => lot.code).sort()
+    for (const path of [`/inventory/lots?siteId=${ids.siteA1}`, `/inventory/lots-depth?siteId=${ids.siteA1}&view=ALL`]) {
+      expect(codes((await read(path, `material:${ids.leather}`)).lots), path).toEqual(['TEST-LOT-LEA-1', 'TEST-LOT-LEA-2'])
+      expect(codes((await read(path, `material:${ids.leather};colour:BLK;quality:RELEASED,BLOCKED`)).lots), path).toEqual(['TEST-LOT-LEA-1'])
+      expect((await read(path, `site:${ids.siteA1};received<=2000-01-01`)).lots, path).toEqual([])
+      expect((await read(path, `material:${ids.leather}`, 'company-two')).lots, path).toEqual([])
+      expect((await get(`${path}&f=${encodeURIComponent('quality:NOPE')}`)).status, path).toBe(400)
+    }
+    // The tiles count under the bar, without its quality (each tile picks that itself); a view stays beside it.
+    expect((await read('/inventory/lots', `material:${ids.leather};quality:RELEASED`)).counts).toMatchObject({ quarantine: 1, released: 1 })
+    expect(codes((await read('/inventory/lots?onHold=true', `material:${ids.leather}`)).lots)).toEqual(['TEST-LOT-LEA-2'])
+    const choices = async (field: string, session?: string) => ((await ok(`/list-filters/warehouse.lots/${field}`, session)).choices as Json[]).map((choice) => choice.value)
+    expect((await choices('material')).sort()).toEqual([ids.leather, ids.lining].sort())
+    expect(await choices('colour')).toContain('BLK')
+    expect(await choices('material', 'company-two')).toEqual([])
   })
 
   it('one lot: where its stock is, its hides and its trace (opening stock has no receipt; not used yet)', async () => {
@@ -165,6 +205,38 @@ describe('the ledger as the Movements grid shows it (SCR-064; Owner answers W1, 
     expect(first.moves).toHaveLength(4)
     expect(rest.moves).toHaveLength(5)
     expect(rest.nextCursor).toBeNull()
+  })
+
+  it('N33: the filter bar narrows the moves and their tiles inside the wall; one material at one site is still the stock key; the choices stop at the wall', async () => {
+    const read = (term: string, session?: string) => ok(`/inventory/ledger?f=${encodeURIComponent(term)}`, session)
+    const reasons = async (term: string) => (await read(term)).moves.map((move: Json) => move.reason).sort()
+    // One material and one site in the bar: the same answer as the stock key of the address, its balance too.
+    const key = await read(`material:${ids.leather};site:${ids.siteA1}`)
+    expect([key.closing, key.rowCount]).toEqual(['145.0000', 4])
+    expect((await read(`material:${ids.lining};site:${ids.siteA1};place:${ids.bin1}`)).closing).toBe('20.0000')
+    const two = await read(`material:${ids.leather},${ids.lining};site:${ids.siteA1}`)
+    expect([two.closing, two.rowCount]).toEqual([null, 6])
+    expect((await read(`material:${ids.leather};site:${ids.siteA1};note:with`)).closing).toBeNull()
+    expect(await reasons(`place:${ids.bin1},${ids.cut}`)).toEqual(['TRANSFER', 'TRANSFER'])
+    expect(await reasons('reason:SCRAP,TRANSFER;reversed:no')).toEqual(['TRANSFER', 'TRANSFER'])
+    expect((await read('reversed:yes')).moves.map((move: Json) => move.id).sort()).toEqual([moveIds.scrap, moveIds.reversal].sort())
+    expect((await read('reversed:yes,no;note:with,without')).rowCount).toBe(9)
+    expect(await reasons(`lot:${ids.quarantineLot}`)).toEqual(['ADJUSTMENT'])
+    expect((await read('date<=2000-01-01')).moves).toEqual([])
+    expect((await read('date>=2000-01-01;dated:same')).rowCount).toBe(9)
+    expect((await read('dated:back')).moves).toEqual([])
+    // The tiles count the stock shown; each picks its reason, days, note and reversals itself.
+    const tiles = await ok(`/inventory/ledger/counts?f=${encodeURIComponent(`material:${ids.protector};reason:COUNT;date<=2000-01-01;note:without`)}`, 'warehouse')
+    expect(tiles).toEqual({ adjustments7d: 1, scraps30d: 1, writeOffs30d: 0, counts30d: 0, reversals30d: 1 })
+    expect((await read(`material:${ids.leather}`, 'company-two')).moves).toEqual([])
+    expect((await get(`/inventory/ledger?f=${encodeURIComponent('reason:STOLEN')}`)).status).toBe(400)
+    // Who posted a move is never a filter.
+    expect((await get(`/inventory/ledger?f=${encodeURIComponent(`worker:${ids.worker}`)}`)).status).toBe(400)
+    const choices = async (field: string, session?: string) => ((await ok(`/list-filters/warehouse.moves/${field}`, session)).choices as Json[]).map((choice) => choice.value)
+    expect((await choices('material')).sort()).toEqual([ids.leather, ids.lining, ids.protector].sort())
+    expect((await choices('place')).sort()).toEqual([ids.store, ids.cut, ids.bin1].sort())
+    expect(await choices('site')).toEqual([ids.siteA1])
+    for (const field of ['material', 'lot', 'place', 'site']) expect(await choices(field, 'company-two'), field).toEqual([])
   })
 
   it('values only with the cost grain: absent, not blank, without it; another company sees nothing', async () => {

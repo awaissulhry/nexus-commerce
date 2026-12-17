@@ -318,6 +318,8 @@ export interface OrderQuery {
   // F-CW-105 (lead settle S40; the API's B-CL-005): the orders at ONE of our priority levels (`?priority=`) — the list, its totals
   // and its file read it (a wrong value is refused: the sheet only ever sends a known level). Never the board. Office only.
   priority?: OrderPriorityLevel | null
+  /** N33: the filter bar's term (the list, the board's counts and the totals read it). */
+  f?: string
   q?: string
   cursor?: string | null
   limit?: number
@@ -378,7 +380,7 @@ export const boardSchema = z.object({
 export type OrderBoard = z.infer<typeof boardSchema>
 
 /** The counts by state and the tiles (each the list's total under its filter), under the search. */
-export function getBoard(api: ApiClient, q: string, signal?: AbortSignal, partyId?: string | null, narrow: { brand?: string | null; companyId?: string | null; cf?: string | null /* B-TH-057 */ } & Pick<OrderQuery, 'invoiced' | 'atRisk' | 'currency' | 'customerUrgency' | 'shippedNotInvoiced' /* B-TH-244 */ | 'kind' /* F-SA-221 */ | 'profile' /* F-SA-222 */ | 'waiting' /* F-SA-276 */> = {}): Promise<OrderBoard> {
+export function getBoard(api: ApiClient, q: string, signal?: AbortSignal, partyId?: string | null, narrow: { brand?: string | null; companyId?: string | null; cf?: string | null /* B-TH-057 */ } & Pick<OrderQuery, 'f' /* N33 */ | 'invoiced' | 'atRisk' | 'currency' | 'customerUrgency' | 'shippedNotInvoiced' /* B-TH-244 */ | 'kind' /* F-SA-221 */ | 'profile' /* F-SA-222 */ | 'waiting' /* F-SA-276 */> = {}): Promise<OrderBoard> {
   return api.get('/sales/orders/board', {
     query: { q: q.trim() || undefined, partyId: partyId ?? undefined /* B-TH-201 */, brand: narrow.brand ?? undefined, companyId: narrow.companyId ?? undefined /* B-TH-225 */, cf: narrow.cf?.trim() || undefined /* B-TH-057 */, ...doorQueryOf(narrow) /* B-TH-244 */, kind: narrow.kind ?? undefined /* F-SA-221 */, profile: narrow.profile ?? undefined /* F-SA-222 */, waiting: narrow.waiting ?? undefined /* F-SA-276 */ },
     schema: boardSchema,
@@ -388,13 +390,14 @@ export function getBoard(api: ApiClient, q: string, signal?: AbortSignal, partyI
 
 // ── B-TH-244 (threads plan TH-4, SHEET-G08; features SHEET.overall-F02, -F03, -F08, -F11): the overall view's honest totals ──
 /** The door terms of a query, as the API names them (an absent one never reaches it). */
-function doorQueryOf(query: Pick<OrderQuery, 'invoiced' | 'atRisk' | 'currency' | 'customerUrgency' | 'shippedNotInvoiced'>): Record<string, string | undefined> {
+function doorQueryOf(query: Pick<OrderQuery, 'invoiced' | 'atRisk' | 'currency' | 'customerUrgency' | 'shippedNotInvoiced' | 'f'>): Record<string, string | undefined> {
   return {
     invoiced: query.invoiced ?? undefined,
     atRisk: query.atRisk ? 'true' : undefined,
     currency: query.currency ?? undefined,
     customerUrgency: query.customerUrgency ?? undefined,
     shippedNotInvoiced: query.shippedNotInvoiced ? 'true' : undefined,
+    f: query.f || undefined, // N33
   }
 }
 

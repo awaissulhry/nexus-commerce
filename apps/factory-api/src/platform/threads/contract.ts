@@ -617,6 +617,13 @@ export const waitingContract = defineContract({
     recordType: z.string().regex(RECORD_TYPE).optional(),
     companyId: id().optional(),
     partyId: id().optional(),
+    /** N33 (Incoming's filter bar on "Customer replies"): several customers, comma separated; each conversation's own wall stays. */
+    partyIds: z
+      .string()
+      .max(1500)
+      .transform((value) => value.split(','))
+      .pipe(z.array(id()).min(1).max(30))
+      .optional(),
     limit: z.coerce.number().int().min(1).max(100).optional(),
     /** `next` of the page before, as it came. */
     cursor: z.string().min(1).max(200).optional(),

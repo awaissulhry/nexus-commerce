@@ -12,6 +12,7 @@ import { lacksColumnRight, withColumnRights } from './source' // B-SA-020
 import { pickColumns } from '@nexus/factory-domain/views/exports' // B-SA-020
 import { EXPORT_SOURCES } from './sources'
 import { REPORT_CODE_WORDS, reportCell, reportListKey } from './sources/reports'
+import { moves } from './sources/moves' // N33
 import { salesOrders } from './sources/sales-orders' // B-TH-008
 import { sheetName } from './writer' // B-TH-008
 import { withCustomFields } from '../fields/exports' // fix wave 2: the wrapped source keeps the column rights
@@ -247,3 +248,25 @@ describe('the orders file reads kind=mtm and writes Made to measure and Riders, 
   })
 })
 // ── end B-SA-020 ──
+
+describe('N33: the movements file reads the bar and every older term of its screen', () => {
+  const query = (address: string) => (moves.query(new URLSearchParams(address)) as unknown as { ledger: Record<string, unknown>; keyed: boolean })
+  const [item, lot, other] = ['01980000-0000-7000-8000-0000000000a1', '01980000-0000-7000-8000-0000000000b1', '01980000-0000-7000-8000-0000000000a2']
+
+  it('an older stock key and the same key in the bar are one file; several materials are no key', () => {
+    expect(query(`item=${item}&lot=${lot}`)).toEqual(query(`f=${encodeURIComponent(`material:${item};lot:${lot}`)}`))
+    expect(query(`item=${item}`)).toMatchObject({ keyed: true, ledger: { f: `material:${item}` } })
+    const several = query(`f=${encodeURIComponent(`material:${item},${other}`)}`)
+    expect([several.keyed, typeof several.ledger.from]).toEqual([false, 'string'])
+    // Days asked open the whole ledger, as on the screen.
+    expect(query('f=date%3Athis-month').ledger.from).toBeUndefined()
+  })
+
+  it('the period by posting day and the moves dated apart reach the file', () => {
+    const books = query('by=posting&period=7d&dated=back&reasons=SCRAP,NOPE')
+    expect(books.ledger).toMatchObject({ f: 'dated:back', reasons: ['SCRAP'] })
+    expect(books.ledger.postedFrom).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(books.ledger.from).toBeUndefined()
+    expect(() => query('item=not-an-id')).toThrow()
+  })
+})

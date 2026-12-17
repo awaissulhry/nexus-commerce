@@ -1,7 +1,7 @@
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { INVENTORY_COUNTS_VIEW } from '@nexus/factory-domain/inventory/counts/permissions'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
-import { COUNT_FILTERS, HIDE_FILTERS, LOT_FILTERS, STOCK_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
+import { COUNT_FILTERS, HIDE_FILTERS, LOT_FILTERS, MOVE_FILTERS, STOCK_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
 import type { Prisma } from '@nexus/factory-db'
 import { COUNT_SCOPE } from '../../../modules/inventory/counts/views'
 import { wholeWarehouseContextOf } from '../../../modules/inventory/ledger/access'
@@ -67,5 +67,11 @@ export const WAREHOUSE_FILTERS: readonly FilterSource[] = [
     shade: shadeChoices,
     place: placeChoices((actor) => ({ movesIn: { some: { AND: [moves(actor), { hideId: { not: null } }] } } })),
     site: siteChoices((actor) => ({ lots: { some: hideLots(actor) } })),
+  }),
+  filterSource(MOVE_FILTERS, wholeWarehouseContextOf, INVENTORY_STOCK_VIEW, {
+    material: materialChoices((actor) => ({ stockMoves: { some: moves(actor) } })),
+    lot: lotChoices((actor) => ({ AND: [lots(actor), { moves: { some: {} } }] })),
+    place: placeChoices((actor) => ({ OR: [{ movesIn: { some: moves(actor) } }, { movesOut: { some: moves(actor) } }] })),
+    site: siteChoices((actor) => ({ stockMoves: { some: moves(actor) } })),
   }),
 ]

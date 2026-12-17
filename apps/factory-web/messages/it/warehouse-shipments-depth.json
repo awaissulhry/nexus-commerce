@@ -133,7 +133,8 @@
     "held_other": "{count} bloccate",
     "willMiss_one": "{count} mancherà la promessa",
     "willMiss_other": "{count} mancheranno la promessa",
-    "truncated": "Qui sono contate solo le prime 200 spedizioni aperte."
+    "truncated": "Qui sono contate solo le prime 1.000 spedizioni aperte: un filtro trova le altre.",
+    "nothingFiltered": "Niente da spedire oggi con questi filtri"
   },
   "closedReason": {
     "WEEK": "fuori dalla settimana lavorativa",
@@ -216,7 +217,8 @@
     "shippedAt": "Partita il {date}",
     "cancelledAt": "Annullata il {date}",
     "createdAt": "Creata il {date}",
-    "more": "Mostra altre"
+    "more": "Mostra altre",
+    "truncated": "Qui sono lette solo le prime 1.000 spedizioni aperte: un filtro trova le altre."
   },
   "search": {
     "ssccNotKept": "L'SSCC non è ancora registrato: un collo si trova con il codice della sua etichetta (numero spedizione e collo).",

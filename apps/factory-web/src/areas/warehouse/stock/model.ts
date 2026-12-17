@@ -2,6 +2,10 @@ import type { LiveState } from '../../_shared/buying/hooks'
 import type { PickerReason } from '../../_shared/reasons/api'
 import type { LotCounts, PastStockRow, PerUnit, QualityStatus, ReservedKey, StockRow, Uom } from '../../_shared/stock/api'
 import { decimalValue, isHeld, type StockCan } from '../../_shared/stock/model'
+// N33: the filter bar.
+import { STOCK_FILTERS, STOCK_KEY_FIELDS, stockLineTest } from '@nexus/factory-domain/views/filters/lists/warehouse'
+import { readTerm, withAsk } from '@nexus/factory-domain/views/filters/spec'
+import { addressBar, termOfAddress, valuesIn, withoutField } from '../../../list-frame/filters/model'
 import type { AdjustDialogModel } from './adjust/model'
 import type { HoldRow } from './daily/api'
 import type { HoldDialogModel, HoldSubjectLine } from './daily/dialog-model'
@@ -53,6 +57,8 @@ export interface StockAddress {
   tile: StockTile | null
   /** Stock as of a past instant (B-W2a-64, design st-asof); null: now. */
   asOf?: string | null
+  /** N33: the filter bar's term. */
+  f: string
 }
 
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/
@@ -67,6 +73,7 @@ export function stockAddressOf(params: { get(name: string): string | null } | nu
     q: params?.get('q') ?? '',
     tile: one(params?.get('tile'), STOCK_TILES),
     asOf: asOfParam(params?.get('asOf')),
+    f: termOfAddress(params), // N33
   }
 }
 
@@ -84,8 +91,57 @@ export function stockQueryString(address: StockAddress): string {
   if (address.q.trim()) query.set('q', address.q.trim())
   if (address.tile) query.set('tile', address.tile)
   if (address.asOf) query.set('asOf', address.asOf)
+  if (address.f) query.set('f', address.f) // N33
   return query.toString()
 }
+
+// ---- N33: the filter bar ----
+
+/** The tiles that are a filter of the bar too: pressed, the tile shows in the bar; picked in the bar, the tile is pressed. */
+const TILE_ASKS: Partial<Record<StockTile, { readonly field: 'quality' | 'reserved'; readonly values: readonly string[] }>> = {
+  quarantine: { field: 'quality', values: ['QUARANTINE'] },
+  blocked: { field: 'quality', values: ['BLOCKED', 'REJECTED'] },
+  reserved: { field: 'reserved', values: ['true'] },
+}
+const SITE_BAR = addressBar<typeof STOCK_FILTERS, StockAddress>(STOCK_FILTERS, { single: { site: 'site' } })
+/** What the rows below their minimum can say of themselves: the material, its kind, its colour, the site. */
+export const onlyKeyFields = (term: string): string => STOCK_FILTERS.fields.filter((field) => !(STOCK_KEY_FIELDS as readonly string[]).includes(field.key)).reduce((out, field) => withoutField(out, field.key), term)
+
+export const STOCK_BAR = {
+  /** What the bar shows: one site is its older term, a tile its own filter. */
+  term(address: StockAddress): string {
+    const term = SITE_BAR.term(address)
+    const tile = address.tile ? TILE_ASKS[address.tile] : undefined
+    return tile && valuesIn(STOCK_FILTERS, term, tile.field).length === 0 ? withAsk(term, tile.field, { kind: 'choice', values: tile.values }) : term
+  },
+  /** The bar changed: exactly what a tile says presses the tile; a tile of another filter (Cr VI, below minimum) stays. */
+  change(address: StockAddress, next: string): Partial<StockAddress> {
+    const { f: rest, ...out } = SITE_BAR.change(address, next)
+    if (address.tile && !TILE_ASKS[address.tile]) return { ...out, f: rest }
+    const says = (tile: StockTile) => {
+      const ask = TILE_ASKS[tile]
+      const picked = ask ? valuesIn(STOCK_FILTERS, next, ask.field) : []
+      return !!ask && picked.length === ask.values.length && ask.values.every((value) => picked.includes(value))
+    }
+    const tile = [...(address.tile ? [address.tile] : []), ...STOCK_TILES].find(says) ?? null
+    return { ...out, tile, f: tile ? withoutField(rest ?? '', TILE_ASKS[tile]!.field) : rest }
+  },
+  /** A tile pressed or put off: the bar's word for the same thing goes; below minimum keeps what its own rows can say. */
+  tile(address: StockAddress, tile: StockTile | null): Partial<StockAddress> {
+    const ask = tile ? TILE_ASKS[tile] : undefined
+    return { tile, f: tile === 'low' ? onlyKeyFields(address.f) : ask ? withoutField(address.f, ask.field) : address.f }
+  },
+}
+
+/** What the tiles count under: the bar without the filters the tiles are themselves (one site is read by the API). */
+export const underTiles = (address: StockAddress): string => withoutField(withoutField(address.f, 'quality'), 'reserved')
+
+/** The bar's asks (a term that is not this list's is refused by the frame, with no row). */
+const asksIn = (term: string) => readTerm(STOCK_FILTERS, term, () => true).asks
+
+/** The materials below their minimum that the bar keeps. */
+export const lowUnder = (rows: readonly LowRow[], term: string): LowRow[] =>
+  rows.filter(((test) => (row: LowRow) => test({ siteId: row.site.id, item: row.item, materialKind: row.item.kind, colour: row.colour, location: { id: '' }, lot: null }))(stockLineTest(asksIn(onlyKeyFields(term)), () => null)))
 
 /** One row of the grid: a stock key at a place (a leather lot's hides folded into it, except in the Leather view). */
 export interface StockLine {
@@ -98,6 +154,10 @@ export interface StockLine {
   lot: StockRow['lot']
   /** One hide (the Leather view, or a lot of one hide here): adjustable as it stands. */
   hide: StockRow['hide']
+  /** N33: the material's kind, the lot's supplier, and whether the lot waits for its Cr VI result (as the API's row says; undefined: an answer without it). */
+  materialKind?: string | undefined
+  supplier?: StockRow['supplier']
+  waitsCrVi?: boolean | undefined
   /** The hides folded into this row (leather); 0 for anything else. */
   hides: number
   onHand: string
@@ -138,6 +198,9 @@ export function stockLines(rows: readonly GridRow[], perHide: boolean, withCost:
         colour: row.colour,
         lot: row.lot,
         hide: row.hide,
+        materialKind: row.materialKind,
+        supplier: row.supplier,
+        waitsCrVi: row.waitsCrVi,
         hides: leather ? 1 : 0,
         onHand: row.onHand,
         held: row.held,
@@ -191,8 +254,8 @@ export interface StockExtras {
   holds?: readonly HoldRow[]
 }
 
-/** The rows of a view, a tile and a search, in the view's order. `crViLots` = the lots that wait for their Cr VI result. */
-export function visibleLines(rows: readonly GridRow[], address: StockAddress, withCost: boolean, crViLots: ReadonlySet<string> = new Set(), extras: StockExtras = {}): StockLine[] {
+/** The rows of a view, a tile, the filter bar and a search, in the view's order. `crViLots` = the lots that wait for their Cr VI result (for rows that do not say it). */
+export function visibleLines(rows: readonly GridRow[], address: Omit<StockAddress, 'f'> & { readonly f?: string }, withCost: boolean, crViLots: ReadonlySet<string> = new Set(), extras: StockExtras = {}): StockLine[] {
   const holds = holdsBySubject(extras.holds ?? [])
   // Reservations are placed over every row of the site (before a view or a filter narrows them: the figures never change with it).
   let lines = reservedLines(stockLines(rows.filter((row) => address.view !== 'leather' || row.item.tracking === 'HIDE'), address.view === 'leather', withCost, holds), extras.reservations ?? []).lines
@@ -201,8 +264,9 @@ export function visibleLines(rows: readonly GridRow[], address: StockAddress, wi
   if (address.view === 'quarantine') lines = lines.filter((line) => isHeld(line.lot?.qualityStatus) || line.hold !== null)
   if (address.tile === 'quarantine') lines = lines.filter((line) => line.lot?.qualityStatus === 'QUARANTINE')
   if (address.tile === 'blocked') lines = lines.filter((line) => line.lot?.qualityStatus === 'BLOCKED' || line.lot?.qualityStatus === 'REJECTED')
-  if (address.tile === 'crvi') lines = lines.filter((line) => line.lot !== null && crViLots.has(line.lot.id))
+  if (address.tile === 'crvi') lines = lines.filter((line) => line.lot !== null && (line.waitsCrVi ?? crViLots.has(line.lot.id)))
   if (address.tile === 'reserved') lines = lines.filter((line) => (line.reserved ?? 0) > 0)
+  if (address.f) lines = lines.filter(stockLineTest(asksIn(address.f), (line: StockLine) => (line.reserved === null ? null : line.reserved > 0))) // N33
   const needle = address.q.trim().toLowerCase()
   if (needle) lines = lines.filter((line) => text(line).includes(needle))
   const by = (...parts: (string | undefined | null)[]) => parts.map((part) => part ?? '').join('\u0000')
@@ -281,12 +345,16 @@ export function tileCount(tile: StockTile, counts: LotCounts | null, reservedRow
 }
 
 /** The quantity a tile's lots hold here, per unit (the tile's second number: "3 lots · 412,5 ft²"); Reserved: what is reserved. */
-export function tileStock(rows: readonly GridRow[], tile: StockTile, crViLots: ReadonlySet<string>, extras: StockExtras = {}): PerUnit[] {
+export function tileStock(rows: readonly GridRow[], tile: StockTile, crViLots: ReadonlySet<string>, extras: StockExtras = {}, /** N33: the bar the tiles count under. */ under = ''): PerUnit[] {
   if (tile === 'low') return []
-  const lines = visibleLines(rows, { site: null, view: 'material', q: '', tile }, false, crViLots, extras)
+  const lines = visibleLines(rows, { site: null, view: 'material', q: '', tile, f: under }, false, crViLots, extras)
   if (tile !== 'reserved') return onHandPerUnit(lines)
   return reservedPerUnit(lines)
 }
+
+/** N33: the lots a tile's rows hold under the bar (the API's count knows the site only). */
+export const tileLots = (rows: readonly GridRow[], tile: StockTile, crViLots: ReadonlySet<string>, under: string): number =>
+  new Set(visibleLines(rows, { site: null, view: 'material', q: '', tile, f: under }, false, crViLots).map((line) => line.lot?.id)).size
 
 /** What reservations hold over some rows, per unit. */
 export function reservedPerUnit(lines: readonly StockLine[]): PerUnit[] {

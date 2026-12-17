@@ -9,7 +9,7 @@ import { downloadText, useCoalesced, useLive } from '../../../_shared/buying/hoo
 import { archiveLocation, moveLocation, stockOverview, type Uom } from '../../../_shared/stock/api'
 import { csvOf, readProblem, TIME_ZONE, unitTotals } from '../../../_shared/stock/model'
 import { StockMessages } from '../../../_shared/stock/parts'
-import { chosenSite, CSV_COLUMNS, listAddressOf, listQuery, LOCATIONS_NAMESPACES, locationsCan, locationWriteProblem, type ListAddress, type PlaceRow } from '../model'
+import { chosenSite, CSV_COLUMNS, listAddressOf, listQuery, LOCATIONS_NAMESPACES, locationsCan, locationWriteProblem, showsArchived, type ListAddress, type PlaceRow } from '../model'
 import { LocationsView, type LocationsListModel } from './view/LocationsView'
 // B-W2b-327: places with their label code and block, the default locations, Block / Unblock, Print labels, parties.
 import { blockPlace, createPlace, listPlaces, placeDefaults, placeParties, unblockPlace, type DefaultView, type PlaceSite } from '../depth/api'
@@ -22,7 +22,8 @@ import { wallOf } from '../../stock/daily/model'
  * `/w/<company>/warehouse/locations` (SCR-065): reads this company's sites with their places (`GET /inventory/locations`,
  * archived too with `?archived=1`) and the shown site's stock (`GET /inventory/stock?siteId=`, inventory.stock.view) to
  * say what lies in each place; creates, moves and archives places (inventory.locations.manage), each answer read back
- * into the tree. Live `inventory.moved` waits behind "N updates · Show" (rows never move under the reader).
+ * into the tree. Live `inventory.moved` waits behind "N updates · Show" (rows never move under the reader). N33: the filter bar
+ * (`?f=`) tests the whole tree, which is here; Archived in it reads the archived places too.
  */
 export function LocationsPage() {
   return (
@@ -44,6 +45,7 @@ function Container() {
   const prefix = pathname.replace(/\/warehouse\/locations\/?$/, '')
   const can = useMemo(() => locationsCan(session.permissions), [session.permissions])
   const address = listAddressOf(params)
+  const withArchived = showsArchived(address)
   const companyId = session.company?.id ?? null
 
   const [sites, setSites] = useState<LocationsListModel['sites']>({ status: 'loading' })
@@ -79,7 +81,7 @@ function Container() {
     if (!can.view) return
     const id = ++readId.current
     try {
-      const answer = await listPlaces(api, { includeArchived: address.archived })
+      const answer = await listPlaces(api, { includeArchived: withArchived })
       if (id !== readId.current) return
       const items = answer.sites.filter((site) => !companyId || site.companyId === companyId)
       setSites({ status: 'ready', items })
@@ -90,7 +92,7 @@ function Container() {
       if (id !== readId.current) return
       setSites({ status: 'error', problem: readProblem(error) })
     }
-  }, [api, can.view, address.archived, address.siteId, companyId, loadStock])
+  }, [api, can.view, withArchived, address.siteId, companyId, loadStock])
 
   useEffect(() => {
     void load()
@@ -164,8 +166,11 @@ function Container() {
       model={model}
       printActions={print.actions}
       actions={{
-        onSite: (siteId) => go({ siteId }),
-        onArchived: (show) => go({ archived: show }),
+        onSite: (siteId) => {
+          setStock({ value: null, problem: null }) // another site's stock: until it is read no place is said to be empty
+          go({ siteId })
+        },
+        onAddress: go,
         onSearch: (q) => go({ q }),
         onRetry: () => {
           setSites({ status: 'loading' })

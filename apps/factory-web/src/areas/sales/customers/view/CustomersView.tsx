@@ -10,7 +10,7 @@ import { PartiesListView, type ListDepth, type PartiesListActions } from '../../
 import { useT } from '../../../../lib/i18n/provider'
 import { customerBarActs, customerRowItems, customiseAboutOf, leanBarActs, useCustomerColumns } from '../list/columns' // F-CL-301: + customiseAboutOf; owr-s2-32: + leanBarActs
 import { CUSTOMERS_LIST_NS, WORK_WORDS, type CustomerRights, type CustomersWorkModel } from '../list/model'
-import { bandHintOf, CustomersBand, groupName } from '../list/view/CustomersBand'
+import { CustomersBand, groupName } from '../list/view/CustomersBand'
 import { CustomersTop } from '../list/view/CustomersTop' // owr-s2-10b step 1 (O8)
 import { LEAN_HIDDEN_COLUMNS, LEAN_PROMOTED, leanColumnGroupsOf } from '../list/lean' // owr-s2-10b step 1 (O8); owr-s2-10c: + leanColumnGroupsOf
 import { useOverdueColumns, type OverdueListModel } from '../money/columns'
@@ -87,7 +87,7 @@ function Customers({ model, actions, headActions, overdue, unread, rights, work 
             },
           }
         : {}),
-      workChip: pressed ? { label: groupName(pressed, bandWords), ...(work?.band.band ? { hint: bandHintOf(pressed, work.band.band, bandWords) } : {}), empty: pressed === 'NEEDS_US' ? c('empty.needs') : c('empty.work', { group: groupName(pressed, bandWords) }) } : null,
+      workChip: pressed ? { empty: pressed === 'NEEDS_US' ? c('empty.needs') : c('empty.work', { group: groupName(pressed, bandWords) }) } : null,
       exportAbout: { heading: c('export.heading'), note: c('export.note') },
       customiseAbout: customiseAboutOf(c, overdue?.can.price === true), // F-CL-301 (walk W-13)
     }),

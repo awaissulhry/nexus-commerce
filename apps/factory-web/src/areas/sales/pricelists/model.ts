@@ -2,6 +2,8 @@ import { addDays } from '@nexus/factory-domain/sales/quotes/quotes'
 import { activationPlan, marginPctOf, raiseByPct, type VersionFacts } from '@nexus/factory-domain/sales/pricelists/pricelists'
 import { isCurrencyCode } from '@nexus/factory-domain/core/money'
 import { parsePrice } from '../quotes/model'
+import { PRICE_LIST_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales' // N33
+import { addressBar, termOfAddress } from '../../../list-frame/filters/model' // N33
 import { formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import { PRICE_LIST_KINDS, type PriceEntry, type PriceListDetail, type PriceListKind, type PriceListRow, type PriceListState, type PriceVersion } from './api'
@@ -72,11 +74,27 @@ export interface ListFilters {
   rows: ListRows
   /** A tile pressed for the two date tiles (Active is a saved row). */
   soon: 'starting' | 'ending' | null
+  /** An older link's kind (N33: the filter bar's now; a change of the bar takes it out of the address). */
   kind: PriceListKind | null
   q: string
+  /** N33: the filter bar's term. */
+  f: string
 }
 
-export const NO_FILTERS: ListFilters = { rows: 'all', soon: null, kind: null, q: '' }
+export const NO_FILTERS: ListFilters = { rows: 'all', soon: null, kind: null, q: '', f: '' }
+
+/** N33: the filter bar and the address: a saved row of one state is the bar's state; the two date tiles filter beside it. */
+const BAR = addressBar<typeof PRICE_LIST_FILTERS, ListFilters>(PRICE_LIST_FILTERS, {
+  views: { key: 'rows', field: 'state', states: { active: 'IN_FORCE', drafts: 'DRAFT', expired: 'EXPIRED', archived: 'ARCHIVED' }, all: 'all', base: 'all' },
+  older: { kind: (filters) => filters.kind },
+  cleared: { kind: null },
+})
+export const barTerm = BAR.term
+export const barChange = (filters: ListFilters, term: string): ListFilters => ({ ...filters, ...BAR.change(filters, term) })
+/** A saved row (Rows ▾) or a date tile: the bar's state goes, two states at once would show no row. */
+export const rowsPicked = (filters: ListFilters, rows: ListRows, soon: ListFilters['soon'] = null): ListFilters => ({ ...filters, ...BAR.view(filters, rows), soon })
+/** What the API is asked beside the saved row's state. */
+export const barAsked = (filters: ListFilters): string => BAR.term({ ...filters, rows: 'all' })
 
 /** The state the API filters by for a saved row (null: every list that is not archived). */
 export function stateOfRows(rows: ListRows): PriceListState | null {
@@ -93,6 +111,7 @@ export function filtersOf(params: Pick<URLSearchParams, 'get'> | null): ListFilt
     soon: soon === 'starting' || soon === 'ending' ? soon : null,
     kind: (PRICE_LIST_KINDS as readonly string[]).includes(kind) ? (kind as PriceListKind) : null,
     q: params?.get('q') ?? '',
+    f: termOfAddress(params),
   }
 }
 
@@ -102,14 +121,15 @@ export function searchOf(filters: ListFilters): string {
   if (filters.soon) search.set('soon', filters.soon)
   if (filters.kind) search.set('kind', filters.kind)
   if (filters.q.trim()) search.set('q', filters.q.trim())
+  if (filters.f) search.set('f', filters.f)
   const text = search.toString()
   return text ? `?${text}` : ''
 }
 
-/** A tile is a named saved filter: pressing it puts its chip in the toolbar (pressing it again takes it away). */
+/** A tile is a named saved filter: pressing it filters (Active as the bar's state, a date tile as its chip); pressing it again takes it away. */
 export function filtersOfTile(tile: ListTile, current: ListFilters): ListFilters {
-  if (tile === 'active') return current.rows === 'active' && !current.soon ? { ...current, rows: 'all' } : { ...current, rows: 'active', soon: null }
-  return current.soon === tile ? { ...current, soon: null } : { ...current, rows: 'all', soon: tile }
+  if (tile === 'active') return rowsPicked(current, current.rows === 'active' && !current.soon ? 'all' : 'active')
+  return current.soon === tile ? { ...current, soon: null } : rowsPicked(current, 'all', tile)
 }
 
 export function tileOf(filters: ListFilters): ListTile | null {
@@ -117,8 +137,9 @@ export function tileOf(filters: ListFilters): ListTile | null {
   return filters.rows === 'active' ? 'active' : null
 }
 
-export function activeFilterCount(filters: ListFilters): number {
-  return (filters.rows !== 'all' ? 1 : 0) + (filters.soon ? 1 : 0) + (filters.kind ? 1 : 0) + (filters.q.trim() ? 1 : 0)
+/** What filters beside the bar (a date tile, the search): its own chips, and an empty list's own words. */
+export function besideBar(filters: ListFilters): number {
+  return (filters.soon ? 1 : 0) + (filters.q.trim() ? 1 : 0)
 }
 
 /** The rows a date tile keeps (the API answers the lists by state; starting / ending are its row flags). */

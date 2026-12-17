@@ -719,3 +719,45 @@ describe('priority: our level narrows the list, the totals and the file alike; a
 })
 // ── end B-CL-005 ──
 
+
+describe('N33: the filter bar (`f`) narrows the list, the board, the totals and the file alike, inside the wall', () => {
+  const f = (term: string) => `f=${encodeURIComponent(term)}`
+  const choices = async (session: string, field: string): Promise<Json[]> => (await ok(session, `/list-filters/sales.orders/${field}`)).choices
+
+  it('several customers, the label, the product, the site: the same rows on every read', async () => {
+    const both = await numbers('all', f(`customer:${C1},${R1}`))
+    expect(both).toEqual([...new Set([...(await numbers('all', `partyId=${C1}`)), ...(await numbers('all', `partyId=${R1}`))])].sort())
+    const own = await numbers('all', f(`customer:${C1},${R1};brand:own`))
+    expect(own).toEqual(await labelled(null))
+    const style = (await admin<{ id: string }>(`SELECT id FROM "Style" WHERE "tenantId" = $1 AND code = 'SEED-LNR-01'`, [tenant]))[0]!.id
+    expect(await numbers('all', f(`product:${style}`))).toEqual(await labelled(null))
+    for (const term of [`customer:${C1},${R1};brand:own`, `product:${style}`]) {
+      expect(await boardTotal('all', f(term)), term).toBe((await numbers('all', f(term))).length)
+      expect(await fileNumbers('all', `rows=all&${f(term)}`), term).toEqual(await numbers('all', f(term)))
+      const totals = (await ok('all', `/sales/orders/summary?${f(term)}`)).all.orders
+      expect(totals, term).toMatchObject({ count: (await numbers('all', f(term))).length, filter: { f: term } })
+    }
+    // A site is one of the order's lines' or of its work orders', as the Site cell says.
+    const sites = await choices('all', 'site')
+    expect(sites.length).toBeGreaterThan(0)
+    const rows = (await ok('all', '/sales/orders?limit=200')).orders as Json[]
+    for (const site of sites) expect(await numbers('all', f(`site:${site.value}`)), site.label).toEqual(rows.filter((row) => row.sites.some((entry: Json) => entry.id === site.value)).map((row) => row.number).sort())
+  })
+
+  it('promised late is the list\'s own late', async () => {
+    expect(await numbers('all', f('promised:late'))).toEqual(await numbers('all', 'late=true'))
+  })
+
+  it('a person limited to SEED-R1: no choice names another customer or its label, and no term opens another\'s rows', async () => {
+    expect((await choices('onlyR1', 'customer')).map((choice) => choice.value)).toEqual([R1])
+    expect((await choices('onlyR1', 'brand')).map((choice) => choice.value)).toEqual(['own'])
+    expect(await numbers('onlyR1', f(`customer:${C1},${R1}`))).toEqual(await numbers('onlyR1', ''))
+    expect(await numbers('onlyR1', f(`brand:${C1}`))).toEqual([]) // a label the row does not show this person keeps no row
+  })
+
+  it('the net amount only with the price right (403), a wrong term is a 400', async () => {
+    const status = async (term: string) => (await app.inject({ method: 'GET', url: `/sales/orders?${f(term)}`, headers: { 'x-test-session': 'all' } })).statusCode
+    expect(await status('net>=1')).toBe(403)
+    for (const term of ['status:NOPE', 'brand:not-a-party', 'garment:JACKET', 'customer:x']) expect(await status(term), term).toBe(400)
+  })
+})

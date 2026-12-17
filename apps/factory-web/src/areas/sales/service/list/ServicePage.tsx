@@ -7,7 +7,7 @@ import { companyPrefix } from '../../../../lib/session/session'
 import { liveMatches, useLive } from '../../../quality/_shared/hooks'
 import { caseCounts, caseOwners, listCases, listContacts, listCustomers, newIdempotencyKey, openCase, previewCase, type CaseCounts, type CaseRow, type Person } from '../api'
 import { serialCamera } from '../camera'
-import { addressOf, addressText, emptyNewDraft, HOME_ADDRESS, newBodyOf, previewBodyOf, readProblem, recordHref, refusalOf, serviceCan, todayOf, type ListAddress, type NewDraft, type Notice, type RowVerb } from '../model'
+import { addressOf, addressText, emptyNewDraft, HOME_ADDRESS, newBodyOf, previewBodyOf, readProblem, recordHref, refusalOf, SERVICE_BAR, serviceCan, todayOf, type ListAddress, type NewDraft, type Notice, type RowVerb } from '../model'
 import type { NewCaseModel, ServiceListModel } from './view-model'
 import { ServiceListView } from './view/ServiceListView'
 
@@ -22,7 +22,7 @@ const readDismissed = (): string[] => {
 }
 
 /**
- * `/w/<company>/sales/service` (SCR-217): the saved row or tile (`?view=`), the kind, the cover, a garment's serial, the search
+ * `/w/<company>/sales/service` (SCR-217): the saved row or tile (`?view=`), the filter bar (N33: `?f=`, one kind `?kind=`, one cover `?cover=`), a garment's serial, the search
  * (`?q=`), New case (`?new=1`); the tiles and the notices; live `service_case.*` changes behind "N updates · Show" (the tiles
  * follow at once). A row's verb opens the case with that verb's dialog (`?do=repair|return|close`). New case reads the
  * customers, their contacts and the owners, and the preview while the person types (debounced; nothing written); Create is
@@ -55,10 +55,11 @@ export function ServicePage() {
   useEffect(() => setDismissed(readDismissed()), [])
   const cursor = useRef<string | null>(null)
   const readId = useRef(0)
-  const query = useMemo(() => ({ view: address.view, kind: address.kind, cover: address.cover, serial: address.serial, q: address.q }), [address.view, address.kind, address.cover, address.serial, address.q])
+  const query = useMemo(() => ({ view: address.view, kind: address.kind, cover: address.cover, serial: address.serial, q: address.q, f: address.f }), [address.view, address.kind, address.cover, address.serial, address.q, address.f])
+  const tilesUnder = SERVICE_BAR.counts(address) // N33: the tiles count under the bar, without its status
 
   const readCounts = useCallback(() => {
-    caseCounts(api)
+    caseCounts(api, tilesUnder)
       .then((answer) => {
         setCounts(answer)
         setCountsFailed(false)
@@ -67,7 +68,7 @@ export function ServicePage() {
         setCounts(null)
         setCountsFailed(true)
       })
-  }, [api])
+  }, [api, tilesUnder])
 
   const load = useCallback(async () => {
     if (!can.view) return

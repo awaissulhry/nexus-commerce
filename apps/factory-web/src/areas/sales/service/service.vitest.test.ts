@@ -43,6 +43,7 @@ import {
   emptyNewDraft,
   FIELD_NAMES,
   HOME_ADDRESS,
+  SERVICE_BAR,
   KNOWN_RIGHTS,
   linkNoteOf,
   MAIL_STATUSES,
@@ -86,16 +87,29 @@ describe('who may do what, by the role templates (B-W2b-345)', () => {
 
 describe('the address: the tiles and saved rows are the API’s `view`, one chip per filter', () => {
   it('reads and writes every term; the default row is Open; nonsense is dropped', () => {
-    const address = { ...HOME_ADDRESS, view: 'waitingPart' as const, kind: 'WARRANTY' as const, cover: 'UNKNOWN' as const, serial: 'DEMO-SN-1', q: 'zip', isNew: true }
+    const address = { ...HOME_ADDRESS, view: 'waitingPart' as const, kind: 'WARRANTY' as const, cover: 'UNKNOWN' as const, serial: 'DEMO-SN-1', q: 'zip', f: 'priority:HIGH,URGENT;opened:this-week', isNew: true }
     expect(addressOf(params(addressText(address)))).toEqual(address)
     expect(addressText(HOME_ADDRESS)).toBe('')
     expect(addressOf(params('view=nope&kind=X&cover=Y'))).toEqual(HOME_ADDRESS)
   })
 
-  it('every tile and saved row is a view the API takes; a chip per filter, the pressed tile’s too', () => {
+  it('every tile and saved row is a view the API takes; a chip per filter beside the bar', () => {
     for (const view of [...TILES, ...SAVED_ROWS]) expect(CASE_VIEWS).toContain(view)
     expect(chipsOf(HOME_ADDRESS)).toEqual([])
-    expect(chipsOf({ ...HOME_ADDRESS, view: 'new', kind: 'SAFETY', q: 'x' }).map((chip) => chip.id)).toEqual(['view', 'kind', 'q'])
+    expect(chipsOf({ ...HOME_ADDRESS, view: 'new', kind: 'SAFETY', q: 'x' }).map((chip) => chip.id)).toEqual(['q']) // N33: the status and the kind are in the bar
+    expect(chipsOf({ ...HOME_ADDRESS, view: 'mine', serial: 'S' }).map((chip) => chip.id)).toEqual(['view', 'serial'])
+  })
+
+  it('N33: the filter bar reads the older links, holds several values, and a tile takes the place of its status', () => {
+    const old = addressOf(params('view=waitingPart&kind=WARRANTY&cover=UNKNOWN'))
+    expect(SERVICE_BAR.term(old).split(';').sort()).toEqual(['cover:UNKNOWN', 'kind:WARRANTY', 'status:WAITING_PART'])
+    const several = { ...old, ...SERVICE_BAR.change(old, 'kind:WARRANTY,REPAIR;status:NEW,CLOSED;cover:UNKNOWN') }
+    expect(several).toMatchObject({ view: 'all', kind: null, cover: 'UNKNOWN', f: 'kind:WARRANTY,REPAIR;status:NEW,CLOSED' })
+    expect(addressOf(params(addressText(several)))).toEqual(several)
+    expect(SERVICE_BAR.view(several, 'waitingCustomer')).toEqual({ view: 'waitingCustomer', f: 'kind:WARRANTY,REPAIR' })
+    expect(SERVICE_BAR.counts(several)!.split(';').sort()).toEqual(['cover:UNKNOWN', 'kind:WARRANTY,REPAIR']) // the tiles count under the rest of the bar
+    expect(SERVICE_BAR.change(several, '')).toEqual({ view: 'open', kind: null, cover: null, f: '' }) // cleared: the list as it opens
+    expect(SERVICE_BAR.change({ ...HOME_ADDRESS, view: 'mine' }, 'status:NEW')).toEqual({ kind: null, cover: null, f: 'status:NEW' }) // Mine stays beside it
   })
 
   it('an unknown count is "—", never 0', () => {

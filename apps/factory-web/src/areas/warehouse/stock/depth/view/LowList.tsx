@@ -11,7 +11,8 @@ import { useT } from '../../../../../lib/i18n/provider'
 import { recordAddress } from '../../../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../../../shell/nav/office-nav'
 import { Qty, ReadFailed } from '../../../../_shared/stock/parts'
-import type { StockPageActions, StockPageModel } from '../../model'
+import type { ListFilter } from '../../../../../list-frame/filters/model' // N33
+import { lowUnder, type StockPageActions, type StockPageModel } from '../../model'
 import type { LowRow } from '../api'
 import { DEPTH_NAMESPACE, lowRowId, searchLow } from '../model'
 
@@ -22,12 +23,12 @@ import { DEPTH_NAMESPACE, lowRowId, searchLow } from '../model'
  * material with no stock at all is a row here too (a stock row could not show it). Rows open the material; ⋯ shows its
  * stock. Read from `GET /inventory/low-stock` per site; fetches nothing itself.
  */
-export function LowList({ model, actions, search, tools }: { model: StockPageModel; actions?: StockPageActions; search?: ReactNode; tools?: ReactNode }) {
+export function LowList({ model, actions, search, tools, filter }: { model: StockPageModel; actions?: StockPageActions; search?: ReactNode; tools?: ReactNode; /** N33: the page's filter bar. */ filter?: ListFilter }) {
   const t = useT(DEPTH_NAMESPACE)
   const s = useT('stock')
   const low = model.low ?? null
   const all = useMemo(() => (low?.status === 'ready' ? low.value.rows : null), [low])
-  const rows = useMemo(() => (all ? searchLow(all, model.address.q) : null), [all, model.address.q])
+  const rows = useMemo(() => (all ? searchLow(lowUnder(all, model.address.f), model.address.q) : null), [all, model.address.q, model.address.f])
   const [selected, setSelected] = useState<readonly string[]>([])
   const ids = rows?.map(lowRowId).join(',') ?? ''
   useEffect(() => setSelected((current) => current.filter((id) => ids.includes(id))), [ids])
@@ -83,7 +84,7 @@ export function LowList({ model, actions, search, tools }: { model: StockPageMod
   if (low?.status === 'error') return <ReadFailed problem={low.problem} onRetry={() => actions?.onRetryLow?.()} />
   const picked = (rows ?? []).filter((row) => selected.includes(lowRowId(row)))
   const state =
-    rows && rows.length === 0 ? (
+    rows && rows.length === 0 && (model.address.q.trim() !== '' || !filter?.term || all?.length === 0) /* N33: only the bar on: the frame says it */ ? (
       all && all.length > 0 ? (
         <EmptyState title={s('common.noMatch')} />
       ) : (
@@ -99,6 +100,7 @@ export function LowList({ model, actions, search, tools }: { model: StockPageMod
       count={rows ? t('wd.low.count', { count: rows.length }) : '—'}
       search={search}
       tools={tools}
+      filter={filter}
       selection={{
         selected,
         onChange: setSelected,

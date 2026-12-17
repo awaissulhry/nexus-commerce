@@ -32,6 +32,17 @@ interface Group {
   oldestDueDate: string | null
 }
 
+/**
+ * N33: the customers who owe late today, as the customers list's Overdue column reads them: every company the reader reaches, each
+ * invoice over its company AND its customer, late by the ageing's own rule (an open instalment past its due day).
+ */
+export async function overduePartyIds(caller: CommandCaller): Promise<ReadonlySet<string>> {
+  const context = officeContextOf(caller)
+  const asOf = today()
+  const rows = (await caller.withClient((db) => openInvoices(db, { companyId: null, partyId: null, asOf }))).filter((row) => mayOn(context, RECEIVABLES_VIEW, row))
+  return new Set(rows.filter((row) => row.instalments.some((instalment) => instalment.open > 0 && bucketOf(instalment.dueDate, asOf) !== 'NOT_DUE')).map((row) => row.partyId))
+}
+
 export async function ageing(caller: CommandCaller, query: AgeingQuery) {
   const context = officeContextOf(caller)
   const asOf = query.asOf ?? today()

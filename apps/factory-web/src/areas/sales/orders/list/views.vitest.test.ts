@@ -159,7 +159,8 @@ describe('F-CP-102: host views in Views ▾; the "Showing" line and the empty wo
 
   it('a view chip\'s ✕ goes back to the host\'s default (the source)', () => {
     const source = readFileSync(new URL('./view/OrdersListView.tsx', import.meta.url), 'utf8')
-    expect(source).toContain('onClear: () => actions?.onRows?.(home)')
+    expect(source).toContain('const home = homeOf(model)')
+    expect(readFileSync(new URL('./use-orders-sheet.ts', import.meta.url), 'utf8')).toContain("sheetBar(host.clearTo ?? 'open')") // N33: the state is in the filter bar, with the same way back
     expect(source).toContain('const hostEmpty = hostEmptyOf(model, narrowed, othersNarrowed)')
   })
 })

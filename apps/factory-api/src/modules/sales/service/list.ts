@@ -2,8 +2,8 @@ import type { Prisma } from '@nexus/factory-db'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { BUSINESS_TIME_ZONE, businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { SALES_SERVICE_MANAGE, SALES_SERVICE_VIEW } from '@nexus/factory-domain/sales/service/permissions'
 import {
   buyerOfParty,
@@ -15,17 +15,21 @@ import {
   LINK_RECORD_TYPES,
   OPEN_CASE_STATUSES,
   type CaseKind,
+  type CasePriority,
   type CaseStatus,
   type CaseView,
   type Cover,
   type CoverState,
 } from '@nexus/factory-domain/sales/service/rules'
+// N33: the filter bar.
+import { SERVICE_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
+import { asksOf, choiceOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { heldRoles } from '../../../platform/auth/roles/access'
 import { officeOf } from './access'
-import { CASE_COLUMNS, checkOfRow, peopleOf, rowFacts, rowView } from './store'
+import { CASE_COLUMNS, checkOfRow, peopleOf, rowFacts, rowView, type Reader } from './store'
 
 /**
  * The service cases list and its tiles (B-W2b-345; design service.tiles "New · Waiting for the customer · Waiting for a
@@ -38,8 +42,8 @@ import { CASE_COLUMNS, checkOfRow, peopleOf, rowFacts, rowView } from './store'
  *                                     `cover` (the Cover column: decided, else what the check points to), `partyId`, `owner`
  *                                     me | <id>, `serial` (a garment's cases: as typed or ours), `linked` <RecordType>:<id> (the
  *                                     cases a record is linked to), `q` (number, serial, batch, customer code or name); pages
- *                                     of `limit` (≤ 200, default 50) with `nextCursor`.
- *   GET /sales/service/cases/counts   the tiles: each tile's number is the list's total under that filter.
+ *                                     of `limit` (≤ 200, default 50) with `nextCursor`; `f` the filter bar (N33).
+ *   GET /sales/service/cases/counts   the tiles: each tile's number is the list's total under that filter (and the bar's `f`).
  */
 
 export interface ListQuery {
@@ -52,6 +56,8 @@ export interface ListQuery {
   readonly serial?: string | undefined
   readonly linked?: string | undefined
   readonly q?: string | undefined
+  /** N33: the filter bar's term. */
+  readonly f?: string | undefined
   readonly cursor?: string | undefined
   readonly limit?: number | undefined
 }
@@ -79,7 +85,33 @@ export function viewWhere(view: CaseView, actorId: string): Prisma.ServiceCaseWh
   }
 }
 
-const scopeOfCaller = (caller: CommandCaller) => scopeWhere(actorOf(officeOf(caller)), SALES_SERVICE_VIEW, SCOPE) as Prisma.ServiceCaseWhereInput
+/** N33: the cases this reader may see (the wall of the list, its tiles, its file and its bar's choices). */
+export const caseWall = (actor: Actor): Prisma.ServiceCaseWhereInput => scopeWhere(actor, SALES_SERVICE_VIEW, SCOPE) as Prisma.ServiceCaseWhereInput
+const scopeOfCaller = (caller: CommandCaller) => caseWall(actorOf(officeOf(caller)))
+
+/** N33: what the filter bar keeps. The cover is worked out from each case's days: `coverWhere` answers it. */
+const barWhere = (asks: ReturnType<typeof asksOf>, today: BusinessDate): Prisma.ServiceCaseWhereInput =>
+  filterWhere<typeof SERVICE_FILTERS, Prisma.ServiceCaseWhereInput>(SERVICE_FILTERS, asks, {
+    customer: ({ values }) => ({ partyId: { in: [...values] } }),
+    status: ({ values }) => ({ status: { in: [...values] as CaseStatus[] } }),
+    kind: ({ values }) => ({ kind: { in: [...values] as CaseKind[] } }),
+    owner: ({ values }) => ({ ownerId: { in: [...values] } }),
+    priority: ({ values }) => ({ priority: { in: [...values] as CasePriority[] } }),
+    product: ({ values }) => ({ styleId: { in: [...values] } }),
+    opened: (ask) => dayWhere<Prisma.ServiceCaseWhereInput>(ask, { today, zone: BUSINESS_TIME_ZONE, column: (createdAt) => (createdAt ? { createdAt } : { id: { in: [] } }) }),
+    cover: null,
+  })
+
+/**
+ * N33: the Cover column is the decision, else what the check reads from the case's days today. So the cases of these covers are found
+ * first (their ids, among `where`), and the list, the tiles and the file read exactly them: a page is never cut short.
+ */
+async function coverWhere(client: Reader, where: Prisma.ServiceCaseWhereInput, covers: readonly (readonly string[])[], today: BusinessDate): Promise<Prisma.ServiceCaseWhereInput> {
+  if (covers.length === 0) return where
+  const cases = await client.serviceCase.findMany({ where, select: { id: true, cover: true, deliveredOn: true, legalGuaranteeEndsOn: true, factoryGuaranteeEndsOn: true, party: { select: { kind: true } } } })
+  const states = cases.map((row) => ({ id: row.id, state: coverStateOf(row.cover as Cover | null, checkOfRow(row, buyerOfParty(row.party), today)) }))
+  return { id: { in: states.filter(({ state }) => covers.every((picked) => picked.includes(state))).map(({ id }) => id) } }
+}
 
 function linkedWhere(linked: string | undefined): Prisma.ServiceCaseWhereInput {
   if (!linked) return {}
@@ -90,7 +122,7 @@ function linkedWhere(linked: string | undefined): Prisma.ServiceCaseWhereInput {
   return { links: { some: { recordType, recordId } } }
 }
 
-function whereOf(caller: CommandCaller, query: ListQuery): Prisma.ServiceCaseWhereInput {
+function whereOf(caller: CommandCaller, query: ListQuery, bar: Prisma.ServiceCaseWhereInput): Prisma.ServiceCaseWhereInput {
   const context = officeOf(caller)
   const statuses = query.status ? query.status.split(',').map((entry) => entry.trim()).filter(Boolean) : []
   const bad = statuses.find((status) => !(CASE_STATUSES as readonly string[]).includes(status))
@@ -102,6 +134,7 @@ function whereOf(caller: CommandCaller, query: ListQuery): Prisma.ServiceCaseWhe
   return {
     AND: [
       scopeOfCaller(caller),
+      bar, // N33
       statuses.length > 0 ? { status: { in: statuses as CaseStatus[] } } : viewWhere(query.view ?? 'open', context.actorId),
       query.kind ? { kind: query.kind } : {},
       query.partyId ? { partyId: query.partyId } : {},
@@ -133,24 +166,19 @@ function afterCursor(cursor: string | undefined): Prisma.ServiceCaseWhereInput {
   return { OR: [{ createdAt: { lt: when } }, { createdAt: when, id: { lt: id } }] }
 }
 
-/**
- * The Cover column is the decision, else what the check reads from the case's days: the cover filter reads the rows of the
- * other filters and keeps those that match, page by page (at most CASE_LIMITS.list rows looked at per page beyond the limit).
- */
+/** GET /sales/service/cases */
 export async function listCases(caller: CommandCaller, query: ListQuery) {
   const now = serverClock.now()
   const today = businessDate(now)
   const limit = Math.min(query.limit ?? CASE_LIMITS.page, CASE_LIMITS.list)
   if (query.cover && !(COVER_STATES as readonly string[]).includes(query.cover)) throw new ValidationError('Not a cover.', [{ path: 'querystring/cover', message: COVER_STATES.join(', ') }])
+  const asks = asksOf(actorOf(officeOf(caller)), SERVICE_FILTERS, query.f) // N33
+  const covers = [...(query.cover ? [[query.cover]] : []), ...(asks.has('cover') ? [choiceOf(asks, 'cover') ?? []] : [])]
   return caller.withClient(async (client) => {
-    const where = { AND: [whereOf(caller, query), afterCursor(query.cursor)] }
-    const window = query.cover ? CASE_LIMITS.list : limit
-    const read = await client.serviceCase.findMany({ where, select: { ...CASE_COLUMNS, party: { select: { kind: true } } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: window + 1 })
-    const looked = read.slice(0, window)
-    const matching = query.cover ? looked.filter((row) => coverStateOf(row.cover as Cover | null, checkOfRow(row, buyerOfParty(row.party), today)) === query.cover) : looked
-    const shown = matching.slice(0, limit)
-    // The next page starts after the last row shown when more matched, else after the last row looked at when the read went on.
-    const last = matching.length > limit ? shown[shown.length - 1]! : read.length > window ? looked[looked.length - 1]! : null
+    const where = await coverWhere(client, whereOf(caller, query, barWhere(asks, today)), covers, today)
+    const read = await client.serviceCase.findMany({ where: { AND: [where, afterCursor(query.cursor)] }, select: CASE_COLUMNS, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit + 1 })
+    const shown = read.slice(0, limit)
+    const last = read.length > limit ? shown[shown.length - 1]! : null
     const facts = await rowFacts(client, shown)
     return {
       cases: shown.map((row) => rowView(row, facts, today)),
@@ -162,11 +190,13 @@ export async function listCases(caller: CommandCaller, query: ListQuery) {
 }
 
 /** GET /sales/service/cases/counts */
-export async function caseCounts(caller: CommandCaller) {
+export async function caseCounts(caller: CommandCaller, query: { readonly f?: string | undefined } = {}) {
   const context = officeOf(caller)
   const now = serverClock.now()
+  const today = businessDate(now)
+  const asks = asksOf(actorOf(context), SERVICE_FILTERS, query.f) // N33: the tiles count under the bar, as the list reads
   return caller.withClient(async (client) => {
-    const scope = scopeOfCaller(caller)
+    const scope = await coverWhere(client, { AND: [scopeOfCaller(caller), barWhere(asks, today)] }, asks.has('cover') ? [choiceOf(asks, 'cover') ?? []] : [], today)
     const count = async (view: CaseView) => client.serviceCase.count({ where: { AND: [scope, viewWhere(view, context.actorId)] } })
     return {
       tiles: { new: await count('new'), waitingCustomer: await count('waitingCustomer'), waitingPart: await count('waitingPart') },

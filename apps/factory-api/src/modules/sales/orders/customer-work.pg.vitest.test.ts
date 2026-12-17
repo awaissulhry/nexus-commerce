@@ -72,6 +72,9 @@ const SESSIONS: Record<string, () => SessionContext> = {
   companyB: office(grant(['orders.view', 'parties.view'], 'all', [companyB])),
   noOrders: office(grant(['parties.view', 'quotes.view'])),
   partiesAllOrdersR1: office(grant(['parties.view', 'threads.read']), grant(['orders.view'], [R1])),
+  // N33: reads what customers owe late (the bar's Overdue), over every customer or SEED-R1 only.
+  debts: office(grant(['orders.view', 'parties.view', 'receivables.view', 'money.price'])),
+  debtsOfR1: office(grant(['parties.view', 'money.price']), grant(['receivables.view'], [R1])),
   partner: () => ({ audience: 'partner', tenantId: tenant, actorId: newId(), partyId: C1, grants: [grant(['orders.view', 'parties.view'], [C1])] }),
   sales: office(grant(salesTemplate())),
   // ── B-CL-009 (S1b): readers of the quotes and the requests (cq's two parts), over every customer or SEED-R1 only; quotes only ──
@@ -430,6 +433,20 @@ describe('the money wall: the real Sales template reads no amount in the route o
 })
 
 describe('the file holds the band door\'s rows (B-CL-007)', () => {
+  it('N33: the filter bar — several work groups are any of them, beside the door; the band counts without them; Overdue is who the ageing names late', async () => {
+    const [notSent, inProduction] = [partyIdsOf(await ok('all', `/parties?${CUSTOMERS}&work=NOT_SENT&limit=200`)), partyIdsOf(await ok('all', `/parties?${CUSTOMERS}&work=IN_PRODUCTION&limit=200`))]
+    const either = await ok('all', `/parties?${CUSTOMERS}&f=work:NOT_SENT,IN_PRODUCTION&limit=200&band=true`)
+    expect(partyIdsOf(either).sort()).toEqual([...new Set([...notSent, ...inProduction])].sort())
+    expect(either.band).toEqual((await ok('all', `/parties?${CUSTOMERS}&limit=1&band=true`)).band)
+    expect(partyIdsOf(await ok('all', `/parties?${CUSTOMERS}&work=NOT_SENT&f=work:IN_PRODUCTION&limit=200`)).sort()).toEqual(notSent.filter((id) => inProduction.includes(id)).sort())
+    const lateIn = async (session: string) => ((await ok(session, '/receivables/ageing?bucket=OVERDUE&limit=200')).customers as Json[]).map((row) => row.partyId as string)
+    const customers = partyIdsOf(await ok('debts', `/parties?${CUSTOMERS}&status=ALL&limit=200`))
+    expect(partyIdsOf(await ok('debts', `/parties?${CUSTOMERS}&f=overdue:true&status=ALL&limit=200`)).sort()).toEqual([...new Set(await lateIn('debts'))].filter((id) => customers.includes(id)).sort())
+    // Who reads the debts of SEED-R1 only learns of no other customer that it owes late.
+    expect(partyIdsOf(await ok('debtsOfR1', `/parties?${CUSTOMERS}&f=overdue:true&status=ALL&limit=200`)).filter((id) => id !== R1)).toEqual([])
+    expect((await call('all', `/parties?${CUSTOMERS}&f=overdue:true`)).statusCode).toBe(403)
+  })
+
   it('Export of Customers with ?work=NOT_SENT holds the customers GET /parties?work=NOT_SENT shows; Suppliers never reads work', async () => {
     const reader = callerFor(database, completeContext(SESSIONS.all!(), `test-${newId()}`))
     const query = customersFile.query(new URLSearchParams('work=NOT_SENT'))

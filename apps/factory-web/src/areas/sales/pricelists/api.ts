@@ -131,11 +131,13 @@ export interface ListQuery {
   kind?: PriceListKind | null
   state?: PriceListState | null
   q?: string
+  /** N33: the filter bar's term. */
+  f?: string
 }
 
 export function listPriceLists(api: ApiClient, query: ListQuery, signal?: AbortSignal): Promise<ListsAnswer> {
   return api.get('/sales/price-lists', {
-    query: { companyId: query.companyId ?? undefined, kind: query.kind ?? undefined, state: query.state ?? undefined, q: query.q?.trim() || undefined },
+    query: { companyId: query.companyId ?? undefined, kind: query.kind ?? undefined, state: query.state ?? undefined, q: query.q?.trim() || undefined, f: query.f || undefined },
     schema: listsAnswerSchema,
     signal,
   })

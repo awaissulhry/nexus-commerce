@@ -6,7 +6,7 @@ import { useLocale } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session' // F-SA-220
 import { findCustomers, getParty } from '../../quotes/api'
-import { getBoard, listOrderCustomers, listOrders, nextOrderNumber, type OrderBoard, type OrderCustomer } from '../api'
+import { getBoard, listOrderCustomers, listOrders, nextOrderNumber, type OrderBoard } from '../api'
 import { getOrder, type Order } from '../api' // F-CP-110: an order's lines for the picture viewer's styles strip
 import type { StyleTile } from '../../../../lib/record-picture/styles' // F-CP-110
 import type { OrderRow } from '../api' // B-TH-245
@@ -18,7 +18,7 @@ import type { BoardLane } from '../api' // F-SA-214
 import { kindFromAddress } from '../model' // F-SA-221
 import { profileFromAddress } from '../model' // F-SA-222
 import { getProfile } from '../../mtm/api' // F-SA-222: the rider chip's name
-import { abilitiesOf, boardLanes, brandFromAddress, cfFromAddress, companyFromAddress, laneQuery, sortFromAddress, layoutFromAddress, listAddress, listTouches, partyFromAddress, readProblem, romeToday, rowsFromAddress, rowsQuery, type Lane, type Layout, type Narrowing, type RowView } from '../model'
+import { abilitiesOf, brandFromAddress, cfFromAddress, companyFromAddress, laneQuery, sortFromAddress, layoutFromAddress, listAddress, listTouches, partyFromAddress, readProblem, romeToday, rowsFromAddress, rowsQuery, type Lane, type Layout, type Narrowing, type RowView } from '../model'
 import type { OrderSort } from '../api' // B-TH-057
 import { newOrderAddress } from '../new/new-model'
 import type { NewOrderHeader } from '../new/new-model' // F-CP-113: the lines editor's header, handed to a host's window
@@ -28,7 +28,10 @@ import { useListMargins } from './margin/use-list-margins'
 import { useListDepth } from '../list-depth/use-list-depth'
 import { usePromiseWeek } from '../week/use-promise-week'
 import { useOrdersImport } from '../import/use-orders-import'
-// ---- B-TH-225 / B-TH-226 (TH-1a: the Orders sheet and the Customer switcher) ----
+// ---- N33: the filter bar ----
+import { termOfAddress, withoutField } from '../../../../list-frame/filters/model'
+import { extraOf, lanesShown, rowsPicked, sheetBar, statesIn, type SheetFilters } from './filter-bar'
+// ---- B-TH-225 (TH-1a: the Orders sheet) ----
 import { brandName } from './sheet/model'
 import { pictureReader } from '../../../../lib/record-picture/api' // F-SA-212
 // ---- B-TH-244 (TH-4: the overall view grouped by customer, honest totals, the later columns, Invoice shipped goods) ----
@@ -73,13 +76,13 @@ import { useOrderCommandMany } from './commands/use-order-command-many' // F-CP-
  * page that shows it — Sales › Orders, Sales › Made-to-measure › Orders, the customer page's Work tab. The body of the Orders page's
  * container moved here as it was (SCR-038: the orders of the saved rows view and the search from the address — the API's own
  * filters `?late=true`, `?deposit=OPEN`, `?status=…`, `?rows=all`, `?q=`; `?view=board` the board, `?view=week` By promise week —
- * 50 a page with "Show more", the tiles' and lanes' counts, live behind "N updates · Show", the switcher, the grouped view, the
+ * 50 a page with "Show more", the tiles' and lanes' counts, live behind "N updates · Show", the filter bar (N33), the grouped view, the
  * pictures, priority and season, Import orders, New order `?new=1`). The host says:
  *
  *   basePath   its own path under /w/<company> (the address the sheet writes: '/sales/orders', '/sales/made-to-measure', …); the
  *              company prefix is the session's, never parsed from the path
  *   locked     terms held for EVERY read and written into the address on entry, never cleared (Clear all keeps them): `party`
- *              (one customer's sheet: no switcher, no customer chip) and `kind` (made-to-measure orders). In the address,
+ *              (one customer's sheet: no customer in the filter bar) and `kind` (made-to-measure orders). In the address,
  *              because Export ▾, saved views and Pin to Today take the address's terms (the SHEET-G02 lesson: a lock held only in
  *              memory would mail a file of every order); a view applied without it gets it back
  *   embedded   no own band (title, layout, New order, Import) and no tiles: the host draws them (OrdersBand, OrdersTiles)
@@ -242,12 +245,19 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
   const priceHeld = priceTerm.held
   const extraKey = JSON.stringify(priceTerm.extra)
   const extra = useMemo<ExtraTerms>(() => JSON.parse(extraKey) as ExtraTerms, [extraKey])
+  // N33: the filter bar's own term; a customer the host locks is never a filter of it, and By promise week has no bar (every open line).
+  const asked = termOfAddress(params)
+  const f = layout === 'week' ? '' : host.locked?.party ? withoutField(asked, 'customer') : asked
+  const bar = useMemo(() => sheetBar(host.clearTo ?? 'open'), [host.clearTo])
+  const shownFilters: SheetFilters = { f, rows, party: host.locked?.party ? null : party, brand, priority: extra.priority ?? null, status: extra.status ?? null }
+  // What the tiles and lanes count under: the whole bar but its state, which each of them picks itself.
+  const boardTerm = bar.counts({ ...shownFilters, party: null, brand: null }) ?? ''
   const [progressShown, setProgressShown] = useState(false)
   // F-SA-275: the rows' production part only while a production column is shown (Where it is, Waiting on, Supervisor).
   const [productionShown, setProductionShown] = useState(false)
-  const narrow = useMemo<Narrowing>(() => ({ brand, companyId: company, cf, sort, extra, progress: progressShown, kind /* F-SA-221 */, profile /* F-SA-222 */, production: productionShown /* F-SA-275 */, waiting /* F-SA-276 */ }), [brand, company, cf, sort, extra, progressShown, kind, profile, productionShown, waiting])
+  const narrow = useMemo<Narrowing>(() => ({ brand, companyId: company, cf, sort, extra, progress: progressShown, kind /* F-SA-221 */, profile /* F-SA-222 */, production: productionShown /* F-SA-275 */, waiting /* F-SA-276 */, f /* N33 */ }), [brand, company, cf, sort, extra, progressShown, kind, profile, productionShown, waiting, f])
   const grouped = layout === 'list' && group === 'party' && !party && !priceHeld /* F-CP-141: a held view reads no group's rows */
-  const wantsSummary = !priceHeld /* F-CP-141 */ && layout === 'list' && (grouped || rows === 'uninvoiced' || !noExtra(extra))
+  const wantsSummary = !priceHeld /* F-CP-141 */ && layout === 'list' && (grouped || rows === 'uninvoiced' || !noExtra(extra) || statesIn(f).length > 0 /* N33: several states have no figure on the board */)
 
   const [list, setList] = useState<OrdersListModel['list']>({ items: null, more: false, problem: null })
   const [cursor, setCursor] = useState<string | null>(null)
@@ -267,7 +277,7 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
   const searchSeq = useRef(0)
 
   const go = useCallback(
-    (next: { rows?: RowView; q?: string; layout?: Layout; party?: string | null; brand?: string | null; company?: string | null; sort?: OrderSort | null; cf?: string | null; group?: 'party' | null; extra?: ExtraTerms | null /* B-TH-244 */; kind?: 'mtm' | null /* F-SA-221 */; profile?: string | null /* F-SA-222 */; waiting?: 'us' | null /* F-SA-276 */; drop?: readonly string[] /* F-CP-102 */; put?: Readonly<Record<string, string | null>> /* F-CP-105 */ }) =>
+    (next: { rows?: RowView; q?: string; layout?: Layout; party?: string | null; brand?: string | null; company?: string | null; sort?: OrderSort | null; cf?: string | null; group?: 'party' | null; extra?: ExtraTerms | null /* B-TH-244 */; kind?: 'mtm' | null /* F-SA-221 */; profile?: string | null /* F-SA-222 */; waiting?: 'us' | null /* F-SA-276 */; f?: string /* N33 */; drop?: readonly string[] /* F-CP-102 */; put?: Readonly<Record<string, string | null>> /* F-CP-105 */ }) =>
       router.replace(
         // F-SA-220: the host's locks and its own terms stay in every address the sheet writes.
         sheetAddress(
@@ -288,12 +298,13 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
             kind: next.kind === undefined ? kind : next.kind, // F-SA-221
             profile: next.profile === undefined ? profile : next.profile, // F-SA-222
             waiting: next.waiting === undefined ? waiting : next.waiting, // F-SA-276
+            f: next.f ?? f, // N33
           },
           next.drop, // F-CP-102: Clear all drops the page terms it names
           next.put, // F-CP-105: a host's own kept term set by a person's pick (Work · Money)
         ),
       ),
-    [router, base, host, params, rows, q, layout, party, brand, company, sort, cf, group, extra, kind, profile, waiting],
+    [router, base, host, params, rows, q, layout, party, brand, company, sort, cf, group, extra, kind, profile, waiting, f],
   )
 
   // ── B-TH-244: the view's figures from the server (the grouped view's headers and grand total, the honest count of a door's view) ──
@@ -331,15 +342,15 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
   // ── end B-TH-244 ──
 
   // cw fx5 (the requests on entry): the host's board IS this read while nothing narrows the sheet — then none is sent.
-  const boardFromHost = host.board !== undefined && !!host.locked?.party && q === '' && Object.values(boardNarrowOf(narrow)).every((term) => !term)
+  const boardFromHost = host.board !== undefined && !!host.locked?.party && q === '' && !boardTerm /* N33 */ && Object.values(boardNarrowOf(narrow)).every((term) => !term)
   const readBoard = useCallback(
     (id: number) => {
       if (boardFromHost) return
-      getBoard(api, q, undefined, party, boardNarrowOf(narrow) /* B-TH-244 */)
+      getBoard(api, q, undefined, party, { ...boardNarrowOf(narrow), f: boardTerm /* N33 */ } /* B-TH-244 */)
         .then((answer) => id === readId.current && setBoard(answer))
         .catch(() => id === readId.current && setBoard(null))
     },
-    [api, q, party, narrow, boardFromHost],
+    [api, q, party, narrow, boardFromHost, boardTerm],
   )
 
   const load = useCallback(async (silent = false) => {
@@ -376,7 +387,7 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
       return
     }
     if (layout === 'board') {
-      const shown = boardLanes(rows)
+      const shown = lanesShown(rows, f)
       // A live re-read keeps the cards in place (the focus stays) until the new ones arrive.
       if (!silent) setLanes(shown.map((status) => ({ status, items: null, more: false, problem: null })))
       await Promise.all(
@@ -454,29 +465,6 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
     }
   }, [api, cursor, rows, q, party, narrow])
 
-  // ── B-TH-226: the Customer switcher — the reader's customers with their open and late orders (GET /sales/orders/customers);
-  // its search reads the API again (after 250 ms); the chosen customer's name comes from it first. ──
-  const [customers, setCustomers] = useState<{ customers: OrderCustomer[] | null; total: number; limited: boolean; problem: string | null }>({ customers: null, total: 0, limited: false, problem: null })
-  const [customerQuery, setCustomerQuery] = useState('')
-  const [searched, setSearched] = useState('')
-  const [customersTick, setCustomersTick] = useState(0)
-  useEffect(() => {
-    const timer = setTimeout(() => setSearched(customerQuery.trim()), 250)
-    return () => clearTimeout(timer)
-  }, [customerQuery])
-  // cw fx5 (the requests on entry): a page locked to one customer draws no switcher — its list is not read there.
-  const switcherShown = !host.locked?.party
-  useEffect(() => {
-    if (!switcherShown) return
-    const abort = new AbortController()
-    setCustomers((current) => ({ ...current, customers: searched ? null : current.customers, problem: null }))
-    listOrderCustomers(api, { q: searched || undefined, companyId: company, kind /* F-SA-221: "3 open · 1 late" counts what the rows show */, limit: 50 }, abort.signal)
-      .then((answer) => !abort.signal.aborted && setCustomers({ customers: answer.customers, total: answer.total, limited: answer.limited, problem: null }))
-      .catch((error: unknown) => !abort.signal.aborted && setCustomers({ customers: [], total: 0, limited: false, problem: readProblem(error) }))
-    return () => abort.abort()
-  }, [api, searched, company, kind, customersTick, switcherShown])
-  // ── end B-TH-226 (the switcher's read) ──
-
   // ── B-TH-201: the customer's name for the chip — from the rows read, else the customer's record (404 when the person may
   // not open it: then the chip names no one). ──
   const nameInRows = useMemo(() => {
@@ -490,7 +478,7 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
   const [looked, setLooked] = useState<{ id: string; name: string | null | undefined } | null>(null)
   const hostNames = !!host.locked?.party && !!host.customerName // cw fx5 (W-8): the host's page names its own customer: no look-up
   useEffect(() => {
-    if (!party || hostNames || nameInRows || looked?.id === party || (switcherShown && (customers.customers === null || customers.customers.some((entry) => entry.id === party)))) return
+    if (!party || hostNames || nameInRows || looked?.id === party) return
     let gone = false
     getParty(api, party)
       .then((found) => !gone && setLooked({ id: party, name: found.legalName }))
@@ -498,17 +486,16 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
     return () => {
       gone = true
     }
-  }, [api, party, hostNames, nameInRows, looked?.id, customers.customers, switcherShown, asOf])
+  }, [api, party, hostNames, nameInRows, looked?.id, asOf])
   // ── end B-TH-201 ──
 
-  const nameInSwitcher = party ? (customers.customers?.find((entry) => entry.id === party)?.name ?? null) : null
-  const customer = party ? { id: party, name: (hostNames ? host.customerName : null) ?? nameInSwitcher ?? nameInRows ?? (looked?.id === party ? looked.name : undefined) } : null
-  // ── end B-TH-226 ──
-
+  const customer = party ? { id: party, name: (hostNames ? host.customerName : null) ?? nameInRows ?? (looked?.id === party ? looked.name : undefined) } : null
   // ── B-TH-225: the label's and the company's names for their chips; the pictures' small previews; a row opens its order ──
   const brandNamed = brand ? { value: brand, name: brandName([...(list.items ?? []), ...lanes.flatMap((lane) => lane.items ?? [])], brand).name } : null
   const companyNamed = company ? { id: company, name: session.companies.find((entry) => entry.id === company)?.name ?? company } : null
   // F-SA-212: the one picture part reads a page's pictures in ONE call (lib/record-picture; #1649's browserAddress kept there).
+  // N33: a customer's open and late orders, when the card of its name opens (among the orders this sheet shows: the kind, the company).
+  const readCustomer = useCallback((row: Pick<OrderRow, 'partyId' | 'partyName'>) => listOrderCustomers(api, { q: row.partyName.slice(0, 100), companyId: company, kind, limit: 50 }).then((answer) => answer.customers.find((entry) => entry.id === row.partyId) ?? null), [api, company, kind])
   const readPictures = useMemo(() => pictureReader(api), [api])
   // ── end B-TH-225 ──
 
@@ -776,7 +763,7 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
     const apply = <R extends OrderRow>(row: R): R => (row.id === id ? (change(row) as R) : row)
     setList((current) => ({ ...current, items: current.items?.map(apply) ?? null }))
     setGroupRows((current) => Object.fromEntries(Object.entries(current).map(([key, entry]) => [key, { ...entry, items: entry.items?.map(apply) ?? null }])))
-    setMoved((now) => (stillInView(rows, status) ? now.filter((entry) => entry !== id) : now.includes(id) ? now : [...now, id]))
+    setMoved((now) => (stillInView(rows, status) && (statesIn(f).length === 0 || statesIn(f).includes(status)) /* N33 */ ? now.filter((entry) => entry !== id) : now.includes(id) ? now : [...now, id]))
   }
   // ---- F-CW-301 / F-CW-304: after an act these orders are read again by id and take their new values WHERE THEY STAND (rows never
   // jump; a row that left the view is greyed until "N updates · Show"), fifty at a time.
@@ -846,7 +833,7 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
   })
   // ---- end F-CP-109
   const week = usePromiseWeek(api, session, { enabled: layout === 'week', asked: params?.get('site') ?? null, q, tick: weekTick, partyId: party /* B-TH-201 */ })
-  // B-TH-293: on one customer's sheet (the switcher's customer) the import is offered that customer's remembered columns.
+  // B-TH-293: on one customer's sheet (the one customer filtered) the import is offered that customer's remembered columns.
   const importer = useOrdersImport(api, session, locale === 'en' ? 'en' : 'it', () => void load(), customer)
 
   // ---- F-SA-271: the customer page's doors, once on arrival — `new=1&party=<id>` opens New order with that customer chosen (the
@@ -903,8 +890,7 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
     sort, // B-TH-057
     cf, // B-TH-057
     companies: session.companies.map((entry) => ({ id: entry.id, name: entry.name })),
-    // F-SA-220: a host that locks the customer draws no switcher (and no customer chip: `locked`).
-    switcher: host.locked?.party ? null : { ...customers, query: customerQuery, searching: customerQuery.trim() !== searched || (searched !== '' && customers.customers === null) },
+    bar: { term: bar.term(shownFilters), own: f, states: statesIn(f) }, // N33
     depth: listDepth.model,
     week: { state: week.state, sites: week.sites, siteId: week.siteId },
     importer: { held: importer.held, sheet: importer.model, memory: importer.memory /* B-TH-293 */ },
@@ -931,7 +917,12 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
 
   const actions: OrdersListActions = {
     // B-TH-244: "Shipped, not invoiced" opens grouped by customer (on All customers).
-    onRows: (next) => go({ rows: next, ...(layout === 'week' ? { layout: 'list' as const } : {}) /* B-W2b-323: a tile opens the list */, ...(next === 'uninvoiced' && !party ? { group: 'party' as const } : {}) }),
+    onRows: (next) => go({ ...rowsPicked(next, f, extra) /* N33 */, ...(layout === 'week' ? { layout: 'list' as const } : {}) /* B-W2b-323: a tile opens the list */, ...(next === 'uninvoiced' && !party ? { group: 'party' as const } : {}) }),
+    // N33: the bar changed (from By promise week there is none to change).
+    onBar: (term) => {
+      const next = { ...shownFilters, ...bar.change(shownFilters, term) }
+      go({ rows: next.rows, party: next.party, brand: next.brand, extra: extraOf(extra, next), f: next.f })
+    },
     // ---- B-TH-244 ----
     onGroup: (next) => go({ group: next }),
     onToggleGroup: (key) => setCollapsed((current) => toggleGroup(current ?? [], key)),
@@ -945,7 +936,7 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
     onPhase: (phase, view) =>
       go({
         extra: phase ? { phase } : withoutExtra(extra, 'phase'),
-        ...(phase ? { rows: 'all' as const, waiting: null, q: '' } : view ? { rows: view.rows, waiting: view.waiting ?? null } : {}),
+        ...(phase ? { rows: 'all' as const, waiting: null, q: '', f: '' /* N33: the phases are counted without the bar */ } : view ? { rows: view.rows, waiting: view.waiting ?? null, f: withoutField(f, 'status') } : {}),
         ...(layout === 'week' ? { layout: 'list' as const } : {}),
       }),
     // F-SA-275: Where it is reads the pieces too; the production columns read the rows' production part.
@@ -964,24 +955,19 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
       setList((current) => ({ ...current, items: current.items?.map(apply) ?? null }))
       setGroupRows((current) => Object.fromEntries(Object.entries(current).map(([key, entry]) => [key, { ...entry, items: entry.items?.map(apply) ?? null }])))
     },
-    onLayout: (next) => go({ layout: next }),
+    // N33: By promise week reads every open line: the bar's filters go, never in silence behind a view that does not follow them.
+    onLayout: (next) => go(next === 'week' ? { layout: next, f: '', brand: null, extra: extraOf(extra, { priority: null, status: null }) } : { layout: next }),
     onSearch: (next) => go({ q: next }),
-    onClearCustomer: () => go({ party: null }), // B-TH-201
     // ---- B-TH-225 / B-TH-226 ----
-    onCustomer: (next) => {
-      setCustomerQuery('')
-      go({ party: next })
-    },
-    onCustomerSearch: setCustomerQuery,
-    onCustomerRetry: () => setCustomersTick((tick) => tick + 1),
+    onCustomer: (next) => go({ party: next }),
     onBrand: (next) => go({ brand: next, ...(layout === 'week' ? { layout: 'list' as const } : {}) }),
     // F-SA-221: the made-to-measure mark's funnel, its chip's ✕ and the built-in view (with its rows); By promise week cannot narrow: the list.
-    onKind: (next, view) => go({ kind: next, ...(view ? { rows: view } : {}), ...(layout === 'week' ? { layout: 'list' as const } : {}) }),
+    onKind: (next, view) => go({ kind: next, ...(view ? rowsPicked(view, f, extra) : {}), ...(layout === 'week' ? { layout: 'list' as const } : {}) }),
     onProfile: (next) => go({ profile: next }), // F-SA-222: the rider chip's ✕
     onCompany: (next) => go({ company: next, ...(layout === 'week' ? { layout: 'list' as const } : {}) }),
     // F-CP-102: back to the host's default view (Sales › Orders: Open orders; the customer page: All orders); the page terms of
     // CLEAR_DROPS (Work · Money) and the door terms (`extra`, F-CP-141's priceMatch among them) go too.
-    onClearAll: () => go({ rows: host.clearTo ?? 'open', q: '', party: null, brand: null, company: null, cf: null /* B-TH-057; the sort stays: it filters nothing */, extra: null /* B-TH-244; the grouping stays: it filters nothing */, kind: null /* F-SA-221: a lock comes back */, profile: null /* F-SA-222 */, waiting: null /* F-SA-276 */, drop: CLEAR_DROPS /* F-CP-102 */ }),
+    onClearAll: () => go({ rows: host.clearTo ?? 'open', q: '', party: null, brand: null, company: null, cf: null /* B-TH-057; the sort stays: it filters nothing */, extra: null /* B-TH-244; the grouping stays: it filters nothing */, kind: null /* F-SA-221: a lock comes back */, profile: null /* F-SA-222 */, waiting: null /* F-SA-276 */, f: '' /* N33 */, drop: CLEAR_DROPS /* F-CP-102 */ }),
     // F-SA-276: the waiting term's chip ✕ and the built-in view "Waiting on us" (with its rows: the open ones).
     // ---- F-SA-280 ----
     onAssignSupervisor: (ids) => assign.open(supervisorTargetsOf(pickedRows(ids))),
@@ -1020,7 +1006,7 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
           // F-CP-141: the price check term in ONE write — the cell's funnel narrows the view shown; a view picked with it (the Not
           // equal view: rows=all and the term alone) stands alone; null drops it (leaving that view: the next view, its rows).
           onPriceMatch: (match: PriceMatch | null, view?: { readonly rows: RowView; readonly waiting?: 'us' | null }) =>
-            go({ extra: withPriceMatch(extra, match, !!view && !!match), ...(view ? { rows: view.rows, waiting: view.waiting ?? null } : {}), ...(layout === 'week' ? { layout: 'list' as const } : {}) }),
+            go({ extra: withPriceMatch(extra, match, !!view && !!match), ...(view ? { rows: view.rows, waiting: view.waiting ?? null, f: withoutField(f, 'status') } : {}), ...(layout === 'week' ? { layout: 'list' as const } : {}) }),
           onPriceCheck: (orderId: string) => {
             const row = [...(list.items ?? []), ...Object.values(groupRows).flatMap((entry) => entry.items ?? [])].find((entry) => entry.id === orderId)
             if (row) priceCheck.open({ orderId: row.id, number: row.number })
@@ -1040,12 +1026,13 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
     onCommandMany: (ids, command) => commandMany.open(command, pickedRows(ids)),
     commandMany: commandMany.actions,
     // ---- end F-CP-109
-    onWaiting: (next, view) => go({ waiting: next, ...(view ? { rows: view } : {}), ...(layout === 'week' ? { layout: 'list' as const } : {}) }),
+    onWaiting: (next, view) => go({ waiting: next, ...(view ? rowsPicked(view, f, extra) : {}), ...(layout === 'week' ? { layout: 'list' as const } : {}) }),
     // F-CP-105: a host's own kept term set (or dropped: null) by a person's pick, in one write that keeps every other term.
     onPageTerm: (name, value) => go({ put: { [name]: value } }),
     onSort: (next) => go({ sort: next }), // B-TH-057
     onClearCf: () => go({ cf: null }), // B-TH-057
     readPictures, // F-SA-212
+    readCustomer, // N33
     readStyles: (orderId, signal) => getOrder(api, orderId, signal).then(styleTilesOf), // F-CP-110: the viewer's styles strip
     // F-SA-220: the host's row click (the customer page docks the order), else the order opens (⌘ / Ctrl: a new tab).
     onOpenRow: (id, newTab) => {

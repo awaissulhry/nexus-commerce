@@ -1,5 +1,9 @@
 import { HIDE_STATES } from '../../../inventory/issue/rules'
 import { COUNT_ITEM_KINDS, STOCK_COUNT_KINDS, STOCK_COUNT_STATUSES } from '../../../inventory/counts/rules'
+import { STOCK_MOVE_REASONS } from '../../../inventory/ledger/moves'
+import { LOCATION_KIND_PROFILES } from '../../../inventory/locations-depth/kinds'
+import { LOCATION_KINDS, type LocationKind } from '../../../inventory/locations/rules'
+import { INVENTORY_STOCK_VIEW } from '../../../inventory/permissions'
 import { LOT_QUALITY_STATUSES } from '../../../inventory/stock/overview'
 import { listFilters, PAST, rowTest, type Ask } from '../spec'
 
@@ -102,3 +106,69 @@ export const HIDE_FILTERS = listFilters({
     { key: 'site', kind: 'choice' },
   ],
 })
+
+/**
+ * Movements. No person (who posted a move is never a filter: Owner rule W1). `place`: into it or out of it; `date` is the day the
+ * move happened; `reversed`: reversed or reversing (yes), or neither; `dated`: it counts in the books on another day than it
+ * happened (back), or not (same).
+ */
+export const MOVE_FILTERS = listFilters({
+  list: 'warehouse.moves',
+  fields: [
+    { key: 'material', kind: 'choice' },
+    { key: 'lot', kind: 'choice' },
+    { key: 'place', kind: 'choice' },
+    { key: 'reason', kind: 'choice', values: STOCK_MOVE_REASONS },
+    { key: 'date', kind: 'day', words: PAST },
+    { key: 'note', kind: 'choice', values: ['with', 'without'] },
+    { key: 'reversed', kind: 'choice', values: ['yes', 'no'] },
+    { key: 'dated', kind: 'choice', values: ['back', 'same'] },
+    { key: 'site', kind: 'choice' },
+  ],
+})
+
+/** What the tiles above the moves pick themselves (adjustments of 7 days, reversals …): they count under every other field. */
+export const MOVE_TILE_FIELDS = ['reason', 'date', 'note', 'reversed'] as const satisfies readonly (typeof MOVE_FILTERS)['fields'][number]['key'][]
+
+/**
+ * Locations: one site's places, the whole tree. `status` is the three words of its column (a blocked place is an active one whose
+ * block still holds); `stock`: something lies in it, or it is empty (only for a person who sees stock); `label`: it has a bin label's
+ * code, none yet, or is of a kind that carries none. The site is not a field: the page always shows the tree of one site.
+ */
+export const LOCATION_FILTERS = listFilters({
+  list: 'warehouse.locations',
+  fields: [
+    { key: 'kind', kind: 'choice', values: LOCATION_KINDS },
+    { key: 'status', kind: 'choice', values: ['ACTIVE', 'BLOCKED', 'ARCHIVED'] },
+    { key: 'stock', kind: 'choice', values: ['some', 'empty'], needs: [INVENTORY_STOCK_VIEW] },
+    { key: 'label', kind: 'choice', values: ['yes', 'none', 'never'] },
+  ],
+})
+
+/** What a place says for its bar. */
+export interface PlaceBarLine {
+  readonly kind: LocationKind
+  readonly status: string
+  readonly block?: { readonly holds: boolean } | null | undefined
+  readonly labelCode?: string | null | undefined
+}
+
+export const placeStatusWord = (place: Pick<PlaceBarLine, 'status' | 'block'>): 'ACTIVE' | 'BLOCKED' | 'ARCHIVED' => (place.status === 'ARCHIVED' ? 'ARCHIVED' : place.block?.holds ? 'BLOCKED' : 'ACTIVE')
+const placeLabelWord = (place: PlaceBarLine): 'yes' | 'none' | 'never' => (place.labelCode ? 'yes' : place.status === 'ACTIVE' && !LOCATION_KIND_PROFILES[place.kind].labelled ? 'never' : 'none')
+
+/** The bar's test of a place, for the screen and the file alike. `holds`: something lies in it (null: not known, so neither word keeps it). */
+export const placeTest = <Row>(asks: ReadonlyMap<string, Ask>, place: (row: Row) => PlaceBarLine, holds: (row: Row) => boolean | null): ((row: Row) => boolean) =>
+  rowTest<typeof LOCATION_FILTERS, Row>(
+    LOCATION_FILTERS,
+    asks,
+    {
+      kind: (row) => place(row).kind,
+      status: (row) => placeStatusWord(place(row)),
+      stock: (row) => {
+        const some = holds(row)
+        return some === null ? null : some ? 'some' : 'empty'
+      },
+      label: (row) => placeLabelWord(place(row)),
+    },
+    '', // no day field
+  )

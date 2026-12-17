@@ -112,9 +112,7 @@
   "tile": "{label} · {name}",
   "chips": {
     "label": "Cosa restringe il foglio",
-    "customer": "{name}",
     "status": "Stato: {status}",
-    "brand": "Marchio: {name}",
     "company": "Azienda: {name}",
     "remove": "Togli “{name}”",
     "clearAll": "Togli tutti",

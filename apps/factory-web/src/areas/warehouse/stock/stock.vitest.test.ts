@@ -9,10 +9,10 @@ import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { canFor, COLOURS, ITEMS, ledgerRow, LOCATIONS, LOTS, named, SITE, stockRow, uid } from '../../_shared/stock/fixtures'
 import { designScreen as movesScreen } from '../moves/fixtures'
-import { adjustKeyOf, explainsFigure, ledgerQueryOf, mirrorOf, movesAddressOf, movesQueryString, MOVE_TILES, PERIODS, reverseProblemKey, runningBalances, tileActive, tileCount, tileFilter, writeOffHeldKey } from '../moves/model'
+import { adjustKeyOf, explainsFigure, ledgerQueryOf, mirrorOf, movesAddressOf, movesQueryString, MOVE_BAR, MOVE_TILES, PERIODS, reverseProblemKey, runningBalances, tileActive, tileCount, tileFilter, writeOffHeldKey } from '../moves/model'
 import { adjustBody, adjustChecks, adjustPreview, adjustProblemKey, blankDraft, typedDecimal, type AdjustTarget } from './adjust/model'
 import { designScreen as stockScreen, ROWS } from './fixtures'
-import { adjustHeldKey, asOfParam, dailyCan, holdHeldKey, holdSubjectsOf, onHandPerUnit, overReservedKeys, reservedPerUnit, scanTarget, STOCK_TILES, STOCK_VIEWS, stockAddressOf, stockLines, stockNotices, stockQueryString, visibleLines } from './model'
+import { adjustHeldKey, asOfParam, dailyCan, holdHeldKey, holdSubjectsOf, onHandPerUnit, overReservedKeys, reservedPerUnit, scanTarget, STOCK_BAR, STOCK_TILES, STOCK_VIEWS, stockAddressOf, stockLines, stockNotices, stockQueryString, tileLots, visibleLines } from './model'
 import { holdOf } from './demo/fixtures'
 import type { ReservedKey } from '../../_shared/stock/api'
 
@@ -22,11 +22,11 @@ import type { ReservedKey } from '../../_shared/stock/api'
  */
 
 const params = (query: string) => new URLSearchParams(query)
-const base = { site: null, view: 'material' as const, q: '', tile: null, asOf: null }
+const base = { site: null, view: 'material' as const, q: '', tile: null, asOf: null, f: '' }
 
 describe('Stock: the address, the rows, the views', () => {
   it('reads and writes the address (unknown values fall back)', () => {
-    expect(stockAddressOf(params('view=lot&tile=crvi&q=LOT&site=s1'))).toEqual({ site: 's1', view: 'lot', q: 'LOT', tile: 'crvi', asOf: null })
+    expect(stockAddressOf(params('view=lot&tile=crvi&q=LOT&site=s1'))).toEqual({ site: 's1', view: 'lot', q: 'LOT', tile: 'crvi', asOf: null, f: '' })
     expect(stockAddressOf(params('view=nope&tile=nope'))).toEqual(base)
     expect(stockQueryString({ ...base, view: 'leather', q: ' HD ' })).toBe('view=leather&q=HD')
     expect(stockQueryString(base)).toBe('')
@@ -54,6 +54,33 @@ describe('Stock: the address, the rows, the views', () => {
     expect(scanTarget(ROWS, 'hd-demo-0003')).toEqual({ type: 'Hide', id: uid('8282', 3) })
     expect(scanTarget(ROWS, 'LOT-D-000104')).toEqual({ type: 'Lot', id: LOTS.lining.id })
     expect(scanTarget(ROWS, 'nothing')).toBeNull()
+  })
+
+  it('N33: the filter bar reads the older links, presses the tiles that say the same, and filters the rows', () => {
+    const [S1, S2, M, P] = [uid('7a01', 1), uid('7a01', 2), uid('7a03', 1), uid('7a02', 1)]
+    const old = stockAddressOf(params(`site=${S1}&tile=blocked`))
+    expect(STOCK_BAR.term(old).split(';').sort()).toEqual(['quality:BLOCKED,REJECTED', `site:${S1}`])
+    const several = { ...old, ...STOCK_BAR.change(old, `site:${S1},${S2};quality:QUARANTINE;colour:BLK;reserved:true`) }
+    expect(several).toMatchObject({ site: null, tile: 'quarantine', f: `site:${S1},${S2};colour:BLK;reserved:true` })
+    expect(stockAddressOf(params(stockQueryString(several)))).toEqual(several)
+    expect(STOCK_BAR.term(several)).toBe(`site:${S1},${S2};colour:BLK;reserved:true;quality:QUARANTINE`)
+    // A tile takes the place of the same filter in the bar and keeps the rest; below minimum keeps what its materials can say.
+    expect(STOCK_BAR.tile({ ...base, f: `quality:RELEASED;material:${M}` }, 'blocked')).toEqual({ tile: 'blocked', f: `material:${M}` })
+    expect(STOCK_BAR.tile({ ...base, f: `quality:RELEASED;material:${M};place:${P}` }, 'low')).toEqual({ tile: 'low', f: `material:${M}` })
+    expect(STOCK_BAR.change({ ...base, tile: 'crvi' }, 'quality:QUARANTINE')).toMatchObject({ f: 'quality:QUARANTINE' }) // Cr VI is no field of the bar: it stays beside it
+    expect(STOCK_BAR.change(several, '')).toEqual({ site: null, tile: null, f: '' })
+
+    const lots = (f: string) => visibleLines(ROWS, { ...base, f }, false).map((line) => line.lot?.code ?? null)
+    expect(new Set(lots('quality:QUARANTINE,BLOCKED'))).toEqual(new Set(['LOT-D-000102', 'LOT-D-000103', 'LOT-D-000105']))
+    expect(lots(`material:${ITEMS.lining.id};place:${LOCATIONS.binA2.id}`)).toEqual(['LOT-D-000104'])
+    const told = ROWS.map((row) => (row.item.id === ITEMS.lining.id ? { ...row, materialKind: 'LINING', supplier: { id: P, code: 'S', name: 'Made-up' } } : row))
+    expect(visibleLines(told, { ...base, f: `materialKind:LINING;supplier:${P}` }, false)).toHaveLength(2)
+    expect(visibleLines(told, { ...base, f: `materialKind:LINING;supplier:${M}` }, false)).toHaveLength(0)
+    expect(visibleLines(told, { ...base, f: 'reserved:false' }, false)).toHaveLength(visibleLines(told, base, false).length)
+    expect(tileLots(ROWS, 'quarantine', new Set(), '')).toBe(2)
+    expect(tileLots(ROWS, 'quarantine', new Set(), `material:${ITEMS.leather.id}`)).toBe(1)
+    // Whether a lot waits for its Cr VI result is the row's own word (no longer the first 200 waiting lots).
+    expect(visibleLines(ROWS.map((row) => ({ ...row, waitsCrVi: row.lot?.id === LOTS.lining.id })), { ...base, tile: 'crvi' }, false)).toHaveLength(2)
   })
 
   it('totals per unit, never across units', () => {
@@ -184,6 +211,32 @@ describe('Movements: the address, the query, the running balance, the reversal',
     expect(query).toMatchObject({ reasons: ['SCRAP'], hasNote: false, reversed: null, cursor: 'c1', limit: 500, from: '2026-09-30T10:00:00.000Z' })
     expect(query.to).toBeUndefined()
     expect(ledgerQueryOf(movesAddressOf(params('lot=l')), now, null).from).toBeNull()
+  })
+
+  it('N33: the stock key and the older words show in the bar; several values and days go into its term; a tile keeps the rest', () => {
+    const [leather, lining, lot, place] = [ITEMS.leather.id, ITEMS.lining.id, LOTS.nappa.id, LOCATIONS.cutting.id]
+    const now = new Date('2026-10-30T10:00:00Z')
+    const old = movesAddressOf(params(`item=${leather}&colour=${COLOURS.black.id}&lot=${lot}&reasons=SCRAP,COUNT&note=with`))
+    expect(MOVE_BAR.term(old)).toBe(`material:${leather};lot:${lot};note:with;reason:SCRAP,COUNT`)
+    // The same, written in the bar's term: one material is the stock key itself.
+    expect(movesAddressOf(params(`f=${encodeURIComponent(`material:${leather};reason:SCRAP`)}`))).toMatchObject({ item: leather, reasons: ['SCRAP'], f: '', period: 'all' })
+    // Several materials: no stock key any more, and the colour of the one before goes.
+    const two = { ...old, ...MOVE_BAR.change(old, `material:${leather},${lining};lot:${lot};reason:SCRAP`) }
+    expect(two).toMatchObject({ item: null, colour: null, lot, note: null, reasons: ['SCRAP'], f: `material:${leather},${lining}`, period: 'all' })
+    expect(movesAddressOf(new URLSearchParams(movesQueryString(two)))).toEqual(two)
+    expect(ledgerQueryOf(two, now, null)).toMatchObject({ lotId: lot, reasons: ['SCRAP'], f: `material:${leather},${lining}` })
+    // Days asked open the whole ledger; taken out, the last 30 days again.
+    const start = movesAddressOf(null)
+    const days = { ...start, ...MOVE_BAR.change(start, `place:${place};date:last-week`) }
+    expect(days).toMatchObject({ location: place, period: 'all' })
+    const month = { ...start, ...MOVE_BAR.change(start, 'date:this-month') }
+    expect([month.f, month.period, movesQueryString(month)]).toEqual(['date:this-month', 'all', 'f=date%3Athis-month'])
+    expect({ ...month, ...MOVE_BAR.change(month, '') }).toEqual(start)
+    // A tile takes its own fields out of the bar and leaves the rest; pressed again it is off.
+    const tiled = { ...two, ...MOVE_BAR.tile({ ...two, f: `${two.f};date:today` }, 'reversals') }
+    expect(tiled).toMatchObject({ reasons: [], reversed: 'yes', period: '30d', f: `material:${leather},${lining}` })
+    expect(tileActive('reversals', tiled)).toBe(true)
+    expect(MOVE_BAR.tile(tiled, 'reversals')).toMatchObject({ reversed: null, period: 'all' })
   })
 
   it('the running balance: the balance now less the deltas of the newer rows above', () => {

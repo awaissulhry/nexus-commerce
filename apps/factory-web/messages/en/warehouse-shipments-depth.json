@@ -133,7 +133,8 @@
     "held_other": "{count} on hold",
     "willMiss_one": "{count} will miss",
     "willMiss_other": "{count} will miss",
-    "truncated": "Only the first 200 open shipments are counted here."
+    "truncated": "Only the first 1,000 open shipments are counted here: a filter finds the others.",
+    "nothingFiltered": "Nothing to ship today with these filters"
   },
   "closedReason": {
     "WEEK": "not in its working week",
@@ -216,7 +217,8 @@
     "shippedAt": "Left {date}",
     "cancelledAt": "Cancelled {date}",
     "createdAt": "Created {date}",
-    "more": "Show more"
+    "more": "Show more",
+    "truncated": "Only the first 1,000 open shipments are read here: a filter finds the others."
   },
   "search": {
     "ssccNotKept": "An SSCC is not kept yet: a carton is found by its label code (shipment number and carton).",

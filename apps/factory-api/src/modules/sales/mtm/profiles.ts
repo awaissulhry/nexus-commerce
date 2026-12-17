@@ -4,7 +4,7 @@ import { PRODUCT_MTM_SWITCH } from '@nexus/factory-domain/product/mtm-rules/perm
 import { passChecks } from '../../../platform/overrides/overrides' // owr-s4-ov6b
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import type { Measures } from '@nexus/factory-domain/product/mtm-rules/rules'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
@@ -14,6 +14,10 @@ import { isOld, measuredValuesOf, outsidePoints, reviewRefusal, type ReviewStatu
 import { WORKSHEET_KIND } from '@nexus/factory-domain/sales/mtm/worksheet'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+// N33: the filter bar.
+import { RIDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
+import { rowTest } from '@nexus/factory-domain/views/filters/spec'
+import { asksOf, filterWhere } from '../../../platform/list-filters/where'
 import { serverClock } from '../../../core/time'
 import { linkRuleChecks } from '../measure-link/checks'
 // B-W2b-371 (XF2:03): the certified range and the fittings of the week as filters.
@@ -80,16 +84,34 @@ const isUniqueViolation = (error: unknown): boolean => typeof error === 'object'
 
 // ---- the list -------------------------------------------------------------------------------------------------------------
 
-/** GET /sales/mtm/profiles */
+/** N33: the riders' measures this reader may see (the wall of the list and of its bar's choices). */
+export const riderWall = (actor: Actor): Prisma.MeasurementProfileWhereInput => scopeWhere(actor, SALES_MEASUREMENTS_VIEW, { party: 'partyId' }) as Prisma.MeasurementProfileWhereInput
+
+/** The fittings still to come of these revisions, the earliest first. */
+const fittingsAhead = async (db: Reader, revisionIds: readonly string[], now: Date) =>
+  revisionIds.length === 0 ? [] : db.appointment.findMany({ where: { measurementProfileId: { in: [...revisionIds] }, kind: 'FITTING', status: 'BOOKED', startsAt: { gte: now } }, select: { measurementProfileId: true, startsAt: true }, orderBy: [{ startsAt: 'asc' }, { id: 'asc' }] })
+
+/**
+ * GET /sales/mtm/profiles. N33: the filter bar's customer and garment type narrow the read; the review, the day taken and the next
+ * fitting are the NEWEST revision's (or its rider's), so they filter the riders after the revisions are grouped, before the page.
+ */
 export async function listProfiles(caller: CommandCaller, query: ProfilesQuery) {
   const context = officeOf(caller)
   const actor = actorOf(context)
   if (query.partyId !== undefined && !can(actor, SALES_MEASUREMENTS_VIEW, { partyId: query.partyId })) throw new NotFoundError('Customer not found.')
   const now = serverClock.now()
   const today = businessDate(now)
+  const asks = asksOf(actor, RIDER_FILTERS, query.f) // N33
   const where: Prisma.MeasurementProfileWhereInput = {
     AND: [
-      scopeWhere(actor, SALES_MEASUREMENTS_VIEW, { party: 'partyId' }) as Prisma.MeasurementProfileWhereInput,
+      riderWall(actor),
+      filterWhere<typeof RIDER_FILTERS, Prisma.MeasurementProfileWhereInput>(RIDER_FILTERS, asks, {
+        customer: ({ values }) => ({ partyId: { in: [...values] } }),
+        garment: ({ values }) => ({ garmentType: { in: [...values] } }),
+        review: null,
+        taken: null,
+        nextFitting: null,
+      }),
       query.partyId ? { partyId: query.partyId } : {},
       query.garmentType ? { garmentType: query.garmentType } : {},
       query.q ? { OR: [{ riderName: { contains: query.q, mode: 'insensitive' } }, { party: { legalName: { contains: query.q, mode: 'insensitive' } } }, { party: { code: { contains: query.q, mode: 'insensitive' } } }] } : {},
@@ -99,7 +121,16 @@ export async function listProfiles(caller: CommandCaller, query: ProfilesQuery) 
     const all = await db.measurementProfile.findMany({ where, select: PROFILE_SELECT, orderBy: [{ partyId: 'asc' }, { riderName: 'asc' }, { garmentType: 'asc' }, { revision: 'desc' }], take: LIST_CAP })
     const chains = new Map<string, ProfileRow[]>()
     for (const row of all) chains.set(keyOf(row), [...(chains.get(keyOf(row)) ?? []), row])
-    const latest = [...chains.values()].map((rows) => rows[0]!)
+    // N33: the rider's next fitting is read for every rider only when the bar asks it.
+    const ahead = asks.has('nextFitting') ? await fittingsAhead(db, all.map((row) => row.id), now) : []
+    const nextFittingOf = (row: ProfileRow): string | null => {
+      const ids = new Set((chains.get(keyOf(row)) ?? []).map((revision) => revision.id))
+      const fitting = ahead.find((entry) => entry.measurementProfileId !== null && ids.has(entry.measurementProfileId))
+      return fitting ? businessDate(fitting.startsAt) : null
+    }
+    const values = { customer: (row: ProfileRow) => row.partyId, garment: (row: ProfileRow) => row.garmentType, review: (row: ProfileRow) => row.reviewStatus, taken: (row: ProfileRow) => businessDate(row.takenAt), nextFitting: nextFittingOf }
+    const only = (...keys: string[]) => rowTest(RIDER_FILTERS, new Map([...asks].filter(([key]) => keys.includes(key))), values, today)
+    const latest = [...chains.values()].map((rows) => rows[0]!).filter(only('taken', 'nextFitting'))
     // B-W2b-371 (XF2:03): each tile counts the riders its filter shows; "outside" is known only where a unit was checked.
     const ranges = await rangesOf(db, latest, now)
     const fitted = await fittingWeek(db, actor, today)
@@ -113,6 +144,7 @@ export async function listProfiles(caller: CommandCaller, query: ProfilesQuery) 
       outsideRange: known.length === 0 ? null : known.filter((row) => ranges.get(row.id)?.inside === false).length,
     }
     const shown = latest
+      .filter(only('review')) // N33
       .filter((row) => (query.review ? row.reviewStatus === query.review : true))
       .filter((row) => (query.old === undefined ? true : isOld(businessDate(row.takenAt), today) === (query.old === 'true')))
       .filter((row) => (query.range === undefined ? true : ranges.get(row.id)?.inside === (query.range === 'inside')))
@@ -123,7 +155,7 @@ export async function listProfiles(caller: CommandCaller, query: ProfilesQuery) 
     const chainIds = new Map(page.map((row) => [row.id, (chains.get(keyOf(row)) ?? []).map((revision) => revision.id)]))
     const allIds = [...chainIds.values()].flat()
     const open = allIds.length === 0 ? [] : await db.salesOrderLine.findMany({ where: { kind: 'MADE_TO_MEASURE', measurementProfileId: { in: allIds }, closedShortAt: null, order: { status: { in: [...OPEN_ORDER_STATES] } } }, select: { measurementProfileId: true } })
-    const fittings = allIds.length === 0 ? [] : await db.appointment.findMany({ where: { measurementProfileId: { in: allIds }, kind: 'FITTING', status: 'BOOKED', startsAt: { gte: now } }, select: { measurementProfileId: true, startsAt: true }, orderBy: [{ startsAt: 'asc' }, { id: 'asc' }] })
+    const fittings = await fittingsAhead(db, allIds, now)
     return {
       rows: page.map((row) => {
         const ids = new Set(chainIds.get(row.id) ?? [])

@@ -50,6 +50,7 @@ function listCase(role: RoleCase, over: Partial<HidesListModel> = {}, view: Hide
       view,
       q: '',
       filters: NO_FILTERS,
+      f: '',
       sites: [SITE, SITE_SOUTH],
       siteId: null,
       rows: { items: inStock, more: false, problem: null },

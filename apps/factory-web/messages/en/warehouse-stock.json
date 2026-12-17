@@ -185,28 +185,18 @@
       "365d": "Last 12 months",
       "all": "All the ledger"
     },
-    "reasonLabel": "Reason",
-    "allReasons": "All reasons",
     "note": {
-      "label": "Note",
-      "any": "With or without a note",
       "with": "With a note",
       "without": "Without a note"
     },
     "reversed": {
-      "label": "Reversals",
-      "any": "Reversed or not",
       "yes": "Reversed or reversing",
       "no": "Neither"
     },
     "chips": "The stock this ledger shows",
     "chip": {
-      "item": "Material {code}",
       "colour": "Colour {code}",
-      "lot": "Lot {code}",
       "hide": "Hide {code}",
-      "location": "Place {code}",
-      "reason": "Reason: {reason}",
       "writeOffs": "Write-offs only"
     },
     "tile": {

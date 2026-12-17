@@ -185,28 +185,18 @@
       "365d": "Ultimi 12 mesi",
       "all": "Tutto il libro"
     },
-    "reasonLabel": "Causale",
-    "allReasons": "Tutte le causali",
     "note": {
-      "label": "Nota",
-      "any": "Con o senza nota",
       "with": "Con una nota",
       "without": "Senza nota"
     },
     "reversed": {
-      "label": "Storni",
-      "any": "Stornati o no",
       "yes": "Stornati o di storno",
       "no": "Né l’uno né l’altro"
     },
     "chips": "La giacenza che questo libro mostra",
     "chip": {
-      "item": "Materiale {code}",
       "colour": "Colore {code}",
-      "lot": "Lotto {code}",
       "hide": "Pelle {code}",
-      "location": "Ubicazione {code}",
-      "reason": "Causale: {reason}",
       "writeOffs": "Solo le perdite"
     },
     "tile": {

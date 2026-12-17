@@ -10,15 +10,17 @@ import { Button, FilterChip, Input, Pill, RadioCard, Select, Spinner, Tag, Token
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { useListSearch } from '../../../../../list-frame/search/use-list-search' // F-SA-223
-import { CustomerSwitcher } from '../../../_shared/customer-switcher/view/CustomerSwitcher' // F-SA-224
+// N33: the filter bar above the list.
+import { QUOTE_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
+import { listFilter, withoutField } from '../../../../../list-frame/filters/model'
 import { listKeys, type ListKey } from '../../../../../list-frame/model'
 import { formatDate, formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
-import { previewHref, QUOTE_STATUSES, type QuoteListRow, type QuoteStatus } from '../../api'
-import { activeFilterCount, APPROVAL_TONE, droppedWords, isExpiring, money, NO_FILTERS, percent, QUOTE_TILES, START_FROM, STATUS_TONE, tileOfFilters, warningWords } from '../../model'
+import { previewHref, type QuoteListRow, type QuoteStatus } from '../../api'
+import { activeFilterCount, APPROVAL_TONE, barChange, droppedWords, money, NO_FILTERS, percent, QUOTE_TILES, QUOTES_BAR, START_FROM, STATUS_TONE, tileOfFilters, warningWords } from '../../model'
 // ---- F-CQ-102 / F-CQ-104 (customer page › Quotes & incoming): the chips cell, the date cell, the order, the host's columns by its room
-import { customerSeesWords, isQuoteGroupTerm, quoteDateOf, quoteWhereOf, sortedQuotes, URGENT_TOO_MANY, type ListFilters, type ListWords, type QuoteListSort } from '../../model'
+import { customerSeesWords, isQuoteGroupTerm, quoteDateOf, quoteWhereOf, URGENT_TOO_MANY, type ListFilters, type ListWords, type QuoteListSort } from '../../model'
 import { byRoom, datesFold, hostTier, reaches } from '../../../_shared/list-room'
 import { WhereChips, type WhereChipWords } from '../../../_shared/where-cell/view/WhereChips'
 // ---- F-CQ-201 / 202 / 204 (customer page › Quotes & incoming): the bar (3 + More ▾), the ONE many-acts window, Add task to N, the
@@ -95,10 +97,15 @@ function QuotesList({ model, actions }: { model: QuotesListViewModel; actions?: 
   })
 
   const pressed = tileOfFilters(model.filters)
-  const items = model.rows.items
-  // F-CQ-102: "Valid until, soonest first" sorts the loaded rows; every other order is the server's.
-  const shown = useMemo(() => (items ? sortedQuotes(items.filter((row) => !model.filters.expiring || isExpiring(row, model.today)), model.filters.sort) : null), [items, model.filters.expiring, model.today, model.filters.sort])
+  // N33: the server filters and orders the whole list ("Expiring" and "Valid until, soonest first" too), never the loaded rows alone.
+  const shown = model.rows.items
   const filtered = activeFilterCount(model.filters) > 0
+  const bar = listFilter(QUOTE_FILTERS, {
+    term: QUOTES_BAR.term(model.filters),
+    onTerm: (term) => actions?.onFilters?.(barChange(model.filters, term)),
+    words: { status: (value) => t(`status.${value}`), approval: (value) => t(`approvalStatus.${value}`) },
+    hide: model.lockedCustomer ? ['customer'] : [],
+  })
   const recordHref = useCallback((row: QuoteListRow) => `${model.prefix}/sales/quotes/${row.id}`, [model.prefix])
   const picked = (shown ?? []).filter((row) => selected.includes(row.id))
   const ownKeys: ListKey[] = [{ keys: ['c'], does: t('list.keyNew') }]
@@ -307,7 +314,7 @@ function QuotesList({ model, actions }: { model: QuotesListViewModel; actions?: 
     <EmptyState title={t('list.sort.tooManyTitle')} description={t(URGENT_TOO_MANY)} action={<Button size="sm" onClick={() => actions?.onFilters?.({ ...model.filters, sort: 'newest' })}>{os('sort.newest')}</Button>} />
   ) : model.rows.problem ? (
     <EmptyState title={t('list.failed')} description={t(model.rows.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : shown && shown.length === 0 ? (
+  ) : shown && shown.length === 0 && (filtered || bar.term === '') /* N33: the bar alone says it itself, with Clear */ ? (
     filtered ? (
       <EmptyState title={t('list.noMatch.title')} description={t('list.noMatch.body')} action={<Button size="sm" onClick={() => actions?.onFilters?.(NO_FILTERS)}>{t('list.clearAll')}</Button>} />
     ) : (
@@ -380,19 +387,9 @@ function QuotesList({ model, actions }: { model: QuotesListViewModel; actions?: 
 
       {filtered && (
         <div className="fw-ql-chips" aria-label={t('list.activeFilters')}>
-          {model.filters.status && (
-            <TokenChip removeLabel={t('list.removeFilter')} onRemove={() => actions?.onFilters?.({ ...model.filters, status: null, expiring: false })}>
-              {t('list.chip.status', { status: t(`status.${model.filters.status}`) })}
-            </TokenChip>
-          )}
           {model.filters.mine && (
             <TokenChip removeLabel={t('list.removeFilter')} onRemove={() => actions?.onFilters?.({ ...model.filters, mine: false })}>
               {t('list.onlyMine')}
-            </TokenChip>
-          )}
-          {model.filters.expiring && (
-            <TokenChip removeLabel={t('list.removeFilter')} onRemove={() => actions?.onFilters?.({ ...model.filters, expiring: false })}>
-              {t('list.chip.expiring')}
             </TokenChip>
           )}
           {model.filters.q.trim() && (
@@ -409,6 +406,7 @@ function QuotesList({ model, actions }: { model: QuotesListViewModel; actions?: 
       <ListFrame<QuoteListRow>
         listKey="sales.quotes" /* F-SA-277: its own key on any page (its export source, its saved views), never the page's guess */
         label={t('list.tableLabel')}
+        filter={bar /* N33 */}
         rows={state ? [] : shown}
         rowId={(row) => row.id}
         columns={columns}
@@ -425,40 +423,21 @@ function QuotesList({ model, actions }: { model: QuotesListViewModel; actions?: 
         }
         tools={
           <>
-            {/* F-CQ-102 (10-design §3.3): Sort ▾ — Most urgent first (the server's order), Newest first, Valid until soonest (the loaded rows). */}
+            {/* F-CQ-102 (10-design §3.3): Sort ▾ — Most urgent first (the server's order), Newest first, Valid until soonest. */}
             <Select size="sm" aria-label={os('sort.label')} title={model.filters.sort === 'urgent' ? t('list.sort.ruleUrgent') : undefined} value={model.filters.sort ?? 'newest'} onChange={(event) => actions?.onFilters?.({ ...model.filters, sort: event.target.value as QuoteListSort })}>
               <option value="urgent">{t('list.sort.urgent')}</option>
               <option value="newest">{os('sort.newest')}</option>
               <option value="valid">{t('list.sort.valid')}</option>
             </Select>
-            {/* F-CQ-102 (C34): State ▾ gains "Not closed" (group LIVE; the customer's tab opens on it) and, under a band door, that door's group. */}
+            {/* F-CQ-102 (C34): "Not closed" (group LIVE; the customer's tab opens on it), every state and, under a band door, that door's group. N33: one state is in the filter bar. */}
             <Select size="sm" aria-label={t('list.statusFilter')} value={stateValue(model.filters)} onChange={(event) => actions?.onFilters?.(stateFilters(model.filters, event.target.value))}>
               {model.filters.group && model.filters.group !== 'LIVE' && model.groupLabel && <option value={`group:${model.filters.group}`}>{model.groupLabel}</option>}
               <option value="group:LIVE">{t('list.state.notClosed')}</option>
               <option value="">{t('list.allStatuses')}</option>
-              {QUOTE_STATUSES.map((status) => (
-                <option key={status} value={status}>
-                  {t(`status.${status}`)}
-                </option>
-              ))}
             </Select>
             <FilterChip pressed={model.filters.mine} onClick={() => actions?.onFilters?.({ ...model.filters, mine: !model.filters.mine })}>
               {t('list.onlyMine')}
             </FilterChip>
-            {/* F-SA-224: the one customer filter of the Sales lists (`?party=`; names only). */}
-            {model.switcher && (
-              <CustomerSwitcher
-                state={model.switcher.state}
-                party={model.filters.party ?? null}
-                partyName={model.switcher.partyName}
-                query={model.switcher.query}
-                searching={model.switcher.searching}
-                onQuery={actions?.onCustomerSearch}
-                onPick={(party) => actions?.onFilters?.({ ...model.filters, party })}
-                recent={0}
-                subject="list"
-              />
-            )}
           </>
         }
         selection={{
@@ -567,19 +546,14 @@ const REDRAW_ON_NEW_ROW = Object.freeze({ equals: (): boolean => false })
 
 const HOST_CARD_FIELDS = Object.freeze({ picture: { role: 'aside' as const }, number: { role: 'title' as const }, status: { role: 'subtitle' as const }, newMessages: { role: 'aside' as const } })
 
-// ---- F-CQ-102 (C34): State ▾ — a group ("Not closed" = LIVE, a band door's group) or one state; "Every state" says null on purpose.
-/** The State ▾ value of the filters: `group:<term>`, a status, or '' (every state). */
-export function stateValue(filters: Pick<ListFilters, 'status' | 'group'>): string {
-  if (filters.status) return filters.status
-  return filters.group ? `group:${filters.group}` : ''
-}
+// ---- F-CQ-102 (C34): State ▾ — a group ("Not closed" = LIVE, a band door's group); "Every state" says null on purpose. N33: one state is the bar's.
+/** The State ▾ value of the filters: `group:<term>` or '' (every state). */
+export const stateValue = (filters: Pick<ListFilters, 'group'>): string => (filters.group ? `group:${filters.group}` : '')
 
-/** The filters a State ▾ choice makes: a group clears the state; a state or "Every state" clears the group (null: no host default). */
+/** The filters a State ▾ choice makes: a group clears the bar's state; "Every state" clears both (null: no host default). */
 export function stateFilters(filters: ListFilters, value: string): ListFilters {
   const group = value.startsWith('group:') ? value.slice('group:'.length) : null
-  if (group !== null && isQuoteGroupTerm(group)) return { ...filters, status: null, expiring: false, group }
-  const status = (QUOTE_STATUSES as readonly string[]).includes(value) ? (value as QuoteStatus) : null
-  return { ...filters, status, group: null, expiring: status === 'SENT' ? filters.expiring : false }
+  return { ...filters, status: null, expiring: false, f: withoutField(filters.f, 'status'), group: isQuoteGroupTerm(group) ? group : null }
 }
 // ---- end F-CQ-102
 

@@ -112,9 +112,7 @@
   "tile": "{label} · {name}",
   "chips": {
     "label": "What narrows the sheet",
-    "customer": "{name}",
     "status": "Status: {status}",
-    "brand": "Brand: {name}",
     "company": "Company: {name}",
     "remove": "Remove “{name}”",
     "clearAll": "Clear all",

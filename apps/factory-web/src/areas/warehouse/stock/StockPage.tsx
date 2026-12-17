@@ -18,8 +18,11 @@ import { useAdjust } from './adjust/useAdjust'
 import { listHolds, type HoldRow } from './daily/api'
 import { asOfInstant, DAILY_NAMESPACE } from './daily/model'
 import { useHold } from './daily/useHold'
-import { dailyCan, holdSubjectsOf, stockAddressOf, stockQueryString, type AsOfDraft, type GridRow, type SiteChoice, type StockAddress, type StockLine, type StockPageModel } from './model'
+import { dailyCan, holdSubjectsOf, onlyKeyFields, stockAddressOf, stockQueryString, type AsOfDraft, type GridRow, type SiteChoice, type StockAddress, type StockLine, type StockPageModel } from './model'
 import { StockView } from './view/StockView'
+// N33: the filter bar.
+import { STOCK_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
+import { valuesIn } from '../../../list-frame/filters/model'
 // B-W2b-327: the places with their kinds and blocks, below minimum, why is it this number, Move…, a waiting adjustment.
 import { listPlaces, type PlaceView } from '../locations/depth/api'
 import { lowStock, postMove, whyFigure, type LowRow, type MoveInput, type WaitingAdjustment } from './depth/api'
@@ -28,7 +31,7 @@ import { wallOf } from './daily/model'
 
 /**
  * `/w/<company>/warehouse/stock` (SCR-060): the site, the view, the tile and the search in the address (`?site=&view=
- * &tile=&q=`); reads the stock (`GET /inventory/stock`, one answer per site scope), the lots' tiles and the lots that
+ * &tile=&q=`, the filter bar `&f=`, N33); reads the stock (`GET /inventory/stock`, one answer per site scope), the lots' tiles and the lots that
  * wait for their Cr VI result (`GET /inventory/lots?crVi=PENDING`), and with the cost grain the moves not valued yet;
  * live inventory.moved behind "N updates · Show" (rows never move under the reader), lot decisions refresh the tiles.
  * Adjust stock posts one move through the shared dialog, then the page reads again.
@@ -113,7 +116,10 @@ function StockContainer() {
   useEffect(loadPlaces, [loadPlaces])
 
   // B-W2b-327 (SCM-281): below minimum at the sites shown (one read per site; a failed one makes the tile "—").
-  const siteIds = useMemo(() => (address.site ? [address.site] : sites.map((site) => site.id)), [address.site, sites])
+  const severalSites = valuesIn(STOCK_FILTERS, address.f, 'site').join(',') // N33: several sites in the bar
+  const siteIds = useMemo(() => (address.site ? [address.site] : severalSites ? severalSites.split(',') : sites.map((site) => site.id)), [address.site, severalSites, sites])
+  // N33: what the API narrows by; the rest of the bar is told on the rows, once the reservations are placed (./model visibleLines).
+  const keyTerm = onlyKeyFields(address.f)
   const loadLow = useCallback(() => {
     if (!can.stockView || address.asOf || siteIds.length === 0) {
       setLow(null)
@@ -142,7 +148,7 @@ function StockContainer() {
       })
       .catch(() => setCounts(null))
     if (can.cost)
-      ledgerCounts(api, address.site)
+      ledgerCounts(api, { siteId: address.site })
         .then((answer) => setUnvalued(answer.unvalued ?? null))
         .catch(() => setUnvalued(null))
   }, [api, address.site, can.cost])
@@ -168,7 +174,7 @@ function StockContainer() {
     loadTiles()
     loadHolds()
     try {
-      const answer = address.asOf ? await stockAsOf(api, { siteId: address.site }, address.asOf) : await stockOverview(api, { siteId: address.site })
+      const answer = address.asOf ? await stockAsOf(api, { siteId: address.site, f: keyTerm }, address.asOf) : await stockOverview(api, { siteId: address.site, f: keyTerm })
       if (id !== readId.current) return
       setRows(answer.rows)
       setReservations('reservations' in answer ? (answer.reservations ?? []) : [])
@@ -182,7 +188,7 @@ function StockContainer() {
       setRows(null)
       setProblem(readProblem(error))
     }
-  }, [api, can.stockView, address.site, address.asOf, loadTiles, loadHolds])
+  }, [api, can.stockView, address.site, address.asOf, keyTerm, loadTiles, loadHolds])
 
   useEffect(() => {
     setRows(null)

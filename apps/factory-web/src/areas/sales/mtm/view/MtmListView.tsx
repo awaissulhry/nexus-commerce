@@ -12,7 +12,7 @@ import { useListSearch } from '../../../../list-frame/search/use-list-search' //
 import type { ListKey } from '../../../../list-frame/model'
 import { Freshness } from '../../../quality/_shared/parts'
 import type { ProfileRow } from '../api'
-import { chipsOf, HOME_ADDRESS, isFiltered, recordHref, ROW_VIEWS, rowVerbHeld, templatesHref, TILE_VIEW, tileValue, TILES, worksheetHref, type RowVerb, type RowView } from '../model'
+import { besideBar, chipsOf, HOME_ADDRESS, RIDERS_BAR, recordHref, ROW_VIEWS, rowVerbHeld, templatesHref, TILE_VIEW, tileValue, TILES, worksheetHref, type RowVerb, type RowView } from '../model'
 import { isPageKey, MtmMessages, NoticeLine, ReviewPill, useWords } from '../parts'
 import type { MtmListActions, MtmListModel } from '../view-model'
 // ---- F-SA-222 (sales page plan N7, pick P12; 12-lists-board §4.4, §4.7): Orders | Riders ----
@@ -21,12 +21,11 @@ import type { MtmCan } from '../model'
 import type { MtmSegments } from '../view-model'
 import type { OrdersListActions, OrdersListModel } from '../../orders/list/list-model'
 import { OrdersLayoutSwitch, OrdersListView, OrdersTiles } from '../../orders/list/view/OrdersListView'
-// B-W2b-371 (XF2:03): the certified range of a row, the customer filter.
-import { customerName } from '../list-filters/model'
+// B-W2b-371 (XF2:03): the certified range of a row.
 import { RangeCell as RangeTag } from '../list-filters/view/ListFilterParts'
-// F-SA-224: the one customer filter of the Sales lists (names only here: no count read of riders per customer).
-import { CustomerSwitcher } from '../../_shared/customer-switcher/view/CustomerSwitcher'
-import { localSwitcherState } from '../../_shared/customer-switcher/model'
+// N33: the filter bar.
+import { RIDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { ExtrasMessages } from '../photos/words'
 import { LinkDialog } from './LinkDialog'
 import { MeasurementsDialog } from './MeasurementsDialog'
@@ -40,7 +39,7 @@ export type { MtmListActions, MtmListModel } from '../view-model'
  * templates, New measurements `c`), the off state of made-to-measure (Owner 11-10: switched off per template — said in words
  * with the way to start it), the tiles (Waiting for factory review · Need more from the rider · Outside the certified range ·
  * Fittings this week · Older than 12 months; a tile presses its saved row — B-W2b-371: "Outside" and "Fittings" filter the list
- * too), Rows ▾ / Garment type ▾ / Customer (B-W2b-371) / search with chips, Export ▾ and Export N (B-W2b-371), then the shared
+ * too), Rows ▾ / search with chips, the filter bar (N33: customer, garment type, review, taken, next fitting), Export ▾ and Export N (B-W2b-371), then the shared
  * list frame: Rider (a real link), Customer, Garment type, Revision, Taken on, Taken by, Base size, Inside certified range,
  * Review, Open orders, Next fitting, Privacy notice given and ⋯ (Open · Open in new tab · New revision · Use in a new quote ·
  * Print worksheet), each verb held with why.
@@ -59,11 +58,10 @@ export function MtmListView({ model, actions }: { model: MtmListModel; actions?:
 }
 
 function List({ model, actions }: { model: MtmListModel; actions?: MtmListActions }) {
-  const { t, say, day, when, locale } = useWords()
+  const { t, say, day, when } = useWords()
   const [selected, setSelected] = useState<readonly string[]>(model.selected ?? [])
   // F-SA-223: the one search rule of every list (300 ms after the last key, Enter at once, Esc clears, 100 at most, follows the address).
   const search = useListSearch(model.address.q, (q) => actions?.onAddress?.({ q }))
-  const [customerQuery, setCustomerQuery] = useState('') // F-SA-224: the switcher's own search (in the names read)
   const rows = model.rows.items
   const rowsKey = rows?.map((row) => row.id).join(',') ?? ''
   useEffect(() => setSelected((current) => current.filter((id) => rowsKey.includes(id))), [rowsKey])
@@ -181,7 +179,8 @@ function List({ model, actions }: { model: MtmListModel; actions?: MtmListAction
       </div>
     )
 
-  const filtered = isFiltered(model.address)
+  const filtered = besideBar(model.address)
+  const barTerm = RIDERS_BAR.term(model.address) // N33
   const started = (model.templates ?? []).filter((template) => template.rulesOn && template.status === 'ACTIVE')
   const newButton = (
     <Button size="sm" variant="primary" heldReason={model.can.record ? (offline ? t('held.offline') : null) : say({ key: 'held.right', params: { right: 'right.record' } })} onClick={() => actions?.onNew?.()} aria-keyshortcuts="c">
@@ -198,7 +197,7 @@ function List({ model, actions }: { model: MtmListModel; actions?: MtmListAction
         </Button>
       }
     />
-  ) : rows !== null && rows.length === 0 ? (
+  ) : rows !== null && rows.length === 0 && (filtered || !barTerm) /* N33: only the bar on: the frame says it, with its Clear */ ? (
     filtered ? (
       <EmptyState
         title={t('list.noMatch')}
@@ -214,42 +213,18 @@ function List({ model, actions }: { model: MtmListModel; actions?: MtmListAction
     )
   ) : undefined
 
-  const chips = chipsOf(model.address, customerName(model.customers, rows, model.address.customer))
+  const chips = chipsOf(model.address)
   const linkHeld = !model.can.link ? say({ key: 'held.right', params: { right: 'right.link' } }) : offline ? t('held.offline') : !rows || rows.length === 0 ? t('link.held.noRiders') : null
   const ownKeys: ListKey[] = [{ keys: ['c'], does: t('keys.new') }]
   const tools = (
     <>
-      <Select size="sm" aria-label={t('list.rows')} value={model.address.view} onChange={(event) => actions?.onAddress?.({ view: event.target.value as RowView })}>
+      <Select size="sm" aria-label={t('list.rows')} value={model.address.view} onChange={(event) => actions?.onAddress?.(RIDERS_BAR.view(model.address, event.target.value))}>
         {ROW_VIEWS.map((view) => (
           <option key={view} value={view}>
             {t(`view.${view}`)}
           </option>
         ))}
       </Select>
-      <Select size="sm" aria-label={t('list.garmentLabel')} value={model.address.garment ?? ''} onChange={(event) => actions?.onAddress?.({ garment: event.target.value || null })}>
-        <option value="">{t('list.allGarments')}</option>
-        {(model.templates ?? []).map((template) => (
-          <option key={template.id} value={template.code}>
-            {template.code} · {template.nameI18n[locale] ?? template.name}
-          </option>
-        ))}
-      </Select>
-      {model.customers && (
-        <CustomerSwitcher
-          state={localSwitcherState(model.customers.map((party) => ({ id: party.id, name: party.legalName, code: party.code })), customerQuery)}
-          party={model.address.customer}
-          partyName={customerName(model.customers, rows, model.address.customer)}
-          query={customerQuery}
-          searching={false}
-          onQuery={setCustomerQuery}
-          onPick={(customer) => {
-            setCustomerQuery('')
-            actions?.onAddress?.({ customer })
-          }}
-          recent={0}
-          subject="list"
-        />
-      )}
     </>
   )
 
@@ -296,7 +271,7 @@ function List({ model, actions }: { model: MtmListModel; actions?: MtmListAction
             // B-W2b-371: an unknown count says "—", never an empty tile or 0 (design mtm.tiles).
             value: tileValue(model.tiles, tile) ?? '—',
             hint: model.tilesFailed ? t('tile.failed') : t(`tile.hint.${tile}`),
-            ...(view ? { onClick: () => actions?.onAddress?.({ view: model.address.view === view ? HOME_ADDRESS.view : view }), active: model.address.view === view } : {}),
+            ...(view ? { onClick: () => actions?.onAddress?.(RIDERS_BAR.view(model.address, model.address.view === view ? HOME_ADDRESS.view : view)), active: model.address.view === view } : {}),
           }
         })}
       />
@@ -348,6 +323,8 @@ function List({ model, actions }: { model: MtmListModel; actions?: MtmListAction
         // F-SA-225: the rest of a row opens the rider (⌘ / Ctrl: a new tab), as on every Sales list.
         onRowClick={(row, event) => (event.metaKey || event.ctrlKey ? window.open(recordHref(model.prefix, row.id), '_blank', 'noopener') : actions?.onOpen?.(row.id))}
         state={state}
+        // N33: the customer, the garment type, the review, when measured, the next fitting.
+        filter={listFilter(RIDER_FILTERS, { term: barTerm, onTerm: (term) => actions?.onAddress?.(RIDERS_BAR.change(model.address, term)), words: { review: (status) => t(`review.${status}`) } })}
         focusRow={model.focusRow}
         title={t('list.tableLabel')}
         cards={{ hrefOf: (row) => recordHref(model.prefix, row.id) }}

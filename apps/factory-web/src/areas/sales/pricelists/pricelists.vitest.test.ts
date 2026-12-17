@@ -14,7 +14,10 @@ import { designScreen as listScreen } from './list/fixtures'
 import {
   abilitiesOf,
   activateCheck,
-  activeFilterCount,
+  barAsked,
+  barChange,
+  barTerm,
+  besideBar,
   archiveHeld,
   archiveReach,
   customersHeld,
@@ -58,7 +61,7 @@ const params = (search: string) => new URLSearchParams(search)
 describe('the list: saved rows and tiles are one filter model, kept in the address', () => {
   it('reads and writes the address the same way', () => {
     const filters = filtersOf(params('rows=drafts&kind=GROUP&q=demo'))
-    expect(filters).toEqual({ rows: 'drafts', soon: null, kind: 'GROUP', q: 'demo' })
+    expect(filters).toEqual({ rows: 'drafts', soon: null, kind: 'GROUP', q: 'demo', f: '' })
     expect(searchOf(filters)).toBe('?rows=drafts&kind=GROUP&q=demo')
     expect(filtersOf(params('rows=nonsense&kind=X&soon=never'))).toEqual(NO_FILTERS)
     expect(searchOf(NO_FILTERS)).toBe('')
@@ -70,7 +73,7 @@ describe('the list: saved rows and tiles are one filter model, kept in the addre
     expect(stateOfRows('archived')).toBe('ARCHIVED')
     expect(stateOfRows('all')).toBeNull()
   })
-  it('a tile puts its chip in the toolbar; pressing it again takes it away', () => {
+  it('a tile filters (Active as the bar’s state, a date tile as its chip); pressing it again takes it away', () => {
     const active = filtersOfTile('active', NO_FILTERS)
     expect(active.rows).toBe('active')
     expect(tileOf(active)).toBe('active')
@@ -78,7 +81,18 @@ describe('the list: saved rows and tiles are one filter model, kept in the addre
     const ending = filtersOfTile('ending', active)
     expect(ending).toMatchObject({ rows: 'all', soon: 'ending' })
     expect(filtersOfTile('ending', ending).soon).toBeNull()
-    expect(activeFilterCount({ rows: 'drafts', soon: null, kind: 'BASE', q: ' x ' })).toBe(3)
+    expect(besideBar({ rows: 'drafts', soon: 'ending', kind: 'BASE', q: ' x ', f: 'currency:USD' })).toBe(2)
+  })
+  it('N33: an old link shows in the filter bar; a change writes one form; a tile takes the place of the bar’s state', () => {
+    const old = filtersOf(params('rows=drafts&kind=GROUP'))
+    expect(barTerm(old)).toBe('state:DRAFT;kind:GROUP')
+    expect(barAsked(old)).toBe('kind:GROUP')
+    const several = barChange(old, 'state:DRAFT,SCHEDULED;kind:GROUP,BASE')
+    expect(searchOf(several)).toBe('?f=state%3ADRAFT%2CSCHEDULED%3Bkind%3AGROUP%2CBASE')
+    expect(barTerm(filtersOf(params(searchOf(several))))).toBe('state:DRAFT,SCHEDULED;kind:GROUP,BASE')
+    expect(filtersOfTile('active', several)).toMatchObject({ rows: 'active', f: 'kind:GROUP,BASE' })
+    expect(filtersOfTile('ending', several)).toMatchObject({ rows: 'all', soon: 'ending', f: 'kind:GROUP,BASE' })
+    expect(barChange(several, '')).toEqual(NO_FILTERS)
   })
   it('the date tiles keep the rows their flags name; an unknown count is —, never 0', () => {
     expect(rowsShown(LIST_ROWS, { ...NO_FILTERS, soon: 'starting' })!.map((row) => row.code)).toEqual(['FIERA-2027'])

@@ -17,7 +17,7 @@ import { listHolds } from '../stock/daily/api'
 import { DAILY_NAMESPACE, holdOfRow, holdsBySubject } from '../stock/daily/model'
 import { useWriteOff } from '../stock/daily/useWriteOff'
 import { dailyCan, type SiteChoice } from '../stock/model'
-import { explainsFigure, ledgerQueryOf, movesAddressOf, movesQueryString, periodStartOf, reverseProblemKey, type Loaded, type MoveRow, type MovesAddress, type MovesPageModel, type ReverseModel } from './model'
+import { explainsFigure, ledgerQueryOf, movesAddressOf, movesQueryString, periodStartOf, reverseProblemKey, underTiles, type Loaded, type MoveRow, type MovesAddress, type MovesPageModel, type ReverseModel } from './model'
 import { MovesView } from './view/MovesView'
 // B-W2b-327: the balance bridge, posting days, adjustments waiting for a yes.
 import { readPostedLedger, waitingAdjustments, whyFigure, type WaitingAdjustment, type Why } from '../stock/depth/api'
@@ -38,6 +38,8 @@ const PAGE = 500
  * also says how many moves the filter holds; the WRITE_OFF reasons' words name a write-off's reason on its row; Write
  * off… opens the shared dialog on the address's stock key at one place (a single hide whole), with the lot's or hide's
  * quality hold read first (held stock is refused in words).
+ *
+ * N33: the filter bar (`?f=`, the older terms read into it); the tiles count the stock it shows.
  */
 export function MovesPage() {
   return (
@@ -101,7 +103,7 @@ function MovesContainer() {
   const load = useCallback(async () => {
     if (!can.stockView) return
     const id = ++readId.current
-    ledgerCounts(api, address.site)
+    ledgerCounts(api, underTiles(address))
       .then((answer) => id === readId.current && setCounts(answer))
       .catch(() => setCounts(null))
     if (explainsFigure(address)) {
