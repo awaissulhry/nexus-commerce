@@ -440,11 +440,11 @@ export async function colourwaysInUse(client: FactoryClient | CommandTx, styleId
   return used
 }
 
-/** The style's parts, read with one client (a request's, or a command's transaction for its answer). */
-export async function readParts(client: FactoryClient | CommandTx, row: Pick<StyleRowData, 'id' | 'sizeScaleId'>): Promise<StyleParts> {
+/** The style's parts, read with one client (a request's, or a command's transaction for its answer). `colours`: only these colourways, with their SKUs. */
+export async function readParts(client: FactoryClient | CommandTx, row: Pick<StyleRowData, 'id' | 'sizeScaleId'>, colours?: Prisma.ColourwayWhereInput): Promise<StyleParts> {
   const scaleSizes = await client.size.findMany({ where: { scaleId: row.sizeScaleId }, select: SIZE_COLUMNS })
-  const colourways = await client.colourway.findMany({ where: { styleId: row.id }, select: COLOURWAY_COLUMNS, orderBy: [{ createdAt: 'asc' }, { code: 'asc' }] })
-  const variants = await client.variant.findMany({ where: { styleId: row.id }, select: VARIANT_COLUMNS })
+  const colourways = await client.colourway.findMany({ where: { ...colours, styleId: row.id }, select: COLOURWAY_COLUMNS, orderBy: [{ createdAt: 'asc' }, { code: 'asc' }] })
+  const variants = await client.variant.findMany({ where: { styleId: row.id, ...(colours ? { colourway: { is: colours } } : {}) }, select: VARIANT_COLUMNS })
   const revisions = await client.styleRevision.findMany({ where: { styleId: row.id }, select: REVISION_COLUMNS, orderBy: { revision: 'desc' } })
   const inUse = await colourwaysInUse(client, row.id)
   return { scaleSizes, colourways, variants, revisions, colourwaysInUse: inUse, routeSummary: await routeSummaryOf(client, row.id), typeName: await typeNameOf(client, row.id) }

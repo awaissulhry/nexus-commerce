@@ -75,7 +75,7 @@ async function quotes(db: Reader, actor: Actor, styleId: string): Promise<WhereU
 }
 
 async function salesOrders(db: Reader, actor: Actor, styleId: string): Promise<WhereUsedGroup> {
-  const lines = await db.salesOrderLine.findMany({ where: { styleId }, select: { orderId: true, quantity: true } })
+  const lines = await db.salesOrderLine.findMany({ where: { takenOut: false, styleId }, select: { orderId: true, quantity: true } })
   if (lines.length === 0) return groupOf('SALES_ORDERS', [])
   const rows = await db.salesOrder.findMany({
     where: { AND: [{ id: { in: [...new Set(lines.map((line) => line.orderId))] } }, scopeWhere(actor, WHERE_USED_PERMISSION.SALES_ORDERS, { company: 'companyId', party: 'partyId' /* B-PR-37 */ }) as Prisma.SalesOrderWhereInput] },

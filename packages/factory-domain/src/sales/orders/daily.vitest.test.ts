@@ -19,6 +19,12 @@ describe('close remaining lines (SAL-210)', () => {
     })
   })
 
+  it('s2-lines-tabs (R6): the only line may leave when the same change adds a new one', () => {
+    const only = [line('L1', 10, 4, 0)]
+    expect(closeShortPlan('CONFIRMED', only, ['L1'])).toEqual([expect.objectContaining({ path: 'body/lineIds' })])
+    expect(closeShortPlan('CONFIRMED', [...only, line('new:0', 0, 1, 0)], ['L1'])).toEqual({ close: [{ id: 'L1', seq: 10, closedShortQuantity: 4 }], done: false })
+  })
+
   it('refuses a line shipped in full, closed already, named twice or not of the order, and another state', () => {
     const problems = closeShortPlan('PARTLY_SHIPPED', [...lines, line('L4', 40, 3, 1, true)], ['L2', 'L4', 'L9', 'L1', 'L1'])
     expect(Array.isArray(problems) && problems.map((issue) => [issue.path, issue.message])).toEqual([

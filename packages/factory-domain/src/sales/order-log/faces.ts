@@ -152,6 +152,20 @@ export const PORTAL_FILE_REPLACED_ACTION = 'portal.files.replace'
 export const PORTAL_FILE_REMOVED_ACTION = 'portal.files.remove'
 export const PORTAL_FILE_PUT_BACK_ACTION = 'portal.files.putBack'
 
+/**
+ * s2-lines-tabs (session 2 PR 3 of 2026-12-17, O1): the new lines a customer asks for after Confirm, each a row on its sales order (asked,
+ * changed, withdrawn by the customer; confirmed or refused by the factory). Both doors read them; no row of them holds a price.
+ */
+export const LINE_ASKED_ACTION = 'orders.lineAsked'
+export const LINE_ASK_CHANGED_ACTION = 'orders.lineAskChanged'
+export const LINE_ASK_WITHDRAWN_ACTION = 'orders.lineAskWithdrawn'
+export const LINE_ASK_CONFIRMED_ACTION = 'orders.lineAskConfirmed'
+export const LINE_ASK_REFUSED_ACTION = 'orders.lineAskRefused'
+/** s2-lines-tabs (plan item 8): a confirmed line's customer's note or material in words changed (never a price). */
+export const LINE_DETAILS_CHANGED_ACTION = 'orders.changeLineDetails'
+/** s2-lines-tabs: a confirmed line's own delivery address changed: said as `orders.changeShipTo` is ("Deliver to"), the line, never the address. */
+export const LINE_SHIP_TO_CHANGED_ACTION = 'orders.changeLineShipTo'
+
 /** N16 (owner round 2026-12-17, Session 3): the audit actions of the step shown, set by hand and undone (api sales/orders/step-set.ts). */
 export const STEP_SET_ACTION = 'orders.setStep'
 export const STEP_UNDO_ACTION = 'orders.undoStep'
@@ -214,6 +228,12 @@ export const ORDER_LOG_ACTIONS = [
   // owr-s2-bgf3 (th9 step 11; prototype rec.js CHG_ICON "Step" rows: the order's Changes names a stage set by hand): office only.
   'STAGE_BY_HAND',
   'STAGE_BY_HAND_CLEARED',
+  // s2-lines-tabs: a new line the customer asks for — on the customer's ALLOW-list (both doors read it).
+  'LINE_ASKED',
+  'LINE_ASK_CHANGED',
+  'LINE_ASK_WITHDRAWN',
+  'LINE_ASK_CONFIRMED',
+  'LINE_ASK_REFUSED',
   // N16 (owner round 2026-12-17, Session 3; D1): the step shown, set by hand and undone — the office's words. The customer reads a step
   // shown to it (after.shown) as STEP_SHOWN, a plain "Status" (./build.ts): never "by hand", never who or why.
   'STEP_BY_HAND',
@@ -278,6 +298,12 @@ export const ACTION_ICONS: Readonly<Record<OrderLogAction, string>> = Object.fre
   FLOOR_PHOTO_SHARED: 'send',
   STAGE_BY_HAND: 'factory',
   STAGE_BY_HAND_CLEARED: 'factory',
+  // s2-lines-tabs: icons the log already draws (LOG_ICONS): no new icon.
+  LINE_ASKED: 'list-plus',
+  LINE_ASK_CHANGED: 'pencil-line',
+  LINE_ASK_WITHDRAWN: 'undo-2',
+  LINE_ASK_CONFIRMED: 'circle-check',
+  LINE_ASK_REFUSED: 'circle-x',
   // N16: icons the log already draws (LOG_ICONS): no new icon.
   STEP_BY_HAND: 'arrow-left-right',
   STEP_BY_HAND_UNDONE: 'undo-2',
@@ -336,6 +362,14 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   // owr-s2-9b
   [FILE_ASK_ACCEPT_ACTION]: 'FILE_ACCEPTED',
   [FILE_ASK_AGAIN_ACTION]: 'FILE_ASKED_AGAIN',
+  // s2-lines-tabs
+  [LINE_ASKED_ACTION]: 'LINE_ASKED',
+  [LINE_ASK_CHANGED_ACTION]: 'LINE_ASK_CHANGED',
+  [LINE_ASK_WITHDRAWN_ACTION]: 'LINE_ASK_WITHDRAWN',
+  [LINE_ASK_CONFIRMED_ACTION]: 'LINE_ASK_CONFIRMED',
+  [LINE_ASK_REFUSED_ACTION]: 'LINE_ASK_REFUSED',
+  [LINE_DETAILS_CHANGED_ACTION]: 'LINE_CHANGED',
+  [LINE_SHIP_TO_CHANGED_ACTION]: 'DELIVER_TO',
   // s3-files (N11)
   [FILE_RENAMED_ACTION]: 'FILE_RENAMED',
   [FILE_REPLACED_ACTION]: 'FILE_REPLACED',
@@ -443,6 +477,14 @@ export const CUSTOMER_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   // owr-s2-9b: the customer's own answer to the file that came (accepted, or asked again with its why).
   FILE_ASK_ACCEPT_ACTION,
   FILE_ASK_AGAIN_ACTION,
+  // s2-lines-tabs: the customer's own new lines and the factory's answer to each.
+  LINE_ASKED_ACTION,
+  LINE_ASK_CHANGED_ACTION,
+  LINE_ASK_WITHDRAWN_ACTION,
+  LINE_ASK_CONFIRMED_ACTION,
+  LINE_ASK_REFUSED_ACTION,
+  LINE_DETAILS_CHANGED_ACTION,
+  LINE_SHIP_TO_CHANGED_ACTION,
   // s3-files (N11): a file shared with the customer renamed, replaced, removed or put back, by either side (the builder keeps a FILE row
   // only when the file is shared with it: visibleFileIds).
   FILE_RENAMED_ACTION,

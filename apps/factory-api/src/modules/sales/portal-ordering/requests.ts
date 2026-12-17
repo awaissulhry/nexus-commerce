@@ -81,7 +81,7 @@ import { StaleVersionError } from '../../../core/command'
 import { PEOPLE_LIMITS, PEOPLE_WORDS, personRow, personShapeProblems, type PersonInput } from '@nexus/factory-domain/sales/portal-ordering/people'
 import { customLineProblems, draftStaleWords, MTM_CLOSED_WORDS, type CustomLineInput, type CustomLineKind } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { markEdited, PERSON_COLUMNS, readPeople, type PersonRow } from './store'
-import { checkCustomLine, colleagueNameOf, customLineData, customLineFactsOf, customLineView, insertCustomLine, isCustomLine, isDraftSheet, madeToMeasureOf, ownSheetOf, piecesOfLine, problemView, sheetLinesOf, type MadeToMeasure } from './people'
+import { checkCustomLine, colleagueNameOf, customLineData, customLineFactsOf, customLineView, insertCustomLine, isCustomLine, isDraftSheet, madeToMeasureOf, ownSheetOf, piecesOfLine, problemView, sheetLinesOf, sheetsOnTheOrder, type MadeToMeasure } from './people'
 // B-CP-076 (customer page plan 11 §1.3 D3): "Your price" — the customer's own net unit price per line, the price grain.
 import { ownPriceView, type OwnPriced } from './people'
 // owb- po1.2 (order workflow, "Take it back"): the base's audit action (order-log faces) and the customer's words.
@@ -404,7 +404,9 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   // od-s s.2: the office names a measurement sheet only with sales.measurements.view (else locked, nameless: body data).
   const sheetsLocked = writer.door === 'office' && !can(writer.actor, SALES_MEASUREMENTS_VIEW, { companyId: row.companyId, partyId: row.partyId })
   const sheetLines = sheetLinesOf(stored)
-  const sheetOf: SheetOf = sheetsLocked ? (fileId) => (stored.some((file) => file.id === fileId) ? { id: fileId, originalName: null, locked: true } : null) : ownSheetOf(stored)
+  // s2-lines-tabs: + the sheets that went to the order with their row at Confirm.
+  const sheets = [...stored, ...(await writer.scoped((client) => sheetsOnTheOrder(client, row, people, stored)))]
+  const sheetOf: SheetOf = sheetsLocked ? (fileId) => (sheets.some((file) => file.id === fileId) ? { id: fileId, originalName: null, locked: true } : null) : ownSheetOf(sheets)
   // owb- po1.3 (settle 4): + each custom line's material (its "Material" choice, else the colourway it names).
   // owr-s2-9b (S4's yes to walk 106 a, shared-asks 07:13): a custom line that names a product (and its colour) reads `priceNow` through the
   // ONE price function (agreedOrListPrice: its leather, the pieces of its key over the request), as a catalogue line does; a garment type
@@ -936,6 +938,8 @@ async function changeSentHeader(writer: DraftWriter, row: RequestRow, version: n
 
 export interface NewLine extends LineInput, OwnPriced /* B-CP-076 */ {
   readonly sourceOrderLineId?: string | null | undefined
+  /** Session 2 PR 2 (N5): a past order's line of the customer's own design that is not offered today (./reorder): written as a described row. */
+  readonly ownDesign?: boolean | undefined
 }
 
 /** The lines asked, checked against the catalogue today: each style sold, the colour available, every size offered. */
@@ -989,7 +993,14 @@ export async function addLinesInCommand(tools: CommandTools, row: RequestRow, li
   const kept: { lineId: string; size: string }[] = []
   for (const [index, line] of lines.entries()) {
     const key = `${line.styleId}|${line.colourwayId}`
-    const same = byKey.get(key)
+    // The customer's own design, not offered today: a row of its own (never merged into a catalogue line, never a price). The same past
+    // line copied again is kept as it is, as its sizes would be on a catalogue line.
+    const copied = line.ownDesign && line.sourceOrderLineId ? existing.find((entry) => entry.sourceOrderLineId === line.sourceOrderLineId) : undefined
+    if (copied) {
+      for (const ask of line.sizes) kept.push({ lineId: copied.id, size: ask.size })
+      continue
+    }
+    const same = line.ownDesign ? undefined : byKey.get(key)
     if (same) {
       if (!merge) throw new ValidationError('This style and colour is already on the request: change its sizes there.', [{ path: `body/lines/${index}`, message: `Already on line ${same.seq}: change its sizes there.` }])
       const fresh = line.sizes.filter((ask) => !same.sizes.has(ask.size))
@@ -1007,6 +1018,11 @@ export async function addLinesInCommand(tools: CommandTools, row: RequestRow, li
     if (lineCount >= ORDERING_LIMITS.lines) throw new ValidationError(`At most ${ORDERING_LIMITS.lines} lines per request.`, [{ path: 'body/lines', message: `At most ${ORDERING_LIMITS.lines} lines per request.` }]) // B-CP-005: every line
     lineCount += 1 // B-CP-005
     seq += 1
+    if (line.ownDesign) {
+      const described = { kind: 'DESCRIBED' as const, styleId: line.styleId, colourwayId: line.colourwayId, quantity: line.sizes.reduce((sum, ask) => sum + ask.quantity, 0), sizes: line.sizes, note: line.note ?? null, sizing: 'STANDARD' as const }
+      added.push(await insertCustomLine(tx, row, described, seq, actorId, now, line.sourceOrderLineId ?? null))
+      continue
+    }
     const id = await insertLine(tx, row, line, seq, prices.get(key) ?? null, actorId, now)
     added.push(id)
     byKey.set(key, { id, seq, sizes: new Set(line.sizes.map((ask) => ask.size)) })

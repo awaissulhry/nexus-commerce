@@ -61,7 +61,7 @@ export const styleHold: Source = async ({ caller, viewer }) => {
     // work orders (B-PR-03's workOrderWhere) — so a style's counts never mix in another customer's.
     const orders = scopeWhere(viewer.actor, CERTIFICATES_VIEW, { company: 'companyId', party: 'partyId' })
     const lines = await db.salesOrderLine.findMany({
-      where: { order: { AND: [orders as Prisma.SalesOrderWhereInput, { status: { in: [...OPEN_STATUSES] } }] } },
+      where: { takenOut: false, order: { AND: [orders as Prisma.SalesOrderWhereInput, { status: { in: [...OPEN_STATUSES] } }] } },
       distinct: ['styleId', 'orderId'],
       take: SOURCE_LIMIT * 5,
       select: { styleId: true, orderId: true },

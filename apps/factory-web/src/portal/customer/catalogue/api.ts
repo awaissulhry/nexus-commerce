@@ -51,8 +51,14 @@ export type StyleCard = z.infer<typeof styleCardSchema>
  * owr-s4-f8 (PORTAL H10; prototype prod.js:165-167 `prodNew`): "A new design… → Ask the factory" makes the customer's own DRAFT product
  * (POST /portal/catalogue/designs); its page opens next. One press, one design (the Idempotency-Key of this press).
  */
-export const askNewDesign = (api: ApiClient, body: { name: string; kind: string }, idempotencyKey: string = newIdempotencyKey()): Promise<{ styleId: string; code: string }> =>
-  api.post('/portal/catalogue/designs', { body, schema: z.object({ styleId: z.string(), code: z.string() }), idempotencyKey })
+export const askNewDesign = (api: ApiClient, body: { name: string; kind: string } | { name: string; productTypeId: string; pictureFileId?: string }, idempotencyKey: string = newIdempotencyKey()) => api.post('/portal/catalogue/designs', { body, schema: newDesignSchema, idempotencyKey })
+/** Session 2 PR 2: `pictureWords` says in the reader's language why a picture did not come along (null: it did, or none was given). */
+const newDesignSchema = z.object({ styleId: z.string(), code: z.string(), pictureWords: z.object({ it: z.string(), en: z.string() }).nullable().optional() })
+
+/** Session 2 PR 2 (New… in the lines grid): the factory's own kinds a new design may be, by name (its words per language). */
+const designKindSchema = z.object({ id: z.string(), code: z.string(), name: z.string(), nameI18n: z.object({ it: z.string().optional(), en: z.string().optional() }).nullable(), productType: z.string() })
+export type DesignKind = z.infer<typeof designKindSchema>
+export const fetchDesignKinds = (api: ApiClient): Promise<DesignKind[]> => api.get('/portal/catalogue/design-kinds', { schema: z.object({ kinds: z.array(designKindSchema) }) }).then((answer) => answer.kinds)
 
 const facet = z.array(z.object({ value: z.string(), count: z.number() }))
 export type Facet = z.infer<typeof facet>

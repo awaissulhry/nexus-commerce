@@ -7,7 +7,7 @@ import { headerDraftOf } from '../../../lib/order-draft/model'
 import { Button } from '@nexus/ui/primitives'
 import { reviewDraftOf, reviewPointsOf, reviewSendHeldOf } from '../../../lib/order-draft/review-send'
 import { actHeldOf, windowKeyOf } from '../../../lib/window-shell/model'
-import type { DraftFile } from '../../../lib/order-draft/schema'
+import { shownGridOf } from '../../../lib/lines-grid/draft/model'
 import { DraftWindowBody, type DraftWindowModel } from '../../../lib/order-draft/view/DraftWindow'
 import { ReviewSendBody, type ReviewSendModel } from '../../../lib/order-draft/view/ReviewSendWindow'
 import { lineRowsOfDraft } from '../../../lib/order-lines/model'
@@ -21,7 +21,7 @@ import { SentLine } from './sheet/view/SheetParts'
 /**
  * owr-portal-fa — the portal's finish-audit rows H1, H2, H3 and L2, L3, L6, L11 (design-finish-audit 2026-12-03 PORTAL.md; prototype
  * js/portal.js, sheet.js, app.js): the green line after the New order window's Send, the Designer's New order and Send…, the "Delete this
- * draft?" window, the green line's words, the remake card, Review and send, the side summary and the drafts' rows. Made-up data only.
+ * draft?" window, the green line's words, the remake card, Review and send, the drafts' rows. Made-up data only.
  */
 
 const source = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
@@ -202,6 +202,7 @@ describe('L2 — the green line in the design’s words', () => {
   })
 })
 
+const GRID = shownGridOf(kindsRecord({ request: { subject: 'Remake of order 13' } }).request)
 const windowModel = (over: Partial<DraftWindowModel> = {}): DraftWindowModel => {
   const record = kindsRecord({ request: { subject: 'Remake of order 13' } })
   return {
@@ -216,8 +217,8 @@ const windowModel = (over: Partial<DraftWindowModel> = {}): DraftWindowModel => 
     shipTo: [],
     today: TODAY,
     lines: { rows: lineRowsOfDraft(record.request), mode: 'draft', columns: [], styles: [], kinds: [], prices: null, pending: false, removed: [], writeHeld: null, saving: [], columnsDoor: true, room: 'wide' },
-    files: { files: [], logos: [], sheets: [], uploading: [], open: true, addHeld: null, removeHeld: null, draftName: 'Remake of order 13', dropKey: 'mail.drop', accept: '.pdf' },
-    side: { lines: 2, pieces: '4', pieceCount: 4, sum: null, stillOpen: [], openCount: 0 },
+    files: { files: [], logos: [], sheets: [], uploading: [], open: true, addHeld: null, removeHeld: null, draftName: 'Remake of order 13' },
+    side: { lines: 2, draft: true, stillOpen: [], openCount: 0 },
     sendHeld: null,
     busy: false,
     deleteHeld: null,
@@ -232,10 +233,10 @@ const windowModel = (over: Partial<DraftWindowModel> = {}): DraftWindowModel => 
 
 describe('L3 — the remake card: the remade order’s picture, "Remake of Your order 13 · <subject>"', () => {
   it('its picture and its subject when read; the number alone before', () => {
-    const html = render(createElement(DraftWindowBody, { model: windowModel({ remake: { order: 'Your order 13', linked: true, id: 'o-13', subject: 'Race suits 2026' } }), actions: { onClose: () => undefined } }))
+    const html = render(createElement(DraftWindowBody, { model: windowModel({ remake: { order: 'Your order 13', linked: true, id: 'o-13', subject: 'Race suits 2026' } }), actions: { onClose: () => undefined, grid: GRID } }))
     expect(textOf(html)).toContain('Remake of Your order 13 · Race suits 2026')
     expect(html).toMatch(/fw-odw-remake[\s\S]*fw-rpic fw-rpic-cell/)
-    expect(textOf(render(createElement(DraftWindowBody, { model: windowModel({ remake: { order: 'Your order 13', linked: false, id: 'o-13', subject: null } }), actions: { onClose: () => undefined } })))).toContain('Remake of Your order 13')
+    expect(textOf(render(createElement(DraftWindowBody, { model: windowModel({ remake: { order: 'Your order 13', linked: false, id: 'o-13', subject: null } }), actions: { onClose: () => undefined, grid: GRID } })))).toContain('Remake of Your order 13')
     expect(td('it')('remake.cardSubject', { order: 'Il vostro ordine 13', subject: 'Tute 2026' })).toBe('Rifacimento di Il vostro ordine 13 · Tute 2026')
     expect(source('../neworder/NewOrderPage.tsx')).toContain('fetchOrder(api, remakeId, controller.signal)')
   })
@@ -281,13 +282,7 @@ describe('L6 — Review and send as the design’s window', () => {
   })
 })
 
-describe('L11 — the side summary counts the files; a draft’s row says when, who and its lines', () => {
-  it('"2 lines · 4 pieces · 2 files"', () => {
-    const file = (id: string): DraftFile => ({ id, lineId: null, originalName: `${id}.pdf`, kind: 'DOCUMENT', contentType: 'application/pdf', sizeBytes: 10, status: 'AVAILABLE', version: 1, createdAt: '2026-12-03T08:00:00.000Z' })
-    const text = textOf(render(createElement(DraftWindowBody, { model: windowModel({ files: { files: [file('a')], logos: [], sheets: [file('b')], uploading: [], open: true, addHeld: null, removeHeld: null, draftName: 'x', dropKey: 'mail.drop', accept: '.pdf' } }), actions: { onClose: () => undefined } })))
-    expect(text).toContain('2 lines · 4 pieces · 2 files')
-  })
-
+describe('L11 — a draft’s row says when, who and its lines', () => {
   it('"08:12 · Dario · 1 line": the time today, else the day; the office as "the factory"; yourself by your first name', () => {
     const how = { time: (iso: string) => iso.slice(11, 16), day: (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`, today: '2026-12-03', me: 'Bianca' }
     const at = '2026-12-03T08:12:00.000Z'

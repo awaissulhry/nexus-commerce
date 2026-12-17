@@ -41,7 +41,9 @@
     "rush": "Rush",
     "mine": "Mine",
     "restricted": "Restricted",
-    "onHold": "On hold"
+    "onHold": "On hold",
+    "given": "Given",
+    "givenToYou": "Given to you"
   },
   "dept": {
     "button": "Department: {name}. Tap to change it.",
@@ -232,9 +234,18 @@
     "failed": "Undo did not go through.",
     "kept": "Undo saved on this phone. It goes when the network is back.",
     "waiting": "This move still waits on this phone. Undo works once it has gone.",
-    "late": "Too late to undo. Give the basket to the right person.",
-    "notYours": "Only the phone that gave the basket can undo it.",
-    "doneLate": "Too late to undo. Ask your team leader."
+    "doneLate": "Too late to undo. Ask your team leader.",
+    "lateFor": "Too late to undo. Change the step of the basket instead.",
+    "way": {
+      "takenBack": "Taken back",
+      "startedFor": "Started for",
+      "doneFor": "Done for"
+    },
+    "float": {
+      "takenBack": "{code}: taken back from {name}",
+      "startedFor": "{code}: started for {name}",
+      "doneFor": "{code}: done for {name}"
+    }
   },
   "give": {
     "whom": "Give it to whom?",
@@ -245,7 +256,8 @@
     "person": "Person {n}",
     "title": "Give to… · {code}",
     "titlePerson": "Give a basket · {name}",
-    "noNames": "This site does not name workers: a basket is not given to a person here."
+    "noNames": "This site does not name workers: a basket is not given to a person here.",
+    "whomOrder": "Give the order to whom?"
   },
   "late": {
     "title": "Will be late · {code}",
@@ -276,12 +288,14 @@
     "today": "My team today",
     "number": {
       "working": "Working: {count}",
+      "given": "Given: {count}",
       "waiting": "Waiting: {count}",
       "late": "Late: {count}",
       "problem": "Problem: {count}"
     },
     "filter": {
       "working": "Working",
+      "given": "Given",
       "waiting": "Waiting",
       "late": "Late",
       "problem": "Problem"
@@ -291,13 +305,26 @@
     "noTeam": "You lead no team yet. The office sets the teams.",
     "orderBaskets_one": "{count} basket",
     "orderBaskets_other": "{count} baskets",
-    "changeAll": "Change all",
+    "changeAll": "Change all {count}",
     "firstOf": "Do this first: {code}",
     "missing": "People missing: {count}",
     "doneToday": "Done today: {count}",
     "whoHas": "Who has what",
     "handover": "Handover note",
-    "seen": "Seen"
+    "seen": "Seen",
+    "giveOrder": "Give the order…",
+    "more": "The team has more than 600 baskets: this list shows the first 600.",
+    "tapPerson": "Tap a person: give, take back, start or finish their work. Names only, never a count of one person.",
+    "you": "You",
+    "away": "Not signed in today",
+    "hasWorking": "Working: {codes}",
+    "hasPaused": "Paused: {codes}",
+    "hasGiven": "Given: {codes}",
+    "teamOrders_one": "{count} order",
+    "teamOrders_other": "{count} orders",
+    "teamPeople_one": "{count} person",
+    "teamPeople_other": "{count} people",
+    "keptRead": "No network: your team as read at {time}. Start for and Done for still work."
   },
   "scanPage": {
     "typeNo": "No camera? Type the basket number",

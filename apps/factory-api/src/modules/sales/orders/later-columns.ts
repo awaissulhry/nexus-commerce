@@ -100,7 +100,7 @@ export async function orderLaterColumns(client: Reader, actor: Actor, orders: re
   const orderIds = orders.map((order) => order.id)
 
   const lines = await client.salesOrderLine.findMany({
-    where: { orderId: { in: orderIds } },
+    where: { takenOut: false, orderId: { in: orderIds } },
     select: { id: true, orderId: true, kind: true, quantity: true, closedShortQuantity: true, feeCreditedAt: true, netAmount: true, vatAmount: true, siteId: true },
   })
   const orderOfLine = new Map(lines.map((line) => [line.id, line.orderId]))

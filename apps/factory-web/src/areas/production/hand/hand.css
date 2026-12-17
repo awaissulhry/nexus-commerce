@@ -1,0 +1,221 @@
+/* S5 N25 — the hand acts in the office (fw-hd-): the person window, "Give it to", Start for / Done for. Layout and DS tokens only. */
+.fw-hd-title {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+.fw-hd-title-t,
+.fw-hd-row-t {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 2px;
+  min-width: 0;
+  text-align: start;
+}
+.fw-hd-sub,
+.fw-hd-note {
+  color: var(--nds-text-muted);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-normal);
+  white-space: normal;
+}
+.fw-hd-note,
+.fw-hd-marked {
+  margin: 0;
+}
+.fw-hd-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.fw-hd-h {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+/* An order's own words: as they are written. */
+.fw-hd-h.is-name {
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* Has now: one card, a row a basket; the open one on the primary tint with its acts. */
+.fw-hd-holds {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-lg);
+}
+.fw-hd-hold + .fw-hd-hold {
+  border-top: 1px solid var(--nds-border-subtle);
+}
+.fw-hd-hold.is-open {
+  background: var(--nds-primary-soft);
+}
+.fw-hd-row {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  width: 100%;
+  min-height: 3.25rem;
+  padding: var(--nds-space-8) var(--nds-space-10);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.fw-hd-row:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: -2px;
+}
+.fw-hd-pic {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  overflow: hidden;
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-muted);
+}
+.fw-hd-pic > img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.fw-hd-code {
+  font-family: var(--nds-font-mono);
+  font-size: var(--nds-font-size-md);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-hd-acts {
+  display: grid;
+  gap: var(--nds-space-8);
+  padding: 0 var(--nds-space-10) var(--nds-space-10);
+}
+.fw-hd-four {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--nds-space-8);
+}
+/* A held act stands in the DS tooltip: it fills its cell as the others do. */
+.fw-hd-four > .nds-tooltip,
+.fw-hd-four .nds-btn {
+  width: 100%;
+}
+.fw-hd-four .nds-btn {
+  justify-content: center;
+  height: auto;
+  min-height: 3rem;
+  white-space: normal;
+}
+/* The four acts of a basket: the picture over its words. */
+.fw-hd-acts .fw-hd-four .nds-btn {
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  min-height: 3.25rem;
+  padding-block: var(--nds-space-6);
+}
+.fw-hd-i {
+  display: inline-flex;
+}
+.fw-hd-i > svg {
+  width: 16px;
+  height: 16px;
+}
+.nds-btn.fw-hd-back {
+  color: var(--nds-danger-text);
+}
+.nds-btn.fw-hd-all {
+  align-self: flex-start;
+}
+
+/* Give it to: the person and their state. */
+.fw-hd-people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}
+.nds-btn.fw-hd-person {
+  height: auto;
+  min-height: 2.25rem;
+  padding: var(--nds-space-2) var(--nds-space-8) var(--nds-space-2) var(--nds-space-4);
+  border-radius: var(--nds-radius-lg);
+}
+/* Who has it: marked and full, not dimmed (it cannot be given to them again: the button says so). */
+.nds-btn.fw-hd-person[aria-pressed='true'] {
+  opacity: 1;
+}
+.fw-hd-st {
+  padding: 1px 7px;
+  border: 1px solid transparent;
+  border-radius: var(--nds-radius-full);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-semibold);
+  white-space: nowrap;
+}
+.fw-hd-st.is-has,
+.fw-hd-st.is-given {
+  border-color: var(--nds-grid-tone-violet-rule);
+  background: var(--nds-grid-tone-violet-bg);
+  color: var(--nds-grid-tone-violet-fg);
+}
+.fw-hd-st.is-working {
+  background: var(--nds-info-soft);
+  color: var(--nds-info-strong);
+}
+.fw-hd-st.is-free {
+  background: var(--nds-success-soft);
+  color: var(--nds-success-strong);
+}
+.fw-hd-st.is-away {
+  border: 1px dashed var(--nds-border);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-muted);
+}
+
+/* A row that gives: a basket or an order. */
+.nds-btn.fw-hd-pick {
+  justify-content: flex-start;
+  gap: var(--nds-space-10);
+  width: 100%;
+  height: auto;
+  min-height: 3rem;
+  padding: var(--nds-space-8) var(--nds-space-10);
+  white-space: normal;
+}
+
+/* Start for / Done for. */
+.fw-hd-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-12);
+}
+.fw-hd-marked {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-info-soft);
+  color: var(--nds-info-strong);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-hd-marked > svg {
+  flex: none;
+}
+
+.fw-hd-toast {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-12);
+}

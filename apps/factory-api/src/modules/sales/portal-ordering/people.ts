@@ -3,7 +3,7 @@ import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { problemPartOf } from '@nexus/factory-domain/sales/portal-ordering/office'
 import { customLineProblems, customLineShapeProblems, linePieces, type CustomLineFacts, type CustomLineInput, type CustomLineKind, type Problem, type Words } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import type { CommandTx } from '../../../core/command'
-import type { CustomerCatalogue } from './catalogue'
+import { namedStyleOf, type CustomerCatalogue } from './catalogue'
 import { draftFilesWhere, type DraftFileRow, type LineRow, type PersonRow, type Reader, type RequestRow } from './store'
 // B-CP-076: "Your price" on a described or made-to-measure line (the price grain).
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -16,6 +16,7 @@ import { stillOpenOf, type ConfirmTyped, type StillOpen } from '@nexus/factory-d
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { dayText } from './store'
 import { gridFieldsOf } from './store' // s2-grid
+import { LIVE_FILE_STATUS } from '../../../platform/files/live' // s2-lines-tabs
 
 /**
  * B-CP-075 (customer page plan C5; 12 §2 parts 1 and 4; review A5, F1, F2): a draft's lines of the customer's own kinds — DESCRIBED
@@ -69,7 +70,7 @@ export const piecesOfLine = (line: LineRow, people: readonly PersonRow[]): numbe
 /** The facts of a described or made-to-measure line the domain judges (its problems). */
 export function customLineFactsOf(line: LineRow & { readonly kind: CustomLineKind }, people: readonly PersonRow[], sheetLines: ReadonlySet<string>, catalogue: CustomerCatalogue, mtm: MadeToMeasure): CustomLineFacts {
   const own = people.filter((person) => person.lineId === line.id)
-  const style = line.styleId ? catalogue.styles.get(line.styleId) : undefined
+  const style = line.styleId ? namedStyleOf(catalogue, line.styleId) : undefined // the customer's own design too: never "no longer sold"
   const code = line.styleId ? catalogue.codes.get(line.styleId) : undefined
   const colourway = line.colourwayId ? style?.colourways.find((entry) => entry.id === line.colourwayId) : undefined
   return {
@@ -154,10 +155,11 @@ const blankToNull = (value: string | null | undefined): string | null => (value 
 export function checkCustomLine(line: CustomLineInput, catalogue: CustomerCatalogue, mtm: MadeToMeasure, at = 'body/line'): Issue[] {
   const issues: Issue[] = customLineShapeProblems(line).map((message) => ({ path: at, message }))
   const styleId = blankToNull(line.styleId)
-  const style = styleId ? catalogue.styles.get(styleId) : undefined
+  const style = styleId ? namedStyleOf(catalogue, styleId) : undefined
   if (styleId) {
     // od-s s.4 (addendum R3): a product row names any style of the customer's catalogue (the open range or its own label; never
-    // another customer's own label: the catalogue holds only what may be offered to this customer).
+    // another customer's own label: the catalogue holds only what may be offered to this customer). Session 2 PR 2 (N5): or a design of
+    // its own that is not offered yet (New… makes one); any other style: the same words, whatever it is.
     if (!style) issues.push({ path: `${at}/styleId`, message: 'Not a style of your catalogue.' })
   }
   const colourwayId = blankToNull(line.colourwayId)
@@ -229,9 +231,9 @@ export async function writeChoices(tx: CommandTx, lineId: string, choices: reado
 // ---- end od-s s.4
 
 /** Writes a described or made-to-measure line and its sizes (partner scope, inside the draft's command). */
-export async function insertCustomLine(tx: CommandTx, row: Pick<RequestRow, 'id' | 'partyId'>, line: CustomLineInput & OwnPriced /* B-CP-076 */, seq: number, actorId: string, now: Date): Promise<string> {
+export async function insertCustomLine(tx: CommandTx, row: Pick<RequestRow, 'id' | 'partyId'>, line: CustomLineInput & OwnPriced /* B-CP-076 */, seq: number, actorId: string, now: Date, sourceOrderLineId: string | null = null /* a past order's line it is a copy of */): Promise<string> {
   const id = newId()
-  await tx.portalOrderRequestLine.create({ data: { id, partyId: row.partyId, requestId: row.id, seq, kind: line.kind, ...customLineData(line), ...choicesData(line.choices) /* od-s s.4 */, sourceOrderLineId: null, unitPriceShown: null, brandUnitPrice: line.brandUnitPrice ?? null /* B-CP-076 */, createdById: actorId, createdAt: now, updatedAt: now }, select: { id: true } })
+  await tx.portalOrderRequestLine.create({ data: { id, partyId: row.partyId, requestId: row.id, seq, kind: line.kind, ...customLineData(line), ...choicesData(line.choices) /* od-s s.4 */, sourceOrderLineId, unitPriceShown: null, brandUnitPrice: line.brandUnitPrice ?? null /* B-CP-076 */, createdById: actorId, createdAt: now, updatedAt: now }, select: { id: true } })
   const sizes = line.sizes ?? []
   if (sizes.length > 0) await tx.portalOrderRequestSize.createMany({ data: sizes.map((ask) => ({ id: newId(), partyId: row.partyId, lineId: id, size: ask.size.trim(), quantity: ask.quantity, createdById: actorId, createdAt: now, updatedAt: now })) })
   return id
@@ -242,6 +244,17 @@ export async function isDraftSheet(db: Reader, row: Pick<RequestRow, 'id' | 'par
   if (!isUuid(fileId)) return false
   const file = await db.storedFile.findFirst({ where: { AND: [draftFilesWhere([row.id], lineIds), { id: fileId, partyId: row.partyId, category: 'MEASUREMENTS' }] }, select: { id: true } })
   return file !== null
+}
+
+/**
+ * s2-lines-tabs: the sheets the people name that are no longer among the draft's files, because its row became an order line at Confirm and
+ * its files went with it (accept-artwork.ts moveRequestFiles): the same files, now on the order. In the reader's scope; only of this customer.
+ */
+export async function sheetsOnTheOrder(db: Reader, row: Pick<RequestRow, 'partyId' | 'salesOrderId'>, people: readonly Pick<PersonRow, 'measurementFileId'>[], stored: readonly Pick<DraftFileRow, 'id'>[]): Promise<{ id: string; originalName: string }[]> {
+  const here = new Set(stored.map((file) => file.id))
+  const gone = [...new Set(people.flatMap((person) => (person.measurementFileId && !here.has(person.measurementFileId) ? [person.measurementFileId] : [])))]
+  if (row.salesOrderId === null || gone.length === 0) return []
+  return db.storedFile.findMany({ where: { id: { in: gone }, partyId: row.partyId, category: 'MEASUREMENTS', recordType: { in: ['SalesOrder', 'SalesOrderLine'] }, status: LIVE_FILE_STATUS }, select: { id: true, originalName: true } })
 }
 
 /** The measurement sheets the customer reads by name (its own draft files). */

@@ -126,6 +126,6 @@ export function deliveryWayOf(order: { readonly chain: { readonly shipments: rea
   return shipments.some((shipment) => (shipment.orders ?? []).length > 1) ? 'TOGETHER' : 'ALONE'
 }
 
-/** The pieces of the order: its lines' pieces (a charge line is not a piece). */
-export const orderPiecesOf = (order: { readonly lines: readonly { readonly quantity: number; readonly feeKind?: string | null }[] }): number => order.lines.filter((line) => !line.feeKind).reduce((sum, line) => sum + line.quantity, 0)
+/** The pieces of the order: its lines' pieces (a charge line is not a piece; s2-lines-tabs (R6): nor a line a change took out). */
+export const orderPiecesOf = (order: { readonly lines: readonly { readonly quantity: number; readonly feeKind?: string | null; readonly takenOut?: boolean | undefined }[] }): number => order.lines.filter((line) => !line.feeKind && !line.takenOut).reduce((sum, line) => sum + line.quantity, 0)
 // ---- end owr-s2-4 step 2

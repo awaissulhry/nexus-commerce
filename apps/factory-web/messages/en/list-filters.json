@@ -53,6 +53,7 @@
   "field": {
     "absence": "Absence",
     "account": "Bank account",
+    "act": "What",
     "action": "Buy or make",
     "added": "Added on",
     "ageing": "By age",
@@ -65,6 +66,7 @@
     "assignee": "Assigned to",
     "available": "Available, any currency",
     "back": "Expected back",
+    "basket": "Basket",
     "blocked": "Blocked",
     "blockedBy": "Blocked by",
     "body": "Outside body",
@@ -184,6 +186,7 @@
     "payer": "Payer or payee",
     "payment": "Payment",
     "period": "Period",
+    "person": "Person",
     "photo": "Photo",
     "place": "Place",
     "placed": "Placed on",

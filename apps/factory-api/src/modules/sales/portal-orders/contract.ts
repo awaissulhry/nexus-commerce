@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lineLayoutView, lineShipToView } from '../portal-ordering/grid-schemas' // s2-grid
+import { lineLayoutView, lineShipToView, lineStateOut } from '../portal-ordering/grid-schemas' // s2-grid, s2-lines-tabs
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { grainedJson, money, notMoney } from '@nexus/factory-domain/money/marked'
 import { PRODUCTION_SHARE_LEVELS } from '@nexus/factory-domain/production-brand/levels'
@@ -19,6 +19,7 @@ import { ADDS_UP_KEYS, MONEY_DOCUMENT_KINDS, NOTICE_STATES, PLAN_STATES, PLAN_ST
 import { SHEET_ROW_KINDS, SHEET_WAITS } from '@nexus/factory-domain/sales/portal-orders/sheet-rows'
 import { LIFE_NOTE_KINDS, ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
 import { LINE_MODEL_KINDS } from '@nexus/factory-domain/sales/portal-ordering/line-moves'
+import { PRODUCT_TYPES } from '@nexus/factory-domain/product/styles/rules'
 // owr-s2-1 (owr- "orders, both doors"): the open asks' columns (the office sheet's ONE list).
 import { SHEET_ASK_COLUMNS } from '@nexus/factory-domain/sales/orders-sheet/rules'
 // owr-s2-2 (web A's ask, P2 the List's "Last news"): the ONE log's word keys.
@@ -173,6 +174,15 @@ const line = output({
   /** s2-grid (D8): the line's own delivery address (the order's shipTo shape; null: as the order) and its address-book entry. */
   shipTo: lineShipToView.nullable().optional(),
   shipToAddressId: id().nullable().optional(),
+  /**
+   * s2-lines-tabs (plan item 11): the Status column (sales/orders/line-states.ts) with the values the customer's waiting change asks; its own
+   * note on the line, its material and its size in words when they are none of the product's; how many files of the line it may open.
+   */
+  status: lineStateOut.optional(),
+  customerNote: z.string().nullable().optional(),
+  materialText: z.string().nullable().optional(),
+  sizeText: z.string().nullable().optional(),
+  filesCount: z.number().int().optional(),
   id: id(),
   seq: z.number().int(),
   kind: z.enum(SALES_LINE_KINDS),
@@ -197,6 +207,8 @@ const line = output({
   promiseDate: day.nullable(),
   /** Closed short: the pieces that will not be made or shipped, and the day. */
   closedShort: output({ quantity: z.number().int(), on: day.nullable() }).nullable(),
+  /** s2-lines-tabs (R6): a change of the order took it out: shown, its money 0, in no total and no count of the order. */
+  takenOut: z.boolean(),
   sizes: z.array(sizeRow),
   pieces,
   /** owr-s1-ordwait (S2's A11 / A13 "Sizes to follow"): the pieces of the line whose sizes come later (0: none; a fee or a unit: 0). */
@@ -433,6 +445,8 @@ const sheetLine = output({
   seq: z.number().int(),
   /** OWN (the customer's own label) · RANGE (the factory's collection) · NEW (a new design: a garment type) · TEXT (the customer's words). */
   model: output({ kind: z.enum(LINE_MODEL_KINDS), words: z.string().nullable(), garmentType: z.string().nullable() }),
+  /** Session 2 PR 2 (N13): the product the line names (an OWN or RANGE model), its name and kind apart, as the office's sheet sends them; null: the customer's own words. */
+  product: output({ code: z.string(), name: z.string(), productType: z.enum(PRODUCT_TYPES) }).nullable(),
   /**
    * owr-b-83 (F16): the line's LEATHER by name (prototype sheet.js:98) — a confirmed line's MATERIAL option, a Draft / Sent catalogue line's
    * written leather else its material choice (as Confirm reads it); null: not decided yet. A described or made-to-measure line: its

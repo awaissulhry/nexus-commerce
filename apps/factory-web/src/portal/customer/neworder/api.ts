@@ -3,7 +3,7 @@ import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import type { ServerDraftBody } from '../../../lib/request-compose/server-draft' // B-TH-287
 // od-w1.1: the draft order's record is the ONE shape both doors read (src/lib/order-draft/schema.ts); the portal's fetchers stay here.
 import type { MarkablePart, OrderDraftPort } from '../../../lib/order-draft/api-port'
-import { draftFileSchema, named, noticeSchema, ownNumber, pair, presignedSchema, recordSchema, sizeRow, SOURCES, STATUSES, type CustomLineFields, type CustomLineKind, type DraftChoice, type DraftFile, type DraftFileAnnounce, type DraftRecord, type HeaderBody, type NewLine, type PersonFields, type RequestSource, type SizeAsk, type Sizing, savedBySchema } from '../../../lib/order-draft/schema'
+import { draftFileSchema, named, noticeSchema, ownNumber, pair, presignedSchema, recordSchema, rowsAnswerSchema, sizeRow, SOURCES, STATUSES, type CustomLineFields, type CustomLineKind, type DraftChoice, type DraftFile, type DraftFileAnnounce, type DraftRecord, type HeaderBody, type NewLine, type PersonFields, type RequestSource, type SizeAsk, type Sizing, savedBySchema } from '../../../lib/order-draft/schema'
 export * from '../../../lib/order-draft/schema'
 
 /**
@@ -137,6 +137,7 @@ export const portalDraftPort = (api: ApiClient): OrderDraftPort => ({
   removeLine: (id, lineId, version, idempotencyKey) => removeLine(api, id, lineId, version, idempotencyKey),
   addCustomLine: (id, body, idempotencyKey) => addCustomLine(api, id, body, idempotencyKey),
   changeCustomLine: (id, lineId, body, idempotencyKey) => changeCustomLine(api, id, lineId, body, idempotencyKey),
+  saveRows: (id, body, idempotencyKey) => api.request('PUT', `${path(id)}/rows`, { body, schema: rowsAnswerSchema, idempotencyKey }), // Session 2 PR 2
   addPeople: (id, lineId, body, idempotencyKey) => addPeople(api, id, lineId, body, idempotencyKey),
   changePerson: (id, lineId, personId, body, idempotencyKey) => changePerson(api, id, lineId, personId, body, idempotencyKey),
   removePerson: (id, lineId, personId, version, idempotencyKey) => removePerson(api, id, lineId, personId, version, idempotencyKey),

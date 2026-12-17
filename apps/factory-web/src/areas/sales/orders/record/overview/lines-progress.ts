@@ -50,7 +50,7 @@ export interface LinesProgress {
   readonly pieces: number
 }
 
-type Line = Pick<Order['lines'][number], 'id' | 'kind' | 'description' | 'style' | 'colourway' | 'quantity' | 'picture' | 'progress' | 'feeKind'>
+type Line = Pick<Order['lines'][number], 'id' | 'kind' | 'description' | 'style' | 'colourway' | 'quantity' | 'picture' | 'progress' | 'feeKind' | 'takenOut'>
 
 /** A line's name as the Overview says it (the same words as the lines in "Where it is now"): the style's name · the colourway's. */
 export const lineNameOf = (line: Pick<Line, 'style' | 'description' | 'kind' | 'colourway'>): string => [line.style?.name ?? line.description ?? line.kind, line.colourway?.name].filter(Boolean).join(' · ')
@@ -102,7 +102,7 @@ export function whereNowOf(line: Pick<Line, 'id' | 'progress'>, baskets: Baskets
  * `labels` names it; else the words it said before (the style's name · the colourway's).
  */
 export function linesProgressOf(lines: readonly Line[], baskets: Baskets | null | undefined, labels?: LineLabels): LinesProgress {
-  const goods = lines.filter((line) => !line.feeKind)
+  const goods = lines.filter((line) => !line.feeKind && !line.takenOut) // s2-lines-tabs (R6): nor a line a change took out
   const rows = goods.map((line): LineProgressRow => {
     const mine = (baskets ?? []).filter((entry) => entry.card.salesOrderLineId === line.id)
     const first = mine[0]?.card ?? null

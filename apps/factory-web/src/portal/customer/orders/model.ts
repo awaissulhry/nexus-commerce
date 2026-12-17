@@ -222,6 +222,8 @@ export const linePromise = (line: { promiseDate: string | null }, order: { promi
  * Lines round gives charges their row); the order's totals already count it, and the change rules never list it.
  */
 export const shownLinesOf = <L extends { readonly kind: string }>(lines: readonly L[]): L[] => lines.filter((line) => line.kind !== 'FEE')
+/** s2-lines-tabs (R6): the goods lines that count (pieces, how many lines): a line a change of the order took out stays shown and counts nowhere. */
+export const countedLinesOf = <L extends { readonly kind: string; readonly takenOut?: boolean | undefined }>(lines: readonly L[]): L[] => shownLinesOf(lines).filter((line) => !line.takenOut)
 
 // ── the change request (pop:change-request) ────────────────────────────────────────────────────────────────────────────
 export interface ChangeDraft {

@@ -66,7 +66,7 @@ const CHUNK = 50
 const ORDER_COLUMNS = { id: true, number: true, status: true, orderDate: true, companyId: true, partyId: true, customerRef: true, currency: true } as const satisfies Prisma.SalesOrderSelect
 type OrderRow = Prisma.SalesOrderGetPayload<{ select: typeof ORDER_COLUMNS }>
 
-const LINE_COLUMNS = { id: true, orderId: true, seq: true, styleId: true, colourwayId: true, quantity: true, netAmount: true, costAmount: true, quoteLineId: true, closedShortQuantity: true } as const satisfies Prisma.SalesOrderLineSelect
+const LINE_COLUMNS = { id: true, orderId: true, seq: true, styleId: true, colourwayId: true, quantity: true, netAmount: true, costAmount: true, quoteLineId: true, closedShortQuantity: true, takenOut: true } as const satisfies Prisma.SalesOrderLineSelect
 type LineRow = Prisma.SalesOrderLineGetPayload<{ select: typeof LINE_COLUMNS }>
 
 type Plan = 'STANDARD' | 'ESTIMATE' | 'QUOTED' | 'ACTUAL'
@@ -288,7 +288,12 @@ async function computeOrders(db: Reader, orders: readonly OrderRow[], now: Date)
 /** computeOrders, and the quote lines' cost snapshots it read (B-OM-007: the profitability's `basedOn`). */
 async function computeOrdersWithSnapshots(db: Reader, orders: readonly OrderRow[], now: Date): Promise<{ computed: OrderComputed[]; snapshots: ReadonlyMap<string, unknown> }> {
   if (orders.length === 0) return { computed: [], snapshots: new Map() }
-  const lines = await db.salesOrderLine.findMany({ where: { orderId: { in: orders.map((row) => row.id) } }, select: LINE_COLUMNS, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] })
+  const read = await db.salesOrderLine.findMany({ where: { orderId: { in: orders.map((row) => row.id) } }, select: LINE_COLUMNS, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] })
+  const figures = await workOrderFigures(db, read.map((line) => line.id), now)
+  // s2-lines-tabs (R6): a line a change took out is in no quoted figure (its net is 0, its cost leaves with it); it stays listed only for
+  // what its work orders spent on it already.
+  const spent = new Set(figures.flatMap((row) => [...row.weights.keys()]))
+  const lines = read.filter((line) => !line.takenOut || spent.has(line.id)).map((line) => (line.takenOut ? { ...line, costAmount: 0 } : line))
   const snapshots = new Map((await db.quoteLine.findMany({ where: { id: { in: unique(lines.map((line) => line.quoteLineId)) } }, select: { id: true, costSnapshot: true } })).map((row) => [row.id, row.costSnapshot]))
   const styles = new Map((await db.style.findMany({ where: { id: { in: unique(lines.map((line) => line.styleId)) } }, select: { id: true, code: true, name: true } })).map((row) => [row.id, row]))
   const colourways = new Map((await db.colourway.findMany({ where: { id: { in: unique(lines.map((line) => line.colourwayId)) } }, select: { id: true, code: true } })).map((row) => [row.id, row]))
@@ -296,7 +301,6 @@ async function computeOrdersWithSnapshots(db: Reader, orders: readonly OrderRow[
   const companies = new Map((await db.company.findMany({ where: { id: { in: unique(orders.map((row) => row.companyId)) } }, select: { id: true, currency: true } })).map((row) => [row.id, costingCurrency(row.currency)]))
   const methods = new Map<string, Awaited<ReturnType<typeof methodInForce>>>()
   for (const companyId of unique(orders.map((row) => row.companyId))) methods.set(companyId, await methodInForce(db, companyId))
-  const figures = await workOrderFigures(db, lines.map((line) => line.id), now)
   const freights = await freightOf(db, orders) // B-OM-007
   const hands = await handOf(db, orders) // B-OM-021
 

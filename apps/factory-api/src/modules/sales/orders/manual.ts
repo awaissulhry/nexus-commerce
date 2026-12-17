@@ -1,5 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
-import { addToStyleAnyway } from '../line-checks/target-overrides' // owr-s4-ov4b (A20)
+import { asksToChangeStyles, customSizesFor } from '../line-checks/target-overrides' // owr-s4-ov4b (A20), s2-lines-tabs
+import { noteWithSizeAsked, sizeAskedIn } from '@nexus/factory-domain/sales/other-products/custom-size' // s2-lines-tabs
 import { ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -232,7 +233,7 @@ export async function planManualOrder(db: Reader, body: ManualOrderBody, now: Da
   const options = new Map<number, EntryOptions>()
   const optionsCtx = { companyId: company.id, currency: company.currency, basis: priceBasisOf(taxMode), vatRatePct: storedVat(treatment).vatNature === null ? storedVat(treatment).vatRatePct : null }
   for (const [index, line] of typedLines.entries()) {
-    const draft = await newLineDraft(db, { companyId: company.id, taxMode, party, chain, cache, now, override: body.override /* owr-s4-ov4c (A19; S2's yes) */ }, line, (index + 1) * 10, `body/lines/${index}`, { price: agreed.get(String(index)) ?? null, materialValueId: leathers[index] ?? null })
+    const draft = await newLineDraft(db, { companyId: company.id, taxMode, party, chain, cache, now, override: body.override /* owr-s4-ov4c (A19; S2's yes) */, managesStyles: asksToChangeStyles(context, company.id) /* s2-lines-tabs */ }, line, (index + 1) * 10, `body/lines/${index}`, { price: agreed.get(String(index)) ?? null, materialValueId: leathers[index] ?? null })
     if (isIssueList(draft)) {
       issues.push(...draft)
       const sizes = line.sizes.filter((size) => size.quantity > 0)
@@ -390,11 +391,17 @@ export async function createManualOrder(caller: CommandCaller, body: ManualOrder
  * return): the plan (refused in words), the SALES_ORDER number, the CONFIRMED order and its lines, the deposit request
  * when one is asked, the payment schedule, the audit row and sales_order.created. The caller checked orders.manage.
  */
-export async function makeManualOrderInCommand(tools: CommandTools, body: ManualOrderBody, picked: { id: string } | null, creditStep: OrderStep | null = 'ORDER', options: { readonly requesterId?: string | null; readonly units?: readonly (ManualUnit | null)[]; readonly customerSeq?: number | null } = {} /* B-W2b-303: who asks a SALES_ORDER yes (the sheet import's applier); B-W2b-360: `units`; owr-s2-22: `customerSeq` */): Promise<{ orderId: string; number: string }> {
+export async function makeManualOrderInCommand(tools: CommandTools, sent: ManualOrderBody, picked: { id: string } | null, creditStep: OrderStep | null = 'ORDER', options: { readonly requesterId?: string | null; readonly units?: readonly (ManualUnit | null)[]; readonly customerSeq?: number | null } = {} /* B-W2b-303: who asks a SALES_ORDER yes (the sheet import's applier); B-W2b-360: `units`; owr-s2-22: `customerSeq` */): Promise<{ orderId: string; number: string }> {
   const { tx, now } = tools
   const today = businessDate(now)
-  if (!(await hasOrderSeries(tx, body.companyId))) throw new ConflictError('The company has no active SALES_ORDER number series: an administrator adds one under Numbering, then the order can be made.')
-  await addToStyleAnyway(tools, body.companyId, body.lines.map((line) => ({ styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.sizes.filter((row) => row.quantity > 0).map((row) => row.size) })), body.override) // owr-s4-ov4b (A20; S2's yes)
+  if (!(await hasOrderSeries(tx, sent.companyId))) throw new ConflictError('The company has no active SALES_ORDER number series: an administrator adds one under Numbering, then the order can be made.')
+  // owr-s4-ov4b (A20; S2's yes): the product fixed first. s2-lines-tabs: or, by a person who may not change it, a custom size on its line only.
+  const custom = await customSizesFor(tools, sent.companyId, sent.lines, sent.override)
+  const inCustomSizes = (line: NewLineInput, index: number): NewLineInput => {
+    const own = custom.get(index)
+    return own ? { ...line, sizes: own.sizes, note: noteWithSizeAsked(line.note, own.words) } : line
+  }
+  const body: ManualOrderBody = custom.size === 0 ? sent : { ...sent, lines: sent.lines.map(inCustomSizes) }
   const plan = await planManualOrder(tx, body, now, picked, tools.context) // owr-s2-ov3: the person's rights pass the customer's stops
   if (isIssueList(plan)) throw invalid(plan)
   await passPlanOverrides(tools, body.override, ORDER_AND_LINE_PASSABLE) // owr-s4-ov4a (A21): the stops the plan let pass, in the audit; owr-s2-ov3: + the order's
@@ -488,6 +495,7 @@ export async function makeManualOrderInCommand(tools: CommandTools, body: Manual
         colourwayId: line.colourwayId,
         description: line.description,
         note: line.note,
+        sizeText: custom.has(index) ? sizeAskedIn(line.note) : null, // s2-lines-tabs: the size asked, made in another
         quantity: line.quantity,
         unitPrice: line.unitPrice,
         netAmount: line.netAmount,

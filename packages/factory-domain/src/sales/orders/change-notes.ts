@@ -107,6 +107,8 @@ export type AskWhat =
   | { readonly kind: 'DATE'; readonly date: string }
   | { readonly kind: 'ADDRESS' }
   | { readonly kind: 'COLOURWAY'; readonly seqs: readonly number[] }
+  /** s2-lines-tabs: the note, the material or the own address of these lines (never their words: an address stays on the order). */
+  | { readonly kind: 'LINE_DETAILS'; readonly seqs: readonly number[] }
   | { readonly kind: 'CANCEL'; readonly seqs: readonly number[] | null }
   | { readonly kind: 'DESIGN'; readonly seqs: readonly number[] }
   | { readonly kind: 'RUSH' | 'HOLD' | 'RESUME' | 'SPLIT_SHIPMENT' | 'SAMPLE_ROUND' }
@@ -234,6 +236,8 @@ function askText(what: AskWhat, locale: NoteLocale): string {
       return locale === 'it' ? 'indirizzo di consegna' : 'delivery address'
     case 'COLOURWAY':
       return locale === 'it' ? `colore di ${SEQ(what.seqs, locale)}` : `colourway of ${SEQ(what.seqs, locale)}`
+    case 'LINE_DETAILS':
+      return locale === 'it' ? `${SEQ(what.seqs, locale)} · nota, materiale o indirizzo` : `${SEQ(what.seqs, locale)} · note, material or address`
     case 'CANCEL':
       return what.seqs === null ? (locale === 'it' ? "annullare l'ordine" : 'cancel the order') : locale === 'it' ? `annullare ${SEQ(what.seqs, locale)}` : `cancel ${SEQ(what.seqs, locale)}`
     case 'DESIGN':

@@ -65,7 +65,7 @@ export interface PrintLine {
 
 export async function goodsLinesOf(db: Reader, orderId: string): Promise<PrintLine[]> {
   const rows = await db.salesOrderLine.findMany({
-    where: { orderId, kind: { not: 'FEE' } },
+    where: { takenOut: false, orderId, kind: { not: 'FEE' } },
     select: { id: true, seq: true, styleId: true, styleRevisionId: true, colourwayId: true, quoteLineId: true, style: { select: { code: true } }, colourway: { select: { code: true } } },
     orderBy: { seq: 'asc' },
   })

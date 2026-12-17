@@ -1,0 +1,89 @@
+{
+  "state": {
+    "HAS": "Ce l'ha",
+    "WORKING": "Al lavoro",
+    "GIVEN": "Con un cesto",
+    "FREE": "Libero",
+    "AWAY": "Non connesso"
+  },
+  "basket": {
+    "given": "Dato · {name} · {time}",
+    "givenBy": "Dato · {name} · {time} da {by}",
+    "givenPlain": "Dato · {name}",
+    "works": "Ci lavora {name}",
+    "paused": "{name} l'ha messo in pausa",
+    "has": "Ce l'ha {name}",
+    "wholeStep": "È stato dato come fase intera: se lo riprendi, tornano tutti i cesti di quella fase.",
+    "history": "Storia di questo cesto"
+  },
+  "person": {
+    "loading": "Lettura di ciò che ha…",
+    "failed": "Non è stato possibile leggere ciò che ha.",
+    "retry": "Riprova",
+    "noNames": "Questa sede non nomina gli operai: qui un cesto non si dà a una persona.",
+    "noAccount": "Questa persona non ha un accesso al reparto di questa sede: non le si può dare un cesto.",
+    "lend": "Presta…"
+  },
+  "pick": {
+    "back": "Indietro",
+    "basket": "Dai un cesto · {name}",
+    "order": "Dai un ordine intero · {name}",
+    "person": "Dallo a… · {code}",
+    "noBasket": "Nessun cesto di questa squadra resta da dare.",
+    "nobody": "Non c'è nessun altro a cui darlo.",
+    "baskets_one": "{count} cesto",
+    "baskets_other": "{count} cesti",
+    "has": "Ce l'ha {name}"
+  },
+  "for": {
+    "marked": "Segnato “Inserito in ufficio”. La storia conserva chi e quando."
+  },
+  "right": {
+    "give": "Per dare e riprendere serve il diritto “{right}”.",
+    "behalf": "Per “Inizia per” e “Fatto per” serve il diritto “{right}”."
+  },
+  "anyway": {
+    "NOT_QUALIFIED": "Questa persona non è ancora abilitata a questa fase.",
+    "TAKE_OVER_RUNNING": "Qualcuno ci sta lavorando: prima viene messo in pausa per loro.",
+    "OTHER_RUNNING": "Lavora a un altro cesto: prima viene messo in pausa.",
+    "BASKET_OTHER_TEAM": "Questo cesto è di un'altra squadra: lo assegna il suo caposquadra.",
+    "PERSON_OTHER_TEAM": "Questa persona oggi è in un'altra squadra."
+  },
+  "refused": {
+    "WHOLE_STEP_SHARED": "Questa persona ha una fase intera con cesti anche di un altro ordine. Riprendi quella fase da sola.",
+    "ALREADY_REPORTED": "Questa fase è già registrata, quindi non si può avviare di nuovo. Usa “Fatto per”: il cesto va avanti.",
+    "BUNDLE_NOT_OPEN": "Questa fase è già registrata per questo cesto. Spostalo prima al reparto successivo.",
+    "NOT_GIVEN": "Questo cesto non è più assegnato a questa persona.",
+    "NOTHING_TO_GIVE": "Nessun cesto di questo ordine resta da dare.",
+    "NOTHING_TO_TAKE_BACK": "Questa persona oggi non ha cesti di questo ordine."
+  },
+  "act": {
+    "giveTo": "Dallo a {name}",
+    "giveOrderTo": "Dai l'ordine a {name}",
+    "takeBackFrom": "Riprendi da {name}"
+  },
+  "said": {
+    "given": "{code}: dato a {name}.",
+    "orderGiven_one": "{number}: {count} cesto dato a {name}.",
+    "orderGiven_other": "{number}: {count} cesti dati a {name}.",
+    "takenBack": "{code}: ripreso da {name}.",
+    "takenBackAll_one": "{count} cesto ripreso da {name}.",
+    "takenBackAll_other": "{count} cesti ripresi da {name}.",
+    "started": "{code}: iniziato per {name}.",
+    "done": "{code}: fatto per {name}.",
+    "partly": "Alcuni cesti sono cambiati nel frattempo e restano come sono.",
+    "changed": "Nel frattempo è cambiato. L'elenco viene riletto.",
+    "failed": "Non è andato a buon fine. Riprova."
+  },
+  "undo": {
+    "undo": "Annulla",
+    "done": "Annullato.",
+    "changed": "Qualcuno l'ha cambiato dopo di te. Resta com'è.",
+    "failed": "L'annullamento non è andato a buon fine. Riprova.",
+    "NOT_YOURS": "L'ha inserito un'altra persona: solo lei può annullarlo.",
+    "NOT_LAST": "Dopo è stato registrato altro su questo cesto. Resta com'è.",
+    "UNDO_TOO_LATE": "Sono passati più di 2 minuti: resta com'è.",
+    "VOIDED_ALREADY": "È già stato annullato.",
+    "NEXT_REPORTED": "La fase successiva ha già questo cesto. Resta com'è."
+  }
+}

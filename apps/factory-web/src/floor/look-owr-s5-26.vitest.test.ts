@@ -372,7 +372,7 @@ describe('step 10 — Give to: "Give it to whom?" as P\'s `.b`, the people card 
   const css = src('./leader/leader.css')
 
   it('the question is the floor window\'s ONE question part (18 px, semibold, 1.45), its sheet loaded; the old bold class is gone', () => {
-    expect(view).toContain("<p className=\"fw-h2-q\">{tb('give.whom')}</p>")
+    expect(view).toContain("<p className=\"fw-h2-q\">{model.question ?? tb('give.whom')}</p>")
     expect(view).toContain("import '../../basket/help/help2.css'")
     expect(view).not.toContain('fw-ld-give-q')
     expect(css).not.toContain('.fw-ld-give-q')
@@ -380,7 +380,7 @@ describe('step 10 — Give to: "Give it to whom?" as P\'s `.b`, the people card 
 
   it('the window\'s parts 12 px apart (P `.fsteps{gap:12px}`), the card the question\'s next part', () => {
     expect(ruleOf(css, '.fw-floor-dialog-body.fw-ld-give')).toContain('gap: var(--nds-space-12);')
-    expect(view).toMatch(/<p className="fw-h2-q">\{tb\('give\.whom'\)\}<\/p>\s*<div className="fw-ld-card-box fw-ld-who"/)
+    expect(view).toMatch(/<p className="fw-h2-q">\{model\.question \?\? tb\('give\.whom'\)\}<\/p>\s*<div className="fw-ld-card-box fw-ld-who"/)
     expect(view).toContain('<div className="fw-floor-dialog-body fw-ld-give">')
   })
 

@@ -53,6 +53,7 @@
   "field": {
     "absence": "Assenza",
     "account": "Conto bancario",
+    "act": "Cosa",
     "action": "Compra o produci",
     "added": "Aggiunto il",
     "ageing": "Per anzianità",
@@ -65,6 +66,7 @@
     "assignee": "Assegnato a",
     "available": "Disponibile, ogni valuta",
     "back": "Rientro previsto",
+    "basket": "Cesto",
     "blocked": "Bloccato",
     "blockedBy": "Bloccato da",
     "body": "Ente esterno",
@@ -184,6 +186,7 @@
     "payer": "Ordinante o beneficiario",
     "payment": "Pagamento",
     "period": "Periodo",
+    "person": "Persona",
     "photo": "Foto",
     "place": "Posto",
     "placed": "Messo il",

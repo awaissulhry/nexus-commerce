@@ -64,8 +64,10 @@ export async function timingAfterUndoInCommand(
     readonly bundleId: string
     readonly workOrderOperationId: string
     readonly operationSeq: number
-    readonly deviceId: string
+    /** null: the office took its Done for back (S5 N25). */
+    readonly deviceId: string | null
     readonly actorId: string
+    readonly postedBy: 'FLOOR' | 'OFFICE'
   },
 ): Promise<WorkBack> {
   const { tx } = tools
@@ -125,7 +127,7 @@ export async function timingAfterUndoInCommand(
       after: { workOrderId: undo.workOrder.id, bundleId: undo.bundleId, operationId: undo.workOrderOperationId, operationSeq: undo.operationSeq, kind, pauseReasonCode: row.pauseReasonCode, pieces: 0, team: kind === 'START' ? named.length : 0, workerId: row.workerId, stationId: row.stationId, clientScanId: row.clientScanId, undoId: undo.undoId },
       reason: UNDO_WORK_BACK,
     })
-    tools.emit(timedEvent(undo.workOrder, row, undo.operationSeq, kind === 'START' ? named.length : 0, 'FLOOR'))
+    tools.emit(timedEvent(undo.workOrder, row, undo.operationSeq, kind === 'START' ? named.length : 0, undo.postedBy))
   }
   await write('START')
   if (back === 'PAUSED') await write('PAUSE')

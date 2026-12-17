@@ -332,7 +332,7 @@ export async function copyOrderAsQuote(caller: CommandCaller, order: { readonly 
     const row = await tx.salesOrder.findUniqueOrThrow({ where: { id: order.id }, select: { id: true, companyId: true, partyId: true, taxMode: true, language: true, promiseDate: true, paymentTermsId: true, paymentTerms: true, quoteVersionId: true } })
     const version = row.quoteVersionId ? await tx.quoteVersion.findUnique({ where: { id: row.quoteVersionId }, select: { billToAddressId: true, shipToAddressId: true, termsText: true, termsVersion: true, quoteId: true } }) : null
     const sourceQuote = version ? await tx.quote.findUnique({ where: { id: version.quoteId }, select: { contactId: true } }) : null
-    const lines = await tx.salesOrderLine.findMany({ where: { orderId: row.id }, select: { id: true, seq: true, kind: true, styleId: true, colourwayId: true, description: true, note: true, unitPrice: true }, orderBy: { seq: 'asc' } })
+    const lines = await tx.salesOrderLine.findMany({ where: { takenOut: false, orderId: row.id }, select: { id: true, seq: true, kind: true, styleId: true, colourwayId: true, description: true, note: true, unitPrice: true }, orderBy: { seq: 'asc' } })
     const sizes = lines.length > 0 ? await tx.salesOrderLineSize.findMany({ where: { lineId: { in: lines.map((line) => line.id) } }, select: { lineId: true, size: true, quantity: true, unitPrice: true } }) : []
     const made = await duplicateInto(
       tools,

@@ -3,6 +3,8 @@ import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { everyCase, leftKeys, render, textOf } from '../../../../lib/record-thread/parts/testing'
 import { fetchSheet, orderRowSchema, ordersSchema, type OrderRow } from '../api'
+import { productsOf } from '../../../../lib/orders-sheet/rows'
+import { productFaceOf } from '../../../../lib/product-cell/model'
 import { inquiryIdOfKey, inquiryLifeOf, isInquiryKey, isPortalSheetFilter, lineIdOfKey, PORTAL_SHEET_COLUMNS, PORTAL_SHEET_FILTERS, sheetOrderOf, sheetOrderOfInquiry, sheetOrdersOf, sheetOrdersOfInquiries, sheetRowsOf, sheetRowsOfOrder, tabHolds } from './adapter'
 import { requestRowSchema, type RequestRow } from '../../requests/api'
 import { CATALOGUE, createTranslator } from '../../../../lib/i18n/messages'
@@ -239,6 +241,24 @@ describe('owb-po7b (po7.1): the portal page mounts S2\u2019s ONE sheet part, kin
     expect(order.lines[0]).toMatchObject({ key: 'order-1:l-1', text: 'Alpha race suit', material: 'Cowhide black', own: [{ columnId: 'c-remake', name: 'Remake', kind: 'YES_NO', value: true }] })
     expect(lineIdOfKey(order.lines[0]!.key)).toBe('l-1')
     expect(order.chips).toEqual([{ tone: 'info', icon: 'message-circle', words: '1 new', door: { kind: 'page', target: 'chat:order-1' } }])
+  })
+
+  it('session 2 PR 2 (N13): a line that names a product is that product (its name and kind), never "Other"; own words stay words', () => {
+    const line = { seq: 1, material: null, sizes: null, pieces: 2, ownValues: {} }
+    const draft = sheetOrderOf(
+      row('DRAFT', {
+        lines: [
+          { ...line, id: 'l-1', model: { kind: 'OWN', words: 'ST-0011 Race suit No. 27', garmentType: null }, product: { code: 'ST-0011', name: 'Race suit No. 27', productType: 'SUIT' } },
+          { ...line, id: 'l-2', seq: 2, model: { kind: 'TEXT', words: 'Cardboard tags', garmentType: null }, product: null },
+        ],
+      }),
+      ctx,
+    )
+    expect(draft.lines.map((entry) => productFaceOf({ product: entry.product ? { name: entry.product.name, type: entry.product.productType ?? null } : null, words: entry.text }))).toMatchObject([
+      { kind: 'product', name: 'Race suit No. 27', type: 'SUIT' },
+      { kind: 'other', words: 'Cardboard tags' },
+    ])
+    expect(productsOf(draft).names).toEqual(['Race suit No. 27', 'Cardboard tags'])
   })
 
   it('no price key in anything the part is given, even from a price holder\u2019s read; a withdrawn row only behind its chip', () => {

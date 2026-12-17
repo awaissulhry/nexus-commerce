@@ -10,7 +10,8 @@ import { I18nProvider } from '../../lib/i18n/provider'
 import { basketHome, FRAME, PATCH, QUALITY, STITCHING } from '../basket/fixtures'
 import type { BasketTeam } from '../basket/api'
 import { deptOf } from '../basket/model'
-import { giveBasketsOf, givePeopleOf, holderOf, holdsToneOf, namesNoWorkers } from './give'
+import { handPeopleOf } from '../../lib/team-hand/model'
+import { giveBasketsOf, giveOrdersOf, givePeopleOf, holderOf, namesNoWorkers } from './give'
 import { asksOf, groupLate, groupsOf, handoverSeenItemOf, handoverSeenOf, holdersOf, keeps, leaderForYouOf, loadOf, orderScopes, rowLookOf, teamBasketsOf, teamNumbersOf, teamOrderCountOf } from './model'
 import { seenKeyOf } from '../basket/home/seen'
 import { basketTeamSchema } from '../basket/api'
@@ -47,8 +48,9 @@ const TEAM: BasketTeam = {
 }
 
 describe('the leader\'s home', () => {
-  it('four numbers of the TEAM, as the server counts them; never a number of one person', () => {
-    expect(teamNumbersOf(TEAM)).toEqual({ working: 1, waiting: 3, late: 0, problem: 1 })
+  it('five numbers of the TEAM, as the server counts them (S5 N27: Given; an older server counts none); never a number of one person', () => {
+    expect(teamNumbersOf(TEAM)).toEqual({ working: 1, given: 0, waiting: 3, late: 0, problem: 1 })
+    expect(teamNumbersOf({ numbers: { ...TEAM.numbers, given: 2 } }).given).toBe(2)
     // The people of Who has what carry what they hold, never a count of their work.
     expect(Object.keys(TEAM.people[0]!).sort()).toEqual(['holds', 'key', 'name'])
   })
@@ -73,19 +75,19 @@ describe('the leader\'s home', () => {
 })
 
 describe('Give to…', () => {
-  const words = (n: number) => `Person ${n}`
-
   it('the people of the team with what each holds; the holder of this basket marked', () => {
-    // owr-s5-f3 (pin moved; look18 N2): each person also says whether they work another team's basket (`elsewhere`, never named)
-    expect(givePeopleOf(TEAM, 'bnd-B-0402', words)).toEqual([
-      { key: 'w-1', label: 'Ada Demo', holds: 'B-0402', current: true, elsewhere: false },
-      { key: 'w-2', label: 'Bilal Demo', holds: null, current: false, elsewhere: false },
+    // S5 N25 (pin moved): the people as the shared part reads them (lib/team-hand): what each works on and was given; `current` for this basket.
+    expect(givePeopleOf(TEAM, 'B-0402', null).map(({ key, label, working, free, current }) => ({ key, label, working: working.map((one) => one.code), free, current }))).toEqual([
+      { key: 'w-1', label: 'Ada', working: ['B-0402'], free: false, current: true },
+      { key: 'w-2', label: 'Bilal', working: [], free: true, current: false },
     ])
+    // A whole order: nobody is marked (each person may still get the rest of it).
+    expect(givePeopleOf(TEAM, null, null).some((person) => person.current)).toBe(false)
   })
 
   it('a site that names no workers (key member-n, no name): nobody to give to, said in words', () => {
     const station = { ...TEAM, people: [{ key: 'member-1', name: null, holds: null }, { key: 'member-2', name: null, holds: null }] }
-    expect(givePeopleOf(station, 'bnd-B-0402', words)).toEqual([])
+    expect(givePeopleOf(station, 'B-0402', null)).toEqual([])
     expect(namesNoWorkers(station)).toBe(true)
     expect(namesNoWorkers(TEAM)).toBe(false)
   })
@@ -94,16 +96,18 @@ describe('Give to…', () => {
     expect(giveBasketsOf(TEAM, 'w-1').map((basket) => basket.code)).not.toContain('B-0402')
     // owb-fl-lm3a: each a basket card (its department, state, Do this first) as the leader's rows draw it.
     expect(giveBasketsOf(TEAM, 'w-1').find((basket) => basket.code === 'B-0418')?.first).toBe(true)
-    // the chip of what a person holds wears the colour of that basket's department; a free person none.
-    expect(holdsToneOf(TEAM, 'w-1', 'en')).toBe(deptOf(rows.find((row) => row.bundleId === 'bnd-B-0402')!.step.department, 'en')?.tone ?? 'slate')
-    expect(holdsToneOf(TEAM, 'w-2', 'en')).toBe('slate')
+    // S5 N25: a basket given to the person today is theirs already: not offered again.
+    const given = { ...TEAM, people: [{ key: 'w-2', name: 'Bilal Demo', holds: null, given: ['B-0418'] }] }
+    expect(giveBasketsOf(given, 'w-2').map((basket) => basket.code)).not.toContain('B-0418')
+    // S5 N25: a whole order — the orders with a basket this person does not have, and how many.
+    expect(giveOrdersOf(TEAM, 'w-1').map((order) => [order.salesOrderId, order.baskets])).toEqual([['so-2', 1], ['so-1', rows.length - 1]])
     expect(holderOf(TEAM, 'bnd-B-0402')?.key).toBe('w-1')
     expect(holderOf(TEAM, 'bnd-B-0431')).toBeNull()
   })
 })
 
 const draw = (model: LeaderHomeViewModel, locale: (typeof LOCALES)[number]) =>
-  renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['floor', 'floor-basket', 'floor-board', 'floor-lineview']) }, createElement(LeaderHomeView, { model, onAction: () => undefined })))
+  renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['floor', 'floor-basket', 'floor-board', 'floor-lineview', 'hand-acts']) }, createElement(LeaderHomeView, { model, onAction: () => undefined })))
 
 const holders = holdersOf(TEAM)
 const model = (extra: Partial<LeaderHomeViewModel> = {}): LeaderHomeViewModel => ({
@@ -118,7 +122,7 @@ const model = (extra: Partial<LeaderHomeViewModel> = {}): LeaderHomeViewModel =>
   groups: groupsOf(TEAM, null).map((group) => ({ group, late: groupLate(group), rows: group.rows.map((row) => rowLookOf(row, 'en', holders.get(row.bundleId) ?? null)) })),
   total: teamBasketsOf(TEAM),
   readAt: 0,
-  people: givePeopleOf(TEAM, '', (n) => `Person ${n}`).map(({ key, label, holds }) => ({ key, label, holds: holds ? { code: holds, tone: 'pink' as const } : null })),
+  people: handPeopleOf(TEAM, null),
   load: loadOf(TEAM),
   asks: asksOf(TEAM),
   chain: null,
@@ -129,13 +133,15 @@ const model = (extra: Partial<LeaderHomeViewModel> = {}): LeaderHomeViewModel =>
 
 describe('the leader\'s home at 390 px (owb-fl-lm3a: the prototype\'s look)', () => {
   for (const locale of LOCALES) {
-    it(`Baskets in ${locale}: the parts as a track with the open one selected, four numbers in ONE row, the orders with Change all, the step of each basket a button; no key left`, () => {
+    it(`Baskets in ${locale}: the parts as a track with the open one selected, five numbers in ONE row, the orders with Change all and Give the order, the step of each basket a button; no key left`, () => {
       const html = draw(model(), locale)
       expect(html.match(/(?:^|[\s>"])(?:leader|give|steps|route|homePage|state|flag)\.[a-zA-Z]+/)?.[0] ?? null).toBeNull()
       expect(html.match(/role="tab"/g)?.length).toBe(2)
       expect(html).toMatch(/role="tab" aria-selected="true"/)
-      expect(html.match(/fw-ld-num"/g)?.length).toBe(4)
-      expect(html).toContain(CATALOGUE[locale]['floor-basket']!['leader.changeAll']!)
+      expect(html.match(/fw-ld-num"/g)?.length).toBe(5)
+      // S5 N27: on every order, also one with a single basket; the number is every basket the act changes.
+      for (const count of [1, rows.length]) expect(html).toContain(CATALOGUE[locale]['floor-basket']!['leader.changeAll']!.replace('{count}', String(count)))
+      expect(html.split(CATALOGUE[locale]['floor-basket']!['leader.giveOrder']!.replace(/'/g, '&#x27;')).length - 1).toBe(2)
       expect(html.match(/fw-ld-row-step/g)?.length).toBe(5)
       // no scan box and no pin on a row (Scan is in the bottom bar; Do this first is on the basket's page)
       expect(html).not.toContain('nds-floor-scan')
@@ -164,7 +170,9 @@ describe('the leader\'s home at 390 px (owb-fl-lm3a: the prototype\'s look)', ()
     expect(html).toContain('Who has what')
     expect(html).toContain('Free')
     expect(html).toContain('Needle 3 is slow.')
-    expect(html).toContain('Ada Demo')
+    // S5 N25: the short name, the basket worked on as a chip; the row says it in words to a screen reader.
+    expect(html).toContain('<bdi class="fw-ld-who-name">Ada</bdi>')
+    expect(html).toMatch(/aria-label="Ada · [^"]*B-0402/)
     expect(html).toContain('Handover note')
     for (const old of ['Clock in', 'My day', 'Report an incident', 'Line view']) expect(html).not.toContain(old)
   })
@@ -250,11 +258,11 @@ describe('the words', () => {
     const keys = new Set<string>()
     for (const file of [...sources(DIR), ...sources(join(DIR, '../basket'))]) for (const key of basketKeysOf(readFileSync(file, 'utf8'))) keys.add(key)
     const built = [
-      ...['working', 'waiting', 'late', 'problem'].flatMap((filter) => [`leader.number.${filter}`, `leader.filter.${filter}`]),
+      ...['working', 'given', 'waiting', 'late', 'problem'].flatMap((filter) => [`leader.number.${filter}`, `leader.filter.${filter}`]),
       ...['REDO', 'MISTAKE', 'OTHER'].map((why) => `steps.why.${why}`),
       ...['NOT_NEEDED', 'REDO', 'CUSTOMER', 'OTHER'].map((why) => `route.why.${why}`),
       ...['MATERIAL', 'MACHINE', 'PEOPLE', 'REDO'].map((reason) => `late.reason.${reason}`),
-      ...['moved', 'failed'].map((said) => `undo.${said}`),
+      ...['moved', 'failed', 'kept', 'waiting', 'doneLate', 'lateFor'].map((said) => `undo.${said}`),
       'steps.leaderBack',
       'steps.packFirst',
       'leader.firstOn',

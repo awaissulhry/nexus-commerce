@@ -122,8 +122,8 @@ async function noTeamCount(client: FactoryClient, context: OfficeContext, siteId
   if (sites.size === 0) return siteId ? null : 0
   const siteIds = [...sites.keys()]
   const waiting = await client.salesOrder.findMany({
-    where: { companyId: { in: [...new Set(sites.values())] }, status: { in: [...NO_TEAM_STATUSES] }, lines: { some: { siteId: { in: siteIds } } }, orderTeams: { none: { endedAt: null } } },
-    select: { id: true, companyId: true, partyId: true, lines: { where: { siteId: { in: siteIds } }, select: { siteId: true } } },
+    where: { companyId: { in: [...new Set(sites.values())] }, status: { in: [...NO_TEAM_STATUSES] }, lines: { some: { siteId: { in: siteIds }, takenOut: false } }, orderTeams: { none: { endedAt: null } } },
+    select: { id: true, companyId: true, partyId: true, lines: { where: { siteId: { in: siteIds }, takenOut: false }, select: { siteId: true } } },
   })
   // The board's reach, per site: its company, the site and the order's customer (a customer-limited role counts its own).
   return waiting.filter((order) =>
@@ -163,6 +163,7 @@ async function readyToShipCount(client: FactoryClient, context: OfficeContext): 
       JOIN "WorkOrder" w ON w.id = c."workOrderId"
      WHERE o.status::text NOT IN ('CANCELLED', 'CLOSED')
        AND w.kind::text <> 'REPAIR'
+        AND NOT l."takenOut"
        AND c."partyId" IS NOT NULL
        AND (${scope.companies === null}::boolean OR w."companyId" = ANY(${scope.companies ?? []}::uuid[]))
        AND (${scope.sites === null}::boolean OR c."siteId" = ANY(${scope.sites ?? []}::uuid[]))

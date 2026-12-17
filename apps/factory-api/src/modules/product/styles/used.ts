@@ -32,7 +32,7 @@ export const USED_SHOWN = 6
 
 export const USED_ORDER: Prisma.SalesOrderWhereInput = { status: { not: 'CANCELLED' } }
 export const USED_REQUEST: Prisma.PortalOrderRequestWhereInput = { status: { in: [DRAFT_REQUEST.status, LISTED_REQUEST.status] } }
-const GOODS = { kind: { not: 'FEE' } } as const satisfies Prisma.SalesOrderLineWhereInput
+const GOODS = { kind: { not: 'FEE' }, takenOut: false } as const satisfies Prisma.SalesOrderLineWhereInput
 const LIVE = { removedAt: null } as const
 
 const orderLinesWhere = (reach: UsedReach, styles: Prisma.StringFilter | string): Prisma.SalesOrderLineWhereInput => ({ styleId: styles, ...GOODS, order: { is: { AND: [reach.orders, USED_ORDER] } } })

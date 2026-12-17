@@ -217,7 +217,7 @@ export function sheetOrderOf(order: OrderRow, ctx: SheetOrdersContext): OrdersSh
       id: line.id,
       seq: line.seq,
       kind: line.model.kind === 'OWN' || line.model.kind === 'RANGE' ? 'CATALOGUE' : 'DESCRIBED',
-      product: null,
+      product: line.product ?? null, // session 2 PR 2 (N13): a line that names a product shows it, never "Other"
       text: line.model.words,
       material: line.material,
       sizes: line.sizes,

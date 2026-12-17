@@ -16,6 +16,7 @@ import { freightSchema, oneShipment, shipmentOrdersSchema, shipmentSchema, statu
 import { businessDate as businessDateSchema } from '@nexus/factory-domain/core/contracts'
 import { AT_RISK_MINUTES_RANGE, QUEUE_RISKS } from '@nexus/factory-domain/shipping/queue/risk'
 import { queueCutOffSchema } from '../queue/contract'
+import { lineShipToView } from '../../sales/portal-ordering/grid-schemas' // s2-lines-tabs (D8)
 
 /**
  * The office's shipments (LOG-001, LOG-002, LOG-039; A2 SCR-066, SCR-067): what is released and not yet shipped, the
@@ -87,6 +88,8 @@ export const readyContract = defineContract({
               siteId: id(),
               salesOrderLineId: id(),
               lineSeq: z.number().int(),
+              /** s2-lines-tabs (D8): its line's own delivery address ("line 2 → Rider 7 Milano"); null: as the order. No split is made by it. */
+              lineShipTo: lineShipToView.nullable().optional(),
               styleCode: z.string(),
               styleName: z.string(),
               colourwayCode: z.string(),
@@ -363,6 +366,11 @@ export const orderBackorderContract = defineContract({
           colourwayName: z.string(),
           closedShort: z.boolean(),
           closeShortReason: z.string().nullable(),
+          /**
+           * s2-lines-tabs (D8): the line's own delivery address, when it does not go where the order goes ("line 2 → Rider 7 Milano"); null: as
+           * the order. Said only: no shipment is split by it (Split does that by hand).
+           */
+          shipTo: lineShipToView.nullable().optional(),
           sizes: z.array(sizeBackorder),
           totals: notMoney(backorderTotals),
         }),

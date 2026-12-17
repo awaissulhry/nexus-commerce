@@ -320,11 +320,6 @@
   width: 1em;
   height: 1em;
 }
-.fw-bb-person[aria-pressed='true'] {
-  border-color: var(--nds-primary);
-  background: var(--nds-primary-soft);
-  color: var(--nds-primary);
-}
 
 /* the basket's card as it is printed (P/ui.js basketCardPrint) */
 .fw-bb-cardprev {

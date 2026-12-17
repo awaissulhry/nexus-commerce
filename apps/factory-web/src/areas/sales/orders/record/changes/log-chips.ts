@@ -11,6 +11,12 @@ export type LogChip = (typeof LOG_CHIPS)[number]
 
 const CHIP_OF: Readonly<Partial<Record<OrderLogAction, Exclude<LogChip, 'all'>>>> = Object.freeze({
   CHANGE_ACCEPTED: 'asks',
+  // s2-lines-tabs: the new lines the customer asks for after Confirm.
+  LINE_ASKED: 'asks',
+  LINE_ASK_CHANGED: 'asks',
+  LINE_ASK_WITHDRAWN: 'asks',
+  LINE_ASK_CONFIRMED: 'asks',
+  LINE_ASK_REFUSED: 'asks',
   DRAFT_CHANGED: 'lines',
   LINES_ADDED: 'lines',
   LINE_CHANGED: 'lines',

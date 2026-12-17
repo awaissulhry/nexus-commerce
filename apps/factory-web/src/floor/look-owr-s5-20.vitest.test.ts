@@ -188,11 +188,11 @@ describe('step 6 — the tablet (834): the tab row stays ONE row; "Change all" a
     expect(phone).toContain('@container nds-floor-frame (max-width: 899.98px) {\n  .fw-ftabs {\n    gap: var(--nds-space-6);\n  }\n  .fw-ftabs .fw-ftab {\n    gap: var(--nds-space-8);\n    padding: 0 var(--nds-space-12);')
   })
 
-  it('a tablet or a PC (P q-floor.css:28 V3-29): the head one height, the name its room, "Change all" grows to the full width under it', () => {
-    expect(leader).toContain('@container nds-floor-frame (min-width: 720px) {\n  .fw-ld-group-head {\n    min-height: 56px;\n  }\n  .fw-ld-group-name {\n    flex: 1 1 250px;\n  }\n  .fw-ld-group-all.nds-floor-btn {\n    flex: 1 1 auto;\n  }\n}')
-    // the phone keeps its own full-width rule
-    expect(leader).toContain('@container nds-floor-frame (max-width: 719.98px) {\n  .fw-ld-group-all.nds-floor-btn {\n    flex: 1 0 100%;')
-    expect(src('./leader/view/LeaderHomeView.tsx')).toContain('<FloorButton size="md" variant="secondary" className="fw-ld-group-all" icon={<Route />}')
+  it('a tablet or a PC (P q-floor.css:28 V3-29): the head one height, the name its room; S5 N27: Change all and Give the order… are two equal buttons under it', () => {
+    expect(leader).toContain('@container nds-floor-frame (min-width: 720px) {\n  .fw-ld-group-head {\n    min-height: 56px;\n  }\n  .fw-ld-group-name {\n    flex: 1 1 250px;\n  }\n}')
+    // S5 N27 (pin moved; the Owner's picture floor-baskets `.gacts`): the two buttons take the whole row under the head on every width
+    expect(leader).toContain('.fw-ld-group-acts {\n  display: grid;\n  flex: 1 0 100%;\n  grid-template-columns: repeat(2, minmax(0, 1fr));')
+    expect(src('./leader/view/LeaderHomeView.tsx').match(/<FloorButton size="md" variant="secondary" className="fw-ld-group-all"/g)).toHaveLength(2)
   })
 })
 

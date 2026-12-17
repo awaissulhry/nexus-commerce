@@ -81,8 +81,11 @@ const sumOrNull = (values: readonly (number | null)[]): number | null => (values
 function askedRowsOf(cells: readonly AskedCell[], lines: readonly LineRecord[]): { lineId: string; size: string | null; asked: number | null }[] {
   if (cells.length === 0) return lines.filter((line) => (GOODS as readonly string[]).includes(line.kind)).map((line) => ({ lineId: line.id, size: null, asked: null }))
   const seen = new Set<string>()
+  // s2-lines-tabs: a line asked by its sizes is read by them; a row of the line as a whole (its note, material, address) adds none.
+  const sized = new Set(cells.filter((cell) => cell.size !== null).map((cell) => cell.orderLineId))
   const out: { lineId: string; size: string | null; asked: number | null }[] = []
   for (const cell of cells) {
+    if (cell.size === null && sized.has(cell.orderLineId)) continue
     const key = `${cell.orderLineId}|${cell.size ?? ''}`
     if (seen.has(key)) continue
     seen.add(key)
@@ -303,7 +306,7 @@ export async function planOf(db: Reader, context: OfficeContext, row: OfficeRequ
 async function floorOf(db: FactoryClient, context: OfficeContext, order: OrderRow, cells: readonly AskedCell[], now: Date) {
   const lines = await readLines(db, order.id)
   const asked = askedRowsOf(cells, lines)
-  const progress = await officeProgressFor(db, context.tenantId, order.id, lines, now)
+  const progress = await officeProgressFor(db, context.tenantId, order.id, lines.filter((line) => !line.takenOut), now) // s2-lines-tabs (R6): the same kept counts
   const own = progress.cells.cells
   const workOrders = new Map((own.length > 0 ? await db.workOrder.findMany({ where: { id: { in: unique(own.map((cell) => cell.workOrderId)) } }, select: { id: true, status: true } }) : []).map((entry) => [entry.id, entry.status as string]))
   const ofRow = (entry: { lineId: string; size: string | null }) => own.filter((cell) => cell.lineId === entry.lineId && (entry.size === null || cell.size === entry.size))

@@ -20,8 +20,10 @@ import type { LinePick } from '../configurator/rules'
  *             made-to-measure line and a line closed short stay as they are (reopen it first)
  *   limits    B-OP-014 (order page plan N1): a line left out that work orders make is CLOSED SHORT in the same command, never
  *             deleted (their cells point at it): what is left of it will not be made or shipped, its gap goes to the work orders
- *             as a close of lines' does (cut pieces need their outcome); the diff names it REMOVED with `closedShort`, its money
- *             kept on the line as a close keeps it (a closed line is not billed). B-SA-042 (sales page plan P6', R1; a business-rule
+ *             as a close of lines' does (cut pieces need their outcome); the diff names it REMOVED with `closedShort`. R6: EVERY
+ *             line left out is taken out like that (SalesOrderLine.takenOut), never deleted, and counts in no total of the order —
+ *             its net and VAT go to 0 and the order's total goes down, as the deleted line's did. (A line closed by "Close line"
+ *             keeps its money: that is no change of the order.) B-SA-042 (sales page plan P6', R1; a business-rule
  *             change named for the Owner): a size MAY drop under what work orders make — the gap becomes a WorkOrderChange
  *             proposed in the same command (factory-domain order-apply), the work order never goes below what is cut, and
  *             pieces cut beyond the new figure are extra pieces with a named outcome; a made-to-measure unit is cancel only
@@ -341,33 +343,23 @@ export function amendmentProblems(check: AmendmentCheck): Issue[] {
   })
   for (const line of check.current) {
     if (named.has(line.id)) continue
-    // B-OP-014 (order page plan N1): a line in work orders left out is closed short in the same command (`leftOutOf`), never refused.
+    // B-OP-014, R6: a line left out is closed in the same command (`leftOutOf`), never refused and never deleted.
     if (line.closedShort) issues.push({ path: 'body/lines', message: `Line ${line.seq} is closed short: reopen it before removing it.` })
     if (line.kind === 'MADE_TO_MEASURE') issues.push({ path: 'body/lines', message: `Line ${line.seq} is a made-to-measure unit: it does not change through an amendment.` })
   }
   return issues
 }
 
-// ── B-OP-014 (order page plan N1; 13-backend §1.4): a line work orders make may be left out of an amendment ──
 /**
- * What happens to each line the amendment leaves out (the order's lines not named): CLOSE — work orders make it (pieces in its
- * cells, or `madeByWorkOrders`: any cell that points at it, a cancelled work order's too), so it is closed short in the same
- * command and never deleted; REMOVE — nothing of production refers to it (the API still checks every other reference). Lines
- * closed short already and made-to-measure units are never left out (amendmentProblems says so).
+ * R6, "nothing is ever deleted" (owner round 2026-12-17, plan §10; B-OP-014 before it): the order's lines an amendment leaves out (not
+ * named) are TAKEN OUT — closed in the same command, every one of them, whether work orders make them or nothing refers to them — and
+ * come back with "Put it back" (Reopen lines). No change of an order deletes a line. Lines closed already and made-to-measure units are
+ * never left out (amendmentProblems says so).
  */
-export function leftOutOf(check: Pick<AmendmentCheck, 'lines' | 'current'>, madeByWorkOrders: ReadonlySet<string> = new Set()): { readonly remove: string[]; readonly close: string[] } {
+export function leftOutOf(check: Pick<AmendmentCheck, 'lines' | 'current'>): string[] {
   const named = new Set(check.lines.flatMap((line) => (line.id ? [line.id] : [])))
-  const remove: string[] = []
-  const close: string[] = []
-  for (const line of check.current) {
-    if (named.has(line.id)) continue
-    const made = [...line.inWorkOrders.values()].reduce((total, value) => total + value, 0)
-    if (made > 0 || madeByWorkOrders.has(line.id)) close.push(line.id)
-    else remove.push(line.id)
-  }
-  return { remove, close }
+  return check.current.filter((line) => !named.has(line.id)).map((line) => line.id)
 }
-// ── end B-OP-014 ──
 
 // ── B-OL-005 (order lines plan D3; 18 F10): the customer accepts the new order again only when asked ──
 /** The money of a change as the ask reads it: the order's net before and after, and a fee charged on top (minor units). */

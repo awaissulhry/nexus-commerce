@@ -17,11 +17,11 @@ import { isStorageKey } from '@nexus/factory-domain/files/keys'
 import { storeCall } from '../../files/files'
 import { processFiles } from '../../files/service'
 import { basketHome } from '../../../modules/production/baskets/home'
-import { basketWordsFor, orderFactsOf } from '../../../modules/production/baskets/store'
+import { basketScopesOf, basketWordsFor, orderFactsOf } from '../../../modules/production/baskets/store'
 import { systemView } from '../../../modules/production/scans/access'
 import type { Reader } from '../../../modules/production/scans/store'
 import { scanSubjectFor } from '../../../modules/production/settings/subject'
-import { basketMessagesWhere, CHAT_NOT_FOUND, chatMessagesWhere, chatPlaceOf, floorChatCaller, givenTo, isLead, roomMessagesWhere, roomOf, threadOfPlace, type ChatPlace } from './access'
+import { basketMessagesWhere, CHAT_NOT_FOUND, chatMessagesWhere, chatPlaceOf, floorChatCaller, givenTo, isLead, openToday, roomMessagesWhere, roomOf, threadOfPlace, type ChatPlace } from './access'
 // Session 5 (Owner round 2026-12-17, N23): the chats with the brand a worker is in (bridges).
 import { bridgeMessagesWhere, floorBridgesOf, type FloorBridge } from './access'
 // Session 5 N24: the team rooms a worker is in.
@@ -514,7 +514,10 @@ interface BasketRowFacts {
 
 const subOf = (basket: Pick<BasketRowFacts, 'customerCode' | 'label'>): string | null => [basket.customerCode, basket.label].filter((part): part is string => Boolean(part)).join(' · ') || null
 
-/** The open baskets of the site with talk that this device may list: the team leader all, a worker only the ones given to them. */
+/**
+ * The open baskets of the site with talk that this device may list: the team leader all, a worker only the ones given to them — of a
+ * restricted order only the ones given to them today (S5 N25: the list names no chat that does not open).
+ */
 async function talkBaskets(caller: CommandCaller, context: FloorContext, skip: ReadonlySet<string>): Promise<BasketRowFacts[]> {
   const system = systemView(caller)
   const talked = await system.withClient(async (db: Reader) =>
@@ -533,8 +536,14 @@ async function talkBaskets(caller: CommandCaller, context: FloorContext, skip: R
     db.bundle.findMany({ where: { id: { in: talked }, siteId: context.siteId, status: 'ACTIVE', workOrder: { is: { status: { in: [...OPEN_WORK_ORDERS] } } } }, select: { id: true, code: true, workOrderId: true, workOrderSizeId: true, quantity: true, part: true } }),
   )
   const given = isLead(context) ? null : await caller.withClient((db: Reader) => givenTo(db, context.actorId, bundles.map((bundle) => bundle.id)))
+  const theirs = bundles.filter((bundle) => given === null || given.has(bundle.id))
+  const closed = new Set<string>()
+  if (given !== null) {
+    const scopes = await system.withClient((db: Reader) => basketScopesOf(db, theirs))
+    for (const bundle of theirs) if (scopes.get(bundle.id)?.restricted && !(await openToday(caller, context, bundle))) closed.add(bundle.id)
+  }
   const order = new Map(talked.map((id, at) => [id, at]))
-  const listed = bundles.filter((bundle) => given === null || given.has(bundle.id)).sort((a, b) => order.get(a.id)! - order.get(b.id)!).slice(0, FLOOR_CHAT_LIMITS.baskets)
+  const listed = theirs.filter((bundle) => !closed.has(bundle.id)).sort((a, b) => order.get(a.id)! - order.get(b.id)!).slice(0, FLOOR_CHAT_LIMITS.baskets)
   if (listed.length === 0) return []
   const facts = new Map<string, Awaited<ReturnType<typeof orderFactsOf>>>()
   for (const bundle of listed) facts.set(bundle.id, await system.withClient((db: Reader) => orderFactsOf(db, { workOrderId: bundle.workOrderId, workOrderSizeId: bundle.workOrderSizeId, siteId: context.siteId })))

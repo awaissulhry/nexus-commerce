@@ -1,0 +1,72 @@
+{
+  "head": {
+    "title": "Who had what",
+    "line": "Every give, take back, start, finish and move, per basket and per order."
+  },
+  "whoHadIt": "Who had it",
+  "noAccess": {
+    "title": "You may not see who had what",
+    "body": "Ask an administrator for the right {right}."
+  },
+  "list": {
+    "table": "Who had what",
+    "count_one": "{count} row · newest first",
+    "count_other": "{count} rows · newest first",
+    "countMore": "{count} rows · newest first, there are more",
+    "search": "Search an order, a basket, a person…",
+    "since": "The history has no acts from before this page.",
+    "more": "Show 50 more",
+    "cut": "Too many orders or people match. Only the newest are shown. Type more to find the rest.",
+    "failed": "The history could not be read",
+    "retry": "Try again",
+    "empty": {
+      "title": "Nothing here yet",
+      "body": "Every give, take back, start, finish and move will stand here."
+    },
+    "noMatch": {
+      "title": "No row matches your search",
+      "body": "Type less of the number or the name, or clear the search.",
+      "clear": "Clear the search"
+    },
+    "all": "all"
+  },
+  "col": {
+    "when": "When",
+    "what": "What",
+    "basket": "Basket",
+    "order": "Order",
+    "customer": "Customer",
+    "department": "Department",
+    "team": "Team",
+    "to": "To",
+    "from": "From",
+    "by": "By",
+    "note": "Note"
+  },
+  "on": {
+    "HANDHELD": "phone",
+    "TABLET": "tablet",
+    "PC": "computer"
+  },
+  "note": {
+    "given": "Given {from} → {to}",
+    "held": "Held {time}",
+    "moved": "{from} → {to}",
+    "startUndone": "Started for them by mistake: undone right after.",
+    "doneUndone": "Done for them by mistake: undone right after.",
+    "min": "{m} min",
+    "hours": "{h} h {m} min",
+    "days_one": "{count} day",
+    "days_other": "{count} days"
+  },
+  "card": {
+    "to": "To",
+    "from": "From",
+    "by": "by {name}"
+  },
+  "hidden": {
+    "site": "{site}:",
+    "unknown": "One of the sites:",
+    "body": "names of workers are hidden at this site (People › Settings › legal switches). Rows show the team and the department only."
+  }
+}

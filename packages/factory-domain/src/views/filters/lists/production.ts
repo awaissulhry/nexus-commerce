@@ -3,6 +3,7 @@ import { CUSTOMER_URGENCY_STATES } from '../../../production-brand/urgency-state
 import { BUNDLE_PLACES } from '../../../production/bundles/where'
 import { CALL_KINDS, CALL_STATUSES } from '../../../production/calls/rules'
 import { CUT_ORDER_KINDS } from '../../../production/cutorders/rules'
+import { BASKET_TRACK_ACTS } from '../../../production/history/track'
 import { EDIT_KINDS, INBOX_KINDS, LINE_DAY_STATES } from '../../../production/labour/rules'
 import { REPLACEMENT_STATUSES } from '../../../production/scrap/rules'
 import { WORK_ORDER_STATUSES } from '../../../production/work-orders/machine'
@@ -10,7 +11,8 @@ import { DEADLINE, listFilters, PAST } from '../spec'
 
 /**
  * N33 — the filter bars of Production. A department, a team's line and a place are places in the factory, never a person: no list
- * of hours, pay or speed filters by person (Owner rule W1), and a work order's supervisor is only ever "Mine" (its tile).
+ * of hours, pay or speed filters by person (Owner rule W1), and a work order's supervisor is only ever "Mine" (its tile). Who had
+ * what (S5 N26, the last one here) is a list of hand acts: it alone filters by a person, where the site names its workers.
  */
 
 export const WORK_ORDER_FILTERS = listFilters({
@@ -149,5 +151,24 @@ export const LINE_DAY_FILTERS = listFilters({
     { key: 'state', kind: 'choice', values: LINE_DAY_STATES },
     { key: 'line', kind: 'choice' },
     { key: 'date', kind: 'day', words: PAST },
+  ],
+})
+
+/**
+ * Who had what (S5 N26, the Owner's yes of 2026-12-17): the one list of Production with a PERSON. It lists hand acts (given, taken back,
+ * started for …), never a figure per person, and only a person whose site names its workers is a choice (the API's history/filters; a
+ * term naming another one is refused in words). `date`: the day the act happened. `basket`: "History of this basket" links here.
+ */
+export const HISTORY_FILTERS = listFilters({
+  list: 'production.history',
+  fields: [
+    { key: 'customer', kind: 'choice' },
+    { key: 'order', kind: 'choice' },
+    { key: 'department', kind: 'choice' },
+    { key: 'team', kind: 'choice' },
+    { key: 'person', kind: 'choice' },
+    { key: 'act', kind: 'choice', values: BASKET_TRACK_ACTS },
+    { key: 'date', kind: 'day', words: PAST },
+    { key: 'basket', kind: 'choice' },
   ],
 })

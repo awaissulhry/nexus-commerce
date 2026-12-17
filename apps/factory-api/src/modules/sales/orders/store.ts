@@ -131,6 +131,11 @@ export const LINE_COLUMNS = {
   closeShortReason: true,
   // B-W2b-16: the CANCEL reason code of the close (kept as text; cleared on reopen).
   closedShortReasonCode: true,
+  // s2-lines-tabs: the customer's words on the line.
+  customerNote: true,
+  materialText: true,
+  sizeText: true,
+  takenOut: true, // s2-lines-tabs (R6): taken out by a change of the order: in no total
   version: true,
 } as const satisfies Prisma.SalesOrderLineSelect
 export type LineRow = Prisma.SalesOrderLineGetPayload<{ select: typeof LINE_COLUMNS }>
@@ -270,6 +275,7 @@ export async function readOrderFacts(db: Reader, order: Pick<OrderRow, 'id'>, /*
     closedShort: new Set(lines.filter((line) => line.closedShortQuantity !== null).map((line) => line.id)),
     // B-W2b-330 (SAL-181): a fee is never made or shipped: it never holds the order back.
     fees: new Set(feeIds),
+    takenOut: new Set(lines.filter((line) => line.takenOut).map((line) => line.id)), // s2-lines-tabs (R6)
   })
   return { lines, progress, workOrders, shipments, invoices }
 }

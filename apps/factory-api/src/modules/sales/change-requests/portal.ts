@@ -59,6 +59,10 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { shortLinesOf } from '../orders/close-lines'
 // B-PR-46a: a batch's refusal of one order, in the customer's languages.
 import type { Words } from '@nexus/factory-domain/portal/tasks/kinds'
+// s2-lines-tabs (session 2 PR 3, plan item 8): what a change asks of a line as a whole; a change added to one that waits.
+import { ADDED_WORDS, changeOfCells, lineFieldAsksOf, type LineFieldAsk, type LineFieldsNow } from '@nexus/factory-domain/sales/change-requests/line-fields'
+import { askedChange, type ChangeAsk } from '@nexus/factory-domain/sales/change-requests/rules'
+import { lineShipToOf, type LineShipTo } from '@nexus/factory-domain/sales/portal-ordering/grid'
 import { readOrder as readOfficeOrder, readOrderFacts } from '../orders/store'
 import { earliestAskOf, earliestOf, freezeOf, impactAskOf, impactFrom, impactLinesOf, readImpactFacts } from './impact'
 import { feeView, impactOut } from './store'
@@ -84,6 +88,7 @@ import {
   readCells,
   readCuts,
   readCutoffs,
+  readLineFields, // s2-lines-tabs
   readShipTos,
   reasonWordsOf,
   REQUEST_COLUMNS,
@@ -154,6 +159,10 @@ interface AskFacts {
   readonly production: ProductionFacts
   /** B-PR-27a: per line, the other colourways of its style a change may ask it in (with the sizes each is made in). */
   readonly colourways: ReadonlyMap<string, readonly OtherColourway[]>
+  /** s2-lines-tabs: what each line says now of its note, material and own address. */
+  readonly lineFields: ReadonlyMap<string, LineFieldsNow>
+  /** s2-lines-tabs (review 8): the change that waits for our answer, as it was asked: one asked now is added to it. null: none. */
+  readonly waitingChange: { readonly id: string; readonly ask: ChangeAsk } | null
 }
 
 /** B-PR-25: the facts of the production asks of one order (factory-domain sales/change-requests/rules AskFacts). */
@@ -187,7 +196,10 @@ async function askFacts(request: FastifyRequest, reader: PortalReader, orderId: 
   const lines = await request.withClient((client) => readLines(client, [order.id]))
   // B-PR-23: the change or cancel that waits (OPEN, or COUNTERED for the customer's answer); a production ask never holds them.
   // B-SA-046: a design change waits on its own (one per order), never holding a change or a cancel.
-  const open = await request.withClient((client) => client.orderChangeRequest.findFirst({ where: { orderId: order.id, kind: { in: [...CHANGE_OR_CANCEL] }, status: { in: [...WAITING_REQUEST_STATUSES] } }, select: { id: true, createdAt: true }, orderBy: { createdAt: 'desc' } }))
+  const open = await request.withClient((client) => client.orderChangeRequest.findFirst({ where: { orderId: order.id, kind: { in: [...CHANGE_OR_CANCEL] }, status: { in: [...WAITING_REQUEST_STATUSES] } }, select: { id: true, createdAt: true, /* s2-lines-tabs */ kind: true, status: true, requestedDate: true, shipToAddressId: true, reason: true }, orderBy: { createdAt: 'desc' } }))
+  // s2-lines-tabs (review 8): a change that waits (not one we countered: it is answered first) takes another one in.
+  const waitingChange = open && open.kind === 'CHANGE' && open.status === 'OPEN' ? { id: open.id, ask: changeOfCells((await request.withClient((client) => readCells(client, [open.id]))).get(open.id) ?? [], { requestedDate: dayOrNull(open.requestedDate), shipToAddressId: open.shipToAddressId, note: open.reason }) } : null
+  const lineFields = await request.withClient((client) => readLineFields(client, lines.map((line) => line.id)))
   const addresses = await request.withClient((client) => readShipTos(client, order.partyId))
   // B-PR-25: the production asks' own facts in the customer's scope: the one of each kind that waits, an accepted pause, the
   // order's urgency and stage (BrandOrderProduction's partner columns), whether it ships complete.
@@ -209,13 +221,14 @@ async function askFacts(request: FastifyRequest, reader: PortalReader, orderId: 
     limits: await client.portalSettings.findUnique({ where: { id: order.partyId }, select: { partyId: true, productionUrgencyOn: true, productionAskKinds: true } }),
     work: await readWork(client, order.partyId, lines, { words: false }),
     // B-PR-27a: the other colourways of each line's style (the catalogue is the tenant's).
-    colourways: await readOtherColourways(client, lines),
+    colourways: await readOtherColourways(client, order.partyId, lines),
   }))
   const rule: RuleOrder = {
     status: order.status,
     promiseDate: dayOrNull(order.promiseDate),
     lines: ruleLinesOf(lines, tenant.cuts).map((line) => (tenant.shippedInFull.has(line.id) ? { ...line, shippedInFull: true } : line)),
     openRequestDay: open ? businessDate(open.createdAt) : null,
+    openTakesChange: waitingChange !== null, // s2-lines-tabs
   }
   // B-PR-25
   const waiting = new Map<string, { id: string; day: BusinessDate }>()
@@ -229,7 +242,7 @@ async function askFacts(request: FastifyRequest, reader: PortalReader, orderId: 
     urgency: own.production ? { urgency: own.production.urgency as BrandUrgency, locked: own.production.urgencyLocked, lockReason: own.production.urgencyLockReason } : null,
     shipComplete: own.shipping?.shipComplete ?? false,
   }
-  return { order, lines, rule, cutoffs: tenant.settings.cutoffs, cancelFeePct: tenant.settings.cancelFeePct, catalogue: tenant.catalogue, reasons: tenant.reasons, addresses, openRequestId: open?.id ?? null, today: businessDate(now), production, colourways: tenant.colourways }
+  return { order, lines, rule, cutoffs: tenant.settings.cutoffs, cancelFeePct: tenant.settings.cancelFeePct, catalogue: tenant.catalogue, reasons: tenant.reasons, addresses, openRequestId: open?.id ?? null, today: businessDate(now), production, colourways: tenant.colourways, /* s2-lines-tabs */ lineFields, waitingChange }
 }
 
 /** B-PR-25: a production kind's facts as the domain's rules read them. */
@@ -300,6 +313,10 @@ export async function portalRules(app: FastifyInstance, request: FastifyRequest,
         sizes,
         change: verdict.change,
         cancel: verdict.cancel,
+        // s2-lines-tabs
+        note: verdict.note,
+        material: verdict.material,
+        address: verdict.address,
         cancelFee: asMoney('price', fees.get(line.id) ?? 0),
         frozen: line.sizes.map((size) => ({ size: size.size, freeze: freezeOf(freeze.rules, 'SIZE_QUANTITY', sizeStage(size.size)) })),
         split: askLineVerdict('SPLIT_SHIPMENT', ruleLine, verdictFactsOf(facts, 'SPLIT_SHIPMENT')),
@@ -315,6 +332,7 @@ export async function portalRules(app: FastifyInstance, request: FastifyRequest,
     addresses: facts.addresses.map((row) => ({ id: row.id, label: addressLabel(row) })),
     noWithdrawal: facts.order.noWithdrawal ? NO_WITHDRAWAL_WORDS : null,
     openRequestId: facts.openRequestId,
+    addsTo: facts.waitingChange ? { requestId: facts.waitingChange.id, words: ADDED_WORDS } : null, // s2-lines-tabs
     // B-PR-25: the production asks the customer's limits open (a closed one is listed, not open: the screen does not draw it).
     asks: PRODUCTION_REQUEST_KINDS.map((kind) => ({ kind, words: ORDER_REQUEST_KIND_WORDS[kind], open: isAskOpen(kind, facts.production.limits), verdict: askVerdict(kind, verdictFactsOf(facts, kind)), waitingRequestId: facts.production.waiting.get(kind)?.id ?? null })),
     // B-SA-046: the design change (open while the customer's ask-kinds switch lists it).
@@ -322,6 +340,15 @@ export async function portalRules(app: FastifyInstance, request: FastifyRequest,
     frozen: { deliveryDate: freezeOf(freeze.rules, 'DELIVERY_DATE', freeze.stages.order.stage), shipTo: freezeOf(freeze.rules, 'SHIP_TO', freeze.stages.order.stage) },
     live: { events: [...LIVE_EVENTS] },
   }
+}
+
+/** s2-lines-tabs: one line's note (null: none any more), material and address (null: as the order); an absent key is not asked. */
+export interface LineFieldBody {
+  readonly lineId: string
+  readonly note?: string | null | undefined
+  readonly materialText?: string | undefined
+  readonly shipToAddressId?: string | null | undefined
+  readonly shipTo?: Parameters<typeof lineShipToOf>[0] | null | undefined
 }
 
 export interface AskBody {
@@ -337,7 +364,9 @@ export interface AskBody {
   readonly lineId?: string | null | undefined
   readonly sampleKind?: AskSampleKind | null | undefined
   /** B-PR-27a: a change: lines in another colourway of their style. */
-  readonly colourways?: readonly { readonly lineId: string; readonly colourwayId: string }[] | undefined
+  readonly colourways?: readonly { readonly lineId: string; /** s2-lines-tabs: null: its own colour again (a change that waits asks another). */ readonly colourwayId: string | null }[] | undefined
+  /** s2-lines-tabs: a change: what a line should say as a whole (its note, its material, where it goes). */
+  readonly lineFields?: readonly LineFieldBody[] | undefined
   /** B-SA-046: a design change: files of the order or its lines, shared with the customer (uploaded first). */
   readonly fileIds?: readonly string[] | undefined
   /** B-SA-046b: a design change: the pieces not started yet (left out: the default) or also the pieces already made. */
@@ -362,6 +391,8 @@ function shapeProblems(body: AskBody): Issue[] {
   // B-PR-25: a production ask names no lines to cancel and no address (its own fields are its rules': productionAskProblems).
   // B-PR-27a: another colourway only on a change.
   if (body.kind !== 'CHANGE' && (body.colourways ?? []).length > 0) issues.push({ path: 'body/colourways', message: 'Only a change asks another colourway.' })
+  // s2-lines-tabs
+  if (body.kind !== 'CHANGE' && (body.lineFields ?? []).length > 0) issues.push({ path: 'body/lineFields', message: "Only a change asks a line's note, material or address." })
   // B-SA-046: files only on a design change; a design change names lines and its words, nothing else.
   if (body.kind !== DESIGN_KIND && (body.fileIds ?? []).length > 0) issues.push({ path: 'body/fileIds', message: 'Only a design change sends files.' })
   // B-SA-046b: which pieces it is for: only a design change says it.
@@ -404,6 +435,8 @@ interface PreparedAsk {
   readonly fileIds: readonly string[]
   /** B-SA-046b: a design change: which pieces it is for (null on every other kind). */
   readonly appliesTo?: DesignAppliesTo | null
+  /** s2-lines-tabs (review 8): the waiting change this one takes in, and what was asked now alone (their message says only that). */
+  readonly addsTo?: { readonly requestId: string; readonly said: { readonly cells: AskedCell[]; readonly requestedDate: BusinessDate | null; readonly shipToAddressId: string | null; readonly reason: string | null } } | null
 }
 
 /** B-SA-046: a design change's facts as the domain's rules read them. */
@@ -426,16 +459,8 @@ function preparedAsk(body: AskBody, facts: AskFacts): PreparedAsk {
     const columns = productionColumnsOf(ask)
     return { cells: productionCellsOf(ask, facts.rule), requestedDate: columns.requestedDate, shipToAddressId: null, reasonCode: columns.reasonCode, reason: columns.reason, sampleKind: columns.sampleKind, fileIds: [] }
   }
-  const cells = askedCells(body as AskBody & { readonly kind: 'CHANGE' | 'CANCEL' }, facts)
-  return {
-    cells,
-    requestedDate: body.kind === 'CHANGE' ? (body.requestedDate ?? null) : null,
-    shipToAddressId: body.kind === 'CHANGE' ? (body.shipToAddressId ?? null) : null,
-    reasonCode: body.kind === 'CANCEL' ? body.reasonCode! : null,
-    reason: blankToNull(body.note),
-    sampleKind: null,
-    fileIds: [],
-  }
+  if (body.kind === 'CHANGE') return preparedChange(body, facts) // s2-lines-tabs
+  return { cells: cancelledCells(body, facts), requestedDate: null, shipToAddressId: null, reasonCode: body.reasonCode!, reason: blankToNull(body.note), sampleKind: null, fileIds: [] }
 }
 
 /**
@@ -454,18 +479,51 @@ async function impactOfAsk(reader: PortalReader, facts: AskFacts, kind: OrderReq
   })
 }
 
-/** The cells asked, once the cut-off rules let them through (else the refusal in words). */
-function askedCells(body: AskBody & { readonly kind: 'CHANGE' | 'CANCEL' }, facts: AskFacts): AskedCell[] {
-  if (body.kind === 'CHANGE') {
-    // B-PR-27a: and the lines asked in another colourway (checked against the other colourways of their style).
-    const ask = { cells: body.cells ?? [], requestedDate: body.requestedDate ?? null, shipToAddressId: body.shipToAddressId ?? null, note: body.note, colourways: body.colourways ?? [] }
-    const offered = new Map([...facts.catalogue.entries()].map(([lineId, entry]) => [lineId, entry.offered]))
-    const colourways = new Map([...facts.colourways].map(([lineId, entries]) => [lineId, new Map(entries.map((entry) => [entry.id, entry.sizes]))]))
-    const addressOk = ask.shipToAddressId === null ? null : facts.addresses.some((row) => row.id === ask.shipToAddressId)
-    const problems = changeProblems(ask, { order: facts.rule, cutoffs: facts.cutoffs, today: facts.today, requestedDate: dayOrNull(facts.order.requestedDate), offered, addressOk, colourways })
-    if (problems.length > 0) throw refused(problems)
-    return changeCellsOf(ask, facts.rule)
+// ── s2-lines-tabs (session 2 PR 3, plan item 8; review 8) ──
+/** What a line should say as a whole, its address found among their own active delivery addresses (or typed for this line only). */
+function lineFieldAsksIn(body: AskBody, facts: AskFacts): { readonly asks: LineFieldAsk[]; readonly issues: Issue[] } {
+  const issues: Issue[] = []
+  const asks = (body.lineFields ?? []).map((field, index): LineFieldAsk => {
+    const base = { lineId: field.lineId, ...(field.note !== undefined ? { note: field.note } : {}), ...(field.materialText !== undefined ? { materialText: field.materialText } : {}) }
+    if ((field.shipTo ?? null) !== null && (field.shipToAddressId ?? null) !== null) issues.push({ path: `body/lineFields/${index}/shipTo`, message: 'Pick an address or type one, not both.' })
+    if (field.shipToAddressId) {
+      const address = facts.addresses.find((row) => row.id === field.shipToAddressId)
+      if (!address) issues.push({ path: `body/lineFields/${index}/shipToAddressId`, message: 'Choose one of your active delivery addresses.' })
+      return { ...base, ...(address ? { shipTo: { copy: lineShipToOf(address), addressId: address.id } } : {}) }
+    }
+    if (field.shipTo) return { ...base, shipTo: { copy: lineShipToOf(field.shipTo), addressId: null } }
+    return { ...base, ...(field.shipTo === null || field.shipToAddressId === null ? { shipTo: 'AS_ORDER' as const } : {}) }
+  })
+  return { asks, issues }
+}
+
+/** A change, once the cut-off rules let it through (else the refusal in words): what it writes — with the change that waits, everything both ask. */
+function preparedChange(body: AskBody, facts: AskFacts): PreparedAsk {
+  const fields = lineFieldAsksIn(body, facts)
+  if (fields.issues.length > 0) throw refused(fields.issues)
+  // B-PR-27a: and the lines asked in another colourway (checked against the other colourways of their style).
+  const ask: ChangeAsk = { cells: body.cells ?? [], requestedDate: body.requestedDate ?? null, shipToAddressId: body.shipToAddressId ?? null, note: body.note, colourways: body.colourways ?? [], lines: fields.asks }
+  const offered = new Map([...facts.catalogue.entries()].map(([lineId, entry]) => [lineId, entry.offered]))
+  const colourways = new Map([...facts.colourways].map(([lineId, entries]) => [lineId, new Map(entries.map((entry) => [entry.id, entry.sizes]))]))
+  const addressOk = body.shipToAddressId ? facts.addresses.some((row) => row.id === body.shipToAddressId) : null
+  const changeFacts = { order: facts.rule, cutoffs: facts.cutoffs, today: facts.today, requestedDate: dayOrNull(facts.order.requestedDate), offered, addressOk, colourways, lineFields: facts.lineFields, waiting: facts.waitingChange?.ask ?? null }
+  const problems = changeProblems(ask, changeFacts)
+  if (problems.length > 0) throw refused(problems)
+  const all = askedChange(ask, changeFacts)
+  const own = { sampleKind: null, reasonCode: null, fileIds: [] }
+  return {
+    ...own,
+    cells: changeCellsOf(all, facts.rule),
+    requestedDate: all.requestedDate ?? null,
+    shipToAddressId: all.shipToAddressId ?? null,
+    reason: blankToNull(all.note),
+    addsTo: facts.waitingChange ? { requestId: facts.waitingChange.id, said: { cells: changeCellsOf(ask, facts.rule), requestedDate: ask.requestedDate ?? null, shipToAddressId: ask.shipToAddressId ?? null, reason: blankToNull(ask.note) } } : null,
   }
+}
+// ── end s2-lines-tabs ──
+
+/** The cells a cancel asks, once the cut-off rules let them through (else the refusal in words). */
+function cancelledCells(body: AskBody, facts: AskFacts): AskedCell[] {
   const ask = { lineIds: body.lineIds, reasonCode: body.reasonCode!, note: body.note }
   const reasons = new Map(facts.reasons.map((reason) => [reason.code, { needsNote: reason.needsNote }]))
   const problems = cancelProblems(ask, { order: facts.rule, cutoffs: facts.cutoffs, today: facts.today, reasons })
@@ -496,7 +554,9 @@ async function askOne(app: FastifyInstance, request: FastifyRequest, reader: Por
   // B-SA-048: the order's conversation, made in the tenant's system scope when it has none yet (the partner role makes no thread).
   const threadId = await orderThreadOf(request, reader, orderId)
   const { result, replayed } = await commandOn(app, request, { name: 'portal.askOrderChange', idempotencyKey, input: { orderId, ...body, ...(batchId ? { batchId } : {}) } }, async (tools) => {
-    const facts = await askFacts(request, reader, orderId, tools.now)
+    const read = await askFacts(request, reader, orderId, tools.now)
+    // s2-lines-tabs (review 8): only an ask made on the order itself is added to the change that waits (a batch's order says it has one).
+    const facts: AskFacts = batchId === null ? read : { ...read, rule: { ...read.rule, openTakesChange: false }, waitingChange: null }
     // B-PR-46a: in a batch, the order's own verdict for the kind (the customer reads it in its language beside the order).
     if (batchId) {
       const verdict = batchVerdictOf(facts, body.kind)
@@ -547,6 +607,9 @@ async function orderThreadOf(request: FastifyRequest, reader: PortalReader, orde
 
 const messagePosted = threadEvents.find((event) => event.type === 'thread.message_posted')!
 
+/** "Rider 7, Via Roma 1, 20100 Milano (IT)" (s2-lines-tabs). */
+export const shipToWords = (copy: LineShipTo): string => `${copy.name ? `${copy.name}, ` : ''}${copy.line1}, ${copy.postalCode} ${copy.city} (${copy.country})`
+
 /** The ask in the customer's own words and language: "Change request · line 10 · 52 4 → 6 · 'Our season starts earlier.'". */
 export function askMessageText(kind: OrderRequestKind, cells: readonly AskedCell[], header: { readonly requestedDate: BusinessDate | null; readonly shipToAddressId: string | null; readonly reason: string | null }, seqOf: ReadonlyMap<string, number>, locale: 'it' | 'en'): string {
   const it = locale === 'it'
@@ -560,7 +623,13 @@ export function askMessageText(kind: OrderRequestKind, cells: readonly AskedCell
     const sized = own.filter((cell) => cell.size !== null && (kind === 'CHANGE' ? cell.quantity !== cell.quantityBefore : kind === 'SPLIT_SHIPMENT'))
     const what = sized.map((cell) => (kind === 'CHANGE' ? `${cell.size} ${cell.quantityBefore} → ${cell.quantity}` : `${cell.size} ${cell.quantity}`))
     const coloured = own.some((cell) => (cell.colourwayId ?? null) !== null)
-    parts.push([lineWord(lineId), ...what, ...(coloured ? [it ? 'altra variante di colore' : 'another colourway'] : [])].join(' · '))
+    // s2-lines-tabs: the line as a whole — its note, its material, where it goes (the order's conversation is the customer's own).
+    const asked = lineFieldAsksOf(own).flatMap((ask) => [
+      ...(ask.note === undefined ? [] : [ask.note === null ? (it ? 'senza nota' : 'no note') : `${it ? 'nota' : 'note'} '${ask.note}'`]),
+      ...(ask.materialText === undefined ? [] : [`${it ? 'materiale' : 'material'} ${ask.materialText}`]),
+      ...(ask.shipTo === undefined ? [] : [ask.shipTo === 'AS_ORDER' ? (it ? "consegna come l'ordine" : 'delivered as the order') : `${it ? 'consegna a' : 'deliver to'} ${shipToWords(ask.shipTo.copy)}`]),
+    ])
+    parts.push([lineWord(lineId), ...what, ...(coloured ? [it ? 'altra variante di colore' : 'another colourway'] : []), ...asked].join(' · '))
   }
   if (header.requestedDate) parts.push(`${it ? 'data' : 'date'} ${dayWords(header.requestedDate, locale)}`)
   if (header.shipToAddressId) parts.push(it ? 'nuovo indirizzo di consegna' : 'new delivery address')
@@ -595,7 +664,8 @@ async function askMessageInCommand(
   if (!thread || thread.partyId !== input.order.partyId || thread.recordType !== 'SalesOrder' || thread.recordId !== input.order.id || thread.status === 'CLOSED') return null
   const locale = input.person.locale.toLowerCase().startsWith('it') ? 'it' : 'en'
   const seqOf = new Map(input.lines.map((line) => [line.id, line.seq]))
-  const text = cleanBody(askMessageText(input.body.kind, input.prepared.cells, { requestedDate: input.prepared.requestedDate, shipToAddressId: input.prepared.shipToAddressId, reason: input.prepared.reason }, seqOf, locale))
+  const said = input.prepared.addsTo?.said ?? input.prepared // s2-lines-tabs: added to the change that waits, the message says what is new
+  const text = cleanBody(askMessageText(input.body.kind, said.cells, { requestedDate: said.requestedDate, shipToAddressId: said.shipToAddressId, reason: said.reason }, seqOf, locale))
   const id = newId()
   await tx.message.create({
     data: {
@@ -706,7 +776,15 @@ async function askInCommand(tools: CommandTools, input: { readonly requestId: st
   const ownLane = production || body.kind === DESIGN_KIND
   const kinds: OrderRequestKind[] = ownLane ? [body.kind] : [...CHANGE_OR_CANCEL]
   const open = await tx.orderChangeRequest.findFirst({ where: { orderId: order.id, kind: { in: kinds }, status: { in: [...WAITING_REQUEST_STATUSES] } }, select: { id: true, createdAt: true } })
-  if (open) throw new DomainError('invalid_state', ownLane ? 'This ask waits for our answer already: withdraw it first, or wait for the answer.' : 'A request on this order waits for our answer: withdraw it first, or wait for the answer.', [{ path: ownLane ? 'body/WAITING' : 'body/OPEN_REQUEST', message: 'A request waits.' }])
+  // s2-lines-tabs (review 8): added to the change that waits — that one is withdrawn in this same write, as it was asked when this one was
+  // checked (its asks never change; answered, countered or withdrawn meanwhile: read again).
+  const addsTo = prepared.addsTo ?? null
+  if (addsTo) {
+    if (open?.id === addsTo.requestId) await lockRequest(tx, addsTo.requestId)
+    const still = await tx.orderChangeRequest.findUnique({ where: { id: addsTo.requestId }, select: { status: true } })
+    if (open?.id !== addsTo.requestId || still?.status !== 'OPEN') throw new ConflictError('Your request that waited was answered or withdrawn meanwhile. Read the order again.')
+    await withdrawOpenInCommand(tools, { id: addsTo.requestId, orderId: order.id, companyId: order.companyId, partyId: order.partyId, kind: 'CHANGE', addedToId: input.requestId })
+  } else if (open) throw new DomainError('invalid_state', ownLane ? 'This ask waits for our answer already: withdraw it first, or wait for the answer.' : 'A request on this order waits for our answer: withdraw it first, or wait for the answer.', [{ path: ownLane ? 'body/WAITING' : 'body/OPEN_REQUEST', message: 'A request waits.' }])
   const current = await tx.salesOrder.findUnique({ where: { id: order.id }, select: { status: true } })
   // B-PR-26: each kind's own statuses (a cancel of what is still to ship is asked of a PARTLY_SHIPPED order too).
   const statuses: readonly string[] = ASK_RULES[body.kind].statuses
@@ -733,6 +811,8 @@ async function askInCommand(tools: CommandTools, input: { readonly requestId: st
       ...(prepared.fileIds.length > 0 ? { fileIds: [...prepared.fileIds] } : {}),
       // B-SA-048: their ask's own message in the order's conversation (set with the ask, never changed).
       ...(input.askMessageId ? { askMessageId: input.askMessageId } : {}),
+      // s2-lines-tabs (review 8)
+      ...(addsTo ? { addsToId: addsTo.requestId } : {}),
       createdAt: now,
       updatedAt: now,
       createdById: input.partnerUserId,
@@ -752,6 +832,11 @@ async function askInCommand(tools: CommandTools, input: { readonly requestId: st
         quantityBefore: cell.quantityBefore,
         quantity: cell.quantity,
         ...(cell.colourwayId ? { styleId: styleOf.get(cell.orderLineId) ?? null, colourwayId: cell.colourwayId } : {}),
+        // s2-lines-tabs: what it asks of the line as a whole (the row with no size).
+        ...((cell.note ?? null) !== null ? { note: cell.note! } : {}),
+        ...((cell.materialText ?? null) !== null ? { materialText: cell.materialText! } : {}),
+        ...((cell.shipTo ?? null) !== null ? { shipTo: cell.shipTo as unknown as Prisma.InputJsonObject, shipToAddressId: cell.shipToAddressId ?? null } : {}),
+        ...(cell.shipToAsOrder ? { shipToAsOrder: true } : {}),
         createdAt: now,
         createdById: input.partnerUserId,
       })),
@@ -760,7 +845,10 @@ async function askInCommand(tools: CommandTools, input: { readonly requestId: st
   const whole = askedSummary(body.kind, cells, { requestedDate: prepared.requestedDate, shipToAddressId: prepared.shipToAddressId }).wholeOrder
   const asked = {
     kind: body.kind,
-    cells: cells.map((cell) => ({ lineId: cell.orderLineId, size: cell.size, before: cell.quantityBefore, asked: cell.quantity, ...(cell.colourwayId ? { colourwayId: cell.colourwayId } : {}) /* B-PR-27a */ })),
+    cells: cells.filter((cell) => lineFieldAsksOf([cell]).length === 0).map((cell) => ({ lineId: cell.orderLineId, size: cell.size, before: cell.quantityBefore, asked: cell.quantity, ...(cell.colourwayId ? { colourwayId: cell.colourwayId } : {}) /* B-PR-27a */ })),
+    // s2-lines-tabs
+    ...(body.kind === 'CHANGE' && lineFieldAsksOf(cells).length > 0 ? { lineFields: lineFieldAsksOf(cells) } : {}),
+    ...(addsTo ? { addsToId: addsTo.requestId } : {}),
     wholeOrder: whole,
     requestedDate: prepared.requestedDate,
     shipToAddressId: prepared.shipToAddressId,
@@ -835,6 +923,7 @@ async function viewFacts(request: FastifyRequest, reader: PortalReader, order: P
       orderNumber: order.number,
       customerRef: order.customerRef,
       lines: new Map(lines.map((line) => [line.id, line])),
+      fields: await request.withClient((client) => readLineFields(client, lines.map((line) => line.id))), // s2-lines-tabs
       names: { styles, colourways },
       addresses,
       reasons: tenant.reasons,
@@ -913,10 +1002,10 @@ export async function withdrawRequest(app: FastifyInstance, request: FastifyRequ
  * audit row on the request and one on the order (its timeline), `order_change_request.withdrawn`. B-PR-46a: shared with Undo of
  * a customer's batch (production/brand-portal/bulk.ts).
  */
-export async function withdrawOpenInCommand(tools: CommandTools, row: { readonly id: string; readonly orderId: string; readonly companyId: string; readonly partyId: string; readonly kind: OrderRequestKind; readonly batchId?: string | null }): Promise<void> {
+export async function withdrawOpenInCommand(tools: CommandTools, row: { readonly id: string; readonly orderId: string; readonly companyId: string; readonly partyId: string; readonly kind: OrderRequestKind; readonly batchId?: string | null; /** s2-lines-tabs: the change that takes it in (review 8): the order's timeline says that one only. */ readonly addedToId?: string }): Promise<void> {
   const { tx, now } = tools
   await tx.orderChangeRequest.update({ where: { id: row.id }, data: { status: 'WITHDRAWN', withdrawnAt: now, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
-  tools.audit({ action: 'portal.withdrawOrderChange', recordType: 'OrderChangeRequest', recordId: row.id, companyId: row.companyId, before: { status: 'OPEN' }, after: { status: 'WITHDRAWN', withdrawnAt: toUtcIso(now), ...(row.batchId ? { batchId: row.batchId } : {}) } })
-  tools.audit({ action: 'orders.changeRequestWithdrawn', recordType: 'SalesOrder', recordId: row.orderId, companyId: row.companyId, after: { requestId: row.id, kind: row.kind } })
+  tools.audit({ action: 'portal.withdrawOrderChange', recordType: 'OrderChangeRequest', recordId: row.id, companyId: row.companyId, before: { status: 'OPEN' }, after: { status: 'WITHDRAWN', withdrawnAt: toUtcIso(now), ...(row.batchId ? { batchId: row.batchId } : {}), ...(row.addedToId ? { addedToId: row.addedToId } : {}) } })
+  if (!row.addedToId) tools.audit({ action: 'orders.changeRequestWithdrawn', recordType: 'SalesOrder', recordId: row.orderId, companyId: row.companyId, after: { requestId: row.id, kind: row.kind } })
   tools.emit({ type: 'order_change_request.withdrawn', subject: row.id, companyId: row.companyId, payload: { requestId: row.id, orderId: row.orderId, partyId: row.partyId, kind: row.kind } })
 }

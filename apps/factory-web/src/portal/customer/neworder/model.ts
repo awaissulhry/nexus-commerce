@@ -255,27 +255,4 @@ export function ownPriceOf(typed: string): { value: string | null } | { problem:
   return OWN_PRICE.test(text) ? { value: text } : { problem: 'draftPage.price.problem' }
 }
 
-/** Two of the customer's prices the same as decimals ("18.5" = "18.50"); null = none. */
-export const sameOwnPrice = (a: string | null | undefined, b: string | null | undefined): boolean => {
-  const left = a ?? null
-  const right = b ?? null
-  return left === null || right === null ? left === right : Number(left) === Number(right)
-}
-
-/**
- * What leaving a "Your price" cell writes: nothing for a reader without the price grain (the page never sends the key then: the grain
- * filter would refuse the whole body, M-CP-2), nothing when the cell still holds the line's price, a problem when it does not read as a
- * price; else the line's kind (which route) and the decimal (null clears it).
- */
-export function ownPriceWriteOf(record: Pick<DraftRecord, 'request' | 'seesPrices'>, lineId: string, typed: string): { problem: string } | { lineKind: 'CATALOGUE' | 'CUSTOM'; value: string | null } | null {
-  if (!record.seesPrices) return null
-  const read = ownPriceOf(typed)
-  if ('problem' in read) return read
-  const catalogue = record.request.lines.find((entry) => entry.id === lineId)
-  const custom = customLinesOf(record.request).find((entry) => entry.id === lineId)
-  const line = catalogue ?? custom
-  if (!line || sameOwnPrice(line.brandUnitPrice, read.value)) return null
-  return { lineKind: catalogue ? 'CATALOGUE' : 'CUSTOM', value: read.value }
-}
-
 // ---- end F-CP-154

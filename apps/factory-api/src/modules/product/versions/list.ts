@@ -55,9 +55,9 @@ export async function listVersions(caller: CommandCaller, styleId: string): Prom
     let orderLines: Map<string, number> | null = null
     if (reaches('orders.view')) {
       // An order line is on its own revision, else on its quote line's (as the drift reads it).
-      const groups = await client.salesOrderLine.groupBy({ by: ['styleRevisionId'], where: { AND: [{ styleId, styleRevisionId: { not: null } }, ofCustomers('orders.view' as Permission)] }, _count: { _all: true } })
+      const groups = await client.salesOrderLine.groupBy({ by: ['styleRevisionId'], where: { AND: [{ styleId, styleRevisionId: { not: null }, takenOut: false }, ofCustomers('orders.view' as Permission)] }, _count: { _all: true } })
       orderLines = countBy(groups)
-      const quoted = await client.salesOrderLine.groupBy({ by: ['quoteLineId'], where: { AND: [{ styleId, styleRevisionId: null, quoteLineId: { not: null } }, ofCustomers('orders.view' as Permission)] }, _count: { _all: true } })
+      const quoted = await client.salesOrderLine.groupBy({ by: ['quoteLineId'], where: { AND: [{ styleId, styleRevisionId: null, quoteLineId: { not: null }, takenOut: false }, ofCustomers('orders.view' as Permission)] }, _count: { _all: true } })
       const quoteIds = quoted.map((group) => group.quoteLineId).filter((id): id is string => id !== null)
       const revisionOf = new Map(quoteIds.length ? (await client.quoteLine.findMany({ where: { id: { in: quoteIds } }, select: { id: true, styleRevisionId: true } })).map((row) => [row.id, row.styleRevisionId]) : [])
       for (const group of quoted) {

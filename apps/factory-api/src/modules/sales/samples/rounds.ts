@@ -197,6 +197,20 @@ async function colourwayIdsOf(db: Reader, styleId: string): Promise<string[]> {
   return (await db.colourway.findMany({ where: { styleId }, select: { id: true } })).map((row) => row.id)
 }
 
+/** s2-lines-tabs (the brand wall, D7): no cell of a customer's round is in a colour made for another customer (its team's is fine); an
+ *  internal round is in any. Said on the cell, naming no customer and no colour. */
+export async function assertColours(db: Reader, cells: readonly SampleCell[], styleCode: string, partyId: string | null, path = 'body/cells'): Promise<void> {
+  if (partyId === null || cells.length === 0) return
+  const made = await db.colourway.findMany({ where: { id: { in: [...new Set(cells.flatMap((cell) => (cell.colourwayId ? [cell.colourwayId] : [])))] }, brandPartyId: { not: null } }, select: { id: true, brandPartyId: true } })
+  if (made.length === 0) return
+  const party = await db.party.findUnique({ where: { id: partyId }, select: { id: true, teamPartyId: true } })
+  const problems = cells.flatMap((cell, index) => {
+    const colour = made.find((row) => row.id === cell.colourwayId)
+    return colour && party && privateStyleRefusal({ code: styleCode, brandPartyId: colour.brandPartyId }, party) ? [{ path: `${path}/${index}/colourwayId`, message: `${styleCode}: this colour was made for another customer. Pick another colour.` }] : []
+  })
+  if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
+}
+
 function assertCells(cells: readonly SampleCell[], style: { code: string; sizes: readonly string[] }, colourwayIds: readonly string[], path: string): void {
   const problems = cellsProblems(cells, { code: style.code, sizes: style.sizes, colourwayIds }, path)
   if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'These cells cannot be the round.', problems)
@@ -272,6 +286,7 @@ export async function roundChecks(caller: CommandCaller, body: CreateRoundBody):
       }
     }
     assertCells(body.cells, style, await colourwayIdsOf(db, style.id), 'body/cells')
+    await assertColours(db, body.cells, style.code, body.partyId ?? null)
     refuse(chargeRefusal(body.partyId ?? null, amount !== undefined))
     refuse(testZonesRefusal(body.kind, body.testZones ?? null))
     return { style, revision, companyId: companyId! }
@@ -359,7 +374,10 @@ export async function updateRound(caller: CommandCaller, roundId: string, body: 
   await caller.withClient(async (db) => {
     const style = await db.style.findUniqueOrThrow({ where: { id: seen.styleId }, select: STYLE_COLUMNS })
     if (changes.revisionId) await revisionFor(db, style, changes.revisionId)
-    if (changes.cells) assertCells(changes.cells, style, await colourwayIdsOf(db, style.id), 'body/cells')
+    if (changes.cells) {
+      assertCells(changes.cells, style, await colourwayIdsOf(db, style.id), 'body/cells')
+      await assertColours(db, changes.cells, style.code, seen.partyId)
+    }
   })
   if (amount !== undefined) refuse(chargeRefusal(seen.partyId, amount !== null))
   if (changes.testZones !== undefined) refuse(testZonesRefusal(seen.kind as SampleKind, changes.testZones))

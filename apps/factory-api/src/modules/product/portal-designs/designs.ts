@@ -1,10 +1,11 @@
+import { randomInt } from 'node:crypto'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { ConflictError, ForbiddenError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { isPictureType } from '@nexus/factory-domain/product/images/rules'
 import { designFactsOfType, NEW_DESIGN_FACTS, NEW_DESIGN_PICTURE_WORDS } from '@nexus/factory-domain/product/portal-designs/rules'
-import { CODE_TRIES, codeFromName, codeTry } from '@nexus/factory-domain/product/styles/code'
 import type { CreateStyleBody } from '@nexus/factory-domain/product/styles/contracts'
+import { CODE_DRAWS, productCode } from '@nexus/factory-domain/sales/other-products/rules' // s2-lines-tabs: the brand's letters and random digits
 import { command, type CommandCaller } from '../../../core/command'
 import { carryFiles } from '../../sales/inquiries/carry'
 import { systemCallerOf } from '../../../platform/files/files'
@@ -21,8 +22,8 @@ import type { NewDesignBody, NewDesignView } from './contract'
  *   POST /portal/catalogue/designs  {name, kind} → a Style DRAFT: the name; the kind's product type (and the factory's own type of the
  *                                   kind's name, when it has one: its defaults); the brand = the session's OWN party (never from the
  *                                   body); the portal's company; no size yet (a suit made to measure); PPE category II for a protective
- *                                   kind; a code made from the name (the office's rule, factory-domain product/styles/code: taken, the
- *                                   next try); revision 1 DRAFT ("Asked from the portal."). The answer names it; its page opens next.
+ *                                   kind; a code of the brand's letters and random digits (s2-lines-tabs, plan review 6: a code made
+ *                                   from the name got "-2" when ANOTHER brand had that name, and so told of it); revision 1 DRAFT ("Asked from the portal."). The answer names it; its page opens next.
  *
  * s2-grid (session 2 PR 1, the Owner's plan item 3: "New… (name + kind + picture if you want)"): the kind may instead be one of the
  * factory's OWN product types (`productTypeId`, GET /portal/catalogue/design-kinds: its product type, PPE category and size scale), and
@@ -68,9 +69,9 @@ export async function askNewDesign(app: FastifyInstance, request: FastifyRequest
   })
   if (scaleId === null) throw new InvalidStateError(it ? 'La fabbrica non ha ancora una scala taglie: chiedi alla fabbrica.' : 'The factory has no size scale yet: ask the factory.')
 
-  const base = codeFromName(name) || 'DESIGN'
+  const party = await caller.withClient((client) => client.party.findUniqueOrThrow({ where: { id: partyId }, select: { legalName: true, tradeName: true } }))
   for (let attempt = 1; ; attempt += 1) {
-    const code = codeTry(base, attempt)
+    const code = productCode(party.tradeName ?? party.legalName, randomInt(1_000_000))
     const style: CreateStyleBody = {
       companyId,
       code,
@@ -100,7 +101,7 @@ export async function askNewDesign(app: FastifyInstance, request: FastifyRequest
       return { ...result, ...(await carryDesignPicture(caller, result, companyId, picture, idempotencyKey)) }
     } catch (error) {
       const taken = isUniqueViolation(error) || (error instanceof ConflictError && error.message === `The style code ${code} is taken.`)
-      if (taken && attempt < CODE_TRIES) continue
+      if (taken && attempt < CODE_DRAWS) continue
       throw error
     }
   }

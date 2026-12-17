@@ -25,7 +25,7 @@ import '../teams.css'
  * owb-ss7 (7.1; design § 5za "a new page Production › Teams: one column a team, one for No team yet"; prototype teams.js teamsPage) — the
  * Teams page. Each column: the team's picture, name and leader (the profile; the pencil edits it), its facts "3 orders · 9 of 12
  * baskets in work · 4 people", its marks (over its limit · takes no new order · n missing today · n late), its people (tap a person:
- * lend), and its orders as cards (picture, number, customer CODE, not started / baskets, Late, "2 teams · in charge", "split · 3
+ * what they have now — S5 N25, picture office-person —, else lend), and its orders as cards (picture, number, customer CODE, not started / baskets, Late, "2 teams · in charge", "split · 3
  * baskets", Give to a team… / Change the team…); "No team yet" first. A card opens the order's Production tab. Never a figure for a
  * small team: "—" with the ⓘ words "Small teams show no numbers". Narrow room: the columns stack; wide: they fill the width. Sales
  * reads the page. Draws one model; fetches nothing.
@@ -53,6 +53,8 @@ export interface TeamsBoardViewModel {
   readonly notice: Words | null
   /** The page's batch read of the orders' pictures (none: the placeholder). */
   readonly readPictures?: ReadPictures | null
+  /** S5 N25: the reader may see who has what (production.dispatch.view): a person opens their window; else a person is lent, as before. */
+  readonly hands?: boolean
 }
 
 export interface TeamsBoardViewActions {
@@ -60,6 +62,8 @@ export interface TeamsBoardViewActions {
   readonly onSite: (siteId: string) => void
   readonly onGive: (card: CardModel) => void
   readonly onLend: (member: MemberModel, teamId: string) => void
+  /** S5 N25: the person window (what they have now, and the hand acts). */
+  readonly onPerson?: (member: MemberModel, team: { readonly id: string; readonly name: string }) => void
   /** owr-s3-fin3 (teams.js:154 teamNew): "New team…" — the page opens "A new unit" as a team over the board. */
   readonly onNewTeam: () => void
   /** owr-s3-fin3 (teams.js:64 → org.js:285 unitEditOpen): a column's pencil — the page opens "Edit the profile" of the team over the board. */
@@ -276,7 +280,11 @@ function TeamColumn({ column, model, actions }: { column: ColumnModel; model: Te
             )
             return (
               <li key={member.employeeId}>
-                {model.rights.lend && !member.isLead ? (
+                {model.hands ? (
+                  <button type="button" className="fw-tm-ppl-b" title={member.name} aria-label={t('people.open', { name: member.name })} aria-haspopup="dialog" onClick={() => actions?.onPerson?.(member, { id: team.id, name: team.name })}>
+                    {inner}
+                  </button>
+                ) : model.rights.lend && !member.isLead ? (
                   <button type="button" className="fw-tm-ppl-b" title={member.name} aria-label={t('people.lend', { name: member.name })} onClick={() => actions?.onLend(member, team.id)}>
                     {inner}
                   </button>

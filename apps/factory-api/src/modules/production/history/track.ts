@@ -33,8 +33,9 @@ import type { Reader } from '../scans/store'
  * a work order of one order for a whole step), the team the basket is with (the basket read's rule, basketTeamOf), the step's
  * department of that moment (factory-domain baskets/steps departmentOfStep), each worker's employee, the site's rule for naming
  * workers, and the earlier row an ending act ends (endsId: a take back, a pass on, a removal or a take over ends that person's
- * latest open holding row of the basket at that step; an undo ends its move's row; a team taken off ends the team's open "order to
- * a team"). A caller may give any of these when it knows them better (a hint), e.g. the order it read already.
+ * latest open holding row of the basket at that step — the undo of a Start for only that start's row, a withdraw only its give's row; an
+ * undo ends its move's row; a team taken off ends the team's open "order to a team"). A caller may give any of these when it knows them better (a hint), e.g. the
+ * order it read already.
  *
  * Who did it (by): the office user; on the floor the worker signed in on the device (only where the site names workers) and the
  * device; the system (a rule) nobody. A caller that runs a floor act in the system view (take-back) says who with `by`.
@@ -77,7 +78,12 @@ export interface TrackAct {
   readonly by?: TrackBy
   /** The row it ends; undefined: found here for an ending act. */
   readonly endsId?: string | null
-  /** MOVE_UNDONE: the BasketMove undone (its row is the one this ends). */
+  /**
+   * The record of the row it ends, when only that one may end. MOVE_UNDONE: the BasketMove undone. TAKEN_BACK of a Start for (S5 N25):
+   * the START undone — a give of the same basket to the same person stays open. TAKEN_BACK of a give (dispatch/withdraw.ts): its
+   * DispatchAssignment — a Start for of the same person stays; when the office's board split or joined the row since (no history row:
+   * nobody changed), the person's latest give.
+   */
   readonly endsSourceId?: string | null
   readonly source: { readonly type: BasketTrackSource; readonly id: string }
   readonly reason?: string | null
@@ -170,6 +176,9 @@ export function trackKeysOf(acts: readonly TrackAct[]): TrackKeys {
   }
 }
 
+/** The holding acts a DispatchAssignment stands for (TAKEN_OVER and STARTED_FOR stand for a scan). */
+const GIVE_ACTS: readonly BasketTrackAct[] = ['GIVEN', 'PASSED_ON', 'HELP_TAKEN']
+
 /** The row an act ends among the open ones (the latest that matches, never one this call ended already); null: none. */
 export function endedRowOf(act: TrackAct, row: { readonly workOrderId: string | null; readonly salesOrderId: string | null; readonly teamId: string | null }, open: readonly OpenTrackRow[], ended: ReadonlySet<string>): string | null {
   const candidates = open.filter((entry) => !ended.has(entry.id))
@@ -180,17 +189,18 @@ export function endedRowOf(act: TrackAct, row: { readonly workOrderId: string | 
     found = candidates.filter((entry) => entry.act === 'TEAM_GIVEN' && entry.salesOrderId === row.salesOrderId && entry.teamId === row.teamId).at(-1)
   } else if (FROM_PERSON_ACTS.includes(act.act) && act.fromWorkerId) {
     const bundleId = act.bundleId ?? null
-    found = candidates
-      .filter(
-        (entry) =>
-          HOLDING_ACTS.includes(entry.act) &&
-          entry.workerId === act.fromWorkerId &&
-          entry.siteId === act.siteId &&
-          entry.bundleId === bundleId &&
-          (bundleId !== null || entry.workOrderId === row.workOrderId) &&
-          (!act.operationId || entry.operationId === null || entry.operationId === act.operationId),
-      )
-      .at(-1)
+    const holding = candidates.filter(
+      (entry) =>
+        HOLDING_ACTS.includes(entry.act) &&
+        entry.workerId === act.fromWorkerId &&
+        entry.siteId === act.siteId &&
+        entry.bundleId === bundleId &&
+        (bundleId !== null || entry.workOrderId === row.workOrderId) &&
+        (!act.operationId || entry.operationId === null || entry.operationId === act.operationId),
+    )
+    // An act of a give (passed on, removed, taken back) ends a give: a Start for of the same person only where no give of theirs is open.
+    const give = act.source.type === 'DispatchAssignment' ? holding.filter((entry) => GIVE_ACTS.includes(entry.act)).at(-1) : undefined
+    found = act.endsSourceId ? (holding.filter((entry) => entry.sourceId === act.endsSourceId).at(-1) ?? give) : (give ?? holding.at(-1))
   }
   return found?.id ?? null
 }

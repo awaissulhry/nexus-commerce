@@ -20,7 +20,7 @@ import type { Reader } from '../orders/store'
 export async function refuseOrderLineRules(db: Reader, orderId: string, now: Date): Promise<void> {
   const order = await db.salesOrder.findUnique({ where: { id: orderId }, select: { id: true, companyId: true, partyId: true, currency: true, quoteVersionId: true } })
   if (!order) return
-  const lines = await db.salesOrderLine.findMany({ where: { orderId }, select: { id: true, seq: true, kind: true, styleId: true, colourwayId: true, styleRevisionId: true, quantity: true }, orderBy: { seq: 'asc' } })
+  const lines = await db.salesOrderLine.findMany({ where: { takenOut: false, orderId }, select: { id: true, seq: true, kind: true, styleId: true, colourwayId: true, styleRevisionId: true, quantity: true }, orderBy: { seq: 'asc' } })
   const findings = await runLineChecks(db, await orderDocumentOf(db, order, lines, now), LINE_WRITE_CHECKS)
   const blocks = findings.filter((finding) => finding.severity === 'BLOCKS')
   if (blocks.length === 0) return

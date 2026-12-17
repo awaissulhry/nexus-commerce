@@ -20,6 +20,7 @@ import {
   subjectRefusal,
   undoRefusal,
   UNDO_WINDOW_MS,
+  type OfficeUndoFacts,
   type ReportFacts,
   type ScanFact,
   type ScanOperation,
@@ -213,6 +214,21 @@ describe('undo of the last report (MES-095): own, last on the device, right afte
     const inspected = scan({ workOrderOperationId: 'o30', goodQuantity: 10, workerId: 'luca', stationId: 'qc-01', deviceId: 'tab-qc' })
     expect(undo({ scans: [cut, sewn, inspected] })).toMatchObject({ code: 'NEXT_REPORTED', message: 'Op 30 Operation 30 took this bundle already.' })
     expect(undo({ target: null })).toMatchObject({ code: 'UNKNOWN_SCAN' })
+  })
+
+  it('S5 N25: the office takes back a Done for it entered, right after it; the tablet\'s rules do not judge it, every other rule stands', () => {
+    const done = scan({ workOrderOperationId: 'o20', goodQuantity: 10, deviceId: null, serverTime: later(3600) })
+    const office = (facts: Partial<Parameters<typeof undoRefusal>[0]> = {}, by: Partial<OfficeUndoFacts> = {}) =>
+      undo({ target: done, scans: [cut, done], latestOnDevice: null, deviceId: null, deviceTime: null, viewer: { scanSubject: 'WORKER', workerId: 'office', stationId: null }, office: { enteredById: 'office', actorId: 'office', last: true, ...by }, ...facts })
+    expect(office()).toBeNull()
+    expect(office({}, { enteredById: 'somebody-else' })).toMatchObject({ code: 'NOT_YOURS', message: 'Another person entered this Done for.' })
+    expect(office({}, { enteredById: null })).toMatchObject({ code: 'NOT_YOURS', message: 'This Done was not entered in the office.' })
+    expect(office({}, { last: false })).toMatchObject({ code: 'NOT_LAST', message: 'Something was recorded on this basket after it.' })
+    expect(office({ now: later(3600 + UNDO_WINDOW_MS / 1000 + 1) })).toMatchObject({ code: 'UNDO_TOO_LATE' })
+    expect(office({ scans: [cut, done, scan({ workOrderOperationId: 'o20', kind: 'UNDO', correctsId: done.id })] })).toMatchObject({ code: 'VOIDED_ALREADY' })
+    expect(office({ scans: [cut, done, scan({ workOrderOperationId: 'o30', goodQuantity: 10 })] })).toMatchObject({ code: 'NEXT_REPORTED' })
+    // No office: a report without a device is nobody's on a tablet.
+    expect(undo({ target: done, scans: [cut, done], latestOnDevice: done.id })).toMatchObject({ code: 'NOT_YOURS' })
   })
 
   it('owr-s5-ov-c1 (C15): a work order ON_HOLD lets the undo pass (a hold stops new work, never the mending of a count); a closed one does not', () => {
