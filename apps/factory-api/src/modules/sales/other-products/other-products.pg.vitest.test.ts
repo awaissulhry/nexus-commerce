@@ -1,0 +1,251 @@
+import { createHash } from 'node:crypto'
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { FactoryDatabase } from '@nexus/factory-db'
+import { newId } from '@nexus/factory-domain/core/ids'
+import type { Permission } from '@nexus/factory-domain/core/permissions'
+import { businessDate } from '@nexus/factory-domain/core/time'
+import { OTHER_PRODUCT_WORDS } from '@nexus/factory-domain/sales/other-products/rules'
+// The factory-db seeds are no package export: a test reads them where they live.
+import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
+import { callerFor, type CommandCaller } from '../../../core/command'
+import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
+import { useAbuseGuard } from '../../../platform/abuse/guard'
+import { usePortalOptions } from '../../../platform/auth/portal/service'
+import { freshGuard, mailedCode, portalBrowser } from '../../../platform/auth/portal/testing/portal'
+import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
+import { startHarness, type Browser, type Harness } from '../../../platform/auth/sessions/testing/harness'
+import { readCatalogue } from '../portal-ordering/catalogue'
+import { confirmRequest, type SentAcceptBody } from '../portal-ordering/office'
+import { otherRows } from './rows'
+
+/**
+ * s2-lines-tabs (owner round 2026-12-17, session 2 PR 3, part B; plan D3, D7, N8, N13) — "Other" rows at Confirm, on the local stack
+ * through the real portal sign-in and the module's functions: every factory-db seed (P1 = customer A with its own label SEED-JKT-02, P3 =
+ * customer B). Every name and number is made up. Run with `node scripts/factory/run-pg-tests.mjs sales/other-products`.
+ *
+ *   - EQUAL WORDS ARE ONE PRODUCT of this customer, a DRAFT with its SKUs; a protective kind is PPE category II, goods are not PPE
+ *   - THE CODE is the brand's letters and random digits: customer B making a product of the same name learns nothing of customer A's
+ *   - the same words again: the product that is there, said in words, no second one; "Did you mean …?" offers this customer's own only
+ *   - NO RIGHT to manage products: 403 in words, nothing written; an existing product still confirms
+ *   - A SIZE IN WORDS is one size of the product, the words kept on the line (customer-readable) and said; never a stop
+ *   - THE CUSTOMER'S NOTE stands where the customer reads it (customerNote), never in the line's internal note
+ *   - THE FILES MOVE: the same file rows name the order line, their category kept (a measurement sheet stays one)
+ *   - D7: a colour added to a product of our range is this customer's alone; a refused Confirm leaves no product behind
+ */
+
+type Json = Record<string, any>
+const SEED_DIR = fileURLToPath(new URL('../../../../../../packages/factory-db/seed', import.meta.url))
+const NS = 's2-other-products'
+const T = seedUuid(NS, 'tenant')
+const companyA = seedUuid(NS, 'company:A')
+const partyA = seedUuid(NS, 'party:P1')
+const partyB = seedUuid(NS, 'party:P3')
+
+let h: Harness
+const people = { aBuyer: 'ada.buyer@other-products-one.example.com', bBuyer: 'bo.buyer@other-products-two.example.com' }
+type Who = keyof typeof people
+const browsers = {} as Record<Who, Browser>
+const officeId = newId()
+const SELLS: Permission[] = ['orders.view', 'orders.manage', 'quotes.view', 'quotes.manage', 'money.price', 'files.read', 'threads.read']
+const MAKES: Permission[] = [...SELLS, 'product.styles.view', 'product.styles.manage']
+const office = (permissions: Permission[] = MAKES): CommandCaller => callerFor(h.database, { audience: 'office', tenantId: T, actorId: officeId, requestId: newId(), grants: [{ permissions, companies: 'all', sites: 'all', parties: 'all' }] })
+const admin = async <R = Json>(sql: string, values: unknown[] = []): Promise<R[]> => (await h.db.admin.query(sql, values)).rows as R[]
+const one = async <R = Json>(sql: string, values: unknown[] = []): Promise<R> => (await admin<R>(sql, values))[0]!
+
+const base = (id: string) => `/portal/order-requests/${id}`
+async function ok(who: Who, method: 'GET' | 'POST' | 'PUT', url: string, body?: unknown, status = 200): Promise<Json> {
+  const answer = await browsers[who].send(method, url, method === 'GET' ? undefined : (body ?? {}))
+  expect(answer.status, `${who} ${method} ${url}: ${JSON.stringify(answer.body)}`).toBe(status)
+  return answer.body as Json
+}
+async function partnerPerson(email: string, partyId: string): Promise<void> {
+  const id = newId()
+  await h.database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, async (client) => {
+    await client.user.create({ data: { id, email, displayName: email.split('@')[0]!, locale: 'en', status: 'ACTIVE', audience: 'PARTNER', partyId, partnerKind: 'CUSTOMER' }, select: { id: true } })
+    for (const key of ['customer-buyer', 'partner-comment', 'partner-upload']) {
+      const role = await client.role.findUniqueOrThrow({ where: { tenantId_key: { tenantId: T, key } }, select: { id: true } })
+      await client.roleAssignment.create({ data: { id: newId(), userId: id, roleId: role.id, allCompanies: true, partyIds: [partyId], validFrom: new Date(h.clock.now().getTime() - 60_000) }, select: { id: true } })
+    }
+  })
+}
+async function signedIn(email: string): Promise<Browser> {
+  const browser = await portalBrowser(h)
+  h.clock.advance(61_000)
+  expect((await browser.post('/portal/signin/start', { tenant: NS, company: 'SCA', email })).status).toBe(200)
+  await h.auth.settled()
+  expect((await browser.post('/portal/signin/code', { tenant: NS, company: 'SCA', email, code: mailedCode(h, email)!.code })).status).toBe(200)
+  const terms = await browser.get('/portal/terms?locale=en')
+  expect((await browser.post('/portal/first-visit', { noticeId: terms.body.notice.id, noticeLocale: terms.body.notice.locale, sha256: terms.body.notice.sha256 })).status).toBe(200)
+  return browser
+}
+
+/** A draft of `who` with these rows in words; its id, version and the rows' ids in their order. */
+async function draft(who: Who, rows: Json[]): Promise<{ id: string; version: number; lines: string[] }> {
+  let read = await ok(who, 'POST', '/portal/order-requests', { customerRef: `PO-S2-${newId().slice(-6)}` }, 201)
+  const id = read.request.id as string
+  for (const row of rows) read = await ok(who, 'POST', `${base(id)}/custom-lines`, { version: read.request.version, line: { kind: 'DESCRIBED', ...row } })
+  const lines = [...read.request.customLines].sort((a: Json, b: Json) => a.seq - b.seq).map((line: Json) => line.id as string)
+  return { id, version: read.request.version, lines }
+}
+async function upload(id: string, lineId: string, part: string, name: string): Promise<string> {
+  const bytes = Buffer.from(`%PDF-1.4\n% made-up file: ${name}\n%%EOF\n`)
+  const announced = await ok('aBuyer', 'POST', `${base(id)}/files`, { part, lineId, originalName: name, contentType: 'application/pdf', sizeBytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') }, 201)
+  expect((await h.app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: bytes })).statusCode).toBeLessThan(300)
+  return (await ok('aBuyer', 'POST', `${base(id)}/files/${announced.file.id}/complete`)).file.id as string
+}
+const versionOf = async (id: string) => (await one<{ version: number }>('SELECT version FROM "PortalOrderRequest" WHERE id = $1', [id])).version
+async function thrown(work: Promise<unknown>): Promise<Json> {
+  try {
+    await work
+  } catch (error) {
+    return error as Json
+  }
+  throw new Error('expected a refusal')
+}
+/** Confirm as an order; every warning the factory may pass (a price to follow…) is passed with a reason, as the window does. */
+async function confirm(caller: CommandCaller, id: string, body: Omit<SentAcceptBody, 'version' | 'as'>) {
+  const sent: SentAcceptBody = { version: await versionOf(id), as: 'ORDER', ...body }
+  try {
+    return await confirmRequest(caller, id, sent)
+  } catch (error) {
+    const codes = ((error as Json).issues ?? []).flatMap((issue: Json) => (/^override\//.test(issue.path) ? [issue.path.slice('override/'.length)] : []))
+    if (codes.length === 0) throw error
+    return confirmRequest(caller, id, { ...sent, override: { codes, reason: 'Made-up: agreed on the phone.' } } as SentAcceptBody)
+  }
+}
+const stylesNamed = (party: string, name: string) => admin(`SELECT id, code, status::text AS status, "ppeCategory"::text AS ppe, sizes FROM "Style" WHERE "brandPartyId" = $1 AND lower(name) = lower($2) ORDER BY "createdAt"`, [party, name])
+const linesOf = (orderId: string) => admin(`SELECT l.id, l."styleId", l."colourwayId", c.name AS colour, l.note, l."customerNote", l."sizeText", l."materialText", (SELECT json_agg(json_build_object('size', s.size, 'quantity', s.quantity)) FROM "SalesOrderLineSize" s WHERE s."lineId" = l.id) AS sizes FROM "SalesOrderLine" l JOIN "Colourway" c ON c.id = l."colourwayId" WHERE l."orderId" = $1 ORDER BY l.seq`, [orderId])
+
+beforeAll(async () => {
+  h = await startHarness('s2_other_products')
+  h.clock.set(new Date())
+  usePortalOptions({ answerFloorMs: 0 })
+  for (const file of readdirSync(SEED_DIR).filter((name) => name.endsWith('.ts')).sort()) {
+    const module = (await import(pathToFileURL(join(SEED_DIR, file)).href)) as { seed: (context: { db: FactoryDatabase; namespace: string }) => Promise<unknown> }
+    await module.seed({ db: h.database, namespace: NS })
+  }
+  const actorId = newId()
+  await h.database.withScope({ audience: 'office', tenantId: T, actorId }, async (client) => {
+    await applySystemRoleChanges(client, await systemRoleChanges(client), { now: h.clock.now(), actorId })
+    for (const party of [partyA, partyB]) await client.portalSettings.upsert({ where: { id: party }, create: { id: party, partyId: party, portalOn: true }, update: { portalOn: true }, select: { id: true } })
+    await client.user.create({ data: { id: officeId, email: 'olga.office@other-products.example.com', displayName: 'Made-up Olga', locale: 'en', status: 'ACTIVE' }, select: { id: true } })
+  })
+  await admin('UPDATE "IntegrationAccount" SET "rateLimitPerMinute" = 6000, "rateLimitBurst" = 1000 WHERE "tenantId" = $1', [T])
+  freshGuard(h)
+  await partnerPerson(people.aBuyer, partyA)
+  await partnerPerson(people.bBuyer, partyB)
+  for (const who of Object.keys(people) as Who[]) browsers[who] = await signedIn(people[who])
+  h.clock.set(new Date(Date.now() - 2_000))
+}, 900_000)
+beforeEach(() => freshGuard(h))
+afterAll(async () => {
+  useAbuseGuard(undefined)
+  usePortalOptions({})
+  await h?.close()
+})
+
+describe('an Other row made a new product at Confirm (D3)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('equal words are ONE product; its rows keep their size words and notes; the files move with their category', async () => {
+    const rows = await draft('aBuyer', [
+      { description: 'Made-up paddock suit', colourText: 'Petrol blue', sizes: [{ size: '54 long', quantity: 1 }], note: 'Made-up: name on the belt.' },
+      { description: 'made-up  Paddock SUIT', colourText: 'petrol blue', sizes: [{ size: '50', quantity: 2 }] },
+      { description: 'Made-up swing tag', colourText: 'White', sizes: [{ size: 'One', quantity: 40 }] },
+    ])
+    const sheet = await upload(rows.id, rows.lines[0]!, 'SHEET', 'made-up-sizes.pdf')
+    const logo = await upload(rows.id, rows.lines[0]!, 'LOGO', 'made-up-logo.pdf')
+    const before = await otherRows(office(), rows.id)
+    expect(before.mayMake).toBe(true)
+    expect(before.rows.map((row) => row.close)).toEqual([[], [], []])
+    expect(before.rows[0]!.group).toBe(before.rows[1]!.group)
+
+    const done = await confirm(office(), rows.id, {
+      newProducts: [
+        { key: 'suit-1', name: 'Made-up paddock suit', kind: 'suit' },
+        { key: 'suit-2', name: 'made-up  Paddock SUIT', kind: 'suit' },
+        { key: 'tag', name: 'Made-up swing tag', kind: 'goods' },
+      ],
+      map: [
+        { lineId: rows.lines[0]!, into: [{ newProductKey: 'suit-1' }] },
+        { lineId: rows.lines[1]!, into: [{ newProductKey: 'suit-2' }] },
+        { lineId: rows.lines[2]!, into: [{ newProductKey: 'tag' }] },
+      ],
+    })
+    const suits = await stylesNamed(partyA, 'Made-up paddock suit')
+    expect(suits).toHaveLength(1)
+    expect(suits[0]).toMatchObject({ status: 'DRAFT', ppe: 'CATEGORY_II' })
+    expect(suits[0]!.code).toMatch(/^[A-Z]{3}-\d{6}$/)
+    expect((await stylesNamed(partyA, 'Made-up swing tag'))[0]).toMatchObject({ ppe: 'NOT_PPE' })
+    const lines = await linesOf(done.made.salesOrderId!)
+    expect(lines.map((line) => line.styleId)).toEqual([suits[0]!.id, suits[0]!.id, expect.any(String)])
+    expect(new Set(lines.slice(0, 2).map((line) => line.colourwayId)).size).toBe(1)
+    expect(lines[0]).toMatchObject({ colour: 'Petrol blue', sizeText: '54 long', sizes: [{ size: '54', quantity: 1 }], customerNote: 'Made-up: name on the belt.' })
+    expect(lines[0]!.note).not.toContain('name on the belt')
+    expect(lines[1]).toMatchObject({ sizeText: null, sizes: [{ size: '50', quantity: 2 }] })
+    expect(done.made.warnings.join(' ')).toContain('54 long')
+    // Every size of its lines has its SKU.
+    expect((await admin('SELECT size FROM "Variant" WHERE "styleId" = $1 AND status = $2 ORDER BY size', [suits[0]!.id, 'ACTIVE'])).map((row) => row.size)).toEqual(['50', '54'])
+    // The SAME files, on the order line, as they were filed.
+    for (const [id, category] of [[sheet, 'MEASUREMENTS'], [logo, 'ARTWORK']] as const) {
+      expect(await one('SELECT "recordType" AS type, "recordId" AS record, category::text AS category, "partyId" AS party FROM "StoredFile" WHERE id = $1', [id])).toEqual({ type: 'SalesOrderLine', record: lines[0]!.id, category, party: partyA })
+    }
+    expect(await admin('SELECT id FROM "StoredFile" WHERE "sourceFileId" = ANY($1::uuid[])', [[sheet, logo]])).toEqual([])
+  })
+
+  it('the same words again take the product that is there; close words are offered; another customer learns nothing', async () => {
+    const again = await draft('aBuyer', [{ description: 'Made-up Paddock suit', colourText: 'Petrol Blue', sizes: [{ size: '50', quantity: 1 }] }, { description: 'Made-up padock suits', sizes: [{ size: '50', quantity: 1 }] }])
+    const offered = await otherRows(office(), again.id)
+    expect(offered.rows[0]!.close).toMatchObject([{ name: 'Made-up paddock suit', same: true }])
+    expect(offered.rows[1]!.close).toMatchObject([{ name: 'Made-up paddock suit', same: false }])
+    const own = offered.rows[0]!.close[0]!
+    const done = await confirm(office(), again.id, { newProducts: [{ key: 'a', name: 'Made-up Paddock suit', kind: 'suit' }], map: [{ lineId: again.lines[0]!, into: [{ newProductKey: 'a' }] }, { lineId: again.lines[1]!, into: [{ styleId: own.styleId, newColour: { name: 'petrol blue' } }] }] })
+    expect(await stylesNamed(partyA, 'Made-up paddock suit')).toHaveLength(1)
+    expect(done.made.warnings.join(' ')).toContain(own.code)
+
+    const theirs = await draft('bBuyer', [{ description: 'Made-up paddock suit', colourText: 'Red', sizes: [{ size: '50', quantity: 1 }] }])
+    expect((await otherRows(office(), theirs.id)).rows[0]!.close).toEqual([])
+    await confirm(office(), theirs.id, { newProducts: [{ key: 'b', name: 'Made-up paddock suit', kind: 'suit' }], map: [{ lineId: theirs.lines[0]!, into: [{ newProductKey: 'b' }] }] })
+    const [made] = await stylesNamed(partyB, 'Made-up paddock suit')
+    expect(made!.code).toMatch(/^[A-Z]{3}-\d{6}$/)
+    expect(made!.code).not.toBe(own.code)
+  })
+
+  it('without the right to manage products: 403 in words and nothing made; an existing product still confirms', async () => {
+    const rows = await draft('aBuyer', [{ description: 'Made-up rain cape', sizes: [{ size: '50', quantity: 1 }] }])
+    const refused = await thrown(confirm(office(SELLS), rows.id, { newProducts: [{ key: 'a', name: 'Made-up rain cape', kind: 'goods' }], map: [{ lineId: rows.lines[0]!, into: [{ newProductKey: 'a' }] }] }))
+    expect(refused).toMatchObject({ code: 'forbidden', message: OTHER_PRODUCT_WORDS.NO_RIGHT.en })
+    expect(await stylesNamed(partyA, 'Made-up rain cape')).toEqual([])
+    expect(await one('SELECT status::text AS status FROM "PortalOrderRequest" WHERE id = $1', [rows.id])).toEqual({ status: 'DRAFT' })
+    const [own] = await stylesNamed(partyA, 'Made-up paddock suit')
+    const done = await confirm(office(SELLS), rows.id, { map: [{ lineId: rows.lines[0]!, into: [{ styleId: own!.id, newColour: { name: 'Petrol blue' } }] }] })
+    expect(done.made.salesOrderId).toEqual(expect.any(String))
+  })
+
+  it('a Confirm refused after the product was made leaves no product behind', async () => {
+    const rows = await draft('aBuyer', [{ description: 'Made-up knee cup', sizes: [{ size: '50', quantity: 1 }] }])
+    const refused = await thrown(confirmRequest(office(), rows.id, { version: rows.version, as: 'ORDER', newProducts: [{ key: 'a', name: 'Made-up knee cup', kind: 'goods' }], map: [{ lineId: rows.lines[0]!, into: [{ newProductKey: 'a' }] }] }))
+    expect((refused.issues as Json[]).map((issue) => issue.path)).toContain('override/PRICE_TO_FOLLOW')
+    expect(await stylesNamed(partyA, 'Made-up knee cup')).toEqual([])
+  })
+})
+
+describe('a colour added at Confirm (D7)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('on a product of our range it is this customer’s alone: no other customer’s catalogue or line has it', async () => {
+    const range = await one<{ id: string; sizes: string[] }>(`SELECT id, sizes FROM "Style" WHERE "tenantId" = $1 AND "brandPartyId" IS NULL AND status = 'ACTIVE' AND cardinality(sizes) > 0 AND EXISTS (SELECT 1 FROM "Variant" v WHERE v."styleId" = "Style".id) ORDER BY code LIMIT 1`, [T])
+    const rows = await draft('aBuyer', [{ description: 'Made-up: your range jacket in our teal', colourText: 'Alpha teal', sizes: [{ size: range.sizes[0]!, quantity: 1 }] }])
+    const done = await confirm(office(), rows.id, { map: [{ lineId: rows.lines[0]!, into: [{ styleId: range.id, newColour: { name: 'Alpha teal' } }] }] })
+    const colour = await one<{ id: string; code: string; brand: string }>('SELECT id, code, "brandPartyId" AS brand FROM "Colourway" WHERE "styleId" = $1 AND name = $2', [range.id, 'Alpha teal'])
+    expect(colour).toMatchObject({ brand: partyA, code: expect.stringMatching(/^ALPHA\d{3}$/) })
+    expect((await linesOf(done.made.salesOrderId!))[0]!.colourwayId).toBe(colour.id)
+    const seenBy = async (partyId: string) => office().withClient(async (client) => (await readCatalogue(client, { companyId: companyA, partyId, day: businessDate(h.clock.now()), styleIds: [range.id] })).colourways.has(colour.id))
+    expect([await seenBy(partyA), await seenBy(partyB)]).toEqual([true, false])
+    // Customer B's row is never made in it, by its id or by its words.
+    const theirs = await draft('bBuyer', [{ description: 'Made-up jacket', sizes: [{ size: range.sizes[0]!, quantity: 1 }] }])
+    const wall = await thrown(confirm(office(), theirs.id, { map: [{ lineId: theirs.lines[0]!, into: [{ styleId: range.id, colourwayId: colour.id }] }] }))
+    expect(wall.message).toBe(OTHER_PRODUCT_WORDS.OTHER_CUSTOMER.en)
+    await confirm(office(), theirs.id, { map: [{ lineId: theirs.lines[0]!, into: [{ styleId: range.id, newColour: { name: 'Alpha teal' } }] }] })
+    expect(await admin('SELECT "brandPartyId" AS brand FROM "Colourway" WHERE "styleId" = $1 AND name = $2 ORDER BY "createdAt"', [range.id, 'Alpha teal'])).toEqual([{ brand: partyA }, { brand: partyB }])
+  })
+})

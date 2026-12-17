@@ -97,6 +97,8 @@ export const manifest = defineManifest({
   'POST /sales/order-requests/:requestId/style-draft': { audiences: ['office'], permission: 'orders.view', scope: 'record' },
   // od-s s.4 (Owner yes 2a): Confirm = send (if still a draft) + the accept, in ONE command (quotes.manage too for a quote: the handler).
   'POST /sales/order-requests/:requestId/confirm': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
+  // s2-lines-tabs (session 2 PR 3, D3, N13): the rows with no product yet, for the Confirm window.
+  'GET /sales/order-requests/:requestId/other-rows': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
   // B-CQ-030 (customer page › Quotes & incoming): the small pictures of a page of portal orders, drafts too (each one's orders.view).
   'POST /sales/order-requests/pictures': { audiences: ['office'], permission: 'orders.view', scope: 'record' },
   // B-W2b-F13b: the delivery addresses customers add wait for the office's check (whoever takes the customer's orders).

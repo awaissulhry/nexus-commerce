@@ -206,6 +206,21 @@ async function insertSizeRows(tools: CommandTools, scale: { id: string; companyI
   for (const [index, { id, size }] of rows.entries()) tools.audit({ recordType: 'Size', recordId: id, companyId: scale.companyId, after: { ...audited(size), seq: seqOf.get(size.code), status: 'ACTIVE', ...(fits[index] ? { fitCode: fits[index] } : {}) } })
 }
 
+/** The scale and its sizes written, audited and announced, inside the caller's command (its checks made before). Answers its id. */
+export async function writeScaleInCommand(tools: CommandTools, scale: { readonly companyId: string | null; readonly fields: ReturnType<typeof normaliseScale>; readonly dimensions: CreateScaleBody['dimensions']; readonly sizes: readonly SizeFields[]; readonly fits: readonly (string | null)[] }): Promise<string> {
+  const { tx, now } = tools
+  const { companyId, fields, dimensions, sizes, fits } = scale
+  const id = newId()
+  await tx.sizeScale.create({
+    data: { id, companyId, ...fields, dimensions, createdAt: now, updatedAt: now, createdById: tools.context.audience === 'office' ? tools.context.actorId : null },
+    select: { id: true },
+  })
+  await insertSizeRows(tools, { id, companyId }, sizes, sequenceOf(sizes.map((size) => size.code)), fits)
+  tools.audit({ recordType: 'SizeScale', recordId: id, companyId, after: { ...fields, dimensions, status: 'ACTIVE', sizes: sizes.map(audited) } })
+  tools.emit({ type: 'size_scale.created', subject: id, companyId, payload: { sizeScaleId: id, code: fields.code } })
+  return id
+}
+
 /** product.styles.createScale: a scale with its sizes, from small to large. */
 export async function createScale(caller: CommandCaller, body: CreateScaleBody, idempotencyKey?: string): Promise<ScaleView> {
   const context = contextOf(caller)
@@ -222,20 +237,12 @@ export async function createScale(caller: CommandCaller, body: CreateScaleBody, 
   if (issues.length > 0) throw invalid(issues, SCALE_NOUN)
 
   const { result } = await command(caller, { name: 'product.styles.createScale', idempotencyKey, input: body }, async (tools) => {
-    const { tx, now } = tools
+    const { tx } = tools
     if (companyId !== null && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) {
       throw invalid([{ path: 'body/companyId', message: 'No such company.' }], SCALE_NOUN)
     }
     if (await tx.sizeScale.findFirst({ where: { code: fields.code }, select: { id: true } })) throw codeConflict(fields.code)
-    const id = newId()
-    await tx.sizeScale.create({
-      data: { id, companyId, ...fields, dimensions: body.dimensions, createdAt: now, updatedAt: now, createdById: tools.context.audience === 'office' ? tools.context.actorId : null },
-      select: { id: true },
-    })
-    await insertSizeRows(tools, { id, companyId }, sizes, sequenceOf(sizes.map((size) => size.code)), fits)
-    tools.audit({ recordType: 'SizeScale', recordId: id, companyId, after: { ...fields, dimensions: body.dimensions, status: 'ACTIVE', sizes: sizes.map(audited) } })
-    tools.emit({ type: 'size_scale.created', subject: id, companyId, payload: { sizeScaleId: id, code: fields.code } })
-    return viewWith(tx, id)
+    return viewWith(tx, await writeScaleInCommand(tools, { companyId, fields, dimensions: body.dimensions, sizes, fits }))
   }).catch((error: unknown) => {
     if (isUniqueViolation(error)) throw codeConflict(fields.code)
     throw error

@@ -227,16 +227,21 @@ export async function prepareStyle(caller: CommandCaller, body: CreateStyleBody)
  * person, as the tenant's system — the partner role writes no style.
  */
 export async function prepareStyleFacts(caller: CommandCaller, body: CreateStyleBody): Promise<PreparedStyle> {
+  return prepareStyleWith((read) => caller.withClient(read), body)
+}
+
+/** The same checks with any reader: s2-lines-tabs (D3) reads inside its command, where a size scale may just have been made. */
+export async function prepareStyleWith(reads: <T>(read: (client: FactoryClient | CommandTx) => Promise<T>) => Promise<T>, body: CreateStyleBody): Promise<PreparedStyle> {
   const companyId = body.companyId ?? null
   // B-W2b-221 (PRD-008): a style of a product type takes what the body leaves out from the type's defaults.
   const typeId = body.productTypeProfileId ?? null
-  const typed = typeId === null ? body : fillFromType(body, await caller.withClient((client) => typeDefaultsForNewStyle(client, typeId, { productType: body.productType, companyId })))
+  const typed = typeId === null ? body : fillFromType(body, await reads((client) => typeDefaultsForNewStyle(client, typeId, { productType: body.productType, companyId })))
   const sizeScaleId = typed.sizeScaleId
   if (sizeScaleId === undefined) throw invalid([{ path: 'body/sizeScaleId', message: 'Pick a size scale (or a product type that gives one).' }])
   const input = styleInputOf({ ...typed, sizeScaleId })
   const colourways = (body.colourways ?? []).map(normaliseColourway)
   // Checked here first against the scale as it is, so a refusal answers before any lock; again on the locked scale.
-  const preview = newStyle(input, await caller.withClient((client) => readScaleSizes(client, sizeScaleId)))
+  const preview = newStyle(input, await reads((client) => readScaleSizes(client, sizeScaleId)))
   const issues = [...(preview.ok ? [] : prefixed(preview.issues)), ...prefixed(colourwayListProblems(colourways))]
   if (issues.length > 0 || !preview.ok) throw invalid(issues)
   return { companyId, typeId, sizeScaleId, input, colourways, code: preview.style.code }

@@ -53,7 +53,7 @@ export async function orderStyleSearch(caller: CommandCaller, orderId: string): 
     async colourwaysOf(db, styleIds) {
       const out = new Map<string, OrderColourway[]>()
       if (styleIds.length === 0) return out
-      const rows = await db.colourway.findMany({ where: { styleId: { in: [...styleIds] }, status: 'ACTIVE' }, select: { id: true, styleId: true, code: true, name: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
+      const rows = await db.colourway.findMany({ where: { styleId: { in: [...styleIds] }, status: 'ACTIVE', OR: [{ brandPartyId: null }, { brandPartyId: { in: own } }] /* s2-lines-tabs (D7) */ }, select: { id: true, styleId: true, code: true, name: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
       const now = serverClock.now()
       const { party, chain } = await orderPriceChain(db, order, now, styleIds)
       const agreed = await agreedStylesOf(db, { companyId: order.companyId, partyId: order.partyId, day: businessDate(now), styleIds })
