@@ -39,6 +39,8 @@ import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-lin
 import { customLineFactsOf, customLineView, isCustomLine, madeToMeasureOf, piecesOfLine, problemView, sheetLinesOf, type MadeToMeasure, type SheetOf } from './people'
 import { customLineProblems } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { readPeople, type PersonRow } from './store'
+import { gridFieldsOf } from './store' // s2-grid
+import { layoutView } from './grid-schemas' // s2-grid
 // B-CP-077: the accept's line map (a described or made-to-measure line made into style lines), its checks, the logos' carry.
 import { DomainError, type Issue } from '@nexus/factory-domain/core/errors'
 import { ACCEPT_WORDS, acceptPlanOf, completeLine, lineMapOf, type AcceptLineFacts, type AcceptLineMapEntry, type AcceptMapEntry, type AcceptPlan, type PlannedLine } from '@nexus/factory-domain/sales/portal-ordering/office'
@@ -453,6 +455,7 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
       problems: lineProblems({ id: line.id, sizes, unitPriceShown: shown }, facts, false).map((problem) => ({ code: problem.code, size: problem.size, words: problem.words })),
       brandUnitPrice: ownPriceView(line), // B-CP-076: the customer's own price (price grain)
       leather: leatherOf(line.id), // owr-b-83 (F16, S7)
+      ...gridFieldsOf(line), // s2-grid: the row key and the line's own delivery address (session 6 masks it for a designer here)
     }
   })
   // ---- B-CP-075: the described and made-to-measure lines with their people; a measurement sheet is named only with
@@ -509,6 +512,7 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
       quote,
       version: row.version,
       lines: views,
+      lineLayout: layoutView(row.lineLayout), // s2-grid: the lines grid's layout of the request
       summary: { lines: totals.lines, pieces: totals.pieces, netShown: asMoney('price', totals.net) },
       draft, // B-CP-071: a draft's office facts (null once sent)
       customLines: customViews, // B-CP-075

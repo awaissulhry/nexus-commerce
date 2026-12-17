@@ -89,14 +89,10 @@ export interface RowsBody {
   readonly lineLayout?: LineLayout | null | undefined
 }
 
-export interface RowVerdict {
-  readonly key: string
-  readonly lineId: string | null
-  readonly ok: boolean
-  readonly code: GridRowCode | null
-  readonly words: Words | null
-  readonly issues: Issue[]
-}
+/** A row's verdict: saved (`ok: true` and its line), or refused (`ok: false`, why: code, words, issues; the other rows were saved). */
+export type RowVerdict =
+  | { readonly key: string; readonly ok: true; readonly lineId: string }
+  | { readonly key: string; readonly ok: false; readonly lineId: string | null; readonly code: GridRowCode; readonly words: Words; readonly issues: Issue[] }
 
 /** What one good row writes, decided before the command. */
 interface RowPlan {
@@ -354,7 +350,7 @@ export async function saveRows(writer: DraftWriter, requestId: string, body: Row
     return [...ids.entries()]
   })
   const lineIds = new Map(written)
-  const rows: RowVerdict[] = body.rows.map((asked, index) => verdicts[index] ?? { key: asked.key, lineId: lineIds.get(index) ?? null, ok: true, code: null, words: null, issues: [] })
+  const rows: RowVerdict[] = body.rows.map((asked, index) => verdicts[index] ?? { key: asked.key, ok: true, lineId: lineIds.get(index)! }) // every planned row is written: writePlan gives its line
   return { ...(await requestView(writer, await ownRequest(writer, requestId))), rows }
 }
 

@@ -636,15 +636,11 @@ export const rowsBody = input({
   /** The grid's layout of the draft, saved in the same step (absent: kept; null: cleared). */
   lineLayout: lineLayoutInput.nullish(),
 })
-/** A row's verdict: saved (its line), or not (why, in words; the other rows were saved). */
-export const rowVerdict = output({
-  key: z.string(),
-  lineId: id().nullable(),
-  ok: z.boolean(),
-  code: z.enum(GRID_ROW_CODES).nullable(),
-  words: words.nullable(),
-  issues: z.array(output({ path: z.string(), message: z.string() })),
-})
+/** A row's verdict: saved (`ok: true` and its line), or refused (`ok: false`, why: code, words, issues; the other rows were saved). */
+export const rowVerdict = z.discriminatedUnion('ok', [
+  output({ key: z.string(), ok: z.literal(true), lineId: id() }),
+  output({ key: z.string(), ok: z.literal(false), lineId: id().nullable(), code: z.enum(GRID_ROW_CODES), words, issues: z.array(output({ path: z.string(), message: z.string() })) }),
+])
 export const rowsAnswer = output({ request: requestBody, addresses: z.array(address), seesPrices: notMoney(z.boolean()), rows: z.array(rowVerdict) })
 export const rowsContract = defineContract({ params: requestParams, body: rowsBody, response: { 200: rowsAnswer } })
 /** The lines grid's layout of a CONFIRMED order (office PUT /sales/orders/:orderId/line-layout; portal PUT /portal/sales-orders/:orderId/line-layout). */
@@ -851,6 +847,7 @@ const officeLine = output({
   brandUnitPrice: money.price(z.string().nullable()),
   /** owr-b-83 (F16): the line's LEATHER (as Confirm reads it), by name only; null: not decided yet. Optional for an older reader. */
   leather: output({ name: z.string() }).nullable().optional(),
+  ...gridLineFields, // s2-grid
 })
 
 // ---- B-CP-071 (customer page plan D10, K9 reversed): a draft as the office reads it (read-only; null once it is sent) ----------
@@ -910,6 +907,8 @@ const officeRecord = output({
     quote: numbered.nullable(),
     version,
     lines: z.array(officeLine),
+    /** s2-grid: the lines grid's layout of the request (null: the grid's own). */
+    lineLayout: lineLayoutView.nullable().optional(),
     summary: output({ lines: z.number().int(), pieces: z.number().int(), netShown: money.price(z.string().nullable()) }),
     /** B-CP-071: a draft's facts (accept and refuse are held while it is one: `may` all false). */
     draft: officeDraft.nullable(),
