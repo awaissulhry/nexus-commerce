@@ -4035,13 +4035,17 @@
   "stepByHand": {
     "menu": "Sposta a una fase…",
     "menuMany": "Sposta a una fase…",
-    "title": "Sposta a una fase",
+    "title": "Sposta {number} a una fase",
     "titleMany": "Sposta {count} ordini a una fase",
-    "lead": "Imposta a mano la fase che questo ordine mostra, quando i dati sono sbagliati o in ritardo. Cambia solo la fase mostrata.",
-    "leadMany": "Imposta a mano la fase che questi ordini mostrano, con un solo motivo. Cambia solo la fase mostrata.",
-    "pick": "Quale fase?",
+    "subFacts": "i fatti dicono: {step}",
+    "subMany": "La fase mostrata su ogni ordine. Il lavoro reale non si sposta.",
+    "pick": "La fase da mostrare",
     "nowFacts": "ora: i fatti",
-    "nowShown": "ora",
+    "nowShown": "ora: a mano",
+    "shown": "{step} · impostata a mano",
+    "nowByHand": "Ora · impostata a mano",
+    "byHand": "a mano",
+    "makingShort": "In prod.",
     "factsChip": "fatti: {step}",
     "step": {
       "CONFIRMED": "Confermato",
@@ -4049,6 +4053,13 @@
       "READY": "Pronto per la spedizione",
       "SHIPPED": "Spedito",
       "DELIVERED": "Consegnato"
+    },
+    "small": {
+      "CONFIRMED": "prima del lavoro",
+      "IN_PRODUCTION": "il lavoro è in corso",
+      "READY": "imballato, non partito",
+      "SHIPPED": "partito verso il cliente",
+      "DELIVERED": "dal cliente"
     },
     "facts": {
       "PENDING_APPROVAL": "In attesa di un sì",
@@ -4062,37 +4073,39 @@
       "CANCELLED": "Annullato"
     },
     "changes": "Cosa cambia",
+    "changesMany": "Cosa cambia su ogni ordine",
     "change": {
-      "shown": "L'ordine mostra questa fase nella sua pagina, negli elenchi e nei loro conteggi, nella ricerca e nelle esportazioni.",
-      "shownMany": "I {count} ordini mostrano questa fase nelle loro pagine, negli elenchi e nei loro conteggi, nella ricerca e nelle esportazioni.",
-      "customer": "{customer} la legge sul suo ordine come una parola semplice. Nessuna mail viene inviata.",
-      "customerNot": "{customer} continua a leggere la fase reale.",
-      "customers": "Ogni cliente la legge sul suo ordine come una parola semplice. Nessuna mail viene inviata.",
-      "customersNot": "I clienti continuano a leggere la fase reale.",
-      "history": "Lo spostamento resta nella storia dell'ordine con il tuo nome e il motivo."
+      "shown": "La fase mostrata su questo ordine:",
+      "shownMany": "La fase mostrata sull'ordine:",
+      "unpicked": "quella che scegli",
+      "history": "Una riga nella storia: chi, quando e perché",
+      "chat": "Una nota nella chat dell'ordine"
     },
     "keeps": "Cosa NON si sposta",
     "keep": {
       "stock": "Magazzino",
       "work": "Ordini di lavoro e cesti",
-      "shipments": "Spedizioni: per spedire davvero, crea la spedizione",
-      "ddt": "Documenti di trasporto (DDT) e tracciamento",
+      "shipments": "Spedizioni",
+      "ddt": "DDT e tracciamento",
       "money": "Fatture e pagamenti",
       "door": {
         "stock": "Magazzino › Giacenze",
         "work": "Produzione › Tabellone dei cesti",
-        "shipments": "Magazzino › Spedizioni",
+        "shipments": "Per spedire davvero: Magazzino › Spedizioni",
         "ddt": "Magazzino › Spedizioni › la spedizione",
         "money": "Amministrazione › Fatture"
       }
     },
     "why": "Perché?",
-    "whyHint": "Obbligatorio. Resta nella storia con il tuo nome.",
+    "needed": "obbligatorio",
     "show": "Mostra questa fase a {customer}",
-    "showMany": "Mostra questa fase ai clienti",
+    "showMany": "Mostra questa fase ai clienti: {customers}",
+    "showNoName": "Mostra questa fase al cliente",
     "showHint": "Leggono “{step}” sul loro ordine. Nessuna mail viene inviata.",
     "showHintNone": "Leggono la fase come una parola semplice sul loro ordine. Nessuna mail viene inviata.",
+    "showHintOff": "Continuano a leggere la fase reale.",
     "note": "Quando la fase reale si sposta, i fatti tornano a valere da soli.",
+    "noteShipped": "Quando la spedizione reale parte, i fatti tornano a valere da soli.",
     "act": "Sposta a {step}",
     "actMany": "Sposta {count} a {step}",
     "actNone": "Sposta a una fase",
@@ -4109,7 +4122,6 @@
     "chipHint": "La fase mostrata è stata impostata a mano. I fatti dicono: {facts}.",
     "factsSay": "I fatti dicono: {facts}",
     "hidden": "Non mostrata al cliente",
-    "line": "{step} · impostata a mano. I fatti dicono: {facts}.",
     "by": "{who} · {when} · motivo: “{reason}”",
     "byNoOne": "{when} · motivo: “{reason}”",
     "undo": "Annulla",
@@ -4120,8 +4132,7 @@
       "many": "{count} ordini ora mostrano “{step}”. Nient'altro si è spostato.",
       "stay": "{count} restano come sono: {list}",
       "unseen": "{count} sono fuori dalla tua portata.",
-      "undone": "Di nuovo i fatti.",
-      "skipped": "{count} saltati: chiusi, annullati o in attesa di un sì."
+      "undone": "Di nuovo i fatti."
     },
     "failed": "La fase non è stata spostata: {why}",
     "undoFailed": "L'annullamento non è andato a buon fine: {why}",

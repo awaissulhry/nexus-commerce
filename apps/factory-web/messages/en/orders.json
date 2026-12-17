@@ -4035,13 +4035,17 @@
   "stepByHand": {
     "menu": "Move to a step…",
     "menuMany": "Move to a step…",
-    "title": "Move to a step",
+    "title": "Move {number} to a step",
     "titleMany": "Move {count} orders to a step",
-    "lead": "Set the step this order shows by hand, when the records are wrong or late. Only the step shown changes.",
-    "leadMany": "Set the step these orders show by hand, with one reason. Only the step shown changes.",
-    "pick": "Which step?",
+    "subFacts": "the facts say: {step}",
+    "subMany": "The step shown on each order. The real work does not move.",
+    "pick": "The step to show",
     "nowFacts": "now: the facts",
-    "nowShown": "now",
+    "nowShown": "now: set by hand",
+    "shown": "{step} · set by hand",
+    "nowByHand": "Now · set by hand",
+    "byHand": "by hand",
+    "makingShort": "In prod.",
     "factsChip": "facts: {step}",
     "step": {
       "CONFIRMED": "Confirmed",
@@ -4049,6 +4053,13 @@
       "READY": "Ready to ship",
       "SHIPPED": "Shipped",
       "DELIVERED": "Delivered"
+    },
+    "small": {
+      "CONFIRMED": "before the work",
+      "IN_PRODUCTION": "the work runs",
+      "READY": "packed, not gone",
+      "SHIPPED": "gone to the customer",
+      "DELIVERED": "with the customer"
     },
     "facts": {
       "PENDING_APPROVAL": "Waiting for a yes",
@@ -4062,37 +4073,39 @@
       "CANCELLED": "Cancelled"
     },
     "changes": "What changes",
+    "changesMany": "What changes on each order",
     "change": {
-      "shown": "The order shows this step on its page, in the lists and their counts, in search and in exports.",
-      "shownMany": "The {count} orders show this step on their pages, in the lists and their counts, in search and in exports.",
-      "customer": "{customer} reads it on their order as a plain word. No mail is sent.",
-      "customerNot": "{customer} keeps reading the real step.",
-      "customers": "Each customer reads it on their order as a plain word. No mail is sent.",
-      "customersNot": "The customers keep reading the real step.",
-      "history": "The move stays in the order's history with your name and why."
+      "shown": "The step shown on this order:",
+      "shownMany": "The step shown on the order:",
+      "unpicked": "the one you pick",
+      "history": "A line in the history: who, when and why",
+      "chat": "A note in the order chat"
     },
     "keeps": "What does NOT move",
     "keep": {
       "stock": "Stock",
       "work": "Work orders and baskets",
-      "shipments": "Shipments: to ship for real, make the shipment",
-      "ddt": "Delivery notes (DDT) and tracking",
+      "shipments": "Shipments",
+      "ddt": "DDT and tracking",
       "money": "Invoices and payments",
       "door": {
         "stock": "Warehouse › Stock",
         "work": "Production › Baskets board",
-        "shipments": "Warehouse › Shipments",
+        "shipments": "To ship for real: Warehouse › Shipments",
         "ddt": "Warehouse › Shipments › the shipment",
         "money": "Finance › Invoices"
       }
     },
     "why": "Why?",
-    "whyHint": "Needed. It stays in the history with your name.",
+    "needed": "needed",
     "show": "Show this step to {customer}",
-    "showMany": "Show this step to the customers",
+    "showMany": "Show this step to the customers: {customers}",
+    "showNoName": "Show this step to the customer",
     "showHint": "They read “{step}” on their order. No mail is sent.",
     "showHintNone": "They read the step as a plain word on their order. No mail is sent.",
+    "showHintOff": "They keep reading the real step.",
     "note": "When the real step moves, the facts take over again by themselves.",
+    "noteShipped": "When the real shipment leaves, the facts take over again by themselves.",
     "act": "Move to {step}",
     "actMany": "Move {count} to {step}",
     "actNone": "Move to a step",
@@ -4109,7 +4122,6 @@
     "chipHint": "The step shown was set by hand. The facts say: {facts}.",
     "factsSay": "The facts say: {facts}",
     "hidden": "Not shown to the customer",
-    "line": "{step} · set by hand. The facts say: {facts}.",
     "by": "{who} · {when} · why: “{reason}”",
     "byNoOne": "{when} · why: “{reason}”",
     "undo": "Undo",
@@ -4120,8 +4132,7 @@
       "many": "{count} orders now show “{step}”. Nothing else moved.",
       "stay": "{count} stay as they are: {list}",
       "unseen": "{count} are out of your reach.",
-      "undone": "Back to the facts.",
-      "skipped": "{count} skipped: closed, cancelled or waiting for a yes."
+      "undone": "Back to the facts."
     },
     "failed": "The step was not moved: {why}",
     "undoFailed": "Undo did not go through: {why}",

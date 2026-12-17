@@ -660,7 +660,9 @@
       "confirm": "Conferma",
       "send": "Invia…",
       "withdraw": "Ritirate questo ordine. Resta sotto “Ritirati”.",
-      "askCancel": "Chiedete alla fabbrica di annullare questo ordine"
+      "askCancel": "Chiedete alla fabbrica di annullare questo ordine",
+      "step": "Sposta a una fase…",
+      "more": "Altro per {number}"
     },
     "held": {
       "readOnly": "Questo ordine non si può più cambiare qui"
@@ -733,7 +735,7 @@
     "bulkCount": "{words} · {count}",
     "bulkNone": "Nessuno degli ordini scelti può farlo.",
     "byHand": "a mano",
-    "byHandHint": "La fase mostrata è impostata a mano. La pagina dell’ordine dice cosa dicono i fatti."
+    "byHandHint": "Impostata a mano. I fatti dicono: {facts}."
   },
   "office": {
     "chip": {

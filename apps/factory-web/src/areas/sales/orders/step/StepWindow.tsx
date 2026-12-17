@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { Hand } from 'lucide-react'
+import { Archive, ArrowRight, Briefcase, Check, FileText, Hand, History, Info, MessageSquare, Receipt, Shirt, TriangleAlert, Truck, type LucideIcon } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Checkbox, Pill, RadioCard } from '@nexus/ui/primitives'
 import { useOfficeApi } from '../../../../lib/session/context'
@@ -11,30 +11,34 @@ import { isApiError } from '../../../../lib/api/errors'
 import { Textarea } from '../../../../lib/i18n/ds-parts'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import { setOrderStep, setOrderSteps } from './api'
-import { actWordsOf, changesOf, factsKey, keepsOf, manyDoneWords, sayText, STEP_SET_REASON_MAX, stepCardsOf, stepHeld, stepKey, type HandStep, type StepOrder } from './model'
+import { actWordsOf, changesOf, factsKey, keepsOf, manyDoneWords, noteKeyOf, sayText, showHintOf, showWordsOf, STEP_SET_REASON_MAX, stepCardsOf, stepHeld, stepKey, stepSmallKey, windowLineOf, type ChangeLine, type HandStep, type KeepLine, type StepOrder } from './model'
 import './step.css'
 
 /**
- * N16 "Step by hand" (owner round 2026-12-17, Session 3; D1): THE "Move to a step" window — one order (the order page's ⋯, the row's
- * ⋯) or many (the band's "Move N to a step…"). The override kit's look (DoItAnywayWindow): the five steps (the facts' own says "now:
- * the facts"), What changes, What does NOT move (each part with its real door), Why? (needed), "Show this step to <customer>" (ticked),
- * the note that the facts take over again by themselves, and the act "Move to Shipped" / "Move 3 to Shipped". Keyboard: the steps are
- * radios (arrows), Tab walks the rest, ⌘ Enter acts (the shell's). Nothing but the step shown moves (the server's own rule).
+ * N16 "Step by hand" (owner round 2026-12-17, Session 3; D1; pictures 18, 19): THE "Move … to a step" window — one order (the order
+ * page's ⋯, the row's ⋯) or many (the band's "Move N to a step…": the orders' chips first, each with its facts). As drawn: the five steps
+ * in ONE row, each with its small word (the facts' own: "now: the facts"; on a phone one under the other), the grey "What changes", the
+ * amber "What does NOT move" (each part with its real door at the right), Why? (needed), "Show this step to <customer>" (ticked), when the
+ * facts take over again, and the act "→ Move to Shipped" / "→ Move 3 to Shipped". Keyboard: the steps are radios (arrows), Tab walks the
+ * rest, ⌘ Enter acts (the shell's). Nothing but the step shown moves (the server's own rule).
  */
 export interface StepWindowProps {
   readonly open: boolean
   readonly onClose: () => void
   /** One order (its version guards the press) or many (≤ 50, one group). */
   readonly orders: readonly StepOrder[]
-  /** The customer's name when the orders are one customer's (the tick names them); null: several customers. */
-  readonly customer: string | null
+  /** The customers' names, each once (the tick names them). */
+  readonly customers: readonly string[]
   /** The company's address prefix (`/w/<company>`): the doors of What does NOT move. */
   readonly prefix: string
   /** It moved: the host reads again and says these words. */
   readonly onDone: (words: string) => void
 }
 
-export function StepWindow({ open, onClose, orders, customer, prefix, onDone }: StepWindowProps) {
+const CHANGE_ICON: Readonly<Record<ChangeLine['key'], LucideIcon>> = { shown: Hand, history: History, chat: MessageSquare }
+const KEEP_ICON: Readonly<Record<KeepLine['key'], LucideIcon>> = { stock: Briefcase, work: Archive, shipments: Truck, ddt: FileText, money: Receipt }
+
+export function StepWindow({ open, onClose, orders, customers, prefix, onDone }: StepWindowProps) {
   const t = useT('orders')
   const locale = useLocale() === 'it' ? 'it' : 'en'
   const api = useOfficeApi()
@@ -73,75 +77,123 @@ export function StepWindow({ open, onClose, orders, customer, prefix, onDone }: 
       setBusy(false)
     }
   }
+  const note = (card: (typeof cards)[number]) => (card.shown ? t('stepByHand.nowShown') : card.facts ? t('stepByHand.nowFacts') : null)
   return (
     <WindowShell
       open={open}
       onClose={onClose}
-      icon={Hand}
-      tone="orange"
-      size="lg"
-      title={one ? t('stepByHand.title') : t('stepByHand.titleMany', { count })}
-      subtitle={one ? one.number : undefined}
-      act={{ words: sayText(actWordsOf(step, count), say), onAct: () => void run(), held: held ? sayText(held, say) : null, busy }}
+      icon={null}
+      width={one ? 760 : 800}
+      title={one ? t('stepByHand.title', { number: one.number }) : t('stepByHand.titleMany', { count })}
+      subtitle={windowLineOf(orders, customers, say)}
+      act={{ words: sayText(actWordsOf(step, count), say), icon: <ArrowRight size={16} aria-hidden />, onAct: () => void run(), held: held ? sayText(held, say) : null, busy }}
     >
       <div className="fw-step">
-        <p className="fw-step-lead">{one ? t('stepByHand.lead') : t('stepByHand.leadMany')}</p>
         {!one && (
           <ul className="fw-step-orders" aria-label={t('stepByHand.titleMany', { count })}>
             {orders.map((order) => (
               <li key={order.id}>
-                <Pill tone="neutral">
-                  {order.number} · {t('stepByHand.factsChip', { step: t(factsKey(order.status)) })}
-                </Pill>
+                <span className="fw-step-order-pic" aria-hidden="true">
+                  {order.picture ?? <Shirt size={16} />}
+                </span>
+                <span>
+                  <b>{order.number}</b>
+                  <small>{t('stepByHand.factsChip', { step: t(factsKey(order.status)) })}</small>
+                </span>
               </li>
             ))}
           </ul>
         )}
-        <fieldset className="fw-step-cards">
-          <legend className="fw-step-heading">{t('stepByHand.pick')}</legend>
-          {cards.map((card) => (
-            <RadioCard
-              key={card.step}
-              name="fw-step-pick"
-              value={card.step}
-              checked={step === card.step}
-              selected={step === card.step}
-              disabled={card.held !== null}
-              onChange={() => setStep(card.step)}
-              title={t(stepKey(card.step))}
-              description={card.held ?? (card.shown ? t('stepByHand.nowShown') : card.facts ? t('stepByHand.nowFacts') : undefined)}
-            />
-          ))}
+        <fieldset className="fw-step-pick">
+          <legend className="fw-step-label">{t('stepByHand.pick')}</legend>
+          <div className="fw-step-cards">
+            {cards.map((card) => (
+              <RadioCard
+                key={card.step}
+                className="fw-step-card"
+                name="fw-step-pick"
+                value={card.step}
+                checked={step === card.step}
+                selected={step === card.step}
+                disabled={card.held !== null}
+                onChange={() => setStep(card.step)}
+                title={t(stepKey(card.step))}
+                description={
+                  <>
+                    {t(stepSmallKey(card.step))}
+                    {note(card) ? (
+                      <Pill tone="info" title={card.held ?? undefined}>
+                        {note(card)}
+                      </Pill>
+                    ) : null}
+                    {card.held ? <span className="nds-vh">{card.held}</span> : null}
+                  </>
+                }
+              />
+            ))}
+          </div>
         </fieldset>
-        <section>
-          <h3 className="fw-step-heading">{t('stepByHand.changes')}</h3>
+        <section className="fw-step-box">
+          <h3 className="fw-step-box-h">
+            <Check size={16} aria-hidden /> {one ? t('stepByHand.changes') : t('stepByHand.changesMany')}
+          </h3>
           <ul className="fw-step-list">
-            {changesOf({ customer, showCustomer: show, count }).map((line) => (
-              <li key={line.key}>{sayText(line, say)}</li>
-            ))}
+            {changesOf(step, count).map((line) => {
+              const Icon = CHANGE_ICON[line.key]
+              return (
+                <li key={line.key}>
+                  <Icon size={14} aria-hidden />
+                  <span>
+                    {t(line.words)}
+                    {line.step ? step ? <b>{sayText(line.step, say)}</b> : <span className="fw-step-unpicked">{sayText(line.step, say)}</span> : null}
+                  </span>
+                </li>
+              )
+            })}
           </ul>
         </section>
-        <section>
-          <h3 className="fw-step-heading">{t('stepByHand.keeps')}</h3>
+        <section className="fw-step-box is-kept">
+          <h3 className="fw-step-box-h">
+            <TriangleAlert size={16} aria-hidden /> {t('stepByHand.keeps')}
+          </h3>
           <ul className="fw-step-list">
-            {keepsOf(prefix).map((line) => (
-              <li key={line.key}>
-                <span>{t(`stepByHand.keep.${line.key}`)}</span>
-                <Link className="fw-step-door" href={line.door.href}>
-                  {t(line.door.words)}
-                </Link>
-              </li>
-            ))}
+            {keepsOf(prefix).map((line) => {
+              const Icon = KEEP_ICON[line.key]
+              return (
+                <li key={line.key}>
+                  <Icon size={14} aria-hidden />
+                  <span>{t(`stepByHand.keep.${line.key}`)}</span>
+                  <Link className="fw-step-door" href={line.door.href}>
+                    {t(line.door.words)}
+                  </Link>
+                </li>
+              )
+            })}
           </ul>
         </section>
-        <Field label={t('stepByHand.why')} hint={t('stepByHand.whyHint')}>
-          <Textarea rows={3} maxLength={STEP_SET_REASON_MAX} value={reason} onChange={(event) => setReason(event.target.value)} />
+        <Field
+          label={
+            <>
+              {t('stepByHand.why')} <span className="fw-step-needed">{t('stepByHand.needed')}</span>
+            </>
+          }
+        >
+          <Textarea rows={2} honourRows className="fw-step-why" maxLength={STEP_SET_REASON_MAX} value={reason} onChange={(event) => setReason(event.target.value)} />
         </Field>
-        <div>
-          <Checkbox checked={show} onChange={(event) => setShow(event.target.checked)} label={customer ? t('stepByHand.show', { customer }) : t('stepByHand.showMany')} />
-          <p className="fw-step-note">{step ? t('stepByHand.showHint', { step: t(stepKey(step)) }) : t('stepByHand.showHintNone')}</p>
-        </div>
-        <p className="fw-step-note">{t('stepByHand.note')}</p>
+        <Checkbox
+          className="fw-step-tick"
+          checked={show}
+          onChange={(event) => setShow(event.target.checked)}
+          label={
+            <>
+              <b>{sayText(showWordsOf(customers), say)}</b>
+              <small>{sayText(showHintOf(step, show), say)}</small>
+            </>
+          }
+        />
+        <p className="fw-step-note">
+          <Info size={14} aria-hidden /> {t(noteKeyOf(step))}
+        </p>
         {problem ? <Banner tone="danger" title={problem} /> : null}
       </div>
     </WindowShell>

@@ -6,7 +6,7 @@ import { BandDoorsContext } from '../band/view/BandDoors' // owb-of-lm20: the ba
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation' // F-OP-210: the tab links keep the dock's scope
 import { CheckCheck, FileX, Printer, Send, ShieldOff, Truck, Warehouse } from 'lucide-react'
-import { Banner, Card, EmptyState, Tabs, useToast, type MenuItemDef, type TabItem } from '@nexus/ui/components'
+import { Banner, Card, EmptyState, Tabs, ToastProvider, useToast, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { StepUpModal } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatTime } from '../../../../../lib/i18n/format'
@@ -140,10 +140,14 @@ export type { OrderRecordActions, OrderRecordModel } from '../record-model'
 // F-OO-211 (11-design §8.1): `customFields` — the order's custom fields (the container's RecordCustomFields, built once), drawn by
 // Overview beside Order facts (the 7 + 8 pair); the order page no longer fills the frame's `fields` slot (every other record page does).
 export function OrderRecordView({ model, actions, thread, customFields }: { model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; /* F-OO-211 */ customFields?: ReactNode }) {
+  // s3-steps: the page's toasts (a step moved, Undo, Copy the number, a leg's window) are its own provider's, over every state of the page,
+  // so what was said stays while the order is read again (the DS fallback logged "no <ToastProvider> above it").
   return (
-    <WithMessages namespaces={['orders', 'sales', 'lists', 'records', DEPTH /* B-W2b-323 */, SUPERVISOR_NS, NOTES_NS /* F-SA-230 */, OWNER_WORDS_NS /* F-OO-111 */]}>
-      <OrderRecord model={model} actions={actions} thread={thread} customFields={customFields} />
-    </WithMessages>
+    <ToastProvider>
+      <WithMessages namespaces={['orders', 'sales', 'lists', 'records', DEPTH /* B-W2b-323 */, SUPERVISOR_NS, NOTES_NS /* F-SA-230 */, OWNER_WORDS_NS /* F-OO-111 */]}>
+        <OrderRecord model={model} actions={actions} thread={thread} customFields={customFields} />
+      </WithMessages>
+    </ToastProvider>
   )
 }
 
@@ -542,7 +546,9 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
             </span>
           ),
           // owb-of5 (L9): ONE state chip — the order's life in the nine words (the base's StateChip), never a second word map.
-          status: <BandStateChip life={life} baskets={model.flow?.baskets ?? null} />,
+          // N16 (Session 3; pictures 01–03): while a step set by hand stands, ONE chip says it in that place — "Shipped · set by hand",
+          // Undo, "The facts say: …"; never a second chip beside the facts' own.
+          status: order.stepByHand ? <StepChip order={order} may={!!model.can.step} onUndone={() => actions?.onReload?.()} /> : <BandStateChip life={life} baskets={model.flow?.baskets ?? null} />,
           ...(model.flow
             ? {
                 picture: (
@@ -577,8 +583,6 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
             // "made to measure" live in Order facts and Linked records (one place per fact).
             <>
               <BandTags tags={tags} />
-              {/* N16 (Session 3): the step set by hand — its chip, "The facts say", Undo (in the page's own meta part). */}
-              <StepChip order={order} may={!!model.can.step} onUndone={(words) => { toast(words, 'success'); actions?.onReload?.() }} />
               <BandHealth order={order} model={model} />
             </>
           ) : (
@@ -587,7 +591,6 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
               {subject && order.party ? <span className="fw-so-hint">{order.party.legalName}</span> : null}
               {/* owb-of5: the design band's tags — Restricted, n problems (Late is the health chip below). */}
               <BandTags tags={tags} />
-              <StepChip order={order} may={!!model.can.step} onUndone={(words) => { toast(words, 'success'); actions?.onReload?.() }} /* N16 */ />
               {/* F-SA-230 / F-SA-232: health only when it matters (Late, At risk, from the production read; the order read's
                   lateness until it comes), never "On track"; the customer's own urgency. */}
               <BandHealth order={order} model={model} />
@@ -774,8 +777,8 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
         <StepWindow
           open
           onClose={() => setStepOpen(false)}
-          orders={[{ id: order.id, number: order.number, status: order.status, version: order.version, hand: order.stepByHand?.step ?? null }]}
-          customer={order.party ? customerNameOf(order.party) : null}
+          orders={[{ id: order.id, number: order.number, status: order.status, version: order.version, hand: order.stepByHand?.step ?? null, subject }]}
+          customers={order.party ? [customerNameOf(order.party)] : []}
           prefix={model.prefix}
           onDone={(words) => {
             setStepOpen(false)

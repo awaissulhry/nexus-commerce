@@ -660,7 +660,9 @@
       "confirm": "Confirm",
       "send": "Send…",
       "withdraw": "Withdraw this order. It is kept under “Withdrawn”.",
-      "askCancel": "Ask the factory to cancel this order"
+      "askCancel": "Ask the factory to cancel this order",
+      "step": "Move to a step…",
+      "more": "More for {number}"
     },
     "held": {
       "readOnly": "This order can no longer be changed here"
@@ -733,7 +735,7 @@
     "bulkCount": "{words} · {count}",
     "bulkNone": "None of the selected orders can do this.",
     "byHand": "set by hand",
-    "byHandHint": "The step shown was set by hand. The order page says what the facts say."
+    "byHandHint": "Set by hand. The facts say: {facts}."
   },
   "office": {
     "chip": {

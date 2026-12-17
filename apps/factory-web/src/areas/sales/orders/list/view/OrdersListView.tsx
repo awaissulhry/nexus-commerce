@@ -115,7 +115,8 @@ import { ShipNoticeBanner, ShipWindow } from './ShipTogether'
 // ---- end F-CW-301
 // ---- F-CW-302: the customer's urgency as we steer it — the shared window, mounted here; the acts a row offers ----
 import { Undo2, Unlock } from 'lucide-react'
-import { Hand } from 'lucide-react' // N16: the step set by hand
+import { HandStepChip } from '../../../../../lib/order-cells/view/HandStepChip' // N16: the step set by hand
+import { ArrowRight } from 'lucide-react' // N16: Move to a step…
 import { askedHrefOf, rowUrgencyActs } from '../sheet/urgency'
 import { UrgencyNotice, UrgencyWindow } from './UrgencyWindow'
 // ---- end F-CW-302
@@ -180,6 +181,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
   // ---- F-CP-108: a command done from a row's ⋯ says so in a DS toast ("SO-0142 marked ready"); the row already shows it in place.
   const { toast } = useToast()
   const [stepIds, setStepIds] = useState<readonly string[] | null>(null) // N16 (Session 3): Move to a step… (a row's ⋯ or the bar)
+  const stepRows = stepIds ? (items ?? []).filter((row) => stepIds.includes(row.id) && stepSetOpen(row.status)) : []
   const receipt = model.commands?.receipt ?? null
   useEffect(() => {
     if (receipt) toast(wordsText(receipt.words, t, s, locale), 'success')
@@ -845,8 +847,8 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
         <StepWindow
           open
           onClose={() => setStepIds(null)}
-          orders={(items ?? []).filter((row) => stepIds.includes(row.id) && stepSetOpen(row.status)).map((row) => ({ id: row.id, number: row.number, status: row.status, version: row.version, hand: row.stepByHand?.step ?? null }))}
-          customer={lockedName ?? oneNameOf((items ?? []).filter((row) => stepIds.includes(row.id)))}
+          orders={stepRows.map((row) => ({ id: row.id, number: row.number, status: row.status, version: row.version, hand: row.stepByHand?.step ?? null, subject: row.subject ?? null, picture: <RecordPicture source="order" recordId={row.id} number={row.number} picture={row.picture} size="cell" read={actions?.readPictures} demo={model.demoPictures?.[row.id]} /> }))}
+          customers={lockedName ? [lockedName] : [...new Map(stepRows.map((row) => [row.partyId, row.partyName])).values()]}
           prefix={model.prefix}
           onDone={(words) => {
             setStepIds(null)
@@ -1359,9 +1361,11 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
     const shown = data.stepByHand?.step ?? data.status
     return (
       <FunnelButton tip={s('status.filter', { status: t(`status.${shown}`) })} onClick={() => act()?.onRows?.(shown)}>
-        <Pill tone={STATUS_TONE[shown]} {...(data.stepByHand ? { icon: <Hand size={11} aria-hidden />, title: t('stepByHand.chipHint', { facts: t(`stepByHand.facts.${data.status}`) }) } : {})}>
-          {t(`status.${shown}`)}
-        </Pill>
+        {data.stepByHand ? (
+          <HandStepChip words={t(`stepByHand.step.${data.stepByHand.step}`)} byHand={t('stepByHand.chip')} tip={t('stepByHand.chipHint', { facts: t(`stepByHand.facts.${data.status}`) })} />
+        ) : (
+          <Pill tone={STATUS_TONE[shown]}>{t(`status.${shown}`)}</Pill>
+        )}
       </FunnelButton>
     )
   }
@@ -1498,7 +1502,7 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
     const before = steps.filter((step) => step.command !== 'cancel' && step.command !== 'close').map((step) => stepItem(step, data))
     const closing = steps.filter((step) => step.command === 'close').map((step) => stepItem(step, data))
     // N16 (Session 3; D4): Move to a step… — orders.step, an order that may move (the ONE window, this page).
-    const handStep: MenuItemDef[] = can.step && stepSetOpen(data.status) && act()?.onStep ? [{ id: 'step', label: t('stepByHand.menu'), onSelect: () => act()?.onStep?.([data.id]) }] : []
+    const handStep: MenuItemDef[] = can.step && stepSetOpen(data.status) && act()?.onStep ? [{ id: 'step', label: t('stepByHand.menu'), icon: <ArrowRight size={14} aria-hidden />, onSelect: () => act()?.onStep?.([data.id]) }] : []
     const next = [...before, ...shipStep, ...closing, ...handStep]
     const cancel = steps.find((step) => step.command === 'cancel')
     // F-CW-302 (10-design §5; S7): Customer urgency — Set to regular… · Lock… · Unlock… (the Customer card's own words and window),
@@ -1742,7 +1746,7 @@ const MANY_ICON: Readonly<Record<ManyCommand, typeof PackageCheck>> = { ready: P
 
 /** F-CW-202: each act's mark — the same on its button and in More ▾ (never told apart by colour). */
 function BarIcon({ id }: { id: BarActId }) {
-  const Icon = id === 'urgencyRegular' ? Undo2 : id === 'urgencyUnlock' ? Unlock : id === 'ship' ? Truck : id === 'ask' ? MessageCircleQuestion : id === 'priority' ? Flag : id === 'reply' ? Globe : id === 'assign' ? UserCog : id === 'task' ? ListPlus : id === 'note' ? MessageSquareLock : id === 'invoice' ? Receipt : id === 'step' ? Hand /* N16 */ : MANY_ICON[id]
+  const Icon = id === 'urgencyRegular' ? Undo2 : id === 'urgencyUnlock' ? Unlock : id === 'ship' ? Truck : id === 'ask' ? MessageCircleQuestion : id === 'priority' ? Flag : id === 'reply' ? Globe : id === 'assign' ? UserCog : id === 'task' ? ListPlus : id === 'note' ? MessageSquareLock : id === 'invoice' ? Receipt : id === 'step' ? ArrowRight /* N16 */ : MANY_ICON[id]
   return <Icon size={13} aria-hidden />
 }
 
@@ -1974,8 +1978,3 @@ export function orderEditOf(model: Pick<OrdersListModel, 'can'>, s: Translate, h
   }
 }
 // ── end B-TH-245 ──
-
-/** N16: the customer's name when every row is one customer's (the step window's tick names them), else null. */
-function oneNameOf(rows: readonly Pick<OrderRow, 'partyId' | 'partyName'>[]): string | null {
-  return rows.length > 0 && rows.every((row) => row.partyId === rows[0]!.partyId) ? rows[0]!.partyName : null
-}

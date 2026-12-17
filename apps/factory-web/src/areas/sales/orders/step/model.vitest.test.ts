@@ -3,9 +3,12 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import en from '../../../../../messages/en/orders.json'
 import it_ from '../../../../../messages/it/orders.json'
-import { actWordsOf, changesOf, handChipOf, keepsOf, manyDoneWords, sayText, stepCardsOf, stepHeld, stepOffered, stepPlanOf, type StepOrder } from './model'
+import { readFileSync } from 'node:fs'
+import { actWordsOf, changesOf, handChipOf, keepsOf, lifeHandOf, manyDoneWords, noteKeyOf, sayText, showHintOf, showWordsOf, stepCardsOf, stepHeld, stepOffered, stepPlanOf, stepSmallKey, windowLineOf, type StepOrder } from './model'
 import { StepChip } from './StepChip'
-import { factsOfRow, handOfRow, oneCustomerOf, stepRowsPlanOf } from '../list/office-sheet/step-rows'
+import { customersOf, factsOfRow, handOfRow, stepOrderOfRow, stepRowsPlanOf } from '../list/office-sheet/step-rows'
+import { handLifeStepsOf } from '../record/view/overview/FlowParts'
+import { lifeOfOrder } from '../record/band/model'
 import { barAllowed, barHeld, NO_BAR_CAN } from '../list/sheet/bar'
 
 /** N16 "Step by hand" (owner round 2026-12-17, Session 3): the window's pure rules. Made-up orders and names only. */
@@ -41,10 +44,34 @@ describe('N16: Move to a step — the window', () => {
     expect(sayText(actWordsOf(null, 1), t)).toBe('Move to a step')
   })
 
-  it('What changes names the customer (ticked or not); What does NOT move gives each part its real door', () => {
-    expect(changesOf({ customer: 'Made-up Racing', showCustomer: true, count: 1 }).map((line) => sayText(line, t))[1]).toBe('Made-up Racing reads it on their order as a plain word. No mail is sent.')
-    expect(changesOf({ customer: 'Made-up Racing', showCustomer: false, count: 1 }).map((line) => sayText(line, t))[1]).toBe('Made-up Racing keeps reading the real step.')
+  it('picture 18: the name and the line under it; the small word of each step; many: one line for all', () => {
+    const order: StepOrder = { ...READY, subject: 'Race suits 2027' }
+    expect(t('stepByHand.title', { number: order.number })).toBe('Move SO-2026-0001 to a step')
+    expect(windowLineOf([order], ['Made-up Racing'], t)).toBe('Race suits 2027 · Made-up Racing · the facts say: Ready to ship')
+    expect(windowLineOf([READY], [], t)).toBe('the facts say: Ready to ship')
+    expect(windowLineOf([order, { ...order, id: 'o2' }], ['Made-up Racing'], t)).toBe('The step shown on each order. The real work does not move.')
+    expect((['CONFIRMED', 'IN_PRODUCTION', 'READY', 'SHIPPED', 'DELIVERED'] as const).map((step) => t(stepSmallKey(step)))).toEqual(['before the work', 'the work runs', 'packed, not gone', 'gone to the customer', 'with the customer'])
+  })
+
+  it('What changes: the step shown (bold), the history, the order chat (the server writes both); What does NOT move gives each part its real door', () => {
+    const said = (step: 'SHIPPED' | null, count: number) => changesOf(step, count).map((line) => [t(line.words), line.step ? sayText(line.step, t) : null].filter(Boolean).join(' '))
+    expect(said('SHIPPED', 1)).toEqual(['The step shown on this order: Shipped · set by hand', 'A line in the history: who, when and why', 'A note in the order chat'])
+    expect(said(null, 1)[0]).toBe('The step shown on this order: the one you pick')
+    expect(said('SHIPPED', 3)[0]).toBe('The step shown on the order: Shipped · set by hand')
+    const server = readFileSync(new URL('../../../../../../factory-api/src/modules/sales/orders/step-set.ts', import.meta.url), 'utf8')
+    expect(server).toContain('noteOnOrder(')
     expect(keepsOf('/w/acme').map((line) => `${line.key} ${line.door.href}`)).toEqual(['stock /w/acme/warehouse/stock', 'work /w/acme/production/baskets', 'shipments /w/acme/warehouse/shipments', 'ddt /w/acme/warehouse/shipments', 'money /w/acme/finance/invoices'])
+  })
+
+  it('the tick names the customers (five, then + n) and says what they read; the last line says when the facts take over again', () => {
+    expect(sayText(showWordsOf(['Made-up Racing']), t)).toBe('Show this step to Made-up Racing')
+    expect(sayText(showWordsOf(['A', 'B', 'C']), t)).toBe('Show this step to the customers: A, B, C')
+    expect(sayText(showWordsOf(['A', 'B', 'C', 'D', 'E', 'F', 'G']), t)).toBe('Show this step to the customers: A, B, C, D, E, + 2')
+    expect(sayText(showWordsOf([]), t)).toBe('Show this step to the customer')
+    expect(sayText(showHintOf('SHIPPED', true), t)).toBe('They read “Shipped” on their order. No mail is sent.')
+    expect(sayText(showHintOf('SHIPPED', false), t)).toBe('They keep reading the real step.')
+    expect(t(noteKeyOf('SHIPPED'))).toBe('When the real shipment leaves, the facts take over again by themselves.')
+    expect(t(noteKeyOf('DELIVERED'))).toBe('When the real step moves, the facts take over again by themselves.')
   })
 
   it('a move of many: the open orders go, the stays are told with the domain words, the unseen only counted', () => {
@@ -59,6 +86,25 @@ describe('N16: Move to a step — the window', () => {
     expect(handChipOf(hand, false)?.undo).toBeNull()
     expect(handChipOf({ ...hand, group: { id: 'g1', standing: 3 } }, true)?.undo).toEqual({ key: 'stepByHand.undoGroup', params: { count: 3 } })
     expect(handChipOf(null, true)).toBeNull()
+  })
+
+  it('pictures 01, 03: the strip — the hand on the step shown, the pill after the facts\' own step, ticks only where the facts finished', () => {
+    const hand = { step: 'SHIPPED' as const, factStatus: 'READY', setAt: '2026-12-16T09:10:00.000Z', setBy: { name: 'Sam Sales' }, reason: 'Made-up reason', showCustomer: true, group: null }
+    const shown = lifeHandOf(hand, t)!
+    expect(shown).toMatchObject({ step: 'SHIPPED', now: 'Now · set by hand', nowShort: 'by hand', facts: 'facts: Ready to ship', partly: false })
+    expect(handLifeStepsOf('READY_TO_SHIP', shown).map((step) => `${step.id} ${step.state}${step.pill ? ' +pill' : ''}`)).toEqual(['SENT done', 'CONFIRMED done', 'IN_PRODUCTION done +pill', 'SHIPPED hand', 'DELIVERED todo'])
+    expect(handLifeStepsOf('IN_PRODUCTION', { step: 'DELIVERED', partly: false }).filter((step) => step.state === 'done').map((step) => step.id)).toEqual(['SENT', 'CONFIRMED'])
+    expect(lifeHandOf(null, t)).toBeNull()
+  })
+
+  it('the office page\'s own facts never follow the hand: next step, lines, chips read the facts\' life', () => {
+    const order = { status: 'READY' as const, progress: { shipped: 0, ordered: 4 }, stepByHand: { step: 'SHIPPED' as const } }
+    expect(lifeOfOrder(order).life).toBe('READY_TO_SHIP')
+    const view = readFileSync(new URL('../record/view/OrderRecordView.tsx', import.meta.url), 'utf8')
+    // ONE chip in the band: the hand's in the state chip's place; the toasts have their provider over the page
+    expect(view).toContain('status: order.stepByHand ? <StepChip')
+    expect(view.match(/<StepChip /g)).toHaveLength(1)
+    expect(view).toContain('<ToastProvider>')
   })
 
   it('no hand step stands: the chip and the Where line draw nothing and ask nothing of the session (the page draws outside the office layout)', () => {
@@ -76,14 +122,15 @@ describe('N16: Move to a step — the window', () => {
 
 describe('N16: the sheets', () => {
   const row = (over: Record<string, unknown>) => ({ kind: 'ORDER', id: 'o1', version: 1, number: 'SO-1', life: 'READY_TO_SHIP', byHand: null, party: { id: 'p1', code: 'C1', name: 'Made-up Racing Srl', tradeName: 'Made-up Racing' }, ...over }) as never
-  it('Sales › Orders: the facts of a row, its hand step, the plan (orders only, ≤ 50), one customer named', () => {
+  it('Sales › Orders: the facts of a row, its hand step, the plan (orders only, ≤ 50), each customer once', () => {
     expect(factsOfRow(row({}))).toBe('READY')
     expect(factsOfRow(row({ life: 'SHIPPED', byHand: { factsLife: 'READY_TO_SHIP' } }))).toBe('READY')
     expect(handOfRow(row({ life: 'SHIPPED', byHand: { factsLife: 'READY_TO_SHIP' } }))).toBe('SHIPPED')
     expect(handOfRow(row({}))).toBeNull()
     expect(stepRowsPlanOf([row({}), row({ id: 'r1', kind: 'REQUEST', life: 'SENT' }), row({ id: 'o2', life: 'WITHDRAWN' })], ['ORDER:o1', 'REQUEST:r1', 'ORDER:o2'])).toMatchObject({ other: 2 })
-    expect(oneCustomerOf([row({}), row({ id: 'o2' })])).toBe('Made-up Racing')
-    expect(oneCustomerOf([row({}), row({ id: 'o2', party: { id: 'p2', code: 'C2', name: 'Other' } })])).toBeNull()
+    expect(customersOf([row({}), row({ id: 'o2' })])).toEqual(['Made-up Racing'])
+    expect(customersOf([row({}), row({ id: 'o2', party: { id: 'p2', code: 'C2', name: 'Other' } })])).toEqual(['Made-up Racing', 'Other'])
+    expect(stepOrderOfRow(row({ subject: 'Race suits' }))).toMatchObject({ id: 'o1', number: 'SO-1', status: 'READY', hand: null, subject: 'Race suits' })
   })
   it('the bar: Move N to a step… only with orders.step; held when none may move or more than 50', () => {
     expect(barAllowed('step', NO_BAR_CAN)).toBe(false)

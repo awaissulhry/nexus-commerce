@@ -3,7 +3,7 @@ import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { isHandStep, STEP_SET_MANY_MAX, type StepOrder } from '../../step/model'
 import type { SheetRowRead } from './api'
 import { customerNameOf } from '../../../../../lib/order-cells/customer-name'
-import { orderKeyOf } from './map'
+import { orderKeyOf, stepRowOpen } from './map'
 
 /**
  * N16 (owner round 2026-12-17, Session 3): the Sales › Orders sheet's rows as the step window reads them. The sheet reads lives, not
@@ -30,17 +30,17 @@ export function handOfRow(row: Pick<SheetRowRead, 'life' | 'byHand'>): StepOrder
   return step && isHandStep(step) ? step : null
 }
 
-export const stepOrderOfRow = (row: SheetRowRead): StepOrder => ({ id: row.id, number: row.number ?? '', status: factsOfRow(row), version: row.version, hand: handOfRow(row) })
+export const stepOrderOfRow = (row: SheetRowRead): StepOrder => ({ id: row.id, number: row.number ?? '', status: factsOfRow(row), version: row.version, hand: handOfRow(row), subject: row.subject })
+
 
 /** The ORDER rows Move N to a step… takes (never a Draft, a Sent order or a withdrawn one; at most 50: the rest wait). */
 export function stepRowsPlanOf(rows: readonly SheetRowRead[], keys: readonly string[]): { readonly go: SheetRowRead[]; readonly other: number } {
   const picked = rows.filter((row) => keys.includes(orderKeyOf(row)))
-  const go = picked.filter((row) => row.kind === 'ORDER' && row.life !== 'WITHDRAWN').slice(0, STEP_SET_MANY_MAX)
+  const go = picked.filter(stepRowOpen).slice(0, STEP_SET_MANY_MAX)
   return { go, other: picked.length - go.length }
 }
 
-/** The customer's name when every row is one customer's (the tick names them), else null. */
-export function oneCustomerOf(rows: readonly SheetRowRead[]): string | null {
-  const ids = new Set(rows.map((row) => row.party.id))
-  return ids.size === 1 && rows[0] ? customerNameOf(rows[0].party) : null
+/** The customers of the rows, each once, in the rows' order (the tick names them). */
+export function customersOf(rows: readonly SheetRowRead[]): string[] {
+  return [...new Map(rows.map((row) => [row.party.id, customerNameOf(row.party)])).values()]
 }

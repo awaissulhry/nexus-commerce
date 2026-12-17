@@ -130,7 +130,7 @@ export interface OrdersSheetOrder {
   promised: string | null
   daysLate: number | null
   where: { stage: string | null; health: string | null; held: boolean } | null
-  /** N16 (owner round 2026-12-17, Session 3; additive): the life shown was set by hand — the facts' own life (the Where chip's hand mark). */
+  /** N16 (owner round 2026-12-17, Session 3; additive): the life shown was set by hand — the facts' own life (the Where chip draws the hand chip). */
   byHand?: { factsLife: OrderLife } | null
   picture: { fileId: string; contentType: string; small: boolean } | null
   /**
@@ -154,6 +154,8 @@ export interface OrdersSheetOrder {
      * can take the row, e.g. a request written like an e-mail). Absent: a P row has its tick box, as before.
      */
     pick?: boolean
+    /** N16 (owner round 2026-12-17, Session 3; additive) — true: the row's ⋯ offers "Move to a step…" (the office's door; orders.step). */
+    step?: boolean
     /** owb-of-lm26 — false: the picture is shown, not the button to choose another (no camera). Absent: the button, as before. */
     picture?: boolean
   }
@@ -186,7 +188,7 @@ export interface OrdersSheetProps {
    * The bulk acts on the selected orders. owr-s2-3 (walk 33; prototype sheet.js sheetBulk, additive): `countOf` — how many of the
    * selected ones the act takes: its words then say it ("Send the drafts · 2…") and with none it holds, saying why.
    */
-  bulk: ReadonlyArray<{ id: string; words: string; icon: string; primary?: boolean; run(keys: readonly string[]): void; countOf?(keys: readonly string[]): number; ellipsis?: boolean }>
+  bulk: ReadonlyArray<{ id: string; words: string; icon: string; primary?: boolean; run(keys: readonly string[]): void; countOf?(keys: readonly string[]): number; ellipsis?: boolean; /** N16 (additive): words that hold their count themselves ("Move 3 to a step…"), instead of "words · count". */ wordsOf?(count: number): string }>
   /** owr-s2-7 step 1 (prototype sheet.js bulk `data-bulkcust`): the door's own control in the bulk band after its acts (the portal's
    * "For your customer…" select), given the selected keys; absent: none. */
   bulkSlot?: (keys: readonly string[]) => ReactNode

@@ -1,99 +1,321 @@
 /*
- * N16 "Step by hand" (owner round 2026-12-17, Session 3): the window (override-kit look), the header chip with its Undo and the Where
- * line. LAYOUT only, semantic tokens only (light and dark follow the tokens); on a phone everything wraps, nothing scrolls sideways.
+ * N16 "Step by hand" (owner round 2026-12-17, Session 3; design/shots 01–03, 18, 19 — the measures are the design's own): the window, the
+ * band's chip with its Undo, and the head line of "Where it is now". Semantic tokens only (light and dark follow the tokens); the window
+ * follows its room (`fwroom`), the head line its card (`fw-so-ov-card`): nothing scrolls sideways on a phone.
  */
+
+/* ── the window ── */
 .fw-step {
   display: flex;
   flex-direction: column;
-  gap: var(--nds-space-12);
+  gap: var(--nds-space-14);
   min-width: 0;
 }
 
-.fw-step-lead,
-.fw-step-note {
-  margin: 0;
-  color: var(--nds-text-muted);
-  font-size: var(--nds-font-size-sm);
-}
-
-.fw-step-heading {
-  margin: 0;
-  font-weight: var(--nds-font-weight-semibold);
-  font-size: var(--nds-font-size-sm);
-}
-
-.fw-step-cards {
-  border: 0;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: var(--nds-space-6);
-  min-width: 0;
-}
-
-.fw-step-orders,
-.fw-step-list {
+/* many: each order's chip — its small picture, its number, its facts */
+.fw-step-orders {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--nds-space-4);
+  gap: var(--nds-space-8);
 }
-
-.fw-step-list {
-  flex-direction: column;
-  font-size: var(--nds-font-size-sm);
-}
-
-.fw-step-list li {
+.fw-step-orders > li {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--nds-space-4);
-  align-items: baseline;
+  align-items: center;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-6) var(--nds-space-10) var(--nds-space-6) var(--nds-space-6);
+  border: 1px solid var(--nds-border);
+  border-radius: 9px;
+  background: var(--nds-surface-raised);
+}
+.fw-step-orders b {
+  display: block;
+  font-size: 12.5px;
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-step-orders small {
+  display: block;
+  color: var(--nds-text-2);
+  font-size: 11.5px;
+}
+.fw-step-order-pic {
+  --fw-pair-h: 30px;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 30px;
+  color: var(--nds-text-2);
 }
 
+/* the five steps: one row, each as wide as the next */
+.fw-step-pick {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.fw-step-label {
+  margin: 0 0 var(--nds-space-8);
+  padding: 0;
+  color: var(--nds-text-2);
+  font-size: 11px;
+  font-weight: var(--nds-font-weight-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.fw-step-cards {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--nds-space-8);
+}
+/* the radio and the step's name on one line, the small word and the chip under them at the card's edge (the DS body is laid flat) */
+.nds-radiocard.fw-step-card {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-content: start;
+  align-items: center;
+  gap: var(--nds-space-6) var(--nds-space-8);
+  min-height: 76px;
+  box-sizing: border-box;
+  padding: var(--nds-space-10);
+  border-radius: 10px;
+}
+.nds-radiocard.fw-step-card.on {
+  border-color: var(--nds-primary);
+  background: var(--nds-primary-soft);
+  box-shadow: inset 0 0 0 1px var(--nds-primary);
+}
+.nds-radiocard.fw-step-card:has(> input:disabled) {
+  cursor: default;
+}
+.nds-radiocard.fw-step-card > input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+.nds-radiocard.fw-step-card > .rc-body {
+  display: contents;
+}
+.nds-radiocard.fw-step-card .rc-title {
+  font-size: 13.5px;
+  line-height: 1.25;
+}
+.nds-radiocard.fw-step-card .rc-desc {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+  color: var(--nds-text-2);
+  font-size: 11.5px;
+}
+.nds-radiocard.fw-step-card .rc-desc > .nds-pill {
+  min-height: 22px;
+  box-sizing: border-box;
+  background: var(--nds-primary-soft);
+  color: var(--nds-text-link);
+  font-size: 11.5px;
+}
+
+/* What changes (grey) · What does NOT move (amber): an icon each, the door at the right */
+.fw-step-box {
+  padding: var(--nds-space-12) var(--nds-space-14);
+  border: 1px solid var(--nds-border);
+  border-radius: 10px;
+  background: var(--nds-surface-raised);
+}
+.fw-step-box.is-kept {
+  border-color: var(--nds-note-warn-border);
+  background: var(--nds-note-warn-bg);
+  color: var(--nds-note-warn-fg);
+}
+.dark .fw-step-box.is-kept {
+  border-color: var(--nds-note-warn-fg);
+  background: var(--nds-amber-soft);
+  color: var(--nds-amber-text);
+}
+.fw-step-box-h {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin: 0 0 var(--nds-space-8);
+  color: inherit;
+  font-size: 13.5px;
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-step-box-h > svg {
+  flex: none;
+}
+.fw-step-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: var(--nds-font-size-base);
+}
+.fw-step-list > li {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-4) 0;
+}
+.fw-step-list > li > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-inline: 1px;
+}
+.fw-step-list b,
+.fw-step-unpicked {
+  margin-inline-start: var(--nds-space-8);
+}
+.fw-step-list b {
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-step-unpicked {
+  color: var(--nds-text-2);
+}
 .fw-step-door {
-  color: var(--nds-primary);
-  font-size: var(--nds-font-size-xs);
+  margin-inline-start: auto;
+  color: color-mix(in srgb, currentColor 82%, var(--nds-text-2));
+  font-size: 12.5px;
+  text-align: end;
+  text-decoration: none;
+}
+.fw-step-door:hover,
+.fw-step-door:focus-visible {
+  text-decoration: underline;
 }
 
+.fw-step-needed {
+  color: var(--nds-danger-text);
+  font-size: 12px;
+  font-weight: var(--nds-font-weight-medium);
+}
+.nds-textarea.fw-step-why {
+  padding: var(--nds-space-8) var(--nds-space-10);
+}
+.nds-check.fw-step-tick {
+  align-items: flex-start;
+  gap: var(--nds-space-10);
+}
+.nds-check.fw-step-tick > input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 1px 0 0;
+}
+.fw-step-tick b {
+  display: block;
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-step-tick small {
+  display: block;
+  color: var(--nds-text-2);
+  font-size: 12.5px;
+}
+.fw-step-note {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: 12.5px;
+}
+.fw-step-note > svg {
+  flex: none;
+}
+
+/* a phone's sheet: the steps one under the other, a door under its part */
+@container fwroom (max-width: 599px) {
+  .fw-step-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .nds-radiocard.fw-step-card {
+    min-height: 0;
+  }
+  .nds-radiocard.fw-step-card .rc-desc {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    padding-inline-start: var(--nds-space-24);
+  }
+  .fw-step-box.is-kept .fw-step-list > li {
+    flex-wrap: wrap;
+    row-gap: var(--nds-space-2);
+  }
+  .fw-step-box.is-kept .fw-step-door {
+    flex-basis: 100%;
+    margin-inline-start: 26px;
+    text-align: start;
+  }
+}
+
+/* ── the band: ONE chip (blue, dashed), Undo, the facts in plain words ── */
 .fw-step-chip {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--nds-space-6);
+  gap: var(--nds-space-4) var(--nds-space-10);
   min-width: 0;
 }
-
+.nds-pill.fw-step-hand {
+  height: 26px;
+  box-sizing: border-box;
+  padding: 0 var(--nds-space-10);
+  border: 1.5px dashed var(--nds-text-link);
+  background: var(--nds-surface);
+  color: var(--nds-text-link);
+  font-size: 12.5px;
+}
+.nds-btn.inline.fw-step-undo {
+  color: var(--nds-text-link);
+  font-weight: var(--nds-font-weight-medium);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.fw-step-chip,
 .fw-step-facts {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-2);
-  border: 1px dashed var(--nds-border);
-  border-radius: var(--nds-radius-md);
-  padding: 0 var(--nds-space-6);
-  color: var(--nds-text-muted);
-  font-size: var(--nds-font-size-xs);
+  font-size: 12.5px;
+}
+.fw-step-facts {
+  color: var(--nds-text-2);
+}
+.fw-step-problem {
+  color: var(--nds-danger-text);
+  font-size: 12.5px;
+}
+/* a phone: the chip and Undo, the facts on their own line */
+@media (max-width: 719px) {
+  .fw-step-facts {
+    flex: 1 1 100%;
+  }
 }
 
-.fw-step-where {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-2);
-  margin: 0 0 var(--nds-space-8);
-  padding: var(--nds-space-6) var(--nds-space-8);
-  border: 1px dashed var(--nds-warning-border);
-  border-radius: var(--nds-radius-md);
-  background: var(--nds-warning-soft);
-  font-size: var(--nds-font-size-sm);
+/* ── the head of "Where it is now", over the steps ── */
+.fw-step-said-h {
+  margin: 0 0 var(--nds-space-4);
+  color: var(--nds-text);
+  font-size: 14px;
+  font-weight: var(--nds-font-weight-semibold);
 }
-
-.fw-step-where-by {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-4);
-  color: var(--nds-text-muted);
+.fw-step-said-by {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.fw-step-narrow {
+  display: none;
+}
+@container fw-so-ov-card (max-width: 599px) {
+  .fw-step-wide {
+    display: none;
+  }
+  .fw-step-narrow {
+    display: inline;
+  }
 }

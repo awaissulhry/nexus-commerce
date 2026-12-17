@@ -326,7 +326,7 @@ export const NUMBER_COLUMNS: ReadonlySet<SheetColumnId> = new Set<SheetColumnId>
 // ---- doors -------------------------------------------------------------------------------------------------------------------
 
 /** What a row's own buttons ask the door to do. A chip carries its own door (the door's target). */
-export type SheetAct = 'open' | 'confirm' | 'send' | 'withdraw' | 'askCancel' | 'picture' | 'addLine' | 'deleteDraft' | 'production' /* owr-s5-f1011 (row 40): the order's Production */
+export type SheetAct = 'open' | 'confirm' | 'send' | 'withdraw' | 'askCancel' | 'picture' | 'addLine' | 'deleteDraft' | 'step' /* N16 (Session 3): Move to a step… */ | 'production' /* owr-s5-f1011 (row 40): the order's Production */
 
 export const targetOf = (act: SheetAct, orderKey: string): string => `${act}:${orderKey}`
 
@@ -391,6 +391,12 @@ export function sideActOf(order: OrdersSheetOrder, kind: SheetKind): SheetAct | 
   if ((order.life === 'CONFIRMED' || order.life === 'IN_PRODUCTION' || order.life === 'READY_TO_SHIP') && order.may.askCancel && !cancelAsked) return 'askCancel'
   return null
 }
+
+/** N16 (owner round 2026-12-17, Session 3): "Move to a step…" in the row's ⋯ — the office's sheet, an order its door says may move. */
+export const stepOfferedOf = (order: Pick<OrdersSheetOrder, 'may'>, kind: SheetKind): boolean => kind === 'office' && order.may.step === true
+
+/** N16: the order as its FACTS say it (its pieces read this: a step set by hand moves the order's shown step only). */
+export const factsOrderOf = (order: OrdersSheetOrder): OrdersSheetOrder => (order.byHand ? { ...order, life: order.byHand.factsLife, byHand: null } : order)
 
 /**
  * owr-s2-3 (step 4; prototype ui.js lifeChip): the department an order in production works in now — its route's `now` step (the door's

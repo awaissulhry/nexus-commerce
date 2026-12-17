@@ -1,12 +1,12 @@
 import {
   AlertTriangle,
+  ArrowRight,
   Banknote,
   Check,
   CheckCheck,
   Clock,
   Download,
   FileText,
-  Hand,
   Hourglass,
   Image as ImageIcon,
   Lock,
@@ -28,13 +28,13 @@ import {
  */
 export const SHEET_ICONS: Readonly<Record<string, LucideIcon>> = Object.freeze({
   'alert-triangle': AlertTriangle,
+  'arrow-right': ArrowRight, // N16 (Session 3): Move N to a step…
   banknote: Banknote,
   check: Check,
   'check-check': CheckCheck,
   clock: Clock,
   download: Download,
   'file-text': FileText,
-  hand: Hand, // N16 (Session 3): Move N to a step…
   hourglass: Hourglass,
   image: ImageIcon,
   lock: Lock,

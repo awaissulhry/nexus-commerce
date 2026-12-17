@@ -30,6 +30,7 @@ import { mapStylesOf } from '../../../inquiries/catalogue-model'
 import { runGiveDesigner } from './give-designer' // owr-s2-38 step 2 (W-14c): ONE designer → given at once, no window
 // owr-s5-f1011 (plan-S2 F10 rows 38, 39, 41): the leather write, the size file (attach, open, take out), the line's mockup.
 import { leatherChoicesOf, lineKeyParts, patchLeather } from './map'
+import { stepRowOpen } from './map' // N16 (Session 3)
 import { attachSizeFile } from './size-file'
 import { previewLink } from '../../../../../record-panels/files/api'
 import { browserAddress } from '../../../../../lib/api/browser-address'
@@ -435,6 +436,10 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
         case 'asks':
           setShown({ kind: 'asks', row })
           return
+        case 'step':
+          // N16 (Session 3): the row's ⋯ — this order alone (its version guards the press).
+          if (mayStep && stepRowOpen(row)) setShown({ kind: 'step', rows: [row] })
+          return
         case 'print':
         case 'printAgain':
         case 'ship':
@@ -454,7 +459,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
           return
       }
     },
-    [router, prefix, rowOf, manage, openLine, chatPanel, t],
+    [router, prefix, rowOf, manage, mayStep, openLine, chatPanel, t],
   )
   const onNewOrder = useCallback(
     async (seed: { column: SheetColumnId; value: string }) => {
@@ -589,7 +594,8 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
             {
               id: 'step',
               words: o('stepByHand.menuMany'),
-              icon: 'hand',
+              icon: 'arrow-right',
+              wordsOf: (count: number) => o('stepByHand.menuCount', { count }),
               run: (keys: readonly string[]) => {
                 const plan = stepRowsPlanOf(rowsRef.current ?? [], keys)
                 if (plan.go.length > 0) setShown({ kind: 'step', rows: plan.go })
@@ -606,7 +612,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
   const products = useMemo(() => kindWordsFor(locale, reader), [locale, reader]) // owr-a-f15b (W10): the kinds' words, a piece's name
   // owr-s5-f1011 (row 39): the paperclip and × for a person with files.upload (the server checks it over the order's customer).
   const uploads = session.permissions.includes('files.upload')
-  const orders = useMemo(() => (rows ?? []).map((row) => sheetOrderOf(row, prefix, t, products, uploads)), [rows, prefix, t, products, uploads])
+  const orders = useMemo(() => (rows ?? []).map((row) => sheetOrderOf(row, prefix, t, products, uploads, mayStep)), [rows, prefix, t, products, uploads, mayStep])
   const pictures = useMemo<SheetPictures>(() => ({ read: pictureReader(api), sourceOf: (record) => (record.kind === 'ORDER' ? 'order' : 'portalOrder') }), [api])
 
   // owr-s2-15 (look round 2, S2-4 foot; prototype sheet.js:162): "last change" = the newest change of the rows read (each row's own

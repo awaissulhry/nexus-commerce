@@ -21,6 +21,8 @@ import type { DraftChoice } from '../../../../../lib/order-draft/schema' // owr-
 export const NS = 'orders-sheet'
 
 export const orderKeyOf = (row: Pick<SheetRowRead, 'kind' | 'id'>): string => `${row.kind}:${row.id}`
+/** N16 (owner round 2026-12-17, Session 3): a row Move to a step… takes — an order (never a Draft, a Sent order or a withdrawn one). */
+export const stepRowOpen = (row: Pick<SheetRowRead, 'kind' | 'life'>): boolean => row.kind === 'ORDER' && row.life !== 'WITHDRAWN'
 export const lineKeyOf = (orderKey: string, lineId: string): string => `${orderKey}/${lineId}`
 /** owr-s5-f1011 (rows 39, 41): a line's key read back (`<orderKey>/<lineId>`: the ids hold no "/"); null: not a line's key. */
 export function lineKeyParts(lineKey: string): { readonly orderKey: string; readonly lineId: string } | null {
@@ -108,7 +110,7 @@ const DEPARTMENT_STATE: Readonly<Record<NonNullable<SheetRowRead['departments']>
  * owr-a-f15b (F15 W10; prototype sheet.js:97): with the `products` words, each piece line whose kind the read names says its name
  * ("Race suit 1", lib/order-lines/line-label: its place among the row's lines); without them, or a line with no kind, as before.
  */
-export function sheetOrderOf(row: SheetRowRead, prefix: string, t: Translate, products?: Translate, uploads = false): OrdersSheetOrder {
+export function sheetOrderOf(row: SheetRowRead, prefix: string, t: Translate, products?: Translate, uploads = false, mayStep = false /* N16: orders.step */): OrdersSheetOrder {
   const key = orderKeyOf(row)
   const labels = products ? lineLabelsOf(row.lines, products) : null
   const labelOf = (lineId: string): { label?: string } => {
@@ -132,12 +134,12 @@ export function sheetOrderOf(row: SheetRowRead, prefix: string, t: Translate, pr
     promised: row.promised,
     daysLate: row.daysLate,
     where: row.where,
-    byHand: row.byHand, // N16: the step shown was set by hand (the Where chip's hand mark)
+    byHand: row.byHand, // N16: the step shown was set by hand (the Where chip draws the hand chip)
     picture: row.picture,
     pair: sheetPairOf(row.pictures), // owr-s2-40 (D3 a): the first line's front + back, while no picture of its own is chosen
     chips: newsChipsOf(row, prefix, t),
     pieces: row.pieces,
-    may: { open: true, confirm: row.may.confirm, deleteDraft: row.may.deleteDraft, editLines: row.may.editLines },
+    may: { open: true, confirm: row.may.confirm, deleteDraft: row.may.deleteDraft, editLines: row.may.editLines, ...(mayStep && stepRowOpen(row) ? { step: true } : {}) /* N16: Move to a step… in the row's ⋯ */ },
     lines: row.lines.map((line) => ({ key: lineKeyOf(key, line.id), id: line.id, seq: line.seq, kind: line.kind, product: line.product, text: line.text, material: line.material, sizes: line.sizes, sizeFileId: line.sizeFileId, pieces: line.pieces, own: line.own, asks: line.asks, pair: sheetPairOf(line.pictures), ...labelOf(line.id), ...cellsOf(line) })), // owr-s2-40: + pair · owr-a-f15b: + label · owr-s5-f1011: + leather, sizeFile, attachSize, mockup
     // owb-of-wf2 (W5): the dots after the number — an order's route as the read says it (none: no strip); a request has none yet.
     departments: (row.departments ?? []).map((step) => ({ no: step.no, state: DEPARTMENT_STATE[step.state] })),

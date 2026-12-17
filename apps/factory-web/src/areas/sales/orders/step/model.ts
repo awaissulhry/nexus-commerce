@@ -1,5 +1,6 @@
 import { HAND_STEPS, STEP_SET_MANY_MAX, STEP_SET_REASON_MAX, STEP_SET_REASON_MIN, STEP_SET_REFUSAL_WORDS, isHandStep, stepChoicesOf, stepSetOpen, type HandStep, type StepSetRefusal } from '@nexus/factory-domain/sales/orders/step-set'
 import type { SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
+import type { ReactNode } from 'react'
 
 /**
  * N16 "Step by hand" (owner round 2026-12-17, Session 3; D1, D4): the window's pure rules — one order or many, the five step cards,
@@ -7,6 +8,9 @@ import type { SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders
  * why it holds; the header chip and the Where line of a standing hand step. The ONE rule of what may move is the domain's
  * (sales/orders/step-set: stepChoicesOf, stepSetOpen); its refusal words are the domain's too (never a web copy).
  */
+
+/** The catalogue's translate (`useT('orders')`). */
+export type Words = (key: string, params?: Record<string, string | number>) => string
 
 /** A word of the `orders` catalogue (`stepByHand.*`), with its params. */
 export interface Say {
@@ -21,12 +25,19 @@ export interface StepOrder {
   readonly status: SalesOrderStatus
   readonly version?: number
   readonly hand: HandStep | null
+  /** One order: its subject, in the window's line under the name ("Race suits 2027 · Seed Racing · the facts say: …"). */
+  readonly subject?: string | null
+  /** Many: the order's small picture in its chip (the host's own picture part); absent: the calm mark. */
+  readonly picture?: ReactNode
 }
 
 export { HAND_STEPS, isHandStep, STEP_SET_MANY_MAX, STEP_SET_REASON_MAX, type HandStep }
 
 /** The step's word key (`stepByHand.step.<STEP>`): the design's own five words. */
 export const stepKey = (step: HandStep): string => `stepByHand.step.${step}`
+
+/** The small word under a step in its card: "gone to the customer". */
+export const stepSmallKey = (step: HandStep): string => `stepByHand.small.${step}`
 
 /** The facts' word key of any status (the nine): `stepByHand.facts.<STATUS>`. */
 export const factsKey = (status: SalesOrderStatus): string => `stepByHand.facts.${status}`
@@ -69,14 +80,48 @@ export function keepsOf(prefix: string): KeepLine[] {
   ]
 }
 
-/** "What changes": the step shown everywhere, what the customer reads (ticked or not), the history. */
-export function changesOf(input: { readonly customer: string | null; readonly showCustomer: boolean; readonly count: number }): Say[] {
-  const out: Say[] = [{ key: input.count > 1 ? 'stepByHand.change.shownMany' : 'stepByHand.change.shown', params: { count: input.count } }]
-  if (input.customer) out.push({ key: input.showCustomer ? 'stepByHand.change.customer' : 'stepByHand.change.customerNot', params: { customer: input.customer } })
-  else out.push({ key: input.showCustomer ? 'stepByHand.change.customers' : 'stepByHand.change.customersNot' })
-  out.push({ key: 'stepByHand.change.history' })
-  return out
+/**
+ * "What changes" (pictures 18, 19): the step shown — "Shipped · set by hand", or "the one you pick" before a pick —, a line in the history
+ * and a note in the order chat (the server writes both with the step: orders/step-set.ts). What the customer reads stands at its own tick.
+ */
+export interface ChangeLine {
+  readonly key: 'shown' | 'history' | 'chat'
+  readonly words: string
+  /** The step in bold after the words ("shown" only): picked or not yet. */
+  readonly step?: Say
 }
+export function changesOf(step: HandStep | null, count: number): ChangeLine[] {
+  return [
+    { key: 'shown', words: count > 1 ? 'stepByHand.change.shownMany' : 'stepByHand.change.shown', step: step ? { key: 'stepByHand.shown', params: { stepKey: stepKey(step) } } : { key: 'stepByHand.change.unpicked' } },
+    { key: 'history', words: 'stepByHand.change.history' },
+    { key: 'chat', words: 'stepByHand.change.chat' },
+  ]
+}
+
+/** The line under the window's name: one order's subject, customer and facts; many: what the move is. */
+export function windowLineOf(orders: readonly StepOrder[], customers: readonly string[], t: Words): string {
+  const only = orders.length === 1 ? orders[0]! : null
+  if (!only) return t('stepByHand.subMany')
+  return [only.subject, customers[0], t('stepByHand.subFacts', { step: t(factsKey(only.status)) })].filter((part): part is string => !!part).join(' · ')
+}
+
+/** "Show this step to Seed Racing" · "… to the customers: Seed Racing, Northline" (five named, then "+ n"); no name read: "to the customer". */
+export const CUSTOMERS_NAMED = 5
+export function showWordsOf(customers: readonly string[]): Say {
+  if (customers.length === 0) return { key: 'stepByHand.showNoName' }
+  if (customers.length === 1) return { key: 'stepByHand.show', params: { customer: customers[0]! } }
+  const more = customers.length - CUSTOMERS_NAMED
+  return { key: 'stepByHand.showMany', params: { customers: [...customers.slice(0, CUSTOMERS_NAMED), ...(more > 0 ? [`+ ${more}`] : [])].join(', ') } }
+}
+
+/** Under the tick: what they read (ticked or not). */
+export function showHintOf(step: HandStep | null, show: boolean): Say {
+  if (!show) return { key: 'stepByHand.showHintOff' }
+  return step ? { key: 'stepByHand.showHint', params: { stepKey: stepKey(step) } } : { key: 'stepByHand.showHintNone' }
+}
+
+/** The last line: when the facts take over again — a real shipment ends a "Shipped"; any other step: the next real move. */
+export const noteKeyOf = (step: HandStep | null): string => (step === 'SHIPPED' ? 'stepByHand.noteShipped' : 'stepByHand.note')
 
 /** Why the act holds (the button stays, says why), or null: it acts. */
 export function stepHeld(input: { readonly step: HandStep | null; readonly reason: string; readonly cards: readonly StepCard[]; readonly count: number }): Say | null {
@@ -150,8 +195,36 @@ export function handChipOf(hand: StandingHand | null | undefined, may: boolean):
   }
 }
 
+/**
+ * The hand step in the strip of "Where it is now" (picture 01): "Now · set by hand" under it, the pill "facts: Ready to ship" where the
+ * facts stand. A step the strip has no place for (Ready to ship stands in In production) says its own word under it.
+ */
+export interface LifeHand {
+  readonly step: HandStep
+  readonly now: string
+  /** A narrow card: "by hand". */
+  readonly nowShort: string
+  readonly facts: string
+  /** A narrow card's short word of In production ("In prod."). */
+  readonly makingShort: string
+  /** The facts: only a part of the order left (Shipped is not ticked). */
+  readonly partly: boolean
+}
+export function lifeHandOf(hand: StandingHand | null | undefined, t: Words): LifeHand | null {
+  const chip = handChipOf(hand, false)
+  if (!chip) return null
+  return {
+    step: chip.step,
+    now: chip.step === 'READY' ? t('stepByHand.shown', { step: t(stepKey('READY')) }) : t('stepByHand.nowByHand'),
+    nowShort: t('stepByHand.byHand'),
+    facts: t('stepByHand.factsChip', { step: t(chip.facts) }),
+    makingShort: t('stepByHand.makingShort'),
+    partly: hand?.factStatus === 'PARTLY_SHIPPED',
+  }
+}
+
 /** A Say in the person's words: `{step}` filled from its `stepKey` (the catalogue's own step word). */
-export function sayText(say: Say, t: (key: string, params?: Record<string, string | number>) => string): string {
+export function sayText(say: Say, t: Words): string {
   const { stepKey: key, ...rest } = say.params ?? {}
   return t(say.key, typeof key === 'string' ? { ...rest, step: t(key) } : rest)
 }

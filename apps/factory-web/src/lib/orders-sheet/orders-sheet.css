@@ -628,16 +628,3 @@
   min-width: 0;
   line-height: 1.15;
 }
-
-/* N16 (owner round 2026-12-17, Session 3): the step shown was set by hand — a dashed hand mark beside the Where chip (tokens only). */
-.fw-osh-byhand {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-2);
-  padding: 0 var(--nds-space-4);
-  border: 1px dashed var(--nds-warning-border);
-  border-radius: var(--nds-radius-md);
-  color: var(--nds-warning-text);
-  font-size: var(--nds-font-size-xs);
-  white-space: nowrap;
-}
