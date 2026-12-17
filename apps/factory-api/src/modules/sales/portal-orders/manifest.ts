@@ -11,6 +11,14 @@ export const manifest = defineManifest({
   'GET /portal/sales-orders/sheet/download': { audiences: ['partner'], permission: 'portal.salesOrders.view', scope: 'party' },
   // pg-s2 S2.1 (portal grid D4, Z12): the small pictures of the party's own orders (a read POST; product/images portalLinePictureFiles).
   'POST /portal/sales-orders/pictures': { audiences: ['partner'], permission: 'portal.salesOrders.view', scope: 'party' },
+  // N15 (owner round 2026-12-17, Session 3 PR 2): not read — a person marks what THEY have opened, of the party's own orders (a draft: who
+  // keeps drafts, the handler); the mark is theirs alone, nobody else reads it. A preview of the portal by the office marks nothing.
+  'POST /portal/sales-orders/seen-many': { audiences: ['partner'], permission: 'portal.salesOrders.view', scope: 'party' },
+  'POST /portal/sales-orders/unread-many': { audiences: ['partner'], permission: 'portal.salesOrders.view', scope: 'party' },
+  'POST /portal/sales-orders/:orderId/seen': { audiences: ['partner'], permission: 'portal.salesOrders.view', scope: 'party' },
+  'POST /portal/sales-orders/:orderId/unread': { audiences: ['partner'], permission: 'portal.salesOrders.view', scope: 'party' },
+  'POST /portal/order-requests/:requestId/seen': { audiences: ['partner'], permission: 'portal.salesOrders.view', scope: 'party' },
+  'POST /portal/order-requests/:requestId/unread': { audiences: ['partner'], permission: 'portal.salesOrders.view', scope: 'party' },
   'GET /portal/sales-orders/:orderId': { audiences: ['partner'], permission: 'portal.salesOrders.view', scope: 'party' },
   'GET /portal/sales-orders/:orderId/progress': { audiences: ['partner'], permission: 'portal.salesOrders.view', scope: 'party' },
   'GET /portal/sales-orders/:orderId/shipments': { audiences: ['partner'], permission: 'portal.salesOrders.view', scope: 'party' },

@@ -41,6 +41,10 @@ import { dayOrNull, LEFT } from './store'
 import { handStepOf, shownStepWhere, STANDING, standingStepsOf } from './step-read' // N16: the step shown (the ONE read)
 import { handStepsKept } from '@nexus/factory-domain/sales/orders/step-set' // N16
 import { orderDesignRecords } from './design-records' // owr-s1-r5-2
+import { snippetOf } from '@nexus/factory-domain/sales/orders/written-message' // s3-page (N32)
+import type { newsCounts } from './page-contract' // s3-page (N15)
+import { officeSeenReader, rowNewsFor } from './seen' // s3-page (N15)
+import { officeWaitsReader, orderWaitsOf, waitCountsView } from './waits' // s3-page (N14)
 
 /**
  * owb-of1 step 1 (order workflow, plan.md § 5b "the orders sheet", § 5c "no loophole"; research R-office O1): GET /sales/orders/sheet —
@@ -131,7 +135,7 @@ const ORDER_ROW = {
   pictureFileId: true,
   floorRestricted: true,
   party: { select: { code: true, legalName: true, tradeName: true } }, // owr-s2-37b: + tradeName (the customer's short name)
-  portalOrderRequests: { select: { id: true, subject: true }, orderBy: { createdAt: 'asc' as const }, take: 1 },
+  portalOrderRequests: { select: { id: true, subject: true, note: true /* N32: the row's first words */ }, orderBy: { createdAt: 'asc' as const }, take: 1 },
 } as const satisfies Prisma.SalesOrderSelect
 
 const REQUEST_ROW = {
@@ -144,6 +148,7 @@ const REQUEST_ROW = {
   requestedDate: true,
   updatedAt: true,
   subject: true,
+  note: true, // N32: the row's first words
   pictureFileId: true,
   shipToAddressId: true,
   floorRestricted: true, // owr-s2-fl4 (full list row 10): a Draft / Sent order restricted on the floor (the office's sheet only)
@@ -188,19 +193,29 @@ export async function orderSheet(caller: CommandCaller, query: OrderSheetQuery) 
     const { rows: built, pairFiles } = await rowsOf(client, context, actor, own, page, today)
     // owr-s2-40 (D3 a): the records with a picture of their own chosen draw it, never their first line's pair.
     const chosen = new Set(page.flatMap((entry) => (entry.row.pictureFileId ? [entry.row.id] : [])))
-    return { built, pairFiles, chosen, tiles, counts, nextCursor }
+    // s3-page (owner round 2026-12-17, Session 3 PR 2): what the reader has not read (N15: ./seen) and what waits, for whom (N14: ./waits) —
+    // one query per kind for the page.
+    const fresh = await rowNewsFor(client, officeSeenReader(caller), built.map((row) => ({ kind: row.kind, id: row.id, partyId: row.party.id })))
+    const waits = await orderWaitsOf(client, officeWaitsReader(context), { orderIds: built.filter((row) => row.kind === 'ORDER').map((row) => row.id), requestIds: built.filter((row) => row.kind === 'REQUEST').map((row) => row.id) })
+    return { built, pairFiles, chosen, tiles, counts, nextCursor, fresh, waits }
   })
   // The new messages per row (each thread checked as the thread page checks it), read after the page.
   const unread = read.built.length > 0 ? (await unreadCounts(caller, read.built.map((row) => ({ type: row.kind === 'ORDER' ? 'SalesOrder' : 'PortalOrderRequest', id: row.id })))).counts : []
   const unreadOf = new Map(unread.map((count) => [`${count.recordType}:${count.recordId}`, count.newCount]))
   // owr-s2-40 (D3 a): the pairs' small addresses, presigned after the read (./sheet-pairs.ts; a store that does not answer: none).
   const pairs = await sheetPairs(caller, read.pairFiles)
-  const rows: SheetRowView[] = read.built.map((row) => ({
-    ...row,
-    news: { ...row.news, unread: unreadOf.get(`${row.kind === 'ORDER' ? 'SalesOrder' : 'PortalOrderRequest'}:${row.id}`) ?? 0 },
-    pictures: rowPairOf(read.chosen.has(row.id), row.lines, pairs),
-    lines: row.lines.map((line) => ({ ...line, pictures: pairs.get(line.id) ?? null })),
-  }))
+  const rows: SheetRowView[] = read.built.map((row) => {
+    const newMessages = unreadOf.get(`${row.kind === 'ORDER' ? 'SalesOrder' : 'PortalOrderRequest'}:${row.id}`) ?? 0
+    const fresh = read.fresh.get(row.id)
+    return {
+      ...row,
+      news: { ...row.news, unread: newMessages, newOrder: fresh?.newOrder ?? false, newFiles: fresh?.newFiles ?? 0, newMessages },
+      unread: fresh?.unread ?? false,
+      waitCounts: waitCountsView(read.waits.get(row.id)),
+      pictures: rowPairOf(read.chosen.has(row.id), row.lines, pairs),
+      lines: row.lines.map((line) => ({ ...line, pictures: pairs.get(line.id) ?? null })),
+    }
+  })
   return { rows, tiles: read.tiles, counts: read.counts, nextCursor: read.nextCursor }
 }
 
@@ -257,7 +272,8 @@ async function tilesOf(client: Reader, actor: Actor, orders: Prisma.SalesOrderWh
 
 // ---- the rows ---------------------------------------------------------------------------------------------------------------
 
-type BuiltRow = Omit<SheetRowView, 'news'> & { news: SheetRowView['news'] }
+/** A row before the reader's own facts (s3-page: what is new to them, what waits), added to the whole page in one go. */
+type BuiltRow = Omit<SheetRowView, 'news' | 'unread' | 'waitCounts'> & { news: Omit<SheetRowView['news'], keyof typeof newsCounts> }
 
 async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own: Awaited<ReturnType<typeof ownOrdersOf>>, page: readonly Picked[], today: BusinessDate): Promise<{ readonly rows: BuiltRow[]; readonly pairFiles: Map<string, PairFiles> }> {
   if (page.length === 0) return { rows: [], pairFiles: new Map() }
@@ -311,6 +327,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
         version: row.version,
         number: row.number,
         subject: row.portalOrderRequests[0]?.subject ?? null,
+        snippet: snippetOf(row.portalOrderRequests[0]?.note), // N32
         party,
         life: facts.life,
         byHand: facts.factsLife ? { factsLife: facts.factsLife } : null, // N16
@@ -354,6 +371,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
       version: row.version,
       number: row.number,
       subject: row.subject,
+      snippet: snippetOf(row.note), // N32
       party,
       life,
       byHand: null, // N16: a Draft or Sent order has no step by hand

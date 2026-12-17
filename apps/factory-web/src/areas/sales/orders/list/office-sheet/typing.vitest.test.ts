@@ -113,6 +113,7 @@ describe('owb-of3 step 4 — live, and the picture choices', () => {
     expect(sheetTouches({ type: 'sales_order.confirmed' })).toBe(true)
     expect(sheetTouches({ type: 'portal_order_request.sent' })).toBe(true)
     expect(sheetTouches({ type: 'order_change_request.asked' })).toBe(true)
+    expect(sheetTouches({ type: 'order_line_ask.asked' })).toBe(true) // N14 (Session 3): its new lines wait for us
     expect(sheetTouches({ type: 'thread.message_posted' })).toBe(false)
     expect(changedKeysOf(null, [DRAFT_ROW])).toEqual([])
     expect(changedKeysOf([DRAFT_ROW, SENT_ROW], [{ ...DRAFT_ROW, version: 9 }, SENT_ROW, CONFIRMED_ROW])).toEqual(['REQUEST:req-draft', 'ORDER:order-1'])

@@ -35,7 +35,7 @@ import type { OrderFilesModel } from '../../../../lib/record-thread/files-view/m
 import type { FilesViewActions } from '../../../../lib/record-thread/files-view/view/FilesView' // s3-files: the ONE list's doors
 import { LinesTab } from './LinesTab'
 import type { OrderBookModel } from '../book-doors' // owr-s2-7 step 1
-import type { TextCard } from '../../../../lib/order-draft/written' // owr-s2-28 step 5 (look C-P3)
+import type { PortalOrderPageModel } from '../use-order-page' // owner round 2026-12-17 (Session 3 PR 2)
 import { ReviewAskWindow, type ReviewAskActions, type ReviewAskModel } from './ReviewAskWindow' // owr-s2-12 step 6 (walk 49)
 import { Loading } from './parts'
 import { ShipmentsTab } from './ShipmentsTab'
@@ -53,6 +53,7 @@ import { AskChangeWindow, type AskChangeWindowActions, type AskChangeWindowModel
 import { ClaimWindow, type ClaimWindowActions, type ClaimWindowModel } from '../../../../lib/order-claim/view/ClaimWindow' // owr-s2-6 (P7) → owr-s2-33: ONE window, both doors
 import { AsksChangesWindow } from './AsksChangesWindow' // owr-s2-6 (walks 7 + 119)
 import type { ReadOrderLog } from '../../../../lib/change-log/api'
+import { waitsOf } from '../asks-count' // N14
 import { asksOf } from './OverviewTab'
 
 /**
@@ -152,11 +153,10 @@ export interface OrderRecordViewModel {
   /** owr-s2-7 step 1: "For your customer" — the brand's own book for this order (never read in the office's preview); absent: none. */
   book?: OrderBookModel | null
   /**
-   * owr-s2-28 step 5 (look C-P3; P/ui.js orderTextCard, drawn on every order of the design's page): "The order as it was written" — the
-   * text, the lines in the customer's words and the files of the Draft/Sent order this one was confirmed from (`textCardOf` of its
-   * request); null or absent: none.
+   * N32 (owner round 2026-12-17, Session 3; pictures 04–06; was owr-s2-28's "The order as it was written" at the page's end): the order as
+   * a message — who, when, the whole text, the files — and the mark "not read"; `message.model` null or absent: no card.
    */
-  written?: TextCard | null
+  page?: (Pick<PortalOrderPageModel, 'message'> & Partial<Pick<PortalOrderPageModel, 'waits'>>) | null
   /** owr-s2-7 step 2: Orders › Agreed prices (price holders; absent: no row). */
   agreedHref?: string | null
   /** owr-s2-7 step 2: Orders › Prices (price holders; absent: no "Open Prices"). */
@@ -384,7 +384,7 @@ export function OrderRecordView({ model, actions, children }: { model: OrderReco
         {/* owr-s2-6 (walks 7 + 119): "Asks & changes" — the Overview's Waiting, Can it still change?, Your agreement, What changed */}
         {model.changes?.open ? (
           <AsksChangesWindow
-            model={{ open: true, title: orderTitleOf(record.order, locale, t) /* owr-s2-36 step 2 */, record, ...asksOf(model, record, words), items: model.requests.items, log: model.changes.log, ask: model.changes.ask }}
+            model={{ open: true, title: orderTitleOf(record.order, locale, t) /* owr-s2-36 step 2 */, record, ...asksOf(model, record, words), waits: waitsOf(model.page), items: model.requests.items, log: model.changes.log, ask: model.changes.ask }}
             actions={actions}
             onClose={() => actions?.onChangesClose?.()}
             {...(actions?.onAskChange ? { onAsk: actions.onAskChange } : {})}

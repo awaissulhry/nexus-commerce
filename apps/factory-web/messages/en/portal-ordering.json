@@ -448,8 +448,8 @@
       "NEW_MESSAGES_other": "{count} new",
       "DESIGN_APPROVAL": "Design: your yes?",
       "SEND_LABEL": "Send the shipping label",
-      "ASKED_one": "{count} asked",
-      "ASKED_other": "{count} asked",
+      "ASKED_one": "{count} asked by you",
+      "ASKED_other": "{count} asked by you",
       "OPEN_DETAILS_one": "{count} open",
       "OPEN_DETAILS_other": "{count} open",
       "LATE": "Late"
@@ -513,6 +513,21 @@
       "body_other": "Only drafts are deleted. They were never sent. Sent orders stay.",
       "go_one": "Delete the draft",
       "go_other": "Delete the drafts"
-    }
+    },
+    "news": {
+      "confirmed": "Order confirmed",
+      "confirmedTip": "The factory confirmed this order",
+      "files_one": "{count} new file",
+      "files_other": "{count} new files",
+      "filesTip_one": "A new file from the factory: open the files",
+      "filesTip_other": "{count} new files from the factory: open the files",
+      "messages_one": "{count} new",
+      "messages_other": "{count} new",
+      "messagesTip_one": "A new message: open the chat",
+      "messagesTip_other": "{count} new messages: open the chat"
+    },
+    "markRead": "Mark as read",
+    "markUnread": "Mark as not read",
+    "markMany": "At most {max} at once."
   }
 }

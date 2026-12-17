@@ -106,6 +106,32 @@ describe('the groups and the rows (F-PR-14)', () => {
     expect(rows.find((row) => row.kind === 'PAY_DEPOSIT')).toMatchObject({ due: { state: 'overdue' }, amount: { minor: 120000, currency: 'EUR' } })
   })
 
+  // N14 (owner round 2026-12-17, Session 3 PR 2): a row opens its order too.
+  it('N14: an approval or a deposit of an order opens that order beside its own answer; another record, or an older answer: no such link', () => {
+    const order = uuid()
+    const sent = uuid()
+    const read = payments()
+    const rows = waitingRowsOf({
+      approvals: [approval('REVISED_ORDER', { order: { kind: 'order', id: order } }), approval('ARTWORK', { order: { kind: 'request', id: sent } }), approval('CONCESSION', { order: null }), approval('SAMPLE')],
+      tasks: [],
+      payments: { ...read, deposits: [{ ...read.deposits[0]!, orderId: order }, { ...read.deposits[0]!, depositRequestId: uuid() }] },
+      locale: 'en',
+      prefix: PREFIX,
+      now: NOW,
+    })
+    expect(rows.map((row) => row.orderHref)).toEqual([`${PREFIX}/orders/${order}`, `${PREFIX}/orders/requests/${sent}`, null, null, `${PREFIX}/orders/${order}`, null])
+    const model: WaitingViewModel = { state: 'ready', groups: waitingGroupsOf(rows), done: {}, notice: null, dialog: null }
+    const html = render(createElement(WaitingView, { model }), 'en')
+    expect(html.match(/<a [^>]*class="fw-pwait-order"[^>]*>Open the order<\/a>/g)).toHaveLength(3)
+    expect(html).toContain(`href="${PREFIX}/orders/${order}"`)
+    expect(textOf(render(createElement(WaitingView, { model }), 'it'))).toContain("Aprite l'ordine")
+    // the API's list: the order of each row, with an older answer (or a value this page does not know) as "no order"
+    const answer = (value: object) => waitingListSchema.parse({ state: 'OPEN', items: [{ id: uuid(), kind: 'SAMPLE', words: say('x'), question: 'q', dueAt: '2026-11-21T16:00:00Z', status: 'OPEN', decided: null, waitingFor: null, ...value }] }).items[0]!.order
+    expect(answer({ order: { kind: 'order', id: order } })).toEqual({ kind: 'order', id: order })
+    expect(answer({})).toBeUndefined()
+    expect(answer({ order: { kind: 'other', id: order } })).toBeUndefined()
+  })
+
   it('the API’s list parses; an older answer without waitingForBuyer reads false', () => {
     const read = waitingListSchema.parse({ state: 'OPEN', items: [{ id: uuid(), kind: 'SAMPLE', words: say('x'), question: 'q', dueAt: '2026-11-21T16:00:00Z', status: 'OPEN', decided: null, waitingFor: null }] })
     expect(read.items[0]!.waitingForBuyer).toBe(false)

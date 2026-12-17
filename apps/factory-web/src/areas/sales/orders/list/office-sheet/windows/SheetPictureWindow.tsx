@@ -11,6 +11,9 @@ import type { SheetPictures } from '../../../../../../lib/orders-sheet/pictures'
 import { readOrderFiles } from '../../../../../_shared/record-thread/api'
 import { officeDraftPort } from '../../../draft/api'
 import type { SheetRowRead } from '../api'
+import { getOrder } from '../../../api'
+import { pictureChangeOf } from '../../../../../../lib/order-message/model'
+import type { PictureChange } from '../../../../../../lib/record-picture/changed'
 import { NS } from '../map'
 
 /** The files that may be an order's picture: an image or a PDF the customer can open (never office only, never a size sheet). */
@@ -32,6 +35,9 @@ export function SheetPictureWindow({ row, pictures, onClose, onDone }: { row: Sh
   const api = useOfficeApi()
   const t = useT(NS)
   const [choices, setChoices] = useState<readonly PictureChoice[]>([])
+  // N9 (owner round 2026-12-17, Session 3): who chose this picture and when — the draft's own read below says it; an order's read is asked
+  // once, beside its files (the list's row does not carry it). Not read: the line is simply not there.
+  const [changed, setChanged] = useState<PictureChange | null>(null)
 
   useEffect(() => {
     const control = new AbortController()
@@ -41,10 +47,15 @@ export function SheetPictureWindow({ row, pictures, onClose, onDone }: { row: Sh
         : officeDraftPort(api)
             .read(row.id, control.signal)
             .then((record) => {
+              setChanged(pictureChangeOf(record.request))
               const files = record.request.files
               const named = [...(files?.logos ?? []), ...(files?.references ?? [])]
               return pictureChoicesOf(named.map((file) => ({ id: file.id, name: file.originalName ?? file.id, contentType: file.contentType, locked: file.locked ?? false })))
             })
+    if (row.kind === 'ORDER')
+      getOrder(api, row.id, control.signal)
+        .then((order) => (control.signal.aborted ? undefined : setChanged(pictureChangeOf(order))))
+        .catch(() => undefined)
     read.then((found) => !control.signal.aborted && setChoices(found)).catch(() => undefined)
     return () => control.abort()
   }, [api, row.id, row.kind])
@@ -73,6 +84,7 @@ export function SheetPictureWindow({ row, pictures, onClose, onDone }: { row: Sh
       save={save}
       upload={upload}
       onSaved={() => onDone(null)}
+      changed={changed}
     />
   )
 }

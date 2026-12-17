@@ -194,8 +194,8 @@ describe('F-OO-104: the strips — the yes, the credit, the review, then one str
   const task = (kind: string, taskId: string, requestedAt: string, approver = 'Finance'): OpenApproval => ({ taskId, kind, kindLabel: { en: kind, it: kind }, requestedAt, requester: { name: 'Luca Prova', me: false }, approver: { kind: 'ROLE', name: approver, me: false }, version: 1, requireStepUp: false, approve: { allowed: true, why: null }, reject: { allowed: true, why: null }, withdraw: { allowed: false, why: null } })
   type Hold = NonNullable<OrderProduction['headline']>['holds'][number]
   const readWith = (blockers: ReturnType<typeof blocker>[], holds: Hold[] = [], workOrders: ReturnType<typeof wo>[] = [], leftOut = 0): OrderProduction => ({ ...PRODUCTION_READ, headline: { ...HEADLINE, held: holds.length > 0, holds, waiting: { ...HEADLINE.waiting, blockers } }, work: { ...WORK, workOrders, workOrdersLeftOut: leftOut } })
-  /** F-OO-106: an order as the strips may get it — the list rows' `waits` / `madeToMeasure` beside the order read (which has neither). */
-  type StripOrder = Order & { readonly waits?: readonly string[] | null; readonly madeToMeasure?: { readonly units: number; readonly waitingReview: number; readonly riders: null } | null }
+  /** F-OO-106: an order as the strips may get it — the list rows' reason codes / `madeToMeasure` beside the order read (which has neither). */
+  type StripOrder = Order & { readonly waitReasons?: readonly string[] | null; readonly madeToMeasure?: { readonly units: number; readonly waitingReview: number; readonly riders: null } | null }
   /** The strips as the card makes them: from the ONE waiting call (OverviewTab's own), the production read, the yes's read. */
   const stripsOf = (value: StripOrder, read: OrderProduction | null, approval: Approval | null = null, state?: ProductionState) => {
     const production = state ?? (read ? ready(read) : null)
@@ -208,7 +208,7 @@ describe('F-OO-104: the strips — the yes, the credit, the review, then one str
     const open = deposit()
     const waiting: StripOrder = {
       ...order('PENDING_APPROVAL'),
-      waits: ['REQUEST_PENDING', 'CREDIT_HOLD', 'MEASUREMENTS'],
+      waitReasons: ['REQUEST_PENDING', 'CREDIT_HOLD', 'MEASUREMENTS'],
       madeToMeasure: { units: 2, waitingReview: 1, riders: null },
       openApprovals: [task('CREDIT_OVERRIDE', 't-credit', '2026-11-02T09:00:00Z'), task('SALES_ORDER', 't-own', '2026-11-03T09:00:00Z', 'Marco Demo')],
       chain: { ...order('PENDING_APPROVAL').chain, depositRequests: [open] },
@@ -284,7 +284,7 @@ describe('F-OO-104: the strips — the yes, the credit, the review, then one str
   })
 
   it('a failed (or reading) production read keeps the yes and the credit from the order read; holds are said apart', () => {
-    const waiting: StripOrder = { ...order('PENDING_APPROVAL'), waits: ['REQUEST_PENDING', 'CREDIT_HOLD'], openApprovals: [task('SALES_ORDER', 't-own', '2026-11-03T09:00:00Z'), task('CREDIT_OVERRIDE', 't-credit', '2026-11-02T09:00:00Z')] }
+    const waiting: StripOrder = { ...order('PENDING_APPROVAL'), waitReasons: ['REQUEST_PENDING', 'CREDIT_HOLD'], openApprovals: [task('SALES_ORDER', 't-own', '2026-11-03T09:00:00Z'), task('CREDIT_OVERRIDE', 't-credit', '2026-11-02T09:00:00Z')] }
     for (const [state, holds] of [[FAILED_STATE, 'failed'], [LOADING_STATE, 'reading']] as const) {
       const failed = stripsOf(waiting, null, null, state)
       expect(kinds(failed.strips), holds).toEqual(['yes', 'credit'])
@@ -301,19 +301,21 @@ describe('F-OO-104: the strips — the yes, the credit, the review, then one str
 
 
   it('the yes: asked of whom (its task, or a request the reader sees no task of), nobody asked yet; the credit hold alone; a credit yes in work', () => {
-    const nobody = stripsOf({ ...order('PENDING_APPROVAL'), waits: ['NO_REQUEST'] }, null, APPROVAL_NOBODY, FAILED_STATE).strips
+    const nobody = stripsOf({ ...order('PENDING_APPROVAL'), waitReasons: ['NO_REQUEST'] }, null, APPROVAL_NOBODY, FAILED_STATE).strips
     expect(nobody).toEqual([{ key: 'yes', kind: 'yes', task: null, asked: false, who: null, since: null }])
-    const asked = stripsOf({ ...order('PENDING_APPROVAL'), waits: ['REQUEST_PENDING'] }, null, APPROVAL_PENDING, FAILED_STATE).strips
+    const asked = stripsOf({ ...order('PENDING_APPROVAL'), waitReasons: ['REQUEST_PENDING'] }, null, APPROVAL_PENDING, FAILED_STATE).strips
     expect(asked).toEqual([{ key: 'yes', kind: 'yes', task: null, asked: true, who: APPROVAL_PENDING.requests[0]!.approver, since: APPROVAL_PENDING.requests[0]!.requestedAt }])
-    // An older answer without `waits`: the yes's own read says why.
-    expect(kinds(stripsOf({ ...order('PENDING_APPROVAL'), waits: undefined }, null, APPROVAL_PENDING, FAILED_STATE).strips)).toEqual(['yes'])
+    // The order read has no reason codes: the yes's own read says why.
+    expect(kinds(stripsOf({ ...order('PENDING_APPROVAL'), waitReasons: undefined }, null, APPROVAL_PENDING, FAILED_STATE).strips)).toEqual(['yes'])
+    // N14 (s3-page): the order read's own `waits` (what waits for whom) is never read as reason codes; the page stopped on it.
+    expect(kinds(stripsOf({ ...order('PENDING_APPROVAL'), waits: { forYou: [], onOther: [] } }, null, APPROVAL_PENDING, FAILED_STATE).strips)).toEqual(['yes'])
     // Held by its credit only: the credit strip, nobody asked for the override yet; no yes strip of the order's own.
-    expect(stripsOf({ ...order('PENDING_APPROVAL'), waits: ['CREDIT_HOLD'] }, null, null, FAILED_STATE).strips).toEqual([{ key: 'credit', kind: 'credit', task: null, asked: false, who: null, since: null }])
+    expect(stripsOf({ ...order('PENDING_APPROVAL'), waitReasons: ['CREDIT_HOLD'] }, null, null, FAILED_STATE).strips).toEqual([{ key: 'credit', kind: 'credit', task: null, asked: false, who: null, since: null }])
     // Walk #2: a credit yes asked that this reader sees no task of (no approvals list: Production, Warehouse) is still asked — the
     // yes's read names it (creditHold.requestTaskId); "nobody asked" only when that read says none is asked.
     const creditRead = (requestTaskId: string | null): Approval => ({ ...APPROVAL_NOBODY, reasons: [{ reason: 'CREDIT_HOLD' }], creditHold: { checkId: 'c-hold', requestTaskId }, requests: [] })
-    expect(stripsOf({ ...order('PENDING_APPROVAL'), openApprovals: [], waits: undefined }, null, creditRead('t-hidden'), FAILED_STATE).strips).toEqual([{ key: 'credit', kind: 'credit', task: null, asked: true, who: null, since: null }])
-    expect(stripsOf({ ...order('PENDING_APPROVAL'), openApprovals: [], waits: undefined }, null, creditRead(null), FAILED_STATE).strips).toEqual([{ key: 'credit', kind: 'credit', task: null, asked: false, who: null, since: null }])
+    expect(stripsOf({ ...order('PENDING_APPROVAL'), openApprovals: [], waitReasons: undefined }, null, creditRead('t-hidden'), FAILED_STATE).strips).toEqual([{ key: 'credit', kind: 'credit', task: null, asked: true, who: null, since: null }])
+    expect(stripsOf({ ...order('PENDING_APPROVAL'), openApprovals: [], waitReasons: undefined }, null, creditRead(null), FAILED_STATE).strips).toEqual([{ key: 'credit', kind: 'credit', task: null, asked: false, who: null, since: null }])
     // A release held by the credit while the order is in work: its override's yes is a strip too (never hidden: it is no request).
     const inWork = stripsOf({ ...order('IN_PRODUCTION'), openApprovals: [task('CREDIT_OVERRIDE', 't-release', '2026-11-15T09:00:00Z')] }, readWith([]))
     expect(inWork.strips).toMatchObject([{ kind: 'credit', asked: true, task: { taskId: 't-release' } }])
@@ -718,7 +720,10 @@ describe('F-OO-106: the credit strip — Check credit again, Ask for a yes… on
     expect(creditHoldWaits(waiting)).toBe(false)
     expect(creditHoldWaits(waiting, { creditHold: { checkId: CHECK, requestTaskId: null } })).toBe(true)
     expect(creditHoldWaits({ ...waiting, openApprovals: [task()] })).toBe(true)
-    expect(creditHoldWaits({ ...waiting, waits: ['CREDIT_HOLD'] })).toBe(true)
+    expect(creditHoldWaits({ ...waiting, waitReasons: ['CREDIT_HOLD'] })).toBe(true)
+    // N14 (s3-page): the order read's `waits` is what waits for whom; it is never read as reason codes (the page stopped on it).
+    const withRows: Order = { ...waiting, waits: { forYou: [], onOther: [] } }
+    expect(creditHoldWaits(withRows)).toBe(false)
     // A release held by the credit while the order is in work: that hold is the work order's, not the order's (no read).
     expect(creditHoldWaits({ ...order('IN_PRODUCTION'), openApprovals: [task()] })).toBe(false)
   })

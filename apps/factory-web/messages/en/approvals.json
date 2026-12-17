@@ -146,7 +146,7 @@
     },
     "held": {
       "reading": "Reading the request…",
-      "withdrawn": "The customer withdrew this request.",
+      "withdrawn": "This request is withdrawn.",
       "answered": "This request is answered already.",
       "waitsOnCustomer": "Our counter-offer waits for the customer’s answer: they answer it first.",
       "team": {
@@ -319,7 +319,7 @@
       "SALES_ASK": "Sales accepts this kind of request.",
       "PRODUCTION_ASK": "Production answers this kind of request here.",
       "RESUME": "A resume is accepted or refused: the pause is the customer’s to end.",
-      "WITHDRAWN": "The customer withdrew this request.",
+      "WITHDRAWN": "This request is withdrawn.",
       "ACCEPTED": "This request is answered already.",
       "REFUSED": "This request is answered already.",
       "COUNTER_WAITING": "Our counter-offer waits for the customer’s answer.",

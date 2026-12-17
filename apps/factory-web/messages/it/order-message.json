@@ -1,0 +1,42 @@
+{
+  "title": {
+    "customer": "Messaggio del cliente",
+    "yours": "Il vostro messaggio",
+    "written": "L'ordine come è stato scritto"
+  },
+  "new": "Nuovo",
+  "notRead": "Non letto",
+  "you": "Voi",
+  "factory": "La fabbrica",
+  "to": "a {name}",
+  "toThe": {
+    "factory": "alla fabbrica",
+    "customer": "al cliente"
+  },
+  "noText": "Nessun testo. Solo un oggetto.",
+  "lines": "Le righe con le parole del cliente",
+  "line": "Riga {seq}:",
+  "files_one": "{count} file · aprilo per vederlo in grande",
+  "files_other": "{count} file · aprine uno per vederlo in grande",
+  "filesOf": "I file di questo messaggio",
+  "open": "Apri {name} in grande",
+  "largePdf": "PDF grande: aprilo per vederlo",
+  "showAll": "Mostra tutti i {count} file",
+  "fileFailed": "Non è stato possibile aprire il file. Riprova.",
+  "reply": {
+    "office": "Rispondi",
+    "portal": "Rispondete alla fabbrica"
+  },
+  "replyHint": {
+    "office": "Rispondi apre la chat dell'ordine",
+    "portal": "Apre la chat dell'ordine"
+  },
+  "mark": {
+    "unread": "Segna come non letto",
+    "read": "Segna come letto"
+  },
+  "info": {
+    "office": "Quello che il cliente ha scritto quando ha inviato questo ordine: l'oggetto, tutto il testo e i suoi file. Resta com'era; quello che è cambiato dopo è nella chat e in Modifiche.",
+    "portal": "Quello che avete scritto quando avete inviato questo ordine: l'oggetto, tutto il testo e i vostri file. Resta come l'avete inviato; scrivete nella chat per aggiungere qualcosa."
+  }
+}

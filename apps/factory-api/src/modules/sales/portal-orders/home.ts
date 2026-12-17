@@ -4,9 +4,10 @@ import { PORTAL_SALES_ORDERS_VIEW } from '@nexus/factory-domain/sales/portal-ord
 import { isOnTheWay } from '@nexus/factory-domain/sales/portal-orders/shipments'
 import { isOpenForCustomer, isStillToShip, weekOf } from '@nexus/factory-domain/sales/portal-orders/status'
 import type { HomeSource } from '../../../platform/portal/home/sources'
-import { portalReader } from './access'
+import { isDraftKeeper, portalReader } from './access'
 import { statusOfOrder } from './orders'
 import { handStepOf, standingStepsOf } from '../orders/step-read' // N16
+import { orderWaitsOf, portalWaitsReader, waitCountsView } from '../orders/waits' // N14
 import { dayOrNull, readOrders, readShipments } from './store'
 
 /**
@@ -19,6 +20,8 @@ import { dayOrNull, readOrders, readShipments } from './store'
  *   orders.in_production        orders in production
  *   orders.shipping_this_week   orders with pieces still to leave, promised this week (Monday to Sunday, Rome)
  *   orders.in_transit           shipments on the way to them
+ *   orders.waits_for_you        N14 (owner round 2026-12-17, Session 3 PR 2): the things that wait for the customer on its orders, as each
+ *                               order's window lists them (../orders/waits.ts: the ONE read; payments only with the price right)
  */
 export const SALES_ORDER_COUNTS: HomeSource = Object.freeze<HomeSource>({
   name: 'salesOrders',
@@ -27,16 +30,18 @@ export const SALES_ORDER_COUNTS: HomeSource = Object.freeze<HomeSource>({
     { key: 'orders.in_production', area: 'orders', kinds: ['CUSTOMER'], words: { it: 'In produzione', en: 'In production' } },
     { key: 'orders.shipping_this_week', area: 'orders', kinds: ['CUSTOMER'], words: { it: 'In spedizione questa settimana', en: 'Shipping this week' } },
     { key: 'orders.in_transit', area: 'orders', kinds: ['CUSTOMER'], words: { it: 'In viaggio', en: 'On the way' } },
+    { key: 'orders.waits_for_you', area: 'orders', kinds: ['CUSTOMER'], words: { it: 'Aspettano voi', en: 'Waiting for you' } },
   ],
   async read(app, request, now) {
     const reader = portalReader(app, request)
-    const none = { 'orders.open': null, 'orders.in_production': null, 'orders.shipping_this_week': null, 'orders.in_transit': null }
+    const none = { 'orders.open': null, 'orders.in_production': null, 'orders.shipping_this_week': null, 'orders.in_transit': null, 'orders.waits_for_you': null }
     if (!can(reader.actor, PORTAL_SALES_ORDERS_VIEW, { companyId: reader.session.company.id, partyId: reader.session.partyId })) return none
-    const { orders, shipments, standing } = await request.withClient(async (client) => {
+    const { orders, shipments, standing, requests } = await request.withClient(async (client) => {
       const orders = await readOrders(client, reader.session.company.id)
       // N16 (D1): the steps set by hand the office showed this customer count as the step shown.
-      return { orders, shipments: await readShipments(client, orders.map((order) => order.id)), standing: await standingStepsOf(client, orders.map((order) => order.id), { customer: true }) }
+      return { orders, shipments: await readShipments(client, orders.map((order) => order.id)), standing: await standingStepsOf(client, orders.map((order) => order.id), { customer: true }), requests: await client.portalOrderRequest.findMany({ where: { companyId: reader.session.company.id, status: { in: isDraftKeeper(reader) ? ['DRAFT', 'SENT'] : ['SENT'] } }, select: { id: true } }) }
     })
+    const waits = await reader.inTenant((client) => orderWaitsOf(client, portalWaitsReader({ ...reader, partyId: reader.session.partyId }), { orderIds: orders.map((order) => order.id), requestIds: requests.map((row) => row.id) })) // N14
     const week = weekOf(businessDate(now))
     // B-OP-044 (order page N6): a shared shipment counts on every order it carries.
     const statuses = orders.map((order) => ({ order, status: statusOfOrder(order, shipments.filter((row) => row.salesOrderIds.includes(order.id)), handStepOf(order.status, standing.get(order.id))) }))
@@ -46,6 +51,7 @@ export const SALES_ORDER_COUNTS: HomeSource = Object.freeze<HomeSource>({
       'orders.in_production': statuses.filter((entry) => entry.status === 'IN_PRODUCTION').length,
       'orders.shipping_this_week': statuses.filter((entry) => isStillToShip(entry.status) && promised(dayOrNull(entry.order.promiseDate))).length,
       'orders.in_transit': shipments.filter((row) => isOnTheWay(row.status)).length,
+      'orders.waits_for_you': [...waits.values()].reduce((sum, of) => sum + waitCountsView(of).forYou, 0),
     }
   },
 })

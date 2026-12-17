@@ -180,6 +180,9 @@ model PortalOrderRequest {
   // owr-s2-ov1c: the request it was started from (Restrict, not Prisma's SetNull default: that would also clear tenantId; a request
   // is never deleted).
   inquiry        Inquiry?             @relation("PortalOrderRequestInquiry", fields: [tenantId, inquiryId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  // N15 sales.prisma (owner round 2026-12-17, Session 3 PR 2): who opened it last, each person their own mark; removed with the
+  // discarded draft.
+  seenMarks      OrderSeen[]          @relation("OrderSeenRequest")
 
   @@unique([tenantId, companyId, number])
   // owr-s2-22: the customer's own number, once per company and customer (as SalesOrder's).

@@ -83,6 +83,8 @@ export interface RecordBand {
   // Chat (· n new), People, the ONE main button LAST. No "+N", no Live, no Print in it (owr-b-21: no Print anywhere); the page's `?` key
   // opens the Keyboard window (`useRecordFrame().openKeys`); the shell's "updates paused" notice stays on `useBandSlot()`. Absent: today's.
   readonly design?: boolean
+  /** N14 (owner round 2026-12-17, Session 3): what the design band draws FIRST among its acts — "N things wait for you". Absent: none. */
+  readonly lead?: ReactNode
   /** The record's plain words after its title (the order's customer). Drawn by the design band only. */
   readonly ref?: ReactNode
   // ---- end owb-of-lm20
@@ -755,6 +757,7 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
       {/* W12: no Live word or dot — only the shell's "updates paused" notice, while updates are lost (not where the page places it). */}
       {!band.doorsOnPage && slot.status ? <span className="fw-rcf-dstatus">{slot.status}</span> : null}
       <div className="fw-rcf-dacts">
+        {band.lead ? <span className="fw-rcf-lead">{band.lead}</span> : null /* N14 (Session 3) */}
         {designChat}
         {peoplePart}
         {band.primary ? <span className="fw-rcf-primary">{band.primary}</span> : null}

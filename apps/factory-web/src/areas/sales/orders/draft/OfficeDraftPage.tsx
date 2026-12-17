@@ -45,7 +45,9 @@ import { draftPictureUpload } from '../../../../lib/record-picture/upload-ports'
 import { draftLoadOf } from '../record/with-sales' // owr-s2-4 step 5 (O16) · owr-s2-36 step 1 (S2-18): the page read decides
 import { requestHeadOf, requestTitleOf } from './request-title' // owr-s2-42 item 3: the chat's title = the band's (ONE rule)
 import { useFlowWords } from '../record/flow-words' // owr-s2-42 item 3: "New order", "Draft order" (the band's words)
-import { abilitiesOf, recordTabs } from '../model' // owr-s2-4 (C-O7)
+import { abilitiesOf, recordTabs, type RecordTab } from '../model' // owr-s2-4 (C-O7)
+import { officeWaitDoorsOf, useOrderPage, withPageFacts } from '../record/page/use-order-page' // N14, N15, N32 (owner round 2026-12-17, Session 3)
+import { pictureSetSeen } from '../../../../lib/record-picture/changed' // N9
 import { ADD_TERM, draftAddDoorOf, withoutAddTerm } from '../../../../lib/order-draft/add-door' // owr-s2-fl1 row 1: S4's add=1 door
 import { recordSchema } from '../../../../lib/order-draft/schema' // owr-s2-fl2 row 9: the columns' answer is the request's record
 import { ownColumnsPort, OwnColumnsWindow, type OwnColumn, type OwnValue } from '../../../../lib/order-lines' // owr-s2-fl2 row 9: "Add a column…"
@@ -785,15 +787,32 @@ function OfficeDraftContainer() {
       })
       .catch(() => undefined)
   }, [port, apply, startFrom, dirty])
+  /** N14, N9 (owner round 2026-12-17, Session 3): what waits, the message and who chose the picture — laid on the page, never under typed work. */
+  const rereadFacts = useCallback(() => {
+    const id = recordRef.current?.request.id
+    if (!id) return
+    port
+      .read(id)
+      .then((next) => setRecord((known) => (known && known.request.id === next.request.id ? { ...known, request: withPageFacts(known.request, next.request) } : known)))
+      .catch(() => undefined)
+  }, [port])
   useLiveBus(
     {
       onChange: (change) => {
         const current = recordRef.current
+        // N9, N14 (Session 3): another picture was chosen, or what waits moved (an ask about this order) — those facts alone are read again.
+        if (current && pictureSetSeen('office', change)?.id === current.request.id) {
+          readOffice(current.request.id)
+          rereadFacts()
+        } else if (current && current.request.status !== 'DRAFT' && (change.fields.requestId === current.request.id || change.fields.recordId === current.request.id)) rereadFacts()
         if (!current || !change.type.startsWith('portal_order_request.') || change.fields.requestId !== current.request.id) return
         if (typeof change.fields.version === 'number' && change.fields.version <= current.request.version) return
         recheck()
       },
-      onReconnect: recheck,
+      onReconnect: () => {
+        recheck()
+        if (recordRef.current && recordRef.current.request.status !== 'DRAFT') rereadFacts()
+      },
     },
     record !== null,
   )
@@ -863,6 +882,28 @@ function OfficeDraftContainer() {
     router.replace(withoutAddTerm(window.location.href), { scroll: false })
   }, [addAsked, load, record, office, manages, router, addLine])
   // ---- end owr-s2-fl1 row 1
+  // ---- N14, N15, N32 (owner round 2026-12-17, Session 3): the message card, "not read" and "Things that wait" of a Draft / Sent order — the
+  // confirmed order's own parts; a row opens this page's Files or Changes tab (a tab this reader has), else its words.
+  const tabsOfReader = useMemo(() => recordTabs(abilitiesOf(session.permissions)), [session.permissions])
+  const toTab = useCallback((tab: RecordTab) => (requestId ? router.replace(`${officeDraftHref(prefix, requestId)}${tab === 'overview' ? '' : `&tab=${tab}`}`, { scroll: false }) : undefined), [router, prefix, requestId])
+  const waitDoors = useMemo(() => {
+    const doors = officeWaitDoorsOf({ tabs: tabsOfReader, toTab, openRequest: null })
+    return { ...doors, APPROVAL: doors.CHANGE_REQUEST } // a Draft / Sent order has no Production dates: every yes waits in Changes
+  }, [tabsOfReader, toTab])
+  const page = useOrderPage({
+    api,
+    kind: 'REQUEST',
+    id: draftId ?? '',
+    facts: record?.request ?? null,
+    seen: record !== null && record.request.status !== 'DRAFT',
+    customer: office?.request.party.name ?? null,
+    factory: session.company?.name ?? null,
+    permissions: session.permissions,
+    search,
+    doors: waitDoors,
+    onAllChanges: tabsOfReader.includes('changes') ? () => toTab('changes') : null,
+  })
+  // ---- end N14
   const view = (
     <OfficeDraftView
       thread={thread}
@@ -895,13 +936,14 @@ function OfficeDraftContainer() {
         styleWin: styleWin ? { ...styleWin, held: styleHeld(styleWin.draft) } : null,
         done,
         band, // owb-of5
+        page: record ? page : null, // N14, N15, N32 (Session 3)
         design: design.model, // owr-s1-r5-3
         // owr-s2-f1 (finish row 3): Give the graphics to the designer — one press (orders.manage, as Add people), then the band again.
         designerGive: record && manages ? { busy: giveBusy.busy, problem: giveBusy.problem, onGive: giveDesigner } : null,
         mayPeople: manages, // owr-s2-38 step 1 (S2-17): People's "+ Add people" — orders.manage, as the confirmed order's People (model.can.manage)
         priceRight: may('money.price'),
         agreedPrices: may('money.price') && may('pricelists.view'), // owr-buildc-f6 (row 20): the confirmed page's rule (LinkedCard: price + pricelists)
-        tabs: recordTabs(abilitiesOf(session.permissions)), // owr-s2-4 (C-O7): the order page's tabs, by the ONE rule (the designer: no Money, no Shipments)
+        tabs: tabsOfReader, // owr-s2-4 (C-O7): the order page's tabs, by the ONE rule (the designer: no Money, no Shipments)
         picture: record ? { read: pictureRead, save: pictureSave, choices: pictureChoices, upload: pictureUpload /* owr-s2-13 */ } : null, // owb-of5
         mayStyles,
         mayConfirm: (office?.may.confirm ?? manages) && rows.length > 0,

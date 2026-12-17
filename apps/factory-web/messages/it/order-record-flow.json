@@ -76,13 +76,7 @@
     "failed": "Non è stato possibile salvare l’impostazione del reparto. Riprova."
   },
   "text": {
-    "title": "L’ordine come è stato scritto",
-    "lines": "Le righe con le parole del cliente",
-    "line": "Riga {seq}",
-    "files": "I file inviati con l’ordine",
-    "notice": "Questo ordine è arrivato come testo. Leggilo e scegli il prodotto di ogni riga. Poi puoi confermare.",
-    "none": "Nessun testo. Solo un oggetto.",
-    "remakeTip": "Apri l’ordine di cui è il rifacimento"
+    "notice": "Questo ordine è arrivato come testo. Leggilo e scegli il prodotto di ogni riga. Poi puoi confermare."
   },
   "linked": {
     "customer": "Cliente",
@@ -242,6 +236,8 @@
     "asks": {
       "yours_one": "{count} cosa tocca a te.",
       "yours_other": "{count} cose toccano a te.",
+      "waitYou_one": "{count} cosa aspetta te.",
+      "waitYou_other": "{count} cose aspettano te.",
       "nothing": "Niente in attesa.",
       "all": "Tutte le modifiche"
     },
@@ -694,6 +690,7 @@
       "production": "Produzione",
       "head_one": "{count} cosa in attesa:",
       "head_other": "{count} cose in attesa:",
+      "also": "Altre cose aperte",
       "partStill": "{count} ancora da fare"
     },
     "agree": {

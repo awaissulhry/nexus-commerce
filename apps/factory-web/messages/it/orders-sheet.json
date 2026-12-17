@@ -732,7 +732,12 @@
     "bulkCount": "{words} · {count}",
     "bulkNone": "Nessuno degli ordini scelti può farlo.",
     "byHand": "a mano",
-    "byHandHint": "Impostata a mano. I fatti dicono: {facts}."
+    "byHandHint": "Impostata a mano. I fatti dicono: {facts}.",
+    "unread": "C'è qualcosa di nuovo: non ancora letto",
+    "mark": {
+      "unread": "Segna come non letto",
+      "read": "Segna come letto"
+    }
   },
   "office": {
     "chip": {
@@ -771,7 +776,13 @@
       "openHint_other": "{count} dettagli ancora aperti",
       "late": "In ritardo",
       "paid": "{count} “Ho pagato”",
-      "paidHint": "Il cliente dice di aver pagato: apri Pagamenti"
+      "paidHint": "Il cliente dice di aver pagato: apri Pagamenti",
+      "newOrder": "Nuovo ordine",
+      "newOrderHint": "Un ordine nuovo: non lo hai ancora aperto",
+      "files_one": "{count} file nuovo",
+      "files_other": "{count} file nuovi",
+      "filesHint_one": "Un file nuovo: apri i file",
+      "filesHint_other": "{count} file nuovi: apri i file"
     },
     "filter": {
       "all": "Tutti",
@@ -842,7 +853,10 @@
       "skippedNotOrder_other": "{count} saltati: già limitati, ritirati o decisi",
       "designer": "Dai la grafica al grafico",
       "left_one": "{count} rimasto: confermalo dopo",
-      "left_other": "{count} rimasti: confermali dopo"
+      "left_other": "{count} rimasti: confermali dopo",
+      "markRead": "Segna come letti",
+      "markUnread": "Segna come non letti",
+      "markMany": "Al massimo {max} alla volta."
     },
     "asks": {
       "title": "Il cliente chiede una modifica",

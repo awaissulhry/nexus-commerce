@@ -44,7 +44,7 @@ describe('owr-s2-36 step 4 — C-P3: "Ask for a change…" only once the factory
 describe('owr-s2-36 step 5 — "your turn" is the design\'s flag (P/rec.js:531 `flag t-blue`, P/v2.css:78)', () => {
   it('both rows that wait for you mark it with the bordered blue pill; the CSS draws the rule in DS tokens', () => {
     const cards = src('./view/overview/LookCards.tsx')
-    expect(cards.match(/<Pill tone="info" className="fw-pord-flag-blue">\{t\('look\.asks\.yourTurn'\)\}<\/Pill>/g)).toHaveLength(2)
+    expect(cards.match(/<Pill tone="info" className="fw-pord-flag-blue">\{t\('look\.asks\.yourTurn'\)\}<\/Pill>/g)).toHaveLength(3) // N14: + a wait drawn from the header's own list
     expect(cards).not.toContain("<Pill tone=\"info\">{t('look.asks.yourTurn')}</Pill>")
     const css = src('./view/overview/look.css')
     expect(css).toContain('box-shadow: inset 0 0 0 1px var(--nds-grid-tone-blue-rule);')

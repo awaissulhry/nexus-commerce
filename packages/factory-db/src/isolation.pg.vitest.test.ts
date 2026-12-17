@@ -127,6 +127,7 @@ import { seedFloorBaskets } from './testing/floor-baskets' // owb-fl0
 import { seedTeamDay } from './testing/team-day' // owb-fl-lm4
 import { seedHoldPass } from './testing/hold-pass' // owr-s5-c15 (#2671)
 import { seedSalesOrderStepSet } from './testing/sales-order-step-set' // N16 (s3-steps)
+import { seedSalesOrderSeen } from './testing/sales-order-seen' // N15 (s3-page)
 import { seedOrderStructures } from './testing/order-structures' // owb-ssw
 import { seedProductRoutes } from './testing/product-routes' // owb-pd2w
 import { seedOwrChatRest } from './testing/owr-chat-rest' // owr-b-1 DB-A
@@ -531,6 +532,20 @@ async function adjustCopy(model: string, copy: Record<string, unknown>): Promise
     return { ...copy, factStatusAtSet: order!.status, endedAt: null, endedHow: null, endedById: null }
   }
   // ---- end N16
+  // ---- N15 (s3-page, …_sales_order_seen_guards): one mark per person and record: the copy goes to another request of the same customer
+  // and company that the same person has not opened yet (seed/portal-sales.ts writes four).
+  if (model === 'OrderSeen') {
+    const [free] = await admin(
+      `SELECT r.id::text AS id FROM "PortalOrderRequest" r
+        WHERE r."tenantId" = $1::uuid AND r."companyId" = $2::uuid AND r."partyId" = $3::uuid
+          AND NOT EXISTS (SELECT 1 FROM "OrderSeen" s WHERE s."tenantId" = r."tenantId" AND s."personId" = $4::uuid AND s."requestId" = r.id)
+        ORDER BY r.id LIMIT 1`,
+      [copy.tenantId, copy.companyId, copy.partyId, copy.personId],
+    )
+    expect(free, 'a request of the customer the person has not opened (seed/portal-sales.ts)').toBeDefined()
+    return { ...copy, salesOrderId: null, requestId: free!.id }
+  }
+  // ---- end N15
   // ---- session 5 (Owner round 2026-12-17, N23/N24; …_chat_floor_bridge_guards; testing/chat-floor-bridge.ts): what a unique key or a
   // partial unique keeps once moves in the copy.
   // One bridge per group (its unique key): the copy goes to another group of the same customer, not deleted, not a bridge yet, of the
@@ -1024,6 +1039,11 @@ beforeAll(async () => {
   await seedSalesOrderStepSet({ db: factory, namespace: 'iso-a' })
   await seedSalesOrderStepSet({ db: factory, namespace: 'iso-b' })
   // ---- end N16
+  // ---- N15 (s3-page, …_sales_order_seen_guards): the office member's and P1's buyer's marks on SEED-SO-0001, and the buyer's on a
+  // request, in each tenant (testing/sales-order-seen.ts).
+  await seedSalesOrderSeen({ db: factory, namespace: 'iso-a' })
+  await seedSalesOrderSeen({ db: factory, namespace: 'iso-b' })
+  // ---- end N15
   // ---- owb-ssw (order workflow build, S3 schema wave "structures + units"; no CLI seed change): a design page of SEED-SO-0002,
   // company A's structure "Seed jackets" (team L1-A, the office member), rule 1 (P1, JACKET), SEED-SO-0002's structure by hand,
   // its BLK line's kept structure and the scan code's place on the design page, in each tenant (testing/order-structures.ts; the
@@ -1411,6 +1431,7 @@ it('covers every classified table and every runtime role', () => {
     'OrderPortalPerson', // owr-b-1
     'OrderPriceAcceptance', // B-OM-019
     'OrderPrint', // owb-b1
+    'OrderSeen', // N15 (s3-page)
     'OrderStructure', // owb-ssw
     'OrderStructureOverride', // owb-ssw
     'OrderStructureRule', // owb-ssw
@@ -1959,7 +1980,8 @@ describe.each(classified)('$model.name', ({ model, ownership }) => {
           expect(await touch(away[pk])).toBe(0)
           // A value filter's column is text or an enum (db-kit compares it as text).
           const type = model.fields.find((field) => field.column === entry.column)?.type
-          const cast = type === 'String' ? 'text' : `text::${q(type ?? 'text')}`
+          // N15 (s3-page): or a yes / no (OrderSeen.portal).
+          const cast = type === 'String' ? 'text' : type === 'Boolean' ? 'text::boolean' : `text::${q(type ?? 'text')}`
           await expect(execute(role, `UPDATE ${table} SET ${q(entry.column)} = $1::${cast} WHERE ${q(pk)} = $2::uuid`, String(away[entry.column]), own[pk])).rejects.toThrow(RLS)
         }
       })

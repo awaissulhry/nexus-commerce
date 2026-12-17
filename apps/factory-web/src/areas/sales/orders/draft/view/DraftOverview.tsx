@@ -14,12 +14,12 @@ import type { ReadPictures } from '../../../../../lib/record-picture/cache'
 import { SectionCount, type SectionTone } from '../../../../../lib/record-sections/Kit' // owr-s1-fx18: a group's count chip (P rec.js:532 .s2n)
 import { useCellWords } from '../../../../../lib/order-cells/words'
 import { productRowsOf, rowLabelOf, shipToOptions, stillOpenEntries, type ProductRow } from '../../../../../lib/order-draft/model'
-import { textCardOf } from '../../../../../lib/order-draft/written' // owr-s2-27b: "The order as it was written" (P/ui.js orderTextCard)
-import { NOTHING_WRITTEN } from '../../../../../lib/order-draft/written' // owr-buildc-f5f6s (row 13): a remake with nothing written
+import { MessageSection } from '../../record/view/overview/MessageSection' // N32 (owner round 2026-12-17, Session 3): the message card, for the old text card
+import type { OrderPageModel } from '../../record/page/use-order-page'
 import type { DraftRecord } from '../../../../../lib/order-draft/schema'
 import { useDraftWords } from '../../../../../lib/order-draft/words'
 import { useFlowWords } from '../../record/flow-words'
-import { CardInfo, LinesWhere, OrderTextCard, PeopleDoors, RestrictDoor, WhereHero } from '../../record/view/overview/FlowParts' // owr-s2-16b: + the card's ⓘ; owr-s2-27b: + OrderTextCard; owr-s2-38: + People's "+ Add people"
+import { CardInfo, LinesWhere, PeopleDoors, RestrictDoor, WhereHero } from '../../record/view/overview/FlowParts' // owr-s2-16b: + the card's ⓘ; owr-s2-38: + People's "+ Add people"
 import { NoCustomFieldCard } from '../../record/view/overview/FlowParts' // owr-buildc-f6 (row 18): the ONE empty Custom fields card, both pages
 import { remakeLinkOf, remakeOfWordsOf } from '../../record/view/overview/FlowParts' // owr-buildc-f5f6s (row 13): the remade order (only with its number)
 import { AgreedPricesLinkRow, LinkRow, RemakeLinkRow } from '../../record/view/overview/FlowParts' // owr-buildc-lk1: the ONE Linked row, both pages
@@ -57,6 +57,8 @@ export interface DraftOverviewProps {
   readonly life: OrderLife
   readonly number: string | null
   readonly customer: { readonly id: string; readonly name: string } | null
+  /** N32 (Session 3): the message card right under "Where it is now"; absent: a design case. */
+  readonly page?: OrderPageModel | null
   readonly prefix: string
   /** The picture's batch read (null: no picture read on this page). */
   readonly picture: ReadPictures | null
@@ -155,7 +157,7 @@ export function draftMaterialsOf(rows: readonly (Pick<ProductRow, 'colour' | 'ch
   return out
 }
 
-export function DraftOverview({ record, life, number, customer, prefix, picture, confirm, linesHref, changesHref, waits, designDoors, people = null, styles = [], mayAddPeople = false, onPeopleChanged, withDesigner, designerGive = null, restrict = null, agreedPrices = false }: DraftOverviewProps): ReactNode {
+export function DraftOverview({ record, page = null, life, number, customer, prefix, picture, confirm, linesHref, changesHref, waits, designDoors, people = null, styles = [], mayAddPeople = false, onPeopleChanged, withDesigner, designerGive = null, restrict = null, agreedPrices = false }: DraftOverviewProps): ReactNode {
   // owr-s2-38 step 1 (S2-17): People's "+ Add people" (the thread's Followers) and, once its count moved, the band read again.
   const frame = useRecordFrame()
   const panel = useChatPanel() // owr-s2-42 item 3
@@ -187,14 +189,12 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
   ]
   const materials = draftMaterialsOf(rows) // owr-s2-16b
   // owr-s2-27b (the lead's decision (a): the Sent order's Lines tab draws no draft form any more): the header's facts read here, where the
-  // design shows them — the customer's message and files in "The order as it was written" (P/rec.js:120 + ui.js orderTextCard), their PO
+  // design shows them — the customer's message and files in the message card (N32, Session 3), their PO
   // and the delivery address kept in Order facts (real facts of the order; the design's Delivery is the way).
-  // owr-buildc-f5f6s (OFFICE-ORDERS row 13; P ui.js:239-240, rec.js:110): a remake — the written card even with nothing written, its head the
-  // flag "Remake of <number>", and Linked records' first row; the door only with the office number (the office read gives it to a reader
+  // owr-buildc-f5f6s (OFFICE-ORDERS row 13; P ui.js:239-240, rec.js:110): a remake — Linked records' first row; the door only with the office number (the office read gives it to a reader
   // with orders.view over that order; none: no door, no row).
   const remake = remakeLinkOf(prefix, record.request.remakeOf)
   const remakeWords = remakeOfWordsOf(f)
-  const written = textCardOf(record.request) ?? (record.request.remakeOf ? NOTHING_WRITTEN : null)
   const shipTo = shipToOptions(record.addresses, record.request.shipToAddressId).find((option) => option.id === record.request.shipToAddressId) ?? null
   const lines = rows.map((row) => ({ id: row.id, name: [rowLabelOf(row, t), row.colour].filter(Boolean).join(' · '), pieces: rowPiecesOf(row), picture: null }))
   return (
@@ -222,6 +222,7 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
           }
         />
       </OverviewCard>
+      {page ? <MessageSection model={page.message.model} actions={page.message.actions} mayReply={page.mayReply} /> : null}
       <OverviewFlow>
         <OverviewCard
           icon={<ArrowLeftRight aria-hidden />}
@@ -412,7 +413,6 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
             (row 18): the ONE card the confirmed page draws too (FlowParts NoCustomFieldCard). */}
         <NoCustomFieldCard />
       </OverviewFlow>
-      {written ? <OrderTextCard card={written} remake={remake} /> : null}
     </Overview>
   )
 }

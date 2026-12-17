@@ -76,13 +76,7 @@
     "failed": "The floor setting could not be saved. Try again."
   },
   "text": {
-    "title": "The order as it was written",
-    "lines": "The lines in the customer’s words",
-    "line": "Line {seq}",
-    "files": "The files sent with it",
-    "notice": "This order came as text. Read it and pick the product of each line. Then you can confirm.",
-    "none": "No text. Only a subject.",
-    "remakeTip": "Open the order it is a remake of"
+    "notice": "This order came as text. Read it and pick the product of each line. Then you can confirm."
   },
   "linked": {
     "customer": "Customer",
@@ -242,6 +236,8 @@
     "asks": {
       "yours_one": "{count} thing is your turn.",
       "yours_other": "{count} things are your turn.",
+      "waitYou_one": "{count} thing waits for you.",
+      "waitYou_other": "{count} things wait for you.",
       "nothing": "Nothing waits.",
       "all": "All changes"
     },
@@ -694,6 +690,7 @@
       "production": "Production",
       "head_one": "{count} thing waits:",
       "head_other": "{count} things wait:",
+      "also": "Also open",
       "partStill": "{count} still to do"
     },
     "agree": {

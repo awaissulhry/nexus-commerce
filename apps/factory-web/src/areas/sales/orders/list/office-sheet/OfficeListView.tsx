@@ -17,7 +17,7 @@ import { useRoomWidth } from '../../../../../lib/order-cells/use-room-width'
 import { Avatar } from '../../../../../lib/record-thread/parts/Avatar'
 import { DeptDots } from '../../../../../lib/orders-sheet/view/DeptDots'
 import { SheetCards } from '../../../../../lib/orders-sheet/view/SheetCards'
-import { dayWords, OrderPictureButton, WhereChip } from '../../../../../lib/orders-sheet/view/SheetCells'
+import { dayWords, ForYouChip, OrderPictureButton, SubjectLine, UnreadDot, WhereChip } from '../../../../../lib/orders-sheet/view/SheetCells'
 import { SheetFilterTabs } from '../../../../../lib/orders-sheet/view/OrdersSheet'
 import { BulkBand } from '../../../../../lib/orders-sheet/view/BulkBand'
 import type { SheetRowRead } from './api'
@@ -115,6 +115,8 @@ function List(props: OfficeListViewProps) {
   const selectionColumnDef = useMemo(() => ({ width: gridGeometry.selectColW, maxWidth: gridGeometry.selectColW, resizable: false, headerComponent: LoadedRowsSelectionHeader, headerName: t('office.list.selectAll'), pinned: 'left' as const }), [t])
   const getRowId = useCallback((params: { data: ListRow }) => params.data.key, [])
   const getRowClass = useCallback((params: { data?: ListRow }) => (params.data?.order.life === 'WITHDRAWN' ? 'fw-osl-row is-gone' : 'fw-osl-row'), [])
+  // N15 (Session 3 PR 2): bold on a soft tint while something is new for this person (read again at every change of the row).
+  const rowClassRules = useMemo(() => ({ 'is-unread': (params: { data?: ListRow }) => params.data?.order.unread === true }), [])
   const onGridReady = useCallback((event: GridReadyEvent<ListRow>) => {
     apiRef.current = event.api
   }, [])
@@ -164,6 +166,7 @@ function List(props: OfficeListViewProps) {
             defaultColDef={DEFAULT_COLUMN}
             getRowId={getRowId}
             getRowClass={getRowClass}
+            rowClassRules={rowClassRules}
             rowSelection={rowSelection}
             selectionColumnDef={selectionColumnDef}
             context={context}
@@ -198,9 +201,10 @@ export function OrderCell(params: CellParams) {
   return (
     <span className="fw-osl-two">
       <button type="button" className="fw-osh-door fw-osh-number" onClick={() => params.context.onOpen(targetOf('open', item.key))} title={t('part.open', { number })}>
+        <UnreadDot order={item.order} t={t} />
         {number}
       </button>
-      <span className="fw-osl-sub fw-osh-ell">{item.order.subject ?? t('part.noSubject')}</span>
+      <SubjectLine order={item.order} t={t} className="fw-osl-sub" />
     </span>
   )
 }
@@ -233,6 +237,7 @@ export function WhereCell(params: CellParams) {
         {/* owr-s2-15 (prototype office.js officeOrders `lifeChip(o)`): the department now for an order in production, else the life word */}
         <WhereChip order={order} department={params.context.department} />
         {order.where?.held && <Pill tone="warning">{t('part.onHold')}</Pill>}
+        <ForYouChip order={order} onOpen={params.context.onOpen} />
         {row.news.problems > 0 && <Pill tone="danger">{t('office.chip.problems', { count: row.news.problems })}</Pill>}
       </span>
       {order.departments && order.departments.length > 0 && (

@@ -489,7 +489,7 @@ export function viewCount(board: OrderBoard | null, rows: RowView): number | nul
   if (!board) return null
   const byStatus = (statuses: readonly string[]) => board.byStatus.filter((entry) => statuses.includes(entry.status)).reduce((sum, entry) => sum + entry.count, 0)
   if (rows === 'uninvoiced') return null // B-TH-244: the summary counts it (the board has no such figure)
-  if (rows === 'open') return byStatus(OPEN_ORDER_STATUSES)
+  if (rows === 'open') return board.open ?? byStatus(OPEN_ORDER_STATUSES) // N16 (contract § 9.8): the rows this view lists are the facts' open orders
   if (rows === 'all') return byStatus(board.byStatus.map((entry) => entry.status))
   const tile = TILES.find((entry) => entry.rows === rows)
   if (tile && (rows === 'late' || rows === 'deposit' || rows === 'reaccept')) return tileCount(board, tile.key)
@@ -789,7 +789,7 @@ export function nextStep(order: Order, can: OrderAbilities): NextStep {
 
 // ---- F-OP-311 (oo-walk #10): the band follows the Owner's rule "Read-only sees no buttons" (order overview plan §1) ----------------
 /** The ⋯ items that change nothing: a door to another page (the quote, the customer's portal, Planning) or the number to the clipboard. */
-export const BAND_LOOK_ITEMS = ['quote', 'portal', 'planning', 'copy'] as const
+export const BAND_LOOK_ITEMS = ['quote', 'portal', 'planning', 'copy', 'mark' /* N15 (Session 3): "Mark as not read" is the reader's own */] as const
 const NO_STEP: NextStep = { kind: null, held: null }
 /**
  * The band as this reader sees it. Read-only on the page (readOnlyOnPage: no right that changes anything here) gets no next step
@@ -1192,7 +1192,7 @@ function idsOf(fields: Readonly<Record<string, unknown>>): string[] {
 // ── F-SA-276 (rule 37: values in place, rows never jump): an event that changes what a row SHOWS, not where it sits — the keeper's
 // stage / health / waiting / supervisor / hold, a customer request, a work-order change — reads only the rows on screen it names. ──
 export const valueTouches = (change: { type: string }): boolean =>
-  change.type.startsWith('brand_production.') || change.type.startsWith('order_change_request.') || change.type.startsWith('work_order_change.')
+  change.type.startsWith('brand_production.') || change.type.startsWith('order_change_request.') || change.type.startsWith('order_line_ask.') || change.type.startsWith('work_order_change.')
 
 /** The order ids an event's live fields name (`orderId`, `orderIds`, `salesOrderId`): matched against the rows on screen, never a party. */
 export function orderIdsOfChange(fields: Readonly<Record<string, unknown>>): string[] {

@@ -119,7 +119,7 @@ describe('Overview’s facts (F-SA-233)', () => {
       ['DEPOSIT', 'waiting.deposit.part', { kind: 'go', tab: 'money', anchor: 'payments' }],
       ['REST', 'waiting.rest.open', { kind: 'go', tab: 'money', anchor: 'payments' }],
     ])
-    expect(waitingCardOf([], null)).toEqual({ onUs: [], onCustomer: [], todo: [], still: [], nothing: true }) // owr-s2-f3: + P's Still to do
+    expect(waitingCardOf([], null)).toEqual({ onUs: [], onCustomer: [], todo: [], still: [], also: [], nothing: true }) // owr-s2-f3: + P's Still to do
   })
 
   it('the cards draw in both languages; the custom fields and the record chain moved to Overview', () => {

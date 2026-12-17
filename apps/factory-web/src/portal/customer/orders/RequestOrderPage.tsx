@@ -49,7 +49,16 @@ import { BOOK_NS } from '../book/model'
 // ---- end owr-portal-fb
 import { useRequestLines } from './request-lines' // owb-f1d
 import { useLocale } from '../../../lib/i18n/provider' // owb-f1d
-import { textCardOf } from '../../../lib/order-draft/written' // owr-s2-6 (P3): the ONE model of both doors
+// ---- owner round 2026-12-17, Session 3 PR 2: the message card (N32), "Things that wait" (N14), not read (N15), who chose the picture (N9)
+import { pictureChangeOf } from '../../../lib/order-message/model'
+import { useMessageWords } from '../../../lib/order-message/words'
+import { WaitsButton } from '../../../lib/order-waits/view/WaitsButton'
+import { WaitsWindow } from '../../../lib/order-waits/view/WaitsWindow'
+import { pictureSetSeen } from '../../../lib/record-picture/changed'
+import { markMenuItem } from './mark-item'
+import { waitsOf } from './asks-count' // N14
+import { portalWaitDoorsOf, usePortalOrderPage } from './use-order-page'
+// ---- end Session 3 PR 2
 
 /**
  * `/p/<party>/orders/requests/<id>` (owb-po5.2, lead settle 2): ONE route for both kinds of request. A Draft or Sent order (a
@@ -134,6 +143,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
   // The live channel: a change of this request (the office's, a colleague's) reads it again.
   usePortalLive({
     onChange: (change) => {
+      pictureSetSeen('portal', change) // N9: another picture was chosen — the small ones read again (the read below says by whom)
       if (change.type.startsWith('portal_order_request.') && change.fields.requestId === id) {
         void onRead()
         readAsks()
@@ -328,6 +338,32 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
   const remake = record?.request.remakeOf ? { href: recordHref(frame.prefix, record.request.remakeOf.id, 'overview'), name: record.request.remakeOf.yourNumber.words[locale] } : null
   // ---- end owr-portal-fb
 
+  // ── N14 · N15 · N32 (owner round 2026-12-17, Session 3 PR 2): the message card, the mark, "Things that wait" and its doors ──────────
+  const openChat = () => (shown ? frame.ask({ type: 'PortalOrderRequest', id, label: shown.title }) : undefined)
+  const chat = can('threads.read') ? openChat : null
+  const page = usePortalOrderPage({
+    kind: 'REQUEST',
+    id,
+    facts: record?.request ?? null,
+    seen: shown?.status === 'SENT', // a draft nobody sent is nobody's news
+    search,
+    doors: portalWaitDoorsOf({
+      tab: (to, anchor) => (to === 'money' && !shown?.seesPrices ? null : `${href}?tab=${to}${anchor ? `#${anchor}` : ''}`),
+      waitingHref: `${frame.prefix}/waiting`,
+      readsApprovals: can('portal.approvals.view'),
+      design: { id: designApproval?.requestId ?? null, open: design.open },
+      accept: null,
+      tasks: [],
+      pay: () => null,
+      chat,
+      message: null, // a question from the floor waits on an order in work, never on a Draft or Sent one
+      changes: () => setChangesOpen(true),
+    }),
+    chat,
+    onAllChanges: () => setChangesOpen(true),
+  })
+  const mt = useMessageWords()
+
   usePortalBand(
     shown
       ? {
@@ -339,6 +375,8 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
           status: { label: '', tone: 'neutral', life: shown.life, note: shown.note },
           picture: { recordId: id, number: shown.title, source: 'customerRequest', onOpen: shown.may.picture ? () => setPictureOpen(true) : null },
           actions: primary ? [primary] : [],
+          face: { lead: <WaitsButton waits={page.waits.rows} side="portal" other={null} onOpen={page.waits.onShow} /> },
+          more: page.mark && !page.message.model ? [markMenuItem(page, mt)] : [],
           // owb-po-f4b (S1's golden stop cp-portal-draft; design `orderBand('portal')`: Chat on every order's band, a draft's too): the
           // request's conversation (PortalOrderRequest — "Ask <name>, factory designer" in its box) opens from the band's Chat in the top
           // bar's Chat panel, as the order's (owb-po6.4); its "Ask a question" is that same Chat (no second door in the ⋯).
@@ -357,8 +395,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
     notice,
     // A's New order window still opens on this address (its ?draft=); the order band's own window comes with it.
     draftHref: shown?.status === 'DRAFT' ? `${frame.prefix}/orders/new?draft=${encodeURIComponent(id)}` : null,
-    // owr-s2-6 (P3, P/ui.js orderTextCard): the order as the customer wrote it — the office's ONE card model, read from the draft.
-    written: record ? textCardOf(record.request) : null,
+    page, // owner round 2026-12-17 (Session 3 PR 2): the message card
     // owb-po6.1 + owb-f1d: the ONE lines table — a Draft changes here in place (owb-f1d) and in the order window (A's, still a door);
     // a sent order reads ("take it back to change it": the table's own words). The Your price column only for a price holder.
     lines:
@@ -443,6 +480,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
             sent: sentNow && sentRow ? { at: sentRow.at, who: sentRow.who } : null,
             you: waiting.you,
             factory: waiting.factory,
+            waits: waitsOf(page), // N14
             requests: null,
             items: [],
             log,
@@ -467,6 +505,14 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
           // owr-s2-11 (walks 108 / 113): "Choose an image or a PDF…" — a file of the draft (a reference), as the New order window does.
           upload={shown.may.picture && !held ? uploadPicture : null}
           onSaved={() => void onRead()}
+          changed={pictureChangeOf(record.request)}
+        />
+      ) : null}
+      {/* N14 (pictures 08, 09): "Things that wait" — the ONE window of both doors; each row opens the window or tab that exists. */}
+      {shown ? (
+        <WaitsWindow
+          model={{ open: page.waits.open, side: 'portal', order: shown.name, subject: shown.subject, other: null, waits: page.waits.rows }}
+          actions={{ onClose: page.waits.onClose, doors: page.waits.doors, onAllChanges: page.waits.onAllChanges }}
         />
       ) : null}
       {record && shown && review ? (

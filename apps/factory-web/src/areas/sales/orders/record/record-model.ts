@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react' // B-W2b-340
+import type { OrderPageModel } from './page/use-order-page' // N14, N15, N32 (Session 3)
 import type { DeliverToView } from './overview/use-deliver-to' // owr-s2-7
 import type { MockupPagesRead } from './overview/use-mockup-pages' // owr-s2-7 (check-view-boundaries)
 import type { StyleDetail, StyleRow, VersionsAnswer } from '../../quotes/api'
@@ -278,6 +279,8 @@ export type OrderChangesActions = ChangeReviewActions & {
 export interface OrderRecordModel {
   /** owb-of5: what the design band and the Overview's new parts read beside the order (legs, picture, request, strip); absent: a design case. */
   flow?: OrderFlowModel | null
+  // N14, N15, N32 (owner round 2026-12-17, Session 3): the message card, "not read" and "Things that wait"; absent in a design case.
+  page?: OrderPageModel | null
   /** F-OP-116: the order's work-order changes and the decide window; absent: not read here (a design case). */
   orderChanges?: OrderChangesModel | null
   /** F-OP-101: the reasons a no names (the tenant's APPROVAL_REJECT list) while Refuse… is open; null: not open or not read. */

@@ -72,3 +72,23 @@
   font-weight: var(--nds-font-weight-semibold);
 }
 /* ---- end F-PR-23b */
+
+/* N14 (owner round 2026-12-17, Session 3): "Open the order" of a row */
+.fw-pwait-order {
+  color: var(--nds-text-link);
+  font-size: var(--nds-font-size-sm);
+}
+
+.fw-pwait-order:focus-visible {
+  outline: 2px solid var(--nds-text-link);
+  outline-offset: 2px;
+  border-radius: var(--nds-radius-sm);
+}
+
+@media (max-width: 760px) {
+  .fw-pwait-order {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}

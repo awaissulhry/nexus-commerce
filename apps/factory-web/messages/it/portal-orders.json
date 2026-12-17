@@ -1050,6 +1050,7 @@
       "nothing": "Niente in attesa.",
       "onYou": "In attesa di voi",
       "onFactory": "In attesa della fabbrica",
+      "also": "Altre cose aperte",
       "answered": "Con risposta",
       "approval": "{what} aspetta la vostra risposta",
       "design": "Il disegno aspetta la vostra approvazione",
@@ -1161,15 +1162,6 @@
       "quality": "Controllo qualità",
       "packed": "Imballato",
       "shipped": "Spedito"
-    },
-    "written": {
-      "title": "L'ordine come è stato scritto",
-      "info": "Cosa avete scritto quando avete inviato l'ordine: il testo, le righe con le vostre parole e i file.",
-      "lines": "Le righe con le vostre parole",
-      "line": "Riga {seq}",
-      "files": "I file che avete inviato",
-      "remakeTip": "Aprite l'ordine di cui è un rifacimento",
-      "noText": "Nessun testo. Solo un oggetto."
     }
   },
   "book": {

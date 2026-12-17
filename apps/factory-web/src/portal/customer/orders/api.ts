@@ -20,6 +20,8 @@ import { PRODUCTION_SHARE_LEVELS } from '@nexus/factory-domain/production-brand/
 import { LIFE_NOTE_KINDS, ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
 import { ownColumnSchema, ownValueSchema } from '../../../lib/order-lines/schema'
 import { SALES_LINE_KINDS } from '@nexus/factory-domain/sales/quotes/quotes' // pp-w1 (w1.4, O3-B1): + FEE, a charge line
+import { messageFields } from '../../../lib/order-message/schema' // N32, N9 (owner round 2026-12-17, Session 3)
+import { waitCountsField, waitsField } from '../../../lib/order-waits/schema' // N14
 
 /**
  * Every call of the customer's Orders & tracking (B-W2b-191, SCR-184; design portal.customer.orders), each answer checked
@@ -143,6 +145,14 @@ const sheetFacts = {
   lastNews: z.object({ action: z.string(), at: z.string() }).nullable().optional().catch(undefined),
   /** owr-s2-40 (D3 a): the pair the row's picture place draws — its first product line's, while no picture of its own is chosen. */
   pictures: sheetPair,
+  // ---- N15 · N32 · N14 (owner round 2026-12-17, Session 3 PR 2; contract § 9.2): the factory did something since this person last opened it
+  // (the row is bold) and what — it confirmed the order, new files, new messages; the first words of the message; what waits for the
+  // customer and on the factory. Absent: an older answer.
+  unread: z.boolean().optional().catch(undefined),
+  news: z.object({ newOrder: z.boolean().default(false), newFiles: z.number().default(0), newMessages: z.number().default(0) }).optional().catch(undefined),
+  snippet: z.string().nullable().optional().catch(undefined),
+  ...waitCountsField,
+  // ---- end N15
 }
 // ---- end owb-po7
 export const orderRowSchema = z.object({
@@ -387,6 +397,9 @@ export const orderRecordSchema = z.object({
   /** B-PR-40: the customer's own share level (C1); …/progress answers when shares(level, 'progress'). */
   productionLevel: z.enum(PRODUCTION_SHARE_LEVELS),
   shipments: z.object({ shown: z.number(), onTheWay: z.number() }),
+  // N32 · N9 · N14 (contract § 9.1): your message (null: no card), who chose the picture ("The factory" for our side), what waits. Absent: older.
+  ...messageFields,
+  ...waitsField,
   live,
 })
 export type OrderRecord = z.infer<typeof orderRecordSchema>

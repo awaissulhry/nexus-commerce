@@ -144,8 +144,16 @@ import { PortalLineOptions } from './options/PortalLineOptions'
 import { usePortalPriceCheck } from './use-price-check' // F-CP-143: the customer's own price check (a price holder's)
 import { useOrderBook } from './book-doors' // owr-s2-7 step 1: For your customer
 import { BOOK_NS } from '../book/model' // owr-s2-28 step 6
-import { fetchRequestRecord } from './request-record' // owr-s2-28 step 5 (look C-P3): the order as it was written
-import { textCardOf, type TextCard } from '../../../lib/order-draft/written' // owr-s2-28 step 5: the ONE model of both doors
+// ---- owner round 2026-12-17, Session 3 PR 2: the message card (N32), "Things that wait" (N14), not read (N15), who chose the picture (N9)
+import { pictureChangeOf } from '../../../lib/order-message/model'
+import { useMessageWords } from '../../../lib/order-message/words'
+import { WaitsButton } from '../../../lib/order-waits/view/WaitsButton'
+import { WaitsWindow } from '../../../lib/order-waits/view/WaitsWindow'
+import { askJump } from '../../../lib/chat-panel/search/jump-ask'
+import { pictureSetSeen } from '../../../lib/record-picture/changed'
+import { markMenuItem } from './mark-item'
+import { portalWaitDoorsOf, usePortalOrderPage } from './use-order-page'
+// ---- end Session 3 PR 2
 // ---- F-PR-24: Report a problem (the dialog My production opens too), the chip of the problems reported, the order's files card
 import { NS as PRODUCTION_NS, rowName } from '../production/model'
 import { problemChipOf } from '../production/problem/model'
@@ -433,22 +441,6 @@ function OrderContainer({ id }: { id: string }) {
   const priceCheck = usePortalPriceCheck({ api, orderId: id, seesPrices, status: record?.order.status ?? null, mayAsk, preview, offline, refreshKey: loadedAt ?? '', t, locale })
   // owr-s2-7 step 1 (R3 § 1 A): "For your customer" — the brand's own book, read only by its own people, never in the office's preview.
   const book = useOrderBook({ api, order: record ? { recordType: 'SalesOrder', recordId: id } : null, enabled: !preview && can('portal.brandCustomers.view') })
-  // owr-s2-28 step 5 (look C-P3; P/ui.js orderTextCard): "The order as it was written" — the customer's own Draft/Sent order this one was
-  // confirmed from (the read's `requestId`, the party's own), read by the request's own route (its walls: another party's is a 404 → none).
-  const requestId = record?.order.requestId ?? null
-  const [written, setWritten] = useState<TextCard | null>(null)
-  useEffect(() => {
-    if (!requestId) {
-      setWritten(null)
-      return
-    }
-    const controller = new AbortController()
-    fetchRequestRecord(api, requestId, controller.signal)
-      .then((answer) => setWritten(textCardOf(answer?.request)))
-      // No right to read it, offline, gone: no card (never a dead one).
-      .catch(() => setWritten(null))
-    return () => controller.abort()
-  }, [api, requestId])
   // owr-s2-7 step 2 (R3 § 1 C): the money pages (S4's) — only for a price holder who sees the orders (their own doors check again).
   const moneyPages = record?.seesPrices === true && can('portal.salesOrders.view')
   // ---- end F-CP-143
@@ -546,6 +538,7 @@ function OrderContainer({ id }: { id: string }) {
   // A hint on the live channel (the bell's news of an order confirmed, a promise moved, a shipment shipped, an answer): read again.
   usePortalLive({
     onChange: (change) => {
+      pictureSetSeen('portal', change) // N9: another picture was chosen — the small ones read again (the order's read below says by whom)
       const productionEvent = (production.read?.live.events.includes(change.type) ?? false) || (quality.read?.live.events.includes(change.type) ?? false) // F-PR-12a, F-PR-12c
       if (!productionEvent && !record?.live.events.includes(change.type) && change.type !== 'partner_notification.created' && change.type !== 'partner_task.changed') return
       void loadProduction() // F-PR-12a
@@ -1322,6 +1315,38 @@ function OrderContainer({ id }: { id: string }) {
     return { fileId: done.id, name: file.name, kind: pictureKindOf({ type: contentType, name: file.name }), small: null }
   }
 
+  // ── N14 · N15 · N32 (owner round 2026-12-17, Session 3 PR 2): the message card, the mark, "Things that wait" and its doors ──────────
+  const openChat = () => (record ? frame.ask({ type: 'SalesOrder', id: record.order.id, label: orderNameOf(record.order, locale, t) }) : undefined)
+  // A question from the floor: the chat opens at that message (the panel's jump, as a notice's door does).
+  const openChatAt = (messageId: string) => {
+    if (!record) return
+    askJump({ type: 'SalesOrder', id: record.order.id, messageId })
+    openChat()
+  }
+  const acceptId = revision.page?.request.id ?? null
+  const page = usePortalOrderPage({
+    kind: 'ORDER',
+    id,
+    facts: record,
+    seen: true,
+    search,
+    doors: portalWaitDoorsOf({
+      tab: (to, anchor) => (to === 'money' && !record?.seesPrices ? null : `${recordHref(frame.prefix, id, to)}${anchor ? `#${anchor}` : ''}`),
+      waitingHref: `${frame.prefix}/waiting`,
+      readsApprovals,
+      design: { id: record?.order.designApproval?.requestId ?? null, open: design.open },
+      accept: acceptId ? { id: acceptId, open: () => void openReconfirm() } : null,
+      tasks: orderTasks,
+      pay: (depositId) => (pay[depositId] && pay[depositId].held === null ? () => openPay(depositId) : null),
+      chat: can('threads.read') ? openChat : null,
+      message: can('threads.read') ? openChatAt : null,
+      changes: () => setChangesOpen(true),
+    }),
+    chat: can('threads.read') ? openChat : null,
+    onAllChanges: () => setChangesOpen(true),
+  })
+  const mt = useMessageWords()
+
   // ── the band ───────────────────────────────────────────────────────────────────────────────────────────────────────
   const ready = state === 'ready' && record
   usePortalBand(
@@ -1345,6 +1370,8 @@ function OrderContainer({ id }: { id: string }) {
           // owb-po5.1: the picture button — the window for who may change it (portal.orderDrafts.edit: ONE right for every portal
           // picture route), a plain picture for anyone else; never in a preview or on a closed order.
           picture: { onOpen: mayPicture ? () => setPictureOpen(true) : null },
+          lead: <WaitsButton waits={page.waits.rows} side="portal" other={null} onOpen={page.waits.onShow} />,
+          more: page.mark && !page.message.model ? [markMenuItem(page, mt)] : [],
         })
       : { title: state === 'missing' ? t('record.missing') : t('list.title'), back: { href: `${frame.prefix}/orders`, label: t('list.title') } },
   )
@@ -1519,7 +1546,7 @@ function OrderContainer({ id }: { id: string }) {
         report: problemDialog.model,
         priceCheck: priceCheck.model, // F-CP-143
         book: book.model, // owr-s2-7 step 1
-        written, // owr-s2-28 step 5 (look C-P3)
+        page, // owner round 2026-12-17 (Session 3 PR 2): the message card
         agreedHref: moneyPages ? `${frame.prefix}/agreed-prices` : null, // owr-s2-7 step 2: Linked records "Agreed prices <year>"
         pricesHref: moneyPages ? `${frame.prefix}/prices` : null, // owr-s2-7 step 2: Price check "Open Prices"
         lineAsks, // owb-po6.1
@@ -1833,6 +1860,14 @@ function OrderContainer({ id }: { id: string }) {
         // owr-s2-11 (walk 109): "Choose an image or a PDF…" on a confirmed order too — today's upload of an order file, then used.
         upload={mayUploadPicture ? uploadPicture : null}
         onSaved={() => void load()}
+        changed={pictureChangeOf(record)}
+      />
+    ) : null}
+    {/* N14 (pictures 08, 09): "Things that wait" — the ONE window of both doors; each row opens the window or tab that exists. */}
+    {record ? (
+      <WaitsWindow
+        model={{ open: page.waits.open, side: 'portal', order: orderNameOf(record.order, locale, t), subject: record.order.subject ?? null, other: null, waits: page.waits.rows }}
+        actions={{ onClose: page.waits.onClose, doors: page.waits.doors, onAllChanges: page.waits.onAllChanges }}
       />
     ) : null}
     </>

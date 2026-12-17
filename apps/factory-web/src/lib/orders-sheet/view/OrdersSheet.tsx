@@ -49,6 +49,7 @@ import {
   groupsOf,
   heldWhyOf,
   isPhoneRoom,
+  isUnreadRow,
   mayType,
   pickable,
   saveStateOf,
@@ -340,7 +341,8 @@ function Sheet(props: OrdersSheetProps) {
     })
     if (nodes.length > 0) api.redrawRows({ rowNodes: nodes })
   }, [flashKeys])
-  const rowClassRules = useMemo(() => ({ 'fw-osh-flash': (params: { data?: SheetRow }) => !!params.data && flashRef.current.has(params.data.key) }), [])
+  // N15 (Session 3 PR 2): the order's own row is bold on a soft tint while something is new for this person (a rule: AG reads it again at every change).
+  const rowClassRules = useMemo(() => ({ 'fw-osh-flash': (params: { data?: SheetRow }) => !!params.data && flashRef.current.has(params.data.key), 'is-unread': (params: { data?: SheetRow }) => isUnreadRow(params.data) }), [])
   const getRowClass = useCallback((params: { data?: SheetRow }) => {
     const row = params.data
     if (!row) return undefined
