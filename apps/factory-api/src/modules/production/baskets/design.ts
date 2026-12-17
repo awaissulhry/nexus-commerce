@@ -4,12 +4,15 @@ import { basketMaterialOf } from '@nexus/factory-domain/production/baskets/label
 import type { Prisma } from '@nexus/factory-db'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { serverClock } from '../../../core/time'
 import { smallAddresses } from '../../product/images/small-pictures'
 import { floorOf, systemView } from '../scans/access'
 import type { Reader } from '../scans/store'
 import { bundleCard } from '../scans/views'
 import type { BasketDesign } from './contract'
 import { centimetresOf, designFileOk, designImageOf, type DesignImageRow } from './design-sheet'
+import { basketPlacesOf } from './board-store'
+import { givenToday } from '../dispatch/gives'
 import { codeOf, readingRight } from './read'
 import { asUnknownBasket, basketWordsFor, NOT_A_BASKET_WORDS } from './store'
 
@@ -106,7 +109,11 @@ export async function readBasketDesign(caller: CommandCaller, bundleIdOrCode: st
   // Need to know, before anything of the design is read: the team leader, or the person given this basket by name.
   const line = await systemView(caller).withClient((db: Reader) => orderLineOf(db, card.bundle.workOrderSizeId))
   if (line.restricted && !holds(actor, FLOOR_LEAD)) {
-    const given = await caller.withClient(async (db: Reader) => (await db.dispatchAssignment.findFirst({ where: { workerId: floor.actorId, bundleIds: { has: bundleId } }, select: { id: true } })) !== null)
+    const given = await caller.withClient(async (db: Reader) => {
+      // S5 N25: given TODAY (dispatch/gives.ts), naming it or as the whole step it stands at: a give of another day opens nothing.
+      const operationId = (await basketPlacesOf(db, [bundleId])).get(bundleId)?.operationId ?? null
+      return givenToday(db, { siteId: floor.siteId, workerId: floor.actorId, bundleId, workOrderId, operationId, now: serverClock.now() })
+    })
     if (!given) throw new ForbiddenError(DESIGN_NEED_TO_KNOW_WORDS)
   }
 

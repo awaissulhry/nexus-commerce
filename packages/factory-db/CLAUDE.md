@@ -814,6 +814,11 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `…_owr_b78_request_line_leather_guards` (the office changes a SENT line's own address), each newest body word for word but the lines
    marked `s2-grid`; NEW `factory_line_layout_ok` and `factory_line_ship_to_ok` with their checks, and
    `factory_portal_request_line_key_check` (a grid row key is set once, never changed)),
+   `…_baskets_track_guards` (S5 N26, owner round 2026-12-17, the lead's conditions: `BasketTrack`
+   append-only — UPDATE, DELETE and TRUNCATE refused for every login by `factory_refuse_production_ledger_change` — and NEW
+   `factory_basket_track_check` (AFTER INSERT: a team act names its order and team and no basket or person, any other act its
+   work order; an employee only beside their worker; done by one; an end only on an ending act; a known source; words of 1 to
+   500; the work order's company and customer and its steps; a team act's order's customer); no earlier function redefined),
    `…_s2_order_line_ask_guards` (session 2 PR 3 of the same round, plan item 7, after its generated `…_s2_order_line_ask_schema`: NEW
    `factory_order_line_ask_guard` (`OrderLineAsk`: changed and withdrawn by the customer while ASKED, confirmed or refused once by the
    office, end states frozen, never deleted or truncated), the checks `SalesOrderLine_customer_words` and
@@ -827,7 +832,7 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `…_s2_files_move_guards` (the same PR, no schema folder: NEW `factory_stored_file_moves`, true only for the office's move of a file from
    an order request, its line or a new-line ask to the order or line of the same customer made from it; the `StoredFile_guard` trigger is
    split in two, `StoredFile_guard` (insert, delete) and `StoredFile_guard_change` (update, all but that move): the function
-   `factory_stored_file_guard` itself is NOT redefined, so a later folder redefines it from its newest body as before)):
+   `factory_stored_file_guard` itself is NOT redefined, so a later folder redefines it from its newest body as before):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new

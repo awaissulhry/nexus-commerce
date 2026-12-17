@@ -5,8 +5,10 @@ import type { CommandCaller, CommandTools } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { basketTeamOf, basketTeamsOf, orderFactsOf } from '../baskets/store'
+import { basketPlacesOf } from '../baskets/board-store'
 import { leaderTeam } from '../baskets/team'
 import type { BundleRow } from '../bundles/store'
+import { givenToday } from '../dispatch/gives'
 import { systemView } from '../scans/access'
 import type { Reader, ScanHeader } from '../scans/store'
 import { readRow, type TimingScanRow } from './store'
@@ -55,7 +57,8 @@ export async function takeOverFactsOf(caller: CommandCaller, context: FloorConte
     const order = await orderFactsOf(db, { workOrderId: input.workOrder.id, workOrderSizeId: input.bundle.workOrderSizeId, siteId: input.workOrder.siteId })
     const inNeed = async () =>
       (team !== null && basketTeamsOf(order.teams, input.bundle.id).includes(team.id)) ||
-      (await db.dispatchAssignment.findFirst({ where: { workerId: context.actorId, bundleIds: { has: input.bundle.id } }, select: { id: true } })) !== null
+      // S5 N25: given to them today (dispatch/gives.ts), never a give of another day.
+      (await givenToday(db, { siteId: input.workOrder.siteId, workerId: context.actorId, bundleId: input.bundle.id, workOrderId: input.workOrder.id, operationId: (await basketPlacesOf(db, [input.bundle.id])).get(input.bundle.id)?.operationId ?? null, now: serverClock.now() }))
     return { lead: true, leaderTeamId: team?.id ?? null, basketTeamId: basketTeamOf(order.teams, input.bundle.id), restrictedToThem: order.floorRestricted && !(await inNeed()) }
   })
 }

@@ -434,3 +434,105 @@ enum HoldPassKind {
   FIRST_PIECE
 }
 // ── end owr-s5-c15-fold
+
+// ── S5 N26 (owner round 2026-12-17, session 5 plan.md § 2 N26, § 4; research-parts/3-history.md § 5 option B) ──────────────────────
+
+/// Append-only history of who had which basket. No portal door reads it; a brand board may later read only its own orders and
+/// never a worker name. No money.
+///
+/// One row per hand act on a basket or an order (S5 N26, the Owner's yes of 2026-12-17 with Q2 = A): a basket GIVEN to a person,
+/// TAKEN_BACK, PASSED_ON to another person, REMOVED (the office takes a give off), HELP_TAKEN (a worker of another team takes it to
+/// help), TAKEN_OVER (a team leader takes paused or running work over), MOVED (on, or taken here), SENT_BACK (back to an earlier
+/// step), MOVE_UNDONE, the order given to a team (TEAM_GIVEN) or taken off one (TEAM_TAKEN_OFF), and STARTED_FOR / DONE_FOR (a
+/// team leader starts or finishes a basket for a person, written later by the hand acts of N25). The acts of one tap share a
+/// groupId. Written in the SAME transaction as the act itself (apps/factory-api production/history/track.ts trackActs), by the
+/// office, the floor (insert only: it never reads one back) or the system (a rule, the floor's take back); the office reads it
+/// (Production › Who had what, production.dispatch.view, its customers only; a worker named only where the site names workers
+/// AND its PERFORMANCE gate is open). Never changed or removed: a take back is a NEW row that names the row it ends (endsId).
+/// The history starts on the day this went live: no row is made up for earlier acts (they stay in Admin › Audit log).
+/// The people (worker, employee, office user), the teams, departments and steps are ids of that moment and keep no reference: a
+/// history never stops a step, a person or a team from changing; the site, the work order, the basket and the ended row are
+/// references (tenant-safe, Restrict); the order's customer is checked by the guard (…_baskets_track_guards).
+/// @append-only
+model BasketTrack {
+  id             String         @id @db.Uuid
+  tenantId       String         @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The company and site of the act (the floor role's policy key): the basket's work order's, or the team's for a team act.
+  companyId      String         @db.Uuid
+  siteId         String         @db.Uuid
+  /// The customer (the brand wall: an office person limited to some customers reads only theirs); null: a sample for no customer.
+  partyId        String?        @db.Uuid
+  /// The order (null: a sample, or a work order of several orders), the work order (null: a team act) and the basket (null: not
+  /// one basket — the whole order of a team act, or the whole step of a give that names no basket).
+  salesOrderId   String?        @db.Uuid
+  workOrderId    String?        @db.Uuid
+  bundleId       String?        @db.Uuid
+  act            BasketTrackAct
+  /// The step of the act and its department at that moment (null: none, or a team act); a move's step it went to and that
+  /// step's department (null: Ready to ship, or not a move).
+  operationId    String?        @db.Uuid
+  departmentId   String?        @db.Uuid
+  toOperationId  String?        @db.Uuid
+  toDepartmentId String?        @db.Uuid
+  /// The team the basket was with at that moment (the team of a team act).
+  teamId         String?        @db.Uuid
+  /// To whom (the worker and their employee), from whom, and by whom (an office user, or a floor worker and their employee): a
+  /// worker only where the site's floor rules name workers. None of them: the system (a rule).
+  workerId       String?        @db.Uuid
+  employeeId     String?        @db.Uuid
+  fromWorkerId   String?        @db.Uuid
+  fromEmployeeId String?        @db.Uuid
+  byUserId       String?        @db.Uuid
+  byWorkerId     String?        @db.Uuid
+  byEmployeeId   String?        @db.Uuid
+  /// The floor device it was done on (null: the office or the system).
+  deviceId       String?        @db.Uuid
+  /// The earlier row this one ends (a take back, a pass on, a removal, a take over ends the person's give; an undo ends its move;
+  /// a team taken off ends its team given): "Given 10:02 → 10:40" in one line. Null: none, or the give is older than the history.
+  endsId         String?        @db.Uuid
+  /// The record the act wrote: DispatchAssignment, BasketMove, OrderTeam or OperationScan, and its id.
+  sourceType     String
+  sourceId       String         @db.Uuid
+  /// The tap it is part of: every row of one act shares it.
+  groupId        String         @db.Uuid
+  /// The words the person gave (a move's note, the why of a team change); 1 to 500 characters, or none.
+  reason         String?
+  /// When it happened: the server's time, and the device's (null: the device did not say).
+  at             DateTime       @default(now()) @db.Timestamptz(3)
+  deviceTime     DateTime?      @db.Timestamptz(3)
+
+  site       Site         @relation("BasketTrackSite", fields: [tenantId, companyId, siteId], references: [tenantId, companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  // Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId or siteId. The order keeps no
+  // reference (a work order of one company may make another company's order line): the API names it, the guard checks its customer.
+  workOrder  WorkOrder?   @relation("BasketTrackWorkOrder", fields: [tenantId, siteId, workOrderId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
+  bundle     Bundle?      @relation("BasketTrackBundle", fields: [tenantId, siteId, workOrderId, bundleId], references: [tenantId, siteId, workOrderId, id], onDelete: Restrict, onUpdate: Restrict)
+  ends       BasketTrack? @relation("BasketTrackEnds", fields: [tenantId, siteId, endsId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
+  endedBy    BasketTrack[] @relation("BasketTrackEnds")
+
+  // The target of an end's reference: a row of the same site.
+  @@unique([tenantId, siteId, id])
+  // An order's history (the order page's "Who had it"); a basket's; a person's (the person filter, the privacy export); a company's
+  // newest first (the page).
+  @@index([tenantId, salesOrderId, at])
+  @@index([tenantId, bundleId, at])
+  @@index([tenantId, employeeId, at])
+  @@index([tenantId, companyId, at])
+}
+
+/// What was done (S5 N26). Additive: a new hand act adds its word here.
+enum BasketTrackAct {
+  GIVEN
+  TAKEN_BACK
+  PASSED_ON
+  REMOVED
+  HELP_TAKEN
+  TAKEN_OVER
+  MOVED
+  SENT_BACK
+  MOVE_UNDONE
+  TEAM_GIVEN
+  TEAM_TAKEN_OFF
+  STARTED_FOR
+  DONE_FOR
+}
+// ── end S5 N26
