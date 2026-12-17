@@ -141,11 +141,16 @@
     "CHANGE": "Change · waits",
     "COUNTER": "Counter-offer · the customer’s turn",
     "NOT_ASKED": "Not asked yet",
+    "NOT_SAVED": "Not saved yet",
     "REFUSED": "Refused",
+    "CHANGE_REFUSED": "Change refused",
     "TAKEN_OUT": "Taken out",
+    "TAKEN_BACK": "Taken back",
     "verb": {
       "confirm": "Confirm…",
-      "answer": "Answer…"
+      "answer": "Answer…",
+      "see": "See…",
+      "again": "Ask again"
     }
   },
   "name": "Lines",

@@ -232,7 +232,11 @@
       "keptHere": "Kept on this order. Your next order starts with these columns. The factory sees your names."
     },
     "state": {
-      "COUNTER": "Counter-offer · your turn"
+      "COUNTER": "Counter-offer · your turn",
+      "verb": {
+        "answer": "Answer…",
+        "again": "Ask again"
+      }
     },
     "band": {
       "yours": "Yours"

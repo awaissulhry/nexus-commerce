@@ -232,7 +232,11 @@
       "keptHere": "Resta su questo ordine. Il vostro prossimo ordine parte con queste colonne. La fabbrica vede i vostri nomi."
     },
     "state": {
-      "COUNTER": "Controproposta · tocca a voi"
+      "COUNTER": "Controproposta · tocca a voi",
+      "verb": {
+        "answer": "Rispondete…",
+        "again": "Chiedete di nuovo"
+      }
     },
     "band": {
       "yours": "Vostre"

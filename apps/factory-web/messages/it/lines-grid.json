@@ -141,11 +141,16 @@
     "CHANGE": "Modifica · in attesa",
     "COUNTER": "Controproposta · tocca al cliente",
     "NOT_ASKED": "Non ancora chiesta",
+    "NOT_SAVED": "Non ancora salvata",
     "REFUSED": "Rifiutata",
+    "CHANGE_REFUSED": "Modifica rifiutata",
     "TAKEN_OUT": "Tolta",
+    "TAKEN_BACK": "Ritirata",
     "verb": {
       "confirm": "Conferma…",
-      "answer": "Rispondi…"
+      "answer": "Rispondi…",
+      "see": "Vedi…",
+      "again": "Chiedi di nuovo"
     }
   },
   "name": "Righe",

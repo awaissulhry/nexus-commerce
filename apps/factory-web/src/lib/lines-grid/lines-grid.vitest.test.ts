@@ -311,10 +311,16 @@ describe('the Status words (O1)', () => {
     expect(words('en')('state.NEW')).toBe('New · waits')
     expect(words('en', 'outside')('state.COUNTER')).toBe('Counter-offer · your turn')
   })
-  it('the office adds Confirm… on a new line and Answer… on a change; the portal adds none', () => {
+  it('the one whose turn it is has the verb: Confirm… and Answer… in the office, Answer… to a counter-offer and Ask again on the portal', () => {
     expect(stateFaceOf('NEW', 'office')).toEqual({ words: 'state.NEW', tone: 'warning', verb: 'confirm' })
     expect(stateFaceOf('CHANGE', 'office').verb).toBe('answer')
+    expect(stateFaceOf('COUNTER', 'office').verb).toBe('see')
     expect(stateFaceOf('NEW', 'portal').verb).toBeNull()
+    expect(stateFaceOf('CHANGE', 'portal').verb).toBeNull()
+    expect(stateFaceOf('COUNTER', 'portal').verb).toBe('answer')
+    expect(stateFaceOf('REFUSED', 'portal').verb).toBe('again')
+    for (const locale of ['en', 'it'] as const) for (const verb of ['confirm', 'answer', 'see', 'again']) expect(words(locale)(`state.verb.${verb}`)).not.toContain('state.')
+    expect(words('it', 'outside')('state.verb.answer')).toBe('Rispondete…')
     expect(stateFaceOf('CONFIRMED', 'portal').tone).toBe('success')
     expect(words('it')('state.verb.confirm')).toBe('Conferma…')
   })
