@@ -29,7 +29,9 @@ import { startHarness, type Harness } from '../../../platform/auth/sessions/test
  *
  *   start for / done for   the row names the person, the leader is createdById, the mark; the same key answers once; STARTED_FOR and
  *                          DONE_FOR in the history; no notice → BEHALF_NO_NOTICE, nothing written; the office's mark is not the leader's
- *   take back              any time today (no two minutes): one basket of several, then the rest; TAKEN_BACK ends the GIVEN row
+ *                          a Start for undone ends its own row only: a give of the basket stays open in the history and the team read
+ *   take back              any time today (no two minutes): one basket of several, then the rest; TAKEN_BACK ends the GIVEN row;
+ *                          a whole step: the answer names no basket, its Undo gives the whole step again
  *   pause and give         a running basket: TAKE_OVER_RUNNING without a reason, with one the stretch is closed and the basket given;
  *                          `backTo` names who had it
  *   whole order            one command, one group, one Undo; and the matching take back (a whole step shared with another order stays)
@@ -82,6 +84,8 @@ const SESSIONS: Record<string, SessionContext> = {
   lead: floorAt(A.leadPhone, A.lead, LEAD_RIGHTS),
   otherSite: floorAt(A.otherSiteTablet, A.lead, LEAD_RIGHTS, A.siteB1, A.companyB),
   supervisor: office(OFFICE_RIGHTS),
+  // Production › Who had what.
+  reader: office(['production.dispatch.view']),
   // The brand wall: every right, limited to another customer.
   otherBrand: office(OFFICE_RIGHTS, [idOf('party:P2')]),
 }
@@ -287,6 +291,28 @@ describe('Start for and Done for a person (N25)', () => {
     expect(await no('lead', url, { clientScanId: eventId() })).toEqual(['refusal/NOT_LAST'])
   })
 
+  it('a Start for undone on a basket also given to them: only the start ends; the give stays open in the history, and the team read still says who has it', async () => {
+    const stationId = (await ok('lead', 'GET', '/production/on-behalf/options')).stations[0].id
+    for (const giveFirst of [true, false]) {
+      const one = await basket()
+      if (giveFirst) await give('lead', A.operator, [one.id])
+      const started = await ok('lead', 'POST', '/production/on-behalf/start', { clientScanId: eventId(), bundleId: one.id, workOrderOperationId: A.cut, stationId, workerId: A.operator, reasonCode: 'FORGOT_TO_SCAN' }, 201)
+      if (!giveFirst) await give('lead', A.operator, [one.id])
+      await ok('lead', 'POST', `/production/on-behalf/start/${started.scan.id}/undo`, { clientScanId: eventId() })
+
+      const history = await tracks(one.id)
+      expect(history.map((row) => row.act)).toEqual([...(giveFirst ? ['GIVEN', 'STARTED_FOR'] : ['STARTED_FOR', 'GIVEN']), 'TAKEN_BACK'])
+      const idOfAct = (act: string) => history.find((row) => row.act === act)!.id
+      expect(history.at(-1)!.ends).toBe(idOfAct('STARTED_FOR'))
+      const read = (await ok('reader', 'GET', `/production/history?basket=${one.id}`)).rows as Json[]
+      expect(read.find((row) => row.id === idOfAct('GIVEN'))!.held.to).toBeNull()
+      expect(read.find((row) => row.id === idOfAct('STARTED_FOR'))!.held.to).not.toBeNull()
+      const team = await ok('lead', 'GET', '/production/baskets/team')
+      const shown = (team.orders as Json[]).flatMap((entry) => entry.baskets as Json[]).find((row) => row.bundleId === one.id)
+      expect(shown).toMatchObject({ state: 'WAITING', givenTo: { assignmentId: (await gives(one.id))[0]!.id } })
+    }
+  })
+
   it('a person without the notice in force: BEHALF_NO_NOTICE, nothing written', async () => {
     const one = await basket()
     const stationId = (await ok('lead', 'GET', '/production/on-behalf/options')).stations[0].id
@@ -327,6 +353,23 @@ describe('take back any time (N25)', () => {
     }
     // Gone: there is nothing to take back again.
     expect((await call('lead', 'POST', url, { version: 1 })).statusCode).toBe(404)
+  })
+})
+
+describe('a whole step taken back (N25)', () => {
+  it('the answer names no basket; its Undo — the whole step given again — puts back one give with no basket named', async () => {
+    const clear = () => replica('DELETE FROM "DispatchAssignment" WHERE "workerId" = $1', [A.operator])
+    const steps = () => admin<{ operation: string; baskets: number }>('SELECT "workOrderOperationId"::text AS operation, cardinality("bundleIds") AS baskets FROM "DispatchAssignment" WHERE "workerId" = $1', [A.operator])
+    await clear()
+    await basket()
+    const body = { workerId: A.operator, workOrderOperationId: A.cut }
+    const whole = await ok('lead', 'POST', '/production/dispatch/assignments', body, 201)
+    const back = await ok('lead', 'POST', `/production/dispatch/assignments/${whole.assignment.id}/withdraw`, { version: whole.assignment.version })
+    expect(back).toEqual({ removed: whole.assignment.id, assignment: null, takenBack: [] })
+    expect(await steps()).toEqual([])
+    await ok('lead', 'POST', '/production/dispatch/assignments', body, 201)
+    expect(await steps()).toEqual([{ operation: A.cut, baskets: 0 }])
+    await clear()
   })
 })
 

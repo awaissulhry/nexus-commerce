@@ -109,6 +109,13 @@ describe('S5 N25 — the Undo of a take back and of a Start for', () => {
     expect(await runTakeBackUndo(office(() => refusal('NOTHING_TO_GIVE')).api, BACK)).toBe('moved')
   })
 
+  it('a whole step taken back: the whole step again, no basket named; beside single baskets each is its own give with its own key', async () => {
+    const fake = office(() => ROW)
+    expect(await runTakeBackUndo(fake.api, { ...BACK, bundleIds: ['bnd-1'], wholeSteps: ['op-8'], actKey: 'key-00005' })).toBe('undone')
+    expect(fake.calls.map((call) => call.body)).toEqual([{ workerId: 'w-2', bundleIds: ['bnd-1'] }, { workerId: 'w-2', workOrderOperationId: 'op-8' }])
+    expect(fake.keys).toEqual(['key-00005.bnd-1', 'key-00005.op-8'])
+  })
+
   it('a take back passed with "Do it anyway": the give back passes the same codes', async () => {
     const passed = { reason: 'Helping another line', codes: ['BASKET_OTHER_TEAM'] }
     const fake = office(() => ROW)

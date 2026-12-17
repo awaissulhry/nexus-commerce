@@ -1,6 +1,6 @@
 import type { ApiClient } from '../../../lib/api/client'
 import { newIdempotencyKey } from '../../../lib/api/client'
-import { giveBasketRequest, reassignRequest, takeBackRequest, undoGiveOrderRequest, undoStartForRequest, type HandRequest } from '../../../lib/team-hand/requests'
+import { giveBasketRequest, giveStepRequest, reassignRequest, takeBackRequest, undoGiveOrderRequest, undoStartForRequest, type HandRequest } from '../../../lib/team-hand/requests'
 import type { TaskProblem } from '../../tasks/shared/task-api'
 import { answerLost, sendHand } from '../api'
 import type { DoneUndoQueue } from './done'
@@ -11,7 +11,7 @@ import { doneTargetOf, doneUndoSaid, type GiveEntry, type StartForEntry, type Ta
  * the floor app's one bar:
  *   a give        over a give (the answer's `backTo`): the row goes back to that person; else the basket is taken back to nobody.
  *                 ONE whole order: its group, every basket at once (the server leaves what changed since, and says so)
- *   a take back   the baskets are given to the person again, one give each
+ *   a take back   what the server took is given to the person again: each basket by one give, a whole-step give as the whole step
  *   a Start for   its own undo, inside the Undo time (the Undo of a Done for is the scans' own: ./done.ts)
  * Giving and taking back are online only: with no network the bar says it did not go through and stays. Pressed again it is the same
  * Undo (`actKey`, one key for each request of it): the server gives its first answer for what had gone already, and does the rest.
@@ -37,14 +37,18 @@ export async function runGiveUndo(api: ApiClient, entry: Kept<GiveEntry>): Promi
 }
 
 /**
- * Every basket goes back to the person it was taken from; `undone` when at least one did (the list is read again and shows the rest).
+ * Every basket and whole step goes back to the person it was taken from; `undone` when at least one did (the list is read again and shows the rest).
  * An answer lost on the way: it stops and the bar stays, so Undo pressed again finishes it.
  */
-export async function runTakeBackUndo(api: ApiClient, entry: Kept<Pick<TakeBackEntry, 'workerId' | 'bundleIds' | 'passed'>>): Promise<UndoResult> {
+export async function runTakeBackUndo(api: ApiClient, entry: Kept<Pick<TakeBackEntry, 'workerId' | 'bundleIds' | 'wholeSteps' | 'passed'>>): Promise<UndoResult> {
   let undone = 0
   let said: UndoSaid = 'failed'
-  for (const bundleId of entry.bundleIds) {
-    const answer = await sendHand(api, withKey(giveBasketRequest(entry.workerId, [bundleId], entry.passed), entry.actKey, bundleId))
+  const gives = [
+    ...entry.bundleIds.map((bundleId) => withKey(giveBasketRequest(entry.workerId, [bundleId], entry.passed), entry.actKey, bundleId)),
+    ...(entry.wholeSteps ?? []).map((operationId) => withKey(giveStepRequest(entry.workerId, operationId, entry.passed), entry.actKey, operationId)),
+  ]
+  for (const give of gives) {
+    const answer = await sendHand(api, give)
     if (answerLost(answer)) return 'failed'
     if (answer.ok) undone++
     else said = handUndoSaid(answer.problem)

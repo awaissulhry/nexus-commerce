@@ -11,6 +11,8 @@ import type { DepartmentAnswer } from '../department/model'
  *   handPersonOf   one person: their baskets now (the one they work on first, then the given ones) with their give
  *   handActsOf     the four acts on a basket and why one is held: Start for · Done for · Give to another… · Take back
  *   takeBackRows   what "Take back all" sends: one take back per give (a whole-step give has no basket of its own: it goes whole)
+ *   takeBackOf     the same for ONE basket: a whole-step give takes every basket of it along
+ *   takenBackOf    what a take back took, for its Undo: the baskets the server names, or the whole step again
  *   HAND_REASONS   why someone does it for the person: the approved tiles and the server's reason codes
  *
  * Pure: the tests hold every rule. The server decides again (production/dispatch/hand, production/onbehalf/rules).
@@ -231,6 +233,8 @@ export interface TakeBackRow {
   readonly assignmentId: string
   readonly version: number
   readonly bundleIds: readonly string[] | null
+  /** A whole-step give: the step it is of (its baskets stand there); else null. */
+  readonly wholeStep: string | null
   readonly baskets: readonly HandBasket[]
 }
 
@@ -239,9 +243,22 @@ export function takeBackRows(baskets: readonly HandBasket[]): TakeBackRow[] {
   for (const basket of baskets) if (basket.give) rows.set(basket.give.assignmentId, [...(rows.get(basket.give.assignmentId) ?? []), basket])
   return [...rows.values()].map((group) => {
     const give = group[0]!.give!
-    return { assignmentId: give.assignmentId, version: give.version, bundleIds: give.wholeStep ? null : group.map((basket) => basket.bundleId), baskets: group }
+    return { assignmentId: give.assignmentId, version: give.version, bundleIds: give.wholeStep ? null : group.map((basket) => basket.bundleId), wholeStep: give.wholeStep ? group[0]!.operationId : null, baskets: group }
   })
 }
+
+/** Take back on ONE basket: its give — a whole-step give goes whole, so the person's other baskets of it go too. */
+export const takeBackOf = (baskets: readonly HandBasket[], one: HandBasket): TakeBackRow[] =>
+  takeBackRows(one.give?.wholeStep ? baskets.filter((basket) => basket.give?.assignmentId === one.give!.assignmentId) : [one])
+
+/** What a take back took, as its Undo gives it back: baskets by name, and whole steps (the server names no basket of those). */
+export interface TakenBack {
+  readonly bundleIds: readonly string[]
+  readonly wholeSteps: readonly string[]
+}
+
+/** `takenBack`: the server's answer. A whole-step give names no basket there: the whole step is given again, never a list of baskets. */
+export const takenBackOf = (row: Pick<TakeBackRow, 'wholeStep'>, takenBack: readonly string[]): TakenBack => (row.wholeStep ? { bundleIds: [], wholeSteps: [row.wholeStep] } : { bundleIds: takenBack, wholeSteps: [] })
 
 /** How many of the person's baskets were given to them (the words "Take back all 2": the baskets, shown only from two). */
 export const takeBackCount = (baskets: readonly HandBasket[]): number => baskets.filter((basket) => basket.give !== null).length

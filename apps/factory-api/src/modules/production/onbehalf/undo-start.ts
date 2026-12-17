@@ -15,7 +15,8 @@ import { timedEvent } from '../terminal/timed-event'
  * who entered it takes it back on the same device (the office: no device) inside the Undo time of a report, before anything else was
  * recorded on the basket at the step (factory-domain onbehalf/rules startForUndoRefusal). The timing rows are append-only: a HAND_BACK
  * naming the stretch's own worker closes it (no pieces, no pay), so the basket waits again; a give of the basket stays as it was.
- * The history: TAKEN_BACK, which ends the STARTED_FOR row. Work the START paused elsewhere stays paused (its person goes on with it).
+ * The history: TAKEN_BACK, which ends this START's STARTED_FOR row and no other: a give of the basket to the same person (before the
+ * start or after it) stays open, they still have it. Work the START paused elsewhere stays paused (its person goes on with it).
  */
 
 export const UNDO_START_FOR_ACTION = 'production.undoStartFor'
@@ -76,7 +77,7 @@ export async function undoStartFor(caller: CommandCaller, scanId: string, input:
       })
       await trackActs(
         tools,
-        [{ act: 'TAKEN_BACK', siteId: target.siteId, workOrderId: target.workOrderId, bundleId: target.bundleId, operationId: target.workOrderOperationId, fromWorkerId: target.workerId, source: { type: 'OperationScan', id }, reason: START_UNDONE_REASON, deviceTime }],
+        [{ act: 'TAKEN_BACK', siteId: target.siteId, workOrderId: target.workOrderId, bundleId: target.bundleId, operationId: target.workOrderOperationId, fromWorkerId: target.workerId, endsSourceId: target.id, source: { type: 'OperationScan', id }, reason: START_UNDONE_REASON, deviceTime }],
         { prefetch: track },
       )
       tools.emit(timedEvent(header, row, seq, 0, context.audience === 'floor' ? 'FLOOR' : 'OFFICE'))

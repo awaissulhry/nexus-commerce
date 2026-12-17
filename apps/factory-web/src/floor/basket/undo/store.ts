@@ -78,7 +78,9 @@ export type UndoEntry =
       /** Whom it was taken back from: the name shown, and the worker the give names. */
       readonly from: string
       readonly workerId: string
+      /** The baskets the server says it took back; `wholeSteps`: the steps of the whole-step gives among them (given again whole). */
       readonly bundleIds: readonly string[]
+      readonly wholeSteps?: readonly string[]
       /** The "Do it anyway" it was passed with (another team's basket or person): the give back asks the same. */
       readonly passed?: OverrideInput
       readonly pic?: UndoPicture | null

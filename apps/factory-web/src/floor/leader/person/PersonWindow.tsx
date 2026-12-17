@@ -7,7 +7,7 @@ import { onBehalfReasonText } from '@nexus/factory-domain/production/onbehalf/ru
 import { useT } from '../../../lib/i18n/provider'
 import { ActKeys } from '../../../lib/team-hand/act-keys'
 import { HAND_ACT_ICON } from '../../../lib/team-hand/icons'
-import { basketPieces, handPersonOf, handReasonOf, stepPieces, takeBackRows, type HandBasket, type HandReasonKey, type TakeBackRow } from '../../../lib/team-hand/model'
+import { basketPieces, handPersonOf, handReasonOf, stepPieces, takeBackOf, takeBackRows, takenBackOf, type HandBasket, type HandReasonKey, type TakeBackRow, type TakenBack } from '../../../lib/team-hand/model'
 import { doneForPayload, doneForRequest, startForPayload, startForRequest, takeBackRequest, widerOverride } from '../../../lib/team-hand/requests'
 import { goOf, HAND_ACTS_NS, type ForAct } from '../../../lib/team-hand/words'
 import type { OverrideWarning } from '../../../lib/window-shell/override'
@@ -44,10 +44,14 @@ interface Draft {
   readonly reason: HandReasonKey | null
   readonly note: string
 }
+/** A give that came back: the baskets this window showed of it (the bar's words), and what its Undo gives back. */
+interface TakenGive extends TakenBack {
+  readonly baskets: readonly HandBasket[]
+}
 /** What "Do it anyway?" holds: a Start for or a Done for (its sheet stands behind), or a take back with what is left of it. */
 type Anyway =
   | { readonly kind: 'for'; readonly warnings: readonly OverrideWarning[]; readonly passed: OverrideInput | null; readonly kindReason?: string; readonly asksKind?: boolean }
-  | { readonly kind: 'takeBack'; readonly warnings: readonly OverrideWarning[]; readonly passed: OverrideInput | null; readonly rows: readonly TakeBackRow[]; readonly done: readonly HandBasket[] }
+  | { readonly kind: 'takeBack'; readonly warnings: readonly OverrideWarning[]; readonly passed: OverrideInput | null; readonly rows: readonly TakeBackRow[]; readonly done: readonly TakenGive[] }
 
 const EMPTY: Draft = { good: 1, reason: null, note: '' }
 
@@ -146,7 +150,7 @@ export function PersonWindow({ personKey, team, readAt, onClose, onChanged }: { 
 
   // ---- Take back -----------------------------------------------------------------------------------------------------------------
 
-  const takeBack = async (rows: readonly TakeBackRow[], before: readonly HandBasket[], override?: OverrideInput) => {
+  const takeBack = async (rows: readonly TakeBackRow[], before: readonly TakenGive[], override?: OverrideInput) => {
     if (sending.current || rows.length === 0) return
     if (!online) return refused({ kind: 'offline' })
     sending.current = true
@@ -157,7 +161,7 @@ export function PersonWindow({ personKey, team, readAt, onClose, onChanged }: { 
     for (const [index, row] of rows.entries()) {
       const answer = await sendHandOnce(api, keys.current, takeBackRequest(row, override))
       if (answer.ok) {
-        done.push(...row.baskets)
+        done.push({ baskets: row.baskets, ...takenBackOf(row, answer.value.takenBack) })
         continue
       }
       const warnings = newWarningsOf(personWarningsOf(answer.problem, tb, th) ?? [], override?.codes ?? [])
@@ -177,9 +181,10 @@ export function PersonWindow({ personKey, team, readAt, onClose, onChanged }: { 
   }
 
   /** What came back is on the Undo bar as ONE act; what did not is said here, in the window. */
-  const endTakeBack = (done: readonly HandBasket[], stopped: TaskProblem | null, passed: OverrideInput | null): void => {
-    const [first] = done
-    if (first) undoStore.put(me.worker.id, { kind: 'takeBack', code: done.length === 1 ? first.code : null, count: done.length, from: person.name, workerId: person.key, bundleIds: done.map((basket) => basket.bundleId), ...(passed ? { passed } : {}), pic: done.length === 1 ? picOf(first) : null })
+  const endTakeBack = (done: readonly TakenGive[], stopped: TaskProblem | null, passed: OverrideInput | null): void => {
+    const baskets = done.flatMap((one) => one.baskets)
+    const [first] = baskets
+    if (first) undoStore.put(me.worker.id, { kind: 'takeBack', code: baskets.length === 1 ? first.code : null, count: baskets.length, from: person.name, workerId: person.key, bundleIds: done.flatMap((one) => one.bundleIds), wholeSteps: done.flatMap((one) => one.wholeSteps), ...(passed ? { passed } : {}), pic: baskets.length === 1 ? picOf(first) : null })
     if (!stopped) return ended()
     if (stopped.kind === 'signedOut') return void sessionEnded()
     if (first) onChanged()
@@ -210,7 +215,7 @@ export function PersonWindow({ personKey, team, readAt, onClose, onChanged }: { 
         const basket = person.baskets.find((one) => one.bundleId === action.bundleId)
         if (!basket) return setSaid(th('said.gone'))
         setSaid(null)
-        if (action.act === 'takeBack') return void takeBack(takeBackRows([basket]), [])
+        if (action.act === 'takeBack') return void takeBack(takeBackOf(person.baskets, basket), [])
         if (action.act === 'give') return setStep({ kind: 'give', from: { kind: 'basket', bundleId: basket.bundleId, code: basket.code } })
         setDraft({ ...EMPTY, good: basketPieces(basket) })
         return setStep({ kind: 'for', act: action.act, basket })

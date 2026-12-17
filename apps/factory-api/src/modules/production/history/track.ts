@@ -33,8 +33,9 @@ import type { Reader } from '../scans/store'
  * a work order of one order for a whole step), the team the basket is with (the basket read's rule, basketTeamOf), the step's
  * department of that moment (factory-domain baskets/steps departmentOfStep), each worker's employee, the site's rule for naming
  * workers, and the earlier row an ending act ends (endsId: a take back, a pass on, a removal or a take over ends that person's
- * latest open holding row of the basket at that step; an undo ends its move's row; a team taken off ends the team's open "order to
- * a team"). A caller may give any of these when it knows them better (a hint), e.g. the order it read already.
+ * latest open holding row of the basket at that step — the undo of a Start for only that start's row; an undo ends its move's row; a
+ * team taken off ends the team's open "order to a team"). A caller may give any of these when it knows them better (a hint), e.g. the
+ * order it read already.
  *
  * Who did it (by): the office user; on the floor the worker signed in on the device (only where the site names workers) and the
  * device; the system (a rule) nobody. A caller that runs a floor act in the system view (take-back) says who with `by`.
@@ -77,7 +78,10 @@ export interface TrackAct {
   readonly by?: TrackBy
   /** The row it ends; undefined: found here for an ending act. */
   readonly endsId?: string | null
-  /** MOVE_UNDONE: the BasketMove undone (its row is the one this ends). */
+  /**
+   * The record of the row it ends, when only that one may end. MOVE_UNDONE: the BasketMove undone. TAKEN_BACK of a Start for (S5 N25):
+   * the START undone — a give of the same basket to the same person stays open.
+   */
   readonly endsSourceId?: string | null
   readonly source: { readonly type: BasketTrackSource; readonly id: string }
   readonly reason?: string | null
@@ -187,6 +191,7 @@ export function endedRowOf(act: TrackAct, row: { readonly workOrderId: string | 
           entry.workerId === act.fromWorkerId &&
           entry.siteId === act.siteId &&
           entry.bundleId === bundleId &&
+          (!act.endsSourceId || entry.sourceId === act.endsSourceId) &&
           (bundleId !== null || entry.workOrderId === row.workOrderId) &&
           (!act.operationId || entry.operationId === null || entry.operationId === act.operationId),
       )

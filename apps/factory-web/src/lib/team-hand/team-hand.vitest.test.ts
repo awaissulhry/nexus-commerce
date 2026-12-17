@@ -3,8 +3,8 @@ import { ON_BEHALF_REASON_CODES } from '@nexus/factory-domain/production/onbehal
 import { LOCALES } from '../i18n/locales'
 import { CATALOGUE, createTranslator, messagesFor, URDU } from '../i18n/messages'
 import { ActKeys } from './act-keys'
-import { basketPieces, handActsOf, handPeopleOf, handPersonOf, handReasonOf, handShortName, HAND_HELD, HAND_REASONS, stepPieces, takeBackCount, takeBackRows, type HandBasket, type HandRowRead, type HandTeamRead } from './model'
-import { doneForRequest, giveBasketRequest, giveOrderRequest, reassignRequest, startForPayload, startForRequest, takeBackOrderRequest, takeBackRequest, undoGiveOrderRequest, undoStartForRequest, widerOverride } from './requests'
+import { basketPieces, handActsOf, handPeopleOf, handPersonOf, handReasonOf, handShortName, HAND_HELD, HAND_REASONS, stepPieces, takeBackCount, takeBackOf, takeBackRows, takenBackOf, type HandBasket, type HandRowRead, type HandTeamRead } from './model'
+import { doneForRequest, giveBasketRequest, giveOrderRequest, giveStepRequest, reassignRequest, startForPayload, startForRequest, takeBackOrderRequest, takeBackRequest, undoGiveOrderRequest, undoStartForRequest, widerOverride } from './requests'
 import { basketLine, forHeld, goOf, HAND_ACTS_NS, heldLines, personLine, stillWholeLine } from './words'
 
 /**
@@ -110,6 +110,18 @@ describe('S5 N25 — the acts', () => {
     expect(takeBackCount([given, whole, own])).toBe(2)
   })
 
+  it('what a take back took, for its Undo: the baskets the server names; a whole-step give names none — its step, with every basket of it here', () => {
+    const whole = (code: string): HandBasket => ({ ...given, bundleId: `bnd-${code}`, code, give: { ...given.give!, assignmentId: 'as-9', wholeStep: true } })
+    const baskets = [given, whole('B-8'), whole('B-9')]
+    const [named] = takeBackOf(baskets, given)
+    expect(named!.baskets).toEqual([given])
+    expect(takenBackOf(named!, ['bnd-B-1'])).toEqual({ bundleIds: ['bnd-B-1'], wholeSteps: [] })
+    const rows = takeBackOf(baskets, baskets[1]!)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.baskets.map((basket) => basket.code)).toEqual(['B-8', 'B-9'])
+    expect(takenBackOf(rows[0]!, [])).toEqual({ bundleIds: [], wholeSteps: ['op-8'] })
+  })
+
   it('the pieces stop at 1 and at the basket\'s own; a garment is 1', () => {
     expect(basketPieces({ pieces: null })).toBe(1)
     expect(stepPieces(40, 1, 40)).toBe(40)
@@ -147,6 +159,7 @@ describe('S5 N25 — the requests', () => {
   it('give, give back, take back, a whole order and its one Undo', () => {
     expect(giveBasketRequest('w-2', ['b-1'])).toMatchObject({ method: 'POST', path: '/production/dispatch/assignments', body: { workerId: 'w-2', bundleIds: ['b-1'] } })
     expect(giveBasketRequest('w-2', ['b-1'], OVER).body).toEqual({ workerId: 'w-2', bundleIds: ['b-1'], override: OVER })
+    expect(giveStepRequest('w-2', 'op-8', OVER)).toMatchObject({ path: '/production/dispatch/assignments', body: { workerId: 'w-2', workOrderOperationId: 'op-8', override: OVER } })
     expect(reassignRequest({ id: 'as/1', version: 4 }, 'w-1')).toMatchObject({ path: '/production/dispatch/assignments/as%2F1/reassign', body: { version: 4, workerId: 'w-1' } })
     expect(takeBackRequest({ assignmentId: 'as-1', version: 3, bundleIds: ['b-1'] })).toMatchObject({ path: '/production/dispatch/assignments/as-1/withdraw', body: { version: 3, bundleIds: ['b-1'] } })
     expect(takeBackRequest({ assignmentId: 'as-9', version: 1, bundleIds: null }).body).toEqual({ version: 1 })

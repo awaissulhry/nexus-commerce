@@ -35,6 +35,14 @@ export const giveBasketRequest = (workerId: string, bundleIds: readonly string[]
   schema: handAssignedSchema,
 })
 
+/** A whole step of a work order, no basket named: every basket standing there (the Undo of a whole-step give taken back). */
+export const giveStepRequest = (workerId: string, workOrderOperationId: string, override?: OverrideInput): HandRequest<HandAssigned> => ({
+  method: 'POST',
+  path: '/production/dispatch/assignments',
+  body: { workerId, workOrderOperationId, ...passed(override) },
+  schema: handAssignedSchema,
+})
+
 /** The Undo of a give over a give: the row goes back to the person it came from. */
 export const reassignRequest = (assignment: { readonly id: string; readonly version: number }, workerId: string, override?: OverrideInput): HandRequest<HandAssigned> => ({
   method: 'POST',

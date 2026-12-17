@@ -115,7 +115,7 @@ describe('owr-s5-ov-c4-web (C45) — the same give again, with the reason', () =
 
 describe('S5 N25 — the two refusals of a whole order', () => {
   const refused = (code: string) => new ApiError('conflict', 409, 'conflict', 'English words', null, [{ path: `refusal/${code}`, message: 'English words' }])
-  const inWords = (locale: 'en' | 'it' | 'ur') => createTranslator(locale, messagesFor(locale, ['floor-basket'])['floor-basket']!)
+  const inWords = (locale: 'en' | 'it' | 'ur') => createTranslator(locale === 'ur' ? 'en' : locale, messagesFor(locale, ['floor-basket'])['floor-basket']!)
 
   it('no team to lead (give), a whole step shared with another order (take back): no window, the floor\'s own words in en / it / ur', async () => {
     const noTeam = problemOf(await sendHand(office([refused('NO_TEAM')]).api, giveOrderRequest('so-1', 'wrk-petra')))
