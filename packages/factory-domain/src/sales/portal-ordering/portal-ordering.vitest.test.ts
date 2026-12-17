@@ -7,7 +7,7 @@ import { EVENT_DEFINITIONS } from '../../events/catalogue'
 import { ATTENTION_KINDS, KIND_RULES } from '../../insights/attention'
 import { decisionProblem, PROBLEM_PARTS, refuseReasonProblem, withdrawProblem } from './office'
 import { PORTAL_ADDRESSES_MANAGE, PORTAL_ADDRESSES_VIEW, PORTAL_CATALOGUE_VIEW, PORTAL_ORDER_DRAFTS_EDIT, PORTAL_ORDER_REQUESTS_MANAGE, PORTAL_ORDERING_PERMISSIONS } from './permissions'
-import { reorderPlan, type ReorderFacts } from './reorder'
+import { ownDesignPlan, reorderPlan, type ReorderFacts } from './reorder'
 import { PPE_CATEGORIES } from '../../product/styles/rules'
 import { PPE_WORDS } from './rules'
 import { draftTotals, headerProblems, heldWords, lineProblems, lineShapeProblems, mayOffer, offeredSizes, rangeLabel, type LineFacts } from './rules'
@@ -237,6 +237,8 @@ describe('B-CP-075: described and made-to-measure lines, and the people on them'
     expect(codes(custom({ quantity: 2, sizes: [{ size: '58', quantity: 2 }], style: own }))).toEqual(['SIZE_NOT_OFFERED'])
     const roster = customLineProblems(custom({ byPerson: true, quantity: null, style: own, people: [{ id: 'p1', size: '50' }, { id: 'p2', size: '58' }, { id: 'p3', size: null }] }))
     expect(roster.map((entry) => [entry.code, entry.size, entry.personId])).toEqual([['SIZE_NOT_OFFERED', '58', 'p2']])
+    expect(roster.filter((entry) => holdsSend(entry.code))).toEqual([]) // a person's own size goes with the order too
+    expect(roster[0]!.words).toEqual({ en: 'Size 58 is not in the list of SEED-JKT-02: it is made to order, and the factory confirms it.', it: "La taglia 58 non è nell'elenco di SEED-JKT-02: si fa su ordinazione e la fabbrica la conferma." })
     expect(problemPartOf(roster[0]!)).toBe('PEOPLE')
     expect(problemPartOf({ code: 'NO_PEOPLE', personId: null })).toBe('PEOPLE')
     expect(problemPartOf({ code: 'DATE_PAST', personId: null })).toBe('DATE')
@@ -288,6 +290,15 @@ describe('reorder (SAL-072)', () => {
     expect(reorderPlan(past, null, true).addable).toBe(false)
     expect(reorderPlan({ ...past, kind: 'MADE_TO_MEASURE' }, now(), true).notices.map((entry) => entry.code)).toEqual(['MADE_TO_MEASURE'])
     expect(reorderPlan(past, now({ offered: ['48'] }), true)).toMatchObject({ addable: false, sizes: [] })
+  })
+
+  it('copies the customer’s own design that is not offered today with the sizes it had: never "no longer sold", never a price', () => {
+    expect(ownDesignPlan(past, { name: 'Red', active: true })).toEqual({ addable: true, needsColour: false, sizes: past.sizes, notices: [] })
+    const gone = ownDesignPlan(past, { name: 'Red', active: false })
+    expect(gone).toMatchObject({ addable: false, needsColour: true, sizes: past.sizes })
+    expect(gone.notices[0]!.words.en).toBe('Red is discontinued: choose another colour')
+    expect(ownDesignPlan({ ...past, kind: 'MADE_TO_MEASURE' }, { name: 'Red', active: true }).notices.map((entry) => entry.code)).toEqual(['MADE_TO_MEASURE'])
+    expect(ownDesignPlan({ ...past, sizes: [] }, { name: 'Red', active: true })).toMatchObject({ addable: false, notices: [{ code: 'NO_SIZES_LEFT' }] })
   })
 })
 
@@ -501,8 +512,9 @@ describe('B-CP-076: the customer’s own price — the draft’s value and its c
 describe('od-s s.4: nothing is required to Send; Still open is information; choices are names', () => {
   it('holds the Send only on an invalid value, never on a missing one (every problem code has its pick)', () => {
     expect(Object.keys(SEND_HOLDING).sort()).toEqual([...PROBLEM_CODES].sort())
-    for (const code of ['NO_LINES', 'NO_SIZES', 'NO_TOTAL', 'NO_PEOPLE'] as const) expect(holdsSend(code), code).toBe(false)
-    for (const code of ['PRICE_CHANGED', 'TOO_MANY_LINES', 'DATE_PAST', 'SHIP_TO_ARCHIVED', 'STYLE_NOT_SOLD', 'COLOUR_DISCONTINUED', 'SIZE_NOT_OFFERED', 'SIZES_NOT_TOTAL', 'MTM_CLOSED', 'GARMENT_TYPE_GONE'] as const) expect(holdsSend(code), code).toBe(true)
+    // Session 2 PR 2 (moved on purpose): a size outside the style's list is asked as typed, on a line or a person — it never holds the Send.
+    for (const code of ['NO_LINES', 'NO_SIZES', 'NO_TOTAL', 'NO_PEOPLE', 'SIZE_NOT_OFFERED'] as const) expect(holdsSend(code), code).toBe(false)
+    for (const code of ['PRICE_CHANGED', 'TOO_MANY_LINES', 'DATE_PAST', 'SHIP_TO_ARCHIVED', 'STYLE_NOT_SOLD', 'COLOUR_DISCONTINUED', 'SIZES_NOT_TOTAL', 'MTM_CLOSED', 'GARMENT_TYPE_GONE'] as const) expect(holdsSend(code), code).toBe(true)
   })
 
   const row = (over: Partial<StillOpenLine> & Pick<StillOpenLine, 'id' | 'seq'>): StillOpenLine => ({ kind: 'DESCRIBED', styleId: null, colourwayId: null, sizing: null, sizes: [], byPerson: false, peopleSizes: [], choices: null, ...over })

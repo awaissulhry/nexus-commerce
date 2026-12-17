@@ -14,14 +14,20 @@ import { COMPOSE_NS } from '../../../../lib/request-compose/model'
 import { heldProblem } from '../../../../lib/request-compose/files'
 import { contentTypeOf } from '../../../../lib/record-thread/attachments/model'
 import { putToStore, sha256Hex, StoreError } from '../../../../record-panels/store'
-import { TYPING_PAUSE_MS, changedByOf, choicesTyped, customLinesOf, draftFileCount, draftFilesOf, DRAFT_FILES_MAX, draftTitleOf, headerChanges, headerDirty, headerDraftOf, headerProblem, HEADER_FIELDS, optionHeld, personBody, personChanges, personDraftOf, personProblems, productRowsOf, sizesBody, todayIn, type HeaderDraft, type HeaderField, type PersonDraft } from '../../../../lib/order-draft/model'
-import type { CustomLineFields, DraftChoice, DraftFile, DraftFilePart, DraftRecord, SavedBy } from '../../../../lib/order-draft/schema'
+import { TYPING_PAUSE_MS, changedByOf, choicesTyped, customLinesOf, draftFileCount, draftFilesOf, DRAFT_FILES_MAX, draftMailName, draftTitleOf, headerChanges, headerDirty, headerDraftOf, headerProblem, HEADER_FIELDS, filesAddHeld, optionHeld, personBody, personChanges, personDraftOf, personProblems, productRowsOf, sizesBody, shipToOptions, todayIn, uploadsOpenOf, type HeaderDraft, type HeaderField, type PersonDraft } from '../../../../lib/order-draft/model'
+import type { CustomLineFields, DraftChoice, DraftFile, DraftFilePart, DraftRecord, RowVerdict, SavedBy } from '../../../../lib/order-draft/schema'
+import type { ModelStyle } from '../../../../lib/order-lines/model'
+import type { SaveGridRows } from '../../../../lib/lines-grid/draft/model'
+import { NotSavedWindow } from '../../../../lib/lines-grid/draft/NotSavedWindow'
+import { useSettledLines } from '../../../../lib/lines-grid/draft/use-settled-lines'
+import { linesLeftBy } from './leave-lines'
 import { DRAFT_NS, DraftDoorProvider, useDraftWords } from '../../../../lib/order-draft/words'
 import type { UploadRow } from '../../../../lib/order-draft/view/files'
+import { attach } from '../../../../lib/order-draft/view/OrderTop'
 import { piecesOpenOf, type PiecesMode } from '../../../../lib/order-draft/view/RowWindows'
 import { CUSTOM_LINE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { STYLE_CODE } from '@nexus/factory-domain/product/styles/rules'
-import { findStyles, listRequestCustomers, listScales, type ScaleOption } from '../../inquiries/api'
+import { findCustomerStyles, listRequestCustomers, readStyle, listScales, type ScaleOption } from '../../inquiries/api'
 import { mapStylesOf } from '../../inquiries/catalogue-model'
 import type { StyleDraftDraft } from '../../inquiries/model'
 import { DRAFT_AGAIN_TERM, DRAFT_FROM_TERM } from '../../inquiries/model' // owr-s2-ov1c (BLOCKS A3): Make order's landing
@@ -103,6 +109,9 @@ interface StyleState {
   failed: string | null
 }
 
+/** A style of the customer's catalogue as this page's lists read it (Session 2 PR 2: + its kind, sizes, colours and picture). */
+type OfficeStyle = ModelStyle & { readonly status: string; readonly brand: { readonly id: string } | null }
+
 const kindOf = (error: unknown): string | null => (isApiError(error) ? error.kind : null)
 
 function OfficeDraftContainer() {
@@ -138,12 +147,15 @@ function OfficeDraftContainer() {
   const [notice, setNotice] = useState<string | null>(null)
   const [uploads, setUploads] = useState<UploadRow[]>([])
   const [saving, setSaving] = useState<string[]>([])
-  const [styles, setStyles] = useState<{ id: string; code: string; name: string; ownLabel: boolean; status: string; brand: { id: string } | null }[] | null>(null)
+  const [styles, setStyles] = useState<OfficeStyle[] | null>(null)
   const [piecesWin, setPiecesWin] = useState<PiecesState | null>(null)
   const [optionsWin, setOptionsWin] = useState<OptionsState | null>(null)
   const [rowFilesId, setRowFilesId] = useState<string | null>(null)
   const [person, setPerson] = useState<PersonState | null>(null)
   const [styleWin, setStyleWin] = useState<StyleState | null>(null)
+  // The message and the attachments stand on the lines at the start, on the draft this visit made, and on a draft without a message yet; a
+  // message that was there when the draft was opened is the customer's own: it reads on Overview, its files on Files (design 2).
+  const [letter, setLetter] = useState(true)
   const [done, setDone] = useState<ConfirmAnswer['made'] | null>(null)
   const [band, setBand] = useState<RequestBand | null>(null) // owb-of5: the band of a Draft or Sent order (null: not read, or before of1)
 
@@ -223,6 +235,7 @@ function OfficeDraftContainer() {
       const next = await port.read(draftId)
       apply(next)
       startFrom(next)
+      setLetter(!next.request.note?.trim())
       setLoad('ready')
       readOffice(draftId)
     } catch (error) {
@@ -256,12 +269,52 @@ function OfficeDraftContainer() {
         .then((rows) => setDrafts({ state: 'ready', rows }))
         .catch(() => setDrafts({ state: 'error', rows: [] }))
     }
-    findStyles(api, '')
+    findCustomerStyles(api, partyId) // Session 2 PR 2: this customer's and everybody's, all of them, from the server
       // owr-s2-f2b (the lead's fold 2026-12-03): a style with the customer's brand is "Your designs", one without is "The factory's range"
       // owr-s2-addline: + its status and brand (the Add a line window offers ACTIVE styles only, P oplus.js:44)
-      .then((all) => setStyles(mapStylesOf(all, partyId).map((style) => ({ id: style.id, code: style.code, name: style.name, ownLabel: !!style.brand, status: style.status, brand: style.brand ?? null }))))
+      .then((all) => setStyles(
+          mapStylesOf(all, partyId).map((style) => ({ id: style.id, code: style.code, name: style.name, ownLabel: !!style.brand, status: style.status, brand: style.brand ?? null, sizes: style.sizes, productType: style.productType ?? null, kindName: style.typeName ?? null, picture: style.thumbnail ? `/api/product/pictures/${encodeURIComponent(style.thumbnail.fileId)}` : null })),
+        ),
+      )
       .catch(() => setStyles([]))
   }, [api, partyId, draftId])
+
+  // Session 2 PR 2: the colours of a product a line names (the Colour cell's list) — read once per product, as it is used.
+  const colourKey = styles ? [...new Set((record?.request.customLines ?? []).flatMap((line) => (line.style ? [line.style.id] : [])))].filter((id) => styles.some((style) => style.id === id && !style.colours)).join(',') : ''
+  const readColours = useCallback(
+    async (styleId: string, signal?: AbortSignal) => {
+      const style = await readStyle(api, styleId, signal)
+      const colours = style.colourways.filter((colour) => colour.status !== 'ARCHIVED').map((colour) => ({ id: colour.id, name: colour.name }))
+      setStyles((now) => now?.map((entry) => (entry.id === styleId ? { ...entry, colours } : entry)) ?? now)
+      return colours
+    },
+    [api],
+  )
+  useEffect(() => {
+    if (!colourKey) return
+    const control = new AbortController()
+    for (const id of colourKey.split(',')) readColours(id, control.signal).catch(() => undefined) // the colour may still be typed in words
+    return () => control.abort()
+  }, [readColours, colourKey])
+
+  // Session 2 PR 2 (the lead's points 1 and 2): Confirm and leaving the lines wait for the typed cells; cells that were refused are said
+  // first ("2 cells are not saved: line 3 Size …": without them, or go back). A tab of this draft leaves the lines too.
+  const linesDoor = useSettledLines()
+  const { settled, busy: linesBusy } = linesDoor
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      if (!linesBusy()) return
+      const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null
+      const href = linesLeftBy(event, anchor instanceof HTMLAnchorElement ? { href: anchor.href, target: anchor.target, download: anchor.hasAttribute('download') } : null, window.location)
+      if (!href) return
+      // Before the link's own handler (the router's), as the confirmed order's lines (use-lines-draft).
+      event.preventDefault()
+      event.stopPropagation()
+      void settled('leave').then((go) => (go ? router.push(href, { scroll: false }) : undefined))
+    }
+    window.addEventListener('click', onClick, true)
+    return () => window.removeEventListener('click', onClick, true)
+  }, [linesBusy, settled, router])
 
   // ── the first input makes the draft (for the picked customer) ─────────────────────────────────────────────────────────
   const making = useRef<Promise<DraftRecord> | null>(null)
@@ -422,6 +475,9 @@ function OfficeDraftContainer() {
     [held, partyId, ensureDraft, write, port, today],
   )
 
+  // Session 2 PR 2: the draft holds 50 files at most (the grid's files window says so).
+  const fileCap = record ? filesAddHeld(record.request, { preview: false, offline: false, busy: false }) : null
+
   // ── the products table ────────────────────────────────────────────────────────────────────────────────────────────────
   const rowOf = (rowId: string) => (recordRef.current ? productRowsOf(recordRef.current.request, locale).find((row) => row.id === rowId) : undefined)
   const writeRow = async (rowId: string | null, fields: CustomLineFields, onError?: (error: unknown) => void): Promise<DraftRecord | null> => {
@@ -450,6 +506,25 @@ function OfficeDraftContainer() {
   const remove = (rowId: string) => {
     const id = recordRef.current?.request.id
     if (id) void write(`remove:${rowId}`, (version, key) => port.removeLine(id, rowId, version, key))
+  }
+  /**
+   * Session 2 PR 2 — THE grid's door to the server: many rows in one write (`PUT …/rows`), an answer per row; the first one makes the
+   * draft. null: the call itself failed (the page's banner says why).
+   */
+  const saveRows: SaveGridRows = async (gridRows, lineLayout) => {
+    if (held) return null
+    const current = await ensureDraft().catch((error: unknown) => {
+      refused(error)
+      return null
+    })
+    if (!current) return null
+    let verdicts: RowVerdict[] | null = null
+    const next = await write(`rows:${JSON.stringify({ rows: gridRows, lineLayout })}`, async (version, key) => {
+      const { rows: answered, ...after } = await port.saveRows(current.request.id, { version, rows: [...gridRows], ...(lineLayout !== undefined ? { lineLayout } : {}) }, key)
+      verdicts = answered
+      return after
+    })
+    return next ? verdicts : null
   }
   const openPieces = (rowId: string) => {
     const row = rowOf(rowId)
@@ -646,10 +721,28 @@ function OfficeDraftContainer() {
   // ---- end owr-s2-ov1c
 
   // ── Design work: Make style draft (today's Incoming window) ───────────────────────────────────────────────────────────
-  const openStyle = () => {
+  const styleAnswer = useRef<((made: { id: string; name: string } | null) => void) | null>(null)
+  const answerStyle = (made: { id: string; name: string } | null) => {
+    styleAnswer.current?.(made)
+    styleAnswer.current = null
+  }
+  /** Session 2 PR 2 — New… in the grid's product list: the same window, the typed name in it; what it makes goes on the row. */
+  const newStyleFor = async (typed: string): Promise<{ id: string; name: string } | null> => {
+    const current = await ensureDraft().catch((error: unknown) => {
+      refused(error)
+      return null
+    })
+    if (!current) return null
+    answerStyle(null)
+    openStyle(typed.trim() || undefined)
+    return new Promise((resolve) => {
+      styleAnswer.current = resolve
+    })
+  }
+  const openStyle = (name?: string) => {
     const current = recordRef.current
     if (!current || !companyId) return
-    setStyleWin({ draft: { code: '', name: draftTitleOf(current.request, t, locale).slice(0, 200), productType: '', sizeScaleId: '', season: '', fileIds: [] }, scales: { status: 'loading' }, busy: false, failed: null })
+    setStyleWin({ draft: { code: '', name: (name ?? draftTitleOf(current.request, t, locale)).slice(0, 200), productType: '', sizeScaleId: '', season: '', fileIds: [] }, scales: { status: 'loading' }, busy: false, failed: null })
     listScales(api, companyId)
       .then((value) => setStyleWin((now) => (now ? { ...now, scales: { status: 'ready', value } } : now)))
       .catch(() => setStyleWin((now) => (now ? { ...now, scales: { status: 'error', problem: 'styleDraft.scalesFailed' } } : now)))
@@ -662,11 +755,13 @@ function OfficeDraftContainer() {
     const body = { code: draft.code.trim().toUpperCase(), ...(draft.name.trim() ? { name: draft.name.trim() } : {}), productType: draft.productType, ...(draft.sizeScaleId ? { sizeScaleId: draft.sizeScaleId } : {}), ...(draft.season.trim() ? { season: draft.season.trim() } : {}), fileIds: [...draft.fileIds] }
     setStyleWin({ ...styleWin, busy: true, failed: null })
     try {
-      await enqueue(() => makeDraftStyle(api, current.request.id, { version: recordRef.current!.request.version, ...body }, keyFor('style', body)))
+      const made = await enqueue(() => makeDraftStyle(api, current.request.id, { version: recordRef.current!.request.version, ...body }, keyFor('style', body)))
       setStyleWin(null)
+      setStyles((now) => [...(now ?? []), { id: made.styleId, code: made.code, name: draft.name.trim() || made.code, ownLabel: true, status: 'DRAFT', brand: partyId ? { id: partyId } : null, productType: draft.productType }])
       readOffice(current.request.id)
       const next = await port.read(current.request.id).catch(() => null)
       if (next) apply(next)
+      answerStyle({ id: made.styleId, name: draft.name.trim() || made.code })
     } catch (error) {
       setStyleWin((now) => (now ? { ...now, busy: false, failed: refusalWords(error) } : now))
     }
@@ -702,6 +797,7 @@ function OfficeDraftContainer() {
     record !== null,
   )
 
+  const mayStyles = office?.may.styleDraft ?? may('product.styles.manage')
   const rows = record ? productRowsOf(record.request, locale) : []
   // ---- owb-of5 step 1: the band's picture — the batch read of a portal order's picture; Save for who may (the band's may.picture,
   // else orders.manage: sales and the owner, never the designer); the draft's references and logos that may be its picture.
@@ -788,6 +884,7 @@ function OfficeDraftContainer() {
         styles,
         saving,
         uploads,
+        letter,
         piecesWin: piecesWin && piecesRow ? { ...piecesWin, row: piecesRow } : null,
         optionsWin: optionsWin && optionsRow ? { ...optionsWin, row: optionsRow, addHeld: optionHeld(optionsRow.choices, optionsWin.topic, optionsWin.typed) } : null,
         filesRow: filesRow ?? null,
@@ -801,18 +898,16 @@ function OfficeDraftContainer() {
         // owr-s2-f1 (finish row 3): Give the graphics to the designer — one press (orders.manage, as Add people), then the band again.
         designerGive: record && manages ? { busy: giveBusy.busy, problem: giveBusy.problem, onGive: giveDesigner } : null,
         mayPeople: manages, // owr-s2-38 step 1 (S2-17): People's "+ Add people" — orders.manage, as the confirmed order's People (model.can.manage)
+        priceRight: may('money.price'),
         agreedPrices: may('money.price') && may('pricelists.view'), // owr-buildc-f6 (row 20): the confirmed page's rule (LinkedCard: price + pricelists)
         tabs: recordTabs(abilitiesOf(session.permissions)), // owr-s2-4 (C-O7): the order page's tabs, by the ONE rule (the designer: no Money, no Shipments)
         picture: record ? { read: pictureRead, save: pictureSave, choices: pictureChoices, upload: pictureUpload /* owr-s2-13 */ } : null, // owb-of5
-        mayStyles: office?.may.styleDraft ?? may('product.styles.manage'),
+        mayStyles,
         mayConfirm: (office?.may.confirm ?? manages) && rows.length > 0,
         // owb-of-wf3 (the Owner 2026-11-30 "Follow the design": core.js:496 canEditOrder): a SENT order takes the office's new line —
         // the confirmed order's right (orders.manage over it: the office read's may.confirm, else the session's), as the server asks.
         // owb-of-wf5: and the office changes and takes out its lines (the same right; the lines table's sentAdds).
         sentAdds: record?.request.status === 'SENT' && (office?.may.confirm ?? manages),
-        // owr-s2-fl6 (row 9 on a DRAFT; rec.js:385): the customer's own columns on a DRAFT's lines — orders.manage (the server's
-        // officeAddLineWriter for a DRAFT); the window and its port are row 9's (below).
-        draftColumns: record?.request.status === 'DRAFT' && manages,
         // owr-s2-fl4 (full list row 10; rec.js:117): Restrict on the floor — a DRAFT for orders.manage, a SENT order for the confirm right
         restrict:
           record && office
@@ -824,7 +919,7 @@ function OfficeDraftContainer() {
           setPartyId(id || null)
           setStyles(null)
         },
-        onContinue: (id) => router.push(officeDraftHref(prefix, id)),
+        onContinue: (id) => void settled('leave').then((go) => (go ? router.push(officeDraftHref(prefix, id)) : undefined)),
         onHeader: (field, value) => {
           setHeader((now) => ({ ...now, [field]: value }))
           headerRef.current = { ...headerRef.current, [field]: value }
@@ -845,7 +940,7 @@ function OfficeDraftContainer() {
         onDismissNotice: () => setNotice(null),
         onPictureSaved: () => (recordRef.current ? readOffice(recordRef.current.request.id) : undefined), // owb-of5: the band reads its picture again
         onPeopleChanged: () => (recordRef.current ? readOffice(recordRef.current.request.id) : undefined), // owr-s2-38 step 1: the band's people again
-        files: { onFiles: (list) => void addFiles('REFERENCE', list, null), onRemove: removeFile, onLogo: markLogo },
+        files: { onFiles: (list) => attach(list, (part, files) => void addFiles(part, files, null)), onRemove: removeFile, onLogo: markLogo },
         table: {
           onProduct: (rowId, value) => void writeRow(rowId, 'styleId' in value ? { styleId: value.styleId } : { description: value.words === '' ? null : value.words }),
           onSizing: (rowId, sizing) => void writeRow(rowId, { sizing }),
@@ -855,6 +950,44 @@ function OfficeDraftContainer() {
           onFiles: (rowId) => setRowFilesId(rowId),
           onRemove: remove,
           onAdd: () => addLine.open(), // owr-s2-addline: THE window (was the empty row)
+        },
+        // Session 2 PR 2: the draft's lines on THE grid — every typed cell and every paste through the batch route; the ⋯ and the windows.
+        grid: {
+          request: record?.request ?? null,
+          saveRows,
+          addresses: shipToOptions(record?.addresses ?? [], null),
+          customer: office?.request.party.name ?? null,
+          note: letter ? null : t('top.messageOnOverview'),
+          readColours,
+          onDoor: linesDoor.onDoor,
+          files: {
+            onAdd: (rowId, sheets, list) => void addFiles(sheets ? 'SHEET' : 'REFERENCE', list, rowId),
+            onRemove: removeFile,
+            uploads,
+            addHeld: held ?? (record && !uploadsOpenOf(record.request) ? t('draftPage.files.closed', { draft: draftMailName(record.request, t) }) : fileCap ? t(fileCap) : null),
+          },
+          // New…: the office's own way to make a product for this customer — its "Make style draft" window (the styles right).
+          ...(mayStyles ? { newProduct: { open: newStyleFor } } : {}),
+        },
+        lines: {
+          onSizes: openPieces,
+          onCopy: (rowId) => {
+            const id = recordRef.current?.request.id
+            if (id) void write(`copy:${rowId}`, (version, key) => port.copyLine!(id, rowId, version, key))
+          },
+          onTakeOut: remove,
+          onPutBack: (lineId) => {
+            const id = recordRef.current?.request.id
+            if (id) void write(`putBack:${lineId}`, (version, key) => port.putBackLine!(id, lineId, version, key))
+          },
+          ...(manages
+            ? {
+                onColumns: () => {
+                  setOwnWin({ columns: null, busy: false, refused: null })
+                  void readColumns()
+                },
+              }
+            : {}),
         },
         // owr-s2-fl2 (full list row 9): the customer's own columns on the Sent lines (the door: sentAdds); owr-s2-fl6: and a DRAFT's (draftColumns)
         ownColumns: {
@@ -902,17 +1035,23 @@ function OfficeDraftContainer() {
           onSave: () => void savePerson(),
           onClose: () => setPerson((now) => (now?.busy ? now : null)),
         },
-        onStillOpen: (rowId) => {
-          const element = document.getElementById(rowId ? `row-${rowId}` : 'od-date')
-          element?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-          element?.querySelector<HTMLElement>('input, select, button')?.focus({ preventScroll: true })
+        // owb-of5 step 4 · Session 2 PR 2: the window opens on every typed cell saved (a tick later: the newest draft is drawn then).
+        confirm: {
+          ...confirmOrder.actions,
+          onOpen: () =>
+            void settled('confirm').then((go) => {
+              if (go) setTimeout(() => confirmOrder.actions.onOpen?.(), 0)
+            }),
         },
-        confirm: confirmOrder.actions, // owb-of5 step 4
         style: {
-          onOpen: openStyle,
+          onOpen: () => openStyle(),
           onDraft: (patch) => setStyleWin((now) => (now ? { ...now, draft: { ...now.draft, ...patch } } : now)),
           onSubmit: () => void sendStyle(),
-          onClose: () => setStyleWin((now) => (now?.busy ? now : null)),
+          onClose: () => {
+            if (styleWin?.busy) return
+            setStyleWin(null)
+            answerStyle(null)
+          },
         },
       }}
     />
@@ -930,6 +1069,7 @@ function OfficeDraftContainer() {
       >
         {view}
       </CustomerOverrideProvider>
+      <NotSavedWindow ask={linesDoor.ask} />
       <DoItAnywayWindow open={design.override.warnings !== null} onClose={design.override.onClose} warnings={design.override.warnings ?? []} act={{ words: flow('design.send'), run: design.override.onSend, busy: design.override.busy }} problem={design.model?.problem ?? null} />
       {/* owr-s2-addline: THE Add a line window in its request mode (P laddModal: "New: <kind>", "As in my message"), over the page. */}
       {addLine.window ? <AddLineDialog subtitle={addTitle} state={addLine.window.state} held={addLine.window.held} refused={addLine.window.refused} request={addRequest} actions={addLine.actions} /> : null}

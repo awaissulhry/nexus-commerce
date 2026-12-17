@@ -1,13 +1,13 @@
 import { normaliseAddress, addressProblems } from '@nexus/factory-domain/parties/addresses'
 import { contactProblems, normaliseContact } from '@nexus/factory-domain/parties/contacts'
-import { isCountryCode, isLanguageCode, COUNTRY_CODES } from '@nexus/factory-domain/parties/geo'
+import { isCountryCode, isLanguageCode } from '@nexus/factory-domain/parties/geo'
 import { PARTY_CODE } from '@nexus/factory-domain/parties/rules'
 import { OPEN_QUOTES as DOMAIN_OPEN_QUOTES } from '@nexus/factory-domain/sales/before-order/groups' // F-CQ-302
 import { EU_VAT_FORMATS, normaliseTaxIdentity, splitEuVatNumber, suggestTaxMode, taxIdentityProblems, vatPrefixOf } from '@nexus/factory-domain/parties/tax'
-import { isEuMemberState } from '@nexus/factory-domain/tax/eu'
 import { isValidPartitaIva } from '@nexus/factory-domain/tax/tax-ids'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { PARTY_WORK_GROUPS } from './api' // F-CL-201
+export { countryName, countryOptions } from '../../../lib/countries'
 // B-W2b-427: the reasons a likely duplicate looks alike.
 import type { DuplicateReasonFound } from '../../admin/import/duplicates/api'
 import type {
@@ -295,15 +295,6 @@ export function sdiState(row: Pick<PartyRow, 'taxMode' | 'attention' | 'roles'>)
   return row.attention.includes('FISCAL_DRAWER') ? 'missing' : 'set'
 }
 
-/** The country's name in the page's language (Intl), else its code. */
-export function countryName(code: string, locale: string): string {
-  try {
-    return new Intl.DisplayNames([locale], { type: 'region' }).of(code) ?? code
-  } catch {
-    return code
-  }
-}
-
 /** A language's name in the page's language (Intl), else its code. */
 export function languageName(code: string, locale: string): string {
   try {
@@ -312,13 +303,6 @@ export function languageName(code: string, locale: string): string {
   } catch {
     return code
   }
-}
-
-/** The countries a form offers, by their name in the page's language; Italy and the EU first. */
-export function countryOptions(locale: string): Array<{ value: string; label: string }> {
-  const all = COUNTRY_CODES.map((code) => ({ value: code, label: countryName(code, locale) }))
-  const rank = (code: string) => (code === 'IT' ? 0 : isEuMemberState(code) ? 1 : 2)
-  return all.sort((a, b) => rank(a.value) - rank(b.value) || a.label.localeCompare(b.label, locale))
 }
 
 /** The languages a form offers (documents and mail go out in the party's language). */

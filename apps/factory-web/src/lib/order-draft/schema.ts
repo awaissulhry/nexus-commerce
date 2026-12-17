@@ -132,6 +132,33 @@ export const stillOpenSchema = z.object({ items: z.array(stillOpenItemSchema), o
 export type StillOpen = z.infer<typeof stillOpenSchema>
 // ---- end od-
 
+// ---- Session 2 PR 2 (the server's s2-grid, portal-ordering/contract.ts `lineGridFields`, `lineLayout`): what the lines grid reads —
+// each line's own key (the grid's, kept by the server), its own delivery address, and the columns' layout of the draft. Optional: an
+// older answer, and a reader the server sends no address to (a designer), read none.
+export const lineShipToSchema = z.object({
+  name: z.string().optional(),
+  line1: z.string(),
+  line2: z.string().optional(),
+  postalCode: z.string(),
+  city: z.string(),
+  province: z.string().optional(),
+  country: z.string(),
+  contactName: z.string().optional(),
+  phone: z.string().optional(),
+})
+export type LineShipTo = z.infer<typeof lineShipToSchema>
+const gridLineShape = {
+  key: z.string().nullable().optional().catch(undefined),
+  /** The line's own delivery address (a copy); null: as the order; absent: not sent to this reader. */
+  shipTo: lineShipToSchema.nullable().optional().catch(undefined),
+  /** The address-book entry it was copied from; null: typed for this line only, or none. */
+  shipToAddressId: z.string().nullable().optional().catch(undefined),
+}
+/** The grid's columns on this draft (both doors read it): hidden, their order, names of built-in and own (`own:<id>`) columns. */
+export const lineLayoutSchema = z.object({ hidden: z.array(z.string()).optional(), order: z.array(z.string()).optional(), labels: z.record(z.string(), z.string()).optional() })
+export type LineLayout = z.infer<typeof lineLayoutSchema>
+// ---- end Session 2 PR 2
+
 /** owb-po-lm2c (#2187): a line's small picture — only the preview's address, opened through this app (`browserAddress`). */
 export const linePictureSchema = z.object({ small: z.object({ url: z.string().transform(browserAddress), expiresAt: z.string() }).nullable() }).nullable().optional().catch(undefined)
 
@@ -166,6 +193,7 @@ export const lineSchema = z.object({
   leather: z.object({ name: z.string() }).nullable().optional().catch(undefined),
   /** owb-po-lm2c (#2187): the line's small picture (its style's, the walled read); absent from an older answer, null: none to show. */
   picture: linePictureSchema,
+  ...gridLineShape,
 })
 export type DraftLine = z.infer<typeof lineSchema>
 
@@ -225,6 +253,7 @@ export const customLineSchema = z.object({
   leather: z.object({ name: z.string() }).nullable().optional().catch(undefined),
   /** owb-po-lm2c (#2187): the line's small picture (its style's, the walled read); absent from an older answer, null: none to show. */
   picture: linePictureSchema,
+  ...gridLineShape,
 })
 export type CustomLine = z.infer<typeof customLineSchema>
 
@@ -308,6 +337,8 @@ export const requestSchema = z.object({
   /** owr-s1-p4 (S2's yes 12-04): the customer's production share level, as on its order; absent: older (then nothing is hidden). */
   productionLevel: z.enum(PRODUCTION_SHARE_LEVELS).optional().catch(undefined),
   // ---- end F-CP-154
+  /** Session 2 PR 2: the lines grid's columns on this draft (null: as they start); absent: an older answer. */
+  lineLayout: lineLayoutSchema.nullable().optional().catch(undefined),
 })
 export type DraftRequest = z.infer<typeof requestSchema>
 
@@ -332,6 +363,47 @@ export type ShipTo = z.infer<typeof addressSchema>
 
 export const recordSchema = z.object({ request: requestSchema, addresses: z.array(addressSchema), seesPrices: z.boolean() })
 export type DraftRecord = z.infer<typeof recordSchema>
+
+// ---- Session 2 PR 2: the grid's batch write (PUT …/order-requests/:id/rows; the server's rowsContract) -----------------------------
+/** One grid row: one product in ONE size. Absent keeps the line's; null clears it. */
+export interface GridRowInput {
+  key: string
+  /** The line it changes (absent: a new row). */
+  lineId?: string
+  /** An old line with several sizes: the size this row stands for (its other sizes stay). */
+  lineSize?: string
+  styleId?: string | null
+  colourwayId?: string | null
+  description?: string | null
+  colourText?: string | null
+  garmentType?: string | null
+  size?: string | null
+  madeToMeasure?: boolean
+  pieces?: number | null
+  note?: string | null
+  choices?: DraftChoice[] | null
+  /** The customer's own price (the portal's door only: the office's route refuses it). */
+  brandUnitPrice?: string | null
+  /** An address typed for this line only; null (with `shipToAddressId`): as the order. */
+  shipTo?: LineShipTo | null
+  shipToAddressId?: string | null
+  ownValues?: { columnId: string; value: string | number | boolean | null }[]
+}
+export interface RowsBody {
+  version: number
+  rows: GridRowInput[]
+  /** The grid's columns, saved in the same step (absent: kept; null: as they start). */
+  lineLayout?: LineLayout | null
+}
+/** A row's answer: saved (its line), or not — why, as a code, in words, and the part of the row each issue names. */
+export const rowVerdictSchema = z.discriminatedUnion('ok', [
+  z.object({ key: z.string(), ok: z.literal(true), lineId: z.string() }),
+  z.object({ key: z.string(), ok: z.literal(false), lineId: z.string().nullable(), code: z.string(), words: pair, issues: z.array(z.object({ path: z.string(), message: z.string() })) }),
+])
+export type RowVerdict = z.infer<typeof rowVerdictSchema>
+export const rowsAnswerSchema = recordSchema.extend({ rows: z.array(rowVerdictSchema) })
+export type RowsAnswer = z.infer<typeof rowsAnswerSchema>
+// ---- end Session 2 PR 2
 
 export interface HeaderBody {
   /** od- R2: the mail's subject (1–200, trimmed; null = none): the draft's title. */
