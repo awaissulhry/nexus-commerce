@@ -609,7 +609,7 @@ async function visibleAttachments(client: FactoryClient | CommandTx, context: Re
     if (!bridges.has(row.recordId)) bridges.set(row.recordId, await floorBridgeOf(client, row.recordId))
     const bridge = bridges.get(row.recordId) ?? null
     if (!forBrand && !bridge) return {}
-    const mayShow = bridge !== null && row.status === 'AVAILABLE' && mayShowBridgeFile(actor, bridge, { companyId: row.companyId, floorSiteId: 'floorSiteId' in row ? (row.floorSiteId ?? null) : null })
+    const mayShow = bridge !== null && row.status === 'AVAILABLE' && mayShowBridgeFile(actor, bridge, { companyId: row.companyId, floorSiteId: 'floorSiteId' in row && typeof row.floorSiteId === 'string' ? row.floorSiteId : null })
     return { ...(forBrand ? { waitsForOffice: true as const } : { waitsForFloor: true as const }), ...(mayShow ? { mayShow: true as const } : {}) }
   }
   const sees = seesPrices(actor) // B-CP-023

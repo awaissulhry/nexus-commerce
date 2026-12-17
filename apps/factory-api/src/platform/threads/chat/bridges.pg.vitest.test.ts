@@ -250,7 +250,7 @@ describe('the office opens a chat with the floor', { timeout: SLOW_TEST_TIMEOUT_
     const groupId = opened.group.key.recordId
     const read = await readThread(office(), { type: 'ChatGroup', id: groupId }, { limit: 50 })
     expect(read.thread).not.toBeNull()
-    expect(read.messages.filter((message) => message.authorKind !== 'SYSTEM')).toEqual([])
+    expect(read.messages.filter((message) => message.author.kind !== 'SYSTEM')).toEqual([])
     expect((await setBridgeStatus(office(), groupId, { status: 'CLOSED', version: read.thread!.version }, `s5b-${newId()}`)).status).toBe('CLOSED')
     expect(await refusalOf(postFloorChat(lead(), `bridge:${groupId}`, { clientEventId: clientEventId(), text: 'Made-up: hello?' }))).toMatchObject({ path: expect.stringContaining('CHAT_CLOSED') })
   })

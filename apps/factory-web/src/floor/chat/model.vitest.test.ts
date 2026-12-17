@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { catalogueFor, createTranslator, messagesFor } from '../../lib/i18n/messages'
+import { baseLocaleOf } from '../../lib/i18n/locales'
 import { dayOf } from '../../lib/record-thread/parts/time'
 import { postBodyOf, gateClosed, EVERYBODY, type FloorMessage } from './api'
 import { ALL_ROWS, BASKET_ID, BRIDGE_KEY, chatRow, message, NOW, OTHER_BASKET_ID, ROWS, TALK, TEAM_KEY } from './fixtures'
@@ -171,7 +172,7 @@ describe('session 5 (N23 N24): the new chats, who writes in them, the parts of t
   })
 
   it('the office\'s name holds the customer\'s name (the server gives no title): the CODE and the order\'s number, or the CODE and "All orders", in the floor\'s language', () => {
-    const title = (sub: string | null, locale: 'en' | 'it' | 'ur') => chatTitleOf({ kind: 'BRIDGE', title: null, sub }, createTranslator(locale, messagesFor(locale, ['floor-chat'])['floor-chat']!))
+    const title = (sub: string | null, locale: 'en' | 'it' | 'ur') => chatTitleOf({ kind: 'BRIDGE', title: null, sub }, createTranslator(baseLocaleOf(locale), messagesFor(locale, ['floor-chat'])['floor-chat']!))
     expect(title('SEED-C1 · SEED-SO-0100', 'en')).toBe('SEED-C1 · SEED-SO-0100')
     expect(title('SEED-C1', 'en')).toBe('SEED-C1 · All orders')
     expect(title('SEED-C1', 'it')).toBe('SEED-C1 · Tutti gli ordini')

@@ -1088,7 +1088,7 @@ export async function writeSharing(
   caller: CommandCaller,
   before: OfficeRow,
   sharing: Sharing,
-  spec: { readonly name: string; readonly input: unknown; readonly version: number; readonly idempotencyKey: string | undefined },
+  spec: { readonly name: Permission; readonly input: unknown; readonly version: number; readonly idempotencyKey: string | undefined },
 ): Promise<FileView> {
   const fileId = before.id
   if (before.status === 'DELETED') throw new InvalidStateError('This file is deleted.')

@@ -69,7 +69,7 @@ const portOf = (door: 'office' | 'portal', people: ChatPeople, bridge: Bridge | 
   door,
   people: () => Promise.resolve(people),
   ...(door === 'office'
-    ? { floor: { pickList: refuse, open: refuse, read: () => (bridge ? Promise.resolve(bridge) : refuse()), add: refuse, takeOut: refuse, setStatus: refuse, rooms: () => Promise.resolve({ rooms: [...ROOMS] }), openRoom: refuse, questions: refuse } }
+    ? { floor: { pickList: refuse, open: refuse, read: () => (bridge ? Promise.resolve(bridge) : refuse()), add: refuse, takeOut: refuse, setStatus: refuse, showFile: refuse, rooms: () => Promise.resolve({ rooms: [...ROOMS] }), openRoom: refuse, questions: refuse } }
     : {}),
 })
 
