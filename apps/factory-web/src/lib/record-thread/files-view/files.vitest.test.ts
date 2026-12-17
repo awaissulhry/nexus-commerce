@@ -244,14 +244,17 @@ describe('F-SA-237 — the order files body: groups by source, who can see each 
     expect(isOrderOwn(orderFile('x', { from: { type: 'WorkOrder', id: 'w1', label: 'WO-2026-0311' } }), ORDER.id)).toBe(false)
   })
 
-  it('the body in both languages: the audience on every file, the source chip, also on as the read names it, Open in the conversation', () => {
+  // s3-files (N31; contract § 7): ONE list — no group, no audience chip ("who can see"), no source chip; "from <who>" on each tile; the
+  // tile's ⋯ only where it can act (here: Show in the chat on the file that came with a message); the counted line once.
+  it('the body in both languages: one list, "from <who>", the ⋯ where it acts, the counted line; no group, no "who can see"', () => {
     for (const locale of LOCALES) {
       const html = renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, createElement(OrderFilesBody, { model: { read: READ, problem: null, selected: [], canShare: true }, party: { name: 'Brand Alpha' }, actions: { onOrderMessage: () => undefined } })))
       const t = createTranslator(locale, messagesFor(locale, ['record-thread-files-view'])['record-thread-files-view']!)
-      // F-OF-102 (P0-B13): the chip speaks the dock's one word per meaning — Customer · Office only (record-thread-files `audience.*`).
       const f = createTranslator(locale, messagesFor(locale, ['record-thread-files'])['record-thread-files']!)
-      for (const words of [f('audience.customer'), f('audience.office'), t('order.source.thread'), t('order.alsoOn', { record: 'SO-2026-0151' }), t('order.alsoOnOther', { count: 1 }), /* F-OF-302: Open in the conversation moved into the card's ⋯ */ t('acts.menu.label', { name: 'sheet.pdf' }), t('order.leftOut', { count: 3 }), locale === 'en' ? 'Lines &amp; artwork' : 'Righe e grafiche']) expect(html, words).toContain(words)
-      expect(html.match(/\border\.[a-zA-Z]+/)?.[0] ?? null, locale).toBeNull()
+      for (const words of [t('acts.menu.label', { name: 'sheet.pdf' }), t('order.leftOut', { count: 3 })]) expect(html, words).toContain(words)
+      expect(html).not.toContain(t('acts.menu.label', { name: 'notes.pdf' })) // nothing to offer: no ⋯
+      for (const gone of [f('audience.customer'), f('audience.office'), t('order.source.thread'), locale === 'en' ? 'Lines &amp; artwork' : 'Righe e grafiche']) expect(html, gone).not.toContain(gone)
+      expect(html.match(/\b(order|tiles)\.[a-zA-Z]+/)?.[0] ?? null, locale).toBeNull()
       expect(html).not.toContain('Returns')
     }
   })
@@ -264,7 +267,7 @@ describe('F-SA-237 — the order files body: groups by source, who can see each 
     expect(thread).toContain("order: key.type === 'SalesOrder' ? orderFiles.model : null,")
     const tab = readFileSync(new URL('../../../areas/sales/orders/record/view/FilesTab.tsx', import.meta.url), 'utf8')
     // owr-s2-16 (pin moved to owr-s2-13's truth, #2329): the order body, with the order's subject for Add a file's second line.
-    expect(tab).toContain('<OrderFilesBody model={{ ...files, subject: model.flow?.subject ?? null }}')
+    expect(tab).toContain('<OrderFilesBody model={{ ...files, subject: model.flow?.subject ?? null, changedAfterPrint: order.customerFileChangedAfterPrint?.fileId ?? null }}') // s3-files
   })
 })
 // ---- end F-SA-237
@@ -320,17 +323,20 @@ describe('F-OP-125: Gmail cards — kinds, the lock card, who added it (office o
     expect(addedByOf(card('a'))).toBeNull()
   })
 
-  it('cards in both languages: the grid, the lock card for body data (never a picture), who added it, Download; no key on screen', () => {
+  // s3-files (pictures 14–16): the tiles — the lock tile for body data (never a picture), "from <who>" (the customer by name, else "the
+  // factory": a person or the floor is never named), Download, the worksheet as a lock tile; no key on screen.
+  it('tiles in both languages: the grid, the lock tile for body data (never a picture), from whom, Download; no key on screen', () => {
     for (const locale of LOCALES) {
       const html = draw(locale, { read: READ, problem: null, selected: [], canShare: true })
       const t = createTranslator(locale, messagesFor(locale, ['record-thread-files-view'])['record-thread-files-view']!)
-      for (const words of [t('card.bodyData'), t('card.addedBy', { name: 'Demo Planner' }), t('card.addedByFloor'), t('card.addedBy', { name: BRAND_ALPHA.tradeName }), t('card.download'), t('card.worksheet', { line: 20, version: 2 }), t('order.leftOut', { count: 1 })]) expect(html, `${locale}: ${words}`).toContain(words)
-      expect(html).toContain('class="fw-rtv-cards fw-of-cards"') // F-OF-101: the cards' grid inside a group's block
-      expect(html.match(/\b(card|order)\.[a-zA-Z]+/)?.[0] ?? null, locale).toBeNull()
-      // The body photo is a lock card: no <img> of it, ever (its previews come in F-OP-126, never for body data).
+      for (const words of [t('tiles.bodyData'), t('tiles.from.factory'), t('tiles.from.name', { name: BRAND_ALPHA.tradeName }), t('card.download'), t('card.worksheet', { line: 20, version: 2 }), t('order.leftOut', { count: 1 })]) expect(html, `${locale}: ${words}`).toContain(words)
+      expect(html).not.toContain('Demo Planner')
+      expect(html).toContain('class="fw-ft-tiles"')
+      expect(html.match(/\b(card|order|tiles)\.[a-zA-Z]+/)?.[0] ?? null, locale).toBeNull()
+      // The body photo is a lock tile: no <img> of it, ever (its previews come in F-OP-126, never for body data).
       expect(html).not.toMatch(/<img[^>]*Rider measures/)
     }
-    // The thread's Files window draws narrower cards.
+    // The thread's Files window draws narrower tiles.
     expect(draw('en', { read: READ, problem: null, selected: [], canShare: true }, 'window')).toContain('fw-rtv-order is-window')
   })
 
@@ -532,7 +538,7 @@ describe('F-OP-127: one viewer — ← / → over every file in display order, a
     expect(container).toContain("await openOrderFile(api, orderId, fileId, 'download')")
     expect(container).not.toContain("window.open(url, '_blank', 'noopener')")
     const view = readFileSync(new URL('./view/FilesView.tsx', import.meta.url), 'utf8')
-    expect(view).toContain('<FileViewer\n          walk="all"')
+    expect(view).toMatch(/<FileViewer\s+walk="all"/)
     expect(view).toContain('returnFocusTo={model.viewer.returnTo}')
     expect(view).toContain("onClick={(event) => actions?.onOrderOpen?.(file.id, 'preview', event.currentTarget)}")
     const hook = readFileSync(new URL('./use-order-file-viewer.ts', import.meta.url), 'utf8')

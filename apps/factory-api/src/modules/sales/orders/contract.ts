@@ -35,6 +35,7 @@ import { PRICE_MATCHES } from '@nexus/factory-domain/sales/brand-prices/match' /
 import { PROMISE_REASON_CODES } from '@nexus/factory-domain/sales/portal-orders/promise' // B-OO-009
 import { PROMISE_MOVE_KINDS } from '@nexus/factory-domain/sales/orders/promise-moves' // B-PT-011
 import { recordOwnColumns } from '../own-columns/schemas' // owr-s2-f2a (finish row 5): schemas only, no import cycle
+import { CUSTOMER_FILE_ACTS } from '@nexus/factory-domain/sales/orders/change-notes' // s3-files (N31)
 import { HAND_STEPS } from '@nexus/factory-domain/sales/orders/step-set' // N16
 import { stepByHandView } from './step-read' // N16: the step by hand (no import cycle: step-read imports no contract)
 
@@ -518,6 +519,12 @@ export const orderView = output({
    * confirmed); null while it waits, or a cancelled order with no such move.
    */
   confirmedAt: instant().nullable(),
+  /**
+   * s3-files (N31; contract § 5): the customer replaced, removed or put back one of the order's files from its portal after the order was
+   * printed, while it is still being made — the newest such change, until an office person says "Seen" (POST /sales/orders/:orderId/
+   * file-change-seen). `fileName`: null for a priced file and a reader who does not see prices; `by`: the customer's person. Null: none.
+   */
+  customerFileChangedAfterPrint: output({ at: instant(), act: z.enum(CUSTOMER_FILE_ACTS), fileId: id(), fileName: z.string().nullable(), by: z.string().nullable() }).nullable(),
   /** N16 (owner round 2026-12-17): the step shown, set by hand while it stands (./step-read officeStepOf); null: the facts show. */
   stepByHand: stepByHandView.nullable(),
 })

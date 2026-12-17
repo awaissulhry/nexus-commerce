@@ -32,6 +32,7 @@ import { DesignWindow, type DesignWindowActions, type DesignWindowModel } from '
 import { CancelDialog, PayDialog, PreviewDialog, ReconfirmDialog, type CancelDialogActions, type CancelDialogModel, type ChangeDialogActions, type ChangeDialogModel, type PayDialogActions, type PayDialogModel, type PreviewModel, type ReconfirmDialogActions, type ReconfirmDialogModel } from './Dialogs'
 import { DocumentsTab } from './DocumentsTab'
 import type { OrderFilesModel } from '../../../../lib/record-thread/files-view/model' // F-SA-238
+import type { FilesViewActions } from '../../../../lib/record-thread/files-view/view/FilesView' // s3-files: the ONE list's doors
 import { LinesTab } from './LinesTab'
 import type { OrderBookModel } from '../book-doors' // owr-s2-7 step 1
 import type { TextCard } from '../../../../lib/order-draft/written' // owr-s2-28 step 5 (look C-P3)
@@ -214,6 +215,8 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
    */
   onMockupBig?: (file: { readonly fileId: string; readonly name: string }, returnTo: HTMLElement | null) => void
   onRetryFiles?: () => void
+  /** s3-files (N11, N31): the ONE files list's own doors on Files — tick boxes, Remove / Put back, Rename… / Replace…, previews (files-tiles.ts). */
+  fileTiles?: FilesViewActions
   /** owr-s2-c6 (CHAT row 11, S1's chatAt; P dl.js:80): "Show in the chat" — the chat panel opens at the message a file came with. */
   onOrderMessage?: (messageId: string) => void
   /**

@@ -138,8 +138,10 @@ describe('H8 — the Files tab of a Draft / Sent order: Waiting for files and th
     const look = lookOf(record, [ASK()])
     const actions: RequestTabActions = { onPicture: vi.fn(), onAddFile: vi.fn(), onAskFile: vi.fn(), onDownloadAll: vi.fn(), files: { onOrderOpen: vi.fn() } }
     const text = textOf(render(createElement(RequestFiles, { title: 'Your order · Race suits', lines: look.lines, files: look.files, actions })))
-    for (const words of ['3 files.', '1 file still waits.', 'Waiting for files', 'The logo as a vector file', 'Uploads it: the factory', 'Ask the factory for a file…', 'The picture of the order…', 'Download all', 'Add a file…', 'Your order', 'Lines & mockups', 'mockup-front.png'])
+    for (const words of ['3 files.', '1 file still waits.', 'Waiting for files', 'The logo as a vector file', 'Uploads it: the factory', 'Ask the factory for a file…', 'The picture of the order…', 'Download all', 'Add a file…', 'mockup-front.png'])
       expect(text, words).toContain(words)
+    // s3-files (owner round 12-17, N31; pin moved on purpose — the shared list): ONE list of tiles, no group heads.
+    for (const head of ['Your order', 'Lines & mockups']) expect(text, head).not.toContain(head)
     // a sent order takes no new file (the server's rule): no Add a file…
     const sent = lookOf(draftOf({ status: 'SENT', lines: true }))
     expect(textOf(render(createElement(RequestFiles, { title: 'Your order 7', lines: sent.lines, files: sent.files, actions })))).not.toContain('Add a file…')

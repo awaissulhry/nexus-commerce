@@ -359,7 +359,8 @@
     "AVAILABLE": "available",
     "QUARANTINED": "held for a check",
     "DELETED": "deleted",
-    "MISSING": "not found"
+    "MISSING": "not found",
+    "REMOVED": "removed"
   },
   "where": {
     "noneTitle": "Not used yet",

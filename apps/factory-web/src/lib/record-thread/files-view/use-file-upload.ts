@@ -13,6 +13,7 @@ import { contentTypeOf } from '../attachments/model'
 import { takesSheet } from '../attachments/model' // B-TH-283
 import { START_AUDIENCE, type UploadAsk, type UploadPlace } from './model'
 import { addNameOf } from './model' // owr-s2-13: "Its name"
+import { uploadTurns } from './upload-turns' // s3-files
 
 /**
  * F-OF-103 (order FILES tab; 13-backend §7 row 1 — the extraction): the ONE upload of the Files window, MOVED here from the docked
@@ -29,9 +30,30 @@ const FILES_VIEW_NS = 'record-thread-files-view'
 export interface UploadOutcome {
   readonly refused: readonly { readonly name: string; readonly reason: string }[]
   readonly held: readonly string[]
+  /** s3-files: how many of the same upload are there now (a refusal says the others went). */
+  readonly added?: number
 }
 
 const NO_OUTCOME: UploadOutcome = { refused: [], held: [] }
+
+/** What an upload goes on, as it was when the files were dropped or confirmed. */
+interface UploadTarget {
+  readonly companyId: string | null
+  readonly record: { readonly type: string; readonly id: string } | null
+  readonly siteId?: string | null
+  readonly partyId: string | null
+}
+
+/** s3-files: one turn of a run — its files, where they go, and whether the window sent them (it then closes). */
+interface Turn {
+  readonly ask: UploadAsk
+  readonly files: readonly File[]
+  readonly on: UploadTarget
+  readonly fromWindow?: boolean
+}
+
+/** s3-files: what two batches of one run left to say (files that came while others went). */
+export const bothOutcomes = (first: UploadOutcome, then: UploadOutcome): UploadOutcome => ({ refused: [...first.refused, ...then.refused], held: [...first.held, ...then.held], added: (first.added ?? 0) + (then.added ?? 0) })
 
 /**
  * owr-s2-13 (M-59; prototype files.js `fadd`: the design asks no "What it is") — the kind a file goes as on the order: the first of the
@@ -80,6 +102,7 @@ export function useFileUpload(
   const [uploadFiles, setUploadFiles] = useState<File[]>([])
   const [outcome, setOutcome] = useState<UploadOutcome>(NO_OUTCOME)
   const [busy, setBusy] = useState(false)
+  const [turns] = useState(() => uploadTurns<Turn>()) // s3-files: files that come while others go wait their turn
   const latest = useRef(input)
   latest.current = input
 
@@ -155,14 +178,13 @@ export function useFileUpload(
   }
 
   // ---- moved from DockedOfficeThread (sendUploads), unchanged but for F5-B6 / F5-B7 and the place ----
-  const sendUploads = async (ask: UploadAsk, dropped: readonly File[]) => {
-    const { companyId: recordCompanyId, record, siteId, partyId } = latest.current
+  const sendUploads = async (ask: UploadAsk, dropped: readonly File[], on: UploadTarget): Promise<UploadOutcome | null> => {
+    const { companyId: recordCompanyId, record, siteId, partyId } = on
     const chosen = ask.places?.find((one) => one.key === ask.place)
     const target = chosen?.record ?? record
     // owr-s2-16 (owr-s2-9c `places`): an inspection's or a shipment's file is announced in that place's own company.
     const companyId = chosen?.companyId ?? recordCompanyId
-    if (!target) return
-    setBusy(true)
+    if (!target) return null
     const failed: { name: string; reason: string }[] = []
     const held: string[] = []
     const added: string[] = [] // F-OF-203: the ids an ask's upload answers it with
@@ -207,13 +229,42 @@ export function useFileUpload(
         failed.push({ name: file.name, reason: refusal.ns === 'records' ? tr(refusal.key, refusal.params) : tv(refusal.key, refusal.params) })
       }
     }
-    setOutcome({ refused: failed, held })
-    setUpload(null)
-    setUploadFiles([])
-    setBusy(false)
     latest.current.onDone?.({ fileIds: added, ask })
+    return { refused: failed, held, added: added.length - held.length }
   }
   // ---- end moved
+
+  // ---- s3-files (N31): one run at a time; what comes while it goes is sent right after it, and the run says ONE outcome ----
+  /** The files that need nothing filled in: the first place (the order), each its own kind and name, the office only. */
+  const nowAskOf = (dropped: readonly File[]): UploadAsk => {
+    const { choices, places } = latest.current
+    const place = places?.[0]
+    return {
+      files: dropped.map((file) => ({ name: file.name, sizeBytes: file.size })),
+      kind: (choices.kinds.includes('ATTACHMENT') ? 'ATTACHMENT' : choices.kinds[0]) as FileKind,
+      audience: START_AUDIENCE as UploadAsk['audience'],
+      kinds: choices.kinds,
+      audiences: place?.audiences ?? choices.audiences,
+      byFile: true,
+      ...(places && place ? { places, place: place.key } : {}),
+    }
+  }
+  const run = async (first: Turn) => {
+    let said = NO_OUTCOME
+    setBusy(true)
+    try {
+      await turns.run(first, async (turn) => {
+        const part = await sendUploads(turn.ask, turn.files, turn.on)
+        if (!part) return
+        said = bothOutcomes(said, part)
+        setOutcome(said)
+        if (turn.fromWindow) cancel() // the window closes when its own files are through
+      })
+    } finally {
+      setBusy(false)
+    }
+  }
+  // ---- end s3-files
 
   return {
     /** The upload being asked (the window draws it), or null. */
@@ -225,7 +276,17 @@ export function useFileUpload(
     openForAsk, // F-OF-203
     change,
     confirm: () => {
-      if (upload && !busy) void sendUploads(upload, uploadFiles)
+      if (upload && !busy) void run({ ask: upload, files: uploadFiles, on: latest.current, fromWindow: true })
+    },
+    /**
+     * s3-files (N31 "nothing to fill in"): files dropped, pasted or chosen go at once — on the first place (the order), each as its own
+     * kind and name, seen by the office only (sharing is "Send to the customer"; the server marks a price paper by its name). While other
+     * files go up they wait their turn.
+     */
+    sendNow: (dropped: readonly File[]) => {
+      if (dropped.length === 0) return
+      const turn: Turn = { ask: nowAskOf(dropped), files: dropped, on: latest.current }
+      if (!turns.join(turn)) void run(turn)
     },
     cancel,
     dismiss: () => setOutcome(NO_OUTCOME),

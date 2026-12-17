@@ -12,6 +12,9 @@ import { knownSite, officeOf, refuse } from './access'
 import { assertNameable, emitChange, mergedChecks, passDispatchChecks, personCheck, rowOverride, skillHoldCheck, stationDoes, type Override, type PersonCheck } from './assignments'
 import { ASSIGNMENT_SELECT, assignmentsOf, dayColumn, lineRowOf, lockDay, operationOf, stationOf, workerOf, type AssignmentRow, type OperationRow, type Reader, type StationRow } from './store'
 import { bundleFlows } from './world'
+// S5 N26: who had which basket (the office's history), written in the move's own command.
+import { holderChanges } from '@nexus/factory-domain/production/history/track'
+import { trackActs, type TrackAct } from '../history/track'
 
 /**
  * Move work (B-W2b-49; MES-027 "moves bundles or operations to another operator or line when someone is absent or a pile
@@ -119,6 +122,19 @@ async function applyPlan(tx: CommandTx, plan: MovePlan, ctx: { readonly siteId: 
   return { touched, movedIds }
 }
 
+/**
+ * S5 N26: the history of a drag on the board — who gained or lost each basket of the step (a person in and one out: PASSED_ON; else
+ * GIVEN / REMOVED), each naming the row that holds it after (or held it before, for a removal).
+ */
+export function moveActs(siteId: string, operation: Pick<OperationRow, 'id' | 'workOrderId'>, before: readonly AssignmentRow[], after: readonly AssignmentRow[], open: readonly string[]): TrackAct[] {
+  const holds = (rows: readonly AssignmentRow[], workerId: string | null, bundleId: string | null) =>
+    rows.find((row) => row.workerId === workerId && (bundleId === null ? row.bundleIds.length === 0 : row.bundleIds.length === 0 || row.bundleIds.includes(bundleId)))
+  return holderChanges(before, after, open).flatMap((change): TrackAct[] => {
+    const row = change.toWorkerId ? holds(after, change.toWorkerId, change.bundleId) : holds(before, change.fromWorkerId, change.bundleId)
+    return row ? [{ act: change.act, siteId, workOrderId: operation.workOrderId, operationId: operation.id, bundleId: change.bundleId, toWorkerId: change.toWorkerId, fromWorkerId: change.fromWorkerId, source: { type: 'DispatchAssignment', id: row.id } }] : []
+  })
+}
+
 /** POST /production/dispatch/moves. */
 export async function moveWork(caller: CommandCaller, body: MoveBody, idempotencyKey?: string) {
   const context = officeOf(caller)
@@ -183,6 +199,9 @@ export async function moveWork(caller: CommandCaller, body: MoveBody, idempotenc
       if (issue && rule === 'STRICT') refuse(DISPATCH_REFUSALS.SEQUENCE_ORDER, issue.words)
       if (issue && rule === 'WARN') warnings.push(issue.words)
     }
+
+    // S5 N26: who gained or lost a basket of the step (factory-domain history holderChanges), each with the row that holds it now or held it.
+    if (plan) await trackActs(tools, moveActs(site.id, operation, opRows, (await assignmentsOf(tx, site.id, day)).filter((row) => row.workOrderOperationId === operation.id), open))
 
     for (const row of applied.touched) {
       tools.audit({ recordType: 'DispatchAssignment', recordId: row.id, companyId: site.companyId, siteId: site.id, before: { stationId: row.stationId, lineId: row.lineId, workerId: row.workerId, bundleIds: [...row.bundleIds] }, after: { from: body.from, to: target, bundleIds: plan?.bundleIds ?? [], position: body.position ?? null, override: override ? { codes: override.codes } : null }, ...(override ? { reason: override.reason } : {}) })

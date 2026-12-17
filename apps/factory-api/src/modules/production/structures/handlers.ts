@@ -7,6 +7,8 @@ import { defineHandler, type EventHandler } from '../../../platform/outbox/dispa
 import { putPeopleOnOrder } from '../../sales/orders/people-writer'
 import { readOrder, type OrderRow } from '../order-teams/read'
 import { isPrinted, madeLinesOf, openOverridesOf, rulesOfCompany, structuresByIds } from './facts'
+// S5 N26: who had which basket (the office's history): an order given to a team by the rule (its structure).
+import { teamActs, trackActs, type TeamRowFact } from '../history/track'
 
 /**
  * At Confirm the structure gives the team and the people (owb-ss6 step 6.4 a; _owb-ss-common L10; design § 5zj C "When": "At
@@ -85,12 +87,17 @@ export async function structuresAtConfirm(caller: CommandCaller, orderId: string
       tools.audit({ action: 'production.structuresAtConfirm', recordType: 'SalesOrder', recordId: orderId, companyId: order?.companyId ?? null, after: { skipped: true } })
       return { teams: 0, people: 0 }
     }
+    const made: TeamRowFact[] = []
     for (const row of plan.rows) {
+      const id = newId()
       await tx.orderTeam.create({
-        data: { id: newId(), companyId: plan.order.companyId, partyId: plan.order.partyId, siteId: row.siteId, salesOrderId: orderId, teamId: row.teamId, inCharge: row.inCharge, basketShare: row.basketShare, givenBy: 'RULE', createdAt: now, updatedAt: now, createdById: null },
+        data: { id, companyId: plan.order.companyId, partyId: plan.order.partyId, siteId: row.siteId, salesOrderId: orderId, teamId: row.teamId, inCharge: row.inCharge, basketShare: row.basketShare, givenBy: 'RULE', createdAt: now, updatedAt: now, createdById: null },
         select: { id: true },
       })
+      made.push({ id, teamId: row.teamId, siteId: row.siteId })
     }
+    // S5 N26: given by the rule (the system: no person); the history reads it as "Rule".
+    await trackActs(tools, teamActs({ salesOrderId: orderId, before: [], after: made }))
     // gh-b-27: the live hint (the office menu's Teams number and the order's readers read again on it).
     if (plan.rows.length > 0) tools.emit({ type: 'production.order_teams_changed', subject: orderId, companyId: plan.order.companyId, payload: { salesOrderId: orderId, partyId: plan.order.partyId, givenBy: 'RULE' } })
     const added = plan.people.length === 0 ? 0 : await putPeopleOnOrder(tools, { salesOrderId: orderId, userIds: plan.people, byUserId: null })

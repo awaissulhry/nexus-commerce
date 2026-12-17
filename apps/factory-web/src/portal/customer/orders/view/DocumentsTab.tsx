@@ -1,15 +1,15 @@
 'use client'
 
-import { useId } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { Check, Download, FileText, Hourglass, ImageIcon, Paperclip, Plus, Send, Undo2, X } from 'lucide-react'
-import { Banner, EmptyState, Field } from '@nexus/ui/components'
+import { Banner, EmptyState, Field, useToast } from '@nexus/ui/components'
 import { Button, FilterChip, Input, Pill, Select } from '@nexus/ui/primitives'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import type { OrderRecord, PortalFileAsk } from '../api'
 import { linesWaitRowShown, waitingLinesOf, type WaitingLine } from '../line-waits' // owr-s1-p3 (FINISH PORTAL H6)
 import { lifeOf } from '../overview/look' // owr-s1-p3
 import { LinePicture, lineName } from './overview/LookWhere' // owr-s1-p3: the line's picture and name, as the Overview's
-import { ADD_NAME_MAX, ASK_WHAT_MAX, filesAnswerOf, mayAnswerAsk, withGroupWords, type AddWindow, type AgainWindow, type AskWindow, type FilesActsModel } from '../files-tab'
+import { ADD_NAME_MAX, addSaidOf, ASK_WHAT_MAX, filesAnswerOf, mayAnswerAsk, saidStays, withGroupWords, type AddOutcome, type AddWindow, type AgainWindow, type AskWindow, type FilesActsModel } from '../files-tab'
 import { ASK_AGAIN_WHY_MAX } from '../api'
 import { DateField } from '../../../../lib/i18n/ds-parts'
 import { orderTitleOf, shownLinesOf } from '../model'
@@ -19,7 +19,7 @@ import { Loading, PricesNote } from './parts'
 import type { OrderRecordActions, OrderRecordViewModel } from './OrderRecordView'
 import { AnswerLine, rich, Row, RowGroup, Section } from './sections'
 // F-SA-238: the order's shared files, grouped like the office's Files tab — the SAME body (lib/record-thread files-view), its customer face.
-import { OrderFilesBody } from '../../../../lib/record-thread/files-view/view/FilesView'
+import { AddFilesButton, FilesToasts, OrderFilesBody } from '../../../../lib/record-thread/files-view/view/FilesView'
 import { orderFilesOf } from '../../../../lib/record-thread/files-view/model'
 import { fileOpenOf } from '../file-open' // owr-s1-f14a: a shared file in the ONE viewer, a library document as before
 import './order-tabs.css'
@@ -37,7 +37,11 @@ export function DocumentsTab({ model, actions }: { model: OrderRecordViewModel; 
   const files = model.files ?? null
   if (files?.notFound) return <EmptyState icon={<FileText size={24} aria-hidden />} title={t('docs.filesNotFound')} />
   if (!files || (!files.read && !files.problem)) return <Loading rows={3} height={72} />
-  return <FilesBody model={model} actions={actions} />
+  return (
+    <FilesToasts>
+      <FilesBody model={model} actions={actions} />
+    </FilesToasts>
+  )
 }
 
 function FilesBody({ model, actions }: { model: OrderRecordViewModel; actions?: OrderRecordActions }) {
@@ -68,7 +72,7 @@ function FilesBody({ model, actions }: { model: OrderRecordViewModel; actions?: 
   const library = new Set((read ? orderFilesOf(read) : []).filter((file) => !!file.documentWords).map((file) => file.id))
   const doors = [
     actions?.onOpenPicture ? (
-      <Button key="picture" size="sm" variant="secondary" onClick={() => actions.onOpenPicture?.()}>
+      <Button key="picture" size="sm" variant="secondary" className="fw-ft-wide" onClick={() => actions.onOpenPicture?.()}>
         <ImageIcon size={14} aria-hidden /> {page('filesTab.files.picture')}
       </Button>
     ) : null,
@@ -77,7 +81,10 @@ function FilesBody({ model, actions }: { model: OrderRecordViewModel; actions?: 
         <Download size={14} aria-hidden /> {page('filesTab.files.downloadAll')}
       </Button>
     ) : null,
-    acts?.may.add && actions?.onAddFile ? (
+    // s3-files (N31; picture 15): "Add files" opens the device's chooser — the files go at once on your order, nothing to fill in.
+    acts?.may.add && actions?.onAddFiles ? (
+      <AddFilesButton key="add" label={page('filesTab.files.addFiles')} held={acts.held ?? (acts.adding ? page('filesTab.files.adding') : null)} onFiles={(picked) => actions.onAddFiles?.(picked)} />
+    ) : acts?.may.add && actions?.onAddFile ? (
       <Button key="add" size="sm" variant="secondary" heldReason={acts.held} onClick={() => actions.onAddFile?.()}>
         <Plus size={14} aria-hidden /> {page('filesTab.files.add')}
       </Button>
@@ -85,7 +92,7 @@ function FilesBody({ model, actions }: { model: OrderRecordViewModel; actions?: 
   ].filter((door) => door !== null)
   const order = model.record ? orderTitleOf(model.record.order, locale, t) : '' // owr-s2-36 step 2: "<number> · <subject>", else "· New order"
   return (
-    <div className="fw-pord-tab is-lm">
+    <div className="fw-pord-tab is-lm fw-ft-heads">
       {read ? (
         <AnswerLine icon={<FileText aria-hidden />} tone={answer.tone}>
           {sentence}
@@ -93,11 +100,16 @@ function FilesBody({ model, actions }: { model: OrderRecordViewModel; actions?: 
       ) : null}
       <Waiting asks={asks} lines={waitingLines /* owr-s1-ordwait: each with what it waits for (a mockup and / or its sizes) */} acts={acts} actions={actions} />
       <Section id="files" title={page('filesTab.files.title')} icon={<FileText aria-hidden />} tone="blue" count={total || null} answer={read && total === 0 ? page('filesTab.files.empty') : undefined} buttons={doors} info={page('filesTab.files.info')}>
-        {total > 0 || files.problem ? (
+        {total > 0 || files.problem || (files.removed?.files?.length ?? 0) > 0 ? (
           <OrderFilesBody
-            model={{ ...files, read: read ? withGroupWords(read, (key) => page(`filesTab.files.group.${key}`)) : null }}
+            model={{ ...files, busy: !!files.busy || !!acts?.adding, read: read ? withGroupWords(read, (key) => page(`filesTab.files.group.${key}`)) : null }}
             party={null}
             actions={{
+              ...actions?.fileTiles, // s3-files: tick boxes, Remove / Put back, Rename… / Replace…, previews (files-tiles.ts)
+              // s3-files: Download N — each chosen file saved as the viewer saves it; Download all — the ONE zip; drop, paste or choose — at once.
+              ...(actions?.onViewerDownload ? { onOrderBulk: (bulk: 'download' | 'whoCanSee' | 'delete', ids: readonly string[]) => (bulk === 'download' ? ids.forEach((fileId) => actions.onViewerDownload?.(fileId)) : undefined) } : {}),
+              ...(acts?.may.zip && actions?.onDownloadAll ? { onDownloadAll: actions.onDownloadAll } : {}),
+              ...(acts?.may.add && !acts.held && actions?.onAddFiles ? { onOrderAdd: actions.onAddFiles } : {}),
               onRetry: actions?.onRetryFiles,
               onOrderMessage: actions?.onOrderMessage, // owr-s2-c6: "Show in the chat" on a file that came with a message
               onOrderOpen: (fileId, mode, opener) => {
@@ -123,17 +135,37 @@ function FilesBody({ model, actions }: { model: OrderRecordViewModel; actions?: 
         ) : null}
         {/* B-OF-005: a person without prices is not told a priced file exists — this line says it once. */}
         {model.record && !model.record.seesPrices ? <PricesNote /> : null}
-        {acts?.said ? (
-          <p className="fw-pord-hint" role="status">
-            {page(`filesTab.${acts.said}`)}
-          </p>
-        ) : null}
+        <FilesSaid said={acts?.said ?? null} added={acts?.addOutcome} onSaid={actions?.onFilesSaid} />
       </Section>
       {acts?.window ? <AddFileWindow window={acts.window} order={order} lines={model.record ? shownLinesOf(model.record.lines) : []} actions={actions} /> : null}
       {acts?.askWindow ? <AskFileWindow window={acts.askWindow} order={order} actions={actions} /> : null}
       {acts?.againWindow ? <AskAgainWindow window={acts.againWindow} actions={actions} /> : null}
     </div>
   )
+}
+
+/**
+ * s3-files: the outcome of the tab's last act. One that worked ("The file is on the order.") is a toast, said once (its own live region),
+ * never a line left under the list; one that failed stays as a line until the next act. Files added (`added`): the ones that did not go and
+ * the ones the virus check still holds by name, and that the others are on the order.
+ */
+export function FilesSaid({ said, added, onSaid }: { said: string | null; added?: AddOutcome | null | undefined; onSaid?: (() => void) | undefined }) {
+  const page = usePageWords()
+  const { toast } = useToast()
+  const worked = said && !saidStays(said) ? said : null
+  const last = useRef<string | null>(null)
+  useEffect(() => {
+    if (worked && last.current !== worked) {
+      toast(page(`filesTab.${worked}`), 'success', { duration: 4000 })
+      onSaid?.()
+    }
+    last.current = worked
+  }, [worked])
+  return said && !worked ? (
+    <p className="fw-pord-hint" role="status">
+      {added ? addSaidOf(added).map((line) => page(`filesTab.${line.key}`, line.params)).join(' ') : page(`filesTab.${said}`)}
+    </p>
+  ) : null
 }
 
 /**

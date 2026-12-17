@@ -43,8 +43,9 @@ import { tickBody } from '../../modules/production/checklists/contract'
 import { tickStep } from '../../modules/production/checklists/tick'
 import { noteBody } from '../../modules/production/floornotes/contract'
 import { postFloorNote } from '../../modules/production/floornotes/notes'
-import { onBehalfBody } from '../../modules/production/onbehalf/contract'
+import { onBehalfBody, startForBody } from '../../modules/production/onbehalf/contract'
 import { reportOnBehalf } from '../../modules/production/onbehalf/report'
+import { startFor } from '../../modules/production/onbehalf/start'
 // B-W2b-49: a line's handover note written offline.
 import { DispatchRefusedError } from '../../modules/production/dispatch/access'
 import { writeHandoverBody } from '../../modules/production/dispatch/contract'
@@ -128,6 +129,8 @@ import { databasePackingRefusal } from '@nexus/factory-domain/shipping/cartons/r
  *                                         operation with the tablet's time; the client event id is its clientScanId)
  *   production.scan.onBehalf              modules/production/onbehalf reportOnBehalf (B-W2b-47: the team leader's entry for
  *                                         someone who could not scan; the client event id is its clientScanId)
+ *   production.scan.onBehalfStart         modules/production/onbehalf startFor (S5 N25: the report's twin, a START for that
+ *                                         person; the client event id is its clientScanId)
  *   production.checklist.tick             modules/production/checklists tickStep (B-W2b-47: a step ticked at an operation)
  *   production.floorNote.post             modules/production/floornotes postFloorNote (B-W2b-47: a comment on the work
  *                                         order's thread, with the files confirmed before it was sent)
@@ -360,9 +363,17 @@ async function applyTiming(caller: CommandCaller, event: QueuedEvent): Promise<A
 async function applyOnBehalf(caller: CommandCaller, event: QueuedEvent): Promise<Applied> {
   const body = parsed(onBehalfBody, { ...event.payload, clientScanId: event.clientEventId, ...(event.occurredAt ? { occurredAt: event.occurredAt } : {}) })
   if (!body.ok) return refusedBy(body.refusal)
-  const result = await reportOnBehalf(caller, body.value)
+  const result = await reportOnBehalf(caller, body.value, { queued: true })
   // owb-fl2 (S5): a second Done answers a basket's FORWARD move (no scan), as applyScan answers it.
   return { status: result.replayed ? 'duplicate' : 'accepted', result: result.scan === null ? { type: 'BasketMove', id: result.movedGroupId } : { type: 'OperationScan', id: result.scan.id } }
+}
+
+/** S5 N25: a queued start for a person: the START through onbehalf's own checks (the client event id is its clientScanId). */
+async function applyStartFor(caller: CommandCaller, event: QueuedEvent): Promise<Applied> {
+  const body = parsed(startForBody, { ...event.payload, clientScanId: event.clientEventId, ...(event.occurredAt ? { occurredAt: event.occurredAt } : {}) })
+  if (!body.ok) return refusedBy(body.refusal)
+  const result = await startFor(caller, body.value, { queued: true })
+  return { status: result.replayed ? 'duplicate' : 'accepted', result: { type: 'OperationScan', id: result.scan.id } }
 }
 
 /** B-W2b-47: a queued tick, through the checklists' own command (its key: `<device>.<client event id>`). */
@@ -604,6 +615,8 @@ export async function applyQueued(caller: CommandCaller, event: QueuedEvent, con
         return await applyTiming(caller, event)
       case 'production.scan.onBehalf':
         return await applyOnBehalf(caller, event)
+      case 'production.scan.onBehalfStart':
+        return await applyStartFor(caller, event)
       case 'production.checklist.tick':
         return await applyTick(caller, event)
       case 'production.floorNote.post':

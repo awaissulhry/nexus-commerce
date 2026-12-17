@@ -7,7 +7,9 @@ import { command, type CommandCaller } from '../../../core/command'
 import { assertPersonDecides } from '../../people/privacy/decide'
 import { systemView } from '../scans/access'
 import { floorOf, knownSite, refuse } from './access'
-import { emitChange } from './assignments'
+import { emitChange, rowActs } from './assignments'
+// S5 N26: who had which basket (the office's history): the take back is a NEW row naming the give it ends.
+import { trackActs } from '../history/track'
 import { assignmentRow, lockDay } from './store'
 
 /**
@@ -116,6 +118,8 @@ export async function takeBackGive(caller: CommandCaller, assignmentId: string, 
         after: { takenBack: true, byWorkerId: context.actorId, deviceId: context.deviceId, givenAt: toUtcIso(give!.at), at: toUtcIso(now) },
       })
       emitChange(tools, site, day, 'REMOVED', [taken], { workOrderId: taken.workOrderId, workOrderOperationId: taken.workOrderOperationId })
+      // The command runs in the system view: who took it back is the floor's worker on its device (named where the site names workers).
+      await trackActs(tools, rowActs(taken, 'TAKEN_BACK', null, { by: { workerId: context.actorId, deviceId: context.deviceId } }))
       return { removed: taken.id }
     },
   )

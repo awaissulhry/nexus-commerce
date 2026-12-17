@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { standingKey } from '../scans/rules'
-import { boardColumns, bundleSizeOf, nextToReport, slowestStep, teamNumbers } from './board'
+import { boardColumns, bundleSizeOf, nextToReport, slowestStep, teamNumbers, teamTiles } from './board'
 
 /** owb-fl4 (S5 server B): the Baskets board's columns, the team's numbers, the chain's slowest step and "+12". */
 
@@ -41,6 +41,20 @@ describe('teamNumbers', () => {
         { state: 'WAITING', late: true, problem: true, ready: true },
       ]),
     ).toEqual({ working: 1, waiting: 2, late: 1, problem: 1 })
+  })
+})
+
+describe('teamTiles (S5 N27)', () => {
+  it('a basket given today and not worked is Given, not Waiting; worked it is Working; the three add up to the live baskets', () => {
+    const tiles = teamTiles([
+      { state: 'WORKING', late: false, problem: false, ready: false, given: true },
+      { state: 'PAUSED', late: true, problem: false, ready: false, given: true },
+      { state: 'WAITING', late: false, problem: false, ready: false, given: true },
+      { state: 'WAITING', late: false, problem: true, ready: false, given: false },
+      { state: 'WAITING', late: false, problem: false, ready: true, given: true },
+    ])
+    expect(tiles).toEqual({ working: 1, given: 2, waiting: 1, late: 1, problem: 1 })
+    expect(tiles.working + tiles.given + tiles.waiting).toBe(4)
   })
 })
 
