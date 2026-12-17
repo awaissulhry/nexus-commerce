@@ -6,10 +6,11 @@ import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { AGREED_WORDS, priceText, samePrice } from '@nexus/factory-domain/pricing/agreed'
 import type { BackBody, OfficeLinePriceBody, OwnPriceBody, PriceLineView, TakeFactoryBody } from '@nexus/factory-domain/pricing/contracts'
+import { isCustomersPrice } from '@nexus/factory-domain/sales/brand-prices/match'
 import { PORTAL_SALES_ORDERS_ASK } from '@nexus/factory-domain/sales/change-requests/permissions'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
-import { isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
+import { isGoodsLine, priceBasisOf } from '@nexus/factory-domain/sales/quotes/quotes'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller } from '../../core/command'
 import { actorOf } from '../../core/context'
@@ -22,6 +23,7 @@ import { applyAmendment } from '../sales/orders/amend'
 import { askRevisedInCommand, prepareRevisedAsk } from '../sales/orders/ask-revised' // s2-lines-tabs
 import { officeOrder } from '../sales/orders/moves'
 import { orderPriceChain } from '../sales/orders/pricing'
+import type { OrderRow } from '../sales/orders/store'
 import { changeLine } from '../sales/portal-ordering/requests'
 import { portalWriter } from '../sales/portal-ordering/writer'
 import { portalReader } from '../sales/portal-orders/access'
@@ -295,11 +297,13 @@ async function officeLineView(caller: CommandCaller, orderId: string, lineId: st
  * s2-lines-tabs (session 2 PR 3): a price that raises the total leaves the order waiting for the customer's yes, and this sheet has no
  * window that asks for it: the customer is asked in the same command (orders/ask-revised.ts; nothing to ask: nothing is written), so no
  * order waits for a yes nobody was asked for. Quietly: prices are typed one after the other, and the customer gets ONE mail for them.
+ * The price the customer gave for the line itself (its own price in the portal) is its yes already: nobody is asked for that.
  */
 async function amendLinePrice(caller: CommandCaller, found: Awaited<ReturnType<typeof orderLineFor>>, input: { readonly price: string; readonly priceSource: 'AGREED' | 'HAND'; readonly agreedUnitPrice: string | null; readonly reason: string }, idempotencyKey?: string): Promise<void> {
   const { order, goods, line } = found
   const context = officeContextOf(caller)
   const ask = await prepareRevisedAsk(caller, context, order, 'quiet')
+  const customerSaidYes = await isTheirOwnPrice(caller, order, line, input.price)
   await applyAmendment(
     caller,
     order.id,
@@ -311,10 +315,26 @@ async function amendLinePrice(caller: CommandCaller, found: Awaited<ReturnType<t
       linePrices: { [line.id]: { priceSource: input.priceSource, agreedUnitPrice: input.agreedUnitPrice } },
     },
     idempotencyKey,
-    async (tools) => {
-      await askRevisedInCommand(tools, context, order.id, ask)
+    {
+      customerSaidYes,
+      afterInCommand: async (tools) => {
+        await askRevisedInCommand(tools, context, order.id, ask)
+      },
     },
   )
+}
+
+/**
+ * Whether a price is the one the customer typed for the line in its portal (never one we typed for it: `CUSTOMER_PO`, `OFFICE`). Its
+ * price is net, so on an order priced with VAT included nothing counts as equal; nor on a line whose sizes have prices of their own.
+ */
+async function isTheirOwnPrice(caller: CommandCaller, order: Pick<OrderRow, 'currency' | 'taxMode'>, line: { readonly id: string; readonly quantity: number }, price: string): Promise<boolean> {
+  if (priceBasisOf(order.taxMode) !== 'NET') return false
+  return caller.withClient(async (client) => {
+    const row = await client.orderBrandPrice.findFirst({ where: { salesOrderLineId: line.id, source: 'PORTAL' }, select: { unitPrice: true, netAmount: true, currency: true } })
+    if (!row || (await client.salesOrderLineSize.count({ where: { lineId: line.id, unitPrice: { not: null } } })) > 0) return false
+    return isCustomersPrice({ ...row, unitPrice: row.unitPrice?.toString() ?? null }, { unitPrice: price, pieces: line.quantity, currency: order.currency })
+  })
 }
 
 /** PUT /pricing/prices/lines/:lineId (see the module's head). */

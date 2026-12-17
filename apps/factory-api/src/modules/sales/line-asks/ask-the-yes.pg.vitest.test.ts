@@ -129,4 +129,25 @@ describe('the customer’s yes to the new total', { timeout: SLOW_TEST_TIMEOUT_M
       expect(asks.at(-1)!.question).not.toMatch(AMOUNT)
     }
   })
+
+  it('theirs: the price the customer typed for its line is its yes; one we typed for it is not', async () => {
+    const { orderId, lineId } = await world.addOrder(world.ids.a, 'THEIRS', '2026-10-01')
+    const line = await one<{ version: number; quantity: number }>('SELECT version, quantity FROM "SalesOrderLine" WHERE id = $1', [lineId])
+    const type = async (price: string) => ok(owner, 'PUT', `/pricing/prices/lines/${lineId}`, { orderId, price, version: (await one<{ version: number }>('SELECT version FROM "SalesOrderLine" WHERE id = $1', [lineId])).version })
+    const row = async (source: 'PORTAL' | 'OFFICE', amount: number) => {
+      await admin('DELETE FROM "OrderBrandPrice" WHERE "salesOrderLineId" = $1', [lineId])
+      await admin(
+        `INSERT INTO "OrderBrandPrice" (id, "tenantId", "companyId", "partyId", "salesOrderId", "salesOrderLineId", "netAmount", currency, source, "enteredById", version, "createdAt", "updatedAt") SELECT $1, o."tenantId", o."companyId", o."partyId", o.id, $2, $3, o.currency, $4::"OrderBrandPriceSource", $5, 1, now(), now() FROM "SalesOrder" o WHERE o.id = $6`,
+        [newId(), lineId, amount, source, source === 'OFFICE' ? owner.id : null, orderId],
+      )
+    }
+    // Their own price is a line total: our unit price makes the same amount.
+    await row('PORTAL', 310 * 100 * line.quantity)
+    await type('310')
+    expect([await waits(orderId), await asksOf(orderId)]).toEqual([false, []])
+    // The same on a price an office person typed for them: asked.
+    await row('OFFICE', 320 * 100 * line.quantity)
+    await type('320')
+    expect([await waits(orderId), (await asksOf(orderId)).map((ask) => ask.status)]).toEqual([true, ['OPEN']])
+  })
 })
