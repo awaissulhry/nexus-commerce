@@ -252,15 +252,18 @@ function Bar({ filter, host }: { filter: ListFilter; host: ListFilterHost }) {
     }),
     [t, ds, locale],
   )
+  const frame = useRef<HTMLDivElement>(null)
   const clear = () => {
     clearTimeout(timer.current)
     setTyped({})
     setFull(false)
     setTerm('')
+    // Clear goes off with the last filter: the keyboard stays in the bar, on its title line (a phone's sheet keeps its own).
+    if (frame.current?.contains(document.activeElement)) frame.current.querySelector<HTMLElement>('button[aria-expanded]')?.focus()
   }
 
   return (
-    <div className="fw-filters" onFocusCapture={() => setTouched(true)} onPointerDownCapture={() => setTouched(true)}>
+    <div ref={frame} className="fw-filters" onFocusCapture={() => setTouched(true)} onPointerDownCapture={() => setTouched(true)}>
       <FilterBar
         layout={phone ? 'inline' : 'panel'}
         dimensions={dimensions}
