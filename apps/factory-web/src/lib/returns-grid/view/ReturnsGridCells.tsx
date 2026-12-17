@@ -2,8 +2,8 @@
 
 import { memo, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Banknote, BarChart3, Check, ChevronDown, ChevronRight, CircleAlert, CircleMinus, Clock, FolderOpen, Lock, MessageSquareQuote, NotebookPen, Undo2, Wrench } from 'lucide-react'
-import { Pill, Tooltip } from '@nexus/ui/primitives'
+import { Banknote, BarChart3, Check, ChevronDown, ChevronRight, CircleAlert, CircleMinus, Clock, FolderOpen, Images, Lock, MessageSquareQuote, NotebookPen, Plus, Undo2, Wrench } from 'lucide-react'
+import { Button, Pill, Tooltip } from '@nexus/ui/primitives'
 import { Thumbnail, type MenuItemDef } from '@nexus/ui/components'
 import type { PreferencesColumnSpec, PreferencesValue } from '@nexus/ui/patterns'
 import { actionsColumn, type ColDef, type ICellRendererParams, type RowVerbs } from '@nexus/ui/grid'
@@ -37,6 +37,7 @@ import {
   type Wish,
 } from '../model'
 import { unclearWords } from '../words'
+import { DropPhotos } from './DropPhotos'
 
 /**
  * s4 (N28) — the RETURNS SHEET's cells: the pinned case column (chevron, P / C, the case's photo, its number as a door, "Row 1 of 3"), the
@@ -60,10 +61,13 @@ export interface CellContext {
   /** Opens "The two amounts differ" on the row. */
   readonly onAmounts: (item: SheetCase, line: SheetLine) => void
   /** Opens the big view of a row's photos (a case's own photos: no line); absent: the photos are a picture only. */
-  readonly onPhotos?: (item: SheetCase, line: SheetLine | null, index: number) => void
+  readonly onPhotos?: OpenPhotos
   /** The page's small mark beside a case's number (the person's new messages); null: nothing. */
   readonly caseMark?: (item: SheetCase) => ReactNode
 }
+
+/** Opens a row's photos (a case's own: no line) on the photo at `index`; `dropped`: photos dropped on its cell, they go up at once. */
+export type OpenPhotos = (item: SheetCase, line: SheetLine | null, index: number, dropped?: readonly File[]) => void
 
 type CellParams = ICellRendererParams<SheetRow, unknown, CellContext>
 type Say = Pick<CellContext, 'door' | 'locale' | 't'>
@@ -117,7 +121,7 @@ export const aboveValueWords = (line: SheetLine, { t, locale }: Pick<Say, 't' | 
 /** What a cell says about itself (why it is held, whose amount it is, an amount above the row's value): its tip, and the foot on focus. */
 export function cellSaysOf(ctx: Say, column: ColumnId, row: SheetRow | undefined): string | null {
   if (!row || row.kind !== 'C' || row.item.readOnly) return null
-  const held = heldOf(ctx.door, ctx.locale, column, row.item, row.line)
+  const held = column === 'photos' ? row.line.may.photos && say(row.line.may.photos, ctx.locale) : heldOf(ctx.door, ctx.locale, column, row.item, row.line)
   const theirs = column === theirColumn(ctx.door) && row.line.money !== null ? ctx.t(`amount.theirs.${ctx.door}`) : null
   const above = column === ownColumn(ctx.door) ? aboveValueWords(row.line, ctx) : null
   return [held, theirs, above].filter(Boolean).join('\n\n') || null
@@ -365,9 +369,7 @@ function LineValue({ column, item, line, ctx }: { column: ColumnId; item: SheetC
     case 'wish':
       return <span className={line.wish.code === null || line.wish.code === 'NOTICE_ONLY' ? 'fw-rgr-clamp fw-prs-muted' : 'fw-rgr-clamp'}>{say(line.wish.words, locale)}</span>
     case 'photos':
-      return line.photos.length > 0 ? (
-        <Photos photos={line.photos} label={t('photos.name', { place: line.place })} limit={1} onOpen={ctx.onPhotos ? () => ctx.onPhotos?.(item, line, 0) : undefined} openWords={t('photos.open', { place: line.place })} />
-      ) : null
+      return <RowPhotos item={item} line={line} limit={1} t={t} onPhotos={ctx.onPhotos} />
     case 'status': {
       // The row's own state only when it says more than its case's.
       const state = say(line.state, locale)
@@ -385,6 +387,23 @@ function LineValue({ column, item, line, ctx }: { column: ColumnId; item: SheetC
     default:
       return null
   }
+}
+
+/** A row's Photos, the sheet's cell and the phone's card: its photos, or "Add" while it has none and may have one; photos dropped here go up. */
+export function RowPhotos({ item, line, limit, t, onPhotos }: { item: SheetCase; line: SheetLine; limit: number; t: Translate; onPhotos: OpenPhotos | undefined }) {
+  const free = onPhotos !== undefined && item.kind === 'RETURN' && line.may.photos === null
+  if (line.photos.length === 0 && !free) return null
+  return (
+    <DropPhotos free={free} onFiles={(files) => onPhotos?.(item, line, 0, files)}>
+      {line.photos.length > 0 ? (
+        <Photos photos={line.photos} label={t('photos.name', { place: line.place })} limit={limit} onOpen={onPhotos ? () => onPhotos(item, line, 0) : undefined} openWords={t('photos.open', { place: line.place })} />
+      ) : (
+        <Button size="sm" variant="ghost" aria-label={t('photos.addTo', { place: line.place })} onClick={() => onPhotos?.(item, line, 0)}>
+          <Plus size={14} aria-hidden /> {t('photos.add')}
+        </Button>
+      )}
+    </DropPhotos>
+  )
 }
 
 /** A row's photos: the first (main) and "+N"; a press opens the big view where the page has one. */
@@ -519,6 +538,7 @@ export interface RowHands extends Say {
   readonly onTakeOut: (item: SheetCase, line: SheetLine) => void
   readonly onPutBack: (item: SheetCase, line: SheetLine) => void
   readonly onNote: (item: SheetCase, line: SheetLine) => void
+  readonly onPhotos: OpenPhotos
   /** The page's own acts of a case, after Open (its messages; the office's Mark received, Close …). */
   readonly caseItems?: (item: SheetCase) => readonly MenuItemDef[]
 }
@@ -537,6 +557,7 @@ export function rowItemsOf(hands: RowHands, row: SheetRow): MenuItemDef[] {
   if (row.kind === 'P')
     return [
       open,
+      ...(item.kind === 'RETURN' ? [{ id: 'photos', label: t('photos.whole'), icon: <Images size={14} aria-hidden />, onSelect: () => hands.onPhotos(item, null, 0) } satisfies MenuItemDef] : []),
       ...(hands.caseItems?.(item) ?? []),
       ...item.out.map((line): MenuItemDef => {
         const held = line.may.putBack

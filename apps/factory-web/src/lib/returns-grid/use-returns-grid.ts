@@ -7,6 +7,7 @@ import {
   amountRequest,
   NO_PICTURES,
   officeSheetOf,
+  photoActRequest,
   photoIdsIn,
   photoOrderRequest,
   PICTURES_MAX,
@@ -15,6 +16,8 @@ import {
   readHistory,
   readOfficeGrid,
   readPhoto,
+  readPhotoList,
+  readPhotoToSave,
   readPictures,
   readPortalGrid,
   readReasons,
@@ -22,8 +25,10 @@ import {
   rowIn,
   rowRequest,
   sendAmount,
+  sendPhotoAct,
   sendPhotoOrder,
   sendRow,
+  uploadPhoto,
   versionIn,
   withMoney,
   withPhotoOrder,
@@ -40,7 +45,8 @@ import {
   type Small,
   type WriteRequest,
 } from './api'
-import { lineKey, type ActAnswer, type Door, type PhotosAt, type ReasonOption, type ReturnsActs, type RowAt, type RowChange, type SheetCase, type SheetLine, type SheetRead, type Tab } from './model'
+import { lineKey, type ActAnswer, type Door, type PhotoAdded, type PhotosAt, type ReasonOption, type ReturnsActs, type RowAt, type RowChange, type SheetCase, type SheetLine, type SheetRead, type Tab } from './model'
+import { photoTypeOf } from './new/model'
 import { CHANGED_MEANWHILE, CHANGED_NOT_READ, isStaleVersion, needsReading, refusalWordsOf, type WriteKind } from './refusals'
 
 /**
@@ -240,6 +246,30 @@ export function returnsActsOf(deps: WriterDeps): ReturnsActs {
     return answer
   }
 
+  /** Beside the line of the case: a slow upload never holds a typed cell back. The server counts the photos. */
+  async function addPhoto(at: PhotosAt, file: File): Promise<PhotoAdded> {
+    try {
+      const done = await uploadPhoto(deps.api(), deps.door(), at, { name: file.name, contentType: photoTypeOf(file) ?? file.type }, await file.arrayBuffer())
+      void deps.reread()
+      return { ok: true, id: done.id, waits: done.status !== 'AVAILABLE' }
+    } catch (error) {
+      return { ok: false, words: refusalWordsOf(error, deps.door(), 'photos') }
+    }
+  }
+
+  async function photoWrite(at: PhotosAt, id: string, act: 'remove' | 'put-back'): Promise<ActAnswer> {
+    const { answer, reread } = await inLine(at.caseId, async (): Promise<{ answer: ActAnswer; reread: boolean }> => {
+      try {
+        await sendOnce(`${id}/photo`, photoActRequest(deps.door(), id, act), sendPhotoAct)
+        return { answer: OK, reread: true }
+      } catch (error) {
+        return { answer: refused(error, 'photos'), reread: needsReading(error) }
+      }
+    })
+    if (reread) await deps.reread()
+    return answer
+  }
+
   async function openPhoto(id: string): Promise<string | null> {
     const known = await opened.get(id)
     if (known && known.until > Date.now()) return known.url
@@ -251,6 +281,10 @@ export function returnsActsOf(deps: WriterDeps): ReturnsActs {
   return {
     orderPhotos: orderWrite,
     openPhoto,
+    photoList: (at) => readPhotoList(deps.api(), deps.door(), at).catch(() => null),
+    addPhoto,
+    changePhoto: photoWrite,
+    savePhoto: (id) => readPhotoToSave(deps.api(), deps.door(), id).catch(() => null),
     changeRow: (at, change) => rowWrite(at, { kind: 'change', change }),
     takeOut: (at, reason) => rowWrite(at, { kind: 'takeOut', reason }),
     putBack: (at) => rowWrite(at, { kind: 'putBack' }),

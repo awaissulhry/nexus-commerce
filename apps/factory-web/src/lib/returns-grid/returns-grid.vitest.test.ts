@@ -62,7 +62,7 @@ const money = (brand: number | null, factory: number | null, over: Partial<RowMo
   ...over,
 })
 const withMoney = (line: SheetLine, value: RowMoney | null): SheetLine => ({ ...line, money: value })
-const hands = (door: Door, over: Partial<RowHands> = {}): RowHands => ({ door, locale: 'en', t: words(door), onTake: () => undefined, onAmounts: () => undefined, onTakeOut: () => undefined, onPutBack: () => undefined, onNote: () => undefined, ...over })
+const hands = (door: Door, over: Partial<RowHands> = {}): RowHands => ({ door, locale: 'en', t: words(door), onTake: () => undefined, onAmounts: () => undefined, onTakeOut: () => undefined, onPutBack: () => undefined, onNote: () => undefined, onPhotos: () => undefined, ...over })
 const NO_ACTS: ReturnsActs = localActs(
   () => PORTAL_READ,
   () => undefined,

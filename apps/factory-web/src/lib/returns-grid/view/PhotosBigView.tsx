@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { ArrowLeft, ArrowRight, EyeOff, Star } from 'lucide-react'
+import { ArrowLeft, ArrowRight, EyeOff, Images, Star, Trash2 } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
 import { Lightbox } from '../../i18n/ds-parts'
@@ -12,7 +12,7 @@ import { caseNameOf, lineWords } from './ReturnsGridCells'
 
 /**
  * s4 (N30) — the big view of a row's photos (or of the whole case's, `line` null): the design system's Lightbox with, under the photo, its
- * order: ★ Make main · Move earlier · Move later. The first photo is the row's main picture on both doors and carries the ★ Main tag. The
+ * order: ★ Make main · Move earlier · Move later, then Remove (kept, it comes back in "All photos") and All photos. The first photo is the row's main picture on both doors and carries the ★ Main tag. The
  * photo shown stays the one shown while it moves, and while another person moves it. The small picture stands until the full one is read.
  * A held button says why (focusable, never disabled); the same buttons are the keyboard's and the phone's way, no drag needed.
  */
@@ -27,10 +27,15 @@ export interface PhotosBigViewProps {
   readonly openPhoto: (id: string) => Promise<string | null>
   /** The photos in a new order; the refusal in words, or null. */
   readonly onOrder: (ids: readonly string[]) => Promise<string | null>
+  /** Removes the photo (never deleted); the refusal in words, or null. Absent: nothing is removed here. */
+  readonly onRemove?: (id: string) => Promise<string | null>
+  readonly removeHeldOf?: (id: string) => string | null
+  /** The window with all of them: add, download, what was removed. */
+  readonly onAll?: () => void
   readonly onClose: () => void
 }
 
-export function PhotosBigView({ door, item, line, start, t, locale, openPhoto, onOrder, onClose }: PhotosBigViewProps) {
+export function PhotosBigView({ door, item, line, start, t, locale, openPhoto, onOrder, onRemove, removeHeldOf, onAll, onClose }: PhotosBigViewProps) {
   const photos = (line ?? item).photos
   const [shown, setShown] = useState(() => ({ id: photos[start]?.id ?? null, at: start }))
   /** The full pictures read so far; null: it does not open. */
@@ -107,6 +112,27 @@ export function PhotosBigView({ door, item, line, start, t, locale, openPhoto, o
               <Button size="sm" heldReason={held ?? (at === count - 1 ? t('photos.isLast') : null)} onClick={() => void move('later')}>
                 {t('photos.later')} <ArrowRight size={14} aria-hidden />
               </Button>
+            </span>
+          )}
+          {(onRemove || onAll) && (
+            <span className="fw-rgr-big-acts">
+              {onRemove && (
+                <Button
+                  size="sm"
+                  heldReason={removeHeldOf?.(photo.id) ?? null}
+                  onClick={() => {
+                    setRefusal(null)
+                    void onRemove(photo.id).then(setRefusal)
+                  }}
+                >
+                  <Trash2 size={14} aria-hidden /> {t('photos.remove')}
+                </Button>
+              )}
+              {onAll && (
+                <Button size="sm" onClick={onAll}>
+                  <Images size={14} aria-hidden /> {t('photos.all')}
+                </Button>
+              )}
             </span>
           )}
           {refusal && (

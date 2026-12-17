@@ -285,6 +285,22 @@ export interface PhotosAt {
   readonly caseId: string
   readonly lineId: string | null
 }
+/** A photo as its window lists it: its name, who removed it and when, and why it may not be removed (a removed one: put back) now. */
+export interface ListedPhoto {
+  readonly id: string
+  readonly name: string
+  readonly contentType: string
+  readonly sizeBytes: number
+  /** The office: whether the customer sees it. */
+  readonly shared: boolean
+  /** The small picture's presigned address; null: no picture of it. */
+  readonly url: string | null
+  readonly removed: { readonly at: string; readonly by: { readonly side: 'CUSTOMER' | 'FACTORY'; readonly name: string } } | null
+  readonly held: Held
+}
+/** A photo that went up: `waits`: it is checked for viruses first and shows after that. */
+export type PhotoAdded = { readonly ok: true; readonly id: string; readonly waits: boolean } | { readonly ok: false; readonly words: Words }
+
 /** Where a photo goes among its row's: to the front (the main one), or one place. */
 export type PhotoMove = 'main' | 'earlier' | 'later'
 /** The photos' ids once `id` moved; null: nothing moves (it is there already, or it is not among them). */
@@ -342,6 +358,13 @@ export interface ReturnsActs {
   readonly orderPhotos: (at: PhotosAt, ids: readonly string[]) => Promise<ActAnswer>
   /** A photo full size: its address, for a minute; null: it does not open now. */
   readonly openPhoto: (id: string) => Promise<string | null>
+  /** The photos with their names, the live ones in their order, then the removed ones; null: they cannot be read now. */
+  readonly photoList: (at: PhotosAt) => Promise<readonly ListedPhoto[] | null>
+  readonly addPhoto: (at: PhotosAt, file: File) => Promise<PhotoAdded>
+  /** Removed, or put back: a photo is never deleted. */
+  readonly changePhoto: (at: PhotosAt, id: string, act: 'remove' | 'put-back') => Promise<ActAnswer>
+  /** A photo's address to save it from, for a minute; null: not now. */
+  readonly savePhoto: (id: string) => Promise<string | null>
   readonly history: (at: RowAt) => Promise<readonly AmountStep[] | null>
   readonly reasons: () => Promise<readonly ReasonOption[]>
 }

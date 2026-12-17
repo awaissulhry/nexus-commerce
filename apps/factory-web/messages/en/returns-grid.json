@@ -154,6 +154,28 @@
     "keys": {
       "move": "Photo before, photo after",
       "close": "Close"
+    },
+    "add": "Add",
+    "addTo": "Add photos to row {place}",
+    "remove": "Remove",
+    "all": "All photos",
+    "whole": "Photos of the whole case",
+    "removed": "The photo is removed. It is kept: put it back in “All photos”.",
+    "back": "The photo is back.",
+    "removedBy": "Removed by {name}, {when}.",
+    "removedByFactory": "Removed by the factory, {when}.",
+    "of": "Photos of row {place} · {name}",
+    "ofCase": "Photos of the whole case · {name}",
+    "order": "Photos in their order",
+    "drag": {
+      "office": "Drag a photo to a new place: the first one is the main one. With the keyboard: “View”, then “Make main”.",
+      "portal": "Drag a photo to a new place: the first one is the main one. With the keyboard: “View”, then “Make main”."
+    },
+    "notUp": "“{name}” did not go up: {why}",
+    "listReading": "Reading the photos…",
+    "listFailed": {
+      "office": "The photos could not be read. Close this window and open it again.",
+      "portal": "The photos could not be read. Close this window and open it again."
     }
   },
   "received": "{received} of {pieces}",

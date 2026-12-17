@@ -1,8 +1,8 @@
 import { z } from 'zod'
-import { completeUpload, presignedSchema, requestUpload } from '../../../record-panels/api'
+import { completeUpload, requestUpload } from '../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
 import { newIdempotencyKey, type ApiClient } from '../../api/client'
-import { YOUR_ORDER, amountRequest, sendAmount } from '../api'
+import { YOUR_ORDER, amountRequest, sendAmount, uploadPhoto } from '../api'
 import type { Door, ReasonOption } from '../model'
 import { photoTypeOf, type DeliveredItem, type DraftFile } from './model'
 
@@ -101,20 +101,12 @@ export async function createCase(api: ApiClient, door: Door, body: Readonly<Reco
 export const sendRowAmount = (api: ApiClient, door: Door, caseId: string, lineId: string, amount: number): Promise<unknown> =>
   sendAmount(api, amountRequest(door, { caseId, lineId }, { kind: 'set', amount }), newIdempotencyKey())
 
-const portalUpload = z.object({ file: z.object({ id: ID }), upload: presignedSchema })
-
 /** One photo: announced, its bytes to the store, confirmed. `lineId` null: a file of the whole case. */
 export async function sendPhoto(api: ApiClient, door: Door, to: { readonly caseId: string; readonly lineId: string | null; readonly companyId: string | null }, file: DraftFile, bytes: ArrayBuffer): Promise<void> {
   const contentType = photoTypeOf(file) ?? file.type
+  if (door === 'portal') return void (await uploadPhoto(api, door, to, { name: file.name, contentType }, bytes))
   const sha256 = await sha256Hex(bytes)
   const body = new Blob([bytes], { type: contentType })
-  if (door === 'portal') {
-    const path = `/portal/returns/${encodeURIComponent(to.caseId)}/photos`
-    const answer = await api.post(path, { body: { originalName: file.name, contentType, sizeBytes: bytes.byteLength, sha256, lineId: to.lineId }, schema: portalUpload, idempotencyKey: newIdempotencyKey() })
-    await putToStore(answer.upload, body)
-    await api.post(`${path}/${encodeURIComponent(answer.file.id)}/complete`, { schema: z.object({ file: z.object({ id: ID }) }), idempotencyKey: newIdempotencyKey() })
-    return
-  }
   const { file: announced, upload } = await requestUpload(api, {
     companyId: to.companyId,
     record: to.lineId === null ? { type: 'ReturnAuthorisation', id: to.caseId } : { type: 'ReturnLine', id: to.lineId },

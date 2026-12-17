@@ -156,6 +156,16 @@
   outline-offset: 2px;
 }
 
+/* a row's photos in their order, above the list of "All photos" */
+.fw-rgr-order {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+}
+.fw-rgr-order .nds-media-strip {
+  flex-wrap: wrap;
+}
+
 /* ---- the money: amounts, Same? (session 2's pills), the toolbar's count ---- */
 .fw-rgr-above {
   flex: none;

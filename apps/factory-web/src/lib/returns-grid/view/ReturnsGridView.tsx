@@ -62,9 +62,9 @@ import {
 } from '../model'
 import { useReturnsWords } from '../words'
 import { AmountsWindow, WordsWindow, whyHeld } from './AmountsWindow'
-import { PhotosBigView } from './PhotosBigView'
+import { PhotosWindow } from './PhotosWindow'
 import { EditRowWindow, ReturnsCards, reasonOptionsOf } from './ReturnsCards'
-import { CaseCell, NOTE_MAX, ValueCell, actColumnOf, caseNameOf, cellSaysOf, cellTipOf, columnChangesOf, columnChoicesOf, editKindOf, lineWords, mayType, preferencesOf, takeWords, typedOf, wishWordsOf, type CellContext, type RowHands, type Typed } from './ReturnsGridCells'
+import { CaseCell, NOTE_MAX, ValueCell, actColumnOf, caseNameOf, cellSaysOf, cellTipOf, columnChangesOf, columnChoicesOf, editKindOf, lineWords, mayType, preferencesOf, takeWords, typedOf, wishWordsOf, type OpenPhotos, type CellContext, type RowHands, type Typed } from './ReturnsGridCells'
 import '../returns-grid.css'
 
 /**
@@ -185,8 +185,8 @@ type Win =
   | { readonly kind: 'amounts' | 'take' | 'takeOut'; readonly caseKey: string; readonly lineId: string }
   | { readonly kind: 'note'; readonly caseKey: string; readonly lineId: string; readonly reason: ReasonOption | null }
   | { readonly kind: 'edit'; readonly caseKey: string; readonly lineId: string; readonly column: ColumnId }
-  /** The big view of a row's photos (a case's own photos: no row), open on the photo at `index`. */
-  | { readonly kind: 'photos'; readonly caseKey: string; readonly lineId: string | null; readonly index: number }
+  /** A row's photos (a case's own: no row), open on the photo at `index`; `dropped` on its cell: they go up. */
+  | { readonly kind: 'photos'; readonly caseKey: string; readonly lineId: string | null; readonly index: number; readonly dropped?: readonly File[] }
   | { readonly kind: 'customise' }
 
 /** A moment as the sheet says it: today the time alone ("10:41"), any other day the day too ("16/12/2026, 10:41"). */
@@ -281,6 +281,7 @@ function Sheet(props: ReturnsGridViewProps) {
 
   // ---- the hands of a row (the grid's act column and the phone's cards) ---------------------------------------------------------------
   const open = useCallback((kind: 'amounts' | 'take' | 'takeOut', item: SheetCase, line: SheetLine) => setWin({ kind, caseKey: item.key, lineId: line.id }), [])
+  const onPhotos = useCallback<OpenPhotos>((item, line, index, dropped) => setWin({ kind: 'photos', caseKey: item.key, lineId: line?.id ?? null, index, ...(dropped ? { dropped } : {}) }), [])
   const hands = useMemo<RowHands>(
     () => ({
       door,
@@ -288,6 +289,7 @@ function Sheet(props: ReturnsGridViewProps) {
       locale,
       onAmounts: (item, line) => open('amounts', item, line),
       onTakeOut: (item, line) => open('takeOut', item, line),
+      onPhotos,
       onNote: (item, line) => {
         setWin({ kind: 'note', caseKey: item.key, lineId: line.id, reason: null })
       },
@@ -299,7 +301,7 @@ function Sheet(props: ReturnsGridViewProps) {
       onPutBack: (item, line) => void perform(() => propsRef.current.acts.putBack(atOf(item, line)), t('toast.putBack')).then(refuse),
       caseItems: (item) => propsRef.current.caseItems?.(item) ?? [],
     }),
-    [door, locale, open, perform, refuse, t],
+    [door, locale, onPhotos, open, perform, refuse, t],
   )
   const handsRef = useRef(hands)
   handsRef.current = hands
@@ -312,7 +314,6 @@ function Sheet(props: ReturnsGridViewProps) {
       return next
     })
   }, [])
-  const onPhotos = useCallback((item: SheetCase, line: SheetLine | null, index: number) => setWin({ kind: 'photos', caseKey: item.key, lineId: line?.id ?? null, index }), [])
 
   const caseMark = props.caseMark
   const context = useMemo<CellContext>(
@@ -394,7 +395,7 @@ function Sheet(props: ReturnsGridViewProps) {
       } else if (key.key === ' ' && row.kind === 'P' && !row.item.readOnly) {
         key.preventDefault()
         onToggle(row.key)
-      } else if (key.key === 'p' && row.kind === 'C' && row.line.photos.length > 0) onPhotos(row.item, row.line, 0)
+      } else if (key.key === 'p' && row.kind === 'C' && (row.line.photos.length > 0 || row.line.may.photos === null)) onPhotos(row.item, row.line, 0)
     },
     [door, onPhotos, onToggle, ref],
   )
@@ -777,7 +778,7 @@ function Sheet(props: ReturnsGridViewProps) {
         </p>
       )}
       {read !== null && (room === 'cards' ? cards : sheet)}
-      <Windows win={win} cases={cases} door={door} t={t} locale={locale} reasons={reasons ?? NO_REASONS} acts={props.acts} perform={perform} write={write} loadReasons={loadReasons} onClose={() => setWin(null)} />
+      <Windows win={win} cases={cases} door={door} t={t} locale={locale} reasons={reasons ?? NO_REASONS} acts={props.acts} perform={perform} write={write} loadReasons={loadReasons} tell={refuse} onClose={() => setWin(null)} />
       {win?.kind === 'customise' && props.onCustomise && (
         <CustomiseWindow door={door} columns={bandsOf(door, seesPrices).flatMap((band) => band.columns)} hidden={hidden} t={t} onChange={props.onCustomise} onClose={() => setWin(null)} />
       )}
@@ -788,7 +789,7 @@ function Sheet(props: ReturnsGridViewProps) {
 const NO_REASONS: readonly ReasonOption[] = []
 
 /** The window open on a row, on the row as the read has it now (a row that left the read closes it). */
-function Windows({ win, cases, door, t, locale, reasons, acts, perform, write, loadReasons, onClose }: { win: Win | null; cases: readonly SheetCase[]; door: Door; t: Translate; locale: Locale; reasons: readonly ReasonOption[]; acts: ReturnsActs; perform: (run: () => Promise<ActAnswer>, done: string | null) => Promise<string | null>; write: (item: SheetCase, line: SheetLine, typed: Typed) => Promise<string | null>; loadReasons: () => Promise<unknown>; onClose: () => void }) {
+function Windows({ win, cases, door, t, locale, reasons, acts, perform, write, loadReasons, tell, onClose }: { tell: (words: string) => void; win: Win | null; cases: readonly SheetCase[]; door: Door; t: Translate; locale: Locale; reasons: readonly ReasonOption[]; acts: ReturnsActs; perform: (run: () => Promise<ActAnswer>, done: string | null) => Promise<string | null>; write: (item: SheetCase, line: SheetLine, typed: Typed) => Promise<string | null>; loadReasons: () => Promise<unknown>; onClose: () => void }) {
   const editsReason = win?.kind === 'edit' && win.column === 'reason'
   useEffect(() => {
     if (editsReason) void loadReasons()
@@ -797,8 +798,7 @@ function Windows({ win, cases, door, t, locale, reasons, acts, perform, write, l
   const item = cases.find((entry) => entry.key === win.caseKey)
   const line = item?.lines.find((entry) => entry.id === win.lineId)
   if (item && win.kind === 'photos' && (line || win.lineId === null)) {
-    const at = { caseId: item.id, lineId: win.lineId }
-    return <PhotosBigView key={`photos:${item.key}:${win.lineId ?? ''}`} door={door} item={item} line={line ?? null} start={win.index} t={t} locale={locale} openPhoto={acts.openPhoto} onOrder={(ids) => perform(() => acts.orderPhotos(at, ids), null)} onClose={onClose} />
+    return <PhotosWindow key={`photos:${item.key}:${win.lineId ?? ''}`} door={door} item={item} line={line ?? null} start={win.index} t={t} locale={locale} dropped={win.dropped} acts={acts} perform={perform} tell={tell} onClose={onClose} />
   }
   if (!item || !line || win.kind === 'photos') return null
   const at = atOf(item, line)

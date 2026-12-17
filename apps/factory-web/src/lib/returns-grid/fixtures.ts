@@ -9,7 +9,7 @@ import { defineDesignScreen } from '../design/design-screen'
 import { ReaderProvider, useLocale } from '../i18n/provider'
 import { START_LAYOUT, type GridLayout } from '../lines-grid/labels'
 import type { OfficeTile } from '../orders-sheet'
-import { say, type ActAnswer, type AmountStep, type ColumnId, type Door, type Held, type ReasonOption, type ReturnsActs, type RowAt, type RowMoney, type SheetCase, type SheetLine, type SheetPhoto, type SheetRead, type Tab, type Wish, type Words } from './model'
+import { say, type ActAnswer, type AmountStep, type ColumnId, type Door, type Held, type ListedPhoto, type PhotosAt, type ReasonOption, type ReturnsActs, type RowAt, type RowMoney, type SheetCase, type SheetLine, type SheetPhoto, type SheetRead, type Tab, type Wish, type Words } from './model'
 import { NewReturnFrame } from './new/NewReturnFrame'
 import { NewReturnLines } from './new/NewReturnLines'
 import { BLANK_DRAFT, blankRow, photoRefusal, withFiles, withoutFile, type DeliveredItem, type DraftFile, type ReturnDraft } from './new/model'
@@ -284,6 +284,13 @@ const numbered = (lines: readonly SheetLine[]): SheetLine[] => lines.map((line, 
 const withCase = (read: SheetRead, at: Pick<RowAt, 'caseId'>, change: (item: SheetCase) => SheetCase): SheetRead => ({ ...read, cases: read.cases.map((item) => (item.id === at.caseId ? change(item) : item)) })
 const withLine = (read: SheetRead, at: RowAt, change: (line: SheetLine) => SheetLine): SheetRead => withCase(read, at, (item) => ({ ...item, lines: item.lines.map((line) => (line.id === at.lineId ? change(line) : line)) }))
 
+const photosAt = (read: SheetRead, at: PhotosAt): readonly SheetPhoto[] => {
+  const item = read.cases.find((entry) => entry.id === at.caseId)
+  return (at.lineId === null ? item : item?.lines.find((line) => line.id === at.lineId))?.photos ?? []
+}
+const withPhotos = (read: SheetRead, at: PhotosAt, change: (photos: readonly SheetPhoto[]) => readonly SheetPhoto[]): SheetRead =>
+  at.lineId === null ? withCase(read, at, (item) => ({ ...item, photos: change(item.photos) })) : withLine(read, { caseId: at.caseId, lineId: at.lineId }, (line) => ({ ...line, photos: change(line.photos) }))
+
 /** The made-up read's acts: what is typed changes it on the page, as the server's answer would. */
 export function localActs(read: () => SheetRead, put: (change: (read: SheetRead) => SheetRead) => void): ReturnsActs {
   const { door } = read()
@@ -293,6 +300,12 @@ export function localActs(read: () => SheetRead, put: (change: (read: SheetRead)
     const [brand, factory] = own === 'brand' ? [mine, line.money.factory] : [line.money.brand, mine]
     return { ...line, money: money(brand, factory, agreed, line.money.lineValue) }
   }
+  // The photos removed here, by place, and what an added one is called.
+  const removed = new Map<string, readonly SheetPhoto[]>()
+  const names = new Map<string, string>()
+  let added = 0
+  const placeOf = (at: PhotosAt) => `${at.caseId}/${at.lineId ?? ''}`
+  const listed = (photo: SheetPhoto, out: ListedPhoto['removed'] = null): ListedPhoto => ({ id: photo.id, name: names.get(photo.id) ?? `${photo.id}.jpg`, contentType: 'image/jpeg', sizeBytes: 412_000, shared: photo.shared, url: photo.url, removed: out, held: null })
   const done = (change: (read: SheetRead) => SheetRead): Promise<ActAnswer> => {
     put(change)
     return Promise.resolve(DONE)
@@ -330,6 +343,27 @@ export function localActs(read: () => SheetRead, put: (change: (read: SheetRead)
       }),
     // The made-up pictures are whole already.
     openPhoto: (id) => Promise.resolve(read().cases.flatMap((item) => [...item.photos, ...item.lines.flatMap((line) => line.photos)]).find((entry) => entry.id === id)?.url ?? null),
+    photoList: (at) => Promise.resolve([...photosAt(read(), at).map((entry) => listed(entry)), ...(removed.get(placeOf(at)) ?? []).map((entry) => listed(entry, { at: AT, by: { side: own === 'brand' ? 'CUSTOMER' : 'FACTORY', name: 'Anna Demo' } }))]),
+    addPhoto: (at, file) =>
+      new Promise((answer) => {
+        const reader = new FileReader()
+        reader.onload = () => {
+          const id = `added-${(added += 1)}`
+          names.set(id, file.name)
+          put((now) => withPhotos(now, at, (photos) => [...photos, { id, url: String(reader.result), shared: door === 'portal' }]))
+          answer({ ok: true, id, waits: false })
+        }
+        reader.onerror = () => answer({ ok: false, words: w('It could not be read.', 'Non si è potuto leggere.') })
+        reader.readAsDataURL(file)
+      }),
+    changePhoto: (at, id, act) => {
+      const out = removed.get(placeOf(at)) ?? []
+      const entry = [...photosAt(read(), at), ...out].find((photo) => photo.id === id)
+      if (!entry) return Promise.resolve(DONE)
+      removed.set(placeOf(at), act === 'remove' ? [entry, ...out] : out.filter((photo) => photo.id !== id))
+      return done((now) => withPhotos(now, at, (photos) => (act === 'remove' ? photos.filter((photo) => photo.id !== id) : [...photos, entry])))
+    },
+    savePhoto: (id) => Promise.resolve(read().cases.flatMap((item) => [...item.photos, ...item.lines.flatMap((line) => line.photos)]).find((entry) => entry.id === id)?.url ?? null),
     history: (at) => Promise.resolve(historyOf(door, read().cases.find((item) => item.id === at.caseId)?.lines.find((line) => line.id === at.lineId) ?? null)),
     reasons: () => Promise.resolve(REASONS),
   }

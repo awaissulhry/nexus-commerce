@@ -9,7 +9,7 @@ import type { Locale } from '../../i18n/locales'
 import { Listbox, Modal, Textarea } from '../../i18n/ds-parts'
 import type { Translate } from '../../i18n/messages'
 import { WISHES, amountDraft, linePicture, ownColumn, sameOf, say, takeOf, type ColumnId, type Door, type ReasonOption, type SheetCase, type SheetLine } from '../model'
-import { AmountValue, NOTE_MAX, Photos, SameValue, caseNameOf, editKindOf, heldOf, lineFullWords, rowItemsOf, takeWords, wishWordsOf, type EditKind, type RowHands } from './ReturnsGridCells'
+import { AmountValue, NOTE_MAX, Photos, SameValue, caseNameOf, editKindOf, heldOf, lineFullWords, rowItemsOf, takeWords, wishWordsOf, RowPhotos, type EditKind, type OpenPhotos, type RowHands } from './ReturnsGridCells'
 
 /**
  * s4 (N28) — the returns sheet on a phone (its own room under 640 px, session 2's rule): ONE card per row — the row's main photo, its item and
@@ -24,7 +24,7 @@ export interface ReturnsCardsProps {
   readonly t: Translate
   readonly locale: Locale
   readonly hands: RowHands
-  readonly onPhotos?: (item: SheetCase, line: SheetLine | null, index: number) => void
+  readonly onPhotos?: OpenPhotos
   readonly onEdit: (item: SheetCase, line: SheetLine, column: ColumnId) => void
   readonly caseMark?: ((item: SheetCase) => ReactNode) | undefined
 }
@@ -151,11 +151,8 @@ function RowCard({ item, line, door, t, locale, hands, onPhotos, onEdit }: Retur
         )}
       </dl>
       <div className="fw-rgr-card-photos">
-        {line.photos.length > 0 ? (
-          <Photos photos={line.photos} label={t('photos.name', { place: line.place })} limit={4} onOpen={onPhotos ? () => onPhotos(item, line, 0) : undefined} openWords={t('photos.open', { place: line.place })} />
-        ) : (
-          <span className="fw-prs-muted">{t('photos.none')}</span>
-        )}
+        <RowPhotos item={item} line={line} limit={4} t={t} onPhotos={onPhotos} />
+        {line.photos.length === 0 && <span className="fw-prs-muted">{t('photos.none')}</span>}
       </div>
       {take !== null && (
         <Button variant="primary" touch wrap className="fw-rgr-card-take" onClick={() => hands.onTake(item, line, take)}>

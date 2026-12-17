@@ -14,6 +14,7 @@ import {
   officeNextOf,
   officeSheetOf,
   photoIdsIn,
+  photoActRequest,
   photoOrderRequest,
   PICTURES_MAX,
   picturesWanted,
@@ -607,6 +608,33 @@ describe('the photos', () => {
     expect(sent).toHaveLength(1)
     expect(await acts.openPhoto('p2')).toBeNull()
     expect(await acts.openPhoto('p3')).toBeNull()
+  })
+})
+
+describe('a row’s photos in their window', () => {
+  const THREE = portalGridSchema.parse(portalAnswer({}, { version: 4, rows: [portalRow('l10', 10, { photos: [{ id: 'p1' }, { id: 'p2' }, { id: 'p3' }] })] }))
+
+  it('Remove and Put back ask each door’s own route, then the sheet is read again', async () => {
+    const { acts, sent, screen } = writer([{ file: { id: 'p1' } }, { file: { id: 'p1' } }], [THREE, THREE], THREE)
+    expect((await acts.changePhoto(AT, 'p1', 'remove')).ok).toBe(true)
+    expect((await acts.changePhoto(AT, 'p1', 'put-back')).ok).toBe(true)
+    expect(sent.map((call) => [call.method, call.path])).toEqual([['POST', '/portal/files/p1/remove'], ['POST', '/portal/files/p1/put-back']])
+    expect(screen.rereads).toBe(2)
+    expect(photoActRequest('office', 'p1', 'remove')).toEqual({ method: 'POST', path: '/files/p1/remove', body: {} })
+  })
+
+  it('a photo somebody removed meanwhile: said in words, and the sheet is read again', async () => {
+    const { acts, screen } = writer([refused('not_found', 404, 'not_found', 'File not found.')], [THREE], THREE)
+    expect(await acts.changePhoto(AT, 'p1', 'remove')).toMatchObject({ ok: false, words: { en: 'These photos changed meanwhile. Look at them, then try again.' } })
+    expect(screen.rereads).toBe(1)
+  })
+
+  it('lists them with their names; a list that cannot be read is null, never empty', async () => {
+    const one = { id: 'p1', name: 'zip.jpg', contentType: 'image/jpeg', sizeBytes: 10, shared: true, small: null, removed: null, held: null }
+    const { acts, sent } = writer([{ photos: [one] }, networkError(new Error('gone'))], [], THREE)
+    expect(await acts.photoList(AT)).toEqual([{ id: 'p1', name: 'zip.jpg', contentType: 'image/jpeg', sizeBytes: 10, shared: true, url: null, removed: null, held: null }])
+    expect(sent[0]).toMatchObject({ method: 'GET', path: '/portal/returns/r7/photos' })
+    expect(await acts.photoList(AT)).toBeNull()
   })
 })
 

@@ -9,8 +9,9 @@ import type { Locale } from '../i18n/locales'
 import { render, textOf } from '../record-thread/parts/testing'
 import { PORTAL_READ } from './fixtures'
 import { HELD } from './refusals'
-import type { Door, SheetCase, SheetLine } from './model'
+import type { Door, ListedPhoto, SheetCase, SheetLine } from './model'
 import { PhotosBigView } from './view/PhotosBigView'
+import { photoFilesOf } from './view/PhotosWindow'
 import { returnsWordsFor } from './words'
 
 /** s4 (N30) — the big view of a row's photos as drawn, both doors and languages, on made-up photos. */
@@ -65,6 +66,31 @@ describe('s4 N30 — the big view of the photos', () => {
     const hidden: SheetLine = { ...line, photos: line.photos.map((photo, n) => ({ ...photo, shared: n > 0 })) }
     expect(drawn({ door: 'office', line: hidden })).toContain('Only the office sees this photo.')
     expect(drawn({ door: 'office', line: hidden, start: 1 })).not.toContain('Only the office sees this photo.')
+  })
+
+  it('Remove stands there only where photos are removed, held with the server’s words', () => {
+    expect(drawn()).not.toContain('Remove')
+    const open = (held: string | null) =>
+      render(createElement(PhotosBigView, { door: 'portal', item, line, start: 0, t: returnsWordsFor('en', 'outside'), locale: 'en', openPhoto: () => Promise.resolve(null), onOrder: () => Promise.resolve(null), onRemove: () => Promise.resolve(null), removeHeldOf: () => held, onAll: noop, onClose: noop }))
+    expect(textOf(open(null))).toMatch(/Remove.*All photos/)
+    expect(open('This is the factory’s photo.')).toContain('This is the factory’s photo.')
+  })
+
+  it('"All photos": the sheet’s order, who removed one, why one stays; a reason for all of them is not said on each', () => {
+    const t = returnsWordsFor('en', 'outside')
+    const photo = (id: string, over: Partial<ListedPhoto> = {}): ListedPhoto => ({ id, name: `${id}.jpg`, contentType: 'image/jpeg', sizeBytes: 10, shared: true, url: null, removed: null, held: null, ...over })
+    const held = { en: 'Ask the factory.', it: 'Chiedete alla fabbrica.' }
+    const list = [photo('a'), photo('b', { held }), photo('gone', { held, removed: { at: '2026-12-17T09:00:00.000Z', by: { side: 'FACTORY', name: 'Anna Demo' } } })]
+    const files = photoFilesOf(list, ['b', 'a'], null, { door: 'portal', t, locale: 'en' })
+    expect(files.map((file) => [file.id, file.removed, file.canChange?.remove])).toEqual([['b', false, false], ['a', false, true], ['gone', true, false]])
+    expect(files[0]!.say).toBe('Ask the factory.')
+    expect(files[2]!.say).toMatch(/^Removed by the factory, .* Ask the factory\.$/)
+    // The portal never says an office name; the office does.
+    expect(JSON.stringify(files)).not.toContain('Anna Demo')
+    expect(photoFilesOf(list, [], null, { door: 'office', t: returnsWordsFor('en', 'office'), locale: 'en' })[2]!.say).toContain('Removed by Anna Demo')
+    const closed = photoFilesOf(list, ['b', 'a'], 'We decided already.', { door: 'portal', t, locale: 'en' })
+    expect(closed.every((file) => file.canChange?.remove === false)).toBe(true)
+    expect(closed[0]!.say).toBeNull()
   })
 
   it('the keys stand in the one ⓘ, no link to an address that ends, and an Italian page says no English', () => {

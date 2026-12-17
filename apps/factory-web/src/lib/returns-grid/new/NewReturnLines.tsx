@@ -13,6 +13,7 @@ import type { GridLayout } from '../../lines-grid/labels'
 import { newRowKey, type GridRow, type LinesGridColumn, type WriteRows } from '../../lines-grid/model'
 import { LinesGrid, type LinesGridDoor } from '../../lines-grid/view/LinesGrid'
 import { amountDraft, amountText, ownColumn, say } from '../model'
+import { DropPhotos } from '../view/DropPhotos'
 import { wishWordsOf } from '../view/ReturnsGridCells'
 import { itemOptions, itemWords, noteMissing, reasonOptions, reasonWords, sizeOptions, wishOptions, writtenRows, type CellHost, type LineColumn } from './cells'
 import { NEW_LIMITS, PHOTO_ACCEPT, copiedRow, photoRefusal, photoTypeOf, withRowAfter, withoutRow, type DraftRow } from './model'
@@ -306,25 +307,10 @@ function ItemCell({ row, host, needed }: { readonly row: DraftRow; readonly host
 
 /** The row's photos: a click opens their window, a drop on the cell adds them to this row. */
 function PhotosCell({ row, label, host, onOpen }: { readonly row: DraftRow; readonly label: string; readonly host: NewLinesHost; readonly onOpen: () => void }): ReactElement {
-  const [over, setOver] = useState(false)
   const free = host.held === null
   return (
-    <span
-      className={over ? 'fw-rgr-new-photos is-drop' : 'fw-rgr-new-photos'}
-      onDragOver={(event) => {
-        if (!free || !Array.from(event.dataTransfer.types).includes('Files')) return
-        event.preventDefault()
-        setOver(true)
-      }}
-      onDragLeave={() => setOver(false)}
-      onDrop={(event) => {
-        setOver(false)
-        if (!free || event.dataTransfer.files.length === 0) return
-        event.preventDefault()
-        host.onPhotos(row.key, Array.from(event.dataTransfer.files))
-      }}
-    >
+    <DropPhotos free={free} onFiles={(files) => host.onPhotos(row.key, files)}>
       <FilesCell files={cellFilesOf(row, host.desk.preview, free)} mayAdd={free} label={label} onOpen={onOpen} />
-    </span>
+    </DropPhotos>
   )
 }

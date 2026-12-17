@@ -154,6 +154,28 @@
     "keys": {
       "move": "Foto precedente, foto successiva",
       "close": "Chiudere"
+    },
+    "add": "Aggiungere",
+    "addTo": "Aggiungere foto alla riga {place}",
+    "remove": "Rimuovere",
+    "all": "Tutte le foto",
+    "whole": "Foto di tutta la pratica",
+    "removed": "La foto è rimossa. Resta conservata: si rimette da “Tutte le foto”.",
+    "back": "La foto è tornata al suo posto.",
+    "removedBy": "Rimossa da {name}, {when}.",
+    "removedByFactory": "Rimossa dalla fabbrica, {when}.",
+    "of": "Foto della riga {place} · {name}",
+    "ofCase": "Foto di tutta la pratica · {name}",
+    "order": "Foto nel loro ordine",
+    "drag": {
+      "office": "Trascinare una foto in un nuovo posto: la prima è la principale. Con la tastiera: “Vedi”, poi “Rendere principale”.",
+      "portal": "Trascinate una foto in un nuovo posto: la prima è la principale. Con la tastiera: “Vedi”, poi “Rendere principale”."
+    },
+    "notUp": "“{name}” non è stata inviata: {why}",
+    "listReading": "Lettura delle foto…",
+    "listFailed": {
+      "office": "Non è stato possibile leggere le foto. Chiudere questa finestra e riaprirla.",
+      "portal": "Non è stato possibile leggere le foto. Chiudete questa finestra e riapritela."
     }
   },
   "received": "{received} di {pieces}",

@@ -3,10 +3,12 @@
 import { useMemo, useRef, useState, type ClipboardEvent, type ReactElement, type ReactNode } from 'react'
 import { Download, Eye, Pencil, RefreshCcw, RotateCcw, Trash2 } from 'lucide-react'
 import { Button, Input } from '@nexus/ui/primitives'
+import { Thumbnail } from '@nexus/ui/components'
 import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
 import { FileDropzone, FileRow, Lightbox, Modal } from '../../i18n/ds-parts'
 import { useT } from '../../i18n/provider'
 import { FILES_ACCEPT, FILES_CELL_NS, FILES_PER_ORDER, fileActsOf, fileRefusalOf, fileSignOf, liveFiles, removedFiles, renamedOf, type CellFile, type FileAct } from '../model'
+import { signIconOf } from './FilesCell'
 
 /** A file going up now, or one that did not go (its words). */
 export interface FileUpload {
@@ -19,6 +21,9 @@ export interface FileUpload {
 /** What the host can do with the row's files; an absent act is never offered. */
 export interface FilesDoor {
   readonly onFiles?: (files: File[]) => void
+  /** The host's own big view and download (each open is logged there); absent: the file's `url`. */
+  readonly onView?: (file: CellFile) => void
+  readonly onDownload?: (file: CellFile) => void
   readonly onRename?: (file: CellFile, name: string) => void
   readonly onReplace?: (file: CellFile, next: File) => void
   readonly onRemove?: (file: CellFile) => void
@@ -31,6 +36,8 @@ export interface FilesDoor {
 export interface FilesRules {
   readonly accept: string
   readonly hint: string
+  /** Said when there is none yet; absent: an order line's words. */
+  readonly none?: string
   /** In words; `held`: how many files there are already. */
   readonly refusalOf: (file: File, held: number) => string | null
 }
@@ -41,7 +48,7 @@ export interface FilesRules {
  * server's flag says yes (Put back under "Removed"); Download all. Honest words: what may go up, how big, how many per order —
  * checked before a file is sent (the server checks again).
  */
-export function FilesWindow({ title, files, uploads, door, addHeld, filesInOrder, note, rules, onClose }: { readonly title: string; readonly files: readonly CellFile[]; readonly uploads: readonly FileUpload[]; readonly door: FilesDoor; readonly addHeld: string | null; readonly filesInOrder: number; /** The host's line above the drop (a measurement sheet is personal data). */ readonly note?: ReactNode; /** Absent: an order's files. */ readonly rules?: FilesRules; readonly onClose: () => void }): ReactElement {
+export function FilesWindow({ title, files, uploads, door, addHeld, filesInOrder, note, rules, lead, onClose }: { readonly title: string; readonly files: readonly CellFile[]; readonly uploads: readonly FileUpload[]; readonly door: FilesDoor; readonly addHeld: string | null; readonly filesInOrder: number; /** The host's line above the drop (a measurement sheet is personal data). */ readonly note?: ReactNode; /** Absent: an order's files. */ readonly rules?: FilesRules; /** The host's own part above the list (the photos in their order). */ readonly lead?: ReactNode; readonly onClose: () => void }): ReactElement {
   const t = useT(FILES_CELL_NS)
   const live = liveFiles(files)
   const removed = removedFiles(files)
@@ -51,7 +58,7 @@ export function FilesWindow({ title, files, uploads, door, addHeld, filesInOrder
   const replaceInput = useRef<HTMLInputElement>(null)
   const replacing = useRef<CellFile | null>(null)
   const pictures = useMemo(() => live.filter((file) => fileSignOf(file) === 'picture' && file.url && file.status === 'AVAILABLE'), [live])
-  const doorActs = { rename: !!door.onRename, replace: !!door.onReplace, remove: !!door.onRemove, putBack: !!door.onPutBack }
+  const doorActs = { view: !!door.onView, download: !!door.onDownload, rename: !!door.onRename, replace: !!door.onReplace, remove: !!door.onRemove, putBack: !!door.onPutBack }
 
   const refusalOf = (file: File, held: number): string | null => {
     if (rules) return rules.refusalOf(file, held)
@@ -81,6 +88,7 @@ export function FilesWindow({ title, files, uploads, door, addHeld, filesInOrder
     take(pasted)
   }
   const download = (file: CellFile) => {
+    if (door.onDownload) return door.onDownload(file)
     if (!file.url) return
     const link = document.createElement('a')
     link.href = file.url
@@ -90,9 +98,9 @@ export function FilesWindow({ title, files, uploads, door, addHeld, filesInOrder
     link.click()
     link.remove()
   }
-  const downloadable = live.filter((file) => file.url && file.status === 'AVAILABLE')
+  const downloadable = live.filter((file) => (file.url || door.onDownload) && file.status === 'AVAILABLE')
   const act = (file: CellFile, which: FileAct) => {
-    if (which === 'view') setBig(file)
+    if (which === 'view') (door.onView ?? setBig)(file)
     else if (which === 'download') download(file)
     else if (which === 'rename') setRenaming({ id: file.id, typed: file.name ?? '' })
     else if (which === 'replace') {
@@ -132,11 +140,12 @@ export function FilesWindow({ title, files, uploads, door, addHeld, filesInOrder
       )
     }
     return (
-      <li key={file.id}>
+      <li key={file.id} className={rules ? 'fw-fw-pictured' : undefined}>
+        {rules ? <Thumbnail src={file.thumbUrl ?? null} alt="" icon={signIconOf(file)} /> : null}
         <FileRow
           name={file.name ?? ''}
           size={file.sizeBytes}
-          status={file.status === 'AVAILABLE' ? undefined : t('file.scanning')}
+          status={file.status === 'AVAILABLE' ? (file.say ?? undefined) : t('file.scanning')}
           actions={acts.map((which) => {
             const Icon = ACT_ICON[which]
             return (
@@ -199,7 +208,8 @@ export function FilesWindow({ title, files, uploads, door, addHeld, filesInOrder
             ))}
           </ul>
         ) : null}
-        {live.length === 0 && uploads.length === 0 ? <p className="fw-fw-quiet">{t('window.none')}</p> : null}
+        {live.length === 0 && uploads.length === 0 ? <p className="fw-fw-quiet">{rules?.none ?? t('window.none')}</p> : null}
+        {lead}
         {live.length > 0 ? (
           <ul className="fw-fw-list" aria-label={t('window.list', { count: live.length })}>
             {live.map(row)}

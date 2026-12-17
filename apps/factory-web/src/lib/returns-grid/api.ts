@@ -1,14 +1,16 @@
 import { AMOUNT_MATCHES, amountRefusalOf, AMOUNT_REFUSAL_WORDS, withdrawActOf, WITHDRAW_REASON_WORDS } from '@nexus/factory-domain/sales/returns/amounts'
 import { BEFORE_GOODS, isFinal, RETURN_STATUSES, type ReturnDisposition, type ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
 import { z } from 'zod'
-import type { ApiClient } from '../api/client'
+import { newIdempotencyKey, type ApiClient } from '../api/client'
 import { browserAddress } from '../api/browser-address'
 import { formatDate } from '../i18n/format'
 import { returnHref, type ReturnsCan } from '../../areas/sales/returns/model'
 import { caseItemSchema, openCaseFile, type CaseItem } from '../../portal/customer/returns/api'
+import { downloadLink, presignedSchema } from '../../record-panels/api'
 import { previewLink } from '../../record-panels/files/api'
+import { putToStore, sha256Hex } from '../../record-panels/store'
 import { caseHref, stateTone } from '../../portal/customer/returns/model'
-import { amountText, linePicture, TABS, WISHES, type AmountStep, type Door, type Held, type PhotosAt, type ReasonOption, type RowAt, type RowChange, type RowMoney, type SheetCase, type SheetLine, type SheetPhoto, type SheetRead, type Tab, type Tone, type Words } from './model'
+import { amountText, linePicture, TABS, WISHES, type AmountStep, type Door, type Held, type ListedPhoto, type PhotosAt, type ReasonOption, type RowAt, type RowChange, type RowMoney, type SheetCase, type SheetLine, type SheetPhoto, type SheetRead, type Tab, type Tone, type Words } from './model'
 import { FINAL_HELD, HELD, PORTAL_HELD } from './refusals'
 
 /**
@@ -696,6 +698,48 @@ export async function readPhoto(api: ApiClient, door: Door, id: string): Promise
   const { mode, url, expiresAt } = door === 'portal' ? (await openCaseFile(api, id, 'preview')).download : (await previewLink(api, id)).preview
   return mode === 'inline' ? { url: browserAddress(url), until: Date.parse(expiresAt) - PICTURE_MARGIN_MS } : null
 }
+
+/** A photo's address to save it from (a logged open, both doors). */
+export async function readPhotoToSave(api: ApiClient, door: Door, id: string): Promise<string> {
+  const { download } = door === 'portal' ? await openCaseFile(api, id, 'download') : await downloadLink(api, id)
+  return browserAddress(download.url)
+}
+
+// ---- a row's photos in their window -----------------------------------------------------------------------------------------------------------------
+
+export const photoListSchema = z.object({
+  photos: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      contentType: z.string(),
+      sizeBytes: z.number(),
+      shared: z.boolean(),
+      small,
+      removed: z.object({ at: z.string(), by: z.object({ side: z.enum(['CUSTOMER', 'FACTORY']), name: z.string() }) }).nullable(),
+      held: words.nullable(),
+    }),
+  ),
+})
+const casePath = (door: Door, caseId: string): string => `${door === 'portal' ? '/portal' : '/sales'}/returns/${seg(caseId)}`
+export async function readPhotoList(api: ApiClient, door: Door, { caseId, lineId }: PhotosAt): Promise<ListedPhoto[]> {
+  const { photos } = await api.get(`${casePath(door, caseId)}/photos`, { query: lineId === null ? {} : { lineId }, schema: photoListSchema })
+  return photos.map(({ small: picture, ...photo }) => ({ ...photo, url: picture?.url ?? null }))
+}
+
+/** One photo: announced, its bytes to the store, confirmed. The portal's goes on a row or on the whole case; the office's on a row. */
+export async function uploadPhoto(api: ApiClient, door: Door, { caseId, lineId }: PhotosAt, photo: { readonly name: string; readonly contentType: string }, bytes: ArrayBuffer): Promise<{ readonly id: string; readonly status: string }> {
+  const path = door === 'portal' ? `${casePath(door, caseId)}/photos` : `${casePath(door, caseId)}/lines/${seg(lineId ?? '')}/photos`
+  const body = { originalName: photo.name, contentType: photo.contentType, sizeBytes: bytes.byteLength, sha256: await sha256Hex(bytes), ...(door === 'portal' ? { lineId } : {}) }
+  const made = await api.post(path, { body, schema: z.object({ file: z.object({ id: z.string() }), upload: presignedSchema }), idempotencyKey: newIdempotencyKey() })
+  await putToStore(made.upload, new Blob([bytes], { type: photo.contentType }))
+  const done = await api.post(`${path}/${seg(made.file.id)}/complete`, { schema: z.object({ file: z.object({ id: z.string(), status: z.string() }) }), idempotencyKey: newIdempotencyKey() })
+  return done.file
+}
+
+/** Session 3's routes: a file leaves the lists and comes back; its bytes stay. */
+export const photoActRequest = (door: Door, id: string, act: 'remove' | 'put-back'): WriteRequest => ({ method: 'POST', path: `${door === 'portal' ? '/portal' : ''}/files/${seg(id)}/${act}`, body: {} })
+export const sendPhotoAct = (api: ApiClient, request: WriteRequest, idempotencyKey: string): Promise<unknown> => send(api, request, z.object({}).passthrough(), idempotencyKey)
 
 // ---- the reasons ------------------------------------------------------------------------------------------------------------------------------------
 
