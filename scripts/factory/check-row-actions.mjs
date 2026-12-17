@@ -10,12 +10,12 @@
  * In apps/factory-web/src (tests and the design labs in src/lib/design aside):
  *   1. No column object with `colId` 'more', 'actions', 'act' or 'menu' (the hand-made button column's names), and no
  *      call of a page's own column helper (`column('actions', …)`, `col('more', …)`) with one of these names.
- *   2. No `pinned: 'right'` written by hand: only `actionsColumn` pins a column right.
+ *   2. No `pinned: 'right'` written by hand: only `actionsColumn` pins a column right, save a data column ALLOW names (the lines grid's 4 price columns).
  *   3. An object that spreads `actionsColumn(…)` sets none of colId, width, minWidth, maxWidth, flex, pinned, lockPinned,
  *      hide, resizable (the size and the place are the design system's).
  *   4. The last column of a column array (a list of objects with `colId` or `headerName`) is not a hand-made column whose
  *      cell (`cellRenderer`, a name declared in the same file) draws a `<Menu>`, `<Button>` or `<button>`.
- * There is no baseline: the target is zero. ALLOW names the few data columns that only share a name or hold a value with a control.
+ * There is no baseline: the target is zero. ALLOW names the few data columns that only share a name, hold a value with a control, or sit pinned right beside the ⋯ (approved design).
  *
  * Run: node scripts/factory/check-row-actions.mjs [root]. Exit 1 on any violation, listed as file:line and rule.
  */
@@ -38,6 +38,10 @@ const ALLOW = new Set([
   'apps/factory-web/src/areas/quality/capa/list/view/CapaListView.tsx|actions', // the number of CAPA actions, a number
   'apps/factory-web/src/areas/plant/incidents/view/IncidentsView.tsx|actions', // the incident's actions, words
   'apps/factory-web/src/areas/planning/leather/view/ProtectorsSection.tsx|substitute', // "none in stock" or "2 others in stock" under "Substitute": a value; its button is always held (not certified for the style)
+  'apps/factory-web/src/lib/lines-grid/draft/DraftLinesGrid.tsx|price:brand', // approved design: prices beside the ⋯
+  'apps/factory-web/src/lib/lines-grid/draft/DraftLinesGrid.tsx|price:same', // approved design: prices beside the ⋯
+  'apps/factory-web/src/lib/lines-grid/draft/DraftLinesGrid.tsx|price:factory', // approved design: prices beside the ⋯
+  'apps/factory-web/src/lib/lines-grid/draft/DraftLinesGrid.tsx|price:total', // approved design: prices beside the ⋯
 ])
 
 const posix = (path) => path.split(sep).join('/')
@@ -138,9 +142,10 @@ for (const file of files(WEB)) {
       const id = colId ? stringOf(colId.initializer) : undefined
       const spreadsActions = node.properties.some((p) => ts.isSpreadAssignment(p) && isActionsCall(p.expression))
       if (id && BUTTON_IDS.has(id) && !spreadsActions && !ALLOW.has(`${rel}|${id}`)) report(node, `rule 1: a hand-made button column (colId '${id}'): use actionsColumn from @nexus/ui/grid`)
-      // 2. pinned right by hand
+      // 2. pinned right by hand (a data column ALLOW names may be; a button column's name never)
       const pinned = propertyOf(node, 'pinned')
-      if (pinned && stringOf(pinned.initializer) === 'right') report(pinned, "rule 2: `pinned: 'right'` by hand: only actionsColumn pins a column right")
+      const pinAllowed = id !== undefined && !BUTTON_IDS.has(id) && ALLOW.has(`${rel}|${id}`)
+      if (pinned && stringOf(pinned.initializer) === 'right' && !pinAllowed) report(pinned, "rule 2: `pinned: 'right'` by hand: only actionsColumn pins a column right")
       // 3. actionsColumn's size and place are its own
       if (spreadsActions) {
         for (const p of node.properties) {

@@ -9,14 +9,14 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { usePortalApi, usePortalFrame, usePortalLive, usePortalUnsaved } from '../../shell/frame'
 import { addAddress } from '../account/api'
 import { addressBody, addressProblems, addressTyped, EMPTY_ADDRESS, type AddressDraft } from '../account/model'
-import { fetchCatalogue, fetchStyle } from '../catalogue/api'
+import { askNewDesign, fetchCatalogue, fetchCataloguePictures, fetchDesignKinds, fetchStyle } from '../catalogue/api'
+import { cardStyleIds, picturesOf } from '../catalogue/model'
 import { saveText, useOffline } from '../orders/hooks'
 import { useDraftBook } from '../orders/book-doors' // owr-s2-7 step 1: For your customer
 import { fetchOrder } from '../orders/api' // owr-portal-fa (L3): the remade order's subject
 import { SENT_TERM } from '../orders/sheet/model' // owr-portal-fa (H1): Orders' green line after Send
 import {
   addLines,
-  changeLine,
   createDraft,
   discardDraft,
   fetchDrafts,
@@ -33,6 +33,7 @@ import {
   type DraftRecord,
   type DraftRow,
   type NewLine,
+  takeTodaysPrices,
 } from './api'
 import type { NewOrderPhase } from './band'
 import {
@@ -45,6 +46,7 @@ import {
   newOrderHref,
   NS,
   piecesOfCells,
+  priceText,
   refusalOf,
   reorderBody,
   reorderStart,
@@ -75,16 +77,19 @@ import { contentTypeOf } from '../../../lib/record-thread/attachments/model'
 import { putToStore, sha256Hex, StoreError } from '../../../record-panels/store'
 import type { DraftFile, DraftFilePart } from './api'
 import { DRAFT_FILES_MAX, draftFileCount } from './model'
-import { ACCEPT, type UploadRow } from '../../../lib/order-draft/view/files'
+import type { UploadRow } from '../../../lib/order-draft/view/files'
 // ---- end F-CP-151
 // ---- F-CP-154 (customer page plan C5; 12 §2 parts 1, 4, 6; B-CP-075, B-CP-076): lines of every kind, the People and sizes roster,
 // "Your price" — every write a draft command at the draft's version; "Your price" only from a price holder (the grain filter refuses it
 // from anyone else: the page never sends the key without the grain).
-import { changeCustomLine, type CustomLineFields, type DraftChoice } from './api'
-import { customLinesOf, draftFilesOf, ownPriceWriteOf, personBody, personChanges, personDraftOf, personProblems, type PersonDraft } from './model'
+import type { CustomLineFields } from './api'
+import { customLinesOf, draftFilesOf, personBody, personChanges, personDraftOf, personProblems, type PersonDraft } from './model'
 // ---- od-w1.2 (THE SIMPLE ORDER START R1): the mail and the products table — the shared part's rows, windows and words.
-import { TYPING_PAUSE_MS, changedByOf, headerOnDraft, choicesTyped, draftMailName, draftViewOf, filesAddHeld, HEADER_FIELDS, optionHeld, productRowsOf, uploadsOpenOf } from '../../../lib/order-draft/model'
-import type { SavedBy } from '../../../lib/order-draft/schema'
+import { TYPING_PAUSE_MS, changedByOf, headerOnDraft, draftMailName, draftViewOf, filesAddHeld, HEADER_FIELDS, productRowsOf, savedWhenOf, uploadsOpenOf } from '../../../lib/order-draft/model'
+import type { RowVerdict, SavedBy } from '../../../lib/order-draft/schema'
+import type { SaveGridRows } from '../../../lib/lines-grid/draft/model'
+import { NotSavedWindow } from '../../../lib/lines-grid/draft/NotSavedWindow'
+import { useSettledLines } from '../../../lib/lines-grid/draft/use-settled-lines'
 import { piecesOpenOf, type PiecesMode } from '../../../lib/order-draft/view/RowWindows'
 import { CUSTOM_LINE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/rules'
 // ---- end F-CP-154
@@ -92,10 +97,10 @@ import { CUSTOM_LINE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/
 // the order, the after-Send state. The window is the shared part's (lib/order-draft/view/DraftWindow); the commands stay here.
 import { recordSchema } from './api'
 import { DraftWindow, type DraftWindowModel } from '../../../lib/order-draft/view/DraftWindow'
-import { draftSavedWords, remakeNumberOf, shipToOptions, stillOpenFieldsOf } from '../../../lib/order-draft/model'
-import { lineRowsOfDraft, modelFields, nextLineFields, ownColumnsOfRecord, piecesOfRows, type LinePrices, type ModelStyle, type NewDesignKind } from '../../../lib/order-lines/model'
+import { draftSavedWords, remakeNumberOf, sendHoldOf, shipToOptions, stillOpenFieldsOf } from '../../../lib/order-draft/model'
+import { lineRowsOfDraft, ownColumnsOfRecord, type LinePrices, type ModelStyle, type NewDesignKind } from '../../../lib/order-lines/model'
 import { ownColumnsPort } from '../../../lib/order-lines/api'
-import type { OwnColumn, OwnValue } from '../../../lib/order-lines/schema'
+import type { OwnColumn } from '../../../lib/order-lines/schema'
 import { OwnColumnsWindow } from '../../../lib/order-lines/own-columns/OwnColumnsWindow'
 import { OrderPictureWindow } from '../../../lib/record-picture/OrderPictureWindow'
 import { orderPicturePath, orderPictureSaver, pictureReader } from '../../../lib/record-picture/api'
@@ -103,7 +108,7 @@ import { pictureKindOf, type PictureChoice } from '../../../lib/record-picture/o
 import { NewAddressDialog, StylePickerDialog } from './view/Dialogs'
 import { ReorderPanel } from './view/ReorderPanel'
 import { UploadPanel } from './view/UploadPanel'
-import { OptionsWindow, PiecesWindow, RowFilesWindow } from '../../../lib/order-draft/view/RowWindows'
+import { PiecesWindow } from '../../../lib/order-draft/view/RowWindows'
 import { PersonDialog } from '../../../lib/order-draft/view/PeopleRoster'
 import { closedOf, draftListWords } from './model'
 import { ADD_TERM, draftAddDoorOf, withoutAddTerm } from '../../../lib/order-draft/add-door' // owr-s2-fl1 row 1: S4's add=1 door
@@ -154,7 +159,7 @@ interface SentInfo {
   yourNumber: string | null
 }
 type PickerState = Omit<PickerModel, 'onDraft' | 'prefix' | 'writeHeld'>
-// od-w1.2 (R1): a row's Pieces window (what is typed until Save) and its Options window ("Add an option" as typed); a person's window.
+// od-w1.2 (R1): a line by person's Pieces window (what is typed until Save); a person's window.
 interface PiecesState {
   rowId: string
   mode: PiecesMode
@@ -164,13 +169,6 @@ interface PiecesState {
   typed?: boolean
   busy: boolean
   /** A refusal or a problem, in words. */
-  failed: string | null
-}
-interface OptionsState {
-  rowId: string
-  topic: string
-  typed: string
-  busy: boolean
   failed: string | null
 }
 interface PersonDialogState {
@@ -268,6 +266,11 @@ function NewOrderContainer() {
   }, [api, remakeId, remakeRead])
   const pictures = useMemo(() => pictureReader(api), [api]) // owr-s2-12 (walks 105 + 106): the order's picture (a hook: before any return)
   const [busy, setBusy] = useState(false)
+  // Session 2 PR 2: Send is on its way (from the press on; a cell's save is not: it never makes Send ignore a press).
+  const [sending, setSending] = useState(false)
+  const sendingNow = useRef(false)
+  const linesDoor = useSettledLines()
+  const [currency, setCurrency] = useState('EUR') // the customer's own (its catalogue says it), for a price typed before the draft exists
   const [reorder, setReorder] = useState<ReorderState>(NO_REORDER)
   const [sheet, setSheet] = useState<SheetState>({ state: 'idle' })
   const [picker, setPicker] = useState<PickerState | null>(null)
@@ -279,24 +282,16 @@ function NewOrderContainer() {
   const [orderers, setOrderers] = useState<string[] | null>(null)
   // ---- end F-CP-150
   const [uploads, setUploads] = useState<UploadRow[]>([]) // F-CP-151: files going up now, or that did not go
-  // ---- F-CP-154: a person's window, "Your price" typed and not saved yet.
+  // ---- F-CP-154: a person's window.
   const [personDialog, setPersonDialog] = useState<PersonDialogState | null>(null)
-  const [ownPrices, setOwnPrices] = useState<Record<string, string>>({})
-  const [ownPriceProblems, setOwnPriceProblems] = useState<Record<string, string>>({})
-  // ---- od-w1.2 (R1): the row "Add a product" drew (saved on its first input), the styles the Product cell offers, a row's windows.
-  const [pending, setPending] = useState(false)
+  // ---- od-w1.2 (R1): the styles the Product cell offers, a line by person's window.
   const [styles, setStyles] = useState<ModelStyle[] | null>(null)
   const [piecesWin, setPiecesWin] = useState<PiecesState | null>(null)
-  const [optionsWin, setOptionsWin] = useState<OptionsState | null>(null)
-  const [rowFilesId, setRowFilesId] = useState<string | null>(null)
-  const ownPricesRef = useRef(ownPrices)
-  ownPricesRef.current = ownPrices
   // ---- end F-CP-154
-  // ---- owb-po3: "Columns of your own" (the customer's columns: null while read), the picture window, a line's refusal in words.
+  // ---- owb-po3: "Columns of your own" (the customer's columns: null while read), the picture window.
   const ownPort = useMemo(() => ownColumnsPort(api, 'portal'), [api])
   const [ownWin, setOwnWin] = useState<{ columns: OwnColumn[] | null; busy: boolean; refused: string | null } | null>(null)
   const [pictureOpen, setPictureOpen] = useState(false)
-  const [lineRefusals, setLineRefusals] = useState<Record<string, string>>({})
   // ---- end owb-po3
 
   const recordRef = useRef<DraftRecord | null>(null)
@@ -339,9 +334,6 @@ function NewOrderContainer() {
     setStale(false)
     setStaleBy(null) // F-CP-150
     setUploads([]) // F-CP-151
-    // F-CP-154: "Your price" typed and its problems.
-    setOwnPrices({})
-    setOwnPriceProblems({})
   }, [])
 
   const apply = useCallback((next: DraftRecord) => {
@@ -475,8 +467,20 @@ function NewOrderContainer() {
   useEffect(() => {
     if (!allowed || styles !== null) return
     fetchCatalogue(api, {})
-      // owb-po3: the Model cell's groups (own label = Your designs) and a style's colourways (the line's Material).
-      .then((read) => setStyles(read.styles.map((style) => ({ id: style.id, code: style.code, name: style.name, ownLabel: style.ownLabel, colours: style.colours.map((colour) => ({ id: colour.id, name: colour.name })) }))))
+      .then((read) => {
+        // Session 2 PR 2: the Product list (Your designs, The factory's range; picture and kind), the row's colours and sizes.
+        setCurrency(read.currency)
+        setStyles(read.styles.map((style) => ({ id: style.id, code: style.code, name: style.name, ownLabel: style.ownLabel, colours: style.colours.map((colour) => ({ id: colour.id, name: colour.name })), sizes: style.sizes, productType: style.productType })))
+        const ids = cardStyleIds(read.styles)
+        if (ids.length === 0) return
+        void fetchCataloguePictures(api, ids)
+          .then((answer) => {
+            const small = picturesOf(read.styles, answer, true)
+            const srcOf = new Map(read.styles.flatMap((style) => (style.picture && small[style.picture.fileId] ? [[style.id, small[style.picture.fileId]!] as const] : [])))
+            setStyles((now) => now?.map((style) => (srcOf.has(style.id) ? { ...style, picture: srcOf.get(style.id)! } : style)) ?? now)
+          })
+          .catch(() => undefined) // without pictures the list shows each kind's sign
+      })
       .catch(() => setStyles([]))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allowed, api])
@@ -539,9 +543,10 @@ function NewOrderContainer() {
 
   /** Everything typed goes to the server (before a send, or from the unsaved guard). */
   const flush = useCallback(async (): Promise<boolean> => {
-    const results = [await saveHeader()]
-    for (const lineId of Object.keys(ownPricesRef.current)) results.push(await saveOwnPriceRef.current(lineId)) // F-CP-154
-    return results.every(Boolean)
+    await making.current?.catch(() => undefined)
+    const saved = await saveHeader()
+    await queue.current
+    return saved
   }, [saveHeader])
 
   const write = useCallback(
@@ -572,7 +577,6 @@ function NewOrderContainer() {
     // owb-po3.2: a line taken out is kept (owb-po1: soft) and comes back with "Put it back" (the table lists it): no notice, no Undo.
     if (current?.request.removedLines !== undefined) {
       await write(`remove:${lineId}`, (version, key) => port.removeLine(current.request.id, lineId, version, key))
-      setOwnPrices(({ [lineId]: _drop, ...rest }) => rest)
       return
     }
     // F-CP-154: a described or made-to-measure line goes out the same way (its people with it); no Undo: its people would not come back.
@@ -580,7 +584,6 @@ function NewOrderContainer() {
     if (current && custom) {
       const gone = await write(`remove:${lineId}`, (version, key) => port.removeLine(current.request.id, lineId, version, key))
       if (!gone) return
-      setOwnPrices(({ [lineId]: _drop, ...rest }) => rest)
       setNotice({ lines: [t('draftPage.line.removed', { seq: custom.seq })], undo: null })
       return
     }
@@ -588,7 +591,6 @@ function NewOrderContainer() {
     if (!current || !line) return
     const next = await write(`remove:${lineId}`, (version, key) => port.removeLine(current.request.id, lineId, version, key))
     if (!next) return
-    setOwnPrices(({ [lineId]: _drop, ...rest }) => rest)
     // A catalogue row comes back with Undo while it has its colour (a row whose colour is not decided yet goes without).
     setNotice({ lines: [t('notice.removed', { seq: line.seq, style: line.style.code, colour: line.colourway?.name ?? '' })], undo: line.colourway ? line : null })
   }
@@ -611,21 +613,29 @@ function NewOrderContainer() {
   // colour in words, total or by person, sizing, options). The row "Add a product" drew is saved by its first input (a new custom line).
   const rowOf = (rowId: string) => (recordRef.current ? productRowsOf(recordRef.current.request, locale).find((row) => row.id === rowId) : undefined)
 
-  const writeRow = async (rowId: string | null, fields: CustomLineFields, onError?: (kind: string | null) => void): Promise<DraftRecord | null> => {
+  /**
+   * Session 2 PR 2 — THE grid's door to the server: many rows in one write (`PUT …/rows`), an answer per row; the first one makes the
+   * draft. null: the call itself failed (the banner says why).
+   */
+  const saveRows: SaveGridRows = async (rows, lineLayout) => {
     if (writeHeld({ preview, offline, busy: false })) return null
-    if (rowId === null) {
-      const current = await ensureDraft().catch((error: unknown) => {
-        refused(error)
-        return null
-      })
-      if (!current) return null
-      const kind = fields.sizing === 'MADE_TO_MEASURE' ? 'MADE_TO_MEASURE' : 'DESCRIBED'
-      // owr-s2-12 (walk 106; prototype composeWin `qn`: a line is at least one piece): a new line in the customer's words starts at 1 piece.
-      const startsAt = kind === 'DESCRIBED' && fields.quantity === undefined && fields.sizes === undefined && fields.byPerson !== true ? { quantity: 1 } : {}
-      const next = await write(`row:new:${JSON.stringify(fields)}`, (version, key) => port.addCustomLine(current.request.id, { version, line: { kind, ...startsAt, ...fields } }, key), onError)
-      if (next) setPending(false)
-      return next
-    }
+    const current = await ensureDraft().catch((error: unknown) => {
+      refused(error)
+      return null
+    })
+    if (!current) return null
+    let verdicts: RowVerdict[] | null = null
+    const next = await write(`rows:${JSON.stringify({ rows, lineLayout })}`, async (version, key) => {
+      const { rows: answered, ...after } = await port.saveRows(current.request.id, { version, rows: [...rows], ...(lineLayout !== undefined ? { lineLayout } : {}) }, key)
+      verdicts = answered
+      return after
+    })
+    return next ? verdicts : null
+  }
+
+  /** A line by person's window writes its line (its total, its people or none). */
+  const writeRow = async (rowId: string, fields: CustomLineFields, onError?: (kind: string | null) => void): Promise<DraftRecord | null> => {
+    if (writeHeld({ preview, offline, busy: false })) return null
     const current = recordRef.current
     const row = rowOf(rowId)
     if (!current || !row) return null
@@ -676,25 +686,6 @@ function NewOrderContainer() {
     else setPiecesWin((now) => (now ? { ...now, busy: false, failed: failed ?? t('refusal.other') } : now))
   }
 
-  /** A row's options: a pick, a removal or a new option, written at once (names only; [] = none). */
-  const writeChoices = async (rowId: string, choices: DraftChoice[]) => {
-    setOptionsWin((now) => (now ? { ...now, busy: true, failed: null } : now))
-    let failed: string | null = null
-    const next = await writeRow(rowId, { choices }, (kind) => {
-      failed = t(refusalOf(kind))
-      if (kind === 'conflict') setStale(true)
-    })
-    setOptionsWin((now) => (now ? { ...now, busy: false, failed: next ? null : (failed ?? t('refusal.other')) } : now))
-    return next !== null
-  }
-
-  const addOption = async () => {
-    const win = optionsWin
-    const row = win ? rowOf(win.rowId) : undefined
-    if (!win || !row || optionHeld(row.choices, win.topic, win.typed)) return
-    if (await writeChoices(row.id, [...row.choices, { topic: win.topic.trim(), options: choicesTyped(win.typed), picked: null }])) setOptionsWin((now) => (now ? { ...now, topic: '', typed: '' } : now))
-  }
-
   const openPerson = (lineId: string, personId: string | null = null) => {
     const line = recordRef.current ? customLinesOf(recordRef.current.request).find((entry) => entry.id === lineId) : undefined
     if (!line) return
@@ -737,47 +728,6 @@ function NewOrderContainer() {
     if (id) void write(`removePerson:${personId}`, (version, key) => port.removePerson(id, lineId, personId, version, key))
   }
 
-  /** "Your price" of a line, saved on leaving its cell (catalogue or custom line) — only a price holder's, only what changed. */
-  const saveOwnPrice = useCallback(
-    async (lineId: string): Promise<boolean> => {
-      const current = recordRef.current
-      const typed = ownPricesRef.current[lineId]
-      if (!current || typed === undefined) return true
-      const wanted = ownPriceWriteOf(current, lineId, typed)
-      if (wanted && 'problem' in wanted) {
-        setOwnPriceProblems((now) => ({ ...now, [lineId]: wanted.problem }))
-        return false
-      }
-      setOwnPriceProblems(({ [lineId]: _drop, ...rest }) => rest)
-      if (wanted === null) {
-        setOwnPrices(({ [lineId]: _drop, ...rest }) => rest)
-        return true
-      }
-      if (writeHeld({ preview, offline, busy: false })) return false
-      setSave({ kind: 'saving' })
-      return enqueue(async () => {
-        const version = recordRef.current!.request.version
-        try {
-          const key = keyFor('ownPrice', { lineId, version, value: wanted.value })
-          const body = { version, brandUnitPrice: wanted.value }
-          const next = wanted.lineKind === 'CATALOGUE' ? await changeLine(api, current.request.id, lineId, body, key) : await changeCustomLine(api, current.request.id, lineId, body, key)
-          apply(next)
-          // What was typed since this save started stays typed.
-          setOwnPrices(({ [lineId]: now, ...rest }) => (now !== undefined && now !== typed ? { ...rest, [lineId]: now } : rest))
-          setSave({ kind: 'saved', at: next.request.updatedAt })
-          return true
-        } catch (error) {
-          setSave({ kind: 'failed', reason: t(refusalOf(kindOf(error))) })
-          refused(error)
-          return false
-        }
-      })
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [api, apply, refused, preview, offline, t],
-  )
-  const saveOwnPriceRef = useRef(saveOwnPrice)
-  saveOwnPriceRef.current = saveOwnPrice
   // ---- end F-CP-154
 
   // ── the picker ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -957,9 +907,22 @@ function NewOrderContainer() {
     }
   }
 
+  // Session 2 PR 2 (the lead's points 1 and 2): a press of Send always counts. It waits for the cells still being saved; a cell that was
+  // refused is said first ("2 cells are not saved: line 3 Size …": Send without them, or Go back).
   const send = async () => {
+    if (sendingNow.current) return
+    sendingNow.current = true
+    setSending(true)
+    try {
+      if (await linesDoor.settled('send')) await sendNow()
+    } finally {
+      sendingNow.current = false
+      setSending(false)
+    }
+  }
+  const sendNow = async () => {
+    await making.current?.catch(() => undefined)
     const current = recordRef.current
-    if (busy) return
     if (!current) {
       // owr-s2-17 (look S2-5; P/app.js:245): Send is pressable before anything is typed — a press says "Type a subject first. One word is
       // enough." and puts the cursor in the Subject; nothing is made or sent.
@@ -1059,9 +1022,7 @@ function NewOrderContainer() {
       sheet.state === 'read' ||
       (address !== null && addressTyped(address.draft)) ||
       uploads.some((row) => row.state === 'uploading') || // F-CP-151: never leave half way through an upload
-      Object.keys(ownPrices).length > 0 || // F-CP-154: "Your price" typed, not saved yet
-      piecesWin?.typed === true || // od-w1.2: a row's Pieces or Options window typed, not saved yet
-      (optionsWin !== null && (optionsWin.topic.trim() !== '' || optionsWin.typed.trim() !== '')) ||
+      piecesWin?.typed === true || // od-w1.2: a line's Pieces window typed, not saved yet
       personDialog?.typed === true)
   const recheck = useCallback(() => {
     const current = recordRef.current
@@ -1167,7 +1128,7 @@ function NewOrderContainer() {
   // ── the band ────────────────────────────────────────────────────────────────────────────────────────────────────────
   // F-CP-150: held, never hidden; Discard… held for a colleague who neither orders nor started the draft. owr-s2-6 (P6): a Designer's
   // Send is NOT held — its press says the names of who may order (`noSendOf`, the window's line).
-  const sendHeldNow = record ? draftSendHeld(record.request, { preview, offline, busy: busy || saving.length > 0 }) : ({ key: 'held.busy' } as { key: string; count?: number })
+  const sendHeldNow = record ? draftSendHeld(record.request, { preview, offline, busy: false }) : ({ key: 'held.busy' } as { key: string; count?: number })
   const sendWords = sendHeldNow ? t(sendHeldNow.key, sendHeldNow.count !== undefined ? { count: sendHeldNow.count } : undefined) : null
   const discardKey = record ? draftDiscardHeld(record.request, { preview, offline, busy: false }) : held
   const discardWords = discardKey ? t(discardKey) : null
@@ -1179,8 +1140,6 @@ function NewOrderContainer() {
   const addAddressHeld = !can('portal.addresses.manage') ? (admins.length > 0 ? t('head.addAddressAdmin', { names: admins.join(', ') }) : t('head.addAddressAdminNone')) : heldWords
 
   const piecesRow = piecesWin ? rowOf(piecesWin.rowId) : undefined
-  const optionsRow = optionsWin ? rowOf(optionsWin.rowId) : undefined
-  const filesRow = rowFilesId ? rowOf(rowFilesId) : undefined
   const piecesLine = piecesRow && record ? (customLinesOf(record.request).find((line) => line.id === piecesRow.id && line.byPerson) ?? null) : null
   const draftName = record ? draftMailName(record.request, dw.t) : ''
   const fileCap = record ? filesAddHeld(record.request, { preview: false, offline: false, busy: false }) : null
@@ -1190,26 +1149,16 @@ function NewOrderContainer() {
   const kinds: NewDesignKind[] = (request?.madeToMeasure?.garmentTypes ?? []).map((type) => ({ code: type.code, words: type.words[locale] }))
   const lineRows = request ? lineRowsOfDraft(request, { styles: styles ?? [], kinds }) : []
   const isDraft = !request || request.status === 'DRAFT'
-  const prices: LinePrices | null =
-    record?.seesPrices && request
-      ? {
-          currency: request.currency,
-          edit: isDraft && held === null,
-          byLine: Object.fromEntries([
-            ...request.lines.map((line) => [line.id, { list: line.priceNow ?? null, own: ownPrices[line.id] ?? line.brandUnitPrice ?? null }] as const),
-            ...customLinesOf(request).map((line) => [line.id, { list: null, own: ownPrices[line.id] ?? line.brandUnitPrice ?? null }] as const),
-          ]),
-        }
-      : null
-  const sum = prices
-    ? lineRows.reduce<number | null>((total, row) => {
-        const price = prices.byLine[row.id]
-        const each = Number(price?.own ?? price?.list ?? Number.NaN)
-        return Number.isFinite(each) && row.pieces.count ? (total ?? 0) + each * row.pieces.count : total
-      }, null)
+  // MONEY WALL: the draft's own answer says whether this reader sees prices; before the first save there is no draft, and the session says
+  // the same right (the price grain, `money.price`: what the server's answer is made of): the price columns stand from the start (design 1).
+  const seesPrices = record ? record.seesPrices : can('money.price')
+  const prices: LinePrices | null = seesPrices
+    ? {
+        currency: request?.currency ?? currency,
+        edit: isDraft && held === null,
+        byLine: Object.fromEntries((request ? [...request.lines, ...customLinesOf(request)] : []).map((line) => [line.id, { list: line.priceNow ?? null, own: line.brandUnitPrice ?? null }] as const)),
+      }
     : null
-  // owr-s2-12 (walk 106): the lines with no price yet (neither your price nor an agreed one) — "(1 line with no price yet)".
-  const noPrice = prices ? lineRows.filter((row) => !Number.isFinite(Number(prices.byLine[row.id]?.own ?? prices.byLine[row.id]?.list ?? Number.NaN))).length : 0
   const od = request ? productRowsOf(request, locale) : []
   const ownFiles = request ? draftFilesOf(request) : null
   // owr-s2-12 (walk 107): the window's Still open — one row per FIELD; a new design with no mockup yet says so.
@@ -1220,7 +1169,6 @@ function NewOrderContainer() {
     : header.requestedDate
       ? []
       : [{ id: 'date', label: dw.t('still.date'), what: null, rowId: null }]
-  const refusals = { ...Object.fromEntries(Object.entries(ownPriceProblems).map(([lineId, key]) => [lineId, t(key)])), ...lineRefusals }
   const usedIds = ownColumnsOfRecord(request?.ownColumns).map((column) => column.id)
   const windowPhase: DraftWindowModel['phase'] =
     phase === 'sent' ? 'sent' : phase === 'closed' ? 'closed' : draftId && load === 'missing' ? 'missing' : draftId && load === 'error' ? 'failed' : draftId && load === 'loading' ? 'loading' : 'draft'
@@ -1256,21 +1204,6 @@ function NewOrderContainer() {
         .map((file) => ({ fileId: file.id, name: file.originalName ?? '—', kind: pictureKindOf({ type: file.contentType, name: file.originalName ?? '' }), small: null }))
     : []
 
-  /** owb-po3.2: a line's own value, saved at once with its own version (it changes no price and no promise; the draft's version stays). */
-  const saveOwnValue = (lineId: string, columnId: string, value: OwnValue['value'], version: number | null) => {
-    if (writeHeld({ preview, offline, busy: false })) return
-    void enqueue(async () => {
-      try {
-        const saved = await ownPort.putValue({ line: { kind: 'REQUEST_LINE', id: lineId }, columnId, value, ...(version !== null ? { version } : {}) }, keyFor('own', { lineId, columnId, value, version }))
-        const now = recordRef.current
-        if (!now) return
-        const own = now.request.ownColumns ?? { used: [], values: {} }
-        apply({ ...now, request: { ...now.request, ownColumns: { ...own, values: { ...own.values, [lineId]: { ...(own.values[lineId] ?? {}), [columnId]: saved } } } } })
-      } catch (error) {
-        refused(error)
-      }
-    })
-  }
   /** owb-po3.3: the columns this draft uses (≤ 8, in order); a column going off with values clears them only on `dropValues`. */
   const useColumns = async (ids: string[], dropValues: boolean) => {
     const current = await ensureDraft().catch((error: unknown) => {
@@ -1303,9 +1236,11 @@ function NewOrderContainer() {
   }
   // owr-portal-fa (H1; prototype app.js:148 draftSend → the page under the window is Orders with `UI.sentNote`): after Send, Close (the X,
   // Esc, the backdrop) lands on Orders with the green line of this order ("Sent: Your order 7 · …", Take it back); before, as it was.
-  const close = () => {
+  const close = async () => {
     const after = sent ? `${frame.prefix}/orders?${SENT_TERM}=${encodeURIComponent(sent.requestId)}` : `${frame.prefix}/orders`
-    void flush().finally(() => router.push(after))
+    if (!(await linesDoor.settled('close'))) return // Session 2 PR 2: cells not saved are said before they are left
+    await flush().catch(() => undefined)
+    router.push(after)
   }
   // The windows' and panels' actions (as the page form gave them; the window stacks the windows over itself).
   const piecesActions = {
@@ -1327,20 +1262,6 @@ function NewOrderContainer() {
       onRemovePerson: removePersonRow,
       onFiles: (part: DraftFilePart, list: File[], lineId?: string | null) => void addFiles(part, list, lineId ?? null),
     },
-  }
-  const optionsActions = {
-    onPick: (topic: string, picked: string | null) => {
-      const row = optionsRow
-      if (row) void writeChoices(row.id, row.choices.map((choice) => (choice.topic === topic ? { ...choice, picked } : choice)))
-    },
-    onRemove: (topic: string) => {
-      const row = optionsRow
-      if (row) void writeChoices(row.id, row.choices.filter((choice) => choice.topic !== topic))
-    },
-    onTopic: (text: string) => setOptionsWin((now) => (now ? { ...now, topic: text } : now)),
-    onTyped: (text: string) => setOptionsWin((now) => (now ? { ...now, typed: text } : now)),
-    onAdd: () => void addOption(),
-    onClose: () => setOptionsWin(null),
   }
   const reorderActions = {
     onSearch: (q: string) => readPastOrders(q),
@@ -1403,7 +1324,8 @@ function NewOrderContainer() {
     open: true,
     phase: windowPhase,
     title: title ?? dw.t('window.newOrder'),
-    to: frame.me.company.name, // owb-po-lm2: the prototype's "To: Seed Factory A · Sales" chip
+    to: frame.me.company.name,
+    saveFailed: save.kind === 'failed' ? (save.reason ?? t('refusal.other')) : null,
     saved: save.kind === 'saving' ? dw.t('window.saving') : save.kind === 'failed' ? (save.reason ?? t('refusal.other')) : request ? draftSavedWords(request, dw.t, { time: words.time, day: words.day, today }) : dw.t('save.notYet'), // owb-po-lm2e: no "by …"
     savedDone: save.kind !== 'saving' && save.kind !== 'failed' && request !== null, // owb-po-lm2d: the head's ✓
     // owr-portal-fa (L11; prototype portal.js:92): each one's line "08:12 · Dario · 1 line".
@@ -1414,7 +1336,7 @@ function NewOrderContainer() {
     // owr-s2-12 P4: the order this draft remakes (by the customer's own number), and whether its lines are here already.
     remake: request?.remakeOf ? { order: request.remakeOf.yourNumber.words[locale === 'it' ? 'it' : 'en'], linked: lineRows.length > 0, id: request.remakeOf.id, subject: remakeSubject?.id === request.remakeOf.id ? remakeSubject.subject : null } : null, // owr-portal-fa (L3)
     header,
-    headerErrors,
+    headerErrors: headerProblem('requestedDate', header, today) ? { ...headerErrors, requestedDate: 'head.problem.datePast' } : headerErrors, // a day that passed since it was typed holds Send: its field says it
     shipTo: shipToOptions(record?.addresses ?? [], header.shipToAddressId || null),
     // owr-s2-7 step 1 (R5 P3): the book open here → "For your customer" in Ship to's place; else Ship to as before.
     forCustomer: draftBook.model.state === 'ready' ? { value: draftBook.model.value, choices: draftBook.model.choices, held: heldWords ?? (!draftBook.model.manage ? dw.t('window.forCustomerRead') : draftBook.model.busy ? dw.t('window.saving') : null), said: draftBook.model.said } : null,
@@ -1426,14 +1348,12 @@ function NewOrderContainer() {
       styles: styles ?? [],
       kinds,
       prices,
-      pending,
+      pending: false,
       removed: request?.removedLines ?? [],
       writeHeld: heldWords,
       saving,
       columnsDoor: true,
-      refusals,
       door: 'portal',
-      sum: sum !== null && request ? { words: words.price(sum.toFixed(2), request.currency) ?? sum.toFixed(2), noPrice } : null, // owr-s2-12 (walk 106)
     },
     files: {
       files: ownFiles ? [...ownFiles.logos, ...ownFiles.references].filter((file) => file.lineId === null) : [],
@@ -1444,13 +1364,12 @@ function NewOrderContainer() {
       addHeld: heldWords ?? (fileCap ? dw.t(fileCap) : null),
       removeHeld: heldWords,
       draftName,
-      dropKey: 'mail.drop',
-      accept: ACCEPT.REFERENCE,
       pictureId: request?.picture?.fileId ?? null, // owr-s2-11 (walk 108): "· the picture of the order" on its row
     },
-    side: { lines: lineRows.length, pieces: words.pieces(piecesOfRows(lineRows)), pieceCount: piecesOfRows(lineRows), sum: sum !== null && request ? words.price(sum.toFixed(2), request.currency) : null, stillOpen: windowEntries, openCount: windowEntries.length },
+    side: { lines: lineRows.length, draft: request !== null, stillOpen: windowEntries, openCount: windowEntries.length },
+    hold: request && sendHeldNow?.key === 'held.problems' ? sendHoldOf(request, od, { t: dw.t, price: (value) => priceText(value, request.currency, locale), locale }) : null,
     sendHeld: request ? sendWords : null, // owr-s2-17 (look S2-5): pressable before the first word (a press says what is needed)
-    busy,
+    busy: sending,
     deleteHeld: request ? discardWords : dw.t('window.sendFirst'),
     deleteAsk: discard !== null,
     writeHeld: heldWords,
@@ -1489,8 +1408,10 @@ function NewOrderContainer() {
         model={windowModel}
         slots={{ panels }}
         actions={{
-          onClose: close,
+          onClose: () => void close(),
           onSend: () => void send(),
+          onTakePrices: () => void write('takePrices', (version, key) => takeTodaysPrices(api, request!.id, version, key)),
+          onLeaveLines: () => linesDoor.settled('leave'),
           onHeader: (field, value) => {
             setHeader((now) => ({ ...now, [field]: value }))
             headerRef.current = { ...headerRef.current, [field]: value }
@@ -1505,7 +1426,7 @@ function NewOrderContainer() {
           ...(addAddressHeld === null ? { onAddAddress: () => setAddress({ draft: EMPTY_ADDRESS, showProblems: false, busy: false, failed: null, refused: {} }) } : {}),
           onForCustomer: draftBook.onPick, // owr-s2-7 step 1
           onPicture: () => setPictureOpen(true),
-          onOpenDraft: (id) => router.push(newOrderHref(frame.prefix, { draft: id })),
+          onOpenDraft: (id) => void linesDoor.settled('leave').then((go) => (go ? router.push(newOrderHref(frame.prefix, { draft: id })) : undefined)),
           onDeleteDraft: (id) => {
             const row = drafts.value.find((entry) => entry.id === id)
             if (!row || writeHeld({ preview, offline, busy: false })) return
@@ -1534,14 +1455,6 @@ function NewOrderContainer() {
             const id = recordRef.current?.request.id
             if (id) void write(`logo:${file.id}:${on}`, (version, key) => port.markFile(id, file.id, { version, part: on ? 'LOGO' : 'REFERENCE' }, key))
           },
-          onStillOpen: ({ id, rowId, field }) => {
-            // owb-po-lm2d: "A subject — one word is enough" takes you to the Subject itself. owr-s2-12 (walk 107): a row's FIELD gets the
-            // cursor (the cell's control), after the press is done (a frame later: nothing takes the focus back).
-            const element = document.getElementById(id === 'subject' ? 'od-subject' : rowId ? `line-${rowId}` : 'od-date')
-            const target = element instanceof HTMLInputElement ? element : (field ? element?.querySelector<HTMLElement>(`[data-field="${field}"] :is(input, select, button)`) : null) ?? element?.querySelector<HTMLElement>('input, select, button')
-            element?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-            window.requestAnimationFrame(() => target?.focus({ preventScroll: true }))
-          },
           onBanner: (run) => {
             if (run === 'reload') return void read()
             if (run === 'undo') return void undo()
@@ -1553,39 +1466,36 @@ function NewOrderContainer() {
             if (href) router.push(href)
           },
           onNewOrder: () => router.push(newOrderHref(frame.prefix)),
+          // Session 2 PR 2: the lines on THE grid — every typed cell and every paste through this page's one-row write (the seam);
+          // New… makes the customer's own design (only they and the factory see it) and puts it on the row.
+          grid: {
+            request: record?.request ?? null,
+            saveRows,
+            addresses: shipToOptions(record?.addresses ?? [], null),
+            customer: null,
+            onDoor: linesDoor.onDoor,
+            saved: request ? savedWhenOf(request, dw.t, { time: words.time, day: words.day, today }) : null,
+            files: {
+              onAdd: (rowId, sheets, list) => void addFiles(sheets ? 'SHEET' : 'REFERENCE', list, rowId),
+              onRemove: removeFile,
+              uploads,
+              // D14: while uploads from outside are closed, the e-mail way naming the draft (the mail's own words).
+              addHeld: heldWords ?? (record && !uploadsOpenOf(record.request) ? dw.t('draftPage.files.closed', { draft: draftName }) : fileCap ? dw.t(fileCap) : null),
+            },
+            newProduct: {
+              kinds: () => fetchDesignKinds(api).then((kinds) => kinds.map((kind) => ({ id: kind.id, words: kind.nameI18n?.[locale] ?? kind.name }))),
+              make: async ({ name, kindId, picture }) => {
+                // The picture goes up as a file of this draft first; the factory copies it onto the new design.
+                const pictureFileId = picture ? (await uploadPicture(picture)).fileId : undefined
+                const made = await askNewDesign(api, { name, productTypeId: kindId, ...(pictureFileId ? { pictureFileId } : {}) }, newIdempotencyKey())
+                setStyles((now) => [...(now ?? []), { id: made.styleId, code: made.code, name, ownLabel: true, colours: [] }])
+                if (made.pictureWords) setNotice({ lines: [made.pictureWords[locale]], undo: null })
+                return made.styleId
+              },
+            },
+          },
           lines: {
-            onModel: (rowId, choice) => void writeRow(rowId, modelFields(choice)),
-            onMaterial: (rowId, value) => {
-              const row = lineRows.find((entry) => entry.id === rowId)
-              if (!row) return
-              if (row.material.how === 'COLOURWAY') {
-                if (value !== '') void writeRow(rowId, { colourwayId: value })
-                return
-              }
-              const choices = rowOf(rowId)?.choices ?? []
-              void writeRow(rowId, { choices: choices.map((choice) => (choice.topic === row.material.topic ? { ...choice, picked: value === '' ? null : value } : choice)) })
-            },
-            onAddMaterial: (rowId) => setOptionsWin({ rowId, topic: dw.t('window.materialTopic'), typed: '', busy: false, failed: null }),
-            // owr-s2-12 (walk 106): a line with no Material picks one this order already names — its Material option, picked, in one write.
-            onMaterialNew: (rowId, choice) => {
-              const choices = rowOf(rowId)?.choices ?? []
-              void writeRow(rowId, { choices: [...choices.filter((entry) => entry.topic !== choice.topic), { topic: choice.topic, options: [...choice.options], picked: choice.picked }] })
-            },
             onSizes: openPieces,
-            onPieces: (rowId, count) => {
-              setLineRefusals(({ [rowId]: _drop, ...rest }) => rest)
-              void writeRow(rowId, { byPerson: false, quantity: count, sizes: [] })
-            },
-            onOwnValue: (rowId, columnId, value, version) => {
-              setLineRefusals(({ [rowId]: _drop, ...rest }) => rest)
-              saveOwnValue(rowId, columnId, value, version)
-            },
-            onPrice: (rowId, text) => {
-              setOwnPrices((now) => ({ ...now, [rowId]: text }))
-              ownPricesRef.current = { ...ownPricesRef.current, [rowId]: text }
-              setOwnPriceProblems(({ [rowId]: _drop, ...rest }) => rest)
-              void saveOwnPrice(rowId)
-            },
             ...(port.copyLine
               ? {
                   onCopy: (rowId: string) => {
@@ -1603,21 +1513,14 @@ function NewOrderContainer() {
                   },
                 }
               : {}),
-            onAdd: () => {
-              // A new line takes the model and the material of the line above; the first one asks "Choose the model…".
-              const fields = nextLineFields(lineRows[lineRows.length - 1])
-              if (fields) void writeRow(null, fields)
-              else setPending(true)
-            },
-            onDropPending: () => setPending(false),
             onColumns: () => {
               setOwnWin({ columns: null, busy: false, refused: null })
               void readColumns()
             },
-            onRefused: (rowId, refusal) => setLineRefusals((now) => ({ ...now, [rowId]: refusal })),
           },
         }}
       />
+      <NotSavedWindow ask={linesDoor.ask} />
       {/* The windows over the window (the DS stacks them): a row's sizes, its options, its files, a person, the catalogue, an address. */}
       {picker ? <StylePickerDialog model={{ ...picker, onDraft, prefix: frame.prefix, writeHeld: heldWords }} actions={pickerActions} /> : null}
       {address ? <NewAddressDialog model={{ ...address, problems: addressProblems(address.draft) }} actions={addressActions} /> : null}
@@ -1635,22 +1538,6 @@ function NewOrderContainer() {
             writeHeld: heldWords,
           }}
           actions={piecesActions}
-        />
-      ) : null}
-      {optionsWin && optionsRow ? (
-        <OptionsWindow
-          model={{ row: optionsRow, topic: optionsWin.topic, typed: optionsWin.typed, addHeld: optionHeld(optionsRow.choices, optionsWin.topic, optionsWin.typed), busy: optionsWin.busy, failed: optionsWin.failed, writeHeld: heldWords }}
-          actions={optionsActions}
-        />
-      ) : null}
-      {filesRow && record ? (
-        <RowFilesWindow
-          model={{
-            row: filesRow,
-            files: { files: filesRow.files, uploading: uploads.filter((row) => row.lineId === filesRow.id), open: uploadsOpenOf(record.request), addHeld: heldWords ?? (fileCap ? dw.t(fileCap) : null), removeHeld: heldWords, draftName, dropKey: 'mail.drop', accept: filesRow.sizing === 'MADE_TO_MEASURE' ? ACCEPT.SHEET : ACCEPT.REFERENCE },
-          }}
-          actions={{ onFiles: (list) => void addFiles(filesRow.sizing === 'MADE_TO_MEASURE' ? 'SHEET' : 'REFERENCE', list, filesRow.id), onRemove: removeFile }}
-          onClose={() => setRowFilesId(null)}
         />
       ) : null}
       {personModel ? <PersonDialog model={personModel} actions={personActions} /> : null}

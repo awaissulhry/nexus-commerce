@@ -14,7 +14,7 @@ import { mainPictures } from '../images/main-picture'
 import { smallAddresses, type PresignFile } from '../images/small-pictures'
 import { loadSpec, specViewOf } from '../measures/store'
 import { materialsOf, portalOwnDesignSheetOf, portalSheetOf, type SheetRead } from '../sheet/sheet'
-import { ownDesignsOf } from '../../sales/portal-ordering/browse' // owr-s4-f4b: the catalogue's own wall for the customer's own designs
+import { ownDesignsOf } from '../../sales/portal-ordering/own-designs' // owr-s4-f4b: the catalogue's own wall for the customer's own designs
 import type { CatalogueSizesView } from './contract'
 import { can } from '@nexus/factory-domain/core/permissions' // owr-s4-f4
 import { PORTAL_SALES_ORDERS_VIEW } from '@nexus/factory-domain/sales/portal-orders/permissions' // owr-s4-f4

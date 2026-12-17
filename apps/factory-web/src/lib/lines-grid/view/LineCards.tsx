@@ -1,0 +1,181 @@
+'use client'
+
+import { useState, type ReactElement, type ReactNode } from 'react'
+import { ChevronDown, MoreHorizontal } from 'lucide-react'
+import { Input } from '@nexus/ui/primitives'
+import { Card, Menu, type MenuItemDef } from '@nexus/ui/components'
+import { Modal } from '../../i18n/ds-parts'
+import { useT } from '../../i18n/provider'
+import { inputOfEdit, LINES_GRID_NS, type CellInput, type GridRow, type GridRowActions, type LinesGridColumn } from '../model'
+import { choicesOf } from '../choices'
+import { refusalOf, typedNumberOf, typedText, type GridCellContext } from './cells'
+import { ChipsCellEditor } from './ChipsCellEditor'
+import { ListCellEditor, type ListEditorWords } from './ListCellEditor'
+
+/** The ⋯ of a row, in the grid and on a phone's card: what the host offers on a line (an empty row has none). */
+export function rowMenuOf<R>(row: GridRow<R>, actions: GridRowActions<R> | undefined, t: (key: string) => string): MenuItemDef[] {
+  if (!row.line || !actions) return []
+  return [
+    ...(actions.onCopy ? [{ id: 'copy', label: t('row.copy'), onSelect: () => actions.onCopy?.(row) }] : []),
+    ...(actions.onTakeOut ? [{ id: 'takeOut', label: actions.takeOutWords?.(row) ?? t('row.takeOut'), onSelect: () => actions.onTakeOut?.(row) }] : []),
+    ...(actions.onHistory ? [{ id: 'history', label: t('row.history'), onSelect: () => actions.onHistory?.(row) }] : []),
+    ...(actions.onAskPrice ? [{ id: 'askPrice', label: t('row.askPrice'), onSelect: () => actions.onAskPrice?.(row) }] : []),
+  ]
+}
+
+/**
+ * Session 2 PR 2 (design 6) — the grid on a phone (< 640 px): ONE card per row — the product on top with its ⋯ (Status as a chip beside
+ * it), then the row's fields in pairs (Size and Pieces first), the files under them. A list opens as a bottom sheet with the same search
+ * and New… / Other; words and numbers are typed in place and written on leaving the field. Empty rows are cards too ("Choose or type…").
+ * A refused row says why under the field it is about; what was typed stays in it.
+ */
+export function LineCards<R>(props: {
+  readonly rows: readonly GridRow<R>[]
+  readonly columns: readonly LinesGridColumn<R>[]
+  readonly labels: Readonly<Record<string, string>>
+  readonly writes: boolean
+  readonly context: GridCellContext
+  readonly onInput: (row: GridRow<R>, columnId: string, input: CellInput) => void
+  readonly onNew: (row: GridRow<R>, column: LinesGridColumn<R>, typed: string) => void
+  readonly actions?: GridRowActions<R>
+  readonly wordsOfList: (column: LinesGridColumn<R>) => ListEditorWords
+  readonly title?: ReactNode
+  readonly count?: ReactNode
+  readonly barAside?: ReactNode
+  readonly toolbarRight?: ReactNode
+  readonly foot?: ReactNode
+}): ReactElement {
+  const t = useT(LINES_GRID_NS)
+  const [open, setOpen] = useState<{ readonly row: GridRow<R>; readonly column: LinesGridColumn<R> } | null>(null)
+  const head = props.columns.find((column) => column.band === 'what') ?? props.columns[0]
+  const chip = props.columns.find((column) => column.band === 'state')
+  const labelOf = (column: LinesGridColumn<R>) => props.labels[column.colId] ?? column.label
+  const joined = (column: LinesGridColumn<R>) => props.columns.filter((other) => other.cardJoins === column.colId)
+  const fields = props.columns
+    .map((column, index) => ({ column, at: column.cardAt ?? 100 + index }))
+    .filter(({ column }) => column !== head && column !== chip && !(column.cardJoins && props.columns.some((other) => other.colId === column.cardJoins)))
+    .sort((a, b) => a.at - b.at)
+    .map(({ column }) => column)
+  const may = (row: GridRow<R>, column: LinesGridColumn<R>) => props.writes && !!column.edit && (column.editable?.(row.line) ?? true)
+  const edit = open?.column.edit
+  const typedOf = (row: GridRow<R>) => props.context.unsaved.get(row.key)?.cells
+  const report = (raw: unknown) => {
+    if (!open || edit?.kind !== 'list') return
+    const input = inputOfEdit(raw, edit, choicesOf(edit, open.row.line, typedOf(open.row)))
+    if (input.kind === 'new') props.onNew(open.row, open.column, input.typed)
+    else props.onInput(open.row, open.column.colId, input)
+  }
+  return (
+    <div className="fw-lg-cards">
+      <div className="fw-lg-cardsbar">
+        <span className="fw-lg-bar">
+          {props.title ? <strong className="fw-lg-title">{props.title}</strong> : null}
+          {props.count ? <span className="fw-lg-count">{props.count}</span> : null}
+        </span>
+        {props.barAside}
+        <span className="fw-lg-cardsright">{props.toolbarRight}</span>
+      </div>
+      {props.rows.map((row, index) => {
+        const menu = rowMenuOf(row, props.actions, t)
+        const value = (column: LinesGridColumn<R>, placeholder: string) => (
+          <CardValue row={row} column={column} may={may(row, column)} label={labelOf(column)} placeholder={placeholder} typed={typedOf(row)?.[column.colId]} refusal={refusalOf(row, column.colId, props.context)} onPick={() => setOpen({ row, column })} onInput={props.onInput} />
+        )
+        return (
+          <Card key={row.key} padded className="fw-lg-card" data-row={row.key}>
+            <div className="fw-lg-cardhead" data-col={head?.colId}>
+              {head ? value(head, t('cell.choose')) : null}
+              {chip && row.line ? <span className="fw-lg-cardchip">{chip.renderer ? chip.renderer({ row, column: chip }) : chip.text(row.line)}</span> : null}
+              {menu.length > 0 ? <Menu label={<MoreHorizontal size={16} aria-hidden />} items={menu} align="right" touch triggerProps={{ 'aria-label': t('row.moreN', { n: index + 1 }) }} /> : null}
+            </div>
+            <dl className="fw-lg-cardfields">
+              {fields.map((column) => (
+                <div key={column.colId} data-col={column.colId} className={`fw-lg-cardfield${column.cardWide ? ' is-wide' : ''}`}>
+                  <dt>{[column, ...joined(column)].map(labelOf).join(' · ')}</dt>
+                  <dd>
+                    {value(column, '—')}
+                    {row.line ? joined(column).map((other) => <span key={other.colId}>{other.renderer ? other.renderer({ row, column: other }) : other.text(row.line)}</span>) : null}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </Card>
+        )
+      })}
+      {props.foot ? <p className="fw-lg-cardsfoot">{props.foot}</p> : null}
+      {open && edit?.kind === 'list' ? (
+        <Modal open onClose={() => setOpen(null)} title={t('cards.listTitle', { column: labelOf(open.column), n: props.rows.findIndex((row) => row.key === open.row.key) + 1 })} size="sm" sheet>
+          {edit.chips ? (
+            <ChipsCellEditor value={(open.column.editText ?? open.column.text)(open.row.line)} options={edit.options(open.row.line, typedOf(open.row))} more={edit.chips.more(open.row.line)} title={edit.chips.title(open.row.line, typedOf(open.row))} ownWords={edit.chips.ownWords} ownWordsHint={edit.chips.ownWordsHint} foot={edit.chips.foot} label={labelOf(open.column)} onValueChange={report} stopEditing={() => setOpen(null)} inSheet />
+          ) : (
+            <ListCellEditor options={edit.options(open.row.line, typedOf(open.row))} words={!!edit.words} offersNew={!!edit.onNew} labels={props.wordsOfList(open.column)} label={labelOf(open.column)} onValueChange={report} stopEditing={() => setOpen(null)} inSheet />
+          )}
+        </Modal>
+      ) : null}
+    </div>
+  )
+}
+
+/** One field of a card: a list opens the sheet; words and numbers are typed in place (written on leaving the field). */
+function CardValue<R>({ row, column, may, label, placeholder, typed, refusal, onPick, onInput }: { readonly row: GridRow<R>; readonly column: LinesGridColumn<R>; readonly may: boolean; readonly label: string; readonly placeholder: string; readonly typed: CellInput | undefined; readonly refusal: string | null; readonly onPick: () => void; readonly onInput: (row: GridRow<R>, columnId: string, input: CellInput) => void }): ReactElement {
+  const [editing, setEditing] = useState<string | null>(null)
+  const typedWords = typed ? typedText(typed) : null
+  const number = typedNumberOf(typed)
+  const text = typedWords === null ? column.text(row.line) : number !== null && column.typedNumber ? column.typedNumber(number) : typedWords
+  const start = typedWords ?? (column.editText ?? column.text)(row.line)
+  const sub = typed ? null : (column.sub?.(row.line) ?? null)
+  const own = typed ? typed.kind === 'words' && column.edit?.kind === 'list' : (column.ownWords?.(row.line) ?? false)
+  const reason = refusal ? (
+    <span className="fw-lg-cardreason" role="alert">
+      {refusal}
+    </span>
+  ) : null
+  const body =
+    column.renderer && row.line && !typed && !(column.alwaysShown && text === '') ? (
+      column.renderer({ row, column })
+    ) : (
+      <span className={`fw-lg-cellwords${own ? ' is-own' : ''}`}>
+        <span className={text ? 'fw-lg-celltext' : 'fw-lg-quiet'}>{text || (row.line && column.nothing) || (row.line && !may ? '—' : placeholder)}</span>
+        {sub ? <small className="fw-lg-cellsub">{sub}</small> : null}
+      </span>
+    )
+  const className = `fw-lg-cardpick${refusal ? ' is-refused' : ''}`
+  if (may && column.edit?.kind === 'list') {
+    return (
+      <>
+        <button type="button" className={className} onClick={onPick} aria-label={text ? `${label}: ${text}` : label}>
+          {body}
+          <ChevronDown size={14} aria-hidden />
+        </button>
+        {reason}
+      </>
+    )
+  }
+  if (may && column.edit) {
+    const edit = column.edit
+    const leave = () => {
+      if (editing !== null && editing !== start) {
+        const input = inputOfEdit(editing, edit, [])
+        if (input.kind !== 'new') onInput(row, column.colId, input)
+      }
+      setEditing(null)
+    }
+    return (
+      <>
+        {editing === null ? (
+          <button type="button" className={className} onClick={() => setEditing(start)} aria-label={text ? `${label}: ${text}` : label}>
+            {body}
+          </button>
+        ) : (
+          <Input size="sm" autoFocus {...(column.money ? { className: 'fw-money-input' } : {})} aria-label={label} inputMode={edit.kind === 'number' ? 'decimal' : undefined} value={editing} onChange={(event) => setEditing(event.target.value)} onBlur={leave} onKeyDown={(event) => (event.key === 'Enter' ? leave() : event.key === 'Escape' ? setEditing(null) : undefined)} />
+        )}
+        {reason}
+      </>
+    )
+  }
+  return (
+    <>
+      {body}
+      {reason}
+    </>
+  )
+}

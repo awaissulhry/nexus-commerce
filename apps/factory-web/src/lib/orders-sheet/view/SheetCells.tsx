@@ -22,9 +22,11 @@ import { DeptDots } from './DeptDots'
 import { PairPicture } from './PairPicture' // owr-s2-40 (D3 a): the front + back pair
 import { sheetIconOf } from '../icons'
 import type { OrdersSheetLine, OrdersSheetOrder, SheetChip, SheetColumnId, SheetKind, SheetOwnValue } from '../model'
-import { addLineOf, askOf, detailsOf, factsOrderOf, mainActOf, materialsOf, orderOwnOf, ownWordsOf, pieceShowsWhere, sideActOf, SHEET_NS, stepOfferedOf, targetOf, workNowOf, type SheetRow } from '../rows'
+import { addLineOf, askOf, detailsOf, factsOrderOf, mainActOf, orderOwnOf, productsOf, ownWordsOf, pieceShowsWhere, sideActOf, SHEET_NS, stepOfferedOf, targetOf, workNowOf, type SheetRow } from '../rows'
 import { lineTargetOf } from '../rows' // owr-s5-f1011 (rows 39, 41): a line's own doors
 import { ACCEPT } from '../../order-draft/view/files' // owr-s5-f1011 (row 39): what a size file may be (the draft page's own list)
+import { ProductCell, ProductsSummaryCell } from '../../product-cell/view/ProductCell' // session 2 PR 2 (N13): the ONE product cell
+import { productFaceOf } from '../../product-cell/model'
 
 /** What every cell of the sheet reads (AG's grid context, set again when it changes). */
 export interface SheetContext {
@@ -503,11 +505,11 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
       case 'news':
         return <ChipRow chips={order.chips} onOpen={ctx.onOpen} t={t} />
       case 'material': {
-        const materials = materialsOf(order)
-        if (materials.length === 0) return <span className="fw-osh-muted">—</span>
-        // owr-s5-words (look-sheet): the order row's summary says P's "Not decided" (prototype sheet.js:82); the piece cell and the select keep
-        // "Not decided yet" (sheet.js:98, :117).
-        return <span className="fw-osh-muted fw-osh-ell">{materials.map((material) => material ?? t('part.notDecidedOrder')).join(' · ')}</span>
+        // Session 2 PR 2 (N13; design 5 "Orders sheet — the product cell"): the order row names its products, "Race suit No. 27 +2 more"
+        // with the first pictures (was its materials, "Not decided · Cowhide leather").
+        const products = productsOf(order)
+        if (products.names.length === 0) return <span className="fw-osh-muted">—</span>
+        return <ProductsSummaryCell names={products.names} pictures={products.pictures} />
       }
       case 'sizes':
         return <span className="fw-osh-muted">—</span>
@@ -535,16 +537,21 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
       )
     }
     case 'material':
+      // Session 2 PR 2 (N13): the line's product — picture + name + kind — with its leather under it ("Race suit · Kangaroo"); the leather
+      // select still opens here (a draft's line), and a line with none says "Not decided yet".
       return (
         <span className="fw-osh-cellrow">
-          {line.material ? (
-            <span className="fw-osh-ell">{line.material}</span>
-          ) : (
-            <span className="fw-osh-open">
-              <Hourglass size={12} aria-hidden />
-              {t('part.notDecided')}
-            </span>
-          )}
+          <ProductCell
+            face={productFaceOf({ product: line.product ? { name: line.product.name, code: line.product.code, type: line.product.productType ?? null, picture: line.pair?.front ?? line.picture?.url ?? null } : null, words: line.text, picture: line.pair?.front ?? line.picture?.url ?? null })}
+            whose={false}
+            detail={
+              line.material ? (
+                line.material
+              ) : (
+                <span className="fw-osh-open">{t('part.notDecided')}</span>
+              )
+            }
+          />
           {askMark}
         </span>
       )
