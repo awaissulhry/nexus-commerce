@@ -150,10 +150,12 @@ describe('owb-po-lm4 — Files: the answer, Waiting for files, Files with its do
     expect(renamed.groups.map((group) => group.words.en)).toEqual(['own ORDER', 'd'])
   })
 
-  it('the tab in the design\'s order with its doors; the customer\'s own group words', () => {
+  it('the tab in the design\'s order with its doors; one list (no group words, s3-files)', () => {
     const en = draw('files')
     expect(en).toContain('1 late · 3 files. 2 files still wait.')
-    for (const words of ['Waiting for files', 'Upload a document for your order 11: sizes of line 2', 'Uploads it: you', '2 days late', 'asked by the factory', 'Not here yet', 'Files', 'The picture of the order…', 'Download all', 'Add a file…', 'Your order', 'Lines & mockups']) expect(en, words).toContain(words)
+    for (const words of ['Waiting for files', 'Upload a document for your order 11: sizes of line 2', 'Uploads it: you', '2 days late', 'asked by the factory', 'Not here yet', 'Files', 'The picture of the order…', 'Download all', 'Add a file…', 'Your order']) expect(en, words).toContain(words)
+    // s3-files (owner round 12-17, N31; pin moved on purpose): ONE list of tiles — no group heads ("Lines & mockups") any more.
+    expect(en).not.toContain('Lines & mockups')
     // owr-s2-12 P10 (moved on purpose — was "not built on the server: not drawn"): the door waits for the read's `may.ask` (this case
     // has none); owr-s2-12's own test draws it with `may.ask` (neworder-owr12.vitest).
     expect(en).not.toContain('Ask the factory for a file')

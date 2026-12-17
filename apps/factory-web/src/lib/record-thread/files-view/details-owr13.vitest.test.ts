@@ -140,7 +140,10 @@ describe('owr-s2-13 step 2 — the same commands as before; one path per job', (
     const windows = source('./view/FileActWindows.tsx')
     for (const gone of ['NewVersionDialog', 'PricedDialog']) expect(windows, gone).not.toContain(gone)
     const container = source('../../../areas/_shared/record-thread/use-order-files.ts')
-    expect(container).toContain("if (act === 'details' || act === 'rename') return fileActs.openAct(act, [fileId])")
-    expect(source('./view/FilesView.tsx')).toContain('cardMenuOf(acts).map(')
+    // s3-files (N31, pin moved): the order's "Versions and details…" opens the versions-only window (no "who can see", no prices choice);
+    // Rename… keeps its window; the tile's ⋯ is tileMenuOf (tiles.ts), no more cardMenuOf on screen.
+    expect(container).toContain("if (act === 'details') return fileActs.actActions.onActChange({ kind: 'details', fileId, name: '', reason: '', only: 'versions' })")
+    expect(container).toContain("if (act === 'rename') return fileActs.openAct(act, [fileId])")
+    expect(source('./view/FilesView.tsx')).toContain('tileMenuOf(file, {')
   })
 })

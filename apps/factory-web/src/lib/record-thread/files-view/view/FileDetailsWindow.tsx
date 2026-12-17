@@ -154,6 +154,8 @@ export function FileDetailsWindow({ window, file, state, details, group, party, 
           </div>
         ) : null}
 
+        {/* s3-files (N31): "Replace…" / "Versions…" open this window on its versions and new version only — no who can see, prices or delete. */}
+        {window.only === 'versions' ? null : (
         <div className="fw-of-add-f">
           <span className="nds-field-lbl" id={whoId}>
             {t('add.who')}
@@ -182,8 +184,9 @@ export function FileDetailsWindow({ window, file, state, details, group, party, 
           </div>
           {!details.who ? <p className="fw-of-add-quiet">{t('details.ownerOnly')}</p> : floorChoice?.held && !floor ? <p className="fw-of-add-quiet">{floorChoice.held === 'priced' ? p('priced.floor') : t(`details.floor.${floorChoice.held}`)}</p> : floor && !floorChoice ? <p className="fw-of-add-quiet">{t('acts.who.floor')}</p> : null}
         </div>
+        )}
 
-        {seesPrices && details.priced ? (
+        {seesPrices && details.priced && window.only !== 'versions' ? (
           <div className="fw-of-add-f">
             <span className="nds-field-lbl" id={pricesId}>
               {t('add.prices')}
@@ -199,7 +202,7 @@ export function FileDetailsWindow({ window, file, state, details, group, party, 
           </div>
         ) : null}
 
-        {details.remove ? (
+        {details.remove && window.only !== 'versions' ? (
           <div className="fw-of-det-hold">
             <Field label={t('details.deleteWhy')}>
               {/* owr-s2-39a step 3: without "A new version" (no right), "Delete this file: why?" is the first field (P/files.js `fwhy`). */}

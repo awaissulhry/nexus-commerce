@@ -24,7 +24,7 @@ export const evidenceSchema = z.object({
   category: z.string().nullable(),
   contentType: z.string(),
   sizeBytes: z.number(),
-  status: z.enum(['PENDING_UPLOAD', 'AVAILABLE', 'QUARANTINED', 'DELETED', 'MISSING']),
+  status: z.enum(['PENDING_UPLOAD', 'AVAILABLE', 'QUARANTINED', 'DELETED', 'MISSING', /* s3-files (N11) */ 'REMOVED']),
   expiresOn: z.string().nullable(),
   recordType: z.string().nullable(),
   recordId: z.string().nullable(),

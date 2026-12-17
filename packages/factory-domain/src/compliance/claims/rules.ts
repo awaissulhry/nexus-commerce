@@ -111,7 +111,7 @@ export function validityOf(until: BusinessDate | null, today: BusinessDate): Val
 /** An evidence file as a claim reads it: its state and the day it stops being valid (StoredFile.expiresOn). */
 export interface EvidenceFact {
   readonly id: string
-  readonly status: 'PENDING_UPLOAD' | 'AVAILABLE' | 'QUARANTINED' | 'DELETED' | 'MISSING'
+  readonly status: 'PENDING_UPLOAD' | 'AVAILABLE' | 'QUARANTINED' | 'DELETED' | 'REMOVED' /* s3-files */ | 'MISSING'
   readonly expiresOn: BusinessDate | null
 }
 

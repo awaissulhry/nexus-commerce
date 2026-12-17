@@ -14,6 +14,7 @@ import {
   FILE_KINDS,
   FILE_STATUSES,
   fileMachine,
+  REMOVED_DELETE_WORDS,
   isLegalKey,
   isStorageKey,
   KIND_RULES,
@@ -167,6 +168,22 @@ describe('retention (PLAN §2.8)', () => {
     expect(canTransition(fileMachine, 'AVAILABLE', 'PENDING_UPLOAD', free)).toMatchObject({ ok: false })
     expect(canTransition(fileMachine, 'QUARANTINED', 'AVAILABLE', free)).toMatchObject({ ok: false })
     expect(canTransition(fileMachine, 'PENDING_UPLOAD', 'QUARANTINED', free)).toMatchObject({ ok: true })
+  })
+
+  // s3-files (N11, sweep R1): remove ↔ put back; a removed file is deleted only by a system purge, under the same hold check.
+  it('a removed file comes back, and goes for good only by a system purge (never by a person\'s delete)', () => {
+    const free = { legalHold: false, retainUntil: null, now: NOW }
+    expect(canTransition(fileMachine, 'AVAILABLE', 'REMOVED', free)).toMatchObject({ ok: true })
+    expect(canTransition(fileMachine, 'REMOVED', 'AVAILABLE', free)).toMatchObject({ ok: true })
+    const refused = canTransition(fileMachine, 'REMOVED', 'DELETED', free)
+    expect(refused).toMatchObject({ ok: false, reason: 'guard' })
+    expect(refused.ok ? [] : refused.missing).toEqual([REMOVED_DELETE_WORDS])
+    expect(canTransition(fileMachine, 'REMOVED', 'DELETED', { ...free, purge: true })).toMatchObject({ ok: true })
+    expect(canTransition(fileMachine, 'REMOVED', 'DELETED', { ...free, legalHold: true, purge: true })).toMatchObject({ ok: false })
+    expect(canTransition(fileMachine, 'AVAILABLE', 'DELETED', free)).toMatchObject({ ok: true })
+    expect(canTransition(fileMachine, 'PENDING_UPLOAD', 'REMOVED', free)).toMatchObject({ ok: false, reason: 'not_allowed' })
+    expect(canTransition(fileMachine, 'QUARANTINED', 'REMOVED', free)).toMatchObject({ ok: false, reason: 'not_allowed' })
+    expect(canTransition(fileMachine, 'DELETED', 'REMOVED', free)).toMatchObject({ ok: false, reason: 'not_allowed' })
   })
 })
 

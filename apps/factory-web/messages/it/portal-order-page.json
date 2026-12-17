@@ -418,7 +418,9 @@
         "ORDER": "Il vostro ordine",
         "LINES": "Righe e mockup",
         "REQUESTS": "Richieste"
-      }
+      },
+      "addFiles": "Aggiungete file",
+      "adding": "Stiamo aggiungendo i file…"
     },
     "add": {
       "title": "Aggiungete un file",

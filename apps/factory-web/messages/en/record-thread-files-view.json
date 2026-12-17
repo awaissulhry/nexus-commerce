@@ -384,5 +384,70 @@
       "sheet": "A measurement sheet never goes to the floor.",
       "noSite": "The floor gets the order's files once its work orders are made, at one site."
     }
+  },
+  "tiles": {
+    "label": "Files",
+    "add": "Add files",
+    "downloadAll": "Download all",
+    "drop": "Drop files here, paste, or",
+    "dropPhone": "Drop or paste files, or",
+    "choose": "choose",
+    "dropLabel": "Add files: drop, paste or choose",
+    "open": "Open {name}",
+    "bodyData": "Body data",
+    "changedAfterPrint": "Changed after the print",
+    "more_one": "+ {count} more file",
+    "more_other": "+ {count} more files",
+    "bulkRemove": "Remove {count}",
+    "removedToast_one": "File removed",
+    "removedToast_other": "{count} files removed",
+    "undo": "Undo",
+    "putBack": "Put back",
+    "putBackOf": "Put back {name}",
+    "from": {
+      "factory": "from the factory",
+      "you": "from you",
+      "name": "from {name}",
+      "customer": "from the customer"
+    },
+    "menu": {
+      "rename": "Rename…",
+      "replace": "Replace…",
+      "versions": "Versions…",
+      "send": "Send to the customer",
+      "prices": "Has prices",
+      "chat": "Show in the chat",
+      "remove": "Remove"
+    },
+    "removed": {
+      "title": "Removed",
+      "hint": "A removed file stays here and can come back",
+      "byName": "Removed by {name}",
+      "byYou": "Removed by you",
+      "byFactory": "Removed by the factory",
+      "byCustomer": "Removed by the customer",
+      "failed": "The removed files could not be read."
+    },
+    "after": {
+      "replaced": "{who} replaced {file} after the print.",
+      "replacedSome": "{who} replaced a file after the print.",
+      "removed": "{who} removed {file} after the print.",
+      "removedSome": "{who} removed a file after the print.",
+      "putBack": "{who} put {file} back after the print.",
+      "putBackSome": "{who} put a file back after the print.",
+      "changed": "{who} changed {file} after the print.",
+      "changedSome": "{who} changed a file after the print.",
+      "check": "Check the papers.",
+      "printAgain": "Print again…",
+      "seen": "Seen",
+      "seenFailed": "It could not be marked as seen. Try again.",
+      "label": "A file changed after the print",
+      "customer": "The customer"
+    },
+    "failed": {
+      "remove": "The file could not be removed. Try again.",
+      "putBack": "The file could not be put back. Try again.",
+      "add": "The files could not be added. Try again."
+    }
   }
 }

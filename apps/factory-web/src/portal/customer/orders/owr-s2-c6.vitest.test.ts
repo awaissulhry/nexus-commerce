@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { render } from '../../../lib/record-thread/parts/testing'
 import { OrderFilesBody } from '../../../lib/record-thread/files-view/view/FilesView'
-import { portalFilesRead } from '../../../lib/record-thread/files-view/model'
+import { orderFilesOf, portalFilesRead } from '../../../lib/record-thread/files-view/model'
+import { viewerFilesOf } from '../../../lib/record-thread/files-view/use-order-file-viewer' // s3-files
 import { orderFilesSchema } from './api'
 
 /**
@@ -12,6 +13,13 @@ import { orderFilesSchema } from './api'
  * such a file opens the order's chat at that message. P's "Show in the chat" in the viewer's foot (dl.js:80) comes with the portal
  * Files tab's move to the ONE viewer (F14, with "Zoom…"); the Overview's "Open big" opens a line's design file, which no message carries.
  */
+
+// s3-files: the DS Modal opens only in a browser (after hydration, in a portal): here it draws in place, so the viewer's words are read.
+vi.mock('@nexus/ui/components', async (original) => {
+  const actual = await original<typeof import('@nexus/ui/components')>()
+  const Modal = ({ open, title, children, footer }: { open: boolean; title?: unknown; children?: unknown; footer?: unknown }) => (open ? createElement('section', { role: 'dialog' }, createElement('h2', null, title as never), children as never, footer as never) : null)
+  return { ...actual, Modal }
+})
 
 const file = (id: string, name: string, inThread?: { messageId: string } | null) => ({
   id,
@@ -49,13 +57,18 @@ describe('owr-s2-c6: the portal order files — the chat message a file came wit
     ])
   })
 
-  it('the card: "Open in the thread" only on the file a message carries, only when the page can open the chat', () => {
+  // s3-files (owner round 12-17, N11 "Files like Gmail"; pin moved on purpose): the portal's tile keeps Download and its ⋯ (Rename ·
+  // Replace · Remove) only — the chat door is the ONE viewer's "Show in the chat", on the file a message carries, when the page opens it.
+  it('the viewer: "Show in the chat" only on the file a message carries, only when the page can open the chat; no door on the tile', () => {
     const body = portalFilesRead(orderFilesSchema.parse(READ), 'Your order 12')
-    for (const [locale, door] of [['en', 'Open in the thread'], ['it', 'Apri nel thread']] as const) {
-      const wired = render(createElement(OrderFilesBody, { model: { read: body, problem: null, selected: [], canShare: false, face: 'customer' }, party: null, actions: { onOrderMessage: () => undefined } }), locale)
-      expect(wired.split(door).length - 1, locale).toBe(1)
-      const unwired = render(createElement(OrderFilesBody, { model: { read: body, problem: null, selected: [], canShare: false, face: 'customer' }, party: null, actions: {} }), locale)
-      expect(unwired, locale).not.toContain(door)
+    const walk = viewerFilesOf(orderFilesOf(body), new Map(), new Set())
+    for (const [locale, door] of [['en', 'Show in the chat'], ['it', 'Mostra nella chat']] as const) {
+      const draw = (index: number, wired: boolean) => render(createElement(OrderFilesBody, { model: { read: body, problem: null, selected: [], canShare: false, face: 'customer', viewer: { files: walk, index, returnTo: null } }, party: null, actions: wired ? { onOrderMessage: () => undefined } : {} }), locale)
+      expect(draw(0, true), locale).toContain(door)
+      expect(draw(1, true), locale).not.toContain(door)
+      expect(draw(0, false), locale).not.toContain(door)
+      const tiles = render(createElement(OrderFilesBody, { model: { read: body, problem: null, selected: [], canShare: false, face: 'customer' }, party: null, actions: { onOrderMessage: () => undefined } }), locale)
+      for (const never of [door, locale === 'en' ? 'Open in the thread' : 'Apri nel thread']) expect(tiles, never).not.toContain(never)
     }
   })
 

@@ -755,7 +755,7 @@ function FilesTab({ certificate, model, actions }: { certificate: CertificateDet
       cells: [
         <span key="n" className="fw-q-cell">
           <span className="fw-q-code">{file.originalName}</span>
-          <span className="nds-summary-sub">{t(`fileStatus.${file.status === 'AVAILABLE' ? 'AVAILABLE' : file.status === 'QUARANTINED' ? 'QUARANTINED' : 'PENDING'}`)}</span>
+          <span className="nds-summary-sub">{t(`fileStatus.${file.status === 'AVAILABLE' ? 'AVAILABLE' : file.status === 'QUARANTINED' ? 'QUARANTINED' : file.status === 'REMOVED' /* s3-files */ ? 'REMOVED' : 'PENDING'}`)}</span>
         </span>,
         t('files.size', { kb: Math.max(1, Math.round(file.sizeBytes / 1024)) }),
         <Since key="d" at={file.createdAt} />,

@@ -418,7 +418,9 @@
         "ORDER": "Your order",
         "LINES": "Lines & mockups",
         "REQUESTS": "Asks"
-      }
+      },
+      "addFiles": "Add files",
+      "adding": "The files are being added…"
     },
     "add": {
       "title": "Add a file",

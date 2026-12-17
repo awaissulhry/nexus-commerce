@@ -1,9 +1,8 @@
 'use client'
 
-import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
-import Link from 'next/link' // F-OF-101: a block's door "Open on … ›" is a real link
-import { AudioLines, BadgeCheck, ChevronDown, ChevronUp, Copy, Download, FileText, FolderOpen, Image as ImageIcon, Landmark, Lock, LockOpen, Paperclip, MoreHorizontal, Plus, Receipt, Share2, ShieldAlert, ShieldOff, SlidersHorizontal, Trash2, Users, Expand, Ruler } from 'lucide-react'
-import { Banner, Disclosure, EmptyState, Field } from '@nexus/ui/components'
+import { createContext, useContext, useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { AudioLines, BadgeCheck, Copy, Download, Euro, FileSpreadsheet, FileText, FolderOpen, Image as ImageIcon, Landmark, Layers, Lock, LockOpen, MessageSquare, Paperclip, PencilLine, MoreHorizontal, Plus, Receipt, RotateCcw, Send, Share2, ShieldAlert, ShieldOff, SlidersHorizontal, Trash2, TriangleAlert, Undo2, Upload, Expand, Ruler } from 'lucide-react'
+import { Banner, Disclosure, EmptyState, Field, ToastProvider, useToast } from '@nexus/ui/components'
 import { BulkActionBar } from '@nexus/ui/patterns'
 import { Button, Checkbox, RadioCard, Select, Skeleton, Tag } from '@nexus/ui/primitives'
 import { FileDropzone, Modal } from '../../../i18n/ds-parts'
@@ -24,13 +23,13 @@ import { uploadAskHeld } from '../model'
 import { carriable, sourceLine } from '../../files/use-on'
 import { typeKey } from '../../../../areas/search/model'
 // F-SA-237: a sales order's files from its one walled read — the SAME body on the order's Files tab and in this window.
-import { orderBulkReach, sourceOf, type OrderFile, type OrderFilesModel } from '../model'
+import { type OrderFile, type OrderFilesModel } from '../model'
 // F-OF-101 (order FILES tab): the groups as the tab draws them (Shipments and Invoices apart, one block per source), the counted line.
-import { orderChoosableOf, orderCountedOf, orderSectionsOf, type OrderCounted, type OrderFilesBlock } from '../model'
+import { orderCountedOf, orderSectionsOf, type OrderCounted } from '../model'
 // F-OF-102: the TRUE chip (Office only · Customer · Floor · Link) and the reader's own held uploads.
-import { chipMarksOf, heldReasonKey, type OrderHeldFile } from '../model'
+import { heldReasonKey, type OrderHeldFile } from '../model'
 // F-OP-125: the order's file cards (kind, type word, who added it, the MTM worksheets, the keys' grid step).
-import { addedByOf, cardKindOf, cardStep, typeLabelOf, worksheetCardId, type OrderWorksheet } from '../model'
+import { cardKindOf, cardStep, foldedOf, typeLabelOf, worksheetCardId, type FileDetails, type OrderWorksheet } from '../model'
 import type { CardPreview } from '../model' // F-OP-126
 // F-CP-144: the PRICED lock — one counted line, no name, no preview, no box; the upload's tick; Mark as priced.
 import { pricedLockedIn, uploadPricedHeld } from '../model'
@@ -42,7 +41,7 @@ import { ASKS_NS, AsksBody, AsksWindowHead, arrivedFileIds } from '../asks/view/
 import { AskWindows } from '../asks/view/AskWindows'
 // ---- F-OF-302 / F-OF-303 (order FILES tab W3): the card's ⋯ and the file windows
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
-import { blockRefOf, isOrderOwn, orderFileActsOf, type FileActsState, type OrderFileAct } from '../model'
+import { orderFileActsOf, type FileActsState, type OrderFileAct } from '../model'
 import { FileActWindows } from './FileActWindows'
 import type { FileActActions } from './FileActParts'
 import { ddmmOf, dayWords } from '../day' // fx5w (W-11): "29 Oct", the app's day words · owr-s2-39a step 7: a file card's day dd/mm
@@ -53,6 +52,9 @@ import { cardMenuOf, detailsOf, orderFilesOf } from '../model' // owr-s2-13
 import { UseOnDialog, type UseOnActions } from '../../files/view/UseOnDialog'
 // ---- end F-OF-302
 import type { AskDoor, AskWindow } from '../asks/asks'
+// s3-files (N11, N31): the ONE list of tiles — what each may change, who sent it, its ⋯, the removed fold
+import { PHONE_TILES, fromWordsOf, removedByOf, tileChangeOf, tileFilesOf, tileKindOf, tileMenuOf, tileWordOf, tilesBulkOf, type RemovedFile, type TileAct, type TileFace, type TileMenuItem } from '../tiles'
+import './files-tiles.css'
 
 export const FILES_VIEW_NS = 'record-thread-files-view'
 
@@ -162,6 +164,18 @@ export interface FilesViewActions extends /* F-OF-303: the file windows (use-fil
   orderUseOn?: UseOnActions
   onActNoticeDismiss?: () => void
   // ---- end F-OF-302
+  // ---- s3-files (N11, N31): the ONE list's doors ----
+  /** A tile's ⋯ act (Rename… · Replace… · Versions… · Send to the customer · Has prices; "Show in the chat" is onOrderMessage). */
+  onTileAct?: (act: Exclude<TileAct, 'chat' | 'remove'>, fileId: string) => void
+  /** Remove (the tile's ⋯, or the chosen tiles' "Remove N"): no "are you sure" — "File removed · Undo" puts them back. */
+  onTilesRemove?: (fileIds: readonly string[]) => void
+  /** Put back: a removed file (the "Removed (n)" fold, or the toast's Undo). */
+  onPutBack?: (fileIds: readonly string[]) => void
+  /** Download all: the ONE zip of what the reader may open (the viewer offers it too). */
+  onDownloadAll?: () => void
+  /** The office saw the customer's change after the print (POST /sales/orders/:orderId/file-change-seen): the notice's [Seen]. */
+  onFileChangeSeen?: () => Promise<unknown>
+  // ---- end s3-files
 }
 
 // ---- B-TH-280: the files in depth (B-W2b-177) in this window — the container (the docked thread) fills these slots with the depth
@@ -656,14 +670,14 @@ export function OrderFilesBody({ model, party, actions, place = 'tab' }: { model
 }
 
 /**
- * A sales order's files by where they come from (Order & thread · Lines & artwork · Customer's tech pack · Requests · Production ·
- * Quality · Shipments · Invoices & credit notes · Returns & complaints). F-OP-125 (order page N7 "files like Gmail"): each file is a
- * CARD — its preview, the name (it opens the ONE viewer), "PDF · 1.2 MB · 12 Nov", "added by <name>" (office only; the floor never by a
- * worker), chips; a box to choose it; Download and Open in the conversation. F-OF-101 (order FILES tab, 10-design §5): the groups flow
- * side by side (a one-file group never leaves a wide empty box), each group made on another page holds one block per source with its
- * door "Open on … ›" (Production by work order, one block per shipment, invoice, case); an annulled or replaced paper folds under
- * "Show N older" with its words; the files the reader may not open are counted ONCE, with the reasons, never named. Keys: ← / → / ↑ / ↓
- * between cards (↑ / ↓ by one grid row), x chooses, Enter opens.
+ * s3-files (owner round 12-17, N11 + N31 "Files like Gmail"; contract session-3/build/pr1-files-contract.md § 7; pictures 14–17) — the ONE
+ * list of a sales order's files, the same on both doors (the office's Files tab and the order's chat window; the portal's Files tab and a
+ * Draft / Sent order): the drop line (drop, paste or choose: the files go at once, nothing to fill in), tick boxes with "Download N ·
+ * Remove N", ONE grid of tiles — the preview (its kind in the corner), the name, "from <who> · day · size", Download and ⋯ (Rename… ·
+ * Replace… · Versions… | Send to the customer · Has prices · Show in the chat | Remove: each only where it can act, `canChange` for the
+ * three changes) — no groups, no "who can see", no prices choice; a phone shows 4 tiles and "+ N more files"; "Removed (n)" folds at the
+ * end with Put back; Remove says "File removed · Undo" (no "are you sure": it can come back). The big viewer walks every file ← / → with
+ * Download and Download all. Keys: ← / → / ↑ / ↓ between tiles (↑ / ↓ by one grid row), x chooses, Enter opens.
  */
 function OrderFilesView({ model, party, actions, place = 'window' }: { model: OrderFilesModel; party: { readonly name: string } | null; actions?: FilesViewActions | undefined; place?: 'tab' | 'window' }) {
   const t = useT(FILES_VIEW_NS)
@@ -671,7 +685,8 @@ function OrderFilesView({ model, party, actions, place = 'window' }: { model: Or
   const fileWords = useT('record-thread-files')
   const locale = useLocale()
   const listRef = useRef<HTMLDivElement>(null)
-  // ---- F-OP-126 (R-14): the file cards in view, 200 px ahead (an IntersectionObserver); only those are asked a preview ----
+  const [everyTile, setEveryTile] = useState(false) // s3-files: a phone's "+ N more files"
+  // ---- F-OP-126 (R-14): the tiles in view, 200 px ahead (an IntersectionObserver); only those are asked a preview ----
   const onVisible = actions?.onOrderVisible
   const report = useRef(onVisible)
   report.current = onVisible
@@ -696,6 +711,23 @@ function OrderFilesView({ model, party, actions, place = 'window' }: { model: Or
     return () => observer.disconnect()
   }, [shown, model.read])
   // ---- end F-OP-126
+  // ---- s3-files: paste files anywhere on the tab (never into a field: a chat box keeps its own paste); the window takes them on itself ----
+  const customer = model.face === 'customer' // F-SA-238: the portal's face of the same body
+  const mayAdd = !!actions?.onOrderAdd && (customer || !!model.may?.upload)
+  const add = useRef(actions?.onOrderAdd)
+  add.current = actions?.onOrderAdd
+  useEffect(() => {
+    if (!mayAdd || place !== 'tab' || typeof document === 'undefined') return
+    const onPaste = (event: ClipboardEvent) => {
+      const files = pastedFiles(event)
+      if (files.length === 0 || inField(event.target)) return
+      event.preventDefault()
+      add.current?.(files)
+    }
+    document.addEventListener('paste', onPaste)
+    return () => document.removeEventListener('paste', onPaste)
+  }, [mayAdd, place])
+  // ---- end s3-files
   if (model.problem) return <Banner tone="danger" title={t('problem.read')} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('problem.retry')}</Button>} />
   if (!model.read) {
     return (
@@ -707,15 +739,20 @@ function OrderFilesView({ model, party, actions, place = 'window' }: { model: Or
     )
   }
   const read = model.read
-  const customer = model.face === 'customer' // F-SA-238: the portal's face of the same body
-  // F-OF-101: the tab's groups (Shipments and Invoices & credit notes apart, one block per source), the walk, the counted line.
-  const sections = orderSectionsOf(read, customer ? 'customer' : 'office')
-  const choosable = customer ? [] : orderChoosableOf(sections)
-  const ids = new Set(choosable.map((file) => file.id))
+  const face: TileFace = customer ? 'customer' : 'office'
+  const sections = orderSectionsOf(read, face)
+  const files = tileFilesOf(read, face)
+  const ids = new Set(files.map((file) => file.id))
+  const worksheets = customer ? [] : sections.flatMap((section) => section.worksheets) // F-OP-125 (B5): a made-to-measure line's worksheet
+  const heldOwn = customer ? [] : sections.flatMap((section) => section.held) // F-OF-102: the reader's own uploads the scan holds
   const counted = customer ? null : orderCountedOf(read, sections)
+  const now = Date.now()
+  const changeOf = (file: OrderFile) => tileChangeOf(file, { face, orderId: read.order.id, may: model.may, readOnly: !!model.readOnly, now })
+  const choosable = files.filter((file) => !foldedOf(file)) // F-OF-101: a paper kept by law is never chosen
   const chosen = choosable.filter((file) => model.selected.includes(file.id))
-  const reach = orderBulkReach(chosen, read.order.id, { may: model.may, readOnly: !!model.readOnly, now: Date.now() }) // F-OF-303
+  const bulk = tilesBulkOf(chosen, changeOf)
   const allChosen = choosable.length > 0 && chosen.length === choosable.length
+  const moving = new Set(model.moving ?? [])
   const choose = (fileId: string, on: boolean) => actions?.onOrderSelect?.(on ? [...new Set([...model.selected, fileId])] : model.selected.filter((one) => one !== fileId))
   const keys = (event: KeyboardEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement
@@ -731,29 +768,26 @@ function OrderFilesView({ model, party, actions, place = 'window' }: { model: Or
       if (next !== null) cards[next]?.focus()
     } else if (event.key.toLowerCase() === 'x' && at >= 0) {
       const fileId = cards[at]!.dataset.row!
-      if (customer || !ids.has(fileId)) return
+      if (!ids.has(fileId) || !actions?.onOrderSelect || choosable.every((file) => file.id !== fileId)) return
       event.preventDefault()
       choose(fileId, !model.selected.includes(fileId))
     }
   }
-  const empty = sections.length === 0 && (!counted || (counted.locked === 0 && counted.checking === 0))
+  const empty = files.length === 0 && worksheets.length === 0 && heldOwn.length === 0 && (!counted || (counted.locked === 0 && counted.checking === 0))
   const words = { t, fileWords, locale, askT }
-  // ---- owr-s2-41 step 2 (S1's yes, LF2/shared-asks.md 2026-12-01 09:44; prototype dl.js:80 `fileViewer` mfoot): the design's acts on the
-  // file the viewer shows — "Versions and details…" where the card's menu holds that window (the card's own rule, office only), "Open
-  // Money" on an invoice's paper (after "Show in the chat"). Each closes the viewer first: the design opens ONE window at a time.
+  // ---- owr-s2-41 step 2 (S1's yes; prototype dl.js:80): the design's acts on the file the viewer shows — "Versions and details…" (office,
+  // where the card's acts hold that window), "Open Money", "Zoom…", "Measurements"; s3-files (picture 17): "Download all" on every file.
+  // Each closes the viewer first: the design opens ONE window at a time.
   const byId = new Map(orderFilesOf(read).map((file) => [file.id, file]))
   const viewerActs = (shown: ViewerFile): FileViewerAction[] => {
     const file = byId.get(shown.id)
     const acts = orderViewerActsOf(file, {
       details: (one) => !customer && !!actions?.onOrderAct && cardMenuOf(orderFileActsOf(one, { orderId: read.order.id, may: model.may, readOnly: !!model.readOnly, now: Date.now(), versions: !!model.versionsHere })).some((act) => act.act === 'details'),
       money: !!actions?.onViewerMoney,
-      // owr-s1-32: "Zoom…" on a line's design page — office only, where the host gives its big page window.
-      // owr-s1-f14b (CHAT 11): the host's own big page window on either face — the office's, and the portal's on its lines' design pages.
       zoom: (one) => !!actions?.onViewerZoom && !!actions.viewerZoomOf?.(one.id),
-      // owr-s4-f9 (row 55): a rider's measurement file — only where the host names its profile page (a reader who may read measures).
       measurements: (one) => !!actions?.viewerMeasurementsOf?.(one),
     })
-    return acts.map((act): FileViewerAction =>
+    const out = acts.map((act): FileViewerAction =>
       act === 'measurements'
         ? {
             key: 'measurements',
@@ -765,193 +799,320 @@ function OrderFilesView({ model, party, actions, place = 'window' }: { model: Or
             },
           }
         : act === 'zoom'
-        ? {
-            key: 'zoom',
-            label: t('order.zoom'),
-            icon: Expand,
-            onPress: () => {
-              actions?.onViewerClose?.()
-              actions?.onViewerZoom?.(shown.id)
-            },
-          }
-        : act === 'details'
-        ? {
-            key: 'details',
-            label: t('acts.menu.details'),
-            icon: SlidersHorizontal,
-            onPress: () => {
-              actions?.onViewerClose?.()
-              actions?.onOrderAct?.('details', shown.id)
-            },
-          }
-        : {
-            key: 'money',
-            label: t('order.openMoney'),
-            icon: Landmark,
-            afterChat: true,
-            onPress: () => {
-              actions?.onViewerClose?.()
-              actions?.onViewerMoney?.()
-            },
-          },
+          ? {
+              key: 'zoom',
+              label: t('order.zoom'),
+              icon: Expand,
+              onPress: () => {
+                actions?.onViewerClose?.()
+                actions?.onViewerZoom?.(shown.id)
+              },
+            }
+          : act === 'details'
+            ? {
+                key: 'details',
+                label: t('acts.menu.details'),
+                icon: SlidersHorizontal,
+                onPress: () => {
+                  actions?.onViewerClose?.()
+                  actions?.onOrderAct?.('details', shown.id)
+                },
+              }
+            : {
+                key: 'money',
+                label: t('order.openMoney'),
+                icon: Landmark,
+                afterChat: true,
+                onPress: () => {
+                  actions?.onViewerClose?.()
+                  actions?.onViewerMoney?.()
+                },
+              },
     )
+    // s3-files (picture 17): Download all — the ONE zip of what the reader may open, from the viewer too.
+    if (actions?.onDownloadAll && files.length > 1) out.push({ key: 'downloadAll', label: t('tiles.downloadAll'), icon: Download, afterChat: true, onPress: () => actions.onDownloadAll?.() })
+    return out
   }
   // ---- end owr-s2-41 step 2
-  // F-OF-103: "Add files…" — hidden without the right (the read's `may`, else the session's); files dropped on Files go to it too.
-  const mayUpload = !customer && !!model.may?.upload && !!actions?.onOrderAdd
   const outcome = customer ? null : (model.uploadOutcome ?? null)
   const toCheck = customer ? new Set<string>() : arrivedFileIds(read.asks) // F-OF-201: files that came for an ask, still to check
+  const tileDoors = { change: !!actions?.onTileAct, remove: !!actions?.onTilesRemove, versions: !!actions?.onTileAct && !!model.versionsHere, send: !!actions?.onTileAct, prices: !!actions?.onTileAct, chat: !!actions?.onOrderMessage }
+  const removed = model.removed?.files ?? null
+  const more = Math.max(0, files.length + worksheets.length + heldOwn.length - PHONE_TILES)
   return (
-    <div className={`fw-rtv-order${place === 'window' ? ' is-window' : ''} fw-of-body`} {...dropOn(mayUpload ? (files) => actions?.onOrderAdd?.(files) : null)}>
-      {/* F-OF-103: the order's thread window has no head of its own — its one Add is here (the tab's sits in the Files head). */}
-      {place === 'window' && mayUpload && (
-        <div className="fw-of-wbar">
-          <Button size="sm" onClick={() => actions?.onOrderAdd?.([])}>
-            <Plus size={14} aria-hidden /> {t('files.add') /* owr-s2-13 (M-59): "+ Add a file…" */}
-          </Button>
-        </div>
-      )}
-      {/* F-OF-201: the order's thread window draws "Waiting for files" above the files (the tab draws it in its own section). */}
-      {place === 'window' && !customer && model.asks && read.asks && (
-        <section className="fw-of-asks-w" aria-label={askT('band.title')}>
-          <AsksWindowHead read={read} state={model.asks} onAsk={actions?.onAskNew} />
-          <AsksBody read={read} state={model.asks} actions={actions} customer={party?.name ?? null} />
-        </section>
-      )}
-      {outcome && outcome.refused.length > 0 && <RefusedUploads refused={outcome.refused} onDismiss={actions?.onOrderUploadDismiss} />}
-      {outcome && outcome.held.length > 0 && <HeldUploads names={outcome.held} onDismiss={actions?.onOrderUploadDismiss} />}
-      {!customer && model.acts?.notice && <ActNoticeLine notice={model.acts.notice} onDismiss={actions?.onActNoticeDismiss} /* F-OF-304: one notice */ />}
-      {counted && <CountedLine counted={counted} />}
-      {read.truncated && <p className="fw-rtv-muted">{t('order.truncated', { count: read.total })}</p>}
-      {empty ? (
-        // P0-B6: the tab's head already says "No files yet" (one line, no box); the window and the portal say it here.
-        place === 'tab' && !customer ? null : <EmptyState icon={<FolderOpen size={22} aria-hidden />} title={t(customer ? 'order.empty.customer' : 'order.empty.title')} description={mayUpload ? t('order.empty.add') : undefined} />
-      ) : (
-        <>
-          {place === 'window' && choosable.length > 0 && !customer && (
-            <div className="fw-rtv-tools">
-              {/* F-OF-102 (P0-B5): one Clear only — the bar's; the box says "Choose all" (unticking it clears too). */}
-              <Checkbox label={t('select.all', { count: choosable.length })} checked={allChosen} onChange={(event) => actions?.onOrderSelect?.(event.target.checked ? choosable.map((file) => file.id) : [])} />
-            </div>
-          )}
-          {chosen.length > 0 && !customer && (
-            // F-OF-102 (P0-B4): "1 file chosen" / "3 files chosen"; one Clear, in the reader's language.
-            <BulkActionBar count={chosen.length} noun={t('bulk.chosen', { count: chosen.length })}>
-              <Button size="sm" onClick={() => actions?.onOrderBulk?.('download', reach.download)}>
-                <Download size={14} aria-hidden /> {t('bulk.download', { count: reach.download.length })}
-              </Button>
-              {/* F-OF-303 (L7): "Who can see N…" — the order's own files and its lines' (it shares or takes back); hidden without the right,
-                  held with words only by what is chosen. Delete N… (D4) in the bar's ⋯: the whole documents, with a reason. */}
-              {reach.canWho && (
-                <Button size="sm" heldReason={reach.who.length === 0 ? t('acts.held.noneOwn') : model.busy ? t('upload.busy') : null} onClick={() => actions?.onOrderBulk?.('whoCanSee', reach.who)}>
-                  <Users size={14} aria-hidden /> {t('acts.bulk.who', { count: reach.who.length })}
+    <FilesToasts>
+      <div className={`fw-rtv-order${place === 'window' ? ' is-window' : ''} fw-of-body fw-ft`} {...dropOn(mayAdd ? (dropped) => actions?.onOrderAdd?.(dropped) : null)} onPaste={place === 'window' && mayAdd ? (event) => {
+        const pasted = pastedFiles(event.nativeEvent)
+        if (pasted.length === 0 || inField(event.target)) return
+        event.preventDefault()
+        actions?.onOrderAdd?.(pasted)
+      } : undefined}>
+        {/* F-OF-103: the order's thread window has no head of its own — its one Add is here (the tab's sits in the Files head). */}
+        {place === 'window' && mayAdd && !customer && (
+          <div className="fw-of-wbar">
+            <AddFilesButton onFiles={(picked) => actions?.onOrderAdd?.(picked)} label={t('tiles.add')} />
+          </div>
+        )}
+        {/* F-OF-201: the order's thread window draws "Waiting for files" above the files (the tab draws it in its own section). */}
+        {place === 'window' && !customer && model.asks && read.asks && (
+          <section className="fw-of-asks-w" aria-label={askT('band.title')}>
+            <AsksWindowHead read={read} state={model.asks} onAsk={actions?.onAskNew} />
+            <AsksBody read={read} state={model.asks} actions={actions} customer={party?.name ?? null} />
+          </section>
+        )}
+        {outcome && outcome.refused.length > 0 && <RefusedUploads refused={outcome.refused} onDismiss={actions?.onOrderUploadDismiss} />}
+        {outcome && outcome.held.length > 0 && <HeldUploads names={outcome.held} onDismiss={actions?.onOrderUploadDismiss} />}
+        {model.acts?.notice && <ActNoticeLine notice={model.acts.notice} onDismiss={actions?.onActNoticeDismiss} /* F-OF-304: one notice */ />}
+        {/* s3-files (pictures 14–16): the drop line — drop, paste or choose; the files go at once on the order (nothing to fill in). */}
+        {mayAdd && <DropLine onFiles={(dropped) => actions?.onOrderAdd?.(dropped)} busy={model.busy ?? false} />}
+        {counted && <CountedLine counted={counted} />}
+        {read.truncated && <p className="fw-rtv-muted">{t('order.truncated', { count: read.total })}</p>}
+        {empty ? (
+          // P0-B6: the tab's head already says "No files yet" (one line, no box); the window and the portal say it here.
+          place === 'tab' && !customer ? null : <EmptyState icon={<FolderOpen size={22} aria-hidden />} title={t(customer ? 'order.empty.customer' : 'order.empty.title')} description={mayAdd ? t('order.empty.add') : undefined} />
+        ) : (
+          <>
+            {place === 'window' && choosable.length > 0 && (
+              <div className="fw-rtv-tools">
+                {/* F-OF-102 (P0-B5): one Clear only — the bar's; the box says "Choose all" (unticking it clears too). */}
+                <Checkbox label={t('select.all', { count: choosable.length })} checked={allChosen} onChange={(event) => actions?.onOrderSelect?.(event.target.checked ? choosable.map((file) => file.id) : [])} />
+              </div>
+            )}
+            {chosen.length > 0 && (
+              // s3-files: "Download N · Remove N" (Remove only the files this reader may remove; it can come back: no "are you sure").
+              <BulkActionBar count={chosen.length} noun={t('bulk.chosen', { count: chosen.length })}>
+                <Button size="sm" onClick={() => actions?.onOrderBulk?.('download', bulk.download)}>
+                  <Download size={14} aria-hidden /> {t('bulk.download', { count: bulk.download.length })}
+                </Button>
+                {actions?.onTilesRemove && bulk.remove.length > 0 && (
+                  <Button size="sm" variant="danger-outline" heldReason={model.busy ? t('upload.busy') : null} onClick={() => actions.onTilesRemove?.(bulk.remove)}>
+                    <Trash2 size={14} aria-hidden /> {t('tiles.bulkRemove', { count: bulk.remove.length })}
+                  </Button>
+                )}
+                <Button size="sm" variant="quiet" onClick={() => actions?.onOrderSelect?.([])}>
+                  {t('bulk.clear')}
+                </Button>
+              </BulkActionBar>
+            )}
+            <div ref={listRef} className="fw-ft-list" onKeyDown={keys}>
+              <ul className={`fw-ft-tiles${everyTile ? ' is-all' : ''}`} aria-label={t('tiles.label')}>
+                {files.map((file) => (
+                  <Tile
+                    key={file.id}
+                    file={file}
+                    face={face}
+                    chosen={model.selected.includes(file.id)}
+                    onChoose={actions?.onOrderSelect && !foldedOf(file) ? (on) => choose(file.id, on) : null}
+                    preview={model.previews?.[file.id]}
+                    flag={model.changedAfterPrint === file.id ? 'print' : toCheck.has(file.id) ? 'ask' : null}
+                    menu={tileMenuOf(file, { face, change: changeOf(file), orderId: read.order.id, may: model.may, readOnly: !!model.readOnly, seesPrices: model.seesPrices !== false, doors: tileDoors })}
+                    busy={moving.has(file.id)}
+                    actions={actions}
+                    words={words}
+                  />
+                ))}
+                {worksheets.map((sheet) => (
+                  <WorksheetCard key={sheet.documentId} sheet={sheet} actions={actions} words={words} />
+                ))}
+                {heldOwn.map((held) => (
+                  <HeldCard key={held.id} held={held} words={words} />
+                ))}
+              </ul>
+              {more > 0 && !everyTile && (
+                // s3-files (picture 16): a phone shows 4 tiles, then this; a wider room shows them all (files-tiles.css).
+                <Button size="sm" variant="quiet" className="fw-ft-more" onClick={() => setEveryTile(true)}>
+                  {t('tiles.more', { count: more })}
                 </Button>
               )}
-              {reach.canDelete && (
-                <Menu
-                  align="right"
-                  label={<MoreHorizontal size={16} aria-hidden />}
-                  triggerProps={{ 'aria-label': t('acts.bulk.more'), className: 'nds-btn sm icon' }}
-                  items={[{ id: 'delete', label: t('acts.bulk.delete', { count: reach.remove.length }), tone: 'danger', disabled: reach.remove.length === 0, description: reach.remove.length === 0 ? t('acts.held.noneDelete') : undefined, onSelect: reach.remove.length === 0 ? undefined : () => actions?.onOrderBulk?.('delete', reach.remove) }]}
-                />
-              )}
-              <Button size="sm" variant="quiet" onClick={() => actions?.onOrderSelect?.([])}>
-                {t('bulk.clear')}
-              </Button>
-            </BulkActionBar>
-          )}
-          <div ref={listRef} className="fw-of-groups" onKeyDown={keys}>
-            {sections.map((section) => {
-              const title = section.words ? (locale === 'it' ? section.words.it : section.words.en) : t(`order.group.${section.key}`)
-              const widest = Math.max(1, ...section.blocks.map((block) => Math.min(4, block.files.length)), Math.min(4, section.worksheets.length))
-              const extras = [
-                ...section.worksheets.map((sheet) => <WorksheetCard key={sheet.documentId} sheet={sheet} actions={actions} words={words} />),
-                ...section.held.map((held) => <HeldCard key={held.id} held={held} words={words} />), // F-OF-102: the reader's own, held by the scan
-              ]
-              const last = section.blocks[section.blocks.length - 1]
-              const extrasInLast = !!last && last.head === null
-              return (
-                // F-OF-101: one anchor per group on the tab (#files-ORDER …); the window draws none (the tab may be open beside it).
-                <section key={section.key} id={place === 'tab' ? `files-${section.key}` : undefined} className="fw-of-group" style={{ ['--fw-of-n' as string]: String(widest) } as CSSProperties} aria-label={title}>
-                  <div className="fw-of-group-h">
-                    <h3>
-                      {title} <span className="fw-of-n">{section.count}</span>
-                    </h3>
-                    {/* F-OF-102 (F7-B10): everyone else's files the virus scan holds, counted — never named, never opened. */}
-                    {section.checking > 0 && (
-                      <span className="fw-of-mu">
-                        <ShieldAlert size={12} aria-hidden /> {t('group.checking', { count: section.checking })}
-                      </span>
-                    )}
-                  </div>
-                  {section.blocks.map((block) => (
-                    <OrderBlock key={block.key} block={block} orderId={read.order.id} customer={customer} model={model} actions={actions} words={words} extras={block === last && extrasInLast ? extras : []} onChoose={choose} toCheck={toCheck} />
-                  ))}
-                  {!extrasInLast && extras.length > 0 && <ul className="fw-rtv-cards fw-of-cards">{extras}</ul>}
-                </section>
-              )
-            })}
-          </div>
-        </>
-      )}
-      {/* F-OP-127: the ONE viewer of these files — ← / → over every file in display order; body data only when asked; Esc back to the card. */}
-      {model.viewer && (
-        <FileViewer
-          walk="all"
-          files={model.viewer.files}
-          index={model.viewer.index}
-          onIndex={(index) => actions?.onViewerIndex?.(index)}
-          onClose={() => actions?.onViewerClose?.()}
-          onOpenLocked={actions?.onViewerOpenLocked}
-          onDownload={actions?.onViewerDownload}
-          onRetry={actions?.onViewerRetry /* F-OF-104 */}
-          onGoToMessage={actions?.onOrderMessage ? (messageId) => {
-            actions.onViewerClose?.()
-            actions.onOrderMessage?.(messageId)
-          } : undefined}
-          returnFocusTo={model.viewer.returnTo}
-          actions={viewerActs /* owr-s2-41 step 2 (S1's yes; dl.js:80): Versions and details… · Open Money */}
-        />
-      )}
-      {/* owr-s2-13 (M-59 / M-62; prototype files.js `fadd`): "Add a file" — the design's window over the ONE upload (the order, a line or a
-          work order; no "Fiscal copy" here); "Upload for this ask" too. */}
-      {model.upload && !customer && (
-        <AddFileWindow
-          ask={model.upload}
-          party={party}
-          busy={model.busy ?? false}
-          number={read.order.number}
-          subject={model.subject ?? null}
-          seesPrices={model.seesPrices !== false}
-          actions={{ onChange: actions?.onOrderUploadChange, onPick: actions?.onOrderUploadPick, onConfirm: actions?.onOrderUploadConfirm, onCancel: actions?.onOrderUploadCancel }}
-        />
-      )}
-      {/* F-OF-202 / F-OF-203: the band's windows — drawn once by the body, the same for the tab and the order's thread window. */}
-      {model.asks && !customer && <AskWindows read={read} state={model.asks} actions={actions} customer={party?.name ?? null} orderLabel={read.order.number} />}
-      {/* F-OF-303: the file windows (Who can see…, Rename…, Delete…) and "Use on another record…" — drawn once. */}
-      {!customer && <FileActWindows state={model.acts} actions={actions} />}
-      {/* owr-s2-13 (M-59; prototype files.js `fdoc`): "Versions and details…" — the file from this read (null a moment after its new version). */}
-      {!customer && model.acts?.window?.kind === 'details' && <DetailsOf window={model.acts.window} acts={model.acts} read={read} sections={sections} model={model} party={party} actions={actions} words={words} />}
-      {!customer && model.useOn && actions?.orderUseOn && <UseOnDialog model={model.useOn} actions={actions.orderUseOn} />}
-    </div>
+            </div>
+          </>
+        )}
+        {removed && removed.length > 0 && <RemovedFold files={removed} face={face} busy={moving} actions={actions} words={words} />}
+        {model.removed?.problem && <p className="fw-rtv-muted">{t('tiles.removed.failed')}</p>}
+        <UndoToast undo={model.undo ?? null} onUndo={actions?.onPutBack} />
+        {/* F-OP-127: the ONE viewer of these files — ← / → over every file in display order; body data only when asked; Esc back to the tile. */}
+        {model.viewer && (
+          <FileViewer
+            walk="all"
+            files={model.viewer.files}
+            index={model.viewer.index}
+            onIndex={(index) => actions?.onViewerIndex?.(index)}
+            onClose={() => actions?.onViewerClose?.()}
+            onOpenLocked={actions?.onViewerOpenLocked}
+            onDownload={actions?.onViewerDownload}
+            onRetry={actions?.onViewerRetry /* F-OF-104 */}
+            onGoToMessage={actions?.onOrderMessage ? (messageId) => {
+              actions.onViewerClose?.()
+              actions.onOrderMessage?.(messageId)
+            } : undefined}
+            returnFocusTo={model.viewer.returnTo}
+            actions={viewerActs /* owr-s2-41 step 2 (S1's yes; dl.js:80) · s3-files: Download all */}
+          />
+        )}
+        {/* owr-s2-13 (M-59 / M-62): "Add a file" — the band's "Upload for this ask" (where it lands and what it is come from the ask). */}
+        {model.upload && !customer && (
+          <AddFileWindow
+            ask={model.upload}
+            party={party}
+            busy={model.busy ?? false}
+            number={read.order.number}
+            subject={model.subject ?? null}
+            seesPrices={model.seesPrices !== false}
+            actions={{ onChange: actions?.onOrderUploadChange, onPick: actions?.onOrderUploadPick, onConfirm: actions?.onOrderUploadConfirm, onCancel: actions?.onOrderUploadCancel }}
+          />
+        )}
+        {/* F-OF-202 / F-OF-203: the band's windows — drawn once by the body, the same for the tab and the order's thread window. */}
+        {model.asks && !customer && <AskWindows read={read} state={model.asks} actions={actions} customer={party?.name ?? null} orderLabel={read.order.number} />}
+        {/* F-OF-303: the file windows (Rename…; the dock's Who can see… and Delete…) and "Use on another record…" — drawn once. */}
+        <FileActWindows state={model.acts} actions={actions} />
+        {/* owr-s2-13 (M-59): "Versions and details…" — s3-files: also "Replace…" / "Versions…" (its versions and new version only). */}
+        {/* the customer's face never reads the office window — only its own Replace… (versions only, s3-files) */}
+        {model.acts?.window?.kind === 'details' && (!customer || model.acts.window.only === 'versions') && <DetailsOf window={model.acts.window} acts={model.acts} read={read} sections={sections} model={model} party={party} actions={actions} words={words} />}
+        {!customer && model.useOn && actions?.orderUseOn && <UseOnDialog model={model.useOn} actions={actions.orderUseOn} />}
+      </div>
+    </FilesToasts>
   )
 }
 
 const ARROWS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'] as const
 
-/** How many cards one grid row holds where this card sits (↑ / ↓ move by it). */
+/** How many tiles one grid row holds where this tile sits (↑ / ↓ move by it). */
 function columnsOf(card: HTMLElement | null): number {
   const list = card?.closest('ul')
   if (!list) return 1
-  const tops = [...list.children].map((child) => (child as HTMLElement).offsetTop)
+  const tiles = [...list.children] as HTMLElement[]
+  const shown = tiles.filter((tile) => tile.offsetParent !== null) // a phone's tiles after the 4th are not drawn
+  const tops = (shown.length > 0 ? shown : tiles).map((tile) => tile.offsetTop)
   return Math.max(1, tops.filter((top) => top === tops[0]).length)
+}
+
+/** s3-files: the files a paste carries (none: a paste of words, left to the page). */
+function pastedFiles(event: ClipboardEvent): File[] {
+  return [...(event.clipboardData?.files ?? [])]
+}
+
+/** A paste into a field (a chat box, a name) is the field's own, never an upload. */
+function inField(target: EventTarget | null): boolean {
+  const element = target as HTMLElement | null
+  return !!element?.closest?.('input, textarea, select, [contenteditable="true"], [contenteditable=""]')
+}
+
+/** s3-files: how long "File removed · Undo" stays (an Undo needs time on screen). */
+const UNDO_MS = 8000
+/** The Removes already said (each Remove is its own `undo`): the tab drawn again does not say the same one again. */
+const UNDO_SAID = new WeakSet<NonNullable<OrderFilesModel['undo']>>()
+
+const ToastsHere = createContext(false)
+/**
+ * s3-files: the ONE place this list's short messages show ("File removed · Undo"; the portal tab's "The file is on the order."). A tab that
+ * says its own wraps itself in it, and the list inside uses the same place: two messages stand one over the other, never one on the other.
+ */
+export function FilesToasts({ children }: { children: ReactNode }) {
+  if (useContext(ToastsHere)) return <>{children}</>
+  return (
+    <ToastsHere.Provider value>
+      <ToastProvider duration={UNDO_MS}>{children}</ToastProvider>
+    </ToastsHere.Provider>
+  )
+}
+
+/**
+ * s3-files: "Add files" — the head's button (the tab's, the portal's, the chat window's) that opens the device's file chooser; the
+ * chosen files go at once (nothing to fill in).
+ */
+export function AddFilesButton({ onFiles, label, size = 'sm', variant = 'secondary', block = false, held = null }: { onFiles: (files: File[]) => void; label: string; size?: 'sm' | 'md' | 'lg'; variant?: 'secondary' | 'primary'; block?: boolean; held?: string | null }) {
+  const pick = useRef<HTMLInputElement>(null)
+  return (
+    <>
+      <Button size={size} variant={variant} block={block} heldReason={held} onClick={() => pick.current?.click()}>
+        <Plus size={14} aria-hidden /> {label}
+      </Button>
+      <input
+        ref={pick}
+        type="file"
+        multiple
+        hidden
+        tabIndex={-1}
+        aria-hidden
+        onChange={(event) => {
+          const picked = [...(event.target.files ?? [])]
+          event.target.value = ''
+          if (picked.length > 0) onFiles(picked)
+        }}
+      />
+    </>
+  )
+}
+
+/**
+ * s3-files (pictures 14–16): the drop line — "Drop files here, paste, or choose" (the list takes a drop or a paste anywhere on it; "choose"
+ * opens the device's chooser). The files go at once; while one goes the line says so.
+ */
+function DropLine({ onFiles, busy }: { onFiles: (files: File[]) => void; busy: boolean }) {
+  const t = useT(FILES_VIEW_NS)
+  const pick = useRef<HTMLInputElement>(null)
+  return (
+    <div className="fw-ft-drop" role="group" aria-label={t('tiles.dropLabel')}>
+      <Upload size={16} aria-hidden />
+      {busy ? (
+        <span role="status">{t('upload.busy')}</span>
+      ) : (
+        <span>
+          <span className="fw-ft-drop-pc">{t('tiles.drop')}</span>
+          <span className="fw-ft-drop-ph">{t('tiles.dropPhone')}</span>{' '}
+          <Button variant="link" inline onClick={() => pick.current?.click()}>
+            {t('tiles.choose')}
+          </Button>
+        </span>
+      )}
+      <input
+        ref={pick}
+        type="file"
+        multiple
+        hidden
+        tabIndex={-1}
+        aria-hidden
+        onChange={(event) => {
+          const picked = [...(event.target.files ?? [])]
+          event.target.value = ''
+          if (picked.length > 0) onFiles(picked)
+        }}
+      />
+    </div>
+  )
+}
+
+/** s3-files: "File removed · Undo" — once per Remove (its `seq`), in the reader's language; Undo puts the files back. */
+function UndoToast({ undo, onUndo }: { undo: OrderFilesModel['undo'] | null; onUndo?: ((fileIds: readonly string[]) => void) | undefined }) {
+  const t = useT(FILES_VIEW_NS)
+  const { toast } = useToast()
+  const seq = undo?.seq ?? null
+  useEffect(() => {
+    if (!undo || UNDO_SAID.has(undo)) return
+    UNDO_SAID.add(undo)
+    const ids = undo.ids
+    toast(
+      <span className="fw-ft-toast">
+        {t('tiles.removedToast', { count: ids.length })}
+        {onUndo ? (
+          <Button size="sm" variant="secondary" onClick={() => onUndo(ids)}>
+            <Undo2 size={14} aria-hidden /> {t('tiles.undo')}
+          </Button>
+        ) : null}
+      </span>,
+      'info',
+      { duration: UNDO_MS },
+    )
+    // `seq` names the Remove: the toast is said once per Remove, also when the tab is left and opened again (the page keeps `undo`).
+  }, [seq])
+  return null
 }
 
 type CardWords = { t: (key: string, params?: Record<string, string | number>) => string; fileWords: (key: string, params?: Record<string, string | number>) => string; locale: 'it' | 'en'; /* F-OF-201 */ askT: (key: string, params?: Record<string, string | number>) => string }
 
 /**
  * F-OF-101 (P0-B1, P0-B2): the files the reader may not open, said ONCE under the Files head with the reasons — "3 files you cannot open:
- * 2 priced · 1 outside your role" — and the files the virus scan holds; never named, never "+ 1" under a group.
+ * 2 priced · 1 outside your role" — and the files the virus scan holds; never named, never "+ 1" under a tile.
  */
 function CountedLine({ counted }: { counted: OrderCounted }) {
   const t = useT(FILES_VIEW_NS)
@@ -968,208 +1129,202 @@ function CountedLine({ counted }: { counted: OrderCounted }) {
   )
 }
 
-/** F-OF-101: one source of a group — its head and door "Open on … ›" (the record's own page keeps its commands), its cards, its folded papers. */
-function OrderBlock({ block, orderId, customer, model, actions, words, extras, onChoose, toCheck }: { block: OrderFilesBlock; orderId: string; customer: boolean; model: OrderFilesModel; actions?: FilesViewActions | undefined; words: CardWords; extras: readonly ReactNode[]; onChoose: (fileId: string, on: boolean) => void; /* F-OF-201 */ toCheck: ReadonlySet<string> }) {
-  const { t } = words
-  const [open, setOpen] = useState(false)
-  const door = block.head?.door ?? null
-  const href = door ? (actions?.orderHrefOf?.(door) ?? null) : null
-  // F-OF-302: each card's ⋯ acts for this reader (the order's own files; none for the customer's face).
-  const actsOf = (file: OrderFile) => (customer ? [] : orderFileActsOf(file, { orderId, may: model.may, readOnly: !!model.readOnly, now: Date.now(), versions: !!model.versionsHere }))
-  const card = (file: OrderFile, older: boolean) => <OrderCard key={file.id} file={file} orderId={orderId} customer={customer} older={older} chosen={model.selected.includes(file.id)} onChoose={(on) => onChoose(file.id, on)} actions={actions} words={words} preview={model.previews?.[file.id]} toCheck={toCheck.has(file.id)} acts={actsOf(file)} />
-  return (
-    <div className="fw-of-block">
-      {block.head && (block.head.label || href) && (
-        <div className="fw-of-block-h">
-          {block.head.label && <b>{block.head.label}</b>}
-          {/* fx5w (W-12, fx5s): a shipment's block — "Shipped 12 Nov · DDT 144/2026", each part only when the read gives it. */}
-          {block.head.shipment?.shippedOn && <span className="fw-rtv-muted">· {t('order.block.shipped', { date: dayWords(block.head.shipment.shippedOn, words.locale) })}</span>}
-          {block.head.shipment?.ddtNumber && <span className="fw-rtv-muted">· {t('order.block.ddt', { number: block.head.shipment.ddtNumber })}</span>}
-          <span className="fw-of-sp" />
-          {href && door && (
-            <Link className="fw-of-door" href={href} prefetch={false}>
-              {door.type.startsWith('OrderChangeRequest') ? t('order.openOnChanges') : t('order.openOn', { record: door.label })}
-            </Link>
-          )}
-        </div>
-      )}
-      {(block.files.length > 0 || extras.length > 0) && (
-        <ul className="fw-rtv-cards fw-of-cards">
-          {block.files.map((file) => card(file, false))}
-          {extras}
-        </ul>
-      )}
-      {block.older.length > 0 && (
-        <>
-          <Button size="sm" variant="link" className="fw-of-older" aria-expanded={open} onClick={() => setOpen((now) => !now)}>
-            {open ? <ChevronUp size={14} aria-hidden /> : <ChevronDown size={14} aria-hidden />} {t(open ? 'order.older.hide' : 'order.older.show', { count: block.older.length })}
-          </Button>
-          {open && <ul className="fw-rtv-cards fw-of-cards">{block.older.map((file) => card(file, true))}</ul>}
-        </>
-      )}
-    </div>
-  )
-}
-
 const FILE_KINDS: readonly string[] = ['PHOTO', 'DOCUMENT', 'CERTIFICATE', 'FISCAL_ARCHIVE', 'AUDIO', 'ATTACHMENT']
 
+/** A tile's icon when it has no picture: a sheet, a page, else the system's kind. */
+function iconOf(file: Pick<OrderFile, 'name' | 'contentType' | 'kind'>): ReactNode {
+  const word = tileWordOf(file)
+  if (word === 'Excel' || word === 'CSV' || word === 'ODS') return <FileSpreadsheet size={22} aria-hidden />
+  if (word === 'Word' || word === 'PDF') return <FileText size={22} aria-hidden />
+  return KIND_ICON[(FILE_KINDS.includes(file.kind) ? file.kind : 'ATTACHMENT') as FileKind]
+}
+
 /**
- * One file's card (F-OP-125): the preview area, the name, its facts, its chips, its box and its actions. F-OF-101: the name is plain
- * text that opens the ONE viewer (P0-B12: not a navigation); from 300 px of its own room the card turns sideways (preview left, words
- * right); its versions, a fiscal copy kept until …, a legal hold, an annulled or replaced paper and the tech pack's mark are said.
+ * s3-files (pictures 14–16): one file's tile — its preview (a picture, PDF page 1, else its kind's icon and word; body data a lock) with
+ * its kind in the corner, the box that chooses it (on hover, focus or chosen; always on touch), "Changed after the print" (or "For an
+ * ask") on top; under it the name, "from <who> · day · size", Download and ⋯. The preview is the tile's ONE open button (the viewer gives
+ * the focus back to it).
  */
-function OrderCard({ file, orderId, customer, older, chosen, onChoose, actions, words, preview, toCheck = false, acts = [] }: { file: OrderFile; orderId: string; customer: boolean; older: boolean; chosen: boolean; onChoose: (on: boolean) => void; actions?: FilesViewActions | undefined; words: CardWords; /* F-OP-126 */ preview?: CardPreview | undefined; /* F-OF-201 */ toCheck?: boolean; /* F-OF-302 */ acts?: ReturnType<typeof orderFileActsOf> }) {
-  const { t, fileWords, locale } = words
-  const openRef = useRef<HTMLButtonElement>(null)
-  const source = sourceOf(file, orderId)
-  const kind = FILE_KINDS.includes(file.kind) ? (file.kind as FileKind) : 'ATTACHMENT'
+function Tile({ file, face, chosen, onChoose, preview, flag, menu, busy, actions, words }: { file: OrderFile; face: TileFace; chosen: boolean; onChoose: ((on: boolean) => void) | null; preview?: CardPreview | undefined; flag: 'print' | 'ask' | null; menu: readonly (readonly TileMenuItem[])[]; busy: boolean; actions?: FilesViewActions | undefined; words: CardWords }) {
+  const { t, locale } = words
   const card = cardKindOf(file)
-  const type = file.documentWords ? (locale === 'it' ? file.documentWords.it : file.documentWords.en) : typeLabelOf(file) || fileWords(`kind.${kind}`)
-  const added = customer ? null : addedByOf(file)
-  const earlier = (file.versions ?? 0) - 1 // F-OF-101 (B-OF-001): the versions kept besides the one in force
+  const from = fromWordsOf(file, face)
+  // a library paper says what it is first ("Delivery note"), as its card did
+  const paper = file.documentWords ? (locale === 'it' ? file.documentWords.it : file.documentWords.en) : null
+  const meta = [paper, from ? t(from.key, from.params) : null, ddmmOf(file.at, locale), sizeWords(file.sizeBytes, locale)].filter(Boolean).join(' · ')
+  const kind = tileKindOf(file)
+  const word = tileWordOf(file)
+  const drawn = card !== 'LOCKED' && (preview?.kind === 'picture' || preview?.kind === 'page')
   return (
-    <li className={`fw-rtv-card fw-of-card${chosen ? ' is-chosen' : ''}${older ? ' is-older' : ''}${toCheck ? ' is-asked' : ''}`} data-card-id={file.id}>
-      {!customer && !older && (
-        <span className="fw-rtv-card-check">
-          <Checkbox label={<span className="nds-vh">{t('select.one', { name: file.name })}</span>} checked={chosen} onChange={(event) => onChoose(event.target.checked)} />
-        </span>
-      )}
-      <div className="fw-of-card-in">
-        {/* The preview opens the viewer through the card's one open button (the focus comes back to it). */}
-        <span className={`fw-rtv-card-preview${card === 'LOCKED' ? ' is-locked' : preview?.kind === 'page' ? ' is-page' : ''}`} aria-hidden={card === 'LOCKED' ? undefined : true} onClick={() => openRef.current?.click()}>
+    <li className={`fw-ft-tile${chosen ? ' is-chosen' : ''}${flag === 'print' ? ' is-changed' : ''}${foldedOf(file) ? ' is-older' : ''}`} data-card-id={file.id}>
+      <div className="fw-ft-top">
+        <button type="button" className={`fw-ft-pv${card === 'LOCKED' ? ' is-locked' : drawn && preview?.kind === 'page' ? ' is-page' : drawn ? ' is-picture' : ''}`} data-row={file.id} aria-label={t('tiles.open', { name: file.name })} onClick={(event) => actions?.onOrderOpen?.(file.id, 'preview', event.currentTarget)}>
           {card === 'LOCKED' ? (
-            <>
-              <Lock size={20} aria-hidden />
-              <span>{t('card.bodyData')}</span>
-            </>
-          ) : preview?.kind === 'picture' || preview?.kind === 'page' ? (
-            // F-OP-126: the small preview, or PDF page 1 drawn here (never the original, never an iframe). F-OF-104: a picture kept while
-            // the page stays; one that no longer loads (drawn again after its address expired) is asked again.
+            <span className="fw-ft-ph is-lock">
+              <span className="fw-ft-ic">
+                <Lock size={22} aria-hidden />
+              </span>
+              <span>{t('tiles.bodyData')}</span>
+            </span>
+          ) : drawn && preview && (preview.kind === 'picture' || preview.kind === 'page') ? (
+            // F-OP-126: the small preview, or PDF page 1 drawn here (never the original, never an iframe); F-OF-104: one that no longer loads is asked again.
             <img src={preview.src} alt="" loading="lazy" decoding="async" onError={preview.kind === 'picture' ? () => actions?.onOrderPreviewFailed?.(file.id) : undefined} />
-          ) : preview?.kind === 'largePdf' ? (
-            <>
-              {KIND_ICON[kind]}
-              <span className="fw-rtv-card-note">{t('card.largePdf')}</span>
-            </>
           ) : (
-            KIND_ICON[kind]
-          )}
-        </span>
-        <div className="fw-of-card-bd">
-          <button ref={openRef} type="button" className="fw-rtv-card-open" data-row={file.id} title={file.name} onClick={(event) => actions?.onOrderOpen?.(file.id, 'preview', event.currentTarget)}>
-            <span className="fw-rtv-card-name">{file.name}</span>
-          </button>
-          {/* owr-s2-27 (look round 3 M-59; prototype dl.js `fileRow`): ONE quiet line under the name — where it came from (not "on the order":
-              the group head says it), the type, the size, who added it, the day — never a tall card of stacked lines. owr-s2-39a step 7 (look
-              round 7 M-59 / M-40 Files; P/files.js `fmtT(…).slice(0, 5)` "24/11"): the day as dd/mm on both doors, as the Versions window. */}
-          <span className="fw-rtv-card-meta fw-of-card-sub">
-            {[!customer && source.key !== 'order.source.order' ? t(source.key, source.params) : null, type, sizeWords(file.sizeBytes, locale), added ? t(added.key, added.params) : null, ddmmOf(file.at, locale)].filter(Boolean).join(' · ')}
-            {file.versionNo > 1 && <> · {t('version.inForce', { n: file.versionNo })}</>}
-            {!customer && earlier > 0 && <> · {t('version.earlier', { count: earlier })}</>}
-          </span>
-        </div>
-        {/* owr-s2-27 (M-59): the row's end — the chip that says who can see it (the design's ONE chip), the marks a file must say, then
-            Download and the ⋯ — beside the words, not under them. */}
-        <div className="fw-of-card-end">
-          <span className="fw-rtv-marks">
-            {/* F-SA-238: the customer reads where it sits by its own numbers only (none: no chip), never who else can see it. */}
-            {customer && file.from.label && source.key === 'order.source.from' ? <Tag tone="neutral">{t(source.key, source.params)}</Tag> : null}
-            {/* F-OF-102 (F6-B2, P0-B13): the TRUE chip in the dock's words — a floor or link file is no longer "Office only". */}
-            {!customer &&
-              chipMarksOf(file).map((mark) => (
-                <Tag key={mark} tone={mark === 'customer' ? 'info' : 'neutral'}>
-                  {fileWords(`audience.${mark}`)}
-                </Tag>
-              ))}
-            {/* owr-b-77 (F17 W5; P dl.js fileRow: the name always shows): the short words on the card, the whole sentence on hover. */}
-            {file.bodyData && <Tag tone="warning" title={fileWords('sheet.recorded')}>{fileWords('sheet.recordedShort')}</Tag>}
-            {/* F-OF-101 (B-OF-001, B-OF-003): a fiscal copy and how long it is kept, a legal hold, a paper kept by law — said, never acted on here. */}
-            {!customer && file.fiscal && <Tag tone="neutral">{fileWords('kind.FISCAL_ARCHIVE')}</Tag>}
-            {!customer && file.kept?.retainUntil && <Tag tone="neutral">{t('keep.until', { date: dayWords(file.kept.retainUntil, locale) })}</Tag>}
-            {!customer && file.kept?.legalHold && <Tag tone="warning">{t('keep.legalHold')}</Tag>}
-            {!customer && file.from.state && <Tag tone="warning">{t(`order.state.${file.from.state}`)}</Tag>}
-            {/* F-OF-101 (F2-B1): the tech pack's version in force is newer than the one the request named. */}
-            {!customer && file.techPack?.newer && (
-              <>
-                <Tag tone="neutral">{t('order.techPack.named', { n: file.techPack.named })}</Tag>
-                <Tag tone="warning">{t('order.techPack.newer')}</Tag>
-              </>
-            )}
-            {/* F-OF-201: a file that came for an ask, still to check (the card is ringed). */}
-            {!customer && toCheck && <Tag tone="success">{words.askT('file.forAsk')}</Tag>}
-            {file.alsoOn.map((other) => (
-              <Tag key={`${other.type}:${other.id}`} tone="neutral" truncate title={t('order.alsoOn', { record: other.label })}>
-                {t('order.alsoOn', { record: other.label })}
-              </Tag>
-            ))}
-            {file.alsoOnOther > 0 && <Tag tone="neutral">{t('order.alsoOnOther', { count: file.alsoOnOther })}</Tag>}
-          </span>
-          {(!customer || file.inThread) && (
-            <span className="fw-rtv-card-actions">
-              {!customer && (
-                // owb-of6 step 4 (design § 5p point 1): the office card's download shows when the card is pointed at or focused, always on
-                // a touch screen (files-tab.css .fw-of-dl); the portal's face has no such button and stays as it is.
-                <Button size="sm" variant="quiet" className="fw-of-dl" aria-label={t('card.downloadOf', { name: file.name })} onClick={() => actions?.onOrderOpen?.(file.id, 'download')}>
-                  <Download size={14} aria-hidden /> <span className="fw-of-dl-word">{t('card.download') /* fx5w (W-13): an icon at S; the name stays for screen readers */}</span>
-                </Button>
-              )}
-              {/* F-OF-302 (10-design §5): the office's card is [Download] [⋯] — Open in the conversation moved into the ⋯; the customer keeps it. */}
-              {customer && file.inThread && actions?.onOrderMessage && (
-                <Button size="sm" variant="quiet" onClick={() => actions.onOrderMessage?.(file.inThread!.messageId)}>
-                  {t('order.inThread')}
-                </Button>
-              )}
-              {!customer && <CardMenu file={file} orderId={orderId} acts={acts} actions={actions} words={words} />}
+            <span className="fw-ft-ph">
+              <span className="fw-ft-ic">{iconOf(file)}</span>
+              {preview?.kind === 'largePdf' ? <span>{t('card.largePdf')}</span> : word !== kind ? <span>{word}</span> : null}
             </span>
           )}
+        </button>
+        {kind ? (
+          <span className="fw-ft-kind" aria-hidden>
+            {kind}
+          </span>
+        ) : null}
+        {flag === 'print' ? (
+          <span className="fw-ft-flag">
+            <Tag tone="danger">
+              <TriangleAlert size={12} aria-hidden /> {t('tiles.changedAfterPrint')}
+            </Tag>
+          </span>
+        ) : flag === 'ask' ? (
+          <span className="fw-ft-flag">
+            <Tag tone="success">{words.askT('file.forAsk')}</Tag>
+          </span>
+        ) : null}
+        {onChoose ? (
+          <span className="fw-ft-check">
+            <Checkbox label={<span className="nds-vh">{t('select.one', { name: file.name })}</span>} checked={chosen} onChange={(event) => onChoose(event.target.checked)} />
+          </span>
+        ) : null}
+      </div>
+      <div className="fw-ft-fd">
+        <div className="fw-ft-fx">
+          <span className="fw-ft-name" title={file.name}>
+            {file.name}
+          </span>
+          <span className="fw-ft-meta">{meta}</span>
+          {/* F-OF-101 (B-OF-003): an annulled DDT's paper, an invoice's replaced file — kept by law, said. */}
+          {face === 'office' && file.from.state ? <Tag tone="warning">{t(`order.state.${file.from.state}`)}</Tag> : null}
         </div>
+        <span className="fw-ft-acts">
+          <Button size="sm" variant="quiet" className="icon" aria-label={t('card.downloadOf', { name: file.name })} title={t('card.download')} onClick={() => actions?.onOrderOpen?.(file.id, 'download')}>
+            <Download size={16} aria-hidden />
+          </Button>
+          <TileMenu file={file} menu={menu} busy={busy} actions={actions} words={words} />
+        </span>
       </div>
     </li>
   )
 }
 
-// ---- F-OF-302 (10-design §5 "Card ⋯"): the card's ⋯ — on the order's own files their acts (a right missing hides one; a state holds it
-// with words, keyboard reachable, never run), then Open in the conversation; on any other file Open in the conversation and Open on its
-// home ›. Nothing to offer: no ⋯ (never an empty menu).
-const ACT_LABEL: Readonly<Record<OrderFileAct, { readonly ns: 'view' | 'priced' | 'useOn'; readonly key: string }>> = Object.freeze({
-  newVersion: { ns: 'view', key: 'acts.menu.newVersion' },
-  versions: { ns: 'view', key: 'acts.menu.versions' },
-  whoCanSee: { ns: 'view', key: 'acts.menu.whoCanSee' },
-  markPriced: { ns: 'priced', key: 'priced.mark' },
-  unmarkPriced: { ns: 'priced', key: 'priced.unmark' },
-  rename: { ns: 'view', key: 'acts.menu.rename' },
-  useOn: { ns: 'useOn', key: 'useOn.action' },
-  delete: { ns: 'view', key: 'acts.menu.delete' },
-  details: { ns: 'view', key: 'acts.menu.details' }, // owr-s2-13 (M-59): "Versions and details…"
-})
+const TILE_ICON: Readonly<Record<TileAct, ReactNode>> = {
+  rename: <PencilLine size={14} aria-hidden />,
+  replace: <Upload size={14} aria-hidden />,
+  versions: <Layers size={14} aria-hidden />,
+  send: <Send size={14} aria-hidden />,
+  prices: <Euro size={14} aria-hidden />,
+  chat: <MessageSquare size={14} aria-hidden />,
+  remove: <Trash2 size={14} aria-hidden />,
+}
 
-function CardMenu({ file, orderId, acts, actions, words }: { file: OrderFile; orderId: string; acts: ReturnType<typeof orderFileActsOf>; actions?: FilesViewActions | undefined; words: CardWords }) {
-  const { t, fileWords, locale } = words
-  const priced = useT('record-files')
-  // owr-s2-13 (M-59): "Versions and details…" first (the window holds New version, Who can see, Prices, Delete), then Rename…, Use on….
-  const items: MenuItemDef[] = cardMenuOf(acts).map(({ act, held, params }) => {
-    const label = ACT_LABEL[act]
-    const text = label.ns === 'priced' ? priced(label.key) : label.ns === 'useOn' ? fileWords(label.key) : t(label.key)
-    const heldWords = held ? t(held, params?.date ? { date: dayWords(params.date, locale) } : params) : null
-    return { id: act, label: text, ...(act === 'delete' ? { tone: 'danger' as const } : {}), disabled: heldWords !== null, description: heldWords ?? undefined, onSelect: heldWords ? undefined : () => actions?.onOrderAct?.(act, file.id) }
+/** s3-files (pictures 14, 15): the tile's ⋯ — its parts with a rule between them; nothing to offer: no ⋯ (never an empty menu). */
+function TileMenu({ file, menu, busy, actions, words }: { file: OrderFile; menu: readonly (readonly TileMenuItem[])[]; busy: boolean; actions?: FilesViewActions | undefined; words: CardWords }) {
+  const { t } = words
+  if (menu.length === 0) return null
+  const items: MenuItemDef[] = []
+  menu.forEach((part, index) => {
+    if (index > 0) items.push({ id: `rule-${index}`, separator: true })
+    for (const item of part) {
+      const held = item.held ? t(item.held) : busy ? t('acts.held.busy') : null
+      const label =
+        item.act === 'versions' ? (
+          <span className="fw-ft-mi">
+            {t('tiles.menu.versions')} <span className="fw-ft-mi-n">{item.count}</span>
+          </span>
+        ) : (
+          t(`tiles.menu.${item.act}`)
+        )
+      items.push({
+        id: item.act,
+        label,
+        icon: TILE_ICON[item.act],
+        ...(item.act === 'remove' ? { tone: 'danger' as const } : {}),
+        ...(item.checked !== undefined ? { checked: item.checked } : {}),
+        disabled: held !== null,
+        description: held ?? undefined,
+        onSelect: held ? undefined : () => tileAct(item.act, file, actions),
+      })
+    }
   })
-  if (file.inThread && actions?.onOrderMessage) items.push({ id: 'in-thread', label: t('order.inThread'), onSelect: () => actions.onOrderMessage?.(file.inThread!.messageId) })
-  const home = blockRefOf(file) // B-OF-003: a DDT's paper opens on the shipment it travels with
-  const href = !isOrderOwn(file, orderId) ? (actions?.orderHrefOf?.(home) ?? null) : null
-  if (href) items.push({ id: 'open-on', label: home.type.startsWith('OrderChangeRequest') ? t('order.openOnChanges') : t('order.openOn', { record: home.label }), href })
-  if (items.length === 0) return null
   return <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('acts.menu.label', { name: file.name }), className: 'nds-btn quiet sm icon' }} items={items} />
+}
+
+/** A ⋯ item's door: Show in the chat (the message it came with), Remove (no "are you sure": Undo), else the host's tile act. */
+function tileAct(act: TileAct, file: OrderFile, actions: FilesViewActions | undefined): void {
+  if (act === 'chat') {
+    if (file.inThread) actions?.onOrderMessage?.(file.inThread.messageId)
+  } else if (act === 'remove') actions?.onTilesRemove?.([file.id])
+  else actions?.onTileAct?.(act, file.id)
+}
+
+/**
+ * s3-files (pictures 14–16): "Removed (n)" — the order's removed files at the end, folded: each with its name struck, "Removed by <who> ·
+ * <day>" and Put back (only where the server will put it back). A removed file has no download.
+ */
+function RemovedFold({ files, face, busy, actions, words }: { files: readonly RemovedFile[]; face: TileFace; busy: ReadonlySet<string>; actions?: FilesViewActions | undefined; words: CardWords }) {
+  const { t, locale } = words
+  return (
+    <Disclosure
+      className="fw-ft-removed"
+      summary={
+        <span className="fw-ft-removed-h">
+          <span>{t('tiles.removed.title')}</span> <span className="fw-ft-n">{files.length}</span>
+          <span className="fw-ft-removed-hint">{t('tiles.removed.hint')}</span>
+        </span>
+      }
+    >
+      <ul className="fw-ft-removed-list">
+        {files.map((file) => {
+          const by = removedByOf(file, face)
+          const said = [by ? t(by.key, by.params) : null, file.removedAt ? dayWords(file.removedAt, locale) : null].filter(Boolean).join(' · ')
+          return (
+            <li key={file.id} className="fw-ft-removed-row">
+              <span className="fw-ft-removed-pv" aria-hidden>
+                {iconOf({ name: file.name, contentType: file.contentType, kind: 'DOCUMENT' })}
+              </span>
+              <span className="fw-ft-removed-tx">
+                <s className="fw-ft-name">{file.name}</s>
+                {said ? <span className="fw-ft-meta">{said}</span> : null}
+              </span>
+              {file.canPutBack && actions?.onPutBack ? (
+                <Button size="sm" heldReason={busy.has(file.id) ? t('acts.held.busy') : null} aria-label={t('tiles.putBackOf', { name: file.name })} onClick={() => actions.onPutBack?.([file.id])}>
+                  <RotateCcw size={14} aria-hidden /> {t('tiles.putBack')}
+                </Button>
+              ) : null}
+            </li>
+          )
+        })}
+      </ul>
+    </Disclosure>
+  )
 }
 
 /**
  * owr-s2-13 (M-59): the "Versions and details…" window of one file of this read — its group's words, what this reader may do on it (the
  * card's acts: orderFileActsOf), the customer by name; after a new version the file is read again (null meanwhile: the window waits).
+ * s3-files (N31): "Replace…" / "Versions…" open it on its versions and new version only (`only`), by the tile's own `canChange` — the
+ * same window on both doors.
  */
 function DetailsOf({ window, acts, read, sections, model, party, actions, words }: { window: Extract<NonNullable<FileActsState['window']>, { kind: 'details' }>; acts: FileActsState; read: NonNullable<OrderFilesModel['read']>; sections: ReturnType<typeof orderSectionsOf>; model: OrderFilesModel; party: { readonly name: string } | null; actions?: FilesViewActions | undefined; words: CardWords }) {
   const file = orderFilesOf(read).find((one) => one.id === window.fileId) ?? null
   const section = file ? sections.find((one) => one.blocks.some((block) => [...block.files, ...block.older].some((entry) => entry.id === file.id))) : undefined
   const group = section ? (section.words ? (words.locale === 'it' ? section.words.it : section.words.en) : words.t(`order.group.${section.key}`)) : ''
-  const details = detailsOf(file ? orderFileActsOf(file, { orderId: read.order.id, may: model.may, readOnly: !!model.readOnly, now: Date.now(), versions: !!model.versionsHere }) : [])
+  const face: TileFace = model.face === 'customer' ? 'customer' : 'office'
+  const acted = file ? orderFileActsOf(file, { orderId: read.order.id, may: model.may, readOnly: !!model.readOnly, now: Date.now(), versions: !!model.versionsHere }) : []
+  const change = file ? tileChangeOf(file, { face, orderId: read.order.id, may: model.may, readOnly: !!model.readOnly, now: Date.now() }) : null
+  const all = detailsOf(acted)
+  const details: FileDetails = window.only === 'versions' ? { version: change?.replace ? (all.version ?? { held: null }) : null, who: false, priced: null, remove: null, versions: all.versions } : all
   return (
     <FileDetailsWindow
       window={window}
@@ -1200,41 +1355,53 @@ function ActNoticeLine({ notice, onDismiss }: { notice: NonNullable<FileActsStat
 function HeldCard({ held, words }: { held: OrderHeldFile; words: CardWords }) {
   const { t, locale } = words
   return (
-    <li className="fw-rtv-card fw-of-card is-held" data-held-id={held.id}>
-      <div className="fw-of-card-in">
-        <span className="fw-rtv-card-preview fw-of-checking" aria-hidden>
-          <ShieldAlert size={20} aria-hidden />
-          <span>{t('card.checking')}</span>
+    <li className="fw-ft-tile is-held" data-held-id={held.id}>
+      <div className="fw-ft-top">
+        <span className="fw-ft-pv is-checking" aria-hidden>
+          <span className="fw-ft-ph">
+            <span className="fw-ft-ic">
+              <ShieldAlert size={22} aria-hidden />
+            </span>
+            <span>{t('card.checking')}</span>
+          </span>
         </span>
-        <div className="fw-of-card-bd">
-          <span className="fw-of-card-title">{held.name}</span>
-          <span className="fw-rtv-card-meta">{[typeLabelOf({ name: held.name, contentType: '' }), ddmmOf(held.at, locale) /* owr-s2-39a step 7 */, t('card.addedByYou')].filter(Boolean).join(' · ')}</span>
-          <span className="fw-rtv-card-meta">{t(heldReasonKey(held))}</span>
+      </div>
+      <div className="fw-ft-fd">
+        <div className="fw-ft-fx">
+          <span className="fw-ft-name" title={held.name}>
+            {held.name}
+          </span>
+          <span className="fw-ft-meta">{[typeLabelOf({ name: held.name, contentType: '' }), ddmmOf(held.at, locale) /* owr-s2-39a step 7 */, t('card.addedByYou')].filter(Boolean).join(' · ')}</span>
+          <span className="fw-ft-meta">{t(heldReasonKey(held))}</span>
         </div>
       </div>
     </li>
   )
 }
 
-/** F-OP-125 (B5): a made-to-measure line's worksheet — body data: a lock card; Open records the opening (the made-to-measure route). */
+/** F-OP-125 (B5): a made-to-measure line's worksheet — body data: a lock tile; Open records the opening (the made-to-measure route). */
 function WorksheetCard({ sheet, actions, words }: { sheet: OrderWorksheet; actions?: FilesViewActions | undefined; words: CardWords }) {
   const { t, fileWords, locale } = words
   const name = t('card.worksheet', { line: sheet.line.seq, version: sheet.version })
   return (
-    <li className="fw-rtv-card fw-of-card">
-      <div className="fw-of-card-in">
-        <span className="fw-rtv-card-preview is-locked">
-          <Lock size={20} aria-hidden />
-          <span>{t('card.bodyData')}</span>
-        </span>
-        <div className="fw-of-card-bd">
-          <button type="button" className="fw-rtv-card-open" data-row={worksheetCardId(sheet)} title={name} onClick={() => actions?.onOrderWorksheet?.(sheet)}>
-            <span className="fw-rtv-card-name">{name}</span>
-          </button>
-          <span className="fw-rtv-card-meta">{[sheet.number, sheet.language.toUpperCase(), ddmmOf(sheet.createdAt, locale) /* owr-s2-39a step 7 */].filter(Boolean).join(' · ')}</span>
-          <span className="fw-rtv-marks">
-            <Tag tone="warning">{fileWords('sheet.recorded')}</Tag>
+    <li className="fw-ft-tile">
+      <div className="fw-ft-top">
+        <button type="button" className="fw-ft-pv is-locked" data-row={worksheetCardId(sheet)} aria-label={t('tiles.open', { name })} onClick={() => actions?.onOrderWorksheet?.(sheet)}>
+          <span className="fw-ft-ph is-lock">
+            <span className="fw-ft-ic">
+              <Lock size={22} aria-hidden />
+            </span>
+            <span>{t('tiles.bodyData')}</span>
           </span>
+        </button>
+      </div>
+      <div className="fw-ft-fd">
+        <div className="fw-ft-fx">
+          <span className="fw-ft-name" title={name}>
+            {name}
+          </span>
+          <span className="fw-ft-meta">{[sheet.number, sheet.language.toUpperCase(), ddmmOf(sheet.createdAt, locale) /* owr-s2-39a step 7 */].filter(Boolean).join(' · ')}</span>
+          <Tag tone="warning">{fileWords('sheet.recorded')}</Tag>
         </div>
       </div>
     </li>

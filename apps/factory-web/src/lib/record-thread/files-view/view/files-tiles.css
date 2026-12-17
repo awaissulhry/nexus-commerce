@@ -1,0 +1,113 @@
+/*
+ * s3-files (owner round 12-17, N11 + N31 "Files like Gmail"; pictures 14–17, design.html `.ftiles` `.ftile` `.dropline` `.foldrow`
+ * `.rmrow`) — the ONE list of an order's files: the drop line, ONE grid of tiles (4 across on a PC, 2 on a phone, 1 in a narrow window),
+ * each its preview over its name, "from <who> · day · size", Download and ⋯; "Removed (n)" folded at the end. Room, not screen: the list
+ * is a size container (`ft`), so the thread dock opening or closing re-lays it at once. DS tokens only: light and dark come from them.
+ */
+.fw-ft { container: ft / inline-size; }
+
+/* ── the drop line: drop, paste, or choose ── */
+.fw-ft-drop { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--nds-space-8); min-height: 44px; padding: var(--nds-space-6) var(--nds-space-12); border: 1.5px dashed var(--nds-border-strong); border-radius: var(--nds-radius-lg); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); text-align: center; }
+.fw-ft-drop svg { flex: none; }
+.fw-ft-drop-ph { display: none; }
+
+/* ── the tiles ── */
+.fw-ft-list { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; }
+.fw-ft-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--nds-space-12); margin: 0; padding: 0; list-style: none; min-width: 0; }
+.fw-ft-tile { position: relative; display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
+.fw-ft-tile.is-chosen { border-color: var(--nds-primary); box-shadow: 0 0 0 1px var(--nds-primary); }
+.fw-ft-tile.is-changed { border-color: var(--nds-danger); box-shadow: 0 0 0 1px var(--nds-danger); }
+.fw-ft-tile.is-older,
+.fw-ft-tile.is-held { border-style: dashed; }
+.fw-ft-top { position: relative; }
+.fw-ft-pv { display: grid; place-items: center; width: 100%; height: 150px; padding: 0; overflow: hidden; border: 0; border-bottom: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg) var(--nds-radius-lg) 0 0; background: var(--nds-surface-sunken); color: var(--nds-text-2); font: inherit; cursor: pointer; }
+.fw-ft-pv:focus-visible { outline: 2px solid var(--nds-text-strong); outline-offset: -2px; }
+.fw-ft-pv img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.fw-ft-pv.is-page { padding: var(--nds-space-8); }
+.fw-ft-pv.is-page img { object-fit: contain; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-xs); background: var(--nds-surface); }
+.fw-ft-pv.is-checking { cursor: default; }
+.fw-ft-ph { display: flex; flex-direction: column; align-items: center; gap: var(--nds-space-6); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); }
+.fw-ft-ic { display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--nds-radius-md); background: var(--nds-surface); color: var(--nds-text-2); }
+.fw-ft-ph.is-lock .fw-ft-ic { color: var(--nds-warning-text); }
+.fw-ft-kind { position: absolute; right: var(--nds-space-6); bottom: var(--nds-space-6); padding: 1px var(--nds-space-4); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-xs); background: var(--nds-surface); color: var(--nds-text); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); pointer-events: none; }
+.fw-ft-flag { position: absolute; left: var(--nds-space-8); top: var(--nds-space-8); z-index: 1; max-width: calc(100% - 48px); pointer-events: none; }
+.fw-ft-flag svg { vertical-align: -2px; }
+/* the box that chooses a tile: on hover, on focus, once chosen; always on a touch screen */
+.fw-ft-check { position: absolute; right: var(--nds-space-8); top: var(--nds-space-8); z-index: 1; padding: var(--nds-space-2); border-radius: var(--nds-radius-sm); background: var(--nds-surface); box-shadow: var(--nds-shadow-tip); opacity: 0; }
+.fw-ft-tile:hover .fw-ft-check,
+.fw-ft-tile:focus-within .fw-ft-check,
+.fw-ft-tile.is-chosen .fw-ft-check { opacity: 1; }
+@media (hover: none) { .fw-ft-check { opacity: 1; } }
+
+/* the words under the preview: the name, "from <who> · day · size", then Download and ⋯ */
+.fw-ft-fd { display: flex; align-items: center; gap: var(--nds-space-2); min-width: 0; padding: var(--nds-space-8) var(--nds-space-6) var(--nds-space-8) var(--nds-space-12); }
+.fw-ft-fx { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: var(--nds-space-2); min-width: 0; margin-right: var(--nds-space-4); }
+.fw-ft-name { display: block; max-width: 100%; color: var(--nds-text); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-medium); line-height: 1.3; overflow-wrap: anywhere; }
+.fw-ft-meta { display: block; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); overflow-wrap: anywhere; }
+.fw-ft-acts { display: flex; align-items: center; gap: var(--nds-space-2); flex: none; }
+.fw-ft-mi { display: inline-flex; align-items: center; gap: var(--nds-space-8); }
+.fw-ft-mi-n { min-width: 18px; padding: 0 var(--nds-space-4); border-radius: 999px; background: var(--nds-surface-sunken); color: var(--nds-text-2); font-size: var(--nds-font-size-xs); text-align: center; }
+.fw-ft-more { align-self: center; }
+
+/* a phone (picture 16): two across, the acts under the words, 4 tiles then "+ N more files" */
+@container ft (max-width: 900px) { .fw-ft-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container ft (max-width: 640px) {
+  .fw-ft-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-10); }
+  .fw-ft-pv { height: 112px; }
+  .fw-ft-fd { flex-direction: column; align-items: stretch; padding: var(--nds-space-8) var(--nds-space-8) var(--nds-space-4) var(--nds-space-10); }
+  .fw-ft-acts { justify-content: flex-end; margin-top: var(--nds-space-6); padding-top: var(--nds-space-2); border-top: 1px solid var(--nds-border-subtle); }
+  .fw-ft-tiles:not(.is-all) > .fw-ft-tile:nth-child(n + 5) { display: none; }
+  .fw-ft-drop-pc { display: none; }
+  .fw-ft-drop-ph { display: inline; }
+}
+@container ft (min-width: 641px) { .fw-ft-more { display: none; } }
+.fw-rtv-order.is-window .fw-ft-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container ft (max-width: 300px) { .fw-ft-tiles, .fw-rtv-order.is-window .fw-ft-tiles { grid-template-columns: minmax(0, 1fr); } }
+
+/* ── the two card heads of the Files tab on both doors ("Waiting for files", "Files"; picture 16): in a narrow room the first row is the
+   icon, the title, the count and the ⓘ; the buttons come under it, the full width, two per row ("The picture of the order…" has a row of
+   its own); a title wraps between words, never inside one. The room is the card's own section (the office kit's `sec`, the portal's
+   `fw-pord-sec`: each the nearest size container); both kits keep their own rules for every other tab. ── */
+@container (max-width: 560px) {
+  .fw-ft-heads .fw-pt-head-t.is-marked .fw-pt-h2,
+  .fw-ft-heads .fw-pord-sec-h2 { white-space: normal; overflow-wrap: normal; word-break: normal; }
+  .fw-ft-heads .fw-pord-sec-head { position: relative; display: grid; grid-template-columns: auto minmax(0, max-content) 1fr; gap: 0 var(--nds-space-10); padding-right: var(--nds-space-40); }
+  .fw-ft-heads .fw-pord-sec-n { justify-self: start; }
+  .fw-ft-heads .fw-pord-sec-acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; min-width: 0; margin: var(--nds-space-10) calc(-1 * var(--nds-space-40)) 0 0; }
+  .fw-ft-heads .fw-pord-sec-acts:not(:has(> :not(.fw-pord-sec-info))) { margin: 0; }
+  .fw-ft-heads .fw-pord-sec-acts > .fw-pord-sec-info { position: absolute; top: 15px; right: calc(-1 * var(--nds-space-14)); translate: 0 -50%; justify-content: center; width: 44px; height: 44px; }
+  .fw-ft-heads .fw-pt-head.is-marked .fw-pt-head-r,
+  .fw-ft-heads .fw-pord-sec-acts { gap: var(--nds-space-8); }
+  .fw-ft-heads .fw-pt-head.is-marked .fw-pt-head-r > *,
+  .fw-ft-heads .fw-pord-sec-acts > :not(.fw-pord-sec-info) { flex: 1 1 calc(50% - var(--nds-space-4)); }
+  .fw-ft-heads .fw-pt-head.is-marked .fw-pt-head-r > .fw-ft-wide,
+  .fw-ft-heads .fw-pord-sec-acts > .fw-ft-wide { flex-basis: 100%; }
+  .fw-ft-heads .fw-pt-head.is-marked .fw-pt-head-r .nds-btn,
+  .fw-ft-heads .fw-pord-sec-acts .nds-btn:not(.fw-pord-sec-info) { height: auto; min-height: 40px; }
+  /* a held button sits in its reason's own box: it fills it */
+  .fw-ft-heads .fw-pt-head.is-marked .fw-pt-head-r > .nds-tooltip > .nds-btn,
+  .fw-ft-heads .fw-pord-sec-acts > .nds-tooltip > .nds-btn { width: 100%; }
+}
+
+/* ── "Removed (n)": folded at the end; each row its greyed preview, its name struck, who removed it and when, Put back ── */
+.fw-ft-removed { padding-top: var(--nds-space-12); border-top: 1px solid var(--nds-border); }
+/* the fold's line fills the row: the title and its count chip (the section head's chip), the hint at the right end (picture 14) */
+.fw-ft-removed > .nds-disclosure-summary > span { flex: 1 1 auto; min-width: 0; }
+.fw-ft-removed-h { display: flex; align-items: center; flex-wrap: wrap; gap: var(--nds-space-8); color: var(--nds-text-2); font-weight: var(--nds-font-weight-semibold); }
+.fw-ft-n { flex: none; min-width: 20px; padding: 0 var(--nds-space-6); border-radius: var(--nds-radius-pill); background: var(--nds-surface-sunken); color: var(--nds-text-2); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-bold); line-height: 19px; text-align: center; font-variant-numeric: tabular-nums; }
+.fw-ft-removed-hint { margin-left: auto; font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-normal); }
+.fw-ft-removed-list { display: flex; flex-direction: column; gap: var(--nds-space-8); margin: var(--nds-space-10) 0 0; padding: 0; list-style: none; }
+.fw-ft-removed-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--nds-space-14); padding: var(--nds-space-8) var(--nds-space-12) var(--nds-space-8) var(--nds-space-8); border: 1px dashed var(--nds-border-strong); border-radius: var(--nds-radius-lg); }
+.fw-ft-removed-pv { display: grid; place-items: center; flex: none; width: 92px; height: 64px; border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); color: var(--nds-text-muted); }
+.fw-ft-removed-tx { flex: 1; display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 10rem; color: var(--nds-text-2); }
+.fw-ft-removed-tx .fw-ft-name { color: var(--nds-text-2); text-decoration: line-through; text-decoration-color: var(--nds-text-muted); }
+/* a phone (picture 16): no hint; Put back has a row of its own */
+@container ft (max-width: 640px) {
+  .fw-ft-removed-hint { display: none; }
+  .fw-ft-removed-row > :is(.nds-btn, .nds-tooltip) { flex: 1 1 100%; }
+  .fw-ft-removed-row .nds-btn { width: 100%; height: auto; min-height: 40px; }
+}
+
+/* ── "File removed · Undo" ── */
+.fw-ft-toast { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--nds-space-10); }
+.fw-of-after-acts { display: inline-flex; flex-wrap: wrap; gap: var(--nds-space-6); }

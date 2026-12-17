@@ -46,6 +46,8 @@ import { askView, customerAskView, orderAsksOf } from '../file-asks/read'
 import { FILES_DELETE, FILES_MANAGE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { MADE_PAPERS, madePapersOf } from '../../../platform/files/made'
 import { mayKeepAsks } from '../file-asks/file-asks'
+import { LIVE_FILE_STATUS } from '../../../platform/files/live' // s3-files (N11)
+import { NO_CHANGE, officeCanChange, ownersOf, removedFactsOf, THE_FACTORY, type CanChange, type RemovedFacts, type SenderFace } from '../file-acts/acts' // s3-files (N11)
 
 /**
  * B-SA-036 (Sales page plan N9, P14, R7; 13-backend B11; review BW-1): EVERY file of one sales order for the office, by where it
@@ -281,15 +283,18 @@ function contentRecordsOf(nodes: ReadonlyMap<string, Node>, fileId: string): { t
   return out
 }
 
-/** The office's read of one order's files (the order reached with orders.view by `officeOrder`). */
-export async function readOfficeOrderFiles(caller: CommandCaller, orderId: string): Promise<OfficeOrderFiles> {
+/**
+ * The office's read of one order's files (the order reached with orders.view by `officeOrder`). s3-files (N11; contract § 4):
+ * `removed` — the order's REMOVED files instead (the same walls; no held uploads).
+ */
+export async function readOfficeOrderFiles(caller: CommandCaller, orderId: string, removed = false): Promise<OfficeOrderFiles> {
   const context = officeContextOf(caller)
   const actor = actorOf(context)
   const order = await officeOrder(caller, orderId)
-  return caller.withClient((db) => readFiles(db, context.tenantId, actor, order, context.actorId))
+  return caller.withClient((db) => readFiles(db, context.tenantId, actor, order, context.actorId, removed))
 }
 
-async function readFiles(db: Db, tenantId: string, actor: Actor, order: OrderRow, /* B-OF-002 */ actorId: string): Promise<OfficeOrderFiles> {
+async function readFiles(db: Db, tenantId: string, actor: Actor, order: OrderRow, /* B-OF-002 */ actorId: string, /* s3-files */ removed = false): Promise<OfficeOrderFiles> {
   const scope = { companyId: order.companyId, partyId: order.partyId }
   const may = (permission: Permission) => can(actor, permission, scope)
 
@@ -378,7 +383,7 @@ async function readFiles(db: Db, tenantId: string, actor: Actor, order: OrderRow
   }
   const fetched = (await db.storedFile.findMany({
     where: {
-      status: 'AVAILABLE',
+      status: removed ? 'REMOVED' : 'AVAILABLE', // s3-files (N11): ?removed=true reads the removed ones
       supersededAt: null,
       OR: [
         ...[...byType].map(([recordType, ids]) => ({ recordType, recordId: { in: ids } })),
@@ -510,7 +515,7 @@ async function readFiles(db: Db, tenantId: string, actor: Actor, order: OrderRow
   // ---- B-OF-002: what the virus scan holds (or an upload left pending) on the same records — counted per group where the reader would
   // read it; the reader's OWN uploads on the order or its lines also as cards (never opened, never previewed: the open route finds
   // AVAILABLE files only). The scan's retry stays at the file's home.
-  const heldRows = byType.size === 0 ? [] : await db.storedFile.findMany({
+  const heldRows = byType.size === 0 || removed /* s3-files */ ? [] : await db.storedFile.findMany({
     where: {
       supersededAt: null,
       AND: [
@@ -720,7 +725,16 @@ const words = output({ it: z.string(), en: z.string() })
 const recordRef = output({ type: z.string(), id: id(), label: z.string() })
 // B-OF-003: the record a file hangs on, + its paper's state and a DDT's shipment.
 // of-fx5s (W-12): + the shipment's day shipped and its live DDT's number.
-const fromRef = recordRef.extend({ state: z.enum(FILE_STATES).nullable(), shipment: output({ id: id(), label: z.string(), shippedOn: businessDay().nullable(), ddtNumber: z.string().nullable() }).nullable() })
+/** s3-files: the sides a file comes from (contract § 4). */
+const SENDER_SIDES = ['CUSTOMER', 'FACTORY'] as const
+const fromRef = recordRef.extend({
+  state: z.enum(FILE_STATES).nullable(),
+  shipment: output({ id: id(), label: z.string(), shippedOn: businessDay().nullable(), ddtNumber: z.string().nullable() }).nullable(),
+  // s3-files (N11; contract § 4, § 9): who sent it — the customer's own file (its first version came from the customer's portal) or the
+  // factory's; `name`: the person (the floor: "The floor"; the system: "The factory").
+  side: z.enum(SENDER_SIDES).optional(),
+  name: z.string().optional(),
+})
 
 export const orderFileView = output({
   id: id(),
@@ -776,10 +790,21 @@ export const orderFileView = output({
    * or a file of another group: absent there). The reader opens an earlier version through the files' own versions route.
    */
   earlier: z.array(output({ versionNo: z.number().int(), name: z.string(), at: instant() })).optional(),
+  // ---- s3-files (N11, N31; contract § 4): what the reader may change on it (rename and replace: files.upload; remove: files.delete, on
+  // the order's and its lines' files; never a fiscal paper or a paper Nexus made). On ?removed=true instead: its status, when and by
+  // whom it was removed (the person's name; the customer's person by name too), and whether the reader may put it back.
+  canChange: output({ rename: z.boolean(), replace: z.boolean(), remove: z.boolean() }).optional(),
+  status: z.enum(['REMOVED']).optional(),
+  removedAt: instant().optional(),
+  removedBy: output({ side: z.enum(SENDER_SIDES), name: z.string() }).optional(),
+  canPutBack: z.boolean().optional(),
+  // ---- end s3-files
 })
 
 export const orderFilesContract = defineContract({
   params: input({ orderId: id() }),
+  // s3-files (N11; contract § 4): ?removed=true — the order's removed files only.
+  querystring: input({ removed: z.enum(['true', 'false']).optional() }),
   response: {
     200: output({
       order: output({ id: id(), number: z.string() }),
@@ -889,9 +914,13 @@ interface EarlierVersion {
 }
 // ---- end owr-s2-9c
 
-/** GET /sales/orders/:orderId/files (no party id, no address: a file opens through its own route). */
-export async function orderFiles(caller: CommandCaller, orderId: string) {
-  const read = await readOfficeOrderFiles(caller, orderId)
+/**
+ * GET /sales/orders/:orderId/files (no party id, no address: a file opens through its own route). s3-files (N11; contract § 4):
+ * `?removed=true` — the order's REMOVED files only, the same answer (`status`, `removedAt`, `removedBy`, `canPutBack` on each).
+ */
+export async function orderFiles(caller: CommandCaller, orderId: string, query: { readonly removed?: 'true' | 'false' | undefined } = {}) {
+  const removed = query.removed === 'true'
+  const read = await readOfficeOrderFiles(caller, orderId, removed)
   // ---- B-OF-033: the order's asks for this reader (one query per kind), and the ask each file was sent for.
   const context = officeContextOf(caller)
   const asked = await caller.withClient((db) => orderAsksOf(db, actorOf(context), context.actorId, read.order, serverClock.now()))
@@ -904,7 +933,7 @@ export async function orderFiles(caller: CommandCaller, orderId: string) {
   const facts = await caller.withClient(async (db) => {
     const roots = [...new Set(shownFiles.map((file) => file.seriesId ?? file.id))]
     // owr-s2-9c: + each version's number, name, day and price mark (the `earlier` rows of the order's own files).
-    const kept = roots.length === 0 ? [] : await db.storedFile.findMany({ where: { status: { not: 'DELETED' }, OR: [{ id: { in: roots } }, { seriesId: { in: roots } }] }, select: { id: true, seriesId: true, versionNo: true, originalName: true, createdAt: true, priced: true } })
+    const kept = roots.length === 0 ? [] : await db.storedFile.findMany({ where: { status: removed ? 'REMOVED' : LIVE_FILE_STATUS /* s3-files */, OR: [{ id: { in: roots } }, { seriesId: { in: roots } }] }, select: { id: true, seriesId: true, versionNo: true, originalName: true, createdAt: true, priced: true } })
     const versions = new Map<string, number>()
     for (const row of kept) versions.set(row.seriesId ?? row.id, (versions.get(row.seriesId ?? row.id) ?? 0) + 1)
     return { versions, kept, made: await madePapersOf(db, shownFiles.map((file) => file.id)), ...(await uploadPlacesOf(db, context.tenantId, actor, read.order)) }
@@ -925,11 +954,16 @@ export async function orderFiles(caller: CommandCaller, orderId: string) {
     askCustomer: can(actor, 'partners.tasks.manage' as Permission, orderScope),
   }
   // ---- end B-OF-001
+  // ---- s3-files (N11, N31; contract § 4): who sent each file (the customer's own, or the factory's), what the reader may change on it,
+  // and on ?removed=true when and by whom it was removed and whether the reader may put it back.
+  const acts = await caller.withClient((db) => officeFileActsOf(db, actor, orderScope, shownFiles.map((file) => file.id), removed))
+  // ---- end s3-files
   const groups = read.groups.map((group) => ({
     key: group.key,
     words: ORDER_FILE_GROUP_WORDS[group.key],
     files: group.files.map(({ companyId: _companyId, group: _group, at, kept, ...file }) => ({
       ...file,
+      ...actsView(acts, file.id, file.from, removed), // s3-files
       at: toUtcIso(at),
       askId: asked.askOfFile.get(file.id) ?? null /* B-OF-033 */,
       // B-OF-001
@@ -962,3 +996,40 @@ export async function orderFiles(caller: CommandCaller, orderId: string) {
     floorSiteId: facts.floorSiteId, // owr-s2-9c
   }
 }
+
+// ---- s3-files (owner round 2026-12-17, N11 / N31; contract § 4): who sent each file, what the reader may change, who removed it ----------
+
+interface FileActs {
+  readonly senders: ReadonlyMap<string, SenderFace>
+  readonly change: ReadonlyMap<string, CanChange>
+  readonly removedFacts: ReadonlyMap<string, RemovedFacts>
+}
+
+/** The office's facts of the shown files (a few batched queries): the sender, the acts the reader may take, the remove. */
+async function officeFileActsOf(db: Db, actor: Actor, scope: { readonly companyId: string | null; readonly partyId: string | null }, ids: readonly string[], removed: boolean): Promise<FileActs> {
+  if (ids.length === 0) return { senders: new Map(), change: new Map(), removedFacts: new Map() }
+  const rows = await db.storedFile.findMany({ where: { id: { in: [...ids] } }, select: { id: true, seriesId: true, kind: true, contentType: true, sizeBytes: true, sha256: true, recordType: true, recordId: true, category: true, updatedAt: true } })
+  const owners = await ownersOf(db, rows)
+  const actorIds = unique([...owners.values()].flatMap((owner) => (owner.actorId ? [owner.actorId] : [])))
+  const names = new Map((actorIds.length === 0 ? [] : await db.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, displayName: true } })).map((user) => [user.id, user.displayName]))
+  const senders = new Map<string, SenderFace>()
+  for (const [id, owner] of owners) {
+    const name = owner.actorId ? names.get(owner.actorId) : undefined
+    senders.set(id, owner.side === 'CUSTOMER' ? { side: 'CUSTOMER', name: name ?? '' } : { side: 'FACTORY', name: name ?? THE_FACTORY })
+  }
+  return { senders, change: await officeCanChange(db, actor, scope, rows), removedFacts: removed ? await removedFactsOf(db, 'office', null, rows) : new Map() }
+}
+
+/** The s3-files fields of one listed file (contract § 4): `from` + side and name; live: canChange; removed: status, when, by whom, put back. */
+function actsView(acts: FileActs, fileId: string, from: FileFrom, removed: boolean) {
+  const sender = acts.senders.get(fileId)
+  const change = acts.change.get(fileId) ?? NO_CHANGE
+  const facts = acts.removedFacts.get(fileId)
+  return {
+    from: { ...from, ...(sender ? { side: sender.side, name: sender.name } : {}) },
+    ...(removed
+      ? { status: 'REMOVED' as const, ...(facts ? { removedAt: toUtcIso(facts.removedAt), removedBy: facts.removedBy } : {}), canPutBack: change.remove }
+      : { canChange: { rename: change.rename, replace: change.replace, remove: change.remove } }),
+  }
+}
+// ---- end s3-files

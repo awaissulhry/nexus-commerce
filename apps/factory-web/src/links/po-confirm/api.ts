@@ -44,7 +44,7 @@ export const linkOrderLineSchema = z.object({
 })
 export type LinkOrderLine = z.infer<typeof linkOrderLineSchema>
 
-const supplierFileSchema = z.object({ id: z.string(), originalName: z.string(), sizeBytes: z.number(), status: z.enum(['PENDING_UPLOAD', 'AVAILABLE', 'QUARANTINED', 'DELETED']) })
+const supplierFileSchema = z.object({ id: z.string(), originalName: z.string(), sizeBytes: z.number(), status: z.enum(['PENDING_UPLOAD', 'AVAILABLE', 'QUARANTINED', 'DELETED', /* s3-files (N11) */ 'REMOVED']) })
 export type SupplierFile = z.infer<typeof supplierFileSchema>
 
 export const linkOrderSchema = z.object({
