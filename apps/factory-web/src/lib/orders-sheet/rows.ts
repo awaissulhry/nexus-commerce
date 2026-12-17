@@ -1,3 +1,4 @@
+import type { ProductType } from '@nexus/factory-domain/product/styles/rules'
 import type { OrdersSheetLine, OrdersSheetOrder, SheetAsk, SheetColumnId, SheetCommit, SheetCommitAnswer, SheetKind, SheetOwnValue, SheetPair } from './model'
 
 /**
@@ -271,9 +272,14 @@ export function orderOwnOf(order: Pick<OrdersSheetOrder, 'lines'>): SheetOwnValu
   return out
 }
 
-/** An order's materials in one line ("Cowhide · Kangaroo"); a line with none counts as "not decided" (`null` in the list). */
-export function materialsOf(order: Pick<OrdersSheetOrder, 'lines'>): Array<string | null> {
-  return [...new Set(order.lines.map((line) => line.material))]
+/**
+ * Session 2 PR 2 (N13): an order's products for its row — each line's product name, else the customer's words (first seen first), and
+ * the first lines' pictures — "Race suit No. 27 +2 more" (lib/product-cell); before: its materials, "Not decided · Cowhide leather".
+ */
+export function productsOf(order: Pick<OrdersSheetOrder, 'lines'>): { readonly names: string[]; readonly pictures: Array<{ readonly url: string | null; readonly type: ProductType | null }> } {
+  const names = order.lines.map((line) => line.product?.name ?? line.text ?? '').filter((name) => name.trim() !== '')
+  const pictures = order.lines.slice(0, 3).map((line) => ({ url: line.pair?.front ?? line.picture?.url ?? null, type: line.product?.productType ?? null }))
+  return { names, pictures }
 }
 
 export type SheetGroup = 'order' | 'production' | 'news' | 'product' | 'act'

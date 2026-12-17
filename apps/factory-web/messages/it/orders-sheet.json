@@ -604,7 +604,7 @@
       "promised": "Promesso",
       "where": "Dove si trova",
       "news": "Attese · novità",
-      "material": "Pelle",
+      "material": "Prodotti",
       "sizes": "Taglie",
       "pieces": "Pezzi",
       "details": "Dettagli"
@@ -674,7 +674,6 @@
     "problem": "Problema",
     "openProduction": "Apri la produzione di {number}",
     "notDecided": "Non ancora deciso",
-    "notDecidedOrder": "Non deciso",
     "otherWords": "Altro…",
     "pickProduct": "Prima scegli il prodotto",
     "asText": "Come testo",

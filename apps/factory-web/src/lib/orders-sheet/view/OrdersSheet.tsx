@@ -77,7 +77,7 @@ import '../orders-sheet.css'
  */
 export function OrdersSheet(props: OrdersSheetProps) {
   return (
-    <WithMessages namespaces={[SHEET_NS, ORDER_LIFE_NS, 'lists', 'department', 'record-picture']}>
+    <WithMessages namespaces={[SHEET_NS, ORDER_LIFE_NS, 'lists', 'department', 'record-picture', 'product-cell', 'products']}>
       <Sheet {...props} />
     </WithMessages>
   )
