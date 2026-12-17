@@ -9,10 +9,11 @@ import { formatDate } from '../../../../../lib/i18n/format'
 import { draftTitleOf, productRowsOf } from '../../../../../lib/order-draft/model'
 import type { DraftRecord } from '../../../../../lib/order-draft/schema'
 import { useDraftWords } from '../../../../../lib/order-draft/words'
+import { anywayReasonOf } from '../../confirm-row/anyway-reason'
 import { ConfirmLines, whyWords, type StyleChoice } from '../../confirm-row/view/ConfirmLines' // Session 2 PR 4: the ONE part that asks a line
 import { useFlowWords } from '../../record/flow-words'
 import { requestTitleOf } from '../request-title' // owr-s2-39a step 1: the ONE title (no first line's style as the subject)
-import { anywayReasonOf, confirmAsOf, confirmHeldOf, confirmLinesSaidOf, openDetailsOf, promiseProblemOf, textOrderOf } from '../confirm-model'
+import { confirmAsOf, confirmHeldOf, confirmLinesSaidOf, openDetailsOf, promiseProblemOf, textOrderOf } from '../confirm-model'
 import type { ConfirmActions, ConfirmOrderLines, ConfirmState } from '../use-confirm-order'
 import { YellowLine } from '../../../../../lib/record-sections/YellowLine' // owb-of7 step 4
 import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPicture' // owr-s2-4 step 5 (O13)

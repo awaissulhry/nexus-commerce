@@ -6,9 +6,10 @@ import { productRowsOf } from '../../../../lib/order-draft/model'
 import { DRAFT_NS } from '../../../../lib/order-draft/words'
 import { describedLine, kindsRecord, TODAY } from '../../../../portal/customer/neworder/design-data'
 import { ORDER_FLOW_NS } from '../record/flow-words'
+import { anywayReasonOf } from '../confirm-row/anyway-reason'
 import { kindOptionsOf, linesStartOf } from '../confirm-row/model'
 import type { OtherRows } from './api'
-import { anywayReasonOf, confirmBodyOf, confirmHeldOf, confirmLinesSaidOf, linesAskedOf, madeNotesOf, openDetailsOf, promiseProblemOf, promiseStartOf } from './confirm-model'
+import { confirmBodyOf, confirmHeldOf, confirmLinesSaidOf, linesAskedOf, madeNotesOf, openDetailsOf, promiseProblemOf, promiseStartOf } from './confirm-model'
 
 /**
  * owb-of5 step 4 — THE Confirm window (design plan § 5g, § 5zl A; L1 pick A): the promised day (a past day refused in words, an empty
@@ -160,10 +161,12 @@ describe('Session 2 PR 4: what the order made says beside it', () => {
     expect(read('./view/OfficeDraftView.tsx')).toContain('<MadeNotes made={model.done} />')
     expect(read('./ConfirmOrderWindow.tsx')).toContain('onDone: (made) => (made.warnings.length + made.dropped.length > 0 ? setMade(made) : finish(made)),')
   })
-  it('a made-to-measure row as an order brings its reason; with any other warning the person writes one', () => {
+  it('a made-to-measure row as an order, and a size kept on its line, bring their reason; with another warning the person writes one', () => {
     const f = createTranslator('en', CATALOGUE.en[ORDER_FLOW_NS] ?? {})
     expect(anywayReasonOf([{ code: 'MTM_AS_ORDER' }], f)).toBe('Made to measure, confirmed as an order.')
     expect(anywayReasonOf([{ code: 'MTM_AS_ORDER' }, { code: 'SIZES_NOT_TOTAL' }], f)).toBe('')
+    expect(anywayReasonOf([{ code: 'SIZE_ON_LINE_ONLY' }], f)).toBe('The size asked, on this line only.')
+    expect(anywayReasonOf([{ code: 'SIZE_ON_LINE_ONLY' }, { code: 'MTM_AS_ORDER' }], f)).toBe('')
     expect(anywayReasonOf([], f)).toBe('')
     expect(CATALOGUE.it[ORDER_FLOW_NS]?.['cf.mtmReason']).toBe('Su misura, confermato come ordine.')
     expect(read('./view/ConfirmOrderWindowView.tsx')).toContain('reason={anywayReasonOf(anyway?.warnings ?? [], f)}')

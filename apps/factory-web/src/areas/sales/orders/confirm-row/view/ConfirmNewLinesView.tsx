@@ -14,6 +14,7 @@ import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import { legalMoney, unitPrice } from '../../../quotes/model'
 import type { Order } from '../../api'
 import { useFlowWords } from '../../record/flow-words'
+import { anywayReasonOf } from '../anyway-reason'
 import type { LineAsk, LineFacts, LineNeed, LinesEntry } from '../model'
 import { nameOfNewLine, newLinesSaid, newTotalOf } from '../new-lines'
 import type { NewLine } from '../new-lines-api'
@@ -123,7 +124,7 @@ export function ConfirmNewLinesView({ model, actions, onClose }: { readonly mode
           ) : null}
         </div>
       </WindowShell>
-      <DoItAnywayWindow open={model.anyway !== null} onClose={() => actions?.onAnywayClose?.()} warnings={model.anyway ?? []} act={{ ...confirm, run: (override) => actions?.onAnyway?.(override) }} />
+      <DoItAnywayWindow open={model.anyway !== null} onClose={() => actions?.onAnywayClose?.()} warnings={model.anyway ?? []} reason={anywayReasonOf(model.anyway ?? [], f)} act={{ ...confirm, run: (override) => actions?.onAnyway?.(override) }} />
       {refusing ? <RefuseWindow key={refusing.id} name={nameOfNewLine(refusing, f)} state={model.refusing!} onSend={(reason) => actions?.onRefuseSend?.(refusing.id, reason)} onClose={() => actions?.onRefuse?.(null)} /> : null}
     </>
   )

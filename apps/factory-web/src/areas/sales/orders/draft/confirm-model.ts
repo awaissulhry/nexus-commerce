@@ -1,4 +1,3 @@
-import { MTM_AS_ORDER } from '@nexus/factory-domain/sales/portal-ordering/office'
 import { formatMoney } from '../../../../lib/i18n/format'
 import type { Locale } from '../../../../lib/i18n/locales'
 import { shipToWords } from '../../../../lib/lines-grid/draft/model'
@@ -9,7 +8,6 @@ import type { Translate } from '../../../../lib/i18n/messages'
 import { needsOf, newProductsOf, priceOf, sizesTypedOf, targetOf, type LineAsk, type LineFacts, type LineNeed, type LinesEntry } from '../confirm-row/model'
 import type { ConfirmLineView } from '../confirm-row/view/ConfirmLines'
 import type { SentLines } from '../confirm-row/why'
-import type { OverrideWarning } from '../../../../lib/window-shell/override'
 import type { ConfirmAnswer, ConfirmBody, OtherRows } from './api'
 
 /**
@@ -64,12 +62,6 @@ export function confirmHeldOf(asks: readonly LineAsk[], entries: LinesEntry, fac
  * "Confirm as order" beside it sends ORDER (the server asks why: MTM_AS_ORDER).
  */
 export const confirmAsOf = (asks: readonly Pick<LineAsk, 'madeToMeasure'>[]): 'ORDER' | 'QUOTE' => (asks.some((ask) => ask.madeToMeasure) ? 'QUOTE' : 'ORDER')
-
-/**
- * Session 2 PR 4 (the plan's N13): a made-to-measure row made an order — its reason stands in the "Do it anyway…" window already, to send or to
- * change. Only when that is all the window asks: the history keeps the ONE reason for every warning passed, so another one is a person's own.
- */
-export const anywayReasonOf = (warnings: readonly Pick<OverrideWarning, 'code'>[], f: Translate): string => (warnings.length > 0 && warnings.every((warning) => warning.code === MTM_AS_ORDER) ? f('cf.mtmReason') : '')
 
 /** What the office reads beside what was made: the server's own words ("54 long" is made as 54), and what a quote left out; each once. */
 export const madeNotesOf = (made: Pick<ConfirmAnswer['made'], 'warnings' | 'dropped'>, locale: Locale, f: Translate): string[] => [

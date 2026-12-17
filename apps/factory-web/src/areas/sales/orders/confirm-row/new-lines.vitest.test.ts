@@ -3,6 +3,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { AgreedSheet } from '../../../../lib/agreed-grid/schema'
+import { SIZE_ON_LINE_ONLY, sizeOnLineOnlyWords } from '@nexus/factory-domain/sales/other-products/custom-size'
 import { ApiError } from '../../../../lib/api/errors'
 import { LOCALES, type Locale } from '../../../../lib/i18n/locales'
 import { CATALOGUE, messagesFor } from '../../../../lib/i18n/messages'
@@ -154,6 +155,18 @@ describe('the window', () => {
     expect(none).not.toContain('Confirm the')
     expect(draw([newLine('1')], { failed: 'cn.failed' })).toContain('What you typed is still here')
     expect(draw([newLine('1')], { failed: 'cn.changed', why: [{ lineId: null, why: { key: 'cn.answered', params: { line: 'Boots' } } }] })).toContain('Boots: somebody answered it meanwhile.')
+  })
+  it('a size the product does not have, for who may not change products: in the reader’s language, with its reason in the box and the act ready', () => {
+    const words = sizeOnLineOnlyWords('SUIT-1', [{ asked: '58', madeAs: '56' }])
+    const anyway = [{ code: SIZE_ON_LINE_ONLY, words: words.en }]
+    for (const locale of LOCALES) {
+      const drawn = draw([newLine('1')], { anyway }, {}, locale)
+      const held = CATALOGUE[locale]['window-shell']!['override.reasonFirst']!
+      for (const said of [words[locale], CATALOGUE[locale][ORDER_FLOW_NS]!['cf.sizeReason']!]) expect(drawn, locale).toContain(said)
+      expect(drawn, locale).not.toContain(held)
+      // Beside another warning the one reason is the person's own: the act waits for it.
+      expect(draw([newLine('1')], { anyway: [...anyway, { code: 'CREDIT_LIMIT', words: 'Over its credit limit.' }] }, {}, locale), locale).toContain(held)
+    }
   })
   it('"Refuse…" asks a reason the customer reads, and holds until there is one', () => {
     const drawn = draw([newLine('1')], { refusing: { askId: '1', busy: false, failed: null } })

@@ -106,6 +106,7 @@
     "invalid": "Qualcosa nella finestra non è stato accettato. Controlla ogni riga e il giorno promesso, poi conferma di nuovo.",
     "readFailed": "Non è stato possibile leggere questo ordine. Chiudi e riprova.",
     "mtmReason": "Su misura, confermato come ordine.",
+    "sizeReason": "La taglia chiesta, solo su questa riga.",
     "madeNotes": "Guarda questi punti",
     "madeRead": "OK",
     "leftOutSize": "Riga {seq}: la taglia {size} non è più disponibile ed è rimasta fuori dal preventivo.",

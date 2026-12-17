@@ -106,6 +106,7 @@
     "invalid": "Something in the window was not accepted. Check each line and the promised day, then confirm again.",
     "readFailed": "This order could not be read. Close and try again.",
     "mtmReason": "Made to measure, confirmed as an order.",
+    "sizeReason": "The size asked, on this line only.",
     "madeNotes": "Look at these points",
     "madeRead": "OK",
     "leftOutSize": "Line {seq}: size {size} is no longer offered and was left out of the quote.",
