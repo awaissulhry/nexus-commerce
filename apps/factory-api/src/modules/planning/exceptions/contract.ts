@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { EXCEPTION_KINDS } from '@nexus/factory-domain/planning/exceptions/detect'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import { EXCEPTION_RESOLUTIONS, EXCEPTION_STATUSES, MAX_EXCEPTIONS_PER_ACTION, RESOLVE_NOTE } from '@nexus/factory-domain/planning/exceptions/lifecycle'
 
 /**
@@ -64,14 +65,23 @@ export const listExceptionsContract = defineContract({
     mine: flag().optional(),
     /** true: only snoozed now; false: only not snoozed now. */
     snoozed: flag().optional(),
+    /** N33: only the snoozes that end before the site's day does (the tile "Snoozed until today"). */
+    snoozedToday: flag().optional(),
+    /** N33: the page's search: the material, its colour, and the numbers the exception names (orders, work orders, purchase orders, lanes). */
+    q: z.string().trim().max(100).optional(),
+    /** N33: the filter bar (factory-domain views/filters/lists/planning EXCEPTION_FILTERS). */
+    f: filterTerm(),
     cursor: id().optional(),
     limit: z.coerce.number().int().min(1).max(200).optional(),
   }),
   response: {
     200: output({
       siteId: id(),
-      /** The tiles, over the open queue (never the filtered page): NEW, mine, snoozed until today (ends today). */
-      tiles: output({ open: z.number().int(), new: z.number().int(), mine: z.number().int(), snoozedUntilToday: z.number().int() }),
+      /**
+       * The tiles, over the open queue: NEW, mine, snoozed until today (ends today), supply too late (not snoozed). N33: under the
+       * search and the filter bar, each without what it picks itself, so a tile's number is the rows it opens.
+       */
+      tiles: output({ open: z.number().int(), new: z.number().int(), mine: z.number().int(), snoozedUntilToday: z.number().int(), supplyLate: z.number().int() }),
       latestRun: output({ id: id(), finishedAt: instant().nullable() }).nullable(),
       exceptions: z.array(exceptionView),
       nextCursor: id().nullable(),

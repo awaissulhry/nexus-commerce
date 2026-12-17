@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import type { MarkablePart, OrderDraftPort } from '../../../../lib/order-draft/api-port'
-import { draftFileSchema, presignedSchema, recordSchema, type CustomLineFields, type CustomLineKind, type DraftFile, type DraftFileAnnounce, type DraftRecord, type HeaderBody, type PersonFields } from '../../../../lib/order-draft/schema'
+import { draftFileSchema, presignedSchema, recordSchema, rowsAnswerSchema, type CustomLineFields, type CustomLineKind, type DraftFile, type DraftFileAnnounce, type DraftRecord, type HeaderBody, type PersonFields } from '../../../../lib/order-draft/schema'
 
 /**
  * The office's door to the ONE draft order (THE SIMPLE ORDER START, od-w2.1; 13-backend § 4): the SAME draft commands the portal calls,
@@ -21,6 +21,7 @@ export const officeDraftPort = (api: ApiClient): OrderDraftPort => ({
   removeLine: (id, lineId, version, idempotencyKey) => api.request('DELETE', `${path(id)}/lines/${encodeURIComponent(lineId)}`, { query: { version }, schema: recordSchema, idempotencyKey }),
   addCustomLine: (id, body: { version: number; line: { kind: CustomLineKind } & CustomLineFields }, idempotencyKey) => api.post(`${path(id)}/custom-lines`, { body, schema: recordSchema, idempotencyKey }),
   changeCustomLine: (id, lineId, body, idempotencyKey) => api.request('PUT', `${path(id)}/custom-lines/${encodeURIComponent(lineId)}`, { body, schema: recordSchema, idempotencyKey }),
+  saveRows: (id, body, idempotencyKey) => api.request('PUT', `${path(id)}/rows`, { body, schema: rowsAnswerSchema, idempotencyKey }), // Session 2 PR 2
   addPeople: (id, lineId, body: { version: number; people: PersonFields[] }, idempotencyKey) => api.post(`${path(id)}/lines/${encodeURIComponent(lineId)}/people`, { body, schema: recordSchema, idempotencyKey }),
   changePerson: (id, lineId, personId, body, idempotencyKey) => api.request('PUT', `${path(id)}/lines/${encodeURIComponent(lineId)}/people/${encodeURIComponent(personId)}`, { body, schema: recordSchema, idempotencyKey }),
   removePerson: (id, lineId, personId, version, idempotencyKey) => api.request('DELETE', `${path(id)}/lines/${encodeURIComponent(lineId)}/people/${encodeURIComponent(personId)}`, { query: { version }, schema: recordSchema, idempotencyKey }),
@@ -28,6 +29,9 @@ export const officeDraftPort = (api: ApiClient): OrderDraftPort => ({
   completeFile: (id, fileId, idempotencyKey): Promise<DraftFile> => api.post(`${path(id)}/files/${encodeURIComponent(fileId)}/complete`, { body: {}, schema: z.object({ file: draftFileSchema }), idempotencyKey }).then((answer) => answer.file),
   removeFile: (id, fileId, version, idempotencyKey) => api.request('DELETE', `${path(id)}/files/${encodeURIComponent(fileId)}`, { query: { version }, schema: recordSchema, idempotencyKey }),
   markFile: (id, fileId, body: { version: number; part: MarkablePart }, idempotencyKey) => api.request('PATCH', `${path(id)}/files/${encodeURIComponent(fileId)}`, { body, schema: recordSchema, idempotencyKey }),
+  // Session 2 PR 2: the grid's ⋯ in the office too (the server's routes since owb-po1).
+  copyLine: (id, lineId, version, idempotencyKey) => api.post(`${path(id)}/lines/${encodeURIComponent(lineId)}/copy`, { body: { version }, schema: recordSchema, idempotencyKey }),
+  putBackLine: (id, lineId, version, idempotencyKey) => api.post(`${path(id)}/lines/${encodeURIComponent(lineId)}/put-back`, { body: { version }, schema: recordSchema, idempotencyKey }),
 })
 
 /** The office start: ONE customer and what was typed first (the mail's subject and message); nothing else is needed. */

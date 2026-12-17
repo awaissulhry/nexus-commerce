@@ -2,13 +2,16 @@ import type { BrandRow, ProductRow, ScaleRow, StyleRow } from '../api'
 import { storeUrl } from '../../../../record-panels/store'
 import type { LooksState } from '../gallery/gallery-model'
 import type { PpeValue, RangeValue } from '../forms'
-import { moneyText, type Grains, type StyleAbilities, type StyleListView } from '../model'
+import { moneyText, viewOf, type Grains, type StyleAbilities, type StyleListView } from '../model'
 // B-W2b-237 (SCR-343): the release column's completeness and Set season.
 import type { ListGate, SeasonResult } from './depth/model'
 import type { GateSummaryRow } from '../record/overview/api'
 // B-TH-251: "Add to project" (the bulk bar's button and its dialog).
 import type { AddToListPart, AddToProjectActions, AddToRecord } from '../../projects/add-to/model'
 import { isOneSize } from '@nexus/factory-domain/product/sheet/paper'
+// N33: the filter bar above the list.
+import { STYLE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { addressBar, termOfAddress, valuesIn, withoutField } from '../../../../list-frame/filters/model'
 
 export interface StyleFilters {
   view: StyleListView
@@ -21,22 +24,53 @@ export interface StyleFilters {
   brand?: string
   /** owb-pd5 (step 5.0; pd4s `family=`): "Our range" or "Made for a customer"; '' (absent): both. */
   family?: '' | Family
+  /** N33: the filter bar's term (`?f=`). */
+  f: string
 }
 
 export type Family = 'OUR_RANGE' | 'FOR_CUSTOMER'
 export const FAMILIES: readonly Family[] = ['OUR_RANGE', 'FOR_CUSTOMER']
 export const isFamily = (value: string | null | undefined): value is Family => (FAMILIES as readonly string[]).includes(value ?? '')
 
-export const NO_FILTERS: StyleFilters = { view: 'open', q: '', type: '', ppe: '', brand: '', family: '' }
+const PPE_CATEGORIES = ['NOT_PPE', 'CATEGORY_I', 'CATEGORY_II', 'CATEGORY_III']
 
-/** The filters beyond the saved view (the chips in the toolbar). */
-export const extraFilterCount = (filters: StyleFilters): number => (filters.q.trim() ? 1 : 0) + (filters.type ? 1 : 0) + (filters.ppe ? 1 : 0) + (filters.brand || filters.family ? 1 : 0)
+/** The filters in the address (`?view=waiting&type=<product type id>&ppe=CATEGORY_II&brand=<customer>&q=…&f=…`), so a filtered list can be shared. */
+export function filtersOf(params: { get(name: string): string | null } | null): StyleFilters {
+  const type = params?.get('type') ?? ''
+  const ppe = params?.get('ppe') ?? ''
+  // owb-pd4 (step 4.1): the family "Made for ⟨customer⟩" — a party id (the API checks it; another brand's answers nothing).
+  const brand = (params?.get('brand') ?? '').trim().slice(0, 64)
+  // owb-pd5 (step 5.0): our range or made for a customer (pd4s `family=`).
+  const family = params?.get('family')
+  return { view: viewOf(params?.get('view')), q: params?.get('q') ?? '', type: isTypeId(type) ? type : '', ppe: PPE_CATEGORIES.includes(ppe) ? ppe : '', brand, family: !brand && isFamily(family) ? family : '', f: termOfAddress(params) }
+}
 
-// ---- owb-pd5 (step 5.0): who it is for — our range, made for a customer (`family=`), or one customer (`brandPartyId`, from the address)
-/** What the list read sends: `brandPartyId` for one customer, else `family=` (pd4s) — never both. */
-export const whoQuery = (filters: Pick<StyleFilters, 'brand' | 'family'>): { brandPartyId?: string; family?: Family } =>
-  filters.brand ? { brandPartyId: filters.brand } : filters.family ? { family: filters.family } : {}
-// ---- end owb-pd5
+export function searchOf(filters: StyleFilters): string {
+  const search = new URLSearchParams()
+  if (filters.view !== 'open') search.set('view', filters.view)
+  if (filters.type) search.set('type', filters.type)
+  if (filters.ppe) search.set('ppe', filters.ppe)
+  if (filters.brand) search.set('brand', filters.brand)
+  else if (filters.family) search.set('family', filters.family)
+  if (filters.q.trim()) search.set('q', filters.q.trim())
+  if (filters.f) search.set('f', filters.f)
+  const text = search.toString()
+  return text ? `?${text}` : ''
+}
+
+/** N33: the bar beside the older terms: ONE type, protection, customer stays its own address term (the chips read them), ONE status its own chip. */
+export const STYLE_BAR = addressBar<typeof STYLE_FILTERS, StyleFilters>(STYLE_FILTERS, {
+  single: { type: 'type', ppe: 'ppe', customer: 'brand' },
+  views: { key: 'view', field: 'status', states: { drafts: 'DRAFT', waiting: 'READY', active: 'ACTIVE', archived: 'ARCHIVED' }, all: 'all', base: 'open' },
+  older: { family: (filters) => filters.family },
+  cleared: { family: '' },
+})
+
+/** What the rows are read with: every filter in the bar's one term; a status asked looks in every product, not only in the open ones. */
+export function rowsQuery(filters: StyleFilters): { status: 'OPEN' | 'ALL'; q: string; f: string | undefined } {
+  const f = STYLE_BAR.term(filters)
+  return { status: filters.view === 'all' || valuesIn(STYLE_FILTERS, f, 'status').length > 0 ? 'ALL' : 'OPEN', q: filters.q, f: f || undefined }
+}
 
 // ---- owb-pd-lm1 (look match A1, prototype prodList): the card's two chip rows — the saved views WITH their counts, then ONE type choice
 /** The status chips, in the prototype's order (each with its own count read). */
@@ -57,15 +91,19 @@ export const KIND_CHIPS: readonly StyleRow['productType'][] = ['JACKET', 'TROUSE
 export const isTypeId = (value: string): boolean => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
 /** The one pressed chip of the type row: 'all' · `family:OUR_RANGE` · `family:FOR_CUSTOMER` · `type:<type id>` (a customer from the address counts as "made for a customer"). */
 export function typeChoiceOf(filters: StyleFilters): string {
-  if (filters.type) return `type:${filters.type}`
-  if (filters.brand) return 'family:FOR_CUSTOMER'
-  return filters.family ? `family:${filters.family}` : 'all'
+  // N33: what the bar asks counts too; several values at once are no chip ('': none is pressed).
+  const term = STYLE_BAR.term(filters)
+  const [types, customers, families] = (['type', 'customer', 'family'] as const).map((key) => valuesIn(STYLE_FILTERS, term, key)) as [readonly string[], readonly string[], readonly string[]]
+  if (types.length > 0) return types.length === 1 ? `type:${types[0]}` : ''
+  if (customers.length > 0) return 'family:FOR_CUSTOMER'
+  return families.length === 0 ? 'all' : families.length === 1 ? `family:${families[0]}` : ''
 }
 /** The filters after a chip of the type row: one choice at a time, as the prototype's row (a type clears the family, and back). */
 export function withTypeChoice(filters: StyleFilters, choice: string): StyleFilters {
-  if (choice.startsWith('type:')) return { ...filters, type: choice.slice(5), family: '', brand: '' }
+  const f = ['type', 'family', 'customer'].reduce(withoutField, filters.f) // N33: the chip takes the place of what the bar asked of these
+  if (choice.startsWith('type:')) return { ...filters, type: choice.slice(5), family: '', brand: '', f }
   const family = choice.startsWith('family:') ? choice.slice(7) : ''
-  return { ...filters, type: '', brand: '', family: isFamily(family) ? family : '' }
+  return { ...filters, type: '', brand: '', family: isFamily(family) ? family : '', f }
 }
 /** The status chip of a product: its tone and icon (prototype PROD_ST: active ✓✓ green, draft a file, archived a lock).
  *  owb-pd-wf2 (W10): the DS success pill is blue in this theme, so Active also takes the grid's emerald tone (`emerald`), as the

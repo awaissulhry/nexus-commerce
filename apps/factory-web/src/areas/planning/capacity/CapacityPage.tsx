@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useLocale, useT } from '../../../lib/i18n/provider'
+import { withoutField } from '../../../list-frame/filters/model'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { WithMessages } from '../../../record-panels/i18n'
 import { downloadText, useCoalesced, useLive } from '../../_shared/buying/hooks'
@@ -10,7 +11,7 @@ import { BOARD_KIT_NAMESPACE } from '../../_shared/planning-board/words'
 import { listPlanningSites, type PlanningSite } from '../board/api'
 import { getCapacity, getCellOrders, type Capacity, type CellOrders } from './api'
 import { getHeatmap, getSubcontractorCapacity, getWorkshopCell, HEAT_WEEKS, type Heatmap, type Subcontractors } from './depth/api'
-import { csvWorkshopRows, DEPTH_NAMESPACE, heatCellAt, kindOfTag, parseWorkshopKey, workshopCellAt, workshopRowKey } from './depth/model'
+import { csvWorkshopRows, DEPTH_NAMESPACE, heatCellAt, kindOfTag, laneRowKey, parseWorkshopKey, workshopCellAt, workshopRowKey } from './depth/model'
 import { cellAt, controlsOf, csvOfLanes, NAMESPACE, periodProblem, queryOf, readProblemOf, type CapacityControls } from './model'
 import type { CapacityModel, HeatDetail, Loaded } from './view-model'
 import { CapacityView } from './view/CapacityView'
@@ -18,7 +19,8 @@ import { CapacityView } from './view/CapacityView'
 /**
  * `/w/<company>/planning/capacity` (SCR-123; Planning › Capacity & load, planning.view): the company's planning sites
  * (`?site=`, else the first), the capacity of the period (`?from=` `?to=`, the API's four weeks by default) in buckets
- * (`?bucket=DAY|WEEK|MONTH`), the tile pressed (`?tile=`), and a cell's orders (`?cell=`, read when it opens). Capacity
+ * (`?bucket=DAY|WEEK|MONTH`), the tile pressed (`?tile=`), the filter bar (N33 `?f=`: both answers are the whole site, so it
+ * filters here and asks nothing again), and a cell's orders (`?cell=`, read when it opens). Capacity
  * is counted on every read; live: a move on the board, a publish, a calendar, the lanes' capacity or a work order wait
  * behind "N updates · Show". Read only: nothing is written here.
  */
@@ -89,6 +91,7 @@ function CapacityContainer() {
   }, [api, canView, session.company?.id])
 
   const load = useCallback(async () => {
+    const id = ++readId.current // N33: before the checks, so that an answer on its way never lands over their words
     if (!siteId) {
       if (sites.status === 'ready') setCapacity({ status: 'error', problem: 'error.noSite' })
       return
@@ -98,7 +101,6 @@ function CapacityContainer() {
       setCapacity({ status: 'error', problem })
       return
     }
-    const id = ++readId.current
     // B-W2b-338: the workshops' lines over the same period, and the heatmap from the period's first week; each fails alone.
     const [read, subs, heat] = await Promise.allSettled([
       getCapacity(api, { siteId, from: controls.from, to: controls.to, bucket: controls.bucket }),
@@ -244,10 +246,13 @@ function CapacityContainer() {
     <CapacityView
       model={model}
       actions={{
-        onSite: (next) => setControls({ site: next, cell: null, tile: null, heat: null }),
+        // N33: a line or work centre is one site's own: another site cannot have it.
+        onSite: (next) => setControls({ site: next, cell: null, tile: null, heat: null, f: withoutField(controls.f, 'lane') }),
         onPeriod: (period) => setControls({ ...period, cell: null, heat: null }),
         onBucket: (bucket) => setControls({ bucket, cell: null }),
         onTile: (tile) => setControls(tile ? { tile, from: null, to: null, bucket: 'WEEK', cell: null } : { tile: null }),
+        onFilter: (f) => setControls({ f, cell: null }),
+        onClear: () => setControls({ tile: null, f: '' }),
         onCell: (key) => setControls({ cell: key, heat: null }),
         onRetry: () => void load(),
         onRetryCell: () => controls.cell && (parseWorkshopKey(controls.cell) ? readWorkshopCell(controls.cell) : readCell(controls.cell)),
@@ -256,12 +261,12 @@ function CapacityContainer() {
         onRetryHeatCell: () => controls.heat && readHeatCell(controls.heat),
         onRetrySubcontractors: () => void load(),
         onShowUpdates: () => quietly(),
-        onExport: (laneKeys) => {
+        onExport: (rowKeys) => {
           const data = dataRef.current
           if (!data) return
-          const lanes = data.lanes.filter((lane) => laneKeys.length === 0 || laneKeys.includes(`${lane.kind}:${lane.id}`))
+          const lanes = data.lanes.filter((lane) => rowKeys.includes(laneRowKey(lane)))
           const subs = subsRef.current
-          const lines = subs ? subs.lanes.filter((line) => laneKeys.length === 0 || laneKeys.includes(workshopRowKey(line))) : []
+          const lines = subs ? subs.lanes.filter((line) => rowKeys.includes(workshopRowKey(line))) : []
           const csv = csvOfLanes(data, lanes, { t, locale }, subs ? csvWorkshopRows(subs, lines, { t: td, locale }, { t, locale }) : [])
           downloadText(`capacity-${data.site.code}-${data.from}-${data.to}.csv`, csv)
         },

@@ -1,6 +1,6 @@
 'use client'
 
-import { Image as ImageIcon, Mail } from 'lucide-react'
+import { Mail } from 'lucide-react'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { FileDropzone, FileRow } from '../../i18n/ds-parts'
 import { fileHeldKey, fileKindOf } from '../model'
@@ -8,10 +8,10 @@ import type { DraftFile, DraftFilePart } from '../schema'
 import { useDraftWords } from '../words'
 
 /**
- * The draft's files, in the mail's Attachments box and in a row's files window (od-w1.2, R2 — moved out of the draft's three files
+ * The draft's files, on the office's Files tab and in a row's files window (od-w1.2, R2 — moved out of the draft's three files
  * cards, F-CP-151): each file with what it is, held for the virus scan where one runs, × takes it out (its version); the files going
  * up now, or that did not go; the drop area — or, while uploads from outside are closed, the e-mail way naming the draft. Files go up
- * only where the API says they may. In the mail a file may be marked "Logo" (the logo mark the artwork carry reads).
+ * only where the API says they may. On the Files tab a file may be marked "Logo" (the logo mark the artwork carry reads); on top of the lines they are chips (OrderTop).
  */
 
 /** A file going up now, or one that did not go (its words). `lineId`: the row it goes onto (null: the mail's Attachments). */
@@ -31,6 +31,9 @@ export const ACCEPT: Readonly<Record<DraftFilePart, string>> = {
   SHEET: '.pdf,.png,.jpg,.jpeg,.webp,.heic,.xlsx,.xls,.csv',
 }
 
+/** Session 2 PR 2 ("Attach"): an Excel or CSV file is a file of sizes; any other file is one the factory looks at. */
+export const attachPartOf = (name: string): 'REFERENCE' | 'SHEET' => (/\.(xlsx|xls|csv)$/i.test(name) ? 'SHEET' : 'REFERENCE')
+
 export interface FilesBoxModel {
   files: readonly DraftFile[]
   /** The mail: which of them are logos (filed as artwork). */
@@ -47,8 +50,6 @@ export interface FilesBoxModel {
   /** The drop area's words (a key of the part). */
   dropKey: string
   accept: string
-  /** owr-s2-11 (walk 108): the order's picture file (null: the design of the first line); absent: not said on the rows. */
-  pictureId?: string | null
 }
 
 export interface FilesBoxActions {
@@ -56,14 +57,12 @@ export interface FilesBoxActions {
   onRemove?: (file: DraftFile) => void
   /** The mail only: mark a file a logo (absent: no Logo toggle). */
   onLogo?: (file: DraftFile, on: boolean) => void
-  /** owr-s2-11 (walk 108; P/portal.js composeWin file card): "Use <name> as the picture of the order" — saved at once (absent: no button). */
-  onUsePicture?: (file: DraftFile) => void
 }
 
 /** owr-s2-11 (walk 108): a file that may be the order's picture — an image or a PDF (its first page), never a size sheet. */
-const picturable = (file: Pick<DraftFile, 'contentType' | 'kind'>): boolean => file.kind !== 'SHEET' && (file.contentType.startsWith('image/') || file.contentType === 'application/pdf')
+export const picturable = (file: Pick<DraftFile, 'contentType' | 'kind'>): boolean => file.kind !== 'SHEET' && (file.contentType.startsWith('image/') || file.contentType === 'application/pdf')
 
-export function FilesBox({ model, actions, logo = false, drop = true }: { model: FilesBoxModel; actions?: FilesBoxActions; logo?: boolean; /** owr-s2-17 (look S2-5; P/portal.js composeWin "Drop a file on this window, or attach one."): false — no drop box (the host's whole window takes the drop). */ drop?: boolean }) {
+export function FilesBox({ model, actions, logo = false }: { model: FilesBoxModel; actions?: FilesBoxActions; logo?: boolean }) {
   const { t } = useDraftWords()
   return (
     <div className="fw-od-files">
@@ -72,16 +71,9 @@ export function FilesBox({ model, actions, logo = false, drop = true }: { model:
           {model.files.map((file) => {
             const held = fileHeldKey(file)
             const isLogo = model.logos?.includes(file.id) ?? false
-            // owr-s2-11 (walk 108; the design's file card): a file attached as "A mockup" says "mockup"; the order's picture says so.
+            // owr-s2-11 (walk 108; the design's file card): a file attached as "A mockup" says "mockup".
             const kind = logo && isLogo ? t('draftPage.files.kind.mockup') : t(`draftPage.files.kind.${fileKindOf(file)}`)
-            const isPicture = model.pictureId !== undefined && model.pictureId === file.id
-            const words = [kind, isPicture ? t('mail.isPicture') : null, held ? t(held) : null].filter(Boolean).join(' · ')
-            const usePicture =
-              logo && actions?.onUsePicture && !isPicture && !held && picturable(file) ? (
-                <Button size="sm" variant="quiet" aria-label={t('mail.usePicture', { name: file.originalName ?? '—' })} title={t('mail.usePicture', { name: file.originalName ?? '—' })} heldReason={model.removeHeld} onClick={() => actions.onUsePicture?.(file)}>
-                  <ImageIcon size={14} aria-hidden />
-                </Button>
-              ) : null
+            const words = [kind, held ? t(held) : null].filter(Boolean).join(' · ')
             return (
               <li key={file.id}>
                 <FileRow
@@ -92,20 +84,12 @@ export function FilesBox({ model, actions, logo = false, drop = true }: { model:
                   actions={
                     // R2: the Logo mark — a pressed toggle where the host can change it, else the mark as a tag on a logo.
                     logo && actions?.onLogo ? (
-                      <>
-                        {usePicture}
-                        <Button size="sm" variant={isLogo ? 'secondary' : 'quiet'} aria-pressed={isLogo} aria-label={t('mail.logoAria', { name: file.originalName ?? '—' })} heldReason={model.removeHeld} onClick={() => actions.onLogo?.(file, !isLogo)}>
-                          {t('mail.logo')}
-                        </Button>
-                      </>
+                      <Button size="sm" variant={isLogo ? 'secondary' : 'quiet'} aria-pressed={isLogo} aria-label={t('mail.logoAria', { name: file.originalName ?? '—' })} heldReason={model.removeHeld} onClick={() => actions.onLogo?.(file, !isLogo)}>
+                        {t('mail.logo')}
+                      </Button>
                     ) : logo && isLogo ? (
-                      <>
-                        {usePicture}
-                        <Tag tone="info">{t('mail.logo')}</Tag>
-                      </>
-                    ) : (
-                      usePicture ?? undefined
-                    )
+                      <Tag tone="info">{t('mail.logo')}</Tag>
+                    ) : undefined
                   }
                   {...(model.removeHeld === null ? { onRemove: () => actions?.onRemove?.(file) } : {})}
                 />
@@ -122,7 +106,7 @@ export function FilesBox({ model, actions, logo = false, drop = true }: { model:
       {model.open ? (
         model.addHeld ? (
           <p className="fw-od-held">{model.addHeld}</p>
-        ) : !drop ? null : (
+        ) : (
           // od-fx8 W-27: ONE prompt — the part's own words in the drop area (the design system's prompt and its file-type hint give way).
           <FileDropzone multiple accept={model.accept} labels={{ prompt: t(model.dropKey) }} hint="" onFiles={(files) => actions?.onFiles?.(files)} />
         )

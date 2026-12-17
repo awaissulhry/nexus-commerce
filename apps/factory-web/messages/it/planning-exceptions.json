@@ -60,8 +60,6 @@
     "more": "Azioni"
   },
   "kind": {
-    "label": "Tipo",
-    "all": "Ogni tipo",
     "SHORT": "Mancante",
     "SUPPLY_LATE": "Fornitura in ritardo",
     "LANE_OVERLOADED": "Linea sovraccarica",
@@ -121,7 +119,7 @@
   "empty": {
     "noMatch": {
       "title": "Nessuna eccezione corrisponde",
-      "body": "Cambia la ricerca, il tipo o le righe mostrate."
+      "body": "Cambia la ricerca, i filtri o le righe mostrate."
     },
     "clear": {
       "title": "Niente che la pianificazione non sappia risolvere. Ottimo lavoro.",

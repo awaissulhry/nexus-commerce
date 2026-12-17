@@ -49,13 +49,13 @@ const OPEN_SEAM = SEAMS.defects[0]!
 
 describe('the address', () => {
   it('reads the tab, the rows, the search, the open code and ?new=1; writes only what differs', () => {
-    expect(addressOf(params('tab=dispositions&new=1'))).toMatchObject({ tab: 'dispositions', isNew: true, view: 'all' })
+    expect(addressOf(params('tab=dispositions&new=1'))).toMatchObject({ tab: 'dispositions', isNew: true, f: '' })
     // B-W2b-118: Severity, Causes and Leather grades are built tabs now; an unknown tab reads as Defects.
-    expect(addressOf(params('tab=severity&view=retired&q=seam&open=x'))).toEqual({ tab: 'severity', view: 'retired', q: 'seam', open: 'x', isNew: false })
+    expect(addressOf(params('tab=severity&view=retired&q=seam&open=x'))).toEqual({ tab: 'severity', f: 'status:retired', q: 'seam', open: 'x', isNew: false })
     expect(addressOf(params('tab=nonsense'))).toMatchObject({ tab: 'defects' })
-    expect(addressOf(null)).toEqual({ tab: 'defects', view: 'all', q: '', open: null, isNew: false })
+    expect(addressOf(null)).toEqual({ tab: 'defects', f: '', q: '', open: null, isNew: false })
     expect(queryOf({ tab: 'defects' })).toBe('')
-    expect(queryOf({ tab: 'dispositions', view: 'active', q: 'a b', open: 'id' })).toBe('?tab=dispositions&view=active&q=a+b&open=id')
+    expect(queryOf({ tab: 'dispositions', f: 'status:active', q: 'a b', open: 'id' })).toBe('?tab=dispositions&q=a+b&f=status%3Aactive&open=id')
   })
 
   it('a hold opens on Holds; a library code opens its drawer here (record links)', () => {
@@ -66,17 +66,17 @@ describe('the address', () => {
 
 describe('the library as a tree', () => {
   it('each category, then its defects; a view and a search keep the categories that hold what matches', () => {
-    const rows = libraryRows(LIBRARY, 'all', '')
+    const rows = libraryRows(LIBRARY, '', '')
     expect(rows[0]).toMatchObject({ kind: 'category', id: SEAMS.id, defects: 3 })
     expect(rows.slice(1, 4).every((row) => row.kind === 'defect' && row.category.id === SEAMS.id)).toBe(true)
     expect(rows.filter((row) => row.kind === 'category')).toHaveLength(4)
-    const retired = libraryRows(LIBRARY, 'retired', '')
+    const retired = libraryRows(LIBRARY, 'status:retired', '')
     expect(retired.map((row) => row.code.code)).toEqual(['DEMO-LEATHER', 'DEMO-SHADE'])
     // A search for the category's words shows its defects; one for a defect's words shows it under its category.
-    expect(libraryRows(LIBRARY, 'all', 'cuciture').map((row) => row.code.code)).toEqual(['DEMO-SEAM', 'DEMO-SEAM-OPEN', 'DEMO-STITCH-SKIP', 'DEMO-PUCKER'])
-    expect(libraryRows(LIBRARY, 'all', 'tonalita').map((row) => row.code.code)).toEqual(['DEMO-LEATHER', 'DEMO-SHADE'])
-    expect(libraryRows(LIBRARY, 'all', 'zzz')).toEqual([])
-    expect(libraryRows(null, 'all', '')).toEqual([])
+    expect(libraryRows(LIBRARY, '', 'cuciture').map((row) => row.code.code)).toEqual(['DEMO-SEAM', 'DEMO-SEAM-OPEN', 'DEMO-STITCH-SKIP', 'DEMO-PUCKER'])
+    expect(libraryRows(LIBRARY, '', 'tonalita').map((row) => row.code.code)).toEqual(['DEMO-LEATHER', 'DEMO-SHADE'])
+    expect(libraryRows(LIBRARY, '', 'zzz')).toEqual([])
+    expect(libraryRows(null, '', '')).toEqual([])
   })
 
   it('replaces, adds and removes a code; the drawer walks the rows shown', () => {
@@ -87,7 +87,7 @@ describe('the library as a tree', () => {
     expect(withoutCode(LIBRARY, OPEN_SEAM.id).categories[0]!.defects).toHaveLength(2)
     expect(withNewCode(LIBRARY, { ...OPEN_SEAM, id: 'new', code: 'DEMO-NEW' }).categories[0]!.defects).toHaveLength(4)
     expect(withNewCode(LIBRARY, { ...SEAMS, id: 'cat', parentId: null }).categories).toHaveLength(5)
-    const rows = libraryRows(LIBRARY, 'all', '')
+    const rows = libraryRows(LIBRARY, '', '')
     expect(stepOpen(rows, rows[0]!.id, 1)).toBe(rows[1]!.id)
     expect(stepOpen(rows, rows[0]!.id, -1)).toBeNull()
     expect(stepOpen(rows, null, 1)).toBe(rows[0]!.id)
@@ -150,7 +150,7 @@ describe('refusals in our words, held reasons before the click', () => {
   })
 
   it('delete only an unused code; never a category with defects; nobody without the right', () => {
-    const rows = libraryRows(LIBRARY, 'all', '')
+    const rows = libraryRows(LIBRARY, '', '')
     const category = rows.find((row) => row.id === SEAMS.id)!
     const used = rows.find((row) => row.id === OPEN_SEAM.id)!
     const unused = rows.find((row) => row.id === SEAMS.defects[2]!.id)!

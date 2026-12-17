@@ -2,12 +2,15 @@ import { isApiError, issuePath } from '../../../lib/api/errors'
 import { formatDate } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import { GATE_KINDS, GATE_LIMITS, isSampleGate, reasonOf, tileOf, WAITING_TILES, type GateKind, type WaitingTile } from '@nexus/factory-domain/planning/milestones/rules'
+import { MILESTONE_FILTERS, MILESTONE_VALUES } from '@nexus/factory-domain/views/filters/lists/planning'
+import { readTerm, rowTest } from '@nexus/factory-domain/views/filters/spec'
+import { termOfAddress } from '../../../list-frame/filters/model'
 import type { Gate, GateAction, Milestone, Milestones, Order } from './api'
 
 /**
  * Planning › Time & action (SCR-253; design planning.milestones), pure: the page's address (`?view=calendar|list|orders`
- * `?tile=` `?q=` `?open=<milestone>` `?add=1|<order>`), the rows of the three views from the one read, the tiles as saved
- * filters, a milestone's name and state in words, what each action is held by (the API's codes and the permission missing,
+ * `?tile=` `?q=` `?f=` `?open=<milestone>` `?add=1|<order>`), the rows of the three views from the one read, the tiles as saved
+ * filters, the filter bar (N33), a milestone's name and state in words, what each action is held by (the API's codes and the permission missing,
  * said in our words), a refusal of a write as a key of our catalogue, the dots of the per-order row. Never the API's English.
  */
 
@@ -22,6 +25,8 @@ export interface Controls {
   readonly view: View
   readonly tile: WaitingTile | null
   readonly q: string
+  /** N33: the page's one filter bar. */
+  readonly f: string
   /** The milestone open in its dialog (`gate:<id>`, `start:<order>`, `ship:<order>`). */
   readonly open: string | null
   /** Add a gate: `1` (pick the order) or the order's id. */
@@ -35,6 +40,7 @@ export function controlsOf(params: { get(name: string): string | null }): Contro
     view: (VIEWS as readonly string[]).includes(view ?? '') ? (view as View) : 'calendar',
     tile: (WAITING_TILES as readonly string[]).includes(tile ?? '') ? (tile as WaitingTile) : null,
     q: (params.get('q') ?? '').slice(0, 100),
+    f: termOfAddress(params),
     open: params.get('open'),
     add: params.get('add'),
   }
@@ -45,12 +51,13 @@ export function queryOf(controls: Controls): string {
   if (controls.view !== 'calendar') params.set('view', controls.view)
   if (controls.tile) params.set('tile', controls.tile)
   if (controls.q.trim()) params.set('q', controls.q.trim())
+  if (controls.f) params.set('f', controls.f)
   if (controls.open) params.set('open', controls.open)
   if (controls.add) params.set('add', controls.add)
   return params.toString()
 }
 
-export const DEFAULT_CONTROLS: Controls = { view: 'calendar', tile: null, q: '', open: null, add: null }
+export const DEFAULT_CONTROLS: Controls = { view: 'calendar', tile: null, q: '', f: '', open: null, add: null }
 
 export interface Can {
   readonly view: boolean
@@ -70,29 +77,25 @@ export interface MilestoneRow extends Milestone {
   readonly gate: Gate | null
 }
 
-export function rowsOf(world: Milestones | null): MilestoneRow[] {
+export function rowsOf(world: Pick<Milestones, 'orders'> | null): MilestoneRow[] {
   if (!world) return []
   return world.orders.flatMap((order) => order.milestones.map((milestone) => ({ ...milestone, order, gate: milestone.gateId ? (order.gates.find((gate) => gate.id === milestone.gateId) ?? null) : null })))
 }
 
-const matches = (order: Order, q: string): boolean => {
-  const text = q.trim().toLowerCase()
-  if (!text) return true
-  return [order.number, order.customer.name, order.customer.code, order.customerRef ?? ''].some((value) => value.toLowerCase().includes(text))
-}
+/** N33: every order a dialog may speak of: the answer's, and those the filters leave out that the page read for it. */
+export const everyOrder = (orders: readonly Order[], outside: readonly Order[] = []): Order[] => [...new Map([...outside, ...orders].map((order) => [order.id, order])).values()]
 
 /** A gate counts for a tile while it waits and falls in the tile's group. */
 const inTile = (gate: Gate, tile: WaitingTile): boolean => gate.state === 'WAITING' && tileOf(gate.kind, gate.leather) === tile
 
-/** The milestones shown: the search, and a pressed tile keeps the WAITING gates of its group. */
-export function visibleRows(rows: readonly MilestoneRow[], controls: Controls): MilestoneRow[] {
-  return rows.filter((row) => matches(row.order, controls.q) && (controls.tile === null || (row.gate !== null && inTile(row.gate, controls.tile))))
-}
-
-/** The orders shown in "Per order": the search, and a pressed tile keeps the orders waiting on a gate of its group. */
-export function visibleOrders(world: Milestones | null, controls: Controls): Order[] {
-  if (!world) return []
-  return world.orders.filter((order) => matches(order, controls.q) && (controls.tile === null || order.gates.some((gate) => inTile(gate, controls.tile!))))
+/**
+ * The milestones shown. N33: the API searched, and left out the orders none of whose milestones passes the bar and the pressed tile;
+ * of an order it answers whole, the same test keeps its milestones the bar asks for and, under a tile, the WAITING gates of its group.
+ * "Per order" shows the answer's orders as they are.
+ */
+export function visibleRows(rows: readonly MilestoneRow[], controls: Pick<Controls, 'tile' | 'f'>, today: string): MilestoneRow[] {
+  const passes = rowTest<typeof MILESTONE_FILTERS, MilestoneRow>(MILESTONE_FILTERS, readTerm(MILESTONE_FILTERS, controls.f, () => true).asks, MILESTONE_VALUES, today)
+  return rows.filter((row) => passes(row) && (controls.tile === null || (row.gate !== null && inTile(row.gate, controls.tile))))
 }
 
 export type Translate = (key: string, params?: Record<string, string | number>) => string

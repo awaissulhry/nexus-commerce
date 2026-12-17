@@ -3,13 +3,15 @@
 import { useMemo, type ReactNode } from 'react'
 import { Check, X } from 'lucide-react'
 import { EmptyState, Sparkline } from '@nexus/ui/components'
+import { YIELD_FILTERS } from '@nexus/factory-domain/views/filters/lists/planning' // N33
+import { listFilter } from '../../../../list-frame/filters/model' // N33
 import { actionsColumn, type ColDef, type ICellRendererParams, type RowVerbs } from '@nexus/ui/grid'
 import { Button } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { formatDate } from '../../../../lib/i18n/format'
 import { money, quantity } from '../../../_shared/buying/model'
 import type { YieldRow } from '../api'
-import { acceptHeld, area, dismissHeld, pct, proposalWords, visibleYield, type Words } from '../model'
+import { acceptHeld, area, dismissHeld, pct, proposalWords, visibleYield, yieldChoices, type Words } from '../model'
 import type { LeatherActions, LeatherModel } from '../view-model'
 
 /**
@@ -23,6 +25,13 @@ export function YieldSection({ model, actions, words }: { model: LeatherModel; a
   const answer = model.yields.status === 'ready' ? model.yields.value : null
   const rows = useMemo(() => (answer ? visibleYield(answer.rows, model.controls) : null), [answer, model.controls])
   const minCuts = answer?.minCuts ?? 5
+  const bar = listFilter(YIELD_FILTERS, {
+    term: model.controls.f3,
+    onTerm: (term) => actions?.onFilter?.('f3', term),
+    words: {},
+    labels: { material: t('col.leather') },
+    own: useMemo(() => yieldChoices(answer?.rows), [answer]),
+  })
 
   const StyleCell = ({ data }: ICellRendererParams<YieldRow>) =>
     data ? (
@@ -128,7 +137,7 @@ export function YieldSection({ model, actions, words }: { model: LeatherModel; a
   if (model.yields.status === 'error') {
     state = <EmptyState title={t('yield.error')} description={t(model.yields.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.('yield')}>{t('common.retry')}</Button>} />
   } else if (rows && rows.length === 0) {
-    state = model.controls.q.trim() !== '' || model.controls.tile === 'drift' ? <EmptyState title={t('empty.noMatch.title')} description={t('empty.noMatch.body')} /> : <EmptyState title={t('yield.empty', { min: minCuts })} />
+    state = model.controls.q.trim() !== '' || model.controls.tile === 'drift' ? <EmptyState title={t('empty.noMatch.title')} description={t('empty.noMatch.body')} /> : bar.term ? undefined : <EmptyState title={t('yield.empty', { min: minCuts })} />
   }
 
   return (
@@ -149,6 +158,7 @@ export function YieldSection({ model, actions, words }: { model: LeatherModel; a
         keys={[]}
         onHelp={() => actions?.onKeys?.()}
         state={state}
+        filter={bar}
       />
     </>
   )

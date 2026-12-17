@@ -5,14 +5,17 @@ import Link from 'next/link'
 import { Archive, Download, Plus, RotateCcw, Search } from 'lucide-react'
 import { Banner, EmptyState, Field, type MenuItemDef } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Pill, Select, Spinner, Tag, TokenChip } from '@nexus/ui/primitives'
+import { Button, Input, Pill, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../../list-frame/model'
 import type { RuleRow, RuleView } from '../api'
-import { depthFiltered, depthSearch, NO_DEPTH_FILTERS, ruleDraftProblems, statusHeld, STATUS_VIEWS, blankRule, type DepthCan, type DepthFilters, type DepthProblem, type RuleDraft, type ScaleSizeRef, type StepRow } from '../model'
+import { blankRule, depthSearch, MENU_STATUS, NO_DEPTH_FILTERS, RULE_BAR, ruleDraftProblems, statusHeld, type DepthCan, type DepthFilters, type DepthProblem, type RuleDraft, type ScaleSizeRef, type StepRow } from '../model'
+// N33: the filter bar above the list.
+import { GRADE_RULE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { listFilter } from '../../../../../list-frame/filters/model'
 import { GradeRuleDialog, type RuleFields } from './GradeRuleDialog'
 import { DepthHead, isTypingKey, KeysDialog, ProblemBanner } from './parts'
 
@@ -36,7 +39,7 @@ export interface RulesViewModel {
   companies: Array<{ id: string; name: string }>
   companyId: string | null
   rows: { items: RuleRow[] | null; more: boolean; count: number | null; problem: string | null }
-  /** The size scales (the filter and New grade rule); null not read. */
+  /** The size scales of New grade rule; null not read. */
   scales: Array<{ id: string; code: string; name: string }> | null
   asOf: string | null
   updates: number
@@ -170,8 +173,12 @@ export function RulesView({ model, actions }: { model: RulesViewModel; actions?:
     { keys: ['c'], does: t('rules.keys.new') },
     { keys: ['↵'], does: t('rules.keys.open') },
   ]
-  const filtered = depthFiltered(model.filters)
-  const scaleName = (id: string | null) => model.scales?.find((scale) => scale.id === id)?.code ?? id ?? ''
+  const bar = listFilter(GRADE_RULE_FILTERS, {
+    term: RULE_BAR.term(model.filters),
+    onTerm: (term) => actions?.onFilters?.({ ...model.filters, ...RULE_BAR.change(model.filters, term) }),
+    words: { status: (value) => t(`status.${value}`) },
+  })
+  const filtered = model.filters.q.trim() !== ''
   const state =
     model.rows.problem !== null ? (
       <EmptyState
@@ -185,7 +192,7 @@ export function RulesView({ model, actions }: { model: RulesViewModel; actions?:
           )
         }
       />
-    ) : items && items.length === 0 ? (
+    ) : items && items.length === 0 && (filtered || !bar.term) /* N33: only the bar is on: the list frame says it */ ? (
       filtered ? (
         <EmptyState
           title={t('rules.filteredEmpty.title')}
@@ -237,28 +244,6 @@ export function RulesView({ model, actions }: { model: RulesViewModel; actions?:
           }
         />
       )}
-      {filtered && (
-        <div className="fw-szd-chips" aria-label={t('common.activeFilters')}>
-          {model.filters.status !== 'open' && (
-            <TokenChip removeLabel={t('common.removeFilter')} onRemove={() => actions?.onFilters?.({ ...model.filters, status: 'open' })}>
-              {t(`statusView.${model.filters.status}`)}
-            </TokenChip>
-          )}
-          {model.filters.scaleId && (
-            <TokenChip removeLabel={t('common.removeFilter')} onRemove={() => actions?.onFilters?.({ ...model.filters, scaleId: null })}>
-              {t('rules.chipScale', { scale: scaleName(model.filters.scaleId) })}
-            </TokenChip>
-          )}
-          {model.filters.q.trim() && (
-            <TokenChip removeLabel={t('common.removeFilter')} onRemove={() => actions?.onFilters?.({ ...model.filters, q: '' })}>
-              {t('common.chipSearch', { q: model.filters.q.trim() })}
-            </TokenChip>
-          )}
-          <Button size="sm" variant="quiet" onClick={() => actions?.onFilters?.(NO_DEPTH_FILTERS)}>
-            {t('common.clearAll')}
-          </Button>
-        </div>
-      )}
       <ListFrame<RuleRow>
         label={t('rules.table')}
         listKey="products.sizes.3"
@@ -281,25 +266,15 @@ export function RulesView({ model, actions }: { model: RulesViewModel; actions?:
           />
         }
         tools={
-          <>
-            <Select size="sm" aria-label={t('rules.scaleFilter')} value={model.filters.scaleId ?? ''} onChange={(event) => actions?.onFilters?.({ ...model.filters, scaleId: event.target.value || null })}>
-              <option value="">{t('rules.scaleAll')}</option>
-              {model.filters.scaleId && !(model.scales ?? []).some((scale) => scale.id === model.filters.scaleId) && <option value={model.filters.scaleId}>{scaleName(model.filters.scaleId)}</option>}
-              {(model.scales ?? []).map((scale) => (
-                <option key={scale.id} value={scale.id}>
-                  {`${scale.code} · ${scale.name}`}
-                </option>
-              ))}
-            </Select>
-            <Select size="sm" aria-label={t('common.statusFilter')} value={model.filters.status} onChange={(event) => actions?.onFilters?.({ ...model.filters, status: event.target.value as DepthFilters['status'] })}>
-              {STATUS_VIEWS.map((view) => (
-                <option key={view} value={view}>
-                  {t(`statusView.${view}`)}
-                </option>
-              ))}
-            </Select>
-          </>
+          <Select size="sm" aria-label={t('common.statusFilter')} value={model.filters.status === 'open' ? 'open' : 'all'} onChange={(event) => actions?.onFilters?.({ ...model.filters, ...RULE_BAR.view(model.filters, event.target.value as DepthFilters['status']) })}>
+            {MENU_STATUS.map((view) => (
+              <option key={view} value={view}>
+                {t(`statusView.${view}`)}
+              </option>
+            ))}
+          </Select>
         }
+        filter={bar}
         selection={{
           selected,
           onChange: setSelected,

@@ -3,11 +3,15 @@
 import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ChartGantt, Download, Info, MoreHorizontal, ShieldOff } from 'lucide-react'
+import { capacityTiles } from '@nexus/factory-domain/planning/capacity/load'
+import { workshopTiles } from '@nexus/factory-domain/planning/subcontract-capacity/rules'
+import { CAPACITY_FILTERS } from '@nexus/factory-domain/views/filters/lists/planning'
 import { Banner, Card, DetailPopover, EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { LoadBar } from '@nexus/ui/patterns/planning-board/index'
 import { Button, SegmentedControl, Select, Skeleton, Tag } from '@nexus/ui/primitives'
 import { DateField, Modal } from '../../../../lib/i18n/ds-parts'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { formatDateTime } from '../../../../lib/i18n/format'
@@ -17,7 +21,7 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import { BOARD_KIT_NAMESPACE, useBoardWords } from '../../../_shared/planning-board/words'
 import { CAPACITY_BUCKETS, type CapacityCell, type CapacityLane } from '../api'
 import type { WorkshopCell, WorkshopLine } from '../depth/api'
-import { DEPTH_NAMESPACE, parseWorkshopKey, proposedWords, rowsOf, todayWorkshopCell, workshopCellKey, workshopHowWords, workshopRowEnd, workshopRowWords, type CapacityRow, type Words as DepthWords } from '../depth/model'
+import { DEPTH_NAMESPACE, laneChoices, parseWorkshopKey, proposedWords, rowsOf, todayWorkshopCell, underBar, workshopCellKey, workshopHowWords, workshopRowEnd, workshopRowWords, type CapacityRow, type Words as DepthWords } from '../depth/model'
 import { pieceLoadWords } from '../../allocation/depth/model'
 import { boardHref, bucketLabel, calendarHref, cellKeyOf, dayWords, howWords, laneEnd, laneNotes, minutesText, NAMESPACE, queryOf, TILE_IDS, todayCell, withFrom, type Words } from '../model'
 import type { CapacityActions, CapacityModel } from '../view-model'
@@ -57,7 +61,12 @@ function CapacityScreen({ model, actions }: { model: CapacityModel; actions?: Ca
 
   const data = model.capacity.status === 'ready' ? model.capacity.value : null
   const subs = model.subcontractors?.status === 'ready' ? model.subcontractors.value : null
-  const rows = useMemo(() => (data ? rowsOf(data, subs, model.controls.tile) : null), [data, subs, model.controls.tile])
+  // N33: the bar over the lanes and the workshop lines; the tiles count what is under it, a tile then opens the rows it counted.
+  const bar = listFilter(CAPACITY_FILTERS, { term: model.controls.f, onTerm: (f) => actions?.onFilter?.(f), words: {}, own: useMemo(() => laneChoices(data, subs), [data, subs]) })
+  const under = useMemo(() => (data ? underBar(data, subs, model.controls.f) : null), [data, subs, model.controls.f])
+  const own = useMemo(() => under && capacityTiles(under.own.lanes), [under])
+  const subTiles = under?.workshops ? workshopTiles(under.workshops.lanes) : null
+  const rows = useMemo(() => (under ? rowsOf(under.own, under.workshops, model.controls.tile) : null), [under, model.controls.tile])
   const lanes = useMemo(() => (rows ? rows.flatMap((row) => (row.kind === 'lane' ? [row.lane] : [])) : null), [rows])
   const workshopLines = useMemo(() => (rows ? rows.flatMap((row) => (row.kind === 'workshop' ? [row.line] : [])) : []), [rows])
   const rowsKey = rows?.map((row) => row.key).join(',') ?? ''
@@ -231,29 +240,29 @@ function CapacityScreen({ model, actions }: { model: CapacityModel; actions?: Ca
         }
       />
     )
-  } else if (rows && rows.length === 0) {
-    state = <EmptyState title={t('empty.tileTitle')} description={model.controls.tile === 'subs' ? td('cp.empty.subs') : t(`empty.tile.${model.controls.tile ?? 'over'}`)} action={<Button size="sm" onClick={() => actions?.onTile?.(null)}>{t('common.clearFilters')}</Button>} />
+  } else if (rows && rows.length === 0 && model.controls.tile) {
+    state = <EmptyState title={t('empty.tileTitle')} description={bar.term ? t('empty.underFilters') : model.controls.tile === 'subs' ? td('cp.empty.subs') : t(`empty.tile.${model.controls.tile}`)} action={<Button size="sm" onClick={() => actions?.onClear?.()}>{t('common.clearFilters')}</Button>} />
   }
 
-  const most = data?.tiles.mostLoadedThisWeek ?? null
+  const most = own?.mostLoadedThisWeek ?? null
   const mostLane = most && data ? data.lanes.find((lane) => lane.kind === most.kind && lane.id === most.id) : null
   const tiles = TILE_IDS.map((id) => {
     if (id === 'subs') {
       // Design tiles#1 (W2b): "Subcontractors over their capacity"; '—' until known, never 0.
-      const value = subs ? String(subs.tiles.subcontractorsOverThisWeek) : '—'
-      const hint = subs ? td('cp.tile.hint', { count: subs.tiles.workshopsWithoutCapacity }) : model.subcontractors?.status === 'error' ? td('cp.tile.error') : undefined
+      const value = subTiles ? String(subTiles.subcontractorsOverThisWeek) : '—'
+      const hint = subTiles ? td('cp.tile.hint', { count: subTiles.workshopsWithoutCapacity }) : model.subcontractors?.status === 'error' ? td('cp.tile.error') : undefined
       return { label: td('cp.tile.label'), value, hint, onClick: () => actions?.onTile?.(model.controls.tile === id ? null : id), active: model.controls.tile === id }
     }
-    const value = !data
+    const value = !own
       ? '—'
       : id === 'over'
-        ? String(data.tiles.lanesOverThisWeek)
+        ? String(own.lanesOverThisWeek)
         : id === 'free'
-          ? t('tile.minutes', { minutes: minutesText(data.tiles.freeMinutesNext4Weeks.lines, locale) })
+          ? t('tile.minutes', { minutes: minutesText(own.freeMinutesNext4Weeks.lines, locale) })
           : most
             ? t('tile.mostValue', { lane: mostLane?.name ?? most.code, pct: minutesText(most.loadPct, locale) })
             : '—'
-    const hint = id !== 'free' ? t(`tile.hint.${id}`) : data ? t('tile.hint.free', { minutes: minutesText(data.tiles.freeMinutesNext4Weeks.workCentres, locale) }) : undefined
+    const hint = id !== 'free' ? t(`tile.hint.${id}`) : own ? t('tile.hint.free', { minutes: minutesText(own.freeMinutesNext4Weeks.workCentres, locale) }) : undefined
     return { label: t(`tile.${id}`), value, hint, onClick: () => actions?.onTile?.(model.controls.tile === id ? null : id), active: model.controls.tile === id }
   })
   const cellOpen = model.controls.cell && data ? model.controls.cell : null
@@ -298,7 +307,7 @@ function CapacityScreen({ model, actions }: { model: CapacityModel; actions?: Ca
             align="right"
             triggerProps={{ 'aria-label': t('page.more') }}
             items={[
-              { id: 'export', label: t('page.export'), onSelect: () => actions?.onExport?.([]), disabled: !data || data.lanes.length === 0 },
+              { id: 'export', label: t('page.export'), onSelect: () => actions?.onExport?.((rows ?? []).map((row) => row.key)), disabled: !rows || rows.length === 0 },
               { id: 'print', label: t('page.print'), onSelect: () => actions?.onPrint?.(), disabled: !data },
               { id: 'settings', label: t('page.settings'), href: `${model.prefix}/planning/settings?${model.siteId ? `site=${encodeURIComponent(model.siteId)}&` : ''}tab=efficiency` },
               { id: 'keys', label: t('page.keys'), onSelect: () => actions?.onKeys?.() },
@@ -351,6 +360,7 @@ function CapacityScreen({ model, actions }: { model: CapacityModel; actions?: Ca
           ),
         }}
         rowKind="media"
+        filter={bar}
         updates={model.updates > 0 ? { count: model.updates, onShow: () => actions?.onShowUpdates?.() } : null}
         keys={ownKeys}
         onHelp={() => actions?.onKeys?.()}

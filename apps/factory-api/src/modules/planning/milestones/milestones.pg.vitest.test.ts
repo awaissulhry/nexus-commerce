@@ -127,6 +127,31 @@ describe('Time & action: the gates and milestones of the open orders (PLN-186)',
     expect(reader.actions.pass).toMatchObject({ allowed: false, needs: 'planning.milestones.manage' })
   })
 
+  it('N33: the search, the filter bar and a pressed tile leave orders out, each order stays whole; the tiles count under the search and the bar; the choices are the open orders the person plans for', async () => {
+    const asked = (more: string) => as(planner, 'GET', `/planning/milestones?companyId=${companyA}${more}`)
+    const numbers = (world: Json) => world.orders.map((order: Json) => order.number)
+    const bar = (f: string) => asked(`&f=${encodeURIComponent(f)}`)
+    const all = await asked('')
+    const so2 = orderIn(all, 'SEED-SO-0002')
+    const waiting = await bar('milestone:PP_SAMPLE;state:WAITING')
+    expect(numbers(waiting)).toEqual(['SEED-SO-0002'])
+    expect(waiting.orders[0].milestones).toEqual(so2.milestones)
+    // A tile counts the gates the bar asks for: the other waiting gate of the same order is not one of them.
+    expect(waiting.tiles).toEqual({ SAMPLE: 1, LEATHER_NOT_RECEIVED: 0, LEATHER_NOT_PASSED: 0, TRIMS: 0, OTHER: 0 })
+    const pressed = await asked('&tile=OTHER')
+    expect(numbers(pressed)).toEqual(['SEED-SO-0002'])
+    expect(pressed.tiles).toEqual(all.tiles)
+    const customer = so2.customer
+    expect(numbers(await asked(`&q=${encodeURIComponent(customer.name)}`))).toEqual(numbers(all).filter((number: string) => orderIn(all, number).customer.id === customer.id))
+    expect(numbers(await bar(`customer:${customer.id};order:${orders['SEED-SO-0002']}`))).toEqual(['SEED-SO-0002'])
+    const choices = async (field: string) => (await as(planner, 'GET', `/list-filters/planning.milestones/${field}`)).choices as Json[]
+    expect((await choices('order')).map((choice) => choice.value)).toEqual(expect.arrayContaining(Object.values(orders)))
+    expect((await choices('customer')).map((choice) => choice.value)).toContain(customer.id)
+    const planners = [...new Set(so2.gates.flatMap((gate: Json) => (gate.owner ? [gate.owner.id] : [])))]
+    expect((await choices('owner')).map((choice) => choice.value)).toEqual(expect.arrayContaining(planners))
+    await as(planner, 'GET', `/planning/milestones?companyId=${companyA}&f=${encodeURIComponent('state:LOST')}`, undefined, 400)
+  })
+
   it('adds, changes and removes gates; refuses in words and codes what the rules and the database refuse', async () => {
     const so1 = orders['SEED-SO-0001']!
     // One per kind and order.

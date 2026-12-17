@@ -3,6 +3,7 @@ import { businessDate, defineContract, id, input, instant, output } from '@nexus
 import { FINISH_SOURCES, PROMISE_TILES, RISK_STATES } from '@nexus/factory-domain/planning/promise-keep/risk'
 import { PROPOSAL_DECISIONS, PROPOSAL_STATES } from '@nexus/factory-domain/planning/promise-keep/repromise'
 import { PROMISE_REASON_CODES, SIZE_STATES } from '@nexus/factory-domain/planning/promise/rules'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import { CERTIFICATE_STATES } from '../promise/certificates'
 // B-PR-28: the customer's answer to a new date.
 import { CUSTOMER_ANSWERS } from '@nexus/factory-domain/planning/promise-keep/brand-answer'
@@ -92,6 +93,9 @@ export const listPromisesContract = defineContract({
     q: z.string().trim().max(100).optional(),
     partyId: id().optional(),
     styleId: id().optional(),
+    /** N33: the list's filter bar (factory-domain views/filters, PROMISE_FILTERS). */
+    f: filterTerm(),
+    /** The lines shown, the most at risk first: cut after every filter. */
     limit: z.coerce.number().int().min(1).max(300).optional(),
   }),
   response: {
@@ -101,7 +105,7 @@ export const listPromisesContract = defineContract({
       asOf: instant(),
       /** The saved filters: At risk (at risk or late), Slipped this month, Re-promise waiting for sales, No valid certificate through ship date. */
       tiles: output({ AT_RISK: z.number().int(), SLIPPED_THIS_MONTH: z.number().int(), REPROMISE_WAITING: z.number().int(), NO_CERTIFICATE: z.number().int() }),
-      counts: output({ LATE: z.number().int(), AT_RISK: z.number().int(), NOT_PROMISED: z.number().int(), ON_TIME: z.number().int() }),
+      /** false: more lines match than are shown. */
       complete: z.boolean(),
       lines: z.array(promiseLine),
       words: z.string(),

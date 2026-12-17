@@ -1,6 +1,6 @@
 import type { ListMode } from '../../../../list-frame/w2b/model'
 import type { LiveState } from '../../_shared/model'
-import type { CapaCounts, CapaPerson, CapaPriority, CapaRow, CapaType, CapaView, CustomerChoice, Person, SourceChoice } from '../api'
+import type { CapaCounts, CapaPerson, CapaRow, CapaType, CapaView, CustomerChoice, Person, SourceChoice } from '../api'
 import type { CapaAddress, CapaCan, NewDraft } from '../model'
 import type { CapaNotice } from '../parts'
 import type { CloseDialogActions, CloseDialogModel } from '../view/CloseCapaDialog'
@@ -50,8 +50,10 @@ export interface CapaListModel {
 export interface CapaListActions {
   onView?: (view: CapaView) => void
   onSearch?: (q: string) => void
-  onType?: (type: CapaType | null) => void
-  onPriority?: (priority: CapaPriority | null) => void
+  /** N33: the filter bar's term changed. */
+  onFilter?: (term: string) => void
+  /** The board's type (one at a time). */
+  onType?: (type: CapaType) => void
   onMode?: (mode: ListMode) => void
   onClearFilters?: () => void
   onRetry?: () => void

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output, quantity } from '@nexus/factory-domain/core/contracts'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { money } from '@nexus/factory-domain/money/marked'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 import { MAX_TEXT, PURCHASE_ORDER_STATUSES } from '@nexus/factory-domain/purchasing/orders'
@@ -55,6 +56,8 @@ export const listSampleOrdersContract = defineContract({
     styleId: id().optional(),
     /** The number, the supplier's name, the style's code or name, case-insensitive. */
     q: z.string().trim().min(1).max(60).optional(),
+    /** N33: the filter bar's term (SAMPLE_ORDER_FILTERS). */
+    f: filterTerm(),
     cursor: id().optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
   }),

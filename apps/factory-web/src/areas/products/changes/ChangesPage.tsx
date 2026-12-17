@@ -23,6 +23,7 @@ import {
 import {
   addressOf,
   addressText,
+  CHANGE_BAR,
   emptyNewOrder,
   emptyNewRequest,
   fieldOfPath,
@@ -32,6 +33,7 @@ import {
   newRequestBody,
   readProblem,
   recordHref,
+  releasedTerm,
   rowOfSmv,
   rowsOf,
   changesCan,
@@ -49,8 +51,8 @@ import { useDecide } from './use-decide'
 
 /**
  * `/w/<company>/products/changes` (SCR-117): change requests, change orders and the SMV changes waiting from Operations as one
- * list (`?tile=` the saved rows — the four tiles are four of them —, `?kind=`, `?style=`, `?q=`), or the versions released
- * (`?view=released`). New change request (`c`, `?new=1&style=`) raises one and opens it, photos sent after; New change order
+ * list (`?tile=` the four tiles, `?kind=`, `?style=`, `?q=`, the filter bar's `?f=`), or the versions released
+ * (`?view=released`, its bar's `?f2=`). New change request (`c`, `?new=1&style=`) raises one and opens it, photos sent after; New change order
  * (`?newOrder=1&style=&request=`) writes a draft and opens it. Approve change (`?decide=<kind>:<id>`, a row's Approve /
  * Reject) reads the record, its redline and impact, then decides it at the version read (J / K walk the list). Live
  * change_request.* / change_order.* / smv_version.* / style.revision_released: "N updates · Show" (rows never move under
@@ -90,8 +92,10 @@ function Container() {
   const [notice, setNotice] = useState<Notice | null>(null)
   const [dismissed, setDismissed] = useState<readonly string[]>([])
   const readId = useRef(0)
-  const filters = useMemo(() => ({ styleId: address.style, q: address.q }), [address.style, address.q])
-  const lists = useMemo(() => listsOf({ ...HOME_ADDRESS, tile: address.tile, kind: address.kind }), [address.tile, address.kind])
+  const f = CHANGE_BAR.term(address) // N33: the bar and the older terms, as one
+  const f2 = releasedTerm(address)
+  const filters = useMemo(() => ({ q: address.q, f }), [address.q, f])
+  const lists = useMemo(() => listsOf({ ...HOME_ADDRESS, tile: address.tile, f }), [address.tile, f])
 
   const load = useCallback(async () => {
     if (!can.view) return
@@ -103,8 +107,8 @@ function Container() {
         listRequests(api, { ...(lists.requests ?? { tile: 'ALL' }), ...filters }, lists.requests ? LIMIT : 1),
         listOrders(api, { ...(lists.orders ?? { tile: 'ALL' }), ...filters }, lists.orders ? LIMIT : 1),
         can.smvView
-          ? listWaitingSmv(api)
-              .then((answer) => ({ value: { rows: answer.versions, count: answer.count }, failed: false }))
+          ? listWaitingSmv(api, { ...filters, mine: lists.smv === 'mine' }, lists.smv ? 200 : 1)
+              .then((answer) => ({ value: { rows: lists.smv ? answer.versions : [], count: lists.smv ? answer.count : 0, mine: answer.mine ?? 0 }, failed: false }))
               .catch(() => ({ value: null, failed: true }))
           : Promise.resolve({ value: null, failed: false }),
       ])
@@ -117,16 +121,20 @@ function Container() {
     }
   }, [api, can.view, can.smvView, lists, filters])
 
+  const releasedId = useRef(0)
   const loadReleased = useCallback(async () => {
     if (!can.view || address.view !== 'released') return
+    const id = ++releasedId.current
     setReleasedProblem(null)
     try {
-      setReleased(await listReleased(api, filters))
+      const answer = await listReleased(api, { q: address.q, f: f2 })
+      if (id !== releasedId.current) return
+      setReleased(answer)
       setAsOf(new Date().toISOString())
     } catch (error) {
-      setReleasedProblem(readProblem(error))
+      if (id === releasedId.current) setReleasedProblem(readProblem(error))
     }
-  }, [api, can.view, address.view, filters])
+  }, [api, can.view, address.view, address.q, f2])
 
   useEffect(() => {
     setRead(null)

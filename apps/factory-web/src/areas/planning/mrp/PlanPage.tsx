@@ -16,8 +16,9 @@ import { downloadText, useCoalesced, useLive } from '../../_shared/buying/hooks'
 import { DEFAULT_TIME_ZONE, formatDate } from '../../../lib/i18n/format'
 import { buyingCan, csvOf, phrase, readProblem, todayIn, writeProblem, type Loaded } from '../../_shared/buying/model'
 import { draftFromPlan, explainLine, firmLine, getLatestPlan, getShortages, listRuns, openDrafts, reopen, runPlan, sendChecks, sendMany, setAside, undoDraft, unfirmLine /* W1-BGF */, unusableStock, type Explain, type Plan, type PlanLine, type Shortages, type StockLine } from './api'
-import { draftable, moveFirmProblem, MRP_NAMESPACE, sendable, shortageAskKey, unfirmHeld /* W1-BGF */, viewOf, type DraftDialog, type PlanDialog, type PlanModel, type PlanNotice, type PlanView as PlanViewName } from './model'
+import { draftable, moveFirmProblem, MRP_NAMESPACE, PLAN_BAR, /* N33 */ sendable, shortageAskKey, unfirmHeld /* W1-BGF */, viewOf, type DraftDialog, type PlanDialog, type PlanModel, type PlanNotice, type PlanView as PlanViewName } from './model'
 import { PlanView } from './view/PlanView'
+import { termOfAddress } from '../../../list-frame/filters/model'
 // B-W2b-332: "Ask to buy" on a shortage (requests/ask's dialog in its shortage mode).
 import { listAsked } from '../../purchasing/requests/ask/api'
 import { useAskToBuy } from '../../purchasing/requests/ask/AskToBuy'
@@ -53,6 +54,8 @@ function PlanContainer() {
   const can = useMemo(() => buyingCan(session.permissions), [session.permissions])
   const view = viewOf(params?.get('view'))
   const q = params?.get('q') ?? ''
+  const f = termOfAddress(params) // N33: the filter bars of the lines and of the short list
+  const f2 = termOfAddress(params, 'f2')
   const siteParam = params?.get('site') ?? null
   const lineParam = params?.get('line') ?? null
   const profileParam = params?.get('profile') ?? null
@@ -103,22 +106,26 @@ function PlanContainer() {
   })
 
   const address = useCallback(
-    (next: { view?: PlanViewName; q?: string; site?: string | null; line?: string | null; profile?: string | null }) => {
+    (next: { view?: PlanViewName; q?: string; f?: string; f2?: string; site?: string | null; line?: string | null; profile?: string | null }) => {
       const query = new URLSearchParams()
       const nextSite = next.site === undefined ? siteParam : next.site
       const nextView = next.view ?? view
       const nextQ = next.q ?? q
+      const nextF = next.f ?? f
+      const nextF2 = next.f2 ?? f2
       const nextLine = next.line === undefined ? lineParam : next.line
       const nextProfile = next.profile === undefined ? profileParam : next.profile
       if (nextSite) query.set('site', nextSite)
       if (nextView !== 'open') query.set('view', nextView)
       if (nextQ.trim()) query.set('q', nextQ.trim())
+      if (nextF) query.set('f', nextF)
+      if (nextF2) query.set('f2', nextF2)
       if (nextLine) query.set('line', nextLine)
       if (nextProfile) query.set('profile', nextProfile)
       const qs = query.toString()
       return `${pathname}${qs ? `?${qs}` : ''}`
     },
-    [pathname, siteParam, view, q, lineParam, profileParam],
+    [pathname, siteParam, view, q, f, f2, lineParam, profileParam],
   )
 
   const loadSites = useCallback(async () => {
@@ -495,6 +502,8 @@ function PlanContainer() {
     siteId,
     plan,
     view,
+    f, // N33
+    f2,
     q,
     held,
     live,
@@ -521,8 +530,12 @@ function PlanContainer() {
           siteId &&
           ask.open({ siteId, workOrder: { id: row.workOrder.id, number: row.workOrder.number }, material: { itemId: row.material.itemId, itemColourId: row.material.itemColourId, label: row.material.label, uom: row.material.uom }, word: row.word, short: row.short, neededBy: row.neededBy }),
         onSite: (next) => router.replace(address({ site: next, line: null, profile: null })),
-        onView: (next) => router.replace(address({ view: next })),
-        onSearch: (next) => router.replace(address({ q: next })),
+        // N33: a view picked takes the bar's word of the same thing with it; a pick keeps the page where it is.
+        onView: (next) => router.replace(address(PLAN_BAR.view({ view, q, f, f2 }, next)), { scroll: false }),
+        onSearch: (next) => router.replace(address({ q: next }), { scroll: false }),
+        onFilter: (term) => router.replace(address(PLAN_BAR.change({ view, q, f, f2 }, term)), { scroll: false }),
+        onShortFilter: (term) => router.replace(address({ f2: term }), { scroll: false }),
+        onClear: () => router.replace(address({ view: 'open', q: '', f: '' }), { scroll: false }),
         onRetry: () => (sites.status === 'error' ? void loadSites() : void load()),
         onShowUpdates: () => void load(),
         onRun: () => void run(),

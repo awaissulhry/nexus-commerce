@@ -290,3 +290,94 @@ export const siteChoices =
       ({ search, ids }, take) => db.site.findMany({ where: { AND: [wall(actor), ids ? { id: { in: [...ids] } } : {}, search ? { OR: [{ code: has(search) }, { name: has(search) }] } : {}] }, orderBy: { code: 'asc' }, take, select: { id: true, code: true, name: true } }),
       (row) => `${row.code} · ${row.name}`,
     )
+
+/** The people the list's rows name as their owner (never the whole user list, which is the admins'). */
+export const userChoices =
+  (wall: (actor: Actor) => Prisma.UserWhereInput): ChoicesRead =>
+  ({ db, actor }, ask) =>
+    choicesOf(
+      ask,
+      ({ search, ids }, take) =>
+        db.user.findMany({ where: { AND: [wall(actor), ids ? { id: { in: [...ids] } } : {}, search ? { displayName: { contains: search, mode: 'insensitive' } } : {}] }, orderBy: [{ displayName: 'asc' }, { id: 'asc' }], take, select: { id: true, displayName: true } }),
+      (row) => row.displayName,
+    )
+
+/** The same for rows that hold only the person's id (no relation to read through): the ids of the rows first. */
+export const peopleOf =
+  (idsOf: (caller: ChoicesCaller) => Promise<readonly (string | null)[]>): ChoicesRead =>
+  async (caller, ask) => {
+    const ids = (await idsOf(caller)).filter((id): id is string => id !== null)
+    return userChoices(() => ({ id: { in: ids } }))(caller, ask)
+  }
+
+/** A country's or a language's name in this language, as the column says it; the code when it has none. */
+function nameOfCode(type: 'region' | 'language', code: string, lang: 'it' | 'en'): string {
+  try {
+    const name = new Intl.DisplayNames([lang], { type }).of(code) ?? code
+    return name.charAt(0).toLocaleUpperCase(lang) + name.slice(1)
+  } catch {
+    return code
+  }
+}
+
+/** The countries or languages the list's rows have, by their names in the reader's language (a short list: typing searches the names). */
+export const namedCodes =
+  (type: 'region' | 'language', codesOf: (caller: ChoicesCaller) => Promise<readonly string[]>): ChoicesRead =>
+  async (caller, ask) => {
+    const needle = ask.q?.toLowerCase()
+    const choices = (await codesOf(caller))
+      .map((code): FilterChoice => ({ value: code, label: nameOfCode(type, code, 'en'), names: { en: nameOfCode(type, code, 'en'), it: nameOfCode(type, code, 'it') } }))
+      .filter((choice) => !needle || ask.picked.includes(choice.value) || [choice.value, ...Object.values(choice.names ?? {})].some((text) => text.toLowerCase().includes(needle)))
+      .sort((a, b) => a.label.localeCompare(b.label))
+    return { choices, more: false }
+  }
+
+/** The plain words the list's rows carry (a season, a family of colours): the word is the value. A short list, read whole: typing searches it. */
+export const plainChoices =
+  (wordsOf: (caller: ChoicesCaller) => Promise<readonly (string | null)[]>): ChoicesRead =>
+  async (caller, ask) => {
+    const needle = ask.q?.toLowerCase()
+    const words = [...new Set((await wordsOf(caller)).filter((word): word is string => !!word))].sort((a, b) => a.localeCompare(b))
+    return { choices: words.filter((word) => !needle || ask.picked.includes(word) || word.toLowerCase().includes(needle)).map((value) => ({ value, label: value })), more: false }
+  }
+
+/** The size scales of the list's rows. */
+export const sizeScaleChoices =
+  (wall: (actor: Actor) => Prisma.SizeScaleWhereInput): ChoicesRead =>
+  ({ db, actor }, ask) =>
+    choicesOf(
+      ask,
+      ({ search, ids }, take) => db.sizeScale.findMany({ where: { AND: [wall(actor), ids ? { id: { in: [...ids] } } : {}, search ? { OR: [{ code: has(search) }, { name: has(search) }] } : {}] }, orderBy: { code: 'asc' }, take, select: { id: true, code: true, name: true } }),
+      (row) => `${row.code} · ${row.name}`,
+    )
+
+/** The factory's own product types of the list's rows, by their names. */
+export const productTypeChoices =
+  (wall: (actor: Actor) => Prisma.ProductTypeProfileWhereInput): ChoicesRead =>
+  ({ db, actor }, ask) =>
+    choicesOf(
+      ask,
+      ({ search, ids }, take) => db.productTypeProfile.findMany({ where: { AND: [wall(actor), ids ? { id: { in: [...ids] } } : {}, search ? { OR: [{ code: has(search) }, { name: has(search) }] } : {}] }, orderBy: [{ name: 'asc' }, { id: 'asc' }], take, select: { id: true, name: true } }),
+      (row) => row.name,
+    )
+
+/** The choices of a list whose rows are worked out in code (a plan, a queue): what its rows say, each once, by name. Typing searches the names. */
+export const rowChoices =
+  (rowsOf: (caller: ChoicesCaller) => Promise<readonly (FilterChoice | null | undefined)[]>): ChoicesRead =>
+  async (caller, ask) => {
+    const all = [...new Map((await rowsOf(caller)).flatMap((choice) => (choice ? [[choice.value, choice] as const] : []))).values()].sort((a, b) => a.label.localeCompare(b.label))
+    const needle = ask.q?.toLowerCase()
+    const found = needle ? all.filter((choice) => [choice.label, ...Object.values(choice.names ?? {})].some((text) => text.toLowerCase().includes(needle))) : all
+    const shown = found.slice(0, ask.take)
+    return { choices: [...shown, ...all.filter((choice) => ask.picked.includes(choice.value) && !shown.includes(choice))], more: found.length > ask.take }
+  }
+
+/** Choices with fixed words before them ("Not assigned", "A bench inspector"), in the reader's language. Typing searches the words too. */
+export const withWords =
+  (words: readonly FilterChoice[], rest: ChoicesRead): ChoicesRead =>
+  async (caller, ask) => {
+    const needle = ask.q?.toLowerCase()
+    const own = words.filter((word) => !needle || ask.picked.includes(word.value) || Object.values(word.names ?? {}).some((text) => text.toLowerCase().includes(needle)))
+    const read = await rest(caller, { ...ask, picked: ask.picked.filter((value) => !words.some((word) => word.value === value)) })
+    return { choices: [...own, ...read.choices], more: read.more }
+  }

@@ -1,18 +1,21 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { colourListProblems, normaliseColour } from '@nexus/factory-domain/product/materials/colours'
 import type { CreateMaterialBody, LeadTimeBody, MaterialRow, MaterialView, StandardCostBody, UpdateMaterialBody } from '@nexus/factory-domain/product/materials/contracts'
 import { PRODUCT_MATERIALS_COST, PRODUCT_MATERIALS_MANAGE, PRODUCT_MATERIALS_VIEW } from '@nexus/factory-domain/product/materials/permissions'
-import { changeMaterial, materialMachine, newMaterial, standardCostProblems, type MaterialFields, type MaterialInput, type MaterialPatch, type MaterialStatus } from '@nexus/factory-domain/product/materials/rules'
+import { changeMaterial, materialMachine, newMaterial, standardCostProblems, type ItemKind, type MaterialFields, type MaterialInput, type MaterialPatch, type MaterialStatus } from '@nexus/factory-domain/product/materials/rules'
 import { carriedCost, decimalText, unconvertibleUnits, type Uom } from '@nexus/factory-domain/product/units/units'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import type { ListMaterialsFilters } from './contract'
 // B-W2b-238: the list's Used in column and "Not used in any BOM" filter; a kind change that would drop typed properties.
-import { kindChangeProblem } from '@nexus/factory-domain/product/materials-depth/rules'
+import { kindChangeProblem, type MaterialApproval } from '@nexus/factory-domain/product/materials-depth/rules'
 import { usageCounts, usedFilter } from '../materials-depth/where-used'
+// N33: the filter bar above the list.
+import { MATERIAL_FILTERS, yesNo } from '@nexus/factory-domain/views/filters/lists/products'
+import { asksOf, filterWhere } from '../../../platform/list-filters/where'
 import {
   assertMayWrite,
   auditedFields,
@@ -65,6 +68,28 @@ function decodeCursor(value: string | undefined): Cursor | null {
   throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', message: 'Send back nextCursor as it came.' }])
 }
 
+/** The list's own wall: the companies the reader reaches. */
+export const materialWall = (actor: Actor): Prisma.ItemWhereInput => ({
+  // W2a wave 5: a finished garment's item (kind FINISHED) is stock, not a material of the library.
+  AND: [scopeWhere(actor, PRODUCT_MATERIALS_VIEW, MATERIAL_SCOPE) as Prisma.ItemWhereInput, { kind: { not: 'FINISHED' } }],
+})
+
+/** N33: what the filter bar asks. */
+const barWhere = (actor: Actor, term: string | undefined): Prisma.ItemWhereInput =>
+  filterWhere<typeof MATERIAL_FILTERS, Prisma.ItemWhereInput>(MATERIAL_FILTERS, asksOf(actor, MATERIAL_FILTERS, term), {
+    kind: ({ values }) => ({ kind: { in: [...values] as ItemKind[] } }),
+    supplier: ({ values }) => ({ defaultSupplierId: { in: [...values] } }),
+    status: ({ values }) => ({ status: { in: [...values] as MaterialStatus[] } }),
+    approval: ({ values }) => ({ approval: { in: [...values] as MaterialApproval[] } }),
+    colour: ({ values }) => ({ colours: { some: { code: { in: [...values] } } } }),
+    crVi: ({ values }) => ({ requiresCrViTest: yesNo(values) }),
+    ppePart: ({ values }) => ({ isPpeComponent: yesNo(values) }),
+    used: ({ values }) => {
+      const used = yesNo(values)
+      return used === undefined ? {} : usedFilter(actor, used)
+    },
+  })
+
 /** The materials the caller may see, by code, one page at a time (SCR-047). */
 export async function listMaterials(caller: CommandCaller, query: ListMaterialsFilters): Promise<{ materials: MaterialRow[]; nextCursor: string | null; count: number }> {
   const context = contextOf(caller)
@@ -72,9 +97,8 @@ export async function listMaterials(caller: CommandCaller, query: ListMaterialsF
   if (query.missingCost !== undefined && !seesCost(context)) throw new ForbiddenError('Filtering by the standard cost needs the right to see costs.')
   const search = query.q?.trim()
   const filters: Prisma.ItemWhereInput[] = [
-    scopeWhere(actorOf(context), PRODUCT_MATERIALS_VIEW, MATERIAL_SCOPE) as Prisma.ItemWhereInput,
-    // W2a wave 5: a finished garment's item (kind FINISHED) is stock, not a material of the library.
-    { kind: { not: 'FINISHED' } },
+    materialWall(actorOf(context)),
+    barWhere(actorOf(context), query.f), // N33
     query.status === 'ALL' ? {} : { status: query.status },
     search
       ? {

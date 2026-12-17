@@ -18,7 +18,7 @@ import { contextOf, STYLE_SCOPE } from '../styles/store'
  * Colour_system_check said in words when a write reaches it anyway.
  */
 
-type Reader = FactoryClient | CommandTx
+export type Reader = FactoryClient | CommandTx
 
 /**
  * Library colours: a company's or every company's (companyId null), as styles and size scales. fix-pr-8: by company only — a
@@ -118,6 +118,12 @@ export async function brandColourIds(db: Reader): Promise<string[]> {
 export const unusedWhere = (namedBySets: readonly string[]): Prisma.ColourWhereInput => ({
   AND: [{ itemColours: { none: { status: 'ACTIVE' } } }, { colourways: { none: { status: 'ACTIVE' } } }, namedBySets.length > 0 ? { id: { notIn: [...namedBySets] } } : {}],
 })
+
+/** The colours with a picture (what photosOf draws): the filter "Photo". */
+export async function pictureIds(db: Reader): Promise<string[]> {
+  const files = await db.storedFile.findMany({ where: { recordType: 'Colour', kind: 'PHOTO', status: 'AVAILABLE' }, select: { recordId: true, contentType: true } })
+  return [...new Set(files.flatMap((file) => (isPictureType(file.contentType) ? [file.recordId] : [])))]
+}
 
 /** Each colour's photo: its newest AVAILABLE picture file (StoredFile recordType "Colour", kind PHOTO). */
 export async function photosOf(db: Reader, ids: readonly string[]): Promise<Map<string, { fileId: string; name: string; url: string }>> {

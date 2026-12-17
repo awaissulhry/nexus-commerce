@@ -35,7 +35,6 @@
   },
   "view": {
     "open": "Active",
-    "archived": "Archived",
     "all": "All"
   },
   "unit": {
@@ -123,9 +122,6 @@
     "tableLabel": "Measurement templates",
     "search": "Search code or name",
     "viewFilter": "Saved view",
-    "activeFilters": "Filters in use",
-    "removeFilter": "Remove filter",
-    "chipSearch": "Search: {q}",
     "clearAll": "Clear all",
     "count_one": "{count} template",
     "count_other": "{count} templates",

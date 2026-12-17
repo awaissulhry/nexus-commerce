@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { periodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { businessDate, defineContract, id, input, instant, output, quantity, unitPrice } from '@nexus/factory-domain/core/contracts'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { money } from '@nexus/factory-domain/money/marked'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 import { BALANCE_FLAGS, CONSUMPTION_KINDS } from '@nexus/factory-domain/purchasing/subcontract-depth/balance'
@@ -335,7 +336,8 @@ export const ageingContract = defineContract({
 })
 
 export const balancesContract = defineContract({
-  querystring: input({ siteId: id().optional(), partyId: id().optional(), open: flag() }),
+  /** N33: `q` as the order list's search, `f` the filter bar's term (OPEN_BALANCE_FILTERS). */
+  querystring: input({ siteId: id().optional(), partyId: id().optional(), open: flag(), q: z.string().trim().min(1).max(80).optional(), f: filterTerm() }),
   response: {
     200: output({
       asOf: businessDate(),

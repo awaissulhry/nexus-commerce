@@ -239,6 +239,8 @@ export interface NcrQuery {
   recordId?: string | null
   supplier?: boolean
   q?: string | null
+  /** N33: the filter bar's term. */
+  f?: string | null
 }
 
 const queryOf = (query: NcrQuery): Query =>
@@ -254,6 +256,7 @@ const queryOf = (query: NcrQuery): Query =>
     recordType: query.recordType,
     recordId: query.recordId,
     q: query.q?.trim() || undefined,
+    f: query.f || undefined,
   })
 
 export const listNcrs = (api: ApiClient, query: NcrQuery, signal?: AbortSignal) =>
@@ -261,7 +264,8 @@ export const listNcrs = (api: ApiClient, query: NcrQuery, signal?: AbortSignal) 
 
 const countsSchema = z.object({ open: z.number(), containmentOverdue: z.number(), waitingDisposition: z.number(), criticalOpen: z.number(), closedThisMonth: z.number(), mine: z.number() })
 export type NcrCounts = z.infer<typeof countsSchema>
-export const ncrCounts = (api: ApiClient, siteId: string | null, signal?: AbortSignal) => api.get('/quality/ncr/counts', { query: clean({ siteId }), schema: z.object({ counts: countsSchema }), signal }).then((answer) => answer.counts)
+/** The tiles' counts, under the search and the filters of the list (N33). */
+export const ncrCounts = (api: ApiClient, query: Pick<NcrQuery, 'q' | 'f'>, signal?: AbortSignal) => api.get('/quality/ncr/counts', { query: clean({ q: query.q, f: query.f }), schema: z.object({ counts: countsSchema }), signal }).then((answer) => answer.counts)
 
 const cardSchema = summarySchema.extend({ next: z.object({ stage: z.enum(NCR_STAGES).nullable(), ready: z.boolean(), words: z.string().nullable() }) })
 export type NcrCard = z.infer<typeof cardSchema>

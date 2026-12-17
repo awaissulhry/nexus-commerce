@@ -1,8 +1,11 @@
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Locale } from '../../../lib/i18n/locales'
 import type { Translate } from '../../../lib/i18n/messages'
-import { sizesText } from '@nexus/factory-domain/planning/leather/feasibility'
+import { FEASIBILITY, sizesText } from '@nexus/factory-domain/planning/leather/feasibility'
 import { withoutValidCertificate } from '@nexus/factory-domain/planning/leather/protectors'
+import { LEATHER_FILTERS, LEATHER_VALUES, PROTECTOR_FILTERS, PROTECTOR_VALUES, YIELD_FILTERS, YIELD_VALUES } from '@nexus/factory-domain/views/filters/lists/planning'
+import { readTerm, rowTest } from '@nexus/factory-domain/views/filters/spec'
+import { rowChoices, termOfAddress, valuesIn, withOlder } from '../../../list-frame/filters/model'
 import { csvOf, quantity } from '../../_shared/buying/model'
 import type { LeatherNeed, LeatherProtectors, LeatherYield, NeedRow, ProtectorRow, YieldRow } from './api'
 
@@ -17,26 +20,29 @@ export const NAMESPACE = 'planning-leather'
 
 export const TILES = ['orders', 'shade', 'protectors', 'drift'] as const
 export type Tile = (typeof TILES)[number]
-export const FEASIBILITY_FILTERS = ['all', 'FITS', 'SPLIT', 'MUST_BUY', 'ASK_CUSTOMER', 'COVERED'] as const
-export type FeasibilityFilter = (typeof FEASIBILITY_FILTERS)[number]
 
 export interface LeatherControls {
   readonly site: string | null
   readonly tile: Tile | null
-  readonly feas: FeasibilityFilter
   readonly q: string
+  /** N33: the filter bars of the need (an older link's `?feas=` is read into it), the protectors and the yield. */
+  readonly f: string
+  readonly f2: string
+  readonly f3: string
   /** A need row's id: its shade drawer is open. */
   readonly open: string | null
 }
 
 export function controlsOf(params: URLSearchParams): LeatherControls {
   const tile = params.get('tile')
-  const feas = params.get('feas')
+  const feas = params.get('feas') ?? ''
   return {
     site: params.get('site') || null,
     tile: (TILES as readonly string[]).includes(tile ?? '') ? (tile as Tile) : null,
-    feas: (FEASIBILITY_FILTERS as readonly string[]).includes(feas ?? '') ? (feas as FeasibilityFilter) : 'all',
     q: params.get('q') ?? '',
+    f: withOlder(LEATHER_FILTERS, termOfAddress(params), { feasibility: (FEASIBILITY as readonly string[]).includes(feas) ? feas : null }),
+    f2: termOfAddress(params, 'f2'),
+    f3: termOfAddress(params, 'f3'),
     open: params.get('open') || null,
   }
 }
@@ -45,8 +51,8 @@ export function queryOf(controls: LeatherControls): string {
   const out = new URLSearchParams()
   if (controls.site) out.set('site', controls.site)
   if (controls.tile) out.set('tile', controls.tile)
-  if (controls.feas !== 'all') out.set('feas', controls.feas)
   if (controls.q.trim()) out.set('q', controls.q.trim())
+  for (const bar of ['f', 'f2', 'f3'] as const) if (controls[bar]) out.set(bar, controls[bar])
   if (controls.open) out.set('open', controls.open)
   return out.toString()
 }
@@ -80,13 +86,13 @@ export const notOneShade = (row: NeedRow): boolean => row.feasibility === 'SPLIT
 export const protectorHeld = (row: ProtectorRow): boolean => withoutValidCertificate(row.state)
 export const drifted = (row: YieldRow): boolean => row.proposal.state === 'PROPOSED'
 
-/** Each tile's count: a number once its section is read, null ('—') while unknown; never hidden. */
-export function tileCounts(need: LeatherNeed | null, protectors: LeatherProtectors | null, yields: LeatherYield | null): Record<Tile, number | null> {
+/** Each tile's count: a number once its section is read, null ('—') while unknown; never hidden. N33: of the rows its press shows, under the search and its section's bar. */
+export function tileCounts(need: LeatherNeed | null, protectors: LeatherProtectors | null, yields: LeatherYield | null, controls: Pick<LeatherControls, 'q' | 'f' | 'f2' | 'f3'>): Record<Tile, number | null> {
   return {
-    orders: need ? new Set(need.rows.filter(needsLeather).map((row) => row.order.id)).size : null,
-    shade: need ? need.rows.filter(notOneShade).length : null,
-    protectors: protectors ? protectors.rows.filter(protectorHeld).length : null,
-    drift: yields ? yields.rows.filter(drifted).length : null,
+    orders: need ? new Set(visibleNeed(need.rows, { ...controls, tile: 'orders' }).map((row) => row.order.id)).size : null,
+    shade: need ? visibleNeed(need.rows, { ...controls, tile: 'shade' }).length : null,
+    protectors: protectors ? visibleProtectors(protectors.rows, { ...controls, tile: 'protectors' }).length : null,
+    drift: yields ? visibleYield(yields.rows, { ...controls, tile: 'drift' }).length : null,
   }
 }
 
@@ -95,20 +101,46 @@ const matches = (q: string, ...values: (string | null | undefined)[]): boolean =
   return needle === '' || values.some((value) => (value ?? '').toLowerCase().includes(needle))
 }
 
-export function visibleNeed(rows: readonly NeedRow[], controls: Pick<LeatherControls, 'tile' | 'feas' | 'q'>): NeedRow[] {
+/** The rows of a section: its bar (N33; each answer is the whole list), the search, the pressed tile. */
+export function visibleNeed(rows: readonly NeedRow[], controls: Pick<LeatherControls, 'tile' | 'f' | 'q'>): NeedRow[] {
+  const passes = rowTest<typeof LEATHER_FILTERS, NeedRow>(LEATHER_FILTERS, readTerm(LEATHER_FILTERS, controls.f, () => true).asks, LEATHER_VALUES, '')
   return rows.filter(
     (row) =>
+      passes(row) &&
       (controls.tile !== 'orders' || needsLeather(row)) &&
       (controls.tile !== 'shade' || notOneShade(row)) &&
-      (controls.feas === 'all' || row.feasibility === controls.feas) &&
       matches(controls.q, row.order.number, row.style.code, row.style.name, row.item.code, row.colourway?.name, row.best?.lotCode),
   )
 }
 
-export const visibleProtectors = (rows: readonly ProtectorRow[], controls: Pick<LeatherControls, 'tile' | 'q'>): ProtectorRow[] =>
-  rows.filter((row) => (controls.tile !== 'protectors' || protectorHeld(row)) && matches(controls.q, row.order.number, row.style.code, row.item.code, row.placement))
+export function visibleProtectors(rows: readonly ProtectorRow[], controls: Pick<LeatherControls, 'tile' | 'f2' | 'q'>): ProtectorRow[] {
+  const passes = rowTest<typeof PROTECTOR_FILTERS, ProtectorRow>(PROTECTOR_FILTERS, readTerm(PROTECTOR_FILTERS, controls.f2, () => true).asks, PROTECTOR_VALUES, '')
+  return rows.filter((row) => passes(row) && (controls.tile !== 'protectors' || protectorHeld(row)) && matches(controls.q, row.order.number, row.style.code, row.item.code, row.placement))
+}
 
-export const visibleYield = (rows: readonly YieldRow[], controls: Pick<LeatherControls, 'tile' | 'q'>): YieldRow[] => rows.filter((row) => (controls.tile !== 'drift' || drifted(row)) && matches(controls.q, row.style.code, row.style.name))
+export function visibleYield(rows: readonly YieldRow[], controls: Pick<LeatherControls, 'tile' | 'f3' | 'q'>): YieldRow[] {
+  const passes = rowTest<typeof YIELD_FILTERS, YieldRow>(YIELD_FILTERS, readTerm(YIELD_FILTERS, controls.f3, () => true).asks, YIELD_VALUES, '')
+  return rows.filter((row) => passes(row) && (controls.tile !== 'drift' || drifted(row)) && matches(controls.q, row.style.code, row.style.name))
+}
+
+const codeAndName = ({ id, code, name }: { readonly id: string; readonly code: string; readonly name: string }) => ({ value: id, label: `${code} · ${name}` })
+/** N33: what the bar of the need, or of the protectors, offers: what its own rows say. */
+export const orderLineChoices = (rows: readonly (NeedRow | ProtectorRow)[] | null | undefined) => ({
+  customer: rowChoices(rows, (row) => (row.customer ? { value: row.customer.id, label: row.customer.name } : null)),
+  order: rowChoices(rows, (row) => ({ value: row.order.id, label: row.order.number })),
+  product: rowChoices(rows, (row) => codeAndName(row.style)),
+  material: rowChoices(rows, (row) => codeAndName(row.item)),
+})
+export const yieldChoices = (rows: readonly YieldRow[] | null | undefined) => ({ product: rowChoices(rows, (row) => codeAndName(row.style)), material: rowChoices(rows, (row) => (row.leathers ?? []).map(codeAndName)) })
+
+/** N33: what the need's bar asks, in words, for the cut plan on paper (a pick none of the rows says any more: —). */
+export function filterWords(rows: readonly NeedRow[], f: string, t: Translate): string[] {
+  const own: Readonly<Record<string, ReturnType<typeof rowChoices>>> = orderLineChoices(rows)
+  return LEATHER_FILTERS.fields.flatMap(({ key }) => {
+    const picked = valuesIn(LEATHER_FILTERS, f, key)
+    return picked.length === 0 ? [] : [picked.map((value) => (key === 'feasibility' ? t(`feasibility.${value}`) : (own[key]?.find((choice) => choice.value === value)?.label ?? '—'))).join(', ')]
+  })
+}
 
 /** The section a tile filters (the page scrolls to it). */
 export const sectionOfTile = (tile: Tile): 'need' | 'protectors' | 'yield' => (tile === 'protectors' ? 'protectors' : tile === 'drift' ? 'yield' : 'need')

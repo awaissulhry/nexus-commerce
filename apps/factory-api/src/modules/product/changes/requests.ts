@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CreateRequestBody, MoveRequestBody, RequestListQuery, RequestView, UpdateRequestBody } from '@nexus/factory-domain/product/changes/contracts'
 import { PRODUCT_CHANGES_MANAGE, PRODUCT_CHANGES_REQUEST, PRODUCT_CHANGES_VIEW } from '@nexus/factory-domain/product/changes/permissions'
@@ -12,6 +12,7 @@ import { actorOf } from '../../../core/context'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { followInCommand } from '../../../platform/threads/followers'
 import { databaseRefusal, madeOf, may, NOTHING_MADE, officeOf, readRequestFor, refuse, REQUEST_COLUMNS, requestRowsOf, requestWall, type RequestData } from './store'
+import { changeAsks, requestBar, requestsSeen } from './bar' // N33
 import { reachesWorkOrder } from '../../production/work-orders/scope' // B-PR-10
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions' // B-SA-047
 
@@ -233,15 +234,13 @@ export async function moveRequest(caller: CommandCaller, changeRequestId: string
 }
 
 /** The where of a tile (and the other filters) over what the caller may see. */
-function requestWhere(caller: CommandCaller, query: RequestListQuery, tile: RequestTile): Prisma.ChangeRequestWhereInput {
+function requestWhere(caller: CommandCaller, query: RequestListQuery, tile: RequestTile, state = true): Prisma.ChangeRequestWhereInput {
   const context = officeOf(caller)
-  const scope = scopeWhere(actorOf(context), PRODUCT_CHANGES_VIEW, { company: 'companyId' }) as Prisma.ChangeRequestWhereInput
-  const wall = requestWall(actorOf(context), PRODUCT_CHANGES_VIEW) // B-PR-10
   const statuses: readonly ChangeRequestStatus[] = query.status ? REQUEST_TILE_STATUSES[tile].filter((status) => status === query.status) : REQUEST_TILE_STATUSES[tile]
   return {
     AND: [
-      scope,
-      wall,
+      requestsSeen(actorOf(context)),
+      requestBar(changeAsks(actorOf(context), query.f, state)), // N33
       { status: { in: [...statuses] } },
       tile === 'ACCEPTED_FREE' ? { changeOrderId: null } : {},
       tile === 'MINE' ? { createdById: context.actorId } : {},
@@ -266,7 +265,7 @@ export async function listRequests(caller: CommandCaller, query: RequestListQuer
     const found = await db.changeRequest.findMany({ where: requestWhere(caller, query, tile), select: REQUEST_COLUMNS, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit + 1 })
     const page = found.slice(0, limit)
     const rows = await requestRowsOf(db, tile === 'TO_TRIAGE' ? [...page].sort((a, b) => (PRIORITY_RANK[a.priority] ?? 9) - (PRIORITY_RANK[b.priority] ?? 9)) : page)
-    const counts = Object.fromEntries(await Promise.all(REQUEST_TILES.map(async (each) => [each, await db.changeRequest.count({ where: requestWhere(caller, { ...query, status: undefined }, each) })] as const)))
+    const counts = Object.fromEntries(await Promise.all(REQUEST_TILES.map(async (each) => [each, await db.changeRequest.count({ where: requestWhere(caller, { ...query, status: undefined }, each, false) })] as const)))
     return { rows, counts: counts as Record<RequestTile, number>, complete: found.length <= limit }
   })
 }

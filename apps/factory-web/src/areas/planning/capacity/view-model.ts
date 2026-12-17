@@ -47,6 +47,10 @@ export interface CapacityActions {
   onPeriod?: (period: { from: string | null; to: string | null }) => void
   onBucket?: (bucket: CapacityBucket) => void
   onTile?: (tile: CapacityTile | null) => void
+  /** N33: the filter bar's term. */
+  onFilter?: (f: string) => void
+  /** N33: every lane again: no tile, no filter (one change of the address). */
+  onClear?: () => void
   /** Open a cell's orders (null: close). */
   onCell?: (key: string | null) => void
   onRetry?: () => void
@@ -57,7 +61,8 @@ export interface CapacityActions {
   onRetryHeatCell?: () => void
   onRetrySubcontractors?: () => void
   onShowUpdates?: () => void
-  onExport?: (laneKeys: string[]) => void
+  /** The rows to write: the ones shown, or the ones picked. */
+  onExport?: (rowKeys: string[]) => void
   onPrint?: () => void
   onKeys?: () => void
   onCloseDialog?: () => void

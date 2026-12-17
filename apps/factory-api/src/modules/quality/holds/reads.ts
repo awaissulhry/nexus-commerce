@@ -23,11 +23,12 @@ import { serverClock } from '../../../core/time'
 import { heldRoles } from '../../../platform/auth/roles/access'
 import type { HoldNextStep } from '@nexus/factory-domain/quality/holds/depth'
 import { heldStockOf } from './depth'
+import { holdBar } from './bar' // N33
 import { officeOf, releaseChecksFor } from './holds'
 import { placerMayReleaseOf } from './settings'
 import { HOLD_COLUMNS, holdView, idsOfCodes, quantityWords, readHold, readSubjects, viewFactsOf, type Subject } from './store'
 // B-PR-06 (the brand wall): a hold names the customers of the goods it holds.
-import { customersOf, holdListWhere, NO_CUSTOMER, reachesCustomers, reachesHold } from '../wall'
+import { customersAsked, customersOf, holdListWhere, NO_CUSTOMER, reachesCustomers, reachesHold } from '../wall'
 
 /**
  * The holds' reads (B-W2a-26; design quality.holds qh-metrics, qh-grid, the Hold record, qh-place's preview; Owner answer
@@ -37,6 +38,7 @@ import { customersOf, holdListWhere, NO_CUSTOMER, reachesCustomers, reachesHold 
  *   GET  /quality/holds          newest first: status (default ACTIVE; ALL), kind, a held record, site, owner (`me`),
  *                                overdue, placed by the system, the quarantine move, the number (`q`, B-W2b-17); at
  *                                most 200 (`truncated`).
+ *                                N33: `f`, the filter bar (./bar.ts), on the list and on the tiles.
  *   GET  /quality/holds/counts   the tiles: open, overdue, placed by the system, mine, waiting for the quarantine move.
  *   GET  /quality/holds/:holdId  one hold: its records, the work orders it holds, the release checks for the caller.
  *   POST /quality/holds/preview  (quality.holds.place) what a hold of these records (ids or scanned codes) would hold and
@@ -67,6 +69,8 @@ export interface ListQuery {
   readonly partyId?: string | undefined
   /** owr-s5-gh-lotholds (glitch hunt S5-26): the holds of the hides of this lot (the lot record's hide holds). */
   readonly hidesOfLot?: string | undefined
+  /** N33: the filter bar's term. */
+  readonly f?: string | undefined
 }
 
 /**
@@ -96,6 +100,7 @@ function whereOf(caller: CommandCaller, query: ListQuery): Prisma.QualityHoldWhe
       query.q?.trim() ? { number: { contains: query.q.trim(), mode: 'insensitive' } } : {},
       query.nextStep ? { nextStep: query.nextStep } : {},
       query.groupId ? { groupId: query.groupId } : {},
+      holdBar(actorOf(context), query.f).where,
     ],
   }
 }
@@ -107,7 +112,7 @@ export async function listHolds(caller: CommandCaller, query: ListQuery) {
     // B-PR-06: less the holds of goods of a customer the caller does not reach (several customers: every customer only).
     const base = whereOf(caller, query)
     const asked = query.hidesOfLot ? { AND: [base, await hidesOfLotWhere(client, query.hidesOfLot)] } : base
-    const where = await holdListWhere(client, actorOf(context), QUALITY_HOLDS_VIEW, asked, query.partyId)
+    const where = await holdListWhere(client, actorOf(context), QUALITY_HOLDS_VIEW, asked, customersAsked(query.partyId, holdBar(actorOf(context), query.f).customers))
     const rows = await client.qualityHold.findMany({ where, select: HOLD_COLUMNS, orderBy: [{ placedAt: 'desc' }, { id: 'desc' }], take: LIST_LIMIT + 1 })
     const shown = rows.slice(0, LIST_LIMIT)
     const facts = await viewFactsOf(client, shown, serverClock.now())
@@ -115,12 +120,12 @@ export async function listHolds(caller: CommandCaller, query: ListQuery) {
   })
 }
 
-export async function holdCounts(caller: CommandCaller, query: { readonly siteId?: string | undefined }) {
+export async function holdCounts(caller: CommandCaller, query: Pick<ListQuery, 'siteId' | 'subjectId' | 'q' | 'f'>) {
   const context = officeOf(caller)
-  const plain = (extra: ListQuery) => whereOf(caller, { status: 'ACTIVE', ...(query.siteId ? { siteId: query.siteId } : {}), ...extra })
+  const plain = (extra: ListQuery) => whereOf(caller, { status: 'ACTIVE', ...query, ...extra })
   return caller.withClient(async (client) => {
     // B-PR-06: every tile counts only the holds the caller reaches (the wall once over the open holds, then each tile).
-    const walled = await holdListWhere(client, actorOf(context), QUALITY_HOLDS_VIEW, plain({}))
+    const walled = await holdListWhere(client, actorOf(context), QUALITY_HOLDS_VIEW, plain({}), holdBar(actorOf(context), query.f).customers)
     const base = (extra: ListQuery) => ({ AND: [walled, plain(extra)] })
     return {
       counts: {

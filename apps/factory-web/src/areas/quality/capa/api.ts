@@ -123,9 +123,11 @@ const one = z.object({ record: recordSchema })
 
 export interface CapaQuery {
   view: CapaView
+  /** The board reads one type. */
   type: CapaType | null
-  priority: CapaPriority | null
   q: string
+  /** N33: the filter bar's term. */
+  f: string
 }
 
 const listAnswer = z.object({ capas: z.array(capaRowSchema), nextCursor: z.string().nullable(), people: z.array(person), asOf: z.string() })
@@ -133,11 +135,12 @@ export type CapaPage = z.infer<typeof listAnswer>
 
 /** GET /quality/capa: one page of the list (200 at most; `nextCursor` names the next). */
 export const listCapas = (api: ApiClient, query: CapaQuery, cursor: string | null, signal?: AbortSignal): Promise<CapaPage> =>
-  api.get('/quality/capa', { query: clean({ view: (CAPA_VIEWS as readonly string[]).includes(query.view) ? query.view : 'open', type: query.type, priority: query.priority, q: query.q.trim().slice(0, 100), cursor, limit: 200 }), schema: listAnswer, signal })
+  api.get('/quality/capa', { query: clean({ view: (CAPA_VIEWS as readonly string[]).includes(query.view) ? query.view : 'open', type: query.type, q: query.q.trim().slice(0, 100), f: query.f, cursor, limit: 200 }), schema: listAnswer, signal })
 
 const countsAnswer = z.object({ tiles: z.object({ open: z.number(), actionsOverdue: z.number(), mine: z.number() }), asOf: z.string() })
 export type CapaCounts = z.infer<typeof countsAnswer>['tiles']
-export const capaCounts = (api: ApiClient, signal?: AbortSignal): Promise<CapaCounts> => api.get('/quality/capa/counts', { schema: countsAnswer, signal }).then((answer) => answer.tiles)
+/** The tiles' counts, under the search and the filters of the list (N33). */
+export const capaCounts = (api: ApiClient, query: Pick<CapaQuery, 'q' | 'f'>, signal?: AbortSignal): Promise<CapaCounts> => api.get('/quality/capa/counts', { query: clean({ q: query.q.trim().slice(0, 100), f: query.f }), schema: countsAnswer, signal }).then((answer) => answer.tiles)
 
 const peopleAnswer = z.object({ people: z.array(z.object({ id: z.string(), name: z.string(), manages: z.boolean(), remindable: z.boolean(), me: z.boolean() })) })
 export type CapaPerson = z.infer<typeof peopleAnswer>['people'][number]

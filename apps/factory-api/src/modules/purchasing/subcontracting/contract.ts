@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { periodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { businessDate, defineContract, id, input, instant, output, overrideField, quantity, unitPrice } from '@nexus/factory-domain/core/contracts'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { money } from '@nexus/factory-domain/money/marked'
 import { ITEM_TRACKINGS } from '@nexus/factory-domain/product/materials/rules'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
@@ -170,6 +171,8 @@ export const listOrdersContract = defineContract({
     dueThisWeek: flag(),
     /** Number, workshop code or name, work order number. */
     q: z.string().trim().min(1).max(80).optional(),
+    /** N33: the filter bar's term (factory-domain views/filters, SUBCONTRACT_FILTERS). */
+    f: filterTerm(),
     cursor: id().optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
   }),
@@ -177,7 +180,8 @@ export const listOrdersContract = defineContract({
 })
 
 export const orderCountsContract = defineContract({
-  querystring: input({ siteId: id().optional(), partyId: id().optional() }),
+  /** N33: `q` and the filter bar's `f` as the list's, so a tile counts what its press shows. */
+  querystring: input({ siteId: id().optional(), partyId: id().optional(), q: z.string().trim().min(1).max(80).optional(), f: filterTerm() }),
   response: {
     200: output({
       /** Issued, with kit lines still to send. */
@@ -244,7 +248,7 @@ export const workOrderChoicesContract = defineContract({
 })
 
 export const stockContract = defineContract({
-  querystring: input({ siteId: id().optional(), partyId: id().optional(), locationId: id().optional(), itemId: id().optional() }),
+  querystring: input({ siteId: id().optional(), partyId: id().optional(), locationId: id().optional(), itemId: id().optional(), /** N33: the filter bar's term (WORKSHOP_STOCK_FILTERS). */ f: filterTerm() }),
   response: {
     200: output({
       rows: z.array(

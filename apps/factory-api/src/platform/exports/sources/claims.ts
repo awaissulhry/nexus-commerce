@@ -3,13 +3,14 @@ import type { ClaimStatus } from '@nexus/factory-domain/purchasing/claims/rules'
 import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import { decimalText } from '@nexus/factory-domain/views/exports'
 import { listClaims, type ListQuery } from '../../../modules/purchasing/claims/claims'
-import { defineExportSource } from '../source'
+import { SUPPLIER_CLAIM_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing' // N33
+import { barTerm, defineExportSource } from '../source'
 
 /**
  * Purchasing › Returns & claims (`/purchasing/claims`): the export of the list as the screen shows it. The address is the
  * list's own (apps/factory-web areas/purchasing/claims model.ts viewFromAddress, filtersOf, claimQuery):
- * `?view=open|draft|sent|accepted|rejected|closed|cancelled|all`, else the API's own `?status=…`, else open (every state
- * for one receipt's or one lot's claims); `?kind=RETURN|CLAIM`, `?receipt=<id>`, `?lot=<id>`, `?q=`. Read through the
+ * `?view=open|draft|sent|credit|accepted|rejected|closedMonth|closed|cancelled|all`, else the API's own `?status=…`, else open (every state
+ * for one receipt's or one lot's claims); `?kind=RETURN|CLAIM`, `?receipt=<id>`, `?lot=<id>`, `?q=`, `?f=` (the filter bar, N33). Read through the
  * module's listClaims (purchasing.view, its companies, sites and suppliers), page by page with its cursor. The value of
  * the goods claimed is the cost grain: absent from the file without it.
  */
@@ -17,9 +18,9 @@ import { defineExportSource } from '../source'
 type Row = Awaited<ReturnType<typeof listClaims>>['items'][number]
 type Query = Omit<ListQuery, 'cursor' | 'limit'>
 
-const VIEWS = ['open', 'draft', 'sent', 'accepted', 'rejected', 'closed', 'cancelled', 'all'] as const
+const VIEWS = ['open', 'draft', 'sent', 'credit', 'accepted', 'rejected', 'closedMonth', 'closed', 'cancelled', 'all'] as const
 type View = (typeof VIEWS)[number]
-const VIEW_STATUS: Readonly<Partial<Record<View, ClaimStatus>>> = { draft: 'DRAFT', sent: 'SENT', accepted: 'ACCEPTED', rejected: 'REJECTED', closed: 'CLOSED', cancelled: 'CANCELLED' }
+const VIEW_STATUS: Readonly<Partial<Record<View, ClaimStatus>>> = { draft: 'DRAFT', sent: 'SENT', accepted: 'ACCEPTED', rejected: 'REJECTED', closed: 'CLOSED', cancelled: 'CANCELLED', /* N33: the rows of two tiles */ credit: 'ACCEPTED', closedMonth: 'CLOSED' }
 
 const fill = (template: string, params: Readonly<Record<string, string | number>>): string => template.replace(/\{(\w+)\}/g, (all, name: string) => (name in params ? String(params[name]) : all))
 const plural = (words: (code: string) => string, key: string, count: number, params: Readonly<Record<string, string | number>> = {}): string => fill(words(`${key}_${count === 1 ? 'one' : 'other'}`), { count, ...params })
@@ -45,6 +46,8 @@ export const claims = defineExportSource<Query, Row>({
       ...(receipt && isUuid(receipt) ? { goodsReceiptId: receipt } : {}),
       ...(lot && isUuid(lot) ? { lotId: lot } : {}),
       ...(q ? { q } : {}),
+      ...(view === 'credit' ? { creditExpected: true } : view === 'closedMonth' ? { closedThisMonth: true } : {}),
+      f: barTerm(address, SUPPLIER_CLAIM_FILTERS), // N33: a term the list does not know is refused in words
     }
   },
   async read(caller, query, cursor, limit) {

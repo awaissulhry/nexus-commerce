@@ -13,7 +13,11 @@ import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
 import { colourIn, lineNeed } from '@nexus/factory-domain/product/bom/requirements'
 import { partOf } from '@nexus/factory-domain/production/cutting/rules'
 import { Dec, HUNDRED, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
+import { LEATHER_FILTERS, LEATHER_VALUES, PROTECTOR_FILTERS, PROTECTOR_VALUES, type LeatherFacts } from '@nexus/factory-domain/views/filters/lists/planning'
+import { rowTest } from '@nexus/factory-domain/views/filters/spec'
 import type { CommandCaller } from '../../../core/command'
+import { actorOf } from '../../../core/context'
+import { asksOf } from '../../../platform/list-filters/where'
 import { availableHides } from '../../inventory/reservations/find'
 import { heldShades, shadeRuleFor } from '../../inventory/reservations/shade'
 import { readLines, type LineRecord } from '../../product/bom/store'
@@ -58,7 +62,7 @@ async function readRunFacts(db: Reader, site: SiteRow, runId: string, which: 'le
   const lines = lineIds.length
     ? await db.salesOrderLine.findMany({
         where: { id: { in: lineIds } },
-        select: { id: true, orderId: true, seq: true, styleId: true, styleRevisionId: true, colourwayId: true, promiseDate: true, requestedDate: true, order: { select: { number: true, promiseDate: true, requestedDate: true } } },
+        select: { id: true, orderId: true, seq: true, styleId: true, styleRevisionId: true, colourwayId: true, promiseDate: true, requestedDate: true, partyId: true, order: { select: { number: true, promiseDate: true, requestedDate: true } } },
       })
     : []
   // B-W2b-GB29 (G222 × B-W2b-132): a sample work order of no order line is a row of its own: the run's stand-in line (its
@@ -66,6 +70,9 @@ async function readRunFacts(db: Reader, site: SiteRow, runId: string, which: 'le
   const samples = await sampleLinesOf(db, [...sources.values()].flat())
   const allLines: NeedLine[] = [...lines.map((line) => ({ ...line, sample: null })), ...samples.lines]
   const lineById = new Map(allLines.map((line) => [line.id, line]))
+  const partyIds = unique(allLines.map((line) => line.partyId)) // N33: the customer of each line
+  const customers = new Map((partyIds.length ? await db.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, code: true, legalName: true, tradeName: true } }) : []).map((row) => [row.id, { id: row.id, code: row.code, name: row.tradeName ?? row.legalName }]))
+  const customerOf = (line: Pick<NeedLine, 'partyId'>) => (line.partyId ? (customers.get(line.partyId) ?? null) : null)
   const styleIds = unique(allLines.map((line) => line.styleId))
   const styles = new Map((styleIds.length ? await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true } }) : []).map((row) => [row.id, row]))
   const released = styleIds.length ? await db.styleRevision.findMany({ where: { styleId: { in: styleIds }, status: 'RELEASED' }, select: { id: true, styleId: true }, orderBy: { revision: 'desc' } }) : []
@@ -83,7 +90,7 @@ async function readRunFacts(db: Reader, site: SiteRow, runId: string, which: 'le
   const colours = new Map((mine.some((row) => row.itemColourId) ? await db.itemColour.findMany({ where: { id: { in: unique(mine.map((row) => row.itemColourId)) } }, select: { id: true, code: true, name: true } }) : []).map((row) => [row.id, row]))
   const { cells: orderCells } = await readWorkOrders(db, site.id, lineIds)
   const cells = [...orderCells, ...samples.cells] // B-W2b-GB29: + the sample work orders' cells, on their stand-in lines
-  return { requirements: mine, items, sources, lineById, styles, revisionOf, revisions, bomLines, colourways, colours, cells }
+  return { requirements: mine, items, sources, lineById, customerOf, styles, revisionOf, revisions, bomLines, colourways, colours, cells }
 }
 type RunFacts = Awaited<ReturnType<typeof readRunFacts>>
 
@@ -95,6 +102,8 @@ interface NeedLine {
   readonly styleId: string
   readonly styleRevisionId: string | null
   readonly colourwayId: string
+  /** The customer (null: a sample of our own). */
+  readonly partyId: string | null
   readonly promiseDate: Date | null
   readonly requestedDate: Date | null
   readonly order: { readonly number: string; readonly promiseDate: Date | null; readonly requestedDate: Date | null }
@@ -109,7 +118,7 @@ async function sampleLinesOf(db: Reader, sources: readonly RequirementSource[]) 
   const ofSample = sources.filter((source) => source.sample)
   const workOrderIds = unique(ofSample.map((source) => source.sample!.workOrderId))
   if (workOrderIds.length === 0) return { lines: [] as NeedLine[], cells: [] as Awaited<ReturnType<typeof readWorkOrders>>['cells'] }
-  const workOrders = new Map((await db.workOrder.findMany({ where: { id: { in: workOrderIds } }, select: { id: true, number: true, status: true, styleId: true, styleRevisionId: true, dueDate: true, sizes: { select: { id: true, colourwayId: true, size: true, quantity: true } } } })).map((row) => [row.id, row]))
+  const workOrders = new Map((await db.workOrder.findMany({ where: { id: { in: workOrderIds } }, select: { id: true, number: true, status: true, styleId: true, styleRevisionId: true, partyId: true, dueDate: true, sizes: { select: { id: true, colourwayId: true, size: true, quantity: true } } } })).map((row) => [row.id, row]))
   const lines: NeedLine[] = []
   const cells: Awaited<ReturnType<typeof readWorkOrders>>['cells'] = []
   for (const source of ofSample) {
@@ -124,6 +133,7 @@ async function sampleLinesOf(db: Reader, sources: readonly RequirementSource[]) 
       styleId: workOrder.styleId,
       styleRevisionId: workOrder.styleRevisionId,
       colourwayId: standIn.colourwayId,
+      partyId: workOrder.partyId,
       promiseDate: workOrder.dueDate,
       requestedDate: null,
       order: { number: workOrder.number, promiseDate: workOrder.dueDate, requestedDate: null },
@@ -150,8 +160,12 @@ const byDue = <Row extends { orderLine: { dueDate: string | null; seq: number };
   (a.orderLine.dueDate ?? '9999-12-31').localeCompare(b.orderLine.dueDate ?? '9999-12-31') || a.order.number.localeCompare(b.order.number) || a.orderLine.seq - b.orderLine.seq
 
 /** GET /planning/leather/need?siteId: per open order line and leather, the need, what is left to find and one shade's answer. */
-export async function leatherNeed(caller: CommandCaller, query: { readonly siteId: string }) {
+export async function leatherNeed(caller: CommandCaller, query: { readonly siteId: string; readonly f?: string | undefined }) {
   const context = officeContextOf(caller)
+  // N33: a line the bar does not ask for is never worked out; whether one shade covers it is known only after.
+  const asks = asksOf(actorOf(context), LEATHER_FILTERS, query.f)
+  const before = rowTest<typeof LEATHER_FILTERS, LeatherFacts>(LEATHER_FILTERS, new Map([...asks].filter(([key]) => key !== 'feasibility')), LEATHER_VALUES, '')
+  const passes = rowTest<typeof LEATHER_FILTERS, NeedRowView>(LEATHER_FILTERS, asks, LEATHER_VALUES, '')
   const withCost = seesCost(context)
   return caller.withClient(async (client) => {
     const db = client as Reader
@@ -172,8 +186,9 @@ export async function leatherNeed(caller: CommandCaller, query: { readonly siteI
       const units = unitsOfItem(item)
       for (const [orderLineId, sources] of perOrderLine(facts.sources.get(requirement.id) ?? [])) {
         const line = facts.lineById.get(orderLineId)
-        if (!line) continue
-        rows.push(await needRowOf({ db, client, site, rule, requirement, item, units, line, sources, facts, hides: await hidesOf(item.id, requirement.itemColourId), withCost }))
+        if (!line || !before({ customer: facts.customerOf(line), order: { id: line.orderId }, style: { id: line.styleId }, item, feasibility: '' })) continue
+        const row = await needRowOf({ db, client, site, rule, requirement, item, units, line, sources, facts, hides: await hidesOf(item.id, requirement.itemColourId), withCost })
+        if (passes(row)) rows.push(row)
       }
     }
     return { site: siteViewOf(site), run: runViewOf(run), rule, rows: rows.sort(byDue) }
@@ -303,6 +318,7 @@ async function needRowOf(input: NeedInput): Promise<NeedRowView> {
   return {
     id: `${line.id}:${item.id}:${itemColourId ?? '-'}`,
     order: { id: line.orderId, number: line.order.number },
+    customer: facts.customerOf(line),
     orderLine: { id: line.id, seq: line.seq, dueDate: dueOf(line) },
     // B-W2b-GB29 (G222): the sample work order of no order line this row is (its order is its round), or null.
     sample: line.sample,
@@ -339,7 +355,8 @@ async function needRowOf(input: NeedInput): Promise<NeedRowView> {
 }
 
 /** GET /planning/leather/protectors?siteId: per open order line and protector, the certified part, its certificate and lots. */
-export async function certifiedProtectors(caller: CommandCaller, query: { readonly siteId: string }) {
+export async function certifiedProtectors(caller: CommandCaller, query: { readonly siteId: string; readonly f?: string | undefined }) {
+  const asks = asksOf(actorOf(officeContextOf(caller)), PROTECTOR_FILTERS, query.f) // N33
   return caller.withClient(async (client) => {
     const db = client as Reader
     const site = await everyPartySiteFor(caller, query.siteId, PLANNING_VIEW, db) // B-PR-10: every customer's protectors
@@ -377,6 +394,7 @@ export async function certifiedProtectors(caller: CommandCaller, query: { readon
         rows.push({
           id: `${line.id}:${item.id}:${requirement.itemColourId ?? '-'}`,
           order: { id: line.orderId, number: line.order.number },
+          customer: facts.customerOf(line),
           orderLine: { id: line.id, seq: line.seq, dueDate },
           style: { id: line.styleId, code: style?.code ?? '', name: style?.name ?? '' },
           colourway: colourway ? { id: colourway.id, code: colourway.code, name: colourway.name } : null,
@@ -391,6 +409,6 @@ export async function certifiedProtectors(caller: CommandCaller, query: { readon
         })
       }
     }
-    return { site: siteViewOf(site), run: runViewOf(run), rows: rows.sort(byDue) }
+    return { site: siteViewOf(site), run: runViewOf(run), rows: rows.filter(rowTest<typeof PROTECTOR_FILTERS, ProtectorRowView>(PROTECTOR_FILTERS, asks, PROTECTOR_VALUES, '')).sort(byDue) }
   })
 }

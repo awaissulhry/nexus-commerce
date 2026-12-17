@@ -1,6 +1,9 @@
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Locale } from '../../../lib/i18n/locales'
 import type { LiveState } from '../../_shared/buying/hooks'
+// N33: the filter bar above the list.
+import { SUPPLIER_CLAIM_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
+import { addressBar, termOfAddress, valuesIn, withOlder } from '../../../list-frame/filters/model'
 import type {
   Claim,
   ClaimCounts,
@@ -112,7 +115,8 @@ export const ready = <T>(value: T): Part<T> => ({ value, problem: null })
 
 // ---- the list: saved views, filters, the address ---------------------------------------------------------------------------
 
-export const CLAIM_VIEWS = ['open', 'draft', 'sent', 'accepted', 'rejected', 'closed', 'cancelled', 'all'] as const
+// N33: `credit` (accepted, for a credit) and `closedMonth`: the rows two of the tiles count.
+export const CLAIM_VIEWS = ['open', 'draft', 'sent', 'credit', 'accepted', 'rejected', 'closedMonth', 'closed', 'cancelled', 'all'] as const
 export type ClaimView = (typeof CLAIM_VIEWS)[number]
 const VIEW_STATUS: Readonly<Partial<Record<ClaimView, ClaimStatus>>> = { draft: 'DRAFT', sent: 'SENT', accepted: 'ACCEPTED', rejected: 'REJECTED', closed: 'CLOSED', cancelled: 'CANCELLED' }
 
@@ -120,7 +124,8 @@ export const viewOf = (value: string | null | undefined): ClaimView | null => ((
 
 export interface ClaimFilters {
   q: string
-  kind: ClaimKind | null
+  /** N33: the filter bar's term (`?f=`); the older `?kind=` is read into it. */
+  f: string
   /** A goods receipt's claims (`?receipt=`): every state unless a view says otherwise. */
   receipt: string | null
   /** A lot's claims (`?lot=`): every state unless a view says otherwise. */
@@ -133,7 +138,7 @@ export function filtersOf(params: Params): ClaimFilters {
   const kind = params?.get('kind')
   return {
     q: params?.get('q') ?? '',
-    kind: kind === 'RETURN' || kind === 'CLAIM' ? kind : null,
+    f: withOlder(SUPPLIER_CLAIM_FILTERS, termOfAddress(params), { kind: kind === 'RETURN' || kind === 'CLAIM' ? kind : null }),
     receipt: params?.get('receipt') || null,
     lot: params?.get('lot') || null,
   }
@@ -156,8 +161,8 @@ export function viewFromAddress(params: Params): ClaimView {
 export function claimQuery(view: ClaimView, filters: ClaimFilters, cursor: string | null = null): ClaimQuery {
   const status = VIEW_STATUS[view]
   return {
-    ...(status ? { status } : view === 'all' ? { open: false } : {}),
-    ...(filters.kind ? { kind: filters.kind } : {}),
+    ...(view === 'credit' ? { status: 'ACCEPTED', creditExpected: true } : view === 'closedMonth' ? { status: 'CLOSED', closedThisMonth: true } : status ? { status } : view === 'all' ? { open: false } : {}),
+    ...(filters.f ? { f: filters.f } : {}),
     ...(filters.receipt ? { goodsReceiptId: filters.receipt } : {}),
     ...(filters.lot ? { lotId: filters.lot } : {}),
     ...(filters.q.trim() ? { q: filters.q.trim() } : {}),
@@ -169,10 +174,10 @@ export function claimQuery(view: ClaimView, filters: ClaimFilters, cursor: strin
 export function claimsAddress(pathname: string, view: ClaimView, filters: ClaimFilters, options: { returnOpen?: boolean; newOpen?: boolean } = {}): string {
   const query = new URLSearchParams()
   if (view !== defaultView(filters)) query.set('view', view)
-  if (filters.kind) query.set('kind', filters.kind)
   if (filters.receipt) query.set('receipt', filters.receipt)
   if (filters.lot) query.set('lot', filters.lot)
   if (filters.q.trim()) query.set('q', filters.q.trim())
+  if (filters.f) query.set('f', filters.f) // N33
   if (options.returnOpen) query.set('return', '1')
   // B-W2b-14: New claim (`?new=1`).
   if (options.newOpen) query.set('new', '1')
@@ -180,12 +185,41 @@ export function claimsAddress(pathname: string, view: ClaimView, filters: ClaimF
   return `${pathname}${text ? `?${text}` : ''}`
 }
 
+// ---- N33: the bar beside the saved rows --------------------------------------------------------------------------------------
+export interface ClaimsAddress extends ClaimFilters {
+  view: ClaimView
+}
+/** ONE status is its own saved row; one lot stays the address's `?lot=` (the Return dialog and the opened rows read it). */
+export const CLAIMS_BAR = addressBar<typeof SUPPLIER_CLAIM_FILTERS, ClaimsAddress>(SUPPLIER_CLAIM_FILTERS, {
+  single: { lot: 'lot' },
+  views: {
+    key: 'view',
+    field: 'status',
+    states: { draft: 'DRAFT', sent: 'SENT', accepted: 'ACCEPTED', rejected: 'REJECTED', closed: 'CLOSED', cancelled: 'CANCELLED' },
+    all: 'all',
+    base: 'open',
+    excludes: { credit: ['DRAFT', 'SENT', 'REJECTED', 'CLOSED', 'CANCELLED'], closedMonth: ['DRAFT', 'SENT', 'ACCEPTED', 'REJECTED', 'CANCELLED'] },
+  },
+})
+/** The bar changed. A receipt's or a lot's claims open in every state, so taking the status out goes back to that; taking the lot out, to the open ones. */
+export function barChanged(here: ClaimsAddress, term: string): ClaimsAddress {
+  const next: ClaimsAddress = { ...here, ...CLAIMS_BAR.change(here, term) }
+  const states = (text: string) => valuesIn(SUPPLIER_CLAIM_FILTERS, text, 'status').length
+  if (states(term) > 0) return next
+  const was = defaultView(here)
+  const opens = defaultView(next)
+  return states(CLAIMS_BAR.term(here)) > 0 || (was !== opens && here.view === was) ? { ...next, view: opens } : next
+}
+/** The saved rows that are not one status: the Rows menu's. */
+export const ROW_VIEWS: readonly ClaimView[] = ['open', 'credit', 'closedMonth', 'all']
+// ---- end N33
+
 /** The tiles: named saved filters (design sec:tiles); a count unknown draws '—', 0 is an answer, tiles are never hidden. */
 export const TILES: readonly { id: 'open' | 'waiting' | 'credit' | 'closed'; view: ClaimView; count: (counts: ClaimCounts) => number; hint?: string }[] = Object.freeze([
   { id: 'open', view: 'open', count: (counts) => counts.open },
   { id: 'waiting', view: 'sent', count: (counts) => counts.waitingForSupplier },
-  { id: 'credit', view: 'accepted', count: (counts) => counts.creditExpected, hint: 'tile.creditHint' },
-  { id: 'closed', view: 'closed', count: (counts) => counts.closedThisMonth, hint: 'tile.closedHint' },
+  { id: 'credit', view: 'credit', count: (counts) => counts.creditExpected, hint: 'tile.creditHint' },
+  { id: 'closed', view: 'closedMonth', count: (counts) => counts.closedThisMonth },
 ])
 
 export const STATUS_TONE = Object.freeze({ DRAFT: 'neutral', SENT: 'info', ACCEPTED: 'success', REJECTED: 'danger', CLOSED: 'neutral', CANCELLED: 'neutral' } as const)
@@ -205,8 +239,10 @@ export interface ClaimsListModel {
   can: ClaimsCan
   view: ClaimView
   filters: ClaimFilters
-  /** The chips' words for `?receipt=` and `?lot=` (null: not known; the chip says "this receipt" / "this lot"). */
-  chips: { receipt: string | null; lot: string | null }
+  /** N33: what the filter bar shows. */
+  filter?: string
+  /** The chip's words for `?receipt=` (null: not known; the chip says "this receipt"). */
+  chips: { receipt: string | null }
   rows: { items: ClaimRow[] | null; more: boolean; problem: string | null }
   counts: ClaimCounts | null
   countsProblem: string | null
@@ -225,8 +261,9 @@ export interface ClaimsListModel {
 export interface ClaimsListActions {
   onView?: (view: ClaimView) => void
   onSearch?: (q: string) => void
-  onKind?: (kind: ClaimKind | null) => void
-  onClearFilter?: (filter: 'receipt' | 'lot' | 'all') => void
+  /** N33: the bar's new term. */
+  onFilter?: (term: string) => void
+  onClearFilter?: (filter: 'receipt' | 'all') => void
   onMore?: () => void
   onRetry?: () => void
   onShowUpdates?: () => void

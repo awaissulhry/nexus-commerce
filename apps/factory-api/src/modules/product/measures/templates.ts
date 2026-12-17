@@ -2,19 +2,23 @@ import { z } from 'zod'
 import type { Prisma } from '@nexus/factory-db'
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
-import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { PRODUCT_TYPES } from '@nexus/factory-domain/product/styles/rules'
+import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { PRODUCT_TYPES, type ProductType } from '@nexus/factory-domain/product/styles/rules'
 import { PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { contextOf } from './store'
+// N33: the filter bar above the list.
+import { TEMPLATE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
+import { asksOf, filterWhere } from '../../../platform/list-filters/where'
 
 /**
  * The measurement templates, listed for pickers (B-W2b-283, follow-up FU1:03 of B-W2b-239 and -240): a product type's
  * default template is picked in Products › Settings, not only shown and cleared. The template page itself (its points,
  * its made-to-measure rules) is the made-to-measure office's (B-W2b-358).
  *
- *   GET /product/measurement-templates?productType&companyId&status&q&limit   product.styles.view (the style library's)
+ *   GET /product/measurement-templates?productType&companyId&status&q&f&limit   product.styles.view (the style library's)
  *
  * The templates of the companies the caller sees with product.styles.view and every company's; `companyId` keeps those a
  * record of that company may name (its own and every company's, as the type's own check `fits`); `productType` one kind
@@ -28,6 +32,8 @@ export const templatesQuery = input({
   companyId: id().optional(),
   status: z.enum(['ACTIVE', 'ARCHIVED', 'ALL']).default('ACTIVE'),
   q: z.string().trim().max(100).optional(),
+  /** N33: the filter bar's term. */
+  f: filterTerm(),
   limit: z.coerce.number().int().min(1).max(200).default(200),
 })
 export type TemplatesQuery = z.output<typeof templatesQuery>
@@ -60,6 +66,13 @@ const textsOf = (value: unknown): Record<string, string> =>
     ? Object.fromEntries(Object.entries(value as Record<string, unknown>).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
     : {}
 
+/** N33: what the filter bar asks. */
+const barWhere = (actor: Actor, term: string | undefined): Prisma.MeasurementTemplateWhereInput =>
+  filterWhere<typeof TEMPLATE_FILTERS, Prisma.MeasurementTemplateWhereInput>(TEMPLATE_FILTERS, asksOf(actor, TEMPLATE_FILTERS, term), {
+    type: ({ values }) => ({ productType: { in: [...values] as ProductType[] } }),
+    status: ({ values }) => ({ status: { in: [...values] as ('ACTIVE' | 'ARCHIVED')[] } }),
+  })
+
 /** GET /product/measurement-templates */
 export async function listTemplates(caller: CommandCaller, query: TemplatesQuery): Promise<{ templates: TemplateListView[]; more: boolean }> {
   const context = contextOf(caller)
@@ -70,6 +83,7 @@ export async function listTemplates(caller: CommandCaller, query: TemplatesQuery
       scopeWhere(actor, PRODUCT_STYLES_VIEW, { company: { field: 'companyId', nullable: true } }) as Prisma.MeasurementTemplateWhereInput,
       query.companyId !== undefined ? { OR: [{ companyId: null }, { companyId: query.companyId }] } : {},
       query.productType ? { productType: query.productType } : {},
+      barWhere(actor, query.f),
       query.status === 'ALL' ? {} : { status: query.status },
       query.q ? { OR: [{ code: { contains: query.q, mode: 'insensitive' } }, { name: { contains: query.q, mode: 'insensitive' } }] } : {},
     ],

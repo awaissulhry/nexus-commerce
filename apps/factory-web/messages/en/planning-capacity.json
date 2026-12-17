@@ -189,7 +189,8 @@
       "over": "No lane is over 100% this week.",
       "free": "No lane has free minutes in this period.",
       "most": "Nothing is booked this week."
-    }
+    },
+    "underFilters": "No lane under the filters matches this tile."
   },
   "common": {
     "retry": "Try again",

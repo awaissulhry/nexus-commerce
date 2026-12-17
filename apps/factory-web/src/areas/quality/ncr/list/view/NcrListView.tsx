@@ -7,6 +7,9 @@ import { EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
 import { BoardView, type BoardCard, type BoardLane } from '@nexus/ui/grid/views/board/index'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, SegmentedControl, Select } from '@nexus/ui/primitives'
+import { NCR_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
+import { ListFilterBar, NoRowsWithFilters } from '../../../../../list-frame/filters/ListFilterBar'
+import { listFilter } from '../../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { ListKeysInfo } from '../../../../../list-frame/ListKeysInfo'
 import type { ListKey } from '../../../../../list-frame/model'
@@ -17,7 +20,7 @@ import { useBoardViewWords } from '../../../../_shared/board-view/words'
 import { isPageKey } from '../../../_shared/hooks'
 import { Freshness, NoAccess } from '../../../_shared/parts'
 import { BOARD_LANES, type NcrCard, type NcrSummary } from '../../api'
-import { cardHeld, laneHeld, NCR_TILES, NCR_VIEWS, nameOf, STAGE_TONE, type NcrView } from '../../model'
+import { cardHeld, laneHeld, NCR_BAR, NCR_TILES, NCR_VIEWS, nameOf, ncrBarred, STAGE_TONE, type NcrView } from '../../model'
 import { zoneWords, ContainmentDue, DecidedBar, KeysDialog, NcrMessages, NcrStepUp, NoticeLine, QuantityText, SeverityTag, StagePill, useNcrWords } from '../../parts'
 import { CloseNcrDialog } from '../../view/CloseNcrDialog'
 import { EscalateDialog } from '../../view/EscalateDialog'
@@ -220,7 +223,16 @@ function NcrList({ model, actions }: { model: NcrListModel; actions?: NcrListAct
     const row = items.find((entry) => entry.id === focusedId)
     if (row && !rowEscalateHeld(row, model.can)) actions?.onEscalate?.([{ id: row.id, number: row.number }])
   }
-  const filtered = model.address.view !== 'open' || model.address.siteId !== null || model.address.q.trim() !== ''
+  // N33: the bar's own "No rows with these filters" when it asks something; else the page's own words.
+  const barred = ncrBarred(model.address)
+  const filtered = model.address.view !== 'open' || model.address.q.trim() !== ''
+  const bar = listFilter(NCR_FILTERS, {
+    term: NCR_BAR.term(model.address),
+    onTerm: (term) => actions?.onFilter?.(term),
+    words: { stage: (value) => t(`stage.${value}`), severity: (value) => t(`severity.${value}`) },
+    labels: { due: t('col.due') },
+    ...(sites.length > 1 || model.address.siteId ? {} : { hide: ['site'] }),
+  })
   const ownKeys: ListKey[] = [
     { keys: ['c'], does: t('keys.new') },
     { keys: ['b'], does: t('keys.board') },
@@ -257,7 +269,7 @@ function NcrList({ model, actions }: { model: NcrListModel; actions?: NcrListAct
   const listEmpty = !board && model.rows.items !== null && model.rows.items.length === 0
   const state = readProblem ? (
     <EmptyState title={t('list.failed')} description={t(readProblem)} action={retryButton} />
-  ) : listEmpty || boardEmpty ? (
+  ) : (listEmpty || boardEmpty) && (!barred || model.address.q.trim()) ? (
     filtered ? (
       <EmptyState title={t('list.noMatch')} description={t('list.noMatchBody')} action={clearButton} />
     ) : (
@@ -289,16 +301,6 @@ function NcrList({ model, actions }: { model: NcrListModel; actions?: NcrListAct
           </option>
         ))}
       </Select>
-      {sites.length > 1 && (
-        <Select size="sm" aria-label={t('common.site')} value={model.address.siteId ?? ''} onChange={(event) => actions?.onSite?.(event.target.value || null)}>
-          <option value="">{t('common.allSites')}</option>
-          {sites.map((site) => (
-            <option key={site.id} value={site.id}>
-              {`${site.code} · ${site.name}`}
-            </option>
-          ))}
-        </Select>
-      )}
     </>
   )
 
@@ -381,11 +383,14 @@ function NcrList({ model, actions }: { model: NcrListModel; actions?: NcrListAct
 
       {board ? (
         <div className="fw-q-stack">
+          <ListFilterBar filter={bar} />
           <span className="fw-ncr-tools">
             {searchField}
             {tools}
           </span>
-          {state ?? (
+          {state ?? (boardEmpty ? (
+            <NoRowsWithFilters filter={bar} />
+          ) : (
             <BoardView
               label={t('board.label')}
               lanes={lanes}
@@ -412,7 +417,7 @@ function NcrList({ model, actions }: { model: NcrListModel; actions?: NcrListAct
                 return ncr ? <DecidedBar ncr={ncr} compact /> : null
               }}
             />
-          )}
+          ))}
           <div className="fw-ncr-boardfoot">
             <p className="fw-q-hint">{t('list.boardFoot')}</p>
             <ListKeysInfo keys={[...ownKeys, ...boardKeys]} onHelp={() => setKeysOpen(true)} />
@@ -422,6 +427,7 @@ function NcrList({ model, actions }: { model: NcrListModel; actions?: NcrListAct
         <ListFrame<NcrSummary>
           label={t('list.tableLabel')}
           rows={state ? [] : model.rows.items}
+          filter={bar}
           rowId={(row) => row.id}
           columns={columns}
           count={model.rows.items ? (model.rows.truncated ? t('list.countMax', { count: model.rows.items.length }) : t('list.count', { count: model.rows.items.length })) : '—'}

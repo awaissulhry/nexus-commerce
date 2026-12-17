@@ -224,14 +224,14 @@ describe('ncr: the address and the rows', () => {
   })
 
   it('every saved row is one of the API filters', () => {
-    const query = (view: (typeof NCR_VIEWS)[number]) => ncrQueryOf({ view, q: '', siteId: null })
-    expect(query('open')).toEqual({ siteId: null, q: null })
+    const query = (view: (typeof NCR_VIEWS)[number]) => ncrQueryOf({ view, q: '', siteId: null, f: '' })
+    expect(query('open')).toEqual({ q: null, f: null })
     expect(query('mine')).toMatchObject({ ownerId: 'me' })
     expect(query('critical')).toMatchObject({ severity: 'CRITICAL' })
     expect(query('supplier')).toMatchObject({ source: 'SUPPLIER' })
     expect(query('waiting')).toMatchObject({ waiting: true })
     expect(query('overdue')).toMatchObject({ overdue: true })
-    expect(query('closed')).toMatchObject({ stage: ['CLOSED'] })
+    expect(query('closed')).toMatchObject({ open: false, f: 'stage:CLOSED' })
     expect(query('all')).toMatchObject({ open: false })
   })
 })

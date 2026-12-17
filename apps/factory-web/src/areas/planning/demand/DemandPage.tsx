@@ -22,7 +22,7 @@ const isSourceChange = (type: string) => SOURCE_EVENTS.some((prefix) => type.sta
  * sites (`?site=`, else the first), then two reads of the site, each its own section: GET /planning/demand (the tiles and the
  * time-phased grid, with `?bucket=` `?weeks=` `?q=`) and GET /planning/demand/rows (the list, with its own `?layer=` `?rq=` and
  * one cell `?style=` `?colour=` `?size=` `?mtm=` `?cell=`; pages of 100). A cell's popover reads the same rows filtered to the
- * cell when it opens. `?layers=` is the grid's toggles (the screen adds them up; nothing is read again). Nothing is written.
+ * cell when it opens. N33: `?f=` is the page's ONE filter bar: every read carries it, so a cell, its sources and the rows agree. `?layers=` is the grid's toggles (the screen adds them up; nothing is read again). Nothing is written.
  * Live: a change of a source waits behind "N updates · Show" (rows never move under the cursor).
  */
 export function DemandPage() {
@@ -50,6 +50,7 @@ function DemandContainer() {
   const [sites, setSites] = useState<Loaded<PlanningSite[]>>({ status: 'loading' })
   const [demand, setDemand] = useState<Loaded<Demand>>({ status: 'loading' })
   const [list, setList] = useState<Loaded<ListRows>>({ status: 'loading' })
+  const [choices, setChoices] = useState<{ siteId: string; value: Demand['choices'] } | null>(null) // N33
   const [open, setOpen] = useState<readonly string[]>([])
   const [popover, setPopover] = useState<DemandPopover | null>(null)
   const [updates, setUpdates] = useState(0)
@@ -61,7 +62,7 @@ function DemandContainer() {
 
   const site = sites.status === 'ready' ? (sites.value.find((entry) => entry.id === controls.site) ?? sites.value[0] ?? null) : null
   const siteId = site?.id ?? null
-  const ask: DemandAsk | null = useMemo(() => (siteId ? { siteId, bucket: controls.bucket, weeks: controls.weeks, q: controls.q } : null), [siteId, controls.bucket, controls.weeks, controls.q])
+  const ask: DemandAsk | null = useMemo(() => (siteId ? { siteId, bucket: controls.bucket, weeks: controls.weeks, q: controls.q, f: controls.f } : null), [siteId, controls.bucket, controls.weeks, controls.q, controls.f])
   const listFilter = useMemo(() => listFilterOf(controls), [controls.layer, controls.rq, controls.style, controls.colour, controls.size, controls.mtm, controls.cell])
   const listKey = JSON.stringify(listFilter)
 
@@ -98,6 +99,7 @@ function DemandContainer() {
       const value = await getDemand(api, ask)
       if (id === reads.current.demand) {
         setDemand({ status: 'ready', value })
+        setChoices({ siteId: ask.siteId, value: value.choices })
         setUpdates(0)
       }
     } catch (error) {
@@ -188,7 +190,7 @@ function DemandContainer() {
     can.view,
   )
 
-  const model: DemandModel = { prefix, can, sites, siteId, controls, demand, list, open, popover, live, updates, dialog, built: OFFICE_PAGES }
+  const model: DemandModel = { prefix, can, sites, siteId, controls, demand, list, choices: choices?.siteId === siteId ? choices.value : null, open, popover, live, updates, dialog, built: OFFICE_PAGES }
 
   return (
     <DemandView
@@ -199,6 +201,7 @@ function DemandContainer() {
         onWeeks: (weeks) => setControls({ weeks, cell: null }),
         onLayers: (layers) => setControls({ layers }),
         onSearch: (q) => setControls({ q }),
+        onFilter: (f) => setControls({ f }),
         onTile: (layer) => setControls({ layer }),
         onToggleOpen: (ids, next) => setOpen((current) => (next ? [...new Set([...current, ...ids])] : current.filter((id) => !ids.includes(id)))),
         onCell: (ref) => {
@@ -209,7 +212,7 @@ function DemandContainer() {
         },
         onRetryCell: () => popover && void loadCell(popover.ref),
         onList: (next) => setControls(next),
-        onClearList: () => setControls({ layer: null, rq: '', style: null, colour: null, size: null, mtm: false, cell: null }),
+        onClearList: () => setControls({ layer: null, rq: '', f: '', style: null, colour: null, size: null, mtm: false, cell: null }),
         onMore: () => void loadMore(),
         onOpenSource: (href) => router.push(href),
         onRetry: (section) => {

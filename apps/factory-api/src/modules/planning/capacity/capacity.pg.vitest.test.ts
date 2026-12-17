@@ -185,6 +185,19 @@ describe('load in standard minutes (PLN-116)', () => {
     expect(cell(await capacity('from=2026-11-16&to=2026-11-22&bucket=WEEK'), 'CUT', '2026-W47')).toMatchObject({ availableMinutes: '24.0', bookedMinutes: '98.0', loadPct: '408.3', overMinutes: '74.0' })
   })
 
+  it('N33: the filter bar keeps the lanes it names, or the ones over their capacity in the period, and the tiles count those; a field it does not know is refused', async () => {
+    // Cutting is over its capacity since the test above (24 minutes for 98 booked); nothing else is.
+    const period = 'from=2026-11-16&to=2026-11-22&bucket=WEEK'
+    const over = await capacity(`${period}&f=overloaded:yes`)
+    expect(over.lanes.map((row: Json) => row.code)).toEqual(['CUT'])
+    expect(over.tiles.freeMinutesNext4Weeks.lines).toBe('0.0')
+    const line = await capacity(`${period}&f=lane:${lineA1}`)
+    expect(line.lanes.map((row: Json) => row.code)).toEqual(['L1'])
+    expect(line.tiles.lanesOverThisWeek).toBe(line.lanes.filter((row: Json) => row.glance.overThisWeek).length)
+    expect((await capacity(`${period}&f=overloaded:no`)).lanes.map((row: Json) => row.code)).not.toContain('CUT')
+    expect((await call('viewer', 'GET', `/planning/capacity?siteId=${siteA1}&f=worker:${user}`)).statusCode).toBe(400)
+  })
+
   it('places an operation the board does not hold on its due date, and on the line the work order is allocated to', async () => {
     await admin('DELETE FROM "ScheduleSlot" WHERE id = $1', [await slotOf('SEED-FIN-QC')])
     const week = await capacity('from=2026-11-30&to=2026-12-06&bucket=WEEK')

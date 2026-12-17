@@ -28,8 +28,7 @@ import {
   depthCan,
   idsFromAddress,
   inputOf,
-  kindChipHeld,
-  kindFromAddress,
+  KINDS,
   kindsRead,
   measurementBody,
   measurementDefect,
@@ -59,20 +58,11 @@ describe('the web keeps the domain lists it cannot import (their rule files reac
 
 describe('one list: final, incoming and in-line rows (design qi-grid; plan §12 "Inspection kinds")', () => {
   it('reads every kind the person sees in Every inspection and Open, final only elsewhere', () => {
-    expect(kindsRead('all', 'all', ALL)).toEqual(['INCOMING', 'INLINE', 'FINAL'])
-    expect(kindsRead('open', 'INLINE', ALL)).toEqual(['INLINE'])
-    expect(kindsRead('waiting', 'all', ALL)).toEqual(['FINAL'])
-    expect(kindsRead('waiting', 'INCOMING', ALL)).toEqual([])
-    expect(kindsRead('all', 'all', { inspectionsView: true, incomingView: false, inprocessView: true })).toEqual(['INLINE', 'FINAL'])
-    expect(kindChipHeld('INCOMING', 'waiting', ALL)).toBe('kind.held.view')
-    expect(kindChipHeld('INLINE', 'all', { ...ALL, inprocessView: false })).toBe('kind.held.inline')
-    expect(kindChipHeld('FINAL', 'waiting', ALL)).toBeNull()
-  })
-
-  it('the kind is the list’s own address term', () => {
-    expect(kindFromAddress(params('kind=incoming'))).toBe('INCOMING')
-    expect(kindFromAddress(params('kind=inline'))).toBe('INLINE')
-    expect(kindFromAddress(params('kind=other'))).toBe('all')
+    expect(kindsRead('all', KINDS, ALL)).toEqual(['INCOMING', 'INLINE', 'FINAL'])
+    expect(kindsRead('open', ['INLINE'], ALL)).toEqual(['INLINE'])
+    expect(kindsRead('waiting', KINDS, ALL)).toEqual(['FINAL'])
+    expect(kindsRead('waiting', ['INCOMING'], ALL)).toEqual([])
+    expect(kindsRead('all', KINDS, { inspectionsView: true, incomingView: false, inprocessView: true })).toEqual(['INLINE', 'FINAL'])
   })
 
   it('merges newest first, keys by kind and id, and stops at the page', () => {

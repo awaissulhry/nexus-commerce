@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { DOCUMENT_LANGUAGES } from '@nexus/factory-domain/documents/model'
 import {
@@ -152,6 +153,8 @@ export const listContract = defineContract({
     sourceId: id().optional(),
     /** Number, title, customer code or name. */
     q: z.string().max(100).optional(),
+    /** N33: the filter bar's term (`quality.capa`). */
+    f: filterTerm(),
     cursor: z.string().max(200).optional(),
     limit: z.coerce.number().int().min(1).max(CAPA_LIMITS.list).optional(),
   }),
@@ -159,6 +162,8 @@ export const listContract = defineContract({
 })
 
 export const countsContract = defineContract({
+  /** N33: the tiles count under the list's search and its filter bar. */
+  querystring: input({ q: z.string().max(100).optional(), f: filterTerm() }),
   response: { 200: output({ tiles: output({ open: z.number().int(), actionsOverdue: z.number().int(), mine: z.number().int() }), asOf: instant() }) },
 })
 

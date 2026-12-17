@@ -12,6 +12,9 @@ import type { OrderApproval, WorklistRow } from './depth/api'
 // B-TH-240: Supplier replies and the New messages column.
 import type { RepliesPart } from './list/supplier-replies'
 import type { UnreadMap } from '../../../lib/last-message-cell/model'
+// N33: the filter bar above the list.
+import { PURCHASE_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
+import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
 
 /**
  * Purchase orders (SCR-058) and the PO studio (SCR-059) — the screens' rules, pure: the saved views (the tiles are
@@ -68,10 +71,47 @@ export function orderViewOf(params: { get(name: string): string | null } | null)
   return found?.[0] ?? 'all'
 }
 
-export function orderQuery(view: OrderView, q: string, cursor: string | null = null) {
+export function orderQuery(view: OrderView, q: string, cursor: string | null = null, /* N33 */ f = '') {
   const due = view === 'dueThisWeek' ? ('THIS_WEEK' as const) : view === 'deliveryLate' ? ('LATE' as const) : null
-  return { status: VIEW_STATUS[view] ?? null, waitingOver48h: view === 'late', q, cursor, ...(due ? { due } : {}), ...(view === 'pastConfirmBy' ? { pastConfirmBy: true } : {}), ...(view === 'supplierReplies' ? { supplierReplies: true } : {}) /* B-TH-240 */ }
+  return { status: VIEW_STATUS[view] ?? null, waitingOver48h: view === 'late', q, cursor, ...(f ? { f } : {}), ...(due ? { due } : {}), ...(view === 'pastConfirmBy' ? { pastConfirmBy: true } : {}), ...(view === 'supplierReplies' ? { supplierReplies: true } : {}) /* B-TH-240 */ }
 }
+
+// ---- N33: the list's address with the filter bar ------------------------------------------------------------------------------
+export interface OrdersAddress {
+  view: OrderView
+  q: string
+  /** The filter bar's term (`?f=`). */
+  f: string
+}
+
+export const ordersAddressOf = (params: { get(name: string): string | null } | null): OrdersAddress => ({ view: orderViewOf(params), q: params?.get('q') ?? '', f: termOfAddress(params) })
+
+export function ordersAddressText({ view, q, f }: OrdersAddress): string {
+  const query = new URLSearchParams()
+  if (view !== 'all') query.set('view', view)
+  if (q.trim()) query.set('q', q.trim())
+  if (f) query.set('f', f)
+  const text = query.toString()
+  return text ? `?${text}` : ''
+}
+
+/** Only an order that went to the supplier and waits for goods has an expected line. */
+const NOTHING_EXPECTED: readonly PoStatus[] = ['DRAFT', 'PENDING_APPROVAL', 'DECLINED', 'RECEIVED', 'CLOSED', 'CANCELLED']
+const NOT_SENT: readonly PoStatus[] = [...NOTHING_EXPECTED, 'CHANGES_PROPOSED', 'CONFIRMED', 'PARTLY_RECEIVED']
+/** The bar beside the saved rows: ONE status is its own saved row (its tile is pressed); late, due and the replies stand beside it. */
+export const ORDERS_BAR = addressBar<typeof PURCHASE_ORDER_FILTERS, OrdersAddress>(PURCHASE_ORDER_FILTERS, {
+  views: {
+    key: 'view',
+    field: 'status',
+    states: { drafts: 'DRAFT', waiting: 'SENT', proposed: 'CHANGES_PROPOSED', confirmed: 'CONFIRMED', partly: 'PARTLY_RECEIVED', received: 'RECEIVED', declined: 'DECLINED', cancelled: 'CANCELLED' },
+    all: 'all',
+    base: 'all',
+    excludes: { late: NOT_SENT, pastConfirmBy: NOT_SENT, dueThisWeek: NOTHING_EXPECTED, deliveryLate: NOTHING_EXPECTED, confirmedLate: NOTHING_EXPECTED },
+  },
+})
+/** The saved rows that are not one status: the Rows menu's (a status is the bar's). */
+export const ROW_VIEWS: readonly OrderView[] = ['all', 'late', 'pastConfirmBy', 'dueThisWeek', 'deliveryLate', 'confirmedLate', 'supplierReplies']
+// ---- end N33
 
 /** "Where POs stand": saved views with the API's counts (null: not known, drawn '—', never 0). */
 export const ORDER_TILES: readonly { id: string; view: OrderView; count: (summary: OrderSummary) => number | null }[] = Object.freeze([
@@ -324,6 +364,8 @@ export interface OrdersListModel {
   can: BuyingCan
   view: OrderView
   q: string
+  /** N33: what the filter bar shows. */
+  filter?: string
   rows: { items: OrderRow[] | null; more: boolean; problem: string | null }
   summary: OrderSummary | null
   sites: SiteOption[]
@@ -336,6 +378,8 @@ export interface OrdersListModel {
   sendMany?: SendManyModel | null
   /** B-W2b-333: the expediting worklist's lines at risk ("What it blocks", the Confirmed later than needed tile). */
   worklist?: WorklistPart | null
+  /** N33: the Confirmed later than needed tile, under the search and the bar (absent: the worklist's own count). */
+  lateTile?: WorklistPart | null
   /** B-W2b-333: the Confirmed later than needed view's lines. */
   confirmedLate?: { rows: WorklistRow[] | null; more: boolean; problem: string | null } | null
   /** B-W2b-333: the chase dialog while it is open, and the rights it needs. */
@@ -357,6 +401,9 @@ export interface OrdersListModel {
 export interface OrdersListActions {
   onView?: (view: OrderView) => void
   onSearch?: (q: string) => void
+  /** N33: the filter bar changed; search, rows and bar off in one step. */
+  onFilter?: (term: string) => void
+  onClear?: () => void
   onMore?: () => void
   onRetry?: () => void
   onShowUpdates?: () => void

@@ -1,5 +1,6 @@
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
 import {
+  colourCountsQuery,
   colourCountsView,
   colourLibraryQuery,
   colourLibraryRow,
@@ -15,7 +16,7 @@ import {
 const colour = { 200: output({ colour: colourLibraryRow }) }
 
 export const listLibraryContract = defineContract({ querystring: colourLibraryQuery, response: { 200: colourLibraryView } })
-export const countsContract = defineContract({ querystring: input({ companyId: id().optional() }), response: { 200: colourCountsView } })
+export const countsContract = defineContract({ querystring: colourCountsQuery, response: { 200: colourCountsView } })
 export const createColourContract = defineContract({ body: createColourBody, response: { 201: output({ colour: colourLibraryRow }) } })
 export const updateColourContract = defineContract({ params: colourParams, body: updateColourBody, response: colour })
 export const colourStatusContract = defineContract({ params: colourParams, body: colourStatusBody, response: colour })

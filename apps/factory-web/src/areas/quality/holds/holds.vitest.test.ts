@@ -13,6 +13,7 @@ import { qualityCan } from '../_shared/model'
 import { CLOSED, DETAIL_CR_VI, DETAIL_MAKER, DETAIL_PLACER, DETAIL_PLACER_MAY, DETAIL_READY, DETAIL_RELEASED, DETAIL_STATEMENT, detailOf, HOLDS, PREVIEW, PREVIEW_PROBLEMS, REASONS, REASON_WORDS, RELEASED, SETTINGS_COMPANY, SETTINGS_DEFAULT, SETTINGS_READ_ONLY } from './demo/fixtures'
 import { designScreen as listScreen } from './fixtures'
 import {
+  addressOf,
   blocksKey,
   bulkAssignHeld,
   bulkNotice,
@@ -91,10 +92,11 @@ describe('Holds: views and the address (the API\'s own filters)', () => {
     const id = '0190f0e2-7822-7000-8000-000000000001'
     expect(scopeFromAddress(params(`subjectType=WorkOrder&subjectId=${id}`))).toEqual({ subjectType: 'WorkOrder', subjectId: id })
     expect(scopeFromAddress(params('subjectType=Nope&subjectId=x'))).toEqual({ subjectType: null, subjectId: null })
-    expect(queryOf('open', { subjectType: null, subjectId: id })).toEqual({ subjectType: null, subjectId: id, status: 'ACTIVE' })
-    expect(queryOf('mine', { subjectType: null, subjectId: null })).toMatchObject({ status: 'ACTIVE', ownerId: 'me' })
-    expect(queryOf('quarantine', { subjectType: null, subjectId: null })).toMatchObject({ status: 'ACTIVE', quarantine: 'ASKED' })
-    expect(queryOf('all', { subjectType: 'Lot', subjectId: null })).toMatchObject({ status: 'ALL', subjectType: 'Lot' })
+    const asks = (text: string) => queryOf(addressOf(params(text)))
+    expect(asks(`subjectId=${id}`)).toEqual({ status: 'ACTIVE', subjectId: id, q: null, f: undefined })
+    expect(asks('view=mine')).toMatchObject({ status: 'ACTIVE', ownerId: 'me' })
+    expect(asks('view=quarantine')).toMatchObject({ status: 'ACTIVE', quarantine: 'ASKED' })
+    expect(asks('view=all&subjectType=Lot')).toMatchObject({ status: 'ALL', f: 'subject:Lot' })
     for (const view of VIEWS) expect(viewFromAddress(params(holdsAddress({ view }).slice(1)))).toBe(view)
   })
 
@@ -301,8 +303,8 @@ describe('B-W2b-17: the hold number', () => {
     const asked: Record<string, string>[] = []
     const api = { get: async (_path: string, options: { query: Record<string, string> }) => (asked.push(options.query), { holds: [], truncated: false }) }
     const { listHolds } = await import('./api')
-    await listHolds(api as never, { ...queryOf('open', { subjectType: null, subjectId: null }), q: ' 0093 ' })
-    await listHolds(api as never, { ...queryOf('open', { subjectType: null, subjectId: null }), q: '  ' })
+    await listHolds(api as never, { ...queryOf(addressOf(null)), q: ' 0093 ' })
+    await listHolds(api as never, { ...queryOf(addressOf(null)), q: '  ' })
     expect(asked[0]).toMatchObject({ status: 'ACTIVE', q: '0093' })
     expect(asked[1]).not.toHaveProperty('q')
   })

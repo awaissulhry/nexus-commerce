@@ -29,7 +29,7 @@ import { COLUMN_SELECT, lockParty, readRecordUses } from '../own-columns/store'
 import { factsOf, factsOfLine, readCatalogue, type CustomerCatalogue } from './catalogue'
 import { choiceLeatherOf } from './choice-leather'
 import { checkCustomLine, choicesData, customLineData, madeToMeasureOf, writeChoices, type MadeToMeasure } from './people'
-import { editableRequest, onEdit, ownRequest, requestView } from './requests'
+import { editableRequest, onEdit, ownRequest, requestView, staleDraftError } from './requests'
 import { nextLineSeq, priceOrNull, readLines, type LineRow, type RequestRow } from './store'
 import { officeAddLineWriter, portalWriter, refuseOwnPrice, type DraftWriter } from './writer'
 
@@ -301,6 +301,12 @@ export async function saveRows(writer: DraftWriter, requestId: string, body: Row
     planned.set(plan.line?.id ?? `new:${index}`, plan)
   }
   const plans = [...planned.values()]
+  // Nothing to write (every row refused, or none asked) and no layout: no command — nothing changes, so no version, no audit row. The
+  // answer is the request as it is with each row's reason; a page that read an older version is told so, as a write tells it (409).
+  if (plans.length === 0 && body.lineLayout === undefined) {
+    if (row.version !== body.version) throw await staleDraftError(writer, row.id)
+    return { ...(await requestView(writer, row)), rows: verdicts.flatMap((verdict) => (verdict ? [verdict] : [])) }
+  }
 
   // The price shown (a DRAFT's only; never on a sent line): a new catalogue row takes the catalogue's price today (as addLines); a line
   // that becomes a catalogue line or changes product or colour takes the ONE price of the line (as changeLine); a line that stops

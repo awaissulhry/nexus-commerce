@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { id, input, instant, output, overrideField } from '../../core/contracts'
 import { money, notMoney } from '../../money/marked'
 import { ORDER_LIFE } from '../../sales/order-life' // owb-pd1 1.1: the order's life word on "Where it is used"
+import { filterTerm } from '../../views/filters/term' // N33
 import { GARMENT_TRACKINGS } from '../../production/serials/rules'
 import { localisedNames } from '../materials/contracts'
 import { sizeCode } from '../sizes/contracts'
@@ -196,6 +197,8 @@ export const listStylesQuery = input({
    * (written out here: a const declared later in this file is not there yet when this schema is built).
    */
   family: z.enum(['OUR_RANGE', 'FOR_CUSTOMER']).optional(),
+  /** N33: the filter bar's term (views/filters/lists/products STYLE_FILTERS). */
+  f: filterTerm(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   cursor: z.string().max(200).optional(),
 })

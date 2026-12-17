@@ -69,7 +69,7 @@ const LIVE_EVENTS = ['inspection_plan.', 'quality.aql_profile_changed', 'quality
 
 /**
  * The Inspection plans & AQL container (`/w/<company>/quality/plans?tab=plans|aql|triggers|calculator`, SCR-077): reads
- * what each tab the person may see shows (the plans of the address's company with the address's filters, the AQL
+ * what each tab the person may see shows (the plans of the address's company with the filter bar (N33), the AQL
  * profiles, the rules, the calculator's answer), keeps the address, holds each tab's draft (the profiles' and the rules'
  * EditModeBar) and saves it as the API's writes in order, and listens to the live stream (a change elsewhere re-reads;
  * a tab with unsaved changes keeps them and says so).
@@ -104,6 +104,7 @@ export function PlansPage() {
   const [keysOpen, setKeysOpen] = useState(false)
   const [calcTry, setCalcTry] = useState(0)
   const counter = useRef(0)
+  const plansId = useRef(0)
   const createKey = useRef<string | null>(null)
 
   const writeAddress = useCallback((next: PlansAddress) => router.replace(`${pathname}${queryOf(next)}`, { scroll: false }), [pathname, router])
@@ -111,13 +112,16 @@ export function PlansPage() {
   // ---- reads ----
   const loadPlans = useCallback(async () => {
     if (!can.view || !companyId) return
+    const id = ++plansId.current
     try {
-      setPlans(ready(await readPlans(api, { companyId, stage: address.stage, status: address.status, q: address.q })))
+      const answer = await readPlans(api, { companyId, q: address.q, f: address.f })
+      if (id !== plansId.current) return // other filters meanwhile
+      setPlans(ready(answer))
       setAsOf(new Date().toISOString())
     } catch (error) {
-      setPlans(failedAgain(problemOf(error)))
+      if (id === plansId.current) setPlans(failedAgain(problemOf(error)))
     }
-  }, [api, can.view, companyId, address.stage, address.status, address.q])
+  }, [api, can.view, companyId, address.q, address.f])
   const loadStarter = useCallback(async () => {
     if (!can.view || !companyId) return
     setStarter(reading())
@@ -513,10 +517,9 @@ export function PlansPage() {
         onNewPlan: () => writeAddress({ ...address, tab: 'plans', newPlan: true, copy: null }),
         onCopyPlan: (versionId) => writeAddress({ ...address, tab: 'plans', newPlan: true, copy: versionId }),
         onStarter: () => void addStarterSet(),
-        onStage: (stage) => writeAddress({ ...address, stage }),
-        onStatus: (status) => writeAddress({ ...address, status }),
+        onFilter: (f) => writeAddress({ ...address, f }),
         onSearch: (q) => writeAddress({ ...address, q }),
-        onClearFilters: () => writeAddress({ ...address, stage: '', status: '', q: '' }),
+        onClearFilters: () => writeAddress({ ...address, f: '', q: '' }),
         onSelect: (ids) => setSelected([...ids]),
         onOpenPlan: (planId) => router.push(planHref(prefix, planId)),
         onRetryPlans: () => {

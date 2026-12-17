@@ -51,6 +51,9 @@ export type DemandRow = z.infer<typeof demandRowSchema>
 export type DemandCell = z.infer<typeof cell>
 export type DemandTotals = z.infer<typeof totals>
 
+/** N33: what the site's demand names, whatever the bar asks: the choices of the filter bar. */
+const choices = z.array(z.object({ value: z.string(), label: z.string() }))
+
 const demandSchema = z.object({
   site,
   asOf: z.string(),
@@ -60,6 +63,7 @@ const demandSchema = z.object({
   rows: z.array(demandRowSchema),
   truncated: z.boolean(),
   unplaced: z.object({ orderLines: z.number(), quoteLines: z.number(), sampleRounds: z.number() }),
+  choices: z.object({ customer: choices, product: choices, size: choices }),
 })
 export type Demand = z.infer<typeof demandSchema>
 export type DemandHorizon = z.infer<typeof horizon>
@@ -105,6 +109,8 @@ export interface DemandAsk {
   readonly bucket: (typeof DEMAND_BUCKETS)[number]
   readonly weeks: number | null
   readonly q?: string | null
+  /** N33: the page's filter bar: the tiles, the weeks, the rows and what makes a number, all of them. */
+  readonly f?: string | null
 }
 
 /** A filter of GET /planning/demand/rows: the list's own, or one cell of the grid (the popover). */
@@ -123,7 +129,7 @@ export interface RowsFilter {
 const clean = (value: string | null | undefined) => (value === null || value === undefined || value === '' ? undefined : value)
 
 export const getDemand = (api: ApiClient, ask: DemandAsk, signal?: AbortSignal): Promise<Demand> =>
-  api.get('/planning/demand', { query: { siteId: ask.siteId, bucket: ask.bucket, weeks: ask.weeks ?? undefined, q: clean(ask.q) }, schema: demandSchema, signal })
+  api.get('/planning/demand', { query: { siteId: ask.siteId, bucket: ask.bucket, weeks: ask.weeks ?? undefined, q: clean(ask.q), f: clean(ask.f) }, schema: demandSchema, signal })
 
 export function getDemandRows(api: ApiClient, ask: DemandAsk, filter: RowsFilter, page: { cursor?: string | null; limit?: number } = {}, signal?: AbortSignal): Promise<SourceRows> {
   return api.get('/planning/demand/rows', {
@@ -131,6 +137,7 @@ export function getDemandRows(api: ApiClient, ask: DemandAsk, filter: RowsFilter
       siteId: ask.siteId,
       bucket: ask.bucket,
       weeks: ask.weeks ?? undefined,
+      f: clean(ask.f),
       layer: clean(filter.layer),
       styleId: clean(filter.styleId),
       colourwayId: clean(filter.colourwayId),

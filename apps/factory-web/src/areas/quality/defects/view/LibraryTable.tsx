@@ -2,16 +2,18 @@
 
 import { useMemo, useRef, type ReactNode } from 'react'
 import { Download, ImageOff, RotateCcw, Search, XCircle } from 'lucide-react'
-import { EmptyState, Menu, type MenuItemDef } from '@nexus/ui/components'
+import { EmptyState } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, TagGlyph, Toggle } from '@nexus/ui/primitives'
 import { DEFECT_CLASSES } from '@nexus/factory-domain/quality/defects/rules'
 import { REASON_ICONS } from '@nexus/factory-domain/reasons/rules'
+import { DEFECT_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
 import { zoneWords } from '../zones/zones'
-import { addUnderHeld, bulkActiveHeld, deleteHeld, LIBRARY_VIEWS, markKey, stagesOf, type LibraryRow, type LibraryView, type Mark } from '../model'
+import { addUnderHeld, bulkActiveHeld, deleteHeld, markKey, stagesOf, type LibraryRow, type Mark } from '../model'
 import { SaveMark } from './parts'
 
 export interface LibraryTableActions {
@@ -22,8 +24,11 @@ export interface LibraryTableActions {
   onSelect?: (ids: readonly string[]) => void
   onBulkActive?: (active: boolean) => void
   onExport?: (ids: readonly string[]) => void
-  onView?: (view: LibraryView) => void
+  /** N33: the filter bar changed; `term` is all it asks now. */
+  onFilter?: (term: string) => void
   onSearch?: (q: string) => void
+  /** Every code again: no search, no filter. */
+  onClear?: () => void
   onShowUpdates?: () => void
   onKeys?: () => void
   onStarter?: () => void
@@ -55,7 +60,7 @@ export function LibraryTable({
   marks,
   thumbs,
   selected,
-  view,
+  term,
   q,
   updates,
   starterMissing,
@@ -69,7 +74,7 @@ export function LibraryTable({
   marks: Readonly<Record<string, Mark>>
   thumbs: Readonly<Record<string, string>>
   selected: readonly string[]
-  view: LibraryView
+  term: string
   q: string
   updates: number
   starterMissing: number
@@ -256,10 +261,6 @@ export function LibraryTable({
       </Button>
     </>
   )
-  const viewItems: MenuItemDef[] = [
-    { id: 'heading', heading: true, label: t('library.rowsHeading') },
-    ...LIBRARY_VIEWS.map((entry) => ({ id: entry, label: t(`library.view.${entry}`), checked: view === entry, onSelect: () => actions?.onView?.(entry) })),
-  ]
   const search = (
     <span className="fw-df-search">
       <Search size={14} aria-hidden />
@@ -291,17 +292,11 @@ export function LibraryTable({
         </span>
       }
     />
-  ) : read.loaded && rows.length === 0 ? (
+  ) : read.loaded && rows.length === 0 && (term === '' || q.trim() !== '') ? (
     <EmptyState
       title={t('library.none')}
       action={
-        <Button
-          size="sm"
-          onClick={() => {
-            actions?.onSearch?.('')
-            actions?.onView?.('all')
-          }}
-        >
+        <Button size="sm" onClick={() => actions?.onClear?.()}>
           {t('library.clear')}
         </Button>
       }
@@ -321,7 +316,12 @@ export function LibraryTable({
       columns={columns}
       count={!read.loaded ? t('library.countReading') : t('library.count', { count: rows.filter((row) => row.kind === 'defect').length, categories: rows.filter((row) => row.kind === 'category').length })}
       search={search}
-      tools={<Menu label={t('library.rows', { view: t(`library.view.${view}`) })} items={viewItems} />}
+      filter={listFilter(DEFECT_FILTERS, {
+        term,
+        onTerm: (next) => actions?.onFilter?.(next),
+        words: { severity: (value) => t(`severity.${value}`), stage: (value) => t(`stage.${value}`), status: (value) => t(`status.${value}`) },
+        labels: { severity: t('col.severity'), stage: t('col.stages') },
+      })}
       selection={{ selected, onChange: (ids) => actions?.onSelect?.(ids), actions: bulk }}
       updates={updates > 0 ? { count: updates, onShow: () => actions?.onShowUpdates?.() } : null}
       keys={keys}

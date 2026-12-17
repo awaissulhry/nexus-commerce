@@ -62,11 +62,11 @@ export function SourcingPage() {
   const [add, setAdd] = useState<NewState | null>(null)
   const turn = useRef(0)
 
-  const { rows, status, q } = address
+  const { rows, f, q } = address
   const readNow = useCallback(() => {
     if (!can.view) return Promise.resolve()
     const mine = ++turn.current
-    return listSampleOrders(api, { companyId, rows, status, q }).then(
+    return listSampleOrders(api, { companyId, rows, f, q }).then(
       (value) => {
         if (mine !== turn.current) return
         setOrders({ status: 'ready', value })
@@ -77,7 +77,7 @@ export function SourcingPage() {
         if (mine === turn.current) setOrders({ status: 'error', problem: readProblemOf(error) })
       },
     )
-  }, [api, can.view, companyId, rows, status, q])
+  }, [api, can.view, companyId, rows, f, q])
 
   useEffect(() => {
     setOrders({ status: 'loading' })
@@ -87,13 +87,15 @@ export function SourcingPage() {
   const readMore = async () => {
     if (!cursor || moreBusy) return
     setMoreBusy(true)
+    const mine = turn.current
     try {
-      const page = await listSampleOrders(api, { companyId, rows, status, q, cursor })
+      const page = await listSampleOrders(api, { companyId, rows, f, q, cursor })
+      if (mine !== turn.current) return // N33: the list changed meanwhile: these rows are of the old filters
       setMore((current) => [...current, ...page.orders])
       setCursor(page.nextCursor)
       setOrders((current) => (current.status === 'ready' ? { status: 'ready', value: { ...current.value, nextCursor: page.nextCursor } } : current))
     } catch (error) {
-      setNotice({ tone: 'danger', key: readProblemOf(error) })
+      if (mine === turn.current) setNotice({ tone: 'danger', key: readProblemOf(error) })
     } finally {
       setMoreBusy(false)
     }

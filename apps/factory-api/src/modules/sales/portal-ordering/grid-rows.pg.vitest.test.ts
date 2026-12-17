@@ -301,6 +301,63 @@ describe('s2-grid: the brand wall', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   })
 })
 
+describe('s2-grid: a write whose rows are all refused, and the customer’s own designs', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const auditsOf = (id: string) => one<{ n: number }>(`SELECT count(*)::int AS n FROM "AuditLog" WHERE "tenantId" = $1 AND "recordId" = $2`, [T, id]).then((row) => row.n)
+  const design = async (browser: Browser, name: string) => (await ok(browser, 'POST', '/portal/catalogue/designs', { name, kind: 'suit' }, 201)).styleId as string
+  /** A design changed behind its routes (its guards off in this statement only): what the wall must refuse. */
+  const turned = (id: string, set: string, values: unknown[] = []) => h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Style" SET ${set.replace('$1', `'${String(values[0])}'`)} WHERE id = '${id}'; COMMIT;`)
+
+  it('one row, refused: 200 with its reason; nothing changes (no version, no audit row), the same key answers the same; a stale version is told', async () => {
+    const made = await draft(browsers.buyer, 'Made-up order, one refused row')
+    const audits = await auditsOf(made.id)
+    const body = { version: made.version, rows: [{ key: 'r-1', description: 'Made-up thing', pieces: 1, shipToAddressId: newId() }] }
+    const once = { headers: { 'idempotency-key': newId() } }
+    for (let call = 0; call < 2; call += 1) {
+      const answer = await browsers.buyer.send('PUT', rowsUrl(made.id), body, once)
+      expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+      expect(answer.body.rows).toEqual([expect.objectContaining({ key: 'r-1', ok: false, code: 'ADDRESS_NOT_FOUND', words: expect.any(Object) })])
+      expect(answer.body.request.version).toBe(made.version)
+    }
+    expect(await auditsOf(made.id)).toBe(audits)
+    expect(await liveLines(made.id)).toEqual([])
+    expect((await browsers.buyer.send('PUT', rowsUrl(made.id), { ...body, version: made.version + 1 })).status).toBe(409)
+  })
+
+  it('all rows refused with a new layout: the layout is saved, each row has its reason; the office’s door the same', async () => {
+    const made = await draft(browsers.buyer, 'Made-up order, a layout and a refused row')
+    const answer = await ok(browsers.buyer, 'PUT', rowsUrl(made.id), { version: made.version, lineLayout: LAYOUT, rows: [{ key: 'r-1', lineId: newId(), note: 'Made-up' }] })
+    expect(answer.rows[0]).toMatchObject({ ok: false, code: 'LINE_NOT_FOUND' })
+    expect(answer.request).toMatchObject({ version: made.version + 1, lineLayout: LAYOUT })
+    const office = (await officeSaveRows(h.app, manager(), made.id, { version: made.version + 1, rows: [{ key: 'r-2', lineId: newId(), note: 'Made-up' }] })) as Json
+    expect(office.rows[0]).toMatchObject({ ok: false, code: 'LINE_NOT_FOUND' })
+    expect(office.request.version).toBe(made.version + 1)
+  })
+
+  it('a design made with New… stands on a row at once: a described line, no price, no "no longer sold"; it is sent', async () => {
+    const own = await design(browsers.buyer, 'Made-up race suit 27')
+    const made = await draft(browsers.buyer, 'Made-up order of an own design')
+    const saved = await ok(browsers.buyer, 'PUT', rowsUrl(made.id), { version: made.version, rows: [{ key: 'own', styleId: own, size: '48', pieces: 2 }] })
+    expect(saved.rows[0]).toMatchObject({ key: 'own', ok: true })
+    const line = (saved.request.customLines as Json[])[0]!
+    expect(line).toMatchObject({ kind: 'DESCRIBED', style: { id: own }, problems: [] })
+    expect(await storedLine(line.id)).toMatchObject({ kind: 'DESCRIBED', price: null })
+    await ok(browsers.buyer, 'POST', `/portal/order-requests/${made.id}/send`, { version: saved.request.version })
+  })
+
+  it('WALL: another customer’s design, an archived one, another company’s and a draft of our range have the words of an unknown style', async () => {
+    const made = await draft(browsers.buyer, 'Made-up order, styles that are not its own')
+    const companyB = (await one<{ id: string }>('SELECT id FROM "Company" WHERE "tenantId" = $1 AND id <> $2 LIMIT 1', [T, companyA])).id
+    const [archived, elsewhere, range] = [await design(browsers.buyer, 'Made-up archived suit'), await design(browsers.buyer, 'Made-up suit of company B'), await design(browsers.buyer, 'Made-up range draft')]
+    await turned(archived!, `status = 'ARCHIVED'`)
+    await turned(elsewhere!, `"companyId" = $1`, [companyB])
+    await turned(range!, `"brandPartyId" = NULL`)
+    const ids = [await design(browsers.other, 'Made-up suit of customer B'), archived, elsewhere, range, newId()]
+    const answer = await ok(browsers.buyer, 'PUT', rowsUrl(made.id), { version: made.version, rows: ids.map((id, index) => ({ key: `w-${index}`, styleId: id })) })
+    expect((answer.rows as Json[]).map((row) => [row.ok, row.code, row.issues.map((issue: Json) => issue.message)])).toEqual(ids.map(() => [false, 'INVALID', ['Not a style of your catalogue.']]))
+    expect(answer.request.version).toBe(made.version)
+  })
+})
+
 describe('s2-grid: rows with no value, and what Confirm carries', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('s3-files 5: a file is a row’s value while it is there; once removed the row has none, and it is taken out at Send', async () => {
     const made = await draft(browsers.buyer, 'Made-up grid order, a file on a row')

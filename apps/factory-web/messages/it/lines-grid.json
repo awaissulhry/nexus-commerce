@@ -1,0 +1,214 @@
+{
+  "band": {
+    "state": "Stato",
+    "what": "Cosa",
+    "howMany": "Quanti",
+    "filesDelivery": "File e consegna",
+    "yours": "Proprie",
+    "price": "Prezzo"
+  },
+  "save": {
+    "idle": "Salvataggio automatico",
+    "saving": "Salvataggio…",
+    "failed": "Non salvato: la connessione non ha risposto. Riprova.",
+    "again": "Riprova",
+    "refusedRows_one": "{count} riga non salvata: punta la sua cella per sapere perché",
+    "refusedRows_other": "{count} righe non salvate: punta le loro celle per sapere perché"
+  },
+  "notSaved": {
+    "head": "Non tutto è salvato",
+    "title_one": "{count} cella non è salvata: {cells}",
+    "title_other": "{count} celle non sono salvate: {cells}",
+    "row": "riga {n} {cells}",
+    "more_one": "{count} altra riga",
+    "more_other": "{count} altre righe",
+    "why": "Ogni cella dice perché. Torna indietro per correggerle.",
+    "go": {
+      "send": "Invia senza queste celle",
+      "confirm": "Conferma senza queste celle",
+      "close": "Chiudi senza salvarle",
+      "leave": "Esci senza salvarle"
+    },
+    "back": "Torna indietro"
+  },
+  "paste": {
+    "leftOut": "Incollato, senza: {columns}"
+  },
+  "list": {
+    "search": "Cerca",
+    "keys": "↑↓ Invio",
+    "new": "Nuovo…",
+    "newHint": "un nome e un tipo",
+    "other": "Altro",
+    "otherHint": "usa parole tue",
+    "otherWords": "usa parole tue: “{words}”",
+    "none": "Nessun risultato: scrivi le tue parole e scegli Altro."
+  },
+  "cell": {
+    "choose": "Scegli o scrivi…",
+    "notSaved": "Non salvato: {words}"
+  },
+  "unclear": {
+    "number": "Non è chiaro. Scrivi {whole} oppure {decimal}.",
+    "whole": "Non è chiaro. Scrivi {whole}.",
+    "choice_one": "{count} voce si chiama “{name}”: sceglila dall’elenco.",
+    "choice_other": "{count} voci si chiamano “{name}”: scegline una dall’elenco."
+  },
+  "row": {
+    "copy": "Copia la riga",
+    "takeOut": "Togli",
+    "history": "Storia",
+    "askPrice": "Chiedi un prezzo",
+    "more": "Altro per questa riga",
+    "actions": "Azioni della riga",
+    "moreN": "Altro per la riga {n}",
+    "takeOutPeople_one": "Togli la riga ({count} persona)",
+    "takeOutPeople_other": "Togli la riga ({count} persone)"
+  },
+  "bar": {
+    "columns": "Colonne",
+    "columnsHidden_one": "Colonne · {count} nascosta",
+    "columnsHidden_other": "Colonne · {count} nascoste",
+    "addLines": "Aggiungi righe",
+    "ticked_one": "{count} riga spuntata",
+    "ticked_other": "{count} righe spuntate",
+    "takeOut_one": "Togli {count}",
+    "takeOut_other": "Togli {count}",
+    "untick": "Deseleziona",
+    "none": "Ancora nessuna riga: scrivi in una riga, o incolla le righe da Excel",
+    "lines_one": "{count} riga",
+    "lines_other": "{count} righe",
+    "pieces_one": "{count} pezzo",
+    "pieces_other": "{count} pezzi",
+    "differ_one": "Prezzi: {count} diverso da quello di {brand}",
+    "differ_other": "Prezzi: {count} diversi da quelli di {brand}",
+    "differNone_one": "Prezzi: {count} diverso da quello del brand",
+    "differNone_other": "Prezzi: {count} diversi da quelli del brand"
+  },
+  "foot": {
+    "rows_one": "{count} riga",
+    "rows_other": "{count} righe",
+    "rowsEmpty_one": "{count} riga · le righe vuote non partono mai",
+    "rowsEmpty_other": "{count} righe · le righe vuote non partono mai",
+    "draft_one": "{count} riga · una taglia per riga (⌘D copia una riga per la taglia seguente) · le righe vuote non partono mai",
+    "draft_other": "{count} righe · una taglia per riga (⌘D copia una riga per la taglia seguente) · le righe vuote non partono mai",
+    "draftEmpty_one": "{count} riga vuota · una taglia per riga (⌘D copia una riga per la taglia seguente) · le righe vuote non partono mai",
+    "draftEmpty_other": "{count} righe vuote · una taglia per riga (⌘D copia una riga per la taglia seguente) · le righe vuote non partono mai",
+    "others_one": "{count} riga è “Altro” (ancora senza prodotto): alla conferma scegli il suo prodotto",
+    "others_other": "{count} righe sono “Altro” (ancora senza prodotto): alla conferma scegli i loro prodotti"
+  },
+  "keys": {
+    "move": "Spostarsi tra le celle",
+    "edit": "Scrivere in una cella, o aprire il suo elenco",
+    "next": "Cella seguente",
+    "cancel": "Lasciare la cella com’era",
+    "copy": "Copiare le celle",
+    "paste": "Incollare da Excel (molte righe insieme)",
+    "copyRow": "Copiare la riga",
+    "clear": "Svuotare le celle",
+    "tick": "Spuntare la riga",
+    "files": "Aprire i file della riga"
+  },
+  "empty": "Ancora nessuna riga.",
+  "cards": {
+    "listTitle": "{column} · riga {n}"
+  },
+  "columns": {
+    "title": "Personalizza le colonne · questo ordine",
+    "list": "Colonne",
+    "namesHint": "Dai a una colonna un nome tuo.",
+    "own": "{name} (tua)",
+    "rename": "Nome della colonna {name}",
+    "add": "Aggiungi una colonna…",
+    "keptHere": "Resta su questo ordine. Il prossimo ordine del cliente parte con queste colonne. Il cliente vede i tuoi nomi."
+  },
+  "price": {
+    "same": "✓ uguale",
+    "differs": "≠ {diff}",
+    "noBrand": "— nessun prezzo del brand",
+    "noFactory": "— nessun prezzo della fabbrica",
+    "toFollow": "seguirà",
+    "toSet": "da fissare",
+    "allSizes_one": "la sua taglia ({count})",
+    "allSizes_other": "tutte le {count} taglie",
+    "allPeople_one": "la sua persona ({count})",
+    "allPeople_other": "tutte le {count} persone"
+  },
+  "state": {
+    "CONFIRMED": "Confermata",
+    "NEW": "Nuova · in attesa",
+    "CHANGE": "Modifica · in attesa",
+    "COUNTER": "Controproposta · tocca al cliente",
+    "NOT_ASKED": "Non ancora chiesta",
+    "REFUSED": "Rifiutata",
+    "TAKEN_OUT": "Tolta",
+    "verb": {
+      "confirm": "Conferma…",
+      "answer": "Rispondi…"
+    }
+  },
+  "name": "Righe",
+  "col": {
+    "product": "Prodotto",
+    "colour": "Colore",
+    "size": "Taglia",
+    "pieces": "Pezzi",
+    "files": "File",
+    "yourPrice": "Il vostro prezzo",
+    "brandPrice": "Prezzo del brand",
+    "same": "Uguale?",
+    "factoryPrice": "Prezzo fabbrica",
+    "lineTotal": "Totale riga",
+    "material": "Materiale",
+    "note": "Nota",
+    "person": "Persona",
+    "deliver": "Consegna a",
+    "total": "Totale"
+  },
+  "own": {
+    "yes": "Sì",
+    "no": "No"
+  },
+  "draft": {
+    "mtm": "Su misura",
+    "pieces": "Pezzi: un numero intero da 1 a {max}.",
+    "notSaved": "Non salvato: vedi il messaggio sopra le righe.",
+    "price": "Un prezzo: un numero come 545,00.",
+    "toMeasure": "Su misura",
+    "byPerson": "Questa riga è per persona: apri le sue persone (Invio).",
+    "otherMaterial": "Altro",
+    "tooLong": "Troppo lungo: {max} caratteri al massimo.",
+    "addressFromList": "Scegli un indirizzo dall’elenco, o Nuovo indirizzo…",
+    "number": "Un numero, come 12 o 12,5.",
+    "fromList": "Scegli una voce dell’elenco."
+  },
+  "removed": {
+    "title_one": "Tolte ({count})",
+    "title_other": "Tolte ({count})",
+    "line": "Riga {n}",
+    "putBack": "{line} · rimettila"
+  },
+  "size": {
+    "title": "Taglie di {product}",
+    "titleNone": "Taglia",
+    "mtmHint": "misure nei File",
+    "own": "Parole tue",
+    "ownHint": "es. “54 lungo”",
+    "foot": "Una taglia per riga. Un’altra taglia = un’altra riga."
+  },
+  "deliver": {
+    "asOrder": "Come l’ordine",
+    "new": "Nuovo indirizzo…",
+    "newHint": "solo per questa riga",
+    "title": "Consegna questa riga a…",
+    "name": "Nome",
+    "line1": "Via e numero",
+    "postalCode": "CAP",
+    "city": "Città",
+    "country": "Paese",
+    "missing": "Scrivi prima questo.",
+    "only": "Solo per questa riga: non entra nella rubrica. La fabbrica imballa questa riga a parte.",
+    "cancel": "Annulla",
+    "use": "Usa per questa riga"
+  }
+}

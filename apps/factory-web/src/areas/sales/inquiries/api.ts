@@ -209,11 +209,28 @@ export function listContacts(api: ApiClient, partyId: string, signal?: AbortSign
 }
 
 // B-TH-221: the brand a style is made for (null: the open range) — a request names only its own customer's private labels.
-const styleOption = z.object({ id: z.string(), code: z.string(), name: z.string(), sizes: z.array(z.string()), status: z.string(), brand: z.object({ id: z.string() }).nullable().optional() })
+// Session 2 PR 2 (the lines grid's Product list): its kind (the factory's own name of it, else its product type) and its main picture.
+const styleOption = z.object({ id: z.string(), code: z.string(), name: z.string(), sizes: z.array(z.string()), status: z.string(), brand: z.object({ id: z.string() }).nullable().optional(), productType: z.string().optional(), typeName: z.string().nullable().optional(), thumbnail: z.object({ fileId: z.string() }).nullable().optional() })
 export type StyleOption = z.infer<typeof styleOption>
 
 export function findStyles(api: ApiClient, q: string, signal?: AbortSignal): Promise<StyleOption[]> {
   return api.get('/product/styles', { query: { q: q.trim() || undefined, status: 'OPEN', limit: 200 }, schema: z.object({ styles: z.array(styleOption) }), signal }).then((result) => result.styles)
+}
+
+/**
+ * Session 2 PR 2: every open style ONE customer's order may take — the factory's range and that customer's own, as the server keeps them
+ * apart (`forCustomer`: never another brand's; a customer this person may not see: 404). Page by page to the end, so a long range is
+ * never cut at its first 200.
+ */
+export async function findCustomerStyles(api: ApiClient, partyId: string, signal?: AbortSignal): Promise<StyleOption[]> {
+  const found: StyleOption[] = []
+  let cursor: string | null = null
+  do {
+    const page: { styles: StyleOption[]; nextCursor?: string | null } = await api.get('/product/styles', { query: { forCustomer: partyId, status: 'OPEN', limit: 200, cursor: cursor ?? undefined }, schema: z.object({ styles: z.array(styleOption), nextCursor: z.string().nullable().optional() }), signal })
+    found.push(...page.styles)
+    cursor = page.nextCursor ?? null
+  } while (cursor)
+  return found
 }
 
 const styleDetail = z.object({

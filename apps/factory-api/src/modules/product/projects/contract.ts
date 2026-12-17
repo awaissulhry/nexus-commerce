@@ -1,3 +1,4 @@
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { PROJECT_LIMITS, PROJECT_OUTCOMES, PROJECT_STATUSES } from '@nexus/factory-domain/projects/rules'
@@ -171,6 +172,8 @@ export const listProjectsContract = defineContract({
     seasonCode: z.string().max(40).optional(),
     target: z.enum(PROJECT_TARGETS).optional(),
     q: z.string().trim().max(100).optional(),
+    /** N33: the filter bar's term. */
+    f: filterTerm(),
     sort: z.enum(PROJECT_SORTS).optional(),
     cursor: z.string().max(8).optional(),
     limit: z.coerce.number().int().min(1).max(200).optional(),

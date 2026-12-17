@@ -1,0 +1,214 @@
+{
+  "band": {
+    "state": "Status",
+    "what": "What",
+    "howMany": "How many",
+    "filesDelivery": "Files & delivery",
+    "yours": "Yours",
+    "price": "Price"
+  },
+  "save": {
+    "idle": "Autosave on",
+    "saving": "Saving…",
+    "failed": "Not saved: the connection failed. Try again.",
+    "again": "Try again",
+    "refusedRows_one": "{count} row not saved: point at its cell to see why",
+    "refusedRows_other": "{count} rows not saved: point at their cells to see why"
+  },
+  "notSaved": {
+    "head": "Not everything is saved",
+    "title_one": "{count} cell is not saved: {cells}",
+    "title_other": "{count} cells are not saved: {cells}",
+    "row": "line {n} {cells}",
+    "more_one": "{count} more line",
+    "more_other": "{count} more lines",
+    "why": "Each cell says why. Go back to put them right.",
+    "go": {
+      "send": "Send without them",
+      "confirm": "Confirm without them",
+      "close": "Close without them",
+      "leave": "Leave without them"
+    },
+    "back": "Go back"
+  },
+  "paste": {
+    "leftOut": "Pasted, without: {columns}"
+  },
+  "list": {
+    "search": "Search",
+    "keys": "↑↓ Enter",
+    "new": "New…",
+    "newHint": "a name and a kind",
+    "other": "Other",
+    "otherHint": "use your own words",
+    "otherWords": "use your own words: “{words}”",
+    "none": "Nothing found: type your own words and choose Other."
+  },
+  "cell": {
+    "choose": "Choose or type…",
+    "notSaved": "Not saved: {words}"
+  },
+  "unclear": {
+    "number": "Not clear. Write {whole} or {decimal}.",
+    "whole": "Not clear. Write {whole}.",
+    "choice_one": "{count} choice is called “{name}”: pick it in the list.",
+    "choice_other": "{count} choices are called “{name}”: pick one in the list."
+  },
+  "row": {
+    "copy": "Copy row",
+    "takeOut": "Take out",
+    "history": "History",
+    "askPrice": "Ask for a price",
+    "more": "More for this row",
+    "actions": "Row actions",
+    "moreN": "More for row {n}",
+    "takeOutPeople_one": "Take out the line ({count} person)",
+    "takeOutPeople_other": "Take out the line ({count} people)"
+  },
+  "bar": {
+    "columns": "Columns",
+    "columnsHidden_one": "Columns · {count} hidden",
+    "columnsHidden_other": "Columns · {count} hidden",
+    "addLines": "Add lines",
+    "ticked_one": "{count} row ticked",
+    "ticked_other": "{count} rows ticked",
+    "takeOut_one": "Take out {count}",
+    "takeOut_other": "Take out {count}",
+    "untick": "Untick",
+    "none": "No line yet: type in a row, or paste rows from Excel",
+    "lines_one": "{count} line",
+    "lines_other": "{count} lines",
+    "pieces_one": "{count} piece",
+    "pieces_other": "{count} pieces",
+    "differ_one": "Prices: {count} differs from {brand}’s",
+    "differ_other": "Prices: {count} differ from {brand}’s",
+    "differNone_one": "Prices: {count} differs from the brand’s",
+    "differNone_other": "Prices: {count} differ from the brand’s"
+  },
+  "foot": {
+    "rows_one": "{count} row",
+    "rows_other": "{count} rows",
+    "rowsEmpty_one": "{count} row · empty rows are never sent",
+    "rowsEmpty_other": "{count} rows · empty rows are never sent",
+    "draft_one": "{count} row · one size per row (⌘D copies a row for the next size) · empty rows are never sent",
+    "draft_other": "{count} rows · one size per row (⌘D copies a row for the next size) · empty rows are never sent",
+    "draftEmpty_one": "{count} empty row · one size per row (⌘D copies a row for the next size) · empty rows are never sent",
+    "draftEmpty_other": "{count} empty rows · one size per row (⌘D copies a row for the next size) · empty rows are never sent",
+    "others_one": "{count} line is “Other” (no product yet): at Confirm you pick its product",
+    "others_other": "{count} lines are “Other” (no product yet): at Confirm you pick their products"
+  },
+  "keys": {
+    "move": "Move between cells",
+    "edit": "Type in a cell, or open its list",
+    "next": "Next cell",
+    "cancel": "Leave the cell as it was",
+    "copy": "Copy cells",
+    "paste": "Paste from Excel (many rows at once)",
+    "copyRow": "Copy the row",
+    "clear": "Clear the cells",
+    "tick": "Tick the row",
+    "files": "Open the row's files"
+  },
+  "empty": "No lines yet.",
+  "cards": {
+    "listTitle": "{column} · line {n}"
+  },
+  "columns": {
+    "title": "Customise columns · this order",
+    "list": "Columns",
+    "namesHint": "Give a column your own name.",
+    "own": "{name} (yours)",
+    "rename": "Name of the column {name}",
+    "add": "Add a column…",
+    "keptHere": "Kept on this order. The customer’s next order starts with these columns. The customer sees your names."
+  },
+  "price": {
+    "same": "✓ same",
+    "differs": "≠ {diff}",
+    "noBrand": "— no brand price",
+    "noFactory": "— no factory price",
+    "toFollow": "to follow",
+    "toSet": "to set",
+    "allSizes_one": "its {count} size",
+    "allSizes_other": "all {count} sizes",
+    "allPeople_one": "its {count} person",
+    "allPeople_other": "all {count} people"
+  },
+  "state": {
+    "CONFIRMED": "Confirmed",
+    "NEW": "New · waits",
+    "CHANGE": "Change · waits",
+    "COUNTER": "Counter-offer · the customer’s turn",
+    "NOT_ASKED": "Not asked yet",
+    "REFUSED": "Refused",
+    "TAKEN_OUT": "Taken out",
+    "verb": {
+      "confirm": "Confirm…",
+      "answer": "Answer…"
+    }
+  },
+  "name": "Lines",
+  "col": {
+    "product": "Product",
+    "colour": "Colour",
+    "size": "Size",
+    "pieces": "Pieces",
+    "files": "Files",
+    "yourPrice": "Your price",
+    "brandPrice": "Brand price",
+    "same": "Same?",
+    "factoryPrice": "Factory price",
+    "lineTotal": "Line total",
+    "material": "Material",
+    "note": "Note",
+    "person": "Person",
+    "deliver": "Deliver to",
+    "total": "Total"
+  },
+  "own": {
+    "yes": "Yes",
+    "no": "No"
+  },
+  "draft": {
+    "mtm": "Made to measure",
+    "pieces": "Pieces: a whole number from 1 to {max}.",
+    "notSaved": "Not saved: see the message above the lines.",
+    "price": "A price: a number such as 545.00.",
+    "toMeasure": "To measure",
+    "byPerson": "This line is made by person: open its people (Enter).",
+    "otherMaterial": "Other",
+    "tooLong": "Too long: {max} characters at most.",
+    "addressFromList": "Choose an address from the list, or New address…",
+    "number": "A number, such as 12 or 12.5.",
+    "fromList": "Choose one of the list."
+  },
+  "removed": {
+    "title_one": "Taken out ({count})",
+    "title_other": "Taken out ({count})",
+    "line": "Line {n}",
+    "putBack": "{line} · put it back"
+  },
+  "size": {
+    "title": "Sizes of {product}",
+    "titleNone": "Size",
+    "mtmHint": "measures in Files",
+    "own": "Your own words",
+    "ownHint": "e.g. “54 long”",
+    "foot": "One size per row. Another size = another row."
+  },
+  "deliver": {
+    "asOrder": "As the order",
+    "new": "New address…",
+    "newHint": "for this line only",
+    "title": "Deliver this line to…",
+    "name": "Name",
+    "line1": "Street and number",
+    "postalCode": "Post code",
+    "city": "Town",
+    "country": "Country",
+    "missing": "Write this first.",
+    "only": "Only for this line: it is not added to the address book. The factory packs this line apart.",
+    "cancel": "Cancel",
+    "use": "Use for this line"
+  }
+}

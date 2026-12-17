@@ -60,15 +60,13 @@
     "count_one": "{count} line",
     "count_other": "{count} lines",
     "search": "Search an order, a style or a customer",
-    "risk": "Risk",
-    "allRisks": "Every risk",
     "clearTile": "Show every line",
     "error": "Couldn’t load open order lines",
     "empty": "No open order lines",
     "emptyBody": "Confirmed orders with garments still to make show here.",
     "noMatch": "No line matches",
     "noMatchBody": "Clear the filters to see every open line.",
-    "incomplete": "Showing the first {count} lines: search an order, a style or a customer to see the others."
+    "incomplete": "Showing the first {count} lines, the most at risk first: search or filter to see the others."
   },
   "col": {
     "order": "Order",

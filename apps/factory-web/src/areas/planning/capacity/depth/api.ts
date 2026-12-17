@@ -43,6 +43,8 @@ const lineSchema = z.object({
   capacity: z.array(z.object({ id: z.string(), perWeek: z.number(), validFrom: z.string(), validTo: z.string().nullable() })),
   cells: z.array(lineCell),
   overall: z.object({ available: z.string().nullable(), booked: z.string(), proposed: z.string(), loadPct: z.string().nullable(), over: z.boolean() }),
+  /** N33: over its capacity this week (Monday to Sunday), whatever the period: what the tile counts. */
+  overThisWeek: z.boolean(),
 })
 export type WorkshopLine = z.infer<typeof lineSchema>
 

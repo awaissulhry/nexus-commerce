@@ -20,6 +20,8 @@ const key = () => ({ idempotencyKey: newIdempotencyKey() })
 
 export interface ScaleQuery {
   q?: string
+  /** N33: the filter bar's term. */
+  f?: string
   status?: 'ACTIVE' | 'ARCHIVED' | 'ALL'
   limit?: number
   cursor?: string | null
@@ -29,7 +31,7 @@ const page = z.object({ scales: z.array(scaleRow), nextCursor: z.string().nullab
 export type ScalePage = z.infer<typeof page>
 
 export function listScales(api: ApiClient, query: ScaleQuery): Promise<ScalePage> {
-  return api.get('/product/size-scales', { query: { q: query.q?.trim() || undefined, status: query.status ?? 'ACTIVE', limit: query.limit ?? 50, cursor: query.cursor ?? undefined }, schema: page })
+  return api.get('/product/size-scales', { query: { q: query.q?.trim() || undefined, f: query.f || undefined, status: query.status ?? 'ACTIVE', limit: query.limit ?? 50, cursor: query.cursor ?? undefined }, schema: page })
 }
 
 export async function countScales(api: ApiClient, query: ScaleQuery): Promise<number> {
