@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
+import { LIST_KEY } from '@nexus/factory-domain/views/state'
 import { filterSources } from './sources'
 import { askOnlyClient } from './testing/ask-only'
 
@@ -13,6 +14,10 @@ describe('N33 — the choices of every bar', () => {
   it('a question the schema does not know is refused (the test client checks)', async () => {
     await expect(client.employee.findMany({ where: { noSuchField: 1 } as never })).rejects.toThrow(/noSuchField/)
     await expect(client.employee.count()).resolves.toBe(0)
+  })
+
+  it('the route takes the name of every list (a capital letter is a 400 on the page)', () => {
+    expect(filterSources().map((source) => source.spec.list).filter((list) => !LIST_KEY.test(list))).toEqual([])
   })
 
   for (const source of filterSources()) {

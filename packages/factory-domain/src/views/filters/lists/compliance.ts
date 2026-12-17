@@ -308,7 +308,7 @@ export const REGISTER_FILTERS = listFilters({
  * `received`: the day it reached us. Never the reporter, what happened or an injury: the list has none of them.
  */
 export const SAFETY_REPORT_FILTERS = listFilters({
-  list: 'compliance.safetyReports',
+  list: 'compliance.safety-reports',
   fields: [
     { key: 'source', kind: 'choice', values: SAFETY_SOURCES },
     { key: 'customer', kind: 'choice' },
@@ -322,7 +322,7 @@ export const SAFETY_REPORT_FILTERS = listFilters({
 
 /** The accident log: what the newest revision of each accident says. `outcome` is the coarse one the log shows, never the injury; `told`: the authority was told. */
 export const ACCIDENT_LOG_FILTERS = listFilters({
-  list: 'compliance.accidentLog',
+  list: 'compliance.accident-log',
   fields: [
     { key: 'outcome', kind: 'choice', values: ACCIDENT_OUTCOMES },
     { key: 'told', kind: 'choice', values: YES_NO },
@@ -351,7 +351,7 @@ const BOARD_GAPS = GAP_TYPES.filter((gap) => gap !== 'crVi')
 export const STATUS_BOARD_FILTERS = listFilters({
   list: 'compliance.status',
   fields: [
-    { key: 'market', kind: 'choice' },
+    { key: 'market', kind: 'choice', codes: true },
     { key: 'brand', kind: 'choice' },
     { key: 'product', kind: 'choice' },
     { key: 'gap', kind: 'choice', values: BOARD_GAPS },
@@ -366,7 +366,7 @@ export const GATE_FEED_FILTERS = listFilters({
     { key: 'gate', kind: 'choice', values: COMPLIANCE_GATES },
     { key: 'state', kind: 'choice', values: ['BLOCKED', 'CLEARED', 'OVERRIDDEN', 'OVERRIDE'] },
     { key: 'product', kind: 'choice' },
-    { key: 'market', kind: 'choice' },
+    { key: 'market', kind: 'choice', codes: true },
   ],
 })
 
