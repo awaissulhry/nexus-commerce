@@ -29,6 +29,7 @@ import { carryPicture } from '../portal-ordering/office'
  *   WS-OWB-5  the picture of another party's order is refused (404); a file that is not the order's is refused in words (400)
  *   WS-OWB-6  the Confirm carry copies the request's picture (its three columns) onto the order made from it
  *   WS-OWB-7  the departments read gives the nine seeded in order (office with workorders.view or product.styles.view, the floor)
+ *   ?lineId=  (session 2 PR 4) the history of one line of a Draft or Sent order: every row that names it, one that names several lines too
  * (WS-OWB-2 and WS-OWB-4, the customer's and the floor's faces: ../portal-orders/order-log.pg.vitest.test.ts and the domain's
  * sales/order-log build + faces unit tests.)
  */
@@ -153,6 +154,47 @@ describe('WS-OWB-1: the order log behind the brand wall (office)', () => {
     expect(second.rows.map((row: Json) => row.id)).not.toContain(first.rows[0].id)
     expect(Date.parse(second.rows[0].at)).toBeLessThanOrEqual(Date.parse(first.rows[1].at))
     expect((await get('reader', `/sales/orders/${seeded.order}/log?cursor=not-ours`)).statusCode).toBe(400)
+  })
+})
+
+describe('session 2 PR 4: the history of one line of a Draft or Sent order (office, ?lineId=)', () => {
+  it('every row that names the line, one that names several too; no row of another line or of the order; another customer\'s person 404', async () => {
+    const lines = await admin<{ id: string }>(`SELECT id FROM "PortalOrderRequestLine" WHERE "requestId" = $1 ORDER BY seq LIMIT 1`, [seeded.request])
+    const line = lines[0]!.id
+    const other = newId()
+    const at = (minute: number) => `2026-12-10T10:${String(minute).padStart(2, '0')}:00.000Z`
+    const asked: readonly (readonly [string, Json | null, Json])[] = [
+      ['portalOrdering.addLines', null, { added: [other, line], lines: [{}, {}] }],
+      ['portalOrdering.addCustomLine', null, { added: line, seq: 1 }],
+      ['portalOrdering.changeLine', { lineId: line }, { lineId: line }],
+      ['portalOrdering.removePerson', { lineId: line, personId: other }, { personId: null }],
+      ['portalOrdering.upload', null, { added: [other], merged: [{ lineId: line, size: '50' }], kept: [], lines: [{}] }],
+      ['portalOrdering.takePrices', null, { prices: { $money: 'price', value: [{ lineId: other, before: '1', after: '2' }, { lineId: line, before: '1', after: '2' }] } }],
+      ['portalOrdering.dropEmptyRows', null, { takenOut: [{ lineId: line, seq: 1 }] }],
+      // not this line's: another line's, one left as it was, one only copied from, the order's own
+      ['portalOrdering.addLines', null, { added: [other], lines: [{}] }],
+      ['portalOrdering.changeLine', { lineId: other }, { lineId: other }],
+      ['portalOrdering.reorder', null, { added: [], merged: [], kept: [{ lineId: line, size: '50' }], lines: [{}] }],
+      ['portalOrdering.copyLine', null, { added: other, copyOf: line }],
+      ['portalOrdering.send', { status: 'DRAFT' }, { status: 'SENT', lines: 1 }],
+    ]
+    const rows = asked.map(([action, before, after], minute) => audit({ recordType: 'PortalOrderRequest', recordId: seeded.request, action, before, after, at: at(minute) }))
+    const file = await pictureFile('PortalOrderRequestLine', line, 'made-up-line-logo.jpg')
+    const elsewhere = await pictureFile('PortalOrderRequest', seeded.request, 'made-up-order-logo.jpg')
+    const files = [file, elsewhere].map((id, index) => audit({ recordType: 'StoredFile', recordId: id, action: 'storedFiles.request', after: {}, at: at(30 + index) }))
+    await planted([...rows, ...files])
+    const idOf = (row: { values: unknown[] }) => row.values[0] as string
+    const url = `/sales/order-requests/${seeded.request}/log`
+    const read = await get('reader', `${url}?limit=100&lineId=${line}`)
+    expect(read.statusCode, read.body).toBe(200)
+    const mine = new Set([...rows, ...files].map(idOf))
+    expect((read.json().rows as Json[]).map((row) => row.id).filter((id) => mine.has(id))).toEqual([idOf(files[0]!), ...rows.slice(0, 7).map(idOf).reverse()])
+    // it pages as the whole log does; a line of no such request, and a person limited to another customer, are not found
+    const first = (await get('reader', `${url}?limit=3&lineId=${line}`)).json()
+    const next = (await get('reader', `${url}?limit=3&lineId=${line}&cursor=${encodeURIComponent(first.nextCursor)}`)).json()
+    expect([...first.rows, ...next.rows].map((row: Json) => row.id)).toEqual((read.json().rows as Json[]).slice(0, 6).map((row) => row.id))
+    expect((await get('reader', `${url}?lineId=${other}`)).statusCode).toBe(404)
+    expect((await get('onlyR1', `${url}?lineId=${line}`)).statusCode).toBe(404)
   })
 })
 

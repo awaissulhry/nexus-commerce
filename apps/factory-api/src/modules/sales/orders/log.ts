@@ -20,7 +20,8 @@ import { assertSees, officeContextOf } from './access' // owb-of1a: the designer
  *                                             from and that request's lines, its shipments (its own and those carrying its
  *                                             lines), the files of all of them
  *   GET /sales/order-requests/:requestId/log  office, orders.view over the request's company AND customer (404 "Order request not
- *                                             found."): a Draft or Sent order — the request, its lines, their files
+ *                                             found."): a Draft or Sent order — the request, its lines, their files; `?lineId=`
+ *                                             the rows of ONE line of it, taken out or not (aboutLine)
  *
  * The portal's two reads are ../portal-orders/log.ts (the same records, read in the tenant's scope after the partner read found
  * the record; the customer's face and the allow-list). S5's basket read uses floorFaceOf (faces.ts); no floor route here.
@@ -48,6 +49,31 @@ export async function requestRecordsOf(db: Reader, requestId: string): Promise<L
   const lines = await db.portalOrderRequestLine.findMany({ where: { requestId }, select: { id: true, seq: true } })
   return withFiles(db, new Map([['PortalOrderRequest', [request.id]], ['PortalOrderRequestLine', lines.map((line) => line.id)]]), new Map([...(request.number ? [[request.id, request.number] as const] : []), ...lines.map((line) => [line.id, `Line ${line.seq}`] as const)]))
 }
+
+/**
+ * The records of ONE line of a request: the line, its own files, and the request (a Draft or Sent line's changes are audited on the
+ * request: readLogPage reads only the rows that name the line, aboutLine). Null: no line of this request.
+ */
+async function requestLineRecordsOf(db: Reader, requestId: string, lineId: string): Promise<LogRecords | null> {
+  const line = await db.portalOrderRequestLine.findFirst({ where: { id: lineId, requestId }, select: { id: true, seq: true, request: { select: { number: true } } } })
+  if (!line) return null
+  const own = await withFiles(db, new Map([['PortalOrderRequestLine', [line.id]]]), new Map([...(line.request.number ? [[requestId, line.request.number] as const] : []), [line.id, `Line ${line.seq}`] as const]))
+  return { ...own, ids: new Map<string, readonly string[]>([['PortalOrderRequest', [requestId]], ...own.ids]) }
+}
+
+/**
+ * A request's audit rows that are about one of its lines, by the ids they keep (session 2 PR 4). A row of ONE line keeps its id (`lineId`,
+ * before or after; a new line: `added`); a row of SEVERAL names each of them: lines added (`added`, a list), sizes a copy or an upload added
+ * to a line (`merged`), today's prices taken (`prices`, marked money: its `value`), empty rows dropped at the send (`takenOut`). A line a
+ * copy or an upload left as it was (`kept`) and a line copied FROM (`copyOf`) did not change: not their rows.
+ */
+const aboutLine = (lineId: string): Prisma.AuditLogWhereInput[] => [
+  { after: { path: ['lineId'], equals: lineId } },
+  { before: { path: ['lineId'], equals: lineId } },
+  { after: { path: ['added'], equals: lineId } },
+  { after: { path: ['added'], array_contains: [lineId] } },
+  ...[['merged'], ['prices', 'value'], ['takenOut']].map((path) => ({ after: { path, array_contains: [{ lineId }] } })),
+]
 
 /** The records of an order: the order, its lines, its request and that request's lines, its shipments, the files of all of them. */
 export async function orderRecordsOf(db: Reader, orderId: string): Promise<LogRecords> {
@@ -92,13 +118,15 @@ type AuditRead = LogAuditRow & { readonly siteId: string | null }
 export interface LogPageFilter {
   readonly actions?: readonly string[]
   readonly recordTypes?: ReadonlySet<string>
+  /** Of a request's own rows only those about this line of it (aboutLine). */
+  readonly lineId?: string | undefined
 }
 
 /** One page of the records' audit rows, newest first, after the cursor; and the cursor of the next page. */
 export async function readLogPage(db: Reader, records: LogRecords, query: { readonly cursor?: string | undefined; readonly limit: number }, filter: LogPageFilter = {}): Promise<{ rows: AuditRead[]; nextCursor: string | null }> {
   const after = query.cursor === undefined ? null : decodeLogCursor(query.cursor)
   if (query.cursor !== undefined && !after) throw new ValidationError('This page of the history is not one we gave: read the history again from the top.', [{ path: 'querystring/cursor', message: 'Not a page of this history.' }])
-  const which = [...records.ids.entries()].filter(([recordType, list]) => list.length > 0 && (filter.recordTypes?.has(recordType) ?? true)).map(([recordType, list]) => ({ recordType, recordId: { in: [...list] } }))
+  const which = [...records.ids.entries()].filter(([recordType, list]) => list.length > 0 && (filter.recordTypes?.has(recordType) ?? true)).map(([recordType, list]) => ({ recordType, recordId: { in: [...list] }, ...(filter.lineId !== undefined && recordType === 'PortalOrderRequest' ? { OR: aboutLine(filter.lineId) } : {}) }))
   if (which.length === 0) return { rows: [], nextCursor: null }
   const where: Prisma.AuditLogWhereInput = {
     AND: [
@@ -142,8 +170,8 @@ export async function peopleOf(db: Reader, rows: readonly AuditRead[], door: Log
 }
 
 /** One page of the log, as the office reads it. */
-async function officeAnswer(db: Reader, records: LogRecords, query: { readonly cursor?: string | undefined; readonly limit: number }): Promise<OrderLogAnswerView> {
-  const page = await readLogPage(db, records, query)
+async function officeAnswer(db: Reader, records: LogRecords, query: { readonly cursor?: string | undefined; readonly limit: number }, filter: LogPageFilter = {}): Promise<OrderLogAnswerView> {
+  const page = await readLogPage(db, records, query, filter)
   const people = await peopleOf(db, page.rows, 'office')
   const gate: FaceGate = { workerNamesOpen: true }
   const rows = buildOrderLog(page.rows, { door: 'office', gate, ...people, labels: records.labels })
@@ -161,12 +189,15 @@ export async function officeOrderLog(caller: CommandCaller, orderId: string, que
 }
 
 /** GET /sales/order-requests/:requestId/log (see the file's head). */
-export async function officeRequestLog(caller: CommandCaller, requestId: string, query: { readonly cursor?: string | undefined; readonly limit: number }): Promise<OrderLogAnswerView> {
+export async function officeRequestLog(caller: CommandCaller, requestId: string, query: { readonly cursor?: string | undefined; readonly limit: number; readonly lineId?: string | undefined }): Promise<OrderLogAnswerView> {
   const context = officeContextOf(caller)
   return caller.withClient(async (client) => {
     const request = isUuid(requestId) ? await client.portalOrderRequest.findUnique({ where: { id: requestId }, select: { companyId: true, partyId: true } }) : null
     if (!request) throw new NotFoundError('Order request not found.')
     await assertSees(client, context, ORDERS_VIEW, request, { requestId }, 'Order request')
-    return officeAnswer(client, await requestRecordsOf(client, requestId), query)
+    if (query.lineId === undefined) return officeAnswer(client, await requestRecordsOf(client, requestId), query)
+    const line = await requestLineRecordsOf(client, requestId, query.lineId)
+    if (!line) throw new NotFoundError('Line not found.')
+    return officeAnswer(client, line, query, { lineId: query.lineId })
   })
 }
