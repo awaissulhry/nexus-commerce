@@ -28,7 +28,7 @@ const seesOrders = (reader: PartnerReader, place: Place): boolean => can(reader.
 
 /** The office's words of the answer (the one audit row of it), or null: none written. */
 async function wordsOfAnswer(context: PartnerRuleContext, orderId: string, noticeId: string): Promise<string | null> {
-  const row = await context.tx.auditLog.findFirst({ where: { action: 'orders.paymentNotice.answer', recordType: 'SalesOrder', recordId: orderId, after: { path: ['noticeId'], equals: noticeId } }, orderBy: { createdAt: 'desc' }, select: { after: true } })
+  const row = await context.tx.auditLog.findFirst({ where: { action: 'orders.paymentNotice.answer', recordType: 'SalesOrder', recordId: orderId, after: { path: ['noticeId'], equals: noticeId } }, orderBy: { at: 'desc' }, select: { after: true } })
   const words = (row?.after as { words?: unknown } | null)?.words
   return typeof words === 'string' && words.trim() !== '' ? words.trim() : null
 }
