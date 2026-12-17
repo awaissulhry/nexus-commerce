@@ -87,5 +87,6 @@ describe('the big view lets go only of what the window made', () => {
     expect(view).not.toMatch(/startsWith\('blob:'\)/)
     expect(view).toContain('if (madeByWindow(made.current, big?.url))')
     expect(view).toContain('for (const url of made.current) URL.revokeObjectURL(url)')
+    expect(view).toContain('open.current = true') // a second mount (strict mode) opens it again
   })
 })

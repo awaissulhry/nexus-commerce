@@ -96,14 +96,14 @@ export function FilesWindow({ title, files, uploads, door, addHeld, filesInOrder
   /** The addresses this window made (a read through `onView`): only these are let go of; a host's own stay as they are. */
   const made = useRef(new Set<string>())
   const open = useRef(true)
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    open.current = true // again after React's second mount (strict mode)
+    return () => {
       open.current = false
       for (const url of made.current) URL.revokeObjectURL(url)
       made.current.clear()
-    },
-    [],
-  )
+    }
+  }, [])
   const view = (file: CellFile) => {
     setUnread(null)
     if (!door.onView) return setBig(file)
