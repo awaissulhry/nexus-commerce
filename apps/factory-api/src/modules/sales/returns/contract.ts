@@ -624,8 +624,10 @@ const gridRow = output({
   creditAmount: money.price(z.number().int().nullable()),
   /** The row's live photos in their order (the first is the main one): `shared` = the customer sees it. */
   photos: z.array(gridPhoto),
-  /** Only with `removed=1`, on a taken-out row: when, who (an office user or a portal person) and why. */
-  removed: output({ at: instant(), byId: id().nullable(), reason: z.string().nullable() }).nullable(),
+  /** Only with `removed=1`, on a taken-out row: when, who (`byOffice`: an office person, else one of the customer's) and why. */
+  removed: output({ at: instant(), byId: id().nullable(), byOffice: z.boolean(), reason: z.string().nullable() }).nullable(),
+  /** Why the row stays on the return now although no goods came and nothing is decided (credited without the goods, or waiting for that yes); null: nothing holds it. */
+  stays: s4Words.nullable(),
   money: money.price(amountCell.nullable()),
   version: z.number().int(),
 })

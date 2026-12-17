@@ -277,14 +277,38 @@ describe('s4 portal: free rows and a wish per row (S6)', { timeout: SLOW_TEST_TI
     const frozen = await send(browsers.buyer, 'PATCH', `/portal/returns/${requested.id}/lines/${hood}`, { version: out.body.return.version, quantity: 1 })
     expect(frozen.status).toBe(409)
     expect(frozen.body.error.message).toBe('Line 40 is taken out: put it back first.')
+    // The grid says the customer may put its own back.
+    const inGrid = async (lineId: string) => ((await ok(browsers.buyer, '/portal/returns/grid?tab=ALL&removed=1')).cases as Json[]).find((entry) => entry.id === requested.id)!.rows.find((row: Json) => row.id === lineId)
+    expect(await inGrid(hood!)).toMatchObject({ removed: { byYou: true, reason: 'Not worth sending.' }, may: { putBack: { allowed: true, held: null } } })
     const back = await send(browsers.buyer, 'POST', `/portal/returns/${requested.id}/lines/${hood}/put-back`, { version: out.body.return.version })
     expect(back.status, JSON.stringify(back.body)).toBe(200)
     expect((await rowsOf(requested.id)).find((row) => row.id === hood)).toMatchObject({ removedAt: null, removedById: null, removeReason: null })
     expect((await events('return.lines_changed', requested.id)).at(-1)).toMatchObject({ change: 'PUT_BACK', lineIds: [hood] })
     expect(await admin(`SELECT 1 FROM "AuditLog" WHERE "recordType" = 'ReturnLine' AND "recordId" = $1 AND action = 'returns.putBackLine'`, [hood])).toHaveLength(1)
 
+    // What the FACTORY took out, the factory puts back: not the customer (held in words), neither as a change nor as the same item again.
+    const factoryWords = 'The factory took this row out: write to us in the messages.'
+    const red = (await rowsOf(requested.id)).find((row) => row.seq === 20)!
+    await removeLine(officeCaller(), requested.id, red.id, { version: back.body.return.version, reason: 'Not ours.' })
+    version = await versionOf(requested.id)
+    for (const answer of [
+      await send(browsers.buyer, 'POST', `/portal/returns/${requested.id}/lines/${red.id}/put-back`, { version }),
+      await send(browsers.buyer, 'PATCH', `/portal/returns/${requested.id}/lines/${red.id}`, { version, quantity: 1 }),
+    ]) {
+      expect(answer.status, JSON.stringify(answer.body)).toBe(409)
+      expect(answer.body.error.message).toBe(factoryWords)
+    }
+    // The grid holds the act with the same words, never the factory's reason.
+    expect(await inGrid(red.id)).toMatchObject({ removed: { byYou: false, reason: null }, may: { putBack: { allowed: false, held: { en: factoryWords } } } })
+    const again = await send(browsers.buyer, 'POST', `/portal/returns/${requested.id}/lines`, { version, lines: [{ salesOrderLineId: RED_LINE, size: '52', quantity: 1, reasonCode: 'WRONG_SIZE' }] })
+    expect(again.status, JSON.stringify(again.body)).toBe(400)
+    expect(again.body.error.issues[0].message).toBe(factoryWords)
+    expect(await versionOf(requested.id)).toBe(version)
+    await putBackLine(officeCaller(), requested.id, red.id, { version })
+    version = await versionOf(requested.id)
+
     // The office says yes: the rows no longer change from the portal (rowHeld's words); photos still go on.
-    await authoriseReturn(officeCaller(), requested.id, { version: back.body.return.version })
+    await authoriseReturn(officeCaller(), requested.id, { version })
     version = await versionOf(requested.id)
     const held = 'We have your request: rows no longer change here. Write to us in the messages.'
     for (const answer of [

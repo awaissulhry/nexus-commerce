@@ -291,6 +291,13 @@ export function rowHeld(status: ReturnStatus): Words | null {
   return { en: 'We have your request: rows no longer change here. Write to us in the messages.', it: 'Abbiamo la vostra richiesta: qui le righe non cambiano più. Scriveteci nei messaggi.' }
 }
 
+/** s4 (N28; lead 12-17): a row the factory took out is put back by the factory only; the customer puts back what it took out itself. */
+export const FACTORY_TOOK_OUT_WORDS: Words = Object.freeze({
+  en: 'The factory took this row out: write to us in the messages.',
+  it: 'La fabbrica ha tolto questa riga: scriveteci nei messaggi.',
+})
+export const putBackHeld = (byYou: boolean): Words | null => (byYou ? null : FACTORY_TOOK_OUT_WORDS)
+
 /**
  * s4 (N28): why the customer's amount of a row may not change now (null: it may): the return closed, the row taken out or
  * already decided (returns/amounts amountRefusalOf, the same words as the 409 `returnAmount/<CODE>`).

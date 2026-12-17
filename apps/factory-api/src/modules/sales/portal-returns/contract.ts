@@ -367,8 +367,8 @@ const portalGridRow = output({
   /** Only with `removed=1`, on a taken-out row: when, whether a person of the customer took it out, and why — only then. */
   removed: output({ at, byYou: z.boolean(), reason: z.string().nullable() }).nullable(),
   money: money.price(amountCell.nullable()),
-  /** Why the row's words or its amount may not change now (null: they may): `amount` says whether, never a figure. */
-  may: output({ change: held, amount: notMoney(output({ allowed: z.boolean(), held: words.nullable() })) }),
+  /** Why the row's words or its amount may not change now (null: they may): `amount` says whether, never a figure. `putBack` only on a taken-out row (what the factory took out, the factory puts back). */
+  may: output({ change: held, putBack: held.nullable(), amount: notMoney(output({ allowed: z.boolean(), held: words.nullable() })) }),
   version: z.number().int(),
 })
 
