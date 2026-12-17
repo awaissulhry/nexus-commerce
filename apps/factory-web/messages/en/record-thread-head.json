@@ -198,5 +198,11 @@
   "allOf": {
     "line_one": "Read only · 1 thread",
     "line_other": "Read only · {count} threads"
+  },
+  "chat": {
+    "close": "Close the chat",
+    "open": "Open again",
+    "closed": "The chat is closed. Nobody writes in it until you open it again.",
+    "opened": "The chat is open again."
   }
 }

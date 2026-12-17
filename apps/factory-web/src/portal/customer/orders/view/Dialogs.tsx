@@ -361,7 +361,7 @@ export function CancelDialog({ model, actions }: { model: CancelDialogModel; act
             ) : fieldError('scope') ? (
               <p className="fw-pord-error">{fieldError('scope')}</p>
             ) : null}
-            {rules.cancelFee ? (
+            {rules.cancelFee?.words ? (
               <p className={rules.cancelFee.pct ? 'fw-pord-strong' : 'fw-pord-sub'}>
                 {rules.cancelFee.words[locale]}
                 {fee != null && fee > 0 ? ` · ${t('cancel.fee', { fee: words.money(fee, rules.order.currency) })}` : ''}

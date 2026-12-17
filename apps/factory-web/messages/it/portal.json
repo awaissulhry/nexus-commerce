@@ -197,6 +197,9 @@
     },
     "mention": {
       "notInChat": "Non è nella lista? Aggiungete prima la persona. Il messaggio non è stato inviato; il testo è ancora qui."
+    },
+    "bridge": {
+      "price": "Le persone del reparto della fabbrica leggono questa chat: i prezzi vanno nella chat dell’ordine. Il messaggio non è stato inviato; il testo è ancora qui."
     }
   },
   "record": {

@@ -1,11 +1,13 @@
 'use client'
 
+import { useState } from 'react' // owr-s3-asks
 import { Banknote, Check, Undo2, X } from 'lucide-react'
-import { Banner } from '@nexus/ui/components'
+import { Banner, Field } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { formatDate, formatLegalMoney } from '../../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../../lib/i18n/provider'
 import type { Locale } from '../../../../../../lib/i18n/locales' // owr-s4-f9
+import { Modal, Textarea } from '../../../../../../lib/i18n/ds-parts' // owr-s3-asks
 import type { PaymentNotice } from '../../band/api'
 import { useFlowWords } from '../../flow-words'
 import './flow-money.css'
@@ -52,10 +54,12 @@ export function NoticesGroup({ notices, customer, may, price, busy, problem, rec
   readonly problem: string | null
   /** "Record it…": its press and why it is held (null: free); null: the notice's step has no payment request on this page. */
   readonly recordOf?: (notice: PaymentNotice) => { readonly held: string | null; readonly onPress: () => void } | null
-  readonly onNotFound?: (noticeId: string) => void
+  readonly onNotFound?: (noticeId: string, words: string | null) => void
 }) {
   const f = useFlowWords()
   const locale = useLocale()
+  // owr-s3-asks (N14 item 5): "Not found…" — the words the customer reads with the answer (optional; never an amount).
+  const [asked, setAsked] = useState<{ readonly id: string; readonly words: string } | null>(null)
   const open = notices.filter((notice) => notice.state === 'OPEN')
   if (open.length === 0) return null
   const title = f('notices.says', { customer: customer || f('notices.customer') })
@@ -82,7 +86,7 @@ export function NoticesGroup({ notices, customer, may, price, busy, problem, rec
                   <Button size="sm" variant="secondary" heldReason={busy ? f('notices.busy') : record ? record.held : f('notices.noRequest')} onClick={() => record?.onPress()}>
                     <Check size={14} aria-hidden /> {f('notices.record')}
                   </Button>
-                  <Button size="sm" variant="quiet" heldReason={busy ? f('notices.busy') : null} onClick={() => onNotFound?.(notice.id)}>
+                  <Button size="sm" variant="quiet" heldReason={busy ? f('notices.busy') : null} onClick={() => setAsked({ id: notice.id, words: '' })}>
                     <X size={14} aria-hidden /> {f('notices.notFound')}
                   </Button>
                 </span>
@@ -93,6 +97,36 @@ export function NoticesGroup({ notices, customer, may, price, busy, problem, rec
           )
         })}
       </ul>
+      {asked ? (
+        <Modal
+          open
+          size="md"
+          onClose={() => setAsked(null)}
+          title={f('notices.notFoundTitle')}
+          footer={
+            <>
+              <span className="grow" />
+              <Button size="sm" onClick={() => setAsked(null)}>
+                {f('notices.cancel')}
+              </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={() => {
+                  onNotFound?.(asked.id, asked.words.trim() || null)
+                  setAsked(null)
+                }}
+              >
+                {f('notices.notFoundSend')}
+              </Button>
+            </>
+          }
+        >
+          <Field label={f('notices.words')} hint={f('notices.wordsHint')}>
+            <Textarea value={asked.words} rows={3} maxLength={500} autoFocus onChange={(event) => setAsked({ ...asked, words: event.target.value })} />
+          </Field>
+        </Modal>
+      ) : null}
     </div>
   )
 }

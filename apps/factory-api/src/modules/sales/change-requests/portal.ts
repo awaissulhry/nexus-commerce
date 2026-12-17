@@ -310,7 +310,7 @@ export async function portalRules(app: FastifyInstance, request: FastifyRequest,
       }
     }),
     // B-PR-25: no fee at all for a reader without prices (the Production role): neither the amounts nor the percent.
-    ...(reader.seesPrices ? { cancelFee: { pct: whole.pct, words: whole.words, currency: whole.currency, wholeOrderFee: asMoney('price', whole.totalFee) } } : {}),
+    ...(reader.seesPrices ? { cancelFee: { pct: asMoney('price', whole.pct), words: asMoney('price', whole.words), currency: whole.currency, wholeOrderFee: asMoney('price', whole.totalFee) } } : {}),
     reasons: facts.reasons,
     addresses: facts.addresses.map((row) => ({ id: row.id, label: addressLabel(row) })),
     noWithdrawal: facts.order.noWithdrawal ? NO_WITHDRAWAL_WORDS : null,

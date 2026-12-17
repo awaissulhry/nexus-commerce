@@ -4,6 +4,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { AlertTriangle, Lock, Plus, Users, X } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../i18n/provider'
+import { isFloorFaceKey } from '@nexus/factory-domain/threads/chat/floor-bridge'
 import type { Face } from '../../model'
 import {
   CHAT_PROFILE_NS,
@@ -77,9 +78,14 @@ export function PeopleList({ model, actions = {} }: { readonly model: PeopleList
     const flag = sideFlag(face, door)
     return (
       <li key={face.key} className={`fw-cpp-p${isNew ? ' is-new' : ''}`}>
-        <button type="button" className="fw-cpp-avb" onClick={() => actions.onPerson?.(face.key)} aria-label={t(doorKey(door, 'person', 'open'), { name })} title={name}>
+        {isFloorFaceKey(face.key) ? (
+          // Session 5 N23: a floor person has no profile (the server answers 404): the face alone, no button.
           <FaceTile face={face} px={38} />
-        </button>
+        ) : (
+          <button type="button" className="fw-cpp-avb" onClick={() => actions.onPerson?.(face.key)} aria-label={t(doorKey(door, 'person', 'open'), { name })} title={name}>
+            <FaceTile face={face} px={38} />
+          </button>
+        )}
         <span className="fw-cpp-p-text">
           <span className="fw-cpp-p-name">
             {name}

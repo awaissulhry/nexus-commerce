@@ -99,7 +99,9 @@ export function PartnerComposer({ model, actions }: { model: PartnerComposerMode
   useBoxGrow(boxRef, { body: model.value })
   const voice = useComposerVoice(actions?.onVoice, 'portal') // owr-s1-5 (5.2): the ONE recorder, 120 s
   // owr-s1-7b (7.2): the panel draws the thread of the chat it shows, so its box names that chat's people.
-  const inPanel = usePanelPlace() !== null
+  const place = usePanelPlace()
+  const inPanel = place !== null
+  const empty = box(place?.bridge ? 'placeholderBridgePortal' : 'placeholder') // session 5 N23 (picture portal-bridge): "Write…"
   const hostChat = useChatMentions()
   const chat = inPanel ? hostChat : null
   const mentionBox = useRef<MentionInputHandle>(null)
@@ -233,7 +235,7 @@ export function PartnerComposer({ model, actions }: { model: PartnerComposerMode
             chat={chat}
             onListOpen={setListOpen}
             label={words('box')}
-            placeholder={box('placeholder')}
+            placeholder={empty}
             onKeyDown={onKeyDown}
           />
         ) : (
@@ -243,7 +245,7 @@ export function PartnerComposer({ model, actions }: { model: PartnerComposerMode
               rows={1}
               value={model.value}
               aria-label={words('box')}
-              placeholder={box('placeholder')}
+              placeholder={empty}
               onChange={(event: ChangeEvent<HTMLTextAreaElement>) => actions?.onChange?.(event.target.value)}
               onKeyDown={onKeyDown}
             />

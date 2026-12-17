@@ -138,6 +138,8 @@ export function portalMessageOf(message: PartnerMessageRead, locale: string): Po
     erased: message.erased === true,
     event: message.event ?? null, // owb-po6.4: a quiet line
     ...(message.deleted ? { deleted: true } : {}), // owr-s1-5 (5.4): "This message was deleted"
+    ...(message.floorKind ? { floorKind: message.floorKind } : {}), // session 5 N24
+    ...(message.fileWaits ? { fileWaits: true } : {}), // session 5 N23
     ...(message.authorFaceKey ? { authorFaceKey: message.authorFaceKey } : {}), // owr-s1-5 (r19, r20)
     // owr-s1-7b: whom it names (a hidden face never by name), the reader as `you`.
     ...(message.mentions && message.mentions.length > 0 ? { mentions: message.mentions.map((face) => ({ name: face.hidden ? null : face.name, you: face.you })) } : {}),
@@ -152,6 +154,11 @@ export function replyRefusalKey(issuePaths: readonly string[]): string | null {
 /** owr-s1-7b: a post naming somebody outside the chat (400 refusal/MENTION_NOT_IN_CHAT, nothing posted), as the words' key; else null. */
 export function mentionRefusalKey(issuePaths: readonly string[]): string | null {
   return issuePaths.map((path) => path.replace(/\./g, '/')).includes('refusal/MENTION_NOT_IN_CHAT') ? 'thread.mention.notInChat' : null
+}
+
+/** Session 5 N23: words that look like a price in a chat the factory floor reads (409 refusal/BRIDGE_PRICE, nothing posted), as the words' key; else null. */
+export function bridgePriceKey(issuePaths: readonly string[]): string | null {
+  return issuePaths.map((path) => path.replace(/\./g, '/')).includes('refusal/BRIDGE_PRICE') ? 'thread.bridge.price' : null
 }
 
 /** Why a jump did not reach its message (lib/record-thread/jump `jumpRefusal`), in the portal's words. */

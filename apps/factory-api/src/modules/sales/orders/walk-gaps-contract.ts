@@ -51,6 +51,8 @@ export const floorAskView = output({
    * ask on the work order (no basket, no line). Never sent to the customer (an office read).
    */
   picture: output({ fileId: id(), contentType: z.string(), small: output({ url: z.string(), expiresAt: instant() }).nullable() }).nullable().optional(),
+  // owr-s3-asks (N14 item 3): what the customer replied in the order's chat to this question; null: no reply yet, or not yours to read.
+  customerReply: output({ messageId: id(), text: z.string(), at: instant() }).nullable().optional(),
 })
 
 /** GET /sales/orders/:orderId/floor-asks — the order's OPEN floor asks, oldest first (the order's wall; the brand wall of the calls). */
@@ -95,8 +97,8 @@ export const askAcceptanceContract = defineContract({
       version: z.number().int(),
       amendment: output({ id: id(), revision: z.number().int() }),
       approvalRequestId: id(),
-      /** The buyer's address the link went to. */
-      sentTo: z.string(),
+      /** The buyer's address the link went to; owr-s3-asks: null — asked in the portal only (no buyer with an e-mail). */
+      sentTo: z.string().nullable(),
     }),
   },
 })
@@ -104,7 +106,8 @@ export const askAcceptanceContract = defineContract({
 /**
  * owr-s2-9c (web B's ask 2026-11-30 08:58): the code of the held words, so the web words every case in en + it without matching the
  * English sentence. closed: the order is closed or cancelled · nothingSaved: no change saved · accepted: the customer accepted this
- * version · waiting: the customer was asked already · noBuyer: no buyer with an e-mail. ./acceptance-state.ts ACCEPTANCE_HELD keys.
+ * version · waiting: the customer was asked already · noBuyer: nobody to ask (no portal person who may
+ * answer, no buyer with an e-mail). ./acceptance-state.ts ACCEPTANCE_HELD keys.
  */
 export const ACCEPTANCE_HELD_CODES = ['closed', 'nothingSaved', 'accepted', 'waiting', 'noBuyer'] as const
 export type AcceptanceHeldCode = (typeof ACCEPTANCE_HELD_CODES)[number]

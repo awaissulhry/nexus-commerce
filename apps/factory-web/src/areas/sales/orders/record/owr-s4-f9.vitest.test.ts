@@ -110,7 +110,7 @@ describe('row 32: the notices inside Payments — Record it… · Not found', ()
     expect(group).toBeLessThan(section.indexOf('<PaymentsReceived'))
     expect(section).toContain("const act = row ? ([row.act, ...row.more].find((one) => one?.id === 'record') ?? null) : null")
     expect(section).toContain("actions?.onDialog?.({ kind: 'depositPayment', requestId: request.id, noticeId: notice.id })")
-    expect(section).toContain("onNotFound={(noticeId) => actions?.flow?.onNotice?.(noticeId, 'DISMISSED')}")
+    expect(section).toContain("onNotFound={(noticeId, words) => actions?.flow?.onNotice?.(noticeId, 'DISMISSED', words)}")
     expect(read('./money/view/MoneyTab.tsx')).not.toContain('NoticesSection')
   })
   it('the window is filled from the notice and, once saved here, answers it RECORDED', () => {

@@ -23,7 +23,7 @@ const ruleOf = (css: string, selector: string): string => {
 
 describe('step 2 — the voice bubble\'s bars: a 32 px strip of thin bars that fills from the LEFT while it plays (S5-3 (7); P v2.css:536 `.bars`)', () => {
   const t = createTranslator('en', catalogueFor('en', 'floor-chat', 'office'))
-  const file = (seconds: number | null): FloorChatFile => ({ id: 'f-1', kind: 'AUDIO', src: '/api/local-files?token=made-up', expiresAt: null, seconds })
+  const file = (seconds: number | null): FloorChatFile => ({ id: 'f-1', kind: 'AUDIO', src: '/api/local-files?token=made-up', expiresAt: null, seconds, type: null })
   const draw = (seconds: number | null) => renderToString(createElement(VoiceBubble, { file: file(seconds), t, onStale: () => undefined }))
   const css = src('./chat/chat.css')
 

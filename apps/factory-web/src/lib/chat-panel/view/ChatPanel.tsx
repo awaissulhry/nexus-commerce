@@ -11,6 +11,9 @@ import { dayOf } from '../../record-thread/parts/time'
 import { ChatTonesContext, ListTonesSinkContext } from '../../record-thread/parts/list-tones' // owr-s1-21 (L5)
 import type { SenderTone } from '../../record-thread/parts/tones'
 import { WithMessages } from '../../../record-panels/i18n'
+import { bridgeSub, CHAT_BRIDGE_NS, insideChips, isFloorRoomType, realNamesOf } from '../bridge/model' // session 5 N23 N24
+import { useBridge } from '../bridge/use-bridge'
+import { BridgeBand } from '../bridge/view/BridgeBand'
 import { CHAT_PANEL_NS, formOf, isFloor, type ChatDoor } from '../door'
 import { BUSY_FOCUS, FIELD_WAIT_MS, fieldTakesFocus, focusHeldInPanel } from '../focus'
 import type { ChatPanelApi } from '../index'
@@ -71,7 +74,7 @@ export interface ChatPanelProps {
 export function ChatPanel(props: ChatPanelProps): ReactElement {
   const ns = props.ns ?? CHAT_PANEL_NS
   return (
-    <WithMessages namespaces={[ns, 'order-life', RECORD_PICTURE_NS]}>
+    <WithMessages namespaces={[ns, 'order-life', RECORD_PICTURE_NS, CHAT_BRIDGE_NS]}>
       <Panel {...props} ns={ns} />
     </WithMessages>
   )
@@ -95,14 +98,33 @@ function Panel({ door, ns = CHAT_PANEL_NS, id, view, nav, width, layout, list, t
   // frame or the row gave), its picture, and the doors the built parts allow (info and faces: web B's profile; Search: web B's search).
   const target = view.kind === 'chat' || view.kind === 'info' || view.kind === 'find' ? view.chat : null
   const raw = target && list.state === 'ready' ? (list.rows.find((one) => sameTarget({ type: one.key.recordType, id: one.key.recordId }, target)) ?? null) : null
+  // Session 5 N23: a chat with the floor says so under its head; N24: a room the floor reads wears the floor's tile.
+  const bridgeT = useT(CHAT_BRIDGE_NS)
+  const bridge = useBridge(floor ? null : target, api, refreshSeq)
+  const phone = layout === 'phone'
+  const roomy = !phone && width >= 480 // session 5 N23: room for "Write to the customer and the floor…" in the box
   const place = useMemo<PanelPlace | null>(() => {
     if (!target) return null
     const title = raw ? titleOf(raw, door, t) : target.label
+    const room = isFloorRoomType(target.type)
+    const side = door === 'portal' ? 'portal' : 'office'
     return {
       door,
       title,
-      sub: raw ? subOf(raw, door, { t, life }) || null : null,
-      picture: <ChatPicture picture={raw?.picture ?? null} door={door} title={title} read={read ?? null} />,
+      sub: bridge
+        ? bridgeSub({ door: side, customer: raw?.title.customerName ?? raw?.party?.name ?? '', orderRef: bridge.orderRef, phone }, bridgeT)
+        : room
+          ? bridgeT('room.sub')
+          : raw
+            ? subOf(raw, door, { t, life }) || null
+            : null,
+      picture: <ChatPicture picture={raw?.picture ?? null} door={door} title={title} read={read ?? null} floor={room} />,
+      ...(bridge
+        ? {
+            bridge: { names: realNamesOf(bridge.bridge), mine: bridge.people.some((person) => person.you && person.madeIt), roomy },
+            ...(view.kind === 'chat' ? { band: <BridgeBand door={side} phone={phone} chips={insideChips(bridge.people, side, bridge.bridge, bridgeT)} /> } : {}),
+          }
+        : {}),
       onBack: nav.back,
       onClose: floor ? null : nav.close,
       onInfo: PROFILE_BUILT && chatKeyOf(target) ? nav.openInfo : null,
@@ -115,7 +137,7 @@ function Panel({ door, ns = CHAT_PANEL_NS, id, view, nav, width, layout, list, t
       ...(onNavigate ? { onNavigate } : {}),
       narrow,
     }
-  }, [target, raw, door, t, life, read, nav, floor, openHrefOf, onNavigate, narrow, view.kind])
+  }, [target, raw, door, t, life, read, nav, floor, openHrefOf, onNavigate, narrow, view.kind, bridge, bridgeT, phone, roomy])
   useEffect(() => onPlace?.(place), [onPlace, place])
 
   // Over the page and on a phone: from under the top bar (measured as RecordFrame measures its dock) to the bottom edge — owr-s1-10
@@ -249,7 +271,7 @@ function Panel({ door, ns = CHAT_PANEL_NS, id, view, nav, width, layout, list, t
     ) : view.kind === 'chat' ? (
       <div className="fw-cp-chat">{conversation}</div>
     ) : (
-      <ChatList door={door} ns={ns} list={list} tab={tab} rows={rows} unreadMessages={unreadMessages} api={api} read={read ?? null} onTab={onTab} onPick={onPick} onRetry={onRetry} {...(onMore ? { onMore } : {})} onClose={floor ? null : nav.close} />
+      <ChatList door={door} ns={ns} list={list} tab={tab} rows={rows} unreadMessages={unreadMessages} api={api} read={read ?? null} onTab={onTab} onPick={onPick} onRetry={onRetry} {...(onMore ? { onMore } : {})} onClose={floor ? null : nav.close} refresh={refreshSeq} />
     )
   return (
     <ChatNavContext.Provider value={nav}>

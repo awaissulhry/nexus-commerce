@@ -158,7 +158,13 @@
     "check": "Controlla la banca, poi registralo. Prima non cambia nulla.",
     "waits": "Da controllare",
     "record": "Registralo…",
-    "notFound": "Non trovato",
+    "notFound": "Non trovato…",
+    "cancel": "Annulla",
+    "notFoundTitle": "Il pagamento non è stato trovato",
+    "notFoundSend": "Dillo al cliente",
+    "words": "Parole per il cliente (facoltative)",
+    "wordsHint": "Il cliente le legge con la risposta. Nessun importo.",
+    "priceWords": "Le parole contengono un importo. Toglilo: non tutti dal cliente vedono i prezzi.",
     "noRequest": "Questo passo non ha una richiesta di pagamento qui. Registra il pagamento in Finanza.",
     "window": "{says}. Controlla prima la banca.",
     "failed": "Non è stato possibile rispondere all’avviso. Riprova.",
@@ -178,6 +184,10 @@
     "missing_other": "{count} file non si sono potuti leggere dall’archivio dei file: non sono nello zip.",
     "leftOut_one": "{count} file è rimasto fuori dallo zip: non puoi aprirlo.",
     "leftOut_other": "{count} file sono rimasti fuori dallo zip: non puoi aprirli."
+  },
+  "proof": {
+    "ask": "Chiedi di approvare la bozza…",
+    "line": "Riga {seq}"
   },
   "design": {
     "send": "Invia la grafica per l’approvazione",
@@ -609,6 +619,8 @@
       "waits_one": "{count} domanda dal reparto aspetta.",
       "waits_other": "{count} domande dal reparto aspettano.",
       "window": "La risposta del cliente",
+      "replied": "Il cliente ha risposto",
+      "reply": "Il cliente ha scritto alle {at}: “{words}”",
       "askedAt": "chiesta alle {at}",
       "field": "Che cosa ha risposto il cliente?",
       "placeholder": "Per esempio: usate il logo del file 2026.",
@@ -617,7 +629,7 @@
     },
     "accept": {
       "ask": "Chiedi a {customer} di accettare",
-      "noBuyer": "Il cliente non ha un compratore con un’e-mail: aggiungine uno sul cliente (il ruolo Ordini)."
+      "noBuyer": "Dal cliente non può rispondere nessuno: nessuna persona del portale che vede i prezzi e può approvare, e nessun compratore con un’e-mail. Aggiungine uno sul cliente (il ruolo Ordini)."
     },
     "charge": {
       "info": "Costi in più, come un supplemento urgenza o un logo speciale. Solo chi vede i prezzi legge gli importi.",

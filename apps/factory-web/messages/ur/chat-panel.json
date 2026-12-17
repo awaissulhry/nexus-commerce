@@ -15,7 +15,8 @@
     "forMe": "میرے لیے ہٹائیں",
     "forAll": "سب کے لیے ہٹائیں",
     "cancel": "منسوخ کریں",
-    "deleteGroup": "گروپ ہٹائیں"
+    "deleteGroup": "گروپ ہٹائیں",
+    "closePanel": "پینل بند کریں"
   },
   "portal": {
     "close": "چیٹ بند کریں",
@@ -55,7 +56,8 @@
     "new_one": "{name}، {count} نیا پیغام",
     "new_other": "{name}، {count} نئے پیغامات",
     "newCount_one": "{count} نیا پیغام",
-    "newCount_other": "{count} نئے پیغامات"
+    "newCount_other": "{count} نئے پیغامات",
+    "fileWaits": "ایک فائل دفتر کا انتظار کر رہی ہے"
   },
   "general": {
     "office": "{customer} · عام",

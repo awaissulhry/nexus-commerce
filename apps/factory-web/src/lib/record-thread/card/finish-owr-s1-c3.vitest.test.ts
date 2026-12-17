@@ -42,7 +42,7 @@ describe('owr-s1-c3 row 6: an office note\'s tag', () => {
     expect(createTranslator('en', CATALOGUE.en['record-thread-card'] ?? {})('mark.noteTag')).toBe('Office note')
     expect(createTranslator('it', CATALOGUE.it['record-thread-card'] ?? {})('mark.noteTag')).toBe("Nota d'ufficio")
     const card = source('./view/MessageCard.tsx')
-    expect(card).toMatch(/message\.kind === 'note' && !message\.floor && !message\.forFloor \? \(\s*<span className="fw-rt-waud is-yellow">\s*<Lock size=\{11\} aria-hidden \/>\s*\{t\('mark\.noteTag'\)\}/)
+    expect(card).toMatch(/message\.kind === 'note' && !message\.floor && !message\.forFloor && !message\.room \? \(\s*<span className="fw-rt-waud is-yellow">\s*<Lock size=\{11\} aria-hidden \/>\s*\{t\('mark\.noteTag'\)\}/)
     expect(source('./card.css')).toMatch(/\.fw-rt-waud\.is-yellow \{\s*color: var\(--nds-grid-tone-yellow-fg\);\s*\}/)
   })
 })

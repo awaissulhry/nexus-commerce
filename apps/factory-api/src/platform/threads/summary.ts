@@ -287,6 +287,11 @@ export const SUMMARY_READERS: Readonly<Record<string, SummaryReader>> = Object.f
     const row = await client.floorRoom.findUnique({ where: { id }, select: { siteId: true } })
     return row ? facts(null, ref('Site', row.siteId)) : null
   },
+  // session 5 N24: a team's room has no state; its site (as "Floor · everybody": the team's own record is People's, behind people.view).
+  TeamRoom: async (client, id) => {
+    const row = await client.teamRoom.findUnique({ where: { id }, select: { siteId: true } })
+    return row ? facts(null, ref('Site', row.siteId)) : null
+  },
 })
 
 /** The record types with a summary reader (every thread type: record-summary.pg.vitest.test.ts holds it). */

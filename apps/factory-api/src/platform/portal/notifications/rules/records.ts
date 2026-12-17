@@ -3,6 +3,7 @@ import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { events as invoicingEvents } from '@nexus/factory-domain/invoicing/events'
 import { PORTAL_HOME_VIEW } from '@nexus/factory-domain/portal/tasks/permissions'
+import { isTaskFor } from '@nexus/factory-domain/portal/tasks/rules' // owr-s3-asks
 import { events as purchasingEvents } from '@nexus/factory-domain/purchasing/events'
 import { events as salesEvents } from '@nexus/factory-domain/sales/events'
 import { events as shippingEvents } from '@nexus/factory-domain/shipping/events'
@@ -291,6 +292,9 @@ async function messageDrafts(context: PartnerRuleContext, event: { readonly thre
   const group = thread.recordType === CHAT_GROUP_RECORD ? ((await groupFactsOf(context.tx, [thread.recordId])).get(thread.recordId) ?? null) : undefined
   if (group === null) return []
   // ── end owr-s1-2
+  // owr-s3-asks (N14 item 3): a question from the floor is a request of its own ("<Company> asks you: …", ./tasks.ts): whoever that
+  // request tells is not told again as a new message — one question, one bell item.
+  const floorAsk = thread.recordType === 'SalesOrder' ? await context.tx.partnerTask.findFirst({ where: { recordType: 'SalesOrder', recordId: thread.recordId, partyId, kind: 'ANSWER_MESSAGE', sourceKey: { startsWith: 'FloorAsk:', endsWith: `:${event.messageId}` } }, select: { kind: true, companyId: true, partyId: true, sourceKey: true } }) : null
   return companies.map((companyId) => ({
     partyId,
     companyId,
@@ -305,7 +309,8 @@ async function messageDrafts(context: PartnerRuleContext, event: { readonly thre
       can(reader.actor, THREADS_READ, threadScope) &&
       (members === null || (members.has(reader.personId) && can(reader.actor, PORTAL_PROJECTS_VIEW, threadScope))) && // B-TH-068
       (group === undefined || (group !== null && mayOnThread({ ...reader.actor, userId: reader.personId }, THREADS_READ, CHAT_GROUP_RECORD, group))) && // owr-s1-2
-      (!isDraft || can(reader.actor, PORTAL_ORDER_DRAFTS_EDIT, threadScope)), // B-CP-071
+      (!isDraft || can(reader.actor, PORTAL_ORDER_DRAFTS_EDIT, threadScope)) && // B-CP-071
+      (floorAsk === null || !isTaskFor(reader.actor, floorAsk)), // owr-s3-asks
   }))
   // ── end B-TH-045
 }

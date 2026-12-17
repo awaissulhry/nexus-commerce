@@ -54,6 +54,8 @@ export interface ReadContext {
 export interface Fact {
   readonly label: string
   readonly value: string
+  /** owr-s3-asks: the value is the office's number of the request's own order: a partner reads its own name of it ("Your order 12"). */
+  readonly ownOrder?: boolean
 }
 
 export type RevisedOrderDiff = ReturnType<typeof diffView>
@@ -72,6 +74,8 @@ export interface RevisedOrderContent {
 
 export interface ApprovalContent {
   readonly facts: readonly Fact[]
+  /** owr-s3-asks (the money wall): the facts that say an amount, apart — sent as price-held money, gone without the price right. */
+  readonly priceFacts?: readonly Fact[]
   readonly revisedOrder: RevisedOrderContent | null
 }
 
@@ -146,6 +150,15 @@ export interface RecordAdapter {
 
 /** The office's (or the system's) answer-time reads: the record's party language for the mails. */
 export const words = (locale: ApprovalLocale, it: string, en: string): string => (locale === 'it' ? it : en)
+
+/** owr-s3-asks (N14 item 6): an order that ended takes no answer any more, in the customer's words; null: it goes on. */
+export function orderEndedWords(status: string | null | undefined, locale: ApprovalLocale): string | null {
+  if (status === 'CANCELLED') return words(locale, 'Questo ordine è stato annullato: la risposta non serve più.', 'This order was cancelled: no answer is needed any more.')
+  if (status === 'CLOSED') return words(locale, 'Questo ordine è chiuso: la risposta non serve più.', 'This order is closed: no answer is needed any more.')
+  if (status === 'REFUSED') return words(locale, 'Questo ordine non è stato accettato: la risposta non serve più.', 'This order was not accepted: no answer is needed any more.')
+  if (status === 'WITHDRAWN') return words(locale, 'Questo ordine è stato ritirato: la risposta non serve più.', 'This order was withdrawn: no answer is needed any more.')
+  return null
+}
 
 /** A label with no words in it (a number, a code and a name): the same in both languages. */
 export const sameWords = (text: string): Words => ({ it: text, en: text })

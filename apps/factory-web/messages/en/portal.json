@@ -197,6 +197,9 @@
     },
     "mention": {
       "notInChat": "Not in the list? Add the person first. Your message was not sent; your text is still here."
+    },
+    "bridge": {
+      "price": "People of the factory floor read this chat: prices go in your order chat. Your message was not sent; your text is still here."
     }
   },
   "record": {

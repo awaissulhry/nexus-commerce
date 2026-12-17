@@ -62,7 +62,7 @@ import { MADE_WORDS, madePapersOf } from './made' // B-OF-012 (order files tab):
 // B-TH-083: measurement sheets are body data (the tick at upload, the permission that opens them, each opening recorded).
 import { isMeasurementSheet, MEASUREMENT_SHEET_CATEGORY, MEASUREMENT_SHEET_PERMISSION, measurementSheetProblem } from '@nexus/factory-domain/files/measurements'
 // fix-wall-1: a portal or link reader is never shown a file whose content is another customer's (an old copy of a mixed lot's photo).
-import { MAX_COPY_HOPS, walledForOutside } from './content-wall'
+import { MAX_COPY_HOPS, outsidePartyOf, plainFloorNames, walledForOutside } from './content-wall'
 // B-CP-014 (the money wall D6): a priced file opens only for someone who sees prices.
 import { mayOpenPriced, PRICED_LOCK, pricedFileProblem, pricedUnmarkHeld, seesPrices, type PricedLock } from '@nexus/factory-domain/files/priced'
 import { markMoney } from '@nexus/factory-domain/money/marked'
@@ -265,7 +265,13 @@ export async function readVisible(caller: CommandCaller, fileId: string, path: U
   // B-CP-014: a priced file opens only for someone who sees prices (any audience: a portal or link through its own capped grain,
   // never the floor) — the file, its download, preview, versions and history answer the same 404 as a wrong id.
   if (!mayOpenPriced(row, seesPricesOf(context))) throw new NotFoundError('File not found.')
-  return row
+  return asOutsideNames(caller, context, row)
+}
+
+/** Session 5 N23 (the brand wall): a file a floor person sent in a chat with the brand, for a reader outside the office: its plain name. */
+async function asOutsideNames(caller: CommandCaller, context: RequestContext, row: Row): Promise<Row> {
+  if (outsidePartyOf(context) === null) return row
+  return (await caller.withClient((client) => plainFloorNames(client, [row])))[0]!
 }
 
 // ---- B-CP-014 (customer page plan, the money wall D6, L1, L6; review B1): the priced-file lock ------------------------------
@@ -814,12 +820,15 @@ export async function prepareFileCopy(runtime: FilesRuntime, caller: CommandCall
   const body = await storeCall(() => runtime.storage.read(caller, source.storeAccountId, source.storageKey, source.sizeBytes))
   if (!body) throw new ConflictError('The file is missing from the file store; nothing was copied.')
   if (createHash('sha256').update(body).digest('hex') !== source.sha256) throw new ConflictError('The stored file does not match its SHA-256; nothing was copied.')
+  // Session 5 N23 (the brand wall): a copy of a floor person's file out of a chat with the brand starts with its plain name — on the new
+  // record nothing says where it came from to a portal reader; the office still reads the own name as the copy's origin.
+  const originalName = target.originalName ?? (await caller.withClient((client) => plainFloorNames(client, [source])))[0]!.originalName
   const prepared = await putGeneratedFile(runtime, caller, {
     companyId: target.companyId,
     recordType: target.recordType,
     recordId: target.recordId,
     kind: target.kind ?? source.kind,
-    originalName: target.originalName ?? source.originalName,
+    originalName,
     contentType: source.contentType,
     body,
     visibility: target.visibility,
@@ -959,7 +968,9 @@ export async function listFiles(caller: CommandCaller, record: { readonly record
   )) as Row[]
   // fix-wall-1: outside the office a file whose content is another customer's is left out, uncounted (none for the office).
   const walled = await walledForOutside(caller, listed.map((row) => row.id))
-  const rows = listed.filter((row) => !walled.has(row.id))
+  const open = listed.filter((row) => !walled.has(row.id))
+  // Session 5 N23: outside the office a floor person's file of a chat with the brand has its plain name.
+  const rows = outsidePartyOf(context) === null ? open : await caller.withClient((client) => plainFloorNames(client, open))
   // B-TH-083: an office reader without sales.measurements.view sees a record's sheets locked (counted, never named).
   const opens = !rows.some(isMeasurementSheet) || (await opensMeasurementSheets(caller, { ...record, companyId: rows[0]?.companyId ?? null }))
   // B-CP-014: a reader who does not see prices sees a record's priced files locked (counted, never named, no checksum).
@@ -1065,6 +1076,21 @@ export async function setVisibility(
   })
   mayWrite(caller, FILES_MANAGE, { companyId: before.companyId, floorSiteId: null, partyId: null })
   mayWrite(caller, FILES_MANAGE, sharing)
+  return writeSharing(caller, before, sharing, { name: 'files.setVisibility', input: { fileId, ...input }, version: input.version, idempotencyKey })
+}
+
+/**
+ * The one write of a file's sharing (session 5 N23: shared with a chat with the floor, threads/chat/bridge-files.ts, which has its own
+ * right): the caller asked who may, read the file (`before`) and worked out `sharing`. The file's own rules, one audit row
+ * files.setVisibility by whoever pressed it, file.visibility_changed.
+ */
+export async function writeSharing(
+  caller: CommandCaller,
+  before: OfficeRow,
+  sharing: Sharing,
+  spec: { readonly name: Permission; readonly input: unknown; readonly version: number; readonly idempotencyKey: string | undefined },
+): Promise<FileView> {
+  const fileId = before.id
   if (before.status === 'DELETED') throw new InvalidStateError('This file is deleted.')
   if (before.status === 'REMOVED') throw new InvalidStateError('This file is removed: put it back first.') // s3-files (N11)
   // B-W2b-160 (COL-046): a superseded version is read-only: its sharing may only narrow (the database holds the same rule).
@@ -1077,7 +1103,7 @@ export async function setVisibility(
   if (problems.length > 0) throw new ValidationError('The sharing is not valid.', problems)
   const { result } = await command(
     caller,
-    { name: 'files.setVisibility', idempotencyKey, input: { fileId, ...input }, record: { type: 'StoredFile', id: fileId, expectedVersion: input.version } },
+    { name: spec.name, idempotencyKey: spec.idempotencyKey, input: spec.input, record: { type: 'StoredFile', id: fileId, expectedVersion: spec.version } },
     async (tools) => {
       const { tx, audit, emit, context } = tools
       await checkSite(tx, sharing)
@@ -1087,6 +1113,7 @@ export async function setVisibility(
         select: SELECT_FOR.office,
       })
       audit({
+        action: 'files.setVisibility',
         recordType: 'StoredFile',
         recordId: fileId,
         companyId: row.companyId,
