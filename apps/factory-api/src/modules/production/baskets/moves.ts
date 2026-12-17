@@ -10,7 +10,9 @@ import { PRODUCTION_BASKETS_MOVE, PRODUCTION_BASKETS_ROUTE } from '@nexus/factor
 import { QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
 import { basketPlace } from '@nexus/factory-domain/production/baskets/place'
 import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
-import { standingScans } from '@nexus/factory-domain/production/scans/rules'
+import { PRODUCTION_SCAN_BEHALF } from '@nexus/factory-domain/production/onbehalf/permissions'
+import { DONE_UNDONE_REASON } from '@nexus/factory-domain/production/onbehalf/rules'
+import { officeUndoRefusal, standingScans, undoDelay } from '@nexus/factory-domain/production/scans/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
 import { passChecks } from '../../../platform/overrides/overrides'
@@ -18,7 +20,7 @@ import { basketHoldsOnScan } from '../../quality/holds/checks'
 // owr-s5-c15-fold (BLOCKS.md C12, C13): a passed basket moves, the act declaring its passes.
 import { declarePasses } from './pass-declare'
 import { lockBundleForScan } from '../bundles/store'
-import { floorOrOffice, scanWorkOrder, systemView } from '../scans/access'
+import { floorOrOffice, refuse, scanWorkOrder, systemView } from '../scans/access'
 import { deviceStationOf, lockBundleScans, readBundleScans, readOperations, scanWorkOrderLock, type OperationRow, type Reader, type ScanHeader } from '../scans/store'
 import { floorRecordSubjectFor } from '../settings/subject'
 import { employeesOf } from '../terminal/store'
@@ -94,7 +96,7 @@ export function auditUnchanged(tools: CommandTools, action: string, baskets: rea
 }
 
 /** The baskets named, read as the caller (a floor device: its own site), and their work orders reached with the right. */
-async function basketsOf(caller: CommandCaller, bundleIds: readonly string[], right: typeof PRODUCTION_BASKETS_MOVE | typeof PRODUCTION_BASKETS_ROUTE, words: string = NOT_A_BASKET_WORDS) {
+async function basketsOf(caller: CommandCaller, bundleIds: readonly string[], right: typeof PRODUCTION_BASKETS_MOVE | typeof PRODUCTION_BASKETS_ROUTE | typeof PRODUCTION_SCAN_BEHALF, words: string = NOT_A_BASKET_WORDS) {
   const unique = [...new Set(bundleIds)]
   const rows = await caller.withClient((db: Reader) => db.bundle.findMany({ where: { id: { in: unique } }, select: { id: true, code: true, workOrderId: true, workOrderSizeId: true, siteId: true, status: true } }))
   if (rows.length !== unique.length) throw new NotFoundError(words)
@@ -245,16 +247,20 @@ export interface UndoInput {
   readonly occurredAt?: string | undefined
 }
 
-/** POST /production/baskets/moves/:groupId/undo (see the file's head). */
-export async function undoMoves(caller: CommandCaller, groupId: string, input: UndoInput, key?: string): Promise<{ readonly groupId: string; readonly undone: number; readonly stay: number; readonly stayWords: readonly string[]; readonly replayed: boolean }> {
+/**
+ * POST /production/baskets/moves/:groupId/undo (see the file's head). S5 N25: `doneFor` — the office takes back a second Done it entered
+ * for a person, which the server kept as this move (modules/production/onbehalf undo-report.ts: production.scan.behalf, never the rights
+ * of moving). Its limits are the Done for's (officeUndoRefusal), and what may not go back is refused, not left out.
+ */
+export async function undoMoves(caller: CommandCaller, groupId: string, input: UndoInput, key?: string, doneFor?: { readonly enteredById: string | null }): Promise<{ readonly groupId: string; readonly undone: number; readonly stay: number; readonly stayWords: readonly string[]; readonly replayed: boolean }> {
   const context = floorOrOffice(caller)
   const actor = actorOf(context)
-  if (!holds(actor, PRODUCTION_BASKETS_MOVE) && !holds(actor, PRODUCTION_BASKETS_ROUTE)) throw new ForbiddenError('Undoing a move needs the right to move baskets.')
+  if (!doneFor && !holds(actor, PRODUCTION_BASKETS_MOVE) && !holds(actor, PRODUCTION_BASKETS_ROUTE)) throw new ForbiddenError('Undoing a move needs the right to move baskets.')
   const group = await caller.withClient((db: Reader) => db.basketMove.findMany({ where: { groupId, kind: { not: 'UNDO' } }, select: { id: true, bundleId: true } }))
   const noMove = 'No move of this site to undo.'
   if (group.length === 0) throw new NotFoundError(noMove)
   // Another customer's act: the same words as an unknown one (the brand wall).
-  const { rows, workOrders } = await basketsOf(caller, group.map((move) => move.bundleId), holds(actor, PRODUCTION_BASKETS_MOVE) ? PRODUCTION_BASKETS_MOVE : PRODUCTION_BASKETS_ROUTE, noMove)
+  const { rows, workOrders } = await basketsOf(caller, group.map((move) => move.bundleId), doneFor ? PRODUCTION_SCAN_BEHALF : holds(actor, PRODUCTION_BASKETS_MOVE) ? PRODUCTION_BASKETS_MOVE : PRODUCTION_BASKETS_ROUTE, noMove)
   const orders = await ordersOf(caller, rows.map((row) => row.workOrderSizeId))
   // S5 N26: the history rows of the moves undone (the floor reads none: read before, through the system view; the office in the command).
   const track = await prefetchTrack(caller, { workOrderIds: [], sourceIds: group.map((move) => move.id) })
@@ -272,11 +278,17 @@ export async function undoMoves(caller: CommandCaller, groupId: string, input: U
       const moves = (await readMoves(tools.tx, [row.id])).get(row.id) ?? []
       const move = moves.find((entry) => entry.id === target.id)!
       const decision = undoDecision({ move, moves, byWorkerId: context.audience === 'floor' ? context.actorId : null, byUserId: context.audience === 'office' ? context.actorId : null })
+      if (doneFor) {
+        if (!decision.ok) refuse({ code: 'VOIDED_ALREADY', message: 'This Done for was undone already.', fix: 'Open the basket.', final: true })
+        const last = moves.at(-1)!.id === move.id && (await readBundleScans(tools.tx, row.id)).every((scan) => scan.serverTime.getTime() <= move.serverTime.getTime())
+        const refusal = officeUndoRefusal({ enteredById: doneFor.enteredById, actorId: context.actorId, last }, undoDelay({ deviceTime: null, serverTime: move.serverTime }, null, tools.now))
+        if (refusal) refuse(refusal)
+      }
       if (!decision.ok) {
         stays.push(`${row.code}: this move was undone already, or is not one to undo.`)
         continue
       }
-      if (!holds(actor, decision.needs)) {
+      if (!doneFor && !holds(actor, decision.needs)) {
         stays.push(`${row.code}: someone moved it since, or another person moved it: the team leader undoes that.`)
         continue
       }
@@ -291,7 +303,7 @@ export async function undoMoves(caller: CommandCaller, groupId: string, input: U
       tools.audit({ action: 'production.baskets.moveUndo', recordType: 'BasketMove', recordId: id, companyId: workOrder.companyId, siteId: workOrder.siteId, after })
       const salesOrderId = orders.get(row.workOrderSizeId)
       if (salesOrderId) tools.audit({ action: 'production.baskets.moveUndo', recordType: 'SalesOrder', recordId: salesOrderId, companyId: workOrder.companyId, siteId: workOrder.siteId, after })
-      tracked.push({ act: 'MOVE_UNDONE', siteId: workOrder.siteId, workOrderId: workOrder.id, bundleId: row.id, salesOrderId: salesOrderId ?? null, operationId: decision.from, toOperationId: decision.to, by: mover, endsSourceId: move.id, source: { type: 'BasketMove', id }, deviceTime })
+      tracked.push({ act: 'MOVE_UNDONE', siteId: workOrder.siteId, workOrderId: workOrder.id, bundleId: row.id, salesOrderId: salesOrderId ?? null, operationId: decision.from, toOperationId: decision.to, by: mover, endsSourceId: move.id, source: { type: 'BasketMove', id }, ...(doneFor ? { reason: DONE_UNDONE_REASON } : {}), deviceTime })
       undone++
     }
     await trackActs(tools, tracked, { groupId: undoGroup, prefetch: track })

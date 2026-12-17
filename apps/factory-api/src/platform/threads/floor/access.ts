@@ -7,7 +7,9 @@ import type { CommandCaller, CommandTools } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { legalGateFor, legalGateReader, requireLegalGate } from '../../../modules/people/privacy/gate'
+import { basketPlacesOf } from '../../../modules/production/baskets/board-store'
 import { orderFactsOf } from '../../../modules/production/baskets/store'
+import { givenToday } from '../../../modules/production/dispatch/gives'
 import { floorOf, systemView } from '../../../modules/production/scans/access'
 import type { Reader } from '../../../modules/production/scans/store'
 import { bridgeTitleOnFloor, type FloorChatKey } from './rules'
@@ -22,8 +24,8 @@ import { bridgeTitleOnFloor, type FloorChatKey } from './rules'
  *   everybody    the room of the device's own site (FloorRoom: one per site, made by the office; ensureFloorRoom)
  *   a basket     a basket of the device's own site (another site's, another tenant's or an unknown id reads as an unknown chat:
  *                404 "Chat not found."); a basket of a `floorRestricted` order only for the team leader (floor.lead) and the
- *                people given it (a DispatchAssignment naming it) — "need to know", the basket read's rule
- *                (modules/production/baskets/read.ts `restricted`)
+ *                people given it TODAY — "need to know", the basket read's rule (modules/production/baskets/read.ts `given`;
+ *                S5 N25: a give of another day opens neither the basket nor its chat)
  *   a bridge     session 5 N23 (Owner round 2026-12-17, Q1 = A): a chat with one brand that the office opened with the floor
  *                (`bridge:<groupId>`, chat.prisma ChatFloorBridge) — only for a worker the office put in it (an OPEN ChatFloorMember row
  *                of this worker at the device's own site), while its group is not deleted; else 404 "Chat not found." (a member of
@@ -108,7 +110,7 @@ export interface ChatBasket {
 
 const BUNDLE = { id: true, code: true, siteId: true, workOrderId: true, workOrderSizeId: true, status: true, quantity: true, part: true, workOrder: { select: { companyId: true } } } as const satisfies Prisma.BundleSelect
 
-/** Is the basket given to this worker (a DispatchAssignment naming it)? Read as the floor (its own site). */
+/** Which baskets were given to this worker, on any day (a DispatchAssignment naming them)? Read as the floor (its own site). */
 export async function givenTo(db: Pick<Reader, 'dispatchAssignment'>, workerId: string, bundleIds: readonly string[]): Promise<Set<string>> {
   if (bundleIds.length === 0) return new Set()
   const rows = await db.dispatchAssignment.findMany({ where: { workerId, bundleIds: { hasSome: [...bundleIds] } }, select: { bundleIds: true } })
@@ -117,17 +119,25 @@ export async function givenTo(db: Pick<Reader, 'dispatchAssignment'>, workerId: 
 }
 
 /**
+ * Is the basket OPEN for the signed-in worker today (S5 N25; dispatch/gives.ts givenToday, the basket read's own rule: a give of today
+ * naming it, or of the whole step it stands at)? A restricted order's basket and its chat open on the day of the give only.
+ */
+export async function openToday(caller: CommandCaller, context: FloorContext, bundle: { readonly id: string; readonly workOrderId: string }): Promise<boolean> {
+  return caller.withClient(async (db: Reader) => {
+    const operationId = (await basketPlacesOf(db, [bundle.id])).get(bundle.id)?.operationId ?? null
+    return givenToday(db, { siteId: context.siteId, workerId: context.actorId, bundleId: bundle.id, workOrderId: bundle.workOrderId, operationId, now: serverClock.now() })
+  })
+}
+
+/**
  * The basket of a chat key, as this device may reach it: its own site, and a restricted order's basket only for the team leader and
- * the people given it; else 404 "Chat not found." (never a word that it exists).
+ * the people given it today; else 404 "Chat not found." (never a word that it exists).
  */
 export async function chatBasketOf(caller: CommandCaller, context: FloorContext, bundleId: string): Promise<ChatBasket> {
   const bundle = await caller.withClient((db) => db.bundle.findUnique({ where: { id: bundleId }, select: BUNDLE }))
   if (!bundle || bundle.siteId !== context.siteId) throw new NotFoundError(CHAT_NOT_FOUND)
   const facts = await systemView(caller).withClient((db: Reader) => orderFactsOf(db, { workOrderId: bundle.workOrderId, workOrderSizeId: bundle.workOrderSizeId, siteId: bundle.siteId }))
-  if (facts.floorRestricted && !isLead(context)) {
-    const given = await caller.withClient((db) => givenTo(db, context.actorId, [bundle.id]))
-    if (!given.has(bundle.id)) throw new NotFoundError(CHAT_NOT_FOUND)
-  }
+  if (facts.floorRestricted && !isLead(context) && !(await openToday(caller, context, bundle))) throw new NotFoundError(CHAT_NOT_FOUND)
   return {
     id: bundle.id,
     code: bundle.code,

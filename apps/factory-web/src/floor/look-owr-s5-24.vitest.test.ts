@@ -290,7 +290,9 @@ describe('step 9 (b) — EVERY refusal of the floor\'s basket screens in the flo
       // owr-a-gh-floor-words-2 (pin moved, the Urdu walk W6): the basket page keeps HOW to say its refusal and says it when drawn.
       ['./basket/page/BasketPage.tsx', "say: (t) => refusalWordsOf(refusal.code, t)"],
       ['./basket/steps/StepsWindow.tsx', 'const said$ = (found: TaskProblem): string => problemWordsOf(found, tb)'],
-      ['./leader/GiveWindow.tsx', 'setSaid(problemWordsOf(answer.problem, tb))'],
+      ['./leader/GiveWindow.tsx', 'setSaid(problemWordsOf(failed, tb))'],
+      // S5 N25: the person window (give, take back, Start for, Done for)
+      ['./leader/person/PersonWindow.tsx', 'setSaid(problemWordsOf(problem, tb))'],
       ['./basket/leader/LeaderRow.tsx', 'const failed = (problem: TaskProblem) => problemWordsOf(problem, tb)'],
       ['./leader/LeaderHome.tsx', 'const wordsOf = (problem: TaskProblem): string => problemWordsOf(problem, tb)'],
       ['./basket/help/view/HelpWindowView.tsx', "problem.code === 'NO_STATION' ? t('window.noStation') : problemWordsOf(problem, tb)"],

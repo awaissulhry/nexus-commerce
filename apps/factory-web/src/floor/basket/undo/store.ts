@@ -1,3 +1,5 @@
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { newIdempotencyKey } from '../../../lib/api/client'
 import type { Department } from '../../../lib/department/model'
 import type { QueueItem } from '../../queue/model'
 import { UNDO_WINDOW_MS } from '../../tasks/scans/model'
@@ -9,19 +11,20 @@ import type { BasketPicture } from '../api'
  * person made, kept on the device for the bar: a move (one basket or many: their groups) or a give. The floor app reads it into every
  * frame and runs the Undo; the server keeps the rule (the own move while nobody moved it since). A screen that shows baskets reads
  * again when `changes` moves (an Undo went through). Nothing here is sent or stored: it lives in this tab, for this person.
- * owr-s5-2 step 2 (design § 5zg: the bar always has Undo; P/fsteps.js undoLast `l.give`): a give nobody held before is taken back by
- * this phone (the server's take-back) inside the Undo time; when that time is over the bar keeps what was done, with no Undo
- * (`expired`, a few seconds before the server's own end, so the button never stands where the server would say "too late").
+ * A Done whose Undo time is over stays on the bar without Undo (`expired`, a few seconds before the server's own end, so the button
+ * never stands where the server would say "too late").
  * owr-s5-10 step 2 (design core.js:575 done() → remember(b); fsteps.js:113 fundoBar; walk 14 "press Undo: it is back"): a worker's
  * Done too — the basket from its step to the next, taken back by the server's own undo of a report, inside the same Undo time.
+ * S5 N25 (owner round 2026-12-17: one Undo for each hand act of the team leader): a give is taken back at any time of the day (the
+ * server's take back has no two minutes any more); a whole order given is ONE entry with ONE Undo; a Done for and a Start for a person
+ * have the two minutes of a scan; a take back's Undo gives the baskets back to the person (./hand.ts).
  */
 
 /**
- * owr-s5-2: how long a give nobody held keeps its Undo on the bar: the floor's one Undo time (the floor's copy of the server's
- * UNDO_WINDOW_MS, factory-domain production/scans/rules), less 5 s for the way there. owr-s5-10: a Done's Undo too (the server
- * takes a report back only inside that same time).
+ * How long a scan keeps its Undo on the bar (a Done, owr-s5-10; a Done for and a Start for a person, S5 N25): the floor's one Undo time
+ * (the floor's copy of the server's UNDO_WINDOW_MS, factory-domain production/scans/rules), less 5 s for the way there.
  */
-export const GIVE_UNDO_MS = UNDO_WINDOW_MS - 5_000
+export const SCAN_UNDO_MS = UNDO_WINDOW_MS - 5_000
 
 /** owb-fl-lm6 row 24 (P/fsteps.js fundoBar `basketPic(b, 40)`): ONE basket's picture at the start of the bar; `at`: when its read came. */
 export interface UndoPicture {
@@ -52,14 +55,45 @@ export type UndoEntry =
     }
   | {
       readonly kind: 'give'
-      readonly code: string
+      /** One basket: its code; a whole order: null (the bar says how many). */
+      readonly code: string | null
       readonly from: string | null
       readonly to: string
-      readonly assignment: { readonly id: string; readonly version: number }
-      /** Who held it before (the give goes back to them); null: nobody — owr-s5-2: this phone takes its give back (take-back). */
+      /** One basket given: the row that holds it now, and the basket. */
+      readonly assignment?: { readonly id: string; readonly version: number }
+      readonly bundleId?: string
+      /** S5 N25: a whole order given: its history group (ONE Undo takes every basket back) and how many baskets went. */
+      readonly group?: { readonly id: string; readonly count: number }
+      /** Who held it before, as the give answered (it goes back to them); null: nobody — it is taken back to nobody. */
       readonly backTo: string | null
+      /** The "Do it anyway" the give was passed with: its Undo touches the same basket and person. */
+      readonly passed?: OverrideInput
       readonly pic?: UndoPicture | null
-      /** owr-s5-2: a give nobody held, whose Undo time is over (the bar says what was done, without Undo). */
+    }
+  | {
+      /** S5 N25: Take back (one basket, or all a person was given): the Undo gives them back to that person. */
+      readonly kind: 'takeBack'
+      readonly code: string | null
+      readonly count: number
+      /** Whom it was taken back from: the name shown, and the worker the give names. */
+      readonly from: string
+      readonly workerId: string
+      /** The baskets the server says it took back; `wholeSteps`: the steps of the whole-step gives among them (given again whole). */
+      readonly bundleIds: readonly string[]
+      readonly wholeSteps?: readonly string[]
+      /** The "Do it anyway" it was passed with (another team's basket or person): the give back asks the same. */
+      readonly passed?: OverrideInput
+      readonly pic?: UndoPicture | null
+    }
+  | {
+      /** S5 N25: Start for a person — their work begun by the team leader; its own undo ends it, inside the Undo time. */
+      readonly kind: 'startFor'
+      /** The START the office wrote; null: it waits on this phone (`kept`: its client id). */
+      readonly scanId: string | null
+      readonly kept?: string
+      readonly code: string
+      readonly to: string
+      readonly pic?: UndoPicture | null
       readonly expired?: boolean
     }
   | {
@@ -76,6 +110,8 @@ export type UndoEntry =
       /** Where it went; null with `toReady`: Ready to ship. */
       readonly to: Department | null
       readonly toReady: boolean
+      /** S5 N25: done FOR this person by the team leader (their name); absent: the person's own Done. */
+      readonly forPerson?: string
       readonly pic?: UndoPicture | null
       /** Its Undo time is over (the bar says what was done, without Undo). */
       readonly expired?: boolean
@@ -83,29 +119,38 @@ export type UndoEntry =
 
 /** owr-s5-10: the Done entry. */
 export type DoneEntry = Extract<UndoEntry, { readonly kind: 'done' }>
+/** S5 N25: the hand acts' entries. */
+export type GiveEntry = Extract<UndoEntry, { readonly kind: 'give' }>
+export type TakeBackEntry = Extract<UndoEntry, { readonly kind: 'takeBack' }>
+export type StartForEntry = Extract<UndoEntry, { readonly kind: 'startFor' }>
+
+/** The acts a scan wrote: their Undo has an end (SCAN_UNDO_MS); the others stay until something changed them. */
+const timed = (entry: UndoEntry): entry is DoneEntry | StartForEntry => entry.kind === 'done' || entry.kind === 'startFor'
 
 export interface UndoState {
-  /** owr-s5-17: `at` — when it was put (ms): the bar's short floating line stands a moment after it (frame/view/FloatLine). */
-  readonly entry: (UndoEntry & { readonly id: number; readonly personId: string; readonly at?: number }) | null
+  /**
+   * owr-s5-17: `at` — when it was put (ms): the bar's short floating line stands a moment after it (frame/view/FloatLine).
+   * S5 N25: `actKey` — the key of its one Undo: pressed again after a lost answer, it is the same Undo (./hand.ts).
+   */
+  readonly entry: (UndoEntry & { readonly id: number; readonly personId: string; readonly at?: number; readonly actKey?: string }) | null
   readonly busy: boolean
   /**
    * What the last Undo said: somebody moved it after you, or it failed; owb-fl-f1c: `kept` the Undo is saved on this phone (it goes
-   * when the network is back); `waiting` the move itself still waits on this phone (Undo works once it has gone). owr-s5-2: `late`
-   * the Undo time of a give is over; `notYours` only the phone that gave it takes it back. owr-s5-10: `doneLate` the Undo time of a
-   * Done is over. null: nothing to say.
+   * when the network is back); `waiting` the move itself still waits on this phone (Undo works once it has gone). owr-s5-10: `doneLate`
+   * the Undo time of a Done is over; S5 N25: `lateFor` the Undo time of a Done for or a Start for is over. null: nothing to say.
    */
   readonly said: UndoSaid | null
   /** Moves each time an Undo went through (screens read again). */
   readonly changes: number
 }
 
-export type UndoSaid = 'moved' | 'failed' | 'kept' | 'waiting' | 'late' | 'notYours' | 'doneLate'
+export type UndoSaid = 'moved' | 'failed' | 'kept' | 'waiting' | 'doneLate' | 'lateFor'
 export type UndoResult = 'undone' | UndoSaid
 
 const EMPTY: UndoState = Object.freeze({ entry: null, busy: false, said: null, changes: 0 })
 
-/** What leaves nothing to undo: the bar goes and says it (owr-s5-2: a give too late, or not this phone's; owr-s5-10: a Done too late). */
-const GONE: readonly UndoResult[] = ['moved', 'kept', 'late', 'notYours', 'doneLate']
+/** What leaves nothing to undo: the bar goes and says it (owr-s5-10: a Done too late). */
+const GONE: readonly UndoResult[] = ['moved', 'kept', 'doneLate', 'lateFor']
 
 export class UndoStore {
   private state: UndoState = EMPTY
@@ -125,19 +170,19 @@ export class UndoStore {
   }
 
   /**
-   * A new change of this person: the bar shows it (the one before is gone). owr-s5-2: a give nobody held keeps its Undo for
-   * GIVE_UNDO_MS, then the bar keeps it without Undo (only while it is still the one shown). owr-s5-10: a Done the same.
+   * A new change of this person: the bar shows it (the one before is gone). owr-s5-10: a Done (S5 N25: a Start for) keeps its Undo for
+   * SCAN_UNDO_MS, then the bar keeps it without Undo (only while it is still the one shown).
    */
   readonly put = (personId: string, entry: UndoEntry): void => {
     const id = this.next++
-    this.set({ ...this.state, entry: { ...entry, id, personId, at: Date.now() }, busy: false, said: null })
-    if ((entry.kind === 'give' && entry.backTo === null) || entry.kind === 'done') setTimeout(() => this.expire(id), GIVE_UNDO_MS)
+    this.set({ ...this.state, entry: { ...entry, id, personId, at: Date.now(), actKey: newIdempotencyKey() }, busy: false, said: null })
+    if (timed(entry)) setTimeout(() => this.expire(id), SCAN_UNDO_MS)
   }
 
-  /** owr-s5-2: the Undo time of the give (owr-s5-10: or the Done) shown is over (another entry since: nothing). */
+  /** The Undo time of the Done (or the Start for) shown is over (another entry since: nothing). */
   private readonly expire = (id: number): void => {
     const shown = this.state.entry
-    if (shown && shown.id === id && (shown.kind === 'give' || shown.kind === 'done')) this.set({ ...this.state, entry: { ...shown, expired: true } })
+    if (shown && shown.id === id && timed(shown)) this.set({ ...this.state, entry: { ...shown, expired: true } })
   }
 
   /** The cross: the bar goes; the change stays. */
@@ -174,16 +219,6 @@ export function undoGroupsOf(entry: Extract<UndoEntry, { readonly kind: 'move' }
     else if (item?.state === 'recorded' && item.result) groupIds.push(item.result.id)
   }
   return { groupIds, waiting }
-}
-
-/**
- * owr-s5-2 step 2 — what the bar says when this phone's take-back of a give did not go (the server's refusals, ./take-back.ts):
- * the Undo time is over (`late`), the give is another phone's (`notYours`), somebody changed it after you (`moved`: the design's own
- * sentence for a give, P/fsteps.js undoLast), anything else `failed`.
- */
-export function takeBackSaid(problem: TaskProblem): UndoSaid {
-  if (problem.kind === 'refused') return problem.code === 'TOO_LATE' ? 'late' : problem.code === 'NOT_YOURS' ? 'notYours' : problem.code === 'CHANGED' ? 'moved' : 'failed'
-  return problem.kind === 'conflict' || problem.kind === 'notFound' ? 'moved' : 'failed'
 }
 
 /** owr-s5-10: what an Undo of a Done takes back — its report, a second Done's move (a kept Done the sync recorded), or nothing yet. */

@@ -206,6 +206,7 @@
         "noRight": "You no longer have the right to see or export this list: nothing was exported.",
         "tooMany": "This view has more than 50,000 rows: narrow it with a filter and export it again.",
         "tooLarge": "The file would be larger than 25 MB: narrow the view or show fewer columns, and export it again.",
+        "searchTooWide": "This search finds too many orders or people for one file: type more of the number or the name, and export it again.",
         "stopped": "The export stopped before the end: export the list again.",
         "other": "The export could not be written: export the list again.",
         "selected": "None of the selected rows is in this view any more: export the view instead."

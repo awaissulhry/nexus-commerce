@@ -210,6 +210,8 @@ export const OFFICE: readonly TreeArea[] = [
           { id: 'production.workorders', title: 'Work orders', titleIt: 'Ordini di produzione', wave: 'W1', href: '/production/work-orders' },
           // W2b: B-W2b-56 Dispatch (SCR-138).
           { id: 'production.dispatch', title: 'Dispatch', titleIt: 'Assegnazione lavoro', wave: 'W2b', href: '/production/dispatch' },
+          // S5 N26 (owner round 2026-12-17, plan § 2): Who had what.
+          { id: 'production.history', title: 'Who had what', titleIt: 'Chi aveva cosa', wave: 'owr', href: '/production/history' },
         ],
       },
       // W2a: B-W2a-60 Cutting (SCR-238) and Scrap & rework (SCR-140).

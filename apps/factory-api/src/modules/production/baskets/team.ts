@@ -21,7 +21,7 @@ import { departmentLooks, designNotesOf, designWordsOf, hereOfDevice } from './s
 import { openWorkOfWorkers } from '../terminal/timing'
 // S5 N25 + N27: today's gives on the rows, the people and the tiles.
 import { givenRowsOf, personDay } from '@nexus/factory-domain/production/dispatch/hand'
-import { givesToday } from '../dispatch/gives'
+import { givenSince, givesToday, type GivenSince } from '../dispatch/gives'
 // owb-fl-lm4 (S5 LM round): the leader's own "People missing today" and the team's open ask to the office.
 import { missingShown } from '@nexus/factory-domain/production/baskets/team-day'
 import { missingTodayOf, openTeamAskOf } from './team-day-read'
@@ -49,7 +49,7 @@ import { voicesOf } from './handover-voice-read'
  *               note (the worker's home's rule, ./home.ts) — the leader's home reads only this read, so she never saw it
  *   people      "Who has what": the team's people and the basket they hold now (the open stretch at its step) — a name only
  *               where the site names workers (scanSubject WORKER); a site that records stations names nobody and holds none
- *               S5 N25 (G7): + the codes they work on and were given today, and whether they signed in today (never a count)
+ *               S5 N25 (G7): + the codes they work on and were given today, whether and when they signed in today (never a count)
  *   givenTo     S5 N25 (G1): each row says who it was given to today (a DispatchAssignment of today naming it, or of the whole step it
  *               stands at: dispatch/gives.ts) until they or someone works it to the next step
  *   missing     how many of the team are not signed in on any device now (a number, never who); owb-fl-lm4: the leader's own
@@ -130,7 +130,11 @@ export async function teamHome(caller: CommandCaller) {
       (await db.floorSession.findMany({ where: { siteId: context.siteId, workerId: { in: workers.map((worker) => worker.id) }, endedAt: null, endsAt: { gt: now }, idleExpiresAt: { gt: now } }, select: { workerId: true } })).map((row) => row.workerId),
     )
     // S5 N25 (G7): signed in on a device today (still or not), only where the site names workers.
-    const cameToday = subject === 'WORKER' ? new Set((await db.floorSession.findMany({ where: { siteId: context.siteId, workerId: { in: workers.map((worker) => worker.id) }, OR: [{ startedAt: { gte: dayStart } }, { endedAt: null, endsAt: { gt: now } }] }, select: { workerId: true } })).map((row) => row.workerId)) : null
+    const sessionsToday = subject === 'WORKER' ? await db.floorSession.findMany({ where: { siteId: context.siteId, workerId: { in: workers.map((worker) => worker.id) }, OR: [{ startedAt: { gte: dayStart } }, { endedAt: null, endsAt: { gt: now } }] }, orderBy: [{ startedAt: 'asc' }, { id: 'asc' }], select: { workerId: true, startedAt: true } }) : null
+    const cameToday = sessionsToday ? new Set(sessionsToday.map((row) => row.workerId)) : null
+    // The first sign-in of today ("signed in 07:58"); a session of before today names no time.
+    const firstIn = new Map<string, Date>()
+    for (const row of sessionsToday ?? []) if (row.startedAt.getTime() >= dayStart.getTime() && !firstIn.has(row.workerId)) firstIn.set(row.workerId, row.startedAt)
     const counted = workers.filter((worker) => !signedIn.has(worker.id)).length
     // owb-fl-lm4: the leader's number for today, once set, in place of the counted one; the team's open ask.
     const shown = missingShown((await missingTodayOf(db, [team.id], today)).get(team.id), counted)
@@ -149,8 +153,10 @@ export async function teamHome(caller: CommandCaller) {
     const pictures = await orderPictures(caller, db, facts.flatMap((fact) => (fact.salesOrderId ? [{ salesOrderId: fact.salesOrderId, siteId: fact.siteId }] : [])), 'floor')
     // S5 N25 (G1): who each basket was given to today.
     const givenTo = givenRowsOf(await givesToday(db, context.siteId, today), facts.map((fact) => ({ bundleId: fact.bundleId, workOrderId: fact.workOrderId, operationId: fact.ready ? null : fact.operationId })))
+    // S5 N25: since when, and who gave it (the history; a name only where the site names workers).
+    const since = subject === 'WORKER' ? await givenSince(db, { siteId: context.siteId, dayStart, given: givenTo }) : new Map<string, GivenSince>()
     // owb-fl-lm8: who holds each basket (a name only where the site names workers) and each order's group head.
-    const names = subject === 'WORKER' ? await workerNames(db, [...workers.map((worker) => worker.id), ...facts.map((fact) => fact.workerId), ...[...givenTo.values()].map((row) => row.workerId)]) : new Map<string, string>()
+    const names = subject === 'WORKER' ? await workerNames(db, [...workers.map((worker) => worker.id), ...facts.map((fact) => fact.workerId), ...[...givenTo.values()].map((row) => row.workerId), ...[...since.values()].map((row) => row.byWorkerId)]) : new Map<string, string>()
     const workerOf = (fact: (typeof facts)[number]) => {
       const name = fact.workerId && fact.state !== 'WAITING' ? (names.get(fact.workerId) ?? null) : null
       return name ? { name, mine: fact.workerId === context.actorId } : null
@@ -158,7 +164,8 @@ export async function teamHome(caller: CommandCaller) {
     const givenNameOf = (bundleId: string) => {
       const row = givenTo.get(bundleId)
       const name = row?.workerId ? (names.get(row.workerId) ?? null) : null
-      return row && name ? { name, mine: row.workerId === context.actorId, assignmentId: row.id, version: row.version, wholeStep: row.bundleIds.length === 0 } : null
+      const when = since.get(bundleId)
+      return row && name ? { name, mine: row.workerId === context.actorId, assignmentId: row.id, version: row.version, wholeStep: row.bundleIds.length === 0, at: when ? toUtcIso(when.at) : null, by: when?.byWorkerId ? (names.get(when.byWorkerId) ?? null) : null } : null
     }
     const heads = await orderHeadsOf(db, facts.flatMap((fact) => (fact.salesOrderId ? [fact.salesOrderId] : [])))
     const byOrder = new Map<string | null, typeof facts>()
@@ -263,6 +270,7 @@ export async function teamHome(caller: CommandCaller) {
         working: own ? [...own.working] : [],
         given: own ? [...own.given] : [],
         signedIn: own ? own.signedIn : null,
+        signedInAt: firstIn.has(worker.id) ? toUtcIso(firstIn.get(worker.id)!) : null,
       }
     })
 

@@ -407,6 +407,31 @@ describe('the gate ON at A1', () => {
     }
   })
 
+  it('S5 N25: a restricted basket\'s chat opens on the day of the give only, in the list too; a basket that is not restricted stays listed after its day', async () => {
+    const order = await orderOfBundle(A.bundle1)
+    const given = newId()
+    const keys = async () => (await ok('worker', 'GET', '/floor/chat')).chats.map((one: Json) => one.key)
+    const restrict = (on: boolean) => replica(`UPDATE "SalesOrder" SET "floorRestricted" = $2, "floorRestrictedAt" = CASE WHEN $2 THEN now() END WHERE id = $1`, [order, on])
+    const onDay = (day: string) => replica(`UPDATE "DispatchAssignment" SET "workDate" = ${day} WHERE id = $1`, [given])
+    await post('lead', A.bundle1, { text: 'Made-up: a line of a restricted basket' })
+    await replica(`INSERT INTO "DispatchAssignment" (id, "tenantId", "siteId", "workDate", "workOrderId", "bundleIds", "workerId", "updatedAt") VALUES ($1, $2, $3, current_date - 1, $4, ARRAY[$5]::uuid[], $6, now())`, [given, A.tenant, A.siteA1, A.wo1, A.bundle1, A.operator])
+    try {
+      // Given yesterday, not restricted: listed and open, as before.
+      expect(await keys()).toContain(A.bundle1)
+      await restrict(true)
+      expect((await no('worker', 'GET', `/floor/chat/${A.bundle1}/messages`, undefined, 404)).message).toBe('Chat not found.')
+      await no('worker', 'POST', `/floor/chat/${A.bundle1}/messages`, { clientEventId: clientId(), text: 'Made-up' }, 404)
+      expect(await keys()).not.toContain(A.bundle1)
+      await ok('lead', 'GET', `/floor/chat/${A.bundle1}/messages`)
+      await onDay('current_date')
+      await ok('worker', 'GET', `/floor/chat/${A.bundle1}/messages`)
+      expect(await keys()).toContain(A.bundle1)
+    } finally {
+      await restrict(false)
+      await replica('DELETE FROM "DispatchAssignment" WHERE id = $1', [given])
+    }
+  })
+
   it('another site\'s basket is an unknown chat (404), its own gate open or not; an unknown key too', async () => {
     const offB1 = await switchOnFloorChat((sql, values) => h.db.admin.query(sql, values as unknown[]), { tenantId: A.tenant, companyId: A.companyB, siteId: A.siteB1, byId: A.actor })
     try {

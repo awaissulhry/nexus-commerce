@@ -76,17 +76,17 @@ describe('N27 — the leader\'s Baskets part follows the department picked', () 
 
   it('the wall: a pick never adds a row (every department\'s rows are rows of the team read)', () => {
     for (const look of [STITCHING, PATCH, QUALITY, PACKING]) {
-      for (const filter of [null, 'working', 'waiting', 'late', 'problem'] as const) {
+      for (const filter of [null, 'working', 'given', 'waiting', 'late', 'problem'] as const) {
         for (const row of groupsOf(TEAM, filter, look.id).flatMap((group) => group.rows)) expect(ALL_ROWS).toContain(row.bundleId)
       }
     }
   })
 
-  it('the four numbers and the count follow: All = the server\'s; a department = the same rules over its rows', () => {
+  it('the five numbers and the count follow: All = the server\'s; a department = the same rules over its rows', () => {
     expect(numbersOf(TEAM, null)).toEqual(teamNumbersOf(TEAM))
-    expect(numbersOf(TEAM, STITCHING.id)).toEqual({ working: 1, waiting: 3, late: 0, problem: 1 })
-    expect(numbersOf(TEAM, PATCH.id)).toEqual({ working: 1, waiting: 1, late: 0, problem: 0 })
-    expect(numbersOf(TEAM, QUALITY.id)).toEqual({ working: 0, waiting: 0, late: 0, problem: 0 })
+    expect(numbersOf(TEAM, STITCHING.id)).toEqual({ working: 1, given: 0, waiting: 3, late: 0, problem: 1 })
+    expect(numbersOf(TEAM, PATCH.id)).toEqual({ working: 1, given: 0, waiting: 1, late: 0, problem: 0 })
+    expect(numbersOf(TEAM, QUALITY.id)).toEqual({ working: 0, given: 0, waiting: 0, late: 0, problem: 0 })
     expect(basketsOf(TEAM, null)).toBe(teamBasketsOf(TEAM))
     expect(basketsOf(TEAM, STITCHING.id)).toBe(4)
     expect(basketsOf(TEAM, QUALITY.id)).toBe(0)
@@ -209,7 +209,7 @@ describe('N27 — the phone head keeps All departments until a department is pic
 describe('N27 — the pages read the pick', () => {
   it('the leader\'s home reads again after a pick and filters by the head\'s department (All: none)', () => {
     const home = src('./LeaderHome.tsx')
-    expect(home).toContain('}, [read, person, online, undone, head.picks])')
+    expect(home).toContain('}, [read, person, online, undone, head.picks, queueSnapshot.lastSentAt])')
     expect(home).toContain('const department = head.allDepartments || !head.look ? null : head.look.id')
     expect(home).toContain('groupsOf(team, filter, department)')
     expect(home).toContain('numbers: team ? numbersOf(team, department) : null,')

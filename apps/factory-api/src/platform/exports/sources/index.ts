@@ -84,6 +84,8 @@ import { auditSearchExport } from '../../audit/search/export-source'
 import { securityEventsExport } from '../../audit/security-events/export-source'
 // B-TH-070: Products › Development › Projects.
 import { projectsExport } from '../../../modules/product/projects/export-source'
+// S5 N26: Production › Who had what (the page's own read and walls: modules/production/history).
+import { historyExport } from '../../../modules/production/history/export-source'
 
 /**
  * Every list with an export (B-W2a-23; PLT-179), one file per list beside this one. A step that gives its list an export
@@ -180,4 +182,6 @@ export const EXPORT_SOURCES: readonly AnyExportSource[] = Object.freeze([
   securityEventsExport,
   // B-TH-070: Products › Development › Projects.
   projectsExport,
+  // S5 N26: Production › Who had what.
+  historyExport,
 ])

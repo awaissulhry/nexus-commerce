@@ -1,4 +1,6 @@
 import { SKILL_HOLD_CODE } from '@nexus/factory-domain/people/skills/qualification'
+import { BASKET_OTHER_TEAM, PERSON_OTHER_TEAM } from '@nexus/factory-domain/production/dispatch/hand'
+import { TAKE_OVER_RUNNING } from '@nexus/factory-domain/production/terminal/rules'
 import { HANDOVER_LIMITS, HANDOVER_TOPICS, type HandoverTopic } from '@nexus/factory-domain/production/dispatch/handover'
 import { OVERRIDABLE_REFUSALS, OVERRIDE_REASONS } from '@nexus/factory-domain/production/guards/rules'
 import type { FloorTone } from '@nexus/ui/floor'
@@ -209,14 +211,20 @@ export function stationStates(board: Pick<LineBoard, 'stations'>, line: Pick<Flo
  */
 export const reassignHeld = (operator: Pick<Operator, 'decision' | 'words' | 'overridable'>): string | null => (operator.decision === 'HOLD' && !operator.overridable ? (operator.words ?? '') : null)
 
-/** owr-s5-ov-c4-web (C45): a reassign the API holds for a missing skill alone (every warning NOT_QUALIFIED); null: no sheet, as before. */
+/** S5 N25 (G8): the own-team warnings of an entry for a person and of a give (floor-lineview `anyway.<CODE>`). */
+export const TEAM_WARNINGS: readonly string[] = [BASKET_OTHER_TEAM, PERSON_OTHER_TEAM]
+
+/**
+ * owr-s5-ov-c4-web (C45): a reassign the API holds for a missing skill alone (NOT_QUALIFIED); S5 N25: or because the bundle or the person
+ * is another team's, or someone works on it now (their time is closed and kept). null: no sheet, as before.
+ */
 export function reassignAnywayOf(problem: TaskProblem): readonly OverrideWarning[] | null {
   const warnings = problem.kind === 'refused' || problem.kind === 'conflict' ? problem.warnings : undefined
-  return warnings && warnings.length > 0 && warnings.every((warning) => warning.code === SKILL_HOLD_CODE) ? warnings : null
+  return warnings && warnings.length > 0 && warnings.every((warning) => warning.code === SKILL_HOLD_CODE || warning.code === TAKE_OVER_RUNNING || TEAM_WARNINGS.includes(warning.code)) ? warnings : null
 }
 
-/** owr-s5-ov-c4-web (C45): the sheet's lines in the Line view's own words (`refusal.NOT_QUALIFIED.message`), never the API's English. */
-export const reassignWarningWords = (warnings: readonly OverrideWarning[], say: (key: string) => string): OverrideWarning[] => warnings.map((warning) => ({ code: warning.code, words: say(`refusal.${warning.code}.message`) }))
+/** owr-s5-ov-c4-web (C45): the sheet's lines in the Line view's own words (`refusal.NOT_QUALIFIED.message`; S5 N25: `anyway.<CODE>`), never the API's English. */
+export const reassignWarningWords = (warnings: readonly OverrideWarning[], say: (key: string) => string): OverrideWarning[] => warnings.map((warning) => ({ code: warning.code, words: say(warning.code === SKILL_HOLD_CODE ? `refusal.${warning.code}.message` : `anyway.${warning.code}`) }))
 export const reassignNeedsReason = (operator: Pick<Operator, 'decision'>): boolean => operator.decision === 'WARN'
 
 // ---- the handover note --------------------------------------------------------------------------------------------------------
