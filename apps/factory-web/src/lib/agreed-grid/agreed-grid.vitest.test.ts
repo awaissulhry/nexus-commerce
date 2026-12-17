@@ -154,6 +154,8 @@ describe('owr-s4-3 3.1 — what a person types', () => {
     expect(priceTyped('999999')).toEqual({ kind: 'value', value: '999999.00' })
     expect(priceTyped('')).toEqual({ kind: 'empty' })
     for (const text of ['abc', '0', '-5', '1000000', '5/0']) expect(priceTyped(text), text).toEqual({ kind: 'bad' })
+    expect(priceTyped('1.200')).toEqual({ kind: 'unclear', whole: '1200', decimal: '1.200' })
+    expect(wishTyped('1.234,50')).toEqual({ kind: 'value', value: '1234.50' })
     expect(wishTyped('')).toEqual({ kind: 'empty' })
     expect(wishTyped('38')).toEqual({ kind: 'value', value: '38.00' })
     expect(en('refused.price')).toBe('Type a number, or a sum like =500+20.')

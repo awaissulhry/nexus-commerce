@@ -2,30 +2,36 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../../lib/api/errors'
 import { returnableRead } from '../design-data'
 import { designScreen as listScreen } from '../fixtures'
-import { EMPTY_START, startDirty, startProblems } from '../model'
 import { repairSchema, repairsSchema } from './api'
 import { repairsRead } from './cases'
 import { designScreen } from './fixtures'
-import { answerHeldKey, declineProblem, EMPTY_REPAIR_DRAFT, moneyText, OTHER_GARMENT, photosHeldKey, repairBodyOf, repairHref, repairItems, repairRefusalKey, repairStartProblems, repairTabOf } from './model'
+import { answerHeldKey, askHeld, declineProblem, EMPTY_REPAIR_DRAFT, moneyText, OTHER_GARMENT, photosHeldKey, repairBodyOf, repairDirty, repairHref, repairItems, repairRefusalKey, repairStartProblems, repairTabOf } from './model'
 
 /**
- * The customer's repairs in the portal (B-W2b-342; SCR-358 and SCR-187's repair cases): the start's repair part, the record's
+ * The customer's repairs in the portal (B-W2b-342; SCR-358 and SCR-187's repair cases): what "Ask for a repair" asks, the record's
  * address and tabs, the held actions by code, the money only when the API sent it, the refusals in our words, the design
  * cases as the API would answer them.
  */
 
 const read = returnableRead()
 
-describe('a repair request in "Start a return or claim" (RR1:02)', () => {
+describe('"Ask for a repair or alteration" (RR1:02; s4 N28)', () => {
   it('checks the garment, a repair’s words, an alteration’s work and another garment’s serial', () => {
     expect(repairStartProblems(EMPTY_REPAIR_DRAFT, read)).toEqual({ repairItem: 'returns-repair:check.item', problem: 'returns-repair:check.problem' })
     expect(repairStartProblems({ ...EMPTY_REPAIR_DRAFT, repairKind: 'ALTERATION', repairItem: OTHER_GARMENT }, read)).toEqual({ repairSerial: 'returns-repair:check.serial', workWanted: 'returns-repair:check.workWanted' })
     expect(repairStartProblems({ ...EMPTY_REPAIR_DRAFT, repairItem: 'line-1|52', problem: 'Torn seam' }, read)).toEqual({})
-    // The start's own checks take the repair's (a return's and a complaint's do not).
-    expect(startProblems({ ...EMPTY_START, type: 'REPAIR' }, read)).toEqual({ repairItem: 'returns-repair:check.item', problem: 'returns-repair:check.problem' })
-    expect(startProblems({ ...EMPTY_START, type: 'COMPLAINT', description: 'x' }, read)).toEqual({})
-    expect(startDirty({ ...EMPTY_START, type: 'REPAIR', workWanted: 'Add 2 cm' })).toBe(true)
-    expect(startDirty({ ...EMPTY_START, type: 'REPAIR' })).toBe(false)
+    expect(repairDirty({ ...EMPTY_REPAIR_DRAFT, workWanted: 'Add 2 cm' })).toBe(true)
+    expect(repairDirty(EMPTY_REPAIR_DRAFT)).toBe(false)
+  })
+
+  it('Send waits: a preview, may not ask, offline; what we delivered not read; sending', () => {
+    const who = { preview: false, mayRequest: true, offline: false }
+    expect(askHeld({ state: 'ready', busy: false }, who)).toBeNull()
+    expect(askHeld({ state: 'ready', busy: false }, { ...who, preview: true })).toBe('held.preview')
+    expect(askHeld({ state: 'ready', busy: false }, { ...who, offline: true })).toBe('held.offline')
+    expect(askHeld({ state: 'loading', busy: false }, who)).toBe('held.reading')
+    expect(askHeld({ state: 'error', busy: false }, who)).toBe('start.readFailed')
+    expect(askHeld({ state: 'ready', busy: true }, who)).toBe('held.busy')
   })
 
   it('sends the API’s body: one garment of an order line (each once), or another by its serial', () => {
@@ -68,6 +74,6 @@ describe('the repair’s page (SCR-358)', () => {
     const ids = designScreen.cases.map((entry) => entry.id)
     for (const state of ['waiting', 'estimate', 'estimate-no-prices', 'accept', 'decline', 'accepted', 'declined', 'request', 'photos', 'preview', 'offline', 'loading', 'error', 'missing', 'no-access']) expect(ids).toContain(state)
     const listIds = listScreen.cases.map((entry) => entry.id)
-    for (const state of ['w2b-342-repairs', 'w2b-342-repairs-failed', 'w2b-342-start-type', 'w2b-342-start-repair', 'w2b-342-start-review', 'w2b-342-start-sent']) expect(listIds).toContain(state)
+    for (const state of ['w2b-342-repairs', 'w2b-342-repairs-failed', 'repair-ask', 'repair-ask-alteration', 'repair-ask-problems', 'repair-ask-refused', 'repair-ask-discard', 'repair-ask-sent']) expect(listIds).toContain(state)
   })
 })

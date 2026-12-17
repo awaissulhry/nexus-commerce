@@ -150,8 +150,8 @@ describe('the office’s returns grid (s4 N28-N30)', () => {
       expect(rowIn(live, grid.freeReturnId, grid.freeLineIds.noticeOnly)).toBeUndefined()
       expect(caseIn(live, grid.freeReturnId)!.rowsTakenOut).toBe(1)
       const all = await readGrid('owner', 'tab=ALL&removed=1')
-      expect(rowIn(all, grid.freeReturnId, grid.freeLineIds.noticeOnly)!.removed).toMatchObject({ byId: takenBy, reason: 'Seed: asked twice.' })
-      expect(rowIn(all, grid.freeReturnId, grid.freeLineIds.repair)!.removed).toBeNull()
+      expect(rowIn(all, grid.freeReturnId, grid.freeLineIds.noticeOnly)!.removed).toMatchObject({ byId: takenBy, byOffice: false, reason: 'Seed: asked twice.' })
+      expect(rowIn(all, grid.freeReturnId, grid.freeLineIds.repair)).toMatchObject({ removed: null, stays: null })
     } finally {
       await force(`UPDATE "ReturnLine" SET "removedAt" = NULL, "removedById" = NULL, "removeReason" = NULL WHERE id = $1`, [grid.freeLineIds.noticeOnly])
     }

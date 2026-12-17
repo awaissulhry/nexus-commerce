@@ -48,6 +48,15 @@ export function readNumber(text: string): NumberRead {
   return number(`${whole}.${after}`)
 }
 
+/** What a number that can be read two ways says: the key of the lines grid's catalogue and its values ("Write 1200 or 1.20"). */
+export const unclearSay = (read: { readonly whole: string; readonly decimal: string }, whole = false): { readonly key: string; readonly params: Readonly<Record<string, string>> } => ({ key: whole ? 'unclear.whole' : 'unclear.number', params: { whole: read.whole, decimal: plainNumber(read.decimal, 2) } })
+
+/** Its words, for a screen that reads a number the same way outside the grid (`t`: the lines grid's catalogue). */
+export const unclearIn = (t: (key: string, params?: Record<string, string | number>) => string, read: { readonly whole: string; readonly decimal: string }, whole = false): string => {
+  const { key, params } = unclearSay(read, whole)
+  return t(key, { ...params })
+}
+
 /**
  * A typed or pasted number as the cell's write: the number; cleared (nothing typed); no number (NaN: the host says what it wants); or not
  * clear — refused by the grid in its cell, with the ways to write it ("Write 1200 or 1.20"). `whole`: the column takes whole numbers only.
@@ -57,7 +66,7 @@ export function numberInput(text: string, whole = false): CellInput {
   if (read.kind === 'empty') return { kind: 'number', value: null }
   if (read.kind === 'none') return { kind: 'number', value: Number.NaN, text: text.trim() }
   if (read.kind === 'number') return { kind: 'number', value: read.value }
-  return { kind: 'unclear', text: text.trim(), say: { key: whole ? 'unclear.whole' : 'unclear.number', params: { whole: read.whole, decimal: plainNumber(read.decimal, 2) } } }
+  return { kind: 'unclear', text: text.trim(), say: unclearSay(read, whole) }
 }
 
 /**

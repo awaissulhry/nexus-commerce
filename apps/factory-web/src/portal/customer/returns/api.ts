@@ -1,23 +1,21 @@
 import { z } from 'zod'
-import { CASE_CHIPS, CASE_TYPES, MILESTONE_STEPS, OUTCOMES_WANTED, RECORDED_OUTCOMES_WANTED } from '@nexus/factory-domain/sales/portal-returns/rules'
+import { CASE_TYPES, MILESTONE_STEPS, OUTCOMES_WANTED, RECORDED_OUTCOMES_WANTED } from '@nexus/factory-domain/sales/portal-returns/rules'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 
 /**
  * Every call of the customer's Returns & claims (B-W2b-197, SCR-187; design portal.customer.returns), each answer checked
- * against the API's contracts (apps/factory-api modules/sales/portal-returns, B-W2b-192; the wave-23 columns of F13b): the
- * cases, the Quality role's complaints, one return or complaint (Request, Status, the investigation), the cancel, the
- * photos (announced, PUT to the store, confirmed), a case's files (one logged open each), the return instructions PDF,
- * the credit note's PDF through the customer documents (B-W2b-178), what may come back and the two asks. No money is
- * shown on this page: the returnable price the API sends with the price grain is not read. Every write carries an
- * Idempotency-Key. The web reads only what it uses: a field the API adds never breaks the page.
+ * against the API's contracts (apps/factory-api modules/sales/portal-returns, B-W2b-192; the wave-23 columns of F13b): a
+ * case as the sheet reads it (lib/returns-grid, s4 N28), the Quality role's complaints, one return or complaint (Request,
+ * Status, the investigation), the cancel, the photos (announced, PUT to the store, confirmed), a case's files (one logged
+ * open each), the return instructions PDF, the credit note's PDF through the customer documents (B-W2b-178), what may come
+ * back and the two asks. The only money of the page is the sheet's own: the returnable price the API sends with the price
+ * grain is not read. Every write carries an Idempotency-Key. The web reads only what it uses: a field the API adds never
+ * breaks the page.
  */
 
-export { CASE_CHIPS, CASE_TYPES, MILESTONE_STEPS, OUTCOMES_WANTED }
-export type CaseChip = (typeof CASE_CHIPS)[number]
+export { MILESTONE_STEPS, OUTCOMES_WANTED }
 export type CaseType = (typeof CASE_TYPES)[number]
 export type OutcomeWanted = (typeof OUTCOMES_WANTED)[number]
-export type MilestoneStepCode = (typeof MILESTONE_STEPS)[number]
-export const isCaseChip = (value: unknown): value is CaseChip => typeof value === 'string' && (CASE_CHIPS as readonly string[]).includes(value)
 
 const words = z.object({ it: z.string(), en: z.string() })
 export type Words = z.infer<typeof words>
@@ -48,19 +46,6 @@ export const caseItemSchema = z.object({
   chips: z.array(z.string()),
 })
 export type CaseItem = z.infer<typeof caseItemSchema>
-
-export const casesSchema = z.object({
-  chip: z.enum(CASE_CHIPS),
-  chips: z.array(z.object({ chip: z.enum(CASE_CHIPS), count: z.number() })),
-  items: z.array(caseItemSchema),
-  mayRequest: z.boolean(),
-  readsComplaints: z.boolean(),
-  asOf: z.string(),
-})
-export type CasesRead = z.infer<typeof casesSchema>
-
-export const fetchCases = (api: ApiClient, query: { chip?: CaseChip | null; q?: string | null }, signal?: AbortSignal): Promise<CasesRead> =>
-  api.get('/portal/returns', { query: { chip: query.chip ?? undefined, q: query.q?.trim() ? query.q.trim() : undefined }, schema: casesSchema, signal })
 
 export const complaintRowSchema = z.object({
   id: z.string(),
@@ -241,7 +226,6 @@ export const returnableSchema = z.object({
   mayUpload: z.boolean(),
 })
 export type ReturnableRead = z.infer<typeof returnableSchema>
-export type ReturnReason = ReturnableRead['reasons'][number]
 
 export const fetchReturnable = (api: ApiClient, salesOrderId: string | null, signal?: AbortSignal): Promise<ReturnableRead> =>
   api.get('/portal/returns/returnable', { query: { salesOrderId: salesOrderId ?? undefined }, schema: returnableSchema, signal })

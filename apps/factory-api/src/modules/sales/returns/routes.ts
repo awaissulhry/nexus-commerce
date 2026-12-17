@@ -31,6 +31,7 @@ import { decideReturn, previewDecisions } from './decide'
 import { findAtDock, getDock, gradeReturn, receiveReturn } from './dock'
 import { listReturns, returnCounts } from './list'
 import { manifest } from './manifest'
+import { returnPhotoList } from './photo-list'
 import { announceLinePhoto, announceReceiptPhoto, completeLinePhoto, completeReceiptPhoto } from './photos'
 import { getPolicy, savePolicy } from './policy'
 import { makeReplacementOrder } from './replacement'
@@ -41,7 +42,7 @@ import { linkLineContract, putBackLineContract } from './contract'
 import { linkLine } from './link'
 import { putBackLine } from './rma'
 // s4 (C2): the grid, a row's factory amount, a row's photo order
-import { acceptBrandAmountContract, factoryAmountContract, gridContract, linePhotoOrderContract, picturesContract, takeBackFactoryContract } from './contract'
+import { acceptBrandAmountContract, factoryAmountContract, gridContract, linePhotoOrderContract, photoListContract, picturesContract, takeBackFactoryContract } from './contract'
 import { acceptBrandAmount, setFactoryAmount, takeBackFactoryAccept } from './amounts'
 import { orderLinePhotos, returnPictures, returnsGrid } from './grid'
 
@@ -100,5 +101,6 @@ export default defineRoutes('sales.returns', manifest, async (app) => {
   app.put('/sales/returns/:returnId/lines/:lineId/amount', { schema: factoryAmountContract }, async (request) => setFactoryAmount(request, request.params.returnId, request.params.lineId, request.body, idempotencyKeyFrom(request)))
   app.post('/sales/returns/:returnId/lines/:lineId/amount/accept', { schema: acceptBrandAmountContract }, async (request) => acceptBrandAmount(request, request.params.returnId, request.params.lineId, request.body, idempotencyKeyFrom(request)))
   app.post('/sales/returns/:returnId/lines/:lineId/amount/take-back', { schema: takeBackFactoryContract }, async (request) => takeBackFactoryAccept(request, request.params.returnId, request.params.lineId, request.body, idempotencyKeyFrom(request)))
+  app.get('/sales/returns/:returnId/photos', { schema: photoListContract }, async (request) => returnPhotoList(request, request.params.returnId, request.query))
   app.put('/sales/returns/:returnId/lines/:lineId/photos/order', { schema: linePhotoOrderContract }, async (request) => orderLinePhotos(request, request.params.returnId, request.params.lineId, request.body, idempotencyKeyFrom(request)))
 })

@@ -5,7 +5,7 @@ import { FINISH_LIMITS, FINISH_REASONS, REMAKE_CHANNELS, REMAKE_LIMITS } from '@
 import { GOODS_OUTCOMES, RETURN_DISPOSITIONS, RETURN_LIMITS, RETURN_STATUSES } from '@nexus/factory-domain/sales/returns/rules'
 import { fileView } from '../../../platform/files/contract'
 import { sourceRequest } from '../../shipping/ddt/contract'
-import { requestReturnContract, submitClaimContract } from '../portal-returns/contract'
+import { submitClaimContract } from '../portal-returns/contract'
 import { dockView } from '../returns/contract'
 
 /**
@@ -120,8 +120,6 @@ const remakeLine = input({
   serial: z.string().trim().max(CASE_LIMITS.serial).nullish(),
 })
 const remakeBody = { lines: z.array(remakeLine).min(1).max(1), fit, customerRef: z.string().trim().max(CASE_LIMITS.customerRef).nullish() }
-
-export const portalRemakeContract = defineContract({ body: input(remakeBody), response: { 201: requestReturnContract.response[201] } })
 
 export const linkRemakeContract = defineContract({
   querystring: input({ language: z.enum(['it', 'en']).optional() }),

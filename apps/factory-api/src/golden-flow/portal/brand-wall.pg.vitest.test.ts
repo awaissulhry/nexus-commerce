@@ -748,7 +748,7 @@ describe('B-TH-002 the brand wall: two brands in one factory, every partner and 
     const report = (await ok(P.inspector, 'POST', '/sales/safety-reports', { companyId: companyA(), source: 'MAIL', partyId: P1(), serial: 'SEED-SN-0002', whatHappened: 'Made-up: the collar zip of AX-100 came loose.', wornAsIntended: true, injured: false, reporter: { name: 'Made-up Rider', email: 'rider.wall@example.com' } }, 201)).report
     expect(JSON.stringify(await ok(P.inspector, 'GET', '/sales/safety-reports'))).toContain(report.number)
     const number: Marker[] = [{ label: 'safety report', text: report.number }, { label: 'safety report', text: report.id }]
-    for (const url of [`/portal/search?q=${encodeURIComponent(report.number)}`, '/portal/notifications', '/portal/tasks', '/portal/returns', '/portal/complaints', '/portal/safety-reports/status']) {
+    for (const url of [`/portal/search?q=${encodeURIComponent(report.number)}`, '/portal/notifications', '/portal/tasks', '/portal/returns/grid?tab=ALL', '/portal/complaints', '/portal/safety-reports/status']) {
       const body = await asBrand(beta, seen, 'GET', url, undefined, null)
       expect(findMarkers(withoutEcho(url, body), number), url).toEqual([])
     }

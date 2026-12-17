@@ -1,7 +1,10 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { DraftGridDoor } from './DraftLinesGrid'
+import type { LinesGridDoor } from '../view/LinesGrid'
+
+/** What it needs of the grid: every host's door has it. */
+type SettlesLines = Pick<LinesGridDoor, 'settle' | 'busy'>
 
 /** What the person is about to do with cells that are not saved. */
 export type LeavingAct = 'send' | 'confirm' | 'close' | 'leave'
@@ -20,15 +23,15 @@ export interface NotSavedAsk {
  * Closing the tab or the browser asks in the browser's own words.
  */
 export function useSettledLines(): {
-  /** For `DraftGridHost.onDoor` (stable). */
-  readonly onDoor: (door: DraftGridDoor | null) => void
+  /** For `DraftGridHost.onDoor` or `LinesGridProps.onDoor` (stable). */
+  readonly onDoor: (door: SettlesLines | null) => void
   readonly settled: (act: LeavingAct) => Promise<boolean>
   /** A cell is being typed, on its way, or not saved. */
   readonly busy: () => boolean
   readonly ask: NotSavedAsk | null
 } {
-  const door = useRef<DraftGridDoor | null>(null)
-  const onDoor = useCallback((next: DraftGridDoor | null) => {
+  const door = useRef<SettlesLines | null>(null)
+  const onDoor = useCallback((next: SettlesLines | null) => {
     door.current = next
   }, [])
   const busy = useCallback(() => door.current?.busy() ?? false, [])

@@ -6,7 +6,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { ComplaintStatus } from '@nexus/factory-domain/quality/complaints/rules'
 import { customerNumberOf, customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers'
-import { amountHeld, cancelHeld, complaintTakesPhotos, inChip, isOpenReturn, returnNextStep, RETURN_STATE_WORDS, returnStateOf, returnTakesPhotos, rowHeld, type Words } from '@nexus/factory-domain/sales/portal-returns/rules'
+import { amountHeld, cancelHeld, complaintTakesPhotos, inChip, isOpenReturn, putBackHeld, returnNextStep, RETURN_STATE_WORDS, returnStateOf, returnTakesPhotos, rowHeld, type Words } from '@nexus/factory-domain/sales/portal-returns/rules'
 import { RETURN_REASON_LIST, type ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
 import { systemCallerOf } from '../../../platform/files/files'
 import { orderPhotosInCommand, type PhotoRecord } from '../../../platform/files/order'
@@ -190,6 +190,7 @@ export async function portalGrid(app: FastifyInstance, request: FastifyRequest, 
       money: amountCellView(removed ? null : read.cells.get(line.id)),
       may: {
         change: held(reader.mayRequest ? rowHeld(status) : ASK_WORDS),
+        putBack: removed ? held(reader.mayRequest ? (rowHeld(status) ?? putBackHeld(byYou)) : ASK_WORDS) : null,
         amount: held(!reader.seesPrices ? PRICE_HELD : !reader.mayRequest ? ASK_WORDS : amountHeld(status, decided, removed)),
       },
       version: line.version,

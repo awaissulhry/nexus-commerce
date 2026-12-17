@@ -3,7 +3,7 @@ import { isApiError } from '../api/errors'
 import type { Locale } from '../i18n/locales'
 import type { SheetDepartmentStep } from '../orders-sheet/model'
 import { ADD_TERM } from '../order-draft/add-door' // owr-s4-35: S2's add=1 door of the request pages
-import { absAmount, belowZero, decimalOf, decimalSumOf, sumAmounts } from './decimal-sum'
+import { absAmount, belowZero, decimalOf, decimalSumOf, sumAmounts, type Unclear } from './decimal-sum'
 import type { PriceLine, PriceOrder, PricesRead } from './schema'
 
 /**
@@ -161,21 +161,20 @@ export function groupsOf(columns: readonly PriceColumn[]): Array<{ readonly grou
 
 // ---- typing a price -----------------------------------------------------------------------------------------------------------
 
-export type PriceTyped = { readonly kind: 'empty' } | { readonly kind: 'bad' } | { readonly kind: 'negative' } | { readonly kind: 'big' } | { readonly kind: 'value'; readonly value: string }
+export type PriceTyped = { readonly kind: 'empty' } | { readonly kind: 'bad' } | { readonly kind: 'negative' } | { readonly kind: 'big' } | Unclear | { readonly kind: 'value'; readonly value: string }
 
 /** A price is 0 to 999,999 (design round 36, QA W1-28 / W2-06). */
 export const PRICE_MAX = '999999'
 
 /**
  * A typed price (the customer's own, or the office's on an ORDER line): empty takes it away; a number or a sum like `=480+20` is worked out
- * in Decimal; under 0 → "negative"; more than 999,999 → "big"; anything else → "bad". The typed text stays on a refusal.
+ * in Decimal; under 0 → "negative"; more than 999,999 → "big"; a number that can be read two ways → "unclear"; anything else → "bad". The typed text stays on a refusal.
  */
 export function priceTyped(text: string): PriceTyped {
   const source = text.replace(/−/g, '-')
   if (/^\s*-\s*[\d.,]+\s*$/.test(source)) return { kind: 'negative' }
   const sum = decimalSumOf(source)
-  if (sum.kind === 'empty') return { kind: 'empty' }
-  if (sum.kind === 'bad') return { kind: 'bad' }
+  if (sum.kind !== 'value') return sum
   if (belowZero(sum.value)) return { kind: 'negative' }
   if (decimalOf(sum.value)?.greaterThan(PRICE_MAX)) return { kind: 'big' }
   return { kind: 'value', value: sum.value }

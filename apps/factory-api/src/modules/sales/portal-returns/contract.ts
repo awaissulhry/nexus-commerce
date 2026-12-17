@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { DOCUMENT_LANGUAGES } from '@nexus/factory-domain/documents/model'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
-import { CASE_CHIPS, CASE_LIMITS, CASE_TYPES, MILESTONE_STEPS, OUTCOMES_WANTED, RECORDED_OUTCOMES_WANTED, ROW_WISHES } from '@nexus/factory-domain/sales/portal-returns/rules'
+import { CASE_LIMITS, CASE_TYPES, MILESTONE_STEPS, OUTCOMES_WANTED, RECORDED_OUTCOMES_WANTED, ROW_WISHES } from '@nexus/factory-domain/sales/portal-returns/rules'
 import { RETURN_LIMITS, RETURN_LINE_KINDS } from '@nexus/factory-domain/sales/returns/rules'
 import { complaintView } from '../../quality/complaints/contract'
 import { returnView } from '../returns/contract'
@@ -50,21 +50,6 @@ const caseItem = output({
   pieces: z.number().int().nullable(),
   lastUpdate: at,
   chips: z.array(z.enum(['OPEN', 'WAITING', 'CLOSED'])),
-})
-
-export const casesContract = defineContract({
-  querystring: input({ chip: z.enum(CASE_CHIPS).optional(), q: z.string().trim().max(80).optional() }),
-  response: {
-    200: output({
-      chip: z.enum(CASE_CHIPS),
-      chips: z.array(output({ chip: z.enum(CASE_CHIPS), count: z.number().int() })),
-      items: z.array(caseItem),
-      mayRequest: z.boolean(),
-      readsComplaints: z.boolean(),
-      seesPrices: notMoney(z.boolean()),
-      asOf: at,
-    }),
-  },
 })
 
 const returnableItem = output({
@@ -334,7 +319,7 @@ export const shareEightDContract = defineContract({
 // The imports of this block stay with it (the file is shared by two builders).
 import { AMOUNT_LIMITS } from '@nexus/factory-domain/sales/returns/amounts'
 import { PICTURES_MAX } from '../../product/images/small-pictures'
-import { amountAnswer, amountCell, amountSums } from '../returns/contract'
+import { amountAnswer, amountCell, amountSums, photoList } from '../returns/contract'
 
 const s4Line = input({ returnId: id(), lineId: id() })
 const s4Small = output({ url: z.string(), expiresAt: at })
@@ -367,8 +352,8 @@ const portalGridRow = output({
   /** Only with `removed=1`, on a taken-out row: when, whether a person of the customer took it out, and why — only then. */
   removed: output({ at, byYou: z.boolean(), reason: z.string().nullable() }).nullable(),
   money: money.price(amountCell.nullable()),
-  /** Why the row's words or its amount may not change now (null: they may): `amount` says whether, never a figure. */
-  may: output({ change: held, amount: notMoney(output({ allowed: z.boolean(), held: words.nullable() })) }),
+  /** Why the row's words or its amount may not change now (null: they may): `amount` says whether, never a figure. `putBack` only on a taken-out row (what the factory took out, the factory puts back). */
+  may: output({ change: held, putBack: held.nullable(), amount: notMoney(output({ allowed: z.boolean(), held: words.nullable() })) }),
   version: z.number().int(),
 })
 
@@ -459,6 +444,8 @@ export const portalAmountHistoryContract = defineContract({
   },
 })
 
+/** GET /portal/returns/:returnId/photos?lineId=: a row's photos (or the request's own), live and taken out, as the photos window lists them. */
+export const portalReturnPhotoListContract = defineContract({ params: returnParams, querystring: input({ lineId: id().optional() }), response: { 200: photoList } })
 /** PUT /portal/returns/:returnId/photos/order {lineId|null, ids}: the request's (lineId null) or a row's photos in a new order. */
 export const portalReturnPhotoOrderContract = defineContract({ params: returnParams, body: input({ lineId: id().nullable(), ids: z.array(id()).min(1).max(CASE_LIMITS.photos) }), response: { 200: output({ photos: z.array(s4Photo), unchanged: z.boolean() }) } })
 /** PUT /portal/complaints/:complaintId/photos/order {ids}: the complaint's photos in a new order. */

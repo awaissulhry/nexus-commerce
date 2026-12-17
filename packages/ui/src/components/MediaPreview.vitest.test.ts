@@ -14,6 +14,12 @@ describe('Mixed media rendering', () => {
     expect(html).toContain('Open video'); expect(html).not.toContain('<iframe')
     expect(renderToStaticMarkup(h(MediaPreview, { type: 'NEW_TYPE', url: 'https://cdn.example/file.new', label: 'Asset' }))).toContain('Open original')
   })
+  it('says the host\'s own words for a file it cannot show, and then draws no link to an address that may end', () => {
+    const html = renderToStaticMarkup(h(MediaPreview, { type: 'IMAGE', url: null, label: 'Foto', fallback: 'La foto non si apre.' }))
+    expect(html).toContain('La foto non si apre.'); expect(html).not.toContain('inline preview')
+    const shown = renderToStaticMarkup(h(MediaPreview, { type: 'IMAGE', url: 'https://cdn.example/1.jpg', label: 'Foto', fallback: 'La foto non si apre.' }))
+    expect(shown).toContain('<img'); expect(shown).not.toContain('Open original'); expect(shown).not.toContain('La foto non si apre.')
+  })
   it('rejects executable and malformed protocols and accepts ordinary file URLs', () => {
     for (const value of ['javascript:alert(1)', 'data:text/html,hello', 'java\nscript:alert(1)', 'file:///etc/passwd']) expect(mediaUrl(value)).toBeUndefined()
     expect(mediaUrl('/local/movie.mp4')).toBe('/local/movie.mp4')

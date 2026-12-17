@@ -8,6 +8,7 @@ import { isFinal, RETURN_LIMITS, type ReturnStatus } from '@nexus/factory-domain
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, SYSTEM_ACTOR_ID, type SystemContext } from '../../../core/context'
 import { completeUpload, requestUpload } from '../../../platform/files/files'
+import { LIVE_FILE_STATUS } from '../../../platform/files/live'
 import { processFiles } from '../../../platform/files/service'
 import { dockReturn } from './access'
 import { LINE_RECORD, RECEIPT_RECORD, type FloorRmaRow } from './store'
@@ -62,7 +63,7 @@ async function photoTarget(request: FastifyRequest, returnId: string, permission
 async function announce(request: FastifyRequest, returnId: string, permission: Permission, record: { readonly type: string; readonly id: string }, body: PhotoUpload, idempotencyKey?: string) {
   const { rma, uploader, floor } = await photoTarget(request, returnId, permission, record)
   if (isFinal(rma.status as ReturnStatus)) throw new InvalidStateError(`Return ${rma.number} is ${rma.status.toLowerCase()}: it takes no photo.`)
-  const held = await uploader.withClient((client) => client.storedFile.count({ where: { recordType: record.type, recordId: record.id, kind: 'PHOTO', status: { not: 'DELETED' } } }))
+  const held = await uploader.withClient((client) => client.storedFile.count({ where: { recordType: record.type, recordId: record.id, kind: 'PHOTO', status: LIVE_FILE_STATUS /* s4 (N30) */ } }))
   if (held >= RETURN_LIMITS.photos) throw new InvalidStateError(`It holds ${RETURN_LIMITS.photos} photos already.`)
   return requestUpload(
     processFiles(),

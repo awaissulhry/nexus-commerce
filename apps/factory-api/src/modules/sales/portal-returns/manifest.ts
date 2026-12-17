@@ -21,7 +21,6 @@ const returnsManage = { audiences: ['office'], permission: 'sales.returns.manage
 const complaintsManage = { audiences: ['office'], permission: 'quality.complaints.manage', scope: 'record' } as const
 
 export const manifest = defineManifest({
-  'GET /portal/returns': view,
   'GET /portal/returns/returnable': view,
   'POST /portal/returns': view,
   'POST /portal/returns/files/:fileId/open': view,
@@ -59,6 +58,7 @@ export const manifest = defineManifest({
   'POST /portal/returns/:returnId/lines/:lineId/amount/accept': view,
   'POST /portal/returns/:returnId/lines/:lineId/amount/take-back': view,
   'GET /portal/returns/:returnId/lines/:lineId/amounts': view,
+  'GET /portal/returns/:returnId/photos': view,
   'PUT /portal/returns/:returnId/photos/order': view,
   'PUT /portal/complaints/:complaintId/photos/order': view,
 
