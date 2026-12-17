@@ -241,6 +241,13 @@
     "band": {
       "yours": "Yours"
     },
+    "order": {
+      "sizeStays": "A line has its size: pick another one, or take the line out.",
+      "sizeNotMade": "This product is not made in size {size}. Add a new line for it, in your own words.",
+      "piecesStay": "Write how many pieces. To have none of them, take the line out (⋯).",
+      "colourFromList": "Pick one of this product’s colours. For another colour, add a new line.",
+      "materialStays": "Write the material you want instead."
+    },
     "removed": {
       "putBack": "{line} · put it back"
     },

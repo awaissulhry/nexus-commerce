@@ -1,4 +1,4 @@
-import type { LineShipTo } from '../../order-draft/schema'
+import type { DraftChoice, LineShipTo } from '../../order-draft/schema'
 import type { ProductType } from '../../product-cell/model'
 import type { LineState } from '../prices'
 
@@ -97,6 +97,8 @@ export interface OrderAskIn extends RowFacts {
   readonly createdAt: string
   /** What its order line still needs before the factory can confirm it, in words. */
   readonly missing: readonly Words[]
+  /** Its choices (Material, and any other): another material leaves the others as they are. */
+  readonly choices: readonly DraftChoice[]
 }
 
 /** What is asked of one cell and waits: the cell draws it after the line's own value, struck ("3 ⧗ 5"). */
@@ -125,7 +127,7 @@ export interface OrderGridLine extends RowFacts {
   /** The line has several sizes and this row stands for this one; `rowsOfLine`: how many rows it has (its price is one for all). */
   readonly lineSize: string | null
   readonly rowsOfLine: number
-  readonly ask: { readonly id: string; readonly version: number; readonly canAskAgain: boolean; readonly missing: readonly Words[] } | null
+  readonly ask: { readonly id: string; readonly version: number; readonly canAskAgain: boolean; readonly missing: readonly Words[]; readonly choices: readonly DraftChoice[] } | null
   readonly request: LineRequest | null
   readonly size: string | null
   readonly sizeText: string | null
@@ -218,7 +220,7 @@ function rowOfAsk(ask: OrderAskIn): OrderGridLine {
     seq: null,
     lineSize: null,
     rowsOfLine: 1,
-    ask: { id: ask.id, version: ask.version, canAskAgain: ask.canAskAgain, missing: ask.status === 'ASKED' ? ask.missing : [] },
+    ask: { id: ask.id, version: ask.version, canAskAgain: ask.canAskAgain, missing: ask.status === 'ASKED' ? ask.missing : [], choices: ask.choices },
     request: null,
     size: ask.size,
     sizeText: null,

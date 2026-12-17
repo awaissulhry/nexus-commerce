@@ -241,6 +241,13 @@
     "band": {
       "yours": "Vostre"
     },
+    "order": {
+      "sizeStays": "Una riga ha la sua taglia: sceglietene un’altra, o togliete la riga.",
+      "sizeNotMade": "Questo prodotto non si fa nella taglia {size}. Aggiungete una riga nuova, con parole vostre.",
+      "piecesStay": "Scrivete quanti pezzi. Per non averne nessuno, togliete la riga (⋯).",
+      "colourFromList": "Scegliete uno dei colori di questo prodotto. Per un altro colore, aggiungete una riga nuova.",
+      "materialStays": "Scrivete il materiale che volete al suo posto."
+    },
     "removed": {
       "putBack": "{line} · rimettetela"
     },

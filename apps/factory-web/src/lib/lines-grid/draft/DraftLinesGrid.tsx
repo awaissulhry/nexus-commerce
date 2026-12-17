@@ -488,12 +488,16 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
   const foot = !mayWrite ? undefined : door === 'office' && others > 0 ? t('foot.others', { count: others }) : ({ rows, empty }: { readonly rows: number; readonly empty: number }) => t(rows === empty ? 'foot.draftEmpty' : 'foot.draft', { count: rows })
   const removed = model.removed ?? []
   const putBack = (id: string, line: string, onSelect: () => void) => ({ id, label: t('removed.putBack', { line }), disabled: model.writeHeld !== null, onSelect })
-  const back = [
-    ...(actions?.onPutBack ? removed.map((line) => putBack(line.id, line.words || t('removed.line', { n: line.seq }), () => actions.onPutBack?.(line.id))) : []),
-    // A size of a line that is still here (this page's own: not of another draft).
-    ...sizesOut.filter((size) => lines.some((line) => line.lineId === size.lineId)).map((size) => putBack(size.row.key, size.words, () => void act([size.row]).then((saved) => setSizesOut((before) => before.filter((entry) => !saved.includes(entry.row.key)))))),
-  ]
-  const footAside = back.length > 0 ? <Menu label={t('removed.title', { count: back.length })} items={back} /> : null
+  const linesBack = actions?.onPutBack ? removed.map((line) => putBack(line.id, line.words || t('removed.line', { n: line.seq }), () => actions.onPutBack?.(line.id))) : []
+  // A size of a line that is still here. Only this page remembers it, so it is never in the count of the lines the draft keeps.
+  const sizesBack = sizesOut.filter((size) => lines.some((line) => line.lineId === size.lineId)).map((size) => putBack(size.row.key, size.words, () => void act([size.row]).then((saved) => setSizesOut((before) => before.filter((entry) => !saved.includes(entry.row.key))))))
+  const footAside =
+    linesBack.length + sizesBack.length > 0 ? (
+      <>
+        {linesBack.length > 0 ? <Menu label={t('removed.title', { count: linesBack.length })} items={linesBack} /> : null}
+        {sizesBack.length > 0 ? <Menu label={t('removed.justNow')} items={sizesBack} /> : null}
+      </>
+    ) : null
 
   return (
     <>

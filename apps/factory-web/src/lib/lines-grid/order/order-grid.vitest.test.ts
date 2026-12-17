@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest'
+import type { CellInput, RowWrite } from '../model'
+import { AS_ORDER, MTM_VALUE, TYPED_ADDRESS } from '../draft/model'
+import { askRefusalOf, asksOf, reviewRowsOf } from './asks'
+import { rowsWithTyped, stepOf, typedCellsOf, typedCount, undoTyped, withoutRows, type Typed } from './typed'
 import { orderCountsOf, orderGridLinesOf, type LineStatus, type OrderAskIn, type OrderLineIn } from './model'
 
 const words = (en: string) => ({ en, it: en })
 const facts = { product: { id: 'st-1', name: 'Race suit No. 27', code: 'RS27', own: true }, words: null, kind: null, kindName: null, picture: null, colour: { id: 'c-red', name: 'Red' }, colourText: null, material: 'Kangaroo', madeToMeasure: false, person: null, note: 'Logo back', shipTo: null, shipToAddressId: null, filesCount: 1 }
 const line = (over: Partial<OrderLineIn> = {}): OrderLineIn => ({ ...facts, id: 'L1', seq: 1, sizes: [{ size: '48', pieces: 2 }], pieces: 2, sizeText: null, status: undefined, takenOut: false, ...over })
-const ask = (over: Partial<OrderAskIn> = {}): OrderAskIn => ({ ...facts, id: 'A1', version: 3, status: 'ASKED', said: words('New, waits for the factory'), size: 'XS', pieces: 5, lineId: null, againOfId: null, canAskAgain: false, refuseReason: null, createdAt: '2026-12-17T10:00:00Z', missing: [], ...over })
+const ask = (over: Partial<OrderAskIn> = {}): OrderAskIn => ({ ...facts, id: 'A1', version: 3, status: 'ASKED', said: words('New, waits for the factory'), size: 'XS', pieces: 5, lineId: null, againOfId: null, canAskAgain: false, refuseReason: null, createdAt: '2026-12-17T10:00:00Z', missing: [], choices: [], ...over })
 const nothing = { cancel: false, sizes: [], colourway: null, note: null, materialText: null, shipTo: null }
 const waits = (asked: Partial<NonNullable<LineStatus['asked']>>, code: LineStatus['code'] = 'CHANGE_ASKED'): LineStatus => ({ code, words: words('Change asked, waits for the factory'), request: { id: 'R1', kind: 'CHANGE', status: 'OPEN', version: 1 }, reason: null, asked: { ...nothing, ...asked } })
 const rowsOf = (lines: OrderLineIn[], asks: OrderAskIn[] = []) => orderGridLinesOf({ lines, asks }).rows
@@ -71,5 +75,121 @@ describe('the rows of a confirmed order (PR 4)', () => {
   })
   it('an address this reader is not told is never read as "as the order"', () => {
     expect(rowsOf([line({ shipTo: undefined })])[0]!.shipTo).toBeUndefined()
+  })
+})
+
+const pick = (value: string, label = value): CellInput => ({ kind: 'pick', value, label })
+const typedWords = (wordsTyped: string): CellInput => ({ kind: 'words', text: wordsTyped })
+const number = (value: number | null): CellInput => ({ kind: 'number', value })
+const context = { door: 'office', own: [], materials: ['Kangaroo', 'Cowhide'], otherMaterial: 'Other' } as const
+const typing = (rows: ReturnType<typeof rowsOf>, ...writes: RowWrite[][]): Typed => writes.map((step) => stepOf(step, rows))
+const two = () => rowsOf([line({ sizes: [{ size: '48', pieces: 2 }, { size: '50', pieces: 3 }], pieces: 5 })])
+const to = { line1: 'Via Roma 12', postalCode: '20121', city: 'Milano', country: 'IT' }
+
+describe('what is typed and not sent yet (N10)', () => {
+  it('a typed cell is one change, a new row is one; a cell typed back is none; Undo takes the last step back', () => {
+    const rows = rowsOf([line()])
+    const typed = typing(rows, [{ key: 'L1~48', cells: { pieces: number(5) } }], [{ key: 'r-1', cells: { product: pick('st-2', 'T-shirt'), size: pick('L'), pieces: number(15) } }])
+    expect(typedCount(typedCellsOf(typed, rows))).toBe(2)
+    expect(typedCount(typedCellsOf(undoTyped(typed), rows))).toBe(1)
+    expect(typedCount(typedCellsOf([...typed, ...typing(rows, [{ key: 'L1~48', cells: { pieces: number(2) } }])], rows))).toBe(1)
+    expect(typedCellsOf(withoutRows(typed, new Set(['L1~48', 'r-1'])), rows).size).toBe(0)
+  })
+  it('a cell that says what the row says already is no change: size, colour, material, note, address', () => {
+    const rows = rowsOf([line({ shipToAddressId: 'ad-1', shipTo: to })])
+    const same = { size: pick('48'), colour: pick('c-red', 'Red'), material: typedWords('Kangaroo'), note: typedWords('Logo back'), deliver: pick('ad-1', 'Milano') }
+    expect(typedCellsOf(typing(rows, [{ key: 'L1~48', cells: same }]), rows).size).toBe(0)
+    expect(typedCellsOf(typing(rowsOf([line()]), [{ key: 'L1~48', cells: { deliver: pick(AS_ORDER) } }]), rowsOf([line()])).size).toBe(0)
+  })
+  it('the colour, material, note and address are the line’s: typed on one size, they stand on all its rows; its pieces do not', () => {
+    const rows = two()
+    const cells = typedCellsOf(typing(rows, [{ key: 'L1~48', cells: { note: typedWords('Logo front'), pieces: number(9) } }]), rows)
+    expect(cells.get('L1~50')).toEqual({ note: typedWords('Logo front') })
+    expect(Object.keys(cells.get('L1~48')!)).toEqual(['note', 'pieces'])
+  })
+  it('a line keeps its values with the typed ones beside them, and says that nothing is asked yet; a new row comes after the last', () => {
+    const rows = rowsOf([line(), line({ id: 'L2', seq: 2 })], [ask()])
+    const typed = typedCellsOf(typing(rows, [{ key: 'L1~48', cells: { pieces: number(5) } }, { key: 'r-1', cells: { product: typedWords('Lanyards'), pieces: number(100), deliver: { kind: 'pick', value: TYPED_ADDRESS, label: 'Milano', data: to } } }]), rows)
+    const shown = rowsWithTyped(rows, typed, 'NOT_ASKED', () => null)
+    expect(shown.map((row) => [row.id, row.state, row.pieces])).toEqual([['L1~48', 'NOT_ASKED', 2], ['L2~48', 'CONFIRMED', 2], ['A1', 'NEW', 5], ['r-1', 'NOT_ASKED', 100]])
+    expect(shown[3]).toMatchObject({ words: 'Lanyards', product: null, shipTo: to, lineId: null })
+    // The office: a typed cell says it itself, the line stays confirmed; a new row is not saved yet.
+    expect(rowsWithTyped(rows, typed, 'NOT_SAVED', () => null).map((row) => row.state)).toEqual(['CONFIRMED', 'CONFIRMED', 'NEW', 'NOT_SAVED'])
+  })
+  it('a row that is gone takes its typed cells with it', () => {
+    const rows = rowsOf([line()])
+    expect(typedCellsOf(typing(rows, [{ key: 'L1~48', cells: { pieces: number(5) } }]), []).size).toBe(0)
+  })
+})
+
+describe('"Review and ask…" (N10, O1)', () => {
+  const asksFor = (rows: ReturnType<typeof rowsOf>, ...writes: RowWrite[]) => asksOf(rows, typedCellsOf(typing(rows, writes), rows), context)
+
+  it('a change of pieces, of a size, of the line as a whole: one request, only what is new', () => {
+    const rows = rowsOf([line(), line({ id: 'L2', seq: 2 })])
+    expect(asksFor(rows, { key: 'L1~48', cells: { pieces: number(5), note: { kind: 'clear' }, colour: pick('c-navy', 'Navy') } }, { key: 'L2~48', cells: { size: pick('50'), material: typedWords('Cordura'), deliver: pick('ad-7', 'Rider 7') } })).toEqual({
+      change: {
+        cells: [{ lineId: 'L1', size: '48', quantity: 5 }, { lineId: 'L2', size: '50', quantity: 2 }, { lineId: 'L2', size: '48', quantity: 0 }],
+        colourways: [{ lineId: 'L1', colourwayId: 'c-navy' }],
+        lineFields: [{ lineId: 'L1', note: null }, { lineId: 'L2', materialText: 'Cordura', shipToAddressId: 'ad-7' }],
+      },
+      rows: [],
+    })
+  })
+  it('the line of several sizes is named once for its note; "As the order" takes its own address away', () => {
+    const rows = rowsOf([line({ sizes: [{ size: '48', pieces: 2 }, { size: '50', pieces: 3 }], pieces: 5, shipTo: to })])
+    expect(asksFor(rows, { key: 'L1~50', cells: { note: typedWords('Logo front'), deliver: pick(AS_ORDER) } }).change).toEqual({ cells: [], colourways: [], lineFields: [{ lineId: 'L1', note: 'Logo front', shipToAddressId: null }] })
+  })
+  it('on a change that waits: only what is new goes, and a value asked back says so', () => {
+    const waiting = rowsOf([line({ status: waits({ sizes: [{ size: '48', now: 2, asked: 0 }, { size: '50', now: 0, asked: 2 }], colourway: { id: 'c-navy', code: 'NVY', name: 'Navy' } }) })])
+    expect(asksFor(waiting, { key: 'L1~48', cells: { pieces: number(4) } }).change!.cells).toEqual([{ lineId: 'L1', size: '50', quantity: 4 }])
+    expect(asksFor(waiting, { key: 'L1~48', cells: { size: pick('48'), colour: pick('c-red', 'Red') } }).change).toEqual({ cells: [{ lineId: 'L1', size: '48', quantity: 2 }, { lineId: 'L1', size: '50', quantity: 0 }], colourways: [{ lineId: 'L1', colourwayId: null }], lineFields: [] })
+    expect(asksFor(waiting, { key: 'L1~48', cells: { size: pick('52') } }).change!.cells).toEqual([{ lineId: 'L1', size: '52', quantity: 2 }, { lineId: 'L1', size: '50', quantity: 0 }])
+  })
+  it('pieces whose size comes later go to the size that is picked', () => {
+    const rows = rowsOf([line({ sizes: [], pieces: 6 })])
+    expect(asksFor(rows, { key: 'L1', cells: { size: pick('50') } }).change!.cells).toEqual([{ lineId: 'L1', size: '50', quantity: 6 }])
+  })
+  it('a new row is an ask of its own, a waiting one is changed by its id and version; never a price', () => {
+    const rows = rowsOf([line()], [ask({ choices: [{ topic: 'Collar', options: ['High', 'Low'], picked: 'High' }] })])
+    const { change, rows: asked } = asksFor(rows, { key: 'r-1', cells: { product: typedWords('Lanyards'), size: typedWords('One size'), pieces: number(100), 'price:brand': number(1) } }, { key: 'A1', cells: { pieces: number(7), material: typedWords('Cowhide') } })
+    expect(change).toBeNull()
+    expect(asked).toEqual([
+      { key: 'r-1', description: 'Lanyards', styleId: null, colourwayId: null, garmentType: null, size: 'One size', pieces: 100 },
+      { key: 'A1', pieces: 7, choices: [{ topic: 'Collar', options: ['High', 'Low'], picked: 'High' }, { topic: 'Material', options: ['Cowhide', 'Kangaroo', 'Other'], picked: 'Cowhide' }], askId: 'A1', version: 3 },
+    ])
+    expect(JSON.stringify(asked)).not.toContain('rice')
+  })
+
+  it('what cannot be asked is said in its cell at once, with the way on', () => {
+    const rows = two()
+    const rules = { sizes: ['48', '50', '52'], colours: [{ id: 'c-navy', name: 'Navy' }] }
+    const why = (cells: RowWrite['cells'], row: (typeof rows)[number] | null = rows[0]!) => askRefusalOf(cells, row, rows, rules, context)
+    expect(why({ size: pick('52') })).toBeNull()
+    expect(why({ size: pick('50') })).toMatchObject({ cell: 'size', words: { en: 'This line already has size 50: change its pieces there.' } })
+    expect(why({ size: typedWords('54 long') })).toEqual({ cell: 'size', key: 'order.sizeNotMade', params: { size: '54 long' } })
+    expect(why({ size: pick(MTM_VALUE) })).toMatchObject({ cell: 'size' })
+    expect(why({ product: pick('st-2') })).toMatchObject({ cell: 'product' })
+    expect(why({ colour: typedWords('Petrol') })).toEqual({ cell: 'colour', key: 'order.colourFromList' })
+    expect(why({ colour: pick('c-navy', 'Navy') })).toBeNull()
+    expect(why({ colour: pick('c-red', 'Red') })).toBeNull()
+    expect(why({ pieces: number(null) })).toEqual({ cell: 'pieces', key: 'order.piecesStay' })
+    expect(why({ pieces: number(0) })).toMatchObject({ cell: 'pieces', key: 'draft.pieces' })
+    expect(why({ material: { kind: 'clear' } })).toEqual({ cell: 'material', key: 'order.materialStays' })
+    expect(why({ note: { kind: 'clear' } })).toBeNull()
+  })
+  it('a new row’s size waits quietly for its pieces; a product in own words, no colour, no size: all asked', () => {
+    const why = (cells: RowWrite['cells'], row: ReturnType<typeof rowsOf>[number] | null = null) => askRefusalOf(cells, row, [], null, context)
+    expect(why({ size: pick('48') })).toMatchObject({ cell: 'pieces', waits: true })
+    expect(why({ size: pick('48'), pieces: number(1) })).toBeNull()
+    expect(why({ size: pick(MTM_VALUE) })).toBeNull()
+    expect(why({ product: typedWords('Lanyards') })).toBeNull()
+    expect(why({ size: typedWords('54 long') }, rowsOf([], [ask()])[0]!)).toBeNull()
+  })
+  it('the review says each change once, before and after, then the new lines', () => {
+    const rows = two()
+    const typed = typedCellsOf(typing(rows, [{ key: 'L1~50', cells: { pieces: number(5), note: typedWords('Logo front') } }, { key: 'r-1', cells: { product: typedWords('Lanyards'), pieces: number(100) } }]), rows)
+    const shown = reviewRowsOf(rowsWithTyped(rows, typed, 'NOT_ASKED', () => null), (row, cell) => (cell === 'pieces' ? String(row.pieces) : (row.note ?? '')), (input) => (input.kind === 'words' ? input.text : input.kind === 'number' ? String(input.value) : ''))
+    expect(shown.map((row) => [row.seq, row.name, row.cell, row.before, row.after])).toEqual([[1, 'Race suit No. 27', 'note', 'Logo back', 'Logo front'], [1, 'Race suit No. 27 · 50', 'pieces', '3', '5'], [null, 'Lanyards', null, '', '100']])
   })
 })

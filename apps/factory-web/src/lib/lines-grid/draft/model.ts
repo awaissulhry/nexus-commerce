@@ -230,7 +230,7 @@ const wordsOf = (input: CellInput): string | null => (input.kind === 'words' ? i
 const tooLong = (cell: string, words: string | null, max: number): LocalRefusal | null => (words !== null && words.length > max ? { cell, key: 'draft.tooLong', params: { max } } : null)
 
 /** The line's choices with this material picked: its own Material choice, else a new one (2 to 6 options, the pick first). */
-export function choicesWithMaterial(line: DraftGridLine | null, material: string | null, others: readonly string[], otherWord: string): DraftChoice[] | null {
+export function choicesWithMaterial(line: Pick<DraftGridLine, 'choices'> | null, material: string | null, others: readonly string[], otherWord: string): DraftChoice[] | null {
   const now = [...(line?.choices ?? [])]
   const choice = materialChoiceOf(now)
   if (material === null) return choice ? now.map((entry) => (entry === choice ? { ...entry, picked: null } : entry)) : now.length > 0 ? now : null
@@ -247,7 +247,7 @@ export function choicesWithMaterial(line: DraftGridLine | null, material: string
  * One row's write as the batch route's row (pure): only the cells that were typed. What the route's own shape would refuse for the WHOLE
  * call (pieces that are no number, words too long) is said here, in that row's cell; every other rule is the server's answer per row.
  */
-export function inputOfWrite(write: RowWrite, line: DraftGridLine | null, context: RowInputContext): { readonly row: GridRowInput } | { readonly refusal: LocalRefusal } {
+export function inputOfWrite(write: RowWrite, line: Pick<DraftGridLine, 'lineId' | 'lineSize' | 'choices'> | null, context: RowInputContext): { readonly row: GridRowInput } | { readonly refusal: LocalRefusal } {
   const cells = write.cells
   const row: GridRowInput = { key: write.key, ...(line ? { lineId: line.lineId } : {}) }
 
