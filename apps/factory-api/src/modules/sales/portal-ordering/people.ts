@@ -250,15 +250,21 @@ export async function isDraftSheet(db: Reader, row: Pick<RequestRow, 'id' | 'par
  * s2-lines-tabs: the sheets the people name that are no longer among the draft's files, because its row became an order line at Confirm and
  * its files went with it (accept-artwork.ts moveRequestFiles): the same files, now on the order. In the reader's scope; only of this customer.
  */
-export async function sheetsOnTheOrder(db: Reader, row: Pick<RequestRow, 'partyId' | 'salesOrderId'>, people: readonly Pick<PersonRow, 'measurementFileId'>[], stored: readonly Pick<DraftFileRow, 'id'>[]): Promise<{ id: string; originalName: string }[]> {
+export async function sheetsOnTheOrder(db: Reader, row: Pick<RequestRow, 'partyId' | 'salesOrderId'>, people: readonly Pick<PersonRow, 'measurementFileId'>[], stored: readonly Pick<DraftFileRow, 'id'>[]): Promise<Pick<DraftFileRow, 'id' | 'originalName' | 'priced' | 'visibility'>[]> {
   const here = new Set(stored.map((file) => file.id))
   const gone = [...new Set(people.flatMap((person) => (person.measurementFileId && !here.has(person.measurementFileId) ? [person.measurementFileId] : [])))]
   if (row.salesOrderId === null || gone.length === 0) return []
-  return db.storedFile.findMany({ where: { id: { in: gone }, partyId: row.partyId, category: 'MEASUREMENTS', recordType: { in: ['SalesOrder', 'SalesOrderLine'] }, status: LIVE_FILE_STATUS }, select: { id: true, originalName: true } })
+  return db.storedFile.findMany({ where: { id: { in: gone }, partyId: row.partyId, category: 'MEASUREMENTS', recordType: { in: ['SalesOrder', 'SalesOrderLine'] }, status: LIVE_FILE_STATUS }, select: { id: true, originalName: true, priced: true, visibility: true } })
 }
 
-/** The measurement sheets the customer reads by name (its own draft files). */
-export const ownSheetOf = (files: readonly Pick<DraftFileRow, 'id' | 'originalName'>[]): SheetOf => {
-  const names = new Map(files.map((file) => [file.id, file.originalName]))
-  return (fileId) => (names.has(fileId) ? { id: fileId, originalName: names.get(fileId)!, locked: false } : null)
+/**
+ * The measurement sheets a line's people name: by name, or locked without one — for a reader without the measurements right
+ * (`locked`: all of them), or one who is told nothing of that file (`hidden`: shown-files.ts hiddenFilesOf).
+ */
+export const sheetNamesOf = (files: readonly Pick<DraftFileRow, 'id' | 'originalName'>[], hidden: ReadonlySet<string>, locked = false): SheetOf => {
+  const names = new Map(files.map((file) => [file.id, locked || hidden.has(file.id) ? null : file.originalName]))
+  return (fileId) => {
+    const name = names.get(fileId)
+    return name === undefined ? null : { id: fileId, originalName: name, locked: name === null }
+  }
 }

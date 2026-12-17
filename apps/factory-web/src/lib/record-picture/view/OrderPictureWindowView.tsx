@@ -1,6 +1,6 @@
 'use client'
 
-import { Check, FileText, Image as ImageIcon, Paperclip, Shirt, Undo2 } from 'lucide-react'
+import { Check, FileText, Image as ImageIcon, Paperclip, Pencil, Shirt, Undo2 } from 'lucide-react'
 import { Banner, type BannerProps } from '@nexus/ui/components'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { WindowShell } from '../../window-shell/view/WindowShell'
@@ -22,6 +22,8 @@ export interface OrderPictureWindowModel {
   /** The record's picture as its lists draw it (the batch read answers the saved picture first, else the design). */
   readonly record: { readonly source: PictureSource; readonly recordId: string; readonly read?: ReadPictures | null; readonly demo?: string }
   readonly view: OrderPictureView
+  /** N9 (picture 20): "Changed by <name>" and the day with its time; null: nobody chose one, or not said. */
+  readonly changed?: { readonly name: string; readonly when: string } | null
   /** The host gave an upload port: "A picture from your computer or phone" shows. */
   readonly canUpload: boolean
 }
@@ -76,6 +78,16 @@ export function OrderPictureWindowBody({ model, actions }: { model: OrderPicture
         <RecordPicture key={view.pictureKey} source={model.record.source} recordId={model.record.recordId} number={model.number} size="lineLarge" read={model.record.read} demo={model.record.demo} />
         <div className="fw-opic-now-words">
           <strong>{say(t, view.now)}</strong>
+          {/* N9 (owner round 2026-12-17, Session 3 PR 2; picture 20): who chose it, and when */}
+          {model.changed ? (
+            <span className="fw-opic-changed">
+              <Pencil size={14} aria-hidden />
+              <span>
+                {t('window.changedBy')} <b>{model.changed.name}</b>
+                <small>{model.changed.when}</small>
+              </span>
+            </span>
+          ) : null}
           <p>{t('window.who')}</p>
           {view.back ? (
             <span>

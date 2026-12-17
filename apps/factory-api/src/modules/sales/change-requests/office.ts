@@ -369,7 +369,7 @@ async function openRequestIn(tools: CommandTools, requestId: string, version: nu
   }
   // B-PR-26: a countered request is accepted once the customer said yes (carried out with the counter), refused once it lapsed.
   if (row.status === 'COUNTERED') return (await answerableIn(tools, requestId, version, answer)).row
-  if (row.status !== 'OPEN') throw new DomainError('invalid_state', row.status === 'WITHDRAWN' ? 'The customer withdrew this request.' : 'This request is already answered.', [{ path: `request/${row.status}`, message: `The request is ${row.status}.` }])
+  if (row.status !== 'OPEN') throw new DomainError('invalid_state', row.status === 'WITHDRAWN' ? 'This request is withdrawn.' : 'This request is already answered.', [{ path: `request/${row.status}`, message: `The request is ${row.status}.` }])
   if (row.version !== version) throw new StaleVersionError('OrderChangeRequest', requestId, row.version, version)
   return row
 }

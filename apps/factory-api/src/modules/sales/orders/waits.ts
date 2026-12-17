@@ -1,0 +1,233 @@
+import type { Prisma } from '@nexus/factory-db'
+import { PORTAL_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
+import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
+import { can, type Permission } from '@nexus/factory-domain/core/permissions'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { ASKABLE_KINDS, isTaskFor } from '@nexus/factory-domain/portal/tasks/rules'
+import type { PartnerTaskKind } from '@nexus/factory-domain/portal/tasks/kinds'
+import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
+import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
+import { isMoneyWait, NO_WAITS, taskWaitOf, waitCountsOf, waitRowsOf, type OrderWaitCounts, type OrderWaits, type WaitFact, type WaitRow, type WaitSide } from '@nexus/factory-domain/sales/orders/waits'
+import { DESIGN_APPROVAL_KINDS } from '@nexus/factory-domain/sales/portal-orders/sheet-rows'
+import type { OfficeContext } from '../../../core/context'
+import { serverClock } from '../../../core/time'
+import { orderIdsOfShipments } from '../../shipping/shipments/orders-of'
+import type { PortalReader } from '../portal-orders/access'
+import type { DraftWriter } from '../portal-ordering/writer'
+import { mayOn, officeContextOf, type OrderScope } from './access'
+import { orderDesignRecords } from './design-records'
+import type { Reader } from './store'
+
+/**
+ * N14 (owner round 2026-12-17, Session 3 PR 2): what waits on each order, and for whom — the ONE read behind both order lists, both
+ * order pages, portal Home and the Changes tab's number. The rule (whose turn, the words, the order of the rows, that the count is the
+ * rows) is pure: factory-domain sales/orders/waits.ts.
+ *
+ * ONE query per kind of ask for the whole page (never one per order), read for the order and request ids given.
+ *
+ * THE WALLS. The ids are the ones the caller's own read found (the office: orders.view over each, or the designer's own orders; the
+ * portal: the partner read, row-level security), and each fact is taken only when its own party is its order's — so another customer's
+ * ask never counts, whatever record it names. On top, per reader:
+ *   money       the changed order, the deposit, the rest, "I paid" and a counter-offer with a fee: only with the price right over the
+ *               order's company and customer, and for the office with orders.view (the designer, who sees an order only while on it, never)
+ *   approvals   the portal: portal.approvals.view (as its Waiting page)
+ *   problems    the office: workorders.view over the order (the list's problems flag)
+ *   tasks       the portal: only a hand task, or a question from the floor, for this person (factory-domain portal/tasks isTaskFor)
+ * A row never carries an amount, a person, or an office note. A read: nothing is written.
+ *
+ * The customer page's card "Asks that wait for the customer" keeps its own read (./customer-waits.ts).
+ */
+
+export interface WaitsReader {
+  readonly side: WaitSide
+  readonly seesMoney: (order: OrderScope) => boolean
+  readonly seesApprovals: (order: OrderScope) => boolean
+  readonly seesProblems: (order: OrderScope) => boolean
+  readonly isTaskForReader: (task: { readonly kind: PartnerTaskKind; readonly sourceKey: string | null }, order: OrderScope) => boolean
+  /** The portal: its own party's records only (the tenant's read is asked for no other). */
+  readonly partyId: string | null
+}
+
+const PRICE = grainPermission('price') as Permission
+
+export const officeWaitsReader = (context: OfficeContext): WaitsReader => ({
+  side: 'OFFICE',
+  seesMoney: (order) => mayOn(context, PRICE, order) && mayOn(context, ORDERS_VIEW, order),
+  seesApprovals: () => true,
+  seesProblems: (order) => mayOn(context, WORKORDERS_VIEW, order),
+  isTaskForReader: () => true,
+  partyId: null,
+})
+
+export const portalWaitsReader = (reader: Pick<PortalReader, 'actor' | 'seesPrices'> & { readonly partyId: string }): WaitsReader => ({
+  side: 'PORTAL',
+  seesMoney: () => reader.seesPrices,
+  seesApprovals: (order) => can(reader.actor, PORTAL_APPROVALS_VIEW, order),
+  seesProblems: () => true,
+  isTaskForReader: (task, order) => isTaskFor(reader.actor, { ...task, ...order }),
+  partyId: reader.partyId,
+})
+
+/** The reader of a Draft / Sent order's page, from either door (the od- writer). */
+export const writerWaitsReader = (writer: DraftWriter): WaitsReader => (writer.door === 'portal' ? portalWaitsReader(writer) : officeWaitsReader(officeContextOf(writer.request)))
+
+const SAMPLE_KINDS = ['SAMPLE', 'COLOUR', 'LEATHER', 'FABRIC', 'TRIM'] as const
+
+const DESIGNS: readonly string[] = DESIGN_APPROVAL_KINDS
+const SAMPLES: readonly string[] = SAMPLE_KINDS
+
+/** The waits of these orders and Draft / Sent orders, by record id (one with nothing: no rows). Read in the tenant's scope. */
+export async function orderWaitsOf(db: Reader, reader: WaitsReader, ids: { readonly orderIds: readonly string[]; readonly requestIds?: readonly string[] }): Promise<Map<string, OrderWaits>> {
+  const out = new Map<string, OrderWaits>([...ids.orderIds, ...(ids.requestIds ?? [])].map((id) => [id, NO_WAITS]))
+  // A closed or cancelled order, and a request that was decided or withdrawn, wait for nobody.
+  const ofParty = reader.partyId === null ? {} : { partyId: reader.partyId }
+  const orders = ids.orderIds.length === 0 ? [] : await db.salesOrder.findMany({ where: { id: { in: [...ids.orderIds] }, status: { notIn: ['CLOSED', 'CANCELLED'] }, ...ofParty }, select: { id: true, companyId: true, partyId: true, reapprovalNeededAt: true } })
+  const requests = !ids.requestIds?.length ? [] : await db.portalOrderRequest.findMany({ where: { id: { in: [...ids.requestIds] }, status: { in: ['DRAFT', 'SENT'] }, ...ofParty }, select: { id: true, companyId: true, partyId: true } })
+  const open = [...orders, ...requests]
+  if (open.length === 0) return out
+  const scopeOf = new Map<string, OrderScope>(open.map((row) => [row.id, { companyId: row.companyId, partyId: row.partyId }]))
+  const facts = new Map<string, WaitFact[]>(open.map((row) => [row.id, []]))
+  // ONE gate for every fact: an order of the page, the fact's own party its order's, and the reader's right to that kind.
+  const add = (id: string | null | undefined, partyId: string, fact: WaitFact, money = isMoneyWait(fact.kind)): void => {
+    const scope = id ? scopeOf.get(id) : undefined
+    if (!scope || scope.partyId !== partyId || (money && !reader.seesMoney(scope))) return
+    facts.get(id!)!.push(fact)
+  }
+  const orderIds = orders.map((row) => row.id)
+  const requestIds = requests.map((row) => row.id)
+  const records = [...(orderIds.length > 0 ? [{ recordType: 'SalesOrder', recordId: { in: orderIds } }] : []), ...(requestIds.length > 0 ? [{ recordType: 'PortalOrderRequest', recordId: { in: requestIds } }] : [])]
+
+  await approvalsThatWait(db, reader, orders, requestIds, scopeOf, add)
+
+  // The asks: a change the customer asked (ours to answer), and our counter-offer — theirs while it is open, ours again once they said
+  // yes or it lapsed; a no withdraws the ask (production/brand/facts.ts, B-PR-26: the same reading).
+  for (const row of orderIds.length === 0 ? [] : await db.orderChangeRequest.findMany({ where: { orderId: { in: orderIds }, status: { in: ['OPEN', 'COUNTERED'] } }, select: { id: true, orderId: true, partyId: true, status: true, createdAt: true, counteredAt: true, counterFee: true, counterApproval: { select: { id: true, status: true, dueAt: true, answeredAt: true, updatedAt: true } } } })) {
+    const counter = row.counterApproval
+    if (row.status === 'OPEN') add(row.orderId, row.partyId, { kind: 'CHANGE_REQUEST', since: row.createdAt, door: { to: 'CHANGE_REQUEST', id: row.id } })
+    else if (counter?.status === 'OPEN') {
+      const scope = scopeOf.get(row.orderId)
+      if (scope && reader.seesApprovals(scope)) add(row.orderId, row.partyId, { kind: 'COUNTER', since: row.counteredAt ?? row.createdAt, due: counter.dueAt, door: { to: 'CHANGE_REQUEST', id: row.id } }, row.counterFee !== null)
+    } else if (counter?.status !== 'REFUSED') add(row.orderId, row.partyId, { kind: 'COUNTER_AGREED', since: counter?.answeredAt ?? counter?.updatedAt ?? row.counteredAt ?? row.createdAt, door: { to: 'CHANGE_REQUEST', id: row.id } })
+  }
+  // New lines the customer asked for after Confirm (session 2 PR 3, OrderLineAsk): one row an order, as the office answers them together.
+  for (const row of orderIds.length === 0 ? [] : await db.orderLineAsk.groupBy({ by: ['orderId', 'partyId'], where: { orderId: { in: orderIds }, status: 'ASKED' }, _count: { _all: true }, _min: { createdAt: true } })) {
+    if (row._min.createdAt) add(row.orderId, row.partyId, { kind: 'NEW_LINES', since: row._min.createdAt, door: { to: 'LINES', id: row.orderId }, what: String(row._count._all) })
+  }
+  // A problem the customer reported on a batch: ours until the first answer closes it.
+  for (const row of orderIds.length === 0 ? [] : await db.productionIssue.findMany({ where: { salesOrderId: { in: orderIds }, status: 'OPEN', source: 'BRAND' }, select: { id: true, salesOrderId: true, partyId: true, raisedAt: true, dueDate: true } })) {
+    const scope = row.salesOrderId ? scopeOf.get(row.salesOrderId) : undefined
+    if (scope && reader.seesProblems(scope)) add(row.salesOrderId, row.partyId, { kind: 'PROBLEM', since: row.raisedAt, due: endOfDay(row.dueDate), door: { to: 'PROBLEM', id: row.id } })
+  }
+  // The hand tasks the office asked of the customer, and a worker's question passed on (an approval's own task names the approval, never the
+  // order; a deposit's and a rest's are the payment request itself, paymentsThatWait: neither is counted twice, taskWaitOf).
+  for (const row of await db.partnerTask.findMany({ where: { OR: records, kind: { in: [...ASKABLE_KINDS] }, status: 'OPEN' }, select: { id: true, recordId: true, partyId: true, kind: true, sourceKey: true, dueAt: true, createdAt: true } })) {
+    const scope = scopeOf.get(row.recordId)
+    const task = { id: row.id, kind: row.kind as PartnerTaskKind, sourceKey: row.sourceKey }
+    const wait = taskWaitOf(task)
+    if (scope && wait && reader.isTaskForReader(task, scope)) add(row.recordId, row.partyId, { ...wait, since: row.createdAt, due: row.dueAt })
+  }
+  // The files the customer asked for: ours to send, then theirs to check (accepted or asked again: over).
+  for (const row of await db.customerFileAsk.findMany({ where: { OR: records, withdrawnAt: null, acceptedAt: null, askedAgainAt: null }, select: { id: true, recordId: true, partyId: true, what: true, dueOn: true, answeredAt: true, createdAt: true } })) {
+    const door = { to: 'FILE_ASK', id: row.id } as const
+    add(row.recordId, row.partyId, row.answeredAt ? { kind: 'FILE_CHECK', since: row.answeredAt, door, what: row.what } : { kind: 'CUSTOMER_FILE', since: row.createdAt, due: endOfDay(row.dueOn), door, what: row.what })
+  }
+  await labelsThatWait(db, orderIds, add)
+  if (open.some((row) => reader.seesMoney(row))) await paymentsThatWait(db, orderIds, add)
+
+  const now = serverClock.now()
+  for (const [id, list] of facts) if (list.length > 0) out.set(id, waitRowsOf(reader.side, list, now))
+  return out
+}
+
+type Add = (id: string | null | undefined, partyId: string, fact: WaitFact, money?: boolean) => void
+
+/** A day is late once it is over, not from its first minute. */
+const endOfDay = (day: Date | null): Date | null => (day === null ? null : new Date(day.getTime() + 86_400_000))
+
+/** What the customer is asked to approve: designs, samples, a new promise date, the changed order; and the two refusals that are ours. */
+async function approvalsThatWait(
+  db: Reader,
+  reader: WaitsReader,
+  orders: readonly { readonly id: string; readonly partyId: string; readonly reapprovalNeededAt: Date | null }[],
+  requestIds: readonly string[],
+  scopeOf: ReadonlyMap<string, OrderScope>,
+  add: Add,
+): Promise<void> {
+  const orderIds = orders.map((row) => row.id)
+  // A design on the order, a line of it, or the Draft / Sent order it was confirmed from (./design-records.ts: THE rule); a sample on the
+  // order, or the round one of its gates waits for; the changed order on its revision.
+  const designs = await orderDesignRecords(db, orderIds)
+  const rounds = orderIds.length === 0 ? [] : await db.orderGate.findMany({ where: { salesOrderId: { in: orderIds }, passedAt: null, overriddenAt: null, sampleRoundId: { not: null } }, select: { salesOrderId: true, sampleRound: { select: { approvalRequestId: true } } } })
+  const orderOfRound = new Map(rounds.flatMap((gate) => (gate.sampleRound?.approvalRequestId ? [[gate.sampleRound.approvalRequestId, gate.salesOrderId] as const] : [])))
+  const revisions = orderIds.length === 0 ? [] : await db.salesOrderAmendment.findMany({ where: { orderId: { in: orderIds } }, select: { id: true, orderId: true }, orderBy: [{ orderId: 'asc' }, { revision: 'desc' }] })
+  const orderOfRevision = new Map(revisions.map((row) => [row.id, row.orderId]))
+  const asked: Prisma.ApprovalRequestWhereInput[] = [
+    ...(designs.where.length > 0 ? [{ status: 'OPEN' as const, kind: { in: [...DESIGN_APPROVAL_KINDS] }, OR: designs.where }] : []),
+    ...(requestIds.length > 0 ? [{ status: 'OPEN' as const, kind: { in: [...DESIGN_APPROVAL_KINDS, ...SAMPLE_KINDS] }, recordType: 'PortalOrderRequest', recordId: { in: [...requestIds] } }] : []),
+    ...(orderIds.length > 0 ? [{ kind: { in: [...SAMPLE_KINDS, 'REPROMISE' as const] }, recordType: 'SalesOrder', recordId: { in: orderIds } }] : []),
+    ...(orderOfRound.size > 0 ? [{ status: 'OPEN' as const, id: { in: [...orderOfRound.keys()] } }] : []),
+    ...(orderOfRevision.size > 0 ? [{ kind: 'REVISED_ORDER' as const, recordType: 'SalesOrderAmendment', recordId: { in: [...orderOfRevision.keys()] } }] : []),
+  ]
+  if (asked.length === 0) return
+  const rows = await db.approvalRequest.findMany({
+    where: { AND: [{ status: { in: ['OPEN', 'REFUSED', 'APPROVED', 'APPROVED_WITH_CHANGES'] } }, { OR: asked }] },
+    select: { id: true, recordType: true, recordId: true, partyId: true, kind: true, status: true, dueAt: true, createdAt: true, answeredAt: true, reversedAt: true },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+  })
+  const orderOf = (row: (typeof rows)[number]): string | null =>
+    row.recordType === 'SalesOrderAmendment' ? (orderOfRevision.get(row.recordId) ?? null) : (orderOfRound.get(row.id) ?? designs.orderOf(row) ?? (requestIds.includes(row.recordId) ? row.recordId : null))
+  for (const row of rows) {
+    if (row.status !== 'OPEN') continue
+    const id = orderOf(row)
+    const scope = id ? scopeOf.get(id) : undefined
+    if (!scope || !reader.seesApprovals(scope)) continue
+    const kind = DESIGNS.includes(row.kind) ? 'DESIGN' : SAMPLES.includes(row.kind) ? 'SAMPLE' : row.kind === 'REPROMISE' ? 'REPROMISE' : row.kind === 'REVISED_ORDER' ? 'ACCEPT' : null
+    if (kind) add(id, row.partyId, { kind, since: row.createdAt, due: row.dueAt, door: { to: 'APPROVAL', id: row.id } })
+  }
+  // L11: the customer said no to the order's latest revision while the order still waits for the yes: ours (restore it, or change it again).
+  for (const order of orders) {
+    const latest = revisions.find((row) => row.orderId === order.id)
+    const newest = latest && order.reapprovalNeededAt !== null ? rows.find((row) => row.kind === 'REVISED_ORDER' && row.recordId === latest.id) : undefined
+    if (latest && newest?.status === 'REFUSED') add(order.id, newest.partyId, { kind: 'REVISION_REFUSED', since: newest.answeredAt ?? newest.createdAt, door: { to: 'ACCEPTANCE', id: latest.id } })
+  }
+  // B-PR-28: a new date the customer did not accept is ours while its follow-up task (the same id) is open.
+  const refused = rows.filter((row) => row.kind === 'REPROMISE' && row.status === 'REFUSED' && row.reversedAt === null)
+  const followed = new Set(refused.length === 0 ? [] : (await db.task.findMany({ where: { id: { in: refused.map((row) => row.id) }, status: 'OPEN' }, select: { id: true } })).map((task) => task.id))
+  for (const row of refused) if (followed.has(row.id)) add(orderOf(row), row.partyId, { kind: 'REPROMISE_REFUSED', since: row.answeredAt ?? row.createdAt, door: { to: 'PROMISE', id: row.id } })
+}
+
+/** A shipment at our warehouse that waits for the customer's own label: arrived, not sent on, no label (on every order it carries). */
+async function labelsThatWait(db: Reader, orderIds: readonly string[], add: Add): Promise<void> {
+  if (orderIds.length === 0) return
+  const legs = await db.shipmentWarehouseLeg.findMany({
+    where: {
+      arrivedAt: { not: null },
+      forwardedAt: null,
+      customerLabelFileId: null,
+      shipment: { OR: [{ salesOrderId: { in: [...orderIds] } }, { lines: { some: { salesOrderLine: { orderId: { in: [...orderIds] } } } } }] },
+    },
+    select: { partyId: true, arrivedAt: true, shipment: { select: { id: true, salesOrderId: true } } },
+  })
+  const ordersOf = legs.length === 0 ? new Map<string, string[]>() : await orderIdsOfShipments(db, legs.map((leg) => leg.shipment))
+  for (const leg of legs) for (const orderId of ordersOf.get(leg.shipment.id) ?? []) add(orderId, leg.partyId, { kind: 'LABEL', since: leg.arrivedAt!, door: { to: 'SHIPMENT', id: leg.shipment.id } })
+}
+
+/** The payments asked and not paid — theirs — and "I paid" — ours to check; a payment they say they made is no longer asked of them. */
+async function paymentsThatWait(db: Reader, orderIds: readonly string[], add: Add): Promise<void> {
+  if (orderIds.length === 0) return
+  const notices = await db.paymentNotice.findMany({ where: { salesOrderId: { in: [...orderIds] }, state: 'OPEN' }, select: { id: true, salesOrderId: true, partyId: true, depositRequestId: true, milestoneId: true, createdAt: true } })
+  for (const row of notices) add(row.salesOrderId, row.partyId, { kind: 'PAYMENT_NOTICE', since: row.createdAt, door: { to: 'PAYMENT_NOTICE', id: row.id } })
+  const said = new Set(notices.flatMap((row) => [row.depositRequestId, row.milestoneId].filter((id): id is string => id !== null)))
+  for (const row of await db.depositRequest.findMany({ where: { orderId: { in: [...orderIds] }, status: 'OPEN' }, select: { id: true, orderId: true, partyId: true, dueDate: true, createdAt: true, milestones: { select: { id: true, kind: true } } } })) {
+    if (said.has(row.id) || row.milestones.some((milestone) => said.has(milestone.id))) continue
+    add(row.orderId, row.partyId, { kind: row.milestones.some((milestone) => milestone.kind === 'BEFORE_SHIPPING') ? 'REST' : 'DEPOSIT', since: row.createdAt, due: endOfDay(row.dueDate), door: { to: 'PAYMENT', id: row.id } })
+  }
+}
+
+// ---- as the reads answer it ---------------------------------------------------------------------------------------------------
+
+const rowView = (row: WaitRow) => ({ kind: row.kind, label: { ...row.label }, since: toUtcIso(row.since), late: row.late, door: { ...row.door } })
+/** An order read's `waits`: the window's rows (the button's number is `forYou.length`). */
+export const waitsView = (waits: OrderWaits | undefined) => ({ forYou: (waits ?? NO_WAITS).forYou.map(rowView), onOther: (waits ?? NO_WAITS).onOther.map(rowView) })
+/** A list row's two numbers: the same rows, counted. */
+export const waitCountsView = (waits: OrderWaits | undefined): OrderWaitCounts => waitCountsOf(waits ?? NO_WAITS)

@@ -361,9 +361,10 @@ const byStart = (a: string | null, b: string | null): number => (a === null || b
 /** The earliest of some instants or days (null: none known). */
 const earliestOf = (values: readonly (string | null | undefined)[]): string | null => values.filter((value): value is string => !!value).sort(byStart)[0] ?? null
 
-// F-OO-106: the order read (orderSchema) sends no `waits` or `madeToMeasure` — the list rows do — so they are optional here: read when
-// a caller has them (a list row, a design case), else the yes's own read says why the order waits.
-type StripOrder = Pick<Order, 'status' | 'openApprovals' | 'chain'> & { readonly waits?: readonly string[] | null; readonly madeToMeasure?: { readonly waitingReview: number } | null }
+// F-OO-106: the order read (orderSchema) sends no reason codes or `madeToMeasure` — the list rows do (their `waits`) — so they are optional
+// here: read when a caller has them (a list row, a design case), else the yes's own read says why the order waits. Never named `waits`: the
+// order read's `waits` is N14's rows of what waits for whom (s3-page), not reason codes.
+type StripOrder = Pick<Order, 'status' | 'openApprovals' | 'chain'> & { readonly waitReasons?: readonly string[] | null; readonly madeToMeasure?: { readonly waitingReview: number } | null }
 
 export function whereStripsOf(order: StripOrder, read: Pick<OrderProduction, 'headline' | 'work'> | null | undefined, approval: Pick<Approval, 'reasons' | 'creditHold' | 'requests'> | null | undefined, waiting: WaitingState): WhereStrips {
   const holds = waiting.status === 'loading' ? 'reading' : waiting.status === 'failed' ? 'failed' : 'read'
@@ -371,7 +372,7 @@ export function whereStripsOf(order: StripOrder, read: Pick<OrderProduction, 'he
   // The ONE list's HOLD rows; without the production read the same call over the order read alone (its own open yes, no blocker).
   const rows: readonly WaitingRow[] = waiting.status === 'ready' ? waiting.holds : waitingOf(null, { requests: null, approvals: order.openApprovals, recordPayment: false, locale: 'en' }).filter((row) => row.place === 'HOLD')
   const tasks = rows.flatMap((row) => (row.door.kind === 'yes' ? [row.door.task] : []))
-  const reasons: readonly string[] = order.waits ?? approval?.reasons.map((entry) => entry.reason) ?? []
+  const reasons: readonly string[] = order.waitReasons ?? approval?.reasons.map((entry) => entry.reason) ?? []
   const waits = order.status === 'PENDING_APPROVAL'
   const strips: WhereStrip[] = []
 
@@ -676,9 +677,9 @@ export interface CreditState {
 }
 
 /** The order waits on its own credit hold (its waiting reasons, else a credit yes asked on it): its credit is read then. */
-export function creditHoldWaits(order: Pick<Order, 'status' | 'openApprovals'> & { readonly waits?: readonly string[] | null }, approval?: Pick<Approval, 'creditHold'> | null): boolean {
+export function creditHoldWaits(order: Pick<Order, 'status' | 'openApprovals'> & { readonly waitReasons?: readonly string[] | null }, approval?: Pick<Approval, 'creditHold'> | null): boolean {
   if (order.status !== 'PENDING_APPROVAL') return false
-  return !!approval?.creditHold || !!order.waits?.includes('CREDIT_HOLD') || (order.openApprovals ?? []).some((task) => task.kind === 'CREDIT_OVERRIDE')
+  return !!approval?.creditHold || !!order.waitReasons?.includes('CREDIT_HOLD') || (order.openApprovals ?? []).some((task) => task.kind === 'CREDIT_OVERRIDE')
 }
 
 /**

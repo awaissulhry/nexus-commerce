@@ -1,18 +1,18 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { ApiError } from '../../../../lib/api/errors'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE, createTranslator } from '../../../../lib/i18n/messages'
 import { productRowsOf } from '../../../../lib/order-draft/model'
 import { DRAFT_NS } from '../../../../lib/order-draft/words'
 import { describedLine, kindsRecord, TODAY } from '../../../../portal/customer/neworder/design-data'
 import { ORDER_FLOW_NS } from '../record/flow-words'
-import { confirmRowsOf, confirmWhyOf, openDetailsOf, productHeldOf, promiseProblemOf, promiseStartOf } from './confirm-model'
+import { kindOptionsOf, linesStartOf } from '../confirm-row/model'
+import type { OtherRows } from './api'
+import { anywayReasonOf, confirmBodyOf, confirmHeldOf, confirmLinesSaidOf, linesAskedOf, madeNotesOf, openDetailsOf, promiseProblemOf, promiseStartOf } from './confirm-model'
 
 /**
  * owb-of5 step 4 — THE Confirm window (design plan § 5g, § 5zl A; L1 pick A): the promised day (a past day refused in words, an empty
- * one too), the open details as yellow lines (only what is NOT a stop today), a line without a product → "Pick the product first" and
- * the main button held (A-5). ONE window for the band, the sheet and Incoming. Written, not run (Owner rule).
+ * one too), the open details as yellow lines (only what is NOT a stop today), the lines asked (confirm-row). ONE window for the band, the sheet and Incoming. Written, not run (Owner rule).
  */
 
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
@@ -36,26 +36,46 @@ describe('owb-of5 step 4: the promised day', () => {
     const hook = read('./use-confirm-order.ts')
     // Pins moved (owr-s2-ov2a, BLOCKS A14): "No date yet" sends no day, and lifts the empty day's stop (a past day still stops).
     expect(hook).toContain('promiseDate: now.noDate ? null : now.promise.trim()')
-    expect(hook).toContain('if (productHeldOf(rows, now.entries) || promiseProblemOf(now.promise, today, now.noDate) || confirmHeldOf(rows, now.entries)) return')
+    expect(hook).toContain('if (promiseProblemOf(now.promise, today, now.noDate) || confirmHeldOf(asked, typed, known)) return')
     expect(read('./view/ConfirmOrderWindowView.tsx')).toContain("<Field label={f('cf.promised')} error={promise ? f(promise) : undefined}")
   })
 })
 
-describe('owb-of5 step 4: a line without a product → no Confirm (A-5)', () => {
-  const record = kindsRecord({ seesPrices: false, custom: [describedLine({ seq: 2, description: 'Team gloves as in the mail', colourText: null, quantity: 10, pieces: 10 })] })
+describe('Session 2 PR 4 (D3): a line without a product is asked in the window', () => {
+  const record = kindsRecord({ seesPrices: false, custom: [describedLine({ seq: 2, style: null, description: 'Team gloves as in the mail', colourText: 'Red', quantity: 10, pieces: 10 })] })
+  const line = record.request.customLines![0]!
   const rows = productRowsOf(record.request)
-  const entries = Object.fromEntries(confirmRowsOf(rows).map((entry) => [entry.rowId, entry]))
-  it('the first row without a product holds the window ("Pick the product first: line n"); a product picked lifts it', () => {
-    const lacking = rows.find((row) => !entries[row.id]!.styleId)!
-    expect(productHeldOf(rows, entries)).toEqual({ seq: lacking.seq })
-    const picked = Object.fromEntries(Object.entries(entries).map(([id, entry]) => [id, { ...entry, styleId: entry.styleId ?? 'style-1' }]))
-    expect(productHeldOf(rows, picked)).toBeNull()
+  const others = (mayMake: boolean): OtherRows => ({ mayMake, rows: [{ lineId: line.id, words: 'Team gloves as in the mail', kind: 'gloves', close: [] }] })
+  const opened = (mayMake: boolean) => {
+    const asks = linesAskedOf(rows, others(mayMake))
+    return { asks, entries: linesStartOf(asks, mayMake), facts: { mayMake, details: {}, kinds: kindOptionsOf([], String, 'en') } }
+  }
+  it('a person who manages the products confirms at once: a new product of this customer, in its words, its colour and its pieces as asked', () => {
+    const { asks, entries, facts } = opened(true)
+    expect(confirmHeldOf(asks, entries, facts)).toBeNull()
+    const { body, sent } = confirmBodyOf(asks, entries, facts, false)
+    expect(body).toEqual({ as: 'ORDER', map: [{ lineId: line.id, into: [{ newProductKey: 'new-1', newColour: { name: 'Red' } }] }], newProducts: [{ key: 'new-1', name: 'Team gloves as in the mail', kind: 'gloves' }] })
+    expect(sent).toEqual({ lines: [line.id], prices: [], newProducts: [line.id] })
   })
-  it('the main button is held with those words first (before the day and the colour); the window says it in a red line', () => {
+  it('without that right it waits for a product that is there', () => {
+    const { asks, entries, facts } = opened(false)
+    expect(confirmHeldOf(asks, entries, facts)).toEqual({ seq: 2, needs: ['product'] })
+    const picked = { ...entries, lines: { ...entries.lines, [line.id]: { ...entries.lines[line.id]!, styleId: 's-1' } } }
+    expect(confirmHeldOf(asks, picked, facts)).toBeNull()
+    expect(confirmBodyOf(asks, picked, facts, false).body).toEqual({ as: 'ORDER', map: [{ lineId: line.id, into: [{ styleId: 's-1' }] }] })
+  })
+  it('a whole line of the list goes as it is and is never asked again; its files, its own address and its note are said', () => {
+    const asks = linesAskedOf(rows, others(true))
+    const listed = asks.find((ask) => ask.id !== line.id)!
+    expect(listed).toMatchObject({ ready: true, mayChange: false })
+    const said = confirmLinesSaidOf({ ...record, request: { ...record.request, customLines: [{ ...line, note: 'Logo on the back', shipTo: { name: 'Box 12', line1: 'Via Roma 1', postalCode: '20100', city: 'Milano', country: 'IT' } }] } }, asks, false, t, 'en').find((entry) => entry.ask.id === line.id)!
+    expect(said).toMatchObject({ name: 'Row 2', goesTo: 'Box 12', note: 'Logo on the back', priceNow: null })
+  })
+  it('the window draws them with the ONE part, waits for what the server says of them, and reads it again with the order', () => {
     const view = read('./view/ConfirmOrderWindowView.tsx')
-    expect(view).toContain("(product ? f('cf.pickProduct', { seq: product.seq }) : null)")
-    expect(view.indexOf("f('cf.pickProduct'")).toBeLessThan(view.indexOf('(promise ? f(promise) : null)'))
-    expect(view).toContain("<Banner tone=\"danger\" title={f('cf.pickProductTitle')}>")
+    expect(view).toContain('<ConfirmLines')
+    expect(view).toContain("(lines.ready ? null : f('cr.reading')) ??")
+    expect(read('./use-confirm-order.ts')).toContain('}, [api, open, requestId, version, mayMake])')
   })
 })
 
@@ -95,7 +115,7 @@ describe('owb-of5 step 4: ONE window in so/draft/ — the draft page, the band, 
     expect(container).toContain('confirmDraft(api, requestId,')
   })
   it('every window word in English and Italian', () => {
-    const keys = ['cf.windowTitle', 'cf.promised', 'cf.promiseHint', 'cf.wanted', 'cf.wantedNone', 'cf.openTitle_one', 'cf.openTitle_other', 'cf.openWhy', 'cf.pickProduct', 'cf.pickProductTitle', 'cf.pickProductWhy', 'cf.noProduct', 'cf.failed', 'cf.readFailed']
+    const keys = ['cf.windowTitle', 'cf.promised', 'cf.promiseHint', 'cf.wanted', 'cf.wantedNone', 'cf.openTitle_one', 'cf.openTitle_other', 'cf.openWhy', 'cf.failed', 'cf.readFailed']
     for (const locale of LOCALES) for (const key of keys) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
   })
   it('today and its fixtures', () => {
@@ -114,25 +134,38 @@ describe('owb-of6 (lead S2, shared-asks 09:04): `&confirm=1` opens THE Confirm w
 })
 
 describe('Session 2 PR 4 (list point 11): a refusal of the Confirm says what was not accepted', () => {
-  const refusal = (kind: 'invalid' | 'conflict' | 'forbidden', ...issues: [path: string, message: string][]) => new ApiError(kind, kind === 'invalid' ? 400 : 409, kind, 'x', null, issues.map(([path, message]) => ({ path, message })))
-  const rows = [{ id: 'l-1', seq: 1 }, { id: 'l-2', seq: 2 }]
-  const sent = { map: [{ lineId: 'l-2', into: [] }] }
-  const why = (error: unknown) => confirmWhyOf(error, sent, rows)
-  it('in our own words for what we know, each once: what a line lacks, its colour, its size, a product that is archived', () => {
-    expect(why(refusal('conflict', ['refusal/CONFIRM_HELD', 'x'], ['stillOpen/lines/2/COLOUR', 'x'], ['stillOpen/lines/1/PIECES', 'x'], ['stillOpen/lines/1/SIZING', 'x'], ['stillOpen/SHIP_TO', 'x']))).toEqual([{ key: 'cf.why.colour', params: { seq: 2 } }, { key: 'cf.why.pieces', params: { seq: 1 } }, { key: 'cf.why.address', params: {} }])
-    expect(why(refusal('invalid', ['body/map/0/into/0/colourwayId', 'Pick its colour, or add the colour to the product.']))).toEqual([{ key: 'cf.why.colour', params: { seq: 2 } }])
-    expect(why(refusal('invalid', ['body/map/0/into/0/sizes', 'Size 54 is not offered for JKT-100 in this colourway.']))).toEqual([{ key: 'cf.why.size', params: { seq: 2, size: '54', style: 'JKT-100' } }])
-    expect(why(refusal('conflict', ['check/STYLE_ARCHIVED', 'JKT-100 is archived: a person who manages the products restores it first.'], ['check/COLOURWAY_NOT_ACTIVE', 'Colourway BLK of JKT-100 is not active: a person who manages the products makes it active first.']))).toEqual([{ key: 'cf.why.archived', params: { style: 'JKT-100' } }, { key: 'cf.why.colourOff', params: { colour: 'BLK', style: 'JKT-100' } }])
+  it('at its line; over the lines how many points there are, and what is about the whole order', () => {
+    const view = read('./view/ConfirmOrderWindowView.tsx')
+    expect(view).toContain("title={why.length > 0 ? f('cr.notYet', { count: why.length }) : f(confirm.failed)}")
+    expect(view).toContain('.filter((entry) => entry.lineId === null)')
+    expect(read('./use-confirm-order.ts')).toContain('openLines(asked.filter((ask) => ask.mayChange && why.some((entry) => entry.lineId === ask.id)).map((ask) => ask.id))')
   })
-  it('the server’s own words for the rest, each once; the draft’s version is no reason; none for a right or a lost connection', () => {
-    expect(why(refusal('invalid', ['body/lines/0/unitPrice', 'A price.'], ['check/NEW_CODE', 'A price.'], ['check/STYLE_ARCHIVED', 'Other words.']))).toEqual([{ words: 'A price.' }, { words: 'Other words.' }])
-    expect(why(refusal('conflict', ['version', 'The current version is 4.']))).toEqual([])
-    expect(why(refusal('forbidden', ['body/lines/0', 'x']))).toEqual([])
-    expect(why(new Error('x'))).toEqual([])
+})
+
+describe('Session 2 PR 4: what the order made says beside it', () => {
+  const said = { it: 'Riga 1: la taglia “54 long” si fa come taglia 54.', en: 'Line 1: the size “54 long” is made as size 54.' }
+  it('the server’s words in the reader’s language, each once, and what a quote left out', () => {
+    const made = { warnings: [said, said], dropped: [{ seq: 2, size: '58' }, { seq: 3, size: null }] }
+    for (const locale of LOCALES) {
+      const f = createTranslator(locale, CATALOGUE[locale][ORDER_FLOW_NS] ?? {})
+      const notes = madeNotesOf(made, locale, f)
+      expect(notes).toHaveLength(3)
+      expect(notes[0]).toBe(said[locale])
+      expect(notes.join(' ')).not.toMatch(/cf\.|[{}]/)
+      expect(notes[1]).toContain('58')
+      expect(madeNotesOf({ warnings: [], dropped: [] }, locale, f)).toEqual([])
+    }
   })
-  it('every reason has its words in both languages, drawn under the window’s own sentence', () => {
-    const params = { seq: 2, size: '54', style: 'JKT-100', colour: 'BLK' }
-    for (const locale of LOCALES) for (const key of ['colour', 'product', 'pieces', 'size', 'address', 'promise', 'archived', 'colourOff', 'noSizes']) expect(createTranslator(locale, CATALOGUE[locale][ORDER_FLOW_NS] ?? {})(`cf.why.${key}`, params)).not.toMatch(/cf\.why|[{}]/)
-    expect(read('./view/ConfirmOrderWindowView.tsx')).toContain("'words' in why ? why.words : f(why.key, why.params)")
+  it('the draft page says it where it says the number; another page’s window stays for it before it goes', () => {
+    expect(read('./view/OfficeDraftView.tsx')).toContain('<MadeNotes made={model.done} />')
+    expect(read('./ConfirmOrderWindow.tsx')).toContain('onDone: (made) => (made.warnings.length + made.dropped.length > 0 ? setMade(made) : finish(made)),')
+  })
+  it('a made-to-measure row as an order brings its reason; with any other warning the person writes one', () => {
+    const f = createTranslator('en', CATALOGUE.en[ORDER_FLOW_NS] ?? {})
+    expect(anywayReasonOf([{ code: 'MTM_AS_ORDER' }], f)).toBe('Made to measure, confirmed as an order.')
+    expect(anywayReasonOf([{ code: 'MTM_AS_ORDER' }, { code: 'SIZES_NOT_TOTAL' }], f)).toBe('')
+    expect(anywayReasonOf([], f)).toBe('')
+    expect(CATALOGUE.it[ORDER_FLOW_NS]?.['cf.mtmReason']).toBe('Su misura, confermato come ordine.')
+    expect(read('./view/ConfirmOrderWindowView.tsx')).toContain('reason={anywayReasonOf(anyway?.warnings ?? [], f)}')
   })
 })

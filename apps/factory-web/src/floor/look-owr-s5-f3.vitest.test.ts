@@ -51,22 +51,24 @@ describe('row 12 (look18 N2) — Who has what and Give to…: a person at work o
   it('the person carries `elsewhere` (an older API without it: not elsewhere); the basket is never named', async () => {
     const { givePeopleOf } = await import('./leader/give')
     const team = {
+      team: null,
+      orders: [],
       people: [
         { key: 'w-1', name: 'Stan Stitcher', holds: null, elsewhere: true },
         { key: 'w-2', name: 'Omar Operator', holds: null },
       ],
     } as unknown as Parameters<typeof givePeopleOf>[0]
-    expect(givePeopleOf(team, 'bnd-1', (n) => `Person ${n}`)).toEqual([
-      { key: 'w-1', label: 'Stan Stitcher', holds: null, current: false, elsewhere: true },
-      { key: 'w-2', label: 'Omar Operator', holds: null, current: false, elsewhere: false },
+    // S5 N25 (pin moved): the rows the shared part reads (lib/team-hand).
+    expect(givePeopleOf(team, 'B-1', null).map(({ key, label, elsewhere, free }) => ({ key, label, elsewhere, free }))).toEqual([
+      { key: 'w-1', label: 'Stan', elsewhere: true, free: false },
+      { key: 'w-2', label: 'Omar', elsewhere: false, free: true },
     ])
   })
 
   it('both lists draw "Another team\'s basket" in the place of "Free" (en / it / ur), never a code', () => {
-    for (const view of ['./leader/view/LeaderHomeView.tsx', './leader/view/GiveWindowView.tsx']) {
-      expect(src(view)).toContain(") : person.elsewhere ? (\n")
-      expect(src(view)).toContain("<ToneChip tone=\"slate\">{tb('give.elsewhere')}</ToneChip>")
-    }
+    // S5 N25 (pin moved): both lists draw ONE part, PersonChips (leader/view/parts.tsx).
+    expect(src('./leader/view/parts.tsx')).toContain("{person.elsewhere ? <ToneChip tone=\"slate\">{tb('give.elsewhere')}</ToneChip> : null}")
+    for (const view of ['./leader/view/LeaderHomeView.tsx', './leader/view/GiveWindowView.tsx']) expect(src(view)).toContain('<PersonChips person={person} />')
     const words = (lang: string) => JSON.parse(readFileSync(new URL(`../../messages/${lang}/floor-basket.json`, import.meta.url), 'utf8')).give.elsewhere
     expect([words('en'), words('it'), words('ur')]).toEqual(["Another team's basket", "Cesta di un'altra squadra", 'دوسری ٹیم کی ٹوکری'])
   })

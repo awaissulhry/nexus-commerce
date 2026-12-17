@@ -16,8 +16,9 @@ describe('owr-a-gh2 — the team leader\'s home reads again on a call', () => {
     for (const type of ['production.scan_recorded', 'help_call_type.changed', 'production.basket', '']) expect(leaderReadsAgainOn(type), type).toBe(false)
   })
 
-  it('the workers\' home keeps its own three types (a call is the leader\'s)', () => {
-    for (const type of ['help_call.raised', 'help_call.answered', 'dispatch.assignment_changed']) expect(homeReadsAgainOn(type), type).toBe(false)
+  it('the workers\' home keeps its own types (a call is the leader\'s); S5 N25: a basket given to them is read at once', () => {
+    expect(homeReadsAgainOn('dispatch.assignment_changed')).toBe(true)
+    for (const type of ['help_call.raised', 'help_call.answered']) expect(homeReadsAgainOn(type), type).toBe(false)
   })
 
   it('each type is a declared event the floor receives (floor.work), so the leader\'s phone is told at all', () => {

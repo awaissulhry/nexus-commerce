@@ -318,6 +318,56 @@
 .ag-row.fw-osh-row.is-gone .ag-cell[col-id='what'] .fw-osh-strong {
   text-decoration: line-through;
 }
+/* N15 (owner round 2026-12-17, Session 3 PR 2; pictures 10–12): an order with something new since this person last opened it — its own row on
+   the primary's soft tint (the same in dark, by the token), its words bold, a dot before its number; its pieces stay as they are. */
+.ag-row:is(.fw-osh-row, .fw-osl-row, .fw-pol-row).is-unread {
+  background: var(--nds-primary-soft);
+}
+.ag-row.fw-osh-row.is-unread .ag-cell {
+  font-weight: var(--nds-font-weight-semibold);
+}
+.ag-row:is(.fw-osh-row, .fw-osl-row, .fw-pol-row).is-unread :is(.fw-osh-strong, .fw-osh-subject) {
+  color: var(--nds-text);
+  font-weight: var(--nds-font-weight-bold);
+}
+.ag-row.fw-osh-row.is-unread :is(.fw-osh-snip, .fw-osh-code) {
+  font-weight: var(--nds-font-weight-normal);
+}
+/* pictures 10, 12: a row already read is quiet, so the bold one stands out */
+.ag-row:is(.fw-osh-row.is-p, .fw-osl-row, .fw-pol-row):not(.is-unread) .fw-osh-number {
+  font-weight: var(--nds-font-weight-medium);
+}
+.ag-row.fw-osh-row.is-p:not(.is-unread) .ag-cell[col-id='what'] .fw-osh-strong {
+  font-weight: var(--nds-font-weight-normal);
+}
+.fw-osh-undot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: var(--nds-space-6);
+  border-radius: 50%;
+  background: var(--nds-primary);
+  vertical-align: 1px;
+}
+/* N32: the message's first words under the subject, one quiet line */
+.fw-osh-two {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  height: 100%;
+  line-height: 1.3;
+}
+.fw-osh-snip {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+/* N14: "N for you" — amber with its edge, so it is never taken for another amber chip */
+.nds-pill.fw-osh-foryou {
+  box-shadow: inset 0 0 0 1px var(--nds-warning);
+  font-weight: var(--nds-font-weight-semibold);
+}
 .ag-cell.fw-osh-cell-ed {
   cursor: text;
 }
@@ -362,6 +412,11 @@
    reads as a filled blue button. */
 .fw-osh-bulk .nds-btn[aria-disabled='true'] {
   opacity: 0.45;
+}
+/* N15 (Session 3, the look at 1440): two acts more; when the band is short of room (the DS's `data-fit`), an act that takes none of the
+   selected goes first, so the others keep their words. */
+.fw-osh-bulk .nds-grid-selbar[data-fit~='no-note'] .nds-btn[aria-disabled='true'] {
+  display: none;
 }
 .fw-osh-selcount {
   display: inline-flex;
@@ -435,6 +490,15 @@
 }
 .fw-osh-card.is-gone {
   opacity: 0.7;
+}
+/* N15 (Session 3 PR 2; picture 13): something new — the soft tint with the primary's edge, the line under the title stronger */
+.fw-osh-card.is-unread {
+  border-color: color-mix(in srgb, var(--nds-primary) 35%, var(--nds-border));
+  background: var(--nds-primary-soft);
+}
+.fw-osh-card.is-unread .fw-osh-card-sub:not(.fw-osh-snip) {
+  color: var(--nds-text);
+  font-weight: var(--nds-font-weight-semibold);
 }
 .fw-osh-card-door {
   display: flex;

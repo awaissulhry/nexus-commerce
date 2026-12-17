@@ -148,6 +148,8 @@ export const openDepositSchema = z.object({
   /** The customer's own reference of the order ("#12"; its PO when it has none) — owr-s3-11: never the office series. */
   orderNumber: z.string().nullable(),
   quoteDocument: z.string().nullable(),
+  /** N14 (owner round 2026-12-17, Session 3): the order it pays, for who sees orders; null or absent: none to open. */
+  orderId: z.string().nullable().optional(),
   dueDate: z.string(),
   daysLate: z.number(),
   total: price,

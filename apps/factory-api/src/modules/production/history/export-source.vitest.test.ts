@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { HISTORY_WORDS } from '@nexus/factory-domain/production/history/track'
 import { pageOf } from '../../../platform/exports/source'
 import type { HistoryPerson, HistoryRowView } from './contract'
@@ -31,6 +32,7 @@ const row = (changes: Partial<HistoryRowView> = {}): HistoryRowView => ({
   to: hidden,
   from: null,
   by: { kind: 'OFFICE', id: ID, name: 'Sam Office', hidden: false },
+  byDevice: null,
   reason: null,
   endsId: null,
   held: { from: '2026-12-18T09:02:00.000Z', to: null },
@@ -43,6 +45,11 @@ describe('the history export — the address', () => {
     const query = historyExport.query(new URLSearchParams({ q: '  SO-0019 ', order: ID, basket: 'not-an-id', act: 'GIVEN,TAKEN_BACK', from: '2026-12-18T00:00:00Z', to: '2026-12-19', other: 'x' }))
     expect(query).toEqual({ q: 'SO-0019', order: ID, act: 'GIVEN,TAKEN_BACK', from: '2026-12-18T00:00:00Z' })
     expect(historyExport.query(new URLSearchParams({ act: 'GIVEN,SOMETHING' }))).toEqual({})
+  })
+
+  it('keeps the filter bar (f); a filter the list does not have is refused, never a file of other rows', () => {
+    expect(historyExport.query(new URLSearchParams({ f: `order:${ID};act:GIVEN` }))).toEqual({ f: `order:${ID};act:GIVEN` })
+    expect(() => historyExport.query(new URLSearchParams({ q: 'SO', f: 'money:1' }))).toThrow(ValidationError)
   })
 
   it('is the list production.history at /production/history, behind production.dispatch.view', () => {
@@ -77,6 +84,7 @@ describe('the history export — the cells', () => {
     expect(cell('by', row({ act: 'TEAM_GIVEN', by: { kind: 'RULE', id: null, name: null, hidden: false } }))).toBe('Rule')
     expect(cell('basket', row({ act: 'TEAM_GIVEN', basket: null }))).toBe('Whole order')
     expect(cell('basket', row({ basket: null }))).toBe('Whole step')
+    expect(cell('basket', row({ basket: { id: ID, code: 'BN-NZ-0001J2-2' } }))).toBe('B-0001J2') // the basket's name, as every screen says it
     expect(cell('department', row({ act: 'MOVED', toStep: null, toDepartment: null, step: { id: ID, name: 'Pack' }, department: { id: ID, name: 'Packing', shortName: null } }))).toBe('Packing → Ready to ship')
     expect(cell('department', row({ act: 'GIVEN', toStep: null, toDepartment: null }))).toBe('Sewing')
     expect(cell('department', row({ act: 'MOVED', toStep: { id: ID, name: 'QC' }, toDepartment: { id: ID, name: 'Quality', shortName: null } }))).toBe('Sewing → Quality')

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { FLOOR_SHARED_PERMISSIONS, FACTORY_PERMISSIONS } from '../../auth/permissions/catalogue'
 import { templateOf } from '../../auth/roles/templates'
-import { enteredByOf, isOnBehalfEntry, OFFICE_CHAIN_REASON, officeChainReasonText, officeChainRefusal, onBehalfReasonText, onBehalfRefusal, severalWords, undoViewer, type OfficeChainFacts, type OnBehalfFacts } from './rules'
+import { enteredByOf, handReasonText, isHandEntry, isOfficeDoneFor, isOnBehalfEntry, OFFICE_CHAIN_REASON, officeChainReasonText, officeChainRefusal, onBehalfReasonText, onBehalfRefusal, severalWords, startForUndoRefusal, undoViewer, type OfficeChainFacts, type OnBehalfFacts, type StartForUndoFacts } from './rules'
 
 const facts: OnBehalfFacts = { scanSubject: 'WORKER', leadId: 'lead', workerId: 'person', personHere: true, acknowledged: true, stationHere: true, reasonCode: 'BADGE_MISSING', note: null }
 
@@ -103,5 +103,36 @@ describe('several bundles at once (MES-100)', () => {
     expect(severalWords({ finished: 3, refused: 0, good: 60, scrap: 0, rework: 0 })).toBe('3 bundles finished · 60 good')
     expect(severalWords({ finished: 1, refused: 1, good: 18, scrap: 1, rework: 1 })).toBe('1 bundle finished · 18 good · 1 scrap · 1 rework · 1 refused')
     expect(severalWords({ finished: 0, refused: 2, good: 0, scrap: 0, rework: 0 })).toBe('0 bundles finished · 0 good · 2 refused')
+  })
+})
+
+describe('the office\'s Undo of a Done for (S5 N25)', () => {
+  it('only what was entered by hand in the office: never a person\'s own scan, a team leader\'s entry or a chain\'s count', () => {
+    expect(isOfficeDoneFor(handReasonText('OFFICE', 'TABLET_DOWN', null))).toBe(true)
+    expect(isOfficeDoneFor(handReasonText('OFFICE', 'OTHER', 'counted on the chain'))).toBe(true)
+    for (const reason of [null, 'The seam opened', handReasonText('LEAD', 'TABLET_DOWN', null), officeChainReasonText()]) expect(isOfficeDoneFor(reason), String(reason)).toBe(false)
+  })
+})
+
+describe('the one Undo of a Start for (S5 N25)', () => {
+  const at = new Date('2026-12-17T10:00:00.000Z')
+  const target = { id: 'start', kind: 'START', reason: handReasonText('LEAD', 'FORGOT_TO_SCAN', null), createdById: 'lead', deviceId: 'phone', deviceTime: null, serverTime: at }
+  const undo: StartForUndoFacts = { target, latestId: 'start', actorId: 'lead', deviceId: 'phone', deviceTime: null, now: new Date(at.getTime() + 60_000) }
+
+  it('the one who entered it, right after it, before anything else was recorded', () => {
+    expect(startForUndoRefusal(undo)).toBeNull()
+    const office = { ...target, reason: handReasonText('OFFICE', 'TABLET_DOWN', null), deviceId: null }
+    expect(startForUndoRefusal({ ...undo, target: office, deviceId: null })).toBeNull()
+    expect(isHandEntry(office.reason) && isHandEntry(target.reason)).toBe(true)
+  })
+
+  it('refuses a person\'s own start, another one\'s entry, a later record and a late undo', () => {
+    expect(startForUndoRefusal({ ...undo, target: null })?.code).toBe('UNKNOWN_SCAN')
+    expect(startForUndoRefusal({ ...undo, target: { ...target, reason: null } })?.code).toBe('UNKNOWN_SCAN')
+    expect(startForUndoRefusal({ ...undo, target: { ...target, kind: 'RESUME' } })?.code).toBe('UNKNOWN_SCAN')
+    expect(startForUndoRefusal({ ...undo, actorId: 'other' })?.code).toBe('NOT_YOURS')
+    expect(startForUndoRefusal({ ...undo, deviceId: 'tablet' })?.code).toBe('NOT_YOURS')
+    expect(startForUndoRefusal({ ...undo, latestId: 'report' })?.code).toBe('NOT_LAST')
+    expect(startForUndoRefusal({ ...undo, now: new Date(at.getTime() + 121_000) })?.code).toBe('UNDO_TOO_LATE')
   })
 })

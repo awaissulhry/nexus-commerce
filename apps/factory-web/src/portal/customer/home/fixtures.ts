@@ -10,7 +10,7 @@ import type { PortalShellViewModel } from '../../shell/view/PortalShellView'
 import type { TasksViewModel } from '../../shell/view/TasksView'
 import type { ApprovalRead, HomeOrder, HomeOrdersRead } from './api'
 import { homeBandOf } from './band'
-import { NS, orderCountsOf, orderWaitsOf, taskWaitsOf, tilesOf, waitingCountOf, workCardsOf } from './model'
+import { homeWaitsOf, NS, orderCountsOf, taskWaitsOf, tilesOf, workCardsOf } from './model'
 import type { ApproveDialogModel } from './view/ApproveDialog'
 import type { CustomerHomeViewModel } from './view/CustomerHomeView'
 import { HomeCase, type HomeCaseBuilder } from './view/HomeCase'
@@ -190,6 +190,12 @@ const BEFORE_CONFIRM: HomeOrdersRead = {
 
 const NO_ORDERS: HomeOrdersRead = { asOf: at(0), chips: [{ chip: 'ALL', count: 0 }], count: 0, items: [], live: { events: [] } }
 
+/** N14 (owner round 2026-12-17): orders whose window lists more than Home's own rows — 10: a payment and a file to check; 8: the label and one more. */
+const ORDER_WAITS: HomeOrdersRead = {
+  ...ORDERS_WITH_DELIVERED,
+  items: ORDERS_WITH_DELIVERED.items.map((row) => (row.id === id(210) ? { ...row, waitCounts: { forYou: 2, onOther: 1 } } : row.id === id(208) ? { ...row, waitCounts: { forYou: 2, onOther: 0 } } : row)),
+}
+
 // ── the Approve pop-up ─────────────────────────────────────────────────────────────────────────────────────────────────
 const PICTURE = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420"><rect width="640" height="420" fill="#2b2b2b"/><path d="M200 90h240l60 80-40 30v170H180V200l-40-30z" fill="#7a1f3d"/><text x="320" y="400" fill="#ddd" font-family="sans-serif" font-size="20" text-anchor="middle">JKT-ESEMPIO-01</text></svg>')}`
 
@@ -285,9 +291,8 @@ function homeModel(locale: Locale, input: CaseInput): CustomerHomeViewModel {
   const read = input.orders === undefined ? ORDERS_WITH_DELIVERED : input.orders
   const state = input.ordersState ?? 'ready'
   const tasks = input.tasks ?? tasksOf(locale, [])
-  const rows = [...(seesOrders ? orderWaitsOf(read, PREFIX, locale) : []), ...(tasks.state === 'loading' ? [] : taskWaitsOf(tasks.groups, can('portal.approvals.view')))]
+  const { rows, count } = homeWaitsOf({ orders: seesOrders ? read : null, tasks: tasks.state === 'loading' ? [] : taskWaitsOf(tasks.groups, can('portal.approvals.view')), prefix: PREFIX, locale })
   const waitingState = tasks.state === 'loading' || (seesOrders && state === 'loading') ? 'loading' : tasks.state === 'error' || (seesOrders && state === 'error') ? 'error' : 'ready'
-  const count = waitingCountOf(rows)
   const mayOrder = can('portal.orderRequests.manage') || can('portal.orderDrafts.edit')
   return {
     prefix: PREFIX,
@@ -319,10 +324,11 @@ export const designScreen = defineDesignScreen<HomeCaseBuilder>({
   cases: [
     {
       id: 'lm-home',
-      label: 'Tiles, three orders in work, two rows that wait',
+      label: 'Tiles, three orders in work, what waits and what can wait',
       model: homeCase(),
-      note: 'owb-po-lm1, the prototype’s portalHome(): “Good morning, Anna”; In work 3 · Shipped 1 · Waiting for you 2 · Delivered 1 (each opens Orders on its chip); Your orders in work with New order — Your order 14 Confirmed, 13 In production and Late, 10 In production; Waiting for you — “Race suit 3: tell us the leather” and “Send the shipping label”.',
+      note: 'owb-po-lm1, the prototype’s portalHome(): “Good morning, Anna”; In work 3 · Shipped 1 · Waiting for you 1 · Delivered 1 (each opens Orders on its chip); Your orders in work with New order — Your order 14 Confirmed, 13 In production and Late, 10 In production; Waiting for you — “Send the shipping label”; under “Can wait” (N14: not counted) “Race suit 3: tell us the leather”.',
     },
+    { id: 'lm-order-waits', label: 'Orders with more that waits (a payment, a file to check)', model: homeCase(() => ({ orders: ORDER_WAITS })), note: 'N14: the label keeps its row; order 10 “2 things wait for you” and order 8 “1 more thing waits for you” open the order with its window; the pill and the tile say 4, as the orders’ buttons and the lists’ chips.' },
     { id: 'lm-empty', label: 'Nothing yet: no order in work, nothing waits', model: homeCase(() => ({ orders: NO_ORDERS })), note: 'The tiles say 0; “No order in work.” (bag) and “Nothing waits for you.” (check); New order stays.' },
     {
       id: 'lm-tasks',

@@ -38,7 +38,8 @@ export function boardNumbersOf(board: OrderBoard): BoardNumbers {
     total += entry.count
     if (openStates.includes(entry.status)) open += entry.count
   }
-  return { total, open, late: board.tiles.find((tile) => tile.key === 'late')?.count ?? 0, waitsForYes: board.notSent?.waitsForYes ?? 0 }
+  // N16 (Session 3 PR 2; contract § 9.8): the facts' open orders when the board says them (byStatus counts the step shown, set by hand or not).
+  return { total, open: board.open ?? open, late: board.tiles.find((tile) => tile.key === 'late')?.count ?? 0, waitsForYes: board.notSent?.waitsForYes ?? 0 }
 }
 
 /** The board for this reader: `off` without orders.view (the read is never made, its number never said). */

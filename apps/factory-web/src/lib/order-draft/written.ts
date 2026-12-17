@@ -1,7 +1,7 @@
 /**
- * The order as it was written (owb-of5 step 2; design § 5g "A text order on the factory's side"; prototype ui.js `orderTextCard`) —
- * owr-s2-6 (P3, coverage 2026-11-30: "both doors"): ONE model for the office's order Overview and the customer's order page, moved here
- * from the office's band model (a portal page may not read an office file). Pure; draws nothing.
+ * The order as it was written (owb-of5 step 2; design § 5g "A text order on the factory's side"; prototype ui.js `orderTextCard`). Pure;
+ * draws nothing. The card itself is the message card since the owner round 2026-12-17 (N32: lib/order-message, both doors, from the
+ * server's `message`); what stays here is the ONE question "did this order come as text?" (the office's Confirm: draft/confirm-model.ts).
  */
 
 /** What the customer wrote when it sent the order: the mail's subject, its text, its described lines and its files (names only). */
@@ -35,9 +35,3 @@ export function textCardOf(request: WrittenRequest | null | undefined): TextCard
   if (!text && lines.length === 0 && files.length === 0) return null
   return { subject: request.subject?.trim() || null, text, lines, files }
 }
-
-/**
- * owr-buildc-f5f6s (OFFICE-ORDERS row 13; P/ui.js orderTextCard `if (!o.text && !(o.atts || []).length && !o.remakeOf) return ''`): the card of a
- * remake with nothing written — still drawn ("No text. Only a subject."), its head naming the order it remakes. The office's two pages.
- */
-export const NOTHING_WRITTEN: TextCard = Object.freeze({ subject: null, text: null, lines: [], files: [] })

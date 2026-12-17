@@ -187,8 +187,7 @@
   "state": {
     "saving": "Saving…",
     "OPEN": "Not decided yet",
-    "DECIDED": "Decided",
-    "MISSING": "Missing"
+    "DECIDED": "Decided"
   },
   "cell": {
     "catalogue": "Catalogue",
@@ -359,25 +358,17 @@
     "done": "Confirmed as order {number}.",
     "doneQuote": "Confirmed as quote {number}.",
     "fromDraft": "As in the draft",
-    "fromPeople": "From the {count} people",
-    "sizesLater": "The {count} pieces asked: their sizes may come later.",
     "go": "Confirm order…",
     "goQuote": "Confirm as a quote",
-    "heldRow": "Row {seq} still needs {list}: type it here, or ask the customer in the thread.",
-    "listPrice": "list price",
     "noRows": "An order needs at least one product: add one first.",
     "nothingAsked": "Nothing: every row is ready.",
     "open": "Open the order",
     "openQuote": "Open the quote",
-    "pickColour": "Choose a colour",
-    "pickStyle": "Choose a style",
     "quote": "Row {seq} is a custom size: confirm it as a quote, or as an order with a reason.",
     "quoteNext": "When you accept the quote, it becomes the order.",
-    "sizesAfterStyle": "Choose the style first: its sizes show here.",
     "title": "Confirm order",
     "travel": "On the order line as words: {words}",
     "travelQuote": "On the quote line as words: {words}",
-    "unit": "Unit price",
     "window": "Confirm {title} as an order",
     "windowQuote": "Confirm {title} as a quote"
   },
@@ -392,9 +383,6 @@
     "styleDraft": "Style draft {code} · {name} · {status}"
   },
   "need": {
-    "colour": "colour",
-    "pieces": "pieces by size",
-    "style": "style",
     "shipTo": "a delivery address in use"
   },
   "thread": {

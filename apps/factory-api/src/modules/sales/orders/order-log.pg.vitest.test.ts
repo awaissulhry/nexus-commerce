@@ -211,6 +211,40 @@ describe('WS-OWB-3: no price in a log value', () => {
   })
 })
 
+describe('session 2 PR 4: the history follows the price right (office)', () => {
+  it('without it no row of a priced file, on the order, the request and one line, and no short page; with it every row', async () => {
+    const line = (await one<{ id: string }>(`SELECT id FROM "PortalOrderRequestLine" WHERE "requestId" = $1 ORDER BY seq LIMIT 1`, [seeded.request])).id
+    for (const [url, recordType, recordId, parent] of [
+      [`/sales/orders/${seeded.order}/log?`, 'SalesOrder', seeded.order, seeded.order],
+      [`/sales/order-requests/${seeded.request}/log?`, 'PortalOrderRequest', seeded.request, seeded.request],
+      [`/sales/order-requests/${seeded.request}/log?lineId=${line}&`, 'PortalOrderRequestLine', line, seeded.request],
+    ] as const) {
+      const priced = await pictureFile(recordType, recordId, 'made-up price paper.jpg', { priced: true })
+      const plain = await pictureFile(recordType, recordId, 'made-up plain paper.jpg')
+      const owner = recordType === 'SalesOrder' ? 'SalesOrder' : 'PortalOrderRequest'
+      const rows = [
+        audit({ recordType: 'StoredFile', recordId: plain, action: 'files.rename', after: {}, at: '2026-12-11T10:00:00.000Z' }),
+        audit({ recordType: owner, recordId: parent, action: 'orders.customerFileAsk.answer', after: { lineId: line, what: 'Made-up ask one', fileId: plain, fileName: 'made-up plain paper.jpg' }, at: '2026-12-11T10:01:00.000Z' }),
+        audit({ recordType: 'StoredFile', recordId: priced, action: 'files.rename', after: {}, at: '2026-12-11T10:02:00.000Z' }),
+        audit({ recordType: owner, recordId: parent, action: 'orders.customerFileAsk.answer', after: { lineId: line, what: 'Made-up ask two', fileId: priced, fileName: 'made-up price paper.jpg' }, at: '2026-12-11T10:03:00.000Z' }),
+      ]
+      await planted(rows)
+      const ids = rows.map((row) => row.values[0] as string)
+      const seen = async (session: string) => {
+        const answer = await get(session, `${url}limit=100`)
+        expect(answer.statusCode, answer.body).toBe(200)
+        return { said: answer.body, ids: (answer.json().rows as Json[]).map((row) => row.id as string).filter((row) => ids.includes(row)) }
+      }
+      const without = await seen('reader')
+      expect(without.ids, url).toEqual([ids[1], ids[0]])
+      for (const secret of ['made-up price paper', 'Made-up ask two', priced]) expect(without.said, `${url} ${secret}`).not.toContain(secret)
+      expect((await seen('priced')).ids, url).toEqual([...ids].reverse())
+      const page = (await get('reader', `${url}limit=2`)).json()
+      expect(page.rows, url).toHaveLength(2)
+    }
+  })
+})
+
 describe('WS-OWB-5: the order\'s picture (office)', () => {
   it('another customer\'s person: 404; a file that is not the order\'s, or a priced one: 400 in words; the order\'s own: set, logged', async () => {
     const own = await pictureFile('SalesOrder', seeded.order, 'made-up front.jpg')

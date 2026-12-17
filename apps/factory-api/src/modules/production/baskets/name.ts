@@ -15,3 +15,6 @@ export function basketNameOfCode(code: string): string {
   const ref = refOfCode(code)
   return ref ? `B-${ref}` : code
 }
+
+/** S5 N26: what a search looks for in the card codes: a basket's name as the screens say it ("B-0001J2") finds its code; other words as they are. */
+export const codeSearchOf = (q: string): string => q.replace(/^B-(?=[0-9A-Z])/i, '-')

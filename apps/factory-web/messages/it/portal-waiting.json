@@ -49,6 +49,9 @@
     "buyer": "In attesa del vostro buyer"
   },
   "askedBy": "Chiesto da {name}",
+  "order": {
+    "open": "Aprite l'ordine"
+  },
   "amount": "{amount} da pagare",
   "done": {
     "pending": {

@@ -37,7 +37,7 @@ describe('owr-s2-ov2a A14: "No date yet" in the Confirm window', () => {
 
 describe('owr-s2-ov2a A12: "Confirm as order" beside the quote act of a custom-size row', () => {
   it('a custom-size row still opens as a quote; the second act sends the same body as an ORDER (the server asks why: MTM_AS_ORDER)', () => {
-    expect(confirmAsOf([{ sizing: 'MADE_TO_MEASURE' }, { sizing: null }] as never)).toBe('QUOTE')
+    expect(confirmAsOf([{ madeToMeasure: true }, { madeToMeasure: false }])).toBe('QUOTE')
     const view = read('./draft/view/ConfirmOrderWindowView.tsx')
     expect(view).toContain('<Button variant="secondary" heldReason={actHeld} onClick={() => actions?.onSendAsOrder?.()}>')
     expect(view).toContain("{f('cf.asOrder')}")
@@ -61,8 +61,8 @@ describe('owr-s2-ov2a A8 / A12: the ONE "Do it anyway…" window over the Confir
   it('the hook keeps the body it sent; the window’s act sends it again with the reason; the window is the kit’s ONE, its act the Confirm’s own', () => {
     const hook = read('./draft/use-confirm-order.ts')
     expect(hook).toContain('const warnings = overrideWarningsOf(error)')
-    expect(hook).toContain('anyway: warnings ? { warnings, body: asked } : null')
-    expect(hook).toContain('if (asked && !latest.current.state?.busy) run({ ...asked.body, override })')
+    expect(hook).toContain('anyway: warnings ? { warnings, ...confirm } : null')
+    expect(hook).toContain('if (asked && !latest.current.state?.busy) run({ body: asked.body, sent: asked.sent }, override)')
     const view = read('./draft/view/ConfirmOrderWindowView.tsx')
     expect(view).toContain('<DoItAnywayWindow')
     expect(view).toContain("act={{ words: anyway?.body.as === 'QUOTE' ? t('cf.goQuote') : f('lm.confirm.act'), run: (override) => actions?.onAnyway?.(override), busy: confirm.busy }}")

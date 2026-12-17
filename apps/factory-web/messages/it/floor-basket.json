@@ -41,7 +41,9 @@
     "rush": "Urgente",
     "mine": "Mio",
     "restricted": "Riservato",
-    "onHold": "In sospeso"
+    "onHold": "In sospeso",
+    "given": "Dato",
+    "givenToYou": "Dato a te"
   },
   "dept": {
     "button": "Reparto: {name}. Tocca per cambiarlo.",
@@ -232,9 +234,18 @@
     "failed": "L'annullamento non è andato a buon fine.",
     "kept": "Annullamento salvato su questo telefono. Parte quando torna la rete.",
     "waiting": "Questo spostamento aspetta ancora su questo telefono. Annulla funziona quando è partito.",
-    "late": "Troppo tardi per annullare. Dai il cesto alla persona giusta.",
-    "notYours": "Solo il telefono che ha dato il cesto può annullarlo.",
-    "doneLate": "Troppo tardi per annullare. Chiedi al tuo capo squadra."
+    "doneLate": "Troppo tardi per annullare. Chiedi al tuo capo squadra.",
+    "lateFor": "Troppo tardi per annullare. Cambia invece il passo del cesto.",
+    "way": {
+      "takenBack": "Ripreso",
+      "startedFor": "Iniziato per",
+      "doneFor": "Fatto per"
+    },
+    "float": {
+      "takenBack": "{code}: ripreso da {name}",
+      "startedFor": "{code}: iniziato per {name}",
+      "doneFor": "{code}: fatto per {name}"
+    }
   },
   "give": {
     "whom": "A chi lo dai?",
@@ -245,7 +256,8 @@
     "person": "Persona {n}",
     "title": "Dai a… · {code}",
     "titlePerson": "Dai un cesto · {name}",
-    "noNames": "Questo sito non nomina gli addetti: qui un cesto non si dà a una persona."
+    "noNames": "Questo sito non nomina gli addetti: qui un cesto non si dà a una persona.",
+    "whomOrder": "A chi dai l'ordine?"
   },
   "late": {
     "title": "Sarà in ritardo · {code}",
@@ -276,12 +288,14 @@
     "today": "La mia squadra oggi",
     "number": {
       "working": "In lavorazione: {count}",
+      "given": "Dati: {count}",
       "waiting": "In attesa: {count}",
       "late": "In ritardo: {count}",
       "problem": "Problema: {count}"
     },
     "filter": {
       "working": "In lavoro",
+      "given": "Dati",
       "waiting": "In attesa",
       "late": "In ritardo",
       "problem": "Problema"
@@ -291,13 +305,26 @@
     "noTeam": "Non guidi ancora una squadra. L'ufficio crea le squadre.",
     "orderBaskets_one": "{count} cesto",
     "orderBaskets_other": "{count} cesti",
-    "changeAll": "Cambia tutti",
+    "changeAll": "Cambia tutti {count}",
     "firstOf": "Fai prima questo: {code}",
     "missing": "Persone assenti: {count}",
     "doneToday": "Fatti oggi: {count}",
     "whoHas": "Chi ha cosa",
     "handover": "Nota di passaggio turno",
-    "seen": "Visto"
+    "seen": "Visto",
+    "giveOrder": "Dai l'ordine…",
+    "more": "La squadra ha più di 600 cesti: questo elenco mostra i primi 600.",
+    "tapPerson": "Tocca una persona: dai, riprendi, inizia o finisci il suo lavoro. Solo nomi, mai un conteggio di una persona.",
+    "you": "Tu",
+    "away": "Nessun accesso oggi",
+    "hasWorking": "In lavorazione: {codes}",
+    "hasPaused": "In pausa: {codes}",
+    "hasGiven": "Dati: {codes}",
+    "teamOrders_one": "{count} ordine",
+    "teamOrders_other": "{count} ordini",
+    "teamPeople_one": "{count} persona",
+    "teamPeople_other": "{count} persone",
+    "keptRead": "Niente rete: la squadra come letta alle {time}. Inizia e Fatto per una persona funzionano lo stesso."
   },
   "scanPage": {
     "typeNo": "Niente fotocamera? Scrivi il numero del cesto",

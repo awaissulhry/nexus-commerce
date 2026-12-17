@@ -322,6 +322,13 @@ a.fw-pch-kpi:focus-visible {
 }
 
 /* ── Waiting for you: one yellow-edged row each ── */
+/* N14 (owner round 2026-12-17): the line over the details that may come later (the pill does not count them) */
+.fw-pch-later {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+}
 .fw-pch-wrows {
   display: flex;
   flex-direction: column;

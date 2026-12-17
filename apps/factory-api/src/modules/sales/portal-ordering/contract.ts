@@ -27,6 +27,7 @@ import { recordOwnColumns } from '../own-columns/schemas'
 import { lineLayoutView, lineShipToInput, lineShipToView } from './grid-schemas' // s2-grid
 import { OTHER_PRODUCT_KINDS } from '@nexus/factory-domain/sales/other-products/rules'
 import { closeProductView, newColourInput, newProductInput, newProductsInput } from '../other-products/fields' // s2-lines-tabs (D3, D7)
+import { messageCard, orderWaits, pictureSet, requestFile } from '../orders/page-contract' // s3-page (N32, N9, N14)
 // s2-grid (session 2 PR 1): the lines grid's batch write, its layout and a line's own delivery address.
 import { GRID_LIMITS, GRID_ROW_CODES, LAYOUT_KEY_PATTERN, LAYOUT_LIMITS, ROW_KEY_PATTERN } from '@nexus/factory-domain/sales/portal-ordering/grid'
 import { LINE_KINDS } from '@nexus/factory-domain/sales/portal-ordering/rules'
@@ -67,20 +68,8 @@ const ownPriceText = () => z.string().regex(/^\d{1,12}(\.\d{1,6})?$/, 'A price o
 // od-s s.2: on the office's draft page a measurement sheet the reader may not open (no sales.measurements.view) is `locked`, nameless.
 // s3-files (N11, N31; contract § 4, the request twin): + who sent it (`from`: the customer's own file, by its person's name, or the factory's)
 // and what the reader may change on it (`canChange`; the portal: its own files only) — on the request read (absent elsewhere).
-const draftFile = output({
-  id: id(),
-  lineId: id().nullable(),
-  originalName: z.string().nullable(),
-  kind: z.string(),
-  contentType: z.string(),
-  sizeBytes: z.number().int(),
-  status: z.string(),
-  version,
-  createdAt: at,
-  locked: z.boolean(),
-  from: output({ side: z.enum(['CUSTOMER', 'FACTORY']), name: z.string() }).optional(),
-  canChange: output({ rename: z.boolean(), replace: z.boolean(), remove: z.boolean() }).optional(),
-})
+// N32: the shape lives with the order pages' shared ones (the message card's files are these too).
+const draftFile = requestFile
 // s3-files (N11; contract § 9): one REMOVED file of the Draft / Sent order, as the order's own ?removed=true read says it (name, sizeBytes,
 // when and by whom — the portal: its own person by name or "The factory"), and whether the reader may put it back.
 const removedFileSide = output({ side: z.enum(['CUSTOMER', 'FACTORY']), name: z.string() })
@@ -446,6 +435,11 @@ const requestBody = output({
   ownColumns: recordOwnColumns,
   /** owb- po1.5: the order's chosen picture (fileId null: none — the first line's design), when, and the file's type when the reader opens it. */
   picture: output({ fileId: id().nullable(), setAt: at.nullable(), contentType: z.string().nullable() }),
+  // ---- s3-page (owner round 2026-12-17, Session 3 PR 2): who chose it (N9) · what the customer wrote (N32) · what waits, for whom (N14).
+  ...pictureSet,
+  message: messageCard,
+  waits: orderWaits,
+  // ---- end s3-page
   // ---- B-CP-075: the lines in the customer's own words (described, made to measure; with `lines`, one draft by seq), the parts it
   // sends later, who of the customer saved it last (a display name, never an id or an e-mail), and made to measure for it.
   customLines: z.array(customLine),
@@ -1100,7 +1094,8 @@ export const acceptContract = defineContract({
         quoteId: id().nullable(),
         number: z.string(),
         dropped: z.array(output({ seq: z.number().int(), size: z.string().nullable(), reason: z.string() })),
-        warnings: z.array(z.string()),
+        /** s2-lines-tabs: what the order made says beside it ("54 long" is made as 54, a day cleared, a price not carried), in both languages. */
+        warnings: z.array(words),
         /** B-CP-077: the accept's ONE map — each request line (by id, and its place) and the order or quote lines made from it. */
         lines: z.array(output({ requestLineId: id(), requestSeq: z.number().int(), into: z.array(output({ lineId: id(), seq: z.number().int() })) })),
         /** B-CP-077: the customer's logos carried onto the lines made (on a line) or the order or quote itself (on the draft); and those not. */

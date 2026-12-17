@@ -31,7 +31,7 @@ import { personCalled, personProblems, draftFilesOf, customLinesOf, uploadsOpenO
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { WithSalesPage } from '../../record/view/WithSalesPage' // owr-s2-39a step 4: the ONE With-sales face
 import { StyleDraftDialog } from '../../../inquiries/view/Dialogs'
-import type { ScaleOption, StyleDetail } from '../../../inquiries/api'
+import type { ScaleOption } from '../../../inquiries/api'
 import type { StyleDraftDraft } from '../../../inquiries/model'
 import type { DraftRow } from '../../../customers/record/drafts/api'
 import type { ConfirmAnswer, OfficeRead } from '../api'
@@ -46,6 +46,11 @@ import type { SaveOrderPicture } from '../../../../../lib/record-picture/api'
 import type { PictureChoice } from '../../../../../lib/record-picture/order-picture'
 import type { PictureUpload } from '../../../../../lib/record-picture/upload-ports' // owr-s2-13 (step 3)
 import type { RequestBand } from '../../record/band/api'
+import type { OrderPageModel } from '../../record/page/use-order-page' // N14, N15, N32 (Session 3)
+import { pictureChangeOf } from '../../../../../lib/order-message/model' // N9
+import { useMessageWords } from '../../../../../lib/order-message/words'
+import { WaitsButton } from '../../../../../lib/order-waits/view/WaitsButton'
+import { WaitsWindow } from '../../../../../lib/order-waits/view/WaitsWindow'
 import { BandPeople, BandPicture, BandTags, useBackWords } from '../../record/band/view/BandParts'
 import { RequestPeople } from './RequestPeople' // owr-s2-4 step 5 (O14)
 import { DraftTab } from './DraftTab' // owr-s2-4 (C-O7)
@@ -54,8 +59,9 @@ import { bandTagsOf } from '../../record/band/model'
 import { designerSendsOf } from '../../record/band/model' // owr-s1-r5-3: the designer's ONE main act (P office.js:62)
 import type { RequestDesign } from '../use-request-design' // owr-s1-r5-3
 import { LinkOnce } from '../../../../../lib/link-once/LinkOnce' // owr-s1-r5-3: the design ask's link, once (gh-s1-ask-links)
-import type { ConfirmActions, ConfirmState } from '../use-confirm-order'
+import type { ConfirmActions, ConfirmOrderLines, ConfirmState } from '../use-confirm-order'
 import { ConfirmOrderWindowView } from './ConfirmOrderWindowView'
+import { MadeNotes } from './MadeNotes'
 import { useFlowWords } from '../../record/flow-words'
 // ---- end owb-of5
 import { useSearchParams } from 'next/navigation' // owb-of-lm14
@@ -98,7 +104,8 @@ export interface OfficeDraftModel {
   optionsWin: { row: ProductRow; topic: string; typed: string; addHeld: string | null; busy: boolean; failed: string | null } | null
   person: { lineId: string; personId: string | null; draft: PersonDraft; showProblems: boolean; busy: boolean; failed: string | null } | null
   confirm: ConfirmState | null
-  details: Readonly<Record<string, StyleDetail>>
+  /** Session 2 PR 4: the Confirm window's lines as it asks them; null: the window is closed. */
+  confirmLines: ConfirmOrderLines | null
   styleWin: { draft: StyleDraftDraft; scales: { status: 'loading' } | { status: 'ready'; value: readonly ScaleOption[] } | { status: 'error'; problem: string }; busy: boolean; failed: string | null; held: string | null } | null
   done: ConfirmAnswer['made'] | null
   mayStyles: boolean
@@ -110,6 +117,8 @@ export interface OfficeDraftModel {
   restrict?: { readonly now: { readonly by: string; readonly at: string } | null; readonly may: boolean; readonly busy: boolean; readonly onRestrict: (restricted: boolean) => void } | null
   /** owb-of5: the band of a Draft or Sent order (owb-of1's read; null: not read, or before of1 — the band reads the draft itself). */
   band?: RequestBand | null
+  /** N14, N15, N32 (owner round 2026-12-17, Session 3): the message card, "not read" and "Things that wait"; null: not read. */
+  page?: OrderPageModel | null
   /**
    * owr-s2-f1 (finish row 3; prototype rec.js:104 + core.js:746): "Give the graphics to the designer" — ONE press to the customer's
    * Factory designer; held while it runs, its refusal in words. Null: this reader may not, or not read.
@@ -167,6 +176,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   const backPlace = useBackPlace({ prefix: model.prefix, here: `${model.prefix}/sales/orders/new`, customer: model.customer ? { id: model.customer.id, name: model.customer.name } : null })
   const backWords = useBackWords()
   const f = useFlowWords()
+  const m = useMessageWords() // N15 (Session 3)
   const params = useSearchParams() // owb-of-lm14: the tab (Overview · Lines) of a Draft/Sent order on the real page
   const shellSlot = useBandSlot() // owb-of-lm20: the shell's Live, placed on the Overview by the design band's page (owr-s2-25: no Print)
   if (model.load === 'loading') return <Skeleton height={96} />
@@ -201,7 +211,9 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         next={quote ? [t('cf.quoteNext')] : []}
         actions={href ? [{ label: t(quote ? 'cf.openQuote' : 'cf.open'), href, variant: 'primary' as const }] : []}
         labels={ds.endState}
-      />
+      >
+        <MadeNotes made={model.done} />
+      </EndState>
     )
   }
 
@@ -237,6 +249,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         choices={model.picture.choices}
         upload={model.picture.upload ?? null /* owr-s2-13 (step 3): a reference of the request, then used */}
         onSaved={actions?.onPictureSaved}
+        changed={pictureChangeOf(record.request) /* N9 (Session 3) */}
       />
     ) : null
   const page = (
@@ -361,7 +374,11 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   // owr-s2-27b (the Owner's D12 rule: ONE main button in the band, the extra acts in its More actions — on the order pages placed in Order
   // facts' More ▾, owb-of-lm20): "Make style draft…" of a Draft and a Sent order, for who may make one (product.styles.manage); Session 2
   // PR 2: a Draft's Design work card is gone with the other cards of its Lines tab (design 2).
-  const bandMore: MenuItemDef[] = model.mayStyles ? [{ id: 'style-draft', label: f('owr.styleDraft.make'), onSelect: () => actions?.style?.onOpen?.() }] : []
+  const bandMore: MenuItemDef[] = [
+    ...(model.mayStyles ? [{ id: 'style-draft', label: f('owr.styleDraft.make'), onSelect: () => actions?.style?.onOpen?.() }] : []),
+    // N15 (owner round 2026-12-17, Session 3): the reader's own mark.
+    ...(model.page?.mark ? [{ id: 'mark', label: m(model.page.unread ? 'mark.read' : 'mark.unread'), onSelect: () => model.page?.mark?.(!model.page.unread) }] : []),
+  ]
   // Session 2 PR 2: the order's own files of a draft are kept on its Files tab (add, take out, Logo); a line's files in the grid.
   const isDraft = record.request.status === 'DRAFT'
   const allFiles = [...(record.request.files?.logos ?? []), ...(record.request.files?.references ?? []), ...(record.request.files?.sheets ?? [])]
@@ -398,6 +415,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
             </Banner>
           ) : null}
           <DraftOverview
+            page={model.page ?? null /* N32 (Session 3) */}
             record={record}
             life={life.life}
             number={number}
@@ -466,6 +484,8 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
               ),
             }
           : {}),
+        // N14 (Session 3): first among the acts — "1 thing waits for you", then "2 wait on <customer>".
+        ...(model.page ? { lead: <WaitsButton waits={model.page.waits.rows} side="office" other={model.page.waits.other} onOpen={model.page.waits.onShow} /> } : {}),
         // owb-of5: the ONE main button — Confirm the order… (the window below; held in words while it cannot confirm).
         primary: designerSends && model.design?.send ? (
           <Button size="sm" variant="primary" heldReason={model.design.send.held} onClick={model.design.send.onSend}>
@@ -480,6 +500,13 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
       }}
     >
       {body}
+      {/* N14 (Session 3): "Things that wait" of a Sent order — the ONE window. */}
+      {model.page ? (
+        <WaitsWindow
+          model={{ open: model.page.waits.open, side: 'office', order: number ?? f('owr.band.draft'), subject, other: model.page.waits.other, waits: model.page.waits.rows }}
+          actions={{ onClose: model.page.waits.onClose, doors: model.page.waits.doors, ...(model.page.waits.onAllChanges ? { onAllChanges: model.page.waits.onAllChanges } : {}) }}
+        />
+      ) : null}
     </RecordFrame>
   )
 }
@@ -544,7 +571,7 @@ function Windows({ model, actions, record }: { model: OfficeDraftModel; actions?
         />
       ) : null}
       {/* owb-of5 step 4: THE Confirm window (the same one the sheet and Incoming open through ConfirmOrderWindow). */}
-      {model.confirm ? <ConfirmOrderWindowView model={{ record, confirm: model.confirm, details: model.details, styles: model.styles, writeHeld: model.writeHeld, today: model.today, picture: model.picture ? { read: model.picture.read } : null /* owr-s2-4 step 5 (O13) */, customer: model.customer?.name ?? null /* owr-s2-30 (M-2) */, prefix: model.prefix /* owr-s1-f4c */ }} actions={actions?.confirm} /> : null}
+      {model.confirm && model.confirmLines ? <ConfirmOrderWindowView model={{ record, confirm: model.confirm, lines: model.confirmLines, styles: model.styles?.map((style) => ({ id: style.id, code: style.code, name: style.name, own: style.ownLabel })) ?? null, writeHeld: model.writeHeld, today: model.today, picture: model.picture ? { read: model.picture.read } : null /* owr-s2-4 step 5 (O13) */, customer: model.customer?.name ?? null /* owr-s2-30 (M-2) */ }} actions={actions?.confirm} /> : null}
       {model.styleWin ? (
         <StyleDraftDialog
           model={{

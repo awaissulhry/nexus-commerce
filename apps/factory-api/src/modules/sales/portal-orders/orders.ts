@@ -73,6 +73,8 @@ import {
   type PortalOrderRow,
   type PortalShipmentRow,
 } from './store'
+import { messageOf, pictureSetOf } from '../orders/message' // s3-page (N9, N32)
+import { orderWaitsOf, portalWaitsReader, waitsView } from '../orders/waits' // s3-page (N14)
 
 /**
  * A customer's orders in the portal (B-W2b-175; SAL-075, SAL-081; design portal.customer.orders "Which orders", "Your
@@ -96,7 +98,7 @@ import {
 const PROGRESS_ROWS = 10
 // B-SA-055 (Sales page plan R6; review OW-5): the customer's own request answered (accepted, refused) or countered reaches its
 // portal live channel at once (portal/notifications/live.ts PARTNER_LIVE_EVENTS): the order and the list read again on it.
-const LIVE = { events: ['partner_notification.created', /* B-SA-055 */ 'order_change_request.answered', 'order_change_request.countered', /* N16: a step by hand shown to the customer */ 'sales_order.step_set', 'sales_order.step_undone'] }
+const LIVE = { events: ['partner_notification.created', /* N9: the picture, from the other door */ 'sales_order.picture_set', 'portal_order_request.picture_set', /* B-SA-055 */ 'order_change_request.answered', 'order_change_request.countered', /* N14: new lines answered */ 'order_line_ask.answered', /* N16: a step by hand shown to the customer */ 'sales_order.step_set', 'sales_order.step_undone'] }
 
 const text = (value: { toString(): string } | null): string | null => (value === null ? null : priceText(value.toString()))
 
@@ -477,6 +479,13 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
   }
   // owr-s2-1 P11 c (D3 a): each goods line's front + back pair in its colour (the same walls, ./line-pictures.ts).
   const pairs = await linePairsFor(reader.inTenant, systemCallerOf(request)(reader.session.tenantId), reader.session.partyId, goods)
+  // s3-page (owner round 2026-12-17, Session 3 PR 2): who chose the picture (N9: its own people by name, else "The factory"), what it wrote
+  // when it sent the order (N32), what waits and for whom (N14: its own asks; money only with the price right) — the party's own order.
+  const page = await reader.inTenant(async (client) => ({
+    ...(await pictureSetOf(client, 'portal', { type: 'SalesOrder', id: order.id, partyId: reader.session.partyId })),
+    message: await messageOf(client, { door: 'portal', preview: reader.session.preview, actor: reader.actor }, { orderId: order.id, partyId: reader.session.partyId }),
+    waits: waitsView((await orderWaitsOf(client, portalWaitsReader({ ...reader, partyId: reader.session.partyId }), { orderIds: [order.id] })).get(order.id)),
+  }))
   const more = await recordMoreOf(reader, order, read.lines.map((line) => line.id), read.shipments)
   // owr-s1-p3 (FINISH PORTAL H5; P/rec.js waitingOf): the open returns and complaints of this order, by kind (who may read them).
   const openClaims = ((await claimsOf(reader, order)) ?? []).filter((claim) => claim.state === 'OPEN').map((claim) => claim.kind)
@@ -613,6 +622,7 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
     shipments: { shown: read.shipments.length, onTheWay: read.shipments.filter((row) => isOnTheWay(row.status)).length },
     ownColumns: read.ownColumns, // owb- po1.4
     picture, // owb- po1.5
+    ...page, // s3-page (N9, N32, N14)
     live: LIVE,
   }
 }

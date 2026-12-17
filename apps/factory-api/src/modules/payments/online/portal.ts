@@ -5,6 +5,7 @@ import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { PORTAL_PAYMENTS_PAY, PORTAL_PAYMENTS_VIEW } from '@nexus/factory-domain/payments/online/permissions'
+import { PORTAL_SALES_ORDERS_VIEW } from '@nexus/factory-domain/sales/portal-orders/permissions' // N14
 import { LIVE_INTENT_STATUSES, type IntentMethod, type IntentTarget, type OnlineLocale } from '@nexus/factory-domain/payments/online/rules'
 import { daysBetween, firstOpenDueDate } from '@nexus/factory-domain/receivables/ledger'
 import { movementLabel, statementDocument } from '@nexus/factory-domain/receivables/documents'
@@ -66,6 +67,7 @@ export async function portalOpenItems(request: FastifyRequest, now: Date) {
   const system = systemCallerOf(request)(session.tenantId)
   const scope = { companyId: session.company.id, partyId: session.partyId }
   const pays = mayPay(request, session)
+  const seesOrders = can(actorOf(requireContext(request)), PORTAL_SALES_ORDERS_VIEW, scope)
   const runtime = processPayments()
   const read = await system.withClient(async (db) => {
     // B-W2b-GB02 (G150): a debit note (TD05) is no online payment (the payment intent's guard: TD01 and TD24).
@@ -129,6 +131,7 @@ export async function portalOpenItems(request: FastifyRequest, now: Date) {
       // owr-s3-11: the customer's own reference of the order ("#12"; its PO when it has none), never the office series.
       orderNumber: row.order ? (customerRefOf('ORDER', row.order.customerSeq) ?? row.order.customerRef) : null,
       quoteDocument: row.quoteDocument,
+      orderId: seesOrders ? row.orderId : null, // N14 (owner round 2026-12-17, Session 3): Waiting for you opens the order
       dueDate,
       daysLate,
       total: asMoney('price', row.amount),

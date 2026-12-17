@@ -37,6 +37,7 @@ import { PROMISE_MOVE_KINDS } from '@nexus/factory-domain/sales/orders/promise-m
 import { recordOwnColumns } from '../own-columns/schemas' // owr-s2-f2a (finish row 5): schemas only, no import cycle
 import { CUSTOMER_FILE_ACTS } from '@nexus/factory-domain/sales/orders/change-notes' // s3-files (N31)
 import { HAND_STEPS } from '@nexus/factory-domain/sales/orders/step-set' // N16
+import { messageCard, orderWaits, pictureSet } from './page-contract' // s3-page (N9, N14, N32)
 import { stepByHandView } from './step-read' // N16: the step by hand (no import cycle: step-read imports no contract)
 
 /**
@@ -539,6 +540,11 @@ export const orderView = output({
   customerFileChangedAfterPrint: output({ at: instant(), act: z.enum(CUSTOMER_FILE_ACTS), fileId: id(), fileName: z.string().nullable(), by: z.string().nullable() }).nullable(),
   /** N16 (owner round 2026-12-17): the step shown, set by hand while it stands (./step-read officeStepOf); null: the facts show. */
   stepByHand: stepByHandView.nullable(),
+  // ── s3-page (owner round 2026-12-17, Session 3 PR 2): who chose the picture (N9) · what the customer wrote (N32) · what waits, for whom (N14) ──
+  ...pictureSet,
+  message: messageCard,
+  waits: orderWaits,
+  // ── end s3-page ──
 })
 
 const one = output({ order: orderView })
@@ -804,7 +810,10 @@ export const boardContract = defineContract({
   querystring: input(filterFields),
   response: {
     200: output({
+      /** N16: by the step SHOWN (a standing hand step's, else the facts), as the list's `status` term keeps its rows; each order once. */
       byStatus: z.array(output({ status, count: z.number().int() })),
+      /** N16 (additive): the orders not shipped yet, by the facts: the list's `open=true` (not the sum of the open states of `byStatus`). */
+      open: z.number().int(),
       // ── B-CW-003 (customer Work tab plan §1): the big picture — counts only, never a value per phase (that would be price grain) ──
       /** The seven phases in order, each with its count (0 is sent as 0): every order is in exactly one, so they add up to byStatus. */
       byPhase: z.array(output({ phase: z.enum(ORDER_PHASES), count: z.number().int() })),

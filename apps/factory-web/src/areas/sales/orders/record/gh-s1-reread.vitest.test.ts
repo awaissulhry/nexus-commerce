@@ -14,7 +14,7 @@ describe('gh-s1-reread: the order page after my act and on the resync', () => {
   it('A9 · B3 · F3 · F4: every write of the page reads the production read, the work-order changes and the band again', () => {
     expect(page).toContain('        } else await load()\n        afterWriteRef.current() // gh-s1-reread (A9, B3, F3, F4)\n')
     expect(page).toContain('  afterWriteRef.current = () => {\n    production.again(PRODUCTION_PARTS)')
-    expect(page).toContain('    production.again(PRODUCTION_PARTS)\n    productionActs.rereadChanges()\n    flow.actions.onBaskets?.()\n    flow.again()\n  }')
+    expect(page).toContain('    production.again(PRODUCTION_PARTS)\n    productionActs.rereadChanges()\n    flow.actions.onBaskets?.()\n    flow.again()\n    rereadPage() // N14\n  }') // owner round 2026-12-17 (Session 3; pin moved): + what waits on the order
   })
 
   it('A3: the resync reads the order BESIDE typed work (a newer version says "Changed by … · Reload"), never under it', () => {

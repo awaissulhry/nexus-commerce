@@ -2,8 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { isApiError } from '../api/errors'
+import { useLocale } from '../i18n/provider'
 import type { OrderPictureSaved, SaveOrderPicture } from './api'
-import { forgetRecord, type ReadPictures } from './cache'
+import { pictureChanged, type ReadPictures } from './cache'
+import { changedWords, type PictureChange } from './changed'
 import type { PictureSource } from './model'
 import { isPictureFile, openPictureState, orderPictureViewOf, refusedWith, saveRefusalOf, uploadDone, uploadStarted, usedAs, useHeldOf, useStarted, type OrderPictureState, type PictureChoice } from './order-picture'
 import { OrderPictureWindowView } from './view/OrderPictureWindowView'
@@ -21,6 +23,8 @@ export interface OrderPictureWindowProps {
   readonly record: { readonly source: PictureSource; readonly recordId: string; readonly read?: ReadPictures | null }
   /** The saved picture (null: the design of the first line) and the record's version the save sends back. */
   readonly now: { readonly fileId: string | null; readonly version: number }
+  /** N9 (owner round 2026-12-17, Session 3 PR 2; picture 20): who chose the picture and when, as the record's read says it. */
+  readonly changed?: PictureChange | null
   /** The order's files that may be its picture: the host's walled read (an image or a PDF the customer can open). */
   readonly choices: readonly PictureChoice[]
   /** Save: the host's door (`orderPictureSaver(api, orderPicturePath(door, record, id))`). */
@@ -39,7 +43,8 @@ export interface OrderPictureWindowProps {
  * out of reach; 400: not an allowed file); a save that worked forgets the record's kept picture (the next mount reads the new one), tells
  * the host and stays open on the new picture; Close leaves. Not a view: it holds state and calls the ports; the view draws its model.
  */
-export function OrderPictureWindow({ open, onClose, number, subject = null, record, now, choices, save, upload, onSaved }: OrderPictureWindowProps) {
+export function OrderPictureWindow({ open, onClose, number, subject = null, record, now, changed = null, choices, save, upload, onSaved }: OrderPictureWindowProps) {
+  const locale = useLocale()
   const [state, setState] = useState<OrderPictureState>(() => openPictureState(now, choices))
   const live = useRef(true)
   useEffect(() => {
@@ -61,7 +66,7 @@ export function OrderPictureWindow({ open, onClose, number, subject = null, reco
     setState((current) => useStarted(current, fileId))
     save(body).then(
       (saved) => {
-        forgetRecord(record.source, record.recordId)
+        pictureChanged(record.source, record.recordId) // N9 (Session 3 PR 2): + every place that draws it now reads it again
         if (live.current) setState((current) => usedAs(current, { fileId: saved.pictureFileId, version: saved.version }))
         onSaved?.(saved)
       },
@@ -91,5 +96,5 @@ export function OrderPictureWindow({ open, onClose, number, subject = null, reco
     onClose()
   }
 
-  return <OrderPictureWindowView model={{ open, number, subject, record, view: orderPictureViewOf(state), canUpload: !!upload }} actions={{ onClose: close, onUse: (fileId) => saveAs(fileId), onFiles }} />
+  return <OrderPictureWindowView model={{ open, number, subject, record, view: orderPictureViewOf(state), changed: changedWords(changed, locale), canUpload: !!upload }} actions={{ onClose: close, onUse: (fileId) => saveAs(fileId), onFiles }} />
 }

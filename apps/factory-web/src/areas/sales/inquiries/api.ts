@@ -515,7 +515,7 @@ const acceptAnswer = catalogueRecord.extend({
     quoteId: z.string().nullable(),
     number: z.string(),
     dropped: z.array(z.object({ seq: z.number().int(), size: z.string().nullable(), reason: z.string() })),
-    warnings: z.array(z.string()),
+    warnings: z.array(z.object({ it: z.string(), en: z.string() })),
     // ── F-CP-157 (the API's B-CP-077 / B-CP-076): the accept's ONE line map, the customer's logos carried (and not), and how many of
     // the customer's prices the order took (the price grain: absent without it) ──
     lines: z.array(z.object({ requestLineId: z.string(), requestSeq: z.number().int(), into: z.array(z.object({ lineId: z.string(), seq: z.number().int() })) })).optional(),

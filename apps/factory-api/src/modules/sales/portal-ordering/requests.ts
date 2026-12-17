@@ -53,7 +53,6 @@ import { FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import { officeDraftStaleWords, OFFICE_DRAFT_WORDS } from '@nexus/factory-domain/sales/portal-ordering/rules'
-import type { SheetOf } from './people'
 // od-s s.4 (order start; addendum R1–R3): Send holds only on an invalid value; Still open; a row's sizing and open choices.
 import { holdsSend } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { choiceProblems, choicesOf, type DraftChoice } from '@nexus/factory-domain/sales/portal-ordering/choices'
@@ -81,7 +80,7 @@ import { StaleVersionError } from '../../../core/command'
 import { isBlankPerson, PEOPLE_LIMITS, PEOPLE_WORDS, personRow, personShapeProblems, type PersonInput } from '@nexus/factory-domain/sales/portal-ordering/people'
 import { customLineProblems, draftStaleWords, MTM_CLOSED_WORDS, type CustomLineInput, type CustomLineKind } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { markEdited, PERSON_COLUMNS, readPeople, type PersonRow } from './store'
-import { checkCustomLine, colleagueNameOf, customLineData, customLineFactsOf, customLineView, insertCustomLine, isCustomLine, isDraftSheet, madeToMeasureOf, ownSheetOf, piecesOfLine, problemView, sheetLinesOf, sheetsOnTheOrder, type MadeToMeasure } from './people'
+import { checkCustomLine, colleagueNameOf, customLineData, customLineFactsOf, customLineView, insertCustomLine, isCustomLine, isDraftSheet, madeToMeasureOf, piecesOfLine, problemView, sheetLinesOf, sheetNamesOf, sheetsOnTheOrder, type MadeToMeasure } from './people'
 // B-CP-076 (customer page plan 11 §1.3 D3): "Your price" — the customer's own net unit price per line, the price grain.
 import { ownPriceView, type OwnPriced } from './people'
 import { priceNowOf } from './price-now' // s2-lines-tabs (PR 4)
@@ -97,6 +96,9 @@ import { choicesData } from './people'
 import { NO_OWN_COLUMNS, ownColumnsOf } from '../own-columns/read'
 import { requestFileActsOf, requestRemovedFilesOf } from '../file-acts/acts' // s3-files (N11, N31)
 import { contentWalledFor } from '../../../platform/files/content-wall' // s3-files
+import { hiddenFilesOf } from './shown-files' // s2-request-files
+import { messageOf, pictureSetOf } from '../orders/message' // s3-page (N9, N32)
+import { orderWaitsOf, waitsView, writerWaitsReader } from '../orders/waits' // s3-page (N14)
 
 /**
  * The customer's order requests in the portal (B-W2b-190; SAL-074 "portal orders arrive as requests", the draft of
@@ -402,7 +404,6 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   // end B-CP-005
   // B-CP-072: its files (the party's own, partner scope) by part; on live, files wait for the virus scanner (the e-mail way).
   const stored = await writer.scoped((client) => readDraftFiles(client, [row.id], lines.map((line) => line.id)))
-  const files = draftFilesByPart(stored, row.id)
   const closed = uploadsClosed(writer, row)
   // B-CP-075: a by-person line's people (a sheet named: the customer's own file); a sheet on a line stands for its roster.
   // od-s s.2: the office names a measurement sheet only with sales.measurements.view (else locked, nameless: body data).
@@ -410,7 +411,11 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   const sheetLines = sheetLinesOf(stored)
   // s2-lines-tabs: + the sheets that went to the order with their row at Confirm.
   const sheets = [...stored, ...(await writer.scoped((client) => sheetsOnTheOrder(client, row, people, stored)))]
-  const sheetOf: SheetOf = sheetsLocked ? (fileId) => (sheets.some((file) => file.id === fileId) ? { id: fileId, originalName: null, locked: true } : null) : ownSheetOf(sheets)
+  // s2-request-files: the files this reader is told nothing of (a priced one without the price right; at the portal, another's content).
+  const hidden = await hiddenFilesOf(writer, row.partyId, sheets)
+  const shown = stored.filter((file) => !hidden.has(file.id))
+  const files = draftFilesByPart(shown, row.id)
+  const sheetOf = sheetNamesOf(sheets, hidden, sheetsLocked)
   // owb- po1.3 (settle 4): + each custom line's material (its "Material" choice, else the colourway it names).
   // owr-s2-9b (S4's yes to walk 106 a, shared-asks 07:13): a custom line that names a product (and its colour) reads `priceNow` through the
   // ONE price function (agreedOrListPrice: its leather, the pieces of its key over the request), as a catalogue line does; a garment type
@@ -429,7 +434,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
     return { ...customLineView(line, people, sheetLines, catalogue, mtm, sheetOf), material: materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (catalogue.colourways.get(line.colourwayId)?.name ?? null) : null }), leather: leatherOf(line.id) /* owr-b-83 (F16, S7) */, priceNow: asMoney('price', now.priceNow), priceSource: asMoney('price', now.priceSource) }
   })
   // s3-files (N11, N31; contract § 4, the request twin): + who sent each file and what the reader may change on it.
-  const fileActs = await writer.inTenant((db) => requestFileActsOf(db, writer, row, stored))
+  const fileActs = await writer.inTenant((db) => requestFileActsOf(db, writer, row, shown))
   const fileView = (file: Parameters<typeof draftFileView>[0]) => ({ ...draftFileView(file, sheetsLocked && file.category === 'MEASUREMENTS'), ...(fileActs.get(file.id) ?? {}) })
   const removedFiles = await removedFilesOf(writer, row, lines.map((line) => line.id)) // s3-files (N11)
   // owb- po1.3: a draft's lines taken out, to put back. s2-sent-lines: and in the office's read of a SENT request those taken out since it
@@ -471,6 +476,12 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   const may = await mayOn(writer, row) // B-CP-070; od-s s.2: the office's own rule
   // owb- po1.2: the portal reads whether the factory works on the design once (a yes/no); a SENT request is taken back only before.
   const designStarted = writer.door === 'portal' ? await designStartedOf(writer, row.id) : false
+  // s3-page (owner round 2026-12-17, Session 3 PR 2): who chose the picture (N9), what the customer wrote (N32), what waits, for whom (N14).
+  const page = await writer.inTenant(async (db) => ({
+    ...(await pictureSetOf(db, writer.door, { type: 'PortalOrderRequest', id: row.id, partyId: row.partyId })),
+    message: await messageOf(db, writer, { requestId: row.id, partyId: row.partyId }),
+    waits: waitsView((await orderWaitsOf(db, writerWaitsReader(writer), { orderIds: [], requestIds: [row.id] })).get(row.id)),
+  }))
   return {
     request: {
       id: row.id,
@@ -519,6 +530,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       productionLevel, // owr-s1-p4
       ownColumns, // owb- po1.4
       picture, // owb- po1.5
+      ...page, // s3-page (N9, N32, N14)
       // ---- B-CP-075
       customLines: customViews.map((line) => ({ ...line, picture: linePictures.get(line.id) ?? null, pictures: linePairs.get(line.id) ?? null })), // owb-po-lms2: + picture; owr-s2-1 P11 c: + pictures
       laterParts: [...row.laterParts],
@@ -1227,13 +1239,15 @@ export async function pictureOf(scoped: DraftWriter['scoped'], fileId: string | 
 
 // ---- owb- po1.3 (order workflow; design § 5zi B "Copy · take away … Put it back") ----------------------------------------------------
 /**
- * A draft's lines taken out, as the "Put it back" rows show them (the style's name in the tenant's scope, else the line's words).
- * s2-sent-lines: of a SENT request only those taken out since it was sent — what the customer took out of its own draft, and the empty
- * rows its Send dropped (empty-rows.ts, at that very time), are no line the factory puts back.
+ * s2-sent-lines: the lines "Put it back" reaches. A draft's: every one taken out. Of a SENT request only those taken out since it was sent:
+ * what the customer took out of its own draft, and the empty rows its Send dropped (empty-rows.ts, at that very time), are no line the
+ * factory puts back.
  */
+const mayComeBack = (row: RequestRow, line: { readonly removedAt: Date | null }): boolean => line.removedAt !== null && (row.status === 'DRAFT' || (row.sentAt !== null && line.removedAt > row.sentAt))
+
+/** The lines that may come back, as the "Put it back" rows show them (the style's name in the tenant's scope, else the line's words). */
 async function removedLinesOf(writer: DraftWriter, row: RequestRow): Promise<{ id: string; seq: number; words: string; removedAt: string }[]> {
-  const all = await writer.scoped((client) => readRemovedLines(client, [row.id]))
-  const removed = row.status === 'DRAFT' ? all : all.filter((line) => row.sentAt !== null && line.removedAt !== null && line.removedAt > row.sentAt)
+  const removed = (await writer.scoped((client) => readRemovedLines(client, [row.id]))).filter((line) => mayComeBack(row, line))
   if (removed.length === 0) return []
   const styleIds = [...new Set(removed.flatMap((line) => (line.styleId ? [line.styleId] : [])))]
   const styles = styleIds.length === 0 ? new Map<string, string>() : await writer.inTenant(async (db) => new Map((await db.style.findMany({ where: { id: { in: styleIds }, OR: [{ brandPartyId: null }, { brandPartyId: row.partyId }] }, select: { id: true, code: true, name: true } })).map((style) => [style.id, `${style.code} ${style.name}`.trim()])))
@@ -1303,9 +1317,9 @@ export async function copyLine(writer: DraftWriter, requestId: string, lineId: s
 /**
  * POST /portal/order-requests/:id/lines/:lineId/put-back {version} (and the office's twin) — a line taken out comes back in its own
  * place, as it was (sizes, choices, people, files, own values never left). A line that is on the draft: 409 in words; another draft's
- * or customer's: not found. s2-sent-lines: the office puts a line back on a SENT request too (the confirmed order's right, as it takes one
- * out there; the database lets nothing else of the line change with it) — the customer's news, with the line's words
- * (SENT_LINE_PUT_BACK_ACTION); the customer itself puts back on its DRAFT only.
+ * or customer's, and on a SENT request one that was out before the send (mayComeBack): not found. s2-sent-lines: the office puts a line
+ * back on a SENT request too (the confirmed order's right, as it takes one out there; the database lets nothing else of the line change
+ * with it) — the customer's news, with the line's words (SENT_LINE_PUT_BACK_ACTION); the customer itself puts back on its DRAFT only.
  */
 export async function putBackLine(writer: DraftWriter, requestId: string, lineId: string, version: number, idempotencyKey?: string) {
   const row = await editableRequest(writer, requestId)
@@ -1314,6 +1328,7 @@ export async function putBackLine(writer: DraftWriter, requestId: string, lineId
     const line = isUuid(lineId) ? await tools.tx.portalOrderRequestLine.findFirst({ where: { id: lineId, requestId: row.id }, select: { id: true, seq: true, removedAt: true } }) : null
     if (!line) throw new NotFoundError('Line not found.')
     if (line.removedAt === null) throw new InvalidStateError(LINE_MOVE_WORDS.NOT_TAKEN_OUT[writer.locale])
+    if (!mayComeBack(row, line)) throw new NotFoundError('Line not found.')
     await assertRoomForLine(tools.tx, row, writer.locale)
     await tools.tx.portalOrderRequestLine.update({ where: { id: line.id }, data: { removedAt: null, removedById: null, version: { increment: 1 } }, select: { id: true } })
     tools.audit({ recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, before: { lineId: line.id, seq: line.seq, takenOut: true }, after: { lineId: line.id, seq: line.seq, putBack: true, ...sentWords } })

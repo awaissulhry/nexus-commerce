@@ -172,10 +172,6 @@ export const moveBasket = (api: ApiClient, body: MoveBody, again?: { readonly cl
 export const solveCall = (api: ApiClient, callId: string): Promise<unknown> =>
   api.request('POST', `/production/calls/${encodeURIComponent(callId)}/solve`, { body: {}, schema: z.unknown(), idempotencyKey: newIdempotencyKey() })
 
-/** owr-s5-ov-c4-web (BLOCKS.md C45): `again` — a skill hold passed with a reason: the SAME give, the same key, with `override`. */
-export const giveBasket = (api: ApiClient, workerId: string, bundleId: string, again?: { readonly key: string; readonly override?: OverrideInput }): Promise<unknown> =>
-  api.request('POST', '/production/dispatch/assignments', { body: { workerId, bundleIds: [bundleId], ...(again?.override ? { override: again.override } : {}) }, schema: z.unknown(), idempotencyKey: again?.key ?? newIdempotencyKey() })
-
 // ---- From the floor (the order's Production tab) ------------------------------------------------------------------------------
 
 export const LATE_STATES = ['OPEN', 'KEPT', 'CHANGED'] as const

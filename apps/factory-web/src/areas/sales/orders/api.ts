@@ -16,6 +16,8 @@ import { OUTCOME_NEEDS } from '@nexus/factory-domain/sales/change-requests/apply
 import type { PromiseReasonCode } from '@nexus/factory-domain/sales/portal-orders/promise' // F-OO-142
 import type { AcceptShortWhy } from '@nexus/factory-domain/sales/orders/money-plan' // F-OM-201 (S2 #1855)
 import { PRODUCT_TYPES } from '@nexus/factory-domain/product/styles/rules' // owr-a-f15b (W10): a line's kind
+import { messageFields } from '../../../lib/order-message/schema' // N32, N9 (owner round 2026-12-17, Session 3)
+import { waitsField } from '../../../lib/order-waits/schema' // N14
 
 /**
  * Every call of the sales order screens (SCR-038 list and board, SCR-039 the order studio), with the answer's shape
@@ -378,6 +380,9 @@ export const boardSchema = z.object({
   tiles: z.array(z.object({ key: z.enum(TILE_KEYS), count: z.number(), filter: z.record(z.string(), z.string()) })),
   /** owr-s2-32 step 3b (the API's additive count): the customer's "I paid" notices still open on these orders; absent: an older answer. */
   saysPaid: z.number().optional(),
+  /** N16 (owner round 2026-12-17, Session 3 PR 2; contract § 9.8): the open orders by the FACTS (the rows `open=true` lists), while byStatus,
+   * byPhase and the tiles count the step shown. Absent: an older answer (then byStatus's open states). */
+  open: z.number().optional().catch(undefined),
   asOf: instant,
 })
 export type OrderBoard = z.infer<typeof boardSchema>
@@ -837,6 +842,10 @@ export const orderSchema = z.object({
     })
     .nullable()
     .optional(),
+  // N32 · N9 · N14 (owner round 2026-12-17, Session 3 PR 2; contract § 9.1): the customer's message (null: no card), who chose the order's
+  // picture and when, what waits on the order and for whom. Absent: an older answer.
+  ...messageFields,
+  ...waitsField,
 })
 export type Order = z.infer<typeof orderSchema>
 export type ChainInvoice = Order['chain']['invoices'][number]

@@ -76,3 +76,10 @@ describe('owr-s2-26 M-114 / S2-3 — the phone cards: a loading state, and the d
     expect(read('./view/SheetCells.tsx').match(/<WhereChip order=\{(order|factsOrderOf\(order\))\} department=\{ctx\.department\} \/>/g)?.length).toBe(2)
   })
 })
+
+describe('N15 (Session 3, the look at 1440): the band with two acts more', () => {
+  it('short of room an act that takes none goes first, then the words; every act keeps its name', () => {
+    expect(rule(read('./orders-sheet.css'), ".fw-osh-bulk .nds-grid-selbar[data-fit~='no-note'] .nds-btn[aria-disabled='true']")).toMatch(/display:\s*none/)
+    expect(read('./view/BulkBand.tsx')).toContain('aria-label={words}')
+  })
+})

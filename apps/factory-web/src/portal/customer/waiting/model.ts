@@ -3,6 +3,7 @@ import { dueStateOf } from '@nexus/factory-domain/portal/tasks/rules'
 import type { ActionDueState } from '@nexus/ui/patterns/ActionList/index'
 import type { Locale } from '../../../lib/i18n/locales'
 import { payRowsOf } from '../documents/model'
+import { pageHrefOf } from '../home/model'
 import type { OpenItemsRead, WaitingApproval } from './api'
 
 /**
@@ -70,6 +71,8 @@ export interface WaitingRow {
   readonly heldFor: { readonly kind: 'person'; readonly name: string } | { readonly kind: 'buyer' } | null
   /** A payment's amount still open (price grain only; minor units). */
   readonly amount?: { readonly minor: number; readonly currency: string } | null
+  /** N14: "Open the order" — the order's page; null or absent: no order of theirs. */
+  readonly orderHref?: string | null
 }
 
 const DUE_STATE: Readonly<Record<ReturnType<typeof dueStateOf>, ActionDueState>> = { OVERDUE: 'overdue', TODAY: 'today', SOON: 'soon', LATER: 'later', NONE: 'none' }
@@ -126,9 +129,11 @@ export function waitingRowsOf(input: WaitingInput): WaitingRow[] {
         due: dueOf(approval.dueAt, input.now, task),
         verb: heldFor ? { act: 'view', key: 'verb.view' } : { act: 'answer', key: VERB_OF_KIND[approval.kind] ?? 'verb.review' },
         heldFor,
+        orderHref: approval.order ? pageHrefOf(input.prefix, approval.order) : null,
       }
     })
   const payHref = `${input.prefix}/documents?group=FINANCE`
+  const orderOfDeposit = new Map((input.payments?.deposits ?? []).map((deposit) => [deposit.depositRequestId, deposit.orderId ?? null]))
   for (const pay of payRowsOf(input.payments)) {
     const kind = pay.target.kind === 'deposit' ? 'PAY_DEPOSIT' : 'PAY_INVOICE'
     const at = `${pay.dueDate.slice(0, 10)}T16:00:00Z`
@@ -141,6 +146,7 @@ export function waitingRowsOf(input: WaitingInput): WaitingRow[] {
       due: pay.daysLate > 0 ? { at, state: 'overdue' } : dueOf(at, input.now, null),
       verb: { act: 'link', key: 'verb.pay', href: payHref },
       heldFor: null,
+      orderHref: orderOfDeposit.get(pay.target.id) ? pageHrefOf(input.prefix, { kind: 'order', id: orderOfDeposit.get(pay.target.id)! }) : null,
       amount: pay.open !== null ? { minor: pay.open, currency: pay.currency } : null,
     })
   }

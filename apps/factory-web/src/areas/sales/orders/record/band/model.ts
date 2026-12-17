@@ -188,11 +188,7 @@ export function bandTagsOf(facts: TagFacts): BandTag[] {
 /** The open problems of an order: the production asks still OPEN (the issues list). */
 export const openProblemsOf = (issues: readonly { readonly status: string }[] | null | undefined): number => (issues ?? []).filter((issue) => issue.status === 'OPEN').length
 
-// ---- the order as it was written (owb-of5 step 2; design § 5g "A text order on the factory's side") -------------------------------
-// owr-s2-6 (P3: the customer's order page draws the same card): ONE model for both doors, in lib/order-draft/written.ts.
-import type { TextCard } from '../../../../../lib/order-draft/written'
 import type { ChatPeople } from '../../../../../lib/chat-panel' // owr-s2-41 step 3: the order chat's members (S1's ONE people read)
-export { textCardOf, type TextCard, type WrittenRequest } from '../../../../../lib/order-draft/written'
 
 // ---- Restrict on the floor (owb-of5 step 2; design § 5g R23; of1 step 4) ----------------------------------------------------------
 
@@ -217,13 +213,6 @@ export interface OrderFlowModel {
   readonly restrict: { readonly may: boolean; readonly now: { readonly by: string; readonly at: string } | null; readonly busy: boolean; readonly problem: string | null }
   /** The subject the customer gave (the request it came from), null when none. */
   readonly subject: string | null
-  /** The card "The order as it was written" (null: the order did not come as text, or the request is not read). */
-  readonly text: TextCard | null
-  /**
-   * owr-buildc-f5f6s (row 13): the request's words are read (or the order came from no request) — a remake with nothing written draws its
-   * card only then (never "No text" for words still coming). Absent: read (a design case).
-   */
-  readonly textRead?: boolean
   /** The order's baskets per department (S5's board read; null before it is read or where it is not on the server). */
   readonly departments: readonly { readonly dept: Department; readonly count: number }[] | null
   // ---- owb-of6 ----

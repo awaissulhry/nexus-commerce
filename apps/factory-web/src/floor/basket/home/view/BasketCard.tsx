@@ -1,6 +1,6 @@
 'use client'
 
-import { ChevronLeft, ChevronRight, Image as ImageIcon } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Hand, Image as ImageIcon } from 'lucide-react'
 import { departmentToneClass } from '../../../../lib/department/model'
 import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
 import type { BasketRow } from '../../api'
@@ -36,6 +36,12 @@ export function BasketCard({ row, locale, now, newDesign, rtl, onOpen }: { reado
         {sub ? <BasketSub sub={sub} className="fw-bkc-sub" /> : null}
         <span className="fw-bkc-chips">
           {row.flags.first ? <RowFlags first /> : null}
+          {/* S5 N25 (owner round 2026-12-17): given to the reader today (violet, the hand: as the leader's "Given"). */}
+          {row.givenToYou ? (
+            <ToneFlag tone="violet" icon={<Hand />}>
+              {fw('flag.givenToYou')}
+            </ToneFlag>
+          ) : null}
           {/* owr-s5-6 (F5; P/floor.js fState → fHold): an order on hold — ONE chip in the place of the state. */}
           {row.onHold ? <HoldFlag /> : <StateFlag state={row.state} />}
           {row.flags.problem ? <RowFlags problem /> : null}

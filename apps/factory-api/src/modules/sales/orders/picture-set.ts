@@ -44,6 +44,8 @@ import { writeQuietLine, writeQuietLineAfter } from '../../../platform/threads/q
  * The database checks the same (…_order_workflow_guards factory_order_picture_check, G2) and holds a decided request and a
  * CLOSED or CANCELLED order frozen. The audit row: action `orders.picture.set`, before/after { pictureFileId }.
  *
+ * The events (N9, owner round 2026-12-17): sales_order.picture_set / portal_order_request.picture_set, from both doors — ids only.
+ *
  * Refusals (words EN + IT; the office answers in English, the portal in the person's language):
  *   404 not_found          out of reach (another customer's, unknown): "Sales order not found." · "Order request not found." ·
  *                          "Order not found."
@@ -203,12 +205,14 @@ export async function setOrderPicture(caller: CommandCaller, orderId: string, bo
 }
 
 /** The order's three columns written in a command (the office's, or the portal person's in the tenant's office scope). */
-async function writeOrderPicture(tools: Pick<CommandTools, 'tx' | 'now' | 'audit' | 'record'>, orderId: string, fileId: string | null, userId: string): Promise<PictureAnswer> {
-  const before = await tools.tx.salesOrder.findUniqueOrThrow({ where: { id: orderId }, select: { companyId: true, status: true, pictureFileId: true } })
+async function writeOrderPicture(tools: Pick<CommandTools, 'tx' | 'now' | 'audit' | 'record' | 'emit'>, orderId: string, fileId: string | null, userId: string): Promise<PictureAnswer> {
+  const before = await tools.tx.salesOrder.findUniqueOrThrow({ where: { id: orderId }, select: { companyId: true, partyId: true, number: true, status: true, pictureFileId: true } })
   if (before.status === 'CLOSED' || before.status === 'CANCELLED') throw new InvalidStateError(PICTURE_WORDS.CLOSED.en)
   const columns = columnsOf(fileId, tools.now, userId)
   const after = await tools.tx.salesOrder.update({ where: { id: orderId }, data: columns, select: { pictureFileId: true, pictureSetAt: true, version: true } })
   tools.audit({ action: PICTURE_SET_ACTION, recordType: 'SalesOrder', recordId: orderId, companyId: before.companyId, before: { pictureFileId: before.pictureFileId }, after: { pictureFileId: fileId } })
+  // N9 (owner round 2026-12-17): the picture changes on the other door's screens at once (one event for both doors' acts).
+  tools.emit({ type: 'sales_order.picture_set', subject: orderId, companyId: before.companyId, payload: { orderId, number: before.number, partyId: before.partyId } })
   await writeQuietLine(tools, { record: { type: 'SalesOrder', id: orderId }, actorId: userId, eventKey: 'quiet.pictureSet', eventArgs: { fileId: fileId ?? '' } }) // owb- po2.3 (S1)
   return { pictureFileId: after.pictureFileId, pictureSetAt: after.pictureSetAt ? toUtcIso(after.pictureSetAt) : null, version: tools.record?.version ?? after.version }
 }
@@ -260,6 +264,9 @@ export async function setRequestPicture(writer: DraftWriter, requestId: string, 
       const before = await tools.tx.portalOrderRequest.findUniqueOrThrow({ where: { id: row.id }, select: { pictureFileId: true } })
       const after = await tools.tx.portalOrderRequest.update({ where: { id: row.id }, data: columnsOf(body.fileId, tools.now, writer.userId), select: { pictureFileId: true, pictureSetAt: true, version: true } })
       tools.audit({ action: PICTURE_SET_ACTION, recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, before: { pictureFileId: before.pictureFileId }, after: { pictureFileId: body.fileId } })
+      // N9: both doors read it again — a draft's among those who keep the customer's drafts only (draft_changed), a Sent order's among all.
+      tools.emit({ type: 'portal_order_request.picture_set', subject: row.id, companyId: row.companyId, payload: { requestId: row.id, sent: current.status === 'SENT', partyId: row.partyId } })
+      if (current.status === 'DRAFT') tools.emit({ type: 'portal_order_request.draft_changed', subject: row.id, companyId: row.companyId, payload: { requestId: row.id, partyId: row.partyId } })
       return { pictureFileId: after.pictureFileId, pictureSetAt: after.pictureSetAt ? toUtcIso(after.pictureSetAt) : null, version: tools.record?.version ?? after.version }
     }),
   )

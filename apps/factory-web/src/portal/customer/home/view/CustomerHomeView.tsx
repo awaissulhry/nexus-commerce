@@ -243,6 +243,16 @@ function DeptSegments({ steps }: { steps: readonly DepartmentStep[] }) {
 // ── Waiting for you ────────────────────────────────────────────────────────────────────────────────────────────────────
 function Waiting({ model, pictures, slow, actions }: { model: CustomerHomeViewModel['waiting']; pictures: ReadPictures | null; slow: boolean; actions?: CustomerHomeActions }) {
   const { t } = useHomeWords()
+  // N14 (owner round 2026-12-17, Session 3): the pill counts the rows that wait; the details that may come later stand under their own line.
+  const waits = model.items.filter((row) => row.kind !== 'detail')
+  const later = model.items.filter((row) => row.kind === 'detail')
+  const list = (rows: readonly WaitingRow<TaskRowState>[], label: string) => (
+    <ul className="fw-pch-wrows" aria-label={label}>
+      {rows.map((row) => (
+        <WaitingItem key={row.key} row={row} pictures={pictures} actions={actions} />
+      ))}
+    </ul>
+  )
   return (
     <Card padded className="fw-pch-card" role="region" aria-labelledby="fw-pch-waiting">
       <div className="fw-pch-cardhead">
@@ -260,14 +270,12 @@ function Waiting({ model, pictures, slow, actions }: { model: CustomerHomeViewMo
         <Reading rows={2} height={72} slow={slow} />
       ) : (
         <>
-          {model.items.length > 0 ? (
-            <ul className="fw-pch-wrows" aria-label={t('waiting.title')}>
-              {model.items.map((row) => (
-                <WaitingItem key={row.key} row={row} pictures={pictures} actions={actions} />
-              ))}
-            </ul>
-          ) : model.state === 'ready' ? (
-            <Empty icon={Check}>{t('waiting.empty')}</Empty>
+          {waits.length > 0 ? list(waits, t('waiting.title')) : model.state === 'ready' ? <Empty icon={Check}>{t('waiting.empty')}</Empty> : null}
+          {later.length > 0 ? (
+            <>
+              <h3 className="fw-pch-later">{t('waiting.laterTitle')}</h3>
+              {list(later, t('waiting.laterTitle'))}
+            </>
           ) : null}
           {model.state === 'error' ? <Failed text={t('waiting.failed')} onRetry={actions?.onRetryWaiting} /> : null}
         </>
@@ -281,6 +289,20 @@ const plainPress = (event: MouseEvent<HTMLAnchorElement>): boolean => !(event.me
 
 function WaitingItem({ row, pictures, actions }: { row: WaitingRow<TaskRowState>; pictures: ReadPictures | null; actions?: CustomerHomeActions }) {
   const { t, day, locale } = useHomeWords()
+  if (row.kind === 'order') {
+    // N14: the order's other things that wait — its window opens on them.
+    return (
+      <li className="fw-pch-wrow">
+        <Link className="fw-pch-wrow-main" href={row.href}>
+          <Picture picture={row.picture} number={row.number ?? t('work.yourOrder')} size="phone" pictures={pictures} />
+          <span className="fw-pch-wrow-text">
+            <span className="fw-pch-wrow-title">{t(row.more ? 'waiting.more' : 'waiting.count', { count: row.count })}</span>
+            <span className="fw-pch-wrow-sub">{[row.number ?? t('work.yourOrder'), row.subject].filter(Boolean).join(' · ')}</span>
+          </span>
+        </Link>
+      </li>
+    )
+  }
   if (row.kind !== 'task') {
     const name = row.number ?? t('work.yourOrder')
     const what = row.kind === 'detail' ? t(row.open === 'leather' ? 'waiting.leather' : 'waiting.sizes', { what: row.what ? `${row.what} ${row.seq}` : t('waiting.line', { n: row.seq }) }) : t('waiting.label')

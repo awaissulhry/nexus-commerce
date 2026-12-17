@@ -118,7 +118,7 @@ export const APPLY_WORDS = {
   ecoRefused: { en: 'Refused by product: the style stays as it is', it: 'Rifiutata dal prodotto: il modello resta com’è' } as Words,
   /** A request that waits no more: refused or withdrawn. */
   closed: (status: RequestStatus): Words =>
-    status === 'WITHDRAWN' ? { en: 'Withdrawn by the customer: nothing to do', it: 'Ritirata dal cliente: niente da fare' } : { en: 'Refused: nothing to do', it: 'Rifiutata: niente da fare' },
+    status === 'WITHDRAWN' ? { en: 'Withdrawn: nothing to do', it: 'Ritirata: niente da fare' } : { en: 'Refused: nothing to do', it: 'Rifiutata: niente da fare' },
   /** Somebody else answers this kind (a production ask). */
   production: { en: 'Production answers this ask in Home › Approvals', it: 'A questa richiesta risponde la produzione in Home › Approvazioni' } as Words,
 } as const

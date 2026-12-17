@@ -320,8 +320,12 @@ export function groupsOf(columns: readonly SheetColumnId[]): Array<{ readonly gr
   return out
 }
 
-/** Each column's first width (px); a person pulls the edge of its head to change it. */
-export const COLUMN_WIDTH: Readonly<Record<DataColumnId, number>> = Object.freeze({ what: 196, customer: 150, wanted: 108, promised: 108, where: 208, news: 250, material: 216, sizes: 170, pieces: 92, details: 196 })
+/**
+ * Each column's first width (px); a person pulls the edge of its head to change it.
+ * N14 (Session 3, the look at 1440): the two days and "Where it is" take what their words need, so the first chip of Waits · news
+ * ("3 for you") is in sight on the office's sheet without a scroll.
+ */
+export const COLUMN_WIDTH: Readonly<Record<DataColumnId, number>> = Object.freeze({ what: 196, customer: 150, wanted: 100, promised: 100, where: 160, news: 250, material: 216, sizes: 170, pieces: 92, details: 196 })
 
 /** The pinned first column (the chevron, P / C, the picture, the number, the department, + a piece, the bin). */
 export const IDENTITY_WIDTH: Readonly<Record<SheetKind, number>> = Object.freeze({ office: 312, portal: 276 })
@@ -332,7 +336,7 @@ export const NUMBER_COLUMNS: ReadonlySet<SheetColumnId> = new Set<SheetColumnId>
 // ---- doors -------------------------------------------------------------------------------------------------------------------
 
 /** What a row's own buttons ask the door to do. A chip carries its own door (the door's target). */
-export type SheetAct = 'open' | 'confirm' | 'send' | 'withdraw' | 'askCancel' | 'picture' | 'addLine' | 'deleteDraft' | 'step' /* N16 (Session 3): Move to a step… */ | 'production' /* owr-s5-f1011 (row 40): the order's Production */
+export type SheetAct = 'open' | 'confirm' | 'send' | 'withdraw' | 'askCancel' | 'picture' | 'addLine' | 'deleteDraft' | 'step' /* N16 (Session 3): Move to a step… */ | 'mark' /* N15 (Session 3 PR 2): Mark as not read / as read */ | 'production' /* owr-s5-f1011 (row 40): the order's Production */
 
 export const targetOf = (act: SheetAct, orderKey: string): string => `${act}:${orderKey}`
 
@@ -400,6 +404,19 @@ export function sideActOf(order: OrdersSheetOrder, kind: SheetKind): SheetAct | 
 
 /** N16 (owner round 2026-12-17, Session 3): "Move to a step…" in the row's ⋯ — the office's sheet, an order its door says may move. */
 export const stepOfferedOf = (order: Pick<OrdersSheetOrder, 'may'>, kind: SheetKind): boolean => kind === 'office' && order.may.step === true
+
+/** N15 (Session 3 PR 2; picture 10): the mark in the row's ⋯ — "Mark as read" on a bold row, "Mark as not read" on any other; null: none here. */
+export const markOfferedOf = (order: Pick<OrdersSheetOrder, 'may' | 'unread'>): 'read' | 'unread' | null => (order.may.mark !== true ? null : order.unread ? 'read' : 'unread')
+
+/** N15: the rows drawn bold — the order's own row, never its pieces. */
+export const isUnreadRow = (row: Pick<SheetRow, 'kind' | 'order'> | undefined): boolean => row?.kind === 'P' && row.order?.unread === true
+
+/**
+ * N15: the bulk band's two marks over the ticked rows — "Mark as read · 1" takes the bold ones, "Mark as not read · 2" the rest; a row with
+ * no mark (a draft nobody sent) is in neither.
+ */
+export const markPlanOf = (orders: readonly Pick<OrdersSheetOrder, 'key' | 'may' | 'unread'>[], keys: readonly string[], unread: boolean): string[] =>
+  orders.filter((order) => keys.includes(order.key) && markOfferedOf(order) === (unread ? 'unread' : 'read')).map((order) => order.key)
 
 /** N16: the order as its FACTS say it (its pieces read this: a step set by hand moves the order's shown step only). */
 export const factsOrderOf = (order: OrdersSheetOrder): OrdersSheetOrder => (order.byHand ? { ...order, life: order.byHand.factsLife, byHand: null } : order)

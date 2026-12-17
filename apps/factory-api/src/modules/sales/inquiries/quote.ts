@@ -94,7 +94,7 @@ export async function quoteInquiry(caller: CommandCaller, inquiryId: string, bod
     await writeInquiry(tools, row, { status: 'QUOTED', quoteId: quote.id, closedAt: now, closedById: context.actorId })
     tools.audit({ action: 'sales.inquiries.quote', recordType: 'Inquiry', recordId: row.id, companyId: row.companyId, before: { status: row.status }, after: { status: 'QUOTED', quoteId: quote.id, quoteNumber: quote.number, closedAt: toUtcIso(now), leftOut: [...leftOut, ...made.dropped] } })
     emitClosed(tools, row, 'QUOTED', quote.id, null)
-    return { inquiry: await viewInCommand(tools, row.id), quote, leftOut: [...leftOut, ...made.dropped], warnings: made.warnings }
+    return { inquiry: await viewInCommand(tools, row.id), quote, leftOut: [...leftOut, ...made.dropped], warnings: made.warnings.map((words) => words.en) }
   }).catch(databaseRefusal)
   return result
 }

@@ -148,6 +148,12 @@ export type LineStep =
        * the floor's "Do it anyway?" window asks why it is entered at this station; its reason sends the entry again as `kindReason`.
        */
       readonly kindAnyway?: boolean
+      /**
+       * S5 N25 (G8): the bundle or the person is another team's (BASKET_OTHER_TEAM, PERSON_OTHER_TEAM) — the same window with those
+       * lines; its reason sends the entry again with `override`. `passed`: what was passed already, kept while other windows ask.
+       */
+      readonly teamAnyway?: readonly OverrideWarning[] | null
+      readonly passed?: { readonly kindReason?: string; readonly override?: OverrideInput }
     }
 
 export interface LineViewModel {
@@ -204,6 +210,8 @@ export type LineAction =
   | { type: 'reassignAnyway'; override: OverrideInput }
   // owr-a-gh-floor-data-4: the scan on behalf's window — its own Enter it (the entry again, with the reason it is done at this station), its Cancel.
   | { type: 'behalfKindAnyway'; override: OverrideInput }
+  // S5 N25 (G8): another team's bundle or person, passed with the window's reason.
+  | { type: 'behalfTeamAnyway'; override: OverrideInput }
   | { type: 'behalfKindClose' }
   | { type: 'handover' }
   | { type: 'topic'; topic: HandoverTopic }
@@ -933,6 +941,13 @@ function Behalf({ model, step, send, t, locale, camera }: PartProps & { step: Ex
             onClose={() => send({ type: 'behalfKindClose' })}
             warnings={otherKindWarnings(t)}
             act={{ words: t('action.enter'), icon: <Check />, run: (override) => send({ type: 'behalfKindAnyway', override }), busy: Boolean(step.busy) }}
+          />
+          {/* S5 N25 (G8): another team's bundle or person — reason first, then the same entry again (override). */}
+          <FloorDoItAnyway
+            open={Boolean(step.teamAnyway?.length)}
+            onClose={() => send({ type: 'behalfKindClose' })}
+            warnings={step.teamAnyway ?? []}
+            act={{ words: t('action.enter'), icon: <Check />, run: (override) => send({ type: 'behalfTeamAnyway', override }), busy: Boolean(step.busy) }}
           />
         </div>
       )

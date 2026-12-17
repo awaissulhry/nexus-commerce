@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { AlertCircle, Inbox } from 'lucide-react'
 import type { ApprovalDecision } from '@nexus/factory-domain/approvals-out/kinds'
 import { Banner, EmptyState } from '@nexus/ui/components'
@@ -60,6 +61,16 @@ export function WaitingView({ model, actions }: { model: WaitingViewModel; actio
       return {
         id: row.id,
         title: t(row.title.key, { label: row.title.label }),
+        // N14 (owner round 2026-12-17): the row opens its order too, beside its own answer.
+        ...(row.orderHref
+          ? {
+              record: (
+                <Link className="fw-pwait-order" href={row.orderHref} prefetch={false}>
+                  {t('order.open')}
+                </Link>
+              ),
+            }
+          : {}),
         meta: metaOf(row),
         due: row.due ? { at: row.due.at, state: row.due.state, text: formatDate(row.due.at, { locale }) } : null,
         verb:

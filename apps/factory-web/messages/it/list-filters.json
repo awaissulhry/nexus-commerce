@@ -51,11 +51,13 @@
     "none": "Senza data"
   },
   "field": {
+    "act": "Cosa",
     "action": "Compra o produci",
     "answerDue": "Risposta entro",
     "approval": "Approvazione",
     "askedBy": "Chiesto da",
     "back": "Rientro previsto",
+    "basket": "Cesto",
     "blocked": "Bloccato",
     "blockedBy": "Bloccato da",
     "brand": "Marchio",
@@ -117,6 +119,7 @@
     "owner": "Persona",
     "part": "Parte",
     "period": "Periodo",
+    "person": "Persona",
     "photo": "Foto",
     "place": "Posto",
     "placed": "Messo il",

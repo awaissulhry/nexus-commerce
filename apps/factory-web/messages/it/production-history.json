@@ -1,0 +1,72 @@
+{
+  "head": {
+    "title": "Chi aveva cosa",
+    "line": "Ogni assegnazione, ripresa, avvio, fine e spostamento, per cesto e per ordine."
+  },
+  "whoHadIt": "Chi l'ha avuto",
+  "noAccess": {
+    "title": "Non puoi vedere chi aveva cosa",
+    "body": "Chiedi a un amministratore il permesso {right}."
+  },
+  "list": {
+    "table": "Chi aveva cosa",
+    "count_one": "{count} riga · prima le più recenti",
+    "count_other": "{count} righe · prima le più recenti",
+    "countMore": "{count} righe · prima le più recenti, ce ne sono altre",
+    "search": "Cerca un ordine, un cesto, una persona…",
+    "since": "La cronologia non ha azioni precedenti a questa pagina.",
+    "more": "Mostra altre 50",
+    "cut": "Troppi ordini o persone corrispondono. Si vedono solo i più recenti. Scrivi di più per trovare gli altri.",
+    "failed": "Non è stato possibile leggere la cronologia",
+    "retry": "Riprova",
+    "empty": {
+      "title": "Ancora niente",
+      "body": "Qui compariranno ogni assegnazione, ripresa, avvio, fine e spostamento."
+    },
+    "noMatch": {
+      "title": "Nessuna riga corrisponde alla ricerca",
+      "body": "Scrivi meno cifre o lettere, oppure svuota la ricerca.",
+      "clear": "Svuota la ricerca"
+    },
+    "all": "tutti"
+  },
+  "col": {
+    "when": "Quando",
+    "what": "Cosa",
+    "basket": "Cesto",
+    "order": "Ordine",
+    "customer": "Cliente",
+    "department": "Reparto",
+    "team": "Squadra",
+    "to": "A",
+    "from": "Da",
+    "by": "Fatto da",
+    "note": "Nota"
+  },
+  "on": {
+    "HANDHELD": "telefono",
+    "TABLET": "tablet",
+    "PC": "computer"
+  },
+  "note": {
+    "given": "Assegnato {from} → {to}",
+    "held": "Tenuto {time}",
+    "moved": "{from} → {to}",
+    "startUndone": "Avviato per errore: annullato subito dopo.",
+    "doneUndone": "Fatto per errore: annullato subito dopo.",
+    "min": "{m} min",
+    "hours": "{h} h {m} min",
+    "days_one": "{count} giorno",
+    "days_other": "{count} giorni"
+  },
+  "card": {
+    "to": "A",
+    "from": "Da",
+    "by": "di {name}"
+  },
+  "hidden": {
+    "site": "{site}:",
+    "unknown": "Una delle sedi:",
+    "body": "i nomi delle persone sono nascosti in questa sede (Persone › Impostazioni › interruttori legali). Le righe mostrano solo la squadra e il reparto."
+  }
+}

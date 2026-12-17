@@ -326,7 +326,9 @@ describe('owr-s2-4 (C-O7): a Draft / Sent order shows the design\'s tabs (protot
   it('the tabs are the order page\'s, by the ONE rule: seven for sales and the owner; the designer has no Money and no Shipments', () => {
     expect(recordTabs(abilitiesOf(['orders.view', 'orders.manage']))).toEqual(['overview', 'lines', 'production', 'changes', 'money', 'shipments', 'files'])
     expect(recordTabs(abilitiesOf(['orders.view.own']))).not.toContain('money')
-    expect(read('../../../draft/OfficeDraftPage.tsx')).toContain('tabs: recordTabs(abilitiesOf(session.permissions))')
+    // N14 (owner round 2026-12-17, Session 3; pin moved): the same list tells which doors a waiting row has.
+    expect(read('../../../draft/OfficeDraftPage.tsx')).toContain('const tabsOfReader = useMemo(() => recordTabs(abilitiesOf(session.permissions)), [session.permissions])')
+    expect(read('../../../draft/OfficeDraftPage.tsx')).toContain('tabs: tabsOfReader,')
   })
   it('each later tab says the design\'s words for an order before the yes', () => {
     expect(html('production')).toContain('Not followed yet: production starts when the order is confirmed.')

@@ -77,17 +77,15 @@ describe('the Lines tab of a SENT order: THE lines grid', () => {
 describe('step 3 — the header reads on Overview where the design shows it (no "Change…" door, no field)', () => {
   const overview = (record = sent()) =>
     render(createElement(DraftOverview, { record, life: 'SENT' as const, number: 'SEED-RQ-0001', customer: { id: 'party-1', name: 'Brand Alpha S.r.l.' }, prefix: '/w/SCA', picture: null, confirm: null, linesHref: '/w/SCA/sales/orders/new?draft=x&tab=lines' }))
-  it('"The order as it was written": the subject, the customer’s message, its lines in its own words (P/ui.js orderTextCard)', () => {
-    const text = textOf(overview())
-    expect(text).toContain('The order as it was written')
-    expect(text).toContain('Made-up race kit 2027')
-    expect(text).toContain('Made-up: two more for the mechanics')
-    expect(text).toContain('Maglietta box a maniche corte')
-  })
-  it('an order typed from the catalogue (no words, no file, no line in words) has no such card', () => {
-    const typed = sent()
-    const plain = { ...typed, request: { ...typed.request, note: null, customLines: [], files: { logos: [], references: [], sheets: [] } } }
-    expect(textOf(overview(plain))).not.toContain('The order as it was written')
+  // N32 (owner round 2026-12-17, Session 3; pin moved): the message card, from the read's `message` (null: no card).
+  it('the customer’s message: its subject, its text and its lines in its own words, right under "Where it is now"; no message: no card', () => {
+    const message = { subject: 'Made-up race kit 2027', text: 'Made-up: two more for the mechanics', lines: [{ seq: 4, words: 'Maglietta box a maniche corte' }], sentAt: '2026-12-02T09:00:00Z', sentBy: { side: 'CUSTOMER' as const, name: 'Bea Esempio' }, files: [] }
+    const page = (model: unknown) => ({ message: { model, actions: {} }, mayReply: true, mark: null, unread: false }) as unknown as NonNullable<Parameters<typeof DraftOverview>[0]['page']>
+    const draw = (model: unknown) => textOf(render(createElement(DraftOverview, { record: sent(), life: 'SENT' as const, number: 'SEED-RQ-0001', customer: { id: 'party-1', name: 'Brand Alpha S.r.l.' }, prefix: '/w/SCA', picture: null, confirm: null, linesHref: '/w/SCA/x', page: page(model) })))
+    const text = draw({ door: 'office', customer: 'Brand Alpha S.r.l.', factory: 'Seed Factory A', message, files: [], previews: {}, viewer: null, problem: false })
+    for (const words of ['Message from the customer', 'Made-up race kit 2027', 'Made-up: two more for the mechanics', 'Maglietta box a maniche corte']) expect(text, words).toContain(words)
+    expect(text.indexOf('Message from the customer')).toBeLessThan(text.indexOf('Order facts'))
+    expect(draw(null)).not.toContain('Message from the customer')
   })
   it('Order facts: their PO and the delivery address, read (kept after the six facts); Next dates: Wanted for', () => {
     const out = overview()
@@ -121,8 +119,9 @@ describe('step 4 — "Make style draft": a working act with no design and no oth
     expect(out).toContain('aria-label="More for this order"')
     expect(textOf(out)).toContain('Style draft ALPHA-SUIT-01 · Alpha race suit · draft')
     expect(out).toContain('href="/w/DEMO/products/styles/0194f0e2-1940-7000-8000-00000000c501"')
-    expect(textOf(out)).toContain('The order as it was written')
-    expect(textOf(out)).toContain('Two more suits for the mechanics, same colours.')
+    // N15 (owner round 2026-12-17, Session 3): the reader's own mark joins that menu on a Sent order (who makes no style draft has it too).
+    const page = { message: { model: null, actions: {} }, mayReply: true, mark: () => undefined, unread: false, waits: { rows: null, open: false } } as unknown as OfficeDraftModel['page']
+    expect(drawCase('sent-overview', { mayStyles: false, page })).toContain('aria-label="More for this order"')
   })
   it('who may not make a style draft gets no More ▾ at all (a button this reader may not use is not drawn)', () => {
     expect(drawCase('sent-overview', { mayStyles: false })).not.toContain('aria-label="More for this order"')

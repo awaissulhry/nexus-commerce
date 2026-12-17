@@ -7,8 +7,9 @@ import { I18nProvider } from '../../../../../../lib/i18n/provider'
 import { LOCALES } from '../../../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../../../lib/i18n/messages'
 import { ORDER_FLOW_NS } from '../../flow-words'
-import { mayRestrict, textCardOf } from '../../band/model'
-import { LateFlag, NextBox, nextKeyOf, OrderTextCard, RestrictDoor, WarehouseNote, WhereHero } from './FlowParts'
+import { textCardOf } from '../../../../../../lib/order-draft/written'
+import { mayRestrict } from '../../band/model'
+import { LateFlag, NextBox, nextKeyOf, RestrictDoor, WarehouseNote, WhereHero } from './FlowParts'
 
 /**
  * owb-of5 step 2 — the Overview's new parts in the section kit (design plan § 5i, § 5g): Restrict on the floor is drawn for sales
@@ -51,23 +52,18 @@ describe('owb-of5 step 2: Restrict on the floor', () => {
 
 describe('owb-of5 step 2: "The order as it was written"', () => {
   const textOrder = { subject: 'Team jackets 2027', note: 'Ten jackets like last year,\nlogo on the back.', customLines: [{ seq: 1, kind: 'DESCRIBED', description: 'Jacket, black, with our logo' }], files: { references: [{ id: 'file-1', originalName: 'logo.pdf' }, { id: 'file-2', originalName: null }] } }
-  it('a text order shows the text card: the subject, the words, its lines in the customer words, its files (a locked name left out)', () => {
+  it('a text order is told by its words, its lines in the customer words or its files (a locked name left out)', () => {
     const card = textCardOf(textOrder)
     expect(card).toEqual({ subject: 'Team jackets 2027', text: 'Ten jackets like last year,\nlogo on the back.', lines: [{ seq: 1, words: 'Jacket, black, with our logo' }], files: [{ id: 'file-1', name: 'logo.pdf' }] })
-    const drawn = html(createElement(OrderTextCard, { card: card! }))
-    expect(drawn).toContain('The order as it was written')
-    expect(drawn).toContain('Team jackets 2027')
-    expect(drawn).toContain('Jacket, black, with our logo')
-    expect(drawn).toContain('logo.pdf')
   })
-  it('an order typed from the catalogue (no words, no line in the customer words) has no card', () => {
+  it('an order typed from the catalogue (no words, no line in the customer words) is none', () => {
     expect(textCardOf({ subject: 'Repeat', note: null, customLines: [{ seq: 1, kind: 'MADE_TO_MEASURE', description: null }] })).toBeNull()
     expect(textCardOf({ note: '   ', customLines: [] })).toBeNull()
     expect(textCardOf(null)).toBeNull()
   })
-  it('the Overview draws it after the cards, only when the order came as text; the draft page says the ONE text notice', () => {
-    // owr-buildc-f5f6s (row 13, pin moved): a remake keeps the card with nothing written, its head naming the order it remakes.
-    expect(read('../OverviewTab.tsx')).toContain('{written ? <OrderTextCard card={written} remake={remake} /> : null}')
+  it('the Overview draws the message card instead (N32, owner round 2026-12-17: pin moved); the draft page says the ONE text notice', () => {
+    expect(read('../OverviewTab.tsx')).toContain('<MessageSection ')
+    expect(read('./FlowParts.tsx')).not.toContain('function OrderTextCard')
     // owr-s1-f4b (F4 row 17; prototype rec.js:92): the ONE notice carries [Open the sheet] (the cursor on the first line without a product).
     expect(read('../../../draft/view/OfficeDraftView.tsx')).toContain("<Banner tone=\"info\" title={f('text.notice')} action={openSheet /* owr-s1-f4b (row 17) */} />")
   })
@@ -87,7 +83,7 @@ describe('owb-of5 step 2: Where it is now — the mockup, the next box, the depa
   it('every new word in English and Italian', () => {
     // owr-buildc-f5 (row 15): the dead "Your step: {act}" line is gone (no caller drew it); its key with it.
     // owr-buildc-f5f6s (row 21): the viewer's one line `mockup.none` gave way to P's two (`mockup.noneTitle`, `mockup.noneSub`) + its act.
-    const keys = ['mockup.alt', 'mockup.noneTitle', 'mockup.noneSub', 'mockup.attach', 'next.title', ...ORDER_LIFE.map((life) => `next.${life}`), 'floor.label', 'floor.open', 'floor.restricted', 'floor.by', 'floor.restrict', 'floor.lift', 'floor.busy', 'floor.failed', 'people.add', 'people.designer', 'text.title', 'text.lines', 'text.line', 'text.files', 'text.notice', 'linked.customer']
+    const keys = ['mockup.alt', 'mockup.noneTitle', 'mockup.noneSub', 'mockup.attach', 'next.title', ...ORDER_LIFE.map((life) => `next.${life}`), 'floor.label', 'floor.open', 'floor.restricted', 'floor.by', 'floor.restrict', 'floor.lift', 'floor.busy', 'floor.failed', 'people.add', 'people.designer', 'text.notice', 'linked.customer']
     for (const locale of LOCALES) for (const key of keys) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
   })
 })

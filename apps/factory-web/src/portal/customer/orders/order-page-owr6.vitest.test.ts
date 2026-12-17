@@ -11,12 +11,11 @@ import { whereAnswerOf, workCountsOf } from './overview/look'
 import { pairOf, WhereLook, type WhereLookModel } from './view/overview/LookWhere'
 import type { OrderRecordActions, OrderRecordViewModel } from './view/OrderRecordView'
 import { OverviewTab } from './view/OverviewTab'
-import { WrittenLook } from './view/overview/LookCards'
+import { MessageLook } from './view/MessageLook' // N32 (owner round 2026-12-17, Session 3)
 import { ClaimWindowBody, CLAIM_TEXT_MAX, type ClaimWindowModel } from '../../../lib/order-claim/view/ClaimWindow' // owr-s2-33: ONE window, both doors
 import { ReaderProvider } from '../../../lib/i18n/provider'
 import { agreementOf, AsksChangesBody, canChangeOf, changeStageOf } from './view/AsksChangesWindow'
 import { textCardOf } from '../../../lib/order-draft/written'
-import { textCardOf as officeTextCardOf } from '../../../areas/sales/orders/record/band/model'
 
 /**
  * owr-s2-6 (owr- S2 "orders, both doors" — the portal order page + New order; LF2 plan.md § 1 group 3, R5 P2–P16, the 2026-11-30
@@ -148,38 +147,32 @@ describe('P4 — design HELP: "The factory designer helps you with the graphics.
   })
 })
 
-// ── P3 (coverage 2026-11-30; look C-P3): "The order as it was written" on the portal order page too — the office's ONE model ──────────
-describe('P3 — "The order as it was written" on the customer’s order page: the office’s ONE card model (lib), never a copy', () => {
+// ── P3 (coverage 2026-11-30; look C-P3) → N32 (owner round 2026-12-17, Session 3; pins moved): the ONE message card of both doors ────────────
+describe('P3 → N32 — "Your message" on the customer’s order page: the server’s `message` in the ONE card of both doors, never a copy', () => {
   const written = { subject: 'Made-up: team jackets', note: 'Made-up: 12 jackets with the yellow piping.\nSizes come Monday.', customLines: [{ seq: 1, kind: 'DESCRIBED', description: ' Jacket with a hood ' }, { seq: 2, kind: 'STYLE', description: null }], files: { references: [{ id: 'f-1', originalName: 'sketch.pdf' }, { id: 'f-2', originalName: null }] } }
+  const message = { subject: 'Made-up: team jackets', text: written.note, lines: [{ seq: 1, words: 'Jacket with a hood' }], sentAt: '2026-12-02T09:00:00Z', sentBy: { side: 'CUSTOMER' as const, name: 'Bea Esempio' }, files: [] }
+  const look = (locale: 'en' | 'it' = 'en') => render(createElement(MessageLook, { page: { message: { model: { door: 'portal', customer: null, factory: 'Pelletteria Esempio', you: true, message, files: [], previews: {}, viewer: null, problem: false }, actions: {} } } }), locale)
 
-  it('one model for both doors: the office’s band model re-exports lib’s `textCardOf` (no second copy)', () => {
-    expect(officeTextCardOf).toBe(textCardOf)
+  it('"did it come as text?" stays one rule in lib (the office’s Confirm asks it)', () => {
     expect(textCardOf(written)).toEqual({ subject: 'Made-up: team jackets', text: 'Made-up: 12 jackets with the yellow piping.\nSizes come Monday.', lines: [{ seq: 1, words: 'Jacket with a hood' }], files: [{ id: 'f-1', name: 'sketch.pdf' }] })
-    expect(textCardOf({ note: null, customLines: [] })).toBeNull() // typed from the catalogue: no card
-    const office = readFileSync(new URL('../../../areas/sales/orders/record/band/model.ts', import.meta.url), 'utf8')
-    expect(office).toContain("export { textCardOf, type TextCard, type WrittenRequest } from '../../../../../lib/order-draft/written'")
-    expect(office).not.toContain('export function textCardOf')
+    expect(textCardOf({ note: null, customLines: [] })).toBeNull() // typed from the catalogue
   })
 
-  it('the card: its title, the text with its own line breaks, the lines in the customer’s words, the files by name; Remake of in its head', () => {
-    const card = textCardOf(written)!
-    const html = render(createElement(WrittenLook, { card, remake: { href: `${PREFIX}/orders/o-13`, name: 'Your order 13' } }))
-    const text = textOf(html)
-    for (const words of ['The order as it was written', 'Made-up: 12 jackets with the yellow piping.', 'Line 1 Jacket with a hood', 'sketch.pdf', 'Remake of Your order 13']) expect(text, words).toContain(words)
-    expect(html).toContain(`href="${PREFIX}/orders/o-13"`)
-    expect(textOf(render(createElement(WrittenLook, { card }), 'it'))).toContain("L'ordine come è stato scritto")
+  it('the card: the text with its own line breaks, the lines in the customer’s words; no office series, nobody else’s names', () => {
+    const text = textOf(look())
+    for (const words of ['Your message', 'Made-up: 12 jackets with the yellow piping.', 'Line 1: Jacket with a hood', 'You · Bea Esempio']) expect(text, words).toContain(words)
+    expect(look().match(/\b(SO|RQ|SH)-\d{4}-\d+/)).toBeNull()
+    expect(scanText(look(), BRAND_BETA)).toEqual([])
+    expect(textOf(look('it'))).toContain('Il vostro messaggio')
   })
 
-  it('the Draft / Sent order page draws it from its own draft read; the page names no office series or person', () => {
-    const page = readFileSync(new URL('./RequestOrderPage.tsx', import.meta.url), 'utf8')
-    expect(page).toContain('written: record ? textCardOf(record.request) : null')
-    const view = readFileSync(new URL('./view/RequestOrderView.tsx', import.meta.url), 'utf8')
-    // owr-portal-fb (H7, pin moved: the card sits in the request's Overview, after the two columns as on a confirmed order).
-    expect(view).toContain('written={model.written ?? null}')
-    expect(readFileSync(new URL('./view/RequestTabs.tsx', import.meta.url), 'utf8')).toContain('{card ? <WrittenLook card={card} remake={look.remake} /> : null}')
-    const html = render(createElement(WrittenLook, { card: textCardOf(written)! }))
-    expect(html.match(/\b(SO|RQ|SH)-\d{4}-\d+/)).toBeNull()
-    expect(scanText(html, BRAND_BETA)).toEqual([])
+  it('both pages draw it from the server’s message; the old card and its second read are gone', () => {
+    const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+    for (const file of ['./OrderPage.tsx', './RequestOrderPage.tsx']) {
+      expect(read(file), file).toContain('usePortalOrderPage({')
+      expect(read(file), file).not.toContain('textCardOf')
+    }
+    expect(read('./view/overview/LookCards.tsx')).not.toContain('WrittenLook')
   })
 })
 

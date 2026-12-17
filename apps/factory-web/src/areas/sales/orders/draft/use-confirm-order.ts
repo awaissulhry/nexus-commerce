@@ -1,7 +1,6 @@
 'use client'
 
-import { useCallback, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { ApiClient } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
@@ -9,32 +8,41 @@ import type { Locale } from '../../../../lib/i18n/locales'
 import { productRowsOf } from '../../../../lib/order-draft/model'
 import type { DraftRecord } from '../../../../lib/order-draft/schema'
 import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override' // owr-s2-ov2a: the override kit
-import { readStyle, type StyleDetail } from '../../inquiries/api'
-import type { ConfirmAnswer, ConfirmBody } from './api'
-import { confirmBodyOf, confirmHeldOf, confirmRowsOf, confirmWhyOf, productHeldOf, promiseProblemOf, promiseStartOf, type ConfirmEntry, type ConfirmWhy } from './confirm-model'
+import { codeNowOf, type LineAsk } from '../confirm-row/model'
+import { useConfirmLines, type ConfirmLinesActions } from '../confirm-row/use-lines'
+import { confirmWhyOf, type LineWhy, type SentLines } from '../confirm-row/why'
+import { readOtherRows, type ConfirmAnswer, type ConfirmBody, type OtherRows } from './api'
+import { confirmBodyOf, confirmHeldOf, linesAskedOf, promiseProblemOf, promiseStartOf } from './confirm-model'
 
-/** The Confirm window's state: each row's entry, the promised day, a send running, its refusal in words. */
+/** A Confirm as it went: its body, and which line stands at each place of it (a refusal names the place). */
+interface SentConfirm {
+  readonly body: Omit<ConfirmBody, 'version'>
+  readonly sent: SentLines
+}
+
+/** The Confirm window's state: the promised day, a send running, its refusal in words; its lines are beside it (`lines`). */
 export interface ConfirmState {
-  entries: Record<string, ConfirmEntry>
   /** owb-of5 step 4: the promised day (YYYY-MM-DD; empty until typed). */
   promise: string
   /** owr-s2-ov2a (BLOCKS A14): "No date yet" — the order is confirmed with no promised day. */
   noDate: boolean
   busy: boolean
   failed: string | null
-  /** Session 2 PR 4: why, line by line ("Line 2: pick its colour …"); absent: nothing more is known. */
-  why?: readonly ConfirmWhy[]
+  /** Session 2 PR 4: why, each at its line; absent: nothing more is known. */
+  why?: readonly LineWhy[]
   /**
    * owr-s2-ov2a (BLOCKS A8, A12; the override kit): the Confirm refused with warnings only (ONE 409, every code) — the ONE "Do it
    * anyway…" window asks why, then the SAME body goes again with `override` (a new idempotency key: another body). Null: none.
    */
-  anyway: { readonly warnings: readonly OverrideWarning[]; readonly body: Omit<ConfirmBody, 'version'> } | null
+  anyway: ({ readonly warnings: readonly OverrideWarning[] } & SentConfirm) | null
 }
+
+/** The lines the window asks (confirm-row); `ready` false: what the server says of them is being read. */
+export type ConfirmOrderLines = Pick<ReturnType<typeof useConfirmLines>, 'entries' | 'facts' | 'unread'> & { readonly asks: readonly LineAsk[]; readonly ready: boolean }
 
 export interface ConfirmActions {
   onOpen?: () => void
-  onStyle?: (rowId: string, styleId: string) => void
-  onEntry?: (rowId: string, patch: Partial<ConfirmEntry>) => void
+  lines?: ConfirmLinesActions
   onPromise?: (value: string) => void
   /** owr-s2-ov2a (A14): "No date yet" ticked or not. */
   onNoDate?: (on: boolean) => void
@@ -45,97 +53,114 @@ export interface ConfirmActions {
   onAnyway?: (override: OverrideInput) => void
   onAnywayClose?: () => void
   onClose?: () => void
-  /** owr-s1-f4c (prototype office.js:145 `sheetGo`): a text order's "Open the sheet" — the window closes, the page goes to the sheet. */
-  onOpenSheet?: (href: string) => void
 }
+
+const NO_ASKS: readonly LineAsk[] = []
 
 /**
  * owb-of5 step 4 — the ONE Confirm window's state and its send (THE SIMPLE ORDER START od-w2.2, now with the promised day): the draft
  * page, the orders sheet and Incoming open the same window (ConfirmOrderWindow), each through this hook. `send` is the host's door
- * (today's `POST /sales/order-requests/:id/confirm`: send if still a draft + accept, the body's `promiseDate`); nothing is sent while a
- * line has no product (A-5), the promised day is empty (without "No date yet") or past, or a row still needs its colour or pieces (the
- * stops of today, L1). owr-s2-ov2a: a refusal of warnings only opens the "Do it anyway…" window; its act sends the body again with the
- * reason (`override`).
+ * (today's `POST /sales/order-requests/:id/confirm`: send if still a draft + accept, the body's `promiseDate`); nothing is sent while the
+ * promised day is empty (without "No date yet") or past, or a line still needs its product or its pieces. Session 2 PR 4 (D3, D7): the
+ * window opens with what the server says of the lines without a product (`GET …/other-rows`); a colour never holds it. owr-s2-ov2a: a
+ * refusal of warnings only opens the "Do it anyway…" window; its act sends the body again with the reason (`override`).
  */
-export function useConfirmOrder(input: { api: ApiClient; record: DraftRecord | null; /** The order's customer (the office read's party): no colour made for another one is offered (the brand wall). */ customerId: string | null; locale: Locale; today: string; send: (body: Omit<ConfirmBody, 'version'>) => Promise<ConfirmAnswer>; onDone: (made: ConfirmAnswer['made']) => void; /** gh-s1-quote (D6): the host reads the draft again (a refusal said it changed). */ onReread?: () => void }): { state: ConfirmState | null; details: Readonly<Record<string, StyleDetail>>; actions: ConfirmActions } {
-  const { api, record, customerId, locale, today, send, onDone } = input
-  const router = useRouter() // owr-s1-f4c: a text order's "Open the sheet"
+export function useConfirmOrder(input: {
+  api: ApiClient
+  record: DraftRecord | null
+  companyId: string | null
+  /** The order's customer (the office read's party): no colour made for another one is offered (the brand wall). */
+  customerId: string | null
+  /** The reader may make products (product.styles.manage), while the server has not said it of this order. */
+  mayMake: boolean
+  locale: Locale
+  today: string
+  send: (body: Omit<ConfirmBody, 'version'>) => Promise<ConfirmAnswer>
+  onDone: (made: ConfirmAnswer['made']) => void
+  /** gh-s1-quote (D6): the host reads the draft again (a refusal said it changed). */
+  onReread?: () => void
+}): { state: ConfirmState | null; lines: ConfirmOrderLines; actions: ConfirmActions } {
+  const { api, record, companyId, customerId, mayMake, locale, today, send, onDone } = input
   const [state, setState] = useState<ConfirmState | null>(null)
-  const [details, setDetails] = useState<Record<string, StyleDetail>>({})
-  const latest = useRef({ record, state, send, onDone, onReread: input.onReread })
-  latest.current = { record, state, send, onDone, onReread: input.onReread }
+  const open = state !== null
+  const requestId = record?.request.id ?? null
+  const version = record?.request.version ?? null
 
+  const [others, setOthers] = useState<OtherRows | null>(null)
+  useEffect(() => {
+    if (!open) return setOthers(null)
+    if (requestId === null) return
+    const abort = new AbortController()
+    readOtherRows(api, requestId, abort.signal).then(setOthers, () => (abort.signal.aborted ? undefined : setOthers((now) => now ?? { mayMake, rows: [] })))
+    return () => abort.abort()
+  }, [api, open, requestId, version, mayMake])
+  const asks = useMemo(() => (open && record ? linesAskedOf(productRowsOf(record.request, locale), others) : NO_ASKS), [open, record, others, locale])
+  const lines = useConfirmLines({ api, companyId, customerId, asks, mayMake: others?.mayMake ?? false, locale })
+  const { entries, facts, unread } = lines
+  const ready = others !== null
+
+  const latest = useRef({ record, state, send, onDone, onReread: input.onReread, asks, entries, facts, ready, openLines: lines.open })
+  latest.current = { record, state, send, onDone, onReread: input.onReread, asks, entries, facts, ready, openLines: lines.open }
+
+  const { start } = lines
   const onOpen = useCallback(() => {
     const current = latest.current.record
     if (!current) return
-    const entries = Object.fromEntries(confirmRowsOf(productRowsOf(current.request, locale)).map((entry) => [entry.rowId, entry]))
-    setState({ entries, promise: promiseStartOf(current.request.requestedDate, today), noDate: false, busy: false, failed: null, anyway: null })
-  }, [locale, today])
-
-  const onStyle = useCallback(
-    (rowId: string, styleId: string) => {
-      setState((now) => (now ? { ...now, entries: { ...now.entries, [rowId]: { ...now.entries[rowId]!, styleId: styleId || null, colourwayId: null } } } : now))
-      if (styleId)
-        readStyle(api, styleId, undefined, customerId)
-          .then((detail) => setDetails((now) => ({ ...now, [styleId]: detail })))
-          .catch(() => undefined)
-    },
-    [api, customerId],
-  )
+    start()
+    setState({ promise: promiseStartOf(current.request.requestedDate, today), noDate: false, busy: false, failed: null, anyway: null })
+  }, [start, today])
 
   // owr-s2-ov2a: one send for the window's act, "Confirm as order" and the "Do it anyway…" window's act (the body with its override).
-  const run = useCallback((body: Omit<ConfirmBody, 'version'>) => {
+  const run = useCallback((confirm: SentConfirm, override?: OverrideInput) => {
     const { send: door, onDone: done } = latest.current
     setState((now) => (now ? { ...now, busy: true, failed: null, why: [] } : now))
-    door(body).then(
+    door(override ? { ...confirm.body, override } : confirm.body).then(
       (answer) => {
         setState(null)
         done(answer.made)
       },
       (error: unknown) => {
         const warnings = overrideWarningsOf(error)
-        const { override: _sent, ...asked } = body
         // gh-s1-quote (glitch hunt 12-07, D6): our own words per kind (the API's message is English, for logs); a conflict reads the
         // draft again, so the next Confirm sends its new version.
         const failed = warnings ? null : confirmProblemOf(error)
         if (failed === 'cf.changed') latest.current.onReread?.()
-        setState((then) => (then ? { ...then, busy: false, anyway: warnings ? { warnings, body: asked } : null, failed, why: failed ? confirmWhyOf(error, body, latest.current.record ? productRowsOf(latest.current.record.request, locale) : []) : [] } : then))
+        const { asks: asked, entries: typed, openLines } = latest.current
+        const why = failed ? confirmWhyOf(error, confirm.sent, asked.map((ask) => ({ id: ask.id, seq: ask.seq, code: codeNowOf(ask, typed, latest.current.facts) }))) : []
+        // A line that went as it is and was refused asks its product and colour after all.
+        openLines(asked.filter((ask) => ask.mayChange && why.some((entry) => entry.lineId === ask.id)).map((ask) => ask.id))
+        setState((then) => (then ? { ...then, busy: false, anyway: warnings ? { warnings, ...confirm } : null, failed, why } : then))
       },
     )
-  }, [locale])
+  }, [])
 
   const onSend = useCallback(
     (as?: 'ORDER') => {
-      const { record: current, state: now } = latest.current
-      if (!current || !now || now.busy) return
-      const rows = productRowsOf(current.request, locale)
-      if (productHeldOf(rows, now.entries) || promiseProblemOf(now.promise, today, now.noDate) || confirmHeldOf(rows, now.entries)) return
-      run({ ...confirmBodyOf(rows, now.entries, current.seesPrices), ...(as ? { as } : {}), promiseDate: now.noDate ? null : now.promise.trim() })
+      const { record: current, state: now, asks: asked, entries: typed, facts: known, ready: read } = latest.current
+      if (!current || !now || now.busy || !read) return
+      if (promiseProblemOf(now.promise, today, now.noDate) || confirmHeldOf(asked, typed, known)) return
+      const { body, sent } = confirmBodyOf(asked, typed, known, current.seesPrices)
+      run({ body: { ...body, ...(as ? { as } : {}), promiseDate: now.noDate ? null : now.promise.trim() }, sent })
     },
-    [locale, today, run],
+    [today, run],
   )
 
   return {
     state,
-    details,
+    lines: { asks, entries, facts, unread, ready },
     actions: {
       onOpen,
-      onStyle,
-      onEntry: (rowId, patch) => setState((now) => (now ? { ...now, entries: { ...now.entries, [rowId]: { ...now.entries[rowId]!, ...patch } } } : now)),
+      lines: lines.actions,
       onPromise: (value) => setState((now) => (now ? { ...now, promise: value } : now)),
       onNoDate: (on) => setState((now) => (now ? { ...now, noDate: on } : now)),
       onSend: () => onSend(),
       onSendAsOrder: () => onSend('ORDER'),
       onAnyway: (override) => {
         const asked = latest.current.state?.anyway
-        if (asked && !latest.current.state?.busy) run({ ...asked.body, override })
+        if (asked && !latest.current.state?.busy) run({ body: asked.body, sent: asked.sent }, override)
       },
       onAnywayClose: () => setState((now) => (now && !now.busy ? { ...now, anyway: null } : now)),
       onClose: () => setState((now) => (now?.busy ? now : null)),
-      onOpenSheet: (href) => {
-        setState(null)
-        router.push(href)
-      },
     },
   }
 }

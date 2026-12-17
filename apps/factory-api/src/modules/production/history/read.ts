@@ -1,13 +1,18 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ForbiddenError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, businessDate, parseInstant, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_DISPATCH_VIEW } from '@nexus/factory-domain/production/dispatch/permissions'
 import { BASKET_TRACK_ACTS, HOLDING_ACTS, namesShown, TEAM_ACTS, type BasketTrackAct } from '@nexus/factory-domain/production/history/track'
 import { DEFAULT_SCAN_SUBJECT, scanSubjectOf } from '@nexus/factory-domain/production/settings/monitoring'
+import { HISTORY_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
+import type { Ask } from '@nexus/factory-domain/views/filters/spec'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { serverClock } from '../../../core/time'
+import { asksOf, choiceOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
+import { codeSearchOf } from '../baskets/name'
 import type { HistoryPerson, HistoryRowView } from './contract'
 
 /**
@@ -38,6 +43,8 @@ export interface HistoryQuery {
   readonly site?: string | undefined
   readonly from?: string | undefined
   readonly to?: string | undefined
+  /** N33: the filter bar's term (HISTORY_FILTERS). */
+  readonly f?: string | undefined
 }
 
 /** The words of the person filter refused at a site that keeps its workers back. */
@@ -139,11 +146,25 @@ async function searchWhere(client: FactoryClient, q: string): Promise<HistorySea
   const workerIds = workers.filter((worker) => named(worker.siteId)).map((worker) => worker.id)
   const parts: Prisma.BasketTrackWhereInput[] = [
     ...(orders.length > 0 ? [{ salesOrderId: { in: orders.map((row) => row.id) } }] : []),
-    { bundle: { is: { code: like } } },
+    { bundle: { is: { code: { ...like, contains: codeSearchOf(q) } } } },
     ...(workerIds.length > 0 ? [{ workerId: { in: workerIds } }, { fromWorkerId: { in: workerIds } }, { byWorkerId: { in: workerIds } }] : []),
     ...(users.length > 0 ? [{ byUserId: { in: users.map((row) => row.id) } }] : []),
   ]
   return { where: { OR: parts }, cut: [foundOrders, foundWorkers, foundUsers].some((found) => found.length > SEARCH_REACH) }
+}
+
+/** N33: what the filter bar asks, beside the walls. The person is its own read (personWhere: refused where names stay back). */
+function barWhere(asks: ReadonlyMap<string, Ask>, today: BusinessDate): Prisma.BasketTrackWhereInput {
+  return filterWhere<typeof HISTORY_FILTERS, Prisma.BasketTrackWhereInput>(HISTORY_FILTERS, asks, {
+    customer: ({ values }) => ({ partyId: { in: [...values] } }),
+    order: ({ values }) => ({ salesOrderId: { in: [...values] } }),
+    department: ({ values }) => ({ OR: [{ departmentId: { in: [...values] } }, { toDepartmentId: { in: [...values] } }] }),
+    team: ({ values }) => ({ teamId: { in: [...values] } }),
+    person: null,
+    act: ({ values }) => ({ act: { in: values as BasketTrackAct[] } }),
+    date: (ask) => dayWhere<Prisma.BasketTrackWhereInput>(ask, { today, zone: BUSINESS_TIME_ZONE, column: (at) => (at ? { at } : { id: { in: [] } }) }),
+    basket: ({ values }) => ({ bundleId: { in: [...values] } }),
+  })
 }
 
 /** The history as a where in the caller's walls, with every term given, and whether the search was cut (exported for the export source). */
@@ -152,6 +173,8 @@ export async function historyWhere(client: FactoryClient, actor: Actor, context:
   const from = instantOf(query.from, 'from')
   const to = instantOf(query.to, 'to')
   const acts = actsOf(query.act)
+  const asks = asksOf(actor, HISTORY_FILTERS, query.f)
+  const people = choiceOf(asks, 'person') ?? []
   const search = query.q ? await searchWhere(client, query.q) : null
   const where: Prisma.BasketTrackWhereInput = {
     AND: [
@@ -167,6 +190,8 @@ export async function historyWhere(client: FactoryClient, actor: Actor, context:
       ...(query.site ? [{ siteId: query.site }] : []),
       ...(acts.length > 0 ? [{ act: { in: acts } }] : []),
       ...(query.person ? [await personWhere(client, query.person)] : []),
+      barWhere(asks, businessDate(serverClock.now())),
+      ...(people.length > 0 ? [{ OR: await Promise.all(people.map((person) => personWhere(client, person))) }] : []),
       ...(search ? [search.where] : []),
     ],
   }
@@ -205,7 +230,7 @@ export async function historyViews(client: FactoryClient, rows: readonly History
   const teams = byIds(await client.team.findMany({ where: { id: { in: ids((row) => row.teamId) } }, select: { id: true, name: true } }))
   const workers = byIds(shownWorkers.length === 0 ? [] : await client.worker.findMany({ where: { id: { in: shownWorkers } }, select: { id: true, displayName: true } }))
   const users = byIds(await client.user.findMany({ where: { id: { in: ids((row) => row.byUserId) } }, select: { id: true, displayName: true } }))
-  const devices = byIds(await client.device.findMany({ where: { id: { in: ids((row) => (row.byWorkerId || row.byUserId ? null : row.deviceId)) } }, select: { id: true, name: true } }))
+  const devices = byIds(await client.device.findMany({ where: { id: { in: ids((row) => row.deviceId) } }, select: { id: true, name: true, kind: true } }))
   // How long it was held: the rows that end these, and the rows these end.
   const holding = rows.filter((row) => HOLDING_ACTS.includes(row.act) || row.act === 'TEAM_GIVEN').map((row) => row.id)
   const enders = new Map<string, Date>()
@@ -252,6 +277,7 @@ export async function historyViews(client: FactoryClient, rows: readonly History
       to,
       from,
       by,
+      byDevice: row.deviceId ? (devices.get(row.deviceId)?.kind ?? null) : null,
       reason: row.reason,
       endsId: row.endsId,
       held: endedAt ? { from: toUtcIso(endedAt), to: toUtcIso(row.at) } : holds ? { from: toUtcIso(row.at), to: endAt ? toUtcIso(endAt) : null } : null,

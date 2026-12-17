@@ -998,6 +998,7 @@ describe('owr-s3-fin3 (teams.js:154, :64; org.js:285, :294-295): New team… and
     onSite: () => undefined,
     onGive: () => undefined,
     onLend: () => undefined,
+    onPerson: () => undefined,
     onNewTeam: () => void calls.push('new'),
     onEditTeam: (teamId: string) => void calls.push(`edit:${teamId}`),
     onDismissNotice: () => undefined,
@@ -1049,5 +1050,30 @@ describe('owr-s3-fin3 (teams.js:154, :64; org.js:285, :294-295): New team… and
     expect(textOf(render(createElement(TeamsBoardView, { model: saved, actions }), 'it'))).toContain(CATALOGUE.it['factory-structure']?.['notice.saved'] ?? '—')
     // the board's own notices keep their words
     expect(textOf(render(createElement(TeamsBoardView, { model: { ...manager, notice: { key: 'notice.saved' } }, actions })))).toContain('The teams are saved.')
+  })
+})
+
+// ---- S5 N25 (owner round 2026-12-17; picture office-person): a person of a column opens what they have now ----------------------------
+describe('S5 N25: a person pressed opens what they have now', () => {
+  const manager = designScreen.cases.find((item) => item.id === 'manager')!.model
+  const page = source('./TeamsPage.tsx')
+
+  it('with the right, every person is a button that opens their window, the leader too; without it, a lend press as before', () => {
+    const html = render(createElement(TeamsBoardView, { model: { ...manager, hands: true } }))
+    for (const name of ['Noor Nadir', 'Omar Ortis', 'Petra Pane']) expect(html, name).toContain(`aria-label="What ${name} has now" aria-haspopup="dialog"`)
+    expect(html).not.toContain('aria-label="Lend ')
+    const before = render(createElement(TeamsBoardView, { model: { ...manager, hands: false } }))
+    expect(before).not.toContain('has now"')
+  })
+
+  it('the page: the right is the history\'s; "Lend…" of the window opens the lend window in its place', () => {
+    expect(page).toContain('const hands = session.permissions.includes(HISTORY_RIGHT)')
+    expect(page).toContain('onPerson: (member, team) => setHandOf({ member, team }),')
+    expect(page).toMatch(/onLend=\{\s*rights\.lend && !handOf\.member\.isLead/)
+    expect(page).toContain('lend.open(handOf.member, handOf.team.id)')
+  })
+
+  it('the toasts with the Undo outlive the window: the provider stands around the page', () => {
+    expect(page).toMatch(/<ToastProvider>\s*<TeamsContainer \/>\s*<\/ToastProvider>/)
   })
 })

@@ -81,10 +81,11 @@ describe('the office’s product list (the lead’s e): this customer’s and th
     ])
   })
   it('the draft page and the Confirm window both read it; the brand wall stands behind it', () => {
-    for (const path of ['../../../areas/sales/orders/draft/OfficeDraftPage.tsx', '../../../areas/sales/orders/draft/ConfirmOrderWindow.tsx']) {
+    for (const path of ['../../../areas/sales/orders/draft/OfficeDraftPage.tsx', '../../../areas/sales/orders/confirm-row/api.ts']) {
       expect(source(path), path).toContain('findCustomerStyles(api, ')
       expect(source(path), path).toContain('mapStylesOf(all, ')
     }
+    expect(source('../../../areas/sales/orders/draft/ConfirmOrderWindow.tsx')).toContain('readStyleChoices(api, office.request.party.id, ')
   })
   it('no office list of products is cut at its first 200 (PR 4, list point 18): the requests, the new request, the order made from a request, the orders sheet', () => {
     const sales = '../../../areas/sales/'
@@ -108,7 +109,7 @@ describe('the office’s product list (the lead’s e): this customer’s and th
     const draft = source('../../../areas/sales/orders/draft/OfficeDraftPage.tsx')
     expect(draft).toContain('await readStyle(api, styleId, signal, partyId)')
     expect(draft).toContain('customerId: partyId,')
-    expect(source('../../../areas/sales/orders/draft/use-confirm-order.ts')).toContain('readStyle(api, styleId, undefined, customerId)')
+    expect(source('../../../areas/sales/orders/confirm-row/use-lines.ts')).toContain('readStyle(api, styleId, undefined, customerId)')
     expect(source('../../../areas/sales/orders/draft/ConfirmOrderWindow.tsx')).toContain('setCustomerId(office.request.party.id)')
     // Incoming's request and its Confirm, New request, the order typed by hand: one read, never without the customer.
     expect(source('../../../areas/sales/inquiries/use-style-details.ts')).toContain('readStyle(api, styleId, undefined, forCustomer)')

@@ -2,11 +2,13 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { buildOrderLog, decodeLogCursor, encodeLogCursor, type LogAuditRow, type LogContext } from '@nexus/factory-domain/sales/order-log/build'
 import type { OrderLogAnswerView } from '@nexus/factory-domain/sales/order-log/contract'
 import type { FaceGate, LogAudience, LogDoor } from '@nexus/factory-domain/sales/order-log/faces'
 import type { CommandCaller, CommandTx } from '../../../core/command'
+import { actorOf } from '../../../core/context'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
 import { assertSees, officeContextOf } from './access' // owb-of1a: the designer reads the log of an order it is on (R20)
 
@@ -28,6 +30,8 @@ import { assertSees, officeContextOf } from './access' // owb-of1a: the designer
  * Names: an office person's and a customer person's by name in the office; a floor worker's only where the site's PERFORMANCE
  * gate is open (people/privacy worker-gate), else the department. Values are typed (a life word, a date, a count, a picture),
  * never a raw `after`: no price reaches a log value, whatever the reader's grains. `?cursor=` pages newest first.
+ * The history follows the price right (files/priced, the ONE rule): a reader who does not see prices gets no row of a priced file — none of
+ * the file's own, none that names it on another record — and the page is cut after that, so it is never short.
  */
 
 export type Reader = FactoryClient | CommandTx
@@ -38,26 +42,28 @@ export interface LogRecords {
   readonly labels: ReadonlyMap<string, string>
   /** The files among them (StoredFile ids): the portal keeps only those shared with the customer. */
   readonly fileIds: readonly string[]
+  /** Whether the reader sees prices: without it no priced file is among them, and no row that names one is read (readLogPage). */
+  readonly seesPrices: boolean
 }
 
 const FILE_PARENTS = ['SalesOrder', 'SalesOrderLine', 'PortalOrderRequest', 'PortalOrderRequestLine', 'Shipment'] as const
 
 /** The records of a request (Draft or Sent): the request, its lines, their files. */
-export async function requestRecordsOf(db: Reader, requestId: string): Promise<LogRecords> {
+export async function requestRecordsOf(db: Reader, requestId: string, sees: boolean): Promise<LogRecords> {
   const request = await db.portalOrderRequest.findUnique({ where: { id: requestId }, select: { id: true, number: true } })
-  if (!request) return { ids: new Map(), labels: new Map(), fileIds: [] }
+  if (!request) return { ids: new Map(), labels: new Map(), fileIds: [], seesPrices: sees }
   const lines = await db.portalOrderRequestLine.findMany({ where: { requestId }, select: { id: true, seq: true } })
-  return withFiles(db, new Map([['PortalOrderRequest', [request.id]], ['PortalOrderRequestLine', lines.map((line) => line.id)]]), new Map([...(request.number ? [[request.id, request.number] as const] : []), ...lines.map((line) => [line.id, `Line ${line.seq}`] as const)]))
+  return withFiles(db, new Map([['PortalOrderRequest', [request.id]], ['PortalOrderRequestLine', lines.map((line) => line.id)]]), new Map([...(request.number ? [[request.id, request.number] as const] : []), ...lines.map((line) => [line.id, `Line ${line.seq}`] as const)]), sees)
 }
 
 /**
  * The records of ONE line of a request: the line, its own files, and the request (a Draft or Sent line's changes are audited on the
  * request: readLogPage reads only the rows that name the line, aboutLine). Null: no line of this request.
  */
-async function requestLineRecordsOf(db: Reader, requestId: string, lineId: string): Promise<LogRecords | null> {
+async function requestLineRecordsOf(db: Reader, requestId: string, lineId: string, sees: boolean): Promise<LogRecords | null> {
   const line = await db.portalOrderRequestLine.findFirst({ where: { id: lineId, requestId }, select: { id: true, seq: true, request: { select: { number: true } } } })
   if (!line) return null
-  const own = await withFiles(db, new Map([['PortalOrderRequestLine', [line.id]]]), new Map([...(line.request.number ? [[requestId, line.request.number] as const] : []), [line.id, `Line ${line.seq}`] as const]))
+  const own = await withFiles(db, new Map([['PortalOrderRequestLine', [line.id]]]), new Map([...(line.request.number ? [[requestId, line.request.number] as const] : []), [line.id, `Line ${line.seq}`] as const]), sees)
   return { ...own, ids: new Map<string, readonly string[]>([['PortalOrderRequest', [requestId]], ...own.ids]) }
 }
 
@@ -76,9 +82,9 @@ const aboutLine = (lineId: string): Prisma.AuditLogWhereInput[] => [
 ]
 
 /** The records of an order: the order, its lines, its request and that request's lines, its shipments, the files of all of them. */
-export async function orderRecordsOf(db: Reader, orderId: string): Promise<LogRecords> {
+export async function orderRecordsOf(db: Reader, orderId: string, sees: boolean): Promise<LogRecords> {
   const order = await db.salesOrder.findUnique({ where: { id: orderId }, select: { id: true, number: true } })
-  if (!order) return { ids: new Map(), labels: new Map(), fileIds: [] }
+  if (!order) return { ids: new Map(), labels: new Map(), fileIds: [], seesPrices: sees }
   const lines = await db.salesOrderLine.findMany({ where: { orderId }, select: { id: true, seq: true } })
   const requests = await db.portalOrderRequest.findMany({ where: { salesOrderId: orderId }, select: { id: true, number: true } })
   const requestLines = requests.length > 0 ? await db.portalOrderRequestLine.findMany({ where: { requestId: { in: requests.map((row) => row.id) } }, select: { id: true, seq: true } }) : []
@@ -99,16 +105,31 @@ export async function orderRecordsOf(db: Reader, orderId: string): Promise<LogRe
     ...requestLines.map((line) => [line.id, `Line ${line.seq}`] as const),
     ...shipments.map((row) => [row.id, row.number] as const),
   ])
-  return withFiles(db, ids, labels)
+  return withFiles(db, ids, labels, sees)
 }
 
-/** The records' files (their labels: the file's name), added as StoredFile records. */
-async function withFiles(db: Reader, ids: Map<string, readonly string[]>, labels: Map<string, string>): Promise<LogRecords> {
+/** The records' files (their labels: the file's name), added as StoredFile records; a priced one only for a reader who sees prices. */
+async function withFiles(db: Reader, ids: Map<string, readonly string[]>, labels: Map<string, string>, sees: boolean): Promise<LogRecords> {
   const parents = FILE_PARENTS.flatMap((recordType) => ((ids.get(recordType) ?? []).length > 0 ? [{ recordType, recordId: { in: [...(ids.get(recordType) ?? [])] } }] : []))
-  const files = parents.length > 0 ? await db.storedFile.findMany({ where: { OR: parents }, select: { id: true, originalName: true } }) : []
+  const files = (parents.length > 0 ? await db.storedFile.findMany({ where: { OR: parents }, select: { id: true, originalName: true, priced: true } }) : []).filter((file) => mayOpenPriced(file, sees))
   ids.set('StoredFile', files.map((file) => file.id))
   for (const file of files) labels.set(file.id, file.originalName)
-  return { ids, labels, fileIds: files.map((file) => file.id) }
+  return { ids, labels, fileIds: files.map((file) => file.id), seesPrices: sees }
+}
+
+/** Where a row of another record names a file by its id: the file it is about, the order's picture. */
+const FILE_KEYS = ['fileId', 'pictureFileId'] as const
+/** The files a row names by their ids, before and after. */
+export const filesNamedBy = (row: { readonly before: unknown; readonly after: unknown }): string[] =>
+  [row.before, row.after].flatMap((side) => (side !== null && typeof side === 'object' ? FILE_KEYS.map((key) => (side as Record<string, unknown>)[key]) : [])).filter((value): value is string => typeof value === 'string' && isUuid(value))
+
+/** Of these audit rows the ids of those that name a priced file (Today's changes and the customer's last news ask it too). */
+export async function rowsNamingPriced(db: Reader, rows: readonly { readonly id: string; readonly before: unknown; readonly after: unknown }[]): Promise<ReadonlySet<string>> {
+  const named = new Map(rows.map((row) => [row.id, filesNamedBy(row)]))
+  const fileIds = [...new Set([...named.values()].flat())]
+  const files = fileIds.length > 0 ? await db.storedFile.findMany({ where: { id: { in: fileIds } }, select: { id: true, priced: true } }) : []
+  const priced = new Set(files.filter((file) => !mayOpenPriced(file, false)).map((file) => file.id))
+  return new Set([...named].filter(([, ids]) => ids.some((id) => priced.has(id))).map(([id]) => id))
 }
 
 /** An audit row as the log reads it (its site: the worker gate). */
@@ -128,9 +149,13 @@ export async function readLogPage(db: Reader, records: LogRecords, query: { read
   if (query.cursor !== undefined && !after) throw new ValidationError('This page of the history is not one we gave: read the history again from the top.', [{ path: 'querystring/cursor', message: 'Not a page of this history.' }])
   const which = [...records.ids.entries()].filter(([recordType, list]) => list.length > 0 && (filter.recordTypes?.has(recordType) ?? true)).map(([recordType, list]) => ({ recordType, recordId: { in: [...list] }, ...(filter.lineId !== undefined && recordType === 'PortalOrderRequest' ? { OR: aboutLine(filter.lineId) } : {}) }))
   if (which.length === 0) return { rows: [], nextCursor: null }
+  // Without the price right: the rows that name a priced file, left out before the page is cut.
+  const naming = records.seesPrices ? [] : await db.auditLog.findMany({ where: { AND: [{ OR: which }, { OR: FILE_KEYS.flatMap((key) => [{ after: { path: [key], string_starts_with: '' } }, { before: { path: [key], string_starts_with: '' } }]) }] }, select: { id: true, before: true, after: true } })
+  const priced = [...(await rowsNamingPriced(db, naming))]
   const where: Prisma.AuditLogWhereInput = {
     AND: [
       { OR: which },
+      ...(priced.length > 0 ? [{ id: { notIn: priced } }] : []),
       ...(filter.actions ? [{ action: { in: [...filter.actions] } }] : []),
       ...(after ? [{ OR: [{ at: { lt: after.at } }, { at: after.at, id: { lt: after.id } }] }] : []),
     ],
@@ -184,7 +209,7 @@ export async function officeOrderLog(caller: CommandCaller, orderId: string, que
   return caller.withClient(async (client) => {
     const order = isUuid(orderId) ? await client.salesOrder.findUnique({ where: { id: orderId }, select: { companyId: true, partyId: true } }) : null
     await assertSees(client, context, ORDERS_VIEW, order, { salesOrderId: orderId }, 'Sales order')
-    return officeAnswer(client, await orderRecordsOf(client, orderId), query)
+    return officeAnswer(client, await orderRecordsOf(client, orderId, seesPrices(actorOf(context))), query)
   })
 }
 
@@ -195,8 +220,9 @@ export async function officeRequestLog(caller: CommandCaller, requestId: string,
     const request = isUuid(requestId) ? await client.portalOrderRequest.findUnique({ where: { id: requestId }, select: { companyId: true, partyId: true } }) : null
     if (!request) throw new NotFoundError('Order request not found.')
     await assertSees(client, context, ORDERS_VIEW, request, { requestId }, 'Order request')
-    if (query.lineId === undefined) return officeAnswer(client, await requestRecordsOf(client, requestId), query)
-    const line = await requestLineRecordsOf(client, requestId, query.lineId)
+    const sees = seesPrices(actorOf(context))
+    if (query.lineId === undefined) return officeAnswer(client, await requestRecordsOf(client, requestId, sees), query)
+    const line = await requestLineRecordsOf(client, requestId, query.lineId, sees)
     if (!line) throw new NotFoundError('Line not found.')
     return officeAnswer(client, line, query, { lineId: query.lineId })
   })

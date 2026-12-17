@@ -1,4 +1,5 @@
 import { DomainError } from '@nexus/factory-domain/core/errors'
+import type { Words } from '@nexus/factory-domain/sales/change-requests/rules'
 import type { AcceptAs, AcceptLineMapEntry } from '@nexus/factory-domain/sales/portal-ordering/office'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { ApiError } from '../../../core/errors'
@@ -35,11 +36,14 @@ import { LIVE_FILE_STATUS } from '../../../platform/files/live' // s3-files (N11
 
 export interface CarriedArtwork {
   readonly carried: { readonly sourceFileId: string; readonly fileId: string; readonly name: string; readonly recordType: string; readonly recordId: string }[]
-  readonly notCarried: { readonly sourceFileId: string; readonly name: string; readonly reason: string }[]
+  readonly notCarried: { readonly sourceFileId: string; readonly name: string; readonly reason: Words }[]
 }
 
 const SHARED: readonly FileAudience[] = ['OFFICE', 'PARTNER']
-const NOT_READY = 'This logo is still being uploaded or checked: it stays on the request (carry it with Use on… once it is there).'
+const NOT_READY: Words = {
+  it: 'si sta ancora caricando o controllando. Resta sulla richiesta: quando c’è, portalo con “Usa su un altro record…”.',
+  en: 'This logo is still being uploaded or checked: it stays on the request (carry it with Use on… once it is there).',
+}
 
 interface Made {
   readonly as: AcceptAs
@@ -111,7 +115,7 @@ export async function carryArtwork(files: () => FilesRuntime, caller: CommandCal
       } catch (error) {
         // A refusal in words (the bytes missing, the store unavailable): said, the other logos carried on.
         if (!(error instanceof DomainError) && !(error instanceof ApiError)) throw error
-        out.notCarried.push({ sourceFileId: logo.id, name: logo.originalName, reason: error.message })
+        out.notCarried.push({ sourceFileId: logo.id, name: logo.originalName, reason: { it: 'il file non si è potuto copiare. Resta sulla richiesta.', en: error.message } })
       }
     }
   }
