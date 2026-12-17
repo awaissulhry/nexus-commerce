@@ -25,6 +25,7 @@ import { officePutBackFile as officePutBackFamilyFile, officeRemoveFile as offic
 import { FILE_ACT_REFUSALS } from '../file-acts/rules' // s3-files
 import { listOfficeRequests, officeRequestView } from './office'
 import { officeAnnounceFile, officeCompleteFile, officeDraftView, officeRemoveFile } from './office-drafts' // owr-s5-f1011; s3-files: + officeDraftView
+import { officeRequestPreviews } from './request-previews' // s2-request-files
 
 /**
  * B-CP-072 (customer page plan C5, 12 §2 parts 2–4; D14 — the virus scanner's spend O7 NOT approved; walls W-CP-1, W-CP-3) on the
@@ -44,6 +45,8 @@ import { officeAnnounceFile, officeCompleteFile, officeDraftView, officeRemoveFi
  *     order 409 in words; an office person of another customer 404, without files.upload 403; a sheet measuring people stays (409).
  *   - s3-files: a renamed file shows once and counts once (its version in force), a discarded draft takes every version with it; a
  *     measurement sheet is changed by neither door's file routes (409 in words), the draft's own remove sets its people back to "later".
+ *   - s2-request-files: a priced file and, at the portal, one of another customer's content are named to nobody they are not for (both doors);
+ *     the files' small pictures in one call, with the same walls.
  * Every name and figure is made up. Run with `node scripts/factory/run-pg-tests.mjs modules/sales/portal-ordering/draft-files`.
  */
 
@@ -487,5 +490,47 @@ describe('B-CP-072: a draft order’s files', { timeout: SLOW_TEST_TIMEOUT_MS },
     const now = (await ok('aBuyer', 'POST', `/portal/order-requests/${draft.id}/files`, meta('REFERENCE', 'made-up-never-sent.pdf', 'application/pdf', pdf('never sent')), 201)).file
     const left = await ok('aBuyer', 'DELETE', `/portal/order-requests/${draft.id}/files/${now.id}?version=${now.version}`)
     expect([left.request.files.references, left.request.removedFiles]).toEqual([[], []])
+  })
+
+  it('s2-request-files: a priced file and, at the portal, another customer’s content are named to nobody they are not for; the small pictures follow the same walls', async () => {
+    const draft = await draftWithLine()
+    const url = `/portal/order-requests/${draft.id}`
+    const front = await upload('aBuyer', draft.id, 'LOGO', 'made-up-alpha-front.png', 'image/png', png('front'))
+    const sheet = await upload('aBuyer', draft.id, 'SHEET', 'made-up-alpha-chest.pdf', 'application/pdf', pdf('chest'), draft.lineId)
+    const copied = await upload('aBuyer', draft.id, 'REFERENCE', 'made-up-copied.pdf', 'application/pdf', pdf('copied'))
+    // The office's paper named like a price paper is born priced (s3-files N31).
+    const office = officeRequest(['orders.view', 'orders.manage', 'files.read', 'files.upload'])
+    const bytes = pdf('our prices')
+    const announced = (await officeAnnounceFile(processFiles(), h.app, office, draft.id, meta('REFERENCE', 'made-up price list.pdf', 'application/pdf', bytes) as never, `s2files-${newId()}`)) as Json
+    expect((await h.app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: bytes })).statusCode).toBeLessThan(300)
+    await officeCompleteFile(processFiles(), h.app, office, draft.id, announced.file.id, `s2files-${newId()}`)
+    const priced = announced.file.id as string
+    expect((await admin<{ priced: boolean }>('SELECT priced FROM "StoredFile" WHERE id = $1', [priced]))[0]).toEqual({ priced: true })
+    // Its content is customer B's: a copy of B's own file, filed on A's draft by mistake.
+    const theirs = await draftWithLine('bBuyer')
+    const beta = await upload('bBuyer', theirs.id, 'REFERENCE', 'made-up-beta-mood.pdf', 'application/pdf', pdf('beta mood'))
+    await h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET "sourceFileId" = '${beta.id}' WHERE id = '${copied.id}'; COMMIT;`)
+
+    const portalRead = async (who: Who) => (await ok(who, 'GET', url)).request.files.references.map((file: Json) => file.id) as string[]
+    expect(await portalRead('aBuyer')).toEqual([priced])
+    expect(await portalRead('aDesigner')).toEqual([]) // a Designer sees no prices
+    expect(JSON.stringify(await ok('aDesigner', 'GET', url))).not.toMatch(/made-up (price list|copied)|made-up-copied/)
+    const withPrices = officeRequest(['orders.view', 'files.read', 'money.price'])
+    const officeRead = async (caller: never) => ((await officeDraftView(h.app, caller, draft.id)) as Json).request.files.references.map((file: Json) => file.id) as string[]
+    expect(await officeRead(withPrices)).toEqual([copied.id, priced])
+    expect(await officeRead(office)).toEqual([copied.id])
+    const listed = async (caller: never) => JSON.stringify((await listOfficeRequests(caller, { status: 'DRAFT', partyId: partyA })).requests.find((row) => row.id === draft.id)!.draft!.files)
+    expect(await listed(withPrices)).toContain('made-up price list.pdf')
+    expect(await listed(office)).not.toContain('price list')
+
+    // The small pictures, one call: what the reader may open, the rest absent without a word. No preview job ran here: no address yet.
+    const all = { fileIds: [front.id, sheet.id, copied.id, priced, beta.id] }
+    const seen = (answer: Json) => (answer.previews as Json[]).map((one) => [one.fileId, one.kind, one.inline !== null])
+    expect(seen(await ok('aBuyer', 'POST', `${url}/files/previews`, all))).toEqual([[front.id, 'PICTURE', false], [sheet.id, 'LOCKED', false], [priced, 'PDF', true]])
+    expect(seen(await ok('aDesigner', 'POST', `${url}/files/previews`, all))).toEqual([[front.id, 'PICTURE', false], [sheet.id, 'LOCKED', false]])
+    expect(seen((await officeRequestPreviews(h.app, office, draft.id, all)) as Json)).toEqual([[front.id, 'PICTURE', false], [copied.id, 'PDF', true]])
+    // BRAND WALL: B finds no such order; an office person of customer B neither.
+    expect((await call('bBuyer', 'POST', `${url}/files/previews`, { fileIds: [front.id] })).status).toBe(404)
+    expect((await thrown(officeRequestPreviews(h.app, officeRequest(['orders.view', 'files.read'], [partyB]), draft.id, { fileIds: [front.id] })))?.kind).toBe('not_found')
   })
 })

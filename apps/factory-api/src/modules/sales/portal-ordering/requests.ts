@@ -53,7 +53,6 @@ import { FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import { officeDraftStaleWords, OFFICE_DRAFT_WORDS } from '@nexus/factory-domain/sales/portal-ordering/rules'
-import type { SheetOf } from './people'
 // od-s s.4 (order start; addendum R1–R3): Send holds only on an invalid value; Still open; a row's sizing and open choices.
 import { holdsSend } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { choiceProblems, choicesOf, type DraftChoice } from '@nexus/factory-domain/sales/portal-ordering/choices'
@@ -81,7 +80,7 @@ import { StaleVersionError } from '../../../core/command'
 import { isBlankPerson, PEOPLE_LIMITS, PEOPLE_WORDS, personRow, personShapeProblems, type PersonInput } from '@nexus/factory-domain/sales/portal-ordering/people'
 import { customLineProblems, draftStaleWords, MTM_CLOSED_WORDS, type CustomLineInput, type CustomLineKind } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { markEdited, PERSON_COLUMNS, readPeople, type PersonRow } from './store'
-import { checkCustomLine, colleagueNameOf, customLineData, customLineFactsOf, customLineView, insertCustomLine, isCustomLine, isDraftSheet, madeToMeasureOf, ownSheetOf, piecesOfLine, problemView, sheetLinesOf, sheetsOnTheOrder, type MadeToMeasure } from './people'
+import { checkCustomLine, colleagueNameOf, customLineData, customLineFactsOf, customLineView, insertCustomLine, isCustomLine, isDraftSheet, madeToMeasureOf, piecesOfLine, problemView, sheetLinesOf, sheetNamesOf, sheetsOnTheOrder, type MadeToMeasure } from './people'
 // B-CP-076 (customer page plan 11 §1.3 D3): "Your price" — the customer's own net unit price per line, the price grain.
 import { ownPriceView, type OwnPriced } from './people'
 import { priceNowOf } from './price-now' // s2-lines-tabs (PR 4)
@@ -97,6 +96,7 @@ import { choicesData } from './people'
 import { NO_OWN_COLUMNS, ownColumnsOf } from '../own-columns/read'
 import { requestFileActsOf, requestRemovedFilesOf } from '../file-acts/acts' // s3-files (N11, N31)
 import { contentWalledFor } from '../../../platform/files/content-wall' // s3-files
+import { hiddenFilesOf } from './shown-files' // s2-request-files
 
 /**
  * The customer's order requests in the portal (B-W2b-190; SAL-074 "portal orders arrive as requests", the draft of
@@ -402,7 +402,6 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   // end B-CP-005
   // B-CP-072: its files (the party's own, partner scope) by part; on live, files wait for the virus scanner (the e-mail way).
   const stored = await writer.scoped((client) => readDraftFiles(client, [row.id], lines.map((line) => line.id)))
-  const files = draftFilesByPart(stored, row.id)
   const closed = uploadsClosed(writer, row)
   // B-CP-075: a by-person line's people (a sheet named: the customer's own file); a sheet on a line stands for its roster.
   // od-s s.2: the office names a measurement sheet only with sales.measurements.view (else locked, nameless: body data).
@@ -410,7 +409,11 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   const sheetLines = sheetLinesOf(stored)
   // s2-lines-tabs: + the sheets that went to the order with their row at Confirm.
   const sheets = [...stored, ...(await writer.scoped((client) => sheetsOnTheOrder(client, row, people, stored)))]
-  const sheetOf: SheetOf = sheetsLocked ? (fileId) => (sheets.some((file) => file.id === fileId) ? { id: fileId, originalName: null, locked: true } : null) : ownSheetOf(sheets)
+  // s2-request-files: the files this reader is told nothing of (a priced one without the price right; at the portal, another's content).
+  const hidden = await hiddenFilesOf(writer, row.partyId, sheets)
+  const shown = stored.filter((file) => !hidden.has(file.id))
+  const files = draftFilesByPart(shown, row.id)
+  const sheetOf = sheetNamesOf(sheets, hidden, sheetsLocked)
   // owb- po1.3 (settle 4): + each custom line's material (its "Material" choice, else the colourway it names).
   // owr-s2-9b (S4's yes to walk 106 a, shared-asks 07:13): a custom line that names a product (and its colour) reads `priceNow` through the
   // ONE price function (agreedOrListPrice: its leather, the pieces of its key over the request), as a catalogue line does; a garment type
@@ -429,7 +432,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
     return { ...customLineView(line, people, sheetLines, catalogue, mtm, sheetOf), material: materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (catalogue.colourways.get(line.colourwayId)?.name ?? null) : null }), leather: leatherOf(line.id) /* owr-b-83 (F16, S7) */, priceNow: asMoney('price', now.priceNow), priceSource: asMoney('price', now.priceSource) }
   })
   // s3-files (N11, N31; contract § 4, the request twin): + who sent each file and what the reader may change on it.
-  const fileActs = await writer.inTenant((db) => requestFileActsOf(db, writer, row, stored))
+  const fileActs = await writer.inTenant((db) => requestFileActsOf(db, writer, row, shown))
   const fileView = (file: Parameters<typeof draftFileView>[0]) => ({ ...draftFileView(file, sheetsLocked && file.category === 'MEASUREMENTS'), ...(fileActs.get(file.id) ?? {}) })
   const removedFiles = await removedFilesOf(writer, row, lines.map((line) => line.id)) // s3-files (N11)
   // owb- po1.3: a draft's lines taken out, to put back. s2-sent-lines: and in the office's read of a SENT request those taken out since it

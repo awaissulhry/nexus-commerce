@@ -30,13 +30,14 @@ import { catalogueLines, isCatalogueLine, ownWordsOf } from './store' // B-CP-00
 // B-CP-071 (customer page plan D10): the office reads drafts read-only, per customer.
 import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
+import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced' // s2-request-files
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { mayOnThread } from '../../../platform/threads/records'
 // B-CP-072: a draft's files by part; a measurement sheet is named only with sales.measurements.view.
 import { draftFilesByPart } from '@nexus/factory-domain/sales/portal-ordering/draft-files'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 // B-CP-075: the lines of the customer's own kinds, their people, the parts it sends later, who saved it last.
-import { customLineFactsOf, customLineView, isCustomLine, madeToMeasureOf, piecesOfLine, problemView, sheetLinesOf, sheetsOnTheOrder, type MadeToMeasure, type SheetOf } from './people'
+import { customLineFactsOf, customLineView, isCustomLine, madeToMeasureOf, piecesOfLine, problemView, sheetLinesOf, sheetNamesOf, sheetsOnTheOrder, type MadeToMeasure } from './people'
 import { customLineProblems } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { readPeople, type PersonRow } from './store'
 import { gridFieldsOf } from './store' // s2-grid
@@ -327,8 +328,9 @@ async function draftViews(caller: CommandCaller, actor: Actor, rows: readonly Re
     // end B-CP-005
     const edited = editors.get(row.id)
     const thread = threads.get(row.id)
-    // B-CP-072: a sheet locked for a reader without sales.measurements.view.
-    const files = draftFilesByPart(ofDraft, row.id)
+    // B-CP-072: a sheet locked for a reader without sales.measurements.view. s2-request-files: nothing is said of a priced file to a
+    // reader without prices (./shown-files.ts; the checks above still count it).
+    const files = draftFilesByPart(ofDraft.filter((file) => mayOpenPriced(file, seesPrices(actor))), row.id)
     const sheetsLocked = !can(actor, SALES_MEASUREMENTS_VIEW, scope)
     const later = [...row.laterParts] as DraftLaterPart[] // B-CP-075
     const seesPrice = can(actor, grainPermission('price'), scope) // B-CP-076 (review B4)
@@ -479,8 +481,8 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
   const sheetsLocked = !can(actor, SALES_MEASUREMENTS_VIEW, scope)
   // s2-lines-tabs: + the sheets that went to the order with their row at Confirm.
   const moved = await caller.withClient((client) => sheetsOnTheOrder(client, row, people, stored))
-  const sheetNames = new Map([...stored, ...moved].map((file) => [file.id, file.originalName]))
-  const sheetOf: SheetOf = (fileId) => (sheetNames.has(fileId) ? { id: fileId, originalName: sheetsLocked ? null : sheetNames.get(fileId)!, locked: sheetsLocked } : null)
+  const sheets = [...stored, ...moved]
+  const sheetOf = sheetNamesOf(sheets, new Set(sheets.flatMap((file) => (mayOpenPriced(file, seesPrices(actor)) ? [] : [file.id]))), sheetsLocked) // s2-request-files
   const sheetLines = sheetLinesOf(stored)
   // owb- po1.3 (settle 4), the office twin of the portal's view: + each custom line's material (its "Material" choice, else its colourway).
   const customViews = custom.map((line) => ({ ...customLineView(line, people, sheetLines, customCatalogue, mtm, sheetOf), material: materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (customCatalogue.colourways.get(line.colourwayId)?.name ?? null) : null }), leather: leatherOf(line.id) /* owr-b-83 (F16, S7) */ }))
