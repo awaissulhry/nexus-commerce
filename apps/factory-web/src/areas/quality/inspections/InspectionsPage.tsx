@@ -324,10 +324,18 @@ function InspectionsContainer() {
   useEffect(() => {
     void load()
   }, [load])
+  // N33: the tiles are up to ten reads: several picks in a row count once, at the last one (a person has 300 reads a minute). An answer
+  // of the filters before never lands meanwhile.
+  const countedOnce = useRef(false)
   useEffect(() => {
-    void loadTiles()
+    countsId.current += 1
+    const wait = setTimeout(() => void loadTiles(), countedOnce.current ? 500 : 0)
+    countedOnce.current = true
+    return () => clearTimeout(wait)
+  }, [loadTiles])
+  useEffect(() => {
     void loadRule()
-  }, [loadTiles, loadRule])
+  }, [loadRule])
   useEffect(() => {
     void loadDetail()
   }, [loadDetail])
