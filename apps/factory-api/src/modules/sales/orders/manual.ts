@@ -394,7 +394,7 @@ export async function createManualOrder(caller: CommandCaller, body: ManualOrder
 export async function makeManualOrderInCommand(tools: CommandTools, sent: ManualOrderBody, picked: { id: string } | null, creditStep: OrderStep | null = 'ORDER', options: { readonly requesterId?: string | null; readonly units?: readonly (ManualUnit | null)[]; readonly customerSeq?: number | null } = {} /* B-W2b-303: who asks a SALES_ORDER yes (the sheet import's applier); B-W2b-360: `units`; owr-s2-22: `customerSeq` */): Promise<{ orderId: string; number: string }> {
   const { tx, now } = tools
   const today = businessDate(now)
-  if (!(await hasOrderSeries(tx, body.companyId))) throw new ConflictError('The company has no active SALES_ORDER number series: an administrator adds one under Numbering, then the order can be made.')
+  if (!(await hasOrderSeries(tx, sent.companyId))) throw new ConflictError('The company has no active SALES_ORDER number series: an administrator adds one under Numbering, then the order can be made.')
   // owr-s4-ov4b (A20; S2's yes): the product fixed first. s2-lines-tabs: or, by a person who may not change it, a custom size on its line only.
   const custom = await customSizesFor(tools, sent.companyId, sent.lines, sent.override)
   const inCustomSizes = (line: NewLineInput, index: number): NewLineInput => {
