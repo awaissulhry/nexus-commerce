@@ -5,10 +5,11 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ApiClient, HttpMethod, RequestOptions } from '../../lib/api/client'
 import { ApiError } from '../../lib/api/errors'
 import { FloorWordsProvider } from '../../lib/floor-words/provider'
-import { CATALOGUE, messagesFor, URDU } from '../../lib/i18n/messages'
+import { CATALOGUE, createTranslator, messagesFor, URDU } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
-import { giveBasketRequest, giveOrderRequest, widerOverride } from '../../lib/team-hand/requests'
+import { giveBasketRequest, giveOrderRequest, takeBackOrderRequest, widerOverride } from '../../lib/team-hand/requests'
 import { sendHand } from '../basket/api'
+import { problemWordsOf } from '../basket/refusal'
 import { taskProblemOf, type TaskProblem } from '../tasks/shared/task-api'
 import { floorOverrideReason, FloorDoItAnyway } from '../tasks/shared/view/FloorDoItAnyway'
 import { giveWarningsOf, newWarningsOf } from './give'
@@ -109,6 +110,30 @@ describe('owr-s5-ov-c4-web (C45) — the same give again, with the reason', () =
     expect(answer).toEqual({ ok: true, value: DONE })
     expect(tl.writes[2]).toEqual({ path: '/production/dispatch/orders/so-1/give', body: { workerId: 'wrk-petra', override: { reason: 'Helping another line', codes: ['NOT_QUALIFIED', 'TAKE_OVER_RUNNING'] } } })
     expect(newWarningsOf([{ code: 'NOT_QUALIFIED', words: 'x' }], ['NOT_QUALIFIED'])).toEqual([])
+  })
+})
+
+describe('S5 N25 — the two refusals of a whole order', () => {
+  const refused = (code: string) => new ApiError('conflict', 409, 'conflict', 'English words', null, [{ path: `refusal/${code}`, message: 'English words' }])
+  const inWords = (locale: 'en' | 'it' | 'ur') => createTranslator(locale, messagesFor(locale, ['floor-basket'])['floor-basket']!)
+
+  it('no team to lead (give), a whole step shared with another order (take back): no window, the floor\'s own words in en / it / ur', async () => {
+    const noTeam = problemOf(await sendHand(office([refused('NO_TEAM')]).api, giveOrderRequest('so-1', 'wrk-petra')))
+    const shared = problemOf(await sendHand(office([refused('WHOLE_STEP_SHARED')]).api, takeBackOrderRequest('so-1', 'wrk-petra')))
+    expect(giveWarningsOf(noTeam, inWords('en'))).toBeNull()
+    expect(giveWarningsOf(shared, inWords('en'))).toBeNull()
+    expect(problemWordsOf(noTeam, inWords('en'))).toBe('You lead no team here. Ask the office to set it.')
+    expect(problemWordsOf(shared, inWords('en'))).toBe('This person was given a whole step that also holds another order. Take that one back by itself.')
+    for (const problem of [noTeam, shared]) {
+      const said = (['en', 'it', 'ur'] as const).map((locale) => problemWordsOf(problem, inWords(locale)))
+      expect(new Set(said).size).toBe(3)
+      for (const words of said) expect(words).not.toMatch(/English words|refused\./)
+    }
+  })
+
+  it('a whole order taken back in part: the answer names the gives that stay', async () => {
+    const answer = await sendHand(office([{ groupId: 'grp-2', takenBack: ['b-1'], removed: ['asg-7'], left: ['asg-9'] }]).api, takeBackOrderRequest('so-1', 'wrk-petra'))
+    expect(answer).toMatchObject({ ok: true, value: { takenBack: ['b-1'], left: ['asg-9'] } })
   })
 })
 
