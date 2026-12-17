@@ -1,7 +1,6 @@
 import type { OwnColumn, OwnValue } from '../../../../../lib/order-lines/schema'
 import type { LineShipTo } from '../../../../../lib/order-draft/schema'
 import { inputOfWrite, AS_ORDER, MTM_VALUE, TYPED_ADDRESS, type RowInputContext } from '../../../../../lib/lines-grid/draft/model'
-import type { AgreedSheet } from '../../../../../lib/agreed-grid/schema'
 import type { CellInput, RowCells } from '../../../../../lib/lines-grid/model'
 import type { AskRefusal } from '../../../../../lib/lines-grid/order/asks'
 import { ownWordsOf, type OrderCell } from '../../../../../lib/lines-grid/order/cells'
@@ -11,7 +10,6 @@ import { productTypeOf, typedDescriptionOf, type KnownProduct } from '../../../.
 import { isNewKey, saysTheSame, typedCellsOf, type SameOfHost, type Typed, type TypedCells, type TypedLine } from '../../../../../lib/lines-grid/order/typed'
 import { lineTotalOf, priceCheckOf, type PriceCheck } from '../../../../../lib/lines-grid/prices'
 import { gridRowWords } from '@nexus/factory-domain/sales/portal-ordering/grid'
-import { piecesByKey, priceKeyOf } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price'
 import type { StyleDetail } from '../../../inquiries/api'
 import type { AmendLineInput, LineDetailsInput, Order, OrderLine } from '../../api'
 import { amendHeld, closableLines, closeLinesHeld, type CellFloors } from '../../daily-model'
@@ -252,35 +250,6 @@ export function checksOf(rows: readonly TypedLine[], prices: OrderGridPrices | n
 
 /** Where a line's factory price comes from, as the cell says it under the amount; null: nothing to say (the list's, or none). */
 export const priceSourceOf = (line: OrderLine | null): 'agreed' | 'hand' | null => (line === null || line.priceToFollow || line.priceSource == null ? null : line.priceSource === 'AGREED' ? 'agreed' : 'hand')
-
-/** Where "Keep as the agreed price" writes: the customer's sheet of the year, its step for the pieces of this product and material in the order. */
-export interface KeepTarget {
-  readonly styleId: string
-  readonly materialValueId: string
-  readonly year: number
-  readonly stepId: string
-  readonly from: number
-  readonly upTo: number | null
-  readonly price: string | null
-  readonly state: 'AGREED' | 'OFFER' | null
-  readonly version: number | null
-}
-
-/**
- * The agreed price a typed price may become (D6); null: no tick on this line. A product whose material is only words has no agreed price (its
- * key is product + material), a price with the tax in it is no agreed price (those are net), and the sheets are in euro.
- */
-export function keepTargetOf(order: Pick<Order, 'lines' | 'priceBasis' | 'currency'>, line: OrderLine | null, sheet: AgreedSheet | null): KeepTarget | null {
-  if (!line || !sheet || line.kind === 'FEE' || order.priceBasis === 'GROSS' || order.currency !== sheet.currency) return null
-  const materialValueId = line.material?.valueId
-  if (!materialValueId || !sheet.choices.concat(sheet.rows.map((row) => ({ styleId: row.styleId, materialValueId: row.materialValueId, product: row.product.name, material: row.material }))).some((choice) => choice.styleId === line.styleId && choice.materialValueId === materialValueId)) return null
-  const pieces = piecesByKey(goodsLines(order).filter((entry) => !entry.takenOut).map((entry) => ({ styleId: entry.styleId, materialValueId: entry.material?.valueId ?? null, pieces: entry.quantity }))).get(priceKeyOf(line.styleId, materialValueId)) ?? line.quantity
-  const steps = [...sheet.steps].sort((a, b) => a.from - b.from)
-  const step = steps.filter((entry) => entry.from <= pieces).at(-1) ?? steps[0]
-  if (!step) return null
-  const cell = sheet.rows.find((row) => row.styleId === line.styleId && row.materialValueId === materialValueId)?.cells.find((entry) => entry.stepId === step.id) ?? null
-  return { styleId: line.styleId, materialValueId, year: sheet.year, stepId: step.id, from: step.from, upTo: step.upTo, price: cell?.price ?? null, state: cell?.state ?? null, version: cell?.version ?? null }
-}
 
 /** The lines whose typed price is kept as the agreed one, with the price. */
 export function keptPricesOf(rows: readonly OrderGridLine[], cells: TypedCells): { readonly lineId: string; readonly price: string }[] {

@@ -9,7 +9,7 @@ import { materialsOf } from './materials' // owr-s2-9 (web C's ask, walk 106): t
 import { remakesOf } from '../portal-orders/remakes' // owr-s2-2 P4: the past order a draft remakes (the ONE rule)
 import { designerHelpsOf } from '../orders/designer-helps' // owr-s1-p2 (FINISH PORTAL H9): "The designer helps" on a Draft / Sent order
 import { shareLevelOf } from '../portal-orders/store' // owr-s1-p4 (owr-portal-fb's ask): the customer's share level, the order read's own rule
-import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s2-ov1a
 import { passChecks } from '../../../platform/overrides/overrides' // owr-s2-ov1a
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'

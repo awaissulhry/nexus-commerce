@@ -14,10 +14,11 @@ import { readAgreed } from '../../../../finance/agreed-prices/api'
 import { findCustomerStyles } from '../../../inquiries/api'
 import { mapStylesOf } from '../../../inquiries/catalogue-model'
 import { listShipToAddresses, type Order } from '../../api'
+import { readNewLines, type NewLinesRead } from '../../confirm-row/new-lines-api'
 import { useLive } from '../../hooks'
 import { writeProblem, type OrderAbilities } from '../../model'
 import type { LinesReads, LinesTabActions } from '../lines-tab-model'
-import { fetchOfficeAsks, saveOfficeLayout, type OfficeAsksRead } from './api'
+import { saveOfficeLayout } from './api'
 
 /** The live events of the new lines a customer asks for after Confirm. */
 const ASK_EVENTS = 'order_line_ask.'
@@ -33,12 +34,12 @@ export function useLinesReads(input: { readonly api: ApiClient; readonly orderId
   const partyId = order?.partyId ?? null
 
   // ---- the new lines asked ----
-  const [asks, setAsks] = useState<OfficeAsksRead | null>(null)
+  const [asks, setAsks] = useState<NewLinesRead | null>(null)
   const [asksFailed, setAsksFailed] = useState(false)
   const turn = useRef(0)
   const readAsks = useCallback(() => {
     const mine = ++turn.current
-    fetchOfficeAsks(api, orderId)
+    readNewLines(api, orderId)
       .then((read) => {
         if (mine !== turn.current) return
         setAsks(read)

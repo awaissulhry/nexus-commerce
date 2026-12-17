@@ -13,8 +13,8 @@ import type { OwnValue } from '../../../../lib/order-lines/schema'
 import type { OverrideWarning } from '../../../../lib/window-shell/override'
 import type { StyleDetail } from '../../inquiries/api'
 import type { AmendPreview } from '../api'
+import type { NewLinesRead } from '../confirm-row/new-lines-api'
 import type { Phrase } from '../model'
-import type { OfficeAsksRead } from './lines/api'
 import type { OfficeClash } from './lines/office-model'
 import type { ServerFigures } from './lines-table' // F-OL-09
 
@@ -71,7 +71,7 @@ export interface GridPlace {
 /** What the Lines tab reads for itself, while it is open. */
 export interface LinesReads {
   /** The new lines the customer asked for after Confirm; null: not read yet. */
-  readonly asks: OfficeAsksRead | null
+  readonly asks: NewLinesRead | null
   readonly asksFailed: boolean
   /** The products of this customer's list: its own and everybody's, never another customer's (the brand wall). */
   readonly products: readonly ModelStyle[]

@@ -1,16 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { BRN, canOf, LINE_BLK, LINE_RED, order, STYLE, STYLE_ID } from '../../_demo/fixtures'
-import type { AgreedSheet } from '../../../../../lib/agreed-grid/schema'
 import type { RowCells } from '../../../../../lib/lines-grid/model'
 import { orderGridLinesOf, sizeKey, type OrderGridLine } from '../../../../../lib/lines-grid/order/model'
 import { rowsWithTyped, stepOf, typedCellsOf, type Typed } from '../../../../../lib/lines-grid/order/typed'
 import type { Order, OrderLine } from '../../api'
-import { checksOf, heldOfOffice, keepsALine, keepTargetOf, keptPricesOf, lostOf, missingOfNew, moneyNowOf, officeLinesIn, officePricesOf, officeRefusalOf, officeSameOf, piecesNowOf, priceSourceOf, rebaseTyped, sameClash, saveBodyOf, takeOutWayOf, withoutCell, type OfficeRules } from './office-model'
+import { checksOf, heldOfOffice, keepsALine, keptPricesOf, lostOf, missingOfNew, moneyNowOf, officeLinesIn, officePricesOf, officeRefusalOf, officeSameOf, piecesNowOf, priceSourceOf, rebaseTyped, sameClash, saveBodyOf, takeOutWayOf, withoutCell, type OfficeRules } from './office-model'
 
 /**
  * Session 2 PR 4 (O1, O2, D5, D6) — the office's Lines tab, pure: the walls (no price without the price right), what a cell refuses and
- * why, what "Review and save" sends (only what is typed), how a line is taken out, the agreed price a tick keeps, and another person's
- * save under what is typed. Every name and number is made up.
+ * why, what "Review and save" sends (only what is typed), how a line is taken out, and another person's save under what is
+ * typed. Every name and number is made up.
  */
 
 const confirmed = order('CONFIRMED')
@@ -176,29 +175,7 @@ describe('taking a line out', () => {
   })
 })
 
-describe('the agreed price a tick keeps (D6)', () => {
-  const sheet = {
-    year: 2026,
-    currency: 'EUR',
-    steps: [{ id: 's1', from: 1, upTo: 9 }, { id: 's10', from: 10, upTo: null }],
-    rows: [{ styleId: STYLE_ID, materialValueId: 'leather-1', product: { name: 'x' }, material: 'Leather', cells: [{ stepId: 's1', price: '455', state: 'AGREED', version: 3 }] }],
-    choices: [],
-  } as unknown as AgreedSheet
-  const leather = (value: Order, lineId = LINE_BLK) => changed(value, lineId, { styleId: STYLE_ID, material: { valueId: 'leather-1', name: 'Leather' } })
-  const target = (value: Order, on: AgreedSheet | null = sheet) => keepTargetOf(value, value.lines.find((line) => line.id === LINE_BLK)!, on)
-
-  it('the step of the pieces of this product and material in the whole order', () => {
-    expect(target(leather(changed(confirmed, LINE_RED, { material: null })))).toMatchObject({ stepId: 's1', price: '455', state: 'AGREED', version: 3, year: 2026 })
-    expect(target(leather(leather(confirmed), LINE_RED))).toMatchObject({ stepId: 's10', price: null })
-  })
-
-  it('no tick: sheet not read (no right to it), a material in words only, a price with the tax in it, another currency', () => {
-    expect(target(leather(confirmed), null)).toBeNull()
-    expect(target(changed(confirmed, LINE_BLK, { styleId: STYLE_ID, material: null }))).toBeNull()
-    expect(target({ ...leather(confirmed), priceBasis: 'GROSS' })).toBeNull()
-    expect(target({ ...leather(confirmed), currency: 'USD' })).toBeNull()
-  })
-
+describe('the words under a price (D6)', () => {
   it('where a price comes from: agreed, typed by hand, else nothing', () => {
     expect(priceSourceOf({ ...black, priceSource: 'AGREED' })).toBe('agreed')
     expect(priceSourceOf({ ...black, priceSource: 'HAND' })).toBe('hand')

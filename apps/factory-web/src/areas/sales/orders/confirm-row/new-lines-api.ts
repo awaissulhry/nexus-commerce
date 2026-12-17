@@ -6,8 +6,8 @@ import { closeProductSchema, otherKindSchema } from './api'
 import type { LineTarget, NewProductBody } from './model'
 
 /**
- * Session 2 PR 4 — the new lines a customer asked for after Confirm, as their Confirm window reads and answers them (apps/factory-api
- * modules/sales/line-asks/office). No answer holds a price; the Confirm takes one, from a person with the price right.
+ * Session 2 PR 4 — the new lines a customer asked for after Confirm, as the office's Lines tab and their Confirm window read and answer
+ * them (apps/factory-api modules/sales/line-asks/office). No answer holds a price; the Confirm takes one, from a person with the price right.
  */
 const pair = z.object({ it: z.string(), en: z.string() })
 const newLineSchema = z.object({

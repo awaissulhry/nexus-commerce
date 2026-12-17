@@ -11,7 +11,7 @@ import { DRAFT_NS, DraftDoorProvider } from '../../../../lib/order-draft/words'
 import type { Order } from '../api'
 import { flowWordsFor, ORDER_FLOW_NS } from '../record/flow-words'
 import { entriesNowOf, kindOptionsOf, needsOf, NOTHING_TYPED, type LineEntry, type LineFacts, type LinesEntry } from './model'
-import { keepCellOf, keepOf, newLinesAsked, newLinesBodyOf, newLinesProblemOf, newLinesSaid, newLinesWhyOf, newTotalOf, waitingOf } from './new-lines'
+import { keepOf, newLinesAsked, newLinesBodyOf, newLinesProblemOf, newLinesSaid, newLinesWhyOf, newTotalOf, waitingOf } from './new-lines'
 import type { NewLine } from './new-lines-api'
 import { ConfirmNewLinesView, type NewLinesModel } from './view/ConfirmNewLinesView'
 
@@ -113,13 +113,6 @@ describe('the price (D6)', () => {
     expect(keep(picked('Kangaroo'), '')).toBeNull()
     expect(keep(whole('1'), '450')).toBeNull()
     expect(keep(picked('Kangaroo'), '450', { make: 'NEW' })).toBeNull()
-  })
-  it('is kept in the step of all the pieces of that product and material in the order', () => {
-    const goods = (id: string, quantity: number, takenOut = false) => ({ id, kind: 'STANDARD', styleId: 's-1', quantity, takenOut, material: { valueId: 'm-1', name: 'Kangaroo' } })
-    const order = (...lines: object[]) => ({ lines }) as unknown as Pick<Order, 'lines'>
-    expect(keepCellOf(order(goods('l-1', 4), goods('l-2', 5), goods('l-3', 5, true)), 'l-1', sheet)).toEqual({ ref: { styleId: 's-1', materialValueId: 'm-1' }, stepId: 'a', version: 2 })
-    expect(keepCellOf(order(goods('l-1', 4), goods('l-2', 6)), 'l-1', sheet)).toMatchObject({ stepId: 'b', version: null })
-    expect(keepCellOf(order({ ...goods('l-1', 4), material: null }), 'l-1', sheet)).toBeNull()
   })
   it('the new total only when every price is typed, on an order priced before the tax', () => {
     const lines = [newLine('1')]

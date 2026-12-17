@@ -1,8 +1,7 @@
 import { Dec } from '@nexus/factory-domain/tax/decimal'
-import { piecesByKey, priceKeyOf } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price'
 import { productWordsKey } from '@nexus/factory-domain/sales/other-products/rules'
 import { INT_MAX, isMinorUnits, toMinorUnits } from '@nexus/factory-domain/core/money'
-import type { AgreedRef, AgreedSheet } from '../../../../lib/agreed-grid/schema'
+import type { AgreedSheet } from '../../../../lib/agreed-grid/schema'
 import { isApiError } from '../../../../lib/api/errors'
 import { formatDayTime } from '../../../../lib/i18n/format'
 import type { Locale } from '../../../../lib/i18n/locales'
@@ -140,17 +139,4 @@ export function keepOf(ask: NewLine, line: LineAsk, entries: LinesEntry, sheet: 
   if (!choice) return null
   const row = sheet.rows.find((found) => found.styleId === choice.styleId && found.materialValueId === choice.materialValueId)
   return { startsOn: !row?.cells.some((cell) => cell.price !== null) }
-}
-
-/** Where the price of a line that is in the order now is kept: the customer's step for all the pieces of its product and material. */
-export function keepCellOf(order: Pick<Order, 'lines'>, lineId: string, sheet: AgreedSheet): { readonly ref: AgreedRef; readonly stepId: string; readonly version: number | null } | null {
-  const line = order.lines.find((found) => found.id === lineId)
-  const materialValueId = line?.material?.valueId
-  if (!line || !materialValueId) return null
-  const pieces = piecesByKey(order.lines.filter((found) => found.kind !== 'FEE' && !found.takenOut).map((found) => ({ styleId: found.styleId, materialValueId: found.material?.valueId ?? null, pieces: found.quantity }))).get(priceKeyOf(line.styleId, materialValueId)) ?? line.quantity
-  const steps = [...sheet.steps].sort((a, b) => a.from - b.from)
-  const step = steps.filter((found) => found.from <= pieces).at(-1) ?? steps[0]
-  if (!step) return null
-  const cell = sheet.rows.find((row) => row.styleId === line.styleId && row.materialValueId === materialValueId)?.cells.find((found) => found.stepId === step.id)
-  return { ref: { styleId: line.styleId, materialValueId }, stepId: step.id, version: cell?.version ?? null }
 }

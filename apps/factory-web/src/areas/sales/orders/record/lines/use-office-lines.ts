@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import type { ExtraOutcome } from '@nexus/factory-domain/order-apply/rules'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-b2 (B45)
-import { addRow, setCell } from '../../../../finance/agreed-prices/api'
 import { newIdempotencyKey } from '../../../../../lib/api/client'
 import { isApiError } from '../../../../../lib/api/errors' // F-OC fx4: an ask that still waits is no failure
 import type { RowColour } from '../../../../../lib/lines-grid/draft/row-product'
@@ -15,6 +14,7 @@ import { readStyle, type StyleDetail } from '../../../inquiries/api'
 import { applyAmendment, NOTHING_FOLLOWED, previewAmendment, type AmendPreview, type Order } from '../../api'
 import { applyPricedChange, type Freeze } from '../../depth/api'
 import { frozenOffer, frozenProblemsOf, PRICED_EMPTY, pricedBodyOf } from '../../depth/model'
+import { keepAgreedPrices } from '../../keep-agreed'
 import { writeProblem, type OrderAbilities } from '../../model'
 import { leavingHrefOf } from '../leave-guard' // F-OL-07
 import { askDefaultOf, customerQuestionOf, goodsLines, savedNotice } from '../lines-draft'
@@ -23,7 +23,7 @@ import type { GridPlace, LinesReads, LinesTabActions, LinesTabModel, MovedState,
 import { changedBy } from '../live'
 import type { RecordActsBase } from '../record-model'
 import { askRevisedOrder, askTargetOf, type AskReach } from '../revised-order-ask' // F-OC-201: the customer's new yes, asked on the revision
-import { coloursOf, keepsALine, keepTargetOf, keptPricesOf, lostOf, officeLinesIn, officeSameOf, ownValuesTyped, rebaseTyped, sameClash, saveBodyOf, withoutCell, type OfficeClash, type SaveBody } from './office-model'
+import { coloursOf, keepsALine, keptPricesOf, lostOf, officeLinesIn, officeSameOf, ownValuesTyped, rebaseTyped, sameClash, saveBodyOf, withoutCell, type OfficeClash, type SaveBody } from './office-model'
 
 /**
  * F-OL-03, Session 2 PR 4 (O1, O2, D5, D6) — the Lines tab's container: what I typed in the grid and did not save (the steps are the page's
@@ -244,7 +244,8 @@ export function useOfficeLines(input: OfficeLinesInput): { model: LinesTabModel;
           const target = askTargetOf(done)
           const reach = ask && target ? await askCustomer(target, customerQuestionOf(value, question), value) : null
           // What hangs on the save and has its own door: it never undoes the save; what did not go is said.
-          const left = [...(await keepPrices(value, rows, cells, reads)), ...(await ownOfNew(value, done.order, sent, cells))]
+          const unkept = await keepAgreedPrices(api, value, reads.agreed, keptPricesOf(rows, cells)) // D6: the ticked prices
+          const left = [...unkept.map((id) => leftWords('agreed', value.lines.find((line) => line.id === id)?.seq ?? null)), ...(await ownOfNew(value, done.order, sent, cells))]
           if (left.length > 0) setNotice({ tone: 'warning', words: { key: 'save.partly', params: { count: left.length, what: left.join(' · ') } } })
           // gh-s1-ask-links (B1): no e-mail went — the link, once, in the notice (asked in the portal all the same).
           else if (reach !== 'waits') setNotice({ tone: 'success', words: savedNotice(done.workOrders, reach?.reach ?? null, value.party?.legalName ?? ''), ...(reach?.reach === 'link' ? { linkOnce: reach.url } : {}) })
@@ -267,29 +268,6 @@ export function useOfficeLines(input: OfficeLinesInput): { model: LinesTabModel;
       null,
       true,
     )
-  }
-  /** D6: the typed prices whose tick is on become the customer's agreed prices (his yes is asked there, on his own page). The names of those that did not. */
-  const keepPrices = async (value: Order, rows: typeof latest.current.rows, cells: typeof latest.current.cells, reads: LinesReads): Promise<string[]> => {
-    let sheet = reads.agreed
-    const left: string[] = []
-    for (const kept of keptPricesOf(rows, cells)) {
-      const line = value.lines.find((entry) => entry.id === kept.lineId) ?? null
-      const at = keepTargetOf(value, line, sheet)
-      if (!at || !sheet) {
-        left.push(leftWords('agreed', line?.seq ?? null))
-        continue
-      }
-      const ref = { styleId: at.styleId, materialValueId: at.materialValueId }
-      try {
-        // A product without a row in the sheet yet gets one first.
-        if (!sheet.rows.some((row) => row.styleId === ref.styleId && row.materialValueId === ref.materialValueId)) sheet = (await addRow(api, { partyId: value.partyId, year: at.year, ref })).sheet
-        const version = sheet.rows.find((row) => row.styleId === ref.styleId && row.materialValueId === ref.materialValueId)?.cells.find((cell) => cell.stepId === at.stepId)?.version ?? null
-        sheet = (await setCell(api, { partyId: value.partyId, year: at.year, ref, stepId: at.stepId, price: kept.price, version })).sheet
-      } catch {
-        left.push(leftWords('agreed', line?.seq ?? null))
-      }
-    }
-    return left
   }
   /** The own columns typed in a new row: the line has its id only now. */
   const ownOfNew = async (before: Order, after: Order, sent: SaveBody, cells: typeof latest.current.cells): Promise<string[]> => {

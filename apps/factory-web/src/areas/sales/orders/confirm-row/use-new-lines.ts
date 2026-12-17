@@ -7,12 +7,13 @@ import type { AgreedSheet } from '../../../../lib/agreed-grid/schema'
 import type { ApiClient } from '../../../../lib/api/client'
 import type { Locale } from '../../../../lib/i18n/locales'
 import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
-import { readAgreed, setCell } from '../../../finance/agreed-prices/api'
+import { readAgreed } from '../../../finance/agreed-prices/api'
 import { getOrder, type Order } from '../api'
+import { keepAgreedPrices } from '../keep-agreed'
 import { useFlowWords } from '../record/flow-words'
 import { readStyleChoices } from './api'
 import { codeNowOf, needsOf, priceOf } from './model'
-import { keepCellOf, keepOf, newLinesAsked, newLinesBodyOf, newLinesProblemOf, newLinesWhyOf, waitingOf } from './new-lines'
+import { keepOf, newLinesAsked, newLinesBodyOf, newLinesProblemOf, newLinesWhyOf, waitingOf } from './new-lines'
 import { confirmNewLines, readNewLines, refuseNewLine, type NewLine, type NewLinesBody, type NewLinesConfirmed, type NewLinesRead } from './new-lines-api'
 import { useConfirmLines } from './use-lines'
 import type { NewLinesActions, NewLinesModel } from './view/ConfirmNewLinesView'
@@ -128,7 +129,8 @@ export function useNewLines(input: {
         const { confirmed } = await confirmNewLines(api, orderId, override ? { ...confirm.body, override } : confirm.body)
         const keep = confirm.keep.map(({ askId, price }) => ({ lineId: confirmed.lines.find((line) => line.askId === askId)?.lineId ?? '', price }))
         const { sheet: agreed } = latest.current
-        const kept = keep.length === 0 || agreed === null ? null : await keepPrices(api, orderId, agreed, keep)
+        // The order is read again: the lines just confirmed, and their pieces, are in it only now.
+        const kept = keep.length === 0 || agreed === null ? null : await getOrder(api, orderId).then(async (now) => (await keepAgreedPrices(api, now, agreed, keep)).length === 0, () => false)
         setAnyway(null)
         latest.current.onConfirmed({ confirmed, kept })
       } catch (error) {
@@ -211,21 +213,5 @@ export function useNewLines(input: {
       refusing,
     },
     actions,
-  }
-}
-
-/** Writes each price into the customer's sheet, one after the other (a step or a price may have moved with the one before). */
-async function keepPrices(api: ApiClient, orderId: string, sheet: AgreedSheet, keep: readonly { readonly lineId: string; readonly price: string }[]): Promise<boolean> {
-  try {
-    const order = await getOrder(api, orderId)
-    let now = sheet
-    for (const { lineId, price } of keep) {
-      const cell = keepCellOf(order, lineId, now)
-      if (!cell) return false
-      now = (await setCell(api, { partyId: now.party.id, year: now.year, ref: cell.ref, stepId: cell.stepId, price, version: cell.version })).sheet
-    }
-    return true
-  } catch {
-    return false
   }
 }
