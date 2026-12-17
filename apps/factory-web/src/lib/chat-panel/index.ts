@@ -79,6 +79,8 @@ export interface ChatFloorApi {
   takeOut(groupId: string, memberId: string): Promise<Bridge>
   /** Close the chat, open it again (who opened it, or the owner). */
   setStatus(groupId: string, status: 'OPEN' | 'CLOSED', version: number): Promise<void>
+  /** "Show to the brand" · "Show to the floor" on a waiting paper (the file's version as read): this one step, nothing else of its sharing. */
+  showFile(groupId: string, fileId: string, to: 'brand' | 'floor', version: number): Promise<void>
   rooms(signal?: AbortSignal): Promise<{ rooms: FloorRoom[] }>
   openRoom(body: { readonly teamId: string } | { readonly siteId: string }): Promise<{ recordType: 'FloorRoom' | 'TeamRoom'; recordId: string }>
   questions(signal?: AbortSignal): Promise<{ rows: FloorQuestion[]; count: number; complete: boolean }>

@@ -90,7 +90,7 @@ export interface CardActions {
   onEmailDetails?: (messageId: string) => void
   /** tw- W2.5: a read-only card (All of <Customer>): "Answer in its thread" — the dock switches to the message's own thread. */
   onAnswerThere?: (messageId: string) => void
-  /** Session 5 N23: "Show to the brand" · "Show to the floor" on a waiting paper of a chat with the floor (files.manage). Absent: no button. */
+  /** Session 5 N23: "Show to the brand" · "Show to the floor" on a waiting paper of a chat with the floor the reader may show (`mayShow`). Absent: no button. */
   onShowFile?: (fileId: string, to: 'brand' | 'floor') => void
 }
 
@@ -319,7 +319,7 @@ export function MessageCard({
 
   // Session 5 N23: a waiting paper's button at the end of its row; a floor person has no profile (the server answers 404), so no face button.
   const noProfile = message.authorKind === 'WORKER' && (message.room === true || isFloorFaceKey(message.authorFaceKey ?? ''))
-  const fileDoor = !readOnly && actions?.onShowFile && message.files.some((file) => file.waits) ? actions.onShowFile : null
+  const fileDoor = !readOnly && actions?.onShowFile && message.files.some((file) => file.waits && file.mayShow) ? actions.onShowFile : null
   const rowActions: RowActions | undefined =
     noProfile || fileDoor
       ? {
@@ -328,7 +328,7 @@ export function MessageCard({
           ...(fileDoor
             ? {
                 fileEnd: (file) =>
-                  file.waits ? (
+                  file.waits && file.mayShow ? (
                     <Button size="sm" className="fw-rt-filedoor" onClick={() => fileDoor(file.id, file.waits!)}>
                       {t(`show.${file.waits}`)}
                     </Button>

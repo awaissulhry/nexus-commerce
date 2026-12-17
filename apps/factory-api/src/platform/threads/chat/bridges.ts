@@ -47,6 +47,7 @@ import { chatRefusal, OFFICE_DOOR } from './refusals'
  *   PUT    /chat/bridges/:groupId/status             office — close the chat, open it again (the floor's post then answers CHAT_CLOSED): the
  *                                                    person who opened it, or the owner. Today's PUT /threads/ChatGroup/:id/status does
  *                                                    the same for a holder of threads.manage (the owner, the administrator)
+ *   POST   /chat/bridges/:groupId/files/:fileId/show office — a waiting paper shown to the brand or to the floor (./bridge-files.ts)
  *
  * Who: the owner (threads.groups.manage) any bridge; sales (threads.groups.manageOwn) a bridge it opened. A production manager's own
  * right is NOT added here (it would be a new permission: open point). Out of reach = 404 "Chat not found." (another brand's group, a

@@ -117,7 +117,7 @@ export function bridgeFileReachesFloor(file: { readonly kind: string; readonly v
 /**
  * Who a floor person's file of a bridge is shared with when it is sent (the mirror of bridgeFileReachesFloor): a photo or a voice message
  * with the office, the floor and the brand, at once; a paper with the office and the floor only — a PDF from the floor can show another
- * brand's goods, so the office lets it out (it shares the file with the customer: the file's PARTNER mark, PUT /files/:id/visibility).
+ * brand's goods, so the office lets it out ("Show to the brand": the file's PARTNER mark).
  */
 export function floorUploadAudiences(kind: string): readonly ('OFFICE' | 'FLOOR' | 'PARTNER')[] {
   return goesAtOnce(kind) ? ['OFFICE', 'FLOOR', 'PARTNER'] : ['OFFICE', 'FLOOR']
@@ -138,6 +138,26 @@ export function floorPaperWaits(file: { readonly recordType: string; readonly ki
  */
 export function brandPaperWaits(file: { readonly recordType: string; readonly kind: string; readonly visibility: readonly string[]; readonly priced: boolean }): boolean {
   return file.recordType === 'ChatGroup' && !file.priced && !goesAtOnce(file.kind) && file.visibility.includes('PARTNER') && !file.visibility.includes('FLOOR')
+}
+
+/** "Show to the brand" · "Show to the floor": the one step the office does on a waiting paper (POST /chat/bridges/:groupId/files/:fileId/show). */
+export const SHOW_TO = ['brand', 'floor'] as const
+export type ShowTo = (typeof SHOW_TO)[number]
+
+/**
+ * May this file of a chat with the floor be shown to `to` now? SHOW: a paper that waits (the one mark is added). SHOWN: `to` reads it already
+ * (nothing is written). NOT_READY: still uploading, held by the virus check, deleted or taken out. PRICED: a file that shows prices never
+ * goes to the floor, whoever asks (the money wall). NOT_WAITING: nothing here waits (an office note's own file stays the office's).
+ */
+export type ShowAnswer = 'SHOW' | 'SHOWN' | 'NOT_READY' | 'PRICED' | 'NOT_WAITING'
+
+export function showAnswer(file: { readonly recordType: string; readonly kind: string; readonly visibility: readonly string[]; readonly priced: boolean; readonly status: string }, to: ShowTo): ShowAnswer {
+  if (file.status !== 'AVAILABLE') return 'NOT_READY'
+  const brandReads = file.visibility.includes('PARTNER')
+  if (to === 'brand') return brandReads ? 'SHOWN' : floorPaperWaits(file) ? 'SHOW' : 'NOT_WAITING'
+  if (file.priced) return 'PRICED'
+  if (file.visibility.includes('FLOOR') || (brandReads && goesAtOnce(file.kind))) return 'SHOWN'
+  return brandPaperWaits(file) ? 'SHOW' : 'NOT_WAITING'
 }
 
 /**

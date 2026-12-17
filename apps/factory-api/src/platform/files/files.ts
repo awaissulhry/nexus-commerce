@@ -1076,6 +1076,21 @@ export async function setVisibility(
   })
   mayWrite(caller, FILES_MANAGE, { companyId: before.companyId, floorSiteId: null, partyId: null })
   mayWrite(caller, FILES_MANAGE, sharing)
+  return writeSharing(caller, before, sharing, { name: 'files.setVisibility', input: { fileId, ...input }, version: input.version, idempotencyKey })
+}
+
+/**
+ * The one write of a file's sharing (session 5 N23: shared with a chat with the floor, threads/chat/bridge-files.ts, which has its own
+ * right): the caller asked who may, read the file (`before`) and worked out `sharing`. The file's own rules, one audit row
+ * files.setVisibility by whoever pressed it, file.visibility_changed.
+ */
+export async function writeSharing(
+  caller: CommandCaller,
+  before: OfficeRow,
+  sharing: Sharing,
+  spec: { readonly name: string; readonly input: unknown; readonly version: number; readonly idempotencyKey: string | undefined },
+): Promise<FileView> {
+  const fileId = before.id
   if (before.status === 'DELETED') throw new InvalidStateError('This file is deleted.')
   if (before.status === 'REMOVED') throw new InvalidStateError('This file is removed: put it back first.') // s3-files (N11)
   // B-W2b-160 (COL-046): a superseded version is read-only: its sharing may only narrow (the database holds the same rule).
@@ -1088,7 +1103,7 @@ export async function setVisibility(
   if (problems.length > 0) throw new ValidationError('The sharing is not valid.', problems)
   const { result } = await command(
     caller,
-    { name: 'files.setVisibility', idempotencyKey, input: { fileId, ...input }, record: { type: 'StoredFile', id: fileId, expectedVersion: input.version } },
+    { name: spec.name, idempotencyKey: spec.idempotencyKey, input: spec.input, record: { type: 'StoredFile', id: fileId, expectedVersion: spec.version } },
     async (tools) => {
       const { tx, audit, emit, context } = tools
       await checkSite(tx, sharing)
@@ -1098,6 +1113,7 @@ export async function setVisibility(
         select: SELECT_FOR.office,
       })
       audit({
+        action: 'files.setVisibility',
         recordType: 'StoredFile',
         recordId: fileId,
         companyId: row.companyId,

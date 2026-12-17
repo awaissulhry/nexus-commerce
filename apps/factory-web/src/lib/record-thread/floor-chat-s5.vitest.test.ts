@@ -2,9 +2,11 @@ import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { floorFaceKey } from '@nexus/factory-domain/threads/chat/floor-bridge'
 import { OFFICE_CARDS, PORTAL_MESSAGES } from '../chat-panel/bridge/fixtures'
+import { chatFloorApiOf } from '../chat-panel/api'
 import { previewOf, type LastLine } from '../chat-panel/model'
 import { CATALOGUE, createTranslator } from '../i18n/messages'
 import { bridgePriceKey, portalMessageOf } from '../../portal/shell/thread-model'
+import { attachmentSchema } from '../../record-panels/api'
 import { audiencesOf, roomDraft, startDraft, type ComposerContext } from './composer/model'
 import { Composer } from './composer/view/Composer'
 import { PanelPlaceContext, type PanelPlace } from './head/panel-place'
@@ -45,6 +47,27 @@ describe('the office’s door', () => {
     expect(textOf(cardHtml(cardOf(5)))).toContain('Show to the brand')
     expect(textOf(cardHtml(cardOf(4)))).toContain('Show to the floor')
     expect(textOf(cardHtml(cardOf(5), null))).not.toContain('Show to the brand')
+  })
+  it('the button is the server\'s word on each file (the owner and Sales: `mayShow`): without it the paper still says that it waits, with no button', () => {
+    for (const index of [4, 5]) {
+      const card = cardOf(index)
+      const text = textOf(cardHtml({ ...card, files: card.files.map((file) => ({ ...file, mayShow: undefined })) }))
+      expect(text).not.toMatch(/Show to the (brand|floor)/)
+      if (index === 5) expect(text).toContain('waits for')
+    }
+  })
+  it('as Sales: the read of the thread carries both marks to the card, and both buttons press the chat\'s own route, with the file\'s version', async () => {
+    const attachment = { id: 'f1', kind: 'ATTACHMENT', originalName: 'mould-check.pdf', contentType: 'application/pdf', sizeBytes: 10, status: 'AVAILABLE' }
+    expect(attachmentSchema.parse({ ...attachment, waitsForOffice: true, mayShow: true })).toMatchObject({ waitsForOffice: true, mayShow: true })
+    expect(attachmentSchema.parse({ ...attachment, waitsForOffice: true })).not.toHaveProperty('mayShow', true)
+    const asked: unknown[] = []
+    const client = { post: async (path: string, request: { body: unknown }) => void asked.push([path, request.body]) } as unknown as Parameters<typeof chatFloorApiOf>[0]
+    await chatFloorApiOf(client).showFile('g1', 'f1', 'brand', 3)
+    await chatFloorApiOf(client).showFile('g1', 'f2', 'floor', 1)
+    expect(asked).toEqual([
+      ['/chat/bridges/g1/files/f1/show', { to: 'brand', version: 3 }],
+      ['/chat/bridges/g1/files/f2/show', { to: 'floor', version: 1 }],
+    ])
   })
   it('a floor person added is named by the name the customer reads', () => {
     const card = createTranslator('en', CATALOGUE.en['record-thread-card'] ?? {})

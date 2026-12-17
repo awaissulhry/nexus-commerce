@@ -64,6 +64,8 @@ export interface CardFile {
   seconds?: number | undefined
   /** Session 5 N23, office only: a paper of a chat with the floor that one side does not get yet — `brand`: the customer · `floor`: the floor. */
   waits?: 'brand' | 'floor' | undefined
+  /** … and this reader may show it (the server says so: the owner and Sales, in a chat the office opened with the floor). */
+  mayShow?: true | undefined
 }
 
 export interface CardMessage {

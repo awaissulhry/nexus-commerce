@@ -83,7 +83,7 @@ import { basketCodesOf, floorLabelOf, floorThreadsOf, NO_FLOOR, type FloorThread
 // Session 5 (Owner round 2026-12-17, N24): what a floor post is (Update · Question), and the rooms the floor reads (the money wall).
 import { floorKindAllowed, isFloorReadRoom, OFFICE_FLOOR_WORDS, type FloorKind } from '@nexus/factory-domain/threads/chat/floor-chat'
 import { brandPaperWaits, floorPaperWaits } from '@nexus/factory-domain/threads/chat/floor-bridge' // session 5 N23: a floor paper the customer is not given yet
-import { isFloorBridge } from './chat/bridge-walls'
+import { floorBridgeOf, isFloorBridge, mayShowBridgeFile, type BridgePlace } from './chat/bridge-walls'
 import { chatMentionIdsOf } from './chat/mentions'
 // ---- end owr-s1-3
 const NO_QUIET: ReadonlyMap<string, number> = new Map()
@@ -599,12 +599,18 @@ async function visibleAttachments(client: FactoryClient | CommandTx, context: Re
     }
     return opens.get(key)!
   }
-  // Session 5 N23: is this chat group a chat with the floor? (asked once per group, only for a paper the floor does not read yet)
-  const bridges = new Map<string, boolean>()
-  const waitsForFloor = async (row: Parameters<typeof brandPaperWaits>[0] & { readonly recordId: string }): Promise<boolean> => {
-    if (!brandPaperWaits(row)) return false
-    if (!bridges.has(row.recordId)) bridges.set(row.recordId, await isFloorBridge(client, row.recordId))
-    return bridges.get(row.recordId)!
+  // Session 5 N23: a paper of a chat with the floor that waits for the office, whom it waits for, and whether this reader may show it (is
+  // the chat group a chat with the floor? asked once per group, only for such a paper).
+  const bridges = new Map<string, BridgePlace | null>()
+  const waitsOf = async (row: (typeof rows)[number]): Promise<Pick<AttachmentView, 'waitsForOffice' | 'waitsForFloor' | 'mayShow'>> => {
+    if (!isOffice(context) || row.status === 'DELETED') return {}
+    const forBrand = floorPaperWaits(row)
+    if (!forBrand && !brandPaperWaits(row)) return {}
+    if (!bridges.has(row.recordId)) bridges.set(row.recordId, await floorBridgeOf(client, row.recordId))
+    const bridge = bridges.get(row.recordId) ?? null
+    if (!forBrand && !bridge) return {}
+    const mayShow = bridge !== null && row.status === 'AVAILABLE' && mayShowBridgeFile(actor, bridge, { companyId: row.companyId, floorSiteId: 'floorSiteId' in row ? (row.floorSiteId ?? null) : null })
+    return { ...(forBrand ? { waitsForOffice: true as const } : { waitsForFloor: true as const }), ...(mayShow ? { mayShow: true as const } : {}) }
   }
   const sees = seesPrices(actor) // B-CP-023
   for (const row of rows) {
@@ -624,7 +630,7 @@ async function visibleAttachments(client: FactoryClient | CommandTx, context: Re
     }
     // owr-s1-23: a voice note's kept length, for the office only (the row carries the column only under FILE_OFFICE).
     const seconds = row.kind === 'AUDIO' && 'durationSeconds' in row && typeof row.durationSeconds === 'number' ? row.durationSeconds : null
-    seen.set(row.id, { id: row.id, kind: row.kind, originalName: row.originalName, contentType: row.contentType, sizeBytes: row.sizeBytes, status: row.status, ...(seconds !== null ? { seconds } : {}), ...(isOffice(context) && row.status !== 'DELETED' && floorPaperWaits(row) ? { waitsForOffice: true as const } : {}) /* session 5 N23 */, ...(isOffice(context) && row.status !== 'DELETED' && (await waitsForFloor(row)) ? { waitsForFloor: true as const } : {}) })
+    seen.set(row.id, { id: row.id, kind: row.kind, originalName: row.originalName, contentType: row.contentType, sizeBytes: row.sizeBytes, status: row.status, ...(seconds !== null ? { seconds } : {}), ...(await waitsOf(row)) /* session 5 N23 */ })
   }
   return seen
 }

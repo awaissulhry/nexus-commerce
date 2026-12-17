@@ -98,8 +98,8 @@ export const OFFICE_CARDS: readonly CardMessage[] = [
   card(2, '09:44', { author: 'Sam Sales', senderKey: 'USER:sam', mine: true, body: 'Team leader, can you do it today?' }),
   card(3, '10:20', { ...tilde, floorKind: 'UPDATE', body: 'First piece, logo is on the left side.' }),
   card(4, '10:21', { ...tilde, floorKind: 'QUESTION', body: 'Is the left side right for you?' }),
-  card(5, '10:30', { ...bianca, body: 'Perfect, go on. Here is the size list.', files: [{ id: id(201), name: 'sizes-knee-slider.pdf', sizeBytes: 84_000, contentType: 'application/pdf', status: 'AVAILABLE', waits: 'floor' }] }),
-  card(6, '10:42', { ...tilde, floorKind: 'UPDATE', files: [{ id: id(202), name: 'mould-check.pdf', sizeBytes: 120_000, contentType: 'application/pdf', status: 'AVAILABLE', waits: 'brand' }] }),
+  card(5, '10:30', { ...bianca, body: 'Perfect, go on. Here is the size list.', files: [{ id: id(201), name: 'sizes-knee-slider.pdf', sizeBytes: 84_000, contentType: 'application/pdf', status: 'AVAILABLE', waits: 'floor', mayShow: true }] }),
+  card(6, '10:42', { ...tilde, floorKind: 'UPDATE', files: [{ id: id(202), name: 'mould-check.pdf', sizeBytes: 120_000, contentType: 'application/pdf', status: 'AVAILABLE', waits: 'brand', mayShow: true }] }),
 ]
 
 const CONTEXT: ComposerContext = { recordType: 'ChatGroup', recordId: GROUP, recordLabel: NAME, party: { name: PARTY.name }, can: { post: true, email: false, manage: false }, people: [], portal: true }

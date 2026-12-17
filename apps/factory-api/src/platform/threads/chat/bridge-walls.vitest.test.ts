@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { floorKindsOf, messagesWithWaitingPaper } from './bridge-walls'
+import { can, type Actor, type Grant, type Permission } from '@nexus/factory-domain/core/permissions'
+import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
+import { floorKindsOf, mayShowBridgeFile, messagesWithWaitingPaper } from './bridge-walls'
 
 /**
  * Session 5 N23 (the brand wall): which messages of a chat with the floor say "A file waits for the office." to the brand — the pure part
@@ -53,5 +55,31 @@ describe('floorKindsOf', () => {
       throw new Error('no read')
     }
     expect(await floorKindsOf(work as never, [message('USER', []), message('PARTY', [])])).toEqual(new Map())
+  })
+})
+
+// The Owner's answer of 2026-12-17: Sales lets a waiting paper through too, only in a chat the office opened with the floor.
+describe('mayShowBridgeFile: who presses "Show to the brand" and "Show to the floor"', () => {
+  const company = newId()
+  const brandA = newId()
+  const bridge = { companyId: company, partyId: brandA }
+  const paper = { companyId: company, floorSiteId: newId() }
+  const office = (permissions: readonly string[], over: Partial<Grant> = {}): Actor => ({ audience: 'office', tenantId: newId(), userId: newId(), grants: [{ permissions: permissions as Permission[], companies: 'all', sites: 'all', parties: 'all', ...over }] })
+  const role = (key: string, over: Partial<Grant> = {}) => office(templateOf(key)!.permissions, over)
+
+  it('the owner and Sales; Sales holds no files.manage: every other file\'s sharing stays closed to it', () => {
+    expect(mayShowBridgeFile(role('owner'), bridge, paper)).toBe(true)
+    expect(mayShowBridgeFile(role('sales'), bridge, paper)).toBe(true)
+    expect(can(role('sales'), 'files.manage' as Permission, { companyId: company })).toBe(false)
+  })
+  it('not by reading alone; a holder of files.manage as before', () => {
+    expect(mayShowBridgeFile(role('read_only'), bridge, paper)).toBe(false)
+    expect(mayShowBridgeFile(office(['threads.read', 'files.read']), bridge, paper)).toBe(false)
+    expect(mayShowBridgeFile(office(['files.manage']), bridge, paper)).toBe(true)
+  })
+  it('over the chat\'s own company AND customer', () => {
+    expect(mayShowBridgeFile(role('sales', { parties: [brandA] }), bridge, paper)).toBe(true)
+    expect(mayShowBridgeFile(role('sales', { parties: [newId()] }), bridge, paper)).toBe(false)
+    expect(mayShowBridgeFile(role('sales', { companies: [newId()] }), bridge, paper)).toBe(false)
   })
 })

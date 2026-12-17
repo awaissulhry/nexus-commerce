@@ -22,6 +22,9 @@ const CODE_OF: Readonly<Record<ChatRefusalCode, ErrorCode>> = Object.freeze({
   BRIDGE_OFFICE_PICKS: 'conflict',
   BRIDGE_PRICE: 'conflict',
   BRIDGE_NO_MAIL: 'conflict',
+  BRIDGE_FILE_NOT_READY: 'conflict',
+  BRIDGE_FILE_NOT_WAITING: 'conflict',
+  BRIDGE_FILE_OTHERS: 'conflict',
 })
 
 /** Who is refused: the office, or a portal person in their language. */

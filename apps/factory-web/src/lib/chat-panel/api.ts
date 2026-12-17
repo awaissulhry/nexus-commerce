@@ -74,6 +74,9 @@ export function chatFloorApiOf(client: ApiClient): ChatFloorApi {
     setStatus: async (groupId, status, version) => {
       await client.request('PUT', `${bridge(groupId)}/status`, { body: { status, version } })
     },
+    showFile: async (groupId, fileId, to, version) => {
+      await client.post(`${bridge(groupId)}/files/${encodeURIComponent(fileId)}/show`, { body: { to, version } })
+    },
     rooms: (signal) => client.get('/chat/floor-rooms', { schema: floorRoomsSchema, signal }),
     openRoom: (body) => client.post('/chat/floor-rooms', { body, schema: openRoomSchema }),
     questions: (signal) => client.get('/threads/floor-questions', { schema: floorQuestionsSchema, signal }),

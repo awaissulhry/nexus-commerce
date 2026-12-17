@@ -53,7 +53,7 @@ import { refusalCode } from './state'
 import { isFloorReadRoom } from '@nexus/factory-domain/threads/chat/floor-chat' // session 5 N24
 import { chatFloorApiOf } from '../../../lib/chat-panel/api' // session 5 N23 N24
 import { roomDraft } from '../../../lib/record-thread/composer/model'
-import { readFileShare, setVisibility } from './file-acts-api'
+import { readFileShare } from './file-acts-api'
 import { aboutRefOf, bodyWithAbout } from '../../../lib/record-thread/composer/model' // F-SA-265 (Discuss)
 import { afterRead, applyNewest, applyOlder, checkProblemOf, EMPTY_SERVER, readStatusOf, replyRefusal, sendReason, stepUpOf, uploadReason, type ServerThread, type Work } from './state'
 import { untouchedStart } from './state' // owr-s1-13
@@ -1135,9 +1135,8 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
 
   const showFile = async (fileId: string, to: 'brand' | 'floor') => {
     try {
-      const file = await readFileShare(api, fileId)
-      const site = file.floorSiteId ?? (await chatFloorApiOf(api).read(key.id)).floorPeople.find((person) => person.endedAt === null)?.site.id ?? null
-      await setVisibility(api, file, [...new Set([...file.visibility, 'OFFICE' as const, to === 'brand' ? ('PARTNER' as const) : ('FLOOR' as const)])], partyId, site)
+      const { version } = await readFileShare(api, fileId)
+      await chatFloorApiOf(api).showFile(key.id, fileId, to, version)
       setNotice({ ns: 'record-thread', key: to === 'brand' ? 'notice.shownToBrand' : 'notice.shownToFloor', tone: 'success' })
     } catch {
       setNotice({ ns: 'record-thread', key: 'notice.showFailed', tone: 'warning' })
@@ -1150,8 +1149,9 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   const actions: RecordThreadActions = {
     onSeen,
     onDraft: (draft, notes) => patch({ draft: room && draft.forFloor ? { ...draft, forFloor: false } : draft, notes }), // session 5 N24: composer/model roomDraft
-    // Session 5 N23: "Show to the brand" · "Show to the floor" on a waiting paper of a chat with the floor (the office has checked it).
-    ...(key.type === 'ChatGroup' && can.share && offline === null ? { onShowFile: (fileId: string, to: 'brand' | 'floor') => void showFile(fileId, to) } : {}),
+    // Session 5 N23: "Show to the brand" · "Show to the floor" on a waiting paper of a chat with the floor (the office has checked it); who
+    // may press it is the server's word on each file (`mayShow`: the owner, Sales), so the act is given to every reader of the chat.
+    ...(key.type === 'ChatGroup' && offline === null ? { onShowFile: (fileId: string, to: 'brand' | 'floor') => void showFile(fileId, to) } : {}),
     // ---- B-TH-286 / B-TH-287 / B-TH-289
     onPin: (messageId) => void pinOrUnpin(messageId, true),
     onUnpin: (messageId) => void pinOrUnpin(messageId, false),

@@ -1,8 +1,9 @@
 import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { GROUP_ICONS, GROUP_TONES } from '@nexus/factory-domain/threads/chat/conversations'
-import { FLOOR_BRIDGE_LIMITS } from '@nexus/factory-domain/threads/chat/floor-bridge'
+import { FLOOR_BRIDGE_LIMITS, SHOW_TO } from '@nexus/factory-domain/threads/chat/floor-bridge'
 import { THREAD_STATUSES } from '@nexus/factory-domain/threads/rules'
+import { fileView } from '../../files/contract'
 import { threadView } from '../contract'
 import { chatKeyView, conversationRowView } from './contract'
 
@@ -86,3 +87,10 @@ export const addFloorPeopleContract = defineContract({ params: bridgeParams, bod
 
 /** DELETE /chat/bridges/:groupId/floor-people/:memberId (office). */
 export const endFloorPersonContract = defineContract({ params: input({ groupId: id(), memberId: id() }), response: { 200: bridgeView } })
+
+/** POST /chat/bridges/:groupId/files/:fileId/show (office): a waiting paper shown to the brand or to the floor (the file's version as read). */
+export const showBridgeFileContract = defineContract({
+  params: input({ groupId: id(), fileId: id() }),
+  body: input({ to: z.enum(SHOW_TO), version: z.number().int().min(1) }),
+  response: { 200: output({ file: fileView }) },
+})

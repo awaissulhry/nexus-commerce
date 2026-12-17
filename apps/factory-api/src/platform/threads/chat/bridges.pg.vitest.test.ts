@@ -27,7 +27,9 @@ import { floorChatList, floorChatMessages, floorChatSearch } from '../floor/read
 import { postFloorChat } from '../floor/write'
 import { postPortalReply } from '../replies'
 import { ensureThread, readThread, setThreadStatus, writeMessage } from '../threads'
+import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { floorUploadAudiences } from '@nexus/factory-domain/threads/chat/floor-bridge'
+import { showBridgeFile } from './bridge-files'
 import { addFloorPeople, endFloorPerson, floorPickList, openBridge, readBridge, setBridgeStatus } from './bridges'
 import { officeChatPeople } from './people'
 
@@ -59,6 +61,9 @@ import { officeChatPeople } from './people'
  *   - files: a floor photo and a voice message reach the brand at once; a floor PAPER waits for the office — the brand reads no name, size,
  *     id or count of it (thread, files, media, pins, lists) and gets 404, only "a file waits" (`fileWaits`); the office and the leader read
  *     `waitsForOffice`; shared by the office with the file's own sharing, the brand reads it
+ *   - "Show to the brand" · "Show to the floor" (the Owner's answer: Sales too, only here): Sales presses both; pressed twice one audit
+ *     row; a normal order's and a normal group's file still no; another brand's chat 404; a priced, a not ready, another customer's and an
+ *     office note's file refused
  *   - the portal never adds, takes out, renames or deletes in a bridge (BRIDGE_OFFICE_PICKS); a closed bridge: CHAT_CLOSED
  */
 
@@ -107,6 +112,8 @@ const floorAs = (actorId: string, deviceId: string) =>
   callerFor(h.database, { audience: 'floor', tenantId: world.tenantId, actorId, siteId: W.siteA1, deviceId, grants: [{ permissions: ['floor.work', 'floor.lead'] as Permission[], companies: [W.companyA], sites: [W.siteA1], parties: 'all' }], requestId: newId() })
 /** The office person who also shares files (files.manage: the file's own "customer sees it" mark). */
 const officeWithFiles = () => callerFor(h.database, { audience: 'office', tenantId: world.tenantId, actorId: world.officeId, companyId: W.companyA, grants: [grant([...OFFICE_RIGHTS, 'files.manage'])], requestId: newId() })
+/** The office person with Sales' rights, no more (no files.manage); `parties`: the customers they reach. */
+const sales = (parties: Grant['parties'] = 'all') => callerFor(h.database, { audience: 'office', tenantId: world.tenantId, actorId: world.officeId, companyId: W.companyA, grants: [grant(templateOf('sales')!.permissions, parties)], requestId: newId() })
 const lead = () => floorAs(W.lead, W.leadDevice)
 const operator = () => floorAs(W.operator, W.operatorDevice)
 let events = 0
@@ -518,6 +525,106 @@ describe('a floor person\'s files in a bridge (the brand wall)', { timeout: SLOW
     await setVisibility(officeWithFiles(), paper, { visibility: ['OFFICE'], version: row!.version }, `s5b-${newId()}`)
     expect(messageIn(await portalThread(), posted.messageId)).not.toHaveProperty('fileWaits')
     expect((await floorChatMessages(lead(), `bridge:${BRIDGE.a}`)).messages.find((one) => one.id === posted.messageId)!.files).toEqual([])
+  })
+})
+
+describe('Sales shows a waiting paper to the brand or to the floor (POST /chat/bridges/:groupId/files/:fileId/show)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const fileRow = async (id: string) => (await admin<{ version: number; visibility: string[]; partyId: string | null; floorSiteId: string | null }>(`SELECT version, visibility::text[] AS visibility, "partyId", "floorSiteId" FROM "StoredFile" WHERE id = $1`, [id]))[0]!
+  const auditRows = (id: string) => admin<{ actorId: string }>(`SELECT "actorId" FROM "AuditLog" WHERE "recordId" = $1 AND action = 'files.setVisibility'`, [id])
+  /** A paper of the brand's in A's bridge (office and brand read it, no floor site). */
+  const brandPaper = async (name = 'Made-up size list.pdf') => {
+    const id = await bridgeFile('ATTACHMENT', name, 'application/pdf')
+    await replica(`UPDATE "StoredFile" SET visibility = '{OFFICE,PARTNER}', "partyId" = $2, "floorSiteId" = NULL WHERE id = $1`, [id, world.p1])
+    return id
+  }
+  const show = async (id: string, to: 'brand' | 'floor', caller = sales(), groupId = BRIDGE.a) => showBridgeFile(caller, groupId, id, { to, version: (await fileRow(id)).version }, `s5b-${newId()}`)
+
+  it('a floor paper to the brand, the brand\'s paper to the floor: the one mark is added, the rest stays; one audit row by whoever pressed', async () => {
+    const floors = await bridgeFile('ATTACHMENT', 'Made-up cut plan.pdf', 'application/pdf')
+    const posted = await postFloorChat(lead(), `bridge:${BRIDGE.a}`, { clientEventId: clientEventId(), text: 'Made-up: the plan', fileIds: [floors] })
+    const read = async () => (await readThread(sales(), { type: 'ChatGroup', id: BRIDGE.a }, { limit: 50 })).messages.find((one) => one.id === posted.messageId)!.attachments[0]
+    expect(await read()).toMatchObject({ waitsForOffice: true, mayShow: true })
+    expect((await show(floors, 'brand')).visibility).toEqual(expect.arrayContaining(['OFFICE', 'FLOOR', 'PARTNER']))
+    expect(await fileRow(floors)).toMatchObject({ partyId: world.p1, floorSiteId: W.siteA1 })
+    expect(await auditRows(floors)).toEqual([{ actorId: world.officeId }])
+    expect(await read()).not.toHaveProperty('mayShow')
+    // The brand reads it now, under its plain name.
+    expect((await buyerA.get(`/files/${floors}`)).body.file).toMatchObject({ id: floors, originalName: 'document.pdf' })
+
+    const brands = await brandPaper()
+    await show(brands, 'floor')
+    expect((await fileRow(brands)).visibility.sort()).toEqual(['FLOOR', 'OFFICE', 'PARTNER'])
+    expect(await fileRow(brands)).toMatchObject({ partyId: world.p1, floorSiteId: W.siteA1 })
+    expect(await auditRows(brands)).toHaveLength(1)
+  })
+
+  it('pressed twice (the same key, another key, the same moment): the same answer, one audit row; an old version of a waiting paper: the conflict', async () => {
+    const paper = await bridgeFile('ATTACHMENT', 'Made-up twice.pdf', 'application/pdf')
+    const { version } = await fileRow(paper)
+    const idempotencyKey = `s5b-${newId()}`
+    expect(await refusalOf(showBridgeFile(sales(), BRIDGE.a, paper, { to: 'brand', version: version + 1 }, `s5b-${newId()}`))).toMatchObject({ status: 409 })
+    const first = await showBridgeFile(sales(), BRIDGE.a, paper, { to: 'brand', version }, idempotencyKey)
+    const again = await showBridgeFile(sales(), BRIDGE.a, paper, { to: 'brand', version }, idempotencyKey)
+    const other = await showBridgeFile(sales(), BRIDGE.a, paper, { to: 'brand', version }, `s5b-${newId()}`)
+    expect([again, other].map((one) => [one.version, one.visibility])).toEqual([1, 2].map(() => [first.version, first.visibility]))
+    expect(await auditRows(paper)).toHaveLength(1)
+    const both = await brandPaper('Made-up together.pdf')
+    const at = (await fileRow(both)).version
+    const answers = await Promise.all([1, 2].map(() => showBridgeFile(sales(), BRIDGE.a, both, { to: 'floor', version: at }, `s5b-${newId()}`)))
+    expect(answers[0]!.version).toBe(answers[1]!.version)
+    expect(await auditRows(both)).toHaveLength(1)
+  })
+
+  it('only here: a file of the order or of a normal group never, by this route or by the file\'s own sharing; another brand\'s chat is not there', async () => {
+    const paper = await bridgeFile('ATTACHMENT', 'Made-up order paper.pdf', 'application/pdf')
+    await replica(`UPDATE "StoredFile" SET "recordType" = 'SalesOrder', "recordId" = $2 WHERE id = $1`, [paper, W.so1])
+    expect(await refusalOf(show(paper, 'brand'))).toMatchObject({ message: 'File not found.' })
+    expect(await refusalOf(setVisibility(sales(), paper, { visibility: ['OFFICE', 'PARTNER'], version: (await fileRow(paper)).version }))).toMatchObject({ status: 403 })
+    // The bridge's own file by PUT /files/:id/visibility: still files.manage only.
+    const own = await bridgeFile('ATTACHMENT', 'Made-up own paper.pdf', 'application/pdf')
+    expect(await refusalOf(setVisibility(sales(), own, { visibility: ['OFFICE', 'FLOOR', 'PARTNER'], floorSiteId: W.siteA1, version: (await fileRow(own)).version }))).toMatchObject({ status: 403 })
+    const normal = newId()
+    await replica(`INSERT INTO "ChatGroup" (id, "tenantId", "companyId", "partyId", name, tone, icon, "createdById", "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, 'Made-up normal group', 'blue', 'users', $5, now(), now())`, [normal, world.tenantId, W.companyA, world.p1, world.officeId])
+    const groups = await bridgeFile('ATTACHMENT', 'Made-up group paper.pdf', 'application/pdf')
+    await replica(`UPDATE "StoredFile" SET "recordId" = $2 WHERE id = $1`, [groups, normal])
+    expect(await refusalOf(show(groups, 'brand', sales(), normal))).toMatchObject({ message: 'Chat not found.' })
+    expect(await refusalOf(show(groups, 'brand'))).toMatchObject({ message: 'File not found.' })
+    // Sales of brand A on brand B's chat, and A's file through B's chat.
+    expect(await refusalOf(show(own, 'brand', sales([world.p1]), BRIDGE.b))).toMatchObject({ message: 'Chat not found.' })
+    expect(await refusalOf(show(own, 'brand', sales(), BRIDGE.b))).toMatchObject({ message: 'File not found.' })
+    // A deleted chat is gone for everyone: nothing is shown out of it.
+    await replica(`UPDATE "ChatGroup" SET "deletedAt" = now(), "deletedById" = $2 WHERE id = $1`, [BRIDGE.a, world.officeId])
+    expect(await refusalOf(show(own, 'brand'))).toMatchObject({ message: 'Chat not found.' })
+    await replica(`UPDATE "ChatGroup" SET "deletedAt" = NULL, "deletedById" = NULL WHERE id = $1`, [BRIDGE.a])
+    // Reading alone does not let it through.
+    const reader = callerFor(h.database, { audience: 'office', tenantId: world.tenantId, actorId: world.officeId, companyId: W.companyA, grants: [grant(['threads.read', 'files.read', 'parties.view', 'orders.view'])], requestId: newId() })
+    expect(await refusalOf(show(own, 'brand', reader))).toMatchObject({ status: 403 })
+    expect((await fileRow(own)).visibility.sort()).toEqual(['FLOOR', 'OFFICE'])
+  })
+
+  it('a priced file never goes to the floor, whoever asks', async () => {
+    const paper = await brandPaper('Made-up priced list.pdf')
+    await replica(`UPDATE "StoredFile" SET priced = true WHERE id = $1`, [paper])
+    for (const caller of [sales(), officeWithFiles()]) expect(await refusalOf(show(paper, 'floor', caller))).toMatchObject({ status: 400, path: 'body/to' })
+    expect((await fileRow(paper)).visibility.sort()).toEqual(['OFFICE', 'PARTNER'])
+  })
+
+  it('not ready (held by the virus check, uploading, deleted), another customer\'s content, an office note\'s file: refused in words, nothing written', async () => {
+    const paper = await bridgeFile('ATTACHMENT', 'Made-up held.pdf', 'application/pdf')
+    for (const status of ['QUARANTINED', 'PENDING_UPLOAD', 'DELETED']) {
+      await replica(`UPDATE "StoredFile" SET status = $2::"FileStatus" WHERE id = $1`, [paper, status])
+      expect(await refusalOf(show(paper, 'brand')), status).toMatchObject({ path: 'refusal/BRIDGE_FILE_NOT_READY' })
+    }
+    // A copy of a file of customer B's chat.
+    const source = await bridgeFile('ATTACHMENT', 'Made-up source.pdf', 'application/pdf')
+    await replica(`UPDATE "StoredFile" SET "recordId" = $2 WHERE id = $1`, [source, BRIDGE.b])
+    const copy = await bridgeFile('ATTACHMENT', 'Made-up copy.pdf', 'application/pdf')
+    await replica(`UPDATE "StoredFile" SET "sourceFileId" = $2 WHERE id = $1`, [copy, source])
+    expect(await refusalOf(show(copy, 'brand'))).toMatchObject({ path: 'refusal/BRIDGE_FILE_OTHERS' })
+    const note = await bridgeFile('ATTACHMENT', 'Made-up note.pdf', 'application/pdf')
+    await replica(`UPDATE "StoredFile" SET visibility = '{OFFICE}', "floorSiteId" = NULL WHERE id = $1`, [note])
+    for (const to of ['brand', 'floor'] as const) expect(await refusalOf(show(note, to)), to).toMatchObject({ path: 'refusal/BRIDGE_FILE_NOT_WAITING' })
+    for (const id of [paper, copy, note]) expect(await auditRows(id)).toEqual([])
   })
 })
 

@@ -97,6 +97,9 @@ export const manifest = defineManifest({
   'PUT /chat/bridges/:groupId/status': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
   'POST /chat/bridges/:groupId/floor-people': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
   'DELETE /chat/bridges/:groupId/floor-people/:memberId': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
+  // "Show to the brand" · "Show to the floor" on a waiting paper (chat/bridge-files.ts): the group rights over the chat's company and
+  // customer, or files.manage — asked by the handler behind the group wall, so the route asks only the person may read: threads.read.
+  'POST /chat/bridges/:groupId/files/:fileId/show': { audiences: ['office'], permission: 'threads.read', scope: 'record' },
   // ---- end session 5
   // ---- session 5 (N24): "Floor · everybody" and the team rooms in the office's chat panel (chat/floor-rooms.ts) — the thread rights over
   // the room's company and site, every customer (no new permission); the gate FLOOR_CHAT open at the site.

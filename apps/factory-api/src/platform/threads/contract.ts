@@ -94,14 +94,16 @@ export const attachmentView = output({
   seconds: z.number().int().min(1).max(120).optional(),
   /**
    * Session 5 N23, office only: true on a paper of a chat with the floor that the customer is not given yet — the office checks it and
-   * shares it with the customer (PUT /files/:id/visibility, the "customer sees it" mark); absent on every other file and at the other doors.
+   * shows it to the customer (POST /chat/bridges/:groupId/files/:fileId/show); absent on every other file and at the other doors.
    */
   waitsForOffice: z.literal(true).optional(),
   /**
    * Session 5 N23, office only: true on a paper of a chat with the floor that the customer reads and the floor does not yet ("Show to the
-   * floor": PUT /files/:id/visibility with its FLOOR mark); never on a priced file; absent on every other file and at the other doors.
+   * floor", the same route); never on a priced file; absent on every other file and at the other doors.
    */
   waitsForFloor: z.literal(true).optional(),
+  /** Session 5 N23, office only, beside one of the two above: this reader may show it (chat/bridge-walls mayShowBridgeFile) and the file is ready. */
+  mayShow: z.literal(true).optional(),
 })
 export type AttachmentView = z.infer<typeof attachmentView>
 

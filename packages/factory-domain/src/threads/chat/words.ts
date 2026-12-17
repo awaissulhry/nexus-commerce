@@ -63,6 +63,10 @@ export const CHAT_REFUSALS = Object.freeze({
     office: { en: 'No email goes out of a chat with the factory floor. Write in the chat, or send the email from the order.', it: "Da una chat con il reparto non parte nessuna email. Scrivi nella chat, o invia l'email dall'ordine." },
     portal: { en: 'No email goes out of a chat with the factory floor.', it: 'Da una chat con il reparto non parte nessuna email.' },
   },
+  // "Show to the brand" · "Show to the floor" (the office only; the portal never asks it).
+  BRIDGE_FILE_NOT_READY: both({ en: 'This file cannot be shown: it is not ready, did not pass the check, or was taken out.', it: 'Questo file non si può mostrare: non è pronto, non ha superato il controllo o è stato tolto.' }),
+  BRIDGE_FILE_NOT_WAITING: both({ en: 'This file does not wait for the office.', it: "Questo file non aspetta l'ufficio." }),
+  BRIDGE_FILE_OTHERS: both({ en: "This file comes from another customer's record: it is never shown here.", it: 'Questo file viene dal record di un altro cliente: qui non si mostra mai.' }),
   // ---- end session 5
 } satisfies Record<string, DoorWords>)
 export type ChatRefusalCode = keyof typeof CHAT_REFUSALS

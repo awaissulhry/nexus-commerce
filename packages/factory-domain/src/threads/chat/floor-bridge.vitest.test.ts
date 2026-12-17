@@ -15,6 +15,7 @@ import {
   isFloorFaceKey,
   PAPER_WAITS_WORDS,
   sentByTheFloor,
+  showAnswer,
   shownNameProblem,
   suggestedShownName,
 } from './floor-bridge'
@@ -154,6 +155,40 @@ describe('what of a floor person\'s files reaches the brand (the mirror)', () =>
   })
 })
 
+describe('"Show to the brand" · "Show to the floor": one step on a paper that waits', () => {
+  const paper = { recordType: 'ChatGroup', kind: 'ATTACHMENT', priced: false, status: 'AVAILABLE' }
+  const FLOORS = { ...paper, visibility: ['OFFICE', 'FLOOR'] }
+  const BRANDS = { ...paper, visibility: ['OFFICE', 'PARTNER'] }
+
+  it('a floor paper goes to the brand, the brand\'s to the floor; the other way it is there already', () => {
+    expect(showAnswer(FLOORS, 'brand')).toBe('SHOW')
+    expect(showAnswer(BRANDS, 'floor')).toBe('SHOW')
+    expect(showAnswer(FLOORS, 'floor')).toBe('SHOWN')
+    expect(showAnswer(BRANDS, 'brand')).toBe('SHOWN')
+    const both = { ...paper, visibility: ['OFFICE', 'PARTNER', 'FLOOR'] }
+    expect([showAnswer(both, 'brand'), showAnswer(both, 'floor')]).toEqual(['SHOWN', 'SHOWN'])
+  })
+
+  it('a priced file never goes to the floor (the money wall), also when its mark says so already', () => {
+    expect(showAnswer({ ...BRANDS, priced: true }, 'floor')).toBe('PRICED')
+    expect(showAnswer({ ...FLOORS, priced: true }, 'floor')).toBe('PRICED')
+  })
+
+  it('a file that is not ready goes nowhere: uploading, held by the check, deleted, taken out', () => {
+    for (const status of ['PENDING_UPLOAD', 'QUARANTINED', 'DELETED', 'REMOVED']) for (const to of ['brand', 'floor'] as const) expect(showAnswer({ ...(to === 'brand' ? FLOORS : BRANDS), status }, to), `${status} ${to}`).toBe('NOT_READY')
+  })
+
+  it('the office\'s own file (an office note\'s) and a file of another record do not wait: nothing goes out by this step', () => {
+    for (const to of ['brand', 'floor'] as const) expect(showAnswer({ ...paper, visibility: ['OFFICE'] }, to), to).toBe('NOT_WAITING')
+    expect(showAnswer({ ...FLOORS, recordType: 'SalesOrder' }, 'brand')).toBe('NOT_WAITING')
+    expect(showAnswer({ ...BRANDS, recordType: 'SalesOrder' }, 'floor')).toBe('NOT_WAITING')
+  })
+
+  it('a photo and a voice message of the brand are on the floor at once', () => {
+    for (const kind of ['PHOTO', 'AUDIO']) expect(showAnswer({ ...BRANDS, kind }, 'floor'), kind).toBe('SHOWN')
+  })
+})
+
 describe('whose file it is (the brand reads a floor person\'s file under a plain name)', () => {
   const bridge = (visibility: string[]) => ({ recordType: 'ChatGroup', visibility })
   it('a floor person\'s post carries it: the floor\'s, also when the office let it out or took the floor\'s mark off', () => {
@@ -173,7 +208,7 @@ describe('whose file it is (the brand reads a floor person\'s file under a plain
 
 describe('the refusal words of a bridge (both doors, EN and IT)', () => {
   it('the office keeps who is in it; a customer\'s price words stay out', () => {
-    for (const code of ['BRIDGE_OFFICE_PICKS', 'BRIDGE_PRICE', 'BRIDGE_NO_MAIL'] as const) {
+    for (const code of ['BRIDGE_OFFICE_PICKS', 'BRIDGE_PRICE', 'BRIDGE_NO_MAIL', 'BRIDGE_FILE_NOT_READY', 'BRIDGE_FILE_NOT_WAITING', 'BRIDGE_FILE_OTHERS'] as const) {
       const words = CHAT_REFUSALS[code]
       for (const door of ['office', 'portal'] as const) {
         expect(words[door].en.length, `${code} ${door}`).toBeGreaterThan(10)

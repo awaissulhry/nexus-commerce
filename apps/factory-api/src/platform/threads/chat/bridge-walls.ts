@@ -1,7 +1,10 @@
 import type { FactoryClient } from '@nexus/factory-db'
+import { FILES_MANAGE } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { isUuid } from '@nexus/factory-domain/core/ids'
+import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { floorPaperWaits } from '@nexus/factory-domain/threads/chat/floor-bridge'
 import { isFloorKind, type FloorKind } from '@nexus/factory-domain/threads/chat/floor-chat'
+import { THREADS_GROUPS_MANAGE, THREADS_GROUPS_MANAGE_OWN } from '@nexus/factory-domain/threads/chat/permissions'
 import type { CommandTx } from '../../../core/command'
 
 /**
@@ -11,6 +14,8 @@ import type { CommandTx } from '../../../core/command'
  *   isFloorBridge     is this group a bridge? (the portal asks it in the person's TENANT scope, after its own partner read: the partner
  *                     role has no grant on the bridge tables)
  *   bridgeOfThread    the bridge group of a thread (a ChatGroup thread with a bridge), or null
+ *   floorBridgeOf     the company and the customer of a bridge, or null (no bridge)
+ *   mayShowBridgeFile may this office person let a waiting paper of the chat through ("Show to the brand" · "Show to the floor")?
  *
  * Where each wall stands (the database holds the last word too: 202612181304_chat_floor_bridge_guards):
  *   - the portal never changes who is in a bridge, its name or picture, nor deletes it: chat/groups.ts changePortalGroup /
@@ -21,7 +26,9 @@ import type { CommandTx } from '../../../core/command'
  *   - a floor person's PAPER waits for the office (it can show another brand's goods): announced OFFICE + FLOOR without the brand's mark
  *     (floor/write.ts announceChatFile), the brand reads nothing of it (its row names no party: row-level security; left out of every
  *     count: files/content-wall.ts waitingFloorPapers), the office sees `waitsForOffice` (threads.ts visibleAttachments) and lets it out
- *     with the file's own sharing (PUT /files/:id/visibility)
+ *     ("Show to the brand", chat/bridge-files.ts)
+ *   - who lets a paper through, both ways: mayShowBridgeFile — the holders of the group rights over the chat's company and customer (the
+ *     owner, Sales), or of files.manage; the buttons and the route ask the same rule
  *   - the NAME of a floor person's file never reaches the brand: the server names a photo and a voice message (floor/write.ts
  *     announceChatFile, floor/rules.ts keptFileName), and every portal read gives any of them its plain name (files/content-wall.ts
  *     plainFloorNames); a brand's paper has no name on the floor (files/floor-view.ts)
@@ -37,6 +44,29 @@ type Reader = FactoryClient | CommandTx
 export async function isFloorBridge(db: Pick<Reader, 'chatFloorBridge'>, groupId: string): Promise<boolean> {
   if (!isUuid(groupId)) return false
   return (await db.chatFloorBridge.count({ where: { groupId } })) > 0
+}
+
+/** Whose a chat with the floor is: its company and its customer; null: the group is no bridge. `db`: the office's or the tenant's scope. */
+export async function floorBridgeOf(db: Pick<Reader, 'chatFloorBridge'>, groupId: string): Promise<BridgePlace | null> {
+  if (!isUuid(groupId)) return null
+  return db.chatFloorBridge.findFirst({ where: { groupId }, select: { companyId: true, partyId: true } })
+}
+
+export interface BridgePlace {
+  readonly companyId: string
+  readonly partyId: string
+}
+
+/**
+ * May this office person let a waiting paper of this chat through, to the brand or to the floor (the Owner's answer of 2026-12-17: Sales
+ * too, only in a chat the office opened with the floor)? Who holds a group right over the chat's company AND its customer (the owner,
+ * Sales; any such chat they read, not only the ones they opened), or files.manage over the file, as PUT /files/:id/visibility asks. Asked
+ * of a person who reads the chat (the group wall stands before it).
+ */
+export function mayShowBridgeFile(actor: Actor, bridge: BridgePlace, file: { readonly companyId: string | null; readonly floorSiteId: string | null }): boolean {
+  const chat = { companyId: bridge.companyId, partyId: bridge.partyId }
+  if (can(actor, THREADS_GROUPS_MANAGE_OWN, chat) || can(actor, THREADS_GROUPS_MANAGE, chat)) return true
+  return can(actor, FILES_MANAGE, { companyId: file.companyId, siteId: null, partyId: null }) && can(actor, FILES_MANAGE, { companyId: file.companyId, siteId: file.floorSiteId, partyId: bridge.partyId })
 }
 
 /** The bridge group of a thread's record (a ChatGroup with a bridge), or null. */
