@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ACTION_FACES, ACTION_ICONS, actionFaceOf, CUSTOMER_ALLOWED_ACTIONS, CUSTOMER_OWN_ROWS_ONLY, customerMayRead, floorFaceOf, ORDER_LOG_ACTIONS, PICTURE_SET_ACTION, SENT_HEADER_CHANGED_ACTION, SENT_LINE_ADDED_ACTION, SENT_LINE_CHANGED_ACTION, SENT_LINE_REMOVED_ACTION, whoFaceOf, type LogActorRow } from './faces'
+import { ACTION_FACES, ACTION_ICONS, actionFaceOf, CUSTOMER_ALLOWED_ACTIONS, CUSTOMER_OWN_ROWS_ONLY, customerMayRead, DESIGNERS_SHARE_ACTION, DESIGNERS_STOP_ACTION, floorFaceOf, ORDER_LOG_ACTIONS, PICTURE_SET_ACTION, SENT_HEADER_CHANGED_ACTION, SENT_LINE_ADDED_ACTION, SENT_LINE_CHANGED_ACTION, SENT_LINE_REMOVED_ACTION, whoFaceOf, type LogActorRow } from './faces'
 
 /** owb- (order workflow, b2.4): who each door sees on a log row, and the customer's ALLOW-list. Made-up names only. */
 const ALPHA = 'party-brand-alpha'
@@ -154,4 +154,14 @@ describe('the customer\'s ALLOW-list (never a hide-list)', () => {
     expect(customerMayRead({ action: 'portalOrdering.changeLine', audience: 'OFFICE', actorPartyId: null }, ALPHA)).toBe(false)
     expect(customerMayRead({ action: 'portalOrdering.removeLine', audience: 'OFFICE', actorPartyId: null }, ALPHA)).toBe(false)
   })
+})
+
+// N22 (owner round 2026-12-17, session 6): what the customer's Admin lets the designers see of an order.
+it('shared with the designers, and stopped: both doors read it, each with its own word and a drawn icon', () => {
+  expect(actionFaceOf(DESIGNERS_SHARE_ACTION)).toEqual({ key: 'DESIGNERS_SHARED', icon: 'users' })
+  expect(actionFaceOf(DESIGNERS_STOP_ACTION)).toEqual({ key: 'DESIGNERS_STOPPED', icon: 'lock' })
+  for (const action of [DESIGNERS_SHARE_ACTION, DESIGNERS_STOP_ACTION]) {
+    expect(customerMayRead({ action, audience: 'PARTNER', actorPartyId: ALPHA }, ALPHA), action).toBe(true)
+    expect(CUSTOMER_OWN_ROWS_ONLY.has(action), action).toBe(false)
+  }
 })

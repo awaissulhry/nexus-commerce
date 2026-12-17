@@ -1,6 +1,8 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { identityAt } from '@nexus/factory-domain/parties/tax'
+import { actorOf, requireContext } from '../../../core/context'
+import { portalSees } from '../../../modules/brand-privacy/facts' // N22 (session 6)
 import { portalSessionOf } from './authenticator'
 import { portalOf } from './service'
 
@@ -107,6 +109,8 @@ export async function companyData(app: FastifyInstance, request: FastifyRequest)
   const p = portalOf(app)
   const session = portalSessionOf(request)
   const today = businessDate(p.auth.clock.now())
+  // N22 (session 6): a designer reads its organisation's addresses when the Admin shares them with designers always.
+  const sees = await request.withClient((client) => portalSees(client, { actor: actorOf(requireContext(request)), companyId: session.company.id, partyId: session.partyId }))
   return p.auth.inTenant(session.tenantId, session.userId, async (client) => {
     const party = await client.party.findUniqueOrThrow({ where: { id: session.partyId }, select: { legalName: true, tradeName: true, kind: true, country: true, currency: true, language: true, paymentTerms: true, paymentTermsId: true } })
     // One query after the other (one connection).
@@ -134,8 +138,9 @@ export async function companyData(app: FastifyInstance, request: FastifyRequest)
         currency: party.currency,
         language: party.language,
         taxIdentity: identity ? { country: identity.country, taxMode: identity.taxMode, vatNumber: identity.vatNumber, fiscalCode: identity.fiscalCode, sdiRecipientCode: identity.sdiRecipientCode, pec: identity.pec, validFrom: identity.validFrom } : null,
-        invoiceAddress: address(invoice),
-        registeredOffice: registered && registered !== invoice ? address(registered) : null,
+        invoiceAddress: sees.address ? address(invoice) : null,
+        registeredOffice: sees.address && registered && registered !== invoice ? address(registered) : null,
+        ...(sees.address ? {} : { addressesHidden: true }),
         paymentTerms: termsIn('it') === null ? null : { it: termsIn('it')!, en: termsIn('en')! },
       },
     }

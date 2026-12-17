@@ -234,6 +234,7 @@ import { PORTAL_PAYMENT_NOTICES_ADDS } from '../../sales/portal-orders/permissio
 // Compliance tab rides PRODUCT_COMPLIANCE_ADDS, the floor's take-back PRODUCTION_BASKETS_FLOOR_ADDS (both above).
 import { PORTAL_CHAT_ADDS, THREADS_CHAT_ADDS } from '../../threads/chat/permissions'
 import { BRAND_BOOK_ADDS } from '../../brand-book/permissions'
+import { BRAND_PRIVACY_ADDS } from '../../brand-privacy/permissions'
 // ---- end owr-
 
 /**
@@ -1949,6 +1950,9 @@ const PARTNER_ADDS: readonly Readonly<Record<string, readonly Permission[]>>[] =
   // owr- (plan.md § 3 D10, D11 line 5; R3 decision 5 a): the brand's own customer book — the customer Buyer, Finance and Designer
   // (money only with the price grain: the Designer sees no amount); the customer Admin follows. Quality, Production, Viewer never.
   BRAND_BOOK_ADDS,
+  // N22 (the Owner, 2026-12-17): addresses and the brand's customers' contact details, to every customer role but the Designer; the
+  // sharing with the designers to the customer Admin alone.
+  BRAND_PRIVACY_ADDS,
 ]
 export const PARTNER_ROLE_TEMPLATES: readonly PartnerRoleTemplate[] = partnerRoleTemplates(PARTNER_ADDS)
 const partnerProblems = partnerTemplateProblems(PARTNER_ROLE_TEMPLATES)

@@ -10,6 +10,7 @@ import { subjectOf } from '@nexus/factory-domain/sales/portal-requests/rules'
 import { isOpenRequest, REQUEST_STATE_WORDS, requestStateOf, type PortalRequestState } from '@nexus/factory-domain/sales/portal-requests/state'
 import { piecesOfSizes, sizesOf, type InquiryStatus } from '@nexus/factory-domain/sales/inquiries/rules'
 import { priceText } from '@nexus/factory-domain/sales/quotes/quotes'
+import { orderPrivacy } from '../../brand-privacy/portal' // N22 (session 6)
 import { portalReader, type PortalReader } from '../portal-orders/access'
 // ---- B-TH-095: whether the customer may still withdraw it (before the office decided), and its version for the withdrawal.
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -187,8 +188,10 @@ export async function requestViewOf(reader: PortalReader, request: FastifyReques
   const lines = await request.withClient((client) => client.inquiryLine.findMany({ where: { inquiryId: row.id }, select: PARTNER_LINE, orderBy: { seq: 'asc' } }))
   const made = (await madeOf(reader, [row])).get(row.id)
   const partyId = reader.session.partyId
+  // N22 (session 6): an inquiry is no order yet: a designer sees its address only when the addresses are shared always.
+  const { sees } = await orderPrivacy(request, reader, {})
   const named = await reader.inTenant(async (client) => ({
-    shipTo: row.shipToAddressId ? await client.partyAddress.findFirst({ where: { id: row.shipToAddressId, partyId }, select: { id: true, name: true, line1: true, postalCode: true, city: true, country: true, approvalStatus: true } }) : null,
+    shipTo: row.shipToAddressId && sees.address ? await client.partyAddress.findFirst({ where: { id: row.shipToAddressId, partyId }, select: { id: true, name: true, line1: true, postalCode: true, city: true, country: true, approvalStatus: true } }) : null,
     styles: await client.style.findMany({ where: { id: { in: ids(lines.map((line) => line.styleId)) } }, select: { id: true, code: true, name: true } }),
     colourways: await client.colourway.findMany({ where: { id: { in: ids(lines.map((line) => line.colourwayId)) } }, select: { id: true, code: true, name: true } }),
   }))
@@ -197,6 +200,7 @@ export async function requestViewOf(reader: PortalReader, request: FastifyReques
     request: row.request,
     source: row.source,
     shipTo: named.shipTo ? { id: named.shipTo.id, name: named.shipTo.name, line1: named.shipTo.line1, postalCode: named.shipTo.postalCode, city: named.shipTo.city, country: named.shipTo.country, waiting: named.shipTo.approvalStatus === 'WAITING' } : null,
+    ...(row.shipToAddressId && !sees.address ? { shipToHidden: true } : {}), // N22
     lines: lines.map((line) => {
       const style = line.styleId ? named.styles.find((entry) => entry.id === line.styleId) : undefined
       const colourway = line.colourwayId ? named.colourways.find((entry) => entry.id === line.colourwayId) : undefined

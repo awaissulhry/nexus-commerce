@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { BOOK_WORDS, CHANGE_KEYS, addressLineOf, cellKey, textOrNull, type ChangeKey } from '@nexus/factory-domain/brand-book/rules'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { assertChangeable, bookWrite, customerOf, openBook, type BookTx } from './access'
+import { assertChangeable, assertSeesEndCustomers, bookWrite, customerOf, openBook, type BookTx } from './access'
 import { customerAnswer } from './customers'
 
 /**
@@ -80,6 +80,7 @@ async function clearDelivery(book: BookTx, customerId: string, except: string | 
 /** POST /portal/brand-book/customers/:id/<parts>: a new contact, address or link at the end (crm.js ccAdd), maybe with its first cells. */
 export async function addPart(app: FastifyInstance, request: FastifyRequest, kind: PartKind, customerId: string, body: Cells & { readonly isDelivery?: true | undefined }) {
   const reader = await openBook(app, request)
+  if (kind !== 'link') assertSeesEndCustomers(reader) // N22
   return bookWrite(reader, async (book) => {
     const customer = await customerOf(reader, book.tx, customerId)
     assertChangeable(reader, customer)
@@ -103,6 +104,7 @@ export async function addPart(app: FastifyInstance, request: FastifyRequest, kin
 /** PATCH /portal/brand-book/<parts>/:partId: typed cells of one contact, address or link; `isDelivery: true` moves the mark here. */
 export async function patchPart(app: FastifyInstance, request: FastifyRequest, kind: PartKind, partId: string, body: Cells & { readonly version: number; readonly isDelivery?: true | undefined }) {
   const reader = await openBook(app, request)
+  if (kind !== 'link') assertSeesEndCustomers(reader) // N22
   return bookWrite(reader, async (book) => {
     const part = await partOf(book, kind, partId)
     const customer = await customerOf(reader, book.tx, part.customerId)
@@ -124,6 +126,7 @@ export async function patchPart(app: FastifyInstance, request: FastifyRequest, k
 /** DELETE /portal/brand-book/<parts>/:partId?version: the row goes; the delivery address removed hands the mark to the next one. */
 export async function removePart(app: FastifyInstance, request: FastifyRequest, kind: PartKind, partId: string, version: number) {
   const reader = await openBook(app, request)
+  if (kind !== 'link') assertSeesEndCustomers(reader) // N22
   return bookWrite(reader, async (book) => {
     const part = await partOf(book, kind, partId)
     const customer = await customerOf(reader, book.tx, part.customerId)

@@ -207,6 +207,8 @@ export const companyContract = defineContract({
         invoiceAddress: partyAddress.nullable(),
         /** The registered office when it is not the invoice address. */
         registeredOffice: partyAddress.nullable(),
+        /** N22 (session 6): true — a designer who does not see the addresses: neither is in this answer. */
+        addressesHidden: z.boolean().optional(),
         /** As printed on our documents, in both languages (null: none agreed). */
         paymentTerms: output({ it: z.string(), en: z.string() }).nullable(),
       }),

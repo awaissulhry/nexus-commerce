@@ -3,7 +3,8 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { floorPaperWaits, sentByTheFloor } from '@nexus/factory-domain/threads/chat/floor-bridge'
 import { floorFileName } from '@nexus/factory-domain/threads/chat/floor-chat'
 import type { CommandCaller, CommandTx } from '../../core/command'
-import type { RequestContext } from '../../core/context'
+import { actorOf, type RequestContext } from '../../core/context'
+import { shippingPapersHeld } from '../../modules/brand-privacy/papers' // N22 (session 6)
 import { systemContext } from '../outbox/system'
 import { wallPartyOf } from '../threads/records'
 import { fileRecordScope, type FileRecordScope } from './record-scope'
@@ -179,7 +180,8 @@ export async function plainFloorNames<T extends NamedFile>(client: Pick<Reader, 
 
 /**
  * The ids among `fileIds` the caller must not be shown: for a portal or a link reader, every file whose content is not its own
- * customer's or of none, and every floor paper that waits for the office (waitingFloorPapers); read as the tenant's system, outside
+ * customer's or of none, every floor paper that waits for the office (waitingFloorPapers) and, for the brand's designer, a shipment's
+ * papers unless the addresses are shared (N22, modules/brand-privacy/papers.ts); read as the tenant's system, outside
  * the caller's own transaction; for the office, the floor and the system, none. A caller that cannot be read as its tenant's system (no request) is shown none of them (fail closed).
  */
 export async function walledForOutside(caller: CommandCaller, fileIds: Iterable<string>): Promise<Set<string>> {
@@ -189,5 +191,5 @@ export async function walledForOutside(caller: CommandCaller, fileIds: Iterable<
   if (partyId === null || ids.length === 0 || !context || context.audience === 'platform') return new Set()
   const system = tenantSystemOf(caller, context.tenantId)
   if (!system) return new Set(ids)
-  return system.withClient(async (client) => new Set([...(await contentWalledFor(client, partyId, ids)), ...(await waitingFloorPapers(client, ids))]))
+  return system.withClient(async (client) => new Set([...(await contentWalledFor(client, partyId, ids)), ...(await waitingFloorPapers(client, ids)), ...(await shippingPapersHeld(client, { actor: actorOf(context), partyId }, ids))]))
 }

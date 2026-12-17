@@ -1,0 +1,45 @@
+import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import { PORTAL_PRIVATE_DETAILS_VIEW } from '@nexus/factory-domain/brand-privacy/permissions'
+import { designerSees } from '@nexus/factory-domain/brand-privacy/rules'
+import { isUuid } from '@nexus/factory-domain/core/ids'
+import { can, type Actor } from '@nexus/factory-domain/core/permissions'
+import { orderIdsOfShipments } from '../shipping/shipments/orders-of'
+import { openSharesOf, recordRefsOf } from './facts'
+
+/**
+ * N22 (owner round 2026-12-17, session 6): the papers of a shipment (a delivery note, a label, a packing list) print where it goes, so
+ * the brand's designer opens them only when the Admin shares the addresses: always, or on an order the shipment carries. Asked by the ONE
+ * wall of every portal read of files (platform/files/content-wall walledForOutside) and by the customer's documents.
+ */
+
+type Client = FactoryClient | Prisma.TransactionClient
+
+/** The records whose files are a shipment's papers. */
+const SHIPPING_RECORDS: readonly string[] = Object.freeze(['Shipment', 'Ddt', 'Parcel'])
+
+/** The ids among `fileIds` this portal person does not open (`client` reads the tenant). Anyone but a portal person: none. */
+export async function shippingPapersHeld(client: Client, reader: { readonly actor: Actor; readonly partyId: string }, fileIds: Iterable<string>): Promise<Set<string>> {
+  const wanted = [...new Set([...fileIds].filter((id) => isUuid(id)))]
+  if (reader.actor.audience !== 'partner' || wanted.length === 0) return new Set()
+  const { partyId } = reader
+  const papers = (await client.storedFile.findMany({ where: { id: { in: wanted }, recordType: { in: [...SHIPPING_RECORDS] } }, select: { id: true, companyId: true, recordType: true, recordId: true } })).filter(
+    (file) => !can(reader.actor, PORTAL_PRIVATE_DETAILS_VIEW, { companyId: file.companyId, partyId }),
+  )
+  if (papers.length === 0) return new Set()
+  const shares = (await openSharesOf(client, partyId)).filter((share) => share.what === 'ADDRESS')
+  if (shares.length === 0) return new Set(papers.map((file) => file.id))
+  if (shares.some((share) => share.recordId === null)) return new Set()
+  // Shared on one order: the papers of the shipments that carry it.
+  const idsOf = (recordType: string) => papers.filter((file) => file.recordType === recordType).map((file) => file.recordId)
+  const shipmentOf = new Map<string, string>(idsOf('Shipment').map((id) => [id, id]))
+  for (const ddt of await client.ddt.findMany({ where: { id: { in: idsOf('Ddt') }, shipmentId: { not: null } }, select: { id: true, shipmentId: true } })) shipmentOf.set(ddt.id, ddt.shipmentId!)
+  for (const parcel of await client.parcel.findMany({ where: { id: { in: idsOf('Parcel') } }, select: { id: true, shipmentId: true } })) shipmentOf.set(parcel.id, parcel.shipmentId)
+  const shipments = await client.shipment.findMany({ where: { id: { in: [...new Set(shipmentOf.values())] }, partyId }, select: { id: true, salesOrderId: true } })
+  const ordersOf = await orderIdsOfShipments(client, shipments)
+  const opened = new Map<string, boolean>()
+  for (const shipment of shipments) {
+    const records = (await Promise.all((ordersOf.get(shipment.id) ?? []).map((salesOrderId) => recordRefsOf(client, { salesOrderId })))).flat()
+    opened.set(shipment.id, designerSees({ isDesigner: true, shares, records }).address)
+  }
+  return new Set(papers.filter((file) => opened.get(shipmentOf.get(file.recordId) ?? '') !== true).map((file) => file.id))
+}

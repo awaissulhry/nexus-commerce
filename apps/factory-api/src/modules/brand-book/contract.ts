@@ -105,6 +105,8 @@ export const customer = output({
   archivesOnDelete: z.boolean(),
   contacts: z.array(contact),
   addresses: z.array(address),
+  /** N22 (session 6): true — a designer who does not see the contact details: no phone, e-mail, address or delivery in this answer. */
+  detailsHidden: z.boolean().optional(),
   links: z.array(link),
   orders: z.array(customerOrder),
   /** The payments received (not the ones taken out), oldest first — money only. */

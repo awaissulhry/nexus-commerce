@@ -28,6 +28,7 @@ import { PORTAL_CUSTOMER_DOCUMENTS_CONFORMITY, PORTAL_CUSTOMER_DOCUMENTS_FINANCE
 import { contentWalledFor } from '../../../platform/files/content-wall' // fix-pr-4
 // fix-portal-numbers-1 (B-TH-303): the customer's own order and quote numbers, never the office's series.
 import { customerNumberOf, customerRefOf, type CustomerNumber } from '@nexus/factory-domain/sales/customer-numbers'
+import { shippingPapersHeld } from '../../brand-privacy/papers' // N22 (session 6)
 import { portalReader, type PortalReader } from '../portal-orders/access'
 import { liveDdts } from '../portal-orders/store' // owb-po-f1a: a shipment's live DDT (the ONE rule of the portal's Shipments tab)
 import {
@@ -223,7 +224,8 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
     const lastVisitAt = reader.session.preview ? null : await lastVisitOf(client, reader.session.userId, reader.session)
     // fix-pr-4 (the brand wall; the threads lane's one content rule): an old copy whose content is another customer's (its source's
     // record, a copy of a copy …) is never listed, counted or opened — left out as if it were not there.
-    const walled = await contentWalledFor(client, reader.session.partyId, fileIds)
+    // N22 (session 6): and, for a designer, a shipment's papers unless the Admin shares the addresses.
+    const walled = new Set([...(await contentWalledFor(client, reader.session.partyId, fileIds)), ...(await shippingPapersHeld(client, { actor: reader.actor, partyId: reader.session.partyId }, fileIds))])
     return { sources, compliance, generated, creations, byCode, styles, issued, invoiceFiles, opened, lastVisitAt, walled }
   })
   // The DDTs the shipment copies are of (the partner reads its own DDTs).

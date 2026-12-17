@@ -1,7 +1,9 @@
+import { isDesignerShareWhat, type DesignerShareWhat } from '../../brand-privacy/rules'
 import { orderLifeOf, type OrderLife } from '../order-life'
 import type { SalesOrderStatus } from '../orders/orders'
 import type { RequestStatus } from '../portal-ordering/rules'
 import { ACTION_ICONS, actionFaceOf, customerMayRead, PICTURE_SET_ACTION, STEP_ACTIONS, whoFaceOf, type FaceGate, type LogAudience, type LogDoor, type OrderLogAction, type WhoOfRow } from './faces'
+import { DESIGNERS_SHARE_ACTION, DESIGNERS_STOP_ACTION } from './faces' // N22
 import { FILE_ASK_ACCEPT_ACTION, FILE_ASK_ACTION, FILE_ASK_AGAIN_ACTION, FILE_ASK_ANSWER_ACTION, FILE_ASK_WITHDRAW_ACTION, LINE_ASK_CHANGED_ACTION, LINE_ASK_CONFIRMED_ACTION, LINE_ASK_REFUSED_ACTION, LINE_ASK_WITHDRAWN_ACTION, LINE_ASKED_ACTION, LINE_DETAILS_CHANGED_ACTION, LINE_SHIP_TO_CHANGED_ACTION } from './faces' // owr-s2-2 P10; owr-s2-9b: + accept, again
 
 /**
@@ -43,6 +45,8 @@ export type LogValue =
   | { readonly kind: 'TEXT'; readonly text: string }
   | { readonly kind: 'COUNT'; readonly n: number }
   | { readonly kind: 'PICTURE'; readonly fileId: string | null }
+  /** N22: which of the three private things the designers see (the web says it in words). */
+  | { readonly kind: 'PRIVATE'; readonly what: DesignerShareWhat }
 
 export interface OrderLogRow {
   readonly id: string
@@ -126,6 +130,9 @@ const dateValue = (value: unknown): LogValue | null => (typeof value === 'string
 /** owr-s2-2: a named text field of a row (1 to 200 characters shown), else none. */
 const textValue = (value: unknown): LogValue | null => (typeof value === 'string' && value.trim() !== '' ? { kind: 'TEXT', text: value.trim().slice(0, 200) } : null)
 
+/** N22: one of the three private things, by its name only. */
+const privateValue = (value: Record<string, unknown>): LogValue | null => (isDesignerShareWhat(value.what) ? { kind: 'PRIVATE', what: value.what } : null)
+
 /** s2-lines-tabs: a new line the customer asks for, short: its own words, its size and pieces ("Race suit · 52 × 3"; never a price). */
 function askedLineValue(value: Record<string, unknown>): LogValue | null {
   const size = text(value.size)
@@ -158,6 +165,9 @@ export function valuesOf(row: Pick<LogAuditRow, 'action' | 'recordType' | 'befor
   // owr-s2-9b: the customer's answer to the file that came — the ask's words, then (asked again) the customer's own why.
   if (row.action === FILE_ASK_ACCEPT_ACTION) return { from: textValue(after.what), to: null }
   if (row.action === FILE_ASK_AGAIN_ACTION) return { from: textValue(after.what), to: textValue(after.why) }
+  // N22: what the customer's Admin shared with the designers on this order, or stopped sharing.
+  if (row.action === DESIGNERS_SHARE_ACTION) return { from: null, to: privateValue(after) }
+  if (row.action === DESIGNERS_STOP_ACTION) return { from: privateValue(before), to: null }
   // s2-lines-tabs: a new line asked after Confirm, what it said before and after; a refusal says the factory's words.
   if (row.action === LINE_DETAILS_CHANGED_ACTION) return { from: lineDetailsValue(before), to: lineDetailsValue(after) }
   if (row.action === LINE_ASKED_ACTION) return { from: null, to: askedLineValue(after) }

@@ -19,7 +19,7 @@ import { actorOf } from '../../../core/context'
 import { MAX_COPY_HOPS } from '../../../platform/files/content-wall'
 import { fileRecordParty, fileRecordScope, reachesFileRecord, type FileRecordScope } from '../../../platform/files/record-scope'
 import { recordLabelOf } from '../../../platform/threads/labels'
-import { mayOnThread } from '../../../platform/threads/records'
+import { mayOnThread, PAPER_THREAD_GATES } from '../../../platform/threads/records'
 import { BODY_DATA_CATEGORIES } from '../../production/order-files/read'
 import { seesEveryCustomer } from '../../quality/wall'
 import { reachesWorkOrder } from '../../production/work-orders/scope'
@@ -415,7 +415,12 @@ async function readFiles(db: Db, tenantId: string, actor: Actor, order: OrderRow
     if (!file.sourceFileId) return true
     const chain = contentRecordsOf(nodes, file.id)
     if (chain === null) return everyCustomer
-    for (const record of chain.slice(1)) if (!reachesFileRecord(actor, FILES_READ, await scopeOf(record.type, record.id), record.companyId)) return false
+    for (const record of chain.slice(1)) {
+      const source = await scopeOf(record.type, record.id)
+      // Session 6 (N22): someone put the copy on this order. Its source is judged by its customer and company, not by the right of the paper's own page.
+      const found = source.kind === 'record' && Object.hasOwn(PAPER_THREAD_GATES, source.recordType) ? { ...source, recordType: 'SalesOrder' } : source
+      if (!reachesFileRecord(actor, FILES_READ, found, record.companyId)) return false
+    }
     return true
   }
   // B-OF-001: the content of a file is this order's customer's (or no customer's): its own record and, for a copy, each source's.

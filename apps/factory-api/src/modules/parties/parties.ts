@@ -34,6 +34,7 @@ import { SUPPLIER_FILTERS, type SupplierDocumentState } from '@nexus/factory-dom
 import { hasSupplierRole, type SupplierKind } from '@nexus/factory-domain/purchasing/suppliers-depth/rules'
 import { documentCountsOf } from '../purchasing/qualification/vault'
 import { overduePartyIds } from '../receivables/ageing'
+import { partyFor, partyRowFor } from '../brand-privacy/party' // N22 (session 6)
 import {
   ADDRESS_COLUMNS,
   assertMayWrite,
@@ -278,7 +279,7 @@ async function rowsOf(caller: CommandCaller, parties: readonly PartyRowData[], n
     const current = identities.get(row.id) ?? null
     const standing = viesStanding(current ? taxFieldsOf(current) : null, checks.filter((check) => check.taxIdentityId === current?.id).map(viesFactsOf), now)
     const own = addressesOf.get(row.id) ?? []
-    return partyRowOf(row, current, standing, own, warningsOf(row, current, standing, own, contactsOf.get(row.id) ?? []))
+    return partyRowFor(contextOf(caller), partyRowOf(row, current, standing, own, warningsOf(row, current, standing, own, contactsOf.get(row.id) ?? []))) // N22 (session 6)
   })
 }
 
@@ -296,7 +297,7 @@ function currentIdentities<Row extends { readonly partyId: string; readonly vali
 /** One party with its addresses, contacts, tax identities, VIES checks and warnings (SCR-033, SCR-057). */
 export async function getParty(caller: CommandCaller, partyId: string): Promise<PartyView> {
   await readParty(caller, partyId)
-  return caller.withClient((client) => readRecord(client, partyId, serverClock.now()))
+  return caller.withClient(async (client) => partyFor(client, contextOf(caller), await readRecord(client, partyId, serverClock.now()))) // N22 (session 6)
 }
 
 /** The record as the command left it (its answer), read inside the command. */

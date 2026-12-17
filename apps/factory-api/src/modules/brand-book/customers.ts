@@ -1,10 +1,10 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { BOOK_WORDS, CHANGE_KEYS, textOrNull, type BrandCustomerKind } from '@nexus/factory-domain/brand-book/rules'
+import { BOOK_WORDS, CHANGE_KEYS, isContactDetail, textOrNull, type BrandCustomerKind } from '@nexus/factory-domain/brand-book/rules'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { agreementAccepted, assertChangeable, bookReader, bookWrite, customerOf, openBook, refusal, type BookReader, type BookTx, type ChangeValue } from './access'
+import { agreementAccepted, assertChangeable, bookReader, bookWrite, customerOf, openBook, refusal, withShares, type BookReader, type BookTx, type ChangeValue } from './access'
 import { customerViewOf, factsOf, freeOrdersOf, namesOfPeople, readCustomer, readCustomers, type CustomerRow, type RecordType } from './views'
 
 /**
@@ -37,6 +37,10 @@ const HISTORY_SHOWN = 50
 
 const jsonValue = (value: Prisma.JsonValue | null): ChangeValue => (typeof value === 'string' || typeof value === 'number' ? value : null)
 
+/** A history line's values; N22: a line about a contact, an address or a delivery says what changed, not the details, to who does not see them. */
+const valuesShown = (reader: BookReader, change: { readonly what: string; readonly before: Prisma.JsonValue | null; readonly after: Prisma.JsonValue | null }) =>
+  !reader.seesEndCustomers && isContactDetail(change.what) ? { before: null, after: null } : { before: jsonValue(change.before), after: jsonValue(change.after) }
+
 /** The currency of the book's amounts: its orders' (the first link's), else euro. */
 const currencyOf = (rows: readonly CustomerRow[]): string => rows.flatMap((row) => row.orders)[0]?.currency ?? 'EUR'
 
@@ -44,7 +48,7 @@ const currencyOf = (rows: readonly CustomerRow[]): string => rows.flatMap((row) 
 export async function customerOut(reader: BookReader, client: Client, customerId: string) {
   const row = isUuid(customerId) ? await readCustomer(client, customerId) : null
   if (!row) throw new NotFoundError(reader.say(BOOK_WORDS.notFound))
-  return customerViewOf(row, await factsOf(client, [row]), reader.seesPrices)
+  return customerViewOf(row, await factsOf(client, [row]), reader)
 }
 
 /** `{ customer }`: the answer of most writes. */
@@ -64,7 +68,7 @@ export async function readBook(app: FastifyInstance, request: FastifyRequest, qu
     return {
       currency: currencyOf(all),
       archived: all.filter((row) => row.archivedAt !== null).length,
-      customers: shown.map((row) => customerViewOf(row, facts, reader.seesPrices)),
+      customers: shown.map((row) => customerViewOf(row, facts, reader)),
       free: await freeOrdersOf(client, reader.companyId),
       may: mayOf(reader),
     }
@@ -86,9 +90,9 @@ export async function readOneCustomer(app: FastifyInstance, request: FastifyRequ
     const names = await namesOfPeople(client, changes.map((change) => change.byId))
     return {
       currency: currencyOf([row]),
-      customer: customerViewOf(row, await factsOf(client, [row]), reader.seesPrices),
+      customer: customerViewOf(row, await factsOf(client, [row]), reader),
       free: await freeOrdersOf(client, reader.companyId),
-      history: changes.map((change) => ({ id: change.id, what: change.what, before: jsonValue(change.before), after: jsonValue(change.after), isMoney: change.isMoney, byName: names.get(change.byId) ?? null, at: toUtcIso(change.at) })),
+      history: changes.map((change) => ({ id: change.id, what: change.what, ...valuesShown(reader, change), isMoney: change.isMoney, byName: names.get(change.byId) ?? null, at: toUtcIso(change.at) })),
       may: mayOf(reader),
     }
   })
@@ -102,7 +106,8 @@ export async function readOneCustomer(app: FastifyInstance, request: FastifyRequ
  * (the book page shows the acceptance screen). The right, the partner scope and the office preview's refusal are bookReader's, as before.
  */
 export async function customerForOrder(app: FastifyInstance, request: FastifyRequest, query: { readonly salesOrderId?: string | undefined; readonly requestId?: string | undefined }) {
-  const reader = bookReader(app, request)
+  // N22 (session 6): a designer's card names the customer; its contact details when the Admin shares them always or with this order.
+  const reader = await withShares(bookReader(app, request), query)
   if (!(await agreementAccepted(reader))) return { open: false, customer: null, linkId: null, may: mayOf(reader) }
   return reader.scoped(async (client) => {
     // The records that stand for this order: the order and the Draft or Sent order it came from (a link may name either).

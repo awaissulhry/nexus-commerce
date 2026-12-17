@@ -395,6 +395,35 @@ describe('Your customers — the brand book (owr-s3-1; plan/S3-book-contract.md)
     }
   })
 
+  it('DESIGNER (N22): the names and the orders, no phone, e-mail or address, until the Admin shares them', async () => {
+    const c = (await ok(browsers.buyer, 'POST', '/portal/brand-book/customers', { name: 'Rider Privata Example' }, 201)).customer
+    const contact = c.contacts[0]
+    await ok(browsers.buyer, 'PATCH', `/portal/brand-book/contacts/${contact.id}`, { version: contact.version, phone: '+39 333 777 1111', email: 'privata@team.example.com' })
+    await ok(browsers.buyer, 'POST', `/portal/brand-book/customers/${c.id}/addresses`, { lines: 'Via Privata 5', postcode: '00000', city: 'Seedville', country: 'it' }, 201)
+    const PRIVATE = /333 777 1111|privata@team|Via Privata/
+    const url = `/portal/brand-book/customers/${c.id}`
+    expect(JSON.stringify(await ok(browsers.buyer, 'GET', url))).toMatch(PRIVATE)
+    const closed = await ok(browsers.designer, 'GET', url)
+    expect(closed.customer).toMatchObject({ name: 'Rider Privata Example', addresses: [], detailsHidden: true })
+    expect(closed.customer.contacts.map((row: Json) => row.name)).toEqual(['Rider Privata Example'])
+    expect(JSON.stringify(closed)).not.toMatch(PRIVATE)
+    expect(JSON.stringify(await ok(browsers.designer, 'GET', '/portal/brand-book'))).not.toMatch(PRIVATE)
+    const file = await call(browsers.designer, 'GET', '/portal/brand-book/export')
+    expect(file.status).toBe(200)
+    expect(file.response.body).not.toMatch(PRIVATE)
+    // Who does not read them writes none either.
+    expect((await call(browsers.designer, 'PATCH', `/portal/brand-book/contacts/${contact.id}`, { version: contact.version + 1, phone: '+39 000' })).status).toBe(403)
+    expect((await call(browsers.designer, 'POST', `/portal/brand-book/customers/${c.id}/addresses`, { lines: 'Via Altra 1', postcode: '00000', city: 'Seedville', country: 'it' })).status).toBe(403)
+    const shareId = newId()
+    const buyerId = (await one<{ id: string }>(`SELECT id FROM "User" WHERE "tenantId" = $1 AND email = $2`, [T, people.buyer])).id
+    await admin(`INSERT INTO "DesignerShare" (id, "tenantId", "partyId", what, "createdById") VALUES ($1, $2, $3, 'END_CUSTOMER', $4)`, [shareId, T, P1, buyerId])
+    const open = await ok(browsers.designer, 'GET', url)
+    expect(JSON.stringify(open)).toMatch(PRIVATE)
+    expect(open.customer).not.toHaveProperty('detailsHidden')
+    await admin(`UPDATE "DesignerShare" SET "endedAt" = now(), "endedById" = $2, version = version + 1 WHERE id = $1`, [shareId, buyerId])
+    expect(JSON.stringify(await ok(browsers.designer, 'GET', url))).not.toMatch(PRIVATE)
+  })
+
   it('WALLS: the office reads nothing; brand B never reads brand A', async () => {
     const mine = await ok(browsers.buyer, 'GET', '/portal/brand-book')
     const id = mine.customers[0].id

@@ -462,7 +462,9 @@ const address = output({
   version,
 })
 
-const record = output({ request: requestBody, addresses: z.array(address), seesPrices: notMoney(z.boolean()) })
+/** N22 (session 6): true — the reader is a designer who does not see the delivery addresses: none is listed (absent: they see them). */
+const addressesHidden = z.boolean().optional()
+const record = output({ request: requestBody, addresses: z.array(address), addressesHidden, seesPrices: notMoney(z.boolean()) })
 
 const header = {
   /** od-s s.3 (addendum R2): the subject, as a mail's (1 to 200; null or '' clears it). Nothing is required to start. */
@@ -658,7 +660,7 @@ export const rowVerdict = z.discriminatedUnion('ok', [
   output({ key: z.string(), ok: z.literal(true), lineId: id() }),
   output({ key: z.string(), ok: z.literal(false), lineId: id().nullable(), code: z.enum(GRID_ROW_CODES), words, issues: z.array(output({ path: z.string(), message: z.string() })) }),
 ])
-export const rowsAnswer = output({ request: requestBody, addresses: z.array(address), seesPrices: notMoney(z.boolean()), rows: z.array(rowVerdict) })
+export const rowsAnswer = output({ request: requestBody, addresses: z.array(address), addressesHidden, seesPrices: notMoney(z.boolean()), rows: z.array(rowVerdict) })
 export const rowsContract = defineContract({ params: requestParams, body: rowsBody, response: { 200: rowsAnswer } })
 /** The lines grid's layout of a CONFIRMED order (office PUT /sales/orders/:orderId/line-layout; portal PUT /portal/sales-orders/:orderId/line-layout). */
 export const orderLineLayoutContract = defineContract({ params: input({ orderId: id() }), body: input({ lineLayout: lineLayoutInput.nullable() }), response: { 200: output({ lineLayout: lineLayoutView.nullable() }) } })
@@ -824,7 +826,8 @@ const portalAddress = address.extend({
   requestedAt: at.nullable(),
   decidedAt: at.nullable(),
 })
-const addressList = output({ addresses: z.array(portalAddress), canManage: z.boolean() })
+/** `hidden` (N22, session 6): true — a designer who does not see the delivery addresses: none is listed. */
+const addressList = output({ addresses: z.array(portalAddress), canManage: z.boolean(), hidden: z.boolean().optional() })
 
 export const addressesContract = defineContract({ response: { 200: addressList } })
 export const addAddressContract = defineContract({
@@ -914,6 +917,8 @@ const officeRecord = output({
     currency: z.string(),
     /** B-W2b-F13b: `approvalStatus` WAITING — the customer added it in the portal; accepting the request approves it. */
     shipTo: output({ id: id(), name: z.string().nullable(), line1: z.string(), line2: z.string().nullable(), postalCode: z.string(), city: z.string(), province: z.string().nullable(), country: z.string(), status: z.string(), approvalStatus: z.enum(ADDRESS_APPROVALS).nullable() }).nullable(),
+    /** N22 (session 6): true — the customer keeps its addresses from this reader (the factory's designer); absent: they see them. */
+    shipToHidden: z.boolean().optional(),
     sentAt: at.nullable(),
     sentBy: z.string().nullable(),
     decidedAt: at.nullable(),

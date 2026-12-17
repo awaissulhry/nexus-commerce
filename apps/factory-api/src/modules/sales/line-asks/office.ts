@@ -24,6 +24,8 @@ import { moveFilesInCommand } from '../../../platform/files/move-record'
 import { writeQuietLine } from '../../../platform/threads/quiet-lines'
 import { withAutoApply } from '../../production/work-order-changes/auto'
 import { lockOrderLines } from '../../production/work-orders/store'
+import { officeSees } from '../../brand-privacy/facts' // N22 (session 6)
+import { lineAskFor } from '../../brand-privacy/mask' // N22
 import { officeContextOf } from '../orders/access'
 import { amendInCommand } from '../orders/amend'
 import { askRevisedInCommand, deliverRevisedAsk, prepareRevisedAsk, type AskMailer, type RevisedAsked } from '../orders/ask-revised'
@@ -85,6 +87,7 @@ async function listOf(caller: CommandCaller, order: OrderRow, now: Date) {
     const all = new Map(asks.map((ask) => [ask.id, ask]))
     const inWords = (ask: AskRow): boolean => ask.status === 'ASKED' && ask.styleId === null
     const own = asks.some(inWords) ? await ownProductsOf(client, order) : []
+    const sees = await officeSees(client, officeContextOf(caller), order, { salesOrderId: order.id }) // N22 (session 6)
     return {
       asOf: toUtcIso(now),
       orderId: order.id,
@@ -97,7 +100,7 @@ async function listOf(caller: CommandCaller, order: OrderRow, now: Date) {
         const facts = line.styleId === null ? undefined : sizes.get(line.styleId)
         const made = ask.status === 'ASKED' && facts ? sizeOnLine(line.size, facts) : null
         return {
-          ...askView(ask, { all, names, ...files, seesSheets }),
+          ...lineAskFor(askView(ask, { all, names, ...files, seesSheets }), sees),
           askedBy: ask.createdById === null ? null : (people.get(ask.createdById) ?? null),
           /** The size its line is made in when its own is none of the product's (the words stay on the line); null: as asked. */
           madeAs: made && made.words !== null ? { size: made.size, words: made.words } : null,

@@ -364,6 +364,8 @@ export const partyView = output({
   /** Active addresses first. */
   addresses: z.array(addressView),
   contacts: z.array(contactView),
+  /** N22 (session 6): true — the customer keeps its addresses and its people's e-mail and phone from this reader (the Factory designer). */
+  detailsHidden: z.boolean().optional(),
   /** Newest validFrom first; `current` marks the one in force today. */
   taxIdentities: z.array(taxIdentityView),
   /** The checks of the identity in force today, newest first (at most 20; the history route pages the rest). */

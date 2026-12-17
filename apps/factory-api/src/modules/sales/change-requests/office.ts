@@ -37,6 +37,9 @@ import { COMMAND_SETTINGS, runCommand, StaleVersionError, type CommandCaller, ty
 import type { Clock } from '../../../core/time'
 import { actorOf } from '../../../core/context'
 import { amendInCommand, diffView, planAmendment, type AmendBody } from '../orders/amend'
+import { SEES_NOTHING, type DesignerSees } from '@nexus/factory-domain/brand-privacy/rules' // N22 (session 6)
+import { officeSees } from '../../brand-privacy/facts' // N22
+import { changeRequestFor } from '../../brand-privacy/mask' // N22
 import { assertMay, mayOn, officeContextOf } from '../orders/access'
 import { closeLinesInCommand, shortLinesOf } from '../orders/close-lines'
 import { impactView, readCancelFacts } from '../orders/impact'
@@ -144,6 +147,9 @@ export async function officeViews(db: Reader, context: ReturnType<typeof officeC
   const feeCompanies = [...new Set(rows.filter((row) => row.kind === 'CANCEL' && row.status === 'OPEN').map((row) => row.companyId))]
   const feePct = new Map<string, string | null>()
   for (const companyId of feeCompanies) feePct.set(companyId, (await readCutoffs(db, context.tenantId, companyId)).cancelFeePct)
+  // N22 (session 6): what this reader sees of each order (a read only for the factory's designer).
+  const seen = new Map<string, DesignerSees>()
+  for (const row of rows) if (!seen.has(row.orderId)) seen.set(row.orderId, await officeSees(db, context, row, { salesOrderId: row.orderId }))
   return rows.map((row) => {
     const order = orders.get(row.orderId)
     const party = parties.get(row.partyId)
@@ -164,7 +170,7 @@ export async function officeViews(db: Reader, context: ReturnType<typeof officeC
     // B-PR-26: an OPEN request, or a COUNTERED one the customer said yes to (accept) or whose counter lapsed (refuse).
     const answers = officeAnswersOf({ kind: row.kind as OrderRequestKind, status: row.status as RequestStatus }, counterStateOfView(row, counters))
     return {
-      ...requestView(row, cells.get(row.id) ?? [], facts),
+      ...changeRequestFor(requestView(row, cells.get(row.id) ?? [], facts), seen.get(row.orderId) ?? SEES_NOTHING),
       companyId: row.companyId,
       party: { id: row.partyId, code: party?.code ?? '', name: party?.legalName ?? '' },
       askedBy: row.createdById ? (names.get(row.createdById) ?? null) : null,

@@ -42,6 +42,8 @@ import { allocateNumber } from '../../../platform/numbering/allocate'
 import { portalOf } from '../../../platform/auth/portal/service'
 import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
 import { portalReader } from '../portal-orders/access'
+import { lineAddressFor } from '../../brand-privacy/mask' // N22 (session 6)
+import { draftPrivacy } from '../../brand-privacy/portal' // N22
 import { factsOf, factsOfLine, readCatalogue, type CustomerCatalogue } from './catalogue'
 import { choiceLeatherOf, requestLineLeathersOf } from './choice-leather' // owr-b-78: the line's leather from its material choice; owr-b-83 (F16, S7): its name
 // owr-s4-1 (S4's price swap, S2's yes 2026-11-30): a line's price is the ONE price function's (its leather, the pieces of its key).
@@ -360,6 +362,7 @@ const NO_MTM: MadeToMeasure = { open: false, garmentTypes: [] }
  */
 export async function requestView(writer: DraftWriter, row: RequestRow) {
   const day = today(writer.app)
+  const { sees, seesPrices } = await draftPrivacy(writer, { requestId: row.id, salesOrderId: row.salesOrderId }) // N22 (session 6): a designer's view
   const lines = await writer.scoped((client) => readLines(client, [row.id]))
   // B-CP-005: the catalogue lines are read with the catalogue; a described or made-to-measure line is shown by its kind
   // (B-CP-075: `customLines`), not as a style it does not have (it still counts in the header and the totals).
@@ -458,7 +461,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
         ...[...views, ...customViews].sort((a, b) => a.seq - b.seq).flatMap((line) => line.problems),
       ]
     : []
-  const totals = draftTotals(lines.map((line) => ({ sizes: sizesOf(line), unitPriceShown: priceOrNull(line.unitPriceShown), pieces: piecesOfLine(line, people) /* B-CP-075 */ })), writer.seesPrices)
+  const totals = draftTotals(lines.map((line) => ({ sizes: sizesOf(line), unitPriceShown: priceOrNull(line.unitPriceShown), pieces: piecesOfLine(line, people) /* B-CP-075 */ })), seesPrices)
   const outcome = await outcomeOf(writer, row)
   const may = await mayOn(writer, row) // B-CP-070; od-s s.2: the office's own rule
   // owb- po1.2: the portal reads whether the factory works on the design once (a yes/no); a SENT request is taken back only before.
@@ -482,7 +485,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       subject: row.subject, // od-s s.3 (addendum R2): the draft's title
       lineLayout: layoutView(row.lineLayout), // s2-grid: the lines grid's layout of this draft
       customerRef: row.customerRef,
-      shipToAddressId: row.shipToAddressId,
+      shipToAddressId: sees.address ? row.shipToAddressId : null, // N22
       requestedDate: dayText(row.requestedDate),
       note: row.note,
       currency: row.currency,
@@ -495,7 +498,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       salesOrder: outcome.salesOrder,
       quote: outcome.quote,
       version: row.version,
-      lines: views.map((line) => ({ ...line, picture: linePictures.get(line.id) ?? null, pictures: linePairs.get(line.id) ?? null })), // owb-po-lms2: + picture; owr-s2-1 P11 c: + pictures
+      lines: views.map((line) => ({ ...lineAddressFor(line, sees) /* N22 */, picture: linePictures.get(line.id) ?? null, pictures: linePairs.get(line.id) ?? null })), // owb-po-lms2: + picture; owr-s2-1 P11 c: + pictures
       summary: { lines: totals.lines, pieces: totals.pieces, net: asMoney('price', totals.net) },
       problems,
       // od-s s.4 (addendum R1): only an invalid value holds the Send; a missing one is information (Still open, the Confirm asks it).
@@ -519,7 +522,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       picture, // owb- po1.5
       ...page, // s3-page (N9, N32, N14)
       // ---- B-CP-075
-      customLines: customViews.map((line) => ({ ...line, picture: linePictures.get(line.id) ?? null, pictures: linePairs.get(line.id) ?? null })), // owb-po-lms2: + picture; owr-s2-1 P11 c: + pictures
+      customLines: customViews.map((line) => ({ ...lineAddressFor(line, sees) /* N22 */, picture: linePictures.get(line.id) ?? null, pictures: linePairs.get(line.id) ?? null })), // owb-po-lms2: + picture; owr-s2-1 P11 c: + pictures
       laterParts: [...row.laterParts],
       // od-s s.2 (W2): the portal names only its own people (never an office name); the office names whoever saved it.
       lastEditedBy: writer.door === 'portal' ? editedBy : savedBy.name,
@@ -532,8 +535,9 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       // od-s s.3 (L5): the portal reads only whether the factory works on the design, never a style id (the office reads its own styles).
       ...(writer.door === 'portal' ? { designStarted } : {}),
     },
-    addresses: addresses.map(({ approvalStatus, refuseReason, ...address }) => ({ ...address, isDefault: address.isDefaultShipTo, approval: approvalView({ approvalStatus, refuseReason }) })),
-    seesPrices: writer.seesPrices,
+    addresses: (sees.address ? addresses : []).map(({ approvalStatus, refuseReason, ...address }) => ({ ...address, isDefault: address.isDefaultShipTo, approval: approvalView({ approvalStatus, refuseReason }) })),
+    ...(sees.address ? {} : { addressesHidden: true }), // N22: the page says "Hidden by …", never "no address yet"
+    seesPrices,
   }
 }
 

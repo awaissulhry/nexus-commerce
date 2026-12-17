@@ -19,6 +19,9 @@ import { customerStepOf, type HandStep } from '@nexus/factory-domain/sales/order
 import { handStepOf, standingStepsOf } from '../orders/step-read' // N16: the ONE read of the step by hand
 import { priceText } from '@nexus/factory-domain/sales/quotes/quotes'
 import type { TrackingStatus } from '@nexus/factory-domain/shipping/labels/tracking'
+import { addressFor } from '@nexus/factory-domain/brand-privacy/rules' // N22 (session 6)
+import { lineAddressFor } from '../../brand-privacy/mask'
+import { orderPrivacy } from '../../brand-privacy/portal'
 import { isDraftKeeper, partnerOrder, portalReader } from './access'
 // owr-s2-fl3 (plan row 8): a DRAFT row's words, the Sheet's own ("Draft").
 import { DRAFT_ROW_WORDS } from '@nexus/factory-domain/sales/portal-orders/sheet-rows'
@@ -431,6 +434,8 @@ async function portalMoneyOf(client: Parameters<typeof orderMoneyFactsOf>[0], or
 export async function orderRecord(app: FastifyInstance, request: FastifyRequest, orderId: string, now: Date) {
   const reader = portalReader(app, request)
   const order = await partnerOrder(request, reader, orderId)
+  // N22 (session 6): what a designer sees of this order; prices the brand's Admin shared on it show in this answer only.
+  const { sees, seesPrices } = await orderPrivacy(request, reader, { salesOrderId: order.id })
   const read = await request.withClient(async (client) => {
     const lines = await readLines(client, [order.id], { takenOut: true }) // s2-lines-tabs (R6): the Lines tab shows them, closed
     const states = await readLineStates(client, order.id, lines) // s2-lines-tabs: the Status column
@@ -462,7 +467,7 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
     level: await shareLevelOf(client, reader.session.partyId),
     // ── B-OM-005: what is paid on each of its deposit requests, and the order's still to pay — the customer's own order (the
     // partner read found it), read in the tenant's scope, with the price grain only ──
-    money: reader.seesPrices ? await portalMoneyOf(client, order, read.deposits.map((row) => row.id)) : null,
+    money: seesPrices ? await portalMoneyOf(client, order, read.deposits.map((row) => row.id)) : null,
     // owr-b-83 (F16, S6; prototype rec.js:118 / :372 / :378): each goods line's LEATHER by name — the ONE reader the office's order page and
     // the price read (pricing/agreed-or-list orderLineLeatherNames). The partner role cannot read option values: read here, in the tenant's
     // scope, for the order's own lines only (the partner read above found them). The name only, never its id; never a price.
@@ -534,8 +539,8 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
     const profile = line.measurementProfileId ? profiles.get(line.measurementProfileId) : undefined
     const totals = progress.lines.find((entry) => entry.lineId === line.id)!
     return {
-      // s2-grid (D8): the line's own delivery address and its address-book entry (null: as the order). Session 6 masks it here for a
-      // designer (portal-orders/orders.ts orderRecord); never on a print paper or the floor.
+      // s2-grid (D8): the line's own delivery address and its address-book entry (null: as the order); N22: masked below for a designer
+      // (brand-privacy/mask.ts); never on a print paper or the floor.
       shipTo: (line.shipTo ?? null) as LineShipTo | null,
       shipToAddressId: line.shipToAddressId,
       // s2-lines-tabs: the Status column with the values asked (its address asked is masked with the line's own), the customer's own words.
@@ -571,10 +576,10 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       mockup: more.mockupOf.get(line.id) ?? null, // owb-po-lms1; owr-s2-9c: + fileId
       pictures: line.kind === 'FEE' ? null : (pairs.get(line.id) ?? null), // owr-s2-1 P11 c
     }
-  })
+  }).map((line) => lineAddressFor(line, sees)) // N22
   return {
     asOf: toUtcIso(now),
-    seesPrices: reader.seesPrices,
+    seesPrices,
     order: {
       lineLayout: layoutView(order.lineLayout), // s2-grid (D4): the lines grid's layout of the order
       id: order.id,
@@ -599,7 +604,7 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       promiseMoved: originalPromiseDate !== null && promiseDate !== originalPromiseDate,
       currency: order.currency,
       language: order.language,
-      shipTo: order.shipTo as Record<string, unknown> | null, // owr-s2-ov3 (BLOCKS A18): null — the delivery address is to follow
+      shipTo: addressFor(order.shipTo as Record<string, unknown> | null, sees) as Record<string, unknown> | null, // owr-s2-ov3 (BLOCKS A18): null — the delivery address is to follow; N22: the marker for a designer
       paymentTerms: order.paymentTerms,
       noWithdrawal: order.noWithdrawal,
       depositRequired: order.depositRequired,
