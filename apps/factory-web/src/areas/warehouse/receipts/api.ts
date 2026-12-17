@@ -52,6 +52,8 @@ export interface ReceiptQuery {
   discrepancies?: boolean
   postedFrom?: string | null
   q?: string
+  /** N33: the filter bar. */
+  f?: string
   siteId?: string | null
   cursor?: string | null
 }
@@ -64,6 +66,7 @@ export function listReceipts(api: ApiClient, query: ReceiptQuery, signal?: Abort
       discrepancies: query.discrepancies ? 'open' : undefined,
       postedFrom: query.postedFrom ?? undefined,
       q: query.q?.trim() || undefined,
+      f: query.f || undefined, // N33
       siteId: query.siteId ?? undefined,
       cursor: query.cursor ?? undefined,
       limit: 50,
@@ -76,8 +79,9 @@ export function listReceipts(api: ApiClient, query: ReceiptQuery, signal?: Abort
 const countsSchema = z.object({ counts: z.object({ posted: z.number(), reversed: z.number(), waiting: z.number(), postedSince: z.number().nullable(), discrepanciesOpen: z.number().optional() }) })
 export type ReceiptCounts = z.infer<typeof countsSchema>['counts']
 
-export async function countReceipts(api: ApiClient, postedFrom: string, siteId?: string | null, signal?: AbortSignal): Promise<ReceiptCounts> {
-  return (await api.get('/inventory/receipts/counts', { query: { postedFrom, siteId: siteId ?? undefined }, schema: countsSchema, signal })).counts
+/** N33: under the list's search and its filter bar (without the status: each tile picks its own). */
+export async function countReceipts(api: ApiClient, postedFrom: string, q?: string, f?: string, signal?: AbortSignal): Promise<ReceiptCounts> {
+  return (await api.get('/inventory/receipts/counts', { query: { postedFrom, q: q?.trim() || undefined, f: f || undefined }, schema: countsSchema, signal })).counts
 }
 
 const expectedSchema = z.object({
@@ -111,6 +115,11 @@ export type ExpectedLine = z.infer<typeof expectedSchema>
 
 export async function expectedLines(api: ApiClient, query: { siteId?: string | null; purchaseOrderId?: string | null }, signal?: AbortSignal): Promise<ExpectedLine[]> {
   return (await api.get('/inventory/receipts/expected', { query: { siteId: query.siteId ?? undefined, purchaseOrderId: query.purchaseOrderId ?? undefined, limit: 500 }, schema: z.object({ lines: z.array(expectedSchema) }), signal })).lines
+}
+
+/** N33: a page of the expected lines for the list, with its search and filter bar (asked of every order). */
+export function expectedPage(api: ApiClient, query: { q: string; f: string; cursor: string | null }): Promise<{ lines: ExpectedLine[]; nextCursor: string | null }> {
+  return api.get('/inventory/receipts/expected', { query: { q: query.q.trim() || undefined, f: query.f || undefined, cursor: query.cursor ?? undefined, limit: 200 }, schema: z.object({ lines: z.array(expectedSchema), nextCursor: z.string().nullable() }) })
 }
 
 const lotSchema = z.object({

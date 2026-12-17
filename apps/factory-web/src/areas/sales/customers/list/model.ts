@@ -1,7 +1,9 @@
 import type { CardFieldRole } from '@nexus/ui/grid/card-list/index'
 import { BATCH_MAX } from '../../../../record-panels/tasks/model'
 import type { PartyRow, PartyWorkBand, PartyWorkGroup } from '../../../parties/_shared/api'
-import { BULK_MAX, partyName, type ListSort } from '../../../parties/_shared/model'
+import { BULK_MAX, partyName, type ListSort, type PartyAddress } from '../../../parties/_shared/model'
+import { CUSTOMER_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales' // N33
+import { addressBar } from '../../../../list-frame/filters/model' // N33
 import type { CustomerWork, OrderPhase } from './api' // F-CL-202
 import type { WorkDoorTerm } from './doors' // F-CL-202
 import { phasePhrase } from '../../orders/list/sheet/model' // F-CL-202: the Work tab's one word per phase (read only)
@@ -262,3 +264,15 @@ export function bandGroupsOf(band: PartyWorkBand): ReadonlyArray<{ readonly grou
 export const WIDE_ROOM_QUERY = '(min-width: 1700px)'
 /** The columns that show at first only in the wide room (else in Customise). */
 export const WIDE_ONLY_COLUMNS: readonly string[] = Object.freeze(['lastOrder', 'overdue'])
+
+/**
+ * N33: the customers' filter bar and the address. A view of one status shows as the bar's status (and one status is that view), the
+ * band's pressed group as its Work (`?work=` stays the term of one group); the older `?kind=` and `?taxMode=` read into the bar.
+ * Riders, Cannot be invoiced and VIES to check filter beside it.
+ */
+export const CUSTOMERS_BAR = addressBar<typeof CUSTOMER_FILTERS, PartyAddress>(CUSTOMER_FILTERS, {
+  single: { work: 'work' },
+  views: { key: 'view', field: 'status', states: { active: 'ACTIVE', prospects: 'PROSPECT', blocked: 'BLOCKED', archived: 'ARCHIVED' }, all: 'all', base: 'open' },
+  older: { kind: (address) => address.kind, taxMode: (address) => address.taxMode },
+  cleared: { kind: null, taxMode: null },
+})

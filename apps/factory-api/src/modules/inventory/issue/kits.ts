@@ -14,7 +14,9 @@ import { SITE_COLUMNS, type SiteRow } from '../../planning/store'
 import { livePlanOf, readinessFor, type LivePlan } from '../../planning/readiness/service'
 import { purchaseOrdersOf } from '../../planning/readiness/service' // B-PT-014: the one copy (moved from here)
 import { mayAt, stockContextOf, type StockContext } from '../ledger/access'
-import { workOrderWhere } from '../../production/work-orders/scope' // B-PR-05
+import { PICKING_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
+import { asksOf } from '../../../platform/list-filters/where'
+import { pickedOrdersOf, pickingBarWhere, pickingTest } from './filters' // N33, B-PR-05
 import { reserve, type ReserveLineInput } from '../reservations/reserve'
 import { demandOpen, orderLinesOf, readDemands, RESERVATION_COLUMNS } from '../reservations/store'
 import { byCutDate, inView, kitOf, MAX_PICK_LISTS, MAX_SHEETS, proposePicks, type KitStatus, type OpenReservation, type PickView, type ProposedPick } from './kit-rules'
@@ -33,7 +35,7 @@ import { readPickHeader, type PickHeader, type Reader } from './store'
  * reservations command per work order (modules/inventory/reservations reserve: its checks, audit and event). Office only;
  * quantities only (no money); no person: a pick is said by its team (the floor device's work centre) or "the office".
  *
- *   GET  /inventory/picking/pick-lists           inventory.stock.view   rows + tiles (?siteId &view &q &limit &cursor)
+ *   GET  /inventory/picking/pick-lists           inventory.stock.view   rows + tiles (?siteId &view &q &f &limit &cursor)
  *   GET  /inventory/picking/pick-lists/sheet     inventory.stock.view   the sheets of ?workOrderIds= (1–20)
  *   POST /inventory/picking/pick-lists           inventory.reserve      reserve for each of workOrderIds (1–50)
  *
@@ -41,7 +43,6 @@ import { readPickHeader, type PickHeader, type Reader } from './store'
  * version); the kit's status stays the picks' (COMPLETE when every line is issued in full). Not built: substitutes (W2b-5).
  */
 
-const LISTED = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD'] as const
 const PICKABLE = ['RELEASED', 'IN_PROGRESS'] as const
 // B-W2b-292: exported for the PICK task's source (modules/inventory/tasks/sources/pick-lists.ts), which knows a pick list by it.
 export const PICK_LIST_NOTE = 'Pick list (Warehouse › Picking & kits)'
@@ -106,6 +107,14 @@ function readinessView(answer: WorkOrderReadiness | undefined, live: LivePlan | 
       purchaseOrders: purchaseOrdersOf(live, material.purchaseOrderLineIds),
     })),
   }
+}
+
+/** N33: every work order of the list, some at a time (the list stopped at the 500 oldest). */
+const FACTS_AT_ONCE = 500
+async function factsOfAll(db: Reader, workOrders: readonly WorkOrderRow[], sites: ReadonlyMap<string, SiteRow>) {
+  const facts: Awaited<ReturnType<typeof factsOf>> = []
+  for (let at = 0; at < workOrders.length; at += FACTS_AT_ONCE) facts.push(...(await factsOf(db, workOrders.slice(at, at + FACTS_AT_ONCE), sites)))
+  return facts
 }
 
 /** The facts of many work orders in a few grouped reads: lines, issues, teams, reservations, cut dates, pieces. */
@@ -188,14 +197,22 @@ export interface PickListsQuery {
   readonly q?: string | undefined
   /** B-PR-05: one customer's work orders (inside the caller's reach). */
   readonly partyId?: string | undefined
+  /** N33: the filter bar. */
+  readonly f?: string | undefined
   readonly limit: number
   readonly cursor?: string | undefined
 }
 
-/** GET /inventory/picking/pick-lists: one row per work order the floor picks for, the tiles, paged by an offset cursor. */
+/**
+ * GET /inventory/picking/pick-lists: one row per work order the floor picks for, the tiles, paged by an offset cursor. N33: the search
+ * and the filter bar ask every work order, the tiles count under both, and only then a page is cut.
+ */
 export async function listPickLists(caller: CommandCaller, query: PickListsQuery) {
   const context = stockContextOf(caller)
   if (query.siteId && !isUuid(query.siteId)) throw new NotFoundError('Site not found.')
+  const asks = asksOf(actorOf(context), PICKING_FILTERS, query.f)
+  const passes = pickingTest(asks)
+  const has = query.q?.trim() ? { contains: query.q.trim(), mode: 'insensitive' as const } : null
   return caller.withClient(async (db) => {
     const sites = await sitesOf(db, context, query.siteId ? [query.siteId] : undefined)
     if (query.siteId && sites.length === 0) throw new NotFoundError('Site not found.')
@@ -203,18 +220,19 @@ export async function listPickLists(caller: CommandCaller, query: PickListsQuery
       where: {
         AND: [
           // B-PR-05 (the brand wall): the work orders the caller reaches, by company, site and customer (the tiles count the same).
-          workOrderWhere(actorOf(context), INVENTORY_STOCK_VIEW),
-          { status: { in: [...LISTED] }, siteId: { in: sites.map((site) => site.id) } },
+          pickedOrdersOf(actorOf(context)),
+          { siteId: { in: sites.map((site) => site.id) } },
           query.partyId ? { partyId: query.partyId } : {},
+          pickingBarWhere(asks),
+          has ? { OR: [{ number: has }, { style: { is: { OR: [{ code: has }, { name: has }] } } }] } : {},
         ],
       },
       select: WORK_ORDER_COLUMNS,
       orderBy: { id: 'asc' },
-      take: 500,
     })
     const siteMap = new Map(sites.map((site) => [site.id, site]))
     const { readiness, plans } = await readinessBySite(db, sites, workOrders)
-    const facts = workOrders.length === 0 ? [] : await factsOf(db, workOrders, siteMap)
+    const facts = await factsOfAll(db, workOrders, siteMap)
     const kits = await readKits(db, workOrders.map((row) => row.id))
     const now = serverClock.now()
     const rows = workOrders
@@ -233,18 +251,17 @@ export async function listPickLists(caller: CommandCaller, query: PickListsQuery
           today: businessDate(now, siteMap.get(row.siteId)?.timezone),
         }
       })
+      .filter((row) => passes(row, row.today)) // N33
       .sort(byCutDate)
     const facts4 = (row: (typeof rows)[number]) => ({ kit: row.kit.status, word: row.readiness.word, cutDate: row.cutDate, created: row.pickList.created, status: row.workOrder.status })
-    const q = query.q?.trim().toLowerCase() ?? ''
-    const searched = q === '' ? rows : rows.filter((row) => [row.workOrder.number, row.workOrder.style.code, row.workOrder.style.name].some((text) => text.toLowerCase().includes(q)))
     const tiles = {
-      today: searched.filter((row) => inView('today', facts4(row), row.today)).length,
-      waiting: searched.filter((row) => inView('waiting', facts4(row), row.today)).length,
-      complete: searched.filter((row) => inView('complete', facts4(row), row.today)).length,
-      toCreate: searched.filter((row) => inView('toCreate', facts4(row), row.today)).length,
-      all: searched.length,
+      today: rows.filter((row) => inView('today', facts4(row), row.today)).length,
+      waiting: rows.filter((row) => inView('waiting', facts4(row), row.today)).length,
+      complete: rows.filter((row) => inView('complete', facts4(row), row.today)).length,
+      toCreate: rows.filter((row) => inView('toCreate', facts4(row), row.today)).length,
+      all: rows.length,
     }
-    const viewed = searched.filter((row) => inView(query.view, facts4(row), row.today))
+    const viewed = rows.filter((row) => inView(query.view, facts4(row), row.today))
     const offset = query.cursor && /^\d+$/.test(query.cursor) ? Number.parseInt(query.cursor, 10) : 0
     const page = viewed.slice(offset, offset + query.limit).map(({ today: _today, ...row }) => row)
     return {

@@ -194,6 +194,9 @@
     "truth": "These are the list’s own columns — what is on screen is ticked. The identity columns are hidden at first and stay here (they are always in the exported file).",
     "noOverdue": "Overdue is not offered: it needs the right to see prices."
   },
+  "filter": {
+    "overdue": "Money late"
+  },
   "lean": {
     "info": "Every customer, with what waits for you and where its orders are. A tile shows the customers with an order in that group.",
     "needs_one": "{count} customer needs you now.",

@@ -7,10 +7,14 @@ import { plusDays } from '@nexus/factory-domain/calendars/dates'
 import { businessDate, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_BUNDLES_VIEW } from '@nexus/factory-domain/production/bundles/permissions'
 import type { BundlePlace } from '@nexus/factory-domain/production/bundles/where'
+import { BUNDLE_FILTERS } from '@nexus/factory-domain/views/filters/lists/production' // N33
+import type { Ask } from '@nexus/factory-domain/views/filters/spec'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { asksOf, choiceOf, filterWhere } from '../../../platform/list-filters/where' // N33
 import { bundleView } from './bundles'
+import { fillPage } from './fill-page' // N33
 import { couponView, readCouponByCode, readCoupons } from './coupons'
 import { shadesOf } from './matching'
 import { BUNDLE_COLUMNS, readBundle, readReprints, readTicketJobs, type BundleRow, type Reader } from './store'
@@ -29,10 +33,8 @@ import { customerFacts } from '../work-orders/customers' // F-PR-02
 
 /** The work orders whose bundles still move: the tiles and the stuck list read only those (finished ones stay ACTIVE for good). */
 const OPEN_WORK_ORDERS = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD'] as const
-/** The most ACTIVE bundles one tiles or stuck read tracks (the rest: narrow by site). */
+/** The most bundles one tiles, stuck or list read tracks (tiles: narrow by site; the list says where to go on: ./fill-page). */
 export const MAX_TRACKED = 5000
-/** The most rows one list request reads to find a page that matches a place or stuck filter. */
-const MAX_SCANNED = 2000
 
 function officeOf(caller: CommandCaller): OfficeContext {
   const context = caller.factoryContext
@@ -45,8 +47,42 @@ function officeOf(caller: CommandCaller): OfficeContext {
  * brand wall): and customer (../work-orders/scope); `partyId`: only that customer's.
  */
 function scopeOf(context: OfficeContext, partyId?: string): Prisma.BundleWhereInput {
-  return { workOrder: { is: { AND: [workOrderWhere(actorOf(context), PRODUCTION_BUNDLES_VIEW), partyId ? { partyId } : {}] } } }
+  return { AND: [{ workOrder: { is: workOrderWhere(actorOf(context), PRODUCTION_BUNDLES_VIEW) } }, partyId ? ofCustomers([partyId]) : {}] }
 }
+
+// ── N33 ──
+/** The customer the Customer column says (`rowsOf`): the work order's one, else the cell's on a work order made before the one-customer rule. */
+function ofCustomers(partyIds: readonly string[]): Prisma.BundleWhereInput {
+  const asked = { partyId: { in: [...partyIds] } }
+  return { OR: [{ workOrder: { is: asked } }, { workOrder: { is: { partyId: null } }, workOrderSize: { is: asked } }] }
+}
+/** What is typed or scanned: a ticket's code (a replaced one too), a coupon's, a work order's number. The list and its tiles ask the same. */
+async function typedWhere(db: Reader, q: string | undefined): Promise<Prisma.BundleWhereInput> {
+  const number = q?.trim()
+  if (!number) return {}
+  const code = number.toUpperCase()
+  const couponBundle = (await readCouponByCode(db, code))?.bundleId
+  return { OR: [{ code }, { replacedCodes: { has: code } }, { workOrder: { is: { number } } }, ...(couponBundle ? [{ id: couponBundle }] : [])] }
+}
+/** The filter bar's where, beside the wall. Where a bundle is and whether it is stuck are worked out: `passes` asks the tracked rows. */
+function barWhere(asks: ReadonlyMap<string, Ask>): Prisma.BundleWhereInput {
+  return filterWhere<typeof BUNDLE_FILTERS, Prisma.BundleWhereInput>(BUNDLE_FILTERS, asks, {
+    customer: ({ values }) => ofCustomers(values),
+    order: ({ values }) => ({ workOrderId: { in: [...values] } }),
+    place: null,
+    product: ({ values }) => ({ workOrder: { is: { styleId: { in: [...values] } } } }),
+    colour: ({ values }) => ({ workOrderSize: { is: { colourway: { is: { code: { in: [...values] } } } } } }),
+    size: ({ values }) => ({ workOrderSize: { is: { size: { in: [...values] } } } }),
+    stuck: null,
+  })
+}
+/** The two worked-out fields of the bar, of a tracked bundle (null: neither is asked). */
+function computedTest(asks: ReadonlyMap<string, Ask>): ((row: Tracked) => boolean) | null {
+  const places = choiceOf(asks, 'place')
+  const stuck = asks.has('stuck')
+  return places || stuck ? (row) => (!places || places.includes(row.place.place)) && (!stuck || row.stuck.stuck) : null
+}
+// ── end N33 ──
 
 /** The grid's row: the bundle, its work order and cell, its place now, last scan, stuck wait and genealogy (MES-074). */
 function rowView(row: Tracked, stations: Awaited<ReturnType<typeof stationsOf>>, hides: Awaited<ReturnType<typeof hidesOf>>, customerCode: string | null) {
@@ -94,6 +130,10 @@ export interface ListQuery {
   readonly status?: 'ACTIVE' | 'VOID' | undefined
   readonly place?: readonly BundlePlace[] | undefined
   readonly stuck?: boolean | undefined
+  /** N33: only the held ones of the bundles in quality. */
+  readonly held?: boolean | undefined
+  /** N33: the filter bar's term. */
+  readonly f?: string | undefined
   /** A scanned or typed ticket or coupon code, or a work order number. */
   readonly q?: string | undefined
   /** B-PR-04a: one customer's bundles (inside the caller's reach). */
@@ -105,59 +145,45 @@ export interface ListQuery {
 /** GET /production/bundles: newest first, in pages (a place or stuck filter reads on until a page is full). */
 export async function listBundles(caller: CommandCaller, query: ListQuery) {
   const context = officeOf(caller)
+  const asks = asksOf(actorOf(context), BUNDLE_FILTERS, query.f) // N33
+  const passes = computedTest(asks)
   const now = serverClock.now()
   return caller.withClient(async (db) => {
-    const typed = query.q?.trim().toUpperCase()
-    const couponBundle = typed ? (await readCouponByCode(db, typed))?.bundleId : undefined
     const filters: Prisma.BundleWhereInput[] = [
       scopeOf(context, query.partyId),
+      barWhere(asks), // N33
       query.siteId ? { siteId: query.siteId } : {},
       query.workOrderId ? { workOrderId: query.workOrderId } : {},
       query.status ? { status: query.status } : {},
-      typed ? { OR: [{ code: typed }, { replacedCodes: { has: typed } }, { workOrder: { is: { number: query.q!.trim() } } }, ...(couponBundle ? [{ id: couponBundle }] : [])] } : {},
+      await typedWhere(db, query.q),
     ]
-    const filtered = (query.place && query.place.length > 0) || query.stuck === true
-    const page: Tracked[] = []
-    let cursor = query.cursor
-    let scanned = 0
-    let more = false
-    while (page.length < query.limit) {
-      const take = filtered ? 200 : query.limit + 1
-      const batch = await db.bundle.findMany({ where: { AND: [...filters, cursor ? { id: { lt: cursor } } : {}] }, select: BUNDLE_COLUMNS, orderBy: { id: 'desc' }, take })
-      if (batch.length === 0) break
-      const tracked = await trackBundles(db, filtered ? batch : batch.slice(0, query.limit), now)
-      for (const row of tracked) {
-        if (page.length >= query.limit) {
-          more = true
-          break
-        }
-        cursor = row.bundle.id
-        if (query.place && query.place.length > 0 && !query.place.includes(row.place.place)) continue
-        if (query.stuck === true && !row.stuck.stuck) continue
-        page.push(row)
-      }
-      scanned += batch.length
-      if (!filtered) {
-        more = batch.length > query.limit
-        break
-      }
-      if (batch.length < take) break
-      if (scanned >= MAX_SCANNED) {
-        more = true
-        break
-      }
-      cursor = batch.at(-1)!.id
+    const read = (after: string | undefined, take: number) => db.bundle.findMany({ where: { AND: [...filters, after ? { id: { lt: after } } : {}] }, select: BUNDLE_COLUMNS, orderBy: { id: 'desc' }, take })
+    const filtered = (query.place && query.place.length > 0) || query.stuck === true || query.held === true || passes !== null
+    if (!filtered) {
+      const batch = await read(query.cursor, query.limit + 1)
+      const page = batch.slice(0, query.limit)
+      return { bundles: await rowsOf(db, await trackBundles(db, page, now)), nextCursor: batch.length > query.limit ? (page.at(-1)?.id ?? null) : null, asOf: toUtcIso(now) }
     }
-    return { bundles: await rowsOf(db, page), nextCursor: more ? (filtered ? (cursor ?? null) : (page.at(-1)?.bundle.id ?? null)) : null, asOf: toUtcIso(now) }
+    const page = await fillPage<BundleRow, Tracked>({
+      limit: query.limit,
+      maxRead: MAX_TRACKED,
+      after: query.cursor,
+      read,
+      track: (batch) => trackBundles(db, batch, now),
+      keep: (row) => (!query.place?.length || query.place.includes(row.place.place)) && (query.stuck !== true || row.stuck.stuck) && (query.held !== true || row.place.qualityReason === 'HOLD') && (!passes || passes(row)),
+      idOf: (row) => row.id,
+      keyOf: (row) => row.bundle.id,
+    })
+    return { bundles: await rowsOf(db, page.rows), nextCursor: page.next, asOf: toUtcIso(now) }
   })
 }
 
 // ---- the tiles and the stuck list -----------------------------------------------------------------------------------------------
 
 /** The ACTIVE bundles of the caller's open work orders (at a site when named), tracked. */
-async function openTracked(db: Reader, context: OfficeContext, siteId: string | undefined, now: Date, partyId?: string): Promise<{ rows: Tracked[]; capped: boolean }> {
+async function openTracked(db: Reader, context: OfficeContext, siteId: string | undefined, now: Date, partyId?: string, /* N33 */ bar: Prisma.BundleWhereInput = {}): Promise<{ rows: Tracked[]; capped: boolean }> {
   const bundles = await db.bundle.findMany({
-    where: { AND: [scopeOf(context, partyId), siteId ? { siteId } : {}, { status: 'ACTIVE' }, { workOrder: { is: { status: { in: [...OPEN_WORK_ORDERS] } } } }] },
+    where: { AND: [scopeOf(context, partyId), bar, siteId ? { siteId } : {}, { status: 'ACTIVE' }, { workOrder: { is: { status: { in: [...OPEN_WORK_ORDERS] } } } }] },
     select: BUNDLE_COLUMNS,
     orderBy: { id: 'desc' },
     take: MAX_TRACKED + 1,
@@ -166,15 +192,20 @@ async function openTracked(db: Reader, context: OfficeContext, siteId: string | 
 }
 
 /** GET /production/bundles/tiles: Active · Stuck (no scan for the site's limit) · Tickets replaced today · On hold · At a subcontractor. */
-export async function bundleTiles(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly partyId?: string | undefined }) {
+export async function bundleTiles(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly partyId?: string | undefined; readonly f?: string | undefined; readonly q?: string | undefined }) {
   const context = officeOf(caller)
+  // N33: the tiles follow the filter bar and the search, so a tile's number is what its press shows (a tile picks its own place: the page leaves the bar's place out).
+  const asks = asksOf(actorOf(context), BUNDLE_FILTERS, query.f)
+  const passes = computedTest(asks)
   const now = serverClock.now()
   return caller.withClient(async (db) => {
-    const { rows, capped } = await openTracked(db, context, query.siteId, now, query.partyId)
+    const bar: Prisma.BundleWhereInput = { AND: [barWhere(asks), await typedWhere(db, query.q)] }
+    const { rows: tracked, capped } = await openTracked(db, context, query.siteId, now, query.partyId, bar)
+    const rows = passes ? tracked.filter(passes) : tracked
     // Today: from the business day's start to the next one's (a row dated later is not today's).
     const today = businessDate(now)
     const day = { gte: businessDayStart(today), lt: businessDayStart(plusDays(today, 1)) }
-    const scope = scopeOf(context, query.partyId)
+    const scope: Prisma.BundleWhereInput = { AND: [scopeOf(context, query.partyId), bar, passes ? { id: { in: rows.map((row) => row.bundle.id) } } : {}] }
     const site = query.siteId ? { siteId: query.siteId } : {}
     const reprints = await db.bundleReprint.count({ where: { createdAt: day, ...site, bundle: { is: scope } } })
     const couponReprints = await db.bundleCoupon.count({ where: { createdAt: day, replacesId: { not: null }, ...site, bundle: { is: scope } } })

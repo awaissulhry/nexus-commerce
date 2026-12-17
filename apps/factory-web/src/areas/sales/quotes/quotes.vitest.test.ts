@@ -448,7 +448,7 @@ describe('F-SA-277: the Quotes list lifted — the locked container, the page un
   const LOCK = '0190f0e2-0000-7000-8000-00000000a1a1'
   const OTHER = '0190f0e2-0000-7000-8000-00000000b2b2'
   const locked = { locked: { party: LOCK } }
-  const narrowed: ListFilters = { status: 'SENT', mine: true, expiring: true, q: 'Q-7', party: OTHER }
+  const narrowed: ListFilters = { status: 'SENT', mine: true, expiring: true, q: 'Q-7', party: OTHER, f: '' }
   const hook = readFileSync(new URL('./list/use-quotes-list.ts', import.meta.url), 'utf8')
 
   it('every read of a locked host carries the customer — the rows, each tile, the tools\' query — whatever the filters hold; Clear all keeps it', () => {
@@ -462,12 +462,11 @@ describe('F-SA-277: the Quotes list lifted — the locked container, the page un
     // The view never holds the lock (no switcher chip, no "Clear all" for it, not counted as a filter); a saved view's other customer is dropped.
     expect(quotesFiltersFor(locked, narrowed).party).toBeNull()
     expect(quotesFromQuery(locked, `status=SENT&party=${OTHER}`)).toEqual({ ...NO_FILTERS, status: 'SENT', party: null })
-    expect(hook).toContain('switcher: lock ? null :')
-    expect(hook).toContain('if (lock) return // F-SA-277: a locked customer has no switcher')
+    expect(hook).toContain('lockedCustomer: lock !== null') // N33: no customer field in its filter bar
   })
 
   it('Sales › Quotes reads and writes as before: the chosen customer, its own terms on its own path, Quote speed under the list', () => {
-    expect(quotesReadOf({}, narrowed)).toEqual({ status: 'SENT', mine: true, q: 'Q-7', partyId: OTHER })
+    expect(quotesReadOf({}, narrowed)).toEqual({ status: 'SENT', mine: true, q: 'Q-7', partyId: OTHER, expiring: true })
     expect(quotesReadOf({}, NO_FILTERS)).toEqual({ status: undefined, mine: false, q: '' })
     expect(quotesTileReadOf({}, NO_FILTERS, 'myDrafts')).toEqual({ status: 'DRAFT', mine: true })
     expect(quotesTileReadOf({}, { party: OTHER }, 'accepted')).toEqual({ status: 'ACCEPTED', mine: undefined, partyId: OTHER })
@@ -495,7 +494,7 @@ describe('F-SA-277: the Quotes list lifted — the locked container, the page un
   })
 
   it('a list in memory writes no address (the page\'s own terms stay); its frame\'s tools take its own terms and its lock', () => {
-    expect(hook).toContain('memory ? setKept(quotesFiltersFor(lockHost, next)) : router.replace(quotesAddress(base, next))')
+    expect(hook).toContain('memory ? setKept(quotesFiltersFor(lockHost, next)) : router.replace(quotesAddress(base, next), { scroll: false })')
     expect(hook).toContain("const [newQuote, setNewQuote] = useState<NewQuoteModel | null>(!memory && params?.get('new') === '1'")
     const parent = { pageKey: null, query: 'q=incoming-words&tab=quotes', linked: { view: 'view-1', export: 'job-1' }, goTo: () => undefined } as unknown as ListToolsTransport
     const written: string[] = []
@@ -640,7 +639,7 @@ describe('B-CP-012: the quote a Sales worker reads, without any money key, is a 
 // group and order terms (sent only when set: the read keeps its shape), a host's defaults (Clear all keeps them), the chips cell and
 // the date cell per state (no amount, no approver role, calendar days), "r1" never, Preview PDF only with prices and in the quote's
 // language, nothing held for a missing right on the row ⋯, and a customer's tab counting only its own live changes.
-import { daysSince, quoteDateOf, quoteWhereOf, serverSortOf, sortedQuotes, URGENT_TOO_MANY } from './model'
+import { daysSince, quoteDateOf, quoteWhereOf, serverSortOf, URGENT_TOO_MANY } from './model'
 import { quoteLiveCounts } from './list/use-quotes-list'
 import { stateFilters, stateValue } from './list/view/QuotesListView'
 import { ROWS as LIST_ROWS } from './list/fixtures'
@@ -657,14 +656,11 @@ describe('F-CQ-102: the Quotes list — group and order terms, the chips cell, t
   const view = readFileSync(new URL('./list/view/QuotesListView.tsx', import.meta.url), 'utf8')
   const hook = readFileSync(new URL('./list/use-quotes-list.ts', import.meta.url), 'utf8')
 
-  it('the group and the order go in the read only when set; Valid until sorts the loaded rows (no server term)', () => {
+  it('the group and the order go in the read only when set; Valid until is the server\'s order too (N33)', () => {
     expect(quotesReadOf(locked, { ...NO_FILTERS, group: 'APPROVAL', sort: 'urgent' })).toEqual({ status: undefined, mine: false, q: '', partyId: LOCK, group: 'APPROVAL', sort: 'urgent' })
-    expect(quotesReadOf(locked, { ...NO_FILTERS, group: 'LIVE', sort: 'valid' })).toEqual({ status: undefined, mine: false, q: '', partyId: LOCK, group: 'LIVE' })
+    expect(quotesReadOf(locked, { ...NO_FILTERS, group: 'LIVE', sort: 'valid' })).toEqual({ status: undefined, mine: false, q: '', partyId: LOCK, group: 'LIVE', sort: 'valid' })
     expect(quotesReadOf(locked, { ...NO_FILTERS, sort: 'newest', group: null })).toEqual({ status: undefined, mine: false, q: '', partyId: LOCK })
-    expect([serverSortOf('urgent'), serverSortOf('newest'), serverSortOf('valid'), serverSortOf(null)]).toEqual(['urgent', undefined, undefined, undefined])
-    const rows = [at({ id: 'b', validUntil: '2026-12-10' }), at({ id: 'a', validUntil: null }), at({ id: 'c', validUntil: '2026-11-25' })]
-    expect(sortedQuotes(rows, 'valid').map((row) => row.id)).toEqual(['c', 'b', 'a'])
-    expect(sortedQuotes(rows, 'urgent').map((row) => row.id)).toEqual(['b', 'a', 'c'])
+    expect([serverSortOf('urgent'), serverSortOf('newest'), serverSortOf('valid'), serverSortOf(null)]).toEqual(['urgent', undefined, 'valid', undefined])
   })
 
   it('a host opens on its door (LIVE = "Not closed") and Most urgent first; Clear all keeps them; "Every state" is null on purpose', () => {
@@ -672,20 +668,19 @@ describe('F-CQ-102: the Quotes list — group and order terms, the chips cell, t
     expect(quotesReadOf(tab, quotesFiltersFor(tab, NO_FILTERS))).toEqual({ status: undefined, mine: false, q: '', partyId: LOCK, group: 'LIVE', sort: 'urgent' })
     expect(quotesFiltersFor(tab, { ...NO_FILTERS, group: null, sort: 'newest' })).toMatchObject({ group: null, sort: 'newest' })
     expect(quotesFiltersFor({ ...tab, defaultGroup: 'APPROVAL' }, NO_FILTERS).group).toBe('APPROVAL')
-    // The file follows the screen's group and a server order (Valid until is the loaded rows' order: never in the file's terms).
+    // The file follows the screen's group and a server order (N33: Valid until too).
     expect(new URLSearchParams(quotesToolsQuery(tab, quotesFiltersFor(tab, NO_FILTERS))).get('group')).toBe('LIVE')
     expect(new URLSearchParams(quotesToolsQuery(tab, quotesFiltersFor(tab, NO_FILTERS))).get('sort')).toBe('urgent')
-    expect(new URLSearchParams(quotesToolsQuery(tab, { ...NO_FILTERS, sort: 'valid' })).get('sort')).toBeNull()
+    expect(new URLSearchParams(quotesToolsQuery(tab, { ...NO_FILTERS, sort: 'valid' })).get('sort')).toBe('valid')
     // Sales › Quotes keeps the choice in its address.
     expect(filtersOf(new URLSearchParams('group=LIVE&sort=urgent'))).toEqual({ ...NO_FILTERS, group: 'LIVE', sort: 'urgent' })
     expect(filtersOf(new URLSearchParams('group=TO_ANSWER&sort=sideways'))).toEqual(NO_FILTERS)
     expect(searchOf({ ...NO_FILTERS, group: 'LIVE', sort: 'urgent' })).toBe('?group=LIVE&sort=urgent')
-    // State ▾: "Not closed", a door's group, every state, one state.
-    expect(stateValue({ status: null, group: 'LIVE' })).toBe('group:LIVE')
-    expect(stateValue({ status: 'SENT', group: null })).toBe('SENT')
+    // State ▾: "Not closed", a door's group, every state (N33: one state is in the filter bar).
+    expect(stateValue({ group: 'LIVE' })).toBe('group:LIVE')
+    expect(stateValue({ group: null })).toBe('')
     expect(stateFilters({ ...NO_FILTERS, status: 'SENT' }, 'group:LIVE')).toMatchObject({ status: null, group: 'LIVE' })
     expect(stateFilters({ ...NO_FILTERS, group: 'LIVE' }, '')).toMatchObject({ status: null, group: null })
-    expect(stateFilters({ ...NO_FILTERS, group: 'LIVE' }, 'DRAFT')).toMatchObject({ status: 'DRAFT', group: null })
     expect(stateFilters(NO_FILTERS, 'group:NOPE')).toMatchObject({ status: null, group: null })
     // A new door starts the list again on its group (once, never on arrival); the 2,000 refusal has its own words.
     expect(hook).toContain('if (lastGroup.current === hostGroup) return')
@@ -830,3 +825,42 @@ describe('F-CQ-201 / 202 / 204: the Quotes list acts — the bar, the row ⋯, t
   })
 })
 // ---- end F-CQ-201 / 202 / 204
+
+// ---- N33: the filter bar above Quotes — the older terms read into it, several values, a state against the group, the tiles ---------
+import { barChange, QUOTES_BAR, tileFilters, tileOfFilters as pressedTile } from './model'
+
+describe('N33: the filter bar of Quotes', () => {
+  const A = '0190f0e2-0000-7000-8000-00000000a1a1'
+  const B = '0190f0e2-0000-7000-8000-00000000b2b2'
+
+  it('an old link shows in the bar and keeps its own terms; ONE customer and ONE state stay them, several go in the term', () => {
+    const old = filtersOf(new URLSearchParams(`status=SENT&expiring=1&party=${A}`))
+    expect(QUOTES_BAR.term(old)).toMatch(new RegExp(`^customer:${A};status:SENT;validUntil>=\\d{4}-\\d{2}-\\d{2};validUntil<=\\d{4}-\\d{2}-\\d{2}$`))
+    expect(quotesReadOf({}, old)).toMatchObject({ status: 'SENT', expiring: true, partyId: A })
+    const one = barChange(NO_FILTERS, `customer:${A};status:SENT`)
+    expect(one).toMatchObject({ party: A, status: 'SENT', f: '' })
+    expect(pressedTile(one)).toBe('sent')
+    const several = barChange(one, `customer:${A},${B};status:SENT,DRAFT;net>=125000`)
+    expect(several).toMatchObject({ party: null, status: null, f: `customer:${A},${B};status:SENT,DRAFT;net>=125000` })
+    expect(quotesReadOf({}, several)).toMatchObject({ f: several.f })
+    expect(filtersOf(new URLSearchParams(searchOf(several).slice(1)))).toMatchObject({ f: several.f, party: null, status: null })
+  })
+
+  it('a state leaves the group ("Not closed") and gives it back when it goes; a changed day ends "Expiring"', () => {
+    const tab = { locked: { party: A }, defaultGroup: 'LIVE' as const }
+    const open = quotesFiltersFor(tab, NO_FILTERS)
+    const won = quotesFiltersFor(tab, barChange(open, 'status:ACCEPTED'))
+    expect(won).toMatchObject({ status: 'ACCEPTED', group: null })
+    expect(quotesFiltersFor(tab, barChange(won, '')).group).toBe('LIVE')
+    expect(quotesFiltersFor(tab, { ...NO_FILTERS, f: `customer:${B};approval:PENDING` }).f).toBe('approval:PENDING') // the host's customer alone
+    expect(barChange(filtersOf(new URLSearchParams('status=SENT&expiring=1')), 'status:SENT;validUntil:this-month')).toMatchObject({ expiring: false, status: 'SENT', f: 'validUntil:this-month' })
+  })
+
+  it('a tile keeps the rest of the bar and counts under it; its own state and days are the tile\'s', () => {
+    const filters = { ...NO_FILTERS, party: A, f: 'status:SENT,DRAFT;madeBy:x;validUntil:late' }
+    expect(tileFilters('expiring', filters)).toMatchObject({ party: A, status: 'SENT', expiring: true, f: 'madeBy:x' })
+    expect(tileFilters('accepted', filters)).toMatchObject({ status: 'ACCEPTED', f: 'madeBy:x;validUntil:late' })
+    expect(quotesTileReadOf({}, filters, 'expiring')).toMatchObject({ status: 'SENT', expiring: true, partyId: A, f: 'madeBy:x' })
+  })
+})
+// ---- end N33

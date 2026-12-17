@@ -9,7 +9,7 @@ import { CUTTING_YIELD, FIND_ANSWER, findModel, GRADE_MIX, LEATHER_AREA_ONLY, LE
 import { areaBarsOf, areaItems, areaWords, articleOfKey, mixItems, mixKeys, onHoldItems, readOpen, remnantLines, writeOpen, yieldItems, yieldRange } from './dashboard/dashboard-model'
 import { areaTyped, chosenFigure, emptyDraft, findHeldKey, findProblem, findQueryOf, mixesShades, proposedIds, reserveHeldKey, rowsOf } from './find/find-model'
 import { movable, moveHeldKey, moveHides, moveSelectionHeld } from './move/move-model'
-import { filtersOf, FILTER_PARAM } from './model'
+import { articlePicked, dashboardPressed, filtersOf, FILTER_PARAM, HIDE_BAR, hidesAddressOf, hidesBesideBar, hidesQueryString, lotPicked } from './model'
 import { designScreen as dashboardScreen } from './dashboard/fixtures'
 import { designScreen as listScreen } from './list/fixtures'
 
@@ -72,6 +72,28 @@ describe('the leather dashboard (SCM-285)', () => {
     expect(filtersOf(new URLSearchParams('item=i1&colour=c1&lot=l1'))).toMatchObject({ itemId: 'i1', itemColourId: 'c1', lotId: 'l1' })
     expect(FILTER_PARAM.itemColourId).toBe('colour')
     expect(articleOfKey('i1|')).toEqual({ itemId: 'i1', colourId: null })
+  })
+
+  it('N33: the filter bar shows the older links, takes their place when it changes, and a bar of the dashboard still presses', () => {
+    const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`
+    const [ITEM, COLOUR, LOT, PLACE, SITE_1, SITE_2] = [1, 2, 3, 4, 5, 6].map(id) as [string, string, string, string, string, string]
+    const at = (query: string) => hidesAddressOf(new URLSearchParams(query))
+    const old = at(`view=full&site=${SITE_1}&lot=${LOT}&grade=A&location=${PLACE}&item=${ITEM}&colour=${COLOUR}`)
+    expect(at(hidesQueryString(old))).toEqual(old)
+    const term = HIDE_BAR.term(old)
+    expect(term.split(';').sort()).toEqual([`colour:${COLOUR}`, 'grade:A', `lot:${LOT}`, `material:${ITEM}`, `place:${PLACE}`, `site:${SITE_1}`, 'state:FULL'])
+    expect(dashboardPressed(old)).toEqual({ article: `${ITEM}|${COLOUR}`, lot: LOT })
+    expect(dashboardPressed({ ...old, ...articlePicked(old, null, null), ...lotPicked(old, null) })).toEqual({ article: null, lot: null })
+
+    // Two sites, two grades and the hides in state Remnant: every hide is looked at, the older terms are gone from the address.
+    const next = { ...old, ...HIDE_BAR.change(old, `site:${SITE_1},${SITE_2};grade:A,B;state:REMNANT;thickness>=1.2;received:this-week`) }
+    expect(hidesQueryString(next)).toBe(new URLSearchParams({ view: 'all', f: `site:${SITE_1},${SITE_2};grade:A,B;state:REMNANT;thickness>=1.2;received:this-week` }).toString())
+    // One state is its own view; no state any more: the list as it opens. A view beside the bar stays.
+    expect(HIDE_BAR.change(at('view=inStock'), 'state:CONSUMED')).toMatchObject({ view: 'consumed', f: '' })
+    expect(HIDE_BAR.change(at('view=consumed'), '')).toMatchObject({ view: 'inStock', f: '' })
+    expect(HIDE_BAR.change(at('view=quarantine'), 'grade:A')).not.toHaveProperty('view')
+    expect(HIDE_BAR.view(at('view=all&f=state:FULL,SCRAPPED;grade:A'), 'reserved')).toEqual({ view: 'reserved', f: 'grade:A' })
+    expect([hidesBesideBar(at('view=full'), 'state:FULL'), hidesBesideBar(at(''), ''), hidesBesideBar(at(''), 'grade:A'), hidesBesideBar(at('view=reserved'), 'grade:A')]).toEqual([false, true, false, true])
   })
 })
 

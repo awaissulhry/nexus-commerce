@@ -14,6 +14,7 @@ import {
   RECORD_STATES,
   SHEET_EXCEPTIONS,
 } from '@nexus/factory-domain/production/labour/rules'
+import { FILTER_LIMITS, filterTerm } from '@nexus/factory-domain/views/filters/term'
 
 /**
  * Labour records and corrections (B-W2b-45; MES-201 … MES-206; design production.labour "Labour & corrections": the
@@ -76,7 +77,7 @@ const dayRecord = dayView.extend({
 })
 
 export const daysContract = defineContract({
-  querystring: input({ siteId: id().optional(), lineId: id().optional(), from: businessDate().optional(), to: businessDate().optional(), state: z.enum(LINE_DAY_STATES).optional() }),
+  querystring: input({ siteId: id().optional(), lineId: id().optional(), from: businessDate().optional(), to: businessDate().optional(), state: z.enum(LINE_DAY_STATES).optional(), /** N33: the filter bar. */ f: filterTerm() }),
   response: { 200: output({ from: businessDate(), to: businessDate(), days: z.array(dayView) }) },
 })
 export type DaysQuery = z.infer<typeof daysContract.querystring>
@@ -102,7 +103,7 @@ export type ReopenBody = z.infer<typeof reopenContract.body>
 // ---- the queue and its tiles -----------------------------------------------------------------------------------------
 
 export const countsContract = defineContract({
-  querystring: input({ siteId: id().optional(), lineId: id().optional() }),
+  querystring: input({ siteId: id().optional(), lineId: id().optional(), /** N33: the queue's filter bar without its kind, and its search. */ f: filterTerm(), q: z.string().trim().max(FILTER_LIMITS.search).optional() }),
   response: {
     200: output({
       /** "Corrections to decide". */
@@ -149,7 +150,15 @@ const inboxItem = output({
 })
 
 export const inboxContract = defineContract({
-  querystring: input({ siteId: id().optional(), lineId: id().optional(), kind: z.enum(INBOX_KINDS).optional(), limit: z.coerce.number().int().min(1).max(LABOUR_LIMITS.rows).default(200) }),
+  querystring: input({
+    siteId: id().optional(),
+    lineId: id().optional(),
+    kind: z.enum(INBOX_KINDS).optional(),
+    /** N33: the search (line, work order, bundle, operation, code) and the filter bar, over every item that waits. */
+    q: z.string().trim().max(FILTER_LIMITS.search).optional(),
+    f: filterTerm(),
+    limit: z.coerce.number().int().min(1).max(LABOUR_LIMITS.rows).default(200),
+  }),
   response: { 200: output({ items: z.array(inboxItem), more: z.boolean() }) },
 })
 export type InboxQuery = z.infer<typeof inboxContract.querystring>
@@ -181,6 +190,8 @@ export const editsContract = defineContract({
     from: businessDate().optional(),
     to: businessDate().optional(),
     kind: z.enum(EDIT_KINDS).optional(),
+    /** N33: the filter bar. */
+    f: filterTerm(),
     limit: z.coerce.number().int().min(1).max(LABOUR_LIMITS.rows).default(200),
   }),
   response: { 200: output({ from: businessDate(), to: businessDate(), edits: z.array(editRow), more: z.boolean() }) },

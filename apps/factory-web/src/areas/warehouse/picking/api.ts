@@ -159,12 +159,14 @@ export interface PickListsQuery {
   siteId?: string | null
   view?: PickView
   q?: string | null
+  /** N33: the filter bar (its site too). */
+  f?: string | null
   cursor?: string | null
   limit?: number
 }
 
 export const listPickLists = (api: ApiClient, query: PickListsQuery, signal?: AbortSignal) =>
-  api.get('/inventory/picking/pick-lists', { query: clean({ siteId: query.siteId, view: query.view, q: query.q?.trim(), cursor: query.cursor, limit: query.limit }), schema: listSchema, signal })
+  api.get('/inventory/picking/pick-lists', { query: clean({ siteId: query.siteId, view: query.view, q: query.q?.trim(), f: query.f, cursor: query.cursor, limit: query.limit }), schema: listSchema, signal })
 
 export const pickListSheets = (api: ApiClient, workOrderIds: readonly string[], signal?: AbortSignal) =>
   api.get('/inventory/picking/pick-lists/sheet', { query: { workOrderIds: workOrderIds.join(',') }, schema: z.object({ asOf: z.string(), sheets: z.array(sheetSchema) }), signal })

@@ -104,14 +104,6 @@
       "quarantine": "Il lotto attende la qualità",
       "reserved": "Tenute intere per ordini di lavoro"
     },
-    "filter": {
-      "lotId": "Lotto",
-      "grade": "Scelta",
-      "shade": "Tonalità",
-      "locationId": "Ubicazione",
-      "one": "questo",
-      "remove": "Togli il filtro: {filter}"
-    },
     "col": {
       "tag": "Cartellino",
       "article": "Articolo",

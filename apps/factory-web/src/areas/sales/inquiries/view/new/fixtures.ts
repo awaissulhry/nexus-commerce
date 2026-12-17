@@ -86,7 +86,6 @@ function NewDesign({ model }: { model: NewCase }) {
     address: { ...HOME_ADDRESS, isNew: !model.dialog.mail, mail: model.dialog.mail?.id ?? null },
     list: listOf(),
     problem: null,
-    customers: CUSTOMERS,
     asOf: NOW,
     live: model.dialog.offline ? 'offline' : 'live',
     updates: 0,

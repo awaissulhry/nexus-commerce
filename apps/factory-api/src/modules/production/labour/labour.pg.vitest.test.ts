@@ -188,6 +188,30 @@ describe('one queue and its tiles, never who (design "To decide")', () => {
     await no('noRight', 'GET', '/production/labour/inbox', undefined, 403)
     expect((await ok('companyB', 'GET', '/production/labour/inbox')).items).toEqual([])
   })
+
+  it('N33: the search and the bar ask every item that waits, before the list is cut; the tiles count under the bar; no choice of another company', async () => {
+    const f = (term: string) => `f=${encodeURIComponent(term)}`
+    const ids = async (query: string) => ((await ok('viewer', 'GET', `/production/labour/inbox?siteId=${siteA1}&${query}`)).items as Json[]).map((item) => item.id)
+    const all = (await ok('viewer', 'GET', `/production/labour/inbox?siteId=${siteA1}`)).items as Json[]
+    const of = (test: (item: Json) => boolean) => all.filter(test).map((item) => item.id)
+    expect(await ids(f('kind:CORRECTION,DISPUTE'))).toEqual(of((item) => ['CORRECTION', 'DISPUTE'].includes(item.kind)))
+    expect(await ids(f(`line:${lineL1}`))).toEqual(of((item) => item.line?.id === lineL1))
+    const day = seedHappenedDay('2026-11-17')
+    expect(await ids(f(`date>=${day};date<=${day}`))).toEqual(of((item) => item.workDate === day))
+    // The last item of the list is found although one row only is read.
+    const last = all.filter((item) => item.workOrder).at(-1)!
+    expect((await ids(`limit=1&q=${encodeURIComponent(last.workOrder.number.toLowerCase())}`)).length).toBe(1)
+    const counts = await ok('viewer', 'GET', `/production/labour/counts?siteId=${siteA1}&${f(`line:${lineL1};date>=${day};date<=${day}`)}`)
+    expect(counts.corrections).toBe(of((item) => item.kind === 'CORRECTION' && item.line?.id === lineL1 && item.workDate === day).length)
+    const searched = await ok('viewer', 'GET', `/production/labour/counts?q=${encodeURIComponent(last.workOrder.number.toLowerCase())}`)
+    const hits = (await ok('viewer', 'GET', `/production/labour/inbox?limit=200&q=${encodeURIComponent(last.workOrder.number.toLowerCase())}`)).items as Json[]
+    expect(searched).toMatchObject({ corrections: hits.filter((item) => item.kind === 'CORRECTION').length, disputes: hits.filter((item) => item.kind === 'DISPUTE').length, offStandard: hits.filter((item) => item.kind === 'OFF_STANDARD').length, heldDays: 0 })
+    const lines = async (session: string) => ((await ok(session, 'GET', '/list-filters/production.labour/line')).choices as Json[]).map((row) => row.value)
+    expect(await lines('viewer')).toContain(lineL1)
+    expect(await lines('companyB')).not.toContain(lineL1)
+    await no('viewer', 'GET', `/production/labour/inbox?${f('person:x')}`, undefined, 400)
+    await no('viewer', 'GET', `/production/labour/days?${f('date>=2020-01-01')}`, undefined, 400)
+  })
 })
 
 describe("closing a line's day (MES-203)", () => {

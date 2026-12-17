@@ -4,10 +4,6 @@
     "dashboardOn": "Show the leather dashboard",
     "dashboardOff": "Hide the leather dashboard"
   },
-  "filter": {
-    "article": "Article",
-    "articleColour": "Article and colour"
-  },
   "tile": {
     "noRemnants": "no pieces in stock"
   },

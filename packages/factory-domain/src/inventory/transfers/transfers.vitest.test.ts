@@ -13,6 +13,7 @@ import {
   draftProblems,
   inTransitOf,
   isLate,
+  lifecyclesOfStatus,
   lineProblems,
   lineStateOf,
   openDifference,
@@ -24,7 +25,10 @@ import {
   tilesOf,
   TRANSFER_REFUSAL_WORDS,
   TRANSFER_REFUSALS,
+  TRANSFER_LIFECYCLES,
+  TRANSFER_STATUSES,
   transferActions,
+  transferLifecycle,
   typedQuantity,
 } from './rules'
 
@@ -233,5 +237,15 @@ describe('the DDT', () => {
     const document = transferDdtDocument({ ...facts, recipient: { ...facts.recipient, address: null }, transportBy: 'CARRIER', carrier: { name: 'Corriere Inventato' } })
     expect(document.party.address?.city).toBe('Padova')
     expect(document.transport?.carrier?.name).toBe('Corriere Inventato')
+  })
+})
+
+describe('N33: the state a person reads', () => {
+  it('received in full is closed once no difference is open; every state comes from one status', () => {
+    expect(transferLifecycle('SHIPPED', 0)).toBe('IN_TRANSIT')
+    expect(transferLifecycle('RECEIVED', 1)).toBe('RECEIVED')
+    expect(transferLifecycle('RECEIVED', 0)).toBe('CLOSED')
+    expect(lifecyclesOfStatus('RECEIVED')).toEqual(['RECEIVED', 'CLOSED'])
+    expect(TRANSFER_STATUSES.flatMap((status) => lifecyclesOfStatus(status))).toEqual(TRANSFER_LIFECYCLES)
   })
 })

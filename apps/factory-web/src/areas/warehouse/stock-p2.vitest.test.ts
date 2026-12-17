@@ -17,7 +17,8 @@ const words = (locale: 'en' | 'it', ns: string) => readFileSync(new URL(`../../.
 
 describe('gh-s4 — the warehouse says true things', () => {
   it('SK-5: the cap words promise no way that does not exist (en + it)', () => {
-    expect(words('en', 'warehouse-stock')).toContain('"truncated": "Too many rows for one answer: only the first 5,000 are shown, and the views, tiles and search look inside those only."')
+    // N33: a way exists now: the API reads only the sites and materials of the filter bar.
+    expect(words('en', 'warehouse-stock')).toContain('"truncated": "Too many rows for one answer: only the first 5,000 are shown, and the views, tiles and search look inside those only. Pick a site or a material in the filters to see all of its rows."')
     expect(words('it', 'warehouse-stock')).not.toContain('scegli una sede o una vista per vederle tutte')
   })
 

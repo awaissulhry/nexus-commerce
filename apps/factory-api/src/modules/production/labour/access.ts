@@ -1,5 +1,6 @@
+import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
-import { can, type Permission } from '@nexus/factory-domain/core/permissions'
+import { can, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import type { LabourRefusal } from '@nexus/factory-domain/production/labour/rules'
 import { PRODUCTION_LABOUR_VIEW } from '@nexus/factory-domain/production/labour/permissions'
 import type { CommandCaller } from '../../../core/command'
@@ -74,3 +75,12 @@ export function assertEveryCustomer(context: OfficeContext, place: { readonly co
 /** The scope of the labour lists: the sites where the caller reaches every customer (none: 403 in the same words). */
 export const labourActor = (context: OfficeContext) => everyPartyActor(actorOf(context), PRODUCTION_LABOUR_VIEW)
 // ── end B-PR-07 ──
+
+/** N33: the door of the lists' choices, with the same 403 for a person limited to some customers. */
+export const labourDoor = (caller: CommandCaller): OfficeContext => {
+  const context = officeOf(caller)
+  labourActor(context)
+  return context
+}
+/** N33: the lines of the labour lists (their sites, as `linesInScope` reads them). */
+export const labourLines = (actor: Actor): Prisma.LineWhereInput => ({ site: { is: scopeWhere(everyPartyActor(actor, PRODUCTION_LABOUR_VIEW), PRODUCTION_LABOUR_VIEW, { company: 'companyId', site: 'id' }) as Prisma.SiteWhereInput } })

@@ -67,7 +67,7 @@ export function ScrapItemDialog({ model, row, ids, actions }: { model: ScrapMode
   })
 
   const replaceWhy = row.kind !== 'SCRAP' ? t(row.kind === 'SECOND' ? 'second.held.isSecond' : 'replace.held.rework') : !model.can.ask ? t('held.permission', { right: rightRef('production.scrap') }) : leftToReplace(row) === 0 ? t('replace.held.covered') : null
-  const secondWhy = say(t, downgradeOpenHeld(row, model.rows.items ?? [], model.can))
+  const secondWhy = say(t, downgradeOpenHeld(row, model.can))
   return (
     <DetailModal
       open

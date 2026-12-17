@@ -5,6 +5,7 @@ import { HIDE_STATES } from '@nexus/factory-domain/inventory/issue/rules'
 import { STOCK_MOVE_REASONS } from '@nexus/factory-domain/inventory/ledger/moves'
 import { REMNANT_STATES } from '@nexus/factory-domain/inventory/remnants/rules'
 import { notMoney } from '@nexus/factory-domain/money/marked'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 
 /**
  * Remnant stock (B-W2b-100; SCM-254): the contracts of read.ts and backfill.ts. Areas are decimal strings with four
@@ -47,6 +48,7 @@ export const listRemnantsContract = defineContract({
     hideId: id().optional(),
     state: z.enum([...REMNANT_STATES, 'all']).optional(),
     q: z.string().trim().min(1).max(40).optional(),
+    f: filterTerm(), // N33: the filter bar of the Hides page
     limit: z.coerce.number().int().min(1).max(200).default(50),
     cursor: id().optional(),
   }),

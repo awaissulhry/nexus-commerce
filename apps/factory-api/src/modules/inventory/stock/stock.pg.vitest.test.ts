@@ -69,6 +69,25 @@ describe('the stock overview (SCM-190, SCM-280, QHS-073)', () => {
     expect(protector.items).toEqual([expect.objectContaining({ onHand: '8.0000', value: 3200 })])
   })
 
+  it('N33: the filter bar narrows whole stock keys (site, material, kind, colour); the rest is told on the rows; the choices stop at the wall', async () => {
+    const f_ = (term: string) => `f=${encodeURIComponent(term)}`
+    const read = async (term: string, session = 'manager') => (await f.call(session, 'GET', `/inventory/stock?${f_(term)}`)).json()
+    const all = (await f.call('manager', 'GET', '/inventory/stock')).json().rows as Json[]
+    expect((await read(`material:${ids.lining},${ids.protector}`)).rows).toEqual(all.filter((row) => [ids.lining, ids.protector].includes(row.item.id)))
+    expect((await read('materialKind:LEATHER')).rows).toEqual(all.filter((row) => row.materialKind === 'LEATHER'))
+    expect((await read('colour:BLK')).rows).toEqual(all.filter((row) => row.colour?.code === 'BLK'))
+    // A field of the rows does not narrow the answer (the reservations are placed over the whole key first); a wrong value is refused.
+    expect((await read('quality:QUARANTINE')).rows).toHaveLength(all.length)
+    expect((await f.call('manager', 'GET', `/inventory/stock?${f_('quality:NOPE')}`)).statusCode).toBe(400)
+    expect((await f.call('manager', 'GET', `/inventory/stock?${f_('grade:A')}`)).statusCode).toBe(400)
+    const choices = async (field: string, session = 'manager') => ((await f.call(session, 'GET', `/list-filters/warehouse.stock/${field}`)).json().choices as Json[]).map((choice) => choice.value).sort()
+    expect(await choices('material')).toEqual([...new Set(all.map((row) => row.item.id))].sort())
+    expect(await choices('place')).toEqual(expect.arrayContaining([...new Set(all.map((row) => row.location.id))]))
+    expect(await choices('material', 'company-two')).toEqual([])
+    expect(await choices('place', 'manager-b')).toEqual([])
+    expect((await f.call('floor-a1', 'GET', '/list-filters/warehouse.stock/material')).statusCode).toBe(403)
+  })
+
   it('values only with the cost grain; nothing for another company, site or tenant', async () => {
     const plain = await f.call('warehouse', 'GET', `/inventory/stock?siteId=${ids.siteA1}`)
     expect(plain.statusCode).toBe(200)

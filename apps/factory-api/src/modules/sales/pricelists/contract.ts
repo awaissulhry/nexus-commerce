@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { businessDate, currency, defineContract, id, input, instant, output, unitPrice } from '@nexus/factory-domain/core/contracts'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 // B-W2b-380 (XF6:01): the kept PDF's language.
@@ -99,6 +100,8 @@ export const listListsContract = defineContract({
     /** The saved rows: IN_FORCE (Active), DRAFT (Drafts), EXPIRED, SCHEDULED; ARCHIVED lists only when asked. */
     state: z.enum(PRICE_LIST_STATES).optional(),
     q: z.string().trim().min(1).max(100).optional(),
+    /** N33: the filter bar (views/filters/lists/sales PRICE_LIST_FILTERS); the tiles count under it, its state aside. */
+    f: filterTerm(),
   }),
   response: { 200: output({ asOf: z.string(), lists: z.array(listRowView), tiles: output({ inForce: z.number().int(), startingIn30Days: z.number().int(), endingIn30Days: z.number().int() }) }) },
 })

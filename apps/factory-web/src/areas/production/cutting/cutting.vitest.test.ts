@@ -16,6 +16,7 @@ import {
   addressOf,
   addressText,
   allocateHeld,
+  CUT_BAR,
   lotYields,
   piecesMatrix,
   recutEntries,
@@ -37,11 +38,26 @@ import { rightRef } from '../../../lib/i18n/rights'
 
 describe('the cutting office: address, tiles, states', () => {
   it('reads and writes its address (saved filter, search, New cut order, Allocate hides)', () => {
-    expect(addressOf(new URLSearchParams('view=held&q= WO-1 &new=1&alloc=0190f0e2-3333-7000-8000-000000000002'))).toEqual({ view: 'held', q: 'WO-1', newCut: true, alloc: '0190f0e2-3333-7000-8000-000000000002' })
-    expect(addressOf(new URLSearchParams('view=nonsense&alloc=x'))).toEqual({ view: 'open', q: '', newCut: false, alloc: null })
-    expect(addressText({ view: 'open', q: '', newCut: false, alloc: null })).toBe('')
-    expect(addressText({ view: 'cutting', q: 'jkt', newCut: true, alloc: null })).toBe('?view=cutting&q=jkt&new=1')
+    expect(addressOf(new URLSearchParams('view=held&q= WO-1 &new=1&alloc=0190f0e2-3333-7000-8000-000000000002'))).toEqual({ view: 'held', q: 'WO-1', newCut: true, alloc: '0190f0e2-3333-7000-8000-000000000002', f: '' })
+    expect(addressOf(new URLSearchParams('view=nonsense&alloc=x'))).toEqual({ view: 'open', q: '', newCut: false, alloc: null, f: '' })
+    expect(addressText({ view: 'open', q: '', newCut: false, alloc: null, f: '' })).toBe('')
+    expect(addressText({ view: 'cutting', q: 'jkt', newCut: true, alloc: null, f: '' })).toBe('?view=cutting&q=jkt&new=1')
     expect(CUT_VIEWS).toEqual(['open', 'waiting', 'cutting', 'cut', 'held', 'all'])
+  })
+
+  it('N33: the filter bar reads the older links, keeps one state as its view and one customer as ?party=, and comes back from its address', () => {
+    const at = (query: string) => addressOf(new URLSearchParams(query))
+    const P = '0190f0e2-3333-7000-8000-00000000000a'
+    // An older link shows in the bar.
+    expect(CUT_BAR.term(at(`view=held&party=${P}`))).toBe(`customer:${P};state:HELD`)
+    // One state is its tile's view; two look in every row; none: the list as it opens.
+    expect(CUT_BAR.change(at(''), 'state:CUTTING')).toEqual({ party: null, view: 'cutting', f: '' })
+    expect(CUT_BAR.change(at(''), 'state:CUTTING,CANCELLED;kind:FABRIC')).toEqual({ party: null, view: 'all', f: 'state:CUTTING,CANCELLED;kind:FABRIC' })
+    expect(CUT_BAR.change(at('view=cutting'), `customer:${P}`)).toEqual({ party: P, view: 'open', f: '' })
+    // A tile beside the bar takes the bar's state away and keeps the rest.
+    expect(CUT_BAR.view(at('view=all&f=state:CUT,HELD;due:late'), 'waiting')).toEqual({ view: 'waiting', f: 'due:late' })
+    const term = 'kind:LEATHER;due:late;date>=2026-12-01'
+    expect(at(addressText({ ...at(''), f: term }).slice(1)).f).toBe(term)
   })
 
   it('says the tiles in figures, the area in m² beside the hides, and the yield against the plan', () => {

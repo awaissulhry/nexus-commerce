@@ -84,7 +84,9 @@ export interface PickingListModel {
 export interface PickingListActions {
   onView?: (view: PickView) => void
   onSearch?: (q: string) => void
-  onSite?: (siteId: string | null) => void
+  /** N33: the filter bar changed; everything that narrows the list taken off. */
+  onFilter?: (term: string) => void
+  onClear?: () => void
   onMore?: () => void
   onRetry?: () => void
   onShowUpdates?: () => void

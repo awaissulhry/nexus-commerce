@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { periodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { amountMinor, businessDate, defineContract, id, input, instant, output, overrideField, quantity } from '@nexus/factory-domain/core/contracts'
 import { HIDE_STATES } from '@nexus/factory-domain/inventory/issue/rules'
@@ -297,6 +298,8 @@ export const listReceiptsContract = defineContract({
     waiting: z.enum(['true', 'false']).transform((value) => value === 'true').optional(),
     /** B-W2a-31: `open` — only receipts with a discrepancy not closed yet. */
     discrepancies: z.enum(['open']).optional(),
+    /** N33: the filter bar. */
+    f: filterTerm(),
     cursor: id().optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
   }),
@@ -335,7 +338,7 @@ export const listReceiptsContract = defineContract({
 })
 
 export const countReceiptsContract = defineContract({
-  querystring: input({ siteId: id().optional(), postedFrom: instant().optional() }),
+  querystring: input({ siteId: id().optional(), postedFrom: instant().optional(), /** N33: the list's search and filter bar. */ q: z.string().trim().min(1).max(60).optional(), f: filterTerm() }),
   response: {
     200: output({
       /** The Receipts tiles: posted, reversed, posted with a lot still in quarantine, and posted since `postedFrom` (null without it). */
@@ -377,9 +380,19 @@ export const receiptLotsContract = defineContract({
 })
 
 export const expectedContract = defineContract({
-  querystring: input({ siteId: id().optional(), purchaseOrderId: id().optional(), limit: z.coerce.number().int().min(1).max(500).default(200) }),
+  querystring: input({
+    siteId: id().optional(),
+    purchaseOrderId: id().optional(),
+    /** N33: an order number, a supplier, a material or its colour (contains, any case); the filter bar of the lines (the page's `f2`). */
+    q: z.string().trim().min(1).max(60).optional(),
+    f: filterTerm(),
+    /** N33: the last order read (`nextCursor`). */
+    cursor: id().optional(),
+    limit: z.coerce.number().int().min(1).max(500).default(200),
+  }),
   response: {
     200: output({
+      nextCursor: id().nullable(),
       lines: z.array(
         output({
           purchaseOrderId: id(),

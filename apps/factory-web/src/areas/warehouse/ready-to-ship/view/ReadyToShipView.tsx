@@ -13,6 +13,10 @@ import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture
 import { PartReading, Quiet, Section } from '../../../../lib/record-sections/Kit'
 import type { ShipmentRow } from '../../shipments/api'
 import { chipCountWords, rowActOf, SHIPMENT_CHIPS, type ChipCount, type CustomerGroup, type ReadyRow, type Said, type ShipmentChip, type ShipmentLine } from '../model'
+// N33: one filter bar over the orders and the shipments.
+import { READY_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
+import { ListFilterBar, NoRowsWithFilters } from '../../../../list-frame/filters/ListFilterBar'
+import { listFilter, type ListFilter } from '../../../../list-frame/filters/model'
 import '../ready-to-ship.css'
 
 /**
@@ -48,6 +52,10 @@ export interface ReadyToShipViewModel {
   readonly counts?: Partial<Readonly<Record<ShipmentChip, ChipCount>>>
   /** owb-ss-lm1a: the page's picture reader (the order's picture); none: the placeholder. */
   readonly pictures?: ReadPictures | null
+  /** N33: the filter bar's term (`?f=`). */
+  readonly term?: string
+  /** N33: one site only: the bar does not ask it. */
+  readonly oneSite?: boolean
 }
 
 export interface ReadyToShipViewActions {
@@ -64,23 +72,28 @@ export interface ReadyToShipViewActions {
   readonly onShipIt?: (shipmentId: string) => void
   readonly onDelivered?: (shipmentId: string) => void
   readonly onArrived?: (shipmentId: string) => void
+  /** N33: the filter bar changed. */
+  readonly onFilter?: (term: string) => void
 }
 
 export function ReadyToShipView({ model, actions = {} }: { model: ReadyToShipViewModel; actions?: ReadyToShipViewActions }): ReactElement {
+  const t = useT('ready-to-ship')
+  const filter = listFilter(READY_FILTERS, { term: model.term ?? '', onTerm: (term) => actions.onFilter?.(term), words: {}, labels: { shipBy: t('filter.promised') }, ...(model.oneSite ? { hide: ['site'] } : {}) })
   return (
     <div className="fw-pt fw-rts">
-      <ReadySection model={model} actions={actions} />
-      <ShipmentsSection model={model} actions={actions} />
+      <ListFilterBar filter={filter} />
+      <ReadySection model={model} actions={actions} filter={filter} />
+      <ShipmentsSection model={model} actions={actions} filter={filter} />
     </div>
   )
 }
 
-function ReadySection({ model, actions }: { model: ReadyToShipViewModel; actions: ReadyToShipViewActions }): ReactElement {
+function ReadySection({ model, actions, filter }: { model: ReadyToShipViewModel; actions: ReadyToShipViewActions; filter: ListFilter }): ReactElement {
   const t = useT('ready-to-ship')
   const s = useT('shipments')
   const groups = model.groups.state === 'ready' ? model.groups.value : []
   const orders = groups.reduce((sum, group) => sum + group.orders.length, 0)
-  const answer = model.groups.state !== 'ready' ? null : orders === 0 ? t('ready.empty') : model.plan ? t('ready.answer') : null
+  const answer = model.groups.state !== 'ready' ? null : orders === 0 ? (filter.term ? null : t('ready.empty')) : model.plan ? t('ready.answer') : null
   return (
     // owb-ss-lm1e (ship.js officeShip: sec('Ready to ship', package, emerald while something is ready, n = its orders)).
     <Section id="ready" title={t('ready.title')} answer={answer} info={<p>{t('ready.info')}</p>} icon={<Package />} tone={orders > 0 ? 'emerald' : 'slate'} count={orders}>
@@ -116,6 +129,8 @@ function ReadySection({ model, actions }: { model: ReadyToShipViewModel; actions
             <CustomerGroupRows key={group.partyId} group={group} model={model} actions={actions} />
           ))}
         </div>
+      ) : model.groups.state === 'ready' && filter.term ? (
+        <NoRowsWithFilters filter={filter} />
       ) : null}
     </Section>
   )
@@ -198,7 +213,7 @@ const ROW_ICON: Readonly<Partial<Record<ShipmentRow['status'], ReactNode>>> = Ob
   DELIVERED: <CheckCircle2 size={16} aria-hidden />,
 })
 
-function ShipmentsSection({ model, actions }: { model: ReadyToShipViewModel; actions: ReadyToShipViewActions }): ReactElement {
+function ShipmentsSection({ model, actions, filter }: { model: ReadyToShipViewModel; actions: ReadyToShipViewActions; filter: ListFilter }): ReactElement {
   const t = useT('ready-to-ship')
   const s = useT('shipments')
   const locale = useLocale()
@@ -206,8 +221,8 @@ function ShipmentsSection({ model, actions }: { model: ReadyToShipViewModel; act
   const all = model.counts?.all
   return (
     // owb-ss-lm1e (sec('Shipments', truck, cyan while there are any, n = all of them)).
-    <Section id="shipments" title={t('ships.title')} answer={all && all.n === 0 ? t('ships.empty') : null} info={<p>{t('ships.info')}</p>} icon={<Truck />} tone={all && all.n > 0 ? 'cyan' : 'slate'} count={all ? all.n : null}>
-      {all && all.n === 0 ? null : (
+    <Section id="shipments" title={t('ships.title')} answer={all && all.n === 0 && !filter.term ? t('ships.empty') : null} info={<p>{t('ships.info')}</p>} icon={<Truck />} tone={all && all.n > 0 ? 'cyan' : 'slate'} count={all ? all.n : null}>
+      {all && all.n === 0 && !filter.term ? null : (
         <div className="fw-rts-chips" role="group" aria-label={t('ships.chips')}>
           {SHIPMENT_CHIPS.map((chip) => (
             <FilterChip key={chip} pressed={model.chip === chip} count={chipCountWords(model.counts?.[chip]) ?? (model.chip === chip && model.shipments.state === 'ready' ? rows.length : undefined)} onClick={() => actions.onChip?.(chip)}>
@@ -287,6 +302,8 @@ function ShipmentsSection({ model, actions }: { model: ReadyToShipViewModel; act
             )
           })}
         </div>
+      ) : model.shipments.state === 'ready' && filter.term ? (
+        <NoRowsWithFilters filter={filter} />
       ) : model.shipments.state === 'ready' && !(all && all.n === 0) ? (
         <Quiet>{t('ships.none')}</Quiet>
       ) : null}

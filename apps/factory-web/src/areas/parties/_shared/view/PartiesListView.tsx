@@ -44,10 +44,8 @@ export interface PartiesListActions {
   onView?: (view: ListView) => void
   /** F-CL-203: another order from Sort ▾ (a side with `sort`). */
   onSort?: (sort: PartySort) => void
-  /** F-CL-202: the band's door pressed or left (its chip's ✕). */
+  /** F-CL-202: the band's door left (an empty list's Clear). */
   onWork?: (group: PartyWorkGroup | null) => void
-  /** F-CL-202: Clear all — every chip of the chips row (the band's door, the kind, the tax mode) in one write. */
-  onClearChips?: () => void
   onFilters?: (filters: ListFilters) => void
   onMore?: () => void
   onRetry?: () => void
@@ -112,8 +110,8 @@ export interface ListDepth {
   // ---- F-CL-202 (13-backend §8.1 / §8.9): the customers' picture before the name, the band's pressed door as a chip, the file's note
   /** Columns before the name (the newest order's picture). */
   readonly beforeName?: readonly ColDef<PartyRow>[]
-  /** The band's pressed door as a chip of the chips row (its words; ✕ leaves it) and what an empty list then says. */
-  readonly workChip?: { readonly label: string; readonly hint?: string; readonly empty: string } | null
+  /** The band's pressed door: what an empty list then says (N33: the door itself shows in the filter bar). */
+  readonly workChip?: { readonly empty: string } | null
   /** What Export ▾ says the file holds. */
   readonly exportAbout?: ExportAbout | null
   // ---- end F-CL-202
@@ -317,7 +315,7 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
 
   const filterCount = (model.filters.kind ? 1 : 0) + (model.filters.taxMode ? 1 : 0)
   const workChip = model.work && depth?.workChip ? depth.workChip : null // F-CL-202
-  const chipCount = filterCount + (workChip ? 1 : 0)
+  const barred = side === 'customers' // N33: the filter bar above the grid holds what Filters ▾ and the chips held (Suppliers: with their own list)
 
   // ---- the tiles ----
   const tile = (id: TileId) => {
@@ -378,21 +376,15 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
     />
   ) : null
   // F-CL-101 (K12): the chips row holds the real filters only (the view is the Views ▾ label, the search is its field); Clear all with ≥ 2.
-  const filtersMenu = <Menu label={filterCount > 0 ? t('list.filtersCount', { count: filterCount }) : t('list.filters')} items={filterItems} />
+  const filtersMenu = barred ? null : <Menu label={filterCount > 0 ? t('list.filtersCount', { count: filterCount }) : t('list.filters')} items={filterItems} />
   const cappedNote = sort && sortCapped(sort) ? <span className="fw-pty-hint">{c('sort.capped')}</span> : null
   const chipsRow =
-    chipCount > 0 ? (
+    !barred && filterCount > 0 ? (
         <span className="fw-pty-chips" aria-label={t('list.activeFilters')}>
-          {/* F-CL-202: the band's pressed door, with its why in the hint */}
-          {workChip && (
-            <span title={workChip.hint}>
-              {chip('work', workChip.label, () => actions?.onWork?.(null))}
-            </span>
-          )}
           {model.filters.kind && chip('kind', t(`kind.${model.filters.kind}`), () => actions?.onFilters?.({ ...model.filters, kind: null }))}
           {model.filters.taxMode && chip('mode', t(`taxMode.${model.filters.taxMode}`), () => actions?.onFilters?.({ ...model.filters, taxMode: null }))}
-          {chipCount >= 2 && (
-            <Button size="sm" variant="quiet" onClick={() => (actions?.onClearChips ? actions.onClearChips() : actions?.onFilters?.({}))}>
+          {filterCount >= 2 && (
+            <Button size="sm" variant="quiet" onClick={() => actions?.onFilters?.({})}>
               {t('list.clearAll')}
             </Button>
           )}
@@ -546,7 +538,7 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
         </Button>
       }
     />
-  ) : model.rows.items !== null && rows.length === 0 ? (
+  ) : model.rows.items !== null && rows.length === 0 && !(model.barOn && empty.kind !== 'search') /* N33: the frame says "No rows with these filters" */ ? (
     workChip ? (
       // F-CL-202: a band door pressed with nobody in it says so, with one Clear (the door left).
       <EmptyState title={workChip.empty} action={clearButton(c('empty.clear'), () => actions?.onWork?.(null))} />
@@ -650,6 +642,7 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
         keys={ownKeys}
         onOpen={(row) => actions?.onOpen?.(row)}
         state={state}
+        filter={model.filter} // N33
         focusRow={model.focusRow}
         {...(depth?.card ? { cards: { fields: depth.card } } : {}) /* F-CL-101: the side's phone card */}
         {...(depth?.exportAbout ? { exportAbout: depth.exportAbout } : {}) /* F-CL-202: what the file holds */}

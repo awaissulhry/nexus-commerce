@@ -78,8 +78,6 @@
     "count_other": "{count} price lists",
     "rows": "Rows: {rows}",
     "rowsHeading": "Saved rows",
-    "kindAll": "Kind: all",
-    "kindIs": "Kind: {kind}",
     "activeFilters": "Filters in use",
     "removeFilter": "Remove the filter {name}",
     "clearAll": "Clear all",

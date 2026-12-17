@@ -103,8 +103,6 @@
     "tableLabel": "Scarti e rilavorazioni",
     "search": "Cerca ordine, fascio, motivo o lotto",
     "viewLabel": "Righe",
-    "kindLabel": "Tipo",
-    "kindAll": "Scarti e rilavorazioni",
     "periodLabel": "Periodo",
     "sizePart": "{size} · {part}",
     "whole": "capo intero",
@@ -120,7 +118,7 @@
       "body": "Qui compaiono gli scarti e le rilavorazioni dichiarati alle fasi e ogni ordine di rilavorazione."
     },
     "loadingSlow": "Ancora in caricamento…",
-    "hint": "{period}: le ultime 500 righe; i filtri e il pareto lavorano su queste. Per ordine, fascio, fase e postazione, mai per persona."
+    "hint": "{period}: le 500 righe più recenti che corrispondono; il pareto conta queste. Per ordine, fascio, fase e postazione, mai per persona."
   },
   "replacement": {
     "chip": "{kind} {quantity} · {status}",

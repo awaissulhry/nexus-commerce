@@ -198,13 +198,6 @@ export function readMailVersion(api: ApiClient, inboundEmailId: string, signal?:
 const partyOption = z.object({ id: z.string(), code: z.string(), legalName: z.string(), tradeName: z.string().nullable() })
 export type PartyOption = z.infer<typeof partyOption>
 
-/** The customers and brands an inquiry may be from (parties.view). */
-export function listCustomers(api: ApiClient, companyId: string | null, signal?: AbortSignal): Promise<PartyOption[]> {
-  return api
-    .get('/parties', { query: { role: 'CUSTOMER,BRAND', status: 'ACTIVE', companyId: companyId ?? undefined, limit: 200 }, schema: z.object({ parties: z.array(partyOption) }), signal })
-    .then((result) => result.parties)
-}
-
 const contactOption = z.object({ id: z.string(), name: z.string(), email: z.string().nullable(), status: z.string() })
 export type ContactOption = z.infer<typeof contactOption>
 
@@ -358,6 +351,8 @@ export interface IncomingQuery {
   outcome?: RequestOutcome | null
   /** F-CQ-103 (B-CQ-021): some kinds only (the customer's tab: requests and portal orders; change requests are after an order). */
   kinds?: readonly IncomingKind[] | null
+  /** N33: the filter bar's term. */
+  f?: string
 }
 
 /**
@@ -381,6 +376,7 @@ export function listIncoming(api: ApiClient, query: IncomingQuery, options: { cu
       receivedTo: query.receivedTo ?? undefined,
       outcome: query.outcome ?? undefined,
       kinds: query.kinds && query.kinds.length > 0 ? query.kinds.join(',') : undefined, // F-CQ-103
+      f: query.f || undefined, // N33
       limit: options.limit ?? INCOMING_PAGE,
       cursor: options.cursor ?? undefined,
     },
@@ -407,9 +403,9 @@ export type WaitingPage = z.infer<typeof waitingPage>
 /** The most conversations one page brings (the API's WAITING_PAGE_MAX). */
 export const WAITING_PAGE = 100
 
-export function listCustomerReplies(api: ApiClient, query: { companyId?: string | null; partyId?: string | null }, options: { cursor?: string | null; signal?: AbortSignal } = {}): Promise<WaitingPage> {
+export function listCustomerReplies(api: ApiClient, query: { companyId?: string | null; partyId?: string | null; /** N33: several customers of the filter bar. */ partyIds?: readonly string[] }, options: { cursor?: string | null; signal?: AbortSignal } = {}): Promise<WaitingPage> {
   return api.get('/threads/waiting', {
-    query: { side: 'CUSTOMER', companyId: query.companyId ?? undefined, partyId: query.partyId ?? undefined, limit: WAITING_PAGE, cursor: options.cursor ?? undefined },
+    query: { side: 'CUSTOMER', companyId: query.companyId ?? undefined, partyId: query.partyId ?? undefined, partyIds: query.partyIds && query.partyIds.length > 0 ? query.partyIds.join(',') : undefined, limit: WAITING_PAGE, cursor: options.cursor ?? undefined },
     schema: waitingPage,
     signal: options.signal,
   })

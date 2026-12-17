@@ -368,4 +368,28 @@ describe('a receipt in two parts, a line sent back, a draft cancelled, the list'
     expect((await ok(call('manager', 'GET', '/inventory/transfer-orders?status=CANCELLED'))).rows).toHaveLength(2)
     expect((await ok(call('receiver', 'GET', '/inventory/transfer-orders'))).rows.map((row: Json) => row.to.id)).toEqual([ids.siteC1, ids.siteC1])
   })
+
+  it('N33: the filter bar narrows the list and its tiles inside the wall; its choices are the sites and materials of the transfers the person sees', async () => {
+    const read = (session: string, f: string) => ok(call(session, 'GET', `/inventory/transfer-orders?f=${encodeURIComponent(f)}`))
+    const cancelled = await read('manager', 'status:CANCELLED,DRAFT')
+    expect((cancelled.rows as Json[]).map((row) => row.status)).toEqual(['CANCELLED', 'CANCELLED'])
+    expect(cancelled.counts).toMatchObject({ ALL: 2, WITH_DIFFERENCES: 0 })
+    expect((await read('manager', 'differences:true')).rows).toEqual([])
+    // The bar's states are the column's words: received with a difference open, closed with none.
+    expect((await read('manager', 'status:RECEIVED')).rows).toEqual([])
+    const received = (await ok(call('manager', 'GET', '/inventory/transfer-orders?status=RECEIVED'))).rows as Json[]
+    expect(received.length).toBeGreaterThan(0)
+    expect(((await read('manager', 'status:CLOSED')).rows as Json[]).map((row) => row.id)).toEqual(received.map((row) => row.id))
+    const lining = (await read('manager', `material:${ids.lining}`)).rows as Json[]
+    expect(lining.map((row) => row.id)).toContain(transfer.id)
+    // The receiver sees only what comes to its site, whatever the bar asks.
+    const all = (await ok(call('manager', 'GET', '/inventory/transfer-orders'))).rows as Json[]
+    const elsewhere = all.filter((row) => row.to.id !== ids.siteC1 && row.from.id !== ids.siteC1)
+    expect(elsewhere.length).toBeGreaterThan(0)
+    expect((await read('receiver', `to:${[...new Set(elsewhere.map((row) => row.to.id))].join(',')}`)).rows).toEqual([])
+    const sites = async (session: string, field: string) => (await ok(call(session, 'GET', `/list-filters/warehouse.transfers/${field}`))).choices.map((choice: Json) => choice.value)
+    expect(await sites('receiver', 'to')).toEqual([ids.siteC1])
+    expect(await sites('manager', 'to')).toEqual(expect.arrayContaining([...new Set(all.map((row) => row.to.id))]))
+    expect(await sites('manager', 'material')).toContain(ids.lining)
+  })
 })

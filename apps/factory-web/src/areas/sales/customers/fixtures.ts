@@ -198,8 +198,8 @@ export const designScreen = defineDesignScreen<CustomersCase>({
     { id: 'view-invoice', label: 'Views ▾ Missing tax data: can’t be invoiced yet', model: list({ view: 'invoice', rows: loaded(rows.filter((row) => row.invoiceBlocked)), total: 2 }) },
     {
       id: 'view-brands',
-      label: 'Views ▾ Brands, with a kind filter',
-      model: list({ view: 'brands', filters: { kind: 'ORGANISATION' }, rows: loaded(rows.filter((row) => row.roles.includes('BRAND'))), total: 2 }),
+      label: 'Views ▾ Brands',
+      model: list({ view: 'brands', rows: loaded(rows.filter((row) => row.roles.includes('BRAND'))), total: 2 }),
     },
     // B-W2b-324: Views ▾ Riders (people): the customers that are people (a team's riders and private riders).
     {

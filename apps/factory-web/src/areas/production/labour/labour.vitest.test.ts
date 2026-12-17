@@ -5,7 +5,7 @@ import { apiErrorFrom } from '../../../lib/api/errors'
 import { createApiClient } from '../../../lib/api/client'
 import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
-import { correctionRequest, labourDispute, labourRecord, scansAround } from './api'
+import { correctionRequest, labourCounts, labourDispute, labourRecord, scansAround } from './api'
 import { base, BLOCK_LONG, BLOCK_NORMAL, CORRECTION, DAY_READY, designScreen, DISPUTE_RECORD, ITEMS, keyOf, ready, type LabourCase } from './fixtures'
 import { designScreen as offStandardScreen } from './offstandard/fixtures'
 import {
@@ -13,6 +13,13 @@ import {
   blockDecision,
   decidesOneCorrection,
   addressText,
+  CHANGES_BAR,
+  DAYS_BAR,
+  lineHidden,
+  narrowsBlocks,
+  QUEUE_BAR,
+  tileAddress,
+  tilesUnder,
   agePhrase,
   approveHeld,
   blockCorrection,
@@ -38,7 +45,6 @@ import {
   rejectHeld,
   reopenDayHeld,
   rowHeld,
-  searchItems,
   sheetHeld,
   tileKind,
   valueText,
@@ -60,7 +66,7 @@ describe('Labour & corrections: the address', () => {
 
   it('reads and writes the kind, the line, the item, the dates; a wrong word is no filter', () => {
     const address = read('kind=OFF_STANDARD&line=l1&q=wo&open=DISPUTE:d1&state=READY&from=2026-11-01&to=2026-11-07&editKind=CLOCK_EDIT&editFrom=2026-11-02&editTo=x')
-    expect(address).toEqual({ kind: 'OFF_STANDARD', line: 'l1', q: 'wo', open: 'DISPUTE:d1', state: 'READY', from: '2026-11-01', to: '2026-11-07', editKind: 'CLOCK_EDIT', editFrom: '2026-11-02', editTo: null })
+    expect(address).toEqual({ kind: 'OFF_STANDARD', line: 'l1', q: 'wo', open: 'DISPUTE:d1', state: 'READY', from: '2026-11-01', to: '2026-11-07', editKind: 'CLOCK_EDIT', editFrom: '2026-11-02', editTo: null, f: '', f2: '', f3: '' })
     expect(read('kind=NOPE&state=NOPE&editKind=NOPE').kind).toBeNull()
     expect(addressText({ ...read(''), kind: 'LINE_DAY', open: 'LINE_DAY:l1:2026-11-16' })).toBe('?kind=LINE_DAY&open=LINE_DAY%3Al1%3A2026-11-16')
     expect(addressText(read(''))).toBe('')
@@ -148,13 +154,6 @@ describe('the queue', () => {
     expect(chunks([], 2)).toEqual([])
   })
 
-  it('searches the line, the work order and the code words; never a person', () => {
-    const found = (q: string) => searchItems(ITEMS, q, (kind) => kind, () => null).map((item) => item.kind)
-    expect(found('wo-00042')).toEqual(['CORRECTION'])
-    expect(found('training')).toEqual(['OFF_STANDARD'])
-    expect(found('')).toHaveLength(ITEMS.length)
-  })
-
   it('after a decision the next item opens: the same place, else the one before, else nothing', () => {
     expect(nextAfter(['a', 'b', 'c'], 'b')).toBe('c')
     expect(nextAfter(['a', 'b', 'c'], 'c')).toBe('b')
@@ -176,6 +175,42 @@ describe('the queue', () => {
   it('the live messages that matter here (a hint: the page reads again)', () => {
     for (const type of ['labour_day.closed', 'labour_dispute.raised', 'production.scan_correction_requested', 'production.scan_correction_decided', 'production.off_standard_ended', 'production.off_standard_recorded', 'production.off_standard_decided']) expect(isLabourChange(type), type).toBe(true)
     for (const type of ['production.off_standard_code_changed', 'production.off_standard_started', 'production.scan_recorded', 'help_call.raised']) expect(isLabourChange(type), type).toBe(false)
+  })
+})
+
+describe('N33: a filter bar per list', () => {
+  const read = (text: string) => addressOf(new URLSearchParams(text))
+
+  it('the queue: the tile’s kind is in the bar, one kind stays the tile, several are the bar’s, and a tile takes them out again', () => {
+    expect(QUEUE_BAR.term(read('kind=DISPUTE&f=date:today'))).toBe('date:today;kind:DISPUTE')
+    const several = { ...read('kind=DISPUTE'), ...QUEUE_BAR.change(read('kind=DISPUTE'), 'kind:DISPUTE,OFF_STANDARD;date:today') }
+    expect(several).toMatchObject({ kind: null, f: 'kind:DISPUTE,OFF_STANDARD;date:today' })
+    expect(tilesUnder(several)).toBe('date:today')
+    expect({ ...several, ...tileAddress(several, 'LINE_DAY') }).toMatchObject({ kind: 'LINE_DAY', f: 'date:today', open: null })
+    expect({ ...several, ...QUEUE_BAR.change(several, 'kind:LINE_DAY') }).toMatchObject({ kind: 'LINE_DAY', f: '' })
+  })
+
+  it('the tiles count under the search too', async () => {
+    const asked: unknown[] = []
+    const api = { get: async (path: string, options: { query: unknown }) => void asked.push([path, options.query]) }
+    await labourCounts(api as never, { siteId: null, lineId: null }, 'date:today', ' L1 ')
+    expect(asked).toEqual([['/production/labour/counts', { siteId: undefined, lineId: undefined, f: 'date:today', q: 'L1' }]])
+  })
+
+  it('the changes and the line days: older links read into their own bar; its change leaves no older form beside it', () => {
+    const old = read('editKind=CLOCK_EDIT&editFrom=2026-11-02&state=READY&from=2026-11-01&to=2026-11-07')
+    expect(CHANGES_BAR.term(old)).toBe('kind:CLOCK_EDIT;changed>=2026-11-02')
+    expect(DAYS_BAR.term(old)).toBe('state:READY;date>=2026-11-01;date<=2026-11-07')
+    const next = { ...old, ...CHANGES_BAR.change(old, 'changed:this-week') }
+    expect(next).toMatchObject({ editKind: null, editFrom: null, f: '', f2: 'changed:this-week', state: 'READY', from: '2026-11-01' })
+    const both = { ...next, ...DAYS_BAR.change(next, 'state:OPEN,READY') }
+    expect(both).toMatchObject({ state: null, from: null, to: null, f2: 'changed:this-week', f3: 'state:OPEN,READY' })
+    expect(read(addressText(both).slice(1))).toEqual(both)
+  })
+
+  it('a narrowed queue approves the normal blocks it shows, never one the filter hides; the page’s line is not asked twice', () => {
+    expect([read(''), read('kind=OFF_STANDARD'), read('line=l1'), read('q=l2'), read('f=date:today')].map(narrowsBlocks)).toEqual([false, false, false, true, true])
+    expect([read('line=l1'), read('')].map((address) => lineHidden({ address }))).toEqual([['line'], []])
   })
 })
 

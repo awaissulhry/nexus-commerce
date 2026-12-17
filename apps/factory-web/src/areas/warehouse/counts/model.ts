@@ -3,6 +3,9 @@ import { PERIOD_LOCK_ISSUES } from '@nexus/factory-domain/accounting/periods'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { isEveryCustomerRefusal } from '../../production/_shared/customer/model'
 import type { CountLine, CountQuery, CountRecord, CountRow, CountStatus, CountTiles } from './api'
+// N33: the filter bar above the list.
+import { COUNT_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
+import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
 
 /**
  * Warehouse › Counts (SCR-132) — the pure rules of the list, the count record and its dialogs: what this person may do
@@ -106,6 +109,8 @@ export interface CountsAddress {
   q: string
   siteId: string | null
   isNew: boolean
+  /** N33: the filter bar's term (`?f=`). */
+  f: string
 }
 
 export function addressOf(params: { get(name: string): string | null } | null): CountsAddress {
@@ -114,14 +119,24 @@ export function addressOf(params: { get(name: string): string | null } | null): 
     q: params?.get('q') ?? '',
     siteId: params?.get('site') || null,
     isNew: params?.get('new') === '1',
+    f: termOfAddress(params),
   }
 }
+
+/** N33: the bar beside the older terms: ONE site stays `?site=` (New count starts with it), ONE state its saved row. */
+export const COUNT_BAR = addressBar<typeof COUNT_FILTERS, CountsAddress>(COUNT_FILTERS, {
+  single: { site: 'siteId' },
+  views: { key: 'view', field: 'status', states: { drafts: 'DRAFT', counting: 'COUNTING', applied: 'APPLIED', signedOff: 'SIGNED_OFF', cancelled: 'CANCELLED' }, all: 'all', base: 'open', excludes: { waiting: ['DRAFT', 'COUNTING', 'APPROVED', 'APPLIED', 'SIGNED_OFF', 'CANCELLED'], toApply: ['DRAFT', 'COUNTING', 'APPLIED', 'SIGNED_OFF', 'CANCELLED'], yearEnd: ['SIGNED_OFF', 'CANCELLED'] } },
+})
+/** The saved rows that are not one state: the Rows menu's (the states are the bar's). */
+export const ROW_VIEWS: readonly ListView[] = ['open', 'waiting', 'toApply', 'yearEnd', 'all']
 
 export function addressText(address: CountsAddress): string {
   const query = new URLSearchParams()
   if (address.view !== 'open') query.set('view', address.view)
   if (address.q.trim()) query.set('q', address.q.trim())
   if (address.siteId) query.set('site', address.siteId)
+  if (address.f) query.set('f', address.f)
   if (address.isNew) query.set('new', '1')
   const text = query.toString()
   return text ? `?${text}` : ''

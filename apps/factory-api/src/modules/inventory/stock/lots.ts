@@ -1,8 +1,8 @@
-import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import type { FactoryClient, LotQualityStatus, Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, businessDate, parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { workOrderUses } from '@nexus/factory-domain/quality/lab/trace'
 import { ZERO } from '@nexus/factory-domain/tax/decimal'
@@ -11,6 +11,10 @@ import { actorOf } from '../../../core/context'
 import { mayAt, officeContextOf, assertWholeWarehouse } from '../ledger/access'
 import { decimalText, fixed, locatedBy, PARTY_SELECT, partyName, SCOPE, type Located } from './read-kit'
 import type { LotRow } from './reads-contract'
+// N33: the filter bar.
+import { LOT_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
+import { serverClock } from '../../../core/time'
+import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 
 /**
  * Warehouse › Lots & traceability (design warehouse.lots; SCM-232, SCM-240, SCM-241; Owner answer Q3 (a): goods on
@@ -125,8 +129,25 @@ export interface StockLotQuery {
   readonly receivedFrom?: string | undefined
   readonly receivedTo?: string | undefined
   readonly q?: string | undefined
+  /** N33: the filter bar's term. */
+  readonly f?: string | undefined
   readonly cursor?: string | undefined
   readonly limit: number
+}
+
+/** N33: the filter bar as a where of the lots (this list and its W2b views, ../lots-depth/list.ts): the rows', and the tiles' (each tile picks its quality itself). */
+export function lotBar(context: Parameters<typeof actorOf>[0], term: string | undefined): { readonly rows: Prisma.LotWhereInput; readonly tiles: Prisma.LotWhereInput } {
+  const asks = asksOf(actorOf(context), LOT_FILTERS, term)
+  const where = (picked: typeof asks) =>
+    filterWhere<typeof LOT_FILTERS, Prisma.LotWhereInput>(LOT_FILTERS, picked, {
+      supplier: ({ values }) => ({ supplierId: { in: [...values] } }),
+      material: ({ values }) => ({ itemId: { in: [...values] } }),
+      colour: ({ values }) => ({ itemColour: { code: { in: [...values] } } }),
+      quality: ({ values }) => ({ qualityStatus: { in: [...values] as LotQualityStatus[] } }),
+      received: (ask) => dayWhere<Prisma.LotWhereInput>(ask, { today: businessDate(serverClock.now()), column: (receivedAt) => ({ receivedAt }), zone: BUSINESS_TIME_ZONE }),
+      site: ({ values }) => ({ siteId: { in: [...values] } }),
+    })
+  return { rows: where(asks), tiles: where(new Map([...asks].filter(([key]) => key !== 'quality'))) }
 }
 
 /** The lots the caller may see, newest first (UUIDv7: the order they were made), with the tiles' counts. */
@@ -134,17 +155,20 @@ export async function listStockLots(caller: CommandCaller, query: StockLotQuery)
   const context = officeContextOf(caller)
   assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
   const scope: Prisma.LotWhereInput = { AND: [scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, SCOPE) as Prisma.LotWhereInput, query.siteId ? { siteId: query.siteId } : {}] }
+  const bar = lotBar(context, query.f) // N33
+  const tiles: Prisma.LotWhereInput = { AND: [scope, bar.tiles] }
   const text = query.q?.trim()
   return caller.withClient(async (client) => {
     let inStock: string[] | null = null
     if (query.inStock) {
-      const scoped = await client.lot.findMany({ where: scope, select: { id: true } })
+      const scoped = await client.lot.findMany({ where: { AND: [scope, bar.rows] }, select: { id: true } })
       const located = scoped.length > 0 ? await locatedBy(client, 'lotId', { lotId: { in: scoped.map((lot) => lot.id) } }) : new Map<string, Located>()
       inStock = [...located].filter(([, entry]) => entry.onHand.greaterThan(0)).map(([lotId]) => lotId)
     }
     const filters: Prisma.LotWhereInput = {
       AND: [
         scope,
+        bar.rows, // N33
         query.itemId ? { itemId: query.itemId } : {},
         query.supplierId ? { supplierId: query.supplierId } : {},
         query.quality ? { qualityStatus: query.quality } : query.onHold ? { qualityStatus: { in: ['QUARANTINE', 'BLOCKED'] } } : {},
@@ -162,8 +186,8 @@ export async function listStockLots(caller: CommandCaller, query: StockLotQuery)
     const shown = page.slice(0, query.limit)
     const [figures, byStatus, byCrVi] = await Promise.all([
       figuresOf(client, shown.map((lot) => lot.id)),
-      client.lot.groupBy({ by: ['qualityStatus'], where: scope, _count: { _all: true } }),
-      client.lot.groupBy({ by: ['crViStatus'], where: { AND: [scope, { qualityStatus: { not: 'REJECTED' } }] }, _count: { _all: true } }),
+      client.lot.groupBy({ by: ['qualityStatus'], where: tiles, _count: { _all: true } }),
+      client.lot.groupBy({ by: ['crViStatus'], where: { AND: [tiles, { qualityStatus: { not: 'REJECTED' } }] }, _count: { _all: true } }),
     ])
     const status = (value: string) => byStatus.find((row) => row.qualityStatus === value)?._count._all ?? 0
     const crVi = (value: string) => byCrVi.find((row) => row.crViStatus === value)?._count._all ?? 0

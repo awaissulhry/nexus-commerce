@@ -18,9 +18,12 @@ import {
   type DayBlocker,
   type LineDayState,
 } from '@nexus/factory-domain/production/labour/rules'
+import { rowTest, wordRange, type DayAsk } from '@nexus/factory-domain/views/filters/spec'
+import { LINE_DAY_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
 import { command, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { asksOf } from '../../../platform/list-filters/where'
 import { labourActor, officeLine, officeOf, refuse } from './access'
 import type { CloseBody, DaysQuery, ReopenBody } from './contract'
 import { dayColumn, dayRange, employeesOfWorkers, isoDay, lineOf, lineSources, onLines, peopleNames, type LineRow, type Reader, type SiteRow } from './store'
@@ -260,17 +263,38 @@ export function defaultRange(query: { readonly from?: string | undefined; readon
   return { from, to }
 }
 
+/**
+ * N33: the days a labour list reads for what its bar asks of a day, from the first to the last of them (a list spans at most
+ * LABOUR_LIMITS.daysPerList days; more is refused in words, never cut in silence). An open end is today; an open start is as far back
+ * as one list goes. The rows are tested again afterwards: "today" and "last week" leave days between them.
+ */
+export function askedRange(ask: DayAsk | undefined, today: BusinessDate): { readonly from?: BusinessDate; readonly to?: BusinessDate } {
+  if (!ask) return {}
+  const words = ask.words.flatMap((word) => (word === 'none' ? [] : [wordRange(word, today)]))
+  const own = ask.from !== null || ask.to !== null
+  // A window beside words narrows them (dayPasses): the window's days are enough.
+  const ranges = own ? [{ from: ask.from, to: ask.to }] : words
+  if (ranges.length === 0) return {}
+  const ends = ranges.map((range) => (range.to === null || (range.to > today && (range.from ?? today) <= today) ? today : range.to)).sort()
+  const to = ends[ends.length - 1]!
+  const starts = ranges.map((range) => range.from ?? addDays(to, 1 - LABOUR_LIMITS.daysPerList)).sort()
+  return { from: starts[0]!, to }
+}
+
 /** The line days of the caller's sites (design "Line days"): the days something happened on, newest first. */
 export async function listDays(caller: CommandCaller, query: DaysQuery) {
-  officeOf(caller)
-  const { from, to } = defaultRange(query, serverClock.now())
+  const asks = asksOf(actorOf(officeOf(caller)), LINE_DAY_FILTERS, query.f)
+  const today = businessDate(serverClock.now())
+  const { from, to } = defaultRange({ ...query, ...askedRange(asks.get('date') as DayAsk | undefined, today) }, serverClock.now())
+  // N33: the bar, on every line day of those dates (the list is read whole).
+  const passes = rowTest<typeof LINE_DAY_FILTERS, ReturnType<typeof dayViewOf>>(LINE_DAY_FILTERS, asks, { state: (day) => day.state, line: (day) => day.line.id, date: (day) => day.workDate }, today)
   return caller.withClient(async (db) => {
     const lines = await linesInScope(db, caller, query)
     const facts = [...(await dayFactsOf(db, lines, from, to)).values()].filter((acc) => acc.activity)
     const names = await peopleNames(db, facts.flatMap((acc) => [acc.row?.closedById ?? null, acc.row?.reopenedById ?? null]))
     const days = facts
       .map((acc) => dayViewOf(acc, names))
-      .filter((day) => !query.state || day.state === query.state)
+      .filter((day) => (!query.state || day.state === query.state) && passes(day))
       .sort((a, b) => (a.workDate !== b.workDate ? (a.workDate < b.workDate ? 1 : -1) : a.line.code < b.line.code ? -1 : a.line.code > b.line.code ? 1 : 0))
     return { from, to, days }
   })

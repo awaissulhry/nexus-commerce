@@ -164,5 +164,20 @@
   "money": {
     "value": "Valore",
     "unitCost": "Costo unitario"
+  },
+  "materialKind": {
+    "LEATHER": "Pelle",
+    "TEXTILE": "Tessuto",
+    "LINING": "Fodera",
+    "MEMBRANE": "Membrana",
+    "PADDING": "Imbottitura",
+    "THREAD": "Filo",
+    "TRIM": "Accessorio",
+    "HARDWARE": "Minuteria",
+    "PROTECTOR": "Protezione",
+    "LABEL": "Etichetta",
+    "PACKAGING": "Imballo",
+    "COMPONENT": "Componente",
+    "FINISHED": "Capi finiti"
   }
 }

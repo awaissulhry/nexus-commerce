@@ -85,6 +85,8 @@ export interface WorkOrdersListModel {
   gate?: boolean
   mixed?: boolean
   noCustomer?: boolean
+  /** N33: the filter bar's term (`?f=`). */
+  f?: string
   // ── F-PR-22 ──
   /** threads.post: "Note to N…" and a row's "Office note…" (held in words without it). */
   noteCan?: boolean

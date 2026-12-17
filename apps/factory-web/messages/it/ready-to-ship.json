@@ -76,5 +76,8 @@
     "deliveredAct": "Segna come consegnata"
   },
   "failed": "Impossibile caricare {part}",
-  "retry": "Riprova"
+  "retry": "Riprova",
+  "filter": {
+    "promised": "Promesso"
+  }
 }

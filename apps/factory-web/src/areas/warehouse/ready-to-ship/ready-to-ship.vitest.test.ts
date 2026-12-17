@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { ReadyOrder, ShipmentRow } from '../shipments/api'
-import { addLinesOf, byCustomer, chipCountOf, chipCountWords, chipOf, chipQuery, oneShipmentBody, oneShipmentHeld, oneShipmentWords, rowActOf, selectionOf, SHIPMENT_CHIPS, shipmentLinesOf, toggled, toggledCustomer } from './model'
+import { addLinesOf, addressOf, addressText, byCustomer, chipCountOf, chipCountWords, chipOf, chipQuery, oneShipmentBody, oneShipmentHeld, oneShipmentWords, rowActOf, selectionOf, SHIPMENT_CHIPS, shipmentLinesOf, toggled, toggledCustomer } from './model'
 import { titleOf } from '../../sales/orders/record/shipments/ways/model'
+// N33
+import { READY_FILTERS, SHIPMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
+import { readTerm } from '@nexus/factory-domain/views/filters/spec'
+import { readyOrders } from '../shipments/api'
+import type { ApiClient } from '../../../lib/api/client'
 
 /**
  * owb-ss3 step 3.4 (design plan § 5n "Shipping › Ready to ship") — the page, pure: the orders with ready garments BY CUSTOMER; the
@@ -126,5 +131,31 @@ describe('the shipments part: Open · Shipped · Arrived · All', () => {
     expect(shipmentLinesOf([{ ...row, deliverDirectly: true, shipTo: { city: 'Torino', country: 'IT', name: 'Rider Shop' }, held: true } as unknown as ShipmentRow])[0]).toMatchObject({ to: { kind: 'direct', name: 'Rider Shop' }, held: true })
     const two = { ...row, salesOrders: [{ id: 'so-1', number: 'SO-2026-0101', customerRef: null }, { id: 'so-2', number: 'SO-2026-0102', customerRef: null }], shippedAt: null, carrierName: null } as unknown as ShipmentRow
     expect(shipmentLinesOf([two])[0]).toMatchObject({ orders: ['SO-2026-0101', 'SO-2026-0102'], carrier: 'gls', at: '2026-11-24T09:00:00.000Z', leftAt: null })
+  })
+})
+
+describe('N33: one filter bar over the orders and the shipments', () => {
+  const A = '11111111-1111-4111-8111-111111111111'
+  const term = `customer:${A};carrier:gls,SENDER;shipBy:late`
+
+  it('the bar and the chip are the address, and it reads back as it was written', () => {
+    expect(addressOf(new URLSearchParams(''))).toEqual({ f: '', chip: 'open' })
+    const address = { f: term, chip: 'arrived' as const }
+    expect(addressOf(new URLSearchParams(addressText('/p', address).slice(3)))).toEqual(address)
+    expect(addressText('/p', { f: '', chip: 'open' })).toBe('/p')
+  })
+
+  it("one term asks both parts: every field of the page's bar is a field of Shipments", () => {
+    expect(readTerm(READY_FILTERS, term, () => true).problems).toEqual([])
+    expect(readTerm(SHIPMENT_FILTERS, term, () => true).problems).toEqual([])
+    const shipments = new Map(SHIPMENT_FILTERS.fields.map((field) => [field.key as string, field.kind as string]))
+    for (const field of READY_FILTERS.fields) expect(shipments.get(field.key)).toBe(field.kind)
+  })
+
+  it('every page of the orders is read, each with the bar', async () => {
+    const asked: unknown[] = []
+    const api = { get: async (_path: string, options: { query: Record<string, unknown> }) => (asked.push(options.query), asked.length === 1 ? { orders: [ORDERS[0]], nextCursor: 'next' } : { orders: [ORDERS[1]], nextCursor: null }) } as unknown as ApiClient
+    expect((await readyOrders(api, term)).map((order) => order.number)).toEqual(['SO-2026-0103', 'SO-2026-0102'])
+    expect(asked).toEqual([{ f: term, cursor: undefined, limit: 200 }, { f: term, cursor: 'next', limit: 200 }])
   })
 })

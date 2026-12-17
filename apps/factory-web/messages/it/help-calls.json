@@ -136,8 +136,6 @@
     "count_other": "{count} chiamate",
     "search": "Cerca postazione, linea, ordine…",
     "viewLabel": "Quali chiamate",
-    "kindLabel": "Tipo di chiamata",
-    "kindAll": "Tutti i tipi",
     "noLine": "—",
     "notYet": "non ancora",
     "failed": "Impossibile leggere le chiamate",

@@ -15,6 +15,9 @@ import type { ReleaseActions, ReleaseDialogModel } from './release/model'
 import type { DepthCounts, DepthFacts } from './depth/api'
 import { DEPTH_VIEWS } from './depth/model'
 import type { LotDepthActions, LotDepthModel } from './depth/view-model'
+// N33: the filter bar.
+import { LOT_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
+import { addressBar, valuesIn } from '../../../list-frame/filters/model'
 
 /**
  * Warehouse › Lots & traceability (SCR-201 the list, SCR-201-record a lot), pure: the saved views and tiles ⇄ the
@@ -45,9 +48,31 @@ export function lotViewOf(params: { get(name: string): string | null } | null, c
   return defaultLotView(can)
 }
 
-/** A view as the API's filters. */
-export function lotQuery(view: LotView, q: string, siteId: string | null, cursor: string | null = null): LotQuery {
-  const base: LotQuery = { siteId, q: q.trim() || null, cursor, limit: 50 }
+// ---- N33: the filter bar ----
+
+/** What the page's address keeps. */
+export interface LotsAddress {
+  view: LotView
+  q: string
+  siteId: string | null
+  /** The filter bar's term. */
+  f: string
+}
+
+/** The saved views that are one quality show in the bar (and one quality picked there is that view: its tile is pressed). */
+const QUALITY_VIEWS = { quarantine: 'QUARANTINE', released: 'RELEASED', rejected: 'REJECTED', blocked: 'BLOCKED' } as const satisfies Partial<Record<LotView, string>>
+const VIEW_BAR = addressBar<typeof LOT_FILTERS, LotsAddress>(LOT_FILTERS, { single: { site: 'siteId' }, views: { key: 'view', field: 'quality', states: QUALITY_VIEWS, all: 'all', base: 'all' } })
+export const LOT_BAR = {
+  ...VIEW_BAR,
+  /** "Waiting for release" is the quality of its lots too (quarantine or blocked): a quality picked there looks in every lot. */
+  change: (address: LotsAddress, next: string): Partial<LotsAddress> => VIEW_BAR.change(address.view === 'waiting' && valuesIn(LOT_FILTERS, next, 'quality').length > 0 ? { ...address, view: 'all' } : address, next),
+}
+/** Filtered by what is not in the bar: the search, or a view that is no quality (waiting, in stock, Cr VI, depleted, documents). */
+export const lotsBesideBar = (address: Pick<LotsAddress, 'q' | 'view'>): boolean => address.q.trim() !== '' || (address.view !== 'all' && !(address.view in QUALITY_VIEWS))
+
+/** A view as the API's filters (`f`: the filter bar, N33). */
+export function lotQuery(view: LotView, q: string, siteId: string | null, cursor: string | null = null, f = ''): LotQuery {
+  const base: LotQuery = { siteId, q: q.trim() || null, cursor, limit: 50, ...(f ? { f } : {}) }
   switch (view) {
     case 'waiting':
       return { ...base, onHold: true }
@@ -103,6 +128,8 @@ export interface LotsListModel {
   q: string
   sites: readonly SiteChoice[]
   siteId: string | null
+  /** N33: the filter bar's term. */
+  f: string
   /** owr-s5-gh-office-p2 (glitch hunt S5-25): `moreFailed` — the next page could not be read: the button stays and says so. */
   rows: { items: readonly LotRow[] | null; more: boolean; problem: string | null; moreFailed?: boolean }
   counts: LotCounts | null
@@ -122,9 +149,9 @@ export interface LotsListModel {
 }
 
 export interface LotsListActions {
-  onView?: (view: LotView) => void
   onSearch?: (q: string) => void
-  onSite?: (siteId: string | null) => void
+  /** A view, the filter bar (N33), or everything cleared: the address's terms that change. */
+  onAddress?: (next: Partial<LotsAddress>) => void
   onMore?: () => void
   onRetry?: () => void
   onShowUpdates?: () => void
