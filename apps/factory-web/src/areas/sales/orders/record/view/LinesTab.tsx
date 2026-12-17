@@ -488,7 +488,7 @@ function Lines({ order, model, actions }: { readonly order: Order; readonly mode
           }}
           materialsOf={(row) => {
             const leathers = row.product?.id ? tab?.leathers[row.product.id] : null
-            return leathers ? { options: leathers, only: row.typed.material === undefined ? (leatherOfNew(row.typed, leathers)?.name ?? null) : null } : null
+            return leathers ? { options: leathers, only: leatherOfNew(row.typed, leathers)?.name ?? null } : null
           }}
           {...(acts?.readColours ? { readColours: acts.readColours } : {})}
           heldOf={heldOf}
