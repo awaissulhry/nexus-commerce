@@ -326,7 +326,7 @@ export function MatrixPanel({ model, actions }: Props) {
           columns={columns}
           count={rows ? t('matrix.count', { count: rows.length }) : '—'}
           search={<Input size="sm" type="search" leadingIcon={<Search size={14} aria-hidden />} aria-label={t('matrix.search')} placeholder={t('matrix.search')} {...search.field} />}
-          filter={listFilter(STATUS_BOARD_FILTERS, { term: model.address.f, onTerm: (f) => actions?.onAddress?.({ f }), words: { gap: (value) => t(`gap.${value}`), status: (value) => t(`cell.${value}`) }, drawn: true })}
+          filter={listFilter(STATUS_BOARD_FILTERS, { term: model.address.f, onTerm: (f) => actions?.onAddress?.({ f }), words: { gap: (value) => t(`gap.${value}`), status: (value) => t(`matrix.status.${value}`) }, drawn: true })}
           selection={{
             selected,
             onChange: (ids) => actions?.onSelectStyles?.(ids),

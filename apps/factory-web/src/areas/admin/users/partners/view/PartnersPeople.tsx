@@ -157,7 +157,8 @@ function People({ model, actions, tools, search }: { model: PartnersAudienceMode
         : null,
       role: rowChoices(model.users.items, (user) => {
         const role = portalRoleOf(user)
-        return role ? { value: role, label: t(`role.${role}`) } : null
+        // Each portal has its own Admin: the portal stands beside the role.
+        return role ? { value: role, label: `${t(`role.${role}`)} · ${t(`kind.${role.split('-')[0]!.toUpperCase()}`)}` } : null
       }),
     },
   })

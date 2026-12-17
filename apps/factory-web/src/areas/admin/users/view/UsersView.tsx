@@ -176,7 +176,7 @@ function UsersList({ model, actions }: { model: UsersViewModel; actions?: UsersA
     : listFilter(FLOOR_USER_FILTERS, {
         term: FLOOR_BAR.term(address),
         onTerm: (term) => actions?.onBar?.(term),
-        words: { status: (value) => t(`users.status.${value}`), pin: (value) => t(`users.pin.${value === 'SET' ? 'set' : value === 'NONE' ? 'none' : 'mustChange'}`) },
+        words: { status: (value) => t(`users.workerStatus.${value}`), pin: (value) => t(`users.pin.${value === 'SET' ? 'set' : value === 'NONE' ? 'none' : 'mustChange'}`) },
         labels: { status: t('users.col.status'), pin: t('users.col.pin') },
         own: {
           role: rowChoices(model.workers.items, (worker) => (worker.roles.length > 0 ? worker.roles.map((role) => ({ value: role.roleId, label: words.name(role) })) : { value: 'NONE', label: t('users.noRole') })),

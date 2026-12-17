@@ -340,7 +340,7 @@ function FilesGrid({ model, actions, onHelp }: { model: TechFilesModel; actions?
     term: TECHFILES_BAR.term(address),
     onTerm: (next) => actions?.onAddress?.(TECHFILES_BAR.change(address, next)),
     words: { status: (value) => t(`status.${value}`), risk: (value) => (value === 'NONE' ? t('cell.noRisk') : t(`assessment.${value}`)) },
-    labels: { risk: t('col.risk') },
+    labels: { risk: t('col.risk'), certificate: t('edit.certificate'), keeper: t('col.keeper') },
     drawn: true,
   })
 
