@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { QUIET_LINE_KEYS } from '@nexus/factory-domain/threads/quiet-lines'
+import { ADDS_UP_KEYS } from '@nexus/factory-domain/sales/portal-orders/money' // next round A4
 import { CATALOGUE, createTranslator } from '../../../lib/i18n/messages'
 import { ReaderProvider } from '../../../lib/i18n/provider'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
@@ -66,6 +67,29 @@ describe('owb-po6.2 — Money: the plan, "I paid: tell the factory…" (a notice
     const told = textOf(draw('po6-money-told'))
     expect(told).not.toContain('I paid: tell the factory…')
     expect(told).toContain('You told the factory ·') // owb-po-lm4: the design's flag on the step ("You told the factory · <day>")
+  })
+
+  // Next round 2026-12-18 (A4): "How it adds up" gets the parts of the ONE still-to-pay rule — cancelled pieces (never billed), written off,
+  // paid too much — so it comes to still to pay. The page's list is the server's (factory-domain ADDS_UP_KEYS): a new key is never dropped.
+  it('A4: the money read keeps the cancelled pieces, written off and paid too much rows; each has its words (en + it)', () => {
+    const addsUp = [
+      { key: 'LINES', amount: 170000 },
+      { key: 'CHARGES', amount: 0 },
+      { key: 'VAT', amount: 37400 },
+      { key: 'NEVER_BILLED', amount: -48800 },
+      { key: 'CREDIT_NOTES', amount: 0 },
+      { key: 'PAID', amount: -50000 },
+      { key: 'WRITTEN_OFF', amount: 0 },
+      { key: 'PAID_TOO_MUCH', amount: 0 },
+    ]
+    const parsed = moneySchema.parse({ currency: 'EUR', totals: { order: 207400, invoiced: 0, paid: 50000, stillToPay: 108600 }, addsUp, plan: [], invoices: [], notices: [], may: { notify: true } })
+    expect(parsed.addsUp.map((row) => row.key)).toEqual(ADDS_UP_KEYS)
+    expect(parsed.addsUp.reduce((sum, row) => sum + row.amount, 0)).toBe(parsed.totals.stillToPay)
+    for (const locale of ['en', 'it'] as const) for (const key of ADDS_UP_KEYS) expect(CATALOGUE[locale]['portal-order-page']![`money.addsUpKey.${key}`], `${locale} ${key}`).toBeTruthy()
+    expect(CATALOGUE.en['portal-order-page']!['money.addsUpKey.NEVER_BILLED']).toBe('Cancelled pieces')
+    // The tab draws them (a zero part left out, paid too much with its plus).
+    const tab = read('./view/MoneyTab.tsx')
+    expect(tab).toContain("['NEVER_BILLED', 'CREDIT_NOTES', 'PAID', 'WRITTEN_OFF', 'PAID_TOO_MUCH']")
   })
 
   it('the money read parses the Shape (the rest step\'s id is REST) and never a margin or a cost', () => {

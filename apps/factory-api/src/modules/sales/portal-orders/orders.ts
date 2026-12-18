@@ -29,6 +29,7 @@ import { DRAFT_ROW_WORDS } from '@nexus/factory-domain/sales/portal-orders/sheet
 // B-OM-005 (order money tab M3-B6, M1-S4): a part payment shows to the customer; its still to pay by the office's one rule.
 import { orderMoneyPartsOf } from '@nexus/factory-domain/sales/orders/later-columns'
 import { orderMoneyFactsOf } from '../orders/later-columns'
+import { hasProductionPart } from '../../production/brand/facts' // next round D3: the ONE rule of the production read's 404
 import { lineMockupsOf } from './line-mockups' // owr-s4-f2b
 import { progressFor } from './progress'
 // owb- po1.4 (order workflow): the customer's own columns on its order (the ONE reader).
@@ -435,7 +436,8 @@ async function portalMoneyOf(client: Parameters<typeof orderMoneyFactsOf>[0], or
   const lines = await client.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true, orderId: true, kind: true, quantity: true, closedShortQuantity: true, feeCreditedAt: true, netAmount: true, vatAmount: true } })
   const facts = await orderMoneyFactsOf(client, [order.id], lines)
   const parts = orderMoneyPartsOf({ ...facts.factsOf({ id: order.id, grossAmount: order.grossAmount }), ...(order.status === 'CANCELLED' ? { status: 'CANCELLED' as const } : {}) })
-  return { paidOn: new Map(placed.flatMap((row) => (row.depositRequestId ? [[row.depositRequestId, row._sum.amount ?? 0] as const] : []))), stillToPay: parts.balance, vat: facts.vatOf(order.id) }
+  // Next round 2026-12-18 (A4): + `paid` — the ONE rule's own figure (the Money tab's), for the Overview's "paid".
+  return { paidOn: new Map(placed.flatMap((row) => (row.depositRequestId ? [[row.depositRequestId, row._sum.amount ?? 0] as const] : []))), stillToPay: parts.balance, paid: parts.paid, vat: facts.vatOf(order.id) }
 }
 // ── end B-OM-005 ──
 
@@ -462,7 +464,9 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
     const fromRequest = (await orderSubjects(client, [order.id])).get(order.id)
     // N16 (D1): the step set by hand the office showed this customer, if one stands (the partner role reads only those).
     const standing = (await standingStepsOf(client, [order.id], { customer: true })).get(order.id) ?? null
-    return { lines, states, lineFiles, shipments, shipped, deposits, profiles, sent, ownColumns, subject: fromRequest?.subject ?? null, requestId: fromRequest?.requestId ?? null, standing }
+    // Next round 2026-12-18 (D3): its production row, if one stands (the partner's scope: its own rows only) — for `hasProduction`.
+    const productionRow = await client.brandOrderProduction.findFirst({ where: { salesOrderId: order.id }, select: { salesOrderId: true } })
+    return { lines, states, lineFiles, shipments, shipped, deposits, profiles, sent, ownColumns, subject: fromRequest?.subject ?? null, requestId: fromRequest?.requestId ?? null, standing, productionRow }
   })
   // owb- po1.5: its chosen picture (a file shared with the party: its type; none chosen: the first line's design).
   const picture = await pictureOf((work) => request.withClient(work), order.pictureFileId, order.pictureSetAt)
@@ -626,6 +630,7 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       cancelledOn: order.status === 'CANCELLED' && order.closedAt ? businessDate(order.closedAt) : null,
       version: order.version,
       stillToPay: asMoney('price', tenant.money?.stillToPay ?? null), // B-OM-005
+      paid: asMoney('price', tenant.money?.paid ?? null), // next round A4: what was paid (never total − still to pay)
     },
     milestones,
     promiseHistory: customerPromiseHistory(tenant.history.moves, (lineId) => seqOf.get(lineId)).map((move) => ({ ...move, lines: [...move.lines] })),
@@ -633,6 +638,8 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
     lines,
     pieces: { ordered: progress.totals.ordered, shipped: progress.totals.shipped, open: progress.totals.toShip, closedShort: progress.totals.closedShort },
     productionLevel: tenant.level,
+    // Next round 2026-12-18 (D3): whether GET /portal/production/:orderId answers this order (the ONE rule of its 404), after the partner read.
+    hasProduction: hasProductionPart(order.status, read.productionRow),
     shipments: { shown: read.shipments.length, onTheWay: read.shipments.filter((row) => isOnTheWay(row.status)).length },
     ownColumns: read.ownColumns, // owb- po1.4
     picture, // owb- po1.5

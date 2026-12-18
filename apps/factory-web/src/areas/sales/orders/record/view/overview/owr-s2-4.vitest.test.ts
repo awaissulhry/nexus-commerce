@@ -5,6 +5,9 @@ import { CATALOGUE } from '../../../../../../lib/i18n/messages'
 import { ORDER_FLOW_NS } from '../../flow-words'
 import { personChipsOf } from '../../overview/people'
 import { deliveryWayOf, orderPiecesOf } from '../../overview/facts'
+import { piecesToMake } from '../../lines/office-model' // next round B11
+import { order } from '../../../_demo/fixtures' // next round B11
+import type { Order } from '../../../api' // next round B11
 import { mockPagesOf, pageSizeWordsOf } from '../../overview/mockup'
 import { basketsAnswerOf, nowSentenceOf, onItOf, readyOfBaskets } from '../../production/flow-now'
 import { NOT_ON_ORDER_ISSUE, withSalesOf } from '../../with-sales'
@@ -73,8 +76,14 @@ describe('owr-s2-4 step 2 (O9): the six facts first, today\'s rows under "More f
     expect(deliveryWayOf({ chain: { shipments: [{}] } }, undefined)).toBe('ALONE')
     expect(deliveryWayOf({ chain: { shipments: [] } }, null)).toBeNull()
   })
-  it('the pieces are the lines\' pieces; a charge line is not a piece', () => {
-    expect(orderPiecesOf({ lines: [{ quantity: 8 }, { quantity: 4 }, { quantity: 1, feeKind: 'DEVELOPMENT' }] })).toBe(12)
+  it('the pieces are the lines\' pieces; a charge line is not a piece; next round B11: less what was closed short (17 − 4 → 13)', () => {
+    const base = order('CONFIRMED').lines[0]!
+    const line = (seq: number, over: Partial<Order['lines'][number]>): Order['lines'][number] => ({ ...base, id: `0190f0e2-1910-7000-8000-00000000030${seq}`, seq, closedShort: null, takenOut: false, ...over })
+    expect(orderPiecesOf({ lines: [line(1, { quantity: 8 }), line(2, { quantity: 4 }), line(3, { quantity: 1, kind: 'FEE', feeKind: 'DEVELOPMENT' })] })).toBe(12)
+    // A customer's cancel of 4 of 17 pieces closes the line short (its quantity stays 17): the order has 13 pieces, as the Lines tab says.
+    const closed = { quantity: 4, at: null, byId: null, reason: 'Made up', reasonCode: null }
+    expect(orderPiecesOf({ lines: [line(1, { quantity: 17, closedShort: closed })] })).toBe(13)
+    expect(orderPiecesOf({ lines: [line(1, { quantity: 17, closedShort: closed })] })).toBe(piecesToMake({ lines: [line(1, { quantity: 17, closedShort: closed })] }))
   })
   it('the card: Order · Customer · Pieces · Material · Delivery · On the floor (the design\'s two columns), then ONE More facts fold with today\'s rows', () => {
     const card = read('./FactsCard.tsx')

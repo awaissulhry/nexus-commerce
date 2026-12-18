@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ADDS_UP_KEYS } from '@nexus/factory-domain/sales/portal-orders/money'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 
 /**
@@ -12,7 +13,8 @@ const STEP_KINDS = ['DEPOSIT', 'MILESTONE', 'REST'] as const
 /** The rest's id in the plan (the server's REST_STEP_ID): no deposit request and no milestone stand behind it. */
 export const REST_STEP = 'REST'
 const STEP_STATES = ['PAID', 'PART_PAID', 'DUE', 'LATE', 'LATER'] as const
-const ADDS_UP = ['LINES', 'CHARGES', 'VAT', 'CREDIT_NOTES', 'PAID'] as const
+// Next round 2026-12-18 (A4): the server's own list (+ never billed, written off, paid too much), so the two never drift apart.
+const ADDS_UP = ADDS_UP_KEYS
 
 export const moneySchema = z.object({
   currency: z.string(),

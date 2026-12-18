@@ -195,7 +195,11 @@ function Totals({ read, record, stand, money }: { read: MoneyRead; record: Order
   )
 }
 
-/** "How it adds up": the lines, the charges, VAT → the order total; credit notes and what is paid → still to pay (a zero part is left out). */
+/**
+ * "How it adds up": the lines, the charges, VAT → the order total; the cancelled pieces (never billed), credit notes, what is paid, what was
+ * written off and what was paid too much → still to pay (a zero part is left out). Next round 2026-12-18 (A4): the server sends every part
+ * of the ONE rule, so the rows come to still to pay.
+ */
 function addsUpItems(read: MoneyRead, money: (minor: number) => string, page: (key: string) => string): KeyValueItem[] {
   const amount = (minor: number) => (minor < 0 ? `− ${money(-minor)}` : money(minor))
   const row = (key: MoneyRead['addsUp'][number]['key']) => read.addsUp.find((entry) => entry.key === key) ?? null
@@ -206,9 +210,10 @@ function addsUpItems(read: MoneyRead, money: (minor: number) => string, page: (k
     else if (entry && (entry.amount !== 0 || key === 'LINES')) items.push({ label: page(`money.addsUpKey.${key}`), value: amount(entry.amount) })
   }
   items.push({ label: <b>{page('money.order')}</b>, value: <b>{money(read.totals.order)}</b> })
-  for (const key of ['CREDIT_NOTES', 'PAID'] as const) {
+  for (const key of ['NEVER_BILLED', 'CREDIT_NOTES', 'PAID', 'WRITTEN_OFF', 'PAID_TOO_MUCH'] as const) {
     const entry = row(key)
-    if (entry && (entry.amount !== 0 || key === 'PAID')) items.push({ label: page(`money.addsUpKey.${key}`), value: amount(entry.amount) })
+    // Paid too much is the one part added back after the total (a plus): its sign is said, as the others' minus.
+    if (entry && (entry.amount !== 0 || key === 'PAID')) items.push({ label: page(`money.addsUpKey.${key}`), value: key === 'PAID_TOO_MUCH' && entry.amount > 0 ? `+ ${money(entry.amount)}` : amount(entry.amount) })
   }
   items.push({ label: <b>{page('money.stillToPay')}</b>, value: <b>{money(read.totals.stillToPay)}</b> })
   return items

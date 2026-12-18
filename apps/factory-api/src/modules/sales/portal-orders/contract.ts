@@ -311,6 +311,11 @@ export const recordContract = defineContract({
         version: z.number().int(),
         /** B-OM-005 (order money tab M1-S4): what is still to pay on the order, by the office's own rule (a cancelled order owes 0). */
         stillToPay: money.price(z.number().int().nullable()),
+        /**
+         * Next round 2026-12-18 (A4): what the customer paid on the order — the ONE rule's `paid` (payments placed on its deposit requests
+         * and its share of its invoices' payments, less refunds), the Money tab's own figure; never the total less still to pay.
+         */
+        paid: money.price(z.number().int().nullable()),
       }),
       milestones: z.array(milestone),
       promiseHistory: z.array(
@@ -337,6 +342,11 @@ export const recordContract = defineContract({
        * …/progress answers from PROGRESS on (production-brand/levels shares(level, 'progress')).
        */
       productionLevel: z.enum(PRODUCTION_SHARE_LEVELS),
+      /**
+       * Next round 2026-12-18 (D3): the order has a production part (GET /portal/production/:orderId answers it) — kept by the keeper, or
+       * with its production row (production/brand/facts hasProductionPart, the ONE rule of that read's 404). False: the page asks nothing.
+       */
+      hasProduction: z.boolean(),
       shipments: output({ shown: z.number().int(), onTheWay: z.number().int() }),
       /** owb- po1.4: the customer's own columns ON this order (in order) and their values (lineId → columnId → value). */
       ownColumns: recordOwnColumns,
@@ -587,7 +597,7 @@ export const moneyContract = defineContract({
       totals: notMoney(output({ order: amount, invoiced: amount, paid: amount, stillToPay: amount, payments: notMoney(z.number().int()).optional() })),
       /** No tax details yet: the order total is without VAT, and VAT is added later. */
       vatLater: z.boolean(),
-      /** How it adds up: lines, charges, VAT, credit notes (negative), paid (negative). */
+      /** How it adds up: lines, charges, VAT, never billed, credit notes, paid, written off (negative), paid too much (next round A4: it comes to still to pay). */
       addsUp: z.array(output({ key: z.enum(ADDS_UP_KEYS), amount: money.price(z.number().int()) })),
       /** The payment plan: its milestones (else its deposit requests) and the rest (`id` 'REST': no deposit request, no milestone). */
       plan: z.array(output({ id: z.string(), kind: z.enum(PLAN_STEP_KINDS), percent: z.number().nullable(), amount: money.price(z.number().int()), due: day.nullable(), state: z.enum(PLAN_STATES), paid: amount, noticeOpen: z.boolean() })),

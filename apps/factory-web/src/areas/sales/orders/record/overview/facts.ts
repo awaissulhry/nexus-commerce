@@ -7,6 +7,7 @@ import { depthEditHeld, type DepthCan } from '../../depth/model'
 import { isFinal, romeToday, shipToFollows, type OrderAbilities, type Phrase } from '../../model'
 import { INTL_LOCALE, type Locale } from '../../../../../lib/i18n/locales'
 import { languageName } from '../../../../_shared/reasons/model'
+import { piecesToMake } from '../lines/office-model' // next round B11: the ONE rule of the order's pieces
 
 /**
  * F-OO-209 (order overview 11-design §7; Owner §7) — Order facts: only the facts found nowhere else on the Overview, each changeable
@@ -128,6 +129,10 @@ export function deliveryWayOf(order: { readonly chain: { readonly shipments: rea
   return shipments.some((shipment) => (shipment.orders ?? []).length > 1) ? 'TOGETHER' : 'ALONE'
 }
 
-/** The pieces of the order: its lines' pieces (a charge line is not a piece; s2-lines-tabs (R6): nor a line a change took out). */
-export const orderPiecesOf = (order: { readonly lines: readonly { readonly quantity: number; readonly feeKind?: string | null; readonly takenOut?: boolean | undefined }[] }): number => order.lines.filter((line) => !line.feeKind && !line.takenOut).reduce((sum, line) => sum + line.quantity, 0)
+/**
+ * The pieces of the order: its lines' pieces (a charge line is not a piece; s2-lines-tabs (R6): nor a line a change took out). Next round
+ * 2026-12-18 (B11): less what was closed short (a customer's cancel closes the line short; its quantity stays) — the Lines tab's own rule
+ * (piecesToMake), the same as the list and the customer's page (factory-domain piecesKept).
+ */
+export const orderPiecesOf = (order: Pick<Order, 'lines'>): number => piecesToMake(order)
 // ---- end owr-s2-4 step 2

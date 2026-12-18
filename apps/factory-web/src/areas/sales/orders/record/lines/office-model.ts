@@ -11,6 +11,7 @@ import { productTypeOf, typedDescriptionOf, type KnownProduct } from '../../../.
 import { isNewKey, isTypedOut, saysTheSame, typedCellsOf, type SameOfHost, type Typed, type TypedCells, type TypedLine } from '../../../../../lib/lines-grid/order/typed'
 import { lineTotalOf, priceCheckOf, type PriceCheck } from '../../../../../lib/lines-grid/prices'
 import { gridRowWords } from '@nexus/factory-domain/sales/portal-ordering/grid'
+import { piecesKept } from '@nexus/factory-domain/sales/orders/orders' // next round B11
 import type { StyleDetail } from '../../../inquiries/api'
 import type { AmendLineInput, LineDetailsInput, Order, OrderLine } from '../../api'
 import { amendHeld, closableLines, closeLinesHeld, type CellFloors } from '../../daily-model'
@@ -60,7 +61,7 @@ export function officeLinesIn(order: Pick<Order, 'lines'>, known: (styleId: stri
 export const lineOf = (order: Pick<Order, 'lines'>, row: Pick<OrderGridLine, 'lineId'> | null): OrderLine | null => (row?.lineId ? (order.lines.find((line) => line.id === row.lineId) ?? null) : null)
 
 /** The order's pieces as they will be made: what was closed of a line is not among them. */
-export const piecesToMake = (order: Pick<Order, 'lines'>): number => goodsLines(order).reduce((sum, line) => sum + (line.takenOut ? 0 : line.quantity - (line.closedShort?.quantity ?? 0)), 0)
+export const piecesToMake = (order: Pick<Order, 'lines'>): number => goodsLines(order).reduce((sum, line) => sum + (line.takenOut ? 0 : piecesKept(line.quantity, line.closedShort?.quantity)), 0) // next round B11: the ONE rule
 
 /** The pieces a row of a line closed with fewer pieces will still be made in (those sent are among them); null: it is not closed, or its size is not told apart. */
 export function toMakeOf(order: Pick<Order, 'lines'>, row: OrderGridLine): number | null {

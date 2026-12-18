@@ -3,6 +3,7 @@ import { orderStageOf } from '@nexus/factory-domain/production-brand/stages'
 import { lineStageFactsOf, type LineSizeRow } from './facts'
 import { brandKeeperHandler, HOLD_EVENTS, KEEPER_EVENTS, planChanges, planKeep, STAGE_EVENTS, type KeeperRow, type KeeperTarget } from './keeper'
 import { customerMaterialWaits, earliestMissingOf } from './facts' // B-PT-016
+import { hasProductionPart } from './facts' // next round D3
 import { planLeaving } from './keeper' // B-MS-004
 import type { BrandStage } from '@nexus/factory-domain/production-brand/stages' // B-MS-004
 import { HAND_STAGE_NOTICE_DELAY_MS } from '@nexus/factory-domain/production-brand/stage-set' // B-MS-008
@@ -348,3 +349,18 @@ describe('B-PT-016: when an order waits on its customer’s material', () => {
   })
 })
 // ── end B-PT-016 ──
+
+// ── next round 2026-12-18 (D3): the ONE rule of "this order has a production part" (the portal order read's `hasProduction`, the production
+// reads' 404): kept by the keeper, or with its production row (a shipped order keeps its state as history) ──
+describe('hasProductionPart', () => {
+  it('a kept order has one; a shipped order only with its row; a cancelled or shipped order without a row has none', () => {
+    for (const status of ['CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED']) expect(hasProductionPart(status, undefined), status).toBe(true)
+    expect(hasProductionPart('SHIPPED', { salesOrderId: 'x' })).toBe(true)
+    expect(hasProductionPart('DELIVERED', { salesOrderId: 'x' })).toBe(true)
+    for (const status of ['SHIPPED', 'DELIVERED', 'CLOSED', 'CANCELLED', 'PENDING_APPROVAL']) {
+      expect(hasProductionPart(status, undefined), status).toBe(false)
+      expect(hasProductionPart(status, null), status).toBe(false)
+    }
+  })
+})
+// ── end next round D3 ──

@@ -1,5 +1,6 @@
 import { isHiddenAddress } from '@nexus/factory-domain/brand-privacy/rules' // N22 (session 6)
 import { shares } from '@nexus/factory-domain/production-brand/levels'
+import { piecesKept } from '@nexus/factory-domain/sales/orders/orders' // next round B11
 import { holdView, mostSerious, type PiecesColourway } from '../../../../lib/production/model'
 import { wordsFor } from '../../../../lib/production/words'
 import type { OrderRecord } from '../api'
@@ -363,6 +364,18 @@ function whatOf(request: OverviewInput['requests']['items'][number], words: Orde
   return parts.join(' · ')
 }
 
+/**
+ * Next round 2026-12-18 (A4): what the customer paid on the order — the read's own figure (the server's ONE money rule, the Money tab's
+ * "Paid"); null: not read (no price grain, an older answer). Never the total less still to pay. The Overview's card and sentence read it.
+ */
+export const paidOfOrder = (order: Pick<OrderRecord['order'], 'paid'>): number | null => (typeof order.paid === 'number' ? order.paid : null)
+
+/**
+ * Next round 2026-12-18 (B11): the order's PIECES — ordered less closed short (a cancel closes a line short; its quantity stays), the ONE
+ * rule of both doors (factory-domain piecesKept; the office's Order facts and its list say the same).
+ */
+export const piecesOfOrder = (record: Pick<OrderRecord, 'pieces'>): number => piecesKept(record.pieces.ordered, record.pieces.closedShort)
+
 /** Card 5 — What you pay (5.4): price holders only (the money grain); facts only, the ONE Pay door is the deposit strip. */
 export interface PayModel {
   readonly title: string
@@ -392,9 +405,10 @@ export function payOf(input: OverviewInput): PayModel | null {
   const fromDeposits = record.deposits.length > 0 ? record.deposits.filter((deposit) => deposit.status !== 'CANCELLED').reduce((sum, deposit) => sum + (typeof deposit.paidAmount === 'number' ? deposit.paidAmount : deposit.status === 'PAID' ? (deposit.amount ?? 0) : 0), 0) : null
   const gross = typeof order.grossAmount === 'number' ? order.grossAmount : null
   const still = cancelled ? 0 : typeof order.stillToPay === 'number' ? order.stillToPay : null
-  // pp-fx4 (walk W-10): Paid is what the read says was paid — the total less what is still to pay (deposits AND invoices paid: a
-  // shipped order's €200 had no row); only the deposits' when the read has no still-to-pay figure. A figure the read lacks is said so.
-  const paid = gross !== null && still !== null ? Math.max(0, gross - still) : fromDeposits
+  // pp-fx4 (walk W-10): Paid is what the read says was paid (deposits AND invoices paid: a shipped order's €200 had no row); only the
+  // deposits' when the read has no figure. A figure the read lacks is said so. Next round 2026-12-18 (A4): the read's own `paid`, never
+  // the total less still to pay (that counted cancelled pieces, credit notes and write-offs as paid).
+  const paid = paidOfOrder(order) ?? fromDeposits
   const figure = (value: number | null): Pick<OverviewRow, 'value' | 'hint'> => (value === null ? { value: '—', hint: t('overview.notRead') } : { value: money(value) })
   // pp-fx4 (walk W-16): one fact, one word — the total and what is left to pay say what Lines › Totals says.
   const rows: OverviewRow[] = cancelled

@@ -11,10 +11,50 @@ export const PLAN_STEP_KINDS = ['DEPOSIT', 'MILESTONE', 'REST'] as const
 export type PlanStepKind = (typeof PLAN_STEP_KINDS)[number]
 export const PLAN_STATES = ['PAID', 'PART_PAID', 'DUE', 'LATE', 'LATER'] as const
 export type PlanState = (typeof PLAN_STATES)[number]
-export const ADDS_UP_KEYS = ['LINES', 'CHARGES', 'VAT', 'CREDIT_NOTES', 'PAID'] as const
+/**
+ * "How it adds up", in order: the lines, the charges, VAT (→ the order total), then the parts of the ONE still-to-pay rule — pieces
+ * closed short and credited charges (NEVER_BILLED), credit notes, paid, written off — and what was paid over what the order asks
+ * (PAID_TOO_MUCH, a plus). Next round 2026-12-18 (A4): the sum always comes to still to pay (the office's Totals rows, the same parts).
+ */
+export const ADDS_UP_KEYS = ['LINES', 'CHARGES', 'VAT', 'NEVER_BILLED', 'CREDIT_NOTES', 'PAID', 'WRITTEN_OFF', 'PAID_TOO_MUCH'] as const
 export type AddsUpKey = (typeof ADDS_UP_KEYS)[number]
 export const MONEY_DOCUMENT_KINDS = ['INVOICE', 'CREDIT_NOTE'] as const
 export const NOTICE_STATES = ['OPEN', 'RECORDED', 'DISMISSED'] as const
+
+/** What "How it adds up" is made of, in minor units (the order's lines and charges net, its VAT; the ONE still-to-pay rule's parts). */
+export interface AddsUpFacts {
+  readonly lines: number
+  readonly charges: number
+  readonly vat: number
+  /** The order total the tab shows (its gross, and the VAT its invoices added when it was made without tax details). */
+  readonly orderTotal: number
+  readonly neverBilled: number
+  readonly credited: number
+  readonly paid: number
+  readonly writtenOff: number
+}
+
+const minus = (amount: number): number => (amount === 0 ? 0 : -amount)
+
+/**
+ * Next round 2026-12-18 (A4): "How it adds up", every key of ADDS_UP_KEYS in its order (a zero part stays in the answer; the page leaves
+ * it out). The parts are the ONE rule's (sales/orders later-columns orderMoneyPartsOf), so lines + charges + VAT − never billed − credit
+ * notes − paid − written off + paid too much = still to pay, for an open order (a cancelled one owes 0 whatever was paid). Paid too much
+ * = paid over what the order asks (its total less never billed, credited and written off), as the office's Totals say it. Pure.
+ */
+export function addsUpOf(facts: AddsUpFacts): { readonly key: AddsUpKey; readonly amount: number }[] {
+  const asked = facts.orderTotal - facts.neverBilled - facts.credited - facts.writtenOff
+  return [
+    { key: 'LINES', amount: facts.lines },
+    { key: 'CHARGES', amount: facts.charges },
+    { key: 'VAT', amount: facts.vat },
+    { key: 'NEVER_BILLED', amount: minus(facts.neverBilled) },
+    { key: 'CREDIT_NOTES', amount: minus(facts.credited) },
+    { key: 'PAID', amount: minus(facts.paid) },
+    { key: 'WRITTEN_OFF', amount: minus(facts.writtenOff) },
+    { key: 'PAID_TOO_MUCH', amount: Math.max(0, facts.paid - asked) },
+  ]
+}
 
 /** The id of the rest of the order (what no step covers): it names no deposit request and no milestone. */
 export const REST_STEP_ID = 'REST'

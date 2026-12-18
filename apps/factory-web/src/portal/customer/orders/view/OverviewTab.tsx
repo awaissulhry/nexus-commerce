@@ -12,7 +12,7 @@ import { lifeOf, lifeSteps, nextStepOf, whereAnswerOf, workCountsOf, type OrderL
 import { linesWaitRowShown, waitingLinesOf } from '../line-waits' // owr-s1-p3 (FINISH PORTAL H5)
 import { dueNowOf } from '../money' // owr-s1-p3 (FINISH PORTAL H5)
 import { openWaitsOf, waitsOf } from '../asks-count' // N14
-import { overviewOf, type RequestsModel } from '../overview/model'
+import { overviewOf, paidOfOrder, piecesOfOrder, type RequestsModel } from '../overview/model'
 import { useOrderWords, type OrderWords } from '../words'
 import type { OrderRecordActions, OrderRecordViewModel } from './OrderRecordView'
 import { ProductionQualityCard } from './QualityCard'
@@ -94,7 +94,7 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
     cancelled: life === 'gone' ? cards.where.headline : null,
     steps: lifeSteps({ life, stage, stageNote: statusLevel || department ? null : cards.where.stageNote, shipped: record.pieces.shipped, total: record.pieces.ordered, partly: partly !== null, productionNow: partly !== null && production?.inProduction === true }, words),
     next: nextStepOf(life, statusLevel, words),
-    facts: { pieces: record.pieces.ordered, promised: promise ? day(promise) : '—', open }, // owr-s2-28 step 5: none before Confirm
+    facts: { pieces: piecesOfOrder(record), promised: promise ? day(promise) : '—', open }, // owr-s2-28 step 5: none before Confirm; next round B11: less closed short
     lines,
     // In production: Progress by line is its own section (share level Progress+), and at the level Status no line's place is said.
     // owb-po-lm6 (design `whereTable()`: every order with lines): PROGRESS BY LINE is here unless its own section (Progress+, being made)
@@ -174,7 +174,7 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
       <WhereLook model={where} {...(actions?.onPicture ? { onPicture: actions.onPicture } : {})} {...(actions?.onRetryProduction ? { onRetry: actions.onRetryProduction } : {})} {...(actions?.onMockupBig ? { onOpenBig: actions.onMockupBig } : {})} />
       {/* N32 (owner round 2026-12-17; pictures 04–06): "Your message" right under it — the whole text, the files big, Reply. */}
       <MessageLook page={model.page} />
-      {making && !statusLevel && cards.progress ? <ProgressLook model={cards.progress} lines={lines.length} pieces={record.pieces.ordered} linesHref={linesHref} fresh={cards.where.fresh} onRetry={cards.progress.from === 'progress' ? actions?.onRetryProgress : actions?.onRetryProduction} /> : null}
+      {making && !statusLevel && cards.progress ? <ProgressLook model={cards.progress} lines={lines.length} pieces={piecesOfOrder(record)} linesHref={linesHref} fresh={cards.where.fresh} onRetry={cards.progress.from === 'progress' ? actions?.onRetryProgress : actions?.onRetryProduction} /> : null}
       {/* owb-po-lm6 (design `secFlow()`: two columns, each from the top) → owr-s2-36 (look round 6 M-47; P/rec.js:120 `secFlow(reqs, dates,
           pay, photos, facts, linked)`, the design draws What you pay on the LEFT under Next dates at every share level): LEFT Asks & changes
           → Next dates → What you pay; RIGHT Quality and photos → Order facts → Linked records. On a phone one column in the same order. */}
@@ -192,7 +192,7 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
           rows={[
             [t('look.facts.yourOrder'), orderNameOf(order, locale, t)],
             ...(order.customerRef ? [[t('look.facts.yourRef'), order.customerRef] as const] : []),
-            [t('look.facts.pieces'), String(record.pieces.ordered)],
+            [t('look.facts.pieces'), String(piecesOfOrder(record))], // next round B11: less closed short
             [t('look.facts.material'), materials.join(' · ') || t('look.facts.notDecided')],
             [t('look.facts.delivery'), order.delivery ? t(`look.facts.way.${order.delivery}`) : isHiddenAddress(order.shipTo) ? <HiddenWords>{t('look.facts.hiddenByAdmin')}</HiddenWords> : (shipTo ?? t('look.facts.notChosen'))],
           ]}
@@ -243,7 +243,7 @@ function paySentenceOf(record: OrderRecord, words: OrderWords): { readonly total
   const money = (minor: number | null) => (minor === null ? '—' : words.money(minor, order.currency))
   const gross = typeof order.grossAmount === 'number' ? order.grossAmount : null
   const still = order.status === 'CANCELLED' ? 0 : typeof order.stillToPay === 'number' ? order.stillToPay : null
-  const paid = gross !== null && still !== null ? Math.max(0, gross - still) : null
+  const paid = paidOfOrder(order) // next round A4: what was paid (the read's own figure), never the total less still to pay
   return { total: order.vatLater ? `${money(gross)} (${words.t('look.pay.vatLater')})` : money(gross), paid: money(paid), still: money(still) }
 }
 

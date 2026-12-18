@@ -136,8 +136,11 @@
       "LINES": "Le righe",
       "CHARGES": "Spese",
       "VAT": "IVA",
+      "NEVER_BILLED": "Pezzi annullati",
       "CREDIT_NOTES": "Note di credito",
-      "PAID": "Pagato"
+      "PAID": "Pagato",
+      "WRITTEN_OFF": "Abbuonato",
+      "PAID_TOO_MUCH": "Pagato in più"
     },
     "plan": "Pagamenti",
     "stepOpen": "{amount} aperto",

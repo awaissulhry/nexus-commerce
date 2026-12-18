@@ -293,3 +293,37 @@ describe('PP-4 the picture', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(JSON.stringify(read)).not.toContain('Made-up office person')
   })
 })
+
+// Next round 2026-12-18 (D3, walk T6): the page of a shipped order that never had a production part asked the production read, which
+// 404s. The order read says `hasProduction` (production/brand/facts hasProductionPart — the production read's own rule), after the
+// partner read: another customer's order is not found, with nothing of it.
+describe('next round D3: the order read says whether the order has a production part', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('kept: yes; shipped without its production row: no, and the production read 404s; with its row: yes; brand B: not found', async () => {
+    const [order] = await admin<{ id: string; status: string }>(`SELECT o.id, o.status FROM "SalesOrder" o WHERE o."tenantId" = $1 AND o."partyId" = $2 AND NOT EXISTS (SELECT 1 FROM "BrandOrderProduction" p WHERE p."salesOrderId" = o.id) ORDER BY o.number LIMIT 1`, [T, P1])
+    expect(order, 'an order of P1 without a production row').toBeDefined()
+    const statusTo = (status: string) => planted([{ sql: `UPDATE "SalesOrder" SET status = $2::"SalesOrderStatus" WHERE id = $1`, values: [order!.id, status] }])
+    try {
+      await statusTo('IN_PRODUCTION')
+      expect((await orderOf('buyer', order!.id)).hasProduction).toBe(true)
+      await statusTo('SHIPPED')
+      forgetProgress()
+      expect((await orderOf('buyer', order!.id)).hasProduction).toBe(false)
+      expect((await call('buyer', 'GET', `/portal/production/${order!.id}`)).status).toBe(404)
+      // A shipped order keeps its production row as history: then it has one, and the production read answers past the rule.
+      await planted([
+        {
+          sql: `INSERT INTO "BrandOrderProduction" (id, "tenantId", "companyId", "partyId", "salesOrderId", key) SELECT $1, o."tenantId", o."companyId", o."partyId", o.id, 'brand-production:' || o.id FROM "SalesOrder" o WHERE o.id = $2`,
+          values: [newId(), order!.id],
+        },
+      ])
+      expect((await orderOf('buyer', order!.id)).hasProduction).toBe(true)
+      expect((await call('buyer', 'GET', `/portal/production/${order!.id}`)).status).not.toBe(404)
+      // The brand wall: brand B's buyer finds no such order, and no word of its production.
+      const other = await call('other', 'GET', `/portal/sales-orders/${order!.id}`)
+      expect(other.status).toBe(404)
+      expect(JSON.stringify(other.body)).not.toContain('hasProduction')
+    } finally {
+      await statusTo(order!.status)
+    }
+  })
+})

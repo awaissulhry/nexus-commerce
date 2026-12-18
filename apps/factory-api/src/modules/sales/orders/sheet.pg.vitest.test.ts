@@ -400,6 +400,28 @@ describe('SH-11 the filter bar (N33)', () => {
     expect(idsOf(await sheet('sales', asked('unread:yes')))).toEqual(idsOf({ rows: all.rows.filter((row) => row.unread) }))
   })
 
+  // Next round 2026-12-18 (A3): the row's "n I paid" is the ONE rule of the order's waits — only for a reader with the price right, an OPEN
+  // notice and a RECORDED one while its step is still open, nothing once the step is paid; a reader without the price right reads 0.
+  it('A3: "n I paid" only with the price right, OPEN and RECORDED-with-an-open-step notices — the waits\' own count', async () => {
+    const noticesOf = async (who: 'sales' | 'priced') => (await sheet(who, '?limit=100')).rows.find((row) => row.id === w.ids.so3)!.news.paymentNotices as number
+    const before = { sales: await noticesOf('sales'), priced: await noticesOf('priced') }
+    const [deposit, open, recorded] = [newId(), newId(), newId()]
+    await w.planted([{ sql: `INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, currency, amount, "dueDate", "fiscalDocument", "fiscalRule") SELECT $1, "tenantId", "companyId", "partyId", id, 'ACCONTO', 'EUR', 30000, CURRENT_DATE, 'NONE', 'test.deposit.EU_B2B_VIES' FROM "SalesOrder" WHERE id = $2`, values: [deposit, w.ids.so3] }])
+    const notice = (id: string, state: string) => ({ sql: `INSERT INTO "PaymentNotice" (id, "tenantId", "companyId", "partyId", "salesOrderId", "depositRequestId", amount, currency, "paidOn", state, version, "createdAt", "updatedAt") SELECT $1, "tenantId", "companyId", "partyId", id, $3, 30000, 'EUR', CURRENT_DATE, $4::"PaymentNoticeState", 1, now(), now() FROM "SalesOrder" WHERE id = $2`, values: [id, w.ids.so3, deposit, state] })
+    await w.planted([notice(open, 'OPEN'), notice(recorded, 'RECORDED')])
+    // The price holder: both (the open one, and the recorded one while the deposit waits); Sales without the price right: none.
+    expect(await noticesOf('priced')).toBe(before.priced + 2)
+    expect(await noticesOf('sales')).toBe(0)
+    expect(before.sales).toBe(0)
+    // The same count as the order page's PAYMENT_NOTICE waits.
+    const page = (await w.get('priced', `/sales/orders/${w.ids.so3}`)).json() as { waits: { forYou: Json[]; onOther: Json[] } }
+    expect(await noticesOf('priced')).toBe([...page.waits.forYou, ...page.waits.onOther].filter((row) => row.kind === 'PAYMENT_NOTICE').length)
+    // The deposit paid: the recorded notice waits no more; dismissed, the open one neither.
+    await w.planted([{ sql: `UPDATE "DepositRequest" SET status = 'PAID', "paidAt" = now() WHERE id = $1`, values: [deposit] }])
+    await w.planted([{ sql: `UPDATE "PaymentNotice" SET state = 'DISMISSED', "answeredAt" = now(), "answeredById" = $2 WHERE id = $1`, values: [open, w.people.priced] }])
+    expect(await noticesOf('priced')).toBe(before.priced)
+  })
+
   it('BRAND WALL: a role limited to another customer that asks for P1 finds no row and no count', async () => {
     const found = await sheet('onlyP4', asked(`customer:${w.ids.p1}`))
     expect(found.rows).toEqual([])
