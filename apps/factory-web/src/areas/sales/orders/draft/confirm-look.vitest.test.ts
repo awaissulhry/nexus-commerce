@@ -20,7 +20,7 @@ describe('owb-of-lm10: the Confirm window as the prototype', () => {
     expect(view).toContain('tone="blue"')
     expect(view).toContain("title={quote ? t('cf.windowQuote', { title }) : f('lm.confirm.title')}")
     expect(view).toContain("act={{ words: quote ? t('cf.goQuote') : f('lm.confirm.act'), icon: <Check aria-hidden />, held: actHeld, onAct: () => actions?.onSend?.() }}")
-    expect(view).toContain('(promise ? f(promise) : null)')
+    expect(view).toContain('(promiseSaid ? f(promiseSaid) : null)') // pin moved (PR-3, B8): said once touched; the stop stays
     expect(view).not.toContain('<Modal')
     // owr-s2-4 step 5 (M-2, pin moved): the design's window is 560 wide (the frame's md), never 660 (lg)
     expect(view).toContain('size="md" /* owr-s2-4 step 5 (M-2)')

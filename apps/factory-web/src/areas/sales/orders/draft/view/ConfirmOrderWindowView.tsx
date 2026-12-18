@@ -13,7 +13,7 @@ import { anywayReasonOf } from '../../confirm-row/anyway-reason'
 import { ConfirmLines, whyWords, type StyleChoice } from '../../confirm-row/view/ConfirmLines' // Session 2 PR 4: the ONE part that asks a line
 import { useFlowWords } from '../../record/flow-words'
 import { requestTitleOf } from '../request-title' // owr-s2-39a step 1: the ONE title (no first line's style as the subject)
-import { confirmAsOf, confirmHeldOf, confirmLinesSaidOf, openDetailsOf, promiseProblemOf, textOrderOf } from '../confirm-model'
+import { confirmAsOf, confirmHeldOf, confirmLinesSaidOf, openDetailsOf, promiseSaidOf, textOrderOf } from '../confirm-model'
 import type { ConfirmActions, ConfirmOrderLines, ConfirmState } from '../use-confirm-order'
 import { YellowLine } from '../../../../../lib/record-sections/YellowLine' // owb-of7 step 4
 import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPicture' // owr-s2-4 step 5 (O13)
@@ -55,7 +55,9 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
   const textOrder = textOrderOf(record.request)
   const rows = productRowsOf(record.request, locale)
   const quote = confirmAsOf(lines.asks) === 'QUOTE'
-  const promise = promiseProblemOf(confirm.promise, model.today, confirm.noDate) // owr-s2-ov2a (A14): "No date yet" sends none
+  // owr-s2-ov2a (A14): "No date yet" sends none. PR-3 (B8): said at the field and on the act once the person typed a day or pressed the act
+  // (promiseSaidOf) — the window opens without red; nothing goes without a day or "No date yet" (the hook's send).
+  const promiseSaid = promiseSaidOf(confirm, model.today)
   const held = lines.ready ? confirmHeldOf(lines.asks, lines.entries, lines.facts) : null
   const open = openDetailsOf(record.request.stillOpen, rows, t)
   const title = draftTitleOf(record.request, t)
@@ -66,7 +68,7 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
     model.writeHeld ??
     (confirm.busy ? t('save.saving') : null) ??
     (lines.ready ? null : f('cr.reading')) ??
-    (promise ? f(promise) : null) ??
+    (promiseSaid ? f(promiseSaid) : null) ??
     (held ? (held.seq === 0 ? t('cf.noRows') : f('cr.held', { line: t('row.label', { seq: held.seq }), need: held.needs.map((need) => f(`cr.need.${need}`)).join(', ') })) : null)
   // owb-of-lm10 (LOOK MATCH; prototype office.js officeModal confirm + ui.js modalShell): THE window frame with the design's head (the
   // check in a blue tile, "Confirm the order"), the act "✓ Confirm the order" last, Cancel before it; ⌘ Enter, Escape and the phone sheet
@@ -149,8 +151,8 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
           <div className="fw-od-fields fw-od-two">
             {/* owr-s2-ov2a (BLOCKS A14): "No date yet" under the day — the order goes without a promised day (promised later on the order). */}
             <div>
-              <Field label={f('cf.promised')} error={promise ? f(promise) : undefined} hint={confirm.noDate ? f('cf.noDateHint') : undefined}>
-                <Input type="date" value={confirm.noDate ? '' : confirm.promise} min={model.today} disabled={confirm.noDate} onChange={(event) => actions?.onPromise?.(event.target.value)} aria-invalid={promise ? true : undefined} />
+              <Field label={f('cf.promised')} error={promiseSaid ? f(promiseSaid) : undefined} hint={confirm.noDate ? f('cf.noDateHint') : undefined}>
+                <Input type="date" value={confirm.noDate ? '' : confirm.promise} min={model.today} disabled={confirm.noDate} onChange={(event) => actions?.onPromise?.(event.target.value)} aria-invalid={promiseSaid ? true : undefined} />
               </Field>
               <Checkbox checked={confirm.noDate} onChange={(event) => actions?.onNoDate?.(event.target.checked)} label={f('cf.noDate')} />
             </div>

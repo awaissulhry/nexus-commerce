@@ -9,7 +9,7 @@ import { ORDER_FLOW_NS } from '../record/flow-words'
 import { anywayReasonOf } from '../confirm-row/anyway-reason'
 import { kindOptionsOf, linesStartOf } from '../confirm-row/model'
 import type { OtherRows } from './api'
-import { confirmBodyOf, confirmHeldOf, confirmLinesSaidOf, linesAskedOf, madeNotesOf, openDetailsOf, promiseProblemOf, promiseStartOf } from './confirm-model'
+import { confirmBodyOf, confirmHeldOf, confirmLinesSaidOf, linesAskedOf, madeNotesOf, openDetailsOf, promiseProblemOf, promiseSaidOf, promiseStartOf } from './confirm-model'
 
 /**
  * owb-of5 step 4 — THE Confirm window (design plan § 5g, § 5zl A; L1 pick A): the promised day (a past day refused in words, an empty
@@ -38,7 +38,38 @@ describe('owb-of5 step 4: the promised day', () => {
     // Pins moved (owr-s2-ov2a, BLOCKS A14): "No date yet" sends no day, and lifts the empty day's stop (a past day still stops).
     expect(hook).toContain('promiseDate: now.noDate ? null : now.promise.trim()')
     expect(hook).toContain('if (promiseProblemOf(now.promise, today, now.noDate) || confirmHeldOf(asked, typed, known)) return')
-    expect(read('./view/ConfirmOrderWindowView.tsx')).toContain("<Field label={f('cf.promised')} error={promise ? f(promise) : undefined}")
+    // Pin moved (PR-3, B8): the field says the problem once the person touched it (promiseSaidOf).
+    expect(read('./view/ConfirmOrderWindowView.tsx')).toContain("<Field label={f('cf.promised')} error={promiseSaid ? f(promiseSaid) : undefined}")
+  })
+})
+
+describe('PR-3 (B8): the window opens without a red date; a press or a typed day says it', () => {
+  // The window as it opens on a draft whose wanted day is missing or past: the field empty, nothing touched yet (the hook's onOpen).
+  const opened = { promise: promiseStartOf(null, '2026-11-28'), noDate: false }
+  it('opened: no problem said at the field or on the act (the act may be pressed)', () => {
+    expect(promiseProblemOf(opened.promise, '2026-11-28')).toBe('cf.promiseEmpty') // the problem is there…
+    expect(promiseSaidOf(opened, '2026-11-28')).toBeNull() // …and not said yet
+  })
+  it('pressed (or a day typed): the problem is said; a good day or "No date yet" says none', () => {
+    expect(promiseSaidOf({ ...opened, touched: true }, '2026-11-28')).toBe('cf.promiseEmpty')
+    expect(promiseSaidOf({ promise: '2026-11-27', noDate: false, touched: true }, '2026-11-28')).toBe('cf.promisePast')
+    expect(promiseSaidOf({ promise: '2026-12-01', noDate: false, touched: true }, '2026-11-28')).toBeNull()
+    expect(promiseSaidOf({ ...opened, noDate: true, touched: true }, '2026-11-28')).toBeNull()
+  })
+  it('the hook: opening touches nothing; a press and a typed day touch the field; the send still waits while the day is refused', () => {
+    const hook = read('./use-confirm-order.ts')
+    expect(hook).toContain("setState({ promise: promiseStartOf(current.request.requestedDate, today), noDate: false, busy: false, failed: null, anyway: null })")
+    const press = hook.indexOf('if (!now.touched) setState((then) => (then ? { ...then, touched: true } : then))')
+    expect(press).toBeGreaterThan(0)
+    expect(press).toBeLessThan(hook.indexOf('if (promiseProblemOf(now.promise, today, now.noDate) || confirmHeldOf(asked, typed, known)) return'))
+    expect(hook).toContain('onPromise: (value) => setState((now) => (now ? { ...now, promise: value, touched: true } : now)),')
+  })
+  it('the view: the field, its aria-invalid and the act’s held words all read the said problem', () => {
+    const view = read('./view/ConfirmOrderWindowView.tsx')
+    expect(view).toContain('const promiseSaid = promiseSaidOf(confirm, model.today)')
+    expect(view).toContain('aria-invalid={promiseSaid ? true : undefined}')
+    expect(view).toContain('(promiseSaid ? f(promiseSaid) : null) ??')
+    expect(view).not.toMatch(/\bpromise \? f\(promise\)/)
   })
 })
 

@@ -133,6 +133,14 @@ export function promiseProblemOf(value: string, today: string, noDate = false): 
 }
 
 /**
+ * PR-3 (B8): the promised day's problem as the Confirm window SAYS it — at its field (red, `aria-invalid`) and on the act — only once the
+ * person touched it: typed a day or pressed the act (`touched`, the hook's). The window opened with the field red; until touched the act
+ * may be pressed, and its press says it (the hook sends nothing while `promiseProblemOf` stands).
+ */
+export const promiseSaidOf = (state: { readonly promise: string; readonly noDate: boolean; readonly touched?: boolean | undefined }, today: string): ReturnType<typeof promiseProblemOf> =>
+  state.touched ? promiseProblemOf(state.promise, today, state.noDate) : null
+
+/**
  * The open details the window shows as yellow lines: what the draft left open that is NOT a stop today (the still-open items the
  * order does not need to confirm — sizing, an option, the delivery date …). The stops (a product, a colour, pieces, an address) are
  * the window's own fields and its held button, never a yellow line.

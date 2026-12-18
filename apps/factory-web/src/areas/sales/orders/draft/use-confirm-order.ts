@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { OVERRIDE_CODES_MAX, OVERRIDE_REASON, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { ApiClient } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import type { Locale } from '../../../../lib/i18n/locales'
@@ -26,6 +26,11 @@ export interface ConfirmState {
   promise: string
   /** owr-s2-ov2a (BLOCKS A14): "No date yet" — the order is confirmed with no promised day. */
   noDate: boolean
+  /**
+   * PR-3 (B8): the person typed a day or pressed the act — only then does the promised day's field say its problem (the window opened
+   * with the field red). Absent: not yet.
+   */
+  touched?: boolean
   busy: boolean
   failed: string | null
   /** Session 2 PR 4: why, each at its line; absent: nothing more is known. */
@@ -34,7 +39,7 @@ export interface ConfirmState {
    * owr-s2-ov2a (BLOCKS A8, A12; the override kit): the Confirm refused with warnings only (ONE 409, every code) — the ONE "Do it
    * anyway…" window asks why, then the SAME body goes again with `override` (a new idempotency key: another body). Null: none.
    */
-  anyway: ({ readonly warnings: readonly OverrideWarning[] } & SentConfirm) | null
+  anyway: ({ readonly warnings: readonly OverrideWarning[]; readonly passed?: OverrideInput | null } & SentConfirm) | null
 }
 
 /** The lines the window asks (confirm-row); `ready` false: what the server says of them is being read. */
@@ -129,7 +134,8 @@ export function useConfirmOrder(input: {
         const why = failed ? confirmWhyOf(error, confirm.sent, asked.map((ask) => ({ id: ask.id, seq: ask.seq, code: codeNowOf(ask, typed, latest.current.facts) }))) : []
         // A line that went as it is and was refused asks its product and colour after all.
         openLines(asked.filter((ask) => ask.mayChange && why.some((entry) => entry.lineId === ask.id)).map((ask) => ask.id))
-        setState((then) => (then ? { ...then, busy: false, anyway: warnings ? { warnings, ...confirm } : null, failed, why } : then))
+        // PR-3 (A5): the next window keeps what this send passed (passedSoFar): its act sends it again with its own codes.
+        setState((then) => (then ? { ...then, busy: false, anyway: warnings ? { warnings, ...confirm, passed: override ?? null } : null, failed, why } : then))
       },
     )
   }, [])
@@ -138,6 +144,8 @@ export function useConfirmOrder(input: {
     (as?: 'ORDER') => {
       const { record: current, state: now, asks: asked, entries: typed, facts: known, ready: read } = latest.current
       if (!current || !now || now.busy || !read) return
+      // PR-3 (B8): a press shows the promised day's problem at its field (nothing is sent while it stands).
+      if (!now.touched) setState((then) => (then ? { ...then, touched: true } : then))
       if (promiseProblemOf(now.promise, today, now.noDate) || confirmHeldOf(asked, typed, known)) return
       const { body, sent } = confirmBodyOf(asked, typed, known, current.seesPrices)
       run({ body: { ...body, ...(as ? { as } : {}), promiseDate: now.noDate ? null : now.promise.trim() }, sent })
@@ -151,18 +159,32 @@ export function useConfirmOrder(input: {
     actions: {
       onOpen,
       lines: lines.actions,
-      onPromise: (value) => setState((now) => (now ? { ...now, promise: value } : now)),
+      onPromise: (value) => setState((now) => (now ? { ...now, promise: value, touched: true } : now)),
       onNoDate: (on) => setState((now) => (now ? { ...now, noDate: on } : now)),
       onSend: () => onSend(),
       onSendAsOrder: () => onSend('ORDER'),
       onAnyway: (override) => {
         const asked = latest.current.state?.anyway
-        if (asked && !latest.current.state?.busy) run({ body: asked.body, sent: asked.sent }, override)
+        // PR-3 (A5): every code passed in this Confirm goes again with this window's (the windows went round for ever).
+        if (asked && !latest.current.state?.busy) run({ body: asked.body, sent: asked.sent }, passedSoFar(asked.passed, override))
       },
       onAnywayClose: () => setState((now) => (now && !now.busy ? { ...now, anyway: null } : now)),
       onClose: () => setState((now) => (now?.busy ? now : null)),
     },
   }
+}
+
+/**
+ * PR-3 (A5; the hard review's claim 3) — what a "Do it anyway…" window of this Confirm sends: its own codes AND every code passed in an
+ * earlier window of it. The server plans again from the body alone, so a code passed before and left out is asked again: the windows went
+ * round for ever (window 2 sent only its code, the plan met window 1's stop again). A code the plan no longer meets is harmless. The
+ * reasons typed, each once (the newest alone when together they are too long). `before` null: the first window.
+ */
+export function passedSoFar(before: OverrideInput | null | undefined, now: OverrideInput): OverrideInput {
+  if (!before) return now
+  const codes = [...new Set([...now.codes, ...before.codes])].slice(0, OVERRIDE_CODES_MAX)
+  const reasons = [...new Set([before.reason.trim(), now.reason.trim()].filter((reason) => reason.length > 0))].join(' · ')
+  return { reason: reasons.length <= OVERRIDE_REASON.max ? reasons : now.reason.trim(), codes }
 }
 
 /** gh-s1-quote (D6): a Confirm refusal that is no "Do it anyway…" warning, in the window's own words (order-record-flow cf.*). */
