@@ -81,6 +81,11 @@ export interface LineDraft {
  */
 export const PRICE_TO_FOLLOW = 'PRICE_TO_FOLLOW'
 const priceToFollowNamed = (override: OverrideInput | null | undefined): boolean => Boolean(override?.codes.includes(PRICE_TO_FOLLOW) && override.reason.trim().length >= 3)
+/** The kit's "price to follow" stop of a new line, in its words (newLineDraft; and beside a target stop: priceStopBeside). */
+const priceToFollowIssue = (styleCode: string, colourwayName: string): Issue => ({
+  path: `override/${PRICE_TO_FOLLOW}`,
+  message: `No price list prices ${styleCode} in ${colourwayName} for this customer: type its unit price, or save the line with its price to follow (a price holder sets it later; it is not invoiced before).`,
+})
 
 export interface PricedDraft extends LineDraft {
   readonly quantity: number
@@ -242,6 +247,24 @@ async function costSizesOf(db: Reader, styleId: string, sizes: readonly SizeRow[
 const blankToNull = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
 
 /**
+ * PR-3 (B7 = R2 D7; the hard review's claim 4): beside a target stop, the "price to follow" stop the line would meet once its product is
+ * fixed — decided from the line's ids alone, as newLineDraft decides it after lineTarget: no price typed, no agreed or offered price and no
+ * list price for this style and colourway, and the caller offers the stop (`'override' in ctx`). Before, the price was checked only after
+ * the first "Do it anyway…" fixed the product: a second window. Never a plain problem here (the kit's 409 must stay a 409); a caller that
+ * does not offer the stop meets the plain refusal once its product is fixed, as before. Nothing when the override names it already.
+ * A target stop exists only for a style and colourway of this company (targetStopIssues), so both are there to name.
+ */
+async function priceStopBeside(db: Reader, ctx: { readonly taxMode: SaleTaxMode; readonly party: QuoteParty; readonly chain: PriceChain; readonly override?: OverrideInput | null | undefined }, input: NewLineInput, agreed: { readonly price: UnitPrice | null } | null): Promise<Issue[]> {
+  if (!('override' in ctx) || priceToFollowNamed(ctx.override)) return []
+  if (input.unitPrice !== undefined && input.unitPrice !== null) return []
+  if (agreed?.price && agreed.price.source !== 'LIST') return []
+  if (listPriceOf(ctx.chain, ctx.taxMode, ctx.party, input.styleId, input.colourwayId) !== null) return []
+  const style = await db.style.findUnique({ where: { id: input.styleId }, select: { code: true } })
+  const colourway = await db.colourway.findFirst({ where: { id: input.colourwayId, styleId: input.styleId }, select: { name: true } })
+  return style && colourway ? [priceToFollowIssue(style.code, colourway.name)] : []
+}
+
+/**
  * A new line from what the office typed: its style, colourway and revision checked (quotes `lineTarget`, in the
  * order's company), its size grid, its price (typed, else the list price; a discount off the list price), costed from
  * today's sheet. Returns the draft or the problems at `at`.
@@ -264,7 +287,9 @@ export async function newLineDraft(
   // owr-s4-ov4b (BLOCKS A20): a style archived, a colourway not active, a size outside the range or without its SKU → `override/<CODE>`
   // (planRefusal makes it the kit's 409); with the override the command fixed the product before the plan (addToStyleAnyway).
   const stops = await targetStopIssues(db, ctx.companyId, { styleId: input.styleId, colourwayId: input.colourwayId, sizes: input.sizes.filter((row) => row.quantity > 0).map((row) => row.size) }, null, ctx.managesStyles ?? true)
-  if (stops.length > 0) return stops
+  // PR-3 (B7 = R2 D7, "ONE 409 for ONE press"): the price stop the line meets once its product is fixed is said in the SAME refusal
+  // (priceStopBeside); still an early return — lineTarget and sizeGrid would add plain problems, and the kit's 409 would become a 400.
+  if (stops.length > 0) return [...stops, ...(await priceStopBeside(db, ctx, input, agreed))]
   let target: Awaited<ReturnType<typeof lineTarget>>
   try {
     target = await lineTarget(db, ctx.companyId, { styleId: input.styleId, colourwayId: input.colourwayId, styleRevisionId: undefined }, null, at)
@@ -290,11 +315,7 @@ export async function newLineDraft(
   const offersToFollow = 'override' in ctx
   const toFollow = offersToFollow && !typed && base === null && priceToFollowNamed(ctx.override)
   if (!typed && base === null && !toFollow) {
-    issues.push(
-      offersToFollow
-        ? { path: `override/${PRICE_TO_FOLLOW}`, message: `No price list prices ${target.style.code} in ${target.colourway.name} for this customer: type its unit price, or save the line with its price to follow (a price holder sets it later; it is not invoiced before).` }
-        : { path: `${at}/unitPrice`, message: 'No price list prices this style in this colourway for the customer: type its unit price.' },
-    )
+    issues.push(offersToFollow ? priceToFollowIssue(target.style.code, target.colourway.name) : { path: `${at}/unitPrice`, message: 'No price list prices this style in this colourway for the customer: type its unit price.' })
   }
   const price = toFollow ? { unitPrice: '0', listUnitPrice: null } : base === null && !typed ? null : resolvePrice(typed ? { unitPrice: input.unitPrice, listUnitPrice: base } : discounted ? { listUnitPrice: base!, discountPct: input.discountPct } : { unitPrice: base!, listUnitPrice: base! }, null, at)
   if (price !== null && isIssueList(price)) issues.push(...price)
