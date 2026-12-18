@@ -5,7 +5,9 @@ import { ClipboardList, Download, Eye, FileText, Receipt, ShieldCheck, Truck, ty
 import { EmptyState, type MenuItemDef } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, SegmentedControl, Toggle } from '@nexus/ui/primitives'
+import { PORTAL_DOCUMENTS_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal'
 import { ListFrame } from '../../../../list-frame/ListFrame'
+import { listFilter } from '../../../../list-frame/filters/model'
 import type { LibraryChip } from '../api'
 import { bulkDownloadHeld, kindKey, type Grouping, type LibraryRow } from '../model'
 import { rowAskHref } from '../model' // B-TH-276
@@ -41,11 +43,15 @@ export interface LibraryModel {
   more: boolean
   loadingMore: boolean
   prefix: string
+  /** N33: the bar's term (the address's `f`); absent: no bar (a design case). */
+  f?: string
   keysOpen?: boolean
   focusRow?: number
 }
 
 export interface LibraryActions {
+  /** N33: the bar changed ('' : cleared). */
+  onTerm?: (f: string) => void
   onSearch?: (q: string) => void
   onBy?: (by: Grouping) => void
   onVersions?: (versions: 'current' | 'all') => void
@@ -216,10 +222,21 @@ export function LibrarySection({ model, actions }: { model: LibraryModel; action
   )
   const searching = model.q.trim() !== ''
   const rows = model.rows
+  // N33: the bar. Its choices are asked on the server (the library is read page by page); the kinds and the languages say their own words.
+  const filter =
+    model.f === undefined
+      ? undefined
+      : listFilter(PORTAL_DOCUMENTS_FILTERS, {
+          term: model.f,
+          onTerm: (f) => actions?.onTerm?.(f),
+          words: {},
+          says: { kind: (value) => t(kindKey(value)), language: (value) => languageWords(t, value) },
+          labels: { new: t('bar.new'), expires: t('bar.expires') },
+        })
   const state: ReactNode =
     model.state === 'error' ? (
       <EmptyState title={t('library.failed')} description={t('library.failedBody')} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('state.retry')}</Button>} />
-    ) : rows !== null && rows.length === 0 ? (
+    ) : rows !== null && rows.length === 0 && !(filter && filter.term !== '') /* N33: the frame says "No rows with these filters", with Clear */ ? (
       searching ? (
         <EmptyState title={t('library.none')} description={t('library.noMatch', { q: model.q.trim() })} action={<Button size="sm" onClick={() => actions?.onClearSearch?.()}>{t('library.clear')}</Button>} />
       ) : model.group !== 'ALL' ? (
@@ -246,6 +263,7 @@ export function LibrarySection({ model, actions }: { model: LibraryModel; action
         rows={model.state === 'error' ? [] : rows}
         rowId={(row) => row.id}
         columns={columns}
+        filter={filter}
         count={rows && model.state !== 'error' ? (model.total > rows.length ? t('library.countOf', { count: rows.length, total: model.total }) : t('library.count', { count: rows.length })) : ''}
         search={
           <Input

@@ -133,7 +133,7 @@ function DocumentsContainer() {
     const control = new AbortController()
     reading.current = control
     try {
-      const read = await fetchLibrary(api, { group: address.group, q: address.q, versions: address.versions }, control.signal)
+      const read = await fetchLibrary(api, { group: address.group, q: address.q, versions: address.versions, f: address.f }, control.signal)
       if (control.signal.aborted) return
       setLibrary({ state: 'ready', value: read })
       setItems(read.items)
@@ -143,12 +143,12 @@ function DocumentsContainer() {
       if (control.signal.aborted) return
       setLibrary((current) => ({ state: current.value ? 'ready' : 'error', value: current.value }))
     }
-  }, [api, address.group, address.q, address.versions])
+  }, [api, address.group, address.q, address.versions, address.f])
   const readMore = async () => {
     if (loadingMore) return
     setLoadingMore(true)
     try {
-      const read = await fetchLibrary(api, { group: address.group, q: address.q, versions: address.versions, offset: items.length })
+      const read = await fetchLibrary(api, { group: address.group, q: address.q, versions: address.versions, f: address.f, offset: items.length })
       setItems((current) => [...current, ...read.items.filter((item) => !current.some((known) => known.id === item.id))])
     } catch {
       // The rows read stay; "Show more" can be asked again.
@@ -158,10 +158,15 @@ function DocumentsContainer() {
   }
   const readOpenItems = useCallback(() => {
     if (!seesToPay) return
-    fetchOpenItems(api)
-      .then((value) => setOpenItems({ state: 'ready', value }))
+    fetchOpenItems(api, undefined, address.f2)
+      .then((value) => {
+        setOpenItems({ state: 'ready', value })
+        // N33: a row the bar now hides is no longer picked ("Download N" counts what the list shows).
+        const shown = new Set(payRowsOf(value).map((row) => row.key))
+        setPaySelected((current) => current.filter((key) => shown.has(key)))
+      })
       .catch(keep(setOpenItems))
-  }, [api, seesToPay])
+  }, [api, seesToPay, address.f2])
   const readConformity = useCallback(() => {
     if (!seesConformity) return
     fetchConformity(api, '')
@@ -416,6 +421,7 @@ function DocumentsContainer() {
               busy: viewer.busy ?? bulkBusy,
               held,
               prefix: frame.prefix, // B-TH-276: an invoice row's "Ask about this invoice"
+              f: address.f2, // N33
             }
           : null,
         library: {
@@ -433,6 +439,7 @@ function DocumentsContainer() {
           more: libraryRead ? items.length < libraryRead.count : false,
           loadingMore,
           prefix: frame.prefix,
+          f: address.f, // N33
         },
         conformity: sections.conformity ? { state: conformity.state, styles: conformityRowsOf(conformity.value?.styles ?? [], locale, viewer.opened), busy: viewer.busy ?? bulkBusy, held, slow } : null,
         preview: viewer.dialog,
@@ -467,6 +474,7 @@ function DocumentsContainer() {
             setOpenItems(LOADING)
             readOpenItems()
           },
+          onTerm: (f2) => go({ f2 }), // N33
         },
         library: {
           onSearch: (q) => go({ q }),
@@ -489,6 +497,7 @@ function DocumentsContainer() {
           onMore: () => void readMore(),
           onClearSearch: () => go({ q: '' }),
           onAll: () => go({ group: 'ALL' }),
+          onTerm: (f) => go({ f }), // N33
         },
         conformity: {
           onPreview: (doc: ConformityDoc, ids) => viewer.openId(doc.id, ids),

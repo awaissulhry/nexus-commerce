@@ -5,7 +5,9 @@ import { CircleCheck, Download, FileCode2, FileText, Lock, MessageCircleQuestion
 import { EmptyState } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill } from '@nexus/ui/primitives'
+import { PORTAL_TO_PAY_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal'
 import { ListFrame } from '../../../../list-frame/ListFrame'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { bulkDownloadHeld, dueWords, isLive, payHeld, sdiTone, type PayFacts, type PayRow } from '../model'
 // B-TH-276: "Ask about this invoice" opens the invoice's conversation page.
 import { payAskHref } from '../model'
@@ -36,9 +38,13 @@ export interface ToPayModel {
   keysOpen?: boolean
   /** B-TH-276: the portal's address prefix (`/p/<party>`): an invoice row's "Ask about this invoice" link; absent: none drawn. */
   prefix?: string
+  /** N33: the bar's term (the address's `f2`); absent: no bar (a design case). */
+  f?: string
 }
 
 export interface ToPayActions {
+  /** N33: the bar changed ('' : cleared). */
+  onTerm?: (f: string) => void
   onPay?: (row: PayRow) => void
   onTab?: (row: PayRow, fileId: string, contentType: string) => void
   onSelect?: (ids: string[]) => void
@@ -164,6 +170,16 @@ export function ToPaySection({ model, actions }: { model: ToPayModel; actions?: 
 
   const rows = model.rows
   const selected = model.selected
+  // N33: the bar (every field has its own values: no choices are asked).
+  const filter =
+    model.f === undefined
+      ? undefined
+      : listFilter(PORTAL_TO_PAY_FILTERS, {
+          term: model.f,
+          onTerm: (f) => actions?.onTerm?.(f),
+          words: { kind: (value) => t(value === 'DEPOSIT' ? 'pay.deposit' : value === 'OTHER' ? 'bar.otherInvoice' : `docType.${value}`), sdi: (value) => t(`sdi.${value}`) },
+          labels: { due: t('pay.col.due'), sdi: t('pay.col.sdi') },
+        })
   const bulkHeld = bulkDownloadHeld(selected.length, model.held)
   const bulk = (
     <Button size="sm" heldReason={bulkHeld ? t(bulkHeld.key, bulkHeld.params) : null} onClick={() => actions?.onDownloadMany?.(selected)} aria-label={t('pay.bulk', { count: selected.length })}>
@@ -173,7 +189,7 @@ export function ToPaySection({ model, actions }: { model: ToPayModel; actions?: 
   const state: ReactNode =
     model.state === 'error' ? (
       <EmptyState title={t('pay.failed')} description={t('pay.failedBody')} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('state.retry')}</Button>} />
-    ) : rows !== null && rows.length === 0 ? (
+    ) : rows !== null && rows.length === 0 && !(filter && filter.term !== '') /* N33: the frame says "No rows with these filters" */ ? (
       <EmptyState icon={<CircleCheck size={24} aria-hidden />} title={t('pay.empty')} description={t('pay.emptyBody')} />
     ) : undefined
 
@@ -198,6 +214,7 @@ export function ToPaySection({ model, actions }: { model: ToPayModel; actions?: 
         rows={model.state === 'error' ? [] : rows}
         rowId={(row) => row.key}
         columns={columns}
+        filter={filter}
         count={rows && model.state !== 'error' ? (model.overdue > 0 ? t('pay.countOverdue', { count: rows.length, overdue: model.overdue }) : t('pay.count', { count: rows.length })) : ''}
         selection={{ selected, onChange: (ids) => actions?.onSelect?.(ids), actions: bulk }}
         isRowSelectable={(row) => (row.pdfFileId ? null : t('pay.noPdf'))}

@@ -1,6 +1,8 @@
 import type { ApprovalDecision, ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { statusTone, type BrandRoundStatus } from '@nexus/factory-domain/sales/portal-samples/rules'
 import type { ScanState } from '@nexus/factory-domain/product/techpack/scan'
+import { readTerm, type ListFilterSpec } from '@nexus/factory-domain/views/filters/spec'
+import { termOfAddress } from '../../../list-frame/filters/model'
 import type { ActionDueState } from '@nexus/ui/patterns/ActionList/index'
 import type { ApprovalRead } from '../home/api'
 import type { RoundRead, SamplesRead, StyleRead, TechPack, WaitingRead } from './api'
@@ -11,7 +13,8 @@ import { openProjects, projectHref } from '../projects/model'
 /**
  * The brand's Samples & tech packs (B-W2b-262, SCR-225; design portal.customer.samples). Pure: the rows the three sections
  * draw, the decision dialog's rules (the same as the Approve link and Home's pop-up: B-W2b-184 — words needed with changes
- * and with a rejection, signed with the typed name), the address (`?decide=<request>`, `?style=<style>`), the band.
+ * and with a rejection, signed with the typed name), the address (`?decide=<request>`, `?style=<style>`, N33's `?f=` of the
+ * rounds and `?f2=` of the styles), the band.
  */
 
 export const NS = 'portal-samples'
@@ -23,8 +26,12 @@ type Translate = (key: string, params?: Readonly<Record<string, string | number>
 export interface SamplesAddress {
   /** A request to decide (a task's or notification's link; Home's row): the dialog opens on it. */
   decide: string | null
-  /** A style's rounds only (a row of Your styles in development). */
+  /** A style's rounds only (a row of Your styles in development): the page's own scope, beside the rounds bar. */
   style: string | null
+  /** N33: the rounds bar's term (list portal.samples.2). */
+  f: string
+  /** N33: the styles bar's term (list portal.samples: the page's first grid, its term the page's second). */
+  f2: string
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -33,16 +40,31 @@ export function addressOf(params: { get(name: string): string | null } | null): 
     const value = params?.get(name)?.trim() ?? ''
     return UUID.test(value) ? value.toLowerCase() : null
   }
-  return { decide: pick('decide'), style: pick('style') }
+  return { decide: pick('decide'), style: pick('style'), f: termOfAddress(params), f2: termOfAddress(params, 'f2') }
 }
 
 export function addressQuery(address: SamplesAddress): string {
   const query = new URLSearchParams()
   if (address.style) query.set('style', address.style)
   if (address.decide) query.set('decide', address.decide)
+  if (address.f) query.set('f', address.f)
+  if (address.f2) query.set('f2', address.f2)
   const text = query.toString()
   return text ? `?${text}` : ''
 }
+
+// ── N33: the two filter bars ──────────────────────────────────────────────────────────────────────────────────────────
+/** The rounds bar changed (the server keeps the rounds by it: GET /portal/samples?f=); a style row opened stays the page's own. */
+export const withRoundsTerm = (address: SamplesAddress, next: string): SamplesAddress => ({ ...address, f: next })
+
+/** The styles bar changed. */
+export const withStylesTerm = (address: SamplesAddress, next: string): SamplesAddress => ({ ...address, f2: next })
+
+/**
+ * The term the page asks the server for: none when the list does not know one of its fields or values (an old link) — the page reads
+ * its other parts, and the grid says the link asks a filter it cannot use (the frame) instead of showing a wider list.
+ */
+export const termToAsk = (spec: ListFilterSpec, term: string): string | undefined => (term !== '' && readTerm(spec, term, () => true).problems.length === 0 ? term : undefined)
 
 // ── what waits ────────────────────────────────────────────────────────────────────────────────────────────────────────
 const HOUR = 3_600_000

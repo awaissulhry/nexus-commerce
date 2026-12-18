@@ -290,6 +290,36 @@ describe('the library per account by role (SAL-086)', { timeout: SLOW_TEST_TIMEO
     expect((fresh.items as Json[]).map((item) => item.id).sort()).toEqual(arrived)
     // B-W2b-F45 end
   })
+
+  // N33 (owner round 2026-12-17, session 7): the library's filter bar.
+  it('the bar keeps after every wall: the chips and the count stand under it, and its choices are this party’s only', async () => {
+    const at = (browser: Browser, term: string) => ok(browser, `/portal/customer-documents?f=${encodeURIComponent(term)}`)
+    const choices = async (browser: Browser, field: string): Promise<Json[]> => (await ok(browser, `/portal/list-filters/portal.documents/${field}?limit=50`)).choices
+    const order = shipping.quality.production.salesOrderId
+
+    const kept = await at(browsers.buyer, 'kind:DECLARATION_OF_CONFORMITY,INSPECTION_REPORT')
+    expect(kinds(kept)).toEqual(['DECLARATION_OF_CONFORMITY', 'INSPECTION_REPORT'])
+    expect(kept.count).toBe(kept.items.length)
+    expect(kept.chips.find((chip: Json) => chip.chip === 'ALL').count).toBe(kept.count)
+    // Each document is of one group: the groups' chips add up to All's, all under the term.
+    expect(kept.chips.filter((chip: Json) => chip.chip !== 'ALL').reduce((sum: number, chip: Json) => sum + chip.count, 0)).toBe(kept.count)
+    // The order of the bar keeps what the order's own tab keeps (its shipments' papers too).
+    expect(kinds(await at(browsers.buyer, `order:${order}`))).toEqual(kinds(await ok(browsers.buyer, `/portal/customer-documents?orderId=${order}`)))
+    expect((await at(browsers.buyer, 'language:en')).items.every((item: Json) => item.language === 'en')).toBe(true)
+    // A price document is never a row of a person without prices, so the bar keeps none of it.
+    expect((await at(browsers.quality, 'kind:INVOICE,ORDER_CONFIRMATION')).count).toBe(0)
+    expect((await browsers.buyer.get(`/portal/customer-documents?f=${encodeURIComponent('customer:X')}`)).status).toBe(400)
+
+    const orders = await choices(browsers.buyer, 'order')
+    expect(orders.map((choice) => choice.value)).toContain(order)
+    expect(JSON.stringify(orders)).not.toMatch(/SO-\d/)
+    expect((await choices(browsers.quality, 'kind')).map((choice) => choice.value)).not.toContain('INVOICE')
+    expect((await choices(browsers.buyer, 'language')).every((choice) => typeof choice.label === 'string')).toBe(true)
+    // Another customer: no document of P1 is a row, so none of its orders or products is a choice.
+    for (const field of ['order', 'product', 'kind']) expect(await choices(browsers.other, field), field).toEqual([])
+    expect((await browsers.other.get(`/portal/list-filters/portal.documents/order?party=${P1}`)).status).toBe(400)
+    expect((await browsers.designer.get('/portal/list-filters/portal.documents/order')).status).toBe(403)
+  })
 })
 
 describe('downloads logged (QHS-111) and fixed versions (SAL-092)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {

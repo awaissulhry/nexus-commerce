@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
-import { PORTAL_ORDERS_FILTERS, PORTAL_PRODUCTION_FILTERS, PORTAL_RETURNS_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal'
+import { PORTAL_DOCUMENTS_FILTERS, PORTAL_ORDERS_FILTERS, PORTAL_PRODUCTION_FILTERS, PORTAL_RETURNS_FILTERS, PORTAL_SAMPLE_ROUNDS_FILTERS, PORTAL_SAMPLE_STYLES_FILTERS, PORTAL_TO_PAY_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal'
 import { LIST_KEY } from '@nexus/factory-domain/views/state'
 import { problemValueOf, productionAsks, productionKeeps, type ProductionBarRow } from '../../modules/production/brand-portal/bar'
 import { barKeeps, complaintBarCase, portalReturnsAsks, returnBarCase, returnChoiceFacts } from '../../modules/sales/portal-returns/bar'
@@ -8,6 +8,12 @@ import { keptByBar, orderKeeps, portalOrdersAsks, sheetBarRow, type OrderBarRow 
 import { listContract as ordersListContract, sheetDownloadContract } from '../../modules/sales/portal-orders/contract'
 import { listContract as requestsListContract } from '../../modules/sales/portal-requests/contract'
 import { inquiryBarRow } from '../../modules/sales/portal-requests/views'
+import { documentChoicesOf, documentsAsks, entryKeeps, orderLabelOf } from '../../modules/sales/portal-documents/bar'
+import type { LibraryEntry, OrderRef } from '../../modules/sales/portal-documents/library'
+import { listContract as documentsListContract } from '../../modules/sales/portal-documents/contract'
+import { invoiceKindOf, toPayAsks, toPayKeeps, type ToPayBarRow } from '../../modules/payments/online/bar'
+import { portalOpenItemsContract } from '../../modules/payments/online/contract'
+import { sampleRoundsAsks, sampleStylesAsks } from '../../modules/sales/portal-samples/bar'
 import { portalChoicesContract } from './contract'
 import { listedChoices, portalFilterSources } from './portal'
 import { askOnlyClient, everyAsk } from './testing/ask-only'
@@ -27,7 +33,7 @@ const partner = { audience: 'partner', tenantId: ID, actorId: ID, partyId: ID, g
 describe('N33 — the portal bars', () => {
   it('one source per list, a known list key, a right of its own, and no field the customer does not read on its row', () => {
     const sources = portalFilterSources()
-    expect(sources.map((source) => source.spec.list).sort()).toEqual(['portal.orders', 'portal.production', 'portal.returns'])
+    expect(sources.map((source) => source.spec.list).sort()).toEqual(['portal.documents', 'portal.documents.2', 'portal.orders', 'portal.production', 'portal.returns', 'portal.samples', 'portal.samples.2'])
     for (const { spec, permission } of sources) {
       expect(LIST_KEY.test(spec.list), spec.list).toBe(true)
       expect(permission, spec.list).toMatch(/^portal\./)
@@ -48,6 +54,10 @@ describe('N33 — the portal bars', () => {
     [PORTAL_RETURNS_FILTERS, portalReturnsAsks],
     [PORTAL_PRODUCTION_FILTERS, productionAsks],
     [PORTAL_ORDERS_FILTERS, portalOrdersAsks],
+    [PORTAL_DOCUMENTS_FILTERS, documentsAsks],
+    [PORTAL_TO_PAY_FILTERS, toPayAsks],
+    [PORTAL_SAMPLE_STYLES_FILTERS, sampleStylesAsks],
+    [PORTAL_SAMPLE_ROUNDS_FILTERS, sampleRoundsAsks],
   ] as const) {
     it(`${spec.list} reads every field and refuses an unknown one in words`, () => {
       for (const term of everyAsk(spec)) expect(asks(partner, term).size, term).toBeGreaterThan(0)
@@ -199,5 +209,69 @@ describe('N33 — the choices of a short list read whole', () => {
     expect(listedChoices(rows, { q: undefined, picked: [], take: 2 })).toEqual({ choices: rows.slice(0, 2), more: true })
     expect(listedChoices(rows, { q: 'po', picked: ['b'], take: 1 })).toEqual({ choices: [rows[0], rows[1]], more: true })
     expect(listedChoices(rows, { q: 'PO-9', picked: [], take: 5 })).toEqual({ choices: [rows[2]], more: false })
+  })
+})
+
+describe('N33 — the customer’s Documents: the library', () => {
+  const ref = (id: string, seq: number | null, customerRef: string | null): OrderRef => ({ id, number: 'SO-2026-0999', customerRef, yourNumber: seq === null ? null : { seq, words: { en: `Your order ${seq}`, it: `Il vostro ordine ${seq}` } } })
+  const entry = (id: string, values: Partial<LibraryEntry>): LibraryEntry =>
+    ({ id, kind: 'INVOICE', orderIds: [O1], style: { id: S1, code: 'JKT-1', name: 'Jacket' }, date: new Date('2026-12-14T09:00:00.000Z'), language: 'it', isNew: true, expiresOn: null, ...values }) as LibraryEntry
+  const rows = [
+    entry('inv', {}),
+    entry('doc', { kind: 'DECLARATION_OF_CONFORMITY', orderIds: [], style: { id: S2, code: 'JKT-2', name: 'Vest' }, date: new Date('2026-11-02T09:00:00.000Z'), language: 'en', isNew: false, expiresOn: '2026-12-01' }),
+    entry('ddt', { kind: 'DDT', orderIds: [O1, O9], style: null, language: null, isNew: false, expiresOn: '2027-01-05' }),
+  ]
+  const keeps = (term: string) => rows.filter(entryKeeps(documentsAsks(partner, term), today)).map((row) => row.id)
+
+  it('keeps what every ask keeps, after the walls and before the chips', () => {
+    expect(keeps('')).toEqual(['inv', 'doc', 'ddt'])
+    expect(keeps('kind:DDT,INVOICE')).toEqual(['inv', 'ddt'])
+    expect(keeps(`order:${O9}`)).toEqual(['ddt'])
+    expect(keeps(`product:${S2}`)).toEqual(['doc'])
+    expect(keeps('issued:this-week')).toEqual(['inv', 'ddt'])
+    expect(keeps('language:en')).toEqual(['doc'])
+    expect(keeps('new:yes')).toEqual(['inv'])
+    expect(keeps('expires:late')).toEqual(['doc'])
+    expect(keeps('expires:none')).toEqual(['inv'])
+    expect(keeps('expires:next-30-days')).toEqual(['ddt'])
+    expect(keeps('kind:INVOICE;language:en')).toEqual([])
+  })
+
+  it('the choices are the values of the entries shown; an order by the customer’s own number and PO, never the office’s', () => {
+    const facts = documentChoicesOf(rows, new Map([[O1, ref(O1, 12, 'PO-77')], [O9, ref(O9, null, null)]]))
+    expect(facts.kinds.map((choice) => choice.value)).toEqual(['DDT', 'DECLARATION_OF_CONFORMITY', 'INVOICE'])
+    expect([...facts.orders].sort((a, b) => (a.value < b.value ? -1 : 1))).toEqual([{ value: O1, label: '#12 · PO-77' }, { value: O9, label: '—' }])
+    expect(facts.products.map((choice) => choice.label)).toEqual(['JKT-1 · Jacket', 'JKT-2 · Vest'])
+    expect(facts.languages.map((choice) => choice.value)).toEqual(['en', 'it'])
+    expect(JSON.stringify(facts)).not.toMatch(/SO-\d/)
+    // An order the party does not hold is never a value (the library's own orders only).
+    expect(documentChoicesOf(rows, new Map([[O1, ref(O1, 12, null)]])).orders.map((choice) => choice.value)).toEqual([O1])
+    expect(orderLabelOf({ yourNumber: null, customerRef: '  ' })).toBe('—')
+  })
+
+  it('the list takes the term; the other readers of the door send none and read as before', () => {
+    expect(documentsListContract.querystring.safeParse({ f: 'kind:DDT' }).success).toBe(true)
+    expect(documentsListContract.querystring.parse({}).f).toBeUndefined()
+  })
+})
+
+describe('N33 — the customer’s Documents: To pay', () => {
+  const row = (values: Partial<ToPayBarRow>): ToPayBarRow => ({ kind: 'TD01', due: '2026-12-20', issued: '2026-11-20', sdi: 'DELIVERED', ...values })
+  const rows = { inv: row({}), late: row({ due: '2026-12-01', sdi: 'SENT' }), note: row({ kind: invoiceKindOf('TD04'), issued: '2026-12-14' }), dep: row({ kind: 'DEPOSIT', due: '2026-12-10', issued: null, sdi: null }) }
+  const keeps = (term: string) => Object.entries(rows).filter(([, value]) => toPayKeeps(toPayAsks(partner, term), today)(value)).map(([key]) => key)
+
+  it('keeps what every ask keeps; every item is open, so a due day past is late', () => {
+    expect(keeps('')).toEqual(['inv', 'late', 'note', 'dep'])
+    expect(keeps('kind:DEPOSIT')).toEqual(['dep'])
+    expect(keeps('kind:TD04')).toEqual(['note'])
+    expect(keeps('due:late')).toEqual(['late', 'dep'])
+    expect(keeps('issued:this-week')).toEqual(['note'])
+    expect(keeps('sdi:SENT')).toEqual(['late'])
+  })
+
+  it('a fiscal type without words of its own reads OTHER; the door takes the term and no more', () => {
+    expect([invoiceKindOf('TD01'), invoiceKindOf('TD24'), invoiceKindOf('TD06'), invoiceKindOf(null)]).toEqual(['TD01', 'TD24', 'OTHER', 'OTHER'])
+    expect(portalOpenItemsContract.querystring.safeParse({ f: 'due:late' }).success).toBe(true)
+    expect(portalOpenItemsContract.querystring.parse({}).f).toBeUndefined()
   })
 })

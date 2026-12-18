@@ -172,6 +172,9 @@
     "emptyBody": "Quando facciamo un campione per voi, compare qui con la sua spedizione.",
     "only": "Giri di {code}"
   },
+  "bar": {
+    "needsYou": "Attende la vostra decisione"
+  },
   "decide": {
     "loading": "Lettura del campione…",
     "title": "Decidete su {what}",

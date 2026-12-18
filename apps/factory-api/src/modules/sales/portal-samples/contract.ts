@@ -6,6 +6,7 @@ import { SCAN_STATES } from '@nexus/factory-domain/product/techpack/scan'
 import { BRAND_ROUND_STATUSES, STYLE_STAGES, WAITING_RECORD_TYPES } from '@nexus/factory-domain/sales/portal-samples/rules'
 import { SAMPLE_DECISIONS, SAMPLE_KINDS, SAMPLE_STAGES } from '@nexus/factory-domain/sales/samples/rules'
 import { SWATCH_KINDS } from '@nexus/factory-domain/sales/sample-decisions/rules' // B-PR-23: fabric and trim swatches too
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 
 /**
  * The brand's samples and tech packs in the portal (B-W2b-262; PRD-245; design portal.customer.samples, SCR-225). Codes only
@@ -94,6 +95,8 @@ const roundRow = output({
 })
 
 export const samplesPageContract = defineContract({
+  /** N33: the rounds' filter term (`f`, list portal.samples.2) and the styles' (`f2`, list portal.samples); see ./bar.ts. */
+  querystring: input({ f: filterTerm(), f2: filterTerm() }),
   response: {
     200: output({
       asOf: instant(),
@@ -103,7 +106,8 @@ export const samplesPageContract = defineContract({
       waiting: z.array(waiting).nullable(),
       styles: z.array(styleRow),
       rounds: z.array(roundRow),
-      /** The brand's own private-label styles only; a round of any style the brand asked for is in `rounds`. */
+      /** The brand's own private-label styles only; a round of any style the brand asked for is in `rounds`. N33: `styles` under `f2`,
+       * `rounds` and `open` under `f`; `waiting` under neither. */
       counts: output({ waiting: z.number().int().nullable(), styles: z.number().int(), rounds: z.number().int(), open: z.number().int() }),
       // ---- B-TH-069: the person's own projects (the office added them; open first); null without portal.projects.view.
       projects: z.array(output({ id: id(), number: z.string(), name: z.string(), status: z.enum(PROJECT_STATUSES), targetDate: businessDate() })).nullable(),

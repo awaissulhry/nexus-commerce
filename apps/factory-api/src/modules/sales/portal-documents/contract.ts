@@ -3,6 +3,7 @@ import { businessDate, defineContract, id, input, instant, output } from '@nexus
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import { RECEIVED_STATES } from '@nexus/factory-domain/sales/portal-documents/conformity'
 import { DOCUMENT_GROUPS, LIBRARY_CHIPS, PORTAL_DOCUMENT_KINDS } from '@nexus/factory-domain/sales/portal-documents/library'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 
 /**
  * Customer documents in the portal (B-W2b-178; SAL-086, SAL-087, SAL-092, QHS-111; design portal.customer.documents, the
@@ -71,6 +72,8 @@ export const listContract = defineContract({
     versions: z.enum(['current', 'all']).default('current'),
     /** Home's New documents. */
     new: z.enum(['true', 'false']).default('false'),
+    /** N33: the bar's term (kind, order, product, issued, language, new, expires); the chips and the count stand under it. */
+    f: filterTerm(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
     offset: z.coerce.number().int().min(0).default(0),
   }),

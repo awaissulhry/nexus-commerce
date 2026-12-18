@@ -172,6 +172,9 @@
     "emptyBody": "When we make a sample for you, it shows here with its shipment.",
     "only": "Rounds of {code}"
   },
+  "bar": {
+    "needsYou": "Needs your decision"
+  },
   "decide": {
     "loading": "Reading the sample…",
     "title": "Decide on {what}",

@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import type { Words } from '@nexus/factory-domain/portal/tasks/kinds'
 import {
   ALL_WORDS,
@@ -60,6 +60,8 @@ import {
 } from './store'
 // B-OP-044 (order page N6, lines-derived): the orders a shipment carries.
 import { orderIdsOfShipments } from '../../shipping/shipments/orders-of'
+import { actorOf, requireContext } from '../../../core/context'
+import { documentChoicesOf, documentsAsks, entryKeeps, type DocumentChoiceFacts } from './bar' // N33
 
 /**
  * A customer's document library (B-W2b-178; SAL-086, SAL-092, QHS-111; design portal.customer.documents › Which documents,
@@ -157,6 +159,8 @@ export interface Library {
   readonly access: DocumentAccess
   readonly entries: readonly LibraryEntry[]
   readonly lastVisitAt: Date | null
+  /** The party's orders as the customer knows them (N33: the library bar names an order an entry carries, its own or a shipment's). */
+  readonly orders: ReadonlyMap<string, OrderRef>
 }
 
 /** What the person holds over the portal's company and their own party. */
@@ -344,7 +348,8 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
     entries[index] = { ...entry, withdrawn: { replacedBy: source ? newerDeclaration(source, tenant.issued, entries) : null } }
   }
   for (const entry of entries) entry.isNew = !entry.withdrawn && entry.replacedById === null && isNew({ availableAt: entry.date, lastVisitAt: tenant.lastVisitAt, opened: entry.files.some((ref) => tenant.opened.has(ref.fileId)), now })
-  return { reader, access, entries, lastVisitAt: tenant.lastVisitAt }
+  const orders = new Map(own.orders.flatMap((order) => { const ref = orderRef(order.id); return ref ? [[order.id, ref] as const] : [] }))
+  return { reader, access, entries, lastVisitAt: tenant.lastVisitAt, orders }
 }
 
 // ---- B-PR-44 ------------------------------------------------------------------------------------------------------------
@@ -526,6 +531,8 @@ export interface ListQuery {
   readonly shipmentId?: string | undefined
   readonly versions: 'current' | 'all'
   readonly new: 'true' | 'false'
+  /** N33: the bar's term. */
+  readonly f?: string | undefined
   readonly limit: number
   readonly offset: number
 }
@@ -537,6 +544,8 @@ export const visibleEntries = (library: Library): LibraryEntry[] => library.entr
 
 /** GET /portal/customer-documents: the library with its chips (the groups the person sees), newest first. */
 export async function listDocuments(app: FastifyInstance, request: FastifyRequest, query: ListQuery, now: Date) {
+  // N33: the bar's term is read first (400 / 403 before any read), and kept after every wall, before the chips, the count and the page.
+  const keeps = entryKeeps(documentsAsks(actorOf(requireContext(request)), query.f), businessDate(now))
   const library = await readLibrary(app, request, now)
   const groups = groupsFor(library.access)
   if (query.group !== 'ALL' && !groups.includes(query.group)) throw new ValidationError('That kind of documents is not part of your access.', [{ path: 'querystring/group', message: 'Not one of the groups your role sees.' }])
@@ -547,6 +556,7 @@ export async function listDocuments(app: FastifyInstance, request: FastifyReques
       (!query.orderId || entry.orderIds.includes(query.orderId)) &&
       (!query.shipmentId || entry.shipmentId === query.shipmentId) &&
       (query.new !== 'true' || entry.isNew) &&
+      keeps(entry) &&
       matchesSearch(query.q, [entry.title.it, entry.title.en, KIND_RULES[entry.kind].words.it, KIND_RULES[entry.kind].words.en, ...entry.search]),
   )
   const inGroup = searched.filter((entry) => query.group === 'ALL' || entry.group === query.group).sort(byNewest)
@@ -565,6 +575,12 @@ export async function listDocuments(app: FastifyInstance, request: FastifyReques
     items: inGroup.slice(query.offset, query.offset + query.limit).map((entry) => documentView(entry, byId)),
     live: LIVE,
   }
+}
+
+/** N33: the choices of the library's bar — the library read as the list reads it, the session's party, only what this person sees. */
+export async function documentChoiceFacts(app: FastifyInstance, request: FastifyRequest, now: Date): Promise<DocumentChoiceFacts> {
+  const library = await readLibrary(app, request, now)
+  return documentChoicesOf(visibleEntries(library), library.orders)
 }
 
 /** The entry a file of the library belongs to (a document's PDF or XML), or null. */

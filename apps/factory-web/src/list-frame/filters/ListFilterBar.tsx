@@ -13,6 +13,7 @@ import { useLocale, useT } from '../../lib/i18n/provider'
 import { WithMessages } from '../../record-panels/i18n'
 import { useListFilterHost, type FilterChoice, type ListFilterHost } from './host'
 import { boundText, fieldsFor, fits, rangeTyped, readFilter, stillTyped, unusable, windowTyped, type ListFilter } from './model'
+import { barButtonBefore } from './focus'
 import './filters.css'
 
 /**
@@ -338,12 +339,19 @@ export function NoRowsWithFilters({ filter, refused = false }: { filter: Pick<Li
 
 function NoRows({ onClear, refused }: { onClear: () => void; refused: boolean }) {
   const t = useT('list-filters')
+  const button = useRef<HTMLButtonElement>(null)
+  // This box goes with the term: the keyboard goes to the bar's "Filters" button above it first, never to the page's body.
+  const clear = () => {
+    const back = barButtonBefore(button.current)
+    onClear()
+    back?.focus()
+  }
   return (
     <EmptyState
       title={t(refused ? 'refused.title' : 'none.title')}
       description={t(refused ? 'refused.body' : 'none.body')}
       action={
-        <Button size="sm" onClick={onClear}>
+        <Button ref={button} size="sm" onClick={clear}>
           {t('clearFilters')}
         </Button>
       }

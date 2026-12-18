@@ -14,7 +14,7 @@ import { saveBytes } from './hooks'
 import { listBandOf } from './band'
 import { NAV_KEY, NS, opens, portalCellText, portalColumnLabel, portalColumnsOf, recordHref } from './model'
 // pg-w2 (portal grid plan § 3): the address's group (the Home's doors), the search.
-import { groupOfAddress, groupQuery, nextOffsetOf, sheetChipOf, termQuery } from './list-view-model'
+import { groupOfAddress, groupQuery, nextOffsetOf, termQuery } from './list-view-model'
 import { ListFilterBar, useNoRows } from '../../../list-frame/filters/ListFilterBar' // N33
 import { listFilter } from '../../../list-frame/filters/model' // N33
 import { PORTAL_ORDERS_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal' // N33
@@ -65,7 +65,7 @@ import { OrdersSheet } from '../../../lib/orders-sheet/view/OrdersSheet'
 import { SheetPicturesProvider } from '../../../lib/orders-sheet/pictures'
 import { askCellsOf, lastChangeOf, markPlanOf, onePieceCellOf, parseTarget, piecesOf, sizesFromText } from '../../../lib/orders-sheet/rows'
 import type { SheetColumnId, SheetCommit, SheetCommitAnswer, SheetTabTone } from '../../../lib/orders-sheet/model'
-import { inquiryIdOfKey, isInquiryKey, isPortalSheetFilter, lineIdOfKey, PORTAL_COLUMNS_KEY, PORTAL_SHEET_COLUMNS, PORTAL_SHEET_FILTERS, sheetOrdersOf, sheetOrdersOfInquiries, tabHolds, type PortalSheetFilter } from './sheet/adapter'
+import { fileChipOf, inquiryIdOfKey, isInquiryKey, isPortalSheetFilter, lineIdOfKey, PORTAL_COLUMNS_KEY, PORTAL_SHEET_COLUMNS, PORTAL_SHEET_FILTERS, sheetOrdersOf, sheetOrdersOfInquiries, tabHolds, type PortalSheetFilter } from './sheet/adapter'
 import { requestHref } from '../requests/model' // owb-po-f4b: a request row's page
 import { MARK_MANY_MAX, markOrder, markOrders } from '../../../lib/order-seen/api' // N15 (Session 3 PR 2)
 import { withWaitsOpen } from '../../../lib/order-waits/model' // N14
@@ -246,7 +246,7 @@ function ListContainer() {
     setDownloading(true)
     setDownloadFailed(false)
     try {
-      const file = await downloadSheet(api, { chip: sheetChipOf(group), q, f, format: 'XLSX', locale: locale === 'it' ? 'it' : 'en' })
+      const file = await downloadSheet(api, { chip: fileChipOf(sheetFilter), q, f, format: 'XLSX', locale: locale === 'it' ? 'it' : 'en' })
       saveBytes(file.fileName ?? sheetFileName(t('list.fileName'), 'XLSX'), file.bytes, file.contentType)
     } catch {
       setDownloadFailed(true)

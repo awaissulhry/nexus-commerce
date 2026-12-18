@@ -4,8 +4,9 @@ import { PORTAL_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permi
 import { PORTAL_APPROVE } from '@nexus/factory-domain/auth/partners/permissions'
 import { PORTAL_PROJECTS_VIEW } from '@nexus/factory-domain/projects/permissions' // B-TH-069
 import { can } from '@nexus/factory-domain/core/permissions'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import {
+  brandNamesStyle,
   brandRoundStatus,
   brandTechPacks,
   inDevelopment,
@@ -25,6 +26,7 @@ import { cellsOf, piecesOf, roundLabel, type SampleKind } from '@nexus/factory-d
 import type { SwatchKind } from '@nexus/factory-domain/sales/sample-decisions/rules' // B-PR-23: fabric and trim swatches too
 import { localeOf } from '../../../platform/approvals-out/store'
 import { portalReader } from '../portal-orders/access'
+import { roundKeeps, sampleRoundsAsks, sampleStylesAsks, styleKeeps } from './bar'
 import { nameIn, readBrandStyles, readMemberProjects, readRevisions, readRounds, readShipments, readStyles, readSwatches, readTechPackVersions, readWaitingRequests, type RoundRow, type ShipmentRow, type StyleRow } from './store'
 
 /**
@@ -42,6 +44,9 @@ import { nameIn, readBrandStyles, readMemberProjects, readRevisions, readRounds,
  * The partner's rows are read in its own scope (row-level security); the styles and tech pack versions in the tenant's
  * scope as the person, only for what the partner read names or for the party's own styles. No money and no office person
  * is read at all.
+ *
+ * N33: `f` keeps the rounds, `f2` the styles (./bar.ts), once every row is built from every round; `counts` stand under them,
+ * what waits does not.
  */
 
 const day = (value: Date | null): string | null => (value ? toUtcIso(value).slice(0, 10) : null)
@@ -71,9 +76,12 @@ interface WaitingRow {
 
 const techPackView = (pack: BrandTechPack) => ({ id: pack.id, revision: pack.revision, revisionStatus: pack.revisionStatus, version: pack.version, language: pack.language, printed: pack.printed, createdAt: pack.createdAt, state: pack.state })
 
-export async function samplesPage(app: FastifyInstance, request: FastifyRequest, now: Date) {
+export async function samplesPage(app: FastifyInstance, request: FastifyRequest, now: Date, query: { readonly f?: string | undefined; readonly f2?: string | undefined } = {}) {
   const reader = portalReader(app, request)
   const { session, actor } = reader
+  // N33: a term the lists do not know is refused before anything is read.
+  const roundAsks = sampleRoundsAsks(actor, query.f)
+  const styleAsks = sampleStylesAsks(actor, query.f2)
   const companyId = session.company.id
   const partyId = session.partyId
   const scope = { companyId, partyId }
@@ -105,6 +113,11 @@ export async function samplesPage(app: FastifyInstance, request: FastifyRequest,
     return { styles: [...own, ...styles], own, revisions, versions }
   })
   const styleOf = new Map<string, StyleRow>(styles.map((style) => [style.id, style]))
+  // The style of a round or a swatch, named only when the brand may read it (brandNamesStyle); else null: the page's neutral word.
+  const namedStyleOf = (styleId: string) => {
+    const style = styleOf.get(styleId)
+    return style && brandNamesStyle(style, partyId) ? { id: style.id, code: style.code, name: nameIn(style, locale) } : null
+  }
   const styleRef = (styleId: string) => {
     const style = styleOf.get(styleId)
     return style ? { id: style.id, code: style.code, name: nameIn(style, locale) } : null
@@ -127,7 +140,7 @@ export async function samplesPage(app: FastifyInstance, request: FastifyRequest,
       kind: round.kind,
       roundNo: round.roundNo,
       label: roundWords(round),
-      style: styleRef(round.styleId) ?? { id: round.styleId, code: '—', name: '—' },
+      style: namedStyleOf(round.styleId) ?? { id: round.styleId, code: '—', name: '—' },
       status: brandRoundStatus({ stage: round.stage, decision: round.decision, waiting: waitingRequestId !== null }),
       stage: round.stage,
       decision: round.decision,
@@ -151,12 +164,12 @@ export async function samplesPage(app: FastifyInstance, request: FastifyRequest,
       const round = roundById.get(row.recordId)
       if (!round) return []
       const words = roundWords(round)
-      return [{ ...base, label: { it: `${kindName.it} · ${words.it}`, en: `${kindName.en} · ${words.en}` }, style: styleRef(round.styleId), round: { id: round.id, number: round.number, kind: round.kind, roundNo: round.roundNo, label: words }, swatch: null, receivedAt: iso(outbound(round.id)?.receivedAt ?? null) }]
+      return [{ ...base, label: { it: `${kindName.it} · ${words.it}`, en: `${kindName.en} · ${words.en}` }, style: namedStyleOf(round.styleId), round: { id: round.id, number: round.number, kind: round.kind, roundNo: round.roundNo, label: words }, swatch: null, receivedAt: iso(outbound(round.id)?.receivedAt ?? null) }]
     }
     if (row.recordType === 'SampleSwatch') {
       const swatch = swatchOf.get(row.recordId)
       if (!swatch) return []
-      const style = styleRef(swatch.styleId)
+      const style = namedStyleOf(swatch.styleId)
       const round = swatch.roundId ? roundById.get(swatch.roundId) : undefined
       const of = style ? style.code : ''
       return [
@@ -204,13 +217,18 @@ export async function samplesPage(app: FastifyInstance, request: FastifyRequest,
       }
     })
 
+  // N33: the bars keep the rows built from every round (a style's stage, latest round and next date read them all).
+  const today = businessDate(now)
+  const shownRounds = roundRows.filter(roundKeeps(roundAsks, today))
+  const shownStyles = styleRows.filter(styleKeeps(styleAsks, today))
+
   return {
     asOf: toUtcIso(now),
     mayApprove,
     waiting: seesApprovals ? waitingRows : null,
-    styles: styleRows,
-    rounds: roundRows,
-    counts: { waiting: seesApprovals ? waitingRows.length : null, styles: styleRows.length, rounds: roundRows.length, open: roundRows.filter((row) => row.stage !== 'DECIDED' && row.stage !== 'CANCELLED').length },
+    styles: shownStyles,
+    rounds: shownRounds,
+    counts: { waiting: seesApprovals ? waitingRows.length : null, styles: shownStyles.length, rounds: shownRounds.length, open: shownRounds.filter((row) => row.stage !== 'DECIDED' && row.stage !== 'CANCELLED').length },
     // B-TH-069: open first, then by target date.
     projects: projects ? projects.map((row) => ({ id: row.id, number: row.number, name: row.name, status: row.status, targetDate: day(row.targetDate)! })) : null,
   }

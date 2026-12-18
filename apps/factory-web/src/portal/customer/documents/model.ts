@@ -5,6 +5,7 @@ import { isPreviewable, mainFileOf, orderWords } from './preview/model'
 import type { CardOffer, ConformityStyle, DocRef, IntentStatus, LibraryChip, LibraryRead, OpenItemsRead, PaymentIntent, PayMethod, ReceivedState } from './api'
 // ---- B-TH-276 (P-CUS-DOCS.library [P10]): an invoice's conversation is its own page (the portal's generic page), never a pop-up.
 import { conversationHref } from '../../shell/record/model'
+import { termOfAddress } from '../../../list-frame/filters/model'
 // ---- end B-TH-276
 
 /**
@@ -63,6 +64,9 @@ export interface DocumentsAddress {
   invoice: string | null
   /** `?tab=messages` with an invoice: an old address of its conversation (B-TH-276: replaced by the conversation's page). */
   messages: boolean
+  /** N33: the library bar's term (`f`) and To pay's (`f2`: the page's second grid). */
+  f: string
+  f2: string
 }
 
 // ---- B-TH-276 (P-CUS-DOCS.library [P10]; PL3-F03: no Ask modal) -----------------------------------------------------------------
@@ -102,16 +106,20 @@ export function addressOf(params: { get(name: string): string | null } | null | 
     versions: params?.get('versions') === 'all' ? 'all' : 'current',
     invoice: invoice && UUID.test(invoice) ? invoice : null,
     messages: params?.get('tab') === 'messages',
+    f: termOfAddress(params),
+    f2: termOfAddress(params, 'f2'),
   }
 }
 
 /** The address of a state of the page (defaults left out). */
-export function addressQuery(address: Pick<DocumentsAddress, 'group' | 'q' | 'by' | 'versions'>): string {
+export function addressQuery(address: Pick<DocumentsAddress, 'group' | 'q' | 'by' | 'versions'> & Partial<Pick<DocumentsAddress, 'f' | 'f2'>>): string {
   const params = new URLSearchParams()
   if (address.group !== 'ALL') params.set('group', address.group)
   if (address.q.trim()) params.set('q', address.q.trim())
   if (address.by !== 'newest') params.set('by', address.by)
   if (address.versions === 'all') params.set('versions', 'all')
+  if (address.f) params.set('f', address.f)
+  if (address.f2) params.set('f2', address.f2)
   const text = params.toString()
   return text ? `?${text}` : ''
 }

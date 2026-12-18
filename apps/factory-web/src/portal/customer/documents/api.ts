@@ -37,13 +37,15 @@ export interface LibraryQuery {
   group: LibraryChip
   q: string
   versions: 'current' | 'all'
+  /** N33: the bar's term; the chips, the count and the pages stand under it. */
+  f?: string
   offset?: number
 }
 
 /** One page of the library, newest first (the chip's group, the search, earlier versions too or not). */
 export const fetchLibrary = (api: ApiClient, query: LibraryQuery, signal?: AbortSignal): Promise<LibraryRead> =>
   api.get('/portal/customer-documents', {
-    query: { group: query.group, versions: query.versions, limit: PAGE_SIZE, offset: query.offset ?? 0, ...(query.q.trim() ? { q: query.q.trim().slice(0, 80) } : {}) },
+    query: { group: query.group, versions: query.versions, limit: PAGE_SIZE, offset: query.offset ?? 0, ...(query.q.trim() ? { q: query.q.trim().slice(0, 80) } : {}), ...(query.f ? { f: query.f } : {}) },
     schema: librarySchema,
     signal,
   })
@@ -175,7 +177,9 @@ export const openItemsSchema = z.object({
 })
 export type OpenItemsRead = z.infer<typeof openItemsSchema>
 
-export const fetchOpenItems = (api: ApiClient, signal?: AbortSignal): Promise<OpenItemsRead> => api.get('/portal/payments/open-items', { schema: openItemsSchema, signal })
+/** What is open; `f` (N33, To pay's bar): only the items it keeps, the counts and the totals under it. Without it: every open item. */
+export const fetchOpenItems = (api: ApiClient, signal?: AbortSignal, f = ''): Promise<OpenItemsRead> =>
+  api.get('/portal/payments/open-items', { ...(f ? { query: { f } } : {}), schema: openItemsSchema, signal })
 
 /** What a payment pays: an invoice or a deposit request. */
 export type PayTarget = { kind: 'invoice'; id: string } | { kind: 'deposit'; id: string }

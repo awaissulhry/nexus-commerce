@@ -1,4 +1,5 @@
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
+import type { OrderChip } from '@nexus/factory-domain/sales/portal-orders/status'
 import type { OrderRow, OrdersRead, PortalCell, SheetLine, SheetWaitKind } from '../api'
 import { lifeOf, pageOf, rowNameOf, rowTitleOf, waitChipsOf, type RowPage, type WaitChip } from './model'
 // owb-po7b: S2's ONE sheet part's fixed types (no index.ts: imported from its files), the base's status → life map, the own columns.
@@ -116,6 +117,12 @@ export const PORTAL_COLUMNS_KEY = 'fw.portal-sheet.columns'
 export const PORTAL_SHEET_FILTERS = ['ALL', 'OPEN', 'SHIPPED', 'DELIVERED'] as const
 export type PortalSheetFilter = (typeof PORTAL_SHEET_FILTERS)[number]
 export const isPortalSheetFilter = (value: string | null | undefined): value is PortalSheetFilter => (PORTAL_SHEET_FILTERS as readonly string[]).includes(value ?? '')
+
+/**
+ * The Export file's chip (B-TH-246: "the group shown"): the tab the person sees, as the server's chip of the same name. Under All every
+ * order and Sent order, delivered and cancelled too, as the tab shows them (the requests written to us and the drafts are never in the file).
+ */
+export const fileChipOf = (tab: PortalSheetFilter): OrderChip => tab
 
 const WAIT_ICON: Readonly<Record<SheetWaitKind, string>> = { NEW_MESSAGES: 'message-circle', DESIGN_APPROVAL: 'image', SEND_LABEL: 'truck', ASKED: 'hourglass', OPEN_DETAILS: 'hourglass' /* owb-po-lm2: the prototype's "n open" */, LATE: 'clock' }
 

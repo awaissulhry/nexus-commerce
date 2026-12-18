@@ -6,13 +6,19 @@ import { can, holds, type Actor, type Permission } from '@nexus/factory-domain/c
 import { PORTAL_PRODUCTION_VIEW } from '@nexus/factory-domain/production-brand/permissions'
 import { PORTAL_RETURNS_VIEW } from '@nexus/factory-domain/sales/portal-returns/permissions'
 import { RETURN_REASON_LIST } from '@nexus/factory-domain/sales/returns/rules'
-import { PORTAL_ORDERS_FILTERS, PORTAL_PRODUCTION_FILTERS, PORTAL_RETURNS_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal'
+import { PORTAL_DOCUMENTS_FILTERS, PORTAL_ORDERS_FILTERS, PORTAL_PRODUCTION_FILTERS, PORTAL_RETURNS_FILTERS, PORTAL_SAMPLE_ROUNDS_FILTERS, PORTAL_SAMPLE_STYLES_FILTERS, PORTAL_TO_PAY_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal'
+import { PORTAL_CUSTOMER_DOCUMENTS_VIEW } from '@nexus/factory-domain/sales/portal-documents/permissions'
+import { PORTAL_PAYMENTS_VIEW } from '@nexus/factory-domain/payments/online/permissions'
+import { PORTAL_SAMPLES_VIEW } from '@nexus/factory-domain/sales/portal-samples/permissions'
 import { PORTAL_SALES_ORDERS_VIEW } from '@nexus/factory-domain/sales/portal-orders/permissions'
 import { mayFilter, type ListFilterSpec } from '@nexus/factory-domain/views/filters/spec'
 import { actorOf, requireContext } from '../../core/context'
 import { productionProducts } from '../../modules/production/brand-portal/read'
 import { returnChoiceFacts } from '../../modules/sales/portal-returns/bar'
 import { orderProducts } from '../../modules/sales/portal-orders/sheet'
+import { documentChoiceFacts } from '../../modules/sales/portal-documents/library'
+import { sampleChoiceFacts } from '../../modules/sales/portal-samples/bar'
+import { appClock } from '../portal/tasks/clock'
 import { portalSessionOf } from '../auth/portal/authenticator'
 import { portalOf } from '../auth/portal/service'
 import { reasonChoices, type Choices, type ChoicesAsk, type FilterChoice, type ReadKey } from './source'
@@ -60,6 +66,9 @@ export function listedChoices(rows: readonly FilterChoice[], ask: ChoicesAsk): C
 
 const returnFacts = (portal: PortalChoicesCaller) => portal.inTenant((db) => returnChoiceFacts(db, portal.place))
 
+/** The library's values, read as the list reads it (every wall first): one read per ask, as the list is read whole. */
+const documentFacts = (portal: PortalChoicesCaller) => documentChoiceFacts(portal.app, portal.request, appClock(portal.app).now())
+
 const SOURCES: ReadonlyMap<string, PortalFilterSource> = new Map(
   [
     portalSource(PORTAL_RETURNS_FILTERS, PORTAL_RETURNS_VIEW, {
@@ -72,6 +81,20 @@ const SOURCES: ReadonlyMap<string, PortalFilterSource> = new Map(
     }),
     portalSource(PORTAL_ORDERS_FILTERS, PORTAL_SALES_ORDERS_VIEW, {
       product: async (portal, ask) => listedChoices(await orderProducts(portal.app, portal.request), ask),
+    }),
+    portalSource(PORTAL_DOCUMENTS_FILTERS, PORTAL_CUSTOMER_DOCUMENTS_VIEW, {
+      kind: async (portal, ask) => listedChoices((await documentFacts(portal)).kinds, ask),
+      order: async (portal, ask) => listedChoices((await documentFacts(portal)).orders, ask),
+      product: async (portal, ask) => listedChoices((await documentFacts(portal)).products, ask),
+      language: async (portal, ask) => listedChoices((await documentFacts(portal)).languages, ask),
+    }),
+    // To pay: every field has its own values (no choices read); listed for its right and the guard of its fields.
+    portalSource(PORTAL_TO_PAY_FILTERS, PORTAL_PAYMENTS_VIEW, {}),
+    portalSource(PORTAL_SAMPLE_STYLES_FILTERS, PORTAL_SAMPLES_VIEW, {
+      season: async (portal, ask) => listedChoices((await sampleChoiceFacts(portal.app, portal.request)).seasons, ask),
+    }),
+    portalSource(PORTAL_SAMPLE_ROUNDS_FILTERS, PORTAL_SAMPLES_VIEW, {
+      product: async (portal, ask) => listedChoices((await sampleChoiceFacts(portal.app, portal.request)).products, ask),
     }),
   ].map((source) => [source.spec.list, source] as const),
 )

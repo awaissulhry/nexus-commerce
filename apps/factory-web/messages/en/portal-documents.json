@@ -372,5 +372,10 @@
       "notReady": "This document cannot be opened right now: try again later.",
       "unavailable": "The service does not answer: try again in a moment."
     }
+  },
+  "bar": {
+    "new": "New",
+    "expires": "Valid until",
+    "otherInvoice": "Other invoice"
   }
 }

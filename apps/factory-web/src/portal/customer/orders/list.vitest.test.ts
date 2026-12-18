@@ -372,10 +372,11 @@ describe('pg-fx3: the end walk\'s fixes (40-walk.md)', () => {
 })
 
 describe('pg-t: Download (Excel) is the one export, of the group shown', () => {
-  it('the page asks the server\'s file with the group\'s own chip and the search; none under Closed requests', () => {
+  it('the page asks the server\'s file with the chip of the tab shown and the search', () => {
     const page = readFileSync(new URL('./OrdersPage.tsx', import.meta.url), 'utf8')
     // N33: and the filter bar's term (the file holds the rows the bar keeps).
-    expect(page).toContain("downloadSheet(api, { chip: sheetChipOf(group), q, f, format: 'XLSX'")
+    // The tab shown (All · In work · Shipped · Delivered) is the group shown: under All the file holds delivered and cancelled orders too.
+    expect(page).toContain("downloadSheet(api, { chip: fileChipOf(sheetFilter), q, f, format: 'XLSX'")
     // owr-s2-15 (moved pin; look round 2 S2-3, prototype portalApp has no ⋯): was the band's ⋯ "Download (Excel)" — the file is the
     // toolbar's Export and the bulk band's Export (both views)
     expect(page).toContain("{ id: 'export', words: ts('ordersSheet.export'), icon: 'download', run: () => void downloadAll() }")
