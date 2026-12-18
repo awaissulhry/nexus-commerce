@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CUSTOMER_TURN_KINDS, FACTORY_TURN_KINDS, isMoneyWait, ORDER_WAIT_KINDS, taskWaitOf, turnOf, WAIT_WORDS, waitsForAny, waitCountsOf, waitRowsOf, type WaitFact } from './waits'
+import { CUSTOMER_TURN_KINDS, FACTORY_TURN_KINDS, isMoneyWait, noticeWaits, ORDER_WAIT_KINDS, paymentAskedNow, taskWaitOf, turnOf, WAIT_WORDS, waitsForAny, waitCountsOf, waitRowsOf, type WaitFact } from './waits'
 
 const now = new Date('2026-12-17T10:00:00Z')
 const day = (text: string): Date => new Date(`${text}T00:00:00Z`)
@@ -60,5 +60,25 @@ describe('N14: the ONE count', () => {
     for (const side of ['OFFICE', 'PORTAL'] as const) for (const kind of ORDER_WAIT_KINDS) expect(WAIT_WORDS[side][kind].it && WAIT_WORDS[side][kind].en, `${side} ${kind}`).toBeTruthy()
     const [row] = waitRowsOf('PORTAL', [{ kind: 'FILE_CHECK', since: now, door: { to: 'FILE_ASK', id: 'x' }, what: ' The size chart ' }], now).forYou
     expect(row!.label).toEqual({ it: 'Controllate il file della fabbrica: The size chart', en: "Check the factory's file: The size chart" })
+  })
+})
+
+describe('owner round 2026-12-17 end check: a payment is "your turn" only when it is', () => {
+  const today = '2026-12-18'
+  it('T4: a payment request is asked only while the Money tab calls its step due now (due, late, part paid); a day ahead is later', () => {
+    expect(paymentAskedNow({ amount: 1000, paid: 0, due: '2026-12-23' }, today)).toBe(false)
+    expect(paymentAskedNow({ amount: 1000, paid: 0, due: today }, today)).toBe(true)
+    expect(paymentAskedNow({ amount: 1000, paid: 0, due: '2026-12-10' }, today)).toBe(true)
+    expect(paymentAskedNow({ amount: 1000, paid: 400, due: '2026-12-23' }, today)).toBe(true)
+    expect(paymentAskedNow({ amount: 1000, paid: 1000, due: '2026-12-10' }, today)).toBe(false)
+  })
+  it('T10: "I paid" is the factory\'s turn while OPEN, and once RECORDED while its request is open; "not found" (DISMISSED) gives the turn back', () => {
+    expect(noticeWaits({ state: 'OPEN', namesStep: false, requestOpen: false })).toBe(true)
+    expect(noticeWaits({ state: 'RECORDED', namesStep: true, requestOpen: true })).toBe(true)
+    expect(noticeWaits({ state: 'RECORDED', namesStep: true, requestOpen: false })).toBe(false)
+    expect(noticeWaits({ state: 'RECORDED', namesStep: false, requestOpen: false })).toBe(false)
+    expect(noticeWaits({ state: 'DISMISSED', namesStep: true, requestOpen: true })).toBe(false)
+    expect(turnOf('PAYMENT_NOTICE')).toBe('FACTORY')
+    expect(WAIT_WORDS.PORTAL.PAYMENT_NOTICE.en).toBe('The factory checks your payment')
   })
 })

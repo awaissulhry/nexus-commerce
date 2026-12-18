@@ -7,7 +7,7 @@ import { ArrowLeftRight, Check, ImageIcon, List } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import type { OrderLine, OrderRecord } from '../api'
 import { bandHealthOf } from '../band'
-import { countedLinesOf, openDeposits, orderNameOf, recordHref } from '../model'
+import { countedLinesOf, depositsDueNow, orderNameOf, recordHref } from '../model'
 import { lifeOf, lifeSteps, nextStepOf, whereAnswerOf, workCountsOf, type OrderLife } from '../overview/look'
 import { linesWaitRowShown, waitingLinesOf } from '../line-waits' // owr-s1-p3 (FINISH PORTAL H5)
 import { dueNowOf } from '../money' // owr-s1-p3 (FINISH PORTAL H5)
@@ -321,7 +321,8 @@ export function waitRowsOf(model: OrderRecordViewModel, strips: ReturnType<typeo
     else if (ask.from === 'YOU' && ask.state === 'ARRIVED') you.push({ id: `file-${ask.id}`, mark: 'file', text: t('look.asks.fileSent', { what: ask.words[locale] }), door: filesDoor })
   }
   if (record?.seesPrices) {
-    for (const deposit of openDeposits(record.deposits)) {
+    // End check (walk T4): a deposit is "your turn" only once it is asked (its day came, or it is part paid); a later one is not a row.
+    for (const deposit of depositsDueNow(record.deposits, record.asOf)) {
       const part = typeof deposit.paidAmount === 'number' && deposit.paidAmount > 0
       you.push({ id: `deposit-${deposit.id}`, mark: 'deposit', text: t(part ? 'look.asks.depositPart' : 'look.asks.deposit'), door: moneyDoor })
     }
@@ -349,7 +350,8 @@ export function waitRowsOf(model: OrderRecordViewModel, strips: ReturnType<typeo
   if (record?.seesPrices && order && !['delivered', 'gone'].includes(lifeOf(order.status)) && countedLinesOf(record.lines).some((line) => line.priceToFollow === true)) factory.push({ id: 'price', mark: 'waiting', text: t('look.asks.priceToSet'), door: null })
   for (const ask of asks) if (ask.from === 'YOU' && ask.state === 'OPEN') factory.push({ id: `file-${ask.id}`, mark: 'file', text: t('look.asks.fileAskedFactory', { what: ask.words[locale] }), door: filesDoor })
   // owr-s1-p3 (FINISH PORTAL H5; P/rec.js:522 PL.notices): your "I paid" that the factory still checks (a price holder only).
-  if (record?.seesPrices && money?.notices.some((notice) => notice.state === 'OPEN')) factory.push({ id: 'told', mark: 'deposit', text: t('look.asks.told'), door: null })
+  // End check (walk T10): also once the factory RECORDED it while its step is not paid yet (the Money read's noticeOpen): still the factory's turn.
+  if (record?.seesPrices && (money?.notices.some((notice) => notice.state === 'OPEN') || money?.plan.some((step) => step.noticeOpen))) factory.push({ id: 'told', mark: 'deposit', text: t('look.asks.told'), door: null })
   factory.push(...strips.filter((strip) => strip.id === 'hold' || strip.id === 'problem').map((strip): WaitRow => ({ id: strip.id, mark: strip.id === 'hold' ? 'hold' : 'problem', text: strip.title, lines: strip.lines, door: strip.door })))
   // owr-s1-p3 (FINISH PORTAL H5; P/rec.js:527 `ptext`): each open return / complaint — "The factory looks at your return / complaint".
   for (const [index, kind] of (order?.openClaims ?? []).entries()) factory.push({ id: `claim-${index}`, mark: 'problem', text: t(kind === 'RETURN' ? 'look.asks.claimReturn' : 'look.asks.claimComplaint'), door: null })

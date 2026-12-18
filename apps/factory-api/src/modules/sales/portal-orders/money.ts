@@ -181,7 +181,10 @@ export async function orderMoney(app: FastifyInstance, request: FastifyRequest, 
   const today = businessDate(now)
   const money = await moneyFactsOf(request, reader, order, today)
   const notices = await request.withClient((client) => client.paymentNotice.findMany({ where: { salesOrderId: order.id }, select: { id: true, depositRequestId: true, milestoneId: true, amount: true, paidOn: true, state: true }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] }))
-  const open = new Set(notices.filter((row) => row.state === 'OPEN').map((row) => row.milestoneId ?? row.depositRequestId ?? REST_STEP_ID))
+  // End check (walk T10): a RECORDED notice keeps its step "told" while the step is not paid (recording books no payment; the office
+  // records the payment itself), as the order's waits read it (sales/orders/waits.ts): Money does not offer "I paid" for it again.
+  const unpaid = new Set(money.plan.filter((step) => step.state !== 'PAID' && step.id !== REST_STEP_ID).map((step) => step.id))
+  const open = new Set(notices.filter((row) => row.state === 'OPEN' || (row.state === 'RECORDED' && unpaid.has(row.milestoneId ?? row.depositRequestId ?? REST_STEP_ID))).map((row) => row.milestoneId ?? row.depositRequestId ?? REST_STEP_ID))
   const notify = !reader.session.preview && can(reader.actor, PORTAL_PAYMENTS_NOTIFY, { companyId: reader.session.company.id, partyId: reader.session.partyId }) && money.totals.stillToPay > 0
   return {
     currency: money.currency,

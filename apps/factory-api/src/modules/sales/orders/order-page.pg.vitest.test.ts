@@ -207,11 +207,14 @@ describe('OP-4 the one count', () => {
     expect(await counts('sales', w.ids.so1)).toEqual(before)
   })
 
-  it('"I paid" and an open deposit: only with the price right; the designer on the order counts no payment', async () => {
+  it('"I paid" and an open deposit: only with the price right, the deposit from its day, "I paid" ours until paid or not found; the designer on the order counts no payment', async () => {
     await w.planted([{ sql: `INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason) VALUES ($1, $2, 'SalesOrder', $3, $4, 'ADDED')`, values: [newId(), w.tenant, w.ids.so3, w.people.designer] }])
     const before = { sales: await counts('sales', w.ids.so3), priced: await counts('priced', w.ids.so3), designer: await counts('designer', w.ids.so3) }
     const [deposit, notice] = [newId(), newId()]
     await w.planted([{ sql: `INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, currency, amount, "dueDate", "fiscalDocument", "fiscalRule") SELECT $1, "tenantId", "companyId", "partyId", id, 'ACCONTO', 'EUR', 30000, CURRENT_DATE + 5, 'NONE', 'test.deposit.EU_B2B_VIES' FROM "SalesOrder" WHERE id = $2`, values: [deposit, w.ids.so3] }])
+    // End check (walk T4): its day is ahead — later on Money, so it waits for nobody yet; on its day it is the customer's.
+    expect(await counts('priced', w.ids.so3)).toEqual(before.priced)
+    await w.planted([{ sql: `UPDATE "DepositRequest" SET "dueDate" = CURRENT_DATE WHERE id = $1`, values: [deposit] }])
     expect(await counts('priced', w.ids.so3)).toEqual({ forYou: before.priced.forYou, onOther: before.priced.onOther + 1 })
     // The customer says it paid: ours to check, no longer asked of it.
     await w.planted([{ sql: `INSERT INTO "PaymentNotice" (id, "tenantId", "companyId", "partyId", "salesOrderId", "depositRequestId", amount, currency, "paidOn", state, version, "createdAt", "updatedAt") SELECT $1, "tenantId", "companyId", "partyId", id, $3, 30000, 'EUR', CURRENT_DATE, 'OPEN', 1, now(), now() FROM "SalesOrder" WHERE id = $2`, values: [notice, w.ids.so3, deposit] }])
@@ -221,7 +224,16 @@ describe('OP-4 the one count', () => {
     const text = JSON.stringify((await orderOf('designer', w.ids.so3)).waits)
     expect(text).not.toContain(deposit)
     expect(text).not.toContain(notice)
-    await w.planted([{ sql: `UPDATE "PaymentNotice" SET state = 'RECORDED', "answeredAt" = now(), "answeredById" = $2 WHERE id = $1`, values: [notice, w.people.priced] }, { sql: `UPDATE "DepositRequest" SET status = 'PAID', "paidAt" = now() WHERE id = $1`, values: [deposit] }])
+    // End check (walk T10). The office's "not found" (DISMISSED, asks-that-break AB-1) gives the turn back to the customer: the deposit is
+    // asked again. A second "I paid", RECORDED (it books no payment), stays ours while the deposit is still open; paid, nothing waits.
+    await w.planted([{ sql: `UPDATE "PaymentNotice" SET state = 'DISMISSED', "answeredAt" = now(), "answeredById" = $2 WHERE id = $1`, values: [notice, w.people.priced] }])
+    expect(await counts('priced', w.ids.so3)).toEqual({ forYou: before.priced.forYou, onOther: before.priced.onOther + 1 })
+    const again = newId()
+    await w.planted([{ sql: `INSERT INTO "PaymentNotice" (id, "tenantId", "companyId", "partyId", "salesOrderId", "depositRequestId", amount, currency, "paidOn", state, version, "createdAt", "updatedAt") SELECT $1, "tenantId", "companyId", "partyId", id, $3, 30000, 'EUR', CURRENT_DATE, 'OPEN', 1, now(), now() FROM "SalesOrder" WHERE id = $2`, values: [again, w.ids.so3, deposit] }])
+    await w.planted([{ sql: `UPDATE "PaymentNotice" SET state = 'RECORDED', "answeredAt" = now(), "answeredById" = $2 WHERE id = $1`, values: [again, w.people.priced] }])
+    expect(await counts('priced', w.ids.so3)).toEqual({ forYou: before.priced.forYou + 1, onOther: before.priced.onOther })
+    expect((await orderOf('priced', w.ids.so3)).waits.forYou).toContainEqual(expect.objectContaining({ kind: 'PAYMENT_NOTICE', door: { to: 'PAYMENT_NOTICE', id: again } }))
+    await w.planted([{ sql: `UPDATE "DepositRequest" SET status = 'PAID', "paidAt" = now() WHERE id = $1`, values: [deposit] }])
     expect(await counts('priced', w.ids.so3)).toEqual(before.priced)
   })
 

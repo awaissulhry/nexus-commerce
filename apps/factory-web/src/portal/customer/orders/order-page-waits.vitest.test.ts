@@ -4,7 +4,7 @@ import { CUSTOMER_STATUS_WORDS } from '@nexus/factory-domain/sales/portal-orders
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { waitingHrefOf } from '../production/model'
 import { orderRecordSchema, type OrderRecord } from './api'
-import { orderRecord, orderWords, PREFIX, withMockups } from './design-data'
+import { dayAt, orderRecord, orderWords, PREFIX, withMockups } from './design-data'
 import { filesAnswerOf } from './files-tab'
 import { linesWaitRowShown, waitingLinesOf, waitsForMockup } from './line-waits'
 import type { MoneyRead } from './money'
@@ -105,6 +105,25 @@ describe('H5 — "Asks & changes": the customer’s rows of the design', () => {
     // No price right: none of them (P: `seesMoney() ? … : null`).
     const blind = rowsOf(modelOf({ ...record, seesPrices: false }, { money: { state: 'ready', read: money([{ kind: 'REST', state: 'DUE' }], ['OPEN']) } }))
     expect([...blind.you, ...blind.factory].map((row) => row.id)).not.toEqual(expect.arrayContaining(['rest', 'told']))
+  })
+
+  // End check (owner round 2026-12-17, walk T4 and T10): "your turn" only when it is.
+  it('T4: a deposit whose day is ahead is no row; due or late it is "The deposit is open", part paid "The deposit is part paid"', () => {
+    const { t } = orderWords('en')
+    const record = withMockups(orderRecord(IN_PRODUCTION))
+    const deposit = (dueDate: string, paidAmount = 0) => ({ id: 'dep-1', kind: 'ACCONTO', status: 'OPEN', amount: 10000, currency: 'EUR', dueDate, paidAt: null, paidAmount })
+    const rows = (dueDate: string, paidAmount = 0) => rowsOf(modelOf({ ...record, seesPrices: true, deposits: [deposit(dueDate, paidAmount)] } as OrderRecord)).you.filter((row) => row.id.startsWith('deposit-')).map((row) => row.text)
+    expect(rows(dayAt(5))).toEqual([])
+    expect(rows(dayAt(-3))).toEqual([t('look.asks.deposit')])
+    expect(rows(dayAt(5), 2000)).toEqual([t('look.asks.depositPart')])
+  })
+
+  it('T10: "I paid" the factory RECORDED while its step is not paid stays "The factory checks the payment you told us about"', () => {
+    const { t } = orderWords('en')
+    const record = withMockups(orderRecord(IN_PRODUCTION))
+    const read = money([{ kind: 'DEPOSIT', state: 'DUE' }], ['RECORDED'])
+    const told = { ...read, plan: read.plan.map((step) => ({ ...step, noticeOpen: true })) } as MoneyRead
+    expect(rowsOf(modelOf(record, { money: { state: 'ready', read: told } })).factory.find((row) => row.id === 'told')?.text).toBe(t('look.asks.told'))
   })
 
   it('"The factory looks at your return / complaint": one row each, on the factory', () => {

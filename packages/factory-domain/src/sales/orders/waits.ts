@@ -1,4 +1,6 @@
 import { taskAboutOf, type PartnerTaskKind } from '../../portal/tasks/kinds'
+import type { BusinessDate } from '../../core/time'
+import { stepStateOf } from '../portal-orders/money'
 import type { Words } from '../portal-orders/status'
 
 /**
@@ -30,6 +32,27 @@ export type OrderWaitKind = (typeof ORDER_WAIT_KINDS)[number]
 /** Asks about money: only for a reader who sees the order's prices (never the designer). */
 export const MONEY_WAIT_KINDS = ['ACCEPT', 'DEPOSIT', 'REST', 'PAYMENT_NOTICE', 'REVISION_REFUSED'] as const satisfies readonly OrderWaitKind[]
 export const isMoneyWait = (kind: OrderWaitKind): boolean => (MONEY_WAIT_KINDS as readonly string[]).includes(kind)
+
+/**
+ * Owner round 2026-12-17, end check (walk T4): a payment request is asked of the customer only while its step is due now, as the Money
+ * tab reads it (portal-orders/money stepStateOf: DUE, LATE or PART_PAID). A day still ahead (LATER) waits for nobody yet, and neither
+ * does a request paid in full.
+ */
+export function paymentAskedNow(request: { readonly amount: number; readonly paid: number; readonly due: BusinessDate }, today: BusinessDate): boolean {
+  const state = stepStateOf({ amount: request.amount, paid: request.paid, due: request.due, settled: false, dueWithoutDay: true }, today)
+  return state === 'DUE' || state === 'LATE' || state === 'PART_PAID'
+}
+
+/**
+ * Owner round 2026-12-17, end check (walk T10): the customer's "I paid" makes its step the factory's turn ("The factory checks your
+ * payment") while the notice is OPEN, and still once it is RECORDED while the payment request it names is OPEN: recording the notice
+ * books no payment (api sales/orders/notices.ts), the office records the payment itself. DISMISSED (the office did not find it) gives
+ * the turn back to the customer; a RECORDED notice that names no step, or whose request is closed, waits for nobody.
+ */
+export function noticeWaits(notice: { readonly state: string; readonly namesStep: boolean; readonly requestOpen: boolean }): boolean {
+  if (notice.state === 'OPEN') return true
+  return notice.state === 'RECORDED' && notice.namesStep && notice.requestOpen
+}
 
 export type WaitSide = 'OFFICE' | 'PORTAL'
 
