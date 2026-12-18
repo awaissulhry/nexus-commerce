@@ -93,6 +93,19 @@ describe('s2-grid: a row laid over its line', () => {
     const after = laid(old, [{ lineSize: '48', size: null, pieces: null }])
     expect(after.line).toMatchObject({ kind: 'CATALOGUE', sizes: [{ size: '50', quantity: 3 }] })
   })
+  it('PR-3 (B9): taking one size out of a line no longer sold keeps its kind and its other sizes (it turned DESCRIBED silently)', () => {
+    const notSold = () => []
+    const after = laid(old, [{ lineSize: '48', size: null, pieces: null }], notSold)
+    expect(after.refused).toEqual([null])
+    expect(after.line).toMatchObject({ kind: 'CATALOGUE', sizing: 'STANDARD', quantity: null, description: null, sizes: [{ size: '50', quantity: 3 }] })
+    // A described line keeps its kind and its total follows the sizes left.
+    const described: GridLineCells = { ...old, kind: 'DESCRIBED', description: 'Made-up race suit', quantity: 5 }
+    expect(laid(described, [{ lineSize: '50', size: null, pieces: null }], notSold).line).toMatchObject({ kind: 'DESCRIBED', quantity: 2, sizes: [{ size: '48', quantity: 2 }] })
+    // The line's own kind named again changes nothing (as `kept`); anything more on the same row (words, another kind) is decided as before.
+    expect(gridLineAfter(old, { lineSize: '48', size: null, pieces: null, kind: 'CATALOGUE' }, notSold)).toMatchObject({ ok: true, line: { kind: 'CATALOGUE' } })
+    expect(gridLineAfter(old, { lineSize: '48', size: null, pieces: null, description: 'Made-up words' }, notSold)).toMatchObject({ ok: true, line: { kind: 'DESCRIBED' } })
+    expect(gridLineAfter(old, { lineSize: '48', size: null, pieces: null, kind: 'DESCRIBED' }, notSold)).toMatchObject({ ok: true, line: { kind: 'DESCRIBED' } })
+  })
   it('the line’s kind follows all its sizes, whichever row came last', () => {
     expect(laid(old, [{ lineSize: '48', size: '54 long' }, { lineSize: '50', pieces: 6 }]).line).toMatchObject({ kind: 'DESCRIBED', quantity: 8 })
     expect(laid(old, [{ lineSize: '48', size: '54 long' }, { lineSize: '48', size: '46' }]).line).toMatchObject({ kind: 'CATALOGUE', quantity: null })
@@ -154,7 +167,7 @@ describe('s2-grid: the row key and the batch', () => {
 })
 
 describe('s2-grid: a row with no value is never sent (N3)', () => {
-  const empty: RowValueFacts = { styleId: null, colourwayId: null, description: null, colourText: null, garmentType: null, quantity: null, sizes: 0, note: null, choices: null, materialValueId: null, brandUnitPrice: null, handUnitPrice: null, shipTo: null, shipToAddressId: null, sourceOrderLineId: null, files: 0, ownValues: 0, people: 0 }
+  const empty: RowValueFacts = { kind: 'CATALOGUE', sizing: null, styleId: null, colourwayId: null, description: null, colourText: null, garmentType: null, quantity: null, sizes: 0, note: null, choices: null, materialValueId: null, brandUnitPrice: null, handUnitPrice: null, shipTo: null, shipToAddressId: null, sourceOrderLineId: null, files: 0, ownValues: 0, people: 0 }
   it('an empty line has none', () => expect(rowHasValue(empty)).toBe(false))
   it('any cell, a file, an own value or a person is a value', () => {
     expect(rowHasValue({ ...empty, note: 'x' })).toBe(true)
@@ -163,6 +176,16 @@ describe('s2-grid: a row with no value is never sent (N3)', () => {
     expect(rowHasValue({ ...empty, people: 1 })).toBe(true)
     expect(rowHasValue({ ...empty, brandUnitPrice: '0.00' })).toBe(true)
     expect(rowHasValue({ ...empty, shipTo: { line1: 'Via Roma 1' } })).toBe(true)
+  })
+  it('PR-3 (B10): a row that says only "Made to measure" has a value (it was dropped at Send and Confirm); a standard sizing alone has none', () => {
+    const mtm = gridLineAfter(null, { madeToMeasure: true }, () => [])
+    expect(mtm.ok).toBe(true)
+    const line = mtm.ok ? mtm.line : null
+    expect(rowHasValue({ ...empty, kind: line!.kind, sizing: line!.sizing, quantity: line!.quantity, sizes: line!.sizes.length })).toBe(true)
+    expect(rowHasValue({ ...empty, kind: 'MADE_TO_MEASURE' })).toBe(true)
+    expect(rowHasValue({ ...empty, sizing: 'MADE_TO_MEASURE' })).toBe(true)
+    expect(rowHasValue({ ...empty, sizing: 'STANDARD' })).toBe(false)
+    expect(rowHasValue({ ...empty, kind: 'DESCRIBED' })).toBe(false)
   })
 })
 
