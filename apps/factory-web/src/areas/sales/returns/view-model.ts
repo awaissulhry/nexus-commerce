@@ -118,11 +118,6 @@ export interface ReturnsListModel {
   readonly newReturn: { readonly isOpen: boolean; readonly element: ReactNode }
   readonly newRepair: NewRepairModel | null
   readonly close: CloseModel | null
-  /**
-   * B-TH-201: the customer the address narrows the list to (`?party=`): its name once known (undefined while it is looked up;
-   * null when the person may not open that customer: the chip names no one); null: every customer.
-   */
-  readonly customer: { readonly id: string; readonly name: string | null | undefined } | null
 }
 
 export interface NewRepairActions {
@@ -140,6 +135,8 @@ export interface CloseActions {
 
 export interface ReturnsListActions extends NewRepairActions, CloseActions {
   onAddress?: (patch: Partial<ListAddress>) => void
+  /** N33: the filter bar changed (its whole term, its one customer too). */
+  onBar?: (term: string) => void
   onQ?: (q: string) => void
   onRetry?: () => void
   onNewReturn?: () => void

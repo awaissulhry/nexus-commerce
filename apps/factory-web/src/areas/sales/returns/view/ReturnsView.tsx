@@ -6,11 +6,18 @@ import { Clock, Copy, Inbox, SearchCheck, TriangleAlert, Truck, X } from 'lucide
 import { Banner, Disclosure } from '@nexus/ui/components'
 import { SelectionLabel } from '@nexus/ui/grid'
 import { Button, FilterChip } from '@nexus/ui/primitives'
+import { RETURNS_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
+import { isRowWish, rowWishWords } from '@nexus/factory-domain/sales/portal-returns/rules'
+import { RETURN_STATUSES } from '@nexus/factory-domain/sales/returns/rules'
 import type { Translate } from '../../../../lib/i18n/messages'
+import { useLocale } from '../../../../lib/i18n/provider'
 import type { OfficeTile } from '../../../../lib/orders-sheet'
 import { ReturnsGridView, type SheetCase } from '../../../../lib/returns-grid'
+import { say as inLanguage } from '../../../../lib/returns-grid/model'
+import { ListFilterBar, useNoRows } from '../../../../list-frame/filters/ListFilterBar'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { NoAccess } from '../../../quality/_shared/parts'
-import { caseItemsOf, tilesOf, viewKeyOf, type TileKey } from '../sheet'
+import { caseItemsOf, returnsBar, tilesOf, viewKeyOf, type TileKey } from '../sheet'
 import type { Notice, ReturnsListActions, ReturnsListModel } from '../view-model'
 import { CloseReturnModal } from './CloseReturnModal'
 import { NewRepairModal } from './NewRepairModal'
@@ -19,8 +26,8 @@ import { isPageKey, ReturnsMessages, say, useWords } from './parts'
 /**
  * SCR-111 Returns & repairs (Sales › After-sales), on THE RETURNS SHEET since s4 (N28): above it the offline line, the receipt, ONE
  * notice at a time (the rest behind "n more notices") and the returns policy; then the sheet's own head, the five tiles (each opens its
- * tab or its filter), its tabs, its rows with both amounts, and the repairs as read-only lines. A filter and a customer stand as chips
- * over the rows, each with its ✕. The page's own acts sit in a case's ⋯. Fetches nothing: ReturnsPage.tsx reads and writes.
+ * tab, its view or its states in the filter bar), the filter bar (N33) with a view's chip beside it, its tabs, its rows with both
+ * amounts, and the repairs as read-only lines. The page's own acts sit in a case's ⋯. Fetches nothing: ReturnsPage.tsx reads and writes.
  */
 export function ReturnsView({ model, actions }: { model: ReturnsListModel; actions?: ReturnsListActions }) {
   return (
@@ -56,6 +63,7 @@ const inTypingCell = (event: KeyboardEvent): boolean => event.defaultPrevented |
 
 function ReturnsList({ model, actions }: { model: ReturnsListModel; actions?: ReturnsListActions }) {
   const t = useWords()
+  const locale = useLocale()
   const { can, address, sheet } = model
 
   // c: New return; n: New repair — never while typing, in a menu or a window.
@@ -86,11 +94,23 @@ function ReturnsList({ model, actions }: { model: ReturnsListModel; actions?: Re
       {label} <X size={12} aria-hidden />
     </FilterChip>
   )
-  const chips = [
-    ...(address.view ? [chip('view', t(viewKeyOf(address.view)), () => actions?.onAddress?.({ view: null }))] : []),
-    // B-TH-201: "Customer: <name> ✕" (Sales › Reports' drill); a customer the person may not open is named by no one.
-    ...(model.customer ? [chip('party', model.customer.name === null ? t('list.customerHidden') : t('list.customerChip', { name: model.customer.name ?? '…' }), () => actions?.onAddress?.({ party: null }))] : []),
-  ]
+  // N33 (the Owner, 2026-12-17: "Wherever there is a grid … a collapsible filter bar"): the bar over the one sheet. B-TH-201's one customer
+  // is its Customer now; a view the server names stays a chip beside it.
+  const bar = listFilter(RETURNS_FILTERS, {
+    drawn: true,
+    term: returnsBar.term(address),
+    onTerm: (term) => actions?.onBar?.(term),
+    words: {
+      status: (state) => t((RETURN_STATUSES as readonly string[]).includes(state) ? `status.${state}` : `stagePill.${state}`),
+      kind: (kind) => t(`kind.${kind}`),
+      wish: (wish) => inLanguage(rowWishWords(isRowWish(wish) ? wish : null), locale),
+      decision: (decision) => t(decision === 'NONE' ? 'bar.undecided' : `disposition.${decision}`),
+      source: (channel) => t(`bar.source.${channel}`),
+    },
+    labels: { wish: t('csv.wish'), owner: t('csv.owner'), due: t('bar.due') },
+  })
+  const { refused, instead } = useNoRows(bar, sheet.read?.cases.length)
+  const view = address.view ? chip('view', t(viewKeyOf(address.view)), () => actions?.onAddress?.({ view: null })) : null
 
   return (
     <div className="fw-q">
@@ -128,7 +148,7 @@ function ReturnsList({ model, actions }: { model: ReturnsListModel; actions?: Re
         read={sheet.read}
         loading={sheet.loading}
         reloading={sheet.reloading}
-        error={sheet.problem === null ? null : t(sheet.problem)}
+        error={sheet.problem === null || refused ? null : t(sheet.problem)}
         onRetry={() => actions?.onRetry?.()}
         tab={address.tab}
         onTab={(tab) => actions?.onAddress?.({ tab })}
@@ -151,12 +171,16 @@ function ReturnsList({ model, actions }: { model: ReturnsListModel; actions?: Re
         onCustomise={(column, shown) => actions?.onCustomise?.(column, shown)}
         onPictureFailed={() => actions?.onPictureFailed?.()}
         filterSlot={
-          chips.length > 0 ? (
-            <span className="fw-q-chips" role="group" aria-label={t('list.activeFilters')}>
-              {chips}
-            </span>
-          ) : undefined
+          <>
+            <ListFilterBar filter={bar} />
+            {view && (
+              <span className="fw-q-chips" role="group" aria-label={t('list.activeFilters')}>
+                {view}
+              </span>
+            )}
+          </>
         }
+        noRows={instead}
         offline={sheet.offline}
       />
 

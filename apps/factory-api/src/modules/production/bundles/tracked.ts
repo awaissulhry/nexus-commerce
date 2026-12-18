@@ -7,7 +7,7 @@ import { plusDays } from '@nexus/factory-domain/calendars/dates'
 import { businessDate, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_BUNDLES_VIEW } from '@nexus/factory-domain/production/bundles/permissions'
 import type { BundlePlace } from '@nexus/factory-domain/production/bundles/where'
-import { BUNDLE_FILTERS } from '@nexus/factory-domain/views/filters/lists/production' // N33
+import { BUNDLE_FILTERS, STUCK_FILTERS } from '@nexus/factory-domain/views/filters/lists/production' // N33
 import type { Ask } from '@nexus/factory-domain/views/filters/spec'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
@@ -52,7 +52,7 @@ function scopeOf(context: OfficeContext, partyId?: string): Prisma.BundleWhereIn
 
 // ── N33 ──
 /** The customer the Customer column says (`rowsOf`): the work order's one, else the cell's on a work order made before the one-customer rule. */
-function ofCustomers(partyIds: readonly string[]): Prisma.BundleWhereInput {
+export function ofCustomers(partyIds: readonly string[]): Prisma.BundleWhereInput {
   const asked = { partyId: { in: [...partyIds] } }
   return { OR: [{ workOrder: { is: asked } }, { workOrder: { is: { partyId: null } }, workOrderSize: { is: asked } }] }
 }
@@ -225,12 +225,14 @@ export async function bundleTiles(caller: CommandCaller, query: { readonly siteI
 }
 
 /** GET /production/bundles/stuck: the bundles with no scan past their site's limit, the longest wait first (MES-168). */
-export async function stuckBundles(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly partyId?: string | undefined }) {
+export async function stuckBundles(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly partyId?: string | undefined; /** N33 */ readonly f?: string | undefined }) {
   const context = officeOf(caller)
+  const asks = asksOf(actorOf(context), STUCK_FILTERS, query.f) // N33: the bar's fields are Bundles' own
+  const passes = computedTest(asks)
   const now = serverClock.now()
   return caller.withClient(async (db) => {
-    const { rows, capped } = await openTracked(db, context, query.siteId, now, query.partyId)
-    const stuck = rows.filter((row) => row.stuck.stuck).sort((a, b) => b.stuck.hours - a.stuck.hours || (a.bundle.code < b.bundle.code ? -1 : 1))
+    const { rows, capped } = await openTracked(db, context, query.siteId, now, query.partyId, barWhere(asks))
+    const stuck = rows.filter((row) => row.stuck.stuck && (!passes || passes(row))).sort((a, b) => b.stuck.hours - a.stuck.hours || (a.bundle.code < b.bundle.code ? -1 : 1))
     return { bundles: await rowsOf(db, stuck), capped, asOf: toUtcIso(now) }
   })
 }

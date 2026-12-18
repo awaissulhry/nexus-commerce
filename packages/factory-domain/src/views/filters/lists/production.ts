@@ -1,6 +1,6 @@
 import { WAITING_ON } from '../../../production-brand/waiting'
 import { CUSTOMER_URGENCY_STATES } from '../../../production-brand/urgency-state'
-import { BUNDLE_PLACES } from '../../../production/bundles/where'
+import { BUNDLE_PLACES, STUCK_PLACES } from '../../../production/bundles/where'
 import { CALL_KINDS, CALL_STATUSES } from '../../../production/calls/rules'
 import { CUT_ORDER_KINDS } from '../../../production/cutorders/rules'
 import { BASKET_TRACK_ACTS } from '../../../production/history/track'
@@ -68,6 +68,54 @@ export const BUNDLE_FILTERS = listFilters({
     { key: 'colour', kind: 'choice', codes: true },
     { key: 'size', kind: 'choice', codes: true },
     { key: 'stuck', kind: 'choice', values: ['true'] },
+  ],
+})
+
+/** Floor now › Stuck bundles: its fields are Bundles' own (one where on the server). The page picks the customer itself, for all its parts. */
+export const STUCK_FILTERS = listFilters({
+  list: 'production.stuck',
+  fields: [
+    { key: 'order', kind: 'choice' },
+    { key: 'place', kind: 'choice', values: STUCK_PLACES },
+    { key: 'product', kind: 'choice' },
+    { key: 'colour', kind: 'choice', codes: true },
+    { key: 'size', kind: 'choice', codes: true },
+  ],
+})
+
+export const BASKET_STATES = ['WAITING', 'WORKING', 'PAUSED', 'READY'] as const
+export const BASKET_MARKS = ['FIRST', 'PROBLEM', 'LATE'] as const
+export type BasketMark = (typeof BASKET_MARKS)[number]
+
+/**
+ * Baskets board: the office's columns by department. `state` and `mark` are what a card says (`mark` LATE: somebody on the floor said it);
+ * `due` is the day its work order must be done. No worker: what one person has now is that person's window (S5 N25).
+ */
+export const BASKET_BOARD_FILTERS = listFilters({
+  list: 'production.baskets-board',
+  fields: [
+    { key: 'customer', kind: 'choice' },
+    { key: 'order', kind: 'choice' },
+    { key: 'department', kind: 'choice' },
+    { key: 'team', kind: 'choice' },
+    { key: 'product', kind: 'choice' },
+    { key: 'state', kind: 'choice', values: BASKET_STATES },
+    { key: 'mark', kind: 'choice', values: BASKET_MARKS },
+    { key: 'due', kind: 'day', words: DEADLINE },
+  ],
+})
+
+/** Teams: the orders on the board, under their teams and "No team yet". `promised`: the day of the order's card, late as the card says it. */
+export const TEAMS_BOARD_FILTERS = listFilters({
+  list: 'production.teams-board',
+  fields: [
+    { key: 'customer', kind: 'choice' },
+    { key: 'order', kind: 'choice' },
+    { key: 'team', kind: 'choice' },
+    { key: 'department', kind: 'choice', codes: true },
+    { key: 'product', kind: 'choice' },
+    { key: 'state', kind: 'choice', values: ['NOT_STARTED', 'STARTED'] },
+    { key: 'promised', kind: 'day', words: DEADLINE },
   ],
 })
 

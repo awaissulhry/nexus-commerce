@@ -3,6 +3,7 @@ import { periodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { money } from '@nexus/factory-domain/money/marked'
 import { RECORDED_OUTCOMES_WANTED, ROW_WISHES } from '@nexus/factory-domain/sales/portal-returns/rules'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import {
   FREIGHT_PAYERS,
   GOODS_OUTCOMES,
@@ -187,6 +188,7 @@ export const listContract = defineContract({
     siteId: id().optional(),
     owner: z.string().max(40).optional(),
     q: z.string().max(80).optional(),
+    f: filterTerm(), // N33: the filter bar
   }),
   response: {
     200: output({
@@ -227,7 +229,7 @@ export const listContract = defineContract({
 
 export const countsContract = defineContract({
   // B-TH-201: one customer's tiles (the list's `?party=` on Sales › Returns).
-  querystring: input({ partyId: id().optional() }),
+  querystring: input({ partyId: id().optional(), f: filterTerm() }),
   // s4 (N28): + asked, the customer's own requests (portal or claim link) waiting for the office's yes.
   response: { 200: output({ counts: output({ waiting: z.number().int(), late: z.number().int(), toInspect: z.number().int(), toDecide: z.number().int(), replacement: z.number().int(), open: z.number().int(), asked: z.number().int() }), asOf: instant() }) },
 })
@@ -664,7 +666,7 @@ const gridCase = output({
 
 /** GET /sales/returns/grid: one row per return line under its case (returns/grid.ts). */
 export const gridContract = defineContract({
-  querystring: input({ tab: z.enum(RETURNS_GRID_TABS).optional(), q: z.string().trim().max(80).optional(), partyId: id().optional(), removed: z.enum(['0', '1']).optional() }),
+  querystring: input({ tab: z.enum(RETURNS_GRID_TABS).optional(), q: z.string().trim().max(80).optional(), partyId: id().optional(), removed: z.enum(['0', '1']).optional(), f: filterTerm() }),
   response: {
     200: output({
       tab: z.enum(RETURNS_GRID_TABS),

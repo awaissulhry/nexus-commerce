@@ -236,6 +236,8 @@
     "bodyNumberHint": "Quattro cifre, come in NANDO.",
     "model": "Riferimento modello",
     "modelHint": "Il tipo che il certificato nomina.",
+    "modelHidden": "Non visibile per te",
+    "modelKept": "Qui c’è un testo che non puoi vedere. Lascia vuoto per conservarlo.",
     "validFrom": "Valido dal",
     "validTo": "Valido fino al",
     "validToHint": "Al massimo cinque anni dopo il primo giorno.",

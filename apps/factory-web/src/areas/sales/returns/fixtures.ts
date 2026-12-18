@@ -8,7 +8,9 @@ import { canFor, CUSTOMER, CUSTOMERS, inShell, NOW, PEOPLE, PREFIX, REPAIR_COUNT
 import { OUTCOMES_INSPECTED } from './depth/demo/fixtures'
 import { finishOptionsOf } from './depth/model'
 import { BLANK_REPAIR, type ReturnsCan } from './model'
-import { hiddenAfter, HOME, movedTo, namedOf, repairCaseOf, repairsIn, shownRead, type ListAddress, type NamedView, type SheetRepairs } from './sheet'
+import { RETURNS_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
+import { valuesIn } from '../../../list-frame/filters/model'
+import { barMoved, hiddenAfter, HOME, movedTo, repairCaseOf, repairsIn, returnsBar, shownRead, type ListAddress, type SheetRepairs, type SheetView } from './sheet'
 import type { CloseModel, NewRepairModel, Notice, ReturnsListModel } from './view-model'
 import { ReturnsMessages, useWords } from './view/parts'
 import { ReturnsShut, ReturnsView } from './view/ReturnsView'
@@ -57,8 +59,16 @@ const CLOSED: SheetCase = {
   lines: RECEIVED.lines.map((line) => ({ ...line, id: `${line.id}-closed`, may: { change: FINAL_HELD.CLOSED, takeOut: FINAL_HELD.CLOSED, putBack: FINAL_HELD.CLOSED, amount: FINAL_HELD.CLOSED, photos: FINAL_HELD.CLOSED } })),
   may: { addRows: FINAL_HELD.CLOSED, addPhotos: FINAL_HELD.CLOSED, cancel: FINAL_HELD.CLOSED },
 }
-/** What the server names for the three filters that need it. */
-const NAMED: Readonly<Record<NamedView, readonly string[]>> = { toInspect: [RECEIVED.id], replacement: [RECEIVED.id], arrivedLate: [RECEIVED.id] }
+/** What the server names for the three views. */
+const NAMED: Readonly<Record<SheetView, readonly string[]>> = { toInspect: [RECEIVED.id], replacement: [RECEIVED.id], arrivedLate: [RECEIVED.id] }
+
+/** N33: what the server keeps of a case for the bar's states, Late and kind (the rest is the API's own test). */
+function keptByBar(term: string, item: SheetCase): boolean {
+  const asked = (key: string) => valuesIn(RETURNS_FILTERS, term, key)
+  const [states, kinds] = [asked('status'), asked('kind')]
+  const kind = item.kind === 'REPAIR' ? (item.lines[0]?.reason.code ?? 'REPAIR') : 'RETURN'
+  return (states.length === 0 || states.includes(item.status.code)) && (kinds.length === 0 || kinds.includes(kind)) && (!term.includes('due:late') || (item.kind === 'RETURN' && item.late))
+}
 
 const inTab = (tab: Tab, item: SheetCase): boolean =>
   tab === 'ALL' ? true : tab === 'CLOSED' ? item.status.code === 'CLOSED' : item.status.code !== 'CLOSED' && (tab === 'ASKED' ? item.status.code === 'REQUESTED' : tab === 'NOT_EQUAL' ? item.lines.some((line) => line.money?.match === 'NOT_EQUAL') : true)
@@ -119,7 +129,6 @@ function page(role: RoleCase, over: Partial<DesignModel['list']> = {}, data: Par
       newReturn: { isOpen: false, element: null },
       newRepair: null,
       close: null,
-      customer: null,
       ...over,
     },
   }
@@ -152,22 +161,23 @@ function PageDesign({ model }: { model: DesignModel }) {
     )
   }, [model])
   const { view, tab, party } = list.address
+  const term = returnsBar.term(list.address)
   const q = list.q
   const repairs = useMemo<SheetRepairs>(() => {
     const people = new Map(PEOPLE.map((person) => [person.id, person.name]))
-    const rows = model.repairs.filter((row) => (party === null || row.party.id === party) && (q.trim() === '' || says(q, [row.number, row.party.legalName, row.serial]))).map((row) => ({ closed: row.stage === 'SHIPPED' || row.stage === 'CANCELLED', item: repairCaseOf(row, { prefix: PREFIX, people, t }) }))
+    const rows = model.repairs.filter((row) => (party === null || row.party.id === party) && keptByBar(term, repairCaseOf(row, { prefix: PREFIX, people: new Map(), t })) && (q.trim() === '' || says(q, [row.number, row.party.legalName, row.serial]))).map((row) => ({ closed: row.stage === 'SHIPPED' || row.stage === 'CANCELLED', item: repairCaseOf(row, { prefix: PREFIX, people, t }) }))
     return { open: rows.filter((row) => !row.closed).map((row) => row.item), closed: rows.filter((row) => row.closed).map((row) => row.item), truncated: false }
-  }, [model.repairs, party, q, t])
+  }, [model.repairs, party, term, q, t])
   const read = useMemo(() => {
     if (returns === null) return null
-    const cases = [...returns.cases.filter((item) => inTab(tab, item) && (party === null || item.customer?.id === party) && (q.trim() === '' || found(q, item))), ...repairsIn(tab, repairs)]
-    const name = namedOf(view)
-    return shownRead({ ...returns, tab, cases }, { view, named: name === null ? null : { ids: model.named ?? NAMED[name], truncated: false }, q, repairs })
-  }, [returns, tab, view, party, q, repairs, model.named])
+    const cases = [...returns.cases.filter((item) => inTab(tab, item) && (party === null || item.customer?.id === party) && keptByBar(term, item) && (q.trim() === '' || found(q, item))), ...repairsIn(tab, repairs)]
+    return shownRead({ ...returns, tab, cases }, { view, named: view === null ? null : { ids: model.named ?? NAMED[view], truncated: false }, q, repairs })
+  }, [returns, tab, view, party, term, q, repairs, model.named])
   return createElement(ReturnsView, {
     model: { ...list, sheet: { read, loading: returns === null && model.problem === undefined, reloading: false, problem: model.problem ?? null, acts, flashKeys: [], offline: list.offline } },
     actions: {
-      onAddress: (patch) => setList((current) => ({ ...current, address: movedTo(current.address, patch), ...(patch.party === null ? { customer: null } : {}) })),
+      onAddress: (patch) => setList((current) => ({ ...current, address: movedTo(current.address, patch) })),
+      onBar: (next) => setList((current) => ({ ...current, address: barMoved(current.address, next) })),
       onQ: (text) => setList((current) => ({ ...current, q: text })),
       onCopy: () => setList((current) => ({ ...current, receipt: { tone: 'success', words: { key: 'done.copied' } } })),
       onCustomise: (column, shown) => setList((current) => ({ ...current, hidden: hiddenAfter(current.hidden, column, shown) })),
@@ -209,11 +219,12 @@ export const designScreen = defineDesignScreen<DesignModel>({
     { id: 'read-only', label: 'Read-only: sees, changes nothing (each step held with the permission)', model: page('readOnly') },
     { id: 'no-permission', label: 'No permission: which one and who grants it', model: page('none') },
     { id: 'tile-asked', label: 'Tile pressed: asked by the customer, to authorise (its tab)', model: page('owner', { address: address({ tab: 'ASKED' }) }) },
-    { id: 'tile-waiting', label: 'Tile pressed: waiting for goods, returns and repairs (its filter, a chip with ✕)', model: page('owner', { address: address({ view: 'waiting' }) }) },
+    { id: 'tile-waiting', label: 'Tile pressed: waiting for goods, returns and repairs (the two states in the filter bar)', model: page('owner', { address: address({ f: 'status:AUTHORISED,AWAITING_GOODS' }) }) },
     { id: 'tile-to-inspect', label: 'Tile pressed: received, to inspect', model: page('owner', { address: address({ view: 'toInspect' }) }) },
     { id: 'tile-not-equal', label: 'Tile pressed: amounts differ, to agree (its tab)', model: page('owner', { address: address({ tab: 'NOT_EQUAL' }) }) },
-    { id: 'old-link-in-repair', label: 'An old link (?view=inRepair): the repairs in progress, the filter said in a chip', model: page('owner', { address: address({ view: 'inRepair' }) }) },
-    { id: 'old-link-late', label: 'The notice’s link (?view=late): the returns whose goods are late', model: page('owner', { address: address({ view: 'late' }) }) },
+    { id: 'old-link-in-repair', label: 'An old link (?view=inRepair): the repairs in progress, said in the filter bar', model: page('owner', { address: address({ f: 'status:IN_REPAIR' }) }) },
+    { id: 'old-link-late', label: 'The notice’s link: the returns whose goods are late (Goods due by: Late, in the filter bar)', model: page('owner', { address: address({ f: 'due:late' }) }) },
+    { id: 'n33-bar-none', label: 'N33: the filter bar finds no case: "No rows with these filters" and Clear filters', model: page('owner', { address: address({ tab: 'ALL', f: 'status:REJECTED' }) }) },
     { id: 'rows-all', label: 'All: the closed ones too', model: page('owner', { address: address({ tab: 'ALL' }) }) },
     { id: 'filtered', label: 'Find: no case matches', model: page('owner', { address: address({ q: 'zzz' }) }) },
     { id: 'empty', label: 'First day: no returns and repairs', model: page('owner', { notices: [], counts: { returns: { waiting: 0, late: 0, toInspect: 0, toDecide: 0, replacement: 0, open: 0, asked: 0 }, repairs: { awaiting: 0, received: 0, inRepair: 0, toCheck: 0, toShip: 0, open: 0 }, arrivedLate: 0 } }, { returns: returnsFor(canFor('owner'), []), repairs: [] }) },
@@ -243,8 +254,8 @@ export const designScreen = defineDesignScreen<DesignModel>({
     { id: 'w2b-352-close-other', label: 'W2b: Close with Other and no words (held: say why)', model: page('owner', { close: closeModel({ reason: 'OTHER' }) }) },
     { id: 'w2b-352-close-reading', label: 'W2b: Close from the list while the reasons are read', model: page('owner', { close: closeModel({ options: null, pending: null }) }) },
     // ── B-TH-201 (SHEET-G11): Sales › Reports' "Open the list" lands here with ?party=<id> ──
-    { id: 'th-201-customer', label: 'TH-0 · One customer’s returns and repairs (Sales › Reports › Open the list: ?party=…): the chip “Customer: …” clears it', model: page('owner', { address: address({ tab: 'ALL', party: CUSTOMER.id }), customer: { id: CUSTOMER.id, name: CUSTOMER.legalName } }) },
-    { id: 'th-201-customer-hidden', label: 'TH-0 · A link to a customer the person may not open: no row, and the chip names no one (W27)', model: page('sales', { address: address({ tab: 'ALL', party: HIDDEN_CUSTOMER }), customer: { id: HIDDEN_CUSTOMER, name: null } }) },
+    { id: 'th-201-customer', label: 'TH-0 · One customer’s returns and repairs (Sales › Reports › Open the list: ?party=…): the Customer of the filter bar, which clears it', model: page('owner', { address: address({ tab: 'ALL', party: CUSTOMER.id }) }) },
+    { id: 'th-201-customer-hidden', label: 'TH-0 · A link to a customer the person may not open: no row, and the filter bar names no one (W27)', model: page('sales', { address: address({ tab: 'ALL', party: HIDDEN_CUSTOMER }) }) },
     // ── end B-TH-201 ──
   ],
 })

@@ -81,6 +81,8 @@ const grant = (permissions: Grant['permissions'], companies: Grant['companies'] 
 const SESSIONS: Record<string, SessionContext> = {
   manager: { audience: 'office', tenantId: tenantA, actorId: user, grants: [grant([VIEW, MANAGE])] },
   viewer: { audience: 'office', tenantId: tenantA, actorId: user, grants: [grant([VIEW])] },
+  // Reaches the factory and one brand only.
+  'brand-only': { audience: 'office', tenantId: tenantA, actorId: user, grants: [{ ...grant([VIEW, MANAGE]), parties: [brandA] }] },
   'company-two': { audience: 'office', tenantId: tenantA, actorId: user, grants: [grant([VIEW, MANAGE], [companyA2])] },
   nobody: { audience: 'office', tenantId: tenantA, actorId: user, grants: [grant(['files.read'])] },
   'files-admin': { audience: 'office', tenantId: tenantA, actorId: user, grants: [grant(['files.read', 'files.delete', 'files.manage'])] },
@@ -494,6 +496,23 @@ describe('lists (SCR-050)', () => {
     expect(scoped.every((certificate) => certificate.companyId === null)).toBe(true)
     expect((await call('company-two', 'GET', `/compliance/certificates/${soon.id}`)).statusCode).toBe(404)
     expect((await call('manager', 'GET', `/compliance/certificates/${soon.id}`)).json().certificate).toMatchObject({ number: 'TEST-SOON-0001', hasPdf: true })
+  })
+})
+
+describe('the brand wall on the model in typed words', () => {
+  it('a person of one brand reads that our own certificate has a model, not which; their edit keeps it, and a brand’s own certificate names it', async () => {
+    const own = await draft({ number: 'TEST-MODEL-0001', modelReference: 'MADE-UP-JKT' })
+    const held = await draft({ number: 'TEST-MODEL-0002', modelReference: 'MADE-UP-BRAND', companyId: null, holderPartyId: brandA })
+    const read = (session: string, id: string) => call(session, 'GET', `/compliance/certificates/${id}`).then((answer) => answer.json().certificate as Json)
+    expect(await read('viewer', own.id)).toMatchObject({ modelReference: 'MADE-UP-JKT', modelHidden: false })
+    expect(await read('brand-only', own.id)).toMatchObject({ modelReference: null, modelHidden: true })
+    expect(await read('brand-only', held.id)).toMatchObject({ modelReference: 'MADE-UP-BRAND', modelHidden: false })
+    const list = await call('brand-only', 'GET', '/compliance/certificates')
+    expect(list.body).not.toContain('MADE-UP-JKT')
+    const edited = await call('brand-only', 'PATCH', `/compliance/certificates/${own.id}`, { version: own.version, note: 'Made-up note', modelReference: null })
+    expect(edited.statusCode, edited.body).toBe(200)
+    expect(edited.body).not.toContain('MADE-UP-JKT')
+    expect(await read('viewer', own.id)).toMatchObject({ modelReference: 'MADE-UP-JKT', note: 'Made-up note' })
   })
 })
 

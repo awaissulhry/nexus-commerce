@@ -53,7 +53,7 @@ import { CHANGED_MEANWHILE, CHANGED_NOT_READ, isStaleVersion, needsReading, refu
 /**
  * s4 (N28 · N30) — the returns sheet's ONE read and its ONE writer, both doors (after lib/prices-sheet/use-prices-read.ts).
  *
- * THE READ: at once on the first view, on a tab and on the door's own key (the office's customer); a search 300 ms after the last key; a
+ * THE READ: at once on the first view, on a tab and on the door's own key (the office's filter bar); a search 300 ms after the last key; a
  * burst of live changes once, 400 ms after its last, and the rows it changed flash. A failed read ALWAYS says so (`state` 'failed': the
  * page's words with Try again); what was read for the same terms stays under them, a read of other terms is dropped. The rows first, then
  * their small pictures (they live 60 seconds: `renewPictures` asks for the ended ones again; a photo just sent has none for some seconds: it
@@ -349,7 +349,7 @@ export function touchesReturns(door: Door, { type, fields }: LiveHint): boolean 
 
 // ---- the hook ------------------------------------------------------------------------------------------------------------------------------
 
-/** What a door brings: its client, its address and, in the office, the rights, the people and the chosen customer. */
+/** What a door brings: its client, its address and, in the office, the rights, the people and the filter bar. */
 export type ReturnsGridDoor =
   | { readonly door: 'portal'; readonly api: ApiClient; readonly prefix: string; readonly preview?: boolean | undefined }
   | {
@@ -358,8 +358,8 @@ export type ReturnsGridDoor =
       readonly prefix: string
       readonly can: OfficeCan
       readonly people: ReadonlyMap<string, string>
-      /** Only this customer's returns. */
-      readonly partyId?: string | null | undefined
+      /** N33: what the page's filter bar keeps (its one customer too). */
+      readonly f?: string | undefined
       /** Repairs, ready to draw, merged by date. */
       readonly more?: readonly SheetCase[] | undefined
     }
@@ -391,10 +391,10 @@ const PICTURE_AGAIN_MS = [2_000, 6_000, 15_000] as const
 /** How long a changed row flashes (as the Prices sheet's). */
 const FLASH_MS = 1600
 
-const readGrid = (door: ReturnsGridDoor, terms: GridTerms, signal: AbortSignal): Promise<Grid> => (door.door === 'portal' ? readPortalGrid(door.api, terms, signal) : readOfficeGrid(door.api, { ...terms, partyId: door.partyId ?? null }, signal))
+const readGrid = (door: ReturnsGridDoor, terms: GridTerms, signal: AbortSignal): Promise<Grid> => (door.door === 'portal' ? readPortalGrid(door.api, terms, signal) : readOfficeGrid(door.api, { ...terms, f: door.f ?? '' }, signal))
 const sheetOf = (door: ReturnsGridDoor, grid: Grid, pictures: Pictures): SheetRead =>
   door.door === 'portal' ? portalSheetOf(grid as PortalGrid, pictures, { prefix: door.prefix, preview: door.preview }) : officeSheetOf(grid as OfficeGrid, pictures, { prefix: door.prefix, can: door.can, people: door.people, more: door.more })
-const doorKeyOf = (door: ReturnsGridDoor): string => (door.door === 'portal' ? 'portal' : `office:${door.partyId ?? ''}`)
+const doorKeyOf = (door: ReturnsGridDoor): string => (door.door === 'portal' ? 'portal' : `office:${door.f ?? ''}`)
 
 export function useReturnsGrid(door: ReturnsGridDoor, tab: Tab, q: string): ReturnsGridState {
   const [grid, setGrid] = useState<Grid | null>(null)
@@ -530,7 +530,7 @@ export function useReturnsGrid(door: ReturnsGridDoor, tab: Tab, q: string): Retu
     }
   }, [])
 
-  // The first read, a tab, the door's own key (the office's customer): at once.
+  // The first read, a tab, the door's own key (the office's filter bar): at once.
   const doorKey = doorKeyOf(door)
   useEffect(() => {
     load(false)

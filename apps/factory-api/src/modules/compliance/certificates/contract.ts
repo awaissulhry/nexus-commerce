@@ -46,6 +46,8 @@ export const certificateView = output({
   notifiedBodyName: z.string(),
   notifiedBodyNumber: z.string(),
   modelReference: z.string().nullable(),
+  /** There is a model reference this person may not read (our own certificate, a person of some customers only). */
+  modelHidden: z.boolean(),
   validFrom: businessDate(),
   validTo: businessDate(),
   status,

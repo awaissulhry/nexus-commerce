@@ -1,16 +1,15 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
-import { SALES_RETURNS_VIEW } from '@nexus/factory-domain/sales/returns/permissions'
 import { expectsGoods, OPEN_RETURN_STATUSES, RETURN_LIMITS, RETURN_REASON_LIST, RETURN_STATUSES, statusWords, type ReturnListView, type ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { reasonWords } from '../../../platform/reasons/service'
 import { officeOf } from './access'
+import { GOODS_AWAITED, returnsBarWhere, returnWall } from './bar'
 import { currencyOf, dayOrNull, lineKeyOf, RMA_COLUMNS, soldFactsOf, w2aDispositionOf } from './store'
 
 /**
@@ -21,7 +20,8 @@ import { currencyOf, dayOrNull, lineKeyOf, RMA_COLUMNS, soldFactsOf, w2aDisposit
  *
  *   GET /sales/returns         newest first: `view` open (default) | waiting | late | toInspect | toDecide | replacement |
  *                              closed | all, or `status` (one or a comma list), `partyId`, `salesOrderId`, `siteId`,
- *                              `owner` me | <id>, `q` (number, customer reference, customer code or name); at most 200
+ *                              `owner` me | <id>, `q` (number, customer reference, customer code or name), `f` (N33: the
+ *                              filter bar's term, bar.ts; of the counts too); at most 200
  *                              (`truncated`). Credit values with the price grain only.
  *   GET /sales/returns/counts  the tiles: waiting for the goods, late, received to inspect or decide, replacement to make,
  *                              open, asked (s4: the customer's own requests, portal or claim link, not yet authorised).
@@ -36,9 +36,9 @@ export interface ListQuery {
   readonly siteId?: string | undefined
   readonly owner?: string | undefined
   readonly q?: string | undefined
+  /** N33: the filter bar's term. */
+  readonly f?: string | undefined
 }
-
-const SCOPE = { company: 'companyId', site: 'siteId', party: 'partyId' } as const
 
 function viewWhere(view: ReturnListView, today: Date): Prisma.ReturnAuthorisationWhereInput {
   switch (view) {
@@ -47,8 +47,7 @@ function viewWhere(view: ReturnListView, today: Date): Prisma.ReturnAuthorisatio
     case 'waiting':
       return { status: 'AUTHORISED' }
     case 'late':
-      // s4 (review #10): late only while a live row expects goods back (a return whose rows only tell us is never late).
-      return { status: 'AUTHORISED', goodsDueBy: { lt: today }, lines: { some: { removedAt: null, OR: [{ outcomeWanted: null }, { outcomeWanted: { not: 'NOTICE_ONLY' } }] } } }
+      return { AND: [GOODS_AWAITED, { goodsDueBy: { lt: today } }] }
     case 'toInspect':
       return { status: 'RECEIVED', lines: { some: { removedAt: null, receivedQuantity: { gt: 0 }, grade: null } } }
     case 'toDecide':
@@ -72,7 +71,8 @@ function whereOf(caller: CommandCaller, query: ListQuery): Prisma.ReturnAuthoris
   const q = (query.q ?? '').trim()
   return {
     AND: [
-      scopeWhere(actorOf(context), SALES_RETURNS_VIEW, SCOPE) as Prisma.ReturnAuthorisationWhereInput,
+      returnWall(actorOf(context)),
+      returnsBarWhere(actorOf(context), query.f),
       statuses.length > 0 ? { status: { in: statuses as ReturnStatus[] } } : viewWhere(query.view ?? 'open', today),
       query.partyId ? { partyId: query.partyId } : {},
       query.salesOrderId ? { OR: [{ salesOrderId: query.salesOrderId }, { lines: { some: { removedAt: null, salesOrderLine: { orderId: query.salesOrderId } } } }] } : {},
@@ -151,8 +151,9 @@ export async function listReturns(caller: CommandCaller, query: ListQuery) {
 }
 
 /** GET /sales/returns/counts */
-export async function returnCounts(caller: CommandCaller, query: { readonly partyId?: string | undefined } = {}) {
-  const scope = scopeWhere(actorOf(officeOf(caller)), SALES_RETURNS_VIEW, SCOPE) as Prisma.ReturnAuthorisationWhereInput
+export async function returnCounts(caller: CommandCaller, query: { readonly partyId?: string | undefined; readonly f?: string | undefined } = {}) {
+  const actor = actorOf(officeOf(caller))
+  const scope = { AND: [returnWall(actor), returnsBarWhere(actor, query.f)] } // N33: the tiles count under the bar
   const today = new Date(`${businessDate(serverClock.now())}T00:00:00.000Z`)
   // B-TH-201: one customer's tiles, as the list it sits on (`?partyId=`).
   const party: Prisma.ReturnAuthorisationWhereInput = query.partyId ? { partyId: query.partyId } : {}

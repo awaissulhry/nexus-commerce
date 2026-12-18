@@ -120,8 +120,8 @@ export function getHeatCell(api: ApiClient, query: { siteId: string; lineId: str
 }
 
 // F-PR-17: partyId = Floor now's customer filter (the stuck bundles and their tile are rows of work orders, walled per row).
-export function getStuck(api: ApiClient, siteId: string | null, partyId?: string): Promise<BundlesAnswer> {
-  return api.get('/production/bundles/stuck', { query: { siteId: siteId ?? undefined, partyId }, schema: bundlesAnswer })
+export function getStuck(api: ApiClient, siteId: string | null, partyId?: string, /** N33: the list's filter bar */ f?: string): Promise<BundlesAnswer> {
+  return api.get('/production/bundles/stuck', { query: { siteId: siteId ?? undefined, partyId, f: f || undefined }, schema: bundlesAnswer })
 }
 
 export function getBundleTiles(api: ApiClient, siteId: string | null, partyId?: string): Promise<BundleTiles> {

@@ -286,7 +286,7 @@ export function holderOf(certificate: Pick<Certificate, 'companyId' | 'holderPar
 export function certificatesCsv(
   certificates: readonly Certificate[],
   header: readonly string[],
-  words: { status: (certificate: Certificate) => string; kind: (certificate: Certificate) => string; holder: (certificate: Certificate) => string },
+  words: { status: (certificate: Certificate) => string; kind: (certificate: Certificate) => string; holder: (certificate: Certificate) => string; /** A model this person may not read. */ modelHidden?: string },
 ): (string | number | null)[][] {
   return [
     [...header],
@@ -298,7 +298,7 @@ export function certificatesCsv(
       words.holder(certificate),
       certificate.notifiedBodyName,
       certificate.notifiedBodyNumber,
-      certificate.modelReference,
+      certificate.modelHidden ? (words.modelHidden ?? null) : certificate.modelReference,
       certificate.coverageCount,
       certificate.validFrom,
       certificate.validTo,

@@ -548,7 +548,7 @@ function DetailsCard({ certificate, model, actions }: { certificate: Certificate
           </>
         }
       >
-        <CertificateFields model={{ draft: edit.draft, touched: edit.touched, companies: model.companies, brands: model.brands }} onDraft={actions?.onEditDraft} onTouch={actions?.onEditTouch} />
+        <CertificateFields model={{ draft: edit.draft, touched: edit.touched, companies: model.companies, brands: model.brands, modelHidden: certificate.modelHidden }} onDraft={actions?.onEditDraft} onTouch={actions?.onEditTouch} />
         {edit.problem && (
           <Banner tone="danger" title={t(edit.problem)}>
             {edit.lines.length > 0 && (
@@ -584,7 +584,7 @@ function DetailsCard({ certificate, model, actions }: { certificate: Certificate
           { label: t('field.number'), value: certificate.number },
           { label: t('field.holder'), value: dash(holder.name), hint: t(`holder.${holder.kind}`) },
           { label: t('field.bodyName'), value: certificate.notifiedBodyName, hint: certificate.notifiedBodyNumber },
-          { label: t('field.model'), value: dash(certificate.modelReference) },
+          { label: t('field.model'), value: certificate.modelHidden ? t('field.modelHidden') : dash(certificate.modelReference) },
           { label: t('field.validFrom'), value: day(certificate.validFrom) },
           { label: t('field.validTo'), value: day(certificate.validTo), hint: <LeftTag certificate={certificate} today={model.today} /> },
           ...(certificate.note ? [{ label: t('field.note'), value: certificate.note }] : []),

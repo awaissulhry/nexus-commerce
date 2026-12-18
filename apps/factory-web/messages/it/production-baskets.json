@@ -130,5 +130,13 @@
     "done": "Fatto",
     "doneLabel": "Fatto: {team}",
     "doneFailed": "Non è andato. Riprova."
+  },
+  "bar": {
+    "marked": "Segnata come",
+    "mark": {
+      "FIRST": "Prima",
+      "PROBLEM": "Problema",
+      "LATE": "In ritardo"
+    }
   }
 }

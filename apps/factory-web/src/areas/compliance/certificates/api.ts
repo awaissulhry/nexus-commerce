@@ -51,6 +51,8 @@ export const certificateSchema = z.object({
   notifiedBodyName: z.string(),
   notifiedBodyNumber: z.string(),
   modelReference: z.string().nullable(),
+  /** There is a model reference this person may not read. */
+  modelHidden: z.boolean().optional(),
   validFrom: z.string(),
   validTo: z.string(),
   status: certificateStatus,

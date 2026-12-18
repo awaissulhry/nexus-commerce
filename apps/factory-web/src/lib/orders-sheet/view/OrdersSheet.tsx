@@ -99,7 +99,8 @@ function Sheet(props: OrdersSheetProps) {
   const say = useT('department')
   const locale = useLocale()
   const { kind, orders, columns } = props
-  const withNew = !!props.onNewOrder
+  const said = orders.length === 0 && !props.loading ? props.empty : undefined // N33
+  const withNew = !!props.onNewOrder && !said
   const propsRef = useRef(props)
   propsRef.current = props
   // owr-s1-f4a (F4 row 10): the product cell's editor — the door's product list as the DS select panel (no "clear" row: its placeholder
@@ -427,7 +428,7 @@ function Sheet(props: OrdersSheetProps) {
           {/* owr-s2-15 (look round 2, S2-4; prototype v2.css:1355 `.sheetpage .tabrow .viewsw{display:none}` under 720 px): the Sheet's
               phone form has the tabs only — no Sheet · List switch */}
           <SheetFilterTabs filters={props.filters} />
-          <SheetCards orders={orders} kind={kind} t={t} locale={locale} onOpen={onOpen} department={department} loading={props.loading} />
+          <SheetCards orders={orders} kind={kind} t={t} locale={locale} onOpen={onOpen} empty={said} department={department} loading={props.loading} />
         </div>
       ) : (
         <GridSheet
@@ -491,7 +492,7 @@ function Sheet(props: OrdersSheetProps) {
             emptyCells="blank"
             loading={props.loading && orders.length === 0}
             reloading={props.loading && orders.length > 0}
-            emptyState={<EmptyState title={t('part.empty')} />}
+            emptyState={said ?? <EmptyState title={t('part.empty')} />}
             onGridReady={onGridReady}
             onCellEditRequest={onCellEditRequest}
             onCellKeyDown={onCellKeyDown}

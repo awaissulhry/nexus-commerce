@@ -10,7 +10,7 @@ import { asMoney } from '@nexus/factory-domain/money/marked'
 import { QUALITY_COMPLAINTS_VIEW } from '@nexus/factory-domain/quality/complaints/permissions'
 import { inForceOf, amountCheckOf } from '@nexus/factory-domain/sales/returns/amounts'
 import { DISPOSITION_WORDS, OUTCOME_WANTED_WORDS, RETURN_STATE_WORDS, returnStateOf, rowWishWords, isRowWish } from '@nexus/factory-domain/sales/portal-returns/rules'
-import { SALES_RETURNS_INSPECT, SALES_RETURNS_VIEW } from '@nexus/factory-domain/sales/returns/permissions'
+import { SALES_RETURNS_INSPECT } from '@nexus/factory-domain/sales/returns/permissions'
 import { expectsGoods, isFinal, OPEN_RETURN_STATUSES, RETURN_LIMITS, RETURN_REASON_LIST, statusWords, type ReturnStatus, type Words } from '@nexus/factory-domain/sales/returns/rules'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -22,6 +22,7 @@ import { linePictureFiles, linePictureKey, PICTURES_MAX, smallAddresses, type Pr
 import { NOT_A_PRICE_HOLDER, PRICE_PERMISSION } from '../brand-prices/store'
 import { officeOf, officeReturn, mayOn } from './access'
 import { amountCellsOf, amountCellView, amountSumsOf, proposalsByLine, proposalsOf, type AmountCell } from './amounts-store'
+import { returnsBarWhere, returnWall } from './bar'
 import type { RETURNS_GRID_TABS } from './contract'
 import { caseWishOf, dayOrNull, lineKeyOf, LINE_RECORD, RETURN_RECORD, RMA_COLUMNS, soldFactsOf, w2aDispositionOf, type Reader, type RmaRow } from './store'
 
@@ -29,7 +30,7 @@ import { caseWishOf, dayOrNull, lineKeyOf, LINE_RECORD, RETURN_RECORD, RMA_COLUM
  * s4 (session 4 of the Owner round 2026-12-17, N28-N30; plan S5, S8): the office's returns and claims as ONE grid — a CASE row (the
  * RMA) with its ROWS (the lines) under it, the orders grid's look — and its two side reads:
  *
- *   GET  /sales/returns/grid?tab=&q=&partyId=&removed=   sales.returns.view over the RMA's company, site and customer (scopeWhere,
+ *   GET  /sales/returns/grid?tab=&q=&partyId=&removed=&f=   sales.returns.view over the RMA's company, site and customer (scopeWhere,
  *                                                       as list.ts); newest first, at most RETURN_LIMITS.list (`truncated`).
  *                                                       Tabs ALL · OPEN · ASKED (the customer's own requests to authorise) · NOT_EQUAL
  *                                                       (a live, undecided row whose two amounts differ: the price grain, else
@@ -61,9 +62,10 @@ export interface GridQuery {
   readonly q?: string | undefined
   readonly partyId?: string | undefined
   readonly removed?: '0' | '1' | undefined
+  /** N33: the filter bar's term. */
+  readonly f?: string | undefined
 }
 
-const SCOPE = { company: 'companyId', site: 'siteId', party: 'partyId' } as const
 const COMPLAINT_SCOPE = { company: 'companyId', party: 'partyId' } as const
 const CLOSED_STATUSES: readonly ReturnStatus[] = ['CLOSED', 'CANCELLED', 'REJECTED']
 /** The customer's own requests waiting for the office's yes (the "Asked by the customer — to authorise" tile). */
@@ -189,7 +191,8 @@ export async function returnsGrid(caller: CommandCaller, query: GridQuery) {
   const q = (query.q ?? '').trim()
   const base: Prisma.ReturnAuthorisationWhereInput = {
     AND: [
-      scopeWhere(actor, SALES_RETURNS_VIEW, SCOPE) as Prisma.ReturnAuthorisationWhereInput,
+      returnWall(actor),
+      returnsBarWhere(actor, query.f), // N33: the tabs count under the bar
       query.partyId ? { partyId: query.partyId } : {},
       q ? { OR: [{ number: { contains: q, mode: 'insensitive' } }, { customerRef: { contains: q, mode: 'insensitive' } }, { party: { legalName: { contains: q, mode: 'insensitive' } } }, { party: { code: { contains: q, mode: 'insensitive' } } }] } : {},
     ],
@@ -317,7 +320,7 @@ export async function returnPictures(caller: CommandCaller, returnIds: readonly 
   if (new Set(returnIds).size !== returnIds.length) throw new ValidationError('Each id once: the same return was asked twice.', [{ path: 'body/returnIds', message: 'Each id once.' }])
   if (returnIds.length > PICTURES_MAX) throw new ValidationError(`Ask for 1 to ${PICTURES_MAX} returns at once.`, [{ path: 'body/returnIds', message: `1 to ${PICTURES_MAX} ids.` }])
   const read = await caller.withClient(async (client) => {
-    const rmas = await client.returnAuthorisation.findMany({ where: { AND: [scopeWhere(actor, SALES_RETURNS_VIEW, SCOPE) as Prisma.ReturnAuthorisationWhereInput, { id: { in: [...returnIds] } }] }, select: { id: true, companyId: true, partyId: true } })
+    const rmas = await client.returnAuthorisation.findMany({ where: { AND: [returnWall(actor), { id: { in: [...returnIds] } }] }, select: { id: true, companyId: true, partyId: true } })
     const reachable = rmas.filter((rma) => can(actor, FILES_READ, { companyId: rma.companyId }))
     if (reachable.length === 0) return { photos: [] as PresignFile[], products: [] as { lineId: string; file: PresignFile }[] }
     const lines = await client.returnLine.findMany({ where: { returnId: { in: reachable.map((rma) => rma.id) }, removedAt: null }, select: { id: true, returnId: true, salesOrderLineId: true, invoiceLineId: true }, orderBy: [{ returnId: 'asc' }, { seq: 'asc' }] })

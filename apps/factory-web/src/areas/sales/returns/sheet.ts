@@ -4,24 +4,29 @@ import type { Translate } from '../../../lib/i18n/messages'
 import type { ColumnId, SheetCase, SheetLine, SheetRead, Tab } from '../../../lib/returns-grid'
 import { amountDraft, isTab, OPTIONAL_COLUMNS, say as inLanguage } from '../../../lib/returns-grid/model'
 import { csvOf } from '../../_shared/stock/model'
+import { FINAL_REPAIR_STAGES, OPEN_REPAIR_STAGES } from '@nexus/factory-domain/sales/repairs/rules'
+import { FINAL_RETURN_STATUSES, OPEN_RETURN_STATUSES } from '@nexus/factory-domain/sales/returns/rules'
+import { RETURNS_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
+import { formatTerm, parseTerm } from '@nexus/factory-domain/views/filters/term'
+import { addressBar, valuesIn, withoutField } from '../../../list-frame/filters/model'
 import type { RepairCounts, RepairRow, ReturnCounts } from './api'
 import { lateRowsOf } from './depth/model'
 import { repairHref, STAGE_TONE, type ReturnsCan } from './model'
 
 /**
- * s4 (N28) — Sales › Returns on THE RETURNS SHEET (lib/returns-grid): the list's own rules without a screen. Its address (a tab, and
- * one filter inside Open: every old `?view=` link still opens its rows), the repairs as read-only lines of the sheet, the cases a
- * filter keeps, the five tiles, a case's ⋯, the CSV, and the columns a person hid. Pure: no React, no API client. Words are message
+ * s4 (N28) — Sales › Returns on THE RETURNS SHEET (lib/returns-grid): the list's own rules without a screen. Its address (a tab, one
+ * view the server names inside Open, the filter bar's term — every old `?view=` link still opens its rows), the repairs as read-only
+ * lines of the sheet, the cases a view keeps, the five tiles, a case's ⋯, the CSV, and the columns a person hid. Pure: no React, no API client. Words are message
  * keys of `sales-returns` (`depth:` for the W2b parts').
  */
 
-// ---- the address: a tab, one filter, the search, one customer ------------------------------------------------------------------
+// ---- the address: a tab, one view, the search, the filter bar ------------------------------------------------------------------
 
 /**
- * What narrows the open cases (`?view=`): the tiles' waiting · toInspect · arrivedLate, the notice's late, and the filters of the old
- * list that links still name. Every one is a part of the Open tab. The old `open`, `all` and `closed` are tabs now.
+ * The views the server names (`?view=`), each a part of the Open tab: the tiles' To inspect and Arrived after the deadline, and an older
+ * link's Replacement to send. The other old views are what the filter bar says now (N33): an old link opens them in the bar.
  */
-export const SHEET_VIEWS = ['waiting', 'toInspect', 'arrivedLate', 'late', 'replacement', 'inRepair', 'openReturns', 'openRepairs'] as const
+export const SHEET_VIEWS = ['toInspect', 'replacement', 'arrivedLate'] as const
 export type SheetView = (typeof SHEET_VIEWS)[number]
 const TAB_OF_OLD_VIEW: ReadonlyMap<string, Tab> = new Map([
   ['open', 'OPEN'],
@@ -29,23 +34,47 @@ const TAB_OF_OLD_VIEW: ReadonlyMap<string, Tab> = new Map([
   ['closed', 'CLOSED'],
 ])
 
+/** Waiting for the goods: a return authorised, a repair waiting for its garment (the tile). */
+export const WAITING_STATES = ['AUTHORISED', 'AWAITING_GOODS'] as const
+/** The old views the bar says now; who reads no repair opens "Open returns" as every open case (a repair is nobody's term then). */
+const BAR_OF_OLD_VIEW: Readonly<Partial<Record<string, (repairs: boolean) => string>>> = {
+  waiting: () => `status:${WAITING_STATES.join(',')}`,
+  late: () => 'due:late',
+  inRepair: () => 'status:IN_REPAIR',
+  openReturns: (repairs) => (repairs ? 'kind:RETURN' : ''),
+  openRepairs: () => 'kind:REPAIR,ALTERATION',
+}
+
 export interface ListAddress {
   readonly tab: Tab
   readonly view: SheetView | null
   readonly q: string
-  /** B-TH-201: one customer's returns and repairs (`?party=<id>`; Sales › Reports' drill sends it), or null. */
+  /** B-TH-201: one customer's returns and repairs (`?party=<id>`; Sales › Reports' drill sends it), or null. The bar's one customer. */
   readonly party: string | null
+  /** N33: the filter bar's term (`?f=`), without its one customer. */
+  readonly f: string
 }
 
-export const HOME: ListAddress = Object.freeze({ tab: 'OPEN', view: null, q: '', party: null })
+export const HOME: ListAddress = Object.freeze({ tab: 'OPEN', view: null, q: '', party: null, f: '' })
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+/** N33: the bar of the page; its one customer stays `?party=` (Sales › Reports and the customer page link so). */
+export const returnsBar = addressBar<typeof RETURNS_FILTERS, ListAddress>(RETURNS_FILTERS, { single: { customer: 'party' } })
+
+/** A term with the fields of another that it does not ask yet. */
+const withTerm = (term: string, more: string): string => {
+  const asked = parseTerm(term).clauses
+  return formatTerm([...asked, ...parseTerm(more).clauses.filter((clause) => !asked.some((entry) => entry.key === clause.key))])
+}
+
 /** `?tab=` first, else the tab of `?view=`. "Amounts differ" is nobody's tab without the price right (the server refuses it). */
-export function addressOf(params: { get(name: string): string | null } | null, price: boolean): ListAddress {
+export function addressOf(params: { get(name: string): string | null } | null, price: boolean, repairs = true): ListAddress {
   const of = (name: string) => params?.get(name)?.trim() ?? ''
   const view = of('view')
   const asked = of('tab')
+  // Own keys only: `?view=constructor` is no view.
+  const old = Object.hasOwn(BAR_OF_OLD_VIEW, view) ? BAR_OF_OLD_VIEW[view] : undefined
   const named = isTab('office', asked) ? asked : (TAB_OF_OLD_VIEW.get(view) ?? HOME.tab)
   const tab = named === 'NOT_EQUAL' && !price ? HOME.tab : named
   // `?partyId=`: the customer page's Money overview writes its link so.
@@ -55,30 +84,67 @@ export function addressOf(params: { get(name: string): string | null } | null, p
     view: tab === 'OPEN' && (SHEET_VIEWS as readonly string[]).includes(view) ? (view as SheetView) : null,
     q: params?.get('q') ?? '',
     party: UUID.test(party) ? party.toLowerCase() : null,
+    f: old && tab === 'OPEN' ? withTerm(of('f'), old(repairs)) : of('f'),
   }
 }
 
-/** The address's query (the Open tab, no filter and an empty search are left out). */
+/** The address's query (the Open tab, no view, no filter and an empty search are left out). */
 export function queryOf(address: ListAddress, extra: Readonly<Record<string, string | null | undefined>> = {}): string {
   const search = new URLSearchParams()
   if (address.tab !== HOME.tab) search.set('tab', address.tab)
   if (address.view) search.set('view', address.view)
   if (address.party) search.set('party', address.party) // B-TH-201
+  if (address.f) search.set('f', address.f) // N33
   if (address.q.trim()) search.set('q', address.q.trim())
   for (const [name, value] of Object.entries(extra)) if (value) search.set(name, value)
   const text = search.toString()
   return text ? `?${text}` : ''
 }
 
-/** The address after a press: a filter is a part of Open, and another tab drops it. */
-export const movedTo = (address: ListAddress, patch: Partial<ListAddress>): ListAddress => ({
-  ...address,
-  ...patch,
-  tab: patch.view ? 'OPEN' : (patch.tab ?? address.tab),
-  view: patch.view !== undefined ? patch.view : patch.tab !== undefined ? null : address.view,
-})
+/** The states of the bar's Status, in the term of an address (its one customer aside). */
+const statesOf = (f: string): readonly string[] => valuesIn(RETURNS_FILTERS, f, 'status')
+/** The states each tab can show; "Amounts differ" any. */
+const TAB_STATES: Partial<Record<Tab, readonly string[]>> = {
+  OPEN: [...OPEN_RETURN_STATUSES, ...OPEN_REPAIR_STAGES],
+  ASKED: ['REQUESTED'],
+  CLOSED: [...FINAL_RETURN_STATUSES, ...FINAL_REPAIR_STAGES],
+}
+const holds = (tab: Tab, states: readonly string[]): boolean => TAB_STATES[tab] === undefined || states.every((state) => TAB_STATES[tab]!.includes(state))
 
-/** The words of a filter's chip. B-W2b-352: "Arrived after the deadline" is the W2b catalogue's. */
+/**
+ * The address after a press. A view is a part of Open and speaks of the states itself: the bar's Status goes. Another tab drops the view,
+ * and the bar's states it can never show (two that cannot meet would show no row).
+ */
+export function movedTo(address: ListAddress, patch: Partial<ListAddress>): ListAddress {
+  const next: ListAddress = {
+    ...address,
+    ...patch,
+    tab: patch.view ? 'OPEN' : (patch.tab ?? address.tab),
+    view: patch.view !== undefined ? patch.view : patch.tab !== undefined ? null : address.view,
+  }
+  if (next.view) return { ...next, f: withoutField(next.f, 'status') }
+  const states = statesOf(next.f)
+  return states.length > 0 && !states.some((state) => holds(next.tab, [state])) ? { ...next, f: withoutField(next.f, 'status') } : next
+}
+
+/**
+ * N33: the bar changed. A state picked in the bar takes the view's place, and looks in every case when the tab cannot show it all (a
+ * closed state picked on Open).
+ */
+export function barMoved(address: ListAddress, term: string): ListAddress {
+  const next: ListAddress = { ...address, ...returnsBar.change(address, term) }
+  const states = statesOf(next.f)
+  if (states.length === 0) return next
+  return { ...next, view: null, tab: holds(next.tab, states) ? next.tab : 'ALL' }
+}
+
+/** N33: what the tiles count under: every field of the bar but its states (each tile picks its own, as its press does). */
+export const countedUnder = (address: ListAddress): string => withoutField(returnsBar.term(address), 'status')
+
+/** The link of the notice "n returns are late": the late ones under the same filters as its count. */
+export const lateOf = (address: ListAddress): ListAddress => ({ ...HOME, party: address.party, f: withTerm('due:late', withoutField(withoutField(address.f, 'status'), 'due')) })
+
+/** The words of a view's chip. B-W2b-352: "Arrived after the deadline" is the W2b catalogue's. */
 export const viewKeyOf = (view: SheetView): string => (view === 'arrivedLate' ? 'depth:late.tile' : `view.${view}`)
 
 // ---- the repairs: read-only lines of the sheet ---------------------------------------------------------------------------------
@@ -169,40 +235,20 @@ export function repairCaseOf(row: RepairRow, { prefix, people, t }: { prefix: st
 
 // ---- what the sheet shows ------------------------------------------------------------------------------------------------------
 
-/** The filters whose returns the server names: their status alone would show graded and already replaced ones too. */
-export type NamedView = 'toInspect' | 'replacement' | 'arrivedLate'
-export const namedOf = (view: SheetView | null): NamedView | null => (view === 'toInspect' || view === 'replacement' || view === 'arrivedLate' ? view : null)
+/** The returns a view names (the server's own lists): their status alone would show graded and already replaced ones too. */
 export interface NamedReturns {
   readonly ids: readonly string[]
   readonly truncated: boolean
 }
 
-function keeps(view: Exclude<SheetView, NamedView>, item: SheetCase): boolean {
-  const repair = item.kind === 'REPAIR'
-  switch (view) {
-    case 'waiting':
-      return item.status.code === (repair ? 'AWAITING_GOODS' : 'AUTHORISED')
-    case 'inRepair':
-      return repair && item.status.code === 'IN_REPAIR'
-    case 'late':
-      return !repair && item.late
-    case 'openReturns':
-      return !repair
-    case 'openRepairs':
-      return repair
-  }
-}
-
 /**
- * The read as the page shows it: the filter's cases only, the tabs' counts with the repairs (the sheet counts the returns), and
- * "only the first are shown" when any of its reads was cut. Null while a filter's named returns are not read: never all the open ones
- * under its chip.
+ * The read as the page shows it: the view's cases only, the tabs' counts with the repairs (the sheet counts the returns), and "only the
+ * first are shown" when any of its reads was cut. Null while a view's named returns are not read: never all the open ones under its chip.
  */
 export function shownRead(read: SheetRead, { view, named, q, repairs }: { view: SheetView | null; named: NamedReturns | null; q: string; repairs: SheetRepairs }): SheetRead | null {
   const tabs = read.tabs.map((tab) => ({ ...tab, count: tab.count + repairsIn(tab.id, repairs).length }))
   const cut = read.truncated || repairs.truncated
   if (view === null) return { ...read, tabs, truncated: cut }
-  if (namedOf(view) === null) return { ...read, tabs, truncated: cut, cases: read.cases.filter((item) => keeps(view as Exclude<SheetView, NamedView>, item)) }
   if (named === null) return null
   const ids = new Set(named.ids)
   const late = lateRowsOf(read.cases, { rows: named.ids.map((id) => ({ id })), truncated: named.truncated })
@@ -218,8 +264,8 @@ export interface Tile {
   /** Null: not read, or its read failed: "—", never 0. */
   readonly count: number | null
   readonly pressed: boolean
-  /** Where a press goes; pressed already: back to every open case. */
-  readonly to: Pick<ListAddress, 'tab' | 'view'>
+  /** Where a press goes; pressed already: back to every open case. Only "Waiting for goods" says the bar's term (its two states). */
+  readonly to: Pick<ListAddress, 'tab' | 'view'> & { readonly f?: string }
 }
 export interface TileCounts {
   readonly returns: ReturnCounts | null
@@ -229,14 +275,20 @@ export interface TileCounts {
 
 /** The five tiles, in order. Money wall: without the price right there is no "Amounts differ" tile at all. */
 export function tilesOf(counts: TileCounts, read: SheetRead | null, address: ListAddress, price: boolean): Tile[] {
+  const states = statesOf(address.f)
+  const waiting = address.tab === 'OPEN' && address.view === null && states.length === WAITING_STATES.length && WAITING_STATES.every((state) => states.includes(state))
   const tile = (key: TileKey, count: number | null, to: Pick<ListAddress, 'tab' | 'view'>): Tile => {
+    if (key === 'waiting') {
+      const rest = withoutField(address.f, 'status')
+      return { key, count, pressed: waiting, to: waiting ? { tab: HOME.tab, view: HOME.view, f: rest } : { ...to, f: withTerm(`status:${WAITING_STATES.join(',')}`, rest) } }
+    }
     const pressed = address.tab === to.tab && address.view === to.view
     return { key, count, pressed, to: pressed ? { tab: HOME.tab, view: HOME.view } : to }
   }
   const { returns, repairs } = counts
   return [
     tile('asked', returns?.asked ?? null, { tab: 'ASKED', view: null }),
-    tile('waiting', returns ? returns.waiting + (repairs?.awaiting ?? 0) : null, { tab: 'OPEN', view: 'waiting' }),
+    tile('waiting', returns ? returns.waiting + (repairs?.awaiting ?? 0) : null, { tab: 'OPEN', view: null }),
     tile('toInspect', returns?.toInspect ?? null, { tab: 'OPEN', view: 'toInspect' }),
     ...(price ? [tile('notEqual', read?.tabs.find((tab) => tab.id === 'NOT_EQUAL')?.count ?? null, { tab: 'NOT_EQUAL', view: null })] : []),
     tile('arrivedLate', counts.arrivedLate, { tab: 'OPEN', view: 'arrivedLate' }),

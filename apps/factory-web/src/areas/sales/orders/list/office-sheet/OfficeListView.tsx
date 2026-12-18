@@ -53,6 +53,8 @@ export interface OfficeListViewProps {
   readonly filtersEnd: ReactNode
   readonly bulk: OrdersSheetProps['bulk']
   readonly loading: boolean
+  /** N33: in place of the list's own words when the filters keep no row. */
+  readonly empty?: ReactNode
   readonly onOpen: (target: string) => void
 }
 
@@ -145,7 +147,7 @@ function List(props: OfficeListViewProps) {
       {phone ? (
         <div className="fw-osh-phonecard">
           {tabs}
-          <SheetCards orders={props.orders} kind="office" t={t} locale={locale} onOpen={onOpen} department={department} loading={props.loading} />
+          <SheetCards orders={props.orders} kind="office" t={t} locale={locale} onOpen={onOpen} department={department} loading={props.loading} empty={props.empty} />
         </div>
       ) : (
         <GridSheet
@@ -172,7 +174,7 @@ function List(props: OfficeListViewProps) {
             context={context}
             loading={props.loading && rows.length === 0}
             reloading={props.loading && rows.length > 0}
-            emptyState={<EmptyState title={t('office.list.empty')} />}
+            emptyState={props.empty ?? <EmptyState title={t('office.list.empty')} />}
             onGridReady={onGridReady}
             onSelectionChanged={onSelectionChanged}
             onRowClicked={onRowClicked}

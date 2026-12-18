@@ -118,7 +118,8 @@ const lateSchema = z.object({
 })
 export type ArrivedLate = z.infer<typeof lateSchema>
 
-export const listArrivedLate = (api: ApiClient, view: 'open' | 'all' = 'open', signal?: AbortSignal): Promise<ArrivedLate> => api.get('/sales/returns/arrived-late', { query: { view }, schema: lateSchema, signal })
+/** `f`: the filter bar of Sales › Returns (N33). */
+export const listArrivedLate = (api: ApiClient, view: 'open' | 'all' = 'open', f = '', signal?: AbortSignal): Promise<ArrivedLate> => api.get('/sales/returns/arrived-late', { query: { view, f: f || undefined }, schema: lateSchema, signal })
 
 // ---- the policy of a new return (check while typing) and its binding --------------------------------------------------------
 

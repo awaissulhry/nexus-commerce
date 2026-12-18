@@ -20,6 +20,8 @@ import type { Hour, LineHours } from '../api'
 import { HeatPanel, type HeatPanelActions, type HeatPanelModel } from './HeatPanel'
 import { HourlyPanel, type BoardRefusal } from './HourlyPanel'
 import { StuckPanel, type StuckPanelActions } from './StuckPanel'
+import { BUNDLES_NAMESPACE } from '../../bundles/model'
+import type { TrackedBundle } from '../api'
 import { TargetsDialog, type TargetsDialogModel } from './TargetsDialog'
 // B-W2b-130: the Cutting room section (fn-cutting).
 import { CuttingRoomPanel, type CuttingRoomModel } from '../cutting/view/CuttingRoomPanel'
@@ -59,6 +61,8 @@ export interface FloorBoardsModel extends BoardsState {
   can: FloorBoardsCan
   cell?: HeatPanelModel['cell']
   targets?: TargetsDialogModel | null
+  /** N33: the stuck list's filter bar (`?f=`). */
+  f?: string
   /** Design cases: the reason pop-up of this hour stands open. */
   openReason?: string
 }
@@ -82,6 +86,7 @@ export interface FloorNowActions {
   onCloseCell?: () => void
   onOpenBundle?: StuckPanelActions['onOpen']
   onExportStuck?: StuckPanelActions['onExport']
+  onStuckFilter?: StuckPanelActions['onFilter']
   /** B-W2b-130. */
   onRetryCutting?: () => void
 }
@@ -98,7 +103,7 @@ export interface FloorNowActions {
  */
 export function FloorNowView({ model, actions }: { model: FloorNowModel; actions?: FloorNowActions }) {
   return (
-    <WithMessages namespaces={['production', 'production-reports', 'production-floor', 'production-cutboard']}>
+    <WithMessages namespaces={['production', 'production-reports', 'production-floor', 'production-cutboard', /* N33: the places of the stuck list's filter */ BUNDLES_NAMESPACE]}>
       <FloorNow model={model} actions={actions} />
     </WithMessages>
   )
@@ -120,7 +125,9 @@ function FloorNow({ model, actions }: { model: FloorNowModel; actions?: FloorNow
   const sites = rows ? new Set(rows.map((row) => row.siteCode)).size : 0
   // B-W2b-66: the stuck bundles of the picked line's work orders, the tiles' counts, the line TV.
   const boards = model.boards
-  const stuckRows = boards?.stuck.value ? boards.stuck.value.filter((row) => !onLine || onLine.has(row.workOrder.id)) : null
+  const ofLine = (value: readonly TrackedBundle[] | null | undefined) => (value ? value.filter((row) => !onLine || onLine.has(row.workOrder.id)) : null)
+  const stuckRows = ofLine(boards?.stuck.value)
+  const stuckList = boards?.stuckFound ?? boards?.stuck // N33: the list under its bar; the tile counts them all
   const stuckLimit = boards?.tiles?.stuckLimitHours ?? null
   const openCalls = scoped ? scoped.openCalls : (boards?.openCalls ?? null)
   const lineCards = model.lines?.value?.lines ?? null
@@ -280,7 +287,7 @@ function FloorNow({ model, actions }: { model: FloorNowModel; actions?: FloorNow
 
       {boards?.can.bundles && (
         <Card padded className="fw-pr-card">
-          <StuckPanel model={{ prefix: model.prefix, stuck: { value: stuckRows, problem: boards.stuck.problem }, capped: boards.stuckCapped }} actions={{ onOpen: actions?.onOpenBundle, onExport: actions?.onExportStuck, onRetry: actions?.onRetryBoards }} />
+          <StuckPanel model={{ prefix: model.prefix, stuck: { value: ofLine(stuckList?.value), problem: stuckList?.problem ?? null }, capped: boards.stuckCapped, f: boards.f ?? '' }} actions={{ onFilter: actions?.onStuckFilter, onOpen: actions?.onOpenBundle, onExport: actions?.onExportStuck, onRetry: actions?.onRetryBoards }} />
         </Card>
       )}
 

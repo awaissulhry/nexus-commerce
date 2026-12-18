@@ -215,3 +215,14 @@ export function withNextPage<T extends { readonly workOrder: { readonly id: stri
   const seen = new Set(shown.map((row) => row.workOrder.id))
   return [...shown, ...next.filter((row) => !seen.has(row.workOrder.id))]
 }
+
+/** N33: the page's address with these terms set (empty or null: taken away), every other term kept (a line keeps the customer and the stuck list's filters). */
+export function withTerms(query: string, terms: Readonly<Record<string, string | null>>): string {
+  const params = new URLSearchParams(query)
+  for (const [key, value] of Object.entries(terms)) {
+    if (value) params.set(key, value)
+    else params.delete(key)
+  }
+  const text = params.toString()
+  return text ? `?${text}` : ''
+}

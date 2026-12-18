@@ -391,7 +391,8 @@ export const bundleTilesContract = defineContract({
 })
 
 export const stuckBundlesContract = defineContract({
-  querystring: siteQuery,
+  /** N33: `f`, the filter bar's term (factory-domain views/filters, STUCK_FILTERS). */
+  querystring: siteQuery.extend({ f: filterTerm() }),
   response: { 200: output({ bundles: z.array(trackedRow), capped: z.boolean(), asOf: instant() }) },
 })
 

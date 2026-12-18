@@ -156,5 +156,11 @@ export function waitRowsOf(side: WaitSide, facts: readonly WaitFact[], now: Date
   return { forYou: rows.filter((row) => turnOf(row.kind) === mine), onOther: rows.filter((row) => turnOf(row.kind) !== mine) }
 }
 
+/** N33: whom an order waits for, as the filter of the orders list asks it: `you` the reader's side (the row's "For you"), `other` the other side. */
+export const ORDER_WAITS_FOR = ['you', 'other'] as const
+export type OrderWaitsFor = (typeof ORDER_WAITS_FOR)[number]
+/** Whether an order's window has a row for one of these sides: the filter keeps exactly the orders whose count is not 0. */
+export const waitsForAny = (waits: OrderWaits, sides: readonly string[]): boolean => (sides.includes('you') && waits.forYou.length > 0) || (sides.includes('other') && waits.onOther.length > 0)
+
 /** The count IS the rows (the list's chip, the page's button, the tab's badge). */
 export const waitCountsOf = (waits: OrderWaits): OrderWaitCounts => ({ forYou: waits.forYou.length, onOther: waits.onOther.length })
