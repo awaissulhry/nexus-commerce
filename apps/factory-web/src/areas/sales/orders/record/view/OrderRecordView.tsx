@@ -75,7 +75,7 @@ import { PrintAgainWindow } from '../print/PrintAgainWindow' // owr-s2-f3 (row 1
 import { FloorDoneWindow } from './production/FloorAsks' // owr-s2-f3 (row 5): "Done — tell the worker…" from a floor ask's row
 import { askWaitLinesOf } from '../overview/waits' // owr-s2-f3 (row 34): the lines that still wait count in the Files tab's tone
 import { bandHealthOf, healthInputOf, readOf } from '../overview/model'
-import { changesBadgeOf, changesDotOf, orderWaitingOf } from '../overview/model' // F-OP-117: the Changes count, R-22 (F-OP-301: the ONE call)
+import { changesDotOf, orderNumberOf, orderWaitingOf } from '../overview/model' // F-OP-117: the Changes count, R-22 (F-OP-301: the ONE call)
 import { createShipmentDoor } from '../shipments/model' // F-OP-121
 import { answerHeldOf, OWNER_WORDS_NS } from '../overview/people' // F-OO-111 (BC-2): "Who answers the customer…" held in the card's words
 import { orderPeopleOf } from '../overview/people' // owr-s2-42 (item 2): the people on the order — ONE rule for the band's faces and the People card
@@ -329,7 +329,7 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
   // N14 (Session 3): the Changes tab counts the order's own waiting rows — the ones for this reader (yellow), else the ones that wait on
   // the customer (grey) — the same rows as the band's button, its window and the list's chip. An older answer without them: as before.
   const waitRows = model.page?.waits.rows ? waitCountsOf(model.page.waits.rows) : null
-  const changesCount = waitRows ? waitRows.forYou || waitRows.onOther : waitingCard ? changesBadgeOf(waitingCard) : null
+  const changesCount = orderNumberOf(waitRows, waitingCard)
   const changesDot = waitRows ? waitRows.forYou > 0 : waitingCard ? changesDotOf(waitingCard) : false
   // ---- end F-OP-117
   // ---- owr-s2-27 (look round 3 r3b; prototype rec.js:54 orderTabsOf + :22 recTabs): on the real page a count that NEEDS you is a chip

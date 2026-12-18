@@ -1256,7 +1256,7 @@ describe('F-OO-205: Requests & changes — Waiting on us · N, Waiting on <custo
     expect(card).toContain("import { Group, GroupRow, Groups } from '../../../../../../lib/record-overview/Overview'")
     expect(card).not.toMatch(/function Group\(|className="fw-so-rq-groups"|className="fw-so-h3"/)
     expect(card).toContain('<StillDoorView row={row} order={order} model={model} actions={actions} />')
-    expect(card).toContain('changesBadgeOf(card)')
+    expect(card).toContain('orderNumberOf(waits, card)') // N14: the order page's ONE number (an older read: changesBadgeOf inside it)
     expect(card).toContain("t('told.aboutChanges', { count: told })")
     for (const gone of ['card.latest', 'overview.requests.latest', '<StillRow', 'WithMessages']) expect(card, gone).not.toContain(gone)
     for (const gone of ['readonly latest', 'latestRevision']) expect(read('./model.ts'), gone).not.toContain(gone)
