@@ -1601,7 +1601,7 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
     if (!open) return <span>{amount}</span>
     const label = t('priceCheck.door', { number: data.number })
     return (
-      <button type="button" className="fw-pc-door" data-door="" title={label} aria-label={`${label}: ${amount}`} onClick={() => open(data.id)}>
+      <button type="button" className="fw-cpw-door" data-door="" title={label} aria-label={`${label}: ${amount}`} onClick={() => open(data.id)}>
         {amount}
       </button>
     )
@@ -1873,8 +1873,8 @@ export function extraChips(extra: ExtraTerms | null, t: Translate, s: Translate,
  */
 export function ColumnSetSwitch({ value, s, onPick }: { value: 'work' | 'money'; s: Translate; onPick: (set: 'work' | 'money') => void }) {
   return (
-    <span className="fw-pc-cols">
-      <span className="fw-pc-cols-label" aria-hidden="true">
+    <span className="fw-cpw-cols">
+      <span className="fw-cpw-cols-label" aria-hidden="true">
         {s('cols.label')}
       </span>
       <SegmentedControl

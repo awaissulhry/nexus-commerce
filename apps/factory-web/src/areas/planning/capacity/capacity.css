@@ -152,16 +152,16 @@
  * B-W2b-338 — the Load heatmap (design sec:heatmap): lanes down, weeks across, every cell its band's colour AND the
  * whole percent written in it (colour is never the only signal: OVER is also bold with a hatch, UNKNOWN writes "—" on a
  * dashed cell). Semantic tokens only. The table fills the section; many weeks scroll inside it (the lane column stays),
- * never the page.
+ * never the page. Own prefix `fw-ldm-` (load map): `fw-pch-` is the portal Home's.
  */
-.fw-pch {
+.fw-ldm {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);
   min-width: 0;
 }
 
-.fw-pch-head {
+.fw-ldm-head {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -169,13 +169,13 @@
   gap: var(--nds-space-4) var(--nds-space-12);
 }
 
-.fw-pch-title {
+.fw-ldm-title {
   margin: 0;
   font-size: var(--nds-font-size-md);
   font-weight: 600;
 }
 
-.fw-pch-legend {
+.fw-ldm-legend {
   display: flex;
   flex-wrap: wrap;
   gap: var(--nds-space-6) var(--nds-space-14);
@@ -186,13 +186,13 @@
   font-size: var(--nds-font-size-xs);
 }
 
-.fw-pch-legend li {
+.fw-ldm-legend li {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-6);
 }
 
-.fw-pch-swatch {
+.fw-ldm-swatch {
   display: inline-grid;
   place-items: center;
   width: 22px;
@@ -203,18 +203,18 @@
   line-height: 1;
 }
 
-.fw-pch-frame {
+.fw-ldm-frame {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-6);
 }
 
-.fw-pch-axes {
+.fw-ldm-axes {
   display: flex;
   justify-content: space-between;
 }
 
-.fw-pch-scroll {
+.fw-ldm-scroll {
   overflow-x: auto;
   min-width: 0;
   border: 1px solid var(--nds-border-subtle);
@@ -222,7 +222,7 @@
   background: var(--nds-surface);
 }
 
-.fw-pch-table {
+.fw-ldm-table {
   width: 100%;
   border-collapse: separate;
   border-spacing: 3px;
@@ -230,8 +230,8 @@
   min-width: max-content;
 }
 
-.fw-pch-lanehead,
-.fw-pch-lane {
+.fw-ldm-lanehead,
+.fw-ldm-lane {
   position: sticky;
   left: 0;
   z-index: 1;
@@ -243,7 +243,7 @@
   font-weight: 400;
 }
 
-.fw-pch-lane {
+.fw-ldm-lane {
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -251,25 +251,25 @@
   line-height: 1.3;
 }
 
-.fw-pch-lanehead,
-.fw-pch-weekhead {
+.fw-ldm-lanehead,
+.fw-ldm-weekhead {
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-xs);
   font-weight: 600;
   white-space: nowrap;
 }
 
-.fw-pch-weekhead {
+.fw-ldm-weekhead {
   min-width: 96px;
   padding: var(--nds-space-4);
   text-align: center;
 }
 
-.fw-pch-td {
+.fw-ldm-td {
   padding: 0;
 }
 
-.fw-pch-cell {
+.fw-ldm-cell {
   display: grid;
   place-items: center;
   width: 100%;
@@ -284,44 +284,44 @@
   cursor: pointer;
 }
 
-.fw-pch-cell:focus-visible {
+.fw-ldm-cell:focus-visible {
   outline: 2px solid var(--nds-info-strong);
   outline-offset: 1px;
 }
 
-.fw-pch-cell:hover {
+.fw-ldm-cell:hover {
   border-color: var(--nds-border-strong);
 }
 
-.fw-pch-cell.is-low,
-.fw-pch-swatch.is-low {
+.fw-ldm-cell.is-low,
+.fw-ldm-swatch.is-low {
   background: var(--nds-success-soft);
   color: var(--nds-success-text);
 }
 
-.fw-pch-cell.is-medium,
-.fw-pch-swatch.is-medium {
+.fw-ldm-cell.is-medium,
+.fw-ldm-swatch.is-medium {
   background: var(--nds-info-soft);
   color: var(--nds-info-text);
 }
 
-.fw-pch-cell.is-high,
-.fw-pch-swatch.is-high {
+.fw-ldm-cell.is-high,
+.fw-ldm-swatch.is-high {
   background: var(--nds-warning-soft);
   color: var(--nds-warning-text);
   border-color: var(--nds-warning-border);
 }
 
-.fw-pch-cell.is-over,
-.fw-pch-swatch.is-over {
+.fw-ldm-cell.is-over,
+.fw-ldm-swatch.is-over {
   background: repeating-linear-gradient(135deg, var(--nds-danger-soft) 0 6px, var(--nds-surface) 6px 9px);
   color: var(--nds-danger-text);
   border-color: var(--nds-danger-strong);
   font-weight: 700;
 }
 
-.fw-pch-cell.is-unknown,
-.fw-pch-swatch.is-unknown {
+.fw-ldm-cell.is-unknown,
+.fw-ldm-swatch.is-unknown {
   background: var(--nds-surface-sunken);
   color: var(--nds-text-muted);
   border-style: dashed;

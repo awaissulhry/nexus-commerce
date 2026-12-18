@@ -217,7 +217,7 @@ describe('F-CP-114: the door on the Work tab — only with the price grain (mone
     const view = readFileSync(new URL('../list/view/OrdersListView.tsx', import.meta.url), 'utf8')
     // Row ⋯ "Set customer's price…" only with the grain and the host's door; the Customer's price cell is the door (a button).
     expect(view).toContain("...(can.price && act()?.onPriceCheck ? [{ id: 'priceCheck', label: t('priceCheck.edit'), onSelect: () => act()?.onPriceCheck?.(data.id) }] : [])")
-    expect(view).toContain('<button type="button" className="fw-pc-door" data-door="" title={label} aria-label={`${label}: ${amount}`} onClick={() => open(data.id)}>')
+    expect(view).toContain('<button type="button" className="fw-cpw-door" data-door="" title={label} aria-label={`${label}: ${amount}`} onClick={() => open(data.id)}>')
     expect(view).toContain("'a[data-door], button[data-door], button.fw-sheet-funnel, button[data-picture]'")
     // The ONE window, mounted by the sheet (the order page mounts the same one later: F-CP-142).
     expect(view).toContain('{model.priceCheck && <PriceCheckDialog model={model.priceCheck} actions={actions?.priceCheck} />}')
