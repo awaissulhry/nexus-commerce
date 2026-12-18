@@ -16,7 +16,7 @@ import { seedOwrChatRest } from './owr-chat-rest'
  *                      team": the team a generated copy's room goes to).
  *
  * Written as the app does, in the tenant's office scope. The first rows start with eight zeros, the plain ones a generated copy
- * may repeat (the copy's adjustments are in isolation.pg.vitest.test.ts). Idempotent: every row inserted once (skipped when it
+ * may repeat (the copy's adjustments are in isolation.pg.vitest.test.ts); the bridge's group does not (see groupId). Idempotent: every row inserted once (skipped when it
  * exists). Runs the seeds it needs (owr-chat-rest, floor-auth, people) of the same namespace first.
  */
 
@@ -57,7 +57,10 @@ export async function seedChatFloorBridge(context: SeedContext): Promise<ChatFlo
     ownerId: rest.ownerId,
     buyerId: rest.buyerId,
     salesOrderId: rest.salesOrderId,
-    groupId: firstId('group:P1:floor'),
+    // Not a first row: a portal session may neither make a group of an office person nor change a bridge's group (…_owr_chat_group_
+    // company_guards, …_chat_floor_bridge_guards), so the plain ChatGroup row a generated copy repeats stays seed/owr-chat-rest.ts's
+    // "Sizes and fit" (made by P1's buyer, no bridge).
+    groupId: id('group:P1:floor'),
     bridgeId: firstId('bridge:P1:floor'),
     memberId: firstId('member:P1:floor:A1-lead'),
     leadWorkerId: base('worker:A1:lead'),
