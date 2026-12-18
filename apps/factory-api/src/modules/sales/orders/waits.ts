@@ -92,7 +92,7 @@ export async function orderWaitsOf(db: Reader, reader: WaitsReader, ids: { reado
   const scopeOf = new Map<string, OrderScope>(open.map((row) => [row.id, { companyId: row.companyId, partyId: row.partyId }]))
   const facts = new Map<string, WaitFact[]>(open.map((row) => [row.id, []]))
   // ONE gate for every fact: an order of the page, the fact's own party its order's, and the reader's right to that kind.
-  const add = (id: string | null | undefined, partyId: string, fact: WaitFact, money = isMoneyWait(fact.kind)): void => {
+  const add = (id: string | null | undefined, partyId: string, fact: WaitFact, money = isMoneyWait(fact.kind, reader.side)): void => {
     const scope = id ? scopeOf.get(id) : undefined
     if (!scope || scope.partyId !== partyId || (money && !reader.seesMoney(scope))) return
     facts.get(id!)!.push(fact)
