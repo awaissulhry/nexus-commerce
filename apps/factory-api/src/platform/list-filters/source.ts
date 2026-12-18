@@ -47,7 +47,7 @@ export interface Choices {
 export type ChoicesRead = (caller: ChoicesCaller, ask: ChoicesAsk) => Promise<Choices>
 
 /** The fields of a list whose choices are read (a choice field without fixed values). */
-type ReadKey<Spec extends ListFilterSpec> = { [Key in KeyOf<Spec>]: FieldOf<Spec, Key> extends { readonly kind: 'choice' } ? (FieldOf<Spec, Key> extends { readonly values: readonly string[] } ? never : Key) : never }[KeyOf<Spec>]
+export type ReadKey<Spec extends ListFilterSpec> = { [Key in KeyOf<Spec>]: FieldOf<Spec, Key> extends { readonly kind: 'choice' } ? (FieldOf<Spec, Key> extends { readonly values: readonly string[] } ? never : Key) : never }[KeyOf<Spec>]
 
 /**
  * The list's own door: the context check its read calls first (`officeContextOf`, `wholeWarehouseContextOf` …). A list that refuses a

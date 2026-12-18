@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { ComplaintStatus } from '@nexus/factory-domain/quality/complaints/rules'
 import { customerNumberOf, customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers'
@@ -18,6 +18,7 @@ import { amountCellsOf, amountCellView, amountSumsOf, type AmountCell } from '..
 import { caseWishWords, rowStateWords, rowWishOf } from '../returns/grid'
 import { lineKeyOf, soldFactsOf, w2aDispositionOf } from '../returns/store'
 import { assertMayUpload, portalReader, type PortalReader } from './access'
+import { barKeeps, complaintBarCase, portalReturnsAsks, returnBarCase } from './bar'
 import { answerByFor } from './create'
 import { asPerson, heldComplaint, heldReturn } from './portal'
 import { COMPLAINT_RECORD, dayOrNull, LINE_RECORD, openTasksOn, readComplaints, readReturns, RETURN_RECORD, sharedFilesOf, type CaseRma, type Reader } from './store'
@@ -27,7 +28,7 @@ import { complaintItem, stylesOf } from './views'
  * s4 (session 4 of the Owner round 2026-12-17, N28-N30; plan S5, S8): the customer's returns and claims as ONE grid in its portal —
  * a CASE row (the return) with its ROWS (the lines) under it, the orders grid's look — and its side reads and the photo order:
  *
- *   GET  /portal/returns/grid?tab=&q=&removed=     the party's returns in the portal's company (readReturns: an id of another
+ *   GET  /portal/returns/grid?tab=&q=&removed=&f=  the party's returns in the portal's company (readReturns: an id of another
  *                                                  customer is never read), one row per line, newest first; the complaints as
  *                                                  read-only one-row groups (the cases list's own item). Tabs ALL · OPEN ·
  *                                                  WAITING (your move) · NOT_EQUAL (a live, undecided row whose two amounts
@@ -54,6 +55,8 @@ export interface PortalGridQuery {
   readonly tab?: Tab | undefined
   readonly q?: string | undefined
   readonly removed?: '0' | '1' | undefined
+  /** N33: the filter bar's term (./bar.ts). */
+  readonly f?: string | undefined
 }
 
 const PORTAL_GRID_LINE = {
@@ -92,6 +95,7 @@ export async function portalGrid(app: FastifyInstance, request: FastifyRequest, 
   const reader = portalReader(app, request)
   const tab = query.tab ?? 'OPEN'
   if (tab === 'NOT_EQUAL' && !reader.seesPrices) throw new ForbiddenError(NOT_A_PRICE_HOLDER)
+  const asks = portalReturnsAsks(reader.actor, query.f)
   const withRemoved = query.removed === '1'
   const now = appClock(app).now()
   const { place } = reader
@@ -198,10 +202,17 @@ export async function portalGrid(app: FastifyInstance, request: FastifyRequest, 
   }
 
   const complaints = read.complaints.map((row) => complaintItem(row, read.tasks, read.styles, reader.readsComplaints, row.status === 'NEW' ? read.answerBy : null))
+  // N33: the bar keeps its cases first (./bar.ts); the search, the tabs and their counts read only those.
+  const keeps = barKeeps(asks, businessDate(now))
+  const ownOrders = new Set(read.orders.map((row) => row.id))
+  const kept = new Set([
+    ...read.rmas.filter((rma) => keeps(returnBarCase(rma, read.lines.filter((line) => line.returnId === rma.id && line.removedAt === null), read.sold, ownOrders))).map((rma) => rma.id),
+    ...read.complaints.filter((row) => keeps(complaintBarCase(row))).map((row) => row.id),
+  ])
   const words = (query.q ?? '').trim().toLowerCase()
   const matches = (texts: readonly (string | null | undefined)[]) => words === '' || texts.some((text) => (text ?? '').toLowerCase().includes(words))
-  const foundCases = cases.filter((entry) => matches([entry.number, entry.yourRef, entry.note, ...entry.rows.flatMap((row) => [row.item.description, row.serial, row.item.style?.code, row.item.style?.name, row.item.order?.yourRef])]))
-  const foundComplaints = complaints.filter((item) => matches([item.number, item.yourRef, ...item.items.flatMap((entry) => [entry.description, entry.serial])]))
+  const foundCases = cases.filter((entry) => kept.has(entry.id)).filter((entry) => matches([entry.number, entry.yourRef, entry.note, ...entry.rows.flatMap((row) => [row.item.description, row.serial, row.item.style?.code, row.item.style?.name, row.item.order?.yourRef])]))
+  const foundComplaints = complaints.filter((item) => kept.has(item.id)).filter((item) => matches([item.number, item.yourRef, ...item.items.flatMap((entry) => [entry.description, entry.serial])]))
   const chip = (entry: { open: boolean; next: { forYou: boolean } }) => ({ open: entry.open, forYou: entry.next.forYou })
   const count = (entry: Exclude<Tab, 'NOT_EQUAL'>) => foundCases.filter((item) => inChip(entry, chip(item))).length + foundComplaints.filter((item) => inChip(entry, chip(item))).length
   const differing = foundCases.filter((item) => item.differs)

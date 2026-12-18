@@ -114,6 +114,10 @@ export interface ProductionListModel {
   /** A phone: "List | Board" stands in the page (on a PC the band holds it). */
   phone?: boolean
   // ---- end N20
+  /** N33: the filter bar, drawn once above the List and the Board. */
+  filterSlot?: ReactNode
+  /** N33: in place of the rows when the bar finds none ("No rows with these filters" and its Clear). */
+  noRows?: ReactNode
 }
 
 export interface ProductionListActions {
@@ -341,7 +345,9 @@ export function ProductionListView({ model, actions }: { model: ProductionListMo
         }
       />
     ) : rows !== null && rows.length === 0 ? (
-      filtered ? (
+      (model.noRows ?? null) !== null ? (
+        model.noRows
+      ) : filtered ? (
         <EmptyState
           title={t('list.noMatch')}
           description={searching ? t('list.noMatchSearch', { q: model.q.trim() }) : t('list.noMatchChip')}
@@ -429,6 +435,8 @@ export function ProductionListView({ model, actions }: { model: ProductionListMo
           ) : null}
         </div>
       ) : null}
+      {/* N33: the filter bar, one for both views */}
+      {model.filterSlot}
       {/* N20: the same orders as a list or as a board */}
       {model.phone ? <ViewSwitch wide view={model.view ?? 'list'} words={{ label: t('board.switch'), list: t('board.asList'), board: t('board.asBoard') }} onView={actions?.onView} /> : null}
       {model.view === 'board' ? (

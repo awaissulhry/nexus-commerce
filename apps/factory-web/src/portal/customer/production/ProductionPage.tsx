@@ -2,8 +2,15 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import type { BrandHealth } from '@nexus/factory-domain/production-brand/health'
+import type { BrandStage } from '@nexus/factory-domain/production-brand/stages'
+import type { BrandSide } from '@nexus/factory-domain/production-brand/waiting'
+import { BRAND_WAITING_WORDS, HEALTH_WORDS, STAGE_WORDS } from '@nexus/factory-domain/production-brand/words'
+import { PORTAL_PRODUCTION_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
+import { ListFilterBar, useNoRows } from '../../../list-frame/filters/ListFilterBar'
+import { listFilter } from '../../../list-frame/filters/model'
 import { toggleGroup } from '../../../list-frame/groups/model'
 import { WithMessages } from '../../../record-panels/i18n'
 import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../../shell/frame'
@@ -77,6 +84,8 @@ function ProductionContainer() {
   const offline = useOffline()
   const chip = chipOf(search?.get('chip'))
   const q = search?.get('q') ?? ''
+  // N33: the filter bar's term, ONE for the List and the Board (the server filters: ?f=).
+  const f = search?.get('f') ?? ''
   // ---- N20
   const view = viewOf(search?.get('view'))
   const phone = useNarrow()
@@ -111,7 +120,7 @@ function ProductionContainer() {
     const control = new AbortController()
     reading.current = control
     try {
-      const next = await (view === 'board' ? fetchProductionBoard : fetchProduction)(api, { chip, q }, control.signal) // N20
+      const next = await (view === 'board' ? fetchProductionBoard : fetchProduction)(api, { chip, q, f }, control.signal) // N20
       if (control.signal.aborted) return null
       setRead(next)
       setLoadedAt(next.asOf)
@@ -123,7 +132,7 @@ function ProductionContainer() {
       setState(isApiError(error) && error.kind === 'forbidden' ? 'forbidden' : 'error')
       return null
     }
-  }, [api, chip, q, view])
+  }, [api, chip, q, f, view])
 
   useEffect(() => {
     setState((current) => (current === 'ready' ? current : 'loading'))
@@ -261,7 +270,7 @@ function ProductionContainer() {
     setExporting(true)
     setExportFailed(false)
     try {
-      const file = await downloadProduction(api, { chip, q, locale: locale === 'it' ? 'it' : 'en' })
+      const file = await downloadProduction(api, { chip, q, f, locale: locale === 'it' ? 'it' : 'en' })
       saveBytes(file.fileName ?? `${t('list.fileName')}.csv`, file.bytes, file.contentType)
     } catch {
       setExportFailed(true)
@@ -270,7 +279,21 @@ function ProductionContainer() {
     }
   }
 
-  const go = (nextChip: ProductionChip | null, nextQ: string, nextView: ProductionView = view) => router.replace(`${pathname}${listQuery(nextChip, nextQ, nextView)}`, { scroll: false })
+  const go = (nextChip: ProductionChip | null, nextQ: string, nextView: ProductionView = view, nextF: string = f) => router.replace(`${pathname}${listQuery(nextChip, nextQ, nextView, nextF)}`, { scroll: false })
+  // N33 (the Owner, 2026-12-17: "a collapsible filter bar" over every grid): one bar above the List and the Board; the chips stay.
+  const say = (words: { readonly en: string; readonly it: string }) => (locale === 'it' ? words.it : words.en)
+  const bar = listFilter(PORTAL_PRODUCTION_FILTERS, {
+    drawn: true,
+    term: f,
+    onTerm: (next) => go(chip, q, view, next),
+    words: {
+      stage: (code) => say(STAGE_WORDS[code as BrandStage]),
+      health: (code) => say(HEALTH_WORDS[code as BrandHealth]),
+      waitingOn: (side) => say(BRAND_WAITING_WORDS[side as BrandSide]),
+      problem: (value) => t(`bar.problem.${value}`),
+    },
+  })
+  const noRows = useNoRows(bar, read?.items.length)
   // N20: the band keeps the switch it was given until its words or its choice change, so its press goes through this one callback.
   const showView = useRef<(next: ProductionView) => void>(() => undefined)
   showView.current = (next) => go(chip, q, next)
@@ -334,6 +357,9 @@ function ProductionContainer() {
         mayAsk,
         approve: bulk.approve,
         ask: bulk.ask,
+        // N33
+        filterSlot: <ListFilterBar filter={bar} />,
+        noRows: noRows.instead,
         // N20
         view,
         board: boardOf(read),

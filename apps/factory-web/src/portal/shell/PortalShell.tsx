@@ -87,6 +87,7 @@ import { PortalShellView, type PortalDialog } from './view/PortalShellView'
 // N18: the eye that hides every amount (for a person with the price right) and its ONE screen mask.
 import { portalMoneyEye } from '../../lib/money-privacy/eye'
 import { MoneyMask } from '../../lib/money-privacy/MoneyMask'
+import { FilterHostProvider } from '../../list-frame/filters/HostProvider'
 import { SearchView, type SearchViewModel } from './view/SearchView'
 import type { TaskRowState, TasksViewModel } from './view/TasksView'
 
@@ -746,7 +747,10 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
                 </PortalChatPanel>
               }
             >
-              {children}
+              {/* N33: the filter bars of the portal's lists; their choices are this party's own rows (the session's party, never asked). */}
+              <FilterHostProvider api={api} person={me.user.id} rights={me.permissions} base="/portal/list-filters">
+                {children}
+              </FilterHostProvider>
             </PortalShellView>
             <SearchView
               model={{ ...searchState, open: dialog === 'search' }}

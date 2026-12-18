@@ -286,7 +286,9 @@
     "workshop": "Workshop",
     "writeOff": "Within the write-off limit",
     "year": "Year",
-    "zone": "Body zone"
+    "zone": "Body zone",
+    "wish": "Wish",
+    "health": "Health"
   },
   "gone": "Not in this list now",
   "record": {

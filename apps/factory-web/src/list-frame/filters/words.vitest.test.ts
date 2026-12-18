@@ -45,7 +45,8 @@ describe('N33 — every filter has its words', () => {
 
     const faults: string[] = []
     let calls = 0
-    for (const file of filesOf(join(SRC, 'areas'))) {
+    // The office's pages and the portal's (N33 at the customer's door).
+    for (const file of [...filesOf(join(SRC, 'areas')), ...filesOf(join(SRC, 'portal'))]) {
       const text = readFileSync(file, 'utf8')
       for (const match of text.matchAll(/listFilter\(\s*([A-Z0-9_]+)\s*,/g)) {
         const named = specs.get(match[1]!) ?? []

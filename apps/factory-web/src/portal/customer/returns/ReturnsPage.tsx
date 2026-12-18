@@ -1,11 +1,15 @@
 'use client'
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { COMPLAINT_CASE_STATES } from '@nexus/factory-domain/sales/portal-returns/rules'
+import { PORTAL_RETURNS_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../lib/api/errors'
 import { useT } from '../../../lib/i18n/provider'
 import { readUnreadWith } from '../../../lib/last-message-cell/api'
 import { useUnread } from '../../../lib/last-message-cell/use-unread'
+import { ListFilterBar, useNoRows } from '../../../list-frame/filters/ListFilterBar'
+import { listFilter } from '../../../list-frame/filters/model'
 import { touchesReturns, useNewReturnWindow, useReturnsGrid, type SheetCase, type Tab } from '../../../lib/returns-grid'
 import { caseNameOf } from '../../../lib/returns-grid/view/ReturnsGridCells'
 import { useReturnsWords } from '../../../lib/returns-grid/words'
@@ -71,14 +75,16 @@ function useSheetAddress(seesPrices: boolean | null) {
   // "Amounts differ" is refused without the price right: the default tab instead of a page that cannot be read.
   const tab: Tab = asked === 'NOT_EQUAL' && seesPrices === false ? 'OPEN' : asked
   const address = search?.get('q') ?? ''
+  // N33: the filter bar's term (the server filters by it: GET /portal/returns/grid?f=).
+  const f = search?.get('f') ?? ''
   const [q, setQ] = useState(address)
   /** The searches this page wrote that the address may still show, oldest first: one of them never changes what is being typed. */
   const written = useRef<readonly string[]>([address])
   const go = useCallback(
-    (nextTab: Tab, nextQ: string) => {
+    (nextTab: Tab, nextQ: string, nextF: string) => {
       written.current = [...written.current, nextQ.trim()]
       setQ(nextQ)
-      router.replace(`${pathname}${listQuery(nextTab, nextQ)}`, { scroll: false })
+      router.replace(`${pathname}${listQuery(nextTab, nextQ, nextF)}`, { scroll: false })
     },
     [router, pathname],
   )
@@ -89,10 +95,10 @@ function useSheetAddress(seesPrices: boolean | null) {
   }, [address])
   useEffect(() => {
     if (q.trim() === written.current.at(-1)?.trim()) return
-    const timer = setTimeout(() => go(tab, q), SEARCH_ADDRESS_MS)
+    const timer = setTimeout(() => go(tab, q, f), SEARCH_ADDRESS_MS)
     return () => clearTimeout(timer)
-  }, [q, tab, go])
-  return { tab, q, setQ, go, start: startOf(search?.get('start')), order: search?.get('order') ?? null }
+  }, [q, tab, f, go])
+  return { tab, q, f, setQ, go, start: startOf(search?.get('start')), order: search?.get('order') ?? null }
 }
 
 function ListContainer() {
@@ -110,14 +116,18 @@ function ListContainer() {
   const who = { preview, mayRequest: can('portal.returns.request'), offline }
 
   // ── the sheet ──────────────────────────────────────────────────────────────────────────────────────────────────────
-  const { tab, q, setQ, go, start, order } = useSheetAddress(frame.access?.role?.seesPrices ?? null)
-  const sheet = useReturnsGrid({ door: 'portal', api, prefix, preview }, tab, q)
+  const { tab, q, f, setQ, go, start, order } = useSheetAddress(frame.access?.role?.seesPrices ?? null)
+  const sheet = useReturnsGrid({ door: 'portal', api, prefix, preview, f }, tab, q)
   const { read } = sheet
   const [hidden, hideColumn] = useHiddenColumns(frame.me.user.id)
   // Nothing at all: read without a search, this visit never searched (a search that finds nothing is the sheet's own words).
   const searched = useRef(false)
   if (q.trim() !== '') searched.current = true
-  const none = read !== null && sheet.state !== 'failed' && !searched.current && read.tabs.find((entry) => entry.id === 'ALL')?.count === 0
+  // N33: the same for the filter bar. A visit that filtered keeps the sheet ("No rows with these filters" and Clear), also in
+  // the moment after Clear, when the read in hand still counts only what the filter kept.
+  const filtered = useRef(false)
+  if (f !== '') filtered.current = true
+  const none = read !== null && sheet.state !== 'failed' && !searched.current && !filtered.current && read.tabs.find((entry) => entry.id === 'ALL')?.count === 0
 
   // ── under it: the complaints (the Quality role) and the repairs (B-W2b-342) ────────────────────────────────────────
   const readsComplaints = can('portal.complaints.view')
@@ -174,8 +184,8 @@ function ListContainer() {
 
   // ── New return or claim; a repair; a safety report ─────────────────────────────────────────────────────────────────
   const ask = useNewReturnWindow({ door: 'portal', api, person: frame.me.user.id, seesPrices: read?.seesPrices ?? false, offline }, (sent) => {
-    // A tab or a search that does not hold a case just asked gives way to the open cases.
-    if ((tab !== 'OPEN' && tab !== 'ALL') || q.trim() !== '') go('OPEN', '')
+    // A tab, a search or a filter that does not hold a case just asked gives way to the open cases.
+    if ((tab !== 'OPEN' && tab !== 'ALL') || q.trim() !== '' || f !== '') go('OPEN', '', '')
     sheet.loadNew(sent.id)
     frame.refreshTasks()
   })
@@ -204,14 +214,14 @@ function ListContainer() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
   // `?start=…&order=…`: open once, then leave the address clean.
-  const cleaned = useRef({ go, tab, q })
-  cleaned.current = { go, tab, q }
+  const cleaned = useRef({ go, tab, q, f })
+  cleaned.current = { go, tab, q, f }
   useEffect(() => {
     if (start === null) return
     if (start === 'repair') openers.current.openRepair(order)
     else openers.current.openNew(order)
     const now = cleaned.current
-    now.go(now.tab, now.q)
+    now.go(now.tab, now.q, now.f)
   }, [start, order])
 
   usePortalUnsaved('returns-repair', { dirty: repairAsk.dirty, what: r('portal.start.unsaved') })
@@ -227,6 +237,20 @@ function ListContainer() {
     }),
   )
 
+  // N33 (the Owner, 2026-12-17: "a collapsible filter bar" over every grid): the bar over the one sheet, its choices this party's own.
+  const bar = listFilter(PORTAL_RETURNS_FILTERS, {
+    drawn: true,
+    term: f,
+    onTerm: (next) => go(tab, q, next),
+    words: {
+      status: (state) => ((COMPLAINT_CASE_STATES as readonly string[]).includes(state) ? t('bar.claimState', { state: t(`state.COMPLAINT.${state}`) }) : t(`state.RETURN.${state}`)),
+      kind: (kind) => t(`bar.kind.${kind}`),
+      wish: (wish) => sheetWords.t(wish === 'NONE' ? 'wish.none' : `wish.${wish}`),
+    },
+    labels: { kind: t('bar.kindLabel'), wish: sheetWords.t('col.wish.portal') },
+  })
+  const noRows = useNoRows(bar, read?.cases.length)
+
   const onExport = (picked: readonly SheetCase[]) =>
     saveText(`${t('list.fileName')}.csv`, sheetCsv(picked, { seesPrices: read?.seesPrices ?? false, locale, t, sheet: sheetWords.t, nameOf: (item) => caseNameOf(item, sheetWords.t), at }))
 
@@ -241,7 +265,7 @@ function ListContainer() {
             error: sheet.state === 'failed' ? t('list.failed') : null,
             onRetry: sheet.retry,
             tab,
-            onTab: (next) => go(next, q),
+            onTab: (next) => go(next, q, f),
             q,
             onQ: setQ,
             acts: sheet.acts,
@@ -254,6 +278,8 @@ function ListContainer() {
             onCustomise: hideColumn,
             onPictureFailed: sheet.renewPictures,
             offline,
+            filterSlot: <ListFilterBar filter={bar} />,
+            noRows: noRows.instead,
           },
           none,
           startHeld: held ? t(held) : null,
