@@ -305,6 +305,9 @@ describe('owb-of-wf5: the office edits a SENT order’s cells and takes a line o
 
   it('s2-sent-lines: the office puts a line it took out of a sent order back as it was; the customer reads it on its order and in its log, and puts none back itself', async () => {
     const sent = await sentWithTwoLines('Made-up sent order, a line put back')
+    // The office takes it out after the send (the harness clock does not run by itself: a take-out at the send's very instant is the
+    // Send's own drop of empty rows, which never comes back).
+    h.clock.advance(1_000)
     const line = () => one(`SELECT quantity, description, seq, "removedAt" IS NULL AS live, "removedById" AS by FROM "PortalOrderRequestLine" WHERE id = $1`, [sent.extra])
     const before = await line()
     const out = (await officeRemoveLine(h.app, manager(), sent.id, sent.extra, sent.version)) as Json

@@ -1,8 +1,7 @@
 import { isAnswered, KIND_RULES, type ApprovalKind, type ApprovalLocale, type ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { COUNTER_OFFER_RECORD } from '@nexus/factory-domain/approvals-out/kinds' // F-PR-16
-import { answerHeld, decidedForPartyPageWords, decidedForPartyWords, decidedWords, reversedWords, withReversalWords } from '@nexus/factory-domain/approvals-out/rules'
+import { answerHeld, decidedForPartyPageWords, priceFactsPart, decidedForPartyWords, decidedWords, reversedWords, withReversalWords } from '@nexus/factory-domain/approvals-out/rules'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { asMoney } from '@nexus/factory-domain/money/marked' // owr-s3-asks
 import type { CommandCaller } from '../../core/command'
 import { sameWords, type ApprovalContent, type Fact } from './adapter'
 import { adapterOf } from './records'
@@ -78,7 +77,7 @@ export async function partnerPage(system: CommandCaller, row: PartnerRow, locale
     },
     content: {
       facts: facts.content.facts.map((fact) => ({ ...fact })),
-      priceFacts: asMoney('price', facts.content.priceFacts.map((fact) => ({ ...fact }))), // owr-s3-asks
+      ...priceFactsPart(facts.content.priceFacts.map((fact) => ({ ...fact }))), // owr-s3-asks; only a record that says an amount has the key
       revisedOrder: order
         ? {
             orderNumber: order.orderNumber,

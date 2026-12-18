@@ -241,7 +241,8 @@ describe('an Other row made a new product at Confirm (D3)', { timeout: SLOW_TEST
 
 describe('a colour added at Confirm (D7)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('on a product of our range it is this customer’s alone: no other customer’s catalogue or line has it', async () => {
-    const range = await one<{ id: string; sizes: string[] }>(`SELECT id, sizes FROM "Style" WHERE "tenantId" = $1 AND "brandPartyId" IS NULL AND status = 'ACTIVE' AND cardinality(sizes) > 0 AND EXISTS (SELECT 1 FROM "Variant" v WHERE v."styleId" = "Style".id) ORDER BY code LIMIT 1`, [T])
+    // A product of our range (no brand), active, with a size range; the seeds' range has no SKUs yet: the colour added makes its own.
+    const range = await one<{ id: string; sizes: string[] }>(`SELECT id, sizes FROM "Style" WHERE "tenantId" = $1 AND "brandPartyId" IS NULL AND status = 'ACTIVE' AND cardinality(sizes) > 0 ORDER BY code LIMIT 1`, [T])
     const rows = await draft('aBuyer', [{ description: 'Made-up: your range jacket in our teal', colourText: 'Alpha teal', sizes: [{ size: range.sizes[0]!, quantity: 1 }] }])
     const done = await confirm(office(), rows.id, { map: [{ lineId: rows.lines[0]!, into: [{ styleId: range.id, newColour: { name: 'Alpha teal' } }] }] })
     const colour = await one<{ id: string; code: string; brand: string }>('SELECT id, code, "brandPartyId" AS brand FROM "Colourway" WHERE "styleId" = $1 AND name = $2', [range.id, 'Alpha teal'])
@@ -285,7 +286,8 @@ describe('a colour added at Confirm (D7)', { timeout: SLOW_TEST_TIMEOUT_MS }, ()
 
     // A new line on customer B's order.
     const theirs = await draft('bBuyer', [{ description: 'Made-up belt', sizes: [{ size: style.sizes[0]!, quantity: 1 }] }])
-    const made = await confirm(office(), theirs.id, { map: [{ lineId: theirs.lines[0]!, into: [{ styleId: teal.styleId, colourwayId: everyones.id }] }] })
+    // The range product has no list price for customer B: the office types it (as the Confirms below).
+    const made = await confirm(office(), theirs.id, { map: [{ lineId: theirs.lines[0]!, into: [{ styleId: teal.styleId, colourwayId: everyones.id, unitPrice: '10' }] }] })
     const orderId = made.made.salesOrderId!
     const version = (await one<{ version: number }>('SELECT version FROM "SalesOrder" WHERE id = $1', [orderId])).version
     const kept = (await linesOf(orderId)).map((line) => ({ id: line.id as string }))
@@ -301,7 +303,17 @@ describe('a colour added at Confirm (D7)', { timeout: SLOW_TEST_TIMEOUT_MS }, ()
       const answers = await caller.withClient((client) => orderImportAdapter.check!(client as never, [row] as never, { companyId: companyA } as never, { audience: 'office', tenantId: T, grants: [{ permissions: MAKES, companies: 'all', sites: 'all', parties: 'all' }] }))
       return answers[0]!.map((issue) => issue.message)
     }
-    for (const colour of ['Alpha teal', teal.code]) expect(await sheet(partyB, colour)).toEqual([`${style.code} has no active colour ${colour}.`])
+    // Customer B has an "Alpha teal" of its own (made in the test above): set aside while it asks, so the name can reach only customer A's.
+    const bOwn = (await admin<{ id: string }>(`SELECT id FROM "Colourway" WHERE "styleId" = $1 AND "brandPartyId" = $2 AND name = 'Alpha teal' AND status = 'ACTIVE'`, [teal.styleId, partyB])).map((row) => row.id)
+    const setB = async (status: 'ACTIVE' | 'ARCHIVED') => {
+      for (const id of bOwn) await h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Colourway" SET status = '${status}' WHERE id = '${id}'; COMMIT;`)
+    }
+    await setB('ARCHIVED')
+    try {
+      for (const colour of ['Alpha teal', teal.code]) expect(await sheet(partyB, colour)).toEqual([`${style.code} has no active colour ${colour}.`])
+    } finally {
+      await setB('ACTIVE')
+    }
     expect((await sheet(partyA, 'Alpha teal')).join(' ')).not.toContain('has no active colour')
   })
 })
@@ -467,6 +479,11 @@ describe('a row without a colour, on a product that is there', { timeout: SLOW_T
 
 // The lead's decision of 2026-12-17: the customer's own "New…" design (a draft with no colour and no sizes) never ends in a 403 for Sales.
 describe('the customer’s own draft design at Confirm', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  // Customer B asks its own design here: a portal design is made for the customer's own label, which takes a party with the BRAND role
+  // (product/styles/store.ts brandProblems); the seeds' P3 is a plain customer. Given only now: D3 above confirms for B as a plain customer.
+  beforeAll(async () => {
+    await admin(`UPDATE "Party" SET roles = ARRAY['CUSTOMER', 'BRAND']::"PartyRole"[] WHERE id = $1`, [partyB])
+  })
   const designOf = async (who: Who, name: string) => {
     const { styleId } = await ok(who, 'POST', '/portal/catalogue/designs', { name, kind: 'suit' }, 201)
     const sizes = (await admin<{ code: string }>(`SELECT z.code FROM "Size" z JOIN "Style" s ON s."sizeScaleId" = z."scaleId" WHERE s.id = $1 AND z.status = 'ACTIVE' ORDER BY z.seq, z.code`, [styleId])).map((size) => size.code)

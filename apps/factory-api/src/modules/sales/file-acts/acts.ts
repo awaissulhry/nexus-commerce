@@ -515,7 +515,8 @@ async function portalView(own: PortalFile, fileId: string): Promise<FileView> {
 /** POST /portal/files/:fileId/remove */
 export async function portalRemoveFile(app: FastifyInstance, request: FastifyRequest, fileId: string, input: { readonly reason?: string | null | undefined }, idempotencyKey?: string): Promise<{ file: FileView }> {
   const own = await portalOwnFile(app, request, fileId, 'AVAILABLE')
-  const { result: done } = await command(own.uploader, { name: PORTAL_REMOVE_SYSTEM_ACTION, idempotencyKey, input: { fileId, reason: input.reason ?? null } }, async (tools) => {
+  // On the app's clock, as the person's own row just after (portalPersonRow): the act's two rows read in the order they were written.
+  const { result: done } = await commandOn(app, own.uploader, { name: PORTAL_REMOVE_SYSTEM_ACTION, idempotencyKey, input: { fileId, reason: input.reason ?? null } }, async (tools) => {
     const act = await removeInCommand(tools, { fileId, place: own.place, action: PORTAL_REMOVE_SYSTEM_ACTION, reason: input.reason, locale: partnerLocaleOf(own.reader.session.person.locale) })
     return { fileIds: [...act.fileIds] }
   })
@@ -530,7 +531,7 @@ export async function portalPutBackFile(app: FastifyInstance, request: FastifyRe
   const removed = await own.system.withClient((client) => removedFactsOf(client, 'portal', own.reader.session.partyId, [own.file]))
   const refusal = portalPutBackRefusal(removed.get(fileId)?.removedBy)
   if (refusal) throw refusedInWords(refusal, own.reader)
-  const { result: done } = await command(own.uploader, { name: 'files.putBackForCustomer', idempotencyKey, input: { fileId } }, async (tools) => {
+  const { result: done } = await commandOn(app, own.uploader, { name: 'files.putBackForCustomer', idempotencyKey, input: { fileId } }, async (tools) => {
     const act = await putBackInCommand(tools, { fileId, place: own.place, action: 'files.putBackForCustomer', locale: partnerLocaleOf(own.reader.session.person.locale) })
     return { fileIds: [...act.fileIds] }
   })

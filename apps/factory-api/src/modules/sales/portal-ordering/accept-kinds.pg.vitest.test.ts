@@ -429,13 +429,12 @@ describe('od-ts: the office confirms a customer’s draft — send and accept in
     // Still open is information on the read: the row's style, sizing, colour, pieces and the date; never MISSING there.
     expect(empty.request.stillOpen).toMatchObject({ openCount: 5, confirmHeld: true })
     expect(empty.request.stillOpen.items.map((item: Json) => item.state)).not.toContain('MISSING')
-    // Confirmed with nothing typed for the row: held in words (409), each missing cell by its place; nothing is written.
+    // Confirmed with nothing typed for the row: held in words (409); nothing is written. s2-grid (N3): a row with no value is no line of
+    // the order (it is taken out at Confirm), so the order has no product yet.
     const held = await thrown(confirmRequest(office(), id, { version: empty.request.version, as: 'ORDER' }))
-    expect(held).toEqual({
-      code: 'conflict',
-      message: 'Before it is confirmed, the order still needs: line 1 its style and its colour and its pieces by size.',
-      paths: ['refusal/CONFIRM_HELD', 'stillOpen/lines/1/PRODUCT', 'stillOpen/lines/1/COLOUR', 'stillOpen/lines/1/PIECES'],
-    })
+    // As a Confirm with no row (the test below).
+    expect(held).toMatchObject({ code: 'conflict', message: 'Add at least one product before it is confirmed.' })
+    expect(held.paths).toContain('refusal/CONFIRM_HELD')
     expect(await stored(id)).toEqual({ status: 'DRAFT', number: null, version: empty.request.version })
     // The body types the style, the colour and the pieces by size: an order of one line.
     const confirmed = await confirmRequest(office(), id, { version: empty.request.version, as: 'ORDER', map: [{ lineId, into: [{ styleId: G.style, colourwayId: G.red, sizes: grid([['50', 1], ['52', 2]]) }] }] })

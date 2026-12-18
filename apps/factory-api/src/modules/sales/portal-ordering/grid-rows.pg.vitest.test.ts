@@ -138,6 +138,9 @@ beforeAll(async () => {
     await client.user.create({ data: { id: officeId, email: 'sam.sales@grid-rows.example.com', displayName: 'Made-up Sam Sales', locale: 'en', status: 'ACTIVE', audience: 'OFFICE' }, select: { id: true } })
   })
   world = await portalWorld(h, tenant)
+  // Customer B asks its own designs in the WALL test: a design is made for its own label, which takes a party with the BRAND role
+  // (product/styles/store.ts brandProblems); portalWorld's party is a plain customer.
+  await h.database.withScope({ audience: 'office', tenantId: T, actorId }, (client) => client.party.update({ where: { id: world.partyId }, data: { roles: ['CUSTOMER', 'BRAND'] }, select: { id: true } }))
   freshGuard(h)
   await partnerPerson(people.buyer, P1, ['customer-buyer'])
   await partnerPerson(people.designer, P1, ['customer-designer'])
@@ -470,7 +473,7 @@ describe('s2-grid: rows with no value, and what Confirm carries', { timeout: SLO
     await acceptRequest(manager(), sent.id, { version: current.version, as: 'ORDER' } as never)
     const order = await one<{ id: string; lineLayout: Json }>(`SELECT o.id, o."lineLayout" AS "lineLayout" FROM "SalesOrder" o JOIN "PortalOrderRequest" r ON r."salesOrderId" = o.id WHERE r.id = $1`, [sent.id])
     expect(order.lineLayout).toEqual(LAYOUT)
-    expect(await admin(`SELECT "shipTo" AS "shipTo", "shipToAddressId" AS "addressId" FROM "SalesOrderLine" WHERE "orderId" = $1 AND kind = 'GOODS'`, [order.id])).toEqual([{ shipTo: ROAD, addressId: null }])
+    expect(await admin(`SELECT "shipTo" AS "shipTo", "shipToAddressId" AS "addressId" FROM "SalesOrderLine" WHERE "orderId" = $1 AND kind = 'SIZE_GRID'`, [order.id])).toEqual([{ shipTo: ROAD, addressId: null }])
     // both doors read it: the portal's order record and the office's
     const portal = await ok(browsers.buyer, 'GET', `/portal/sales-orders/${order.id}`)
     expect(portal.order.lineLayout).toEqual(LAYOUT)

@@ -4,6 +4,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
+import { seed as seedPricing } from '../../../../../../packages/factory-db/seed/pricing'
 import { seed as seedReasons } from '../../../../../../packages/factory-db/seed/reasons'
 import { seed as seedShipping } from '../../../../../../packages/factory-db/seed/shipping'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
@@ -21,9 +22,9 @@ import { confirmAsks, officeAsks, refuseAsk } from './office'
 
 /**
  * s2-lines-tabs (owner round 2026-12-17, session 2 PR 3, part A) — the new lines a customer asks for after Confirm (OrderLineAsk), on the
- * local stack through the real app and the real portal sign-in: the factory-db seeds up to shipping and the reasons (P1 = SEED-C1 with
- * SEED-SO-0001), P1's buyer and Designer, another customer's buyer (customer B), the office through the module's functions. Every name,
- * number and price is made up.
+ * local stack through the real app and the real portal sign-in: the factory-db seeds up to shipping, the reasons and pricing (P1 = SEED-C1
+ * with SEED-SO-0001; pricing puts P1's own label SEED-JKT-02 on the base list, so it is in P1's catalogue), P1's buyer and Designer,
+ * another customer's buyer (customer B), the office through the module's functions. Every name, number and price is made up.
  * Run with `node scripts/factory/run-pg-tests.mjs sales/line-asks`.
  *
  *   - ONE BATCH, A VERDICT PER ROW; the same row key changes its ask, never a second one
@@ -124,6 +125,7 @@ beforeAll(async () => {
   await seedCore({ db: h.database, namespace: NS })
   await seedShipping({ db: h.database, namespace: NS })
   await seedReasons({ db: h.database, namespace: NS })
+  await seedPricing({ db: h.database, namespace: NS })
   tenant = { id: T, slug: NS, companies: [{ id: companyA, code: 'SCA' }] }
   const actorId = newId()
   await h.database.withScope({ audience: 'office', tenantId: T, actorId }, async (client) => {
@@ -371,6 +373,8 @@ describe('the factory answers', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
 
   it('an ask may name the customer\'s own draft design itself; another customer\'s design, and a colour made for another customer, are refused in words', async () => {
     const make = async (who: Who, name: string) => (await ok(who, 'POST', '/portal/catalogue/designs', { name, kind: 'suit' }, 201)).styleId as string
+    // A design is its brand's own: customer B (portalWorld's party, a customer only) is a brand too here, so it has a design of its own.
+    await admin(`UPDATE "Party" SET roles = array_append(roles, 'BRAND'), version = version + 1 WHERE id = $1 AND NOT ('BRAND' = ANY(roles))`, [world.partyId])
     const [own, theirs] = [await make('buyer', 'Made-up dawn suit'), await make('other', 'Made-up suit of customer B')]
     const [mineColour, theirColour] = [newId(), newId()]
     // The database refuses another customer's colour on this design (Colourway_brand_check); written past that guard, the read still leaves it out.

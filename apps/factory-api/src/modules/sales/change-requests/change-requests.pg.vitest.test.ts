@@ -1369,7 +1369,9 @@ describe('PG-O2: the rules before the click hold no floor note and no close-shor
       const rules = await ok(browsers.buyer, `/portal/sales-orders/${so2.id}/change-requests/rules`)
       const named = (rules.lines as Json[]).find((entry) => entry.lineId === line.id)!
       expect(named).toBeDefined()
-      expect(named).not.toHaveProperty('note')
+      // s2-lines-tabs: the line's `note` is the verdict "may the customer ask another note of its own" (rules.ts lineFieldVerdict), pinned
+      // whole so it can hold nothing else; the floor note (SalesOrderLine.note) has no key here.
+      expect(named.note).toEqual({ code: 'CLOSED_SHORT', possible: false, day: null, words: { it: 'Non possibile: questa riga è chiusa', en: 'Not possible: this line is closed' } })
       expect(named).not.toHaveProperty('closeShortReason')
       const answers: [string, unknown][] = [
         ['the rules (buyer)', rules],

@@ -11,6 +11,7 @@ import { partnerFanOut } from '../../../platform/portal/notifications/fan-out'
 import { unsubscribeKeyOf } from '../../../platform/portal/notifications/mail'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { urgencyWorld, type UrgencyWorld } from '../../production/testing/urgency-world'
+import { OWN_STYLE_CODE } from '../../production/testing/two-brands'
 import { acceptedChangesOf, NOTHING_LEFT_ACTION } from '../orders/waiting-changes'
 
 /**
@@ -111,6 +112,15 @@ async function viaLink(token: string): Promise<{ status: number; message: string
   return { status: answer.statusCode, message: error?.message, paths: (error?.issues ?? []).map((issue: Json) => issue.path) }
 }
 const newestOf = async (orderId: string): Promise<number> => (await one<{ n: number }>('SELECT max(revision)::int AS n FROM "SalesOrderAmendment" WHERE "orderId" = $1', [orderId])).n
+/**
+ * A CONFIRMED order of brand A (world.addOrder: one line, 4 × 100.00), its header holding the sums of its lines as the app keeps them: the
+ * world writes the line and leaves the header's totals at 0, and a change is read from the header (0 → the new total: "up" every time).
+ */
+async function addOrder(label: string): Promise<{ readonly orderId: string; readonly number: string; readonly lineId: string }> {
+  const made = await world.addOrder(world.ids.a, label, '2026-10-01')
+  await world.replica([{ sql: `UPDATE "SalesOrder" o SET "netAmount" = l.net, "vatAmount" = l.vat, "grossAmount" = l.net + l.vat FROM (SELECT sum("netAmount")::int AS net, sum("vatAmount")::int AS vat FROM "SalesOrderLine" WHERE "orderId" = $1) l WHERE o.id = $1`, values: [made.orderId] }])
+  return made
+}
 
 beforeAll(async () => {
   world = await urgencyWorld('s2_ask_the_yes', NS)
@@ -122,6 +132,12 @@ beforeAll(async () => {
   buyerB = await world.portalPerson('bea.buyer@s2-yes-beta.example.com', world.ids.b, ['customer-buyer', 'partner-approve'])
   system = callerFor(world.h.database, systemContext(world.ids.tenantId, newId()))
   style = { styleId: world.w.styleId, colourwayId: (await one<{ id: string }>('SELECT id FROM "Colourway" WHERE "styleId" = $1 LIMIT 1', [world.w.styleId])).id }
+  // The world's own jacket (T-OWN-JKT-02, copied from SEED-JKT-02 without its SKUs) is offered in its colourway in every size of its
+  // range, as a style on sale is: a Confirm's new line is checked against the colourway's SKUs.
+  const { code: colourCode, sizes: range } = await one<{ code: string; sizes: string[] }>('SELECT c.code, s.sizes FROM "Colourway" c JOIN "Style" s ON s.id = c."styleId" WHERE c.id = $1', [style.colourwayId])
+  await world.h.database.withScope({ audience: 'office', tenantId: world.ids.tenantId, actorId: owner.id }, (client) =>
+    client.variant.createMany({ data: range.map((size) => ({ id: newId(), styleId: style.styleId, colourwayId: style.colourwayId, size, sku: `${OWN_STYLE_CODE}-${colourCode}-${size}`, createdById: owner.id })) }),
+  )
   // The link's mail goes from the person who asked: the company's conversation identity, on the world's fake mailbox.
   await admin(
     `INSERT INTO "EmailIdentity" (id, "tenantId", "companyId", kind, domain, "fromAddress", "displayName", "displayNamePolicy", "replyDomain", "accountId", "verificationStatus", "dkimStatus", "isDefault")
@@ -145,7 +161,7 @@ afterAll(async () => {
 
 describe('the customer’s yes to the new total', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('up, again, hand: ONE ask for a Confirm of two lines, replaced by the next, answered by hand', async () => {
-    const { orderId } = await world.addOrder(world.ids.a, 'UP', '2026-10-01')
+    const { orderId } = await addOrder('UP')
     const done = (await ok(owner, 'POST', `/sales/orders/${orderId}/line-asks/confirm`, { asks: await asked(orderId, 2, '150') })).confirmed
     expect([done.lines.length, done.askedCustomer, await waits(orderId)]).toEqual([2, true, true])
     const [first, ...more] = await asksOf(orderId)
@@ -174,7 +190,7 @@ describe('the customer’s yes to the new total', { timeout: SLOW_TEST_TIMEOUT_M
   })
 
   it('none: no price yet asks nobody and leaves nothing waiting; the price typed later asks, each time once', async () => {
-    const { orderId } = await world.addOrder(world.ids.a, 'NONE', '2026-10-01')
+    const { orderId } = await addOrder('NONE')
     const override = { codes: ['PRICE_TO_FOLLOW'], reason: 'Made-up: the owner sets the price tomorrow.' }
     const answer = await ok(sales, 'POST', `/sales/orders/${orderId}/line-asks/confirm`, { asks: await asked(orderId, 1), override })
     expect(JSON.stringify(answer)).not.toMatch(/€|netAmount|grossAmount|unitPrice/)
@@ -193,7 +209,7 @@ describe('the customer’s yes to the new total', { timeout: SLOW_TEST_TIMEOUT_M
   })
 
   it('theirs: the price the customer typed for its line is its yes; one we typed for it is not', async () => {
-    const { orderId, lineId } = await world.addOrder(world.ids.a, 'THEIRS', '2026-10-01')
+    const { orderId, lineId } = await addOrder('THEIRS')
     const line = await one<{ version: number; quantity: number }>('SELECT version, quantity FROM "SalesOrderLine" WHERE id = $1', [lineId])
     const type = async (price: string) => ok(owner, 'PUT', `/pricing/prices/lines/${lineId}`, { orderId, price, version: (await one<{ version: number }>('SELECT version FROM "SalesOrderLine" WHERE id = $1', [lineId])).version })
     const row = async (source: 'PORTAL' | 'OFFICE', amount: number) => {
@@ -214,7 +230,7 @@ describe('the customer’s yes to the new total', { timeout: SLOW_TEST_TIMEOUT_M
   })
 
   it('sitting: three prices in a row are one mail, ten minutes after the last; the worker makes its link; the closed link says the order changed again', async () => {
-    const { orderId, lineId } = await world.addOrder(world.ids.a, 'SITTING', '2026-10-01')
+    const { orderId, lineId } = await addOrder('SITTING')
     const before = mailsTo(CONTACT).length
     for (const price of ['110', '120', '130']) await typePrice(orderId, lineId, price)
     const asks = await asksOf(orderId)
@@ -258,13 +274,13 @@ describe('the customer’s yes to the new total', { timeout: SLOW_TEST_TIMEOUT_M
   it('sitting: a contact who is the portal person gets one mail, not two — for a quiet ask and for one the office sends by hand', async () => {
     await admin('UPDATE "PartyContact" SET email = $2 WHERE "partyId" = $1 AND email = $3', [world.ids.a, BUYER, CONTACT])
     try {
-      const { orderId, lineId } = await world.addOrder(world.ids.a, 'ONE-MAIL', '2026-10-01')
+      const { orderId, lineId } = await addOrder('ONE-MAIL')
       await typePrice(orderId, lineId, '110')
       const quiet = await oneOpen(orderId)
       const before = mailsTo(BUYER).length
       expect([await mailAsk(quiet.id), await tell(quiet.id), mailsTo(BUYER).length]).toEqual([false, 1, before + 1])
       // By hand: its link is mailed at once, so the notice stays in the bell.
-      const other = await world.addOrder(world.ids.a, 'BY-HAND', '2026-10-01')
+      const other = await addOrder('BY-HAND')
       const amendment = await amend(other.orderId, other.lineId, 3)
       const asked = await windowAsks(amendment.id, BUYER)
       expect(mailsTo(BUYER).length).toBe(before + 2)
@@ -275,7 +291,7 @@ describe('the customer’s yes to the new total', { timeout: SLOW_TEST_TIMEOUT_M
   })
 
   it('waits: Apply changes on an order that waits — the window asks once; a change that costs no more is asked again by itself', async () => {
-    const { orderId, lineId } = await world.addOrder(world.ids.a, 'AMEND', '2026-10-01')
+    const { orderId, lineId } = await addOrder('AMEND')
     await typePrice(orderId, lineId, '150')
     await oneOpen(orderId)
     // More pieces: the order page's window asks after it. The older ask is taken back in the same step, and ONE comes out.
@@ -291,13 +307,13 @@ describe('the customer’s yes to the new total', { timeout: SLOW_TEST_TIMEOUT_M
     const page = (await ok(buyerA, 'GET', `/portal/approvals/${again.id}`)).content.revisedOrder
     expect(page.lines.map((line: Json) => [line.piecesBefore, line.piecesAfter, line.priceChanged])).toEqual([[4, 3, true]])
     // An order that waits for nothing is left alone: the same change asks nobody.
-    const calm = await world.addOrder(world.ids.a, 'CALM', '2026-10-01')
+    const calm = await addOrder('CALM')
     await amend(calm.orderId, calm.lineId, 1)
     expect([await waits(calm.orderId), await asksOf(calm.orderId)]).toEqual([false, []])
   })
 
   it('waits: a split, and a change put back, ask again for what is still to accept', async () => {
-    const split = await world.addOrder(world.ids.a, 'SPLIT', '2026-10-01')
+    const split = await addOrder('SPLIT')
     await typePrice(split.orderId, split.lineId, '150')
     const first = await oneOpen(split.orderId)
     const { orders } = await created(owner, `/sales/orders/${split.orderId}/split`, { version: await versionOf(split.orderId), reason: 'Made-up: two of them ship on their own.', parts: [{ lines: [{ lineId: split.lineId, sizes: [{ size: '50', quantity: 2 }] }] }] })
@@ -308,7 +324,7 @@ describe('the customer’s yes to the new total', { timeout: SLOW_TEST_TIMEOUT_M
     for (const row of said) expect(row.reason).toContain(`revision 1 yet. The line is on ${orders[0].number} now`)
 
     // The customer says no to the pieces; put back, the price typed before is still to accept, and it alone.
-    const back = await world.addOrder(world.ids.a, 'BACK', '2026-10-01')
+    const back = await addOrder('BACK')
     await typePrice(back.orderId, back.lineId, '150')
     const more = await amend(back.orderId, back.lineId, 3)
     const asked = await windowAsks(more.id)
@@ -321,7 +337,7 @@ describe('the customer’s yes to the new total', { timeout: SLOW_TEST_TIMEOUT_M
   })
 
   it('fee: a priced change that waited is accepted, with its fee, by the yes to a later version', async () => {
-    const { orderId, lineId } = await world.addOrder(world.ids.a, 'FEE', '2026-10-01')
+    const { orderId, lineId } = await addOrder('FEE')
     const { change } = await created(owner, `/sales/orders/${orderId}/priced-changes`, { version: await versionOf(orderId), reason: 'Made-up: one more, cut on its own.', fee: '25.00', lines: [{ id: lineId, sizes: [{ size: '50', quantity: 3 }, { size: '52', quantity: 2 }] }] })
     await windowAsks(change.id)
     await typePrice(orderId, lineId, '110')

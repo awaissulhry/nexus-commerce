@@ -6,7 +6,7 @@ import { linkPermissions } from '../links/purposes'
 import { APPROVAL_KINDS, APPROVAL_RECORD_TYPES, COUNTER_OFFER_RECORD, KIND_RULES, kindsFor, REPROMISE_RECORD, SAMPLE_ROUND_RECORD, SAMPLE_SWATCH_RECORD, type ApprovalKind } from './kinds'
 import { APPROVAL_MAIL_TEMPLATES, officeApprovalsMail, receiptMail, requestMail } from './mail'
 import { PARTNERS_APPROVALS_PERMISSIONS, PORTAL_APPROVALS_PERMISSIONS } from './permissions'
-import { answeredLate, answerHeld, approvalLinkExpiresAt, REPLACES_WAITING, replacesWaitingCheck, answerProblems, approvalMailKey, askProblems, asksForDecision, decidedWords, dueAtFor, markupDraftProblems, readApprovalMailKey, withdrawProblem } from './rules'
+import { answeredLate, answerHeld, priceFactsPart, approvalLinkExpiresAt, REPLACES_WAITING, replacesWaitingCheck, answerProblems, approvalMailKey, askProblems, asksForDecision, decidedWords, dueAtFor, markupDraftProblems, readApprovalMailKey, withdrawProblem } from './rules'
 // B-PR-24
 import { grantProblem, OVERRIDE_TASK_KIND, overridePlan, REVERSE_EFFECTS, reverseVerdict, type ReverseFacts } from '../production-brand/override'
 import { APPROVAL_TASK_KINDS } from '../approvals/rules'
@@ -391,3 +391,18 @@ describe('owr-buildc-ns9f: the decision for the customer carries its mail or PDF
   })
 })
 // ---- end owr-buildc-ns9f
+
+// s2 end check (X03): only a request whose record says an amount carries the price key; the link and the portal read the same page.
+describe('priceFactsPart', () => {
+  it('a concession, a design proof, a sample: no priced fact, no price key at all', () => {
+    const part = priceFactsPart([])
+    expect(part).toEqual({})
+    expect('priceFacts' in part).toBe(false)
+  })
+  it('a changed order with a priced change: its own amounts under the price grain', () => {
+    const facts = [{ label: 'New total', value: '€ 1,200.00' }, { label: 'Fee', value: '€ 40.00' }]
+    const part = priceFactsPart(facts)
+    expect(part).toEqual({ priceFacts: facts })
+    expect(part.priceFacts).not.toBe(facts) // a copy: the page never hands out the adapter's own array
+  })
+})

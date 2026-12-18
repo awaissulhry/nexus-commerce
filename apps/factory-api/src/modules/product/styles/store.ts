@@ -1,6 +1,7 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
+import { CUSTOMER_ROLES } from '@nexus/factory-domain/parties/rules'
 import { can, reachesEveryParty, scopeWhere, type Actor, type Permission, type ScopeColumns, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { LocalisedNames } from '@nexus/factory-domain/product/materials/rules'
@@ -546,13 +547,19 @@ export async function scaleProblems(tx: CommandTx, scaleId: string, companyId: s
   return []
 }
 
-/** The brand a style is made for: a party with the BRAND role, not blocked or archived, of the style's company or every company. */
-export async function brandProblems(client: FactoryClient | CommandTx, brandPartyId: string | null, companyId: string | null): Promise<Issue[]> {
+/**
+ * The brand a style is made for: a party with the BRAND role, not blocked or archived, of the style's company or every company.
+ * s2-lines-tabs (D3): `ownCustomer` — a product a Confirm makes for the order's own customer (sales/other-products/make.ts) is that
+ * customer's alone, whichever customer role it holds (CUSTOMER or BRAND): the office picked no brand, the order named the customer.
+ */
+export async function brandProblems(client: FactoryClient | CommandTx, brandPartyId: string | null, companyId: string | null, options: { readonly ownCustomer?: boolean } = {}): Promise<Issue[]> {
   if (brandPartyId === null) return []
   const party = await client.party.findUnique({ where: { id: brandPartyId }, select: { roles: true, status: true, companyId: true } })
   const at = 'body/brandPartyId'
   if (!party) return [{ path: at, message: 'No such brand.' }]
-  if (!party.roles.includes('BRAND')) return [{ path: at, message: 'This party is not a brand (give it the BRAND role first).' }]
+  if (options.ownCustomer === true) {
+    if (!party.roles.some((role) => (CUSTOMER_ROLES as readonly string[]).includes(role))) return [{ path: at, message: 'This party is not a customer.' }]
+  } else if (!party.roles.includes('BRAND')) return [{ path: at, message: 'This party is not a brand (give it the BRAND role first).' }]
   if (party.status === 'BLOCKED' || party.status === 'ARCHIVED') return [{ path: at, message: `This brand is ${party.status.toLowerCase()}.` }]
   if (!fits(party.companyId, companyId)) return [{ path: at, message: "This brand belongs to another company than the style's." }]
   return []

@@ -235,7 +235,8 @@ async function makeProduct(tools: CommandTools, customer: MadeFor, ask: NewProdu
     colourways: colours.map((colour) => colour.fields),
     generateSkus: true,
   }
-  const style = await makeStyleInCommand(tools, body, await prepareStyleWith((read) => read(tx), body))
+  // Made for the order's own customer, a brand or a plain customer (D3: a Confirm makes it for any customer).
+  const style = await makeStyleInCommand(tools, body, await prepareStyleWith((read) => read(tx), body), { ownCustomer: true })
   await createRevisionInCommand(tools, style.id, { changeNote: 'Made when its order was confirmed.' })
   tools.audit({ recordType: 'Style', recordId: style.id, companyId: customer.companyId, after: { raisedFrom: 'CONFIRM', partyId: customer.partyId, from: customer.from, kind: ask.kind ?? null, productTypeId: type?.id ?? null } })
   const rows = await tx.colourway.findMany({ where: { styleId: style.id }, select: { id: true, code: true } })
