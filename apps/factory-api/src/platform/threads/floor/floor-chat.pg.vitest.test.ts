@@ -586,7 +586,9 @@ describe('owr-s5-7 — search across the floor chats, and the pinned line', () =
     expect(voices.map((result: Json) => result.messageId)).toContain(ids.voice)
     expect(voices.every((result: Json) => result.kind === 'VOICE')).toBe(true)
     expect((await search('lead', `q=${word}&kind=PHOTO`)).results.map((result: Json) => result.messageId)).toEqual([ids.photo])
-    expect((await call('lead', 'GET', '/floor/chat/search?kind=FILE')).statusCode).toBe(400)
+    // S5 N24 (#3255): a paper shared with the floor is a FILE search kind too; an unknown kind is still refused.
+    expect((await search('lead', 'kind=FILE')).results.every((result: Json) => result.kind === 'FILE')).toBe(true)
+    expect((await call('lead', 'GET', '/floor/chat/search?kind=VIDEO')).statusCode).toBe(400)
     await erase(ids.room)
     expect((await search('lead', `q=${word}`)).results.map((result: Json) => result.messageId)).not.toContain(ids.room)
   })

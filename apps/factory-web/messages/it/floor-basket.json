@@ -257,7 +257,9 @@
     "title": "Dai a… · {code}",
     "titlePerson": "Dai un cesto · {name}",
     "noNames": "Questo sito non nomina gli addetti: qui un cesto non si dà a una persona.",
-    "whomOrder": "A chi dai l'ordine?"
+    "whomOrder": "A chi dai l'ordine?",
+    "leftOut_one": "Dato. {count} cesto escluso: è già finito al suo passo.",
+    "leftOut_other": "Dato. {count} cesti esclusi: sono già finiti al loro passo."
   },
   "late": {
     "title": "Sarà in ritardo · {code}",

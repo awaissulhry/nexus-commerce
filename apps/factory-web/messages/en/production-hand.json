@@ -66,6 +66,8 @@
     "given": "{code}: given to {name}.",
     "orderGiven_one": "{number}: {count} basket given to {name}.",
     "orderGiven_other": "{number}: {count} baskets given to {name}.",
+    "orderLeftOut_one": "{count} basket was left out: it is done at its step already.",
+    "orderLeftOut_other": "{count} baskets were left out: they are done at their step already.",
     "takenBack": "{code}: taken back from {name}.",
     "takenBackAll_one": "{count} basket taken back from {name}.",
     "takenBackAll_other": "{count} baskets taken back from {name}.",
