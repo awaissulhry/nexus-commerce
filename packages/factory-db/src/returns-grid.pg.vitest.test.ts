@@ -402,9 +402,13 @@ describe('the grants', () => {
     const line = await newLine(rma)
     await propose(rma, line, { side: 'BRAND', currency: CURRENCY })
     const receipt = randomUUID()
-    await as(floor(), (client) =>
+    // The scoped client runs no SET (db-kit sql-guard): the generic plan comes with the connection, as a start-up option.
+    const generic = await openFactoryDatabase({ connectionString: db.url(RUNTIME_LOGIN), pool: { max: 1, options: '-c plan_cache_mode=force_generic_plan' } })
+    try {
+      const [mode] = await generic.withScope(floor(), (client) => client.$queryRawUnsafe<{ mode: string }[]>(`SELECT current_setting('plan_cache_mode') AS mode`))
+      expect(mode).toEqual({ mode: 'force_generic_plan' })
+      await generic.withScope(floor(), (client) =>
       client.$transaction(async (tx) => {
-        await tx.$executeRawUnsafe('SET LOCAL plan_cache_mode = force_generic_plan')
         await tx.$executeRawUnsafe(
           `INSERT INTO "ReturnReceipt" (id, "siteId", "returnId", "receivedAt", "parcelCondition", "requestId") VALUES ($1::uuid, $2::uuid, $3::uuid, now(), 'INTACT', 'test-s4-generic')`,
           receipt,
@@ -415,6 +419,9 @@ describe('the grants', () => {
         await tx.$executeRawUnsafe(`UPDATE "ReturnAuthorisation" SET status = 'RECEIVED', "receivedAt" = now(), version = version + 1 WHERE id = $1::uuid`, rma)
       }),
     )
+    } finally {
+      await generic.close()
+    }
     expect(await admin(`SELECT "receivedQuantity", "receiptId"::text AS receipt FROM "ReturnLine" WHERE id = $1`, [line])).toEqual([{ receivedQuantity: 1, receipt }])
   })
 })
