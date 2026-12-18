@@ -1,8 +1,9 @@
 import { GRID_LIMITS, LAYOUT_LIMITS, type GridRowCode } from '@nexus/factory-domain/sales/portal-ordering/grid'
 import { CUSTOM_LINE_LIMITS, ORDERING_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { CHOICE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/choices'
+import { isHiddenAddress } from '@nexus/factory-domain/brand-privacy/rules' // N22 (session 6)
 import { OWN_COLUMN_LIMITS } from '@nexus/factory-domain/sales/own-columns/rules'
-import type { DraftChoice, DraftFile, GridRowInput, LineLayout, LineShipTo, RowVerdict, Sizing } from '../../order-draft/schema'
+import type { DraftChoice, DraftFile, GridRowInput, LineLayout, LineShipTo, LineShipToRead, RowVerdict, Sizing } from '../../order-draft/schema'
 import { draftFilesOf, isOpenPerson, linesInOrder, type DraftViewRequest, type LineHold, type StillOpenField } from '../../order-draft/model'
 import { materialChoiceOf, type LinePrices, type ModelStyle } from '../../order-lines/model'
 import type { OwnColumn, OwnValue, RemovedLine } from '../../order-lines/schema'
@@ -84,8 +85,9 @@ export interface DraftGridLine {
   readonly peopleOpen: boolean
   readonly sizing: Sizing | null
   readonly note: string | null
-  /** The line's own delivery address (null: as the order); undefined: the server sends none to this reader. */
-  readonly shipTo: LineShipTo | null | undefined
+  /** The line's own delivery address, or the marker that it is hidden from this reader (N22); null: as the order; undefined: the server
+   *  sends none to this reader. */
+  readonly shipTo: LineShipToRead | null | undefined
   readonly shipToAddressId: string | null
   readonly choices: readonly DraftChoice[]
   readonly files: readonly GridFile[]
@@ -235,6 +237,16 @@ export function materialOptionsOf(line: DraftGridLine | null, offered: readonly 
 
 /** What the Deliver-to cell says of a line's own address: its name, else its street. */
 export const shipToWords = (address: LineShipTo): string => address.name?.trim() || address.line1
+
+/** N22 (session 6): the line has its own address, hidden from this reader by the brand: its Deliver-to cell says "Hidden by …". */
+export const isHiddenShipTo = (shipTo: LineShipToRead | null | undefined): boolean => isHiddenAddress(shipTo)
+/** The line's own address as this reader may use it: a hidden one is none here (never copied, never sent back). */
+export const shownShipTo = (shipTo: LineShipToRead | null | undefined): LineShipTo | null | undefined => (isHiddenAddress(shipTo) ? undefined : shipTo)
+/** A line's own address in words for a window (Confirm: "goes to"); null: as the order, or hidden from this reader. */
+export const shipToWordsOf = (shipTo: LineShipToRead | null | undefined): string | null => {
+  const shown = shownShipTo(shipTo)
+  return shown ? shipToWords(shown) : null
+}
 
 // ---- the Size list's and the Deliver-to list's own values -------------------------------------------------------------------------
 /** "Made to measure" in the Size list. */
@@ -496,7 +508,7 @@ export function copyOfRow(line: DraftGridLine, key: string, context: { readonly 
     ...(line.pieces !== null ? { pieces: line.pieces } : {}),
     ...(line.note ? { note: line.note } : {}),
     ...(line.choices.length > 0 ? { choices: [...line.choices] } : {}),
-    ...(line.shipTo ? { shipTo: line.shipTo } : {}),
+    ...(line.shipTo && !isHiddenAddress(line.shipTo) ? { shipTo: line.shipTo } : {}), // N22: a hidden address is never sent back
     ...(own.length > 0 ? { ownValues: own } : {}),
     ...(context.door === 'portal' && context.price !== null ? { brandUnitPrice: context.price } : {}),
   }

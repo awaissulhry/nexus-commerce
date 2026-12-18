@@ -1,6 +1,6 @@
 import { formatMoney } from '../../../../lib/i18n/format'
 import type { Locale } from '../../../../lib/i18n/locales'
-import { shipToWords } from '../../../../lib/lines-grid/draft/model'
+import { shipToWordsOf } from '../../../../lib/lines-grid/draft/model'
 import { productRowsOf, rowLabelOf, stillOpenEntries, type ProductRow, type StillOpenEntry } from '../../../../lib/order-draft/model'
 import { textCardOf, type WrittenRequest } from '../../../../lib/order-draft/written'
 import type { DraftRecord, StillOpen } from '../../../../lib/order-draft/schema'
@@ -107,7 +107,7 @@ export function confirmLinesSaidOf(record: DraftRecord, asks: readonly LineAsk[]
         name: t('row.label', { seq: row.seq }),
         asked: null,
         files: row.files.map((file) => file.originalName),
-        goesTo: line.shipTo ? shipToWords(line.shipTo) : null,
+        goesTo: shipToWordsOf(line.shipTo), // N22: a hidden address says none (who confirms sees addresses)
         note: line.note,
         choices: choices ? t(quote ? 'cf.travelQuote' : 'cf.travel', { words: choices }) : null,
         priceNow: price === null ? null : formatMoney(Number(price), request.currency, locale),

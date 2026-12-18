@@ -256,6 +256,7 @@ export interface LinesGridColumn<R> {
   /**
    * The host's own cell (the product cell, the files cell). Called in place, never used as a component: the host makes it anew with its
    * columns, and a new component would draw the cell from nothing (its picture blinks, a click on it loses the focus). So no hook in it.
+   * undefined from it: the line's words, as any cell (in the grid and in a card's field); null: nothing.
    */
   readonly renderer?: (props: GridCellProps<R>) => ReactNode
   /** On a phone's card: the field's place (low first; absent: after them), the whole width, or inside another column's field (Same? in Price). */

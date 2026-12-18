@@ -1,6 +1,6 @@
 import type { LineShipTo } from '../../order-draft/schema'
 import type { ProductFace } from '../../product-cell/model'
-import { AS_ORDER, MTM_VALUE, shipToWords, TYPED_ADDRESS } from '../draft/model'
+import { AS_ORDER, MTM_VALUE, shipToWords, shownShipTo, TYPED_ADDRESS } from '../draft/model'
 import type { CellChange, CellInput, RowCells, RowTone } from '../model'
 import { typedText } from '../view/cells'
 import { isOrderLine, type OrderGridLine } from './model'
@@ -15,7 +15,8 @@ export type OrderCell = 'product' | 'material' | 'colour' | 'size' | 'pieces' | 
 
 const deliverWords = (address: LineShipTo | null, t: Words): string => (address ? shipToWords(address) : t('deliver.asOrder'))
 
-/** The line's own value in words; '': nothing. A delivery address the reader is not told says nothing (never "as the order"). */
+/** The line's own value in words; '': nothing. A delivery address the reader is not told, or that is hidden from it (N22: the column
+ *  says "Hidden by …" itself), says nothing (never "as the order"). */
 export function ownWordsOf(row: OrderGridLine, cell: OrderCell, t: Words): string {
   switch (cell) {
     case 'product':
@@ -30,8 +31,10 @@ export function ownWordsOf(row: OrderGridLine, cell: OrderCell, t: Words): strin
       return row.pieces === null ? '' : String(row.pieces)
     case 'note':
       return row.note ?? ''
-    case 'deliver':
-      return row.shipTo === undefined ? '' : deliverWords(row.shipTo, t)
+    case 'deliver': {
+      const shipTo = shownShipTo(row.shipTo)
+      return shipTo === undefined ? '' : deliverWords(shipTo, t)
+    }
   }
 }
 
@@ -62,6 +65,13 @@ export function changeOf(row: TypedLine, cell: OrderCell, door: 'office' | 'port
     before: cell === 'deliver' && !row.shipTo ? '' : own,
     after: typed === undefined ? asked! : typedWordsOf(typed, t),
   }
+}
+
+/** The Deliver-to cell's own value for its editor; a hidden address (N22) is none: it is never copied or sent back. */
+function deliverNowOf(row: TypedLine): CellInput | null {
+  const shipTo = shownShipTo(row.shipTo)
+  if (row.shipToAddressId) return { kind: 'pick', value: row.shipToAddressId, label: shipTo ? shipToWords(shipTo) : '' }
+  return shipTo ? { kind: 'pick', value: TYPED_ADDRESS, label: shipToWords(shipTo), data: shipTo } : null
 }
 
 /** What the cell holds now, for its editor, a copy and a paste: typed, else — for the customer, whose ask it is — what it asks, else the line's own. */
@@ -95,7 +105,7 @@ export function copiedCellsOf(row: TypedLine, t: Words): RowCells {
     size: row.madeToMeasure ? { kind: 'pick', value: MTM_VALUE, label: t('draft.mtm') } : words(row.size),
     pieces: row.pieces === null ? null : { kind: 'number', value: row.madeToMeasure ? 1 : row.pieces },
     note: words(row.note),
-    deliver: row.shipToAddressId ? { kind: 'pick', value: row.shipToAddressId, label: row.shipTo ? shipToWords(row.shipTo) : '' } : row.shipTo ? { kind: 'pick', value: TYPED_ADDRESS, label: shipToWords(row.shipTo), data: row.shipTo } : null,
+    deliver: deliverNowOf(row),
     ...row.typed,
   }
   return Object.fromEntries(Object.entries(now).filter((entry): entry is [string, CellInput] => entry[1] !== null && entry[1].kind !== 'clear' && !entry[0].startsWith('own:') && !entry[0].startsWith('price:')))

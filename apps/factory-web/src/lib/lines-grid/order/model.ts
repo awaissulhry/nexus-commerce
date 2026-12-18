@@ -1,4 +1,4 @@
-import type { DraftChoice, LineShipTo } from '../../order-draft/schema'
+import type { DraftChoice, LineShipTo, LineShipToRead } from '../../order-draft/schema'
 import type { ProductType } from '../../product-cell/model'
 import type { LineState } from '../prices'
 
@@ -63,8 +63,9 @@ interface RowFacts {
   readonly person: string | null
   /** The customer's own note on the line (never the floor's). */
   readonly note: string | null
-  /** Its own delivery address; null: as the order; undefined: this reader is not told (never "as the order"). */
-  readonly shipTo: LineShipTo | null | undefined
+  /** Its own delivery address, or the marker that it is hidden from this reader (N22); null: as the order; undefined: this reader is
+   *  not told (never "as the order"). */
+  readonly shipTo: LineShipToRead | null | undefined
   readonly shipToAddressId: string | null
   readonly filesCount: number
 }

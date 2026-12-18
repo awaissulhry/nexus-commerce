@@ -149,10 +149,15 @@ export const lineShipToSchema = z.object({
   phone: z.string().optional(),
 })
 export type LineShipTo = z.infer<typeof lineShipToSchema>
+/** N22 (session 6): the marker in place of a line's own address the brand does not share with this reader (a designer). */
+export const hiddenAddressSchema = z.object({ hidden: z.literal(true) }).strict()
+/** A line's own delivery address as read: the address, or the marker that it is hidden ("Hidden by …" in its Deliver to cell). */
+export const lineShipToReadSchema = z.union([lineShipToSchema, hiddenAddressSchema])
+export type LineShipToRead = z.infer<typeof lineShipToReadSchema>
 const gridLineShape = {
   key: z.string().nullable().optional().catch(undefined),
-  /** The line's own delivery address (a copy); null: as the order; absent: not sent to this reader. */
-  shipTo: lineShipToSchema.nullable().optional().catch(undefined),
+  /** The line's own delivery address (a copy), or the marker that it is hidden; null: as the order; absent: not sent to this reader. */
+  shipTo: lineShipToReadSchema.nullable().optional().catch(undefined),
   /** The address-book entry it was copied from; null: typed for this line only, or none. */
   shipToAddressId: z.string().nullable().optional().catch(undefined),
 }

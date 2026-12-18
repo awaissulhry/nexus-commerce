@@ -91,7 +91,9 @@ function CellBody<R>({ row, column, context, editable }: { readonly row: GridRow
   if (!typed && editable && context.firstChoice === column.colId && column.text(row.line) === '') {
     return <span className="fw-lg-cell is-placeholder">{context.placeholder}</span>
   }
-  if (column.renderer && row.line !== null && !typed && !change) return <>{column.renderer({ row, column })}</>
+  // The host's own cell; undefined from it: this line's words as any cell (N22: the Deliver-to cell draws only a hidden address itself).
+  const drawn = column.renderer && row.line !== null && !typed && !change ? column.renderer({ row, column }) : undefined
+  if (drawn !== undefined) return <>{drawn}</>
   const number = typedNumberOf(typed)
   const text = typed ? (number !== null && column.typedNumber ? column.typedNumber(number) : typedText(typed)) : column.text(row.line)
   const sub = typed || row.line === null ? null : (column.sub?.(row.line) ?? null)

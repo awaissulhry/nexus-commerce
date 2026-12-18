@@ -1,0 +1,7 @@
+/* N22 (session 6): a value hidden from this reader — a lock and the words, quiet as a value that is not there */
+.fw-lg-hidden {
+  color: var(--nds-text-2);
+}
+.fw-lg-hidden svg {
+  flex: none;
+}
