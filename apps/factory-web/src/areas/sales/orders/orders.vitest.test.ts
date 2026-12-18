@@ -1628,7 +1628,7 @@ describe('F-OP-117: the Changes tab — work-order changes of this order, the Hi
     const view = readFileSync(new URL('./record/view/OrderRecordView.tsx', import.meta.url), 'utf8')
     // N14 (owner round 2026-12-17, Session 3; pin moved): the order read's own waiting rows first — the number of the button, the window and the
     // list's chip; an older answer without them: the card's, as before.
-    expect(view).toContain('const changesCount = waitRows ? waitRows.forYou || waitRows.onOther : waitingCard ? changesBadgeOf(waitingCard) : null')
+    expect(view).toContain('const changesCount = orderNumberOf(waitRows, waitingCard)') // N14: the order page's ONE number (record/overview/model.ts)
     expect(view).toContain('tabCountOf(tab, order, { changes: changesCount /* F-OP-117 */, viewInvoices: model.can.viewInvoices /* F-OP-306 */ })')
     // F-OC-101: the tab is its layout only — What changed (HistorySection) reads the work-order changes for its chip.
     const tab = readFileSync(new URL('./record/changes/view/ChangesTab.tsx', import.meta.url), 'utf8')

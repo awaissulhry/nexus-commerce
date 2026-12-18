@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import type { OrderWait } from '../../../../../lib/order-waits/schema'
+import { waitCountsOf } from '../../../../../lib/order-waits/model'
+import type { OrderWait, OrderWaits } from '../../../../../lib/order-waits/schema'
 import { waitingItemOf } from '../changes/waiting'
-import { changesBadgeOf, changesMineOf, waitingCardOf, type WaitingRow } from './model'
+import { changesBadgeOf, changesMineOf, orderNumberOf, waitingCardOf, type WaitingRow } from './model'
 
 const wait = (kind: string, id: string): OrderWait => ({ kind, label: { it: kind, en: kind }, since: '2026-12-01T10:00:00.000Z', late: false, door: { to: 'TASK', id } })
 const row = (kind: string, over: Partial<WaitingRow> = {}): WaitingRow => ({ key: `P1:${kind}:x`, kind, sub: null, ref: null, on: 'US', since: null, words: { kind: 'api', words: { it: kind, en: kind } }, door: { kind: 'none' }, place: 'REQUEST', ...over })
@@ -33,5 +35,36 @@ describe('N14 "One number everywhere": Asks & changes on the office page counts 
     const before = waitingCardOf(rows, null)
     expect([before.onUs.length, before.onCustomer.length, before.also]).toEqual([3, 2, []])
     expect(waitingCardOf([], null, { forYou: [], onOther: [] }).nothing).toBe(true)
+  })
+})
+
+describe('N14: the order page\'s ONE number — the Changes badge, the Asks & changes card and "Open" (orderNumberOf)', () => {
+  const todo = ['NOT_PRINTED', 'LOST_PAGE', 'SHIP_HOW', 'SHIPMENT'].map((kind) => row(kind, { key: `P15:${kind}:todo`, group: 'todo' }))
+  const rows = [row('BRAND_REQUEST', { sub: 'REQUEST', ref: { type: 'OrderChangeRequest', id: 'c1' }, mine: true }), ...todo]
+  const waits: OrderWaits = { forYou: [wait('CHANGE_REQUEST', 'c1')], onOther: [wait('QUESTION', 'm6')] }
+  it('on us 1, on the customer 1, still to do 4 → 1 (the header\'s "1 thing waits for you"; Still to do and Also open are no waits)', () => {
+    const card = waitingCardOf(rows, null, waits)
+    expect([card.onUs.length, card.onCustomer.length, card.todo.length + card.still.length]).toEqual([1, 1, 4])
+    expect(changesBadgeOf(card)).toBe(6) // the card's own rows: only for an older read
+    expect(orderNumberOf(waitCountsOf(waits), card)).toBe(1)
+  })
+  it('nothing for this reader: the waits on the other side; nothing waits: 0; an older read without waits: the card\'s rows', () => {
+    const theirs: OrderWaits = { forYou: [], onOther: [wait('QUESTION', 'm6'), wait('PARTNER_TASK', 't4')] }
+    expect(orderNumberOf(waitCountsOf(theirs), waitingCardOf(rows, null, theirs))).toBe(2)
+    expect(orderNumberOf(waitCountsOf({ forYou: [], onOther: [] }), waitingCardOf(rows, null, { forYou: [], onOther: [] }))).toBe(0)
+    expect(orderNumberOf(null, waitingCardOf(rows, null))).toBe(changesBadgeOf(waitingCardOf(rows, null)))
+    expect(orderNumberOf(null, null)).toBeNull()
+  })
+  it('the badge, the card and "Open" all take it, so the card = the badge = Open', () => {
+    const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
+    expect(read('../view/OrderRecordView.tsx')).toContain('const changesCount = orderNumberOf(waitRows, waitingCard)')
+    const card = read('../view/overview/RequestsCard.tsx')
+    expect(card).toContain('const number = orderNumberOf(waits, card) ?? 0')
+    expect(card).toContain('count: number,')
+    expect(card).toContain("t('requests.changesCount', { count: number })")
+    expect(card).not.toContain('changesBadgeOf')
+    const where = read('../view/overview/WhereCard.tsx')
+    expect(where).toContain("const open = waiting.status === 'ready' ? orderNumberOf(model.page?.waits.rows ? waitCountsOf(model.page.waits.rows) : null, waiting.card) : null")
+    expect(where).not.toContain('changesBadgeOf')
   })
 })

@@ -60,7 +60,8 @@ import type { SectionTone } from '../../../../../../lib/record-sections/Kit'
 import { TabLink } from '../../../../../../lib/tab-link/TabLink'
 import { useCellWords } from '../../../../../../lib/order-cells/words'
 import { recordTabs } from '../../../model'
-import { changesBadgeOf } from '../../overview/model'
+import { orderNumberOf } from '../../overview/model'
+import { waitCountsOf } from '../../../../../../lib/order-waits/model' // N14
 import { useFlowWords } from '../../flow-words'
 import { useLineLabels } from '../../../../../../lib/order-lines/line-label' // owr-a-f15b (W10): a line's name
 import { whereNowOf } from '../../overview/lines-progress' // owr-buildc-f6 (row 25): where each line is
@@ -219,7 +220,8 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
   const departments = model.flow.departments?.map((tile) => ({ ...tile, pictures: basketPicturesOf(model.flow?.baskets ?? null, tile.dept.no) })) ?? null
   const production = recordTabs(model.can).includes('production')
   const tabOf = (tab: 'production' | 'lines') => tabHref(`${model.prefix}/sales/orders/${order.id}`, tab, search)
-  const open = waiting.status === 'ready' ? changesBadgeOf(waiting.card) : null
+  // N14: "Open" is the order page's ONE number — the Changes badge's and the Asks & changes card's (orderNumberOf).
+  const open = waiting.status === 'ready' ? orderNumberOf(model.page?.waits.rows ? waitCountsOf(model.page.waits.rows) : null, waiting.card) : null
   const facts = [
     { label: f('lm.facts.pieces'), value: String(order.progress.ordered) },
     { label: f('lm.facts.promised'), value: order.promiseDate ? formatDate(order.promiseDate, { locale }) : '—' },
