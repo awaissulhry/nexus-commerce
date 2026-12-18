@@ -56,7 +56,8 @@ describe('N33 — the customer’s Returns & claims', () => {
     ['ol1|-', { orderLine: { orderId: O1 }, style: { id: S1 } }],
     ['ol2|-', { orderLine: { orderId: O9 }, style: { id: S2 } }],
   ]) as never
-  const rma = { id: 'r1', status: 'REQUESTED', outcomeWanted: null, requestedAt: new Date('2026-12-15T09:00:00.000Z') }
+  type Rma = Parameters<typeof returnBarCase>[0]
+  const rma: Rma = { id: 'r1', status: 'REQUESTED', outcomeWanted: null, requestedAt: new Date('2026-12-15T09:00:00.000Z') }
   const lines = [
     { salesOrderLineId: 'ol1', invoiceLineId: null, reasonCode: 'SIZE', outcomeWanted: 'REPLACE' },
     { salesOrderLineId: 'ol2', invoiceLineId: null, reasonCode: 'DEFECT', outcomeWanted: null },
@@ -84,7 +85,7 @@ describe('N33 — the customer’s Returns & claims', () => {
   })
 
   it('the case’s own wish stands for its rows that say none', () => {
-    const own = returnBarCase({ ...rma, outcomeWanted: 'REPAIR' }, [lines[1]!], sold, new Set([O1]))
+    const own = returnBarCase({ ...rma, outcomeWanted: 'REPAIR' } satisfies Rma, [lines[1]!], sold, new Set([O1]))
     expect(own.wish).toEqual(['REPAIR'])
   })
 
