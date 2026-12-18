@@ -14,7 +14,13 @@ import { saveBytes } from './hooks'
 import { listBandOf } from './band'
 import { NAV_KEY, NS, opens, portalCellText, portalColumnLabel, portalColumnsOf, recordHref } from './model'
 // pg-w2 (portal grid plan § 3): the address's group (the Home's doors), the search.
-import { groupOfAddress, groupQuery, nextOffsetOf, sheetChipOf } from './list-view-model'
+import { groupOfAddress, groupQuery, nextOffsetOf, sheetChipOf, termQuery } from './list-view-model'
+import { ListFilterBar, useNoRows } from '../../../list-frame/filters/ListFilterBar' // N33
+import { listFilter } from '../../../list-frame/filters/model' // N33
+import { PORTAL_ORDERS_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal' // N33
+import { CUSTOMER_ORDER_STATUSES, CUSTOMER_STATUS_WORDS, type CustomerOrderStatus } from '@nexus/factory-domain/sales/portal-orders/status' // N33
+import { REQUEST_STATE_WORDS, type PortalRequestState } from '@nexus/factory-domain/sales/portal-requests/state' // N33
+import { DRAFT_ROW_WORDS } from '@nexus/factory-domain/sales/portal-orders/sheet-rows' // N33
 import type { CustomerGroup } from '../../../lib/order-groups/groups'
 import { useOffline } from './hooks'
 // owr-s2-15 (look round 2, C-P2): the List as the design — the Sheet's card and rows, the plain table (no groups band, no own search).
@@ -116,6 +122,8 @@ function ListContainer() {
   const offline = useOffline()
   const group: CustomerGroup | null = groupOfAddress(search?.get('chip'))
   const q = search?.get('q') ?? ''
+  // N33: the filter bar's term (the server keeps the orders, the Sent orders, the drafts and the requests by it).
+  const f = search?.get('f') ?? ''
   // B-TH-223: the requests are read whole (every state) and narrowed here; a reader without the orders' right reads none.
   const seesRequests = frame.me.permissions.includes('portal.salesOrders.view')
   const [requests, setRequests] = useState<{ state: 'loading' | 'error' | 'ready' | 'none'; rows: RequestRow[]; complete: boolean }>({ state: seesRequests ? 'loading' : 'none', rows: [], complete: true })
@@ -151,7 +159,7 @@ function ListContainer() {
       // The sheet's read: the group's rows with their portal columns, and the band's numbers (the server's, before the search). Closed
       // requests hold no order: the read then brings the band's numbers only.
       // owb-po7: the drafts come with the sheet (the drafts bar holds them) for a reader who keeps drafts.
-      const next = await fetchSheet(api, { chip: chipNow, q, ...(ordersNow ? {} : { limit: 1 }), ...(frame.me.permissions.includes('portal.orderDrafts.edit') ? { drafts: true } : {}) }, control.signal)
+      const next = await fetchSheet(api, { chip: chipNow, q, f, ...(ordersNow ? {} : { limit: 1 }), ...(frame.me.permissions.includes('portal.orderDrafts.edit') ? { drafts: true } : {}) }, control.signal)
       if (control.signal.aborted) return
       setRead(next)
       setRows(ordersNow ? next.items : [])
@@ -160,17 +168,17 @@ function ListContainer() {
       if (control.signal.aborted) return
       setState(isApiError(error) && error.kind === 'forbidden' ? 'forbidden' : 'error')
     }
-  }, [api, q, chipNow, ordersNow])
+  }, [api, q, f, chipNow, ordersNow])
 
   const loadRequests = useCallback(async () => {
     if (!seesRequests) return
     try {
-      const next = await fetchRequests(api, { state: 'ALL', limit: 200 })
+      const next = await fetchRequests(api, { state: 'ALL', limit: 200, f })
       setRequests({ state: 'ready', rows: next.rows, complete: next.complete })
     } catch {
       setRequests((current) => ({ ...current, state: 'error' }))
     }
-  }, [api, seesRequests])
+  }, [api, seesRequests, f])
   useEffect(() => {
     void loadRequests()
   }, [loadRequests])
@@ -192,14 +200,14 @@ function ListContainer() {
 
   // N9 (owner round 2026-12-17, Session 3 PR 2; contract § 9.4): somebody chose another picture of an order — its row's pictures read again in place.
   const rereadPictures = useCallback(() => {
-    fetchSheet(api, { chip: chipNow, q, ...(frame.me.permissions.includes('portal.orderDrafts.edit') ? { drafts: true } : {}) })
+    fetchSheet(api, { chip: chipNow, q, f, ...(frame.me.permissions.includes('portal.orderDrafts.edit') ? { drafts: true } : {}) })
       .then((next) => {
         const fresh = new Map(next.items.map((row) => [row.id, row]))
         setRows((current) => current.map((row) => (fresh.has(row.id) ? { ...row, pictures: fresh.get(row.id)!.pictures } : row)))
       })
       .catch(() => undefined)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, q, chipNow])
+  }, [api, q, f, chipNow])
   usePortalLive({
     onChange: (change) => {
       if (pictureSetSeen('portal', change)) rereadPictures()
@@ -215,7 +223,7 @@ function ListContainer() {
     if (!read || loadingMore || !ordersNow) return
     setLoadingMore(true)
     try {
-      const next = await fetchSheet(api, { chip: chipNow, q, offset: nextOffsetOf(rows) }) // B-TH-246: the server's own offset (no drafts)
+      const next = await fetchSheet(api, { chip: chipNow, q, f, offset: nextOffsetOf(rows) }) // B-TH-246: the server's own offset (no drafts)
       setRows((current) => [...current, ...next.items.filter((row) => !current.some((old) => old.id === row.id))])
     } catch {
       setState('error')
@@ -224,7 +232,7 @@ function ListContainer() {
     }
   }
 
-  const go = (nextGroup: CustomerGroup | null, nextQ: string) => router.replace(`${pathname}${groupQuery(nextGroup, nextQ)}`, { scroll: false })
+  const go = (nextGroup: CustomerGroup | null, nextQ: string) => router.replace(`${pathname}${groupQuery(nextGroup, nextQ, f)}`, { scroll: false })
 
   // B-W2b-194: New order (a person who may order, not in a preview). owr-portal-fa (H2; prototype portal.js:167 portalApp — every portal
   // person has "+ New order" on Orders): and who keeps drafts (the brand's Designer starts one), as Home offers it (CustomerHome `buyer ||
@@ -238,7 +246,7 @@ function ListContainer() {
     setDownloading(true)
     setDownloadFailed(false)
     try {
-      const file = await downloadSheet(api, { chip: sheetChipOf(group), q, format: 'XLSX', locale: locale === 'it' ? 'it' : 'en' })
+      const file = await downloadSheet(api, { chip: sheetChipOf(group), q, f, format: 'XLSX', locale: locale === 'it' ? 'it' : 'en' })
       saveBytes(file.fileName ?? sheetFileName(t('list.fileName'), 'XLSX'), file.bytes, file.contentType)
     } catch {
       setDownloadFailed(true)
@@ -247,6 +255,22 @@ function ListContainer() {
     }
   }
   // ── end B-TH-246 ──
+  // N33 (the Owner, 2026-12-17: "a collapsible filter bar" over every grid): ONE bar over the Sheet and the List, its choices this party's
+  // own; the server keeps the rows by it (the count, the tabs, "Show more", the band and the file stand under it).
+  const said = locale === 'it' ? 'it' : 'en'
+  const bar = listFilter(PORTAL_ORDERS_FILTERS, {
+    drawn: true,
+    term: f,
+    onTerm: (next) => router.replace(`${pathname}${termQuery(search?.toString() ?? '', next)}`, { scroll: false }),
+    words: {
+      kind: (kind) => (kind === 'DRAFT' ? DRAFT_ROW_WORDS[said] : t(kind === 'ORDER' ? 'kind.order' : kind === 'REQUEST' ? 'kind.orderRequest' : 'kind.request')),
+      status: (status) => ((CUSTOMER_ORDER_STATUSES as readonly string[]).includes(status) ? CUSTOMER_STATUS_WORDS[status as CustomerOrderStatus][said] : t('bar.requestState', { state: REQUEST_STATE_WORDS[status as PortalRequestState]?.[said] ?? status })),
+      waits: (side) => t(`bar.waits.${side}`),
+    },
+    labels: { needsYou: t('bar.needsYou') },
+  })
+  // The rows the server answered under the term (the orders and the requests); unknown while either is read.
+  const noRows = useNoRows(bar, read && state !== 'loading' && requests.state !== 'loading' ? rows.length + (requests.state === 'ready' ? requests.rows.length : 0) : undefined)
   // owr-s2-15 (look round 2, S2-3; prototype portalApp: "Orders" + "+ New order", no ⋯): the band holds no "Download (Excel)" — the file
   // is the toolbar's Export (the Sheet) and the bulk band's Export (both views).
   usePortalBand(state === 'forbidden' ? { title: t('list.title') } : listBandOf({ words, asOf: read?.asOf ?? null, newOrder }))
@@ -784,11 +808,13 @@ function ListContainer() {
   const sheet = (
     <div className="fw-pos-top">
       {above}
+      <ListFilterBar filter={bar} />
       <SheetPicturesProvider value={{ read: sheetPictures, sourceOf: (record) => (record.kind === 'REQUEST' ? 'customerRequest' : 'customerOrder') }}>
         <OrdersSheet
           kind="portal"
           orders={sheetOrders}
           columns={sheetColumns}
+          empty={noRows.instead ?? undefined}
           filters={sheetTabs}
           onCommit={commitSheet}
           onOpen={openTarget}
@@ -865,9 +891,11 @@ function ListContainer() {
   const list = (
     <div className="fw-pos-top">
       {above}
+      <ListFilterBar filter={bar} />
       <SheetPicturesProvider value={{ read: sheetPictures, sourceOf: (record) => (record.kind === 'REQUEST' ? 'customerRequest' : 'customerOrder') }}>
         <PortalListView
           orders={sheetOrders}
+          empty={noRows.instead ?? undefined}
           factsOf={(key) => {
             const row = rows.find((entry) => entry.id === key)
             return { lastNews: row?.lastNews ?? null, late: row ? waitChipsOf(row.waits).some((chip) => chip.kind === 'LATE') : false }

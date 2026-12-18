@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
-import { PORTAL_PRODUCTION_FILTERS, PORTAL_RETURNS_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal'
+import { PORTAL_ORDERS_FILTERS, PORTAL_PRODUCTION_FILTERS, PORTAL_RETURNS_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal'
 import { LIST_KEY } from '@nexus/factory-domain/views/state'
 import { problemValueOf, productionAsks, productionKeeps, type ProductionBarRow } from '../../modules/production/brand-portal/bar'
 import { barKeeps, complaintBarCase, portalReturnsAsks, returnBarCase, returnChoiceFacts } from '../../modules/sales/portal-returns/bar'
+import { keptByBar, orderKeeps, portalOrdersAsks, sheetBarRow, type OrderBarRow } from '../../modules/sales/portal-orders/bar'
+import { listContract as ordersListContract, sheetDownloadContract } from '../../modules/sales/portal-orders/contract'
+import { listContract as requestsListContract } from '../../modules/sales/portal-requests/contract'
+import { inquiryBarRow } from '../../modules/sales/portal-requests/views'
 import { portalChoicesContract } from './contract'
 import { listedChoices, portalFilterSources } from './portal'
 import { askOnlyClient, everyAsk } from './testing/ask-only'
@@ -18,12 +22,12 @@ const ID = '0190f0e2-6666-7000-8000-000000000001'
 // The orders and products of the rows (an id in a term is a real id).
 const [O1, O9, S1, S2, S3] = ['a1', 'a9', 'b1', 'b2', 'b3'].map((end) => `0190f0e2-6666-7000-8000-0000000000${end}`) as [string, string, string, string, string]
 const today = '2026-12-15' as never
-const partner = { audience: 'partner', tenantId: ID, actorId: ID, partyId: ID, grants: [{ permissions: ['portal.returns.view', 'portal.production.view'], companies: [ID], sites: 'all', parties: [ID] }] } as unknown as Actor
+const partner = { audience: 'partner', tenantId: ID, actorId: ID, partyId: ID, grants: [{ permissions: ['portal.returns.view', 'portal.production.view', 'portal.salesOrders.view'], companies: [ID], sites: 'all', parties: [ID] }] } as unknown as Actor
 
 describe('N33 — the portal bars', () => {
   it('one source per list, a known list key, a right of its own, and no field the customer does not read on its row', () => {
     const sources = portalFilterSources()
-    expect(sources.map((source) => source.spec.list).sort()).toEqual(['portal.production', 'portal.returns'])
+    expect(sources.map((source) => source.spec.list).sort()).toEqual(['portal.orders', 'portal.production', 'portal.returns'])
     for (const { spec, permission } of sources) {
       expect(LIST_KEY.test(spec.list), spec.list).toBe(true)
       expect(permission, spec.list).toMatch(/^portal\./)
@@ -43,6 +47,7 @@ describe('N33 — the portal bars', () => {
   for (const [spec, asks] of [
     [PORTAL_RETURNS_FILTERS, portalReturnsAsks],
     [PORTAL_PRODUCTION_FILTERS, productionAsks],
+    [PORTAL_ORDERS_FILTERS, portalOrdersAsks],
   ] as const) {
     it(`${spec.list} reads every field and refuses an unknown one in words`, () => {
       for (const term of everyAsk(spec)) expect(asks(partner, term).size, term).toBeGreaterThan(0)
@@ -126,6 +131,61 @@ describe('N33 — My production', () => {
 
   it('a problem answered in another order of its batch reads as answered', () => {
     expect([problemValueOf(undefined), problemValueOf(null), problemValueOf('WAITING_ON_US'), problemValueOf('ANSWERED'), problemValueOf('ANSWERED_IN')]).toEqual(['NONE', 'NONE', 'WAITING_ON_US', 'ANSWERED', 'ANSWERED'])
+  })
+})
+
+describe('N33 — the customer’s Orders & requests', () => {
+  const order = (id: string, values: Partial<Parameters<typeof sheetBarRow>[0]> = {}, styles: readonly string[] = [S1]) =>
+    sheetBarRow({ kind: 'ORDER', id, status: 'IN_PRODUCTION', needsYou: false, promiseDate: '2026-12-20' as never, requestedDate: '2026-12-22' as never, orderedOn: '2026-12-01' as never, ...values }, styles)
+  const inquiry = (id: string, state: 'SENT' | 'QUOTE_SENT', needsYou: boolean, styles: readonly (string | null)[]) =>
+    inquiryBarRow({ id, wantedDate: null, receivedAt: new Date('2026-12-15T09:00:00.000Z') }, state, needsYou, styles.map((styleId) => ({ inquiryId: id, styleId })) as never)
+  const rows: OrderBarRow[] = [
+    order('a'),
+    order('b', { status: 'SHIPPED', promiseDate: '2026-12-10' as never, needsYou: true }, [S2]),
+    order('c', { status: 'CONFIRMED', promiseDate: '2026-12-10' as never }),
+    order('s', { kind: 'REQUEST', status: 'REQUESTED', promiseDate: null, requestedDate: null }),
+    order('d', { kind: 'DRAFT', status: null, promiseDate: null, requestedDate: null, orderedOn: null }, []),
+    inquiry('i', 'QUOTE_SENT', true, [S3, null, S3]),
+  ]
+  const keeps = (term: string) => rows.filter(orderKeeps(portalOrdersAsks(partner, term), today, null)).map((entry) => entry.id)
+
+  it('a row reads its kind, its status or state, its promise (open while pieces are to ship) and its products', () => {
+    expect(rows[1]).toMatchObject({ kind: 'ORDER', status: 'SHIPPED', promised: { day: '2026-12-10', open: false }, product: [S2] })
+    expect(rows[2]).toMatchObject({ promised: { day: '2026-12-10', open: true } })
+    expect(rows[4]).toMatchObject({ kind: 'DRAFT', status: null, promised: { day: null, open: false } })
+    expect(rows[5]).toEqual({ id: 'i', kind: 'INQUIRY', status: 'QUOTE_SENT', needsYou: true, promised: { day: null, open: false }, wanted: null, ordered: '2026-12-15', product: [S3] })
+  })
+
+  it('keeps what every ask keeps', () => {
+    expect(keeps('')).toEqual(['a', 'b', 'c', 's', 'd', 'i'])
+    expect(keeps('kind:DRAFT,INQUIRY')).toEqual(['d', 'i'])
+    expect(keeps('status:SHIPPED,QUOTE_SENT')).toEqual(['b', 'i'])
+    expect(keeps('needsYou:yes')).toEqual(['b', 'i'])
+    // A past promise is late only while pieces are still to ship (b is shipped).
+    expect(keeps('promised:late')).toEqual(['c'])
+    expect(keeps('wanted:none')).toEqual(['s', 'd', 'i'])
+    expect(keeps('ordered:today')).toEqual(['i'])
+    expect(keeps(`product:${S3}`)).toEqual(['i'])
+  })
+
+  it('the windows and the news are read only when the term asks them, and only for the rows the other asks kept', async () => {
+    const refusing = { session: { partyId: ID }, inTenant: () => Promise.reject(new Error('read')) } as never
+    await expect(keptByBar(refusing, portalOrdersAsks(partner, ''), today, rows, (row) => row)).resolves.toHaveLength(6)
+    await expect(keptByBar(refusing, portalOrdersAsks(partner, 'kind:ORDER'), today, rows, (row) => row)).resolves.toHaveLength(3)
+    await expect(keptByBar(refusing, portalOrdersAsks(partner, 'kind:ORDER;status:DELIVERED;waits:you'), today, rows, (row) => row)).resolves.toEqual([])
+    await expect(keptByBar(refusing, portalOrdersAsks(partner, 'unread:yes'), today, rows, (row) => row)).rejects.toThrow('read')
+    // A request written to us has no window and no news: it is never asked about, and never kept by them.
+    let asked = false
+    const none = { session: { partyId: ID }, inTenant: () => ((asked = true), Promise.resolve()) } as never
+    await expect(keptByBar(none, portalOrdersAsks(partner, 'waits:you'), today, [rows[5]!], (row) => row)).resolves.toEqual([])
+    expect(asked).toBe(false)
+  })
+
+  it('the sheet, its file and the requests beside it take the term; and refuse a term too long', () => {
+    for (const contract of [ordersListContract, sheetDownloadContract, requestsListContract]) {
+      expect(contract.querystring.safeParse({ f: 'kind:ORDER;promised:late' }).success).toBe(true)
+      expect(contract.querystring.safeParse({ f: 'x'.repeat(5000) }).success).toBe(false)
+    }
   })
 })
 

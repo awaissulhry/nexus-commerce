@@ -31,6 +31,15 @@ export interface ListWords {
 
 // ── the groups and the address ──────────────────────────────────────────────────────────────────────────────────────────
 
+/** N33: the address with another filter bar term ('' : none); the rest of it (the group, the search, the view) stays. */
+export function termQuery(address: string, f: string): string {
+  const params = new URLSearchParams(address)
+  if (f) params.set('f', f)
+  else params.delete('f')
+  const text = params.toString()
+  return text ? `?${text}` : ''
+}
+
 /**
  * "Show more": the next page's offset is the server's own. The server pages the orders and Sent orders (`count` counts only them); the
  * drafts come beside its FIRST page and are never counted, so the rows held minus the drafts. The length of every row held skipped as
@@ -41,11 +50,12 @@ export const nextOffsetOf = (rows: readonly Pick<OrderRow, 'kind'>[]): number =>
 /** The group the address names (`?chip=<GROUP>`); anything else (an older address's chip) is everything open. */
 export const groupOfAddress = (value: string | null | undefined): CustomerGroup | null => (isCustomerGroup(value) ? value : null)
 
-/** The list's address: the group shown (none: everything open, the default) and the search. */
-export function groupQuery(group: CustomerGroup | null, q: string): string {
+/** The list's address: the group shown (none: everything open, the default), the search and (N33) the filter bar's term. */
+export function groupQuery(group: CustomerGroup | null, q: string, f = ''): string {
   const params = new URLSearchParams()
   if (group) params.set('chip', group)
   if (q.trim()) params.set('q', q.trim())
+  if (f) params.set('f', f)
   const text = params.toString()
   return text ? `?${text}` : ''
 }

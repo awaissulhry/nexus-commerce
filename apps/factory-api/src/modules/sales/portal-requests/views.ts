@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { customerNumberOf, customerRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import type { RequestListQuery } from '@nexus/factory-domain/sales/portal-requests/contracts'
@@ -12,6 +12,7 @@ import { piecesOfSizes, sizesOf, type InquiryStatus } from '@nexus/factory-domai
 import { priceText } from '@nexus/factory-domain/sales/quotes/quotes'
 import { orderPrivacy } from '../../brand-privacy/portal' // N22 (session 6)
 import { portalReader, type PortalReader } from '../portal-orders/access'
+import { keptByBar, portalOrdersAsks, type OrderBarRow } from '../portal-orders/bar' // N33
 // ---- B-TH-095: whether the customer may still withdraw it (before the office decided), and its version for the withdrawal.
 import { can } from '@nexus/factory-domain/core/permissions'
 import { PORTAL_ORDER_REQUESTS_MANAGE } from '@nexus/factory-domain/sales/portal-ordering/permissions'
@@ -141,9 +142,33 @@ function rowOf(row: InquiryRow, lines: readonly LineRow[], made: Made | undefine
   }
 }
 
+/** N33: a request as the Orders page's filter bar reads it (portal-orders/bar.ts): no promise, no window, no news of its own. */
+export const inquiryBarRow = (row: Pick<InquiryRow, 'id' | 'wantedDate' | 'receivedAt'>, state: PortalRequestState, needsYou: boolean, lines: readonly LineRow[]): OrderBarRow => ({
+  id: row.id,
+  kind: 'INQUIRY',
+  status: state,
+  needsYou,
+  promised: { day: null, open: false },
+  wanted: dayOrNull(row.wantedDate),
+  ordered: businessDate(row.receivedAt),
+  product: [...new Set(lines.filter((line) => line.inquiryId === row.id).flatMap((line) => (line.styleId ? [line.styleId] : [])))],
+})
+
+/** The party's requests' lines (the partner's own read). */
+const linesOf = (client: FactoryClient, rows: readonly InquiryRow[]) =>
+  rows.length === 0 ? Promise.resolve([]) : client.inquiryLine.findMany({ where: { inquiryId: { in: rows.map((row) => row.id) } }, select: PARTNER_LINE, orderBy: [{ inquiryId: 'asc' }, { seq: 'asc' }] })
+
+/** N33: the styles the party's own requests name (the Orders page's product choices; the partner's own read). */
+export async function inquiryStyleIds(request: FastifyRequest, companyId: string): Promise<string[]> {
+  const lines = await request.withClient(async (client) => linesOf(client, (await partnerInquiries(client, companyId)).slice(0, REQUESTS_MAX)))
+  return [...new Set(lines.flatMap((line) => (line.styleId ? [line.styleId] : [])))]
+}
+
 /** GET /portal/inquiries: the party's requests (open by default), with the tiles' counts. */
-export async function listRequests(app: FastifyInstance, request: FastifyRequest, query: RequestListQuery, _now: Date) {
+export async function listRequests(app: FastifyInstance, request: FastifyRequest, query: RequestListQuery & { readonly f?: string | undefined }, now: Date) {
   const reader = portalReader(app, request)
+  // N33: the Orders page's term (portal.orders) first: a field it does not know is a 400 before any read.
+  const asks = portalOrdersAsks(reader.actor, query.f)
   const companyId = reader.session.company.id
   const { rows, lines } = await request.withClient(async (client) => {
     const rows = await partnerInquiries(client, companyId)
@@ -152,7 +177,12 @@ export async function listRequests(app: FastifyInstance, request: FastifyRequest
   })
   const all = rows.slice(0, REQUESTS_MAX)
   const made = await madeOf(reader, all)
-  const viewed = all.map((row) => rowOf(row, lines, made.get(row.id)))
+  // N33: the requests the term keeps; the state, the counts and `complete` stand under it.
+  const kept = await keptByBar(reader, asks, businessDate(now), all, (row) => {
+    const state = stateOfRow(row, made.get(row.id))
+    return inquiryBarRow(row, state.code, state.needsYou, lines)
+  })
+  const viewed = kept.map((row) => rowOf(row, lines, made.get(row.id)))
   const chosen = viewed.filter((row) => query.state === 'ALL' || (query.state === 'OPEN') === row.state.open)
   return {
     rows: chosen.slice(0, query.limit),
@@ -167,11 +197,18 @@ export async function listRequests(app: FastifyInstance, request: FastifyRequest
  * the same partner read as GET /portal/inquiries (the party's row-level security), then what each became, keyed by the ids that
  * read found (madeOf, the party checked again). Never a tenant read "by party": another customer's request is never counted.
  */
-export async function requestStatesOf(app: FastifyInstance, request: FastifyRequest): Promise<PortalRequestState[]> {
+export async function requestStatesOf(app: FastifyInstance, request: FastifyRequest, bar: { readonly f?: string | undefined; readonly today: BusinessDate }): Promise<PortalRequestState[]> {
   const reader = portalReader(app, request)
-  const rows = (await request.withClient((client) => partnerInquiries(client, reader.session.company.id))).slice(0, REQUESTS_MAX)
+  // N33: under the Orders page's term too (the band counts what the sheet shows); its lines only when the term asks a product.
+  const asks = portalOrdersAsks(reader.actor, bar.f)
+  const { rows, lines } = await request.withClient(async (client) => {
+    const rows = (await partnerInquiries(client, reader.session.company.id)).slice(0, REQUESTS_MAX)
+    return { rows, lines: asks.has('product') ? await linesOf(client, rows) : [] }
+  })
   const made = await madeOf(reader, rows)
-  return rows.map((row) => stateOfRow(row, made.get(row.id)).code)
+  const states = rows.map((row) => ({ row, state: stateOfRow(row, made.get(row.id)) }))
+  const kept = await keptByBar(reader, asks, bar.today, states, (entry) => inquiryBarRow(entry.row, entry.state.code, entry.state.needsYou, lines))
+  return kept.map((entry) => entry.state.code)
 }
 // ---- end pg-s1 S1.2
 

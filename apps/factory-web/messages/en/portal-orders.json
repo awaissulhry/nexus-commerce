@@ -1196,5 +1196,16 @@
       "APPROVED": "Thank you. The designer is told.",
       "REFUSED": "The designer has your change ask."
     }
+  },
+  "bar": {
+    "kind": {
+      "DRAFT": "Draft"
+    },
+    "requestState": "Request: {state}",
+    "waits": {
+      "you": "You",
+      "other": "Us"
+    },
+    "needsYou": "Needs your answer"
   }
 }

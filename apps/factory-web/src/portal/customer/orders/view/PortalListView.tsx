@@ -52,6 +52,8 @@ export interface PortalListViewProps {
   readonly lateWord: string
   readonly loading: boolean
   readonly onOpen: (target: string) => void
+  /** N33: what an empty list says in place of its own words ("No rows with these filters", with Clear). */
+  readonly empty?: ReactNode
 }
 
 interface ListItem {
@@ -151,7 +153,7 @@ function List(props: PortalListViewProps) {
         <div className="fw-osh-phonecard">
           {/* prototype q-portal.css:42 `.app.portal .tabrow .viewsw{display:none}` under 720 px: the tabs only */}
           <SheetFilterTabs filters={props.filters} />
-          <SheetCards orders={props.orders} kind="portal" t={t} locale={locale} onOpen={onOpen} department={department} loading={props.loading} />
+          <SheetCards orders={props.orders} kind="portal" t={t} locale={locale} onOpen={onOpen} department={department} loading={props.loading} empty={props.loading ? undefined : props.empty} />
         </div>
       ) : (
         <GridSheet
@@ -178,7 +180,7 @@ function List(props: PortalListViewProps) {
             context={context}
             loading={props.loading && rows.length === 0}
             reloading={props.loading && rows.length > 0}
-            emptyState={<EmptyState icon={<ShoppingBag size={24} aria-hidden />} title={t('part.empty')} />}
+            emptyState={props.empty ?? <EmptyState icon={<ShoppingBag size={24} aria-hidden />} title={t('part.empty')} />}
             onGridReady={onGridReady}
             onSelectionChanged={onSelectionChanged}
             onRowClicked={onRowClicked}
