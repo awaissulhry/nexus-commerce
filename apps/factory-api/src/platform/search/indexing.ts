@@ -159,6 +159,9 @@ export const WALL_REREAD = Object.freeze({
 /** Session 7, 2026-12: the certificates that name their model are marked too (indexers/certificate.ts). */
 export const CERTIFICATE_REREAD = Object.freeze({ key: 'search-wall-certificates', recordTypes: Object.freeze(['Certificate']) })
 
+/** PR-1c (next round 2026-12-18): a message of a thread read through another record's customer carries that customer (indexers/message.ts). */
+export const THREAD_WALL_REREAD = Object.freeze({ key: 'search-wall-threads-pr-1c', recordTypes: Object.freeze(['Message']) })
+
 async function rereadForTheWall(database: FactoryDatabase, indexers: readonly SearchIndexer[], tenantId: string, requestId: string, reread: { readonly key: string; readonly recordTypes: readonly string[] }): Promise<boolean> {
   const done = await asSystem(database, tenantId, requestId, (client) =>
     client.auditLog.findFirst({ where: { recordType: 'Tenant', recordId: tenantId, action: 'search.rebuild', idempotencyKey: { startsWith: `${reread.key}-` } }, select: { id: true } }),
@@ -185,7 +188,7 @@ export async function indexNewTenants(options: { readonly database: FactoryDatab
       // Built once: a tenant whose index was ever rebuilt (its `search.rebuild` audit rows) is kept current by the events.
       const built = await asSystem(options.database, tenantId, requestId, (client) => client.auditLog.findFirst({ where: { recordType: 'Tenant', recordId: tenantId, action: 'search.rebuild' }, select: { id: true } }))
       if (built) {
-        for (const reread of [WALL_REREAD, CERTIFICATE_REREAD]) if (await rereadForTheWall(options.database, options.indexers, tenantId, requestId, reread)) rereads++ // B-PR-08a part 2
+        for (const reread of [WALL_REREAD, CERTIFICATE_REREAD, THREAD_WALL_REREAD]) if (await rereadForTheWall(options.database, options.indexers, tenantId, requestId, reread)) rereads++ // B-PR-08a part 2
         continue
       }
       const outcome = await rebuildIndex(callerFor(options.database, systemContext(tenantId, requestId)), options.indexers, { recordTypes: null, key: requestId })

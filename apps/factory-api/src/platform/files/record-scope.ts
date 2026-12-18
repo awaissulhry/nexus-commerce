@@ -145,8 +145,10 @@ export const partyColumnOf = (recordType: string): string => (Object.hasOwn(PART
  */
 export const EVERY_PARTY_RECORDS: readonly string[] = Object.freeze(['SdiInboxItem'])
 
-export async function fileRecordScope(client: Reader, tenantId: string, record: { readonly recordType: string; readonly recordId: string }, /* PR-1 */ hops = 0): Promise<FileRecordScope> {
-  const own = await resolveRecord(client, record.recordType, record.recordId)
+// PR-1c: `through` false reads each record's OWN scope, without the customer a shareable record's thread is read through (records.ts
+// throughPartyId) — platform/audit/history-scope.ts works that customer out from this very scope.
+export async function fileRecordScope(client: Reader, tenantId: string, record: { readonly recordType: string; readonly recordId: string }, /* PR-1 */ hops = 0, /* PR-1c */ through = true): Promise<FileRecordScope> {
+  const own = await resolveRecord(client, record.recordType, record.recordId, through)
   if (own) return { kind: 'record', recordType: record.recordType, scope: own }
   if (!isUuid(record.recordId)) return { kind: 'none' }
   if (EVERY_PARTY_RECORDS.includes(record.recordType)) return { kind: 'unknown' } // gh-c WS-PY-1
@@ -156,13 +158,13 @@ export async function fileRecordScope(client: Reader, tenantId: string, record: 
     const child = await productionParentOf(client, record.recordId)
     if (!child.found) return { kind: 'unknown' }
     if (child.parent === null) return { kind: 'none' }
-    const scope = await resolveRecord(client, child.parent.type, child.parent.id)
+    const scope = await resolveRecord(client, child.parent.type, child.parent.id, through)
     return scope ? { kind: 'record', recordType: child.parent.type, scope } : { kind: 'unknown' }
   }
   const parentOf = Object.hasOwn(PARENT_RECORDS, record.recordType) ? PARENT_RECORDS[record.recordType]! : null
   if (parentOf) {
     const parent = await parentOf(client, record.recordId)
-    const scope = parent ? await resolveRecord(client, parent.type, parent.id) : null
+    const scope = parent ? await resolveRecord(client, parent.type, parent.id, through) : null
     if (!scope || !parent) return { kind: 'unknown' }
     const taken = Object.hasOwn(TAKEN_BY_ORDER, record.recordType) && (await TAKEN_BY_ORDER[record.recordType]!(client, record.recordId)) // session 6 (N22)
     return { kind: 'record', recordType: taken ? 'SalesOrder' : parent.type, scope }
@@ -172,7 +174,7 @@ export async function fileRecordScope(client: Reader, tenantId: string, record: 
   if (recordParentOf) {
     const child = hops < MAX_RECORD_HOPS ? await recordParentOf(client, record.recordId) : { found: false, parent: null }
     if (!child.found) return { kind: 'unknown' }
-    return child.parent ? fileRecordScope(client, tenantId, { recordType: child.parent.type, recordId: child.parent.id }, hops + 1) : { kind: 'none' }
+    return child.parent ? fileRecordScope(client, tenantId, { recordType: child.parent.type, recordId: child.parent.id }, hops + 1, through) : { kind: 'none' }
   }
   if (WORK_ORDER_RECORDS.includes(record.recordType)) {
     const named = (await customersOf(client, [{ type: record.recordType, id: record.recordId }])).get(`${record.recordType}:${record.recordId}`)

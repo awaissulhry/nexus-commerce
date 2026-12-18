@@ -396,5 +396,27 @@ describe('B-PR-10 the wall asks whose records a CAPA answers, with the CAPA perm
     expect(await choices('capaP2', 'customer')).not.toContain(seeded.customerId)
     expect((await call('viewer', 'GET', `/quality/capa?${f('colour:NERO')}`)).status).toBe(400)
   })
+
+  // ── PR-1c (next round 2026-12-18, the thread wall; P2 hard review claim 1 a) ───────────────────────────────────────────────
+  it("PR-1c: the thread of a CAPA of no customer answering P1's NCR is read as its page: P1 and the factory, never P2", async () => {
+    const reads: Permission[] = ['quality.capa.view', 'threads.read', 'files.read']
+    SESSIONS.wallP1 = () => ({ audience: 'office', tenantId: T, actorId: fixedActor, grants: [{ permissions: reads, companies: 'all', sites: 'all', parties: [idIn('party:P1')] }] })
+    SESSIONS.wallP2 = () => ({ audience: 'office', tenantId: T, actorId: fixedActor, grants: [{ permissions: reads, companies: 'all', sites: 'all', parties: [idIn('party:P2')] }] })
+    await ok('quality', 'POST', `/threads/Capa/${ofP1}/notes`, { body: 'MADE-UP-PR1C-CAPA: the collar of the brand jacket.' }, 201)
+    for (const url of [`/threads/Capa/${ofP1}`, `/threads/Capa/${ofP1}/timeline?kinds=message`]) {
+      const refused = await call('wallP2', 'GET', url)
+      expect(refused.status, url).toBe(404)
+      expect(JSON.stringify(refused.body)).not.toContain('MADE-UP-PR1C-CAPA')
+      for (const session of ['wallP1', 'quality']) {
+        const read = await call(session, 'GET', url)
+        expect(read.status, `${session} ${url}`).toBe(200)
+        expect(JSON.stringify(read.body)).toContain('MADE-UP-PR1C-CAPA')
+      }
+    }
+    expect((await ok('wallP2', 'GET', `/files?recordType=Capa&recordId=${ofP1}`)).files).toEqual([])
+    // A CAPA answering NCRs of no customer stays every CAPA reader's, its thread too.
+    expect((await call('wallP2', 'GET', `/threads/Capa/${capaId}`)).status).toBe(200)
+  })
+  // ── end PR-1c ──
 })
 // ── end fix-pr-2 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
