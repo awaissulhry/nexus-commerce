@@ -4,6 +4,7 @@ import { PARTNER_ROLE_TEMPLATES } from '../../auth/roles/templates'
 import { TECH_PACK_LAYOUTS } from '../../product/techpack/rules'
 import { PORTAL_SAMPLES_PERMISSIONS, PORTAL_SAMPLES_VIEW } from './permissions'
 import {
+  brandNamesStyle,
   brandRoundStatus,
   brandTechPacks,
   inDevelopment,
@@ -139,5 +140,15 @@ describe('the tech pack the brand may open', () => {
       [1, 'NEWER_REVISION'],
     ])
     expect(techPackToOffer(packs, 'en')?.revision).toBe(2)
+  })
+})
+
+describe('the styles a brand reads by name', () => {
+  const party = '0190f0e2-7777-7000-8000-000000000001'
+  const other = '0190f0e2-7777-7000-8000-000000000002'
+  it('its own label and a style of no brand are named; another brand’s label never is', () => {
+    expect(brandNamesStyle({ brandPartyId: party }, party)).toBe(true)
+    expect(brandNamesStyle({ brandPartyId: null }, party)).toBe(true)
+    expect(brandNamesStyle({ brandPartyId: other }, party)).toBe(false)
   })
 })

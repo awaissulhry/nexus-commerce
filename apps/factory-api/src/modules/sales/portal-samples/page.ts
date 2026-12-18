@@ -6,6 +6,7 @@ import { PORTAL_PROJECTS_VIEW } from '@nexus/factory-domain/projects/permissions
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import {
+  brandNamesStyle,
   brandRoundStatus,
   brandTechPacks,
   inDevelopment,
@@ -112,6 +113,11 @@ export async function samplesPage(app: FastifyInstance, request: FastifyRequest,
     return { styles: [...own, ...styles], own, revisions, versions }
   })
   const styleOf = new Map<string, StyleRow>(styles.map((style) => [style.id, style]))
+  // The style of a round or a swatch, named only when the brand may read it (brandNamesStyle); else null: the page's neutral word.
+  const namedStyleOf = (styleId: string) => {
+    const style = styleOf.get(styleId)
+    return style && brandNamesStyle(style, partyId) ? { id: style.id, code: style.code, name: nameIn(style, locale) } : null
+  }
   const styleRef = (styleId: string) => {
     const style = styleOf.get(styleId)
     return style ? { id: style.id, code: style.code, name: nameIn(style, locale) } : null
@@ -134,7 +140,7 @@ export async function samplesPage(app: FastifyInstance, request: FastifyRequest,
       kind: round.kind,
       roundNo: round.roundNo,
       label: roundWords(round),
-      style: styleRef(round.styleId) ?? { id: round.styleId, code: '—', name: '—' },
+      style: namedStyleOf(round.styleId) ?? { id: round.styleId, code: '—', name: '—' },
       status: brandRoundStatus({ stage: round.stage, decision: round.decision, waiting: waitingRequestId !== null }),
       stage: round.stage,
       decision: round.decision,
@@ -158,12 +164,12 @@ export async function samplesPage(app: FastifyInstance, request: FastifyRequest,
       const round = roundById.get(row.recordId)
       if (!round) return []
       const words = roundWords(round)
-      return [{ ...base, label: { it: `${kindName.it} · ${words.it}`, en: `${kindName.en} · ${words.en}` }, style: styleRef(round.styleId), round: { id: round.id, number: round.number, kind: round.kind, roundNo: round.roundNo, label: words }, swatch: null, receivedAt: iso(outbound(round.id)?.receivedAt ?? null) }]
+      return [{ ...base, label: { it: `${kindName.it} · ${words.it}`, en: `${kindName.en} · ${words.en}` }, style: namedStyleOf(round.styleId), round: { id: round.id, number: round.number, kind: round.kind, roundNo: round.roundNo, label: words }, swatch: null, receivedAt: iso(outbound(round.id)?.receivedAt ?? null) }]
     }
     if (row.recordType === 'SampleSwatch') {
       const swatch = swatchOf.get(row.recordId)
       if (!swatch) return []
-      const style = styleRef(swatch.styleId)
+      const style = namedStyleOf(swatch.styleId)
       const round = swatch.roundId ? roundById.get(swatch.roundId) : undefined
       const of = style ? style.code : ''
       return [

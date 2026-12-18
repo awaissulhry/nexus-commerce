@@ -210,10 +210,14 @@ describe('N33 — the choices of the Samples bars', () => {
     expect((await buyer.get('/portal/list-filters/portal.samples.2/status')).status).toBe(404)
   })
 
-  it('a round of the party on another brand’s label (an office mistake): that style is never a choice', async () => {
+  it('a round of the party on another brand’s label: that style is never a choice, and its rounds do not name it', async () => {
     await admin('UPDATE "Style" SET "brandPartyId" = $1 WHERE id = $2', [otherBrand, jacket2])
     try {
       expect((await choices(buyer, 'portal.samples.2', 'product')).map((entry) => entry.value)).toEqual([jacket1])
+      const rounds = (await page(buyer, {})).rounds as Json[]
+      expect(rounds.some((row) => row.style.id === jacket2)).toBe(true)
+      for (const row of rounds.filter((entry) => entry.style.id === jacket2)) expect(row.style).toMatchObject({ code: '—', name: '—' })
+      expect(JSON.stringify(rounds)).not.toMatch(/SEED-JKT-02/)
     } finally {
       await admin('UPDATE "Style" SET "brandPartyId" = $1 WHERE id = $2', [P1, jacket2])
     }

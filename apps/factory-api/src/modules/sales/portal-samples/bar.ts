@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
-import { inDevelopment, type PortalLocale } from '@nexus/factory-domain/sales/portal-samples/rules'
+import { brandNamesStyle, inDevelopment, type PortalLocale } from '@nexus/factory-domain/sales/portal-samples/rules'
 import type { SampleStage } from '@nexus/factory-domain/sales/samples/rules'
 import { PORTAL_SAMPLE_ROUNDS_FILTERS, PORTAL_SAMPLE_STYLES_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal'
 import { rowTest, type Ask } from '@nexus/factory-domain/views/filters/spec'
@@ -111,7 +111,7 @@ export async function sampleChoiceFacts(app: FastifyInstance, request: FastifyRe
     return { own, styles: [...own, ...styles] }
   })
   const products = styles
-    .filter((style) => named.includes(style.id) && (style.brandPartyId === partyId || style.brandPartyId === null))
+    .filter((style) => named.includes(style.id) && brandNamesStyle(style, partyId))
     .map((style) => ({ value: style.id, label: `${style.code} · ${nameIn(style, locale)}` }))
   const roundsOf = (styleId: string) => rounds.filter((round) => round.styleId === styleId).map((round) => ({ ...round, createdAt: toUtcIso(round.createdAt) }))
   const seasons = new Set(own.filter((style) => inDevelopment(style, roundsOf(style.id))).flatMap((style) => seasonOf(style.season) ?? []))

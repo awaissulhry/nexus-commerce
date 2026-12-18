@@ -151,6 +151,13 @@ export interface BrandTechPack {
  * made in the portal's company, the BRAND layout only (never INTERNAL or SUBCONTRACTOR). Each says its verdict against
  * the party's own versions (`scanVerdict`), newest first.
  */
+/**
+ * Whether the brand reads a style's code and name: its own label, or a style of no brand (the factory's own collection). Another
+ * brand's label is never named on the brand's page (its round says the page's neutral word for a missing style); its choices
+ * in the filter bar follow the same rule.
+ */
+export const brandNamesStyle = (style: { readonly brandPartyId: string | null }, partyId: string): boolean => style.brandPartyId === null || style.brandPartyId === partyId
+
 export function brandTechPacks(
   style: { readonly brandPartyId: string | null },
   partyId: string,
