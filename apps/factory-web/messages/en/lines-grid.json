@@ -278,6 +278,8 @@
   },
   "deliver": {
     "asOrder": "As the order",
+    "hiddenByAdmin": "Hidden by your Admin",
+    "hiddenByCustomer": "Hidden by the customer",
     "new": "New address…",
     "newHint": "for this line only",
     "title": "Deliver this line to…",

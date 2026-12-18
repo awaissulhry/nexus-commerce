@@ -24,7 +24,7 @@ import { DRAFT_SIZINGS, STILL_OPEN_KINDS, STILL_OPEN_STATES } from '@nexus/facto
 import { BULK_MAX } from '@nexus/factory-domain/sales/portal-ordering/bulk' // owb- po2.1
 // owb- po1.4 (order workflow): the customer's own columns on the draft (the shared answer shapes).
 import { recordOwnColumns } from '../own-columns/schemas'
-import { lineLayoutView, lineShipToInput, lineShipToView } from './grid-schemas' // s2-grid
+import { lineLayoutView, lineShipToInput, lineShipToRead } from './grid-schemas' // s2-grid
 import { OTHER_PRODUCT_KINDS } from '@nexus/factory-domain/sales/other-products/rules'
 import { closeProductView, newColourInput, newProductInput, newProductsInput } from '../other-products/fields' // s2-lines-tabs (D3, D7)
 import { messageCard, orderWaits, pictureSet, requestFile } from '../orders/page-contract' // s3-page (N32, N9, N14)
@@ -139,7 +139,7 @@ const person = output({
 /** The grid's own fields of a line: its row key (null: a line not made by the grid), its own delivery address and address-book entry. */
 const gridLineFields = {
   key: z.string().nullable().optional(),
-  shipTo: lineShipToView.nullable().optional(),
+  shipTo: lineShipToRead.nullable().optional(), // N22: or the marker that it is hidden from this reader
   shipToAddressId: id().nullable().optional(),
 }
 // ---- end s2-grid

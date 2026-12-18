@@ -348,8 +348,11 @@ describe('typing goes on while a row is saved (the last look: letters were lost,
   })
 
   it('the host’s own cell is called in place: a new columns list does not draw it from nothing', () => {
-    expect(read('./view/cells.tsx')).toContain('{column.renderer({ row, column })}')
-    expect(read('./view/LineCards.tsx')).toContain('column.renderer({ row, column })')
+    // called as a function (N22: its answer may be undefined: the line's words), never drawn as a component
+    for (const file of ['./view/cells.tsx', './view/LineCards.tsx']) {
+      expect(read(file)).toContain('column.renderer({ row, column })')
+      expect(read(file)).not.toContain('<column.renderer')
+    }
   })
 
   it('the reason’s floating bubble keeps its own size: the full-height rule is for the cell only', () => {

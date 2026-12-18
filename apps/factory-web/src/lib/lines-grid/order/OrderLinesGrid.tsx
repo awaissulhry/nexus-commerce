@@ -14,13 +14,14 @@ import { PRODUCT_CELL_NS } from '../../product-cell/model'
 import { ProductCell } from '../../product-cell/view/ProductCell'
 import { plainWords } from '../choices'
 import { ownColumnOf, priceColumnsOf } from '../columns'
-import { MTM_VALUE, MTM_WORDS } from '../draft/model'
+import { isHiddenShipTo, MTM_VALUE, MTM_WORDS } from '../draft/model'
 import { createRowProducts, type RowColour, type RowProductLine } from '../draft/row-product'
 import type { GridLayout } from '../labels'
 import { LINES_GRID_NS, type CellChange, type CellMark, type GridListOption, type GridRow, type GridRowActions, type KeepPrice, type LinesGridColumn, type WriteRows } from '../model'
 import { gridMoney, priceCheckOf, stateFaceOf, type StateVerb } from '../prices'
 import { deliverOptionsOf, useCellWindows, useProductOptions, type NewProductDoor } from '../view/cell-windows'
 import { StateChip } from '../view/cells'
+import { HiddenCell } from '../view/HiddenCell' // N22 (session 6)
 import { LinesGrid, type LinesGridDoor } from '../view/LinesGrid'
 import { changeOf, nowWordsOf, ownWordsOf, productFaceOfRow, toneOf, type OrderCell } from './cells'
 import { isOrderLine } from './model'
@@ -250,9 +251,16 @@ function Grid(host: OrderGridHost): ReactElement {
         onOpen: (row) => row.line && now.current.files.onOpen(row.line),
       },
     ]
-    if (delivers)
+    if (delivers) {
+      // N22 (session 6): a line's own address the brand does not share with this reader — a lock and "Hidden by …", never edited there.
+      const deliver = cell('deliver')
+      const hidden = (row: TypedLine | null): row is TypedLine => !!row && isHiddenShipTo(row.shipTo)
+      const hiddenWords = door === 'portal' ? t('deliver.hiddenByAdmin') : t('deliver.hiddenByCustomer')
       out.push({
-        ...cell('deliver'),
+        ...deliver,
+        editable: (row) => !hidden(row) && deliver.editable(row),
+        heldWhy: (row) => (hidden(row) ? hiddenWords : deliver.heldWhy(row)),
+        renderer: ({ row: { line } }) => (hidden(line) ? <HiddenCell words={hiddenWords} /> : undefined),
         band: 'filesDelivery',
         label: t('col.deliver'),
         width: 134,
@@ -260,6 +268,7 @@ function Grid(host: OrderGridHost): ReactElement {
         edit: { kind: 'list', options: () => deliverOptions, onNew: onNewAddress, newLabel: t('deliver.new'), newHint: t('deliver.newHint') },
         aliases: ['delivery', 'ship to', 'address', 'consegna', 'destinazione'],
       })
+    }
     for (const column of own) {
       const id = `own:${column.id}`
       out.push({

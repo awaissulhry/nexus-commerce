@@ -6,7 +6,7 @@ import { isApiError } from '../../../../lib/api/errors'
 import { formatDayTime } from '../../../../lib/i18n/format'
 import type { Locale } from '../../../../lib/i18n/locales'
 import type { Translate } from '../../../../lib/i18n/messages'
-import { shipToWords } from '../../../../lib/lines-grid/draft/model'
+import { shipToWordsOf } from '../../../../lib/lines-grid/draft/model'
 import { materialChoiceOf } from '../../../../lib/order-lines/model'
 import type { Order } from '../api'
 import { newProductsOf, priceOf, targetOf, typedOver, wholeOf, type LineAsk, type LineFacts, type LinesEntry, type LineTarget } from './model'
@@ -61,7 +61,7 @@ export function newLinesSaid(asks: readonly NewLine[], lines: readonly LineAsk[]
       name: `“${name}”`,
       asked: words ? `${who} · “${words}”` : who,
       files: ask.files.map((file) => (file.locked ? null : file.originalName)),
-      goesTo: ask.shipTo ? shipToWords(ask.shipTo) : null,
+      goesTo: shipToWordsOf(ask.shipTo), // N22: a hidden address says none (who confirms sees addresses)
       note: ask.note,
       choices: (ask.choices ?? []).flatMap((choice) => (choice.picked ? [`${choice.topic}: ${choice.picked}`] : [])).join(' · ') || null,
       priceNow: null,

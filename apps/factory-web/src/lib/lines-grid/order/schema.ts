@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { choiceSchema, lineShipToSchema } from '../../order-draft/schema'
+import { choiceSchema, lineShipToReadSchema, lineShipToSchema } from '../../order-draft/schema'
 import { materialChoiceOf, type ModelStyle } from '../../order-lines/model'
 import { PRODUCT_TYPES, type ProductType } from '../../product-cell/model'
 import type { CellFile } from '../../files-cell/model'
@@ -38,8 +38,8 @@ export const gridLineShape = {
   materialText: z.string().nullable().optional().catch(undefined),
   sizeText: z.string().nullable().optional().catch(undefined),
   filesCount: z.number().optional().catch(undefined),
-  /** null: as the order; absent: this reader is not told. */
-  shipTo: lineShipToSchema.nullable().optional().catch(undefined),
+  /** null: as the order; the marker: hidden from this reader (N22); absent: this reader is not told. */
+  shipTo: lineShipToReadSchema.nullable().optional().catch(undefined),
   shipToAddressId: z.string().nullable().optional().catch(undefined),
 }
 
@@ -78,7 +78,7 @@ export const askShape = {
   choices: z.array(choiceSchema).nullable(),
   note: z.string().nullable(),
   ownValues: z.array(z.object({ columnId: z.string(), value: z.union([z.string(), z.number(), z.boolean()]) })),
-  shipTo: lineShipToSchema.nullable().optional().catch(undefined),
+  shipTo: lineShipToReadSchema.nullable().optional().catch(undefined), // N22: or the marker
   shipToAddressId: z.string().nullable().optional().catch(undefined),
   againOfId: z.string().nullable(),
   canAskAgain: z.boolean(),
