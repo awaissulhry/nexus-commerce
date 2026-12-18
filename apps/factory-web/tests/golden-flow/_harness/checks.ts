@@ -83,6 +83,14 @@ const NOT_WRITES: readonly { readonly path: RegExp; readonly when?: (capture: Ca
   { path: /^\/production\/notes\/check$/, why: 'what "Note to N" / "Ask the supervisor" would do, read before Send (B-PR-43a, modules/production/notes/check.ts: only reads; notes.pg.vitest.test.ts:138 counts the messages before and after): a read, nothing written' },
   { path: /^\/(portal\/)?chat\/thumbnails$/, why: `the small previews of a chat's pictures (owr-s1-3, platform/threads/chat/thumbnails.ts; a read in a POST, its file ids in the body): ${PRESIGN_WRITES}` },
   // ---- end owr-s1-29
+  // ---- N15 (owner round 2026-12-17, Session 3, #3260): "not read yet" marks — opening an order or a Sent order marks it seen; a row may
+  // be marked seen or unread by hand, one or many, in the office and in the portal (modules/sales/orders/seen.ts: bookkeeping, not a
+  // command; order-page.pg.vitest.test.ts:117-124 proves no audit row and no event).
+  {
+    path: /^\/(sales\/(orders|order-requests)|portal\/(sales-orders|order-requests))\/([0-9a-f-]+\/)?(seen|unread)(-many)?$/,
+    why: "the person's own \"not read yet\" mark (opened, or marked seen / unread by hand): bookkeeping written without an audit row by design (seen.ts: nobody reads what another person has seen; an audit row per page view would flood the audit)",
+  },
+  // ---- end N15
 ]
 const notAWrite = (capture: Capture) => NOT_WRITES.some((rule) => rule.path.test(capture.path) && (!rule.when || rule.when(capture)))
 
