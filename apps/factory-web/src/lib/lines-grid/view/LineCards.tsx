@@ -143,9 +143,11 @@ function CardValue<R>({ changed, row, column, may, label, placeholder, typed, re
       {refusal}
     </span>
   ) : null
+  // The host's own field; undefined from it: the words, as the grid's cell (N22: the Deliver-to field draws only a hidden address itself).
+  const drawn = column.renderer && row.line && !typed && !change && !(column.alwaysShown && text === '') ? column.renderer({ row, column }) : undefined
   const body =
-    column.renderer && row.line && !typed && !change && !(column.alwaysShown && text === '') ? (
-      column.renderer({ row, column })
+    drawn !== undefined ? (
+      drawn
     ) : (
       <span className={`fw-lg-cellwords${own ? ' is-own' : ''}${change ? ` is-${change.tone}` : ''}`}>
         {change ? <ChangeWords change={change} words={changed} /> : <span className={text ? 'fw-lg-celltext' : 'fw-lg-quiet'}>{text || nothingOf(column, row.line) || (row.line && !may ? '—' : placeholder)}</span>}

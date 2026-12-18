@@ -1,6 +1,6 @@
 import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { z } from 'zod'
-import { lineLayoutView, lineShipToView, lineStateOut } from '../portal-ordering/grid-schemas' // s2-grid, s2-lines-tabs
+import { lineLayoutView, lineShipToRead, lineStateOut } from '../portal-ordering/grid-schemas' // s2-grid, s2-lines-tabs
 import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import { LINK_STATES } from '@nexus/factory-domain/links/purposes'
@@ -84,7 +84,7 @@ export const LINE_PRICE_SOURCES = ['AGREED', 'HAND'] as const
 
 const lineView = output({
   /** s2-grid (D8): the line's own delivery address (the order's shipTo shape; null: as the order) and its address-book entry. */
-  shipTo: lineShipToView.nullable().optional(),
+  shipTo: lineShipToRead.nullable().optional(), // N22: or the marker that it is hidden from this reader
   shipToAddressId: id().nullable().optional(),
   /**
    * s2-lines-tabs (plan item 11): the Status column (./line-states.ts) with the values a waiting change asks; the customer's own note on the

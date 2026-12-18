@@ -278,6 +278,8 @@
   },
   "deliver": {
     "asOrder": "Come l’ordine",
+    "hiddenByAdmin": "Nascosto dal vostro Admin",
+    "hiddenByCustomer": "Nascosto dal cliente",
     "new": "Nuovo indirizzo…",
     "newHint": "solo per questa riga",
     "title": "Consegna questa riga a…",

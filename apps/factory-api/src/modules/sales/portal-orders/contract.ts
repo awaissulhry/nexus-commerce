@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lineLayoutView, lineShipToView, lineStateOut } from '../portal-ordering/grid-schemas' // s2-grid, s2-lines-tabs
+import { lineLayoutView, lineShipToRead, lineStateOut } from '../portal-ordering/grid-schemas' // s2-grid, s2-lines-tabs
 import { messageCard, newsCounts, orderWaits, pictureSet, waitCounts } from '../orders/page-contract' // s3-page (N9, N14, N15, N32)
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { grainedJson, money, notMoney } from '@nexus/factory-domain/money/marked'
@@ -173,7 +173,7 @@ const sizeRow = output({ size: z.string().nullable(), ordered: z.number().int(),
 
 const line = output({
   /** s2-grid (D8): the line's own delivery address (the order's shipTo shape; null: as the order) and its address-book entry. */
-  shipTo: lineShipToView.nullable().optional(),
+  shipTo: lineShipToRead.nullable().optional(), // N22: or the marker that it is hidden from this reader
   shipToAddressId: id().nullable().optional(),
   /**
    * s2-lines-tabs (plan item 11): the Status column (sales/orders/line-states.ts) with the values the customer's waiting change asks; its own

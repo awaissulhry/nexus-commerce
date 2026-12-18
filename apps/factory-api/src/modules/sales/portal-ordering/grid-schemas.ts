@@ -18,6 +18,10 @@ export const lineShipToView = output({
   contactName: z.string().optional(),
   phone: z.string().optional(),
 })
+/** N22 (session 6): in place of a line's own address, for a reader the brand does not share addresses with (brand-privacy/mask.ts). */
+export const hiddenAddressView = output({ hidden: z.literal(true) })
+/** A line's own delivery address as read: the address, or the marker that it is hidden from this reader. */
+export const lineShipToRead = z.union([lineShipToView, hiddenAddressView])
 
 const addressPart = z.string().trim().min(1).max(LINE_SHIP_TO_MAX)
 /** A line's own delivery address typed for this line only (never added to the address book). */

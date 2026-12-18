@@ -25,7 +25,8 @@ import { askPriceActs, type PriceAsk } from '../price-ask'
 import { gridMoney, lineTotalOf, priceCheckCounts, priceCheckOf } from '../prices'
 import { LinesGrid, type LinesGridDoor } from '../view/LinesGrid'
 import { deliverOptionsOf, useCellWindows, useProductOptions, type NewProductDoor } from '../view/cell-windows'
-import { CELL_OF_FIELD, cellFilesOf, copyOfRow, draftGridLinesOf, layoutForDraft, layoutOfDraft, marksOf, materialOptionsOf, MTM_VALUE, MTM_WORDS, productFaceOfLine, refusedWordsOf, shipToWords, sizesOutOf, takeOutOf, writeDraftRows, writeWithFactoryPrices, type DraftGridLine, type DraftGridRequest, type DraftLinesActions, type DraftLinesModel, type SaveFactoryPrice, type SaveGridRows, type SizeOut } from './model'
+import { HiddenCell } from '../view/HiddenCell' // N22 (session 6)
+import { CELL_OF_FIELD, cellFilesOf, copyOfRow, draftGridLinesOf, isHiddenShipTo, layoutForDraft, layoutOfDraft, marksOf, materialOptionsOf, MTM_VALUE, MTM_WORDS, productFaceOfLine, refusedWordsOf, shipToWords, shownShipTo, sizesOutOf, takeOutOf, writeDraftRows, writeWithFactoryPrices, type DraftGridLine, type DraftGridRequest, type DraftLinesActions, type DraftLinesModel, type SaveFactoryPrice, type SaveGridRows, type SizeOut } from './model'
 
 /** What a host gives the draft's grid beyond the lines' model and actions. */
 export interface DraftGridHost {
@@ -306,18 +307,28 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
         ...(hasFiles ? { onOpen: (row: GridRow<DraftGridLine>) => row.line && setFilesFor(row.line.id) } : {}),
       },
     ]
-    if (delivers)
+    if (delivers) {
+      // N22 (session 6): a line's own address the brand does not share with this reader — a lock and "Hidden by …", never edited there.
+      const hidden = (line: DraftGridLine | null): line is DraftGridLine => !!line && isHiddenShipTo(line.shipTo)
+      const hiddenWords = door === 'portal' ? t('deliver.hiddenByAdmin') : t('deliver.hiddenByCustomer')
       out.push({
         colId: 'deliver',
         band: 'filesDelivery',
         label: t('col.deliver'),
         width: 134,
         cardAt: 10,
-        text: (line) => (line?.shipTo ? shipToWords(line.shipTo) : ''),
+        text: (line) => {
+          const shipTo = shownShipTo(line?.shipTo)
+          return shipTo ? shipToWords(shipTo) : ''
+        },
         nothing: t('deliver.asOrder'),
+        editable: (line) => !hidden(line),
+        heldWhy: (line) => (hidden(line) ? hiddenWords : null),
+        renderer: ({ row: { line } }) => (hidden(line) ? <HiddenCell words={hiddenWords} /> : undefined),
         edit: { kind: 'list', options: () => deliverOptions, onNew: onNewAddress, newLabel: t('deliver.new'), newHint: t('deliver.newHint') },
         aliases: ['delivery', 'ship to', 'address', 'consegna', 'destinazione'],
       })
+    }
     for (const column of own) out.push(ownColumnOf<DraftGridLine>(column, t, (line) => (line ? (line.ownValues[column.id] ?? null) : null)))
     if (prices) {
       const byLine = (line: DraftGridLine) => prices.byLine[line.lineId]
