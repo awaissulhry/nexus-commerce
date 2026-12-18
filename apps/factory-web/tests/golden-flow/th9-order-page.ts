@@ -47,7 +47,7 @@ import { MONEY_WORDS, moneyWorld, scheduleOf } from './th9-money-world'
  *   8  two customers: B's portal answers A's orders with the neutral refusal; A's pages hold nothing of B; the page at rest asks little;
  *   9  F-OO-215 (order overview lane): SEED-SO-0002's Overview, sections 1–6 — the Where card's answer (the order's life, L9), the strips and the moves
  *      row, a line's ⋯, the People rows, Next dates (Decide… when a refused date waits; Requested in its small dialog), Requests &
- *      changes whose groups add up to "Changes (N) ›" and the Changes badge, Linked records = the design's rows (owr-buildc-f6: Customer ›,
+ *      changes whose number (N14: what waits) is "Changes (N) ›" and the Changes badge, Linked records = the design's rows (owr-buildc-f6: Customer ›,
  *      the Work orders row while the order has one, no Shipments row);
  *  10  F-OO-215: sections 8 and 7 — a custom value saved beside Order facts sends the order's version (B-OO-014) and the page reads the
  *      order again (the office note saved next goes through at the new version); the sheet's edit at the version read before is stale.
@@ -72,7 +72,7 @@ import { MONEY_WORDS, moneyWorld, scheduleOf } from './th9-money-world'
  *      order asked (never an amount); the brand's buyer, who may approve, confirms the new version in its portal with a typed name;
  *      the row is gone and What changed says "Customer said yes" on that revision; the planner decides the work-order change the
  *      save left waiting from Waiting › Still to do (Decide…, the ONE review window); a Read-only person reads the tab with no act.
- *      Step 9 also follows "Changes (N) ›" to the tab: its Waiting groups add up to the same N (ONE list).
+ *      Step 9 also follows "Changes (N) ›" to the tab: its Waiting says the same N (ONE list; N14: N is what waits, not a sum).
  *  14  F-OM (order MONEY tab, T.2; L1, L3, B-OM-016, B-OM-017, B-OM-020): the tab at the end, on two orders of Brand Alpha made by the
  *      API (th9-money-world.ts) — Finance accepts the deposit short (bank charges) from its row's ⋯: it counts as paid and the Lines'
  *      More ▾ offers the planner Make work orders; the balance moved by hand says "Set by hand"; the margin shows the commission set by hand
@@ -130,6 +130,25 @@ const notHere = (description: string) => test.info().annotations.push({ type: 'n
 // Session 2 (N2–N10, #3257 / #3269): the Lines tab is THE lines grid; for who plans the work and changes no line, "Make work orders…" is
 // the grid bar's own button (its one act there; a writer has it in each row's menu) — the "More for the lines" menu is gone with the old table.
 const makeWorkOrdersButton = (page: Page) => linesGrid(page).getByRole('button', { name: OD('bandMenu.makeWorkOrders'), exact: true }).first()
+
+/**
+ * N14 (#3260, "one number everywhere"): the order's ONE number (the Overview card's chip = the Changes badge) is what waits for this reader —
+ * the "Waiting on us" head's count when above 0, else the "Waiting on <customer>" head's count. "Still to do" and "Also open" are no waits:
+ * each head still says its own count ("Also open" none, alsoOpenUncounted), and neither is in the number. A design-face head is its words
+ * and its count chip ("WAITING ON US" + "1", owr-s2-27 / -42); the older face says "Waiting on us · 1".
+ */
+async function waitsNumberOf(scope: Locator): Promise<{ readonly number: number; readonly heads: readonly string[] }> {
+  const countIn = (head: string) => Number(/(?:·\s*)?(\d+)\s*$/.exec(head)?.[1] ?? NaN)
+  const heads = await scope.locator('.fw-oc-grp-h > h3:not([id$="-also"]), .fw-so-rq-group > h3:not([id$="-also"])').allInnerTexts()
+  expect(heads.every((head) => Number.isInteger(countIn(head))), `each group says its count: ${heads.join(' | ')}`).toBe(true)
+  await alsoOpenUncounted(scope)
+  const countOf = async (group: 'us' | 'customer') => {
+    const head = scope.locator(`h3[id$="-${group}"]`)
+    return (await head.count()) > 0 ? countIn(await head.first().innerText()) : 0
+  }
+  const onUs = await countOf('us')
+  return { number: onUs > 0 ? onUs : await countOf('customer'), heads }
+}
 
 /** N14 (#3260, "one number everywhere"): the "Also open" group, when it is there, says its own words and no number (the count leaves it out). */
 async function alsoOpenUncounted(scope: Locator): Promise<void> {
@@ -844,8 +863,8 @@ export default defineStage({
       await seen(facts, 60_000)
       for (const label of [FLOW('lm.draft.wanted'), FLOW('lm.facts.promised')]) await expect(facts.getByText(label, { exact: true }).first()).toBeVisible()
 
-      // 5 · Asks & changes (owb-of-f3: the prototype's card, owb-of-lm2): the head's count chip is the Changes badge, its groups (on us ·
-      // on the customer · still to do) add up to it, and its ONE door "All changes" opens the Changes tab (the old "Changes (N) ›" link).
+      // 5 · Asks & changes (owb-of-f3: the prototype's card, owb-of-lm2): the head's count chip is the Changes badge (N14: what waits, not
+      // the sum of the groups), and its ONE door "All changes" opens the Changes tab (the old "Changes (N) ›" link).
       const requests = page.locator('.fw-so-rq')
       await seen(requests, 60_000)
       const changesLink = requests.getByRole('link', { name: FLOW('lm.asks.all'), exact: true })
@@ -854,13 +873,10 @@ export default defineStage({
       const changes = (await countChip.count()) > 0 ? Number((await countChip.first().innerText()).trim()) : 0
       // owr-s2-waits (#2800; P rec.js:98): on the design face the card draws Changes › Waiting's ONE groups part — a head is its words
       // and its count chip ("WAITING ON US" + "1"), no "·"; the older face keeps "Waiting on us · 1".
-      // N14 (#3260, "one number everywhere"): the "Also open" group is what the count leaves out — no number by design; it is checked by its
-      // own words (alsoOpenUncounted) and left out of the sum.
-      const heads = await requests.locator('.fw-oc-grp-h > h3:not([id$="-also"]), .fw-so-rq-group > h3:not([id$="-also"])').allInnerTexts()
-      await alsoOpenUncounted(requests)
-      const groups = heads.map((head) => Number(/(?:·\s*)?(\d+)\s*$/.exec(head)?.[1] ?? NaN))
-      expect(groups.every((count) => Number.isInteger(count)), `each group says its count: ${heads.join(' | ')}`).toBe(true)
-      expect(groups.reduce((sum, count) => sum + count, 0), `the groups add up to Changes (${changes})`).toBe(changes)
+      // N14 (#3260, "one number everywhere"): the card's number is what waits (waitsNumberOf) — "Waiting on us" when above 0, else "Waiting
+      // on <customer>"; "Still to do" and "Also open" are no waits and are not in it (the groups no longer add up to it). Card = badge.
+      const { number: waitsNow, heads } = await waitsNumberOf(requests)
+      expect(changes, `the card's number is what waits: ${heads.join(' | ')}`).toBe(waitsNow)
       expect((await badgeOf(page, 'changes')) ?? 0, 'the Changes badge is the card’s number').toBe(changes)
       // The walk's seed says 1 / 1 / 1 and Changes (3) on main; what this world shows is noted (behaviour is asserted above).
       test.info().annotations.push({ type: 'SEED-SO-0002 requests', description: `${heads.join(' · ') || 'none'} · Changes (${changes})` })
@@ -886,18 +902,15 @@ export default defineStage({
       }
       await expectNothingOf(page, BRAND_BETA, world.betaNumbers, 'SEED-SO-0002 overview')
       await flow.shot(page, 'overview-so2')
-      // F-OC T.2: "Changes (N) ›" opens the Changes tab, whose Waiting groups (on us · on the customer · still to do) add up to the
-      // same N — the card, the badge and the tab are ONE list.
+      // F-OC T.2: "Changes (N) ›" opens the Changes tab, whose Waiting says the same N (N14: what waits) — the card, the badge and the
+      // tab are ONE list.
       await press(changesLink)
       const waiting = page.locator('#waiting')
       await seen(waiting, 60_000)
       await expect(page).toHaveURL(/[?&]tab=changes/)
-      const tabHeads = await waiting.locator('.fw-oc-grp-h > h3:not([id$="-also"])').allInnerTexts() // N14: "Also open" is not counted
-      await alsoOpenUncounted(waiting)
-      // the design face (owr-s2-27 / -42): a group head draws its count as its own chip ("WAITING ON US" + "1"), no "·" before it
-      const tabGroups = tabHeads.map((head) => Number(/(?:·\s*)?(\d+)\s*$/.exec(head)?.[1] ?? NaN))
-      expect(tabGroups.every((count) => Number.isInteger(count)), `each Waiting group says its count: ${tabHeads.join(' | ')}`).toBe(true)
-      expect(tabGroups.reduce((sum, count) => sum + count, 0), `the Changes tab's Waiting adds up to Changes (${changes})`).toBe(changes)
+      // N14: the tab's Waiting says the same number by the same rule (waitsNumberOf); each head its own count, "Also open" none.
+      const tab = await waitsNumberOf(waiting)
+      expect(tab.number, `the Changes tab's Waiting says the card's number: ${tab.heads.join(' | ')}`).toBe(changes)
     })
 
     await flow.step('10 · SEED-SO-0002’s Overview, sections 8 and 7: a custom value saved beside Order facts at the order’s version (the sheet at the old version is stale), then the office note saved at the new one', async () => {
