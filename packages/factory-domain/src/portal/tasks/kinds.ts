@@ -137,5 +137,16 @@ export function taskArea(kind: PartnerTaskKind, partnerKind: string | null | und
   return (partnerKind && byKind && Object.hasOwn(byKind, partnerKind) ? byKind[partnerKind as PartnerKind] : undefined) ?? KIND_RULES[kind].area
 }
 
-/** The request's sentence in a language, the record's label put in (owr-s3-asks: its source's own sentence when it has one). */
-export const taskWords = (kind: PartnerTaskKind, label: string, locale: PortalLocale, source?: string | null): string => (taskAboutOf(source)?.about ?? KIND_RULES[kind]).what[locale].replace('{label}', () => label)
+/** The label the API gives a record with no number of its own (factory-api platform/portal/tasks/partner-label.ts NO_NUMBER). */
+const NO_LABEL = '—'
+
+/**
+ * The request's sentence in a language, the record's label put in (owr-s3-asks: its source's own sentence when it has one).
+ * Next round PR-6 (D5): a label that names nothing ("—", or none) is left out with the space before it — "Accept quote", never
+ * "Accept quote —" in the bell, the mails and the list; the portal Home's rule (factory-web portal/customer/home/model.ts taskWordsOf).
+ */
+export const taskWords = (kind: PartnerTaskKind, label: string, locale: PortalLocale, source?: string | null): string => {
+  const what = (taskAboutOf(source)?.about ?? KIND_RULES[kind]).what[locale]
+  const named = label.trim()
+  return named === '' || named === NO_LABEL ? what.replace(/\s*\{label\}/, '').trim() : what.replace('{label}', () => label)
+}
