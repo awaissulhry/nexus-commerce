@@ -68,7 +68,8 @@ async function uploaded(name: string, record: { recordType: string; recordId: st
 }
 
 const ORDER_LINE_FILE = 'Brand Alpha order line artwork (made up).pdf'
-const QUOTE_LINE_FILE = 'Brand Alpha quote line logo (made up).pdf'
+// No priced stem in the name ("quote" makes an office upload priced: priced-name.ts): this file is read without the price grain.
+const QUOTE_LINE_FILE = 'Brand Alpha line logo (made up).pdf'
 /** An AVAILABLE office file of a record, written straight into the table (a version's proofs have their own upload route). */
 async function plantedFile(name: string, recordType: string, recordId: string): Promise<string> {
   const id = newId()

@@ -556,7 +556,8 @@ describe('production and shipping move the order (SAL-204: the system is their o
     ])
     // B-OS-002: + planned (nothing of it on a shipment that has not left) and ready now (BLK 52's one released garment, on no shipment).
     expect(record.progress).toEqual({ ordered: 7, inWorkOrders: 8, made: null, released: 3, shipped: 2, invoiced: '0', toShip: 5, closedShort: 0, planned: 0, readyNow: 1 })
-    expect(record.chain.workOrders.map((row: Json) => [row.number, row.status])).toEqual([['SEED-WO-0001', 'IN_PROGRESS'], ['SEED-WO-0002', 'DRAFT']])
+    // #3240: the chain lists its work orders in the order they were made (by id; numbers are random now): the seed's ids are hashes.
+    expect(record.chain.workOrders.map((row: Json) => [row.number, row.status]).sort((a: string[], b: string[]) => a[0]!.localeCompare(b[0]!))).toEqual([['SEED-WO-0001', 'IN_PROGRESS'], ['SEED-WO-0002', 'DRAFT']])
     // owr-s2-reprint (M-118): work orders made without a print (the seed's, as the planner's Make work orders) are no first print
     expect(record.chain.printedAt).toBeNull()
     expect(record.chain.shipments.map((row: Json) => [row.number, row.status])).toEqual([['SEED-SH-0001', 'SHIPPED']])

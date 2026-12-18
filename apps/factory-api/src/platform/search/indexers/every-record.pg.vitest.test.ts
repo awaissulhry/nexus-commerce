@@ -266,7 +266,10 @@ describe('only where the reader may open them', () => {
         const records = await recordsOf(type)
         const ids = new Set(records.map((record) => record.id))
         const list = await call(session, 'GET', url)
-        const listed = list.statusCode === 200 ? [...idsIn(list.json())].filter((id) => ids.has(id)).sort() : []
+        // #3271: the list shows our own certificate that names a model to a person who does not reach every customer with its model
+        // kept back (modelHidden); the search names it BY its model, so it is not found there at all.
+        const kept = new Set<string>(list.statusCode === 200 && type === 'Certificate' ? (list.json().certificates as Json[]).filter((row) => row.modelHidden === true).map((row) => row.id as string) : [])
+        const listed = list.statusCode === 200 ? [...idsIn(list.json())].filter((id) => ids.has(id) && !kept.has(id)).sort() : []
         if (list.statusCode !== 200) expect(list.statusCode, `${session} ${url}`).toBe(403)
         const found: string[] = []
         for (const record of records) {

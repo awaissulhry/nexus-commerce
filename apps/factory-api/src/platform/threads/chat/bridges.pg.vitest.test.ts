@@ -5,7 +5,9 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
-import { callerFor, command } from '../../../core/command'
+import { callerFor, command , type CommandCaller } from '../../../core/command'
+import { withContextClient, type RequestContext } from '../../../core/context'
+import { STATUS_OF } from '../../../core/errors'
 import { switchOnFloorChat } from '../../../modules/people/privacy/testing/performance-gate'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { useAbuseGuard } from '../../abuse/guard'
@@ -109,7 +111,19 @@ const SHOWN = 'Team leader · Made-up Sewing'
 
 const office = () => callerFor(h.database, { audience: 'office', tenantId: world.tenantId, actorId: world.officeId, companyId: W.companyA, grants: [grant(OFFICE_RIGHTS)], requestId: newId() })
 const floorAs = (actorId: string, deviceId: string) =>
-  callerFor(h.database, { audience: 'floor', tenantId: world.tenantId, actorId, siteId: W.siteA1, deviceId, grants: [{ permissions: ['floor.work', 'floor.lead'] as Permission[], companies: [W.companyA], sites: [W.siteA1], parties: 'all' }], requestId: newId() })
+  floorCaller({ audience: 'floor', tenantId: world.tenantId, actorId, siteId: W.siteA1, deviceId, grants: [{ permissions: ['floor.work', 'floor.lead'] as Permission[], companies: [W.companyA], sites: [W.siteA1], parties: 'all' }], requestId: newId() })
+/**
+ * A floor request as the API sees it: its client follows `this.factoryContext`, as a FastifyRequest's does. The floor chat reads
+ * its gate through the tenant's system context (people/privacy/gate.ts legalGateReader); callerFor's client keeps the floor's.
+ */
+function floorCaller(context: RequestContext): CommandCaller {
+  return {
+    factoryContext: context,
+    withClient(work) {
+      return withContextClient(h.database, this.factoryContext!, work)
+    },
+  }
+}
 /** The office person who also shares files (files.manage: the file's own "customer sees it" mark). */
 const officeWithFiles = () => callerFor(h.database, { audience: 'office', tenantId: world.tenantId, actorId: world.officeId, companyId: W.companyA, grants: [grant([...OFFICE_RIGHTS, 'files.manage'])], requestId: newId() })
 /** The office person with Sales' rights, no more (no files.manage); `parties`: the customers they reach. */
@@ -121,7 +135,8 @@ const clientEventId = () => `s5-bridge-${++events}-${newId().slice(0, 8)}`
 const refusalOf = (work: Promise<unknown>): Promise<{ status: number | null; path: string; message: string } | null> =>
   work.then(
     () => null,
-    (error: any) => ({ status: error.statusCode ?? error.status ?? null, path: String(error.issues?.[0]?.path ?? ''), message: String(error.message) }),
+    // A function's error carries its code; the route answers it with STATUS_OF (core/errors), as here.
+    (error: any) => ({ status: error.statusCode ?? error.status ?? STATUS_OF[error.code as keyof typeof STATUS_OF] ?? null, path: String(error.issues?.[0]?.path ?? ''), message: String(error.message) }),
   )
 const idem = () => ({ headers: { 'idempotency-key': `s5b-${newId()}` } })
 
@@ -129,14 +144,14 @@ const idem = () => ({ headers: { 'idempotency-key': `s5b-${newId()}` } })
  * A floor person's file of A's bridge, AVAILABLE, with the marks its announce gives (floor/write.ts announceChatFile over factory-domain
  * floorUploadAudiences; written here by SQL: the announce needs the floor's app and a real PUT).
  */
-async function bridgeFile(kind: 'PHOTO' | 'AUDIO' | 'ATTACHMENT', originalName: string, contentType: string): Promise<string> {
+async function bridgeFile(kind: 'PHOTO' | 'AUDIO' | 'ATTACHMENT', originalName: string, contentType: string, sizeBytes = 4242): Promise<string> {
   const id = newId()
   const audiences = floorUploadAudiences(kind)
   const store = (await admin<{ id: string }>(`SELECT id FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2' ORDER BY id LIMIT 1`, [world.tenantId]))[0]!.id
   await admin(
     `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "floorSiteId", "partyId", "availableAt", priced)
-     VALUES ($1, $2, $3, 'ChatGroup', $4, $5::"FileKind", $6, $7, 4242, $8, $9, $10, 'AVAILABLE', $11::"FileAudience"[], $12, $13, now(), false)`,
-    [id, world.tenantId, W.companyA, BRIDGE.a, kind, originalName, contentType, createHash('sha256').update(id).digest('hex'), store, `t/${world.tenantId}/c/${W.companyA}/2026/${newId()}`, `{${audiences.join(',')}}`, W.siteA1, audiences.includes('PARTNER') ? world.p1 : null],
+     VALUES ($1, $2, $3, 'ChatGroup', $4, $5::"FileKind", $6, $7, $14, $8, $9, $10, 'AVAILABLE', $11::"FileAudience"[], $12, $13, now(), false)`,
+    [id, world.tenantId, W.companyA, BRIDGE.a, kind, originalName, contentType, createHash('sha256').update(id).digest('hex'), store, `t/${world.tenantId}/c/${W.companyA}/2026/${newId()}`, `{${audiences.join(',')}}`, W.siteA1, audiences.includes('PARTNER') ? world.p1 : null, sizeBytes],
   )
   return id
 }
@@ -159,8 +174,11 @@ beforeAll(async () => {
   )
   await inTenant(h, world, async (client) => {
     await client.user.create({ data: { id: personB.id, email: personB.email, displayName: personB.name, status: 'ACTIVE', audience: 'PARTNER', partyId: W.p3, partnerKind: 'CUSTOMER', locale: 'en' }, select: { id: true } })
-    const role = await client.role.findFirstOrThrow({ where: { audience: 'PARTNER', key: 'customer-buyer' }, select: { id: true } })
-    await client.roleAssignment.create({ data: { id: newId(), userId: personB.id, roleId: role.id, allCompanies: true, partyIds: [W.p3], validFrom: new Date(h.clock.now().getTime() - 60_000) }, select: { id: true } })
+    // A buyer who may write (customer-buyer + partner-comment, as the seed's buyer of P1): the wall answers 404, never the missing right's 403.
+    for (const key of ['customer-buyer', 'partner-comment']) {
+      const role = await client.role.findFirstOrThrow({ where: { audience: 'PARTNER', key }, select: { id: true } })
+      await client.roleAssignment.create({ data: { id: newId(), userId: personB.id, roleId: role.id, allCompanies: true, partyIds: [W.p3], validFrom: new Date(h.clock.now().getTime() - 60_000) }, select: { id: true } })
+    }
   })
   // A1's operator leads too (a team_leader floor role written past the rules: test data), so B's bridge has a floor person of its own.
   const [leaderRole] = await admin<{ id: string }>(`SELECT id FROM "Role" WHERE "tenantId" = $1 AND key = 'team_leader' LIMIT 1`, [world.tenantId])
@@ -377,7 +395,8 @@ describe('brand B never meets anything of A\'s bridge', { timeout: SLOW_TEST_TIM
     for (const read of reads) expect(read.status, JSON.stringify(read.body)).toBe(200)
     expect((await buyerB.get(`/portal/chat/threads/ChatGroup/${BRIDGE.a}/people`)).status).toBe(404)
     expect((await buyerB.get(`/portal/threads/ChatGroup/${BRIDGE.a}`)).status).toBe(404)
-    expect((await buyerB.post(`/portal/threads/ChatGroup/${BRIDGE.a}/messages`, { body: 'Made-up from B' }, idem())).status).toBe(404)
+    const posted = await buyerB.post(`/portal/threads/ChatGroup/${BRIDGE.a}/messages`, { body: 'Made-up from B' }, idem())
+    expect(posted.status, JSON.stringify(posted.body)).toBe(404)
     const text = JSON.stringify(reads.map((read) => read.body))
     for (const marker of [BRIDGE.a, BRIDGE.memberA, 'Made-up sleeves', SHOWN, 'SEED-SO-0001', ...A_NAMES]) expect(text, marker).not.toContain(marker)
   })
@@ -438,7 +457,7 @@ describe('a floor person\'s files in a bridge (the brand wall)', { timeout: SLOW
     expect((message.attachments as Json[]).map((file) => file.id).sort()).toEqual([photo, voice].sort())
     // Under plain names, whatever the upload was called.
     expect((message.attachments as Json[]).map((file) => file.originalName).sort()).toEqual(['photo.jpg', 'voice-message.webm'])
-    expect((await buyerA.get(`/files/${photo}`)).body).toMatchObject({ originalName: 'photo.jpg' })
+    expect((await buyerA.get(`/files/${photo}`)).body.file).toMatchObject({ id: photo, originalName: 'photo.jpg' })
     expect(message).not.toHaveProperty('fileWaits')
     expect((await buyerA.get(`/files/${photo}`)).status).toBe(200)
     const own = (await floorChatMessages(lead(), `bridge:${BRIDGE.a}`)).messages.find((one) => one.id === posted.messageId)!
@@ -447,7 +466,8 @@ describe('a floor person\'s files in a bridge (the brand wall)', { timeout: SLOW
 
   it('a paper waits: the brand reads the words and "a file waits", never its name, size, id or count, and gets 404; the office shares it, then the brand reads it', async () => {
     const name = 'Made-up cut plan Seed Customer Three.pdf'
-    const paper = await bridgeFile('ATTACHMENT', name, 'application/pdf')
+    // A size of its own: the photo and the voice of the test before go to the brand at once, with the default size.
+    const paper = await bridgeFile('ATTACHMENT', name, 'application/pdf', 7391)
     const word = `Quokka${newId().slice(0, 8)}`
     const posted = await postFloorChat(lead(), `bridge:${BRIDGE.a}`, { clientEventId: clientEventId(), text: `Made-up: the plan ${word}`, fileIds: [paper] })
     // Out at once as any floor post; the file's row names no party.
@@ -466,7 +486,7 @@ describe('a floor person\'s files in a bridge (the brand wall)', { timeout: SLOW
     const reads = [before, pins.body, list.body, (await buyerA.get('/portal/chat/conversations?tab=ALL&limit=50')).body, (await buyerA.get(`/portal/chat/threads/ChatGroup/${BRIDGE.a}/media?kind=FILE`)).body, (await buyerA.get(`/files?recordType=ChatGroup&recordId=${BRIDGE.a}`)).body]
     const text = JSON.stringify(reads)
     for (const marker of [paper, name, 'cut plan']) expect(text, marker).not.toContain(marker)
-    expect(text).not.toMatch(/"sizeBytes":4242\b/)
+    expect(text).not.toMatch(/"sizeBytes":7391\b/)
     for (const path of [`/files/${paper}`, `/files/${paper}/download`, `/files/${paper}/preview`]) expect((await buyerA.get(path)).status, path).toBe(404)
 
     // The office reads it with its flag; the leader's own bubble says it waits (a FILE · PDF, never its name).
@@ -605,7 +625,13 @@ describe('Sales shows a waiting paper to the brand or to the floor (POST /chat/b
   it('a priced file never goes to the floor, whoever asks', async () => {
     const paper = await brandPaper('Made-up priced list.pdf')
     await replica(`UPDATE "StoredFile" SET priced = true WHERE id = $1`, [paper])
-    for (const caller of [sales(), officeWithFiles()]) expect(await refusalOf(show(paper, 'floor', caller))).toMatchObject({ status: 400, path: 'body/to' })
+    // Without the price grain the priced file is not there at all (the money wall: "File not found."); with it, never to the floor.
+    for (const caller of [sales(), officeWithFiles()]) expect(await refusalOf(show(paper, 'floor', caller))).toMatchObject({ status: 404, message: 'File not found.' })
+    const seesPrices = (permissions: readonly string[]) => callerFor(h.database, { audience: 'office', tenantId: world.tenantId, actorId: world.officeId, companyId: W.companyA, grants: [grant([...permissions, 'money.price'])], requestId: newId() })
+    for (const caller of [seesPrices(templateOf('sales')!.permissions), seesPrices([...OFFICE_RIGHTS, 'files.manage'])]) {
+      const refusal = await refusalOf(show(paper, 'floor', caller))
+      expect(refusal, JSON.stringify(refusal)).toMatchObject({ status: 400, path: 'body/to' })
+    }
     expect((await fileRow(paper)).visibility.sort()).toEqual(['OFFICE', 'PARTNER'])
   })
 

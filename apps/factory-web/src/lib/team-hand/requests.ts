@@ -76,8 +76,12 @@ export const takeBackOrderRequest = (salesOrderId: string, workerId: string, ove
   schema: orderWithdrawnSchema,
 })
 
-const orderGivenSchema = z.object({ groupId: z.string(), gives: z.array(z.object({ bundleIds: z.array(z.string()).optional().default([]) })), ready: z.array(z.unknown()).optional().default([]), already: z.array(z.unknown()).optional().default([]) })
+const orderGivenSchema = z.object({ groupId: z.string(), gives: z.array(z.object({ bundleIds: z.array(z.string()).optional().default([]) })), ready: z.array(z.unknown()).optional().default([]), already: z.array(z.unknown()).optional().default([]), doneHere: z.array(z.unknown()).optional().default([]) })
 export type HandOrderGiven = z.infer<typeof orderGivenSchema>
+/** A whole order given: how many baskets it gave, and how many it left out because they were done at their step already (the screens say both). */
+export const orderGivenCounts = (answer: HandOrderGiven): { readonly given: number; readonly leftOut: number } => ({ given: answer.gives.reduce((sum, one) => sum + one.bundleIds.length, 0), leftOut: answer.doneHere.length })
+/** The answer read as the screens read it (exported for tests). */
+export const readOrderGiven = (value: unknown): HandOrderGiven => orderGivenSchema.parse(value)
 
 /** A whole order to one person: every open basket of it, one act with one Undo (its group). */
 export const giveOrderRequest = (salesOrderId: string, workerId: string, override?: OverrideInput): HandRequest<HandOrderGiven> => ({

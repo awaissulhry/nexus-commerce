@@ -153,11 +153,12 @@ beforeAll(async () => {
   await partnerPerson(people.designer, P1, ['customer-designer'])
   await partnerPerson(people.other, world.partyId, ['customer-admin'])
   for (const key of Object.keys(people) as (keyof typeof people)[]) browsers[key] = await signedIn(people[key])
-  owner = (await officePerson('otto.owner@brand-privacy.example.com', 'owner')).browser
+  const ownerPerson = await officePerson('otto.owner@brand-privacy.example.com', 'owner')
+  owner = ownerPerson.browser
   const designer = await officePerson('dana.designer@brand-privacy.example.com', 'designer')
   factoryDesigner = designer.browser
-  await h.database.withScope({ audience: 'office', tenantId: T, actorId: designer.id }, (client) =>
-    client.recordFollower.create({ data: { id: newId(), recordType: 'SalesOrder', recordId: so2, userId: designer.id, reason: 'ADDED', createdById: designer.id }, select: { id: true } }),
+  await h.database.withScope({ audience: 'office', tenantId: T, actorId: ownerPerson.id }, (client) =>
+    client.recordFollower.create({ data: { id: newId(), recordType: 'SalesOrder', recordId: so2, userId: designer.id, reason: 'ADDED', createdById: ownerPerson.id }, select: { id: true } }),
   )
   // Each sign-in moved the harness clock on; the database refuses times ahead of its own (brand-book.pg's F1).
   h.clock.set(new Date(Date.now() - 2_000))

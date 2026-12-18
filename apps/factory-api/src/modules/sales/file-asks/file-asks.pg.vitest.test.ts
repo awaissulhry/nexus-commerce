@@ -353,12 +353,17 @@ describe('S2.1 change, reassign, cancel', { timeout: SLOW_TEST_TIMEOUT_MS }, () 
 
 // =================================================================================================================================
 describe('S2.1 the Restrict keys in words (lead): a line or a step a file ask names stays', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
-  it('an amendment that leaves out a line a file ask lands on is refused in words, before any write', async () => {
+  // Since R6 (#3258) a line left out of an amendment is taken out (closed, never deleted) — before, it was removed, so a line a file ask
+  // named was refused. The rule stays: the line the ask names is still there, the ask still names it.
+  it('an amendment that leaves out a line a file ask lands on takes it out, never deletes it: the ask keeps its line', async () => {
     const order = await alphaOrder(`PO-OF031-${run}`)
-    await made('owner', order.id, askBody({ kind: 'PERSON', userId: PEOPLE.planner }, { target: { type: 'SALES_ORDER_LINE', lineId: order.lines[1]!.id } }))
-    const review = await ok('owner', 'POST', `/sales/orders/${order.id}/amendments/preview`, { version: order.version, reason: 'Made-up: the customer dropped the second colour.', lines: [{ id: order.lines[0]!.id }] })
-    expect(review.ok).toBe(false)
-    expect(JSON.stringify(review.problems)).toContain(`Line ${order.lines[1]!.seq} is referred to by a file ask`)
+    const ask = await made('owner', order.id, askBody({ kind: 'PERSON', userId: PEOPLE.planner }, { target: { type: 'SALES_ORDER_LINE', lineId: order.lines[1]!.id } }))
+    const body = { version: order.version, reason: 'Made-up: the customer dropped the second colour.', lines: [{ id: order.lines[0]!.id }] }
+    const review = await ok('owner', 'POST', `/sales/orders/${order.id}/amendments/preview`, body)
+    expect(review.ok, JSON.stringify(review.problems)).toBe(true)
+    await ok('owner', 'POST', `/sales/orders/${order.id}/amendments`, body, 201)
+    expect(await one(`SELECT "takenOut", "closedShortAt" IS NOT NULL AS closed FROM "SalesOrderLine" WHERE id = $1`, [order.lines[1]!.id])).toEqual({ takenOut: true, closed: true })
+    expect(await one(`SELECT "salesOrderLineId" FROM "FileAsk" WHERE id = $1`, [ask.ask.id])).toEqual({ salesOrderLineId: order.lines[1]!.id })
   })
 
   it('a draft’s operations never lose a step a file ask names (409 in words)', async () => {

@@ -173,7 +173,9 @@ describe('the timeline shows the field lines between the comments', () => {
 describe('the export of a search', () => {
   it('reads the same rows as the screen, from the page’s address', async () => {
     const query = auditSearchExport.query(new URLSearchParams('area=quotes&who=' + marco))
-    expect(query).toEqual({ action: 'quotes.', actorId: marco })
+    // N33: the page's older `who` and `area` reach the export as the bar's term (who → actorId, area → action starts with "quotes."):
+    // the same rows as before, as the next lines read them.
+    expect(query).toEqual({ f: `who:${marco};area:quotes` })
     const caller = callerFor(database, { ...SESSIONS.auditor!, requestId: 'test-export' } as never)
     const page = await auditSearchExport.read(caller, query, null, 10)
     expect((page.rows as Entry[]).map((entry) => entry.id).sort()).toEqual([ids.price, ids.sibling].sort())

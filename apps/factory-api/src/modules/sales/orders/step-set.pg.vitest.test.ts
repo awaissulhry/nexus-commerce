@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { STEP_SET_REFUSAL_WORDS } from '@nexus/factory-domain/sales/orders/step-set'
+import { isHandStep, STEP_SET_REFUSAL_WORDS } from '@nexus/factory-domain/sales/orders/step-set'
 import { officeWorld, type OfficeWorld } from './testing/office-world'
 
 /**
@@ -132,8 +132,9 @@ describe('ST-5 + ST-6 many, the group, the brand wall', () => {
     const so1 = await orderOf(w.ids.so1)
     const so2 = await orderOf(w.ids.so2)
     const counts = await untouched()
-    // so2's own facts as the target: so2 stays (SAME_AS_FACTS), so1 moves (unless its facts say the same; then it is the stay).
-    const step = so2.status === 'CONFIRMED' ? 'IN_PRODUCTION' : so2.status
+    // One order's own facts as the target: that order stays (SAME_AS_FACTS), the other moves. The facts must be a step that may be set by
+    // hand (SEED-SO-0002 is PARTLY_SHIPPED, not one of HAND_STEPS: sent as the step, the route refused the body).
+    const step = isHandStep(so2.status) ? so2.status : isHandStep(so1.status) ? so1.status : 'IN_PRODUCTION'
     const many = await w.post('stepper', `${S}/step-many`, { orderIds: [w.ids.so1, w.ids.so2], step, reason: REASON, showCustomer: false })
     expect(many.statusCode, many.body.slice(0, 400)).toBe(200)
     const answer = many.json()

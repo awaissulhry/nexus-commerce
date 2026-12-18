@@ -374,7 +374,8 @@ describe('a repeat order from the saved profile (SAL-300) and the worksheet (SAL
     expect(await riders('nextFitting:next-30-days')).toEqual([RIDER])
     expect(await riders('nextFitting:none')).toEqual([OLD_RIDER])
     // The tiles count under the bar, its review aside.
-    const tiles = (await ok('sales', 'GET', `/sales/mtm/profiles?f=${encodeURIComponent('nextFitting:next-30-days;review:WAITING')}`)).tiles
+    // This customer's riders, as every read above (the seed's other customer has a waiting rider with a fitting booked too).
+    const tiles = (await ok('sales', 'GET', `/sales/mtm/profiles?partyId=${S.r1}&f=${encodeURIComponent('nextFitting:next-30-days;review:WAITING')}`)).tiles
     expect(tiles.waitingReview).toBe(0)
     await force(`DELETE FROM "Appointment" WHERE place = 'Made-up N33 room'`)
     const choices = (await ok('sales', 'GET', '/list-filters/sales.made-to-measure/garment')).choices.map((choice: Json) => choice.value)

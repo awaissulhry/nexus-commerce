@@ -157,15 +157,19 @@ export async function openFloorRoom(caller: CommandCaller, body: { readonly team
   if (!mayOnThread(actor, THREADS_READ, recordType, scope)) throw notFound()
   if (!mayOnThread(actor, THREADS_POST, recordType, scope)) throw new ForbiddenError()
   if (!found.active || !found.gate) throw closed()
+  // A room that is there already is only read (200): no command, so no write and no audit row (command() refuses a write that
+  // audits nothing: the room found was a 500 before).
+  const there = await caller.withClient((client) => (found.team ? teamRoomOf(client, found.team.id) : roomOf(client, found.site.id)))
+  if (there) return { recordType, recordId: there.id, created: false }
   const { result } = await command(caller, { name: found.kind === 'TEAM' ? 'threads.openTeamRoom' : 'threads.openFloorRoom', idempotencyKey, input: { ...body } }, async (tools) => {
-    if (found.team) {
-      const before = await teamRoomOf(tools.tx, found.team.id)
-      const room = await ensureTeamRoom(tools, found.team, context.actorId)
-      return { recordType: TEAM_ROOM_RECORD, recordId: room.id, created: before === null } as const
-    }
-    const before = await roomOf(tools.tx, found.site.id)
-    const room = await ensureFloorRoom(tools, { companyId: found.site.companyId, siteId: found.site.id }, context.actorId)
-    return { recordType: FLOOR_ROOM_RECORD, recordId: room.id, created: before === null } as const
+    // ensure… audits only the room it made.
+    let made = false
+    const counted = { ...tools, audit: (row: Parameters<typeof tools.audit>[0]) => ((made = true), tools.audit(row)) }
+    const room = found.team ? await ensureTeamRoom(counted, found.team, context.actorId) : await ensureFloorRoom(counted, { companyId: found.site.companyId, siteId: found.site.id }, context.actorId)
+    // Made by someone else since the read above (two offices, or the floor's first post, at the same moment): the found room is
+    // still recorded, as every command is.
+    if (!made) tools.audit({ recordType, recordId: room.id, after: { found: true } })
+    return { recordType, recordId: room.id, created: made } as const
   })
   return result
 }

@@ -596,7 +596,8 @@ describe('N33: the filter bar of Changes & versions', () => {
       expect(customers.filter((value: string) => value !== P1)).toEqual([])
       const products = (await ok('alphaOnly', 'GET', `/list-filters/${list}/product`)).choices.map((one: Json) => one.value)
       const brands = await admin('SELECT DISTINCT "brandPartyId"::text AS brand FROM "Style" WHERE id = ANY($1::uuid[])', [products])
-      expect(brands.filter((row) => row.brand !== P1)).toEqual([])
+      // Only A's label, or our own collection (no brand: everyone's, B-PR-10) — never another brand's style.
+      expect(brands.filter((row) => row.brand !== P1 && row.brand !== null)).toEqual([])
     }
     const released = await asked('viewer', 'released-versions', `product:${jacket2};released:today`)
     expect(released.rows.length).toBeGreaterThan(0)

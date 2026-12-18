@@ -15,6 +15,7 @@ import { usePortalOptions } from '../../../platform/auth/portal/service'
 import { freshGuard, mailedCode, portalBrowser, portalWorld } from '../../../platform/auth/portal/testing/portal'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, startHarness, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
+import { useServerClock } from '../../../core/time'
 
 /**
  * s4 (session 4 of the Owner round 2026-12-17, N28-N30; plan S11 portal tests 1, 2, 3, 6, 7): the customer's returns grid, the
@@ -373,11 +374,20 @@ describe('the customer’s returns grid (s4 N28-N30)', { timeout: SLOW_TEST_TIME
     expect(await cellIds()).toContain(mine)
 
     // The office takes it out: the customer reads "the factory", and does not put it back; the office does.
-    await written(office, 'POST', `/files/${mine}/remove`, {})
-    expect(await listed(browsers.buyer, listUrl, mine)).toMatchObject({ removed: { by: { side: 'FACTORY', name: 'The factory' } }, held: { en: 'The factory removed this file: ask the factory.' } })
-    expect((await send(browsers.buyer, 'POST', `/portal/files/${mine}/put-back`)).status).toBe(409)
-    expect(await listed(office, `/sales/returns/${returnId}/photos?lineId=${lineId}`, mine)).toMatchObject({ removed: { by: { side: 'FACTORY' } }, held: null })
-    await written(office, 'POST', `/files/${mine}/put-back`, {})
+    // One clock, as in the app: the customer's rows above are dated by the harness clock (ahead of the system's: every sign-in
+    // moves it), so the office writes on it too, a second later; on the system clock its remove would read as the older one.
+    useServerClock(h.clock)
+    try {
+      h.clock.advance(1_000)
+      await written(office, 'POST', `/files/${mine}/remove`, {})
+      expect(await listed(browsers.buyer, listUrl, mine)).toMatchObject({ removed: { by: { side: 'FACTORY', name: 'The factory' } }, held: { en: 'The factory removed this file: ask the factory.' } })
+      expect((await send(browsers.buyer, 'POST', `/portal/files/${mine}/put-back`)).status).toBe(409)
+      expect(await listed(office, `/sales/returns/${returnId}/photos?lineId=${lineId}`, mine)).toMatchObject({ removed: { by: { side: 'FACTORY' } }, held: null })
+      h.clock.advance(1_000)
+      await written(office, 'POST', `/files/${mine}/put-back`, {})
+    } finally {
+      useServerClock(undefined)
+    }
     expect(await cellIds()).toContain(mine)
 
     // The brand wall: another customer reads, takes out and puts back nothing; the office's own photo is unknown to the customer.

@@ -485,10 +485,10 @@ describe('the tenant wall', () => {
       const answer = (await call(session, 'GET', `/imports?${query}`)).json() as { jobs: Job[]; nextBefore: string | null }
       return { ids: answer.jobs.map((entry) => entry.id), nextBefore: answer.nextBefore }
     }
-    const all = await ids('limit=200')
-    expect((await ids(`limit=200&f=${encodeURIComponent('state:planned;refused:yes')}`)).ids).toContain(job.id)
-    expect((await ids(`limit=200&f=${encodeURIComponent('state:planFailed')}`)).ids).not.toContain(job.id)
-    expect((await ids(`limit=200&f=${encodeURIComponent('importer:nope.nothing')}`)).ids).toEqual([])
+    const all = await ids('limit=100')
+    expect((await ids(`limit=100&f=${encodeURIComponent('state:planned;refused:yes')}`)).ids).toContain(job.id)
+    expect((await ids(`limit=100&f=${encodeURIComponent('state:planFailed')}`)).ids).not.toContain(job.id)
+    expect((await ids(`limit=100&f=${encodeURIComponent('importer:nope.nothing')}`)).ids).toEqual([])
     const seen: string[] = []
     for (let before: string | null = ''; before !== null; ) {
       const page: { ids: string[]; nextBefore: string | null } = await ids(`limit=1${before ? `&before=${before}` : ''}`)
@@ -496,7 +496,7 @@ describe('the tenant wall', () => {
       before = page.nextBefore
     }
     expect(seen).toEqual(all.ids)
-    expect((await ids('limit=200', 'ownerB')).ids).toEqual([])
+    expect((await ids('limit=100', 'ownerB')).ids).toEqual([])
     expect((await call('owner', 'GET', '/imports?f=nope:X')).statusCode).toBe(400)
   })
 
