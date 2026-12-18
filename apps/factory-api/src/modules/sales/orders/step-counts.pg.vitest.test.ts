@@ -37,7 +37,7 @@ async function agrees(who: OfficeKey): Promise<Json> {
 }
 
 beforeAll(async () => {
-  w = await officeWorld('s3-step-counts')
+  w = await officeWorld('s3stepcount') // the database label owb_of1_s3stepcount: 19 characters (at most 20)
 }, 900_000)
 
 afterAll(async () => {

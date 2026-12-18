@@ -25,6 +25,8 @@ import { useScanner } from '../../../platform/files/scan/service'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { findMarkers, markersOf, productionTwoBrands, twoBrandIds, twoBrandSessions, type Marker, type ProductionTwoBrands } from '../../production/testing/two-brands'
 import { FILE_ACT_REFUSALS } from './rules'
+import { ZIP_EMPTY_WORDS } from '../orders/files-zip'
+import { useServerClock } from '../../../core/time'
 
 /**
  * s3-files (owner round 2026-12-17, Session 3 PR 1, N11 / N31; contract § 8) — files like Gmail on an order's files, through the real
@@ -144,6 +146,9 @@ async function fileOn(recordType: string, recordId: string, originalName: string
 beforeAll(async () => {
   h = await startHarness('s3_file_acts')
   h.clock.set(new Date())
+  // ONE clock for both doors (as urgency-world, fix-pr-9): the office app and the portal app write their audit times on it, so "the newest
+  // remove" of a file is the one done last.
+  useServerClock(h.clock)
   usePortalOptions({ answerFloorMs: 0 })
   await seedCore({ db: h.database, namespace: NS })
   await seedFiles({ db: h.database, namespace: NS })
@@ -154,6 +159,13 @@ beforeAll(async () => {
   const actorId = newId()
   await h.database.withScope({ audience: 'office', tenantId: T, actorId }, async (client) => {
     await applySystemRoleChanges(client, await systemRoleChanges(client), { now: h.clock.now(), actorId })
+    // A ready default sender (a FAKE mailbox): without one no portal sign-in code is mailed (auth-mail.ts canDeliver).
+    const accountId = newId()
+    await client.integrationAccount.create({ data: { id: accountId, provider: 'SES', code: 'ses-portal-s3f', label: 'Mail (fake)', mode: 'FAKE', rateLimitPerMinute: 6000, rateLimitBurst: 1000 } })
+    const domain = `mail.${NS}.example.com`
+    await client.emailIdentity.create({
+      data: { id: newId(), companyId: companyA, kind: 'NOTIFICATION', domain, fromAddress: `noreply@${domain}`, displayName: 'Seed A', displayNamePolicy: 'COMPANY', replyDomain: `reply.${NS}.example.com`, accountId, verificationStatus: 'SUCCESS', dkimStatus: 'SUCCESS', isDefault: true },
+    })
   })
   officeApp = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
@@ -198,6 +210,7 @@ beforeEach(() => {
 })
 
 afterAll(async () => {
+  useServerClock(undefined)
   useAbuseGuard(undefined)
   usePortalOptions({})
   await officeApp?.close()
@@ -251,6 +264,11 @@ describe('s3-files: files like Gmail on an order (contract § 8)', { timeout: SL
   })
 
   it('Remove hides the file from every list (both doors, ?removed, the generic list, the zip, the download); Put back brings it back', async () => {
+    // The zip before: the customer's own file (uploaded, its bytes stored) is in it; the files planted straight in the table have no bytes.
+    const zipBefore = await post('alpha', `${portalFiles(w.a.salesOrderId)}/zip`)
+    expect(zipBefore.status, JSON.stringify(zipBefore.body)).toBe(200)
+    const zippedBefore = Number(zipBefore.response.headers['x-files'])
+    expect(zippedBefore).toBeGreaterThanOrEqual(1)
     const removed = await post('alpha', `/portal/files/${files.own}/remove`, { reason: 'Made-up: a wrong logo' })
     expect(removed.status, JSON.stringify(removed.body)).toBe(200)
     expect(removed.body.file).toMatchObject({ id: files.own, status: 'REMOVED' })
@@ -267,9 +285,14 @@ describe('s3-files: files like Gmail on an order (contract § 8)', { timeout: SL
     const generic = await office('GET', `/files?recordType=SalesOrder&recordId=${w.a.salesOrderId}`)
     expect(JSON.stringify(generic.body)).not.toContain(files.own)
     expect((await office('GET', `/files/${files.own}/download`)).status).toBeGreaterThanOrEqual(400)
+    // The removed file is zipped no more: one file fewer — or, when it was the only one with bytes, nothing left to zip (409 in words).
     const zip = await post('alpha', `${portalFiles(w.a.salesOrderId)}/zip`)
-    expect(zip.status).toBe(200)
-    expect(Number(zip.response.headers['x-files']) + Number(zip.response.headers['x-missing'])).toBe((await get('alpha', portalFiles(w.a.salesOrderId))).total)
+    if (zippedBefore === 1) expect([zip.status, zip.body.error?.message]).toEqual([409, ZIP_EMPTY_WORDS.en])
+    else {
+      expect(zip.status).toBe(200)
+      expect(Number(zip.response.headers['x-files'])).toBe(zippedBefore - 1)
+      expect(Number(zip.response.headers['x-files']) + Number(zip.response.headers['x-missing'])).toBe((await get('alpha', portalFiles(w.a.salesOrderId))).total)
+    }
     // One quiet line, naming the (unpriced) file; the person's own row for the order log.
     expect(await quietLines('quiet.fileRemoved', files.own)).toBe(1)
     expect((await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AuditLog" WHERE action = 'portal.files.remove' AND "recordId" = $1 AND audience = 'PARTNER'`, [files.own]))[0]!.n).toBe(1)

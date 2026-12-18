@@ -526,10 +526,13 @@ export async function requestUpload(runtime: FilesRuntime, caller: CommandCaller
   // s3-files (owner round 2026-12-17, N31; contract § 6): an OFFICE upload whose name looks like a price paper is born priced — the
   // Files screens no longer ask — and so leaves the floor's sharing (the floor never sees money).
   const pricedByName = contextOf(caller).audience === 'office' && looksPriced(input.originalName)
+  // Only a price read from the NAME alone takes the floor off quietly: a person who ticked "priced" AND shared with a floor is told
+  // in words (B-CP-014's refusal below), never silently changed.
+  const floorOffQuietly = pricedByName && input.priced !== true
   const asked: Sharing = {
-    visibility: normaliseVisibility(pricedByName ? input.visibility?.filter((audience) => audience !== 'FLOOR') : input.visibility),
+    visibility: normaliseVisibility(floorOffQuietly ? input.visibility?.filter((audience) => audience !== 'FLOOR') : input.visibility),
     companyId: input.companyId ?? null,
-    floorSiteId: pricedByName ? null : (input.floorSiteId ?? null),
+    floorSiteId: floorOffQuietly ? null : (input.floorSiteId ?? null),
     partyId: input.partyId ?? null,
   }
   // ---- B-OF-014 (order files tab; F5-B15, F5-B1): through the generic route an office person adds a file only to a record they reach

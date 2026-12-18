@@ -1,4 +1,4 @@
-import { seedAt } from '../seed-calendar'
+import { seedHappened } from '../seed-calendar'
 import { seedUuid, type SeedContext } from '../seeding'
 
 /**
@@ -14,7 +14,8 @@ import { seedUuid, type SeedContext } from '../seeding'
  * (seed/sales.ts, seed/portal-sales.ts, seed/portal-auth.ts) of the same namespace first.
  */
 
-const T = { opened: seedAt('2026-11-21T16:00:00.000Z'), marked: seedAt('2026-11-21T16:30:00.000Z') } as const
+// A seen mark HAPPENED: as written, never moved into the future (the guard refuses a seen time in the future; seedAt moved it on).
+const T = { opened: seedHappened('2026-11-21T16:00:00.000Z'), marked: seedHappened('2026-11-21T16:30:00.000Z') } as const
 
 export interface OrderSeenFixture {
   readonly tenantId: string

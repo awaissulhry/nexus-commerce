@@ -8,6 +8,7 @@ import { classifiedModels, partnerWalledColumns } from './ownership'
 import { FLOOR_ROLE, PARTNER_ROLE, RUNTIME_LOGIN } from './roles'
 import { seedUuid } from './seeding'
 import { migratedDatabase, type MigratedDatabase } from './testing/database'
+import { seedSalesOrderStepSet } from './testing/sales-order-step-set'
 import { loadOwnership, loadSchema } from './tools'
 
 /**
@@ -71,6 +72,8 @@ beforeAll(async () => {
   productA = await seedProduct({ db: factory, namespace: 'sales-a' })
   salesA = await seedSales({ db: factory, namespace: 'sales-a' })
   salesB = await seedSales({ db: factory, namespace: 'sales-b' })
+  // A step set by hand on A's SEED-SO-0001: its office-only columns (the reason, who, the group, the facts) are read below.
+  await seedSalesOrderStepSet({ db: factory, namespace: 'sales-a' })
 }, 60_000)
 
 afterAll(async () => {
@@ -261,8 +264,9 @@ describe('the partner wall', () => {
   })
 
   it('the floor reads and writes nothing of sales', async () => {
-    // W1's eleven and W2a's amendments and payment schedule (schema wave 2/7).
-    expect(models).toHaveLength(13)
+    // W1's eleven and W2a's amendments and payment schedule (schema wave 2/7); the seen marks (OrderSeen) and the steps set by hand
+    // (SalesOrderStepSet) of the 2026-12-17 round.
+    expect(models).toHaveLength(15)
     for (const { model, ownership } of models) {
       expect(ownership.access[FLOOR_ROLE], model.name).toBeUndefined()
       await expect(sql(floor(), `SELECT id FROM "${model.table}" LIMIT 1`), model.name).rejects.toThrow(DENIED)

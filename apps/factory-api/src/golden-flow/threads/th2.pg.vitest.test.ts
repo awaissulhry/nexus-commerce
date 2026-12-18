@@ -187,9 +187,12 @@ describe('B-TH-037 golden flow TH-2: a request becomes an order, a style draft, 
     const read = (await A('GET', `/portal/inquiries/${G.request.id}`)).request
     expect(read.state).toMatchObject({ code: 'ORDER_CONFIRMED', words: { en: 'Order confirmed' } })
     expect(read.made.order).toMatchObject({ id: G.order.id, yourNumber: { words: { en: expect.stringMatching(/^Your order \d+$/) } } })
-    // owr-s2-ov1c: the file went to the draft order the office started from the request (the order's request).
+    // owr-s2-ov1c: the file went to the draft order the office started from the request (the order's request). Since #3258 (s2-lines-tabs,
+    // accept-artwork.ts) the Confirm MOVES the draft's files to the order made (never a copy): the customer reads it on its order's files.
     const draft = (await A('GET', `/portal/order-requests/${G.draft}`)).request
-    expect((draft.files.references as Json[]).map((file) => file.originalName)).toEqual([BRAND_ALPHA.fileName])
+    expect((draft.files.references as Json[]).map((file) => file.originalName)).toEqual([])
+    const orderFiles = await A('GET', `/portal/sales-orders/${G.order.id}/files`)
+    expect((orderFiles.groups as Json[]).flatMap((group) => (group.files as Json[]).map((file) => file.name))).toContain(BRAND_ALPHA.fileName)
     const news = (await A('GET', '/portal/notifications')).items as Json[]
     expect(news.some((item) => item.record.id === G.order.id && /is confirmed/.test(item.sentence.en))).toBe(true)
   })

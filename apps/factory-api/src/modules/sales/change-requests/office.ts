@@ -3,7 +3,7 @@ import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Is
 import { reachesEveryParty, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions' // B-SA-042
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
-import type { AmendLineInput } from '@nexus/factory-domain/sales/amendments/amendments'
+import { customerAsked, stillToAccept, type AmendLineInput } from '@nexus/factory-domain/sales/amendments/amendments'
 import { cancelFeeFor, type CancelFee } from '@nexus/factory-domain/sales/change-requests/fee'
 import { amendmentLinesOf, answerProblems, ORDER_REQUEST_KIND_WORDS, rulesOf, type AskedCell, type OrderRequestKind, type Words } from '@nexus/factory-domain/sales/change-requests/rules'
 // B-PR-27a: a line in another colourway (a new line, the old one closed short).
@@ -472,7 +472,12 @@ export async function acceptPreviewOf(db: Reader, tenantId: string, row: OfficeR
       const plan = await planAmendment(db, order, order.status, facts, body, now)
       if (isIssueList(plan)) problems.push(...plan)
       else {
-        amendment = diffView(plan.diff)
+        // owr-s3-asks (D3): the preview says what Accept does — the same rule as Accept's amendInCommand: a colour that keeps the total
+        // asks nobody; else asked only when what the customer pays goes up, and not when the customer said yes already (the person who
+        // asked sees prices, or agreed our priced counter-offer). Accept adds no fee of ours here.
+        const yes = colourKeepsTotal(cells) ? null : await customerYesOf(db, tenantId, row, now)
+        const asks = !colourKeepsTotal(cells) && stillToAccept(customerAsked(body.askCustomer, { netBefore: plan.diff.netBefore, netAfter: plan.diff.netAfter, feeAmount: null }), yes !== null, null)
+        amendment = { ...diffView(plan.diff), reacceptanceNeeded: asks }
         // The old line of a colourway change is closed short after the amendment (it wants what shipped of it).
         const coloured = colourLinesOf(cells).filter((colour) => colour.sizes.length > 0).map((colour) => colour.fromLineId)
         const closing = coloured.length > 0 ? await storedGapLines(db, order, coloured, new Set(coloured)) : []

@@ -143,7 +143,8 @@ describe('S1 — a step set by hand (INSERT)', () => {
 describe('S2 — append-only; the end set once', () => {
   it('never deleted or truncated (not even by the owner); step, reason, tick and who never change', async () => {
     const id = await setStep(await plantOrder())
-    await expect(run(office(), `DELETE FROM "SalesOrderStepSet" WHERE id = $1::uuid`, id)).rejects.toThrow(NEVER_DELETED)
+    // The office has no DELETE grant on it at all (refused before the guard); the owner has, and the guard refuses it.
+    await expect(run(office(), `DELETE FROM "SalesOrderStepSet" WHERE id = $1::uuid`, id)).rejects.toThrow(DENIED)
     await expect(db.admin.query(`DELETE FROM "SalesOrderStepSet" WHERE id = $1::uuid`, [id])).rejects.toThrow(NEVER_DELETED)
     await expect(db.admin.query(`TRUNCATE "SalesOrderStepSet"`)).rejects.toThrow(NEVER_TRUNCATED)
     await expect(update(office(), 'SalesOrderStepSet', id, `step = 'DELIVERED'`)).rejects.toThrow(NEVER_CHANGES)
@@ -216,9 +217,11 @@ describe('S4 — the walls: the customer, brand B, the floor', () => {
     expect(await sql(partner(P2), `SELECT count(*)::int AS n FROM "SalesOrderStepSet" WHERE "orderId" = $1::uuid`, ofA)).toEqual([{ n: 0 }])
     expect(await sql(partner(P2), `SELECT "orderId"::text AS "orderId" FROM "SalesOrderStepSet"`)).toEqual([{ orderId: ofB }])
     expect(await sql(partner(P1), `SELECT count(*)::int AS n FROM "SalesOrderStepSet" WHERE "orderId" = $1::uuid`, ofB)).toEqual([{ n: 0 }])
-    // A row naming B as the customer of A's order: the order's composite key refuses it.
-    const order = await orderOf(ofA)
-    await expect(insert(office(), 'SalesOrderStepSet', { id: randomUUID(), companyId: order.companyId, partyId: P2, orderId: ofA, step: 'READY', factStatusAtSet: 'CONFIRMED', reason: 'Made-up wrong customer', showCustomer: true, setById: a.actorId })).rejects.toThrow(FOREIGN)
+    // A row naming B as the customer of an order of A: the order's composite key refuses it. An order of A with no step standing
+    // (ofA has one: the one-standing index would refuse the row before the key is read).
+    const freeOfA = await plantOrder()
+    const order = await orderOf(freeOfA)
+    await expect(insert(office(), 'SalesOrderStepSet', { id: randomUUID(), companyId: order.companyId, partyId: P2, orderId: freeOfA, step: 'READY', factStatusAtSet: 'CONFIRMED', reason: 'Made-up wrong customer', showCustomer: true, setById: a.actorId })).rejects.toThrow(FOREIGN)
   })
 
   it('the floor reads nothing (no grant)', async () => {

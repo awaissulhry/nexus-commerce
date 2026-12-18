@@ -334,3 +334,15 @@ describe('the flag is carried: Use on, a new version, a module’s copy, and the
     expect([await pricedOf(plain.id), await pricedOf(asked.body.file.id), await pricedOf(carried.body.file.id)]).toEqual([false, false, true])
   })
 })
+
+// s3-files (N31, contract § 6): the other path of the floor refusal above — priced by its NAME alone (no tick) and asked for a floor: born
+// priced, and the floor is taken off quietly (the Files screens no longer ask; a TICKED one with a floor is refused in words). Last in the
+// file: its pending file on SO1 counts in no list read before it.
+describe('a priced name without the tick', () => {
+  it('a name that looks priced, not ticked, asked for a floor: born priced and stored without the floor (201)', async () => {
+    const made = await announce('owner', pdf('named'), { originalName: 'Price list for the floor.pdf', recordType: 'SalesOrder', recordId: SO1, visibility: ['OFFICE', 'FLOOR'], floorSiteId: siteA })
+    expect(made.status, made.raw).toBe(201)
+    expect(made.body.file).toMatchObject({ visibility: ['OFFICE'], floorSiteId: null })
+    expect(await pricedOf(made.body.file.id)).toBe(true)
+  })
+})
