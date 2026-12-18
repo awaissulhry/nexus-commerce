@@ -58,7 +58,7 @@ describe('owr-s2-26 M-114 / S2-3 — the phone cards: a loading state, and the d
   it('every host passes its loading to the cards: the Sheet (both doors) and the Lists of both doors', () => {
     expect(read('./view/OrdersSheet.tsx')).toContain('department={department} loading={props.loading} />')
     expect(read('../../areas/sales/orders/list/office-sheet/OfficeListView.tsx')).toContain('<SheetCards orders={props.orders} kind="office" t={t} locale={locale} onOpen={onOpen} department={department} loading={props.loading} empty={props.empty} />') // N33: + empty
-    expect(read('../../portal/customer/orders/view/PortalListView.tsx')).toContain('<SheetCards orders={props.orders} kind="portal" t={t} locale={locale} onOpen={onOpen} department={department} loading={props.loading} />')
+    expect(read('../../portal/customer/orders/view/PortalListView.tsx')).toContain('<SheetCards orders={props.orders} kind="portal" t={t} locale={locale} onOpen={onOpen} department={department} loading={props.loading} empty={props.')
     expect(messagesFor('it', ['orders-sheet'])['orders-sheet']!['part.cards.loading']).toBe('Caricamento degli ordini…')
   })
 
