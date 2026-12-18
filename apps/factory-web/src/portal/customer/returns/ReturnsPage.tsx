@@ -123,7 +123,11 @@ function ListContainer() {
   // Nothing at all: read without a search, this visit never searched (a search that finds nothing is the sheet's own words).
   const searched = useRef(false)
   if (q.trim() !== '') searched.current = true
-  const none = read !== null && sheet.state !== 'failed' && !searched.current && f === '' && read.tabs.find((entry) => entry.id === 'ALL')?.count === 0
+  // N33: the same for the filter bar. A visit that filtered keeps the sheet ("No rows with these filters" and Clear), also in
+  // the moment after Clear, when the read in hand still counts only what the filter kept.
+  const filtered = useRef(false)
+  if (f !== '') filtered.current = true
+  const none = read !== null && sheet.state !== 'failed' && !searched.current && !filtered.current && read.tabs.find((entry) => entry.id === 'ALL')?.count === 0
 
   // ── under it: the complaints (the Quality role) and the repairs (B-W2b-342) ────────────────────────────────────────
   const readsComplaints = can('portal.complaints.view')
@@ -243,7 +247,7 @@ function ListContainer() {
       kind: (kind) => t(`bar.kind.${kind}`),
       wish: (wish) => sheetWords.t(wish === 'NONE' ? 'wish.none' : `wish.${wish}`),
     },
-    labels: { kind: t('bar.kindLabel'), wish: sheetWords.t('col.wish') },
+    labels: { kind: t('bar.kindLabel'), wish: sheetWords.t('col.wish.portal') },
   })
   const noRows = useNoRows(bar, read?.cases.length)
 
