@@ -17,7 +17,7 @@ import { refusalWordsOf } from '../refusals'
 import { caseNameOf } from '../view/ReturnsGridCells'
 import { AddFromOrdersWindow } from './AddFromOrdersWindow'
 import type { CustomerOption } from './api'
-import { NEW_LIMITS, PHOTO_ACCEPT, draftHasWork, sendHeld, stepsAfter, unanswered, withCustomer, withItems, type Refusal, type Step } from './model'
+import { NEW_LIMITS, PHOTO_ACCEPT, draftHasWork, seededPickOf, sendHeld, stepsAfter, unanswered, withCustomer, withItems, type Refusal, type Step } from './model'
 import type { FailedStep } from './send'
 import type { ReturnDraftDesk } from './use-return-draft'
 import { newIdempotencyKey } from '../../api/client'
@@ -112,12 +112,13 @@ export function NewReturnFrame(props: NewReturnFrameProps): ReactElement {
   const held = offline ? t('new.window.offline') : !desk.ready ? t('new.window.opening') : missing ? refusal(missing) : null
   const linesHeld = sending ? t('new.window.sendingNow') : made ? t('new.window.changeInSheet') : open ? t('new.window.sendAgainFirst') : null
 
-  // Opened from an order's line: its items as soon as what was delivered is read (a failed read: the picker says so).
+  // Opened from an order's line: its items as soon as what was delivered is read (a failed read: the picker says so); nothing of
+  // that order delivered: no picker, the first row waits for the person's own words (seededPickOf).
   const deliveredState = delivered.state
   useEffect(() => {
     if (seedOrderId === null || !desk.ready || deliveredState === 'reading') return
-    const label = delivered.state === 'ready' ? delivered.items.find((item) => item.order?.id === seedOrderId)?.order?.label : undefined
-    setPicking({ find: label ? say(label, locale) : '' })
+    const seeded = seededPickOf(delivered.state === 'ready' ? delivered.items : null, seedOrderId)
+    if (seeded) setPicking({ find: seeded.label ? say(seeded.label, locale) : '' })
     onSeeded()
   }, [delivered, deliveredState, desk.ready, locale, onSeeded, seedOrderId])
 

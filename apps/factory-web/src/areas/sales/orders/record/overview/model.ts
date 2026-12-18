@@ -1,5 +1,5 @@
 import { countedRows, waitFaceOf } from '../../../../../lib/order-waits/model' // N14
-import type { OrderWait, OrderWaits } from '../../../../../lib/order-waits/schema'
+import type { OrderWait, OrderWaitCounts, OrderWaits } from '../../../../../lib/order-waits/schema'
 import type { HealthInput, HealthState } from '../../../../../lib/production/model'
 import type { DepositRequest, Order } from '../../api'
 import type { Phrase } from '../../model'
@@ -426,6 +426,14 @@ export function waitingCardOf(rows: readonly WaitingRow[], read: OrderProduction
  * owr-s2-f3 (P rec.js:57 `W.all.length`): + P's Still to do rows — the card, the badge, Open points and Changes say ONE number.
  */
 export const changesBadgeOf = (card: Pick<WaitingCard, 'onUs' | 'onCustomer' | 'still'> & { readonly todo?: readonly WaitingRow[] }): number => card.onUs.length + card.onCustomer.length + (card.todo ?? []).length + card.still.length
+
+/**
+ * N14 (owner round 2026-12-17, Session 3; "One number everywhere"): the order page's ONE number — the Changes tab's badge, the Asks &
+ * changes card's count and the Where card's "Open". With the order's own waits (the header's list): those for this reader, else those
+ * on the other side — "Still to do" and "Also open" are no waits. An older read without them: the card's own rows (changesBadgeOf).
+ */
+export const orderNumberOf = (waits: OrderWaitCounts | null, card: Parameters<typeof changesBadgeOf>[0] | null): number | null =>
+  waits ? waits.forYou || waits.onOther : card ? changesBadgeOf(card) : null
 
 /** A row of the card that waits on THIS reader: a yes they decide, a request their team answers, a P row whose door is theirs (P `turn`). */
 export const mineRowOf = (row: WaitingRow): boolean => row.mine === true || (row.door.kind === 'yes' && yesDoorOf(row.door.task).kind === 'decide') || (row.door.kind === 'answer' && !!row.door.request && waitsForMe(row.door.request))

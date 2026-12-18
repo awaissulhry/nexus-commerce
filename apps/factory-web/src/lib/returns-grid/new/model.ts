@@ -243,6 +243,18 @@ export function orderGroupsOf(items: readonly DeliveredItem[], rows: readonly Dr
   return [...groups].map(([key, group]) => ({ key, ...group }))
 }
 
+/**
+ * Opened from an order (`?start=…&order=…`): does "Add from orders" open by itself, once what was delivered is read? `items` null:
+ * the read failed. The order has delivered items: yes, its search holds the order's name. Nothing of that order delivered: no,
+ * the window opens alone and its first row is ready for the person's own words (fewer taps, no picker on nothing). A failed read:
+ * yes, with an empty search: the picker says it could not read and reads again.
+ */
+export function seededPickOf(items: readonly DeliveredItem[] | null, orderId: string): { readonly label: Words | null } | null {
+  if (items === null) return { label: null }
+  const label = items.find((item) => item.order?.id === orderId)?.order?.label
+  return label ? { label } : null
+}
+
 /** The ticked items as rows at the end, all their pieces that may come back; an item in the draft already and one with nothing left stay out. */
 export function withItems(draft: ReturnDraft, picked: readonly DeliveredItem[], mint: () => string): ReturnDraft {
   const held = new Set(draft.rows.flatMap((row) => (row.item?.kind === 'SOLD' ? [row.item.item.key] : [])))
