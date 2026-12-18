@@ -306,6 +306,7 @@ describe('the customer portal’s Finance: what is open, the statement, a deposi
         : { orderNumber: order!.ref, label: order!.ref ? { it: `Acconto per il vostro ordine ${order!.ref}`, en: `Deposit for your order ${order!.ref}` } : { it: 'Acconto', en: 'Deposit' } },
     )
     expect(JSON.stringify(items.body)).not.toMatch(/\bSO-\d/)
+    expect(JSON.stringify(items.body)).not.toMatch(/\bQT-\d/) // a quote's deposit: the customer's own quote number
     expect(items.body).toMatchObject({ mayPay: true, card: { available: true } })
     const home = await finance.get('/portal/home')
     expect(home.status, JSON.stringify(home.body)).toBe(200)

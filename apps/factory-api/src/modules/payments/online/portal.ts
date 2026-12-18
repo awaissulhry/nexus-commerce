@@ -79,9 +79,10 @@ export async function portalOpenItems(request: FastifyRequest, now: Date) {
       const allocated = (await db.paymentAllocation.aggregate({ where: { depositRequestId: row.id }, _sum: { amount: true } }))._sum.amount ?? 0
       // owr-s3-11 (plan § 5 walls): the order as the customer knows it (its own number, its PO), never the office's number.
       const order = row.orderId ? await db.salesOrder.findUnique({ where: { id: row.orderId }, select: { customerSeq: true, customerRef: true } }) : null
-      const version = row.quoteVersionId ? await db.quoteVersion.findUnique({ where: { id: row.quoteVersionId }, select: { revision: true, quote: { select: { number: true } } } }) : null
-      const quoteDocument = version ? `${version.quote.number} v${version.revision}` : null
-      if (row.amount - allocated > 0) deposits.push({ ...row, open: row.amount - allocated, order, quoteDocument })
+      // The quote as the customer knows it (its own number, "#3"), never the office's QT-… series.
+      const version = row.quoteVersionId ? await db.quoteVersion.findUnique({ where: { id: row.quoteVersionId }, select: { quote: { select: { customerSeq: true } } } }) : null
+      const quote = version ? version.quote : null
+      if (row.amount - allocated > 0) deposits.push({ ...row, open: row.amount - allocated, order, quote })
     }
     const ids = [...invoices.map((row) => row.id), ...deposits.map((row) => row.id)]
     const intents = ids.length === 0 ? [] : await db.paymentIntent.findMany({ where: { OR: [{ invoiceId: { in: ids } }, { depositRequestId: { in: ids } }] }, select: INTENT_COLUMNS })
@@ -127,10 +128,10 @@ export async function portalOpenItems(request: FastifyRequest, now: Date) {
     const intent = read.intents.get(row.id)
     return {
       depositRequestId: row.id,
-      label: depositLabelOf(row.order, row.quoteDocument),
+      label: depositLabelOf(row.order, row.quote),
       // owr-s3-11: the customer's own reference of the order ("#12"; its PO when it has none), never the office series.
       orderNumber: row.order ? (customerRefOf('ORDER', row.order.customerSeq) ?? row.order.customerRef) : null,
-      quoteDocument: row.quoteDocument,
+      quoteDocument: row.quote ? customerRefOf('QUOTE', row.quote.customerSeq) : null,
       orderId: seesOrders ? row.orderId : null, // N14 (owner round 2026-12-17, Session 3): Waiting for you opens the order
       dueDate,
       daysLate,

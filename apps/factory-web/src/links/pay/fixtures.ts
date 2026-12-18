@@ -28,7 +28,7 @@ const intent = (over: Partial<PaymentIntent> = {}): PaymentIntent => ({
 
 function depositPage(over: Partial<PayPage> = {}): PayPage {
   return {
-    what: { target: 'DEPOSIT_REQUEST', id: '00000000-0000-4000-8000-0000000001a9', number: null, orderNumber: 'SO-2026-0088', quoteDocument: 'Q-2026-0188 v2', issueDate: null, dueDate: '2026-11-04', currency: 'EUR', total: 228384, settled: 0, open: 228384 },
+    what: { target: 'DEPOSIT_REQUEST', id: '00000000-0000-4000-8000-0000000001a9', number: null, orderNumber: '#88', quoteDocument: '#3', issueDate: null, dueDate: '2026-11-04', currency: 'EUR', total: 228384, settled: 0, open: 228384 },
     status: 'TO_PAY',
     bank: { method: 'BANK_TRANSFER', amount: 228384, currency: 'EUR', dueDate: '2026-11-04', reference: 'Acconto Q-2026-0188 v2 SO-2026-0088', bank: { accountHolder: 'Officina Demo S.r.l.', iban: 'IT60X0542811101000000123456', bic: null, bankName: 'Banca Esempio' } },
     card: { available: true, methods: ['CARD', 'SEPA_DEBIT'], provider: 'PAYMENT_FAKE', mode: 'FAKE', reason: null },
@@ -41,7 +41,7 @@ function depositPage(over: Partial<PayPage> = {}): PayPage {
 
 function invoicePage(over: Partial<PayPage> = {}): PayPage {
   return depositPage({
-    what: { target: 'INVOICE', id: '00000000-0000-4000-8000-0000000002b9', number: 'FT-2026-00042', orderNumber: 'SO-2026-0088', quoteDocument: null, issueDate: '2026-10-20', dueDate: '2026-11-19', currency: 'EUR', total: 761280, settled: 228384, open: 532896 },
+    what: { target: 'INVOICE', id: '00000000-0000-4000-8000-0000000002b9', number: 'FT-2026-00042', orderNumber: '#88', quoteDocument: null, issueDate: '2026-10-20', dueDate: '2026-11-19', currency: 'EUR', total: 761280, settled: 228384, open: 532896 },
     bank: { method: 'BANK_TRANSFER', amount: 532896, currency: 'EUR', dueDate: '2026-11-19', reference: 'Fattura FT-2026-00042', bank: { accountHolder: 'Officina Demo S.r.l.', iban: 'IT60X0542811101000000123456', bic: 'BEXAITMM', bankName: 'Banca Esempio' } },
     ...over,
   })

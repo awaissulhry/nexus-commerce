@@ -62,6 +62,7 @@ const whatOut = output({
   id: id(),
   label: z.string(),
   number: z.string().nullable(),
+  /** The order and the quote by the customer's own numbers ("#12", "#3"): the office's series stay in the bank reference only. */
   orderNumber: z.string().nullable(),
   quoteDocument: z.string().nullable(),
   issueDate: z.string().nullable(),
@@ -134,6 +135,7 @@ const openDepositOut = output({
   label: words,
   /** owr-s3-11: the customer's own reference of the order ("#12"; its PO when it has no number of its own); null: a quote's deposit. */
   orderNumber: z.string().nullable(),
+  /** The quote of a deposit without an order, by the customer's own number ("#3"), never the office's QT-…; null: none. */
   quoteDocument: z.string().nullable(),
   /** N14 (owner round 2026-12-17, Session 3 PR 2): the order it pays, for who sees orders (its page opens from Waiting for you); else null. */
   orderId: id().nullable(),
