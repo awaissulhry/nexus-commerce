@@ -19,7 +19,9 @@ import type { Words } from '../portal-orders/status'
  *                         problem on a batch) · REVISION_REFUSED · REPROMISE_REFUSED
  *
  *   money      DEPOSIT, REST, PAYMENT_NOTICE, ACCEPT and REVISION_REFUSED (and a COUNTER with a fee) exist only for a reader who sees the
- *              order's prices; the designer never reads one. A row never carries an amount.
+ *              order's prices; the designer never reads one. A row never carries an amount. The changed order (ACCEPT, and the
+ *              customer's "no" to it, REVISION_REFUSED) is money in the portal only: there it is answered with its prices. In the office
+ *              every reader of the order counts it (Sales, who sees no price, makes the change and asks for the yes).
  *   end        a closed or cancelled order waits for nobody; a payment still open on one that was delivered waits.
  */
 
@@ -31,7 +33,15 @@ export type OrderWaitKind = (typeof ORDER_WAIT_KINDS)[number]
 
 /** Asks about money: only for a reader who sees the order's prices (never the designer). */
 export const MONEY_WAIT_KINDS = ['ACCEPT', 'DEPOSIT', 'REST', 'PAYMENT_NOTICE', 'REVISION_REFUSED'] as const satisfies readonly OrderWaitKind[]
-export const isMoneyWait = (kind: OrderWaitKind): boolean => (MONEY_WAIT_KINDS as readonly string[]).includes(kind)
+/**
+ * Owner round 2026-12-17, end check (th9 step 13; the walk's fault C): the changed order and the customer's "no" to it are money in the
+ * PORTAL only — answering it shows its prices (approvals-out kinds.ts REVISED_ORDER `price: true`), so a buyer without prices is never
+ * told it is their turn. In the office the row carries no amount and the change is Sales' own (Sales sees no price, Owner O1): every
+ * reader of the order counts it, so the order's number is never 0 while it waits for the customer's yes.
+ */
+export const PORTAL_ONLY_MONEY_KINDS = ['ACCEPT', 'REVISION_REFUSED'] as const satisfies readonly (typeof MONEY_WAIT_KINDS)[number][]
+export const isMoneyWait = (kind: OrderWaitKind, side: WaitSide): boolean =>
+  (MONEY_WAIT_KINDS as readonly string[]).includes(kind) && !(side === 'OFFICE' && (PORTAL_ONLY_MONEY_KINDS as readonly string[]).includes(kind))
 
 /**
  * Owner round 2026-12-17, end check (walk T4): a payment request is asked of the customer only while its step is due now, as the Money
