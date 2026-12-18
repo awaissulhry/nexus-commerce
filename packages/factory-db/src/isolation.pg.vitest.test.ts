@@ -134,6 +134,8 @@ import { seedOwrChatRest } from './testing/owr-chat-rest' // owr-b-1 DB-A
 import { seedMeasurementPage } from './testing/measurement-page' // owr-s3-11 (owr-s3-6's table)
 import { seedEmployeeDepartments } from './testing/employee-departments' // owr-s3-fin3
 import { seedChatFloorBridge } from './testing/chat-floor-bridge' // session 5 (Owner round 2026-12-17) N23/N24
+import { seedBasketTrack } from './testing/basket-track' // session 5 (Owner round 2026-12-17) N26
+import { seedDesignerShare } from './testing/designer-share' // session 6 (Owner round 2026-12-17) N22
 import { loadOwnership, loadSchema } from './tools'
 
 /**
@@ -588,6 +590,20 @@ async function adjustCopy(model: string, copy: Record<string, unknown>): Promise
     return { ...copy, teamId: team!.id }
   }
   // ---- end session 5
+  // ---- N22 (session 6, …_brand_privacy_guards; testing/designer-share.ts): one open share per brand, thing and record (its partial
+  // uniques): the copy (open, as the first row) shares a thing the brand has no open share of on the same record (or always).
+  if (model === 'DesignerShare') {
+    const [free] = await admin(
+      `SELECT w::text AS what FROM unnest(enum_range(NULL::"DesignerShareWhat")) w
+        WHERE NOT EXISTS (SELECT 1 FROM "DesignerShare" d WHERE d."tenantId" = $1::uuid AND d."partyId" = $2::uuid AND d.what = w AND d."endedAt" IS NULL
+          AND d."recordType" IS NOT DISTINCT FROM $3::text AND d."recordId" IS NOT DISTINCT FROM $4::uuid)
+        ORDER BY w LIMIT 1`,
+      [copy.tenantId, copy.partyId, copy.recordType ?? null, copy.recordId ?? null],
+    )
+    expect(free, 'a thing the brand does not share yet (testing/designer-share.ts)').toBeDefined()
+    return { ...copy, what: free!.what }
+  }
+  // ---- end N22
   if (model !== 'OrderBrandPrice' || copy.salesOrderLineId === null || copy.salesOrderLineId === undefined) return copy
   const [free] = await admin(
     `SELECT l.id::text AS id FROM "SalesOrderLine" l
@@ -1088,7 +1104,16 @@ beforeAll(async () => {
   // the plain ones a copy may repeat).
   await seedChatFloorBridge({ db: factory, namespace: 'iso-a' })
   await seedChatFloorBridge({ db: factory, namespace: 'iso-b' })
+  // N26 (…_baskets_track_*; no CLI seed change): A1's team lead gives SEED-WO-0001's bundle 1 to A1's operator on the cutting tablet,
+  // in each tenant (testing/basket-track.ts; the first row the plain one a copy may repeat).
+  await seedBasketTrack({ db: factory, namespace: 'iso-a' })
+  await seedBasketTrack({ db: factory, namespace: 'iso-b' })
   // ---- end session 5
+  // ---- N22 (session 6, …_brand_privacy_*; no CLI seed change): P1 shares its prices with the designers, always, by its portal buyer,
+  // in each tenant (testing/designer-share.ts; the first row the plain one a copy may repeat).
+  await seedDesignerShare({ db: factory, namespace: 'iso-a' })
+  await seedDesignerShare({ db: factory, namespace: 'iso-b' })
+  // ---- end N22
   // Every seed of both tenants: under a full parallel run this takes more than a minute (B-TH-038: and over two on a machine
   // short of memory, 2026-11-17).
 }, 300_000)
@@ -1139,6 +1164,7 @@ it('covers every classified table and every runtime role', () => {
     'BasketFlag', // owb-fl0
     'BasketMove', // owb-b1
     'BasketRouteEdit', // owb-b1
+    'BasketTrack', // session 5 N26
     'BomLine',
     'BomLineAlternate',
     'BomLineColour',
@@ -1228,6 +1254,7 @@ it('covers every classified table and every runtime role', () => {
     'Department', // owb-b1
     'DepositCancellationRule',
     'DepositRequest',
+    'DesignerShare', // session 6 N22
     'Device',
     'DeviceEnrolment',
     'DigestSetting',
