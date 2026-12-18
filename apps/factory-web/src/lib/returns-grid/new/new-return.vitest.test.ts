@@ -19,6 +19,7 @@ import {
   refusedRows,
   reopened,
   rowNeeds,
+  seededPickOf,
   sendHeld,
   stepsAfter,
   unanswered,
@@ -105,6 +106,18 @@ describe('s4 N29 — Add from orders…', () => {
     let next = 0
     const added = withItems(draftOf([sold('1', items[0]!)]), items, () => `m${++next}`)
     expect(added.rows.map((row) => [row.key, row.item?.kind === 'SOLD' ? row.item.item.key : null, row.pieces])).toEqual([['1', 'a', 1], ['m1', 'c', 2]])
+  })
+
+  it('opened from an order: the picker opens by itself only on that order’s delivered items; nothing delivered, the window opens alone', () => {
+    // The order has delivered items: the picker opens, its search the order's name (it finds them: rain trousers of order 14).
+    const seeded = seededPickOf(items, 'o14')
+    expect(seeded).toEqual({ label: { en: 'Your order 14', it: 'Il vostro ordine 14' } })
+    expect(orderGroupsOf(items, [], seeded!.label!.en).flatMap((group) => group.items.map((entry) => entry.item.key))).toEqual(['c'])
+    // Nothing of the order delivered (golden th6): no picker over the window, its first row waits for the person's own words.
+    expect(seededPickOf(items, 'o99')).toBeNull()
+    expect(seededPickOf([], 'o13')).toBeNull()
+    // The read failed: the picker opens with an empty search, to say so and read again.
+    expect(seededPickOf(null, 'o13')).toEqual({ label: null })
   })
 
   it('a draft opened again takes the pieces left now; an item no longer offered keeps its words', () => {
