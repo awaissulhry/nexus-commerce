@@ -8,7 +8,7 @@ import { TAKE_OVER_RUNNING } from '@nexus/factory-domain/production/terminal/rul
 import { useT } from '../../lib/i18n/provider'
 import { ActKeys } from '../../lib/team-hand/act-keys'
 import { handShortName } from '../../lib/team-hand/model'
-import { giveBasketRequest, giveOrderRequest, widerOverride, type HandAssigned, type HandOrderGiven } from '../../lib/team-hand/requests'
+import { giveBasketRequest, giveOrderRequest, orderGivenCounts, widerOverride, type HandAssigned, type HandOrderGiven } from '../../lib/team-hand/requests'
 import { HAND_ACTS_NS } from '../../lib/team-hand/words'
 import type { OverrideWarning } from '../../lib/window-shell/override'
 import { useFloor } from '../FloorApp'
@@ -162,8 +162,11 @@ export function GiveWindow({ open, onClose, from, team: given, onChanged }: { re
     feedback('success')
     const to = personLabel(person, index, words)
     addSent(sentEntryOf(FLOOR_GIVE_KIND, {}, answer.value.groupId, me.worker.id, new Date(), { givenTo: to }))
-    undoStore.put(me.worker.id, { kind: 'give', code: null, from: null, to, group: { id: answer.value.groupId, count: answer.value.gives.reduce((sum, one) => sum + one.bundleIds.length, 0) }, backTo: null })
+    const counts = orderGivenCounts(answer.value)
+    undoStore.put(me.worker.id, { kind: 'give', code: null, from: null, to, group: { id: answer.value.groupId, count: counts.given }, backTo: null })
     onChanged()
+    // S5 end check: a basket done at its step already was left out; the window stays open and says so (never dropped without a word).
+    if (counts.leftOut > 0) return setSaid(tb('give.leftOut', { count: counts.leftOut }))
     onClose()
   }
 

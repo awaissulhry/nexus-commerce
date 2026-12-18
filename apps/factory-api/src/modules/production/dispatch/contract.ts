@@ -323,6 +323,8 @@ export const orderGiveContract = defineContract({
       ready: z.array(id()),
       /** Left out: this person has them today already. */
       already: z.array(id()),
+      /** Left out: reported at the step they stand at already (sent back there, or a move taken back): no open work there to give. The screens say how many. */
+      doneHere: z.array(id()),
     }),
   },
 })

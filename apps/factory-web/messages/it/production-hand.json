@@ -66,6 +66,8 @@
     "given": "{code}: dato a {name}.",
     "orderGiven_one": "{number}: {count} cesto dato a {name}.",
     "orderGiven_other": "{number}: {count} cesti dati a {name}.",
+    "orderLeftOut_one": "{count} cesto escluso: è già finito al suo passo.",
+    "orderLeftOut_other": "{count} cesti esclusi: sono già finiti al loro passo.",
     "takenBack": "{code}: ripreso da {name}.",
     "takenBackAll_one": "{count} cesto ripreso da {name}.",
     "takenBackAll_other": "{count} cesti ripresi da {name}.",

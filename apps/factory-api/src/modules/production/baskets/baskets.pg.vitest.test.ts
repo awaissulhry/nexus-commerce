@@ -275,8 +275,10 @@ describe('POST /floor/session/department and the home', () => {
     const home = await ok('worker', 'GET', '/production/baskets/home')
     expect(home.department).toMatchObject({ number: 4 })
     for (const row of [...home.here, ...home.comingNext]) {
-      // owb-fl-lm8 (look G6): `label`, `pieces`, `worker` and `flags.newDesign`; owr-s5-6 (F5): `restricted` and `onHold` (the chips).
-      expect(Object.keys(row).sort()).toEqual(['bundleId', 'code', 'customerCode', 'flags', 'label', 'onHold', 'picture', 'pieces', 'restricted', 'state', 'step', 'worker'])
+      // owb-fl-lm8 (look G6): `label`, `pieces`, `worker` and `flags.newDesign`; owr-s5-6 (F5): `restricted` and `onHold` (the chips);
+      // S5 N25 (#3259): `givenToYou`, the basket the office or the team leader gave to this device's own worker.
+      expect(Object.keys(row).sort()).toEqual(['bundleId', 'code', 'customerCode', 'flags', 'givenToYou', 'label', 'onHold', 'picture', 'pieces', 'restricted', 'state', 'step', 'worker'])
+      expect(typeof row.givenToYou).toBe('boolean')
       expect(typeof row.restricted).toBe('boolean')
       expect(typeof row.onHold).toBe('boolean')
       expect(Object.keys(row.flags).sort()).toEqual(['first', 'late', 'newDesign', 'problem'])
