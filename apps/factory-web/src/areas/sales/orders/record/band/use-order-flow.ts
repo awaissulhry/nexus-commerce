@@ -25,6 +25,7 @@ import { designApprovedOf, designAskBodyOf, designStateOf, designWithHelpOf, flo
 import { peopleChanged } from '../../../../../lib/chat-panel/profile/bus' // gh-s1-reread (A11)
 import { useOrderMembers } from './use-order-members' // owr-s2-41 step 3: the people on the order = the chat's members (S1's ONE read)
 import { askRecipientOf } from '../revised-order-ask' // gh-s1-ask-links: the design ask goes to the confirmation's recipient
+import { orderReadsOf } from '../order-reads' // nr-file-acts (D2): the baskets and the "I paid" notices only for who reads them
 
 /**
  * owr-ov-a7 (BLOCKS A47): "Send the design for approval" while a design request waits. `warnings` (null: none) are the ONE
@@ -89,6 +90,9 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
 
   // S3's legs: only for a reader with shipping.view and an order that left (never asked for a draft or one in production).
   const seesShipping = permissions.includes('shipping.view')
+  // nr-file-acts (D2): the baskets board (workorders.view) and the "I paid" notices (orders.view) only for who reads them — the
+  // factory designer (orders.view.own) got a 403 on both.
+  const reads = useMemo(() => orderReadsOf(permissions), [permissions])
   // owr-gh-s2-order-reads (glitch hunt F1): "It arrived" changes the leg, not the order's status — the page asks for the legs again
   // after a leg act, a shipment event and the poll (rereadLegs).
   // A failed re-read keeps the legs shown for this order (owr-b-40); a failed first read shows none, as before.
@@ -128,7 +132,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
   // (onBaskets); a failed re-read keeps the board shown for this order (owr-b-40), a failed first read shows none, as before.
   const basketsFor = useRef<string | null>(null)
   useEffect(() => {
-    if (!orderId || !status || !FLOOR_STATUSES.has(status)) {
+    if (!orderId || !status || !FLOOR_STATUSES.has(status) || !reads.baskets) {
       basketsFor.current = null
       return setDepartments(null)
     }
@@ -152,7 +156,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
         setBasketPeople(null)
       })
     return () => abort.abort()
-  }, [api, orderId, status, locale, basketsRead])
+  }, [api, orderId, status, locale, basketsRead, reads.baskets])
   const onBaskets = useCallback(() => setBasketsRead((count) => count + 1), []) // owr-ord-fin1
   // owr-a-f8b (row 30; P rec.js:462 "Solved"; the lead's pick 3): Problems & holds answers a basket's floor problem — the basket window's own
   // call (POST /production/calls/:id/solve), only for who answers the floor's calls; then the baskets are read again.
@@ -183,8 +187,10 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
   // keeps the notices shown for this order (owr-b-40); a failed first read shows none, as before.
   const noticesFor = useRef<string | null>(null)
   const readNotices = useCallback(
-    (id: string, signal?: AbortSignal) =>
-      readPaymentNotices(api, id, signal)
+    (id: string, signal?: AbortSignal): Promise<void> => {
+      // nr-file-acts (D2): only for who reads them (orders.view); anyone else shows none (as before) without a 403 call.
+      if (!reads.notices) return Promise.resolve()
+      return readPaymentNotices(api, id, signal)
         .then((rows) => {
           if (signal?.aborted) return
           noticesFor.current = id
@@ -192,8 +198,9 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
         })
         .catch(() => {
           if (!signal?.aborted && noticesFor.current !== id) setNotices(null)
-        }),
-    [api],
+        })
+    },
+    [api, reads.notices],
   )
   useEffect(() => {
     if (!orderId) {
