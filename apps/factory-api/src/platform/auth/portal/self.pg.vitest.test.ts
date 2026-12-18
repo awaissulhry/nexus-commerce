@@ -28,8 +28,9 @@ beforeAll(async () => {
   tenant = await addTenant(h, SLUG)
   world = await portalWorld(h, tenant)
   other = await portalWorld(h, tenant)
-  // The Account page's permission on the world's partner role (the template's customer roles all hold it).
-  await inWorld(h, world, (client) => client.role.update({ where: { id: world.roleId }, data: { permissions: ['portal.orders.view', 'portal.colleagues.view'] }, select: { id: true } }))
+  // The Account page's permission on the world's partner role (the template's customer roles all hold it), and N22's addresses right
+  // (every customer template but the Designer holds it; the Designer's hidden addresses: modules/brand-privacy/brand-privacy.pg).
+  await inWorld(h, world, (client) => client.role.update({ where: { id: world.roleId }, data: { permissions: ['portal.orders.view', 'portal.colleagues.view', 'portal.privateDetails.view'] }, select: { id: true } }))
 }, 120_000)
 
 beforeEach(() => {
