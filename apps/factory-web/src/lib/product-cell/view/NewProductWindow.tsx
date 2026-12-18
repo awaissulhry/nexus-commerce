@@ -43,7 +43,7 @@ export function NewProductWindow({ startName, kinds, busy, refusal, picture: tak
         </>
       }
     >
-      <div className="fw-pc-new">
+      <div className="fw-prc-new">
         <Field label={t('new.name')} htmlFor={nameId} error={tried && held === 'new.needName' ? t(held) : tried && held === 'new.tooLong' ? t(held) : undefined}>
           <Input id={nameId} value={name} maxLength={NEW_PRODUCT_NAME_MAX} autoFocus onChange={(event) => setName(event.target.value)} />
         </Field>
@@ -62,10 +62,10 @@ export function NewProductWindow({ startName, kinds, busy, refusal, picture: tak
             <FileDropzone accept=".png,.jpg,.jpeg,.webp" multiple={false} maxBytes={15 * 1024 * 1024} onFiles={(files) => setPicture(files[0] ?? null)} hint={picture ? picture.name : undefined} />
           </Field>
         ) : null}
-        <p className="fw-pc-quiet">{t(takesPicture ? 'new.enough' : 'new.pictureLater')}</p>
+        <p className="fw-prc-quiet">{t(takesPicture ? 'new.enough' : 'new.pictureLater')}</p>
         {refusal ? <Banner tone="danger" title={refusal} /> : null}
         {tried && held ? (
-          <span id={`${nameId}-held`} className="fw-pc-quiet" role="status">
+          <span id={`${nameId}-held`} className="fw-prc-quiet" role="status">
             {t(held)}
           </span>
         ) : null}

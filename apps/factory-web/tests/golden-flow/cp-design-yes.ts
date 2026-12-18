@@ -4,6 +4,7 @@ import { expectNothingOf } from './_harness/brand-scan'
 import { seen, type Desk, type Flow } from './_harness/flow'
 import { defineStage } from './_harness/stages'
 import { ensureBrand, signInToPortal } from './_harness/two-brands'
+import { draftRowIdsOf, gridCell, linesGrid, tickBox } from './_harness/lines-grid' // session 2: THE lines grid in the portal's order window
 import { byApi, day, pdf, press } from './_harness/ui'
 import { words } from './_harness/words'
 
@@ -15,7 +16,8 @@ import { words } from './_harness/words'
  * designer, and the seed's draft order of P1 ("the spring restock", PO-SEED-7004: two lines with their sizes). Then:
  *   1  Sales opens the draft's office page, gives the graphics to the designer (the Asks row "The designer helps with the graphics"), and
  *      makes a mockup of the order its picture (the band's picture window, a file from the computer: the office uploads onto a draft);
- *   2  the Buyer sends the draft to the factory (the portal's order window): the order is Sent;
+ *   2  the Buyer sends the draft to the factory (the portal's order window): a line of a style no longer sold to the brand is taken out
+ *      first in the lines grid (one size per row: the Buyer ticks every row of that line, then "Take out n"); the order is Sent;
  *   3  Sales sends the design for approval from the Sent order's Asks row (r5-3): the band says "Waits for the customer’s
  *      approval" and the row "The design waits for the customer’s approval" waits on Brand Alpha; the API names ONE open artwork on the
  *      request (r5-1);
@@ -33,7 +35,7 @@ const O = words('orders')
 const PO = words('portal-orders')
 const RP = words('record-picture')
 const DW = words('order-draft') // the portal's order window: its Subject and "Send to the factory" (cp-portal-draft's)
-const OL = words('order-lines') // the ONE lines table: "Take line {seq} out"
+const LG = words('lines-grid') // session 2: THE lines grid — a row's tick, "Take out {count}" in its bar
 type Json = Record<string, any>
 
 /** The mockup the office sends (a made-up PDF: the picture rule takes an image or a PDF); its file name as uploaded. */
@@ -99,14 +101,37 @@ export default defineStage({
     await flow.step('2 · the Buyer sends the draft to the factory (the portal’s order window): the order is Sent', async () => {
       const buyer = await signInToPortal(flow, BRAND_ALPHA, alphaId)
       const { page } = buyer
-      const problemsOf = async (): Promise<Json[]> => ((await flow.read(sales.page, `/sales/order-requests/${set.id}/draft`)).request as Json).problems as Json[]
+      const draftNow = async (): Promise<Json> => (await flow.read(sales.page, `/sales/order-requests/${set.id}/draft`)).request as Json
+      const problemsOf = async (): Promise<Json[]> => (await draftNow()).problems as Json[]
       await buyer.go(`/orders/new?draft=${set.id}`)
       const win = page.getByRole('dialog').filter({ has: page.getByRole('textbox', { name: DW('mail.subject'), exact: true }) })
-      // The seed's draft names a style no longer sold to the brand ("remove the line"): the Buyer takes that line out, as it asks.
-      for (const problem of await problemsOf()) {
+      const grid = linesGrid(win)
+      // The seed's draft names a style no longer sold to the brand ("remove the line"): the Buyer takes that line out, as it asks. The grid
+      // has ONE size per row, so a line of two sizes is two rows: the Buyer ticks every row of the line, and "Take out n" in the grid's bar
+      // takes the whole line out (kept: "Put it back").
+      for (let turn = 0; turn < 4; turn++) {
+        const draft = await draftNow()
+        const problem = (draft.problems as Json[])[0]
+        if (!problem) break
         expect(problem.code, `a problem of the seed's draft the Buyer can fix: ${JSON.stringify(problem)}`).toBe('STYLE_NOT_SOLD')
-        const seq = ((((await flow.read(sales.page, `/sales/order-requests/${set.id}/draft`)).request as Json).lines as Json[]).find((line) => line.id === problem.lineId) ?? {}).seq
-        await press(win.getByRole('button', { name: OL('takeOut', { seq }), exact: true }), 60_000)
+        const line = [...(draft.lines as Json[]), ...((draft.customLines ?? []) as Json[])].find((entry) => entry.id === problem.lineId)
+        expect(line, `the line of the problem: ${JSON.stringify(problem)}`).toBeTruthy()
+        const product = String(line!.style?.name ?? '').trim() || String(line!.style?.code ?? '')
+        const lineRef = { id: line!.id as string, key: (line!.key ?? null) as string | null }
+        let rows: string[] = []
+        await expect.poll(async () => (rows = await draftRowIdsOf(grid, lineRef)).length, { timeout: 60_000, message: `the rows of line ${line!.seq} in the grid` }).toBeGreaterThan(0)
+        if (product !== '') for (const rowId of rows) await expect(gridCell(grid, rowId, 'product'), 'the row the Buyer ticks is of the style no longer sold').toContainText(product)
+        // A tick holds only while the rows' data stays (01-customer's tickRows): each row is ticked while its box is not, until the grid's
+        // bar says "Take out n" for all the line's rows; that press is tried again with the ticks if a new read of the rows took them away.
+        const takeOut = win.getByRole('button', { name: LG('bar.takeOut', { count: rows.length }), exact: true })
+        await expect(async () => {
+          for (const rowId of rows) {
+            const box = tickBox(grid, rowId)
+            if (!(await box.locator('input[type="checkbox"]').first().isChecked({ timeout: 5_000 }))) await box.click({ timeout: 5_000 })
+          }
+          await takeOut.click({ timeout: 3_000 })
+        }).toPass({ timeout: 60_000 })
+        await expect.poll(async () => (await draftRowIdsOf(grid, lineRef)).length, { timeout: 60_000, message: `line ${line!.seq} leaves the grid` }).toBe(0)
       }
       await expect.poll(problemsOf, { timeout: 60_000 }).toEqual([])
       await press(win.getByRole('button', { name: DW('window.send'), exact: true }), 60_000)

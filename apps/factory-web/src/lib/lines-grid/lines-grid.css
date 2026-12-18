@@ -456,8 +456,8 @@ button.fw-lg-chipsline {
   color: var(--nds-amber-600);
 }
 .fw-lg .ag-row.is-struck .fw-lg-celltext,
-.fw-lg .ag-row.is-struck .fw-pc-text,
-.fw-lg-card.is-struck :is(.fw-lg-cardfields .fw-lg-celltext, .fw-pc-text) {
+.fw-lg .ag-row.is-struck .fw-prc-text,
+.fw-lg-card.is-struck :is(.fw-lg-cardfields .fw-lg-celltext, .fw-prc-text) {
   color: var(--nds-text-2);
   text-decoration: line-through;
 }

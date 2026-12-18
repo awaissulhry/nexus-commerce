@@ -40,23 +40,23 @@ export function ProductCell({ face, compact, detail, whose = true, owner = null,
   const type = face.type
   const picture = <Thumbnail src={face.picture} alt="" icon={kindIconOf(type, face.kind === 'product' ? `${face.kindName ?? ''} ${face.name}` : null)} />
   return (
-    <span className={`fw-pc${compact ? ' is-compact' : ''}`}>
+    <span className={`fw-prc${compact ? ' is-compact' : ''}`}>
       {onPicture ? (
-        <button type="button" className="fw-pc-open" tabIndex={-1} aria-label={t('openPicture', { name: words.name })} title={t('openPicture', { name: words.name })} onClick={(event) => onPicture(event.currentTarget)}>
+        <button type="button" className="fw-prc-open" tabIndex={-1} aria-label={t('openPicture', { name: words.name })} title={t('openPicture', { name: words.name })} onClick={(event) => onPicture(event.currentTarget)}>
           {picture}
         </button>
       ) : (
         picture
       )}
-      <span className="fw-pc-words">
-        <span className="fw-pc-name">
+      <span className="fw-prc-words">
+        <span className="fw-prc-name">
           {face.kind === 'other' ? <Tag tone="neutral">{t('other')}</Tag> : null}
-          <span className="fw-pc-text" title={words.name}>
+          <span className="fw-prc-text" title={words.name}>
             {words.name}
           </span>
         </span>
         {!compact && (words.sub || detail) ? (
-          <small className="fw-pc-sub">
+          <small className="fw-prc-sub">
             {words.sub}
             {words.sub && detail ? ' · ' : null}
             {detail}
@@ -73,15 +73,15 @@ export function ProductsSummaryCell({ pictures, names }: { readonly pictures: re
   const words = productsSummaryOf(names, t)
   if (words === null) return null
   return (
-    <span className="fw-pc is-summary">
-      <span className="fw-pc-pics">
+    <span className="fw-prc is-summary">
+      <span className="fw-prc-pics">
         {pictures.slice(0, 3).map((picture, index) => (
           <Thumbnail key={index} src={picture.url} alt="" icon={kindIconOf(picture.type)} />
         ))}
       </span>
-      <span className="fw-pc-name" title={[words.first, words.more].filter(Boolean).join(' ')}>
-        <span className="fw-pc-text">{words.first}</span>
-        {words.more ? <small className="fw-pc-more">{words.more}</small> : null}
+      <span className="fw-prc-name" title={[words.first, words.more].filter(Boolean).join(' ')}>
+        <span className="fw-prc-text">{words.first}</span>
+        {words.more ? <small className="fw-prc-more">{words.more}</small> : null}
       </span>
     </span>
   )

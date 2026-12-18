@@ -58,7 +58,7 @@ describe('the cell: picture + name + kind, else Other + the words', () => {
     expect(faceWords(face, words('en', 'outside'), kinds('en')).sub).toBe('Your words')
   })
   it('the "Other" tag keeps its word in a narrow column: the name beside it gives way', () => {
-    expect(readFileSync(new URL('./product-cell.css', import.meta.url), 'utf8')).toMatch(/\.fw-pc-name > \.nds-tag \{\n {2}flex: none;\n\}/)
+    expect(readFileSync(new URL('./product-cell.css', import.meta.url), 'utf8')).toMatch(/\.fw-prc-name > \.nds-tag \{\n {2}flex: none;\n\}/)
   })
   it('G9: the picture is a button only where the host opens it large; it says whose picture it is', () => {
     const face = productFaceOf({ product: { name: 'Race suit No. 27', type: 'SUIT', own: true } })
