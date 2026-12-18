@@ -80,6 +80,13 @@
   color: var(--nds-text-2);
 }
 
+.fw-psmp-filter {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
 /* ── cells ── */
 .fw-psmp-style {
   display: flex;

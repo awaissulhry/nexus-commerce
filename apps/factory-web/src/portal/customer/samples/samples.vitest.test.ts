@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -5,12 +6,12 @@ import { BRAND_ROUND_STATUSES, STYLE_STAGES } from '@nexus/factory-domain/sales/
 import { SCAN_STATES } from '@nexus/factory-domain/product/techpack/scan'
 import { CATALOGUE, createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
-import type { WaitingRead } from './api'
+import type { RoundRead, WaitingRead } from './api'
 import { designScreen } from './fixtures'
-import { addressOf, addressQuery, answerProblem, answerRefusal, commentNeeded, decisionHeld, decisionTitle, decisionsOf, dueStateOf, neighbourOf, NS, requestHeld, samplesBandOf, trackingText } from './model'
+import { addressOf, addressQuery, answerProblem, answerRefusal, commentNeeded, decisionHeld, decisionTitle, decisionsOf, dueStateOf, neighbourOf, NS, requestHeld, roundsShown, samplesBandOf, trackingText } from './model'
 // N33: the two filter bars' address.
 import { PORTAL_SAMPLE_ROUNDS_FILTERS, PORTAL_SAMPLE_STYLES_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal'
-import { roundsTerm, termToAsk, withRoundsTerm, withStyleRounds, withStylesTerm, type SamplesAddress } from './model'
+import { termToAsk, withRoundsTerm, withStylesTerm, type SamplesAddress } from './model'
 // B-TH-253: the Projects block; B-TH-073: a style and a round discussed on their own pages.
 import { discussHref, projectBlockOf } from './model'
 
@@ -43,27 +44,19 @@ describe('N33 — the two bars’ address', () => {
     expect(withStylesTerm(address, 'season:FW27')).toEqual({ ...address, f2: 'season:FW27' })
   })
 
-  it('an older ?style= link shows in the rounds bar as its one style, and is cleared when the bar changes', () => {
-    const old: SamplesAddress = { ...none, style: id(2), f: 'status:WAITING' }
-    expect(roundsTerm(old)).toBe(`status:WAITING;product:${id(2)}`)
-    // The style taken out of the bar: no ?style= left beside the term.
-    expect(withRoundsTerm(old, 'status:WAITING')).toEqual({ ...none, f: 'status:WAITING' })
-    // Cleared: nothing at all.
-    expect(withRoundsTerm(old, '')).toEqual(none)
-    // Two styles picked: the term holds them, ?style= none; one again: it goes back to ?style=.
-    const two = withRoundsTerm(old, `status:WAITING;product:${id(2)},${id(3)}`)
-    expect(two).toEqual({ ...none, f: `status:WAITING;product:${id(2)},${id(3)}` })
-    expect(withRoundsTerm(two, `status:WAITING;product:${id(3)}`)).toEqual({ ...none, style: id(3), f: 'status:WAITING' })
-    // The styles' term and the decision stay as they are.
-    expect(withRoundsTerm({ ...old, f2: 'stage:FIT', decide: id(9) }, '')).toEqual({ ...none, f2: 'stage:FIT', decide: id(9) })
+  it('a style row opened stays the page’s own (?style=), beside the rounds bar: a change of either keeps the other', () => {
+    const opened: SamplesAddress = { ...none, style: id(2), f: 'status:WAITING' }
+    expect(withRoundsTerm(opened, 'kind:FIT')).toEqual({ ...opened, f: 'kind:FIT' })
+    expect(withRoundsTerm(opened, '')).toEqual({ ...opened, f: '' })
+    expect(withStylesTerm(opened, 'stage:FIT')).toEqual({ ...opened, f2: 'stage:FIT' })
+    expect(addressQuery(opened)).toBe(`?style=${id(2)}&f=status%3AWAITING`)
   })
 
-  it('a style row opened asks its rounds only (the other fields stay); opened again, every style', () => {
-    const open = withStyleRounds({ ...none, f: 'kind:FIT' }, id(4))
-    expect(open).toEqual({ ...none, style: id(4), f: 'kind:FIT' })
-    expect(withStyleRounds(open, id(4))).toEqual({ ...none, f: 'kind:FIT' })
-    // Another style's row while two are picked: that one only.
-    expect(withStyleRounds({ ...none, f: `product:${id(4)},${id(5)}` }, id(5))).toEqual({ ...none, style: id(5) })
+  it('the designed line of one style’s rounds stays: "Rounds of X", "N of M", Show every round', () => {
+    const view = readFileSync(new URL('view/SamplesView.tsx', import.meta.url), 'utf8')
+    for (const key of ['rounds.only', 'rounds.countOf', 'rounds.showAll', 'rounds.noneOf']) expect(view, key).toContain(`t('${key}'`)
+    expect(view).toContain('filter={model.roundsFilter ?? null}')
+    expect(view).toContain('filter={model.stylesFilter ?? null}')
   })
 
   it('asks the server only a term its list knows (an old link’s unknown filter: its grid says so, the page still reads)', () => {
@@ -125,10 +118,13 @@ describe('what waits and the decision', () => {
 })
 
 describe('the rows and the band', () => {
-  it('writes the tracking line', () => {
+  it('writes the tracking line and shows one style’s rounds', () => {
     expect(trackingText({ carrierName: 'Corriere Esempio', trackingNumber: 'CE001', trackingUrl: null, sentAt: null, receivedAt: null })).toBe('Corriere Esempio · CE001')
     expect(trackingText({ carrierName: ' ', trackingNumber: null, trackingUrl: null, sentAt: null, receivedAt: null })).toBeNull()
     expect(trackingText(null)).toBeNull()
+    const rounds = [{ id: '1', style: { id: 'a' } }, { id: '2', style: { id: 'b' } }] as unknown as RoundRead[]
+    expect(roundsShown(rounds, 'b').map((round) => round.id)).toEqual(['2'])
+    expect(roundsShown(rounds, null)).toHaveLength(2)
   })
 
   it('offers "Decide N waiting samples" only when some wait', () => {
