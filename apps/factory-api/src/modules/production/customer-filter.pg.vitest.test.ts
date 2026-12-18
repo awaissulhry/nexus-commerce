@@ -121,6 +121,23 @@ beforeAll(async () => {
      INSERT INTO "CutOrderLine" SELECT (jsonb_populate_record(NULL::"CutOrderLine", to_jsonb(l) || jsonb_build_object('id', gen_random_uuid(), 'cutOrderId', @coB::text, 'workOrderId', @b::text, 'workOrderSizeId', @cellB::text))).* FROM "CutOrderLine" l WHERE l.id = @line3;
      COMMIT;`),
   )
+  // A help call on A's work order and one on B's (the seed has none on a work order): the calls' customer choices and the
+  // Help calls list then have rows of both customers to keep apart. A made-up type and station of the work orders' site.
+  // One open call per station and type: a station of each.
+  const call = { type: newId(), a: { id: newId(), station: newId() }, b: { id: newId(), station: newId() } }
+  await admin(`INSERT INTO "HelpCallType" (id, "tenantId", "companyId", "siteId", code, kind) VALUES ($1, $2, $3, $4, 'N33-CALL', 'QUALITY')`, [call.type, w.tenantId, w.companyId, w.siteId])
+  for (const [one, workOrderId, code] of [[call.a, w.a.workOrderId, 'N33-ST-A'], [call.b, w.b.workOrderId, 'N33-ST-B']] as const) {
+    await admin(
+      `INSERT INTO "Station" (id, "tenantId", "companyId", "siteId", "workCentreId", code, name)
+       SELECT $1, $2, $3, $4, wc.id, $5, 'Made-up station' FROM "WorkCentre" wc WHERE wc."siteId" = $4 ORDER BY wc.id LIMIT 1`,
+      [one.station, w.tenantId, w.companyId, w.siteId, code],
+    )
+    await admin(
+      `INSERT INTO "HelpCall" (id, "tenantId", "siteId", "typeId", "stationId", "workOrderId", status, "sentAt", version, "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, 'SENT', now() - interval '10 minutes', 1, now(), now())`,
+      [one.id, w.tenantId, w.siteId, call.type, one.station, workOrderId],
+    )
+  }
   aMarkers = [...(await markersOf(db, w.a.partyId)), { label: 'mixed work order', text: w.mixed.number }, { label: 'mixed work order', text: w.mixed.workOrderId }]
 }, 300_000)
 

@@ -65,7 +65,8 @@ const system = () => callerFor(h.database, systemContext(T, newId()))
 const today = () => businessDate(h.clock.now())
 const daysAgo = (days: number) => businessDate(new Date(h.clock.now().getTime() - days * 86_400_000))
 
-const DESK: Permission[] = ['home.view', 'sales.service.view', 'sales.service.manage', 'sales.service.decide', 'sales.repairs.view', 'sales.repairs.manage', 'sales.returns.view', 'sales.returns.manage', 'orders.view', 'quality.complaints.view', 'threads.read', 'threads.post', 'partners.view', 'partners.tasks.manage']
+// The service desk writes to the customer by mail (email.send) too: the case's own rules, not the right, refuse a mail below.
+const DESK: Permission[] = ['email.send', 'home.view', 'sales.service.view', 'sales.service.manage', 'sales.service.decide', 'sales.repairs.view', 'sales.repairs.manage', 'sales.returns.view', 'sales.returns.manage', 'orders.view', 'quality.complaints.view', 'threads.read', 'threads.post', 'partners.view', 'partners.tasks.manage']
 const QUALITY: Permission[] = ['home.view', 'sales.service.view', 'sales.service.manage', 'threads.read']
 const READER: Permission[] = ['home.view', 'sales.service.view']
 

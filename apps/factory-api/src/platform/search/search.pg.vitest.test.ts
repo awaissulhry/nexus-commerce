@@ -338,10 +338,11 @@ describe('GET /search (the reader side)', () => {
     expect(narrow.counts.reduce((sum: number, row: Json) => sum + row.count, 0)).toBe(narrow.total)
     expect((await search('salesB', `q=seed&limit=100&f=${encodeURIComponent(`company:${companyA}`)}`)).results).toEqual([])
     expect((await call('owner', 'GET', '/search?q=seed&f=nope:X')).statusCode).toBe(400)
-    const types = (await call('salesB', 'GET', '/list-filters/search.results/type')).json().choices.map((choice: Json) => choice.value)
-    expect(types).toEqual(expect.arrayContaining(['SalesOrder']))
-    expect(types).not.toContain('Lot')
-    expect(types).not.toContain('Message')
+    // The type choices are the types of the entries the reader may open. The seed's orders, quotes and requests are all company A's,
+    // so B (company B only) reaches customers alone; the owner reaches the rest.
+    const typesOf = async (session: string) => (await call(session, 'GET', '/list-filters/search.results/type')).json().choices.map((choice: Json) => choice.value)
+    expect(await typesOf('salesB')).toEqual(['Party'])
+    expect(await typesOf('owner')).toEqual(expect.arrayContaining(['SalesOrder', 'Quote', 'Lot']))
   })
 
   it('a query under two characters finds nothing; a query that matches nothing is empty', async () => {

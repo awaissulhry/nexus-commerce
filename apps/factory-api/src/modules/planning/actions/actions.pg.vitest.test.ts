@@ -8,6 +8,7 @@ import { plusDays } from '@nexus/factory-domain/calendars/dates'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
+import { formatTerm } from '@nexus/factory-domain/views/filters/term'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
 import { seed as seedNumbering } from '../../../../../../packages/factory-db/seed/numbering'
@@ -284,7 +285,8 @@ describe('MRP you can trust', { timeout: 120_000 }, () => {
     // N33: the bar is asked of every message of the run; the counts are under it without its status, the choices and `openInRun` are the run's.
     const asked = (term: string, query = '') => messages(`&f=${encodeURIComponent(term)}${query}`)
     const material = decrease!.facts.material as string
-    const ofMaterial = await asked(`material:${encodeURIComponent(material)};recordType:PurchaseOrderLine;action:${decrease!.action}`)
+    // The term as the bar writes it (formatTerm: only %, `,` and `;` are escaped; the address encodes the whole term once).
+    const ofMaterial = await asked(formatTerm([{ key: 'material', op: 'any', values: [material] }, { key: 'recordType', op: 'any', values: ['PurchaseOrderLine'] }, { key: 'action', op: 'any', values: [decrease!.action] }]))
     expect((ofMaterial.messages as Json[]).map((row) => row.id)).toContain(decrease!.id)
     expect((ofMaterial.messages as Json[]).every((row) => row.facts.material === material && row.action === decrease!.action && row.record.type === 'PurchaseOrderLine')).toBe(true)
     expect(ofMaterial.counts.open).toBe(ofMaterial.messages.length)

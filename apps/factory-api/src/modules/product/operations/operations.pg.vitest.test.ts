@@ -239,7 +239,8 @@ describe('N33: the filter bar of Operations', () => {
   it('narrows by the words written on the operation, its use and its minutes; the choices stop at the companies the person reaches', async () => {
     const asked = (term: string, more = '') => list(`?f=${encodeURIComponent(term)}${more}`)
     expect(codesOf(await asked('machine:post-bed'))).toEqual(['SEED-SEW-ASM'])
-    expect(codesOf(await asked('department:SEWING;skill:machinist;used:yes'))).toEqual(['SEED-SEW-ASM'])
+    // SEED-SEW-ASM's skill was cleared above: the seed's cutting operation (its skill "cutter", used by the jacket's routing).
+    expect(codesOf(await asked('department:CUTTING;skill:cutter;used:yes'))).toEqual(['SEED-CUT-LEA'])
     const many = (await asked('minutes>=90')).operations as { standardMinutes: string }[]
     expect(many.length).toBeGreaterThan(0)
     expect(many.every((row) => Number(row.standardMinutes) >= 90)).toBe(true)
