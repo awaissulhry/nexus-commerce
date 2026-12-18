@@ -115,8 +115,8 @@ describe('the cell', () => {
   })
 
   it('the words, in English and Italian, for each door', () => {
-    const en = createTranslator('en', catalogueFor('en', 'lines-grid'))
-    const italian = createTranslator('it', catalogueFor('it', 'lines-grid'))
+    const en = createTranslator('en', catalogueFor('en', 'lines-grid', 'outside'))
+    const italian = createTranslator('it', catalogueFor('it', 'lines-grid', 'outside'))
     expect([en('deliver.hiddenByAdmin'), en('deliver.hiddenByCustomer')]).toEqual(['Hidden by your Admin', 'Hidden by the customer'])
     expect([italian('deliver.hiddenByAdmin'), italian('deliver.hiddenByCustomer')]).toEqual(['Nascosto dal vostro Admin', 'Nascosto dal cliente'])
   })
