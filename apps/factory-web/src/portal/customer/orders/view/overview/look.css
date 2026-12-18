@@ -107,11 +107,13 @@ img.fw-plk-one {
   list-style: none;
 }
 
+/* PR-5 E2 (R4 item 2): a step is never narrower than its longest word ("In produzione" ran into "Spedito" at 900 px): min-content, not
+   0 — the word may wrap between words (.fw-plk-lab), never inside one. */
 .fw-plk-life li {
   position: relative;
   display: grid;
   flex: 1 1 0;
-  min-width: 0;
+  min-width: min-content;
   padding: var(--nds-space-40) var(--nds-space-12) 0 0;
 }
 
@@ -165,7 +167,8 @@ img.fw-plk-one {
 .fw-plk-lab {
   font-size: 0.95em;
   font-weight: var(--nds-font-weight-bold);
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: normal;
 }
 
 /* owr-s2-where (the Owner's picture; P/v2.css:150-160 `.lifeline`, :607 `nowpulse`): a 34 px dot, the word .95 em, its state .85 em; the

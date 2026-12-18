@@ -379,9 +379,10 @@
   gap: var(--nds-space-8);
   padding: 0 var(--nds-space-12);
 }
-.fw-rgr-phonebar > .fw-prs-find {
+/* PR-5 E4: the DS search slot (GridSearchSlot) takes the rest of the line, never capped at the toolbar's 340 px. */
+.fw-rgr-phonebar > .nds-grid-search {
   flex: 1 1 12rem;
-  width: auto;
+  max-width: none;
 }
 .fw-rgr-cards {
   display: flex;

@@ -455,6 +455,28 @@ describe('s4 N28 — the page and its states', () => {
   })
 })
 
+// PR-5 E4 (next round 2026-12-18, R4 item 4): "Cerca una pratica o un c" — the home-made span (`.fw-prs-find`) was 16 rem wide, but the DS
+// field inside kept its own width (about 20 letters). The DS search slot makes the field fill it (grid.css `.nds-grid-search .nds-field`).
+describe('PR-5 E4 — the search field fills the DS search slot', () => {
+  const SLOT = /<span class="nds-grid-search"><span class="nds-field[^"]*"><span class="lead"><svg[^]*?<\/svg><\/span><input [^>]*aria-label="([^"]+)"/
+  it('the toolbar\u2019s search is the DS GridSearchSlot on both doors, in Italian and English; the whole Italian words are its label', () => {
+    for (const read of [PORTAL_READ, OFFICE_READ]) {
+      for (const locale of ['it', 'en'] as const) {
+        const html = render(page(read), locale)
+        expect(html, `${read.door} ${locale}`).toMatch(SLOT)
+        expect(html, `${read.door} ${locale}`).not.toContain('fw-prs-find')
+      }
+    }
+    expect(render(page(OFFICE_READ), 'it').match(SLOT)?.[1]).toBe('Cerca una pratica o un cliente')
+  })
+  it('the phone bar gives the slot the rest of its line; the old span\u2019s rules are gone (returns and prices)', () => {
+    const css = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+    expect(css('./returns-grid.css')).toMatch(/\.fw-rgr-phonebar > \.nds-grid-search \{\s*flex: 1 1 12rem;\s*max-width: none;\s*\}/)
+    for (const file of ['./returns-grid.css', '../prices-sheet/prices-sheet.css', './view/ReturnsGridView.tsx', '../prices-sheet/view/PricesSheet.tsx']) expect(css(file), file).not.toContain('fw-prs-find')
+    expect(css('../prices-sheet/view/PricesSheet.tsx')).toContain('<GridSearchSlot>')
+  })
+})
+
 describe('s4 N30 — the order of the photos', () => {
   it('Make main moves the photo to place 1; a place earlier or later is one step; the ends move nothing', () => {
     const ids = ['a', 'b', 'c', 'd']

@@ -84,8 +84,6 @@ export interface DraftPageSlots {
   picture?: ReactNode
   /** The start: "Continue a draft" under the lines. */
   continueSlot?: ReactNode
-  /** od-w2.6: on a phone the host's Confirm sits in a sticky bar at the foot. */
-  actionBar?: ReactNode
   dialogs?: ReactNode
 }
 
@@ -206,7 +204,7 @@ function DraftBody({ model, grid, actions, slots, onSendKey }: { model: DraftPag
         </ul>
       ) : null}
       <Lines model={model} grid={grid} request={request} actions={actions?.lines} />
-      {request ? (slots?.actionBar ? <div className="fw-od-actionbar">{slots.actionBar}</div> : null) : slots?.continueSlot}
+      {request ? null : slots?.continueSlot}
     </div>
   )
 }

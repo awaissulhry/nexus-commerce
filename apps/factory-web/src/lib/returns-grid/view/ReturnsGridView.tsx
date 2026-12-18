@@ -7,6 +7,7 @@ import { Banner, Tabs, useToast, type MenuItemDef } from '@nexus/ui/components'
 import {
   GridFooterSpacer,
   GridFooterStrip,
+  GridSearchSlot,
   GridSheet,
   GridToolbar,
   LoadedRowsSelectionHeader,
@@ -581,10 +582,12 @@ function Sheet(props: ReturnsGridViewProps) {
       />
     </div>
   ) : null
+  // PR-5 E4 (R4 item 4): the DS search slot, whose field fills it — the home-made span left the field at its own width (about 20 letters),
+  // so "Cerca una pratica o un cliente" was cut after 24.
   const find = (
-    <span className="fw-prs-find">
+    <GridSearchSlot>
       <Input size="sm" touch={room === 'cards'} leadingIcon={<Search size={14} aria-hidden />} value={q} placeholder={t(`toolbar.find.${door}`)} aria-label={t(`toolbar.find.${door}`)} onChange={(event) => props.onQ(event.target.value)} />
-    </span>
+    </GridSearchSlot>
   )
   const nothing = (
     <p className="fw-rgr-none" role="status">

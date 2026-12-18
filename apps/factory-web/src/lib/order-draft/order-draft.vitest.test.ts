@@ -204,9 +204,12 @@ describe('od-fx8 — the walk of the shared part (W-01, W-09, W-10, W-15, W-21, 
     expect(html).toContain('data-mode="view"')
   })
 
-  it('looks (W-07): the phone bar above the bottom bars; the old table’s rules are gone', () => {
+  // PR-5 E6 (next round 2026-12-18, R4 item 6; pin moved on purpose): the od-w2.6 phone bar is gone — at 390 the office page showed two
+  // Confirm buttons (the band's "Confirm the order…" and the bar's "Confirm order…"). The band holds the ONE; nothing of the bar stays.
+  it('looks: no phone bar (the band holds the ONE Confirm), its slot and rules are gone; the old table’s rules are gone', () => {
     const css = readFileSync(new URL('./order-draft.css', import.meta.url), 'utf8')
-    expect(css).toContain('.fw-office-main .fw-od-actionbar {\n    bottom: calc(64px + env(safe-area-inset-bottom));')
+    expect(css).not.toContain('fw-od-actionbar')
+    expect(readFileSync(new URL('./view/DraftPage.tsx', import.meta.url), 'utf8')).not.toMatch(/actionBar|fw-od-actionbar/)
     // Session 2 PR 2: THE lines grid draws the lines (lib/lines-grid).
     expect(css).not.toMatch(/\.fw-od-(trow|table|c-product|hostrow)\b/)
   })
