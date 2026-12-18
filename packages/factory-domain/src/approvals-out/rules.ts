@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 import type { Issue } from '../core/errors'
 import type { CheckResult } from '../core/overrides'
 import { PURPOSE_RULES } from '../links/purposes'
+import { asMoney, type Money } from '../money/marked'
 import { isMarkupShape, MARKUP_MAX_BYTES, MARKUP_MAX_SHAPES, MARKUP_NOTE_MAX, type MarkupShape } from '../files/markup/rules'
 import { isAnswered, KIND_RULES, type ApprovalDecision, type ApprovalKind, type ApprovalLocale, type ApprovalStatus, type Words } from './kinds'
 
@@ -380,3 +381,13 @@ export function decidedForPartyPageWords(kind: ApprovalKind, status: ApprovalSta
 /** The decided words with a reversal after them: "… Put back by us: <why>" (the answer itself is kept, as the party gave it). */
 export const withReversalWords = (decided: string, reason: string | null, locale: ApprovalLocale): string => (reason === null ? decided : `${decided} ${reversedWords(reason, locale)}`)
 
+
+/**
+ * The facts of a request's page that say an amount (a priced change's parts, its fee, its extra deposit), under the price grain — and
+ * only when there are some. A request whose record says no amount (a concession, a design proof, a sample, a changed order that costs
+ * nothing more) carries no price key at all, for a link or a portal person alike. The APPROVAL link's price grain (links/purposes.ts) is
+ * for the party's own changed order: the yes to a new total reads that total.
+ */
+export function priceFactsPart<T>(facts: readonly T[]): { readonly priceFacts?: Money<'price', T[]> } {
+  return facts.length > 0 ? { priceFacts: asMoney('price', [...facts]) } : {}
+}
