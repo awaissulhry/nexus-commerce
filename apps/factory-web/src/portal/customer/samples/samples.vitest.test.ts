@@ -140,6 +140,36 @@ describe('the rows and the band', () => {
   })
 })
 
+describe('PR-6 C4 — a mouse click on a row opens what Enter opens, on both grids', () => {
+  // ListFrame: `onOpen` is Enter only; without `onRowClick` a click on a row does nothing (list-frame/ListFrame.tsx, `onRowClick`).
+  // A click on the row's own buttons, links and its tick box stays theirs (ListFrame's onRowClicked). A real click is the end browser run's.
+  const view = readFileSync(new URL('view/SamplesView.tsx', import.meta.url), 'utf8')
+  const grid = (type: 'StyleRead' | 'RoundRead', keysOpen: 'styles' | 'rounds'): string => {
+    const at = view.indexOf(`<ListFrame<${type}>`)
+    expect(at, type).toBeGreaterThan(-1)
+    const end = view.indexOf(`keysOpen={model.keysOpen === '${keysOpen}'}`, at)
+    expect(end, type).toBeGreaterThan(at)
+    return view.slice(at, end)
+  }
+
+  it('two grids only: the styles and the rounds', () => {
+    expect(view.split('<ListFrame<').length - 1).toBe(2)
+  })
+
+  it('styles: Enter and a click both show the style’s rounds (onStyle)', () => {
+    const styles = grid('StyleRead', 'styles')
+    expect(styles).toContain('onOpen={(row) => actions?.onStyle?.(row)}')
+    expect(styles).toContain('onRowClick={(row) => actions?.onStyle?.(row)')
+  })
+
+  it('rounds: Enter and a click both run the same opener (decide a waiting round, else open it)', () => {
+    const rounds = grid('RoundRead', 'rounds')
+    expect(rounds).toContain('onOpen={openRound}')
+    expect(rounds).toContain('onRowClick={openRound')
+    expect(view).toContain('const openRound = (row: RoundRead): void => (row.waitingRequestId ? actions?.onDecide?.(row.waitingRequestId) : actions?.onOpenRound?.(row))')
+  })
+})
+
 const KEY = /\b(band|keys|state|held|noAccess|waiting|kind|round|stage|status|styles|pack|rounds|decide|decided)\.[a-zA-Z_-]+/
 
 describe('SCR-225 design cases', () => {
