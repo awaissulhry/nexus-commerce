@@ -129,6 +129,8 @@ beforeAll(async () => {
   // SEED-JKT-01's revision released: SEED-SO-0001 is planned too.
   await admin(`UPDATE "Style" SET status = 'ACTIVE' WHERE id = $1`, [A.jkt01])
   await admin(`UPDATE "StyleRevision" SET status = 'RELEASED', "releasedAt" = now(), "releasedById" = $2 WHERE id = $1`, [A.jkt01Rev, A.actor])
+  // The planner is a person of the company (the owner choices of the exceptions list name people by their user row).
+  await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, $3, 'Made-up planner', 'ACTIVE')`, [PLANNER_ID, A.tenant, `planner-${run}@mrp.example.com`])
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
     { database, routesRoot: fileURLToPath(new URL('../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null) },

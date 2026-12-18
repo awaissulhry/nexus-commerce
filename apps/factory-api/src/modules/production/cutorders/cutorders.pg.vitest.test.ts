@@ -583,7 +583,9 @@ describe('search and export of cut orders', () => {
     const page = await cutOrdersExport.read(caller, cutOrdersExport.query(new URLSearchParams('view=all&q=MK-T1')), null, 50)
     expect((page.rows as Json[]).map((row) => row.number)).toEqual([CO.fabric!.cutOrder.number])
     const words = (code: string) => (cutOrdersExport.words!.en as Record<string, string>)[code] ?? code
-    expect(cutOrdersExport.columns.lays!.value(page.rows[0], words)).toBe('2 of 2 cut')
+    // N33 (#3253): the file has the Cutting grid's own columns (no "lays" column now): its kind and its state, in words.
+    expect(cutOrdersExport.columns.kind!.value(page.rows[0], words)).toBe('Fabric')
+    expect(cutOrdersExport.columns.state!.value(page.rows[0], words)).toBe('Cut')
   })
 
   it('owr-s5-gh-office-p2 (glitch hunt S5-27): lists exactly one work order’s cut orders by its id (a number search found later numbers too)', async () => {

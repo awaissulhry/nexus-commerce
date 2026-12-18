@@ -10,6 +10,7 @@ import { createErrorTracker, useErrorTracker } from '../../observability/tracker
 import { useAbuseGuard } from '../../platform/abuse/guard'
 import { useInbound } from '../../platform/inbound/providers'
 import { usePortalOptions } from '../../platform/auth/portal/service'
+import { portalFilterSources } from '../../platform/list-filters/portal'
 import { freshGuard } from '../../platform/auth/portal/testing/portal'
 import { addUser, Browser, enrolTotp, stepUp } from '../../platform/auth/sessions/testing/harness'
 import { fakeScanner } from '../../platform/files/scan/fake'
@@ -259,6 +260,18 @@ async function alphaRecords(orders: readonly string[]): Promise<[string, string]
  * pairs, `:caseType/:caseId` each type with each id), lists that read a record or a word by query given Brand Alpha's.
  */
 function urlsFor(path: string, ids: Record<string, string[]>, records: readonly [string, string][], words: readonly string[]): string[] {
+  // N33: the choices of the portal's filter bars, each list and field the server reads choices for, bare and with Brand Alpha's
+  // own orders and products as the picked values (a picked value the reader may not see is never answered).
+  if (path === '/portal/list-filters/:list/:field') {
+    const PICKED_OF: Readonly<Record<string, string>> = { order: 'orderId', product: 'styleId' }
+    const doors = portalFilterSources().flatMap((source) => Object.keys(source.choices).map((field) => [source.spec.list, field] as const))
+    if (doors.length === 0) throw new Error(`the portal has no filter choices for ${path}: the sweep would prove nothing`)
+    return doors.flatMap(([list, field]) => {
+      const url = `/portal/list-filters/${list}/${field}`
+      const picked = (ids[PICKED_OF[field] ?? ''] ?? []).slice(0, 10)
+      return picked.length > 0 ? [url, `${url}?picked=${picked.join(',')}`] : [url]
+    })
+  }
   const names = [...path.matchAll(/:(\w+)/g)].map((match) => match[1]!)
   let urls: string[] = [path]
   if (names.includes('recordType')) {

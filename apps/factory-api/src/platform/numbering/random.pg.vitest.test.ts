@@ -120,8 +120,8 @@ describe('a customer cannot count the work for the others from two numbers', () 
   }, 60_000)
 
   it('passes over a number that a migrated document carries (typed: it has no row in the ledger)', async () => {
-    await admin('INSERT INTO "Site" (id, "tenantId", "companyId", code, name) VALUES ($1, $2, $3, $4, $4)', [site, tenant, companyOne, 'R-SITE'])
-    await admin('INSERT INTO "Party" (id, "tenantId", code, "legalName") VALUES ($1, $2, $3, $3)', [supplier, tenant, 'R-SUP'])
+    await admin('INSERT INTO "Site" (id, "tenantId", "companyId", code, name, kind) VALUES ($1, $2, $3, $4, $4, \'PLANT\')', [site, tenant, companyOne, 'R-SITE'])
+    await admin('INSERT INTO "Party" (id, "tenantId", code, kind, "legalName", roles) VALUES ($1, $2, $3, \'ORGANISATION\', $3, \'{SUPPLIER}\')', [supplier, tenant, 'R-SUP'])
     for (const digit of [0, 1, 2, 3, 4, 5, 6, 7, 8]) {
       await admin(`INSERT INTO "PurchaseOrder" (id, "tenantId", "companyId", "siteId", number, "partyId", "orderDate", "createdById") VALUES ($1, $2, $3, $4, $5, $6, current_date, $7)`, [newId(), tenant, companyOne, site, `OLD-${digit}`, supplier, user])
     }
@@ -143,7 +143,11 @@ describe('a customer cannot count the work for the others from two numbers', () 
   it('an admin may still choose 1, 2, 3, and never random digits for an invoice', async () => {
     await open('SAMPLE_ROUND', { code: 'RUN', pattern: 'S-{N:3}' })
     expect([(await issue('SAMPLE_ROUND', { code: 'RUN' })).formatted, (await issue('SAMPLE_ROUND', { code: 'RUN' })).formatted]).toEqual(['S-001', 'S-002'])
-    await expect(open('INVOICE', { code: 'R', pattern: 'FT-{YYYY}-{R:5}' })).rejects.toThrow(/counts 1, 2, 3 without a gap/)
+    // Refused with its reason in the details (the message says only that the pattern is not valid).
+    await expect(open('INVOICE', { code: 'R', pattern: 'FT-{YYYY}-{R:5}' })).rejects.toMatchObject({
+      message: 'The pattern is not valid.',
+      issues: [expect.objectContaining({ path: 'body/pattern', message: expect.stringMatching(/counts 1, 2, 3 without a gap/) })],
+    })
     const closing = await open('SAMPLE_ROUND', { code: 'CL' })
     expect((await closeSeries(as(), closing.id, { version: closing.version })).status).toBe('CLOSED')
   }, 60_000)

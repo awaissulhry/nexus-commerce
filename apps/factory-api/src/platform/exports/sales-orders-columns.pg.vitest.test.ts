@@ -29,7 +29,8 @@ import { runExport } from './worker'
  * orders file writes what the sheet shows. Customer A is the seed's SEED-C1 (its orders SEED-SO-0001 — season FW27 — and
  * SEED-SO-0002, whose TD24 of 2 of its 7 jackets is issued here: Invoiced Part), its jacket SEED-JKT-01 is A's private label.
  * Customer B is SEED-R1 with TH018-B-0001, a copy whose first line is our own liner SEED-LNR-01 and whose second keeps A's
- * jacket. Brand A's file names only brand A; a person limited to customer B gets B's order with A's label as "label not shown";
+ * jacket. Brand A's file names only brand A; a person limited to customer B gets B's order with A's label as "label not shown"
+ * (and asking for A's label keeps nothing);
  * the production manager's file has Invoiced as a word and no amount, no gross (named as left out); priority, season, company,
  * customer PO, requested date and days late are written; `brand=` narrows the file as it narrows the screen. Every name and
  * number is made up. Run with `node scripts/factory/run-pg-tests.mjs platform/exports/sales-orders-columns.pg`.
@@ -249,10 +250,13 @@ describe('T19 on the new columns: the orders file writes what the sheet shows (B
     expect(file.text).not.toContain('SEED-SO-000')
     // B-CP-011 (the money wall): this person is Sales, which holds no price grain now: no amount, no net, no gross (named as left out).
     expect(file.job.omitted.map((column: Json) => column.key).sort()).toEqual(['gross', 'invoicedAmount', 'net'])
-    // Asking for A's label: B's own order (it carries the label), nothing of A's.
+    // Asking for A's label: a label this person may not read keeps no order (N33, as the bar), the same answer as an id that is no
+    // label at all — so the file never confirms which label B's "label not shown" line carries. Nothing of A's.
     const asked = await fileOf('limitedB', `rows=all&brand=${C1}`)
-    expect(asked.rows.map((row) => row.Number)).toEqual(['TH018-B-0001'])
+    expect(asked.rows).toEqual([])
     expect(asked.text).not.toContain(nameA)
+    // B's own order stays in its file, also under a label B reads: our own collection (its first line, our liner).
+    expect((await fileOf('limitedB', 'rows=all&brand=own')).rows.map((row) => row.Number)).toEqual(['TH018-B-0001'])
   })
 
   it('the production manager: Invoiced as a word, no amount and no gross (left out by the price grain, named)', async () => {
