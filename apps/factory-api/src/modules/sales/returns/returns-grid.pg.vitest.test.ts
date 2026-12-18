@@ -6,7 +6,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { AGREED_ABOVE_VALUE_WORDS } from '@nexus/factory-domain/sales/returns/rules'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
@@ -41,7 +40,6 @@ const companyA = idIn('company:A')
 const siteA = idIn('site:A1')
 const P1 = idIn('party:P1')
 const SAMPLE_LINE = idIn('money:line:FT-2026-00001:1')
-const TODAY = businessDate(new Date())
 
 type Json = Record<string, any>
 const admin = async <R = Json>(sql: string, values: unknown[] = []): Promise<R[]> => (await h.db.admin.query(sql, values)).rows as R[]
@@ -280,7 +278,7 @@ describe('the office’s returns grid (s4 N28-N30)', () => {
   })
 
   it('a quality complaint opened from a row names the return', async () => {
-    const logged = await ok('quality', 'POST', '/quality/complaints', { companyId: companyA, partyId: P1, channel: 'RETURN', receivedAt: `${TODAY}T08:00:00.000Z`, description: 'Seed: the zip of the returned jacket pulls off again.', returnId: grid.freeReturnId }, 201)
+    const logged = await ok('quality', 'POST', '/quality/complaints', { companyId: companyA, partyId: P1, channel: 'RETURN', receivedAt: new Date(Math.min(Date.now(), h.clock.now().getTime()) - 3_600_000).toISOString(), description: 'Seed: the zip of the returned jacket pulls off again.', returnId: grid.freeReturnId }, 201)
     // The complaint names its return as every link of it: { id, number, status } (complaints/store.ts rowView).
     expect(logged.complaint).toMatchObject({ return: { id: grid.freeReturnId } })
     // Review #18: on the grid's case only for a reader of complaints; Sales reads none (null: not a reader).
