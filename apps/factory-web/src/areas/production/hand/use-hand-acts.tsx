@@ -11,7 +11,7 @@ import { basketNameOf } from '../../../lib/production/basket-name'
 import { useOfficeApi } from '../../../lib/session/context'
 import { ActKeys } from '../../../lib/team-hand/act-keys'
 import { basketPieces, handReasonOf, stepPieces, takenBackOf, type HandBasket, type HandReasonKey, type TakeBackRow } from '../../../lib/team-hand/model'
-import { doneForRequest, giveBasketRequest, giveOrderRequest, startForRequest, takeBackRequest, widerOverride, type HandRequest, type HandScanAnswer } from '../../../lib/team-hand/requests'
+import { doneForRequest, giveBasketRequest, giveOrderRequest, orderGivenCounts, startForRequest, takeBackRequest, widerOverride, type HandRequest, type HandScanAnswer } from '../../../lib/team-hand/requests'
 import { goOf, HAND_ACTS_NS, type ForAct } from '../../../lib/team-hand/words'
 import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
@@ -193,7 +193,12 @@ export function useHandActs({ onChanged, onDone }: HandActsHost): HandActs {
     void run({
       words: t('act.giveOrderTo', { name: who.label }),
       requests: [(override) => giveOrderRequest(order.salesOrderId, who.key, override)],
-      done: ([answer]) => say(t('said.orderGiven', { number: order.number, name: who.label, count: answer?.value.gives.reduce((sum, one) => sum + one.bundleIds.length, 0) ?? 0 }), answer ? undoOfOrder(answer.value) : null),
+      done: ([answer]) => {
+        const counts = answer ? orderGivenCounts(answer.value) : { given: 0, leftOut: 0 }
+        // S5 end check: a basket done at its step already is left out of the give, and the line says so (never dropped without a word).
+        const words = [t('said.orderGiven', { number: order.number, name: who.label, count: counts.given }), ...(counts.leftOut > 0 ? [t('said.orderLeftOut', { count: counts.leftOut })] : [])].join(' ')
+        say(words, answer ? undoOfOrder(answer.value) : null)
+      },
     })
 
   const takeBack: HandActs['takeBack'] = (who, rows) => {

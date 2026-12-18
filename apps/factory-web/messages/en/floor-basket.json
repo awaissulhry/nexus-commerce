@@ -257,7 +257,9 @@
     "title": "Give to… · {code}",
     "titlePerson": "Give a basket · {name}",
     "noNames": "This site does not name workers: a basket is not given to a person here.",
-    "whomOrder": "Give the order to whom?"
+    "whomOrder": "Give the order to whom?",
+    "leftOut_one": "Given. {count} basket was left out: it is done at its step already.",
+    "leftOut_other": "Given. {count} baskets were left out: they are done at their step already."
   },
   "late": {
     "title": "Will be late · {code}",

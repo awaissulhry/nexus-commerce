@@ -107,7 +107,8 @@ describe('owr-s5-ov-c4-web (C45) — the same give again, with the reason', () =
     const second = newWarningsOf(giveWarningsOf(problemOf(await sendHand(tl.api, giveOrderRequest('so-1', 'wrk-petra', passed))), say)!, passed.codes)
     expect(second.map((one) => one.code)).toEqual(['TAKE_OVER_RUNNING'])
     const answer = await sendHand(tl.api, giveOrderRequest('so-1', 'wrk-petra', widerOverride(passed, second.map((one) => one.code), passed.reason)))
-    expect(answer).toEqual({ ok: true, value: DONE })
+    // S5 end check: an answer that names no basket left out reads as none left out.
+    expect(answer).toEqual({ ok: true, value: { ...DONE, doneHere: [] } })
     expect(tl.writes[2]).toEqual({ path: '/production/dispatch/orders/so-1/give', body: { workerId: 'wrk-petra', override: { reason: 'Helping another line', codes: ['NOT_QUALIFIED', 'TAKE_OVER_RUNNING'] } } })
     expect(newWarningsOf([{ code: 'NOT_QUALIFIED', words: 'x' }], ['NOT_QUALIFIED'])).toEqual([])
   })

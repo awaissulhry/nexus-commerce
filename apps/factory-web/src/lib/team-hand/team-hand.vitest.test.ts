@@ -4,7 +4,7 @@ import { LOCALES } from '../i18n/locales'
 import { CATALOGUE, createTranslator, messagesFor, URDU } from '../i18n/messages'
 import { ActKeys } from './act-keys'
 import { basketPieces, handActsOf, handPeopleOf, handPersonOf, handReasonOf, handShortName, HAND_HELD, HAND_REASONS, stepPieces, takeBackCount, takeBackOf, takeBackRows, takenBackOf, type HandBasket, type HandRowRead, type HandTeamRead } from './model'
-import { doneForRequest, giveBasketRequest, giveOrderRequest, giveStepRequest, reassignRequest, startForPayload, startForRequest, takeBackOrderRequest, takeBackRequest, undoDoneForRequest, undoGiveOrderRequest, undoStartForRequest, widerOverride } from './requests'
+import { doneForRequest, giveBasketRequest, giveOrderRequest, orderGivenCounts, readOrderGiven, giveStepRequest, reassignRequest, startForPayload, startForRequest, takeBackOrderRequest, takeBackRequest, undoDoneForRequest, undoGiveOrderRequest, undoStartForRequest, widerOverride } from './requests'
 import { basketLine, forHeld, goOf, HAND_ACTS_NS, heldLines, personLine, stillWholeLine } from './words'
 
 /**
@@ -235,5 +235,28 @@ describe('S5 N25 — a whole order taken back (the office)', () => {
     expect(request.schema.parse({ groupId: 'g', takenBack: ['bnd-1'], removed: [] }).left).toEqual([])
     expect(stillWholeLine([], 'Omar', t)).toBeNull()
     expect(stillWholeLine(['as-9'], 'Omar', t)).toBe('Omar still has a whole step that also holds another order. Take that step back by itself.')
+  })
+})
+
+describe('S5 end check — a whole order given: the baskets left out are said, never dropped without a word', () => {
+  it('the answer counts what it gave and what it left out (done at its step already); an older answer leaves nothing out', () => {
+    const answer = readOrderGiven({ groupId: 'g', gives: [{ bundleIds: ['bnd-1', 'bnd-2'] }, { bundleIds: ['bnd-3'] }], ready: [], already: [], doneHere: ['bnd-4'] })
+    expect(orderGivenCounts(answer)).toEqual({ given: 3, leftOut: 1 })
+    expect(orderGivenCounts(readOrderGiven({ groupId: 'g', gives: [{ bundleIds: ['bnd-1'] }] }))).toEqual({ given: 1, leftOut: 0 })
+  })
+
+  it('the office line and the floor line, in every language', () => {
+    for (const locale of LOCALES) {
+      const office = createTranslator(locale, messagesFor(locale, ['production-hand'])['production-hand']!)
+      const floor = createTranslator(locale, messagesFor(locale, ['floor-basket'])['floor-basket']!)
+      for (const count of [1, 2]) {
+        expect(office('said.orderLeftOut', { count }), `${locale} office ${count}`).toContain(String(count))
+        expect(floor('give.leftOut', { count }), `${locale} floor ${count}`).toContain(String(count))
+      }
+    }
+    const office = createTranslator('en', messagesFor('en', ['production-hand'])['production-hand']!)
+    const floor = createTranslator('en', messagesFor('en', ['floor-basket'])['floor-basket']!)
+    expect(office('said.orderLeftOut', { count: 1 })).toBe('1 basket was left out: it is done at its step already.')
+    expect(floor('give.leftOut', { count: 2 })).toBe('Given. 2 baskets were left out: they are done at their step already.')
   })
 })

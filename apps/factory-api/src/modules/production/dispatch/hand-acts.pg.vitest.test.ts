@@ -248,7 +248,7 @@ beforeAll(async () => {
 /** The columns of a person's copy that must not repeat: a made-up name, and any badge, code or number of their own. */
 async function namesOf(table: 'Employee' | 'Worker'): Promise<Record<string, string>> {
   const columns = (await admin<{ name: string }>(`SELECT column_name AS name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1 AND data_type = 'text'`, [table])).map((row) => row.name)
-  return Object.fromEntries(columns.filter((name) => /^(code|number|badgeCode|employeeNumber|displayName|name|fullName)$/.test(name)).map((name) => [name, /name/i.test(name) ? 'Second Person' : `S2-${run}`]))
+  return Object.fromEntries(columns.filter((name) => /^(code|number|badgeCode|employeeCode|employeeNumber|displayName|name|fullName)$/.test(name)).map((name) => [name, /name/i.test(name) ? 'Second Person' : `S2-${run}`]))
 }
 
 afterAll(async () => {
@@ -480,7 +480,8 @@ describe('"Pause for ‹name› and give" (G3)', () => {
     const one = await basket()
     await give('lead', A.operator, [one.id])
     await ok('worker', 'POST', '/production/terminal/start', { clientScanId: eventId(), bundleId: one.id, workOrderOperationId: A.cut }, 201)
-    expect(await no('lead', '/production/dispatch/assignments', { workerId: A.second, bundleIds: [one.id] })).toEqual(['override/NOT_QUALIFIED', 'override/TAKE_OVER_RUNNING'])
+    // A1 holds no skill for cut (the give's skill check finds none to hold), so the one warning is the running work.
+    expect(await no('lead', '/production/dispatch/assignments', { workerId: A.second, bundleIds: [one.id] })).toEqual(['override/TAKE_OVER_RUNNING'])
     expect((await scans(one.id)).map((row) => row.kind)).toEqual(['START'])
 
     const given = await give('lead', A.second, [one.id], ['TAKE_OVER_RUNNING'])
@@ -504,10 +505,16 @@ describe('a whole order in one command (G6)', () => {
   it('every open basket of the order goes to one person under one group; ONE Undo puts each back, but one done since stays', async () => {
     const [one, two, done] = [await basket(), await basket(), await basket()]
     await give('lead', A.second, [two.id])
+    // S5 end check: a basket reported at cut and sent back there stands at cut with no open work: left out and named, never a refusal.
+    const back = await basket()
+    await ok('supervisor', 'POST', '/production/on-behalf/report', { clientScanId: eventId(), bundleId: back.id, workOrderOperationId: A.cut, workerId: A.operator, reasonCode: 'TABLET_DOWN', good: 2 }, 201)
+    await ok('mover', 'POST', '/production/baskets/move', { bundleIds: [back.id], toOperationId: A.cut, kind: 'BACK', reason: 'MISTAKE', clientEventId: eventId() }, 201)
     const answer = await ok('lead', 'POST', `/production/dispatch/orders/${orderId}/give`, { workerId: A.operator, override: pass('NOT_QUALIFIED', 'TAKE_OVER_RUNNING') }, 201)
     floorSafe(JSON.stringify(answer))
     const given = (answer.gives as Json[]).flatMap((row) => row.bundleIds as string[])
     expect(given).toEqual(expect.arrayContaining([one.id, two.id, done.id]))
+    expect(given).not.toContain(back.id)
+    expect(answer.doneHere).toContain(back.id)
     const groups = new Set((await admin<{ group: string }>(`SELECT DISTINCT "groupId"::text AS "group" FROM "BasketTrack" WHERE "bundleId" = ANY($1::uuid[]) AND act IN ('GIVEN', 'PASSED_ON') AND "workerId" = $2 AND "groupId" = $3`, [given, A.operator, answer.groupId])).map((row) => row.group))
     expect([...groups]).toEqual([answer.groupId])
 
@@ -607,9 +614,11 @@ describe('a whole order taken back: what stays is said', () => {
     await ok('supervisor', 'POST', '/production/dispatch/assignments', { workerId: A.operator, workOrderOperationId: A.cut, override: pass('NOT_QUALIFIED', 'TAKE_OVER_RUNNING') }, 201)
     const mine = await basket()
     // The leader's team has this one basket of the order; the rest of the step is Line Two's.
-    await replica('UPDATE "OrderTeam" SET "bundleIds" = ARRAY[$2]::uuid[] WHERE "salesOrderId" = $1 AND "endedAt" IS NULL', [orderId, mine.id])
+    // A basket no team names is held by the team in charge (baskets/store basketTeamsOf): Line Two is in charge here, not the leader's team.
+    const inCharge = await admin<{ id: string; inCharge: boolean }>('SELECT id::text AS id, "inCharge" FROM "OrderTeam" WHERE "salesOrderId" = $1 AND "endedAt" IS NULL', [orderId])
+    await replica('UPDATE "OrderTeam" SET "bundleIds" = ARRAY[$2]::uuid[], "inCharge" = false WHERE "salesOrderId" = $1 AND "endedAt" IS NULL', [orderId, mine.id])
     const theirs = newId()
-    await replica(`INSERT INTO "OrderTeam" (id, "tenantId", "companyId", "partyId", "siteId", "salesOrderId", "teamId", "inCharge") VALUES ($1, $2, $3, $4, $5, $6, $7, false)`, [theirs, A.tenant, order.companyId, order.partyId, A.siteA1, orderId, A.teamB])
+    await replica(`INSERT INTO "OrderTeam" (id, "tenantId", "companyId", "partyId", "siteId", "salesOrderId", "teamId", "inCharge") VALUES ($1, $2, $3, $4, $5, $6, $7, true)`, [theirs, A.tenant, order.companyId, order.partyId, A.siteA1, orderId, A.teamB])
     try {
       const url = `/production/dispatch/orders/${orderId}/withdraw`
       expect(await no('lead', url, { workerId: A.operator })).toEqual(['override/BASKET_OTHER_TEAM'])
@@ -617,6 +626,7 @@ describe('a whole order taken back: what stays is said', () => {
     } finally {
       await replica('DELETE FROM "OrderTeam" WHERE id = $1', [theirs])
       await replica(`UPDATE "OrderTeam" SET "bundleIds" = '{}' WHERE "salesOrderId" = $1 AND "endedAt" IS NULL`, [orderId])
+      for (const row of inCharge) await replica('UPDATE "OrderTeam" SET "inCharge" = $2 WHERE id = $1::uuid', [row.id, row.inCharge])
     }
     await clear()
   })

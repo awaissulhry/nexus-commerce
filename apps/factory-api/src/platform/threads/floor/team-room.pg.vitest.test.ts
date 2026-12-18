@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
-import { callerFor } from '../../../core/command'
+import { callerFor , type CommandCaller } from '../../../core/command'
+import { withContextClient, type RequestContext } from '../../../core/context'
 import { switchOnFloorChat } from '../../../modules/people/privacy/testing/performance-gate'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { useAbuseGuard } from '../../abuse/guard'
@@ -99,7 +100,19 @@ const office = () => officeWith([grant(OFFICE_RIGHTS)])
 /** An office person limited to one customer: the rooms reach every customer, so they are not theirs. */
 const oneCustomerOffice = () => officeWith([grant(OFFICE_RIGHTS, [world.p1])])
 const floorAs = (actorId: string, deviceId: string) =>
-  callerFor(h.database, { audience: 'floor', tenantId: world.tenantId, actorId, siteId: W.siteA1, deviceId, grants: [{ permissions: ['floor.work', 'floor.lead'] as Permission[], companies: [W.companyA], sites: [W.siteA1], parties: 'all' }], requestId: newId() })
+  floorCaller({ audience: 'floor', tenantId: world.tenantId, actorId, siteId: W.siteA1, deviceId, grants: [{ permissions: ['floor.work', 'floor.lead'] as Permission[], companies: [W.companyA], sites: [W.siteA1], parties: 'all' }], requestId: newId() })
+/**
+ * A floor request as the API sees it: its client follows `this.factoryContext`, as a FastifyRequest's does. The floor chat reads
+ * its gate through the tenant's system context (people/privacy/gate.ts legalGateReader); callerFor's client keeps the floor's.
+ */
+function floorCaller(context: RequestContext): CommandCaller {
+  return {
+    factoryContext: context,
+    withClient(work) {
+      return withContextClient(h.database, this.factoryContext!, work)
+    },
+  }
+}
 const lead = () => floorAs(W.lead, W.leadDevice)
 const operator = () => floorAs(W.operator, W.operatorDevice)
 let events = 0
@@ -145,6 +158,11 @@ beforeAll(async () => {
   for (const [deviceId, name] of [[W.leadDevice, 'Made-up leader tablet'], [W.operatorDevice, 'Made-up operator tablet']] as const) {
     await admin(`INSERT INTO "Device" (id, "tenantId", "companyId", "siteId", mode, name, kind, status, "enrolledAt") VALUES ($1, $2, $3, $4, 'STATION', $5, 'TABLET', 'ACTIVE', now())`, [deviceId, world.tenantId, W.companyA, W.siteA1, name])
   }
+  // The team leader acknowledged the notice too (a copy of the operator's, as floor-chat.pg does), so A1 names them in a message.
+  await admin(
+    'INSERT INTO "WorkerNoticeAck" (id, "tenantId", "siteId", "workerId", "noticeId", "noticeVersion", locale, "noticeSha256", channel, "deviceId", "deviceTime", "serverTime") SELECT gen_random_uuid(), a."tenantId", a."siteId", $1, a."noticeId", a."noticeVersion", a.locale, a."noticeSha256", a.channel, a."deviceId", a."deviceTime", a."serverTime" FROM "WorkerNoticeAck" a WHERE a."workerId" = $2 AND NOT EXISTS (SELECT 1 FROM "WorkerNoticeAck" b WHERE b."workerId" = $1 AND b."noticeId" = a."noticeId")',
+    [W.lead, W.operator],
+  )
   // The tenant's file store at test rates and the files runtime on a local folder, as floor-chat.pg sets them (a paper's short link).
   await admin(`UPDATE "IntegrationAccount" SET "rateLimitPerMinute" = 6000, "rateLimitBurst" = 1000 WHERE "tenantId" = $1 AND provider = 'R2'`, [world.tenantId])
   redis = testRedis()

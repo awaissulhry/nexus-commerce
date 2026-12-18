@@ -60,14 +60,17 @@ async function toGiveOf(caller: CommandCaller, context: DispatchContext, input: 
   if (noTeam) refuse(TEAM_DAY_REFUSALS.NO_TEAM)
   const day = await caller.withClient((db: Reader) => todayAt(db, input.siteId, input.now))
   const rows = await caller.withClient((db: Reader) => givesToday(db, input.siteId, day, input.workerId))
-  const plan = orderSteps(baskets, givenBasketsOf(rows, input.workerId, baskets))
+  // A basket reported at the step it stands at already is no open work there (./order-baskets.ts doneHere): left out, never a refusal.
+  const open = baskets.filter((basket) => !basket.doneHere)
+  const doneHere = baskets.filter((basket) => basket.doneHere).map((basket) => basket.bundleId)
+  const plan = orderSteps(open, givenBasketsOf(rows, input.workerId, open))
   if (plan.steps.size === 0) refuse(HAND_REFUSALS.NOTHING_TO_GIVE)
   const toGive = [...plan.steps.values()].flat()
   const workOrderIds = [...new Set(baskets.filter((basket) => toGive.includes(basket.bundleId)).map((basket) => basket.workOrderId))]
   // Both read once for the whole act: the floor's own team (its person; its baskets are its own), the history's facts.
   const teamChecks: readonly CheckResult[] = await ownTeamChecks(caller, context, { bundleIds: toGive, personId: input.workerId })
   const track = await prefetchTrack(caller, { workOrderIds, bundleIds: toGive })
-  return { plan, teamChecks, track }
+  return { plan, teamChecks, track, doneHere }
 }
 
 /** POST /production/dispatch/orders/:salesOrderId/give (see the file's head). */
@@ -82,7 +85,7 @@ export async function giveOrder(caller: CommandCaller, salesOrderId: string, bod
   const groupId = newId()
   const { result } = await command(caller, { name: 'production.giveOrder', idempotencyKey, input: { salesOrderId, ...body } }, async (tools) => {
     const gives: { readonly operationId: string; readonly bundleIds: string[]; readonly assignment: ReturnType<typeof assignmentView>; readonly backTo: string | null }[] = []
-    const { plan, teamChecks, track } = held()
+    const { plan, teamChecks, track, doneHere } = held()
     let checks = teamChecks
     for (const [operationId, bundleIds] of plan.steps) {
       const passing = checks
@@ -91,7 +94,7 @@ export async function giveOrder(caller: CommandCaller, salesOrderId: string, bod
       checks = [] // passed with the first step's warnings: one reason for the whole act
       gives.push({ operationId, bundleIds: [...bundleIds], assignment: given.assignment, backTo: given.backTo })
     }
-    return { groupId, gives, ready: [...plan.ready], already: [...plan.theirs] }
+    return { groupId, gives, ready: [...plan.ready], already: [...plan.theirs], doneHere }
   })
   return result
 }
