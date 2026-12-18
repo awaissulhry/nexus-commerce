@@ -32,6 +32,7 @@ import { officeSaveRows } from './rows'
  *   - BRAND WALL: customer B gets plain "not found" for A's draft rows, its layout and its line addresses, and for A's order's layout;
  *     A's delivery address named in B's own row is "not found" there; an office person limited to B gets "not found" on A's draft
  *   - EMPTY ROWS: a row with no value is taken out at Send (softly, audited for the office only) and never sent
+ *   - MADE TO MEASURE ONLY (PR-3, B10): a row that says only "Made to measure" has a value — it survives Send, and the Confirm asks it
  *   - CARRIED AT CONFIRM: the draft's layout onto the order, a line's own address onto its order line; the next draft starts with the
  *     last layout; either door changes the order's layout afterwards
  *   - MONEY WALL: a Designer's answer has no price (unchanged), and a Designer sends none (403)
@@ -488,6 +489,34 @@ describe('s2-grid: rows with no value, and what Confirm carries', { timeout: SLO
     // the next draft starts with the last layout
     const next = await draft(browsers.buyer, 'Made-up next order')
     expect(next.lineLayout).toEqual(LAYOUT)
+  })
+
+  it('PR-3 (B10): a row that says only "Made to measure" has a value — it survives Send; the Confirm asks it, never drops it', async () => {
+    const made = await draft(browsers.buyer, 'Made-up grid order, made to measure only')
+    const saved = await ok(browsers.buyer, 'PUT', rowsUrl(made.id), { version: made.version, rows: [{ key: 'real', styleId: jkt02, colourwayId: blk02, size: '50', pieces: 1 }, { key: 'mtm-only', madeToMeasure: true }, { key: 'empty' }] })
+    expect((saved.rows as Json[]).map((row) => row.ok)).toEqual([true, true, true])
+    const lines = await liveLines(made.id)
+    expect(lines.map((line) => line.key)).toEqual(['real', 'mtm-only', 'empty'])
+    expect(lines[1]).toMatchObject({ kind: 'MADE_TO_MEASURE' })
+    const [real, mtmOnly, empty] = lines.map((line) => line.id as string)
+    // The Confirm's checks read the rule its command drops by (valuedLines).
+    const valued = async () => (await h.database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, (client) => valuedLines(client, made.id))).map((line) => line.id)
+    expect(await valued()).toEqual([real, mtmOnly])
+    // Send: only the row with no value is taken out (it was the made-to-measure row too).
+    const sent = (await ok(browsers.buyer, 'POST', `/portal/order-requests/${made.id}/send`, { version: saved.request.version })).request
+    expect((await liveLines(made.id)).map((line) => line.key)).toEqual(['real', 'mtm-only'])
+    const dropped = await one<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "tenantId" = $1 AND "recordId" = $2 AND action = 'portalOrdering.dropEmptyRows'`, [T, made.id])
+    expect((dropped.after.takenOut as Json[]).map((entry) => entry.lineId)).toEqual([empty])
+    // Confirm: unmapped, the Confirm names the row (a made-to-measure row is mapped first); mapped, the quote has its line.
+    const quoter = () => officeAs(['orders.view', 'orders.manage', 'quotes.view', 'quotes.manage'])
+    const version = async () => (await one<{ version: number }>(`SELECT version FROM "PortalOrderRequest" WHERE id = $1`, [sent.id])).version
+    const unmapped = await thrown(acceptRequest(quoter(), sent.id, { version: await version(), as: 'QUOTE' } as never))
+    expect(unmapped?.message).toMatch(/described or made to measure/)
+    expect((await liveLines(made.id)).map((line) => line.key)).toEqual(['real', 'mtm-only'])
+    const accepted = (await acceptRequest(quoter(), sent.id, { version: await version(), as: 'QUOTE', map: [{ lineId: mtmOnly, into: [{ styleId: jkt02, colourwayId: blk02, sizes: [{ size: '50', quantity: 2 }] }] }] } as never)) as Json
+    expect(accepted.made).toMatchObject({ as: 'QUOTE', quoteId: expect.any(String) })
+    const quoteLines = await admin<{ pieces: number }>(`SELECT l.quantity::int AS pieces FROM "QuoteLine" l JOIN "QuoteVersion" v ON v.id = l."versionId" WHERE v."quoteId" = $1 ORDER BY l.seq`, [accepted.made.quoteId])
+    expect(quoteLines.map((line) => line.pieces)).toEqual([1, 2])
   })
 })
 

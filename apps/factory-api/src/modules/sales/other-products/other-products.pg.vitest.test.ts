@@ -40,6 +40,7 @@ import { otherRows } from './rows'
  *   - THE CUSTOMER'S NOTE stands where the customer reads it (customerNote), never in the line's internal note
  *   - THE FILES MOVE: the same file rows name the order line, their category kept (a measurement sheet stays one)
  *   - D7: a colour added to a product of our range is this customer's alone; a refused Confirm leaves no product behind
+ *   - PR-3 (B7): a size without its SKU and no price — ONE 409 names both stops; one press with both makes the order (price to follow)
  */
 
 type Json = Record<string, any>
@@ -315,6 +316,45 @@ describe('a colour added at Confirm (D7)', { timeout: SLOW_TEST_TIMEOUT_MS }, ()
       await setB('ACTIVE')
     }
     expect((await sheet(partyA, 'Alpha teal')).join(' ')).not.toContain('has no active colour')
+  })
+
+  // PR-3 (B7 = R2 D7; the hard review's claims 3 and 4): the price stop came only after the first "Do it anyway…" fixed the product — a
+  // second window, and with the web's old resend a loop. Now ONE 409 names the size stop AND the price stop; one press with both makes it.
+  it('a range colour with no price and a size without its SKU: ONE 409 names SIZE_NOT_OFFERED and PRICE_TO_FOLLOW; both passed, the order is made', async () => {
+    // A colour of our range (no brand) and a size of the range with no active SKU in it; customer B has no price for the range product.
+    const target = await one<{ styleId: string; colourwayId: string; size: string }>(
+      `SELECT s.id AS "styleId", c.id AS "colourwayId", z.size FROM "Style" s JOIN "Colourway" c ON c."styleId" = s.id CROSS JOIN LATERAL unnest(s.sizes) AS z(size)
+        WHERE s."tenantId" = $1 AND s."brandPartyId" IS NULL AND s.status = 'ACTIVE' AND c."brandPartyId" IS NULL AND c.status = 'ACTIVE'
+          AND NOT EXISTS (SELECT 1 FROM "Variant" v WHERE v."styleId" = s.id AND v."colourwayId" = c.id AND v.size = z.size AND v.status = 'ACTIVE')
+        ORDER BY s.code, c.code, z.size LIMIT 1`,
+      [T],
+    )
+    const skuOf = () => admin('SELECT id FROM "Variant" WHERE "styleId" = $1 AND "colourwayId" = $2 AND size = $3 AND status = $4', [target.styleId, target.colourwayId, target.size, 'ACTIVE'])
+
+    // The office's typed order plans the same: both stops, each `override/…` (the kit's 409, never a 400), no plain problem of the line.
+    const planned = await office().withClient((client) => planManualOrder(client as never, { companyId: companyA, partyId: partyB, lines: [{ styleId: target.styleId, colourwayId: target.colourwayId, sizes: [{ size: target.size, quantity: 1 }] }] }, h.clock.now(), null))
+    const plannedPaths = (Array.isArray(planned) ? planned : []).map((issue: { readonly path: string }) => issue.path)
+    expect(plannedPaths).toEqual(expect.arrayContaining(['override/SIZE_NOT_OFFERED', 'override/PRICE_TO_FOLLOW']))
+    expect(plannedPaths.filter((path) => path.startsWith('body/lines/0'))).toEqual([])
+
+    // The Confirm: ONE refusal, every code may be passed (one "Do it anyway…" window), nothing written.
+    const rows = await draft('bBuyer', [{ description: 'Made-up: your range jacket, its price later', sizes: [{ size: target.size, quantity: 1 }] }])
+    const body: SentAcceptBody = { version: await versionOf(rows.id), as: 'ORDER', map: [{ lineId: rows.lines[0]!, into: [{ styleId: target.styleId, colourwayId: target.colourwayId }] }] }
+    const first = await thrown(confirmRequest(office(), rows.id, body))
+    const paths = ((first.issues ?? []) as Json[]).map((issue) => issue.path as string)
+    expect(first.code).toBe('conflict')
+    expect(paths).toEqual(expect.arrayContaining(['override/SIZE_NOT_OFFERED', 'override/PRICE_TO_FOLLOW']))
+    expect(paths.every((path) => path.startsWith('override/'))).toBe(true)
+    expect(await skuOf()).toEqual([])
+    expect(await one('SELECT status::text AS status FROM "PortalOrderRequest" WHERE id = $1', [rows.id])).toEqual({ status: 'DRAFT' })
+
+    // ONE press with that window's codes: the order is made — the SKU made, the line saved with its price to follow at 0.
+    const codes = paths.map((path) => path.slice('override/'.length))
+    const done = await confirmRequest(office(), rows.id, { ...body, override: { codes, reason: 'Made-up: size and price agreed on the phone.' } } as SentAcceptBody)
+    expect(done.made.salesOrderId).toEqual(expect.any(String))
+    expect(await skuOf()).toHaveLength(1)
+    const lines = await admin<{ unitPrice: string; netAmount: number; priceToFollow: boolean }>(`SELECT "unitPrice"::text AS "unitPrice", "netAmount", "priceToFollow" FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq`, [done.made.salesOrderId])
+    expect(lines).toEqual([{ unitPrice: '0.000000', netAmount: 0, priceToFollow: true }])
   })
 })
 

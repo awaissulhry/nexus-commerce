@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { catalogueFor, createTranslator } from '../../../lib/i18n/messages'
 import { ApiError } from '../../../lib/api/errors'
 import { overrideWarningsOf } from '../../../lib/window-shell/override'
 import { canOf, MANUAL_PREVIEW, TODAY } from './_demo/fixtures'
 import { confirmAsOf, promiseProblemOf } from './draft/confirm-model'
+import { passedSoFar } from './draft/use-confirm-order'
 import { confirmHeld } from './new/new-model'
 
 /**
@@ -29,7 +31,9 @@ describe('owr-s2-ov2a A14: "No date yet" in the Confirm window', () => {
     expect(hook).toContain('promiseDate: now.noDate ? null : now.promise.trim()')
     expect(hook).toContain('onNoDate: (on) => setState((now) => (now ? { ...now, noDate: on } : now))')
     const view = read('./draft/view/ConfirmOrderWindowView.tsx')
-    expect(view).toContain('const promise = promiseProblemOf(confirm.promise, model.today, confirm.noDate)')
+    // Pin moved (PR-3, B8): the window says the day's problem once touched — promiseSaidOf passes `noDate` on to promiseProblemOf.
+    expect(view).toContain('const promiseSaid = promiseSaidOf(confirm, model.today)')
+    expect(read('./draft/confirm-model.ts')).toContain('state.touched ? promiseProblemOf(state.promise, today, state.noDate) : null')
     expect(view).toContain("disabled={confirm.noDate}")
     expect(view).toContain("<Checkbox checked={confirm.noDate} onChange={(event) => actions?.onNoDate?.(event.target.checked)} label={f('cf.noDate')} />")
   })
@@ -61,8 +65,9 @@ describe('owr-s2-ov2a A8 / A12: the ONE "Do it anyway…" window over the Confir
   it('the hook keeps the body it sent; the window’s act sends it again with the reason; the window is the kit’s ONE, its act the Confirm’s own', () => {
     const hook = read('./draft/use-confirm-order.ts')
     expect(hook).toContain('const warnings = overrideWarningsOf(error)')
-    expect(hook).toContain('anyway: warnings ? { warnings, ...confirm } : null')
-    expect(hook).toContain('if (asked && !latest.current.state?.busy) run({ body: asked.body, sent: asked.sent }, override)')
+    // Pins moved (PR-3, A5): the window keeps what its send passed, and its act sends every code passed so far in this Confirm.
+    expect(hook).toContain('anyway: warnings ? { warnings, ...confirm, passed: override ?? null } : null')
+    expect(hook).toContain('if (asked && !latest.current.state?.busy) run({ body: asked.body, sent: asked.sent }, passedSoFar(asked.passed, override))')
     const view = read('./draft/view/ConfirmOrderWindowView.tsx')
     expect(view).toContain('<DoItAnywayWindow')
     expect(view).toContain("act={{ words: anyway?.body.as === 'QUOTE' ? t('cf.goQuote') : f('lm.confirm.act'), run: (override) => actions?.onAnyway?.(override), busy: confirm.busy }}")
@@ -100,5 +105,49 @@ describe('owr-s2-ov2a: the typed New order — S4’s BELOW_MINIMUM / A20 never 
     expect(view).toContain("act={{ words: t('newOrder.confirm'), run: (override) => actions?.onConfirmAnyway?.(override), busy: model.busy }}")
     expect(view.match(/\{anyway\}/g)).toHaveLength(2)
     expect(read('./api.ts')).toContain('override?: OverrideInput\n}')
+  })
+})
+
+/**
+ * PR-3 (A5; the hard review's claim 3) — the Confirm windows went round for ever: the server plans again from the body alone, and a window
+ * sent only ITS codes. Window 1 asked SIZE_NOT_OFFERED; passed, the product was fixed and the plan met PRICE_TO_FOLLOW (window 2); window 2
+ * sent PRICE_TO_FOLLOW alone, so the plan met window 1's stop again. Now each window sends every code passed so far in this Confirm.
+ */
+describe('PR-3 (A5): a second window keeps the first window’s codes; the order is made after the windows', () => {
+  // The server as the review traced it: stateless; the price stop only once the size stop is passed (its product fixed first).
+  const plan = (codes: readonly string[]): string[] => (!codes.includes('SIZE_NOT_OFFERED') ? ['SIZE_NOT_OFFERED'] : !codes.includes('PRICE_TO_FOLLOW') ? ['PRICE_TO_FOLLOW'] : [])
+  const press = (send: (passed: OverrideInput | null, window: OverrideInput) => OverrideInput) => {
+    const sent: string[][] = []
+    let passed: OverrideInput | null = null
+    let asked = plan([]) // the act's own press: no override
+    for (let window = 1; asked.length > 0 && window <= 6; window += 1) {
+      passed = send(passed, { reason: `Made-up reason ${window}`, codes: asked })
+      sent.push([...passed.codes])
+      asked = plan(passed.codes)
+    }
+    return { sent, made: asked.length === 0 }
+  }
+  it('two windows, then the order is made — the second send names both codes', () => {
+    expect(press(passedSoFar)).toEqual({ sent: [['SIZE_NOT_OFFERED'], ['PRICE_TO_FOLLOW', 'SIZE_NOT_OFFERED']], made: true })
+  })
+  it('the old send (this window’s codes only) never got there: the windows went round', () => {
+    expect(press((_, window) => window).made).toBe(false)
+  })
+  it('the first window sends its own; the reasons typed go each once, the newest alone when together too long; at most 20 codes', () => {
+    const first = { reason: 'Size agreed on the phone.', codes: ['SIZE_NOT_OFFERED'] }
+    expect(passedSoFar(null, first)).toBe(first)
+    expect(passedSoFar(first, { reason: ' Price later. ', codes: ['PRICE_TO_FOLLOW'] })).toEqual({ reason: 'Size agreed on the phone. · Price later.', codes: ['PRICE_TO_FOLLOW', 'SIZE_NOT_OFFERED'] })
+    expect(passedSoFar(first, { reason: 'Size agreed on the phone.', codes: ['SIZE_NOT_OFFERED'] })).toEqual(first)
+    const long = { reason: 'x'.repeat(400), codes: ['A1'] }
+    expect(passedSoFar(long, { reason: 'y'.repeat(200), codes: ['B1'] }).reason).toBe('y'.repeat(200))
+    const many = { reason: 'Many.', codes: Array.from({ length: 20 }, (_, index) => `OLD_${index}`) }
+    const next = passedSoFar(many, { reason: 'More.', codes: ['NEW_ONE'] })
+    expect(next.codes).toHaveLength(20)
+    expect(next.codes[0]).toBe('NEW_ONE')
+  })
+  it('the hook: the act’s own press starts fresh (no override); a window’s act sends what was passed with its own', () => {
+    const hook = read('./draft/use-confirm-order.ts')
+    expect(hook).toContain("run({ body: { ...body, ...(as ? { as } : {}), promiseDate: now.noDate ? null : now.promise.trim() }, sent })")
+    expect(hook).toContain('passedSoFar(asked.passed, override)')
   })
 })

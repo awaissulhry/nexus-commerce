@@ -1,4 +1,4 @@
-import { rowHasValue } from '@nexus/factory-domain/sales/portal-ordering/grid'
+import { rowHasValue, type RowValueFacts } from '@nexus/factory-domain/sales/portal-ordering/grid'
 import type { CommandTools } from '../../../core/command'
 import { LIVE_FILE_STATUS } from '../../../platform/files/live'
 import { readLines, type LineRow, type Reader } from './store'
@@ -49,7 +49,10 @@ async function emptyLinesOf(db: Reader, lines: readonly LineRow[]): Promise<Line
   return lines.filter((line) => !rowHasValue(valueFactsOf(line, filesOf.get(line.id) ?? 0, valuesOf.get(line.id) ?? 0, peopleOf.get(line.id) ?? 0)))
 }
 
-const valueFactsOf = (line: LineRow, files: number, ownValues: number, people: number) => ({
+const valueFactsOf = (line: LineRow, files: number, ownValues: number, people: number): RowValueFacts => ({
+  // PR-3 (B10): a row that says only "Made to measure" holds a value — it survives Send and Confirm.
+  kind: line.kind,
+  sizing: line.sizing,
   styleId: line.styleId,
   colourwayId: line.colourwayId,
   description: line.description,

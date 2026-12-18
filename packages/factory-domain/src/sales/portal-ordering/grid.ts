@@ -200,7 +200,27 @@ export function gridLineAfter(line: GridLineCells | null, asked: GridRowCells, o
 
   const byPerson = line?.byPerson === true && !resized
   const offered = styleId !== null && colourwayId !== null ? offeredOf(styleId, colourwayId) : []
-  const decided = gridRowKind({ asked: asked.kind, styleId, colourwayId, size, pieces, madeToMeasure, offered, words: description !== null || garmentType !== null || colourText !== null, byPerson, others: others.map((entry) => entry.size) })
+  // PR-3 (B9): a row that only takes its size out of a line that keeps other sizes ("Take out" of one size) keeps the line's kind, as
+  // `kept` does — never another kind because its product or colour is no longer offered (it turned DESCRIBED silently).
+  const takenOutKind =
+    line !== null &&
+    named !== undefined &&
+    others.length > 0 &&
+    size === null &&
+    pieces === null &&
+    !madeToMeasure &&
+    keep(asked.kind, line.kind) === line.kind &&
+    styleId === line.styleId &&
+    colourwayId === line.colourwayId &&
+    description === blank(line.description) &&
+    garmentType === blank(line.garmentType) &&
+    colourText === blank(line.colourText)
+      ? line.kind
+      : null
+  const decided: GridRowKind =
+    takenOutKind !== null
+      ? { ok: true, kind: takenOutKind }
+      : gridRowKind({ asked: asked.kind, styleId, colourwayId, size, pieces, madeToMeasure, offered, words: description !== null || garmentType !== null || colourText !== null, byPerson, others: others.map((entry) => entry.size) })
   if (!decided.ok) return decided
   const kind = decided.kind
   const mtm = kind === 'MADE_TO_MEASURE'
@@ -235,6 +255,9 @@ export function gridLineAfter(line: GridLineCells | null, asked: GridRowCells, o
 
 /** What a line holds, read for "has it a value?" (N3: a value is any cell, a file, an own value or a person). */
 export interface RowValueFacts {
+  /** PR-3 (B10): the line's kind and sizing — "Made to measure" in the Size cell is a value (its people come later). */
+  readonly kind: LineKind
+  readonly sizing: 'STANDARD' | 'MADE_TO_MEASURE' | null
   readonly styleId: string | null
   readonly colourwayId: string | null
   readonly description: string | null
@@ -257,10 +280,14 @@ export interface RowValueFacts {
 
 const some = (value: unknown): boolean => value !== null && value !== undefined && !(typeof value === 'string' && value.trim() === '')
 
-/** Whether a line holds any value at all; a line with none is dropped at Send and at Confirm (never sent, never an order line). */
+/**
+ * Whether a line holds any value at all; a line with none is dropped at Send and at Confirm (never sent, never an order line). PR-3 (B10):
+ * a row that says only "Made to measure" holds one (it was dropped as empty).
+ */
 export function rowHasValue(line: RowValueFacts): boolean {
   const cells = [line.styleId, line.colourwayId, line.description, line.colourText, line.garmentType, line.quantity, line.note, line.choices, line.materialValueId, line.brandUnitPrice, line.handUnitPrice, line.shipTo, line.shipToAddressId, line.sourceOrderLineId]
-  return cells.some(some) || line.sizes > 0 || line.files > 0 || line.ownValues > 0 || line.people > 0
+  const madeToMeasure = line.kind === 'MADE_TO_MEASURE' || line.sizing === 'MADE_TO_MEASURE'
+  return madeToMeasure || cells.some(some) || line.sizes > 0 || line.files > 0 || line.ownValues > 0 || line.people > 0
 }
 
 // ---- the grid's layout -------------------------------------------------------------------------------------------------
