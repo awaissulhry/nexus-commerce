@@ -7,6 +7,7 @@ import { defineStage } from './_harness/stages'
 import { ensureBrand, signInToPortal } from './_harness/two-brands'
 import { audienceChip, chooseFromMenu, customerChip, day, routerActivity } from './_harness/ui'
 import { startsWith, words } from './_harness/words'
+import { changesBar, gridCell, linesGrid, sizeRowId, typeInCell } from './_harness/lines-grid'
 
 /**
  * owr-s1-4 (moved to the new truth, never loosened; the stage id kept): the order page's conversation lives in the ONE chat panel — the
@@ -39,10 +40,9 @@ const RT = words('record-thread')
 const BOX = words('record-thread-composer')
 const HEAD = words('record-thread-head')
 const CARD = words('record-thread-card') // tw- T.3: a bubble's menu (Answer in its thread)
-const DS = words('ds-words')
 const RTP = words('record-thread-partner') // pt-w2 W2.4: the portal box's own words (the partner face's)
 const CHAT = words('chat-panel') // owr-s1-4: the ONE chat panel's words (its head, its edge)
-const FLOW = words('order-record-flow') // owr-s1-26: the Lines tab's design face (S2's ONE Sizes cell per line)
+const LG = words('lines-grid') // session 2 (N2–N10): the lines grid's bar
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** A catalogue sentence's words before its first placeholder (pass the key's raw text: `words(ns)(key)` keeps its placeholders). */
@@ -254,24 +254,25 @@ export default defineStage({
         await expect(page, 'Change the lines keeps All of').toHaveURL(/[?&]thread=all/)
         await seen(feedHead(page))
         // F-OL-06 (Order LINES lane): one size typed in the table shows the save bar at the bottom; the dock does not move for it.
+        // Session 2 (N2–N10, #3257 / #3269): THE lines grid — ONE row per size; the pieces of size 50 typed in its cell show the bar at
+        // the foot ("1 change not saved · Undo · Discard · Review and save…"). Earlier: one Sizes cell per line, a press for the boxes.
         const before = await boxOf(cardOf(page))
-        // owr-s1-26: S2's Lines face (owr-s2-4 step 3, #2485): ONE Sizes cell per line; its press opens the card's per-size boxes.
-        await page.locator('.fw-lt').getByRole('button', { name: startsWith(lead(FLOW('owr.lines.sizesOpen'))) }).first().click()
-        const size50 = page.locator('.fw-lt').getByRole('textbox', { name: /, size 50$/ }).first()
-        await expect(size50).toHaveValue('2')
-        await size50.fill('3')
-        const bar = page.getByRole('region', { name: DS('editModeBar.region'), exact: true })
-        await seen(bar.getByText(OD('save.count', { count: 1 }), { exact: true }))
+        const grid = linesGrid(page)
+        const line = ((await flow.read(page, `/sales/orders/${order.id}`)).order.lines as { id: string; sizes: { size: string }[] }[]).find((entry) => entry.sizes.some((size) => size.size === '50'))!
+        const size50 = gridCell(grid, sizeRowId(line.id, '50'), 'pieces')
+        await expect(size50).toHaveText('2', { timeout: 60_000 })
+        await typeInCell(grid, sizeRowId(line.id, '50'), 'pieces', '3')
+        const bar = changesBar(page, 1)
+        await seen(bar)
+        await expect(size50).toContainText('3')
         const after = await boxOf(cardOf(page))
         for (const side of ['x', 'y', 'width', 'height'] as const) expect(Math.abs(after[side] - before[side]), `the dock's ${side} while the bar shows`).toBeLessThanOrEqual(1)
         await flow.shot(page, 'dock-with-save-bar')
-        // Discard on the bar asks first ("Discard 1 change?", naming the line); Keep changing is the first choice; Discard empties it.
-        await bar.getByRole('button', { name: DS('editModeBar.discard'), exact: true }).click()
-        const confirm = page.getByRole('dialog', { name: OD('save.discard.title', { count: 1 }) })
-        await seen(confirm)
-        await confirm.getByRole('button', { name: OD('save.discard.go', { count: 1 }), exact: true }).click()
+        // Discard on the bar empties it: the typed pieces go, the cell says the line's own again. The design's bar (design 4: Undo ·
+        // Discard · Review and save…) asks nothing first — Undo is beside it; the old bar asked "Discard 1 change?".
+        await bar.getByRole('button', { name: LG('changes.discard'), exact: true }).click()
         await expect(bar).toHaveCount(0)
-        await expect(size50).toHaveValue('2')
+        await expect(size50).toHaveText('2')
         await expect(page, 'Discard keeps All of').toHaveURL(/[?&]thread=all/)
       } else {
         await page.keyboard.press('Escape')

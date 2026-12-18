@@ -5,6 +5,7 @@ import { COMPANY, gotoSettled, seen, TENANT, type Flow } from './_harness/flow'
 import { defineStage } from './_harness/stages'
 import { ensureBrand, signInToPortal, type PortalDesk } from './_harness/two-brands'
 import { openBandChat, portalBox } from './_harness/portal-chat' // owb-po-f4b: the draft's own page → its band's Chat → the top bar's Chat panel
+import { expectNoMoney, gridCell, linesGrid, wholeGrid } from './_harness/lines-grid' // session 2: THE lines grid in the window
 import { words } from './_harness/words'
 
 /**
@@ -12,17 +13,20 @@ import { words } from './_harness/words'
  * picture 22; money wall M-CP-2; brand wall W-CP-1). Runs right after th9-order-page (stages.ts AFTER_STAGES '16-close') or alone on a
  * fresh stack (`--stages cp-portal-draft`): it makes the world it needs — the seeded P1 as Brand Alpha with its portal buyer
  * (two-brands.ts), the brand's Designer invited by the office, Sara Sales named the brand's factory designer (Who looks after). Then,
- * KEYBOARD ONLY (focus and Enter / Space; no pointer on the screens the stage proves; a line's model is the native select's own choice):
- *   1  the Designer starts a new draft — owb-po3 / lm2 (owb-po-f4b): THE NEW ORDER WINDOW over Orders, ONE window like a mail (the
- *      Subject, the ONE lines table, Send to the factory), "Drafts n" in its head (the brand's drafts to continue, the seed's own among
- *      them). "Add a line", reached by Tab, draws an empty row ("Choose the model…") and starts NOTHING (no draft on a click); the
- *      Subject in the Designer's own words is the first input that makes the draft (the address keeps it, `?draft=`); a model on the
- *      row adds the draft's line. It reads no price anywhere (no Your price column, no amount, no currency), and presses Send: the
- *      window says in words that a colleague who may order sends it, and nothing is sent (owr-s2-6 P6: never the greyed held button);
+ * KEYBOARD ONLY (focus and Enter / Space / Tab; no pointer on the screens the stage proves; a row's product is picked in its cell's list
+ * by the keys):
+ *   1  the Designer starts a new draft — owb-po3 / lm2 (owb-po-f4b; session 2: THE lines grid, lib/lines-grid): THE NEW ORDER WINDOW over
+ *      Orders, ONE window like a mail (the Subject, the lines grid, Send to the factory), "Drafts n" in its head (the brand's drafts to
+ *      continue, the seed's own among them). The grid's "Add lines", reached by Tab, draws more empty rows (its foot counts them) and starts
+ *      NOTHING (no draft on a press); the Subject in the Designer's own words is the first input that makes the draft (the address keeps
+ *      it, `?draft=`); a product on an empty row (its Product cell: Enter opens the list, Enter takes the first product) makes the draft's
+ *      line (the server reads one line of that product; the row shows it). It reads no price anywhere (no price column in the whole grid,
+ *      no amount, no currency), and presses Send: the window says in words that a colleague who may order sends it, and nothing is sent
+ *      (owr-s2-6 P6: never the greyed held button);
  *   2  the Designer asks the factory designer in the draft's own conversation — its own page `/orders/requests/<id>`, the band's Chat,
  *      the top bar's Chat panel (owb-po6.4), the box "Ask <name>, factory designer": "We asked <name>." — the office's thread of the
  *      draft carries the office-only note that mentions the designer (never shown in the portal);
- *   3  the Buyer opens the same draft in the window (the address keeps it), reads its Your price column, and sends it to the factory:
+ *   3  the Buyer opens the same draft in the window (the address keeps it), reads the grid's Your price column, and sends it to the factory:
  *      the office reads the request SENT;
  *   4  every page of the stage shows nothing of Brand Beta (the DOM name scan, brand-scan.ts).
  * Every name and word is made up.
@@ -30,7 +34,7 @@ import { words } from './_harness/words'
 
 const OR = words('portal-ordering')
 const DW = words('order-draft') // owb-po3: the New order window's words (the Subject, Send to the factory, Drafts n, the sent line)
-const OL = words('order-lines') // owb-po-f4b: the ONE lines table's words (Add a line, the Model cell, the Your price column)
+const LG = words('lines-grid') // session 2: THE lines grid's words (Add lines, its foot, the Product list, the Your price column)
 const PT = words('portal')
 const RTP = words('record-thread-partner') // pt-w2 W2.4: the portal box's own words (the partner face's)
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -52,12 +56,12 @@ async function keyOn(control: Locator, key: 'Enter' | 'Space' = 'Enter'): Promis
 }
 /**
  * F-CP-158 follow-up (cp-fx10): Tab from where the page left the focus until `control` holds it — the keyboard's own way to a control
- * (fails when Tab never reaches it).
+ * (fails when Tab never reaches it). `key`: Shift+Tab goes back (the lines grid between: Tab would walk all its cells).
  */
-async function tabTo(control: Locator, most = 80): Promise<void> {
+async function tabTo(control: Locator, most = 80, key: 'Tab' | 'Shift+Tab' = 'Tab'): Promise<void> {
   await control.waitFor({ state: 'visible', timeout: 60_000 })
   for (let press = 0; press < most; press++) {
-    await control.page().keyboard.press('Tab')
+    await control.page().keyboard.press(key)
     if (await control.evaluate((element) => element === document.activeElement)) return
   }
   throw new Error(`Tab never reached ${String(control)} in ${most} presses`)
@@ -111,6 +115,15 @@ async function signInAs(flow: Flow, partyId: string, member: { name: string; ema
   return { brand: BRAND_ALPHA, partyId, code: BRAND_ALPHA.code, context, page, go: async (path) => void (await gotoSettled(page, `/p/${BRAND_ALPHA.code}${path}`)) }
 }
 
+/** How many rows the lines grid's foot counts while every row is empty ("6 empty rows · one size per row …"); null: it says another thing. */
+async function emptyRowsSaid(grid: Locator): Promise<number | null> {
+  const said = (await grid.locator('.fw-lg-foot').first().innerText()).trim()
+  const one = escape(LG('foot.draftEmpty', { count: 1 })).replace('1', '(\\d+)')
+  const other = escape(LG('foot.draftEmpty', { count: '§' })).replace('§', '(\\d+)')
+  const found = new RegExp(`^(?:${one}|${other})$`).exec(said)
+  return found ? Number(found[1] ?? found[2]) : null
+}
+
 /** The New order window (the DS Modal of the window shell) that holds the Subject. */
 const windowOf = (page: Page): Locator => page.getByRole('dialog').filter({ has: page.getByRole('textbox', { name: DW('mail.subject'), exact: true }) })
 /** The window's ONE act: "Send to the factory". */
@@ -142,25 +155,29 @@ export default defineStage({
     const draftsOfAlpha = async () => ((await flow.read(sales.page, `/sales/order-requests?status=DRAFT&partyId=${alphaId}`)).requests as { id: string }[]).map((row) => row.id)
     const draftId = await flow.step('1 · the Designer starts the draft in its own words (keyboard only) and reads no price; Send says who sends it', async () => {
       const { page } = designer
-      // owb-po-f4b (owb-po3 / lm2): the New order WINDOW over Orders — the Subject, the ONE lines table, Send. Nothing is saved until the
-      // first input (NewOrderPage od-w1.2 R1): a keyboard user Tabs to "Add a line", Enter draws an empty row ("Choose the model…") and
-      // starts NO draft; the Subject's words make a NEW draft (they save after a short pause: the address keeps it).
+      // owb-po-f4b (owb-po3 / lm2; session 2: THE lines grid): the New order WINDOW over Orders — the Subject, the lines grid, Send. Nothing
+      // is saved until the first input (NewOrderPage od-w1.2 R1): a keyboard user Tabs to the grid's "Add lines", Enter draws more empty
+      // rows (the grid's foot counts them) and starts NO draft; the Subject's words make a NEW draft (they save after a short pause: the
+      // address keeps it).
       const before = await draftsOfAlpha()
       await designer.go('/orders/new')
       const subject = page.getByRole('textbox', { name: DW('mail.subject'), exact: true })
       await seen(subject, 60_000)
       const win = windowOf(page)
+      const grid = linesGrid(win)
       // The brand's drafts to continue: "Drafts n" in the window's head (the seed's own among them, never deleted).
       if (before.length > 0) await seen(win.getByRole('button', { name: new RegExp(`^${escape(DW('window.drafts', { n: '§' })).replace('§', '\\d+')}$`) }), 60_000)
-      const add = win.getByRole('button', { name: OL('add'), exact: true })
+      const add = grid.getByRole('button', { name: LG('bar.addLines'), exact: true })
+      await seen(add, 60_000)
+      await expect.poll(async () => emptyRowsSaid(grid), { timeout: 60_000, message: 'the grid’s foot counts its empty rows' }).not.toBeNull()
+      const emptyBefore = (await emptyRowsSaid(grid))!
       await tabTo(add)
       await page.keyboard.press('Enter')
-      const model = win.getByLabel(OL('model.aria', { seq: 1 }), { exact: true })
-      await expect(model, '"Add a line" draws one empty row').toHaveCount(1, { timeout: 60_000 })
-      await page.waitForTimeout(1_500) // a draft made on the click would be there by now
-      expect(page.url(), '"Add a line" alone starts no draft').not.toMatch(/[?&]draft=/)
-      expect(await draftsOfAlpha(), '"Add a line" alone starts no draft').toEqual(before)
-      await tabTo(subject)
+      await expect.poll(async () => emptyRowsSaid(grid), { timeout: 60_000, message: '"Add lines" draws more empty rows' }).toBeGreaterThan(emptyBefore)
+      await page.waitForTimeout(1_500) // a draft made on the press would be there by now
+      expect(page.url(), '"Add lines" alone starts no draft').not.toMatch(/[?&]draft=/)
+      expect(await draftsOfAlpha(), '"Add lines" alone starts no draft').toEqual(before)
+      await tabTo(subject, 80, 'Shift+Tab') // back from the grid's bar to the mail part (forward, Tab would walk every cell of the grid)
       await page.keyboard.type(DRAFT_WORDS) // the first input: it makes the draft
       await expect(page).toHaveURL(/[?&]draft=[0-9a-f-]{36}/, { timeout: 60_000 })
       const id = new URL(page.url()).searchParams.get('draft')!
@@ -168,13 +185,38 @@ export default defineStage({
       // F-CP-158 follow-up (cp-fx10): a new draft beside the ones there were; those stay.
       expect(before, 'the first input starts a new draft').not.toContain(id)
       await expect.poll(draftsOfAlpha, { timeout: 60_000 }).toEqual(expect.arrayContaining([...before, id]))
-      // The draft's line: a model on the empty row (the native select's own choice, no pointer) writes it.
-      await model.selectOption({ index: 1 })
-      await expect(win.locator('.fw-ol-row[id^="line-"]:not(#line-new)'), 'the row became the draft’s line').toHaveCount(1, { timeout: 60_000 })
-      // M-CP-2: no price anywhere — no Your price column, no amount, no currency in the window.
+      // The draft's line: a product on an empty row, by the keys — the row's Product cell holds the focus, Enter opens its list (a search on
+      // top, ↑↓ Enter), Enter takes the first product of the list. That is the row's first write: it makes the row the draft's line.
+      const emptyCell = grid.locator('.ag-row.is-empty .ag-cell[col-id="product"]').first()
+      await seen(emptyCell, 60_000)
+      const rowKey = await emptyCell.evaluate((cell) => cell.closest('.ag-row')?.getAttribute('row-id') ?? '')
+      expect(rowKey, 'an empty row of the grid (its own key)').not.toBe('')
+      await gridCell(grid, rowKey, 'product').focus()
+      await page.keyboard.press('Enter')
+      const list = page.getByRole('listbox', { name: LG('col.product'), exact: true })
+      await seen(list, 30_000)
+      await expect(list.getByRole('option').first(), 'the list offers a product first (never New… or Other)').not.toHaveText(new RegExp(`^(?:${escape(LG('list.new'))}|${escape(LG('list.other'))})`), { timeout: 30_000 })
+      await page.keyboard.press('Enter')
+      await expect(list, 'Enter took the product and closed the list').toHaveCount(0, { timeout: 30_000 })
+      // The row became the draft's line: the server reads ONE line, of a product, and ONE row of the grid shows that product (the row's
+      // `is-empty` class is AG Grid's mark from when the row was first drawn, so the product in the cell is what is read).
+      type DraftLine = { id: string; key?: string | null; style?: { name?: string; code?: string } | null }
+      const linesOfDraft = async (): Promise<DraftLine[]> => {
+        const request = (await flow.read(sales.page, `/sales/order-requests/${id}/draft`)).request as { lines: DraftLine[]; customLines?: DraftLine[] }
+        return [...request.lines, ...(request.customLines ?? [])]
+      }
+      await expect.poll(async () => (await linesOfDraft()).length, { timeout: 60_000, message: 'the row became the draft’s ONE line' }).toBe(1)
+      const [line] = await linesOfDraft()
+      const product = String(line!.style?.name ?? '').trim() || String(line!.style?.code ?? '')
+      expect(product, 'the draft’s line holds the product picked').not.toBe('')
+      const rowsOfProduct = async (): Promise<string[]> => [...new Set(await grid.locator('.ag-row[row-id]').filter({ has: grid.page().locator('.ag-cell[col-id="product"]', { hasText: product }) }).evaluateAll((rows) => rows.map((row) => row.getAttribute('row-id') ?? '')))]
+      await expect.poll(rowsOfProduct, { timeout: 60_000, message: 'ONE row of the grid shows the draft’s line' }).toHaveLength(1)
+      // M-CP-2: no price anywhere — no price column in the whole grid (to its right edge), no Your price header, no amount, no currency in
+      // the window.
       const send = sendOf(page)
       await seen(send, 60_000)
-      await expect(win.getByRole('columnheader', { name: OL('col.price'), exact: true })).toHaveCount(0)
+      await expectNoMoney(grid, 'Brand Alpha’s Designer')
+      await expect(grid.getByRole('columnheader', { name: LG('col.yourPrice') })).toHaveCount(0)
       expect(await win.innerText(), 'no money on the Designer’s draft').not.toMatch(/€|\bEUR\b/)
       // owr-s2-6 (P6; plan.md wins over R5 — moved on purpose, was "Send held, aria-disabled"): Send is PRESSABLE for one who may not
       // order; the press says who sends it in the window's line ("Only a colleague who may order sends it: …", or "ask your admin"),
@@ -218,8 +260,13 @@ export default defineStage({
       const subject = page.getByRole('textbox', { name: DW('mail.subject'), exact: true })
       await expect(subject).toHaveValue(DRAFT_WORDS, { timeout: 60_000 })
       const win = windowOf(page)
-      // The Buyer's own "Your price" (a price holder's): the lines table's column.
-      await seen(win.getByRole('columnheader', { name: OL('col.price'), exact: true }), 60_000)
+      // The Buyer's own "Your price" (a price holder's): the lines grid's price column `price:brand`, under its words.
+      // Read across the whole grid: AG Grid draws only the columns in view, and the price band stands to the right.
+      const buyerGrid = linesGrid(win)
+      await seen(buyerGrid.locator('.ag-row').first(), 60_000)
+      const whole = await wholeGrid(buyerGrid)
+      expect(whole.columns, 'the Buyer reads its price column').toContain('price:brand')
+      expect(whole.text, 'under the words "Your price"').toContain(LG('col.yourPrice'))
       await expectNothingOf(page, BRAND_BETA, [], 'Brand Alpha’s Buyer: the draft')
       const send = sendOf(page)
       await expect(send, 'the Buyer may send it').not.toHaveAttribute('aria-disabled', 'true', { timeout: 60_000 })
