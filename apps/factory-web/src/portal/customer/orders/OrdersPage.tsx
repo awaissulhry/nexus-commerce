@@ -14,7 +14,7 @@ import { saveBytes } from './hooks'
 import { listBandOf } from './band'
 import { NAV_KEY, NS, opens, portalCellText, portalColumnLabel, portalColumnsOf, recordHref } from './model'
 // pg-w2 (portal grid plan § 3): the address's group (the Home's doors), the search.
-import { groupOfAddress, groupQuery, sheetChipOf } from './list-view-model'
+import { groupOfAddress, groupQuery, nextOffsetOf, sheetChipOf } from './list-view-model'
 import type { CustomerGroup } from '../../../lib/order-groups/groups'
 import { useOffline } from './hooks'
 // owr-s2-15 (look round 2, C-P2): the List as the design — the Sheet's card and rows, the plain table (no groups band, no own search).
@@ -215,7 +215,7 @@ function ListContainer() {
     if (!read || loadingMore || !ordersNow) return
     setLoadingMore(true)
     try {
-      const next = await fetchSheet(api, { chip: chipNow, q, offset: rows.length }) // B-TH-246
+      const next = await fetchSheet(api, { chip: chipNow, q, offset: nextOffsetOf(rows) }) // B-TH-246: the server's own offset (no drafts)
       setRows((current) => [...current, ...next.items.filter((row) => !current.some((old) => old.id === row.id))])
     } catch {
       setState('error')
@@ -851,7 +851,7 @@ function ListContainer() {
           error={state === 'error' ? ts('ordersSheet.failed') : null}
         />
       </SheetPicturesProvider>
-      {read && rows.length < read.count ? (
+      {read && nextOffsetOf(rows) < read.count ? (
         <span className="fw-pos-bar">
           <Button size="sm" heldReason={loadingMore ? ts('ordersSheet.busy') : heldOffline} onClick={() => void more()}>
             {ts('ordersSheet.showMore')}
@@ -882,7 +882,7 @@ function ListContainer() {
         />
       </SheetPicturesProvider>
       {state === 'error' ? <Banner tone="danger" title={ts('ordersSheet.failed')} /> : null}
-      {read && rows.length < read.count ? (
+      {read && nextOffsetOf(rows) < read.count ? (
         <span className="fw-pos-bar">
           <Button size="sm" heldReason={loadingMore ? ts('ordersSheet.busy') : heldOffline} onClick={() => void more()}>
             {ts('ordersSheet.showMore')}

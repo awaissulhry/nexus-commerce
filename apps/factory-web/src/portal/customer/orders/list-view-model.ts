@@ -31,6 +31,13 @@ export interface ListWords {
 
 // ── the groups and the address ──────────────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * "Show more": the next page's offset is the server's own. The server pages the orders and Sent orders (`count` counts only them); the
+ * drafts come beside its FIRST page and are never counted, so the rows held minus the drafts. The length of every row held skipped as
+ * many orders as page 1 had drafts.
+ */
+export const nextOffsetOf = (rows: readonly Pick<OrderRow, 'kind'>[]): number => rows.filter((row) => row.kind !== 'DRAFT').length
+
 /** The group the address names (`?chip=<GROUP>`); anything else (an older address's chip) is everything open. */
 export const groupOfAddress = (value: string | null | undefined): CustomerGroup | null => (isCustomerGroup(value) ? value : null)
 
