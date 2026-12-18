@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { lineLayoutView, lineShipToRead, lineStateOut } from '../portal-ordering/grid-schemas' // s2-grid, s2-lines-tabs
 import { messageCard, newsCounts, orderWaits, pictureSet, waitCounts } from '../orders/page-contract' // s3-page (N9, N14, N15, N32)
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import { grainedJson, money, notMoney } from '@nexus/factory-domain/money/marked'
 import { PRODUCTION_SHARE_LEVELS } from '@nexus/factory-domain/production-brand/levels'
 import { SALES_LINE_KINDS, STORED_DEPOSIT_KINDS } from '@nexus/factory-domain/sales/quotes/quotes'
@@ -150,6 +151,8 @@ export const listContract = defineContract({
      * counts and in `count`. The sheet (GET …/sheet) adds its drafts its own way (never counted: ./sheet-rows draftRows).
      */
     drafts: z.enum(['true', 'false']).default('false'),
+    /** N33: the filter bar's term (portal.orders): it keeps the rows before the search, the chips and the page. */
+    f: filterTerm(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
     offset: z.coerce.number().int().min(0).default(0),
   }),
@@ -559,6 +562,8 @@ export const sheetDownloadContract = defineContract({
   querystring: input({
     chip: z.enum(ORDER_CHIPS).default('OPEN'),
     q: z.string().trim().max(80).optional(),
+    /** N33: the filter bar's term, as the sheet's. */
+    f: filterTerm(),
     format: z.enum(['XLSX', 'CSV']).default('XLSX'),
     /** Default: the person's language. */
     locale: z.enum(['it', 'en']).optional(),

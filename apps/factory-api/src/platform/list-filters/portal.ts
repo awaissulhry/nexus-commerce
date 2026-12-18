@@ -6,11 +6,13 @@ import { can, holds, type Actor, type Permission } from '@nexus/factory-domain/c
 import { PORTAL_PRODUCTION_VIEW } from '@nexus/factory-domain/production-brand/permissions'
 import { PORTAL_RETURNS_VIEW } from '@nexus/factory-domain/sales/portal-returns/permissions'
 import { RETURN_REASON_LIST } from '@nexus/factory-domain/sales/returns/rules'
-import { PORTAL_PRODUCTION_FILTERS, PORTAL_RETURNS_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal'
+import { PORTAL_ORDERS_FILTERS, PORTAL_PRODUCTION_FILTERS, PORTAL_RETURNS_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal'
+import { PORTAL_SALES_ORDERS_VIEW } from '@nexus/factory-domain/sales/portal-orders/permissions'
 import { mayFilter, type ListFilterSpec } from '@nexus/factory-domain/views/filters/spec'
 import { actorOf, requireContext } from '../../core/context'
 import { productionProducts } from '../../modules/production/brand-portal/read'
 import { returnChoiceFacts } from '../../modules/sales/portal-returns/bar'
+import { orderProducts } from '../../modules/sales/portal-orders/sheet'
 import { portalSessionOf } from '../auth/portal/authenticator'
 import { portalOf } from '../auth/portal/service'
 import { reasonChoices, type Choices, type ChoicesAsk, type FilterChoice, type ReadKey } from './source'
@@ -67,6 +69,9 @@ const SOURCES: ReadonlyMap<string, PortalFilterSource> = new Map(
     }),
     portalSource(PORTAL_PRODUCTION_FILTERS, PORTAL_PRODUCTION_VIEW, {
       product: async (portal, ask) => listedChoices(await productionProducts(portal.app, portal.request), ask),
+    }),
+    portalSource(PORTAL_ORDERS_FILTERS, PORTAL_SALES_ORDERS_VIEW, {
+      product: async (portal, ask) => listedChoices(await orderProducts(portal.app, portal.request), ask),
     }),
   ].map((source) => [source.spec.list, source] as const),
 )

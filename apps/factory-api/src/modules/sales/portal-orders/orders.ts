@@ -23,6 +23,7 @@ import { addressFor } from '@nexus/factory-domain/brand-privacy/rules' // N22 (s
 import { lineAddressFor } from '../../brand-privacy/mask'
 import { orderPrivacy } from '../../brand-privacy/portal'
 import { isDraftKeeper, partnerOrder, portalReader } from './access'
+import { keptByBar, portalOrdersAsks, sheetBarRow } from './bar' // N33
 // owr-s2-fl3 (plan row 8): a DRAFT row's words, the Sheet's own ("Draft").
 import { DRAFT_ROW_WORDS } from '@nexus/factory-domain/sales/portal-orders/sheet-rows'
 // B-OM-005 (order money tab M3-B6, M1-S4): a part payment shows to the customer; its still to pay by the office's one rule.
@@ -176,6 +177,8 @@ export interface ListQuery {
   readonly pictures?: 'true' | 'false' | undefined
   /** owr-s2-fl3: the party's DRAFT orders as rows too, for a reader who keeps drafts (absent: none — the sheet adds its own). */
   readonly drafts?: 'true' | 'false' | undefined
+  /** N33: the filter bar's term (./bar.ts): it keeps the rows before the search, the chips and the page. */
+  readonly f?: string | undefined
   readonly limit: number
   readonly offset: number
 }
@@ -224,6 +227,8 @@ const inChipOf = (chip: OrderChip, row: { readonly status: CustomerOrderStatus |
 
 async function readList(app: FastifyInstance, request: FastifyRequest, query: ListQuery, now: Date) {
   const reader = portalReader(app, request)
+  // N33: the term first (a field this list does not know: 400 before any read).
+  const asks = portalOrdersAsks(reader.actor, query.f)
   const companyId = reader.session.company.id
   // owr-s2-fl3 (plan row 8; design prod.js:34 `prodOrders` counts drafts — the product page's list :80 — and ui.js:137 the menu's Orders
   // count): drafts=true makes the party's DRAFT orders rows too, for a reader who keeps drafts (./access isDraftKeeper: the Orders page's
@@ -370,7 +375,9 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
       needsYou: false,
     },
   }))
-  const searched = [...orderRows, ...requestRows, ...draftRows].filter(found)
+  // N33: the bar keeps its rows first; the search, the chips, the page and the band stand under it (./bar.ts).
+  const kept = await keptByBar(reader, asks, businessDate(now), [...orderRows, ...requestRows, ...draftRows], (entry) => sheetBarRow(entry.row, entry.styles))
+  const searched = kept.filter(found)
   const inChipRows = searched.filter((entry) => inChipOf(query.chip, entry.row))
   inChipRows.sort((a, b) => a.sortKey.localeCompare(b.sortKey) || (a.officeNumber ?? '').localeCompare(b.officeNumber ?? ''))
   // owr-s2-23: a row of the page may carry its picture (pictures=true, below); a draft row of the sheet never asks for one.
@@ -396,7 +403,8 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
       live: LIVE,
     },
     // pg-s1 S1.2: every row of the party, before the search and the chip (the sheet's band: a search never moves it).
-    everyRow: [...orderRows, ...requestRows].map((entry) => entry.row),
+    // N33: under the bar's term (a draft is never in the band).
+    everyRow: kept.flatMap((entry) => (entry.row.kind === 'DRAFT' ? [] : [entry.row])),
   }
 }
 

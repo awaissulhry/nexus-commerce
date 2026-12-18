@@ -1196,5 +1196,16 @@
       "APPROVED": "Grazie. Il designer è avvisato.",
       "REFUSED": "Il designer ha la vostra richiesta di modifica."
     }
+  },
+  "bar": {
+    "kind": {
+      "DRAFT": "Bozza"
+    },
+    "requestState": "Richiesta: {state}",
+    "waits": {
+      "you": "Voi",
+      "other": "Noi"
+    },
+    "needsYou": "Attende la vostra risposta"
   }
 }

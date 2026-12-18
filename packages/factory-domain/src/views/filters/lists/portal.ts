@@ -2,6 +2,10 @@ import { BRAND_HEALTHS } from '../../../production-brand/health'
 import { BRAND_STAGES } from '../../../production-brand/stages'
 import { BRAND_SIDES } from '../../../production-brand/waiting'
 import { CASE_TYPES, COMPLAINT_CASE_STATES, RETURN_CASE_STATES, ROW_WISHES } from '../../../sales/portal-returns/rules'
+import { ORDER_WAITS_FOR } from '../../../sales/orders/waits'
+import { SHEET_ROW_KINDS } from '../../../sales/portal-orders/sheet-rows'
+import { CUSTOMER_ORDER_STATUSES } from '../../../sales/portal-orders/status'
+import { PORTAL_REQUEST_STATES } from '../../../sales/portal-requests/state'
 import { DEADLINE, listFilters, PAST } from '../spec'
 
 /**
@@ -42,5 +46,29 @@ export const PORTAL_PRODUCTION_FILTERS = listFilters({
     { key: 'product', kind: 'choice' },
     { key: 'promised', kind: 'day', words: DEADLINE },
     { key: 'ordered', kind: 'day', words: PAST },
+  ],
+})
+
+/** The kinds of the rows of Orders & requests: an order, a Sent order not decided yet, a draft, and a request written to us. */
+export const PORTAL_ORDER_ROW_KINDS = [...SHEET_ROW_KINDS, 'INQUIRY'] as const
+
+/**
+ * Orders & requests, its Sheet and its List: ONE term for both, its file and the requests beside the orders. `status` says an order's
+ * customer status and a request's own state (apart: their codes differ); a draft has neither. `waits` is the order's window "For you"
+ * and the factory's side (sales/orders/waits, the ONE rule), `unread` what is bold for this person: a request written to us has no
+ * window, so neither keeps one. No price, and never an office number.
+ */
+export const PORTAL_ORDERS_FILTERS = listFilters({
+  list: 'portal.orders',
+  fields: [
+    { key: 'kind', kind: 'choice', values: PORTAL_ORDER_ROW_KINDS },
+    { key: 'status', kind: 'choice', values: [...CUSTOMER_ORDER_STATUSES, ...PORTAL_REQUEST_STATES] },
+    { key: 'waits', kind: 'choice', values: ORDER_WAITS_FOR },
+    { key: 'unread', kind: 'choice', values: ['yes'] },
+    { key: 'needsYou', kind: 'choice', values: ['yes'] },
+    { key: 'promised', kind: 'day', words: DEADLINE },
+    { key: 'wanted', kind: 'day', words: ['today', 'this-week', 'next-week', 'next-30-days', 'none'] },
+    { key: 'ordered', kind: 'day', words: PAST },
+    { key: 'product', kind: 'choice' },
   ],
 })
