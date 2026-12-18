@@ -136,8 +136,11 @@
       "LINES": "The lines",
       "CHARGES": "Charges",
       "VAT": "VAT",
+      "NEVER_BILLED": "Cancelled pieces",
       "CREDIT_NOTES": "Credit notes",
-      "PAID": "Paid"
+      "PAID": "Paid",
+      "WRITTEN_OFF": "Written off",
+      "PAID_TOO_MUCH": "Paid too much"
     },
     "plan": "Payments",
     "stepOpen": "{amount} open",

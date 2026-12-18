@@ -49,7 +49,7 @@ import { problemValueOf, productionAsks, productionKeeps } from './bar'
 import { progressFor } from '../../sales/portal-orders/progress'
 import { orderDepartments } from './departments' // owr-s2-where-tiles
 import { dayOf, dayOrNull, namesOf, orderHistory, readLines, type PortalLine } from '../../sales/portal-orders/store'
-import { GOODS_LINE_KINDS, isKeptState, keeperPlanningContext, readOrderProductionFacts } from '../brand/facts'
+import { GOODS_LINE_KINDS, hasProductionPart, isKeptState, keeperPlanningContext, readOrderProductionFacts } from '../brand/facts'
 import { liveCutsOf } from '../brand/urgency' // B-MS-007
 import {
   readGates,
@@ -581,8 +581,9 @@ export async function productionOrder(app: FastifyInstance, request: FastifyRequ
   const order = await partnerOrder(request, reader, orderId)
   const own = await request.withClient(async (client) => ({ row: (await readProductionRows(client, [order.id])).get(order.id), lines: await readLines(client, [order.id]) }))
   const inProduction = isKeptState(order.status)
-  // A shipped order keeps its state as history (its row); one that never was in production is not found here.
-  if (!inProduction && !own.row) throw new NotFoundError(NOT_IN_PRODUCTION)
+  // A shipped order keeps its state as history (its row); one that never was in production is not found here (next round D3: the ONE
+  // rule, hasProductionPart — the order read's `hasProduction` says it first, so the page does not ask).
+  if (!hasProductionPart(order.status, own.row)) throw new NotFoundError(NOT_IN_PRODUCTION)
   const read = await readProduction(app, request, now, { orderIds: [order.id], facts: false })
   const tenant = await reader.inTenant(async (client) => ({
     work: await readWork(client, read.partyId, own.lines, { words: true }),

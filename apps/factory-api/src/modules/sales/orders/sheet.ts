@@ -7,7 +7,8 @@ import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import { orderLifeOf, type OrderLife } from '@nexus/factory-domain/sales/order-life'
-import { daysLate, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
+import { daysLate, piecesKept, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
+import type { OrderWaits } from '@nexus/factory-domain/sales/orders/waits' // next round A3
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { asksOfLines, decodeSheetCursor, encodeSheetCursor, SHEET_LIFE_KEEPS, SHEET_LIVES, sheetLineKindOf, sheetOrder, sizesWords, type OpenChange, type SheetLife, type SheetLifeKeeps } from '@nexus/factory-domain/sales/orders-sheet/rules'
 import { sheetLeatherOf, sheetMaterialWords, type LinePlace } from '@nexus/factory-domain/sales/orders-sheet/rules' // owr-s5-f1011 (rows 38, 40)
@@ -215,7 +216,9 @@ export async function orderSheet(caller: CommandCaller, query: OrderSheetQuery) 
     const fresh = read.fresh.get(row.id)
     return {
       ...row,
-      news: { ...row.news, unread: newMessages, newOrder: fresh?.newOrder ?? false, newFiles: fresh?.newFiles ?? 0, newMessages },
+      // Next round 2026-12-18 (A3): "n I paid" = the waits' PAYMENT_NOTICE rows — ONE rule with the page's waits: only for a reader with the
+      // price right (the waits' money gate, seesMoney), OPEN and RECORDED-while-its-step-is-open notices (noticeWaits), open orders only.
+      news: { ...row.news, unread: newMessages, newOrder: fresh?.newOrder ?? false, newFiles: fresh?.newFiles ?? 0, newMessages, paymentNotices: row.kind === 'ORDER' ? paymentNoticesOf(read.waits.get(row.id)) : 0 },
       unread: fresh?.unread ?? false,
       waitCounts: waitCountsView(read.waits.get(row.id)),
       pictures: rowPairOf(read.chosen.has(row.id), row.lines, pairs),
@@ -224,6 +227,9 @@ export async function orderSheet(caller: CommandCaller, query: OrderSheetQuery) 
   })
   return { rows, tiles: read.tiles, counts: read.counts, nextCursor: read.nextCursor }
 }
+
+/** Next round 2026-12-18 (A3): the customer's "I paid" notices that wait, as the order's waits count them (both sides' rows of that kind). */
+const paymentNoticesOf = (waits: OrderWaits | undefined): number => (waits ? [...waits.forYou, ...waits.onOther].filter((row) => row.kind === 'PAYMENT_NOTICE').length : 0)
 
 /** What the asked filter keeps; under `all` with `withdrawn=true` the withdrawn rows too (owb-of-wf2 W1, the toolbar's chip). */
 export function keepsOf(query: Pick<OrderSheetQuery, 'life' | 'withdrawn'>): SheetLifeKeeps {
@@ -353,7 +359,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
           label: facts.label,
           // N16: the next real act follows the facts' life, never a hand step's.
           next: (facts.factsLife ?? facts.life) === 'CONFIRMED' && !facts.printed ? 'PRINT' : orderFacts.printAgain.has(row.id) ? 'PRINT_AGAIN' : (facts.factsLife ?? facts.life) === 'READY_TO_SHIP' ? 'SHIP' : null,
-          paymentNotices: orderFacts.notices.get(row.id) ?? 0,
+          paymentNotices: 0, // next round A3: the waits' own PAYMENT_NOTICE rows, set from the page's waits in orderSheet
           fileChangedAfterPrint: filesChanged.has(row.id), // s3-after-print (N11)
         },
         restricted: row.floorRestricted,
@@ -446,14 +452,13 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
   const firstStyle = new Map<string, string>()
   const design = new Map<string, 'WAITS' | 'APPROVED' | 'CHANGE'>()
   const remakeOf = new Map<string, { id: string; number: string }>()
-  const notices = new Map<string, number>()
   const printAgain = new Set<string>()
   const pairLines: PairLine[] = [] // owr-s2-40 (D3 a): the lines that may draw a front + back pair, with their order's customer
-  if (rows.length === 0) return { of, lines, firstStyle, design, remakeOf, notices, printAgain, pairLines }
+  if (rows.length === 0) return { of, lines, firstStyle, design, remakeOf, printAgain, pairLines }
   const ids = rows.map((row) => row.id)
   const lineRows = await client.salesOrderLine.findMany({
     where: { takenOut: false, orderId: { in: ids }, kind: { not: 'FEE' } },
-    select: { id: true, orderId: true, seq: true, kind: true, styleId: true, colourwayId: true, description: true, quantity: true, style: { select: { code: true, name: true, productType: true } }, colourway: { select: { name: true } }, sizes: { select: { size: true, quantity: true }, orderBy: { size: 'asc' } } },
+    select: { id: true, orderId: true, seq: true, kind: true, styleId: true, colourwayId: true, description: true, quantity: true, closedShortQuantity: true, style: { select: { code: true, name: true, productType: true } }, colourway: { select: { name: true } }, sizes: { select: { size: true, quantity: true }, orderBy: { size: 'asc' } } },
     orderBy: [{ orderId: 'asc' }, { seq: 'asc' }],
   })
   for (const line of lineRows) if (!firstStyle.has(line.orderId)) firstStyle.set(line.orderId, line.styleId)
@@ -487,11 +492,14 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
     const mine = lineRows.filter((line) => line.orderId === row.id)
     const left = shipments.filter((shipment) => shipment.salesOrderId === row.id)
     const atWarehouse = legs.filter((leg) => leg.shipment.salesOrderId === row.id)
-    const pieces = mine.reduce((sum, line) => sum + line.quantity, 0)
+    const ordered = mine.reduce((sum, line) => sum + line.quantity, 0)
+    // Next round 2026-12-18 (B11): PIECES = ordered less closed short (a customer's cancel closes a line short; its quantity stays) — the
+    // ONE rule of both order pages (factory-domain piecesKept). The life note ("shipped of total") keeps the pieces ordered, as before.
+    const pieces = mine.reduce((sum, line) => sum + piecesKept(line.quantity, line.closedShortQuantity), 0)
     const lifeFacts = {
       status: row.status as SalesOrderStatus,
       printed: printed.has(row.id),
-      pieces: { shipped: shippedPieces.get(row.id) ?? 0, total: pieces },
+      pieces: { shipped: shippedPieces.get(row.id) ?? 0, total: ordered },
       shipments: { left: left.length, delivered: left.filter((shipment) => shipment.status === 'DELIVERED').length },
       atOurWarehouse: atWarehouse.length > 0,
     }
@@ -568,15 +576,13 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
     const seen = mayOn(context, ORDERS_VIEW, original) || (own?.salesOrderIds.includes(original.id) ?? false)
     if (seen) remakeOf.set(remake.replacementOrderId, { id: original.id, number: original.number })
   }
-  // The customer's "I paid" notices still open (R37: a notice, it changes nothing owed).
-  for (const row of await client.paymentNotice.groupBy({ by: ['salesOrderId'], where: { salesOrderId: { in: ids }, state: 'OPEN' }, _count: { _all: true } })) notices.set(row.salesOrderId, row._count._all)
   // Print again: the floor lost a page — an open PAPER help call on a work order that makes the order.
   const paper = await client.helpCall.findMany({
     where: { status: { in: ['SENT', 'SEEN', 'ON_THE_WAY'] }, type: { code: 'PAPER' }, workOrder: { sizes: { some: { salesOrderLine: { orderId: { in: ids } } } } } },
     select: { workOrder: { select: { sizes: { select: { salesOrderLine: { select: { orderId: true } } } } } } },
   })
   for (const call of paper) for (const size of call.workOrder?.sizes ?? []) if (size.salesOrderLine && ids.includes(size.salesOrderLine.orderId)) printAgain.add(size.salesOrderLine.orderId)
-  return { of, lines, firstStyle, design, remakeOf, notices, printAgain, pairLines }
+  return { of, lines, firstStyle, design, remakeOf, printAgain, pairLines }
 }
 
 // ---- REQUEST rows -----------------------------------------------------------------------------------------------------------

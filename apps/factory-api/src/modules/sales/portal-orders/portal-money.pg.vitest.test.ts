@@ -126,7 +126,8 @@ describe('the Money tab and "I paid" (owb- po2.2)', { timeout: SLOW_TEST_TIMEOUT
     // owb-po-lms1: `payments` = how many payments were recorded on the order (a count, never money).
     expect(Object.keys(money.totals).sort()).toEqual(['invoiced', 'order', 'paid', 'payments', 'stillToPay'])
     expect(Number.isInteger(money.totals.payments) && money.totals.payments >= 0).toBe(true)
-    expect(money.addsUp.map((entry: Json) => entry.key)).toEqual(['LINES', 'CHARGES', 'VAT', 'CREDIT_NOTES', 'PAID'])
+    // Next round 2026-12-18 (A4): every part of the ONE still-to-pay rule is a row (cancelled pieces, written off, paid too much too).
+    expect(money.addsUp.map((entry: Json) => entry.key)).toEqual(['LINES', 'CHARGES', 'VAT', 'NEVER_BILLED', 'CREDIT_NOTES', 'PAID', 'WRITTEN_OFF', 'PAID_TOO_MUCH'])
     for (const step of money.plan as Json[]) expect(PLAN_STATES).toContain(step.state)
     expect(money.may.notify).toBe(money.totals.stillToPay > 0)
     // No cost, no margin, no office person, no office series in the answer.
@@ -171,6 +172,41 @@ describe('the Money tab and "I paid" (owb- po2.2)', { timeout: SLOW_TEST_TIMEOUT
       expect(after.notices.map((entry: Json) => entry.id)).toContain(notice.id)
       return
     }
+  })
+
+  // Next round 2026-12-18 (A4, walk T13): pieces cancelled (closed short) made "How it adds up" miss still to pay, and the Overview's "paid"
+  // said total − still to pay (the cancelled pieces' value as paid). Now the rows come to still to pay, and the record's `paid` is Money's.
+  it('A4: "How it adds up" comes to still to pay with a line closed short; the record\'s paid is the Money tab\'s paid; no price: no paid', async () => {
+    const sumOf = (rows: Json[]) => rows.reduce((sum, row) => sum + (row.amount as number), 0)
+    const [line] = await admin<{ id: string; quantity: number }>(`SELECT id, quantity FROM "SalesOrderLine" WHERE "orderId" = $1 AND kind <> 'FEE' AND quantity >= 2 AND "closedShortQuantity" IS NULL AND NOT "takenOut" ORDER BY seq LIMIT 1`, [theirs])
+    expect(line, 'a goods line of at least 2 pieces on the first order').toBeDefined()
+    const before = await ok(browsers.buyer, 'GET', `/portal/sales-orders/${theirs}/money`)
+    expect(sumOf(before.addsUp)).toBe(before.totals.stillToPay)
+    // A customer's cancel of one piece closes the line short (the database's rules off: a made-up row, as the office's close would leave it).
+    await h.db.admin.query('BEGIN')
+    try {
+      await h.db.admin.query("SET LOCAL session_replication_role = 'replica'")
+      await h.db.admin.query(`UPDATE "SalesOrderLine" SET "closedShortQuantity" = 1, "closedShortAt" = now(), "closeShortReason" = 'Made up: the customer cancelled one piece' WHERE id = $1`, [line!.id])
+      await h.db.admin.query('COMMIT')
+    } catch (error) {
+      await h.db.admin.query('ROLLBACK')
+      throw error
+    }
+    forgetProgress()
+    const money = await ok(browsers.buyer, 'GET', `/portal/sales-orders/${theirs}/money`)
+    const neverBilled = money.addsUp.find((entry: Json) => entry.key === 'NEVER_BILLED')
+    expect(neverBilled.amount).toBeLessThan(0)
+    expect(sumOf(money.addsUp)).toBe(money.totals.stillToPay)
+    // The record's paid IS the Money tab's paid — never the total less still to pay.
+    const record = await ok(browsers.buyer, 'GET', `/portal/sales-orders/${theirs}`)
+    expect(record.order.paid).toBe(money.totals.paid)
+    expect(record.order.stillToPay).toBe(money.totals.stillToPay)
+    // B11: the order's pieces less what was closed short, as the office's.
+    expect(record.pieces.closedShort).toBeGreaterThanOrEqual(1)
+    // The money wall: a reader without the price grain reads no paid at all.
+    const viewer = await ok(browsers.viewer, 'GET', `/portal/sales-orders/${theirs}`)
+    expect(viewer.order).not.toHaveProperty('paid')
+    expect(viewer.order).not.toHaveProperty('stillToPay')
   })
 
   it('end check (walk T10): "I paid" on a step, RECORDED by the office while the step is not paid, keeps the step told (no second "I paid")', async () => {

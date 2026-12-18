@@ -373,6 +373,9 @@ export const orderRecordSchema = z.object({
     version: z.number(),
     // F-OM-204 (B-OM-005): what is still to pay on the order, by the office's own rule (a cancelled order owes 0; the price grain).
     stillToPay: price,
+    // Next round 2026-12-18 (A4): what was paid on the order — the server's own figure (the Money tab's `paid`), never the total less still
+    // to pay (that counted cancelled pieces, credit notes and write-offs as paid). Without the price grain, or from an older answer: absent.
+    paid: price,
     // owb-po5.1 (settle 3): the subject of the order when the read names it ("Your order 12 · <subject>"); absent: the number alone.
     subject: z.string().nullable().optional(),
     // owb-po-lm3 (LOOK MATCH; asked of the S1 lead, drawn the day they come): the design's approval ("The designer waits for your approval
@@ -404,6 +407,9 @@ export const orderRecordSchema = z.object({
   pieces: pieces.extend({ closedShort: z.number() }),
   /** B-PR-40: the customer's own share level (C1); …/progress answers when shares(level, 'progress'). */
   productionLevel: z.enum(PRODUCTION_SHARE_LEVELS),
+  // Next round 2026-12-18 (D3): the order has a production part (GET /portal/production/:orderId answers it); false: the page asks nothing.
+  // Absent from an older answer: the page asks, as before.
+  hasProduction: z.boolean().optional().catch(undefined),
   shipments: z.object({ shown: z.number(), onTheWay: z.number() }),
   // N32 · N9 · N14 (contract § 9.1): your message (null: no card), who chose the picture ("The factory" for our side), what waits. Absent: older.
   ...messageFields,

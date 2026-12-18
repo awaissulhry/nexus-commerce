@@ -7,7 +7,7 @@ import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { orderMoneyPartsOf, shareOf } from '@nexus/factory-domain/sales/orders/later-columns'
 import { coverageOf, isInvoiceStep } from '@nexus/factory-domain/sales/orders/money-plan'
 import { PORTAL_PAYMENTS_NOTIFY } from '@nexus/factory-domain/sales/portal-orders/permissions'
-import { MONEY_WORDS, noticeProblem, REST_STEP_ID, stepStateOf, type AddsUpKey, type NoticeRefusal, type PlanState, type PlanStepKind } from '@nexus/factory-domain/sales/portal-orders/money'
+import { addsUpOf, MONEY_WORDS, noticeProblem, REST_STEP_ID, stepStateOf, type AddsUpKey, type NoticeRefusal, type PlanState, type PlanStepKind } from '@nexus/factory-domain/sales/portal-orders/money'
 import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
 import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
 import { orderMoneyFactsOf } from '../orders/later-columns'
@@ -128,13 +128,18 @@ async function moneyFactsOf(request: FastifyRequest, reader: PortalReader, order
     vatLater: read.vat.later,
     totals: { order: orderTotal, invoiced: sum(read.shares, (share) => shareOf(share.grossTotal, share.part, share.whole)), paid: parts.paid, stillToPay: parts.balance },
     payments: read.payments,
-    addsUp: [
-      { key: 'LINES', amount: sum(goods, (line) => line.netAmount) },
-      { key: 'CHARGES', amount: sum(fees, (line) => line.netAmount) },
-      { key: 'VAT', amount: sum(read.lines, (line) => line.vatAmount) + read.vat.invoiced },
-      { key: 'CREDIT_NOTES', amount: -parts.credited },
-      { key: 'PAID', amount: -parts.paid },
-    ],
+    // Next round 2026-12-18 (A4): + the pieces closed short (never billed), the write-offs and what was paid too much — the ONE rule's
+    // parts (domain addsUpOf), so the sum comes to still to pay (it said total − credit notes − paid, and did not add up).
+    addsUp: addsUpOf({
+      lines: sum(goods, (line) => line.netAmount),
+      charges: sum(fees, (line) => line.netAmount),
+      vat: sum(read.lines, (line) => line.vatAmount) + read.vat.invoiced,
+      orderTotal,
+      neverBilled: parts.neverBilled,
+      credited: parts.credited,
+      paid: parts.paid,
+      writtenOff: parts.writtenOff,
+    }),
     plan,
     invoices: [
       ...read.invoices.map((row) => {

@@ -56,6 +56,14 @@ export const KEEPER_ORDER_STATES = ['CONFIRMED', 'IN_PRODUCTION', 'READY', 'PART
 export type KeeperOrderState = (typeof KEEPER_ORDER_STATES)[number]
 export const isKeptState = (status: string): status is KeeperOrderState => (KEEPER_ORDER_STATES as readonly string[]).includes(status)
 
+/**
+ * Next round 2026-12-18 (D3): the customer's order HAS a production part — the keeper keeps it, or it has its BrandOrderProduction row (a
+ * shipped order keeps its state as history). One that never was in production (an order made before the keeper, a seed order) has none.
+ * The ONE rule of the portal production reads' 404 (brand-portal read.ts, quality.ts) and of the order read's `hasProduction`, which tells
+ * the page not to ask. Read it after the partner read found the order (the row read in the partner's scope: its own rows only).
+ */
+export const hasProductionPart = (status: string, row: unknown): boolean => isKeptState(status) || (row !== null && row !== undefined)
+
 /** The lines a customer's stage reads: the goods (a FEE line is never made). */
 export const GOODS_LINE_KINDS = ['SIZE_GRID', 'MADE_TO_MEASURE'] as const
 

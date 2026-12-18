@@ -12,7 +12,7 @@ import { scanText } from '../../../lib/testing/brand-scan'
 import { BRAND_ALPHA, BRAND_BETA } from '../../../lib/testing/two-brands'
 import type { ChangeRequest, OrderRecord } from './api'
 import { approvalPage, at, dayAt, orderRecord, orderWords, PREFIX, productionReadOf, progressRead, requestsOf, shipmentsRead, withoutPrices } from './design-data'
-import { datesOf, factsOf, overviewOf, payOf, progressOf, requestsOf as requestsModelOf, whereOf, type OverviewInput } from './overview/model'
+import { datesOf, factsOf, overviewOf, payOf, piecesOfOrder, progressOf, requestsOf as requestsModelOf, whereOf, type OverviewInput } from './overview/model'
 import { designScreen } from './record/fixtures'
 import type { CustomerCaseModel } from './view/CustomerCase'
 import type { OrderRecordViewModel } from './view/OrderRecordView'
@@ -160,9 +160,10 @@ describe('w2.1 the other cards: progress (L7), dates, requests (ONE Withdraw), w
   })
 
   // pp-fx4 (walk W-10): "Your order 7" (shipped) said €488 total and €288 still to pay with no Paid row: €200 unexplained.
-  it('W-10: Paid is what the read says was paid (the total less still to pay), with or without deposits; a missing figure is said', () => {
+  // Next round 2026-12-18 (A4): Paid is the read's own `paid` (the Money tab's figure), never the total less still to pay.
+  it('W-10: Paid is what the read says was paid, with or without deposits; a missing figure is said', () => {
     const words = orderWords('en')
-    const shipped = payOf(inputOf(orderRecord({ status: 'SHIPPED', grossAmount: 48800, stillToPay: 28800 }, { deposits: [] })))!
+    const shipped = payOf(inputOf(orderRecord({ status: 'SHIPPED', grossAmount: 48800, stillToPay: 28800, paid: 20000 }, { deposits: [] })))!
     expect(shipped.rows.map((row) => row.id)).toEqual(['total', 'paid', 'still'])
     expect(shipped.rows.map((row) => row.value)).toEqual([words.money(48800, 'EUR'), words.money(20000, 'EUR'), words.money(28800, 'EUR')])
     const unread = payOf(inputOf(orderRecord({ status: 'IN_PRODUCTION', grossAmount: 48800, stillToPay: null }, { deposits: [] })))!
@@ -171,6 +172,35 @@ describe('w2.1 the other cards: progress (L7), dates, requests (ONE Withdraw), w
       ['paid', '—', 'Not known yet'],
       ['still', '—', 'Not known yet'],
     ])
+  })
+
+  // Next round 2026-12-18 (A4, walk T13): 4 of 17 pieces cancelled (closed short), a credit note, a write-off, a cancelled order: "paid" said
+  // their value as paid (total − still to pay). It is what the read says was paid — the card and the sentence alike.
+  it('A4: paid is the read’s paid — never cancelled pieces, credit notes, write-offs, nor a cancelled order’s total', () => {
+    const words = orderWords('en')
+    const money = (minor: number) => words.money(minor, 'EUR')
+    const shown = (minor: number) => money(minor).replace(/\s+/g, ' ') // as textOf folds the spaces
+    // 17 pieces of € 100 + VAT; 4 cancelled (never billed € 488), € 500 paid: still to pay = 2074 − 488 − 500 = 1086.
+    const closed = orderRecord({ status: 'IN_PRODUCTION', grossAmount: 207400, stillToPay: 108600, paid: 50000 }, { deposits: [] })
+    expect(payOf(inputOf(closed))!.rows.find((row) => row.id === 'paid')!.value).toBe(money(50000))
+    expect(textOf(draw(closed))).toContain(`paid ${shown(50000)}`)
+    expect(textOf(draw(closed))).not.toContain(`paid ${shown(98800)}`) // total − still to pay
+    // A cancelled order with nothing paid: paid € 0 (it said the whole total).
+    const cancelled = orderRecord({ status: 'CANCELLED', words: { en: 'Cancelled', it: 'Annullato' }, cancelledOn: dayAt(-3), grossAmount: 207400, stillToPay: 0, paid: 0 }, { deposits: [] })
+    expect(textOf(draw(cancelled))).toContain(`paid ${shown(0)}`)
+    // Without the price grain: no amount at all.
+    expect(payOf(inputOf(withoutPrices(closed)))).toBeNull()
+  })
+
+  // Next round 2026-12-18 (B11, walk T13): after 4 of 17 pieces are cancelled (closed short), PIECES says 13 — the office's rule.
+  it('B11: PIECES is ordered less closed short (17 − 4 → 13), in NEXT STEP and in Order facts', () => {
+    const record = orderRecord({ status: 'IN_PRODUCTION' }, { pieces: { ordered: 17, shipped: 0, open: 13, closedShort: 4 } })
+    expect(piecesOfOrder(record)).toBe(13)
+    const words = orderWords('en')
+    const text = textOf(draw(record))
+    expect(text).toContain(`${words.t('look.facts.pieces')} 13`)
+    expect(text).not.toContain(`${words.t('look.facts.pieces')} 17`)
+    expect(piecesOfOrder(orderRecord({}, { pieces: { ordered: 46, shipped: 18, open: 28, closedShort: 0 } }))).toBe(46)
   })
 
   it('an order made without tax details: the total says it is without VAT and that VAT is added later; invoiced, the plain total', () => {

@@ -333,14 +333,19 @@ function OrderContainer({ id }: { id: string }) {
   // ---- F-PR-12a: the order's production for a person who sees production. Not in production, not one of its orders, or not part
   // of its access (404 / 403): no section and no hint (a section not shared is not drawn).
   const [production, setProduction] = useState<NonNullable<OrderRecordViewModel['production']>>({ state: seesProduction ? 'loading' : 'hidden', read: null })
+  // Next round 2026-12-18 (D3): the order read says whether the order has a production part (`hasProduction`): asked only then — a shipped
+  // order made without one (an older or seed order) no longer costs a call that answers 404. Before the order is read: wait; an older
+  // answer without the fact: ask, as before.
+  const hasProduction = record === null ? null : record.hasProduction !== false
   const loadProduction = useCallback(async () => {
-    if (!seesProduction) return
+    if (!seesProduction || hasProduction === null) return
+    if (!hasProduction) return setProduction({ state: 'hidden', read: null })
     try {
       setProduction({ state: 'ready', read: await fetchProductionOrder(api, id) })
     } catch (error) {
       setProduction((current) => (isApiError(error) && (error.kind === 'not_found' || error.kind === 'forbidden') ? { state: 'hidden', read: null } : { state: 'error', read: current.read }))
     }
-  }, [api, id, seesProduction])
+  }, [api, id, seesProduction, hasProduction])
   useEffect(() => {
     void loadProduction()
   }, [loadProduction])

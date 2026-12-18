@@ -424,6 +424,13 @@ export function releasedPiecesOf(lines: readonly ReleaseLine[]): ReleasedPieces 
   return { released, toRelease }
 }
 
+/**
+ * Next round 2026-12-18 (B11): the PIECES of an order or a line as they will be made — ordered less what was closed short. A customer's
+ * cancel closes the line short (its quantity stays), so the plain count would still say the cancelled pieces. The ONE rule of PIECES on
+ * the office's order list, the office's order page (Order facts) and the customer's order page (Overview). Pure.
+ */
+export const piecesKept = (ordered: number, closedShort: number | null | undefined): number => Math.max(0, ordered - Math.max(0, closedShort ?? 0))
+
 // ---- dates ------------------------------------------------------------------------------------------------------------
 
 const dayNumber = (day: BusinessDate): number => Date.parse(`${day}T00:00:00.000Z`) / 86_400_000

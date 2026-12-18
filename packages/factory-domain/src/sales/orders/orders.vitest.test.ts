@@ -10,6 +10,7 @@ import {
   orderActions,
   orderFromVersion,
   orderProgress,
+  piecesKept, // next round B11
   PROMISE_DAY_PAST, // owr-s4-f7
   promiseDayChecksAt, // owr-s4-f7b
   promiseDayChecks, // owr-s4-f7
@@ -459,3 +460,15 @@ describe('owr-s4-f7b: promiseDayChecksAt — the promise command\'s own rule, on
   })
 })
 
+
+// Next round 2026-12-18 (B11, walk T13): a customer's cancel of 4 of 17 pieces closes the line short (its quantity stays 17).
+describe('piecesKept: the PIECES of an order or a line', () => {
+  it('ordered less closed short; an open line keeps its pieces; never below 0', () => {
+    expect(piecesKept(17, 4)).toBe(13)
+    expect(piecesKept(17, null)).toBe(17)
+    expect(piecesKept(17, undefined)).toBe(17)
+    expect(piecesKept(17, 0)).toBe(17)
+    expect(piecesKept(3, 5)).toBe(0)
+    expect(piecesKept(3, -1)).toBe(3)
+  })
+})

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { MONEY_WORDS, noticeProblem, stepStateOf } from './money'
+import { orderMoneyPartsOf, type OrderMoneyLine } from '../orders/later-columns'
+import { ADDS_UP_KEYS, addsUpOf, MONEY_WORDS, noticeProblem, stepStateOf } from './money'
 
 /** owb- po2.2: the customer's Money tab — a step's state and when "I paid" is refused (design § 5m "no loophole"). */
 describe('the payment plan’s steps', () => {
@@ -44,5 +45,44 @@ describe('"I paid: tell the factory…"', () => {
       expect(words.it.length).toBeGreaterThan(10)
     }
     expect(MONEY_WORDS.STEP.it).toContain('Scegliete')
+  })
+})
+
+/**
+ * Next round 2026-12-18 (A4): "How it adds up" came to total − credit notes − paid, so with pieces closed short (walk T13) it did not reach
+ * still to pay. Every part of the ONE rule is a row now: the sum IS still to pay — closed short, credited, written off, paid too much.
+ */
+describe('how it adds up (addsUpOf)', () => {
+  // 17 pieces of € 100 + 22 % VAT (one line), 4 closed short: never billed = 4/17 of 2074.00 = 488.00.
+  const line: OrderMoneyLine = { quantity: 17, closedShortQuantity: 4, feeCredited: false, netAmount: 170000, vatAmount: 37400 }
+  const sumOf = (rows: readonly { readonly amount: number }[]) => rows.reduce((sum, row) => sum + row.amount, 0)
+  const rowsFor = (paid: number, invoice?: { creditedGross: number; writtenOff: number }) => {
+    const facts = { grossAmount: 207400, lines: [line], depositPlaced: paid, depositRefunded: 0, invoices: invoice ? [{ placed: 0, refunded: 0, creditedGross: invoice.creditedGross, writtenOff: invoice.writtenOff, part: 1, whole: 1 }] : [] }
+    const parts = orderMoneyPartsOf(facts)
+    return { parts, rows: addsUpOf({ lines: 170000, charges: 0, vat: 37400, orderTotal: 207400, neverBilled: parts.neverBilled, credited: parts.credited, paid: parts.paid, writtenOff: parts.writtenOff }) }
+  }
+
+  it('every key, in order; the cancelled pieces are a row (− never billed) and the sum is still to pay', () => {
+    const { parts, rows } = rowsFor(50000)
+    expect(rows.map((row) => row.key)).toEqual([...ADDS_UP_KEYS])
+    expect(parts.neverBilled).toBe(48800)
+    expect(rows.find((row) => row.key === 'NEVER_BILLED')!.amount).toBe(-48800)
+    expect(sumOf(rows)).toBe(parts.balance)
+    expect(parts.balance).toBe(207400 - 48800 - 50000)
+    // A zero part is 0, never −0.
+    expect(Object.is(rows.find((row) => row.key === 'CREDIT_NOTES')!.amount, 0)).toBe(true)
+  })
+
+  it('with a credit note and a write-off, the sum is still to pay', () => {
+    const { parts, rows } = rowsFor(50000, { creditedGross: 10000, writtenOff: 300 })
+    expect(rows.find((row) => row.key === 'WRITTEN_OFF')!.amount).toBe(-300)
+    expect(sumOf(rows)).toBe(parts.balance)
+  })
+
+  it('paid in full before 4 pieces were cancelled: paid too much is its row (a plus), still to pay 0, the sum 0', () => {
+    const { parts, rows } = rowsFor(207400)
+    expect(parts.balance).toBe(0)
+    expect(rows.find((row) => row.key === 'PAID_TOO_MUCH')!.amount).toBe(48800)
+    expect(sumOf(rows)).toBe(0)
   })
 })
