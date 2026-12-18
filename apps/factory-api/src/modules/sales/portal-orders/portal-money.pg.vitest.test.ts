@@ -172,6 +172,28 @@ describe('the Money tab and "I paid" (owb- po2.2)', { timeout: SLOW_TEST_TIMEOUT
       return
     }
   })
+
+  it('end check (walk T10): "I paid" on a step, RECORDED by the office while the step is not paid, keeps the step told (no second "I paid")', async () => {
+    const today = businessDate(h.clock.now())
+    let checked = 0
+    for (const orderId of orders) {
+      const before = await ok(browsers.buyer, 'GET', `/portal/sales-orders/${orderId}/money`)
+      const step = before.plan.find((entry: Json) => entry.state !== 'PAID' && entry.id !== 'REST' && entry.noticeOpen === false)
+      if (!step || before.totals.stillToPay <= 0) continue
+      const notice = await ok(browsers.buyer, 'POST', `/portal/sales-orders/${orderId}/payment-notices`, { stepId: step.id, amount: 1, paidOn: today })
+      expect((await ok(browsers.buyer, 'GET', `/portal/sales-orders/${orderId}/money`)).plan.find((entry: Json) => entry.id === step.id)).toMatchObject({ noticeOpen: true })
+      // The office records it: that books no payment (orders/notices.ts), so the step is still not paid and still told.
+      const office = newId()
+      await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status, audience) VALUES ($1, $2, 'money.office@example.com', 'Made-up office person', 'ACTIVE', 'OFFICE')`, [office, T])
+      await admin(`UPDATE "PaymentNotice" SET state = 'RECORDED', "answeredAt" = now(), "answeredById" = $2 WHERE id = $1`, [notice.id, office])
+      const after = await ok(browsers.buyer, 'GET', `/portal/sales-orders/${orderId}/money`)
+      expect(after.notices.find((entry: Json) => entry.id === notice.id)).toMatchObject({ state: 'RECORDED' })
+      expect(after.plan.find((entry: Json) => entry.id === step.id)).toMatchObject({ state: step.state, noticeOpen: true })
+      checked += 1
+      break
+    }
+    expect(checked).toBe(1)
+  })
 })
 
 describe('at the factory’s warehouse (owb- po2.6) and the order’s subject', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {

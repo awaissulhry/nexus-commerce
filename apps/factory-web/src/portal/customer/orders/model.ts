@@ -1,6 +1,7 @@
 import type { MilestoneStep, PromiseMove } from '@nexus/ui/components/MilestoneTracker/index'
 import type { PaymentState } from '@nexus/ui/components/PaymentPanel/index'
 import { formatNumber } from '../../../lib/i18n/format'
+import { todayIn } from '../../../lib/order-draft/model'
 import type { Locale } from '../../../lib/i18n/locales'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type {
@@ -192,6 +193,15 @@ export function shipToLines(shipTo: Readonly<Record<string, unknown>> | null): s
 
 /** The deposits that still wait for money (OPEN). */
 export const openDeposits = (deposits: readonly DepositRead[]): DepositRead[] => deposits.filter((deposit) => deposit.status === 'OPEN')
+
+/**
+ * End check (walk T4): the open deposits asked NOW — due on the read's day or before, or part paid — as the Money tab (its step DUE, LATE
+ * or PART_PAID) and the order's waits read them (factory-domain sales/orders/waits paymentAskedNow). A day still ahead is later: no "your turn".
+ */
+export const depositsDueNow = (deposits: readonly DepositRead[], asOf: string): DepositRead[] => {
+  const today = todayIn(new Date(asOf))
+  return openDeposits(deposits).filter((deposit) => deposit.dueDate.slice(0, 10) <= today || (typeof deposit.paidAmount === 'number' && deposit.paidAmount > 0))
+}
 
 /**
  * The deposits paid, in minor units (null without the grain). F-OM-204 (B-OM-005, M3-B6): what the payments placed on each request

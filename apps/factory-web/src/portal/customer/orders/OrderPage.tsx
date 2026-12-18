@@ -1452,6 +1452,7 @@ function OrderContainer({ id }: { id: string }) {
         notice,
         revision,
         reconfirmHeld: reconfirmHeldKey ? t(reconfirmHeldKey) : null,
+        mayApprove, // end check (walk T5/T17)
         progress: shared ? progress : { state: 'hidden', read: null },
         requests,
         withdrawHeld: preview ? t('held.preview') : !mayAsk ? t('held.mayAsk') : offline ? t('held.offline') : null,

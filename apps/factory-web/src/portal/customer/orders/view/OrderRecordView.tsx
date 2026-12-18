@@ -94,6 +94,11 @@ export interface OrderRecordViewModel {
   revision: { state: 'loading' | 'error' | 'ready' | 'noAccess'; page: ApprovalPage | null }
   /** Why "Accept the new order" (the re-confirm window) cannot open (words), or null. */
   reconfirmHeld: string | null
+  /**
+   * End check (walk T5/T17): the person may answer the customer's asks (portal.approve). false: a revised order is said as information
+   * ("ask a colleague who may approve"), with no Accept button and no "your turn". Absent: may (an older case).
+   */
+  mayApprove?: boolean
   /** Production progress (C1); `hidden`: the account does not share it (404) — the section is not drawn. */
   progress: { state: 'loading' | 'error' | 'ready' | 'hidden'; read: ProgressRead | null }
   requests: { state: 'loading' | 'error' | 'ready' | 'noAccess'; items: readonly ChangeRequest[] }

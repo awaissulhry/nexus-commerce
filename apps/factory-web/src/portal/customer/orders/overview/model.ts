@@ -22,7 +22,7 @@ import type { OrderRecordViewModel } from '../view/OrderRecordView'
  */
 
 /** What the Overview reads of the page: its record view model (OrderPage fills it; a design case too) and its words. */
-export type OverviewInput = Pick<OrderRecordViewModel, 'progress' | 'revision' | 'reconfirmHeld' | 'requests' | 'withdrawHeld' | 'pay' | 'production' | 'problem' | 'waitingHref' | 'offlineSince'> & {
+export type OverviewInput = Pick<OrderRecordViewModel, 'progress' | 'revision' | 'reconfirmHeld' | 'mayApprove' | 'requests' | 'withdrawHeld' | 'pay' | 'production' | 'problem' | 'waitingHref' | 'offlineSince'> & {
   readonly record: OrderRecord
   readonly words: OrderWords
 }
@@ -100,7 +100,8 @@ export function whereOf(input: OverviewInput): WhereModel {
     const revision = input.revision
     const page = revision.page
     if (revision.state === 'error') strips.push({ id: 'reconfirm', tone: 'danger', title: t('reconfirm.failed'), lines: [], door: { kind: 'retryRevision' } })
-    else if (revision.state === 'noAccess') strips.push({ id: 'reconfirm', tone: 'warning', title: t('reconfirm.bannerNoAccess'), lines: [t('reconfirm.askColleague')], door: null })
+    // End check (walk T5/T17): a person who may not answer it reads the revision as information: the same words as no access, no button.
+    else if (revision.state === 'noAccess' || (revision.state === 'ready' && input.mayApprove === false)) strips.push({ id: 'reconfirm', tone: 'warning', title: t('reconfirm.bannerNoAccess'), lines: [t('reconfirm.askColleague')], door: null })
     else if (revision.state === 'ready' && page?.content.revisedOrder) {
       const revised = page.content.revisedOrder
       strips.push({

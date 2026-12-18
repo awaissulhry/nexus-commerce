@@ -80,6 +80,12 @@ describe('w2.1 Where your order is: the headline, the strips (ONE door each, mos
     const revised = whereOf(inputOf(orderRecord({ status: 'IN_PRODUCTION', reconfirmNeeded: true }), { problem, revision: { state: 'ready', page: approvalPage() } })).strips
     expect(revised.map((strip) => strip.id)).toEqual(['reconfirm', 'problem'])
     expect(revised[0]!.door).toEqual({ kind: 'reconfirm', held: null })
+    // End check (walk T5/T17): a person who may not approve (no portal.approve) reads the revision as information: the no-access words,
+    // no door — so no "Accept the new order" and no "your turn" row.
+    const reader = whereOf(inputOf(orderRecord({ status: 'IN_PRODUCTION', reconfirmNeeded: true }), { problem, revision: { state: 'ready', page: approvalPage() }, mayApprove: false })).strips
+    expect(reader.map((strip) => [strip.id, strip.door])).toEqual([['reconfirm', null], ['problem', null]])
+    const { t } = orderWords('en')
+    expect([reader[0]!.title, ...reader[0]!.lines]).toEqual([t('reconfirm.bannerNoAccess'), t('reconfirm.askColleague')])
     // A deposit to pay: the page's ONE Pay door (a price holder's), held with its words.
     const mtm = orderRecord({ status: 'CONFIRMED', depositRequired: true }, { deposits: [{ id: 'd1', kind: 'ACCONTO', status: 'OPEN', amount: 50000, currency: 'EUR', dueDate: dayAt(5), paidAt: null, paidAmount: 0 }] })
     const deposit = whereOf(inputOf(mtm, { production: { state: 'hidden', read: null }, pay: { d1: { held: 'Paying is not part of your access.' } } })).strips

@@ -149,7 +149,8 @@ beforeAll(async () => {
   })
   world = await portalWorld(h, tenant)
   freshGuard(h)
-  await partnerPerson(people.buyer, P1, ['customer-buyer'])
+  // The Buyer as the portal gives it (its capabilities by default, `Can approve` among them); the designer without `Can approve` (walk T5/T17).
+  await partnerPerson(people.buyer, P1, ['customer-buyer', 'partner-approve'])
   await partnerPerson(people.designer, P1, ['customer-designer'])
   await partnerPerson(people.other, world.partyId, ['customer-buyer'])
   for (const who of Object.keys(people) as Who[]) browsers[who] = await signedIn(people[who])
@@ -232,14 +233,19 @@ describe('PP-3 the one count', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   }
   const others = async () => ({ rows: (await rowsOf('other')).map((row) => row.waitCounts), home: await homeOf('other') })
 
-  it('a design to approve and a deposit to pay: +1 when asked, −1 when answered; the designer reads no deposit; B never moves', async () => {
+  it('a design to approve and a deposit to pay: +1 when asked (the deposit once its day comes), −1 when answered; the designer reads no deposit; B never moves', async () => {
     const before = { buyer: await counts('buyer'), designer: await counts('designer'), home: (await homeOf('buyer'))!, other: await others() }
     const [design, deposit] = [newId(), newId()]
     await planted([approval(design, 'SalesOrder', A.so, 'ARTWORK')])
     expect(await counts('buyer')).toEqual({ forYou: before.buyer.forYou + 1, onOther: before.buyer.onOther })
     expect(await homeOf('buyer')).toBe(before.home + 1)
+    // End check (walk T5/T17): a person who may not answer it (no portal.approve) is not told the design is its turn.
     const withDesign = await counts('designer')
+    expect(withDesign).toEqual(before.designer)
     await planted([{ sql: `INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, currency, amount, "dueDate", "fiscalDocument", "fiscalRule") SELECT $1, "tenantId", "companyId", "partyId", id, 'ACCONTO', 'EUR', 30000, CURRENT_DATE + 5, 'NONE', 'test.deposit.EU_B2B_VIES' FROM "SalesOrder" WHERE id = $2`, values: [deposit, A.so] }])
+    // End check (walk T4): its day is ahead — later on Money, so not "your turn" yet; on its day it is.
+    expect(await counts('buyer')).toEqual({ forYou: before.buyer.forYou + 1, onOther: before.buyer.onOther })
+    await planted([{ sql: `UPDATE "DepositRequest" SET "dueDate" = CURRENT_DATE WHERE id = $1`, values: [deposit] }])
     expect(await counts('buyer')).toEqual({ forYou: before.buyer.forYou + 2, onOther: before.buyer.onOther })
     expect(await counts('designer')).toEqual(withDesign)
     expect(JSON.stringify((await orderOf('designer', A.so)).waits)).not.toContain(deposit)

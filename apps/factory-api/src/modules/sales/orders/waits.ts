@@ -1,18 +1,20 @@
 import type { Prisma } from '@nexus/factory-db'
 import { PORTAL_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
+import { PORTAL_APPROVE } from '@nexus/factory-domain/auth/partners/permissions'
 import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { ASKABLE_KINDS, isTaskFor } from '@nexus/factory-domain/portal/tasks/rules'
 import type { PartnerTaskKind } from '@nexus/factory-domain/portal/tasks/kinds'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
-import { isMoneyWait, NO_WAITS, taskWaitOf, waitCountsOf, waitRowsOf, type OrderWaitCounts, type OrderWaits, type WaitFact, type WaitRow, type WaitSide } from '@nexus/factory-domain/sales/orders/waits'
+import { isMoneyWait, NO_WAITS, noticeWaits, paymentAskedNow, taskWaitOf, waitCountsOf, waitRowsOf, type OrderWaitCounts, type OrderWaits, type WaitFact, type WaitRow, type WaitSide } from '@nexus/factory-domain/sales/orders/waits'
 import { DESIGN_APPROVAL_KINDS } from '@nexus/factory-domain/sales/portal-orders/sheet-rows'
 import type { OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { orderIdsOfShipments } from '../../shipping/shipments/orders-of'
 import type { PortalReader } from '../portal-orders/access'
+import { dayOf } from '../portal-orders/store'
 import type { DraftWriter } from '../portal-ordering/writer'
 import { mayOn, officeContextOf, type OrderScope } from './access'
 import { orderDesignRecords } from './design-records'
@@ -30,7 +32,8 @@ import type { Reader } from './store'
  * ask never counts, whatever record it names. On top, per reader:
  *   money       the changed order, the deposit, the rest, "I paid" and a counter-offer with a fee: only with the price right over the
  *               order's company and customer, and for the office with orders.view (the designer, who sees an order only while on it, never)
- *   approvals   the portal: portal.approvals.view (as its Waiting page)
+ *   approvals   the portal: portal.approvals.view (as its Waiting page) and portal.approve: an ask is "your turn" only for a person who
+ *               may answer it (end check, walk T5/T17); the others read it on its page, not as theirs
  *   problems    the office: workorders.view over the order (the list's problems flag)
  *   tasks       the portal: only a hand task, or a question from the floor, for this person (factory-domain portal/tasks isTaskFor)
  * A row never carries an amount, a person, or an office note. A read: nothing is written.
@@ -62,7 +65,8 @@ export const officeWaitsReader = (context: OfficeContext): WaitsReader => ({
 export const portalWaitsReader = (reader: Pick<PortalReader, 'actor' | 'seesPrices'> & { readonly partyId: string }): WaitsReader => ({
   side: 'PORTAL',
   seesMoney: () => reader.seesPrices,
-  seesApprovals: (order) => can(reader.actor, PORTAL_APPROVALS_VIEW, order),
+  // End check (walk T5/T17): only a person who may answer an ask is told it is their turn (the approval page's own rule, portal.approve).
+  seesApprovals: (order) => can(reader.actor, PORTAL_APPROVALS_VIEW, order) && can(reader.actor, PORTAL_APPROVE, order),
   seesProblems: () => true,
   isTaskForReader: (task, order) => isTaskFor(reader.actor, { ...task, ...order }),
   partyId: reader.partyId,
@@ -132,9 +136,9 @@ export async function orderWaitsOf(db: Reader, reader: WaitsReader, ids: { reado
     add(row.recordId, row.partyId, row.answeredAt ? { kind: 'FILE_CHECK', since: row.answeredAt, door, what: row.what } : { kind: 'CUSTOMER_FILE', since: row.createdAt, due: endOfDay(row.dueOn), door, what: row.what })
   }
   await labelsThatWait(db, orderIds, add)
-  if (open.some((row) => reader.seesMoney(row))) await paymentsThatWait(db, orderIds, add)
-
   const now = serverClock.now()
+  if (open.some((row) => reader.seesMoney(row))) await paymentsThatWait(db, orderIds, add, businessDate(now))
+
   for (const [id, list] of facts) if (list.length > 0) out.set(id, waitRowsOf(reader.side, list, now))
   return out
 }
@@ -212,14 +216,28 @@ async function labelsThatWait(db: Reader, orderIds: readonly string[], add: Add)
   for (const leg of legs) for (const orderId of ordersOf.get(leg.shipment.id) ?? []) add(orderId, leg.partyId, { kind: 'LABEL', since: leg.arrivedAt!, door: { to: 'SHIPMENT', id: leg.shipment.id } })
 }
 
-/** The payments asked and not paid — theirs — and "I paid" — ours to check; a payment they say they made is no longer asked of them. */
-async function paymentsThatWait(db: Reader, orderIds: readonly string[], add: Add): Promise<void> {
+/**
+ * The payments asked and not paid — theirs — and "I paid" — ours to check; a payment they say they made is no longer asked of them.
+ * End check (walk T4, T10): a request is asked only while its step is due now (paymentAskedNow: the Money tab's rule), and "I paid" stays
+ * ours once RECORDED while the request it names is still open (noticeWaits; DISMISSED gives the turn back).
+ */
+async function paymentsThatWait(db: Reader, orderIds: readonly string[], add: Add, today: BusinessDate): Promise<void> {
   if (orderIds.length === 0) return
-  const notices = await db.paymentNotice.findMany({ where: { salesOrderId: { in: [...orderIds] }, state: 'OPEN' }, select: { id: true, salesOrderId: true, partyId: true, depositRequestId: true, milestoneId: true, createdAt: true } })
+  const requests = await db.depositRequest.findMany({ where: { orderId: { in: [...orderIds] }, status: 'OPEN' }, select: { id: true, orderId: true, partyId: true, amount: true, dueDate: true, createdAt: true, milestones: { select: { id: true, kind: true } } } })
+  const openSteps = new Set(requests.flatMap((row) => [row.id, ...row.milestones.map((milestone) => milestone.id)]))
+  const read = await db.paymentNotice.findMany({ where: { salesOrderId: { in: [...orderIds] }, state: { in: ['OPEN', 'RECORDED'] } }, select: { id: true, salesOrderId: true, partyId: true, depositRequestId: true, milestoneId: true, state: true, createdAt: true } })
+  const notices = read.filter((row) => {
+    const steps = [row.depositRequestId, row.milestoneId].filter((id): id is string => id !== null)
+    return noticeWaits({ state: row.state, namesStep: steps.length > 0, requestOpen: steps.some((id) => openSteps.has(id)) })
+  })
   for (const row of notices) add(row.salesOrderId, row.partyId, { kind: 'PAYMENT_NOTICE', since: row.createdAt, door: { to: 'PAYMENT_NOTICE', id: row.id } })
   const said = new Set(notices.flatMap((row) => [row.depositRequestId, row.milestoneId].filter((id): id is string => id !== null)))
-  for (const row of await db.depositRequest.findMany({ where: { orderId: { in: [...orderIds] }, status: 'OPEN' }, select: { id: true, orderId: true, partyId: true, dueDate: true, createdAt: true, milestones: { select: { id: true, kind: true } } } })) {
+  // What is placed on each request so far (the Money read's own sum: portal-orders/money.ts).
+  const placed = requests.length === 0 ? [] : await db.paymentAllocation.groupBy({ by: ['depositRequestId'], where: { depositRequestId: { in: requests.map((row) => row.id) } }, _sum: { amount: true } })
+  const paidOf = new Map(placed.flatMap((row) => (row.depositRequestId ? [[row.depositRequestId, row._sum.amount ?? 0] as const] : [])))
+  for (const row of requests) {
     if (said.has(row.id) || row.milestones.some((milestone) => said.has(milestone.id))) continue
+    if (!paymentAskedNow({ amount: row.amount, paid: Math.min(row.amount, paidOf.get(row.id) ?? 0), due: dayOf(row.dueDate) }, today)) continue
     add(row.orderId, row.partyId, { kind: row.milestones.some((milestone) => milestone.kind === 'BEFORE_SHIPPING') ? 'REST' : 'DEPOSIT', since: row.createdAt, due: endOfDay(row.dueDate), door: { to: 'PAYMENT', id: row.id } })
   }
 }

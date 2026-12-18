@@ -6,7 +6,7 @@ import type { ProductionHealth, ProductionOrder } from '../production/api'
 import { healthInputOf } from '../production/model'
 import type { OrderRecord } from './api'
 import { customerStatusTone, lifeOfStatus } from '../../../lib/order-cells/model' // pp-w1 (L4); owb-po5.1: the nine life words
-import { countedLinesOf, openDeposits, recordHref, shownLinesOf, type RecordTab } from './model'
+import { countedLinesOf, depositsDueNow, recordHref, shownLinesOf, type RecordTab } from './model'
 // B-TH-275: the order named by the customer's own number (plan §0.5).
 import { orderNameOf, orderTitleOf } from './model'
 import type { OrderWords } from './words'
@@ -97,7 +97,8 @@ export function orderTabsOf(input: {
   const href = (tab: RecordTab) => recordHref(input.prefix, input.record.order.id, tab)
   // owb-po-lm3 (LOOK MATCH, design `recTabs()` / `orderTabsOf('portal')`): the DS tab row as it is; a tab that needs you tints its count,
   // a tab with no count gets a small dot (Overview: the factory changed your order — yellow; late — red); a zero is no count.
-  const due = input.money ? openDeposits(input.record.deposits).length : 0
+  // End check (walk T4): only a payment asked now tints the count (a deposit whose day is ahead is later).
+  const due = input.money ? depositsDueNow(input.record.deposits, input.record.asOf).length : 0
   const overviewMark = input.toConfirm ? dot('yellow', t('tabs.toConfirmTip')) : input.record.order.design === 'WAITING_YOU' ? dot('pink', t('tabs.designTip')) : input.late ? dot('red', t('tabs.lateTip')) : null
   return [
     { id: 'overview', label: overviewMark ? createElement(Fragment, null, t('tabs.overview'), overviewMark) : t('tabs.overview'), href: href('overview') },
