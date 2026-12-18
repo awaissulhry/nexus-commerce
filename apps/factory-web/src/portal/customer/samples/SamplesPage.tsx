@@ -8,19 +8,24 @@ import { formatTime } from '../../../lib/i18n/format'
 import { WithMessages } from '../../../record-panels/i18n'
 import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../../shell/frame'
 import { answerApproval, approvalFileBytes, fetchApproval } from '../home/api'
-import { fetchSamples, techPackBytes, type RoundRead, type SamplesRead, type StyleRead } from './api'
-import { addressOf, addressQuery, answerProblem, answerRefusal, decisionHeld, isPdf, isPicture, neighbourOf, NS, PAGE_PERMISSION, projectBlockOf, roundsShown, samplesBandOf, type DialogFile, type SamplesAddress } from './model'
+import { PORTAL_SAMPLE_ROUNDS_FILTERS, PORTAL_SAMPLE_STYLES_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal' // N33
+import { listFilter } from '../../../list-frame/filters/model' // N33
+import { fetchSamples, techPackBytes, type SamplesRead, type StyleRead } from './api'
+import { addressOf, addressQuery, answerProblem, answerRefusal, decisionHeld, isPdf, isPicture, neighbourOf, NS, PAGE_PERMISSION, projectBlockOf, samplesBandOf, type DialogFile, type SamplesAddress } from './model'
+import { roundsTerm, termToAsk, withRoundsTerm, withStyleRounds, withStylesTerm } from './model' // N33
 import type { DecisionDialogModel } from './view/DecisionDialog'
 import { SamplesClosedView, SamplesView } from './view/SamplesView'
 import { useSamplesWords } from './words'
 
 /**
- * `/p/<party>/samples?style=&decide=` for a brand (B-W2b-262, SCR-225; design portal.customer.samples): reads the page in
- * one answer (GET /portal/samples); "Decide on Fit 2" reads the request (B-W2b-184's GET /portal/approvals/:id) and its
+ * `/p/<party>/samples?style=&decide=&f=&f2=` for a brand (B-W2b-262, SCR-225; design portal.customer.samples): reads the page
+ * in one answer (GET /portal/samples); "Decide on Fit 2" reads the request (B-W2b-184's GET /portal/approvals/:id) and its
  * photos, and signs the answer (POST …/answer): the round is decided by the office's settle (B-W2b-252), the request's
  * task closes, the page reads again. A tech pack PDF opens in a new tab through the logged open. `?decide=<request>` (a
- * task's link, Home's row, a mail) opens the dialog on it; `?style=<style>` shows that style's rounds. Live: a request
- * asked or answered, a notification → the page reads again. Nothing reaches a real customer: mails stay FAKE locally.
+ * task's link, Home's row, a mail) opens the dialog on it; `?style=<style>` shows that style's rounds (the rounds bar's one
+ * style). N33: `?f=` the rounds bar, `?f2=` the styles bar; the server keeps the rows, so a change reads the page again.
+ * Live: a request asked or answered, a notification → the page reads again. Nothing reaches a real customer: mails stay
+ * FAKE locally.
  */
 export function CustomerSamplesRoute() {
   return (
@@ -76,21 +81,26 @@ function SamplesContainer() {
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const reading = useRef<AbortController | null>(null)
 
+  // N33: the terms the page asks (a term the lists do not know is not asked: its grid says so, the rest of the page reads).
+  const roundsF = roundsTerm(address)
+  const askRounds = termToAsk(PORTAL_SAMPLE_ROUNDS_FILTERS, roundsF)
+  const askStyles = termToAsk(PORTAL_SAMPLE_STYLES_FILTERS, address.f2)
   const readPage = useCallback(async () => {
     reading.current?.abort()
     const control = new AbortController()
     reading.current = control
     try {
-      const value = await fetchSamples(api, control.signal)
+      const value = await fetchSamples(api, { f: askRounds, f2: askStyles }, control.signal)
       if (control.signal.aborted) return
       setRead({ state: 'ready', value })
+      // N33: a selection keeps only the rows shown — a row a filter hides is no longer selected.
       setSelectedStyles((current) => current.filter((id) => value.styles.some((style) => style.id === id)))
       setSelectedRounds((current) => current.filter((id) => value.rounds.some((round) => round.id === id)))
     } catch {
       if (control.signal.aborted) return
       setRead((current) => ({ state: current.value ? 'ready' : 'error', value: current.value }))
     }
-  }, [api])
+  }, [api, askRounds, askStyles])
   useEffect(() => {
     void readPage()
     return () => reading.current?.abort()
@@ -286,9 +296,21 @@ function SamplesContainer() {
     }),
   })
 
+  // N33 (the Owner, 2026-12-17: "Wherever there is a grid … a filter bar"): a bar over each grid, their choices this party's own.
+  const stylesFilter = listFilter(PORTAL_SAMPLE_STYLES_FILTERS, {
+    term: address.f2,
+    onTerm: (next) => go(withStylesTerm(address, next)),
+    words: { stage: (value) => t(`stage.${value}`) },
+    labels: { next: t('styles.col.next'), needsYou: t('bar.needsYou') },
+  })
+  const roundsFilter = listFilter(PORTAL_SAMPLE_ROUNDS_FILTERS, {
+    term: roundsF,
+    onTerm: (next) => go(withRoundsTerm(address, next)),
+    words: { status: (value) => t(`status.${value}`), kind: (value) => t(`kind.${value}`) },
+    labels: { product: t('rounds.col.style') },
+  })
+
   const value = read.value
-  const styleFilter = address.style ? (value?.styles.find((style) => style.id === address.style) ?? null) : null
-  const rounds: RoundRead[] = value ? roundsShown(value.rounds, styleFilter ? styleFilter.id : null) : []
   const row = dialog ? (value?.waiting?.find((entry) => entry.requestId === dialog.requestId) ?? null) : null
   return (
     <SamplesView
@@ -299,9 +321,9 @@ function SamplesContainer() {
         prefix: frame.prefix,
         waiting: value ? value.waiting : [],
         styles: value?.styles ?? [],
-        rounds,
-        roundsTotal: value?.rounds.length ?? 0,
-        styleFilter: styleFilter ? { id: styleFilter.id, code: styleFilter.code } : null,
+        rounds: value?.rounds ?? [],
+        stylesFilter,
+        roundsFilter,
         selectedStyles,
         selectedRounds,
         openHeld,
@@ -327,8 +349,7 @@ function SamplesContainer() {
           void readPage()
         },
         onDecide: decide,
-        onStyle: (style) => go({ ...address, style: address.style === style.id ? null : style.id }),
-        onAllRounds: () => go({ ...address, style: null }),
+        onStyle: (style) => go(withStyleRounds(address, style.id)),
         onTechPack: openTechPack,
         onSelectStyles: setSelectedStyles,
         onSelectRounds: setSelectedRounds,

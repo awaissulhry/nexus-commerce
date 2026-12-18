@@ -3,6 +3,7 @@ import { businessDate, defineContract, id, input, instant, output } from '@nexus
 import { money } from '@nexus/factory-domain/money/marked'
 import { INTENT_METHODS, INTENT_STATUSES, INTENT_TARGETS } from '@nexus/factory-domain/payments/online/rules'
 import { FAKE_SCENARIOS } from '../../../adapters/payment-fake/fake'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 
 /**
  * Paying online, the contracts (B-W2b-185; FIN-118, FIN-123; design links.pay, portal.customer.documents "To pay" and its
@@ -149,6 +150,8 @@ const openDepositOut = output({
 })
 
 export const portalOpenItemsContract = defineContract({
+  /** N33: the To pay bar's term (kind, due, issued, sdi); the counts and the totals stand under it. Without it: every open item. */
+  querystring: input({ f: filterTerm() }),
   response: {
     200: output({
       asOf: businessDate(),

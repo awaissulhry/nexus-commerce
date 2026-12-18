@@ -259,8 +259,6 @@ function pageOf(locale: Locale, input: CaseInput): SamplesViewModel {
     waiting: can('portal.approvals.view') ? waitingIn(locale) : null,
     styles: STYLES,
     rounds: ROUNDS,
-    roundsTotal: ROUNDS.length,
-    styleFilter: null,
     selectedStyles: [],
     selectedRounds: [],
     openHeld: null,
@@ -281,7 +279,7 @@ const samplesCase =
     return { shell: shellOf(locale, resolved, page), page: { kind: 'page', model: page } }
   }
 
-const EMPTY: Partial<SamplesViewModel> = { waiting: [], styles: [], rounds: [], roundsTotal: 0 }
+const EMPTY: Partial<SamplesViewModel> = { waiting: [], styles: [], rounds: [] }
 
 // ---- B-TH-253: the projects the person was added to (as GET /portal/samples answers them: open first; the office's number is in the
 // data and never drawn) — the block shows the ones still going.
@@ -311,7 +309,7 @@ export const designScreen = defineDesignScreen<SamplesCaseBuilder>({
     { id: 'viewer', label: 'A viewer (reads, may not decide)', model: samplesCase({ can: VIEWER, person: 'viewer' }), note: 'The page is the same; the decision pop-up holds the signature with the reason and names the admin to ask.' },
     { id: 'designer', label: 'The Designer', model: samplesCase({ can: DESIGNER, person: 'designer' }), note: 'The brand’s product person: decides samples, downloads tech packs; its orders without prices (owb-b7), no documents in the rail.' },
     { id: 'no-approvals', label: 'A role that does not see approvals', model: samplesCase({ can: NO_APPROVALS }), note: 'Waiting for your decision says in one line that the access does not show approvals, naming the admin; styles and rounds stay.' },
-    { id: 'style-rounds', label: 'One style’s rounds (a style row opened)', model: samplesCase({ page: { styleFilter: { id: JACKET.id, code: JACKET.code }, rounds: ROUNDS.filter((r) => r.style.id === JACKET.id) } }), note: '“Rounds of BA-JKT-27” with Show every round; the count says 3 of 8.' },
+    { id: 'style-rounds', label: 'One style’s rounds (a style row opened)', model: samplesCase({ page: { rounds: ROUNDS.filter((r) => r.style.id === JACKET.id) } }), note: 'N33: the rounds bar asks the one style (Style: BA-JKT-27 · …, drawn under the portal’s filter host); its × or Clear filters shows every round. The count says the rounds shown.' },
     { id: 'selected', label: 'Rows selected (bulk actions)', model: samplesCase({ page: { selectedStyles: [STYLES[0]!.id, STYLES[2]!.id], selectedRounds: [ROUNDS[0]!.id, ROUNDS[1]!.id, ROUNDS[3]!.id] } }), note: 'Download 2 tech packs; Decide 2 waiting rounds (the sent round does not wait: counted out). A style without a tech pack cannot be selected (it says why).' },
     { id: 'opening', label: 'A tech pack opening', model: samplesCase({ page: { busyPack: STYLES[0]!.id } }) },
     { id: 'open-refused', label: 'A tech pack no longer shared', model: samplesCase({ page: { problem: { key: 'pack.gone', params: { code: JACKET.code }, tone: 'warning' } } }) },

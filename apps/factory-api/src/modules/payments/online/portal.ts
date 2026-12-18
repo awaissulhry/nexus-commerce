@@ -19,6 +19,7 @@ import { statementData } from '../../receivables/statement'
 import { openInvoices } from '../../receivables/store'
 import { processPayments } from './runtime'
 import { startIntent, type PayerOrigin, type StartedPayment } from './start'
+import { invoiceKindOf, toPayAsks, toPayKeeps } from './bar' // N33
 import { cardOffer, depositLabelOf, INTENT_COLUMNS, intentView, paymentAccountFor, readIntent, type IntentRow, type Reader } from './store'
 import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers' // owr-s3-11
 
@@ -60,10 +61,12 @@ function latestByTarget(rows: readonly IntentRow[]): Map<string, IntentRow> {
   return latest
 }
 
-export async function portalOpenItems(request: FastifyRequest, now: Date) {
+export async function portalOpenItems(request: FastifyRequest, now: Date, term?: string) {
   const session = portalSessionOf(request)
   const locale = localeOf(session)
   const today = businessDate(now)
+  // N33: the bar's term, read first (400 / 403 before any read); no term keeps every item.
+  const keeps = toPayKeeps(toPayAsks(actorOf(requireContext(request)), term), today)
   const system = systemCallerOf(request)(session.tenantId)
   const scope = { companyId: session.company.id, partyId: session.partyId }
   const pays = mayPay(request, session)
@@ -96,14 +99,15 @@ export async function portalOpenItems(request: FastifyRequest, now: Date) {
     if (late) entry.overdue += open
     totals.set(currency, entry)
   }
-  const invoices = read.invoices.map((row) => {
+  const invoices = read.invoices.flatMap((row) => {
     const dueDate = firstOpenDueDate(row.instalments) ?? row.issueDate
     const open = row.instalments.reduce((sum, entry) => sum + entry.open, 0)
     const daysLate = Math.max(0, daysBetween(dueDate, today))
-    add(row.currency, open, daysLate > 0)
     const file = read.files.find((entry) => entry.id === row.id)
+    if (!keeps({ kind: invoiceKindOf(row.docType), due: dueDate, issued: row.issueDate, sdi: file?.status ?? 'ISSUED' })) return []
+    add(row.currency, open, daysLate > 0)
     const intent = read.intents.get(row.id)
-    return {
+    return [{
       invoiceId: row.id,
       number: row.number,
       docType: row.docType,
@@ -119,14 +123,15 @@ export async function portalOpenItems(request: FastifyRequest, now: Date) {
       xmlFileId: file?.xmlFileId ?? null,
       payment: intent ? intentView(intent, locale) : null,
       canPay: pays && read.card.available && row.currency === 'EUR',
-    }
+    }]
   })
-  const deposits = read.deposits.map((row) => {
+  const deposits = read.deposits.flatMap((row) => {
     const dueDate = businessDate(row.dueDate, 'UTC')
     const daysLate = Math.max(0, daysBetween(dueDate, today))
+    if (!keeps({ kind: 'DEPOSIT', due: dueDate, issued: null, sdi: null })) return []
     add(row.currency, row.open, daysLate > 0)
     const intent = read.intents.get(row.id)
-    return {
+    return [{
       depositRequestId: row.id,
       label: depositLabelOf(row.order, row.quote),
       // owr-s3-11: the customer's own reference of the order ("#12"; its PO when it has none), never the office series.
@@ -140,7 +145,7 @@ export async function portalOpenItems(request: FastifyRequest, now: Date) {
       currency: row.currency,
       payment: intent ? intentView(intent, locale) : null,
       canPay: pays && read.card.available && row.currency === 'EUR',
-    }
+    }]
   })
   return {
     asOf: today,

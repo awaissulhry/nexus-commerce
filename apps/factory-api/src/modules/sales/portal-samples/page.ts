@@ -4,7 +4,7 @@ import { PORTAL_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permi
 import { PORTAL_APPROVE } from '@nexus/factory-domain/auth/partners/permissions'
 import { PORTAL_PROJECTS_VIEW } from '@nexus/factory-domain/projects/permissions' // B-TH-069
 import { can } from '@nexus/factory-domain/core/permissions'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import {
   brandRoundStatus,
   brandTechPacks,
@@ -25,6 +25,7 @@ import { cellsOf, piecesOf, roundLabel, type SampleKind } from '@nexus/factory-d
 import type { SwatchKind } from '@nexus/factory-domain/sales/sample-decisions/rules' // B-PR-23: fabric and trim swatches too
 import { localeOf } from '../../../platform/approvals-out/store'
 import { portalReader } from '../portal-orders/access'
+import { roundKeeps, sampleRoundsAsks, sampleStylesAsks, styleKeeps } from './bar'
 import { nameIn, readBrandStyles, readMemberProjects, readRevisions, readRounds, readShipments, readStyles, readSwatches, readTechPackVersions, readWaitingRequests, type RoundRow, type ShipmentRow, type StyleRow } from './store'
 
 /**
@@ -42,6 +43,9 @@ import { nameIn, readBrandStyles, readMemberProjects, readRevisions, readRounds,
  * The partner's rows are read in its own scope (row-level security); the styles and tech pack versions in the tenant's
  * scope as the person, only for what the partner read names or for the party's own styles. No money and no office person
  * is read at all.
+ *
+ * N33: `f` keeps the rounds, `f2` the styles (./bar.ts), once every row is built from every round; `counts` stand under them,
+ * what waits does not.
  */
 
 const day = (value: Date | null): string | null => (value ? toUtcIso(value).slice(0, 10) : null)
@@ -71,9 +75,12 @@ interface WaitingRow {
 
 const techPackView = (pack: BrandTechPack) => ({ id: pack.id, revision: pack.revision, revisionStatus: pack.revisionStatus, version: pack.version, language: pack.language, printed: pack.printed, createdAt: pack.createdAt, state: pack.state })
 
-export async function samplesPage(app: FastifyInstance, request: FastifyRequest, now: Date) {
+export async function samplesPage(app: FastifyInstance, request: FastifyRequest, now: Date, query: { readonly f?: string | undefined; readonly f2?: string | undefined } = {}) {
   const reader = portalReader(app, request)
   const { session, actor } = reader
+  // N33: a term the lists do not know is refused before anything is read.
+  const roundAsks = sampleRoundsAsks(actor, query.f)
+  const styleAsks = sampleStylesAsks(actor, query.f2)
   const companyId = session.company.id
   const partyId = session.partyId
   const scope = { companyId, partyId }
@@ -204,13 +211,18 @@ export async function samplesPage(app: FastifyInstance, request: FastifyRequest,
       }
     })
 
+  // N33: the bars keep the rows built from every round (a style's stage, latest round and next date read them all).
+  const today = businessDate(now)
+  const shownRounds = roundRows.filter(roundKeeps(roundAsks, today))
+  const shownStyles = styleRows.filter(styleKeeps(styleAsks, today))
+
   return {
     asOf: toUtcIso(now),
     mayApprove,
     waiting: seesApprovals ? waitingRows : null,
-    styles: styleRows,
-    rounds: roundRows,
-    counts: { waiting: seesApprovals ? waitingRows.length : null, styles: styleRows.length, rounds: roundRows.length, open: roundRows.filter((row) => row.stage !== 'DECIDED' && row.stage !== 'CANCELLED').length },
+    styles: shownStyles,
+    rounds: shownRounds,
+    counts: { waiting: seesApprovals ? waitingRows.length : null, styles: shownStyles.length, rounds: shownRounds.length, open: shownRounds.filter((row) => row.stage !== 'DECIDED' && row.stage !== 'CANCELLED').length },
     // B-TH-069: open first, then by target date.
     projects: projects ? projects.map((row) => ({ id: row.id, number: row.number, name: row.name, status: row.status, targetDate: day(row.targetDate)! })) : null,
   }

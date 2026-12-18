@@ -5,16 +5,19 @@ import { BRAND_ROUND_STATUSES, STYLE_STAGES } from '@nexus/factory-domain/sales/
 import { SCAN_STATES } from '@nexus/factory-domain/product/techpack/scan'
 import { CATALOGUE, createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
-import type { RoundRead, WaitingRead } from './api'
+import type { WaitingRead } from './api'
 import { designScreen } from './fixtures'
-import { addressOf, addressQuery, answerProblem, answerRefusal, commentNeeded, decisionHeld, decisionTitle, decisionsOf, dueStateOf, neighbourOf, NS, requestHeld, roundsShown, samplesBandOf, trackingText } from './model'
+import { addressOf, addressQuery, answerProblem, answerRefusal, commentNeeded, decisionHeld, decisionTitle, decisionsOf, dueStateOf, neighbourOf, NS, requestHeld, samplesBandOf, trackingText } from './model'
+// N33: the two filter bars' address.
+import { PORTAL_SAMPLE_ROUNDS_FILTERS, PORTAL_SAMPLE_STYLES_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal'
+import { roundsTerm, termToAsk, withRoundsTerm, withStyleRounds, withStylesTerm, type SamplesAddress } from './model'
 // B-TH-253: the Projects block; B-TH-073: a style and a round discussed on their own pages.
 import { discussHref, projectBlockOf } from './model'
 
 /**
  * SCR-225 › the brand's Samples & tech packs (B-W2b-262), pure: the address, the waiting rows' due, the decision's rules
  * (the same as Home's pop-up and the Approve link: words with comments and with a rejection; held for a preview, the role,
- * offline, the request's own state), the tracking line, one style's rounds, the band — and every design case drawn in
+ * offline, the request's own state), the tracking line, the two filter bars' address (N33), the band — and every design case drawn in
  * Italian and English with no raw key, made-up data only.
  */
 
@@ -24,9 +27,51 @@ const t = createTranslator('en', CATALOGUE.en[NS] ?? {})
 describe('the address', () => {
   it('keeps only ids it can read and writes them back', () => {
     const params = new URLSearchParams(`decide=${id(1).toUpperCase()}&style=nope`)
-    expect(addressOf(params)).toEqual({ decide: id(1), style: null })
-    expect(addressQuery({ decide: id(1), style: id(2) })).toBe(`?style=${id(2)}&decide=${id(1)}`)
-    expect(addressQuery({ decide: null, style: null })).toBe('')
+    expect(addressOf(params)).toEqual({ decide: id(1), style: null, f: '', f2: '' })
+    expect(addressQuery({ decide: id(1), style: id(2), f: '', f2: '' })).toBe(`?style=${id(2)}&decide=${id(1)}`)
+    expect(addressQuery({ decide: null, style: null, f: '', f2: '' })).toBe('')
+  })
+})
+
+describe('N33 — the two bars’ address', () => {
+  const none: SamplesAddress = { decide: null, style: null, f: '', f2: '' }
+
+  it('reads the rounds’ term from f and the styles’ from f2, and writes them back', () => {
+    const address = addressOf(new URLSearchParams(`f=${encodeURIComponent('status:WAITING;due:late')}&f2=stage:FIT&decide=${id(1)}`))
+    expect(address).toEqual({ decide: id(1), style: null, f: 'status:WAITING;due:late', f2: 'stage:FIT' })
+    expect(addressOf(new URLSearchParams(addressQuery(address)))).toEqual(address)
+    expect(withStylesTerm(address, 'season:FW27')).toEqual({ ...address, f2: 'season:FW27' })
+  })
+
+  it('an older ?style= link shows in the rounds bar as its one style, and is cleared when the bar changes', () => {
+    const old: SamplesAddress = { ...none, style: id(2), f: 'status:WAITING' }
+    expect(roundsTerm(old)).toBe(`status:WAITING;product:${id(2)}`)
+    // The style taken out of the bar: no ?style= left beside the term.
+    expect(withRoundsTerm(old, 'status:WAITING')).toEqual({ ...none, f: 'status:WAITING' })
+    // Cleared: nothing at all.
+    expect(withRoundsTerm(old, '')).toEqual(none)
+    // Two styles picked: the term holds them, ?style= none; one again: it goes back to ?style=.
+    const two = withRoundsTerm(old, `status:WAITING;product:${id(2)},${id(3)}`)
+    expect(two).toEqual({ ...none, f: `status:WAITING;product:${id(2)},${id(3)}` })
+    expect(withRoundsTerm(two, `status:WAITING;product:${id(3)}`)).toEqual({ ...none, style: id(3), f: 'status:WAITING' })
+    // The styles' term and the decision stay as they are.
+    expect(withRoundsTerm({ ...old, f2: 'stage:FIT', decide: id(9) }, '')).toEqual({ ...none, f2: 'stage:FIT', decide: id(9) })
+  })
+
+  it('a style row opened asks its rounds only (the other fields stay); opened again, every style', () => {
+    const open = withStyleRounds({ ...none, f: 'kind:FIT' }, id(4))
+    expect(open).toEqual({ ...none, style: id(4), f: 'kind:FIT' })
+    expect(withStyleRounds(open, id(4))).toEqual({ ...none, f: 'kind:FIT' })
+    // Another style's row while two are picked: that one only.
+    expect(withStyleRounds({ ...none, f: `product:${id(4)},${id(5)}` }, id(5))).toEqual({ ...none, style: id(5) })
+  })
+
+  it('asks the server only a term its list knows (an old link’s unknown filter: its grid says so, the page still reads)', () => {
+    expect(termToAsk(PORTAL_SAMPLE_ROUNDS_FILTERS, '')).toBeUndefined()
+    expect(termToAsk(PORTAL_SAMPLE_ROUNDS_FILTERS, `status:WAITING;product:${id(2)}`)).toBe(`status:WAITING;product:${id(2)}`)
+    expect(termToAsk(PORTAL_SAMPLE_ROUNDS_FILTERS, 'decision:APPROVED')).toBeUndefined()
+    expect(termToAsk(PORTAL_SAMPLE_STYLES_FILTERS, 'season:FW27;needsYou:yes')).toBe('season:FW27;needsYou:yes')
+    expect(termToAsk(PORTAL_SAMPLE_STYLES_FILTERS, 'status:WAITING')).toBeUndefined()
   })
 })
 
@@ -80,13 +125,10 @@ describe('what waits and the decision', () => {
 })
 
 describe('the rows and the band', () => {
-  it('writes the tracking line and shows one style’s rounds', () => {
+  it('writes the tracking line', () => {
     expect(trackingText({ carrierName: 'Corriere Esempio', trackingNumber: 'CE001', trackingUrl: null, sentAt: null, receivedAt: null })).toBe('Corriere Esempio · CE001')
     expect(trackingText({ carrierName: ' ', trackingNumber: null, trackingUrl: null, sentAt: null, receivedAt: null })).toBeNull()
     expect(trackingText(null)).toBeNull()
-    const rounds = [{ id: '1', style: { id: 'a' } }, { id: '2', style: { id: 'b' } }] as unknown as RoundRead[]
-    expect(roundsShown(rounds, 'b').map((round) => round.id)).toEqual(['2'])
-    expect(roundsShown(rounds, null)).toHaveLength(2)
   })
 
   it('offers "Decide N waiting samples" only when some wait', () => {

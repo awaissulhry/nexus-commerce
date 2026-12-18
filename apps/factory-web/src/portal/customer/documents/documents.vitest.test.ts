@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { KIND_RULES } from '@nexus/factory-domain/sales/portal-documents/library'
 import { RECEIVED_STATES as DOMAIN_RECEIVED } from '@nexus/factory-domain/sales/portal-documents/conformity'
+import { TO_PAY_KINDS } from '@nexus/factory-domain/views/filters/lists/portal'
 import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { isLibraryChip, LIBRARY_CHIPS, PAY_METHODS, type ConformityStyle, type OpenItemsRead } from './api'
@@ -68,11 +69,31 @@ const doc = (n: number, over: Partial<CustomerDocument> = {}): CustomerDocument 
 
 describe('the address', () => {
   it('reads the chip, search, grouping, versions and an invoice; anything else is the default', () => {
-    expect(addressOf(params('group=FINANCE&q=FT-1&by=order&versions=all&invoice=' + UUID(1)), isLibraryChip)).toEqual({ group: 'FINANCE', q: 'FT-1', by: 'order', versions: 'all', invoice: UUID(1), messages: false })
+    expect(addressOf(params('group=FINANCE&q=FT-1&by=order&versions=all&invoice=' + UUID(1)), isLibraryChip)).toEqual({ group: 'FINANCE', q: 'FT-1', by: 'order', versions: 'all', invoice: UUID(1), messages: false, f: '', f2: '' })
     expect(addressOf(params('group=NOPE&by=x&invoice=1;drop'), isLibraryChip)).toMatchObject({ group: 'ALL', by: 'newest', versions: 'current', invoice: null })
     expect(addressOf(params(`invoice=${UUID(2)}&tab=messages`), isLibraryChip)).toMatchObject({ invoice: UUID(2), messages: true })
     expect(addressQuery({ group: 'ALL', q: ' ', by: 'newest', versions: 'current' })).toBe('')
     expect(addressQuery({ group: 'CONFORMITY', q: 'jkt', by: 'style', versions: 'all' })).toBe('?group=CONFORMITY&q=jkt&by=style&versions=all')
+  })
+
+  it('N33: the library bar is `f`, To pay’s is `f2`; a chip, a search or the other bar keeps them', () => {
+    const address = addressOf(params('group=FINANCE&f=kind%3AINVOICE&f2=due%3Alate'), isLibraryChip)
+    expect(address).toMatchObject({ f: 'kind:INVOICE', f2: 'due:late' })
+    expect(addressQuery({ ...address, group: 'ALL' })).toBe('?f=kind%3AINVOICE&f2=due%3Alate')
+    expect(addressQuery({ ...address, f: '' })).toBe('?group=FINANCE&f2=due%3Alate')
+    expect(addressOf(params(''), isLibraryChip)).toMatchObject({ f: '', f2: '' })
+  })
+
+  it('N33: each section gives the frame its bar, and its own empty words give way to "No rows with these filters"', () => {
+    for (const [file, spec] of [['view/Library.tsx', 'PORTAL_DOCUMENTS_FILTERS'], ['view/ToPay.tsx', 'PORTAL_TO_PAY_FILTERS']] as const) {
+      const source = readFileSync(new URL(file, import.meta.url), 'utf8')
+      expect(source, file).toContain(`listFilter(${spec}, {`)
+      expect(source, file).toContain('filter={filter}')
+      expect(source, file).toContain("rows.length === 0 && !(filter && filter.term !== '')")
+    }
+    const page = readFileSync(new URL('DocumentsPage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain('f: address.f, offset: items.length')
+    expect(page).toContain('fetchOpenItems(api, undefined, address.f2)')
   })
 
   it('a chip filters the library; All shows To pay and conformity, Invoices To pay, Conformity the conformity — each only to whom may', () => {
@@ -263,6 +284,14 @@ describe('words', () => {
         ...START_REFUSALS.map((code) => `refusal.${code}`),
         ...UNAVAILABLE_REASONS.map((reason) => `unavailable.${reason}`),
         ...PAY_METHODS.map((method) => `method.${method}`),
+        // N33: the bars' own words (To pay's kinds are docType.* and pay.deposit).
+        'bar.new',
+        'bar.expires',
+        'bar.otherInvoice',
+        ...TO_PAY_KINDS.filter((kind) => kind !== 'DEPOSIT' && kind !== 'OTHER').map((kind) => `docType.${kind}`),
+        'pay.deposit',
+        'pay.col.due',
+        'pay.col.sdi',
       ]
       expect(keys.filter((key) => !words[key])).toEqual([])
     }
@@ -277,7 +306,7 @@ describe('words', () => {
   })
 })
 
-const KEY = /\b(band|keys|state|held|unavailable|noAccess|chips|group|kind|language|groupBy|library|col|row|for|bulk|docType|sdi|due|pay|method|fake|failure|refusal|invoice|conformity|received|certificate|preview)\.[a-zA-Z_-]+/
+const KEY = /\b(bar|band|keys|state|held|unavailable|noAccess|chips|group|kind|language|groupBy|library|col|row|for|bulk|docType|sdi|due|pay|method|fake|failure|refusal|invoice|conformity|received|certificate|preview)\.[a-zA-Z_-]+/
 
 describe('SCR-186 design cases', () => {
   it('every case draws in Italian and English with no raw key and made-up data only', () => {

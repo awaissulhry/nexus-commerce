@@ -148,7 +148,6 @@
     "label": "Sample rounds",
     "count_one": "{count} round",
     "count_other": "{count} rounds",
-    "countOf": "{count} of {total} rounds · {code}",
     "col": {
       "round": "Round",
       "style": "Style",
@@ -166,11 +165,11 @@
     "bulk_other": "Decide {count} waiting rounds",
     "bulkNone": "None of the selected rounds waits for your decision.",
     "failed": "We could not read your sample rounds.",
-    "noneOf": "No rounds of {code} yet.",
-    "showAll": "Show every round",
     "empty": "No sample rounds yet.",
-    "emptyBody": "When we make a sample for you, it shows here with its shipment.",
-    "only": "Rounds of {code}"
+    "emptyBody": "When we make a sample for you, it shows here with its shipment."
+  },
+  "bar": {
+    "needsYou": "Needs your decision"
   },
   "decide": {
     "loading": "Reading the sample…",

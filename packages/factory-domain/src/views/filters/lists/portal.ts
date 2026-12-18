@@ -6,7 +6,10 @@ import { ORDER_WAITS_FOR } from '../../../sales/orders/waits'
 import { SHEET_ROW_KINDS } from '../../../sales/portal-orders/sheet-rows'
 import { CUSTOMER_ORDER_STATUSES } from '../../../sales/portal-orders/status'
 import { PORTAL_REQUEST_STATES } from '../../../sales/portal-requests/state'
-import { DEADLINE, listFilters, PAST } from '../spec'
+import { SHOWN_INVOICE_STATUSES } from '../../../sales/portal-documents/library'
+import { BRAND_ROUND_STATUSES, STYLE_STAGES } from '../../../sales/portal-samples/rules'
+import { SAMPLE_KINDS } from '../../../sales/samples/rules'
+import { DEADLINE, DEADLINE_ALWAYS, listFilters, PAST } from '../spec'
 
 /**
  * N33 — the filter bars of the customer's portal. Every field is one the customer reads on the row already: never an office person,
@@ -70,5 +73,70 @@ export const PORTAL_ORDERS_FILTERS = listFilters({
     { key: 'wanted', kind: 'day', words: ['today', 'this-week', 'next-week', 'next-30-days', 'none'] },
     { key: 'ordered', kind: 'day', words: PAST },
     { key: 'product', kind: 'choice' },
+  ],
+})
+
+/**
+ * Documents › the library. `kind`: the kinds of the documents this person sees (read from the rows: a person without prices is
+ * never offered an invoice or a price list). `order`: the customer's own orders (its number and PO, never the office's), `new`: not
+ * opened since the last visit, `expires`: a declaration's "valid until" (late: no longer valid). The chips stay beside the bar.
+ */
+export const PORTAL_DOCUMENTS_FILTERS = listFilters({
+  list: 'portal.documents',
+  fields: [
+    { key: 'kind', kind: 'choice', codes: true },
+    { key: 'order', kind: 'choice' },
+    { key: 'product', kind: 'choice' },
+    { key: 'issued', kind: 'day', words: PAST },
+    { key: 'language', kind: 'choice', codes: true },
+    { key: 'new', kind: 'choice', values: ['yes'] },
+    { key: 'expires', kind: 'day', words: ['late', 'next-30-days', 'none'] },
+  ],
+})
+
+/** What a row of To pay is: an invoice by its fiscal type (OTHER: a type without words of its own), or a deposit asked. */
+export const TO_PAY_KINDS = ['TD01', 'TD02', 'TD04', 'TD24', 'OTHER', 'DEPOSIT'] as const
+
+/**
+ * Documents › To pay (the page's second grid): what is still open. Every row is open, so its due day always has a date and "late"
+ * is a row past it. `sdi`: the e-invoice's state (a deposit has none). No amount: the amounts are the price grain's.
+ */
+export const PORTAL_TO_PAY_FILTERS = listFilters({
+  list: 'portal.documents.2',
+  fields: [
+    { key: 'kind', kind: 'choice', values: TO_PAY_KINDS },
+    { key: 'due', kind: 'day', words: DEADLINE_ALWAYS },
+    { key: 'issued', kind: 'day', words: PAST },
+    { key: 'sdi', kind: 'choice', values: SHOWN_INVOICE_STATUSES },
+  ],
+})
+
+/**
+ * Samples › the styles of the brand. `stage`: how far the style is (the brand's words), `season` its season's code, `next` the next
+ * date a round of it waits for, `needsYou` a round waiting for the brand's decision.
+ */
+export const PORTAL_SAMPLE_STYLES_FILTERS = listFilters({
+  list: 'portal.samples',
+  fields: [
+    { key: 'stage', kind: 'choice', values: STYLE_STAGES },
+    { key: 'season', kind: 'choice', codes: true },
+    { key: 'next', kind: 'day', words: DEADLINE },
+    { key: 'needsYou', kind: 'choice', values: ['yes'] },
+  ],
+})
+
+/**
+ * Samples › the rounds (the page's second grid). `status`: the brand's words of a round (its decision said in it), `product` its
+ * style, `due` when a decision is due (late: still open past it), `sent` and `received` its days. Never the office's round number.
+ */
+export const PORTAL_SAMPLE_ROUNDS_FILTERS = listFilters({
+  list: 'portal.samples.2',
+  fields: [
+    { key: 'status', kind: 'choice', values: BRAND_ROUND_STATUSES },
+    { key: 'kind', kind: 'choice', values: SAMPLE_KINDS },
+    { key: 'product', kind: 'choice' },
+    { key: 'due', kind: 'day', words: DEADLINE },
+    { key: 'sent', kind: 'day', words: PAST },
+    { key: 'received', kind: 'day', words: PAST },
   ],
 })

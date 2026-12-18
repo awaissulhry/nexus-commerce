@@ -8,6 +8,7 @@ import { ActionList, type ActionGroup } from '@nexus/ui/patterns/ActionList/inde
 import { Button, Pill, Skeleton } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
+import type { ListFilter } from '../../../../list-frame/filters/model' // N33
 import type { RoundRead, StyleRead, WaitingRead } from '../api'
 import { decisionWhat, dueStateOf, roundTone, techPackTone, trackingText } from '../model'
 // B-TH-253: the Projects block and "Discuss" on a style and a round (B-TH-073).
@@ -27,7 +28,8 @@ import '../../projects/projects.css' // B-TH-253: the Projects block's rows
  * Sample rounds (every round with its status and shipment, tracking in a new tab; a row opens its decision when it waits,
  * else the round's page with its messages; select waiting rounds to decide them one after the other). No money on any
  * section. No connection or an office preview: what sends is held with the reason. Fills the main area (no page
- * max-width). Draws one view model and fetches nothing.
+ * max-width). Draws one view model and fetches nothing. N33: a filter bar over each grid (the styles', the rounds'; a style
+ * row opened is the rounds bar's one style); with a filter on and no row, the frame says so with Clear.
  */
 
 type Held = { key: string; params?: Readonly<Record<string, string | number>> } | null
@@ -41,11 +43,13 @@ export interface SamplesViewModel {
   prefix: string
   /** Null: the person's role does not read approvals (one line says so, naming the admins). */
   waiting: readonly WaitingRead[] | null
+  /** The styles the styles bar keeps (the server's). */
   styles: readonly StyleRead[]
-  /** The rounds shown (one style's when `styleFilter`). */
+  /** The rounds the rounds bar keeps (the server's; a style row opened is its one style). */
   rounds: readonly RoundRead[]
-  roundsTotal: number
-  styleFilter: { id: string; code: string } | null
+  /** N33: the bars over the two grids (drawn under the portal's filter host); absent: no bar (the design cases). */
+  stylesFilter?: ListFilter | null
+  roundsFilter?: ListFilter | null
   selectedStyles: readonly string[]
   selectedRounds: readonly string[]
   /** Why a tech pack may not be opened now (an office preview, no connection). */
@@ -68,7 +72,6 @@ export interface SamplesViewActions {
   onRetry?: () => void
   onDecide?: (requestId: string, queue?: readonly string[]) => void
   onStyle?: (style: StyleRead) => void
-  onAllRounds?: () => void
   onTechPack?: (style: StyleRead) => void
   onSelectStyles?: (ids: string[]) => void
   onSelectRounds?: (ids: string[]) => void
@@ -276,7 +279,8 @@ function StylesSection({ model, actions }: { model: SamplesViewModel; actions?: 
       <Download size={13} aria-hidden /> <SelectionLabel>{t('styles.bulk', { count: withPack.length })}</SelectionLabel>
     </Button>
   )
-  const state: ReactNode = model.state === 'error' ? <EmptyState title={t('styles.failed')} description={t('state.failedBody')} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('state.retry')}</Button>} /> : model.state === 'ready' && model.styles.length === 0 ? <EmptyState icon={<Shirt size={24} aria-hidden />} title={t('styles.empty')} description={t('styles.emptyBody')} /> : undefined
+  // N33: with a filter on, no row is the frame's to say ("No rows with these filters", Clear).
+  const state: ReactNode = model.state === 'error' ? <EmptyState title={t('styles.failed')} description={t('state.failedBody')} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('state.retry')}</Button>} /> : model.state === 'ready' && model.styles.length === 0 && !model.stylesFilter?.term ? <EmptyState icon={<Shirt size={24} aria-hidden />} title={t('styles.empty')} description={t('styles.emptyBody')} /> : undefined
   return (
     <section className="fw-psmp-section" aria-labelledby="fw-psmp-styles">
       <SectionHead id="fw-psmp-styles" title={t('styles.title')} hint={t('styles.hint')} icon={<Shirt size={18} />} />
@@ -288,6 +292,7 @@ function StylesSection({ model, actions }: { model: SamplesViewModel; actions?: 
         rowId={(row) => row.id}
         columns={columns}
         count={model.state === 'ready' ? t('styles.count', { count: model.styles.length }) : ''}
+        filter={model.stylesFilter ?? null}
         selection={{ selected: [...selected], onChange: (ids) => actions?.onSelectStyles?.(ids), actions: bulk }}
         isRowSelectable={(row) => (row.techPack ? null : t('styles.noPackToSelect'))}
         keys={[{ keys: ['↵'], does: t('keys.styleRounds') }]}
@@ -374,16 +379,12 @@ function RoundsSection({ model, actions }: { model: SamplesViewModel; actions?: 
       <ClipboardCheck size={13} aria-hidden /> <SelectionLabel>{t('rounds.bulk', { count: waitingIds.length })}</SelectionLabel>
     </Button>
   )
-  const filtered = model.styleFilter
+  // N33: with a filter on (a style row opened among them), no row is the frame's to say ("No rows with these filters", Clear).
   const state: ReactNode =
     model.state === 'error' ? (
       <EmptyState title={t('rounds.failed')} description={t('state.failedBody')} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('state.retry')}</Button>} />
-    ) : model.state === 'ready' && model.rounds.length === 0 ? (
-      filtered ? (
-        <EmptyState title={t('rounds.noneOf', { code: filtered.code })} action={<Button size="sm" onClick={() => actions?.onAllRounds?.()}>{t('rounds.showAll')}</Button>} />
-      ) : (
-        <EmptyState icon={<Truck size={24} aria-hidden />} title={t('rounds.empty')} description={t('rounds.emptyBody')} />
-      )
+    ) : model.state === 'ready' && model.rounds.length === 0 && !model.roundsFilter?.term ? (
+      <EmptyState icon={<Truck size={24} aria-hidden />} title={t('rounds.empty')} description={t('rounds.emptyBody')} />
     ) : undefined
   return (
     <section className="fw-psmp-section" aria-labelledby="fw-psmp-rounds">
@@ -395,17 +396,8 @@ function RoundsSection({ model, actions }: { model: SamplesViewModel; actions?: 
         rows={model.state === 'loading' ? null : model.state === 'error' ? [] : model.rounds}
         rowId={(row) => row.id}
         columns={columns}
-        count={model.state === 'ready' ? (filtered ? t('rounds.countOf', { count: model.rounds.length, total: model.roundsTotal, code: filtered.code }) : t('rounds.count', { count: model.rounds.length })) : ''}
-        tools={
-          filtered ? (
-            <span className="fw-psmp-filter">
-              <Pill tone="info">{t('rounds.only', { code: filtered.code })}</Pill>
-              <Button size="sm" variant="quiet" onClick={() => actions?.onAllRounds?.()}>
-                {t('rounds.showAll')}
-              </Button>
-            </span>
-          ) : undefined
-        }
+        count={model.state === 'ready' ? t('rounds.count', { count: model.rounds.length }) : ''}
+        filter={model.roundsFilter ?? null}
         selection={{ selected: [...selected], onChange: (ids) => actions?.onSelectRounds?.(ids), actions: bulk }}
         keys={[{ keys: ['↵'], does: t('keys.openRound') }]}
         onHelp={actions?.onHelp}

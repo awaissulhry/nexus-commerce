@@ -317,6 +317,30 @@ describe('the customer portal’s Finance: what is open, the statement, a deposi
     expect((await buyer.get('/portal/home')).body.counts.find((row: Json) => row.key === 'invoices.to_pay')?.value).toBe(null)
   })
 
+  // N33 (owner round 2026-12-17, session 7): To pay's filter bar.
+  it('the To pay bar keeps open items: the counts and the totals stand under it; without a term the answer is whole', async () => {
+    const whole = (await finance.get('/portal/payments/open-items')).body
+    const at = async (term: string): Promise<Json> => {
+      const read = await finance.get(`/portal/payments/open-items?f=${encodeURIComponent(term)}`)
+      expect(read.status, JSON.stringify(read.body)).toBe(200)
+      return read.body
+    }
+    const deposits = await at('kind:DEPOSIT')
+    expect(deposits.invoices).toEqual([])
+    expect(deposits.deposits.map((row: Json) => row.depositRequestId)).toEqual(whole.deposits.map((row: Json) => row.depositRequestId))
+    expect(deposits.counts).toMatchObject({ invoices: 0, deposits: whole.deposits.length })
+    const invoices = await at('kind:TD01,TD02,TD04,TD24,OTHER')
+    expect(invoices.deposits).toEqual([])
+    expect(invoices.invoices.length).toBe(whole.invoices.length)
+    const late = await at('due:late')
+    expect([...late.invoices, ...late.deposits].every((row: Json) => row.daysLate > 0)).toBe(true)
+    expect(late.counts.overdue).toBe(late.invoices.length + late.deposits.length)
+    // The totals are what the kept items hold: deposits and invoices apart add up to the whole.
+    const open = (body: Json): number => body.byCurrency.reduce((sum: number, row: Json) => sum + row.open, 0)
+    expect(open(deposits) + open(invoices)).toBe(open(whole))
+    expect((await finance.get(`/portal/payments/open-items?f=${encodeURIComponent('amount:1..')}`)).status).toBe(400)
+  })
+
   it('pays the deposit by SEPA: processing (WAITING), then settled: ONE SEPA_DEBIT payment, the request PAID, the receipt to the person', async () => {
     const started = await finance.post('/portal/payments/intents', { depositRequestId: request, method: 'SEPA_DEBIT' })
     expect(started.status, JSON.stringify(started.body)).toBe(201)

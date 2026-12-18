@@ -376,13 +376,16 @@ function nameOfCode(type: 'region' | 'language', code: string, lang: 'it' | 'en'
   }
 }
 
+/** A country or language code as a choice: its name in English and in Italian. */
+export const codeChoice = (type: 'region' | 'language', code: string): FilterChoice => ({ value: code, label: nameOfCode(type, code, 'en'), names: { en: nameOfCode(type, code, 'en'), it: nameOfCode(type, code, 'it') } })
+
 /** The countries or languages the list's rows have, by their names in the reader's language (a short list: typing searches the names). */
 export const namedCodes =
   (type: 'region' | 'language', codesOf: (caller: ChoicesCaller) => Promise<readonly string[]>): ChoicesRead =>
   async (caller, ask) => {
     const needle = ask.q?.toLowerCase()
     const choices = (await codesOf(caller))
-      .map((code): FilterChoice => ({ value: code, label: nameOfCode(type, code, 'en'), names: { en: nameOfCode(type, code, 'en'), it: nameOfCode(type, code, 'it') } }))
+      .map((code) => codeChoice(type, code))
       .filter((choice) => !needle || ask.picked.includes(choice.value) || [choice.value, ...Object.values(choice.names ?? {})].some((text) => text.toLowerCase().includes(needle)))
       .sort((a, b) => a.label.localeCompare(b.label))
     return { choices, more: false }
