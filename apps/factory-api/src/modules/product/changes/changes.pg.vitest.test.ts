@@ -604,3 +604,30 @@ describe('N33: the filter bar of Changes & versions', () => {
     expect(released.rows.every((row: Json) => row.style.id === jacket2)).toBe(true)
   })
 })
+
+// ── PR-1c (next round 2026-12-18, the thread wall; P2 hard review claim 1 a) ─────────────────────────────────────────────────
+describe("PR-1c: a change order's thread is read through its style's brand", () => {
+  it("brand P1's change order: Sales of another brand reads none of its messages, files or timeline; P1's Sales and the owner read them", async () => {
+    const reads = ['product.changes.view', 'threads.read', 'files.read'] as Permission[]
+    SESSIONS.wallOwner = office(PEOPLE.manager, [...reads, 'threads.post'] as Permission[])
+    SESSIONS.wallSalesA = { audience: 'office', tenantId: T, actorId: newId(), grants: [{ permissions: reads, companies: 'all', sites: 'all', parties: [P1] }] }
+    SESSIONS.wallSalesB = { audience: 'office', tenantId: T, actorId: newId(), grants: [{ permissions: reads, companies: 'all', sites: 'all', parties: [newId()] }] }
+    // A fresh draft on SEED-JKT-02 (P1's label): no work order line, so its one record is the style.
+    const eco = (await ok('manager', 'POST', '/product/change-orders', { styleId: jacket2, companyId: companyA, title: 'Thread wall (made-up)', reason: 'Made-up.' }, 201)).changeOrder
+    await ok('wallOwner', 'POST', `/threads/ChangeOrder/${eco.id}/notes`, { body: 'MADE-UP-PR1C-NOTE: the brand asks a longer back panel.' }, 201)
+    for (const url of [`/threads/ChangeOrder/${eco.id}`, `/threads/ChangeOrder/${eco.id}/timeline?kinds=message`]) {
+      const refused = await call('wallSalesB', 'GET', url)
+      expect(refused.statusCode, url).toBe(404)
+      expect(refused.body).not.toContain('MADE-UP-PR1C-NOTE')
+      for (const session of ['wallSalesA', 'wallOwner']) {
+        const read = await call(session, 'GET', url)
+        expect(read.statusCode, `${session} ${url}: ${read.body}`).toBe(200)
+        expect(read.body, `${session} ${url}`).toContain('MADE-UP-PR1C-NOTE')
+      }
+    }
+    expect((await ok('wallSalesB', 'GET', `/files?recordType=ChangeOrder&recordId=${eco.id}`)).files).toEqual([])
+    // The change order's own page refuses the other brand as a wrong id (B-PR-10 orderWall): its thread now agrees with it.
+    expect((await call('wallSalesB', 'GET', `/product/change-orders/${eco.id}`)).statusCode).toBe(404)
+  })
+})
+// ── end PR-1c ──

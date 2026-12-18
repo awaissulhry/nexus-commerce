@@ -115,3 +115,34 @@ describe('N33: the filter bar of the sample rounds keeps the wall', () => {
     expect((await list('betaOnly', `customer:${alpha}`)).rows).toEqual([])
   })
 })
+
+// ── PR-1c (next round 2026-12-18, the thread wall; P2 hard review claim 1 a) ─────────────────────────────────────────────────
+describe("PR-1c: an internal round on brand A's private style keeps its thread to brand A and the factory", () => {
+  it('a person of brand B reads none of its messages or timeline; a person of brand A and the factory read them', async () => {
+    const reads: Permission[] = ['sales.samples.view', 'threads.read', 'files.read']
+    SESSIONS.wallWriter = { audience: 'office', tenantId: T, actorId: manager, grants: [{ permissions: [...reads, 'threads.post'], companies: 'all', sites: 'all', parties: 'all' }] }
+    SESSIONS.wallAlpha = { audience: 'office', tenantId: T, actorId: newId(), grants: [{ permissions: reads, companies: 'all', sites: 'all', parties: [alpha] }] }
+    SESSIONS.wallBeta = { audience: 'office', tenantId: T, actorId: newId(), grants: [{ permissions: reads, companies: 'all', sites: 'all', parties: [beta] }] }
+    const internal = await post('/sales/samples/rounds', { styleId: jacket, companyId: companyA, kind: 'FIT', cells: [{ size: '52', quantity: 1 }] })
+    expect(internal.statusCode, internal.body).toBe(201)
+    const roundId = internal.json().round.id as string
+    const note = await app.inject({ method: 'POST', url: `/threads/SampleRound/${roundId}/notes`, headers: { 'x-test-session': 'wallWriter', 'idempotency-key': `pr1c-${newId()}` }, payload: { body: 'MADE-UP-PR1C-ROUND: the leather of the private label.' } })
+    expect(note.statusCode, note.body).toBe(201)
+    const read = (person: string, url: string) => app.inject({ method: 'GET', url, headers: { 'x-test-session': person } })
+    for (const url of [`/threads/SampleRound/${roundId}`, `/threads/SampleRound/${roundId}/timeline?kinds=message`]) {
+      const refused = await read('wallBeta', url)
+      expect(refused.statusCode, url).toBe(404)
+      expect(findMarkers(refused.body, fixtureMarkers(BRAND_ALPHA))).toEqual([])
+      expect(refused.body).not.toContain('MADE-UP-PR1C-ROUND')
+      for (const person of ['wallAlpha', 'wallWriter']) {
+        const answer = await read(person, url)
+        expect(answer.statusCode, `${person} ${url}: ${answer.body}`).toBe(200)
+        expect(answer.body).toContain('MADE-UP-PR1C-ROUND')
+      }
+    }
+    const files = await read('wallBeta', `/files?recordType=SampleRound&recordId=${roundId}`)
+    expect(files.statusCode, files.body).toBe(200)
+    expect(files.json().files).toEqual([])
+  })
+})
+// ── end PR-1c ──

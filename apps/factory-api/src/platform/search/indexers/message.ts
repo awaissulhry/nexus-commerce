@@ -3,7 +3,7 @@ import { holdsAmount, withoutAmounts } from '@nexus/factory-domain/search/text'
 import type { CommandTx } from '../../../core/command'
 import { recordLabelOf } from '../../threads/labels'
 import { PAPER_THREAD_GATES, THREAD_GATES } from '../../threads/records'
-import { mayShare, wallPartiesOf } from '../../threads/records' // B-PR-08a part 2
+import { mayShare, throughPartiesOf, wallPartiesOf } from '../../threads/records' // B-PR-08a part 2; PR-1c
 import { EVERY_PARTY_MARKER } from '../../../modules/quality/wall' // B-PR-08a part 2
 import { CASCADE_MAX, defineIndexer, idWhere, type SearchDocument } from '../indexer'
 
@@ -38,12 +38,15 @@ async function documentsOf(tx: CommandTx, rows: readonly MessageRow[]): Promise<
   // ---- B-PR-08a part 2: a work order's, hold's or NCR's thread is party-less (never shared); its messages are found through the
   // record's customer (its wall party: one → it; several or none named → every customer only), as its thread is read.
   const walls = await wallPartiesOf(tx, rows.filter((row) => !mayShare(row.thread.recordType)).map((row) => ({ type: row.thread.recordType, id: row.thread.recordId })))
+  // PR-1c: any other thread's messages are found through the customer it is read through (records.ts throughPartiesOf: a change order's
+  // style's brand, a price list or a certificate no brand holds: every customer only), else through its own party, as before.
+  const through = await throughPartiesOf(tx, rows.map((row) => row.thread))
   const placeOf = (thread: MessageRow['thread']): { partyId: string | null; everyParty: boolean } => {
-    if (mayShare(thread.recordType)) return { partyId: thread.partyId, everyParty: false }
-    const wall = walls.get(`${thread.recordType}:${thread.recordId}`) ?? EVERY_PARTY_MARKER
+    const wall = mayShare(thread.recordType) ? through.get(`${thread.recordType}:${thread.recordId}`) : (walls.get(`${thread.recordType}:${thread.recordId}`) ?? EVERY_PARTY_MARKER)
+    if (wall === undefined) return { partyId: thread.partyId, everyParty: false }
     return wall === EVERY_PARTY_MARKER ? { partyId: null, everyParty: true } : { partyId: wall, everyParty: false }
   }
-  // ---- end B-PR-08a
+  // ---- end B-PR-08a, PR-1c
   const documents: SearchDocument[] = []
   for (const row of rows) {
     const key = `${row.thread.recordType}:${row.thread.recordId}`

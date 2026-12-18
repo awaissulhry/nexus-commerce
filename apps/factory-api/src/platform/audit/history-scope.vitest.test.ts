@@ -8,7 +8,7 @@ import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { RECORD_PARENTS } from '../files/record-parents'
 import { EVERY_PARTY_RECORDS, PARENT_RECORDS, partyColumnOf, PRODUCTION_CHILD_RECORDS, WORK_ORDER_RECORDS } from '../files/record-scope'
 import { THREAD_RECORDS } from '../threads/records'
-import { EVERY_CUSTOMER_RECORDS, EVERY_CUSTOMER_WITHOUT_PARTY, HISTORY_THROUGH, NO_CUSTOMER_RECORDS } from './history-scope'
+import { EVERY_CUSTOMER_RECORDS, EVERY_CUSTOMER_WITHOUT_PARTY, HISTORY_THROUGH, HISTORY_THROUGH_EACH, NO_CUSTOMER_RECORDS } from './history-scope'
 import { PRICE_HELD_PARENTS, readsWholeHistory } from './read'
 
 /**
@@ -41,7 +41,7 @@ const FINDS_ITS_CUSTOMER = [
   'OrderPortalPerson', 'OrderStructureRule', 'OutboxEvent', 'PackagingDefault', 'Parcel', 'PartnerNoticeAck', 'PartnerTask', 'Party', 'PartyAddress',
   'PartyCompanyTerms', 'PartyContact', 'PartyHold', 'PartyLineColumn', 'PartyOfficePerson', 'PartyTaxIdentity', 'PasswordReset', 'PatternPiece',
   'Payment', 'PaymentAllocation', 'PaymentIntent', 'PaymentReminder', 'PaymentWriteOff', 'PieceRateTable', 'PieceRateVersion', 'PlannedWorkOrder',
-  'PlanningException', 'PlyRun', 'PortalOrderRequest', 'PortalOrderRequestLine', 'PortalSettings', 'PortalSignInCode', 'PpeRegisterEntry', 'Prepack',
+  'PlanningException', 'PlyRun', 'PortalOrderRequest', 'PortalOrderRequestLine', 'PortalSettings', 'PortalSignInCode', 'Prepack',
   'PrintJob', 'ProductRiskAssessment', 'ProductRiskRow', 'ProductSafetyReport', 'ProductionControlTest', 'ProductionScrap', 'Project',
   'ProtectorPlacement', 'PurchaseOrder', 'PurchaseOrderLine', 'PurchasePriceVariance', 'PurchaseRequest', 'QualityHold', 'QualityRelease',
   'QualityReleaseReversal', 'Quote', 'QuoteLine', 'QuoteVersion', 'RateAcknowledgement', 'RatePublication', 'RecallAction', 'RecallProgress',
@@ -93,8 +93,8 @@ const EVERY_CUSTOMER = [
   'AccountingExport', 'BankLine', 'BankStatement', 'CertificateCoverage', 'CutIssue', 'CutOrder', 'DataRequest', 'DispatchManifest', 'ExportJob',
   'FloorRefusedAction', 'FloorRoom', 'FloorSuggestion', 'FloorSyncEvent', 'HandoverNote', 'ImportJob', 'InboundEmail', 'InboundWebhook',
   'IntegrationErrorItem', 'InvoiceRun', 'LabourDispute', 'MaterialComplianceProfile', 'OrderStructure', 'PaymentProposal', 'PickupRequest',
-  'PlanVersion', 'PlanningRun', 'PriceList', 'QualityHoldGroup', 'ReplyBatch', 'ReportRun', 'ReportSubscription', 'RibaBatch', 'RoleAssignment',
-  'SavedView', 'SdiInboxItem', 'StandardChange', 'StockAdjustment', 'Suppression', 'TeamRoom', 'TransferOrder', 'WhatIfScenario',
+  'PlanVersion', 'PlanningRun', /* PR-1c: the PPE register (its page: every customer only) */ 'PpeRegisterEntry', 'PriceList', 'QualityHoldGroup', 'ReplyBatch',
+  'ReportRun', 'ReportSubscription', 'RibaBatch', 'RoleAssignment', 'SavedView', 'SdiInboxItem', 'StandardChange', 'StockAdjustment', 'Suppression', 'TeamRoom', 'TransferOrder', 'WhatIfScenario',
 ]
 
 /** The record types the API writes, read from its source (tests and test harnesses aside). */
@@ -139,6 +139,7 @@ describe('every audited record type finds its customer, names none by design, or
     has(PRODUCTION_CHILD_RECORDS, type) ||
     has(RECORD_PARENTS, type) ||
     has(HISTORY_THROUGH, type) ||
+    has(HISTORY_THROUGH_EACH, type) || // PR-1c
     WORK_ORDER_RECORDS.includes(type) ||
     PRICE_HELD_PARENTS.has(type) ||
     (schema.get(type)?.has(partyColumnOf(type)) ?? false)
@@ -167,7 +168,9 @@ describe('every audited record type finds its customer, names none by design, or
 
   it('each child and history map reads a real model', () => {
     const pseudo = new Set(['ProductionScrap']) // its record id is a stock move's
-    expect([...Object.keys(RECORD_PARENTS), ...Object.keys(HISTORY_THROUGH)].filter((type) => !schema.has(type) && !pseudo.has(type))).toEqual([])
+    expect([...Object.keys(RECORD_PARENTS), ...Object.keys(HISTORY_THROUGH), ...Object.keys(HISTORY_THROUGH_EACH)].filter((type) => !schema.has(type) && !pseudo.has(type))).toEqual([])
+    // PR-1c: a record is read through ONE map: the one record it is about, or each of several.
+    expect(Object.keys(HISTORY_THROUGH_EACH).filter((type) => has(HISTORY_THROUGH, type))).toEqual([])
   })
 })
 
@@ -183,7 +186,7 @@ const tables: Record<string, Record<string, object>> = {
   style: { [ids.brandStyle]: { companyId: company, brandPartyId: brandA }, [ids.ownStyle]: { companyId: company, brandPartyId: null } },
   bomLine: { [ids.bomLine]: { styleId: ids.brandStyle } },
   variant: { [ids.variant]: { styleId: ids.brandStyle } },
-  changeOrder: { [ids.changeOrder]: { companyId: company, styleId: ids.brandStyle } },
+  changeOrder: { [ids.changeOrder]: { companyId: company, styleId: ids.brandStyle, items: [] } },
   certificate: {
     [ids.ownCertificate]: { companyId: company, holderPartyId: null, holderParty: null },
     [ids.brandCertificate]: { companyId: null, holderPartyId: brandA, holderParty: { roles: ['CUSTOMER', 'BRAND'] } },
