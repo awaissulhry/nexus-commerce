@@ -73,16 +73,18 @@ function Inbound({ model, actions }: { model: InboundModel; actions?: InboundAct
     </header>
   )
 
+  // PR-5 E1 (R4 item 1): the card's footer is about 208 px; "Modifica la nota per la banchina" needs about 245 px on one line, so both
+  // buttons may wrap their words (the DS `wrap`; `.nds-btn` is nowrap) instead of running out of the card.
   const footer = (card: { id: string }) => {
     const delivery = cardsById.get(card.id)
     if (!delivery) return null
     return (
       <span className="fw-ib-actions">
-        <Button size="sm" variant="primary" heldReason={held ? t(held) : null} onClick={() => actions?.onReceive?.(delivery)} aria-label={t('receiveCard', { label: delivery.shipNotice?.number ?? delivery.purchaseOrder.number })}>
+        <Button size="sm" variant="primary" wrap heldReason={held ? t(held) : null} onClick={() => actions?.onReceive?.(delivery)} aria-label={t('receiveCard', { label: delivery.shipNotice?.number ?? delivery.purchaseOrder.number })}>
           <PackageCheck size={13} aria-hidden /> {t('receive')}
         </Button>
         {delivery.shipNotice && (
-          <Button size="sm" variant="quiet" heldReason={held ? t(held) : null} onClick={() => actions?.onNote?.(delivery)} aria-label={t('noteCard', { label: delivery.shipNotice.number })}>
+          <Button size="sm" variant="quiet" wrap heldReason={held ? t(held) : null} onClick={() => actions?.onNote?.(delivery)} aria-label={t('noteCard', { label: delivery.shipNotice.number })}>
             <StickyNote size={13} aria-hidden /> {t(delivery.dockNote ? 'noteEdit' : 'noteAdd')}
           </Button>
         )}

@@ -1,0 +1,6 @@
+/* PR-5 E3 (R4 item 3): a code (ASN-2026-0014) never breaks at its hyphens — the line breaks before or after it (keep-codes.tsx). Plain
+   `nowrap`, not an inline box: a title cut with "…" (the DS dense band from 720 px) still cuts it letter by letter instead of hiding it
+   whole. A code too long for a phone's line is never wrapped in this span (KEPT_MAX). */
+.fw-code {
+  white-space: nowrap;
+}

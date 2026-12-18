@@ -97,9 +97,11 @@
 
 /* owr-s2-16 (look round 2 S2-12; prototype v2.css:150-160 .lifeline, q-order.css:35): the five steps — a 34 px round dot each (done green
    with a tick, now filled blue with a soft ring, to come an outlined dot with the step's icon), a 3 px line to the next step (green after
-   a done one), the word bold on one line and its state under it; stacked in a narrow card. Tokens only (light and dark). */
+   a done one), the word bold (on two lines only when it must: PR-5 E2) and its state under it; stacked in a narrow card. Tokens only (light and dark). */
 .fw-flow-lifeline { display: flex; margin: 0; padding: 0; list-style: none; min-width: 0; }
-.fw-flow-lifeline > li { position: relative; flex: 1; min-width: 0; padding: 40px var(--nds-space-12) 0 0; }
+/* PR-5 E2 (R4 item 2): a step is never narrower than its longest word ("In produzione" ran into "Spedito" at 900 px): min-content, not
+   0 — the word may wrap between words (below), never inside one. */
+.fw-flow-lifeline > li { position: relative; flex: 1; min-width: min-content; padding: 40px var(--nds-space-12) 0 0; }
 .fw-flow-lifeline > li::before { content: ''; position: absolute; top: 16px; left: 34px; right: 0; height: 3px; border-radius: 2px; background: var(--nds-border); }
 .fw-flow-lifeline > li:last-child::before { display: none; }
 .fw-flow-lifeline > li.is-done::before { background: var(--nds-success); }
@@ -110,7 +112,7 @@
 .fw-flow-lifeline > li.is-now .fw-flow-lifeline-dot { animation: fw-flow-nowpulse 2.4s ease-in-out infinite; }
 @keyframes fw-flow-nowpulse { 0%, 100% { box-shadow: 0 0 0 4px var(--nds-primary-soft); } 50% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--nds-primary-soft) 55%, transparent); } }
 @media (prefers-reduced-motion: reduce) { .fw-flow-lifeline > li.is-now .fw-flow-lifeline-dot { animation: none; } }
-.fw-flow-lifeline-lab { display: block; font-weight: var(--nds-font-weight-bold); font-size: 0.95em; white-space: nowrap; }
+.fw-flow-lifeline-lab { display: block; font-weight: var(--nds-font-weight-bold); font-size: 0.95em; white-space: normal; overflow-wrap: normal; }
 .fw-flow-lifeline-sub { display: block; color: var(--nds-text-2); font-size: 0.85em; overflow-wrap: anywhere; }
 @container fw-so-ov-card (max-width: 479px) {
   .fw-flow-lifeline { flex-direction: column; gap: var(--nds-space-10); }

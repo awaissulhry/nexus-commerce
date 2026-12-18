@@ -37,6 +37,7 @@ import '../../../lib/band/band-row.css' // N17: the header row of both doors
 import '../../../lib/people-picture/person-tone.css' // owr-b-62: the person's own colour
 import { personToneClass } from '../../../lib/people-picture/model'
 import { useMoneyHidden } from '../../../lib/money-privacy/use-money-hidden' // N18: the eye
+import { keepCodes } from '../../../lib/words/keep-codes' // PR-5 E3: a code in the title never breaks at its hyphens
 
 /**
  * SCR-027 — the portal frame (B-W2b-173; design portal.frame, archetype §2.8; SCM-101): every portal page sits in it, at
@@ -283,7 +284,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
         ) : undefined
       }
       badge={bandPicture ?? face?.badge ?? undefined}
-      title={title}
+      title={keepCodes(title, { hover: true })}
       meta={
         face?.meta || band.refs || band.status || band.chips ? (
           <span className="fw-pband-meta">

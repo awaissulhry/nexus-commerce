@@ -325,7 +325,6 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
             }
           />
         ) : null,
-        actionBar: record ? <ConfirmButton model={model} actions={actions} rows={productRowsOf(record.request).length} /> : null,
         dialogs: <Windows model={model} actions={actions} record={record} />,
       }}
     />
@@ -531,16 +530,6 @@ function OwnFiles({ model, record, files, actions }: { model: OfficeDraftModel; 
       }}
       actions={actions}
     />
-  )
-}
-
-/** "Confirm order…" in the page's sticky bar on a phone (od-w2.6): it opens THE Confirm window. The band holds the page's ONE filled button. */
-function ConfirmButton({ model, actions, rows }: { model: OfficeDraftModel; actions?: OfficeDraftActions; rows: number }) {
-  const { t } = useDraftWords()
-  return (
-    <Button variant="primary" heldReason={model.writeHeld ?? (rows === 0 ? t('cf.noRows') : !model.mayConfirm ? t('save.readonly') : null)} onClick={() => actions?.confirm?.onOpen?.()}>
-      {t('cf.go')}
-    </Button>
   )
 }
 

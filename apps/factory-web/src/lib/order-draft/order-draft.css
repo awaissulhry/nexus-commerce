@@ -341,36 +341,6 @@
 
 /* ---- end od-w1.2 */
 
-/* ---- od-w2.6 (10-design § 8): on a phone the host's Send / Confirm sits in a sticky bar at the foot of the page. Tokens only. */
-.fw-od-actionbar {
-  display: none;
-}
-
-@media (max-width: 599px) {
-  .fw-od-actionbar {
-    position: sticky;
-    bottom: 0;
-    z-index: 2;
-    display: flex;
-    justify-content: stretch;
-    padding: var(--nds-space-8) 0;
-    border-top: 1px solid var(--nds-border-subtle);
-    background: var(--nds-surface);
-  }
-  .fw-od-actionbar > * {
-    flex: 1 1 auto;
-  }
-  /* od-fx8 W-07: above the shells' fixed bottom bars (the portal's 56 px, the office's 64 px, and the safe area), from the first screen. */
-  .fw-portal .fw-od-actionbar {
-    bottom: calc(56px + env(safe-area-inset-bottom));
-  }
-  .fw-office-main .fw-od-actionbar {
-    bottom: calc(64px + env(safe-area-inset-bottom));
-  }
-}
-/* ---- end od-w2.6 */
-
-
 .fw-od-total {
   display: flex;
   justify-content: space-between;

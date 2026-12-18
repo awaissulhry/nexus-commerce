@@ -7,6 +7,7 @@ import { Banner, Tabs, useToast } from '@nexus/ui/components'
 import {
   GridFooterSpacer,
   GridFooterStrip,
+  GridSearchSlot,
   GridSelectionActions,
   GridSheet,
   GridToolbar,
@@ -598,9 +599,10 @@ function Sheet(props: PricesSheetProps) {
               </>
             }
           >
-            <span className="fw-prs-find">
+            {/* PR-5 E4 (R4 item 4): the DS search slot — its field fills it (the home-made span left the field at its own ~20 letters) */}
+            <GridSearchSlot>
               <Input size="sm" leadingIcon={<Search size={14} aria-hidden />} value={props.query} placeholder={t('toolbar.find')} aria-label={t('toolbar.find')} onChange={(event) => props.onQuery(event.target.value)} />
-            </span>
+            </GridSearchSlot>
           </GridToolbar>
           {bulkBar}
         </>

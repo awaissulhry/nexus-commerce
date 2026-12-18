@@ -54,10 +54,6 @@
 }
 
 /* ---- the toolbar ---- */
-.fw-prs-find {
-  display: inline-flex;
-  width: min(16rem, 100%);
-}
 .fw-prs-save {
   display: inline-flex;
   align-items: center;
