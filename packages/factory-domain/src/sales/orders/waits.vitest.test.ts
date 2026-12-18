@@ -36,7 +36,7 @@ describe('N14: the ONE count', () => {
   it('new lines asked after Confirm wait on the factory: one row an order, with how many (session 2 PR 3)', () => {
     const [row] = waitRowsOf('OFFICE', [{ kind: 'NEW_LINES', since: now, door: { to: 'LINES', id: 'o-1' }, what: '3' }], now).forYou
     expect([row!.label.en, row!.door]).toEqual(['Answer the new lines the customer asked for: 3', { to: 'LINES', id: 'o-1' }])
-    expect([turnOf('NEW_LINES'), isMoneyWait('NEW_LINES')]).toEqual(['FACTORY', false])
+    expect([turnOf('NEW_LINES'), isMoneyWait('NEW_LINES', 'OFFICE'), isMoneyWait('NEW_LINES', 'PORTAL')]).toEqual(['FACTORY', false, false])
   })
 
   it('one thing is counted once; late ones come first, then the window’s order, then the oldest', () => {
@@ -56,7 +56,10 @@ describe('N14: the ONE count', () => {
   })
 
   it('money asks are marked, every kind has its words on both sides, and a file names what was asked for', () => {
-    expect(ORDER_WAIT_KINDS.filter(isMoneyWait)).toEqual(['ACCEPT', 'DEPOSIT', 'REST', 'PAYMENT_NOTICE', 'REVISION_REFUSED'])
+    expect(ORDER_WAIT_KINDS.filter((kind) => isMoneyWait(kind, 'PORTAL'))).toEqual(['ACCEPT', 'DEPOSIT', 'REST', 'PAYMENT_NOTICE', 'REVISION_REFUSED'])
+    // End check (th9 step 13): the changed order and its "no" are money in the portal only (answered there with its prices); in the
+    // office every reader of the order counts them — Sales, who sees no price, makes the change and asks for the yes.
+    expect(ORDER_WAIT_KINDS.filter((kind) => isMoneyWait(kind, 'OFFICE'))).toEqual(['DEPOSIT', 'REST', 'PAYMENT_NOTICE'])
     for (const side of ['OFFICE', 'PORTAL'] as const) for (const kind of ORDER_WAIT_KINDS) expect(WAIT_WORDS[side][kind].it && WAIT_WORDS[side][kind].en, `${side} ${kind}`).toBeTruthy()
     const [row] = waitRowsOf('PORTAL', [{ kind: 'FILE_CHECK', since: now, door: { to: 'FILE_ASK', id: 'x' }, what: ' The size chart ' }], now).forYou
     expect(row!.label).toEqual({ it: 'Controllate il file della fabbrica: The size chart', en: "Check the factory's file: The size chart" })

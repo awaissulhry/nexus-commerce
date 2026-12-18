@@ -13,7 +13,8 @@ import { officeWorld, type Json, type OfficeKey, type OfficeWorld } from './test
  *          hand → bold; many at once; never another person's mark; no audit row, no event, no order-log line.
  *   - OP-3 N15 the walls: 403 without an order right, 404 for an order of another customer (left out of a many, uncounted).
  *   - OP-4 N14 the one count: each ask +1 when asked, −1 when answered; the list's numbers are the window's rows; "I paid" only with the
- *          price right; the designer on the order counts no payment; another customer's reader counts nothing.
+ *          price right; the designer on the order counts no payment; another customer's reader counts nothing; the changed order waits on
+ *          the customer for every office reader, priced or not, and its "no" is ours — counted, never priced.
  *   - OP-5 N9 the picture: who set it and when; the event carries ids only.
  *   - OP-6 N11 after the print: the list's chip and the order's notice come and go together; only with the files right, never another customer's.
  * Every name is made up. Not run in the build (Owner rule: PG tests at the very end).
@@ -235,6 +236,43 @@ describe('OP-4 the one count', () => {
     expect((await orderOf('priced', w.ids.so3)).waits.forYou).toContainEqual(expect.objectContaining({ kind: 'PAYMENT_NOTICE', door: { to: 'PAYMENT_NOTICE', id: again } }))
     await w.planted([{ sql: `UPDATE "DepositRequest" SET status = 'PAID', "paidAt" = now() WHERE id = $1`, values: [deposit] }])
     expect(await counts('priced', w.ids.so3)).toEqual(before.priced)
+  })
+
+  it('the changed order waits on the customer for every office reader, priced or not; the customer\'s "no" is ours; the row is counted, never priced', async () => {
+    // End check (th9 step 13; the walk's fault C): Sales sees no price (Owner O1) and makes the change; its ask must count for Sales too.
+    const unpriced = (waits: Json): void => {
+      const text = JSON.stringify(waits)
+      expect(text).not.toMatch(/"[a-zA-Z]*(amount|Amount|total|Total|price|Price|currency|Currency)[a-zA-Z]*":/)
+      for (const figure of ['84000', '88100', '102480', '107480']) expect(text).not.toContain(figure)
+    }
+    const held = (await w.admin<{ held: Date | null }>(`SELECT "reapprovalNeededAt" AS held FROM "SalesOrder" WHERE id = $1`, [w.ids.so2]))[0]!.held
+    const before = { sales: await counts('sales', w.ids.so2), priced: await counts('priced', w.ids.so2) }
+    const [amendment, ask] = [newId(), newId()]
+    await w.planted([
+      {
+        sql: `INSERT INTO "SalesOrderAmendment" (id, "tenantId", "companyId", "orderId", "partyId", revision, reason, before, after, "netAmountBefore", "netAmountAfter", "grossAmountBefore", "grossAmountAfter", "reacceptanceNeeded", "requestId", "createdAt", "createdById")
+              SELECT $1, "tenantId", "companyId", id, "partyId", 77, 'Made-up: two more jackets.', '{"header":{},"lines":[]}'::jsonb, '{"header":{},"lines":[]}'::jsonb, 84000, 88100, 102480, 107480, true, 'op4-changed-order', now(), $3 FROM "SalesOrder" WHERE id = $2`,
+        values: [amendment, w.ids.so2, w.people.sales],
+      },
+      { sql: `UPDATE "SalesOrder" SET "reapprovalNeededAt" = now() WHERE id = $1`, values: [w.ids.so2] },
+      { sql: `INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", status, version, "createdAt", "updatedAt") VALUES ($1, $2, $3, 'SalesOrderAmendment', $4, $5, 'REVISED_ORDER', 'Made-up: do you accept the changed order?', now() + interval '5 days', 'OPEN', 1, now(), now())`, values: [ask, w.tenant, w.ids.company, amendment, w.ids.p1] },
+    ])
+    for (const who of ['sales', 'priced'] as const) {
+      expect(await counts(who, w.ids.so2), who).toEqual({ forYou: before[who].forYou, onOther: before[who].onOther + 1 })
+      const { waits } = await orderOf(who, w.ids.so2)
+      expect(waits.onOther, who).toContainEqual(expect.objectContaining({ kind: 'ACCEPT', door: { to: 'APPROVAL', id: ask } }))
+      unpriced(waits)
+    }
+    // The customer says no: the order still waits for the yes, so it is ours (put it back, or change it again).
+    await w.planted([{ sql: `UPDATE "ApprovalRequest" SET status = 'REFUSED', "answeredAt" = now(), answer = 'Made-up: no.' WHERE id = $1`, values: [ask] }])
+    for (const who of ['sales', 'priced'] as const) {
+      expect(await counts(who, w.ids.so2), who).toEqual({ forYou: before[who].forYou + 1, onOther: before[who].onOther })
+      const { waits } = await orderOf(who, w.ids.so2)
+      expect(waits.forYou, who).toContainEqual(expect.objectContaining({ kind: 'REVISION_REFUSED', door: { to: 'ACCEPTANCE', id: amendment } }))
+      unpriced(waits)
+    }
+    await w.planted([{ sql: `UPDATE "SalesOrder" SET "reapprovalNeededAt" = $2 WHERE id = $1`, values: [w.ids.so2, held] }])
+    expect(await counts('sales', w.ids.so2)).toEqual(before.sales)
   })
 
   it('a design asked on the Sent order counts on it; another customer\'s reader reads none of it', async () => {
