@@ -466,7 +466,7 @@ describe('B-CP-072: a draft order’s files', { timeout: SLOW_TEST_TIMEOUT_MS },
     await officeRemoveFile(processFiles(), h.app, office, draft.id, reference.id, reference.version, `s3files-${newId()}`)
     const removed = (await ok('aBuyer', 'GET', url)).request.removedFiles as Json[]
     expect(removed).toEqual([
-      { id: reference.id, lineId: draft.lineId, name: 'made-up-alpha-gone-mood.pdf', kind: 'DOCUMENT', category: null, contentType: 'application/pdf', sizeBytes: reference.sizeBytes, status: 'REMOVED', removedAt: expect.any(String), removedBy: { side: 'FACTORY', name: 'The factory' }, canPutBack: false, from: { side: 'CUSTOMER', name: expect.any(String) } },
+      { id: reference.id, lineId: draft.lineId, name: 'made-up-alpha-gone-mood.pdf', kind: 'ATTACHMENT', category: null, contentType: 'application/pdf', sizeBytes: reference.sizeBytes, status: 'REMOVED', removedAt: expect.any(String), removedBy: { side: 'FACTORY', name: 'The factory' }, canPutBack: false, from: { side: 'CUSTOMER', name: expect.any(String) } },
       expect.objectContaining({ id: logo.id, lineId: null, name: 'made-up-alpha-gone-logo.png', category: 'ARTWORK', removedBy: { side: 'CUSTOMER', name: people.aBuyer.split('@')[0] }, canPutBack: true }),
     ])
     expect(((await officeDraftView(h.app, office, draft.id)) as Json).request.removedFiles.map((file: Json) => [file.id, file.canPutBack, file.removedBy.side])).toEqual([[reference.id, true, 'FACTORY'], [logo.id, true, 'CUSTOMER']])
@@ -507,7 +507,10 @@ describe('B-CP-072: a draft order’s files', { timeout: SLOW_TEST_TIMEOUT_MS },
 
   it('s3-files 4: a measurement sheet of a draft is not renamed, replaced or removed by the file routes (409 in words); the draft’s own remove sets its people back to later', async () => {
     const draft = await draftWithLine()
-    const sheet = await upload('aBuyer', draft.id, 'SHEET', 'made-up-alpha-rider.pdf', 'application/pdf', pdf('rider sizes'), draft.lineId)
+    // A person is measured by a sheet on a by-person row (the database's rule): a made-to-measure row of the draft carries the sheet.
+    const tailored = await ok('aBuyer', 'POST', `/portal/order-requests/${draft.id}/custom-lines`, { version: draft.version, line: { sizing: 'MADE_TO_MEASURE' } })
+    const mtmLine = (tailored.request.customLines as Json[]).find((line) => line.kind === 'MADE_TO_MEASURE')!.id as string
+    const sheet = await upload('aBuyer', draft.id, 'SHEET', 'made-up-alpha-rider.pdf', 'application/pdf', pdf('rider sizes'), mtmLine)
     const read = await ok('aBuyer', 'GET', `/portal/order-requests/${draft.id}`)
     expect(read.request.files.sheets).toEqual([expect.objectContaining({ id: sheet.id, canChange: { rename: false, replace: false, remove: false } })])
     for (const [url, body] of [
@@ -519,7 +522,7 @@ describe('B-CP-072: a draft order’s files', { timeout: SLOW_TEST_TIMEOUT_MS },
       expect([refused.status, refused.body.error?.message], url).toEqual([409, FILE_ACT_REFUSALS.REQUEST_SHEET.en])
     }
     const person = newId()
-    await h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; INSERT INTO "PortalOrderRequestPerson" (id, "tenantId", "partyId", "requestId", "lineId", seq, name, "measureBy", "measurementFileId") VALUES ('${person}', '${T}', '${partyA}', '${draft.id}', '${draft.lineId}', 1, 'Made-up rider', 'SHEET', '${sheet.id}'); COMMIT;`)
+    await h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; INSERT INTO "PortalOrderRequestPerson" (id, "tenantId", "partyId", "requestId", "lineId", seq, name, "measureBy", "measurementFileId") VALUES ('${person}', '${T}', '${partyA}', '${draft.id}', '${mtmLine}', 1, 'Made-up rider', 'SHEET', '${sheet.id}'); COMMIT;`)
     const removed = await ok('aBuyer', 'DELETE', `/portal/order-requests/${draft.id}/files/${sheet.id}?version=${sheet.version}`)
     expect(removed.request.files.sheets).toEqual([])
     expect((await admin<{ file: string | null }>(`SELECT "measurementFileId" AS file FROM "PortalOrderRequestPerson" WHERE id = $1`, [person]))[0]).toEqual({ file: null })
@@ -547,7 +550,8 @@ describe('B-CP-072: a draft order’s files', { timeout: SLOW_TEST_TIMEOUT_MS },
     const priced = announced.file.id as string
     expect((await admin<{ priced: boolean }>('SELECT priced FROM "StoredFile" WHERE id = $1', [priced]))[0]).toEqual({ priced: true })
     // Its content is customer B's: a copy of B's own file, filed on A's draft by mistake.
-    const theirs = await draftWithLine('bBuyer')
+    // B's own draft (no line: SEED-JKT-02 is A's own label, never in B's catalogue).
+    const theirs = (await ok('bBuyer', 'POST', '/portal/order-requests', {}, 201)).request as Json
     const beta = await upload('bBuyer', theirs.id, 'REFERENCE', 'made-up-beta-mood.pdf', 'application/pdf', pdf('beta mood'))
     await h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET "sourceFileId" = '${beta.id}' WHERE id = '${copied.id}'; COMMIT;`)
 

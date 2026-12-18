@@ -331,7 +331,8 @@ describe('copying a style (PRD-011)', () => {
       // The window says it before and after: one colour of a customer stays behind.
       expect((await ok('engineer', 'GET', `/product/styles/${jacket}/duplicate`)).offer).toMatchObject({ colourways: 2, customerColourways: 1 })
       expect(await copyOf({ code: 'SEED-JKT-21' })).toEqual({ codes: ['BLK', 'RED'], said: [1] })
-      expect(await copyOf({ code: 'SEED-JKT-22', brandPartyId: brand })).toEqual({ codes: ['BLK', 'RED', 'ALPHA001'], said: [] })
+      // The copy's colours are made in one instant: its read lists them by code (store.ts: by when made, then by code).
+      expect(await copyOf({ code: 'SEED-JKT-22', brandPartyId: brand })).toEqual({ codes: ['ALPHA001', 'BLK', 'RED'], said: [] })
     } finally {
       await admin('SET session_replication_role = replica')
       await admin('DELETE FROM "Colourway" WHERE id = $1', [theirs])

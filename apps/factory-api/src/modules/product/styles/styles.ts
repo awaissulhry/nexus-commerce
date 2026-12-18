@@ -284,8 +284,11 @@ export async function prepareStyleWith(reads: <T>(read: (client: FactoryClient |
   return { companyId, typeId, sizeScaleId, input, colourways, code: preview.style.code }
 }
 
-/** The style made inside the caller's command (createStyle's, or Make style draft's): checked again, written, audited, its event. */
-export async function makeStyleInCommand(tools: CommandTools, body: CreateStyleBody, prepared: PreparedStyle): Promise<StyleView> {
+/**
+ * The style made inside the caller's command (createStyle's, or Make style draft's): checked again, written, audited, its event.
+ * s2-lines-tabs (D3): `ownCustomer` — made at a Confirm for the order's own customer (store.ts brandProblems).
+ */
+export async function makeStyleInCommand(tools: CommandTools, body: CreateStyleBody, prepared: PreparedStyle, options: { readonly ownCustomer?: boolean } = {}): Promise<StyleView> {
   const { tx, now } = tools
   const { companyId, typeId, sizeScaleId, input, colourways } = prepared
   if (companyId !== null && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) {
@@ -299,7 +302,7 @@ export async function makeStyleInCommand(tools: CommandTools, body: CreateStyleB
   if (!outcome.ok) throw invalid(prefixed(outcome.issues))
   const style = outcome.style
   const problems: Issue[] = [
-    ...(await brandProblems(tx, style.brandPartyId, companyId)),
+    ...(await brandProblems(tx, style.brandPartyId, companyId, options)),
     ...(await templateProblems(tx, style.measurementTemplateId, style, companyId)),
   ]
   for (const [index, colourway] of colourways.entries()) problems.push(...(await colourProblems(tx, colourway.colourId, companyId, `body/colourways/${index}/colourId`)))

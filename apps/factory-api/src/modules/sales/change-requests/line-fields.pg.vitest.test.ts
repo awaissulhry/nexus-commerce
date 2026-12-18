@@ -27,6 +27,7 @@ type Office = Awaited<ReturnType<UrgencyWorld['officePerson']>>
 type Portal = Awaited<ReturnType<UrgencyWorld['portalPerson']>>
 let sales: Office
 let salesB: Office
+let priceHolder: Office
 let buyerA: Portal
 let buyerB: Portal
 let designerA: Portal
@@ -49,6 +50,8 @@ beforeAll(async () => {
   for (const name of ['fields', 'added', 'office', 'details', 'status', 'out'] as const) orders[name] = await world.addOrder(world.ids.a, `LF-${name.toUpperCase()}`, '2027-03-01')
   sales = await world.officePerson('sonia.sales@s2-fields-office.example.com', 'sales')
   salesB = await world.officePerson('saul.sales@s2-fields-office.example.com', 'sales', [world.ids.b])
+  // Sales sees no prices (roles/templates B-CP-011): a price is typed by a person who holds the price grain.
+  priceHolder = await world.officePerson('olga.owner@s2-fields-office.example.com', 'owner')
   buyerA = await world.portalPerson('ada.buyer@s2-fields-alpha.example.com', world.ids.a, ['customer-buyer'])
   designerA = await world.portalPerson('dan.design@s2-fields-alpha.example.com', world.ids.a, ['customer-designer'])
   buyerB = await world.portalPerson('bea.buyer@s2-fields-beta.example.com', world.ids.b, ['customer-buyer'])
@@ -124,7 +127,9 @@ describe('s2-lines-tabs: what a change asks of a line as a whole', { timeout: SL
     const waiting = ((await send(buyerA, 'GET', asks(orders.office))).body.items as Json[])[0]!
     expect(waiting).toMatchObject({ id: asked.body.request.id, status: 'OPEN', cells: [{ size: '50', before: 3, asked: 6 }] })
     // A price alone moves nothing the customer asked about: no warning.
-    const price = await send(sales, 'POST', `/sales/orders/${orderId}/amendments`, { version: await versionOf(orderId), reason: 'Made up: the price.', lines: [{ id: lineId, unitPrice: '199.00' }] })
+    const priced = { version: await versionOf(orderId), reason: 'Made up: the price.', lines: [{ id: lineId, unitPrice: '199.00' }] }
+    expect((await send(sales, 'POST', `/sales/orders/${orderId}/amendments`, priced)).status).toBe(403)
+    const price = await send(priceHolder, 'POST', `/sales/orders/${orderId}/amendments`, priced)
     expect(price.status, JSON.stringify(price.body)).toBe(201)
     // Typed in the grid: the office's hand price, as the Prices sheet says it (never a stale "agreed").
     expect(await admin('SELECT "unitPrice"::text AS price, "priceSource"::text AS source FROM "SalesOrderLine" WHERE id = $1', [lineId])).toEqual([{ price: expect.stringMatching(/^199/), source: 'HAND' }])
