@@ -376,7 +376,7 @@ async function refusedToBeta(beta: PortalDesk, path: string, ofAlpha: readonly s
 
 export default defineStage({
   proves:
-    'the order page at the end: the Files tab at the end (F-OF T.2; owr-s2-13 the design’s windows): Add a file… to a line, an ask for a file uploaded, asked again, accepted and shared (the portal shows it), a file renamed and its v1 restored from Versions… in Versions and details…, a wrong file deleted with a reason in Versions and details…, Sales with the priced ask counted, Read-only with no act; the yes in place (a waiting order confirmed, a stale change refused with its reason; a yes the Owner asked is held for her); a work order made in place; edit mode’s strip says which work order follows now and which waits, Apply, the planner decides the waiting one on the order page; tracking typed, corrected and cleared ("No live tracking"); the made-elsewhere dialog with its paper DDT and its live rules; a combined shipment of two orders made in place (B-OP-047); the files viewer walk by keys; customer B never offered or shown A’s orders, A’s ids answer B’s neutral refusal; SEED-SO-0002’s Overview sections 1–8 (F-OO-215): the headline, strips and moves, a line’s ⋯, People, Next dates, Requests & changes = the Changes badge, Linked records = Customer ›, the Work orders row and no Shipments row, a custom value saved beside Order facts at the order’s version (the sheet’s edit at the old version stale), the office note saved after it; the Production tab at the end (F-PT T.2): the ready ask, the supervisor’s reply answering it (“Latest update”), the promise history and its door, a hold lifted from Problems & holds, Read-only with no act; the Changes tab at the end (F-OC T.2): a save with the tick asks the customer by e-mail (the FAKE mailbox), Waiting on the customer draws the revised order, the customer’s yes in its portal empties it and What changed says “Customer said yes”, the planner decides the waiting work-order change from Waiting, Read-only with no act; the Money tab at the end (F-OM T.2): a deposit accepted short (bank charges) counts as paid and the Lines’ More offers Make work orders, the balance "Set by hand", the margin’s hand cost and target, a price difference accepted by hand, a part payment undone, Sales with words and no amount, Read-only with no act; the Shipments tab at the end (F-OS T.2): split into several, a garment moved and a draft merged ("Merged into …"), an order taken off a shared draft in one go, a draft that travels without a DDT and its DDT put back, tracking numbers per parcel, the expected arrival set by hand and Mark delivered on our van (the order follows), Mark delivered over carrier labels with a reason ("Set by hand"), Sales and Read-only with no door',
+    'the order page at the end: the Files tab at the end (F-OF T.2; s3-files N11/N31, files like Gmail): two files added at once on the order, an ask for a file uploaded, asked again, accepted and shared (the portal shows it), a file renamed and its v1 restored from its Versions…, a wrong file removed, put back from Removed and removed again by its tick box, Sales with the priced ask counted, Read-only with no act; the yes in place (a waiting order confirmed, a stale change refused with its reason; a yes the Owner asked is held for her); a work order made in place; edit mode’s strip says which work order follows now and which waits, Apply, the planner decides the waiting one on the order page; tracking typed, corrected and cleared ("No live tracking"); the made-elsewhere dialog with its paper DDT and its live rules; a combined shipment of two orders made in place (B-OP-047); the files viewer walk by keys; customer B never offered or shown A’s orders, A’s ids answer B’s neutral refusal; SEED-SO-0002’s Overview sections 1–8 (F-OO-215): the headline, strips and moves, a line’s ⋯, People, Next dates, Requests & changes = the Changes badge, Linked records = Customer ›, the Work orders row and no Shipments row, a custom value saved beside Order facts at the order’s version (the sheet’s edit at the old version stale), the office note saved after it; the Production tab at the end (F-PT T.2): the ready ask, the supervisor’s reply answering it (“Latest update”), the promise history and its door, a hold lifted from Problems & holds, Read-only with no act; the Changes tab at the end (F-OC T.2): a save with the tick asks the customer by e-mail (the FAKE mailbox), Waiting on the customer draws the revised order, the customer’s yes in its portal empties it and What changed says “Customer said yes”, the planner decides the waiting work-order change from Waiting, Read-only with no act; the Money tab at the end (F-OM T.2): a deposit accepted short (bank charges) counts as paid and the Lines’ More offers Make work orders, the balance "Set by hand", the margin’s hand cost and target, a price difference accepted by hand, a part payment undone, Sales with words and no amount, Read-only with no act; the Shipments tab at the end (F-OS T.2): split into several, a garment moved and a draft merged ("Merged into …"), an order taken off a shared draft in one go, a draft that travels without a DDT and its DDT put back, tracking numbers per parcel, the expected arrival set by hand and Mark delivered on our van (the order follows), Mark delivered over carrier labels with a reason ("Set by hand"), Sales and Read-only with no door',
   async run(flow: Flow) {
     const sales = await flow.desk('sales')
     const alphaId = await flow.seedId('party:P1')
@@ -1799,36 +1799,40 @@ export default defineStage({
     // ---- end F-OS T.2
 
     // ---- F-OF T.2 (order FILES tab): the tab at the end, on SEED-SO-0002 ----
-    await flow.step('16 · the Files tab: Add a file… to Line 1 (twice); Ask for a file… of a person → Upload for this ask → Ask again… → uploaded again → Accept… and share (the portal shows it); Rename… → Versions and details… → Versions… → Restore v1; Versions and details… → Delete the file (why); Sales reads the priced ask counted; Read-only finds no act', async () => {
+    await flow.step('16 · the Files tab: Add files (two at once, on the order); Ask for a file… of a person → Upload for this ask → Ask again… → uploaded again → Accept… and share (the portal shows it); Rename… → Versions… → Restore v1; Remove → Removed (1) → Put back → Remove again by its tick box; Sales reads the priced ask counted; Read-only finds no act', async () => {
       const owner = await flow.desk('owner')
       const { page } = owner
       const files = page.locator('#files')
       const asks = page.locator('#asks')
-      const card = (scope: Page, name: string) => scope.locator('.fw-rtv-card').filter({ has: scope.locator('.fw-rtv-card-open', { hasText: name }) })
+      // s3-files (N11, N31, #3251 — files like Gmail): ONE list of tiles — the name, "from <who> · day · size", Download and ⋯.
+      const card = (scope: Page, name: string) => scope.locator('#files li.fw-ft-tile').filter({ has: scope.locator('.fw-ft-name', { hasText: exactly(name) }) })
       const openFiles = async (desk: Desk) => {
         await desk.go(`/sales/orders/${world.so2.id}?tab=files`)
         await seen(desk.page.locator('#files'), 60_000)
       }
       const row = (scope: Page, text: string) => scope.locator('.fw-ask-row').filter({ hasText: text })
 
-      // ── Add a file… to Line 1 (owr-s2-13, M-59 / M-62: the design's "Add a file" — The file, Its name filled from it, Where it belongs:
-      // Lines & mockups = the order's first line), one file, then the other (the design's window holds one file) ──
+      // ── Add files (s3-files, N31; picture 14): the head's "Add files" opens the device's chooser; the two files go at once, on the order
+      // (nothing to fill in: no "where it belongs" any more, so no line is chosen) ──
       await openFiles(owner)
-      for (const one of [FILES.spec, FILES.wrong]) {
-        await press(files.getByRole('button', { name: FV('files.add'), exact: true }))
-        const add = dialog(page)
-        await add.locator('input[type="file"]').setInputFiles(one)
-        await expect(add.getByRole('textbox', { name: FV('add.name'), exact: true })).toHaveValue(one.name, { timeout: 30_000 })
-        await press(add.getByRole('button', { name: FV('add.group.lines'), exact: true }))
-        await answerOf(page, 'POST', /^\/files\/[^/]+\/complete$/, () => press(add.getByRole('button', { name: FV('add.go'), exact: true })))
-        // The window closes once the file is sent.
-        await expect(page.getByRole('dialog').filter({ hasText: FV('add.title') })).toHaveCount(0, { timeout: 120_000 })
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser', { timeout: 30_000 }), press(files.getByRole('button', { name: FV('tiles.add'), exact: true }), 60_000)])
+      // The two uploads (announce → store → complete) run after the chooser closes: wait for both completes before the page is read
+      // again, or the reload stops them half-way.
+      const completes = (count: number) => {
+        let seenCompletes = 0
+        return page.waitForResponse((entry) => entry.request().method() === 'POST' && /^\/files\/[^/]+\/complete$/.test(new URL(entry.url()).pathname.replace(/^\/api/, '')) && entry.ok() && ++seenCompletes === count, { timeout: 120_000 })
       }
+      const bothDone = completes(2)
+      await chooser.setFiles([FILES.spec, FILES.wrong])
+      await bothDone
       await flow.settle()
       await openFiles(owner)
-      await seen(card(page, FILES.spec.name), 60_000)
+      await seen(card(page, FILES.spec.name), 120_000)
       await seen(card(page, FILES.wrong.name), 60_000)
-      await flow.shot(page, 'files-added-to-line')
+      notHere('Add a file… to Line 1: since s3-files (N31) the Files tab adds files on the order — no groups, nothing to fill in; a line keeps its own files on Lines')
+      const onOrder = ((await flow.read(page, `/files?recordType=SalesOrder&recordId=${world.so2.id}`)).files ?? []) as Json[]
+      for (const one of [FILES.spec, FILES.wrong]) expect(onOrder.find((file) => file.originalName === one.name), `${one.name} is on the order`).toMatchObject({ status: 'AVAILABLE' })
+      await flow.shot(page, 'files-added')
 
       // ── Ask for a file… of a person: the Factory designer when the stack holds the role (S3: tasks.manage), else the Planner ──
       const roles = ((await flow.read(page, '/auth/roles')).roles ?? []) as Json[]
@@ -1886,14 +1890,14 @@ export default defineStage({
       await seen(alpha.page.getByText(FILES.second.name).first(), 60_000)
       await expectNothingOf(alpha.page, BRAND_BETA, world.betaNumbers, 'alpha portal: the accepted file')
 
-      // ── Rename… (a new version with the new name) → Versions and details… → Versions… → Restore v1 (the old name back as the next version) ──
-      const act = async (name: string, item: string) => {
+      // ── Rename… (a new version with the new name) → Versions… → Restore v1 (the old name back as the next version) — the tile's ⋯ ──
+      const menu = async (name: string, item: string) => {
         const target = card(page, name)
         await seen(target, 60_000)
         await chooseFromMenu(target.getByRole('button', { name: FV('acts.menu.label', { name }), exact: true }), page.getByRole('menuitem', { name: startsWith(item) }))
-        return dialog(page)
       }
-      const rename = await act(FILES.spec.name, FV('acts.menu.rename'))
+      await menu(FILES.spec.name, FV('tiles.menu.rename'))
+      const rename = dialog(page)
       await rename.getByRole('textbox', { name: FV('acts.rename.field'), exact: true }).fill(SPEC_RENAMED)
       await answerOf(page, 'POST', /^\/files\/[^/]+\/rename$/, async () => {
         await press(rename.getByRole('button', { name: FV('acts.rename.go'), exact: true }))
@@ -1902,9 +1906,8 @@ export default defineStage({
       await flow.settle()
       await openFiles(owner)
       await seen(card(page, SPEC_RENAMED), 60_000)
-      // owr-s2-13 (M-59): the card's menu opens "Versions and details…"; its "Versions…" opens the page's ONE depth (the window closes).
-      const details = await act(SPEC_RENAMED, FV('acts.menu.details'))
-      await press(details.getByRole('button', { name: FV('acts.menu.versions'), exact: true }), 30_000)
+      // s3-files: "Versions… 2" on the tile's ⋯ (a file with more than one version) opens the page's ONE depth.
+      await menu(SPEC_RENAMED, FV('tiles.menu.versions'))
       const versions = dialog(page)
       await seen(versions.getByText(RF('versions.title', { name: SPEC_RENAMED })).first(), 60_000)
       const firstVersion = versions.getByRole('row').filter({ has: page.getByText(RF('versions.number', { n: 1 }), { exact: true }) })
@@ -1918,16 +1921,39 @@ export default defineStage({
       await seen(card(page, FILES.spec.name), 60_000) // v1's name is in force again (a new version)
       await flow.shot(page, 'files-renamed-restored')
 
-      // ── Versions and details… → Delete this file: why? → Delete the file: the whole document, with a reason (owr-s2-13, M-59) ──
-      const remove = await act(FILES.wrong.name, FV('acts.menu.details'))
-      await remove.getByRole('textbox', { name: FV('details.deleteWhy'), exact: true }).fill(FILES_WORDS.wrong)
-      await answerOf(page, 'POST', /^\/files\/[^/]+\/delete-document$/, async () => {
-        await press(remove.getByRole('button', { name: FV('details.delete'), exact: true }))
-        await flow.stepUp(page, owner.person)
+      // ── Remove (s3-files, N11: it can come back — no "are you sure"): "File removed · Undo"; the tile goes to "Removed (1)" at the end, Put
+      // back brings it back; then removed again by its tick box ("Remove 1"), as a person clears what went to the wrong order ──
+      const removedOf = async () => (((await flow.read(page, `/files?recordType=SalesOrder&recordId=${world.so2.id}`)).files ?? []) as Json[]).find((file) => file.originalName === FILES.wrong.name)
+      await answerOf(page, 'POST', /^\/files\/[^/]+\/remove$/, async () => {
+        await menu(FILES.wrong.name, FV('tiles.menu.remove'))
+        await flow.stepUp(page, owner.person, 3_000)
+      })
+      await seen(page.getByText(FV('tiles.removedToast', { count: 1 })).first(), 30_000)
+      await expect(card(page, FILES.wrong.name)).toHaveCount(0, { timeout: 60_000 })
+      const fold = files.locator('details.fw-ft-removed')
+      await seen(fold, 60_000)
+      await fold.locator('summary').click()
+      const putBack = fold.getByRole('button', { name: FV('tiles.putBackOf', { name: FILES.wrong.name }), exact: true })
+      await answerOf(page, 'POST', /^\/files\/[^/]+\/put-back$/, async () => {
+        await press(putBack, 30_000)
+        await flow.stepUp(page, owner.person, 3_000)
       })
       await flow.settle()
       await openFiles(owner)
+      await seen(card(page, FILES.wrong.name), 60_000)
+      expect((await removedOf())?.status, 'put back').toBe('AVAILABLE')
+      await card(page, FILES.wrong.name).getByRole('checkbox', { name: FV('select.one', { name: FILES.wrong.name }), exact: true }).check()
+      await answerOf(page, 'POST', /^\/files\/[^/]+\/remove$/, async () => {
+        await press(files.getByRole('button', { name: FV('tiles.bulkRemove', { count: 1 }), exact: true }))
+        await flow.stepUp(page, owner.person, 3_000)
+      })
+      await flow.settle()
+      await openFiles(owner)
+      await seen(card(page, FILES.spec.name), 60_000) // the list is drawn (not its loading rows) before "gone" is read
       await expect(card(page, FILES.wrong.name)).toHaveCount(0, { timeout: 60_000 })
+      await seen(files.locator('details.fw-ft-removed'), 30_000)
+      expect((await removedOf())?.status ?? 'REMOVED', 'removed again (the bytes kept: it can come back)').not.toBe('AVAILABLE')
+      await flow.shot(page, 'files-removed')
 
       // ── Sales reads the rows; a priced ask (made by the API, asked of Finance, who sees prices) is counted, never named ──
       byApi('the priced ask of step 16 (asked of Finance, who sees prices): its words never reach Sales')
@@ -1942,10 +1968,11 @@ export default defineStage({
       await expectNothingOf(sales.page, BRAND_BETA, world.betaNumbers, "A's Files tab (sales)")
       await flow.shot(sales.page, 'files-sales')
 
-      // ── Read-only reads: no Add a file…, no Ask for a file…, a card's menu without Rename… (Versions and details… only) ──
+      // ── Read-only reads: no Add files, no drop line, no Ask for a file…, a tile's ⋯ without Rename… (Versions… only) ──
       const reader = await flow.desk('reader')
       await openFiles(reader)
-      await expect(reader.page.getByRole('button', { name: FV('files.add'), exact: true })).toHaveCount(0)
+      await expect(reader.page.getByRole('button', { name: FV('tiles.add'), exact: true })).toHaveCount(0)
+      await expect(reader.page.getByRole('group', { name: FV('tiles.dropLabel'), exact: true })).toHaveCount(0)
       await expect(reader.page.getByRole('button', { name: FA('band.ask'), exact: true })).toHaveCount(0)
       const readCard = card(reader.page, FILES.spec.name)
       await seen(readCard, 60_000)
@@ -1953,8 +1980,9 @@ export default defineStage({
       if ((await more.count()) === 0) notHere('Read-only: the spec card has no ⋯ (nothing it may open from there)')
       else {
         await more.click()
-        await seen(reader.page.getByRole('menuitem', { name: startsWith(FV('acts.menu.details')) }), 30_000)
-        await expect(reader.page.getByRole('menuitem', { name: startsWith(FV('acts.menu.rename')) })).toHaveCount(0)
+        await seen(reader.page.getByRole('menuitem', { name: startsWith(FV('tiles.menu.versions')) }), 30_000)
+        await expect(reader.page.getByRole('menuitem', { name: startsWith(FV('tiles.menu.rename')) })).toHaveCount(0)
+        await expect(reader.page.getByRole('menuitem', { name: startsWith(FV('tiles.menu.remove')) })).toHaveCount(0)
         await reader.page.keyboard.press('Escape')
       }
       await flow.shot(reader.page, 'files-reader')
