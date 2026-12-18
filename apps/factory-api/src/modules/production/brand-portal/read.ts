@@ -45,6 +45,7 @@ import { customerPromiseHistory } from '@nexus/factory-domain/sales/portal-order
 import type { ExportCell, ExportLocale } from '@nexus/factory-domain/views/exports'
 import { writeExport } from '../../../platform/exports/writer'
 import { partnerOrder, portalReader, type PortalReader } from '../../sales/portal-orders/access'
+import { problemValueOf, productionAsks, productionKeeps } from './bar'
 import { progressFor } from '../../sales/portal-orders/progress'
 import { orderDepartments } from './departments' // owr-s2-where-tiles
 import { dayOf, dayOrNull, namesOf, orderHistory, readLines, type PortalLine } from '../../sales/portal-orders/store'
@@ -128,6 +129,8 @@ export interface ListQuery {
   readonly locale?: ExportLocale | undefined
   /** F-PR-23a: the file ("Export") of these own rows only (the bulk bar's selection); the JSON list ignores it. */
   readonly orderIds?: readonly string[] | undefined
+  /** N33: the filter bar's term, one for the List, the Board and the file (./bar.ts). */
+  readonly f?: string | undefined
 }
 
 /** What a production read is from: the partner's own rows first, then the office's facts of exactly those orders. */
@@ -390,10 +393,36 @@ export async function listRows(read: ProductionRead, query: ListQuery, now: Date
   const q = query.q?.trim().toLowerCase() ?? ''
   // owr-s3-11: the office's number is matched (it is printed on the order confirmation), never answered.
   const found = (row: ListRow) => q === '' || [row.customerRef, orderOf.get(row.id)?.number ?? null, ...row.styles.flatMap((style) => [style.code, style.name])].some((value) => value !== null && value.toLowerCase().includes(q))
-  const searched = rows.filter(found)
+  // N33: the bar keeps its rows first (./bar.ts); the search and the chips read only those.
+  const keeps = productionKeeps(productionAsks(read.reader.actor, query.f), read.today)
+  const productsOf = (orderId: string): string[] => [...new Set(goodsOf(read.lines.filter((line) => line.orderId === orderId)).map((line) => line.styleId))]
+  const kept = rows.filter((row) =>
+    keeps({ stage: row.stage?.code ?? null, health: row.health?.code ?? null, waitingOn: row.waiting.code, problem: problemValueOf(row.problem?.state), product: productsOf(row.id), promised: row.promiseDate, ordered: row.orderedOn }),
+  )
+  const searched = kept.filter(found)
   // While its urgency is off, no urgency chip is drawn (the marks are kept, not used).
   const chips = PRODUCTION_CHIPS.filter((chip) => chip !== 'URGENT' || read.settings.urgencyOn).map((chip) => ({ chip, count: searched.filter((row) => inChip(chip, row)).length, words: CHIP_WORDS[chip] }))
   return { chips, items: searched.filter((row) => inChip(query.chip, row)) }
+}
+
+/**
+ * N33: the products of the party's own orders in production — the filter bar's choices (platform/list-filters/portal). The same walls
+ * as the list: the partner's own read of its orders (row-level security by party, then its party checked), then their styles' names.
+ */
+export async function productionProducts(app: FastifyInstance, request: FastifyRequest): Promise<{ value: string; label: string }[]> {
+  const reader = portalReader(app, request)
+  const lines = await request.withClient(async (client) => {
+    const orders = (await readProductionOrders(client, reader.session.company.id)).filter((order) => order.partyId === reader.session.partyId)
+    return readLines(client, orders.map((order) => order.id))
+  })
+  const ids = [...new Set(goodsOf(lines).map((line) => line.styleId))]
+  const { styles } = await reader.inTenant((client) => namesOf(client, ids, []))
+  return ids
+    .flatMap((id) => {
+      const style = styles.get(id)
+      return style ? [{ value: id, label: `${style.code} · ${style.name}` }] : []
+    })
+    .sort((a, b) => (a.label < b.label ? -1 : 1))
 }
 
 export async function productionList(app: FastifyInstance, request: FastifyRequest, query: ListQuery, now: Date) {

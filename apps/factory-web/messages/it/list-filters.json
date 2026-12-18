@@ -286,7 +286,9 @@
     "workshop": "Terzista",
     "writeOff": "Entro il limite di abbuono",
     "year": "Anno",
-    "zone": "Zona del corpo"
+    "zone": "Zona del corpo",
+    "wish": "Richiesta",
+    "health": "Stato"
   },
   "gone": "Ora non è in questo elenco",
   "record": {

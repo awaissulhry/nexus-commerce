@@ -431,5 +431,12 @@
       "forbidden": "Your role may not ask us: ask a colleague with the Buyer or Production role.",
       "invalid": "The request is not complete: check the fields and send again."
     }
+  },
+  "bar": {
+    "problem": {
+      "WAITING_ON_US": "Waiting for our answer",
+      "ANSWERED": "Answered",
+      "NONE": "No problem reported"
+    }
   }
 }

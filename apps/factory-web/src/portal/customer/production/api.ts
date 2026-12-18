@@ -160,8 +160,9 @@ export const productionListSchema = z.object({
 })
 export type ProductionList = z.infer<typeof productionListSchema>
 
-export const fetchProduction = (api: ApiClient, query: { chip?: ProductionChip | null; q?: string | null }, signal?: AbortSignal): Promise<ProductionList> =>
-  api.get('/portal/production', { query: { chip: query.chip ?? undefined, q: query.q?.trim() ? query.q.trim() : undefined }, schema: productionListSchema, signal })
+/** `f`: the filter bar (N33), one term for the List, the Board and the file. */
+export const fetchProduction = (api: ApiClient, query: { chip?: ProductionChip | null; q?: string | null; f?: string | null }, signal?: AbortSignal): Promise<ProductionList> =>
+  api.get('/portal/production', { query: { chip: query.chip ?? undefined, q: query.q?.trim() ? query.q.trim() : undefined, f: query.f || undefined }, schema: productionListSchema, signal })
 
 // ---- N20 (owner round 2026-12-17, session 6): GET /portal/production/board — the list's own answer and its lanes
 const boardLane = z.object({
@@ -183,8 +184,8 @@ export const productionBoardSchema = productionListSchema.extend({
 })
 export type ProductionBoard = z.infer<typeof productionBoardSchema>
 
-export const fetchProductionBoard = (api: ApiClient, query: { chip?: ProductionChip | null; q?: string | null }, signal?: AbortSignal): Promise<ProductionBoard> =>
-  api.get('/portal/production/board', { query: { chip: query.chip ?? undefined, q: query.q?.trim() ? query.q.trim() : undefined }, schema: productionBoardSchema, signal })
+export const fetchProductionBoard = (api: ApiClient, query: { chip?: ProductionChip | null; q?: string | null; f?: string | null }, signal?: AbortSignal): Promise<ProductionBoard> =>
+  api.get('/portal/production/board', { query: { chip: query.chip ?? undefined, q: query.q?.trim() ? query.q.trim() : undefined, f: query.f || undefined }, schema: productionBoardSchema, signal })
 // ---- end N20
 
 /**
@@ -193,13 +194,13 @@ export const fetchProductionBoard = (api: ApiClient, query: { chip?: ProductionC
  */
 export async function downloadProduction(
   api: ApiClient,
-  query: { chip: ProductionChip | null; q: string | null; locale: 'it' | 'en'; orderIds?: readonly string[] },
+  query: { chip: ProductionChip | null; q: string | null; f?: string | null; locale: 'it' | 'en'; orderIds?: readonly string[] },
 ): Promise<{ bytes: Uint8Array; fileName: string | null; contentType: string }> {
   let disposition: string | null = null
   let contentType = 'text/csv;charset=utf-8'
   const picked = query.orderIds && query.orderIds.length > 0 ? query.orderIds.join(',') : undefined
   const bytes = await api.bytes('/portal/production', {
-    query: { chip: query.chip ?? undefined, q: query.q?.trim() ? query.q.trim() : undefined, format: 'csv', locale: query.locale, orderIds: picked },
+    query: { chip: query.chip ?? undefined, q: query.q?.trim() ? query.q.trim() : undefined, f: query.f || undefined, format: 'csv', locale: query.locale, orderIds: picked },
     onHeaders: (headers) => {
       disposition = headers.get('content-disposition')
       contentType = headers.get('content-type') ?? contentType

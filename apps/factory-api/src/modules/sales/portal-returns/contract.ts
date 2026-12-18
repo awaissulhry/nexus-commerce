@@ -4,6 +4,7 @@ import { DOCUMENT_LANGUAGES } from '@nexus/factory-domain/documents/model'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import { CASE_LIMITS, CASE_TYPES, MILESTONE_STEPS, OUTCOMES_WANTED, RECORDED_OUTCOMES_WANTED, ROW_WISHES } from '@nexus/factory-domain/sales/portal-returns/rules'
 import { RETURN_LIMITS, RETURN_LINE_KINDS } from '@nexus/factory-domain/sales/returns/rules'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import { complaintView } from '../../quality/complaints/contract'
 import { returnView } from '../returns/contract'
 
@@ -382,9 +383,9 @@ const portalGridCase = output({
   may: output({ addRows: held, addPhotos: held, cancel: held }),
 })
 
-/** GET /portal/returns/grid?tab=&q=&removed=: the customer's returns, one row per line, and its complaints read-only. */
+/** GET /portal/returns/grid?tab=&q=&removed=&f=: the customer's returns, one row per line, and its complaints read-only. */
 export const portalGridContract = defineContract({
-  querystring: input({ tab: z.enum(PORTAL_GRID_TABS).optional(), q: z.string().trim().max(80).optional(), removed: z.enum(['0', '1']).optional() }),
+  querystring: input({ tab: z.enum(PORTAL_GRID_TABS).optional(), q: z.string().trim().max(80).optional(), removed: z.enum(['0', '1']).optional(), /** N33: the filter bar (./bar.ts). */ f: filterTerm() }),
   response: {
     200: output({
       tab: z.enum(PORTAL_GRID_TABS),

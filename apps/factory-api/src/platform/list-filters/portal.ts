@@ -1,0 +1,90 @@
+import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { FactoryClient } from '@nexus/factory-db'
+import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { isUuid } from '@nexus/factory-domain/core/ids'
+import { can, holds, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
+import { PORTAL_PRODUCTION_VIEW } from '@nexus/factory-domain/production-brand/permissions'
+import { PORTAL_RETURNS_VIEW } from '@nexus/factory-domain/sales/portal-returns/permissions'
+import { RETURN_REASON_LIST } from '@nexus/factory-domain/sales/returns/rules'
+import { PORTAL_PRODUCTION_FILTERS, PORTAL_RETURNS_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal'
+import { mayFilter, type ListFilterSpec } from '@nexus/factory-domain/views/filters/spec'
+import { actorOf, requireContext } from '../../core/context'
+import { productionProducts } from '../../modules/production/brand-portal/read'
+import { returnChoiceFacts } from '../../modules/sales/portal-returns/bar'
+import { portalSessionOf } from '../auth/portal/authenticator'
+import { portalOf } from '../auth/portal/service'
+import { reasonChoices, type Choices, type ChoicesAsk, type FilterChoice, type ReadKey } from './source'
+
+/**
+ * N33 — the choices of a filter bar in the customer's portal: GET /portal/list-filters/:list/:field. The brand wall: the party is the
+ * session's, never a parameter; every choice is read from this party's own rows of that list (the list's own read or its walls), so no
+ * name, number or count of another customer is ever answered, and an order is named by the customer's own number and reference, never
+ * the office's series. The page's own right is asked, and a field's own (a price field: money.price).
+ */
+
+export interface PortalChoicesCaller {
+  readonly app: FastifyInstance
+  readonly request: FastifyRequest
+  readonly actor: Actor
+  /** The session's company and party. */
+  readonly place: { readonly companyId: string; readonly partyId: string }
+  /** A read in the tenant's office scope as the person (the reads of returns and production do the same): its wheres name the place. */
+  inTenant<T>(work: (db: FactoryClient) => Promise<T>): Promise<T>
+}
+
+export type PortalChoicesRead = (portal: PortalChoicesCaller, ask: ChoicesAsk) => Promise<Choices>
+
+export interface PortalFilterSource {
+  readonly spec: ListFilterSpec
+  /** The page's own right, over the session's party. */
+  readonly permission: Permission
+  readonly choices: Readonly<Record<string, PortalChoicesRead>>
+}
+
+const portalSource = <const Spec extends ListFilterSpec>(spec: Spec, permission: Permission, choices: { readonly [Key in ReadKey<Spec>]: PortalChoicesRead }): PortalFilterSource => ({
+  spec,
+  permission,
+  choices: choices as Readonly<Record<string, PortalChoicesRead>>,
+})
+
+/** The choices of a short list read whole: those whose words match what is typed, the first `take`, and the picked ones beside. */
+export function listedChoices(rows: readonly FilterChoice[], ask: ChoicesAsk): Choices {
+  const needle = ask.q?.toLowerCase()
+  const found = needle ? rows.filter((row) => row.label.toLowerCase().includes(needle)) : rows
+  const shown = found.slice(0, ask.take)
+  const picked = rows.filter((row) => ask.picked.includes(row.value) && !shown.some((entry) => entry.value === row.value))
+  return { choices: [...shown, ...picked], more: found.length > ask.take }
+}
+
+const returnFacts = (portal: PortalChoicesCaller) => portal.inTenant((db) => returnChoiceFacts(db, portal.place))
+
+const SOURCES: ReadonlyMap<string, PortalFilterSource> = new Map(
+  [
+    portalSource(PORTAL_RETURNS_FILTERS, PORTAL_RETURNS_VIEW, {
+      reason: (portal, ask) => portal.inTenant(async (db) => reasonChoices(RETURN_REASON_LIST, async () => (await returnChoiceFacts(db, portal.place)).reasons)({ db, actor: portal.actor }, ask)),
+      order: async (portal, ask) => listedChoices((await returnFacts(portal)).orders, ask),
+      product: async (portal, ask) => listedChoices((await returnFacts(portal)).products, ask),
+    }),
+    portalSource(PORTAL_PRODUCTION_FILTERS, PORTAL_PRODUCTION_VIEW, {
+      product: async (portal, ask) => listedChoices(await productionProducts(portal.app, portal.request), ask),
+    }),
+  ].map((source) => [source.spec.list, source] as const),
+)
+
+export const portalFilterSourceOf = (list: string): PortalFilterSource | undefined => SOURCES.get(list)
+export const portalFilterSources = (): readonly PortalFilterSource[] => [...SOURCES.values()]
+
+/** The choices of one field: the page's right over the session's party (403), the field's own right (403), no such field (404). */
+export async function readPortalChoices(app: FastifyInstance, request: FastifyRequest, list: string, field: string, query: { readonly q?: string | undefined; readonly picked: readonly string[]; readonly limit: number }): Promise<Choices> {
+  const source = portalFilterSourceOf(list)
+  const read = source && Object.hasOwn(source.choices, field) ? source.choices[field] : undefined
+  const described = source?.spec.fields.find((entry) => entry.key === field)
+  if (!source || !read || described?.kind !== 'choice') throw new NotFoundError('This list has no such filter.')
+  const session = portalSessionOf(request)
+  const actor = actorOf(requireContext(request))
+  const place = { companyId: session.company.id, partyId: session.partyId }
+  if (!can(actor, source.permission, place) || !mayFilter(described, (permission) => holds(actor, permission))) throw new ForbiddenError()
+  const picked = described.codes ? query.picked : query.picked.filter(isUuid)
+  const auth = portalOf(app).auth
+  return read({ app, request, actor, place, inTenant: (work) => auth.inTenant(session.tenantId, session.userId, work) }, { q: query.q || undefined, picked, take: query.limit })
+}

@@ -225,11 +225,13 @@ describe('the two reads', () => {
   })
 
   it('ask for the rows taken out too, and trim the search', async () => {
-    const { api, sent } = fakeApi([portalAnswer(), officeAnswer()])
-    await readPortalGrid(api, { tab: 'WAITING', q: '  jacket ' })
+    const { api, sent } = fakeApi([portalAnswer(), portalAnswer(), officeAnswer()])
+    await readPortalGrid(api, { tab: 'WAITING', q: '  jacket ', f: '' })
+    await readPortalGrid(api, { tab: 'ALL', q: '', f: 'kind:RETURN;opened:this-week' })
     await readOfficeGrid(api, { tab: 'ASKED', q: '', f: 'customer:c1;due:late' })
     expect(sent.map(({ path, query }) => [path, query])).toEqual([
-      ['/portal/returns/grid', { tab: 'WAITING', q: 'jacket', removed: '1' }],
+      ['/portal/returns/grid', { tab: 'WAITING', q: 'jacket', f: undefined, removed: '1' }],
+      ['/portal/returns/grid', { tab: 'ALL', q: undefined, f: 'kind:RETURN;opened:this-week', removed: '1' }],
       ['/sales/returns/grid', { tab: 'ASKED', q: undefined, f: 'customer:c1;due:late', removed: '1' }],
     ])
   })

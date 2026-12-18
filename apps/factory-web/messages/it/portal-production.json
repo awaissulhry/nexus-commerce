@@ -431,5 +431,12 @@
       "forbidden": "Il vostro ruolo non può chiederci nulla: chiedete a un collega con il ruolo Acquisti o Produzione.",
       "invalid": "La richiesta non è completa: controllate i campi e inviate di nuovo."
     }
+  },
+  "bar": {
+    "problem": {
+      "WAITING_ON_US": "In attesa della nostra risposta",
+      "ANSWERED": "Risposto",
+      "NONE": "Nessun problema segnalato"
+    }
   }
 }

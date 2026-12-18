@@ -334,5 +334,13 @@
       "reference": "Case number",
       "close": "Close"
     }
+  },
+  "bar": {
+    "kind": {
+      "RETURN": "Return",
+      "COMPLAINT": "Claim"
+    },
+    "claimState": "Claim: {state}",
+    "kindLabel": "Return or claim"
   }
 }

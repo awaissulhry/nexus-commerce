@@ -32,11 +32,12 @@ export const tabOf = (value: string | null | undefined): RecordTab => tabOrFirst
 /** s4 (N28): the sheet's tab in the address; an old `?chip=` opens the tab of the same name; OPEN is the server's default. */
 export const sheetTabOf = (tab: string | null | undefined, chip?: string | null): Tab => (isTab('portal', tab) ? tab : isTab('portal', chip) ? chip : 'OPEN')
 
-/** The page's address: the tab (OPEN is left out) and the search. */
-export function listQuery(tab: Tab, q: string): string {
+/** The page's address: the tab (OPEN is left out), the search and the filter bar (N33, `f`). */
+export function listQuery(tab: Tab, q: string, f = ''): string {
   const params = new URLSearchParams()
   if (tab !== 'OPEN') params.set('tab', tab)
   if (q.trim()) params.set('q', q.trim())
+  if (f) params.set('f', f)
   const text = params.toString()
   return text ? `?${text}` : ''
 }

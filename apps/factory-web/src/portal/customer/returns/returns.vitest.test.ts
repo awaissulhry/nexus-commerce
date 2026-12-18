@@ -98,6 +98,8 @@ describe('addresses and tabs', () => {
   it('writes the sheet’s tab and search in the address (Open, the default, is left out); an old ?chip= opens its tab', () => {
     expect(listQuery('OPEN', ' ')).toBe('')
     expect(listQuery('WAITING', ' R-2026 ')).toBe('?tab=WAITING&q=R-2026')
+    // N33: the filter bar's term stays in the address beside the tab and the search.
+    expect(listQuery('ALL', '', 'kind:RETURN;opened:this-week')).toBe('?tab=ALL&f=kind%3ARETURN%3Bopened%3Athis-week')
     for (const chip of ['OPEN', 'WAITING', 'CLOSED', 'ALL'] as const) expect(sheetTabOf(null, chip)).toBe(chip)
     expect(sheetTabOf('NOT_EQUAL', 'CLOSED')).toBe('NOT_EQUAL')
     expect(sheetTabOf('nonsense', null)).toBe('OPEN')
@@ -113,7 +115,8 @@ describe('addresses and tabs', () => {
     const page = readFileSync(new URL('./ReturnsPage.tsx', import.meta.url), 'utf8')
     expect(page).toContain("if (start === 'repair') openers.current.openRepair(order)")
     expect(page).toContain('else openers.current.openNew(order)')
-    expect(page).toContain('now.go(now.tab, now.q)')
+    // The address keeps its tab, search and filter bar (N33), only the ?start= goes.
+    expect(page).toContain('now.go(now.tab, now.q, now.f)')
   })
 
   it('a return and a complaint open their own page on Status; Messages lands on the docked thread (B-TH-275)', () => {

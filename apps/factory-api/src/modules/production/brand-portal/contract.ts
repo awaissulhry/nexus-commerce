@@ -8,6 +8,7 @@ import { BRAND_URGENCIES, URGENCY_BATCH_MAX, URGENCY_OUTCOMES } from '@nexus/fac
 import { BRAND_SIDES } from '@nexus/factory-domain/production-brand/waiting'
 import { BRAND_CHECK_KINDS, DEFECT_CLASSES, FINAL_STATES } from '@nexus/factory-domain/production-brand/quality-read' // B-PR-19
 import { PROGRESS_STAGES } from '@nexus/factory-domain/sales/portal-orders/progress'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import { PROMISE_REASON_CODES } from '@nexus/factory-domain/sales/portal-orders/promise'
 import { PROBLEM_ORDERS_MAX } from '@nexus/factory-domain/production-brand/issues' // B-PR-45
 import { MAX_BODY_LENGTH } from '@nexus/factory-domain/threads/rules' // B-PR-45
@@ -154,6 +155,8 @@ export const listContract = defineContract({
     chip: z.enum(PRODUCTION_CHIPS).default('ALL'),
     /** Their PO number, our order number, or a style's code or name. */
     q: z.string().trim().max(80).optional(),
+    /** N33: the filter bar (./bar.ts), the Board's too. */
+    f: filterTerm(),
     /** csv: the rows of the chip and search as a file ("Export"; all of them, written here). */
     format: z.enum(['json', 'csv']).default('json'),
     /** The file's language (default: the person's). */
@@ -205,7 +208,7 @@ const lane = output({
 })
 
 export const boardContract = defineContract({
-  querystring: input({ chip: z.enum(PRODUCTION_CHIPS).default('ALL'), q: z.string().trim().max(80).optional() }),
+  querystring: input({ chip: z.enum(PRODUCTION_CHIPS).default('ALL'), q: z.string().trim().max(80).optional(), f: filterTerm() }),
   response: {
     200: output({
       asOf: instant(),

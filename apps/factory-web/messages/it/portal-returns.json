@@ -334,5 +334,13 @@
       "reference": "Numero pratica",
       "close": "Chiudi"
     }
+  },
+  "bar": {
+    "kind": {
+      "RETURN": "Reso",
+      "COMPLAINT": "Reclamo"
+    },
+    "claimState": "Reclamo: {state}",
+    "kindLabel": "Reso o reclamo"
   }
 }
