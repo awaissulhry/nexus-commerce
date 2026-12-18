@@ -140,7 +140,9 @@ describe('F-OC T.1: the Changes tab cases the seed lacks', () => {
     // ask, and GONE after the customer's yes — the same proof, in the design's words.
     expect(flow).toContain("await seen(agreement.getByText(FLOW('owr.agree.tag.waiting'), { exact: true }).first(), 60_000)")
     expect(flow).toContain("await expect(page.locator('#confirmation').getByText(FLOW('owr.agree.tag.waiting'), { exact: true })).toHaveCount(0, { timeout: 60_000 })")
-    expect(flow).toContain("expect(tabGroups.reduce((sum, count) => sum + count, 0), `the Changes tab's Waiting adds up to Changes (${changes})`).toBe(changes)")
+    // N14 (#3260, "one number everywhere"): the tab's Waiting says the card's number, read by waitsNumberOf ("Waiting on us" when above 0,
+    // else "Waiting on <customer>"), no longer the sum of its groups.
+    expect(flow).toContain("expect(tab.number, `the Changes tab's Waiting says the card's number: ${tab.heads.join(' | ')}`).toBe(changes)")
     const stack = readFileSync(new URL('../../../../../../tests/golden-flow/_harness/stack.ts', import.meta.url), 'utf8')
     expect(stack).toContain('const CHANGES_TAB_HANDLERS = [brandKeeperHandler()]')
     expect(stack).toContain('/* F-OC T.2 */ ...CHANGES_TAB_HANDLERS')
