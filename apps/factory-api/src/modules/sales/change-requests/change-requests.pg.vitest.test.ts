@@ -266,7 +266,8 @@ describe('a change asked, seen in Approvals and accepted as an amendment (SAL-07
     expect(list.items[0]).toMatchObject({ id: request.id, askedBy: 'bea.buyer', mayAnswer: true, party: { id: P1 } })
     const record = await officeRecord(office(), request.id, h.clock.now())
     expect(record.preview).toMatchObject({ ok: true, problems: [], cancel: null })
-    expect(record.preview!.amendment!.reacceptanceNeeded).toBe(true)
+    // owr-s3-asks D3: the preview says what Accept does — the buyer who asked sees prices, so its ask is the yes (was true).
+    expect(record.preview!.amendment!.reacceptanceNeeded).toBe(false)
     expect(record.preview!.amendment!.lines.map((line: Json) => [line.seq, line.piecesBefore, line.piecesAfter])).toEqual([
       [10, 8, 10],
       [20, 4, 3],

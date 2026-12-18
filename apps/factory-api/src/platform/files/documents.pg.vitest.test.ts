@@ -91,8 +91,8 @@ async function nextVersion(fileId: string, name: string): Promise<Json> {
   return done.body.file
 }
 /** v1, v2, v3 of one document. */
-async function threeVersions(name: string): Promise<Json[]> {
-  const v1 = await uploaded(`${name} v1.pdf`)
+async function threeVersions(name: string, input: Json = {}): Promise<Json[]> {
+  const v1 = await uploaded(`${name} v1.pdf`, input)
   const v2 = await nextVersion(v1.id, `${name} v2.pdf`)
   const v3 = await nextVersion(v2.id, `${name} v3.pdf`)
   return [v1, v2, v3]
@@ -131,9 +131,14 @@ afterAll(async () => {
   await h?.close()
 }, 60_000)
 
+// s3-files (N11, PR #3251, contract § 1): the office's Delete of an ORDER's file removes it instead (REMOVED, it can come back; a legal
+// hold does not stop a remove: the bytes stay), tested in modules/sales/file-acts. The whole-document delete of every other record keeps
+// these rules: here on a document of the company's own record, not of an order (a quote's files ask quotes.view since N22).
+const NOT_AN_ORDER = { recordType: 'Company', recordId: companyA }
+
 describe('B-OF-010 delete a whole document', () => {
   it('three versions deleted in one command, one audit row each with the reason, file.removed naming every id', async () => {
-    const [v1, v2, v3] = await threeVersions('T-OF010 cutting plan')
+    const [v1, v2, v3] = await threeVersions('T-OF010 cutting plan', NOT_AN_ORDER)
     const answer = await call('owner', 'POST', `/files/${v3!.id}/delete-document`, { version: (await rowOf(v3!.id)).version, reason: 'Made-up: the wrong customer’s plan.' })
     expect(answer.status, answer.raw).toBe(200)
     expect(answer.body.removed).toBe(3)
@@ -142,13 +147,13 @@ describe('B-OF-010 delete a whole document', () => {
     expect(audits.map((row) => row.recordId).sort()).toEqual([v1!.id, v2!.id, v3!.id].sort())
     expect(new Set(audits.map((row) => row.reason))).toEqual(new Set(['Made-up: the wrong customer’s plan.']))
     const [event] = await admin<Json>(`SELECT payload FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = 'file.removed' AND payload->>'fileId' = $2`, [T, v3!.id])
-    expect(event!.payload).toMatchObject({ recordType: 'SalesOrder', recordId: SO1 })
+    expect(event!.payload).toMatchObject(NOT_AN_ORDER)
     expect([...event!.payload.fileIds].sort()).toEqual([v1!.id, v2!.id, v3!.id].sort())
     expect(JSON.stringify(event!.payload)).not.toContain('cutting plan')
   })
 
   it('refused WHOLE when one version is on legal hold: none deleted', async () => {
-    const [v1, v2] = await threeVersions('T-OF010 held plan')
+    const [v1, v2] = await threeVersions('T-OF010 held plan', NOT_AN_ORDER)
     const held = await call('owner', 'PUT', `/files/${v1!.id}/retention`, { legalHold: true, reason: 'Made-up: a claim is open.', version: (await rowOf(v1!.id)).version })
     expect(held.status, held.raw).toBe(200)
     const v3 = (await admin<Json>(`SELECT id, version FROM "StoredFile" WHERE "seriesId" = $1 AND "versionNo" = 3`, [v1!.id]))[0]!

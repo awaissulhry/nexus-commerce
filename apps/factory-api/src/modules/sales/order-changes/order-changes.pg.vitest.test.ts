@@ -245,7 +245,8 @@ describe('a priced change after the start, its extra deposit (SAL-219, SAL-221)'
     expect(await outbox('deposit_request.created_for_order', amendment.depositRequestId)).toEqual([expect.objectContaining({ stepKind: 'DEPOSIT', orderId: order.id })])
     // The customer's REVISED_ORDER page (B-W2b-184) shows the price of the change, the fee and the extra deposit.
     const content = await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: PEOPLE.sales }, (client) => REACCEPTANCE_ADAPTER.content(client as never, { recordId: applied.change.id } as RequestRef, 'en'))
-    expect(content.facts).toEqual(expect.arrayContaining([{ label: 'Price of the change', value: 'Two more jackets, cut on their own (made-up): +€200.00' }, { label: 'Change fee', value: '€25.00' }, { label: 'Extra deposit', value: expect.stringMatching(/ · by /) }]))
+    // Since #3254 the prices are apart from the facts (`priceFacts`: only a reader with the price grain gets them).
+    expect(content.priceFacts).toEqual(expect.arrayContaining([{ label: 'Price of the change', value: 'Two more jackets, cut on their own (made-up): +€200.00' }, { label: 'Change fee', value: '€25.00' }, { label: 'Extra deposit', value: expect.stringMatching(/ · by /) }]))
     await refreshLines()
   })
 
@@ -449,7 +450,8 @@ describe('an office change applies at once; an old request for a yes is still de
     expect((await ok('reader', 'GET', `/sales/orders/${order.id}/changes`)).changes[0].putBack).toMatchObject({ offered: false, may: false })
     expect(turnedDown.reasonCode).toBeNull()
     const back = await ok('sales', 'POST', `/sales/orders/${order.id}/changes/${turnedDown.id}/put-back`, { version: (await orderRow(order.id)).version }, 201)
-    expect(back.change).toMatchObject({ yes: { state: 'NOT_ASKED' }, customer: { decision: 'NOT_NEEDED' } })
+    // Since #3262 (orders/ask-again.ts): the earlier priced change still waits for the customer, so it is asked again on this new version.
+    expect(back.change).toMatchObject({ yes: { state: 'NOT_ASKED' }, customer: { decision: 'WAITING' } })
     expect(back.change.reason).toMatch(/^Put back as before revision \d+: its yes was refused\.$/)
     // B-OC-010 / B-OC-012: the put-back pair names each other; its own reason is the server's PUT_BACK words.
     expect(back.change).toMatchObject({ restores: turnedDown.revision, restoredBy: null, reasonCode: 'PUT_BACK', changeRequestId: null })

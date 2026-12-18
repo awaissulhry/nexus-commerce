@@ -100,11 +100,14 @@ async function nothingToB(events: readonly Event[]): Promise<void> {
 beforeAll(async () => {
   world = await urgencyWorld('s3_asks_break', NS)
   for (const name of ['paid', 'seesPrices', 'noPrices', 'agreed'] as const) orders[name] = await world.addOrder(world.ids.a, name.toUpperCase(), '2026-10-01')
+  // The world's order holds a priced line (4 × 100.00 + 22 % VAT) but no order totals: with none the order has nothing still to pay
+  // and "I paid" is refused (NOTHING_TO_PAY). The totals of that line, as the office's own save writes them.
+  await admin(`UPDATE "SalesOrder" SET "netAmount" = 40000, "vatAmount" = 8800, "grossAmount" = 48800 WHERE id = ANY($1::uuid[])`, [Object.values(orders).map((order) => order.orderId)])
   sales = await world.officePerson('sara.sales@s3-asks.example.com', 'sales')
   salesB = await world.officePerson('bruno.sales@s3-asks.example.com', 'sales', [world.ids.b])
   finance = await world.officePerson('fina.finance@s3-asks.example.com', 'finance')
   manager = await world.officePerson('olga.owner@s3-asks.example.com', 'owner')
-  buyerA = await world.portalPerson('anna.buyer@s3-brand-alpha.example.com', world.ids.a, ['customer-buyer', 'partner-approve', 'partner-comment'])
+  buyerA = await world.portalPerson('anna.buyer@s3-brand-alpha.example.com', world.ids.a, ['customer-buyer', 'partner-approve', 'partner-comment', 'partner-upload']) // upload: AB-8 asks us for a file (portal.upload)
   productionA = await world.portalPerson('paolo.production@s3-brand-alpha.example.com', world.ids.a, ['customer-production', 'partner-approve'])
   buyerB = await world.portalPerson('bea.buyer@s3-brand-beta.example.com', world.ids.b, ['customer-buyer', 'partner-approve'])
   system = callerFor(world.h.database, systemContext(world.ids.tenantId, newId()))
