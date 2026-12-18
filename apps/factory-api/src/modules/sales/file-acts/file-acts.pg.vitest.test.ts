@@ -14,7 +14,7 @@ import { seed as seedShipping } from '../../../../../../packages/factory-db/seed
 import { seedFile } from '../../../../../../packages/factory-db/src/seed-files'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
-import { testAuthenticator } from '../../../core/context'
+import { SYSTEM_ACTOR_ID, testAuthenticator } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { useAbuseGuard } from '../../../platform/abuse/guard'
 import { usePortalOptions } from '../../../platform/auth/portal/service'
@@ -39,6 +39,10 @@ import { useServerClock } from '../../../core/time'
  * only, no new version from the portal while uploads from outside are closed, nothing changes on a closed or cancelled order. Every
  * name is made up. Run with
  * `node scripts/factory/run-pg-tests.mjs modules/sales/file-acts/file-acts`.
+ *
+ * nr-file-acts (next round 2026-12-18, A2; the last describe): each portal act is ONE command — the file, the system's row, the
+ * person's own row (written as them), after the print the change for the office and the floor, and the quiet line commit together
+ * (one requestId, one Idempotency-Key, one source), and a failure inside leaves the file as it was with no row at all.
  */
 
 let h: Harness
@@ -401,5 +405,128 @@ describe('s3-files: files like Gmail on an order (contract § 8)', { timeout: SL
     expect(seenByB.length).toBeGreaterThan(0)
     const found = seenByB.flatMap((entry) => findMarkers(entry.body, aMarkers).map((marker) => `${entry.url} → ${marker}`))
     expect(found).toEqual([])
+  })
+})
+
+// ---- nr-file-acts (next round 2026-12-18, A2): a portal file act is ONE command ------------------------------------------------------
+
+describe('nr-file-acts (A2): a portal file act is one command', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  type Row = { action: string; audience: string; actorId: string; partyId: string | null; idempotencyKey: string | null; requestId: string; after: Json | null }
+  const AUDIT_COLUMNS = `action, audience::text AS audience, "actorId", "partyId", "idempotencyKey", "requestId", after`
+
+  /** A new file of Alpha's own on Alpha's order, from Alpha's portal (announce, the bytes, confirm). */
+  async function alphaOwnFile(name: string): Promise<string> {
+    const bytes = pdf(name)
+    const announced = await post('alpha', portalFiles(w.a.salesOrderId), { originalName: name, contentType: 'application/pdf', sizeBytes: bytes.length, sha256: sha(bytes), group: 'ORDER' })
+    expect(announced.status, JSON.stringify(announced.body)).toBe(201)
+    const put = await h.app.inject({ method: 'PUT', url: announced.body.upload.url, headers: announced.body.upload.headers, payload: bytes })
+    expect(put.statusCode, put.body).toBeLessThan(300)
+    expect((await post('alpha', `${portalFiles(w.a.salesOrderId)}/${announced.body.file.id}/complete`)).status).toBe(200)
+    return announced.body.file.id as string
+  }
+  /** Alpha's order printed (a FIRST print, planted: printing is the print module's): a change of its own file is now "after the print". */
+  const printAlphaOrder = () =>
+    admin(`BEGIN; SET LOCAL session_replication_role = replica; INSERT INTO "OrderPrint" (id, "tenantId", "companyId", "partyId", "salesOrderId", kind, pages, cards) SELECT '${newId()}', "tenantId", "companyId", "partyId", id, 'FIRST', '[]', '[]' FROM "SalesOrder" WHERE id = '${w.a.salesOrderId}' AND NOT EXISTS (SELECT 1 FROM "OrderPrint" WHERE "salesOrderId" = '${w.a.salesOrderId}'); COMMIT;`)
+  const alphaPerson = async (): Promise<string> => (await admin<{ id: string }>(`SELECT id FROM "User" WHERE email = $1`, [people.alpha]))[0]!.id
+  const send = (url: string, key: string, body: unknown = {}) => browsers.alpha.send('POST', url, body, { headers: { 'idempotency-key': key } })
+  /** The audit rows of one request (every command of it). */
+  const rowsOfRequest = (requestId: string) => admin<Row>(`SELECT ${AUDIT_COLUMNS} FROM "AuditLog" WHERE "tenantId" = $1 AND "requestId" = $2 ORDER BY at, id`, [T, requestId])
+  const eventsOf = (correlationId: string) => admin<{ type: string; source: string; payload: Json }>(`SELECT type, source, payload FROM "OutboxEvent" WHERE "tenantId" = $1 AND "correlationId" = $2 ORDER BY id`, [T, correlationId])
+
+  it('a remove after the print: the file, the system row, the person’s row, the change and the quiet line commit together — one requestId, one key, one command', async () => {
+    const fileId = await alphaOwnFile('T-S3F-A one write.pdf')
+    await printAlphaOrder()
+    const key = `nr-file-acts-${newId()}`
+    const answer = await send(`/portal/files/${fileId}/remove`, key, { reason: 'Made-up: one write' })
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+    expect(await admin(`SELECT status::text AS status FROM "StoredFile" WHERE id = $1`, [fileId])).toEqual([{ status: 'REMOVED' }])
+    // The person's own row, written as them (their audience, id and party), after the print.
+    const [person] = await admin<Row>(`SELECT ${AUDIT_COLUMNS} FROM "AuditLog" WHERE action = 'portal.files.remove' AND "recordId" = $1`, [fileId])
+    expect(person).toMatchObject({ audience: 'PARTNER', actorId: await alphaPerson(), partyId: ids.a, idempotencyKey: key, after: { afterPrint: true, act: 'REMOVED', orderId: w.a.salesOrderId } })
+    expect(person!.requestId).toBe(answer.response.headers['x-request-id'])
+    // Every row of the request carries the act's ONE key (before: the person's row had its own, the quiet line none).
+    const rows = await rowsOfRequest(person!.requestId)
+    expect(rows.map((row) => row.action)).toEqual(expect.arrayContaining(['files.removeForCustomer', 'portal.files.remove', 'threads.quietLine']))
+    expect(rows.every((row) => row.idempotencyKey === key), JSON.stringify(rows)).toBe(true)
+    expect(rows.find((row) => row.action === 'files.removeForCustomer')).toMatchObject({ audience: 'SYSTEM', actorId: SYSTEM_ACTOR_ID })
+    expect(rows.filter((row) => row.action === 'portal.files.remove')).toHaveLength(1)
+    // The events: the file's and the change the office and the floor hear of, from the same command (one source).
+    const events = await eventsOf(person!.requestId)
+    expect(events.map((event) => [event.type, event.source])).toEqual(expect.arrayContaining([['file.removed', 'files.removeForCustomer'], ['sales_order.customer_file_changed', 'files.removeForCustomer']]))
+    expect(events.find((event) => event.type === 'sales_order.customer_file_changed')!.payload).toMatchObject({ orderId: w.a.salesOrderId, fileId, act: 'REMOVED', partyId: ids.a })
+    // One quiet line; the office's order reads the change after the print.
+    expect(await quietLines('quiet.fileRemoved', fileId)).toBe(1)
+    const read = await office('GET', `/sales/orders/${w.a.salesOrderId}`)
+    expect(read.status, JSON.stringify(read.body).slice(0, 300)).toBe(200)
+    expect(read.body.order.customerFileChangedAfterPrint).toMatchObject({ fileId, act: 'REMOVED' })
+  })
+
+  it('a failure inside the act’s command writes nothing: the file stays AVAILABLE, no row, no event, no quiet line; the same request again runs whole', async () => {
+    const fileId = await alphaOwnFile('T-S3F-A rolled back.pdf')
+    await printAlphaOrder()
+    const key = `nr-file-acts-${newId()}`
+    // A made-up failure in the act's LAST write (the quiet line's message), for this one file only.
+    await admin(`CREATE FUNCTION nr_file_acts_fail() RETURNS trigger LANGUAGE plpgsql AS $fail$ BEGIN IF NEW."eventArgs"->>'fileId' = '${fileId}' THEN RAISE EXCEPTION 'made-up failure (nr-file-acts)'; END IF; RETURN NEW; END $fail$`)
+    await admin(`CREATE TRIGGER nr_file_acts_fail BEFORE INSERT ON "Message" FOR EACH ROW EXECUTE FUNCTION nr_file_acts_fail()`)
+    try {
+      const failed = await send(`/portal/files/${fileId}/remove`, key, { reason: 'Made-up: rolled back' })
+      expect(failed.status, JSON.stringify(failed.body)).toBeGreaterThanOrEqual(500)
+    } finally {
+      await admin(`DROP TRIGGER IF EXISTS nr_file_acts_fail ON "Message"`)
+      await admin(`DROP FUNCTION IF EXISTS nr_file_acts_fail()`)
+    }
+    expect(await admin(`SELECT status::text AS status FROM "StoredFile" WHERE id = $1`, [fileId])).toEqual([{ status: 'AVAILABLE' }])
+    const actsOn = async () => (await admin<{ action: string }>(`SELECT action FROM "AuditLog" WHERE "recordId" = $1 AND action IN ('files.removeForCustomer', 'portal.files.remove') ORDER BY action`, [fileId])).map((row) => row.action)
+    const eventsOn = async () => (await admin<{ type: string }>(`SELECT type FROM "OutboxEvent" WHERE "tenantId" = $1 AND payload->>'fileId' = $2 AND type IN ('file.removed', 'sales_order.customer_file_changed') ORDER BY type`, [T, fileId])).map((row) => row.type)
+    expect(await actsOn()).toEqual([])
+    expect(await eventsOn()).toEqual([])
+    expect(await quietLines('quiet.fileRemoved', fileId)).toBe(0)
+    expect((await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "IdempotencyReceipt" WHERE key = $1`, [key]))[0]!.n).toBe(0)
+    // The person presses again (the same key): nothing was half done, so it runs whole — one of each.
+    const again = await send(`/portal/files/${fileId}/remove`, key, { reason: 'Made-up: rolled back' })
+    expect(again.status, JSON.stringify(again.body)).toBe(200)
+    expect(await admin(`SELECT status::text AS status FROM "StoredFile" WHERE id = $1`, [fileId])).toEqual([{ status: 'REMOVED' }])
+    expect(await actsOn()).toEqual(['files.removeForCustomer', 'portal.files.remove'])
+    expect(await eventsOn()).toEqual(['file.removed', 'sales_order.customer_file_changed'])
+    expect(await quietLines('quiet.fileRemoved', fileId)).toBe(1)
+  })
+
+  it('rename and a new version: the person’s row and the quiet line (after the print the change too) are written in the files module’s own command', async () => {
+    await printAlphaOrder()
+    const me = await alphaPerson()
+    // Rename (renameFile's `also`).
+    const renamed = await alphaOwnFile('T-S3F-A to rename.pdf')
+    const renameKey = `nr-file-acts-${newId()}`
+    const rename = await send(`/portal/files/${renamed}/rename`, renameKey, { name: 'T-S3F-A renamed.pdf' })
+    expect(rename.status, JSON.stringify(rename.body)).toBe(201)
+    const madeId = rename.body.file.id as string
+    const renameRows = (await admin<Row>(`SELECT ${AUDIT_COLUMNS} FROM "AuditLog" WHERE "recordId" = $1 AND action IN ('files.renameForCustomer', 'portal.files.rename') ORDER BY action`, [madeId]))
+    expect(renameRows.map((row) => [row.action, row.audience, row.idempotencyKey])).toEqual([
+      ['files.renameForCustomer', 'SYSTEM', renameKey],
+      ['portal.files.rename', 'PARTNER', renameKey],
+    ])
+    expect(renameRows[1]).toMatchObject({ actorId: me, partyId: ids.a, after: { renamedFrom: renamed } })
+    expect(new Set(renameRows.map((row) => row.requestId)).size).toBe(1)
+    expect(await quietLines('quiet.fileRenamed', madeId)).toBe(1)
+    // A new version (completeUpload's `also`): announced, its bytes, confirmed.
+    const replaced = await alphaOwnFile('T-S3F-A to replace.pdf')
+    const bytes = pdf('alpha replaced version')
+    const pending = await post('alpha', `/portal/files/${replaced}/versions`, { originalName: 'T-S3F-A replaced 2.pdf', contentType: 'application/pdf', sizeBytes: bytes.length, sha256: sha(bytes) })
+    expect(pending.status, JSON.stringify(pending.body)).toBe(201)
+    const version2 = pending.body.file.id as string
+    const put = await h.app.inject({ method: 'PUT', url: pending.body.upload.url, headers: pending.body.upload.headers, payload: bytes })
+    expect(put.statusCode, put.body).toBeLessThan(300)
+    const completeKey = `nr-file-acts-${newId()}`
+    const complete = await send(`/portal/files/${version2}/complete`, completeKey)
+    expect(complete.status, JSON.stringify(complete.body)).toBe(200)
+    const replaceRows = (await admin<Row>(`SELECT ${AUDIT_COLUMNS} FROM "AuditLog" WHERE "recordId" = $1 AND action IN ('files.completeUpload', 'portal.files.replace') ORDER BY action`, [version2]))
+    expect(replaceRows.map((row) => [row.action, row.audience, row.idempotencyKey])).toEqual([
+      ['files.completeUpload', 'SYSTEM', completeKey],
+      ['portal.files.replace', 'PARTNER', completeKey],
+    ])
+    expect(replaceRows[1]).toMatchObject({ actorId: me, partyId: ids.a, after: { act: 'REPLACED', afterPrint: true } })
+    const events = await eventsOf(replaceRows[1]!.requestId)
+    expect(events.filter((event) => event.type === 'sales_order.customer_file_changed').map((event) => [event.source, event.payload.fileId, event.payload.act])).toEqual([['files.completeUpload', version2, 'REPLACED']])
+    expect(await quietLines('quiet.fileReplaced', version2)).toBe(1)
   })
 })

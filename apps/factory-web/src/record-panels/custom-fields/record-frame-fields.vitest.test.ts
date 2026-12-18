@@ -86,7 +86,7 @@ describe('F-OO-211 — the order page builds its custom fields once and Overview
     expect(container).toContain("const customFields = value && tab === 'overview' ? <RecordCustomFields record={{ type: 'SalesOrder', id: value.id }} title={value.number} version={value.version /* F-OO-213 */} onSaved={fieldsSaved} readOnly={fieldsReadOnly} empty={<NoCustomFieldCard />} /> : null")
     // Read-only by the view's own rule (no second rule for who changes nothing here).
     expect(container).toContain('const fieldsReadOnly = readOnlyOnPage(model.can, { assignSupervisor: model.people?.mayAssign, qualityHold: model.workOrderActs?.can.qualityHold })')
-    expect(container).toContain('customFields={customFields}')
+    expect(container).toContain('customFields={reads.fields ? customFields : null}') // nr-file-acts (D2): only to who reads the order's fields
     // Never the frame's slot on the order page.
     expect(container).not.toMatch(/\bfields=\{/)
   })

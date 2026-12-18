@@ -67,10 +67,10 @@ import { caseChangeRefusal, FILE_ACT_REFUSALS, isClosedOrder, isEndedRequest, is
  *
  * WRITES: one command per act — the files (status, its version), one audit row on the file asked (the act, every file id, the order's
  * place), file.removed / file.put_back. The portal's act runs as the tenant's system over the order's company and the party (the
- * partner role writes no file), then the person's own audit row (the order log's "File removed" by them) and, when the customer
- * changed a file of a PRINTED, open order (replace, remove, put back), sales_order.customer_file_changed (the change-note writer
- * tells the office and the floor). One quiet chat line per act, only when the file is shared with the customer (a priced file
- * carries no name).
+ * partner role writes no file); in the SAME command (nr-file-acts, A2: portalPersonInCommand) the person's own audit row, written as
+ * them (the order log's "File removed" by them) and, when the customer changed a file of a PRINTED, open order (replace, remove, put
+ * back), sales_order.customer_file_changed (the change-note writer tells the office and the floor). One quiet chat line per act, in the
+ * act's command too, only when the file is shared with the customer (a priced file carries no name).
  */
 
 type Reader = FactoryClient | CommandTx
@@ -441,6 +441,8 @@ interface PortalFile {
   readonly place: FamilyPlace
   readonly uploader: CommandCaller
   readonly system: CommandCaller
+  /** nr-file-acts (A2): the portal person the act is said by (the request's own session) — their row is written as them. */
+  readonly person: { readonly actorId: string; readonly partyId: string }
 }
 
 /**
@@ -473,37 +475,40 @@ async function portalOwnFile(app: FastifyInstance, request: FastifyRequest, file
   if (owner.side !== 'CUSTOMER' || owner.partyId !== partyId) throw new ForbiddenError(FILE_ACT_WORDS.factoryFile[partnerLocaleOf(reader.session.person.locale)])
   const refusal = portalChangeRefusal(file, place.orderStatus, place.requestStatus) ?? (place.askEnded ? 'ENDED_ASK' : null /* s2-lines-tabs */) ?? caseChangeRefusal('portal', place.returnCase)
   if (refusal) throw refusedInWords(refusal, reader)
-  return { reader, file, place, uploader: partnerUploader(request, reader.session.tenantId, place.companyId, partyId), system }
+  // nr-file-acts (A2): the person of the request's portal session, of the party the act runs for (the uploader's one party).
+  const context = request.factoryContext
+  if (context?.audience !== 'partner' || context.partyId !== partyId) throw new NotFoundError('File not found.')
+  return { reader, file, place, uploader: partnerUploader(request, reader.session.tenantId, place.companyId, partyId), system, person: { actorId: context.actorId, partyId } }
 }
 
 /** A refusal of ./rules.ts in the person's language (409). */
 const refusedInWords = (refusal: FileActRefusal, reader: PortalReader): InvalidStateError => new InvalidStateError(FILE_ACT_REFUSALS[refusal][partnerLocaleOf(reader.session.person.locale)])
 
-/** The person's own row of a portal act (the order log names them) and, after the print, the change the office and the floor hear of. */
-async function portalPersonRow(app: FastifyInstance, request: FastifyRequest, own: PortalFile, args: { readonly action: Permission; readonly fileId: string; readonly fileIds: readonly string[]; readonly act: CustomerFileAct | null; readonly idempotencyKey: string | undefined; readonly reason?: string | null; readonly more?: Record<string, unknown> }): Promise<void> {
-  const printed = args.act ? await own.system.withClient((client) => printedOpenOrder(client, own.place)) : null
-  await commandOn(app, request, { name: args.action, idempotencyKey: args.idempotencyKey ? `${args.idempotencyKey}:by` : undefined, input: { fileId: args.fileId } }, async (tools) => {
-    const reason = args.reason?.trim() ? args.reason.trim().slice(0, 500) : null
-    tools.audit({
-      action: args.action,
-      recordType: 'StoredFile',
-      recordId: args.fileId,
-      companyId: own.place.companyId,
-      after: { fileIds: [...args.fileIds], orderId: own.place.orderId, requestId: own.place.requestId, lineId: own.place.lineId, ...caseOf(own.place), afterPrint: printed !== null, ...(args.act ? { act: args.act } : {}), ...(args.more ?? {}) },
-      ...(reason ? { reason } : {}),
-    })
-    if (printed !== null && args.act) {
-      tools.emit({ type: 'sales_order.customer_file_changed', subject: printed, companyId: own.place.companyId, payload: { orderId: printed, fileId: args.fileId, act: args.act, lineId: orderLineOf(own.place), partyId: own.place.partyId } })
-    }
-    return null
+/**
+ * nr-file-acts (next round 2026-12-18, A2): the person's own part of a portal act, INSIDE the act's command (the tenant's system,
+ * `tools`): the person's own audit row (AuditEntry.as: their audience, id and party — the order log's "File removed" by them, the
+ * "File changed after print" chip), after the print the change the office and the floor hear of, and the customer's quiet line (only
+ * a file the customer opens — it is its own; a priced file carries no name). One transaction with the act: a stop between them loses
+ * nothing any more, and a failure anywhere leaves the file as it was.
+ */
+async function portalPersonInCommand(tools: CommandTools, own: PortalFile, args: { readonly action: Permission; readonly fileId: string; readonly fileIds: readonly string[]; readonly act: CustomerFileAct | null; readonly reason?: string | null | undefined; readonly more?: Record<string, unknown>; readonly quiet: { readonly file: OfficeRow; readonly key: QuietLineKey; readonly args?: Record<string, string> } }): Promise<void> {
+  const printed = args.act ? await printedOpenOrder(tools.tx, own.place) : null
+  const reason = args.reason?.trim() ? args.reason.trim().slice(0, 500) : null
+  tools.audit({
+    action: args.action,
+    recordType: 'StoredFile',
+    recordId: args.fileId,
+    companyId: own.place.companyId,
+    after: { fileIds: [...args.fileIds], orderId: own.place.orderId, requestId: own.place.requestId, lineId: own.place.lineId, ...caseOf(own.place), afterPrint: printed !== null, ...(args.act ? { act: args.act } : {}), ...(args.more ?? {}) },
+    ...(reason ? { reason } : {}),
+    as: { audience: 'PARTNER', actorId: own.person.actorId, partyId: own.person.partyId },
   })
-}
-
-/** The customer's quiet line of an act (as the tenant's system, right after; only a file the customer opens — it is its own). */
-async function portalQuiet(request: FastifyRequest, own: PortalFile, file: OfficeRow, key: QuietLineKey, args: Record<string, string> = {}): Promise<void> {
+  if (printed !== null && args.act) {
+    tools.emit({ type: 'sales_order.customer_file_changed', subject: printed, companyId: own.place.companyId, payload: { orderId: printed, fileId: args.fileId, act: args.act, lineId: orderLineOf(own.place), partyId: own.place.partyId } })
+  }
   const record = quietRecordOf(own.place)
-  if (!record || !speaks(file)) return
-  await writeQuietLineAfter(request, own.reader.session.tenantId, { record, by: 'CUSTOMER', eventKey: key, eventArgs: { fileId: file.id, ...quietName(file), ...args } })
+  const { file } = args.quiet
+  if (record && speaks(file)) await writeQuietLine(tools, { record, by: 'CUSTOMER', actorId: own.person.actorId, eventKey: args.quiet.key, eventArgs: { fileId: file.id, ...quietName(file), ...(args.quiet.args ?? {}) } })
 }
 
 /** The file as the portal answers it (the partner's own columns). */
@@ -515,13 +520,13 @@ async function portalView(own: PortalFile, fileId: string): Promise<FileView> {
 /** POST /portal/files/:fileId/remove */
 export async function portalRemoveFile(app: FastifyInstance, request: FastifyRequest, fileId: string, input: { readonly reason?: string | null | undefined }, idempotencyKey?: string): Promise<{ file: FileView }> {
   const own = await portalOwnFile(app, request, fileId, 'AVAILABLE')
-  // On the app's clock, as the person's own row just after (portalPersonRow): the act's two rows read in the order they were written.
-  const { result: done } = await commandOn(app, own.uploader, { name: PORTAL_REMOVE_SYSTEM_ACTION, idempotencyKey, input: { fileId, reason: input.reason ?? null } }, async (tools) => {
+  // nr-file-acts (A2): ONE command on the app's clock — the act as the tenant's system (its row first), then the person's own row, after
+  // the print the change, and the quiet line: the act's rows read in the order they were written, and nothing is ever half done.
+  await commandOn(app, own.uploader, { name: PORTAL_REMOVE_SYSTEM_ACTION, idempotencyKey, input: { fileId, reason: input.reason ?? null } }, async (tools) => {
     const act = await removeInCommand(tools, { fileId, place: own.place, action: PORTAL_REMOVE_SYSTEM_ACTION, reason: input.reason, locale: partnerLocaleOf(own.reader.session.person.locale) })
+    await portalPersonInCommand(tools, own, { action: PORTAL_FILE_REMOVED_ACTION, fileId, fileIds: act.fileIds, act: 'REMOVED', reason: input.reason, quiet: { file: own.file, key: 'quiet.fileRemoved' } })
     return { fileIds: [...act.fileIds] }
   })
-  await portalPersonRow(app, request, own, { action: PORTAL_FILE_REMOVED_ACTION, fileId, fileIds: done.fileIds, act: 'REMOVED', idempotencyKey, reason: input.reason })
-  await portalQuiet(request, own, own.file, 'quiet.fileRemoved')
   return { file: await portalView(own, fileId) }
 }
 
@@ -531,21 +536,31 @@ export async function portalPutBackFile(app: FastifyInstance, request: FastifyRe
   const removed = await own.system.withClient((client) => removedFactsOf(client, 'portal', own.reader.session.partyId, [own.file]))
   const refusal = portalPutBackRefusal(removed.get(fileId)?.removedBy)
   if (refusal) throw refusedInWords(refusal, own.reader)
-  const { result: done } = await commandOn(app, own.uploader, { name: 'files.putBackForCustomer', idempotencyKey, input: { fileId } }, async (tools) => {
+  // nr-file-acts (A2): ONE command, as the remove.
+  await commandOn(app, own.uploader, { name: 'files.putBackForCustomer', idempotencyKey, input: { fileId } }, async (tools) => {
     const act = await putBackInCommand(tools, { fileId, place: own.place, action: 'files.putBackForCustomer', locale: partnerLocaleOf(own.reader.session.person.locale) })
+    await portalPersonInCommand(tools, own, { action: PORTAL_FILE_PUT_BACK_ACTION, fileId, fileIds: act.fileIds, act: 'PUT_BACK', quiet: { file: own.file, key: 'quiet.filePutBack' } })
     return { fileIds: [...act.fileIds] }
   })
-  await portalPersonRow(app, request, own, { action: PORTAL_FILE_PUT_BACK_ACTION, fileId, fileIds: done.fileIds, act: 'PUT_BACK', idempotencyKey })
-  await portalQuiet(request, own, own.file, 'quiet.filePutBack')
   return { file: await portalView(own, fileId) }
 }
 
 /** POST /portal/files/:fileId/rename — the office's rename (a new version under the new name), on the customer's own file only. */
 export async function portalRenameFile(runtime: FilesRuntime, app: FastifyInstance, request: FastifyRequest, fileId: string, input: { readonly version?: number | undefined; readonly name: string }, idempotencyKey?: string): Promise<{ file: FileView }> {
   const own = await portalOwnFile(app, request, fileId, 'AVAILABLE')
-  const made = await renameFile(runtime, own.uploader, fileId, { version: input.version ?? own.file.version, name: input.name }, idempotencyKey, { commandName: 'files.renameForCustomer' })
-  await portalPersonRow(app, request, own, { action: PORTAL_FILE_RENAMED_ACTION, fileId: made.id, fileIds: [made.id], act: null, idempotencyKey, more: { renamedFrom: fileId } })
-  if (speaks(own.file)) await portalQuiet(request, own, { ...own.file, id: made.id, originalName: made.originalName }, 'quiet.fileRenamed', own.file.priced ? {} : { from: quietText(own.file.originalName), to: quietText(made.originalName) })
+  // nr-file-acts (A2): the person's row and the quiet line inside the rename's own command (its `also`).
+  const made = await renameFile(runtime, own.uploader, fileId, { version: input.version ?? own.file.version, name: input.name }, idempotencyKey, {
+    commandName: 'files.renameForCustomer',
+    also: (tools, row) =>
+      portalPersonInCommand(tools, own, {
+        action: PORTAL_FILE_RENAMED_ACTION,
+        fileId: row.id,
+        fileIds: [row.id],
+        act: null,
+        more: { renamedFrom: fileId },
+        quiet: { file: { ...own.file, id: row.id, originalName: row.originalName }, key: 'quiet.fileRenamed', args: own.file.priced ? {} : { from: quietText(own.file.originalName), to: quietText(row.originalName) } },
+      }),
+  })
   return { file: await portalView(own, made.id) }
 }
 
@@ -562,13 +577,14 @@ export async function portalNewVersion(runtime: FilesRuntime, app: FastifyInstan
 export async function portalCompleteVersion(runtime: FilesRuntime, app: FastifyInstance, request: FastifyRequest, newFileId: string, idempotencyKey?: string): Promise<{ file: FileView }> {
   const own = await portalOwnFile(app, request, newFileId, 'ANY_LIVE')
   if ((own.file.versionNo ?? 1) < 2 || own.file.seriesId === null) throw new NotFoundError('File not found.')
-  const view = await completeUpload(runtime, own.uploader, newFileId, idempotencyKey)
-  // Said once, when this call confirmed the bytes: AVAILABLE, or held for its virus scan (a repeated confirm says nothing again; a
-  // mismatch or an infected file replaced nothing).
-  if (own.file.status === 'PENDING_UPLOAD' && (view.status === 'AVAILABLE' || (view.status === 'QUARANTINED' && view.quarantineReason === SCAN_REASONS.pending))) {
-    await portalPersonRow(app, request, own, { action: PORTAL_FILE_REPLACED_ACTION, fileId: newFileId, fileIds: [newFileId], act: 'REPLACED', idempotencyKey, more: { seriesId: own.file.seriesId } })
-    await portalQuiet(request, own, own.file, 'quiet.fileReplaced')
-  }
+  // nr-file-acts (A2): said once, INSIDE the command that confirmed the bytes (completeUpload's `also`): AVAILABLE, or held for its virus
+  // scan. A repeated confirm says nothing again; a mismatch replaced nothing.
+  await completeUpload(runtime, own.uploader, newFileId, idempotencyKey, {}, {
+    also: async (tools, row) => {
+      if (row.status !== 'AVAILABLE' && !(row.status === 'QUARANTINED' && row.quarantineReason === SCAN_REASONS.pending)) return
+      await portalPersonInCommand(tools, own, { action: PORTAL_FILE_REPLACED_ACTION, fileId: newFileId, fileIds: [newFileId], act: 'REPLACED', more: { seriesId: own.file.seriesId }, quiet: { file: own.file, key: 'quiet.fileReplaced' } })
+    },
+  })
   return { file: await portalView(own, newFileId) }
 }
 

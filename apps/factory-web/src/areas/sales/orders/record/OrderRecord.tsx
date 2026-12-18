@@ -124,6 +124,7 @@ import { useOrderFlow } from './band/use-order-flow' // owb-of5: the design band
 import { useOrderOwnColumns } from './use-own-columns' // owr-s2-f2a (finish row 5)
 import type { OrderFile } from '../../../../lib/record-thread/files-view/model' // owr-s4-f9 (row 55)
 import { measurementsHrefOf } from './viewer-measurements' // owr-s4-f9 (row 55): the rider's measurement profile page
+import { orderReadsOf } from './order-reads' // nr-file-acts (D2): the page reads only what its reader may read (no 403 call)
 
 /**
  * `/w/<company>/sales/orders/<id>` (SCR-039): loads the order (orders.view; the API checks its company and customer),
@@ -166,6 +167,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const params = useSearchParams()
   const prefix = pathname.replace(/\/sales\/orders\/[^/]+\/?$/, '')
   const can = useMemo(() => abilitiesOf(session.permissions), [session.permissions])
+  const reads = useMemo(() => orderReadsOf(session.permissions), [session.permissions]) // nr-file-acts (D2)
   // F-SA-230: the tabs re-cut; an old address lands on its new tab and section (`?tab=margin` → Money #margin with the margin grain).
   const landing = landingOf(params?.get('tab'), can)
   const tabsOfReader = useMemo(() => recordTabs(can), [can]) // N14 (Session 3): a waiting row opens only a tab this reader has
@@ -227,18 +229,21 @@ function RecordContainer({ orderId }: { orderId: string }) {
           .then((answer) => setVersions(part(answer)))
           .catch((error: unknown) => setVersions({ value: null, problem: readProblem(error) }))
       }
-      // B-W2a-50: the payment schedule and the amendments (none yet: nothing to read).
-      setSchedule((known) => known ?? PART_LOADING)
-      getSchedule(api, value.id)
-        .then((answer) => setSchedule(part(answer)))
-        .catch((error: unknown) => setSchedule({ value: null, problem: readProblem(error) }))
+      // B-W2a-50: the payment schedule and the amendments (none yet: nothing to read). nr-file-acts (D2): the schedule only for who
+      // reads it (orders.view): never a 403 call for the designer.
+      if (reads.schedule) {
+        setSchedule((known) => known ?? PART_LOADING)
+        getSchedule(api, value.id)
+          .then((answer) => setSchedule(part(answer)))
+          .catch((error: unknown) => setSchedule({ value: null, problem: readProblem(error) }))
+      }
       // F-SA-236: the amendments (with their frozen snapshots) are read when "Before → after" opens, no longer on every read: Changes'
       // history comes from the ONE `…/changes` read (the depth's). gh-s1-reread (A4): while "Before → after" is open its snapshots stay
       // (a re-read under it — the poll, a live event — no longer turns the window into an endless "Reading…"); closed, they are read again
       // when it next opens.
       if (dialogRef.current?.kind !== 'compare') setAmendments(null)
     },
-    [api, can.viewWorkOrders, can.viewInvoices, can.viewQuotes],
+    [api, can.viewWorkOrders, can.viewInvoices, can.viewQuotes, reads.schedule],
   )
 
   // F-SA-236: the amendments' snapshots for "Before → after" (read when the dialog opens; a line the order no longer holds is named
@@ -626,16 +631,19 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const readyVersion = order.status === 'ready' ? order.value.version : null
   const readRequests = useCallback(() => {
     if (!readyId) return
-    setRequests((known) => known ?? PART_LOADING)
-    listOrderRequests(api, readyId)
-      .then((rows) => setRequests(part(rows)))
-      // owr-gh-s2-order-reads (T5): a failed re-read (the poll, an event) keeps the requests shown; a failed first read says so.
-      .catch((error: unknown) => setRequests((known) => (known?.value ? known : { value: null, problem: readProblem(error) })))
+    // nr-file-acts (D2): the customer's requests only for who reads them (orders.view or workorders.view): never a 403 call.
+    if (reads.requests) {
+      setRequests((known) => known ?? PART_LOADING)
+      listOrderRequests(api, readyId)
+        .then((rows) => setRequests(part(rows)))
+        // owr-gh-s2-order-reads (T5): a failed re-read (the poll, an event) keeps the requests shown; a failed first read says so.
+        .catch((error: unknown) => setRequests((known) => (known?.value ? known : { value: null, problem: readProblem(error) })))
+    }
     if (!mayAsked) return
     readRecordRequests(api, { type: 'SalesOrder', id: readyId })
       .then((answer) => setAskedOfCustomer(part(answer.requests)))
       .catch((error: unknown) => setAskedOfCustomer((known) => (known?.value ? known : { value: null, problem: readProblem(error) })))
-  }, [api, readyId, mayAsked])
+  }, [api, readyId, mayAsked, reads.requests])
   // F-SA-243: read on every tab while the production read says a request waits or a change has steps left — the band notice and
   // Overview name them (none waiting: no read at all, as before).
   const changesPart = production.state?.status === 'ready' ? production.state.read.changes : undefined
@@ -1103,7 +1111,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
         ) : null
       }
       // B-TH-280: the order's custom fields; F-SA-233: on Overview; F-OO-211: beside Order facts (Overview's 7 + 8 pair).
-      customFields={customFields}
+      // nr-file-acts (D2): only to who reads them (orders.view) — the designer's page calls no 403 read and draws no card.
+      customFields={reads.fields ? customFields : null}
       actions={{
         flow: flow.actions, // owb-of5
         onZoomClose: () => setZoomAt(null), // owr-s1-32

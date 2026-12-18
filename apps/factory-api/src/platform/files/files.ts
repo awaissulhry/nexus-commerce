@@ -871,10 +871,20 @@ function mismatchOf(file: OfficeRow, object: StoredObject): QuarantineReason | n
 }
 
 /**
+ * nr-file-acts (next round 2026-12-18, A2): what a module adds INSIDE the confirm's own command, as renameFile's `also` — the portal's
+ * new version of a customer's own file writes the person's row, after the print the change, and the quiet line in the same
+ * transaction. It runs only in the command that confirmed the bytes, with the file as that command left it (AVAILABLE, or QUARANTINED:
+ * held for its virus scan, or a mismatch); a repeated confirm and a scan run later never call it.
+ */
+export interface CompleteOptions {
+  readonly also?: (tools: CommandTools, row: OfficeRow) => Promise<void>
+}
+
+/**
  * files.completeUpload: the store's HEAD decides AVAILABLE or QUARANTINED. Confirming an AVAILABLE file again changes
  * nothing. A file of a record type its module owns (owned.ts) is confirmed only by that module (`viaModule`).
  */
-export async function completeUpload(runtime: FilesRuntime, caller: CommandCaller, fileId: string, idempotencyKey?: string, path: UploadPath = {}): Promise<FileView> {
+export async function completeUpload(runtime: FilesRuntime, caller: CommandCaller, fileId: string, idempotencyKey?: string, path: UploadPath = {}, options: CompleteOptions = {}): Promise<FileView> {
   const before = await readOffice(caller, fileId)
   mayWrite(caller, FILES_UPLOAD, { companyId: before.companyId, floorSiteId: null, partyId: null })
   assertGenericPath(before.recordType, before.kind, path)
@@ -892,7 +902,8 @@ export async function completeUpload(runtime: FilesRuntime, caller: CommandCalle
   const { result } = await command(
     caller,
     { name: 'files.completeUpload', idempotencyKey, input: { fileId }, record: { type: 'StoredFile', id: fileId, expectedVersion: before.version } },
-    async ({ tx, audit, emit, now, context: inside /* B-SA-002 */ }) => {
+    async (tools) => {
+      const { tx, audit, emit, now, context: inside /* B-SA-002 */ } = tools
       const current = await tx.storedFile.findUniqueOrThrow({ where: { id: fileId }, select: SELECT_FOR.office })
       // With a scanner, a matching upload waits QUARANTINED (`scan_pending`) until its scan says CLEAN (B-W2a-42).
       const to = reason === null && !scanner ? 'AVAILABLE' : 'QUARANTINED'
@@ -908,6 +919,7 @@ export async function completeUpload(runtime: FilesRuntime, caller: CommandCalle
         // B-W2b-160 (COL-046): a later version that became AVAILABLE supersedes the earlier ones in this transaction.
         await supersedeEarlierVersions({ tx, audit, now }, fileId)
       }
+      if (options.also) await options.also(tools, row) // nr-file-acts (A2)
       return viewOf(row)
     },
   )

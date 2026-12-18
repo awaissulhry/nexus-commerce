@@ -50,7 +50,7 @@ describe('owr-gh-s2-order-reads: the order page reads itself again with no live 
     expect(page).toContain("if (parts.includes('work') || parts.includes('lines') || parts.includes('quality')) flow.actions.onBaskets?.()")
     expect(page).toContain("if (parts.includes('shipments') || parts.includes('order')) flow.rereadLegs()")
     const flow = read('./band/use-order-flow.ts')
-    expect(flow).toContain('}, [api, orderId, status, locale, basketsRead])')
+    expect(flow).toContain('}, [api, orderId, status, locale, basketsRead, reads.baskets])') // nr-file-acts (D2): + reads.baskets
     expect(flow).toContain('if (basketsFor.current === orderId) return // owr-gh-s2-order-reads: keep what is shown')
   })
 

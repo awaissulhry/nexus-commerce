@@ -118,6 +118,22 @@ export interface AuditEntry {
   readonly companyId?: string | null
   /** The record's site, when known. A floor row always carries the device's site. */
   readonly siteId?: string | null
+  /**
+   * nr-file-acts (next round 2026-12-18, A2): the row is a portal PERSON's own, written by the tenant's system in the SAME command as
+   * the act it runs for them (the partner role writes no file): its audience, actor and party come from here, not from the writer.
+   * Only a command in the system context may record it, and only for a party its grants name (the person's own party); anything
+   * else is a bug (500).
+   */
+  readonly as?: AuditAs
+}
+
+/** nr-file-acts (A2): who an audit row of a system command is written as (AuditEntry.as). */
+export interface AuditAs {
+  readonly audience: 'PARTNER'
+  /** The portal person. */
+  readonly actorId: string
+  /** The person's own party. */
+  readonly partyId: string
 }
 
 /** An event the work emits; the outbox writer stores it in the same transaction (A1 §3.4). */
@@ -453,15 +469,16 @@ function auditRow(entry: AuditEntry, spec: CommandSpec<string, unknown>, writer:
   }
   const before = json(entry.before)
   const after = json(entry.after)
+  const as = entry.as // nr-file-acts (A2): checked by checkEntry (a system command, a party its grants name)
   return {
     id: newId(),
     companyId: entry.companyId !== undefined ? entry.companyId : writer.companyId,
     siteId,
-    partyId: writer.partyId,
+    partyId: as ? as.partyId : writer.partyId,
     at: now,
     deviceTime: spec.deviceTime ?? null,
-    audience: writer.audience,
-    actorId: writer.actorId,
+    audience: as ? as.audience : writer.audience,
+    actorId: as ? as.actorId : writer.actorId,
     deviceId: writer.deviceId,
     action: entry.action ?? spec.name,
     recordType: entry.recordType,
@@ -474,13 +491,28 @@ function auditRow(entry: AuditEntry, spec: CommandSpec<string, unknown>, writer:
   }
 }
 
-function checkEntry(entry: AuditEntry): AuditEntry {
+function checkEntry(entry: AuditEntry, context: RequestContext): AuditEntry {
   if (typeof entry?.recordType !== 'string' || !/^[A-Z][A-Za-z0-9]{0,63}$/.test(entry.recordType)) {
     throw new ApiError('internal_error', 'An audit entry needs the record\'s model name (recordType).')
   }
   if (!isUuid(entry.recordId)) throw new ApiError('internal_error', 'An audit entry needs the record\'s id (a UUID).')
   if (entry.action !== undefined && !isPermission(entry.action)) throw new ApiError('internal_error', `Audit action ${JSON.stringify(entry.action)} is not <module>.<action>.`)
+  if (entry.as !== undefined) checkAs(entry.as, context)
   return entry
+}
+
+/**
+ * nr-file-acts (A2): an audit row written as a person — only by a system command (any other writer is the person itself, or
+ * someone else), as a portal person (PARTNER) of a party the command's grants name (partnerUploader: the person's own party only).
+ */
+function checkAs(as: AuditAs, context: RequestContext): void {
+  if (context.audience !== 'system') throw new ApiError('internal_error', `Only a system command records an audit row as a person; this one runs as ${context.audience}.`)
+  if (as?.audience !== 'PARTNER' || !isUuid(as.actorId) || as.actorId === SYSTEM_ACTOR_ID || !isUuid(as.partyId)) {
+    throw new ApiError('internal_error', 'An audit row as a person needs the audience PARTNER, the person\'s id and the person\'s party.')
+  }
+  if (!context.grants.some((grant) => grant.parties !== 'all' && grant.parties.includes(as.partyId))) {
+    throw new ApiError('internal_error', 'An audit row as a person names a party the command does not act for.')
+  }
 }
 
 function checkEvent(event: CommandEvent): CommandEvent {
@@ -539,7 +571,7 @@ export async function runCommand<Result, State extends string = string, Facts = 
             record,
             audit(entry) {
               if (!open) throw new ApiError('internal_error', 'audit() was called after the command\'s work ended.')
-              audits.push(checkEntry(entry))
+              audits.push(checkEntry(entry, context))
             },
             emit(event) {
               if (!open) throw new ApiError('internal_error', 'emit() was called after the command\'s work ended.')
