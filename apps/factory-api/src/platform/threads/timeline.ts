@@ -10,7 +10,7 @@ import { changeSummary, encodeCursor, mergeNewestFirst, type TimelineKind } from
 import type { CommandCaller } from '../../core/command'
 import { actorOf } from '../../core/context'
 import { workerGatesFor, workersAmong } from '../../modules/people/privacy/worker-gate'
-import { AUDIT_READ, AUDIT_SCOPE_COLUMNS } from '../audit/read'
+import { AUDIT_READ, AUDIT_SCOPE_COLUMNS, readsWholeHistory } from '../audit/read' // PR-1: readsWholeHistory
 import type { TimelineEntryView } from './contract'
 import { afterCursor, contextOf, cursorOf, officeRecord, type RecordRef } from './threads'
 // B-W2b-371: a record type's thread gate (a rider's profile: sales.measurements.view).
@@ -107,7 +107,13 @@ export async function readTimeline(
       : []
 
     // Who stays behind the gate on this page: one look at the workers, one read of each site's gate.
-    const detailed = (row: (typeof changes)[number]) => can(actor, AUDIT_READ, { companyId: row.companyId, siteId: row.siteId, partyId: row.partyId })
+    // PR-1 (the audit wall): a row of no party (every office and system row) shows its values only to a person who reads the record's
+    // whole history (audit/read.ts readsWholeHistory, as GET /audit/:recordType/:recordId): a certificate no brand holds names its
+    // model and the customers' styles it covers, a change order its style — a person limited to other customers reads that a field
+    // changed, never to what.
+    const readsRow = (row: (typeof changes)[number]) => can(actor, AUDIT_READ, { companyId: row.companyId, siteId: row.siteId, partyId: row.partyId })
+    const wholeHistory = changes.some((row) => row.partyId === null && readsRow(row)) && (await readsWholeHistory(client, actor, record.type, record.id))
+    const detailed = (row: (typeof changes)[number]) => readsRow(row) && (row.partyId !== null || wholeHistory)
     const valueIds = new Map(changes.filter(detailed).map((row) => [row.id, idsIn([row.before, row.after])]))
     const workers = await workersAmong(client, [...valueIds.values()].flatMap((ids) => [...ids]))
     const onTheFloor = (row: (typeof changes)[number]) => row.audience === 'FLOOR' || [...(valueIds.get(row.id) ?? [])].some((id) => workers.has(id))

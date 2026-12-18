@@ -6,7 +6,9 @@ import { asksOf, dayWhere, filterWhere } from '../list-filters/where' // N33
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains' // B-CP-025
 import { COST_HELD_ACTION_PREFIXES, COST_HELD_ACTIONS, COST_HELD_RECORDS, seesCostChanges } from './cost-held' // owr-b-81
 import { serverClock } from '../../core/time'
-import { fileRecordScope, reachesFileRecord } from '../files/record-scope'
+import { reachesFileRecord } from '../files/record-scope'
+import { historyRecordScope } from './history-scope' // PR-1 (the audit wall)
+import type { CommandTx } from '../../core/command'
 import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { parseInstant } from '@nexus/factory-domain/core/time'
@@ -48,16 +50,28 @@ export function auditScope(actor: Actor): Prisma.AuditLogWhereInput {
  * reads every row of it — a row of no party too — when it reaches the record, as the files read a record (platform/files
  * record-scope: a work order through its customer, a record that names no customer — an employee, a setting — like any other
  * record of its company); a record it does not reach, or an unknown one, shows only the rows the log shows it (auditScope).
+ * PR-1 (the audit wall): the record is read through ./history-scope.ts — a child through its parent, a type that names no customer
+ * only when listed so, a history of every customer's goods (a certificate no brand holds …) whole only to every-customer readers.
  */
 async function auditHistoryScope(client: FactoryClient, actor: Actor, recordType: string, recordId: string): Promise<Prisma.AuditLogWhereInput> {
   const wide = moneyHeld(actor, scopeWhere(actor, AUDIT_READ, AUDIT_SCOPE_COLUMNS) as Prisma.AuditLogWhereInput) // B-CP-025, owr-b-81
-  if (reachesEveryParty(actor, AUDIT_READ)) return wide
-  if (!isUuid(recordId) || !actor.tenantId) return auditScope(actor)
+  return (await readsWholeHistory(client, actor, recordType, recordId)) ? wide : auditScope(actor) // PR-1
+}
+
+/**
+ * PR-1 (the audit wall): whether the person reads EVERY row of one record's history, its rows of no party too (office and system
+ * rows carry none): a person who reaches every customer always; anyone else only when it reaches the record's customer
+ * (./history-scope.ts historyRecordScope). The record history routes and a record timeline's change values (platform/threads
+ * timeline.ts) ask this one rule.
+ */
+export async function readsWholeHistory(client: FactoryClient | CommandTx, actor: Actor, recordType: string, recordId: string): Promise<boolean> {
+  if (reachesEveryParty(actor, AUDIT_READ)) return true
+  if (!isUuid(recordId) || !actor.tenantId) return false
   // B-CP-025: an order's customer's prices are one history whose record id is the order: it is read through the order.
   // s4 (N28): a return row's two amounts are one history whose record id is the row: it is read through the row (→ its RMA).
   const heldBy = PRICE_HELD_PARENTS.get(recordType)
-  const found = await fileRecordScope(client, actor.tenantId, heldBy ? { recordType: heldBy, recordId } : { recordType, recordId })
-  return reachesFileRecord(actor, AUDIT_READ, found, null) ? wide : auditScope(actor)
+  const found = await historyRecordScope(client, actor.tenantId, heldBy ? { recordType: heldBy, recordId } : { recordType, recordId })
+  return reachesFileRecord(actor, AUDIT_READ, found, null)
 }
 // ── end fix-pr-8 ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 

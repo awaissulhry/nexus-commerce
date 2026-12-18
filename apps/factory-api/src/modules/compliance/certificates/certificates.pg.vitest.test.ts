@@ -12,7 +12,7 @@ import type { Grant } from '@nexus/factory-domain/core/permissions'
 import type { Clock } from '@nexus/factory-domain/core/time'
 import { localFileStore } from '../../../adapters/local-files/local'
 import { buildApp } from '../../../core/app'
-import { callerFor } from '../../../core/command'
+import { callerFor, COMMAND_SETTINGS, runCommand } from '../../../core/command'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { runTick, type CronSettings } from '../../../core/cron'
 import type { Log } from '../../../core/queue'
@@ -58,6 +58,7 @@ const companyA = newId()
 const companyA2 = newId()
 const companyB = newId()
 const brandA = newId()
+const brandB = newId() // PR-1 (the audit wall): a second brand, made in its describe
 const riderParty = newId()
 const supplierA = newId()
 const user = newId()
@@ -88,6 +89,10 @@ const SESSIONS: Record<string, SessionContext> = {
   'files-admin': { audience: 'office', tenantId: tenantA, actorId: user, grants: [grant(['files.read', 'files.delete', 'files.manage'])] },
   writer: { audience: 'office', tenantId: tenantA, actorId: user, grants: [grant(['threads.read', 'threads.post'])] },
   'manager-b': { audience: 'office', tenantId: tenantB, actorId: user, grants: [grant([VIEW, MANAGE, 'threads.read', 'threads.post'])] },
+  // PR-1 (the audit wall): Sales of one brand each with the history right, and the production unit (every customer).
+  'sales-a': { audience: 'office', tenantId: tenantA, actorId: user, grants: [{ ...grant([VIEW, 'audit.read', 'threads.read']), parties: [brandA] }] },
+  'sales-b': { audience: 'office', tenantId: tenantA, actorId: user, grants: [{ ...grant([VIEW, 'audit.read', 'threads.read']), parties: [brandB] }] },
+  'every-customer': { audience: 'office', tenantId: tenantA, actorId: user, grants: [grant([VIEW, 'audit.read', 'threads.read'])] },
 }
 
 const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await db.admin.query(sql, values)).rows as T[]
@@ -515,6 +520,81 @@ describe('the brand wall on the model in typed words', () => {
     expect(await read('viewer', own.id)).toMatchObject({ modelReference: 'MADE-UP-JKT', note: 'Made-up note' })
   })
 })
+
+// ── PR-1 (next round 2026-12-18, the audit wall): a record's history keeps its page's brand wall (written for the lead's end PG run) ──
+describe("the audit wall: a record's history and timeline", () => {
+  const brandStyle = newId()
+  const brandColourway = newId()
+  const brandVariant = newId()
+  const brandRevision = newId()
+  const brandBomLine = newId()
+  const bodyOf = async (session: string, url: string): Promise<string> => {
+    const answer = await call(session, 'GET', url)
+    expect(answer.statusCode, `${session} ${url}: ${answer.body}`).toBe(200)
+    return answer.body
+  }
+
+  beforeAll(async () => {
+    await admin(`INSERT INTO "Party" (id, "tenantId", code, kind, "legalName", roles) VALUES ($1, $2, 'BRAND-2', 'ORGANISATION', 'Altro Marchio Inventato S.r.l.', '{CUSTOMER,BRAND}')`, [brandB, tenantA])
+    // Brand A's private-label jacket with a colourway, a variant, a draft revision and one BOM line (the protector).
+    await admin(
+      `INSERT INTO "Style" (id, "tenantId", "companyId", "brandPartyId", code, name, "productType", "sizeScaleId", sizes, "baseSize", "ppeCategory", "ppeStandard", "ppeClass", "mtmAllowed")
+       VALUES ($1, $2, $3, $4, 'TEST-JKT-BRAND', 'TEST-JKT-BRAND', 'JACKET', $5, '{48,50,52}', '50', 'CATEGORY_II', 'EN 17092-4:2020', 'A', true)`,
+      [brandStyle, tenantA, companyA, brandA, scaleA],
+    )
+    await admin(`INSERT INTO "Colourway" (id, "tenantId", "styleId", code, name) VALUES ($1, $2, $3, 'BLK', 'BLK')`, [brandColourway, tenantA, brandStyle])
+    await admin(`INSERT INTO "Variant" (id, "tenantId", "styleId", "colourwayId", size, sku) VALUES ($1, $2, $3, $4, '50', 'TEST-JKT-BRAND-BLK-50')`, [brandVariant, tenantA, brandStyle, brandColourway])
+    await admin(`INSERT INTO "StyleRevision" (id, "tenantId", "styleId", revision, status) VALUES ($1, $2, $3, 1, 'DRAFT')`, [brandRevision, tenantA, brandStyle])
+    await admin(`INSERT INTO "BomLine" (id, "tenantId", "styleId", "revisionId", seq, "itemId", qty, uom) VALUES ($1, $2, $3, $4, 1, $5, 2, 'PCS')`, [brandBomLine, tenantA, brandStyle, brandRevision, protector])
+    // Office rows on them, as the product commands write them: no party (the writer's).
+    const office = callerFor(database, { audience: 'office', tenantId: tenantA, actorId: user, grants: [], requestId: newId() })
+    await runCommand(office, { name: 'product.styles.addColourway', input: { brandVariant, brandBomLine } }, async ({ audit }) => {
+      audit({ recordType: 'Variant', recordId: brandVariant, companyId: companyA, before: { sku: 'TEST-OLD-SKU' }, after: { sku: 'TEST-JKT-BRAND-BLK-50' } })
+      audit({ recordType: 'BomLine', recordId: brandBomLine, companyId: companyA, after: { qty: '2', note: 'MADE-UP-BOM-NOTE' } })
+      return null
+    }, COMMAND_SETTINGS)
+  })
+
+  it("Sales of one brand reads none of our own certificate's model text or covered styles: not in its history, the log naming it, its coverage's history or its timeline", async () => {
+    const own = await registered({ number: 'TEST-AUDIT-0001', modelReference: 'MADE-UP-AUDIT-JKT' })
+    const { coverage } = await cover(own, { version: own.version, styleId: brandStyle, colourwayIds: [brandColourway], sizes: ['50'] })
+    const urls = [`/audit/Certificate/${own.id}`, `/audit?recordType=Certificate&recordId=${own.id}`, `/audit/CertificateCoverage/${coverage.id}`, `/threads/Certificate/${own.id}/timeline?kinds=change`]
+    // Brand A too: our own certificate may cover another brand's style, so its history is whole only for every customer.
+    for (const session of ['sales-b', 'sales-a']) {
+      for (const url of urls) {
+        const body = await bodyOf(session, url)
+        expect(body, `${session} ${url}`).not.toContain('MADE-UP-AUDIT-JKT')
+        expect(body, `${session} ${url}`).not.toContain(brandStyle)
+      }
+    }
+    // The timeline still tells that something changed and which field, never to what.
+    const timeline = JSON.parse(await bodyOf('sales-b', `/threads/Certificate/${own.id}/timeline?kinds=change`)) as { entries: Json[] }
+    expect(timeline.entries.length).toBeGreaterThan(0)
+    expect(timeline.entries.filter((entry) => entry.before !== null || entry.after !== null)).toEqual([])
+    // The production unit reads all of it.
+    for (const url of [`/audit/Certificate/${own.id}`, `/threads/Certificate/${own.id}/timeline?kinds=change`]) expect(await bodyOf('every-customer', url), url).toContain('MADE-UP-AUDIT-JKT')
+    expect(await bodyOf('every-customer', `/audit/CertificateCoverage/${coverage.id}`)).toContain(brandStyle)
+  })
+
+  it("a brand's own certificate: its brand reads the whole history, another brand reads none of it", async () => {
+    const held = await draft({ number: 'TEST-AUDIT-0002', modelReference: 'MADE-UP-AUDIT-BRAND', companyId: null, holderPartyId: brandA })
+    expect(await bodyOf('sales-a', `/audit/Certificate/${held.id}`)).toContain('MADE-UP-AUDIT-BRAND')
+    expect(JSON.parse(await bodyOf('sales-b', `/audit/Certificate/${held.id}`))).toEqual({ entries: [] })
+  })
+
+  it("brand A's variant and BOM line: brand B's history is empty, brand A and the production unit read it", async () => {
+    for (const [type, id] of [['Variant', brandVariant], ['BomLine', brandBomLine]] as const) {
+      for (const url of [`/audit/${type}/${id}`, `/audit?recordType=${type}&recordId=${id}`]) {
+        const body = await bodyOf('sales-b', url)
+        expect((JSON.parse(body) as { entries: Json[] }).entries, `sales-b ${url}`).toEqual([])
+        expect(body).not.toContain('MADE-UP-BOM-NOTE')
+      }
+      expect((JSON.parse(await bodyOf('sales-a', `/audit/${type}/${id}`)) as { entries: Json[] }).entries, type).toHaveLength(1)
+      expect((JSON.parse(await bodyOf('every-customer', `/audit/${type}/${id}`)) as { entries: Json[] }).entries, type).toHaveLength(1)
+    }
+  })
+})
+// ── end PR-1 ──
 
 describe('the tenant wall', () => {
   it("another tenant's manager finds none of this tenant's certificates, styles or coverage", async () => {
