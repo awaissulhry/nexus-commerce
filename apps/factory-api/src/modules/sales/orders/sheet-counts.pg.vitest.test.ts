@@ -33,29 +33,50 @@ const sheetRow = async (who: Who, orderId: string): Promise<Json | undefined> =>
   expect(answer.statusCode, answer.body.slice(0, 300)).toBe(200)
   return ((answer.json() as { rows: Json[] }).rows).find((row) => row.id === orderId)
 }
-const pageWaits = async (who: Who, orderId: string): Promise<Json[]> => {
+/** The order page's window of what waits: GET /sales/orders/:orderId answers `{ order }`, the window is `order.waits` (contract.ts orderView). */
+const waitsOf = async (who: Who, orderId: string): Promise<{ forYou: Json[]; onOther: Json[] }> => {
   const answer = await w.get(who, `/sales/orders/${orderId}`)
   expect(answer.statusCode, answer.body.slice(0, 300)).toBe(200)
-  const waits = (answer.json() as { waits: { forYou: Json[]; onOther: Json[] } }).waits
+  return (answer.json() as { order: { waits: { forYou: Json[]; onOther: Json[] } } }).order.waits
+}
+const pageWaits = async (who: Who, orderId: string): Promise<Json[]> => {
+  const waits = await waitsOf(who, orderId)
   return [...waits.forYou, ...waits.onOther]
 }
-const forYouOf = async (who: Who, orderId: string): Promise<Json[]> => ((await w.get(who, `/sales/orders/${orderId}`)).json() as { waits: { forYou: Json[] } }).waits.forYou
-/** An ask of the customer on the order, as the portal writes it (kind and state only: the reads are under test). */
-const ask = (id: string, orderId: string, kind: 'CHANGE' | 'RUSH' | 'HOLD', status: 'OPEN' | 'COUNTERED' = 'OPEN') => ({
-  sql: `INSERT INTO "OrderChangeRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, status, reason) SELECT $1, "tenantId", "companyId", "partyId", id, $3::"OrderChangeRequestKind", $4::"OrderChangeRequestStatus", 'Made-up: as the customer wrote it' FROM "SalesOrder" WHERE id = $2`,
-  values: [id, orderId, kind, status],
+const forYouOf = async (who: Who, orderId: string): Promise<Json[]> => (await waitsOf(who, orderId)).forYou
+/** An OPEN ask of the customer on the order, as the portal writes it (kind and state only: the reads are under test). */
+const ask = (id: string, orderId: string, kind: 'CHANGE' | 'RUSH' | 'HOLD') => ({
+  sql: `INSERT INTO "OrderChangeRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, status, reason) SELECT $1, "tenantId", "companyId", "partyId", id, $3::"OrderChangeRequestKind", 'OPEN', 'Made-up: as the customer wrote it' FROM "SalesOrder" WHERE id = $2`,
+  values: [id, orderId, kind],
 })
+/**
+ * Our counter-offer on an OPEN ask, as the office writes it: an OPEN COUNTER_OFFER request to the ask's customer, and the ask COUNTERED
+ * with it, by whom, when and what it offers (words: no fee, so no money). The database's rule: a COUNTERED ask always carries its
+ * counter-offer — one without it reads as a counter-offer answered or lapsed (COUNTER_AGREED, ours again: ./waits.ts).
+ */
+const counterOffer = (askId: string, offerId: string, byId: string) => [
+  {
+    sql: `INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", status, version, "createdAt", "updatedAt") SELECT $1, "tenantId", "companyId", 'OrderChangeRequest', id, "partyId", 'COUNTER_OFFER', 'Made-up: is this offer right?', now() + interval '5 days', 'OPEN', 1, now(), now() FROM "OrderChangeRequest" WHERE id = $2`,
+    values: [offerId, askId],
+  },
+  {
+    sql: `UPDATE "OrderChangeRequest" SET status = 'COUNTERED', "counterApprovalId" = $2, "counteredAt" = now(), "counteredById" = $3, "counterNote" = 'Made-up: in black, not in red.' WHERE id = $1`,
+    values: [askId, offerId, byId],
+  },
+]
 
 describe('B2 — "n to answer" is the order page\'s CHANGE_REQUEST rows: every open ask, a rush and a hold too', () => {
   it('a RUSH and a HOLD count in "to answer" AND in "for you", as the page\'s rows; a COUNTERED ask is not "to answer"', async () => {
     const order = w.ids.so3
     const before = await sheetRow('sales', order)
     expect(before, 'SEED-SO-0003 is a row of the sheet').toBeDefined()
-    const [rush, hold, countered] = [newId(), newId(), newId()]
-    await w.planted([ask(rush, order, 'RUSH'), ask(hold, order, 'HOLD'), ask(countered, order, 'CHANGE', 'COUNTERED')])
+    const [rush, hold, countered, offer] = [newId(), newId(), newId(), newId()]
+    await w.planted([ask(rush, order, 'RUSH'), ask(hold, order, 'HOLD'), ask(countered, order, 'CHANGE'), ...counterOffer(countered, offer, w.people.sales)])
     const after = (await sheetRow('sales', order))!
     expect(after.news.openAsks).toBe(before!.news.openAsks + 2)
-    expect(after.waitCounts.forYou).toBe(before!.waitCounts.forYou + 2)
+    // The rush and the hold are ours; the countered ask waits on the customer (our open counter-offer), never "for you".
+    expect(after.waitCounts).toEqual({ forYou: before!.waitCounts.forYou + 2, onOther: before!.waitCounts.onOther + 1 })
+    expect((await waitsOf('sales', order)).onOther).toContainEqual(expect.objectContaining({ kind: 'COUNTER', door: { to: 'CHANGE_REQUEST', id: countered } }))
     // ONE rule with the order page: "to answer" = its CHANGE_REQUEST rows, each a door to its ask.
     const rows = await pageWaits('sales', order)
     const asks = rows.filter((row) => row.kind === 'CHANGE_REQUEST')

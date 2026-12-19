@@ -413,9 +413,11 @@ describe('SH-11 the filter bar (N33)', () => {
     expect(await noticesOf('priced')).toBe(before.priced + 2)
     expect(await noticesOf('sales')).toBe(0)
     expect(before.sales).toBe(0)
-    // The same count as the order page's PAYMENT_NOTICE waits.
-    const page = (await w.get('priced', `/sales/orders/${w.ids.so3}`)).json() as { waits: { forYou: Json[]; onOther: Json[] } }
-    expect(await noticesOf('priced')).toBe([...page.waits.forYou, ...page.waits.onOther].filter((row) => row.kind === 'PAYMENT_NOTICE').length)
+    // The same count as the order page's PAYMENT_NOTICE waits (GET /sales/orders/:orderId answers `{ order }`; the window is `order.waits`).
+    const answer = await w.get('priced', `/sales/orders/${w.ids.so3}`)
+    expect(answer.statusCode, answer.body.slice(0, 300)).toBe(200)
+    const { waits } = (answer.json() as { order: { waits: { forYou: Json[]; onOther: Json[] } } }).order
+    expect(await noticesOf('priced')).toBe([...waits.forYou, ...waits.onOther].filter((row) => row.kind === 'PAYMENT_NOTICE').length)
     // The deposit paid: the recorded notice waits no more; dismissed, the open one neither.
     await w.planted([{ sql: `UPDATE "DepositRequest" SET status = 'PAID', "paidAt" = now() WHERE id = $1`, values: [deposit] }])
     await w.planted([{ sql: `UPDATE "PaymentNotice" SET state = 'DISMISSED', "answeredAt" = now(), "answeredById" = $2 WHERE id = $1`, values: [open, w.people.priced] }])

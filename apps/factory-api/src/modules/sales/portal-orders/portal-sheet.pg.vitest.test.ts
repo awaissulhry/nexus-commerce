@@ -293,7 +293,8 @@ describe('T39 the customer’s own sheet in its portal (B-TH-061)', { timeout: S
     }
     // Brand B's buyer never reads A's design wait.
     expect(JSON.stringify(await ok(browsers.beta, '/portal/sales-orders/sheet?chip=ALL'))).not.toContain(order)
-    await admin(`UPDATE "ApprovalRequest" SET status = 'WITHDRAWN' WHERE id = $1`, [artwork])
+    // Taken back as a withdrawal is written (the database's rule: WITHDRAWN exactly with its time), so the next case starts clean.
+    await admin(`UPDATE "ApprovalRequest" SET status = 'WITHDRAWN', "withdrawnAt" = now(), "withdrawReason" = 'Made-up: asked by phone instead.', version = version + 1, "updatedAt" = now() WHERE id = $1`, [artwork])
   })
 
   it('a viewer’s file has no value column and says why', async () => {
