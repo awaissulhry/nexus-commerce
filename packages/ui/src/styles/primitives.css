@@ -485,6 +485,35 @@
 .nds-field .ad.suf {
   border-left: 1px solid var(--nds-border-subtle);
 }
+/* An action inside the border (`Input trailing`, PasswordInput's show/hide, ds-controls PR-A): after the text, on the
+   field's own ground. While the action has the focus it draws its own ring, so the field does not draw a second one. */
+.nds-field > .trail {
+  display: inline-flex;
+  align-items: center;
+  padding-right: 2px;
+}
+.nds-field:has(> .trail :focus) {
+  outline: none;
+  box-shadow: none;
+}
+.nds-field.xs > .trail .nds-tbtn {
+  width: 20px;
+  height: 20px;
+}
+/* The field clips its content (`overflow: hidden`), so the action's ring is drawn inside it. */
+.nds-field > .trail .nds-tbtn:focus-visible {
+  outline-offset: -2px;
+}
+/* A touch field (`touch`): the action is as tall as the field and 44 px wide (the phone-touch area does the same,
+   patterns.css). */
+.nds-field.touch > .trail {
+  align-items: stretch;
+  padding-right: 0;
+}
+.nds-field.touch > .trail .nds-tbtn {
+  width: 44px;
+  height: auto;
+}
 
 /* ── Select (native, styled) ─────────────────────────────────────── */
 .nds-select {
@@ -535,19 +564,19 @@
   display: inline-flex;
 }
 
-/* ── Checkbox (native, accent-tinted) ────────────────────────────── */
+/* ── Checkbox (the box is drawn by the DS in every state: see "The DS's tick boxes and radios" below) ──
+   `flex-start`, not `center`: a label that wraps keeps its box on its FIRST line (the box centres itself on that line).
+   The text follows the page density: 13 px on the console (`--nds-density-font-body` is `--nds-font-size-base` there),
+   16 px on the comfortable pages (portal, links), as the body text around it. */
 .nds-check {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 9px;
-  font-size: var(--nds-font-size-base);
+  font-size: var(--nds-density-font-body);
   color: var(--nds-text-strong);
   cursor: pointer;
 }
 .nds-check input {
-  width: 15px;
-  height: 15px;
-  accent-color: var(--nds-primary);
   cursor: pointer;
 }
 .nds-check.disabled {
@@ -601,19 +630,16 @@
   cursor: default;
 }
 
-/* ── Radio + RadioCard ───────────────────────────────────────────── */
+/* ── Radio + RadioCard (drawn by the DS in every state, as the Checkbox) ── */
 .nds-radio {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 9px;
-  font-size: var(--nds-font-size-base);
+  font-size: var(--nds-density-font-body);
   color: var(--nds-text-strong);
   cursor: pointer;
 }
 .nds-radio input {
-  width: 15px;
-  height: 15px;
-  accent-color: var(--nds-primary);
   cursor: pointer;
 }
 .nds-radio.disabled {
@@ -638,12 +664,6 @@
 .nds-radiocard.on {
   border-color: var(--nds-primary);
   background: var(--nds-wash-primary);
-}
-.nds-radiocard input {
-  margin-top: 1px;
-  width: 15px;
-  height: 15px;
-  accent-color: var(--nds-primary);
 }
 .nds-radiocard .rc-body {
   display: flex;
@@ -674,38 +694,139 @@
   white-space: nowrap;
 }
 
-/* ── The DS's native tick boxes and radios, UNCHECKED (glitch hunt gh-b-20, VS8) ──────────────────
-   On a dark page the browser draws an unchecked box or radio as a FILLED grey square / disc (#3b3b3b), which reads as
-   ticked or switched off. Unchecked, the DS draws it itself: an empty box with an edge that clears 3:1 on every ground
-   (light 5.22–5.91, dark 5.24–6.21; tokens/css-vars.ts). Checked and indeterminate stay the browser's own, tinted with
-   accent-color, so the tick, the dash and their contrast are unchanged. Every native box the DS renders is listed here:
-   Checkbox, Radio, RadioCard / CheckboxCard, MultiSelect / OptionList, the Preferences modal, TraceTree. The grid's own
-   boxes are the grid's (grid/). Each part keeps its own size; TraceTree's had none, so it gets the browser's 13px.
-   Radios carry no `:not(:indeterminate)`: a radio whose group has nothing chosen yet matches `:indeterminate`. */
-:is(.nds-check, .nds-radio, .nds-radiocard, .nds-ms-opt, .nds-prefs-radios, .nds-prefs-check) input[type='checkbox']:not(:checked):not(:indeterminate),
-:is(.nds-check, .nds-radio, .nds-radiocard, .nds-ms-opt, .nds-prefs-radios, .nds-prefs-check) input[type='radio']:not(:checked),
-input.nds-tracetree-box:not(:checked):not(:indeterminate) {
-  appearance: none;
-  -webkit-appearance: none;
-  border: 1px solid var(--nds-check-edge);
-  border-radius: var(--nds-radius-xs);
-  background: var(--nds-check-bg);
+/* ── The DS's tick boxes and radios: ONE box, drawn by the DS in EVERY state (ds-controls PR-A, 2026-12-19; was gh-b-20) ──
+   gh-b-20 drew only the UNCHECKED box (on a dark page the browser's is a filled grey square that reads as ticked) and left
+   checked and indeterminate to the browser: a 3 px-corner edge unticked, the browser's own square ticked (Chrome about
+   2 px, Safari the macOS control), so the shape jumped on a click — the Owner's "weird shape" (2026-12-19). Now every
+   state is the same box: a 1 px edge, the `--nds-radius-xs` corner (a radio is round), on `--nds-check-bg`.
+   - Ticked / mixed: filled with the accent (`--nds-primary`; a Checkbox `tone` fills with its tone's text colour, below),
+     the tick or dash in `--nds-text-inverse` — the primary button's own pair (light: white on blue-800; dark: #14223a on
+     #98bbf0), and on every tone (light: white on the dark tone text; dark: the dark ink on the light tone text). The
+     tick is clipped from the box in percent, so it follows any size a page gives the box.
+   - Chosen radio: the accent edge and a dot (the Factory design's radio).
+   - Focus: the DS ring (2 px `--nds-text`, 1 px off; the density's width on the touch tiers). Invalid (`aria-invalid`):
+     the danger edge, as a Field in error. Disabled: the disabled grey, ticked or not.
+   - Forced colours (high contrast): the browser's own control, which follows the system colours.
+   The edge clears 3:1 on every ground (light 5.22–5.91, dark 5.24–6.21; tokens/css-vars.ts). Every box the DS renders is
+   listed here: Checkbox, Radio, RadioCard / CheckboxCard, MultiSelect / OptionList, the Preferences modal, TraceTree. The
+   grid's own boxes are the grid's (grid/theme), unchanged. Radios carry no `:not(:indeterminate)`: a radio whose group
+   has nothing chosen yet matches `:indeterminate`. */
+
+/* The box's place (Checkbox, Radio, RadioCard / CheckboxCard):
+   - never squeezed by a label that wraps (`flex: none`: an `appearance: none` box has no width of its own, so the flex
+     `min-width: auto` let a long label narrow it to a slot — 10.7×15 px measured, 7×15 px radios on the claim link);
+   - no browser margin (it sat 4 px in from the column, 12 px from its text instead of the 9 px gap);
+   - centred on the label's FIRST line: `font: inherit` makes `1lh` the label's line (a browser without `lh` keeps
+     `margin: 0`: the box at the line's top);
+   - sized with the page density, as SignBlock's tick: 15 px on the console, 18 px on comfortable pages (portal, links),
+     25 px on the floor.
+   (0,1,1), as the old `.nds-check input`: a page that places or hides its box (a 1 px hidden card radio, a 20 px card
+   mark) still wins. */
+:is(.nds-check, .nds-radio, .nds-radiocard) > input {
+  --nds-check-size: max(15px, calc(var(--nds-density-icon) * 0.9));
+  flex: none;
+  width: var(--nds-check-size);
+  height: var(--nds-check-size);
+  margin: 0;
+  font: inherit;
+  margin-block: calc((1lh - var(--nds-check-size)) / 2);
 }
-:is(.nds-check, .nds-radio, .nds-radiocard, .nds-ms-opt, .nds-prefs-radios, .nds-prefs-check) input[type='radio']:not(:checked) {
-  border-radius: var(--nds-radius-full);
+/* RadioCard's box sits on its TITLE's first line (the title is the base size). */
+.nds-radiocard > input {
+  font-size: var(--nds-font-size-base);
 }
-input.nds-tracetree-box:not(:checked):not(:indeterminate) {
+/* MultiSelect / OptionList rows and the Preferences modal keep their own 15 px box, TraceTree its 13 px: not squeezed
+   either, and no browser margin. */
+:is(.nds-ms-opt, .nds-prefs-radios, .nds-prefs-check) input:is([type='checkbox'], [type='radio']) {
+  flex: none;
+  margin: 0;
+}
+input.nds-tracetree-box {
   width: 13px;
   height: 13px;
 }
-:is(.nds-check, .nds-radio, .nds-radiocard, .nds-ms-opt, .nds-prefs-radios, .nds-prefs-check) input[type='checkbox']:not(:checked):not(:indeterminate):hover:not(:disabled),
-:is(.nds-check, .nds-radio, .nds-radiocard, .nds-ms-opt, .nds-prefs-radios, .nds-prefs-check) input[type='radio']:not(:checked):hover:not(:disabled) {
+
+/* The box, every state. A grid of one cell: the tick (`::before`) fills it, with no positioned box that would paint over
+   a sticky header scrolling past. */
+:is(.nds-check, .nds-radio, .nds-radiocard, .nds-ms-opt, .nds-prefs-radios, .nds-prefs-check) input:is([type='checkbox'], [type='radio']),
+input.nds-tracetree-box {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-grid;
+  padding: 0;
+  border: 1px solid var(--nds-check-edge);
+  border-radius: var(--nds-radius-xs);
+  background: var(--nds-check-bg);
+  color: var(--nds-text-inverse);
+}
+:is(.nds-check, .nds-radio, .nds-radiocard, .nds-ms-opt, .nds-prefs-radios, .nds-prefs-check) input[type='radio'] {
+  border-radius: var(--nds-radius-full);
+}
+:is(.nds-check, .nds-radio, .nds-radiocard, .nds-ms-opt, .nds-prefs-radios, .nds-prefs-check) input[type='checkbox']:not(:checked):not(:indeterminate):not(:disabled):not([aria-invalid='true']):hover,
+:is(.nds-check, .nds-radio, .nds-radiocard, .nds-ms-opt, .nds-prefs-radios, .nds-prefs-check) input[type='radio']:not(:checked):not(:disabled):not([aria-invalid='true']):hover {
   border-color: var(--nds-text-2);
 }
+/* Ticked and mixed: the accent fill, with the tick or the dash cut from the box. */
+:is(.nds-check, .nds-radio, .nds-radiocard, .nds-ms-opt, .nds-prefs-radios, .nds-prefs-check) input[type='checkbox']:is(:checked, :indeterminate),
+input.nds-tracetree-box:is(:checked, :indeterminate) {
+  border-color: var(--nds-primary);
+  background: var(--nds-primary);
+}
+:is(.nds-check, .nds-radio, .nds-radiocard, .nds-ms-opt, .nds-prefs-radios, .nds-prefs-check) input[type='checkbox']:is(:checked, :indeterminate)::before,
+input.nds-tracetree-box:is(:checked, :indeterminate)::before {
+  content: '';
+  background: currentColor;
+  clip-path: polygon(17% 53%, 27% 43%, 41.6% 57.7%, 72.7% 21.4%, 83.3% 30.6%, 42.4% 78.3%);
+}
+:is(.nds-check, .nds-radio, .nds-radiocard, .nds-ms-opt, .nds-prefs-radios, .nds-prefs-check) input[type='checkbox']:indeterminate::before,
+input.nds-tracetree-box:indeterminate::before {
+  clip-path: inset(43% 22%);
+}
+/* The chosen radio: the accent edge and a dot. */
+:is(.nds-check, .nds-radio, .nds-radiocard, .nds-ms-opt, .nds-prefs-radios, .nds-prefs-check) input[type='radio']:checked {
+  border-color: var(--nds-primary);
+  background: radial-gradient(circle closest-side, var(--nds-primary) 50%, transparent calc(50% + 1px)), var(--nds-check-bg);
+}
+/* Disabled: the disabled grey, ticked or not. */
 :is(.nds-check, .nds-radio, .nds-radiocard, .nds-ms-opt, .nds-prefs-radios, .nds-prefs-check) input[type='checkbox']:not(:checked):not(:indeterminate):disabled,
 :is(.nds-check, .nds-radio, .nds-radiocard, .nds-ms-opt, .nds-prefs-radios, .nds-prefs-check) input[type='radio']:not(:checked):disabled,
 input.nds-tracetree-box:not(:checked):not(:indeterminate):disabled {
   border-color: var(--nds-text-disabled);
+}
+:is(.nds-check, .nds-radio, .nds-radiocard, .nds-ms-opt, .nds-prefs-radios, .nds-prefs-check) input[type='checkbox']:is(:checked, :indeterminate):disabled,
+input.nds-tracetree-box:is(:checked, :indeterminate):disabled {
+  border-color: var(--nds-text-disabled);
+  background: var(--nds-text-disabled);
+  /* the tick still reads on the grey (light 5.5:1, dark 3:1): ticked and held, not unticked */
+  color: var(--nds-text-2);
+}
+:is(.nds-check, .nds-radio, .nds-radiocard, .nds-ms-opt, .nds-prefs-radios, .nds-prefs-check) input[type='radio']:checked:disabled {
+  border-color: var(--nds-text-disabled);
+  background: radial-gradient(circle closest-side, var(--nds-text-disabled) 50%, transparent calc(50% + 1px)), var(--nds-check-bg);
+}
+:is(.nds-check, .nds-radio, .nds-radiocard, .nds-ms-opt, .nds-prefs-radios, .nds-prefs-check) input:is([type='checkbox'], [type='radio']):disabled {
+  cursor: default;
+}
+/* Invalid (`aria-invalid`, e.g. a required tick left empty): the danger edge, as a Field in error. */
+:is(.nds-check, .nds-radio, .nds-radiocard, .nds-ms-opt, .nds-prefs-radios, .nds-prefs-check) input:is([type='checkbox'], [type='radio'])[aria-invalid='true']:not(:disabled) {
+  border-color: var(--nds-danger);
+}
+/* The DS focus ring (`.nds-btn`, `.nds-field`): the browser's thin default ring showed before. */
+:is(.nds-check, .nds-radio, .nds-radiocard, .nds-ms-opt, .nds-prefs-radios, .nds-prefs-check) input:is([type='checkbox'], [type='radio']):focus-visible,
+input.nds-tracetree-box:focus-visible {
+  outline: var(--nds-density-focus-w) solid var(--nds-text);
+  outline-offset: var(--nds-density-focus-offset);
+}
+@media (forced-colors: active) {
+  :is(.nds-check, .nds-radio, .nds-radiocard, .nds-ms-opt, .nds-prefs-radios, .nds-prefs-check) input:is([type='checkbox'], [type='radio']),
+  input.nds-tracetree-box {
+    appearance: auto;
+    -webkit-appearance: auto;
+  }
+  :is(.nds-check, .nds-radio, .nds-radiocard, .nds-ms-opt, .nds-prefs-radios, .nds-prefs-check) input[type='checkbox']:is(:checked, :indeterminate)::before,
+  input.nds-tracetree-box:is(:checked, :indeterminate)::before {
+    content: none;
+  }
 }
 
 /* ── Tooltip (CSS hover/focus) ───────────────────────────────────── */
@@ -1290,20 +1411,20 @@ input.nds-tracetree-box:not(:checked):not(:indeterminate):disabled {
   gap: 8px;
 }
 
-/* Checkbox tone. The box is filled with accent-color and the tick is drawn white by the browser,
-   so each of these is a white-on-accent pair: success 5.93:1, warning 6.31:1, danger 7.36:1.
-   `neutral` and the default are the primary blue. */
-.nds-check.info input {
-  accent-color: var(--nds-primary);
+/* Checkbox tone: the ticked box is filled with the tone's text colour, the tick drawn in `--nds-text-inverse` (the DS box,
+   primitives above). Light, white on the tone: success 5.93:1, warning 6.31:1, danger 7.36:1; dark, the dark ink on the
+   light tone text. `neutral` and `info` are the primary blue. A disabled box keeps the disabled grey. */
+.nds-check.success input[type='checkbox']:is(:checked, :indeterminate):not(:disabled) {
+  border-color: var(--nds-success-text);
+  background: var(--nds-success-text);
 }
-.nds-check.success input {
-  accent-color: var(--nds-success-text);
+.nds-check.warning input[type='checkbox']:is(:checked, :indeterminate):not(:disabled) {
+  border-color: var(--nds-warning-text);
+  background: var(--nds-warning-text);
 }
-.nds-check.warning input {
-  accent-color: var(--nds-warning-text);
-}
-.nds-check.danger input {
-  accent-color: var(--nds-danger-text);
+.nds-check.danger input[type='checkbox']:is(:checked, :indeterminate):not(:disabled) {
+  border-color: var(--nds-danger-text);
+  background: var(--nds-danger-text);
 }
 
 /* Dense icon button for a tight action column. */

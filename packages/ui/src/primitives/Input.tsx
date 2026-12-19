@@ -9,6 +9,12 @@ export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
   prefix?: ReactNode
   /** shaded suffix adornment (e.g. `%`) */
   suffix?: ReactNode
+  /**
+   * An ACTION inside the border, after the text — not shaded, unlike `suffix` (a mark). For a small icon button that
+   * belongs to the field: PasswordInput's show/hide (ds-controls PR-A, 2026-12-19). Before it, `suffix` was the only slot
+   * and drew a button on a unit's sunken ground.
+   */
+  trailing?: ReactNode
   /** class for the bordered field wrapper (the input itself takes `className`) */
   fieldClassName?: string
   /**
@@ -40,7 +46,7 @@ export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
  * with `affix="outside"`. Requires `styles/primitives.css`.
  */
 export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
-  { leadingIcon, prefix, suffix, fieldClassName, size = 'md', affix = 'inside', touch, disabled, ...rest },
+  { leadingIcon, prefix, suffix, trailing, fieldClassName, size = 'md', affix = 'inside', touch, disabled, ...rest },
   ref,
 ) {
   const cls = ['nds-field', size === 'md' ? '' : size, touch ? 'touch' : '', disabled ? 'disabled' : '', fieldClassName ?? ''].filter(Boolean).join(' ')
@@ -49,6 +55,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
       {affix === 'inside' && prefix != null && <span className="ad pre">{prefix}</span>}
       {leadingIcon != null && <span className="lead">{leadingIcon}</span>}
       <input ref={ref} disabled={disabled} {...rest} />
+      {trailing != null && <span className="trail">{trailing}</span>}
       {affix === 'inside' && suffix != null && <span className="ad suf">{suffix}</span>}
     </span>
   )
