@@ -382,6 +382,11 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   const isDraft = record.request.status === 'DRAFT'
   const allFiles = [...(record.request.files?.logos ?? []), ...(record.request.files?.references ?? []), ...(record.request.files?.sheets ?? [])]
   const ownFiles = isDraft ? allFiles.filter((file) => file.lineId === null) : []
+  // owr-s1-r5-3 (P office.js:62 officeNext): the designer's ONE main act while the design is with them or a change is asked — the send.
+  const designerSends = !!model.design?.designer && designerSendsOf({ viewOwn: true }, { state: model.design.state, may: model.design.send !== null })
+  // Next round look fault (row 5): the band's primary IS Confirm the order… unless the designer's send stands there — then the Asks row
+  // keeps the page's one Confirm; else it only points to the band's (one Confirm on the page at every width).
+  const confirmInBand = confirmable && !(designerSends && model.design?.send)
   const body = model.picture ? (
     <BandDoorsContext.Provider value={{ live: shellSlot.status, more: bandMore, moreLabel: to('record.more') }}>
       <div className="fw-dov-tabs">
@@ -421,7 +426,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
             customer={model.customer ? { id: model.customer.id, name: model.customer.name } : null}
             prefix={model.prefix}
             picture={model.picture.read}
-            confirm={confirmable ? { held: confirmHeld, onOpen: () => actions?.confirm?.onOpen?.() } : null}
+            confirm={confirmable ? { held: confirmHeld, onOpen: () => actions?.confirm?.onOpen?.(), inBand: confirmInBand } : null}
             linesHref={linesHref}
             changesHref={(shownTabs as readonly string[]).includes('changes') ? `${pageHref}&tab=changes` : undefined /* owr-s2-16b: Asks & changes › All changes (the reader's own tab) */}
             waits={{ rows: waitRows, hrefs: { hold: holdHref, sheet: sheetHref, files: filesHref } } /* owr-s1-f4d: P's rows */}
@@ -448,8 +453,6 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   // (OFFICE-ORDERS row 13; rec.js:81): + Remake — the request read names the customer's past order this one remakes.
   // owr-s1-r5-3: the design's own state now (its requests on the Draft / Sent order), else HELP as before.
   const bandTags = bandTagsOf({ life: life.life, customerOnHold: model.band?.customerOnHold === true, design: model.design ? model.design.state : model.band?.withDesigner ? 'HELP' : null, restricted: !!model.restrict?.now /* the office read's flag (A2) */, remake: !!record?.request.remakeOf })
-  // owr-s1-r5-3 (P office.js:62 officeNext): the designer's ONE main act while the design is with them or a change is asked — the send.
-  const designerSends = !!model.design?.designer && designerSendsOf({ viewOwn: true }, { state: model.design.state, may: model.design.send !== null })
   return (
     <RecordFrame
       recordType="PortalOrderRequest"

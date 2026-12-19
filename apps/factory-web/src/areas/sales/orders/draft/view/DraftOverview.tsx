@@ -63,8 +63,12 @@ export interface DraftOverviewProps {
   readonly prefix: string
   /** The picture's batch read (null: no picture read on this page). */
   readonly picture: ReadPictures | null
-  /** The ONE door: the band's Confirm the order… (null: this reader may not confirm, or nothing to confirm). */
-  readonly confirm: { readonly held: string | null; readonly onOpen: () => void } | null
+  /**
+   * The ONE door: the band's Confirm the order… (null: this reader may not confirm, or nothing to confirm). Next round look fault (row 5):
+   * `inBand` false — the band shows another act (the designer's send) — keeps the button on the Asks row; else the row only points to the
+   * band's (one Confirm on the page at every width).
+   */
+  readonly confirm: { readonly held: string | null; readonly onOpen: () => void; readonly inBand?: boolean } | null
   /** The Lines tab's address (the draft form: every write). */
   readonly linesHref: string
   /** owr-s2-16b: the Changes tab's address (Asks & changes › All changes); absent: no door. */
@@ -254,9 +258,14 @@ export function DraftOverview({ record, page = null, life, number, customer, pre
                     <Check size={14} aria-hidden />
                     <span className="fw-dov-grow">{f('lm.draft.waitsConfirm')}</span>
                     <Tag tone="info">{f('lm.draft.yourTurn')}</Tag>
-                    <Button size="sm" variant="secondary" heldReason={confirm.held} onClick={confirm.onOpen}>
-                      {f('act.confirm')}
-                    </Button>
+                    {/* Next round look fault (row 5): the band's Confirm the order… is the page's one; the row says where it is. */}
+                    {confirm.inBand === false ? (
+                      <Button size="sm" variant="secondary" heldReason={confirm.held} onClick={confirm.onOpen}>
+                        {f('act.confirm')}
+                      </Button>
+                    ) : (
+                      <span className="fw-dov-where">{f('lm.draft.confirmAtTop')}</span>
+                    )}
                   </div>
                 ) : (
                   <WaitLine key={row.kind} row={row} hrefs={{ ...(waits?.hrefs ?? { hold: null, sheet: null, files: null }), lines: linesHref }} design={designDoors} customer={customer?.name ?? ''} />

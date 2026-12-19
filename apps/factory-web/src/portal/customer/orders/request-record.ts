@@ -4,7 +4,8 @@ import { isApiError } from '../../../lib/api/errors'
 import { lifeOfStatus } from '../../../lib/order-cells/model'
 import { lineCountOf } from '../../../lib/order-draft/model'
 import { recordSchema, type DraftRecord } from '../../../lib/order-draft/schema'
-import { fetchRequest } from '../requests/api' // next round B12: an e-mail request, for who reads orders but keeps no drafts
+import { isUuid } from '@nexus/factory-domain/core/ids'
+import { fetchRequest, fetchRequests } from '../requests/api' // next round B12: an e-mail request, for who reads orders but keeps no drafts
 
 /**
  * owb-po5.2 (lead settle 2: ONE order page for both records) — a Draft or Sent request (`PortalOrderRequest`) drawn in the order's frame:
@@ -116,6 +117,9 @@ export async function fetchRequestRecord(api: ApiClient, id: string, signal?: Ab
   }
 }
 
+/** One list read holds this many e-mail requests (GET /portal/inquiries' most). */
+export const EMAIL_LIST_LIMIT = 200
+
 /**
  * Next round 2026-12-18 (B12, Owner D5 = A): what the request route draws. A Draft or Sent order is read with the drafts right
  * (portal.orderDrafts.edit: GET /portal/order-requests/:id answers 403 without it, whatever the id) — so without that right the draft read is
@@ -125,6 +129,10 @@ export async function fetchRequestRecord(api: ApiClient, id: string, signal?: Ab
  *   email     an e-mail request (the draft read knows no such id, or the e-mail read found it, or the address names none at all)
  *   noAccess  a Draft or Sent order this person may not open (403, or no drafts right and no e-mail request of that id)
  * Another failure (the network, the server) is thrown: the page says it could not read and offers Try again.
+ * Next round look fault (row 11): without the drafts right the e-mail requests are LISTED (GET /portal/inquiries, the reader's own list,
+ * every state, as the Orders page reads them beside the orders) and the id looked for there — never asked one by one, where a Draft or
+ * Sent order's id answers 404 (a console error on every open). Only a list cut short (more than one page of e-mail requests) still asks the
+ * one read; an address that names no request at all goes to the e-mail page, which says so.
  */
 export type RequestRouteRead = { readonly kind: 'draft'; readonly record: DraftRecord } | { readonly kind: 'email' } | { readonly kind: 'noAccess' }
 
@@ -138,7 +146,10 @@ export async function readRequestRoute(api: ApiClient, id: string, rights: { rea
       throw error
     }
   }
-  if (!rights.reads) return { kind: 'email' }
+  if (!rights.reads || !isUuid(id)) return { kind: 'email' }
+  const list = await fetchRequests(api, { state: 'ALL', limit: EMAIL_LIST_LIMIT }, signal)
+  if (list.rows.some((row) => row.id === id)) return { kind: 'email' }
+  if (list.complete) return { kind: 'noAccess' }
   try {
     await fetchRequest(api, id, signal)
     return { kind: 'email' }

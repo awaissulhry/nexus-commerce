@@ -9,3 +9,5 @@
 .fw-dov-kv dt { font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-bold); letter-spacing: 0.04em; text-transform: uppercase; color: var(--nds-text-2); }
 .fw-dov-kv dd { margin: var(--nds-space-2) 0 0; font-weight: var(--nds-font-weight-semibold); overflow-wrap: anywhere; }
 .fw-dov-tabs { margin-bottom: var(--nds-space-12); }
+/* Next round look fault (row 5): "Confirm the order… is at the top of the page" — where the one Confirm is; quiet words, no second button. */
+.fw-dov-where { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }

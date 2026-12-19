@@ -138,10 +138,10 @@
     "addsUp": "Come si compone",
     "addsUpKey": {
       "LINES": "Le righe",
-      "CHARGES": "Spese",
+      "CHARGES": "Costi extra",
       "VAT": "IVA",
       "NEVER_BILLED": "Pezzi annullati",
-      "CANCELLED_CHARGES": "Spese annullate",
+      "CANCELLED_CHARGES": "Costi extra annullati",
       "CREDIT_NOTES": "Note di credito",
       "PAID": "Pagato",
       "WRITTEN_OFF": "Abbuonato",
@@ -205,7 +205,7 @@
       "LATER_INVOICE": "{name} {amount} da pagare alla fattura",
       "LATER": "{name} {amount} non ancora dovuto"
     },
-    "totalsInfo": "Quanto costa l'ordine, quanto è pagato e quanto resta da pagare. Una sola fonte: le righe e le spese di questo ordine.",
+    "totalsInfo": "Quanto costa l'ordine, quanto è pagato e quanto resta da pagare. Una sola fonte: le righe e i costi extra di questo ordine.",
     "totalsAnswer": {
       "noPrice": "Ancora nessun prezzo.",
       "cancelled": "L'ordine è annullato.",
@@ -219,7 +219,7 @@
     "tile": {
       "pieces_one": "{count} pezzo",
       "pieces_other": "{count} pezzi",
-      "withCharges": "{pieces} · con le spese",
+      "withCharges": "{pieces} · con i costi extra",
       "invoices_one": "{count} fattura",
       "invoices_other": "{count} fatture",
       "noInvoice": "Ancora nessuna fattura",

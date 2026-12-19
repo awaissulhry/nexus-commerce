@@ -1151,7 +1151,8 @@
       "charges": "Charges",
       "total": "Total",
       "cancelled": "Cancelled pieces",
-      "cancelledCharges": "Cancelled charges"
+      "cancelledCharges": "Cancelled charges",
+      "net": "Amounts without VAT."
     },
     "linked": {
       "title": "Linked records",
