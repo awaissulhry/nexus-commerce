@@ -156,6 +156,11 @@ beforeAll(async () => {
   usePortalOptions({ answerFloorMs: 0 })
   await seedCore({ db: h.database, namespace: NS })
   await seedFiles({ db: h.database, namespace: NS })
+  // end-check fix: the file store at test rates, as platform/threads/chat/testing/s3-world.ts and production/testing/urgency-world.ts
+  // do. The seeded FAKE R2 account keeps the production bucket (10 calls, refilled on the server clock), and here the server clock is
+  // the harness's, which stands still after the sign-ins: this file's store calls (uploads confirmed, zips read, a rename copied) used
+  // the 10 up, and nr-file-acts' last one, the new version's confirm, was refused rate_limited: 503 "The file store is not available".
+  await admin(`UPDATE "IntegrationAccount" SET "rateLimitPerMinute" = 6000, "rateLimitBurst" = 1000 WHERE "tenantId" = $1 AND provider = 'R2'`, [T])
   await seedShipping({ db: h.database, namespace: NS })
   await seedProduction({ db: h.database, namespace: NS })
   await seedNumbering({ db: h.database, namespace: NS })
