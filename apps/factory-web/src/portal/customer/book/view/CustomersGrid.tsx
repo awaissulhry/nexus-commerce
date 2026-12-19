@@ -9,6 +9,7 @@ import {
   GridCard,
   GridFooterSpacer,
   GridFooterStrip,
+  GridSearchSlot,
   GridToolbar,
   LoadedRowsSelectionHeader,
   NexusGrid,
@@ -200,17 +201,20 @@ export function CustomersGrid(props: CustomersGridProps) {
           right={<span className="fw-bk-autosave">{props.saveWords}</span>}
         >
             <>
-              <Input
-                size="sm"
-                type="search"
-                leadingIcon={<Search size={14} aria-hidden />}
-                value={props.query}
-                onChange={(event) => props.onQuery(event.target.value)}
-                placeholder={t('grid.search')}
-                aria-label={t('grid.searchLabel')}
-                maxLength={60}
-                fieldClassName="fw-bk-search"
-              />
+              {/* L1 (look row 8): the DS search slot — its field fills it, and book.css asks the DS's 340 px (the box was 230 px and cut
+                  "Cercate un nome, un telefono, una città…" after "telefono" at 1280 and 1440) */}
+              <GridSearchSlot>
+                <Input
+                  size="sm"
+                  type="search"
+                  leadingIcon={<Search size={14} aria-hidden />}
+                  value={props.query}
+                  onChange={(event) => props.onQuery(event.target.value)}
+                  placeholder={t('grid.search')}
+                  aria-label={t('grid.searchLabel')}
+                  maxLength={60}
+                />
+              </GridSearchSlot>
               <span className="fw-bk-chips" role="group" aria-label={t('grid.filters')}>
                 {(['ALL', ...BOOK_KINDS] as const).map((kind) => (
                   <FilterChip key={kind} pressed={props.filter === kind} count={props.counts[kind]} onClick={() => props.onFilter(kind)}>

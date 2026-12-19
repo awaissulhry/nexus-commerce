@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { ApiClient } from '../../../lib/api/client'
 import { ApiError } from '../../../lib/api/errors'
-import { messagesFor } from '../../../lib/i18n/messages'
+import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import {
   acceptAgreement,
@@ -67,6 +67,7 @@ import {
 import { payRowsOf } from './view/PaymentsGrid'
 import { PORTAL_CUSTOMERS_FILTERS as CUSTOMERS_BAR_SPEC } from '@nexus/factory-domain/views/filters/lists/portal'
 import { AcceptView } from './view/AcceptView'
+import { CustomersGrid } from './view/CustomersGrid' // L1 row 8
 
 /**
  * owr-s3-2 — Your customers + Payments (design prototype/js/crm.js; plan § 1 group 1, D10, D11 line 5; contract
@@ -421,5 +422,47 @@ describe('N33 F2 — one filter per page: the chips ARE the bar\'s kind / paid s
     expect(payments).toContain('filter={address.pay}')
     expect(payments).toContain('<ListFilterBar filter={bar} />')
     expect(payments).not.toMatch(/useState<PayFilter>/)
+  })
+})
+
+// L1 (the look of the next round 2026-12-18, row 8): the Italian hint "Cercate un nome, un telefono, una città…" (about 244 px of words)
+// read "Cercate un nome, un telefono" at 1280 and 1440 (brand and designer): the field was a fixed 230 px. Now the DS search slot holds it
+// (its field fills the slot) and the slot asks the DS's 340 px whenever the bar has room, as every list frame's search (gh-b-22).
+describe('L1 row 8 — Your customers: the search is the DS search slot, with the room its Italian hint needs', () => {
+  const SLOT = /<span class="nds-grid-search"><span class="nds-field[^"]*"><span class="lead"><svg[^]*?<\/svg><\/span><input [^>]*placeholder="([^"]+)"/
+  const draw = (locale: 'en' | 'it') => {
+    const t = createTranslator(locale, messagesFor(locale, [BOOK_NS])[BOOK_NS] ?? {})
+    const customers = BOOK.customers
+    return renderToStaticMarkup(
+      createElement(I18nProvider, { locale, messages: messagesFor(locale, [BOOK_NS]) },
+        createElement(CustomersGrid, {
+          t, customers, shown: customers, counts: kindChipCounts(COUNTS.kinds), filter: 'ALL', onFilter: () => undefined, query: '', onQuery: () => undefined,
+          archive: false, archivedCount: 0, onArchive: () => undefined, ordersLinked: 0, saveWords: null, bulk: null, selectedCount: 0, onSelected: () => undefined,
+          context: { prefix: '/p/SEED-C1', mayManage: true, pictures: null, onNew: async () => true, onSet: async () => true, onKind: () => undefined, onBack: () => undefined },
+        }),
+      ),
+    )
+  }
+
+  it('the toolbar’s search is the DS GridSearchSlot in Italian and English, its whole hint the placeholder; no fixed width of its own', () => {
+    expect(draw('it').match(SLOT)?.[1]).toBe('Cercate un nome, un telefono, una città…')
+    expect(draw('en').match(SLOT)?.[1]).toBe('Find a name, a phone, a city…')
+    for (const locale of ['it', 'en'] as const) expect(draw(locale)).not.toContain('fw-bk-search')
+    expect(readFileSync(join(HERE, 'view/CustomersGrid.tsx'), 'utf8')).not.toContain('fw-bk-search')
+  })
+
+  it('book.css: the slot asks the DS’s 340 px (no grow-share with the bar’s spacer), a hint too long ends in "…"; no 230 px box left', () => {
+    const css = readFileSync(join(HERE, 'book.css'), 'utf8')
+    expect(css).toMatch(/\.fw-bk-card \.nds-grid-search \{\s*flex: 0 1 340px;\s*\}/)
+    expect(css).toMatch(/\.fw-bk-card \.nds-grid-search \.nds-field > input \{\s*text-overflow: ellipsis;\s*\}/)
+    expect(css).not.toContain('.fw-bk-search')
+    expect(css).not.toMatch(/width: 230px/)
+    // 340 is the DS's own most (220 its least); under 400 px of card the DS's three-class rule gives the search its whole line (it wins)
+    const grid = readFileSync(join(HERE, '../../../../../../packages/ui/src/grid/theme/grid.css'), 'utf8')
+    expect(grid).toContain('.nds-grid-search { flex: 1; min-width: 220px; max-width: 340px; }')
+    expect(grid).toContain('.nds-grid-search .nds-field { width: 100%;')
+    expect(grid).toMatch(/@container \(max-width: 400px\) \{\s*\.nds-grid-card > \.nds-toolbar > \.nds-grid-search \{ flex: 1 0 100%; max-width: none; \}/)
+    // the card the rule names is the grid card itself (GridCard's className)
+    expect(readFileSync(join(HERE, 'view/CustomersGrid.tsx'), 'utf8')).toContain('className="fw-bk-card"')
   })
 })
