@@ -4,8 +4,8 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { EVERY_PARTY_MARKER } from '../../modules/quality/wall'
 import { CHAT_GROUP_RECORD } from '@nexus/factory-domain/threads/chat/group-wall'
-import { mayOnThread, mayShare, resolveRecord, THREAD_RECORDS, throughPartiesOf, wallScopesOf } from '../threads/records'
-import { EVERY_CUSTOMER_RECORDS, EVERY_CUSTOMER_WITHOUT_PARTY, NO_CUSTOMER_RECORDS, readsThrough } from './history-scope'
+import { entryPartyOf, mayOnThread, mayShare, resolveRecord, THREAD_RECORDS, throughPartiesOf, wallScopesOf } from '../threads/records'
+import { EVERY_CUSTOMER_RECORDS, EVERY_CUSTOMER_WITHOUT_PARTY, NO_CUSTOMER_RECORDS, READ_WITH_OWN_CUSTOMER, readsThrough } from './history-scope'
 
 /**
  * PR-1c (next round 2026-12-18, the thread and PDF wall; P2 hard review claim 1): EVERY record type a thread can hang on (records.ts
@@ -21,14 +21,16 @@ const EVERY_CUSTOMER = ['PriceList', 'PpeRegisterEntry']
 /** Every customer's when no brand holds it (our own certificate, a protector supplier's: its model and the styles it covers). */
 const EVERY_CUSTOMER_WITHOUT_A_BRAND = ['Certificate']
 /** Its own party when it names one; else read through the record(s) it is about (HISTORY_THROUGH, HISTORY_THROUGH_EACH). */
-const READ_THROUGH = ['User', 'ApprovalTask', 'SampleRound', 'ServiceCase', 'ProductSafetyReport', 'ChangeOrder', 'ChangeRequest', 'Capa']
+const READ_THROUGH = ['User', 'ApprovalTask', 'SampleRound', 'ServiceCase', 'ProductSafetyReport', 'ChangeOrder', 'ChangeRequest', 'Capa', 'RepairOrder']
+/** PR-1d: of READ_THROUGH, those read through what they are about even when they name their own customer (cross-brand records). */
+const READ_WITH_OWN = ['ServiceCase', 'ProductSafetyReport', 'RepairOrder', 'Capa']
 /**
  * Its own party decides: the column is required, or a row without one names no customer by design (our own style and its technical
  * file, a prospect's inquiry, an office project, a material lot of no supplier).
  */
 const OWN_PARTY = [
   'Party', 'Style', 'Invoice', 'PaymentReminder', 'Quote', 'PurchaseOrder', 'SubcontractOrder', 'SupplierClaim', 'SupplierInvoice', 'SalesOrder',
-  'OrderChangeRequest', 'Shipment', 'DistributorNotice', 'Lot', 'GoodsReceipt', 'ReturnAuthorisation', 'RepairOrder', 'Complaint', 'Ddt',
+  'OrderChangeRequest', 'Shipment', 'DistributorNotice', 'Lot', 'GoodsReceipt', 'ReturnAuthorisation', 'Complaint', 'Ddt',
   'ApprovalRequest', 'Inquiry', 'MeasurementProfile', 'PortalOrderRequest', 'TechnicalFile', 'Project',
 ]
 /** Names no customer, by design (NO_CUSTOMER_RECORDS): its company decides. */
@@ -49,6 +51,8 @@ describe('every record type a thread hangs on has one answer for a person limite
     expect(READ_THROUGH.filter((type) => !readsThrough(type) || EVERY_CUSTOMER_RECORDS.has(type))).toEqual([])
     expect(OWN_PARTY.filter((type) => readsThrough(type) || EVERY_CUSTOMER_RECORDS.has(type) || EVERY_CUSTOMER_WITHOUT_PARTY.has(type) || NO_CUSTOMER_RECORDS.has(type))).toEqual([])
     expect(NO_CUSTOMER.filter((type) => !NO_CUSTOMER_RECORDS.has(type) || readsThrough(type))).toEqual([])
+    expect([...READ_WITH_OWN_CUSTOMER].sort(), 'PR-1d').toEqual([...READ_WITH_OWN].sort())
+    expect(READ_WITH_OWN.filter((type) => !READ_THROUGH.includes(type))).toEqual([])
   })
 })
 
@@ -64,6 +68,9 @@ const id = {
   internalRound: newId(), roundOfA: newId(), serviceCase: newId(), safetyReport: newId(), approval: newId(), floorRequest: newId(),
   internalCapa: newId(), complaintOfA: newId(), portalPerson: newId(), officePerson: newId(), ownCertificate: newId(), brandCertificate: newId(),
   supplierCertificate: newId(), priceList: newId(), entry: newId(), entryOfA: newId(), machine: newId(),
+  // PR-1d: records of their own customer about another's (a garment of brand A's style, brand A's complaint)
+  caseOfB: newId(), caseOfA: newId(), caseOfBOwnStyle: newId(), reportOfB: newId(), repairOfB: newId(), repairOfA: newId(), repairOfBNoStyle: newId(),
+  capaOfB: newId(), capaOfA: newId(),
 }
 
 const tables: Record<string, Record<string, object>> = {
@@ -78,11 +85,25 @@ const tables: Record<string, Record<string, object>> = {
     [id.ownOrderOfStock]: { companyId: company, styleId: id.ownStyle, items: [{ workOrderId: id.woNone }] },
   },
   sampleRound: { [id.internalRound]: { companyId: company, partyId: null, styleId: id.brandStyle }, [id.roundOfA]: { companyId: company, partyId: brandA, styleId: id.brandStyle } },
-  serviceCase: { [id.serviceCase]: { companyId: company, partyId: null, styleId: id.brandStyle } },
-  productSafetyReport: { [id.safetyReport]: { companyId: company, partyId: null, styleId: id.brandStyle } },
+  serviceCase: {
+    [id.serviceCase]: { companyId: company, partyId: null, styleId: id.brandStyle },
+    [id.caseOfB]: { companyId: company, partyId: brandB, styleId: id.brandStyle },
+    [id.caseOfA]: { companyId: company, partyId: brandA, styleId: id.brandStyle },
+    [id.caseOfBOwnStyle]: { companyId: company, partyId: brandB, styleId: id.ownStyle },
+  },
+  productSafetyReport: { [id.safetyReport]: { companyId: company, partyId: null, styleId: id.brandStyle }, [id.reportOfB]: { companyId: company, partyId: brandB, styleId: id.brandStyle } },
+  repairOrder: {
+    [id.repairOfB]: { companyId: company, siteId: null, partyId: brandB, styleId: id.brandStyle },
+    [id.repairOfA]: { companyId: company, siteId: null, partyId: brandA, styleId: id.brandStyle },
+    [id.repairOfBNoStyle]: { companyId: company, siteId: null, partyId: brandB, styleId: null },
+  },
   approvalTask: { [id.approval]: { companyId: company, siteId: null, recordType: 'ChangeOrder', recordId: id.order } },
   changeRequest: { [id.floorRequest]: { companyId: company, siteId: null, partyId: null, workOrderId: null, styleId: id.brandStyle } },
-  capa: { [id.internalCapa]: { companyId: company, customerId: null, sources: [{ recordType: 'Complaint', recordId: id.complaintOfA }, { recordType: 'Audit', recordId: newId() }] } },
+  capa: {
+    [id.internalCapa]: { companyId: company, customerId: null, sources: [{ recordType: 'Complaint', recordId: id.complaintOfA }, { recordType: 'Audit', recordId: newId() }] },
+    [id.capaOfB]: { companyId: company, customerId: brandB, sources: [{ recordType: 'Complaint', recordId: id.complaintOfA }] },
+    [id.capaOfA]: { companyId: company, customerId: brandA, sources: [{ recordType: 'Complaint', recordId: id.complaintOfA }] },
+  },
   complaint: { [id.complaintOfA]: { companyId: company, partyId: brandA } },
   user: { [id.portalPerson]: { id: id.portalPerson, partyId: brandA }, [id.officePerson]: { id: id.officePerson, partyId: null } },
   party: { [brandA]: { companyId: null } },
@@ -130,6 +151,7 @@ async function readers(type: string, recordId: string): Promise<{ onlyA: boolean
 const BRAND_A = { onlyA: true, onlyB: false, every: true }
 const EVERY_ONLY = { onlyA: false, onlyB: false, every: true }
 const COMPANY = { onlyA: true, onlyB: true, every: true }
+const BRAND_B = { onlyA: false, onlyB: true, every: true }
 
 describe("a thread whose record names no customer is read through its customer (resolveRecord → mayOnThread)", () => {
   it("brand A's change order, our own sample round, service case and safety report about its style, an approval task on it, a floor change request: brand A and every customer, never brand B", async () => {
@@ -177,6 +199,26 @@ describe("a thread whose record names no customer is read through its customer (
     expect(await readers('Machine', id.machine)).toEqual(COMPANY)
   })
 
+  // PR-1d (cross-brand records): a record of its own customer about another customer's record is read through EVERY customer it names.
+  it("customer B's service case, safety report and repair about a garment of brand A's style, and B's CAPA answering brand A's complaint: every customer only", async () => {
+    for (const [type, recordId] of [
+      ['ServiceCase', id.caseOfB],
+      ['ProductSafetyReport', id.reportOfB],
+      ['RepairOrder', id.repairOfB],
+      ['Capa', id.capaOfB],
+    ] as const) {
+      expect(await readers(type, recordId), type).toEqual(EVERY_ONLY)
+    }
+  })
+
+  it("brand A's own case, repair and CAPA about its own style or complaint, and B's records of our own style or of no style: their own customer, as before", async () => {
+    expect(await readers('ServiceCase', id.caseOfA)).toEqual(BRAND_A)
+    expect(await readers('RepairOrder', id.repairOfA)).toEqual(BRAND_A)
+    expect(await readers('Capa', id.capaOfA)).toEqual(BRAND_A)
+    expect(await readers('ServiceCase', id.caseOfBOwnStyle)).toEqual(BRAND_B)
+    expect(await readers('RepairOrder', id.repairOfBNoStyle)).toEqual(BRAND_B)
+  })
+
   it('the share party stays the record’s own: nothing is shared with the customer it is read through', async () => {
     const scope = await resolveRecord(clientOf().client, 'ChangeOrder', id.order)
     expect(scope).toMatchObject({ companyId: company, siteId: null, partyId: null, throughPartyId: brandA })
@@ -199,9 +241,25 @@ describe('thread rows (wallScopesOf, the message search entries)', () => {
     expect(await throughPartiesOf(clientOf().client, threads)).toEqual(new Map([[`ChangeOrder:${id.order}`, brandA], [`Certificate:${id.ownCertificate}`, EVERY_PARTY_MARKER]]))
   })
 
+  it("PR-1d: a thread on B's case about brand A's style — and its search entry — is every customer's; a thread opened before the case named its customer is read as the case is now", async () => {
+    const threads = [row('ServiceCase', id.caseOfB, brandB), row('RepairOrder', id.repairOfA, brandA), row('ServiceCase', id.caseOfBOwnStyle), row('Capa', id.capaOfB, brandB)]
+    const through = await throughPartiesOf(clientOf().client, threads)
+    expect(through).toEqual(new Map([[`ServiceCase:${id.caseOfB}`, EVERY_PARTY_MARKER], [`ServiceCase:${id.caseOfBOwnStyle}`, brandB], [`Capa:${id.capaOfB}`, EVERY_PARTY_MARKER]]))
+    const scopeOf = await wallScopesOf(clientOf().client, threads)
+    expect(mayOnThread(onlyB, 'threads.read', 'ServiceCase', scopeOf(threads[0]!))).toBe(false)
+    expect(mayOnThread(onlyA, 'threads.read', 'ServiceCase', scopeOf(threads[0]!))).toBe(false)
+    expect(mayOnThread(everyCustomer, 'threads.read', 'ServiceCase', scopeOf(threads[0]!))).toBe(true)
+    expect(mayOnThread(onlyA, 'threads.read', 'ServiceCase', scopeOf(threads[2]!))).toBe(false)
+    expect(mayOnThread(onlyB, 'threads.read', 'ServiceCase', scopeOf(threads[2]!))).toBe(true)
+    // The search entries of the records themselves (indexers/service-case.ts …): the same answer.
+    expect(entryPartyOf(through.get(`ServiceCase:${id.caseOfB}`), brandB)).toEqual({ partyId: null, everyParty: true })
+    expect(entryPartyOf(through.get(`RepairOrder:${id.repairOfA}`), brandA)).toEqual({ partyId: brandA, everyParty: false })
+    expect(entryPartyOf(undefined, null)).toEqual({ partyId: null, everyParty: false })
+  })
+
   it('a portal transaction reads nothing more, and a portal person keeps its own walls', async () => {
     const { client, reads } = clientOf(true)
-    const threads = [row('ChangeOrder', id.order), row('SampleRound', id.internalRound)]
+    const threads = [row('ChangeOrder', id.order), row('SampleRound', id.internalRound), row('ServiceCase', id.caseOfB, brandB)]
     expect(await throughPartiesOf(client, threads)).toEqual(new Map())
     expect(reads).toEqual([])
     // The office's scope of brand A's own sample round: a portal person of brand A reads it by its party, the through party is not asked.

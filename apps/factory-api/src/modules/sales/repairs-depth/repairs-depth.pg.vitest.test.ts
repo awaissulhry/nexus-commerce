@@ -384,3 +384,22 @@ describe('a repair by the claim link, with its photos (RR1:01)', { timeout: SLOW
     expect((await ok(browsers.buyer, '/portal/repairs')).items.map((row: Json) => row.id)).toEqual(expect.arrayContaining([repairId, asked.id]))
   })
 })
+
+// ── PR-1d (next round 2026-12-18, the brand wall): the portal names no other customer's private-label style ─────────────────────
+// Written for the end check (not run in the PR).
+describe("PR-1d: a repair the office made for another customer of a garment of P1's style", { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it("its customer's portal reads the repair without P1's style or colour; P1's portal reads its own style as before", async () => {
+    const otherParty = (await one<{ partyId: string }>(`SELECT "partyId"::text AS "partyId" FROM "User" WHERE "tenantId" = $1 AND email = $2`, [T, people.other])).partyId
+    const style = await one<{ id: string }>(`SELECT id FROM "Style" WHERE "tenantId" = $1 AND code = 'SEED-JKT-02'`, [T])
+    const made = await done(await post(desk, '/sales/repairs', { companyId: companyA, partyId: otherParty, kind: 'REPAIR', styleId: style.id, size: '50', problem: 'MADE-UP-PR1D: the zip came off.' }), 201)
+    expect(made.repair.garment.style.code).toBe('SEED-JKT-02')
+    const read = await ok(browsers.other, `/portal/repairs/${made.repair.id}`)
+    expect(JSON.stringify(read)).not.toContain('SEED-JKT-02')
+    expect(JSON.stringify(read)).toContain('MADE-UP-PR1D')
+    const listed = ((await ok(browsers.other, '/portal/repairs')).items as Json[]).find((entry) => entry.id === made.repair.id)!
+    expect(listed.garment).toMatchObject({ style: null, colourway: null, size: '50' })
+    const own = ((await ok(browsers.buyer, '/portal/repairs')).items as Json[]).filter((entry) => entry.garment.style !== null)
+    expect(own.every((entry) => entry.garment.style.code.startsWith('SEED-JKT'))).toBe(true)
+  })
+})
+// ── end PR-1d ──

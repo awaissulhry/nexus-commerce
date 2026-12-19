@@ -10,7 +10,8 @@ import { EVERY_PARTY_MARKER, holdCustomersOf, NCR_FACTS, ncrCustomersOf, NO_CUST
 // ---- owr-s1-1 (S1 THE CHAT, D2 a): the group wall inside mayOnThread (factory-domain threads/chat/group-wall).
 import { CHAT_GROUP_RECORD, groupMayOn, type GroupFacts } from '@nexus/factory-domain/threads/chat/group-wall'
 // ---- end owr-s1-1
-import { officeTenantOf, threadWallOf } from '../audit/history-scope' // PR-1c: the customer a shareable record's thread is read through
+import { officeTenantOf, READ_WITH_OWN_CUSTOMER, threadWallOf } from '../audit/history-scope' // PR-1c: the customer a shareable record's thread is read through; PR-1d
+import { certificateBrandOf } from '../files/record-parents' // PR-1d
 
 /**
  * Which records have a thread, and whose they are (plan A1 §2.3; COL-001). A thread takes its company, site and party
@@ -82,7 +83,7 @@ export const THREAD_RECORDS: Readonly<Record<string, RecordResolver>> = Object.f
   Certificate: async (client, id) => {
     const certificate = await client.certificate.findUnique({ where: { id }, select: { companyId: true, holderPartyId: true, holderParty: { select: { roles: true } } } })
     if (!certificate) return null
-    return { companyId: certificate.companyId, siteId: null, partyId: certificate.holderParty?.roles.includes('BRAND') ? certificate.holderPartyId : null }
+    return { companyId: certificate.companyId, siteId: null, partyId: certificateBrandOf(certificate) } // PR-1d: the one rule, also an evidence pack's
   },
   // modules/product/styles (SCR-041): the style's company (none: tenant-wide); the party is the brand a private-label
   // style is made for, so its tech-pack questions can be shared with that brand only.
@@ -559,10 +560,23 @@ export async function throughPartiesOf(client: FactoryClient | CommandTx, thread
     const key = `${thread.recordType}:${thread.recordId}`
     if (!readsThroughWall(thread.recordType) || seen.has(key)) continue
     seen.add(key)
-    const party = await threadWallOf(client, { recordType: thread.recordType, recordId: thread.recordId }, { partyId: thread.partyId }, tenantOnce)
+    // PR-1d: a record read with its own customer (history-scope.ts READ_WITH_OWN_CUSTOMER) is read as it is now — a case's thread opened
+    // before the case named its customer keeps no party (a thread's party never changes), the case has one.
+    const fresh = READ_WITH_OWN_CUSTOMER.has(thread.recordType) && (await tenantOnce()) !== null ? ((await THREAD_RECORDS[thread.recordType]!(client, thread.recordId))?.partyId ?? null) : thread.partyId
+    const party = await threadWallOf(client, { recordType: thread.recordType, recordId: thread.recordId }, { partyId: fresh }, tenantOnce)
     if (party !== undefined) out.set(key, party)
+    else if (fresh !== null && fresh !== thread.partyId) out.set(key, fresh) // PR-1d
   }
   return out
+}
+
+/**
+ * PR-1d: the customer a search entry of such a record carries (platform/search/indexers: a service case, a safety report, a repair, a
+ * CAPA): the customer it is read through (throughPartiesOf's answer for it), else its own; the marker: every customer only.
+ */
+export function entryPartyOf(through: string | undefined, own: string | null): { readonly partyId: string | null; readonly everyParty: boolean } {
+  if (through === undefined) return { partyId: own, everyParty: false }
+  return through === EVERY_PARTY_MARKER ? { partyId: null, everyParty: true } : { partyId: through, everyParty: false }
 }
 // ---- end PR-1c
 

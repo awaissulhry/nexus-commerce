@@ -2,6 +2,7 @@ import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { stepsOf, type RepairStage } from '@nexus/factory-domain/sales/repairs/rules'
 import { answerHeld, customerNext, DEPTH_LIMITS, PHOTO_STAGES, type EstimateStatus } from '@nexus/factory-domain/sales/repairs-depth/rules'
+import { privateStyleRefusal } from '@nexus/factory-domain/sales/samples/rules' // PR-1d: the brand wall's rule of a customer's styles
 import type { Place } from '../portal-returns/store'
 import { customerLines, dayOrNull, isoOrNull, LINE_COLUMNS, totalsOf, type Reader } from './store'
 
@@ -53,13 +54,22 @@ async function customerEstimates(db: Reader, repairIds: readonly string[]) {
   })
 }
 
-async function garmentWords(db: Reader, rows: readonly Pick<CustomerRepairRow, 'styleId' | 'colourwayId'>[]) {
-  const styles = new Map((await db.style.findMany({ where: { id: { in: [...new Set(rows.flatMap((row) => (row.styleId ? [row.styleId] : [])))] } }, select: { id: true, code: true, name: true } })).map((row) => [row.id, row]))
-  const colourways = new Map((await db.colourway.findMany({ where: { id: { in: [...new Set(rows.flatMap((row) => (row.colourwayId ? [row.colourwayId] : [])))] } }, select: { id: true, code: true, name: true } })).map((row) => [row.id, row]))
-  return (row: Pick<CustomerRepairRow, 'styleId' | 'colourwayId'>) => ({
-    style: row.styleId ? (styles.get(row.styleId) ? { code: styles.get(row.styleId)!.code, name: styles.get(row.styleId)!.name } : null) : null,
-    colourway: row.colourwayId ? (colourways.get(row.colourwayId) ? { code: colourways.get(row.colourwayId)!.code, name: colourways.get(row.colourwayId)!.name } : null) : null,
-  })
+/**
+ * The style and colour a repair names, in the customer's words. PR-1d (the brand wall): only a style or colour this customer may have —
+ * our own range, its own label, its team's brand (privateStyleRefusal: the rule quotes, orders and samples keep). The office may have
+ * named a garment of another customer's private label (a serial made for another order: a warning there); the customer then reads no
+ * style or colour, never that customer's.
+ */
+async function garmentWords(db: Reader, rows: readonly Pick<CustomerRepairRow, 'styleId' | 'colourwayId'>[], partyId: string) {
+  const styles = new Map((await db.style.findMany({ where: { id: { in: [...new Set(rows.flatMap((row) => (row.styleId ? [row.styleId] : [])))] } }, select: { id: true, code: true, name: true, brandPartyId: true } })).map((row) => [row.id, row]))
+  const colourways = new Map((await db.colourway.findMany({ where: { id: { in: [...new Set(rows.flatMap((row) => (row.colourwayId ? [row.colourwayId] : [])))] } }, select: { id: true, code: true, name: true, brandPartyId: true } })).map((row) => [row.id, row]))
+  const party = { id: partyId, teamPartyId: (await db.party.findUnique({ where: { id: partyId }, select: { teamPartyId: true } }))?.teamPartyId ?? null }
+  const theirs = <Label extends { readonly code: string; readonly name: string; readonly brandPartyId: string | null }>(label: Label | undefined) => (label && privateStyleRefusal(label, party) === null ? label : undefined)
+  return (row: Pick<CustomerRepairRow, 'styleId' | 'colourwayId'>) => {
+    const style = row.styleId ? theirs(styles.get(row.styleId)) : undefined
+    const colourway = style && row.colourwayId ? theirs(colourways.get(row.colourwayId)) : undefined
+    return { style: style ? { code: style.code, name: style.name } : null, colourway: colourway ? { code: colourway.code, name: colourway.name } : null }
+  }
 }
 
 /** The customer's repairs (the portal's list, or the ones a claim link opened), newest first. */
@@ -72,7 +82,7 @@ export async function customerRepairs(db: Reader, place: Place, only?: ReadonlyS
     take: DEPTH_LIMITS.list,
   })
   const estimates = await customerEstimates(db, rows.map((row) => row.id))
-  const words = await garmentWords(db, rows)
+  const words = await garmentWords(db, rows, place.partyId)
   return rows.map((row) => {
     const estimate = estimates.find((entry) => entry.repairId === row.id) ?? null
     return {
@@ -139,7 +149,7 @@ export async function customerRepairView(db: Reader, row: CustomerRepairRow, opt
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   })
   const site = await db.site.findUnique({ where: { id: row.siteId }, select: { name: true, address: true } })
-  const words = await garmentWords(db, [row])
+  const words = await garmentWords(db, [row], row.partyId)
   const sums = totalsOf(lines)
   const address = asAddress(site?.address)
   return {

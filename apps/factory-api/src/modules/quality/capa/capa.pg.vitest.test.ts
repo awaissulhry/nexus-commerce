@@ -418,5 +418,32 @@ describe('B-PR-10 the wall asks whose records a CAPA answers, with the CAPA perm
     expect((await call('wallP2', 'GET', `/threads/Capa/${capaId}`)).status).toBe(200)
   })
   // ── end PR-1c ──
+
+  // ── PR-1d (next round 2026-12-18, cross-brand records): written for the end check, not run in the PR ─────────────────────────
+  it("PR-1d: a CAPA written for customer P3 answering P1's NCR is every customer's: neither P1's nor P3's people read its page, thread or files", async () => {
+    const reads: Permission[] = ['quality.capa.view', 'threads.read', 'files.read']
+    SESSIONS.onlyP1 = () => ({ audience: 'office', tenantId: T, actorId: fixedActor, grants: [{ permissions: reads, companies: 'all', sites: 'all', parties: [idIn('party:P1')] }] })
+    SESSIONS.onlyP3 = () => ({ audience: 'office', tenantId: T, actorId: fixedActor, grants: [{ permissions: reads, companies: 'all', sites: 'all', parties: [idIn('party:P3')] }] })
+    const [seededNcr] = await admin<{ workOrderId: string; siteId: string }>('SELECT n."workOrderId", o."siteId" FROM "Nonconformance" n JOIN "WorkOrder" o ON o.id = n."workOrderId" WHERE n.id = $1', [seeded.openNcrId])
+    const ncr = (await ok('quality', 'POST', '/quality/ncr', { siteId: seededNcr!.siteId, title: 'MADE-UP-PR1D: a hem lifts', quantityAffected: '2', uom: 'PCS', severity: 'MINOR', foundAt: 'FINAL', workOrderId: seededNcr!.workOrderId }, 201)).record.ncr
+    const ofP3 = (await ok('quality', 'POST', '/quality/capa', { type: 'CAPA', title: 'MADE-UP-PR1D hem', dueOn: addDays(TODAY, 20), customerId: idIn('party:P3'), sources: [{ recordType: 'Nonconformance', recordId: ncr.id }] }, 201)).record.capa.id
+    await ok('quality', 'POST', `/threads/Capa/${ofP3}/notes`, { body: 'MADE-UP-PR1D-CAPA-NOTE: the hem of the brand jacket.' }, 201)
+    for (const session of ['onlyP1', 'onlyP3']) {
+      expect((await call(session, 'GET', `/quality/capa/${ofP3}`)).status, session).toBe(404)
+      for (const url of [`/threads/Capa/${ofP3}`, `/threads/Capa/${ofP3}/timeline?kinds=message`]) {
+        const refusedRead = await call(session, 'GET', url)
+        expect(refusedRead.status, `${session} ${url}`).toBe(404)
+        expect(JSON.stringify(refusedRead.body)).not.toContain('MADE-UP-PR1D-CAPA-NOTE')
+      }
+      expect((await ok(session, 'GET', `/files?recordType=Capa&recordId=${ofP3}`)).files, session).toEqual([])
+    }
+    expect(JSON.stringify(await ok('quality', 'GET', `/threads/Capa/${ofP3}/timeline?kinds=message`))).toContain('MADE-UP-PR1D-CAPA-NOTE')
+    // A CAPA of P1 answering P1's own NCR stays P1's (its own customer and what it answers agree).
+    const ncrOwn = (await ok('quality', 'POST', '/quality/ncr', { siteId: seededNcr!.siteId, title: 'MADE-UP-PR1D: a cuff frays', quantityAffected: '1', uom: 'PCS', severity: 'MINOR', foundAt: 'FINAL', workOrderId: seededNcr!.workOrderId }, 201)).record.ncr
+    const ofP1Own = (await ok('quality', 'POST', '/quality/capa', { type: 'CAPA', title: 'MADE-UP-PR1D own', dueOn: addDays(TODAY, 20), customerId: idIn('party:P1'), sources: [{ recordType: 'Nonconformance', recordId: ncrOwn.id }] }, 201)).record.capa.id
+    expect((await call('onlyP1', 'GET', `/threads/Capa/${ofP1Own}`)).status).toBe(200)
+    expect((await call('onlyP3', 'GET', `/threads/Capa/${ofP1Own}`)).status).toBe(404)
+  })
+  // ── end PR-1d ──
 })
 // ── end fix-pr-2 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────

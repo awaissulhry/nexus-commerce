@@ -1,7 +1,7 @@
 import { DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, parseInstant, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
-import { SALES_REPAIRS_MANAGE } from '@nexus/factory-domain/sales/repairs/permissions'
+import { SALES_REPAIRS_MANAGE, SALES_REPAIRS_VIEW } from '@nexus/factory-domain/sales/repairs/permissions'
 import {
   NO_INBOUND_DDT_WORDS,
   OPEN_REPAIR_STAGES,
@@ -14,10 +14,11 @@ import {
   type RepairStage,
 } from '@nexus/factory-domain/sales/repairs/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
-import type { OfficeContext } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { mayOn, officeOf } from './access'
+import { reachesStyleBrand } from '../../product/styles/store' // PR-1d
 import { asDay, garmentOf, readRepair, repairView, type GarmentFacts, type Reader, type RepairView } from './store'
 
 /**
@@ -135,6 +136,9 @@ function arrivalProblems(at: Date | null, number: string | null, date: BusinessD
   if (date && at && date > businessDate(at)) problems.push({ path: `${path}/inboundDdtDate`, message: "The customer's DDT is dated on or before the day the garment arrived." })
 }
 
+/** PR-1d: a person limited to other customers names a garment of a customer's private-label style (./access.ts officeRepair walls it). */
+export const WALLED_STYLE_WORDS = "This garment is of a customer's own label you do not work for: a colleague who works for that customer opens its repair."
+
 async function planRepair(db: Reader, context: OfficeContext, body: CreateBody, now: Date): Promise<{ plan: RepairPlan | null; problems: Issue[]; conflicts: string[] }> {
   const problems: Issue[] = []
   const warnings: Issue[] = []
@@ -242,7 +246,11 @@ async function planRepair(db: Reader, context: OfficeContext, body: CreateBody, 
     problems,
     warnings,
   )
-  if (garment.serial) {
+  // PR-1d (the brand wall, a hard stop): a garment of another customer's private-label style is repaired for a person who works for
+  // that customer (./access.ts officeRepair walls the record); the preview then shows no garment, its draft or its history.
+  const walled = !(await reachesStyleBrand(db, actorOf(context), SALES_REPAIRS_VIEW, garment.styleId))
+  if (walled) problems.push({ path: 'body/styleId', message: WALLED_STYLE_WORDS })
+  if (garment.serial && !walled) {
     const open = await db.repairOrder.findFirst({ where: { serial: garment.serial, stage: { in: [...OPEN_REPAIR_STAGES] } }, select: { number: true, stage: true } })
     if (open) conflicts.push(`Repair ${open.number} is open for serial ${garment.serial} (${stageWords(open.stage as RepairStage)}): one repair at a time per garment.`)
   }

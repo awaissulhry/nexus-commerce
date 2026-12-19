@@ -15,7 +15,8 @@ import type { CommandTx } from '../../core/command'
  *   anything else         → its own parent (a CAPA's action → the CAPA, a receipt's line → the receipt …), or the record it is about
  *                           (`recordType` + `recordId`)
  *
- * `found` false: the child is gone (only a person who reaches every customer and site reads it, fail closed); `parent` null: this row
+ * `found` false: the child is gone, or (PR-1d EVERY_CUSTOMER_HOP) it bundles papers of every customer (only a person who reaches every
+ * customer and site reads it, fail closed); `parent` null: this row
  * names no customer (a help call of no work order, a rule for every style). A parent may be another child here: it is read again
  * (at most MAX_RECORD_HOPS steps).
  */
@@ -34,6 +35,54 @@ export const ref = (type: string, id: string | null | undefined): Ref | null => 
 export const recordRef = (type: string | null | undefined, id: string | null | undefined): Ref | null => (type && id ? { type, id } : null)
 /** A child read: gone (null), or found with the first parent it names (null: none). */
 export const hop = <Row>(row: Row | null, parentOf: (row: Row) => Ref | null): RecordHop => (row ? { found: true, parent: parentOf(row) } : GONE)
+
+// ── PR-1d (next round 2026-12-18, cross-brand records: the technical file's certificate PDF) ───────────────────────────────
+/**
+ * Read as a record of EVERY customer: only a person who reaches every customer and site (the same answer as a gone record, fail
+ * closed). A record that copies another customer's papers into its own files — an evidence pack bundling a certificate's PDF — is
+ * read through every customer it names (PR-1's rule: one → that customer; several → every customer only).
+ */
+export const EVERY_CUSTOMER_HOP: RecordHop = GONE
+
+/**
+ * The ONE customer a certificate is: its holder when the holder is a BRAND (the legal maker); none — every customer's — when no brand
+ * holds it (our own, a protector supplier's: its PDF prints the model, which may name other brands' products). The Certificate thread
+ * resolver (platform/threads/records.ts) and its history (../audit/history-scope.ts EVERY_CUSTOMER_WITHOUT_PARTY) read the same.
+ */
+export const certificateBrandOf = (row: { readonly holderPartyId: string | null; readonly holderParty: { readonly roles: readonly string[] } | null }): string | null =>
+  row.holderParty?.roles.includes('BRAND') ? row.holderPartyId : null
+
+/** The certificates whose documents an evidence pack bundles: the files of a Certificate among its contents (build.ts). */
+export function bundledCertificatesOf(contents: unknown): string[] {
+  if (!Array.isArray(contents)) return []
+  const out = new Set<string>()
+  for (const entry of contents) {
+    if (entry === null || typeof entry !== 'object') continue
+    const { recordType, recordId, fileId } = entry as Record<string, unknown>
+    if (recordType === 'Certificate' && typeof recordId === 'string' && typeof fileId === 'string') out.add(recordId)
+  }
+  return [...out]
+}
+
+/**
+ * An evidence pack (modules/compliance/techfiles) is read through its technical file (its style's brand; our own style: the company) —
+ * but its ZIP bundles each covering certificate's PDF and type-test reports, which keep their own wall (PR-1c): a pack bundling the papers
+ * of a certificate that is not its style's own brand's (none holds it, or another brand) is every customer's. The Owner and the
+ * production unit read it whole, as the law asks of the file; a person limited to some customers neither opens nor sends it.
+ */
+async function evidencePackHop(client: Reader, id: string): Promise<RecordHop> {
+  const pack = await client.evidencePack.findUnique({ where: { id }, select: { technicalFileId: true, shipmentId: true, recipientPartyId: true, contents: true } })
+  if (!pack) return GONE
+  const parent = ref('TechnicalFile', pack.technicalFileId) ?? ref('Shipment', pack.shipmentId) ?? ref('Party', pack.recipientPartyId)
+  const bundled = bundledCertificatesOf(pack.contents)
+  if (bundled.length === 0) return { found: true, parent }
+  const file = pack.technicalFileId ? await client.technicalFile.findUnique({ where: { id: pack.technicalFileId }, select: { style: { select: { brandPartyId: true } } } }) : null
+  const brand = file?.style.brandPartyId ?? null
+  const certificates = await client.certificate.findMany({ where: { id: { in: bundled } }, select: { holderPartyId: true, holderParty: { select: { roles: true } } } })
+  const itsBrandsOwn = brand !== null && certificates.length === bundled.length && certificates.every((row) => certificateBrandOf(row) === brand)
+  return itsBrandsOwn ? { found: true, parent } : EVERY_CUSTOMER_HOP
+}
+// ── end PR-1d ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export const RECORD_PARENTS: Readonly<Record<string, (client: Reader, id: string) => Promise<RecordHop>>> = Object.freeze({
   AqlProfileAssignment: async (client, id) => hop(await client.aqlProfileAssignment.findUnique({ where: { id }, select: { customerId: true, styleId: true } }), (row) => ref('Party', row.customerId) ?? ref('Style', row.styleId)),
@@ -58,7 +107,7 @@ export const RECORD_PARENTS: Readonly<Record<string, (client: Reader, id: string
   CutTicket: async (client, id) => hop(await client.cutTicket.findUnique({ where: { id }, select: { workOrderId: true, cutOrderId: true } }), (row) => ref('WorkOrder', row.workOrderId) ?? ref('CutOrder', row.cutOrderId)),
   DispatchAssignment: async (client, id) => hop(await client.dispatchAssignment.findUnique({ where: { id }, select: { workOrderId: true } }), (row) => ref('WorkOrder', row.workOrderId)),
   EmailOutbound: async (client, id) => hop(await client.emailOutbound.findUnique({ where: { id }, select: { recordType: true, recordId: true, threadId: true } }), (row) => recordRef(row.recordType, row.recordId) ?? ref('Thread', row.threadId)),
-  EvidencePack: async (client, id) => hop(await client.evidencePack.findUnique({ where: { id }, select: { technicalFileId: true, shipmentId: true, recipientPartyId: true } }), (row) => ref('TechnicalFile', row.technicalFileId) ?? ref('Shipment', row.shipmentId) ?? ref('Party', row.recipientPartyId)),
+  EvidencePack: evidencePackHop, // PR-1d: and the certificates whose papers it bundles
   FabricRoll: async (client, id) => hop(await client.fabricRoll.findUnique({ where: { id }, select: { itemId: true } }), (row) => ref('Item', row.itemId)),
   FileUploadSession: async (client, id) => hop(await client.fileUploadSession.findUnique({ where: { id }, select: { fileId: true } }), (row) => ref('StoredFile', row.fileId)),
   FloorScanRefusal: async (client, id) => hop(await client.floorScanRefusal.findUnique({ where: { id }, select: { workOrderId: true } }), (row) => ref('WorkOrder', row.workOrderId)),

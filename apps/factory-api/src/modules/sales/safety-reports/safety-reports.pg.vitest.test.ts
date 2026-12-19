@@ -393,3 +393,17 @@ describe('the doors from outside: OFF until the privacy notice is published (GAT
     expect(JSON.stringify(read)).not.toContain('pocket')
   })
 })
+
+// ── PR-1d (next round 2026-12-18, cross-brand records): written for the end check, not run in the PR ──────────────────────────
+describe("PR-1d: a report for another customer about a garment of P1's private-label style", { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('is found by every-customer readers only (its search entry), and its thread is every customer’s', async () => {
+    const P4 = seedUuid(NS, 'party:P4')
+    const sent = await done(await post(browsers.desk, '/sales/safety-reports', { companyId: companyA, source: 'MAIL', partyId: P4, serial: 'SEED-SN-0002', whatHappened: 'MADE-UP-PR1D: the zip opened on a ride.', wornAsIntended: true, accident: false, injured: false, reporter: { name: 'Made-up Rider', email: 'rider.pr1d@example.com', phone: '+39 000 000 0001' } }), 201)
+    const report = await one<{ id: string; partyId: string; styleId: string }>('SELECT id, "partyId"::text AS "partyId", "styleId"::text AS "styleId" FROM "ProductSafetyReport" WHERE id = $1', [sent.report.id])
+    expect(report.partyId).toBe(P4)
+    expect((await one<{ brand: string }>('SELECT "brandPartyId"::text AS brand FROM "Style" WHERE id = $1', [report.styleId])).brand).toBe(P1)
+    const read = await callerFor(h.database, systemContext(T, newId())).withClient((client) => indexer.read(client as never, { ids: [report.id] } as never, 5))
+    expect(read[0]).toMatchObject({ recordId: report.id, partyId: null, everyParty: true })
+  })
+})
+// ── end PR-1d ──
