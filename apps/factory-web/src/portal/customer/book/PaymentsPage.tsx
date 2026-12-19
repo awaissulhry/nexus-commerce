@@ -1,15 +1,19 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Banknote, Check, Download, Hourglass, Mail, Users } from 'lucide-react'
+import { PORTAL_PAYMENTS_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal'
 import { Button } from '@nexus/ui/primitives'
 import { useToast } from '@nexus/ui/components'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { pictureReader } from '../../../lib/record-picture/api'
+import { useListFilterHost } from '../../../list-frame/filters/host'
+import { ListFilterBar, useNoRows } from '../../../list-frame/filters/ListFilterBar'
+import { listFilter } from '../../../list-frame/filters/model'
 import { usePortalBand, usePortalFrame } from '../../shell/frame'
 import { acceptAgreement, addPayment, exportBook, linkOrder, setSaleAmount, type BookCustomer, type CustomerOrder, type OrderRef, type PaymentInput } from './api'
-import { AMOUNT_MAX, BOOK_NS, XLSX_TYPE, customerHref, mailMany, mailsOf, payCounts, paymentsShown, payTotals, parseAmount, type PayFilter } from './model'
+import { AMOUNT_MAX, BOOK_NS, PAYMENTS_BAR, XLSX_TYPE, customerHref, mailMany, mailsOf, parseAmount, payChipCounts, paymentsAddressOf, paymentsQueryOf, payStateWordKey, payTotalsOf, sentTerm, type PayFilter, type PaymentsAddress } from './model'
 import { useBook, useBookWrite, useRefusalWords } from './use-book'
 import { useBookDay, useBookMoney, useTalkText } from './words'
 import { AcceptView } from './view/AcceptView'
@@ -24,6 +28,9 @@ import { BookFailed, BookReading } from './view/states'
  * checks). The band "Payments" with "Your customers"; four KPI cards (To receive · Received · Sold · Customers who owe); the grid; the
  * bulk bar (Remind by e-mail · what is open in the selection · Export); the payment window — after Save the customer's Money tab
  * opens (walk 31) with a toast that says what stays open or what was paid too much. "Your own money. The factory does not see it."
+ * N33 F2 (next round PR-9): ONE filter — the bar above the tiles, its `pay` IS the paid chips; it and the chip live in the address
+ * (`?pay=&f=`) and the server keeps the rows (`?f2=`) and counts the chips, the tiles and the Totals row (the bar without the paid state);
+ * Export sends the same term (the file = the screen's rows).
  */
 export function PaymentsPage() {
   const t = useT(BOOK_NS)
@@ -33,11 +40,21 @@ export function PaymentsPage() {
   const { api, prefix } = frame
   const { toast } = useToast()
   const words = useRefusalWords()
-  const book = useBook(api, false)
+  // N33 F2: the paid chip and the bar live in the address: a link, Back and a reload keep them.
+  const pathname = usePathname()
+  const params = useSearchParams()
+  const address = useMemo(() => paymentsAddressOf(params), [params])
+  const addressRef = useRef(address)
+  addressRef.current = address
+  const go = useCallback((next: Partial<PaymentsAddress>) => router.replace(`${pathname}${paymentsQueryOf({ ...addressRef.current, ...next })}`, { scroll: false }), [pathname, router])
+  const host = useListFilterHost()
+  const term = PAYMENTS_BAR.term(address)
+  // A link's term this person cannot use is not sent: the page says so in place of the rows.
+  const sent = sentTerm(PORTAL_PAYMENTS_FILTERS, term, host ? (permission) => host.can(permission) : null)
+  const book = useBook(api, false, { f2: sent })
   const mayManage = frame.me.permissions.includes('portal.brandCustomers.manage') && !frame.me.preview && (book.state.kind !== 'ready' || book.state.book.may.manage)
   const { put, reload } = book
   const { save, run, refuse } = useBookWrite(reload)
-  const [filter, setFilter] = useState<PayFilter>('ALL')
   const [selected, setSelected] = useState<readonly string[]>([])
   const [shut, setShut] = useState<ReadonlySet<string>>(() => new Set())
   const [paying, setPaying] = useState<BookCustomer | null>(null)
@@ -57,9 +74,18 @@ export function PaymentsPage() {
   const money = useBookMoney(currency)
   const day = useBookDay()
   const talk = useTalkText(money)
-  const shown = useMemo(() => paymentsShown(customers, filter), [customers, filter])
-  const counts = useMemo(() => payCounts(customers), [customers])
-  const totals = useMemo(() => payTotals(customers), [customers])
+  // N33 F2: the rows the server kept; the chips, the tiles and the Totals row count what it says (none without the price grain).
+  const pay = ready?.counts.pay
+  const counts = useMemo(() => payChipCounts(pay), [pay])
+  const totals = useMemo(() => payTotalsOf(pay), [pay])
+  const onChip = useCallback((next: PayFilter) => go(PAYMENTS_BAR.view(addressRef.current, next)), [go])
+  const bar = listFilter(PORTAL_PAYMENTS_FILTERS, {
+    term,
+    onTerm: (next) => go(PAYMENTS_BAR.change(addressRef.current, next)),
+    words: { pay: (state) => t(payStateWordKey(state)) },
+    labels: { pay: t('bar.pay'), endCustomer: t('bar.endCustomer') },
+  })
+  const noRows = useNoRows(bar, ready ? customers.length : undefined)
 
   const onToggle = useCallback(
     (customerId: string) =>
@@ -84,18 +110,21 @@ export function PaymentsPage() {
       }
       if ((link.saleAmount ?? null) === minor) return true
       const answer = await run(() => setSaleAmount(api, link.id, link.version, minor))
-      if (answer) put(answer)
+      if (answer) {
+        put(answer)
+        reload() // N33 F2: the tiles, the Totals row and the chips count on the server, and the bar may no longer keep it
+      }
       return !!answer
     },
-    [api, run, refuse, put, money, t],
+    [api, run, refuse, put, reload, money, t],
   )
   const onLink = useCallback(
     (customer: BookCustomer, order: OrderRef) => {
       void run(() => linkOrder(api, customer.id, order)).then((answer) => {
         if (!answer) return
         toast(t('pay.linked', { order: orderWords(t, order), name: customer.name }), 'success') // round 36 (W1-54): linking an order said nothing
-        if (answer.movedFrom) reload()
-        else put(answer.customer)
+        if (!answer.movedFrom) put(answer.customer)
+        reload() // N33 F2: the money moved: the server counts again
       })
     },
     [api, run, put, reload, toast, t],
@@ -127,7 +156,7 @@ export function PaymentsPage() {
   const lateMails = mailsOf(late)
   const openInSelection = late.reduce((sum, customer) => sum + (customer.money?.open ?? 0), 0)
   const onExport = async () => {
-    const bytes = await run(() => exportBook(api, selected, true, locale === 'it' ? 'it' : 'en'))
+    const bytes = await run(() => exportBook(api, selected, true, locale === 'it' ? 'it' : 'en', { f2: sent }))
     if (!bytes) return
     saveFile(bytes, `${t('title.payments')}.xlsx`, XLSX_TYPE)
     toast(t('pay.exported', { count: selected.length || customers.length }), 'success')
@@ -188,10 +217,13 @@ export function PaymentsPage() {
 
   return (
     <div className="fw-bk-page">
+      <ListFilterBar filter={bar} />
       {book.state.kind === 'failed' ? (
         <BookFailed onRetry={book.reload} />
       ) : book.state.kind === 'loading' ? (
         <BookReading />
+      ) : noRows.refused ? (
+        noRows.instead
       ) : (
         <>
           <section className="fw-bk-kpis" aria-label={t('pay.tiles')}>
@@ -207,7 +239,8 @@ export function PaymentsPage() {
               </div>
             ))}
           </section>
-          <PaymentsGrid t={t} shown={shown} all={customers.length} counts={counts} filter={filter} onFilter={setFilter} bulk={bulk} selectedCount={selected.length} onSelected={setSelected} context={context} />
+          <PaymentsGrid t={t} shown={customers} all={counts.ALL} counts={counts} filter={address.pay} onFilter={onChip} bulk={bulk} selectedCount={selected.length} onSelected={setSelected} context={context} />
+          {noRows.instead}
         </>
       )}
       {paying ? <PaymentWindow customer={customers.find((customer) => customer.id === paying.id) ?? paying} money={money} onCancel={() => setPaying(null)} onSave={onSavePayment} /> : null}

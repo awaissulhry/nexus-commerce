@@ -24,7 +24,7 @@ import {
   refusalWordsOf,
   setSaleAmount,
 } from './api'
-import { ALFA, BOOK, FREE, MARCO, RITA, TORINO, withoutMoney } from './fixtures'
+import { ALFA, BOOK, COUNTS, FREE, MARCO, RITA, TORINO, withoutMoney } from './fixtures'
 import {
   AMOUNT_MAX,
   BOOK_NS,
@@ -32,13 +32,16 @@ import {
   addressLine,
   customerHref,
   customerLetters,
+  CUSTOMERS_BAR,
+  customersAddressOf,
+  customersQueryOf,
   customersShown,
   deleteOutcome,
   deliveryAddress,
   firstName,
   isPhoneRoom,
   isWebLink,
-  kindCounts,
+  kindChipCounts,
   lastPayment,
   mailLink,
   mailMany,
@@ -47,16 +50,22 @@ import {
   orderHref,
   paidPercent,
   parseAmount,
-  payCounts,
+  PAY_CHIP_STATES,
+  PAYMENTS_BAR,
+  payChipCounts,
   payDayProblem,
+  paymentsAddressOf,
+  paymentsQueryOf,
   payStateOf,
-  payTotals,
-  paymentsShown,
+  payStateWordKey,
+  payTotalsOf,
   roomWithout,
+  sentTerm,
   telLink,
   waLink,
 } from './model'
 import { payRowsOf } from './view/PaymentsGrid'
+import { PORTAL_CUSTOMERS_FILTERS as CUSTOMERS_BAR_SPEC } from '@nexus/factory-domain/views/filters/lists/portal'
 import { AcceptView } from './view/AcceptView'
 
 /**
@@ -135,6 +144,26 @@ describe('owr-s3-2 — the API layer speaks the contract', () => {
     expect(two.calls[0]).toMatchObject({ method: 'GET', path: '/portal/brand-book', query: { archive: 1 } })
   })
 
+  it('N33 F2: the read sends the page\'s bar (`f` Your customers, `f2` Payments) and Export the same term; no term, no key', async () => {
+    const { api, calls } = recording(BOOK)
+    await fetchBook(api, false, undefined, { f: 'kind:RIDER;owes:yes' })
+    await fetchBook(api, false, undefined, { f2: 'pay:PART_PAID' })
+    await fetchBook(api, false, undefined, { f: '' })
+    await exportBook(api, [MARCO.id], false, 'en', { f: 'kind:RIDER' })
+    await exportBook(api, [MARCO.id], true, 'it', { f2: 'pay:PAID' })
+    expect(calls.map((call) => call.query)).toEqual([
+      { archive: 0, f: 'kind:RIDER;owes:yes', f2: undefined },
+      { archive: 0, f: undefined, f2: 'pay:PART_PAID' },
+      { archive: 0, f: undefined, f2: undefined },
+      { ids: MARCO.id, payments: 0, format: 'XLSX', locale: 'en', f: 'kind:RIDER', f2: undefined },
+      { ids: MARCO.id, payments: 1, format: 'XLSX', locale: 'it', f: undefined, f2: 'pay:PAID' },
+    ])
+    // The chips' counts come with the book; an answer without them counts nothing (never a crash).
+    expect(bookSchema.parse(BOOK).counts).toEqual(COUNTS)
+    expect(bookSchema.parse({ ...BOOK, counts: undefined }).counts).toEqual({ kinds: { RIDER: 0, TEAM: 0, SHOP: 0, COMPANY: 0 } })
+    expect(bookSchema.parse({ ...BOOK, counts: { kinds: COUNTS.kinds } }).counts.pay).toBeUndefined()
+  })
+
   it('accepts once with the text version (idempotent)', async () => {
     const { api, calls } = recording({ accepted: true, textVersion: 'v1', acceptedAt: '2026-11-30T09:00:00Z', acceptedByName: 'Bianca Brand', mayAccept: true })
     await acceptAgreement(api, 'v1')
@@ -206,19 +235,19 @@ describe('owr-s3-2 — the book\'s rules (design crm.js)', () => {
     expect(paidPercent(RITA.money)).toBe(0)
   })
 
-  it('filters: kind chips with counts and the search (name, kind, contacts, cities)', () => {
-    expect(kindCounts(BOOK.customers)).toEqual({ ALL: 4, RIDER: 2, TEAM: 1, SHOP: 1, COMPANY: 0 })
-    expect(customersShown(BOOK.customers, 'RIDER', '', kindWord).map((customer) => customer.name)).toEqual(['Marco Milano', 'Rita Roma'])
-    expect(customersShown(BOOK.customers, 'ALL', 'modena', kindWord).map((customer) => customer.name)).toEqual(['Team Alfa Racing'])
-    expect(customersShown(BOOK.customers, 'ALL', '0103', kindWord).map((customer) => customer.name)).toEqual(['Torino Moto Shop'])
-    expect(customersShown(BOOK.customers, 'ALL', 'shop', kindWord).map((customer) => customer.name)).toEqual(['Torino Moto Shop'])
+  it('the search box stays the grid\'s own (name, kind, contacts, cities); the kind chips count what the server says', () => {
+    expect(customersShown(BOOK.customers, 'modena', kindWord).map((customer) => customer.name)).toEqual(['Team Alfa Racing'])
+    expect(customersShown(BOOK.customers, '0103', kindWord).map((customer) => customer.name)).toEqual(['Torino Moto Shop'])
+    expect(customersShown(BOOK.customers, 'shop', kindWord).map((customer) => customer.name)).toEqual(['Torino Moto Shop'])
+    expect(customersShown(BOOK.customers, '', kindWord)).toHaveLength(4)
+    expect(kindChipCounts(COUNTS.kinds)).toEqual({ ALL: 4, RIDER: 2, TEAM: 1, SHOP: 1, COMPANY: 0 })
   })
 
-  it('Payments: chips with counts, the totals (one customer\'s overpayment never hides another\'s debt), the last payment', () => {
-    expect(payCounts(BOOK.customers)).toEqual({ ALL: 4, NOT_PAID: 1, PART: 1, FULL: 1 })
-    expect(paymentsShown(BOOK.customers, 'PART').map((customer) => customer.name)).toEqual(['Marco Milano'])
-    const over = { ...ALFA, money: { sold: 420_000, received: 450_000, open: -30_000, over: 30_000 } }
-    expect(payTotals([MARCO, over, TORINO])).toEqual({ sold: 695_000, received: 500_000, owed: 225_000, over: 30_000, owing: 2 })
+  it('Payments: the chips, the tiles and the Totals row are the server\'s counts (none without the price grain); the last payment', () => {
+    expect(payChipCounts(COUNTS.pay)).toEqual({ ALL: 4, NOT_PAID: 1, PART: 1, FULL: 1 })
+    expect(payTotalsOf(COUNTS.pay)).toEqual({ sold: 695_000, received: 470_000, owed: 225_000, over: 0, owing: 2 })
+    expect(payChipCounts(undefined)).toEqual({ ALL: 0, NOT_PAID: 0, PART: 0, FULL: 0 })
+    expect(payTotalsOf(undefined)).toEqual({ sold: 0, received: 0, owed: 0, over: 0, owing: 0 })
     expect(lastPayment(ALFA.payments)!.paidOn).toBe('2026-11-25')
     expect(lastPayment([])).toBeNull()
   })
@@ -336,5 +365,61 @@ describe('owr-s3-13: the book\'s three windows take the frame\'s 520, the book k
     const css = readFileSync(join(HERE, 'book.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
     expect(css).not.toMatch(/\.nds-modal\.fw-bk-win \{/)
     expect(css).not.toMatch(/\.fw-bk-win \{[^}]*width/)
+  })
+})
+
+describe('N33 F2 — one filter per page: the chips ARE the bar\'s kind / paid state, both in the address', () => {
+  it('Your customers: a kind chip IS one kind in the bar, and the other way round', () => {
+    expect(customersAddressOf(new URLSearchParams('kind=RIDER&f=owes%3Ayes'))).toEqual({ kind: 'RIDER', f: 'owes:yes' })
+    expect(customersAddressOf(new URLSearchParams('kind=NOPE'))).toEqual({ kind: 'ALL', f: '' })
+    expect(customersAddressOf(null)).toEqual({ kind: 'ALL', f: '' })
+    // The bar shows the chip's kind; the server gets it in the term.
+    expect(CUSTOMERS_BAR.term({ kind: 'RIDER', f: 'owes:yes' })).toContain('kind:RIDER')
+    expect(CUSTOMERS_BAR.term({ kind: 'ALL', f: '' })).toBe('')
+    // One kind picked in the bar presses its chip; two press All (both stay in the bar); none: All.
+    expect(CUSTOMERS_BAR.change({ kind: 'ALL', f: '' }, 'kind:TEAM')).toEqual({ kind: 'TEAM', f: '' })
+    expect(CUSTOMERS_BAR.change({ kind: 'ALL', f: '' }, 'kind:TEAM,SHOP')).toEqual({ kind: 'ALL', f: 'kind:TEAM,SHOP' })
+    expect(CUSTOMERS_BAR.change({ kind: 'TEAM', f: '' }, '')).toEqual({ kind: 'ALL', f: '' })
+    // A chip pressed: its kind, the rest of the bar kept.
+    expect(CUSTOMERS_BAR.view({ kind: 'RIDER', f: 'openOrder:yes' }, 'SHOP')).toEqual({ kind: 'SHOP', f: 'openOrder:yes' })
+    expect(CUSTOMERS_BAR.view({ kind: 'ALL', f: 'kind:TEAM,SHOP;owes:yes' }, 'ALL')).toEqual({ kind: 'ALL', f: 'owes:yes' })
+    expect(customersQueryOf({ kind: 'RIDER', f: 'owes:yes' })).toBe('?kind=RIDER&f=owes%3Ayes')
+    expect(customersQueryOf({ kind: 'ALL', f: '' })).toBe('')
+  })
+
+  it('Payments: a paid chip IS one paid state of the book (the domain\'s codes), in the page\'s words', () => {
+    expect(PAY_CHIP_STATES).toEqual({ NOT_PAID: 'NOT_PAID', PART: 'PART_PAID', FULL: 'PAID' })
+    expect(paymentsAddressOf(new URLSearchParams('pay=PART'))).toEqual({ pay: 'PART', f: '' })
+    expect(PAYMENTS_BAR.term({ pay: 'PART', f: '' })).toBe('pay:PART_PAID')
+    expect(PAYMENTS_BAR.change({ pay: 'ALL', f: '' }, 'pay:PAID')).toEqual({ pay: 'FULL', f: '' })
+    expect(PAYMENTS_BAR.view({ pay: 'FULL', f: 'paidOn:this-month' }, 'NOT_PAID')).toEqual({ pay: 'NOT_PAID', f: 'paidOn:this-month' })
+    expect(paymentsQueryOf({ pay: 'NOT_PAID', f: '' })).toBe('?pay=NOT_PAID')
+    expect(['NOT_PAID', 'PART_PAID', 'PAID'].map(payStateWordKey)).toEqual(['state.NOT_PAID', 'state.PART', 'state.FULL'])
+  })
+
+  it('a link\'s term this person cannot use is not sent (the page says so in place of the rows): a money field without the grain, an unknown field', () => {
+    const grain = (permission: string) => permission === 'money.price'
+    const none = () => false
+    expect(sentTerm(CUSTOMERS_BAR_SPEC, 'kind:RIDER;owes:yes', grain)).toBe('kind:RIDER;owes:yes')
+    expect(sentTerm(CUSTOMERS_BAR_SPEC, 'kind:RIDER;owes:yes', none)).toBe('')
+    expect(sentTerm(CUSTOMERS_BAR_SPEC, 'kind:RIDER;openOrder:yes', none)).toBe('kind:RIDER;openOrder:yes')
+    expect(sentTerm(CUSTOMERS_BAR_SPEC, 'customer:X', grain)).toBe('')
+    // No bar host (a test, a design case): the server is the judge.
+    expect(sentTerm(CUSTOMERS_BAR_SPEC, 'owes:yes', null)).toBe('owes:yes')
+  })
+
+  it('the pages read and export with their own term, and draw ONE bar whose chips are its values', () => {
+    const customers = readFileSync(join(HERE, 'CustomersPage.tsx'), 'utf8')
+    expect(customers).toContain('useBook(api, archive, { f: sent })')
+    expect(customers).toContain("exportBook(api, selected, false, locale === 'it' ? 'it' : 'en', { f: sent })")
+    expect(customers).toContain('filter={address.kind}')
+    expect(customers).toContain('<ListFilterBar filter={bar} />')
+    expect(customers).not.toMatch(/useState<KindFilter>/)
+    const payments = readFileSync(join(HERE, 'PaymentsPage.tsx'), 'utf8')
+    expect(payments).toContain('useBook(api, false, { f2: sent })')
+    expect(payments).toContain("exportBook(api, selected, true, locale === 'it' ? 'it' : 'en', { f2: sent })")
+    expect(payments).toContain('filter={address.pay}')
+    expect(payments).toContain('<ListFilterBar filter={bar} />')
+    expect(payments).not.toMatch(/useState<PayFilter>/)
   })
 })

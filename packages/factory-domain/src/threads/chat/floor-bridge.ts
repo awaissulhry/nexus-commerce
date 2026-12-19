@@ -160,6 +160,49 @@ export function showAnswer(file: { readonly recordType: string; readonly kind: s
   return brandPaperWaits(file) ? 'SHOW' : 'NOT_WAITING'
 }
 
+// ---- next round PR-11, item D1 (the Owner's answer D2 = A, 2026-12-18): who may Show may Hide — hiding only narrows ------------------
+
+/**
+ * Whose a paper of a chat with the floor is, by the author kinds of the messages that carry it (`riders`: the file or its first
+ * version): the customer's (a PARTY message), a floor person's (WORKER), the office's (USER); UNKNOWN: on no message of the chat.
+ */
+export type PaperSide = 'BRAND' | 'FLOOR' | 'OFFICE' | 'UNKNOWN'
+
+export function paperSideOf(riders: readonly string[]): PaperSide {
+  if (riders.includes('PARTY')) return 'BRAND'
+  if (riders.includes('WORKER')) return 'FLOOR'
+  if (riders.includes('USER')) return 'OFFICE'
+  return 'UNKNOWN'
+}
+
+/**
+ * "Hide from the brand" · "Hide from the floor" (POST /chat/bridges/:groupId/files/:fileId/hide): the way back of Show, for the same
+ * people. It takes away ONLY the mark Show adds, so the paper waits again and Show works again:
+ *
+ *   HIDE            a paper that was let through here: `brand` drops the PARTNER mark of a floor person's paper; `floor` drops the
+ *                   FLOOR mark of the customer's or the office's paper
+ *   HIDDEN          that side does not read it (no mark; a file that shows prices never reaches the floor): nothing is written
+ *   NOT_READY       uploading, held by the virus check, deleted or taken out
+ *   BRANDS_OWN      the customer sent it: it stays with the customer, never hidden from it
+ *   FLOORS_OWN      a floor person sent it: it stays with the floor
+ *   NOT_SHOWN_HERE  not a paper Show let through here: a photo or a voice message (they reach everybody at once), the office's own file
+ *                   shared with the customer by its message, a file on no message; its sharing is changed on the file (files.manage)
+ */
+export type HideAnswer = 'HIDE' | 'HIDDEN' | 'NOT_READY' | 'BRANDS_OWN' | 'FLOORS_OWN' | 'NOT_SHOWN_HERE'
+
+export function hideAnswer(file: { readonly recordType: string; readonly kind: string; readonly visibility: readonly string[]; readonly priced: boolean; readonly status: string }, from: ShowTo, side: PaperSide): HideAnswer {
+  if (file.status !== 'AVAILABLE') return 'NOT_READY'
+  if (from === 'brand' && side === 'BRAND') return 'BRANDS_OWN'
+  if (from === 'floor' && side === 'FLOOR') return 'FLOORS_OWN'
+  // What Show let through: a floor person's paper to the brand; the brand's or the office's paper to the floor.
+  if (from === 'brand' ? side !== 'FLOOR' : side !== 'BRAND' && side !== 'OFFICE') return 'NOT_SHOWN_HERE'
+  if (goesAtOnce(file.kind)) return 'NOT_SHOWN_HERE'
+  const mark = from === 'brand' ? 'PARTNER' : 'FLOOR'
+  if (!file.visibility.includes(mark) || (from === 'floor' && file.priced)) return 'HIDDEN'
+  return showAnswer({ ...file, visibility: file.visibility.filter((audience) => audience !== mark) }, from) === 'SHOW' ? 'HIDE' : 'NOT_SHOWN_HERE'
+}
+// ---- end PR-11 D1
+
 /**
  * Did a floor person send this file of a chat with the brand? `riders` are the author kinds of the messages that carry it: one of them a
  * floor person's (WORKER) → yes, whoever sent it on; on no message yet → yes when the floor has it (its FLOOR mark: only a floor upload,

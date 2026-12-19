@@ -46,7 +46,10 @@
     "textFailed": "The text could not be copied: this browser does not allow it here.",
     "shownToBrand": "The customer sees the file now.",
     "shownToFloor": "The floor sees the file now.",
-    "showFailed": "Nobody new sees the file yet. Try again."
+    "showFailed": "Nobody new sees the file yet. Try again.",
+    "hiddenFromBrand": "The customer no longer sees the file.",
+    "hiddenFromFloor": "The floor no longer sees the file.",
+    "hideFailed": "The file is still shown. Try again."
   },
   "pane": {
     "label": "Reading pane",

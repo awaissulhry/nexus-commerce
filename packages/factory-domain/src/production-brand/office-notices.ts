@@ -25,7 +25,8 @@ import type { BrandUrgency, UrgencyActor } from './urgency'
  *                                         that carries a batch is never told on its own: its batch is
  *   order_change_request.batch_asked      a bulk ask (Ask N, Mark urgent over the quota or from Cutting): ONE notice per batch,
  *                                         "asks to pause 12 orders" (one request of a batch reads as one order)
- *   order_change_request.withdrawn        a request withdrawn — a batch's Undo is told once for the requests it withdrew together
+ *   order_change_request.withdrawn        a request withdrawn — a batch's Undo is told once for the requests it withdrew together;
+ *                                         next round PR-11 (D3 = A): told already read, and the ask's own notice is settled
  *   order_change_request.counter_answered our counter-offer accepted or refused
  *   approval_request.answered             one of the customer's PRODUCTION approvals answered (approver.ts approverRuleOf: the PP
  *                                         sample, the size set, the top of production, fabric, trims), a refused top of
@@ -128,6 +129,41 @@ export function urgencyOfficeNotice(event: { readonly by: UrgencyActor; readonly
   const keys = URGENCY_OFFICE_KEYS[event.urgency]
   return notice(many ? keys.many : keys.one, 'FOLLOWING')
 }
+
+// ---- next round PR-11, item D4 (the Owner's answer D3 = A, 2026-12-18): after a customer withdraws an ask, the office bell goes down
+// by 1 — the ask's own notice is settled (done) and the "withdrew" line arrives already read; it stays in the list. Pure here; the API's
+// fan-out (platform/notifications fan-out.ts `settles`, rules/brand-production.ts) reads and writes.
+
+/**
+ * Every sentence of an ask that waits for our answer (one order, some of its lines, a batch, new lines asked): the notices a withdrawal
+ * may settle. Never an answer's, a counter-offer's or a withdrawal's own.
+ */
+export const ASK_NOTICE_KEYS: readonly MessageKey[] = Object.freeze([...new Set<MessageKey>([...Object.values(ASK_OFFICE_KEYS), ASK_CANCEL_LINES_KEY, ...Object.values(BATCH_ASK_OFFICE_KEYS)])])
+
+/**
+ * The words of an ask's notice and the requests it tells (`requestIds`, each once, sorted: the change requests of the orders this reader
+ * is told of, or the new lines asked), so the withdrawal can find it again. Ids only: the reader reads those orders already.
+ */
+export function askNoticeParams(customer: string, count: number, requestIds: readonly string[]): { readonly customer: string; readonly count: number; readonly requestIds: string[] } {
+  return { customer, count, requestIds: [...new Set(requestIds)].sort() }
+}
+
+/** The requests an ask's notice tells (its params' `requestIds`), or null: a notice made before they were kept (left as it is, for ever). */
+export function noticeRequestIds(params: unknown): readonly string[] | null {
+  if (params === null || typeof params !== 'object' || Array.isArray(params)) return null
+  const ids = (params as { readonly requestIds?: unknown }).requestIds
+  return Array.isArray(ids) && ids.length > 0 && ids.every((id) => typeof id === 'string') ? (ids as string[]) : null
+}
+
+/**
+ * Does a withdrawal settle this ask's notice (D3 = A)? It tells one of the requests withdrawn now (`withdrawn`), and none of the requests
+ * it tells still waits for our answer (`waiting`: a batch's other orders, new lines still asked). A notice that names no request: never.
+ */
+export function askNoticeSettled(params: unknown, withdrawn: ReadonlySet<string>, waiting: ReadonlySet<string>): boolean {
+  const ids = noticeRequestIds(params)
+  return ids !== null && ids.some((id) => withdrawn.has(id)) && ids.every((id) => !waiting.has(id))
+}
+// ---- end PR-11 D4
 
 /** The notice of an ask of one order (it waits for our answer). */
 export function askOfficeNotice(kind: OrderRequestKind, wholeOrder: boolean): OfficeNotice {

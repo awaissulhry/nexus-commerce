@@ -83,8 +83,8 @@ import { readsErasedText } from '@nexus/factory-domain/threads/chat/rules' // ow
 import { basketCodesOf, floorLabelOf, floorThreadsOf, NO_FLOOR, type FloorThreads } from './chat/floor'
 // Session 5 (Owner round 2026-12-17, N24): what a floor post is (Update · Question), and the rooms the floor reads (the money wall).
 import { floorKindAllowed, isFloorReadRoom, OFFICE_FLOOR_WORDS, type FloorKind } from '@nexus/factory-domain/threads/chat/floor-chat'
-import { brandPaperWaits, floorPaperWaits } from '@nexus/factory-domain/threads/chat/floor-bridge' // session 5 N23: a floor paper the customer is not given yet
-import { floorBridgeOf, isFloorBridge, mayShowBridgeFile, type BridgePlace } from './chat/bridge-walls'
+import { brandPaperWaits, floorPaperWaits, hideAnswer, SHOW_TO } from '@nexus/factory-domain/threads/chat/floor-bridge' // session 5 N23: a floor paper the customer is not given yet; next round PR-11: Hide
+import { floorBridgeOf, isFloorBridge, mayShowBridgeFile, paperSidesOf, type BridgePlace } from './chat/bridge-walls'
 import { chatMentionIdsOf } from './chat/mentions'
 // ---- end owr-s1-3
 const NO_QUIET: ReadonlyMap<string, number> = new Map()
@@ -209,7 +209,7 @@ const FILE_COMMON = {
  * The partner role cannot read a file's floor site; the office reads it for the audience check. owr-s1-23: + a voice note's length (the
  * portal's own read selects it in partner/service.ts since owr-s1-25; FILE_COMMON, a link's read, stays without it).
  */
-const FILE_OFFICE = { ...FILE_COMMON, floorSiteId: true, durationSeconds: true } as const satisfies Prisma.StoredFileSelect
+const FILE_OFFICE = { ...FILE_COMMON, floorSiteId: true, durationSeconds: true, /* next round PR-11: whose a chat paper is (its first version's messages) */ seriesId: true } as const satisfies Prisma.StoredFileSelect
 
 export function contextOf(caller: CommandCaller): RequestContext {
   if (!caller.factoryContext) throw new ApiError('unauthenticated')
@@ -594,14 +594,28 @@ async function visibleAttachments(client: FactoryClient | CommandTx, context: Re
   // Session 5 N23: a paper of a chat with the floor that waits for the office, whom it waits for, and whether this reader may show it (is
   // the chat group a chat with the floor? asked once per group, only for such a paper).
   const bridges = new Map<string, BridgePlace | null>()
-  const waitsOf = async (row: (typeof rows)[number]): Promise<Pick<AttachmentView, 'waitsForOffice' | 'waitsForFloor' | 'mayShow'>> => {
+  const bridgeOf = async (recordId: string): Promise<BridgePlace | null> => {
+    if (!bridges.has(recordId)) bridges.set(recordId, await floorBridgeOf(client, recordId))
+    return bridges.get(recordId) ?? null
+  }
+  const placeOf = (row: (typeof rows)[number]) => ({ companyId: row.companyId, floorSiteId: 'floorSiteId' in row && typeof row.floorSiteId === 'string' ? row.floorSiteId : null })
+  // Next round PR-11 (D2 = A): a paper Show let through may be hidden again by the same people — whose it is decides from which side
+  // (chat/bridge-walls paperSidesOf: one read of the messages that carry them, only for papers that could be hidden from some side).
+  const shown = isOffice(context) ? rows.filter((row) => hideAnswer(row, 'brand', 'FLOOR') === 'HIDE' || hideAnswer(row, 'floor', 'BRAND') === 'HIDE') : []
+  const sides = await paperSidesOf(client, shown.map((row) => ({ id: row.id, recordId: row.recordId, seriesId: 'seriesId' in row && typeof row.seriesId === 'string' ? row.seriesId : null })))
+  const waitsOf = async (row: (typeof rows)[number]): Promise<Pick<AttachmentView, 'waitsForOffice' | 'waitsForFloor' | 'mayShow' | 'mayHide'>> => {
     if (!isOffice(context) || row.status === 'DELETED') return {}
+    const side = sides.get(row.id)
+    if (side !== undefined) {
+      const from = SHOW_TO.find((one) => hideAnswer(row, one, side) === 'HIDE')
+      const bridge = from ? await bridgeOf(row.recordId) : null
+      return from && bridge && mayShowBridgeFile(actor, bridge, placeOf(row)) ? { mayHide: from } : {}
+    }
     const forBrand = floorPaperWaits(row)
     if (!forBrand && !brandPaperWaits(row)) return {}
-    if (!bridges.has(row.recordId)) bridges.set(row.recordId, await floorBridgeOf(client, row.recordId))
-    const bridge = bridges.get(row.recordId) ?? null
+    const bridge = await bridgeOf(row.recordId)
     if (!forBrand && !bridge) return {}
-    const mayShow = bridge !== null && row.status === 'AVAILABLE' && mayShowBridgeFile(actor, bridge, { companyId: row.companyId, floorSiteId: 'floorSiteId' in row && typeof row.floorSiteId === 'string' ? row.floorSiteId : null })
+    const mayShow = bridge !== null && row.status === 'AVAILABLE' && mayShowBridgeFile(actor, bridge, placeOf(row))
     return { ...(forBrand ? { waitsForOffice: true as const } : { waitsForFloor: true as const }), ...(mayShow ? { mayShow: true as const } : {}) }
   }
   const sees = seesPrices(actor) // B-CP-023

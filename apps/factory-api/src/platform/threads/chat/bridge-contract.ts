@@ -94,3 +94,10 @@ export const showBridgeFileContract = defineContract({
   body: input({ to: z.enum(SHOW_TO), version: z.number().int().min(1) }),
   response: { 200: output({ file: fileView }) },
 })
+
+/** Next round PR-11 (D2 = A): POST /chat/bridges/:groupId/files/:fileId/hide (office): a paper Show let through, hidden again from the brand or the floor. */
+export const hideBridgeFileContract = defineContract({
+  params: input({ groupId: id(), fileId: id() }),
+  body: input({ from: z.enum(SHOW_TO), version: z.number().int().min(1) }),
+  response: { 200: output({ file: fileView }) },
+})

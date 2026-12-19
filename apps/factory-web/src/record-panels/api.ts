@@ -50,6 +50,8 @@ export const attachmentSchema = z.object({
   waitsForOffice: z.literal(true).optional().catch(undefined),
   waitsForFloor: z.literal(true).optional().catch(undefined),
   mayShow: z.literal(true).optional().catch(undefined), // … and this reader may show it (the server's rule)
+  // Next round PR-11 (D2 = A): a paper Show let through that this reader may hide again from that side (the same people, the server's rule).
+  mayHide: z.enum(['brand', 'floor']).optional().catch(undefined),
 })
 
 /** B-TH-236 (B-TH-050): a message another points at ("In reply to Anna, 14 Nov: …"); the author is null for a floor worker kept back. */

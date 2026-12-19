@@ -46,7 +46,10 @@
     "textFailed": "Non è stato possibile copiare il testo: questo browser non lo permette qui.",
     "shownToBrand": "Ora il cliente vede il file.",
     "shownToFloor": "Ora il reparto vede il file.",
-    "showFailed": "Il file non è ancora visibile ad altri. Riprova."
+    "showFailed": "Il file non è ancora visibile ad altri. Riprova.",
+    "hiddenFromBrand": "Il cliente non vede più il file.",
+    "hiddenFromFloor": "Il reparto non vede più il file.",
+    "hideFailed": "Il file è ancora visibile. Riprova."
   },
   "pane": {
     "label": "Riquadro di lettura",

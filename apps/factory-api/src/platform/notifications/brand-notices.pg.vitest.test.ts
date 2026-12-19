@@ -45,7 +45,9 @@ import { FAN_OUT_RULES } from './rules'
  *     task told; development samples, counter-offers' approvals and a new date accepted tell nothing;
  *   - PW-04 / PW-09 / PW-14: a customer with no supervisor → the holders of production.brand.manage who read it (never a person
  *     limited to the other customer); an event naming another customer's order tells nothing; a read taken away is re-checked at the
- *     fan-out; nothing B's people receive carries anything of A.
+ *     fan-out; nothing B's people receive carries anything of A;
+ *   - next round PR-11 (D3 = A): a withdrawn ask's notice is settled (done) — the bell down by 1 — and its "withdrew" line stays in the
+ *     list, already read; a batch's only when its last order is out; B's notices untouched; WRITTEN, NOT RUN (the lead runs it at the end).
  *
  * The tests run in order on one database (each builds on the state the one before left). Every name is made up. Run with
  * `env -u FACTORY_REDIS_URL node scripts/factory/run-pg-tests.mjs platform/notifications/brand-notices`.
@@ -466,5 +468,86 @@ describe('B-PR-32 the wall: PW-04, PW-09, PW-14', { timeout: 120_000 }, () => {
     expect(rows.length).toBeGreaterThan(0)
     for (const row of rows) expect(row, JSON.stringify(row)).toMatchObject({ recordId: w.b.salesOrderId, params: { customer: names.b } })
     expect(findMarkers(rows, aMarkers)).toEqual([])
+  })
+})
+
+describe('next round PR-11 (D3 = A): a withdrawn ask — its notice settled, the bell down by 1, the "withdrew" line stays (read); brand B untouched', { timeout: 120_000 }, () => {
+  /** Each person's bell as GET /notifications/counts counts it: their unread OPEN rows (not done, not snoozed), the office's only. */
+  const bells = async (userIds: readonly string[]): Promise<Record<string, number>> =>
+    Object.fromEntries(
+      (
+        await admin<{ userId: string; unread: number }>(
+          `SELECT u.id::text AS "userId", (SELECT count(*)::int FROM "Notification" n WHERE n."tenantId" = $1 AND n."userId" = u.id AND n."partyId" IS NULL AND n."readAt" IS NULL AND n."doneAt" IS NULL AND (n."snoozedAt" IS NULL OR n."snoozedUntil" <= now())) AS unread FROM unnest($2::uuid[]) AS u(id)`,
+          [ids.tenantId, [...userIds]],
+        )
+      ).map((row) => [row.userId, row.unread]),
+    )
+  const states = (eventId: string) => admin<{ readAt: Date | null; doneAt: Date | null }>(`SELECT "readAt", "doneAt" FROM "Notification" WHERE "tenantId" = $1 AND "eventId" = $2 ORDER BY "userId"`, [ids.tenantId, eventId])
+  const withdraw = (requestIds: readonly string[]) => replica([{ sql: `UPDATE "OrderChangeRequest" SET status = 'WITHDRAWN', "withdrawnAt" = now() WHERE id = ANY($1::uuid[])`, values: [[...requestIds]] }])
+
+  it('one order: the ask is 1 on the bell of each person told; withdrawn: its notice done, the bell back by 1, the "withdrew" line in the list already read; B\'s ask still waits', async () => {
+    const [, aNew] = w.production.urgent
+    // Brand B's own ask, told before: it must stay as it is.
+    const bRequest = await request({ orderId: w.b.salesOrderId, partyId: ids.b, kind: 'HOLD' })
+    const bAsked = eventOf('order_change_request.asked', { requestId: bRequest, orderId: w.b.salesOrderId, partyId: ids.b, kind: 'HOLD', lines: 0, wholeOrder: true })
+    const bRows = await tell(bAsked)
+    expect(bRows.length).toBeGreaterThan(0)
+    const everyone = [...new Set([...Object.values(people), ...whoOf(bRows)])]
+    const before = await bells(everyone)
+
+    const hold = await request({ orderId: aNew, partyId: ids.a, kind: 'HOLD' })
+    const asked = eventOf('order_change_request.asked', { requestId: hold, orderId: aNew, partyId: ids.a, kind: 'HOLD', lines: 0, wholeOrder: true })
+    const askRows = await tell(asked)
+    expect(whoOf(askRows)).toEqual([people.supervisorA, people.backupA].sort())
+    for (const row of askRows) expect(row.params).toEqual({ customer: names.a, count: 1, requestIds: [hold] })
+    const told = new Set(whoOf(askRows))
+    expect(await bells(everyone)).toEqual(Object.fromEntries(everyone.map((userId) => [userId, before[userId]! + (told.has(userId) ? 1 : 0)])))
+
+    await withdraw([hold])
+    const withdrawn = eventOf('order_change_request.withdrawn', { requestId: hold, orderId: aNew, partyId: ids.a, kind: 'HOLD' })
+    const lines = await tell(withdrawn)
+    expect(lines.map((row) => row.messageKey)).toEqual(['notifications.production.customerWithdrew', 'notifications.production.customerWithdrew'])
+    // The bell down by 1: where it was before the ask.
+    expect(await bells(everyone)).toEqual(before)
+    for (const row of await states(asked.eventId)) expect(row).toMatchObject({ readAt: expect.any(Date), doneAt: expect.any(Date) })
+    // The "withdrew" line stays in the list (open), already read.
+    for (const row of await states(withdrawn.eventId)) expect(row).toMatchObject({ readAt: expect.any(Date), doneAt: null })
+    // Brand B: untouched.
+    expect(await states(bAsked.eventId)).toEqual(bRows.map(() => ({ readAt: null, doneAt: null })))
+    // The fan-out's audit row says how many it settled (never who).
+    const audit = await one<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "tenantId" = $1 AND action = 'notifications.fanOut' AND "recordId" = $2`, [ids.tenantId, withdrawn.eventId])
+    expect(audit?.after).toMatchObject({ settled: 2 })
+    // A repeat of the job: nothing more.
+    await fanOut(system, withdrawn)
+    expect(await bells(everyone)).toEqual(before)
+  })
+
+  it('a batch: its notice stays while one of its orders still waits; the last one withdrawn settles it; a withdrawal named with brand B settles nothing of A', async () => {
+    const [so2, aNew] = w.production.urgent
+    const batchId = newId()
+    const resumes = [await request({ orderId: so2, partyId: ids.a, kind: 'RESUME', batchId }), await request({ orderId: aNew, partyId: ids.a, kind: 'RESUME', batchId })].sort()
+    const asked = eventOf('order_change_request.batch_asked', { batchId, partyId: ids.a, kind: 'RESUME', count: 2 })
+    const askRows = await tell(asked)
+    expect(askRows.length).toBe(2)
+    for (const row of askRows) expect(row.params).toEqual({ customer: names.a, count: 2, requestIds: resumes })
+    const everyone = Object.values(people)
+    const afterAsk = await bells(everyone)
+
+    // One order taken back: the other still waits — the batch's notice stays on the bell; its "withdrew" line comes read.
+    await withdraw([resumes[0]!])
+    const firstOrder = (await one<{ orderId: string }>(`SELECT "orderId" FROM "OrderChangeRequest" WHERE id = $1`, [resumes[0]]))!.orderId
+    await tell(eventOf('order_change_request.withdrawn', { requestId: resumes[0], orderId: firstOrder, partyId: ids.a, kind: 'RESUME' }))
+    for (const row of await states(asked.eventId)) expect(row).toEqual({ readAt: null, doneAt: null })
+    expect(await bells(everyone)).toEqual(afterAsk)
+    // Named with brand B: nothing (the wall).
+    const secondOrder = (await one<{ orderId: string }>(`SELECT "orderId" FROM "OrderChangeRequest" WHERE id = $1`, [resumes[1]]))!.orderId
+    await withdraw([resumes[1]!])
+    expect(await tell(eventOf('order_change_request.withdrawn', { requestId: resumes[1], orderId: secondOrder, partyId: ids.b, kind: 'RESUME' }))).toEqual([])
+    for (const row of await states(asked.eventId)) expect(row).toEqual({ readAt: null, doneAt: null })
+    // The last one: settled, the bell down by 1 for each person told.
+    await tell(eventOf('order_change_request.withdrawn', { requestId: resumes[1], orderId: secondOrder, partyId: ids.a, kind: 'RESUME' }))
+    for (const row of await states(asked.eventId)) expect(row).toMatchObject({ doneAt: expect.any(Date) })
+    const told = new Set(whoOf(askRows))
+    expect(await bells(everyone)).toEqual(Object.fromEntries(everyone.map((userId) => [userId, afterAsk[userId]! - (told.has(userId) ? 1 : 0)])))
   })
 })

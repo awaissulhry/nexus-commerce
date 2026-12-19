@@ -10,7 +10,7 @@ import { batchGroupKey, GROUP_WINDOW_MS, groupKeyFor, type MessageKey, type Noti
 import { command, type CommandCaller, type CommandTx } from '../../core/command'
 import { defineHandler, type EventHandler } from '../outbox/dispatch'
 import { heldRoles } from '../auth/roles/access'
-import { insertNotifications, latestOfGroup, type NotificationInsert } from './store'
+import { insertNotifications, latestOfGroup, settleNotifications, type NotificationInsert } from './store'
 import { FAN_OUT_RULES } from './rules'
 // B-W2b-385 (PLT-141): each person's matrix decides the bell, the instant mail and the push.
 import { choiceFor, kindOf, type KindChoice } from '@nexus/factory-domain/notifications/preferences/preferences'
@@ -31,6 +31,10 @@ import { matrixOf } from './preferences/store'
  * category when one came within 15 minutes (PLT-142 grouping) — or, B-TH-045, of the same person, batch and category when its
  * event names a batch (one action on several records). One `notification.created` per fan-out tells the screens
  * to read their own bell again (it names nobody).
+ *
+ * Next round PR-11 (the Owner's answer D3 = A, 2026-12-18): a rule may also SETTLE what the event ends for good (`settles`: a withdrawn
+ * ask's own notice no longer waits for anybody) — marked done in the same command, as its person's own "done" would — and make its
+ * news already read (`Draft.read`): in the list, never on the bell.
  */
 
 const [notificationCreated] = notificationEvents
@@ -49,6 +53,11 @@ export interface Draft {
   readonly actorId: string | null
   /** B-TH-045: the batch of the action that caused it (its event's `batchId`): the reader's rows of one batch are one group. */
   readonly batchId?: string | null
+  /**
+   * Next round PR-11 (D3 = A): it arrives already read — in the list, never on the bell (a withdrawn ask: nothing waits for anybody any
+   * more). The person's matrix still decides whether it is made, its mail and its push.
+   */
+  readonly read?: boolean
 }
 
 /** A person as the rules see them: ACTIVE, with their live office roles (two-factor taken as proved). Null: not active. */
@@ -76,6 +85,12 @@ export interface FanOutRule {
   readonly name: string
   readonly events: readonly string[]
   drafts(context: RuleContext, payload: unknown): Promise<readonly Draft[]>
+  /**
+   * Next round PR-11 (D3 = A): the ids of notices this event ends for good — they no longer wait for anybody (a withdrawn ask's own
+   * notice) — marked done in the same command, as their person's own "done" would. Only rows the rule itself chose (its own sentences,
+   * on the event's customer's records); left out: it settles nothing.
+   */
+  settles?(context: RuleContext, payload: unknown): Promise<readonly string[]>
 }
 
 /** The most office people a rule reads when it asks who may decide (a tenant's office staff). */
@@ -161,15 +176,20 @@ export async function fanOut(caller: CommandCaller, event: Pick<EventEnvelope, '
           actorId: draft.actorId,
           groupKey,
           createdAt: now,
-          ...(choice.inApp ? {} : { readAt: now, doneAt: now }),
+          ...(choice.inApp ? (draft.read ? { readAt: now } : {}) : { readAt: now, doneAt: now }), // PR-11 D3 = A: `read`
         })
       }
       const made = await insertNotifications(tx, rows)
-      // The audit row names the event and how many were made, by category: never the people or the words.
+      // Next round PR-11 (D3 = A): what this event ends for good is settled in the same command (the rules' own rows only).
+      const ended = new Set<string>()
+      for (const rule of rules) if (rule.settles) for (const id of await rule.settles(context, envelope.payload)) ended.add(id)
+      const settled = await settleNotifications(tx, [...ended], now)
+      // The audit row names the event and how many were made (by category) and settled: never the people or the words.
       const categories: Record<string, number> = {}
       for (const row of rows) categories[row.category] = (categories[row.category] ?? 0) + 1
-      tools.audit({ action: 'notifications.fanOut', recordType: 'OutboxEvent', recordId: event.eventId, companyId: envelope.companyId ?? null, after: { eventType: event.type, rules: rules.map((rule) => rule.name), made, categories } })
-      if (made > 0) tools.emit(eventFor(notificationCreated, { subject: event.eventId, companyId: envelope.companyId ?? null, siteId: envelope.siteId ?? null, payload: { sourceEventId: event.eventId, sourceType: event.type, count: made } }))
+      tools.audit({ action: 'notifications.fanOut', recordType: 'OutboxEvent', recordId: event.eventId, companyId: envelope.companyId ?? null, after: { eventType: event.type, rules: rules.map((rule) => rule.name), made, categories, ...(settled > 0 ? { settled } : {}) } })
+      // The screens read their own bell again: a settle changes it too.
+      if (made + settled > 0) tools.emit(eventFor(notificationCreated, { subject: event.eventId, companyId: envelope.companyId ?? null, siteId: envelope.siteId ?? null, payload: { sourceEventId: event.eventId, sourceType: event.type, count: made + settled } }))
       return made
     },
   )

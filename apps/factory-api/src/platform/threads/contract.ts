@@ -5,6 +5,7 @@ import { AUTHOR_KINDS, MAX_ATTACHMENTS, MAX_BODY_LENGTH, MAX_MENTIONS, MESSAGE_A
 import { FOLLOW_REASONS } from '@nexus/factory-domain/threads/followers'
 import { TIMELINE_ASKABLE_KINDS, TIMELINE_KINDS } from '@nexus/factory-domain/threads/timeline'
 import { WAITING_SIDES } from '@nexus/factory-domain/threads/view-gates' // B-TH-047
+import { SHOW_TO } from '@nexus/factory-domain/threads/chat/floor-bridge' // next round PR-11: mayHide
 // ---- B-TH-049: the typed amount (price grain). B-TH-050: messages that point at messages.
 import { currency } from '@nexus/factory-domain/core/contracts'
 import { money } from '@nexus/factory-domain/money/marked'
@@ -104,6 +105,13 @@ export const attachmentView = output({
   waitsForFloor: z.literal(true).optional(),
   /** Session 5 N23, office only, beside one of the two above: this reader may show it (chat/bridge-walls mayShowBridgeFile) and the file is ready. */
   mayShow: z.literal(true).optional(),
+  /**
+   * Next round PR-11 (the Owner's answer D2 = A), office only: a paper of a chat with the floor that Show let through and this reader may
+   * hide again from that side — `brand` (a floor person's paper the customer reads) or `floor` (the customer's or the office's paper the
+   * floor reads): POST /chat/bridges/:groupId/files/:fileId/hide. The same people as `mayShow`; absent on every other file and at the
+   * other doors.
+   */
+  mayHide: z.enum(SHOW_TO).optional(),
 })
 export type AttachmentView = z.infer<typeof attachmentView>
 

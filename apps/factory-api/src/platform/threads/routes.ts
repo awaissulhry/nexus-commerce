@@ -50,8 +50,8 @@ import { chatThumbnails } from './chat/thumbnails'
 import { announceVoice } from './chat/voice'
 // ---- end owr-s1-3
 // ---- session 5 (Owner round 2026-12-17, N23): a chat the office opens with a brand and its team leaders.
-import { addFloorPeopleContract, endFloorPersonContract, floorPickListContract, openBridgeContract, readBridgeContract, setBridgeStatusContract, showBridgeFileContract } from './chat/bridge-contract'
-import { showBridgeFile } from './chat/bridge-files'
+import { addFloorPeopleContract, endFloorPersonContract, floorPickListContract, hideBridgeFileContract, openBridgeContract, readBridgeContract, setBridgeStatusContract, showBridgeFileContract } from './chat/bridge-contract'
+import { hideBridgeFile, showBridgeFile } from './chat/bridge-files'
 import { addFloorPeople, endFloorPerson, floorPickList, openBridge, readBridge, setBridgeStatus } from './chat/bridges'
 // ---- end session 5
 // ---- session 5 (Owner round 2026-12-17, N24): the office opens the rooms the floor reads; the floor's questions that wait.
@@ -190,6 +190,7 @@ export default defineRoutes('threads', manifest, async (app) => {
   app.post('/chat/bridges/:groupId/floor-people', { schema: addFloorPeopleContract }, async (request) => addFloorPeople(request, request.params.groupId, request.body, idempotencyKeyFrom(request)))
   app.delete('/chat/bridges/:groupId/floor-people/:memberId', { schema: endFloorPersonContract }, async (request) => endFloorPerson(request, request.params.groupId, request.params.memberId, idempotencyKeyFrom(request)))
   app.post('/chat/bridges/:groupId/files/:fileId/show', { schema: showBridgeFileContract }, async (request) => ({ file: await showBridgeFile(request, request.params.groupId, request.params.fileId, request.body, idempotencyKeyFrom(request)) }))
+  app.post('/chat/bridges/:groupId/files/:fileId/hide', { schema: hideBridgeFileContract }, async (request) => ({ file: await hideBridgeFile(request, request.params.groupId, request.params.fileId, request.body, idempotencyKeyFrom(request)) })) // next round PR-11
   // ---- end session 5
   // ---- session 5 N24: "Floor · everybody" and the team rooms in the office's chat panel (chat/floor-rooms.ts).
   app.get('/chat/floor-rooms', { schema: floorRoomsContract }, async (request) => listFloorRooms(request, request.query))

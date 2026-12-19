@@ -419,5 +419,11 @@
     "part.address": "Address · {field}",
     "part.link": "Link · {field}",
     "inUse": "In use"
+  },
+  "bar": {
+    "owes": "Still owes you",
+    "openOrder": "Order not delivered yet",
+    "pay": "Paid",
+    "endCustomer": "Your customer"
   }
 }

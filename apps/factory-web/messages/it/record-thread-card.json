@@ -259,5 +259,9 @@
   "show": {
     "brand": "Mostra al cliente",
     "floor": "Mostra al reparto"
+  },
+  "hide": {
+    "brand": "Nascondi al cliente",
+    "floor": "Nascondi al reparto"
   }
 }
