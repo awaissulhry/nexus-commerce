@@ -13,6 +13,7 @@ import {
   NexusGrid,
   SHEET_GRID_OPTIONS,
   actionsColumn,
+  actionsColumnWidth,
   gridGeometry,
   groupToneClasses,
   type ColDef,
@@ -33,7 +34,6 @@ import {
   emptiesAfterUse,
   gridRowsOf,
   inputOfEdit,
-  isPhoneWidth,
   newRowKey as mint,
   notSavedRowsOf,
   notSavedWords,
@@ -49,6 +49,7 @@ import {
   type WriteRows,
 } from '../model'
 import { allowedColumns, hiddenCount, labelOf, shownColumns, type GridLayout } from '../labels'
+import { gridRoomOf, pinIn, rowNeedOf } from '../pin-fit' // next round E5 (Owner D4 = A): the price band pinned only when it fits
 import { choicesOf } from '../choices'
 import { plainNumber } from '../numbers'
 import { pastePlan, writesOfPaste, type PasteColumn } from '../paste'
@@ -320,16 +321,25 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   // reads (its lists, the prices) comes from the newest one each time it is asked (`now`); the cells are drawn again above.
   const shape = JSON.stringify([bandWords, ...shown.map((column) => [column.colId, labelOf(column, layout), column.band, column.width, column.pinned, column.number, column.money, column.edit?.kind, column.edit?.kind === 'list' && !!column.edit.chips, column.edit?.kind === 'number' && !!column.edit.keep, !!column.renderer])])
   const hasRowActs = !!(props.actions && (props.actions.onCopy || props.actions.onTakeOut || props.actions.onHistory || props.actions.more))
+  // The grid measures its own room: a phone draws cards. Next round 2026-12-18 (E5, Owner D4 = A): the price band is pinned beside the ⋯ only
+  // while the whole row fits — ☐, the left pins, every middle column at its own width, the prices and the ⋯ (pin-fit.ts) — else the prices
+  // scroll at the end, so Files and Deliver to stay in sight (an office request at 1440 for a person who sees prices).
+  const need = rowNeedOf(shown, gridGeometry.selectColW + (hasRowActs ? actionsColumnWidth(undefined) : 0))
+  const roomOf = useCallback((width: number) => gridRoomOf(width, need), [need])
+  const { ref, value: room } = useRoomWidth(roomOf, 'pinned')
+  const phone = room === 'phone'
   const columnDefs = useMemo(() => {
     const cellOf = (column: LinesGridColumn<R>, startsBand: boolean): ColDef<GridRow<R>> => {
       const now = () => byIdRef.current.get(column.colId) ?? column
       const edit = column.edit
       const listAtFirst = edit?.kind === 'list' ? edit : null
+      const pin = pinIn(column.pinned, room) // next round E5 (D4 = A): a right pin only while the row fits
       return {
         colId: column.colId,
         headerName: labelOf(column, layout),
         // The columns between the pinned ones share the room that is left (design 1: the grid ends at the window's edge), never narrower than theirs.
-        ...(column.pinned ? { width: column.width ?? 140, minWidth: 64, pinned: column.pinned, lockPinned: true } : { flex: column.width ?? 140, minWidth: column.width ?? 140 }),
+        // Next round E5 (D4 = A): a right pin only while the row fits (`room`); `null` takes a pin (or a flex) away when the columns are made again.
+        ...(pin ? { width: column.width ?? 140, minWidth: 64, pinned: pin, lockPinned: true, flex: null } : { flex: column.width ?? 140, minWidth: column.width ?? 140, pinned: null }),
         ...(column.number ? { type: 'rightAligned' } : {}),
         valueGetter: (params) => {
           const row = params.data
@@ -406,7 +416,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
     return bands
     // The cells read the typed words and the refusals from the grid's context (set above): a write never rebuilds the columns.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shape, hasRowActs, writes, editorWords, cellsOf, t])
+  }, [shape, hasRowActs, writes, editorWords, cellsOf, t, room])
 
   const rowSelection = useMemo(
     () =>
@@ -435,7 +445,6 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
     wantsNew.current = null
   }, [])
 
-  const { ref, value: phone } = useRoomWidth(isPhoneWidth, false)
   const [columnsOpen, setColumnsOpen] = useState(false)
   const keys = useMemo(() => [...GRID_KEYS.map((entry) => ({ keys: [...entry.keys], does: t(`keys.${entry.id}`) })), ...(props.moreKeys ?? []).map((entry) => ({ keys: [...entry.keys], does: entry.does }))], [t, props.moreKeys])
   const hidden = hiddenCount(columns, layout, prices)

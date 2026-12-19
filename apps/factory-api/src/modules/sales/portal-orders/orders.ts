@@ -452,8 +452,11 @@ async function portalMoneyOf(client: Parameters<typeof orderMoneyFactsOf>[0], or
   const lines = await client.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true, orderId: true, kind: true, quantity: true, closedShortQuantity: true, feeCreditedAt: true, netAmount: true, vatAmount: true } })
   const facts = await orderMoneyFactsOf(client, [order.id], lines)
   const parts = orderMoneyPartsOf({ ...facts.factsOf({ id: order.id, grossAmount: order.grossAmount }), ...(order.status === 'CANCELLED' ? { status: 'CANCELLED' as const } : {}) })
-  // Next round 2026-12-18 (A4): + `paid` — the ONE rule's own figure (the Money tab's), for the Overview's "paid".
-  return { paidOn: new Map(placed.flatMap((row) => (row.depositRequestId ? [[row.depositRequestId, row._sum.amount ?? 0] as const] : []))), stillToPay: parts.balance, paid: parts.paid, vat: facts.vatOf(order.id) }
+  // Next round 2026-12-18 (A4): + `paid` — the ONE rule's own figure (the Money tab's), for the Overview's "paid". Next round (Q1 = A): +
+  // `neverBilled` — the Money tab's NEVER_BILLED row (pieces closed short and credited charges; the page names each part by its lines), and
+  // the charges the factory credited (the same lines the rule read), so each line can say so (`feeCredited`).
+  const creditedFees = new Set(lines.filter((line) => line.kind === 'FEE' && line.feeCreditedAt !== null).map((line) => line.id))
+  return { paidOn: new Map(placed.flatMap((row) => (row.depositRequestId ? [[row.depositRequestId, row._sum.amount ?? 0] as const] : []))), stillToPay: parts.balance, paid: parts.paid, neverBilled: parts.neverBilled, creditedFees, vat: facts.vatOf(order.id) }
 }
 // ── end B-OM-005 ──
 
@@ -601,6 +604,7 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       // rule: the count less the size rows) — counts, not money; and S4's "price to follow" mark, ONLY for a reader who sees prices.
       piecesToFollow: piecesToFollow({ kind: line.kind, quantity: line.quantity, sizes: line.sizes }),
       priceToFollow: asMoney('price', line.priceToFollow), // owr-s1-fx17: the price grain — the money filter drops it without prices
+      feeCredited: asMoney('price', tenant.money?.creditedFees.has(line.id) ?? false), // next round Q1 = A: "Cancelled charges", price grain
       picture: linePicture(line), // owb-po-lms1
       mockup: more.mockupOf.get(line.id) ?? null, // owb-po-lms1; owr-s2-9c: + fileId
       pictures: line.kind === 'FEE' ? null : (pairs.get(line.id) ?? null), // owr-s2-1 P11 c
@@ -647,6 +651,7 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       version: order.version,
       stillToPay: asMoney('price', tenant.money?.stillToPay ?? null), // B-OM-005
       paid: asMoney('price', tenant.money?.paid ?? null), // next round A4: what was paid (never total − still to pay)
+      neverBilled: asMoney('price', tenant.money?.neverBilled ?? null), // next round Q1 = A: what was cancelled (pieces, credited charges), under the agreed total
     },
     milestones,
     promiseHistory: customerPromiseHistory(tenant.history.moves, (lineId) => seqOf.get(lineId)).map((move) => ({ ...move, lines: [...move.lines] })),

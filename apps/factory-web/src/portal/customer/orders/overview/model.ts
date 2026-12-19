@@ -7,7 +7,7 @@ import type { OrderRecord } from '../api'
 import { askPartsOf } from '../ask-parts'
 import { APPROVAL_STATE_TONE, GATE_STATE_TONE, gatesEmpty, holdsOf, piecesOf, productionOwnsProgress, stageNoteOf } from '../../production/model'
 import type { ProductionOrder } from '../../production/api'
-import { milestoneSteps, movesOf, openDeposits, orderRefOf, promiseMoves, promiseOf, requestTone, shipToLines, stateLineKey, type Tone } from '../model'
+import { cancelledPartsOf, milestoneSteps, movesOf, openDeposits, orderRefOf, promiseMoves, promiseOf, requestTone, shipToLines, stateLineKey, type Tone } from '../model'
 import type { OrderWords } from '../words'
 import type { OrderRecordViewModel } from '../view/OrderRecordView'
 
@@ -369,6 +369,18 @@ function whatOf(request: OverviewInput['requests']['items'][number], words: Orde
  * "Paid"); null: not read (no price grain, an older answer). Never the total less still to pay. The Overview's card and sentence read it.
  */
 export const paidOfOrder = (order: Pick<OrderRecord['order'], 'paid'>): number | null => (typeof order.paid === 'number' ? order.paid : null)
+
+/**
+ * Next round 2026-12-18 (Owner Q1 = A): what was cancelled of the agreed total, each part in its own words — the read's own figure (the
+ * server's ONE rule, the Money tab's NEVER_BILLED row) of which the credited charges are the lines' own (`feeCredited`, the same rule) and
+ * the rest is pieces. A part of 0: null (no words for it). null: nothing cancelled, or not read (no price grain, an older answer) — no line.
+ */
+export function cancelledOfOrder(record: Pick<OrderRecord, 'order' | 'lines'>): { readonly pieces: number | null; readonly charges: number | null } | null {
+  const total = record.order.neverBilled
+  if (typeof total !== 'number' || total <= 0) return null
+  const charges = Math.min(total, cancelledPartsOf(record.lines, 'gross').charges)
+  return { pieces: total - charges > 0 ? total - charges : null, charges: charges > 0 ? charges : null }
+}
 
 /**
  * Next round 2026-12-18 (B11): the order's PIECES — ordered less closed short (a cancel closes a line short; its quantity stays), the ONE

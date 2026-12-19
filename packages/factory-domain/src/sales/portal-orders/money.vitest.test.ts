@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { orderMoneyPartsOf, type OrderMoneyLine } from '../orders/later-columns'
+import { neverBilledPartsOf, orderMoneyPartsOf, type OrderMoneyLine } from '../orders/later-columns'
 import { ADDS_UP_KEYS, addsUpOf, MONEY_WORDS, noticeProblem, stepStateOf } from './money'
 
 /** owb- po2.2: the customer's Money tab — a step's state and when "I paid" is refused (design § 5m "no loophole"). */
@@ -56,11 +56,30 @@ describe('how it adds up (addsUpOf)', () => {
   // 17 pieces of € 100 + 22 % VAT (one line), 4 closed short: never billed = 4/17 of 2074.00 = 488.00.
   const line: OrderMoneyLine = { quantity: 17, closedShortQuantity: 4, feeCredited: false, netAmount: 170000, vatAmount: 37400 }
   const sumOf = (rows: readonly { readonly amount: number }[]) => rows.reduce((sum, row) => sum + row.amount, 0)
-  const rowsFor = (paid: number, invoice?: { creditedGross: number; writtenOff: number }) => {
-    const facts = { grossAmount: 207400, lines: [line], depositPlaced: paid, depositRefunded: 0, invoices: invoice ? [{ placed: 0, refunded: 0, creditedGross: invoice.creditedGross, writtenOff: invoice.writtenOff, part: 1, whole: 1 }] : [] }
+  // Next round (Q1 = A): a charge of € 50 + 22 % VAT the factory credited — never billed, in its own row (Cancelled charges).
+  const fee: OrderMoneyLine = { quantity: 1, closedShortQuantity: null, feeCredited: true, netAmount: 5000, vatAmount: 1100 }
+  const rowsFor = (paid: number, invoice?: { creditedGross: number; writtenOff: number }, goods: OrderMoneyLine = line, fees: readonly OrderMoneyLine[] = []) => {
+    const lines = [goods, ...fees]
+    const charges = fees.reduce((sum, row) => sum + row.netAmount, 0)
+    const vat = lines.reduce((sum, row) => sum + row.vatAmount, 0)
+    const orderTotal = 170000 + charges + vat
+    const facts = { grossAmount: orderTotal, lines, depositPlaced: paid, depositRefunded: 0, invoices: invoice ? [{ placed: 0, refunded: 0, creditedGross: invoice.creditedGross, writtenOff: invoice.writtenOff, part: 1, whole: 1 }] : [] }
     const parts = orderMoneyPartsOf(facts)
-    return { parts, rows: addsUpOf({ lines: 170000, charges: 0, vat: 37400, orderTotal: 207400, neverBilled: parts.neverBilled, credited: parts.credited, paid: parts.paid, writtenOff: parts.writtenOff }) }
+    return { parts, rows: addsUpOf({ lines: 170000, charges, vat, orderTotal, neverBilled: parts.neverBilled, neverBilledFees: neverBilledPartsOf(lines).fees, credited: parts.credited, paid: parts.paid, writtenOff: parts.writtenOff }) }
   }
+  const amountOf = (rows: readonly { readonly key: string; readonly amount: number }[], key: string) => rows.find((row) => row.key === key)!.amount
+
+  it('the words are the number: pieces closed short and a credited charge are two rows; together the ONE rule\'s never billed', () => {
+    const { parts, rows } = rowsFor(50000, undefined, line, [fee])
+    expect(parts.neverBilled).toBe(48800 + 6100)
+    expect([amountOf(rows, 'NEVER_BILLED'), amountOf(rows, 'CANCELLED_CHARGES')]).toEqual([-48800, -6100])
+    expect(sumOf(rows)).toBe(parts.balance)
+    // Only pieces: no charge row (0, never −0); only a credited charge: no pieces row.
+    expect(Object.is(amountOf(rowsFor(50000).rows, 'CANCELLED_CHARGES'), 0)).toBe(true)
+    const onlyFee = rowsFor(0, undefined, { ...line, closedShortQuantity: null }, [fee])
+    expect([amountOf(onlyFee.rows, 'NEVER_BILLED'), amountOf(onlyFee.rows, 'CANCELLED_CHARGES')]).toEqual([0, -6100])
+    expect(sumOf(onlyFee.rows)).toBe(onlyFee.parts.balance)
+  })
 
   it('every key, in order; the cancelled pieces are a row (− never billed) and the sum is still to pay', () => {
     const { parts, rows } = rowsFor(50000)

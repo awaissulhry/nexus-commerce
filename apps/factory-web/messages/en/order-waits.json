@@ -10,6 +10,10 @@
   "chip": "{count} for you",
   "chipHint_one": "{count} thing waits for you on this order: open it",
   "chipHint_other": "{count} things wait for you on this order: open them",
+  "chipCustomerHint_one": "{count} thing waits on the customer on this order: open it",
+  "chipCustomerHint_other": "{count} things wait on the customer on this order: open them",
+  "chipFactoryHint_one": "{count} thing waits on the factory on this order: open it",
+  "chipFactoryHint_other": "{count} things wait on the factory on this order: open them",
   "window": {
     "title": "Things that wait · {order}",
     "sub": "each row opens the right place",

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { waitCountsOf } from '../../../../../lib/order-waits/model'
+import { oneNumberOf, waitCountsOf } from '../../../../../lib/order-waits/model'
 import type { OrderWait, OrderWaits } from '../../../../../lib/order-waits/schema'
 import { waitingItemOf } from '../changes/waiting'
 import { changesBadgeOf, changesMineOf, orderNumberOf, waitingCardOf, type WaitingRow } from './model'
@@ -66,5 +66,16 @@ describe('N14: the order page\'s ONE number — the Changes badge, the Asks & ch
     const where = read('../view/overview/WhereCard.tsx')
     expect(where).toContain("const open = waiting.status === 'ready' ? orderNumberOf(model.page?.waits.rows ? waitCountsOf(model.page.waits.rows) : null, waiting.card) : null")
     expect(where).not.toContain('changesBadgeOf')
+  })
+})
+
+// Next round 2026-12-18 (B1, Owner Q3 = A): the office's rule ("for you, else the other side") is now THE helper of both doors (order-waits
+// oneNumberOf): the portal's "Open", its Asks & changes card and both lists' chip use it too (portal/customer/orders/asks-count.vitest).
+describe('next round B1 (Q3 = A): the office page number is the ONE helper of both doors', () => {
+  it('orderNumberOf with waits = oneNumberOf: yours, else the other side, never their sum', () => {
+    for (const counts of [{ forYou: 1, onOther: 4 }, { forYou: 0, onOther: 4 }, { forYou: 3, onOther: 0 }, { forYou: 0, onOther: 0 }]) expect(orderNumberOf(counts, null)).toBe(oneNumberOf(counts))
+    expect(oneNumberOf({ forYou: 1, onOther: 4 })).toBe(1)
+    expect(oneNumberOf({ forYou: 0, onOther: 4 })).toBe(4)
+    expect(readFileSync(new URL('./model.ts', import.meta.url), 'utf8')).toContain('waits ? oneNumberOf(waits) : card ? changesBadgeOf(card) : null')
   })
 })

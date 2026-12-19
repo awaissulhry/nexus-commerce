@@ -28,13 +28,16 @@ describe('N14, N15: Waits · news', () => {
     // the chip's page opens with the window open
     expect(opensWaits(new URL(`http://x${doors[0]!.slice('page:'.length)}`).searchParams)).toBe(true)
   })
-  it('a Sent order: the same, on the Draft / Sent page; nothing new and nothing waits: none of them; an older answer: the chat’s unread', () => {
+  it('a Sent order: the same, on the Draft / Sent page; nothing new and nothing waits: none of them (only the other side: its grey number); an older answer: the chat’s unread', () => {
     const sent = newsChipsOf(readRow({ kind: 'REQUEST', id: 'req-1', life: 'SENT', waitCounts: { forYou: 1, onOther: 0 }, news: { ...NO_NEWS, newFiles: 2, newMessages: 0 } }), PREFIX, t)
     expect(sent.map((chip) => [chip.words, chip.door?.target])).toEqual([
       ['1 for you', 'page:/w/demo/sales/orders/new?draft=req-1&waits=1'],
       ['2 new files', 'page:/w/demo/sales/orders/new?draft=req-1&tab=files'],
     ])
-    expect(newsChipsOf(readRow({ waitCounts: { forYou: 0, onOther: 3 }, news: { ...NO_NEWS, unread: 2, newOrder: false, newFiles: 0, newMessages: 0 } }), PREFIX, t)).toEqual([])
+    expect(newsChipsOf(readRow({ waitCounts: { forYou: 0, onOther: 0 }, news: { ...NO_NEWS, unread: 2, newOrder: false, newFiles: 0, newMessages: 0 } }), PREFIX, t)).toEqual([])
+    // Next round 2026-12-18 (B1, Owner Q3 = A; pin moved): the row says the page's ONE number — nothing for you, 3 on the customer: the grey
+    // "3 wait on the customer" (no amber edge), the same door as "N for you".
+    expect(newsChipsOf(readRow({ waitCounts: { forYou: 0, onOther: 3 }, news: { ...NO_NEWS, unread: 2, newOrder: false, newFiles: 0, newMessages: 0 } }), PREFIX, t).map((chip) => [chip.words, chip.tone, chip.mark, chip.door?.target])).toEqual([['3 wait on the customer', 'neutral', 'waits', 'page:/w/demo/sales/orders/order-1?waits=1']])
     expect(newsChipsOf(readRow({ news: { ...NO_NEWS, unread: 2 } }), PREFIX, t).map((chip) => chip.words)).toEqual(['2 new'])
   })
 })

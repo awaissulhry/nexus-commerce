@@ -390,6 +390,8 @@
     "chip": "{count} per voi",
     "chipHint_one": "{count} cosa aspetta voi su questo ordine: apritela",
     "chipHint_other": "{count} cose aspettano voi su questo ordine: apritele",
+    "chipFactoryHint_one": "{count} cosa aspetta la fabbrica su questo ordine: apritela",
+    "chipFactoryHint_other": "{count} cose aspettano la fabbrica su questo ordine: apritele",
     "window": {
       "forYou": "Aspettano voi",
       "nothing": "Su questo ordine niente aspetta voi.",

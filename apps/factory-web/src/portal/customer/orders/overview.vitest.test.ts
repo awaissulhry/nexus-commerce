@@ -16,7 +16,10 @@ import { datesOf, factsOf, overviewOf, payOf, piecesOfOrder, progressOf, request
 import { designScreen } from './record/fixtures'
 import type { CustomerCaseModel } from './view/CustomerCase'
 import type { OrderRecordViewModel } from './view/OrderRecordView'
-import { OverviewTab } from './view/OverviewTab'
+import { OverviewTab, paySentenceOf } from './view/OverviewTab'
+import { LinesTab } from './view/LinesTab'
+import { cancelledPartsOf } from './model'
+import { cancelledOfOrder } from './overview/model'
 
 /**
  * pp-w2 (w2.1–w2.4; lane pp-, the customer's order page on shared parts, round 1; 10-design § 5) — the Overview's rules and wall
@@ -344,5 +347,97 @@ describe('PW-O01 — every Overview view model of every design case: no office k
       expect(forbiddenKeysIn(models), locale).toEqual([])
       expect(scanText(JSON.stringify(models), BRAND_ALPHA), locale).toEqual([])
     }
+  })
+})
+
+// Next round 2026-12-18 (Owner Q1 = A; lead's follow-up: the words are the number): the order's total stays the agreed total; what was
+// cancelled of it stands under it, EACH PART IN ITS OWN WORDS — "Cancelled pieces" (pieces closed short) and "Cancelled charges" (a charge the
+// factory credited), never a credited charge called pieces. Overview's What you pay: the read's own `neverBilled` (with VAT, the Money tab's
+// figure), its charges by the lines' `feeCredited`; Lines › Totals: net, as that card. ONE rule (neverBilledPartsOf). MONEY WALL: price holders.
+describe('next round Q1 = A: "Cancelled pieces − € X" / "Cancelled charges − € Y" under the agreed total', () => {
+  const SHORT = { quantity: 6, on: dayAt(-1) }
+  // Line 1: 30 jackets, net 555,000 (minor units); 6 closed short → 111,000 net; with its 22% VAT 135,420.
+  // A charge of net 5,000 + VAT 1,100 the factory credited: 6,100 with VAT, 5,000 net.
+  const shortRecord = (over: Partial<OrderRecord['order']> = {}, credited = false) => {
+    const base = orderRecord({ status: 'IN_PRODUCTION', grossAmount: 917440, stillToPay: 507788, neverBilled: credited ? 135420 + 6100 : 135420, ...over })
+    const lines = base.lines.map((line, index) => (index === 0 ? { ...line, closedShort: SHORT } : line))
+    const fee = { ...base.lines[1]!, id: 'fee-1', seq: 3, kind: 'FEE' as const, description: 'Made-up: rush fee', quantity: 1, unitPrice: '50.000000', netAmount: 5000, vatAmount: 1100, closedShort: null, sizes: [], feeCredited: credited }
+    return { ...base, lines: [...lines, fee] }
+  }
+  const fold = (text: string) => textOf(text) // the money's no-break space, folded as the page's text is
+  const pay = (locale: Locale, key: string, minor: number) => fold(CATALOGUE[locale]['portal-orders']![key]!.replace('{amount}', orderWords(locale).money(minor, 'EUR')))
+
+  it('only pieces cancelled: "cancelled pieces − € X" after the agreed total, no charges part — in both languages', () => {
+    for (const locale of ['en', 'it'] as const) {
+      const sentence = paySentenceOf(shortRecord(), orderWords(locale))!
+      expect([sentence.total, sentence.cancelledPieces, sentence.cancelledCharges], locale).toEqual([orderWords(locale).money(917440, 'EUR'), orderWords(locale).money(135420, 'EUR'), null])
+      const text = textOf(draw(shortRecord(), {}, locale))
+      expect(text, locale).toContain(pay(locale, 'look.pay.cancelled', 135420))
+      expect(text.indexOf(fold(orderWords(locale).money(917440, 'EUR'))), locale).toBeLessThan(text.indexOf(pay(locale, 'look.pay.cancelled', 135420)))
+      expect(text, locale).not.toContain(pay(locale, 'look.pay.cancelledCharges', 6100))
+    }
+  })
+  it('a credited charge too: the read\'s figure splits — pieces and charges, each in its own words; the parts add up to the figure', () => {
+    const record = shortRecord({}, true)
+    expect(cancelledOfOrder(record)).toEqual({ pieces: 135420, charges: 6100 })
+    for (const locale of ['en', 'it'] as const) {
+      const text = textOf(draw(record, {}, locale))
+      expect(text, locale).toContain(`${pay(locale, 'look.pay.cancelled', 135420)} · ${pay(locale, 'look.pay.cancelledCharges', 6100)}`)
+    }
+    // Only a credited charge (nothing closed short): no "pieces" at all.
+    const onlyCharge = { ...record, order: { ...record.order, neverBilled: 6100 }, lines: record.lines.map((line) => ({ ...line, closedShort: null })) }
+    expect(cancelledOfOrder(onlyCharge)).toEqual({ pieces: null, charges: 6100 })
+    expect(textOf(draw(onlyCharge))).not.toContain('cancelled pieces')
+    expect(textOf(draw(onlyCharge))).toContain(pay('en', 'look.pay.cancelledCharges', 6100))
+  })
+  it('nothing cancelled, or an older read without the figure: no line; a reader without prices: no sentence at all (money wall)', () => {
+    for (const neverBilled of [0, null, undefined]) {
+      expect(cancelledOfOrder({ ...orderRecord(), order: { ...orderRecord().order, neverBilled } })).toBeNull()
+      const sentence = paySentenceOf(orderRecord({ neverBilled }), orderWords('en'))!
+      expect([sentence.cancelledPieces, sentence.cancelledCharges]).toEqual([null, null])
+    }
+    expect(textOf(draw(orderRecord()))).not.toMatch(/cancelled (pieces|charges)/)
+    const viewer = withoutPrices(shortRecord({}, true))
+    expect(paySentenceOf(viewer, orderWords('en'))).toBeNull()
+    expect(textOf(draw(viewer))).not.toMatch(/cancelled (pieces|charges)/)
+  })
+  it('Lines › Totals: net, by part, each row under Total in its own words; a line taken out counts nowhere', () => {
+    expect(cancelledPartsOf(shortRecord().lines, 'net')).toEqual({ pieces: 111000, charges: 0 })
+    expect(cancelledPartsOf(shortRecord({}, true).lines, 'net')).toEqual({ pieces: 111000, charges: 5000 })
+    expect(cancelledPartsOf(shortRecord({}, true).lines, 'gross')).toEqual({ pieces: 135420, charges: 6100 })
+    expect(cancelledPartsOf(shortRecord({}, true).lines.map((line) => ({ ...line, takenOut: true })), 'net')).toEqual({ pieces: 0, charges: 0 })
+    expect(cancelledPartsOf(orderRecord().lines, 'net')).toEqual({ pieces: 0, charges: 0 })
+    for (const locale of ['en', 'it'] as const) {
+      const words = orderWords(locale)
+      const label = (key: string) => CATALOGUE[locale]['portal-orders']![key]!
+      const totalsOf = (record: OrderRecord) => textOf(render(createElement(LinesTab, { model: modelOf(record), record }), locale))
+      const pieces = totalsOf(shortRecord())
+      expect(pieces, locale).toContain(fold(`${label('look.totals.cancelled')} − ${words.money(111000, 'EUR')}`))
+      expect(pieces.indexOf(label('look.totals.total')), locale).toBeLessThan(pieces.indexOf(label('look.totals.cancelled')))
+      expect(pieces, locale).not.toContain(label('look.totals.cancelledCharges'))
+      const both = totalsOf(shortRecord({}, true))
+      expect(both, locale).toContain(fold(`${label('look.totals.cancelled')} − ${words.money(111000, 'EUR')} ${label('look.totals.cancelledCharges')} − ${words.money(5000, 'EUR')}`))
+      expect(totalsOf(orderRecord()), locale).not.toContain(label('look.totals.cancelled'))
+      // MONEY WALL: a reader without prices has no money rows at all, so no cancelled line and no €.
+      const viewer = totalsOf(withoutPrices(shortRecord({}, true)))
+      expect(viewer, locale).not.toContain(label('look.totals.cancelled'))
+      expect(viewer, locale).not.toContain(label('look.totals.cancelledCharges'))
+    }
+  })
+})
+
+// Lead's follow-up to PR-10 (after PR-4: "lists say what the page says"): Lines › Totals PIECES is the list row's number — ordered less closed
+// short (piecesKept, the Overview's Order facts too) — and the pieces ordered only a note beside it, never the main number.
+describe('Lines › Totals PIECES = the list row\'s pieces (kept); "N ordered" only as a note', () => {
+  const totalsOf = (record: OrderRecord, locale: Locale = 'en') => textOf(render(createElement(LinesTab, { model: modelOf(record), record }), locale))
+  it('46 ordered, 6 closed short: "40 · 46 ordered"; nothing closed short: "46" alone; a viewer reads the same 40 pieces', () => {
+    const base = orderRecord({ status: 'IN_PRODUCTION' })
+    const short = { ...base, pieces: { ...base.pieces, closedShort: 6 } }
+    expect(piecesOfOrder(short)).toBe(40)
+    expect(totalsOf(short)).toContain('Pieces 40 · 46 ordered Lines')
+    expect(totalsOf(short, 'it')).toContain('Pezzi 40 · 46 ordinati Righe')
+    expect(totalsOf(base)).toContain('Pieces 46 Lines')
+    expect(totalsOf(base)).not.toContain('ordered')
+    expect(totalsOf(withoutPrices(short))).toContain('40 pieces')
   })
 })

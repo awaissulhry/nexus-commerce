@@ -158,9 +158,12 @@ export function SubjectLine({ order, t, className }: { order: Pick<OrdersSheetOr
   )
 }
 
-/** N14 (Session 3 PR 2): the Sheet's "N for you" on a List row (the List has no "Waits · news" column). */
+/**
+ * N14 (Session 3 PR 2): the Sheet's "N for you" on a List row (the List has no "Waits · news" column). Next round 2026-12-18 (B1, Q3 = A):
+ * or, when nothing waits for the reader, the quiet "N wait on …" — the order's ONE number, as its page says it.
+ */
 export function ForYouChip({ order, onOpen }: { order: Pick<OrdersSheetOrder, 'chips'>; onOpen: (target: string) => void }) {
-  const chip = order.chips.find((entry) => entry.mark === 'you')
+  const chip = order.chips.find((entry) => entry.mark === 'you' || entry.mark === 'waits')
   return chip ? <ChipButton chip={chip} onOpen={onOpen} /> : null
 }
 

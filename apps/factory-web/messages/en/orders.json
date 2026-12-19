@@ -3246,6 +3246,7 @@
         "hint": "Order total − credit notes − paid",
         "total": "Order total",
         "neverBilled": "Closed with fewer pieces (never billed)",
+        "chargesCredited": "Charges credited (never billed)",
         "credited": "Credit notes",
         "paid": "Paid",
         "writtenOff": "Written off",

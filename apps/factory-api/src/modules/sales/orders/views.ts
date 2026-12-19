@@ -54,7 +54,7 @@ import { openTaskRows, type ViewContext } from '../../../platform/approvals/view
 import { fromByLineOf, promiseMoveKindOf } from '@nexus/factory-domain/sales/orders/promise-moves'
 // B-OM-002 (order money tab M1-B3): the order's still to pay by the ONE rule the list and the settlement read.
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
-import { orderMoneyPartsOf } from '@nexus/factory-domain/sales/orders/later-columns'
+import { neverBilledPartsOf, orderMoneyPartsOf } from '@nexus/factory-domain/sales/orders/later-columns'
 import { orderMoneyFactsOf } from './later-columns'
 // owr-s2-2 (web B's ask, Order facts › Material): a line's material through S4's ONE reader of an order line's leather.
 import { orderLineLeatherNames } from '../../pricing/agreed-or-list'
@@ -519,8 +519,11 @@ async function orderMoneyRead(db: Reader, order: OrderRow, viewer: Actor | null)
   if (!viewer || !heldGrains(viewer).has('price')) return null
   const lines = await db.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true, orderId: true, kind: true, quantity: true, closedShortQuantity: true, feeCreditedAt: true, netAmount: true, vatAmount: true } })
   const facts = await orderMoneyFactsOf(db, [order.id], lines)
-  const parts = orderMoneyPartsOf(facts.factsOf({ id: order.id, grossAmount: order.grossAmount, status: order.status }))
-  return { stillToPay: parts.balance, paid: parts.paid, neverBilled: parts.neverBilled, credited: parts.credited, writtenOff: parts.writtenOff, depositsPaid: facts.depositsPaidOf(order.id), vatInvoiced: facts.vatOf(order.id).invoiced, vatLater: facts.vatOf(order.id).later }
+  const orderFacts = facts.factsOf({ id: order.id, grossAmount: order.grossAmount, status: order.status })
+  const parts = orderMoneyPartsOf(orderFacts)
+  // Next round 2026-12-18 (Q1 = A, the words are the number): + the credited charges' part of never billed (the same rule, the same lines),
+  // so "How it adds up" names pieces and charges each in its own row.
+  return { stillToPay: parts.balance, paid: parts.paid, neverBilled: parts.neverBilled, neverBilledFees: neverBilledPartsOf(orderFacts.lines).fees, credited: parts.credited, writtenOff: parts.writtenOff, depositsPaid: facts.depositsPaidOf(order.id), vatInvoiced: facts.vatOf(order.id).invoiced, vatLater: facts.vatOf(order.id).later }
 }
 // ── end B-OM-002 ──
 

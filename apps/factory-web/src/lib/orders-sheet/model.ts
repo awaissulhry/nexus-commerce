@@ -34,8 +34,10 @@ export interface SheetChip {
    */
   hue?: SheetTabTone
   /** N14, N15 (owner round 2026-12-17, Session 3 PR 2; additive; pictures 10, 12, 13) — `you`: the amber "N for you", with its edge, before
-   * every other; `you` and `news` ("New order", "1 new file", "4 new"): drawn on the phone's card too, after the state. */
-  mark?: 'you' | 'news'
+   * every other; `you` and `news` ("New order", "1 new file", "4 new"): drawn on the phone's card too, after the state.
+   * Next round 2026-12-18 (B1, Owner Q3 = A): `waits` — the quiet "N wait on the factory / the customer" that stands in the same place when
+   * nothing waits for the reader (the order's ONE number, order-waits/chip.ts): drawn where `you` is (a List row, the phone's card), no edge. */
+  mark?: 'you' | 'waits' | 'news'
 }
 
 /** The customer's open ask on a line: drawn amber beside the official value. */

@@ -2,7 +2,11 @@ import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { CUSTOMER_STATUS_WORDS } from '@nexus/factory-domain/sales/portal-orders/status'
+import type { ApiClient } from '../../../lib/api/client'
+import { ApiError, type ApiErrorKind } from '../../../lib/api/errors'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
+import { readRequestRoute } from './request-record'
+import { RequestOrderView, type RequestOrderViewModel } from './view/RequestOrderView'
 import { orderBandOf } from './band'
 import { orderRecord, orderWords, PREFIX, progressRead, requestsOf } from './design-data'
 import type { OrderRecordViewModel } from './view/OrderRecordView'
@@ -146,3 +150,55 @@ describe('items 8, 9, 10 — the pictures (look round 4)', () => {
   })
 })
 
+
+// Next round 2026-12-18 (B12, Owner D5 = A): a Draft or Sent order for a person without the drafts right (portal.orderDrafts.edit) says
+// honestly that it is not part of their access — who to ask, the way back to the orders — never "could not be read · Try again".
+describe('next round B12 (D5 = A): a draft page without the drafts right is "not part of your access", no Try again', () => {
+  const refused = (kind: ApiErrorKind, status: number) => new ApiError(kind, status, kind, 'in English')
+  // The draft read answers on /portal/order-requests/:id, the e-mail request on /portal/inquiries/:id.
+  const apiOf = (answers: { draft?: unknown; email?: unknown }) => {
+    const asked: string[] = []
+    const answer = (value: unknown) => (value instanceof Error ? Promise.reject(value) : Promise.resolve(value))
+    const api = { get: (path: string) => (asked.push(path), answer(path.startsWith('/portal/order-requests/') ? answers.draft : answers.email)) } as unknown as ApiClient
+    return { api, asked }
+  }
+  const DRAFTS = { mayDraft: true, reads: true }
+  const READS = { mayDraft: false, reads: true }
+
+  it('with the drafts right: 403 → noAccess (it threw, and the page said "could not be read · Try again"); 404 → the e-mail page; a failure still throws', async () => {
+    expect(await readRequestRoute(apiOf({ draft: refused('forbidden', 403) }).api, 'r1', DRAFTS)).toEqual({ kind: 'noAccess' })
+    expect(await readRequestRoute(apiOf({ draft: refused('not_found', 404) }).api, 'r1', DRAFTS)).toEqual({ kind: 'email' })
+    await expect(readRequestRoute(apiOf({ draft: refused('unavailable', 503) }).api, 'r1', DRAFTS)).rejects.toBeInstanceOf(ApiError)
+  })
+  it('without it the draft read is never made (it always answers 403): an e-mail request opens; any other id is noAccess', async () => {
+    const email = apiOf({ email: { request: {} } })
+    expect(await readRequestRoute(email.api, 'q1', READS)).toEqual({ kind: 'email' })
+    expect(email.asked).toEqual(['/portal/inquiries/q1'])
+    for (const kind of ['not_found', 'forbidden'] as const) expect(await readRequestRoute(apiOf({ email: refused(kind, kind === 'forbidden' ? 403 : 404) }).api, 'r1', READS)).toEqual({ kind: 'noAccess' })
+    expect(await readRequestRoute(apiOf({ email: refused('invalid', 400) }).api, 'x', READS)).toEqual({ kind: 'email' })
+    // Neither right: the e-mail page, which says "not in your access" in its own words; nothing is read.
+    const none = apiOf({})
+    expect(await readRequestRoute(none.api, 'r1', { mayDraft: false, reads: false })).toEqual({ kind: 'email' })
+    expect(none.asked).toEqual([])
+  })
+  it('the page: the honest words and who to ask, a way back to the orders, no Try again — in both languages', () => {
+    const model = (admins?: string[]): RequestOrderViewModel => ({ state: 'noAccess', frame: null, tab: 'overview', href: `${PREFIX}/orders/requests/r1`, prefix: PREFIX, notice: null, look: null, ...(admins ? { admins } : {}) })
+    const en = render(createElement(RequestOrderView, { model: model(['Anna Rossi']) }), 'en')
+    expect(textOf(en)).toContain('This order is not part of your access')
+    expect(textOf(en)).toContain('ask your admin: Anna Rossi.')
+    expect(en).toContain(`href="${PREFIX}/orders"`)
+    expect(textOf(en)).toContain('Back to your orders')
+    expect(textOf(en)).not.toMatch(/Try again|could not be read/i)
+    const it = textOf(render(createElement(RequestOrderView, { model: model() }), 'it'))
+    expect(it).toContain('Questo ordine non fa parte del vostro accesso')
+    expect(it).toContain('chiedete all’amministratore della vostra organizzazione')
+    expect(it).toContain('Torna ai vostri ordini')
+    expect(it).not.toMatch(/Riprova/i)
+  })
+  it('the route asks readRequestRoute and draws noAccess with the band (Your order, Back to Orders)', () => {
+    const page = read('./RequestOrderPage.tsx')
+    expect(page).toContain('const route = await readRequestRoute(api, id, { mayDraft, reads })')
+    expect(page).toContain("if (kind === 'noAccess')")
+    expect(page).toContain("state: 'noAccess'")
+  })
+})

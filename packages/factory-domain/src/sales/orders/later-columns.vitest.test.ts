@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AT_RISK_STATUSES, atRiskOf, neverBilledOf, openUnitsOf, orderMoneyOf, orderMoneyPartsOf, riskDaysFor, shareOf, undecidedVatOf, type OrderMoneyFacts } from './later-columns'
+import { AT_RISK_STATUSES, atRiskOf, neverBilledOf, neverBilledPartsOf, openUnitsOf, orderMoneyOf, orderMoneyPartsOf, riskDaysFor, shareOf, undecidedVatOf, type OrderMoneyFacts } from './later-columns'
 
 /**
  * The later columns' rules (B-TH-058 / B-TH-059; threads plan TH-4): open pieces, At risk from the ORDER_LATE_RISK rule's own
@@ -89,6 +89,11 @@ describe('paid and balance', () => {
   it('pieces closed short and a credited fee are never billed: not in the balance', () => {
     const lines = [line(10, 100_000, 22_000, 4), line(1, 5_000, 1_100, null, true)]
     expect(neverBilledOf(lines)).toBe(48_800 + 6_100)
+    // Next round 2026-12-18 (Owner Q1 = A): its parts, each named in its own words on the customer's page; the ONE rule is their sum.
+    expect(neverBilledPartsOf(lines)).toEqual({ pieces: 48_800, fees: 6_100 })
+    expect(neverBilledPartsOf([line(10, 100_000, 22_000, 4)])).toEqual({ pieces: 48_800, fees: 0 })
+    expect(neverBilledPartsOf([line(1, 5_000, 1_100, null, true)])).toEqual({ pieces: 0, fees: 6_100 })
+    expect(neverBilledPartsOf([])).toEqual({ pieces: 0, fees: 0 })
     expect(orderMoneyOf(order({ grossAmount: 128_100, lines }))).toEqual({ paid: 0, balance: 73_200 })
   })
 

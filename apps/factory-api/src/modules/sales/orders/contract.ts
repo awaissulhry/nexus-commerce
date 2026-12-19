@@ -316,6 +316,8 @@ export const orderView = output({
       stillToPay: z.number().int(),
       paid: z.number().int(),
       neverBilled: z.number().int(),
+      /** Next round 2026-12-18 (Q1 = A): the credited charges' part of `neverBilled` (neverBilledPartsOf); the rest is pieces closed short. */
+      neverBilledFees: z.number().int(),
       credited: z.number().int(),
       writtenOff: z.number().int(),
       depositsPaid: z.number().int(),

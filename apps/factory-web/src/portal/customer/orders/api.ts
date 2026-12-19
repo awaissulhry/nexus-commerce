@@ -315,6 +315,9 @@ export const orderLineSchema = z.object({
   piecesToFollow: z.number().int().optional().catch(undefined),
   // owr-s1-ordwait (S4's A19 "Price to follow"): the factory still sets this line's price — only for a reader who sees prices; absent otherwise.
   priceToFollow: z.boolean().optional().catch(undefined),
+  // Next round 2026-12-18 (Owner Q1 = A): a charge the factory credited ("Cancelled charges", never "Cancelled pieces") — only for a reader who
+  // sees prices; absent otherwise (and from an older answer: not credited).
+  feeCredited: z.boolean().optional().catch(undefined),
   // owb-po-lm4 (S1 server lms1, item 5; the shape of the change rules' line picture, B-SA-046d): the line's small picture for "Where
   // every garment is" and the Lines tab; absent from an older answer (the shirt placeholder).
   picture: z.object({ small: z.object({ url: z.string().transform(browserAddress), expiresAt: z.string() }).nullable() }).nullable().optional().catch(undefined),
@@ -377,6 +380,10 @@ export const orderRecordSchema = z.object({
     // Next round 2026-12-18 (A4): what was paid on the order — the server's own figure (the Money tab's `paid`), never the total less still
     // to pay (that counted cancelled pieces, credit notes and write-offs as paid). Without the price grain, or from an older answer: absent.
     paid: price,
+    // Next round 2026-12-18 (Owner Q1 = A): what the order will never bill — pieces closed short and credited charges (the server's ONE rule,
+    // the Money tab's NEVER_BILLED row, positive here). The total stays the agreed one; the Overview names its parts after it (the credited
+    // charges by the lines' `feeCredited`). Absent: no price grain, or an older answer (no line).
+    neverBilled: price,
     // owb-po5.1 (settle 3): the subject of the order when the read names it ("Your order 12 · <subject>"); absent: the number alone.
     subject: z.string().nullable().optional(),
     // owb-po-lm3 (LOOK MATCH; asked of the S1 lead, drawn the day they come): the design's approval ("The designer waits for your approval

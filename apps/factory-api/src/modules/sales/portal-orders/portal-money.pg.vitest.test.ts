@@ -127,7 +127,7 @@ describe('the Money tab and "I paid" (owb- po2.2)', { timeout: SLOW_TEST_TIMEOUT
     expect(Object.keys(money.totals).sort()).toEqual(['invoiced', 'order', 'paid', 'payments', 'stillToPay'])
     expect(Number.isInteger(money.totals.payments) && money.totals.payments >= 0).toBe(true)
     // Next round 2026-12-18 (A4): every part of the ONE still-to-pay rule is a row (cancelled pieces, written off, paid too much too).
-    expect(money.addsUp.map((entry: Json) => entry.key)).toEqual(['LINES', 'CHARGES', 'VAT', 'NEVER_BILLED', 'CREDIT_NOTES', 'PAID', 'WRITTEN_OFF', 'PAID_TOO_MUCH'])
+    expect(money.addsUp.map((entry: Json) => entry.key)).toEqual(['LINES', 'CHARGES', 'VAT', 'NEVER_BILLED', 'CANCELLED_CHARGES', 'CREDIT_NOTES', 'PAID', 'WRITTEN_OFF', 'PAID_TOO_MUCH'])
     for (const step of money.plan as Json[]) expect(PLAN_STATES).toContain(step.state)
     expect(money.may.notify).toBe(money.totals.stillToPay > 0)
     // No cost, no margin, no office person, no office series in the answer.
@@ -201,12 +201,26 @@ describe('the Money tab and "I paid" (owb- po2.2)', { timeout: SLOW_TEST_TIMEOUT
     const record = await ok(browsers.buyer, 'GET', `/portal/sales-orders/${theirs}`)
     expect(record.order.paid).toBe(money.totals.paid)
     expect(record.order.stillToPay).toBe(money.totals.stillToPay)
+    // Next round 2026-12-18 (Owner Q1 = A): the total stays the agreed one; the line under it, "Cancelled pieces − € X", is the Money tab's
+    // NEVER_BILLED row (a positive amount here) — so total − cancelled − paid comes to still to pay (no credit note, no write-off here).
+    // Next round (Q1 = A, the words are the number): never billed is two rows — pieces (NEVER_BILLED) and credited charges
+    // (CANCELLED_CHARGES); together the record's figure. No charge is credited here: its row is 0.
+    const cancelledCharges = money.addsUp.find((entry: Json) => entry.key === 'CANCELLED_CHARGES')
+    expect(cancelledCharges.amount).toBe(0)
+    expect(record.order.neverBilled).toBe(-(neverBilled.amount + cancelledCharges.amount))
+    expect(record.order.grossAmount).toBe(money.totals.order)
+    // Lead's follow-up (the words are the number): the page names the parts of that figure — a credited charge is "Cancelled charges", by
+    // its line's `feeCredited` (price grain). Here no charge is credited, so all of it is pieces: every line says false.
+    expect(record.lines.length).toBeGreaterThan(0)
+    for (const row of record.lines as Json[]) expect(row.feeCredited, `line ${row.seq}`).toBe(false)
     // B11: the order's pieces less what was closed short, as the office's.
     expect(record.pieces.closedShort).toBeGreaterThanOrEqual(1)
-    // The money wall: a reader without the price grain reads no paid at all.
+    // The money wall: a reader without the price grain reads no paid at all, and no cancelled amount.
     const viewer = await ok(browsers.viewer, 'GET', `/portal/sales-orders/${theirs}`)
     expect(viewer.order).not.toHaveProperty('paid')
     expect(viewer.order).not.toHaveProperty('stillToPay')
+    expect(viewer.order).not.toHaveProperty('neverBilled')
+    for (const row of viewer.lines as Json[]) expect(row, `line ${row.seq}`).not.toHaveProperty('feeCredited')
   })
 
   it('end check (walk T10): "I paid" on a step, RECORDED by the office while the step is not paid, keeps the step told (no second "I paid")', async () => {

@@ -390,6 +390,8 @@
     "chip": "{count} for you",
     "chipHint_one": "{count} thing waits for you on this order: open it",
     "chipHint_other": "{count} things wait for you on this order: open them",
+    "chipFactoryHint_one": "{count} thing waits on the factory on this order: open it",
+    "chipFactoryHint_other": "{count} things wait on the factory on this order: open them",
     "window": {
       "forYou": "Waiting for you",
       "nothing": "Nothing waits for you on this order.",

@@ -225,6 +225,12 @@ const line = output({
    */
   priceToFollow: money.price(z.boolean()),
   /**
+   * Next round 2026-12-18 (Owner Q1 = A): a charge (FEE line) the factory credited — part of what the order never bills (the ONE rule,
+   * factory-domain neverBilledPartsOf), named "Cancelled charges" on the customer's page, never "Cancelled pieces". A goods line: false. A
+   * PRICE fact: marked with the price grain, so the money filter drops it for a reader without prices.
+   */
+  feeCredited: money.price(z.boolean()),
+  /**
    * owb-po-lms1 (B-SA-046d's shape, the change rules' lines): the line's small picture (its colourway's, else its style's main) through
    * the portal's walled read and the content wall — only the small preview's address (60 seconds; null until it exists); null: none.
    */
@@ -317,6 +323,12 @@ export const recordContract = defineContract({
          * and its share of its invoices' payments, less refunds), the Money tab's own figure; never the total less still to pay.
          */
         paid: money.price(z.number().int().nullable()),
+        /**
+         * Next round 2026-12-18 (Owner Q1 = A): the gross the order will never bill — its pieces cancelled (closed short) and credited fees, the
+         * ONE rule's `neverBilled` (the Money tab's NEVER_BILLED row, as a positive amount). The total stays the agreed one; the customer's
+         * Overview says this under it ("Cancelled pieces − € X").
+         */
+        neverBilled: money.price(z.number().int().nullable()),
       }),
       milestones: z.array(milestone),
       promiseHistory: z.array(

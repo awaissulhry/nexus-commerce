@@ -1,4 +1,4 @@
-import { countedRows, type WaitDoors } from '../../../lib/order-waits/model'
+import { countedRows, oneNumberOf, waitCountsOf, type WaitDoors } from '../../../lib/order-waits/model' // next round B1: oneNumberOf
 import type { OrderWait, OrderWaits } from '../../../lib/order-waits/schema'
 import type { RequestRowModel } from './overview/model'
 import type { PortalOrderPageModel } from './use-order-page'
@@ -17,8 +17,11 @@ export interface AsksWaits {
 }
 /** What the page's header counts; null: an older read without it (the card counts its own rows). */
 export const waitsOf = (page: Partial<Pick<PortalOrderPageModel, 'waits'>> | null | undefined): AsksWaits | null => (page?.waits?.rows ? { rows: page.waits.rows, doors: page.waits.doors } : null)
-/** The rows of both sides together ("Open 4" of Where it is now). */
-export const openWaitsOf = (waits: AsksWaits | null): number | null => (waits ? waits.rows.forYou.length + waits.rows.onOther.length : null)
+/**
+ * "Open" of Where it is now. Next round 2026-12-18 (B1, Owner Q3 = A): the order's ONE number, as the office's — what waits for you, else
+ * what waits on the factory (oneNumberOf), never both sides added: always one of the two numbers the header shows.
+ */
+export const openWaitsOf = (waits: AsksWaits | null): number | null => (waits ? oneNumberOf(waitCountsOf(waits.rows)) : null)
 
 export type AskRow = { readonly is: 'wait'; readonly row: WaitRow } | { readonly is: 'request'; readonly row: RequestRowModel }
 export interface CountedAsk {

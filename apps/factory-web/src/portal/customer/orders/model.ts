@@ -1,5 +1,6 @@
 import type { MilestoneStep, PromiseMove } from '@nexus/ui/components/MilestoneTracker/index'
 import type { PaymentState } from '@nexus/ui/components/PaymentPanel/index'
+import { neverBilledPartsOf } from '@nexus/factory-domain/sales/orders/later-columns' // next round Q1 = A: the ONE rule of what is never billed, by part
 import { formatNumber } from '../../../lib/i18n/format'
 import { todayIn } from '../../../lib/order-draft/model'
 import type { Locale } from '../../../lib/i18n/locales'
@@ -12,6 +13,7 @@ import type {
   CustomerOrderStatus,
   DepositRead,
   OrderMilestone,
+  OrderLine,
   OrderRecord,
   OrderRow,
   PaymentIntent,
@@ -234,6 +236,22 @@ export const linePromise = (line: { promiseDate: string | null }, order: { promi
 export const shownLinesOf = <L extends { readonly kind: string }>(lines: readonly L[]): L[] => lines.filter((line) => line.kind !== 'FEE')
 /** s2-lines-tabs (R6): the goods lines that count (pieces, how many lines): a line a change of the order took out stays shown and counts nowhere. */
 export const countedLinesOf = <L extends { readonly kind: string; readonly takenOut?: boolean | undefined }>(lines: readonly L[]): L[] => shownLinesOf(lines).filter((line) => !line.takenOut)
+
+/**
+ * Next round 2026-12-18 (Owner Q1 = A): what the order will never bill, in its two parts, each named in its own words — "Cancelled pieces"
+ * (the pieces closed short: their share of the line) and "Cancelled charges" (a charge the factory credited: all of it) — by the ONE rule
+ * (factory-domain neverBilledPartsOf, the Money tab's). `net`: the Lines tab's Totals (net, as its Total); `gross`: with VAT, as Money and
+ * the Overview. A line a change took out counts nowhere; a line without its price (no price grain) adds 0.
+ */
+export function cancelledPartsOf(lines: readonly Pick<OrderLine, 'kind' | 'takenOut' | 'quantity' | 'closedShort' | 'netAmount' | 'vatAmount' | 'feeCredited'>[], vat: 'net' | 'gross'): { readonly pieces: number; readonly charges: number } {
+  const amount = (value: number | null | undefined) => (typeof value === 'number' ? value : 0)
+  const parts = neverBilledPartsOf(
+    lines
+      .filter((line) => !line.takenOut)
+      .map((line) => ({ quantity: line.quantity, closedShortQuantity: line.closedShort?.quantity ?? null, netAmount: amount(line.netAmount), vatAmount: vat === 'gross' ? amount(line.vatAmount) : 0, feeCredited: line.kind === 'FEE' && line.feeCredited === true })),
+  )
+  return { pieces: parts.pieces, charges: parts.fees }
+}
 
 // ── the change request (pop:change-request) ────────────────────────────────────────────────────────────────────────────
 export interface ChangeDraft {
