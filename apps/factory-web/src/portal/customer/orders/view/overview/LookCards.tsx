@@ -8,7 +8,7 @@ import { CardState } from '../../../../../lib/record-overview/Overview'
 import { PiecesGrid } from '../../../../../lib/production/view/PiecesGrid'
 import { FreshnessLine } from '../../../../../lib/production/view/FreshnessLine'
 import type { ChangeRequest } from '../../api'
-import { waitFaceOf } from '../../../../../lib/order-waits/model' // N14
+import { oneNumberOf, waitFaceOf } from '../../../../../lib/order-waits/model' // N14; next round B1: oneNumberOf
 import { WaitDoorButton } from '../../../../../lib/order-waits/view/WaitDoorButton'
 import { asksCountOf, type AsksWaits, type CountedAsk } from '../../asks-count'
 import type { OverviewRow, ProgressModel, RequestRowModel, RequestsModel, WhereModel, WhereStrip } from '../../overview/model'
@@ -165,7 +165,9 @@ export function AsksLook({ requests, items, you, factory, waits = null, actions,
   const count = waits ? asksCountOf(waits.rows, { you, factory, requests: [...youRequests, ...usRequests] }) : null
   const also = count?.also ?? []
   const mine = count ? count.you.length : you.length + youRequests.length
-  const all = count ? mine + count.factory.length : mine + factory.length + usRequests.length
+  // Next round 2026-12-18 (B1, Owner Q3 = A): the card's count is the order's ONE number (yours, else the factory's: oneNumberOf), as the
+  // header, "Open" and the office's card; each group keeps its own count. An older read without the waits: the card's own rows, as before.
+  const all = count ? oneNumberOf({ forYou: mine, onOther: count.factory.length }) : mine + factory.length + usRequests.length
   const request = (id: string) => items.find((item) => item.id === id) ?? null
   const wait = (row: WaitRow, isMine: boolean) => (
     <Row
@@ -406,7 +408,7 @@ export function DatesLook({ model }: { model: DatesLookModel }): ReactNode {
   )
 }
 
-export function PayLook({ sentence, moneyHref, match = null, waits = false }: { sentence: { readonly total: string; readonly paid: string; readonly still: string } | null; moneyHref: string | null; /** owr-s2-7 (prototype rec.js:115): the order's own price check — "Not equal to your price" / "✓ Equal to your price" in the head (price holders only); null: nothing compared yet. */ match?: 'EQUAL' | 'NOT_EQUAL' | null; /** owr-portal-fb (H7; P/rec.js:114-115 `PP` null for a price holder): no factory price yet — "The factory answers with its price." */ waits?: boolean }): ReactNode {
+export function PayLook({ sentence, moneyHref, match = null, waits = false }: { /** Next round Q1 = A: + `cancelled` (the cancelled pieces' amount; null or absent: none, no part). */ sentence: { readonly total: string; readonly cancelled?: string | null; readonly paid: string; readonly still: string } | null; moneyHref: string | null; /** owr-s2-7 (prototype rec.js:115): the order's own price check — "Not equal to your price" / "✓ Equal to your price" in the head (price holders only); null: nothing compared yet. */ match?: 'EQUAL' | 'NOT_EQUAL' | null; /** owr-portal-fb (H7; P/rec.js:114-115 `PP` null for a price holder): no factory price yet — "The factory answers with its price." */ waits?: boolean }): ReactNode {
   const { t } = useOrderWords()
   const chip =
     sentence && match === 'NOT_EQUAL' ? (
@@ -441,7 +443,10 @@ export function PayLook({ sentence, moneyHref, match = null, waits = false }: { 
       answer={
         sentence ? (
           <>
-            {t('look.pay.total')} <strong>{sentence.total}</strong> · {t('look.pay.paid', { paid: sentence.paid })} · {t('look.pay.still')} <strong>{sentence.still}</strong>.
+            {t('look.pay.total')} <strong>{sentence.total}</strong>
+            {/* Next round 2026-12-18 (Owner Q1 = A): the agreed total, then what was cancelled of it — the sum comes to still to pay. */}
+            {sentence.cancelled ? <> · {t('look.pay.cancelled', { amount: sentence.cancelled })}</> : null} · {t('look.pay.paid', { paid: sentence.paid })} · {t('look.pay.still')}{' '}
+            <strong>{sentence.still}</strong>.
           </>
         ) : (
           t(waits ? 'look.pay.answers' : 'look.pay.noPrices')

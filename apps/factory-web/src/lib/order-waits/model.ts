@@ -57,6 +57,13 @@ export function waitActOf(doors: WaitDoors, row: OrderWait): WaitAct {
 /** The ONE count: the rows themselves (the button, the window, the tab's badge; the list's chip carries the server's count of them). */
 export const waitCountsOf = (waits: OrderWaits | null | undefined): OrderWaitCounts => ({ forYou: waits?.forYou.length ?? 0, onOther: waits?.onOther.length ?? 0 })
 
+/**
+ * Next round 2026-12-18 (B1, Owner Q3 = A): an order's ONE number, on both doors — what waits for this reader, else what waits on the other
+ * side. Always one of the two numbers the header shows (the amber "N for you", else the quiet "N wait on …"), never their sum: the office's
+ * Changes badge, Asks & changes and "Open", the portal's "Open" and Asks & changes, and the list's chip all say it.
+ */
+export const oneNumberOf = (counts: OrderWaitCounts): number => counts.forYou || counts.onOther
+
 /** The address part that opens an order with this window open (a list's "N for you", portal Home, /waiting). */
 export const WAITS_PARAM = 'waits'
 export const withWaitsOpen = (href: string): string => {

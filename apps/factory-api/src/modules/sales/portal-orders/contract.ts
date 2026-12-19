@@ -317,6 +317,12 @@ export const recordContract = defineContract({
          * and its share of its invoices' payments, less refunds), the Money tab's own figure; never the total less still to pay.
          */
         paid: money.price(z.number().int().nullable()),
+        /**
+         * Next round 2026-12-18 (Owner Q1 = A): the gross the order will never bill — its pieces cancelled (closed short) and credited fees, the
+         * ONE rule's `neverBilled` (the Money tab's NEVER_BILLED row, as a positive amount). The total stays the agreed one; the customer's
+         * Overview says this under it ("Cancelled pieces − € X").
+         */
+        neverBilled: money.price(z.number().int().nullable()),
       }),
       milestones: z.array(milestone),
       promiseHistory: z.array(

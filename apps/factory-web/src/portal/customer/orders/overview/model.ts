@@ -371,6 +371,12 @@ function whatOf(request: OverviewInput['requests']['items'][number], words: Orde
 export const paidOfOrder = (order: Pick<OrderRecord['order'], 'paid'>): number | null => (typeof order.paid === 'number' ? order.paid : null)
 
 /**
+ * Next round 2026-12-18 (Owner Q1 = A): the cancelled pieces under the agreed total — the read's own figure (the server's ONE rule, the Money
+ * tab's "Cancelled pieces" row). null: none cancelled, or not read (no price grain, an older answer) — then no line is drawn.
+ */
+export const cancelledOfOrder = (order: Pick<OrderRecord['order'], 'neverBilled'>): number | null => (typeof order.neverBilled === 'number' && order.neverBilled > 0 ? order.neverBilled : null)
+
+/**
  * Next round 2026-12-18 (B11): the order's PIECES — ordered less closed short (a cancel closes a line short; its quantity stays), the ONE
  * rule of both doors (factory-domain piecesKept; the office's Order facts and its list say the same).
  */

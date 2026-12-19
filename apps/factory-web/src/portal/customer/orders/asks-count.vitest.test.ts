@@ -1,9 +1,9 @@
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
-import type { WaitDoors } from '../../../lib/order-waits/model'
+import { oneNumberOf, waitCountsOf, type WaitDoors } from '../../../lib/order-waits/model'
 import type { OrderWait } from '../../../lib/order-waits/schema'
-import { render } from '../../../lib/record-thread/parts/testing'
-import { asksCountOf } from './asks-count'
+import { render, textOf } from '../../../lib/record-thread/parts/testing'
+import { asksCountOf, openWaitsOf } from './asks-count'
 import type { RequestRowModel } from './overview/model'
 import { AsksLook, type WaitRow } from './view/overview/LookCards'
 
@@ -43,5 +43,29 @@ describe('session 2 PR 4: the new lines asked after Confirm, in "Asks & changes"
     for (const inWindow of [false, true]) expect(draw(inWindow), String(inWindow)).toContain('href="/p/x/orders/o-1?tab=lines"')
     expect(draw(false)).toContain('href="/p/x/waiting"')
     expect(draw(true)).not.toContain('href="/p/x/waiting"')
+  })
+})
+
+// Next round 2026-12-18 (B1, Owner Q3 = A): the portal counts what waits as the office does — what waits for you, else what waits on the factory;
+// never both sides added. "Open", the Asks & changes card and the list's chip say that one number (order-waits oneNumberOf).
+describe('next round B1 (Q3 = A): one number on both doors — yours, else the factory’s', () => {
+  const doors = {} as WaitDoors
+  const mine = [wait('DESIGN', 'a1')]
+  const theirs = [wait('CHANGE_REQUEST', 'c1'), wait('PROBLEM', 'p1'), wait('CUSTOMER_FILE', 'f1'), wait('NEW_LINES', 'o1')]
+  const numbersOf = (html: string) => [...html.matchAll(/fw-pord-sec-n">(\d+)</g)].map((match) => Number(match[1]))
+  it('Open: 1 for you and 4 on the factory → 1 (it said 5); none for you → 4; nothing → 0; an older read → null', () => {
+    expect(openWaitsOf({ rows: { forYou: mine, onOther: theirs }, doors })).toBe(1)
+    expect(openWaitsOf({ rows: { forYou: [], onOther: theirs }, doors })).toBe(4)
+    expect(openWaitsOf({ rows: { forYou: [], onOther: [] }, doors })).toBe(0)
+    expect(openWaitsOf(null)).toBeNull()
+    // The ONE helper the office's page number uses too (record/overview/model.ts orderNumberOf).
+    for (const rows of [{ forYou: mine, onOther: theirs }, { forYou: [], onOther: theirs }]) expect(openWaitsOf({ rows, doors })).toBe(oneNumberOf(waitCountsOf(rows)))
+  })
+  it('the Asks & changes card says that number; each group keeps its own count', () => {
+    const card = (forYou: OrderWait[]) => render(createElement(AsksLook, { requests: null, items: [], you: [], factory: [], waits: { rows: { forYou, onOther: theirs }, doors } }), 'en')
+    // The card's count, then "On you" and "On the factory" with their own.
+    expect(numbersOf(card(mine))).toEqual([1, 1, 4])
+    expect(textOf(card(mine))).toContain('1 thing waits for you')
+    expect(numbersOf(card([]))).toEqual([4, 4])
   })
 })

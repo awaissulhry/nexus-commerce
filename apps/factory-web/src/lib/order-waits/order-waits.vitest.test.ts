@@ -52,12 +52,17 @@ describe('N14: the window’s rows = the number on the button = the list’s chi
     })
   }
 
-  it('nothing for the reader: no amber button, no chip — the quiet pill alone; nothing at all: nothing drawn', () => {
+  it('nothing for the reader: no amber button — the quiet pill alone (and the list\'s grey chip, next round B1); nothing at all: nothing drawn', () => {
     const quiet = office(createElement(WaitsButton, { waits: { forYou: [], onOther: THEIRS }, side: 'office', other: null, onOpen: () => undefined }))
     expect(quiet).not.toContain('fw-ow-btn')
     expect(textOf(quiet)).toContain('2 wait on the customer')
     for (const waits of [NONE, null, undefined]) expect(office(createElement(WaitsButton, { waits, side: 'portal', other: null, onOpen: () => undefined }))).toBe('')
-    for (const counts of [{ forYou: 0, onOther: 4 }, null, undefined]) expect(waitsChipOf(counts, waitsWordsFor('en'), 'x')).toEqual([])
+    // Next round 2026-12-18 (B1, Owner Q3 = A): the list row says the page's ONE number — yours, else the other side's — so a row where only
+    // the other side owes something has the grey "N wait on …" chip (no amber), not an empty cell. Nothing at all: no chip.
+    expect(waitsChipOf({ forYou: 0, onOther: 4 }, waitsWordsFor('en'), 'x')).toEqual([{ tone: 'neutral', icon: 'hourglass', mark: 'waits', words: '4 wait on the customer', hint: '4 things wait on the customer on this order: open them', door: { kind: 'page', target: 'x' } }])
+    expect(waitsChipOf({ forYou: 0, onOther: 1 }, waitsWordsFor('en', 'outside'), 'x', 'portal')).toMatchObject([{ tone: 'neutral', mark: 'waits', words: '1 waits on the factory' }])
+    expect(waitsChipOf({ forYou: 0, onOther: 2 }, waitsWordsFor('it', 'outside'), 'x', 'portal')[0]?.hint).toBe('2 cose aspettano la fabbrica su questo ordine: apritele')
+    for (const counts of [{ forYou: 0, onOther: 0 }, null, undefined]) expect(waitsChipOf(counts, waitsWordsFor('en'), 'x')).toEqual([])
     expect(textOf(office(windowOf('office', NONE)))).toContain('Nothing waits for you on this order.')
   })
 

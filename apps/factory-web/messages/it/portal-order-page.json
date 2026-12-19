@@ -17,6 +17,10 @@
     "failed": "Non siamo riusciti a leggere l'ordine",
     "failedBody": "Non è cambiato nulla. Riprovate tra un momento.",
     "retry": "Riprovate",
+    "noAccess": "Questo ordine non fa parte del vostro accesso",
+    "noAccessAsk": "Una bozza o un ordine inviato si apre per chi prepara i vostri ordini. Per aprirlo chiedete al vostro amministratore: {names}.",
+    "noAccessAskAdmin": "Una bozza o un ordine inviato si apre per chi prepara i vostri ordini. Per aprirlo chiedete all’amministratore della vostra organizzazione.",
+    "toOrders": "Torna ai vostri ordini",
     "lines": {
       "sent": "L'ordine è inviato: ritiratelo per modificarlo.",
       "open": "Aprite l'ordine"

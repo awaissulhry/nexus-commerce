@@ -1104,6 +1104,7 @@
       "info": "What the order costs and what is paid. Only people who see prices read the amounts.",
       "money": "Money",
       "total": "Factory total",
+      "cancelled": "cancelled pieces − {amount}",
       "paid": "paid {paid}",
       "still": "still to pay",
       "vatLater": "VAT is added later",
@@ -1145,7 +1146,8 @@
       "pieces": "Pieces",
       "lines": "Lines",
       "charges": "Charges",
-      "total": "Total"
+      "total": "Total",
+      "cancelled": "Cancelled pieces"
     },
     "linked": {
       "title": "Linked records",

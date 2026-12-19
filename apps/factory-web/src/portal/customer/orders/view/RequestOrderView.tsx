@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, type ReactNode } from 'react'
-import { AlertCircle } from 'lucide-react'
+import { AlertCircle, Lock } from 'lucide-react'
 import { Banner, EmptyState, Tabs, type TabItem } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { TabLink } from '../../../../lib/tab-link/TabLink'
@@ -29,7 +29,8 @@ import '../orders.css'
  */
 
 export interface RequestOrderViewModel {
-  state: 'loading' | 'error' | 'ready'
+  /** Next round 2026-12-18 (B12, Owner D5 = A): `noAccess` — a Draft or Sent order this person may not open (no drafts right). */
+  state: 'loading' | 'error' | 'noAccess' | 'ready'
   frame: RequestFrame | null
   tab: RequestTab
   /** `/p/<party>/orders/requests/<id>` — the tabs' address. */
@@ -46,6 +47,8 @@ export interface RequestOrderViewModel {
   look: RequestLook | null
   /** owr-s1-r5-4 (no-stops row 5): the design window, open on the request's waiting artwork; null / absent: closed. */
   design?: DesignWindowModel | null
+  /** Next round B12: who to ask for access (the organisation's admins' names; absent or empty: "the admin of your organisation"). */
+  admins?: readonly string[]
 }
 
 export interface RequestOrderActions extends RequestTabActions {
@@ -68,6 +71,25 @@ function RequestTabs({ label, tabs, active }: { label: string; tabs: TabItem[]; 
 export function RequestOrderView({ model, actions }: { model: RequestOrderViewModel; actions?: RequestOrderActions }) {
   const t = usePageWords()
   if (model.state === 'loading') return <div className="fw-pord" aria-busy="true" />
+  // Next round 2026-12-18 (B12, Owner D5 = A): honest words — this order is not part of the person's access, who to ask, the way back to the
+  // orders; no "Try again" (trying again never helps).
+  if (model.state === 'noAccess') {
+    const admins = model.admins ?? []
+    return (
+      <div className="fw-pord">
+        <EmptyState
+          icon={<Lock size={24} aria-hidden />}
+          title={t('request.noAccess')}
+          description={admins.length > 0 ? t('request.noAccessAsk', { names: admins.join(', ') }) : t('request.noAccessAskAdmin')}
+          action={
+            <Button asChild>
+              <a href={`${model.prefix}/orders`}>{t('request.toOrders')}</a>
+            </Button>
+          }
+        />
+      </div>
+    )
+  }
   if (model.state === 'error' || !model.frame) {
     return (
       <div className="fw-pord">

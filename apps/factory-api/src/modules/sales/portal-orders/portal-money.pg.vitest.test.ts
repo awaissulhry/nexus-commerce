@@ -201,12 +201,17 @@ describe('the Money tab and "I paid" (owb- po2.2)', { timeout: SLOW_TEST_TIMEOUT
     const record = await ok(browsers.buyer, 'GET', `/portal/sales-orders/${theirs}`)
     expect(record.order.paid).toBe(money.totals.paid)
     expect(record.order.stillToPay).toBe(money.totals.stillToPay)
+    // Next round 2026-12-18 (Owner Q1 = A): the total stays the agreed one; the line under it, "Cancelled pieces − € X", is the Money tab's
+    // NEVER_BILLED row (a positive amount here) — so total − cancelled − paid comes to still to pay (no credit note, no write-off here).
+    expect(record.order.neverBilled).toBe(-neverBilled.amount)
+    expect(record.order.grossAmount).toBe(money.totals.order)
     // B11: the order's pieces less what was closed short, as the office's.
     expect(record.pieces.closedShort).toBeGreaterThanOrEqual(1)
-    // The money wall: a reader without the price grain reads no paid at all.
+    // The money wall: a reader without the price grain reads no paid at all, and no cancelled amount.
     const viewer = await ok(browsers.viewer, 'GET', `/portal/sales-orders/${theirs}`)
     expect(viewer.order).not.toHaveProperty('paid')
     expect(viewer.order).not.toHaveProperty('stillToPay')
+    expect(viewer.order).not.toHaveProperty('neverBilled')
   })
 
   it('end check (walk T10): "I paid" on a step, RECORDED by the office while the step is not paid, keeps the step told (no second "I paid")', async () => {

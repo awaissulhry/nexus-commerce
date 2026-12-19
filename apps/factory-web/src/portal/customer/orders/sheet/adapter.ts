@@ -182,7 +182,7 @@ export function sheetChipsOf(order: Pick<OrderRow, 'waits' | 'remakeOf' | 'desig
         ...(told.newMessages > 0 ? [newsOf('messages', 'messagesTip', 'message-circle', 'chat', told.newMessages)] : []),
       ]
     : waits.filter((chip) => chip.kind === 'NEW_MESSAGES').map(chipOf)
-  const you = waitsChipOf(order.waitCounts, waitsWordsFor(ctx.locale, 'outside'), open ? `waits:${key}` : null)
+  const you = waitsChipOf(order.waitCounts, waitsWordsFor(ctx.locale, 'outside'), open ? `waits:${key}` : null, 'portal') // next round B1: else "N wait on the factory"
   const asked = waits.filter((chip) => chip.kind === 'ASKED').map(chipOf)
   const own: SheetChip[] = [
     ...(order.remakeOf ? [{ tone: 'neutral' as const, hue: 'violet' as const, icon: 'undo-2', words: ctx.t('ordersSheet.remakeOf', { number: order.remakeOf.yourNumber.words[ctx.locale] }), hint: ctx.t('ordersSheet.remakeOfTip'), door: { kind: 'page' as const, target: `remake:${key}` } }] : []),

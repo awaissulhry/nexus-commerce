@@ -16,7 +16,10 @@ import { datesOf, factsOf, overviewOf, payOf, piecesOfOrder, progressOf, request
 import { designScreen } from './record/fixtures'
 import type { CustomerCaseModel } from './view/CustomerCase'
 import type { OrderRecordViewModel } from './view/OrderRecordView'
-import { OverviewTab } from './view/OverviewTab'
+import { OverviewTab, paySentenceOf } from './view/OverviewTab'
+import { LinesTab } from './view/LinesTab'
+import { cancelledNetOf } from './model'
+import { cancelledOfOrder } from './overview/model'
 
 /**
  * pp-w2 (w2.1–w2.4; lane pp-, the customer's order page on shared parts, round 1; 10-design § 5) — the Overview's rules and wall
@@ -343,6 +346,59 @@ describe('PW-O01 — every Overview view model of every design case: no office k
       const models = overviewOf(inputOf(beta, { ...own, production: { state: 'ready', read } }, locale), NOW)
       expect(forbiddenKeysIn(models), locale).toEqual([])
       expect(scanText(JSON.stringify(models), BRAND_ALPHA), locale).toEqual([])
+    }
+  })
+})
+
+// Next round 2026-12-18 (Owner Q1 = A): the order's total stays the agreed total; the pieces cancelled of it are ONE line under it —
+// Overview's What you pay (the read's own `neverBilled`, with VAT, the Money tab's "Cancelled pieces" row) and Lines › Totals (net, as that
+// card). MONEY WALL: only a price holder; nothing cancelled: no line.
+describe('next round Q1 = A: "Cancelled pieces − € X" under the agreed total', () => {
+  const SHORT = { quantity: 6, on: dayAt(-1) }
+  // Line 1: 30 jackets, net 555,000 (minor units); 6 closed short → 111,000 net; with its 22% VAT 135,420 (the server's neverBilled).
+  const shortRecord = (over: Partial<OrderRecord['order']> = {}) => {
+    const base = orderRecord({ status: 'IN_PRODUCTION', grossAmount: 917440, stillToPay: 507788, neverBilled: 135420, ...over })
+    return { ...base, lines: base.lines.map((line, index) => (index === 0 ? { ...line, closedShort: SHORT } : line)) }
+  }
+  it('What you pay: the agreed total, then "cancelled pieces − € X", then paid and still to pay — in both languages', () => {
+    for (const locale of ['en', 'it'] as const) {
+      const words = orderWords(locale)
+      const sentence = paySentenceOf(shortRecord(), words)!
+      expect(sentence.total, locale).toBe(words.money(917440, 'EUR'))
+      expect(sentence.cancelled, locale).toBe(words.money(135420, 'EUR'))
+      // textOf folds the money's no-break space into a plain one: the words are folded the same way.
+      const text = textOf(draw(shortRecord(), {}, locale))
+      const said = textOf(CATALOGUE[locale]['portal-orders']!['look.pay.cancelled']!.replace('{amount}', words.money(135420, 'EUR')))
+      expect(text, locale).toContain(said)
+      expect(text.indexOf(textOf(words.money(917440, 'EUR'))), locale).toBeLessThan(text.indexOf(said))
+    }
+  })
+  it('nothing cancelled, or an older read without the figure: no line; a reader without prices: no sentence at all (money wall)', () => {
+    for (const neverBilled of [0, null, undefined]) {
+      expect(cancelledOfOrder({ neverBilled } as OrderRecord['order'])).toBeNull()
+      expect(paySentenceOf(orderRecord({ neverBilled }), orderWords('en'))!.cancelled).toBeNull()
+    }
+    expect(textOf(draw(orderRecord()))).not.toContain('cancelled pieces')
+    const viewer = withoutPrices(shortRecord())
+    expect(paySentenceOf(viewer, orderWords('en'))).toBeNull()
+    expect(textOf(draw(viewer))).not.toContain('cancelled pieces')
+  })
+  it('Lines › Totals: the net share of the pieces closed short, one row under Total; a line taken out or a charge counts nowhere', () => {
+    const lines = shortRecord().lines
+    expect(cancelledNetOf(lines)).toBe(111000)
+    expect(cancelledNetOf(lines.map((line) => ({ ...line, takenOut: true })))).toBe(0)
+    expect(cancelledNetOf(orderRecord().lines)).toBe(0)
+    for (const locale of ['en', 'it'] as const) {
+      const words = orderWords(locale)
+      const html = render(createElement(LinesTab, { model: modelOf(shortRecord()), record: shortRecord() }), locale)
+      const label = CATALOGUE[locale]['portal-orders']!['look.totals.cancelled']!
+      const text = textOf(html)
+      expect(text, locale).toContain(textOf(`${label} − ${words.money(111000, 'EUR')}`))
+      expect(text.indexOf(CATALOGUE[locale]['portal-orders']!['look.totals.total']!), locale).toBeLessThan(text.indexOf(label))
+      expect(textOf(render(createElement(LinesTab, { model: modelOf(orderRecord()), record: orderRecord() }), locale)), locale).not.toContain(label)
+      // MONEY WALL: a reader without prices has no money rows at all, so no cancelled line and no €.
+      const viewer = withoutPrices(shortRecord())
+      expect(textOf(render(createElement(LinesTab, { model: modelOf(viewer), record: viewer }), locale)), locale).not.toContain(label)
     }
   })
 })

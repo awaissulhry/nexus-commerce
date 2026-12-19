@@ -1,4 +1,4 @@
-import { countedRows, waitFaceOf } from '../../../../../lib/order-waits/model' // N14
+import { countedRows, oneNumberOf, waitFaceOf } from '../../../../../lib/order-waits/model' // N14; next round B1: oneNumberOf
 import type { OrderWait, OrderWaitCounts, OrderWaits } from '../../../../../lib/order-waits/schema'
 import type { HealthInput, HealthState } from '../../../../../lib/production/model'
 import type { DepositRequest, Order } from '../../api'
@@ -433,7 +433,7 @@ export const changesBadgeOf = (card: Pick<WaitingCard, 'onUs' | 'onCustomer' | '
  * on the other side — "Still to do" and "Also open" are no waits. An older read without them: the card's own rows (changesBadgeOf).
  */
 export const orderNumberOf = (waits: OrderWaitCounts | null, card: Parameters<typeof changesBadgeOf>[0] | null): number | null =>
-  waits ? waits.forYou || waits.onOther : card ? changesBadgeOf(card) : null
+  waits ? oneNumberOf(waits) : card ? changesBadgeOf(card) : null // next round B1 (Q3 = A): the ONE helper of both doors
 
 /** A row of the card that waits on THIS reader: a yes they decide, a request their team answers, a P row whose door is theirs (P `turn`). */
 export const mineRowOf = (row: WaitingRow): boolean => row.mine === true || (row.door.kind === 'yes' && yesDoorOf(row.door.task).kind === 'decide') || (row.door.kind === 'answer' && !!row.door.request && waitsForMe(row.door.request))

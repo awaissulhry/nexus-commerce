@@ -17,6 +17,10 @@
     "failed": "The order could not be read",
     "failedBody": "Nothing changed. Try again in a moment.",
     "retry": "Try again",
+    "noAccess": "This order is not part of your access",
+    "noAccessAsk": "A draft or a sent order opens for the people who prepare your orders. To open it, ask your admin: {names}.",
+    "noAccessAskAdmin": "A draft or a sent order opens for the people who prepare your orders. To open it, ask the admin of your organisation.",
+    "toOrders": "Back to your orders",
     "lines": {
       "sent": "The order is sent: take it back to change it.",
       "open": "Open the order"

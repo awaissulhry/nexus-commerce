@@ -377,6 +377,10 @@ export const orderRecordSchema = z.object({
     // Next round 2026-12-18 (A4): what was paid on the order — the server's own figure (the Money tab's `paid`), never the total less still
     // to pay (that counted cancelled pieces, credit notes and write-offs as paid). Without the price grain, or from an older answer: absent.
     paid: price,
+    // Next round 2026-12-18 (Owner Q1 = A): the cancelled pieces — what the order will never bill (the server's ONE rule, the Money tab's
+    // "Cancelled pieces" row, positive here). The total stays the agreed one; the Overview says this under it. Absent: no price grain, or an
+    // older answer (no line).
+    neverBilled: price,
     // owb-po5.1 (settle 3): the subject of the order when the read names it ("Your order 12 · <subject>"); absent: the number alone.
     subject: z.string().nullable().optional(),
     // owb-po-lm3 (LOOK MATCH; asked of the S1 lead, drawn the day they come): the design's approval ("The designer waits for your approval

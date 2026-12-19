@@ -336,7 +336,8 @@ describe('typing goes on while a row is saved (the last look: letters were lost,
   const grid = read('./view/LinesGrid.tsx')
 
   it('a save never makes new column definitions: they hang on what a column IS, and read the newest column when they are asked', () => {
-    expect(grid).toContain('}, [shape, hasRowActs, writes, editorWords, cellsOf, t])')
+    // Next round 2026-12-18 (E5, Owner D4 = A; pin moved): + `room` — the price band's pin follows the grid's width (pin-fit.ts), never a save.
+    expect(grid).toContain('}, [shape, hasRowActs, writes, editorWords, cellsOf, t, room])')
     expect(grid).toContain('const now = () => byIdRef.current.get(column.colId) ?? column')
     expect(grid).toContain('cellRendererParams: () => ({ gridColumn: now() })')
   })

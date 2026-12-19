@@ -1104,6 +1104,7 @@
       "info": "Quanto costa l'ordine e cosa è pagato. Solo chi vede i prezzi legge gli importi.",
       "money": "Pagamenti",
       "total": "Totale della fabbrica",
+      "cancelled": "pezzi annullati − {amount}",
       "paid": "pagato {paid}",
       "still": "ancora da pagare",
       "vatLater": "L’IVA sarà aggiunta in seguito",
@@ -1145,7 +1146,8 @@
       "pieces": "Pezzi",
       "lines": "Righe",
       "charges": "Costi extra",
-      "total": "Totale"
+      "total": "Totale",
+      "cancelled": "Pezzi annullati"
     },
     "linked": {
       "title": "Record collegati",

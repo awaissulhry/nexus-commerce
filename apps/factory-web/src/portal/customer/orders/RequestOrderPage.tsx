@@ -27,7 +27,7 @@ import { CustomerRequestRecordPage } from '../requests/RequestPage'
 import { NS, recordHref } from './model'
 import { ORDER_PAGE_NS, usePageWords } from './page-words'
 import { pictureChoicesOfDraft } from './picture'
-import { fetchRequestRecord, requestFrameOf, requestTabOf, takeBackRefusal, takeBackRequest } from './request-record'
+import { readRequestRoute, requestFrameOf, requestTabOf, takeBackRefusal, takeBackRequest } from './request-record' // next round B12: readRequestRoute
 import { RequestOrderView, type RequestOrderViewModel } from './view/RequestOrderView'
 import { saveBytes, useOffline } from './hooks'
 // ---- owr-portal-fb (PORTAL.md H7 · H8 · L12 · L31): the confirmed order's body on the request's reads, its parts reused
@@ -72,17 +72,20 @@ import { portalWaitDoorsOf, usePortalOrderPage } from './use-order-page'
 export function CustomerRequestRoute({ id }: { id: string }) {
   const frame = usePortalFrame()
   const api = usePortalApi()
-  const [kind, setKind] = useState<'reading' | 'draft' | 'email'>('reading')
+  const [kind, setKind] = useState<'reading' | 'draft' | 'email' | 'noAccess'>('reading')
   const [record, setRecord] = useState<DraftRecord | null>(null)
   const [failed, setFailed] = useState(false)
   const mayDraft = frame.me.permissions.includes('portal.orderDrafts.edit')
   const reads = frame.me.permissions.includes('portal.salesOrders.view')
   const read = useCallback(async () => {
     try {
-      const answer = mayDraft || reads ? await fetchRequestRecord(api, id) : null
+      // Next round 2026-12-18 (B12, Owner D5 = A): the draft read only with the drafts right; without it, an e-mail request or "not part of
+      // your access" (request-record.ts readRequestRoute) — never "could not be read · Try again".
+      const route = await readRequestRoute(api, id, { mayDraft, reads })
+      const answer = route.kind === 'draft' ? route.record : null
       // A read that started before a save is answered after it: what the save left stands.
       setRecord((now) => (now && answer && answer.request.version < now.request.version ? now : answer))
-      setKind(answer ? 'draft' : 'email')
+      setKind(route.kind)
       setFailed(false)
     } catch {
       setFailed(true)
@@ -93,11 +96,29 @@ export function CustomerRequestRoute({ id }: { id: string }) {
     void read()
   }, [read])
   if (kind === 'email') return <CustomerRequestRecordPage id={id} />
+  if (kind === 'noAccess')
+    return (
+      <WithMessages namespaces={[NS, ORDER_PAGE_NS, 'ds-words']}>
+        <RequestNoAccess />
+      </WithMessages>
+    )
   return (
     <WithMessages namespaces={[NS, ORDER_PAGE_NS, 'ds-words', 'lists', 'order-draft', BOOK_NS /* owr-portal-fb: For your customer's talk links (S3's words) */]}>
       <RequestOrderContainer id={id} record={record} reading={kind === 'reading'} failed={failed} onRead={read} onRecord={setRecord} />
     </WithMessages>
   )
+}
+
+/**
+ * Next round 2026-12-18 (B12, Owner D5 = A): a Draft or Sent order this person may not open (no drafts right): the band "Your order" with
+ * Back to Orders, and the view's honest "not part of your access" — who to ask, and the way back to the orders; no Try again.
+ */
+function RequestNoAccess() {
+  const frame = usePortalFrame()
+  const t = usePageWords()
+  usePortalBand({ title: t('request.name'), back: { href: `${frame.prefix}/orders`, label: t('band.back') } })
+  const model: RequestOrderViewModel = { state: 'noAccess', frame: null, tab: 'overview', href: `${frame.prefix}/orders`, prefix: frame.prefix, notice: null, look: null, admins: (frame.access?.admins ?? []).map((admin) => admin.displayName) }
+  return <RequestOrderView model={model} />
 }
 
 function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }: { id: string; record: DraftRecord | null; reading: boolean; failed: boolean; onRead: () => Promise<void>; onRecord: (record: DraftRecord) => void }) {

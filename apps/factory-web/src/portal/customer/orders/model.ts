@@ -1,5 +1,6 @@
 import type { MilestoneStep, PromiseMove } from '@nexus/ui/components/MilestoneTracker/index'
 import type { PaymentState } from '@nexus/ui/components/PaymentPanel/index'
+import { neverBilledOf } from '@nexus/factory-domain/sales/orders/later-columns' // next round Q1 = A: the ONE share rule of what is never billed
 import { formatNumber } from '../../../lib/i18n/format'
 import { todayIn } from '../../../lib/order-draft/model'
 import type { Locale } from '../../../lib/i18n/locales'
@@ -12,6 +13,7 @@ import type {
   CustomerOrderStatus,
   DepositRead,
   OrderMilestone,
+  OrderLine,
   OrderRecord,
   OrderRow,
   PaymentIntent,
@@ -234,6 +236,14 @@ export const linePromise = (line: { promiseDate: string | null }, order: { promi
 export const shownLinesOf = <L extends { readonly kind: string }>(lines: readonly L[]): L[] => lines.filter((line) => line.kind !== 'FEE')
 /** s2-lines-tabs (R6): the goods lines that count (pieces, how many lines): a line a change of the order took out stays shown and counts nowhere. */
 export const countedLinesOf = <L extends { readonly kind: string; readonly takenOut?: boolean | undefined }>(lines: readonly L[]): L[] => shownLinesOf(lines).filter((line) => !line.takenOut)
+
+/**
+ * Next round 2026-12-18 (Owner Q1 = A): the Lines tab's "Cancelled pieces − € X" under its Total. That Total is net (the lines and the charges,
+ * no VAT: Money says what is paid with VAT), so this is the net of the goods lines' pieces closed short, by the ONE share rule of what is
+ * never billed (factory-domain neverBilledOf, the VAT left out). 0: nothing cancelled; a line without its price (no price grain) adds 0.
+ */
+export const cancelledNetOf = (lines: readonly Pick<OrderLine, 'kind' | 'takenOut' | 'quantity' | 'closedShort' | 'netAmount'>[]): number =>
+  neverBilledOf(countedLinesOf(lines).map((line) => ({ quantity: line.quantity, closedShortQuantity: line.closedShort?.quantity ?? null, netAmount: typeof line.netAmount === 'number' ? line.netAmount : 0, vatAmount: 0, feeCredited: false })))
 
 // ── the change request (pop:change-request) ────────────────────────────────────────────────────────────────────────────
 export interface ChangeDraft {

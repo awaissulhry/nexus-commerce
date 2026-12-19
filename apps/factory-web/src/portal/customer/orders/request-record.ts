@@ -4,6 +4,7 @@ import { isApiError } from '../../../lib/api/errors'
 import { lifeOfStatus } from '../../../lib/order-cells/model'
 import { lineCountOf } from '../../../lib/order-draft/model'
 import { recordSchema, type DraftRecord } from '../../../lib/order-draft/schema'
+import { fetchRequest } from '../requests/api' // next round B12: an e-mail request, for who reads orders but keeps no drafts
 
 /**
  * owb-po5.2 (lead settle 2: ONE order page for both records) — a Draft or Sent request (`PortalOrderRequest`) drawn in the order's frame:
@@ -111,6 +112,41 @@ export async function fetchRequestRecord(api: ApiClient, id: string, signal?: Ab
     return await api.get(path(id), { schema: recordSchema, signal })
   } catch (error) {
     if (isApiError(error) && error.kind === 'not_found') return null
+    throw error
+  }
+}
+
+/**
+ * Next round 2026-12-18 (B12, Owner D5 = A): what the request route draws. A Draft or Sent order is read with the drafts right
+ * (portal.orderDrafts.edit: GET /portal/order-requests/:id answers 403 without it, whatever the id) — so without that right the draft read is
+ * never made: an e-mail request is still theirs to read (portal.salesOrders.view), anything else is honestly "not part of your access" (never
+ * "could not be read · Try again": trying again never helps). Neither right: the e-mail page, which says the same in its own words.
+ *   draft     the draft record (a Draft or Sent order)
+ *   email     an e-mail request (the draft read knows no such id, or the e-mail read found it, or the address names none at all)
+ *   noAccess  a Draft or Sent order this person may not open (403, or no drafts right and no e-mail request of that id)
+ * Another failure (the network, the server) is thrown: the page says it could not read and offers Try again.
+ */
+export type RequestRouteRead = { readonly kind: 'draft'; readonly record: DraftRecord } | { readonly kind: 'email' } | { readonly kind: 'noAccess' }
+
+export async function readRequestRoute(api: ApiClient, id: string, rights: { readonly mayDraft: boolean; readonly reads: boolean }, signal?: AbortSignal): Promise<RequestRouteRead> {
+  if (rights.mayDraft) {
+    try {
+      const record = await fetchRequestRecord(api, id, signal)
+      return record ? { kind: 'draft', record } : { kind: 'email' }
+    } catch (error) {
+      if (isApiError(error) && error.kind === 'forbidden') return { kind: 'noAccess' }
+      throw error
+    }
+  }
+  if (!rights.reads) return { kind: 'email' }
+  try {
+    await fetchRequest(api, id, signal)
+    return { kind: 'email' }
+  } catch (error) {
+    // No e-mail request of that id that they may read: a Draft or Sent order of theirs, which the drafts right opens.
+    if (isApiError(error) && (error.kind === 'not_found' || error.kind === 'forbidden')) return { kind: 'noAccess' }
+    // An address that names no request at all: the e-mail page says so in its own words.
+    if (isApiError(error) && error.kind === 'invalid') return { kind: 'email' }
     throw error
   }
 }

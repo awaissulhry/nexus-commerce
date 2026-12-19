@@ -452,8 +452,9 @@ async function portalMoneyOf(client: Parameters<typeof orderMoneyFactsOf>[0], or
   const lines = await client.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true, orderId: true, kind: true, quantity: true, closedShortQuantity: true, feeCreditedAt: true, netAmount: true, vatAmount: true } })
   const facts = await orderMoneyFactsOf(client, [order.id], lines)
   const parts = orderMoneyPartsOf({ ...facts.factsOf({ id: order.id, grossAmount: order.grossAmount }), ...(order.status === 'CANCELLED' ? { status: 'CANCELLED' as const } : {}) })
-  // Next round 2026-12-18 (A4): + `paid` — the ONE rule's own figure (the Money tab's), for the Overview's "paid".
-  return { paidOn: new Map(placed.flatMap((row) => (row.depositRequestId ? [[row.depositRequestId, row._sum.amount ?? 0] as const] : []))), stillToPay: parts.balance, paid: parts.paid, vat: facts.vatOf(order.id) }
+  // Next round 2026-12-18 (A4): + `paid` — the ONE rule's own figure (the Money tab's), for the Overview's "paid". Next round (Q1 = A): +
+  // `neverBilled` — the cancelled pieces (the Money tab's NEVER_BILLED row), the line under the agreed total.
+  return { paidOn: new Map(placed.flatMap((row) => (row.depositRequestId ? [[row.depositRequestId, row._sum.amount ?? 0] as const] : []))), stillToPay: parts.balance, paid: parts.paid, neverBilled: parts.neverBilled, vat: facts.vatOf(order.id) }
 }
 // ── end B-OM-005 ──
 
@@ -647,6 +648,7 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       version: order.version,
       stillToPay: asMoney('price', tenant.money?.stillToPay ?? null), // B-OM-005
       paid: asMoney('price', tenant.money?.paid ?? null), // next round A4: what was paid (never total − still to pay)
+      neverBilled: asMoney('price', tenant.money?.neverBilled ?? null), // next round Q1 = A: the cancelled pieces, under the agreed total
     },
     milestones,
     promiseHistory: customerPromiseHistory(tenant.history.moves, (lineId) => seqOf.get(lineId)).map((move) => ({ ...move, lines: [...move.lines] })),

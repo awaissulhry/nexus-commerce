@@ -10,6 +10,10 @@
   "chip": "{count} per te",
   "chipHint_one": "{count} cosa aspetta te su questo ordine: aprila",
   "chipHint_other": "{count} cose aspettano te su questo ordine: aprile",
+  "chipCustomerHint_one": "{count} cosa aspetta il cliente su questo ordine: aprila",
+  "chipCustomerHint_other": "{count} cose aspettano il cliente su questo ordine: aprile",
+  "chipFactoryHint_one": "{count} cosa aspetta la fabbrica su questo ordine: aprila",
+  "chipFactoryHint_other": "{count} cose aspettano la fabbrica su questo ordine: aprile",
   "window": {
     "title": "Cose in attesa · {order}",
     "sub": "ogni riga apre il posto giusto",
