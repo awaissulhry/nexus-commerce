@@ -49,7 +49,7 @@ import {
   type WriteRows,
 } from '../model'
 import { allowedColumns, hiddenCount, labelOf, shownColumns, type GridLayout } from '../labels'
-import { gridRoomOf, pinIn, rowNeedOf } from '../pin-fit' // next round E5 (Owner D4 = A): the price band pinned only when it fits
+import { gridRoomOf, minWidthIn, pinIn, rowNeedOf } from '../pin-fit' // next round E5 (Owner D4 = A): the price band pinned only when it fits
 import { choicesOf } from '../choices'
 import { plainNumber } from '../numbers'
 import { pastePlan, writesOfPaste, type PasteColumn } from '../paste'
@@ -322,8 +322,9 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   const shape = JSON.stringify([bandWords, ...shown.map((column) => [column.colId, labelOf(column, layout), column.band, column.width, column.pinned, column.number, column.money, column.edit?.kind, column.edit?.kind === 'list' && !!column.edit.chips, column.edit?.kind === 'number' && !!column.edit.keep, !!column.renderer])])
   const hasRowActs = !!(props.actions && (props.actions.onCopy || props.actions.onTakeOut || props.actions.onHistory || props.actions.more))
   // The grid measures its own room: a phone draws cards. Next round 2026-12-18 (E5, Owner D4 = A): the price band is pinned beside the ⋯ only
-  // while the whole row fits — ☐, the left pins, every middle column at its own width, the prices and the ⋯ (pin-fit.ts) — else the prices
-  // scroll at the end, so Files and Deliver to stay in sight (an office request at 1440 for a person who sees prices).
+  // while the whole row fits — ☐, the left pins, every middle column at its least (a tenth less, look fault row 12), the prices, the ⋯ and the
+  // frame (pin-fit.ts) — else the prices scroll at the end, so Files and Deliver to stay in sight (an office request at 1440 for a person who
+  // sees prices).
   const need = rowNeedOf(shown, gridGeometry.selectColW + (hasRowActs ? actionsColumnWidth(undefined) : 0))
   const roomOf = useCallback((width: number) => gridRoomOf(width, need), [need])
   const { ref, value: room } = useRoomWidth(roomOf, 'pinned')
@@ -339,7 +340,9 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
         headerName: labelOf(column, layout),
         // The columns between the pinned ones share the room that is left (design 1: the grid ends at the window's edge), never narrower than theirs.
         // Next round E5 (D4 = A): a right pin only while the row fits (`room`); `null` takes a pin (or a flex) away when the columns are made again.
-        ...(pin ? { width: column.width ?? 140, minWidth: 64, pinned: pin, lockPinned: true, flex: null } : { flex: column.width ?? 140, minWidth: column.width ?? 140, pinned: null }),
+        // Next round look fault (row 12): while the prices are pinned a middle column may give a tenth of its width (pin-fit minWidthIn) — the
+        // rule counted it so: the row then fits, nothing is cut; when it scrolls, every column keeps its own width.
+        ...(pin ? { width: column.width ?? 140, minWidth: 64, pinned: pin, lockPinned: true, flex: null } : { flex: column.width ?? 140, minWidth: minWidthIn(column.width ?? 140, room), pinned: null }),
         ...(column.number ? { type: 'rightAligned' } : {}),
         valueGetter: (params) => {
           const row = params.data
