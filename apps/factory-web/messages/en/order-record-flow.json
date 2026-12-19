@@ -417,6 +417,7 @@
       "asks": "Asks & changes",
       "onUs": "Waiting on us",
       "waitsConfirm": "The order waits for your confirmation",
+      "confirmAtTop": "Confirm the order… is at the top of the page",
       "yourTurn": "your turn",
       "stillOpen": "Still open",
       "openLines": "Open Lines",
