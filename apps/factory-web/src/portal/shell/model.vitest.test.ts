@@ -386,7 +386,8 @@ describe('F-CP-156 — Ask the factory designer: the box, the one @ chip, held w
       expect(html, locale).toContain(tr(locale)('thread.designer.hint', { name: NAME }))
       // pt-w2 W2.3 (A5): still ONE checkbox (a golden finds it by role), drawn as a chip in the composer's chips row.
       expect(html, locale).toContain('role="checkbox"')
-      expect(html, locale).toMatch(/<div class="fw-rt-cx-chips"><span class="nds-tooltip"><button type="button" role="checkbox"/)
+      // ds-controls PR-C (2026-12-19): the chip is the DS FilterChip, still a checkbox by role.
+      expect(html, locale).toMatch(/<div class="fw-rt-cx-chips"><span class="nds-tooltip"><button type="button" class="nds-fchip fw-rtp-designer" role="checkbox"/)
       // Never who read it (no "seen by", Statuto art. 4).
       expect(html, locale).not.toMatch(/seen by|read by|visto da|letto da/i)
       expect(draw(locale, threadModel({ designer: null })), locale).not.toContain('role="checkbox"')
@@ -476,7 +477,7 @@ describe('F-CP-156 — Ask the factory designer: the box, the one @ chip, held w
     const html = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;')
     const pattern = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     const describedWords = (markup: string) => {
-      const chip = /<button type="button" role="checkbox"[^>]*>/.exec(markup)?.[0] ?? ''
+      const chip = /<button type="button"[^>]*role="checkbox"[^>]*>/.exec(markup)?.[0] ?? ''
       const id = /aria-describedby="([^"]+)"/.exec(chip)?.[1] ?? '(none)'
       return { chip, words: new RegExp(`<span id="${pattern(id)}" class="nds-vh">([\\s\\S]*?)</span>`).exec(markup)?.[1] ?? '' }
     }

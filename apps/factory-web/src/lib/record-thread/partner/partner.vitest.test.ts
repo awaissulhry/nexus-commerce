@@ -158,7 +158,7 @@ describe('pt-w2 W2.2 — the partner face', () => {
     expect(html).toMatch(/<textarea[^>]*class="nds-textarea fw-rt-cx-text"[^>]*aria-label="Your message"/)
     expect(html).not.toMatch(/<textarea[^>]*role="combobox"/)
     expect(html).toContain('aria-label="Send"')
-    expect(html).toMatch(/<button type="button" role="checkbox" aria-checked="false"[^>]*>.*Ask Dora Campione, factory designer<\/button>/)
+    expect(html).toMatch(/<button type="button" class="nds-fchip fw-rtp-designer" role="checkbox" aria-checked="false"[^>]*>.*Ask Dora Campione, factory designer.*?<\/button>/) // ds-controls PR-C: the DS FilterChip
     expect(html).not.toContain('fw-rt-cx-count')
     // A mail on an email only; the quote of the reader's colleague's message; no Reply when the box is held.
     expect(html.match(/lucide-mail/g)?.length).toBe(1)

@@ -6,6 +6,7 @@ import { Banner, Field, KeyValue, MetricStrip, SummaryTable, type KeyValueItem, 
 import { Button, FilterChip, Input, Pill } from '@nexus/ui/primitives'
 import { formatLegalMoney } from '../../../../lib/i18n/format'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
+import { ChoiceCard } from '../../../../lib/order-claim/view/ChoiceCard'
 import type { OrderRecord } from '../api'
 import { countedLinesOf, orderTitleOf } from '../model'
 import { dueNowOf, dueStepOf, headPartsOf, invoicePayOf, moneyStandOf, moneyToneOf, planLineOf, stepDueOf, stepNameOf, stepOpen, stepPercentOf, stepsLeftOf, toldOn, type MoneyRead, type MoneyStand, type NoticeDraft, type PlanStep } from '../money'
@@ -346,22 +347,10 @@ function NoticeWindow({ window, money, stepLabel, totals, order, actions }: { wi
   const mode = window.step ? (window.mode ?? 'step') : 'part'
   // The currency's mark before the amount (the design's muted "€"), from the page's own money words.
   const mark = money(0).replace(/[\d.,\s\u00a0\u202f-]/g, '')
-  const choice = (value: 'step' | 'part', icon: typeof Check, title: ReactNode, line: string) => {
-    const Icon = icon
-    const on = mode === value
-    return (
-      <label className={`fw-pord-choice${on ? ' is-on' : ''}`} data-mode={value}>
-        <span className="fw-pord-choice-i" aria-hidden="true">
-          <Icon size={17} />
-        </span>
-        <span className="fw-pord-choice-t">
-          <b>{title}</b>
-          <span>{line}</span>
-        </span>
-        <input type="radio" className="fw-pord-choice-r" name="notice-mode" value={value} checked={on} onChange={() => actions?.onNoticeMode?.(value)} />
-      </label>
-    )
-  }
+  // ds-controls 2026-12-19 (PR-C): the claim window's choice card on the DS RadioCard (its radio the DS's own, was a hand-drawn one).
+  const choice = (value: 'step' | 'part', icon: typeof Check, title: ReactNode, line: string) => (
+    <ChoiceCard name="notice-mode" value={value} on={mode === value} icon={icon} title={title} line={line} onPick={() => actions?.onNoticeMode?.(value)} />
+  )
   return (
     <WindowShell
       open

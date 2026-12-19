@@ -3,7 +3,7 @@
 import { useId, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { AtSign, Check, Lock, Paperclip, Plus, X } from 'lucide-react'
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
-import { Textarea, Tooltip } from '@nexus/ui/primitives'
+import { FilterChip, Textarea, Tooltip } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../i18n/provider'
 import { ComposerHeld, ComposerRow, composerKeys, LinkBar, ReplyLine, useBoxGrow } from '../../composer/view/ComposerRow'
 import { dayOf, shortDateOf } from '../../parts/time'
@@ -272,7 +272,12 @@ export function PartnerComposer({ model, actions }: { model: PartnerComposerMode
   )
 }
 
-/** The designer chip: a checkbox (Space toggles it), the rule in its tooltip; held: a lock, `aria-disabled`, why in the tooltip. */
+/**
+ * The designer chip: a checkbox (Space toggles it), the rule in its tooltip; held: a lock, `aria-disabled`, why in the tooltip.
+ * ds-controls 2026-12-19 (PR-C): the DS FilterChip (its capsule, size, words and focus ring) — it was a hand-made chip. It keeps the
+ * checkbox's role and `aria-checked` (a golden finds it by role and reads it checked; the DS chip's `pressed` would make it a toggle
+ * button), so partner.css draws the DS chip's own engaged look on `aria-checked` (FilterChip keys it on `aria-pressed`: a DS gap).
+ */
 function DesignerChip({ designer, hintId, actions }: { designer: PartnerDesigner; hintId: string; actions?: PartnerComposerActions | undefined }): ReactNode {
   const held = designer.held
   const on = designer.on && held === null
@@ -280,13 +285,12 @@ function DesignerChip({ designer, hintId, actions }: { designer: PartnerDesigner
   return (
     <>
       <Tooltip label={held ?? designer.hint} portal>
-        <button
-          type="button"
+        <FilterChip
           role="checkbox"
           aria-checked={on}
           aria-disabled={held !== null ? true : undefined}
           aria-describedby={hintId}
-          className={`fw-rt-cx-chip fw-rtm-followup fw-rtp-designer${on ? ' is-on' : ''}${held !== null ? ' is-held' : ''}`}
+          className={`fw-rtp-designer${held !== null ? ' is-held' : ''}`}
           onClick={() => {
             if (held !== null) return
             if (designer.completes && !on) actions?.onDesignerChip?.()
@@ -295,7 +299,7 @@ function DesignerChip({ designer, hintId, actions }: { designer: PartnerDesigner
         >
           {held !== null ? <Lock size={13} aria-hidden /> : on ? <Check size={13} aria-hidden /> : <AtSign size={13} aria-hidden />}
           {designer.ask}
-        </button>
+        </FilterChip>
       </Tooltip>
       <span id={hintId} className="nds-vh">
         {held ?? designer.hint}

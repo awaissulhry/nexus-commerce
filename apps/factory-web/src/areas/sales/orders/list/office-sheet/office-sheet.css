@@ -135,10 +135,14 @@
   background: var(--nds-surface-hover);
 }
 
-/* owb-of4: Give to the designer — the picked person */
-.fw-osp-pick-row.is-picked {
-  border-color: var(--nds-primary);
-  background: var(--nds-primary-soft);
+/* owb-of4: Give to the designer — ds-controls 2026-12-19 (PR-C): each person is a DS RadioCard (its frame, radio and picked look);
+   here only the radio on the middle of the row beside the picture, and "you" at the end. */
+.fw-osp-pick-card {
+  align-items: center;
+}
+.fw-osp-pick-card > input {
+  flex: none;
+  margin-block: 0;
 }
 .fw-osp-pick-who {
   display: inline-flex;

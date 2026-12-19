@@ -5,6 +5,7 @@ import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, Select, Skeleton } from '@nexus/ui/primitives'
 import { WindowShell } from '../../window-shell/view/WindowShell'
 import { useClaimWords, useComplaintWords } from '../words'
+import { ChoiceCard } from './ChoiceCard'
 import '../claim-window.css'
 
 /**
@@ -83,23 +84,11 @@ export function ClaimWindow({ model, actions }: { model: ClaimWindowModel; actio
 export function ClaimWindowBody({ model, actions }: { model: ClaimWindowModel; actions: ClaimWindowActions }) {
   const t = useClaimWords()
   // owr-s2-17 (look C-P7; P/ship.js claimModal `.choice` + v2.css:856-858): the icon tile on the LEFT (filled when picked), the title and
-  // its small line, the radio on the RIGHT — the design's choice card (the DS RadioCard puts its radio first).
-  const choice = (kind: ClaimKind, icon: typeof AlertTriangle) => {
-    const Icon = icon
-    const on = model.kind === kind
-    return (
-      <label className={`fw-pord-choice${on ? ' is-on' : ''}`} data-kind={kind}>
-        <span className="fw-pord-choice-i" aria-hidden="true">
-          <Icon size={17} />
-        </span>
-        <span className="fw-pord-choice-t">
-          <b>{t(`kind.${kind}`)}</b>
-          <span>{t(`hint.${kind}`)}</span>
-        </span>
-        <input type="radio" className="fw-pord-choice-r" name="claim-kind" value={kind} checked={on} onChange={() => actions.onKind?.(kind)} />
-      </label>
-    )
-  }
+  // its small line, the radio on the RIGHT — the design's choice card. ds-controls 2026-12-19 (PR-C): on the DS RadioCard (./ChoiceCard),
+  // its radio the DS's own (was a hand-drawn one).
+  const choice = (kind: ClaimKind, icon: typeof AlertTriangle) => (
+    <ChoiceCard name="claim-kind" value={kind} on={model.kind === kind} icon={icon} title={t(`kind.${kind}`)} line={t(`hint.${kind}`)} onPick={() => actions.onKind?.(kind)} />
+  )
   return (
     <div className="fw-claim">
       <div className="fw-pord-choices" role="radiogroup" aria-label={t('what')}>
