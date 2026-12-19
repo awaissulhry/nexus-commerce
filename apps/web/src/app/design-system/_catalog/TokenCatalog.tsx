@@ -134,6 +134,7 @@ import { EmbeddedDrawerExample } from './EmbeddedDrawerExample'
 import { DrawerFooterExample } from './DrawerFooterExample'
 import { StepUpModalExample } from './StepUpModalExample'
 import { TickBoxesExample } from './controls/TickBoxesExample'
+import { ControlOptionsExample } from './controls/ControlOptionsExample'
 import { WorkspaceSubheaderExample } from './WorkspaceSubheaderExample'
 import { AppRailExample } from './AppRailExample'
 import { BreadcrumbsExample } from './BreadcrumbsExample'
@@ -1213,6 +1214,7 @@ export function TokenCatalog() {
         <EmbeddedDrawerExample />
         <DrawerFooterExample />
         <TickBoxesExample />
+        <ControlOptionsExample />
         <StepUpModalExample />
         <ReviewChangesModalExample />
         <DetailModalExample />

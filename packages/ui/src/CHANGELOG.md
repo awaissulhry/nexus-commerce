@@ -1,3 +1,20 @@
+## ds-controls PR-D — five opt-in options the Factory composed by hand — 2026-12-19
+
+Owner 2026-12-19: "make sure it is all fixed" (plan `design/ds-controls-2026-12-19/plan.md`; the five OPEN lines PR-C filed in
+`.claude/DS-GAPS.md`). Each option is opt-in: without it a part renders byte-for-byte what it rendered before.
+- **`RadioCard leading` + `markAt="end"`**: an icon tile (or picture) at the card's start and the radio at its end, both on the
+  card's middle — the Factory design's choice card (tile, words, radio on the right). The radio is placed by the markup, not
+  by CSS `order`, so the reading order is the visual one; its size, edge, dot, focus ring and keys are unchanged.
+- **`FilterChip checked`**: a tick drawn as a chip — `role="checkbox"` + `aria-checked` instead of `aria-pressed`, the engaged
+  look keyed on `aria-checked` too (hover included). Still a `<button>`: Space and Enter press it.
+- **`ToolbarButton size="lg"`**: 36 × 36 with the 8 px corner, for a top bar of 36 px buttons (the Factory portal's bell and eye).
+- **`Toggle size="floor"`**: a 56 × 32 track with a 26 px knob, a 48 px target and the density's focus ring — the Factory
+  design's "Toggle (floor size, D1)" for gloved hands. Put its words beside it in a `<label>`.
+- **`IconPicker icons`** (+ `noneIcon`, type `IconPickerIcon`): an app's own icon set (ids, drawings, names in the person's
+  language) instead of the tag glyphs; the value is still the id or null. That set has one Tab stop, the arrows and
+  Home / End move and pick. The tag set keeps its keys as before (DS-GAPS).
+- Catalog: `#control-options-example` (apps/web design-system › controls/ControlOptionsExample).
+
 ## ds-controls PR-A — one tick box, the code in six boxes, a password reveal, 16 px fields on a phone — 2026-12-19
 
 Owner 2026-12-19: "the checkbox is still some weird shape and not aligning with the Nexus design system … make sure it is all
