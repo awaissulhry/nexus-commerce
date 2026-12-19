@@ -475,6 +475,15 @@ describe('owr-s2-3 — the portal door of the ONE sheet', () => {
     expect(page).toContain("else if (act === 'remake' && row.remakeOf) router.push(recordHref(frame.prefix, row.remakeOf.id))")
   })
 
+  // Next round 2026-12-18 (PR-2's leftover): the P row's pieces are what stays — the pieces closed short taken off (ONE rule with the List).
+  it('an order closed short in part: its P row counts the pieces that stay, in the part and in the rows; an older answer: every piece', () => {
+    const short = row('ORDER', { pieces: { ordered: 6, shipped: 2, open: 0, closedShort: 4 } })
+    expect(orderRowSchema.parse(short).pieces).toEqual({ ordered: 6, shipped: 2, open: 0, closedShort: 4 })
+    expect(sheetOrderOf(short, ctx).pieces).toBe(2)
+    expect((sheetRowsOfOrder(short, 'en')[0] as { pieces: number }).pieces).toBe(2)
+    expect(sheetOrderOf(row('ORDER'), ctx).pieces).toBe(6)
+  })
+
   it('P14: a confirmed order\'s lines carry their open asks ("⌛ to"), its cells are asked (ASK), its "x" asks the factory to cancel', () => {
     const asks = [{ askId: 'a-1', column: 'sizes', from: '2 × 50', to: '50 × 3', countered: false, by: { who: 'YOU', name: null } }, { askId: 'a-2', column: 'SOMETHING', from: 'x', to: 'y' }]
     const order = sheetOrderOf(row('ORDER', { lines: [{ id: 'l-1', seq: 1, model: { kind: 'OWN', words: 'Alpha race suit', garmentType: null }, material: null, sizes: '2 × 50', pieces: 2, ownValues: {}, asks }] }), ctx)

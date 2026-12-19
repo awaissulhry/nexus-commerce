@@ -48,7 +48,8 @@ const orderId = (number: string) => one<{ id: string }>('SELECT id FROM "SalesOr
 /** owr-s2-21: the customer's share level (B-PR-40: the level alone; a new PortalSettings row starts at STATUS), set past the API. */
 const setLevel = (partyId: string, level: 'STATUS' | 'PROGRESS' | 'GATES' | 'QUALITY') => admin(`UPDATE "PortalSettings" SET "productionLevel" = $2::"ProductionShareLevel", version = version + 1 WHERE "partyId" = $1`, [partyId, level])
 
-const people = { buyer: 'bianca.buyer@th4-sheet.example.com', viewer: 'vito.viewer@th4-sheet.example.com', beta: 'bruna.buyer@th4-sheet-two.example.net' }
+// Next round 2026-12-18 (B3): + a designer of the customer without the approve right, and one with it (partner-approve).
+const people = { buyer: 'bianca.buyer@th4-sheet.example.com', viewer: 'vito.viewer@th4-sheet.example.com', beta: 'bruna.buyer@th4-sheet-two.example.net', designer: 'dina.designer@th4-sheet.example.com', approver: 'aldo.approver@th4-sheet.example.com' }
 const browsers = {} as Record<keyof typeof people, Browser>
 let keySerial = 0
 const key = () => `th4-sheet-${++keySerial}-${Date.now()}`
@@ -126,6 +127,8 @@ beforeAll(async () => {
   await partnerPerson(people.buyer, P1, ['customer-buyer'])
   await partnerPerson(people.viewer, P1, ['customer-viewer'])
   await partnerPerson(people.beta, second.partyId, ['customer-buyer'])
+  await partnerPerson(people.designer, P1, ['customer-designer'])
+  await partnerPerson(people.approver, P1, ['customer-designer', 'partner-approve'])
   for (const person of Object.keys(people) as (keyof typeof people)[]) browsers[person] = await signedIn(people[person])
 
   // The custom fields of orders and their values (the office, through platform/fields).
@@ -264,6 +267,33 @@ describe('T39 the customer’s own sheet in its portal (B-TH-061)', { timeout: S
     expect(beta.status).toBe(200)
     expect(beta.response.body).toContain('SEED-B-PO-1')
     for (const word of ['Made-up W49', 'SEED-PO-77', 'SEED-PO-78', 'SEED-PO-91', 'SEED-SO-B001', ...OFFICE_NUMBERS]) expect(beta.response.body, word).not.toContain(word)
+  })
+
+  // Next round 2026-12-18 (B3): "Design: your yes?" is the order page's DESIGN row — only for a person who may answer it (portal.approvals.view
+  // AND portal.approve, the waits' gate): a designer who only sees approvals, or a buyer without the approve right, is never told it waits.
+  it('B3: an open artwork shows "Design: your yes?" to a person who may approve it, never to a designer or buyer without the approve right', async () => {
+    const order = await orderId('SEED-SO-0001')
+    const artwork = newId()
+    await admin(
+      `INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", "createdAt", "updatedAt") VALUES ($1, $2, $3, 'SalesOrder', $4, $5, 'ARTWORK', 'Made-up: is the logo right?', now() + interval '5 days', now(), now())`,
+      [artwork, T, companyA, order, P1],
+    )
+    const designWait = async (browser: Browser): Promise<Json | undefined> => {
+      const sheet = await ok(browser, '/portal/sales-orders/sheet?chip=ALL')
+      return ((sheet.items as Json[]).find((item) => item.id === order)!.waits as Json[]).find((wait) => wait.kind === 'DESIGN_APPROVAL')
+    }
+    expect(await designWait(browsers.approver)).toEqual({ kind: 'DESIGN_APPROVAL', count: 1 })
+    expect(await designWait(browsers.designer), 'portal.approvals.view without portal.approve').toBeUndefined()
+    expect(await designWait(browsers.buyer), 'a buyer without the approve right').toBeUndefined()
+    // The same as the order page's own rows for each of them (the one read of what waits).
+    for (const [browser, count] of [[browsers.approver, 1], [browsers.designer, 0]] as const) {
+      const page = await ok(browser, `/portal/sales-orders/${order}`)
+      const rows = [...((page.waits?.forYou as Json[] | undefined) ?? []), ...((page.waits?.onOther as Json[] | undefined) ?? [])]
+      expect(rows.filter((row) => row.kind === 'DESIGN').length).toBe(count)
+    }
+    // Brand B's buyer never reads A's design wait.
+    expect(JSON.stringify(await ok(browsers.beta, '/portal/sales-orders/sheet?chip=ALL'))).not.toContain(order)
+    await admin(`UPDATE "ApprovalRequest" SET status = 'WITHDRAWN' WHERE id = $1`, [artwork])
   })
 
   it('a viewer’s file has no value column and says why', async () => {

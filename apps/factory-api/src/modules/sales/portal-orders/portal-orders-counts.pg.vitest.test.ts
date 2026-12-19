@@ -347,7 +347,7 @@ describe('pg-s1 S1.5 the band of Portal › Orders counts each customer’s own 
     for (const url of ['/portal/sales-orders?chip=ALL&limit=200', '/portal/sales-orders/sheet?chip=ALL&limit=200']) {
       const rows = new Map(((await ok(browsers.a, url)).items as Json[]).map((row) => [row.id as string, row]))
       expect(rows.get(draft.a), url).toMatchObject({ kind: 'REQUEST', subject: subjects.a, customerRef: null, number: null, yourNumber: null })
-      expect(rows.get(draft.a)!.pieces, url).toEqual({ ordered: 2, shipped: 0, open: 2 }) // its people, as New order counts them
+      expect(rows.get(draft.a)!.pieces, url).toEqual({ ordered: 2, shipped: 0, open: 2, closedShort: 0 }) // its people, as New order counts them (next round 2026-12-18: + closedShort, none on a request)
       expect(rows.get(made.A.catalogue), url).toMatchObject({ kind: 'REQUEST', subject: null })
       expect(rows.get(made.A.confirmed), url).toMatchObject({ kind: 'ORDER', subject: null })
       // The wall: never the other customer's subject (or its row), either way.

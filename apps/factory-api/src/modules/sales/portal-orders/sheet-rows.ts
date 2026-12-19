@@ -1,6 +1,4 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import type { FactoryClient } from '@nexus/factory-db' // owr-s1-r5-2
-import { PORTAL_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { ProductType } from '@nexus/factory-domain/product/styles/rules'
@@ -11,7 +9,7 @@ import type { SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders
 import { choicesOf } from '@nexus/factory-domain/sales/portal-ordering/choices'
 import { lineModelOf, materialOf, sizesText, type LineModel } from '@nexus/factory-domain/sales/portal-ordering/line-moves'
 import { PORTAL_ORDER_REQUESTS_MANAGE } from '@nexus/factory-domain/sales/portal-ordering/permissions'
-import { DESIGN_APPROVAL_KINDS, DRAFT_ROW_WORDS, isLate, waitsOf, type SheetRowKind, type SheetWait } from '@nexus/factory-domain/sales/portal-orders/sheet-rows'
+import { DRAFT_ROW_WORDS, isLate, waitsOf, type SheetRowKind, type SheetWait } from '@nexus/factory-domain/sales/portal-orders/sheet-rows'
 import type { CustomerOrderStatus } from '@nexus/factory-domain/sales/portal-orders/status'
 import { unreadCounts, UNREAD_MAX } from '../../../platform/threads/reads'
 import { columnsUsedBy, NO_OWN_COLUMNS, ownColumnsOf, type RecordOwnColumns } from '../own-columns/read'
@@ -34,10 +32,9 @@ import { asksOfLines, type OpenChange, type SheetAskColumn } from '@nexus/factor
 import { designerHelpsOf, type DesignerRecord } from '../orders/designer-helps'
 import { linePairsFor, type LinePair } from './line-pictures'
 import { remakesOf, type RemakeOf } from './remakes'
-import { orderDesignRecords } from '../orders/design-records' // owr-s1-r5-2
 import { snippetOf } from '@nexus/factory-domain/sales/orders/written-message' // s3-page (N32)
 import { portalSeenReader, rowNewsFor } from '../orders/seen' // s3-page (N15)
-import { orderWaitsOf, portalWaitsReader, waitCountsView } from '../orders/waits' // s3-page (N14)
+import { orderWaitsOf, portalWaitsReader, waitCountsView, waitsOfKind } from '../orders/waits' // s3-page (N14); next round B3: waitsOfKind
 
 /**
  * The portal orders sheet's rows as ONE order (owb- order workflow, S1 po1.1; design § 5b, § 5zi C, § 5zj A; the S1 build's FIXED
@@ -155,7 +152,7 @@ export async function draftRows(app: FastifyInstance, request: FastifyRequest, r
     promiseMoved: false,
     movedLately: false,
     requestedDate: row.requestedDate,
-    pieces: { ordered: row.pieces, shipped: 0, open: row.pieces },
+    pieces: { ordered: row.pieces, shipped: 0, open: row.pieces, closedShort: 0 },
     netAmount: asMoney('price', null as number | null),
     currency: row.currency,
     nextShipment: null,
@@ -165,19 +162,6 @@ export async function draftRows(app: FastifyInstance, request: FastifyRequest, r
   return { rows, facts: new Map(found.map((row) => [row.id, { openCount: row.draft?.openCount ?? 0, startedByReader: row.draft?.startedBy.who === 'YOU' }])) }
 }
 
-/**
- * owr-s1-r5-2: the OPEN design approvals of these orders, one row per approval with its order — on the order itself, or the artwork asked
- * on the Draft / Sent order it was confirmed from (../orders/design-records.ts, read through). The party's own rows (row-level security).
- */
-async function designsOfOrders(client: FactoryClient, orderIds: readonly string[]): Promise<{ readonly orderId: string }[]> {
-  const records = await orderDesignRecords(client, orderIds, { onLines: false })
-  const rows = await client.approvalRequest.findMany({ where: { status: 'OPEN', kind: { in: [...DESIGN_APPROVAL_KINDS] }, OR: records.where }, select: { recordType: true, recordId: true } })
-  return rows.flatMap((row) => {
-    const orderId = records.orderOf(row)
-    return orderId ? [{ orderId }] : []
-  })
-}
-
 /** The facts of every row of the page and the columns they use (see the file's head). */
 export async function sheetFacts(request: FastifyRequest, reader: PortalReader, items: readonly SheetItem[], drafts: ReadonlyMap<string, DraftFacts>, today: BusinessDate): Promise<{ readonly facts: Map<string, SheetFacts>; readonly ownColumns: OwnColumnView[] }> {
   const partyId = reader.session.partyId
@@ -185,7 +169,6 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
   const orderIds = items.filter((item) => item.kind === 'ORDER').map((item) => item.id)
   const requestIds = items.filter((item) => item.kind !== 'ORDER').map((item) => item.id)
   const sentIds = items.filter((item) => item.kind === 'REQUEST').map((item) => item.id)
-  const seesDesigns = can(reader.actor, PORTAL_APPROVALS_VIEW, scope)
   // The partner's own rows (row-level security: the party's only).
   const own = await request.withClient(async (client) => ({
     // owr-s2-40: + pictureFileId (the order's chosen picture: the partner reads it, as POST /portal/sales-orders/pictures does).
@@ -196,9 +179,6 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
     requestLines: await readDraftLines(client, requestIds),
     people: await readDraftPeople(client, requestIds),
     columns: await ownColumnsOf(client, { requestIds, orderIds }),
-    // owr-s1-r5-2: + an artwork asked on the Draft / Sent order an order was confirmed from (../orders/design-records.ts, read through;
-    // the order's own lines stay out, as before), counted on the order.
-    designs: seesDesigns && orderIds.length > 0 ? await designsOfOrders(client, orderIds) : [],
     // owr-s2-1 P14: the open CHANGE and CANCEL asks with their cells (the partner's own rows: who asked is its own person id).
     lineAsks: orderIds.length > 0
       ? await client.orderChangeRequest.findMany({
@@ -263,8 +243,6 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
     ).counts.map((count) => [count.recordId, count.newCount]),
   )
   const statusOf = new Map(own.orders.map((order) => [order.id, order.status as SalesOrderStatus]))
-  const count = (ids: readonly string[]) => ids.reduce((map, id) => map.set(id, (map.get(id) ?? 0) + 1), new Map<string, number>())
-  const designs = count(own.designs.map((row) => row.orderId))
   // N14 (owner round 2026-12-17, Session 3 PR 2): "You asked" is what waits for the FACTORY — an open ask, new lines, and a counter-offer the customer said
   // yes to. A counter-offer they still have to answer is theirs to answer: it is in `waitCounts.forYou` (it was counted here as asked).
   const askedOfFactory = (id: string): number => (tenant.waits.get(id)?.onOther ?? []).filter((row) => row.kind === 'CHANGE_REQUEST' || row.kind === 'NEW_LINES' || row.kind === 'COUNTER_AGREED').length
@@ -365,7 +343,9 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
       ownColumnIds: columns.used.map((column) => column.id),
       waits: waitsOf({
         NEW_MESSAGES: unread.get(item.id) ?? 0,
-        DESIGN_APPROVAL: designs.get(item.id) ?? 0,
+        // Next round 2026-12-18 (B3): the page's own DESIGN rows (orderWaitsOf) — only for a person who may answer them (portal.approvals.view
+        // AND portal.approve: the waits' gate), on the order, a line of it, or the Draft / Sent order it was confirmed from.
+        DESIGN_APPROVAL: waitsOfKind(tenant.waits.get(item.id), 'DESIGN'),
         ASKED: askedOfFactory(item.id),
         // owb- po2.6: its shipments at the factory's warehouse that wait for the customer's label.
         SEND_LABEL: item.kind === 'ORDER' ? own.shipments.filter((row) => row.salesOrderIds.includes(item.id) && waitsForLabel(tenant.legs.get(row.id))).length : 0,

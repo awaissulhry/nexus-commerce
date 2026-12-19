@@ -113,7 +113,8 @@ const row = output({
   /** The promise moved in the last 14 days (the "Date moved" chip). */
   movedLately: z.boolean(),
   requestedDate: day.nullable(),
-  pieces,
+  /** Next round 2026-12-18 (PR-2's leftover): + the pieces closed short (not made, not shipped): the list's PIECES keep only what stays. Goods only. */
+  pieces: pieces.extend({ closedShort: z.number().int() }),
   netAmount: money.price(z.number().int().nullable()),
   currency: z.string(),
   nextShipment: nextShipment.nullable(),

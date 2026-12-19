@@ -47,6 +47,7 @@ import { ORDER_PHASES, phaseCountsOf, type OrderPhase } from '@nexus/factory-dom
 import { phaseWhere } from './production-columns'
 import type { SalesOrderPriorityLevel } from '@nexus/factory-domain/sales/orders-depth/rules' // B-CL-005
 import { asDay, dayOf, dayOrNull, LEFT } from './store'
+import { officeWaitsReader, orderWaitsOf, REACCEPT_MARKED, waitingForTheYes, waitingForTheYesWhere, waitsOfKind } from './waits' // next round 2026-12-18 (B5, saysPaid)
 import type { OrderView } from './views'
 // B-OP-043 (order page N6, lines-derived): the orders a shipment carries.
 import { orderIdsOfShipments, piecesByOrderOf, shipmentsOfOrdersWhere } from '../../shipping/shipments/orders-of'
@@ -150,8 +151,9 @@ export const lateWhere = (today: BusinessDate): Prisma.SalesOrderWhereInput => (
 // B-W2a-F2: the deposit's requests only (a before-shipping step's own request is the balance, not the deposit).
 // B-CL-006: exported for the customers list's per-customer counts (./customer-work): the one definition of an open deposit.
 export const depositOpenWhere: Prisma.SalesOrderWhereInput = { depositRequired: true, depositRequests: { some: { status: 'OPEN', ...ORDER_DEPOSIT_ONLY } } }
-// B-W2b-323: the customer must accept a change (W2a's amendment flag, a priced change of B-W2b-309), the order still running.
-const reacceptWhere: Prisma.SalesOrderWhereInput = { reapprovalNeededAt: { not: null }, status: { notIn: ['CLOSED', 'CANCELLED'] } }
+// B-W2b-323: the customer must accept a change (W2a's amendment flag, a priced change of B-W2b-309), the order still running. Next round
+// 2026-12-18 (B5): the mark only; viewWhere narrows it to the orders that still wait for the yes (./waits.ts waitingForTheYes: not after a no).
+const reacceptWhere: Prisma.SalesOrderWhereInput = REACCEPT_MARKED
 
 // ── B-TH-057 (ORD-G07): the search reads the number, the customer PO, the customer (name, trade name, code), a line's style
 // code and the label on the garment (a brand's name or code) — a label only of a party the reader's orders.view reaches, as
@@ -275,9 +277,11 @@ const NO_ORDER: Prisma.SalesOrderWhereInput = { id: { in: [] } }
  * this one filter, so a total opens exactly the rows it counts.
  */
 export async function viewWhere(client: Reader, context: OfficeContext, filters: ListFilters, today: BusinessDate): Promise<Prisma.SalesOrderWhereInput> {
+  const own = whereOf(context, filters, today, await ownOrdersOf(client, context)) // owb-of1a (R20)
   const terms: Prisma.SalesOrderWhereInput = {
     AND: [
-      whereOf(context, filters, today, await ownOrdersOf(client, context)), // owb-of1a (R20)
+      own,
+      filters.reaccept === 'true' ? await waitingForTheYesWhere(client, own) : {}, // next round 2026-12-18 (B5): not once the customer said no
       await customWhere(client, context, filters.cf),
       filters.atRisk === 'true' ? atRiskWhere(await riskRulesOf(client), today) : {},
       filters.profile ? await profileWhere(client, context, filters.profile) : {}, // B-SA-021
@@ -478,6 +482,7 @@ export async function listOrders(caller: CommandCaller, query: ListQuery) {
     const departments = query.production === 'true' ? await orderDepartmentsIn(client, page.filter(seesProduction).map((row) => ({ id: row.id, partyId: row.partyId, status: row.status })), serverClock.now()) : null
     // N16 (owner round 2026-12-17): the step set by hand of each row while it stands (the export's Status says the step shown).
     const standing = await standingStepsOf(client, ids)
+    const reaccepting = await waitingForTheYes(client, page) // next round 2026-12-18 (B5)
     return {
       orders: page.map((row) => {
         const own = deposits.filter((deposit) => deposit.orderId === row.id && deposit.status !== 'CANCELLED')
@@ -501,8 +506,8 @@ export async function listOrders(caller: CommandCaller, query: ListQuery) {
           // B-CW-012: + an EXTRA deposit still open on an order that needs none (money to collect, never a production gate: the
           // state stays NOT_NEEDED). A due day only, never an amount.
           deposit: { state, dueDate: open ? dayOf(open.dueDate) : null, extraOpenDue: !row.depositRequired && open ? dayOf(open.dueDate) : null },
-          // B-CW-011: a change waits for the customer's new yes (the `reaccept` term's own rule, reacceptWhere).
-          reaccept: row.reapprovalNeededAt !== null && row.status !== 'CLOSED' && row.status !== 'CANCELLED',
+          // B-CW-011: a change waits for the customer's new yes (the `reaccept` term's own rule: next round 2026-12-18 B5, waitingForTheYes).
+          reaccept: reaccepting.has(row.id),
           lineCount: count?._count._all ?? 0,
           units: count?._sum.quantity ?? 0,
           shippedUnits: shippedOf.get(row.id) ?? 0,
@@ -559,7 +564,8 @@ export async function orderBoard(caller: CommandCaller, filters: Pick<ListFilter
     const open = await client.salesOrder.count({ where: { AND: [base, openWhere] } }) // N16: no longer the sum of the open states (those are shown steps)
     const late = await client.salesOrder.count({ where: { AND: [base, lateWhere(today)] } })
     const deposit = await client.salesOrder.count({ where: { AND: [base, depositOpenWhere] } })
-    const reaccept = await client.salesOrder.count({ where: { AND: [base, reacceptWhere] } }) // B-W2b-323
+    // B-W2b-323; next round 2026-12-18 (B5): the orders that still wait for the yes (base already holds the `reaccept` term when asked).
+    const reaccept = await client.salesOrder.count({ where: { AND: [base, await waitingForTheYesWhere(client, base)] } })
     // ── B-CW-003: the seven phases' counts (the counts by status above + ONE count of the started orders, through the one rule
     // phaseCountsOf) and the exact why inside "Not sent": waiting for a yes (the status count). owr-s2-f15dep (the Owner's word
     // 2026-12-03): an open deposit is never a why — production does not wait for it (the tile `waitingForDeposit` stays: money) ──
@@ -567,8 +573,12 @@ export async function orderBoard(caller: CommandCaller, filters: Pick<ListFilter
     const phases = phaseCountsOf(shown, started)
     // ── end B-CW-003 ──
     // owr-s2-32 step 3b (look r3b / C-O9; prototype rec.js:59 the Money tab's count "The customer says it paid"): the customer's "I paid"
-    // notices still OPEN on the orders under the view — ONE count, never an amount (as the sheet's row count paymentNotices).
-    const saysPaid = await client.paymentNotice.count({ where: { state: 'OPEN', salesOrder: { is: base } } })
+    // notices on the orders under the view — ONE count, never an amount (as the sheet's row count paymentNotices). Next round 2026-12-18 (PR-2's
+    // leftover): the PAYMENT_NOTICE rows of the order page (orderWaitsOf: an OPEN notice, or a RECORDED one whose step is still asked), money-
+    // gated as they are — 0 to a reader without the price right over the order.
+    const noticed = await client.salesOrder.findMany({ where: { AND: [base, { paymentNotices: { some: { state: { in: ['OPEN', 'RECORDED'] } } } }] }, select: { id: true } })
+    const noticeWaits = await orderWaitsOf(client, officeWaitsReader(context), { orderIds: noticed.map((row) => row.id) })
+    const saysPaid = noticed.reduce((sum, row) => sum + waitsOfKind(noticeWaits.get(row.id), 'PAYMENT_NOTICE'), 0)
     const counts: Record<(typeof TILES)[number], { count: number; filter: Record<string, string> }> = {
       late: { count: late, filter: { late: 'true' } },
       waitingForApproval: { count: countOf('PENDING_APPROVAL'), filter: { status: 'PENDING_APPROVAL' } }, // B-SA-012

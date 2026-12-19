@@ -9,7 +9,7 @@ import { sheetPairOf } from '../../../../lib/orders-sheet/rows' // owr-s2-40 (D3
 import type { OwnColumn } from '../../../../lib/order-lines/schema'
 import type { RequestRow, RequestStateCode } from '../../requests/api' // owb-po-f4b: a request written like an e-mail, a row of the Sheet
 import { matchesSearch, requestOrder, stateTone } from '../../requests/model'
-import { requestsOf } from '../list-view-model'
+import { piecesOfRow, requestsOf } from '../list-view-model' // next round 2026-12-18: piecesOfRow (the pieces that stay)
 import type { CustomerGroup } from '../../../../lib/order-groups/groups'
 import { waitsChipOf } from '../../../../lib/order-waits/chip' // N14 (Session 3 PR 2)
 import { waitsWordsFor } from '../../../../lib/order-waits/words'
@@ -79,7 +79,7 @@ export function sheetRowsOfOrder(order: OrderRow, locale: 'it' | 'en'): SheetRow
     promised: order.promiseDate,
     life: lifeOf(order),
     waits: waitChipsOf(order.waits),
-    pieces: order.pieces.ordered,
+    pieces: piecesOfRow(order.pieces),
     ownColumnIds: order.ownColumnIds ?? [],
     values: order.values ?? {},
     may: order.may ?? null,
@@ -227,7 +227,7 @@ export function sheetOrderOf(order: OrderRow, ctx: SheetOrdersContext): OrdersSh
     chips,
     unread: order.unread ?? false, // N15 (Session 3 PR 2): bold on a soft tint
     snippet: order.snippet ?? null, // N32: the grey second line under the subject
-    pieces: order.pieces.ordered,
+    pieces: piecesOfRow(order.pieces),
     may: {
       open: page !== null,
       send: draft && ((order.may?.send ?? false) || (ctx.keepsDrafts ?? false)),

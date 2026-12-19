@@ -285,4 +285,49 @@ describe('B-OC-001: the customer’s new yes for a revised order, asked as the w
     const none = await salesBeta.get(`/sales/orders/${newId()}/production?parts=headline`)
     expect([order.status, order.body.error?.message]).toEqual([none.status, none.body.error?.message])
   })
+
+  // Next round 2026-12-18 (B4, B5, B6): "waits for the customer's new yes" is ONE rule (waits.ts waitingForTheYes) — after the customer's no
+  // to the latest revision the order is OURS (the page's REVISION_REFUSED), never the customer's: not on the customer page's card (ACCEPT),
+  // not in "Waiting for the customer" (the list's `reaccept` term, its row, the board's tile). The NEWEST ask on the latest revision decides,
+  // in any state: asked again, it waits for the yes again; that ask withdrawn, the older no does NOT come back.
+  it('7 · B4/B5/B6: a refused revision is ours — off the card and "Waiting for the customer", one REVISION_REFUSED; a later withdrawn ask does not bring the no back', async () => {
+    const latest = await one<{ id: string }>('SELECT id FROM "SalesOrderAmendment" WHERE "orderId" = $1 ORDER BY revision DESC LIMIT 1', [orderId()])
+    const asked = await one<{ id: string }>(`SELECT id FROM "ApprovalRequest" WHERE kind = 'REVISED_ORDER' AND "recordId" = $1 AND status = 'OPEN' ORDER BY "createdAt" DESC LIMIT 1`, [latest.id])
+    const cardAccepts = async (): Promise<boolean> => {
+      const card = await as(owner, 'GET', `/sales/customers/${P1}/customer-waits`)
+      return ((card.orders as Json[]).find((row) => row.orderId === orderId())?.things as Json[] | undefined)?.some((thing) => thing.kind === 'ACCEPT') ?? false
+    }
+    const reaccepting = async (): Promise<string[]> => ((await as(owner, 'GET', `/sales/orders?partyId=${P1}&reaccept=true&limit=50`)).orders as Json[]).map((row) => row.id as string)
+    const listRow = async (): Promise<Json> => ((await as(owner, 'GET', `/sales/orders?partyId=${P1}&limit=50`)).orders as Json[]).find((row) => row.id === orderId())!
+    const tile = async (): Promise<number> => ((await as(owner, 'GET', `/sales/orders/board?partyId=${P1}`)).tiles as Json[]).find((entry) => entry.key === 'waitingForCustomer')!.count as number
+    const refusedRows = async (): Promise<number> => {
+      const waits = (await as(owner, 'GET', `/sales/orders/${orderId()}`)).waits as { forYou: Json[]; onOther: Json[] }
+      return [...waits.forYou, ...waits.onOther].filter((row) => row.kind === 'REVISION_REFUSED').length
+    }
+    // Before the no: it waits for the customer's yes, everywhere alike.
+    expect([await cardAccepts(), await reaccepting(), (await listRow()).reaccept, await tile(), await refusedRows()]).toEqual([true, [orderId()], true, 1, 0])
+
+    // The customer says no in the portal: the mark stays (the order still needs a yes), the turn is ours.
+    const page = await as(buyer, 'GET', `/portal/approvals/${asked.id}`)
+    await as(buyer, 'POST', `/portal/approvals/${asked.id}/answer`, { decision: 'REFUSED', answer: 'Made-up: we did not ask for the extra piece.', typedName: 'Anna Buyer', version: page.request.version })
+    expect((await one<{ waits: boolean }>('SELECT "reapprovalNeededAt" IS NOT NULL AS waits FROM "SalesOrder" WHERE id = $1', [orderId()])).waits).toBe(true)
+    expect(await cardAccepts(), 'B4: no ACCEPT on the customer page card').toBe(false)
+    expect(await reaccepting(), 'B5: the reaccept term keeps it no more').toEqual([])
+    expect((await listRow()).reaccept, 'B5: the row says no wait for the yes').toBe(false)
+    expect(await tile(), 'B5: the tile counts the term\'s rows').toBe(0)
+    expect(await refusedRows(), 'the office\'s one row: restore the order, or change it again').toBe(1)
+
+    // Asked again on the same revision: the newest ask is open — it waits for the yes again, the no is no longer ours to answer.
+    const again = await as(owner, 'POST', '/approvals-out', askOf(latest.id, null), 201)
+    expect(again.request).toMatchObject({ kind: 'REVISED_ORDER', status: 'OPEN', record: { type: 'SalesOrderAmendment', id: latest.id } })
+    expect([await cardAccepts(), await reaccepting(), (await listRow()).reaccept, await tile(), await refusedRows()]).toEqual([true, [orderId()], true, 1, 0])
+
+    // B6: that newer ask withdrawn — it is the newest (any state): the OLDER no does not come back as REVISION_REFUSED.
+    await as(owner, 'POST', `/approvals-out/${again.request.id}/withdraw`, { version: again.request.version, reason: 'Made-up: asked by phone instead.' })
+    expect((await one<{ status: string }>('SELECT status::text AS status FROM "ApprovalRequest" WHERE id = $1', [again.request.id])).status).toBe('WITHDRAWN')
+    expect(await refusedRows(), 'B6: a withdrawn newest ask never revives an older no').toBe(0)
+    // The card, the term, the row and the tile still say ONE thing (the newest ask is not a no: the mark waits for the yes).
+    const card = await cardAccepts()
+    expect([await reaccepting(), (await listRow()).reaccept, await tile()]).toEqual([card ? [orderId()] : [], card, card ? 1 : 0])
+  })
 })

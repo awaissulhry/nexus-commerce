@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createTranslator, catalogueFor } from '../../../../../lib/i18n/messages'
-import { COUNTS, NO_NEWS, PRODUCTION_ROW, SENT_ROW, TILES, readRow } from './fixtures'
+import { COUNTS, NO_NEWS, PRODUCTION_ROW, SENT_ROW, TILES, readLine, readRow } from './fixtures'
 import { OFFICE_COLUMNS, filtersOf, newsChipsOf, sheetOrderOf, tilesOf } from './map'
 import type { SheetNews } from './api'
 
@@ -47,9 +47,19 @@ describe('owb-of3 step 2 — each "Waits · news" fact is its chip, and each chi
   })
 
   it('n to answer opens the asks window; n open and Late open the order', () => {
-    expect(chipsOf({ openAsks: 3 })[0]).toMatchObject({ words: '3 to answer', door: { kind: 'window', target: 'asks:ORDER:order-1' } })
+    const onPieces = { lines: [readLine(1, { asks: [{ requestId: 'ask-1', column: 'pieces' as const, from: '5', to: '7' }, { requestId: 'ask-2', column: 'sizes' as const, from: 'M', to: 'L' }] }), readLine(2, { asks: [{ requestId: 'ask-3', column: 'cancel' as const, from: '', to: '' }] })] }
+    expect(chipsOf({ openAsks: 3 }, onPieces)[0]).toMatchObject({ words: '3 to answer', door: { kind: 'window', target: 'asks:ORDER:order-1' } })
     expect(chipsOf({ openDetails: 2 })[0]).toMatchObject({ words: '2 open', tone: 'warning' })
     expect(chipsOf({ late: true })[0]).toMatchObject({ words: 'Late', tone: 'danger', icon: 'clock' })
+  })
+
+  // Next round 2026-12-18 (B2): "n to answer" counts every open ask (a rush, a hold …); one the window does not list (no piece of it) opens the
+  // order's Changes tab, where every ask is — never a window that says "Every ask is answered." under a chip that says 1.
+  it('n to answer with an ask on no piece (a rush) opens the order’s Changes tab', () => {
+    expect(chipsOf({ openAsks: 1 })[0]).toMatchObject({ words: '1 to answer', door: { kind: 'page', target: 'page:/w/demo/sales/orders/order-1?tab=changes' } })
+    const one = { lines: [readLine(1, { asks: [{ requestId: 'ask-1', column: 'pieces' as const, from: '5', to: '7' }] })] }
+    expect(chipsOf({ openAsks: 2 }, one)[0]).toMatchObject({ words: '2 to answer', door: { kind: 'page', target: 'page:/w/demo/sales/orders/order-1?tab=changes' } })
+    expect(chipsOf({ openAsks: 1 }, one)[0]).toMatchObject({ door: { kind: 'window', target: 'asks:ORDER:order-1' } })
   })
 
   // s3-after-print (Session 3, plan § 2 N11): the papers on the floor may be old; it comes before this person's news, and names no file.

@@ -17,6 +17,7 @@ import type { CustomerWaitKind } from './customer-waits-contract'
 import { ownOrdersOf } from './on-the-order'
 import { whereOf } from './orders'
 import type { Reader } from './store'
+import { waitingForTheYes } from './waits' // next round 2026-12-18 (B4): ACCEPT = the ONE rule of "waits for the new yes"
 import { orderDesignRecords } from './design-records' // owr-s1-r5-2
 
 /**
@@ -31,7 +32,8 @@ import { orderDesignRecords } from './design-records' // owr-s1-r5-2
  *
  * THE THINGS (office words; never an amount, a price, a worker, a basket number or an office note):
  *   DESIGN      an OPEN ARTWORK / PROOF approval on the order or one of its lines (the portal sheet's "Design: your yes?")
- *   ACCEPT      the order's re-acceptance mark (reapprovalNeededAt): the changed order waits for the customer's yes
+ *   ACCEPT      the order's re-acceptance mark (reapprovalNeededAt): the changed order waits for the customer's yes — not once the
+ *               customer said no to its latest revision (then it is ours: ./waits.ts waitingForTheYes; next round 2026-12-18, B4)
  *   LABEL       a shipment of the order at the factory's warehouse that waits for the customer's label (S3's warehouse leg read,
  *               the portal sheet's SEND_LABEL rule: arrived, not sent on, no label)
  *   FILE        an OPEN UPLOAD_DOCUMENT task of the portal on the order: the factory asked the customer for a document
@@ -96,7 +98,7 @@ export async function customerWaits(caller: CommandCaller, partyId: string): Pro
     if (!reached) throw new NotFoundError('Customer not found.')
     const orders = await db.salesOrder.findMany({
       where: { AND: [whereOf(context, { partyId }, businessDate(serverClock.now()), await ownOrdersOf(db, context)), { partyId }, { status: { notIn: [...ENDED_STATUSES] } }] },
-      select: { id: true, number: true, partyId: true, reapprovalNeededAt: true },
+      select: { id: true, number: true, partyId: true, status: true, reapprovalNeededAt: true },
       orderBy: [{ orderDate: 'asc' }, { number: 'asc' }, { id: 'asc' }],
       take: CUSTOMER_WAITS_ORDERS,
     })
@@ -106,7 +108,7 @@ export async function customerWaits(caller: CommandCaller, partyId: string): Pro
 }
 
 /** The things that wait on the customer, per order (the order ids are the reader's own, of this customer). */
-export async function waitsOf(db: Reader, partyId: string, orders: readonly { readonly id: string; readonly reapprovalNeededAt: Date | null }[]): Promise<Map<string, CustomerWaitThing[]>> {
+export async function waitsOf(db: Reader, partyId: string, orders: readonly { readonly id: string; readonly partyId: string; readonly status: string; readonly reapprovalNeededAt: Date | null }[]): Promise<Map<string, CustomerWaitThing[]>> {
   const out = new Map<string, CustomerWaitThing[]>(orders.map((order) => [order.id, []]))
   if (orders.length === 0) return out
   const orderIds = orders.map((order) => order.id)
@@ -121,10 +123,11 @@ export async function waitsOf(db: Reader, partyId: string, orders: readonly { re
     select: { recordType: true, recordId: true },
   })
   const designed = new Set(designs.map((row) => designRecords.orderOf(row)))
+  const accept = await waitingForTheYes(db, orders)
   for (const order of orders) {
     if (designed.has(order.id)) add(order.id, 'DESIGN', CUSTOMER_WAIT_WORDS.DESIGN)
-    // ACCEPT: the order's own re-acceptance mark.
-    if (order.reapprovalNeededAt !== null) add(order.id, 'ACCEPT', CUSTOMER_WAIT_WORDS.ACCEPT)
+    // ACCEPT: the order's own re-acceptance mark, while the newest ask on its latest revision is not the customer's no (B4).
+    if (accept.has(order.id)) add(order.id, 'ACCEPT', CUSTOMER_WAIT_WORDS.ACCEPT)
   }
   // LABEL: a shipment of the order (made for it or carrying its garments; this customer's) at our warehouse, waiting for its label.
   for (const order of orders) {

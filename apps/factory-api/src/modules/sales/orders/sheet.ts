@@ -8,7 +8,6 @@ import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/pe
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import { orderLifeOf, type OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { daysLate, piecesKept, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
-import type { OrderWaits } from '@nexus/factory-domain/sales/orders/waits' // next round A3
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { asksOfLines, decodeSheetCursor, encodeSheetCursor, SHEET_LIFE_KEEPS, SHEET_LIVES, sheetLineKindOf, sheetOrder, sizesWords, type OpenChange, type SheetLife, type SheetLifeKeeps } from '@nexus/factory-domain/sales/orders-sheet/rules'
 import { sheetLeatherOf, sheetMaterialWords, type LinePlace } from '@nexus/factory-domain/sales/orders-sheet/rules' // owr-s5-f1011 (rows 38, 40)
@@ -47,7 +46,7 @@ import { snippetOf } from '@nexus/factory-domain/sales/orders/written-message' /
 import type { newsCounts } from './page-contract' // s3-page (N15)
 import { officeSeenReader, rowNewsFor } from './seen' // s3-page (N15)
 import { filesChangedAfterPrintIn } from '../file-acts/after-print' // s3-after-print (N11)
-import { officeWaitsReader, orderWaitsOf, waitCountsView } from './waits' // s3-page (N14)
+import { officeWaitsReader, orderWaitsOf, waitCountsView, waitsOfKind } from './waits' // s3-page (N14); next round B2: waitsOfKind
 import { keepsUnder, problemWhere, seesProduction, sheetFilter } from './sheet-filter' // N33
 
 /**
@@ -218,7 +217,17 @@ export async function orderSheet(caller: CommandCaller, query: OrderSheetQuery) 
       ...row,
       // Next round 2026-12-18 (A3): "n I paid" = the waits' PAYMENT_NOTICE rows — ONE rule with the page's waits: only for a reader with the
       // price right (the waits' money gate, seesMoney), OPEN and RECORDED-while-its-step-is-open notices (noticeWaits), open orders only.
-      news: { ...row.news, unread: newMessages, newOrder: fresh?.newOrder ?? false, newFiles: fresh?.newFiles ?? 0, newMessages, paymentNotices: row.kind === 'ORDER' ? paymentNoticesOf(read.waits.get(row.id)) : 0 },
+      // Next round 2026-12-18 (B2): "n to answer" = the waits' CHANGE_REQUEST rows — every OPEN ask of the customer on the order, of any kind
+      // (a change, a cancel, a rush, a hold …), as the order page's "Things that wait" counts them; a Draft / Sent order has none.
+      news: {
+        ...row.news,
+        unread: newMessages,
+        newOrder: fresh?.newOrder ?? false,
+        newFiles: fresh?.newFiles ?? 0,
+        newMessages,
+        openAsks: row.kind === 'ORDER' ? waitsOfKind(read.waits.get(row.id), 'CHANGE_REQUEST') : 0,
+        paymentNotices: row.kind === 'ORDER' ? waitsOfKind(read.waits.get(row.id), 'PAYMENT_NOTICE') : 0,
+      },
       unread: fresh?.unread ?? false,
       waitCounts: waitCountsView(read.waits.get(row.id)),
       pictures: rowPairOf(read.chosen.has(row.id), row.lines, pairs),
@@ -227,9 +236,6 @@ export async function orderSheet(caller: CommandCaller, query: OrderSheetQuery) 
   })
   return { rows, tiles: read.tiles, counts: read.counts, nextCursor: read.nextCursor }
 }
-
-/** Next round 2026-12-18 (A3): the customer's "I paid" notices that wait, as the order's waits count them (both sides' rows of that kind). */
-const paymentNoticesOf = (waits: OrderWaits | undefined): number => (waits ? [...waits.forYou, ...waits.onOther].filter((row) => row.kind === 'PAYMENT_NOTICE').length : 0)
 
 /** What the asked filter keeps; under `all` with `withdrawn=true` the withdrawn rows too (owb-of-wf2 W1, the toolbar's chip). */
 export function keepsOf(query: Pick<OrderSheetQuery, 'life' | 'withdrawn'>): SheetLifeKeeps {
@@ -348,7 +354,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
         picture,
         news: {
           unread: 0,
-          openAsks: facts.openAsks,
+          openAsks: 0, // next round 2026-12-18 (B2): set from the waits after the read (orderSheet), as paymentNotices
           openDetails: 0,
           sentAsText: false,
           remakeOf: orderFacts.remakeOf.get(row.id) ?? null,
@@ -441,7 +447,6 @@ interface OrderFacts {
   readonly factsLife: OrderLife | null
   readonly printed: boolean
   readonly pieces: number
-  readonly openAsks: number
   readonly label: 'RECEIVED' | 'WAITS' | null
   readonly production: ProductionColumns | null
 }
@@ -523,7 +528,6 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
       factsLife: hand ? factsLifeOf : null,
       printed: printed.has(row.id),
       pieces,
-      openAsks: ownChanges.length,
       label: atWarehouse.length === 0 ? null : atWarehouse.every((leg) => leg.customerLabelFileId !== null) ? 'RECEIVED' : 'WAITS',
       production: production.get(row.id) ?? null,
     })

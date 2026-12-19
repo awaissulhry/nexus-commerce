@@ -107,22 +107,27 @@ const LIVE = { events: ['partner_notification.created', /* N9: the picture, from
 
 const text = (value: { toString(): string } | null): string | null => (value === null ? null : priceText(value.toString()))
 
-/** Pieces ordered, shipped and open of each line (a line closed short has nothing open). */
+/**
+ * Pieces ordered, shipped and open of each line (a line closed short has nothing open; its pieces not shipped are `closedShort`, as
+ * orderProgress counts them on the order page — next round 2026-12-18, PR-2's leftover: the list's PIECES keep only what stays).
+ */
 function piecesOfLines(lines: readonly PortalLine[], shipped: readonly { lineId: string; quantity: number }[]) {
   const out = new Map<string, number>()
   for (const row of shipped) out.set(row.lineId, (out.get(row.lineId) ?? 0) + row.quantity)
   return new Map(
     lines.map((line) => {
       const left = out.get(line.id) ?? 0
-      return [line.id, { ordered: line.quantity, shipped: left, open: line.closedShortQuantity !== null ? 0 : Math.max(0, line.quantity - left) }] as const
+      const closed = line.closedShortQuantity !== null
+      return [line.id, { ordered: line.quantity, shipped: left, open: closed ? 0 : Math.max(0, line.quantity - left), closedShort: closed ? Math.max(0, line.quantity - left) : 0 }] as const
     }),
   )
 }
 
-const sumPieces = (rows: readonly { ordered: number; shipped: number; open: number }[]) => ({
+const sumPieces = (rows: readonly { ordered: number; shipped: number; open: number; closedShort: number }[]) => ({
   ordered: rows.reduce((sum, row) => sum + row.ordered, 0),
   shipped: rows.reduce((sum, row) => sum + row.shipped, 0),
   open: rows.reduce((sum, row) => sum + row.open, 0),
+  closedShort: rows.reduce((sum, row) => sum + row.closedShort, 0),
 })
 
 /**
@@ -304,7 +309,8 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
         promiseMoved: originalPromiseDate !== null && promiseDate !== originalPromiseDate,
         movedLately: tenant.moved.has(order.id),
         requestedDate: dayOrNull(order.requestedDate),
-        pieces: sumPieces(lines.map((line) => pieces.get(line.id)!)),
+        // Next round 2026-12-18 (PR-2's leftover): the goods only — a fee line is no piece (the order page's totals: orderProgress `fees`).
+        pieces: sumPieces(lines.filter((line) => line.kind !== 'FEE').map((line) => pieces.get(line.id)!)),
         netAmount: asMoney('price', order.netAmount),
         currency: order.currency,
         nextShipment: nextShipmentOf(shipments, latest),
@@ -338,7 +344,7 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
       promiseMoved: false,
       movedLately: false,
       requestedDate: dayOrNull(request.requestedDate),
-      pieces: { ordered: request.pieces, shipped: 0, open: request.pieces },
+      pieces: { ordered: request.pieces, shipped: 0, open: request.pieces, closedShort: 0 },
       netAmount: asMoney('price', null as number | null),
       currency: request.currency,
       nextShipment: null,
@@ -368,7 +374,7 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
       promiseMoved: false,
       movedLately: false,
       requestedDate: dayOrNull(draft.requestedDate),
-      pieces: { ordered: draft.pieces, shipped: 0, open: draft.pieces },
+      pieces: { ordered: draft.pieces, shipped: 0, open: draft.pieces, closedShort: 0 },
       netAmount: asMoney('price', null as number | null),
       currency: draft.currency,
       nextShipment: null,
@@ -421,6 +427,7 @@ export function progressOfLines(lines: readonly PortalLine[], shipped: readonly 
     invoiced: [],
     closedShort: new Set(lines.filter((line) => line.closedShortQuantity !== null).map((line) => line.id)),
     takenOut: new Set(lines.filter((line) => line.takenOut).map((line) => line.id)), // s2-lines-tabs (R6): in no total
+    fees: new Set(lines.filter((line) => line.kind === 'FEE').map((line) => line.id)), // next round 2026-12-18: a fee is no piece (the office's store.ts reads it so)
   })
 }
 

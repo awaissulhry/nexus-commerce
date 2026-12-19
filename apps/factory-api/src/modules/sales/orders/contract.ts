@@ -661,7 +661,7 @@ export const listOrdersContract = defineContract({
            * production gate); null otherwise. A day, never an amount.
            */
           deposit: output({ state: z.enum(['NOT_NEEDED', 'MISSING', 'OPEN', 'PAID', 'WAIVED']), dueDate: z.string().nullable(), extraOpenDue: z.string().nullable() }),
-          /** B-CW-011: a change waits for the customer's new yes (reapprovalNeededAt set, the order not closed or cancelled): the `reaccept` term's rows. */
+          /** B-CW-011: a change waits for the customer's new yes (reapprovalNeededAt set, the order not closed or cancelled, not after the customer's no to its latest revision: waits.ts waitingForTheYes): the `reaccept` term's rows. */
           reaccept: z.boolean(),
           /** N16 (owner round 2026-12-17): the step shown, set by hand while it stands; null: the facts (`status`). */
           stepByHand: output({ step: z.enum(HAND_STEPS) }).nullable(),
@@ -826,7 +826,7 @@ export const boardContract = defineContract({
       // B-W2b-323: + waitingForCustomer (design sec:orders.tiles "Waiting for the customer to accept a change").
       // B-SA-012: + waitingForApproval (status PENDING_APPROVAL: the board's first lane).
       tiles: z.array(output({ key: z.enum(['late', 'waitingForApproval', 'waitingForDeposit', 'inProduction', 'readyToShip', 'waitingForCustomer']), count: z.number().int(), filter: z.record(z.string(), z.string()) })),
-      /** owr-s2-32 step 3b (additive): the customer's "I paid" notices still OPEN on the orders under the view — a count, never an amount. */
+      /** owr-s2-32 step 3b (additive): the customer's "I paid" notices that wait on the orders under the view — a count, never an amount. Next round 2026-12-18: the order page's PAYMENT_NOTICE rows (OPEN, or RECORDED while its step is asked), 0 without the price right. */
       saysPaid: z.number().int(),
       asOf: instant(),
     }),
