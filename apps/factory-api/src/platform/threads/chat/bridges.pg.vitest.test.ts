@@ -660,7 +660,8 @@ describe('Sales shows a waiting paper to the brand or to the floor (POST /chat/b
 
 describe('next round PR-11 (D2 = A): who may Show may Hide — POST /chat/bridges/:groupId/files/:fileId/hide', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   const fileRow = async (id: string) => (await admin<{ version: number; visibility: string[]; partyId: string | null; floorSiteId: string | null; status: string }>(`SELECT version, visibility::text[] AS visibility, "partyId", "floorSiteId", status::text AS status FROM "StoredFile" WHERE id = $1`, [id]))[0]!
-  const auditRows = (id: string) => admin<{ actorId: string; action: string }>(`SELECT "actorId", action FROM "AuditLog" WHERE "recordId" = $1 AND action = 'files.setVisibility' ORDER BY "createdAt", id`, [id])
+  // end-check fix: the audit log's time column is `at` (factory-db audit.prisma), it has no "createdAt".
+  const auditRows = (id: string) => admin<{ actorId: string; action: string }>(`SELECT "actorId", action FROM "AuditLog" WHERE "recordId" = $1 AND action = 'files.setVisibility' ORDER BY at, id`, [id])
   const show = async (id: string, to: 'brand' | 'floor', caller = sales()) => showBridgeFile(caller, BRIDGE.a, id, { to, version: (await fileRow(id)).version }, `s5b-${newId()}`)
   const hide = async (id: string, from: 'brand' | 'floor', caller = sales(), groupId = BRIDGE.a) => hideBridgeFile(caller, groupId, id, { from, version: (await fileRow(id)).version }, `s5b-${newId()}`)
   const portalThread = async (): Promise<Json> => {

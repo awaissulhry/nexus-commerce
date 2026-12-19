@@ -606,7 +606,9 @@ describe('the thread and PDF wall: a certificate no brand holds', () => {
   })
 
   it("its PDF (which prints the model the certificate page hides), its notes and its timeline open for every-customer readers only", async () => {
-    const own = await registered({ number: 'TEST-WALL-0001', modelReference: 'MADE-UP-WALL-JKT' })
+    // end-check fix: numbers of its own — 'TEST-WALL-0001' is the tenant wall's (below: tenant B registers the same number); one
+    // notified body holds a number once per tenant, so a second one in tenant A was refused 409 there.
+    const own = await registered({ number: 'TEST-PDFWALL-0001', modelReference: 'MADE-UP-WALL-JKT' })
     const [pdf] = await admin<{ id: string }>(`SELECT id FROM "StoredFile" WHERE "recordType" = 'Certificate' AND "recordId" = $1 AND kind = 'CERTIFICATE'`, [own.id])
     expect(pdf).toBeDefined()
     expect((await call('writer', 'POST', `/threads/Certificate/${own.id}/notes`, { body: 'MADE-UP-WALL-NOTE on the renewal of the model.' })).statusCode).toBe(201)
@@ -632,7 +634,7 @@ describe('the thread and PDF wall: a certificate no brand holds', () => {
   })
 
   it("a brand's own certificate: its brand reads its thread and PDF, another brand neither", async () => {
-    const held = await draft({ number: 'TEST-WALL-0002', modelReference: 'MADE-UP-WALL-BRAND', companyId: null, holderPartyId: brandA })
+    const held = await draft({ number: 'TEST-PDFWALL-0002', modelReference: 'MADE-UP-WALL-BRAND', companyId: null, holderPartyId: brandA })
     await attach(held.id, { companyId: null })
     const [pdf] = await admin<{ id: string }>(`SELECT id FROM "StoredFile" WHERE "recordType" = 'Certificate' AND "recordId" = $1 AND kind = 'CERTIFICATE'`, [held.id])
     expect((await call('writer', 'POST', `/threads/Certificate/${held.id}/notes`, { body: 'The brand holds this one (made-up).' })).statusCode).toBe(201)
