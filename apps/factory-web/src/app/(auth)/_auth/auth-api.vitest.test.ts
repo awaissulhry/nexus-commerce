@@ -269,7 +269,8 @@ describe('gh-b-9 B31 — accepted, but the read after it failed: "You joined", n
     expect(auth).toContain("return show({ kind: 'invite-joined' })")
     const view = readFileSync(new URL('./view/OfficeAuthView.tsx', import.meta.url), 'utf8')
     const joined = view.slice(view.indexOf("case 'invite-joined':"), view.indexOf("case 'link-invalid':"))
-    expect(joined).toContain('<ButtonLink href="/" variant="primary" label={t(\'inviteJoined.action\')} />')
+    // ds-controls 2026-12-19: the joined end is the DS EndState; its one action still opens the bare address.
+    expect(joined).toContain("actions={[{ label: t('inviteJoined.action'), href: '/', variant: 'primary' }]}")
   })
 })
 

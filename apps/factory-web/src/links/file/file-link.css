@@ -90,7 +90,11 @@
 
 .fw-fl-file:focus-visible,
 .fw-fl-file.is-focus {
-  box-shadow: 0 0 0 2px var(--nds-focus-ring, var(--nds-primary));
+  /* The DS focus look (`.nds-btn:focus-visible`). A ring of `--nds-focus-ring` (itself a box-shadow) inside a box-shadow was
+     invalid, so a row's keyboard focus showed nothing. */
+  outline: 2px solid var(--nds-text);
+  outline-offset: 1px;
+  box-shadow: var(--nds-focus-ring);
 }
 
 .fw-fl-file-status {
