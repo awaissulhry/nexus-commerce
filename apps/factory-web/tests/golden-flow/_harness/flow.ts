@@ -246,8 +246,15 @@ export class Flow {
     const code = page.getByLabel(t('code.app'), { exact: true })
     await code.waitFor({ state: 'visible' })
     await code.fill(await this.code(person))
-    await page.getByRole('button', { name: t('code.submit'), exact: true }).click()
-    await page.waitForURL(/\/w\/[^/]+/, { timeout: 60_000 })
+    // ds-controls PR-B (#3315): the code is the DS CodeInput — the sixth digit sends it, and the button is HELD (aria-disabled,
+    // "Working…") while the page checks it, then the page leaves. Press the button only when the page still waits after that.
+    const signedIn = page.waitForURL(/\/w\/[^/]+/, { timeout: 60_000 })
+    const left = await Promise.race([signedIn.then(() => true, () => false), page.waitForTimeout(3_000).then(() => false)])
+    if (!left) {
+      const submit = page.getByRole('button', { name: t('code.submit'), exact: true })
+      if ((await submit.isVisible().catch(() => false)) && (await submit.getAttribute('aria-disabled').catch(() => 'true')) !== 'true') await submit.click()
+    }
+    await signedIn
   }
 
   /**
@@ -262,8 +269,7 @@ export class Flow {
       return false
     }
     await field.fill(await this.code(person))
-    await field.press('Enter')
-    await field.waitFor({ state: 'hidden', timeout: 30_000 })
+    await this.sendIfStillOpen(field)
     return true
   }
 
@@ -286,12 +292,23 @@ export class Flow {
       if (next === 'closed') return
       if (next === 'timeout') break
       await field.fill(await this.code(person))
-      await field.press('Enter')
-      await field.waitFor({ state: 'hidden', timeout: 30_000 })
+      await this.sendIfStillOpen(field)
     }
     if (!(await closes.isVisible())) return
     const says = (await closes.innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 600)
     throw new Error(`the dialog did not close within ${timeoutMs} ms; it says: ${says}`)
+  }
+
+  /**
+   * ds-controls PR-A (#3317): the step-up's code is the DS CodeInput — the sixth digit sends it and the window closes. Enter is
+   * pressed only when the window still waits a moment later (a slow runner), never on a field that is already gone.
+   */
+  private async sendIfStillOpen(field: Locator): Promise<void> {
+    const closed = await field.waitFor({ state: 'hidden', timeout: 3_000 }).then(() => true, () => false)
+    if (!closed) {
+      await field.press('Enter').catch(() => undefined)
+      await field.waitFor({ state: 'hidden', timeout: 30_000 })
+    }
   }
 
   // ---- links and tablets ---------------------------------------------------------------------------------------------------
