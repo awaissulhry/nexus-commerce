@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { createElement, Fragment } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { codeRuns, keepCodes, KEPT_MAX } from './keep-codes'
+import { codeRuns, keepCodeRefs, keepCodes, KEPT_MAX } from './keep-codes'
 
 /**
  * PR-5 E3 (next round 2026-12-18, R4 item 3) — "Avviso di spedizione ASN-2026-0014" broke as "ASN-2026-" / "0014" on a 360–390 px phone.
@@ -68,5 +68,31 @@ describe('keepCodes — what is drawn', () => {
     const css = readFileSync(new URL('./keep-codes.css', import.meta.url), 'utf8')
     expect(css).toMatch(/\.fw-code \{\s*white-space: nowrap;\s*\}/)
     expect(css).not.toMatch(/display:\s*inline-block/)
+  })
+})
+
+// L1 (the look of the next round 2026-12-18, row 3): in the portal ship notice's band at 720 px the DS RefPair broke "SEED-SHIP-4410" and
+// "SEED-PO-0001" at their hyphens. The pair takes plain strings, so the same rule names which value is a code, and the stylesheet keeps
+// that value whole.
+describe('keepCodeRefs — the DS RefPair’s values that are codes', () => {
+  it('a class per side whose value is a code; none for words, a value without a letter or one too long', () => {
+    expect(keepCodeRefs({ theirs: 'SEED-SHIP-4410', ours: 'SEED-PO-0001' })).toBe('fw-code-theirs fw-code-ours')
+    expect(keepCodeRefs({ theirs: null, ours: 'SEED-PO-0001' })).toBe('fw-code-ours')
+    expect(keepCodeRefs({ ours: ' FT-2026-0311 ' })).toBe('fw-code-ours')
+    expect(keepCodeRefs({ theirs: 'DDT 12 del 10-12', ours: '#12' })).toBeUndefined()
+    expect(keepCodeRefs({ theirs: '4500-1234', ours: `ABC-${'1'.repeat(KEPT_MAX)}` })).toBeUndefined()
+    expect(keepCodeRefs({})).toBeUndefined()
+  })
+
+  it('the stylesheet keeps the value of a kept side on one line (the DS lets it break anywhere); only that side', () => {
+    const css = readFileSync(new URL('./keep-codes.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.fw-code-theirs > \.nds-ref\[data-side='theirs'\] > \.nds-ref-value,\s*\.fw-code-ours > \.nds-ref\[data-side='ours'\] > \.nds-ref-value \{\s*overflow-wrap: normal;\s*white-space: nowrap;\s*\}/)
+    // the DS markup the rule reads: the pair's own class on its root, each side's value a child of its side
+    const ds = readFileSync(new URL('../../../../../packages/ui/src/components/RefPair/RefPair.tsx', import.meta.url), 'utf8')
+    expect(ds).toContain("className={['nds-refpair', className].filter(Boolean).join(' ')}")
+    expect(ds).toContain('<span key={side.side} className="nds-ref" data-side={side.side}>')
+    expect(ds).toContain('<span className="nds-ref-value">')
+    const dsCss = readFileSync(new URL('../../../../../packages/ui/src/components/RefPair/refPair.css', import.meta.url), 'utf8')
+    expect(dsCss).toMatch(/\.nds-ref-value \{[^}]*overflow-wrap: anywhere;/)
   })
 })

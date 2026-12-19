@@ -514,6 +514,41 @@ span.fw-pband-pic {
   }
 }
 
+/* L1 (the look of the next round 2026-12-18, row 3; the supplier's ship notice SEED-ASN-0001 at 720 px, Italian): from 720 px the DS keeps
+   the band's identity (the references and the chip) whole at up to half the title's room, so "Avviso di spedizione SEED-ASN-0001" beside
+   two references shrank to "A" (no "…"), and the codes broke at their hyphens. Up to 1279 px (from 1280 the title never shrinks: pp-fx6
+   above), every band but an order's (is-two-rows, above): the title is never narrower than 10 em — cut, it shows "…" and keeps its hover
+   text (keepCodes) — and when it and the identity do not both fit beside the back link, the identity goes to a line of its own under
+   them, as wide as the title's room; the references stand whole there (their codes: lib/words keep-codes.css). The band grows downward
+   (N17): its first line is a button high (a zero-wide spacer, as the office's design band, lib/band/band-row.css), and the buttons stay
+   on it, so the title and the buttons keep one centre line. */
+@media (min-width: 720px) and (max-width: 1279px) {
+  .fw-pband:not(.is-two-rows) .nds-detailhdr.dense .nds-detailhdr-row {
+    align-items: flex-start;
+  }
+
+  .fw-pband:not(.is-two-rows) .nds-detailhdr.dense .nds-detailhdr-title {
+    flex-wrap: wrap;
+    row-gap: var(--nds-space-4);
+  }
+
+  .fw-pband:not(.is-two-rows) .nds-detailhdr.dense .nds-detailhdr-title::before {
+    content: '';
+    flex: 0 0 0;
+    block-size: var(--fw-band-btn);
+    margin-inline-end: calc(-1 * var(--fw-band-gap));
+  }
+
+  .fw-pband:not(.is-two-rows) .nds-detailhdr.dense .nds-detailhdr-title h1 {
+    flex: 1 1 10em;
+    max-width: max-content;
+  }
+
+  .fw-pband:not(.is-two-rows) .nds-detailhdr.dense .nds-detailhdr-meta {
+    max-width: 100%;
+  }
+}
+
 .fw-plive {
   font-size: var(--nds-font-size-xs);
   color: var(--nds-warning-text);
@@ -1236,6 +1271,21 @@ span.fw-pband-pic {
 
   .fw-pfoot-free {
     flex: 0 0 auto;
+  }
+
+  /* L1 (the look of the next round 2026-12-18, found on the way): the two links stood on one unbreakable line after the company block and
+     ran past a 360–390 px screen in Italian ("Condizioni del po…"). On a phone they take a line of their own under the block, from its
+     start, and wrap between them; a link moves whole to the next line (it wraps between its own words only if it alone were wider). */
+  .fw-pfoot-links {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--nds-space-16);
+    margin-left: 0;
+    white-space: normal;
+  }
+
+  .fw-pfoot-links a + a {
+    margin-left: 0;
   }
 
   /* pp-fx6 (re-walk N-02): the fold's phone fix went with the fold (N17, 2026-12-17: the band no longer folds). */

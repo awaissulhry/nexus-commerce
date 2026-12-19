@@ -51,6 +51,15 @@ export const numberedDeptOf = (dept: Department, label: (no: number, name: strin
  */
 export const readsTodayQueue = (readsOrders: boolean): boolean => !readsOrders
 
+/**
+ * L1 (the look of the next round 2026-12-18, row 0): the Baskets board's own right — its page's (Production › Baskets board,
+ * `production-baskets` in areas/production/nav.ts) and its read's (the API's `boardRight`: workorders.view in the office). "The factory
+ * now" asks the board only for a person who holds it; anyone else (Finance) counts the pieces from the sheet at once — no forbidden
+ * request first (it was a 403 in the console on every Today, then the same pieces).
+ */
+export const BOARD_RIGHT = 'workorders.view'
+export const readsBoard = (permissions: readonly string[]): boolean => permissions.includes(BOARD_RIGHT)
+
 /** The page of a row: an order's own page; a draft or a sent order today's office page (L3). */
 export const rowHrefOf = (prefix: string, row: Pick<SheetRowRead, 'kind' | 'id'>): string => (row.kind === 'REQUEST' ? `${prefix}/sales/orders/new?draft=${encodeURIComponent(row.id)}` : `${prefix}/sales/orders/${encodeURIComponent(row.id)}`)
 

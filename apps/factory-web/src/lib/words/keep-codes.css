@@ -4,3 +4,11 @@
 .fw-code {
   white-space: nowrap;
 }
+
+/* L1 (row 3): the DS RefPair's value that is a code (keepCodeRefs) — the same rule on the value's own box (the DS lets it break anywhere):
+   "SEED-SHIP-4410" stays whole; the pair wraps between its two references. */
+.fw-code-theirs > .nds-ref[data-side='theirs'] > .nds-ref-value,
+.fw-code-ours > .nds-ref[data-side='ours'] > .nds-ref-value {
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
