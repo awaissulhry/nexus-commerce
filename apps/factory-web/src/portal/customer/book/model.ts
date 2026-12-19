@@ -1,4 +1,8 @@
-import type { Address, BookCustomer, BookKind, Contact, Money, OrderRef } from './api'
+import type { Permission } from '@nexus/factory-domain/core/permissions'
+import { PORTAL_CUSTOMERS_FILTERS, PORTAL_PAYMENTS_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal'
+import { readTerm, type ListFilterSpec } from '@nexus/factory-domain/views/filters/spec'
+import { addressBar, termOfAddress, unusable } from '../../../list-frame/filters/model'
+import type { Address, BookCounts, BookCustomer, BookKind, Contact, Money, OrderRef } from './api'
 
 /**
  * owr-s3-2 — the book's rules without a screen (design `prototype/js/crm.js`): kinds and their tones, the main contact and the delivery
@@ -64,32 +68,84 @@ export function paidPercent(money: Money | undefined): number {
 export type KindFilter = 'ALL' | BookKind
 export type PayFilter = 'ALL' | Exclude<PayState, 'NONE'>
 
+/**
+ * N33 F2 (next round PR-9) — ONE filter per page: the chips ARE the bar's `kind` (Your customers) and `pay` (Payments) — one value picked
+ * in the bar presses its chip, a chip pressed puts its value in the bar. Both live in the address (`?kind=RIDER&f=…`, `?pay=PART&f=…`: a
+ * link, Back and a reload keep them) and the server keeps the rows (`GET /portal/brand-book?f=` / `?f2=`, after every wall); the search
+ * box stays the grid's own. The chips, Payments' tiles and its Totals row count what the server says (`counts`): the bar without the
+ * chip's own field.
+ */
+export interface CustomersAddress {
+  readonly kind: KindFilter
+  /** The filter bar's term (PORTAL_CUSTOMERS_FILTERS), the chip's kind apart. */
+  readonly f: string
+}
+export interface PaymentsAddress {
+  readonly pay: PayFilter
+  /** The filter bar's term (PORTAL_PAYMENTS_FILTERS), the chip's state apart. */
+  readonly f: string
+}
+
+const KIND_FILTERS: readonly KindFilter[] = ['ALL', 'RIDER', 'TEAM', 'SHOP', 'COMPANY']
+const PAY_FILTERS: readonly PayFilter[] = ['ALL', 'NOT_PAID', 'PART', 'FULL']
+const oneOf = <T extends string>(list: readonly T[], value: string | null | undefined): T => (list.find((item) => item === value) ?? list[0]!)
+
+type Params = { get(name: string): string | null } | null | undefined
+export const customersAddressOf = (params: Params): CustomersAddress => ({ kind: oneOf(KIND_FILTERS, params?.get('kind')), f: termOfAddress(params) })
+export const paymentsAddressOf = (params: Params): PaymentsAddress => ({ pay: oneOf(PAY_FILTERS, params?.get('pay')), f: termOfAddress(params) })
+
+function queryOf(key: string, chip: string, f: string): string {
+  const query = new URLSearchParams()
+  if (chip !== 'ALL') query.set(key, chip)
+  if (f) query.set('f', f)
+  const text = query.toString()
+  return text ? `?${text}` : ''
+}
+export const customersQueryOf = (address: CustomersAddress): string => queryOf('kind', address.kind, address.f)
+export const paymentsQueryOf = (address: PaymentsAddress): string => queryOf('pay', address.pay, address.f)
+
+/** A kind chip IS one kind in the bar. */
+export const CUSTOMERS_BAR = addressBar<typeof PORTAL_CUSTOMERS_FILTERS, CustomersAddress>(PORTAL_CUSTOMERS_FILTERS, {
+  views: { key: 'kind', field: 'kind', states: { RIDER: 'RIDER', TEAM: 'TEAM', SHOP: 'SHOP', COMPANY: 'COMPANY' }, all: 'ALL', base: 'ALL' },
+})
+
+/** The page's paid chips in the book's ONE paid state (factory-domain brand-book/rules BOOK_PAYMENT_CHIPS). */
+export const PAY_CHIP_STATES: Readonly<Record<Exclude<PayFilter, 'ALL'>, string>> = Object.freeze({ NOT_PAID: 'NOT_PAID', PART: 'PART_PAID', FULL: 'PAID' })
+
+/** A paid chip IS one paid state in the bar. */
+export const PAYMENTS_BAR = addressBar<typeof PORTAL_PAYMENTS_FILTERS, PaymentsAddress>(PORTAL_PAYMENTS_FILTERS, {
+  views: { key: 'pay', field: 'pay', states: PAY_CHIP_STATES, all: 'ALL', base: 'ALL' },
+})
+
+/** A paid state of the bar in the page's words (`state.NOT_PAID` · `state.PART` · `state.FULL`). */
+export const payStateWordKey = (state: string): string => `state.${(Object.keys(PAY_CHIP_STATES) as (keyof typeof PAY_CHIP_STATES)[]).find((chip) => PAY_CHIP_STATES[chip] === state) ?? state}`
+
+/**
+ * The term a read sends: a link's term this person cannot use (a field of the price grain without it, a field the list does not know)
+ * is not sent — the page says so in place of the rows (`useNoRows`: "not available" + Clear), never a failed page. `can` null: no bar host.
+ */
+export const sentTerm = (spec: ListFilterSpec, term: string, can: ((permission: Permission) => boolean) | null | undefined): string => (can && unusable(readTerm(spec, term, can)) > 0 ? '' : term)
+
+/** The kind chips' counts (the server's, under the bar without the kind): All = their sum. */
+export function kindChipCounts(kinds: BookCounts['kinds']): Readonly<Record<KindFilter, number>> {
+  return { ALL: kinds.RIDER + kinds.TEAM + kinds.SHOP + kinds.COMPANY, ...kinds }
+}
+
+/** The paid chips' counts (the server's, under the bar without the paid state); none without the price grain. All = every customer. */
+export function payChipCounts(pay: BookCounts['pay']): Readonly<Record<PayFilter, number>> {
+  return { ALL: pay?.customers ?? 0, NOT_PAID: pay?.NOT_PAID ?? 0, PART: pay?.PART_PAID ?? 0, FULL: pay?.PAID ?? 0 }
+}
+
 /** The words the search looks in (design custPage): name, kind word, every contact's name + e-mail + phone, every address's city + country. */
 export function searchTextOf(customer: BookCustomer, kindWord: string): string {
   return [customer.name, kindWord, ...customer.contacts.map((c) => `${c.name ?? ''} ${c.email ?? ''} ${c.phone ?? ''}`), ...customer.addresses.map((a) => `${a.city ?? ''} ${a.country ?? ''}`)].join(' ').toLowerCase()
 }
 
-export function customersShown(list: readonly BookCustomer[], filter: KindFilter, query: string, kindWord: (kind: BookKind) => string): BookCustomer[] {
+/** The search box (the grid's own, beside the bar the server keeps): name, kind word, contacts, cities. */
+export function customersShown(list: readonly BookCustomer[], query: string, kindWord: (kind: BookKind) => string): BookCustomer[] {
   const q = query.trim().toLowerCase()
-  return list.filter((customer) => (filter === 'ALL' || customer.kind === filter) && (!q || searchTextOf(customer, kindWord(customer.kind)).includes(q)))
+  return list.filter((customer) => !q || searchTextOf(customer, kindWord(customer.kind)).includes(q))
 }
-
-export function kindCounts(list: readonly BookCustomer[]): Readonly<Record<KindFilter, number>> {
-  const counts: Record<KindFilter, number> = { ALL: list.length, RIDER: 0, TEAM: 0, SHOP: 0, COMPANY: 0 }
-  for (const customer of list) counts[customer.kind] += 1
-  return counts
-}
-
-export function payCounts(list: readonly BookCustomer[]): Readonly<Record<PayFilter, number>> {
-  const counts: Record<PayFilter, number> = { ALL: list.length, NOT_PAID: 0, PART: 0, FULL: 0 }
-  for (const customer of list) {
-    const state = payStateOf(customer.money)
-    if (state !== 'NONE') counts[state] += 1
-  }
-  return counts
-}
-
-export const paymentsShown = (list: readonly BookCustomer[], filter: PayFilter): BookCustomer[] => list.filter((customer) => filter === 'ALL' || payStateOf(customer.money) === filter)
 
 export interface PayTotals {
   readonly sold: number
@@ -100,23 +156,9 @@ export interface PayTotals {
   readonly owing: number
 }
 
-export function payTotals(list: readonly BookCustomer[]): PayTotals {
-  let sold = 0
-  let received = 0
-  let owed = 0
-  let over = 0
-  let owing = 0
-  for (const { money } of list) {
-    if (!money) continue
-    sold += money.sold
-    received += money.received
-    over += money.over
-    if (money.open > 0) {
-      owed += money.open
-      owing += 1
-    }
-  }
-  return { sold, received, owed, over, owing }
+/** The four tiles and the Totals row: the server's sums (factory-api brand-book/bar payCountsOf), under the bar without the paid state. */
+export function payTotalsOf(pay: BookCounts['pay']): PayTotals {
+  return { sold: pay?.sold ?? 0, received: pay?.received ?? 0, owed: pay?.owed ?? 0, over: pay?.over ?? 0, owing: pay?.owing ?? 0 }
 }
 
 export const ordersLinked = (list: readonly BookCustomer[]): number => list.reduce((sum, customer) => sum + customer.orders.length, 0)

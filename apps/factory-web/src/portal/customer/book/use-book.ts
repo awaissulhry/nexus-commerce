@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { isApiError } from '../../../lib/api/errors'
 import type { ApiClient } from '../../../lib/api/client'
 import { useT } from '../../../lib/i18n/provider'
-import { fetchAgreement, fetchBook, refusalOf, refusalWordsOf, type Agreement, type Book, type BookCustomer } from './api'
+import { fetchAgreement, fetchBook, refusalOf, refusalWordsOf, type Agreement, type Book, type BookCustomer, type BookTerms } from './api'
 import { BOOK_NS } from './model'
 
 /**
@@ -19,10 +19,15 @@ export type BookState =
   | { readonly kind: 'agreement'; readonly agreement: Agreement }
   | { readonly kind: 'ready'; readonly book: Book }
 
-export function useBook(api: ApiClient, archive: boolean) {
+/**
+ * N33 F2 (next round PR-9): `terms` — the page's bar (`f` Your customers, `f2` Payments, as the address holds it): the server keeps the
+ * rows and counts the chips; a new term reads the book again (the rows on screen stay while it reads).
+ */
+export function useBook(api: ApiClient, archive: boolean, terms: BookTerms = {}) {
   const [state, setState] = useState<BookState>({ kind: 'loading' })
   const [tick, setTick] = useState(0)
   const reload = useCallback(() => setTick((value) => value + 1), [])
+  const { f, f2 } = terms
 
   useEffect(() => {
     const abort = new AbortController()
@@ -34,7 +39,7 @@ export function useBook(api: ApiClient, archive: boolean) {
           setState({ kind: 'agreement', agreement })
           return
         }
-        const book = await fetchBook(api, archive, abort.signal)
+        const book = await fetchBook(api, archive, abort.signal, { f, f2 })
         setState({ kind: 'ready', book })
       } catch (error) {
         if (abort.signal.aborted) return
@@ -50,7 +55,7 @@ export function useBook(api: ApiClient, archive: boolean) {
       }
     })()
     return () => abort.abort()
-  }, [api, archive, tick])
+  }, [api, archive, f, f2, tick])
 
   /** A write's answer: the customer's row is replaced (or added at the end); a customer that left the shown list (archived) goes. */
   const put = useCallback(
@@ -64,7 +69,9 @@ export function useBook(api: ApiClient, archive: boolean) {
         // an order now linked leaves the free list
         const linked = new Set(customer.orders.map((link) => `${link.order.recordType}:${link.order.recordId}`))
         const free = current.book.free.filter((order) => !linked.has(`${order.recordType}:${order.recordId}`))
-        return { kind: 'ready', book: { ...current.book, customers, free } }
+        // N33 F2: a new customer of the list counts on its kind's chip at once (a change of kind or money reads the book again)
+        const counts = inList && at < 0 ? { ...current.book.counts, kinds: { ...current.book.counts.kinds, [customer.kind]: current.book.counts.kinds[customer.kind] + 1 } } : current.book.counts
+        return { kind: 'ready', book: { ...current.book, customers, free, counts } }
       }),
     [archive],
   )

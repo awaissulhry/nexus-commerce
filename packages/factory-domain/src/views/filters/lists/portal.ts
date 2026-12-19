@@ -1,3 +1,4 @@
+import { BOOK_PAYMENT_CHIPS, BRAND_CUSTOMER_KINDS } from '../../../brand-book/rules'
 import { PRICED_LIVES } from '../../../pricing/lives'
 import { BRAND_HEALTHS } from '../../../production-brand/health'
 import { BRAND_STAGES } from '../../../production-brand/stages'
@@ -170,5 +171,37 @@ export const PORTAL_AGREED_FILTERS = listFilters({
     { key: 'product', kind: 'choice', needs: ['money.price'] },
     { key: 'material', kind: 'choice', none: true, needs: ['money.price'] },
     { key: 'asked', kind: 'choice', values: ['yes', 'no'], needs: ['money.price'] },
+  ],
+})
+
+/**
+ * Customers › Your customers, the brand's OWN book (N33 F2): its customers, never the factory's (so `endCustomer`, never `customer`, on
+ * Payments). `kind` IS the chips (one kind picked is its chip); `owes` a customer with money still to come (the price grain only, N33 F5);
+ * `openOrder` a customer with an order not delivered yet; `city` a city of its addresses, picked by one of its addresses' ids (no address
+ * text in a link), so a person who does not see the contact details (N22) reads no city and the term finds nothing. The archive stays the
+ * page's own switch. Kept on the server over the views, after every wall (factory-api modules/brand-book/bar).
+ */
+export const PORTAL_CUSTOMERS_FILTERS = listFilters({
+  list: 'portal.customers',
+  fields: [
+    { key: 'kind', kind: 'choice', values: BRAND_CUSTOMER_KINDS },
+    { key: 'owes', kind: 'choice', values: ['yes'], needs: ['money.price'] },
+    { key: 'openOrder', kind: 'choice', values: ['yes'] },
+    { key: 'city', kind: 'choice' },
+  ],
+})
+
+/**
+ * Customers › Payments, the brand's own money (N33 F2): `pay` IS the chips (Not paid · Part paid · Paid in full: the book's ONE state,
+ * brand-book/rules moneyOf), `endCustomer` one of the brand's customers, `order` one of its orders linked to them, `paidOn` the day a
+ * payment came in. Every field asks the price grain (N33 F5): the page is the price grain's.
+ */
+export const PORTAL_PAYMENTS_FILTERS = listFilters({
+  list: 'portal.customers.2',
+  fields: [
+    { key: 'pay', kind: 'choice', values: BOOK_PAYMENT_CHIPS, needs: ['money.price'] },
+    { key: 'endCustomer', kind: 'choice', needs: ['money.price'] },
+    { key: 'order', kind: 'choice', needs: ['money.price'] },
+    { key: 'paidOn', kind: 'day', words: PAST, needs: ['money.price'] },
   ],
 })

@@ -1,14 +1,19 @@
 'use client'
 
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Download, Mail, Trash2, Wallet } from 'lucide-react'
+import { PORTAL_CUSTOMERS_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal'
 import { Button, Select } from '@nexus/ui/primitives'
 import { useToast } from '@nexus/ui/components'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { pictureReader } from '../../../lib/record-picture/api'
+import { useListFilterHost } from '../../../list-frame/filters/host'
+import { ListFilterBar, useNoRows } from '../../../list-frame/filters/ListFilterBar'
+import { listFilter } from '../../../list-frame/filters/model'
 import { usePortalBand, usePortalFrame } from '../../shell/frame'
-import { acceptAgreement, addContact, bringBack, deleteCustomers, exportBook, newCustomer, patchContact, patchCustomer, setKind, BOOK_KINDS, type BookCustomer, type BookKind } from './api'
-import { BOOK_NS, XLSX_TYPE, customersShown, kindCounts, mailMany, mailsOf, mainContact, ordersLinked, type KindFilter } from './model'
+import { acceptAgreement, addContact, bringBack, deleteCustomers, exportBook, newCustomer, patchContact, patchCustomer, setKind, BOOK_KINDS, NO_COUNTS, type BookCustomer, type BookKind } from './api'
+import { BOOK_NS, CUSTOMERS_BAR, XLSX_TYPE, customersAddressOf, customersQueryOf, customersShown, kindChipCounts, mailMany, mailsOf, mainContact, ordersLinked, sentTerm, type CustomersAddress, type KindFilter } from './model'
 import { useBook, useBookWrite, useRefusalWords } from './use-book'
 import { BookFailed, BookReading } from './view/states'
 import { AcceptView } from './view/AcceptView'
@@ -22,6 +27,8 @@ import { OwnNote, SaveWords, saveFile } from './view/parts'
  * with prices), the lock note, the grid (or one block per customer on a phone), the bulk bar (E-mail the selected · Set the kind… ·
  * Export · Delete…) and the Delete window. The art. 28 gate first. Every typed cell is ONE write; its answer (the whole customer)
  * replaces the row. Nothing here is sent anywhere: the talk links open the brand's own apps.
+ * N33 F2 (next round PR-9): ONE filter — the bar above the grid, its `kind` IS the kind chips; it and the chip live in the address
+ * (`?kind=&f=`) and the server keeps the rows (`?f=`) and counts the chips; Export sends the same term (the file = the screen's rows).
  */
 export function CustomersPage({ money }: { money: boolean }) {
   const t = useT(BOOK_NS)
@@ -31,11 +38,22 @@ export function CustomersPage({ money }: { money: boolean }) {
   const { toast } = useToast()
   const words = useRefusalWords()
   const [archive, setArchive] = useState(false)
-  const book = useBook(api, archive)
+  // N33 F2: the kind chip and the bar live in the address: a link, Back and a reload keep them.
+  const router = useRouter()
+  const pathname = usePathname()
+  const params = useSearchParams()
+  const address = useMemo(() => customersAddressOf(params), [params])
+  const addressRef = useRef(address)
+  addressRef.current = address
+  const go = useCallback((next: Partial<CustomersAddress>) => router.replace(`${pathname}${customersQueryOf({ ...addressRef.current, ...next })}`, { scroll: false }), [pathname, router])
+  const host = useListFilterHost()
+  const term = CUSTOMERS_BAR.term(address)
+  // A link's term this person cannot use is not sent: the page says so in place of the rows.
+  const sent = sentTerm(PORTAL_CUSTOMERS_FILTERS, term, host ? (permission) => host.can(permission) : null)
+  const book = useBook(api, archive, { f: sent })
   const mayManage = frame.me.permissions.includes('portal.brandCustomers.manage') && !frame.me.preview && (book.state.kind !== 'ready' || book.state.book.may.manage)
   const { put, reload } = book
   const { save, run, refuse } = useBookWrite(reload)
-  const [filter, setFilter] = useState<KindFilter>('ALL')
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<readonly string[]>([])
   const [bin, setBin] = useState<readonly string[] | null>(null)
@@ -50,8 +68,18 @@ export function CustomersPage({ money }: { money: boolean }) {
 
   const customers = book.state.kind === 'ready' ? book.state.book.customers : []
   const kindWord = useCallback((kind: BookKind) => t(`kind.${kind}`), [t])
-  const shown = useMemo(() => customersShown(customers, filter, query, kindWord), [customers, filter, query, kindWord])
-  const counts = useMemo(() => kindCounts(customers), [customers])
+  const shown = useMemo(() => customersShown(customers, query, kindWord), [customers, query, kindWord])
+  const kinds = book.state.kind === 'ready' ? book.state.book.counts.kinds : NO_COUNTS.kinds
+  const counts = useMemo(() => kindChipCounts(kinds), [kinds])
+  const onChip = useCallback((next: KindFilter) => go(CUSTOMERS_BAR.view(addressRef.current, next)), [go])
+  // N33 F2: the bar above the grid (its choices the brand's own book's, read on the server).
+  const bar = listFilter(PORTAL_CUSTOMERS_FILTERS, {
+    term,
+    onTerm: (next) => go(CUSTOMERS_BAR.change(addressRef.current, next)),
+    words: { kind: (kind) => t(`kind.${kind}`) },
+    labels: { owes: t('bar.owes'), openOrder: t('bar.openOrder'), city: t('field.city') },
+  })
+  const noRows = useNoRows(bar, book.state.kind === 'ready' ? customers.length : undefined)
   const picked = useMemo(() => customers.filter((customer) => selected.includes(customer.id)), [customers, selected])
 
   // ---- the typed cells -----------------------------------------------------------------------------------------------------------
@@ -101,9 +129,13 @@ export function CustomersPage({ money }: { money: boolean }) {
   const onKind = useCallback(
     (customer: BookCustomer, kind: BookKind) => {
       if (kind === customer.kind) return
-      void run(() => patchCustomer(api, customer.id, customer.version, { kind })).then((answer) => answer && put(answer))
+      void run(() => patchCustomer(api, customer.id, customer.version, { kind })).then((answer) => {
+        if (!answer) return
+        put(answer)
+        reload() // N33 F2: the chips count on the server, and the bar may no longer keep it
+      })
     },
-    [api, run, put],
+    [api, run, put, reload],
   )
   const onBack = useCallback(
     (customer: BookCustomer) => {
@@ -126,7 +158,7 @@ export function CustomersPage({ money }: { money: boolean }) {
     reload()
   }
   const onExport = async () => {
-    const bytes = await run(() => exportBook(api, selected, false, locale === 'it' ? 'it' : 'en'))
+    const bytes = await run(() => exportBook(api, selected, false, locale === 'it' ? 'it' : 'en', { f: sent }))
     if (!bytes) return
     saveFile(bytes, `${t('title.customers')}.xlsx`, XLSX_TYPE)
     toast(t('grid.exported', { count: selected.length || customers.length }), 'success')
@@ -221,18 +253,21 @@ export function CustomersPage({ money }: { money: boolean }) {
   return (
     <div className="fw-bk-page">
       <OwnNote />
+      <ListFilterBar filter={bar} />
       {book.state.kind === 'failed' ? (
         <BookFailed onRetry={book.reload} />
       ) : book.state.kind === 'loading' ? (
         <BookReading />
+      ) : noRows.refused ? (
+        noRows.instead
       ) : (
         <CustomersGrid
           t={t}
           customers={customers}
           shown={shown}
           counts={counts}
-          filter={filter}
-          onFilter={setFilter}
+          filter={address.kind}
+          onFilter={onChip}
           query={query}
           onQuery={setQuery}
           archive={archive}
@@ -249,6 +284,7 @@ export function CustomersPage({ money }: { money: boolean }) {
           context={context}
         />
       )}
+      {book.state.kind === 'ready' && !noRows.refused ? noRows.instead : null}
       {bin ? <DeleteWindow customers={customers.filter((customer) => bin.includes(customer.id))} busy={busy} onCancel={() => setBin(null)} onDelete={() => void onDelete()} /> : null}
     </div>
   )
