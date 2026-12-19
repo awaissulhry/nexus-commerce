@@ -207,6 +207,10 @@
 .nds-cardlist.touch .nds-cardlist-bar .nds-check {
   min-height: 44px;
 }
+/* The bar's tick: centred in its 44 px by padding, so a label that wraps keeps its box on the first line. */
+.nds-cardlist.touch .nds-cardlist-bar .nds-check {
+  padding-block: max(0px, calc((44px - 1lh) / 2));
+}
 .nds-cardlist.touch .nds-cardlist-box .nds-check {
   display: inline-flex;
   align-items: center;

@@ -1,3 +1,29 @@
+## ds-controls PR-A — one tick box, the code in six boxes, a password reveal, 16 px fields on a phone — 2026-12-19
+
+Owner 2026-12-19: "the checkbox is still some weird shape and not aligning with the Nexus design system … make sure it is all
+fixed." Measured on the portal first visit, the approval and claim links (research H-A/H-B/H-C, `design/ds-controls-2026-12-19`).
+- **Checkbox, Radio, RadioCard / CheckboxCard** (and the MultiSelect, Preferences and TraceTree boxes): the DS draws the box
+  in EVERY state — unticked, ticked, mixed, disabled — so the shape never jumps on a click (before, ticked was the browser's
+  own square). Ticked: the accent fill with a `--nds-text-inverse` tick or dash (a Checkbox `tone` fills with its tone);
+  a chosen radio: the accent edge and a dot. The box is never squeezed by a label that wraps (`flex: none`; it narrowed to
+  10.7×15 px, radios to 7×15 px), has no browser margin (4 px in, a 12 px gap instead of 9 px), sits on the label's FIRST
+  line (it was centred on two lines), follows the page density (15 px console, 18 px comfortable, 25 px floor; the label at
+  `--nds-density-font-body`, 13 px on the console as before), draws the DS focus ring and a danger edge when
+  `aria-invalid`. Forced colours: the browser's own control. The AG grid's tick is unchanged (its own 16 px token).
+  A page's `accent-color` on a DS box no longer tints it: use the Checkbox `tone`.
+- **Phone touch, SignBlock and the card list's bar**: a tick's 44 px target is padding, so a one-line label stays centred
+  and one that wraps keeps its box on the first line.
+- **StepUpModal** ("Confirm it's you"): the code is the DS `CodeInput` (six boxes, paste fills them, the sixth digit sends
+  the code once); Cancel and Confirm are held (never `disabled`) while the code is checked, Confirm with the code's hint
+  until six digits are in; the API's refusal shows under the boxes. Props and words unchanged.
+- **`PasswordInput`** (new, primitives barrel, `'use client'`): `Input` with a show/hide toggle inside its border
+  (`aria-pressed`, "Show password", `PASSWORD_INPUT_LABELS`), every Input prop and size, 44 px on touch. **`Input trailing`**
+  (new): an action inside the border after the text, unshaded (unlike `suffix`).
+- **Phone field text**: under 760 px, in a phone-touch area or on a comfortable page, Input, Select, Textarea, TagInput and
+  the combobox search type at 16 px (iPhone Safari zoomed into the 13 px fields). Desktop unchanged.
+- Not done, filed in DS-GAPS: Button, Input, Field, Banner, SegmentedControl and ToolbarButton do not read the comfortable
+  tier (their size on portal and link pages).
+
 ## Returns sheet — the Lightbox's own words and keys — 2026-12-17
 
 - **`Lightbox keys`**: the host's own place of the key hints (one information icon) instead of the line "← → move · Esc close".

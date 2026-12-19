@@ -831,7 +831,6 @@
 .nds-prefs-check input {
   width: 15px;
   height: 15px;
-  accent-color: var(--nds-primary);
 }
 .nds-prefs-sort {
   display: flex;
@@ -2513,9 +2512,28 @@
   .nds-phone-touch .nds-field > input {
     min-height: 44px;
   }
-  /* A tick's label is the 44 px target (its box stays 15 px; a pseudo box over it would take the tap from the input). */
+  /* Field text at 16 px on a phone (ds-controls PR-A): iPhone Safari zooms the whole page into a field whose text is under
+     16 px — the 13 px fields of the portal and link sign-in did. Every DS text field in a phone-touch area or on a
+     comfortable page (portal, links; their tier asks 16 px body text), the number stepper too; CodeInput types at 16 px
+     already. Desktop is
+     unchanged. */
+  :is(.nds-phone-touch, [data-density='comfortable']) :is(.nds-field > input, .nds-select select, .nds-textarea, .nds-taginput-field > input, .nds-combo-search input, .nds-nstep > input) {
+    font-size: max(16px, var(--nds-density-font-body));
+  }
+  /* A field's action (PasswordInput's show/hide): as tall as the field, 44 px wide. */
+  .nds-phone-touch .nds-field > .trail {
+    align-items: stretch;
+    padding-right: 0;
+  }
+  .nds-phone-touch .nds-field > .trail .nds-tbtn {
+    width: 44px;
+    height: auto;
+  }
+  /* A tick's label is the 44 px target (its box keeps its size; a pseudo box over it would take the tap from the input).
+     Padding, not centring: a one-line label is centred in the 44 px, and one that wraps keeps its box on the first line. */
   .nds-phone-touch .nds-check {
     min-height: 44px;
+    padding-block: max(0px, calc((44px - 1lh) / 2));
   }
   /* A hit area without a new layout: the switch, a crumb, the "+n more" trigger and an info tip's icon. */
   .nds-phone-touch .nds-toggle,

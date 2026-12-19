@@ -37,6 +37,8 @@ WorkspaceSubheader secondary navigation uses `--nds-text` for readable group lab
 
 The one question before a person raises something (what Claude may do, a limit, the ads strategy, a request that
 raises): a sentence naming what rises, the 6-digit code from their authenticator app, and the API's answer. Lowering
-never opens it. The caller sends the code and passes back the API's refusal (`error`); the field then takes the focus
-again with the wrong code selected. Pass `confirmLabel` to say what happens ("Approve", "Save"), and a light-pinned
+never opens it. The code is the DS `CodeInput` (six boxes; a pasted code fills them all; the sixth digit sends it, once).
+While the API checks it the boxes say so and Cancel and Confirm are held (never `disabled`); Confirm is held with the
+code's hint until six digits are in. The caller sends the code and passes back the API's refusal (`error`, shown under
+the boxes); the code then takes the focus again with the wrong code selected. Pass `confirmLabel` to say what happens ("Approve", "Save"), and a light-pinned
 surface's portal class in `className` (the fleet's `fleet-portal`). Specimen: `/design-system#step-up-modal-example`.
