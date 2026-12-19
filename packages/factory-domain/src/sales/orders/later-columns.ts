@@ -125,14 +125,27 @@ export interface OrderMoney {
   readonly balance: number
 }
 
+/**
+ * The parts of what an order will never bill: its pieces closed short (their share of the line's gross) and its credited fees (a fee's
+ * whole gross). Next round 2026-12-18 (Owner Q1 = A): the customer's page names each part in its own words ("Cancelled pieces", "Cancelled
+ * charges"), so a figure that holds a credited fee is never called pieces. The ONE rule: neverBilledOf is their sum.
+ */
+export function neverBilledPartsOf(lines: readonly OrderMoneyLine[]): { readonly pieces: number; readonly fees: number } {
+  return lines.reduce(
+    (parts, line) => {
+      const gross = line.netAmount + line.vatAmount
+      if (line.feeCredited) return { ...parts, fees: parts.fees + gross }
+      if (line.closedShortQuantity === null || line.closedShortQuantity <= 0 || line.quantity <= 0) return parts
+      return { ...parts, pieces: parts.pieces + shareOf(gross, Math.min(line.closedShortQuantity, line.quantity), line.quantity) }
+    },
+    { pieces: 0, fees: 0 },
+  )
+}
+
 /** The order's gross that will never be billed: pieces closed short (their share of the line's gross) and credited fees. */
 export function neverBilledOf(lines: readonly OrderMoneyLine[]): number {
-  return lines.reduce((sum, line) => {
-    const gross = line.netAmount + line.vatAmount
-    if (line.feeCredited) return sum + gross
-    if (line.closedShortQuantity === null || line.closedShortQuantity <= 0 || line.quantity <= 0) return sum
-    return sum + shareOf(gross, Math.min(line.closedShortQuantity, line.quantity), line.quantity)
-  }, 0)
+  const parts = neverBilledPartsOf(lines)
+  return parts.pieces + parts.fees
 }
 
 // ── B-OM-002 (order money tab M1-B3, B9): ONE "still to pay" rule, and the parts it is made of ──

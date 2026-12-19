@@ -205,6 +205,10 @@ describe('the Money tab and "I paid" (owb- po2.2)', { timeout: SLOW_TEST_TIMEOUT
     // NEVER_BILLED row (a positive amount here) — so total − cancelled − paid comes to still to pay (no credit note, no write-off here).
     expect(record.order.neverBilled).toBe(-neverBilled.amount)
     expect(record.order.grossAmount).toBe(money.totals.order)
+    // Lead's follow-up (the words are the number): the page names the parts of that figure — a credited charge is "Cancelled charges", by
+    // its line's `feeCredited` (price grain). Here no charge is credited, so all of it is pieces: every line says false.
+    expect(record.lines.length).toBeGreaterThan(0)
+    for (const row of record.lines as Json[]) expect(row.feeCredited, `line ${row.seq}`).toBe(false)
     // B11: the order's pieces less what was closed short, as the office's.
     expect(record.pieces.closedShort).toBeGreaterThanOrEqual(1)
     // The money wall: a reader without the price grain reads no paid at all, and no cancelled amount.
@@ -212,6 +216,7 @@ describe('the Money tab and "I paid" (owb- po2.2)', { timeout: SLOW_TEST_TIMEOUT
     expect(viewer.order).not.toHaveProperty('paid')
     expect(viewer.order).not.toHaveProperty('stillToPay')
     expect(viewer.order).not.toHaveProperty('neverBilled')
+    for (const row of viewer.lines as Json[]) expect(row, `line ${row.seq}`).not.toHaveProperty('feeCredited')
   })
 
   it('end check (walk T10): "I paid" on a step, RECORDED by the office while the step is not paid, keeps the step told (no second "I paid")', async () => {

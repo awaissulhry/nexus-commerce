@@ -1105,6 +1105,7 @@
       "money": "Money",
       "total": "Factory total",
       "cancelled": "cancelled pieces − {amount}",
+      "cancelledCharges": "cancelled charges − {amount}",
       "paid": "paid {paid}",
       "still": "still to pay",
       "vatLater": "VAT is added later",
@@ -1144,10 +1145,13 @@
       "title": "Totals",
       "info": "The sum of the lines and the charges.",
       "pieces": "Pieces",
+      "ordered_one": "{count} ordered",
+      "ordered_other": "{count} ordered",
       "lines": "Lines",
       "charges": "Charges",
       "total": "Total",
-      "cancelled": "Cancelled pieces"
+      "cancelled": "Cancelled pieces",
+      "cancelledCharges": "Cancelled charges"
     },
     "linked": {
       "title": "Linked records",

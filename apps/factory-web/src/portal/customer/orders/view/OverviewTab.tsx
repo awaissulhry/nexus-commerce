@@ -238,18 +238,20 @@ function placeOf(line: OrderLine, life: OrderLife, words: OrderWords): { readonl
 
 /**
  * "Factory total € 1,080 · paid € 0 · still to pay € 1,080." — the price grain only (the figures What you pay read before). Next round
- * 2026-12-18 (Owner Q1 = A): the total stays the agreed one; with pieces cancelled, "cancelled pieces − € 120" stands right after it (the
- * read's own figure), so total − cancelled − paid comes to still to pay. None cancelled: no such part.
+ * 2026-12-18 (Owner Q1 = A): the total stays the agreed one; what was cancelled of it stands right after it, each part in its own words —
+ * "cancelled pieces − € 120", "cancelled charges − € 30" (the read's own figure) — so total − cancelled − paid comes to still to pay.
+ * Nothing cancelled: no such part.
  */
-export function paySentenceOf(record: OrderRecord, words: OrderWords): { readonly total: string; readonly cancelled: string | null; readonly paid: string; readonly still: string } | null {
+export function paySentenceOf(record: OrderRecord, words: OrderWords): { readonly total: string; readonly cancelledPieces: string | null; readonly cancelledCharges: string | null; readonly paid: string; readonly still: string } | null {
   if (!record.seesPrices) return null
   const order = record.order
   const money = (minor: number | null) => (minor === null ? '—' : words.money(minor, order.currency))
   const gross = typeof order.grossAmount === 'number' ? order.grossAmount : null
   const still = order.status === 'CANCELLED' ? 0 : typeof order.stillToPay === 'number' ? order.stillToPay : null
   const paid = paidOfOrder(order) // next round A4: what was paid (the read's own figure), never the total less still to pay
-  const cancelled = cancelledOfOrder(order) // next round Q1 = A: the cancelled pieces, under the agreed total
-  return { total: order.vatLater ? `${money(gross)} (${words.t('look.pay.vatLater')})` : money(gross), cancelled: cancelled === null ? null : money(cancelled), paid: money(paid), still: money(still) }
+  const cancelled = cancelledOfOrder(record) // next round Q1 = A: what was cancelled of the agreed total, by part
+  const part = (minor: number | null | undefined) => (typeof minor === 'number' ? money(minor) : null)
+  return { total: order.vatLater ? `${money(gross)} (${words.t('look.pay.vatLater')})` : money(gross), cancelledPieces: part(cancelled?.pieces), cancelledCharges: part(cancelled?.charges), paid: money(paid), still: money(still) }
 }
 
 /** The delivery place in one short line: its name and its town (the address is the order's; nothing of an office note). */

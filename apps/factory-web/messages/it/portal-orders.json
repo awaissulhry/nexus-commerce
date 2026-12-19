@@ -1105,6 +1105,7 @@
       "money": "Pagamenti",
       "total": "Totale della fabbrica",
       "cancelled": "pezzi annullati − {amount}",
+      "cancelledCharges": "costi extra annullati − {amount}",
       "paid": "pagato {paid}",
       "still": "ancora da pagare",
       "vatLater": "L’IVA sarà aggiunta in seguito",
@@ -1144,10 +1145,13 @@
       "title": "Totali",
       "info": "La somma delle righe e dei costi extra.",
       "pieces": "Pezzi",
+      "ordered_one": "{count} ordinato",
+      "ordered_other": "{count} ordinati",
       "lines": "Righe",
       "charges": "Costi extra",
       "total": "Totale",
-      "cancelled": "Pezzi annullati"
+      "cancelled": "Pezzi annullati",
+      "cancelledCharges": "Costi extra annullati"
     },
     "linked": {
       "title": "Record collegati",
