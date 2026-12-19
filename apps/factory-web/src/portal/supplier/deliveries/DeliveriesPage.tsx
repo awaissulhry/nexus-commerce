@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { PORTAL_SHIP_NOTICES_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal-supplier'
 import { newIdempotencyKey } from '../../../lib/api/client'
+import { listFilter, termOfAddress } from '../../../list-frame/filters/model'
 import { isApiError } from '../../../lib/api/errors'
 import { WithMessages } from '../../../record-panels/i18n'
 import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../../shell/frame'
@@ -40,6 +42,8 @@ function DeliveriesContainer() {
   const stateParam = search?.get('state') ?? null
   const chip: NoticeState | null = isNoticeState(stateParam) ? stateParam : null
   const q = search?.get('q') ?? ''
+  // N33 F3: the filter bar's term (`?f=`); the server keeps the notices and counts the states under it (the state chip stays beside).
+  const f = termOfAddress(search)
   const allowed = frame.me.permissions.includes('portal.shipNotices.view')
 
   const [read, setRead] = useState<NoticesRead | null>(null)
@@ -55,7 +59,7 @@ function DeliveriesContainer() {
     const control = new AbortController()
     reading.current = control
     try {
-      const next = await fetchNotices(api, { state: chip, q }, control.signal)
+      const next = await fetchNotices(api, { state: chip, q, f }, control.signal)
       if (control.signal.aborted) return
       setRead(next)
       setState('ready')
@@ -65,7 +69,7 @@ function DeliveriesContainer() {
       if (control.signal.aborted) return
       setState(isApiError(error) && error.kind === 'forbidden' ? 'forbidden' : 'error')
     }
-  }, [api, chip, q])
+  }, [api, chip, q, f])
 
   useEffect(() => {
     if (!allowed) return
@@ -81,7 +85,14 @@ function DeliveriesContainer() {
 
   if (!allowed || state === 'forbidden') return <NotInAccessHere />
 
-  const go = (nextState: NoticeState | null, nextQ: string) => router.replace(`${pathname}${listQuery(nextState, nextQ)}`, { scroll: false })
+  const go = (nextState: NoticeState | null, nextQ: string, nextF: string = f) => router.replace(`${pathname}${listQuery(nextState, nextQ, nextF)}`, { scroll: false })
+  // N33 F3: the bar above the notices; its orders are this supplier's own.
+  const bar = listFilter(PORTAL_SHIP_NOTICES_FILTERS, {
+    term: f,
+    onTerm: (next) => go(chip, q, next),
+    words: { state: (value) => t(`state.${value}`) },
+    labels: { state: t('col.status'), order: t('col.order') },
+  })
   const rows = read?.items ?? []
 
   const openCancel = (row: NoticeRow) => {
@@ -117,6 +128,7 @@ function DeliveriesContainer() {
         read,
         chip,
         q,
+        filter: bar,
         prefix: frame.prefix,
         selected,
         facts: { preview: frame.me.preview, offline },

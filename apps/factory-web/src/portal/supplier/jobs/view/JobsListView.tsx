@@ -7,6 +7,7 @@ import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } 
 import { Button, FilterChip, Input, Pill } from '@nexus/ui/primitives'
 import { Countdown } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
+import type { ListFilter } from '../../../../list-frame/filters/model' // N33 F3
 import type { ListKey } from '../../../../list-frame/model'
 import type { JobChip, JobRow, JobsRead } from '../api'
 import { acceptableOf, cardStepOf, dueOf, jobHref, operationsOf, personHeld, sheetHref, STATE_TONE, type PersonFacts, type Words } from '../model'
@@ -28,6 +29,8 @@ export interface JobsListViewModel {
   /** The chip asked in the address (null: the API's default). */
   chip: JobChip | null
   q: string
+  /** N33 F3: the filter bar above the jobs (absent: none, as in the design cases). */
+  filter?: ListFilter | null
   prefix: string
   today: string
   selected: readonly string[]
@@ -187,7 +190,7 @@ export function JobsListView({ model, actions }: { model: JobsListViewModel; act
   const state: ReactNode =
     model.state === 'error' ? (
       <EmptyState title={t('list.failed')} description={t('list.failedBody')} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('state.retry')}</Button>} />
-    ) : rows !== null && rows.length === 0 ? (
+    ) : rows !== null && rows.length === 0 && !model.filter?.term /* N33: under a filter the frame says "No rows with these filters" */ ? (
       searching ? (
         <EmptyState title={t('list.none')} description={t('list.noMatch', { q: model.q.trim() })} action={<Button size="sm" onClick={() => actions?.onSearch?.('')}>{t('list.clear')}</Button>} />
       ) : (read?.chips ?? []).every((entry) => entry.count === 0) ? (
@@ -251,6 +254,7 @@ export function JobsListView({ model, actions }: { model: JobsListViewModel; act
         keys={ownKeys}
         onOpen={(row) => actions?.onOpen?.(row)}
         state={state}
+        filter={model.filter ?? null}
         rowKind="two-line"
         cards={{
           hrefOf: (row) => jobHref(model.prefix, row.id),

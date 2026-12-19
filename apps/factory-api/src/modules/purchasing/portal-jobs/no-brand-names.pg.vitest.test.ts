@@ -115,4 +115,22 @@ describe('T36: supplier and workshop answers never hold a brand name (B-TH-036, 
     // The office still reads the style's own name.
     expect((await admin<{ name: string }>(`SELECT name FROM "Style" WHERE "tenantId" = $1 AND code = 'SEED-JKT-02'`, [world.tenantId]))[0]!.name).toContain(BRAND_ALPHA.tradeName)
   })
+
+  // N33 F3 (PR-8): the jobs' filter bar names a style as the job card does, in its choices and in a filtered answer.
+  const styleId = async (): Promise<string> => (await admin<{ id: string }>(`SELECT id FROM "Style" WHERE "tenantId" = $1 AND code = 'SEED-JKT-02'`, [world.tenantId]))[0]!.id
+
+  it("the jobs bar's styles name a private-label style by our code and its kind of garment, never by the brand", async () => {
+    const answer = await get(workshop, '/portal/list-filters/portal.jobs/product')
+    expect(answer.choices).toContainEqual(expect.objectContaining({ value: await styleId(), label: 'SEED-JKT-02 · Jacket' }))
+    expect(findMarkers(answer, NAMES)).toEqual([])
+    // Typed, the brand's name finds no style: a style is never found by a name the workshop may not read.
+    expect((await get(workshop, `/portal/list-filters/portal.jobs/product?q=${encodeURIComponent(BRAND_ALPHA.tradeName)}`)).choices).toEqual([])
+  })
+
+  it('a `product:` term keeps the jobs of that style, and the answer holds no brand name either', async () => {
+    const answer = await get(workshop, `/portal/jobs?f=${encodeURIComponent(`product:${await styleId()}`)}`)
+    expect(answer.items.length).toBeGreaterThan(0)
+    for (const item of answer.items) expect(item.workOrder.style).toEqual({ code: 'SEED-JKT-02', name: 'Jacket' })
+    expect(findMarkers(answer, NAMES)).toEqual([])
+  })
 })

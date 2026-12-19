@@ -9,6 +9,7 @@ import { Button, FilterChip, Input, Pill } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../lib/i18n/format'
 import { ListFrame } from '../../../../list-frame/ListFrame'
+import type { ListFilter } from '../../../../list-frame/filters/model' // N33 F3
 import type { ListKey } from '../../../../list-frame/model'
 import { copyHref, type OrderChip, type OrderRow, type OrdersRead } from '../api'
 import { bulkConfirmHeld, confirmableOf, deliveryOf, recordHref, stateTone } from '../model'
@@ -29,6 +30,8 @@ export interface OrdersListViewModel {
   /** The chip asked in the address (null: the API's default). */
   chip: OrderChip | null
   q: string
+  /** N33 F3: the filter bar above the orders (absent: none, as in the design cases). */
+  filter?: ListFilter | null
   prefix: string
   selected: readonly string[]
   facts: { mayAnswer: boolean; preview: boolean; offline: boolean }
@@ -144,7 +147,7 @@ export function OrdersListView({ model, actions }: { model: OrdersListViewModel;
   const state: ReactNode =
     model.state === 'error' ? (
       <EmptyState title={t('list.failed')} description={t('list.failedBody')} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('state.retry')}</Button>} />
-    ) : rows !== null && rows.length === 0 ? (
+    ) : rows !== null && rows.length === 0 && !model.filter?.term /* N33: under a filter the frame says "No rows with these filters" */ ? (
       searching ? (
         <EmptyState title={t('list.none')} description={t('list.noMatch', { q: model.q.trim() })} action={<Button size="sm" onClick={() => actions?.onSearch?.('')}>{t('list.clear')}</Button>} />
       ) : chip && chip !== 'ALL' ? (
@@ -199,6 +202,7 @@ export function OrdersListView({ model, actions }: { model: OrdersListViewModel;
         state={state}
         cards={{ hrefOf: (row) => recordHref(model.prefix, row.id, row.canAnswer ? 'confirm' : 'lines') }}
         keysOpen={model.keysOpen}
+        filter={model.filter ?? null}
       />
       {model.dialog ? <ConfirmAllDialog model={model.dialog} actions={{ onConfirm: () => actions?.onConfirmGo?.(), onClose: () => actions?.onCloseDialog?.() }} /> : null}
     </div>

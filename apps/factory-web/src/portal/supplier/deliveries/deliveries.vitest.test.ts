@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { NOTICE_STATES as DOMAIN_STATES, REASON_CODES, VERDICTS as DOMAIN_VERDICTS } from '@nexus/factory-domain/purchasing/ship-notices/rules'
+import { PORTAL_SHIP_NOTICES_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal-supplier'
 import { CATALOGUE, createTranslator } from '../../../lib/i18n/messages'
 import { NOTICE_STATES, VERDICTS } from './api'
 import { draftPage, HIDES, noticePage, noticesRead, ORDER, ROWS, sheetRead, SHIPPABLE } from './design-data'
@@ -15,6 +17,7 @@ import {
   linesChanged,
   linesDraftOf,
   linesHeld,
+  listQuery, // N33 F3
   noticeHref,
   noticesCsv,
   NS,
@@ -186,3 +189,29 @@ describe('B-TH-277 — the order’s conversation docked beside the notice', () 
   })
 })
 // ---- end B-TH-277
+
+describe('N33 F3 — the ship notices filter bar', () => {
+  it('the term is in the address beside the state chip and the search (Back and a copied link keep it)', () => {
+    expect(listQuery(null, '', '')).toBe('')
+    expect(listQuery('DRAFT', '', 'expectedOn:late')).toBe('?state=DRAFT&f=expectedOn%3Alate')
+  })
+
+  it('the page sends the term and draws the bar; under a filter the frame says "No rows with these filters"', () => {
+    const page = readFileSync(new URL('./DeliveriesPage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain('const f = termOfAddress(search)')
+    expect(page).toContain('fetchNotices(api, { state: chip, q, f }, control.signal)')
+    expect(page).toContain('listFilter(PORTAL_SHIP_NOTICES_FILTERS, {')
+    expect(page).toContain('filter: bar,')
+    const view = readFileSync(new URL('./view/DeliveriesListView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain('filter={model.filter ?? null}')
+    expect(view).toContain('rows.length === 0 && !model.filter?.term')
+  })
+
+  it('every state and every field name of the bar has its words in both languages; no price, customer or brand field', () => {
+    for (const locale of ['it', 'en'] as const) {
+      const say = t(locale)
+      for (const key of [...DOMAIN_STATES.map((state) => `state.${state}`), 'col.status', 'col.order']) expect(say(key), `${locale} ${key}`).not.toBe(key)
+    }
+    expect(PORTAL_SHIP_NOTICES_FILTERS.fields.map((field) => field.key)).toEqual(['state', 'order', 'expectedOn'])
+  })
+})

@@ -22,6 +22,7 @@ import { portalPriceChoiceFacts } from '../../modules/pricing/prices' // N33 F1
 import { portalAgreedChoiceFacts } from '../../modules/pricing/portal-agreed'
 import { appClock } from '../portal/tasks/clock'
 import { portalSessionOf } from '../auth/portal/authenticator'
+import { portalSupplierSources } from './portal-supplier' // N33 F3 + F4
 import { portalOf } from '../auth/portal/service'
 import { reasonChoices, type Choices, type ChoicesAsk, type FilterChoice, type ReadKey } from './source'
 
@@ -122,6 +123,7 @@ const SOURCES: ReadonlyMap<string, PortalFilterSource> = new Map(
       product: async (portal, ask) => listedChoices((await portalAgreedChoiceFacts(portal.app, portal.request)).products, ask),
       material: async (portal, ask) => noneFirst(NO_MATERIAL, (await portalAgreedChoiceFacts(portal.app, portal.request)).materials, ask),
     }),
+    ...portalSupplierSources(listedChoices), // N33 F3 + F4: the supplier's, the workshop's and the accountant's bars (./portal-supplier.ts)
   ].map((source) => [source.spec.list, source] as const),
 )
 

@@ -5,6 +5,7 @@ import { MAX_LINES, MAX_TEXT, PURCHASE_ORDER_STATUSES } from '@nexus/factory-dom
 import { MAX_SUBSTITUTE_NOTE, PORTAL_ANSWER_MODES, PORTAL_DECLINE_REASONS, PORTAL_LINE_ANSWERS } from '@nexus/factory-domain/purchasing/portal-orders/answer'
 import { ORDER_CHIPS, SUPPLIER_STATES } from '@nexus/factory-domain/purchasing/portal-orders/views'
 import { LINE_DIFF_KINDS, REVISION_ANSWERS } from '@nexus/factory-domain/purchasing/revisions/revisions'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 
 /**
  * The supplier's purchase orders in the portal (B-W2b-174; SCM-094, SCM-086; design portal.supplier.orders). NOTHING here is
@@ -29,6 +30,8 @@ export const portalOrdersContract = defineContract({
     chip: z.enum(ORDER_CHIPS).optional(),
     /** Our PO number, your confirmation number, or your article code. */
     q: z.string().trim().max(100).optional(),
+    /** N33 F3: the filter bar's term (./bar.ts); the chips and their counts stand under it. */
+    f: filterTerm(),
   }),
   response: {
     200: output({

@@ -6,6 +6,7 @@ import { EmptyState } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../list-frame/ListFrame'
+import type { ListFilter } from '../../../../list-frame/filters/model' // N33 F4
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { dayWords, invoiceSelectable, NS, periodWords, sizeWords, stateTone, type ExportFileRow, type InvoiceRow, type RegisterRow } from '../model'
 
@@ -22,6 +23,10 @@ export interface ListsModel {
   exports: readonly ExportFileRow[] | null
   invoices: readonly InvoiceRow[] | null
   registers: readonly RegisterRow[] | null
+  /** N33 F4: the filter bar above the e-invoices (absent: none, as in the design cases). */
+  filter?: ListFilter | null
+  /** The period's XML files, when the e-invoices shown are fewer (a filter): the zip of every XML holds them all. */
+  xmlTotal?: number | null
   selected: Readonly<Record<ListSection, readonly string[]>>
   /** The download running: a file id or `zip:<what>`. */
   busy: string | null
@@ -188,8 +193,9 @@ export function InvoicesList({ model, actions }: { model: ListsModel; actions?: 
   }, [t, locale])
   const rows = model.invoices
   const chosen = model.selected.invoices
-  const xmlCount = rows?.filter((row) => row.xml).length ?? 0
-  const state: ReactNode = model.state === 'error' ? failed(t, actions?.onRetry) : rows && rows.length === 0 ? <EmptyState icon={<FileCode2 size={24} aria-hidden />} title={t('einvoices.empty')} description={t('einvoices.emptyBody')} /> : undefined
+  const xmlCount = model.xmlTotal ?? rows?.filter((row) => row.xml).length ?? 0
+  // N33 F4: under a filter, no row is the frame's own "No rows with these filters" with Clear.
+  const state: ReactNode = model.state === 'error' ? failed(t, actions?.onRetry) : rows && rows.length === 0 && !model.filter?.term ? <EmptyState icon={<FileCode2 size={24} aria-hidden />} title={t('einvoices.empty')} description={t('einvoices.emptyBody')} /> : undefined
   return (
     <section className="fw-pacc-section" aria-labelledby="fw-pacc-einvoices">
       <div className="fw-pacc-head">
@@ -224,6 +230,7 @@ export function InvoicesList({ model, actions }: { model: ListsModel; actions?: 
         }}
         state={state}
         cards={{}}
+        filter={model.filter ?? null}
       />
     </section>
   )

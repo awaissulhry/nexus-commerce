@@ -1,8 +1,10 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
-import { ORDER_CHIPS as DOMAIN_CHIPS, SUPPLIER_STATES as DOMAIN_STATES } from '@nexus/factory-domain/purchasing/portal-orders/views'
+import { ORDER_CHIPS as DOMAIN_CHIPS, SUPPLIER_STATE_WORDS, SUPPLIER_STATES as DOMAIN_STATES } from '@nexus/factory-domain/purchasing/portal-orders/views'
+import { PORTAL_PURCHASE_ORDERS_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal-supplier'
 import { PORTAL_DECLINE_REASONS as DOMAIN_DECLINES, PORTAL_DECLINE_WORDS, PORTAL_LINE_ANSWERS as DOMAIN_ANSWERS } from '@nexus/factory-domain/purchasing/portal-orders/answer'
 import type { DesignScreen } from '../../../lib/design/design-screen'
 import { CATALOGUE, createTranslator, messagesFor } from '../../../lib/i18n/messages'
@@ -228,4 +230,29 @@ describe('SCR-189 design cases', () => {
       }
     })
   }
+})
+
+describe('N33 F3 — the supplier’s orders filter bar', () => {
+  it('the term is in the address beside the chip and the search (Back and a copied link keep it)', () => {
+    expect(listQuery(null, '', '')).toBe('')
+    expect(listQuery('ALL', ' CP-1 ', 'state:TO_CONFIRM;delivery:late')).toBe('?chip=ALL&q=CP-1&f=state%3ATO_CONFIRM%3Bdelivery%3Alate')
+  })
+
+  it('the page sends the term and draws the bar; under a filter the frame says "No rows with these filters"', () => {
+    const page = readFileSync(new URL('./OrdersPage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain('const f = termOfAddress(search)')
+    expect(page).toContain('fetchOrders(api, { chip, q, f }, control.signal)')
+    expect(page).toContain('listFilter(PORTAL_PURCHASE_ORDERS_FILTERS, {')
+    expect(page).toContain('filter: bar,')
+    const view = readFileSync(new URL('./view/OrdersListView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain('filter={model.filter ?? null}')
+    expect(view).toContain('rows.length === 0 && !model.filter?.term')
+    expect(view).toContain('listKey={null}')
+  })
+
+  it('every state and every field of the bar has its words in both languages; no price, customer or brand field', () => {
+    for (const state of DOMAIN_STATES) for (const locale of ['it', 'en'] as const) expect(SUPPLIER_STATE_WORDS[state][locale]).toBeTruthy()
+    for (const key of ['col.status', 'col.delivery', 'col.sentOn']) for (const locale of ['it', 'en'] as const) expect(createTranslator(locale, CATALOGUE[locale][NS] ?? {})(key), `${locale} ${key}`).not.toBe(key)
+    expect(PORTAL_PURCHASE_ORDERS_FILTERS.fields.map((field) => field.key)).toEqual(['state', 'delivery', 'material', 'sent'])
+  })
 })

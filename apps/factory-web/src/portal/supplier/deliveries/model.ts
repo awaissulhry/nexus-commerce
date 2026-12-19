@@ -62,11 +62,12 @@ export const orderHref = (prefix: string, id: string): string => `${prefix}/orde
 /** Where a row of the list opens: a draft at its first step, any other notice its view. */
 export const rowHref = (prefix: string, row: Pick<NoticeRow, 'id' | 'status'>): string => noticeHref(prefix, row.id, row.status === 'DRAFT' ? 'lines' : null)
 
-/** The list's address: `?state=` (none: every notice) and `?q=`. */
-export function listQuery(state: NoticeState | null, q: string): string {
+/** The list's address: `?state=` (none: every notice), `?q=` and the filter bar's `?f=` (N33 F3). */
+export function listQuery(state: NoticeState | null, q: string, f = ''): string {
   const search = new URLSearchParams()
   if (state) search.set('state', state)
   if (q.trim()) search.set('q', q.trim())
+  if (f.trim()) search.set('f', f.trim())
   const text = search.toString()
   return text ? `?${text}` : ''
 }

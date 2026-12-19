@@ -31,8 +31,10 @@ import type { KitLineStatus, SubcontractOrderStatus } from '@nexus/factory-domai
 import { actorOf, requireContext } from '../../../core/context'
 import { portalSessionOf, type PortalSession } from '../../../platform/auth/portal/authenticator'
 import { systemCallerOf } from '../../../platform/files/files'
+import type { FilterChoice } from '../../../platform/list-filters/source'
 import { dayOf, quantityText, type Reader } from '../store'
 import { readWorkOrderFacts, sizesOf } from '../subcontracting/store'
+import { openingChipOf, portalJobKeeps, portalJobsAsks } from './bar'
 
 /**
  * Subcontractor jobs, read (B-W2b-176; SCM-154 job list and record; design portal.supplier.jobs, links.job,
@@ -520,6 +522,8 @@ export async function portalJob(request: FastifyRequest, orderId: string) {
 export interface PortalJobsQuery {
   readonly chip?: JobChip | undefined
   readonly q?: string | undefined
+  /** N33 F3: the filter bar's term (./bar.ts). */
+  readonly f?: string | undefined
 }
 
 /** GET /portal/jobs: the chips with their counts and the job cards of one (no fee, no amount). */
@@ -527,6 +531,8 @@ export async function listPortalJobs(request: FastifyRequest, query: PortalJobsQ
   const session = portalSessionOf(request)
   const locale = localeOf(session.person.locale)
   const today = businessDate(now)
+  // N33 F3: what the bar asks (400 / 403 before any read); the cards are kept by it below, before every count.
+  const asks = portalJobsAsks(actorOf(requireContext(request)), query.f)
   const own = await request.withClient(async (client) => {
     const orders = await client.subcontractOrder.findMany({ where: heldWhere(session), orderBy: [{ issuedAt: 'desc' }, { number: 'desc' }], take: LIST_MAX + 1, select: JOB_ORDER_COLUMNS })
     const ids = orders.slice(0, LIST_MAX).map((order) => order.id)
@@ -540,7 +546,7 @@ export async function listPortalJobs(request: FastifyRequest, query: PortalJobsQ
   const system = await systemOf(request, session.tenantId).withClient(async (client) => {
     const operations = await client.subcontractOperation.findMany({ where: { subcontractOrderId: { in: ids } }, orderBy: { seq: 'asc' }, select: { ...OPERATION_COLUMNS, subcontractOrderId: true } })
     // B-TH-036: with the style's brand and kind, so a private-label style's name is not said (workshopStyleName).
-    const workOrders = await client.workOrder.findMany({ where: { id: { in: unique(page.map((order) => order.workOrderId)) } }, select: { id: true, number: true, style: { select: { code: true, name: true, brandPartyId: true, productType: true } } } })
+    const workOrders = await client.workOrder.findMany({ where: { id: { in: unique(page.map((order) => order.workOrderId)) } }, select: { id: true, number: true, style: { select: { id: true, code: true, name: true, brandPartyId: true, productType: true } } } })
     const steps = await client.workOrderOperation.findMany({ where: { id: { in: unique(operations.map((operation) => operation.workOrderOperationId)) } }, select: { id: true, code: true, name: true } })
     return { operations, workOrders: new Map(workOrders.map((row) => [row.id, row])), steps: new Map(steps.map((row) => [row.id, row])) }
   })
@@ -579,11 +585,15 @@ export async function listPortalJobs(request: FastifyRequest, query: PortalJobsQ
       version: order.version,
     }
   })
-  const found = text === '' ? cards : cards.filter((card) => [card.number, card.workOrder.number, card.workOrder.style.code, card.workOrder.style.name].some((value) => value.toLowerCase().includes(text)))
+  // N33 F3: the bar keeps the cards before the search and the counts (a job's style by its id, never by its name).
+  const styleOf = new Map(page.map((order) => [order.id, system.workOrders.get(order.workOrderId)?.style.id ?? null]))
+  const keeps = portalJobKeeps(asks, today)
+  const kept = asks.size === 0 ? cards : cards.filter((card) => keeps({ state: card.state, chip: card.chip, dueBack: card.dueBack, styleId: styleOf.get(card.id) ?? null }))
+  const found = text === '' ? kept : kept.filter((card) => [card.number, card.workOrder.number, card.workOrder.style.code, card.workOrder.style.name].some((value) => value.toLowerCase().includes(text)))
   const counts = new Map<JobChip, number>(JOB_CHIPS.map((chip) => [chip, 0]))
   for (const card of found) counts.set(card.chip, counts.get(card.chip)! + 1)
-  // Default: the first chip with something to do, else every open job.
-  const chip = query.chip ?? (['NEW', 'KIT', 'BACK', 'WORK'] as const).find((entry) => counts.get(entry)! > 0) ?? 'WORK'
+  // Default: the first chip with something to do, else every open job (under a filter: else the first chip with a job).
+  const chip = query.chip ?? openingChipOf(counts, asks.size > 0)
   return {
     asOf: toUtcIso(now),
     chip,
@@ -593,6 +603,33 @@ export async function listPortalJobs(request: FastifyRequest, query: PortalJobsQ
     complete: own.orders.length <= LIST_MAX,
     live: { events: PORTAL_JOB_EVENTS },
   }
+}
+
+/** N33 F3: how many of the workshop's jobs the bar's `product` choices read at most. */
+const PRODUCT_JOBS_MAX = 2000
+
+/**
+ * N33 F3 — the choices of the bar's `product`: the styles of the work orders of the workshop's own jobs (read in the session's scope:
+ * row-level security keeps them to this party), the style read in the system scope for THOSE work orders only and named as the job
+ * card names it (`workshopStyleName`: a private-label style by our code and its kind of garment, never by a name that may carry the
+ * brand's), in both languages. Never a customer, a brand or a fee.
+ */
+export async function portalJobProducts(request: FastifyRequest): Promise<FilterChoice[]> {
+  const session = portalSessionOf(request)
+  const locale = localeOf(session.person.locale)
+  const orders = await request.withClient((client) => client.subcontractOrder.findMany({ where: heldWhere(session), orderBy: [{ issuedAt: 'desc' }, { number: 'desc' }], take: PRODUCT_JOBS_MAX, select: { workOrderId: true } }))
+  const workOrderIds = unique(orders.map((order) => order.workOrderId))
+  if (workOrderIds.length === 0) return []
+  const workOrders = await systemOf(request, session.tenantId).withClient((client) =>
+    client.workOrder.findMany({ where: { id: { in: workOrderIds } }, select: { style: { select: { id: true, code: true, name: true, brandPartyId: true, productType: true } } } }),
+  )
+  const styles = new Map(workOrders.map((row) => [row.style.id, row.style]))
+  return [...styles.values()]
+    .map((style) => {
+      const names = { en: `${style.code} · ${workshopStyleName(style.name, style.brandPartyId ? style.productType : null, 'en')}`, it: `${style.code} · ${workshopStyleName(style.name, style.brandPartyId ? style.productType : null, 'it')}` }
+      return { value: style.id, label: names[locale], names }
+    })
+    .sort((a, b) => a.label.localeCompare(b.label))
 }
 
 // ---- the office ------------------------------------------------------------------------------------------------------------

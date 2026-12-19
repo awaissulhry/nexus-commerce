@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { PORTAL_JOBS_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal-supplier'
 import { newIdempotencyKey } from '../../../lib/api/client'
+import { listFilter, termOfAddress } from '../../../list-frame/filters/model'
 import { isApiError } from '../../../lib/api/errors'
 import { WithMessages } from '../../../record-panels/i18n'
 import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../../shell/frame'
@@ -44,6 +46,8 @@ function JobsContainer() {
   const chipParam = search?.get('chip') ?? null
   const chip: JobChip | null = isJobChip(chipParam) ? chipParam : null
   const q = search?.get('q') ?? ''
+  // N33 F3: the filter bar's term (`?f=`); the server keeps the jobs and counts the chips under it.
+  const f = termOfAddress(search)
   const allowed = frame.me.permissions.includes('portal.jobs.view')
 
   const [read, setRead] = useState<JobsRead | null>(null)
@@ -70,7 +74,7 @@ function JobsContainer() {
     const control = new AbortController()
     reading.current = control
     try {
-      const next = await fetchJobs(api, { chip, q }, control.signal)
+      const next = await fetchJobs(api, { chip, q, f }, control.signal)
       if (control.signal.aborted) return
       setRead(next)
       setReadAt(next.asOf)
@@ -82,7 +86,7 @@ function JobsContainer() {
       // A read that failed with rows on the page keeps them (offline: shown with the time they were read).
       setState((current) => (isApiError(error) && error.kind === 'forbidden' ? 'forbidden' : current === 'ready' ? 'ready' : 'error'))
     }
-  }, [api, chip, q])
+  }, [api, chip, q, f])
 
   useEffect(() => {
     if (!allowed) return
@@ -94,7 +98,14 @@ function JobsContainer() {
   usePortalLive({ onChange: (change) => (read?.live.events.includes(change.type) ? setUpdates((count) => count + 1) : undefined), onReconnect: () => setUpdates((count) => count + 1) }, allowed)
 
   const facts: PersonFacts = { preview: frame.me.preview, offline, busy, mayAct }
-  const go = (nextChip: JobChip | null, nextQ: string) => router.replace(`${pathname}${listQuery(nextChip, nextQ)}`, { scroll: false })
+  const go = (nextChip: JobChip | null, nextQ: string, nextF: string = f) => router.replace(`${pathname}${listQuery(nextChip, nextQ, nextF)}`, { scroll: false })
+  // N33 F3: the bar above the jobs (the chips stay beside it); its styles are named as the job cards name them.
+  const bar = listFilter(PORTAL_JOBS_FILTERS, {
+    term: f,
+    onTerm: (next) => go(chip, q, next),
+    words: { state: (value) => t(`state.${value}`) },
+    labels: { state: t('col.status'), dueBack: t('col.due'), product: t('col.style') },
+  })
   const rows = read?.items ?? []
 
   // ── one job's answer from its card ────────────────────────────────────────────────────────────────────────────────
@@ -221,6 +232,7 @@ function JobsContainer() {
         read,
         chip,
         q,
+        filter: bar,
         prefix: frame.prefix,
         today,
         selected,

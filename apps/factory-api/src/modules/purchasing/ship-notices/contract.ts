@@ -3,6 +3,7 @@ import { businessDate, defineContract, id, input, instant, output } from '@nexus
 import { NUMBER_FORMATS } from '@nexus/factory-domain/imports/cells'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 import { NOTICE_STATES, REASON_CODES, SHIP_NOTICE_LIMITS, SHIP_NOTICE_STATUSES, VERDICTS } from '@nexus/factory-domain/purchasing/ship-notices/rules'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 
 /**
  * Ship notices (B-W2b-182; SCM-106, SCM-107, SCM-110; design portal.supplier.asn and warehouse.receipts sec:rc-inbound).
@@ -155,6 +156,8 @@ export const listNoticesContract = defineContract({
     purchaseOrderId: id().optional(),
     /** The notice number, your reference or DDT, the tracking number or our PO number. */
     q: z.string().trim().max(100).optional(),
+    /** N33 F3: the filter bar's term (./bar.ts); the counts stand under it, the `state` chip beside it. */
+    f: filterTerm(),
   }),
   response: {
     200: output({

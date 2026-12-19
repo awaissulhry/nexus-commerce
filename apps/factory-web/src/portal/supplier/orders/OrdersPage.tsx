@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { SUPPLIER_STATE_WORDS, type SupplierState } from '@nexus/factory-domain/purchasing/portal-orders/views'
+import { PORTAL_PURCHASE_ORDERS_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal-supplier'
 import { newIdempotencyKey } from '../../../lib/api/client'
+import { listFilter, termOfAddress } from '../../../list-frame/filters/model'
 import { isApiError } from '../../../lib/api/errors'
 import { WithMessages } from '../../../record-panels/i18n'
 import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../../shell/frame'
@@ -40,6 +43,8 @@ function OrdersContainer() {
   const chipParam = search?.get('chip') ?? null
   const chip: OrderChip | null = isOrderChip(chipParam) ? chipParam : null
   const q = search?.get('q') ?? ''
+  // N33 F3: the filter bar's term (`?f=`); the server keeps the orders and counts the chips under it.
+  const f = termOfAddress(search)
   const allowed = frame.me.permissions.includes('portal.purchaseOrders.view')
   // The approve capability (B-W2b-162): known once the frame read My access; the API refuses in words anyway.
   const mayAnswer = mayApprove(frame)
@@ -58,7 +63,7 @@ function OrdersContainer() {
     const control = new AbortController()
     reading.current = control
     try {
-      const next = await fetchOrders(api, { chip, q }, control.signal)
+      const next = await fetchOrders(api, { chip, q, f }, control.signal)
       if (control.signal.aborted) return
       setRead(next)
       setState('ready')
@@ -68,7 +73,7 @@ function OrdersContainer() {
       if (control.signal.aborted) return
       setState(isApiError(error) && error.kind === 'forbidden' ? 'forbidden' : 'error')
     }
-  }, [api, chip, q])
+  }, [api, chip, q, f])
 
   useEffect(() => {
     if (!allowed) return
@@ -79,7 +84,14 @@ function OrdersContainer() {
 
   usePortalLive({ onChange: (change) => (read?.live.events.includes(change.type) ? setUpdates((count) => count + 1) : undefined), onReconnect: () => setUpdates((count) => count + 1) }, allowed)
 
-  const go = (nextChip: OrderChip | null, nextQ: string) => router.replace(`${pathname}${listQuery(nextChip, nextQ)}`, { scroll: false })
+  const go = (nextChip: OrderChip | null, nextQ: string, nextF: string = f) => router.replace(`${pathname}${listQuery(nextChip, nextQ, nextF)}`, { scroll: false })
+  // N33 F3: the bar above the orders (the chips stay beside it); its choices are this supplier's own articles.
+  const bar = listFilter(PORTAL_PURCHASE_ORDERS_FILTERS, {
+    term: f,
+    onTerm: (next) => go(chip, q, next),
+    words: { state: (value) => SUPPLIER_STATE_WORDS[value as SupplierState]?.[locale] ?? value },
+    labels: { state: t('col.status'), delivery: t('col.delivery'), sent: t('col.sentOn') },
+  })
   const rows = read?.items ?? []
   const waiting = read?.counts.toConfirm ?? 0
 
@@ -172,6 +184,7 @@ function OrdersContainer() {
         read,
         chip,
         q,
+        filter: bar,
         prefix: frame.prefix,
         selected,
         facts: { mayAnswer, preview: frame.me.preview, offline },
