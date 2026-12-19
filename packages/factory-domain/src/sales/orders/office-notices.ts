@@ -1,7 +1,7 @@
 import type { ApprovalDecision, ApprovalKind } from '../../approvals-out/kinds'
 import type { MessageKey } from '../../notifications/rules'
 import type { PartnerTaskKind } from '../../portal/tasks/kinds'
-import { approvalOfficeNotice, type OfficeNotice } from '../../production-brand/office-notices'
+import { approvalOfficeNotice, noticeRequestIds, type OfficeNotice } from '../../production-brand/office-notices'
 
 /**
  * owr-s3-asks (Owner round 2026-12-17, N14 "The asks that break", items 2, 4, 5 and 8) — the office hears a customer's answer, pure:
@@ -15,6 +15,7 @@ import { approvalOfficeNotice, type OfficeNotice } from '../../production-brand/
  *   payment_notice.sent           "I paid": it waits for our answer
  *   partner_task.closed           the customer marked done what an office person asked it by hand
  *   customer_file_ask.asked       the customer asks us for a file, or asks again for one
+ *   customer_file_ask.withdrawn   next round PR-11b (D3 = A): the customer cancelled that ask — its notice is settled (no line of its own)
  *
  * Never an amount, a person of the customer or a word it typed: the customer's name and our order's number only.
  */
@@ -57,6 +58,17 @@ export const paidOfficeNotice = (): OfficeNotice => notice(PAID_OFFICE_KEY, 'ASS
 /** The customer's ask for a file: the first time, or again. */
 export const FILE_ASK_OFFICE_KEYS = Object.freeze({ first: 'notifications.orders.customerAskedFile', again: 'notifications.orders.customerAskedFileAgain' } as const satisfies Readonly<Record<'first' | 'again', MessageKey>>)
 export const fileAskOfficeNotice = (again: boolean): OfficeNotice => notice(again ? FILE_ASK_OFFICE_KEYS.again : FILE_ASK_OFFICE_KEYS.first, 'ASSIGNMENT')
+
+// ---- next round PR-11b (the Owner's answer D3 = A, 2026-12-18): after a customer cancels its ask for a file, the office bell goes down by
+// 1 — the ask's own notice is settled (done), as production's asks are (production-brand/office-notices askNoticeSettled). File asks have
+// no "withdrew" line: nothing new is told. Pure here; the API's fan-out (rules/customer-answers.ts `settles`) reads and writes.
+
+/** The words of a file ask's notice and the ask it tells (`requestIds`: its own id, as an ask of production names its requests). */
+export const fileAskNoticeParams = (customer: string, askId: string): { readonly customer: string; readonly requestIds: string[] } => ({ customer, requestIds: [askId] })
+
+/** Does the cancelled ask `askId` settle this file-ask notice? Only the notice that names it; one made before asks were named: never. */
+export const fileAskNoticeSettled = (params: unknown, askId: string): boolean => noticeRequestIds(params)?.includes(askId) ?? false
+// ---- end PR-11b
 
 /** What an office person asked by hand, marked done by the customer: a document, measurements, an answer — anything else in general words. */
 export const TASK_DONE_OFFICE_KEYS = Object.freeze({

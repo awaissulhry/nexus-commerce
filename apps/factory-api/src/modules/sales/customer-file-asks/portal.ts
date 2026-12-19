@@ -175,6 +175,9 @@ export async function withdrawAsk(app: FastifyInstance, request: FastifyRequest,
     if (done.count === 0) throw new ConflictError('This ask changed since you read it. Read it again.')
     tools.audit({ action: 'portal.customerFileAsk.withdraw', recordType: 'CustomerFileAsk', recordId: row.id, companyId: row.companyId, before: { state: 'OPEN' }, after: { state: 'WITHDRAWN', withdrawnAt: toUtcIso(tools.now) } })
     tools.audit({ action: FILE_ASK_WITHDRAW_ACTION, recordType: row.recordType, recordId: row.recordId, companyId: row.companyId, after: { askId: row.id, what: row.what } })
+    // Next round PR-11b (the Owner's answer D3 = A): the office's notice of this ask is settled, the bell goes down by 1 (platform/
+    // notifications rules/customer-answers.ts). Ids only.
+    tools.emit({ type: 'customer_file_ask.withdrawn', subject: row.recordId, companyId: row.companyId, payload: { askId: row.id, recordType: row.recordType, recordId: row.recordId, partyId: row.partyId } })
     return null
   })
   return { ask: await oneAsk(request, reader, record, row.id, now) }
