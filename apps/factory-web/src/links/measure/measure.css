@@ -71,7 +71,7 @@
 
 .fw-ms-list {
   margin: 0;
-  padding-left: var(--nds-space-20, 20px);
+  padding-left: var(--nds-space-20);
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-4);
@@ -96,12 +96,15 @@
   gap: var(--nds-space-8);
   padding: var(--nds-space-12);
   border: 1px solid var(--nds-border);
-  border-radius: var(--nds-radius-md, 8px);
+  border-radius: var(--nds-radius-md);
   outline: none;
 }
 
 .fw-ms-tick:focus-visible {
-  box-shadow: var(--nds-focus-ring, 0 0 0 2px var(--nds-primary));
+  /* The DS focus look (`.nds-btn:focus-visible`): `--nds-focus-ring` alone is a faint 12 % halo, not a focus indicator. */
+  outline: 2px solid var(--nds-text);
+  outline-offset: 1px;
+  box-shadow: var(--nds-focus-ring);
 }
 
 /* The band: where you are, and how the draft kept with us stands. */
@@ -197,15 +200,16 @@
   margin: 0 auto;
 }
 
+/* DS tokens only: `--nds-surface-2` does not exist in the DS (it always fell back to the border-subtle grey shown here). */
 .fw-ms-figure-body {
-  fill: var(--nds-surface-2, var(--nds-border-subtle, #ddd));
-  stroke: var(--nds-border, #bbb);
+  fill: var(--nds-border-subtle);
+  stroke: var(--nds-border);
   stroke-width: 1;
 }
 
 .fw-ms-figure-body path:nth-of-type(n + 2) {
   fill: none;
-  stroke: var(--nds-surface-2, var(--nds-border-subtle, #ddd));
+  stroke: var(--nds-border-subtle);
   stroke-width: 9;
   stroke-linecap: round;
 }
@@ -222,8 +226,9 @@ g.fw-ms-figure-tape circle {
   stroke: none;
 }
 
+/* `--nds-primary-subtle` does not exist in the DS, so the measured zone had no fill: the DS soft primary. */
 .fw-ms-figure-zone {
-  fill: var(--nds-primary-subtle, transparent);
+  fill: var(--nds-primary-soft);
   stroke: var(--nds-primary, var(--nds-text-strong));
   stroke-dasharray: 4 3;
   stroke-width: 1;
@@ -260,13 +265,15 @@ g.fw-ms-figure-tape circle {
   gap: var(--nds-space-8);
   padding: var(--nds-space-12);
   border: 1px solid var(--nds-border);
-  border-radius: var(--nds-radius-md, 8px);
+  border-radius: var(--nds-radius-md);
   min-width: 0;
   outline: none;
 }
 
 .fw-ms-tile:focus-visible {
-  box-shadow: var(--nds-focus-ring, 0 0 0 2px var(--nds-primary));
+  outline: 2px solid var(--nds-text);
+  outline-offset: 1px;
+  box-shadow: var(--nds-focus-ring);
 }
 
 .fw-ms-tile-title {
@@ -281,7 +288,7 @@ g.fw-ms-figure-tape circle {
 
 .fw-ms-needed,
 .fw-ms-optional {
-  font-weight: var(--nds-font-weight-regular, 400);
+  font-weight: var(--nds-font-weight-normal);
   font-size: var(--nds-font-size-sm);
   color: var(--nds-text-2);
 }
@@ -292,8 +299,8 @@ g.fw-ms-figure-tape circle {
   align-items: center;
   justify-content: center;
   aspect-ratio: 3 / 4;
-  background: var(--nds-surface-2, var(--nds-border-subtle));
-  border-radius: var(--nds-radius-sm, 6px);
+  background: var(--nds-border-subtle);
+  border-radius: var(--nds-radius-sm);
   overflow: hidden;
 }
 
@@ -316,7 +323,7 @@ g.fw-ms-figure-tape circle {
   justify-content: center;
   gap: var(--nds-space-6);
   padding: var(--nds-space-6);
-  background: var(--nds-surface, #fff);
+  background: var(--nds-surface);
   color: var(--nds-text);
   font-size: var(--nds-font-size-sm);
 }

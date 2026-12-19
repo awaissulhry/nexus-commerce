@@ -40,12 +40,13 @@
   text-decoration: none;
 }
 
+/* The letter is the DS text on the primary fill (the primary button's pair): white read at about 2:1 on the dark theme's pale blue. */
 .fw-topbar-brand .logo {
   width: 28px;
   height: 28px;
   border-radius: var(--nds-radius-md);
   background: var(--nds-primary);
-  color: var(--nds-white);
+  color: var(--nds-text-inverse);
   font-weight: var(--nds-font-weight-extrabold);
   font-size: var(--nds-font-size-md);
   display: flex;

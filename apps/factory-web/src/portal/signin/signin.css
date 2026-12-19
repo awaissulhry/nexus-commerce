@@ -265,8 +265,11 @@
 }
 
 .fw-psi-terms-text:focus-visible {
-  outline: 2px solid var(--nds-focus-ring);
-  outline-offset: 2px;
+  /* The DS focus look (`.nds-btn:focus-visible`). `--nds-focus-ring` is a box-shadow, so as an outline colour the rule was
+     dropped and the box showed no focus. */
+  outline: 2px solid var(--nds-text);
+  outline-offset: 1px;
+  box-shadow: var(--nds-focus-ring);
 }
 
 .fw-psi-foot {

@@ -12,6 +12,7 @@
   },
   "title": "My profile",
   "subtitle": "{name} · {email} · {tenant}",
+  "busy": "Working…",
   "display": {
     "title": "Language and display",
     "description": "Your language follows you on every device. The theme is kept on this device.",

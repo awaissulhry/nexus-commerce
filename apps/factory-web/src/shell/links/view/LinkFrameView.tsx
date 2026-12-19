@@ -5,6 +5,7 @@ import { Clock3, Link2Off, Loader2, MailQuestion, ShieldAlert, UserX } from 'luc
 import { Banner, Card, EmptyState, KeyValue } from '@nexus/ui/components'
 import { EndState } from '@nexus/ui/components/EndState/index'
 import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
+import { PHONE_TOUCH_CLASS, PhoneTouchProvider } from '@nexus/ui/patterns'
 import { SegmentedControl } from '@nexus/ui/primitives'
 import { brandingAttrs, checkBranding, type BrandingTokens } from '@nexus/ui/tokens/branding'
 import { densityAttrs } from '@nexus/ui/tokens/density'
@@ -28,7 +29,8 @@ import '../links.css'
  * SENDER (their logo and accent through the DS branding tokens, G20), the record's title and the language; one task in
  * the middle; at the foot whom to ask and the sender's PRIVACY NOTICE (GDPR art. 13/14: one notice per company, linked
  * wherever personal data is collected — `/privacy/<company id>`, the address the API's email footer uses too).
- * Comfortable density (G1): controls and targets 44 px, body 16 px, phone first.
+ * Comfortable density (G1): controls and targets 44 px, body 16 px, phone first. On a phone every DS control of the page is
+ * a 44 px target (the DS phone-touch class, ds-controls 2026-12-19).
  */
 
 export interface LinkSender extends BrandingTokens {
@@ -119,60 +121,62 @@ export function LinkFrameView({ model, children }: LinkFrameViewProps) {
   const privacyHref = sender?.companyId ? `/privacy/${encodeURIComponent(sender.companyId)}` : null
 
   return (
-    <div className="fw-link" {...densityAttrs('comfortable')} {...(brand ? brandingAttrs(brand) : {})}>
-      <header className="fw-link-head">
-        <div className="fw-link-sender">
-          {/* A tenant's logo from its own address (checkBranding keeps only https, this site or an inline image). The
-              theme is the `.dark` class, so the dark logo is a second image the stylesheet swaps in. */}
-          {brand?.logoUrl ? (
-            <>
-              <img className={`fw-link-logo${brand.logoDarkUrl && brand.logoDarkUrl !== brand.logoUrl ? ' for-light' : ''}`} src={brand.logoUrl} alt={brand.name} />
-              {brand.logoDarkUrl && brand.logoDarkUrl !== brand.logoUrl && <img className="fw-link-logo for-dark" src={brand.logoDarkUrl} alt={brand.name} />}
-            </>
+    <PhoneTouchProvider value>
+      <div className={`fw-link ${PHONE_TOUCH_CLASS}`} {...densityAttrs('comfortable')} {...(brand ? brandingAttrs(brand) : {})}>
+        <header className="fw-link-head">
+          <div className="fw-link-sender">
+            {/* A tenant's logo from its own address (checkBranding keeps only https, this site or an inline image). The
+                theme is the `.dark` class, so the dark logo is a second image the stylesheet swaps in. */}
+            {brand?.logoUrl ? (
+              <>
+                <img className={`fw-link-logo${brand.logoDarkUrl && brand.logoDarkUrl !== brand.logoUrl ? ' for-light' : ''}`} src={brand.logoUrl} alt={brand.name} />
+                {brand.logoDarkUrl && brand.logoDarkUrl !== brand.logoUrl && <img className="fw-link-logo for-dark" src={brand.logoDarkUrl} alt={brand.name} />}
+              </>
+            ) : (
+              senderName && <span className="fw-link-sender-name">{senderName}</span>
+            )}
+          </div>
+          <SegmentedControl
+            ariaLabel={t('links.language')}
+            value={locale}
+            onChange={(value) => isLocale(value) && switchLocale?.(value)}
+            options={LOCALES.map((option) => ({ value: option, label: <span lang={option}>{LOCALE_NAMES[option]}</span> }))}
+          />
+        </header>
+
+        <main id="main-content" className="fw-link-main" tabIndex={-1}>
+          {model.title && <h1 className="fw-link-title">{model.title}</h1>}
+          {model.body.kind === 'privacy' ? (
+            <PrivacyBody notice={model.body.notice} senderName={senderName} />
+          ) : model.body.kind === 'task' ? (
+            <div className="fw-link-body">{children}</div>
           ) : (
-            senderName && <span className="fw-link-sender-name">{senderName}</span>
+            <LinkBody body={model.body} senderName={senderName} timeZone={model.timeZone} renew={model.renew}>
+              {children}
+            </LinkBody>
           )}
-        </div>
-        <SegmentedControl
-          ariaLabel={t('links.language')}
-          value={locale}
-          onChange={(value) => isLocale(value) && switchLocale?.(value)}
-          options={LOCALES.map((option) => ({ value: option, label: <span lang={option}>{LOCALE_NAMES[option]}</span> }))}
-        />
-      </header>
+        </main>
 
-      <main id="main-content" className="fw-link-main" tabIndex={-1}>
-        {model.title && <h1 className="fw-link-title">{model.title}</h1>}
-        {model.body.kind === 'privacy' ? (
-          <PrivacyBody notice={model.body.notice} senderName={senderName} />
-        ) : model.body.kind === 'task' ? (
-          <div className="fw-link-body">{children}</div>
-        ) : (
-          <LinkBody body={model.body} senderName={senderName} timeZone={model.timeZone} renew={model.renew}>
-            {children}
-          </LinkBody>
-        )}
-      </main>
-
-      <footer className="fw-link-foot">
-        {sender?.contact && (sender.contact.email || sender.contact.phone) && (
-          <p className="fw-link-contact">
-            {t('links.contact', { name: sender.contact.name || senderName || '' })}{' '}
-            {sender.contact.email && <a href={`mailto:${sender.contact.email}`}>{sender.contact.email}</a>}
-            {sender.contact.email && sender.contact.phone && ' · '}
-            {sender.contact.phone && <a href={`tel:${sender.contact.phone.replace(/\s+/g, '')}`}>{sender.contact.phone}</a>}
+        <footer className="fw-link-foot">
+          {sender?.contact && (sender.contact.email || sender.contact.phone) && (
+            <p className="fw-link-contact">
+              {t('links.contact', { name: sender.contact.name || senderName || '' })}{' '}
+              {sender.contact.email && <a href={`mailto:${sender.contact.email}`}>{sender.contact.email}</a>}
+              {sender.contact.email && sender.contact.phone && ' · '}
+              {sender.contact.phone && <a href={`tel:${sender.contact.phone.replace(/\s+/g, '')}`}>{sender.contact.phone}</a>}
+            </p>
+          )}
+          <p className="fw-link-legal">
+            {privacyHref && senderName && model.body.kind !== 'privacy' ? (
+              <a href={privacyHref}>{t('links.privacy', { sender: senderName })}</a>
+            ) : (
+              model.body.kind !== 'privacy' && <span>{t('links.privacyUnknown')}</span>
+            )}
+            <span className="fw-link-by">{t('links.sentWith')}</span>
           </p>
-        )}
-        <p className="fw-link-legal">
-          {privacyHref && senderName && model.body.kind !== 'privacy' ? (
-            <a href={privacyHref}>{t('links.privacy', { sender: senderName })}</a>
-          ) : (
-            model.body.kind !== 'privacy' && <span>{t('links.privacyUnknown')}</span>
-          )}
-          <span className="fw-link-by">{t('links.sentWith')}</span>
-        </p>
-      </footer>
-    </div>
+        </footer>
+      </div>
+    </PhoneTouchProvider>
   )
 }
 
