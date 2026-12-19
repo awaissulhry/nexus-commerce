@@ -36,6 +36,13 @@ const P9 = newId()
 const leather = seedId('product:item:leather')
 const protector = seedId('product:item:protector')
 const leatherBLK = seedId('product:item-colour:leather:BLK')
+/**
+ * The seeds' own order to P2 (seed/supply.ts SEED-PO-0001, made by seedProduction through inventory → supply): leather and protectors,
+ * sent on 30 October 2026, confirmed for 13 November 2026 (history: the day never moves), partly received by seed/inventory.ts. It is
+ * the supplier's order too, so every answer holds it where it belongs: PARTLY_RECEIVED, both articles, sent long ago, and late (its
+ * lines still wait for goods after their confirmed day).
+ */
+const PO1 = seedId('link:P2:record')
 const people = { anna: 'anna.orders@tannery-p2.example', otto: 'otto.orders@other-p9.example' }
 const today = () => businessDate(h.clock.now())
 
@@ -140,7 +147,7 @@ afterAll(async () => {
 }, 60_000)
 
 describe('N33 F3 — the supplier’s orders filter bar (PR-8)', () => {
-  // A: leather and protectors, sent (to confirm). B: protectors only, confirmed by the supplier.
+  // A: leather and protectors, sent (to confirm). B: protectors only, confirmed by the supplier. PO1: the seeds' (above).
   let a: Json
   let b: Json
 
@@ -150,22 +157,23 @@ describe('N33 F3 — the supplier’s orders filter bar (PR-8)', () => {
     const page = await as(anna, 'GET', `/portal/purchase-orders/${b.id}`)
     await as(anna, 'POST', `/portal/purchase-orders/${b.id}/confirm`, { version: page.order.version, mode: 'ALL_AS_ASKED' })
 
-    expect(idsOf(await list(anna, '', 'ALL'))).toEqual([a.id, b.id].sort())
+    expect(idsOf(await list(anna, '', 'ALL'))).toEqual([a.id, b.id, PO1].sort())
     expect(idsOf(await list(anna, 'state:CONFIRMED', 'ALL'))).toEqual([b.id])
     expect(idsOf(await list(anna, 'state:TO_CONFIRM,CONFIRMED', 'ALL'))).toEqual([a.id, b.id].sort())
-    expect(idsOf(await list(anna, `material:${leather}`, 'ALL'))).toEqual([a.id])
-    expect(idsOf(await list(anna, `material:${protector}`, 'ALL'))).toEqual([a.id, b.id].sort())
-    // A's next delivery is its leather's day (in 30 days), B's its protectors' (in 10).
+    expect(idsOf(await list(anna, `material:${leather}`, 'ALL'))).toEqual([a.id, PO1].sort())
+    expect(idsOf(await list(anna, `material:${protector}`, 'ALL'))).toEqual([a.id, b.id, PO1].sort())
+    // A's next delivery is its leather's day (in 30 days), B's its protectors' (in 10); PO1's is 13 November, past and still waiting.
     expect(idsOf(await list(anna, `delivery>=${addDays(today(), 25)};delivery<=${addDays(today(), 31)}`, 'ALL'))).toEqual([a.id])
-    expect(idsOf(await list(anna, 'delivery:late', 'ALL'))).toEqual([])
+    expect(idsOf(await list(anna, 'delivery:late', 'ALL'))).toEqual([PO1])
     expect(idsOf(await list(anna, 'sent:today', 'ALL'))).toEqual([a.id, b.id].sort())
   })
 
   it('counts the chips under the term, and opens on the chip that has the orders it keeps', async () => {
     const leatherOnly = await list(anna, `material:${leather}`)
     expect(leatherOnly.chip).toBe('TO_CONFIRM')
-    expect([chipCount(leatherOnly, 'ALL'), chipCount(leatherOnly, 'TO_CONFIRM'), chipCount(leatherOnly, 'CONFIRMED')]).toEqual([1, 1, 0])
-    expect(leatherOnly.counts).toEqual({ toConfirm: 1, late: 0 })
+    // A to confirm, PO1 partly delivered (and late).
+    expect([chipCount(leatherOnly, 'ALL'), chipCount(leatherOnly, 'TO_CONFIRM'), chipCount(leatherOnly, 'CONFIRMED'), chipCount(leatherOnly, 'PARTLY_DELIVERED')]).toEqual([2, 1, 0, 1])
+    expect(leatherOnly.counts).toEqual({ toConfirm: 1, late: 1 })
     // Nothing to confirm under the term: the list opens on every order the term keeps.
     const confirmed = await list(anna, 'state:CONFIRMED')
     expect(confirmed.chip).toBe('ALL')

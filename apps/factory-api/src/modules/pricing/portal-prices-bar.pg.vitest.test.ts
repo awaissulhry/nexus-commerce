@@ -110,6 +110,14 @@ let plainDraftId: string
 let sentId: string
 let plainOrder: string
 let cowOrder: string
+/**
+ * The seeds' own orders of P1 in company A (SEED-SO-0001 of seed/sales.ts, SEED-SO-0002 of seed/production.ts, SEED-SO-0003 of
+ * seed/quality.ts: the pricing and agreed-prices seeds run them), read before this file makes a row. They are the customer's rows too,
+ * so the list and its order choices hold them beside the five made here; what else they hold (products, leathers) is the seeds' story.
+ */
+let seedOrders: string[]
+/** A term's answer without the seeds' orders: the rows made here (each a known product, leather, state and day). */
+const mine = (ids: readonly string[]): string[] => ids.filter((id) => !seedOrders.includes(id))
 
 /** A Buyer's draft with one jacket line (BLK, `pieces`), its leather put in place (guards off) when one is given. */
 async function draftOf(pieces: number, leather: string | null): Promise<string> {
@@ -158,6 +166,7 @@ beforeAll(async () => {
   for (const key of Object.keys(EMAILS) as Portal[]) portal[key] = await signedIn(EMAILS[key])
   h.clock.set(new Date(Date.now() - 2_000))
 
+  seedOrders = (await admin<{ id: string }>(`SELECT id FROM "SalesOrder" WHERE "companyId" = $1 AND "partyId" = $2 AND status <> 'CANCELLED'`, [companyA, P1])).map((row) => row.id).sort()
   cowDraftId = await draftOf(4, seeded.leather.cow)
   plainDraftId = await draftOf(2, null)
   sentId = await draftOf(6, seeded.leather.cow)
@@ -177,9 +186,9 @@ afterAll(async () => {
 }, 60_000)
 
 describe('N33 F1 — the bar of the customer’s Prices, in the question', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
-  it('no term: the five rows of the customer; `cut` comes back, false', async () => {
+  it('no term: every row of the customer, the seeds’ orders and the five made here; `cut` comes back, false', async () => {
     const read = await ok(portal.buyer, 'GET', '/portal/pricing/prices')
-    expect(sorted(read.orders.map((order: Json) => order.id))).toEqual(sorted([cowDraftId, plainDraftId, sentId, plainOrder, cowOrder]))
+    expect(sorted(read.orders.map((order: Json) => order.id))).toEqual(sorted([...seedOrders, cowDraftId, plainDraftId, sentId, plainOrder, cowOrder]))
     expect(read.cut).toBe(false)
   })
 
@@ -189,17 +198,18 @@ describe('N33 F1 — the bar of the customer’s Prices, in the question', { tim
     expect(await found('state:DRAFT,SENT')).toEqual(sorted([cowDraftId, plainDraftId, sentId]))
     expect(await found(`order:${plainOrder}`)).toEqual([plainOrder])
     expect(await found(`order:${plainOrder},${cowOrder}`)).toEqual(sorted([plainOrder, cowOrder]))
+    // Every order has its day (the seeds' too); no request has one.
     const ordered = await found('ordered>=2000-01-01')
-    expect(ordered).toEqual(sorted([plainOrder, cowOrder]))
+    expect(ordered).toEqual(sorted([...seedOrders, plainOrder, cowOrder]))
     expect(await found('ordered<=2000-01-01')).toEqual([])
   })
 
   it('product and material: a line’s product; a line’s leather, and "No material" a line with none', async () => {
-    expect(await found(`product:${JKT01}`)).toEqual(sorted([cowDraftId, plainDraftId, sentId, plainOrder, cowOrder]))
+    expect(mine(await found(`product:${JKT01}`))).toEqual(sorted([cowDraftId, plainDraftId, sentId, plainOrder, cowOrder]))
     expect(await found(`product:${newId()}`)).toEqual([])
-    expect(await found(`material:${seeded.leather.cow}`)).toEqual(sorted([cowDraftId, sentId, cowOrder]))
-    expect(await found('material:NONE')).toEqual(sorted([plainDraftId, plainOrder]))
-    expect(await found(`material:${seeded.leather.cow},NONE`)).toEqual(sorted([cowDraftId, plainDraftId, sentId, plainOrder, cowOrder]))
+    expect(mine(await found(`material:${seeded.leather.cow}`))).toEqual(sorted([cowDraftId, sentId, cowOrder]))
+    expect(mine(await found('material:NONE'))).toEqual(sorted([plainDraftId, plainOrder]))
+    expect(mine(await found(`material:${seeded.leather.cow},NONE`))).toEqual(sorted([cowDraftId, plainDraftId, sentId, plainOrder, cowOrder]))
     expect(await found(`material:NONE;state:DRAFT`)).toEqual([plainDraftId])
   })
 
@@ -215,11 +225,23 @@ describe('N33 F1 — the bar of the customer’s Prices, in the question', { tim
 
   it('the choices: the customer’s own orders by its own number and PO (never the office’s), its products, its leathers with "No material" first', async () => {
     const orders = await choices(portal.buyer, 'order')
-    expect(sorted(orders.map((choice) => choice.value))).toEqual(sorted([plainOrder, cowOrder]))
-    const numbers = await admin<{ number: string }>(`SELECT number FROM "SalesOrder" WHERE id = ANY($1::uuid[])`, [[plainOrder, cowOrder]])
+    expect(sorted(orders.map((choice) => choice.value))).toEqual(sorted([...seedOrders, plainOrder, cowOrder]))
+    const numbers = await admin<{ number: string }>(`SELECT number FROM "SalesOrder" WHERE id = ANY($1::uuid[])`, [[...seedOrders, plainOrder, cowOrder]])
+    expect(numbers).toHaveLength(seedOrders.length + 2)
     for (const { number } of numbers) expect(JSON.stringify(orders)).not.toContain(number)
     expect(orders.map((choice) => choice.label).join(' ')).toContain('PO-N33-1')
-    expect((await choices(portal.buyer, 'product')).map((choice) => choice.value)).toEqual([JKT01])
+    // Its products: the jacket of its rows here, and only products on a line of its own orders and requests (the seeds' orders bring theirs).
+    const products = (await choices(portal.buyer, 'product')).map((choice) => choice.value)
+    expect(products).toContain(JKT01)
+    expect(new Set(products).size).toBe(products.length)
+    const onItsLines = (
+      await admin<{ styleId: string }>(
+        `SELECT l."styleId" FROM "SalesOrderLine" l JOIN "SalesOrder" o ON o.id = l."orderId" WHERE o."companyId" = $1 AND o."partyId" = $2
+         UNION SELECT l."styleId" FROM "PortalOrderRequestLine" l JOIN "PortalOrderRequest" r ON r.id = l."requestId" WHERE r."companyId" = $1 AND r."partyId" = $2 AND l."styleId" IS NOT NULL`,
+        [companyA, P1],
+      )
+    ).map((row) => row.styleId)
+    for (const product of products) expect(onItsLines, product).toContain(product)
     const materials = await choices(portal.buyer, 'material')
     expect(materials[0]).toMatchObject({ value: 'NONE', label: 'No material' })
     expect(materials.map((choice) => choice.value)).toContain(seeded.leather.cow)
