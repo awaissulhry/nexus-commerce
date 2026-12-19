@@ -6,7 +6,7 @@ import { NS } from '../../../../lib/prices-sheet/model'
 import { DRAFT_21, ORDER_14, PORTAL_PRICES } from '../../../../lib/prices-sheet/fixtures'
 import { portalDoorOf } from '../agreed/model'
 import { OwnPriceClearOnOrder, readPortalNotEqual, readPortalPrices, runPortalPricesAct } from './api'
-import { AGREED_PATH, mayTakeOf, portalActsOf, portalOrderHref } from './model'
+import { AGREED_PATH, mayTakeOf, portalActsOf, portalOrderHref, PORTAL_PRICES_BAR, pricesAddressOf, pricesQueryOf } from './model'
 
 /**
  * owr-s4-4 step 4.2 — the customer's Orders › Prices: Bianca (Buyer) types her own prices and takes the factory price; Fiona (Finance)
@@ -51,6 +51,14 @@ describe('owr-s4-4 4.2 — the portal routes', () => {
     const { api, calls } = recording(PORTAL_PRICES)
     await readPortalPrices(api, { tab: 'eq', q: 'suits' })
     expect(calls[0]).toEqual({ method: 'GET', path: '/portal/pricing/prices', body: undefined, query: { tab: 'eq', q: 'suits' } })
+  })
+
+  it('N33 F1: the read carries the filter bar’s term (none: no `f` at all)', async () => {
+    const { api, calls } = recording(PORTAL_PRICES)
+    await readPortalPrices(api, { tab: 'all', q: '', f: 'state:DRAFT;material:NONE' })
+    await readPortalPrices(api, { tab: 'all', q: '', f: '' })
+    expect(calls[0]!.query).toEqual({ tab: 'all', q: undefined, f: 'state:DRAFT;material:NONE' })
+    expect(Object.entries(calls[1]!.query as Record<string, unknown>).filter(([, value]) => value !== undefined)).toEqual([['tab', 'all']])
   })
 
   it('the ONE red count: GET /portal/pricing/prices/not-equal → its number (owr-s4-2 notEqualCount)', async () => {
@@ -198,7 +206,7 @@ describe('owr-s4-f7 the Prices page acts in place with S2\'s mechanics', () => {
   it('the page hands the sheet its in-place acts and loads S2\'s words and "Review and send"', () => {
     expect(page).toContain('onRowAct={rowActs.onRowAct}')
     expect(page).toContain('{rowActs.parts}')
-    expect(page).toContain("namespaces={[NS, AGREED_NS, 'lists', SHEET_NS, DRAFT_NS]}")
+    expect(page).toContain("namespaces={[NS, AGREED_NS, 'lists', SHEET_NS, DRAFT_NS, 'order-life']}") // N33 F1: + the bar's state words
   })
   it('Send… opens "Review and send"; Withdraw asks first, then withdraws; Ask to cancel opens the order\'s Ask window at Cancel', () => {
     expect(hook).toContain("if (act === 'send') void openReview(order)")
@@ -207,5 +215,36 @@ describe('owr-s4-f7 the Prices page acts in place with S2\'s mechanics', () => {
     expect(hook).toContain('<ReviewSendWindow')
     expect(hook).toContain("ts('ordersSheet.withdrawOne', { title: titleOf(askWithdraw) })")
     expect(hook).toContain('await withdrawSent(api, order.id, record.request.version, newIdempotencyKey())')
+  })
+})
+
+describe('N33 F1 — the customer’s Prices filter bar', () => {
+  it('a tab and one price state of the bar say the same; several states look in every tab; Back and a link keep both', () => {
+    const address = pricesAddressOf(new URLSearchParams('tab=neq&f=state:DRAFT'))
+    expect(address).toEqual({ tab: 'neq', f: 'state:DRAFT' })
+    expect(PORTAL_PRICES_BAR.term(address)).toBe('state:DRAFT;price:neq')
+    expect(pricesQueryOf({ ...address, ...PORTAL_PRICES_BAR.change(address, 'state:DRAFT;price:neq,open') })).toBe('?f=state%3ADRAFT%3Bprice%3Aneq%2Copen')
+    expect(pricesQueryOf({ ...address, ...PORTAL_PRICES_BAR.change(address, 'price:eq') })).toBe('?tab=eq')
+    expect(pricesQueryOf({ ...address, ...PORTAL_PRICES_BAR.view({ tab: 'all', f: 'price:neq,open' }, 'eq') })).toBe('?tab=eq')
+    expect(pricesQueryOf({ ...address, ...PORTAL_PRICES_BAR.change(address, '') })).toBe('')
+    expect(pricesAddressOf(new URLSearchParams('tab=nope'))).toEqual({ tab: 'all', f: '' })
+    expect(pricesAddressOf(null)).toEqual({ tab: 'all', f: '' })
+  })
+
+  it('the page draws the bar, the warning when more wait than one read holds, and "No rows with these filters"; the read sends the term', () => {
+    const source = readFileSync(new URL('./PricesPage.tsx', import.meta.url), 'utf8')
+    const open = source.slice(source.indexOf('function Open()'))
+    expect(open).toContain('<ListFilterBar filter={bar} />')
+    expect(open).toContain("prices.read?.cut && <Banner tone=\"warning\" title={t('page.cut', { count: PRICED_ORDERS_READ })} />")
+    expect(open).toContain('<NoRowsWithFilters filter={bar} />')
+    expect(open).toContain('readPortalPrices(api, { ...terms, f: addressRef.current.f }, signal)')
+    expect(open).toContain('usePricesRead(readOf, tab, query, f)')
+    // The portal keeps no saved views: the bar is the address's only.
+    expect(source).not.toMatch(/SavedViews|listKey=\{(?!null)/)
+  })
+
+  it('the warning’s words in both languages', () => {
+    expect(en('page.cut', { count: 500 })).toMatch(/500/)
+    expect(it_('page.cut', { count: 500 })).toMatch(/500/)
   })
 })

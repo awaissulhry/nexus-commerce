@@ -1,11 +1,36 @@
-import { ADD_DRAFT_TERMS, type ActMay, type HrefAct } from '../../../../lib/prices-sheet/model'
+import { PORTAL_PRICES_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal'
+import { addressBar, termOfAddress } from '../../../../list-frame/filters/model' // N33 F1
+import { ADD_DRAFT_TERMS, isPriceTab, type ActMay, type HrefAct, type PriceTab } from '../../../../lib/prices-sheet/model'
 import type { PriceOrder } from '../../../../lib/prices-sheet/schema'
 
 /**
  * owr-s4-4 step 4.2 — Orders › Prices' rules, pure. Who opens it is the agreed prices page's rule (portal.salesOrders.view AND a role that
  * sees prices; unknown until My access is read: wait, read nothing) — `portalDoorOf` in ../agreed/model. Here: who takes the factory price
- * (the answer right, lead 68 answer 1: portal.salesOrders.ask + the price grain), where each order opens, the address's tab.
+ * (the answer right, lead 68 answer 1: portal.salesOrders.ask + the price grain), where each order opens, the address's tab and filter bar.
  */
+
+/** The page's address (`?tab=&f=`): a link, Back and a reload keep both. */
+export interface PricesAddress {
+  readonly tab: PriceTab
+  /** N33 F1: the filter bar's term (PORTAL_PRICES_FILTERS). */
+  readonly f: string
+}
+
+export function pricesAddressOf(params: { get(name: string): string | null } | null): PricesAddress {
+  const tab = params?.get('tab')
+  return { tab: isPriceTab(tab) ? tab : 'all', f: termOfAddress(params) }
+}
+
+export function pricesQueryOf(address: PricesAddress): string {
+  const query = new URLSearchParams()
+  if (address.tab !== 'all') query.set('tab', address.tab)
+  if (address.f) query.set('f', address.f)
+  const qs = query.toString()
+  return qs ? `?${qs}` : ''
+}
+
+/** N33 F1: one price state picked in the bar IS its tab, and the other way round (the office's Prices by customer does the same). */
+export const PORTAL_PRICES_BAR = addressBar<typeof PORTAL_PRICES_FILTERS, PricesAddress>(PORTAL_PRICES_FILTERS, { views: { key: 'tab', field: 'price', states: { neq: 'neq', open: 'open', eq: 'eq' }, all: 'all', base: 'all' } })
 
 /** "Take the factory price" (the bulk and the window): the answer right; the price grain is the page's own gate. */
 export const mayTakeOf = (permissions: readonly string[]): boolean => permissions.includes('portal.salesOrders.ask')
