@@ -4,9 +4,13 @@ import { batchStanding, GUEST_ZIP, isJournal, purchaseKindOf, REGISTER_PACKAGES,
 import { dayShared, handedOverMonths, latestHandedOver, periodChoices } from '@nexus/factory-domain/accounting/guest/periods'
 import { monthOfDay } from '@nexus/factory-domain/accounting/periods'
 import { accessEndsSoon } from '@nexus/factory-domain/auth/partners/rules'
+import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { PORTAL_ACCOUNTING_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal-supplier'
+import { rowTest, type Ask } from '@nexus/factory-domain/views/filters/spec'
 import { presignedView, storeCall } from '../../../platform/files/files'
+import { asksOf } from '../../../platform/list-filters/where'
 import { attachmentDisposition, DOWNLOAD_URL_SECONDS } from '../../../platform/files/rules'
 import { processFiles } from '../../../platform/files/service'
 import { commandOn } from '../../../platform/portal/tasks/clock'
@@ -128,9 +132,20 @@ async function materialOf(reader: GuestReader, grant: GuestGrant): Promise<Mater
   return { exports, invoices, registers, files }
 }
 
-/** GET /portal/accounting/periods/:period. */
-export async function guestPeriod(app: FastifyInstance, request: FastifyRequest, periodKey: string): Promise<GuestPeriodAnswer> {
+/** N33 F4: what the term over the period's e-invoices asks (400: a field the list does not have; 403: a field the person may not use). */
+export const guestInvoicesAsks = (actor: Actor, term: string | undefined): ReadonlyMap<string, Ask> => asksOf(actor, PORTAL_ACCOUNTING_FILTERS, term)
+
+/** N33 F4: the test of an e-invoice of the period, as the list shows it (its kind, its SDI state or way in, its day). */
+export const guestInvoiceKeeps = (asks: ReadonlyMap<string, Ask>, today: BusinessDate): ((row: Pick<GuestInvoiceView, 'kind' | 'state' | 'date'>) => boolean) =>
+  rowTest(PORTAL_ACCOUNTING_FILTERS, asks, { kind: (row) => row.kind, state: (row) => row.state, issued: (row) => row.date }, today)
+
+/**
+ * GET /portal/accounting/periods/:period?f=. N33 F4: the bar's term keeps the period's e-invoices only; the exports, the registers, the
+ * counts and every zip stay the whole period's (what the accountant downloads never depends on what the list shows).
+ */
+export async function guestPeriod(app: FastifyInstance, request: FastifyRequest, periodKey: string, term?: string): Promise<GuestPeriodAnswer> {
   const reader = await guestReaderOf(app, request)
+  const asks = guestInvoicesAsks(reader.actor, term)
   const grant = await guestGrantOf(reader, periodKey)
   const [material, locks] = await Promise.all([materialOf(reader, grant), reader.system.withClient((client) => liveLocks(client, reader.companyId))])
   const listed = [...material.files.values()]
@@ -146,7 +161,7 @@ export async function guestPeriod(app: FastifyInstance, request: FastifyRequest,
       }),
     },
     exports: material.exports,
-    invoices: material.invoices,
+    invoices: asks.size === 0 ? material.invoices : material.invoices.filter(guestInvoiceKeeps(asks, businessDate(reader.clock.now()))),
     registers: material.registers,
     counts: { files: listed.filter((entry) => entry.inPeriodZip).length, xml: listed.filter((entry) => entry.xml).length, sizeBytes: listed.filter((entry) => entry.inPeriodZip).reduce((sum, entry) => sum + entry.row.sizeBytes, 0) },
     asOf: toUtcIso(reader.clock.now()),

@@ -3,6 +3,7 @@ import { businessDate, defineContract, id, input, instant, output, quantity } fr
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 import { DATE_DECISIONS, DECLINE_REASONS, JOB_CHIPS, JOB_STATES, MAX_DDT_NUMBER, MAX_ENTRIES, MAX_NAME, MAX_PARCELS, MAX_PIECES, MAX_TEXT, NEXT_STEPS } from '@nexus/factory-domain/purchasing/portal-jobs/jobs'
 import { KIT_LINE_STATUSES, SUBCONTRACT_ORDER_STATUSES } from '@nexus/factory-domain/purchasing/subcontracting/rules'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 
 /**
  * Subcontractor jobs (B-W2b-176; SCM-154 to SCM-157; design portal.supplier.jobs, links.job, purchasing.subcontracting ›
@@ -169,7 +170,8 @@ const returnBody = {
 // ---- the portal -------------------------------------------------------------------------------------------------------------
 
 export const portalJobsContract = defineContract({
-  querystring: input({ chip: z.enum(JOB_CHIPS).optional(), q: z.string().trim().max(100).optional() }),
+  // N33 F3: `f` the filter bar's term (./bar.ts); the chips and their counts stand under it.
+  querystring: input({ chip: z.enum(JOB_CHIPS).optional(), q: z.string().trim().max(100).optional(), f: filterTerm() }),
   response: {
     200: output({
       asOf: instant(),

@@ -261,6 +261,21 @@ describe('the accountant’s room (SCR-268)', { timeout: SLOW_TEST_TIMEOUT_MS },
     expect(q4.invoices.map((row: Json) => row.number)).toEqual(['FT-2026-00001', 'FT-2026-00003'])
   })
 
+  it('N33 F4: the bar keeps the period’s e-invoices only — the exports, the registers, the counts and the zips stay the whole period’s', async () => {
+    const term = (f: string) => `/portal/accounting/periods/2026-10?f=${encodeURIComponent(f)}`
+    const whole = await ok(accountant.get('/portal/accounting/periods/2026-10'))
+    const deposits = await ok(accountant.get(term('kind:DEPOSIT')))
+    expect(deposits.invoices.map((row: Json) => row.number)).toEqual(['FT-2026-00003'])
+    expect(deposits.exports).toEqual(whole.exports)
+    expect(deposits.registers).toEqual(whole.registers)
+    expect(deposits.counts).toEqual(whole.counts)
+    expect((await ok(accountant.get(term('state:EMAIL,MANUAL')))).invoices).toEqual([])
+    expect((await ok(accountant.get(term('issued>=2026-10-29;issued<=2026-10-31')))).invoices.map((row: Json) => row.number)).toEqual(['FT-2026-00003'])
+    // The other party is never a filter (nor anything the list does not have): refused in words, never a wider list.
+    expect(await problem(accountant.get(term(`party:${newId()}`)), 400)).toEqual(['query/f'])
+    expect((await accountant.get(term('amount>=1'))).status).toBe(400)
+  })
+
   it('downloads a file through a 60-second link, the download in the audit log', async () => {
     const october = await ok(accountant.get('/portal/accounting/periods/2026-10'))
     const sales = october.exports[0].files.find((file: Json) => file.package === 'SALES_JOURNAL')

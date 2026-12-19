@@ -65,8 +65,8 @@ export const jobsSchema = z.object({
 })
 export type JobsRead = z.infer<typeof jobsSchema>
 
-export const fetchJobs = (api: ApiClient, query: { chip?: JobChip | null; q?: string | null }, signal?: AbortSignal): Promise<JobsRead> =>
-  api.get('/portal/jobs', { query: { chip: query.chip ?? undefined, q: query.q?.trim() ? query.q.trim() : undefined }, schema: jobsSchema, signal })
+export const fetchJobs = (api: ApiClient, query: { chip?: JobChip | null; q?: string | null; f?: string | null }, signal?: AbortSignal): Promise<JobsRead> =>
+  api.get('/portal/jobs', { query: { chip: query.chip ?? undefined, q: query.q?.trim() ? query.q.trim() : undefined, f: query.f?.trim() ? query.f.trim() : undefined }, schema: jobsSchema, signal })
 
 // ── one job ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 export const operationSchema = z.object({

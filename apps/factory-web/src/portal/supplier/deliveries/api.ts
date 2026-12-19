@@ -50,8 +50,8 @@ export type NoticeRow = z.infer<typeof noticeRowSchema>
 export const noticesSchema = z.object({ asOf: z.string(), mayWrite: z.boolean(), counts: z.record(z.string(), z.number()), items: z.array(noticeRowSchema), more: z.boolean(), live })
 export type NoticesRead = z.infer<typeof noticesSchema>
 
-export const fetchNotices = (api: ApiClient, query: { state?: NoticeState | null; q?: string | null }, signal?: AbortSignal): Promise<NoticesRead> =>
-  api.get('/portal/ship-notices', { query: { state: query.state ?? undefined, q: query.q?.trim() ? query.q.trim() : undefined }, schema: noticesSchema, signal })
+export const fetchNotices = (api: ApiClient, query: { state?: NoticeState | null; q?: string | null; f?: string | null }, signal?: AbortSignal): Promise<NoticesRead> =>
+  api.get('/portal/ship-notices', { query: { state: query.state ?? undefined, q: query.q?.trim() ? query.q.trim() : undefined, f: query.f?.trim() ? query.f.trim() : undefined }, schema: noticesSchema, signal })
 
 // ── the lines it may ship ────────────────────────────────────────────────────────────────────────────────────────────
 export const lineChoiceSchema = z.object({

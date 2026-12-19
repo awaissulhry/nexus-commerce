@@ -55,7 +55,7 @@ const isMoneyField = (list: string, key: string): boolean => {
 describe('N33 — the portal bars', () => {
   it('one source per list, a known list key, a right of its own, and no field the customer does not read on its row', () => {
     const sources = portalFilterSources()
-    expect(sources.map((source) => source.spec.list).sort()).toEqual(['portal.agreed', 'portal.customers', 'portal.customers.2', 'portal.documents', 'portal.documents.2', 'portal.orders', 'portal.prices', 'portal.production', 'portal.returns', 'portal.samples', 'portal.samples.2'])
+    expect(sources.map((source) => source.spec.list).sort()).toEqual(['portal.accounting', 'portal.agreed', 'portal.customers', 'portal.customers.2', 'portal.documents', 'portal.documents.2', 'portal.jobs', 'portal.orders', 'portal.prices', 'portal.production', 'portal.purchase-orders', 'portal.returns', 'portal.samples', 'portal.samples.2', 'portal.ship-notices'])
     for (const { spec, permission } of sources) {
       expect(LIST_KEY.test(spec.list), spec.list).toBe(true)
       expect(permission, spec.list).toMatch(/^portal\./)

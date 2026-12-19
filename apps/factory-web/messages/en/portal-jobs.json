@@ -322,7 +322,7 @@
     "count_other": "{count} jobs",
     "search": "Search the jobs",
     "searchHint": "Job no., work order or style",
-    "capped": "Only the latest 500 jobs are shown: search to find an older one.",
+    "capped": "Only the newest {count} jobs are shown here. Use the filters to find an older one.",
     "fileName": "jobs"
   },
   "keys": {

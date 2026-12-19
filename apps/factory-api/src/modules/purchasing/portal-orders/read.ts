@@ -13,6 +13,7 @@ import { PORTAL_DECLINE_REASONS, PORTAL_LINE_ANSWERS, portalAnswerSummary, porta
 import { CHIP_STATUSES, CHIP_WORDS, defaultChipOf, ORDER_CHIPS, portalAnswerProblem, SUPPLIER_STATE_WORDS, supplierStateOf, type OrderChip } from '@nexus/factory-domain/purchasing/portal-orders/views'
 import { answerOfState, changeWords, revisionDiff, type RevisionLine, type RevisionState } from '@nexus/factory-domain/purchasing/revisions/revisions'
 import { actorOf, requireContext } from '../../../core/context'
+import type { FilterChoice } from '../../../platform/list-filters/source'
 import { portalSessionOf, type PortalSession } from '../../../platform/auth/portal/authenticator'
 import { systemCallerOf } from '../../../platform/files/files'
 import { expectedLinesOf } from '../orders'
@@ -21,6 +22,7 @@ import { dayOf, decimal, quantityText, type Reader } from '../store'
 import { SUPPLIER_LINE_COLUMNS, SUPPLIER_ORDER_COLUMNS } from '../supplier-view'
 import { siteAddressOf } from '../views'
 import { readShipTo, shipToPrintOf, type ShipToFacts } from '../po-depth/store'
+import { portalOrderKeeps, portalOrdersAsks, portalOrdersWhere, UNSENT_STATUSES } from './bar'
 
 /**
  * The supplier's purchase orders in the portal (B-W2b-174; SCM-094 "PO list and detail"; design portal.supplier.orders: the
@@ -80,15 +82,19 @@ export function mayAnswer(request: FastifyRequest, session: PortalSession, order
 export interface PortalListQuery {
   readonly chip?: OrderChip | undefined
   readonly q?: string | undefined
+  /** N33 F3: the filter bar's term (./bar.ts). */
+  readonly f?: string | undefined
 }
 
 /** GET /portal/purchase-orders: the chips with their counts, the orders of a chip, late ones marked (no price). */
 export async function listPortalOrders(request: FastifyRequest, query: PortalListQuery, now: Date) {
   const session = portalSessionOf(request)
   const today = businessDate(now)
+  // N33 F3: what the bar asks (400 / 403 before any read), narrowing the read before its cut.
+  const asks = portalOrdersAsks(actorOf(requireContext(request)), query.f)
   const rows = await request.withClient((client) =>
     client.purchaseOrder.findMany({
-      where: { AND: [heldWhere(session), searchOf(query.q)] },
+      where: { AND: [heldWhere(session), searchOf(query.q), portalOrdersWhere(asks, today)] },
       orderBy: [{ sentAt: 'desc' }, { number: 'desc' }],
       take: LIST_MAX + 1,
       select: {
@@ -103,7 +109,7 @@ export async function listPortalOrders(request: FastifyRequest, query: PortalLis
         supplierRef: true,
         proposalSupplierRef: true,
         version: true,
-        lines: { where: { cancelledAt: null }, select: { needDate: true } },
+        lines: { where: { cancelledAt: null }, select: { needDate: true, itemId: true } },
       },
     }),
   )
@@ -124,18 +130,28 @@ export async function listPortalOrders(request: FastifyRequest, query: PortalLis
     const next = nextOf.get(line.purchaseOrderId)
     if (!next || line.expectedDate < next) nextOf.set(line.purchaseOrderId, line.expectedDate)
   }
+  // N33 F3: the exact test of the bar, before the counts (an order we are changing by the revision the supplier holds).
+  const keeps = portalOrderKeeps(asks, today)
+  const kept =
+    asks.size === 0
+      ? page
+      : page.filter((row) => {
+          const heldState = held.get(row.id)
+          const itemIds = heldState ? heldState.lines.filter((line) => !line.cancelled).map((line) => line.itemId) : row.lines.map((line) => line.itemId)
+          return keeps({ status: row.status, nextExpected: nextOf.get(row.id) ?? null, late: late.has(row.id), itemIds, sentAt: row.sentAt })
+        })
   const counts = new Map<OrderChip, number>(ORDER_CHIPS.map((chip) => [chip, 0]))
-  for (const row of page) {
+  for (const row of kept) {
     counts.set('ALL', counts.get('ALL')! + 1)
     for (const chip of ORDER_CHIPS) if (chip !== 'ALL' && CHIP_STATUSES[chip].includes(row.status as PurchaseOrderStatus)) counts.set(chip, counts.get(chip)! + 1)
   }
   const chip = query.chip ?? defaultChipOf(counts.get('TO_CONFIRM')!)
-  const shown = chip === 'ALL' ? page : page.filter((row) => CHIP_STATUSES[chip].includes(row.status as PurchaseOrderStatus))
+  const shown = chip === 'ALL' ? kept : kept.filter((row) => CHIP_STATUSES[chip].includes(row.status as PurchaseOrderStatus))
   return {
     asOf: toUtcIso(now),
     chip,
     chips: ORDER_CHIPS.map((entry) => ({ chip: entry, count: counts.get(entry)!, words: CHIP_WORDS[entry] })),
-    counts: { toConfirm: counts.get('TO_CONFIRM')!, late: page.filter((row) => late.has(row.id)).length },
+    counts: { toConfirm: counts.get('TO_CONFIRM')!, late: kept.filter((row) => late.has(row.id)).length },
     items: shown.map((row) => {
       const state = supplierStateOf(row.status)
       const heldState = held.get(row.id)
@@ -167,6 +183,45 @@ export async function listPortalOrders(request: FastifyRequest, query: PortalLis
 }
 
 /** The events after which a portal page of purchase orders reads again (the partner's live channel, B-W2b-167). */
+/** N33 F3: how many line rows the bar's `material` choices read at most (the articles of the supplier's own orders). */
+const MATERIAL_LINES_MAX = 2000
+
+/**
+ * N33 F3 — the choices of the bar's `material`: the articles of the orders the supplier holds (a sent order's live lines, the revision
+ * the supplier holds of an order we are changing — never the draft's edits), read in the session's own scope (row-level security: this
+ * party's orders only). Their code and name are read in the system scope for THOSE ids only, as the order's page names them: the
+ * supplier's own article code where the line has one. Never a price, a customer or a brand.
+ */
+export async function portalOrderMaterials(request: FastifyRequest): Promise<FilterChoice[]> {
+  const session = portalSessionOf(request)
+  const own = await request.withClient(async (client) => {
+    const lines = await client.purchaseOrderLine.findMany({
+      where: { cancelledAt: null, purchaseOrder: { AND: [heldWhere(session), { status: { notIn: [...UNSENT_STATUSES] } }] } },
+      distinct: ['itemId', 'supplierArticleCode'],
+      orderBy: [{ itemId: 'asc' }, { supplierArticleCode: 'asc' }],
+      take: MATERIAL_LINES_MAX,
+      select: { itemId: true, supplierArticleCode: true },
+    })
+    const drafts = await client.purchaseOrder.findMany({ where: { AND: [heldWhere(session), { status: { in: [...UNSENT_STATUSES] } }] }, select: { id: true } })
+    const revisions =
+      drafts.length === 0 ? [] : await client.purchaseOrderRevision.findMany({ where: { purchaseOrderId: { in: drafts.map((draft) => draft.id) } }, orderBy: { revision: 'desc' }, select: { purchaseOrderId: true, after: true } })
+    const latest = new Map<string, RevisionState>()
+    for (const row of revisions) if (!latest.has(row.purchaseOrderId)) latest.set(row.purchaseOrderId, row.after as unknown as RevisionState)
+    const heldLines = [...latest.values()].flatMap((state) => state.lines.filter((line) => !line.cancelled).map((line) => ({ itemId: line.itemId, supplierArticleCode: line.supplierArticleCode ?? null })))
+    return [...lines, ...heldLines]
+  })
+  if (own.length === 0) return []
+  const codes = new Map<string, string | null>()
+  for (const line of own) if (!codes.has(line.itemId) || (codes.get(line.itemId) === null && line.supplierArticleCode)) codes.set(line.itemId, line.supplierArticleCode)
+  const labels = await system(request, session).withClient((client) => labelsOf(client, [...codes.keys()], []))
+  return [...codes.entries()]
+    .flatMap(([itemId, articleCode]) => {
+      const item = labels.items.get(itemId)
+      return item ? [{ value: itemId, label: `${articleCode ?? item.code} · ${item.name}` }] : []
+    })
+    .sort((a, b) => a.label.localeCompare(b.label))
+}
+
 export const PORTAL_ORDER_EVENTS: string[] = ['partner_task.opened', 'partner_task.closed', 'partner_task.reopened']
 
 // ---- the record ---------------------------------------------------------------------------------------------------------------

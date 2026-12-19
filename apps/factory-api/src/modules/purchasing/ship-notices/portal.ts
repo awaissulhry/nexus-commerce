@@ -49,6 +49,8 @@ import { allocateNumber } from '../../../platform/numbering/allocate'
 import { commandOn } from '../../../platform/portal/tasks/clock'
 import { dayOf, dayValue, type Reader } from '../store'
 import { checkOf, crViEvidenceOf, noticeView, openOf, orderLinesOf, readNotice, readNoticeLines, type NoticeHideRow, type NoticeLineRow, type NoticeRow, type OrderLineView } from './store'
+import type { FilterChoice } from '../../../platform/list-filters/source'
+import { portalNoticeKeeps, portalNoticesAsks, portalNoticesWhere } from './bar'
 
 /**
  * The supplier's ship notices in the portal (B-W2b-182; SCM-106 "Create ship notice from PO", SCM-107 "Leather packing list
@@ -145,6 +147,8 @@ export interface ListQuery {
   readonly state?: NoticeState | undefined
   readonly purchaseOrderId?: string | undefined
   readonly q?: string | undefined
+  /** N33 F3: the filter bar's term (./bar.ts). */
+  readonly f?: string | undefined
 }
 
 /** GET /portal/ship-notices: every notice of the portal's company, newest first, its state in the design's words. */
@@ -152,11 +156,14 @@ export async function listNotices(request: FastifyRequest, query: ListQuery, now
   const session = portalSessionOf(request)
   const today = todayAt(now)
   const text = query.q?.trim()
+  // N33 F3: what the bar asks (400 / 403 before any read), narrowing the read before its cut.
+  const asks = portalNoticesAsks(actorOf(requireContext(request)), query.f)
   const rows = await request.withClient(async (client) =>
     client.shipNotice.findMany({
       where: {
         AND: [
           { companyId: session.company.id },
+          portalNoticesWhere(asks, today),
           query.purchaseOrderId && isUuid(query.purchaseOrderId) ? { purchaseOrderId: query.purchaseOrderId } : {},
           text
             ? {
@@ -219,15 +226,33 @@ export async function listNotices(request: FastifyRequest, query: ListQuery, now
       version: row.version,
     }
   })
-  const counts = Object.fromEntries(NOTICE_STATES.map((state) => [state, items.filter((item) => item.state === state).length])) as Record<NoticeState, number>
+  // N33 F3: the exact test of the bar, before the counts (the state as the row says it, late only while a notice is open).
+  const keeps = portalNoticeKeeps(asks, today)
+  const kept = asks.size === 0 ? items : items.filter(keeps)
+  const counts = Object.fromEntries(NOTICE_STATES.map((state) => [state, kept.filter((item) => item.state === state).length])) as Record<NoticeState, number>
   return {
     asOf: toUtcIso(now),
     mayWrite: mayWrite(request, session),
     counts,
-    items: query.state ? items.filter((item) => item.state === query.state) : items,
+    items: query.state ? kept.filter((item) => item.state === query.state) : kept,
     more: rows.length > LIST_MAX,
     live: { events: ['ship_notice.sent', 'ship_notice.changed', 'ship_notice.cancelled', 'ship_notice.received', 'ship_notice.reopened'] },
   }
+}
+
+/** N33 F3: how many notices the bar's `order` choices read at most. */
+const ORDER_CHOICES_MAX = 2000
+
+/**
+ * N33 F3 — the choices of the bar's `order`: the purchase orders of the supplier's own notices (the session's scope: row-level security
+ * keeps them to this party), by the number the list shows. Never a customer, a brand or a price.
+ */
+export async function portalNoticeOrders(request: FastifyRequest): Promise<FilterChoice[]> {
+  const session = portalSessionOf(request)
+  const rows = await request.withClient((client) =>
+    client.shipNotice.findMany({ where: { companyId: session.company.id }, distinct: ['purchaseOrderId'], orderBy: { purchaseOrderId: 'asc' }, take: ORDER_CHOICES_MAX, select: { purchaseOrderId: true, purchaseOrder: { select: { number: true } } } }),
+  )
+  return rows.map((row) => ({ value: row.purchaseOrderId, label: row.purchaseOrder.number })).sort((a, b) => b.label.localeCompare(a.label))
 }
 
 const lineChoice = (line: OrderLineView) => ({
