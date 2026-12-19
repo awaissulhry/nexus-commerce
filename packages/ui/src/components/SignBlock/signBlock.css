@@ -56,18 +56,12 @@
   flex-direction: column;
   gap: var(--nds-space-2);
 }
-/* The whole line is the tick's target: at least the density's smallest target tall. */
+/* The whole line is the tick's target: at least the density's smallest target tall. Padding, not centring: a one-line
+   tick is centred in the target, and one that wraps keeps its box on the first line. The box itself (its size with the
+   density, never squeezed) is the DS Checkbox's (primitives.css). */
 .nds-sign-ack > .nds-check {
-  align-items: center;
   min-height: var(--nds-density-target-min);
-  font-size: var(--nds-density-font-body);
-  cursor: pointer;
-}
-.nds-sign-ack > .nds-check > input {
-  /* The console's 15 px box at standard, larger on the touch tiers. */
-  width: max(15px, calc(var(--nds-density-icon) * 0.9));
-  height: max(15px, calc(var(--nds-density-icon) * 0.9));
-  flex-shrink: 0;
+  padding-block: max(0px, calc((var(--nds-density-target-min) - 1lh) / 2));
 }
 .nds-sign-ack[data-invalid='true'] > .nds-check {
   color: var(--nds-danger-text);

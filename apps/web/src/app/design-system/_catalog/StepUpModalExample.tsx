@@ -10,7 +10,7 @@ export function StepUpModalExample() {
   const [result, setResult] = useState('Nothing saved yet')
   return <section id="step-up-modal-example">
     <h3>StepUpModal</h3>
-    <p>Before a raise: one sentence that names what rises, the 6-digit code from the authenticator app, and the API&apos;s answer. Six digits enable the button; Enter submits; Escape cancels. A lowering never opens it.</p>
+    <p>Before a raise: one sentence that names what rises, the 6-digit code from the authenticator app in six boxes, and the API&apos;s answer under them. The sixth digit sends the code; until then the button is held with the code&apos;s hint; while the code is checked both buttons are held. Escape cancels. A lowering never opens it.</p>
     <Button size="sm" variant="secondary" onClick={() => { setError(null); setOpen(true) }}>Save 2 changes…</Button>
     <StepUpModal open={open} title="Your authenticator code" sentence="It raises the highest bid and the monthly spend cap. Lowering never asks for a code."
       confirmLabel="Save 2 changes" busy={false} error={error} onClose={() => setOpen(false)}

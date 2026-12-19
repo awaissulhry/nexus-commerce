@@ -8,15 +8,18 @@
  * request that raises, and the Control Room's Strategy tab. One dialog, so a code is asked for the same way everywhere.
  *
  * The API checks the code once (lib/auth/step-up.ts) and the permission (settings.security.manage); this dialog only
- * collects it and shows the API's answer (`error`), with the field focused for the next try. Six digits enable Confirm;
- * Enter submits; Escape cancels.
+ * collects it and shows the API's answer (`error`), with the code ready for the next try.
+ *
+ * The code is the DS `CodeInput` (2026-12-19, ds-controls PR-A): six boxes, the whole code pastes at once, and the sixth
+ * digit submits — as the portal sign-in and the approval link ask for a code. Enter submits too; Escape cancels. A code
+ * is sent once: Enter right after the sixth digit does not send it again. While the API checks it the boxes and both
+ * buttons are HELD (never `disabled`, Button's rule): they keep the focus and say why; the boxes say "Checking…".
+ * Confirm is held with the code's hint until six digits are in.
  */
 import { useEffect, useId, useRef, useState } from 'react'
-import { Banner } from '../components/Banner'
-import { Field } from '../components/Field'
+import { CodeInput } from '../components/CodeInput/CodeInput'
 import { Modal } from '../components/Modal'
 import { Button } from '../primitives/Button'
-import { Input } from '../primitives/Input'
 import { mergeLabels } from '../lib/labels'
 import { STEP_UP_MODAL_LABELS, type StepUpModalLabels } from './StepUpModalLabels'
 
@@ -38,23 +41,39 @@ export interface StepUpModalProps {
   labels?: Partial<StepUpModalLabels>
 }
 
+const SIX_DIGITS = /^\d{6}$/
+
 export function StepUpModal({ open, title, sentence, busy, error, onSubmit, onClose, confirmLabel, className, labels }: StepUpModalProps) {
   const words = mergeLabels(STEP_UP_MODAL_LABELS, labels)
   const [code, setCode] = useState('')
   const id = useId()
-  const input = useRef<HTMLInputElement>(null)
+  // The code last sent and not answered yet: the sixth digit sends it, and an Enter straight after must not send it twice.
+  const sent = useRef<string | null>(null)
   useEffect(() => {
     if (open) setCode('')
+    sent.current = null
   }, [open])
-  // A refused code comes back with the field ready for the next one: the input is disabled while it is checked, which
-  // drops the focus, so it is given back (and the wrong code selected) once the answer is in.
+  // An answer came back (or nothing is being checked): the same code may be sent again (a network failure is worth a retry).
+  useEffect(() => {
+    if (!busy) sent.current = null
+  }, [busy, error])
+  // A refused code comes back with the field ready for the next one: the focus may be on Confirm, so it is given back to the
+  // code, and the wrong code selected (the next digit typed replaces it).
   useEffect(() => {
     if (open && !busy && error) {
-      input.current?.focus()
-      input.current?.select()
+      const field = typeof document === 'undefined' ? null : document.getElementById(id)
+      if (field instanceof HTMLInputElement) {
+        field.focus()
+        field.select()
+      }
     }
-  }, [open, busy, error])
-  const ready = !busy && /^\d{6}$/.test(code)
+  }, [open, busy, error, id])
+  const ready = !busy && SIX_DIGITS.test(code)
+  const submit = (value: string) => {
+    if (busy || !SIX_DIGITS.test(value) || sent.current === value) return
+    sent.current = value
+    onSubmit(value)
+  }
   return (
     <Modal
       open={open}
@@ -65,9 +84,9 @@ export function StepUpModal({ open, title, sentence, busy, error, onSubmit, onCl
       labels={{ close: words.close }}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>{words.cancel}</Button>
-          <Button variant="primary" disabled={!ready} onClick={() => ready && onSubmit(code)}>
-            {busy ? words.checking : confirmLabel === undefined ? words.confirm : confirmLabel}
+          <Button variant="secondary" onClick={onClose} heldReason={busy ? words.checking : null}>{words.cancel}</Button>
+          <Button variant="primary" heldReason={busy ? words.checking : ready ? null : words.codeHint} onClick={() => submit(code)}>
+            {confirmLabel === undefined ? words.confirm : confirmLabel}
           </Button>
         </>
       }
@@ -76,26 +95,22 @@ export function StepUpModal({ open, title, sentence, busy, error, onSubmit, onCl
         className="nds-stepup"
         onSubmit={(event) => {
           event.preventDefault()
-          if (ready) onSubmit(code)
+          submit(code)
         }}
       >
         <p className="nds-stepup-note">{sentence}</p>
-        {error && <Banner tone="danger">{error}</Banner>}
-        <Field label={words.code} required hint={words.codeHint} htmlFor={id}>
-          <Input
-            ref={input}
-            id={id}
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            pattern="[0-9]{6}"
-            maxLength={6}
-            required
-            autoFocus
-            value={code}
-            onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
-            disabled={busy}
-          />
-        </Field>
+        <CodeInput
+          id={id}
+          value={code}
+          onChange={setCode}
+          onComplete={submit}
+          label={words.code}
+          hint={words.codeHint}
+          error={error}
+          busy={busy}
+          autoFocus
+          labels={{ checking: words.checking }}
+        />
       </form>
     </Modal>
   )

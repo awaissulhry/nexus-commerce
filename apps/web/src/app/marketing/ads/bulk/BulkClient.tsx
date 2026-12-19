@@ -463,6 +463,7 @@ function BulkInner() {
                     )}
                     <Checkbox
                       className="bulk-opt--check"
+                      tone="danger"
                       checked={applyLive}
                       onChange={(e) => setApplyLive(e.target.checked)}
                       label={<>Push to Amazon now <em>— otherwise changes queue behind the write gate</em></>}

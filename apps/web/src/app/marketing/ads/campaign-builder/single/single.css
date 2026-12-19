@@ -25,7 +25,7 @@
 /* SB.2 — radio list (bidding strategy + sites): radio · bold title · description. */
 .h10-scb-radios { display: flex; flex-direction: column; gap: 16px; }
 .h10-scb-radio { display: grid; grid-template-columns: 16px 1fr; gap: 11px; cursor: pointer; align-items: start; }
-.h10-scb-radio input { margin: 2px 0 0; width: 15px; height: 15px; accent-color: var(--nds-text-link); cursor: pointer; }
+.h10-scb-radio input { margin: 2px 0 0; width: 15px; height: 15px; cursor: pointer; }
 .h10-scb-radio .rb { display: flex; flex-direction: column; gap: 3px; }
 .h10-scb-radio .rb b { font-size: 13.5px; font-weight: 600; color: var(--nds-grey-900); }
 .h10-scb-radio .rb .d { font-size: 12.5px; color: var(--nds-grey-600); line-height: 1.45; max-width: 680px; }
@@ -42,7 +42,7 @@
 .h10-spw-ps-rcol.sv .svcol { display: inline-flex; align-items: center; gap: 5px; }
 .h10-spw-ps-rcol.sv .newtag { background: var(--nds-blue-100); color: var(--nds-blue-700); font-size: 9px; font-weight: 800; padding: 1px 5px; border-radius: 4px; text-transform: uppercase; letter-spacing: .3px; }
 .h10-spw-ps-right .row .h10-spw-ps-sv { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; width: 116px; }
-.h10-spw-ps-right .row .h10-spw-ps-sv input { width: 15px; height: 15px; accent-color: var(--nds-text-link); cursor: pointer; }
+.h10-spw-ps-right .row .h10-spw-ps-sv input { width: 15px; height: 15px; cursor: pointer; }
 
 /* SB.4 — Budget & Default Bid */
 .h10-scb-budget { display: flex; gap: 40px; flex-wrap: wrap; }

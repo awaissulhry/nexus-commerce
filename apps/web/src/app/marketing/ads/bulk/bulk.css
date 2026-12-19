@@ -324,11 +324,9 @@
   color: var(--ds-text-secondary, #475569);
 }
 .bulk-opt--check em { font-style: normal; color: var(--nds-grey-600); }
-/* The DS `Checkbox` owns the box (15px, native, accent-tinted); the one thing it cannot
-   express is tone, and this tick is the destructive control in the tray — it pushes to
-   Amazon. The attribute selector outranks `.nds-check input` on specificity, so the
-   danger accent holds whatever order the two stylesheets load in. Logged in DS-GAPS.md. */
-.bulk-opt--check input[type='checkbox'] { accent-color: var(--ds-danger, #dc2626); }
+/* The DS `Checkbox` owns the box. This tick is the destructive control in the tray (it pushes to
+   Amazon), so it is `tone="danger"`: the DS fills it red (ds-controls PR-A; the DS draws every box,
+   so the old `accent-color` here no longer reached it). */
 
 .bulk-rowacts { display: flex; gap: 6px; white-space: nowrap; }
 

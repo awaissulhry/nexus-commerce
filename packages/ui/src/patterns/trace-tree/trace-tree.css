@@ -77,7 +77,6 @@
 .nds-tracetree-box {
   grid-column: 2;
   margin: 0;
-  accent-color: var(--nds-primary);
 }
 .nds-tracetree-main {
   display: flex;

@@ -29,9 +29,12 @@
  * ## Why nothing existing can change
  *
  * 🔴 A tier redefines ONLY `--nds-density-*` tokens — never `--nds-font-size-base`, `--nds-control-h-*` or any other
- * existing token — so a tier can change only what reads `--nds-density-*`. Today nothing does: no existing component,
- * and no existing page, draws differently, even inside a tier. A component opts in by reading them. `density.vitest.test.ts`
- * holds the names (and that no colour is among them).
+ * existing token — so a tier can change only what reads `--nds-density-*`. A component opts in by reading them; on the
+ * standard tier their values are the console's own, so an opted-in part draws as before outside a tier. Opted in so far:
+ * the portal and floor parts built for a tier (ActionList, PartnerThread, SignBlock …), and since ds-controls PR-A
+ * (2026-12-19) Checkbox, Radio and RadioCard (box size, label text, focus ring) and, on a phone, the DS text fields
+ * (16 px). Button, Input, Field, Banner, SegmentedControl and ToolbarButton do not (.claude/DS-GAPS.md).
+ * `density.vitest.test.ts` holds the names (and that no colour is among them).
  *
  * No colour here either: a tier is dimensions only, so every contrast pair the contrast guard measures, light and dark,
  * holds in every tier unchanged.

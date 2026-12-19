@@ -133,6 +133,7 @@ import { ShopifyOptionsExample } from './ShopifyOptionsExample'
 import { EmbeddedDrawerExample } from './EmbeddedDrawerExample'
 import { DrawerFooterExample } from './DrawerFooterExample'
 import { StepUpModalExample } from './StepUpModalExample'
+import { TickBoxesExample } from './controls/TickBoxesExample'
 import { WorkspaceSubheaderExample } from './WorkspaceSubheaderExample'
 import { AppRailExample } from './AppRailExample'
 import { BreadcrumbsExample } from './BreadcrumbsExample'
@@ -1211,6 +1212,7 @@ export function TokenCatalog() {
         <ShopifyOptionsExample />
         <EmbeddedDrawerExample />
         <DrawerFooterExample />
+        <TickBoxesExample />
         <StepUpModalExample />
         <ReviewChangesModalExample />
         <DetailModalExample />

@@ -12,6 +12,9 @@ export { Pill, type PillProps } from './Pill'
 export { Badge, type BadgeProps, type AdProgram } from './Badge'
 export { Tag, type TagProps, type TagTone, type LegacyTagTone } from './Tag'
 export { Input, type InputProps } from './Input'
+// ds-controls PR-A (2026-12-19) — a password field with its show/hide button (the Factory design's "Password (show/hide)").
+export { PasswordInput, type PasswordInputProps } from './PasswordInput'
+export { PASSWORD_INPUT_LABELS, type PasswordInputLabels } from './PasswordInputLabels'
 export { Textarea, type TextareaProps } from './Textarea'
 // Reviews parts (2026-10-26) — the Textarea counter's rules: characters as a person sees them, never a block on typing.
 export { countCharacters, charactersOver, counterWords, overWords, textareaCount, type TextareaCount } from './textareaCounter'
