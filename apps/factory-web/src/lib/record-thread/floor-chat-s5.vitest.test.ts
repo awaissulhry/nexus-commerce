@@ -69,6 +69,23 @@ describe('the office’s door', () => {
       ['/chat/bridges/g1/files/f2/show', { to: 'floor', version: 1 }],
     ])
   })
+  // Next round PR-11 (the Owner's answer D2 = A): who may Show may Hide — the way back, on a paper Show let through.
+  it('a paper Show let through: "Hide from the brand" · "Hide from the floor" by the server\'s word (`mayHide`), pressing its own route with the file\'s version', async () => {
+    const card = cardOf(5)
+    const shown = (mayHide: 'brand' | 'floor' | undefined) => ({ ...card, files: card.files.map((file) => ({ ...file, waits: undefined, mayShow: undefined, mayHide })) })
+    const hideHtml = (message: CardMessage, withDoor = true) => inBridge(createElement(MessageCard, { message, context: { partyName: 'Brand Beta', canReadFiles: true, canReply: false }, ...(withDoor ? { actions: { onHideFile: still } } : {}) }))
+    expect(textOf(hideHtml(shown('brand')))).toContain('Hide from the brand')
+    expect(textOf(hideHtml(shown('floor')))).toContain('Hide from the floor')
+    expect(textOf(hideHtml(shown(undefined)))).not.toMatch(/Hide from the (brand|floor)/)
+    expect(textOf(hideHtml(shown('brand'), false))).not.toContain('Hide from the brand')
+    const attachment = { id: 'f1', kind: 'ATTACHMENT', originalName: 'mould-check.pdf', contentType: 'application/pdf', sizeBytes: 10, status: 'AVAILABLE' }
+    expect(attachmentSchema.parse({ ...attachment, mayHide: 'floor' })).toMatchObject({ mayHide: 'floor' })
+    expect(attachmentSchema.parse({ ...attachment, mayHide: 'nobody' })).not.toHaveProperty('mayHide', 'nobody')
+    const asked: unknown[] = []
+    const client = { post: async (path: string, request: { body: unknown }) => void asked.push([path, request.body]) } as unknown as Parameters<typeof chatFloorApiOf>[0]
+    await chatFloorApiOf(client).hideFile('g1', 'f1', 'brand', 4)
+    expect(asked).toEqual([['/chat/bridges/g1/files/f1/hide', { from: 'brand', version: 4 }]])
+  })
   it('a floor person added is named by the name the customer reads', () => {
     const card = createTranslator('en', CATALOGUE.en['record-thread-card'] ?? {})
     expect(officeQuietLineOf({ key: 'quiet.personAdded', args: { shownName: 'Team leader · Molding' }, count: 1, who: 'Sam Sales', whom: null } as never, card)).toBe('Sam Sales added Team leader · Molding')
