@@ -96,3 +96,28 @@ export async function logDeliveries(
   if (rows.length === 0) return
   await tx.notificationDelivery.createMany({ data: rows.map((row) => ({ ...row, channel, at, requestId, createdAt: at })) })
 }
+
+// ---- next round PR-11, item D4 (the Owner's answer D3 = A, 2026-12-18): the system settles what no longer waits ---------------------
+
+/** The office's open notices (not done) of these sentences, made by these events, on these records: what a rule may settle. */
+export async function openNoticesOn(client: Client, where: { readonly eventTypes: readonly string[]; readonly messageKeys: readonly string[]; readonly recordType: string; readonly recordIds: readonly string[] }): Promise<{ readonly id: string; readonly params: Prisma.JsonValue }[]> {
+  if (where.recordIds.length === 0 || where.eventTypes.length === 0 || where.messageKeys.length === 0) return []
+  return client.notification.findMany({
+    where: { partyId: null, doneAt: null, eventType: { in: [...where.eventTypes] }, messageKey: { in: [...where.messageKeys] }, recordType: where.recordType, recordId: { in: [...new Set(where.recordIds)] } },
+    orderBy: { id: 'asc' },
+    take: 1000,
+    select: { id: true, params: true },
+  })
+}
+
+/**
+ * Marks these notices done as their person's own "done" would (read now if unread, the snooze cleared), when a rule says they no longer
+ * wait for anybody (D3 = A: a withdrawn ask's). Only rows still open; their words never change. How many.
+ */
+export async function settleNotifications(tx: CommandTx, ids: readonly string[], now: Date): Promise<number> {
+  if (ids.length === 0) return 0
+  const open = { id: { in: [...new Set(ids)] }, doneAt: null }
+  await tx.notification.updateMany({ where: { ...open, readAt: null }, data: { readAt: now } })
+  const { count } = await tx.notification.updateMany({ where: open, data: { doneAt: now, snoozedAt: null, snoozedUntil: null, version: { increment: 1 }, updatedAt: now } })
+  return count
+}
