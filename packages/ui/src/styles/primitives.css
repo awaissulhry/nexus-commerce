@@ -693,6 +693,23 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* `leading` and `markAt="end"` (ds-controls PR-D, 2026-12-19; the Factory design's choice card: icon tile, words, radio on
+   the right). The tile at the start and the radio at the end both sit on the card's middle; the words take the room
+   between them. The radio is placed by the markup (no `order`), so only its line changes here: its size, edge, dot and
+   focus ring are the rules below. */
+.nds-radiocard > .rc-lead {
+  display: inline-flex;
+  flex: none;
+  align-self: center;
+}
+.nds-radiocard:is(.lead, .mark-end) .rc-body {
+  flex: 1;
+  min-width: 0;
+}
+.nds-radiocard.mark-end > input {
+  align-self: center;
+  margin-block: 0;
+}
 
 /* ── The DS's tick boxes and radios: ONE box, drawn by the DS in EVERY state (ds-controls PR-A, 2026-12-19; was gh-b-20) ──
    gh-b-20 drew only the UNCHECKED box (on a dark page the browser's is a filled grey square that reads as ticked) and left
@@ -1294,6 +1311,26 @@ input.nds-tracetree-box:focus-visible {
 .nds-toggle.xs         { width: 24px; height: 14px; }
 .nds-toggle.xs::after  { width: 10px; height: 10px; }
 .nds-toggle.xs.on::after { transform: translateX(10px); }
+/* The floor size (ds-controls PR-D, 2026-12-19; the Factory design's "Toggle (floor size, D1)"): tablets on a factory floor,
+   gloved hands. A 56 × 32 track (the floor's 56 px control, wide) with a 26 px knob 3 px in; a 48 px target around it
+   (the floor tier's smallest, `--nds-space-48`) without a new layout; the ring at the density's width and offset (3 px,
+   2 px off on the floor tier). Colours are the switch's own. */
+.nds-toggle.floor         { width: 56px; height: 32px; }
+.nds-toggle.floor::after  { top: 3px; left: 3px; width: 26px; height: 26px; }
+.nds-toggle.floor.on::after { transform: translateX(24px); }
+.nds-toggle.floor::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, var(--nds-space-48));
+  height: var(--nds-space-48);
+  transform: translate(-50%, -50%);
+}
+.nds-toggle.floor:focus-visible {
+  outline-width: var(--nds-density-focus-w);
+  outline-offset: var(--nds-density-focus-offset);
+}
 
 /* ── FilterChip ────────────────────────────────────────────────────────────
    A chip that toggles a filter. The two measurable hand-rolled versions agree on the shape
@@ -1330,7 +1367,7 @@ input.nds-tracetree-box:focus-visible {
   align-items: center;
   gap: 6px;
 }
-.nds-fchip:hover:not(:disabled):not([aria-pressed='true']) {
+.nds-fchip:hover:not(:disabled):not([aria-pressed='true'], [aria-checked='true']) {
   background: var(--nds-surface-hover);
   border-color: var(--nds-border-strong);
 }
@@ -1340,8 +1377,9 @@ input.nds-tracetree-box:focus-visible {
   border-color: var(--nds-primary);
   box-shadow: var(--nds-focus-ring);
 }
-/* blue-900 on blue-50 — 7.41:1. NOT blue-600, which is 4.36:1 and under AA. */
-.nds-fchip[aria-pressed='true'] {
+/* blue-900 on blue-50 — 7.41:1. NOT blue-600, which is 4.36:1 and under AA. The chip as a tick (`checked`, ds-controls
+   PR-D 2026-12-19: `role="checkbox"`) wears the same engaged look on `aria-checked`. */
+.nds-fchip:is([aria-pressed='true'], [aria-checked='true']) {
   background: var(--nds-fchip-on-bg);
   border-color: var(--nds-fchip-on-border);
   color: var(--nds-fchip-on-fg);
@@ -1350,7 +1388,7 @@ input.nds-tracetree-box:focus-visible {
   color: var(--nds-text-muted);
   font-variant-numeric: tabular-nums;
 }
-.nds-fchip[aria-pressed='true'] .c {
+.nds-fchip:is([aria-pressed='true'], [aria-checked='true']) .c {
   color: var(--nds-fchip-on-fg);
 }
 .nds-fchip .b {
@@ -1431,6 +1469,14 @@ input.nds-tracetree-box:focus-visible {
 .nds-tbtn.sm {
   width: 24px;
   height: 24px;
+}
+/* A top bar's icon button, as tall as the 36 px buttons beside it (ds-controls PR-D, 2026-12-19; the Factory portal's
+   bell and eye, its design's `.ptop .tbtn`: 36 px, the 8 px corner). Its look, hover, pressed state and ring are the
+   bare (or boxed) button's. */
+.nds-tbtn.lg {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--nds-radius-lg);
 }
 /* Danger tone — the HOVER is the cue. The buttons this replaces (.del, .mbrm, .strm) wash red on
    hover and that colour is the only signal they destroy something; their pair measured 5.94:1,
@@ -1745,6 +1791,11 @@ button.nds-token > .t,
 .nds-iconpick-opt.on { border-color: var(--nds-primary); background: var(--nds-wash-primary); }
 .nds-iconpick-opt:disabled { cursor: default; opacity: 0.5; }
 .nds-iconpick-opt:focus-visible { outline: 2px solid var(--nds-text); outline-offset: 1px; }
+/* An app's own icon (`icons`, ds-controls PR-D 2026-12-19): the second text colour, the text colour when picked (the
+   picked option's edge and wash above say it too); a `color` tints it as it tints the tag glyphs. */
+.nds-iconpick-own { display: inline-flex; color: var(--nds-text-2); }
+.nds-iconpick-opt.on .nds-iconpick-own { color: var(--nds-text); }
+.nds-iconpick-own > svg { display: block; }
 /* The glyph in a chip: the dot keeps its old shape, an icon sits on the text baseline. */
 .nds-tag-glyph { flex: none; }
 .nds-tag-glyph.dot { display: inline-block; border-radius: var(--nds-radius-round); }

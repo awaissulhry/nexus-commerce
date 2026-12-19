@@ -48,3 +48,27 @@
   line-height: 1.5;
   color: var(--nds-text-2);
 }
+
+/* ControlOptionsExample (ds-controls PR-D, 2026-12-19): the choice card's icon tile (the app's own content in `leading`) and a
+   floor switch's row (its words beside it; the whole row is the target). */
+.tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
+}
+
+.switchRow {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-density-gap);
+  min-height: var(--nds-density-control-h);
+  font-size: var(--nds-density-font-body);
+  font-weight: var(--nds-font-weight-semibold);
+  color: var(--nds-text);
+  cursor: pointer;
+}

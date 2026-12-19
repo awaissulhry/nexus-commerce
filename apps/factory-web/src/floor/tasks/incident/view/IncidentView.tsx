@@ -19,8 +19,6 @@ import {
   Send,
   ShieldCheck,
   Siren,
-  ToggleLeft,
-  ToggleRight,
   TriangleAlert,
   UserRound,
   Cog,
@@ -28,7 +26,7 @@ import {
   X,
 } from 'lucide-react'
 import { Field } from '@nexus/ui/components'
-import { Input } from '@nexus/ui/primitives'
+import { Input, Toggle } from '@nexus/ui/primitives'
 import { FloorActionBar, FloorButton, type FloorAction, type FloorActions } from '@nexus/ui/floor'
 import { FloorNamePicker } from '@nexus/ui/floor/FloorNamePicker/index'
 import type { ReasonTile } from '@nexus/ui/floor/ReasonGrid/index'
@@ -393,10 +391,12 @@ function Screen({ model, onAction, onFrame }: IncidentViewProps) {
               <h3 id="fw-in-name" className="fw-floor-subtitle">
                 {t('name.title')}
               </h3>
-              {/* The design's "Toggle (floor size, D1)": the DS Toggle has no floor size, so a floor button is the switch. */}
-              <FloorButton size="lg" block variant={without ? 'primary' : 'secondary'} role="switch" aria-checked={without} icon={without ? <ToggleRight /> : <ToggleLeft />} onClick={() => send({ type: 'withoutName', on: !without })}>
-                {t('name.switch')}
-              </FloorButton>
+              {/* The design's "Toggle (floor size, D1)" — ds-controls PR-D: the DS Toggle at its floor size (it was a floor button with the
+                  switch's role); its words beside it in the label, so the whole row is the target. */}
+              <label className="fw-in-switch">
+                <Toggle size="floor" checked={without} aria-labelledby="fw-in-switch-words" onChange={(on) => send({ type: 'withoutName', on })} />
+                <span id="fw-in-switch-words">{t('name.switch')}</span>
+              </label>
               {without ? (
                 <>
                   <TaskLine tone="success" icon={<ShieldCheck />}>

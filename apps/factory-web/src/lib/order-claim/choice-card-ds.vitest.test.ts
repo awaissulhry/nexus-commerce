@@ -55,24 +55,25 @@ describe('the claim window\'s picks are the DS RadioCard (both doors)', () => {
 
   it('the other kind picked: RETURN is the checked radio and its card is the picked one (`on`)', () => {
     const html = draw({ kind: 'RETURN' })
-    expect(html).toContain('<label class="nds-radiocard on fw-pord-choice"><input type="radio" name="claim-kind" checked="" value="RETURN"')
-    expect(html).toContain('<label class="nds-radiocard fw-pord-choice"><input type="radio" name="claim-kind" value="COMPLAINT"/>')
+    expect(html).toMatch(/<label class="nds-radiocard on mark-end lead fw-pord-choice">(?:(?!<\/label>)[\s\S])*<input type="radio" name="claim-kind" checked="" value="RETURN"\/><\/label>/)
+    expect(html).toMatch(/<label class="nds-radiocard mark-end lead fw-pord-choice">(?:(?!<\/label>)[\s\S])*<input type="radio" name="claim-kind" value="COMPLAINT"\/><\/label>/)
   })
 })
 
 describe('ChoiceCard — the ONE card part (claim window and "I paid")', () => {
-  it('a pick (the radio\'s change: a click, Space or an arrow key) calls onPick; the card is the DS RadioCard with its tile as `aside`', () => {
+  it('a pick (the radio\'s change: a click, Space or an arrow key) calls onPick; the card is the DS RadioCard: its tile `leading`, its radio at the end', () => {
     const onPick = vi.fn()
-    const card = ChoiceCard({ name: 'notice-mode', value: 'part', on: false, icon: Check, title: 'Another amount', line: 'You paid a part.', onPick }) as ReactElement<{ onChange: () => void; checked: boolean; selected: boolean; name: string; aside: ReactElement }>
+    const card = ChoiceCard({ name: 'notice-mode', value: 'part', on: false, icon: Check, title: 'Another amount', line: 'You paid a part.', onPick }) as ReactElement<{ onChange: () => void; checked: boolean; selected: boolean; name: string; markAt: string; leading: ReactElement; aside?: unknown }>
     expect(card.props.name).toBe('notice-mode')
     expect(card.props.checked).toBe(false)
     expect(card.props.selected).toBe(false)
+    expect(card.props.markAt).toBe('end')
+    expect(card.props.aside).toBeUndefined()
     card.props.onChange()
     expect(onPick).toHaveBeenCalledTimes(1)
     const html = render(createElement(ChoiceCard, { name: 'notice-mode', value: 'part', on: true, icon: Check, title: 'Another amount', line: 'You paid a part.' }))
-    expect(html).toContain('<label class="nds-radiocard on fw-pord-choice"><input type="radio" name="notice-mode" checked="" value="part"/>')
-    expect(html).toContain('<span class="rc-title">Another amount</span><span class="rc-desc">You paid a part.</span>')
-    expect(html).toContain('<span class="rc-aside"><span class="fw-pord-choice-i" aria-hidden="true"><svg')
+    // ds-controls PR-D: the markup is the design's order — the tile, the words, the radio on the right.
+    expect(html).toMatch(/^<label class="nds-radiocard on mark-end lead fw-pord-choice"><span class="rc-lead"><span class="fw-pord-choice-i" aria-hidden="true"><svg[\s\S]*?<\/svg><\/span><\/span><span class="rc-body"><span class="rc-title">Another amount<\/span><span class="rc-desc">You paid a part.<\/span><\/span><input type="radio" name="notice-mode" checked="" value="part"\/><\/label>$/)
   })
 
   it('"I paid" draws its two picks with the same part; no radio of its own', () => {
@@ -83,11 +84,11 @@ describe('ChoiceCard — the ONE card part (claim window and "I paid")', () => {
     expect(read('./view/ChoiceCard.tsx')).toContain("import { RadioCard } from '@nexus/ui/primitives'")
   })
 
-  it('the card\'s CSS only places the DS parts (the tile first, the radio last); the radio\'s size, colours and focus stay the DS\'s', () => {
+  it('the card\'s CSS moves nothing (PR-D: the DS places the tile and the radio); the radio\'s place, size, colours and focus stay the DS\'s', () => {
     const css = read('./claim-window.css').replace(/\/\*[\s\S]*?\*\//g, '')
-    expect(css).toContain('.fw-pord-choice > .rc-aside { order: -1;')
-    expect(css).toContain('.fw-pord-choice > input { order: 1; flex: none; align-self: center; margin: 0; }')
-    expect(css).not.toMatch(/\.fw-pord-choice[^{]*input[^{]*\{[^}]*(width|height|border|background|accent-color|outline)/)
+    expect(css).not.toMatch(/\border:/)
+    expect(css).not.toContain('rc-aside')
+    expect(css).not.toMatch(/\.fw-pord-choice[^{]*input[^{]*\{/)
     expect(css).toContain('.fw-pord-choice.on { border-color: var(--nds-primary); background: var(--nds-primary-soft); }')
   })
 })

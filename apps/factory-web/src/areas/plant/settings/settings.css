@@ -122,19 +122,6 @@
   font-weight: var(--nds-font-weight-medium);
 }
 
-.fw-pls-icons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--nds-space-4);
-  min-width: 0;
-}
-
-.fw-pls-icon {
-  min-width: 36px;
-  min-height: 36px;
-  justify-content: center;
-}
-
 .fw-pls-keys {
   display: flex;
   flex-direction: column;

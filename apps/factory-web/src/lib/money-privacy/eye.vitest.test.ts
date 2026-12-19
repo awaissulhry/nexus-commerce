@@ -78,7 +78,7 @@ describe('N18 — the eye button', () => {
   })
 
   it('portal: shown for a customer\'s buyer (money.price), not for a supplier, a workshop or the office\'s preview; the live frame decides by money.price', () => {
-    expect(portalBar('customer')).toMatch(/<button type="button" aria-label="Hide amounts" aria-pressed="false" class="nds-tbtn fw-ptop-money">/)
+    expect(portalBar('customer')).toMatch(/<button type="button" aria-label="Hide amounts" aria-pressed="false" class="nds-tbtn lg fw-ptop-money">/)
     expect(portalBar('customer', 'it')).toContain('aria-label="Nascondi gli importi"')
     for (const id of ['supplier', 'workshop', 'preview']) expect(portalBar(id), id).not.toContain('fw-ptop-money')
     const shell = read('../../portal/shell/PortalShell.tsx')

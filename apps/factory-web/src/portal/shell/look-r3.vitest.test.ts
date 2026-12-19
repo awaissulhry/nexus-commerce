@@ -84,7 +84,7 @@ describe('r1 — the top bar as the design (prototype base.css:83-92, v2.css:487
   })
   it('Chat as tall as the person (36), 12 px at each side, the portal\'s 16 px semibold words; the person button 36 high', () => {
     // over the DS small button's own rule (`.nds-btn.sm`, 0,2,0): 0,3,0. ds-controls PR-C (H-C E1): the 36 is the bar's ONE size,
-    // `--fw-ptop-btn` (the eye and the bell read it too: top-bar-one-size.vitest.test.ts).
+    // `--fw-ptop-btn` (the eye and the bell are the DS ToolbarButton's 36 px `lg`: top-bar-one-size.vitest.test.ts).
     expect(css).toMatch(/\.fw-ptop \{\s*--fw-ptop-btn: 36px;/)
     expect(css).toContain('.fw-ptop .fw-ptop-chat.nds-btn {\n  height: var(--fw-ptop-btn);\n  min-height: var(--fw-ptop-btn);\n  padding: 0 var(--nds-space-12);\n  border-radius: var(--nds-radius-lg);\n  font-size: var(--nds-density-font-body);\n  font-weight: var(--nds-font-weight-semibold);\n}')
     expect(css).toMatch(/\.fw-pmenu > \.nds-btn \{\s*height: var\(--fw-ptop-btn\);\s*min-height: var\(--fw-ptop-btn\);\s*gap: var\(--nds-space-8\);\s*padding: 0 var\(--nds-space-12\);/)

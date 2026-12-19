@@ -276,7 +276,8 @@ export function PartnerComposer({ model, actions }: { model: PartnerComposerMode
  * The designer chip: a checkbox (Space toggles it), the rule in its tooltip; held: a lock, `aria-disabled`, why in the tooltip.
  * ds-controls 2026-12-19 (PR-C): the DS FilterChip (its capsule, size, words and focus ring) — it was a hand-made chip. It keeps the
  * checkbox's role and `aria-checked` (a golden finds it by role and reads it checked; the DS chip's `pressed` would make it a toggle
- * button), so partner.css draws the DS chip's own engaged look on `aria-checked` (FilterChip keys it on `aria-pressed`: a DS gap).
+ * button). PR-D: the DS chip's own checkbox mode (`checked`: the role, `aria-checked` and the engaged look keyed on it), so partner.css
+ * no longer restates that look.
  */
 function DesignerChip({ designer, hintId, actions }: { designer: PartnerDesigner; hintId: string; actions?: PartnerComposerActions | undefined }): ReactNode {
   const held = designer.held
@@ -286,8 +287,7 @@ function DesignerChip({ designer, hintId, actions }: { designer: PartnerDesigner
     <>
       <Tooltip label={held ?? designer.hint} portal>
         <FilterChip
-          role="checkbox"
-          aria-checked={on}
+          checked={on}
           aria-disabled={held !== null ? true : undefined}
           aria-describedby={hintId}
           className={`fw-rtp-designer${held !== null ? ' is-held' : ''}`}
