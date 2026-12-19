@@ -90,7 +90,8 @@ describe('owb-po6.2 — Money: the plan, "I paid: tell the factory…" (a notice
     expect(parsed.addsUp.reduce((sum, row) => sum + row.amount, 0)).toBe(parsed.totals.stillToPay)
     for (const locale of ['en', 'it'] as const) for (const key of ADDS_UP_KEYS) expect(CATALOGUE[locale]['portal-order-page']![`money.addsUpKey.${key}`], `${locale} ${key}`).toBeTruthy()
     expect(CATALOGUE.en['portal-order-page']!['money.addsUpKey.NEVER_BILLED']).toBe('Cancelled pieces')
-    expect([CATALOGUE.en['portal-order-page']!['money.addsUpKey.CANCELLED_CHARGES'], CATALOGUE.it['portal-order-page']!['money.addsUpKey.CANCELLED_CHARGES']]).toEqual(['Cancelled charges', 'Spese annullate'])
+    // Look fault row 9 (pin moved): ONE word for the charges on the page — Italian "Costi extra", as its charge lines and Lines › Totals.
+    expect([CATALOGUE.en['portal-order-page']!['money.addsUpKey.CANCELLED_CHARGES'], CATALOGUE.it['portal-order-page']!['money.addsUpKey.CANCELLED_CHARGES']]).toEqual(['Cancelled charges', 'Costi extra annullati'])
     // The tab draws them (a zero part left out, paid too much with its plus). Next round Q1 = A (pin moved): + CANCELLED_CHARGES.
     const tab = read('./view/MoneyTab.tsx')
     expect(tab).toContain("['NEVER_BILLED', 'CANCELLED_CHARGES', 'CREDIT_NOTES', 'PAID', 'WRITTEN_OFF', 'PAID_TOO_MUCH']")

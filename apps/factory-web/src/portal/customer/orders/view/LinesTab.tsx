@@ -61,7 +61,8 @@ export function LinesTab({ model, record }: { model: OrderRecordViewModel; recor
             title={t('look.totals.title')}
             icon={<BarChart3 size={16} aria-hidden />}
             tone="emerald"
-            {...(money ? { info: t('look.totals.info') } : { answer: <strong>{t('look.lines.pieces', { count: pieces })}</strong> }) /* the money wall: without the price right nothing here says that a price is missing */}
+            // Next round look fault (row 9): the card's amounts are net (the lines' own); it says so, as Overview and Money say theirs with VAT.
+            {...(money ? { info: t('look.totals.info'), answer: t('look.totals.net') } : { answer: <strong>{t('look.lines.pieces', { count: pieces })}</strong> }) /* the money wall: without the price right nothing here says that a price is missing */}
           >
             {money ? (
               <KeyValues

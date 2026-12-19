@@ -1151,7 +1151,8 @@
       "charges": "Costi extra",
       "total": "Totale",
       "cancelled": "Pezzi annullati",
-      "cancelledCharges": "Costi extra annullati"
+      "cancelledCharges": "Costi extra annullati",
+      "net": "Importi senza IVA."
     },
     "linked": {
       "title": "Record collegati",
