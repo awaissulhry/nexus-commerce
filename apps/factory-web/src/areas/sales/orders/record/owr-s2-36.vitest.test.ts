@@ -105,7 +105,7 @@ describe('owr-s2-36 step 3 — W-14f: the head words, no ⋯, the round arrow, t
   it('the window, both doors: "A return" with the round arrow (lucide rotate-ccw, never undo2); the text field takes the first focus', () => {
     for (const reader of ['office', 'outside'] as const) {
       const html = drawClaim(reader)
-      const card = html.slice(html.indexOf('data-kind="RETURN"'))
+      const card = html.slice(html.indexOf('value="RETURN"')) // ds-controls PR-C: the DS RadioCard's radio (its icon tile after it)
       expect(card, reader).toContain('lucide-rotate-ccw')
       expect(html, reader).not.toContain('lucide-undo2')
       expect(html, reader).toMatch(/<input[^>]*data-autofocus="true"[^>]*>/)

@@ -45,8 +45,8 @@ describe('ONE part, both doors (never a copy)', () => {
 
   it('the choice cards\' rules live with the window; the portal\'s "Ask for a change" and "I paid" import them too', () => {
     const css = read('./claim-window.css')
-    expect(css).toContain('.fw-pord-choice.is-on .fw-pord-choice-i { background: var(--nds-primary); color: var(--nds-text-inverse); }')
-    expect(read('../../portal/customer/orders/view/order-tabs.css')).not.toContain('.fw-pord-choice.is-on')
+    expect(css).toContain('.fw-pord-choice.on .fw-pord-choice-i { background: var(--nds-primary); color: var(--nds-text-inverse); }') // ds-controls PR-C: the RadioCard's `on`
+    expect(read('../../portal/customer/orders/view/order-tabs.css')).not.toContain('.fw-pord-choice.on')
     expect(read('../../portal/customer/orders/view/AskChangeWindow.tsx')).toContain("import '../../../../lib/order-claim/claim-window.css'")
     expect(read('../../portal/customer/orders/view/MoneyTab.tsx')).toContain("import '../../../../lib/order-claim/claim-window.css'") // "I paid"
   })
@@ -121,13 +121,15 @@ describe('a return asks its piece (more than one) and its reason; the pieces\' r
   })
 })
 
-// glitch hunt gh-b-26 (VS14): in dark the radio's strong border on the card is 1.87:1 — an unpicked radio is hard to find.
+// glitch hunt gh-b-26 (VS14): in dark the radio's strong border on the card was 1.87:1 — an unpicked radio was hard to find.
+// ds-controls PR-C (2026-12-19; pin moved): the hand-drawn radio is gone; the DS radio's own unpicked edge (`--nds-check-edge`, 5.2–6.2:1
+// light and dark, packages/ui primitives.css) and picked look apply, so the card draws no radio colour of its own.
 describe('the choice radio in dark', () => {
-  it('its edge takes the DS quiet control grey (5.9:1 on the card); a picked radio keeps the primary; light as it was', () => {
+  it('is the DS radio: no hand-drawn radio rule left, in light or dark', () => {
     const css = read('./claim-window.css').replace(/\/\*[\s\S]*?\*\//g, '')
-    expect(css).toContain('.dark .fw-pord-choice-r { border-color: var(--nds-placeholder); }')
-    expect(css).toMatch(/\.fw-pord-choice-r \{[^}]*border: 2px solid var\(--nds-border-strong\);/)
-    // the picked rule (3 classes) outranks the dark one (2), so a picked radio stays primary in dark
-    expect(css).toContain('.fw-pord-choice.is-on .fw-pord-choice-r { border-color: var(--nds-primary);')
+    expect(css).not.toContain('fw-pord-choice-r')
+    expect(css).not.toContain('radial-gradient')
+    expect(css).not.toMatch(/\.fw-pord-choice > input \{[^}]*(border|background|width|height)/)
+    expect(read('./view/ChoiceCard.tsx')).toContain("import { RadioCard } from '@nexus/ui/primitives'")
   })
 })

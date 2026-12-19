@@ -106,16 +106,20 @@ describe('C-P7 — "Report a complaint or a return": the design’s choice cards
   // owr-s2-33: the portal reads the window as a reader outside (its words: "Report…", "Tell the factory")
   const draw = (over: Partial<ClaimWindowModel> = {}) => render(createElement(ReaderProvider, { reader: 'outside', children: createElement(ClaimWindowBody, { model: claimModel(over), actions: { onClose: () => undefined } }) }))
 
+  // ds-controls PR-C (2026-12-19, the Owner: "not aligning with the Nexus design system"; pin moved): the card is the DS RadioCard with
+  // the DS's own radio (was a hand-drawn one). The design's order is drawn by the card's CSS: the icon tile (the RadioCard's `aside`)
+  // first, the words, the DS radio last at the RIGHT; the picked card (the RadioCard's `on`) filled.
   it('each card: the icon tile first, then the words, then the radio at the RIGHT; the picked card is filled', () => {
     const html = draw()
-    const card = html.slice(html.indexOf('data-kind="COMPLAINT"'), html.indexOf('data-kind="RETURN"'))
-    expect(card.indexOf('fw-pord-choice-i')).toBeLessThan(card.indexOf('fw-pord-choice-t'))
-    expect(card.indexOf('fw-pord-choice-t')).toBeLessThan(card.indexOf('type="radio"'))
-    expect(html).toContain('class="fw-pord-choice is-on" data-kind="COMPLAINT"')
-    expect(html).toContain('class="fw-pord-choice" data-kind="RETURN"')
-    expect(html).not.toContain('nds-radiocard')
+    expect(html).toContain('class="nds-radiocard on fw-pord-choice"><input type="radio" name="claim-kind" checked="" value="COMPLAINT"')
+    expect(html).toContain('class="nds-radiocard fw-pord-choice"><input type="radio" name="claim-kind" value="RETURN"')
+    expect(html).not.toContain('fw-pord-choice-r')
+    const card = html.slice(html.indexOf('value="COMPLAINT"'), html.indexOf('value="RETURN"'))
+    expect(card).toContain('<span class="rc-aside"><span class="fw-pord-choice-i" aria-hidden="true">')
     const css = read('../../../lib/order-claim/claim-window.css') // owr-s2-33: the cards' rules live with the ONE window
-    expect(css).toContain('.fw-pord-choice.is-on .fw-pord-choice-i { background: var(--nds-primary); color: var(--nds-text-inverse); }')
+    expect(css).toContain('.fw-pord-choice > .rc-aside { order: -1;')
+    expect(css).toContain('.fw-pord-choice > input { order: 1;')
+    expect(css).toContain('.fw-pord-choice.on .fw-pord-choice-i { background: var(--nds-primary); color: var(--nds-text-inverse); }')
   })
 
   it('"Tell the factory" is filled at once: what is still to fill is said on the press, never a pale button', () => {

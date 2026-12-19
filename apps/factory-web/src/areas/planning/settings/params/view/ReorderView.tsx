@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ListRestart, Plus, Search } from 'lucide-react'
 import { Banner, EmptyState, Field } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, SegmentedControl, Select, Spinner } from '@nexus/ui/primitives'
+import { Button, Input, RadioCard, SegmentedControl, Select, Spinner } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../list-frame/model'
@@ -363,15 +363,7 @@ function NewRuleDialog({ draft, model, onDraft, actions, onClose }: { draft: Rul
             <Spinner size={12} /> {t('pp.rule.searching')}
           </p>
         )}
-        {items.length > 0 && (
-          <div className="fw-pp-picks" role="radiogroup" aria-label={t('pp.rule.item')}>
-            {items.slice(0, 8).map((candidate) => (
-              <Button key={candidate.item.id} size="sm" variant={candidate.item.id === draft.itemId ? 'tonal' : 'quiet'} role="radio" aria-checked={candidate.item.id === draft.itemId} onClick={() => set({ itemId: candidate.item.id, colourId: null })}>
-                <span className="fw-pp-code">{candidate.item.code}</span> {candidate.item.name}
-              </Button>
-            ))}
-          </div>
-        )}
+        {items.length > 0 && <ItemPicks items={items.slice(0, 8)} picked={draft.itemId} label={t('pp.rule.item')} onPick={(itemId) => set({ itemId, colourId: null })} />}
         {entry && (
           <>
             <Field label={t('pp.col.colour')}>
@@ -392,6 +384,34 @@ function NewRuleDialog({ draft, model, onDraft, actions, onClose }: { draft: Rul
         )}
       </div>
     </Modal>
+  )
+}
+
+/**
+ * ds-controls 2026-12-19 (PR-C): the New rule's found items as DS RadioCard rows — they were DS Buttons given `role="radio"` (a Tab stop
+ * each, no arrow keys). Now ONE radio group by `name`: the browser's own radios (one Tab stop, the arrows move and pick), the DS's radio
+ * and picked row. Exported for the test (the DS Modal draws nothing in a server render).
+ */
+export function ItemPicks({ items, picked, label, onPick }: { items: readonly ItemEntry[]; picked: string | null; label: string; onPick: (itemId: string) => void }) {
+  return (
+    <div className="fw-pp-picks" role="radiogroup" aria-label={label}>
+      {items.map((candidate) => (
+        <RadioCard
+          key={candidate.item.id}
+          variant="row"
+          name="fw-pp-rule-item"
+          value={candidate.item.id}
+          checked={candidate.item.id === picked}
+          selected={candidate.item.id === picked}
+          onChange={() => onPick(candidate.item.id)}
+          title={
+            <>
+              <span className="fw-pp-code">{candidate.item.code}</span> {candidate.item.name}
+            </>
+          }
+        />
+      ))}
+    </div>
   )
 }
 

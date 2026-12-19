@@ -207,9 +207,11 @@ p.fw-cl-hint[role='status'] {
   outline: none;
 }
 
+/* ds-controls 2026-12-19 (PR-C; H-A 19, H-C G5): the DS field error's red, `--nds-danger-text` (9.7:1 on white, with its own dark
+   value) — `--nds-danger` is a fill, about 3.9:1 for this small text and a different red from the DS errors on the same page. */
 .fw-cl-error {
   margin: 0;
-  color: var(--nds-danger);
+  color: var(--nds-danger-text);
   font-size: var(--nds-font-size-sm);
 }
 

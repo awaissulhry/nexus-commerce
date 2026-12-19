@@ -38,11 +38,12 @@ describe('M-53 — "I paid": ONE grey box of three figures, the choice cards, fi
   it('the two choices are the design’s choice cards: the icon tile at the left, the words, the round mark at the right; the picked one filled', () => {
     expect(notice).toContain("choice('step', Check,")
     expect(notice).toContain("choice('part', Hourglass, page('money.mode.partTitle'), page('money.mode.part'))")
+    // ds-controls PR-C (2026-12-19; pin moved): the claim window's ONE card part (lib/order-claim/view/ChoiceCard.tsx: the DS RadioCard,
+    // the icon tile first and the DS radio at the right by claim-window.css), no hand-drawn radio.
     const card = notice.slice(notice.indexOf('const choice = '), notice.indexOf('return (\n    <WindowShell'))
-    expect(card.indexOf('fw-pord-choice-i')).toBeLessThan(card.indexOf('fw-pord-choice-t'))
-    expect(card.indexOf('fw-pord-choice-t')).toBeLessThan(card.indexOf('type="radio"'))
-    expect(card).toContain("className={`fw-pord-choice${on ? ' is-on' : ''}`}")
-    expect(notice).not.toContain('<RadioCard')
+    expect(card).toContain('<ChoiceCard name="notice-mode" value={value} on={mode === value} icon={icon} title={title} line={line} onPick={() => actions?.onNoticeMode?.(value)} />')
+    expect(notice).not.toContain('type="radio"')
+    expect(notice).not.toContain('fw-pord-choice-r')
   })
 
   it('"How was it paid?" five separate pills (Bank transfer pressed first), 34 high; the amount after its mark; the date 170 wide', () => {
