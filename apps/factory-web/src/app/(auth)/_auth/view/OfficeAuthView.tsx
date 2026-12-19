@@ -9,6 +9,7 @@ import { EndState } from '@nexus/ui/components/EndState/index'
 import { PHONE_TOUCH_CLASS, PhoneTouchProvider } from '@nexus/ui/patterns'
 import { Button, Input, SegmentedControl, Spinner } from '@nexus/ui/primitives'
 import { useDsLabels } from '../../../../lib/i18n/ds-labels'
+import { PasswordInput } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import { LOCALES, LOCALE_NAMES, isLocale } from '../../../../lib/i18n/locales'
 import { useLocale, useLocaleSwitch, useT } from '../../../../lib/i18n/provider'
@@ -30,6 +31,8 @@ import '../auth.css'
  * recovery code keeps its plain field; a button that waits is HELD with its reason (`heldReason`), never greyed out; the
  * ends of the flow (mail sent, password set, joined, a link that no longer works) are the DS EndState, not a banner in a
  * card; on a phone every control is a 44 px target (the DS phone-touch class).
+ * PR-E: every password field is the DS PasswordInput (design "Password (show/hide)": the eye inside the field, named in
+ * the page's language); in the phone-touch area it is as tall as the other fields and types at 16 px.
  */
 
 export type AuthScreen =
@@ -384,7 +387,7 @@ function SignInForm({ screen, busy, problem, errors, autoFocus, onAction }: Form
         <Input ref={fields.bind('email')} name="email" type="email" autoComplete="username" spellCheck={false} value={values.email} onChange={(event) => change('email', event.target.value)} />
       </Field>
       <Field label={t('signIn.password')} error={fields.text('password')}>
-        <Input ref={fields.bind('password')} name="password" type="password" autoComplete="current-password" value={values.password} onChange={(event) => change('password', event.target.value)} />
+        <PasswordInput ref={fields.bind('password')} name="password" autoComplete="current-password" value={values.password} onChange={(event) => change('password', event.target.value)} />
       </Field>
       <div className="fw-auth-actions">
         <Button type="submit" variant="primary" block heldReason={held(busy, t)}>
@@ -519,10 +522,10 @@ function NewPasswordFields({
   return (
     <>
       <Field label={t('newPassword.password')} hint={t('newPassword.hint', { min: PASSWORD_RULES.min })} error={text('password')}>
-        <Input ref={bind('password')} name="new-password" type="password" autoComplete="new-password" value={values.password} onChange={(event) => change('password', event.target.value)} />
+        <PasswordInput ref={bind('password')} name="new-password" autoComplete="new-password" value={values.password} onChange={(event) => change('password', event.target.value)} />
       </Field>
       <Field label={t('newPassword.repeat')} error={text('confirmation')}>
-        <Input ref={bind('confirmation')} name="repeat-password" type="password" autoComplete="new-password" value={values.confirmation} onChange={(event) => change('confirmation', event.target.value)} />
+        <PasswordInput ref={bind('confirmation')} name="repeat-password" autoComplete="new-password" value={values.confirmation} onChange={(event) => change('confirmation', event.target.value)} />
       </Field>
     </>
   )

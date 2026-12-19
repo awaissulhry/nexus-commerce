@@ -7,7 +7,7 @@ import {
   ConfirmPhraseField, FileDropzone, MediaStrip, Timeline,
 } from '@nexus/ui/components'
 import { DETAIL_MODAL_LABELS, EDIT_MODE_BAR_LABELS, PREFERENCES_MODAL_LABELS, REVIEW_CHANGES_LABELS, STEP_UP_MODAL_LABELS } from '@nexus/ui/patterns'
-import { COLOR_SWATCH_PICKER_LABELS, ICON_PICKER_LABELS, SWATCHES, TAG_ICONS, TEXTAREA_LABELS, Textarea } from '@nexus/ui/primitives'
+import { COLOR_SWATCH_PICKER_LABELS, ICON_PICKER_LABELS, PASSWORD_INPUT_LABELS, SWATCHES, TAG_ICONS, TEXTAREA_LABELS, Textarea } from '@nexus/ui/primitives'
 import { CELL_SAVE_MARK_LABELS, GRID_DENSITY_TOGGLE_LABELS } from '@nexus/ui/grid'
 import { dsLabels, relativeTime, type DsLabels } from './ds-labels'
 import { CATALOGUE, createTranslator } from './messages'
@@ -29,6 +29,7 @@ const DEFAULTS: ReadonlyArray<readonly [Exclude<keyof DsLabels, 'reviewDoneVerb'
   ['countdown', COUNTDOWN_LABELS], ['preferences', PREFERENCES_MODAL_LABELS], ['density', GRID_DENSITY_TOGGLE_LABELS], ['jobProgress', JOB_PROGRESS_LABELS],
   ['iconPicker', ICON_PICKER_LABELS], ['colorSwatch', COLOR_SWATCH_PICKER_LABELS], ['fileDropzone', FILE_DROPZONE_LABELS], ['mediaStrip', MEDIA_STRIP_LABELS],
   ['combobox', COMBOBOX_LABELS], ['confirmPhrase', CONFIRM_PHRASE_FIELD_LABELS], ['textarea', TEXTAREA_LABELS],
+  ['passwordInput', PASSWORD_INPUT_LABELS], // ds-controls PR-E
 ]
 
 /** Arguments to call a word function with: every branch it has (one / many, true / false, left / right). */

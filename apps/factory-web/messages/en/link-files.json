@@ -52,8 +52,6 @@
     "label": "Password",
     "hint": "After 5 wrong passwords the link is held for 15 minutes.",
     "lastTry": "One try left: after it the link is held for 15 minutes.",
-    "show": "Show",
-    "hide": "Hide",
     "open": "Open the files",
     "wrong_one": "That password does not match. {count} try left.",
     "wrong_other": "That password does not match. {count} tries left.",

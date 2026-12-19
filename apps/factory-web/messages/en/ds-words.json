@@ -1265,6 +1265,9 @@
     "add": "Add value…",
     "remove": "Remove {tag}"
   },
+  "passwordInput": {
+    "show": "Show password"
+  },
   "lightbox": {
     "title": "Photo {place} of {total}",
     "counter": "{place} of {total}",

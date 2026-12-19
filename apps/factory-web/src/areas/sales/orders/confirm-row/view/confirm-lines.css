@@ -19,5 +19,7 @@
 @media (max-width: 719px) {
   .fw-cr-fields.is-product { grid-template-columns: minmax(0, 1fr); }
   .fw-cr-fields.is-size { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .fw-cr-radios .nds-radio { min-height: 44px; }
+  /* A 44 px row with the radio and its words in the middle (the DS phone-touch tick row, patterns.css): padding, not
+     centring, so a label that wraps keeps its radio on its first line (the DS radio sits on the first line). */
+  .fw-cr-radios .nds-radio { min-height: 44px; padding-block: max(0px, calc((44px - 1lh) / 2)); }
 }

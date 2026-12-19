@@ -142,7 +142,8 @@ export interface FileLinkViewModel {
   page: FilePage | null
   /** The read takes longer than about a second: "Still loading…". */
   slow: boolean
-  password: { value: string; shown: boolean; busy: boolean; problem: PasswordProblem | null }
+  /** What is typed. Show / hide is the field's own eye (the DS PasswordInput), not page state (ds-controls PR-E). */
+  password: { value: string; busy: boolean; problem: PasswordProblem | null }
   /** This visit's downloads, by file. */
   downloads: Readonly<Record<string, DownloadState>>
   /** Download all, file after file: how far it got. */
@@ -163,7 +164,6 @@ export interface FileLinkViewModel {
 
 export interface FileLinkActions {
   onPassword?: (value: string) => void
-  onShowPassword?: () => void
   onUnlock?: () => void
   onDownload?: (fileId: string) => void
   onDownloadAll?: () => void
@@ -179,7 +179,7 @@ export const emptyModel = (): FileLinkViewModel => ({
   link: 'loading',
   page: null,
   slow: false,
-  password: { value: '', shown: false, busy: false, problem: null },
+  password: { value: '', busy: false, problem: null },
   downloads: {},
   all: null,
   receipt: { name: '', busy: false, failed: false },

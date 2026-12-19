@@ -6,7 +6,7 @@ import { Banner, Card, Field } from '@nexus/ui/components'
 import { CodeInput } from '@nexus/ui/components/CodeInput/index'
 import { EndState } from '@nexus/ui/components/EndState/index'
 import { Button, Input, Spinner } from '@nexus/ui/primitives'
-import { useDsWords } from '../../../../lib/i18n/ds-parts'
+import { PasswordInput, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { LinkFrameView } from '../../../../shell/links/view/LinkFrameView'
@@ -161,7 +161,7 @@ function SignInForm({ model, actions }: { model: OfficeApprovalViewModel; action
           <Input id="fw-ap-signin-email" type="email" inputMode="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="username" autoCapitalize="off" spellCheck={false} />
         </Field>
         <Field label={t('office.signIn.password')} error={shown.password ? t(shown.password) : undefined}>
-          <Input id="fw-ap-signin-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" />
+          <PasswordInput id="fw-ap-signin-password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" />
         </Field>
         <div className="fw-ap-signin-actions">
           <Button type="submit" variant="primary" block heldReason={model.busy ? t('office.signIn.busy') : null}>
