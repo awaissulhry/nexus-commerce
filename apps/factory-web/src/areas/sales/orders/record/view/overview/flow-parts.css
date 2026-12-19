@@ -75,6 +75,11 @@
   align-items: center;
   gap: var(--nds-space-4);
 }
+
+/* ds-look-end 6.1, same family: the icon keeps its size beside words that wrap (a flex item shrinks by default). */
+.fw-flow-text-files li > svg {
+  flex: none;
+}
 /* owb-of7 step 2 — Send the design for approval: the door, the state beside it, a refusal under it; they wrap at 375 px. */
 .fw-flow-design {
   display: flex;

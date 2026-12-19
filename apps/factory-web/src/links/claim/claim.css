@@ -120,15 +120,32 @@ p.fw-cl-hint[role='status'] {
   gap: var(--nds-space-8);
 }
 
+/* ds-look-end 1.7 (2026-12-19): the icon stands beside the title's FIRST line without making that line taller. The DS centres the
+   radio on the title's line (`1lh`, primitives.css); the 22 px icon inside an inline-flex title grew the line, so the radio sat
+   3 px above the words. Now the icon's box is one line high (the icon centred in it, its overflow painted), the words wrap beside it,
+   and the radio, the icon and the first line of the words share one centre. The look stays: radio, icon, words, the description
+   under them. */
 .fw-cl-choice {
-  display: inline-flex;
-  align-items: center;
+  display: flex;
+  align-items: flex-start;
   gap: var(--nds-space-8);
+  min-width: 0;
+}
+
+.fw-cl-choice > span:last-child {
+  min-width: 0;
 }
 
 .fw-cl-choice-icon {
   display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 1lh;
   color: var(--nds-primary, var(--nds-text-strong));
+}
+
+.fw-cl-choice-icon > svg {
+  flex: none;
 }
 
 .fw-cl-items,

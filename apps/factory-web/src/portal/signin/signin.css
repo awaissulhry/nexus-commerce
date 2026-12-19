@@ -129,7 +129,8 @@
    sign-in's does; the DS block is a list row's button, its words at the left. A held one sits in the tooltip wrapper.
    ds-controls PR-E (H-C D1): the DS large button at the tier's main-action height, as the DS PortalActionBar's main action, so
    the six code boxes (CodeInput, also sized from the main-action height) and the button under them read as one set; every
-   step's main button the same. */
+   step's main button the same. ds-look-end 4.3: one height from ONE token — the DS boxes are now exactly
+   `--nds-density-control-h-primary` too (48 px here; they were × 1.1, 52.8 px). */
 .fw-psi-actions .nds-btn.block {
   justify-content: center;
   text-align: center;
@@ -165,9 +166,16 @@
   gap: var(--nds-space-8);
 }
 
-.fw-psi-note,
-.fw-psi-hint {
+.fw-psi-note {
   font-size: var(--nds-density-font-label);
+}
+
+/* ds-look-end 6.3 (H-A #11): a hint is the DS Field's hint — its size, line and colour (`.nds-field-hint`, components.css) — so
+   the first visit shows ONE hint size: the name's (a DS Field) and the page's own (language, summaries, the terms' version and
+   language, "opens in a new tab") were 11.5 px beside 14 px, bigger than the labels above them. */
+.fw-psi-hint {
+  font-size: var(--nds-font-size-xs-plus);
+  line-height: 1.4;
 }
 
 .fw-psi-skeleton {

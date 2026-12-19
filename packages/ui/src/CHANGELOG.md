@@ -1,3 +1,13 @@
+## ds-look-end — the code boxes: one height with the main button, 44 px in a phone-touch area — 2026-12-19
+
+The end look of ds-controls (`design/ds-controls-2026-12-19/LOOK-END.md` rows 2.5 and 4.3).
+- **CodeInput**: a box is as tall as the tier's main action (`--nds-density-control-h-primary`), no longer × 1.1: on the
+  comfortable tier (portal, links) the boxes and the 48 px main button under them are one height (they were 52.8 px over 48).
+  The console (30 px tier) keeps its 40 px floor: Commerce's step-up boxes are unchanged.
+- **Phone touch** (`.nds-phone-touch`, ≤ 760 px): the code boxes are at least 44 px tall (width 0.86 of that), as the buttons
+  under them — the Factory office's code page and My profile drew 32 × 40 px boxes on a phone. Outside a phone-touch area,
+  and on a desktop, nothing changes.
+
 ## ds-controls PR-D — five opt-in options the Factory composed by hand — 2026-12-19
 
 Owner 2026-12-19: "make sure it is all fixed" (plan `design/ds-controls-2026-12-19/plan.md`; the five OPEN lines PR-C filed in

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { Banner, Card, Field, KeyValue } from '@nexus/ui/components'
 import { CodeInput } from '@nexus/ui/components/CodeInput/index'
 import { QrCode } from '@nexus/ui/components/QrCode/index'
-import { PageHeader } from '@nexus/ui/patterns'
+import { PageHeader, PHONE_TOUCH_CLASS, PhoneTouchProvider } from '@nexus/ui/patterns'
 import { Button, SegmentedControl, Spinner, Tag } from '@nexus/ui/primitives'
 import { checkNewPassword, PASSWORD_RULES } from '../../../lib/auth/password-rules'
 import { PasswordInput, useDsWords } from '../../../lib/i18n/ds-parts'
@@ -21,6 +21,9 @@ import '../me.css'
  * this device's), password, the authenticator app (set-up with a QR code, the recovery codes shown ONCE, switch-off
  * when the role allows it), and this session; B-W2b-413: Where I'm signed in (every session, End one, Sign out everywhere
  * else) as the `signedIn` slot; B-W2b-414: Download my data in the head (`myData`). Design-system parts only.
+ * ds-look-end 3.3 (2026-12-19): the whole page is a DS phone-touch area, as the office sign-in: on a phone (≤ 760 px) its fields
+ * type at 16 px and are 44 px tall (iPhone Safari zoomed into the 13 px password fields), the eye, the buttons, the segments and
+ * the six code boxes are 44 px targets, and so are the windows it opens; a desktop is unchanged.
  */
 
 export type MeAction =
@@ -56,19 +59,21 @@ type Translate = ReturnType<typeof useT>
 export function MyProfileView({ model, onAction, whereIWork, signedIn, myData }: MyProfileViewProps) {
   const t = useT('me')
   return (
-    <div className="fw-me">
-      <PageHeader title={t('title')} subtitle={t('subtitle', { name: model.person.displayName, email: model.person.email, tenant: model.tenant })} actions={myData} />
-      <div className="fw-me-cards">
-        {/* B-W2b-F58: first while the person's roles wait for two-factor (the navigation's one row opens it). */}
-        {model.authenticatorFirst && <AuthenticatorCardView model={model} onAction={onAction} />}
-        <DisplayCard model={model} onAction={onAction} />
-        {whereIWork}
-        {!model.authenticatorFirst && <AuthenticatorCardView model={model} onAction={onAction} />}
-        <PasswordCardView model={model} onAction={onAction} />
-        <SessionCard model={model} onAction={onAction} />
-        {signedIn}
+    <PhoneTouchProvider value>
+      <div className={`fw-me ${PHONE_TOUCH_CLASS}`}>
+        <PageHeader title={t('title')} subtitle={t('subtitle', { name: model.person.displayName, email: model.person.email, tenant: model.tenant })} actions={myData} />
+        <div className="fw-me-cards">
+          {/* B-W2b-F58: first while the person's roles wait for two-factor (the navigation's one row opens it). */}
+          {model.authenticatorFirst && <AuthenticatorCardView model={model} onAction={onAction} />}
+          <DisplayCard model={model} onAction={onAction} />
+          {whereIWork}
+          {!model.authenticatorFirst && <AuthenticatorCardView model={model} onAction={onAction} />}
+          <PasswordCardView model={model} onAction={onAction} />
+          <SessionCard model={model} onAction={onAction} />
+          {signedIn}
+        </div>
       </div>
-    </div>
+    </PhoneTouchProvider>
   )
 }
 

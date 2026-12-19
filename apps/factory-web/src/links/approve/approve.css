@@ -238,13 +238,13 @@ p.fw-ap-hint[role='status'] {
   gap: var(--nds-space-8);
 }
 
-/* The office's quick sign-in (PLT-089): one narrow form in the link column, laid out as /sign-in's (auth.css): a grid stretches
-   the main button to the form's width; the other ways are link buttons, centred under it. */
+/* The office's quick sign-in (PLT-089): the form in the link column, laid out as /sign-in's (auth.css): a grid stretches
+   the main button to the form's width; the other ways are link buttons, centred under it. ds-look-end 6.4: the form fills its
+   card as /sign-in's does (it kept a 448 px max-width inside the 648 px card at 1440: an empty right third). */
 .fw-ap-signin {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);
-  max-width: 28rem;
 }
 
 .fw-ap-signin-actions {

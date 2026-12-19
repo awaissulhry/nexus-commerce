@@ -105,6 +105,11 @@
   gap: var(--nds-space-8);
   padding: var(--nds-space-6) var(--nds-space-10);
 }
+/* ds-look-end 6.1: the hourglass keeps its 14 × 14 beside a detail that wraps (a flex item shrinks by default: 7.5 × 14 px at 390,
+   12.3 × 14 at 1440, on a 2-line detail); the words take the room left. */
+.fw-od-dialog .fw-yl .fw-od-notes > li > svg {
+  flex: none;
+}
 
 .fw-od-note {
   display: flex;
