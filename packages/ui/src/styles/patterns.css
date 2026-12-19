@@ -2512,6 +2512,13 @@
   .nds-phone-touch .nds-field > input {
     min-height: 44px;
   }
+  /* The six code boxes (CodeInput) as tall as the buttons under them (ds-look-end 2.5, 2026-12-19: the office's code page and
+     My profile drew 32 × 40 px boxes under 44 px buttons on a phone). Their width keeps the box's own proportion (0.86 of the
+     main-action height, codeInput.css). The comfortable tier's boxes (48 px) are taller already: unchanged. */
+  .nds-phone-touch .nds-code-cell {
+    min-width: calc(44px * 0.86);
+    min-height: 44px;
+  }
   /* Field text at 16 px on a phone (ds-controls PR-A): iPhone Safari zooms the whole page into a field whose text is under
      16 px — the 13 px fields of the portal and link sign-in did. Every DS text field in a phone-touch area or on a
      comfortable page (portal, links; their tier asks 16 px body text), the number stepper too; CodeInput types at 16 px

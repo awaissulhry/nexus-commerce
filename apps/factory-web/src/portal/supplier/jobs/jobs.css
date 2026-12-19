@@ -227,6 +227,12 @@
   min-width: 0;
 }
 
+/* ds-look-end 6.1, same family: the icon keeps its size beside words that wrap (a flex item shrinks by default). */
+.fw-pjob-photos > li > svg,
+.fw-pjob-docs > li > svg {
+  flex: none;
+}
+
 .fw-pjob-count,
 .fw-pjob-form-row {
   display: grid;

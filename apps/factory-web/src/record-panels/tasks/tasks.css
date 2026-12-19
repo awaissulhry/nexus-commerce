@@ -117,6 +117,11 @@
   gap: var(--nds-space-4);
 }
 
+/* ds-look-end 6.1, same family: the icon keeps its size beside words that wrap (a flex item shrinks by default). */
+.fw-rtask-receipt li > svg {
+  flex: none;
+}
+
 /* ---- F-CL-301 (customers list walk W-5): the records as chips; Assign to on a line of its own, its default said whole ---- */
 .fw-rtask-chips {
   display: flex;

@@ -391,8 +391,10 @@ function EmailStep({ model, screen, portalName, onAction }: { model: PortalSignI
         {model.problem === 'sendFailed' && <Banner tone="danger">{t('email.failed')}</Banner>}
         {model.problem === 'checkFailed' && <Banner tone="danger">{t('check.failed')}</Banner>}
         <Field label={t('email.label')} hint={t('email.hint')} error={problem ? t(`email.${problem}`) : undefined}>
+          {/* ds-look-end 6.2: the DS touch field (44 px inside its edge) on every width, the tier's field beside its 48 px main button. */}
           <Input
             ref={input}
+            touch
             type="email"
             name="email"
             autoComplete="email"
@@ -617,7 +619,8 @@ function FirstVisit({
         {model.problem === 'termsChanged' && <Banner tone="warning">{t('first.termsChanged')}</Banner>}
         <div className="fw-psi-grid">
           <Field label={t('first.name')} hint={t('first.nameHint', { company })} error={problems.name ? t(problems.name === 'required' ? 'first.nameRequired' : 'first.nameTooLong') : undefined}>
-            <Input ref={nameInput} name="name" autoComplete="name" maxLength={160} value={name} autoFocus={model.autoFocus} onChange={(event) => setName(event.currentTarget.value)} />
+            {/* ds-look-end 6.2: the DS touch field on every width (it was 13 px / 32 px beside the 48 px main button at 1440). */}
+            <Input ref={nameInput} touch name="name" autoComplete="name" maxLength={160} value={name} autoFocus={model.autoFocus} onChange={(event) => setName(event.currentTarget.value)} />
           </Field>
           <div className="fw-psi-field">
             <span className="fw-psi-label" id="fw-psi-language">

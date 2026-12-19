@@ -184,7 +184,8 @@ describe('the portal sign-in: the main button and the six code boxes read as one
     }
     expect(rule(read('../../../portal/signin/signin.css'), '.fw-psi-actions .nds-btn.block')).toContain('min-height: var(--nds-density-control-h-primary);')
     const cells = readFileSync(fileURLToPath(new URL('../../../../../../packages/ui/src/components/CodeInput/codeInput.css', import.meta.url)), 'utf8')
-    expect(cells).toContain('height: calc(var(--nds-density-control-h-primary) * 1.1);')
+    // ds-look-end 4.3: ONE token, no multiplier (the boxes were × 1.1: 52.8 px over the 48 px button)
+    expect(cells).toContain('height: var(--nds-density-control-h-primary);')
   })
 })
 

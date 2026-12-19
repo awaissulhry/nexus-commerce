@@ -49,6 +49,24 @@
   max-width: 100%;
 }
 
+/* ds-look-end 5.7: on a phone the chip is a 44 px target without a bigger look (it is 24 px tall): a box centred on it takes the tap,
+   as the DS phone-touch gives the switch, a crumb and an info tip (patterns.css, `.nds-phone-touch .nds-toggle::before`), at the DS
+   sheet breakpoint. The portal frame is not a phone-touch area, whose rule would draw the chip 44 px tall. */
+@media (max-width: 760px) {
+  .fw-rtp .fw-rtp-designer {
+    position: relative;
+  }
+  .fw-rtp .fw-rtp-designer::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+}
+
 /* owb-po6.4: a quiet line — a small line in the middle of the conversation with its time; no bubble, no face (design § 5zi F). */
 .fw-rtp-quiet {
   display: flex;
