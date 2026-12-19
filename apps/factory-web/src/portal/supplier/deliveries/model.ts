@@ -1,8 +1,10 @@
 import { Dec } from '@nexus/factory-domain/tax/decimal'
+import { PORTAL_SHIP_NOTICES_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal-supplier'
 import { issuePath, type ApiIssue } from '../../../lib/api/errors'
 import type { Locale } from '../../../lib/i18n/locales'
 import { plainQuantity, quantityShown, quantityTyped } from '../../../lib/po-answer/quantities'
-import { NOTICE_STATES, type LineBody, type LineChoice, type LineVerdict, type Notice, type NoticePage, type NoticeRow, type NoticeState, type NoticesRead, type Reason, type SheetRead, type SheetRow, type TermsBody, type Verdict } from './api'
+import { addressBar, termOfAddress, valuesIn } from '../../../list-frame/filters/model'
+import { isNoticeState, NOTICE_STATES, type LineBody, type LineChoice, type LineVerdict, type Notice, type NoticePage, type NoticeRow, type NoticeState, type NoticesRead, type Reason, type SheetRead, type SheetRow, type TermsBody, type Verdict } from './api'
 
 /**
  * SCR-227 — the supplier's Ship notices (design portal.supplier.asn; B-W2b-186 on B-W2b-182's API), pure: the list's chips,
@@ -61,6 +63,28 @@ export const newHref = (prefix: string, po?: string | null): string => `${prefix
 export const orderHref = (prefix: string, id: string): string => `${prefix}/orders/${encodeURIComponent(id)}?tab=asn`
 /** Where a row of the list opens: a draft at its first step, any other notice its view. */
 export const rowHref = (prefix: string, row: Pick<NoticeRow, 'id' | 'status'>): string => noticeHref(prefix, row.id, row.status === 'DRAFT' ? 'lines' : null)
+
+/**
+ * N33 F3 — the list's one filter: the state chips ARE the bar's state. One state is the chip's (`?state=`, as the old links say it);
+ * two or more stay in the bar's term (`?f=`, the "All" chip pressed); the rest of the bar is in `?f=` too. `all`: no state chip.
+ */
+export interface DeliveriesAddress {
+  readonly state: string
+  readonly f: string
+}
+export const DELIVERIES_BAR = addressBar<typeof PORTAL_SHIP_NOTICES_FILTERS, DeliveriesAddress>(PORTAL_SHIP_NOTICES_FILTERS, {
+  views: { key: 'state', field: 'state', states: Object.fromEntries(NOTICE_STATES.map((state) => [state, state])), all: 'all', base: 'all' },
+})
+
+/** The address read: a state in the bar wins over a `?state=` beside it (the address holds one value, as the bar shows it). */
+export function deliveriesAddressOf(params: { get(name: string): string | null } | null | undefined): DeliveriesAddress {
+  const f = termOfAddress(params)
+  const state = params?.get('state') ?? null
+  return { state: isNoticeState(state) && valuesIn(PORTAL_SHIP_NOTICES_FILTERS, f, 'state').length === 0 ? state : 'all', f }
+}
+
+/** The chip the address presses (none: every notice). */
+export const chipOfAddress = (address: DeliveriesAddress): NoticeState | null => (isNoticeState(address.state) ? address.state : null)
 
 /** The list's address: `?state=` (none: every notice), `?q=` and the filter bar's `?f=` (N33 F3). */
 export function listQuery(state: NoticeState | null, q: string, f = ''): string {

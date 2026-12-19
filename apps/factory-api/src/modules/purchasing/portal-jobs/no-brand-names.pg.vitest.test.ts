@@ -22,6 +22,7 @@ import { previewOrderPdf } from '../send'
  * The base seeds of every module (partnerWorld: P1 the customer — here Brand Alpha —, P2 the supplier and workshop with its
  * order desk and jobs people). One of P2's sent orders is made to ship to Brand Alpha, and SEED-JKT-02 (P1's private-label
  * style, on the jobs' work order) gets a name that carries the brand's (both written past their triggers: test data only).
+ * N33 F3 (PR-8): the jobs' filter bar — its styles, a `product:` term, and an old job past the newest 300 (written, not run).
  * Run with `node scripts/factory/run-pg-tests.mjs modules/purchasing/portal-jobs`.
  */
 
@@ -132,5 +133,44 @@ describe('T36: supplier and workshop answers never hold a brand name (B-TH-036, 
     expect(answer.items.length).toBeGreaterThan(0)
     for (const item of answer.items) expect(item.workOrder.style).toEqual({ code: 'SEED-JKT-02', name: 'Jacket' })
     expect(findMarkers(answer, NAMES)).toEqual([])
+  })
+
+  // N33 F3 (PR-8, lead's fix): the term is asked of the database BEFORE the newest 300 jobs are taken; what it keeps past them, the
+  // answer says (`complete: false`: the page shows "Only the newest 300 jobs are shown here"). Last in this file: it adds 300 jobs.
+  it('an old job past the newest 300 is found by its state and its day due back; a term that keeps more than 300 says the list was cut', async () => {
+    const [old] = await admin<{ id: string }>(
+      `SELECT s.id FROM "SubcontractOrder" s JOIN "WorkOrder" w ON w.id = s."workOrderId" JOIN "Style" st ON st.id = w."styleId"
+       WHERE s."tenantId" = $1 AND s."partyId" = $2 AND s."issuedAt" IS NOT NULL AND st.code = 'SEED-JKT-02' AND s.status::text NOT IN ('CANCELLED', 'CLOSED')
+       ORDER BY s."issuedAt", s.id LIMIT 1`,
+      [world.tenantId, world.p2],
+    )
+    expect(old, 'an open job of SEED-JKT-02').toBeDefined()
+    const state = (await get(workshop, `/portal/jobs/${old!.id}`)).job.state as string
+    // The job goes back years and is due on a day of its own; 300 newer cancelled copies of it come after (test data, past the triggers).
+    await admin(`DO $$ BEGIN
+      SET LOCAL session_replication_role = replica;
+      UPDATE "SubcontractOrder" SET "issuedAt" = '2020-01-02T08:00:00Z', "expectedBackDate" = '2031-03-03', "proposedDateDecision" = NULL WHERE id = '${old!.id}';
+      INSERT INTO "SubcontractOrder"
+        SELECT (jsonb_populate_record(NULL::"SubcontractOrder", to_jsonb(s) || jsonb_build_object('id', gen_random_uuid(), 'number', s.number || '-N33-' || g, 'status', 'CANCELLED', 'cancelledAt', now(), 'issuedAt', now(), 'expectedBackDate', NULL, 'version', 1))).*
+        FROM "SubcontractOrder" s, generate_series(1, 300) g WHERE s.id = '${old!.id}';
+    END $$`)
+    const list = (f: string, chip?: string) => get(workshop, `/portal/jobs?f=${encodeURIComponent(f)}${chip ? `&chip=${chip}` : ''}`)
+    const everyChip = async (f: string): Promise<string[]> => {
+      const ids: string[] = []
+      for (const chip of ['NEW', 'KIT', 'WORK', 'BACK', 'DONE']) ids.push(...(await list(f, chip)).items.map((item: Json) => item.id as string))
+      return ids
+    }
+
+    // No term: the newest 300 are read, the old job is not among them, and the answer says the list was cut.
+    expect((await get(workshop, '/portal/jobs?chip=DONE')).complete).toBe(false)
+    // Its state and its day due back are asked before the cut: found, and the list is whole.
+    expect(await everyChip(`state:${state}`)).toContain(old!.id)
+    expect((await list(`state:${state}`)).complete).toBe(true)
+    expect(await everyChip('dueBack>=2031-03-03;dueBack<=2031-03-03')).toEqual([old!.id])
+    // The style alone keeps the 300 copies too: more than the list reads, and the answer says so — never a quiet "no rows".
+    const byStyle = await list(`product:${await styleId()}`)
+    expect(byStyle.complete).toBe(false)
+    expect(await everyChip(`product:${await styleId()}`)).not.toContain(old!.id)
+    expect(findMarkers(byStyle, NAMES)).toEqual([])
   })
 })

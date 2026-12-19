@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
+import { JOB_STATES, jobChipOf, jobStateOf } from '@nexus/factory-domain/purchasing/portal-jobs/jobs'
 import { SUPPLIER_STATES } from '@nexus/factory-domain/purchasing/portal-orders/views'
+import { SUBCONTRACT_ORDER_STATUSES } from '@nexus/factory-domain/purchasing/subcontracting/rules'
 import { PORTAL_ACCOUNTING_FILTERS, PORTAL_JOBS_FILTERS, PORTAL_PURCHASE_ORDERS_FILTERS, PORTAL_SHIP_NOTICES_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal-supplier'
 import { guestPeriodContract } from '../../modules/accounting/guest/contract'
 import { guestInvoiceKeeps, guestInvoicesAsks } from '../../modules/accounting/guest/portal'
-import { openingChipOf, portalJobKeeps, portalJobsAsks, type JobBarRow } from '../../modules/purchasing/portal-jobs/bar'
+import { jobStatesWhere, OPEN_JOB, openingChipOf, portalJobKeeps, portalJobsAsks, portalJobsWhere, type JobBarRow } from '../../modules/purchasing/portal-jobs/bar'
 import { portalJobsContract } from '../../modules/purchasing/portal-jobs/contract'
 import { listPortalJobs, portalJobProducts } from '../../modules/purchasing/portal-jobs/read'
 import { portalOrderKeeps, portalOrdersAsks, portalOrdersWhere, statusesOfStates, type OrderBarRow } from '../../modules/purchasing/portal-orders/bar'
@@ -164,6 +166,32 @@ describe('N33 F3 — the workshop’s jobs', () => {
     expect(openingChipOf(counts(0), true)).toBe('WORK')
     expect(openingChipOf(new Map([['NEW', 0], ['KIT', 1], ['WORK', 3], ['BACK', 0], ['DONE', 2]] as const), true)).toBe('KIT')
   })
+
+  // The term goes into the read BEFORE the newest jobs are taken: each where says exactly what the card says.
+  type Where = { status: { in: string[] }; acceptedAt?: unknown; declinedAt?: unknown }
+  const set = (column: unknown, value: boolean): boolean => (column === null ? !value : column !== undefined ? value : true)
+  const meets = (where: Where, row: { status: string; accepted: boolean; declined: boolean }): boolean => where.status.in.includes(row.status) && set(where.acceptedAt, row.accepted) && set(where.declinedAt, row.declined)
+
+  it('a state is the order’s status and answer that `jobStateOf` reads as it: every status, answered or not, declined or not', () => {
+    for (const status of SUBCONTRACT_ORDER_STATUSES)
+      for (const accepted of [false, true])
+        for (const declined of [false, true])
+          for (const state of JOB_STATES) {
+            const where = jobStatesWhere([state]) as { OR: Where[] }
+            expect(where.OR.some((one) => meets(one, { status, accepted, declined })), `${state} ${status} ${accepted} ${declined}`).toBe(jobStateOf({ status, accepted, declined }) === state)
+          }
+  })
+
+  it('a job is open (late can be said of it) exactly when its card is not done', () => {
+    for (const status of SUBCONTRACT_ORDER_STATUSES)
+      for (const accepted of [false, true])
+        for (const declined of [false, true]) expect(meets(OPEN_JOB as Where, { status, accepted, declined }), `${status} ${declined}`).toBe(jobChipOf({ status, accepted, declined, kitLines: [], operations: [] }) !== 'DONE')
+  })
+
+  it('every where is a question the database knows', async () => {
+    const { client } = portalRequest()
+    for (const term of everyAsk(PORTAL_JOBS_FILTERS)) await expect(client.subcontractOrder.findMany({ where: portalJobsWhere(portalJobsAsks(partner, term), today, [S1]), select: { id: true } }), term).resolves.toEqual([])
+  })
 })
 
 describe('N33 F3 — the supplier’s ship notices', () => {
@@ -243,10 +271,19 @@ describe('N33 F3 — every read is the session’s own party', () => {
     }
   })
 
-  it('the jobs list under a term still reads only the workshop’s own jobs', async () => {
-    const { request, own } = portalRequest()
-    await expect(listPortalJobs(request, { f: `product:${S1};dueBack:late` }, now)).resolves.toMatchObject({ items: [], chip: 'WORK' })
-    expect(own[0]).toMatch(/"SubcontractOrder"/)
-    expect(own[0]).toMatch(/"companyId"/)
+  it('the jobs list asks the term of its read BEFORE the newest jobs are taken, and reads only the workshop’s own jobs', async () => {
+    const { request, own, system } = portalRequest()
+    await expect(listPortalJobs(request, { f: `product:${S1};dueBack:late;state:IN_WORK` }, now)).resolves.toMatchObject({ items: [], chip: 'WORK', complete: true })
+    // The style asked: the ids of its work orders, from the system scope (ids only), first.
+    expect(system[0]).toMatch(/"WorkOrder"/)
+    expect(system[0]).toMatch(/"styleId"/)
+    const read = own[0]!
+    expect(read).toMatch(/"SubcontractOrder"/)
+    expect(read).toMatch(/"companyId"/)
+    expect(read).toMatch(/"acceptedAt"/)
+    expect(read).toMatch(/"declinedAt"/)
+    expect(read).toMatch(/"expectedBackDate"/)
+    expect(read).toMatch(/"proposedDateDecision"/)
+    expect(read.split(' WHERE ')[1]).toMatch(/LIMIT/)
   })
 })

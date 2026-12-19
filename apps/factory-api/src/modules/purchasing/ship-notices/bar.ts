@@ -10,7 +10,8 @@ import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/wh
  * N33 F3 — the filter bar of the supplier's ship notices (GET /portal/ship-notices?f=). The term narrows the read BEFORE its cut
  * (`portalNoticesWhere`: the notice's status for its state, the order, the expected day), and the rows read are kept by the exact test
  * after (`portalNoticeKeeps`: a sent notice is "announced" or "in transit" by its ship day, a received one "with differences" by its
- * lines). Both stand BEFORE the counts, so each state's count is said of the notices the term keeps; the `?state=` chip stays beside.
+ * lines). Both stand BEFORE the counts, so each state's count is said of the notices the term keeps. The page's state chip is the
+ * bar's one state (`?state=`, the web's DELIVERIES_BAR): it narrows the rows and leaves the counts to the rest of the bar.
  */
 
 /** What the term asks (400: a field the list does not have; 403: a field the person may not use). */

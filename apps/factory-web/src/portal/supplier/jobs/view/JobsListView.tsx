@@ -4,6 +4,7 @@ import { useMemo, useRef, type ReactNode } from 'react'
 import { CheckCheck, Download, FileText, Scissors } from 'lucide-react'
 import { Banner, EmptyState, ProgressBar } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { JOBS_LIST_MAX } from '@nexus/factory-domain/purchasing/portal-jobs/jobs'
 import { Button, FilterChip, Input, Pill } from '@nexus/ui/primitives'
 import { Countdown } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -225,7 +226,8 @@ export function JobsListView({ model, actions }: { model: JobsListViewModel; act
             ))
           : null}
       </div>
-      {read && !read.complete ? <Banner tone="info" title={t('list.capped')} /> : null}
+      {/* N33 F3: the read was cut (the bar's term is already in it): only the newest are here, the filters find older ones. */}
+      {read && !read.complete ? <Banner tone="warning" title={t('list.capped', { count: JOBS_LIST_MAX })} /> : null}
       <ListFrame<JobRow>
         label={t('list.label')}
         title={t('list.title')}

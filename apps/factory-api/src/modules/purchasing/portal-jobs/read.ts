@@ -23,18 +23,20 @@ import {
   receivePrefillOf,
   returnQuantitiesOf,
   SCRAP_REASONS,
+  JOBS_LIST_MAX,
   type JobChip,
   type JobFacts,
   type Locale,
 } from '@nexus/factory-domain/purchasing/portal-jobs/jobs'
 import type { KitLineStatus, SubcontractOrderStatus } from '@nexus/factory-domain/purchasing/subcontracting/rules'
+import type { ChoiceAsk } from '@nexus/factory-domain/views/filters/spec'
 import { actorOf, requireContext } from '../../../core/context'
 import { portalSessionOf, type PortalSession } from '../../../platform/auth/portal/authenticator'
 import { systemCallerOf } from '../../../platform/files/files'
 import type { FilterChoice } from '../../../platform/list-filters/source'
 import { dayOf, quantityText, type Reader } from '../store'
 import { readWorkOrderFacts, sizesOf } from '../subcontracting/store'
-import { openingChipOf, portalJobKeeps, portalJobsAsks } from './bar'
+import { openingChipOf, portalJobKeeps, portalJobsAsks, portalJobsWhere } from './bar'
 
 /**
  * Subcontractor jobs, read (B-W2b-176; SCM-154 job list and record; design portal.supplier.jobs, links.job,
@@ -52,7 +54,7 @@ import { openingChipOf, portalJobKeeps, portalJobsAsks } from './bar'
  * Nothing here is money (Owner answer C2). Words for the workshop are its locale's (it/en).
  */
 
-const LIST_MAX = 300
+const LIST_MAX = JOBS_LIST_MAX
 const iso = (value: Date | null): string | null => (value === null ? null : toUtcIso(value))
 const unique = <T>(values: readonly (T | null | undefined)[]): T[] => [...new Set(values.filter((value): value is T => value !== null && value !== undefined))]
 
@@ -531,10 +533,13 @@ export async function listPortalJobs(request: FastifyRequest, query: PortalJobsQ
   const session = portalSessionOf(request)
   const locale = localeOf(session.person.locale)
   const today = businessDate(now)
-  // N33 F3: what the bar asks (400 / 403 before any read); the cards are kept by it below, before every count.
+  // N33 F3: what the bar asks (400 / 403 before any read), asked of the database BEFORE the newest jobs are taken (a style as the
+  // ids of its work orders, read in the system scope: ids only, narrowed to the workshop's own jobs by its scope below).
   const asks = portalJobsAsks(actorOf(requireContext(request)), query.f)
+  const styles = (asks.get('product') as ChoiceAsk | undefined)?.values ?? []
+  const styleOrders = styles.length === 0 ? [] : (await systemOf(request, session.tenantId).withClient((client) => client.workOrder.findMany({ where: { styleId: { in: styles.filter(isUuid) } }, select: { id: true } }))).map((row) => row.id)
   const own = await request.withClient(async (client) => {
-    const orders = await client.subcontractOrder.findMany({ where: heldWhere(session), orderBy: [{ issuedAt: 'desc' }, { number: 'desc' }], take: LIST_MAX + 1, select: JOB_ORDER_COLUMNS })
+    const orders = await client.subcontractOrder.findMany({ where: { AND: [heldWhere(session), portalJobsWhere(asks, today, styleOrders)] }, orderBy: [{ issuedAt: 'desc' }, { number: 'desc' }], take: LIST_MAX + 1, select: JOB_ORDER_COLUMNS })
     const ids = orders.slice(0, LIST_MAX).map((order) => order.id)
     const kit = await client.subcontractKitLine.findMany({ where: { subcontractOrderId: { in: ids } }, select: { subcontractOrderId: true, status: true, sentAt: true, receivedByWorkshopAt: true } })
     const reports = await client.subcontractProgressReport.findMany({ where: { subcontractOrderId: { in: ids } }, select: { subcontractOrderId: true, subcontractOperationId: true, finishedQuantity: true } })
@@ -585,7 +590,7 @@ export async function listPortalJobs(request: FastifyRequest, query: PortalJobsQ
       version: order.version,
     }
   })
-  // N33 F3: the bar keeps the cards before the search and the counts (a job's style by its id, never by its name).
+  // N33 F3: the exact test of the bar on the cards read, before the search and the counts (a job's style by its id, never by its name).
   const styleOf = new Map(page.map((order) => [order.id, system.workOrders.get(order.workOrderId)?.style.id ?? null]))
   const keeps = portalJobKeeps(asks, today)
   const kept = asks.size === 0 ? cards : cards.filter((card) => keeps({ state: card.state, chip: card.chip, dueBack: card.dueBack, styleId: styleOf.get(card.id) ?? null }))
@@ -600,6 +605,7 @@ export async function listPortalJobs(request: FastifyRequest, query: PortalJobsQ
     chips: JOB_CHIPS.map((entry) => ({ chip: entry, count: counts.get(entry)!, words: JOB_CHIP_WORDS[entry][locale] })),
     counts: { toAccept: counts.get('NEW')!, kitToConfirm: counts.get('KIT')!, readyToSendBack: counts.get('BACK')!, late: found.filter((card) => card.late).length },
     items: found.filter((card) => card.chip === chip),
+    // N33 F3: false when the read was cut (the term is already in it): the page says only the newest are shown.
     complete: own.orders.length <= LIST_MAX,
     live: { events: PORTAL_JOB_EVENTS },
   }
