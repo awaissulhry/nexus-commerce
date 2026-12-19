@@ -38,8 +38,9 @@ import type { Reader } from './store'
  *   tasks       the portal: only a hand task, or a question from the floor, for this person (factory-domain portal/tasks isTaskFor)
  * A row never carries an amount, a person, or an office note. A read: nothing is written.
  *
- * The customer page's card "Asks that wait for the customer" keeps its own read (./customer-waits.ts); its ACCEPT, and the orders list's
- * `reaccept` term, row and tile, read "waits for the customer's new yes" from here (waitingForTheYes: next round 2026-12-18, B4 + B5).
+ * The customer page's card "Asks that wait for the customer" keeps its own read (./customer-waits.ts); its ACCEPT, the orders list's
+ * `reaccept` term, row and tile, and the portal list's "Needs your answer" read "waits for the customer's new yes" from here
+ * (waitingForTheYes: the page's own ACCEPT row; next round 2026-12-18, B4 + B5).
  */
 
 export interface WaitsReader {
@@ -192,7 +193,8 @@ async function approvalsThatWait(
     if (kind) add(id, row.partyId, { kind, since: row.createdAt, due: row.dueAt, door: { to: 'APPROVAL', id: row.id } })
   }
   // L11: the customer said no to the order's latest revision while the order still waits for the yes: ours (restore it, or change it again).
-  // Next round 2026-12-18 (B6): the NEWEST ask on it in any state (newestOnLatest, the rule waitingForTheYes reads too).
+  // Next round 2026-12-18 (B6): the NEWEST ask on it in any state (newestOnLatest). The customer's turn is the OPEN ask's ACCEPT row above
+  // (waitingForTheYes counts exactly those).
   const revisionAsks = rows.filter((row) => row.kind === 'REVISED_ORDER')
   for (const order of orders) {
     const on = order.reapprovalNeededAt !== null ? newestOnLatest(order, revisions, revisionAsks) : null
@@ -220,28 +222,33 @@ function newestOnLatest<A extends { readonly recordId: string; readonly partyId:
   return latest ? { latestId: latest.id, newest: asks.find((row) => row.recordId === latest.id && row.partyId === order.partyId) } : null
 }
 
-/** The mark of a change the customer must accept, on an order that still runs (the orders list's `reaccept` term before the rule). */
-export const REACCEPT_MARKED: Prisma.SalesOrderWhereInput = { reapprovalNeededAt: { not: null }, status: { notIn: ['CLOSED', 'CANCELLED'] } }
-
 /**
- * THE rule of "waits for the customer's new yes": the order still runs, its mark is set (reapprovalNeededAt) and the newest ask on its
- * latest revision is not the customer's no (newestOnLatest). A no is the factory's turn — REVISION_REFUSED in orderWaitsOf: restore the
- * order, or change it again —, never the customer's. Read by the customer page's card (./customer-waits.ts ACCEPT) and the orders list's
- * `reaccept` term, row and tile (./orders.ts). The orders are the reader's own (its scope found them); a read: nothing is written.
+ * THE rule of "waits for the customer's new yes" — the order page's own ACCEPT row (approvalsThatWait): an OPEN REVISED_ORDER ask of the
+ * order's own customer on one of its revisions, the order still running. So never after the customer's no (REVISION_REFUSED: the
+ * factory's turn — restore the order, or change it again), never once the newest ask was withdrawn or lapsed, and never before the
+ * order is first asked: the mark alone (reapprovalNeededAt) is no row on the page, so it is no count either (PR-4 fix 3). Read by the
+ * customer page's card (./customer-waits.ts ACCEPT), the orders list's `reaccept` term, row and tile (./orders.ts) and the portal
+ * list's "Needs your answer" (../portal-orders/orders.ts). The orders are the reader's own (its scope found them); a read.
  */
-export async function waitingForTheYes(db: Reader, orders: readonly { readonly id: string; readonly partyId: string; readonly status: string; readonly reapprovalNeededAt: Date | null }[]): Promise<Set<string>> {
-  const marked = orders.filter((order) => order.reapprovalNeededAt !== null && order.status !== 'CLOSED' && order.status !== 'CANCELLED')
-  if (marked.length === 0) return new Set()
-  const revisions = await db.salesOrderAmendment.findMany({ where: { orderId: { in: marked.map((order) => order.id) } }, select: { id: true, orderId: true }, orderBy: [{ orderId: 'asc' }, { revision: 'desc' }] })
-  const latestIds = [...new Set(marked.flatMap((order) => revisions.find((row) => row.orderId === order.id)?.id ?? []))]
-  const asks = latestIds.length === 0 ? [] : await db.approvalRequest.findMany({ where: { kind: 'REVISED_ORDER', recordType: 'SalesOrderAmendment', recordId: { in: latestIds } }, select: { recordId: true, partyId: true, status: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] })
-  return new Set(marked.filter((order) => newestOnLatest(order, revisions, asks)?.newest?.status !== 'REFUSED').map((order) => order.id))
+export async function waitingForTheYes(db: Reader, orders: readonly { readonly id: string; readonly partyId: string; readonly status: string }[]): Promise<Set<string>> {
+  const running = new Map(orders.filter((order) => order.status !== 'CLOSED' && order.status !== 'CANCELLED').map((order) => [order.id, order.partyId]))
+  if (running.size === 0) return new Set()
+  const revisions = await db.salesOrderAmendment.findMany({ where: { orderId: { in: [...running.keys()] } }, select: { id: true, orderId: true } })
+  const orderOfRevision = new Map(revisions.map((row) => [row.id, row.orderId]))
+  const asks = orderOfRevision.size === 0 ? [] : await db.approvalRequest.findMany({ where: { kind: 'REVISED_ORDER', status: 'OPEN', recordType: 'SalesOrderAmendment', recordId: { in: [...orderOfRevision.keys()] } }, select: { recordId: true, partyId: true } })
+  // The page's own gate: the ask's party is its order's (another customer's ask never counts, whatever revision it names).
+  return new Set(asks.flatMap((ask) => {
+    const orderId = orderOfRevision.get(ask.recordId)
+    return orderId !== undefined && running.get(orderId) === ask.partyId ? [orderId] : []
+  }))
 }
 
-/** The same rule over the orders a where keeps: the orders list's `reaccept` term and the board's tile count exactly these rows. */
+/** The same rule over the orders a where keeps (the orders list's `reaccept` term, the board's tile): read from the OPEN asks, never every order. */
 export async function waitingForTheYesWhere(db: Reader, base: Prisma.SalesOrderWhereInput): Promise<Prisma.SalesOrderWhereInput> {
-  const marked = await db.salesOrder.findMany({ where: { AND: [base, REACCEPT_MARKED] }, select: { id: true, partyId: true, status: true, reapprovalNeededAt: true } })
-  return { id: { in: [...(await waitingForTheYes(db, marked))] } }
+  const asks = await db.approvalRequest.findMany({ where: { kind: 'REVISED_ORDER', status: 'OPEN', recordType: 'SalesOrderAmendment' }, select: { recordId: true } })
+  const revisions = asks.length === 0 ? [] : await db.salesOrderAmendment.findMany({ where: { id: { in: [...new Set(asks.map((ask) => ask.recordId))] } }, select: { orderId: true } })
+  const orders = revisions.length === 0 ? [] : await db.salesOrder.findMany({ where: { AND: [base, { id: { in: [...new Set(revisions.map((row) => row.orderId))] } }] }, select: { id: true, partyId: true, status: true } })
+  return { id: { in: [...(await waitingForTheYes(db, orders))] } }
 }
 
 // ---- end B4, B5, B6 ------------------------------------------------------------------------------------------------------------

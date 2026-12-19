@@ -27,7 +27,9 @@ import { startHarness, type Browser, type Harness, type TestTenant } from '../..
  *   - no office series in any list or sheet answer: no RQ-, SH-, SEED-SO- (and none of this test's own office numbers).
  *   - a number alone searches the customer's own number exactly: "12" and "#12" find "Your order 12" only (never 112, never an order
  *     whose hidden office number holds 12, never another customer's "Your order 12"); the band does not follow the search.
- *   - a REQUEST row's number is null; an OPEN order's `needsYou` follows its re-confirmation wait (a cancelled or delivered one never).
+ *   - a REQUEST row's number is null; an OPEN order's `needsYou` is its page's own ACCEPT row for the reader (next round 2026-12-18,
+ *     PR-4 fix 4): an OPEN ask to re-confirm — not after the customer's own no (the factory's turn), not once withdrawn, not for a
+ *     person who may not answer it; a cancelled or delivered order never.
  * Run with `node scripts/factory/run-pg-tests.mjs modules/sales/portal-orders`.
  */
 
@@ -43,7 +45,8 @@ type Json = Record<string, any>
 const admin = async <R = Json>(sql: string, values: unknown[] = []): Promise<R[]> => (await h.db.admin.query(sql, values)).rows as R[]
 const one = async <R = Json>(sql: string, values: unknown[] = []): Promise<R> => (await admin<R>(sql, values))[0]!
 
-const people = { a: 'ada.buyer@seed-racing.example', b: 'bea.buyer@other-brand.example' }
+// a, b may answer (PR-4 fix 4: "Needs your answer" is told to a person who may answer it, as the order page); c of Brand A may not.
+const people = { a: 'ada.buyer@seed-racing.example', b: 'bea.buyer@other-brand.example', c: 'cleo.buyer@seed-racing.example' }
 const browsers = {} as Record<keyof typeof people, Browser>
 
 async function partnerPerson(email: string, partyId: string, roleKeys: string[]): Promise<void> {
@@ -114,7 +117,31 @@ async function order(partyId: string, facts: { readonly number: string; readonly
     version: 1,
   }
   await forced('INSERT INTO "SalesOrder" SELECT * FROM jsonb_populate_record(NULL::"SalesOrder", (SELECT to_jsonb(o) || $1::jsonb FROM "SalesOrder" o WHERE o.id = $2::uuid))', [JSON.stringify(changes), template])
+  if (facts.reconfirm) await askedToReconfirm(id) // PR-4 fix 4: the order page's ACCEPT row is an OPEN ask, never the mark alone
   return id
+}
+
+/** PR-4 fix 4: the order's changed version asked of its customer — a revision of the order and an OPEN REVISED_ORDER ask on it. */
+async function askedToReconfirm(orderId: string): Promise<string> {
+  const amendment = newId()
+  await forced(
+    `INSERT INTO "SalesOrderAmendment" (id, "tenantId", "companyId", "orderId", "partyId", revision, reason, before, after, "netAmountBefore", "netAmountAfter", "grossAmountBefore", "grossAmountAfter", "reacceptanceNeeded", "requestId", "createdAt")
+     SELECT $1, "tenantId", "companyId", id, "partyId", 1, 'Made-up: one more jacket.', '{"header":{},"lines":[]}'::jsonb, '{"header":{},"lines":[]}'::jsonb, 0, 0, 0, 0, true, $3, now() FROM "SalesOrder" WHERE id = $2`,
+    [amendment, orderId, `pg-counts-${amendment}`],
+  )
+  return askedAgain(orderId)
+}
+
+/** A new OPEN REVISED_ORDER ask of the order's own customer on its latest revision (made up, as the office's ask leaves it). */
+async function askedAgain(orderId: string): Promise<string> {
+  const ask = newId()
+  await forced(
+    `INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", status, version, "createdAt", "updatedAt")
+     SELECT $1, a."tenantId", a."companyId", 'SalesOrderAmendment', a.id, a."partyId", 'REVISED_ORDER', 'Made-up: do you accept the changed order?', now() + interval '5 days', 'OPEN', 1, now(), now()
+     FROM "SalesOrderAmendment" a WHERE a."orderId" = $2 ORDER BY a.revision DESC LIMIT 1`,
+    [ask, orderId],
+  )
+  return ask
 }
 
 /** A catalogue order request of the party, SENT and not decided yet (the list's REQUEST row), with the company's RQ- number. */
@@ -229,8 +256,9 @@ beforeAll(async () => {
   // Company A's portal terms and Brand B (another customer, no orders) with its portal on.
   world = await portalWorld(h, tenant)
   freshGuard(h)
-  await partnerPerson(people.a, P1, ['customer-buyer'])
-  await partnerPerson(people.b, world.partyId, ['customer-buyer'])
+  await partnerPerson(people.a, P1, ['customer-buyer', 'partner-approve'])
+  await partnerPerson(people.b, world.partyId, ['customer-buyer', 'partner-approve'])
+  await partnerPerson(people.c, P1, ['customer-buyer'])
   for (const key of Object.keys(people) as (keyof typeof people)[]) browsers[key] = await signedIn(people[key])
   template = (await one<{ id: string }>('SELECT id FROM "SalesOrder" WHERE "tenantId" = $1 AND number = $2', [T, 'SEED-SO-0001'])).id
 }, 240_000)
@@ -317,20 +345,30 @@ describe('pg-s1 S1.5 the band of Portal › Orders counts each customer’s own 
     expect(searched.count).toBe(1)
   })
 
-  it('an order’s needsYou follows its re-confirmation wait; the band’s needsYou with it', async () => {
-    const row = async () => (await sheetOf('a', '?chip=ALL&limit=200')).items.find((entry: Json) => entry.id === made.A.confirmed)
+  it('an order’s needsYou is its page’s own ACCEPT row for the reader — not after the customer’s own no, not once withdrawn (PR-4 fix 4); the band’s needsYou with it', async () => {
+    const row = async (who: keyof typeof people = 'a') => (await sheetOf(who, '?chip=ALL&limit=200')).items.find((entry: Json) => entry.id === made.A.confirmed)
     expect(await row()).toMatchObject({ needsYou: true })
     expect((await sheetOf('a', '?chip=ALL&limit=200')).items.filter((entry: Json) => entry.needsYou).map((entry: Json) => entry.id)).toEqual([made.A.confirmed])
+    // A person of the customer who may not answer it (no "approve"): the order page says it is not theirs to answer — the list neither.
+    expect(await row('c')).toMatchObject({ needsYou: false })
     const before = await numbers('a')
-    await forced('UPDATE "SalesOrder" SET "reapprovalNeededAt" = NULL WHERE id = $1', [made.A.confirmed])
+    // The customer's own no: the factory's turn (the page's REVISION_REFUSED), never "Needs your answer" — the row and the band.
+    const asked = await one<{ id: string }>(`SELECT r.id FROM "ApprovalRequest" r JOIN "SalesOrderAmendment" a ON a.id = r."recordId" WHERE a."orderId" = $1 AND r.kind = 'REVISED_ORDER' AND r.status = 'OPEN'`, [made.A.confirmed])
+    await forced(`UPDATE "ApprovalRequest" SET status = 'REFUSED', "answeredAt" = now(), answer = 'Made-up: no.', "updatedAt" = now() WHERE id = $1`, [asked.id])
     expect(await row()).toMatchObject({ needsYou: false })
     expect((await numbers('a')).needsYou).toBe(before.needsYou - 1)
     // Brand B's own order to re-confirm still waits for Brand B only.
     expect((await numbers('b')).needsYou).toBe(EVERY_GROUP.needsYou)
-    // Only an OPEN order needs the customer: a cancelled or delivered order with a stale re-confirmation wait is not needsYou, in the
+    // Asked again: theirs again; that ask withdrawn: no row on the page, so not theirs (the mark stays — the mark alone is no wait).
+    const again = await askedAgain(made.A.confirmed)
+    expect(await row()).toMatchObject({ needsYou: true })
+    await forced(`UPDATE "ApprovalRequest" SET status = 'WITHDRAWN', "withdrawnAt" = now(), "withdrawReason" = 'Made-up: asked by phone.', "updatedAt" = now() WHERE id = $1`, [again])
+    expect(await row()).toMatchObject({ needsYou: false })
+    expect((await numbers('a')).needsYou).toBe(before.needsYou - 1)
+    // Only an OPEN order needs the customer: a cancelled or delivered order with a stale ask to re-confirm is not needsYou, in the
     // row and in the band.
     const stale = await numbers('a')
-    await forced('UPDATE "SalesOrder" SET "reapprovalNeededAt" = now() WHERE id = ANY($1::uuid[])', [[made.A.cancelled, made.A.delivered]])
+    for (const id of [made.A.cancelled, made.A.delivered]) await askedToReconfirm(id)
     const rows = new Map(((await sheetOf('a', '?chip=ALL&limit=200')).items as Json[]).map((entry) => [entry.id as string, entry]))
     expect(rows.get(made.A.cancelled)).toMatchObject({ status: 'CANCELLED', needsYou: false })
     expect(rows.get(made.A.delivered)).toMatchObject({ status: 'DELIVERED', needsYou: false })

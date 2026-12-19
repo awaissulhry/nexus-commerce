@@ -120,7 +120,7 @@ const row = output({
   nextShipment: nextShipment.nullable(),
   /** With progress=true, for the first 10 rows of the page when the customer shares progress (C1); else null. */
   progressPercent: z.number().int().nullable(),
-  /** pg-s1 (Z4): the row's one mark "Needs your answer" — an OPEN order whose revision waits for their re-confirmation; a request: false. */
+  /** pg-s1 (Z4): the row's one mark "Needs your answer" — an OPEN order whose page has their ACCEPT row (an open ask they may answer); a request: false. */
   needsYou: z.boolean(),
   /**
    * owr-s2-23 (S4's ask; design prod.js:80 `orderPic(o, 28)`): the row's picture, only with `pictures=true` (absent without it) — the

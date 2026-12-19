@@ -11,8 +11,8 @@ import { keysIn, MONEY_KEY, officeWorld, type Json, type OfficeWorld } from './t
  * `node scripts/factory/run-pg-tests.mjs modules/sales/orders/owr-s2-9c-reads`.
  *
  *   O9    GET /sales/customers/:partyId/customer-waits (07:27): per open order of the customer what waits on it — a design approval
- *         (DESIGN), the re-acceptance mark (ACCEPT), an open deposit (DEPOSIT) — in the design's order, in en + it; an order with
- *         nothing waiting is left out
+ *         (DESIGN), a changed order asked to accept (ACCEPT: its page's row, an OPEN ask), an open deposit (DEPOSIT) — in the
+ *         design's order, in en + it; an order with nothing waiting is left out
  *   WALL  another customer's role: 404 "Customer not found." (as an unknown id); neither right: 403; the designer reads only the
  *         orders she is on; no amount, price or cost key in any answer; never a worker
  *   FILES GET /sales/orders/:orderId/files (08:15): an order's own file names its earlier versions (newest first); `places` and
@@ -23,6 +23,7 @@ vi.setConfig({ testTimeout: 120_000 })
 
 let w: OfficeWorld
 const APPROVAL = newId()
+const REVISION = newId()
 const DEPOSIT = newId()
 const FILE = { v1: newId(), v2: newId() }
 
@@ -41,8 +42,19 @@ beforeAll(async () => {
             VALUES ($1, $2, $3, 'SalesOrder', $4, $5, 'ARTWORK', 'Made-up: is the logo right?', now() + interval '7 days', 'OPEN', 1, now(), now())`,
       values: [APPROVAL, w.tenant, w.ids.company, w.ids.so1, w.ids.p1],
     },
-    // ACCEPT: SEED-SO-0002 waits for the customer's yes to a change.
+    // ACCEPT: SEED-SO-0002 waits for the customer's yes to a change — next round 2026-12-18 (PR-4 fix 3): as its order page says it, a
+    // revision and its OPEN REVISED_ORDER ask of the customer (the page's ACCEPT row), never the mark alone.
     { sql: `UPDATE "SalesOrder" SET "reapprovalNeededAt" = now(), status = 'CONFIRMED' WHERE id = $1`, values: [w.ids.so2] },
+    {
+      sql: `INSERT INTO "SalesOrderAmendment" (id, "tenantId", "companyId", "orderId", "partyId", revision, reason, before, after, "netAmountBefore", "netAmountAfter", "grossAmountBefore", "grossAmountAfter", "reacceptanceNeeded", "requestId", "createdAt")
+            SELECT $1, "tenantId", "companyId", id, "partyId", 77, 'Made-up: two more jackets.', '{"header":{},"lines":[]}'::jsonb, '{"header":{},"lines":[]}'::jsonb, 0, 0, 0, 0, true, 'owr-s2-9c-accept', now() FROM "SalesOrder" WHERE id = $2`,
+      values: [REVISION, w.ids.so2],
+    },
+    {
+      sql: `INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", status, version, "createdAt", "updatedAt")
+            VALUES ($1, $2, $3, 'SalesOrderAmendment', $4, $5, 'REVISED_ORDER', 'Made-up: do you accept the changed order?', now() + interval '7 days', 'OPEN', 1, now(), now())`,
+      values: [newId(), w.tenant, w.ids.company, REVISION, w.ids.p1],
+    },
     // DEPOSIT: SEED-SO-0001 requires a deposit and its request is open (the amount never leaves).
     { sql: `UPDATE "SalesOrder" SET "depositRequired" = true, status = 'CONFIRMED' WHERE id = $1`, values: [w.ids.so1] },
     {

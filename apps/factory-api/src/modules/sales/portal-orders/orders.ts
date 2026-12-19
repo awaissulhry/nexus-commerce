@@ -79,7 +79,7 @@ import {
   type PortalShipmentRow,
 } from './store'
 import { messageOf, pictureSetOf } from '../orders/message' // s3-page (N9, N32)
-import { orderWaitsOf, portalWaitsReader, waitsView } from '../orders/waits' // s3-page (N14)
+import { orderWaitsOf, portalWaitsReader, waitingForTheYes, waitsView } from '../orders/waits' // s3-page (N14); PR-4 fix 4: waitingForTheYes
 
 /**
  * A customer's orders in the portal (B-W2b-175; SAL-075, SAL-081; design portal.customer.orders "Which orders", "Your
@@ -264,12 +264,20 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
   // number, never a style. Words as before: their PO, our order number (printed on its confirmation), a style's code or name.
   const ownNumber = /^#?\d{1,9}$/.test(q) ? Number(q.replace(/^#/, '')) : null
   const styleIds = [...new Set([...read.lines.map((line) => line.styleId), ...read.requests.flatMap((request) => request.styleIds), ...read.drafts.flatMap((draft) => draft.styleIds)])]
-  const tenant = await reader.inTenant(async (client) => ({
-    moved: await lastPromiseMoves(client, read.orders.map((order) => order.id), since),
-    matching: q === '' || ownNumber !== null /* pg-s1 S1.3 */ ? new Set<string>() : await stylesMatching(client, styleIds, q),
-    // B-PR-40: the customer's share level (the old progress switch dropped): progress from PROGRESS on.
-    shared: shares(await shareLevelOf(client, reader.session.partyId), 'progress'),
-  }))
+  const tenant = await reader.inTenant(async (client) => {
+    // Next round 2026-12-18 (PR-4 fix 4): "Needs your answer" is the order page's own ACCEPT row for this person (orderWaitsOf, the
+    // page's read): an OPEN ask of the customer — after its no it is the factory's turn —, told only to a person who may answer it and
+    // sees its prices (end check T5/T17). Read for the orders with such an ask only (waitingForTheYes: the same rule, by customer).
+    const asked = await waitingForTheYes(client, read.orders)
+    const waits = await orderWaitsOf(client, portalWaitsReader({ ...reader, partyId: reader.session.partyId }), { orderIds: [...asked] })
+    return {
+      moved: await lastPromiseMoves(client, read.orders.map((order) => order.id), since),
+      matching: q === '' || ownNumber !== null /* pg-s1 S1.3 */ ? new Set<string>() : await stylesMatching(client, styleIds, q),
+      // B-PR-40: the customer's share level (the old progress switch dropped): progress from PROGRESS on.
+      shared: shares(await shareLevelOf(client, reader.session.partyId), 'progress'),
+      yourYes: new Set([...asked].filter((id) => waits.get(id)?.forYou.some((row) => row.kind === 'ACCEPT') ?? false)),
+    }
+  })
   const latest = latestByShipment(read.tracking)
   const pieces = piecesOfLines(read.lines, read.shipped)
   // fix-portal-numbers-1: the office's number is matched (never answered); pg-s1 S1.3: a number alone is the customer's own (above).
@@ -316,8 +324,9 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
         nextShipment: nextShipmentOf(shipments, latest),
         progressPercent: null as number | null,
         // pg-s1 S1.2/S1.3 (Z4): the row's one mark, "Needs your answer": a revised order waits for the customer's re-confirmation —
-        // an OPEN one only (the lead's rule): a cancelled or delivered order with a stale wait never needs them.
-        needsYou: order.reapprovalNeededAt !== null && isOpenForCustomer(status),
+        // an OPEN one only (the lead's rule): a cancelled or delivered order with a stale wait never needs them. PR-4 fix 4: the wait is
+        // the order page's own ACCEPT row for this person (tenant.yourYes), never the mark alone: not after the customer's own no.
+        needsYou: isOpenForCustomer(status) && tenant.yourYes.has(order.id),
       },
     }
   })

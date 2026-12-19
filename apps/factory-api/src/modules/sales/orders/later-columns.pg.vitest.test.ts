@@ -481,7 +481,8 @@ describe('B-SA-070 the production columns (production=true)', { timeout: SLOW_TE
  *   production issues OPEN on it (the older raised two days ago) and one ANSWERED older still · T-CW-A-BACK kept Regular, set by us ·
  *   T-CW-A-LOCK kept Regular, locked by us · T-CW-A-REG kept Regular, its own · T-CW-A-XDEP needs NO deposit, an extra deposit
  *   request OPEN (due in 9 days), no kept row · T-CW-A-DEP its deposit request OPEN (due in 4 days) · T-CW-A-YES a change waits for
- *   the customer's new yes · T-CW-A-GONE the same mark on a CANCELLED order · T059-B-01 kept Urgent, place 1 (the switch is off).
+ *   the customer's new yes (the mark and an OPEN ask on its revision: the page's ACCEPT row, PR-4 fix 3) · T-CW-A-GONE the same on a
+ *   CANCELLED order · T059-B-01 kept Urgent, place 1 (the switch is off).
  */
 describe('B-CW-010…015 the row: the urgency state, a new yes, an extra deposit, asked production since', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   const rulesOff = (statements: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; ${statements} COMMIT;`)
@@ -547,6 +548,12 @@ describe('B-CW-010…015 the row: the urgency state, a new yes, an extra deposit
     await askDeposit(made.xdep, dayPlus(9))
     await askDeposit(made.dep, dayPlus(4))
     await rulesOff(`UPDATE "SalesOrder" SET "reapprovalNeededAt" = now() WHERE id IN ('${made.yes}', '${made.gone}');`)
+    // Next round 2026-12-18 (PR-4 fix 3): "waits for the new yes" is the order page's ACCEPT row — an OPEN ask on a revision, never the
+    // mark alone: each a revision and its OPEN REVISED_ORDER ask of the order's own customer.
+    await rulesOff(`WITH a AS (INSERT INTO "SalesOrderAmendment" (id, "tenantId", "companyId", "orderId", "partyId", revision, reason, before, after, "netAmountBefore", "netAmountAfter", "grossAmountBefore", "grossAmountAfter", "reacceptanceNeeded", "requestId", "createdAt")
+      SELECT gen_random_uuid(), "tenantId", "companyId", id, "partyId", 1, 'Made-up: one more jacket.', '{"header":{},"lines":[]}'::jsonb, '{"header":{},"lines":[]}'::jsonb, 0, 0, 0, 0, true, 'cw-reaccept', now() FROM "SalesOrder" WHERE id IN ('${made.yes}', '${made.gone}') RETURNING id, "tenantId", "companyId", "partyId")
+      INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", status, version, "createdAt", "updatedAt")
+      SELECT gen_random_uuid(), "tenantId", "companyId", 'SalesOrderAmendment', id, "partyId", 'REVISED_ORDER', 'Made-up: do you accept the changed order?', now() + interval '5 days', 'OPEN', 1, now(), now() FROM a;`)
     await rulesOff(`UPDATE "SalesOrder" SET status = 'CANCELLED', "cancelReason" = 'Made-up: the customer withdrew it.', "closedAt" = now() WHERE id = '${made.gone}';`)
     useCustomerUrgency(customerUrgencySource)
   }, 120_000)

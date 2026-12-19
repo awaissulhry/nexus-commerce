@@ -47,7 +47,7 @@ import { ORDER_PHASES, phaseCountsOf, type OrderPhase } from '@nexus/factory-dom
 import { phaseWhere } from './production-columns'
 import type { SalesOrderPriorityLevel } from '@nexus/factory-domain/sales/orders-depth/rules' // B-CL-005
 import { asDay, dayOf, dayOrNull, LEFT } from './store'
-import { officeWaitsReader, orderWaitsOf, REACCEPT_MARKED, waitingForTheYes, waitingForTheYesWhere, waitsOfKind } from './waits' // next round 2026-12-18 (B5, saysPaid)
+import { officeWaitsReader, orderWaitsOf, waitingForTheYes, waitingForTheYesWhere, waitsOfKind } from './waits' // next round 2026-12-18 (B5, saysPaid)
 import type { OrderView } from './views'
 // B-OP-043 (order page N6, lines-derived): the orders a shipment carries.
 import { orderIdsOfShipments, piecesByOrderOf, shipmentsOfOrdersWhere } from '../../shipping/shipments/orders-of'
@@ -151,9 +151,6 @@ export const lateWhere = (today: BusinessDate): Prisma.SalesOrderWhereInput => (
 // B-W2a-F2: the deposit's requests only (a before-shipping step's own request is the balance, not the deposit).
 // B-CL-006: exported for the customers list's per-customer counts (./customer-work): the one definition of an open deposit.
 export const depositOpenWhere: Prisma.SalesOrderWhereInput = { depositRequired: true, depositRequests: { some: { status: 'OPEN', ...ORDER_DEPOSIT_ONLY } } }
-// B-W2b-323: the customer must accept a change (W2a's amendment flag, a priced change of B-W2b-309), the order still running. Next round
-// 2026-12-18 (B5): the mark only; viewWhere narrows it to the orders that still wait for the yes (./waits.ts waitingForTheYes: not after a no).
-const reacceptWhere: Prisma.SalesOrderWhereInput = REACCEPT_MARKED
 
 // ── B-TH-057 (ORD-G07): the search reads the number, the customer PO, the customer (name, trade name, code), a line's style
 // code and the label on the garment (a brand's name or code) — a label only of a party the reader's orders.view reaches, as
@@ -188,7 +185,7 @@ export function whereOf(context: OfficeContext, filters: ListFilters, today: Bus
       filters.partyId ? { partyId: filters.partyId } : {},
       filters.late === 'true' ? lateWhere(today) : {},
       filters.deposit === 'OPEN' ? depositOpenWhere : {},
-      filters.reaccept === 'true' ? reacceptWhere : {}, // B-W2b-323
+      // B-W2b-323 `reaccept`: read in viewWhere (./waits.ts waitingForTheYesWhere — the page's own ACCEPT rows, next round 2026-12-18 B5).
       filters.promiseFrom ? { promiseDate: { gte: asDay(filters.promiseFrom) } } : {},
       filters.promiseTo ? { promiseDate: { lte: asDay(filters.promiseTo) } } : {},
       filters.q ? searchWhere(context, filters.q) : {}, // B-TH-057 (ORD-G07)
@@ -281,7 +278,7 @@ export async function viewWhere(client: Reader, context: OfficeContext, filters:
   const terms: Prisma.SalesOrderWhereInput = {
     AND: [
       own,
-      filters.reaccept === 'true' ? await waitingForTheYesWhere(client, own) : {}, // next round 2026-12-18 (B5): not once the customer said no
+      filters.reaccept === 'true' ? await waitingForTheYesWhere(client, own) : {}, // next round 2026-12-18 (B5): the page's own ACCEPT rows
       await customWhere(client, context, filters.cf),
       filters.atRisk === 'true' ? atRiskWhere(await riskRulesOf(client), today) : {},
       filters.profile ? await profileWhere(client, context, filters.profile) : {}, // B-SA-021
@@ -564,7 +561,7 @@ export async function orderBoard(caller: CommandCaller, filters: Pick<ListFilter
     const open = await client.salesOrder.count({ where: { AND: [base, openWhere] } }) // N16: no longer the sum of the open states (those are shown steps)
     const late = await client.salesOrder.count({ where: { AND: [base, lateWhere(today)] } })
     const deposit = await client.salesOrder.count({ where: { AND: [base, depositOpenWhere] } })
-    // B-W2b-323; next round 2026-12-18 (B5): the orders that still wait for the yes (base already holds the `reaccept` term when asked).
+    // B-W2b-323; next round 2026-12-18 (B5): the orders whose page has an ACCEPT row (base already holds the `reaccept` term when asked).
     const reaccept = await client.salesOrder.count({ where: { AND: [base, await waitingForTheYesWhere(client, base)] } })
     // ── B-CW-003: the seven phases' counts (the counts by status above + ONE count of the started orders, through the one rule
     // phaseCountsOf) and the exact why inside "Not sent": waiting for a yes (the status count). owr-s2-f15dep (the Owner's word

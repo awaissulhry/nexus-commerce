@@ -597,7 +597,7 @@ const viewTermFields = {
   late: flag.optional(),
   /** The order needs a deposit and a request of it is still OPEN. */
   deposit: z.enum(['OPEN']).optional(),
-  /** B-W2b-323: a change waits for the customer to accept it (reapprovalNeededAt set), the order not closed or cancelled. */
+  /** B-W2b-323: a change waits for the customer to accept it — the order page's ACCEPT row (an OPEN ask; waits.ts waitingForTheYes). */
   reaccept: flag.optional(),
   // ── B-CP-018 (customer page plan C2d): the price check term — a price holder's only (403 in words otherwise, in viewWhere) ──
   /** The orders whose price check reads so (Not equal, No customer price yet, Equal); never a sort by a price field. */
@@ -661,7 +661,7 @@ export const listOrdersContract = defineContract({
            * production gate); null otherwise. A day, never an amount.
            */
           deposit: output({ state: z.enum(['NOT_NEEDED', 'MISSING', 'OPEN', 'PAID', 'WAIVED']), dueDate: z.string().nullable(), extraOpenDue: z.string().nullable() }),
-          /** B-CW-011: a change waits for the customer's new yes (reapprovalNeededAt set, the order not closed or cancelled, not after the customer's no to its latest revision: waits.ts waitingForTheYes): the `reaccept` term's rows. */
+          /** B-CW-011: a change waits for the customer's new yes — the order page's ACCEPT row: an OPEN ask of its customer, the order not closed or cancelled (waits.ts waitingForTheYes): the `reaccept` term's rows. */
           reaccept: z.boolean(),
           /** N16 (owner round 2026-12-17): the step shown, set by hand while it stands; null: the facts (`status`). */
           stepByHand: output({ step: z.enum(HAND_STEPS) }).nullable(),
