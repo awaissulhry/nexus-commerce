@@ -6,7 +6,7 @@ import { can, holds, type Actor, type Permission } from '@nexus/factory-domain/c
 import { PORTAL_PRODUCTION_VIEW } from '@nexus/factory-domain/production-brand/permissions'
 import { PORTAL_RETURNS_VIEW } from '@nexus/factory-domain/sales/portal-returns/permissions'
 import { RETURN_REASON_LIST } from '@nexus/factory-domain/sales/returns/rules'
-import { PORTAL_DOCUMENTS_FILTERS, PORTAL_ORDERS_FILTERS, PORTAL_PRODUCTION_FILTERS, PORTAL_RETURNS_FILTERS, PORTAL_SAMPLE_ROUNDS_FILTERS, PORTAL_SAMPLE_STYLES_FILTERS, PORTAL_TO_PAY_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal'
+import { PORTAL_AGREED_FILTERS, PORTAL_DOCUMENTS_FILTERS, PORTAL_ORDERS_FILTERS, PORTAL_PRICES_FILTERS, PORTAL_PRODUCTION_FILTERS, PORTAL_RETURNS_FILTERS, PORTAL_SAMPLE_ROUNDS_FILTERS, PORTAL_SAMPLE_STYLES_FILTERS, PORTAL_TO_PAY_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal'
 import { PORTAL_CUSTOMER_DOCUMENTS_VIEW } from '@nexus/factory-domain/sales/portal-documents/permissions'
 import { PORTAL_PAYMENTS_VIEW } from '@nexus/factory-domain/payments/online/permissions'
 import { PORTAL_SAMPLES_VIEW } from '@nexus/factory-domain/sales/portal-samples/permissions'
@@ -18,6 +18,8 @@ import { returnChoiceFacts } from '../../modules/sales/portal-returns/bar'
 import { orderProducts } from '../../modules/sales/portal-orders/sheet'
 import { documentChoiceFacts } from '../../modules/sales/portal-documents/library'
 import { sampleChoiceFacts } from '../../modules/sales/portal-samples/bar'
+import { portalPriceChoiceFacts } from '../../modules/pricing/prices' // N33 F1
+import { portalAgreedChoiceFacts } from '../../modules/pricing/portal-agreed'
 import { appClock } from '../portal/tasks/clock'
 import { portalSessionOf } from '../auth/portal/authenticator'
 import { portalOf } from '../auth/portal/service'
@@ -66,6 +68,20 @@ export function listedChoices(rows: readonly FilterChoice[], ask: ChoicesAsk): C
 
 const returnFacts = (portal: PortalChoicesCaller) => portal.inTenant((db) => returnChoiceFacts(db, portal.place))
 
+/** N33 F1: a line or a row without a leather (`material: NONE`), in the reader's words. */
+export const NO_MATERIAL: FilterChoice = { value: 'NONE', label: 'No material', names: { en: 'No material', it: 'Nessun materiale' } }
+
+/** The choices of a short list read whole with its NONE first (the office's `withWords`), found by its words in either language. */
+export function noneFirst(none: FilterChoice, rows: readonly FilterChoice[], ask: ChoicesAsk): Choices {
+  const needle = ask.q?.toLowerCase()
+  const listed = listedChoices(rows, { ...ask, picked: ask.picked.filter((value) => value !== none.value) })
+  const named = !needle || ask.picked.includes(none.value) || [none.label, ...Object.values(none.names ?? {})].some((text) => text.toLowerCase().includes(needle))
+  return named ? { choices: [none, ...listed.choices], more: listed.more } : listed
+}
+
+/** N33 F1: the Prices bar's values, of the session's party only (the page's own wheres), read in the tenant's scope as the person. */
+const priceFacts = (portal: PortalChoicesCaller) => portal.inTenant((db) => portalPriceChoiceFacts(db, portal.place))
+
 /** The library's values, read as the list reads it (every wall first): one read per ask, as the list is read whole. */
 const documentFacts = (portal: PortalChoicesCaller) => documentChoiceFacts(portal.app, portal.request, appClock(portal.app).now())
 
@@ -95,6 +111,16 @@ const SOURCES: ReadonlyMap<string, PortalFilterSource> = new Map(
     }),
     portalSource(PORTAL_SAMPLE_ROUNDS_FILTERS, PORTAL_SAMPLES_VIEW, {
       product: async (portal, ask) => listedChoices((await sampleChoiceFacts(portal.app, portal.request)).products, ask),
+    }),
+    // N33 F1 + F5: the price pages. Every field needs the price grain (the door below refuses it 403 before any read); the party is the session's.
+    portalSource(PORTAL_PRICES_FILTERS, PORTAL_SALES_ORDERS_VIEW, {
+      order: async (portal, ask) => listedChoices((await priceFacts(portal)).orders, ask),
+      product: async (portal, ask) => listedChoices((await priceFacts(portal)).products, ask),
+      material: async (portal, ask) => noneFirst(NO_MATERIAL, (await priceFacts(portal)).materials, ask),
+    }),
+    portalSource(PORTAL_AGREED_FILTERS, PORTAL_SALES_ORDERS_VIEW, {
+      product: async (portal, ask) => listedChoices((await portalAgreedChoiceFacts(portal.app, portal.request)).products, ask),
+      material: async (portal, ask) => noneFirst(NO_MATERIAL, (await portalAgreedChoiceFacts(portal.app, portal.request)).materials, ask),
     }),
   ].map((source) => [source.spec.list, source] as const),
 )

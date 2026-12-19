@@ -4,10 +4,15 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
-import { AGREED_WORDS, isAgreedYear, nextStepFrom, priceText, wishProblem, yearOf, type AgreedWordKey } from '@nexus/factory-domain/pricing/agreed'
+import { AGREED_WORDS, isAgreedYear, nextStepFrom, portalAgreedSheet, priceText, wishProblem, yearOf, type AgreedWordKey } from '@nexus/factory-domain/pricing/agreed'
 import type { AgreedRef, AgreedSheetView, AskBody, AskRowBody, AskStepBody, PortalAgreedQuery, PortalAgreedView, YesBody } from '@nexus/factory-domain/pricing/contracts'
 import { PORTAL_SALES_ORDERS_ASK } from '@nexus/factory-domain/sales/change-requests/permissions'
+import type { Actor } from '@nexus/factory-domain/core/permissions'
+import { PORTAL_AGREED_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal' // N33 F1
+import type { Ask } from '@nexus/factory-domain/views/filters/spec'
 import type { CommandTools } from '../../core/command'
+import type { FilterChoice } from '../../platform/list-filters/source'
+import { asksOf } from '../../platform/list-filters/where' // N33
 import { appClock, commandOn } from '../../platform/portal/tasks/clock'
 import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
 import { portalReader, type PortalReader } from '../sales/portal-orders/access'
@@ -23,6 +28,9 @@ import { ensureSteps, isChoiceOf, readSheet, refKey, rowRefsOf, sheetPartiesOf, 
  *                                       the session's party only — customer B never reads A's) and what this person may do: Yes and
  *                                       Ask need portal.salesOrders.ask + the price grain (lead 68 answer 1: the Buyer, the Admin;
  *                                       Finance and the other roles read only).
+ *        &f=                            N33 F1: the filter bar (PORTAL_AGREED_FILTERS, every field behind the price grain): the rows it
+ *                                       keeps, their counts and the new row's choices (pricing/agreed `portalAgreedSheet`, the web's rule
+ *                                       for an act's answer too). The acts answer the whole sheet.
  *   POST /portal/pricing/agreed/yes     Yes to offers (one, the ticked rows', or all): OFFER → AGREED with the person and the time,
  *                                       nothing else (the guard). A cell that is no offer is refused (409 in words), a changed one too.
  *   POST /portal/pricing/agreed/asks    an Ask on cells, with a wish or none; a cell with an open ask already is skipped. No price
@@ -81,15 +89,44 @@ function assertYear(year: number): void {
 
 const sheetOf = (scope: PortalScope, year: number): Promise<AgreedSheetView> => scope.reader.inTenant((client) => readSheet(client, { party: scope.party, year, companyId: scope.companyId }))
 
+/** The year the page shows (the one asked, else the one that holds today) and every year the customer has. */
+async function yearsOf(app: FastifyInstance, scope: PortalScope, asked: number | undefined): Promise<{ year: number; years: number[] }> {
+  const today = todayYear(app)
+  const { yearOf: years, years: all } = await scope.reader.inTenant((client) => sheetYearsOf(client, [scope.party.id], asked, today))
+  return { year: years.get(scope.party.id) ?? today, years: all }
+}
+
+/** N33 F1: what the portal's Agreed prices bar asks (400: a field the list does not have; 403: a field the person may not use — every one without the price grain). */
+export const portalAgreedAsks = (actor: Actor, term: string | undefined): ReadonlyMap<string, Ask> => asksOf(actor, PORTAL_AGREED_FILTERS, term)
+
 /** GET /portal/pricing/agreed (see the module's head). */
 export async function readPortalAgreed(app: FastifyInstance, request: FastifyRequest, query: PortalAgreedQuery): Promise<PortalAgreedView> {
   const scope = await portalScope(app, request)
   if (query.year !== undefined && !isAgreedYear(query.year)) throw new ValidationError('A year from 2000 to 2999.', [{ path: 'querystring/year', message: 'A year from 2000 to 2999.' }])
-  const today = todayYear(app)
-  const { yearOf: years, years: all } = await scope.reader.inTenant((client) => sheetYearsOf(client, [scope.party.id], query.year, today))
-  const year = years.get(scope.party.id) ?? today
+  const asks = portalAgreedAsks(scope.reader.actor, query.f) // N33 F1: 400 / 403 in words before anything is read
+  const { year, years: all } = await yearsOf(app, scope, query.year)
   const may = mayAct(scope)
-  return { year, years: all, sheet: await sheetOf(scope, year), may: { yes: may, ask: may } }
+  return { year, years: all, sheet: portalAgreedSheet(await sheetOf(scope, year), asks), may: { yes: may, ask: may } }
+}
+
+/** N33 F1: a sheet's values for its bar: each product and leather of its rows once, by the grid's own names (a row without a leather: the bar's NONE). */
+export function agreedChoicesOf(sheet: Pick<AgreedSheetView, 'rows'>): { readonly products: FilterChoice[]; readonly materials: FilterChoice[] } {
+  const once = (choices: readonly FilterChoice[]): FilterChoice[] => [...new Map(choices.map((choice) => [choice.value, choice])).values()].sort((a, b) => a.label.localeCompare(b.label) || a.value.localeCompare(b.value))
+  return {
+    products: once(sheet.rows.map((row) => ({ value: row.styleId, label: row.product.name.trim() ? `${row.product.code} · ${row.product.name.trim()}` : row.product.code }))),
+    materials: once(sheet.rows.flatMap((row) => (row.materialValueId !== null && row.material !== null ? [{ value: row.materialValueId, label: row.material }] : []))),
+  }
+}
+
+/**
+ * N33 F1 — the choices of the portal's Agreed prices bar: the rows of the session's party's OWN sheet of the year the page shows (the same
+ * read as the page: a customer's agreed prices are its own, so no other brand's product is ever a value), with the page's door (the price
+ * grain, 403 in words).
+ */
+export async function portalAgreedChoiceFacts(app: FastifyInstance, request: FastifyRequest): Promise<ReturnType<typeof agreedChoicesOf>> {
+  const scope = await portalScope(app, request)
+  const { year } = await yearsOf(app, scope, undefined)
+  return agreedChoicesOf(await sheetOf(scope, year))
 }
 
 /** One portal act on the customer's year: ONE command in the partner scope, the event, the sheet after. */

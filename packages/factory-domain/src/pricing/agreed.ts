@@ -1,4 +1,6 @@
 import { Dec, type Decimal } from '../tax/decimal'
+import { PORTAL_AGREED_FILTERS } from '../views/filters/lists/portal' // N33
+import { rowTest, type Ask } from '../views/filters/spec' // N33
 
 /**
  * owr-s4-2 step 2.1 — THE AGREED PRICES' RULES, pure (no database): what a typed price, a quantity step, a percent and a wish may be,
@@ -176,17 +178,50 @@ export const isAgreedYear = (year: number): boolean => Number.isInteger(year) &&
 /** The words of a refusal in the person's language. */
 export const agreedWords = (key: AgreedWordKey, locale: 'en' | 'it' = 'en'): string => AGREED_WORDS[key][locale]
 
-/** What `sheetOfProducts` reads of a sheet. */
+/** What `sheetOfRows` reads of a sheet: its rows (a product in a leather, a cell per step), their counts, the choices of a new row. */
+type SheetRow = { readonly styleId: string; readonly materialValueId: string | null; readonly cells: readonly { readonly state: string | null; readonly ask: unknown }[] }
+type SheetChoice = { readonly styleId: string; readonly materialValueId: string | null }
 interface SheetParts {
-  readonly rows: readonly { readonly styleId: string; readonly materialValueId: string | null; readonly cells: readonly { readonly state: string | null; readonly ask: unknown }[] }[]
+  readonly rows: readonly SheetRow[]
   readonly counts: { readonly agreed: number; readonly offers: number; readonly asks: number }
-  readonly choices: readonly { readonly styleId: string }[]
+  readonly choices: readonly SheetChoice[]
+}
+
+/** N33: what a filter bar keeps of a sheet: a row, and a choice of the new row (a product + leather not in the list yet). */
+export interface SheetKeep {
+  readonly row: (row: SheetRow) => boolean
+  readonly choice: (choice: SheetChoice) => boolean
+}
+
+/**
+ * N33, both doors: a sheet under a filter bar: the rows it keeps, the counts those rows say, and only the choices for a new row it keeps.
+ * `also`: rows kept beside them. The office's products (`sheetOfProducts`) and the portal's bar (`portalAgreedSheet`) are two keeps of it.
+ */
+export function sheetOfRows<Sheet extends SheetParts>(sheet: Sheet, keep: SheetKeep, also: (row: SheetRow) => boolean = () => false): Sheet {
+  const rows = sheet.rows.filter((row) => keep.row(row) || also(row))
+  const count = (has: (cell: SheetRow['cells'][number]) => boolean) => rows.reduce((total, row) => total + row.cells.filter(has).length, 0)
+  const counts = { agreed: count((cell) => cell.state === 'AGREED'), offers: count((cell) => cell.state === 'OFFER'), asks: count((cell) => cell.ask !== null) }
+  return { ...sheet, rows, counts, choices: sheet.choices.filter((choice) => keep.choice(choice)) }
 }
 
 /** N33: a sheet under the filter bar's products: their rows, the counts those rows say, and only their choices for a new row. `also`: rows kept beside them. */
-export function sheetOfProducts<Sheet extends SheetParts>(sheet: Sheet, products: readonly string[], also: (row: SheetParts['rows'][number]) => boolean = () => false): Sheet {
-  const rows = sheet.rows.filter((row) => products.includes(row.styleId) || also(row))
-  const count = (has: (cell: SheetParts['rows'][number]['cells'][number]) => boolean) => rows.reduce((total, row) => total + row.cells.filter(has).length, 0)
-  const counts = { agreed: count((cell) => cell.state === 'AGREED'), offers: count((cell) => cell.state === 'OFFER'), asks: count((cell) => cell.ask !== null) }
-  return { ...sheet, rows, counts, choices: sheet.choices.filter((choice) => products.includes(choice.styleId)) }
+export const sheetOfProducts = <Sheet extends SheetParts>(sheet: Sheet, products: readonly string[], also: (row: SheetRow) => boolean = () => false): Sheet =>
+  sheetOfRows(sheet, { row: (row) => products.includes(row.styleId), choice: (choice) => products.includes(choice.styleId) }, also)
+
+/**
+ * N33 — the customer's Agreed prices under its filter bar (PORTAL_AGREED_FILTERS), ONE rule for the API's read and the web's act answers:
+ * a row by its product, its leather (NONE: a row without one) and whether one of its cells waits for the factory's answer to an ask
+ * (`asked`). A choice of the new row is kept as the row it would make: its product, its leather, and asked (a row the customer adds asks
+ * the factory for each of its prices), so a row added under the bar always stays in it. No ask: the sheet as it is.
+ */
+export function portalAgreedKeep(asks: ReadonlyMap<string, Ask>): SheetKeep {
+  const product = (row: SheetChoice) => row.styleId
+  const material = (row: SheetChoice) => row.materialValueId ?? 'NONE'
+  return {
+    row: rowTest<typeof PORTAL_AGREED_FILTERS, SheetRow>(PORTAL_AGREED_FILTERS, asks, { product, material, asked: (row) => (row.cells.some((cell) => cell.ask !== null && cell.ask !== undefined) ? 'yes' : 'no') }, ''),
+    choice: rowTest<typeof PORTAL_AGREED_FILTERS, SheetChoice>(PORTAL_AGREED_FILTERS, asks, { product, material, asked: () => 'yes' }, ''),
+  }
 }
+
+/** The customer's sheet under its bar (`portalAgreedKeep`); the sheet itself while the term asks nothing. */
+export const portalAgreedSheet = <Sheet extends SheetParts>(sheet: Sheet, asks: ReadonlyMap<string, Ask>): Sheet => (asks.size === 0 ? sheet : sheetOfRows(sheet, portalAgreedKeep(asks)))
