@@ -155,13 +155,25 @@ describe('items 8, 9, 10 — the pictures (look round 4)', () => {
 // honestly that it is not part of their access — who to ask, the way back to the orders — never "could not be read · Try again".
 describe('next round B12 (D5 = A): a draft page without the drafts right is "not part of your access", no Try again', () => {
   const refused = (kind: ApiErrorKind, status: number) => new ApiError(kind, status, kind, 'in English')
-  // The draft read answers on /portal/order-requests/:id, the e-mail request on /portal/inquiries/:id.
-  const apiOf = (answers: { draft?: unknown; email?: unknown }) => {
+  // The draft read answers on /portal/order-requests/:id, the e-mail request on /portal/inquiries/:id, the e-mail requests' list on
+  // /portal/inquiries (look fault row 11).
+  const apiOf = (answers: { draft?: unknown; email?: unknown; list?: unknown }) => {
     const asked: string[] = []
+    const queries: unknown[] = []
     const answer = (value: unknown) => (value instanceof Error ? Promise.reject(value) : Promise.resolve(value))
-    const api = { get: (path: string) => (asked.push(path), answer(path.startsWith('/portal/order-requests/') ? answers.draft : answers.email)) } as unknown as ApiClient
-    return { api, asked }
+    const api = {
+      get: (path: string, options?: { query?: unknown }) => {
+        asked.push(path)
+        if (path === '/portal/inquiries') queries.push(options?.query)
+        return answer(path.startsWith('/portal/order-requests/') ? answers.draft : path === '/portal/inquiries' ? answers.list : answers.email)
+      },
+    } as unknown as ApiClient
+    return { api, asked, queries }
   }
+  // Request ids are UUIDs (the route's address); `listOf` the e-mail requests' list as GET /portal/inquiries answers it.
+  const EMAIL_ID = '01a28114-5ed4-718a-9c90-5d6b04915700'
+  const ORDER_ID = '01a28114-5ed4-718a-9c90-5d6b04915757'
+  const listOf = (ids: readonly string[], complete = true) => ({ rows: ids.map((id) => ({ id })), counts: { needsYou: 0, open: 0 }, complete })
   const DRAFTS = { mayDraft: true, reads: true }
   const READS = { mayDraft: false, reads: true }
 
@@ -171,15 +183,30 @@ describe('next round B12 (D5 = A): a draft page without the drafts right is "not
     await expect(readRequestRoute(apiOf({ draft: refused('unavailable', 503) }).api, 'r1', DRAFTS)).rejects.toBeInstanceOf(ApiError)
   })
   it('without it the draft read is never made (it always answers 403): an e-mail request opens; any other id is noAccess', async () => {
-    const email = apiOf({ email: { request: {} } })
-    expect(await readRequestRoute(email.api, 'q1', READS)).toEqual({ kind: 'email' })
-    expect(email.asked).toEqual(['/portal/inquiries/q1'])
-    for (const kind of ['not_found', 'forbidden'] as const) expect(await readRequestRoute(apiOf({ email: refused(kind, kind === 'forbidden' ? 403 : 404) }).api, 'r1', READS)).toEqual({ kind: 'noAccess' })
-    expect(await readRequestRoute(apiOf({ email: refused('invalid', 400) }).api, 'x', READS)).toEqual({ kind: 'email' })
+    // Look fault row 11: the e-mail requests are LISTED and the id looked for there — never asked one by one (a Draft or Sent order's id
+    // answered 404 there: a console error on every open). The list read asks every state, as many as one list holds.
+    const email = apiOf({ list: listOf([EMAIL_ID, '01a28114-5ed4-718a-9c90-5d6b04915701']) })
+    expect(await readRequestRoute(email.api, EMAIL_ID, READS)).toEqual({ kind: 'email' })
+    expect(email.asked).toEqual(['/portal/inquiries'])
+    expect(email.queries).toEqual([{ state: 'ALL', limit: 200, f: undefined }])
+    const order = apiOf({ list: listOf([EMAIL_ID]) })
+    expect(await readRequestRoute(order.api, ORDER_ID, READS)).toEqual({ kind: 'noAccess' })
+    expect(order.asked).toEqual(['/portal/inquiries'])
+    // An address that names no request at all: the e-mail page says so in its own words; nothing is asked here.
+    const bare = apiOf({})
+    expect(await readRequestRoute(bare.api, 'x', READS)).toEqual({ kind: 'email' })
+    expect(bare.asked).toEqual([])
     // Neither right: the e-mail page, which says "not in your access" in its own words; nothing is read.
     const none = apiOf({})
-    expect(await readRequestRoute(none.api, 'r1', { mayDraft: false, reads: false })).toEqual({ kind: 'email' })
+    expect(await readRequestRoute(none.api, ORDER_ID, { mayDraft: false, reads: false })).toEqual({ kind: 'email' })
     expect(none.asked).toEqual([])
+  })
+  it('look fault row 11: only a list cut short (more e-mail requests than one list holds) asks the one read; a failed list still throws', async () => {
+    const found = apiOf({ list: listOf([EMAIL_ID], false), email: { request: {} } })
+    expect(await readRequestRoute(found.api, '01a28114-5ed4-718a-9c90-5d6b04915799', READS)).toEqual({ kind: 'email' })
+    expect(found.asked).toEqual(['/portal/inquiries', '/portal/inquiries/01a28114-5ed4-718a-9c90-5d6b04915799'])
+    for (const kind of ['not_found', 'forbidden'] as const) expect(await readRequestRoute(apiOf({ list: listOf([], false), email: refused(kind, kind === 'forbidden' ? 403 : 404) }).api, ORDER_ID, READS)).toEqual({ kind: 'noAccess' })
+    await expect(readRequestRoute(apiOf({ list: refused('unavailable', 503) }).api, ORDER_ID, READS)).rejects.toBeInstanceOf(ApiError)
   })
   it('the page: the honest words and who to ask, a way back to the orders, no Try again — in both languages', () => {
     const model = (admins?: string[]): RequestOrderViewModel => ({ state: 'noAccess', frame: null, tab: 'overview', href: `${PREFIX}/orders/requests/r1`, prefix: PREFIX, notice: null, look: null, ...(admins ? { admins } : {}) })
