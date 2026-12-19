@@ -10,6 +10,7 @@ import { quietLineOf } from '../../../lib/record-thread/partner/quiet'
 import { orderTabsOf } from './band'
 import { orderRecord, orderWords, PREFIX } from './design-data'
 import { dueStepOf, minorOf, moneySchema, noticeBodyOf, noticeProblem, stepOpen, toldOn, type PlanStep } from './money'
+import { addsUpItems } from './view/MoneyTab' // next round Q1 = A
 import { linesModeOf } from './order-lines'
 import { pictureChoicesOf } from './picture'
 import { designScreen as recordScreen } from './record/fixtures'
@@ -74,22 +75,45 @@ describe('owb-po6.2 — Money: the plan, "I paid: tell the factory…" (a notice
   it('A4: the money read keeps the cancelled pieces, written off and paid too much rows; each has its words (en + it)', () => {
     const addsUp = [
       { key: 'LINES', amount: 170000 },
-      { key: 'CHARGES', amount: 0 },
-      { key: 'VAT', amount: 37400 },
+      { key: 'CHARGES', amount: 5000 },
+      { key: 'VAT', amount: 37400 + 1100 },
       { key: 'NEVER_BILLED', amount: -48800 },
+      // Next round (Q1 = A, the words are the number): a credited charge is its own row, never "Cancelled pieces".
+      { key: 'CANCELLED_CHARGES', amount: -6100 },
       { key: 'CREDIT_NOTES', amount: 0 },
       { key: 'PAID', amount: -50000 },
       { key: 'WRITTEN_OFF', amount: 0 },
       { key: 'PAID_TOO_MUCH', amount: 0 },
     ]
-    const parsed = moneySchema.parse({ currency: 'EUR', totals: { order: 207400, invoiced: 0, paid: 50000, stillToPay: 108600 }, addsUp, plan: [], invoices: [], notices: [], may: { notify: true } })
+    const parsed = moneySchema.parse({ currency: 'EUR', totals: { order: 213500, invoiced: 0, paid: 50000, stillToPay: 108600 }, addsUp, plan: [], invoices: [], notices: [], may: { notify: true } })
     expect(parsed.addsUp.map((row) => row.key)).toEqual(ADDS_UP_KEYS)
     expect(parsed.addsUp.reduce((sum, row) => sum + row.amount, 0)).toBe(parsed.totals.stillToPay)
     for (const locale of ['en', 'it'] as const) for (const key of ADDS_UP_KEYS) expect(CATALOGUE[locale]['portal-order-page']![`money.addsUpKey.${key}`], `${locale} ${key}`).toBeTruthy()
     expect(CATALOGUE.en['portal-order-page']!['money.addsUpKey.NEVER_BILLED']).toBe('Cancelled pieces')
-    // The tab draws them (a zero part left out, paid too much with its plus).
+    expect([CATALOGUE.en['portal-order-page']!['money.addsUpKey.CANCELLED_CHARGES'], CATALOGUE.it['portal-order-page']!['money.addsUpKey.CANCELLED_CHARGES']]).toEqual(['Cancelled charges', 'Spese annullate'])
+    // The tab draws them (a zero part left out, paid too much with its plus). Next round Q1 = A (pin moved): + CANCELLED_CHARGES.
     const tab = read('./view/MoneyTab.tsx')
-    expect(tab).toContain("['NEVER_BILLED', 'CREDIT_NOTES', 'PAID', 'WRITTEN_OFF', 'PAID_TOO_MUCH']")
+    expect(tab).toContain("['NEVER_BILLED', 'CANCELLED_CHARGES', 'CREDIT_NOTES', 'PAID', 'WRITTEN_OFF', 'PAID_TOO_MUCH']")
+  })
+
+  // Next round 2026-12-18 (Q1 = A, the words are the number): "How it adds up" names the pieces closed short and a credited charge each in its
+  // own row; a part of 0 has no row; the rows still come to still to pay.
+  it('next round Q1 = A: "Cancelled pieces − € 200" and "Cancelled charges − € 61" are two rows; a part of 0: no row', () => {
+    // Made up: 885.25 + 50.00 + VAT 205.75 = 1141.00 − 200.00 − 61.00 = 880.00.
+    const readOf = (pieces: number, charges: number) =>
+      moneySchema.parse({ currency: 'EUR', totals: { order: 114100, invoiced: 0, paid: 0, stillToPay: 114100 - pieces - charges }, addsUp: [{ key: 'LINES', amount: 88525 }, { key: 'CHARGES', amount: 5000 }, { key: 'VAT', amount: 20575 }, { key: 'NEVER_BILLED', amount: -pieces }, { key: 'CANCELLED_CHARGES', amount: -charges }, { key: 'PAID', amount: 0 }], plan: [], invoices: [], notices: [], may: { notify: true } })
+    for (const locale of ['en', 'it'] as const) {
+      const page = createTranslator(locale, CATALOGUE[locale]['portal-order-page']!)
+      const money = (minor: number) => orderWords(locale).money(minor, 'EUR')
+      const rowsOf = (pieces: number, charges: number) => addsUpItems(readOf(pieces, charges), money, page).map((item) => [textOf(render(createElement('span', null, item.label), locale)), textOf(render(createElement('span', null, item.value), locale))])
+      const label = (key: string) => page(`money.addsUpKey.${key}`)
+      const both = rowsOf(20000, 6100)
+      expect(both, locale).toContainEqual([label('NEVER_BILLED'), textOf(`− ${money(20000)}`)])
+      expect(both, locale).toContainEqual([label('CANCELLED_CHARGES'), textOf(`− ${money(6100)}`)])
+      expect(both.findIndex(([words]) => words === label('NEVER_BILLED')), locale).toBe(both.findIndex(([words]) => words === label('CANCELLED_CHARGES')) - 1)
+      expect(rowsOf(20000, 0).map(([words]) => words), locale).not.toContain(label('CANCELLED_CHARGES'))
+      expect(rowsOf(0, 6100).map(([words]) => words), locale).not.toContain(label('NEVER_BILLED'))
+    }
   })
 
   it('the money read parses the Shape (the rest step\'s id is REST) and never a margin or a cost', () => {

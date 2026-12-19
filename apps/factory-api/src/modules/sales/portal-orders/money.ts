@@ -4,7 +4,7 @@ import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
-import { orderMoneyPartsOf, shareOf } from '@nexus/factory-domain/sales/orders/later-columns'
+import { neverBilledPartsOf, orderMoneyPartsOf, shareOf } from '@nexus/factory-domain/sales/orders/later-columns'
 import { coverageOf, isInvoiceStep } from '@nexus/factory-domain/sales/orders/money-plan'
 import { PORTAL_PAYMENTS_NOTIFY } from '@nexus/factory-domain/sales/portal-orders/permissions'
 import { addsUpOf, MONEY_WORDS, noticeProblem, REST_STEP_ID, stepStateOf, type AddsUpKey, type NoticeRefusal, type PlanState, type PlanStepKind } from '@nexus/factory-domain/sales/portal-orders/money'
@@ -69,7 +69,10 @@ async function moneyFactsOf(request: FastifyRequest, reader: PortalReader, order
   const read = await reader.inTenant(async (client) => {
     const lines = await client.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true, orderId: true, kind: true, quantity: true, closedShortQuantity: true, feeCreditedAt: true, netAmount: true, vatAmount: true } })
     const facts = await orderMoneyFactsOf(client, [order.id], lines)
-    const parts = orderMoneyPartsOf({ ...facts.factsOf({ id: order.id, grossAmount: order.grossAmount }), ...(order.status === 'CANCELLED' ? { status: 'CANCELLED' as const } : {}) })
+    const orderFacts = facts.factsOf({ id: order.id, grossAmount: order.grossAmount })
+    const parts = orderMoneyPartsOf({ ...orderFacts, ...(order.status === 'CANCELLED' ? { status: 'CANCELLED' as const } : {}) })
+    // Next round (Q1 = A, the words are the number): the credited charges' part of what is never billed, by the same rule on the same lines.
+    const neverBilledFees = neverBilledPartsOf(orderFacts.lines).fees
     const shares = facts.invoicesOf(order.id)
     const ids = shares.map((share) => share.id)
     const invoices = ids.length > 0 ? await client.invoice.findMany({ where: { id: { in: ids } }, select: { id: true, number: true, issueDate: true, grossTotal: true, pdfFileId: true, paymentTerms: true }, orderBy: [{ issueDate: 'asc' }, { id: 'asc' }] }) : []
@@ -83,7 +86,7 @@ async function moneyFactsOf(request: FastifyRequest, reader: PortalReader, order
     const placed = requestIds.length > 0 ? await client.paymentAllocation.groupBy({ by: ['depositRequestId'], where: { depositRequestId: { in: requestIds } }, _sum: { amount: true } }) : []
     // owr-s1-money: what the goods' invoices paid (less refunds, plus written off) — the office's ONE rule for the on-invoice steps (schedule.ts).
     const goodsMoney = parts.paid - facts.depositsPaidOf(order.id) + parts.writtenOff
-    return { vat: facts.vatOf(order.id), lines, parts, shares, invoices, credits, milestones, payments, goodsMoney, placed: new Map(placed.flatMap((row) => (row.depositRequestId ? [[row.depositRequestId, row._sum.amount ?? 0] as const] : []))) }
+    return { vat: facts.vatOf(order.id), lines, parts, neverBilledFees, shares, invoices, credits, milestones, payments, goodsMoney, placed: new Map(placed.flatMap((row) => (row.depositRequestId ? [[row.depositRequestId, row._sum.amount ?? 0] as const] : []))) }
   })
   const { parts } = read
   const goods = read.lines.filter((line) => line.kind !== 'FEE')
@@ -136,6 +139,7 @@ async function moneyFactsOf(request: FastifyRequest, reader: PortalReader, order
       vat: sum(read.lines, (line) => line.vatAmount) + read.vat.invoiced,
       orderTotal,
       neverBilled: parts.neverBilled,
+      neverBilledFees: read.neverBilledFees, // next round Q1 = A: "Cancelled charges", its own row
       credited: parts.credited,
       paid: parts.paid,
       writtenOff: parts.writtenOff,

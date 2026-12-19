@@ -13,10 +13,11 @@ export const PLAN_STATES = ['PAID', 'PART_PAID', 'DUE', 'LATE', 'LATER'] as cons
 export type PlanState = (typeof PLAN_STATES)[number]
 /**
  * "How it adds up", in order: the lines, the charges, VAT (→ the order total), then the parts of the ONE still-to-pay rule — pieces
- * closed short and credited charges (NEVER_BILLED), credit notes, paid, written off — and what was paid over what the order asks
- * (PAID_TOO_MUCH, a plus). Next round 2026-12-18 (A4): the sum always comes to still to pay (the office's Totals rows, the same parts).
+ * closed short (NEVER_BILLED) and credited charges (CANCELLED_CHARGES), credit notes, paid, written off — and what was paid over what the
+ * order asks (PAID_TOO_MUCH, a plus). Next round 2026-12-18 (A4): the sum always comes to still to pay (the office's Totals rows, the same
+ * parts). Next round (Q1 = A, the words are the number): what is never billed is two rows, each in its own words (neverBilledPartsOf).
  */
-export const ADDS_UP_KEYS = ['LINES', 'CHARGES', 'VAT', 'NEVER_BILLED', 'CREDIT_NOTES', 'PAID', 'WRITTEN_OFF', 'PAID_TOO_MUCH'] as const
+export const ADDS_UP_KEYS = ['LINES', 'CHARGES', 'VAT', 'NEVER_BILLED', 'CANCELLED_CHARGES', 'CREDIT_NOTES', 'PAID', 'WRITTEN_OFF', 'PAID_TOO_MUCH'] as const
 export type AddsUpKey = (typeof ADDS_UP_KEYS)[number]
 export const MONEY_DOCUMENT_KINDS = ['INVOICE', 'CREDIT_NOTE'] as const
 export const NOTICE_STATES = ['OPEN', 'RECORDED', 'DISMISSED'] as const
@@ -29,6 +30,8 @@ export interface AddsUpFacts {
   /** The order total the tab shows (its gross, and the VAT its invoices added when it was made without tax details). */
   readonly orderTotal: number
   readonly neverBilled: number
+  /** Next round (Q1 = A): the credited charges' part of `neverBilled` (factory-domain neverBilledPartsOf `fees`); the rest is pieces. */
+  readonly neverBilledFees: number
   readonly credited: number
   readonly paid: number
   readonly writtenOff: number
@@ -48,7 +51,9 @@ export function addsUpOf(facts: AddsUpFacts): { readonly key: AddsUpKey; readonl
     { key: 'LINES', amount: facts.lines },
     { key: 'CHARGES', amount: facts.charges },
     { key: 'VAT', amount: facts.vat },
-    { key: 'NEVER_BILLED', amount: minus(facts.neverBilled) },
+    // Next round (Q1 = A): the pieces closed short and the credited charges, each its own row; together the ONE rule's never billed.
+    { key: 'NEVER_BILLED', amount: minus(facts.neverBilled - facts.neverBilledFees) },
+    { key: 'CANCELLED_CHARGES', amount: minus(facts.neverBilledFees) },
     { key: 'CREDIT_NOTES', amount: minus(facts.credited) },
     { key: 'PAID', amount: minus(facts.paid) },
     { key: 'WRITTEN_OFF', amount: minus(facts.writtenOff) },

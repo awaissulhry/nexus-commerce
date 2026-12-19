@@ -174,12 +174,17 @@ export function totalsOf(input: { readonly order: Order; readonly settlement: Se
   let adds: TotalsAdd[] | null = null
   if (price && still !== null && order.grossAmount !== undefined && !cancelled) {
     const neverBilled = order.money?.neverBilled ?? 0
+    // Next round 2026-12-18 (Q1 = A, the words are the number): never billed is pieces closed short AND credited charges (the ONE rule's
+    // parts, neverBilledPartsOf): each its own row in its own words; together the same figure. A part of 0: no row.
+    const chargesCredited = Math.min(neverBilled, Math.max(0, order.money?.neverBilledFees ?? 0))
+    const piecesClosed = neverBilled - chargesCredited
     const freight = (settlement?.invoices ?? []).reduce((sum, invoice) => sum + (invoice.freight ?? 0), 0)
     // gh-s1-money-tab (glitch hunt 12-07, C8): paid over what the order asks — its own row, so the sum adds up (… − paid + paid too much = 0).
     const over = paid !== null ? (paidTooMuchOf({ total, paid, neverBilled, credited, writtenOff }) ?? 0) : 0
     adds = [
       { words: word('moneyTab.totals.adds.total'), amount: total, sign: 'plus' },
-      ...(neverBilled > 0 ? [{ words: word('moneyTab.totals.adds.neverBilled'), amount: neverBilled, sign: 'minus' as const }] : []),
+      ...(piecesClosed > 0 ? [{ words: word('moneyTab.totals.adds.neverBilled'), amount: piecesClosed, sign: 'minus' as const }] : []),
+      ...(chargesCredited > 0 ? [{ words: word('moneyTab.totals.adds.chargesCredited'), amount: chargesCredited, sign: 'minus' as const }] : []),
       ...((credited ?? 0) > 0 ? [{ words: word('moneyTab.totals.adds.credited'), amount: credited ?? 0, sign: 'minus' as const }] : []),
       ...(paid !== null ? [{ words: word('moneyTab.totals.adds.paid'), amount: paid, sign: 'minus' as const }] : []),
       ...(writtenOff > 0 ? [{ words: word('moneyTab.totals.adds.writtenOff'), amount: writtenOff, sign: 'minus' as const }] : []),

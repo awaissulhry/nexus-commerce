@@ -638,6 +638,8 @@ const orderMoneySchema = z.object({
   stillToPay: z.number().optional(),
   paid: z.number().optional(),
   neverBilled: z.number().optional(),
+  /** Next round 2026-12-18 (Q1 = A): the credited charges' part of `neverBilled`; the rest is pieces closed short. Absent: an older answer (0). */
+  neverBilledFees: z.number().optional(),
   credited: z.number().optional(),
   /** This order's share of the small differences written off on its invoices (no longer owed). */
   writtenOff: z.number().optional(),

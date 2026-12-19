@@ -3246,6 +3246,7 @@
         "hint": "Totale ordine − note di credito − pagato",
         "total": "Totale ordine",
         "neverBilled": "Chiuso con meno pezzi (mai fatturato)",
+        "chargesCredited": "Costi aggiuntivi accreditati (mai fatturati)",
         "credited": "Note di credito",
         "paid": "Pagato",
         "writtenOff": "Abbuonato",

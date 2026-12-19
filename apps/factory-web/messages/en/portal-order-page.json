@@ -141,6 +141,7 @@
       "CHARGES": "Charges",
       "VAT": "VAT",
       "NEVER_BILLED": "Cancelled pieces",
+      "CANCELLED_CHARGES": "Cancelled charges",
       "CREDIT_NOTES": "Credit notes",
       "PAID": "Paid",
       "WRITTEN_OFF": "Written off",

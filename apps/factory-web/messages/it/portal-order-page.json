@@ -141,6 +141,7 @@
       "CHARGES": "Spese",
       "VAT": "IVA",
       "NEVER_BILLED": "Pezzi annullati",
+      "CANCELLED_CHARGES": "Spese annullate",
       "CREDIT_NOTES": "Note di credito",
       "PAID": "Pagato",
       "WRITTEN_OFF": "Abbuonato",
