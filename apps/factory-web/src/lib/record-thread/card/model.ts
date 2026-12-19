@@ -66,6 +66,8 @@ export interface CardFile {
   waits?: 'brand' | 'floor' | undefined
   /** … and this reader may show it (the server says so: the owner and Sales, in a chat the office opened with the floor). */
   mayShow?: true | undefined
+  /** Next round PR-11 (D2 = A), office only: a paper Show let through that this reader may hide again from that side (the same people). */
+  mayHide?: 'brand' | 'floor' | undefined
 }
 
 export interface CardMessage {

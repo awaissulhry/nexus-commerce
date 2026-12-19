@@ -2,7 +2,7 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { FILES_MANAGE } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
-import { floorPaperWaits } from '@nexus/factory-domain/threads/chat/floor-bridge'
+import { floorPaperWaits, paperSideOf, type PaperSide } from '@nexus/factory-domain/threads/chat/floor-bridge'
 import { isFloorKind, type FloorKind } from '@nexus/factory-domain/threads/chat/floor-chat'
 import { THREADS_GROUPS_MANAGE, THREADS_GROUPS_MANAGE_OWN } from '@nexus/factory-domain/threads/chat/permissions'
 import type { CommandTx } from '../../../core/command'
@@ -28,7 +28,9 @@ import type { CommandTx } from '../../../core/command'
  *     count: files/content-wall.ts waitingFloorPapers), the office sees `waitsForOffice` (threads.ts visibleAttachments) and lets it out
  *     ("Show to the brand", chat/bridge-files.ts)
  *   - who lets a paper through, both ways: mayShowBridgeFile — the holders of the group rights over the chat's company and customer (the
- *     owner, Sales), or of files.manage; the buttons and the route ask the same rule
+ *     owner, Sales), or of files.manage; the buttons and the route ask the same rule. Next round PR-11 (D2 = A): the same people take
+ *     it back ("Hide from the brand" · "Hide from the floor", chat/bridge-files.ts hideBridgeFile): only the mark Show added, never
+ *     the customer's own file from the customer nor a floor person's from the floor (paperSidesOf)
  *   - the NAME of a floor person's file never reaches the brand: the server names a photo and a voice message (floor/write.ts
  *     announceChatFile, floor/rules.ts keptFileName), and every portal read gives any of them its plain name (files/content-wall.ts
  *     plainFloorNames); a brand's paper has no name on the floor (files/floor-view.ts)
@@ -67,6 +69,27 @@ export function mayShowBridgeFile(actor: Actor, bridge: BridgePlace, file: { rea
   const chat = { companyId: bridge.companyId, partyId: bridge.partyId }
   if (can(actor, THREADS_GROUPS_MANAGE_OWN, chat) || can(actor, THREADS_GROUPS_MANAGE, chat)) return true
   return can(actor, FILES_MANAGE, { companyId: file.companyId, siteId: null, partyId: null }) && can(actor, FILES_MANAGE, { companyId: file.companyId, siteId: file.floorSiteId, partyId: bridge.partyId })
+}
+
+/**
+ * Next round PR-11 (the Owner's answer D2 = A, 2026-12-18): whose each paper of a chat with the floor is — the customer's, a floor
+ * person's or the office's (factory-domain floor-bridge paperSideOf) — by the author kinds of the chat's messages that carry it or its
+ * first version; one read for all of them. `db`: the office's or the tenant's scope (the partner role never asks it). Hide (chat/
+ * bridge-files.ts) and its button's word `mayHide` (threads.ts) ask the same.
+ */
+export async function paperSidesOf(db: Pick<Reader, 'message'>, files: readonly { readonly id: string; readonly recordId: string; readonly seriesId?: string | null | undefined }[]): Promise<Map<string, PaperSide>> {
+  if (files.length === 0) return new Map()
+  const ids = [...new Set(files.flatMap((file) => (file.seriesId ? [file.id, file.seriesId] : [file.id])))]
+  const carriers = await db.message.findMany({
+    where: { thread: { is: { recordType: 'ChatGroup', recordId: { in: [...new Set(files.map((file) => file.recordId))] } } }, attachmentFileIds: { hasSome: ids } },
+    select: { authorKind: true, attachmentFileIds: true, thread: { select: { recordId: true } } },
+  })
+  return new Map(
+    files.map((file) => {
+      const riders = carriers.filter((row) => row.thread.recordId === file.recordId && row.attachmentFileIds.some((id) => id === file.id || (file.seriesId && id === file.seriesId))).map((row) => row.authorKind)
+      return [file.id, paperSideOf(riders)] as const
+    }),
+  )
 }
 
 /** The bridge group of a thread's record (a ChatGroup with a bridge), or null. */

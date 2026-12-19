@@ -1145,13 +1145,26 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
       void loadFiles()
     }
   }
+  // Next round PR-11 (D2 = A): "Hide from the brand" · "Hide from the floor" — the way back of Show (the file's version as read).
+  const hideFile = async (fileId: string, from: 'brand' | 'floor') => {
+    try {
+      const { version } = await readFileShare(api, fileId)
+      await chatFloorApiOf(api).hideFile(key.id, fileId, from, version)
+      setNotice({ ns: 'record-thread', key: from === 'brand' ? 'notice.hiddenFromBrand' : 'notice.hiddenFromFloor', tone: 'success' })
+    } catch {
+      setNotice({ ns: 'record-thread', key: 'notice.hideFailed', tone: 'warning' })
+    } finally {
+      void loadThread()
+      void loadFiles()
+    }
+  }
 
   const actions: RecordThreadActions = {
     onSeen,
     onDraft: (draft, notes) => patch({ draft: room && draft.forFloor ? { ...draft, forFloor: false } : draft, notes }), // session 5 N24: composer/model roomDraft
     // Session 5 N23: "Show to the brand" · "Show to the floor" on a waiting paper of a chat with the floor (the office has checked it); who
     // may press it is the server's word on each file (`mayShow`: the owner, Sales), so the act is given to every reader of the chat.
-    ...(key.type === 'ChatGroup' && offline === null ? { onShowFile: (fileId: string, to: 'brand' | 'floor') => void showFile(fileId, to) } : {}),
+    ...(key.type === 'ChatGroup' && offline === null ? { onShowFile: (fileId: string, to: 'brand' | 'floor') => void showFile(fileId, to), onHideFile: (fileId: string, from: 'brand' | 'floor') => void hideFile(fileId, from) } : {}),
     // ---- B-TH-286 / B-TH-287 / B-TH-289
     onPin: (messageId) => void pinOrUnpin(messageId, true),
     onUnpin: (messageId) => void pinOrUnpin(messageId, false),

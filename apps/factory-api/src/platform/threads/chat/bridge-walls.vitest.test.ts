@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor, type Grant, type Permission } from '@nexus/factory-domain/core/permissions'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
-import { floorKindsOf, mayShowBridgeFile, messagesWithWaitingPaper } from './bridge-walls'
+import { hideAnswer, paperSideOf, showAnswer, type HideAnswer, type PaperSide, type ShowTo } from '@nexus/factory-domain/threads/chat/floor-bridge'
+import { floorKindsOf, mayShowBridgeFile, messagesWithWaitingPaper, paperSidesOf } from './bridge-walls'
 
 /**
  * Session 5 N23 (the brand wall): which messages of a chat with the floor say "A file waits for the office." to the brand — the pure part
@@ -81,5 +82,89 @@ describe('mayShowBridgeFile: who presses "Show to the brand" and "Show to the fl
     expect(mayShowBridgeFile(role('sales', { parties: [brandA] }), bridge, paper)).toBe(true)
     expect(mayShowBridgeFile(role('sales', { parties: [newId()] }), bridge, paper)).toBe(false)
     expect(mayShowBridgeFile(role('sales', { companies: [newId()] }), bridge, paper)).toBe(false)
+  })
+})
+
+// Next round PR-11, item D1 (the Owner's answer D2 = A, 2026-12-18): who may Show may Hide — hiding only takes back the mark Show added.
+describe('hideAnswer: "Hide from the brand" · "Hide from the floor", the way back of Show', () => {
+  const paper = (visibility: string[], over: Partial<{ kind: string; priced: boolean; status: string; recordType: string }> = {}) => ({ recordType: 'ChatGroup', kind: 'ATTACHMENT', visibility, priced: false, status: 'AVAILABLE', ...over })
+  const BOTH = ['OFFICE', 'FLOOR', 'PARTNER']
+  const table: readonly [string, ReturnType<typeof paper>, ShowTo, PaperSide, HideAnswer][] = [
+    // What Show let through, taken back.
+    ['a floor person\'s paper the brand reads', paper(BOTH), 'brand', 'FLOOR', 'HIDE'],
+    ['the brand\'s paper the floor reads', paper(BOTH), 'floor', 'BRAND', 'HIDE'],
+    ['the office\'s paper shared with the brand, the floor reads', paper(BOTH), 'floor', 'OFFICE', 'HIDE'],
+    // Hidden already: nothing to write.
+    ['a floor paper that still waits for the office', paper(['OFFICE', 'FLOOR']), 'brand', 'FLOOR', 'HIDDEN'],
+    ['the brand\'s paper the floor never got', paper(['OFFICE', 'PARTNER']), 'floor', 'BRAND', 'HIDDEN'],
+    ['a priced file never reaches the floor', paper(BOTH, { priced: true }), 'floor', 'BRAND', 'HIDDEN'],
+    // Never their own file from them.
+    ['the brand\'s own file from the brand', paper(BOTH), 'brand', 'BRAND', 'BRANDS_OWN'],
+    ['a floor person\'s own file from the floor', paper(BOTH), 'floor', 'FLOOR', 'FLOORS_OWN'],
+    // Not what Show let through here.
+    ['a floor photo (it reaches everybody at once)', paper(BOTH, { kind: 'PHOTO' }), 'brand', 'FLOOR', 'NOT_SHOWN_HERE'],
+    ['a voice message of the brand', paper(BOTH, { kind: 'AUDIO' }), 'floor', 'BRAND', 'NOT_SHOWN_HERE'],
+    ['the office\'s own file shared with the brand', paper(BOTH), 'brand', 'OFFICE', 'NOT_SHOWN_HERE'],
+    ['a file on no message', paper(BOTH), 'brand', 'UNKNOWN', 'NOT_SHOWN_HERE'],
+    ['a file on no message, from the floor', paper(BOTH), 'floor', 'UNKNOWN', 'NOT_SHOWN_HERE'],
+    ['the office\'s paper shared with the floor only (an office note\'s)', paper(['OFFICE', 'FLOOR']), 'floor', 'OFFICE', 'NOT_SHOWN_HERE'],
+    ['a file of an order', paper(BOTH, { recordType: 'SalesOrder' }), 'brand', 'FLOOR', 'NOT_SHOWN_HERE'],
+    // Not ready: never written.
+    ['held by the virus check', paper(BOTH, { status: 'QUARANTINED' }), 'brand', 'FLOOR', 'NOT_READY'],
+    ['deleted', paper(BOTH, { status: 'DELETED' }), 'floor', 'BRAND', 'NOT_READY'],
+  ]
+  it.each(table.map(([name, file, from, side, answer]) => [`${name}, from the ${from}: ${answer}`, file, from, side, answer] as const))('%s', (_name, file, from, side, answer) => {
+    expect(hideAnswer(file, from, side)).toBe(answer)
+  })
+
+  it('hidden, the paper waits again and Show works again; shown again, it may be hidden again (both ways)', () => {
+    for (const [from, side] of [['brand', 'FLOOR'], ['floor', 'BRAND']] as const) {
+      const mark = from === 'brand' ? 'PARTNER' : 'FLOOR'
+      const shown = paper(BOTH)
+      expect(hideAnswer(shown, from, side)).toBe('HIDE')
+      const hidden = { ...shown, visibility: shown.visibility.filter((one) => one !== mark) }
+      expect(showAnswer(hidden, from)).toBe('SHOW')
+      expect(hideAnswer(hidden, from, side)).toBe('HIDDEN')
+      expect(hideAnswer({ ...hidden, visibility: [...hidden.visibility, mark] }, from, side)).toBe('HIDE')
+    }
+  })
+
+  it('it only narrows: whatever it answers, the other side keeps the file', () => {
+    for (const [, file, from, side] of table) {
+      if (hideAnswer(file, from, side) !== 'HIDE') continue
+      const other = from === 'brand' ? 'FLOOR' : 'PARTNER'
+      expect(file.visibility).toContain(other)
+    }
+  })
+})
+
+describe('paperSideOf · paperSidesOf: whose a chat paper is, by the messages that carry it or its first version', () => {
+  it('the customer\'s before a floor person\'s before the office\'s; on no message: unknown', () => {
+    expect(paperSideOf(['USER', 'PARTY'])).toBe('BRAND')
+    expect(paperSideOf(['USER', 'WORKER'])).toBe('FLOOR')
+    expect(paperSideOf(['USER', 'SYSTEM'])).toBe('OFFICE')
+    expect(paperSideOf(['SYSTEM'])).toBe('UNKNOWN')
+    expect(paperSideOf([])).toBe('UNKNOWN')
+  })
+
+  it('one read for every file: each by its own chat, its id or its first version\'s', async () => {
+    const chat = newId()
+    const other = newId()
+    const floorPaper = { id: newId(), recordId: chat, seriesId: null }
+    const newVersion = { id: newId(), recordId: chat, seriesId: newId() }
+    const elsewhere = { id: newId(), recordId: chat, seriesId: null }
+    const rows = [
+      { authorKind: 'WORKER', attachmentFileIds: [floorPaper.id], thread: { recordId: chat } },
+      { authorKind: 'PARTY', attachmentFileIds: [newVersion.seriesId!], thread: { recordId: chat } },
+      // The same file on a message of ANOTHER chat says nothing here.
+      { authorKind: 'PARTY', attachmentFileIds: [elsewhere.id], thread: { recordId: other } },
+    ]
+    const asked: unknown[] = []
+    const db = { message: { findMany: async (query: unknown) => (asked.push(query), rows) } }
+    const sides = await paperSidesOf(db as never, [floorPaper, newVersion, elsewhere])
+    expect(Object.fromEntries(sides)).toEqual({ [floorPaper.id]: 'FLOOR', [newVersion.id]: 'BRAND', [elsewhere.id]: 'UNKNOWN' })
+    expect(asked).toHaveLength(1)
+    expect(await paperSidesOf(db as never, [])).toEqual(new Map())
+    expect(asked).toHaveLength(1)
   })
 })

@@ -92,6 +92,8 @@ export interface CardActions {
   onAnswerThere?: (messageId: string) => void
   /** Session 5 N23: "Show to the brand" · "Show to the floor" on a waiting paper of a chat with the floor the reader may show (`mayShow`). Absent: no button. */
   onShowFile?: (fileId: string, to: 'brand' | 'floor') => void
+  /** Next round PR-11 (D2 = A): "Hide from the brand" · "Hide from the floor" on a paper Show let through, for the same people (`mayHide`). Absent: no button. */
+  onHideFile?: (fileId: string, from: 'brand' | 'floor') => void
 }
 
 /** tw- W2.2: a row whose door the host does not give is not drawn. */
@@ -320,17 +322,23 @@ export function MessageCard({
   // Session 5 N23: a waiting paper's button at the end of its row; a floor person has no profile (the server answers 404), so no face button.
   const noProfile = message.authorKind === 'WORKER' && (message.room === true || isFloorFaceKey(message.authorFaceKey ?? ''))
   const fileDoor = !readOnly && actions?.onShowFile && message.files.some((file) => file.waits && file.mayShow) ? actions.onShowFile : null
+  // Next round PR-11 (D2 = A): the way back — a paper Show let through, for the same people (the server's `mayHide` on each file).
+  const hideDoor = !readOnly && actions?.onHideFile && message.files.some((file) => file.mayHide) ? actions.onHideFile : null
   const rowActions: RowActions | undefined =
-    noProfile || fileDoor
+    noProfile || fileDoor || hideDoor
       ? {
           ...actions,
           ...(noProfile ? { onFace: undefined } : {}),
-          ...(fileDoor
+          ...(fileDoor || hideDoor
             ? {
                 fileEnd: (file) =>
-                  file.waits && file.mayShow ? (
+                  fileDoor && file.waits && file.mayShow ? (
                     <Button size="sm" className="fw-rt-filedoor" onClick={() => fileDoor(file.id, file.waits!)}>
                       {t(`show.${file.waits}`)}
+                    </Button>
+                  ) : hideDoor && file.mayHide ? (
+                    <Button size="sm" className="fw-rt-filedoor" onClick={() => hideDoor(file.id, file.mayHide!)}>
+                      {t(`hide.${file.mayHide}`)}
                     </Button>
                   ) : null,
               }

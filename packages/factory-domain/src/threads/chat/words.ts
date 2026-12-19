@@ -68,6 +68,12 @@ export const CHAT_REFUSALS = Object.freeze({
   BRIDGE_FILE_NOT_WAITING: both({ en: 'This file does not wait for the office.', it: "Questo file non aspetta l'ufficio." }),
   BRIDGE_FILE_OTHERS: both({ en: "This file comes from another customer's record: it is never shown here.", it: 'Questo file viene dal record di un altro cliente: qui non si mostra mai.' }),
   // ---- end session 5
+  // ---- next round PR-11 (D2 = A): "Hide from the brand" · "Hide from the floor", the way back of Show (the office only).
+  BRIDGE_HIDE_NOT_READY: both({ en: 'This file cannot be hidden now: it is not ready, did not pass the check, or was taken out.', it: 'Questo file ora non si può nascondere: non è pronto, non ha superato il controllo o è stato tolto.' }),
+  BRIDGE_FILE_BRANDS_OWN: both({ en: 'The customer sent this file: it stays with the customer.', it: 'Il cliente ha inviato questo file: resta al cliente.' }),
+  BRIDGE_FILE_FLOORS_OWN: both({ en: 'The floor sent this file: it stays with the floor.', it: 'Il reparto ha inviato questo file: resta al reparto.' }),
+  BRIDGE_FILE_NOT_SHOWN_HERE: both({ en: 'Only a paper shown in this chat is hidden here. Photos and voice messages reach everybody in the chat.', it: 'Qui si nasconde solo un documento mostrato in questa chat. Foto e messaggi vocali arrivano a tutti nella chat.' }),
+  // ---- end PR-11
 } satisfies Record<string, DoorWords>)
 export type ChatRefusalCode = keyof typeof CHAT_REFUSALS
 

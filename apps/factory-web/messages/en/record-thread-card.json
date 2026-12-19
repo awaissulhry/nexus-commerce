@@ -259,5 +259,9 @@
   "show": {
     "brand": "Show to the brand",
     "floor": "Show to the floor"
+  },
+  "hide": {
+    "brand": "Hide from the brand",
+    "floor": "Hide from the floor"
   }
 }
