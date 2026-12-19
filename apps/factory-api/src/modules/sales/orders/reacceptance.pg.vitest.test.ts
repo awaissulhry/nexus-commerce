@@ -304,7 +304,8 @@ describe('B-OC-001: the customer’s new yes for a revised order, asked as the w
     const listRow = async (): Promise<Json> => ((await as(owner, 'GET', `/sales/orders?partyId=${P1}&limit=50`)).orders as Json[]).find((row) => row.id === orderId())!
     const tile = async (): Promise<number> => ((await as(owner, 'GET', `/sales/orders/board?partyId=${P1}`)).tiles as Json[]).find((entry) => entry.key === 'waitingForCustomer')!.count as number
     const pageRows = async (kind: 'ACCEPT' | 'REVISION_REFUSED'): Promise<number> => {
-      const waits = (await as(owner, 'GET', `/sales/orders/${orderId()}`)).waits as { forYou: Json[]; onOther: Json[] }
+      // GET /sales/orders/:orderId answers `{ order }`; the page's window is `order.waits`.
+      const waits = (await as(owner, 'GET', `/sales/orders/${orderId()}`)).order.waits as { forYou: Json[]; onOther: Json[] }
       return [...waits.forYou, ...waits.onOther].filter((row) => row.kind === kind).length
     }
     // PR-4 fix 4: the buyer (who may answer and sees prices) — the portal list's "Needs your answer" on this order.
