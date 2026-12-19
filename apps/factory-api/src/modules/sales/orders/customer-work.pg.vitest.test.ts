@@ -227,6 +227,21 @@ describe('GET /sales/orders/customers/work — every count is the rows its door 
     expect((row.phases as Json[]).find((entry) => entry.phase === 'DONE')!.count).toBe(1)
   })
 
+  // Next round 2026-12-18 (B2): the customer's "requests" (every OPEN ask: here two RUSH asks) are the asks the orders sheet says "n to answer"
+  // for — the order page's CHANGE_REQUEST rows, every kind, not only a change or a cancel. One number, one set of rows.
+  it('B2: the requests to answer equal the sheet\'s "to answer" over the customer\'s orders — a rush counts in both; a limited person the same', async () => {
+    for (const session of ['all', 'onlyR1']) {
+      const row = rowOf(await work(session, [R1]), R1)
+      const sheet = await ok(session, `/sales/orders/sheet?limit=100&life=all&f=${encodeURIComponent(`customer:${R1}`)}`)
+      const toAnswer = (sheet.rows as Json[]).filter((entry) => entry.kind === 'ORDER').reduce((sum, entry) => sum + (entry.news.openAsks as number), 0)
+      expect(toAnswer, session).toBe(row.requests.open)
+      expect(toAnswer, `${session}: the world's two RUSH asks`).toBe(2)
+    }
+    // Another customer's person reads none of SEED-R1's asks in the sheet either.
+    const walled = await ok('onlyC1', `/sales/orders/sheet?limit=100&life=all&f=${encodeURIComponent(`customer:${R1}`)}`)
+    expect(walled.rows).toEqual([])
+  })
+
   it('the next promise is the earliest from today among the open orders; the newest order by order date, then made; the last order date', async () => {
     const row = rowOf(await work('all', [R1]), R1)
     const [next] = await admin<{ day: string | null }>(

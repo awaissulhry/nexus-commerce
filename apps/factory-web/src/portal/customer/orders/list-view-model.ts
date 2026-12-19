@@ -1,5 +1,6 @@
 import { Reply } from 'lucide-react'
 import { groupOf } from '@nexus/factory-domain/sales/portal-orders/status'
+import { piecesKept } from '@nexus/factory-domain/sales/orders/orders' // next round 2026-12-18 (PR-2's leftover)
 import type { Locale } from '../../../lib/i18n/locales'
 import { customerStateChipOf, type Door, type MarkChipModel, type PromiseCellModel, type ShippedCellModel, type StateChipModel } from '../../../lib/order-cells/model'
 import { CUSTOMER_GROUP_ICON, CUSTOMER_GROUPS, isCustomerGroup, type CustomerGroup } from '../../../lib/order-groups/groups'
@@ -166,6 +167,12 @@ const stepsOf = (order: Pick<OrderRow, 'departments'>): SheetDepartmentStep[] =>
 
 const dayOf = (value: string | null | undefined, words: ListWords): string | null => (value ? words.day(value.slice(0, 10)) : null)
 
+/**
+ * Next round 2026-12-18 (PR-2's leftover): an order row's PIECES — what stays of its goods, the pieces closed short taken off (the order
+ * page's piecesKept, ONE rule for the list, the Sheet and the overview). A Draft / Sent order has none closed short.
+ */
+export const piecesOfRow = (pieces: Pick<OrderRow['pieces'], 'ordered' | 'closedShort'>): number => piecesKept(pieces.ordered, pieces.closedShort)
+
 /** The next parcel in words, named by the order (D6: never the office's shipment series); null without its order's own number, its place or a day. */
 export function nextParcelOf(order: Pick<OrderRow, 'yourNumber' | 'nextShipment'>, words: ListWords): string | null {
   const next = order.nextShipment
@@ -248,9 +255,9 @@ export function rowViewOf(row: ListRow, input: { readonly prefix: string; readon
     mark: order.needsYou ? { tone: 'warning', mark: Reply, head: list('customer.mark.needsYou') } : null,
     door,
     promise: promise(door),
-    shipped: { bar: { shipped: order.pieces.shipped, units: order.pieces.ordered, record: name, door: { href: recordHref(prefix, order.id, 'shipments'), tip: { key: 'row.shipments' } }, tip: nextParcelOf(order, words) } },
+    shipped: { bar: { shipped: order.pieces.shipped, units: piecesOfRow(order.pieces), record: name, door: { href: recordHref(prefix, order.id, 'shipments'), tip: { key: 'row.shipments' } }, tip: nextParcelOf(order, words) } },
     messages: { href: threadHref(prefix, row), record: name },
-    pieces: order.pieces.ordered,
+    pieces: piecesOfRow(order.pieces),
     departments: stepsOf(order),
     lastNews: order.lastNews ?? null,
   }

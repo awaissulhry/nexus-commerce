@@ -132,6 +132,24 @@ beforeAll(async () => {
        SELECT $1, "tenantId", "companyId", $2, $3, "orderDate", "taxMode", "billTo", "shipTo", 'CONFIRMED', currency, $4::date, $5::timestamptz FROM "SalesOrder" WHERE "tenantId" = $6 AND number = $7`,
       [newId(), partyB, number, promise, reaccept ? new Date().toISOString() : null, T, source],
     )
+    if (!reaccept) continue
+    // Next round 2026-12-18 (PR-4 fix 3): it waits for B's yes as its order page says it — a revision and its OPEN REVISED_ORDER ask of B
+    // (the page's ACCEPT row), never the mark alone. Written with the database's rules off: the read is what is tested here.
+    await admin('BEGIN')
+    try {
+      await admin("SET LOCAL session_replication_role = 'replica'")
+      await admin(
+        `WITH a AS (INSERT INTO "SalesOrderAmendment" (id, "tenantId", "companyId", "orderId", "partyId", revision, reason, before, after, "netAmountBefore", "netAmountAfter", "grossAmountBefore", "grossAmountAfter", "reacceptanceNeeded", "requestId", "createdAt")
+           SELECT gen_random_uuid(), "tenantId", "companyId", id, "partyId", 1, 'Made-up: one more jacket.', '{"header":{},"lines":[]}'::jsonb, '{"header":{},"lines":[]}'::jsonb, 0, 0, 0, 0, true, 'th008-reaccept', now() FROM "SalesOrder" WHERE "tenantId" = $1 AND number = $2 RETURNING id, "tenantId", "companyId", "partyId")
+         INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", status, version, "createdAt", "updatedAt")
+           SELECT gen_random_uuid(), "tenantId", "companyId", 'SalesOrderAmendment', id, "partyId", 'REVISED_ORDER', 'Made-up: do you accept the changed order?', now() + interval '5 days', 'OPEN', 1, now(), now() FROM a`,
+        [T, number],
+      )
+      await admin('COMMIT')
+    } catch (error) {
+      await admin('ROLLBACK')
+      throw error
+    }
   }
   ordersA = (await admin<{ number: string }>('SELECT number FROM "SalesOrder" WHERE "tenantId" = $1 AND "partyId" = $2 ORDER BY id DESC', [T, partyA])).map((row) => row.number)
   expect(ordersA.length).toBeGreaterThan(0)

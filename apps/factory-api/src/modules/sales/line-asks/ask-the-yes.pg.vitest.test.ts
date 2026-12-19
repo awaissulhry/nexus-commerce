@@ -112,15 +112,8 @@ async function viaLink(token: string): Promise<{ status: number; message: string
   return { status: answer.statusCode, message: error?.message, paths: (error?.issues ?? []).map((issue: Json) => issue.path) }
 }
 const newestOf = async (orderId: string): Promise<number> => (await one<{ n: number }>('SELECT max(revision)::int AS n FROM "SalesOrderAmendment" WHERE "orderId" = $1', [orderId])).n
-/**
- * A CONFIRMED order of brand A (world.addOrder: one line, 4 × 100.00), its header holding the sums of its lines as the app keeps them: the
- * world writes the line and leaves the header's totals at 0, and a change is read from the header (0 → the new total: "up" every time).
- */
-async function addOrder(label: string): Promise<{ readonly orderId: string; readonly number: string; readonly lineId: string }> {
-  const made = await world.addOrder(world.ids.a, label, '2026-10-01')
-  await world.replica([{ sql: `UPDATE "SalesOrder" o SET "netAmount" = l.net, "vatAmount" = l.vat, "grossAmount" = l.net + l.vat FROM (SELECT sum("netAmount")::int AS net, sum("vatAmount")::int AS vat FROM "SalesOrderLine" WHERE "orderId" = $1) l WHERE o.id = $1`, values: [made.orderId] }])
-  return made
-}
+/** A CONFIRMED order of brand A (world.addOrder: one line, 4 × 100.00; its header holds the line's totals, as the app keeps them). */
+const addOrder = (label: string): Promise<{ readonly orderId: string; readonly number: string; readonly lineId: string }> => world.addOrder(world.ids.a, label, '2026-10-01')
 
 beforeAll(async () => {
   world = await urgencyWorld('s2_ask_the_yes', NS)

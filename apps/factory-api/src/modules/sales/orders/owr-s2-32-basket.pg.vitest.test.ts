@@ -18,7 +18,8 @@ import { officeWorld, type Json, type OfficeWorld } from './testing/office-world
  *   SAME    the order's own log (GET /sales/orders/:id/log) answers as before: no basket label, no from → to on those rows
  *   WALL    the floor row is the department, never the worker; another customer's role reads none of it
  *   3b      GET /sales/orders/board?partyId= says `saysPaid`: the customer's "I paid" notices still OPEN on the orders under the view
- *           (a count, never an amount); an answered notice is not counted; another customer's role counts none
+ *           (a count, never an amount); an answered notice is not counted; another customer's role counts none. Next round 2026-12-18
+ *           (PR-2's leftover): the order page's PAYMENT_NOTICE rows, money-gated — a reader without the price right counts none
  */
 
 vi.setConfig({ testTimeout: 120_000 })
@@ -133,12 +134,16 @@ describe('owr-s2-32 step 3b — the board says how many "I paid" notices are sti
     return answer.json() as Json
   }
   it('the OPEN notices of the customer\'s orders, an answered one not counted; a count, never an amount', async () => {
-    const answer = await board('sales', w.ids.p1)
+    const answer = await board('priced', w.ids.p1)
     expect(answer.saysPaid).toBe(1)
     expect(JSON.stringify(answer)).not.toContain('10000')
   })
   it('WALL: another customer\'s board counts none of P1\'s; another customer\'s role reads none of them', async () => {
-    expect((await board('sales', w.ids.p4)).saysPaid).toBe(0)
+    expect((await board('priced', w.ids.p4)).saysPaid).toBe(0)
     expect((await board('onlyP4', w.ids.p1)).saysPaid).toBe(0)
+  })
+  // Next round 2026-12-18 (PR-2's leftover): ONE rule with the sheet's "n I paid" and the order page — money, so none without the price right.
+  it('MONEY WALL: a reader without the price right counts none (the order page shows it no "I paid" row either)', async () => {
+    expect((await board('sales', w.ids.p1)).saysPaid).toBe(0)
   })
 })

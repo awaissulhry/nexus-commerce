@@ -285,4 +285,75 @@ describe('B-OC-001: the customer’s new yes for a revised order, asked as the w
     const none = await salesBeta.get(`/sales/orders/${newId()}/production?parts=headline`)
     expect([order.status, order.body.error?.message]).toEqual([none.status, none.body.error?.message])
   })
+
+  // Next round 2026-12-18 (B4, B5, B6; PR-4 fix 3 + 4): "waits for the customer's new yes" is ONE rule (waits.ts waitingForTheYes) — the
+  // order page's own ACCEPT row, an OPEN ask of the customer. After the customer's no to the latest revision the order is OURS (the page's
+  // REVISION_REFUSED), never the customer's: not on the customer page's card (ACCEPT), not in "Waiting for the customer" (the list's
+  // `reaccept` term, its row, the board's tile), not "Needs your answer" on the buyer's portal list. The NEWEST ask on the latest
+  // revision decides the no, in any state: asked again, it waits for the yes again; that ask withdrawn or expired, the page shows no row
+  // — no ACCEPT, and the older no does NOT come back — so nothing says it waits, though the mark stays (the mark alone, as before an
+  // order is first asked, is no row on the page and no count either).
+  it('7 · B4/B5/B6 + PR-4 fix 3/4: the card, the list, its row, the tile and the portal row are the page\'s ACCEPT rows — not after a no, not once the newest ask is withdrawn or expired', async () => {
+    const latest = await one<{ id: string }>('SELECT id FROM "SalesOrderAmendment" WHERE "orderId" = $1 ORDER BY revision DESC LIMIT 1', [orderId()])
+    const asked = await one<{ id: string }>(`SELECT id FROM "ApprovalRequest" WHERE kind = 'REVISED_ORDER' AND "recordId" = $1 AND status = 'OPEN' ORDER BY "createdAt" DESC LIMIT 1`, [latest.id])
+    const cardAccepts = async (): Promise<boolean> => {
+      const card = await as(owner, 'GET', `/sales/customers/${P1}/customer-waits`)
+      return ((card.orders as Json[]).find((row) => row.orderId === orderId())?.things as Json[] | undefined)?.some((thing) => thing.kind === 'ACCEPT') ?? false
+    }
+    const reaccepting = async (): Promise<string[]> => ((await as(owner, 'GET', `/sales/orders?partyId=${P1}&reaccept=true&limit=50`)).orders as Json[]).map((row) => row.id as string)
+    const listRow = async (): Promise<Json> => ((await as(owner, 'GET', `/sales/orders?partyId=${P1}&limit=50`)).orders as Json[]).find((row) => row.id === orderId())!
+    const tile = async (): Promise<number> => ((await as(owner, 'GET', `/sales/orders/board?partyId=${P1}`)).tiles as Json[]).find((entry) => entry.key === 'waitingForCustomer')!.count as number
+    const pageRows = async (kind: 'ACCEPT' | 'REVISION_REFUSED'): Promise<number> => {
+      const waits = (await as(owner, 'GET', `/sales/orders/${orderId()}`)).waits as { forYou: Json[]; onOther: Json[] }
+      return [...waits.forYou, ...waits.onOther].filter((row) => row.kind === kind).length
+    }
+    // PR-4 fix 4: the buyer (who may answer and sees prices) — the portal list's "Needs your answer" on this order.
+    const needsYou = async (): Promise<boolean> => ((await as(buyer, 'GET', '/portal/sales-orders?chip=ALL')).items as Json[]).find((row) => row.id === orderId())?.needsYou ?? false
+    /** Everything at once: card, term, row, tile, the portal row, and the page's ACCEPT and REVISION_REFUSED rows. */
+    const everywhere = async () => [await cardAccepts(), await reaccepting(), (await listRow()).reaccept, await tile(), await needsYou(), await pageRows('ACCEPT'), await pageRows('REVISION_REFUSED')]
+    const WAITS = [true, [orderId()], true, 1, true, 1, 0]
+    const NOTHING = [false, [], false, 0, false, 0, 0]
+    const marked = async (): Promise<boolean> => (await one<{ waits: boolean }>('SELECT "reapprovalNeededAt" IS NOT NULL AS waits FROM "SalesOrder" WHERE id = $1', [orderId()])).waits
+    // Before the no: it waits for the customer's yes, everywhere alike.
+    expect(await everywhere()).toEqual(WAITS)
+
+    // The customer says no in the portal: the mark stays (the order still needs a yes), the turn is ours.
+    const page = await as(buyer, 'GET', `/portal/approvals/${asked.id}`)
+    await as(buyer, 'POST', `/portal/approvals/${asked.id}/answer`, { decision: 'REFUSED', answer: 'Made-up: we did not ask for the extra piece.', typedName: 'Anna Buyer', version: page.request.version })
+    expect(await marked()).toBe(true)
+    expect(await cardAccepts(), 'B4: no ACCEPT on the customer page card').toBe(false)
+    expect(await reaccepting(), 'B5: the reaccept term keeps it no more').toEqual([])
+    expect((await listRow()).reaccept, 'B5: the row says no wait for the yes').toBe(false)
+    expect(await tile(), 'B5: the tile counts the term\'s rows').toBe(0)
+    expect(await needsYou(), 'fix 4: after its own no it is not the customer\'s turn').toBe(false)
+    expect(await pageRows('REVISION_REFUSED'), 'the office\'s one row: restore the order, or change it again').toBe(1)
+    expect(await everywhere()).toEqual([false, [], false, 0, false, 0, 1])
+
+    // Asked again on the same revision: the newest ask is open — it waits for the yes again, the no is no longer ours to answer.
+    const again = await as(owner, 'POST', '/approvals-out', askOf(latest.id, null), 201)
+    expect(again.request).toMatchObject({ kind: 'REVISED_ORDER', status: 'OPEN', record: { type: 'SalesOrderAmendment', id: latest.id } })
+    expect(await everywhere()).toEqual(WAITS)
+
+    // B6 + fix 3: that newer ask withdrawn — the page shows no row (no ACCEPT; the OLDER no does not come back), so nothing says it waits.
+    await as(owner, 'POST', `/approvals-out/${again.request.id}/withdraw`, { version: again.request.version, reason: 'Made-up: asked by phone instead.' })
+    expect((await one<{ status: string }>('SELECT status::text AS status FROM "ApprovalRequest" WHERE id = $1', [again.request.id])).status).toBe('WITHDRAWN')
+    expect(await marked(), 'the mark stays: the mark alone is no row').toBe(true)
+    expect(await everywhere(), 'fix 3: withdrawn — card, term, row, tile and portal row say nothing, as the page').toEqual(NOTHING)
+
+    // Fix 3: asked once more, and that ask EXPIRED (a state of requests from before the due day was a reminder: written here as such
+    // a request stands, with the database's rules off) — the same as withdrawn: no row on the page, nothing anywhere.
+    const third = await as(owner, 'POST', '/approvals-out', askOf(latest.id, null), 201)
+    expect(await everywhere()).toEqual(WAITS)
+    await h.db.admin.query('BEGIN')
+    try {
+      await h.db.admin.query("SET LOCAL session_replication_role = 'replica'")
+      await h.db.admin.query(`UPDATE "ApprovalRequest" SET status = 'EXPIRED', "updatedAt" = now() WHERE id = $1`, [third.request.id])
+      await h.db.admin.query('COMMIT')
+    } catch (error) {
+      await h.db.admin.query('ROLLBACK')
+      throw error
+    }
+    expect(await marked()).toBe(true)
+    expect(await everywhere(), 'fix 3: expired — card, term, row, tile and portal row say nothing, as the page').toEqual(NOTHING)
+  })
 })

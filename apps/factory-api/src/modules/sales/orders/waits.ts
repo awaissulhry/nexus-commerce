@@ -8,7 +8,7 @@ import { ASKABLE_KINDS, isTaskFor } from '@nexus/factory-domain/portal/tasks/rul
 import type { PartnerTaskKind } from '@nexus/factory-domain/portal/tasks/kinds'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
-import { isMoneyWait, NO_WAITS, noticeWaits, paymentAskedNow, taskWaitOf, waitCountsOf, waitRowsOf, type OrderWaitCounts, type OrderWaits, type WaitFact, type WaitRow, type WaitSide } from '@nexus/factory-domain/sales/orders/waits'
+import { isMoneyWait, NO_WAITS, noticeWaits, paymentAskedNow, taskWaitOf, waitCountsOf, waitRowsOf, type OrderWaitCounts, type OrderWaitKind, type OrderWaits, type WaitFact, type WaitRow, type WaitSide } from '@nexus/factory-domain/sales/orders/waits'
 import { DESIGN_APPROVAL_KINDS } from '@nexus/factory-domain/sales/portal-orders/sheet-rows'
 import type { OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -38,7 +38,9 @@ import type { Reader } from './store'
  *   tasks       the portal: only a hand task, or a question from the floor, for this person (factory-domain portal/tasks isTaskFor)
  * A row never carries an amount, a person, or an office note. A read: nothing is written.
  *
- * The customer page's card "Asks that wait for the customer" keeps its own read (./customer-waits.ts).
+ * The customer page's card "Asks that wait for the customer" keeps its own read (./customer-waits.ts); its ACCEPT, the orders list's
+ * `reaccept` term, row and tile, and the portal list's "Needs your answer" read "waits for the customer's new yes" from here
+ * (waitingForTheYes: the page's own ACCEPT row; next round 2026-12-18, B4 + B5).
  */
 
 export interface WaitsReader {
@@ -170,11 +172,13 @@ async function approvalsThatWait(
     ...(requestIds.length > 0 ? [{ status: 'OPEN' as const, kind: { in: [...DESIGN_APPROVAL_KINDS, ...SAMPLE_KINDS] }, recordType: 'PortalOrderRequest', recordId: { in: [...requestIds] } }] : []),
     ...(orderIds.length > 0 ? [{ kind: { in: [...SAMPLE_KINDS, 'REPROMISE' as const] }, recordType: 'SalesOrder', recordId: { in: orderIds } }] : []),
     ...(orderOfRound.size > 0 ? [{ status: 'OPEN' as const, id: { in: [...orderOfRound.keys()] } }] : []),
-    ...(orderOfRevision.size > 0 ? [{ kind: 'REVISED_ORDER' as const, recordType: 'SalesOrderAmendment', recordId: { in: [...orderOfRevision.keys()] } }] : []),
   ]
-  if (asked.length === 0) return
+  // Next round 2026-12-18 (B6): the changed order's asks in EVERY state — a newer ask withdrawn or lapsed is the newest (newestOnLatest),
+  // never skipped so that an older no comes back.
+  const revised: Prisma.ApprovalRequestWhereInput[] = orderOfRevision.size > 0 ? [{ kind: 'REVISED_ORDER', recordType: 'SalesOrderAmendment', recordId: { in: [...orderOfRevision.keys()] } }] : []
+  if (asked.length === 0 && revised.length === 0) return
   const rows = await db.approvalRequest.findMany({
-    where: { AND: [{ status: { in: ['OPEN', 'REFUSED', 'APPROVED', 'APPROVED_WITH_CHANGES'] } }, { OR: asked }] },
+    where: { OR: [...(asked.length > 0 ? [{ AND: [{ status: { in: ['OPEN' as const, 'REFUSED' as const, 'APPROVED' as const, 'APPROVED_WITH_CHANGES' as const] } }, { OR: asked }] }] : []), ...revised] },
     select: { id: true, recordType: true, recordId: true, partyId: true, kind: true, status: true, dueAt: true, createdAt: true, answeredAt: true, reversedAt: true },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
   })
@@ -189,16 +193,65 @@ async function approvalsThatWait(
     if (kind) add(id, row.partyId, { kind, since: row.createdAt, due: row.dueAt, door: { to: 'APPROVAL', id: row.id } })
   }
   // L11: the customer said no to the order's latest revision while the order still waits for the yes: ours (restore it, or change it again).
+  // Next round 2026-12-18 (B6): the NEWEST ask on it in any state (newestOnLatest). The customer's turn is the OPEN ask's ACCEPT row above
+  // (waitingForTheYes counts exactly those).
+  const revisionAsks = rows.filter((row) => row.kind === 'REVISED_ORDER')
   for (const order of orders) {
-    const latest = revisions.find((row) => row.orderId === order.id)
-    const newest = latest && order.reapprovalNeededAt !== null ? rows.find((row) => row.kind === 'REVISED_ORDER' && row.recordId === latest.id) : undefined
-    if (latest && newest?.status === 'REFUSED') add(order.id, newest.partyId, { kind: 'REVISION_REFUSED', since: newest.answeredAt ?? newest.createdAt, door: { to: 'ACCEPTANCE', id: latest.id } })
+    const on = order.reapprovalNeededAt !== null ? newestOnLatest(order, revisions, revisionAsks) : null
+    if (on?.newest?.status === 'REFUSED') add(order.id, on.newest.partyId, { kind: 'REVISION_REFUSED', since: on.newest.answeredAt ?? on.newest.createdAt, door: { to: 'ACCEPTANCE', id: on.latestId } })
   }
   // B-PR-28: a new date the customer did not accept is ours while its follow-up task (the same id) is open.
   const refused = rows.filter((row) => row.kind === 'REPROMISE' && row.status === 'REFUSED' && row.reversedAt === null)
   const followed = new Set(refused.length === 0 ? [] : (await db.task.findMany({ where: { id: { in: refused.map((row) => row.id) }, status: 'OPEN' }, select: { id: true } })).map((task) => task.id))
   for (const row of refused) if (followed.has(row.id)) add(orderOf(row), row.partyId, { kind: 'REPROMISE_REFUSED', since: row.answeredAt ?? row.createdAt, door: { to: 'PROMISE', id: row.id } })
 }
+
+// ---- next round 2026-12-18 (B4, B5, B6): "waits for the customer's new yes", ONE rule --------------------------------------------
+
+/**
+ * The newest REVISED_ORDER ask of the order's own customer on the order's LATEST revision, in any state: an ask made again after a no wins,
+ * answered or not, withdrawn or lapsed (production/brand/facts.ts revisedOrderBlockersOf reads it the same). `revisions` newest revision
+ * first for each order, `asks` newest first. Null: no revision was saved.
+ */
+function newestOnLatest<A extends { readonly recordId: string; readonly partyId: string }>(
+  order: { readonly id: string; readonly partyId: string },
+  revisions: readonly { readonly id: string; readonly orderId: string }[],
+  asks: readonly A[],
+): { readonly latestId: string; readonly newest: A | undefined } | null {
+  const latest = revisions.find((row) => row.orderId === order.id)
+  return latest ? { latestId: latest.id, newest: asks.find((row) => row.recordId === latest.id && row.partyId === order.partyId) } : null
+}
+
+/**
+ * THE rule of "waits for the customer's new yes" — the order page's own ACCEPT row (approvalsThatWait): an OPEN REVISED_ORDER ask of the
+ * order's own customer on one of its revisions, the order still running. So never after the customer's no (REVISION_REFUSED: the
+ * factory's turn — restore the order, or change it again), never once the newest ask was withdrawn or lapsed, and never before the
+ * order is first asked: the mark alone (reapprovalNeededAt) is no row on the page, so it is no count either (PR-4 fix 3). Read by the
+ * customer page's card (./customer-waits.ts ACCEPT), the orders list's `reaccept` term, row and tile (./orders.ts) and the portal
+ * list's "Needs your answer" (../portal-orders/orders.ts). The orders are the reader's own (its scope found them); a read.
+ */
+export async function waitingForTheYes(db: Reader, orders: readonly { readonly id: string; readonly partyId: string; readonly status: string }[]): Promise<Set<string>> {
+  const running = new Map(orders.filter((order) => order.status !== 'CLOSED' && order.status !== 'CANCELLED').map((order) => [order.id, order.partyId]))
+  if (running.size === 0) return new Set()
+  const revisions = await db.salesOrderAmendment.findMany({ where: { orderId: { in: [...running.keys()] } }, select: { id: true, orderId: true } })
+  const orderOfRevision = new Map(revisions.map((row) => [row.id, row.orderId]))
+  const asks = orderOfRevision.size === 0 ? [] : await db.approvalRequest.findMany({ where: { kind: 'REVISED_ORDER', status: 'OPEN', recordType: 'SalesOrderAmendment', recordId: { in: [...orderOfRevision.keys()] } }, select: { recordId: true, partyId: true } })
+  // The page's own gate: the ask's party is its order's (another customer's ask never counts, whatever revision it names).
+  return new Set(asks.flatMap((ask) => {
+    const orderId = orderOfRevision.get(ask.recordId)
+    return orderId !== undefined && running.get(orderId) === ask.partyId ? [orderId] : []
+  }))
+}
+
+/** The same rule over the orders a where keeps (the orders list's `reaccept` term, the board's tile): read from the OPEN asks, never every order. */
+export async function waitingForTheYesWhere(db: Reader, base: Prisma.SalesOrderWhereInput): Promise<Prisma.SalesOrderWhereInput> {
+  const asks = await db.approvalRequest.findMany({ where: { kind: 'REVISED_ORDER', status: 'OPEN', recordType: 'SalesOrderAmendment' }, select: { recordId: true } })
+  const revisions = asks.length === 0 ? [] : await db.salesOrderAmendment.findMany({ where: { id: { in: [...new Set(asks.map((ask) => ask.recordId))] } }, select: { orderId: true } })
+  const orders = revisions.length === 0 ? [] : await db.salesOrder.findMany({ where: { AND: [base, { id: { in: [...new Set(revisions.map((row) => row.orderId))] } }] }, select: { id: true, partyId: true, status: true } })
+  return { id: { in: [...(await waitingForTheYes(db, orders))] } }
+}
+
+// ---- end B4, B5, B6 ------------------------------------------------------------------------------------------------------------
 
 /** A shipment at our warehouse that waits for the customer's own label: arrived, not sent on, no label (on every order it carries). */
 async function labelsThatWait(db: Reader, orderIds: readonly string[], add: Add): Promise<void> {
@@ -249,3 +302,8 @@ const rowView = (row: WaitRow) => ({ kind: row.kind, label: { ...row.label }, si
 export const waitsView = (waits: OrderWaits | undefined) => ({ forYou: (waits ?? NO_WAITS).forYou.map(rowView), onOther: (waits ?? NO_WAITS).onOther.map(rowView) })
 /** A list row's two numbers: the same rows, counted. */
 export const waitCountsView = (waits: OrderWaits | undefined): OrderWaitCounts => waitCountsOf(waits ?? NO_WAITS)
+/**
+ * Next round 2026-12-18 (B2, B3; A3's rule): how many of an order's rows are of one kind, on either side — a list's or a card's own count of
+ * a kind ("n to answer", "n I paid", "Design: your yes?") is the page's rows of that kind, under the same walls.
+ */
+export const waitsOfKind = (waits: OrderWaits | undefined, kind: OrderWaitKind): number => (waits ? [...waits.forYou, ...waits.onOther].filter((row) => row.kind === kind).length : 0)

@@ -176,7 +176,8 @@ export const orderRowSchema = z.object({
   promiseMoved: z.boolean(),
   movedLately: z.boolean(),
   requestedDate: z.string().nullable(),
-  pieces,
+  // Next round 2026-12-18 (PR-2's leftover): + the pieces closed short (goods only); absent from an older answer (none).
+  pieces: pieces.extend({ closedShort: z.number().optional().catch(undefined) }),
   netAmount: price,
   currency: z.string(),
   // pg-w2 (D6): a parcel is named by its order ("Your order 12 · parcel 2"), never the office's shipment series: `number` is null

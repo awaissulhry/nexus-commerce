@@ -122,7 +122,11 @@ export function newsChipsOf(row: SheetRowRead, prefix: string, t: Translate, wai
   if (news.next === 'SHIP') add('success', 'truck', t('office.chip.ship'), windowDoor('ship', key))
   if (news.label === 'RECEIVED') add('success', 'check', t('office.chip.labelReceived'), page(pageOf(prefix, row, 'shipments')))
   if (news.label === 'WAITS') add('warning', 'hourglass', t('office.chip.labelWaits'), page(pageOf(prefix, row, 'shipments')))
-  if (news.openAsks > 0) add('warning', 'alert-triangle', t('office.chip.toAnswer', { count: news.openAsks }), windowDoor('asks', key), t('office.chip.toAnswerHint', { count: news.openAsks }))
+  // Next round 2026-12-18 (B2): "n to answer" counts every open ask of the order (a rush, a hold … as its page's waits); the window answers
+  // the asks on its pieces — with an ask it does not list, the chip opens the order's Changes tab, where every ask is.
+  const onPieces = new Set(row.lines.flatMap((line) => line.asks.map((ask) => ask.requestId))).size
+  const asksDoor = news.openAsks > onPieces ? page(pageOf(prefix, row, 'changes')) : windowDoor('asks', key)
+  if (news.openAsks > 0) add('warning', 'alert-triangle', t('office.chip.toAnswer', { count: news.openAsks }), asksDoor, t('office.chip.toAnswerHint', { count: news.openAsks }))
   if (news.openDetails > 0) add('warning', 'hourglass', t('office.chip.open', { count: news.openDetails }), home, t('office.chip.openHint', { count: news.openDetails }))
   if (news.late) add('danger', 'clock', t('office.chip.late'), home)
   if (news.paymentNotices > 0) add('info', 'banknote', t('office.chip.paid', { count: news.paymentNotices }), page(pageOf(prefix, row, 'money')), t('office.chip.paidHint'))

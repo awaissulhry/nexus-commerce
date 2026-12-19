@@ -16,7 +16,7 @@ import { REQUESTS, requestRow } from '../requests/design-data'
 import { fetchSheet, type OrdersRead } from './api'
 import { BETA_DRAFTS, BETA_ROWS, betaOrdersRead, ordersRead, ROWS } from './design-data'
 import { designScreen as listScreen } from './fixtures'
-import { bandOf, countOf, groupOfAddress, groupQuery, holdsOrders, LIST_WIDTHS, listRowsOf, nextParcelOf, requestsOf, rowViewOf, sheetChipOf, type ListWords } from './list-view-model'
+import { bandOf, countOf, groupOfAddress, groupQuery, holdsOrders, LIST_WIDTHS, listRowsOf, nextParcelOf, piecesOfRow, requestsOf, rowViewOf, sheetChipOf, type ListWords } from './list-view-model'
 import { NS, type ListRow } from './model'
 import { dayWriter } from './words'
 
@@ -57,6 +57,18 @@ describe('pg-t: the rows on the shared cells', () => {
     expect(view).not.toHaveProperty('value')
     expect(view).not.toHaveProperty('ordered')
     expect(view.mark).toBeNull()
+  })
+
+  // Next round 2026-12-18 (PR-2's leftover): PIECES are what stays of the goods — the pieces closed short taken off (the order page's
+  // piecesKept); the bar runs over the same number, so an order shipped in full but for what was closed short reads complete.
+  it('an order closed short in part: PIECES and the bar count the pieces that stay; an older answer without the field counts them all', () => {
+    const row = BETA_ROWS[0]!
+    const short = { ...row, pieces: { ...row.pieces, closedShort: 2 } }
+    const view = viewOf(order(short))
+    expect(view.pieces).toBe(row.pieces.ordered - 2)
+    expect('bar' in view.shipped && view.shipped.bar).toMatchObject({ shipped: row.pieces.shipped, units: row.pieces.ordered - 2 })
+    expect(piecesOfRow({ ordered: 5, closedShort: 9 })).toBe(0)
+    expect(piecesOfRow({ ordered: 5 })).toBe(5)
   })
 
   it('the row\'s ONE mark "Needs your answer" on an order that waits for the customer\'s re-confirm (Z16 P3); never on a request', () => {

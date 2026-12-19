@@ -196,7 +196,8 @@ export async function urgencyWorld(label: string, namespace: string, options: Ur
     await h.database.withScope({ audience: 'office', tenantId: T, actorId }, (client) =>
       client.$transaction(async (tx) => {
         await tx.salesOrder.create({
-          data: { id: orderId, companyId: w.companyId, partyId, number, customerRef: `T-URG-PO-${orderLabel}`, status: 'CONFIRMED', orderDate: new Date(`${orderDate}T00:00:00.000Z`), taxMode: 'IT_B2B', billTo: { legalName: 'Made-up customer' }, shipTo: { name: 'Made-up store' }, promiseDate: promised },
+          // Next round 2026-12-18 (B14): the header's totals are its one line's (4 × 100.00 + 22 % VAT), as a real order keeps them.
+          data: { id: orderId, companyId: w.companyId, partyId, number, customerRef: `T-URG-PO-${orderLabel}`, status: 'CONFIRMED', orderDate: new Date(`${orderDate}T00:00:00.000Z`), taxMode: 'IT_B2B', billTo: { legalName: 'Made-up customer' }, shipTo: { name: 'Made-up store' }, promiseDate: promised, netAmount: 40_000, vatAmount: 8_800, grossAmount: 48_800 },
           select: { id: true },
         })
         await tx.salesOrderLine.create({ data: { id: lineId, companyId: w.companyId, orderId, partyId, seq: 10, kind: 'SIZE_GRID', styleId: w.styleId, colourwayId: colourway, quantity: 4, unitPrice: '100.000000', netAmount: 40_000, vatRatePct: '22.00', vatAmount: 8_800 }, select: { id: true } })
