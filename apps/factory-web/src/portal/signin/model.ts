@@ -215,12 +215,23 @@ export interface FirstVisitDraft {
 }
 
 /** The first visit's own check: a name (1 to 120 characters) and the terms accepted; one problem per field. */
-export function firstVisitProblems(draft: FirstVisitDraft): { name?: 'required' | 'tooLong'; terms?: 'required' } {
+export type FirstVisitProblems = { name?: 'required' | 'tooLong'; terms?: 'required' }
+
+export function firstVisitProblems(draft: FirstVisitDraft): FirstVisitProblems {
   const name = draft.displayName.trim()
   return {
     ...(name === '' ? { name: 'required' as const } : name.length > 120 ? { name: 'tooLong' as const } : {}),
     ...(draft.accepted ? {} : { terms: 'required' as const }),
   }
+}
+
+/**
+ * ds-controls 2026-12-19: the first visit's problems once the terms box changed. A tick takes "accept the terms" away at once
+ * (it stayed red until the next press); an untick brings nothing back before the next press. The name's problem stays.
+ */
+export function problemsAfterTick(problems: FirstVisitProblems, accepted: boolean): FirstVisitProblems {
+  if (!accepted || !problems.terms) return problems
+  return problems.name ? { name: problems.name } : {}
 }
 
 /**

@@ -7,7 +7,9 @@
 @media (min-width: 640px) {
   .fw-pt-rc-ddt { grid-template-columns: minmax(0, 1fr) minmax(0, 12rem); }
 }
-.fw-pt-rc input { min-width: 0; max-width: 12rem; }
+/* ds-controls 2026-12-19 (PR-C): the quantity and lot FIELDS only (`.nds-field > input`) — a bare `input` also reached the line's DS
+   Checkbox and drew it as a 15 px bar as wide as its words on a phone. */
+.fw-pt-rc .nds-field > input { min-width: 0; max-width: 12rem; }
 /* F-PT-404: the dialog draws outside the tab's size container (a centred modal): on a phone its rows fold by the screen instead. */
 @media (max-width: 639px) {
   .fw-pt-rc thead { display: none; }
@@ -16,5 +18,5 @@
   .fw-pt-rc td { display: block; padding: 0; border: 0; }
   .fw-pt-rc td.fw-pt-first { grid-column: 1 / -1; font-weight: var(--nds-font-weight-semibold); }
   .fw-pt-rc td[data-label]::before { content: attr(data-label); display: block; font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-muted); }
-  .fw-pt-rc input { max-width: none; width: 100%; }
+  .fw-pt-rc .nds-field > input { max-width: none; width: 100%; }
 }

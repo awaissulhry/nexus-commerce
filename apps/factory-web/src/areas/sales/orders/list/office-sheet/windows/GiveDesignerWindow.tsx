@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { ImageIcon } from 'lucide-react'
-import { Button } from '@nexus/ui/primitives'
+import { Button, RadioCard } from '@nexus/ui/primitives'
 import { Banner } from '@nexus/ui/components'
 import { Modal } from '../../../../../../lib/i18n/ds-parts'
 import { useOfficeApi } from '../../../../../../lib/session/context'
@@ -89,20 +89,38 @@ export function GiveDesignerWindow({ rows, skipped, onClose, onDone }: { rows: r
       ) : people.length === 0 ? (
         <p className="fw-osp-muted">{t('office.designer.noDesigners')}</p>
       ) : (
-        <ul className="fw-osp-pick" role="radiogroup" aria-label={t('office.designer.who')}>
-          {people.map((person) => (
-            <li key={person.id}>
-              <button type="button" role="radio" aria-checked={picked === person.id} className={picked === person.id ? 'fw-osp-pick-row is-picked' : 'fw-osp-pick-row'} onClick={() => setPicked(person.id)}>
-                <span className="fw-osp-pick-who">
-                  <PeoplePicture source={{ name: person.name }} size="sm" nameBeside />
-                  <span className="fw-osp-strong">{person.name}</span>
-                </span>
-                {person.me && <span className="fw-osp-muted">{t('office.designer.me')}</span>}
-              </button>
-            </li>
-          ))}
-        </ul>
+        <DesignerPicks people={people} picked={picked} label={t('office.designer.who')} me={t('office.designer.me')} onPick={setPicked} />
       )}
     </Modal>
+  )
+}
+
+/**
+ * ds-controls 2026-12-19 (PR-C): the designers as DS RadioCards — it was a list of hand-made `role="radio"` buttons with no arrow keys
+ * and a Tab stop each. Now ONE radio group by `name`: the browser's own radios (one Tab stop, the arrows move and pick), the DS's radio,
+ * frame and picked look. Exported for the test (the window reads its people first).
+ */
+export function DesignerPicks({ people, picked, label, me, onPick }: { people: readonly DesignerPerson[]; picked: string | null; label: string; me: string; onPick: (id: string) => void }) {
+  return (
+    <div className="fw-osp-pick" role="radiogroup" aria-label={label}>
+      {people.map((person) => (
+        <RadioCard
+          key={person.id}
+          className="fw-osp-pick-card"
+          name="fw-osp-designer"
+          value={person.id}
+          checked={picked === person.id}
+          selected={picked === person.id}
+          onChange={() => onPick(person.id)}
+          title={
+            <span className="fw-osp-pick-who">
+              <PeoplePicture source={{ name: person.name }} size="sm" nameBeside />
+              <span className="fw-osp-strong">{person.name}</span>
+            </span>
+          }
+          aside={person.me ? <span className="fw-osp-muted">{me}</span> : undefined}
+        />
+      ))}
+    </div>
   )
 }

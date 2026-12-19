@@ -28,13 +28,14 @@
   color: var(--nds-text-strong);
 }
 
-/* The same mark as the office top bar's. */
+/* The same mark as the office top bar's. The letter is the DS text on the primary fill (the primary button's pair): white on
+   the light theme's blue, dark ink on the dark theme's pale blue (white there read at about 2:1). */
 .fw-auth-mark {
   width: 28px;
   height: 28px;
   border-radius: var(--nds-radius-md);
   background: var(--nds-primary);
-  color: var(--nds-white);
+  color: var(--nds-text-inverse);
   font-weight: var(--nds-font-weight-extrabold);
   font-size: var(--nds-font-size-md);
   display: inline-flex;
@@ -92,6 +93,14 @@
 .fw-auth-actions {
   display: grid;
   gap: var(--nds-space-8);
+}
+
+/* The main button fills the column (the DS `block`, so a HELD one — inside its tooltip wrapper — keeps the width while the
+   page works) and says its words in the middle, as the portal's sign-in does (signin.css, gh-b-33); the DS block is a list
+   row's button, its words at the left. */
+.fw-auth-actions .nds-btn.block {
+  justify-content: center;
+  text-align: center;
 }
 
 .fw-auth-links {

@@ -2,8 +2,13 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
 import Link from 'next/link'
+import { Link2Off, MailCheck } from 'lucide-react'
 import { Banner, Card, Field } from '@nexus/ui/components'
+import { CodeInput } from '@nexus/ui/components/CodeInput/index'
+import { EndState } from '@nexus/ui/components/EndState/index'
+import { PHONE_TOUCH_CLASS, PhoneTouchProvider } from '@nexus/ui/patterns'
 import { Button, Input, SegmentedControl, Spinner } from '@nexus/ui/primitives'
+import { useDsLabels } from '../../../../lib/i18n/ds-labels'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import { LOCALES, LOCALE_NAMES, isLocale } from '../../../../lib/i18n/locales'
 import { useLocale, useLocaleSwitch, useT } from '../../../../lib/i18n/provider'
@@ -19,6 +24,12 @@ import '../auth.css'
  * The view draws ONE screen of the flow from its model and keeps only what the person types (passwords never enter
  * the model). A form checks itself before it asks (`auth-model.ts`): a problem is shown under its field, which gets
  * the focus; what the API refused comes back as `problem` and is shown above the form in the page's own words.
+ *
+ * ds-controls 2026-12-19 (PR-B), as the portal's sign-in: the code from the app is the DS CodeInput (six boxes, paste fills
+ * all, the sixth digit sends it; a wrong code says so under the boxes and clears them; design shell.signin `code`), a
+ * recovery code keeps its plain field; a button that waits is HELD with its reason (`heldReason`), never greyed out; the
+ * ends of the flow (mail sent, password set, joined, a link that no longer works) are the DS EndState, not a banner in a
+ * card; on a phone every control is a 44 px target (the DS phone-touch class).
  */
 
 export type AuthScreen =
@@ -109,38 +120,51 @@ export function OfficeAuthView({ model, onAction }: OfficeAuthViewProps) {
   const subtitle = subtitleOf(screen, t, locale, model.timeZone)
 
   return (
-    <div className="fw-auth">
-      <header className="fw-auth-head">
-        <span className="fw-auth-brand">
-          <span className="fw-auth-mark" aria-hidden="true">
-            F
+    <PhoneTouchProvider value>
+      <div className={`fw-auth ${PHONE_TOUCH_CLASS}`}>
+        <header className="fw-auth-head">
+          <span className="fw-auth-brand">
+            <span className="fw-auth-mark" aria-hidden="true">
+              F
+            </span>
+            {t('brand')}
           </span>
-          {t('brand')}
-        </span>
-        <SegmentedControl
-          ariaLabel={t('language')}
-          size="sm"
-          value={locale}
-          onChange={(value) => isLocale(value) && switchLocale?.(value)}
-          options={LOCALES.map((option) => ({ value: option, label: <span lang={option}>{LOCALE_NAMES[option]}</span> }))}
-        />
-      </header>
-      <main id="main-content" tabIndex={-1} className="fw-auth-main">
-        <div className="fw-auth-column">
-          <div className="fw-auth-title">
-            <h1>{title}</h1>
-            {subtitle && <p>{subtitle}</p>}
+          <SegmentedControl
+            ariaLabel={t('language')}
+            size="sm"
+            value={locale}
+            onChange={(value) => isLocale(value) && switchLocale?.(value)}
+            options={LOCALES.map((option) => ({ value: option, label: <span lang={option}>{LOCALE_NAMES[option]}</span> }))}
+          />
+        </header>
+        <main id="main-content" tabIndex={-1} className="fw-auth-main">
+          <div className="fw-auth-column">
+            {isEnd(screen) ? (
+              // An end draws its own frame and its headline is the page's h1 (inside a Card it read as a card in a card).
+              <EndScreen key={screen.kind} screen={screen} title={title} model={model} onAction={onAction} />
+            ) : (
+              <>
+                <div className="fw-auth-title">
+                  <h1>{title}</h1>
+                  {subtitle && <p>{subtitle}</p>}
+                </div>
+                <Card padded>
+                  {/* A form is keyed by its screen, so what the person typed stays while the page answers. */}
+                  <ScreenBody key={screenKey(screen)} model={model} onAction={onAction} />
+                </Card>
+              </>
+            )}
           </div>
-          <Card padded>
-            {/* A form is keyed by its screen, so what the person typed stays while the page answers. */}
-            <ScreenBody key={screenKey(screen)} model={model} onAction={onAction} />
-          </Card>
-        </div>
-      </main>
-      <footer className="fw-auth-foot">{t('footer')}</footer>
-    </div>
+        </main>
+        <footer className="fw-auth-foot">{t('footer')}</footer>
+      </div>
+    </PhoneTouchProvider>
   )
 }
+
+type EndScreenKind = 'forgot-sent' | 'reset-done' | 'invite-done' | 'invite-joined' | 'link-invalid' | 'link-missing'
+const END_KINDS: ReadonlySet<AuthScreen['kind']> = new Set<EndScreenKind>(['forgot-sent', 'reset-done', 'invite-done', 'invite-joined', 'link-invalid', 'link-missing'])
+const isEnd = (screen: AuthScreen): screen is Extract<AuthScreen, { kind: EndScreenKind }> => END_KINDS.has(screen.kind)
 
 const screenKey = (screen: AuthScreen) => (screen.kind === 'code' ? `code-${screen.recovery ? 'recovery' : 'app'}` : screen.kind)
 
@@ -167,7 +191,9 @@ function ScreenBody({ model, onAction }: OfficeAuthViewProps) {
   const t = useT('auth')
   const { screen, busy = false } = model
   const form = { busy, errors: model.fieldErrors, autoFocus: model.autoFocus ?? false, onAction }
-  const problem = model.problem ? (
+  // A wrong code from the app is said under the six boxes, which clear (design shell.signin `code`); every other refusal above the form.
+  const wrongCode = screen.kind === 'code' && !screen.recovery && model.problem === 'wrongCode'
+  const problem = model.problem && !wrongCode ? (
     <Banner tone={model.problem === 'rateLimited' ? 'warning' : 'danger'}>{t(`problem.${model.problem}`)}</Banner>
   ) : null
 
@@ -175,7 +201,7 @@ function ScreenBody({ model, onAction }: OfficeAuthViewProps) {
     case 'sign-in':
       return <SignInForm screen={screen} problem={problem} {...form} />
     case 'code':
-      return <CodeForm screen={screen} problem={problem} {...form} />
+      return <CodeForm screen={screen} problem={problem} wrongCode={wrongCode} {...form} />
     case 'change':
     case 'reset':
       return (
@@ -187,7 +213,7 @@ function ScreenBody({ model, onAction }: OfficeAuthViewProps) {
           after={
             screen.kind === 'change' ? (
               <div className="fw-auth-links">
-                <Button variant="link" disabled={busy} onClick={() => onAction?.({ type: 'restart' })}>
+                <Button variant="link" heldReason={held(busy, t)} onClick={() => onAction?.({ type: 'restart' })}>
                   {t('code.back')}
                 </Button>
               </div>
@@ -199,18 +225,6 @@ function ScreenBody({ model, onAction }: OfficeAuthViewProps) {
       return <ForgotForm screen={screen} problem={problem} {...form} />
     case 'invite':
       return <InviteForm screen={screen} problem={problem} {...form} />
-    case 'forgot-sent':
-      return (
-        <Result tone="info" body={t('forgotSent.body', { email: screen.email })}>
-          <ButtonLink href="/sign-in" variant="secondary" label={t('forgotSent.back')} />
-        </Result>
-      )
-    case 'reset-done':
-      return (
-        <Result tone="success" body={t('resetDone.body')}>
-          <ButtonLink href="/sign-in" variant="primary" label={t('resetDone.action')} />
-        </Result>
-      )
     case 'invite-checking':
       // The title says what is happening; the spinner only shows it. A read that failed in passing says why, with Try again
       // (glitch hunt B24: the page keeps the link's token; the address no longer has it).
@@ -218,7 +232,7 @@ function ScreenBody({ model, onAction }: OfficeAuthViewProps) {
         <div className="fw-auth-form">
           {problem}
           <div className="fw-auth-actions">
-            <Button variant="primary" onClick={() => onAction?.({ type: 'retry' })}>
+            <Button variant="primary" block onClick={() => onAction?.({ type: 'retry' })}>
               {t('invite.retry')}
             </Button>
           </div>
@@ -228,51 +242,57 @@ function ScreenBody({ model, onAction }: OfficeAuthViewProps) {
           <Spinner size={20} />
         </div>
       )
+    default:
+      // The ends draw outside the card (EndScreen).
+      return null
+  }
+}
+
+/**
+ * The ends of the flow as the DS EndState, as the portal's sign-in draws its ends: the headline is the page's h1 and takes the
+ * focus on the live page; what to do next is its button (a link to the sign-in, or the authenticator offer).
+ */
+function EndScreen({ screen, title, model, onAction }: { screen: Extract<AuthScreen, { kind: EndScreenKind }>; title: string; model: OfficeAuthViewModel; onAction?: (action: AuthAction) => void }) {
+  const t = useT('auth')
+  const ds = useDsLabels()
+  const busy = model.busy ?? false
+  const end = { title, headingLevel: 1 as const, focusOnMount: model.autoFocus ?? false, labels: ds.endState }
+  switch (screen.kind) {
+    case 'forgot-sent':
+      return <EndState {...end} tone="info" icon={<MailCheck aria-hidden />} body={t('forgotSent.body', { email: screen.email })} actions={[{ label: t('forgotSent.back'), href: '/sign-in' }]} />
+    case 'reset-done':
+      return <EndState {...end} tone="success" body={t('resetDone.body')} actions={[{ label: t('resetDone.action'), href: '/sign-in', variant: 'primary' }]} />
     case 'invite-done':
       if (screen.noCompany) {
-        return (
-          <Result tone="info" body={t('problem.noCompany')}>
-            <ButtonLink href="/sign-in" variant="secondary" label={t('link.inviteInvalid.action')} />
-          </Result>
-        )
+        return <EndState {...end} tone="info" body={t('problem.noCompany')} actions={[{ label: t('link.inviteInvalid.action'), href: '/sign-in' }]} />
       }
       return (
-        <Result tone={screen.mfaRequired ? 'warning' : 'success'} body={t(screen.mfaRequired ? 'inviteDone.required' : 'inviteDone.optional')}>
-          <Button variant="primary" disabled={busy} onClick={() => onAction?.({ type: 'enrol', now: true })}>
-            {t('inviteDone.setup')}
-          </Button>
-          {!screen.mfaRequired && (
-            <Button variant="secondary" disabled={busy} onClick={() => onAction?.({ type: 'enrol', now: false })}>
-              {t('inviteDone.later')}
-            </Button>
-          )}
-        </Result>
+        <EndState
+          {...end}
+          tone={screen.mfaRequired ? 'warning' : 'success'}
+          body={t(screen.mfaRequired ? 'inviteDone.required' : 'inviteDone.optional')}
+          actions={[
+            { label: t('inviteDone.setup'), variant: 'primary', busy, onClick: () => onAction?.({ type: 'enrol', now: true }) },
+            ...(screen.mfaRequired ? [] : [{ label: t('inviteDone.later'), heldReason: held(busy, t), onClick: () => onAction?.({ type: 'enrol', now: false }) }]),
+          ]}
+        />
       )
     case 'invite-joined':
       // The session the invitation opened may hold: the bare address opens the office then, else the sign-in.
-      return (
-        <Result tone="success" body={t('inviteJoined.body')}>
-          <ButtonLink href="/" variant="primary" label={t('inviteJoined.action')} />
-        </Result>
-      )
+      return <EndState {...end} tone="success" body={t('inviteJoined.body')} actions={[{ label: t('inviteJoined.action'), href: '/', variant: 'primary' }]} />
     case 'link-invalid':
       return screen.link === 'reset' ? (
-        <Result tone="warning" body={t('link.resetInvalid.body')}>
-          <ButtonLink href="/forgot-password" variant="primary" label={t('link.resetInvalid.action')} />
-        </Result>
+        <EndState {...end} tone="warning" icon={<Link2Off aria-hidden />} body={t('link.resetInvalid.body')} actions={[{ label: t('link.resetInvalid.action'), href: '/forgot-password', variant: 'primary' }]} />
       ) : (
-        <Result tone="warning" body={t('link.inviteInvalid.body')}>
-          <ButtonLink href="/sign-in" variant="secondary" label={t('link.inviteInvalid.action')} />
-        </Result>
+        <EndState {...end} tone="warning" icon={<Link2Off aria-hidden />} body={t('link.inviteInvalid.body')} actions={[{ label: t('link.inviteInvalid.action'), href: '/sign-in' }]} />
       )
     case 'link-missing':
-      return (
-        <Result tone="warning" body={t('link.missing.body')}>
-          <ButtonLink href="/sign-in" variant="secondary" label={t('link.missing.action')} />
-        </Result>
-      )
+      return <EndState {...end} tone="warning" icon={<Link2Off aria-hidden />} body={t('link.missing.body')} actions={[{ label: t('link.missing.action'), href: '/sign-in' }]} />
   }
 }
+
+/** A button's reason while a request is on its way: held (focusable, says why), never `disabled`. */
+const held = (busy: boolean, t: (key: string) => string): string | null => (busy ? t('busy') : null)
 
 /* ── forms ─────────────────────────────────────────────────────────────────────────────────────────────────────── */
 
@@ -367,7 +387,7 @@ function SignInForm({ screen, busy, problem, errors, autoFocus, onAction }: Form
         <Input ref={fields.bind('password')} name="password" type="password" autoComplete="current-password" value={values.password} onChange={(event) => change('password', event.target.value)} />
       </Field>
       <div className="fw-auth-actions">
-        <Button type="submit" variant="primary" disabled={busy}>
+        <Button type="submit" variant="primary" block heldReason={held(busy, t)}>
           {submitting(busy, t('signIn.submit'))}
         </Button>
       </div>
@@ -376,41 +396,67 @@ function SignInForm({ screen, busy, problem, errors, autoFocus, onAction }: Form
   )
 }
 
-function CodeForm({ screen, busy, problem, errors, autoFocus, onAction }: FormProps<Extract<AuthScreen, { kind: 'code' }>>) {
+function CodeForm({ screen, busy, problem, wrongCode = false, errors, autoFocus, onAction }: FormProps<Extract<AuthScreen, { kind: 'code' }>> & { wrongCode?: boolean }) {
   const t = useT('auth')
+  const ds = useDsLabels()
   const [code, setCode] = useState('')
+  // The API's "wrong code" stays on screen until the person types again; the boxes clear for the next try.
+  const [wrongShown, setWrongShown] = useState(wrongCode)
   const order = CODE_FIELDS
   const fields = useFieldProblems(errors, order)
   useFirstFocus(autoFocus, fields.refs, order)
+  useEffect(() => {
+    if (!wrongCode) return
+    setCode('')
+    setWrongShown(true)
+  }, [wrongCode])
   const change = (value: string) => {
     setCode(value)
+    setWrongShown(false)
     fields.clear('code')
+  }
+  const send = (value: string) => {
+    if (busy || !fields.accept(checkCode(value, screen.recovery))) return
+    onAction?.({ type: 'code', code: value.trim() })
   }
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    if (busy || !fields.accept(checkCode(code, screen.recovery))) return
-    onAction?.({ type: 'code', code: code.trim() })
+    send(code)
   }
   return (
     <form className="fw-auth-form" onSubmit={submit} noValidate aria-busy={busy}>
       {problem}
-      <Field label={t(screen.recovery ? 'code.recovery' : 'code.app')} hint={t(screen.recovery ? 'code.recoveryHint' : 'code.appHint')} error={fields.text('code')}>
-        {screen.recovery ? (
+      {screen.recovery ? (
+        <Field label={t('code.recovery')} hint={t('code.recoveryHint')} error={fields.text('code')}>
           <Input ref={fields.bind('code')} name="recovery-code" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={16} value={code} onChange={(event) => change(event.target.value)} />
-        ) : (
-          <Input ref={fields.bind('code')} name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={code} onChange={(event) => change(event.target.value)} />
-        )}
-      </Field>
+        </Field>
+      ) : (
+        // The DS CodeInput holds ONE real input under its boxes: the form's focus rules reach it through this wrapper.
+        <div ref={(node) => fields.bind('code')(node?.querySelector('input') ?? null)}>
+          <CodeInput
+            value={code}
+            onChange={change}
+            onComplete={send}
+            name="code"
+            label={t('code.app')}
+            hint={t('code.appHint')}
+            error={fields.text('code') ?? (wrongShown ? t('problem.wrongCode') : null)}
+            busy={busy}
+            labels={ds.codeInput}
+          />
+        </div>
+      )}
       <div className="fw-auth-actions">
-        <Button type="submit" variant="primary" disabled={busy}>
-          {submitting(busy, t('code.submit'))}
+        {/* The six boxes say "Checking the code…" themselves; a recovery code's button shows it turning. */}
+        <Button type="submit" variant="primary" block heldReason={held(busy, t)}>
+          {submitting(busy && screen.recovery, t('code.submit'))}
         </Button>
       </div>
       <div className="fw-auth-links">
-        <Button variant="link" disabled={busy} onClick={() => onAction?.({ type: 'recovery', on: !screen.recovery })}>
+        <Button variant="link" heldReason={held(busy, t)} onClick={() => onAction?.({ type: 'recovery', on: !screen.recovery })}>
           {t(screen.recovery ? 'code.useApp' : 'code.useRecovery')}
         </Button>
-        <Button variant="link" disabled={busy} onClick={() => onAction?.({ type: 'restart' })}>
+        <Button variant="link" heldReason={held(busy, t)} onClick={() => onAction?.({ type: 'restart' })}>
           {t('code.back')}
         </Button>
       </div>
@@ -428,6 +474,7 @@ function NewPasswordForm({
   onAction,
   after,
 }: Omit<FormProps<null>, 'screen'> & { email: string | null; submit: string; after?: ReactNode }) {
+  const t = useT('auth')
   const [values, setValues] = useState({ password: '', confirmation: '' })
   const order = NEW_PASSWORD_FIELDS
   const fields = useFieldProblems(errors, order)
@@ -446,7 +493,7 @@ function NewPasswordForm({
       {problem}
       <NewPasswordFields values={values} change={change} text={fields.text} bind={fields.bind} />
       <div className="fw-auth-actions">
-        <Button type="submit" variant="primary" disabled={busy}>
+        <Button type="submit" variant="primary" block heldReason={held(busy, t)}>
           {submitting(busy, submitLabel)}
         </Button>
       </div>
@@ -506,7 +553,7 @@ function ForgotForm({ screen, busy, problem, errors, autoFocus, onAction }: Form
         <Input ref={fields.bind('email')} name="email" type="email" autoComplete="username" spellCheck={false} value={values.email} onChange={(event) => change('email', event.target.value)} />
       </Field>
       <div className="fw-auth-actions">
-        <Button type="submit" variant="primary" disabled={busy}>
+        <Button type="submit" variant="primary" block heldReason={held(busy, t)}>
           {submitting(busy, t('forgot.submit'))}
         </Button>
       </div>
@@ -540,7 +587,7 @@ function InviteForm({ screen, busy, problem, errors, autoFocus, onAction }: Form
       </Field>
       <NewPasswordFields values={values} change={change} text={fields.text} bind={fields.bind} />
       <div className="fw-auth-actions">
-        <Button type="submit" variant="primary" disabled={busy}>
+        <Button type="submit" variant="primary" block heldReason={held(busy, t)}>
           {submitting(busy, t('invite.submit'))}
         </Button>
       </div>
@@ -548,24 +595,7 @@ function InviteForm({ screen, busy, problem, errors, autoFocus, onAction }: Form
   )
 }
 
-/* ── results and links ─────────────────────────────────────────────────────────────────────────────────────────── */
-
-function Result({ tone, body, children }: { tone: 'info' | 'success' | 'warning'; body: string; children?: ReactNode }) {
-  return (
-    <div className="fw-auth-form">
-      <Banner tone={tone}>{body}</Banner>
-      <div className="fw-auth-actions">{children}</div>
-    </div>
-  )
-}
-
-function ButtonLink({ href, label, variant }: { href: string; label: string; variant: 'primary' | 'secondary' }) {
-  return (
-    <Button asChild variant={variant}>
-      <Link href={href}>{label}</Link>
-    </Button>
-  )
-}
+/* ── links ─────────────────────────────────────────────────────────────────────────────────────────── */
 
 function TextLink({ href, label }: { href: string; label: string }) {
   return (
