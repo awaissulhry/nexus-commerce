@@ -19,6 +19,10 @@ import { listedChoices, portalFilterSourceOf } from './portal'
 import { portalSupplierSources } from './portal-supplier'
 import { askOnlyClient, everyAsk } from './testing/ask-only'
 
+// End check 2 (next round 2026-12-18): the async cases ask the ask-only client once per term; on a loaded GitHub runner the file's
+// first reads (module import ~290 s for the whole suite) passed the default 5 s. Same checks, more time (as n33-portal.vitest:340).
+vi.setConfig({ testTimeout: 30_000 })
+
 /**
  * N33 F3 + F4 — the filter bars of the supplier's purchase orders, the workshop's jobs, the supplier's ship notices and the accountant's
  * e-invoices, without a database: the brand wall of their fields (never a customer, a brand or a price), what each bar keeps of a row,
