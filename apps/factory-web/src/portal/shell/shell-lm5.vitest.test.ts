@@ -54,7 +54,7 @@ describe('owb-po-lm5 — the top bar', () => {
   it('N18 (the Owner, 2026-12-17): the eye that hides every amount, before Chat, for a person who sees prices only; the phone keeps it', () => {
     const html = draw('customer')
     const bar = html.slice(html.indexOf('<header'), html.indexOf('</header>'))
-    expect(bar).toMatch(/<button type="button" aria-label="Hide amounts" aria-pressed="false" class="nds-tbtn fw-ptop-money">/)
+    expect(bar).toMatch(/<button type="button" aria-label="Hide amounts" aria-pressed="false" class="nds-tbtn lg fw-ptop-money">/)
     expect(bar.indexOf('fw-ptop-money')).toBeLessThan(bar.indexOf('fw-ptop-chat'))
     expect(bar.indexOf('fw-ptop-chat')).toBeLessThan(bar.indexOf('fw-ptop-bell'))
     expect(draw('customer', 'it')).toContain('aria-label="Nascondi gli importi"')

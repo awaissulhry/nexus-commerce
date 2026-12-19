@@ -66,8 +66,8 @@ body:has(.fw-portal) > .fw-skip {
 }
 
 /* ── top bar ─────────────────────────────────────────────────────────────────────────────────────────────────────── */
-/* ds-controls 2026-12-19 (PR-C; H-C E1): ONE button size in the bar — Chat, the person, the eye and the bell all read `--fw-ptop-btn`
-   (prototype base.css:89 `.ptop .tbtn{height:36px;min-width:36px}`; the DS ToolbarButton has no 36 px size: .claude/DS-GAPS.md). */
+/* ds-controls 2026-12-19 (PR-C; H-C E1): ONE button size in the bar (prototype base.css:89 `.ptop .tbtn{height:36px;min-width:36px}`) —
+   Chat and the person button read `--fw-ptop-btn`; the eye and the bell are the DS ToolbarButton's own 36 px size (`size="lg"`, PR-D). */
 .fw-ptop {
   --fw-ptop-btn: 36px;
   flex: 0 0 auto;
@@ -194,15 +194,6 @@ body:has(.fw-portal) > .fw-skip {
 
 .fw-ptop-bell {
   display: inline-flex;
-}
-
-/* ds-controls 2026-12-19 (PR-C; H-C E1): the eye and the bell are DS ToolbarButtons (28 × 28): here as tall as Chat and the person
-   button — a 36 × 36 square with the design's 8 px corner (`.ptop .tbtn` border-radius 8 = `--nds-radius-lg`); their look, hover,
-   pressed state and focus ring stay the DS's. */
-.fw-ptop .fw-ptop-utility .nds-tbtn {
-  width: var(--fw-ptop-btn);
-  height: var(--fw-ptop-btn);
-  border-radius: var(--nds-radius-lg);
 }
 
 /* owr-s1-4 (4.4): a PLAIN bell — no count on it (the red count is Chat's, as the design's). */

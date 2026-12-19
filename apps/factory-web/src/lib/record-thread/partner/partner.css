@@ -18,16 +18,9 @@
   cursor: default;
 }
 
-/* ds-controls 2026-12-19 (PR-C): the chip is the DS FilterChip with a checkbox's role. Ticked, it wears the DS chip's own engaged look
-   (the same three tokens `.nds-fchip[aria-pressed='true']` reads — the portal points them at its teal), the mouse over it included;
-   held, the mouse over it changes nothing (a click does nothing either). */
-.nds-fchip.fw-rtp-designer[aria-checked='true'],
-.nds-fchip.fw-rtp-designer[aria-checked='true']:hover {
-  background: var(--nds-fchip-on-bg);
-  border-color: var(--nds-fchip-on-border);
-  color: var(--nds-fchip-on-fg);
-}
-
+/* ds-controls 2026-12-19 (PR-C, PR-D): the chip is the DS FilterChip as a tick (`checked`: role checkbox); ticked, it wears the DS chip's
+   own engaged look (the DS keys it on `aria-checked`, the mouse over it included; the portal points its tokens at its teal). Held, the
+   mouse over it changes nothing (a click does nothing either). */
 .nds-fchip.fw-rtp-designer.is-held:hover {
   background: var(--nds-surface);
   border-color: var(--nds-border);

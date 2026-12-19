@@ -401,6 +401,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
             {/* N18: the eye before Chat — ONE name (a toggle's name never changes), pressed while the amounts are hidden (a phone keeps it in the bar). */}
             {model.moneyEye ? (
               <ToolbarButton
+                size="lg"
                 className="fw-ptop-money"
                 icon={money.hidden ? <EyeOff size={18} /> : <Eye size={18} />}
                 label={t('top.money.hide')}
@@ -423,7 +424,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
             ) : null}
             <span ref={bellRef} className="fw-ptop-bell">
               {/* owr-s1-4 (4.4; design: a PLAIN bell — the red count is Chat's): no badge; its name keeps the unread count in words. */}
-              <ToolbarButton icon={<Bell size={18} />} label={bellLabel} description={t('bell.open')} onClick={() => onOpen?.('notifications')} />
+              <ToolbarButton size="lg" icon={<Bell size={18} />} label={bellLabel} description={t('bell.open')} onClick={() => onOpen?.('notifications')} />
             </span>
             <Menu
               className="fw-pmenu"

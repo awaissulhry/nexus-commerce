@@ -107,18 +107,15 @@ describe('C-P7 — "Report a complaint or a return": the design’s choice cards
   const draw = (over: Partial<ClaimWindowModel> = {}) => render(createElement(ReaderProvider, { reader: 'outside', children: createElement(ClaimWindowBody, { model: claimModel(over), actions: { onClose: () => undefined } }) }))
 
   // ds-controls PR-C (2026-12-19, the Owner: "not aligning with the Nexus design system"; pin moved): the card is the DS RadioCard with
-  // the DS's own radio (was a hand-drawn one). The design's order is drawn by the card's CSS: the icon tile (the RadioCard's `aside`)
-  // first, the words, the DS radio last at the RIGHT; the picked card (the RadioCard's `on`) filled.
+  // the DS's own radio (was a hand-drawn one). PR-D: the design's order is the markup's — the icon tile (the RadioCard's `leading`)
+  // first, the words, the DS radio last at the RIGHT (`markAt="end"`); the picked card (the RadioCard's `on`) filled; no CSS `order`.
   it('each card: the icon tile first, then the words, then the radio at the RIGHT; the picked card is filled', () => {
     const html = draw()
-    expect(html).toContain('class="nds-radiocard on fw-pord-choice"><input type="radio" name="claim-kind" checked="" value="COMPLAINT"')
-    expect(html).toContain('class="nds-radiocard fw-pord-choice"><input type="radio" name="claim-kind" value="RETURN"')
+    expect(html).toMatch(/class="nds-radiocard on mark-end lead fw-pord-choice"><span class="rc-lead"><span class="fw-pord-choice-i" aria-hidden="true"><svg[\s\S]*?<\/span><\/span><span class="rc-body">[\s\S]*?<\/span><\/span><input type="radio" name="claim-kind" checked="" value="COMPLAINT"\/><\/label>/)
+    expect(html).toMatch(/class="nds-radiocard mark-end lead fw-pord-choice"><span class="rc-lead">[\s\S]*?<input type="radio" name="claim-kind" value="RETURN"\/><\/label>/)
     expect(html).not.toContain('fw-pord-choice-r')
-    const card = html.slice(html.indexOf('value="COMPLAINT"'), html.indexOf('value="RETURN"'))
-    expect(card).toContain('<span class="rc-aside"><span class="fw-pord-choice-i" aria-hidden="true">')
     const css = read('../../../lib/order-claim/claim-window.css') // owr-s2-33: the cards' rules live with the ONE window
-    expect(css).toContain('.fw-pord-choice > .rc-aside { order: -1;')
-    expect(css).toContain('.fw-pord-choice > input { order: 1;')
+    expect(css).not.toMatch(/\border:/)
     expect(css).toContain('.fw-pord-choice.on .fw-pord-choice-i { background: var(--nds-primary); color: var(--nds-text-inverse); }')
   })
 

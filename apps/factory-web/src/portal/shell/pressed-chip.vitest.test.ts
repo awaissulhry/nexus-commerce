@@ -25,7 +25,7 @@ const ruleOf = (selectors: string): string | null => {
 describe('owr-b-11 11.3 — the portal’s pressed chip takes the portal’s primary', () => {
   it('why: the DS chip, pressed, reads --nds-fchip-on-* — blue by default (blue-50 / blue-200 / blue-900)', () => {
     const primitives = ds('styles/primitives.css')
-    expect(primitives).toMatch(/\.nds-fchip\[aria-pressed='true'\] \{\s*background: var\(--nds-fchip-on-bg\);\s*border-color: var\(--nds-fchip-on-border\);\s*color: var\(--nds-fchip-on-fg\);/)
+    expect(primitives).toMatch(/\.nds-fchip:is\(\[aria-pressed='true'\], \[aria-checked='true'\]\) \{\s*background: var\(--nds-fchip-on-bg\);\s*border-color: var\(--nds-fchip-on-border\);\s*color: var\(--nds-fchip-on-fg\);/)
     const tokens = ds('styles/tokens.css')
     expect(tokens).toContain('--nds-tonal-bg: var(--nds-blue-50);')
     expect(tokens).toContain('--nds-fchip-on-bg: var(--nds-tonal-bg);')

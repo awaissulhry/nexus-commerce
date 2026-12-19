@@ -6,8 +6,9 @@
  * change" (three doors) and "I paid" (owr-s2-31, two picks) draw the same cards and import this file. DS tokens only (light and dark
  * from the tokens).
  * ds-controls 2026-12-19 (PR-C): the picks are the DS RadioCard (view/ChoiceCard.tsx, `nds-radiocard fw-pord-choice`, picked = `on`): its
- * radio is the DS's own — no hand-drawn radio here any more. These rules only place its parts as the design does (the icon tile, the
- * RadioCard's `aside`, first; the DS radio last) and keep the card's frame; the doors of "Ask for a change" are links and buttons.
+ * radio is the DS's own — no hand-drawn radio here any more. The RadioCard places its parts as the design does (PR-D: the icon tile
+ * as its `leading`, first; the DS radio at the end, `markAt="end"`); these rules keep the card's frame and words; the doors of "Ask
+ * for a change" are links and buttons.
  */
 
 .fw-claim { display: flex; flex-direction: column; justify-content: center; gap: var(--nds-space-8); min-width: 0; line-height: 1.3; }
@@ -28,11 +29,10 @@
 .fw-pord-choice-t > b { font-weight: var(--nds-font-weight-bold); color: var(--nds-text); }
 /* owr-s2-40 (M-40; P/v2.css:857 `.ch-t span{font-size:12.5px;color:var(--nds-text-2)}`): the small line 12.5 px. */
 .fw-pord-choice-t > span { font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
-/* ds-controls 2026-12-19 (PR-C): the DS RadioCard as the design's card — the icon tile (its `aside`) first, the title and its small line
-   (its body: the words of `.fw-pord-choice-t` above), the DS radio last and on the card's middle; the radio's size, edge, dot and focus
-   ring stay the DS's. The DS's own unpicked radio edge clears 3:1 in dark too (gh-b-26's hand-drawn edge went with it). */
-.fw-pord-choice > .rc-aside { order: -1; margin-left: 0; align-self: center; }
-.fw-pord-choice > input { order: 1; flex: none; align-self: center; margin: 0; }
+/* ds-controls 2026-12-19 (PR-C, PR-D): the DS RadioCard as the design's card — the icon tile (its `leading`) first, the title and its
+   small line (its body: the words of `.fw-pord-choice-t` above), the DS radio last and on the card's middle (its `markAt="end"`): the
+   DS places the tile and the radio, so nothing here moves them; the radio's size, edge, dot and focus ring stay the DS's. The DS's
+   own unpicked radio edge clears 3:1 in dark too (gh-b-26's hand-drawn edge went with it). */
 .fw-pord-choice > .rc-body { gap: 1px; overflow-wrap: anywhere; line-height: 1.45; }
 .fw-pord-choice > .rc-body > .rc-title { font-size: inherit; font-weight: var(--nds-font-weight-bold); color: var(--nds-text); }
 .fw-pord-choice > .rc-body > .rc-desc { font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }

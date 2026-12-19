@@ -37,12 +37,19 @@ describe('the designer chip is the DS FilterChip, still a checkbox', () => {
     expect(held).not.toMatch(/\sdisabled=""/)
   })
 
-  it('the DS chip\'s own engaged look on aria-checked (its three tokens), hover included; a held chip shows no hover', () => {
+  it('the DS chip\'s own checkbox mode draws the engaged look on aria-checked (PR-D); partner.css keeps only the held chip\'s still hover', () => {
     const css = readFileSync(new URL('./partner.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
-    expect(css).toMatch(/\.nds-fchip\.fw-rtp-designer\[aria-checked='true'\],\s*\.nds-fchip\.fw-rtp-designer\[aria-checked='true'\]:hover \{\s*background: var\(--nds-fchip-on-bg\);\s*border-color: var\(--nds-fchip-on-border\);\s*color: var\(--nds-fchip-on-fg\);\s*\}/)
+    expect(css).not.toContain('aria-checked')
+    expect(css).not.toContain('--nds-fchip-on-')
     expect(css).toMatch(/\.nds-fchip\.fw-rtp-designer\.is-held:hover \{\s*background: var\(--nds-surface\);\s*border-color: var\(--nds-border\);\s*\}/)
+    const ds = readFileSync(new URL('../../../../../../packages/ui/src/styles/primitives.css', import.meta.url), 'utf8')
+    expect(ds).toMatch(/\.nds-fchip:is\(\[aria-pressed='true'\], \[aria-checked='true'\]\) \{\s*background: var\(--nds-fchip-on-bg\);\s*border-color: var\(--nds-fchip-on-border\);\s*color: var\(--nds-fchip-on-fg\);\s*\}/)
+    // (0,4,0), as before: the held chip's own hover rule above (0,4,0, loaded later) still wins
+    expect(ds).toContain(".nds-fchip:hover:not(:disabled):not([aria-pressed='true'], [aria-checked='true']) {")
     const view = readFileSync(new URL('./view/PartnerComposer.tsx', import.meta.url), 'utf8')
     expect(view).toContain("import { FilterChip, Textarea, Tooltip } from '@nexus/ui/primitives'")
+    expect(view).toMatch(/<FilterChip\s+checked=\{on\}/)
+    expect(view).not.toMatch(/role="checkbox"/)
     expect(view).not.toMatch(/<button\s+type="button"\s+role="checkbox"/)
   })
 })
