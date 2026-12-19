@@ -109,6 +109,23 @@ describe('owb-po-lm5 — the legal foot on one line (kept on purpose: law)', () 
     expect(html.indexOf('fw-pfoot-links')).toBeGreaterThan(html.indexOf('fw-pfoot-part'))
     expect(css).toMatch(/\.fw-pfoot-part::before \{\s*content: ' · ';/)
   })
+
+  // L1 (the look of the next round 2026-12-18, found on the way): at 360 and 390 px in Italian "Condizioni del portale" ran past the
+  // screen on every portal page — the two links were one unbreakable line after the company block.
+  it('L1: on a phone the two links take a line of their own from its start and wrap between them, in Italian and English', () => {
+    const phone = css.slice(css.indexOf('@media (max-width: 719px) {'))
+    const links = phone.slice(phone.indexOf('  .fw-pfoot-links {'), phone.indexOf('}', phone.indexOf('  .fw-pfoot-links {')))
+    expect(links).toMatch(/display: flex;\s*flex-wrap: wrap;\s*column-gap: var\(--nds-space-16\);\s*margin-left: 0;\s*white-space: normal;/)
+    expect(phone).toMatch(/\.fw-pfoot-links a \+ a \{\s*margin-left: 0;\s*\}/)
+    // a PC keeps today's line: the links at the company block's end, 16 px apart
+    const pc = css.slice(0, css.indexOf('@media (max-width: 719px) {'))
+    expect(pc).toMatch(/\.fw-pfoot-links \{\s*margin-left: var\(--nds-space-16\);\s*white-space: nowrap;\s*\}/)
+    // the words the rule is for, and the markup it reads: the two links are the span's own children
+    for (const [locale, terms] of [['it', 'Condizioni del portale'], ['en', 'Portal terms']] as const) {
+      const html = draw('customer', locale)
+      expect(html, locale).toMatch(new RegExp(`<span class="fw-pfoot-links" role="navigation"[^>]*><a [^>]*>[^<]+</a><a [^>]*>${terms}</a></span>`))
+    }
+  })
 })
 
 describe('owb-po-lm5 — the band: Chat · People · the ONE primary with its icon', () => {

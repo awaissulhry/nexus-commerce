@@ -58,3 +58,15 @@ export function keepCodes(text: string, options: { readonly hover?: boolean } = 
   const parts = runs.map((run) => (run.code ? createElement('span', { className: 'fw-code' }, run.text) : run.text))
   return options.hover ? createElement('span', { title: text }, ...parts) : createElement(Fragment, null, ...parts)
 }
+
+/**
+ * L1 (the look of the next round 2026-12-18, row 3) — the same rule for the DS RefPair, which takes its two values as plain strings
+ * (packages/ui untouched) and lets a value break anywhere: "SEED- / SHIP- / 4410" in the portal ship notice's band at 720 px. The class
+ * names for the pair's `className`: `fw-code-theirs` / `fw-code-ours` for each value that IS a code (keep-codes.css keeps that value on one
+ * line, so the pair wraps between its two references, never inside a code). A value with words in it (or longer than KEPT_MAX) stays as
+ * the DS draws it. Undefined: no value is a code.
+ */
+export function keepCodeRefs(refs: { readonly theirs?: string | null; readonly ours?: string | null }): string | undefined {
+  const kept = (['theirs', 'ours'] as const).filter((side) => isCode((refs[side] ?? '').trim()))
+  return kept.length > 0 ? kept.map((side) => `fw-code-${side}`).join(' ') : undefined
+}
