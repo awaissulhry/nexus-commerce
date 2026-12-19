@@ -4,7 +4,7 @@ import type {
   DateTimeFieldLabels, FileDropzoneLabels, JobProgressLabels, MediaStripLabels, ModalLabels, TimelineLabels,
 } from '@nexus/ui/components'
 import type { DetailModalLabels, EditModeBarLabels, PreferencesModalLabels, ReviewChangesLabels, StepUpModalLabels } from '@nexus/ui/patterns'
-import type { ColorSwatchPickerLabels, IconPickerLabels, TextareaLabels } from '@nexus/ui/primitives'
+import type { ColorSwatchPickerLabels, IconPickerLabels, PasswordInputLabels, TextareaLabels } from '@nexus/ui/primitives'
 import type { CellSaveMarkLabels, GridDensityToggleLabels } from '@nexus/ui/grid'
 // B-W2b-09: the shared parts the W2a screens composed (each its own entry point).
 import type { FileRowLabels } from '@nexus/ui/components'
@@ -104,6 +104,8 @@ export interface DsLabels {
   combobox: ComboboxLabels
   confirmPhrase: ConfirmPhraseFieldLabels
   textarea: TextareaLabels
+  /** ds-controls PR-E (2026-12-19): PasswordInput's show/hide button (every Factory password field). */
+  passwordInput: PasswordInputLabels
   // B-W2b-09
   fileRow: FileRowLabels
   saveStatus: SaveStatusLabels
@@ -438,6 +440,7 @@ export function dsLabels(t: Translate, locale: Locale, timeZone: string = DEFAUL
     combobox: { search: t('combobox.search'), noMatches: t('combobox.noMatches') },
     confirmPhrase,
     textarea, // B-W2b-F41: named above
+    passwordInput: { show: t('passwordInput.show') },
     // B-W2b-09 — the shared parts the W2a screens composed.
     fileRow: { replace: t('fileRow.replace'), remove: t('fileRow.remove') },
     saveStatus: {

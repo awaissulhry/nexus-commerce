@@ -127,7 +127,7 @@ function FileLinkContainer({ api, source }: { api: ApiClient; source: 'set' | 'p
       page: state.page ? { ...state.page, password: { ...state.page.password, unlocked: false }, files: [] } : state.page,
       preview: null,
       all: null,
-      password: { value: '', shown: false, busy: false, problem: { kind: 'relock' } },
+      password: { value: '', busy: false, problem: { kind: 'relock' } },
     }))
   }, [])
 
@@ -215,7 +215,6 @@ function FileLinkContainer({ api, source }: { api: ApiClient; source: 'set' | 'p
       model={model}
       actions={{
         onPassword: (value) => setModel((state) => ({ ...state, password: { ...state.password, value, problem: state.password.problem?.kind === 'held' ? state.password.problem : null } })),
-        onShowPassword: () => setModel((state) => ({ ...state, password: { ...state.password, shown: !state.password.shown } })),
         onUnlock: () => {
           const state = current.current
           if (!state.page) return
@@ -233,7 +232,7 @@ function FileLinkContainer({ api, source }: { api: ApiClient; source: 'set' | 'p
               unlock.current = answer.unlock
               setUnlockedUntil(answer.unlockedUntil)
               const page = await read()
-              setModel((now) => ({ ...now, page, password: { value: '', shown: false, busy: false, problem: null } }))
+              setModel((now) => ({ ...now, page, password: { value: '', busy: false, problem: null } }))
             })
             .catch(async (error: unknown) => {
               if (!isApiError(error) || error.kind !== 'unavailable') passwordKey.current = null

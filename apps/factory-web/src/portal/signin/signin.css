@@ -126,10 +126,14 @@
 }
 
 /* gh-b-33 (V13-P40): the full-width main button (the DS `block` fills the column) says its words in the middle, as the office
-   sign-in's does; the DS block is a list row's button, its words at the left. A held one sits in the tooltip wrapper. */
+   sign-in's does; the DS block is a list row's button, its words at the left. A held one sits in the tooltip wrapper.
+   ds-controls PR-E (H-C D1): the DS large button at the tier's main-action height, as the DS PortalActionBar's main action, so
+   the six code boxes (CodeInput, also sized from the main-action height) and the button under them read as one set; every
+   step's main button the same. */
 .fw-psi-actions .nds-btn.block {
   justify-content: center;
   text-align: center;
+  min-height: var(--nds-density-control-h-primary);
 }
 
 .fw-psi-held,

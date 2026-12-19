@@ -411,7 +411,7 @@ function EmailStep({ model, screen, portalName, onAction }: { model: PortalSignI
           />
         </Field>
         <div className="fw-psi-actions">
-          <Button type="submit" variant="primary" block heldReason={held ?? (model.busy || model.checking ? t('email.sending') : null)}>
+          <Button type="submit" variant="primary" size="lg" block heldReason={held ?? (model.busy || model.checking ? t('email.sending') : null)}>
             {model.busy || model.checking ? <Spinner size={14} /> : null}
             {model.busy || model.checking ? t('email.sending') : t('email.submit')}
           </Button>
@@ -507,7 +507,7 @@ function CodeStep({ model, screen, onAction }: { model: PortalSignInViewModel; s
           countdownLabels={ds.countdown}
         />
         <div className="fw-psi-actions">
-          <Button type="submit" variant="primary" block heldReason={signInHeld}>
+          <Button type="submit" variant="primary" size="lg" block heldReason={signInHeld}>
             {t('code.submit')}
           </Button>
           {model.checking && (
@@ -545,7 +545,7 @@ function LinkStep({ model, screen, portalName, onAction }: { model: PortalSignIn
         {model.problem === 'checkFailed' && <Banner tone="danger">{t('check.failed')}</Banner>}
         <div className="fw-psi-actions">
           {/* Enter presses Continue: the button has the focus when the step appears. */}
-          <Button type="submit" variant="primary" block autoFocus={model.autoFocus} heldReason={held ?? (busy ? t('code.checking') : null)}>
+          <Button type="submit" variant="primary" size="lg" block autoFocus={model.autoFocus} heldReason={held ?? (busy ? t('code.checking') : null)}>
             {busy ? <Spinner size={14} /> : null}
             {t('link.continue')}
           </Button>
@@ -714,7 +714,7 @@ function FirstVisit({
         </section>
 
         <div className="fw-psi-actions">
-          <Button type="submit" variant="primary" block heldReason={held ?? (model.busy ? t('first.saving') : terms.state !== 'ready' ? t('first.termsLoading') : null)}>
+          <Button type="submit" variant="primary" size="lg" block heldReason={held ?? (model.busy ? t('first.saving') : terms.state !== 'ready' ? t('first.termsLoading') : null)}>
             {model.busy ? <Spinner size={14} /> : null}
             {model.busy ? t('first.saving') : t('first.submit')}
           </Button>

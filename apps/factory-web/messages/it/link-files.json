@@ -52,8 +52,6 @@
     "label": "Password",
     "hint": "Dopo 5 password sbagliate il link resta bloccato per 15 minuti.",
     "lastTry": "Resta un tentativo: dopo il link resta bloccato per 15 minuti.",
-    "show": "Mostra",
-    "hide": "Nascondi",
     "open": "Apri i file",
     "wrong_one": "La password non corrisponde. Resta {count} tentativo.",
     "wrong_other": "La password non corrisponde. Restano {count} tentativi.",

@@ -28,7 +28,7 @@ import {
   ReviewChangesPanel as DsReviewChangesPanel,
   StepUpModal as DsStepUpModal,
 } from '@nexus/ui/patterns'
-import { ColorSwatchPicker as DsColorSwatchPicker, IconPicker as DsIconPicker, Textarea as DsTextarea } from '@nexus/ui/primitives'
+import { ColorSwatchPicker as DsColorSwatchPicker, IconPicker as DsIconPicker, PasswordInput as DsPasswordInput, Textarea as DsTextarea } from '@nexus/ui/primitives'
 import { CellSaveMark as DsCellSaveMark, GridDensityToggle as DsGridDensityToggle } from '@nexus/ui/grid'
 // B-W2b-F41: the parts that spoke English only.
 import { Listbox as DsListbox, ListboxPanel as DsListboxPanel, MultiSelect as DsMultiSelect, OrderedList as DsOrderedList } from '@nexus/ui/components'
@@ -198,6 +198,16 @@ export const GridDensityToggle = (props: ComponentPropsWithoutRef<typeof DsGridD
 /** The DS Textarea (its counter's words); the ref reaches the text box. */
 export const Textarea = forwardRef<HTMLTextAreaElement, ComponentPropsWithoutRef<typeof DsTextarea>>(function Textarea(props, ref) {
   return <DsTextarea ref={ref} {...props} labels={own(useDsWords().textarea, props.labels)} />
+})
+
+/**
+ * ds-controls PR-E (2026-12-19) — the DS PasswordInput (the design's "Password (show/hide)"), its eye named in the page's
+ * language ("Mostra password"). Every Factory password field is this one: sign-in, new password, invitation, My profile,
+ * the approval mail's sign-in, a file link's password, the password an office sets on a link. The ref reaches the
+ * password box (a form's focus rules); `name`, `autoComplete` and the rest pass to it untouched.
+ */
+export const PasswordInput = forwardRef<HTMLInputElement, ComponentPropsWithoutRef<typeof DsPasswordInput>>(function PasswordInput(props, ref) {
+  return <DsPasswordInput ref={ref} {...props} labels={own(useDsWords().passwordInput, props.labels)} />
 })
 
 // B-W2b-F41 — the parts that spoke English only (the Office shell's AppRail and WorkspaceSubheader take their words in

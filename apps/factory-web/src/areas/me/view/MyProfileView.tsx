@@ -5,9 +5,9 @@ import { Banner, Card, Field, KeyValue } from '@nexus/ui/components'
 import { CodeInput } from '@nexus/ui/components/CodeInput/index'
 import { QrCode } from '@nexus/ui/components/QrCode/index'
 import { PageHeader } from '@nexus/ui/patterns'
-import { Button, Input, SegmentedControl, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, SegmentedControl, Spinner, Tag } from '@nexus/ui/primitives'
 import { checkNewPassword, PASSWORD_RULES } from '../../../lib/auth/password-rules'
-import { useDsWords } from '../../../lib/i18n/ds-parts'
+import { PasswordInput, useDsWords } from '../../../lib/i18n/ds-parts'
 import { formatDateTime, formatNumber } from '../../../lib/i18n/format'
 import { LOCALES, LOCALE_NAMES, isLocale, type Locale } from '../../../lib/i18n/locales'
 import { useT } from '../../../lib/i18n/provider'
@@ -217,13 +217,13 @@ function PasswordForm({ card, model, onAction }: { card: Extract<MyProfileViewMo
       {/* The account's address, for the browser's password manager. */}
       <input type="email" name="email" autoComplete="username" value={model.person.email} readOnly hidden />
       <Field label={t('password.current')} error={fields.text('current')}>
-        <Input ref={fields.bind('current')} name="current-password" type="password" autoComplete="current-password" value={values.current} onChange={(event) => change('current', event.target.value)} />
+        <PasswordInput ref={fields.bind('current')} name="current-password" autoComplete="current-password" value={values.current} onChange={(event) => change('current', event.target.value)} />
       </Field>
       <Field label={t('password.new')} hint={t('password.newHint', { min: PASSWORD_RULES.min })} error={fields.text('password')}>
-        <Input ref={fields.bind('password')} name="new-password" type="password" autoComplete="new-password" value={values.password} onChange={(event) => change('password', event.target.value)} />
+        <PasswordInput ref={fields.bind('password')} name="new-password" autoComplete="new-password" value={values.password} onChange={(event) => change('password', event.target.value)} />
       </Field>
       <Field label={t('password.repeat')} error={fields.text('confirmation')}>
-        <Input ref={fields.bind('confirmation')} name="repeat-password" type="password" autoComplete="new-password" value={values.confirmation} onChange={(event) => change('confirmation', event.target.value)} />
+        <PasswordInput ref={fields.bind('confirmation')} name="repeat-password" autoComplete="new-password" value={values.confirmation} onChange={(event) => change('confirmation', event.target.value)} />
       </Field>
       <div className="fw-me-actions">
         <Button type="submit" variant="primary" disabled={card.busy}>
@@ -433,10 +433,9 @@ function DisableForm({ card, model, onAction }: { card: Extract<MyProfileViewMod
       <p className="fw-me-note">{t('authenticator.disableBody')}</p>
       <input type="email" name="email" autoComplete="username" value={model.person.email} readOnly hidden />
       <Field label={t('password.title')} error={fields.text('password')}>
-        <Input
+        <PasswordInput
           ref={fields.bind('password')}
           name="current-password"
-          type="password"
           autoComplete="current-password"
           value={password}
           onChange={(event) => {
