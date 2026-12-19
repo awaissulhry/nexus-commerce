@@ -181,6 +181,13 @@ const brandA = newId()
 const brandB = newId()
 const supplier = newId()
 const ids = { brandStyle: newId(), ownStyle: newId(), bomLine: newId(), variant: newId(), changeOrder: newId(), ownCertificate: newId(), brandCertificate: newId(), supplierCertificate: newId(), priceList: newId(), sizeScale: newId(), madeUp: newId() }
+// PR-1d (cross-brand records): records of their own customer about another's, and the evidence packs of a technical file
+const cross = {
+  caseOfB: newId(), caseOfA: newId(), reportOfB: newId(), repairOfB: newId(), repairOfBOwnStyle: newId(), capaOfB: newId(), capaOfBBoth: newId(), capaOfBOwn: newId(),
+  complaintOfA: newId(), complaintOfB: newId(), brandFile: newId(), ownFile: newId(),
+  packOfA: newId(), packOfAOwnCertificate: newId(), packOfASupplier: newId(), ownPack: newId(), ownPackNoCertificate: newId(),
+}
+const bundled = (certificateId: string) => [{ title: 'certificate.pdf', sha256: 'x', recordType: 'Certificate', recordId: certificateId, fileId: newId() }, { title: 'risk.json', sha256: 'y', recordType: 'TechnicalFile', recordId: newId() }]
 
 const tables: Record<string, Record<string, object>> = {
   style: { [ids.brandStyle]: { companyId: company, brandPartyId: brandA }, [ids.ownStyle]: { companyId: company, brandPartyId: null } },
@@ -193,12 +200,39 @@ const tables: Record<string, Record<string, object>> = {
     [ids.supplierCertificate]: { companyId: null, holderPartyId: supplier, holderParty: { roles: ['SUPPLIER'] } },
   },
   priceList: { [ids.priceList]: { companyId: company } },
+  serviceCase: {
+    [cross.caseOfB]: { companyId: company, partyId: brandB, styleId: ids.brandStyle },
+    [cross.caseOfA]: { companyId: company, partyId: brandA, styleId: ids.brandStyle },
+  },
+  productSafetyReport: { [cross.reportOfB]: { companyId: company, partyId: brandB, styleId: ids.brandStyle } },
+  repairOrder: {
+    [cross.repairOfB]: { companyId: company, siteId: null, partyId: brandB, styleId: ids.brandStyle },
+    [cross.repairOfBOwnStyle]: { companyId: company, siteId: null, partyId: brandB, styleId: ids.ownStyle },
+  },
+  complaint: { [cross.complaintOfA]: { companyId: company, partyId: brandA }, [cross.complaintOfB]: { companyId: company, partyId: brandB } },
+  capa: {
+    [cross.capaOfB]: { companyId: company, customerId: brandB, sources: [{ recordType: 'Complaint', recordId: cross.complaintOfA }] },
+    [cross.capaOfBBoth]: { companyId: company, customerId: brandB, sources: [{ recordType: 'Complaint', recordId: cross.complaintOfB }, { recordType: 'Complaint', recordId: cross.complaintOfA }] },
+    [cross.capaOfBOwn]: { companyId: company, customerId: brandB, sources: [{ recordType: 'Complaint', recordId: cross.complaintOfB }] },
+  },
+  technicalFile: { [cross.brandFile]: { companyId: company, style: { brandPartyId: brandA } }, [cross.ownFile]: { companyId: company, style: { brandPartyId: null } } },
+  evidencePack: {
+    [cross.packOfA]: { technicalFileId: cross.brandFile, shipmentId: null, recipientPartyId: null, contents: bundled(ids.brandCertificate) },
+    [cross.packOfAOwnCertificate]: { technicalFileId: cross.brandFile, shipmentId: null, recipientPartyId: null, contents: bundled(ids.ownCertificate) },
+    [cross.packOfASupplier]: { technicalFileId: cross.brandFile, shipmentId: null, recipientPartyId: null, contents: [...bundled(ids.brandCertificate), ...bundled(ids.supplierCertificate)] },
+    [cross.ownPack]: { technicalFileId: cross.ownFile, shipmentId: null, recipientPartyId: null, contents: bundled(ids.ownCertificate) },
+    [cross.ownPackNoCertificate]: { technicalFileId: cross.ownFile, shipmentId: null, recipientPartyId: null, contents: null },
+  },
 }
 const client = new Proxy({} as Record<string, unknown>, {
   get: (_target, model: string) =>
     model === '$queryRaw'
       ? async () => [{ known: false, party: null, carries: false }] // a table that names no party (factory_file_record_party)
-      : { findUnique: async ({ where }: { where: { id: string } }) => tables[model]?.[where.id] ?? null, findFirst: async () => null },
+      : {
+          findUnique: async ({ where }: { where: { id: string } }) => tables[model]?.[where.id] ?? null,
+          findFirst: async () => null,
+          findMany: async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.flatMap((id) => (tables[model]?.[id] ? [tables[model]![id]!] : [])), // PR-1d
+        },
 }) as unknown as FactoryClient
 
 const reader = (parties: 'all' | string[]): Actor => ({ audience: 'office', tenantId, grants: [{ permissions: ['audit.read'], companies: 'all', sites: 'all', parties }] })
@@ -228,6 +262,34 @@ describe("one record's whole history (readsWholeHistory)", () => {
       expect(await whole(onlyA, type, type === 'PriceList' ? ids.priceList : newId()), type).toBe(false)
       expect(await whole(everyCustomer, type, newId()), type).toBe(true)
     }
+  })
+
+  // PR-1d (cross-brand records): read through every customer it names — its own and the one of what it is about.
+  it("customer B's case, safety report and repair about a garment of brand A's style, B's CAPA answering brand A's complaint: every-customer readers only", async () => {
+    for (const [type, id] of [['ServiceCase', cross.caseOfB], ['ProductSafetyReport', cross.reportOfB], ['RepairOrder', cross.repairOfB], ['Capa', cross.capaOfB], ['Capa', cross.capaOfBBoth]] as const) {
+      expect(await whole(onlyB, type, id), `${type} B`).toBe(false)
+      expect(await whole(onlyA, type, id), `${type} A`).toBe(false)
+      expect(await whole(everyCustomer, type, id), `${type} every`).toBe(true)
+    }
+  })
+
+  it('a record of its own customer about its own (or our own) record: that customer, as before', async () => {
+    expect(await whole(onlyA, 'ServiceCase', cross.caseOfA)).toBe(true)
+    expect(await whole(onlyB, 'ServiceCase', cross.caseOfA)).toBe(false)
+    expect(await whole(onlyB, 'RepairOrder', cross.repairOfBOwnStyle)).toBe(true)
+    expect(await whole(onlyA, 'RepairOrder', cross.repairOfBOwnStyle)).toBe(false)
+    expect(await whole(onlyB, 'Capa', cross.capaOfBOwn)).toBe(true)
+  })
+
+  it("an evidence pack bundling a certificate its style's brand does not hold (our own, a supplier's) is every customer's; its brand's own: that brand", async () => {
+    expect(await whole(onlyA, 'EvidencePack', cross.packOfA)).toBe(true)
+    expect(await whole(onlyB, 'EvidencePack', cross.packOfA)).toBe(false)
+    for (const id of [cross.packOfAOwnCertificate, cross.packOfASupplier, cross.ownPack]) {
+      expect(await whole(onlyA, 'EvidencePack', id)).toBe(false)
+      expect(await whole(onlyB, 'EvidencePack', id)).toBe(false)
+      expect(await whole(everyCustomer, 'EvidencePack', id)).toBe(true)
+    }
+    expect(await whole(onlyB, 'EvidencePack', cross.ownPackNoCertificate), 'no certificate bundled: our own style').toBe(true)
   })
 
   it('a type listed as naming no customer is read like its company; a type nothing knows fails closed; our own style stays open', async () => {

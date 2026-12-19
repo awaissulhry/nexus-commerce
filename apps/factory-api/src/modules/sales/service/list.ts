@@ -29,6 +29,7 @@ import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { heldRoles } from '../../../platform/auth/roles/access'
 import { officeOf } from './access'
+import { optionalStyleWall } from '../../product/styles/store' // PR-1d
 import { CASE_COLUMNS, checkOfRow, peopleOf, rowFacts, rowView, type Reader } from './store'
 
 /**
@@ -85,8 +86,12 @@ export function viewWhere(view: CaseView, actorId: string): Prisma.ServiceCaseWh
   }
 }
 
-/** N33: the cases this reader may see (the wall of the list, its tiles, its file and its bar's choices). */
-export const caseWall = (actor: Actor): Prisma.ServiceCaseWhereInput => scopeWhere(actor, SALES_SERVICE_VIEW, SCOPE) as Prisma.ServiceCaseWhereInput
+/**
+ * N33: the cases this reader may see (the wall of the list, its tiles, its file and its bar's choices). PR-1d (the brand wall, as
+ * safety reports' reportWall): a case about another customer's private-label style is that customer's too (./access.ts officeCase).
+ */
+export const caseWall = (actor: Actor): Prisma.ServiceCaseWhereInput =>
+  ({ AND: [scopeWhere(actor, SALES_SERVICE_VIEW, SCOPE), optionalStyleWall(actor, SALES_SERVICE_VIEW)] }) as Prisma.ServiceCaseWhereInput
 const scopeOfCaller = (caller: CommandCaller) => caseWall(actorOf(officeOf(caller)))
 
 /** N33: what the filter bar keeps. The cover is worked out from each case's days: `coverWhere` answers it. */

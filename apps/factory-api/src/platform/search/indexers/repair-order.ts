@@ -1,4 +1,5 @@
 import { bySubjectIn, defineIndexer, idWhere, partyName } from '../indexer'
+import { entryPartyOf, throughPartiesOf } from '../../threads/records' // PR-1d
 
 /**
  * Repairs and alterations (modules/sales/repairs; sales.repairs.view; opens in Sales › Returns & repairs): by number, the
@@ -6,6 +7,8 @@ import { bySubjectIn, defineIndexer, idWhere, partyName } from '../indexer'
  * list: company, site and customer. Never an amount, never the technician. A customer renamed re-indexes its repairs.
  * B-W2b-383 (XF8:06, B-W2b-342's gap): also by the serial of our garment (`garmentSerial`, the repair history of a garment),
  * set by a request from the portal or a claim link (`repair.created`) or the office's change (`repair.changed`).
+ * PR-1d (the brand wall): a repair of customer C about a garment of brand A's private-label style is found by every-customer readers
+ * only (platform/audit/history-scope.ts READ_WITH_OWN_CUSTOMER, as its page and thread).
  */
 export default defineIndexer({
   recordType: 'RepairOrder',
@@ -24,11 +27,12 @@ export default defineIndexer({
       take,
       select: { id: true, companyId: true, siteId: true, partyId: true, number: true, serial: true, garmentSerial: true, inboundDdtNumber: true, stage: true, party: { select: { code: true, legalName: true, tradeName: true } } },
     })
+    const through = await throughPartiesOf(tx, rows.map((row) => ({ recordType: 'RepairOrder', recordId: row.id, companyId: row.companyId, siteId: row.siteId, partyId: row.partyId }))) // PR-1d
     return rows.map((row) => ({
       recordId: row.id,
       companyId: row.companyId,
       siteId: row.siteId,
-      partyId: row.partyId,
+      ...entryPartyOf(through.get(`RepairOrder:${row.id}`), row.partyId), // PR-1d
       number: row.number,
       title: partyName(row.party) ?? row.number,
       subtitle: row.serial ?? row.garmentSerial,

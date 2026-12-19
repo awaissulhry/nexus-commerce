@@ -57,6 +57,16 @@ export function itemBrandWhere(actor: Actor, permission: Permission): Prisma.Ite
   const brand = styleBrandWhere(actor, permission)
   return Object.keys(brand).length === 0 ? {} : { OR: [{ variantId: null }, { variant: { is: { colourway: { is: { style: { is: brand } } } } } }] }
 }
+
+/**
+ * PR-1d (next round 2026-12-18, cross-brand records): the same wall for ONE record about a style (a service case, a repair): whether
+ * `permission` reaches the style's brand — none (our own collection, or no style) is everyone's. The pages' lists use optionalStyleWall.
+ */
+export async function reachesStyleBrand(db: Pick<FactoryClient, 'style'>, actor: Actor, permission: Permission, styleId: string | null | undefined): Promise<boolean> {
+  if (!styleId || !isUuid(styleId)) return true
+  const style = await db.style.findUnique({ where: { id: styleId }, select: { brandPartyId: true } })
+  return !style?.brandPartyId || can(actor, permission, { partyId: style.brandPartyId })
+}
 // ── end fix-pr-8 ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 export const SCALE_SCOPE: ScopeColumns = { company: { field: 'companyId', nullable: true } }
 

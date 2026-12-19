@@ -3,7 +3,7 @@ import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domai
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
-import { SALES_SERVICE_MANAGE } from '@nexus/factory-domain/sales/service/permissions'
+import { SALES_SERVICE_MANAGE, SALES_SERVICE_VIEW } from '@nexus/factory-domain/sales/service/permissions'
 import {
   buyerOfParty,
   CASE_LIMITS,
@@ -18,12 +18,13 @@ import {
   type CaseWish,
 } from '@nexus/factory-domain/sales/service/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
-import type { OfficeContext } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { heldRoles } from '../../../platform/auth/roles/access'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { followInCommand } from '../../../platform/threads/followers'
 import { mayOn, officeOf } from './access'
+import { reachesStyleBrand } from '../../product/styles/store' // PR-1d
 import { asDay, batchOf, deliveredOnOf, garmentOf, garmentSummary, partyOf, type BatchFacts, type GarmentFacts, type Reader } from './store'
 import { caseRecordOf, type CaseView } from './view'
 
@@ -170,6 +171,9 @@ interface OpenPlan {
   readonly ownerId: string
 }
 
+/** PR-1d: a person limited to other customers names a garment of a customer's private-label style (./access.ts officeCase walls it). */
+export const WALLED_STYLE_WORDS = "This garment is of a customer's own label you do not work for: a colleague who works for that customer opens its case."
+
 async function planOpen(db: Reader, context: OfficeContext, body: OpenBody, now: Date) {
   const today = businessDate(now)
   const problems: Issue[] = []
@@ -184,7 +188,18 @@ async function planOpen(db: Reader, context: OfficeContext, body: OpenBody, now:
   const partyId = blank(body.partyId)
   const scope = { companyId: companyId ?? '', partyId }
   const { party, contact } = company ? await planParty(db, company.id, partyId, blank(body.contactId), problems) : { party: null, contact: null }
-  const garment = await planGarment(db, { serial: blank(body.serial), batchNumber: blank(body.batchNumber), styleId: blank(body.styleId), colourwayId: blank(body.colourwayId), size: blank(body.size) }, scope, problems, warnings)
+  const asked = { serial: blank(body.serial), batchNumber: blank(body.batchNumber), styleId: blank(body.styleId), colourwayId: blank(body.colourwayId), size: blank(body.size) }
+  const seen = { problems: problems.length, warnings: warnings.length }
+  const planned = await planGarment(db, asked, scope, problems, warnings)
+  // PR-1d (the brand wall, a hard stop): a garment of another customer's private-label style is that customer's case — opened by a
+  // person who works for that customer. Its facts (style, our work order, shipment, other cases) are not shown to one who does not.
+  const walled = !(await reachesStyleBrand(db, actorOf(context), SALES_SERVICE_VIEW, planned.styleId))
+  if (walled) {
+    problems.splice(seen.problems)
+    warnings.splice(seen.warnings)
+    problems.push({ path: 'body/styleId', message: WALLED_STYLE_WORDS })
+  }
+  const garment: GarmentPlan = walled ? { ...asked, garmentSerial: null, garmentBatch: null, styleId: null, colourwayId: null, garment: null, batch: null } : planned
   if ((body.kind === 'WARRANTY' || body.kind === 'REPAIR') && !garment.serial && !garment.batchNumber) warnings.push({ path: 'body/serial', message: "The warranty check needs the garment's serial or batch: scan its label when you have it." })
   // The warranty days: typed, else from the facts (the serial's shipment, the batch's only delivery; a consumer's 2 years).
   const delivery = deliveredOnOf(garment.garment, garment.batch)

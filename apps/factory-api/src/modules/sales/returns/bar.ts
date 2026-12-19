@@ -8,6 +8,7 @@ import { OPEN_RETURN_STATUSES, RETURN_STATUSES, type ReturnDisposition, type Ret
 import { RETURNS_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
 import { serverClock } from '../../../core/time'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
+import { optionalStyleWall } from '../../product/styles/store' // PR-1d
 
 /**
  * N33 — the filter bar of Sales › Returns on the server. The page reads its rows, its tiles and its repairs apart (returns/grid.ts,
@@ -18,7 +19,9 @@ import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/wh
 const SCOPE = { company: 'companyId', site: 'siteId', party: 'partyId' } as const
 /** The returns, and the repairs, this reader may see (the walls of the reads and of the bar's choices). */
 export const returnWall = (actor: Actor): Prisma.ReturnAuthorisationWhereInput => scopeWhere(actor, SALES_RETURNS_VIEW, SCOPE) as Prisma.ReturnAuthorisationWhereInput
-export const repairWall = (actor: Actor): Prisma.RepairOrderWhereInput => scopeWhere(actor, SALES_REPAIRS_VIEW, SCOPE) as Prisma.RepairOrderWhereInput
+// PR-1d (the brand wall, as safety reports' reportWall): a repair of a garment of another customer's private-label style is that customer's too.
+export const repairWall = (actor: Actor): Prisma.RepairOrderWhereInput =>
+  ({ AND: [scopeWhere(actor, SALES_REPAIRS_VIEW, SCOPE), optionalStyleWall(actor, SALES_REPAIRS_VIEW)] }) as Prisma.RepairOrderWhereInput
 
 /** The goods are awaited: authorised, and a live row expects goods back (s4, review #10: rows that only tell us are never late). */
 export const GOODS_AWAITED: Prisma.ReturnAuthorisationWhereInput = { status: 'AUTHORISED', lines: { some: { removedAt: null, OR: [{ outcomeWanted: null }, { outcomeWanted: { not: 'NOTICE_ONLY' } }] } } }

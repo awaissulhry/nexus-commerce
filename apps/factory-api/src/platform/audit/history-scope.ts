@@ -97,6 +97,7 @@ export const HISTORY_THROUGH: Readonly<Record<string, (client: Reader, id: strin
   PlannedWorkOrder: async (client, id) => hop(await client.plannedWorkOrder.findUnique({ where: { id }, select: { workOrderId: true, styleId: true } }), (row) => ref('WorkOrder', row.workOrderId) ?? ref('Style', row.styleId)),
   ProductSafetyReport: async (client, id) => hop(await client.productSafetyReport.findUnique({ where: { id }, select: { styleId: true } }), (row) => ref('Style', row.styleId)),
   RecordFollower: async (client, id) => hop(await client.recordFollower.findUnique({ where: { id }, select: { recordType: true, recordId: true } }), (row) => recordRef(row.recordType, row.recordId)),
+  RepairOrder: async (client, id) => hop(await client.repairOrder.findUnique({ where: { id }, select: { styleId: true } }), (row) => ref('Style', row.styleId)), // PR-1d
   Reservation: async (client, id) => hop(await client.reservation.findUnique({ where: { id }, select: { workOrderId: true, salesOrderLineId: true } }), (row) => ref('WorkOrder', row.workOrderId) ?? ref('SalesOrderLine', row.salesOrderLineId)),
   SampleRound: async (client, id) => hop(await client.sampleRound.findUnique({ where: { id }, select: { styleId: true } }), (row) => ref('Style', row.styleId)),
   ScheduleSlot: async (client, id) => hop(await client.scheduleSlot.findUnique({ where: { id }, select: { workOrderId: true } }), (row) => ref('WorkOrder', row.workOrderId)),
@@ -143,6 +144,25 @@ export const HISTORY_THROUGH_EACH: Readonly<Record<string, (client: Reader, id: 
 /** Whether a record whose own scope names no customer is read through another record (HISTORY_THROUGH, HISTORY_THROUGH_EACH). */
 export const readsThrough = (recordType: string): boolean => Object.hasOwn(HISTORY_THROUGH, recordType) || Object.hasOwn(HISTORY_THROUGH_EACH, recordType)
 
+// ── PR-1d (next round 2026-12-18, cross-brand records; PR-1c's open points) ─────────────────────────────────────────────────
+/**
+ * Records that name their OWN customer and are also about another customer's record: a service case, a safety report or a repair of
+ * customer C about a garment of brand A's private-label style (HISTORY_THROUGH: its style), a CAPA written for C answering brand A's
+ * NCR or complaint (HISTORY_THROUGH_EACH: its sources). Read through EVERY customer they name — PR-1's rule, not a second one: what they
+ * are about names none, or their own customer → their own customer, as before; another customer (or several, or one not placed) →
+ * every customer only. Their pages wall the same records (sales/service, safety-reports, repairs access.ts: the style's brand too;
+ * quality/capa capasOfHiddenSources: every record it answers).
+ */
+export const READ_WITH_OWN_CUSTOMER: ReadonlySet<string> = new Set(['Capa', 'ProductSafetyReport', 'RepairOrder', 'ServiceCase'])
+
+/** Whether what a record is about (`about`, throughScopeOf: null when it is about no record) names no customer or only `own`. */
+function namesOnly(own: string | null, about: FileRecordScope | null): boolean {
+  if (about === null) return true
+  const named = about.kind === 'unknown' ? EVERY_PARTY_MARKER : fileRecordParty(about)
+  return named === null || named === own
+}
+// ── end PR-1d ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
 /** The scope a record whose own names no customer is read through; null: no map knows its type, or it is about no customer's record. */
 async function throughScopeOf(client: Reader, tenantId: string, recordType: string, recordId: string, hops: number): Promise<FileRecordScope | null> {
   if (Object.hasOwn(HISTORY_THROUGH, recordType)) {
@@ -185,6 +205,8 @@ export async function historyRecordScope(client: Reader, tenantId: string, recor
   // PR-1c: through the one record (HISTORY_THROUGH) or each record (HISTORY_THROUGH_EACH) it is about.
   const through = namesNoParty ? await throughScopeOf(client, tenantId, type, record.recordId, hops) : null
   if (through) return through
+  // PR-1d: a record of its own customer about another customer's record (READ_WITH_OWN_CUSTOMER): every customer only.
+  if (!namesNoParty && READ_WITH_OWN_CUSTOMER.has(type) && !namesOnly(fileRecordParty(found), await throughScopeOf(client, tenantId, type, record.recordId, hops))) return UNKNOWN
   if (found.kind === 'none' && found.untyped && !NO_CUSTOMER_RECORDS.has(type)) return UNKNOWN
   return found
 }
@@ -203,7 +225,8 @@ export async function officeTenantOf(client: Reader): Promise<string | null> {
  * The customer the thread, the files and the timeline of a SHAREABLE record are read through in the office (platform/threads/records.ts
  * `throughPartyId`, read by mayOnThread), by the rule above — the record's history, never a second rule:
  *   every customer's type (EVERY_CUSTOMER_RECORDS: a price list, the PPE register)  the marker (every customer only), whatever it names
- *   its own scope names a customer                                                 undefined: that customer decides, as before
+ *   its own scope names a customer                                                 undefined: that customer decides, as before —
+ *     PR-1d: but a service case, safety report, repair or CAPA (READ_WITH_OWN_CUSTOMER) about another customer's record: the marker
  *   a certificate no brand holds (EVERY_CUSTOMER_WITHOUT_PARTY)                    the marker
  *   read through (a change order, our own sample round, an approval task, a        the customer of the record(s) it is about; gone,
  *   service case or safety report of no customer, a portal person …)              several or one not placed: the marker; none: undefined
@@ -214,12 +237,15 @@ export async function officeTenantOf(client: Reader): Promise<string | null> {
 export async function threadWallOf(client: Reader, record: AuditedRecord, own: { readonly partyId: string | null }, tenant: () => Promise<string | null> = () => officeTenantOf(client)): Promise<string | undefined> {
   const type = record.recordType
   if (EVERY_CUSTOMER_RECORDS.has(type)) return EVERY_PARTY_MARKER
-  if (own.partyId !== null) return undefined
-  if (EVERY_CUSTOMER_WITHOUT_PARTY.has(type)) return EVERY_PARTY_MARKER
+  const named = own.partyId !== null // PR-1d
+  if (named && !READ_WITH_OWN_CUSTOMER.has(type)) return undefined
+  if (!named && EVERY_CUSTOMER_WITHOUT_PARTY.has(type)) return EVERY_PARTY_MARKER
   if (!readsThrough(type) || !isUuid(record.recordId)) return undefined
   const tenantId = await tenant()
   if (tenantId === null) return undefined
   const through = await throughScopeOf(client, tenantId, type, record.recordId, 0)
+  // PR-1d: a record of its own customer (READ_WITH_OWN_CUSTOMER): that customer decides, unless it is about another customer's record.
+  if (named) return namesOnly(own.partyId, through) ? undefined : EVERY_PARTY_MARKER
   if (through === null) return undefined
   return through.kind === 'unknown' ? EVERY_PARTY_MARKER : (fileRecordParty(through) ?? undefined)
 }

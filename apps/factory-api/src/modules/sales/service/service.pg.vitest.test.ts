@@ -305,7 +305,7 @@ describe("a business customer's case: a batch, a return for a remake or a credit
 })
 
 describe('the list, its tiles, its scope; search and the export source', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
-  it('lists by saved row and filter; the tiles count; a desk limited to P2 sees only its cases and those without a customer', async () => {
+  it('lists by saved row and filter; the tiles count; a desk limited to P2 sees only its cases and those without a customer (none here: PR-1d)', async () => {
     const open = await ok(browsers.desk, '/sales/service/cases')
     expect(open.cases.map((row: Json) => row.number)).toEqual(expect.arrayContaining([businessCase.number, 'SVC-SEED-0001', 'SVC-SEED-0002']))
     expect(open.cases.map((row: Json) => row.number)).not.toContain(consumerCase.number)
@@ -323,7 +323,8 @@ describe('the list, its tiles, its scope; search and the export source', { timeo
     expect(counts.tiles).toEqual({ new: 1, waitingCustomer: 0, waitingPart: 0 })
     expect(counts.rows).toMatchObject({ closed: 2, all: 5 })
     const limited = await ok(browsers.limited, '/sales/service/cases?view=all')
-    expect(limited.cases.map((row: Json) => row.number)).toEqual(['SVC-SEED-0002'])
+    // PR-1d (the brand wall): SVC-SEED-0002 names no customer but is about P1's private-label style (SEED-JKT-02): P1's too.
+    expect(limited.cases.map((row: Json) => row.number)).toEqual([])
     expect((await browsers.limited.get(`/sales/service/cases/${businessCase.id}`)).status).toBe(404)
     expect((await ok(browsers.desk, `/sales/service/cases/people?companyId=${companyA}`)).owners.map((owner: Json) => owner.name)).toEqual(expect.arrayContaining(['desk service 345', 'quality service 345']))
     // N33: the filter bar. The cover (worked out from each case's days) is the Cover column's; list, tiles and older `cover` agree.
@@ -364,7 +365,8 @@ describe('the list, its tiles, its scope; search and the export source', { timeo
 
   it('search finds a case by number and serial, never by the customer’s words; the export source reads the list as the person', async () => {
     const [document] = await h.database.withScope(scopeForContext(systemContext(T, newId())), (client) => client.$transaction((tx) => indexer.read(tx, { ids: [consumerCase.id] }, 10)))
-    expect(document).toMatchObject({ recordId: consumerCase.id, number: consumerCase.number, partyId: P4, subtitle: 'SEED-SN-0001', status: 'CLOSED' })
+    // PR-1d: P4's case about a garment of P1's private-label style is found by every-customer readers only.
+    expect(document).toMatchObject({ recordId: consumerCase.id, number: consumerCase.number, partyId: null, everyParty: true, subtitle: 'SEED-SN-0001', status: 'CLOSED' })
     expect(JSON.stringify(document)).not.toContain('collar')
     const page = await exportSource.read(callerFor(h.database, { audience: 'office', tenantId: T, actorId: newId(), companyId: companyA, requestId: newId(), grants: [{ permissions: ['sales.service.view'], companies: 'all', sites: 'all', parties: 'all' }] } as never), exportSource.query(new URLSearchParams('view=all')), null, 50)
     const row = (page.rows as Json[]).find((entry) => entry.id === consumerCase.id)!
@@ -446,3 +448,63 @@ describe('a case that would move to another customer', { timeout: SLOW_TEST_TIME
     expect((await post(browsers.desk, `/threads/ServiceCase/${row.id}/notes`, { body: 'Goes on in a new case.' })).status).toBe(201)
   })
 })
+
+// ── PR-1d (next round 2026-12-18, cross-brand records): a case about a garment of P1's private-label style is P1's too ──────────
+// Written for the end check (not run in the PR): its own customer AND its style's brand; both, when they differ: every customer only.
+describe("PR-1d: a case about a garment of P1's private-label style", { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const only = {} as Record<'P1' | 'P4', Browser>
+  beforeAll(async () => {
+    for (const [name, partyId] of [['P1', P1], ['P4', P4]] as const) {
+      const email = `only-${name.toLowerCase()}.service.pr1d@example.com`
+      const person = await addUser(h, tenant, { email })
+      await h.database.withScope({ audience: 'office', tenantId: T, actorId: person.id }, async (client) => {
+        const role = await client.role.findUniqueOrThrow({ where: { tenantId_key: { tenantId: T, key: 'service-limited-345' } }, select: { id: true } })
+        await client.roleAssignment.create({ data: { id: newId(), userId: person.id, roleId: role.id, allCompanies: true, partyIds: [partyId], validFrom: new Date(h.clock.now().getTime() - 60_000) }, select: { id: true } })
+      })
+      only[name] = new Browser(h.app)
+      expect((await only[name].signIn(NS, email, 'quiet-harbour-lantern-58')).status).toBe(200)
+    }
+  }, 120_000)
+
+  it('a case of no customer about P1’s style (SVC-SEED-0002): P1 and the desk read it; a desk limited to P2 neither lists, counts nor opens it', async () => {
+    const [seeded] = (await ok(browsers.desk, '/sales/service/cases?view=all&q=SVC-SEED-0002')).cases as Json[]
+    expect(seeded!.party).toBeNull()
+    expect((await browsers.limited.get(`/sales/service/cases/${seeded!.id}`)).status).toBe(404)
+    expect((await browsers.limited.get(`/threads/ServiceCase/${seeded!.id}`)).status).toBe(404)
+    expect((await ok(browsers.limited, '/sales/service/cases/counts')).rows.all).toBe(0)
+    expect((await only.P1.get(`/sales/service/cases/${seeded!.id}`)).status).toBe(200)
+    expect((await ok(only.P1, '/sales/service/cases?view=all')).cases.map((row: Json) => row.id)).toContain(seeded!.id)
+  })
+
+  it("P4's case about a garment made for P1's order (SEED-SN-0001): neither P4's nor P1's desk reads its page, thread or files; the desk of every customer does", async () => {
+    for (const [name, browser] of [['P1', only.P1], ['P4', only.P4], ['P2', browsers.limited]] as const) {
+      expect((await browser.get(`/sales/service/cases/${consumerCase.id}`)).status, name).toBe(404)
+      for (const url of [`/threads/ServiceCase/${consumerCase.id}`, `/threads/ServiceCase/${consumerCase.id}/timeline?kinds=message`]) {
+        const refused = await browser.get(url)
+        expect(refused.status, `${name} ${url}`).toBe(404)
+        expect(JSON.stringify(refused.body)).not.toContain('collar zip')
+      }
+      const files = await browser.get(`/files?recordType=ServiceCase&recordId=${consumerCase.id}`) // the desk role holds no files.read: 403
+      expect(files.status === 200 ? (files.body as Json).files : [], name).toEqual([])
+      expect((await ok(browser, '/sales/service/cases?view=all')).cases.map((row: Json) => row.id), name).not.toContain(consumerCase.id)
+    }
+    expect((await browsers.desk.get(`/sales/service/cases/${consumerCase.id}`)).status).toBe(200)
+    expect((await browsers.desk.get(`/threads/ServiceCase/${consumerCase.id}/timeline?kinds=message`)).status).toBe(200)
+  })
+
+  it('a desk limited to P2 opens no case of a garment of P1’s label: the preview shows nothing of it, the open is refused; the desk opens it', async () => {
+    const body = { companyId: companyA, kind: 'WARRANTY', channel: 'PHONE', serial: 'SEED-SN-0002', problem: 'MADE-UP-PR1D: the zip came off.' }
+    const preview = await done(await post(browsers.limited, '/sales/service/cases/preview', body))
+    expect(preview.ok).toBe(false)
+    expect(preview.problems.map((issue: Json) => issue.path)).toContain('body/styleId')
+    expect(preview.draft).toMatchObject({ styleId: null, colourwayId: null, garmentSerial: null, garmentBatch: null })
+    expect(preview.others).toEqual([])
+    expect(JSON.stringify(preview)).not.toContain('SEED-BT-0003')
+    expect(JSON.stringify(preview)).not.toContain('SEED-WO-0003')
+    expect(JSON.stringify(preview)).not.toContain('SVC-SEED-0001')
+    expect((await done(await post(browsers.limited, '/sales/service/cases', body), 400)).error.issues.map((issue: Json) => issue.path)).toContain('body/styleId')
+    const desk = await done(await post(browsers.desk, '/sales/service/cases/preview', body))
+    expect(desk.draft).toMatchObject({ garmentSerial: 'SEED-SN-0002', garmentBatch: 'SEED-BT-0003' })
+  })
+})
+// ── end PR-1d ──
