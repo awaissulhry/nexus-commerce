@@ -19,6 +19,8 @@ import { Browser, startHarness, type Harness, type TestTenant } from '../../../p
  *     opens (no colourway, no Order)
  *   - WALL: another brand never sees it (not in its list; its page, sizes and change asks: the same 404 as an unknown style); our range's
  *     drafts are never offered; a viewer may not ask for one (403)
+ *   - D1 = A (next round PR-12, C1): a PLAIN customer (no BRAND role: a shop, a club, a person) makes its own design too — its brand
+ *     that customer; P1 never sees it (the same 404)
  * Every name and number is made up. Run with `node scripts/factory/run-pg-tests.mjs product/portal-designs`.
  */
 
@@ -34,6 +36,8 @@ const jkt01 = idOf('product:style:JKT-01')
 const people = { buyer: 'bea.buyer@customer-p1.example', viewer: 'vito.viewer@customer-p1.example', other: 'oscar.buyer@brand-alpha.example' }
 
 let h: Harness
+/** portalWorld's "Brand Alpha": a plain customer (roles CUSTOMER only, no BRAND), oscar's party. */
+let otherBrand: string
 let buyer: Browser
 let viewer: Browser
 let other: Browser
@@ -94,7 +98,7 @@ beforeAll(async () => {
     )
   }
   const seedTenant: TestTenant = { id: tenant, slug: NS, companies: [{ id: companyA, code: 'SCA' }] }
-  const otherBrand = (await portalWorld(h, seedTenant)).partyId
+  otherBrand = (await portalWorld(h, seedTenant)).partyId
   await h.database.withScope({ audience: 'office', tenantId: tenant, actorId }, async (client) => {
     const settings = await client.portalSettings.findFirst({ where: { partyId: P1 }, select: { id: true } })
     if (settings) await client.portalSettings.update({ where: { id: settings.id }, data: { portalOn: true }, select: { id: true } })
@@ -163,5 +167,29 @@ describe('"A new design… → Ask the factory" makes the customer\'s own draft 
     const before = (await admin('SELECT id FROM "Style"')).length
     expect((await send(viewer, 'POST', '/portal/catalogue/designs', { name: 'Viewer design', kind: 'tee' })).status).toBe(403)
     expect((await admin('SELECT id FROM "Style"')).length).toBe(before)
+  })
+})
+
+// D1 = A (next round PR-12, C1; the Owner's answer of 2026-12-18): every customer may use "New design", a brand or a plain customer.
+describe('D1 = A: a plain customer (no BRAND role) makes its own design too', () => {
+  let mine: Json
+  it("oscar's customer holds no BRAND role; its New design is a DRAFT style of its own party, revision 1 DRAFT", async () => {
+    const [party] = await admin<Json>('SELECT roles::text[] AS roles FROM "Party" WHERE id = $1', [otherBrand])
+    expect(party!.roles).toEqual(['CUSTOMER'])
+    const answer = await send(other, 'POST', '/portal/catalogue/designs', { name: 'Club jersey 2027 (made up)', kind: 'tee' })
+    expect(answer.status, JSON.stringify(answer.body)).toBe(201)
+    mine = answer.body as Json
+    const [style] = await admin<Json>('SELECT status::text, "brandPartyId"::text AS brand, "companyId"::text AS company, "createdById" FROM "Style" WHERE id = $1', [mine.styleId])
+    expect(style).toEqual({ status: 'DRAFT', brand: otherBrand, company: companyA, createdById: null })
+    expect(await admin<Json>('SELECT revision, status::text FROM "StyleRevision" WHERE "styleId" = $1', [mine.styleId])).toEqual([{ revision: 1, status: 'DRAFT' }])
+    const list = await ok(other, 'GET', '/portal/catalogue')
+    expect(list.styles.find((entry: Json) => entry.id === mine.styleId)).toMatchObject({ ownLabel: true, worksOnIt: true })
+  })
+
+  it("WALL: another customer (P1's buyer) never sees it — not in its list; its page, sizes and change asks answer 404", async () => {
+    expect((await ok(buyer, 'GET', '/portal/catalogue')).styles.map((entry: Json) => entry.id)).not.toContain(mine.styleId)
+    for (const url of [`/portal/catalogue/${mine.styleId}`, `/portal/catalogue/${mine.styleId}/sizes`, `/portal/catalogue/${mine.styleId}/change-asks`]) {
+      expect((await send(buyer, 'GET', url)).status, url).toBe(404)
+    }
   })
 })

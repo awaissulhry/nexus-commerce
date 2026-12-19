@@ -31,7 +31,7 @@ import { localKeyProvider } from '../../../platform/secrets/local'
 import { SECRET_PURPOSES, storeSecret } from '../../../platform/secrets/store'
 import { fileTravelDocuments, TRAVEL_DOCUMENT_PERMISSIONS } from '../documents/testing/compliance'
 import { createCarrierRuntime, useCarrier } from '../labels/carrier'
-import { pdfText } from '../../../platform/documents/testing/pdf-text'
+import { pdfFlatText, pdfText } from '../../../platform/documents/testing/pdf-text'
 import { pdfPages } from './pdf-merge'
 
 /**
@@ -51,7 +51,8 @@ import { pdfPages } from './pdf-merge'
  *              the newest back
  *   proforma   the shipment's (customs) with its own PF number, the same contents given back, another language a version with
  *              the same number; refused without the price grain; a priced pack only for someone who sees prices; a deposit
- *              request's (prepayment) gets the next number, a paid one is refused in words
+ *              request's (prepayment) gets the next number, a paid one is refused in words; Q2 = A (next round PR-12, D6): its
+ *              paper names the order by the customer's own number (its PO, else "#12"), never the office's SO-…
  *   voided     a voided label is never printed again; the pack says which parcel has no label
  */
 
@@ -352,6 +353,18 @@ describe('the proforma invoice (LOG-058)', () => {
     const [row] = await admin(`SELECT g."siteId", g.layout, a.after->>'purpose' AS purpose FROM "GeneratedDocument" g JOIN "AuditLog" a ON a."recordId" = g."recordId" AND a.action = 'shipping.proformaMade' WHERE g.id = $1`, [made.documentId])
     expect(row).toEqual({ siteId: null, layout: 'PROFORMA/1', purpose: 'PREPAYMENT' })
     expect((await outbox('shipping.proforma_made', open))[0]!.n).toBe(1)
+    // Q2 = A (next round PR-12, D6; the Owner: "the customer's own number on EVERY paper the customer reads"): the PDF (the
+    // customer's: PARTNER) names the order by its PO, else its own "#12" — in its references and its line — never the office's SO-….
+    const [order] = await admin<{ number: string; customerRef: string | null; customerSeq: number | null }>(`SELECT number, "customerRef", "customerSeq" FROM "SalesOrder" WHERE id = $1`, [paid.orderId])
+    const ownOrder = order!.customerRef?.trim() ? order!.customerRef.trim() : `#${order!.customerSeq}`
+    // The PDF as stored (the test's local file store), with its visibility: the customer's paper.
+    const [file] = await admin<{ storageKey: string; visibility: string[] }>(`SELECT "storageKey", visibility::text[] AS visibility FROM "StoredFile" WHERE id = $1`, [made.fileId])
+    expect(file!.visibility).toEqual(expect.arrayContaining(['PARTNER']))
+    const text = pdfFlatText(readFileSync(join(localRoot, file!.storageKey)))
+    expect(text).toContain(ownOrder)
+    expect(text).not.toContain(order!.number)
+    // The office's proforma list keeps the office's name of the record (office-only).
+    expect((await ok('owner', 'GET', `/shipping/proformas?recordType=DepositRequest&recordId=${open}`)).label).toBe(order!.number)
   })
 })
 

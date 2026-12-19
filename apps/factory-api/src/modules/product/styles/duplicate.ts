@@ -226,7 +226,10 @@ export async function duplicateStyle(caller: CommandCaller, styleId: string, bod
     const style = outcome.style
     // gh-s4 (ST-1, B-PR-10 on the writes): the copy's brand is one the person reaches (asked first: a brand out of reach stays unknown).
     const reach = brandReachProblems(context, companyId, style.brandPartyId, source.brandPartyId !== null)
-    const problems: Issue[] = [...(reach.length > 0 ? reach : await brandProblems(tx, style.brandPartyId, companyId)), ...(await templateProblems(tx, style.measurementTemplateId, style, companyId))]
+    // D1 = A (next round PR-12, C1): a copy that stays with its source's own customer (a plain customer's design: a shop, a club,
+    // a person) is that customer's as its source is — any customer role then, as at its making; another brand still needs BRAND.
+    const sameCustomer = style.brandPartyId !== null && style.brandPartyId === source.brandPartyId
+    const problems: Issue[] = [...(reach.length > 0 ? reach : await brandProblems(tx, style.brandPartyId, companyId, { ownCustomer: sameCustomer })), ...(await templateProblems(tx, style.measurementTemplateId, style, companyId))]
     if (problems.length > 0) throw invalid(problems)
 
     // B-W2b-221 (PRD-008): the copy keeps its source's product type while that type is active (an archived one is not newly given).

@@ -3,7 +3,7 @@ import { composeDocument } from '../../documents/compose'
 import type { CompanyLegal } from '../../documents/model'
 import { sampleDocument } from '../../documents/sample'
 import { nonTaxable, taxable } from '../../tax/vat-treatment'
-import { customsDescription, prepaymentLineText, proformaDocument, proformaFingerprint, proformaSourceProblems, purposeOf, treatmentOfStored, type ProformaSource } from './rules'
+import { customsDescription, prepaymentLineText, prepaymentNames, proformaDocument, proformaFingerprint, proformaSourceProblems, purposeOf, treatmentOfStored, type ProformaSource } from './rules'
 
 // Made-up company and customer.
 const COMPANY: CompanyLegal = {
@@ -106,6 +106,35 @@ describe('the proforma of a deposit request (prepayment) and of samples', () => 
     expect(proformaSourceProblems({ ...SHIPMENT, purpose: 'PREPAYMENT' })).toEqual(['A payment request has one line: the amount it asks.'])
     expect(proformaSourceProblems({ ...SHIPMENT, lines: [SHIPMENT.lines[0]!, { ...SHIPMENT.lines[1]!, treatment: null }] })).toEqual(['The lines either all carry VAT or none does.'])
     expect(prepaymentLineText('CAPARRA', { order: null, quote: 'Q-0001/2' }, 'en')).toBe('Confirmatory deposit (art. 1385 Italian Civil Code) on quotation Q-0001/2')
+  })
+
+  // Q2 = A (next round PR-12, D6): a deposit request's proforma names its order and quote by the customer's own numbers.
+  it("Q2 = A: the deposit proforma's references and line name the customer's own order and quote, never SO-… or QT-…", () => {
+    const names = prepaymentNames({ order: { customerRef: null, customerSeq: 12, orderDate: '2026-11-10' }, quote: { customerSeq: 3, revision: 2 } })
+    expect(names.references).toEqual([{ kind: 'CUSTOMER_ORDER', number: '#12', date: '2026-11-10' }, { kind: 'QUOTE', number: '#3 v2' }])
+    expect(prepaymentLineText('ACCONTO', names.on, 'it')).toBe("Acconto sull'ordine #12")
+    // The order's PO when it has one; a request on a quote only names the quote.
+    const po = prepaymentNames({ order: { customerRef: 'PO-77', customerSeq: 12, orderDate: '2026-11-10' }, quote: null })
+    expect(po.references).toEqual([{ kind: 'CUSTOMER_ORDER', number: 'PO-77', date: '2026-11-10' }])
+    const onQuote = prepaymentNames({ order: null, quote: { customerSeq: 3, revision: 1 } })
+    expect(onQuote.references).toEqual([{ kind: 'QUOTE', number: '#3 v1' }])
+    expect(prepaymentLineText('CAPARRA', onQuote.on, 'en')).toBe('Confirmatory deposit (art. 1385 Italian Civil Code) on quotation #3 v1')
+    // Printed: the identity, the references and the line, in both languages, hold no office series.
+    for (const language of ['it', 'en'] as const) {
+      const document = proformaDocument({
+        ...SHIPMENT,
+        purpose: 'PREPAYMENT',
+        language,
+        basis: 'GROSS',
+        references: names.references,
+        lines: [{ code: null, description: prepaymentLineText('ACCONTO', names.on, language), quantity: 1, uom: 'PCS', unitPrice: '1000', treatment: taxable(22) }],
+        facts: { dueDate: '2026-11-30' },
+      })
+      const printed = JSON.stringify(composeDocument({ ...document, company: COMPANY }))
+      expect(printed).toContain('#12')
+      expect(printed).toContain('#3 v2')
+      expect(printed).not.toMatch(/SO-|QT-/)
+    }
   })
 
   it('reads a stored VAT as its treatment, and refuses one it cannot print', () => {

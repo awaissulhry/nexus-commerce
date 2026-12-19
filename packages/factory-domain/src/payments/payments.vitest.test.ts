@@ -41,25 +41,37 @@ describe('a payment received (FIN-121, FIN-122)', () => {
 })
 
 describe('the deposit page mail (DEPOSIT_INFO link)', () => {
-  const input = { locale: 'it' as const, quoteDocument: 'QT-2026-00001 v1', orderNumber: 'SO-2026-0001', expiresAt: new Date('2026-11-28T09:00:00.000Z'), message: null }
+  // Q2 = A (next round PR-12, D6): the customer's own facts only — its quote's own number and version, its order's PO or own number.
+  const input = { locale: 'it' as const, quote: { customerSeq: 3, revision: 1 }, order: { customerRef: null, customerSeq: 12 }, expiresAt: new Date('2026-11-28T09:00:00.000Z'), message: null }
 
   it('says what the page holds; the text the thread keeps never holds the link', () => {
     const kept = depositLinkMail(input, null)
-    expect(kept.subject).toBe("Acconto per l'offerta QT-2026-00001 v1: importo e coordinate per il bonifico")
-    expect(kept.body).toContain("l'offerta QT-2026-00001 v1 (ordine SO-2026-0001)")
+    expect(kept.subject).toBe("Acconto per l'offerta #3 v1: importo e coordinate per il bonifico")
+    expect(kept.body).toContain("l'offerta #3 v1 (ordine #12)")
     expect(kept.body).toContain('[Link personale inviato solo per e-mail: non è conservato qui.]')
     expect(kept.body).not.toContain('#token=')
-    const sent = depositLinkMail({ ...input, locale: 'en', orderNumber: null, message: 'Thank you for your order.' }, 'https://factory.example.com/l#token=abc')
-    expect(sent.subject).toBe('Deposit for quote QT-2026-00001 v1: amount and bank details')
+    const sent = depositLinkMail({ ...input, locale: 'en', order: null, message: 'Thank you for your order.' }, 'https://factory.example.com/l#token=abc')
+    expect(sent.subject).toBe('Deposit for quote #3 v1: amount and bank details')
     expect(sent.body).toContain('https://factory.example.com/l#token=abc')
     expect(sent.body.endsWith('Thank you for your order.')).toBe(true)
   })
 
-  it('B-W2b-16: a request made on an order without a quote names the order', () => {
-    const typed = depositLinkMail({ ...input, quoteDocument: null }, null)
-    expect(typed.subject).toBe("Pagamento anticipato per l'ordine SO-2026-0001: importo e coordinate per il bonifico")
-    expect(typed.body).toContain("richiesto per l'ordine SO-2026-0001: importo")
+  it('B-W2b-16: a request made on an order without a quote names the order — by its PO when it has one, else its own number', () => {
+    const typed = depositLinkMail({ ...input, quote: null }, null)
+    expect(typed.subject).toBe("Pagamento anticipato per l'ordine #12: importo e coordinate per il bonifico")
+    expect(typed.body).toContain("richiesto per l'ordine #12: importo")
     expect(typed.body).not.toContain('offerta')
-    expect(depositLinkMail({ ...input, locale: 'en', quoteDocument: null }, 'https://factory.example.com/l#token=abc').subject).toBe('Advance payment for order SO-2026-0001: amount and bank details')
+    const withPo = { ...input, locale: 'en' as const, quote: null, order: { customerRef: 'PO-77', customerSeq: 12 } }
+    expect(depositLinkMail(withPo, 'https://factory.example.com/l#token=abc').subject).toBe('Advance payment for order PO-77: amount and bank details')
+  })
+
+  it('Q2 = A: never the office series — a record without a number of its own yet reads "—", never QT-… or SO-…', () => {
+    const none = depositLinkMail({ ...input, quote: { customerSeq: null, revision: 2 }, order: { customerRef: '  ', customerSeq: null } }, null)
+    expect(none.subject).toBe("Acconto per l'offerta — v2: importo e coordinate per il bonifico")
+    expect(none.body).toContain("l'offerta — v2 (ordine —)")
+    for (const locale of ['it', 'en'] as const) {
+      const mail = depositLinkMail({ ...input, locale }, null)
+      expect(`${mail.subject} ${mail.body}`).not.toMatch(/QT-|SO-|Q-\d/)
+    }
   })
 })

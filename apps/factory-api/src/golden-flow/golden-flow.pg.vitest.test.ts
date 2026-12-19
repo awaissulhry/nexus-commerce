@@ -385,12 +385,19 @@ describe('the golden flow: a brand size run from the customer to the paid invoic
     expect(await admin(w, `SELECT count(*)::int AS n FROM "Message" WHERE "bodyText" LIKE '%#token=%'`)).toEqual([{ n: 0 }])
     const customer = linkBrowser(w, linkTokenSentTo(w, CUSTOMER_ORDERS))
     const page = await customer.send('GET', '/payments/link/deposit')
+    // Q2 = A (next round PR-12, D6): the page names the order by its PO, else the customer's own "#12", and the quote by its own
+    // "#3 v1"; the bank's reference alone KEEPS the office's quote number (unique for the factory's bank).
+    const [ownOrder] = await admin<Json>(w, `SELECT "customerRef", "customerSeq" FROM "SalesOrder" WHERE id = $1`, [G.order.id])
+    const [ownQuote] = await admin<Json>(w, `SELECT "customerSeq", number FROM "Quote" WHERE id = $1`, [G.quote.id])
     expect(page).toMatchObject({
       deposit: { kind: 'ACCONTO', status: 'OPEN', amount: G.deposit.amount, paid: false },
-      order: { number: G.order.number },
+      order: { number: ownOrder!.customerRef?.trim() ? ownOrder!.customerRef.trim() : `#${ownOrder!.customerSeq}` },
+      quote: { document: expect.stringMatching(new RegExp(`^#${ownQuote!.customerSeq} v\\d+$`)) },
       instructions: { method: 'BANK_TRANSFER', amount: G.deposit.amount, bank: { iban: expect.stringMatching(/^IT/) } },
     })
-    expect(page.instructions.reference).toContain(page.quote.document)
+    expect(page.instructions.reference).toContain(ownQuote!.number)
+    expect(`${page.order.number} ${page.quote.document}`).not.toContain(G.order.number)
+    expect(`${page.order.number} ${page.quote.document}`).not.toContain(ownQuote!.number)
     await customer.send('POST', '/link/open', {})
     // The link opens this request only: another purpose's page is not there for it.
     await customer.send('GET', '/link/quote', undefined, 404)

@@ -8,7 +8,7 @@ import { composeDocument } from '@nexus/factory-domain/documents/compose'
 import { legalProblems } from '@nexus/factory-domain/documents/legal'
 import { usableForOrders } from '@nexus/factory-domain/parties/address-approval'
 import { viesStanding } from '@nexus/factory-domain/parties/vies'
-import { quoteDocument, quoteDocumentNumber, quoteMail, type CustomerQuote } from '@nexus/factory-domain/sales/quotes/document'
+import { customerPaperNumber, quoteDocument, quoteDocumentNumber, quoteMail, type CustomerQuote } from '@nexus/factory-domain/sales/quotes/document'
 // B-CP-015 (the money wall, Owner pick O1): the quote's PDF is born priced and sent only by someone who sees prices.
 import { pricedDocument } from '@nexus/factory-domain/documents/model'
 import { pricedDocumentHeld, seesPrices } from '@nexus/factory-domain/files/priced'
@@ -245,7 +245,8 @@ export async function sendCheck(caller: CommandCaller, quoteId: string) {
   const facts = await caller.withClient((client) => readSendFacts(client, quote, now, companyLegal, undefined, sendAnywayOf(officeContextOf(caller), quote.companyId)))
   const version = await caller.withClient((client) => readCurrentVersion(client, quote))
   const validUntil = dayOf(version.validUntil)
-  const number = quoteDocumentNumber(quote.number, version.revision)
+  // Q2 = A (next round PR-12, D6): the paper and its mail name the customer's own number ("#3 v2"), never the office's QT-….
+  const number = customerPaperNumber('QUOTE', quote.customerSeq, version.revision)
   const terms = validUntil ? acceptLinkTerms(facts.today, validUntil, now) : null
   const mail = validUntil && terms ? quoteMail({ language: languageOf(version.language), number, validUntil, linkUntil: businessDate(terms.expiresAt), recipientName: facts.contact?.name ?? null, message: null, resend: false, vatLater: version.taxMode === null }) : null
   return {
@@ -332,7 +333,7 @@ export async function sendQuote(request: FastifyRequest, quoteId: string, body: 
       const terms = acceptLinkTerms(facts.today, customer.validUntil, now)
       const mail = quoteMail({
         language: customer.language,
-        number: quoteDocumentNumber(customer.number, customer.revision),
+        number: customerPaperNumber('QUOTE', customer.customerSeq, customer.revision), // Q2 = A: as the PDF prints it
         validUntil: customer.validUntil,
         linkUntil: businessDate(terms.expiresAt),
         recipientName: facts.contact.name,
@@ -360,6 +361,7 @@ export async function sendQuote(request: FastifyRequest, quoteId: string, body: 
       if (!sameJson(again.billTo, plan.facts.billTo) || !sameJson(again.shipTo, plan.facts.shipTo) || again.contact?.email !== plan.to) {
         throw new DomainError('conflict', "The customer's details changed while the quote was being sent: send it again.", [{ path: 'party', message: 'Changed since the document was made.' }])
       }
+      // The office's record of the file keeps the office's number (Q2 = A: only what the customer reads changes).
       const file = await recordGeneratedFile(tools, plan.file, { details: { documentType: 'QUOTE', number: quoteDocumentNumber(current.number, version.revision), layout: plan.layout, language: plan.customer.language } })
       const superseded = (await tx.quoteVersion.findMany({ where: { quoteId: current.id, status: 'SENT', id: { not: version.id } }, select: { id: true } })).map((row) => row.id)
       if (superseded.length > 0) await tx.quoteVersion.updateMany({ where: { id: { in: superseded }, status: 'SENT' }, data: { status: 'SUPERSEDED', closedAt: tools.now, version: { increment: 1 } } })
@@ -499,7 +501,8 @@ export async function sendNewLink(request: FastifyRequest, quoteId: string, body
       const pdf = await processEmail().files().read(caller, file.storeAccountId, file.storageKey, file.sizeBytes)
       if (!pdf) throw new InvalidStateError("The sent version's PDF is missing from the file store.")
       const terms = acceptLinkTerms(today, validUntil, now)
-      const mail = quoteMail({ language: languageOf(version.language), number: quoteDocumentNumber(quote.number, version.revision), validUntil, linkUntil: businessDate(terms.expiresAt), recipientName: contact.name, message: body.message ?? null, resend: true, vatLater: version.taxMode === null })
+      // Q2 = A: the customer's own number. A version sent before the change keeps its frozen PDF (the office's number in it).
+      const mail = quoteMail({ language: languageOf(version.language), number: customerPaperNumber('QUOTE', quote.customerSeq, version.revision), validUntil, linkUntil: businessDate(terms.expiresAt), recipientName: contact.name, message: body.message ?? null, resend: true, vatLater: version.taxMode === null })
       plan = { link: mintAcceptLink(context.tenantId, quote.partyId), terms, mail, pdf, to: contact.email, fileId: file.id, fileName: file.originalName }
     }
   } else if (quote.version === body.version) {

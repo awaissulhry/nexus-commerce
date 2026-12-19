@@ -247,7 +247,7 @@ const COMPANY: CompanyLegal = {
 }
 
 const QUOTE: CustomerQuote = {
-  number: 'Q-2026-0001',
+  customerSeq: 3,
   revision: 2,
   date: '2026-10-29',
   language: 'it',
@@ -293,10 +293,12 @@ const QUOTE: CustomerQuote = {
 describe('the quote document (SAL-192, GAP-008): one model for the PDF and the link page', () => {
   it('composes in the fixed QUOTE layout: number with its version, the size grid, totals that add up, the terms as notes', () => {
     const composed = composeDocument({ ...quoteDocument(QUOTE), company: COMPANY })
+    // Q2 = A (next round PR-12, D6): the customer's own number and the version ("#3 v2"), in the title and the file name too.
     expect(composed.identity).toEqual([
-      { label: 'Numero', value: 'Q-2026-0001 v2' },
+      { label: 'Numero', value: '#3 v2' },
       { label: 'Data', value: '29/10/2026' },
     ])
+    expect(composed.meta.title).toBe('Offerta #3 v2')
     expect(composed.table.rows).toEqual([['JKT-01 BLK', 'Giacca finta — Nero — Taglie: 50×2 · 52×4 · 54×2', '8', 'pz', '450,00', '10%', '€ 3.600,00']])
     expect(composed.totals.map((row) => row.value)).toEqual(['€ 3.600,00', '€ 792,00', '€ 4.392,00'])
     expect(composed.notes?.value).toContain("Acconto all'accettazione: 30% del totale, € 1.317,60")
@@ -338,7 +340,7 @@ describe('a quote without tax details (the VAT is undecided)', () => {
   })
 
   it("the mail says it too, also after the office's own words", () => {
-    const mail = (language: 'it' | 'en', message: string | null, vatLater: boolean) => quoteMail({ language, number: 'Q-1 v1', validUntil: '2026-11-28', linkUntil: '2026-12-12', recipientName: null, message, resend: false, vatLater })
+    const mail = (language: 'it' | 'en', message: string | null, vatLater: boolean) => quoteMail({ language, number: '#1 v1', validUntil: '2026-11-28', linkUntil: '2026-12-12', recipientName: null, message, resend: false, vatLater })
     expect(mail('it', null, true).stored).toContain("I prezzi sono senza IVA: l'IVA sarà aggiunta in seguito.")
     expect(mail('en', 'Hi Anna.', true).withLink('http://localhost/l')).toContain('Hi Anna.\n\nThe prices are without VAT: VAT is added later.')
     expect(mail('en', null, false).stored).not.toContain('VAT')
@@ -353,20 +355,20 @@ describe('a quote without tax details (the VAT is undecided)', () => {
 
 describe('the mail: the thread keeps it without the link', () => {
   it('the stored text never holds the link; the sent one does', () => {
-    const mail = quoteMail({ language: 'it', number: 'Q-2026-0001 v2', validUntil: '2026-11-28', linkUntil: '2026-12-12', recipientName: 'Anna Finta', message: null, resend: false })
+    const mail = quoteMail({ language: 'it', number: '#3 v2', validUntil: '2026-11-28', linkUntil: '2026-12-12', recipientName: 'Anna Finta', message: null, resend: false })
     const url = 'http://localhost:3200/l#token=secret-token'
-    expect(mail.subject).toBe('Offerta Q-2026-0001 v2')
+    expect(mail.subject).toBe('Offerta #3 v2')
     expect(mail.stored).not.toContain('token')
     expect(mail.stored).toContain('valido fino al 12/12/2026')
     expect(mail.withLink(url).endsWith(`\n${url}`)).toBe(true)
     expect(mail.withLink(url).startsWith('Gentile Anna Finta,')).toBe(true)
     // The office's own words replace the greeting and the introduction.
-    expect(quoteMail({ language: 'en', number: 'Q-1 v1', validUntil: '2026-11-28', linkUntil: '2026-12-12', recipientName: null, message: 'Hi Anna, as agreed.', resend: true }).stored.startsWith('Hi Anna, as agreed.\n\n')).toBe(true)
+    expect(quoteMail({ language: 'en', number: '#1 v1', validUntil: '2026-11-28', linkUntil: '2026-12-12', recipientName: null, message: 'Hi Anna, as agreed.', resend: true }).stored.startsWith('Hi Anna, as agreed.\n\n')).toBe(true)
   })
 
   it('the acceptance is confirmed with the deposit instructions (art. 51)', () => {
-    const mail = acceptanceMail({ language: 'en', number: 'Q-2026-0001 v2', acceptedAt: new Date('2026-10-29T14:30:00Z'), timeZone: 'Europe/Rome', signerName: 'Anna Finta', depositText: 'Pay it.' })
-    expect(mail.subject).toBe('Acceptance of quotation Q-2026-0001 v2 confirmed')
-    expect(mail.body).toBe('Dear Anna Finta,\n\nthank you: we received the acceptance of quotation Q-2026-0001 v2 on 29 Oct 2026, 15:30, in the name of Anna Finta. The accepted quotation and its terms are attached.\n\nPay it.')
+    const mail = acceptanceMail({ language: 'en', number: '#3 v2', acceptedAt: new Date('2026-10-29T14:30:00Z'), timeZone: 'Europe/Rome', signerName: 'Anna Finta', depositText: 'Pay it.' })
+    expect(mail.subject).toBe('Acceptance of quotation #3 v2 confirmed')
+    expect(mail.body).toBe('Dear Anna Finta,\n\nthank you: we received the acceptance of quotation #3 v2 on 29 Oct 2026, 15:30, in the name of Anna Finta. The accepted quotation and its terms are attached.\n\nPay it.')
   })
 })

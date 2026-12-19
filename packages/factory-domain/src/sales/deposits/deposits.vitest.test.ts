@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { bankDetailsOf, maskIban, normaliseIban } from './bank'
+import { customerPaperNumber, quoteDocumentNumber } from '../quotes/document'
 import { CAPARRA_RULE, depositReference, depositRequestFor, paymentInstructions } from './deposits'
 
 /**
@@ -63,6 +64,23 @@ describe('how to pay it (Q12: bank transfer)', () => {
     const instructions = paymentInstructions({ amount: 228384, currency: 'EUR', dueDate: '2026-11-05', kind: 'ACCONTO', documentNumber: 'SO-0012', documentKind: 'ORDER', bank: null, language: 'it' })
     expect(instructions.reference).toBe('Acconto ordine SO-0012')
     expect(instructions.text).toContain('causale «Acconto ordine SO-0012»')
+  })
+
+  // Q2 = A (next round PR-12, D6; the Owner's answer of 2026-12-18): every paper the customer reads names the quote by the
+  // customer's own number ("#3 v2"), but the bank's reference (causale) KEEPS the office number: "#3" alone is per customer, so
+  // only the office's series stays unique for the factory's bank (as the pay page since owr-s3-11).
+  it('Q2 = A: the reference keeps the office number, unique, while the papers name the customer’s own number', () => {
+    const office = quoteDocumentNumber('QT-2026-0007', 2)
+    expect(office).toBe('QT-2026-0007 v2')
+    expect(customerPaperNumber('QUOTE', 3, 2)).toBe('#3 v2')
+    for (const language of ['it', 'en'] as const) {
+      const instructions = paymentInstructions({ amount: 228384, currency: 'EUR', dueDate: '2026-11-05', kind: 'ACCONTO', documentNumber: office, bank: EXAMPLE_BANK, language })
+      expect(instructions.reference).toBe(language === 'it' ? 'Acconto offerta QT-2026-0007 v2' : 'Deposit quotation QT-2026-0007 v2')
+      expect(instructions.text).toContain(instructions.reference)
+      expect(instructions.reference).not.toContain('#3')
+    }
+    // Two customers' quote 3 version 2 read the same on their papers; their references differ.
+    expect(depositReference(quoteDocumentNumber('QT-2026-0007', 2), 'it')).not.toBe(depositReference(quoteDocumentNumber('QT-2026-0011', 2), 'it'))
   })
 })
 

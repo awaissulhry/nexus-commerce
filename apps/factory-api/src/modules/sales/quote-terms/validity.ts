@@ -101,7 +101,7 @@ async function remindVersion(caller: CommandCaller, settings: CommandSettings, v
       const { tx, now } = tools
       await tx.$queryRaw`SELECT id FROM "QuoteVersion" WHERE id = ${versionId}::uuid FOR UPDATE`
       const version = await tx.quoteVersion.findUniqueOrThrow({ where: { id: versionId }, select: VERSION_FACTS })
-      const quote = await tx.quote.findUniqueOrThrow({ where: { id: version.quoteId }, select: { id: true, companyId: true, partyId: true, number: true, contactId: true, currentRevision: true } })
+      const quote = await tx.quote.findUniqueOrThrow({ where: { id: version.quoteId }, select: { id: true, companyId: true, partyId: true, number: true, customerSeq: true, contactId: true, currentRevision: true } })
       const validUntil = day(version.validUntil)
       const state = validityOf({ status: version.status, validUntil, sentOn: version.sentAt ? businessDate(version.sentAt) : null, reminderSentAt: version.reminderSentAt, current: version.revision === quote.currentRevision }, today)
       if (!state.reminderDue || validUntil === null || version.sentAt === null) return { outcome: 'not due' as const }
@@ -122,7 +122,8 @@ async function remindVersion(caller: CommandCaller, settings: CommandSettings, v
       const tenantId = tools.context.audience === 'system' || tools.context.audience === 'office' ? tools.context.tenantId : ''
       const minted = mintAcceptLink(tenantId, quote.partyId)
       await insertAcceptLink(tools, minted, quote, { email: to, terms, actorId: sender.id })
-      const mail = reminderMail({ language, number: quote.number, revision: version.revision, validUntil, sentOn: businessDate(version.sentAt), firmOffer: version.firmOffer, linkUntil: businessDate(terms.expiresAt) })
+      // Q2 = A (next round PR-12, D6): the reminder names the customer's own number ("#3 v2"), never the office's QT-….
+      const mail = reminderMail({ language, customerSeq: quote.customerSeq, revision: version.revision, validUntil, sentOn: businessDate(version.sentAt), firmOffer: version.firmOffer, linkUntil: businessDate(terms.expiresAt) })
       const sent = await queueLinkMail(tools, { quoteId: quote.id, sender: { userId: sender.id, name: sender.displayName, email: sender.email }, to, cc: [], subject: mail.subject, storedText: mail.stored, attachments: [], locale: language })
       pending.delivery = { outboundId: sent.outbound.id, text: mail.withLink(`${runtime().webOrigin}/l#token=${encodeURIComponent(minted.token)}`) }
       await tx.quoteVersion.update({ where: { id: version.id }, data: { reminderSentAt: now }, select: { id: true } })

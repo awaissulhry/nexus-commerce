@@ -88,8 +88,10 @@ describe('validity: the reminder before the end, EXPIRED after (SAL-145)', () =>
   })
 
   it('writes the reminder without an amount, in the document language; the thread keeps it without its link, the mail carries it (NT1:05)', () => {
-    const en = reminderMail({ language: 'en', number: 'Q-0004', revision: 2, validUntil: '2026-11-20', sentOn: '2026-11-01', firmOffer: true, linkUntil: '2026-11-27' })
-    expect(en.subject).toBe('Reminder: quote Q-0004 v2 ends soon')
+    const en = reminderMail({ language: 'en', customerSeq: 4, revision: 2, validUntil: '2026-11-20', sentOn: '2026-11-01', firmOffer: true, linkUntil: '2026-11-27' })
+    // Q2 = A (next round PR-12, D6): the customer's own number and the version, never the office's QT-….
+    expect(en.subject).toBe('Reminder: quote #4 v2 ends soon')
+    expect(en.stored).toContain('our quote #4 v2, sent on')
     expect(en.stored).toContain('stands until 20 Nov 2026 included')
     expect(en.stored).toContain('firm offer')
     expect(en.stored).toContain('use the personal link in this e-mail (valid until 27 Nov 2026)')
@@ -98,8 +100,9 @@ describe('validity: the reminder before the end, EXPIRED after (SAL-145)', () =>
     expect(sent).toContain('open this personal link (valid until 27 Nov 2026)')
     expect(sent).toContain('https://factory.example.com/l#token=abc')
     expect(sent).toContain('firm offer')
-    const it = reminderMail({ language: 'it', number: 'Q-0004', revision: 1, validUntil: '2026-11-20', sentOn: '2026-11-01', firmOffer: false, linkUntil: '2026-11-27' })
-    expect(it.subject).toBe('Promemoria: il preventivo Q-0004 v1 scade presto')
+    const it = reminderMail({ language: 'it', customerSeq: 4, revision: 1, validUntil: '2026-11-20', sentOn: '2026-11-01', firmOffer: false, linkUntil: '2026-11-27' })
+    expect(it.subject).toBe('Promemoria: il preventivo #4 v1 scade presto')
+    expect(`${it.subject} ${it.stored} ${en.subject} ${en.stored}`).not.toMatch(/Q-|QT-/)
     expect(it.stored).toContain('valido fino al 20/11/2026')
     expect(it.stored).not.toContain('irrevocabile')
     expect(it.withLink('https://x.example.com/l#token=t')).toContain('aprite questo link personale (valido fino al 27/11/2026)')

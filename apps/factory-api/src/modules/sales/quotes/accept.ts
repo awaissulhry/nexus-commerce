@@ -6,7 +6,8 @@ import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { privacyNoticeUrl } from '@nexus/factory-domain/email/footer'
 import { evidenceNeeds } from '@nexus/factory-domain/links/evidence'
 import { answerProblem, linkQuoteState, type LinkQuoteFacts } from '@nexus/factory-domain/sales/quotes/acceptance'
-import { quoteDocumentNumber, sizesText } from '@nexus/factory-domain/sales/quotes/document'
+import { customerPaperNumber, quoteDocumentNumber, sizesText } from '@nexus/factory-domain/sales/quotes/document'
+import { customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers'
 import { versionOfLink, type BillToSnapshot, type ShipToSnapshot } from '@nexus/factory-domain/sales/quotes/send'
 import { ACCEPTANCE_RETENTION_NOTICE } from '@nexus/factory-domain/sales/quotes/terms'
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -61,7 +62,7 @@ function linkOf(request: FastifyRequest) {
 }
 
 interface LinkFacts {
-  readonly quote: { readonly id: string; readonly companyId: string; readonly number: string; readonly partyId: string; readonly customerRef: string | null; readonly status: LinkQuoteFacts['quoteStatus']; readonly currentRevision: number }
+  readonly quote: { readonly id: string; readonly companyId: string; readonly number: string; readonly customerSeq: number | null; readonly partyId: string; readonly customerRef: string | null; readonly status: LinkQuoteFacts['quoteStatus']; readonly currentRevision: number }
   readonly version: CustomerVersionRow
   readonly versions: readonly CustomerVersionRow[]
   readonly facts: LinkQuoteFacts
@@ -105,6 +106,8 @@ async function linkView(request: FastifyRequest, facts: LinkFacts) {
     const labels = await lineLabels(client, lines)
     const deposit = version.status === 'ACCEPTED' ? await depositOfVersion(client, version.id) : null
     const language = version.language === 'en' ? 'en' : 'it'
+    // Q2 = A (next round PR-12, D6): the bank's reference KEEPS the office number (unique for the factory's bank); every other
+    // number this page shows is the customer's own.
     const instructions = deposit ? await instructionsFor(client, deposit, quoteDocumentNumber(quote.number, version.revision), language) : null
     // B-W2a-19: the deposit clause's days, as the sent PDF printed them (the version's payment terms).
     const terms = await client.quoteVersion.findUnique({ where: { id: version.id }, select: { paymentTermsId: true, priceListVersionId: true } })
@@ -135,8 +138,9 @@ async function linkView(request: FastifyRequest, facts: LinkFacts) {
     : []
   return {
     quote: {
-      number: quoteDocumentNumber(customer.number, customer.revision),
-      quoteNumber: quote.number,
+      // Q2 = A: the customer's own number ("#3 v2"; its title "#3" + the version), never the office's QT-….
+      number: customerPaperNumber('QUOTE', customer.customerSeq, customer.revision),
+      quoteNumber: customerRefOrDash('QUOTE', quote.customerSeq),
       versionId: version.id,
       revision: version.revision,
       seller: { legalName: extra.company?.legalName ?? '', tradeName: extra.company?.tradeName ?? null },
