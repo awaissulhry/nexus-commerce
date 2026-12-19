@@ -337,12 +337,15 @@ describe('N33 F1 + F5 — the customer’s Prices and Agreed prices (the money w
     }
   })
 
+  // End check 1 (12-19): it went past vitest's 5 s on GitHub's runner with a new client per term. One ask-only client asks every term now (each
+  // term's reads are the SQL it added), and the test may take 30 s; what it checks is the same.
   it('Prices: every field is a question the database knows, beside the party’s own where, before the newest are taken', async () => {
     const scope = { door: 'portal' as const, actor: partner, companyId: ID, partyId: ID, locale: 'en' as const }
+    const ask = askOnlyClient()
     for (const term of [...everyAsk(PORTAL_PRICES_FILTERS), `material:${ID},NONE;state:DRAFT,CONFIRMED;ordered:last-30-days`]) {
-      const { client, asked } = askOnlyClient()
-      await expect(readPriceOrders(client, scope, today, term), term).resolves.toEqual({ orders: [], cut: false })
-      const reads = asked.filter((sql) => /"(PortalOrderRequest|SalesOrder)"/.test(sql))
+      const before = ask.asked.length
+      await expect(readPriceOrders(ask.client, scope, today, term), term).resolves.toEqual({ orders: [], cut: false })
+      const reads = ask.asked.slice(before).filter((sql) => /"(PortalOrderRequest|SalesOrder)"/.test(sql))
       expect(reads.length, term).toBeGreaterThan(0)
       expect(reads.every((sql) => sql.includes('"partyId"')), term).toBe(true)
     }
@@ -350,7 +353,7 @@ describe('N33 F1 + F5 — the customer’s Prices and Agreed prices (the money w
     const { client, asked } = askOnlyClient()
     await expect(readPriceOrders(client, scope, today, 'customer:' + ID)).rejects.toThrow(/does not know one of these filters/)
     expect(asked).toEqual([])
-  })
+  }, 30_000)
 
   it('Prices: its choices ask about this party’s rows only; an order is named by the customer’s own number, never the office’s', async () => {
     const { client, asked } = askOnlyClient()
