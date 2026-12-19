@@ -5,6 +5,7 @@ import { Link2Off, MailQuestion } from 'lucide-react'
 import { Banner, Card, Field } from '@nexus/ui/components'
 import { CodeInput, codeFromText } from '@nexus/ui/components/CodeInput/index'
 import { EndState } from '@nexus/ui/components/EndState/index'
+import { PHONE_TOUCH_CLASS, PhoneTouchProvider } from '@nexus/ui/patterns'
 import { Button, Checkbox, Input, RadioCard, SegmentedControl, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { brandingAttrs, checkBranding, type BrandingTokens } from '@nexus/ui/tokens/branding'
 import { densityAttrs } from '@nexus/ui/tokens/density'
@@ -12,7 +13,7 @@ import '@nexus/ui/styles/branding.css'
 import { useDsLabels } from '../../../lib/i18n/ds-labels'
 import { LOCALES, LOCALE_NAMES, isLocale, type Locale } from '../../../lib/i18n/locales'
 import { useLocale, useLocaleSwitch, useT } from '../../../lib/i18n/provider'
-import { emailProblem, firstVisitProblems, SUMMARIES, waitParts, type AccessProblem, type CodeProblem, type EndedReason, type Summaries } from '../model'
+import { emailProblem, firstVisitProblems, problemsAfterTick, SUMMARIES, waitParts, type AccessProblem, type CodeProblem, type EndedReason, type Summaries } from '../model'
 import '../signin.css'
 
 /**
@@ -25,7 +26,7 @@ import '../signin.css'
  *
  * The view draws ONE screen of the flow from its model and keeps only what the person types; the container
  * (PortalSignIn.tsx) talks to the API. A form checks itself before it asks; what the API refused comes back in the model
- * in the page's own words.
+ * in the page's own words. On a phone every DS control is a 44 px target (the DS phone-touch class, ds-controls 2026-12-19).
  */
 
 export interface LegalBlock {
@@ -174,30 +175,32 @@ export function PortalSignInView({ model, onAction }: PortalSignInViewProps) {
   const portalName = brand?.name || model.brand?.companyName || null
 
   return (
-    <div className="fw-psi" {...densityAttrs('comfortable')} {...(brand ? brandingAttrs(brand) : {})}>
-      <header className="fw-psi-head">
-        <BrandMark brand={brand} name={portalName} loading={kind === 'loading' && !model.brand} />
-        {showLanguage && (
-          <SegmentedControl
-            ariaLabel={t('head.language')}
-            size="sm"
-            value={locale}
-            onChange={(value) => isLocale(value) && switchLocale?.(value)}
-            options={LOCALES.map((option) => ({ value: option, label: <span lang={option}>{LOCALE_NAMES[option]}</span> }))}
-          />
-        )}
-      </header>
+    <PhoneTouchProvider value>
+      <div className={`fw-psi ${PHONE_TOUCH_CLASS}`} {...densityAttrs('comfortable')} {...(brand ? brandingAttrs(brand) : {})}>
+        <header className="fw-psi-head">
+          <BrandMark brand={brand} name={portalName} loading={kind === 'loading' && !model.brand} />
+          {showLanguage && (
+            <SegmentedControl
+              ariaLabel={t('head.language')}
+              size="sm"
+              value={locale}
+              onChange={(value) => isLocale(value) && switchLocale?.(value)}
+              options={LOCALES.map((option) => ({ value: option, label: <span lang={option}>{LOCALE_NAMES[option]}</span> }))}
+            />
+          )}
+        </header>
 
-      <main id="main-content" className="fw-psi-main" tabIndex={-1}>
-        <div className={`fw-psi-column${wide ? ' wide' : ''}`}>
-          {model.banner && <SignInBannerView banner={model.banner} brand={model.brand} onAction={onAction} />}
-          <Screen model={model} portalName={portalName} onAction={onAction} />
-        </div>
-      </main>
+        <main id="main-content" className="fw-psi-main" tabIndex={-1}>
+          <div className={`fw-psi-column${wide ? ' wide' : ''}`}>
+            {model.banner && <SignInBannerView banner={model.banner} brand={model.brand} onAction={onAction} />}
+            <Screen model={model} portalName={portalName} onAction={onAction} />
+          </div>
+        </main>
 
-      {/* Before sign-in the foot is the way out (by invitation, whom to ask, the notice); after it only the legal block. */}
-      <HelpFoot brand={model.brand} help={kind !== 'privacy' && kind !== 'first-visit' && kind !== 'opening'} />
-    </div>
+        {/* Before sign-in the foot is the way out (by invitation, whom to ask, the notice); after it only the legal block. */}
+        <HelpFoot brand={model.brand} help={kind !== 'privacy' && kind !== 'first-visit' && kind !== 'opening'} />
+      </div>
+    </PhoneTouchProvider>
   )
 }
 
@@ -683,7 +686,12 @@ function FirstVisit({
               <Checkbox
                 ref={acceptBox}
                 checked={accepted}
-                onChange={(event) => setAccepted(event.currentTarget.checked)}
+                onChange={(event) => {
+                  const on = event.currentTarget.checked
+                  setAccepted(on)
+                  // The yes was given: the "accept the terms" problem goes at once, not at the next press.
+                  setChecked(problemsAfterTick(problems, on))
+                }}
                 label={t('first.accept', { company })}
                 aria-invalid={problems.terms ? true : undefined}
                 aria-describedby={problems.terms ? 'fw-psi-terms-error' : undefined}

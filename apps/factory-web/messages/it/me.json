@@ -12,6 +12,7 @@
   },
   "title": "Il mio profilo",
   "subtitle": "{name} · {email} · {tenant}",
+  "busy": "In corso…",
   "display": {
     "title": "Lingua e aspetto",
     "description": "La tua lingua ti segue su ogni dispositivo. Il tema resta su questo dispositivo.",

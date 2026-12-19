@@ -29,6 +29,8 @@ export interface OfficeApprovalActions {
  * the quick office sign-in (company, e-mail, password, then the code from the app when the person has two-factor), then
  * the approval opens on the office's own page (Home › Approvals' review) behind the person's grants and grains. The mail
  * approves nothing by itself; a forwarded mail opens nothing for another person. Every end says what to do next.
+ * ds-controls 2026-12-19 (PR-B): the sign-in looks like /sign-in — the main button full width (turning while it works), the
+ * other ways as centred link buttons in /sign-in's order, no required marks, a refusal said in the banner's body.
  */
 export function OfficeApprovalView({ model, actions }: { model: OfficeApprovalViewModel; actions?: OfficeApprovalActions }) {
   return (
@@ -78,12 +80,12 @@ function Stage({ model, actions }: { model: OfficeApprovalViewModel; actions?: O
               autoFocus
               labels={ds.codeInput}
             />
-            <div className="fw-ap-signin-actions">
-              <Button variant="quiet" onClick={() => actions?.onRestart?.()}>
-                {t('office.code.back')}
-              </Button>
-              <Button variant="quiet" asChild>
+            <div className="fw-ap-signin-links">
+              <Button variant="link" asChild>
                 <a href="/sign-in">{t('office.code.recovery')}</a>
+              </Button>
+              <Button variant="link" onClick={() => actions?.onRestart?.()}>
+                {t('office.code.back')}
               </Button>
             </div>
           </div>
@@ -151,21 +153,24 @@ function SignInForm({ model, actions }: { model: OfficeApprovalViewModel; action
       <h2 className="fw-ap-h2">{t('office.signIn.title')}</h2>
       <p className="fw-ap-hint">{t('office.signIn.body')}</p>
       <form className="fw-ap-signin" noValidate onSubmit={submit} aria-busy={model.busy || undefined}>
-        {model.problem && <Banner tone="danger" title={t(`office.problem.${model.problem}`)} />}
-        <Field label={t('office.signIn.company')} hint={t('office.signIn.companyHint')} error={shown.company ? t(shown.company) : undefined} required>
+        {model.problem && <Banner tone="danger">{t(`office.problem.${model.problem}`)}</Banner>}
+        <Field label={t('office.signIn.company')} hint={t('office.signIn.companyHint')} error={shown.company ? t(shown.company) : undefined}>
           <Input id="fw-ap-signin-company" value={company} onChange={(event) => setCompany(event.target.value)} autoComplete="organization" autoCapitalize="off" spellCheck={false} />
         </Field>
-        <Field label={t('office.signIn.email')} error={shown.email ? t(shown.email) : undefined} required>
+        <Field label={t('office.signIn.email')} error={shown.email ? t(shown.email) : undefined}>
           <Input id="fw-ap-signin-email" type="email" inputMode="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="username" autoCapitalize="off" spellCheck={false} />
         </Field>
-        <Field label={t('office.signIn.password')} error={shown.password ? t(shown.password) : undefined} required>
+        <Field label={t('office.signIn.password')} error={shown.password ? t(shown.password) : undefined}>
           <Input id="fw-ap-signin-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" />
         </Field>
         <div className="fw-ap-signin-actions">
-          <Button type="submit" variant="primary" heldReason={model.busy ? t('office.signIn.busy') : null}>
+          <Button type="submit" variant="primary" block heldReason={model.busy ? t('office.signIn.busy') : null}>
+            {model.busy ? <Spinner size={14} /> : null}
             {t('office.signIn.go')}
           </Button>
-          <Button variant="quiet" asChild>
+        </div>
+        <div className="fw-ap-signin-links">
+          <Button variant="link" asChild>
             <a href="/forgot-password">{t('office.signIn.forgot')}</a>
           </Button>
         </div>

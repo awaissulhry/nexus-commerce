@@ -140,7 +140,7 @@ p.fw-ob-status {
 
 .fw-ob-optional {
   color: var(--nds-text-2);
-  font-weight: var(--nds-font-weight-regular, 400);
+  font-weight: var(--nds-font-weight-normal);
   font-size: var(--nds-font-size-sm);
 }
 
@@ -178,8 +178,8 @@ p.fw-ob-status {
   gap: var(--nds-space-8);
   padding: var(--nds-space-8) var(--nds-space-12);
   border: 1px solid var(--nds-border);
-  border-radius: var(--nds-radius-md, 8px);
-  background: var(--nds-surface-2, var(--nds-surface));
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface);
   min-width: 0;
 }
 
@@ -205,7 +205,7 @@ p.fw-ob-status {
   gap: var(--nds-space-8);
   padding: var(--nds-space-12);
   border: 1px solid var(--nds-border);
-  border-radius: var(--nds-radius-md, 8px);
+  border-radius: var(--nds-radius-md);
   min-width: 0;
 }
 
