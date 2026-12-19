@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { CONFIRMED_ROW, PRODUCTION_ROW, TILES, readRow } from '../../../sales/orders/list/office-sheet/fixtures'
-import { LAST_CHANGES, basketProblemsOf, basketsByDepartmentOf, lastChangeFaceOf, lastChangeOrderOf, needHrefOf, needKeyOf, needsOf, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsTodayQueue, rowHrefOf, rowToneOf, sheetHrefOf, shortWhenOf, showsTodayList, todayTilesOf } from './model'
+import { BOARD_RIGHT, LAST_CHANGES, basketProblemsOf, basketsByDepartmentOf, lastChangeFaceOf, lastChangeOrderOf, needHrefOf, needKeyOf, needsOf, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsBoard, readsTodayQueue, rowHrefOf, rowToneOf, sheetHrefOf, shortWhenOf, showsTodayList, todayTilesOf } from './model'
 import { TILE_LOOK } from '../../../sales/orders/list/office-sheet/tile-look'
 import { fixedDepartments } from '../../../../lib/department/model'
 import { departmentWordsFor } from '../../../../lib/department/words'
@@ -241,5 +241,33 @@ describe('owr-s2-32 step 2 — Last changes: the basket\'s number and from → t
     const part = readFileSync(new URL('./LastChanges.tsx', import.meta.url), 'utf8')
     expect(part).toContain('{row.subject.label ? <span className="fw-onow-logi-sub">{row.subject.label}</span> : null}')
     expect(part).toContain('{row.from || row.to ? <FromTo row={row}')
+  })
+})
+
+// L1 (the look of the next round 2026-12-18, row 0): Finance › Today asked GET /production/baskets/board without the right — a 403 in the
+// console on every open, then the pieces from the sheet. The board is asked only by a person with its own right; anyone else gets the
+// pieces at once, with no forbidden request.
+describe('L1 row 0 — "The factory now" asks the Baskets board only with its right', () => {
+  it('the right is the board page’s own (Production › Baskets board) and its read’s (the API’s workorders.view)', async () => {
+    const { officeArea } = await import('../../../production/nav')
+    const rows = (officeArea.area.sections ?? []).flatMap((section) => section.items)
+    expect(rows.find((row) => row.id === 'production-baskets')?.permission).toBe(BOARD_RIGHT)
+    const { WORKORDERS_VIEW } = await import('@nexus/factory-domain/production/work-orders/permissions')
+    expect(BOARD_RIGHT).toBe(WORKORDERS_VIEW)
+  })
+
+  it('a person with it reads the board; Finance (orders, no work orders) and a person with no rights never do', () => {
+    expect(readsBoard(['home.view', 'orders.view', 'workorders.view'])).toBe(true)
+    expect(readsBoard(['home.view', 'orders.view', 'finance.view'])).toBe(false)
+    expect(readsBoard([])).toBe(false)
+  })
+
+  it('the page asks the board only behind the right; without it the sheet’s pieces at once (the same fallback as a failed board)', () => {
+    const part = readFileSync(new URL('./OrdersNow.tsx', import.meta.url), 'utf8')
+    expect(part).toContain('const boardRight = readsBoard(session.permissions)')
+    expect(part.match(/readBoard\(api/g)).toHaveLength(1)
+    expect(part).toMatch(/if \(boardRight\)\s*readBoard\(api, \{\}, control\.signal\)[^]*?\.catch\(\(\) => !control\.signal\.aborted && noBoard\(\)\)\s*else noBoard\(\)/)
+    expect(part).toMatch(/const noBoard = \(\) => \{\s*setBoard\(\{ status: 'failed' \}\)\s*readSheet\(api, \{ life: 'production'/)
+    expect(part).toContain('}, [api, orders, boardRight])')
   })
 })

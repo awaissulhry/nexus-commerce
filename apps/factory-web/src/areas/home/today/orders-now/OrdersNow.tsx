@@ -22,7 +22,7 @@ import { TODAY_INCLUDE, type TodayItem } from '../model'
 import { queueItem } from '../links'
 import { sentenceText } from '../words'
 import { TILE_LOOK } from '../../../sales/orders/list/office-sheet/tile-look'
-import { LAST_CHANGES, NEED_TONE, TODAY_NS, basketProblemsOf, basketsByDepartmentOf, needHrefOf, needKeyOf, needsOf, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsTodayQueue, rowToneOf, todayTilesOf, type Need } from './model'
+import { LAST_CHANGES, NEED_TONE, TODAY_NS, basketProblemsOf, basketsByDepartmentOf, needHrefOf, needKeyOf, needsOf, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsBoard, readsTodayQueue, rowToneOf, todayTilesOf, type Need } from './model'
 import { LastChanges, type LastChangesRead } from './LastChanges'
 import './orders-now.css'
 
@@ -73,6 +73,7 @@ function Now() {
   const [changes, setChanges] = useState<LastChangesRead>({ status: 'loading' })
   const home = useT('home')
   const orders = session.permissions.includes('orders.view')
+  const boardRight = readsBoard(session.permissions) // L1 (look row 0): the Baskets board's own right
   // owr-s2-18 (S2-21): the queue only for a reader of no order (a reader of every order gets the prototype's Needs you).
   const queued = readsTodayQueue(orders)
 
@@ -102,18 +103,21 @@ function Now() {
     readLatestChanges(api, LAST_CHANGES, control.signal)
       .then((rows) => !control.signal.aborted && setChanges({ status: 'ready', rows }))
       .catch(() => !control.signal.aborted && setChanges({ status: 'failed' }))
-    readBoard(api, {}, control.signal)
-      .then((answer) => !control.signal.aborted && setBoard({ status: 'ready', value: answer }))
-      .catch(() => {
-        if (control.signal.aborted) return
-        setBoard({ status: 'failed' })
-        // No board for this reader: the pieces of the orders in production, by department (the sheet's own read).
-        readSheet(api, { life: 'production', q: '', partyId: null, cursor: null, limit: 100 }, control.signal)
-          .then((answer) => !control.signal.aborted && setProduction({ status: 'ready', value: { rows: answer.rows, partial: answer.nextCursor !== null } }))
-          .catch(() => !control.signal.aborted && setProduction({ status: 'failed' }))
-      })
+    // No board for this reader: the pieces of the orders in production, by department (the sheet's own read).
+    const noBoard = () => {
+      setBoard({ status: 'failed' })
+      readSheet(api, { life: 'production', q: '', partyId: null, cursor: null, limit: 100 }, control.signal)
+        .then((answer) => !control.signal.aborted && setProduction({ status: 'ready', value: { rows: answer.rows, partial: answer.nextCursor !== null } }))
+        .catch(() => !control.signal.aborted && setProduction({ status: 'failed' }))
+    }
+    // L1 (look row 0): the board is asked only by a person with its right (readsBoard) — never a forbidden request first.
+    if (boardRight)
+      readBoard(api, {}, control.signal)
+        .then((answer) => !control.signal.aborted && setBoard({ status: 'ready', value: answer }))
+        .catch(() => !control.signal.aborted && noBoard())
+    else noBoard()
     return () => control.abort()
-  }, [api, orders])
+  }, [api, orders, boardRight])
 
   const departments = useMemo(() => fixedDepartments(say), [say])
   // owr-s2-5: the departments as the server names them (a DEPT value, a department's face in "Last changes").
