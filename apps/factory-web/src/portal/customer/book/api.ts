@@ -101,10 +101,27 @@ export type Contact = BookCustomer['contacts'][number]
 export type Address = BookCustomer['addresses'][number]
 export type Link = BookCustomer['links'][number]
 
+const count = z.number().int().catch(0)
+/**
+ * N33 F2 (next round PR-9): what the chips, Payments' tiles and its Totals row count — the bars' terms WITHOUT the chip's own field (the
+ * server's, factory-api brand-book/bar). `pay` is ABSENT without the price grain.
+ */
+export const bookCountsSchema = z.object({
+  kinds: z.object({ RIDER: count, TEAM: count, SHOP: count, COMPANY: count }),
+  pay: z
+    .object({ customers: count, NO_SALE: count, NOT_PAID: count, PART_PAID: count, PAID: count, sold: count, received: count, owed: count, over: count, owing: count })
+    .optional()
+    .catch(undefined),
+})
+export type BookCounts = z.infer<typeof bookCountsSchema>
+export const NO_COUNTS: BookCounts = { kinds: { RIDER: 0, TEAM: 0, SHOP: 0, COMPANY: 0 } }
+
 export const bookSchema = z.object({
   currency: z.string(),
   archived: z.number().int().catch(0),
+  /** N33 F2: only the customers the bars keep (`f` Your customers, `f2` Payments). */
   customers: z.array(customerSchema),
+  counts: bookCountsSchema.catch(NO_COUNTS),
   free: z.array(orderRefSchema).catch([]),
   /** The reader's rights in the book: keep it (`manage`), see its money (`money`, the price grain). */
   may: z.object({ manage: z.boolean(), money: z.boolean() }).catch({ manage: false, money: false }),
@@ -139,7 +156,15 @@ export const acceptAgreement = (api: ApiClient, textVersion: string): Promise<Ag
   api.post(`${ROOT}/agreement`, { body: { textVersion }, schema: agreementSchema, idempotencyKey: newIdempotencyKey() })
 
 // ---- § 2, § 3 reads ---------------------------------------------------------------------------------------------------------------
-export const fetchBook = (api: ApiClient, archive: boolean, signal?: AbortSignal): Promise<Book> => api.get(ROOT, { query: { archive: archive ? 1 : 0 }, schema: bookSchema, signal })
+/** N33 F2: the bars' terms of the book's pages — `f` Your customers' (PORTAL_CUSTOMERS_FILTERS), `f2` Payments' (PORTAL_PAYMENTS_FILTERS). */
+export interface BookTerms {
+  readonly f?: string | undefined
+  readonly f2?: string | undefined
+}
+const termsQuery = (terms: BookTerms) => ({ f: terms.f || undefined, f2: terms.f2 || undefined })
+
+export const fetchBook = (api: ApiClient, archive: boolean, signal?: AbortSignal, terms: BookTerms = {}): Promise<Book> =>
+  api.get(ROOT, { query: { archive: archive ? 1 : 0, ...termsQuery(terms) }, schema: bookSchema, signal })
 export const fetchCustomer = (api: ApiClient, customerId: string, signal?: AbortSignal): Promise<OneCustomer> => api.get(`${ROOT}/customers/${id(customerId)}`, { schema: oneCustomerSchema, signal })
 
 // ---- § 4 typed cells --------------------------------------------------------------------------------------------------------------
@@ -205,8 +230,9 @@ export const bringBack = (api: ApiClient, customerId: string, version: number): 
 export const eraseCustomer = (api: ApiClient, customerId: string, version: number) =>
   api.post(`${ROOT}/customers/${id(customerId)}/erase`, { body: { version }, schema: z.object({ erased: z.literal(true), keptOnDeliveryNotes: z.number().int().catch(0), words: z.object({ it: z.string(), en: z.string() }).nullable().catch(null) }), idempotencyKey: newIdempotencyKey() })
 /** The book as ONE spreadsheet file (XLSX) of the brand: the picked customers (none: the whole book in use), with payments on the Payments page. */
-export const exportBook = (api: ApiClient, ids: readonly string[], payments: boolean, locale: 'it' | 'en'): Promise<Uint8Array> =>
-  api.bytes(`${ROOT}/export`, { query: { ids: ids.length > 0 ? ids.join(',') : undefined, payments: payments ? 1 : 0, format: 'XLSX', locale } })
+/** N33 F2: the file holds the rows of the screen — the page's bar term goes with it (`terms`), the selected ones are kept under it too. */
+export const exportBook = (api: ApiClient, ids: readonly string[], payments: boolean, locale: 'it' | 'en', terms: BookTerms = {}): Promise<Uint8Array> =>
+  api.bytes(`${ROOT}/export`, { query: { ids: ids.length > 0 ? ids.join(',') : undefined, payments: payments ? 1 : 0, format: 'XLSX', locale, ...termsQuery(terms) } })
 
 /** The refusal code of a book answer (`refusal/<CODE>`), else null. */
 export function refusalOf(error: unknown): string | null {

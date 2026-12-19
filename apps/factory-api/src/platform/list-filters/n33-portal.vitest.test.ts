@@ -23,6 +23,9 @@ import { portalAgreedQuery, portalPricesQuery } from '@nexus/factory-domain/pric
 import { portalChoicesContract } from './contract'
 import { listedChoices, NO_MATERIAL, noneFirst, portalFilterSourceOf, portalFilterSources } from './portal'
 import { askOnlyClient, everyAsk } from './testing/ask-only'
+import { PORTAL_CUSTOMERS_FILTERS, PORTAL_PAYMENTS_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal' // N33 F2
+import { bookChoicesOf, bookOrderLabel, bookShown, cityIndex, customersAsks, customersKeeps, paymentsAsks, paymentsKeeps, type BookBarRow } from '../../modules/brand-book/bar'
+import { bookContract, exportContract } from '../../modules/brand-book/contract'
 
 /**
  * N33 — the filter bars of the customer's portal, without a database: what each bar keeps of a row, the brand wall of their values and
@@ -39,13 +42,20 @@ const personOf = (permissions: readonly string[]) => ({ audience: 'partner', ten
 const partner = personOf(['portal.returns.view', 'portal.production.view', 'portal.salesOrders.view', 'money.price'])
 // A second person of the same customer WITHOUT the price grain (a Designer, a Viewer): the price pages' bars are refused to it.
 const noPrices = personOf(['portal.returns.view', 'portal.production.view', 'portal.salesOrders.view'])
-/** N33 F5 (plan § 2 item 5): the price pages, every field behind exactly the price grain. PR-9 adds the brand's book here. */
-const MONEY_LISTS: Readonly<Record<string, 'every'>> = { 'portal.prices': 'every', 'portal.agreed': 'every' }
+/**
+ * N33 F5 (plan § 2 item 5): the price pages, every field behind exactly the price grain; PR-9 (N33 F2): the brand's book — Payments every
+ * field, Your customers only `owes` (its kind, open order and city are no money).
+ */
+const MONEY_LISTS: Readonly<Record<string, 'every' | readonly string[]>> = { 'portal.prices': 'every', 'portal.agreed': 'every', 'portal.customers.2': 'every', 'portal.customers': ['owes'] }
+const isMoneyField = (list: string, key: string): boolean => {
+  const money = MONEY_LISTS[list]
+  return money === 'every' || (money ?? []).includes(key)
+}
 
 describe('N33 — the portal bars', () => {
   it('one source per list, a known list key, a right of its own, and no field the customer does not read on its row', () => {
     const sources = portalFilterSources()
-    expect(sources.map((source) => source.spec.list).sort()).toEqual(['portal.agreed', 'portal.documents', 'portal.documents.2', 'portal.orders', 'portal.prices', 'portal.production', 'portal.returns', 'portal.samples', 'portal.samples.2'])
+    expect(sources.map((source) => source.spec.list).sort()).toEqual(['portal.agreed', 'portal.customers', 'portal.customers.2', 'portal.documents', 'portal.documents.2', 'portal.orders', 'portal.prices', 'portal.production', 'portal.returns', 'portal.samples', 'portal.samples.2'])
     for (const { spec, permission } of sources) {
       expect(LIST_KEY.test(spec.list), spec.list).toBe(true)
       expect(permission, spec.list).toMatch(/^portal\./)
@@ -57,7 +67,7 @@ describe('N33 — the portal bars', () => {
       // Never an amount (a range on an amount tells it by trial). The deliberate exception (N33 F5): a field of a money list asks EXACTLY
       // the price grain; every other field asks nothing beyond its page's right.
       expect(spec.fields.filter((field) => field.kind === 'amount'), spec.list).toEqual([])
-      for (const field of spec.fields) expect(field.needs ?? [], `${spec.list} › ${field.key}`).toEqual(MONEY_LISTS[spec.list] === 'every' ? ['money.price'] : [])
+      for (const field of spec.fields) expect(field.needs ?? [], `${spec.list} › ${field.key}`).toEqual(isMoneyField(spec.list, field.key) ? ['money.price'] : [])
     }
   })
 
@@ -76,6 +86,8 @@ describe('N33 — the portal bars', () => {
     [PORTAL_SAMPLE_ROUNDS_FILTERS, sampleRoundsAsks],
     [PORTAL_PRICES_FILTERS, portalPricesAsks],
     [PORTAL_AGREED_FILTERS, portalAgreedAsks],
+    [PORTAL_CUSTOMERS_FILTERS, customersAsks],
+    [PORTAL_PAYMENTS_FILTERS, paymentsAsks],
   ] as const) {
     it(`${spec.list} reads every field and refuses an unknown one in words`, () => {
       for (const term of everyAsk(spec)) expect(asks(partner, term).size, term).toBeGreaterThan(0)
@@ -400,3 +412,128 @@ describe('N33 F1 + F5 — the customer’s Prices and Agreed prices (the money w
   })
 })
 
+
+describe('N33 F2 + F5 — the brand’s own book: Your customers and Payments (kept over the views, after every wall)', () => {
+  const [C1, C2, C3, C4, A1, A2, A3, R1, R2, R3] = ['c1', 'c2', 'c3', 'c4', 'd1', 'd2', 'd3', 'e1', 'e2', 'e3'].map((end) => `0190f0e2-6666-7000-8000-0000000000${end}`) as [string, string, string, string, string, string, string, string, string, string]
+  const NO_PRICE = /not available to you/
+  const ref = (recordId: string, life: string, yourNumber: number | null, number: string | null = null, subject: string | null = null) => ({ recordType: 'SalesOrder', recordId, yourNumber, number, subject, life, lifeNote: null, promisedOn: null, shipped: false })
+  // The view's money (views.ts customerViewOf): the book's ONE state (moneyOf), `open` = sold − received (below 0 when paid too much).
+  const money = (sold: number, received: number) => ({ sold, received, open: sold - received, over: Math.max(0, received - sold), state: sold === 0 ? 'NO_SALE' : received <= 0 ? 'NOT_PAID' : received < sold ? 'PART_PAID' : 'PAID' })
+  const view = (id: string, name: string, kind: string, parts: { addresses?: [string, string][]; orders?: ReturnType<typeof ref>[]; money?: ReturnType<typeof money>; paidOn?: string[]; archived?: boolean }) =>
+    ({
+      id,
+      name,
+      kind,
+      archivedAt: parts.archived ? '2026-12-01T09:00:00.000Z' : null,
+      addresses: (parts.addresses ?? []).map(([addressId, city]) => ({ id: addressId, city })),
+      orders: (parts.orders ?? []).map((order, at) => ({ id: `${id}-${at}`, version: 1, order, deliverTo: null })),
+      money: parts.money,
+      payments: parts.money ? (parts.paidOn ?? []).map((paidOn, at) => ({ id: `${id}-p${at}`, paidOn })) : undefined,
+    }) as unknown as BookBarRow & { readonly name: string; readonly archivedAt: string | null }
+  const MARCO = view(C1, 'Marco Milano', 'RIDER', { addresses: [[A1, 'Milano']], orders: [ref(R1, 'IN_PRODUCTION', 13, 'PO-77')], money: money(145_000, 50_000), paidOn: ['2026-12-10'] })
+  const RITA = view(C2, 'Rita Roma', 'RIDER', { addresses: [[A2, ' milano ']], money: money(0, 0) })
+  const TORINO = view(C3, 'Torino Moto Shop', 'SHOP', { addresses: [[A3, 'Torino']], orders: [ref(R2, 'DELIVERED', 14)], money: money(90_000, 0) })
+  const ALFA = view(C4, 'Team Alfa Racing', 'TEAM', { orders: [ref(R3, 'WITHDRAWN', null, null, 'Team suits')], money: money(420_000, 420_000), paidOn: ['2026-11-02'] })
+  const BOOK = [MARCO, RITA, TORINO, ALFA]
+  const cities = cityIndex(BOOK as never, true)
+  const ids = (rows: readonly BookBarRow[]) => rows.map((row) => row.id)
+  const customers = (term: string, rows: readonly BookBarRow[] = BOOK, index = cities) => ids(rows.filter(customersKeeps(customersAsks(partner, term), today, index)))
+  const payments = (term: string) => ids(BOOK.filter(paymentsKeeps(paymentsAsks(partner, term), today)))
+
+  it('the keys: `endCustomer` for the brand’s own customers, never `customer` (the factory’s); both lists on the book’s own right', () => {
+    expect(PORTAL_PAYMENTS_FILTERS.fields.map((field) => field.key)).toContain('endCustomer')
+    for (const spec of [PORTAL_CUSTOMERS_FILTERS, PORTAL_PAYMENTS_FILTERS]) {
+      expect(spec.fields.map((field) => field.key), spec.list).not.toContain('customer')
+      expect(portalFilterSourceOf(spec.list)!.permission).toBe('portal.brandCustomers.view')
+    }
+  })
+
+  it('Your customers keeps by kind, money still to come, an open order and a city (an address id stands for its city, any spelling)', () => {
+    expect(customers('')).toEqual([C1, C2, C3, C4])
+    expect(customers('kind:RIDER')).toEqual([C1, C2])
+    expect(customers('owes:yes')).toEqual([C1, C3])
+    // Delivered and withdrawn orders are not open.
+    expect(customers('openOrder:yes')).toEqual([C1])
+    expect(customers(`city:${A1}`)).toEqual([C1, C2])
+    expect(customers(`city:${A3},${A1}`)).toEqual([C1, C2, C3])
+    expect(customers(`kind:RIDER;owes:yes;city:${A1}`)).toEqual([C1])
+    // Another brand's address (an id the book does not know) finds nothing.
+    expect(customers(`city:${ID}`)).toEqual([])
+  })
+
+  it('the walls come first: no city without the contact details (N22), no `owes` without the money (and the term is refused besides)', () => {
+    // A designer's views have no address and the index is empty: a city picked finds nothing.
+    const hidden = BOOK.map((row) => ({ ...row, addresses: [] }))
+    expect(customers(`city:${A1}`, hidden, cityIndex(BOOK as never, false))).toEqual([])
+    expect(cityIndex(BOOK as never, false).size).toBe(0)
+    // A view without money keeps no `owes` (the API refuses the field 403 before: below).
+    expect(customers('owes:yes', BOOK.map((row) => ({ ...row, money: undefined })))).toEqual([])
+  })
+
+  it('Payments keeps by the paid state (the domain’s codes), the brand’s customer, its order and a payment’s day', () => {
+    expect(payments('pay:PART_PAID')).toEqual([C1])
+    expect(payments('pay:NOT_PAID,PAID')).toEqual([C3, C4])
+    expect(() => payments('pay:PART')).toThrow(/does not know one of these filters/)
+    expect(payments(`endCustomer:${C3}`)).toEqual([C3])
+    expect(payments(`order:${R2}`)).toEqual([C3])
+    expect(payments('paidOn>=2026-12-01')).toEqual([C1])
+    expect(payments('paidOn:this-month')).toEqual([C1])
+    expect(payments('paidOn<=2026-11-30')).toEqual([C4])
+    // Another brand's customer or order (an id the book does not hold) finds nothing.
+    expect(payments(`endCustomer:${ID}`)).toEqual([])
+    expect(payments(`order:${ID}`)).toEqual([])
+  })
+
+  it('the chips, the tiles and the Totals row count under the bar WITHOUT the chip’s own field; Payments’ only with the price grain', () => {
+    const terms = (f: string, f2: string) => ({ customers: customersAsks(partner, f), payments: paymentsAsks(partner, f2) })
+    const riders = bookShown(BOOK, terms('kind:RIDER;owes:yes', ''), today, cities, true)
+    expect(ids(riders.rows)).toEqual([C1])
+    // The kind chips: every customer who owes, by kind (the picked kind is not asked of them).
+    expect(riders.counts.kinds).toEqual({ RIDER: 1, TEAM: 0, SHOP: 1, COMPANY: 0 })
+    const paid = bookShown(BOOK, terms('', 'pay:PAID'), today, cities, true)
+    expect(ids(paid.rows)).toEqual([C4])
+    expect(paid.counts.kinds).toEqual({ RIDER: 0, TEAM: 1, SHOP: 0, COMPANY: 0 })
+    // Payments: every customer under the rest of the bar (no pay asked of them); one's overpayment never hides another's debt.
+    expect(paid.counts.pay).toEqual({ customers: 4, NO_SALE: 1, NOT_PAID: 1, PART_PAID: 1, PAID: 1, sold: 655_000, received: 470_000, owed: 185_000, over: 0, owing: 2 })
+    // Your customers' term counts on Payments too (one book): riders only, and Marco picked on Payments.
+    expect(bookShown(BOOK, terms('kind:RIDER', `endCustomer:${C1}`), today, cities, true).counts.pay).toMatchObject({ customers: 1, PART_PAID: 1, owed: 95_000, owing: 1 })
+    // No price grain: no money count at all.
+    expect(bookShown(BOOK, terms('kind:RIDER', ''), today, cities, false).counts).toEqual({ kinds: { RIDER: 2, TEAM: 1, SHOP: 1, COMPANY: 0 } })
+  })
+
+  it('the money wall: without the price grain every Payments field and `owes` are refused 403, their choices too; kind, open order and city are not', () => {
+    for (const term of everyAsk(PORTAL_PAYMENTS_FILTERS)) expect(() => paymentsAsks(noPrices, term), term).toThrow(NO_PRICE)
+    expect(() => customersAsks(noPrices, 'owes:yes')).toThrow(NO_PRICE)
+    for (const term of ['kind:RIDER', 'openOrder:yes', `city:${A1}`]) expect(customersAsks(noPrices, term).size, term).toBe(1)
+    // The choices door asks the page's right AND the field's (readPortalChoices: `mayFilter`).
+    for (const spec of [PORTAL_CUSTOMERS_FILTERS, PORTAL_PAYMENTS_FILTERS])
+      for (const field of spec.fields) {
+        expect(mayFilter(field, (permission) => holds(noPrices, permission)), `${spec.list} › ${field.key}`).toBe(!isMoneyField(spec.list, field.key))
+        expect(mayFilter(field, (permission) => holds(partner, permission)), `${spec.list} › ${field.key}`).toBe(true)
+      }
+  })
+
+  it('the book’s read and its Export take both terms (and no party: it is the session’s); a term too long is refused', () => {
+    for (const contract of [bookContract.querystring, exportContract.querystring]) {
+      expect(contract.safeParse({ f: `kind:RIDER;city:${A1}`, f2: 'pay:PAID' }).success).toBe(true)
+      expect(contract.safeParse({ f: 'x'.repeat(5000) }).success).toBe(false)
+      expect(contract.safeParse({ f2: 'x'.repeat(5000) }).success).toBe(false)
+      expect(contract.safeParse({ party: ID }).success).toBe(false)
+      expect(contract.parse({}).f).toBeUndefined()
+    }
+  })
+
+  it('the choices: one per city (by one of its addresses), the customers and orders Payments shows; an order by the brand’s own number', () => {
+    const archived = view(ID, 'Old Rider', 'RIDER', { addresses: [[S1, 'Bologna']], orders: [ref(O9, 'DELIVERED', 2)], money: money(0, 0), archived: true })
+    const facts = bookChoicesOf([...BOOK, archived] as never)
+    // The archive's city too (Your customers shows the archive); "Milano" once, by its first address.
+    expect(facts.cities).toEqual([{ value: S1, label: 'Bologna' }, { value: A1, label: 'Milano' }, { value: A3, label: 'Torino' }])
+    // Payments shows the customers in use: never the archived one, nor its order.
+    expect(facts.customers.map((choice) => choice.value)).toEqual([C1, C2, C4, C3])
+    expect(facts.orders).toEqual([{ value: R1, label: '#13 · PO-77' }, { value: R2, label: '#14' }, { value: R3, label: 'Team suits' }])
+    expect(JSON.stringify(facts)).not.toMatch(/SO-\d|RQ-\d/)
+    expect(bookOrderLabel({ yourNumber: null, number: null, subject: null })).toBe('—')
+    // A designer's views carry no address: no city to choose.
+    expect(bookChoicesOf(BOOK.map((row) => ({ ...row, addresses: [] })) as never).cities).toEqual([])
+  })
+})

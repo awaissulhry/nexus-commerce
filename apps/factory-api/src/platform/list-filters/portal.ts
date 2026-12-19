@@ -7,6 +7,8 @@ import { PORTAL_PRODUCTION_VIEW } from '@nexus/factory-domain/production-brand/p
 import { PORTAL_RETURNS_VIEW } from '@nexus/factory-domain/sales/portal-returns/permissions'
 import { RETURN_REASON_LIST } from '@nexus/factory-domain/sales/returns/rules'
 import { PORTAL_AGREED_FILTERS, PORTAL_DOCUMENTS_FILTERS, PORTAL_ORDERS_FILTERS, PORTAL_PRICES_FILTERS, PORTAL_PRODUCTION_FILTERS, PORTAL_RETURNS_FILTERS, PORTAL_SAMPLE_ROUNDS_FILTERS, PORTAL_SAMPLE_STYLES_FILTERS, PORTAL_TO_PAY_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal'
+import { PORTAL_CUSTOMERS_FILTERS, PORTAL_PAYMENTS_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal' // N33 F2
+import { PORTAL_BRAND_CUSTOMERS_VIEW } from '@nexus/factory-domain/brand-book/permissions'
 import { PORTAL_CUSTOMER_DOCUMENTS_VIEW } from '@nexus/factory-domain/sales/portal-documents/permissions'
 import { PORTAL_PAYMENTS_VIEW } from '@nexus/factory-domain/payments/online/permissions'
 import { PORTAL_SAMPLES_VIEW } from '@nexus/factory-domain/sales/portal-samples/permissions'
@@ -20,6 +22,7 @@ import { documentChoiceFacts } from '../../modules/sales/portal-documents/librar
 import { sampleChoiceFacts } from '../../modules/sales/portal-samples/bar'
 import { portalPriceChoiceFacts } from '../../modules/pricing/prices' // N33 F1
 import { portalAgreedChoiceFacts } from '../../modules/pricing/portal-agreed'
+import { bookChoiceFacts } from '../../modules/brand-book/bar' // N33 F2
 import { appClock } from '../portal/tasks/clock'
 import { portalSessionOf } from '../auth/portal/authenticator'
 import { portalOf } from '../auth/portal/service'
@@ -121,6 +124,15 @@ const SOURCES: ReadonlyMap<string, PortalFilterSource> = new Map(
     portalSource(PORTAL_AGREED_FILTERS, PORTAL_SALES_ORDERS_VIEW, {
       product: async (portal, ask) => listedChoices((await portalAgreedChoiceFacts(portal.app, portal.request)).products, ask),
       material: async (portal, ask) => noneFirst(NO_MATERIAL, (await portalAgreedChoiceFacts(portal.app, portal.request)).materials, ask),
+    }),
+    // N33 F2: the brand's own book, read as its pages read it (openBook: the agreement, the office preview refused, the partner scope; the
+    // views: no city without the contact details). Payments' fields need the price grain (the door above refuses it 403 before any read).
+    portalSource(PORTAL_CUSTOMERS_FILTERS, PORTAL_BRAND_CUSTOMERS_VIEW, {
+      city: async (portal, ask) => listedChoices((await bookChoiceFacts(portal.app, portal.request)).cities, ask),
+    }),
+    portalSource(PORTAL_PAYMENTS_FILTERS, PORTAL_BRAND_CUSTOMERS_VIEW, {
+      endCustomer: async (portal, ask) => listedChoices((await bookChoiceFacts(portal.app, portal.request)).customers, ask),
+      order: async (portal, ask) => listedChoices((await bookChoiceFacts(portal.app, portal.request)).orders, ask),
     }),
   ].map((source) => [source.spec.list, source] as const),
 )
