@@ -299,6 +299,7 @@ function StylesSection({ model, actions }: { model: SamplesViewModel; actions?: 
         keys={[{ keys: ['↵'], does: t('keys.styleRounds') }]}
         onHelp={actions?.onHelp}
         onOpen={(row) => actions?.onStyle?.(row)}
+        onRowClick={(row) => actions?.onStyle?.(row) /* PR-6 C4: a click on the row does what Enter does (its buttons keep their own) */}
         state={state}
         cards={{}}
         keysOpen={model.keysOpen === 'styles'}
@@ -313,6 +314,7 @@ function RoundsSection({ model, actions }: { model: SamplesViewModel; actions?: 
   const latest = useRef({ model, actions })
   latest.current = { model, actions }
   const discussOn = model.discuss ?? false // B-TH-073
+  const openRound = (row: RoundRead): void => (row.waitingRequestId ? actions?.onDecide?.(row.waitingRequestId) : actions?.onOpenRound?.(row))
 
   const columns = useMemo((): ColDef<RoundRead>[] => {
     const RoundCell = ({ data }: ICellRendererParams<RoundRead>) =>
@@ -416,7 +418,8 @@ function RoundsSection({ model, actions }: { model: SamplesViewModel; actions?: 
         selection={{ selected: [...selected], onChange: (ids) => actions?.onSelectRounds?.(ids), actions: bulk }}
         keys={[{ keys: ['↵'], does: t('keys.openRound') }]}
         onHelp={actions?.onHelp}
-        onOpen={(row) => (row.waitingRequestId ? actions?.onDecide?.(row.waitingRequestId) : actions?.onOpenRound?.(row))}
+        onOpen={openRound}
+        onRowClick={openRound /* PR-6 C4: a click on the row does what Enter does */}
         state={state}
         cards={{}}
         keysOpen={model.keysOpen === 'rounds'}

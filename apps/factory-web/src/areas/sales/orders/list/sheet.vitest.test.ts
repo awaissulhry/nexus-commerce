@@ -582,12 +582,12 @@ describe('F-CP-105: Columns: Work · Money', () => {
 
   it('the design cases (SCR-033 Work): as Owner the toggle on Money; as Sales worker and as Production manager no toggle, no money column', async () => {
     const owner = await html('work-cols-money')
-    expect(owner).toContain('fw-pc-cols')
+    expect(owner).toContain('fw-cpw-cols')
     expect(owner).toContain('Columns')
     expect(owner).toContain('Money')
     for (const id of ['work-cols-sales-worker', 'work-cols-manager']) {
       const seen = await html(id)
-      expect(seen, id).not.toContain('fw-pc-cols')
+      expect(seen, id).not.toContain('fw-cpw-cols')
       expect(seen, id).not.toContain('Price check')
       expect(seen, id).not.toContain("Customer's price")
     }

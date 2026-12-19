@@ -62,6 +62,26 @@ describe('partner notifications (B-W2b-167, PLT-148)', () => {
     expect(partnerSentence({ messageKey: 'portal.task.reminded', recordLabel: 'PO-1', params: { kind: 'CONFIRM_PO', dueAt: '2026-11-05T11:00:00.000Z' } }, 'it', 'Factory Spa')).toBe("Promemoria: Conferma l'ordine PO-1 (entro il 5 nov)")
   })
 
+  // Next round PR-6 (D5): "Reminder: Accept quote — (by 13 Nov)" — the API labels a record with no number of its own "—"; the bell
+  // leaves it out as the portal Home does, in both languages, for every kind; a real label is still named.
+  it('a reminder of a record with no number of its own ("—" or no label) names no dash', () => {
+    const reminder = (recordLabel: string, kind = 'ACCEPT_QUOTE') => ({ messageKey: 'portal.task.reminded', recordLabel, params: { kind, dueAt: '2026-11-13T17:00:00.000Z' } })
+    expect(partnerSentence(reminder('—'), 'en', 'Factory Spa')).toBe('Reminder: Accept quote (by 13 Nov)')
+    expect(partnerSentence(reminder('—'), 'it', 'Factory Spa')).toBe("Promemoria: Accetta l'offerta (entro il 13 nov)")
+    expect(partnerSentence(reminder(''), 'en', 'Factory Spa')).toBe('Reminder: Accept quote (by 13 Nov)')
+    expect(partnerSentence(reminder(' — '), 'en', 'Factory Spa')).toBe('Reminder: Accept quote (by 13 Nov)')
+    expect(partnerSentence({ messageKey: 'portal.task.opened', recordLabel: '—', params: { kind: 'ACCEPT_QUOTE' } }, 'en', 'Factory Spa')).toBe('Factory Spa asks you: Accept quote')
+    for (const kind of Object.keys(KIND_RULES)) {
+      for (const locale of ['it', 'en'] as const) {
+        const words = partnerSentence(reminder('—', kind), locale, 'Factory Spa')
+        expect(words, `${kind} ${locale}`).not.toContain('—')
+        expect(words, `${kind} ${locale}`).not.toMatch(/\s{2}|[{}]/)
+      }
+    }
+    // A real label is named as before.
+    expect(partnerSentence(reminder('#4'), 'en', 'Factory Spa')).toBe('Reminder: Accept quote #4 (by 13 Nov)')
+  })
+
   // th2-backend step 7 (threads plan §0.5, counts do not leak): a customer's request, quote or order by its OWN number.
   it("names a customer's request, quote or order by its own number in the reader's language, never the office's series", () => {
     const order = { recordLabel: '#12', params: { yourKind: 'ORDER', yourSeq: 12 } }
