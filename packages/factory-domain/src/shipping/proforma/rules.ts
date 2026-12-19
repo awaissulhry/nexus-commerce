@@ -3,6 +3,8 @@ import { canonicalJson } from '../../accounting/manifest'
 import { isCurrencyCode, toMinorUnits, type CurrencyCode, type DecimalString } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
 import type { DocumentInput, DocumentLanguage, DocumentLine, DocumentParty, DocumentReference, PostalAddress, ProformaFacts, ProformaPurpose, VatSummary } from '../../documents/model'
+import { customerOrderRefOf } from '../../sales/customer-numbers'
+import { customerPaperNumber } from '../../sales/quotes/document'
 import { Dec, parseDecimal } from '../../tax/decimal'
 import { isNaturaCode } from '../../tax/natura'
 import { ITALIAN_VAT_RATES } from '../../tax/vat-rates'
@@ -168,6 +170,25 @@ export function customsDescription(goods: string, customs: { readonly hsCode: st
   if (customs.hsCode?.trim()) parts.push(`HS ${customs.hsCode.trim()}`)
   if (customs.originCountry?.trim()) parts.push(`${language === 'it' ? 'Origine' : 'Origin'} ${customs.originCountry.trim().toUpperCase()}`)
   return parts.join(' · ')
+}
+
+/**
+ * Q2 = A (next round PR-12, D6; the Owner's answer of 2026-12-18: "the customer's own number on EVERY paper the customer reads"):
+ * how a deposit request's proforma names its order and its quote — the order as its customer names it (its PO, else its own "#12",
+ * sales/customer-numbers customerOrderRefOf, with the order's date), the quote by its own number and version ("#3 v2",
+ * sales/quotes/document customerPaperNumber); never the office's SO-… or QT-…: the input holds no office number. The same names
+ * go into its line ("Acconto sull'ordine #12"). The proforma prints no bank reference (the deposit page keeps the office's there).
+ */
+export function prepaymentNames(input: {
+  readonly order: { readonly customerRef: string | null; readonly customerSeq: number | null; readonly orderDate: BusinessDate } | null
+  readonly quote: { readonly customerSeq: number | null; readonly revision: number } | null
+}): { readonly references: DocumentReference[]; readonly on: { readonly order: string | null; readonly quote: string | null } } {
+  const order = input.order ? customerOrderRefOf(input.order) : null
+  const quote = input.quote ? customerPaperNumber('QUOTE', input.quote.customerSeq, input.quote.revision) : null
+  return {
+    references: [...(order ? [{ kind: 'CUSTOMER_ORDER' as const, number: order, date: input.order!.orderDate }] : []), ...(quote ? [{ kind: 'QUOTE' as const, number: quote }] : [])],
+    on: { order, quote },
+  }
 }
 
 /** The words of a deposit request's line, in the document's language. */
