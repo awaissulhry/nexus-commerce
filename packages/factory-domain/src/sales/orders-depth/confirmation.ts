@@ -7,7 +7,8 @@ import type { PrintedOption } from '../../documents/options-block'
 import { decimalText, roundTo } from '../../product/units/units'
 import { Dec, HUNDRED } from '../../tax/decimal'
 import type { PriceBasis } from '../../tax/vat-summary'
-import { lineAmountOf, sizesText, type CustomerSize } from '../quotes/document'
+import { customerOrderRefOf } from '../customer-numbers'
+import { customerPaperNumber, lineAmountOf, sizesText, type CustomerSize } from '../quotes/document'
 
 /**
  * The order confirmation (B-W2b-303; SAL-208; design order.docs.confirmation "The confirmation PDF with lines, sizes, prices,
@@ -19,8 +20,13 @@ import { lineAmountOf, sizesText, type CustomerSize } from '../quotes/document'
  *
  * A version per order: 1, 2, … (GeneratedDocument kind ORDER_CONFIRMATION). Its fingerprint is the contents without the
  * day it was made and without the version number (`confirmationFingerprint`): the same order prints the same, so asking
- * for a confirmation of an unchanged order gives the newest version back instead of a new one. The document number is the
- * order's number and the version ("SO-2026-0012 v2").
+ * for a confirmation of an unchanged order gives the newest version back instead of a new one.
+ *
+ * Q2b = A (next round PR-12, D6; the Owner's answer of 2026-12-18): the paper names the order by the customer's OWN number and the
+ * version ("#12 v2", sales/quotes/document customerPaperNumber), its quote likewise ("#3 v1"), and the order as the customer names it
+ * (its PO, else "#12", with the order's date); never the office's SO-… or QT-…: the model holds no office number. Its office record
+ * (GeneratedDocument.number, the office's versions list) keeps the office's ("SO-2026-0012 v2", confirmationNumber). A version
+ * printed before with the office's number no longer prints the same, so it reads out of date once and the next one is made.
  */
 
 export const CONFIRMATION_KIND = 'ORDER_CONFIRMATION' as const
@@ -49,7 +55,8 @@ export interface ConfirmationLine {
 }
 
 export interface CustomerOrder {
-  readonly number: string
+  /** Q2b = A: the customer's own running number of the order (SalesOrder.customerSeq, "Your order 12"); null: none yet. */
+  readonly customerSeq: number | null
   readonly version: number
   /** The day it is made: the document's date (not in the fingerprint). */
   readonly date: BusinessDate
@@ -58,7 +65,8 @@ export interface CustomerOrder {
   readonly priceBasis: PriceBasis
   readonly orderDate: BusinessDate
   readonly customerRef: string | null
-  readonly quoteNumber: string | null
+  /** Q2b = A: the accepted quote version it was made from, by the customer's own quote number and the version; null: none. */
+  readonly quote: { readonly customerSeq: number | null; readonly revision: number } | null
   readonly promiseDate: BusinessDate | null
   readonly paymentTerms: string | null
   /** The Incoterm and its place in words ("DAP Milano (Delivered at place)"); null: none. */
@@ -72,7 +80,10 @@ export interface CustomerOrder {
   readonly deposit: { readonly amount: MinorUnits; readonly kind: string } | null
 }
 
-/** The number a version prints: the order's number and the version. */
+/**
+ * The office's number of a version ("SO-2026-0012 v2"): its record (GeneratedDocument.number) and the office's versions list only.
+ * Q2b = A: the paper and its mail print the customer's own (customerPaperNumber('ORDER', …): "#12 v2").
+ */
 export const confirmationNumber = (number: string, version: number): string => `${number} v${version}`
 
 const WORDS = {
@@ -123,10 +134,12 @@ export function confirmationDocument(order: CustomerOrder, money: (minor: MinorU
     // B-W2b-374: printed after the description (layout ORDER_CONFIRMATION/2).
     options: line.options ?? null,
   }))
+  // Q2b = A: the order as its customer names it (its PO, else its own "#12") with the order's date, as a DDT does; the quote by its
+  // own number and version. Never the office's SO-… or QT-… (no SALES_ORDER reference: it named the office's number).
+  const own = customerOrderRefOf(order)
   const references: DocumentReference[] = [
-    ...(order.customerRef ? [{ kind: 'CUSTOMER_ORDER' as const, number: order.customerRef }] : []),
-    ...(order.quoteNumber ? [{ kind: 'QUOTE' as const, number: order.quoteNumber }] : []),
-    { kind: 'SALES_ORDER', number: order.number, date: order.orderDate },
+    ...(own ? [{ kind: 'CUSTOMER_ORDER' as const, number: own, date: order.orderDate }] : []),
+    ...(order.quote ? [{ kind: 'QUOTE' as const, number: customerPaperNumber('QUOTE', order.quote.customerSeq, order.quote.revision) }] : []),
   ]
   const notes = [
     ...(order.season ? [words.season(order.season.code, order.season.name)] : []),
@@ -137,7 +150,7 @@ export function confirmationDocument(order: CustomerOrder, money: (minor: MinorU
   return {
     type: 'ORDER_CONFIRMATION',
     language: order.language,
-    number: confirmationNumber(order.number, order.version),
+    number: customerPaperNumber('ORDER', order.customerSeq, order.version), // Q2b = A: "#12 v2"
     date: order.date,
     currency: order.currency,
     party: { name: order.party.name, address: order.party.address, vatNumber: order.party.vatNumber, fiscalCode: order.party.fiscalCode, email: order.party.email },
@@ -163,7 +176,10 @@ export function confirmationFingerprint(order: CustomerOrder): string {
   return createHash('sha256').update(`order-confirmation/1 ${canonicalJson(contents)}`).digest('hex')
 }
 
-/** The mail that carries a confirmation, in the order's language (the office may write its own words). */
+/**
+ * The mail that carries a confirmation, in the order's language (the office may write its own words). `number`: the paper's number
+ * as the customer reads it (customerPaperNumber('ORDER', …): "#12 v2"), never the office's SO-… (Q2b = A).
+ */
 export function confirmationMail(input: { readonly language: DocumentLanguage; readonly number: string; readonly recipientName: string | null; readonly message: string | null }): { readonly subject: string; readonly body: string } {
   if (input.language === 'it') {
     const opening = input.message?.trim() ? input.message.trim() : `${input.recipientName ? `Gentile ${input.recipientName},` : 'Buongiorno,'}\n\nin allegato la conferma del vostro ordine ${input.number}. Vi preghiamo di controllarla e di segnalarci subito ogni differenza.`

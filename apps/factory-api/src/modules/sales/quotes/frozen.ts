@@ -18,11 +18,15 @@ import type { CommandTx } from '../../../core/command'
 
 export type Reader = FactoryClient | CommandTx
 
-/** The Quote columns the partner role reads. */
+/**
+ * The Quote columns the partner role reads. customerSeq (TH-1b: readable by its customer's people): Q2 = A (next round PR-12, D6),
+ * the papers name the quote by it ("#3 v2"); `number` (the office's QT-…) stays for the bank's reference and the office's records.
+ */
 export const CUSTOMER_QUOTE_COLUMNS = {
   id: true,
   companyId: true,
   number: true,
+  customerSeq: true,
   partyId: true,
   contactId: true,
   customerRef: true,
@@ -117,7 +121,8 @@ export async function lineLabels(db: Reader, lines: readonly Pick<CustomerLineRe
 const languageOf = (value: string): DocumentLanguage => (value === 'en' ? 'en' : 'it')
 
 export interface CustomerQuoteInput {
-  readonly quote: Pick<CustomerQuoteRow, 'number' | 'customerRef'>
+  /** Q2 = A: its own number (customerSeq), never the office's QT-…: the model has no field for it. */
+  readonly quote: Pick<CustomerQuoteRow, 'customerSeq' | 'customerRef'>
   readonly version: Pick<
     CustomerVersionRow,
     'revision' | 'currency' | 'language' | 'taxMode' | 'validUntil' | 'firmOffer' | 'promiseDate' | 'paymentTerms' | 'termsText' | 'termsVersion' | 'depositPct' | 'depositKind' | 'depositAmount' | 'noWithdrawal' | 'netAmount' | 'vatAmount' | 'grossAmount'
@@ -175,7 +180,7 @@ export function customerQuoteOf(input: CustomerQuoteInput): CustomerQuote {
   const deposit = depositPct !== null && version.depositAmount !== null && version.depositAmount > 0 ? { pct: depositPct, kind: (version.depositKind ?? 'ACCONTO') as DepositKind, amount: version.depositAmount } : null
   const validUntil = dayOf(version.validUntil)!
   return {
-    number: input.quote.number,
+    customerSeq: input.quote.customerSeq,
     revision: version.revision,
     date: input.date,
     language,

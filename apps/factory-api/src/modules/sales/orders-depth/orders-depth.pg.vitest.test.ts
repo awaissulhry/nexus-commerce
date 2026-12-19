@@ -289,7 +289,13 @@ describe('the order confirmation (SAL-208)', () => {
     expect(sent.confirmation.sentAt).not.toBeNull()
     const outbound = await one<Json>(`SELECT subject, "recordType", "recordId", "to" FROM "EmailOutbound" WHERE id = $1`, [sent.outboundId])
     expect(outbound).toMatchObject({ recordType: 'SalesOrder', recordId: orderA.id, to: ['buyer.p1@example.com'] })
-    expect(outbound.subject).toContain(`${orderA.number} v2`)
+    // Q2b = A (next round PR-12, D6): the mail names the customer's own number and the version ("#12 v2"), never the office's SO-…;
+    // the office's versions list keeps the office's ("SO-… v1", above).
+    const { customerSeq } = await one<{ customerSeq: number }>(`SELECT "customerSeq" FROM "SalesOrder" WHERE id = $1`, [orderA.id])
+    expect(outbound.subject).toContain(`#${customerSeq} v2`)
+    expect(outbound.subject).not.toContain(orderA.number)
+    const pdf = await one<{ originalName: string }>(`SELECT f."originalName" FROM "GeneratedDocument" g JOIN "StoredFile" f ON f.id = g."fileId" WHERE g."recordType" = 'SalesOrder' AND g."recordId" = $1 AND g.version = 2`, [orderA.id])
+    expect(pdf.originalName).toBe(`Conferma d'ordine #${customerSeq} v2.pdf`)
     expect(await orderRow(orderA.id)).toMatchObject({ confirmationVersion: 2 })
     expect(await outbox('sales_order.confirmation_sent', orderA.id)).toEqual([expect.objectContaining({ version: 2, outboundId: sent.outboundId })])
     await no('reader', 'POST', `/sales/orders/${orderA.id}/confirmation`, {}, 403)

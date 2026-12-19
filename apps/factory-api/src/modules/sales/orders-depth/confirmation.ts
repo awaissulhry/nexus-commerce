@@ -13,7 +13,7 @@ import { actorOf } from '../../../core/context'
 import { orderLinesPrinted } from '../configurator/printed'
 import { CONFIRMATION_KIND, confirmationDocument, confirmationFingerprint, confirmationMail, confirmationNumber, ppeWords, type CustomerOrder } from '@nexus/factory-domain/sales/orders-depth/confirmation'
 import { incotermWords } from '@nexus/factory-domain/sales/quote-terms/rules'
-import { quoteDocumentNumber } from '@nexus/factory-domain/sales/quotes/document'
+import { customerPaperNumber } from '@nexus/factory-domain/sales/quotes/document'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { priceBasisOf, priceText } from '@nexus/factory-domain/sales/quotes/quotes'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -82,7 +82,7 @@ async function customerOrderOf(db: Reader, order: OrderRow, version: number, dat
   const styles = new Map((await db.style.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.styleId))] } }, select: { id: true, code: true, name: true, sizes: true, ppeCategory: true, ppeStandard: true, ppeClass: true } })).map((row) => [row.id, row]))
   const colourways = new Map((await db.colourway.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.colourwayId))] } }, select: { id: true, code: true } })).map((row) => [row.id, row.code]))
   const deliveries = lines.length === 0 ? [] : await db.salesOrderLineDelivery.findMany({ where: { lineId: { in: lines.map((line) => line.id) } }, select: { lineId: true, deliveryDate: true, quantity: true }, orderBy: [{ deliveryDate: 'asc' }, { id: 'asc' }] })
-  const version_ = order.quoteVersionId ? await db.quoteVersion.findUnique({ where: { id: order.quoteVersionId }, select: { revision: true, priceListVersionId: true, quote: { select: { number: true, contactId: true } } } }) : null
+  const version_ = order.quoteVersionId ? await db.quoteVersion.findUnique({ where: { id: order.quoteVersionId }, select: { revision: true, priceListVersionId: true, quote: { select: { customerSeq: true, contactId: true } } } }) : null
   const showDiscount = await discountShownFor(db, version_?.priceListVersionId ?? null)
   const season = extra.seasonId ? await db.season.findUnique({ where: { id: extra.seasonId }, select: { code: true, name: true } }) : null
   const contactId = version_?.quote.contactId ?? null
@@ -97,7 +97,9 @@ async function customerOrderOf(db: Reader, order: OrderRow, version: number, dat
   // B-W2b-374 (XF3:03): the lines' options as printed (a line without any leaves the fingerprint as it was).
   const options = await orderLinesPrinted(db, lines.map((line) => line.id), language)
   return {
-    number: order.number,
+    // Q2b = A (next round PR-12, D6): the paper names the order and its quote by the customer's own numbers ("#12 v2", "#3 v1");
+    // the office's SO-… stays on its record (GeneratedDocument.number) and its screens.
+    customerSeq: order.customerSeq,
     version,
     date,
     language,
@@ -105,7 +107,7 @@ async function customerOrderOf(db: Reader, order: OrderRow, version: number, dat
     priceBasis: priceBasisOf(order.taxMode),
     orderDate: dayOf(order.orderDate),
     customerRef: order.customerRef,
-    quoteNumber: version_ ? quoteDocumentNumber(version_.quote.number, version_.revision) : null,
+    quote: version_ ? { customerSeq: version_.quote.customerSeq, revision: version_.revision } : null,
     promiseDate: order.promiseDate ? dayOf(order.promiseDate) : null,
     paymentTerms: order.paymentTerms,
     deliveryTerms: incotermWords(extra.incoterm, extra.incotermPlace, language),
@@ -326,7 +328,8 @@ export async function sendConfirmation(files: FilesRuntime, caller: CommandCalle
     const locked = await tx.$queryRaw<{ status: string }[]>`SELECT status::text AS status FROM "SalesOrder" WHERE id = ${order.id}::uuid FOR UPDATE`
     if (!locked[0] || NOT_NOW.has(locked[0].status)) throw new InvalidStateError(`${order.number} may not be confirmed now.`)
     const kept = await keepInCommand(tools, order, prepared)
-    const number = confirmationNumber(order.number, kept.version)
+    // Q2b = A: the mail names the paper as it prints ("#12 v2"), never the office's SO-….
+    const number = customerPaperNumber('ORDER', order.customerSeq, kept.version)
     const mail = confirmationMail({ language: prepared.language, number, recipientName: body.to && body.to.length > 0 ? null : (recipient.contact?.name ?? null), message: body.message ?? null })
     const sent = await sendEmail(tools, {
       record: { type: 'SalesOrder', id: order.id },

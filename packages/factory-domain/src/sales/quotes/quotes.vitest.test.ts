@@ -26,6 +26,8 @@ import {
   type SizeRow,
 } from './quotes'
 import { QUOTE_RULE_DEFAULTS, quoteRuleProblems } from './rules'
+import { customerPaperNumber, quoteDocumentNumber, quoteMail, acceptanceMail } from './document'
+import { customerNumberOf } from '../customer-numbers'
 
 /**
  * Quotes' pure rules (B-W1-21), every figure made up and worked out by hand. The costs per garment are the costing seed's
@@ -339,5 +341,30 @@ describe('states, validity and rules', () => {
       'body/defaultDepositPct',
       'body/defaultValidityDays',
     ])
+  })
+})
+
+// Q2 = A, Q2b = A (next round PR-12, D6; the Owner's answers of 2026-12-18): the number on a paper the customer reads.
+describe("the customer's own number on its papers (Q2 = A)", () => {
+  it('a quote and an order confirmation print the own number and the version, the same in Italian and English', () => {
+    expect(customerPaperNumber('QUOTE', 3, 2)).toBe('#3 v2')
+    expect(customerPaperNumber('ORDER', 12, 1)).toBe('#12 v1')
+    // The same "#3" the portal, the brand book and the DDT show ("Your quote 3" / "Il vostro preventivo 3").
+    expect(customerNumberOf('QUOTE', 3)).toEqual({ seq: 3, words: { en: 'Your quote 3', it: 'Il vostro preventivo 3' } })
+    // Not given yet: "—", never a made-up number or the office's.
+    expect(customerPaperNumber('QUOTE', null, 2)).toBe('— v2')
+    expect(customerPaperNumber('ORDER', undefined, 1)).toBe('— v1')
+  })
+
+  it("never the office's series on the customer's mail; the office keeps its own number for its records and the bank", () => {
+    const number = customerPaperNumber('QUOTE', 3, 2)
+    for (const language of ['it', 'en'] as const) {
+      const sent = quoteMail({ language, number, validUntil: '2026-11-28', linkUntil: '2026-12-12', recipientName: null, message: null, resend: false })
+      expect(sent.subject).toBe(language === 'it' ? 'Offerta #3 v2' : 'Quotation #3 v2')
+      const accepted = acceptanceMail({ language, number, acceptedAt: new Date('2026-10-29T14:30:00Z'), timeZone: 'Europe/Rome', signerName: 'Anna Finta', depositText: null })
+      expect(accepted.subject).toContain('#3 v2')
+      expect(`${sent.subject} ${sent.stored} ${accepted.subject} ${accepted.body}`).not.toMatch(/QT-|Q-\d|SO-/)
+    }
+    expect(quoteDocumentNumber('QT-2026-0007', 2)).toBe('QT-2026-0007 v2')
   })
 })

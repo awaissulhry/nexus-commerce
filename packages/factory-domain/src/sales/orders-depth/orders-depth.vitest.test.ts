@@ -74,7 +74,7 @@ describe('the SALES_ORDER facts (SAL-205)', () => {
 })
 
 const ORDER: CustomerOrder = {
-  number: 'SO-EX-0001',
+  customerSeq: 12,
   version: 2,
   date: '2026-11-13',
   language: 'en',
@@ -82,7 +82,7 @@ const ORDER: CustomerOrder = {
   priceBasis: 'NET',
   orderDate: '2026-11-10',
   customerRef: 'PO-EX-7',
-  quoteNumber: 'Q-EX-0003 v2',
+  quote: { customerSeq: 3, revision: 2 },
   promiseDate: '2027-02-01',
   paymentTerms: '30 days end of month',
   deliveryTerms: 'DAP Milano (Delivered at place)',
@@ -98,12 +98,14 @@ const ORDER: CustomerOrder = {
 describe('the order confirmation (SAL-208)', () => {
   it('composes the fixed ORDER_CONFIRMATION layout: lines with sizes, PPE class and deliveries, the discount, the references and terms', () => {
     const document = confirmationDocument(ORDER, (minor) => `€ ${(minor / 100).toFixed(2)}`)
-    expect(document).toMatchObject({ type: 'ORDER_CONFIRMATION', number: 'SO-EX-0001 v2', deliveryDate: '2027-02-01', deliveryTerms: 'DAP Milano (Delivered at place)' })
+    // Q2b = A (next round PR-12, D6): the customer's own number and the version, never the office's SO-….
+    expect(document).toMatchObject({ type: 'ORDER_CONFIRMATION', number: '#12 v2', deliveryDate: '2027-02-01', deliveryTerms: 'DAP Milano (Delivered at place)' })
     expect(document.lines[0]).toMatchObject({ code: 'JK-210 BLK', quantity: '6', uom: 'pcs', unitPrice: '90', discountPercent: '10', amountMinor: 54_000 })
     expect(document.lines[0]!.description).toContain('Sizes: 50×2 · 52×4')
     expect(document.lines[0]!.description).toContain('PPE cat. II · EN 17092-4 · class AA')
     expect(document.lines[0]!.description).toContain('Deliveries: 2027-01-15 × 2 · 2027-02-01 × 4')
-    expect(document.references).toEqual([{ kind: 'CUSTOMER_ORDER', number: 'PO-EX-7' }, { kind: 'QUOTE', number: 'Q-EX-0003 v2' }, { kind: 'SALES_ORDER', number: 'SO-EX-0001', date: '2026-11-10' }])
+    // The order as the customer names it (its PO, with the order's date), its quote by its own number: no SALES_ORDER (office) reference.
+    expect(document.references).toEqual([{ kind: 'CUSTOMER_ORDER', number: 'PO-EX-7', date: '2026-11-10' }, { kind: 'QUOTE', number: '#3 v2' }])
     expect(document.notes).toContain('Season: FW27 - Autumn-winter 2027.')
     expect(document.notes).toContain('Deposit asked: € 197.64.')
     expect(DOCUMENT_LAYOUTS.ORDER_CONFIRMATION.priced).toBe(true)
@@ -111,6 +113,19 @@ describe('the order confirmation (SAL-208)', () => {
     const composed = composeDocument({ ...document, company, sample: false })
     expect(composed.title).toBe('Order confirmation')
     expect(composed.layout).toBe('ORDER_CONFIRMATION/2')
+    expect(composed.identity[0]).toEqual({ label: 'Number', value: '#12 v2' })
+    expect(composed.meta.title).toBe('Order confirmation #12 v2')
+  })
+
+  it('Q2b = A: an order without a PO is named by its own number; nothing printed holds an office series', () => {
+    const document = confirmationDocument({ ...ORDER, customerRef: null, quote: null }, String)
+    expect(document.number).toBe('#12 v2')
+    expect(document.references).toEqual([{ kind: 'CUSTOMER_ORDER', number: '#12', date: '2026-11-10' }])
+    // Not given yet (a row made before the number): "—", never the office's number.
+    expect(confirmationDocument({ ...ORDER, customerSeq: null, customerRef: null }, String).number).toBe('— v2')
+    expect(JSON.stringify(confirmationDocument(ORDER, String))).not.toMatch(/SO-|QT-|Q-EX/)
+    // The office's record of a version keeps the office's number (its versions list), never printed.
+    expect(confirmationNumber('SO-2026-0012', 2)).toBe('SO-2026-0012 v2')
   })
 
   // owr-s2-fx4: SalesOrderLine.note is the office's floor note ("For the floor — no prices"); the confirmation carries no field for
@@ -131,12 +146,14 @@ describe('the order confirmation (SAL-208)', () => {
   it('the fingerprint ignores the day and the version; anything printed changes it', () => {
     expect(confirmationFingerprint({ ...ORDER, date: '2026-12-01', version: 3 })).toBe(confirmationFingerprint(ORDER))
     expect(confirmationFingerprint({ ...ORDER, promiseDate: '2027-02-08' })).not.toBe(confirmationFingerprint(ORDER))
+    // Q2b = A: the numbers printed are printed contents too.
+    expect(confirmationFingerprint({ ...ORDER, quote: { customerSeq: 4, revision: 2 } })).not.toBe(confirmationFingerprint(ORDER))
     expect(confirmationNumber('SO-1', 4)).toBe('SO-1 v4')
   })
 
   it('the mail in the order language, or the office\'s own words; the PPE words of a style', () => {
-    expect(confirmationMail({ language: 'it', number: 'SO-1 v1', recipientName: 'Ufficio acquisti', message: null })).toEqual({ subject: "Conferma d'ordine SO-1 v1", body: expect.stringContaining('Gentile Ufficio acquisti,') })
-    expect(confirmationMail({ language: 'en', number: 'SO-1 v1', recipientName: null, message: 'Our own words.' })).toEqual({ subject: 'Order confirmation SO-1 v1', body: 'Our own words.' })
+    expect(confirmationMail({ language: 'it', number: '#12 v1', recipientName: 'Ufficio acquisti', message: null })).toEqual({ subject: "Conferma d'ordine #12 v1", body: expect.stringContaining('la conferma del vostro ordine #12 v1.') })
+    expect(confirmationMail({ language: 'en', number: '#12 v1', recipientName: null, message: 'Our own words.' })).toEqual({ subject: 'Order confirmation #12 v1', body: 'Our own words.' })
     expect(ppeWords({ ppeCategory: 'NOT_PPE', ppeStandard: null, ppeClass: null }, 'en')).toBeNull()
     expect(ppeWords({ ppeCategory: 'CATEGORY_II', ppeStandard: 'EN 17092-4', ppeClass: 'AA' }, 'it')).toBe('DPI cat. II · EN 17092-4 · classe AA')
   })

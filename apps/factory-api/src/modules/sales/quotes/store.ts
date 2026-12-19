@@ -53,6 +53,7 @@ export const QUOTE_COLUMNS = {
   id: true,
   companyId: true,
   number: true,
+  customerSeq: true, // Q2 = A (next round PR-12, D6): the customer's own number its papers and mails print ("#3 v2")
   partyId: true,
   contactId: true,
   customerRef: true,

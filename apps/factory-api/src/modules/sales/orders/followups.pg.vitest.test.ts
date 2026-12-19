@@ -155,14 +155,19 @@ describe("a typed order's deposit: its event and its page (Z4:06)", () => {
     expect(sent.link.to).toBe('accounts.p1@example.com')
     const mail = h.ses.mails.slice(before).find((entry) => entry.outboundId === sent.emailId)!
     const text = textOf(mail.raw)
-    expect(text).toContain(`ordine ${typed.number}`)
+    // Q2 = A (next round PR-12, D6): the mail and the page name the order by its PO, else the customer's own "#12" — never the
+    // office's SO-…; the bank's reference alone keeps the office number (unique for the factory's bank).
+    const [own] = await admin(`SELECT "customerRef", "customerSeq" FROM "SalesOrder" WHERE id = $1`, [typed.id])
+    const ownOrder = own!.customerRef?.trim() ? own!.customerRef.trim() : `#${own!.customerSeq}`
+    expect(text).toContain(`ordine ${ownOrder}`)
+    expect(text).not.toContain(typed.number)
     const [thread] = await admin(`SELECT t."recordType", t."recordId" FROM "EmailOutbound" o JOIN "Thread" t ON t.id = o."threadId" WHERE o.id = $1`, [sent.emailId])
     expect(thread).toEqual({ recordType: 'SalesOrder', recordId: typed.id })
     expect(await events('deposit_request.link_sent', deposit.id)).toEqual([{ depositRequestId: deposit.id, quoteId: null, orderId: typed.id, partyId: P1, linkId: sent.link.id }])
     const token = decodeURIComponent(/#token=(\S+)/.exec(text)?.[1] ?? '')
     const page = await h.app.inject({ method: 'GET', url: '/payments/link/deposit', headers: { 'x-factory-link': token } })
     expect(page.statusCode, page.body).toBe(200)
-    expect(page.json()).toMatchObject({ quote: null, order: { number: typed.number }, deposit: { depositPct: '30', paid: false } })
+    expect(page.json()).toMatchObject({ quote: null, order: { number: ownOrder }, deposit: { depositPct: '30', paid: false } })
     expect(page.json().instructions.reference).toContain(typed.number)
     // A contact of another customer is refused in words.
     const foreign = idIn('party-contact:P3:buyer')
