@@ -35,6 +35,11 @@ import type { NewDesignBody, NewDesignView } from './contract'
  * no office creator; the audit names the portal person. One press, one design: the Idempotency-Key. WALL: the draft is the customer's
  * own design (brandPartyId); its "Your designs" and product page show it to that customer only (sales/portal-ordering/browse.ts
  * ownDesignsOf), never to another customer, and the office reads it in Products › Drafts ("Made for …").
+ *
+ * D1 = A (next round PR-12, C1; the Owner's answer of 2026-12-18): EVERY customer may make its own design — a brand or a plain
+ * customer (a shop, a club, a single person): the style is made for the session's own party with any customer role
+ * (`ownCustomer`, product/styles/store.ts brandProblems), so a customer without the BRAND role is no longer refused. The wall stays:
+ * the brand is still the session's own party, never one the body names.
  */
 export async function askNewDesign(app: FastifyInstance, request: FastifyRequest, body: NewDesignBody, idempotencyKey: string | undefined): Promise<NewDesignView> {
   const reader = portalReader(app, request)
@@ -91,7 +96,7 @@ export async function askNewDesign(app: FastifyInstance, request: FastifyRequest
         caller,
         { name: 'portal.product.newDesign', idempotencyKey: idempotencyKey === undefined ? undefined : attempt === 1 ? idempotencyKey : `${idempotencyKey}:${attempt}`, input: { partyId, personId: reader.session.userId, name, kind: body.kind ?? null, productTypeId: body.productTypeId ?? null, pictureFileId: body.pictureFileId ?? null } },
         async (tools) => {
-          const made = await makeStyleInCommand(tools, style, prepared)
+          const made = await makeStyleInCommand(tools, style, prepared, { ownCustomer: true }) // D1 = A: any customer's own design
           await createRevisionInCommand(tools, made.id, { changeNote: 'Asked from the portal.' })
           tools.audit({ recordType: 'Style', recordId: made.id, companyId, after: { raisedFrom: 'PORTAL', partyId, personId: reader.session.userId, kind: body.kind ?? null, productTypeId: typeId } })
           return { styleId: made.id, code: made.code }

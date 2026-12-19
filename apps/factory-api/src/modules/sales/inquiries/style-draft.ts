@@ -26,6 +26,10 @@ import { viewInCommand } from './inquiries'
  * that no other customer's private label is named). Then the files picked are carried to the style (Use on…, ./carry.ts).
  * A style needs a released revision and an active colourway before an order takes it (the style's own page says so); "Make
  * order" stays held until the request's lines name it.
+ *
+ * D1 = A (next round PR-12, C1; the Owner's answer of 2026-12-18): every customer may have its own design — a brand or a plain
+ * customer (a shop, a club, a single person): the style is the REQUEST's customer's own (`ownCustomer`, product/styles/store.ts
+ * brandProblems: any customer role), so a request of a customer without the BRAND role is no longer refused.
  */
 
 /** POST /sales/inquiries/:inquiryId/style-draft: "Make style draft". */
@@ -58,7 +62,7 @@ export async function styleDraftOf(caller: CommandCaller, inquiryId: string, bod
     const row = (await readInquiryRow(tools.tx, inquiry.id)) as InquiryData
     if (row.version !== body.version) throw new StaleVersionError('Inquiry', row.id, row.version, body.version)
     refuse(styleDraftRefusal(factsOf(row), row.styleIds.length))
-    const style = await makeStyleInCommand(tools, styleBody, prepared)
+    const style = await makeStyleInCommand(tools, styleBody, prepared, { ownCustomer: true }) // D1 = A: the request's own customer
     const styleIds = [...row.styleIds, style.id].slice(0, STYLE_DRAFTS_MAX)
     const { count } = await tools.tx.inquiry.updateMany({ where: { id: row.id, version: row.version }, data: { styleIds, version: row.version + 1, updatedAt: tools.now } })
     if (count === 0) throw new StaleVersionError('Inquiry', row.id, row.version + 1, row.version)
