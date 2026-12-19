@@ -1,3 +1,10 @@
+## ds-look-end-2 — SegmentedControl `touch` — 2026-12-19
+
+The re-look of ds-controls (`design/ds-controls-2026-12-19/LOOK-END-2.md`, N2).
+- **SegmentedControl `touch`** (opt-in): each option a 44 px tall target, as `Button touch`, `Input touch` and `Tabs touch`.
+  The Factory portal's first visit puts it beside its touch name field (the switch was 25.8 px beside a 46 px field at 1440).
+  Without it the switch renders byte-for-byte as before: Commerce does not change.
+
 ## ds-look-end — the code boxes: one height with the main button, 44 px in a phone-touch area — 2026-12-19
 
 The end look of ds-controls (`design/ds-controls-2026-12-19/LOOK-END.md` rows 2.5 and 4.3).
