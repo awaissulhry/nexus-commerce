@@ -19,8 +19,9 @@ export const portalAgreedReadSchema = z.object({
 })
 export type PortalAgreedRead = z.infer<typeof portalAgreedReadSchema>
 
-export const readPortalAgreed = (api: ApiClient, year?: number, signal?: AbortSignal): Promise<PortalAgreedRead> =>
-  api.get('/portal/pricing/agreed', { query: { year }, schema: portalAgreedReadSchema, signal })
+/** `f` (N33 F1): the filter bar's term — the rows it keeps, their counts and the new row's choices; none: the whole sheet. */
+export const readPortalAgreed = (api: ApiClient, year?: number, signal?: AbortSignal, f?: string): Promise<PortalAgreedRead> =>
+  api.get('/portal/pricing/agreed', { query: { year, f: f || undefined }, schema: portalAgreedReadSchema, signal })
 
 /** "Yes" on one offer, "Yes to the new prices" (ticked rows) or "Yes to all n new prices": each offer becomes agreed. */
 export const sayYes = (api: ApiClient, body: { year: number; cells: readonly CellPick[] }) =>

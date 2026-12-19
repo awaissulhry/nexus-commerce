@@ -1,4 +1,8 @@
+import { portalAgreedSheet } from '@nexus/factory-domain/pricing/agreed'
+import { PORTAL_AGREED_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal'
+import { readTerm } from '@nexus/factory-domain/views/filters/spec'
 import type { AgreedMay } from '../../../../lib/agreed-grid/model'
+import type { AgreedSheet } from '../../../../lib/agreed-grid/schema'
 import type { PortalAgreedRead } from './api'
 
 /**
@@ -24,3 +28,10 @@ export const PRICES_PATH = '/prices'
 
 /** The live event that says the agreed prices changed (ids only): the page reads again. */
 export const AGREED_EVENT = 'agreed_price.changed'
+
+/**
+ * N33 F1: an act's answer under the filter bar. The read is asked with the term (the server keeps the rows); an act (Yes, Ask, a new row, a
+ * step) answers the whole sheet, so the page keeps of it what the bar keeps — the server's ONE rule (pricing/agreed `portalAgreedSheet`). A
+ * row the customer adds asks the factory for each of its prices, so under the bar's own choices it always stays in view.
+ */
+export const shownSheet = (sheet: AgreedSheet, f: string): AgreedSheet => (f === '' ? sheet : portalAgreedSheet(sheet, readTerm(PORTAL_AGREED_FILTERS, f, () => true).asks))

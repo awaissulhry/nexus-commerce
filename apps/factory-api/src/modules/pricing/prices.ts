@@ -19,12 +19,16 @@ import { PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permiss
 import { piecesByKey, priceKeyOf, stepOf, yearFor, yearOfDay, type UnitPrice } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price'
 import { GOODS_LINE_KINDS, isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
 import { PRICED_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { PORTAL_PRICES_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal' // N33 F1
+import type { Ask } from '@nexus/factory-domain/views/filters/spec'
 import { customerNumberOf, type CustomerNumber } from '@nexus/factory-domain/sales/customer-numbers'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller, CommandTx } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
 import { serverClock } from '../../core/time'
 import { asksOf, choiceOf, dayWhere, filterWhere } from '../../platform/list-filters/where' // N33
+import type { FilterChoice } from '../../platform/list-filters/source'
+import { orderLabelOf } from '../sales/portal-documents/bar' // N33 F1: an order as its customer names it (the library's ONE rule)
 import { appClock } from '../../platform/portal/tasks/clock'
 import { contextOf } from '../parties/store'
 import { NOT_A_PRICE_HOLDER } from '../sales/brand-prices/store'
@@ -64,8 +68,10 @@ import { sheetPartiesOf } from './sheet'
  *                                   access."): the session's party in the portal's company only (customer B never reads A's).
  *   GET /pricing/prices?partyId=    pricelists.view (the manifest) AND the price grain (else 403 "Shown to people who see prices."):
  *                                   every customer pricelists.view reaches, or the one named ("Customer not found." out of reach).
- *   ?f= (the office)                 N33: the filter bar, in the question itself (before the newest 500 of each are taken); its `price` is
- *                                   the tabs' own question and is asked with them. More than one read holds: `cut`.
+ *   ?f= (both doors)                 N33: the filter bar, in the question itself (before the newest 500 of each are taken); its `price` is
+ *                                   the tabs' own question and is asked with them. More than one read holds: `cut`. The office's bar is
+ *                                   PRICED_ORDER_FILTERS (its customers); the portal's PORTAL_PRICES_FILTERS (N33 F1: the session's party
+ *                                   only, every field behind the price grain, + a line's leather).
  *   ?tab=all|neq|open|eq&q=         the search narrows everything first; the tabs count the orders found; the list shows one tab;
  *                                   the KPIs count lines over every order found.
  *   the order's number              owr-s4-10 (B-TH-303, fix-portal-numbers-1): the office reads its own series (SO-…, a request's
@@ -166,16 +172,53 @@ function barWheres(actor: Actor, term: string | undefined, today: BusinessDate):
   }
 }
 
+/** N33 F1: what the portal's Prices bar asks (400: a field the list does not have; 403: a field the person may not use — every one without the price grain). */
+export const portalPricesAsks = (actor: Actor, term: string | undefined): ReadonlyMap<string, Ask> => asksOf(actor, PORTAL_PRICES_FILTERS, term)
+
+/** A line's leather: its chosen option of a MATERIAL group (orderLineLeathers' rule), or none at all (`NONE`). */
+const MATERIAL_GROUP = { group: { is: { takes: 'MATERIAL' } } } satisfies Prisma.SalesOrderLineOptionWhereInput
+const ids = (values: readonly string[]): string[] => values.filter((value) => value !== 'NONE')
+
+/**
+ * N33 F1: the portal's bar beside the party's own where, for the requests and for the orders — in the question, so before the newest
+ * 500 of each are taken. A request has no order and no order day (NO_REQUEST); a line counts while it is in its request (not taken
+ * out) or on its order (a goods line not taken out): the lines the sheet shows.
+ */
+function portalBarWheres(actor: Actor, term: string | undefined, today: BusinessDate): { readonly requests: Prisma.PortalOrderRequestWhereInput; readonly orders: Prisma.SalesOrderWhereInput } {
+  const asks = portalPricesAsks(actor, term)
+  const shownLine = { ...PRICED_LINE, takenOut: false } satisfies Prisma.SalesOrderLineWhereInput
+  return {
+    requests: filterWhere<typeof PORTAL_PRICES_FILTERS, Prisma.PortalOrderRequestWhereInput>(PORTAL_PRICES_FILTERS, asks, {
+      order: () => NO_REQUEST,
+      state: ({ values }) => ({ status: { in: requestStatusesOf(values) } }),
+      price: null, // compared in code, with the tabs (pricesViewOf)
+      ordered: () => NO_REQUEST,
+      product: ({ values }) => ({ lines: { some: { removedAt: null, styleId: { in: [...values] } } } }),
+      material: ({ values }) => ({ lines: { some: { removedAt: null, OR: [{ materialValueId: { in: ids(values) } }, ...(values.includes('NONE') ? [{ materialValueId: null }] : [])] } } }),
+    }),
+    orders: filterWhere<typeof PORTAL_PRICES_FILTERS, Prisma.SalesOrderWhereInput>(PORTAL_PRICES_FILTERS, asks, {
+      order: ({ values }) => ({ id: { in: [...values] } }),
+      state: ({ values }) => ({ status: { in: orderStatusesOf(values) } }),
+      price: null,
+      ordered: (ask) => dayWhere<Prisma.SalesOrderWhereInput>(ask, { today, column: (orderDate) => ({ orderDate: orderDate ?? { in: [] } }) }),
+      product: ({ values }) => ({ lines: { some: { ...shownLine, styleId: { in: [...values] } } } }),
+      material: ({ values }) => ({ lines: { some: { ...shownLine, OR: [{ options: { some: { ...MATERIAL_GROUP, valueId: { in: ids(values) } } } }, ...(values.includes('NONE') ? [{ options: { none: MATERIAL_GROUP } }] : [])] } } }),
+    }),
+  }
+}
+
 /** The requests and orders of the scope, each with its lines, prices and compare (see the module's head). */
 export const buildPriceOrders = async (db: Reader, scope: PricesScope, day: BusinessDate): Promise<BuiltOrder[]> => (await readPriceOrders(db, scope, day)).orders
 
-/** The same, under the office's filter bar, and whether more wait than one read holds. */
+/** The same, under the door's filter bar (the office's or the portal's, N33), and whether more wait than one read holds. */
 export async function readPriceOrders(db: Reader, scope: PricesScope, day: BusinessDate, term?: string): Promise<{ readonly orders: BuiltOrder[]; readonly cut: boolean }> {
   let where: Prisma.PortalOrderRequestWhereInput
   let orderWhere: Prisma.SalesOrderWhereInput
   if (scope.door === 'portal') {
-    where = { companyId: scope.companyId, partyId: scope.partyId }
-    orderWhere = { companyId: scope.companyId, partyId: scope.partyId }
+    // N33 F1: the party's own rows, then the bar beside them (it only narrows).
+    const bar = portalBarWheres(scope.actor, term, day)
+    where = { AND: [{ companyId: scope.companyId, partyId: scope.partyId }, bar.requests] }
+    orderWhere = { AND: [{ companyId: scope.companyId, partyId: scope.partyId }, bar.orders] }
   } else {
     const reach = scopeWhere(scope.actor, PRICE_LISTS_VIEW, COLUMNS)
     const bar = barWheres(scope.actor, term, day)
@@ -638,8 +681,10 @@ export async function readOfficePrices(request: FastifyRequest, query: OfficePri
 export async function readPortalPrices(app: FastifyInstance, request: FastifyRequest, query: PortalPricesQuery): Promise<PricesView> {
   const reader = portalReader(app, request)
   const scope = portalPricesScope(reader)
-  const built = await reader.inTenant((client) => buildPriceOrders(client, scope, portalDay(app)))
-  const view = pricesViewOf(await withPictures(built, reader.inTenant, systemCallerOf(request)(reader.session.tenantId)), query.tab ?? 'all', query.q)
+  // N33 F1: the term read before anything is read (400 / 403 in words); it narrows the question before the newest 500 are taken.
+  const asks = portalPricesAsks(scope.actor, query.f)
+  const { orders: built, cut } = await reader.inTenant((client) => readPriceOrders(client, scope, portalDay(app), query.f))
+  const view: PricesView = { ...pricesViewOf(await withPictures(built, reader.inTenant, systemCallerOf(request)(reader.session.tenantId)), query.tab ?? 'all', query.q, choiceOf(asks, 'price')), cut }
   // owr-s4-20d (K17): each shown ORDER row's department bar, as the portal orders list reads it (share level, the party's own orders);
   // owr-s4-f6: each piece row's slowest basket, from share level PROGRESS on.
   const now = appClock(app).now()
@@ -657,6 +702,47 @@ export async function readPortalNotEqual(app: FastifyInstance, request: FastifyR
   const reader = portalReader(app, request)
   const scope = portalPricesScope(reader)
   return { notEqual: await reader.inTenant((client) => notEqualCount(client, scope, portalDay(app))) }
+}
+
+// ---- N33 F1: the choices of the portal's Prices bar ------------------------------------------------------------------------------
+
+/** An order of the bar, named as its customer names it (its own number and PO: portal-documents' ONE rule), never the office's series. */
+export const priceOrderChoice = (order: { readonly id: string; readonly customerSeq: number | null; readonly customerRef: string | null }): FilterChoice => ({
+  value: order.id,
+  label: orderLabelOf({ yourNumber: customerNumberOf('ORDER', order.customerSeq), customerRef: order.customerRef }),
+})
+
+export interface PriceChoiceFacts {
+  readonly orders: readonly FilterChoice[]
+  readonly products: readonly FilterChoice[]
+  /** The leathers named on the lines (the bar puts its "No material" first). */
+  readonly materials: readonly FilterChoice[]
+}
+
+/**
+ * The values of the portal's Prices bar: the session's party's own rows of this list in the portal's company — its drafts and sent
+ * requests (the lines still in them) and its orders not cancelled (their goods lines not taken out) — every one of them, not only the
+ * newest the page holds (the bar is how an older one is found). An order by the customer's own number; a product through the brand wall
+ * (the customer's own label or our collection, as the orders sheet's choices); a leather by its name. Read in the tenant's scope as the
+ * person, every where naming the party, as the page's own read.
+ */
+export async function portalPriceChoiceFacts(db: Reader, place: { readonly companyId: string; readonly partyId: string }): Promise<PriceChoiceFacts> {
+  const requests: Prisma.PortalOrderRequestWhereInput = { companyId: place.companyId, partyId: place.partyId, status: { in: [...PRICED_REQUEST_STATUSES] } }
+  const orders: Prisma.SalesOrderWhereInput = { companyId: place.companyId, partyId: place.partyId, status: { not: 'CANCELLED' } }
+  const goods: Prisma.SalesOrderLineWhereInput = { ...PRICED_LINE, takenOut: false, partyId: place.partyId, order: { is: orders } }
+  const requestLines = await db.portalOrderRequestLine.findMany({ where: { partyId: place.partyId, removedAt: null, request: { is: requests } }, distinct: ['styleId', 'materialValueId'], select: { styleId: true, materialValueId: true } })
+  const own = await db.salesOrder.findMany({ where: orders, select: { id: true, customerSeq: true, customerRef: true }, orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }] })
+  const orderStyles = await db.salesOrderLine.findMany({ where: goods, distinct: ['styleId'], select: { styleId: true } })
+  const leathers = await db.salesOrderLineOption.findMany({ where: { ...MATERIAL_GROUP, partyId: place.partyId, line: { is: goods } }, distinct: ['valueId'], select: { valueId: true } })
+  const styleIds = [...new Set([...requestLines.flatMap((line) => (line.styleId ? [line.styleId] : [])), ...orderStyles.map((line) => line.styleId)])]
+  const valueIds = [...new Set([...requestLines.flatMap((line) => (line.materialValueId ? [line.materialValueId] : [])), ...leathers.map((option) => option.valueId)])]
+  const styles = styleIds.length === 0 ? [] : await db.style.findMany({ where: { id: { in: styleIds }, OR: [{ brandPartyId: null }, { brandPartyId: place.partyId }] }, select: { id: true, code: true, name: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
+  const values = valueIds.length === 0 ? [] : await db.optionValue.findMany({ where: { id: { in: valueIds } }, select: { id: true, name: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }] })
+  return {
+    orders: own.map(priceOrderChoice),
+    products: styles.map((style) => ({ value: style.id, label: style.name?.trim() ? `${style.code} · ${style.name.trim()}` : style.code })),
+    materials: values.map((value) => ({ value: value.id, label: value.name })),
+  }
 }
 
 /**

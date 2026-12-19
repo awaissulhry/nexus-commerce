@@ -1,3 +1,4 @@
+import { PRICED_LIVES } from '../../../pricing/lives'
 import { BRAND_HEALTHS } from '../../../production-brand/health'
 import { BRAND_STAGES } from '../../../production-brand/stages'
 import { BRAND_SIDES } from '../../../production-brand/waiting'
@@ -138,5 +139,36 @@ export const PORTAL_SAMPLE_ROUNDS_FILTERS = listFilters({
     { key: 'due', kind: 'day', words: DEADLINE },
     { key: 'sent', kind: 'day', words: PAST },
     { key: 'received', kind: 'day', words: PAST },
+  ],
+})
+
+/**
+ * Orders › Prices, the customer's own price beside the factory's (N33 F1). `order` and `ordered` are a confirmed order's own (a draft or
+ * a sent order has neither); `state` the row's life as its chip says it; `price` the tabs' own question (one picked IS its tab);
+ * `material` a line's leather (NONE: a line without one). The rows are the session's party's only. Every field asks the price grain
+ * (N33 F5): the page is the price grain's, and without it neither the bar, its choices nor its term tells a name of these rows.
+ */
+export const PORTAL_PRICES_FILTERS = listFilters({
+  list: 'portal.prices',
+  fields: [
+    { key: 'order', kind: 'choice', needs: ['money.price'] },
+    { key: 'state', kind: 'choice', values: PRICED_LIVES, needs: ['money.price'] },
+    { key: 'price', kind: 'choice', values: ['neq', 'open', 'eq'], needs: ['money.price'] },
+    { key: 'ordered', kind: 'day', words: PAST, needs: ['money.price'] },
+    { key: 'product', kind: 'choice', needs: ['money.price'] },
+    { key: 'material', kind: 'choice', none: true, needs: ['money.price'] },
+  ],
+})
+
+/**
+ * Orders › Agreed prices, the customer's own sheet of the year the page shows (the year stays the page's own). `material`: a row's leather
+ * (NONE: none), `asked`: a cell of the row waits for the factory's answer to an ask. Every field asks the price grain (N33 F5).
+ */
+export const PORTAL_AGREED_FILTERS = listFilters({
+  list: 'portal.agreed',
+  fields: [
+    { key: 'product', kind: 'choice', needs: ['money.price'] },
+    { key: 'material', kind: 'choice', none: true, needs: ['money.price'] },
+    { key: 'asked', kind: 'choice', values: ['yes', 'no'], needs: ['money.price'] },
   ],
 })

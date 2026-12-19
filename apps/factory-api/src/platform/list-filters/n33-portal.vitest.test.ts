@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
-import { PORTAL_DOCUMENTS_FILTERS, PORTAL_ORDERS_FILTERS, PORTAL_PRODUCTION_FILTERS, PORTAL_RETURNS_FILTERS, PORTAL_SAMPLE_ROUNDS_FILTERS, PORTAL_SAMPLE_STYLES_FILTERS, PORTAL_TO_PAY_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal'
+import { PORTAL_AGREED_FILTERS, PORTAL_DOCUMENTS_FILTERS, PORTAL_ORDERS_FILTERS, PORTAL_PRICES_FILTERS, PORTAL_PRODUCTION_FILTERS, PORTAL_RETURNS_FILTERS, PORTAL_SAMPLE_ROUNDS_FILTERS, PORTAL_SAMPLE_STYLES_FILTERS, PORTAL_TO_PAY_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal'
+import { portalAgreedSheet } from '@nexus/factory-domain/pricing/agreed'
+import { mayFilter } from '@nexus/factory-domain/views/filters/spec'
+import { holds } from '@nexus/factory-domain/core/permissions'
 import { LIST_KEY } from '@nexus/factory-domain/views/state'
 import { problemValueOf, productionAsks, productionKeeps, type ProductionBarRow } from '../../modules/production/brand-portal/bar'
 import { barKeeps, complaintBarCase, portalReturnsAsks, returnBarCase, returnChoiceFacts } from '../../modules/sales/portal-returns/bar'
@@ -14,8 +17,11 @@ import { listContract as documentsListContract } from '../../modules/sales/porta
 import { invoiceKindOf, toPayAsks, toPayKeeps, type ToPayBarRow } from '../../modules/payments/online/bar'
 import { portalOpenItemsContract } from '../../modules/payments/online/contract'
 import { sampleRoundsAsks, sampleStylesAsks } from '../../modules/sales/portal-samples/bar'
+import { portalPriceChoiceFacts, portalPricesAsks, portalPricesScope, priceOrderChoice, readPriceOrders } from '../../modules/pricing/prices'
+import { agreedChoicesOf, portalAgreedAsks } from '../../modules/pricing/portal-agreed'
+import { portalAgreedQuery, portalPricesQuery } from '@nexus/factory-domain/pricing/contracts'
 import { portalChoicesContract } from './contract'
-import { listedChoices, portalFilterSources } from './portal'
+import { listedChoices, NO_MATERIAL, noneFirst, portalFilterSourceOf, portalFilterSources } from './portal'
 import { askOnlyClient, everyAsk } from './testing/ask-only'
 
 /**
@@ -28,20 +34,30 @@ const ID = '0190f0e2-6666-7000-8000-000000000001'
 // The orders and products of the rows (an id in a term is a real id).
 const [O1, O9, S1, S2, S3] = ['a1', 'a9', 'b1', 'b2', 'b3'].map((end) => `0190f0e2-6666-7000-8000-0000000000${end}`) as [string, string, string, string, string]
 const today = '2026-12-15' as never
-const partner = { audience: 'partner', tenantId: ID, actorId: ID, partyId: ID, grants: [{ permissions: ['portal.returns.view', 'portal.production.view', 'portal.salesOrders.view'], companies: [ID], sites: 'all', parties: [ID] }] } as unknown as Actor
+const personOf = (permissions: readonly string[]) => ({ audience: 'partner', tenantId: ID, actorId: ID, partyId: ID, grants: [{ permissions, companies: [ID], sites: 'all', parties: [ID] }] }) as unknown as Actor
+// N33 F5: the person holds the price grain (`money.price`), so every field of the price pages is asked too.
+const partner = personOf(['portal.returns.view', 'portal.production.view', 'portal.salesOrders.view', 'money.price'])
+// A second person of the same customer WITHOUT the price grain (a Designer, a Viewer): the price pages' bars are refused to it.
+const noPrices = personOf(['portal.returns.view', 'portal.production.view', 'portal.salesOrders.view'])
+/** N33 F5 (plan § 2 item 5): the price pages, every field behind exactly the price grain. PR-9 adds the brand's book here. */
+const MONEY_LISTS: Readonly<Record<string, 'every'>> = { 'portal.prices': 'every', 'portal.agreed': 'every' }
 
 describe('N33 — the portal bars', () => {
   it('one source per list, a known list key, a right of its own, and no field the customer does not read on its row', () => {
     const sources = portalFilterSources()
-    expect(sources.map((source) => source.spec.list).sort()).toEqual(['portal.documents', 'portal.documents.2', 'portal.orders', 'portal.production', 'portal.returns', 'portal.samples', 'portal.samples.2'])
+    expect(sources.map((source) => source.spec.list).sort()).toEqual(['portal.agreed', 'portal.documents', 'portal.documents.2', 'portal.orders', 'portal.prices', 'portal.production', 'portal.returns', 'portal.samples', 'portal.samples.2'])
     for (const { spec, permission } of sources) {
       expect(LIST_KEY.test(spec.list), spec.list).toBe(true)
       expect(permission, spec.list).toMatch(/^portal\./)
       const keys = spec.fields.map((field) => field.key)
       expect(new Set(keys).size, spec.list).toBe(keys.length)
-      // Never an office person, site, team or department, never the customer (it is the session's), never a price.
-      expect(keys.filter((key) => ['customer', 'owner', 'person', 'madeBy', 'department', 'site', 'team', 'line', 'decision', 'price', 'amount', 'value'].includes(key)), spec.list).toEqual([])
-      expect(spec.fields.filter((field) => field.kind === 'amount' || (field.needs ?? []).length > 0), spec.list).toEqual([])
+      // Never an office person, site, team or department, never the customer (it is the session's), never a price — but the price
+      // pages' own `price` (the tabs' question: equal, not equal, not priced yet), on Prices only.
+      expect(keys.filter((key) => ['customer', 'owner', 'person', 'madeBy', 'department', 'site', 'team', 'line', 'decision', 'price', 'amount', 'value'].includes(key)), spec.list).toEqual(spec.list === 'portal.prices' ? ['price'] : [])
+      // Never an amount (a range on an amount tells it by trial). The deliberate exception (N33 F5): a field of a money list asks EXACTLY
+      // the price grain; every other field asks nothing beyond its page's right.
+      expect(spec.fields.filter((field) => field.kind === 'amount'), spec.list).toEqual([])
+      for (const field of spec.fields) expect(field.needs ?? [], `${spec.list} › ${field.key}`).toEqual(MONEY_LISTS[spec.list] === 'every' ? ['money.price'] : [])
     }
   })
 
@@ -58,6 +74,8 @@ describe('N33 — the portal bars', () => {
     [PORTAL_TO_PAY_FILTERS, toPayAsks],
     [PORTAL_SAMPLE_STYLES_FILTERS, sampleStylesAsks],
     [PORTAL_SAMPLE_ROUNDS_FILTERS, sampleRoundsAsks],
+    [PORTAL_PRICES_FILTERS, portalPricesAsks],
+    [PORTAL_AGREED_FILTERS, portalAgreedAsks],
   ] as const) {
     it(`${spec.list} reads every field and refuses an unknown one in words`, () => {
       for (const term of everyAsk(spec)) expect(asks(partner, term).size, term).toBeGreaterThan(0)
@@ -275,3 +293,110 @@ describe('N33 — the customer’s Documents: To pay', () => {
     expect(portalOpenItemsContract.querystring.parse({}).f).toBeUndefined()
   })
 })
+
+describe('N33 F1 + F5 — the customer’s Prices and Agreed prices (the money wall)', () => {
+  const place = { companyId: ID, partyId: ID }
+  const NO_PRICE = /not available to you/
+
+  it('a person of the customer without the price grain: every field of both bars refused 403, its choices too (the same check), the page too', () => {
+    for (const [spec, asks] of [
+      [PORTAL_PRICES_FILTERS, portalPricesAsks],
+      [PORTAL_AGREED_FILTERS, portalAgreedAsks],
+    ] as const) {
+      for (const term of everyAsk(spec)) expect(() => asks(noPrices, term), `${spec.list} ${term}`).toThrow(NO_PRICE)
+      // The choices door asks the page's right AND the field's (readPortalChoices: `mayFilter`): no field passes without the grain.
+      const source = portalFilterSourceOf(spec.list)!
+      expect(source.permission).toBe('portal.salesOrders.view')
+      for (const field of spec.fields) {
+        expect(mayFilter(field, (permission) => holds(noPrices, permission)), `${spec.list} › ${field.key}`).toBe(false)
+        expect(mayFilter(field, (permission) => holds(partner, permission)), `${spec.list} › ${field.key}`).toBe(true)
+      }
+    }
+    // The page itself: no price grain, no read (403 in words).
+    expect(() => portalPricesScope({ seesPrices: false, actor: noPrices, session: { person: { locale: 'en' } } } as never)).toThrow('Prices are not part of your access.')
+  })
+
+  it('both reads take the term (and no party: it is the session’s); a term too long is refused', () => {
+    for (const contract of [portalPricesQuery, portalAgreedQuery]) {
+      expect(contract.safeParse({ f: 'product:' + ID }).success).toBe(true)
+      expect(contract.safeParse({ f: 'x'.repeat(5000) }).success).toBe(false)
+      expect(contract.safeParse({ party: ID }).success).toBe(false)
+      expect(contract.parse({}).f).toBeUndefined()
+    }
+  })
+
+  it('Prices: every field is a question the database knows, beside the party’s own where, before the newest are taken', async () => {
+    const scope = { door: 'portal' as const, actor: partner, companyId: ID, partyId: ID, locale: 'en' as const }
+    for (const term of [...everyAsk(PORTAL_PRICES_FILTERS), `material:${ID},NONE;state:DRAFT,CONFIRMED;ordered:last-30-days`]) {
+      const { client, asked } = askOnlyClient()
+      await expect(readPriceOrders(client, scope, today, term), term).resolves.toEqual({ orders: [], cut: false })
+      const reads = asked.filter((sql) => /"(PortalOrderRequest|SalesOrder)"/.test(sql))
+      expect(reads.length, term).toBeGreaterThan(0)
+      expect(reads.every((sql) => sql.includes('"partyId"')), term).toBe(true)
+    }
+    // A field the list does not have: 400 in words, before anything is asked.
+    const { client, asked } = askOnlyClient()
+    await expect(readPriceOrders(client, scope, today, 'customer:' + ID)).rejects.toThrow(/does not know one of these filters/)
+    expect(asked).toEqual([])
+  })
+
+  it('Prices: its choices ask about this party’s rows only; an order is named by the customer’s own number, never the office’s', async () => {
+    const { client, asked } = askOnlyClient()
+    await expect(portalPriceChoiceFacts(client, place)).resolves.toEqual({ orders: [], products: [], materials: [] })
+    expect(asked.length).toBeGreaterThan(0)
+    expect(asked.every((sql) => !/"(PortalOrderRequest|PortalOrderRequestLine|SalesOrder|SalesOrderLine|SalesOrderLineOption)"/.test(sql) || sql.includes('"partyId"'))).toBe(true)
+    const choice = priceOrderChoice({ id: O1, customerSeq: 12, customerRef: 'PO-77' })
+    expect(choice).toEqual({ value: O1, label: '#12 · PO-77' })
+    expect(priceOrderChoice({ id: O9, customerSeq: null, customerRef: null }).label).toBe('—')
+    expect(JSON.stringify(choice)).not.toMatch(/SO-\d|RQ-\d/)
+  })
+
+  it('"No material" comes first and is found by its words in both languages', () => {
+    const rows = [{ value: S1, label: 'Cowhide' }]
+    expect(noneFirst(NO_MATERIAL, rows, { q: undefined, picked: [], take: 5 }).choices.map((choice) => choice.value)).toEqual(['NONE', S1])
+    expect(noneFirst(NO_MATERIAL, rows, { q: 'nessun', picked: [], take: 5 }).choices.map((choice) => choice.value)).toEqual(['NONE'])
+    expect(noneFirst(NO_MATERIAL, rows, { q: 'cow', picked: [], take: 5 }).choices.map((choice) => choice.value)).toEqual([S1])
+  })
+
+  describe('Agreed prices: the ONE rule of the read and the act answers (pricing/agreed portalAgreedSheet)', () => {
+    const cell = (state: 'AGREED' | 'OFFER' | null, ask: unknown = null) => ({ state, ask })
+    const row = (styleId: string, materialValueId: string | null, cells: ReturnType<typeof cell>[], name = 'Jacket') => ({ styleId, materialValueId, material: materialValueId === null ? null : 'Cowhide', product: { code: 'JKT', name, picture: null }, cells })
+    const sheet = {
+      rows: [row(S1, O1, [cell('AGREED'), cell('OFFER')]), row(S2, O1, [cell('AGREED'), cell(null, { id: 'a', wish: null, at: '' })], 'Vest'), row(S3, null, [cell(null), cell(null)], 'Hoodie')],
+      counts: { agreed: 2, offers: 1, asks: 1 },
+      choices: [
+        { styleId: S1, materialValueId: O9 },
+        { styleId: S2, materialValueId: O1 },
+        { styleId: S3, materialValueId: null },
+      ],
+    }
+    const shown = (term: string) => portalAgreedSheet(sheet, portalAgreedAsks(partner, term))
+
+    it('no term: the sheet as it is', () => {
+      expect(shown('')).toBe(sheet)
+    })
+
+    it('keeps the rows the term asks, and the counts and the new row’s choices follow them', () => {
+      expect(shown(`product:${S1}`)).toMatchObject({ rows: [sheet.rows[0]], counts: { agreed: 1, offers: 1, asks: 0 }, choices: [sheet.choices[0]] })
+      expect(shown('asked:yes')).toMatchObject({ rows: [sheet.rows[1]], counts: { agreed: 1, offers: 0, asks: 1 } })
+      expect(shown('asked:no').rows).toEqual([sheet.rows[0], sheet.rows[2]])
+      expect(shown(`material:${O1}`).rows).toEqual([sheet.rows[0], sheet.rows[1]])
+      expect(shown('material:NONE')).toMatchObject({ rows: [sheet.rows[2]], counts: { agreed: 0, offers: 0, asks: 0 }, choices: [sheet.choices[2]] })
+      // Another brand's product (an id not in the sheet) finds nothing.
+      expect(shown(`product:${ID}`)).toMatchObject({ rows: [], counts: { agreed: 0, offers: 0, asks: 0 }, choices: [] })
+    })
+
+    it('a row the customer adds asks the factory for every price: its choices follow `asked` as that row would (it never leaves the bar)', () => {
+      expect(shown('asked:yes').choices).toEqual(sheet.choices)
+      expect(shown('asked:no').choices).toEqual([])
+    })
+
+    it('its choices are the products and leathers of the sheet’s own rows, by the grid’s names', () => {
+      const facts = agreedChoicesOf(sheet as never)
+      expect(facts.products.map((choice) => choice.value).sort()).toEqual([S1, S2, S3].sort())
+      expect(facts.products.find((choice) => choice.value === S2)!.label).toBe('JKT · Vest')
+      expect(facts.materials).toEqual([{ value: O1, label: 'Cowhide' }])
+    })
+  })
+})
+

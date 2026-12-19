@@ -152,7 +152,7 @@ export const acceptAnswer = output({ agreed: z.number().int(), sheet: agreedShee
 
 // ---- the portal --------------------------------------------------------------------------------------------------------------
 
-export const portalAgreedQuery = input({ year: z.coerce.number().int().optional() })
+export const portalAgreedQuery = input({ year: z.coerce.number().int().optional(), /** N33: the filter bar's term (PORTAL_AGREED_FILTERS). */ f: filterTerm() })
 export type PortalAgreedQuery = z.output<typeof portalAgreedQuery>
 
 export const portalAgreedView = output({
@@ -191,7 +191,7 @@ export type AskStepBody = z.output<typeof askStepBody>
 
 export const pricesTab = z.enum(['all', 'neq', 'open', 'eq'])
 
-export const portalPricesQuery = input({ tab: pricesTab.optional(), q: z.string().max(200).optional() })
+export const portalPricesQuery = input({ tab: pricesTab.optional(), q: z.string().max(200).optional(), /** N33: the filter bar's term (PORTAL_PRICES_FILTERS). */ f: filterTerm() })
 export type PortalPricesQuery = z.output<typeof portalPricesQuery>
 export const officePricesQuery = input({ partyId: z.uuid({ error: 'Name the customer.' }).optional(), tab: pricesTab.optional(), q: z.string().max(200).optional(), /** N33: the filter bar's term (PRICED_ORDER_FILTERS). */ f: filterTerm() })
 export type OfficePricesQuery = z.output<typeof officePricesQuery>
@@ -299,7 +299,7 @@ export const pricesView = output({
   kpis: output({ notEqual: z.number().int(), notPriced: notMoney(z.number().int()), equal: z.number().int(), ownTotal: money.price(z.string()), officialTotal: money.price(z.string()) }),
   tabs: output({ all: z.number().int(), neq: z.number().int(), open: z.number().int(), eq: z.number().int() }),
   lastChange: instant().nullable(),
-  /** N33, the office: more drafts and sent orders, or more orders, than one read holds (the newest of each are here). */
+  /** N33, both doors: more drafts and sent orders, or more orders, than one read holds (the newest of each are here). */
   cut: z.boolean().optional(),
 })
 export type PricesView = z.output<typeof pricesView>
