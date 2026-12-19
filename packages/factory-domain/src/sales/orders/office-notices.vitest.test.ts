@@ -4,7 +4,7 @@ import { MESSAGE_TEMPLATES } from '../../notifications/rules'
 import { PARTNER_TASK_KINDS } from '../../portal/tasks/kinds'
 import { approvalOfficeNotice } from '../../production-brand/office-notices'
 import { stillToAccept } from '../amendments/amendments'
-import { ANSWER_DECIDED_KEYS, answerOfficeNotice, fileAskOfficeNotice, paidOfficeNotice, taskDoneOfficeNotice } from './office-notices'
+import { ANSWER_DECIDED_KEYS, answerOfficeNotice, fileAskNoticeParams, fileAskNoticeSettled, fileAskOfficeNotice, paidOfficeNotice, taskDoneOfficeNotice } from './office-notices'
 
 /** owr-s3-asks (Owner round 2026-12-17, N14 "The asks that break") — the office hears a customer's answer; and the D3 rule. Pure. */
 
@@ -54,5 +54,22 @@ describe('D3: a customer’s own change asks nobody again when the customer said
     expect(stillToAccept(true, false, 0)).toBe(true) // they do not: the brand's price holders are asked
     expect(stillToAccept(true, true, 4000)).toBe(true)
     expect(stillToAccept(false, false, 4000)).toBe(false) // nothing to accept (the total did not rise)
+  })
+})
+
+// Next round PR-11b (the Owner's answer D3 = A, 2026-12-18): a file ask the customer cancels settles its own notice — the bell down by 1.
+describe('fileAskNoticeSettled: which notice a cancelled file ask settles', () => {
+  const [ask, other] = ['0000000b-0000-4000-8000-000000000001', '0000000b-0000-4000-8000-000000000002']
+
+  it('the notice names its ask in its params only: its words never show it', () => {
+    expect(fileAskNoticeParams('Brand Alpha', ask)).toEqual({ customer: 'Brand Alpha', requestIds: [ask] })
+    for (const again of [false, true]) expect(MESSAGE_TEMPLATES[fileAskOfficeNotice(again).key].en).not.toContain('{requestIds}')
+  })
+
+  it('settled by its own ask only — never by another ask (another round, another order, another customer), never a notice made before', () => {
+    expect(fileAskNoticeSettled(fileAskNoticeParams('Brand Alpha', ask), ask)).toBe(true)
+    expect(fileAskNoticeSettled(fileAskNoticeParams('Brand Alpha', ask), other)).toBe(false)
+    // A notice made before the ask was named in it, or anything else: never.
+    for (const params of [{ customer: 'Brand Alpha' }, { customer: 'Brand Alpha', requestIds: [] }, { requestIds: [1] }, { requestIds: ask }, null, 'x', [ask]]) expect(fileAskNoticeSettled(params, ask), JSON.stringify(params)).toBe(false)
   })
 })

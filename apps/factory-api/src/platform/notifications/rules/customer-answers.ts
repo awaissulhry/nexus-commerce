@@ -6,12 +6,13 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { PAYMENTS_RECORD } from '@nexus/factory-domain/payments/permissions'
 import { events as portalEvents } from '@nexus/factory-domain/portal/events'
 import { events as orderingEvents } from '@nexus/factory-domain/portal-ordering/events'
-import { answerOfficeNotice, fileAskOfficeNotice, paidOfficeNotice, taskDoneOfficeNotice } from '@nexus/factory-domain/sales/orders/office-notices'
+import { answerOfficeNotice, FILE_ASK_OFFICE_KEYS, fileAskNoticeParams, fileAskNoticeSettled, fileAskOfficeNotice, paidOfficeNotice, taskDoneOfficeNotice } from '@nexus/factory-domain/sales/orders/office-notices'
 import type { OfficeNotice } from '@nexus/factory-domain/production-brand/office-notices'
 import type { OrderRequestKind } from '@nexus/factory-domain/sales/change-requests/rules'
 import { recordLabelOf } from '../../threads/labels'
 import { mayOnThread } from '../../threads/records'
 import type { Draft, FanOutRule, Reader, RuleContext } from '../fan-out'
+import { openNoticesOn } from '../store' // next round PR-11b (D3 = A)
 import { approvalAbout, BRAND_PRODUCTION_RULES, customerOf, orderManagersOf, ownOrders, type AnsweredRequest, type ApprovalAbout, type Customer } from './brand-production'
 
 /**
@@ -25,6 +26,10 @@ import { approvalAbout, BRAND_PRODUCTION_RULES, customerOf, orderManagersOf, own
  *   payment_notice.sent          "I paid", while it waits for our answer
  *   partner_task.closed          what an office person asked of the customer by hand (the task source `Ask`), marked done by the customer
  *   customer_file_ask.asked      the customer asks us for a file, or asks again, while it waits
+ *   customer_file_ask.withdrawn  next round PR-11b (the Owner's answer D3 = A, 2026-12-18): the customer cancelled that ask — the ask's
+ *                                own notice (it names the ask: params `requestIds`) is SETTLED (fan-out `settles`), so the bell goes
+ *                                down by 1; file asks have no "withdrew" line, nothing new is told. Settled: only this rule's file-ask
+ *                                sentences, office rows, on the customer's own records; a notice made before (no ask named): as it is
  *
  * WHO: every active office person with orders.manage over the record's company and customer who reads the record, and the office
  * person who asked (an office designer who sent a design holds no orders.manage); "I paid": payments.record AND the price grain
@@ -68,6 +73,18 @@ async function answerAbout(context: RuleContext, request: AnsweredRequest): Prom
     default:
       return approvalAbout(context, request)
   }
+}
+
+/**
+ * Next round PR-11b (D3 = A): the customer's own records a notice of its file ask may stand on (as the ask's rule above chose it): its
+ * order; or its Draft or Sent order and the order it became (once confirmed the notice names the order). Read by their own rows.
+ */
+async function fileAskRecords(context: RuleContext, ask: { readonly partyId: string; readonly recordType: string; readonly recordId: string }): Promise<{ readonly type: string; readonly id: string }[]> {
+  const ordersOf = async (orderIds: readonly string[]) => (await ownOrders(context, ask.partyId, orderIds)).map((order) => ({ type: 'SalesOrder', id: order.id }))
+  if (ask.recordType === 'SalesOrder') return ordersOf([ask.recordId])
+  const request = ask.recordType === 'PortalOrderRequest' ? await context.tx.portalOrderRequest.findUnique({ where: { id: ask.recordId }, select: { partyId: true, salesOrderId: true } }) : null
+  if (!request || request.partyId !== ask.partyId) return []
+  return [{ type: 'PortalOrderRequest', id: ask.recordId }, ...(await ordersOf(request.salesOrderId ? [request.salesOrderId] : []))]
 }
 
 /** A Draft or Sent order of the customer — the order it became, once confirmed. */
@@ -148,7 +165,29 @@ export const CUSTOMER_ANSWER_RULES: readonly FanOutRule[] = Object.freeze([
       const [order] = ask.recordType === 'SalesOrder' ? await ownOrders(context, customer.id, [ask.recordId]) : []
       const about: Pick<ApprovalAbout, 'record' | 'companyId'> | null = order ? { record: { type: 'SalesOrder', id: order.id, label: order.number }, companyId: order.companyId } : ask.recordType === 'PortalOrderRequest' ? await requestAbout(context, ask.recordId, customer.id) : null
       if (!about) return []
-      return draftsFor(await orderManagersOf(context, about.record.type, about.companyId, customer.id), about, fileAskOfficeNotice(event.again), customer)
+      // PR-11b (D3 = A): the notice names its ask, so the ask's withdrawal settles it (below).
+      return draftsFor(await orderManagersOf(context, about.record.type, about.companyId, customer.id), about, fileAskOfficeNotice(event.again), customer).map((draft): Draft => ({ ...draft, params: fileAskNoticeParams(customer.name, event.askId) }))
+    },
+  },
+  // Next round PR-11b (the Owner's answer D3 = A): the customer cancelled its ask for a file — the open notices of THAT ask (first or again)
+  // are settled. No line of its own (as before).
+  {
+    name: 'orders.customerWithdrewFileAsk',
+    events: ['customer_file_ask.withdrawn'],
+    async drafts(): Promise<Draft[]> {
+      return []
+    },
+    async settles(context: RuleContext, raw: unknown): Promise<string[]> {
+      const event = orderingPayload<{ askId: string; recordType: string; recordId: string; partyId: string }>('customer_file_ask.withdrawn', raw)
+      const ask = await context.tx.customerFileAsk.findUnique({ where: { id: event.askId }, select: { id: true, partyId: true, recordType: true, recordId: true, withdrawnAt: true } })
+      // Still withdrawn, the event's own customer's, on the record it names (an event naming another customer settles nothing).
+      if (!ask || ask.partyId !== event.partyId || ask.recordType !== event.recordType || ask.recordId !== event.recordId || ask.withdrawnAt === null) return []
+      const settled: string[] = []
+      for (const record of await fileAskRecords(context, ask)) {
+        const open = await openNoticesOn(context.tx, { eventTypes: ['customer_file_ask.asked'], messageKeys: Object.values(FILE_ASK_OFFICE_KEYS), recordType: record.type, recordIds: [record.id] })
+        settled.push(...open.filter((row) => fileAskNoticeSettled(row.params, ask.id)).map((row) => row.id))
+      }
+      return settled
     },
   },
 ])

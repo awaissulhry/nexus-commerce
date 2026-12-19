@@ -117,7 +117,8 @@ export const FAN_OUT_RULES: readonly FanOutRule[] = Object.freeze([...THREAD_RUL
   ...BRAND_PRODUCTION_RULES,
   // owr-s3-asks (N14): approval_request.answered where production's notices say nothing (a design, a changed order, a sample, a colour,
   // a leather), payment_notice.sent, partner_task.closed (what an office person asked by hand), customer_file_ask.asked — to the
-  // holders of orders.manage over the customer (and who asked); "I paid" to who records payments and sees prices.
+  // holders of orders.manage over the customer (and who asked); "I paid" to who records payments and sees prices. Next round PR-11b:
+  // customer_file_ask.withdrawn settles that ask's notice (no line).
   ...CUSTOMER_ANSWER_RULES,
   // B-SA-041: work_order_change.proposed (ASSIGNMENT to the work order's supervisor and followers with workorders.manage),
   // work_order_change.applied / declined (SYSTEM to the proposer).

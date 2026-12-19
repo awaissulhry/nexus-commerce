@@ -18,6 +18,7 @@ import { defineEvent } from '../events/define'
  *                                    office decided it
  *   portal_order_request.picture_set  N9: the order's picture was chosen or cleared on a Draft or Sent order, from either door
  *   payment_notice.sent              owb- po2.2: a customer said it paid for one of its orders ("I paid": a notice, nothing owed moves)
+ *   customer_file_ask.withdrawn      next round PR-11b: the customer cancelled its ask for a file (its office notice is settled)
  *   delivery_address.checked        the office approved or refused an address the customer added (B-W2b-F15)
  *
  * Reach the office's Home › Approvals and sales screens (orders.view over the request's company and customer): ids,
@@ -125,6 +126,17 @@ export const events = [
     live: { permission: 'orders.view', fields: ['askId', 'recordType', 'recordId'] },
   }),
   // ---- end owr-s3-asks
+  // ---- next round PR-11b (the Owner's answer D3 = A, 2026-12-18): the customer cancelled its ask for a file ("Cancel this ask"): the
+  // office's notice of that ask is settled, so the bell goes down by 1. Ids only, as `asked` (never the words, a file or a person); the
+  // party only ROUTES the message.
+  defineEvent({
+    type: 'customer_file_ask.withdrawn',
+    context: 'portal-ordering',
+    description: "A customer cancelled its ask for a file before the factory sent the file: the office's notice of that ask no longer waits.",
+    payload: z.strictObject({ askId: z.uuid(), recordType: z.enum(['SalesOrder', 'PortalOrderRequest']), recordId: z.uuid(), partyId: z.uuid() }),
+    live: { permission: 'orders.view', fields: ['askId', 'recordType', 'recordId'] },
+  }),
+  // ---- end PR-11b
   // B-W2b-F15: the office decided a delivery address a customer added in the portal (sales/portal-ordering address-check.ts:
   // approved or refused by hand, or approved by accepting a request that names it). The customer's person who asked hears it
   // (platform/portal/notifications rules/addresses.ts). Ids and the decision only: never the address, the reason or a name.
