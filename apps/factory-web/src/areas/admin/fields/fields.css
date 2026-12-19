@@ -322,7 +322,9 @@
     width: 100%;
   }
 
+  /* ds-look-end-2 N1: one card a row on a phone — the picture sits in the card's leading slot since #3321, and two 170 px
+     columns left the words 72–88 px (descriptions on 7–8 lines, "Collegamento" 1 px from the edge). */
   .fw-flds-gallery-grid {
-    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    grid-template-columns: minmax(0, 1fr);
   }
 }

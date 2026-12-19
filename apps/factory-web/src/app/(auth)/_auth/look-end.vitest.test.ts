@@ -223,3 +223,28 @@ describe('6.4 — the approval mail\'s sign-in fills its card as /sign-in\'s for
     expect(bare(read('./auth.css'))).not.toMatch(/\.fw-auth-form \{[^}]*max-width/)
   })
 })
+
+/**
+ * ds-look-end-2 (LOOK-END-2.md, the re-look of 0c39f4c51c): N1 the field-type gallery's two 170 px columns on a phone left the words
+ * 72–88 px; N2 the portal first visit's 25.8 px language switch beside the 46 px touch name field; N3 "Confirm it's you" from My
+ * profile drew 32 × 40 px boxes under 46 px buttons on a phone (the window sat outside the page's phone-touch area).
+ */
+describe('ds-look-end-2 — the three faults the re-look found', () => {
+  it('N1: the field-type gallery is one card a row on a phone (≤ 599 px)', () => {
+    const css = bare(read('../../../areas/admin/fields/fields.css'))
+    const phone = css.slice(css.lastIndexOf('@media (max-width: 599px) {'))
+    expect(rule(phone, '.fw-flds-gallery-grid')).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\);/)
+  })
+
+  it('N2: the first visit\'s language switch is the DS touch switch (44 px options), beside the touch name field', () => {
+    for (const locale of LOCALES) {
+      expect(draw(portalScreen, 'first-visit', locale), locale).toMatch(/class="nds-seg md touch"/)
+    }
+    expect(rule(bare(readUi('styles/primitives.css')), '.nds-seg.touch .nds-seg-opt')).toMatch(/min-height:\s*44px;/)
+  })
+
+  it('N3: My profile\'s "Confirm it\'s you" window reads the phone-touch area (DS Modal usePhoneTouch), as the page does', () => {
+    const page = read('../../../areas/me/MyProfile.tsx')
+    expect(page).toMatch(/<PhoneTouchProvider value>\s*<StepUpModal/)
+  })
+})

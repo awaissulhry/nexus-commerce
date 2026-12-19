@@ -1070,6 +1070,11 @@ input.nds-tracetree-box:focus-visible {
   font-size: var(--nds-font-size-sm);
   padding: 4px 10px;
 }
+/* `SegmentedControl touch` (ds-look-end-2, 2026-12-19): each option a 44 px tall target, as `Button touch` and `Tabs touch`
+   (after `.sm`, so it wins over the small size's padding). */
+.nds-seg.touch .nds-seg-opt {
+  min-height: 44px;
+}
 
 /* ── W6 (2026-08-20) — InfoTip (portal-rendered adaptive tooltip) ───────────────────────────────
    Moved VERBATIM from app/marketing/ads/ads.css with the component's promotion into the DS

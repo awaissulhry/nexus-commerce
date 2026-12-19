@@ -626,7 +626,9 @@ function FirstVisit({
             <span className="fw-psi-label" id="fw-psi-language">
               {t('first.language')}
             </span>
+            {/* ds-look-end-2 N2: the touch switch beside the touch name field (it was 25.8 px beside the 46 px field at 1440). */}
             <SegmentedControl
+              touch
               ariaLabel={t('first.language')}
               value={locale}
               onChange={(value) => isLocale(value) && switchLocale?.(value)}

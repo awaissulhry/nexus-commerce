@@ -73,10 +73,15 @@ export interface SegmentedControlProps {
    * track. Default: the track keeps its full width, as before.
    */
   overflow?: 'scroll'
+  /**
+   * Touch size (a phone, a floor screen, or beside a touch field; ds-look-end-2, 2026-12-19): each option a 44 px tall
+   * target, as `Button touch`, `Input touch` and `Tabs touch`. Default off: the track keeps its size.
+   */
+  touch?: boolean
   className?: string
 }
 
-export function SegmentedControl({ options, value, onChange, size = 'md', disabled = false, wrap = false, overflow, ariaLabel, className }: SegmentedControlProps) {
+export function SegmentedControl({ options, value, onChange, size = 'md', disabled = false, wrap = false, overflow, touch = false, ariaLabel, className }: SegmentedControlProps) {
   const ref = useRef<HTMLDivElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
   const scrolls = overflow === 'scroll'
@@ -160,7 +165,7 @@ export function SegmentedControl({ options, value, onChange, size = 'md', disabl
     else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); move(-1) }
   }
 
-  const cls = ['nds-seg', size, wrap ? 'wrap' : '', scrolls ? 'scrollable' : '', disabled ? 'disabled' : '', className ?? ''].filter(Boolean).join(' ')
+  const cls = ['nds-seg', size, wrap ? 'wrap' : '', scrolls ? 'scrollable' : '', touch ? 'touch' : '', disabled ? 'disabled' : '', className ?? ''].filter(Boolean).join(' ')
 
   const track = (
     <div ref={ref} className={cls} role="radiogroup" aria-label={ariaLabel} onKeyDown={onKeyDown}>
