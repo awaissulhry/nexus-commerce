@@ -20,7 +20,7 @@ import { keptByBar, portalOrdersAsks, sheetBarRow } from './bar' // N33
 import { isDraftKeeper } from './access' // N33: the product choices
 import { draftRequests, readLines, readOrders, sentRequests } from './store' // N33
 // owb- po1.1 (order workflow): the order as ONE thing — drafts as rows, each row's page, life, lines, own columns, waits and acts.
-import { draftRows, sheetFacts, type SheetItem } from './sheet-rows'
+import { closedRows, draftRows, sheetFacts, type SheetItem } from './sheet-rows'
 import { DRAFT_ROW_WORDS } from '@nexus/factory-domain/sales/portal-orders/sheet-rows' // owr-s2-fl3: KIND_WORDS names a DRAFT row too
 
 /**
@@ -93,7 +93,15 @@ export async function orderSheet(app: FastifyInstance, request: FastifyRequest, 
   const asks = portalOrdersAsks(reader.actor, query.f)
   const draftStyles = asks.has('product') && drafts.rows.length > 0 ? new Map((await request.withClient((client) => draftRequests(client, { companyId: reader.session.company.id, partyId: reader.session.partyId }))).map((row) => [row.id, row.styleIds])) : new Map<string, string[]>()
   const keptDrafts = await keptByBar(reader, asks, businessDate(now), drafts.rows, (row) => sheetBarRow(row, draftStyles.get(row.id) ?? []))
-  const items: SheetItem[] = [...keptDrafts, ...list.items]
+  // ---- PR-16 (video build 2026-12-20, CUS-04; design R1 § W4 "Withdrawn orders are kept, but hidden"): asked with withdrawn=true (the
+  // Orders page: its ‹Withdrawn n› chip shows them), the party's withdrawn and refused requests on the first page of ALL, last — under the
+  // bar's term and the search as every row, never counted in `count`, the chips or the band (as the drafts). Home and the list never ask.
+  const withClosed = query.withdrawn === 'true' && query.offset === 0 && query.chip === 'ALL'
+  const closed = withClosed ? await closedRows(request, reader, query.q) : { rows: [], styles: new Map<string, string[]>() }
+  const keptClosed = await keptByBar(reader, asks, businessDate(now), closed.rows, (row) => sheetBarRow(row, closed.styles.get(row.id) ?? []))
+  const closedIds = new Set(keptClosed.map((row) => row.id))
+  // ---- end PR-16
+  const items: SheetItem[] = [...keptDrafts, ...list.items, ...keptClosed]
   const { facts, ownColumns } = await sheetFacts(request, reader, items, drafts.facts, businessDate(now))
   // ---- end owb- po1.1
   // owr-s2-21 (owr-s2-15's ask; prototype ui.js deptBar / lifeChip0, round 36 W2-23): a customer whose share level is "Status" reads no
@@ -104,7 +112,8 @@ export async function orderSheet(app: FastifyInstance, request: FastifyRequest, 
   const departments = seesDepartments ? await orderDepartmentsOf(reader, items.filter((item) => item.kind === 'ORDER').map((item) => item.id), now) : new Map<string, OrderDepartment[] | null>()
   // owr-s2-1 P8: each DRAFT and REQUEST (Sent) row's bar — its lines' products' route, every department TO_COME (a true "not
   // started"); null: no line names a product, or none has a route (./request-departments.ts). Numbers only.
-  const requestDepartments = seesDepartments ? await requestDepartmentsOf(reader, items.filter((item) => item.kind !== 'ORDER').map((item) => item.id)) : new Map<string, OrderDepartment[] | null>()
+  // PR-16: a withdrawn or refused request has no route ahead (no bar).
+  const requestDepartments = seesDepartments ? await requestDepartmentsOf(reader, items.filter((item) => item.kind !== 'ORDER' && !closedIds.has(item.id)).map((item) => item.id)) : new Map<string, OrderDepartment[] | null>()
   // owr-s2-2 (web A's ask, P2): each row's newest log line the customer may read (./last-news.ts: the ONE faces allow-list).
   const news = await lastNewsOf(reader, items)
   return {

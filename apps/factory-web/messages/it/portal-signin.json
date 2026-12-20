@@ -37,7 +37,7 @@
   },
   "code": {
     "title": "Controllate la vostra e-mail",
-    "sent": "Se {email} è invitato, abbiamo mandato un link e un codice. Valgono 15 minuti.",
+    "sent": "Se {email} ha un invito, abbiamo mandato un link e un codice. Valgono 15 minuti.",
     "lead": "Aprite il link nell'e-mail, oppure scrivete qui il codice di 6 cifre: su questo dispositivo o su quello dove leggete la posta.",
     "label": "Codice dall'e-mail",
     "hint": "6 cifre. Potete incollare il codice intero.",

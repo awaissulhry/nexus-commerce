@@ -55,7 +55,8 @@ export function sentLineOf(
   sentIds: readonly string[],
   locale: 'it' | 'en' = 'en',
 ): { readonly ids: readonly string[]; readonly titles: readonly (string | null)[]; readonly numbers: readonly (string | null)[]; readonly remakeOf: string | null; readonly takeBack: readonly string[]; readonly page: RowPage | null } | null {
-  const sent = rows.filter((row) => sentIds.includes(row.id))
+  // PR-16: a row withdrawn meanwhile (the read keeps it under ‹Withdrawn›) is no longer one the factory has: as if gone from the read.
+  const sent = rows.filter((row) => sentIds.includes(row.id) && row.life !== 'WITHDRAWN')
   if (sentIds.length === 0) return null
   const one = sentIds.length === 1 ? (sent.find((row) => row.id === sentIds[0]) ?? null) : null
   const rowOf = (id: string) => sent.find((entry) => entry.id === id)

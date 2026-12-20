@@ -137,6 +137,19 @@
     "askedBySystem": "Richiesto dal sistema",
     "done": "Fatto. Ne siamo informati.",
     "undoing": "Annullamento…",
+    "upload": {
+      "title": "Caricate il documento",
+      "file": "Il file",
+      "needFile": "Scegliete prima il file.",
+      "note": "Una nota per noi (facoltativa)",
+      "notePh": "Che cos'è il file, se aiuta",
+      "where": "Il file ci arriva con la vostra nota, nella conversazione dove l'abbiamo chiesto. Poi la richiesta risulta fatta.",
+      "act": "Carica",
+      "markDone": "Segna come fatta",
+      "sending": "Caricamento…",
+      "failed": "Il file non è stato inviato. Riprovate.",
+      "notDone": "Il file ci è arrivato, ma la richiesta non risulta ancora fatta. Riprovate: il file non viene inviato due volte."
+    },
     "kind": {
       "CONFIRM_PO": "Ordini da confermare",
       "ACCEPT_QUOTE": "Preventivi da accettare",

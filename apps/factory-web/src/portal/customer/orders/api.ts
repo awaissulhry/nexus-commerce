@@ -232,9 +232,10 @@ export const fetchOrders = (api: ApiClient, query: { chip?: OrderChip | null; q?
 // pg-w2: the chip is the server's own word for a group (sheetChipOf: OPEN, REQUESTED, CONFIRMED …): text, the server checks it.
 /** owb-po7: `drafts` asks the party's DRAFT rows too (owb-po1's opt-in flag; they come on the first page of OPEN and ALL only). */
 /** N33: `f` the filter bar's term (the server keeps the rows by it before the search and the page). */
-export const fetchSheet = (api: ApiClient, query: { chip?: string | null; q?: string | null; f?: string; offset?: number; limit?: number; drafts?: boolean }, signal?: AbortSignal): Promise<OrdersRead> =>
+// PR-16: `withdrawn` — the party's withdrawn and refused requests as rows too (life WITHDRAWN: the ‹Withdrawn n› chip shows them; never counted).
+export const fetchSheet = (api: ApiClient, query: { chip?: string | null; q?: string | null; f?: string; offset?: number; limit?: number; drafts?: boolean; withdrawn?: boolean }, signal?: AbortSignal): Promise<OrdersRead> =>
   api.get('/portal/sales-orders/sheet', {
-    query: { chip: query.chip ?? undefined, q: query.q?.trim() ? query.q.trim() : undefined, f: query.f || undefined, limit: query.limit ?? PAGE_SIZE, offset: query.offset ?? 0, drafts: query.drafts ? 'true' : undefined },
+    query: { chip: query.chip ?? undefined, q: query.q?.trim() ? query.q.trim() : undefined, f: query.f || undefined, limit: query.limit ?? PAGE_SIZE, offset: query.offset ?? 0, drafts: query.drafts ? 'true' : undefined, withdrawn: query.withdrawn ? 'true' : undefined },
     schema: ordersSchema,
     signal,
   })

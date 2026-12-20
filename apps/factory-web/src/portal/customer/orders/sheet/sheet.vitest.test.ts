@@ -5,8 +5,9 @@ import { everyCase, leftKeys, render, textOf } from '../../../../lib/record-thre
 import { fetchSheet, orderRowSchema, ordersSchema, type OrderRow } from '../api'
 import { productsOf } from '../../../../lib/orders-sheet/rows'
 import { productFaceOf } from '../../../../lib/product-cell/model'
-import { inquiryIdOfKey, inquiryLifeOf, isInquiryKey, isPortalSheetFilter, lineIdOfKey, PORTAL_SHEET_COLUMNS, PORTAL_SHEET_FILTERS, sheetOrderOf, sheetOrderOfInquiry, sheetOrdersOf, sheetOrdersOfInquiries, sheetRowsOf, sheetRowsOfOrder, tabHolds } from './adapter'
+import { inquiryIdOfKey, inquiryLifeOf, isInquiryKey, isPortalSheetFilter, lineIdOfKey, PORTAL_SHEET_COLUMNS, PORTAL_SHEET_FILTERS, sheetOrderOf, sheetOrderOfInquiry, sheetOrdersOf, sheetOrdersOfInquiries, sheetRowsOf, sheetRowsOfOrder, tabHolds, withdrawnInquiries } from './adapter'
 import { requestRowSchema, type RequestRow } from '../../requests/api'
+import { nextOffsetOf } from '../list-view-model' // PR-16
 import { CATALOGUE, createTranslator } from '../../../../lib/i18n/messages'
 import { designScreen } from './fixtures'
 import { workNowOf } from '../../../../lib/orders-sheet/rows' // owr-s2-21
@@ -572,5 +573,57 @@ describe('owr-s2-21 — share level "Status": the server sends departments null 
     expect(workNowOf(shared)).toBe(3)
     // A draft or a sent order at "Status": no strip either.
     for (const kind of ['REQUEST', 'DRAFT'] as const) expect(sheetOrderOf(row(kind, { departments: null }), ctx).departments, kind).toEqual([])
+  })
+})
+
+// ── PR-16 (video build 2026-12-20, CUS-04): "Withdraw … It is kept under ‹Withdrawn›" — the chip counts and shows what it keeps ────────────
+describe('PR-16 — a withdrawn or refused request is kept under ‹Withdrawn› (the sheet read with withdrawn=true), never acted on again', () => {
+  const t = createTranslator('en', CATALOGUE.en['portal-ordering'] ?? {})
+  const ctx = { locale: 'en' as const, t, ownColumns: [], mayOrder: true, keepsDrafts: true }
+  // As the API answers it (sheet-rows closedRows): kind REQUEST, status CANCELLED, life WITHDRAWN, nothing to do.
+  const gone = row('REQUEST', { id: 'gone-1', status: 'CANCELLED', words: { it: 'Ritirata', en: 'Withdrawn' }, life: 'WITHDRAWN', may: { edit: false, send: false, delete: false, takeBack: false, picture: false } })
+  const sent = row('REQUEST', { id: 'sent-1', status: 'REQUESTED' })
+  const cancelled = row('ORDER', { id: 'order-9', status: 'CANCELLED', life: 'WITHDRAWN' })
+
+  it('hidden until the chip is on, then a row that only opens: no ✕ (withdraw), no Send, no bin; a sent one keeps its ✕', () => {
+    expect(sheetOrdersOf([sent, gone], ctx, false).map((order) => order.key)).toEqual(['sent-1'])
+    const shown = new Map(sheetOrdersOf([sent, gone], ctx, true).map((order) => [order.key, order]))
+    expect(shown.get('gone-1')).toMatchObject({ life: 'WITHDRAWN', may: { open: true, send: false, deleteDraft: false, withdraw: false, askCancel: false, editLines: null } })
+    expect(shown.get('sent-1')!.may.withdraw).toBe(true)
+  })
+
+  it('the chip counts it — and the closed requests written like an e-mail it shows again (where its group lists them, under the search)', () => {
+    expect(withdrawnCount([sent, gone, cancelled])).toBe(2)
+    const inquiry = (id: string, code: string, subject: string): RequestRow =>
+      requestRowSchema.parse({ id, number: 'INQ-2026-0001', yourNumber: null, customerRef: null, subject, state: { code, words: { it: code, en: code }, open: code !== 'WITHDRAWN' && code !== 'DECLINED', needsYou: false }, wantedDate: null, receivedAt: '2026-11-20T09:00:00.000Z', updatedAt: '2026-11-21T09:00:00.000Z', pieces: 1 })
+    const requests = [inquiry('inq-1', 'WITHDRAWN', 'Rain jackets'), inquiry('inq-2', 'DECLINED', 'Gloves'), inquiry('inq-3', 'BEING_REVIEWED', 'Boots')]
+    // Under Closed requests (the group that lists them) the chip shows them again — and counts them; everything open lists none of them.
+    expect(withdrawnInquiries('CLOSED_REQUESTS', '', requests, 'en')).toBe(2)
+    expect(withdrawnInquiries('CLOSED_REQUESTS', 'rain', requests, 'en')).toBe(1)
+    expect(withdrawnInquiries(null, '', requests, 'en')).toBe(0)
+    for (const group of [null, 'CLOSED_REQUESTS'] as const) expect(sheetOrdersOfInquiries(group, '', requests, ctx, true).filter((order) => order.life === 'WITHDRAWN'), String(group)).toHaveLength(withdrawnInquiries(group, '', requests, 'en'))
+    const page = readFileSync(new URL('../OrdersPage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain("count={withdrawnCount(rows) + withdrawnInquiries(group, q, requests.state === 'ready' ? requests.rows : [], locale === 'it' ? 'it' : 'en')}")
+    // The page asks the read for them (Home never does: its read stays as it was).
+    expect(page).toMatch(/fetchSheet\(api, \{ chip: chipNow, q, f, \.\.\.\(ordersNow \? \{\} : \{ limit: 1 \}\), .*withdrawn: true \}, control\.signal\)/)
+  })
+
+  it('"Show more" asks from the server\u2019s own offset: a withdrawn request is no counted row (a cancelled order is)', () => {
+    expect(nextOffsetOf([row('DRAFT'), sent, gone, cancelled, row('ORDER')])).toBe(3)
+  })
+
+  it('the green line after Send forgets an order withdrawn meanwhile (the factory no longer has it): no title, no Take it back', () => {
+    const line = sentLineOf([gone, sent], ['gone-1', 'sent-1'])!
+    expect(line.titles).toEqual([null, 'Race suits 2027'])
+    expect(line.takeBack).toEqual(['sent-1'])
+    expect(sentLineOf([gone], ['gone-1'])!.page).toBeNull()
+  })
+
+  it('fetchSheet sends withdrawn=true only when asked', async () => {
+    const asked: Record<string, unknown>[] = []
+    const api = { get: async (_path: string, options: { query: Record<string, unknown> }) => (asked.push(options.query), { items: [] }) } as never
+    await fetchSheet(api, { chip: 'ALL', withdrawn: true }).catch(() => undefined)
+    await fetchSheet(api, { chip: 'ALL' }).catch(() => undefined)
+    expect(asked.map((query) => query.withdrawn)).toEqual(['true', undefined])
   })
 })

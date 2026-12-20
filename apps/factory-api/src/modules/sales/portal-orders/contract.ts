@@ -543,7 +543,16 @@ const sheetFacts = {
 export const sheetContract = defineContract({
   // owb- po1.1: `drafts=true` adds the party's drafts on the first page of OPEN and ALL (an older web asks without it: no DRAFT kind).
   // owr-s2-fl3: the list's own querystring holds `drafts` now; the sheet keeps its own reading of it (./sheet.ts: never counted).
-  querystring: listContract.querystring,
+  querystring: input({
+    ...listContract.querystring.shape,
+    /**
+     * PR-16 (video build 2026-12-20, CUS-04; design R1 § W4 "Withdrawn orders are kept, but hidden"): the party's withdrawn requests (the
+     * customer's ✕, or a draft taken back and deleted: it keeps its number) and the ones the factory refused, as rows too — kind REQUEST,
+     * status CANCELLED, life WITHDRAWN (note REFUSED for a refusal), nothing to do but open — on the first page of ALL, last; never counted
+     * in `count`, the chips or the band. The Orders page asks it (its ‹Withdrawn n› chip shows them); Home asks without it (none).
+     */
+    withdrawn: z.enum(['true', 'false']).default('false'),
+  }),
   response: {
     200: output({
       asOf: instant(),

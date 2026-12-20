@@ -188,6 +188,37 @@ export function taskGroupsOf(tasks: readonly PortalTask[], locale: Locale, prefi
   return [...groups.entries()].map(([kind, rows]) => ({ kind, rows }))
 }
 
+/**
+ * PR-16 (video look CUS-02): a request marked done here — or undone — keeps its place in the list. The read after "Done" no longer
+ * holds it (it is not open), so it was added after the open ones and jumped below the next row, and Undo dropped it until the next
+ * read put it back. `open`: the read's open requests, in its order; `kept`: the requests answered here that the read does not hold
+ * (shown with "Done" and Undo); `before`: the ids in the order last shown. Each kept request goes back after the nearest row that
+ * stood before it (else before the nearest that stood after it, else last). Nothing else moves.
+ */
+export function tasksInPlace<T extends { readonly id: string }>(open: readonly T[], kept: readonly T[], before: readonly string[]): T[] {
+  const shown = [...open]
+  for (const task of kept) {
+    if (shown.some((row) => row.id === task.id)) continue
+    const at = before.indexOf(task.id)
+    let place = -1
+    if (at >= 0) {
+      for (let back = at - 1; back >= 0 && place < 0; back--) {
+        const index = shown.findIndex((row) => row.id === before[back])
+        if (index >= 0) place = index + 1
+      }
+      for (let ahead = at + 1; ahead < before.length && place < 0; ahead++) {
+        const index = shown.findIndex((row) => row.id === before[ahead])
+        if (index >= 0) place = index
+      }
+    }
+    shown.splice(place < 0 ? shown.length : place, 0, task)
+  }
+  return shown
+}
+
+/** PR-16: what stays kept after a new read — the requests done here (Undo); one undone here shows from the read again. */
+export const keptAfterRead = <T extends { readonly status: string }>(kept: Readonly<Record<string, T>>): Record<string, T> => Object.fromEntries(Object.entries(kept).filter(([, task]) => task.status === 'DONE'))
+
 /** The API's portal links name the party by code (`/p/<code>/open/…`): kept as they are, or put under this prefix. */
 export function portalLink(link: string, prefix: string): string {
   if (link.startsWith('/p/')) return link

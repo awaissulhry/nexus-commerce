@@ -20,7 +20,7 @@ const PERSON_WORDS: ReadonlyArray<readonly [string, string]> = [
   ...of('admin-security-depth', ['person.confirm.what_one', 'person.confirm.what_other', 'person.empty', 'person.held.none', 'person.title']),
   ...of('admin-privacy-depth', ['dp.erase.title', 'dp.erase.doneTitle', 'dp.erase.titleLoading']),
   ...of('admin', ['users.worker.made', 'user.held.notJoined', 'user.give.raises', 'user.done.suspend', 'user.done.reactivate', 'user.done.deactivate']),
-  ...of('customer-people', ['riders.teamLine', 'rider.made', 'done.riderAdded']),
+  ...of('customer-people', ['riders.teamLine', 'rider.made', 'done.riderAdded', /* PR-16 */ 'archive.contact.invited']),
   ...of('factory-structure', ['notice.added']),
   ...of('floor-incident', ['people.how', 'refusal.INJURED_NOT_INJURY']),
   ...of('floor', ['home.switched']),
@@ -46,6 +46,9 @@ const PERSON_WORDS: ReadonlyArray<readonly [string, string]> = [
   ...of('planning-milestones', ['form.ownerHint']),
   ...of('safety-reports', ['intake.reporterOfficeHint']),
   ...of('privacy', ['pv.dpia.signedByHint', 'pv.held.dpiaSigner']),
+  // PR-16 (video look CUS-02): the sign-in's "Se {email} è invitato" — the sweep's forms had no "invited"; with it, the same word in two more.
+  ...of('portal-signin', ['code.sent']),
+  ...of('auth', ['invite.subtitle']),
 ]
 
 /** `\b` for Italian: JavaScript's own word edge does not know "è" or "à". */
@@ -61,6 +64,8 @@ const GENDERED: readonly RegExp[] = [
   String.raw`\b(?:viene|è) (?:avvisat[oa]|menzionat[oa]|disconness[oa]|misurat[oa]|res[oa] anonim[oa])\b`,
   String.raw`\bfinché non viene riattivat[oa]\b`,
   String.raw`\b(?:si è presentat[oa]|lo nomina|lo elenca|lo aspetta|Questo collega|è stato invitato)\b`,
+  // PR-16: "{email} è invitato", "È ancora invitato", "Sei stato invitato" — "invited" agreed with the person.
+  String.raw`\b(?:è|sei) (?:ancora |stat[oa] )?invitat[oa]\b`,
 ].map(edge)
 
 describe('the Italian words never guess a person\'s gender (video look CUS-00-it)', () => {
@@ -72,6 +77,11 @@ describe('the Italian words never guess a person\'s gender (video look CUS-00-it
       expect(CATALOGUE.en[namespace]?.[key], `en ${namespace}:${key}`).toBeTypeOf('string')
       expect(GENDERED.filter((form) => form.test(text!)).map(String), `it ${namespace}:${key} — ${text}`).toEqual([])
     }
+  })
+
+  it('PR-16: the sign-in\'s code step says the address has an invitation, never that a person "è invitato"', () => {
+    expect(CATALOGUE.it['portal-signin']?.['code.sent']).toBe('Se {email} ha un invito, abbiamo mandato un link e un codice. Valgono 15 minuti.')
+    expect(CATALOGUE.en['portal-signin']?.['code.sent']).toBe('If {email} is invited, we sent a link and a code. They work for 15 minutes.')
   })
 
   it('the portal\'s My access asks the reader\'s admin by name, never "a lui"', () => {

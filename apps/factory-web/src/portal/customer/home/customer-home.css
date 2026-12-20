@@ -329,6 +329,14 @@ a.fw-pch-kpi:focus-visible {
   font-size: var(--nds-font-size-sm);
   font-weight: var(--nds-font-weight-semibold);
 }
+/* PR-16 (CUS-02): the Approve pop-up's "Answer by" — the date and the time left (a DS Pill) side by side, never run together */
+.fw-pch-due {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
 .fw-pch-wrows {
   display: flex;
   flex-direction: column;

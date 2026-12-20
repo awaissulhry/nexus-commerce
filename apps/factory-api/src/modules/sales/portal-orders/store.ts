@@ -259,6 +259,33 @@ export async function sentRequests(db: Reader, companyId: string) {
 }
 
 /**
+ * PR-16 (video build 2026-12-20, CUS-04; design R1 § W4 "Withdrawn orders are kept, but hidden", the sheet's ‹Withdrawn n›): the party's
+ * requests that left the list — WITHDRAWN (the customer's ✕ on a sent order, or "Delete" of a draft taken back: it keeps its number) and
+ * REFUSED (the factory's no: the base's ONE life rule says WITHDRAWN for both, factory-domain orderLifeOf). Read only by the sheet when the
+ * Orders page asks (`withdrawn=true`); never by the list, its chips, the band or the catalogue card (LISTED_REQUEST stays SENT only).
+ */
+export const CLOSED_REQUEST_STATUSES = ['WITHDRAWN', 'REFUSED'] as const
+export type ClosedRequestStatus = (typeof CLOSED_REQUEST_STATUSES)[number]
+
+/**
+ * PR-16: the party's withdrawn and refused portal requests (CLOSED_REQUEST_STATUSES), the newest first, with sentRequests' facts — read in
+ * the partner's own scope, the party named too (row-level security: the party's own rows only). The same partner-readable columns as
+ * sentRequests and its status; never the office's series (`number`), never who decided or why.
+ */
+export async function closedRequests(db: Reader, input: { readonly companyId: string; readonly partyId: string }) {
+  const requests = await db.portalOrderRequest.findMany({
+    where: { companyId: input.companyId, partyId: input.partyId, status: { in: [...CLOSED_REQUEST_STATUSES] } },
+    select: { id: true, customerRef: true, subject: true, requestedDate: true, sentAt: true, currency: true, customerSeq: true, status: true },
+    orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+    take: ORDERS_MAX,
+  })
+  return withLineFacts(
+    db,
+    requests.map((row) => ({ ...row, status: row.status as ClosedRequestStatus })),
+  )
+}
+
+/**
  * owr-s2-fl3: the party's DRAFT portal requests (DRAFT_REQUEST; the caller asks only for a reader who keeps drafts), the newest saved
  * first, with sentRequests' facts — the styles their lines name, their pieces. Read in the partner's own scope, the party named too. No
  * office series and no customer's number (D7: a draft has no number before its Send; one taken back keeps neither for the customer).

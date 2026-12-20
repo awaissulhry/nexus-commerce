@@ -183,6 +183,8 @@ export interface ListQuery {
   readonly pictures?: 'true' | 'false' | undefined
   /** owr-s2-fl3: the party's DRAFT orders as rows too, for a reader who keeps drafts (absent: none — the sheet adds its own). */
   readonly drafts?: 'true' | 'false' | undefined
+  /** PR-16: the sheet only — the party's withdrawn and refused requests as rows on the first page of ALL (./sheet.ts; absent: none). */
+  readonly withdrawn?: 'true' | 'false' | undefined
   /** N33: the filter bar's term (./bar.ts): it keeps the rows before the search, the chips and the page. */
   readonly f?: string | undefined
   readonly limit: number
