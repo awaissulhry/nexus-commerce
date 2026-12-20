@@ -37,8 +37,16 @@ export interface FileStorage {
   put(caller: CommandCaller, accountId: string, target: PutTarget): Promise<void>
   /** Removes the object of a file, refused (RetainedFileError) while the file is on legal hold or retained. */
   remove(caller: CommandCaller, accountId: string, file: { readonly key: string; readonly legalHold: boolean; readonly retainUntil: Date | null }, now: Date): Promise<void>
-  /** The object's bytes (null: no object), at most maxBytes (else TooLargeObjectError): server-side work on a file. */
-  read(caller: CommandCaller, accountId: string, key: string, maxBytes: number): Promise<Buffer | null>
+  /**
+   * The object's bytes (null: no object), at most maxBytes (else TooLargeObjectError): server-side work on a file. `maxRateWaitMs`:
+   * how long the read may wait for its turn in the store account's rate limit (default: the gateway's).
+   */
+  read(caller: CommandCaller, accountId: string, key: string, maxBytes: number, options?: StoreReadOptions): Promise<Buffer | null>
+}
+
+/** PR-13: a read that may wait longer for its turn (a picture a browser draws waits; a job retries later instead). */
+export interface StoreReadOptions {
+  readonly maxRateWaitMs?: number
 }
 
 export function fileStorage(gateway: Gateway, adapters: FileStoreAdapters): FileStorage {
@@ -77,9 +85,11 @@ export function fileStorage(gateway: Gateway, adapters: FileStoreAdapters): File
       await gateway.call(gatewayAccount(caller, accountId), { name: 'files.delete', idempotent: true, request: { key: file.key } }, (call) => adapterFor(call.account).remove(call, file.key))
     },
     // B-W2b-F56: as head, a key no upload could have made reads as no object (null), never a failed store call.
-    read: async (caller, accountId, key, maxBytes) =>
+    read: async (caller, accountId, key, maxBytes, options = {}) =>
       isStorageKey(key)
-        ? gateway.call(gatewayAccount(caller, accountId), { name: 'files.read', idempotent: true, request: { key, maxBytes } }, (call) => adapterFor(call.account).read(call, key, maxBytes))
+        ? gateway.call(gatewayAccount(caller, accountId), { name: 'files.read', idempotent: true, maxRateWaitMs: options.maxRateWaitMs, request: { key, maxBytes } }, (call) =>
+            adapterFor(call.account).read(call, key, maxBytes),
+          )
         : null,
   } satisfies FileStorage)
 }

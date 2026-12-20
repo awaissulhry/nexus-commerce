@@ -25,9 +25,12 @@ import { ledgerSummary, scrubText, secretStrings } from './redact'
  *   4. status    only ACTIVE is called; PAUSED (the kill switch) and DISABLED are refused
  *   5. circuit   after `circuitFailureThreshold` failed calls in a row the account is not called for the cool-down;
  *                then one trial call decides (limits.ts)
- *   6. rate      one token from the account's bucket; out of tokens the call waits up to `maxRateWaitMs`, then is
- *                refused as rate_limited (a job retries later). NOT for an operation `signedHere` (owr-b-42): it is made
- *                on our side and sends nothing to the provider (a presigned address), so it takes no token; every
+ *   6. rate      one token from the account's bucket; out of tokens the call BOOKS the next free one when its turn comes
+ *                within `maxRateWaitMs` and waits for it (PR-13: callers wait in the order they came, each for its own
+ *                turn — before, every waiter woke at the same moment and all but one were refused), else it is refused
+ *                at once as rate_limited (a job retries later). After a wait the kill switch and the circuit are asked
+ *                again (a call never outlives them in the queue). NOT for an operation `signedHere` (owr-b-42): it is
+ *                made on our side and sends nothing to the provider (a presigned address), so it takes no token; every
  *                other step still runs for it
  *   7. call      `fn` with an AbortSignal and the account's timeout per attempt. A timeout, a network error, a 429 or
  *                a 5xx is retried with a growing wait ONLY for an idempotent operation; anything else is final
@@ -66,7 +69,7 @@ export interface GatewayOperation extends OperationDescriptor {
   readonly idempotencyKey?: string | null
   /** Attempts for an idempotent operation (default 3); a non-idempotent one is tried once. */
   readonly maxAttempts?: number
-  /** How long the call may wait for a rate-limit token (default: the gateway's, 2 s). */
+  /** How long the call may wait for its turn in the account's rate limit (default: the gateway's, 2 s). */
   readonly maxRateWaitMs?: number
   /** What was asked, for the ledger (redacted; never the credentials). */
   readonly request?: unknown
@@ -300,25 +303,40 @@ export function createGateway(options: GatewayOptions): Gateway {
     if (row.status === 'DISABLED') await refuse('account_disabled', 'This account is disabled.')
 
     let probe = false
-    try {
+    /** Step 5: an open circuit refuses; after its cool-down this call may be the one trial call. */
+    const askCircuit = async (): Promise<void> => {
       const circuit = await redisStep(limits.check(limitsOf, settings.clock.now().getTime()))
       if (!circuit.allowed) {
         await refuse('circuit_open', 'This account failed several calls in a row; it is rested before the next try.', circuit.retryAfterMs)
       }
       probe = circuit.probe
-      if (operation.signedHere !== true) {
-        const maxWait = operation.maxRateWaitMs ?? settings.maxRateWaitMs
-        let take = await redisStep(limits.take(limitsOf, settings.clock.now().getTime()))
-        if (!take.allowed && take.waitMs <= maxWait) {
-          await settings.sleep(take.waitMs)
-          take = await redisStep(limits.take(limitsOf, settings.clock.now().getTime()))
-        }
-        if (!take.allowed) await refuse('rate_limited', "This account's rate limit is reached; try again later.", take.waitMs)
-      }
-    } catch (error) {
+    }
+    /** Redis does not answer: refused, never a call without its limits. */
+    const limitsUnavailable = async (error: unknown): Promise<never> => {
       if (error instanceof GatewayRefusal) throw error
       settings.log?.error({ err: error, accountId: row.id }, 'gateway limits unavailable')
-      await refuse('gateway_unavailable', 'The gateway cannot check its limits right now (Redis); nothing was sent.')
+      return refuse('gateway_unavailable', 'The gateway cannot check its limits right now (Redis); nothing was sent.')
+    }
+    let turnInMs = 0
+    try {
+      await askCircuit()
+      if (operation.signedHere !== true) {
+        // PR-13: ONE take, which books the call's turn when it comes within its wait; a turn further away is refused at once.
+        const take = await redisStep(limits.take(limitsOf, settings.clock.now().getTime(), operation.maxRateWaitMs ?? settings.maxRateWaitMs))
+        if (!take.allowed) await refuse('rate_limited', "This account's rate limit is reached; try again later.", take.waitMs)
+        turnInMs = take.waitMs
+      }
+    } catch (error) {
+      await limitsUnavailable(error)
+    }
+    if (turnInMs > 0) {
+      await settings.sleep(turnInMs)
+      // PR-13: after its wait in the queue the call asks the kill switch and the circuit again, so a queued call never outlives
+      // them (its booked token stays spent: the account's rate holds either way).
+      const current = await account.caller.withClient((client) => client.integrationAccount.findUnique({ where: { id: account.id }, select: { status: true } }))
+      if (current?.status === 'PAUSED') await refuse('account_paused', 'This account is paused: no call is sent until it is switched on again.')
+      if (current?.status !== 'ACTIVE') await refuse('account_disabled', 'This account is disabled.')
+      if (!probe) await askCircuit().catch(limitsUnavailable)
     }
 
     let opened: Record<string, unknown> | null | undefined
