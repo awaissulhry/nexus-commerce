@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import type { ReactNode } from 'react'
 import { ImageOff, Play } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
@@ -161,7 +162,7 @@ export function MediaThumb({ kind, src, name, caption, large }: { kind: 'PHOTO' 
           kind === 'VIDEO' ? (
             <video src={src} muted loop autoPlay playsInline aria-label={t('media.videoOf', { name: label })} />
           ) : (
-            <img src={src} alt={t('media.photoOf', { name: label })} />
+            <StoreImage src={src} alt={t('media.photoOf', { name: label })} />
           )
         ) : (
           <span className="fw-wi-media-none">

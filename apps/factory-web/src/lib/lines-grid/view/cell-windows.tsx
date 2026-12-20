@@ -1,7 +1,8 @@
 'use client'
 
+import { StoreThumbnail } from '../../store-address/StoreThumbnail' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
-import { Thumbnail } from '@nexus/ui/components'
+
 import { useT } from '../../i18n/provider'
 import type { ShipToOption } from '../../order-draft/model'
 import type { ModelStyle } from '../../order-lines/model'
@@ -97,7 +98,7 @@ export function useProductOptions(styles: readonly ModelStyle[]): GridListOption
   return useMemo(() => {
     const pictureOf = new Map(styles.map((style) => [style.id, style.picture ?? null]))
     const choices: ProductChoice[] = styles.map((style) => ({ id: style.id, name: style.name, code: style.code, kind: typeOf(style.productType), kindName: style.kindName ?? null, own: style.ownLabel }))
-    return productOptionsOf(choices, pc, kindWord, (choice) => <Thumbnail src={pictureOf.get(choice.id) ?? null} alt="" icon={kindIconOf(choice.kind, `${choice.kindName ?? ''} ${choice.name}`)} />)
+    return productOptionsOf(choices, pc, kindWord, (choice) => <StoreThumbnail src={pictureOf.get(choice.id) ?? null} alt="" icon={kindIconOf(choice.kind, `${choice.kindName ?? ''} ${choice.name}`)} />)
   }, [styles, pc, kindWord])
 }
 

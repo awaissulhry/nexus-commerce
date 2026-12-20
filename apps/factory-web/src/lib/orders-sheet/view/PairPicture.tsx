@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useEffect, useState, type ReactNode } from 'react'
 import type { SheetPair } from '../model'
 import './pair-picture.css'
@@ -29,8 +30,8 @@ export function PairPicture({ pair, words, more, fallback }: PairPictureProps) {
   if (!front || broken) return <>{fallback}</>
   return (
     <span className={back ? 'fw-pair is-page' : 'fw-pair'} role="img" aria-label={back ? words.both : words.front} data-pair="">
-      <img src={front} alt="" loading="lazy" onError={() => setBroken(true)} />
-      {back ? <img src={back} alt="" loading="lazy" onError={() => setBroken(true)} /> : null}
+      <StoreImage src={front} alt="" loading="lazy" onError={() => setBroken(true)} />
+      {back ? <StoreImage src={back} alt="" loading="lazy" onError={() => setBroken(true)} /> : null}
       {more && more.count > 0 ? (
         <span className="fw-pair-more" aria-hidden>
           {more.words}

@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useState } from 'react'
 import Link from 'next/link'
 import { Shirt } from 'lucide-react'
@@ -86,7 +87,7 @@ function Viewer({ source, recordId, number, picture: own, styleCount: count, rea
     >
       <div className="fw-rpic-viewer" aria-busy={src === undefined || undefined}>
         {src ? (
-          <img src={src} alt={t('alt', { style: style ?? number })} />
+          <StoreImage src={src} alt={t('alt', { style: style ?? number })} />
         ) : (
           <span className="fw-rpic-viewer-none">
             <Shirt size={40} aria-hidden />

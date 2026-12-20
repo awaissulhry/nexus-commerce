@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useId, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ExternalLink, Link2, Pencil, ScanLine, ShieldAlert, Unlink } from 'lucide-react'
@@ -279,7 +280,7 @@ function ComplaintTab({ model, actions, held, run }: { model: ComplaintRecordMod
                 {model.photos.map((photo, at) =>
                   photo.src ? (
                     <a key={photo.id} role="listitem" className="fw-cmp-photo" href={photo.src} target="_blank" rel="noreferrer" aria-label={t('photos.open', { n: at + 1 })}>
-                      <img src={photo.src} alt={t('photos.alt', { n: at + 1 })} />
+                      <StoreImage src={photo.src} alt={t('photos.alt', { n: at + 1 })} />
                     </a>
                   ) : (
                     <span key={photo.id} role="listitem" className="fw-q-hint">

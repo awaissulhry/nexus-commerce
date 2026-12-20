@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { Camera } from 'lucide-react'
 import { Spinner } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
@@ -49,7 +50,7 @@ function Photo({ entry, photo }: { entry: CutEntry & { photoFileId?: string | nu
       ) : photo.url ? (
         <figure className="fw-hp-figure">
           {/* A presigned address of the tenant's own store (next/image would proxy and cache it beyond its minute). */}
-          <img className="fw-hp-img" src={photo.url} alt={t('photo.alt', { hide: entry.hideCode })} />
+          <StoreImage className="fw-hp-img" src={photo.url} alt={t('photo.alt', { hide: entry.hideCode })} />
           <figcaption className="fw-pr-hint">{t('photo.caption', { hide: entry.hideCode, lot: entry.lotCode })}</figcaption>
         </figure>
       ) : (

@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import type { CSSProperties, ReactNode } from 'react'
 import { Shirt } from 'lucide-react'
 import { departmentIconOf } from '../icons'
@@ -23,7 +24,7 @@ export interface DeptTile {
 export function DeptPictures({ pictures }: { readonly pictures: readonly { readonly key: string; readonly src: string | null }[] }): ReactNode {
   return pictures.slice(0, 4).map((picture) => (
     <span key={picture.key} className="fw-dept-pic">
-      {picture.src ? <img src={picture.src} alt="" loading="lazy" /> : <Shirt size={15} aria-hidden />}
+      {picture.src ? <StoreImage src={picture.src} alt="" loading="lazy" /> : <Shirt size={15} aria-hidden />}
     </span>
   ))
 }

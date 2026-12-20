@@ -1,3 +1,4 @@
+import { StoreImage } from '../../../store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useContext, type ReactNode } from 'react'
 import { Factory, Flag, Image as ImageIcon, Layers, MessageSquare, Package, Shirt, Tag, Users, type LucideIcon } from 'lucide-react'
 import type { GroupIcon } from '../../index'
@@ -48,7 +49,7 @@ export function HeroPicture({ picture, photoUrl, orderPicture, px = 92 }: { read
     const Icon = GROUP_ICON[picture.icon] ?? Users
     return (
       <span className={`fw-cpp-cav is-group fw-cpp-t-${picture.tone}${size}`} aria-hidden="true">
-        {picture.photoFileId && photoUrl ? <img src={photoUrl} alt="" /> : <Icon size={icon} aria-hidden />}
+        {picture.photoFileId && photoUrl ? <StoreImage src={photoUrl} alt="" /> : <Icon size={icon} aria-hidden />}
       </span>
     )
   }

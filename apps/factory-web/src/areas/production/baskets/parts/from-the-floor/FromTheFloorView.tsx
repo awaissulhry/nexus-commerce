@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import type { ReactNode } from 'react'
 import { Calendar, Camera, Check, Clock, Lock, Send } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
@@ -189,7 +190,7 @@ function PhotoRow({ photo, children }: { photo: FloorPhoto; children?: ReactNode
   return (
     <li className="fw-ff-ph">
       <span className="fw-ff-pic" aria-hidden>
-        {photo.src ? <img src={photo.src} alt="" loading="lazy" /> : <Camera size={20} />}
+        {photo.src ? <StoreImage src={photo.src} alt="" loading="lazy" /> : <Camera size={20} />}
       </span>
       <span className="fw-ff-pht">
         <b>{words}</b>

@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { Building2, Camera, Check, CheckCheck, Hourglass, MapPin, Mic, TriangleAlert, UserCheck } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
@@ -68,7 +69,7 @@ export function ProblemCardView({ model, onAction }: { model: ProblemCardModel; 
         </div>
         {place ? (
           <span className="fw-h2-spotpic" aria-label={t('spot.shown', { no: (flag.spot as number) + 1 })} role="img">
-            {model.picture ? <img src={model.picture} alt="" /> : null}
+            {model.picture ? <StoreImage src={model.picture} alt="" /> : null}
             <span className="fw-h2-dot" style={{ left: `${place.left}%`, top: `${place.top}%` }} />
           </span>
         ) : null}

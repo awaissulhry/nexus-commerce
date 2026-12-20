@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, Camera, CheckCircle2, ExternalLink, FileText, Mail, PencilLine, Plus, Send, Trash2 } from 'lucide-react'
@@ -209,7 +210,7 @@ export function PhotoList({ photos, addresses, label }: { photos: readonly Store
               <span className="fw-rcd-photo-wait">{t('photo.pending')}</span>
             ) : address ? (
               <a href={address} target="_blank" rel="noopener" aria-label={t('photo.openFull', { n: index + 1 })}>
-                <img src={address} alt={alt} loading="lazy" />
+                <StoreImage src={address} alt={alt} loading="lazy" />
               </a>
             ) : address === null ? (
               <span className="fw-rcd-photo-wait">{t('photo.failed')}</span>

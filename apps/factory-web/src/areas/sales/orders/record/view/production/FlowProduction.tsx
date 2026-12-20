@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { AlertTriangle, ChevronRight, Clock, Pause, Printer, ScanLine } from 'lucide-react'
 import { ProgressBar } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
@@ -147,7 +148,7 @@ export function BasketRows({
                 </td>
                 <td data-label={f('owr.baskets.piece')}>
                   <span className="fw-flow-btable-piece">
-                    {picture ? <img className="fw-flow-btable-pic" src={picture} alt="" width={30} height={30} loading="lazy" /> : null}
+                    {picture ? <StoreImage className="fw-flow-btable-pic" src={picture} alt="" width={30} height={30} loading="lazy" /> : null}
                     <span>{pieceOf?.(card) ?? card.label ?? '—'}</span>
                   </span>
                 </td>

@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { CircleAlert, Shirt } from 'lucide-react'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
@@ -40,7 +41,7 @@ export function SpotWindow({ open, basketCode, picture, value, busy, failed, onP
       <div className="fw-h2-window">
         <p className="fw-floor-lead">{t('spot.lead')}</p>
         <div className="fw-h2-spots">
-          {picture ? <img src={picture} alt="" /> : <Shirt className="fw-h2-nopic" aria-hidden />}
+          {picture ? <StoreImage src={picture} alt="" /> : <Shirt className="fw-h2-nopic" aria-hidden />}
           <div className="fw-h2-spot-grid" role="group" aria-label={t('spot.lead')}>
             {SPOTS.map((spot) => (
               <button key={spot} type="button" aria-pressed={value === spot} aria-label={t('spot.place', { no: spot + 1 })} aria-disabled={busy || undefined} aria-description={busy ? t('window.sending') : undefined} onClick={busy ? undefined : () => onPick(spot)} />

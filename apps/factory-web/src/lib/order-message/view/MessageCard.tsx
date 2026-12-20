@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useEffect, useState, type ReactNode } from 'react'
 import { FileSpreadsheet, FileText, Image as ImageIcon, Mail, MailOpen, Paperclip, Reply } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
@@ -158,7 +159,7 @@ function Tile({ file, preview, size, open, large, actions }: { readonly file: Or
       <div className="fw-ft-top">
         <button type="button" className={`fw-ft-pv${drawn ? (drawn.kind === 'page' ? ' is-page' : ' is-picture') : ''}`} aria-label={open} onClick={(event) => actions.onOpen?.(file.id, event.currentTarget)}>
           {drawn ? (
-            <img src={drawn.src} alt="" loading="lazy" decoding="async" onError={drawn.kind === 'picture' ? () => actions.onPreviewFailed?.(file.id) : undefined} />
+            <StoreImage src={drawn.src} alt="" loading="lazy" decoding="async" onError={drawn.kind === 'picture' ? () => actions.onPreviewFailed?.(file.id) : undefined} />
           ) : (
             <span className="fw-ft-ph">
               <span className="fw-ft-ic">{iconOf(file)}</span>

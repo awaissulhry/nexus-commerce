@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { Camera, Check, CircleAlert, Hourglass, Info, Mic, Shirt, WifiOff } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { DeptChip } from '../../../../lib/department/view/DeptChip'
@@ -287,7 +288,7 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
             W-6, W-19; P basketPic always draws the garment): no picture → the floor's no-picture mark, the shirt (as the basket page) */}
         <div className="fw-h2-basket">
           <span className="fw-h2-basket-pic" aria-hidden>
-            {model.basket.picture ? <img src={model.basket.picture} alt="" /> : <Shirt className="fw-h2-nopic" />}
+            {model.basket.picture ? <StoreImage src={model.basket.picture} alt="" /> : <Shirt className="fw-h2-nopic" />}
           </span>
           {step.kind === 'tiles' ? <p className={ask ? 'fw-h2-q' : 'fw-h2-lead'}>{fw(ask ? 'ask.whom' : 'problem.lead')}</p> : <bdi className="fw-h2-code">{name}</bdi>}
         </div>

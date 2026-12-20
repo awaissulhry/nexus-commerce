@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Pencil, Send, ShieldCheck } from 'lucide-react'
@@ -266,7 +267,7 @@ function IntakeTab({ model, actions, held, run }: { model: RepairModel; actions?
               <p className="fw-q-hint">{can.filesRead ? t('intake.noPhotos') : t('held.right.filesRead')}</p>
             ) : (
               <div className="fw-rr-photos">
-                {model.photos.map((photo) => (photo.src ? <img key={photo.id} className="fw-rr-photo" src={photo.src} alt={photo.name} /> : <span key={photo.id} className="fw-rr-photo" role="img" aria-label={photo.name} />))}
+                {model.photos.map((photo) => (photo.src ? <StoreImage key={photo.id} className="fw-rr-photo" src={photo.src} alt={photo.name} /> : <span key={photo.id} className="fw-rr-photo" role="img" aria-label={photo.name} />))}
               </div>
             )}
             {/* owr-gh-c-visual-p3 (V02-P29): the DS drop zone (drag or click, its words in the person's language), never the browser's raw

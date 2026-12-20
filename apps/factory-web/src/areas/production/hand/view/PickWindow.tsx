@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { Image as ImageIcon, Layers, Package, UserCheck } from 'lucide-react'
 import { Banner, EmptyState } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
@@ -48,7 +49,7 @@ export function PickWindow({ open, model, actions }: { readonly open: boolean; r
             {model.kind === 'order' ? (
               <Button className="fw-hd-pick" heldReason={wait} onClick={() => actions.onOrder(order)}>
                 <span className="fw-hd-pic" aria-hidden>
-                  {order.picture ? <img src={order.picture} alt="" /> : <ImageIcon size={16} />}
+                  {order.picture ? <StoreImage src={order.picture} alt="" /> : <ImageIcon size={16} />}
                 </span>
                 <span className="fw-hd-row-t">
                   <bdi className="fw-hd-code">{order.number}</bdi>

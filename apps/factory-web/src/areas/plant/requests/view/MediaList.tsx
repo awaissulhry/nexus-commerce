@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { AudioLines, ImageOff } from 'lucide-react'
 import { Tag } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../lib/i18n/format'
@@ -29,7 +30,7 @@ export function MediaList({ media, canRead, t, place, onPhoto, empty }: { media:
               {photo.src ? (
                 <button type="button" className="fw-pl-photo" aria-label={t('media.openPhoto', { n: at + 1, what: t(mediaKey(photo)) })} onClick={() => onPhoto?.(photo.id)}>
                   {/* A presigned address of the files API; the DS Lightbox draws it full size. */}
-                  <img src={photo.src} alt={t('media.photoAlt', { n: at + 1, what: t(mediaKey(photo)) })} />
+                  <StoreImage src={photo.src} alt={t('media.photoAlt', { n: at + 1, what: t(mediaKey(photo)) })} />
                 </button>
               ) : (
                 <span className="fw-pl-hint">

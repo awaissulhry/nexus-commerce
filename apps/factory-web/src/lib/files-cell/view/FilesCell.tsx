@@ -1,8 +1,9 @@
 'use client'
 
+import { StoreThumbnail } from '../../store-address/StoreThumbnail' // PR-14 (OFF-08 fix 1): never an expired file address
 import type { ReactElement } from 'react'
 import { FileArchive, FileImage, FileSpreadsheet, FileText, File as FileIcon, PenTool, Paperclip, type LucideIcon } from 'lucide-react'
-import { Thumbnail } from '@nexus/ui/components'
+
 import { useT } from '../../i18n/provider'
 import { cellFacesOf, fileSignOf, FILES_CELL_NS, type CellFile, type FileSign } from '../model'
 import '../files-cell.css'
@@ -23,7 +24,7 @@ export function FilesCell({ files, total, onOpen, mayAdd, label }: { readonly fi
   const body = (
     <>
       {shown.map((file) => (
-        <Thumbnail key={file.id} src={file.thumbUrl ?? null} alt="" icon={signIconOf(file)} />
+        <StoreThumbnail key={file.id} src={file.thumbUrl ?? null} alt="" icon={signIconOf(file)} />
       ))}
       {(count === 0 && mayAdd) || (count > 0 && shown.length === 0) ? <Paperclip size={14} aria-hidden /> : null}
       {words ? (

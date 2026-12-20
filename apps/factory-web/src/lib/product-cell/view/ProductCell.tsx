@@ -1,9 +1,10 @@
 'use client'
 
+import { StoreThumbnail } from '../../store-address/StoreThumbnail' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useCallback, type ReactElement, type ReactNode } from 'react'
 import { Hand, Package, PersonStanding, Shirt, Tag as TagIcon, type LucideIcon } from 'lucide-react'
 import { Tag } from '@nexus/ui/primitives'
-import { Thumbnail } from '@nexus/ui/components'
+
 import { useT } from '../../i18n/provider'
 import { faceWords, kindKeyOf, productsSummaryOf, PRODUCT_CELL_NS, type ProductFace, type ProductType } from '../model'
 import '../product-cell.css'
@@ -38,7 +39,7 @@ export function ProductCell({ face, compact, detail, whose = true, owner = null,
   if (face.kind === 'none') return null
   const words = faceWords(whose || face.kind === 'other' ? face : { ...face, own: null }, t, kindWord, owner)
   const type = face.type
-  const picture = <Thumbnail src={face.picture} alt="" icon={kindIconOf(type, face.kind === 'product' ? `${face.kindName ?? ''} ${face.name}` : null)} />
+  const picture = <StoreThumbnail src={face.picture} alt="" icon={kindIconOf(type, face.kind === 'product' ? `${face.kindName ?? ''} ${face.name}` : null)} />
   return (
     <span className={`fw-prc${compact ? ' is-compact' : ''}`}>
       {onPicture ? (
@@ -76,7 +77,7 @@ export function ProductsSummaryCell({ pictures, names }: { readonly pictures: re
     <span className="fw-prc is-summary">
       <span className="fw-prc-pics">
         {pictures.slice(0, 3).map((picture, index) => (
-          <Thumbnail key={index} src={picture.url} alt="" icon={kindIconOf(picture.type)} />
+          <StoreThumbnail key={index} src={picture.url} alt="" icon={kindIconOf(picture.type)} />
         ))}
       </span>
       <span className="fw-prc-name" title={[words.first, words.more].filter(Boolean).join(' ')}>

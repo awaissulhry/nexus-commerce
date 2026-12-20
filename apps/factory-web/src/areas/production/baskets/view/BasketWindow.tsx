@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import Link from 'next/link'
 import { Check, CircleAlert, Hand, History, Hourglass, Image as ImageIcon, Package, Printer, ShoppingBag } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
@@ -123,7 +124,7 @@ export function BasketWindow({ model, actions }: { model: BasketWindowModel; act
       <div className="fw-bb-window">
         <div className="fw-bb-whead">
           <span className="fw-bb-wpic" aria-hidden>
-            {picture ? <img src={picture} alt="" /> : <ImageIcon />}
+            {picture ? <StoreImage src={picture} alt="" /> : <ImageIcon />}
           </span>
           <div className="fw-bb-wtext">
             {title ? <p className="fw-bb-wwords">{title}</p> : null}
@@ -252,7 +253,7 @@ export function BasketWindow({ model, actions }: { model: BasketWindowModel; act
                 <span className="fw-bb-cardprev-due">{dueWords ? t('window.cardDue', { code: card.customer?.code ?? card.customerCode ?? '', date: dueWords }) : (card.customer?.code ?? card.customerCode ?? '')}</span>
               </span>
               <span className="fw-bb-cardprev-pic" aria-hidden>
-                {picture ? <img src={picture} alt="" /> : <ImageIcon />}
+                {picture ? <StoreImage src={picture} alt="" /> : <ImageIcon />}
               </span>
             </div>
             {tiles.length > 0 ? (

@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useState, type ReactNode } from 'react'
 import { ArrowRight, Check, CheckCheck, Factory, Hourglass, ImageIcon, List, Mail, Route, Truck, XCircle } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
@@ -153,7 +154,7 @@ export function LinePicture({ line, size = 34 }: { line: Pick<OrderLine, 'pictur
   const url = line.picture?.small?.url ?? null
   return (
     <span className="fw-plk-pic" style={{ width: size, height: size }}>
-      {url ? <img src={url} alt="" loading="lazy" /> : <ImageIcon size={Math.round(size / 2)} aria-hidden />}
+      {url ? <StoreImage src={url} alt="" loading="lazy" /> : <ImageIcon size={Math.round(size / 2)} aria-hidden />}
     </span>
   )
 }
@@ -251,16 +252,16 @@ export function LinePage({ line, sheets, name, small = false }: { line: OrderLin
       {pair ? (
         <span className="fw-plk-pair">
           <figure className="fw-plk-side">
-            {pair.front ? <img src={pair.front} alt={small ? '' : t('look.mock.frontOf', { line: name })} /> : <ImageIcon size={small ? 14 : 32} aria-hidden />}
+            {pair.front ? <StoreImage src={pair.front} alt={small ? '' : t('look.mock.frontOf', { line: name })} /> : <ImageIcon size={small ? 14 : 32} aria-hidden />}
             {small ? null : <figcaption>{t('look.mock.front')}</figcaption>}
           </figure>
           <figure className="fw-plk-side">
-            {pair.back ? <img src={pair.back} alt={small ? '' : t('look.mock.backOf', { line: name })} /> : <ImageIcon size={small ? 14 : 32} aria-hidden />}
+            {pair.back ? <StoreImage src={pair.back} alt={small ? '' : t('look.mock.backOf', { line: name })} /> : <ImageIcon size={small ? 14 : 32} aria-hidden />}
             {small ? null : <figcaption>{t('look.mock.back')}</figcaption>}
           </figure>
         </span>
       ) : url ? (
-        <img className="fw-plk-one" src={url} alt={small ? '' : name} />
+        <StoreImage className="fw-plk-one" src={url} alt={small ? '' : name} />
       ) : (
         <span className="fw-plk-one is-none">
           <ImageIcon size={small ? 14 : 32} aria-hidden />

@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import Link from 'next/link'
 import { sectionMarkOf } from '../../marks' // owb-of-lm2: the design's section marks
 import { PackagePlus, Reply, ShoppingCart } from 'lucide-react'
@@ -266,7 +267,7 @@ function FlowMaterialsRows({ order }: { order: Order }) {
       {rows.map((row) => (
         <li key={row.id} className="fw-pt-flowmat-row">
           <span className="fw-pt-flowmat-pic" aria-hidden="true">
-            {row.picture ? <img src={row.picture} alt="" loading="lazy" /> : <Shirt size={16} />}
+            {row.picture ? <StoreImage src={row.picture} alt="" loading="lazy" /> : <Shirt size={16} />}
           </span>
           <span className="fw-pt-flowmat-said">
             <b>{row.name}</b>

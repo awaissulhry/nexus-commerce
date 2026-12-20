@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { Fragment, useId, useState, type AnimationEvent, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { Ban, CheckCheck, CornerDownRight, EyeOff, FileText, ImageIcon, Lock, Pin, Reply, Trash2 } from 'lucide-react'
 import { INTL_LOCALE } from '../../../i18n/locales'
@@ -528,7 +529,7 @@ function PhotoTile({ file, label, onOpen }: { file: { readonly id: string; reado
   return (
     <button type="button" className={url ? 'fw-rt-tile is-photo' : 'fw-rt-tile'} aria-label={label} onClick={onOpen}>
       {url ? (
-        <img src={url} alt="" loading="lazy" />
+        <StoreImage src={url} alt="" loading="lazy" />
       ) : (
         <>
           <ImageIcon size={18} aria-hidden />

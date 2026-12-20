@@ -1,10 +1,11 @@
 'use client'
 
+import { StoreThumbnail } from '../../store-address/StoreThumbnail' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useEffect, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Banknote, Check, CircleAlert, Lock, MessageSquare, Undo2, type LucideIcon } from 'lucide-react'
 import { Button, Spinner } from '@nexus/ui/primitives'
-import { Thumbnail } from '@nexus/ui/components'
+
 import { formatDateTime } from '../../i18n/format'
 import { Modal, Textarea } from '../../i18n/ds-parts'
 import type { Locale } from '../../i18n/locales'
@@ -158,7 +159,7 @@ export function AmountsWindow({ door, item, line, t, locale, history, onTake, on
 function WindowHead({ item, line, t, locale }: { item: SheetCase; line: SheetLine; t: Translate; locale: Locale }) {
   return (
     <div className="fw-prs-win-head">
-      <Thumbnail src={linePicture(line)} alt="" size="lg" hoverPreview={false} />
+      <StoreThumbnail src={linePicture(line)} alt="" size="lg" hoverPreview={false} />
       <div className="fw-prs-win-words">
         <div className="fw-prs-win-title">
           {caseNameOf(item, t)} · {t('id.row', { place: line.place, count: item.lines.length })}

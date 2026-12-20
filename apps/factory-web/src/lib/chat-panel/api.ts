@@ -44,7 +44,7 @@ export function chatPanelApiOf(client: ApiClient, door: 'office' | 'portal'): Ch
     search: (query, signal) => client.get(`${base}/search`, { query: { ...query }, schema: searchSchema, signal }),
     // owr-s1-w1 (finish walk 12-03): a local store's preview is a path on the API (`/local-files?token=…`): through the app's /api.
     thumbnails: async (fileIds, signal) => {
-      const answer = await client.post(`${base}/thumbnails`, { body: { fileIds }, schema: thumbnailsSchema, signal })
+      const answer = await client.post(`${base}/thumbnails`, { body: { fileIds }, schema: thumbnailsSchema, signal, reread: true /* PR-14: a read */ })
       return { ...answer, items: answer.items.map((item) => ({ ...item, url: item.url === null ? null : browserAddress(item.url) })) }
     },
     info: (chat, signal) => client.get(`${chatPath(chat)}/info`, { schema: infoSchema, signal }),

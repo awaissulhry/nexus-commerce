@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Archive, Download, Image as ImageIcon, Plus, RotateCcw, Search, Trash2, Upload, WifiOff } from 'lucide-react'
 import { Banner, DetailPopover, EmptyState, Field, type MenuItemDef } from '@nexus/ui/components'
@@ -462,7 +463,7 @@ export function PictureCard({ point, look, onLook }: { point: Pick<PomRow, 'code
           {point.code} · {point.name}
         </b>
         {look?.state === 'ready' && look.url ? (
-          <img className="fw-szd-howto-img" src={look.url} alt={t('poms.picture.alt', { code: point.code })} />
+          <StoreImage className="fw-szd-howto-img" src={look.url} alt={t('poms.picture.alt', { code: point.code })} />
         ) : look?.state === 'error' ? (
           <span className="fw-szd-sub">{t('poms.picture.failed')}</span>
         ) : (

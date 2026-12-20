@@ -1,5 +1,6 @@
 import type { ZodType } from 'zod'
 import { ApiError, apiErrorFrom, networkError } from './errors'
+import { rememberRead } from '../store-address/fresh' // PR-14 (OFF-08 fix 1): a picture's expired address is asked again
 
 /**
  * The typed client for the factory API — the ONE way this web calls it.
@@ -47,6 +48,12 @@ export interface ApiClientOptions {
    * API counts and records the person, not this web. Never in the browser (its calls go through the /api proxy route).
    */
   forwardedFor?: string | null
+  /**
+   * PR-14 (video OFF-08, fix 1): give every GET answer that holds signed file addresses to lib/store-address/fresh.ts, with the way
+   * to ask that GET again, so a picture whose address expired gets a fresh one (StoreImage). The browser's client only
+   * (lib/api/browser.ts): a server's module is shared by every person, so a server client never remembers anything.
+   */
+  rememberAddresses?: boolean
 }
 
 export interface RequestOptions<T> {
@@ -59,6 +66,11 @@ export interface RequestOptions<T> {
   signal?: AbortSignal
   /** B-W2b-169: a call's own header (a link's unlock key, `x-factory-link-unlock`); never a cookie, token or CSRF header. */
   headers?: Readonly<Record<string, string>>
+  /**
+   * PR-14 (OFF-08 fix 1): a POST that only READS (a batch of pictures, thumbnails or previews): its signed file addresses are
+   * remembered like a GET's, and it may be asked again, with the same body, when one of them expired (`rememberAddresses`).
+   */
+  reread?: boolean
 }
 
 export interface ApiClient {
@@ -146,6 +158,11 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       }
     }
     if (!response.ok) throw apiErrorFrom(response.status, body, response.headers)
+    if (options.rememberAddresses && (method === 'GET' || (method === 'POST' && request.reread))) {
+      const again: RequestOptions<unknown> = { query: request.query, headers: request.headers, ...(method === 'POST' ? { body: request.body, reread: true } : {}) }
+      const read = `${options.company ?? ''}|${options.linkToken ?? ''}|${method} ${apiUrl(options.baseUrl, path, request.query)}${method === 'POST' ? ` ${JSON.stringify(request.body ?? null)}` : ''}`
+      rememberRead(read, body, () => client.request(method, path, again), options.baseUrl)
+    }
     if (!request.schema) return body as T
     const parsed = request.schema.safeParse(body)
     if (!parsed.success) throw new ApiError('contract', response.status, 'contract', 'The factory API answered in a shape this web does not know.')
@@ -189,5 +206,6 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     read.onHeaders?.(response.headers)
     return new Uint8Array(await response.arrayBuffer())
   }
-  return { request, get, post, bytes }
+  const client: ApiClient = { request, get, post, bytes }
+  return client
 }
