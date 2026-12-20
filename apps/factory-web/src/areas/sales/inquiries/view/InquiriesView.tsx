@@ -1067,7 +1067,9 @@ function List({ model, actions, slots }: { model: InquiriesModel; actions?: Inqu
           {!repliesView && model.rankHeld && <p className="fw-inq-hint">{say(model.rankHeld)}</p>}
           {repliesView ? (
             // B-TH-233 (list-F14): Customer replies — conversations, not rows of Incoming's read: its own frame, each row a door to its record.
+            // vid-8: and its own grid (gridKey) — one grid kept drew the replies with Incoming's columns, and Where it is threw (the page broke).
             <ListFrame<ReplyRow>
+              gridKey="replies"
               label={t('replies.tableLabel')}
               filter={model.locked ? null : bar /* N33 */}
               rows={model.problem ? [] : (replyRows ?? (model.replies === null && !model.can.thread ? [] : null))}
@@ -1096,6 +1098,7 @@ function List({ model, actions, slots }: { model: InquiriesModel; actions?: Inqu
             />
           ) : (
           <ListFrame<IncomingRow>
+            gridKey="incoming"
             label={t('list.tableLabel')}
             filter={bar /* N33 */}
             rows={state ? [] : rows}
