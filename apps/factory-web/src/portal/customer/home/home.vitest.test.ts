@@ -522,7 +522,7 @@ describe('SCR-183 design cases (owb-po-lm1)', () => {
     for (const row of rows) expect(row).toContain('fw-rpic fw-rpic-phone')
     expect(tasksHtml).toContain('aria-label="Accept quote has no picture yet"')
     expect(tasksHtml).not.toContain('fw-pch-wicon')
-    expect(textOf(caseHtml('lm-tasks', 'it'))).toContain('Accetta l’offerta Scaduto dal')
+    expect(textOf(caseHtml('lm-tasks', 'it'))).toContain('Accettate l’offerta Scaduto dal')
   })
 
   // owb-po-lm1b: the department bar on each card, the "All waiting" door in Waiting for you's head.

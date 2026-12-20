@@ -59,7 +59,7 @@ describe('partner notifications (B-W2b-167, PLT-148)', () => {
       }
     }
     expect(partnerSentence({ messageKey: 'portal.task.opened', recordLabel: 'PO-1', params: { kind: 'CONFIRM_PO' } }, 'en', 'Factory Spa')).toBe('Factory Spa asks you: Confirm order PO-1')
-    expect(partnerSentence({ messageKey: 'portal.task.reminded', recordLabel: 'PO-1', params: { kind: 'CONFIRM_PO', dueAt: '2026-11-05T11:00:00.000Z' } }, 'it', 'Factory Spa')).toBe("Promemoria: Conferma l'ordine PO-1 (entro il 5 nov)")
+    expect(partnerSentence({ messageKey: 'portal.task.reminded', recordLabel: 'PO-1', params: { kind: 'CONFIRM_PO', dueAt: '2026-11-05T11:00:00.000Z' } }, 'it', 'Factory Spa')).toBe("Promemoria: Confermate l'ordine PO-1 (entro il 5 nov)")
   })
 
   // Next round PR-6 (D5): "Reminder: Accept quote — (by 13 Nov)" — the API labels a record with no number of its own "—"; the bell
@@ -67,7 +67,7 @@ describe('partner notifications (B-W2b-167, PLT-148)', () => {
   it('a reminder of a record with no number of its own ("—" or no label) names no dash', () => {
     const reminder = (recordLabel: string, kind = 'ACCEPT_QUOTE') => ({ messageKey: 'portal.task.reminded', recordLabel, params: { kind, dueAt: '2026-11-13T17:00:00.000Z' } })
     expect(partnerSentence(reminder('—'), 'en', 'Factory Spa')).toBe('Reminder: Accept quote (by 13 Nov)')
-    expect(partnerSentence(reminder('—'), 'it', 'Factory Spa')).toBe("Promemoria: Accetta l'offerta (entro il 13 nov)")
+    expect(partnerSentence(reminder('—'), 'it', 'Factory Spa')).toBe("Promemoria: Accettate l'offerta (entro il 13 nov)")
     expect(partnerSentence(reminder(''), 'en', 'Factory Spa')).toBe('Reminder: Accept quote (by 13 Nov)')
     expect(partnerSentence(reminder(' — '), 'en', 'Factory Spa')).toBe('Reminder: Accept quote (by 13 Nov)')
     expect(partnerSentence({ messageKey: 'portal.task.opened', recordLabel: '—', params: { kind: 'ACCEPT_QUOTE' } }, 'en', 'Factory Spa')).toBe('Factory Spa asks you: Accept quote')
