@@ -137,6 +137,19 @@
     "askedBySystem": "Asked by the system",
     "done": "Done. We are told.",
     "undoing": "Undoing…",
+    "upload": {
+      "title": "Upload the document",
+      "file": "The file",
+      "needFile": "Pick the file first.",
+      "note": "A note for us (optional)",
+      "notePh": "What the file is, if it helps",
+      "where": "The file reaches us with your note, in the conversation where we asked. The request is then done.",
+      "act": "Upload",
+      "markDone": "Mark as done",
+      "sending": "Uploading…",
+      "failed": "The file was not sent. Try again.",
+      "notDone": "The file reached us, but the request is not marked done yet. Try again: the file is not sent twice."
+    },
     "kind": {
       "CONFIRM_PO": "Orders to confirm",
       "ACCEPT_QUOTE": "Quotes to accept",

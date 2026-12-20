@@ -44,6 +44,7 @@ import {
   emailDraftOf,
   idleEndAfterCall,
   isTypingTarget,
+  keptAfterRead, // PR-16: a request answered here keeps its place
   kindsOf,
   noticesOf,
   portalKeyAction,
@@ -57,6 +58,7 @@ import {
   stillThereAt,
   staying,
   taskGroupsOf,
+  tasksInPlace, // PR-16
   whenText,
   withNonEssential,
   type EmailDraft,
@@ -64,6 +66,9 @@ import {
   type SessionEnd,
 } from './model'
 import { phoneBarOf, portalChordLabel, portalChords, portalNavFor, recordPageOf } from './nav/portal-nav'
+// PR-16 (video look CUS-02): "Upload" on a document asked for by hand uploads it, then marks the request done.
+import { askUploadOpen, askUploadProblem, uploadAskedDocument, uploadsHere, type AskUploadState } from './ask-upload'
+import { AskUploadWindow } from './view/AskUploadWindow'
 // ---- B-TH-273 (PL3-F03: no Ask modal): "Ask a question" focuses the docked conversation, else opens the conversation's page.
 import { accountConversationHref, askHref, portalArrivalCleaned, portalArrivalOf, portalMessageOf } from './record/model'
 import { PORTAL_ASK_EVENT } from './record/PortalRecordFrame'
@@ -268,6 +273,7 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
     try {
       const answer = await fetchTasks(api)
       setTasks(answer)
+      setRecentlyDone((current) => keptAfterRead(current)) // PR-16: one undone here shows from this read again
       setTasksState('ready')
       setLoadedAt(Date.now())
     } catch {
@@ -658,17 +664,47 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
   ]
 
   // ── the task list for Home ──
+  // PR-16: "Done" marks a request done; for a document asked for by hand ("Upload") the upload window opens first (../ask-upload.ts).
+  const [askUpload, setAskUpload] = useState<AskUploadState | null>(null)
+  const markDone = async (task: PortalTask) => {
+    const answer = await markTaskDone(api, task)
+    setRecentlyDone((current) => ({ ...current, [task.id]: answer.task }))
+    void readTasksRef.current()
+    void readUnread()
+  }
   const doneTask = async (row: TaskRowState) => {
     const task = tasks?.items.find((item) => item.id === row.id)
     if (!task) return
+    if (uploadsHere(task)) {
+      setAskUpload(askUploadOpen(task.id))
+      return
+    }
     setBusyTask(task.id)
     try {
-      const answer = await markTaskDone(api, task)
-      setRecentlyDone((current) => ({ ...current, [task.id]: answer.task }))
-      void readTasksRef.current()
-      void readUnread()
+      await markDone(task)
     } catch {
       void readTasksRef.current()
+    } finally {
+      setBusyTask(null)
+    }
+  }
+  const askUploadTask = askUpload ? (tasks?.items.find((item) => item.id === askUpload.taskId) ?? null) : null
+  const sendAskUpload = async () => {
+    const state = askUpload
+    if (!state || !askUploadTask || state.busy || me.preview || (!state.sent && !state.file)) return
+    setAskUpload({ ...state, busy: true, problem: null })
+    setBusyTask(state.taskId)
+    let sent = state.sent
+    try {
+      if (!sent) {
+        await uploadAskedDocument(api, askUploadTask, state)
+        sent = true
+      }
+      await markDone(askUploadTask)
+      setAskUpload(null)
+    } catch (error) {
+      setAskUpload((current) => (current?.taskId === state.taskId ? { ...current, busy: false, sent, problem: askUploadProblem(error, sent) } : current))
+      if (sent) void readTasksRef.current()
     } finally {
       setBusyTask(null)
     }
@@ -676,11 +712,9 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
   const undoDone = async (row: TaskRowState) => {
     setBusyTask(row.id)
     try {
-      await undoTask(api, row.id)
-      setRecentlyDone((current) => {
-        const { [row.id]: _gone, ...rest } = current
-        return rest
-      })
+      const answer = await undoTask(api, row.id)
+      // PR-16: open again, in its place, until the next read shows it from the list (keptAfterRead).
+      setRecentlyDone((current) => ({ ...current, [row.id]: answer.task }))
       void readTasksRef.current()
     } catch {
       void readTasksRef.current()
@@ -689,14 +723,17 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
     }
   }
   const openTasks = tasks?.items ?? []
-  const shownTasks = [...openTasks, ...Object.values(recentlyDone).filter((task) => !openTasks.some((open) => open.id === task.id))]
+  // PR-16 (video look CUS-02): a request answered here stays where it stood (tasksInPlace), not after the open ones.
+  const shownOrder = useRef<readonly string[]>([])
+  const shownTasks = tasksInPlace(openTasks, Object.values(recentlyDone), shownOrder.current)
+  shownOrder.current = shownTasks.map((task) => task.id)
   const tasksModel: TasksViewModel = {
     state: tasksState,
     groups: taskGroupsOf(shownTasks, locale, prefix).map((group) => ({
       ...group,
       rows: group.rows.map((row) => ({
         ...row,
-        done: recentlyDone[row.id] ? { canUndo: recentlyDone[row.id].canUndo } : null,
+        done: recentlyDone[row.id]?.status === 'DONE' && !openTasks.some((open) => open.id === row.id) ? { canUndo: recentlyDone[row.id]!.canUndo } : null,
         busy: busyTask === row.id,
         held: me.preview ? t('preview.held') : null,
       })),
@@ -887,6 +924,16 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
               onRetry={() => void readAccess()}
             />
             <DisplayView model={{ open: dialog === 'display', locale, theme, saving: display.saving, failed: display.failed, preview: me.preview }} onLocale={(next) => void setLanguage(next)} onTheme={setTheme} onClose={close} />
+            {/* PR-16: "Upload" on a document asked for by hand — the file to the request's record, then the request done. */}
+            <AskUploadWindow
+              model={askUpload && askUploadTask ? { ...askUpload, what: askUploadTask.words[locale], held: me.preview ? t('preview.held') : null } : null}
+              actions={{
+                onClose: () => setAskUpload((current) => (current?.busy ? current : null)),
+                onPick: (file) => setAskUpload((current) => (current ? { ...current, file, problem: null } : current)),
+                onNote: (note) => setAskUpload((current) => (current ? { ...current, note } : current)),
+                onSend: () => void sendAskUpload(),
+              }}
+            />
             <StillThereView model={{ open: stillThere.open, endsAt, canStay: staying(idleEnd, absoluteEnd), busy: stillThere.busy, failed: stillThere.failed }} onStay={() => void stay()} onSignOut={() => goSignIn(null)} onEnded={sessionEnded} />
           </TasksContext.Provider>
         </PortalGuardProvider>

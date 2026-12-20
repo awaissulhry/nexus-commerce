@@ -407,7 +407,7 @@
       "invoicesStill": "Ora riceve fatture e solleciti; {names} continuerà a riceverli.",
       "invoicesNobody": "L'unico contatto che riceve fatture e solleciti: dopo, nessuno li riceve e i solleciti non possono partire.",
       "signsIn": "Accede ancora al portale: l'archiviazione non lo ferma. Disattiva anche il suo accesso al portale, da questa riga.",
-      "invited": "È ancora invitato al portale: l'archiviazione non lo ferma. Revoca anche l'invito, da questa riga.",
+      "invited": "Ha ancora un invito al portale: l'archiviazione non lo ferma. Revoca anche l'invito, da questa riga.",
       "approver": "L'approvatore della produzione nominato nel portale: nominane un altro in Impostazioni del portale, o le approvazioni non aspettano nessuno.",
       "openQuotes_one": "Indicato su {count} preventivo aperto: mantiene questo contatto; la sua conferma va poi a {name}, mai a un contatto archiviato.",
       "openQuotes_other": "Indicato su {count} preventivi aperti: mantengono questo contatto; le loro conferme vanno poi a {name}, mai a un contatto archiviato.",
