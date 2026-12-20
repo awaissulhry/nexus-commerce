@@ -409,7 +409,8 @@ describe('owr-s3-21 — the task views carry the label of each language (views.t
     const facts = { partyCode: 'PA1', personId: id(2002), preview: false, labels }
     const english = partnerTaskView(stored, now, { ...facts, locale: 'en' })
     expect(english.record).toEqual({ type: 'ApprovalRequest', id: AP.revised.id, label: 'Revised order · #11 · revision 1', words: { it: 'Ordine modificato · #11 · revisione 1', en: 'Revised order · #11 · revision 1' } })
-    expect(english.words).toEqual({ it: "Riconferma l'ordine modificato Ordine modificato · #11 · revisione 1", en: 'Re-confirm the changed order Revised order · #11 · revision 1' })
+    // Videos 2026-12-20 PR-5 (#1618): the partner's Italian says "voi" (the office's above keeps "tu").
+    expect(english.words).toEqual({ it: "Riconfermate l'ordine modificato Ordine modificato · #11 · revisione 1", en: 'Re-confirm the changed order Revised order · #11 · revision 1' })
     expect(english.words.it).not.toBe(english.words.en)
     // The title of the reader's language says the record as `record.label` says it (the page shows it once).
     expect(english.words.en).toContain(english.record.label)
@@ -428,7 +429,7 @@ describe('owr-s3-21 — the task views carry the label of each language (views.t
     const stored = row({ kind: 'CONFIRM_PO', recordType: 'PurchaseOrder', recordId: PO, recordLabel: 'PO-2026-0101', sourceKey: `PurchaseOrder:${PO}:r1` })
     const view = partnerTaskView(stored, now, { partyCode: 'PS1', personId: id(2002), preview: false, locale: 'it', labels: new Map() })
     expect(view.record).toEqual({ type: 'PurchaseOrder', id: PO, label: 'PO-2026-0101', words: { it: 'PO-2026-0101', en: 'PO-2026-0101' } })
-    expect(view.words).toEqual({ it: "Conferma l'ordine PO-2026-0101", en: 'Confirm order PO-2026-0101' })
+    expect(view.words).toEqual({ it: "Confermate l'ordine PO-2026-0101", en: 'Confirm order PO-2026-0101' })
     expect(view.yours).toBeNull()
     expect(view.detail).toBeNull()
   })

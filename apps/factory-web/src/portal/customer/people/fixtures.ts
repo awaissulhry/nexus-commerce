@@ -223,7 +223,7 @@ export const designScreen = defineDesignScreen<PeopleCaseBuilder>({
           { id: id(5), name: 'Sara Campione' },
         ],
         state: 'ready',
-        summary: { open: 1, assigned: 0, alone: [{ label: 'INV-2026-0042', words: locale === 'it' ? 'Paga la fattura INV-2026-0042' : 'Pay invoice INV-2026-0042' }], options: [] },
+        summary: { open: 1, assigned: 0, alone: [{ label: 'INV-2026-0042', words: locale === 'it' ? 'Pagate la fattura INV-2026-0042' : 'Pay invoice INV-2026-0042' }], options: [] },
         choice: '',
         busy: false,
         failed: null,

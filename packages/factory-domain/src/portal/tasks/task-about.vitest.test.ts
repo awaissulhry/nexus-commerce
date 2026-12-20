@@ -41,10 +41,11 @@ describe('who a deposit, a rest and a floor question are for', () => {
 describe('its words, its badge and its door', () => {
   it('its own sentence in both languages, no amount; an unknown source reads the kind’s', () => {
     expect(taskWords('PAY_INVOICE', 'Your order 12', 'en', 'DepositRequest:a')).toBe('Pay the deposit for Your order 12')
-    expect(taskWords('ANSWER_MESSAGE', 'ordine 12', 'it', 'FloorAsk')).toBe('Rispondi alla nostra domanda su ordine 12')
+    expect(taskWords('ANSWER_MESSAGE', 'ordine 12', 'it', 'FloorAsk')).toBe('Rispondete alla nostra domanda su ordine 12')
+    expect(taskWords('ANSWER_MESSAGE', 'ordine 12', 'it', 'FloorAsk', 'OFFICE')).toBe('Rispondi alla nostra domanda su ordine 12')
     expect(taskWords('PAY_INVOICE', 'INV-1', 'en', 'Invoice:a')).toBe(taskWords('PAY_INVOICE', 'INV-1', 'en'))
     expect(taskAboutOf('toString:a')).toBeNull()
-    for (const about of Object.values(TASK_ABOUT)) for (const locale of ['en', 'it'] as const) expect(about.what[locale]).not.toMatch(/€|\d/)
+    for (const about of Object.values(TASK_ABOUT)) for (const words of [about.what.en, about.what.it, about.what.voi]) expect(words).not.toMatch(/€|\d/)
   })
   it('counted on the orders, not on the invoices', () => {
     expect(taskArea('PAY_INVOICE', 'customer', 'DepositRequest:a')).toBe('orders')
