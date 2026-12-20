@@ -43,7 +43,7 @@ import {
 } from './rules'
 import { assertGenericPath, readsThroughModule, type UploadPath } from './owned'
 import type { FilesRuntime } from './service'
-import { RetainedFileError } from './store'
+import { RetainedFileError, type StoreReadOptions } from './store'
 import { heldForScan, waitsForScan } from './scan/rules'
 import { scanFile } from './scan/scan'
 import { processScanner } from './scan/service'
@@ -417,10 +417,11 @@ export async function readStoredFile(
   caller: CommandCaller,
   file: { readonly storeAccountId: string; readonly storageKey: string },
   maxBytes: number,
+  options?: StoreReadOptions,
 ): Promise<Buffer> {
   let bytes: Buffer | null
   try {
-    bytes = await runtime.storage.read(caller, file.storeAccountId, file.storageKey, maxBytes)
+    bytes = await runtime.storage.read(caller, file.storeAccountId, file.storageKey, maxBytes, options)
   } catch (error) {
     // The store's account paused, rate-limited or not answering: 503 in words, worth a retry.
     if (error instanceof GatewayRefusal || error instanceof GatewayCallFailed) throw new ApiError('not_ready', 'The file store does not answer now. Try again in a moment.')

@@ -5,7 +5,11 @@ import type { Redis } from 'ioredis'
  * under the process's queue prefix (FACTORY_QUEUE_PREFIX: the local Redis is shared by every worktree):
  *
  *   <prefix>:gateway:rate:<accountId>      a token bucket: `rateLimitBurst` tokens, refilled at `rateLimitPerMinute`;
- *                                          one token per call. Out of tokens → the wait until the next one.
+ *                                          one token per call. Out of tokens, a call that may wait BOOKS the next free
+ *                                          token (PR-13: the bucket goes below zero, so the next caller's turn is one
+ *                                          token later): calls wait in the order they came, each for its own turn, and
+ *                                          never run faster than the bucket allows. A turn further away than the call may
+ *                                          wait books nothing: the call is refused at once with that wait.
  *   <prefix>:gateway:circuit:<accountId>   the circuit breaker: failed calls in a row; at `circuitFailureThreshold`
  *                                          the circuit opens for `circuitCooldownSeconds` (calls are refused without
  *                                          reaching the provider). Then ONE trial call is let through
@@ -48,6 +52,10 @@ if tokens >= 1 then
   allowed = 1
 else
   wait = math.ceil((1 - tokens) / rate)
+  if wait <= tonumber(ARGV[5]) then
+    tokens = tokens - 1
+    allowed = 1
+  end
 end
 redis.call('HSET', KEYS[1], 'tokens', tostring(tokens), 'at', tostring(at))
 redis.call('PEXPIRE', KEYS[1], ARGV[4])
@@ -84,7 +92,10 @@ return {failures, opened}
 
 export interface Take {
   readonly allowed: boolean
-  /** When not allowed: milliseconds until the next token. */
+  /**
+   * Allowed: milliseconds the call waits for its booked turn before it is sent (0: a token was there). Not allowed: milliseconds
+   * until the next turn, which was further away than the call may wait (nothing was booked).
+   */
   readonly waitMs: number
 }
 
@@ -106,12 +117,18 @@ export class GatewayLimits {
     return `${this.prefix}:gateway:${kind}:${accountId}`
   }
 
-  /** Takes one token from the account's bucket. */
-  async take(account: AccountLimits, nowMs: number): Promise<Take> {
+  /**
+   * Takes one token from the account's bucket, or books the next free one when it comes within `maxWaitMs` (the call then waits
+   * `waitMs` before it is sent). 0 books nothing: a token now, or a refusal.
+   */
+  async take(account: AccountLimits, nowMs: number, maxWaitMs = 0): Promise<Take> {
     const capacity = Math.max(1, account.rateLimitBurst)
     const perMs = Math.max(1, account.rateLimitPerMinute) / 60_000
-    const [allowed, wait] = (await this.redis.eval(TAKE, 1, this.key('rate', account.id), nowMs, capacity, perMs, DAY_MS)) as [number, number]
-    return { allowed: allowed === 1, waitMs: allowed === 1 ? 0 : Math.max(1, wait) }
+    const [allowed, wait] = (await this.redis.eval(TAKE, 1, this.key('rate', account.id), nowMs, capacity, perMs, DAY_MS, Math.max(0, Math.floor(maxWaitMs)))) as [
+      number,
+      number,
+    ]
+    return { allowed: allowed === 1, waitMs: allowed === 1 ? Math.max(0, wait) : Math.max(1, wait) }
   }
 
   /** May the account be called now? An open circuit refuses; after its cool-down one trial call passes. */

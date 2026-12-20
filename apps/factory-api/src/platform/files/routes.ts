@@ -3,6 +3,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-d
 import { LocalFileError, type LocalFileStore } from '../../adapters/local-files/local'
 import { idempotencyKeyFrom } from '../../core/command'
 import { defineRoutes } from '../../core/manifest'
+import { DEFAULT_REQUEST_LIMITS } from '../../core/rate-limit'
 import {
   completeUploadContract,
   deleteFileContract,
@@ -49,6 +50,16 @@ import { isFamilyFile, officeRemoveFile, officeRenameQuiet, officeReplacedQuiet,
  * through these routes, except on the local store's own two (`/local-files?token=…`, FAKE accounts in local and test
  * runs), which stand in for R2's presigned URLs.
  */
+
+/**
+ * PR-13: the local store's download (`GET /local-files?token=…`) keeps a limit of its own, as high as the address ceiling, instead of
+ * the budget of a request without a session (300 a minute per address, core/rate-limit.ts). Its requests are a page's own pictures,
+ * each a signed address made for a person the access check passed, and every view asks again (a new address each time): one page of
+ * 69 pictures, viewed a few times, spent the budget and its pictures answered 429. R2 serves its presigned addresses with no limit
+ * of ours; this stand-in (local runs, and own-server, where the files live in the server's folder) now refuses only past the
+ * address ceiling, which still counts every request.
+ */
+export const LOCAL_DOWNLOAD_RATE = Object.freeze({ max: DEFAULT_REQUEST_LIMITS.perAddressMax, timeWindow: DEFAULT_REQUEST_LIMITS.timeWindowMs })
 
 /** The local store, or 404: outside local and test runs these routes do not exist for anyone. */
 function localStore(): LocalFileStore {
@@ -182,7 +193,7 @@ export default defineRoutes('files', manifest, async (app) => {
       return { status: 'stored' as const }
     })
 
-    routes.get('/local-files', { schema: localDownloadContract }, async (request, reply) => {
+    routes.get('/local-files', { schema: localDownloadContract, config: { rateLimit: LOCAL_DOWNLOAD_RATE } }, async (request, reply) => {
       const store = localStore()
       const object = await local(() => store.openDownload(request.query.token, processFiles().clock.now()))
       return reply.type(object.contentType).header('content-disposition', object.disposition).send(object.body)
