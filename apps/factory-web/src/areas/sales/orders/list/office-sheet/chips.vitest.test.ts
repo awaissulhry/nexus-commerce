@@ -88,7 +88,8 @@ describe('owb-of3 step 2 — the office columns, filters and tiles', () => {
     expect(counts).toEqual({ all: 12, drafts: 0, incoming: 3, confirmed: 2, production: 7, ready: 5, shipped: 1, delivered: 1 })
     const picked: string[] = []
     tilesOf(TILES, t, (filter) => picked.push(filter)).forEach((tile) => tile.onPick())
-    expect(picked).toEqual(['incoming', 'confirmed', 'production', 'production', 'production', 'ready'])
+    // Video fix PR-1 (O1): Late opens All (with the bar's promised:late — owr-s5-f11's test), no longer In production.
+    expect(picked).toEqual(['incoming', 'confirmed', 'production', 'production', 'all', 'ready'])
   })
 
   // owb-of-wf2 (W1): the design's 8 tabs — the Withdrawn tab went (the withdrawn orders stay under All, behind the toolbar's chip).

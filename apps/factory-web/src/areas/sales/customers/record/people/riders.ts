@@ -1,6 +1,6 @@
 import type { Contact, PartyKind } from '../../../../parties/_shared/api'
 import type { ProfileRow } from '../../../mtm/api'
-import { recordHref } from '../../../mtm/model'
+import { recordHref, riderOrdersHref } from '../../../mtm/model'
 import type { RiderParty, RidersView } from './api'
 import { said, type PeopleCan, type Said } from './model'
 
@@ -170,7 +170,8 @@ export function riderMenu(row: RiderRow, context: RiderMenuContext): RiderItem[]
         if (can.mtmLink) measure.push({ id: `link-${profile.id}`, label: named('sales-mtm:list.sendLink', 'riders.row.linkOf', profile), act: 'link', profile })
         if (can.mtmReview) measure.push({ id: `review-${profile.id}`, label: named('sales-mtm:band.review', 'riders.row.reviewOf', profile), href: recordHref(prefix, profile.id, null, 'review') })
         if (can.fittings) measure.push({ id: `fitting-${profile.id}`, label: named('sales-mtm:band.fitting', 'riders.row.fittingOf', profile), href: recordHref(prefix, profile.id, null, 'fitting') })
-        if (can.ordersView) measure.push({ id: `orders-${profile.id}`, label: named('riders.row.orders', 'riders.row.ordersOf', profile, { name: row.name }), href: `${prefix}/sales/orders?profile=${enc(profile.id)}` })
+        // Video fix PR-1 (O2): the rider's orders open Made-to-measure › Orders, which keeps `profile` (F-SA-222); the Orders sheet has no such term.
+        if (can.ordersView) measure.push({ id: `orders-${profile.id}`, label: named('riders.row.orders', 'riders.row.ordersOf', profile, { name: row.name }), href: riderOrdersHref(prefix, profile.id) })
       }
     groups.push(measure)
     if (row.contact && can.manage) groups.push([{ id: 'editContact', label: said('riders.row.editContact'), act: 'editContact' }])

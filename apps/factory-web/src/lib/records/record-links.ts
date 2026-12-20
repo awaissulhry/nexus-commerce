@@ -295,7 +295,7 @@ export const LIST_PAGES: Readonly<Record<string, string>> = Object.freeze({
   // The quote list (SCR-034) reads `status` and `q` as the API does; the approvals queue (SCR-030) reads `view`.
   '/sales/quotes': '/sales/quotes',
   '/sales/quote-approvals': '/home/approvals',
-  // The order list (SCR-038) reads the API's own filters from the address (`?late=true`, `?deposit=OPEN`, `?status=`).
+  // Sales › Orders is the office's Orders sheet: it reads its own terms only — an API filter becomes one of them (PAGE_TERMS).
   '/sales/orders': '/sales/orders',
   // B-W2a-79: the report library (SCR-104).
   '/reports': '/home/reports',
@@ -502,15 +502,46 @@ export function recordAddress(record: RecordRef, built: ReadonlySet<string>): st
   return `/records/${encodeURIComponent(record.type)}/${encodeURIComponent(record.id)}${qs ? `?${qs}` : ''}`
 }
 
+// ---- Video fix PR-1 (O2): the Orders sheet's own terms --------------------------------------------------------------------------
+
+/** The sheet's tabs that keep exactly one state of an order (office-sheet SHEET_LIFE_KEEPS: confirmed, production, ready). */
+const SHEET_TABS: Readonly<Record<string, string>> = Object.freeze({ CONFIRMED: 'confirmed', IN_PRODUCTION: 'production', READY: 'ready' })
+
 /**
- * The web page of an API list with its query (`/sales/orders` + `{ late: 'true' }`), or null while no page shows that
- * list (a link to a page that does not exist is never drawn).
+ * Sales › Orders is the office's Orders sheet (areas/sales/orders/list/office-sheet): it reads only its own terms — `life` (a tab), `q`,
+ * `view`, `withdrawn`, `party`, `new` and the filter bar's `f` (use-office-sheet.ts) — never GET /sales/orders' own filters. A door made
+ * from that list (Today's "See all", the flow strip's stages, a number's list) opens the sheet with the term that shows those orders; a
+ * filter the sheet has nothing for opens no page (null: never a "See all" that shows other orders than it names).
+ *   late=true                                  → f=promised:late (the bar's Promised · Late: the API's same rule, orders.ts lateWhere)
+ *   status=CONFIRMED · IN_PRODUCTION · READY   → life=confirmed · production · ready (the sheet's tabs)
+ *   deposit=OPEN, status=PARTLY_SHIPPED or SHIPPED, two filters at once, any other → null
+ */
+export function orderSheetTermsOf(query: Readonly<Record<string, string>>): Readonly<Record<string, string>> | null {
+  const entries = Object.entries(query)
+  if (entries.length === 0) return {}
+  if (entries.length > 1) return null
+  const [name, value] = entries[0]!
+  if (name === 'late' && value === 'true') return { f: 'promised:late' }
+  const tab = name === 'status' ? SHEET_TABS[value] : undefined
+  return tab ? { life: tab } : null
+}
+
+/** API list → the web page's own terms of its filter (null: the page has no filter for it); a list not here reads the API's own terms. */
+const PAGE_TERMS: Readonly<Record<string, (query: Readonly<Record<string, string>>) => Readonly<Record<string, string>> | null>> = Object.freeze({ '/sales/orders': orderSheetTermsOf })
+
+/**
+ * The web page of an API list with its query (`/sales/quotes` + `{ status: 'SENT' }`), or null while no page shows that list (a link to
+ * a page that does not exist is never drawn). Video fix PR-1 (O2): a page with terms of its own gets them (`/sales/orders` + `{ late:
+ * 'true' }` → `/sales/orders?f=promised%3Alate`), or null when it has no filter for the query.
  */
 export function listAddress(apiList: string | null, query: Readonly<Record<string, string>> | null, built: ReadonlySet<string>): string | null {
   if (apiList === null) return null
   const page = LIST_PAGES[apiList]
   if (!page || !isBuilt(page, built)) return null
-  const qs = new URLSearchParams(query ?? {}).toString()
+  const own = PAGE_TERMS[apiList]
+  const terms = own ? own(query ?? {}) : (query ?? {})
+  if (terms === null) return null
+  const qs = new URLSearchParams(terms).toString()
   return `${page}${qs ? `?${qs}` : ''}`
 }
 

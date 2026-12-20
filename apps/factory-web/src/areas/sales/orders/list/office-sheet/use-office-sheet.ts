@@ -26,6 +26,7 @@ import { termOfAddress } from '../../../../../list-frame/filters/model' // N33
 import { isSheetFilter, readSheet, restrictOrder, type SheetCounts, type SheetFilter, type SheetRowRead, type SheetTiles } from './api'
 import { restrictRequest } from '../../draft/api' // owr-s2-fl4 (full list row 10): Restrict on the floor of a Draft / Sent order
 import { SHEET_CELL_PARAM } from './sheet-link' // owr-s1-f4b
+import { tileTermOf, type TileAsk } from './map' // video fix PR-1 (O1): the Late tile's field of the bar
 import { NS, addLinePageOf, commitRouteOf, confirmPlanOf, csvOf, designerPlanOf, focusLineOf, orderKeyOf, pageOf, patchRow, pickedProductOf, pickedStyleOf, productPickOf, restrictPlanOf, rowOfKey, sheetOrderOf } from './map'
 import { findEveryStyle, type StyleOption } from '../../../inquiries/api' // owr-s1-f4a: the products a text line may take (the draft page's list)
 import { mapStylesOf } from '../../../inquiries/catalogue-model'
@@ -104,7 +105,8 @@ export interface OfficeSheetModel {
 }
 
 export interface OfficeSheetActions {
-  onFilter(filter: SheetFilter): void
+  /** A tab, or a tile (video fix PR-1, O1: with its own field of the filter bar — Late: All + `promised:late`). */
+  onFilter(filter: SheetFilter, bar?: TileAsk): void
   onSearch(q: string): void
   /** N33: the filter bar changed ('' : cleared). */
   onBar(term: string): void
@@ -685,7 +687,11 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
   const focusLine = useMemo(() => focusLineOf(rows, cellLine), [rows, cellLine])
   const model: OfficeSheetModel = { focusLine, prefix, companyId, manage, filter, q, bar: officeBar.term(address), view, withdrawnShown: withdrawn, rows, orders, tiles, counts, more: cursor !== null, loading, problem, live, updates, lastChange: newest, flashKeys, notice, window: shown, confirmWindow: run && run.queue[0] ? { requestId: run.queue[0], left: run.queue.length } : null, pictures }
   const actions: OfficeSheetActions = {
-    onFilter: (next) => go(officeBar.view(address, next)), // N33: the tab picks the state; the bar's several go
+    // N33: the tab picks the state; the bar's several go. Video fix PR-1 (O1): a tile's own field of the bar goes in beside it (Late).
+    onFilter: (next, bar) => {
+      const picked = officeBar.view(address, next)
+      go(bar ? { ...picked, f: tileTermOf(picked.f ?? address.f, bar) } : picked)
+    },
     onBar: (term) => go(officeBar.change(address, term)),
     onSearch: (words) => go({ q: words }),
     onMore: () => cursor && void load(cursor),

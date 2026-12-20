@@ -201,6 +201,17 @@ describe('owr-b-5a sample band 1 — nothing lost: every act of today\'s band in
     expect(lines.filter((id) => id === 'print' || id === 'keys')).toHaveLength(0) // owr-b-21 (pin moved)
   })
 
+  // Video fix PR-1 (O2): the Orders sheet has no import window — Import orders… opens THIS customer's Work tab, whose sheet opens the
+  // import on `import=1` (F-SA-271, use-orders-sheet.ts); in place (onImport, F-CP-104) wherever the page gives it, as before.
+  it('Import orders… opens the import: in place, else the customer\'s Work tab with import=1 — never the Orders sheet', () => {
+    expect(VIEW).toContain("{ id: 'import', label: t('customers.band.importOrders', { customer: name }), onSelect: onImport,")
+    expect(VIEW).toContain("href: can.ordersManage ? `${model.prefix}/sales/customers/${id}?tab=work&import=1` : undefined")
+    expect(VIEW).not.toMatch(/sales\/orders\?[^`]*import=1/)
+    const sheet = readFileSync(new URL('../../orders/list/use-orders-sheet.ts', import.meta.url), 'utf8')
+    expect(sheet).toContain("if (params?.get('import') === '1') importer.open()")
+    expect(readFileSync(new URL('./view/WorkTab.tsx', import.meta.url), 'utf8')).toContain('const sheet = useOrdersSheet(host)')
+  })
+
   it('owr-b-21 (pin moved): no Print anywhere — never a button in the band; the ⋯ holds the page\'s acts', () => {
     const band = bandOf(page('overview', { slot: PRINT }).html)
     expect(band).not.toContain('fw-band-print')

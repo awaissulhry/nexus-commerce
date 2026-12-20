@@ -149,7 +149,9 @@ describe('the enums mirror factory-domain (the screens say words for every value
 })
 
 describe('the saved rows, the address and the API query (one filter model)', () => {
-  it('reads the API’s own filters from the address — Home › Today’s See all links land on the right rows', () => {
+  // Video fix PR-1 (O2): the hosts of this sheet (Made-to-measure › Orders, the customer's Work tab) read the API's own filters from the
+  // address; Sales › Orders itself is the office's Orders sheet now — a door made from the API list gets the sheet's own term, or none.
+  it('reads the API’s own filters from the address; a door into Sales › Orders carries the Orders sheet’s own term', () => {
     expect(rowsFromAddress(params(''))).toBe('open')
     expect(rowsFromAddress(params('late=true'))).toBe('late')
     expect(rowsFromAddress(params('deposit=OPEN'))).toBe('deposit')
@@ -158,8 +160,8 @@ describe('the saved rows, the address and the API query (one filter model)', () 
     expect(rowsFromAddress(params('rows=all'))).toBe('all')
     expect(layoutFromAddress(params('view=board'))).toBe('board')
     expect(layoutFromAddress(params(''))).toBe('list')
-    expect(pageOfList('/sales/orders', { late: 'true' }, OFFICE_PAGES)).toBe('/sales/orders?late=true')
-    expect(pageOfList('/sales/orders', { deposit: 'OPEN' }, OFFICE_PAGES)).toBe('/sales/orders?deposit=OPEN')
+    expect(pageOfList('/sales/orders', { late: 'true' }, OFFICE_PAGES)).toBe('/sales/orders?f=promised%3Alate')
+    expect(pageOfList('/sales/orders', { deposit: 'OPEN' }, OFFICE_PAGES)).toBeNull()
   })
 
   it('writes every view back to the same address, and each view asks the API its filter', () => {

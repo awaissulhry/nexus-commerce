@@ -42,7 +42,9 @@ export const SALES_ORDER_READER_TEMPLATES: readonly string[] = Object.freeze(['c
  *   payments.notify   tell the factory you paid an order's deposit, a payment step or an amount (the money on it only with the
  *                     price grain of the role)
  *
- * Given to the customer Buyer (../../auth/roles/templates PARTNER_ADDS); the customer Admin follows by itself.
+ * Given to the customer Buyer and Finance (../../auth/roles/templates PARTNER_ADDS); the customer Admin follows by itself. Video fix
+ * PR-1 (P10; the Owner's yes 2026-12-20): + Finance — the brand's money person tells the factory it paid (Finance already holds the price
+ * grain, portal.payments.view and portal.payments.pay). Only its own organisation's orders: the route's party scope and partnerOrder.
  */
 export const PORTAL_PAYMENT_NOTICES_DEFINITIONS = definePartnerPermissions('portal', {
   'payments.notify': {
@@ -57,4 +59,5 @@ export const PORTAL_PAYMENT_NOTICES_PERMISSIONS: readonly Permission[] = Object.
 /** The partner templates that tell the factory a payment was made (template key → permissions; the customer Admin follows). */
 export const PORTAL_PAYMENT_NOTICES_ADDS: Readonly<Record<string, readonly Permission[]>> = Object.freeze({
   'customer-buyer': [PORTAL_PAYMENTS_NOTIFY],
+  'customer-finance': [PORTAL_PAYMENTS_NOTIFY], // video fix PR-1 (P10; the Owner's yes 2026-12-20)
 })

@@ -14,6 +14,7 @@ import { lineLabelsOf } from '../../../../../lib/order-lines/line-label' // owr-
 import { CHOICE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/choices' // owr-s5-f1011 (row 38): a choice holds 2 to 6 options
 import { isMaterialTopic, MATERIAL_TOPIC } from '@nexus/factory-domain/sales/portal-ordering/line-moves' // owr-s5-f1011 (row 38)
 import type { DraftChoice } from '../../../../../lib/order-draft/schema' // owr-s5-f1011 (row 38)
+import { withAsk, type DayAsk } from '@nexus/factory-domain/views/filters/spec' // video fix PR-1 (O1): the Late tile's field of the bar
 
 /**
  * owb-of3 steps 2–4 — the office door of the ONE orders sheet, pure: its read's rows as the part's orders (the office words, every
@@ -187,19 +188,49 @@ export const OFFICE_COLUMNS: readonly SheetColumnId[] = Object.freeze(['what', '
 
 export type TileId = keyof SheetTiles
 
+/** A tile's own field of the filter bar (N33's `f`): the field and what it asks. */
+export interface TileAsk {
+  readonly field: 'promised'
+  readonly ask: DayAsk
+}
+
+/**
+ * Video fix PR-1 (O1; the Owner's yes 2026-12-20 — it leaves the prototype's office.js:24 `office|production`): "Late" opens every
+ * order past its promise — All with the filter bar's `promised:late` (the API's own `f`, sales/orders/sheet-filter.ts), the same rule
+ * as its count (orders.ts lateWhere: an open order whose promise is before today). "In production" hid the late Confirmed and Ready
+ * orders and showed the ones on time.
+ */
+export const LATE_ASK: TileAsk = Object.freeze<TileAsk>({ field: 'promised', ask: Object.freeze<DayAsk>({ kind: 'day', words: ['late'], from: null, to: null }) })
+
 /**
  * The six tiles (`officeKpis`): each one's tone and the sheet filter it opens. owr-s5-f1011 (plan-S2 F11 row 44; prototype office.js:24
  * `office|board!`, and the same tiles on Today, office.js:47): `board` — for a reader of work orders (workorders.view, the Baskets board's
- * own right) the tile opens the Baskets board instead (boardHrefOf); anyone else: the filter, as before.
+ * own right) the tile opens the Baskets board instead (boardHrefOf); anyone else: the filter, as before. Video fix PR-1 (O1): `bar` —
+ * the tile's own field of the filter bar, put in beside the tab (Late: All + `promised:late`).
  */
-export const TILES: ReadonlyArray<{ readonly id: TileId; readonly tone: GridTone; readonly filter: SheetFilter; readonly board?: true }> = Object.freeze([
+export const TILES: ReadonlyArray<{ readonly id: TileId; readonly tone: GridTone; readonly filter: SheetFilter; readonly board?: true; readonly bar?: TileAsk }> = Object.freeze([
   { id: 'incoming', tone: 'info', filter: 'incoming' },
   { id: 'waitingForPrint', tone: 'neutral', filter: 'confirmed' },
   { id: 'inProduction', tone: 'warning', filter: 'production' },
   { id: 'problems', tone: 'danger', filter: 'production', board: true },
-  { id: 'late', tone: 'danger', filter: 'production' },
+  { id: 'late', tone: 'danger', filter: 'all', bar: LATE_ASK },
   { id: 'readyToShip', tone: 'success', filter: 'ready' },
 ])
+
+/** The filter bar's term with a tile's own field put in (that field replaced, every other one kept); a tile without one: the term as it is. */
+export const tileTermOf = (f: string, bar: TileAsk | undefined): string => (bar ? withAsk(f, bar.field, bar.ask) : f)
+
+/** The tiles that are the filter they set, by their tab: Incoming, Waiting for the print, In production, Ready to ship. */
+const PRESSES: ReadonlySet<TileId> = new Set<TileId>(['incoming', 'waitingForPrint', 'inProduction', 'readyToShip'])
+
+/**
+ * A tile is pressed while its filter is shown: its tab (the four above); a tile with its own field of the bar (Late) while its tab shows
+ * and the bar already says that field so (putting it in changes nothing). "Problems" shares In production's tab: never pressed.
+ */
+export function tilePressed(tile: (typeof TILES)[number], filter: SheetFilter, bar: string): boolean {
+  if (tile.bar) return filter === tile.filter && tileTermOf(bar, tile.bar) === bar
+  return PRESSES.has(tile.id) && filter === tile.filter
+}
 
 /**
  * owb-of-wf2 (walk fix W1, W2; prototype office.js O_FILTERS + portal.js filterTabs): the design's 8 tabs — All · Drafts · Incoming ·
@@ -223,10 +254,13 @@ export const FILTER_TONE: Readonly<Partial<Record<SheetFilter, SheetTabTone>>> =
 /** owr-s5-f1011 (row 44): the Baskets board (Production › Baskets, its nav right workorders.view). */
 export const boardHrefOf = (prefix: string): string => `${prefix}/production/baskets`
 
-/** The tiles as the sheet draws them; owr-s5-f1011 (row 44): `board` (the board's address, for a reader of work orders) — a board tile opens it. */
-export function tilesOf(tiles: SheetTiles | null, t: Translate, onPick: (filter: SheetFilter) => void, board: string | null = null): Array<{ id: string; words: string; count: number; tone: GridTone; onPick(): void; href?: string }> {
+/**
+ * The tiles as the sheet draws them; owr-s5-f1011 (row 44): `board` (the board's address, for a reader of work orders) — a board tile opens
+ * it. Video fix PR-1 (O1): a press hands over the tile's tab and its own field of the bar (Late: All + `promised:late`).
+ */
+export function tilesOf(tiles: SheetTiles | null, t: Translate, onPick: (filter: SheetFilter, bar?: TileAsk) => void, board: string | null = null): Array<{ id: string; words: string; count: number; tone: GridTone; onPick(): void; href?: string }> {
   if (!tiles) return []
-  return TILES.map((tile) => ({ id: tile.id, words: t(`office.tile.${tile.id}`), count: tiles[tile.id], tone: tile.tone, onPick: () => onPick(tile.filter), ...(tile.board && board ? { href: board } : {}) }))
+  return TILES.map((tile) => ({ id: tile.id, words: t(`office.tile.${tile.id}`), count: tiles[tile.id], tone: tile.tone, onPick: () => onPick(tile.filter, tile.bar), ...(tile.board && board ? { href: board } : {}) }))
 }
 
 // ---- the bulk acts' plans: each skips what it cannot do and says how many ---------------------------------------------------------

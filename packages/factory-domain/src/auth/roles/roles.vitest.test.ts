@@ -424,9 +424,12 @@ describe('owb-: the order workflow rights — who holds each, the designer, the 
     expect([...heldGrains(withOffer)]).toEqual([])
   })
 
-  it('"I paid": the customer Buyer and the customer Admin (it follows); no other customer role, no office or floor role', () => {
-    expect(PARTNER_ROLE_TEMPLATES.filter((entry) => entry.permissions.includes('portal.payments.notify' as Permission)).map((entry) => entry.key).sort()).toEqual(['customer-admin', 'customer-buyer'])
+  // Video fix PR-1 (P10; the Owner's yes 2026-12-20): + the customer Finance (the brand's money person).
+  it('"I paid": the customer Buyer, the customer Finance and the customer Admin (it follows); no other customer role, no office or floor role', () => {
+    expect(PARTNER_ROLE_TEMPLATES.filter((entry) => entry.permissions.includes('portal.payments.notify' as Permission)).map((entry) => entry.key).sort()).toEqual(['customer-admin', 'customer-buyer', 'customer-finance'])
     expect(ROLE_TEMPLATES.filter((entry) => entry.permissions.includes('portal.payments.notify' as Permission))).toEqual([])
+    // Every holder sees the money it tells about: the price grain (the Money tab and the notice's amount need it).
+    for (const entry of PARTNER_ROLE_TEMPLATES.filter((template) => template.permissions.includes('portal.payments.notify' as Permission))) expect(entry.grains, entry.key).toContain('price')
   })
 })
 // ── end owb- ──

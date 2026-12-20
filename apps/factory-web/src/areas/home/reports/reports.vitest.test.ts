@@ -190,7 +190,7 @@ describe('My numbers on Today (design home.today key-numbers)', () => {
 
   it('links a tile to the list that shows exactly its rows when that page is built, else to its report', () => {
     const [, late, promised] = OWNER_NUMBERS.lenses[0]!.numbers
-    expect(numberHref(late!, OFFICE_PAGES)).toBe('/sales/orders?late=true')
+    expect(numberHref(late!, OFFICE_PAGES)).toBe('/sales/orders?f=promised%3Alate') // video fix PR-1 (O2): the Orders sheet's own term
     expect(numberHref(late!, new Set())).toBe('/home/reports/sales.late-orders')
     expect(numberHref(promised!, OFFICE_PAGES)).toBe('/home/reports/sales.open-orders?promise=THIS_WEEK')
   })

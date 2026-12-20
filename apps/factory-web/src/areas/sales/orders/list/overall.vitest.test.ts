@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { segmentOf } from '../../mtm/model' // video fix PR-1 (O2)
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE, createTranslator, messagesFor, placeholdersOf } from '../../../../lib/i18n/messages'
 import type { OrderSummary, SummaryFigures } from '../api'
@@ -166,5 +168,25 @@ describe('the overall view\'s words in it and en', () => {
     expect(Object.keys(it_).sort()).toEqual(Object.keys(en).sort())
     for (const key of Object.keys(en)) expect(placeholdersOf(it_[key] ?? ''), key).toEqual(placeholdersOf(en[key] ?? ''))
     for (const locale of LOCALES) for (const key of ['totals.all', 'totals.invoiced.PART', 'invoiceShipped.held.OTHER', 'group.party', 'col.progress', 'uninvoiced.none']) expect(CATALOGUE[locale][NAMESPACE]?.[key], `${locale} ${key}`).toBeTruthy()
+  })
+})
+
+// Video fix PR-1 (O2): Sales › Orders is the office's Orders sheet now (it reads `life q view withdrawn party new f` only). A grouped
+// view's doors open the host's OWN page, whose sheet reads their terms — Made-to-measure › Orders, grouped by customer.
+describe('O2 — the grouped view\'s doors open the host\'s own page, never the Orders sheet', () => {
+  const MTM = '/w/DEMO/sales/made-to-measure'
+  it('the host gives its page; the view draws every door from it', () => {
+    const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+    expect(read('./use-orders-sheet.ts')).toContain('doorPath: base,')
+    expect(read('./use-orders-sheet.ts')).toContain('const base = `${prefix}${host.basePath}`')
+    expect(read('./view/OrdersListView.tsx')).toContain('const path = model.doorPath ?? `${model.prefix}/sales/orders`')
+  })
+
+  it('a made-to-measure customer\'s figures open Made-to-measure › Orders with their terms, which that page reads', () => {
+    const late = figureDoors({ ...SUMMARY.groups![0]!.figures, late: door(2, { late: 'true', partyId: A, kind: 'mtm' }) }, { path: MTM, t: s, locale: 'en' }).find((entry) => entry.key === 'late')!.href!
+    expect(late).toBe(`${MTM}?late=true&party=${A}&kind=mtm`)
+    const params = new URL(late, 'http://x').searchParams
+    expect([segmentOf(params, { ordersView: true }), rowsFromAddress(params), params.get('party'), params.get('kind')]).toEqual(['orders', 'late', A, 'mtm'])
+    expect(groupHref(MTM, { ...SUMMARY.groups![0]!, figures: { ...SUMMARY.groups![0]!.figures, orders: door(3, { partyId: A, kind: 'mtm' }) } })).toBe(`${MTM}?rows=all&party=${A}&kind=mtm`)
   })
 })

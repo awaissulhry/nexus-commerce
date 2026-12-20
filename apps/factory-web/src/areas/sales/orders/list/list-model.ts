@@ -185,6 +185,11 @@ export interface OrdersListModel {
   embedded?: boolean
   /** The terms the host holds (in every read and in the address): no filter or chip ✕ for them, Clear all keeps them. */
   locked?: { readonly party: boolean; readonly kind: boolean }
+  /**
+   * Video fix PR-1 (O2): the host's own page (`/w/<company>` + its basePath) — where a grouped view's doors open, since this sheet reads
+   * their terms (`late`, `invoiced`, `kind`, …); Sales › Orders is the office's Orders sheet now and reads none of them.
+   */
+  doorPath?: string
   // ---- F-SA-275 (the production columns): the host's ----
   /** What the host knows of each order beside its row (the customer page: its requests and replies that wait on us), by order id. */
   marks?: WaitingMarks | null
