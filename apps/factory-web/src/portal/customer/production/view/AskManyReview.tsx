@@ -34,6 +34,12 @@ export interface AskManyReviewModel {
   readonly doneLine: { readonly line: string; readonly tone: 'success' | 'warning' | 'danger' } | null
   readonly save: string
   readonly held: string | null
+  /**
+   * PR-6 (videos 2026-12-20): the review still reads each order's rules, or the impact of what was just typed: Send waits, and the
+   * dialog says why in its own line (the DS review's `reading` state, `role="status"`) — not only in the held button's tooltip,
+   * which a press hides, so a press while it read sent nothing and showed nothing.
+   */
+  readonly reading: boolean
   readonly problem: string | null
   readonly undo: { readonly busy: boolean } | null
 }
@@ -52,7 +58,7 @@ export function AskManyReview({ model, actions }: { model: AskManyReviewModel; a
   const changes: ReviewPanelChange[] = model.rows.map((row) => ({ id: row.id, where: row.name, what: t(`bulk.ask.what.${model.kind}`), now: row.now, next: row.next, ...(row.note ? { note: row.note } : {}) }))
   const results: Record<string, ReviewPanelResult> = {}
   for (const [id, result] of Object.entries(model.results ?? {})) results[id] = { ok: result.ok, words: result.words, tone: result.tone }
-  const state = model.phase === 'done' ? ({ phase: 'done', results } as const) : saving ? ({ phase: 'saving' } as const) : ({ phase: 'ready' } as const)
+  const state = model.phase === 'done' ? ({ phase: 'done', results } as const) : saving ? ({ phase: 'saving' } as const) : model.reading ? ({ phase: 'reading' } as const) : ({ phase: 'ready' } as const)
   const reason = model.reasons.find((entry) => entry.code === model.form.reasonCode) ?? null
   const wordsLabel = model.kind === 'HOLD' ? t('bulk.ask.field.why') : reason?.needsNote ? t('bulk.ask.field.noteNeeded') : t('bulk.ask.field.note')
   const lead = (
@@ -92,7 +98,7 @@ export function AskManyReview({ model, actions }: { model: AskManyReviewModel; a
       {...(model.undo ? { onUndo: () => actions?.onUndo?.(), undoing: model.undo.busy } : {})}
       {...(model.doneLine ? { doneLine: model.doneLine } : {})}
       onDone={() => actions?.onClose?.()}
-      labels={{ undo: t('bulk.review.undo'), undoing: t('bulk.review.undoing'), where: t('bulk.review.where'), what: t('bulk.ask.whatColumn'), done: t('bulk.review.done') }}
+      labels={{ undo: t('bulk.review.undo'), undoing: t('bulk.review.undoing'), where: t('bulk.review.where'), what: t('bulk.ask.whatColumn'), done: t('bulk.review.done'), reading: t('bulk.ask.held.reading'), heldReading: t('bulk.ask.held.reading') }}
     />
   )
 }
