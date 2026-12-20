@@ -346,7 +346,7 @@
       "blocks": "Leggila prima della prima scansione.",
       "open": "Leggila"
     },
-    "switched": "{from} è uscito · {to} è entrato",
+    "switched": "Esce {from} · entra {to}",
     "badgeRefused": "Questo badge non apre questo tablet. Chiedi al tuo capoturno.",
     "offline": {
       "queues": "Nessuna rete: il tuo lavoro resta salvato sul tablet e parte quando torna la rete.",

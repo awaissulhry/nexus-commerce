@@ -298,7 +298,7 @@
     },
     "LOCK_NOT_ALLOWED": {
       "message": "In questo stabilimento bloccano una macchina solo i capisquadra e i tecnici.",
-      "fix": "Avvisa subito il tuo caposquadra: la blocca lui."
+      "fix": "Avvisa subito il tuo caposquadra, che la blocca."
     },
     "NOT_HANDED_BACK": {
       "message": "L'intervento non è riconsegnato: il caposquadra conferma quando lo è.",

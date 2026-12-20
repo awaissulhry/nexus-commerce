@@ -22,10 +22,10 @@
   "why": {
     "CREATOR": "lo ha creato",
     "ASSIGNEE": "ha ricevuto qualcosa da fare qui",
-    "MENTIONED": "è stato menzionato",
+    "MENTIONED": "ha ricevuto una menzione",
     "CHOSE": "ha scelto di seguirlo",
-    "ADDED": "è stato aggiunto",
-    "addedBy": "aggiunto da {name}"
+    "ADDED": "lo segue su scelta di un collega",
+    "addedBy": "lo segue su scelta di {name}"
   },
   "add": {
     "team": "Aggiungi un collega",
@@ -47,7 +47,7 @@
     "remove": "Togli",
     "removeLabel": "Togli {name} dal progetto",
     "removeTitle": "Togliere {name} da {project}?",
-    "removeBodyTeam": "Toglierlo non gli nasconde il progetto: smette solo di ricevere le novità. Riceve un avviso una volta.",
+    "removeBodyTeam": "Togliere la persona non le nasconde il progetto: smette solo di ricevere le novità. Riceve un avviso una volta.",
     "removeBodyOutside": "Non vedrà più il progetto nel portale di {company}. Ciò che ha scritto resta.",
     "removeConfirm": "Togli",
     "leave": "Lascia",
@@ -57,9 +57,9 @@
     "leaveConfirm": "Lascia il progetto"
   },
   "notice": {
-    "addedTeam": "{name} è stato aggiunto e ha ricevuto un avviso.",
-    "addedOutside": "{name} è stato aggiunto: vede il progetto nel suo portale.",
-    "removed": "{name} è stato tolto dal progetto.",
+    "addedTeam": "{name} ora fa parte del progetto e ha ricevuto un avviso.",
+    "addedOutside": "{name} ora fa parte del progetto: lo vede nel suo portale.",
+    "removed": "{name} non fa più parte del progetto.",
     "left": "Hai lasciato il progetto. Riceverai comunque un avviso quando qualcuno ti menziona."
   }
 }

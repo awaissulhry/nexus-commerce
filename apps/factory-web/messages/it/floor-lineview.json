@@ -367,7 +367,7 @@
   "anyway": {
     "OTHER_KIND": "Questa postazione fa un altro tipo di lavoro rispetto all'operazione: si registra qui, con un motivo.",
     "BASKET_OTHER_TEAM": "Questo cesto è di un’altra squadra: lo assegna il suo capo squadra.",
-    "TAKE_OVER_RUNNING": "Qualcuno ci lavora adesso: prima viene messo in pausa per lui.",
+    "TAKE_OVER_RUNNING": "Qualcuno ci lavora adesso: prima il suo lavoro viene messo in pausa.",
     "PERSON_OTHER_TEAM": "Oggi questa persona è in un’altra squadra."
   }
 }

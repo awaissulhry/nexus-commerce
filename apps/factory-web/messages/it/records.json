@@ -103,7 +103,7 @@
       "CHOSE": "ha scelto di seguirlo",
       "ADDED": "è stato aggiunto"
     },
-    "addedBy": "aggiunto da {name}",
+    "addedBy": "su scelta di {name}",
     "since": "dal {date}",
     "muted": "Silenziato",
     "unfollow": "Non seguire più",
@@ -122,8 +122,8 @@
       "following": "Segui questo record: le sue novità arrivano nelle tue notifiche.",
       "muted": "Silenziato: lo segui ancora, senza le novità.",
       "unfollowed": "Non segui più questo record.",
-      "added": "Aggiunto: ora segue questo record.",
-      "refused": "Questo collega non può vedere il record, quindi non può seguirlo."
+      "added": "Fatto: ora segue questo record.",
+      "refused": "Questa persona non può vedere il record, quindi non può seguirlo."
     }
   }
 }

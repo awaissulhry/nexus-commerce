@@ -511,7 +511,7 @@
     "linked_one": "{count} scheda dipendente creata",
     "linked_other": "{count} schede dipendente create",
     "loanRefused": "Prestito non cambiato",
-    "loaned": "{name} prestato a un'altra linea",
+    "loaned": "Prestito a un'altra linea: {name}",
     "saved": "Salvato",
     "signInMade": "Accesso in reparto creato: dai badge e PIN in Sistema › Utenti",
     "signInNotMade": "Accesso in reparto non creato",

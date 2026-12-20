@@ -3,7 +3,7 @@
     "list": "Colleghi che possono leggere questo record",
     "button": "Menziona un collega",
     "cannotReadShort": "non può leggere questo record",
-    "cannotRead": "{name} non può leggere questo record: non vedrebbe la nota e non viene avvisato.",
+    "cannotRead": "{name} non può leggere questo record: non vedrebbe la nota e non riceve un avviso.",
     "nobody": "Nessuno di nome “{name}” può leggere questo record: nessuno viene avvisato.",
     "tooMany": "Una nota avvisa al massimo {max} persone: le altre non vengono avvisate."
   },

@@ -145,7 +145,7 @@ describe('F-CA T.1: the People tab\'s gallery cases (SCR-033, ids ca-*)', () => 
     ['ca-win-refuse-failed', ['Someone else changed this meanwhile.'], ['Qualcun altro l’ha cambiata nel frattempo.']],
     ['ca-win-rider', ['Add a rider to Seed Racing'], ['Aggiungi un pilota a Seed Racing']],
     ['ca-win-rider-found', ['Pilota Esempio', 'SEED-P03 · Bologna'], ['Pilota Esempio', 'SEED-P03 · Bologna']],
-    ['ca-win-rider-made', ['Nuovo Pilota Seed was made, not yet under Seed Racing: Try again.'], ['Nuovo Pilota Seed è stato creato, ma non è ancora sotto Seed Racing: riprova.']],
+    ['ca-win-rider-made', ['Nuovo Pilota Seed was made, not yet under Seed Racing: Try again.'], ['La scheda di Nuovo Pilota Seed è creata, ma non è ancora sotto Seed Racing: riprova.']],
     ['ca-win-team-move', ['Change the team of Pilota Seed', 'To Seed Corse Due'], ['Cambia la squadra di Pilota Seed', 'In Seed Corse Due']],
     ['ca-win-team-off', ['Pilota Seed stays a customer of its own, with its orders and measurements.'], ['Pilota Seed resta un cliente a sé, con i suoi ordini e le sue misure.']],
     ['ca-win-archive-contact', ['Archive Giada Seed?', 'Still signs in to the portal'], ['Archiviare Giada Seed?', 'Accede ancora al portale']],

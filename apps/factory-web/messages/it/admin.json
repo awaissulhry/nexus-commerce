@@ -864,7 +864,7 @@
       "noRolesRight": "Puoi aggiungere operatori, non dare ruoli di reparto: li darà un amministratore.",
       "rolesStepUp": "Dare ruoli di reparto chiede un codice nuovo.",
       "go": "Aggiungi l'operatore",
-      "made": "{name} è stato aggiunto",
+      "made": "Accesso dal tablet creato per {name}",
       "madeBody": "Due cose prima del primo accesso dal tablet:",
       "nextSteps": "Prossimi passi",
       "step": "Passo",
@@ -955,9 +955,9 @@
     },
     "done": {
       "password": "Al prossimo accesso verrà chiesta una nuova password.",
-      "suspend": "Sospeso: ogni sessione è terminata.",
-      "reactivate": "Riattivato.",
-      "deactivate": "Disattivato.",
+      "suspend": "Accesso sospeso: ogni sessione è terminata.",
+      "reactivate": "Accesso riattivato.",
+      "deactivate": "Accesso disattivato.",
       "given": "{role} assegnato.",
       "signInLink": "Un link di accesso è partito per e-mail a {email}."
     },
@@ -988,7 +988,7 @@
       "ownerOnly": "Solo un Titolare cambia l'accesso di un Titolare.",
       "selfRoles": "Nessuno si dà ruoli da solo.",
       "notActive": "Solo per una persona attiva.",
-      "notJoined": "Non è ancora entrata: invitala di nuovo (Utenti › Invita persone) per un nuovo link.",
+      "notJoined": "Non ha ancora fatto il primo accesso: invia di nuovo l'invito (Utenti › Invita persone) per un nuovo link.",
       "ownerGivesPrices": "Solo il Titolare dà un ruolo che vede i prezzi.",
       "notSuspended": "Solo per una persona sospesa.",
       "deactivated": "Questa persona è disattivata.",
@@ -1014,7 +1014,7 @@
       "toHint": "Vuoto: finché qualcuno non lo chiude.",
       "endAfterStart": "La fine deve venire dopo l'inizio.",
       "summary": "{name} riceve {role} in {where}.",
-      "raises": "Gli dà più di quanto ha ora: viene chiesto un codice nuovo.",
+      "raises": "Questo dà alla persona più di quanto ha ora: viene chiesto un codice nuovo.",
       "noRaise": "Niente di nuovo oltre a quanto ha già."
     },
     "bulk": {

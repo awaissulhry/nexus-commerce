@@ -29,7 +29,7 @@
     "movedPerson": "{name} ora è in {to}.",
     "merged": "Le unità ora sono una: {name}.",
     "closed": "{name} è chiusa. La sua cronologia resta.",
-    "added": "{name} è aggiunta a {unit}.",
+    "added": "{name} ora è in {unit}.",
     "leader": "{name} ora guida {unit}.",
     "ready": {
       "OWNER_TEAMS": "Il titolare e le squadre: i livelli sono impostati di nuovo.",

@@ -2,7 +2,7 @@ import type { ActionDue } from '@nexus/ui/patterns/ActionList/index'
 import { DEFAULT_FREQUENCY, defaultFrequencyOf, isTopic } from '@nexus/factory-domain/portal/notifications/topics'
 import { formatDate, formatDateTime, formatTime } from '../../lib/i18n/format'
 import type { Locale } from '../../lib/i18n/locales'
-import type { EmailFrequency, EmailSettings, PortalMe, PortalTask } from './api'
+import type { EmailFrequency, EmailSettings, MyAccess, PortalMe, PortalTask } from './api'
 import { isPortalKind, PORTAL_KINDS, type PortalKind } from './nav/portal-nav'
 
 /**
@@ -281,4 +281,21 @@ export function portalKeyAction(key: string, chordOpen: boolean, chords: Readonl
   if (key === '?') return { kind: 'shortcuts' }
   if (key === 'g') return { kind: 'chord' }
   return null
+}
+
+// ── My access: the admin line ────────────────────────────────────────────────────────────────────────────────────────
+/** Where an admin changes the colleagues' access: a customer on Your people, a supplier or workshop on Profile › Portal users. */
+export type AccessAdminPage = 'people' | 'profile'
+const ADMIN_PAGE: Readonly<Partial<Record<PortalKind, AccessAdminPage>>> = { CUSTOMER: 'people', SUPPLIER: 'profile', SUBCONTRACTOR: 'profile' }
+
+/**
+ * Video look CUS-00: My access told an admin "Your admin: <the reader's own name>. Ask them to change your access." The
+ * reader's own row leaves the admins' names (as Your people's `adminNames`); when the reader was one of them, `adminOn` says
+ * where their kind changes the colleagues' access (null: not an admin, or a kind with no such page).
+ */
+export function accessAdminsOf(access: Pick<MyAccess, 'admins' | 'kind'> | null, me: string): { admins: string[]; adminOn: AccessAdminPage | null } {
+  const all = access?.admins ?? []
+  const admins = all.filter((admin) => admin.id !== me).map((admin) => admin.displayName)
+  const kind = access?.kind
+  return { admins, adminOn: all.some((admin) => admin.id === me) && isPortalKind(kind) ? (ADMIN_PAGE[kind] ?? null) : null }
 }

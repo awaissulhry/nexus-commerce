@@ -75,20 +75,20 @@
     }
   },
   "person": {
-    "title": "Connesso ora",
+    "title": "Sessioni aperte ora",
     "description": "Dove questa persona ha effettuato l'accesso: dispositivo, luogo, quando è iniziata la sessione e quando è stata usata l'ultima volta.",
-    "empty": "Non è connessa da nessuna parte.",
+    "empty": "Nessuna sessione aperta.",
     "emptyHint": "Il suo prossimo accesso compare qui.",
     "endAll": "Termina tutte le sessioni",
     "held": {
       "self": "Sono le tue sessioni: terminale nel tuo profilo.",
       "reading": "Lettura delle sessioni…",
-      "none": "Non è connessa da nessuna parte: non c'è nulla da terminare."
+      "none": "Nessuna sessione aperta: non c'è nulla da terminare."
     },
     "confirm": {
       "title": "Terminare tutte le sessioni di {name}?",
-      "what_one": "1 sessione termina ora: {name} viene disconnessa ovunque. Il lavoro non salvato lì va perso.",
-      "what_other": "{count} sessioni terminano ora: {name} viene disconnessa ovunque. Il lavoro non salvato lì va perso.",
+      "what_one": "1 sessione termina ora: l'accesso di {name} si chiude ovunque. Il lavoro non salvato lì va perso.",
+      "what_other": "{count} sessioni terminano ora: l'accesso di {name} si chiude ovunque. Il lavoro non salvato lì va perso.",
       "again": "Può accedere di nuovo subito. Per tenerla fuori, sospendi la persona.",
       "button_one": "Termina 1 sessione",
       "button_other": "Termina {count} sessioni"

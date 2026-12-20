@@ -194,8 +194,8 @@
       "hold_other": "{count} progetti messi in pausa",
       "resume_one": "{count} progetto ripreso",
       "resume_other": "{count} progetti ripresi",
-      "colleague_one": "Collega aggiunto a {count} progetto (avvisato)",
-      "colleague_other": "Collega aggiunto a {count} progetti (avvisato)"
+      "colleague_one": "Persona aggiunta a {count} progetto (con avviso)",
+      "colleague_other": "Persona aggiunta a {count} progetti (con avviso)"
     },
     "already": {
       "hold_one": "{count} era già in pausa",

@@ -55,7 +55,7 @@
   "start": "Inizia il collaudo",
   "held": {
     "noTile": "Questa postazione non ha una schermata per questo: aprilo al banco di collaudo.",
-    "notYours": "È di un altro ispettore: lo registra lui."
+    "notYours": "È di un altro ispettore, che lo registra."
   },
   "offline": "I miei collaudi non sono ancora stati letti su questo tablet. Scansiona un codice per lavorare comunque: il banco dice ciò che sa.",
   "error": {
