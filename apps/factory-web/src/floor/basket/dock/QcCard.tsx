@@ -15,7 +15,8 @@ import '../basket.css'
 /**
  * owb-fl5 step 3 (design § 1 row 6, § 5zf B "Quality check"; P/fplus.js qcCard) — at Quality, while the basket is worked on: the
  * points to tick and the photos to take (today's checklist steps of the operation; a photo step is proved by its photo), "n / m",
- * "Keep faces out of the picture.", and "Not good: send back to <previous>" (a BACK move, reason Work again). "Passed" in the dock
+ * "Keep faces out of the picture." (the photos' hint; video PR-4: not drawn when the check has no photo step), and "Not good: send back
+ * to <previous>" (a BACK move, reason Work again). "Passed" in the dock
  * waits for all of them. A step done is a ticked word, no longer a button; a tick goes on the phone first (offline too), a photo needs the network.
  * owb-fl-lm2a (look match, P/fplus.js qcCard): ONE card, the points and the photo steps (owb-fl-f1a's `[p]` steps) as tiles in two
  * columns (icon over the words, a done one green), the count chip green when complete, and "Not good: send back to Stitching" outlined red.
@@ -107,10 +108,12 @@ export function QcCard({ model, onAction }: { readonly model: QcCardModel; reado
           {tb('qc.noPhoto', { step: step.words })}
         </FloorButton>
       ))}
-      <p className="fw-bk-qc-note">
-        <Info aria-hidden="true" />
-        <span>{fw('qc.noFace')}</span>
-      </p>
+      {model.steps.some((step) => step.photo) ? (
+        <p className="fw-bk-qc-note">
+          <Info aria-hidden="true" />
+          <span>{fw('qc.noFace')}</span>
+        </p>
+      ) : null}
       {model.back ? (
         <FloorButton size="md" variant="secondary" block className="fw-bk-inl fw-bk-red fw-bk-qc-back" icon={<RotateCcw className="fw-bk-mirror" />} heldReason={held} onClick={() => onAction({ type: 'sendBack' })}>
           {tb('dock.sendBack', { dept: model.back.dept ? model.back.dept.shortName : model.back.name })}

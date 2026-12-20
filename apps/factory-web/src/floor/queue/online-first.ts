@@ -12,8 +12,11 @@ import type { FloorQueue } from './queue'
  * on the strip), and records it if the try never arrived. A refusal is an answer: it is shown, never queued.
  */
 
-/** What a screen needs of the queue (owr-s5-20 step 14: `remember` keeps an action that went at once for Me's My record, on the device). */
-export type KeepsActions = Pick<FloorQueue, 'enqueue'> & Partial<Pick<FloorQueue, 'remember'>>
+/**
+ * What a screen needs of the queue (owr-s5-20 step 14: `remember` keeps an action that went at once for Me's My record, on the device).
+ * `getSnapshot` and `sync`: an act that must follow actions kept on the phone (`after`) sends them first; the app's queue has both.
+ */
+export type KeepsActions = Pick<FloorQueue, 'enqueue'> & Partial<Pick<FloorQueue, 'remember' | 'getSnapshot' | 'sync'>>
 
 /** A try's answer: a value, or a problem of some kind (`offline`: the network failed, whatever became of the request). */
 type Outcome = { readonly ok: true } | { readonly ok: false; readonly problem: { readonly kind: string } }
@@ -37,12 +40,32 @@ export interface OnlineFirstAction<Answer> {
    * it, and the team leader's override sends that act again under the same id); absent: a new one.
    */
   readonly clientEventId?: string
+  /**
+   * The actions kept on the phone that this act must follow (a basket's Done follows what the phone kept for that basket: its quality
+   * ticks, which the office checks the report against). Video build PR-4, 2026-12-20: a tick goes by the queue and "Passed" went online at
+   * once, so a quick worker's Passed reached the office before the ticks and was refused CHECKLIST_OPEN. Now, online, they are sent first
+   * and answered, then the try goes; one the office has still not answered (no network, the office out of reach) keeps this act on the
+   * phone behind them, and the queue sends them in order. Absent: the try goes at once.
+   */
+  readonly after?: (item: QueueItem) => boolean
+}
+
+/**
+ * True when nothing the act follows waits on the phone unanswered — after one send of the queue when something did. An action the office
+ * answered "waiting" (another person's: its refusal says so) was answered: it holds nothing. A queue that cannot send holds nothing.
+ */
+async function followed(queue: KeepsActions, after: ((item: QueueItem) => boolean) | undefined): Promise<boolean> {
+  if (!after || !queue.getSnapshot || !queue.sync) return true
+  const unanswered = (items: readonly QueueItem[]) => items.some((item) => item.state === 'waiting' && item.refusal === null && after(item))
+  if (!unanswered(queue.getSnapshot().items)) return true
+  await queue.sync().catch(() => undefined)
+  return !unanswered(queue.getSnapshot().items)
 }
 
 /** The office's answer to the try, or the item kept on the tablet under the same id. */
 export async function onlineFirst<Answer extends Outcome>(queue: KeepsActions, action: OnlineFirstAction<Answer>): Promise<OnlineFirst<Answer>> {
   const clientEventId = action.clientEventId ?? newIdempotencyKey()
-  if (action.online) {
+  if (action.online && (await followed(queue, action.after))) {
     const answer = await action.attempt(clientEventId)
     // owr-s5-20 step 14 (look F6): an action the office took at once stays in this person's My record on this device ("✓✓ At the office").
     if (answer.ok) queue.remember?.(action.kind, action.payload, clientEventId, typeof action.note === 'function' ? action.note(answer) : action.note)
