@@ -323,12 +323,16 @@ export async function passBasket(api: ApiClient, bundleId: string, body: { reado
  * F6 (3)): `note` — the departments it goes from → to, kept on this device for My record when it went at once (never sent).
  * owr-s5-ov-c2a (C35): `clientEventId` — the report's client id when the page made it (a refused Done is sent again under it with the
  * team leader's override); absent: a new one.
+ * Video build PR-4 (2026-12-20): the report follows what the phone kept for the same basket — its quality ticks first (the office holds
+ * the report while a required step is open, CHECKLIST_OPEN): online they are sent and answered before the try; not answered (no network)
+ * → the report is kept behind them, in order (online-first.ts `after`).
  */
 export function reportDone(api: ApiClient, queue: KeepsActions, online: boolean, body: { readonly code: string; readonly workOrderOperationId: string; readonly good: number }, note?: SentNote, clientEventId?: string) {
   return onlineFirst(queue, {
     online,
     kind: 'production.scan.report',
     payload: body,
+    after: (item) => item.payload.code === body.code,
     attempt: (clientScanId) => floorWrite(api, 'POST', '/production/scans', { body: { ...body, clientScanId }, schema: reportAnswerSchema, idempotencyKey: clientScanId }),
     ...(note ? { note } : {}),
     ...(clientEventId ? { clientEventId } : {}),

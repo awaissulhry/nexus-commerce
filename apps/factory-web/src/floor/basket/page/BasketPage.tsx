@@ -66,6 +66,7 @@ import type { Translate } from '../../../lib/i18n/messages'
  *                            where owr-s5-10's Undo bar at the foot offers the Done back (the scans' own undo of the report;
  *                            owr-s5-11: a second Done's move, by the group the answer names, is taken back as a move)
  *                            owb-fl-lm6: Passed before the check is complete says what is left, for a moment, and does nothing else
+ *                            video PR-4: the basket's ticks kept on the phone reach the office first (reportDone; offline: queued behind)
  *   I saw the new design     today's order-change gate's own mark (this device only, never sent)
  *   Take it here             fl2's TAKEN_HERE move (online; logged with the warning)
  *   Not good: send back      fl2's BACK move, reason Work again (online)
