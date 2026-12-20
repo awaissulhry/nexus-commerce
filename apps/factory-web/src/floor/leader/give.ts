@@ -86,7 +86,22 @@ const skillWarnAlone = (problem: TaskProblem): boolean => problem.kind === 'refu
  */
 export const GIVE_WARNINGS: readonly string[] = [SKILL_HOLD_CODE, TAKE_OVER_RUNNING, BASKET_OTHER_TEAM, PERSON_OTHER_TEAM]
 export const giveWarningsOf = (problem: TaskProblem, say: (key: string) => string): OverrideWarning[] | null =>
-  skillWarnAlone(problem) ? [{ code: SKILL_WARN, words: say(`anyway.${SKILL_HOLD_CODE}`) }] : anywayWarningsOf(problem, knownWords(GIVE_WARNINGS, say))
+  skillWarnAlone(problem) ? [{ code: SKILL_WARN, words: giveWarningWords(SKILL_WARN, say) }] : anywayWarningsOf(problem, knownWords(GIVE_WARNINGS, say))
+
+/** A give's warning in the floor's words (`anyway.<CODE>`); the skills rule "warn" says the hold's: the person lacks a skill either way. */
+export const giveWarningWords = (code: string, say: (key: string) => string): string => say(`anyway.${code === SKILL_WARN ? SKILL_HOLD_CODE : code}`)
+
+/**
+ * Video build PR-12 — what an Undo that gives back (a take back's Undo, a give over a give's) may ask "Do it anyway" for: a give's warnings
+ * (the person lacks the skill — rule "hold" or "warn" —, another team's basket or person), past the codes it was passed with. Never a
+ * person who started on the basket since (TAKE_OVER_RUNNING): an Undo never pauses them (GiveWindow), it stays the refusal. null: no window.
+ */
+export function undoAsksOf(problem: TaskProblem, passed: readonly string[]): string[] | null {
+  const warnings = giveWarningsOf(problem, (key) => key)
+  if (!warnings || warnings.some((warning) => warning.code === TAKE_OVER_RUNNING)) return null
+  const codes = newWarningsOf(warnings, passed).map((warning) => warning.code)
+  return codes.length > 0 ? codes : null
+}
 
 /**
  * S5 N25 (C-hand-acts): a whole order asks its warnings one step at a time — what a refusal asks NOW, past the codes passed already; an

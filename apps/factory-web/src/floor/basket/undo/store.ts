@@ -1,10 +1,12 @@
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import type { Department } from '../../../lib/department/model'
+import { widerOverride } from '../../../lib/team-hand/requests'
 import type { QueueItem } from '../../queue/model'
 import { UNDO_WINDOW_MS } from '../../tasks/scans/model'
 import type { TaskProblem } from '../../tasks/shared/task-api'
 import type { BasketPicture } from '../api'
+import type { UndoAsks } from './hand'
 
 /**
  * owb-fl6 (design § 5zg "3. Undo — ONE bar at the foot of every floor page"; P/fsteps.js fundoBar, undoLast) — the last change THIS
@@ -142,12 +144,17 @@ export interface UndoState {
   readonly said: UndoSaid | null
   /** Moves each time an Undo went through (screens read again). */
   readonly changes: number
+  /**
+   * Video build PR-12: the give back of the Undo (a take back's, a give over a give's) was held by warnings the team leader may pass: their
+   * codes — the bar opens "Do it anyway" (./view/UndoBar); null: no window.
+   */
+  readonly asks: readonly string[] | null
 }
 
 export type UndoSaid = 'moved' | 'failed' | 'kept' | 'waiting' | 'doneLate' | 'lateFor'
 export type UndoResult = 'undone' | UndoSaid
 
-const EMPTY: UndoState = Object.freeze({ entry: null, busy: false, said: null, changes: 0 })
+const EMPTY: UndoState = Object.freeze({ entry: null, busy: false, said: null, changes: 0, asks: null })
 
 /** What leaves nothing to undo: the bar goes and says it (owr-s5-10: a Done too late). */
 const GONE: readonly UndoResult[] = ['moved', 'kept', 'doneLate', 'lateFor']
@@ -175,7 +182,7 @@ export class UndoStore {
    */
   readonly put = (personId: string, entry: UndoEntry): void => {
     const id = this.next++
-    this.set({ ...this.state, entry: { ...entry, id, personId, at: Date.now(), actKey: newIdempotencyKey() }, busy: false, said: null })
+    this.set({ ...this.state, entry: { ...entry, id, personId, at: Date.now(), actKey: newIdempotencyKey() }, busy: false, said: null, asks: null })
     if (timed(entry)) setTimeout(() => this.expire(id), SCAN_UNDO_MS)
   }
 
@@ -186,7 +193,7 @@ export class UndoStore {
   }
 
   /** The cross: the bar goes; the change stays. */
-  readonly close = (): void => this.set({ ...this.state, entry: null, said: null, busy: false })
+  readonly close = (): void => this.set({ ...this.state, entry: null, said: null, busy: false, asks: null })
 
   readonly start = (): void => this.set({ ...this.state, busy: true, said: null })
 
@@ -195,15 +202,45 @@ export class UndoStore {
    * phone (the bar goes: nothing changed yet to read again), or the move still waits on the phone (the bar stays for a later Undo).
    */
   readonly finish = (result: UndoResult): void =>
-    this.set(result === 'undone' ? { entry: null, busy: false, said: null, changes: this.state.changes + 1 } : { ...this.state, entry: GONE.includes(result) ? null : this.state.entry, busy: false, said: result })
+    this.set(result === 'undone' ? { entry: null, busy: false, said: null, changes: this.state.changes + 1, asks: null } : { ...this.state, entry: GONE.includes(result) ? null : this.state.entry, busy: false, said: result, asks: null })
+
+  /**
+   * PR-12 — the Undo's give back was held by warnings: the bar asks "Do it anyway" and keeps what is left of it (a take back: the gives
+   * that asked; when some went, the bar counts the rest and the screens read again).
+   */
+  readonly ask = (asks: UndoAsks): void => {
+    const entry = this.state.entry
+    if (!entry) return
+    const rest = entry.kind === 'takeBack' && asks.left ? leftOf(entry, asks.left) : entry
+    this.set({ ...this.state, entry: rest, busy: false, said: null, asks: [...asks.codes], changes: this.state.changes + (asks.went > 0 ? 1 : 0) })
+  }
+
+  /** PR-12 — "Do it anyway" pressed: its reason and codes go with the Undo from now on (codes grow, the reason is the last one); the floor app sends it again. */
+  readonly pass = (override: OverrideInput): void => {
+    const entry = this.state.entry
+    if (!entry || (entry.kind !== 'give' && entry.kind !== 'takeBack')) return
+    this.set({ ...this.state, entry: { ...entry, passed: widerOverride(entry.passed ?? null, override.codes, override.reason) } })
+  }
+
+  /** PR-12 — Cancel of "Do it anyway": nothing more is sent; the bar stays with its Undo (what went stays done). */
+  readonly leaveAsk = (): void => {
+    if (!this.state.busy) this.set({ ...this.state, asks: null })
+  }
 
   /** Another person on the device: nothing of the one before. */
   readonly forget = (personId: string | null): void => {
-    if (this.state.entry && this.state.entry.personId !== personId) this.set({ ...this.state, entry: null, said: null, busy: false })
+    if (this.state.entry && this.state.entry.personId !== personId) this.set({ ...this.state, entry: null, said: null, busy: false, asks: null })
   }
 }
 
 export const undoStore = new UndoStore()
+
+/** PR-12: a take back's entry with only what is left to give back; counted again when some went (a whole step counts as one). */
+function leftOf<Entry extends TakeBackEntry>(entry: Entry, left: NonNullable<UndoAsks['left']>): Entry {
+  const count = left.bundleIds.length + left.wholeSteps.length
+  const same = count === entry.bundleIds.length + (entry.wholeSteps?.length ?? 0)
+  return { ...entry, bundleIds: [...left.bundleIds], wholeSteps: [...left.wholeSteps], ...(same ? {} : { code: null, count, pic: null }) }
+}
 
 /**
  * owb-fl-f1c — the groups an Undo of a move takes back: the ones the office named at once, and the kept moves the sync has recorded

@@ -89,7 +89,8 @@ describe('owr-s5-17 E: drawn as the floating line', () => {
 
   it('the store keeps when a change was put; the floor app hands it to the bar', () => {
     expect(source('./store.ts')).toContain('entry: { ...entry, id, personId, at: Date.now(), actKey: newIdempotencyKey() }')
-    expect(source('../../FloorApp.tsx')).toContain('{ entry: undo.entry, busy: undo.busy, said: undo.said, at: undo.entry?.at ?? null }')
+    // video build PR-12: `asks` (the Undo's held give back) follows `at`
+    expect(source('../../FloorApp.tsx')).toContain('{ entry: undo.entry, busy: undo.busy, said: undo.said, at: undo.entry?.at ?? null, asks: undo.asks }')
   })
 
   it('the look: under the floor\'s top bar, centred, dark, 16 px bold, above everything, nothing to tap — by tokens', () => {

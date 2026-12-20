@@ -3,6 +3,7 @@
 import { useEffect, type ReactNode } from 'react'
 import { Clock, CloudOff, House, Languages, LogOut, ScanLine, UserPlus, UserRound, Users, X } from 'lucide-react'
 import { FloorButton, FloorFrame, FloorHeader, FloorHelpButton, IdleOverlay, OfflineBanner, OperatorChip } from '@nexus/ui/floor'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { Modal } from '../../../lib/i18n/ds-parts'
 import { FLOOR_LOCALE_NAMES, LOCALES, type FloorLocale } from '../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../lib/i18n/provider'
@@ -104,6 +105,9 @@ export type FrameAction =
   /** owb-fl6: the Undo bar's Undo and its cross. */
   | { type: 'undo' }
   | { type: 'undo-close' }
+  /** Video build PR-12: the "Do it anyway" of the Undo's held give back — its reason (the same Undo goes again), and its Cancel. */
+  | { type: 'undo-anyway'; override: OverrideInput }
+  | { type: 'undo-anyway-close' }
   /** owb-fl-lm1: a page of the phone's bar or tab row; the head's Back. */
   | { type: 'nav'; page: PhonePage }
   | { type: 'back' }
@@ -135,7 +139,9 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
   const all = phone ? head.allDepartments : false
   const department = phone && !all ? headDepartmentOf(head, locale) : null
   // owb-fl6: ONE Undo bar at the foot of every floor page (design § 5zg), above the screen's own actions.
-  const undoBar = frame.undo ? <UndoBar model={frame.undo} onUndo={() => send({ type: 'undo' })} onClose={() => send({ type: 'undo-close' })} /> : null
+  const undoBar = frame.undo ? (
+    <UndoBar model={frame.undo} onUndo={() => send({ type: 'undo' })} onClose={() => send({ type: 'undo-close' })} onAnyway={(override) => send({ type: 'undo-anyway', override })} onAnywayClose={() => send({ type: 'undo-anyway-close' })} />
+  ) : null
   const dock = undoBar || actions ? (
     <>
       {undoBar}
