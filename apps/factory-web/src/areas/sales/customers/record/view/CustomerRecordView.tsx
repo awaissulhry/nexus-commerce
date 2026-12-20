@@ -212,7 +212,8 @@ function customerMore(model: PartyRecordModel, party: Party, t: ReturnType<typeo
           ...(workTools ? [{ id: 'workTools', label: t('customers.work.tools'), checked: workTools.open, onSelect: workTools.onToggle, ...(workTools.held ? { disabled: true, description: t('customers.work.toolsHeld') } : {}) }] : []),
           onImport
             ? { id: 'import', label: t('customers.band.importOrders', { customer: name }), onSelect: onImport, disabled: !can.ordersManage, description: can.ordersManage ? undefined : t('held.right', { right: rightRef('orders.manage') }) } // F-CP-104: in place
-            : { id: 'import', label: t('customers.band.importOrders', { customer: name }), href: can.ordersManage ? `${model.prefix}/sales/orders?party=${id}&rows=all&import=1` : undefined, disabled: !can.ordersManage, description: can.ordersManage ? undefined : t('held.right', { right: rightRef('orders.manage') }) },
+            : // Video fix PR-1 (O2): the import lives in the customer's Work tab (its sheet opens it on `import=1`); the Orders sheet has none.
+              { id: 'import', label: t('customers.band.importOrders', { customer: name }), href: can.ordersManage ? `${model.prefix}/sales/customers/${id}?tab=work&import=1` : undefined, disabled: !can.ordersManage, description: can.ordersManage ? undefined : t('held.right', { right: rightRef('orders.manage') }) },
           { id: 'orders', label: t('customers.openSheet'), href: `${model.prefix}/sales/orders?party=${id}&rows=all` },
         ]
       : []),

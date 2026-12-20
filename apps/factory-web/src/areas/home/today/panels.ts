@@ -78,6 +78,7 @@ export const PANELS: readonly PanelSource[] = Object.freeze<PanelSource[]>([
         record: { type: 'Quote', id: row.id, label: row.number, companyId: row.companyId, siteId: null },
       })),
   },
+  // Video fix PR-1 (O2): "See all" opens the Orders sheet's All with the bar's Promised · Late (record-links orderSheetTermsOf).
   {
     id: 'lateOrders',
     lens: 'ORDERS',
@@ -94,6 +95,7 @@ export const PANELS: readonly PanelSource[] = Object.freeze<PanelSource[]>([
         record: { type: 'SalesOrder', id: row.id, label: row.number, companyId: row.companyId, siteId: null },
       })),
   },
+  // Video fix PR-1 (O2): no "See all" — the Orders sheet has no deposit filter (record-links orderSheetTermsOf answers null).
   {
     id: 'ordersWaitingDeposit',
     lens: 'ORDERS',

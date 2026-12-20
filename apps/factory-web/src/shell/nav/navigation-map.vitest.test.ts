@@ -597,9 +597,11 @@ describe('record links and list addresses (lib/records/record-links.ts)', () => 
   it('Home › Today: every panel\'s list, every flow lens\'s list and every New verb lands on a built page', () => {
     // Labour & corrections (production.labour) is the tree's W2b page: the scan corrections panel has no "See all" yet.
     const unlisted = new Set(['/production/scans/corrections'])
+    // Video fix PR-1 (O2): the Orders sheet has no deposit filter — the deposits panel has no "See all" (never a page of other orders).
+    const noFilter = new Set(['ordersWaitingDeposit'])
     for (const panel of PANELS) {
       const address = listAddress(panel.path, panel.query, OFFICE_PAGES)
-      if (unlisted.has(panel.path)) expect(address, panel.id).toBeNull()
+      if (unlisted.has(panel.path) || noFilter.has(panel.id)) expect(address, panel.id).toBeNull()
       else expect(address && OFFICE_PAGES.has(address.split('?')[0]!), `${panel.id} ${panel.path}`).toBe(true)
     }
     for (const lens of Object.values(LENS_RULES)) {

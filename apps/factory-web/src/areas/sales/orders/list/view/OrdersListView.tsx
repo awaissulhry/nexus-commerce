@@ -1909,7 +1909,8 @@ export function PriceHeldLine({ t, onAll }: { t: Translate; onAll: () => void })
  */
 function useOverallGroups(model: OrdersListModel, actions: OrdersListActions | undefined, t: Translate, s: Translate, locale: Locale): ListGroups<OrderRow> | null {
   const value = model.summary?.value ?? null
-  const path = `${model.prefix}/sales/orders`
+  // Video fix PR-1 (O2): the host's own page reads the doors' terms (Made-to-measure › Orders); Sales › Orders is the Orders sheet now.
+  const path = model.doorPath ?? `${model.prefix}/sales/orders`
   const latest = useRef(actions)
   latest.current = actions
   return useMemo(() => {

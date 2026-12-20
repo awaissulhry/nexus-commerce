@@ -916,6 +916,7 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
     listKey: host.listKey ?? ORDERS_LIST_KEY,
     embedded: !!host.embedded,
     locked: { party: !!host.locked?.party, kind: !!host.locked?.kind },
+    doorPath: base, // video fix PR-1 (O2): the grouped view's doors open this host's own page (it reads their terms)
     defaultRows: host.clearTo ?? null, // F-CP-102: the host's default view (no chip, the "Showing" line compares with it)
   }
 

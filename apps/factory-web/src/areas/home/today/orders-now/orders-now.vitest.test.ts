@@ -17,10 +17,11 @@ describe('owb-of4 step 2 — Today’s six tiles are the Orders sheet’s, each 
       ['waitingForPrint', 2, '/w/demo/sales/orders?life=confirmed'],
       ['inProduction', 7, '/w/demo/sales/orders?life=production'],
       ['problems', 1, '/w/demo/sales/orders?life=production'],
-      ['late', 4, '/w/demo/sales/orders?life=production'],
+      ['late', 4, '/w/demo/sales/orders?f=promised%3Alate'], // video fix PR-1 (O1): All + the bar's Promised · Late
       ['readyToShip', 5, '/w/demo/sales/orders?life=ready'],
     ])
     expect(sheetHrefOf('/w/demo', 'all')).toBe('/w/demo/sales/orders')
+    expect(sheetHrefOf('/w/demo', 'production', 'promised:late')).toBe('/w/demo/sales/orders?life=production&f=promised%3Alate')
   })
 
   it('"The factory now": pieces of the orders in production by department (their stage); none in production → null, never a made-up number', () => {

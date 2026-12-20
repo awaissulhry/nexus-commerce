@@ -1943,7 +1943,8 @@ const PARTNER_ADDS: readonly Readonly<Record<string, readonly Permission[]>>[] =
   PRODUCTION_PARTNER_ADDS,
   // B-TH-066: the projects the person was added to, to every goods role of a customer, supplier or workshop (not Finance, Invoices).
   PORTAL_PROJECTS_ADDS,
-  // owb- (plan.md § 5 D): "I paid" — the customer Buyer tells the factory a payment was made (the customer Admin follows).
+  // owb- (plan.md § 5 D): "I paid" — the customer Buyer tells the factory a payment was made (the customer Admin follows); video fix
+  // PR-1 (P10, the Owner's yes 2026-12-20): + the customer Finance.
   PORTAL_PAYMENT_NOTICES_ADDS,
   // owr- (plan.md § 3 D2 a, D11 line 6; R25): the customer Buyer starts and keeps its organisation's chat groups and adds people to
   // its orders (the customer Admin follows).

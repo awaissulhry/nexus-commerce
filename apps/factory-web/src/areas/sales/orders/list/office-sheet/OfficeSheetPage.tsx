@@ -24,7 +24,7 @@ import { PrintAgainWindow } from '../../record/print/PrintAgainWindow'
 import { ShipWholeOrderWindow } from '../../record/shipments/ShipWholeOrderWindow'
 import { isSheetFilter, type SheetRowRead } from './api'
 import { sheetPairOf } from '../../../../../lib/orders-sheet/rows' // N16
-import { NS, OFFICE_COLUMNS, TILES, boardHrefOf, filtersOf, tilesOf } from './map'
+import { NS, OFFICE_COLUMNS, TILES, boardHrefOf, filtersOf, tilePressed, tilesOf } from './map'
 import { TILE_LOOK } from './tile-look'
 import { OfficeTiles } from '../../../../../lib/orders-sheet/view/OfficeCards'
 import { useOfficeSheet } from './use-office-sheet'
@@ -42,9 +42,6 @@ import { fixedDepartments } from '../../../../../lib/department/model'
 import { ListFilterBar, useNoRows } from '../../../../../list-frame/filters/ListFilterBar'
 import { listFilter } from '../../../../../list-frame/filters/model'
 import './office-sheet.css'
-
-/** The tiles that are the filter they set (pressed while it is shown): Incoming, Waiting for the print, In production, Ready to ship. */
-const PRESSES: ReadonlySet<string> = new Set(['incoming', 'waitingForPrint', 'inProduction', 'readyToShip'])
 
 /**
  * owb-of3 step 4 — Sales › Orders, the Sheet: the ONE orders sheet part (kind `office`) on of1's sheet read — Draft and Sent orders
@@ -148,8 +145,9 @@ function Page() {
           // work orders (workorders.view, the board's own right); anyone else: its filter, as before.
           tiles={tilesOf(model.tiles, t, actions.onFilter, session.permissions.includes('workorders.view') ? boardHrefOf(model.prefix) : null).map((tile) => {
             const id = tile.id as keyof typeof TILE_LOOK
-            const filter = TILES.find((item) => item.id === id)?.filter
-            const door = tile.href ? { href: tile.href } : { onClick: tile.onPick, pressed: PRESSES.has(id) && filter === model.filter }
+            const own = TILES.find((item) => item.id === id)
+            // The tiles that are the filter they set, pressed while it is shown (map.ts tilePressed; video fix PR-1: Late too).
+            const door = tile.href ? { href: tile.href } : { onClick: tile.onPick, pressed: own ? tilePressed(own, model.filter, model.bar) : false }
             return { key: tile.id, count: tile.count, label: tile.words, icon: TILE_LOOK[id].icon, tone: TILE_LOOK[id].tone, ...door }
           })}
         />

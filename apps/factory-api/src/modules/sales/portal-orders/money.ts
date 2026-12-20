@@ -218,7 +218,7 @@ export interface NoticeBody {
 }
 
 /**
- * POST /portal/sales-orders/:orderId/payment-notices (portal.payments.notify: the Buyer, the Admin; the price grain). A notice, OPEN,
+ * POST /portal/sales-orders/:orderId/payment-notices (portal.payments.notify: the Buyer, Finance, the Admin; the price grain). A notice, OPEN,
  * on the order (a step of its plan, or none: the rest); 409 when the order has nothing still to pay; 400 an amount above it, a day
  * ahead, a step of another order, a receipt the customer did not send. The event `payment_notice.sent` (ids) tells the office.
  */
