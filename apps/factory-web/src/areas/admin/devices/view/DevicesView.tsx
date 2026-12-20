@@ -252,9 +252,11 @@ function Devices({ model, actions }: { model: DevicesViewModel; actions?: Device
           ...(model.can.viewPrinters ? [{ label: t('devices.tile.failedPrinters'), value: model.failedPrinters === null ? '—' : String(model.failedPrinters), hint: t('devices.tileHint.failedPrinters') }] : []),
         ]}
       />
+      {/* vid-8: tablets and printers each their own grid (gridKey) — one grid kept drew each kind's Kind with the other's words. */}
       {devicesMode ? (
         <ListFrame<Device>
           {...frame}
+          gridKey="devices"
           label={t('devices.tableLabel')}
           rows={items === null ? null : deviceShown.rows}
           rowId={(device) => device.id}
@@ -277,6 +279,7 @@ function Devices({ model, actions }: { model: DevicesViewModel; actions?: Device
       ) : (
         <ListFrame<Printer>
           {...frame}
+          gridKey="printers"
           label={t('printers.tableLabel')}
           rows={items === null ? null : printerShown.rows}
           rowId={(printer) => printer.id}

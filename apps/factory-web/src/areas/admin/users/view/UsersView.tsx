@@ -334,9 +334,11 @@ function UsersList({ model, actions }: { model: UsersViewModel; actions?: UsersA
               onClick: () => actions?.onTile?.(model.tile === tile ? null : tile),
             }))}
           />
+          {/* vid-8: each audience its own grid (gridKey) — one grid kept drew the floor workers with the office columns and broke the page. */}
           {office ? (
             <ListFrame<User>
               {...frame}
+              gridKey="office"
               label={t('users.tableOffice')}
               rows={items === null ? null : officeShown.rows}
               rowId={(user) => user.id}
@@ -357,6 +359,7 @@ function UsersList({ model, actions }: { model: UsersViewModel; actions?: UsersA
           ) : (
             <ListFrame<Worker>
               {...frame}
+              gridKey="floor"
               label={t('users.tableFloor')}
               rows={items === null ? null : floorShown.rows}
               rowId={(worker) => worker.id}
