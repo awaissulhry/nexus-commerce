@@ -2,6 +2,7 @@ import { SKILL_HOLD_CODE } from '@nexus/factory-domain/people/skills/qualificati
 import { BASKET_OTHER_TEAM, PERSON_OTHER_TEAM } from '@nexus/factory-domain/production/dispatch/hand'
 import { TAKE_OVER_RUNNING } from '@nexus/factory-domain/production/terminal/rules'
 import { handPeopleOf } from '../../lib/team-hand/model'
+import { SKILL_WARN } from '../../lib/team-hand/requests'
 import type { OverrideWarning } from '../../lib/window-shell/override'
 import type { BasketPicture, BasketTeam, TeamPerson } from '../basket/api'
 import { anywayWarningsOf, knownWords } from '../tasks/shared/anyway'
@@ -72,12 +73,20 @@ export function holderOf(team: BasketTeam, bundleId: string): TeamPerson | null 
 }
 
 /**
+ * Video build PR-11 — the skills rule "warn" (409 `refusal/OVERRIDE_REASON_NEEDED`, alone): the same window as the hold, in the hold's words
+ * (the person lacks a skill for this step either way); its reason goes as the API's `overrideReason` (lib/team-hand/requests SKILL_WARN).
+ * Before, it was said as a refusal with no way on. With another refusal beside it, it stays the refusal.
+ */
+const skillWarnAlone = (problem: TaskProblem): boolean => problem.kind === 'refused' && problem.code === SKILL_WARN && (problem.others?.length ?? 0) === 0
+
+/**
  * The warnings a give may be passed with, each in the floor's words (`anyway.<CODE>`): owr-s5-ov-c4-web (BLOCKS.md C45) the person lacks a
- * skill; S5 N25: someone works on the basket now ("Pause for ‹name› and give"), the basket or the person is another team's. null: no
- * window (an authorisation, a restricted order of another team, any other refusal: said in words).
+ * skill; S5 N25: someone works on the basket now ("Pause for ‹name› and give"), the basket or the person is another team's; PR-11: the skills
+ * rule "warn" (SKILL_WARN). null: no window (an authorisation, a restricted order of another team, any other refusal: said in words).
  */
 export const GIVE_WARNINGS: readonly string[] = [SKILL_HOLD_CODE, TAKE_OVER_RUNNING, BASKET_OTHER_TEAM, PERSON_OTHER_TEAM]
-export const giveWarningsOf = (problem: TaskProblem, say: (key: string) => string): OverrideWarning[] | null => anywayWarningsOf(problem, knownWords(GIVE_WARNINGS, say))
+export const giveWarningsOf = (problem: TaskProblem, say: (key: string) => string): OverrideWarning[] | null =>
+  skillWarnAlone(problem) ? [{ code: SKILL_WARN, words: say(`anyway.${SKILL_HOLD_CODE}`) }] : anywayWarningsOf(problem, knownWords(GIVE_WARNINGS, say))
 
 /**
  * S5 N25 (C-hand-acts): a whole order asks its warnings one step at a time — what a refusal asks NOW, past the codes passed already; an

@@ -2,7 +2,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Translate } from '../../../lib/i18n/messages'
 import { handShortName, type TakenBack } from '../../../lib/team-hand/model'
-import { giveBasketRequest, giveStepRequest, reassignRequest, takeBackRequest, undoDoneForRequest, undoGiveOrderRequest, undoStartForRequest, type HandAssigned, type HandOrderGiven, type HandRequest, type HandScanAnswer } from '../../../lib/team-hand/requests'
+import { giveBasketRequest, giveStepRequest, reassignRequest, SKILL_WARN, takeBackRequest, undoDoneForRequest, undoGiveOrderRequest, undoStartForRequest, type HandAssigned, type HandOrderGiven, type HandRequest, type HandScanAnswer } from '../../../lib/team-hand/requests'
 import type { OverrideWarning } from '../../../lib/window-shell/override'
 import type { OfficeHandBasket, OfficeHandPerson, OfficeHands } from './api'
 
@@ -91,7 +91,18 @@ export const basketOf = (hands: OfficeHands, bundleId: string): OfficeHandBasket
 /** The warnings this web says in its own words (en / it); any other keeps the API's. */
 export const HAND_WARNINGS = ['NOT_QUALIFIED', 'TAKE_OVER_RUNNING', 'OTHER_RUNNING', 'BASKET_OTHER_TEAM', 'PERSON_OTHER_TEAM'] as const
 export const handWarningWords = (warnings: readonly OverrideWarning[], t: Translate): OverrideWarning[] =>
-  warnings.map((warning) => ((HAND_WARNINGS as readonly string[]).includes(warning.code) ? { code: warning.code, words: t(`anyway.${warning.code}`) } : warning))
+  warnings.map((warning) => (warning.code === SKILL_WARN ? { code: SKILL_WARN, words: t('anyway.NOT_QUALIFIED') } : (HAND_WARNINGS as readonly string[]).includes(warning.code) ? { code: warning.code, words: t(`anyway.${warning.code}`) } : warning))
+
+/**
+ * Video build PR-11 — the skills rule "warn" (409 `refusal/OVERRIDE_REASON_NEEDED`, alone): a warning of "Do it anyway…" as the hold's
+ * NOT_QUALIFIED is, in the same words; its reason goes as the API's `overrideReason` (lib/team-hand/requests SKILL_WARN). Before, it was
+ * said as a refusal with no way on. null: not that answer.
+ */
+export function handSkillWarnOf(error: unknown): OverrideWarning[] | null {
+  if (!isApiError(error) || error.status !== 409 || error.issues.length !== 1) return null
+  const issue = error.issues[0]!
+  return issuePath(issue) === `refusal/${SKILL_WARN}` ? [{ code: SKILL_WARN, words: issue.message ?? '' }] : null
+}
 
 /** What a refusal asks past the codes already passed: the window never asks the same twice (a whole order asks step by step). */
 export const askedNow = (warnings: readonly OverrideWarning[], passed: readonly string[]): OverrideWarning[] => warnings.filter((warning) => !passed.includes(warning.code))

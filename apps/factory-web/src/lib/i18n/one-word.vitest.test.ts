@@ -58,3 +58,23 @@ describe('one word for a quote in Italian: preventivo (cq T)', () => {
   })
 })
 // ---- end cq T
+
+// ---- video build PR-11 (fault 2, found while scripting the floor videos): ONE word for a basket in Italian — "cesto" (plural "cesti"),
+// never "cesta" / "ceste". Three lines said "Cesta": the people chip of Give to… ("Cesta di un'altra squadra"), a chat question about a
+// basket and the record kind of a portal order's reply.
+describe('one word for a basket in Italian: cesto (video build PR-11)', () => {
+  it('no Italian line says "cesta" or "ceste"', () => {
+    const found = Object.entries(CATALOGUE.it).flatMap(([namespace, dictionary]) =>
+      Object.entries(dictionary)
+        .filter(([, text]) => /(?<![\p{L}])cest[ae](?![\p{L}])/iu.test(text))
+        .map(([key, text]) => `${namespace}:${key} = ${text}`),
+    )
+    expect(found).toEqual([])
+  })
+  it('the three lines that said it say "cesto"', () => {
+    expect(CATALOGUE.it['floor-basket']!['give.elsewhere']).toBe("Cesto di un'altra squadra")
+    expect(CATALOGUE.it['chat-bridge']!['question.basket']).toBe('Cesto {code}')
+    expect(CATALOGUE.it['sales-inquiries']!['recordType.WorkOrder']).toBe('Cesto')
+  })
+})
+// ---- end video build PR-11

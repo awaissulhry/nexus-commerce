@@ -78,7 +78,7 @@
     "question": "Domanda: {words}"
   },
   "question": {
-    "basket": "Cesta {code}"
+    "basket": "Cesto {code}"
   },
   "info": {
     "floor_one": "{count} persona del reparto",
