@@ -370,8 +370,11 @@ function List({ model, actions }: { model: ChangesListModel; actions?: ChangesLi
         </div>
       )}
       <MetricStrip metrics={CHANGE_TILES.map(tile)} />
+      {/* vid-8: changes and released versions each their own grid (gridKey) — one grid kept drew the released versions with the
+          changes' columns, and Styles threw (the page broke). */}
       {released ? (
         <ListFrame<ReleasedRow>
+          gridKey="released"
           label={t('released.tableLabel')}
           rows={releasedState ? [] : releasedRows}
           rowId={(row) => row.revision.id}
@@ -387,6 +390,7 @@ function List({ model, actions }: { model: ChangesListModel; actions?: ChangesLi
         />
       ) : (
         <ListFrame<ChangeRow>
+          gridKey="changes"
           label={t('list.tableLabel')}
           rows={state ? [] : rows}
           rowId={(row) => row.id}

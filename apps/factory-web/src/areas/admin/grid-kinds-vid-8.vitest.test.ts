@@ -1,6 +1,3 @@
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -18,9 +15,9 @@ import { floorColumns, officeColumns } from './users/view/columns'
  * takes new rows before new columns: the floor workers were drawn with the office columns. A headless Chromium run of the real
  * page (UsersView with its fixtures, AG Grid 36) showed it, and that a grid of its own per kind (ListFrame `gridKey`) ends it, the
  * focus staying on the switch. Devices ⇄ Printers kept one grid the same way: no crash, but each kind's Kind cell kept the other
- * kind's words (a raw key on screen). AG draws cells only in a browser, so here: (1) what one grid kept drew — each kind's rows
- * with the other kind's columns, cell by cell, as admin-lists.vitest.test.ts draws cells — and (2) every Admin view that draws
- * two lists in one place gives each its own grid.
+ * kind's words (a raw key on screen). AG draws cells only in a browser, so here: what one grid kept drew — each kind's rows with
+ * the other kind's columns, cell by cell, as admin-lists.vitest.test.ts draws cells. That every view drawing two lists in one place
+ * gives each its own grid is held by list-frame/grid-kinds-vid-8.vitest.test.ts.
  */
 
 type Words = ReturnType<typeof useRoleWords>
@@ -72,33 +69,5 @@ describe('vid-8 (1): what ONE grid kept for two kinds of rows drew', () => {
   it('each kind under its own columns draws every cell', () => {
     expect(() => draw((words) => officeColumns(usersContext(words)), USERS)).not.toThrow()
     expect(() => draw((words) => floorColumns(usersContext(words)), WORKERS)).not.toThrow()
-  })
-})
-
-describe('vid-8 (2): two lists in one place, each its own grid', () => {
-  const ADMIN = fileURLToPath(new URL('.', import.meta.url))
-  const FRAME = fileURLToPath(new URL('../../list-frame/ListFrame.tsx', import.meta.url))
-  const views = (dir: string): string[] =>
-    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? views(join(dir, entry.name)) : entry.name.endsWith('.tsx') ? [join(dir, entry.name)] : []))
-  /** `{cond ? (<ListFrame<A> …/>) : (<ListFrame<B> …/>)}`: the two branches' gridKey. */
-  const PAIR = /\?\s*\(\s*<ListFrame<(\w+)>((?:(?!<ListFrame)[\s\S])*?)\/>\s*\)\s*:\s*\(\s*<ListFrame<(\w+)>([\s\S]*?)\n\s*\)\}/g
-  const pairs = views(ADMIN).flatMap((path) =>
-    [...readFileSync(path, 'utf8').matchAll(PAIR)].map((match) => ({
-      where: `${path.slice(ADMIN.length)} ${match[1]} ⇄ ${match[3]}`,
-      keys: [/\bgridKey="([^"]+)"/.exec(match[2]!)?.[1] ?? null, /\bgridKey="([^"]+)"/.exec(match[4]!)?.[1] ?? null],
-    })),
-  )
-
-  it('Users (office ⇄ floor) and Devices (tablets ⇄ printers) are found, and every such pair names two different grids', () => {
-    expect(pairs.map((pair) => pair.where)).toEqual(expect.arrayContaining([expect.stringContaining('users/view/UsersView.tsx User ⇄ Worker'), expect.stringContaining('devices/view/DevicesView.tsx Device ⇄ Printer')]))
-    for (const pair of pairs) {
-      expect(pair.keys[0], pair.where).toBeTruthy()
-      expect(pair.keys[1], pair.where).toBeTruthy()
-      expect(pair.keys[0], pair.where).not.toBe(pair.keys[1])
-    }
-  })
-
-  it('the frame starts a new grid for a new gridKey (the toolbar, and the focus on its switch, stay)', () => {
-    expect(readFileSync(FRAME, 'utf8')).toMatch(/<NexusGrid<T>\s+key=\{gridKey\b/)
   })
 })

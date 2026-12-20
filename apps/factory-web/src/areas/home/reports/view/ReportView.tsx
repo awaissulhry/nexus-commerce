@@ -317,8 +317,10 @@ function ResultsTab({ model, about, actions }: { model: ReportModel; about: Repo
         </Banner>
       )}
 
+      {/* vid-8: the groups and the rows each their own grid (gridKey): one grid kept would draw one kind with the other's columns. */}
       {grouped && results?.groups ? (
         <ListFrame<ResultGroup & { id: string }>
+          gridKey="groups"
           label={t('results.groupsLabel', { column: columnLabel(about.key, grouped, t) })}
           rows={results.groups.map((group, index) => ({ ...group, id: `g${index}` }))}
           rowId={(row) => row.id}
@@ -335,6 +337,7 @@ function ResultsTab({ model, about, actions }: { model: ReportModel; about: Repo
         />
       ) : (
         <ListFrame<ResultRow>
+          gridKey="rows"
           label={t(reportWordKey(about.key, 'title'))}
           rows={results ? results.rows : model.results.problem ? [] : null}
           rowId={(row) => row.id}
