@@ -16,7 +16,7 @@ import { goOf, HAND_ACTS_NS, type ForAct } from '../../../lib/team-hand/words'
 import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
 import { sendHand } from './api'
-import { askedNow, HAND_NS, handLost, handRefusalWords, handWarningWords, undoOfDone, undoOfGive, undoOfOrder, undoOfStart, undoOfTakeBack, undoSaid, type HandUndo } from './model'
+import { askedNow, HAND_NS, handLost, handRefusalWords, handSkillWarnOf, handWarningWords, undoOfDone, undoOfGive, undoOfOrder, undoOfStart, undoOfTakeBack, undoSaid, type HandUndo } from './model'
 import { ForWindow } from './view/ForWindow'
 import './hand.css'
 
@@ -25,7 +25,8 @@ import './hand.css'
  * back (one, all) · Start for · Done for, over the same requests as the leader's phone (lib/team-hand).
  *   one act at a time    the host's window closes and a toast says it, with the act's ONE Undo; the page is read again
  *   warnings             409 `override/…` opens "Do it anyway…" over the window and sends the same act again with the reason; a whole order
- *                        asks step by step: the codes grow, the reason stays. What went before a Cancel stays done, with its Undo
+ *                        asks step by step: the codes grow, the reason stays. What went before a Cancel stays done, with its Undo. PR-11: the
+ *                        skills rule "warn" (409 `refusal/OVERRIDE_REASON_NEEDED`) is asked the same way (its reason: `overrideReason`)
  *   a lost answer        the same act sent again keeps its Idempotency-Key (ActKeys; an entry for a person: its client id)
  *   Start for · Done for open their own window (why it is entered for them, the pieces) over the host's
  */
@@ -146,7 +147,7 @@ export function useHandActs({ onChanged, onDone }: HandActsHost): HandActs {
         keys.current.answered(request, false)
       } catch (error) {
         keys.current.answered(request, handLost(error))
-        const warnings = askedNow(overrideWarningsOf(error) ?? [], before.passed?.codes ?? [])
+        const warnings = askedNow(overrideWarningsOf(error) ?? handSkillWarnOf(error) ?? [], before.passed?.codes ?? [])
         if (warnings.length > 0) {
           sending.current = false
           setBusy(false)

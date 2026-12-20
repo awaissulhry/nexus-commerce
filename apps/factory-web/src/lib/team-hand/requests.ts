@@ -22,6 +22,22 @@ export interface HandRequest<T> {
 const seg = (value: string): string => encodeURIComponent(value)
 const passed = (override: OverrideInput | undefined) => (override ? { override } : {})
 
+/**
+ * Video build PR-11 — a person the site's skills rule WARNS about (rule "warn", the default: a missing skill, the person may still work):
+ * the API asks the act's own `overrideReason` (409 `refusal/OVERRIDE_REASON_NEEDED`, people/skills/check.ts assertAssignable; kept on the
+ * row with who decided; the office's dispatch board asks it in its Assign dialog). The hand acts ask it in their "Do it anyway…" window as
+ * one more warning with this code; a give, a whole order, a reassign send the window's reason as `overrideReason`, and only the kit's own
+ * codes in `override` (none left: no `override`). Before, the warn was said as a refusal with no way on.
+ */
+export const SKILL_WARN = 'OVERRIDE_REASON_NEEDED'
+
+/** The bodies of the acts that check the person's skills (assign, reassign, a whole order): the kit's override and the warn's reason. */
+const passedGive = (override: OverrideInput | undefined) => {
+  if (!override?.codes.includes(SKILL_WARN)) return passed(override)
+  const codes = override.codes.filter((code) => code !== SKILL_WARN)
+  return { overrideReason: override.reason, ...(codes.length > 0 ? { override: { ...override, codes } } : {}) }
+}
+
 const assignmentSchema = z.object({ id: z.string(), version: z.number().int(), workerId: z.string().nullable() })
 
 /** A give's answer: the row that holds the basket now, and who it came from (its Undo gives it back to them; null: nobody). */
@@ -31,7 +47,7 @@ export type HandAssigned = z.infer<typeof handAssignedSchema>
 export const giveBasketRequest = (workerId: string, bundleIds: readonly string[], override?: OverrideInput): HandRequest<HandAssigned> => ({
   method: 'POST',
   path: '/production/dispatch/assignments',
-  body: { workerId, bundleIds, ...passed(override) },
+  body: { workerId, bundleIds, ...passedGive(override) },
   schema: handAssignedSchema,
 })
 
@@ -39,7 +55,7 @@ export const giveBasketRequest = (workerId: string, bundleIds: readonly string[]
 export const giveStepRequest = (workerId: string, workOrderOperationId: string, override?: OverrideInput): HandRequest<HandAssigned> => ({
   method: 'POST',
   path: '/production/dispatch/assignments',
-  body: { workerId, workOrderOperationId, ...passed(override) },
+  body: { workerId, workOrderOperationId, ...passedGive(override) },
   schema: handAssignedSchema,
 })
 
@@ -47,7 +63,7 @@ export const giveStepRequest = (workerId: string, workOrderOperationId: string, 
 export const reassignRequest = (assignment: { readonly id: string; readonly version: number }, workerId: string, override?: OverrideInput): HandRequest<HandAssigned> => ({
   method: 'POST',
   path: `/production/dispatch/assignments/${seg(assignment.id)}/reassign`,
-  body: { version: assignment.version, workerId, ...passed(override) },
+  body: { version: assignment.version, workerId, ...passedGive(override) },
   schema: handAssignedSchema,
 })
 
@@ -87,7 +103,7 @@ export const readOrderGiven = (value: unknown): HandOrderGiven => orderGivenSche
 export const giveOrderRequest = (salesOrderId: string, workerId: string, override?: OverrideInput): HandRequest<HandOrderGiven> => ({
   method: 'POST',
   path: `/production/dispatch/orders/${seg(salesOrderId)}/give`,
-  body: { workerId, ...passed(override) },
+  body: { workerId, ...passedGive(override) },
   schema: orderGivenSchema,
 })
 

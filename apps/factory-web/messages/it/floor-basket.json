@@ -250,7 +250,7 @@
   "give": {
     "whom": "A chi lo dai?",
     "free": "Libero",
-    "elsewhere": "Cesta di un'altra squadra",
+    "elsewhere": "Cesto di un'altra squadra",
     "nobody": "Ancora nessuno nella squadra.",
     "noneToGive": "Nessun cesto aspetta qui.",
     "person": "Persona {n}",
