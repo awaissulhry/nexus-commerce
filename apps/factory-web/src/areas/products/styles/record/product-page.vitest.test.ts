@@ -409,7 +409,7 @@ describe('owr-s4-14b — the Overview as the design (C4)', () => {
     expect(textOf(card)).not.toContain('Completeness')
     expect(textOf(card)).not.toContain('Open the check')
     const ready = renderView(StyleDesign, recordModel('owner', { gateSummary: { status: 'ready', value: summaryOf(0) } }), 'en')
-    expect(textOf(/<section id="pd-release"[\s\S]*?<\/section>/.exec(ready)?.[0] ?? '')).toContain('Ready. The owner can release it.')
+    expect(textOf(/<section id="pd-release"[\s\S]*?<\/section>/.exec(ready)?.[0] ?? '')).toContain('Ready. The production manager or the owner can release it, or anyone given that right.')
   })
   it('Before release: one warning row per blocker of the gate (the rows = the count), each with its Show me', () => {
     const finding = (code: string, severity: 'BLOCKER' | 'WARNING') => ({ code, severity, message: '', cell: { lineId: null, column: null, size: null, colourwayId: null, alternateId: null, stepId: null, recordId: null, field: null } })

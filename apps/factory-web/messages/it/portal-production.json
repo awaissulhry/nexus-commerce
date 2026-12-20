@@ -340,7 +340,7 @@
       "action_one": "Approvate {count}",
       "action_other": "Approvate {count}",
       "actionNone": "Approvate",
-      "heldRole": "Il vostro ruolo legge le approvazioni; per rispondere serve il ruolo Acquisti o Produzione.",
+      "heldRole": "Il vostro accesso vi permette di vedere le approvazioni, non di rispondere: chiedete al vostro amministratore il diritto di approvare.",
       "heldNone": "Spuntate prima almeno un'approvazione.",
       "heldOther": "Apritela per rispondere: si risponde nella sua pagina.",
       "notFound": "Non è tra ciò che aspetta la vostra risposta.",

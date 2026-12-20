@@ -153,8 +153,7 @@
       "shiftEnds": "A fine turno ({times})",
       "noShiftEnd": "Nessuna fine turno impostata",
       "none": "Nessuna sede attiva ha ancora impostazioni di reparto.",
-      "where": "I tempi del reparto sono un'impostazione di ogni sede.",
-      "toDevices": "Cambiali in Dispositivi"
+      "where": "I tempi del reparto sono un'impostazione di ogni sede: apri una sede per cambiarli nella sua scheda Calendari."
     },
     "wider": "Più lunga è più ampia: il salvataggio chiede un codice nuovo dall'app di autenticazione.",
     "save": "Salva durate",

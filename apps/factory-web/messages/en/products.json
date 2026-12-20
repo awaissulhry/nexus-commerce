@@ -663,7 +663,7 @@
   },
   "newStyle": {
     "title": "A new product",
-    "intro": "It starts as a draft. The owner releases it.",
+    "intro": "It starts as a draft. The production manager or the owner releases it, or anyone given that right.",
     "everyCompany": "Every company",
     "create": "Make the draft",
     "noScales": "No size scale yet: a scale is created in Sizes & measurements first.",

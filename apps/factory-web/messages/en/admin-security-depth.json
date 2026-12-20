@@ -153,8 +153,7 @@
       "shiftEnds": "At shift end ({times})",
       "noShiftEnd": "No shift end set",
       "none": "No active site has floor settings yet.",
-      "where": "The floor's times are each site's own setting.",
-      "toDevices": "Change them in Devices"
+      "where": "The floor's times are each site's own setting: open a site to change them on its Calendars tab."
     },
     "wider": "Longer is wider: saving asks for a fresh code from your authenticator app.",
     "save": "Save lengths",

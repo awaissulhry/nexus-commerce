@@ -477,7 +477,7 @@
       "invoicingHint": "What SDI needs to deliver and receive invoices.",
       "look": "Document footer",
       "lookHint": "Printed at the foot of quotes, orders, DDTs and invoices.",
-      "logoLater": "The logo upload and the document preview come with Documents & numbering."
+      "logoWhere": "The logo is set in Admin › Documents & numbering › Branding; Preview a document, on the same page, shows each document as it prints."
     },
     "field": {
       "tradeName": "Trade name",
@@ -549,7 +549,7 @@
     "defaults": {
       "title": "Defaults",
       "hint": "Values new records of this company start with.",
-      "later": "The default e-mail identity comes with Connections; the number series of this company with Documents & numbering."
+      "where": "This company's sending domain for e-mail is set in Admin › Connections & API; its number series in Admin › Documents & numbering."
     }
   },
   "site": {

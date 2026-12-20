@@ -70,7 +70,7 @@
     },
     "empty": {
       "title": "Nessuna serie di numerazione",
-      "body": "Le serie nascono con la società. Se ne manca una, aggiungila con Nuova serie."
+      "body": "Una nuova società non ne ha: aggiungi una serie per ogni tipo di documento che numera, con Nuova serie."
     },
     "table": {
       "label": "Serie di numerazione"

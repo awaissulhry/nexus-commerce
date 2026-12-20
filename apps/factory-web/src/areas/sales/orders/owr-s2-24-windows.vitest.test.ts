@@ -58,7 +58,7 @@ describe('owr-s2-24 step 1 — the design’s 520 (`.modal.paymodal`) on S2’s 
     expect(en).toMatchObject({
       title_one: 'Delete this draft?',
       title_other: 'Delete the selected drafts?',
-      body_one: 'The draft was never sent. The factory has no record of it. You cannot get it back.',
+      body_one: 'The draft was never sent: work never started on it. You cannot get it back.',
       body_other: 'Only drafts are deleted. They were never sent. Sent orders stay.',
       go_one: 'Delete the draft',
       go_other: 'Delete the drafts',

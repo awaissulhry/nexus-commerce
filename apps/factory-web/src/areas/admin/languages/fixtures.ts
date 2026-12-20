@@ -106,6 +106,20 @@ export const designScreen = defineDesignScreen<LanguagesViewModel>({
       model: base({ floor: loaded(floorSites.map((site) => ({ ...site, workers: null }))) }),
       note: 'No worker counts; the API still refuses removing a language workers read.',
     },
+    {
+      id: 'floor-urdu',
+      label: 'Floor languages: the Nord plant offers اردو (draft words)',
+      model: base({
+        floor: loaded([floorSite(0, ['it', 'en', 'ur'], { workers: { it: 9, en: 1, ur: 3 }, notice: { id: '00000000-0000-4000-8000-000000001600', label: '2026-12', locales: ['en', 'it', 'ur'] } }), ...floorSites.slice(1)]),
+      }),
+      note: 'PR-2 (2026-12-20): Urdu is a floor language (lib/i18n FLOOR_LOCALES) whose words are drafts until a native reader checks them: the pill says "Draft words on the screens", never "Not on the screens yet".',
+    },
+    {
+      id: 'floor-add-urdu',
+      label: 'Floor languages: adding اردو to the Sud warehouse',
+      model: base({ floor: loaded(floorSites.map((site, index) => (index === 1 ? { ...site, notice: { id: '00000000-0000-4000-8000-000000001601', label: '2026-12', locales: ['en', 'it', 'ur'] } } : site))), floorDialog: { siteId: floorSites[1]!.id, action: 'add', code: 'ur' } }),
+      note: 'The confirm says the screens show اردو in draft words until a native reader checks them; the picker notes it as "Draft words on the screens".',
+    },
     { id: 'floor-no-site', label: 'Floor languages: no active site yet', model: base({ floor: loaded([]) }) },
     { id: 'floor-error', label: 'Floor languages: the read failed, the other sections keep working', model: base({ floor: failed('problem.unavailable') }) },
     { id: 'loading', label: 'Loading', model: base({ companies: loading(), people: loading(), floor: loading(), asOf: null }) },

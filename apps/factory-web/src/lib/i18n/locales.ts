@@ -74,6 +74,9 @@ export function pickLocale({ person, cookie, acceptLanguage }: LocaleSources): L
 export const FLOOR_LOCALES = ['it', 'en', 'ur'] as const
 export type FloorLocale = (typeof FLOOR_LOCALES)[number]
 
+/** The floor languages whose words are still drafts, until a native reader checks them (Admin › Languages says so). */
+export const FLOOR_DRAFT_LOCALES: readonly FloorLocale[] = ['ur']
+
 /** Each floor language in its own words (the picker's buttons). */
 export const FLOOR_LOCALE_NAMES: Readonly<Record<FloorLocale, string>> = { ...LOCALE_NAMES, ur: 'اردو' }
 

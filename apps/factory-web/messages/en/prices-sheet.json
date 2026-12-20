@@ -222,7 +222,7 @@
       "portal": "Delete this draft (it was never sent)"
     },
     "title": "Delete this draft?",
-    "body": "The draft was never sent. The factory has no record of it. You cannot get it back.",
+    "body": "The draft was never sent: work never started on it. You cannot get it back.",
     "go": {
       "office": "Delete the draft",
       "portal": "Delete the draft"

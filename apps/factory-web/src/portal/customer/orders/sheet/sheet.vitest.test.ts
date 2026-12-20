@@ -138,10 +138,10 @@ describe('owb-po7.2: drafts and Send', () => {
     // owb-po-lm2 (look match): the bar holds the drafts, their bins and "Not sent…" only, as the prototype draws it.
     expect(text).not.toContain('Delete the drafts')
     expect(text).not.toContain('Send…')
-    expect(text).toContain('Not sent. The factory does not see a draft.')
+    expect(text).toContain('Not sent: the factory does not work on a draft.')
     const page = readFileSync(new URL('../OrdersPage.tsx', import.meta.url), 'utf8')
     expect(page).toContain("{ id: 'deleteDrafts', words: ts('ordersSheet.deleteDrafts')")
-    expect(text).not.toContain('The factory never saw') // the question comes only after the press
+    expect(text).not.toContain('It was not sent') // the question comes only after the press
     expect(html).toContain('aria-label="Delete the draft “Race suits 2027”"')
     // owr-s2-31 (look S2-23b, moved on purpose): ONE word for a row with no subject on Home, the Sheet, the List and its asks.
     expect(html).toContain('aria-label="Delete the draft “No subject yet”"')

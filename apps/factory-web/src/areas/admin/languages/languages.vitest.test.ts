@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -5,7 +6,7 @@ import { LOCALES } from '../../../lib/i18n/locales'
 import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { designScreen } from './fixtures'
-import { changedLanguages, completenessOf, dateSample, endonymOf, floorHasWords, floorPlanOf, floorRefusalOf, localeCounts, localesAfter, numberSample, zonesInUse, type CompanyLanguage, type FloorSite, type LanguagesViewModel } from './model'
+import { changedLanguages, completenessOf, dateSample, endonymOf, floorHasWords, floorPlanOf, floorRefusalOf, floorWordsDraft, localeCounts, localesAfter, numberSample, zonesInUse, type CompanyLanguage, type FloorSite, type LanguagesViewModel } from './model'
 
 /** SCR-016 Languages & formats: the counts, the samples, the zones, the changes to save, and every design case. */
 
@@ -61,6 +62,20 @@ describe('the floor languages of a site (B-W2a-41, PLT-128)', () => {
     expect(floorHasWords('it')).toBe(true)
     expect(floorHasWords('en')).toBe(true)
     expect(floorHasWords('ro')).toBe(false)
+  })
+
+  // PR-2 (2026-12-20, O11): the floor speaks lib/i18n FLOOR_LOCALES (it, en, ur), not the office's LOCALES; Urdu's words are drafts.
+  it('knows the floor speaks Urdu in draft words: a "draft words" pill, never "not on the screens yet"', () => {
+    expect(floorHasWords('ur')).toBe(true)
+    expect(floorWordsDraft('ur')).toBe(true)
+    for (const code of ['it', 'en', 'ro', 'sq', 'ar', 'zh', 'bn']) expect(floorWordsDraft(code), code).toBe(false)
+    for (const code of ['ro', 'sq', 'ar', 'zh', 'bn']) expect(floorHasWords(code), code).toBe(false)
+    const plan = floorPlanOf(site({ locales: ['it', 'en', 'ur'], notice: { id: 'n1', label: '2026-12', locales: ['it', 'en', 'ur', 'ro'] } }))
+    expect(plan.rows.map((row) => [row.code, row.screens, row.draftWords])).toEqual([
+      ['it', true, false],
+      ['en', true, false],
+      ['ur', true, true],
+    ])
   })
 
   it('adds only a language the worker notice in force has; the others are held with the reason', () => {
@@ -157,5 +172,22 @@ describe('SCR-016 draws every case in both languages with no key left on screen'
     expect(draw('read-only')).not.toContain('<select')
     expect(draw('editing')).toContain('1 change not saved')
     expect(draw('normal', 'it')).toContain('Lingue dell&#x27;ufficio')
+  })
+
+  it('PR-2: Urdu on a site reads "Draft words on the screens" (EN + IT); adding it says so in the confirm', () => {
+    const urdu = draw('floor-urdu')
+    expect(urdu).toContain('اردو')
+    expect(urdu).toContain('Draft words on the screens')
+    expect(urdu).not.toContain('Not on the screens yet')
+    expect(urdu).toContain('and draft words in اردو until a native reader checks them')
+    expect(draw('floor-urdu', 'it')).toContain('Parole in bozza sugli schermi')
+    // The add confirm (a modal: not in the server render) says "draft words" for Urdu, never "until their words exist".
+    const view = readFileSync(new URL('./view/FloorLanguagesSection.tsx', import.meta.url), 'utf8')
+    expect(view).toContain("...(dialog.action === 'add' && !floorHasWords(dialog.code) ? [t('langs.floor.confirm.noWords'")
+    expect(view).toContain("...(dialog.action === 'add' && floorWordsDraft(dialog.code) ? [t('langs.floor.confirm.draftWords'")
+    expect(CATALOGUE.en['admin-languages']!['langs.floor.confirm.draftWords']).toBe('The floor screens show {language} in draft words until a native reader checks them; a word not written yet shows in English.')
+    expect(CATALOGUE.it['admin-languages']!['langs.floor.confirm.draftWords']).toContain('con parole in bozza finché un madrelingua non le controlla')
+    // Română still has no floor words: it keeps "Not on the screens yet".
+    expect(draw('normal')).toContain('Not on the screens yet')
   })
 })

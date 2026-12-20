@@ -399,7 +399,7 @@
     "sendFirst": "Type a subject first. One word is enough.",
     "openOrder": "Open the order",
     "another": "Write another order",
-    "deleteAsk": "Delete this draft? It was not sent. The factory never saw it.",
+    "deleteAsk": "Delete this draft? It was not sent: the factory does not work on it.",
     "deleteGo": "Delete",
     "deleteOther": "Delete “{title}”? It was not sent.",
     "deleteThis": "Delete the draft “{title}”",

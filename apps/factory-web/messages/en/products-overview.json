@@ -65,7 +65,7 @@
       "things_one": "{count} thing before release.",
       "things_other": "{count} things before release.",
       "info": "What a draft still needs before it can be ordered. Press r to open the check.",
-      "ready": "Ready. The owner can release it.",
+      "ready": "Ready. The production manager or the owner can release it, or anyone given that right.",
       "released": "Revision {revision} is released. Orders use it.",
       "more_one": "And {count} more thing.",
       "more_other": "And {count} more things."

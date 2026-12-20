@@ -275,7 +275,7 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
         <Field label={t('company.field.footer')} error={error('documentFooter')}>
           <Textarea id="company-documentFooter" rows={3} limit={1000} value={draft.documentFooter} onChange={(event) => set('documentFooter', event.target.value)} />
         </Field>
-        <p className="fw-adm-hint">{t('company.legal.logoLater')}</p>
+        <p className="fw-adm-hint">{t('company.legal.logoWhere')}</p>
       </Card>
       <ArchiveCard actions={actions} />
       {changed.length > 0 && (
@@ -454,7 +454,7 @@ function DefaultsTab({ model, company, actions }: { model: CompanyRecordModel; c
             </Select>
           </Field>
         </div>
-        <p className="fw-adm-hint">{t('company.defaults.later')}</p>
+        <p className="fw-adm-hint">{t('company.defaults.where')}</p>
       </Card>
       {changed.length > 0 && (
         <EditModeBar

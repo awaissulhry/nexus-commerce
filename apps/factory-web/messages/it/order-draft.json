@@ -399,7 +399,7 @@
     "sendFirst": "Scrivete prima un oggetto. Basta una parola.",
     "openOrder": "Aprite l’ordine",
     "another": "Scrivete un altro ordine",
-    "deleteAsk": "Eliminate questa bozza? Non è stata inviata. La fabbrica non l’ha mai vista.",
+    "deleteAsk": "Eliminate questa bozza? Non è stata inviata: la fabbrica non ci lavora.",
     "deleteGo": "Eliminate",
     "deleteOther": "Eliminate «{title}»? Non è stata inviata.",
     "deleteThis": "Eliminate la bozza «{title}»",

@@ -257,7 +257,7 @@
         "clock": "A tablet clock off by more than {minutes} minutes is shown; beyond {hours} hours it is flagged on the record.",
         "offlineNone": "Offline: a tablet keeps every action until the network is back; receipts, inspections, releases and garment labels need the network. No limit in hours or actions yet.",
         "offline": "Offline: at most {hours} hours or {actions} actions wait on a tablet.",
-        "where": "Idle sign-out is changed with the site's tablets (Admin › Devices & printers); the other rules come per site with a later version."
+        "where": "Idle sign-out is changed on the site's Calendars tab (Admin › Companies & sites); the other rules come per site with a later version."
       }
     },
     "coupons": {

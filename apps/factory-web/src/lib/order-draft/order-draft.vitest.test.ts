@@ -458,7 +458,7 @@ describe('owb-po3: the New order window', () => {
   })
 
   it('the bin\'s question REPLACES the foot: bold words, Cancel, the red Delete — never a banner at the top (walk 35)', () => {
-    expect(body({ deleteAsk: true })).not.toContain('Delete this draft? It was not sent.')
+    expect(body({ deleteAsk: true })).not.toContain('Delete this draft? It was not sent:')
     const win = source('./view/DraftWindow.tsx')
     expect(win).toContain("? { words: t('window.deleteGo'), icon: <Trash2 size={14} aria-hidden />, danger: true, onAct: () => actions.onDelete?.(), held: model.deleteHeld }")
     expect(win).toContain('<span className="fw-odw-askfoot" role="alert">')

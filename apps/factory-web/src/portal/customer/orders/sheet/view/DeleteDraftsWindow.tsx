@@ -13,6 +13,8 @@ import { SHEET_NS } from './SheetParts'
  * orders stay.', 'Delete the drafts'; v2.css `.modal.paymodal` 520 wide). Drawn by THE window frame (lib/window-shell WindowShell, as the
  * office's and the Prices sheet's windows): Cancel, ⌘ / Ctrl + Enter, Escape / × / backdrop = Cancel, a bottom sheet on a phone; while
  * the delete runs its act holds. It deletes nothing itself: "Delete the draft" hands the drafts back to the page. Fetches nothing.
+ * Video PR-2 (2026-12-20, P7): the prototype's "The factory has no record of it" was untrue (the office sees a portal draft; a delete
+ * is audited): the one-draft sentence now says "the factory does not work on it" (portal-ordering.json ordersSheet.del.body_one).
  */
 export interface DeleteDraftsWindowProps {
   /** How many drafts (1: "Delete this draft?"). */

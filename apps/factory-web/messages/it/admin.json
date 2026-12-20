@@ -477,7 +477,7 @@
       "invoicingHint": "Ciò che serve allo SDI per consegnare e ricevere le fatture.",
       "look": "Piè di pagina dei documenti",
       "lookHint": "Stampato in fondo a preventivi, ordini, DDT e fatture.",
-      "logoLater": "Il caricamento del logo e l'anteprima dei documenti arrivano con Documenti e numerazioni."
+      "logoWhere": "Il logo si imposta in Sistema › Documenti e numerazioni › Marchio; Anteprima di un documento, nella stessa pagina, mostra ogni documento come si stampa."
     },
     "field": {
       "tradeName": "Nome commerciale",
@@ -549,7 +549,7 @@
     "defaults": {
       "title": "Valori predefiniti",
       "hint": "Valori con cui iniziano i nuovi record di questa società.",
-      "later": "L'identità e-mail predefinita arriva con Collegamenti; le numerazioni di questa società con Documenti e numerazioni."
+      "where": "Il dominio di invio delle e-mail di questa società si imposta in Sistema › Connessioni e API; le sue numerazioni in Sistema › Documenti e numerazioni."
     }
   },
   "site": {

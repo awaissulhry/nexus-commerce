@@ -1563,7 +1563,7 @@ describe('owr-s4-23 — K22 the P row’s identity sizes, and the draft row’s 
     expect(win).not.toContain('discardDraft')
     expect(ruleOf(css, '.fw-prs-del-text')).toContain('margin: 0;')
     expect(en('del.title')).toBe('Delete this draft?')
-    expect(en('del.body')).toBe('The draft was never sent. The factory has no record of it. You cannot get it back.')
+    expect(en('del.body')).toBe('The draft was never sent: work never started on it. You cannot get it back.')
     expect(en('del.go.office')).toBe('Delete the draft')
     expect(en('del.go.portal')).toBe('Delete the draft')
     expect(it_('del.title')).toBe('Eliminare questa bozza?')

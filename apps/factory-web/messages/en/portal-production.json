@@ -25,7 +25,7 @@
   },
   "band": {
     "updated": "Updated {time}",
-    "urgentOrder": "Urgent order",
+    "urgentOrder": "Urgent orders, in order",
     "orderFew": "Mark two orders urgent to put them in order.",
     "export": "Export",
     "exporting": "Exporting…",
@@ -136,7 +136,7 @@
     "undoNothing": "Nothing was undone: every order changed since."
   },
   "dialog": {
-    "title": "Urgent order",
+    "title": "Urgent orders, in order",
     "how": "Drag, or use ↑ ↓ on the grip.",
     "list": "Your urgent orders, the first at the top",
     "top": "Move to top",
@@ -340,7 +340,7 @@
       "action_one": "Approve {count}",
       "action_other": "Approve {count}",
       "actionNone": "Approve",
-      "heldRole": "Your role reads approvals; answering them needs the Buyer or Production role.",
+      "heldRole": "Your access lets you read approvals, not answer them: ask your admin for the right to approve.",
       "heldNone": "Tick at least one approval first.",
       "heldOther": "Open it to answer: it is answered on its own page.",
       "notFound": "Not found among what waits for your answer.",

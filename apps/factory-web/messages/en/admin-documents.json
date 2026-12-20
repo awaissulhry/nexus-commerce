@@ -70,7 +70,7 @@
     },
     "empty": {
       "title": "No number series yet",
-      "body": "Number series are created with the company. If one is missing, add it with New series."
+      "body": "A new company has none: add a series for each kind of document it numbers, with New series."
     },
     "table": {
       "label": "Number series"

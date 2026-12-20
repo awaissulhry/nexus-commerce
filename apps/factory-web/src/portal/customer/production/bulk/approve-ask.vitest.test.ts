@@ -97,7 +97,7 @@ describe('the bar: Approve and Ask ▾ (at most five actions)', () => {
     expect(bar.actions.map((action) => action.id)).toEqual(['URGENT', 'REGULAR', 'TOP', 'APPROVE'])
     expect(bar.actions.find((action) => action.id === 'APPROVE')).toMatchObject({ label: 'Approve 1', held: null })
     expect(bulkBarOf(rows.slice(1), 2, FACTS, en).actions.find((action) => action.id === 'APPROVE')).toMatchObject({ label: 'Approve', held: 'Nothing waits for your answer on the orders you picked.' })
-    expect(bulkBarOf(rows, 2, { ...FACTS, mayAnswer: false }, en).actions.find((action) => action.id === 'APPROVE')?.held).toBe('Your role reads approvals; answering them needs the Buyer or Production role.')
+    expect(bulkBarOf(rows, 2, { ...FACTS, mayAnswer: false }, en).actions.find((action) => action.id === 'APPROVE')?.held).toBe('Your access lets you read approvals, not answer them: ask your admin for the right to approve.')
     expect(bar.actions.length + (bar.ask ? 1 : 0)).toBeLessThanOrEqual(5)
   })
 
@@ -174,7 +174,7 @@ describe('Approve N: one list, ticked one by one, one typed name, no Undo', () =
   it('Approve waits for a tick, the role, the connection; it sends each ticked one at the version read and the one name', () => {
     const facts = { preview: false, offline: false, mayAnswer: true, sending: false }
     expect(approveHeldOf([], facts, en)).toBe('Tick at least one approval first.')
-    expect(approveHeldOf(['r-sample'], { ...facts, mayAnswer: false }, en)).toBe('Your role reads approvals; answering them needs the Buyer or Production role.')
+    expect(approveHeldOf(['r-sample'], { ...facts, mayAnswer: false }, en)).toBe('Your access lets you read approvals, not answer them: ask your admin for the right to approve.')
     expect(approveHeldOf(['r-sample'], { ...facts, preview: true }, en)).toBe('A preview reads only.')
     expect(approveHeldOf(['r-sample'], facts, en)).toBeNull()
     expect(approveBodyOf(review(), ['r-sample'], '  Berta Becker ')).toEqual({ items: [{ requestId: 'r-sample', version: 2 }], typedName: 'Berta Becker' })

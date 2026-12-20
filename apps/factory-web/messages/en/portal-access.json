@@ -555,7 +555,7 @@
     },
     "approver": {
       "title": "Who answers on their side",
-      "ANYONE": "Anyone with the Production role",
+      "ANYONE": "Any of their people who may approve",
       "NAMED": "One named person",
       "person": "Person who answers",
       "search": "Search their people…",
