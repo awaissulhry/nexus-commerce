@@ -7,10 +7,11 @@ import { keepProtoOrders } from './proto-keep'
 
 /**
  * `npm run seed:proto-keep -w @nexus/factory-api` (owr-b-52) — the LAST step of every pack apply: `seed:proto` (factory-db), then
- * `seed:proto-files`, then this. It keeps the pack's sales orders by the brand keeper's nightly rule (proto-keep.ts): their
- * BrandOrderProduction rows are made, and the keeper's own events are written to the outbox — `brand_production.stage_reached` and
- * `brand_production.health_changed`. Where a worker runs (a test server), these become the portal notices of the order's party
- * (the bell, and e-mail as each portal person chose), exactly as the 00:35 night would send them.
+ * `seed:proto-files`, then this. It keeps the pack's sales orders — and every order in production with no row yet, the base seed's
+ * too (PR-6) — by the brand keeper's nightly rule (proto-keep.ts): their BrandOrderProduction rows are made, and the keeper's own
+ * events are written to the outbox — `brand_production.stage_reached` and `brand_production.health_changed`. Where a worker runs (a
+ * test server), these become the portal notices of the order's party (the bell, and e-mail as each portal person chose), exactly as
+ * the 00:35 night would send them.
  *
  * It finds the pack's orders the pack's own way: it runs the pack again, which on an applied pack FINDS every row and writes
  * nothing (the pack's second-run rule, counts.ts --second-run). Run it after seed:proto; on a database without the pack it writes
@@ -47,7 +48,7 @@ const database = await openFactoryDatabase({ connectionString: env.FACTORY_DATAB
 try {
   const { records } = await runProto(database)
   const run = await keepProtoOrders(database, log, records)
-  console.log(`seed:proto-keep: ${run.packOrders} pack order(s); ${run.orders} in production kept, ${run.changed} changed, ${run.failed} failed`)
+  console.log(`seed:proto-keep: ${run.packOrders} pack order(s), ${run.withoutRow} other order(s) in production with no row; ${run.orders} in production kept, ${run.changed} changed, ${run.failed} failed`)
   if (run.failed > 0) process.exitCode = 1
 } catch (error) {
   console.error(`seed:proto-keep: ${(error as Error).message}`)

@@ -282,12 +282,29 @@ describe('Ask N: the kinds the limits open, one request per order with its impac
     expect(refused.results?.[B2]?.words).toBe('This could not be asked for this order.')
   })
 
+  it('PR-6: while the review reads the impact of what was typed, Send waits and the dialog says why in a line of its own', () => {
+    const typed = { reason: 'Our shop opens later', reasonCode: '' }
+    const facts = (id: string): AskRowFacts => ({ id, name: id, now: 'Sewing', rules: { state: 'ready', rules: betaRules() }, impact: { state: 'loading', read: null } })
+    const reviewed = askReviewOf('HOLD', [facts(B1)], askWords)
+    const why = 'Reading what each order allows and what it means first.'
+    expect(askHeldOf(reviewed, null, { preview: false, offline: false, busy: false }, en)).toBe(why)
+    for (const [locale, t] of [['en', en], ['it', it_]] as const) {
+      const words = t('bulk.ask.held.reading')
+      const model: AskManyReviewModel = { kind: 'HOLD', title: 'x', lead: 'y', rows: reviewed.rows, form: typed, reasons: [], formProblem: null, phase: 'ready', results: null, doneLine: null, save: 'Ask for 1', held: words, reading: true, problem: null, undo: null }
+      const html = render(createElement(AskManyReview, { model }), locale)
+      // Seen without a hover, and announced: the DS review's own reading line (a press on the held Send hides its tooltip).
+      expect(html, locale).toContain(`role="status">${words.replace(/'/g, '&#x27;')}</p>`)
+      // Read: the line goes, Send runs.
+      expect(render(createElement(AskManyReview, { model: { ...model, held: null, reading: false } }), locale), locale).not.toContain('role="status"')
+    }
+  })
+
   it('Brand Beta’s review names its own orders only; nothing of Brand Alpha, never the office’s series', () => {
     const facts = (id: string, name: string): AskRowFacts => ({ id, name, now: 'Sewing', rules: { state: 'ready', rules: betaRules() }, impact: { state: 'ready', read: impact() } })
     for (const locale of ['it', 'en'] as const) {
       const words = { locale, t: tr(locale, NS), tOrders: tr(locale, ORDERS_NS), day, money }
       const reviewed = askReviewOf('HOLD', [facts(B1, `${BRAND_BETA.customerRef}-1 · Your order 1`), facts(B2, `${BRAND_BETA.customerRef}-2 · Your order 2`)], words)
-      const model: AskManyReviewModel = { kind: 'HOLD', title: 'x', lead: 'y', rows: reviewed.rows, form: EMPTY_ASK_FORM, reasons: [], formProblem: null, phase: 'ready', results: null, doneLine: null, save: 'Ask for 2', held: null, problem: null, undo: null }
+      const model: AskManyReviewModel = { kind: 'HOLD', title: 'x', lead: 'y', rows: reviewed.rows, form: EMPTY_ASK_FORM, reasons: [], formProblem: null, phase: 'ready', results: null, doneLine: null, save: 'Ask for 2', held: null, reading: false, problem: null, undo: null }
       const html = render(createElement(AskManyReview, { model }), locale)
       expect(textOf(html)).toContain(`${BRAND_BETA.customerRef}-2 · Your order 2`)
       expect(scanText(html, BRAND_ALPHA), locale).toEqual([])

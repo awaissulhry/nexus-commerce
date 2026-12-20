@@ -314,6 +314,7 @@ function askOf(locale: Locale): AskManyReviewModel {
     doneLine: null,
     save: askSaveOf(review, t),
     held: null,
+    reading: false,
     problem: null,
     undo: null,
   }
