@@ -226,7 +226,7 @@ describe('the face draws its model', () => {
   it('chips, the steps with their department chips, the minutes of one piece, the doors, who decides the route', () => {
     const html = render(createElement(RouteView, { model: ready(), actions }))
     const text = textOf(html)
-    for (const part of ['6 steps in the product’s route.', 'Pattern → Cutting → Patch & print → Stitching → Quality → Packing.', 'The product’s route.', 'Every order uses it, if no other route is chosen.', 'It goes through all six departments of the floor.', 'Which route', 'With molded sliders', 'Brand Alpha checks twice', 'Edit this route…', 'New route…', '193.5 minutes for one piece.', 'Who decides the route', '1 · The product', '3 · One order line', 'When']) expect(text, part).toContain(part)
+    for (const part of ['6 steps in the product’s route.', 'Pattern → Cutting → Patch & print → Stitching → Quality → Packing.', 'The product’s route.', 'Every order uses it, if no other route is chosen.', 'It goes through every floor department from 1 to 6.', 'Which route', 'With molded sliders', 'Brand Alpha checks twice', 'Edit this route…', 'New route…', '193.5 minutes for one piece.', 'Who decides the route', '1 · The product', '3 · One order line', 'When']) expect(text, part).toContain(part)
     // owb-pd-lm4: the step is a flag (the department's icon and the step's number); the department is its name.
     expect(html.match(/class="fw-rt-flag /g)?.length).toBe(6)
     expect(html).toContain('aria-pressed="true"')

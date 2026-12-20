@@ -51,11 +51,12 @@
       "intro": "The languages each site's tablets offer workers, each named in its own words. A language is added only when the worker notice in force has it: a worker reads what the floor records about them in a language they understand.",
       "screens": "Floor screens speak it",
       "notYet": "Not on the screens yet",
+      "draft": "Draft words on the screens",
       "workers_one": "1 worker reads it",
       "workers_other": "{count} workers read it",
       "noSite": "No active site yet: a site's tablets offer its languages.",
       "noSiteLink": "Companies & sites",
-      "screensNote": "The floor screens have their own words in Italiano and English. A site may offer another language its worker notice has: there the screens show Italiano or English until their words in it exist. Each new language needs the Owner's list and the privacy consultant's text of the notice.",
+      "screensNote": "The floor screens have their own words in Italiano and English, and draft words in اردو until a native reader checks them (a word not written yet shows in English). A site may offer another language its worker notice has: there the screens show Italiano or English until their words in it exist. Each new language needs the Owner's list and the privacy consultant's text of the notice.",
       "notice": "Worker notice in force: {label}, in {languages}.",
       "noticeLink": "Privacy",
       "noNotice": "No worker notice in force",
@@ -77,6 +78,7 @@
         "add": "The site's tablets offer {language} at sign-in from now on.",
         "remove": "The site's tablets stop offering {language} at sign-in.",
         "noWords": "The floor screens show Italiano or English until their words in {language} exist; the worker notice is shown in {language}.",
+        "draftWords": "The floor screens show {language} in draft words until a native reader checks them; a word not written yet shows in English.",
         "after": "Afterwards the site offers: {languages}."
       },
       "held": {

@@ -83,7 +83,7 @@
       }
     }
   },
-  "intro": "Ogni richiesta che aspetta il tuo sì, in un unico posto: approva o rifiuta qui le richieste del motore di approvazione e i preventivi; ogni altro tipo apre la sua pagina.",
+  "intro": "Ogni richiesta che aspetta il tuo sì, in un unico posto. Le richieste delle regole di approvazione, i preventivi, le richieste dei clienti e le modifiche degli ordini di lavoro si decidono qui; ogni altro tipo apre la sua pagina.",
   "notYet": "Non ancora letta",
   "waitingForYou": "{count} in attesa di te",
   "offline": "Non in linea",

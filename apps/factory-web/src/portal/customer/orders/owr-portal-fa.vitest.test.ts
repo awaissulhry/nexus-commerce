@@ -162,7 +162,7 @@ describe('H3 — deleting a draft asks in the design’s window "Delete this dra
   it('the design’s words, one and several, in both languages', () => {
     const en = tp('en')
     expect(en('ordersSheet.del.title', { count: 1 })).toBe('Delete this draft?')
-    expect(en('ordersSheet.del.body', { count: 1 })).toBe('The draft was never sent. The factory has no record of it. You cannot get it back.')
+    expect(en('ordersSheet.del.body', { count: 1 })).toBe('The draft was never sent: the factory does not work on it. You cannot get it back.')
     expect(en('ordersSheet.del.go', { count: 1 })).toBe('Delete the draft')
     expect(en('ordersSheet.del.title', { count: 2 })).toBe('Delete the selected drafts?')
     expect(en('ordersSheet.del.body', { count: 2 })).toBe('Only drafts are deleted. They were never sent. Sent orders stay.')

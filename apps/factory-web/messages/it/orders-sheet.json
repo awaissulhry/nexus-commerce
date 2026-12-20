@@ -901,7 +901,7 @@
     "delete": {
       "title_one": "Eliminare questa bozza?",
       "title_other": "Eliminare le bozze selezionate?",
-      "body_one": "La bozza non è mai stata inviata. La fabbrica non ne ha traccia. Non puoi recuperarla.",
+      "body_one": "La bozza non è mai stata inviata: il lavoro non è mai partito. Non puoi recuperarla.",
       "body_other": "Si eliminano solo le bozze. Non sono mai state inviate. Gli ordini inviati restano.",
       "go_one": "Elimina la bozza",
       "go_other": "Elimina le bozze",

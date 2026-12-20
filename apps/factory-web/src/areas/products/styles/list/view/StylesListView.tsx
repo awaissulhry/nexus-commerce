@@ -529,7 +529,7 @@ function ListHead({ title, actions }: { title: string; actions: ReactNode }) {
  * Duplicate; a Nexus Commerce export from Admin › Import). The sizes, the protection and the season are set later on the product's own
  * tabs (one path each); the size scale is the first of the company's until the Sizes tab changes it.
  * owr-s4-11 (BASE's window round, look O1; prototype prod.js:153-159 + app.js prodNew): the pink shirt tile, the design's line "It starts
- * as a draft. The owner releases it.", the name without a star (60 characters, as the design), the type and who chips 34 px high (the
+ * as a draft. The owner releases it." (video PR-2, 2026-12-20: the production manager releases too — products.json newStyle.intro), the name without a star (60 characters, as the design), the type and who chips 34 px high (the
  * design's `.mfield .pchip`), and "Make the draft" (one check) SOLID from the start — a press with something missing says why on the
  * spot (the name field, else one line), as the design's sayBad; only a running write holds it. The width is the frame's `md` (560):
  * the closest of the window frame's sizes to the design's 520 (none is 520; never a hand-fixed width).

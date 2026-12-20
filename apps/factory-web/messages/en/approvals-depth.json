@@ -83,7 +83,7 @@
       }
     }
   },
-  "intro": "Every request that needs your yes, in one place: approve or reject the engine’s requests and quotes here; every other kind opens its own page.",
+  "intro": "Every request that needs your yes, in one place. Requests of the approval rules, quotes, customers’ requests and work order changes are decided here; every other kind opens its own page.",
   "notYet": "Not read yet",
   "waitingForYou": "{count} waiting for you",
   "offline": "Offline",

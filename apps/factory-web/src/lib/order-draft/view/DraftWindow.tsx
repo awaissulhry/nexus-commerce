@@ -431,7 +431,7 @@ function PictureTile({ model, onPicture }: { model: DraftWindowModel; onPicture?
   )
 }
 
-/** "Drafts n": open one, or delete it with a question first (it was not sent: the factory never saw it). */
+/** "Drafts n": open one, or delete it with a question first (it was not sent: the factory does not work on it). */
 function DraftsList({ drafts, actions, held }: { drafts: NonNullable<DraftWindowModel['drafts']>; actions: DraftWindowActions; held: string | null }) {
   const { t } = useDraftWords()
   const [asking, setAsking] = useState<string | null>(null)

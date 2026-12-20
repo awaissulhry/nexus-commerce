@@ -67,6 +67,6 @@
   "hidden": {
     "site": "{site}:",
     "unknown": "One of the sites:",
-    "body": "names of workers are hidden at this site (People › Settings › legal switches). Rows show the team and the department only."
+    "body": "names of workers are hidden at this site: they show only with both switches on (Production › Floor rules & codes: Name the signed-in worker; People › People settings: One person's work figures). Rows show the team and the department only."
   }
 }

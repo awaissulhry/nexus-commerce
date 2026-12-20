@@ -1,4 +1,4 @@
-import { LOCALES, type Locale } from '../../../lib/i18n/locales'
+import { FLOOR_DRAFT_LOCALES, FLOOR_LOCALES, LOCALES, type Locale } from '../../../lib/i18n/locales'
 import type { Loaded, Notice } from '../shared/model'
 
 /**
@@ -28,7 +28,7 @@ export interface CompanyLanguage {
   sites: readonly SiteZone[]
 }
 
-/** The languages a floor worker may read (users/model FLOOR_LOCALES); the floor screens speak `LOCALES` today. */
+/** The languages a floor worker may read (users/model FLOOR_LOCALES); the floor screens speak lib/i18n `FLOOR_LOCALES` today. */
 export const FLOOR_LANGUAGES = ['it', 'en', 'ro', 'sq', 'ar', 'zh', 'ur', 'bn'] as const
 export type FloorLanguage = (typeof FLOOR_LANGUAGES)[number]
 
@@ -151,8 +151,10 @@ export interface FloorProblem {
 
 /** A language named in its own words; an unknown code as itself. */
 export const endonymOf = (code: string): string => (FLOOR_ENDONYMS as Readonly<Record<string, string>>)[code] ?? code
-/** The floor screens have their own words in this language (factory-web's catalogues: Italiano and English). */
-export const floorHasWords = (code: string): boolean => (LOCALES as readonly string[]).includes(code)
+/** The floor screens have their own words in this language (factory-web's catalogues: Italiano, English, and Urdu's drafts). */
+export const floorHasWords = (code: string): boolean => (FLOOR_LOCALES as readonly string[]).includes(code)
+/** Its floor words are drafts until a native reader checks them (Urdu): the page says "draft words", never "not on the screens". */
+export const floorWordsDraft = (code: string): boolean => (FLOOR_DRAFT_LOCALES as readonly string[]).includes(code)
 
 /** One language a site offers, with what the page says about it and whether it can be removed (and why not). */
 export interface FloorRow {
@@ -162,6 +164,8 @@ export interface FloorRow {
   inNotice: boolean | null
   /** The floor screens speak it (else they show Italiano or English until its words exist). */
   screens: boolean
+  /** Its floor words are drafts, not yet checked by a native reader (Urdu). */
+  draftWords: boolean
   /** Active workers of the site who read it; null: not the reader's to see. */
   workers: number | null
   /** Why it cannot be removed (a message key), or null. */
@@ -200,7 +204,7 @@ export function floorPlanOf(site: FloorSite): FloorPlan {
         : workers !== null && workers > 0
           ? { key: 'langs.floor.held.workers', params: { count: workers } }
           : null
-    return { code, endonym: endonymOf(code), inNotice: notice ? notice.has(code) : null, screens: floorHasWords(code), workers, removeHeld }
+    return { code, endonym: endonymOf(code), inNotice: notice ? notice.has(code) : null, screens: floorHasWords(code), draftWords: floorWordsDraft(code), workers, removeHeld }
   })
   const choices: FloorChoice[] = FLOOR_LANGUAGES.filter((code) => !site.locales.includes(code)).map((code) => ({
     code,

@@ -361,7 +361,7 @@
         "name": "PDF",
         "ok": "Il PDF dell’organismo notificato è sul certificato.",
         "open": "Manca il PDF dell’organismo notificato.",
-        "fix": "Aggiungilo nella scheda File."
+        "fix": "Aggiungilo nella scheda Organismo notificato e PDF."
       },
       "data": {
         "name": "Dati",

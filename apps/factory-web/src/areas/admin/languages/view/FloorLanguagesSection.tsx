@@ -10,7 +10,7 @@ import { useWords } from '../../kit/parts'
 import { adminHref, type Loaded } from '../../shared/model'
 import { BulkConfirm } from '../../shared/view/BulkConfirm'
 import { ListState } from '../../shared/view/parts'
-import { endonymOf, floorHasWords, floorPlanOf, localesAfter, type FloorDialog, type FloorProblem, type FloorSite } from '../model'
+import { endonymOf, floorHasWords, floorPlanOf, floorWordsDraft, localesAfter, type FloorDialog, type FloorProblem, type FloorSite } from '../model'
 import { Listbox } from '../../../../lib/i18n/ds-parts' // B-W2b-F41: the DS parts in the page's language
 
 export interface FloorLanguagesProps {
@@ -28,8 +28,9 @@ export interface FloorLanguagesProps {
  * Floor languages (B-W2a-41; PLT-128; design 02 admin.languages "Floor languages"): per site, the languages its tablets
  * offer workers, each named in its own words (never a flag) with the site's active workers who read it and whether the
  * worker notice in force has it; add one (only a language the notice has: the others are listed, held with the reason)
- * and remove one (never the last, never one workers read) after a confirm. The floor screens speak Italiano and English;
- * another language is said plainly to show them in Italiano or English until its words exist. Fetches nothing.
+ * and remove one (never the last, never one workers read) after a confirm. The floor screens speak Italiano and English, and Urdu
+ * in draft words (a "Draft words" pill, until a native reader checks them); another language is said plainly to show them in
+ * Italiano or English until its words exist. Fetches nothing.
  */
 export function FloorLanguages({ prefix, floor, dialog: shown, problem, busy, onChange, onRetry }: FloorLanguagesProps) {
   const t = useT('admin-languages')
@@ -62,6 +63,7 @@ export function FloorLanguages({ prefix, floor, dialog: shown, problem, busy, on
           lines={[
             t(dialog.action === 'add' ? 'langs.floor.confirm.add' : 'langs.floor.confirm.remove', { language: endonymOf(dialog.code) }),
             ...(dialog.action === 'add' && !floorHasWords(dialog.code) ? [t('langs.floor.confirm.noWords', { language: endonymOf(dialog.code) })] : []),
+            ...(dialog.action === 'add' && floorWordsDraft(dialog.code) ? [t('langs.floor.confirm.draftWords', { language: endonymOf(dialog.code) })] : []),
             t('langs.floor.confirm.after', { languages: localesAfter(open, dialog).map(endonymOf).join(', ') }),
           ]}
           confirmLabel={t(dialog.action === 'add' ? 'langs.floor.add' : 'langs.floor.remove')}
@@ -123,7 +125,7 @@ function FloorSiteBlock({ prefix, site, problem, onAsk }: { prefix: string; site
             </span>
             <span className="fw-adm-hint">{languageName(row.code)}</span>
             {row.inNotice !== null && <Pill tone={row.inNotice ? 'success' : 'warning'}>{t(row.inNotice ? 'langs.floor.inNotice' : 'langs.floor.notInNotice')}</Pill>}
-            <Pill tone={row.screens ? 'success' : 'neutral'}>{t(row.screens ? 'langs.floor.screens' : 'langs.floor.notYet')}</Pill>
+            <Pill tone={row.draftWords ? 'info' : row.screens ? 'success' : 'neutral'}>{t(row.draftWords ? 'langs.floor.draft' : row.screens ? 'langs.floor.screens' : 'langs.floor.notYet')}</Pill>
             {row.workers !== null && <span className="fw-adm-hint">{t('langs.floor.workers', { count: row.workers })}</span>}
             <span className="fw-adm-langs-row-end">
               <Button
@@ -154,7 +156,7 @@ function FloorSiteBlock({ prefix, site, problem, onAsk }: { prefix: string; site
             options={plan.choices.map((choice) => ({
               value: choice.code,
               label: choice.endonym,
-              note: choice.held ? t(choice.held) : floorHasWords(choice.code) ? undefined : t('langs.floor.notYet'),
+              note: choice.held ? t(choice.held) : floorWordsDraft(choice.code) ? t('langs.floor.draft') : floorHasWords(choice.code) ? undefined : t('langs.floor.notYet'),
               ...(choice.held ? { heldReason: t(choice.held) } : {}),
             }))}
             onChange={(code) => {

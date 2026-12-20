@@ -417,7 +417,7 @@
   },
   "ordersSheet": {
     "noSubject": "No subject yet",
-    "deleteOne": "Delete the draft “{title}”? It was not sent. The factory never saw it.",
+    "deleteOne": "Delete the draft “{title}”? It was not sent: the factory does not work on it.",
     "cancel": "Cancel",
     "delete": "Delete",
     "drafts_one": "{count} draft of a new order",
@@ -425,7 +425,7 @@
     "openDraft": "Open this draft",
     "deleteThis": "Delete the draft “{title}”",
     "more": "and {count} more in the New order window",
-    "notSent": "Not sent. The factory does not see a draft.",
+    "notSent": "Not sent: the factory does not work on a draft.",
     "deleteDrafts": "Delete the drafts",
     "busy": "Working on it…",
     "sentOne": "Sent: {number} · {title}.",
@@ -510,7 +510,7 @@
     "del": {
       "title_one": "Delete this draft?",
       "title_other": "Delete the selected drafts?",
-      "body_one": "The draft was never sent. The factory has no record of it. You cannot get it back.",
+      "body_one": "The draft was never sent: the factory does not work on it. You cannot get it back.",
       "body_other": "Only drafts are deleted. They were never sent. Sent orders stay.",
       "go_one": "Delete the draft",
       "go_other": "Delete the drafts"

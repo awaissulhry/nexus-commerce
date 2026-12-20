@@ -67,6 +67,6 @@
   "hidden": {
     "site": "{site}:",
     "unknown": "Una delle sedi:",
-    "body": "i nomi delle persone sono nascosti in questa sede (Persone › Impostazioni › interruttori legali). Le righe mostrano solo la squadra e il reparto."
+    "body": "i nomi delle persone sono nascosti in questa sede: compaiono solo con entrambi gli interruttori attivi (Produzione › Regole di reparto: Nomina chi ha fatto l’accesso; Persone › Impostazioni persone: Dati di lavoro di una persona). Le righe mostrano solo la squadra e il reparto."
   }
 }

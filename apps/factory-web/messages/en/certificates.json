@@ -361,7 +361,7 @@
         "name": "PDF",
         "ok": "The notified body’s PDF is on the certificate.",
         "open": "The notified body’s PDF is missing.",
-        "fix": "Add it on the Files tab."
+        "fix": "Add it on the Notified body & PDF tab."
       },
       "data": {
         "name": "Data",

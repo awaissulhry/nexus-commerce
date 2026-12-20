@@ -65,7 +65,7 @@
       "things_one": "{count} cosa prima del rilascio.",
       "things_other": "{count} cose prima del rilascio.",
       "info": "Quello che manca a una bozza prima di poterla ordinare. Premi r per aprire il controllo.",
-      "ready": "Pronto. Il titolare può rilasciarlo.",
+      "ready": "Pronto. Può rilasciarlo il responsabile di produzione o il titolare, o chi ha quel diritto.",
       "released": "La revisione {revision} è rilasciata. Gli ordini la usano.",
       "more_one": "E ancora {count} cosa.",
       "more_other": "E ancora {count} cose."

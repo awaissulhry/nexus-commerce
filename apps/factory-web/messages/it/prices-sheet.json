@@ -222,7 +222,7 @@
       "portal": "Eliminate questa bozza (non è mai stata inviata)"
     },
     "title": "Eliminare questa bozza?",
-    "body": "La bozza non è mai stata inviata. La fabbrica non ne ha traccia. Non si può recuperare.",
+    "body": "La bozza non è mai stata inviata: il lavoro non è mai partito. Non si può recuperare.",
     "go": {
       "office": "Elimina la bozza",
       "portal": "Eliminate la bozza"
