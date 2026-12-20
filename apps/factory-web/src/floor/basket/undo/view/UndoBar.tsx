@@ -1,10 +1,14 @@
 'use client'
 
-import { ArrowRight, RotateCcw, X } from 'lucide-react'
+import { ArrowRight, RotateCcw, UserCheck, X } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { useT } from '../../../../lib/i18n/provider'
+import type { OverrideWarning } from '../../../../lib/window-shell/override'
 import { FloatLine, useFloatShown } from '../../../frame/view/FloatLine'
+import { giveWarningWords } from '../../../leader/give'
+import { FloorDoItAnyway } from '../../../tasks/shared/view/FloorDoItAnyway'
 import { BASKET_NS, BasketPic } from '../../parts'
 import { DockChip } from '../../dock/BasketDock'
 import { basketNameOf } from '../../model'
@@ -32,6 +36,9 @@ import '../../basket.css'
  * — "PP Petra → OO Omar" — never a person icon with the whole name cut on a phone.
  * S5 N25 (the team leader's hand acts, one Undo each): a whole order given ("3 baskets → Omar"), a take back ("Omar → taken back"), a
  * Start for ("Started for Omar") and a Done for ("Done for Omar"); these two have a scan's Undo time.
+ * Video build PR-12: the Undo of a take back (and of a give over a give) gives the basket back — when that give is held (the person lacks
+ * the skill: the skills rule "hold" or "warn"; another team's basket or person), the give's own "Do it anyway" stands over the bar, in the
+ * give's words ("This person is not set up for this step yet." · "Give it to Petra"); its reason sends the same Undo again.
  */
 export interface UndoBarModel {
   readonly entry: UndoEntry | null
@@ -39,6 +46,14 @@ export interface UndoBarModel {
   readonly said: UndoSaid | null
   /** owr-s5-17: when the entry was put (ms); null or absent: no floating line. */
   readonly at?: number | null
+  /** PR-12: the warnings the Undo's give back asks (their codes); null or absent: no "Do it anyway". */
+  readonly asks?: readonly string[] | null
+}
+
+/** PR-12 — the "Do it anyway" of a held give back: its warnings and its button in the give's own words (leader/GiveWindow), to whom it goes back. */
+export function undoAnywayOf(entry: UndoEntry, codes: readonly string[], tb: Translate): { readonly warnings: OverrideWarning[]; readonly words: string } {
+  const name = entry.kind === 'takeBack' ? entry.from : entry.kind === 'give' ? (entry.from ?? '') : ''
+  return { warnings: codes.map((code) => ({ code, words: giveWarningWords(code, tb) })), words: tb('anyway.act.give', { name }) }
 }
 
 /**
@@ -67,41 +82,45 @@ export function undoFloatWords(entry: UndoEntry, tb: Translate): string | null {
   return tb('homePage.flash.done', { code: name, dept: entry.to.shortName })
 }
 
-export function UndoBar({ model, onUndo, onClose }: { readonly model: UndoBarModel; readonly onUndo: () => void; readonly onClose: () => void }) {
+export function UndoBar({ model, onUndo, onClose, onAnyway, onAnywayClose }: { readonly model: UndoBarModel; readonly onUndo: () => void; readonly onClose: () => void; readonly onAnyway?: (override: OverrideInput) => void; readonly onAnywayClose?: () => void }) {
   const tb = useT(BASKET_NS)
   const { entry } = model
+  const anyway = entry && model.asks && model.asks.length > 0 && onAnyway ? undoAnywayOf(entry, model.asks, tb) : null
   // owr-s5-10: a Done (S5 N25: a Start for) has Undo while its Undo time lasts (the store marks it `expired` after); the others always.
   const canUndo = entry !== null && !((entry.kind === 'done' || entry.kind === 'startFor') && entry.expired === true)
   // owr-s5-17: the short floating line while the change is new (P toast, 2.6 s).
   const floating = useFloatShown(entry ? (model.at ?? null) : null)
   const floatWords = floating && entry ? undoFloatWords(entry, tb) : null
   return (
-    <div className="fw-bk-undo" role="status" aria-label={tb('undo.label')}>
-      {floatWords ? <FloatLine words={floatWords} /> : null}
-      {entry?.pic && entry.code ? (
-        <span className="fw-bk-undo-pic">
-          <BasketPic id={entry.pic.id} code={entry.code} label={entry.pic.label} picture={entry.pic.picture} size="line" now={entry.pic.at} />
-        </span>
-      ) : null}
-      {entry ? (
-        <span className="fw-bk-undo-what">
-          {/* owr-s5-17 (look row W-82 (4)): the basket's name "B-0001J1" (the paper's), never its card code */}
-          <bdi className="fw-bk-code">{undoNameOf(entry, tb)}</bdi>
-          <span className="fw-bk-undo-way">
-            <UndoWay entry={entry} />
+    <>
+      <div className="fw-bk-undo" role="status" aria-label={tb('undo.label')}>
+        {floatWords ? <FloatLine words={floatWords} /> : null}
+        {entry?.pic && entry.code ? (
+          <span className="fw-bk-undo-pic">
+            <BasketPic id={entry.pic.id} code={entry.code} label={entry.pic.label} picture={entry.pic.picture} size="line" now={entry.pic.at} />
           </span>
-        </span>
-      ) : null}
-      {model.said ? <span className="fw-bk-undo-said">{tb(`undo.${model.said}`)}</span> : null}
-      <span className="fw-bk-undo-acts">
-        {canUndo ? (
-          <FloorButton size="md" variant="secondary" className="fw-bk-inl" icon={<RotateCcw className="fw-bk-mirror" />} heldReason={model.busy ? tb('homePage.loading') : null} onClick={onUndo}>
-            {tb('undo.undo')}
-          </FloorButton>
         ) : null}
-        <FloorButton size="md" variant="secondary" className="fw-bk-inl fw-bk-sq" icon={<X />} aria-label={tb('undo.close')} onClick={onClose} />
-      </span>
-    </div>
+        {entry ? (
+          <span className="fw-bk-undo-what">
+            {/* owr-s5-17 (look row W-82 (4)): the basket's name "B-0001J1" (the paper's), never its card code */}
+            <bdi className="fw-bk-code">{undoNameOf(entry, tb)}</bdi>
+            <span className="fw-bk-undo-way">
+              <UndoWay entry={entry} />
+            </span>
+          </span>
+        ) : null}
+        {model.said ? <span className="fw-bk-undo-said">{tb(`undo.${model.said}`)}</span> : null}
+        <span className="fw-bk-undo-acts">
+          {canUndo ? (
+            <FloorButton size="md" variant="secondary" className="fw-bk-inl" icon={<RotateCcw className="fw-bk-mirror" />} heldReason={model.busy ? tb('homePage.loading') : null} onClick={onUndo}>
+              {tb('undo.undo')}
+            </FloorButton>
+          ) : null}
+          <FloorButton size="md" variant="secondary" className="fw-bk-inl fw-bk-sq" icon={<X />} aria-label={tb('undo.close')} onClick={onClose} />
+        </span>
+      </div>
+      {anyway && onAnyway ? <FloorDoItAnyway open onClose={() => onAnywayClose?.()} warnings={anyway.warnings} act={{ words: anyway.words, icon: <UserCheck />, busy: model.busy, run: onAnyway }} /> : null}
+    </>
   )
 }
 

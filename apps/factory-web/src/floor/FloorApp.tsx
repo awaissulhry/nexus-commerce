@@ -585,7 +585,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
         idle: me ? { warning: idle.warning, secondsLeft: idle.secondsLeft } : undefined,
         // owb-fl-lm1 (row 24, P/fsteps.js fundoBar): not on Me, Scan and Chains; the frame places it at the foot, above the dock and the bar.
         // owr-s5-17 (look rows W-92 (2), W-14 (2)): `at` — when the change was put: the bar's short floating line stands a moment after it.
-        undo: me && undoShownOn(pathname) && ((undo.entry && undo.entry.personId === me.worker.id) || undo.said) ? { entry: undo.entry, busy: undo.busy, said: undo.said, at: undo.entry?.at ?? null } : null,
+        undo: me && undoShownOn(pathname) && ((undo.entry && undo.entry.personId === me.worker.id) || undo.said) ? { entry: undo.entry, busy: undo.busy, said: undo.said, at: undo.entry?.at ?? null, asks: undo.asks } : null,
         phone: me && phoneOn ? { nav: phoneNavOf({ leader: me.permissions.includes('floor.lead'), onChain: Boolean(me.line?.id ?? device?.line?.id), path: pathname, from: lastPage.current, chat: chatTab }), person: me.worker.id } : null,
       }
       const onFrame = (action: FrameAction) => {
@@ -632,6 +632,12 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
             return void runUndo(api, queue, online)
           case 'undo-close':
             return undoStore.close()
+          // Video build PR-12: "Do it anyway" of the Undo's held give back — its reason goes with the same Undo, sent again; Cancel leaves it.
+          case 'undo-anyway':
+            undoStore.pass(action.override)
+            return void runUndo(api, queue, online)
+          case 'undo-anyway-close':
+            return undoStore.leaveAsk()
           case 'nav':
             return router.push(PHONE_PATHS[action.page])
           case 'back':
@@ -737,6 +743,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
  * owb-fl-f1c: the Undo of a move is online first, kept on the phone with no network (floor-sync `production.baskets.moveUndo`); a move
  * kept on the phone is taken back once the sync recorded it (its group comes with the answer); before that the bar says it waits.
  * owr-s5-10 step 2: a Done, the scans' own undo of its report (./basket/undo/done.ts), the same way online and kept.
+ * Video build PR-12: a give back held by warnings (the person lacks the skill …) asks "Do it anyway" on the bar (the store's `ask`).
  */
 async function runUndo(api: ApiClient, queue: FloorQueue, online: boolean): Promise<void> {
   const { entry, busy } = undoStore.getSnapshot()
@@ -766,7 +773,9 @@ async function runUndo(api: ApiClient, queue: FloorQueue, online: boolean): Prom
     return undoStore.finish(undone > 0 ? 'undone' : kept > 0 ? 'kept' : failed ? 'failed' : 'moved')
   }
   const hand = entry.kind === 'give' ? runGiveUndo(api, entry) : entry.kind === 'takeBack' ? runTakeBackUndo(api, entry) : runStartForUndo(api, queue, online, entry)
-  undoStore.finish(await hand.catch(() => 'failed' as const))
+  const result = await hand.catch(() => 'failed' as const)
+  if (typeof result === 'object') return undoStore.ask(result)
+  undoStore.finish(result)
 }
 
 /** Before the device is known: opening, or the server does not answer (with Try again). */

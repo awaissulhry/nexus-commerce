@@ -1,9 +1,10 @@
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { TAKE_OVER_RUNNING } from '@nexus/factory-domain/production/terminal/rules'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Translate } from '../../../lib/i18n/messages'
 import { handShortName, type TakenBack } from '../../../lib/team-hand/model'
-import { giveBasketRequest, giveStepRequest, reassignRequest, SKILL_WARN, takeBackRequest, undoDoneForRequest, undoGiveOrderRequest, undoStartForRequest, type HandAssigned, type HandOrderGiven, type HandRequest, type HandScanAnswer } from '../../../lib/team-hand/requests'
-import type { OverrideWarning } from '../../../lib/window-shell/override'
+import { giveBasketRequest, giveStepRequest, reassignRequest, SKILL_WARN, takeBackRequest, undoDoneForRequest, undoGiveOrderRequest, undoStartForRequest, widerOverride, type HandAssigned, type HandOrderGiven, type HandRequest, type HandScanAnswer } from '../../../lib/team-hand/requests'
+import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
 import type { OfficeHandBasket, OfficeHandPerson, OfficeHands } from './api'
 
 /**
@@ -127,24 +128,93 @@ export const handLost = (error: unknown): boolean => isApiError(error) && error.
 
 // ---- the Undo of each act ----------------------------------------------------------------------------------------------------------
 
+/**
+ * One request of an Undo. Video build PR-12: a give back (a take back's Undo: the baskets to the person again; a give over a give's: back
+ * to who had it) checks the person as any give does — under the skills rule "hold" (409 `override/NOT_QUALIFIED`) or "warn" (409
+ * `refusal/OVERRIDE_REASON_NEEDED`) it is held, and "Do it anyway…" asks as the give's own window does (sendUndo, undoAgain); `again`
+ * builds it once more with the reason, `passed` is what it was sent with. Before, the Undo said "Somebody changed it after you": a dead end.
+ */
+export type UndoStep = HandRequest<unknown> & { readonly passed?: OverrideInput; readonly again?: (override: OverrideInput) => UndoStep }
+
 /** One Undo, as the requests it sends in order (each built once: pressed again, the same keys). */
-export type HandUndo = readonly HandRequest<unknown>[]
+export type HandUndo = readonly UndoStep[]
+
+/** A give back: the request with what it passes, and how it goes again with "Do it anyway…"'s reason. */
+const giveBack = (build: (override?: OverrideInput) => HandRequest<unknown>, passed?: OverrideInput): UndoStep => ({ ...build(passed), ...(passed ? { passed } : {}), again: (override) => giveBack(build, override) })
 
 /** A give over a give goes back to the person it came from; any other is taken back. */
-export const undoOfGive = (answer: HandAssigned, bundleId: string, override?: OverrideInput): HandUndo => [
-  answer.backTo ? reassignRequest(answer.assignment, answer.backTo, override) : takeBackRequest({ assignmentId: answer.assignment.id, version: answer.assignment.version, bundleIds: [bundleId] }, override),
-]
+export function undoOfGive(answer: HandAssigned, bundleId: string, override?: OverrideInput): HandUndo {
+  const backTo = answer.backTo
+  return [backTo ? giveBack((passed) => reassignRequest(answer.assignment, backTo, passed), override) : takeBackRequest({ assignmentId: answer.assignment.id, version: answer.assignment.version, bundleIds: [bundleId] }, override)]
+}
 export const undoOfOrder = (answer: HandOrderGiven): HandUndo => [undoGiveOrderRequest(answer.groupId)]
 /** What came back goes to the person again: each basket by one give, a whole step as the whole step. */
 export const undoOfTakeBack = (workerId: string, taken: readonly TakenBack[], override?: OverrideInput): HandUndo => [
-  ...taken.flatMap((one) => one.bundleIds.map((bundleId) => giveBasketRequest(workerId, [bundleId], override))),
-  ...taken.flatMap((one) => one.wholeSteps.map((operationId) => giveStepRequest(workerId, operationId, override))),
+  ...taken.flatMap((one) => one.bundleIds.map((bundleId) => giveBack((passed) => giveBasketRequest(workerId, [bundleId], passed), override))),
+  ...taken.flatMap((one) => one.wholeSteps.map((operationId) => giveBack((passed) => giveStepRequest(workerId, operationId, passed), override))),
 ]
 export const undoOfStart = (answer: HandScanAnswer, clientScanId: string): HandUndo | null => (answer.scan ? [undoStartForRequest(answer.scan.id, clientScanId)] : null)
 /** A Done for is undone by what it answered: its report, or the move of a step that was reported already (a second Done). */
 export function undoOfDone(answer: HandScanAnswer, clientScanId: string): HandUndo | null {
   const doneId = answer.scan?.id ?? answer.movedGroupId
   return doneId ? [undoDoneForRequest(doneId, clientScanId)] : null
+}
+
+/** A give back held: the step, and the warnings it asks now. */
+export interface UndoHeld {
+  readonly step: UndoStep
+  readonly warnings: readonly OverrideWarning[]
+}
+/** What an Undo's requests answered: how many went, the gives back a warning held, the last other error, and whether an answer was lost. */
+export interface UndoSent {
+  readonly went: number
+  readonly held: readonly UndoHeld[]
+  readonly error: unknown
+  readonly lost: boolean
+}
+
+/**
+ * PR-12 — the warnings a give back may be passed with, past what it was sent with: the kit's (`override/…`) or the skills rule "warn" alone.
+ * Never a person who started on the basket since (TAKE_OVER_RUNNING): an Undo never pauses them (the floor's rule), it stays the refusal.
+ */
+function undoWarningsOf(step: UndoStep, error: unknown): OverrideWarning[] {
+  if (!step.again) return []
+  const warnings = overrideWarningsOf(error) ?? handSkillWarnOf(error) ?? []
+  return warnings.some((warning) => warning.code === TAKE_OVER_RUNNING) ? [] : askedNow(warnings, step.passed?.codes ?? [])
+}
+
+/** PR-12 — an Undo's requests in order: a give back a warning holds is kept aside and the rest goes on; a lost answer stops it (pressed again: the same keys). */
+export async function sendUndo(steps: HandUndo, send: (step: UndoStep) => Promise<unknown>): Promise<UndoSent> {
+  let went = 0
+  let error: unknown = null
+  const held: UndoHeld[] = []
+  for (const step of steps) {
+    try {
+      if (!nothingDone(await send(step))) went++
+    } catch (caught) {
+      const warnings = undoWarningsOf(step, caught)
+      if (warnings.length > 0) {
+        held.push({ step, warnings })
+        continue
+      }
+      error = caught
+      if (handLost(caught)) return { went, held, error, lost: true }
+    }
+  }
+  return { went, held, error, lost: false }
+}
+
+/** PR-12 — the held gives back once more, with "Do it anyway…"'s reason: the codes each was sent with and the ones asked now. */
+export const undoAgain = (held: readonly UndoHeld[], override: OverrideInput): HandUndo =>
+  held.flatMap(({ step }) => (step.again ? [step.again(widerOverride(step.passed ?? null, override.codes, override.reason))] : []))
+
+/** Every warning the held gives back ask, once each (ONE window for all). */
+export const heldWarnings = (held: readonly UndoHeld[]): OverrideWarning[] => [...new Map(held.flatMap((one) => one.warnings).map((warning) => [warning.code, warning])).values()]
+
+/** An Undo that found nothing to undo answers so (a move back that moved nothing, an order that changed since). */
+function nothingDone(answer: unknown): boolean {
+  const { undone, moved } = (answer ?? {}) as { undone?: unknown; moved?: unknown }
+  return undone === 0 || moved === 0 || (Array.isArray(undone) && undone.length === 0)
 }
 
 /** Why an Undo may not go any more: the reasons it says in its own words. */

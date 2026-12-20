@@ -1,6 +1,7 @@
 import type { ApiClient } from '../../../lib/api/client'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { giveBasketRequest, giveStepRequest, reassignRequest, takeBackRequest, undoGiveOrderRequest, undoStartForRequest, type HandRequest } from '../../../lib/team-hand/requests'
+import { undoAsksOf } from '../../leader/give'
 import type { TaskProblem } from '../../tasks/shared/task-api'
 import { answerLost, sendHand } from '../api'
 import type { DoneUndoQueue } from './done'
@@ -15,7 +16,25 @@ import { doneTargetOf, doneUndoSaid, type GiveEntry, type StartForEntry, type Ta
  *   a Start for   its own undo, inside the Undo time (the Undo of a Done for is the scans' own: ./done.ts)
  * Giving and taking back are online only: with no network the bar says it did not go through and stays. Pressed again it is the same
  * Undo (`actKey`, one key for each request of it): the server gives its first answer for what had gone already, and does the rest.
+ * Video build PR-12: a give back checks the person as any give does — the skills rule "hold" (409 `override/NOT_QUALIFIED`) or "warn"
+ * (409 `refusal/OVERRIDE_REASON_NEEDED`), another team's basket or person. It answers `asks` (leader/give undoAsksOf), and the bar opens
+ * the give's own "Do it anyway" (./view/UndoBar); its reason goes into the entry's `passed` (the store's `pass`) and the same Undo goes
+ * again (the warn's reason as the API's `overrideReason`: lib/team-hand/requests). Before, it said "Somebody moved this basket after you":
+ * a dead end. A refused give wrote nothing, so the same key carries it again with its reason.
  */
+
+/** PR-12: the Undo was held by warnings the team leader may pass. */
+export interface UndoAsks {
+  readonly kind: 'asks'
+  /** The warnings' codes (the bar says them in the floor's words). */
+  readonly codes: readonly string[]
+  /** A take back's: what is left to give back — the gives that asked; what went, and what changed meanwhile, are out of it. */
+  readonly left?: { readonly bundleIds: readonly string[]; readonly wholeSteps: readonly string[] }
+  /** How many gives went already (the screens read again). */
+  readonly went: number
+}
+export type HandUndoResult = UndoResult | UndoAsks
+
 /** An entry as the store keeps it: with the key of its one Undo. */
 type Kept<Entry> = Entry & { readonly actKey?: string }
 const withKey = <T>(request: HandRequest<T>, actKey: string | undefined, part?: string): HandRequest<T> => (actKey ? { ...request, idempotencyKey: part ? `${actKey}.${part}` : actKey } : request)
@@ -23,7 +42,7 @@ const withKey = <T>(request: HandRequest<T>, actKey: string | undefined, part?: 
 /** Why an Undo of a give or a take back did not go: somebody changed it after you (any rule's no, a changed version, gone), else it failed. */
 export const handUndoSaid = (problem: TaskProblem): UndoSaid => (problem.kind === 'refused' || problem.kind === 'conflict' || problem.kind === 'notFound' ? 'moved' : 'failed')
 
-export async function runGiveUndo(api: ApiClient, entry: Kept<GiveEntry>): Promise<UndoResult> {
+export async function runGiveUndo(api: ApiClient, entry: Kept<GiveEntry>): Promise<HandUndoResult> {
   if (entry.group) {
     const answer = await sendHand(api, withKey(undoGiveOrderRequest(entry.group.id), entry.actKey))
     if (!answer.ok) return handUndoSaid(answer.problem)
@@ -33,26 +52,42 @@ export async function runGiveUndo(api: ApiClient, entry: Kept<GiveEntry>): Promi
   const answer = entry.backTo
     ? await sendHand(api, withKey(reassignRequest(entry.assignment, entry.backTo, entry.passed), entry.actKey))
     : await sendHand(api, withKey(takeBackRequest({ assignmentId: entry.assignment.id, version: entry.assignment.version, bundleIds: [entry.bundleId] }, entry.passed), entry.actKey))
-  return answer.ok ? 'undone' : handUndoSaid(answer.problem)
+  if (answer.ok) return 'undone'
+  // PR-12: back to who had it is a give to them — the same warnings, the same way on.
+  const codes = entry.backTo ? undoAsksOf(answer.problem, entry.passed?.codes ?? []) : null
+  return codes ? { kind: 'asks', codes, went: 0 } : handUndoSaid(answer.problem)
 }
 
 /**
  * Every basket and whole step goes back to the person it was taken from; `undone` when at least one did (the list is read again and shows the rest).
- * An answer lost on the way: it stops and the bar stays, so Undo pressed again finishes it.
+ * An answer lost on the way: it stops and the bar stays, so Undo pressed again finishes it. PR-12: the gives a warning held (the person
+ * lacks the skill …) are `asks` — the rest goes on; ONE "Do it anyway" then asks for all of them, and only they go again.
  */
-export async function runTakeBackUndo(api: ApiClient, entry: Kept<Pick<TakeBackEntry, 'workerId' | 'bundleIds' | 'wholeSteps' | 'passed'>>): Promise<UndoResult> {
+export async function runTakeBackUndo(api: ApiClient, entry: Kept<Pick<TakeBackEntry, 'workerId' | 'bundleIds' | 'wholeSteps' | 'passed'>>): Promise<HandUndoResult> {
   let undone = 0
   let said: UndoSaid = 'failed'
+  const asked = new Set<string>()
+  const left = { bundleIds: [] as string[], wholeSteps: [] as string[] }
   const gives = [
-    ...entry.bundleIds.map((bundleId) => withKey(giveBasketRequest(entry.workerId, [bundleId], entry.passed), entry.actKey, bundleId)),
-    ...(entry.wholeSteps ?? []).map((operationId) => withKey(giveStepRequest(entry.workerId, operationId, entry.passed), entry.actKey, operationId)),
+    ...entry.bundleIds.map((bundleId) => ({ part: bundleId, left: left.bundleIds, request: withKey(giveBasketRequest(entry.workerId, [bundleId], entry.passed), entry.actKey, bundleId) })),
+    ...(entry.wholeSteps ?? []).map((operationId) => ({ part: operationId, left: left.wholeSteps, request: withKey(giveStepRequest(entry.workerId, operationId, entry.passed), entry.actKey, operationId) })),
   ]
   for (const give of gives) {
-    const answer = await sendHand(api, give)
+    const answer = await sendHand(api, give.request)
     if (answerLost(answer)) return 'failed'
-    if (answer.ok) undone++
-    else said = handUndoSaid(answer.problem)
+    if (answer.ok) {
+      undone++
+      continue
+    }
+    const codes = undoAsksOf(answer.problem, entry.passed?.codes ?? [])
+    if (!codes) {
+      said = handUndoSaid(answer.problem)
+      continue
+    }
+    for (const code of codes) asked.add(code)
+    give.left.push(give.part)
   }
+  if (asked.size > 0) return { kind: 'asks', codes: [...asked], left, went: undone }
   return undone > 0 ? 'undone' : said
 }
 

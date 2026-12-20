@@ -16,7 +16,7 @@ import { goOf, HAND_ACTS_NS, type ForAct } from '../../../lib/team-hand/words'
 import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
 import { sendHand } from './api'
-import { askedNow, HAND_NS, handLost, handRefusalWords, handSkillWarnOf, handWarningWords, undoOfDone, undoOfGive, undoOfOrder, undoOfStart, undoOfTakeBack, undoSaid, type HandUndo } from './model'
+import { askedNow, HAND_NS, handLost, handRefusalWords, handSkillWarnOf, handWarningWords, heldWarnings, sendUndo, undoAgain, undoOfDone, undoOfGive, undoOfOrder, undoOfStart, undoOfTakeBack, undoSaid, type HandUndo } from './model'
 import { ForWindow } from './view/ForWindow'
 import './hand.css'
 
@@ -26,7 +26,8 @@ import './hand.css'
  *   one act at a time    the host's window closes and a toast says it, with the act's ONE Undo; the page is read again
  *   warnings             409 `override/…` opens "Do it anyway…" over the window and sends the same act again with the reason; a whole order
  *                        asks step by step: the codes grow, the reason stays. What went before a Cancel stays done, with its Undo. PR-11: the
- *                        skills rule "warn" (409 `refusal/OVERRIDE_REASON_NEEDED`) is asked the same way (its reason: `overrideReason`)
+ *                        skills rule "warn" (409 `refusal/OVERRIDE_REASON_NEEDED`) is asked the same way (its reason: `overrideReason`).
+ *                        PR-12: so is the give back of an Undo (a take back's, a give over a give's) to a person without the skill (runUndo)
  *   a lost answer        the same act sent again keeps its Idempotency-Key (ActKeys; an entry for a person: its client id)
  *   Start for · Done for open their own window (why it is entered for them, the pieces) over the host's
  */
@@ -105,28 +106,55 @@ export function useHandActs({ onChanged, onDone }: HandActsHost): HandActs {
   const keys = useRef(new ActKeys())
   const lostEntry = useRef<{ readonly body: string; readonly id: string } | null>(null)
 
-  const say = (words: string, undo?: HandUndo | null) => {
+  /** Each request of an Undo with its key, made once: pressed again (after a lost answer), the same keys. */
+  const keyed = (undo: HandUndo): HandUndo => undo.map((step) => ({ ...step, idempotencyKey: step.idempotencyKey ?? newIdempotencyKey() }))
+
+  /** `giveWords`: the button of "Do it anyway…" when a give back of the Undo is held (a take back's: the give's own "Give it to Omar"). */
+  const say = (words: string, undo?: HandUndo | null, giveWords = t('undo.undo')) => {
     if (!undo || undo.length === 0) return toast(words, 'success')
-    const requests = undo.map((request) => ({ ...request, idempotencyKey: request.idempotencyKey ?? newIdempotencyKey() }))
-    toast(<UndoLine words={words} undo={t('undo.undo')} onUndo={() => runUndo(requests)} />, 'success', { duration: UNDO_MS })
+    const steps = keyed(undo)
+    toast(<UndoLine words={words} undo={t('undo.undo')} onUndo={() => runUndo(steps, giveWords)} />, 'success', { duration: UNDO_MS })
   }
 
-  /** The Undo: its requests in order; what changed since stays and is said. true: over (the button goes); false: it may be pressed again. */
-  const runUndo = async (requests: HandUndo): Promise<boolean> => {
-    let went = 0
-    let said = t('undo.changed')
-    for (const request of requests) {
-      try {
-        if (!nothingDone(await sendHand(api, request))) went++
-      } catch (error) {
-        said = undoSaid(error, t)
-        if (handLost(error)) {
-          toast(said, 'danger')
-          return false
-        }
-      }
+  /**
+   * The Undo: its requests in order; what changed since stays and is said. true: over (the button goes); false: it may be pressed again.
+   * Video build PR-12: the gives back a warning held (the person lacks the skill: the rule "hold" or "warn"; another team's basket or
+   * person) ask "Do it anyway…" — ONE window for all of them, in the give's words; its reason sends only them again (`before`: how many
+   * went already). Cancel leaves them as they are. Before, they were said as "Somebody changed it after you": a dead end.
+   */
+  const runUndo = async (steps: HandUndo, giveWords: string, before = 0): Promise<boolean> => {
+    const sent = await sendUndo(steps, (step) => sendHand(api, step))
+    if (sent.lost) {
+      toast(undoSaid(sent.error, t), 'danger')
+      return false
     }
-    toast(went > 0 ? t('undo.done') : said, went > 0 ? 'success' : 'danger')
+    const went = before + sent.went
+    if (sent.held.length > 0) {
+      if (sent.went > 0) onChanged()
+      // One reason, one set of keys: after a lost answer the window stands again, and the same reason sends the same requests.
+      let tried: { readonly reason: string; readonly steps: HandUndo } | null = null
+      const again = (override: OverrideInput): HandUndo => {
+        const reason = JSON.stringify(override)
+        const next = tried?.reason === reason ? tried.steps : keyed(undoAgain(sent.held, override))
+        tried = { reason, steps: next }
+        return next
+      }
+      const ask: Held = {
+        words: giveWords,
+        warnings: handWarningWords(heldWarnings(sent.held), t),
+        go: (override) => {
+          setHeld(null)
+          void runUndo(again(override), giveWords, went).then((over) => (over ? undefined : setHeld(ask)))
+        },
+        leave: () => {
+          setHeld(null)
+          if (went > 0) toast(t('undo.done'), 'success')
+        },
+      }
+      setHeld(ask)
+      return true
+    }
+    toast(went > 0 ? t('undo.done') : sent.error ? undoSaid(sent.error, t) : t('undo.changed'), went > 0 ? 'success' : 'danger')
     onChanged()
     return true
   }
@@ -211,7 +239,7 @@ export function useHandActs({ onChanged, onDone }: HandActsHost): HandActs {
         const taken = answers.map((answer) => takenBackOf(rows[answer.index]!, answer.value.takenBack))
         const baskets = answers.flatMap((answer) => rows[answer.index]!.baskets)
         const words = baskets.length === 1 ? t('said.takenBack', { code: basketNameOf(baskets[0]!.code), name: who.label }) : t('said.takenBackAll', { count: baskets.length, name: who.label })
-        say(words, undoOfTakeBack(who.key, taken, passed ?? undefined))
+        say(words, undoOfTakeBack(who.key, taken, passed ?? undefined), t('act.giveTo', { name: who.label }))
       },
     })
   }
@@ -269,12 +297,6 @@ export function useHandActs({ onChanged, onDone }: HandActsHost): HandActs {
     </>
   )
   return { busy, problem: entry ? null : problem, give, giveOrder, takeBack, openFor, clear: () => setProblem(null), windows }
-}
-
-/** An Undo that found nothing to undo answers so (a move back that moved nothing, an order that changed since). */
-function nothingDone(answer: unknown): boolean {
-  const { undone, moved } = (answer ?? {}) as { undone?: unknown; moved?: unknown }
-  return undone === 0 || moved === 0 || (Array.isArray(undone) && undone.length === 0)
 }
 
 /** "B-0000CH: given to Omar. Undo" — pressed once; after a lost answer it may be pressed again. */
