@@ -247,6 +247,15 @@ export interface ListFrameProps<T> {
    */
   columnGroups?: readonly ListColumnGroup[] | null
   // ── end owr-s2-10c ──
+  // ── vid-8 (Users: "Who" Office → Floor broke the page), opt-in ──
+  /**
+   * The kind of rows the grid holds, for a list that draws rows of another kind in the same place (Users: office people ⇄ floor
+   * workers). A new kind starts a new grid: a grid kept takes the new rows before the new columns, so it drew one kind's rows with
+   * the other kind's columns (a cell reading a field the row lacks threw, and the page broke). The toolbar stays mounted, and the
+   * focus on its switch with it. Absent: one grid for the list's life, as before.
+   */
+  gridKey?: string
+  // ── end vid-8 ──
 }
 
 /** owr-s2-10c: one group of the column-group header row (see ListFrameProps.columnGroups). */
@@ -327,7 +336,7 @@ export function ListFrame<T>(props: ListFrameProps<T>) {
   )
 }
 
-function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, search, tools, right, selection, isRowSelectable, updates, more, foot /* cq fx2 W-14 */, keys, onHelp, onOpen, state: ownState, rowKind = 'two-line', endless, listKey, title, focusRow, keysOpen, modes, cards, edit, quick, withheld, today, design, exportAbout, onRowClick, onSortChanged, custom, groups, builtInViews, viewName, onShownColumns, active /* F-SA-279 */, customiseAbout /* F-CL-301 */, toolsShown /* owr-s2-10b */, inCard /* owb-pd-wf1 */, columnGroups /* owr-s2-10c */, filter /* N33 */ }: ListFrameProps<T>) {
+function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, search, tools, right, selection, isRowSelectable, updates, more, foot /* cq fx2 W-14 */, keys, onHelp, onOpen, state: ownState, rowKind = 'two-line', endless, listKey, title, focusRow, keysOpen, modes, cards, edit, quick, withheld, today, design, exportAbout, onRowClick, onSortChanged, custom, groups, builtInViews, viewName, onShownColumns, active /* F-SA-279 */, customiseAbout /* F-CL-301 */, toolsShown /* owr-s2-10b */, inCard /* owb-pd-wf1 */, columnGroups /* owr-s2-10c */, filter /* N33 */, gridKey /* vid-8 */ }: ListFrameProps<T>) {
   const t = useT('lists')
   const locale = useLocale()
   const ds = useDsLabels()
@@ -866,6 +875,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
         {...(active ? { onPointerDownCapture: () => (pointerAt.current = Date.now()) } : {})}
       >
         <NexusGrid<T>
+          key={gridKey /* vid-8: a new kind of rows, a new grid */}
           domLayout={layout.domLayout}
           {...(long ? { onBodyScroll, onModelUpdated: onBodyScroll } : {})}
           rows={rowKind}
