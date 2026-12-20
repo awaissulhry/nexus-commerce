@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import type { PublicBranding } from '@nexus/factory-domain/branding/contracts'
+import { ToastProvider } from '@nexus/ui/components'
 import { brandPortals } from '@nexus/ui/tokens/branding'
 import { brandingTokensOf } from '../../lib/api/branding'
 import { pictureReader } from '../../lib/record-picture/api' // owb-po5.1
@@ -130,7 +131,21 @@ const readDismissed = (userId: string): Record<string, string> => {
   }
 }
 
-export function PortalShell({ me, branding, children }: PortalShellProps) {
+/**
+ * PR-10 (video OFF-11): the DS ToastProvider, once, around the whole frame (the pages, the chat panel, the pop-ups); without it every
+ * useToast() here took the DS fallback (plain text, "[nds] useToast() … no <ToastProvider>" in the console). It stands outside the
+ * frame's state: the provider hands its readers a new value each time it draws, so inside the frame it would draw every list and chat
+ * container again on each live tick; here it draws only when a toast comes or goes.
+ */
+export function PortalShell(props: PortalShellProps) {
+  return (
+    <ToastProvider>
+      <PortalShellInside {...props} />
+    </ToastProvider>
+  )
+}
+
+function PortalShellInside({ me, branding, children }: PortalShellProps) {
   const router = useRouter()
   const pathname = usePathname() ?? '/'
   const search = useSearchParams()

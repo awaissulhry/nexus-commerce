@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { tenantTag } from '@nexus/factory-domain/numbering/scan-id'
+import { ToastProvider } from '@nexus/ui/components'
 import { browserApi } from '../../lib/api/browser'
 import { signOut } from '../../lib/api/office'
 import { readCookie, writeCookie } from '../../lib/cookies'
@@ -46,8 +47,27 @@ import { MoneyMask } from '../../lib/money-privacy/MoneyMask'
  * B-W2b-05: the scope every page reads (company and site, `useOfficeScope`), the tab's one live connection, the frame
  * (the Office or a window page; owr-b-21: no print view — `?print=1` is ignored) and the last page per area for the phone person
  * menu's area rows.
+ * PR-10 (video OFF-11): the DS ToastProvider, once, around the whole shell (both frames, the page and the chat panel beside it);
+ * without it every useToast() here took the DS fallback (plain text, "[nds] useToast() … no <ToastProvider>" in the console). It
+ * stands outside the shell's state: the provider hands its readers a new value each time it draws, so inside the shell it would
+ * draw every list frame and chat container again on each live tick; here it draws only when a toast comes or goes.
  */
-export function OfficeShell({ session, company, site: initialSite = null, children }: { session: OfficeSession; company: string; site?: string | null; children?: ReactNode }) {
+export function OfficeShell(props: OfficeShellProps) {
+  return (
+    <ToastProvider>
+      <OfficeShellInside {...props} />
+    </ToastProvider>
+  )
+}
+
+interface OfficeShellProps {
+  session: OfficeSession
+  company: string
+  site?: string | null
+  children?: ReactNode
+}
+
+function OfficeShellInside({ session, company, site: initialSite = null, children }: OfficeShellProps) {
   const router = useRouter()
   const pathname = usePathname() ?? `/w/${company}`
   const search = useSearchParams()
