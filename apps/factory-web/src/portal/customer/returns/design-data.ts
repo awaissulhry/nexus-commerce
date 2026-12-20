@@ -252,7 +252,7 @@ export function complaintRecord(status: 'NEW' | 'INVESTIGATING' | 'ANSWERED' | '
     state,
     words: COMPLAINT_STATE_WORDS[state],
     next: answered
-      ? { forYou: true, code: 'READ_ANSWER', words: { en: 'We answered: read our letter.', it: 'Abbiamo risposto: leggi la nostra lettera.' } }
+      ? { forYou: true, code: 'READ_ANSWER', words: { en: 'We answered: read our letter.', it: 'Abbiamo risposto: leggete la nostra lettera.' } }
       : { forYou: false, code: 'WE_INVESTIGATE', words: both((l) => `We look into it and answer by ${day(dayAt(4), l)}.`, (l) => `Lo analizziamo e rispondiamo entro il ${day(dayAt(4), l)}.`) },
     version: 4,
     request: {

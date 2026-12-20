@@ -52,10 +52,10 @@
       "DECLINED": "Non potete consegnare nessuna riga: inviando, rifiutate l'ordine."
     },
     "confirmAll": "Conferma tutto come richiesto",
-    "sendChanges": "Invia le vostre modifiche",
+    "sendChanges": "Inviate le vostre modifiche",
     "sendDecline": "Invia: non posso consegnare",
     "decline": "Rifiuta l'ordine…",
-    "undoAll": "Annulla le vostre modifiche",
+    "undoAll": "Annullate le vostre modifiche",
     "ref": "Il vostro numero d'ordine o di conferma",
     "refHint": "Facoltativo. Lo riportiamo sui nostri documenti.",
     "name": "Il vostro nome",

@@ -2,7 +2,7 @@
   "band": {
     "back": "Ordini",
     "send": "Controllate e inviate…",
-    "takeBack": "Ritiratelo"
+    "takeBack": "Riprendetelo"
   },
   "tabs": {
     "label": "Ordine",
@@ -20,9 +20,9 @@
     "noAccess": "Questo ordine non fa parte del vostro accesso",
     "noAccessAsk": "Una bozza o un ordine inviato si apre per chi prepara i vostri ordini. Per aprirlo chiedete al vostro amministratore: {names}.",
     "noAccessAskAdmin": "Una bozza o un ordine inviato si apre per chi prepara i vostri ordini. Per aprirlo chiedete all’amministratore della vostra organizzazione.",
-    "toOrders": "Torna ai vostri ordini",
+    "toOrders": "Tornate ai vostri ordini",
     "lines": {
-      "sent": "L'ordine è inviato: ritiratelo per modificarlo.",
+      "sent": "L'ordine è inviato: riprendetelo per modificarlo.",
       "open": "Aprite l'ordine"
     },
     "look": {
@@ -39,7 +39,7 @@
       "sentence": {
         "ask": "**Sì, con una richiesta.** Voi chiedete; la fabbrica dice sì o no.",
         "left": "**No.** È uscito dalla fabbrica. Una modifica ora è un reso.",
-        "partly": "**In parte.** Ciò che è partito è un reso; per il resto, scrivi alla fabbrica nella chat.",
+        "partly": "**In parte.** Ciò che è partito è un reso; per il resto, scrivete alla fabbrica nella chat.",
         "free": "**Sì, liberamente.** Cambiate l’ordine finché la fabbrica non lo conferma."
       },
       "next": {
@@ -92,11 +92,11 @@
     "hide": "Nascondi"
   },
   "takeBack": {
-    "done": "Ritirato: il vostro ordine è di nuovo una bozza. Modificatelo e inviatelo quando è pronto.",
+    "done": "Ripreso: il vostro ordine è di nuovo una bozza. Modificatelo e inviatelo quando è pronto.",
     "started": "La fabbrica ha già iniziato a lavorare su questo ordine: chiedete alla fabbrica.",
     "answered": "La fabbrica ha già risposto a questo ordine.",
     "stale": "L'ordine è cambiato nel frattempo: lo abbiamo riletto. Riprovate.",
-    "failed": "L'ordine non è stato ritirato. Riprovate tra un momento."
+    "failed": "L'ordine non è stato ripreso. Riprovate tra un momento."
   },
   "send": {
     "done": "Il vostro ordine è presso la fabbrica.",
@@ -108,7 +108,7 @@
     "preview": "Un'anteprima dell'ufficio non può inviare nulla.",
     "offline": "Nessuna connessione",
     "busy": "Ci stiamo lavorando…",
-    "takeBack": "Questo ordine non si può più ritirare: chiedete alla fabbrica."
+    "takeBack": "Questo ordine non si può più riprendere: chiedete alla fabbrica."
   },
   "lines": {
     "unsaved_one": "{count} modifica alle righe non è ancora chiesta.",

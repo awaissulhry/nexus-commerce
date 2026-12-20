@@ -114,7 +114,7 @@
   "record": {
     "missing": "Ordine non trovato",
     "missingBody": "Non è uno dei vostri ordini, o non esiste più.",
-    "toList": "Torna ai vostri ordini",
+    "toList": "Tornate ai vostri ordini",
     "failed": "Non è stato possibile leggere l’ordine",
     "failedBody": "Non è cambiato nulla. Riprovate tra poco.",
     "titleRef": "Il vostro ordine {ref}",
@@ -892,7 +892,7 @@
     "unit": "Il vostro prezzo unitario per la riga {seq}",
     "note": "Nota (facoltativa)",
     "noteHint": "Accompagna i prezzi che cambiate; la fabbrica la legge insieme a loro.",
-    "save": "Salva i vostri prezzi",
+    "save": "Salvate i vostri prezzi",
     "saving": "Salvataggio…",
     "saved": "I vostri prezzi sono salvati.",
     "problem": "Un prezzo da 0 in su, con al massimo 6 decimali.",

@@ -87,7 +87,7 @@
     "empty": "Nessuna riga di questo ordine ha opzioni o grafica.",
     "loading": "Caricamento delle opzioni…",
     "problem": "Non è stato possibile leggere le opzioni.",
-    "openProblem": "Non è stato possibile aprire il file. Riprova.",
+    "openProblem": "Non è stato possibile aprire il file. Riprovate.",
     "preview": "Anteprima dell'ufficio: aprire un file spetta al cliente."
   },
   "pasteOptions": {

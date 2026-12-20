@@ -61,7 +61,8 @@
   "record-files": {
     "priced": {
       "lockedCount_one": "Documento con prezzi — non potete aprirlo",
-      "lockedCount_other": "{count} documenti con prezzi — non potete aprirli"
+      "lockedCount_other": "{count} documenti con prezzi — non potete aprirli",
+      "locked": "Documento con prezzi — non potete aprirlo"
     }
   },
   "record-frame": {
@@ -107,7 +108,11 @@
     "files": {
       "open": "Aprite {name}",
       "moreLabel_one": "Mostrate {count} altro file",
-      "moreLabel_other": "Mostrate altri {count} file"
+      "moreLabel_other": "Mostrate altri {count} file",
+      "cannotOpen_one": "{count} file che non potete aprire",
+      "cannotOpen_other": "{count} file che non potete aprire",
+      "sheetLocked_one": "Scheda misure — non potete aprirla",
+      "sheetLocked_other": "{count} schede misure — non potete aprirle"
     },
     "body": {
       "showAll": "Mostrate tutto ({count} righe)"
@@ -156,7 +161,16 @@
   },
   "record-thread-popups": {
     "viewer": {
-      "goToMessage": "Mostrate nella chat"
+      "goToMessage": "Mostrate nella chat",
+      "cannotOpen_one": "Un file che non potete aprire",
+      "cannotOpen_other": "{count} file che non potete aprire",
+      "card": {
+        "heic": "Foto HEIC: questo browser non la mostra qui. Scaricatela per aprirla.",
+        "audio": "Nota vocale: scaricatela per ascoltarla.",
+        "office": "File Office: scaricatelo per aprirlo nel suo programma.",
+        "other": "Questo file non si può mostrare qui. Scaricatelo per aprirlo."
+      },
+      "locked": "Dati corporei — si apre solo quando lo chiedete, e l’apertura è registrata."
     }
   },
   "safety-reports": {
@@ -219,7 +233,9 @@
       "askOut": "Chiedete di toglierla…",
       "askPrice": "Chiedete un prezzo",
       "refusedStays": "La fabbrica l’ha rifiutata. Resta qui, barrata, finché non la chiedete di nuovo.",
-      "openDesign": "Aprite il disegno"
+      "openDesign": "Aprite il disegno",
+      "lastLine": "Un ordine tiene una riga. Aggiungete prima l’altra riga, poi togliete questa.",
+      "copyPeople": "Questa riga è per persona. Scrivete la nuova riga in una riga vuota."
     },
     "bar": {
       "addLines": "Aggiungete righe",
@@ -256,7 +272,7 @@
       "colourFromList": "Scegliete uno dei colori di questo prodotto. Per un altro colore, aggiungete una riga nuova.",
       "materialStays": "Scrivete il materiale che volete al suo posto.",
       "mtmStays": "Questa riga è fatta per una persona: la sua taglia e i suoi pezzi restano. Per un’altra persona, aggiungete una riga.",
-      "refusedStays": "La fabbrica ha rifiutato questa riga. Chiedete di nuovo (nello Stato), o aggiungete una riga nuova."
+      "refusedStays": "La fabbrica ha rifiutato questa riga. Chiedete di nuovo (nella colonna Stato), o aggiungete una riga nuova."
     },
     "removed": {
       "putBack": "{line} · rimettetela",
@@ -274,7 +290,8 @@
     "draft": {
       "byPerson": "Questa riga è per persona: aprite le sue persone (Invio).",
       "addressFromList": "Scegliete un indirizzo dall’elenco, o Nuovo indirizzo…",
-      "fromList": "Scegliete una voce dell’elenco."
+      "fromList": "Scegliete una voce dell’elenco.",
+      "notSaved": "Non salvato: vedete il messaggio sopra le righe."
     },
     "unclear": {
       "number": "Non è chiaro. Scrivete {whole} oppure {decimal}.",
@@ -349,6 +366,11 @@
         "customer": "La fabbrica vede il nuovo nome.",
         "go": "Rinominate",
         "title": "Rinominate {name}"
+      },
+      "problem": {
+        "failed": "Non è andato a buon fine: riprovate.",
+        "forbidden": "Non avete il permesso di farlo.",
+        "stale": "Qualcuno ha cambiato questo file nel frattempo: l'elenco viene riletto. Riprovate."
       }
     },
     "tiles": {
@@ -369,7 +391,24 @@
       },
       "removed": {
         "byYou": "Rimosso da voi"
+      },
+      "failed": {
+        "remove": "Non è stato possibile rimuovere il file. Riprovate.",
+        "putBack": "Non è stato possibile rimettere il file. Riprovate.",
+        "add": "Non è stato possibile aggiungere i file. Riprovate."
       }
+    },
+    "card": {
+      "largePdf": "PDF grande: apritelo per vederlo",
+      "addedByYou": "aggiunto da voi"
+    },
+    "order": {
+      "leftOut_one": "{count} file che non potete aprire",
+      "leftOut_other": "{count} file che non potete aprire",
+      "openFailed": "Impossibile aprire il file: riprovate."
+    },
+    "counted": {
+      "role": "{count} fuori dal vostro ruolo"
     }
   },
   "order-message": {
@@ -409,6 +448,36 @@
         "unread": "Segnate come non letto",
         "read": "Segnate come letto"
       }
+    }
+  },
+  "record-thread-files": {
+    "locked": {
+      "sheet": "Scheda misure — non potete aprirla"
+    }
+  },
+  "chat-panel": {
+    "row": {
+      "you": "Voi"
+    },
+    "keys": {
+      "close": "Esc: chiudete la chat"
+    },
+    "del": {
+      "me": "Potete toglierlo solo dalla vostra vista. Gli altri lo vedono ancora.",
+      "doneMe": "Eliminato per voi.",
+      "refusal": {
+        "other": "Non è stato possibile eliminarlo. Riprovate."
+      }
+    },
+    "group": {
+      "refusal": {
+        "other": "Non è stato possibile eliminare il gruppo. Riprovate."
+      }
+    }
+  },
+  "chat-bridge": {
+    "inside": {
+      "you": "{name} (voi)"
     }
   }
 }

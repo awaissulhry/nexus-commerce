@@ -58,7 +58,7 @@
     "LEATHER": "Pellame",
     "ARTWORK": "Grafica",
     "PROTO": "Prototipo",
-    "FIT": "Fit",
+    "FIT": "Vestibilità",
     "SALESMAN": "Campionario vendita",
     "PRE_PRODUCTION": "Pre-produzione",
     "CERTIFICATION": "Campione per prova CE",
@@ -74,7 +74,7 @@
   "stage": {
     "IN_DEVELOPMENT": "In sviluppo",
     "PROTO": "Prototipo",
-    "FIT": "Fit",
+    "FIT": "Vestibilità",
     "SALESMAN": "Campionario vendita",
     "PRE_PRODUCTION": "Pre-produzione",
     "CERTIFICATION": "Prova CE",
