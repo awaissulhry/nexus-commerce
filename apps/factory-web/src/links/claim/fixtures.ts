@@ -75,7 +75,7 @@ const EARLIER: ClaimCase[] = [
     opened: '2026-11-02T15:40:00.000Z',
     status: 'ANSWERED',
     state: 'ANSWERED',
-    next: { forYou: true, code: 'READ_ANSWER', words: { it: 'Abbiamo risposto: leggi la nostra lettera.', en: 'We answered: read our letter.' } },
+    next: { forYou: true, code: 'READ_ANSWER', words: { it: 'Abbiamo risposto: leggete la nostra lettera.', en: 'We answered: read our letter.' } },
     open: true,
     items: [{ description: 'Guanti demo', size: 'S', serial: null, pieces: null }],
   },

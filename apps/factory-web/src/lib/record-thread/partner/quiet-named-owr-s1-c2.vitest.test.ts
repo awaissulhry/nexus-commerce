@@ -35,7 +35,7 @@ describe('owr-s1-c2: the portal quiet line names the person the read names', () 
         const named = quietLineOf({ key, args: { by: 'FACTORY' }, count: 1, who: { name: 'Sam Sales' }, whom: { name: 'Dina Designer' } }, t)!
         const mine = quietLineOf({ key, args: { by: 'CUSTOMER' }, count: 1, who: { name: 'Bianca Brand', you: true }, whom: { name: 'Dina Designer' } }, t)!
         expect(named, `${lang} ${key}`).toMatch(/^Sam Sales /)
-        expect(mine, `${lang} ${key}`).toMatch(lang === 'en' ? /^You / : /^Hai /)
+        expect(mine, `${lang} ${key}`).toMatch(lang === 'en' ? /^You / : /^Avete /)
         for (const line of [named, mine]) expect(line, `${lang} ${key}`).not.toMatch(/quiet\.|\{who\}|\{whom\}/)
       }
   })

@@ -168,21 +168,21 @@
   "list": {
     "title": "Prodotti",
     "newDesign": "Un nuovo design…",
-    "yours": "I tuoi design",
-    "yoursSub": "Ogni design che la fabbrica fa per te.",
+    "yours": "I vostri design",
+    "yoursSub": "Ogni design che la fabbrica fa per voi.",
     "range": "La gamma della fabbrica",
-    "rangeSub": "Prodotti standard che la fabbrica ti apre.",
+    "rangeSub": "Prodotti standard che la fabbrica vi apre.",
     "none": "Ancora niente qui.",
     "sizes": "taglie {range}",
-    "orderIt": "Ordinalo…",
-    "orderAgain": "Ordinalo di nuovo…",
+    "orderIt": "Ordinatelo…",
+    "orderAgain": "Ordinatelo di nuovo…",
     "inOrders_one": "in {count} ordine",
     "inOrders_other": "in {count} ordini",
     "worksOnIt": "La fabbrica ci lavora"
   },
   "newDesign": {
     "title": "Un nuovo design",
-    "subtitle": "La fabbrica ne fa un prodotto. Poi puoi ordinarlo.",
+    "subtitle": "La fabbrica ne fa un prodotto. Poi potete ordinarlo.",
     "name": "Il suo nome",
     "nameLabel": "Il nome del prodotto",
     "namePlaceholder": "Per esempio: Tuta da gara 2027, blu",
@@ -195,15 +195,15 @@
       "tee": "T-shirt",
       "molded": "Parte stampata"
     },
-    "note": "Manda il mockup nella chat o in File. Il designer della fabbrica fa con te la pagina del design.",
-    "ask": "Chiedi alla fabbrica",
-    "nameFirst": "Scrivi prima il nome del prodotto.",
-    "done": "Il tuo nuovo design è ora in I tuoi design: la fabbrica ci lavora.",
-    "failed": "Non è stato possibile chiedere alla fabbrica. Riprova."
+    "note": "Mandate il mockup nella chat o in File. Il designer della fabbrica fa con voi la pagina del design.",
+    "ask": "Chiedete alla fabbrica",
+    "nameFirst": "Scrivete prima il nome del prodotto.",
+    "done": "Il vostro nuovo design è ora in I vostri design: la fabbrica ci lavora.",
+    "failed": "Non è stato possibile chiedere alla fabbrica. Riprovate."
   },
   "design": {
     "title": "Disegno",
-    "info": "La pagina A4 del disegno: davanti e dietro. Scarica la scheda per stamparla o tenerla come PDF.",
+    "info": "La pagina A4 del disegno: davanti e dietro. Scaricate la scheda per stamparla o tenerla come PDF.",
     "download": "Scarica la scheda",
     "downloaded": "Scaricato: {name}",
     "downloadFailed": "Non è stato possibile creare la scheda."

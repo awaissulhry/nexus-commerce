@@ -219,7 +219,7 @@ describe('next round B12 (D5 = A): a draft page without the drafts right is "not
     const it = textOf(render(createElement(RequestOrderView, { model: model() }), 'it'))
     expect(it).toContain('Questo ordine non fa parte del vostro accesso')
     expect(it).toContain('chiedete all’amministratore della vostra organizzazione')
-    expect(it).toContain('Torna ai vostri ordini')
+    expect(it).toContain('Tornate ai vostri ordini')
     expect(it).not.toMatch(/Riprova/i)
   })
   it('the route asks readRequestRoute and draws noAccess with the band (Your order, Back to Orders)', () => {

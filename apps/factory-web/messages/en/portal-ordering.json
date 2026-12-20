@@ -155,7 +155,7 @@
   },
   "closed": {
     "titleNone": "This request",
-    "SENT": "This request was sent: our answer comes under Orders. To change it, withdraw it in Orders or ask us.",
+    "SENT": "This request was sent: our answer comes under Orders. To change it, take it back in Orders or ask us.",
     "ACCEPTED": "We confirmed this request as an order: open it to follow it.",
     "REFUSED": "We did not accept this request: the reason is in Orders.",
     "WITHDRAWN": "This request was withdrawn.",

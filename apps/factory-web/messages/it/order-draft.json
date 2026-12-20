@@ -314,7 +314,7 @@
     "changedByFactory": "Modificata dalla fabbrica poco fa.",
     "draftSaved": "Bozza salvata {when}",
     "notYet": "Si salva quando scrivete",
-    "readonly": "Questa richiesta è stata inviata: la nostra risposta arriva negli Ordini. Per cambiarla ritiratela negli Ordini o chiedeteci.",
+    "readonly": "Questa richiesta è stata inviata: la nostra risposta arriva negli Ordini. Per cambiarla riprendetela negli Ordini o chiedeteci.",
     "saving": "Salvataggio…"
   },
   "send": {
@@ -470,7 +470,7 @@
     "nothingOpen": "Non c’è niente di aperto.",
     "note": "Una nota alla fabbrica (se volete)",
     "notePh": "Per esempio: iniziate dal pilota 44. Le taglie arrivano lunedì.",
-    "nothingStops": "Qui niente vi ferma. I punti aperti possono arrivare dopo. Potete ritirarlo finché la fabbrica non lo conferma.",
+    "nothingStops": "Qui niente vi ferma. I punti aperti possono arrivare dopo. Potete riprenderlo finché la fabbrica non lo conferma.",
     "sentMany_one": "{count} ordine è alla fabbrica.",
     "sentMany_other": "{count} ordini sono alla fabbrica.",
     "refusedMany_one": "{count} ordine non è stato inviato:",

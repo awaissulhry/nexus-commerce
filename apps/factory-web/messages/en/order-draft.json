@@ -314,7 +314,7 @@
     "changedByFactory": "Changed by the factory a moment ago.",
     "draftSaved": "Draft saved {when}",
     "notYet": "Saves when you type",
-    "readonly": "This request was sent: our answer comes under Orders. To change it, withdraw it in Orders or ask us.",
+    "readonly": "This request was sent: our answer comes under Orders. To change it, take it back in Orders or ask us.",
     "saving": "Saving…"
   },
   "send": {

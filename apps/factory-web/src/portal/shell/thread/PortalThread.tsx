@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
-import { useLocale, useT } from '../../../lib/i18n/provider'
+import { useLocale, useReader, useT } from '../../../lib/i18n/provider'
 // pt-w2 W2.3 (lane pt-, S5): the jump both doors run — pages of 200 over the SAME portal page read, at most 1,000, the row lit.
 import { JUMP_LIMIT, JUMP_PAGE, jumpRefusal, lightRow, pageBackOrNow } from '../../../lib/record-thread/jump'
 import { useJumpAsk } from '../../../lib/chat-panel/search/jump-ask'
@@ -30,7 +30,7 @@ import { designerAskedOf, designerBoxShows, designerChipShows, designerRefusalKe
 // ---- end F-CP-156
 // owr-s1-5 (5.2 – 5.4): photos, files and voice notes through the thread's files route; the buyer's bin; the media port.
 import { chatPanelApiOf } from '../../../lib/chat-panel/api'
-import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
+import { catalogueFor, createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { deleteRefusalKey, deleteScopeOf, doneKeyOf, DONE_WORDS_MS, excerptOf, MessageDeleteWindow, type DeleteFor } from '../../../lib/chat-panel/delete'
 import { mayDelete, portalDeleteRight } from '../../../lib/record-thread/card/model'
 import { ThreadMediaContext } from '../../../lib/record-thread/card/use-thumbnails'
@@ -92,7 +92,9 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
   }, [])
   const mediaPort = useMemo(() => portalMediaPort(frame.api), [frame.api])
   const deleteRight = useMemo(() => portalDeleteRight(frame.me.permissions), [frame.me.permissions])
-  const deleteWords = useMemo(() => createTranslator(locale, messagesFor(locale, ['chat-panel'])['chat-panel'] ?? {}), [locale])
+  // video PR-3: the delete words as the page's reader reads them (outside-words.json): the portal says "Eliminato per voi.", never the office's "te".
+  const reader = useReader()
+  const deleteWords = useMemo(() => createTranslator(locale, catalogueFor(locale, 'chat-panel', reader)), [locale, reader])
   // owr-s1-10 (look r28): the partner face's names (PartnerColumn's), for the card's face in the writer's colour.
   const partnerWords = useMemo(() => createTranslator(locale, messagesFor(locale, ['record-thread-partner'])['record-thread-partner'] ?? {}), [locale])
   // pt-w2 W2.3: the message the box answers, what the last post said, the row a jump lights, the person's reading on arrival.

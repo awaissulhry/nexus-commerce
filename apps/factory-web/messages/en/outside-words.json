@@ -61,7 +61,8 @@
   "record-files": {
     "priced": {
       "lockedCount_one": "Priced document — you cannot open it",
-      "lockedCount_other": "{count} priced documents — you cannot open them"
+      "lockedCount_other": "{count} priced documents — you cannot open them",
+      "locked": "Priced document — you cannot open it"
     }
   },
   "record-frame": {
@@ -107,7 +108,11 @@
     "files": {
       "open": "Open {name}",
       "moreLabel_one": "Show {count} more file",
-      "moreLabel_other": "Show {count} more files"
+      "moreLabel_other": "Show {count} more files",
+      "cannotOpen_one": "{count} file you cannot open",
+      "cannotOpen_other": "{count} files you cannot open",
+      "sheetLocked_one": "Measurement sheet — you cannot open it",
+      "sheetLocked_other": "{count} measurement sheets — you cannot open them"
     },
     "body": {
       "showAll": "Show all ({count} lines)"
@@ -156,7 +161,16 @@
   },
   "record-thread-popups": {
     "viewer": {
-      "goToMessage": "Show in the chat"
+      "goToMessage": "Show in the chat",
+      "cannotOpen_one": "One file you cannot open",
+      "cannotOpen_other": "{count} files you cannot open",
+      "card": {
+        "heic": "HEIC photo: this browser cannot show it here. Download it to open it.",
+        "audio": "Voice note: download it to listen to it.",
+        "office": "Office file: download it to open it in its program.",
+        "other": "This file cannot be shown here. Download it to open it."
+      },
+      "locked": "Body data — it opens only when you ask, and the opening is recorded."
     }
   },
   "safety-reports": {
@@ -219,7 +233,9 @@
       "askOut": "Ask to take it out…",
       "askPrice": "Ask for a price",
       "refusedStays": "The factory refused it. It stays here, struck, until you ask again.",
-      "openDesign": "Open the design"
+      "openDesign": "Open the design",
+      "lastLine": "An order keeps one line. Add the other line first, then take this one out.",
+      "copyPeople": "This line is made by person. Type the new line in an empty row."
     },
     "bar": {
       "addLines": "Add lines",
@@ -274,7 +290,8 @@
     "draft": {
       "byPerson": "This line is made by person: open its people (Enter).",
       "addressFromList": "Choose an address from the list, or New address…",
-      "fromList": "Choose one of the list."
+      "fromList": "Choose one of the list.",
+      "notSaved": "Not saved: see the message above the lines."
     },
     "unclear": {
       "number": "Not clear. Write {whole} or {decimal}.",
@@ -349,6 +366,11 @@
         "customer": "The factory sees the new name.",
         "go": "Rename",
         "title": "Rename {name}"
+      },
+      "problem": {
+        "failed": "That did not go through: try again.",
+        "forbidden": "You do not have the right to do this.",
+        "stale": "Someone changed this file meanwhile: the list is read again. Try again."
       }
     },
     "tiles": {
@@ -369,7 +391,24 @@
       },
       "removed": {
         "byYou": "Removed by you"
+      },
+      "failed": {
+        "remove": "The file could not be removed. Try again.",
+        "putBack": "The file could not be put back. Try again.",
+        "add": "The files could not be added. Try again."
       }
+    },
+    "card": {
+      "largePdf": "Large PDF: open it to see it",
+      "addedByYou": "added by you"
+    },
+    "order": {
+      "leftOut_one": "{count} file you cannot open",
+      "leftOut_other": "{count} files you cannot open",
+      "openFailed": "The file could not be opened: try again."
+    },
+    "counted": {
+      "role": "{count} outside your role"
     }
   },
   "order-message": {
@@ -409,6 +448,36 @@
         "unread": "Mark as not read",
         "read": "Mark as read"
       }
+    }
+  },
+  "record-thread-files": {
+    "locked": {
+      "sheet": "Measurement sheet — you cannot open it"
+    }
+  },
+  "chat-panel": {
+    "row": {
+      "you": "You"
+    },
+    "keys": {
+      "close": "Esc: close the chat"
+    },
+    "del": {
+      "me": "You can take it out of your own view. The others still see it.",
+      "doneMe": "Deleted for you.",
+      "refusal": {
+        "other": "It could not be deleted. Try again."
+      }
+    },
+    "group": {
+      "refusal": {
+        "other": "The group could not be deleted. Try again."
+      }
+    }
+  },
+  "chat-bridge": {
+    "inside": {
+      "you": "{name} (you)"
     }
   }
 }
