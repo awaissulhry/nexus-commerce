@@ -24,6 +24,7 @@ import { Shirt } from 'lucide-react' // owr-s2-42 item 5: a line with no picture
 import { Printer } from 'lucide-react' // owr-s2-44 item 3b: the design's `printer` icon button
 import { PrintAgainWindow } from '../../print/PrintAgainWindow' // owr-s2-44 item 3b: the order's ONE Print again window (Baskets mounts it too)
 import { printAgainShownOf } from '../../print/model' // owr-s2-44 item 3b: the door's ONE rule (only after the first print)
+import { StoreImage } from '../../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired address
 
 /** owr-s2-16b (prototype rec.js:466 dstate): the design's state chip — its tone by the band's Design state (null: not sent). */
 const DESIGN_TONE = { NONE: 'neutral', APPROVED: 'success', WAITS: 'info', CHANGE: 'warning' } as const
@@ -250,7 +251,9 @@ function MakeToThumbs({ order, model }: { order: Order; model: OrderRecordModel 
         const src = line.picture?.small?.url ?? null
         return (
           <span key={line.id} className="fw-mkv-line" role="listitem" title={name}>
-            {src ? <img src={src} alt={name} loading="lazy" /> : <Shirt size={22} aria-label={name} />}
+            {/* PR-14 (OFF-08 fix 1): the line's picture through the ONE store picture — an address that expired since the order was
+                read (the tab opened a minute later) is asked again, never drawn broken; the shirt meanwhile and when there is none. */}
+            {src ? <StoreImage src={src} alt={name} loading="lazy" fallback={<Shirt size={22} aria-label={name} />} /> : <Shirt size={22} aria-label={name} />}
           </span>
         )
       })}

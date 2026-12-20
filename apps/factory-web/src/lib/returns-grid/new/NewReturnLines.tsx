@@ -1,8 +1,9 @@
 'use client'
 
+import { StoreThumbnail } from '../../store-address/StoreThumbnail' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { Package, PackageSearch, PencilLine } from 'lucide-react'
-import { Thumbnail } from '@nexus/ui/components'
+
 import { Button } from '@nexus/ui/primitives'
 import { WithMessages } from '../../../record-panels/i18n'
 import { FILES_CELL_NS, type CellFile } from '../../files-cell/model'
@@ -279,7 +280,7 @@ function ItemCell({ row, host, needed }: { readonly row: DraftRow; readonly host
   const { door, desk, t, locale } = host
   const { item } = row
   const first = row.photos[0]
-  const picture = <Thumbnail src={first ? desk.preview(first.id) : null} alt="" hoverPreview={false} icon={item?.kind === 'SOLD' ? Package : PencilLine} />
+  const picture = <StoreThumbnail src={first ? desk.preview(first.id) : null} alt="" hoverPreview={false} icon={item?.kind === 'SOLD' ? Package : PencilLine} />
   if (item === null)
     return (
       <span className="fw-rgr-pcell">

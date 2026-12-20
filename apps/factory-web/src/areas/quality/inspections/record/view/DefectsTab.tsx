@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useMemo, useRef, useState } from 'react'
 import { Camera, Plus, TriangleAlert } from 'lucide-react'
 import { Banner, EmptyState, Field } from '@nexus/ui/components'
@@ -171,7 +172,7 @@ function Tab({ model, cells, sampleSize, held, canRaise, saved = {}, dialog, act
       if (!data) return null
       return (
         <span className="fw-q-cell-row fw-q-photo-cell">
-          {data.photoCount > 0 ? data.photoSrc ? <img className="fw-q-thumb" src={data.photoSrc} alt={t('defects.photoOf', { code: data.code })} /> : <Tag tone="info">{t('defects.photos', { count: data.photoCount })}</Tag> : <span className="fw-q-hint">{t('defects.noPhoto')}</span>}
+          {data.photoCount > 0 ? data.photoSrc ? <StoreImage className="fw-q-thumb" src={data.photoSrc} alt={t('defects.photoOf', { code: data.code })} /> : <Tag tone="info">{t('defects.photos', { count: data.photoCount })}</Tag> : <span className="fw-q-hint">{t('defects.noPhoto')}</span>}
           {data.photoCount > 1 && <span className="fw-q-hint">{t('defects.morePhotos', { count: data.photoCount - 1 })}</span>}
           {editable && (
             <Button size="sm" variant="quiet" aria-label={t('defects.addPhotoFor', { code: data.code })} onClick={() => latest.current.actions?.onDialog?.({ kind: 'photo', index: data.index })}>

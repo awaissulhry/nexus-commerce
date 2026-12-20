@@ -1,10 +1,11 @@
 'use client'
 
+import { StoreThumbnail } from '../../store-address/StoreThumbnail' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Check, Lock, MoreHorizontal, Pencil } from 'lucide-react'
 import { Button, Input, Pill, Tooltip } from '@nexus/ui/primitives'
-import { Menu, Thumbnail } from '@nexus/ui/components'
+import { Menu } from '@nexus/ui/components'
 import type { Locale } from '../../i18n/locales'
 import { Listbox, Modal, Textarea } from '../../i18n/ds-parts'
 import type { Translate } from '../../i18n/messages'
@@ -90,7 +91,7 @@ function RowCard({ item, line, door, t, locale, hands, onPhotos, onEdit }: Retur
   return (
     <article className="fw-rgr-card" aria-label={`${caseNameOf(item, t)}, ${t('photos.name', { place: line.place })}`}>
       <div className="fw-rgr-card-head">
-        <Thumbnail key={linePicture(line)} src={linePicture(line)} alt="" hoverPreview={false} />
+        <StoreThumbnail key={linePicture(line)} src={linePicture(line)} alt="" hoverPreview={false} />
         <span className="fw-rgr-card-words">
           <span className="fw-rgr-card-row-title">
             {line.free ? (

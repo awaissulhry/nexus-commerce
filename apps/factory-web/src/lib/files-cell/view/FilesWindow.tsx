@@ -1,9 +1,10 @@
 'use client'
 
+import { StoreThumbnail } from '../../store-address/StoreThumbnail' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type ReactElement, type ReactNode } from 'react'
 import { Download, Eye, Pencil, RefreshCcw, RotateCcw, Trash2 } from 'lucide-react'
 import { Button, Input } from '@nexus/ui/primitives'
-import { Banner, Thumbnail } from '@nexus/ui/components'
+import { Banner } from '@nexus/ui/components'
 import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
 import { FileDropzone, FileRow, Lightbox, Modal } from '../../i18n/ds-parts'
 import { useT } from '../../i18n/provider'
@@ -178,7 +179,7 @@ export function FilesWindow({ title, files, uploads, door, addHeld, filesInOrder
     }
     return (
       <li key={file.id} className={rules ? 'fw-fw-pictured' : undefined}>
-        {rules ? <Thumbnail src={file.thumbUrl ?? null} alt="" icon={signIconOf(file)} /> : null}
+        {rules ? <StoreThumbnail src={file.thumbUrl ?? null} alt="" icon={signIconOf(file)} /> : null}
         <FileRow
           name={file.name ?? ''}
           size={file.sizeBytes}

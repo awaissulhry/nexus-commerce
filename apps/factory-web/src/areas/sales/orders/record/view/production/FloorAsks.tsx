@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { ArrowLeftRight, Check, Pencil, Send, UserCheck } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input } from '@nexus/ui/primitives'
@@ -105,7 +106,7 @@ export function FloorAnswerWindow({ model, actions }: { readonly model: FloorAsk
         {open.problem ? <Banner tone="danger" title={t(open.problem.key, open.problem.params)} /> : null}
         <div className={`fw-fa-card ${departmentToneClass(FLOOR_ASK_TONE[ask.state])}`}>
           {/* owr-s2-16 (owr-s2-9c's picture; prototype fplus.js:177 basketPic(b, 56)): the piece's picture before the ask's words. */}
-          {ask.picture?.small ? <img className="fw-fa-card-pic" src={ask.picture.small.url} alt="" loading="lazy" /> : null}
+          {ask.picture?.small ? <StoreImage className="fw-fa-card-pic" src={ask.picture.small.url} alt="" loading="lazy" /> : null}
           <span className="fw-fa-card-said">
             <span className="fw-fa-card-t">{f(`owr.floorAsk.what.${ask.typeCode}`)}</span>
             <span className="fw-fa-card-s">
@@ -182,7 +183,7 @@ function FloorDone({ open, actions }: { readonly open: NonNullable<FloorAsksMode
       >
         {open.problem ? <Banner tone="danger" title={t(open.problem.key, open.problem.params)} /> : null}
         <div className={`fw-fa-card ${departmentToneClass(FLOOR_ASK_TONE[ask.state])}`}>
-          {ask.picture?.small ? <img className="fw-fa-card-pic" src={ask.picture.small.url} alt="" loading="lazy" /> : null}
+          {ask.picture?.small ? <StoreImage className="fw-fa-card-pic" src={ask.picture.small.url} alt="" loading="lazy" /> : null}
           <span className="fw-fa-card-said">
             <span className="fw-fa-card-t">{f(`owr.floorAsk.what.${ask.typeCode}`)}</span>
             <span className="fw-fa-card-s">{sub.join(' · ')}</span>

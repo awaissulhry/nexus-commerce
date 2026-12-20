@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { FileText, Image as ImageIcon, Shirt } from 'lucide-react'
@@ -76,7 +77,7 @@ function Picture({ source, recordId, number, picture: own, styleCount: count, si
     const name = preparing ? t('preparing', { number }) : `${t('open', { number })} · ${style}`
     const body = (
       <>
-        {src && !broken ? <img src={src} alt={t('alt', { style })} loading="lazy" onError={() => setBroken(true)} /> : <Shirt size={mark} aria-hidden className={src === undefined || preparing ? 'fw-rpic-wait' : undefined} />}
+        {src && !broken ? <StoreImage src={src} alt={t('alt', { style })} loading="lazy" onError={() => setBroken(true)} /> : <Shirt size={mark} aria-hidden className={src === undefined || preparing ? 'fw-rpic-wait' : undefined} />}
         {more > 0 && <span className="fw-rpic-more">{t('more', { count: more })}</span>}
       </>
     )

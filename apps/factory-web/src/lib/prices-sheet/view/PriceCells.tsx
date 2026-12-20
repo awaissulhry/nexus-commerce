@@ -1,10 +1,11 @@
 'use client'
 
+import { StoreThumbnail } from '../../store-address/StoreThumbnail' // PR-14 (OFF-08 fix 1): never an expired file address
 import { memo, type ReactNode } from 'react'
 import Link from 'next/link'
 import { BarChart3, Check, ChevronDown, ChevronRight, CircleAlert, Lock, Plus, Send, Trash2, Undo2, X } from 'lucide-react'
 import { Button, Pill } from '@nexus/ui/primitives'
-import { Thumbnail } from '@nexus/ui/components'
+
 import { actionsColumn, type ColDef, type ICellRendererParams, type RowVerb, type RowVerbs } from '@nexus/ui/grid'
 import { ORDER_LIFE, type OrderLife } from '@nexus/factory-domain/sales/order-life'
 import type { Translate } from '../../i18n/messages'
@@ -209,10 +210,10 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
       <span className="fw-prs-badge is-line">C</span>
       {line.mockup && ctx.onOpenMockup ? (
         <button type="button" className="fw-prs-mockup" aria-label={t('id.openMockup', { seq: no })} title={t('id.openMockup', { seq: no })} onClick={(event) => ctx.onOpenMockup?.(line.mockup!, event.currentTarget)}>
-          <Thumbnail src={line.picture?.url ?? null} alt="" hoverPreview={false} />
+          <StoreThumbnail src={line.picture?.url ?? null} alt="" hoverPreview={false} />
         </button>
       ) : (
-        <Thumbnail src={line.picture?.url ?? null} alt={t('id.picture', { seq: no })} hoverPreview={false} />
+        <StoreThumbnail src={line.picture?.url ?? null} alt={t('id.picture', { seq: no })} hoverPreview={false} />
       )}
       {muted(t('id.piece', { seq: no, count: order.lines.length }))}
     </span>

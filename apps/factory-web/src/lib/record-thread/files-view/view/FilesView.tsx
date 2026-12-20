@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { createContext, useContext, useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { AudioLines, BadgeCheck, Copy, Download, Euro, FileSpreadsheet, FileText, FolderOpen, Image as ImageIcon, Landmark, Layers, Lock, LockOpen, MessageSquare, Paperclip, PencilLine, MoreHorizontal, Plus, Receipt, RotateCcw, Send, Share2, ShieldAlert, ShieldOff, SlidersHorizontal, Trash2, TriangleAlert, Undo2, Upload, Expand, Ruler } from 'lucide-react'
 import { Banner, Disclosure, EmptyState, Field, ToastProvider, useToast } from '@nexus/ui/components'
@@ -1172,7 +1173,7 @@ function Tile({ file, face, chosen, onChoose, preview, flag, menu, busy, actions
             </span>
           ) : drawn && preview && (preview.kind === 'picture' || preview.kind === 'page') ? (
             // F-OP-126: the small preview, or PDF page 1 drawn here (never the original, never an iframe); F-OF-104: one that no longer loads is asked again.
-            <img src={preview.src} alt="" loading="lazy" decoding="async" onError={preview.kind === 'picture' ? () => actions?.onOrderPreviewFailed?.(file.id) : undefined} />
+            <StoreImage src={preview.src} alt="" loading="lazy" decoding="async" onError={preview.kind === 'picture' ? () => actions?.onOrderPreviewFailed?.(file.id) : undefined} />
           ) : (
             <span className="fw-ft-ph">
               <span className="fw-ft-ic">{iconOf(file)}</span>

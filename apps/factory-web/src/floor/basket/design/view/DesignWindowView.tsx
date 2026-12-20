@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { Hourglass, Shirt } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { Modal } from '../../../../lib/i18n/ds-parts'
@@ -136,7 +137,7 @@ export function DesignBody({ model, onAction }: { model: DesignWindowModel; onAc
 function SideView({ picture, word }: { picture: DesignPicture | null; word: string }) {
   return (
     <figure className="fw-fd-view">
-      {picture ? <img src={picture.src} alt={word} decoding="async" /> : <Shirt className="fw-fd-none" aria-hidden="true" />}
+      {picture ? <StoreImage src={picture.src} alt={word} decoding="async" /> : <Shirt className="fw-fd-none" aria-hidden="true" />}
       <figcaption>{word}</figcaption>
     </figure>
   )

@@ -131,7 +131,7 @@ export async function postFloorNote(api: ApiClient, orderId: string, input: Floo
 }
 /** The chat's small previews of photos (S1-contract § 4: ≤ 60 ids; `url` null = locked, not a picture, or not yours). */
 export async function chatThumbnails(api: ApiClient, fileIds: readonly string[]): Promise<{ items: Array<{ fileId: string; url: string | null; expiresAt: string | null }> }> {
-  const answer = await api.post('/chat/thumbnails', { body: { fileIds: [...fileIds] }, schema: z.object({ items: z.array(z.object({ fileId: z.string(), url: z.string().nullable(), expiresAt: z.string().nullable() })) }) })
+  const answer = await api.post('/chat/thumbnails', { reread: true /* PR-14: a read */, body: { fileIds: [...fileIds] }, schema: z.object({ items: z.array(z.object({ fileId: z.string(), url: z.string().nullable(), expiresAt: z.string().nullable() })) }) })
   // owr-s1-w1 (finish walk 12-03): a local store's preview is a path on the API (`/local-files?token=…`): through the app's /api.
   return { items: answer.items.map((item) => ({ ...item, url: item.url === null ? null : browserAddress(item.url) })) }
 }
@@ -656,7 +656,7 @@ export type OrderFilePreview = z.infer<typeof orderFilePreviewsSchema>['previews
  * simply absent; body data never has an address. Never the generic /files/:id/preview. The addresses go through the browser's path.
  */
 export async function readOrderFilePreviews(api: ApiClient, orderId: string, fileIds: readonly string[], signal?: AbortSignal): Promise<OrderFilePreview[]> {
-  const answer = await api.post(`/sales/orders/${enc(orderId)}/files/previews`, { body: { fileIds: [...fileIds] }, schema: orderFilePreviewsSchema, signal })
+  const answer = await api.post(`/sales/orders/${enc(orderId)}/files/previews`, { body: { fileIds: [...fileIds] }, schema: orderFilePreviewsSchema, signal, reread: true /* PR-14: a read */ })
   // A picture's small address is an <img> src (through the browser's path); a PDF's inline address is read as bytes by the store's reader.
   return answer.previews.map((preview) => ({ ...preview, small: preview.small ? { url: browserAddress(preview.small.url), expiresAt: preview.small.expiresAt } : null }))
 }

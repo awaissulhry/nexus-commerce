@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useEffect, useRef } from 'react'
 import { AlertTriangle, ChevronLeft, ChevronRight, Download, FileText, Lock, MessageSquare, type LucideIcon } from 'lucide-react'
 import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
@@ -276,7 +277,7 @@ function Viewer({ files, index, onIndex, onClose, onGoToMessage, returnFocusTo, 
           </div>
         ) : (walkAll === 'all' || ownBytes) && show === 'photo' && typeof current.src === 'string' ? (
           // F-OP-127: a photo of the walk, drawn whole in this window; owr-s1-33: and a picture whose bytes this browser fetched.
-          <img className="fw-rtp-photo" src={current.src} alt={current.name} />
+          <StoreImage className="fw-rtp-photo" src={current.src} alt={current.name} />
         ) : current.src === null || show !== 'pdf' ? (
           <p className="fw-rtp-loading" role="status">
             <Spinner size={14} /> {t('viewer.opening')}
@@ -324,7 +325,7 @@ function ViewerThumb({ file, show }: { file: ViewerFile; show: ViewerShow }) {
   if (photo) {
     return (
       <span className="fw-rtp-vthumb" aria-hidden="true">
-        <img src={photo} alt="" />
+        <StoreImage src={photo} alt="" />
       </span>
     )
   }

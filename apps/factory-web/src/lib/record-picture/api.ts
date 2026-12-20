@@ -60,7 +60,7 @@ const keyedOf = (source: PictureSource, picture: PictureAnswer): PictureAnswer =
 export async function readPictures(api: ApiClient, source: PictureSource, ids: readonly string[], signal?: AbortSignal): Promise<PictureAnswer[]> {
   if (!isBatchSource(source)) return []
   const route = PICTURE_ROUTES[source]
-  const answer = await api.post(route.path, { body: { [route.key]: [...ids] }, schema: answerSchema, signal })
+  const answer = await api.post(route.path, { body: { [route.key]: [...ids] }, schema: answerSchema, signal, reread: true /* PR-14: a read; an expired address asks it again */ })
   // end check (#1649): the local store's path through /api.
   return answer.pictures.map((picture) => keyedOf(source, picture.small ? { ...picture, small: { url: browserAddress(picture.small.url), expiresAt: picture.small.expiresAt } } : picture))
 }

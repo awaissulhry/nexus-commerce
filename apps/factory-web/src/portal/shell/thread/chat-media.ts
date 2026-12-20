@@ -46,7 +46,7 @@ export function portalMediaPort(api: ApiClient): ThreadMediaPort {
   return {
     // owr-s1-w1 (finish walk 12-03): a local store's preview is a path on the API (`/local-files?token=…`): through the app's /api.
     thumbnails: async (fileIds) =>
-      (await api.post('/portal/chat/thumbnails', { body: { fileIds: [...fileIds] }, schema: z.object({ items: z.array(z.object({ fileId: z.string(), url: z.string().nullable(), expiresAt: z.string().nullable() })) }) })).items.map(
+      (await api.post('/portal/chat/thumbnails', { reread: true /* PR-14: a read */, body: { fileIds: [...fileIds] }, schema: z.object({ items: z.array(z.object({ fileId: z.string(), url: z.string().nullable(), expiresAt: z.string().nullable() })) }) })).items.map(
         (item) => ({ ...item, url: item.url === null ? null : browserAddress(item.url) }),
       ),
     link: async (fileId) => `/api/files/${enc(fileId)}/download`,

@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { Camera, Image as ImageIcon, Lock, Mic } from 'lucide-react'
 import { useLocale, useT } from '../../../i18n/provider'
 import { dayOf, dayWord, timeOf } from '../../../record-thread/parts/time'
@@ -70,7 +71,7 @@ export function HitRow({ model, onOpen }: { readonly model: HitRowModel; readonl
     <button type="button" className="fw-cps-hit" onClick={() => onOpen?.(hit)}>
       {thumb === 'photo' ? (
         <span className="fw-cps-thumb is-photo" aria-hidden="true">
-          {model.thumb ? <img src={model.thumb} alt="" loading="lazy" /> : file?.locked ? <Lock size={16} aria-hidden /> : <ImageIcon size={16} aria-hidden />}
+          {model.thumb ? <StoreImage src={model.thumb} alt="" loading="lazy" /> : file?.locked ? <Lock size={16} aria-hidden /> : <ImageIcon size={16} aria-hidden />}
         </span>
       ) : thumb === 'file' ? (
         <span className="fw-cps-thumb is-file" aria-hidden="true">

@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useEffect, useRef, useState } from 'react'
 import { Camera, FileText, Image as ImageIcon, MessageSquare, Mic, Pause, Play } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
@@ -95,7 +96,7 @@ export function PhotoBlock({ file, t }: { file: FloorChatFile; t: Translate }) {
   return (
     <div className="fw-fchat-photo">
       {file.src ? (
-        <img src={file.src} alt={t('feed.photo')} decoding="async" />
+        <StoreImage src={file.src} alt={t('feed.photo')} decoding="async" />
       ) : (
         <span className="fw-fchat-held">
           <ImageIcon aria-hidden />
@@ -256,7 +257,7 @@ export function HitThumb({ kind, file }: { kind: 'PHOTO' | 'VOICE' | 'FILE'; fil
   const src = file?.src && file.src !== broken ? file.src : null
   return (
     <span className="fw-cp-pic fw-fchat-pic" aria-hidden="true">
-      {src ? <img src={src} alt="" decoding="async" onError={() => setBroken(src)} /> : <Camera />}
+      {src ? <StoreImage src={src} alt="" decoding="async" onError={() => setBroken(src)} /> : <Camera />}
     </span>
   )
 }

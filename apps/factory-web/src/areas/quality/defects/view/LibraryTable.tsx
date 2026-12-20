@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useMemo, useRef, type ReactNode } from 'react'
 import { Download, ImageOff, RotateCcw, Search, XCircle } from 'lucide-react'
 import { EmptyState } from '@nexus/ui/components'
@@ -131,7 +132,7 @@ export function LibraryTable({
           </span>
         )
       }
-      return src ? <img className="fw-df-thumb" src={src} alt={t('picture.alt', { code: data.code.code })} /> : <span className="fw-df-sub">{t('picture.has')}</span>
+      return src ? <StoreImage className="fw-df-thumb" src={src} alt={t('picture.alt', { code: data.code.code })} /> : <span className="fw-df-sub">{t('picture.has')}</span>
     }
     const SeverityCell = ({ data }: ICellRendererParams<LibraryRow>) => {
       if (!data) return null

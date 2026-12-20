@@ -1,10 +1,11 @@
 'use client'
 
+import { StoreThumbnail } from '../../store-address/StoreThumbnail' // PR-14 (OFF-08 fix 1): never an expired file address
 import { memo, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Banknote, BarChart3, Check, ChevronDown, ChevronRight, CircleAlert, CircleMinus, Clock, FolderOpen, Images, Lock, MessageSquareQuote, NotebookPen, Plus, Undo2, Wrench } from 'lucide-react'
 import { Button, Pill, Tooltip } from '@nexus/ui/primitives'
-import { Thumbnail, type MenuItemDef } from '@nexus/ui/components'
+import { type MenuItemDef } from '@nexus/ui/components'
 import type { PreferencesColumnSpec, PreferencesValue } from '@nexus/ui/patterns'
 import { actionsColumn, type ColDef, type ICellRendererParams, type RowVerbs } from '@nexus/ui/grid'
 import { ABOVE_VALUE_WORDS } from '@nexus/factory-domain/sales/returns/amounts'
@@ -219,7 +220,7 @@ export const CaseCell = memo(function CaseCell(params: CellParams) {
           </button>
         )}
         <span className="fw-prs-badge">P</span>
-        <Thumbnail key={item.pictureUrl} src={item.pictureUrl} alt="" hoverPreview={false} icon={item.kind === 'REPAIR' ? Wrench : undefined} />
+        <StoreThumbnail key={item.pictureUrl} src={item.pictureUrl} alt="" hoverPreview={false} icon={item.kind === 'REPAIR' ? Wrench : undefined} />
         <Link href={item.href} className="fw-prs-door fw-prs-strong" data-case={item.key} title={`${caseNameOf(item, ctx.t)} · ${t(item.readOnly ? 'id.openPage' : 'id.open')}`}>
           {caseNameOf(item, ctx.t)}
         </Link>

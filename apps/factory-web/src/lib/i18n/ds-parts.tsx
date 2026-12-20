@@ -1,9 +1,10 @@
 'use client'
 
-import { forwardRef, type ComponentPropsWithoutRef } from 'react'
+import { forwardRef, useMemo, type ComponentPropsWithoutRef } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { useBackClosesWindow } from '../window-shell/back-closes'
 import { windowIconOf } from '../window-shell/window-icons'
+import { useStoreAddresses } from '../store-address/StoreImage' // PR-14 (OFF-08 fix 1)
 import {
   ActionConfirm as DsActionConfirm,
   AsOf as DsAsOf,
@@ -217,6 +218,11 @@ export const Listbox: typeof DsListbox = (props) => <DsListbox {...props} labels
 export const ListboxPanel: typeof DsListboxPanel = (props) => <DsListboxPanel {...props} labels={own(useDsWords().listbox, props.labels)} />
 export const OrderedList: typeof DsOrderedList = (props) => <DsOrderedList {...props} labels={own(useDsWords().orderedList, props.labels)} />
 export const TagInput: typeof DsTagInput = (props) => <DsTagInput {...props} labels={own(useDsWords().tagInput, props.labels)} />
-export const Lightbox: typeof DsLightbox = (props) => <DsLightbox {...props} labels={own(useDsWords().lightbox, props.labels)} />
+// PR-14 (OFF-08 fix 1): a photo whose signed address expired before the lightbox drew it is drawn with a fresh one (lib/store-address).
+export const Lightbox: typeof DsLightbox = (props) => {
+  const urls = useStoreAddresses(props.items.map((item) => item.url), props.open, props.index)
+  const items = useMemo(() => props.items.map((item, at) => (urls[at] === item.url ? item : { ...item, url: urls[at]! })), [props.items, urls])
+  return <DsLightbox {...props} items={items} labels={own(useDsWords().lightbox, props.labels)} />
+}
 export const ReplyComposer: typeof DsReplyComposer = (props) => <DsReplyComposer {...props} labels={own(useDsWords().replyComposer, props.labels)} />
 export const ChangeValue = (props: ComponentPropsWithoutRef<typeof DsChangeValue>) => <DsChangeValue {...props} labels={own(useDsWords().changeValue, props.labels)} />

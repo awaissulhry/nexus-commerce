@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Info, Lock, MoreHorizontal, Pin, Shirt, X } from 'lucide-react'
 import { Banner, KeyValue, Menu, type MenuItemDef } from '@nexus/ui/components'
@@ -314,7 +315,7 @@ function PaneHead({ model, view, nav, index, picture, onClose, rights, onErase, 
   return (
     <header className="fw-rp-head">
       <span className="fw-rp-pic" aria-hidden>
-        {picture ? <img src={picture} alt="" /> : <Shirt size={16} />}
+        {picture ? <StoreImage src={picture} alt="" /> : <Shirt size={16} />}
       </span>
       <h2 className="fw-rp-title" title={`${view.number} · ${who} — ${view.summary}`}>
         <span className="fw-rp-who">{who}</span>

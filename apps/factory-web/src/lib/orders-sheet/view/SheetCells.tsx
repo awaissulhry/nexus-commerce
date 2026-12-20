@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowRight, BarChart3, Camera, Check, ChevronDown, ChevronRight, FileText, Hourglass, Mail, MailOpen, Paperclip, Plus, Send, Shirt, Trash2, TriangleAlert, X } from 'lucide-react'
 import { Button, Pill, Tag } from '@nexus/ui/primitives'
@@ -276,7 +277,7 @@ function LinePicture({ url, alt, none }: { url: string | null; alt: string; none
   }
   return (
     <span className="fw-osh-linepic">
-      <img src={url} alt={alt} loading="lazy" onError={() => setBroken(true)} />
+      <StoreImage src={url} alt={alt} loading="lazy" onError={() => setBroken(true)} />
     </span>
   )
 }

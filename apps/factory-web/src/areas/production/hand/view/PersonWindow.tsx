@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import Link from 'next/link'
 import { History, Hourglass, Image as ImageIcon, Layers, Package, Undo2 } from 'lucide-react'
 import { Banner, EmptyState } from '@nexus/ui/components'
@@ -165,7 +166,7 @@ export function BasketPart({ basket, person, model, wait, giveHeld, timeOf, acti
     <div className={`fw-hd-hold${open ? ' is-open' : ''}`}>
       <button type="button" className="fw-hd-row" aria-expanded={open} aria-controls={open ? actsId : undefined} onClick={() => actions.onBasket(basket.bundleId)}>
         <span className="fw-hd-pic" aria-hidden>
-          {basket.picture ? <img src={basket.picture.src} alt="" /> : <ImageIcon size={16} />}
+          {basket.picture ? <StoreImage src={basket.picture.src} alt="" /> : <ImageIcon size={16} />}
         </span>
         <span className="fw-hd-row-t">
           <bdi className="fw-hd-code">{code}</bdi>

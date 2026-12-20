@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { Plus, Shirt } from 'lucide-react'
 import { Card } from '@nexus/ui/components'
 import { Button, Pill } from '@nexus/ui/primitives'
@@ -64,7 +65,7 @@ function ProductCard({ style, pictures, currency, seesPrices, addHeld, onOpen, o
     <div className="fw-pcat-pcard" style={face.edge ? { ['--fw-pcat-edge' as string]: face.edge } : undefined}>
       <div className="fw-pcat-pcard-top">
         <span className="fw-pcat-pic" aria-hidden>
-          {face.picture ? <img src={face.picture} alt="" loading="lazy" decoding="async" /> : <Shirt size={30} />}
+          {face.picture ? <StoreImage src={face.picture} alt="" loading="lazy" decoding="async" /> : <Shirt size={30} />}
         </span>
         <span className="fw-pcat-pcard-text">
           <button type="button" className="fw-pcat-name" onClick={() => onOpen?.(style.id)}>

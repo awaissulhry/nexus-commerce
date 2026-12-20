@@ -178,7 +178,8 @@ describe('owr-s2-16: the ask\'s piece picture (owr-s2-9c; prototype fplus.js:177
   })
   it('the window\'s card draws it (56 px) before the ask\'s words, only when a preview exists', () => {
     const view = readFileSync(new URL('../view/production/FloorAsks.tsx', import.meta.url), 'utf8')
-    expect(view).toContain('{ask.picture?.small ? <img className="fw-fa-card-pic" src={ask.picture.small.url} alt="" loading="lazy" /> : null}')
+    // PR-14 (OFF-08 fix 1): through the ONE store picture (an address that expired is asked again, never drawn broken).
+    expect(view).toContain('{ask.picture?.small ? <StoreImage className="fw-fa-card-pic" src={ask.picture.small.url} alt="" loading="lazy" /> : null}')
     const css = readFileSync(new URL('../view/production/production.css', import.meta.url), 'utf8')
     expect(css).toContain('.fw-fa-card-pic { flex: none; width: 56px; height: 56px;')
   })

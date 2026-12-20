@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { ImageOff } from 'lucide-react'
 import './product-sheet.css'
 
@@ -46,7 +47,7 @@ export function ProductSheetPage({ page, heading }: { page: ProductSheetPageMode
             page.pictures.map((picture, index) =>
               picture.src ? (
                 <figure key={`${index}:${picture.src}`} className="fw-pd-sheet-pic">
-                  <img src={picture.src} alt={picture.caption} />
+                  <StoreImage src={picture.src} alt={picture.caption} />
                   <figcaption>{picture.caption}</figcaption>
                 </figure>
               ) : (

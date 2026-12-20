@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useRef, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ArrowRight, Check, CheckCheck, Clock, Factory, Hand, Hourglass, Image as ImageIcon, Lock, Mail, Plus, Send, Shirt, SlidersHorizontal, Truck, Undo2, Users } from 'lucide-react'
@@ -60,7 +61,7 @@ export function MockupViewer({ orderId, number, read, source = 'order', attach =
       <MockStage plain={!src}>
         {src ? (
           <MockSheet width={297} height={210}>
-            <img className="fw-flow-mock-img" src={src} alt={f('mockup.alt', { number })} loading="lazy" />
+            <StoreImage className="fw-flow-mock-img" src={src} alt={f('mockup.alt', { number })} loading="lazy" />
           </MockSheet>
         ) : (
           <span className="fw-flow-mock-none">
@@ -418,7 +419,7 @@ export function LinesTable({ rows, more = false }: { readonly rows: readonly Lin
       <tbody>
         {rows.map((line) => (
           <tr key={line.id}>
-            <td className="fw-flow-lw-pic">{line.picture ? <img src={line.picture} alt="" loading="lazy" /> : <Shirt size={18} aria-hidden />}</td>
+            <td className="fw-flow-lw-pic">{line.picture ? <StoreImage src={line.picture} alt="" loading="lazy" /> : <Shirt size={18} aria-hidden />}</td>
             <td className="fw-flow-lw-name">
               {line.name} <span className="fw-so-hint">· {f('lm.where.pieces', { count: line.pieces })}</span>
             </td>

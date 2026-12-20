@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '../../../../store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useEffect, useRef, useState, type Ref } from 'react'
 import { ArrowUpRight, BellRing, Check, Clock, Factory, FileQuestion, Globe, Image as ImageIcon, Inbox, MoreHorizontal, Plus, RotateCcw, Shirt, Upload, User, Users } from 'lucide-react'
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
@@ -214,7 +215,7 @@ function WaitLineView({ line, customer, onAttach }: { line: AskWaitLine; custome
     // owr-s2-waits2 (look L-8; P files.js:30 `reqrow payrow`, v2.css:884): ONE box a line — its small picture, its name with the words under
     // it ("no mockup yet · sizes come later · uploads it: …"), "Not here yet", then "Attach a mockup" at the right.
     <div className="fw-ask-wait" id={`ask-line-${line.id}`} role="listitem" tabIndex={-1}>
-      {line.picture ? <img className="fw-ask-pic" src={line.picture} alt="" loading="lazy" /> : <Shirt size={20} aria-hidden />}
+      {line.picture ? <StoreImage className="fw-ask-pic" src={line.picture} alt="" loading="lazy" /> : <Shirt size={20} aria-hidden />}
       <span className="fw-ask-wait-g">
         <b>{line.label}</b>
         <small>{[...why, t('waits.uploads', { who: customer ?? '' })].join(' · ')}</small>
