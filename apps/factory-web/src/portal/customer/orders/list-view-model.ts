@@ -46,7 +46,8 @@ export function termQuery(address: string, f: string): string {
  * drafts come beside its FIRST page and are never counted, so the rows held minus the drafts. The length of every row held skipped as
  * many orders as page 1 had drafts.
  */
-export const nextOffsetOf = (rows: readonly Pick<OrderRow, 'kind'>[]): number => rows.filter((row) => row.kind !== 'DRAFT').length
+// PR-16: nor a withdrawn or refused request (the sheet's `withdrawn=true` rows: never counted by the server, so never an offset).
+export const nextOffsetOf = (rows: readonly Pick<OrderRow, 'kind' | 'life'>[]): number => rows.filter((row) => row.kind !== 'DRAFT' && !(row.kind === 'REQUEST' && row.life === 'WITHDRAWN')).length
 
 /** The group the address names (`?chip=<GROUP>`); anything else (an older address's chip) is everything open. */
 export const groupOfAddress = (value: string | null | undefined): CustomerGroup | null => (isCustomerGroup(value) ? value : null)

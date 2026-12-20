@@ -401,4 +401,55 @@ describe('pg-s1 S1.5 the band of Portal › Orders counts each customer’s own 
     expect(await search('a', 'made-up vests')).toEqual([])
     expect(await search('a', 'PGFX4')).toEqual([draft.a])
   })
+
+  // PR-16 (video build 2026-12-20, CUS-04; design R1 § W4: "Withdraw … It is kept under “Withdrawn”"): the ‹Withdrawn n› chip stayed 0 and
+  // the withdrawn order was never shown — the sheet read dropped every request that was not SENT.
+  it('PR-16: with withdrawn=true the sheet keeps the customer’s withdrawn and refused requests — rows that only open, never counted; each customer its own only', async () => {
+    const before = { a: await numbers('a'), b: await numbers('b') }
+    const closed = async (partyId: string, facts: { readonly number: string; readonly seq: number; readonly status: 'WITHDRAWN' | 'REFUSED'; readonly subject: string }): Promise<string> => {
+      const id = newId()
+      await forced(
+        `INSERT INTO "PortalOrderRequest" (id, "tenantId", "companyId", "partyId", number, "customerSeq", subject, currency, status, "sentAt", "withdrawnAt", "decidedAt", "refuseReason", "createdAt", "updatedAt")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'EUR', $8::"PortalOrderRequestStatus", now(), $9, $10, $11, now(), now())`,
+        [id, T, companyA, partyId, facts.number, facts.seq, facts.subject, facts.status, facts.status === 'WITHDRAWN' ? new Date() : null, facts.status === 'REFUSED' ? new Date() : null, facts.status === 'REFUSED' ? 'Made-up: not this season.' : null],
+      )
+      return id
+    }
+    const gone = {
+      a: await closed(P1, { number: 'RQ-PG-A-0981', seq: 981, status: 'WITHDRAWN', subject: 'PR16 made-up jackets taken back' }),
+      refused: await closed(P1, { number: 'RQ-PG-A-0982', seq: 982, status: 'REFUSED', subject: 'PR16 made-up gloves not accepted' }),
+      b: await closed(world.partyId, { number: 'RQ-PG-B-0983', seq: 983, status: 'WITHDRAWN', subject: 'PR16 made-up vests of brand two' }),
+    }
+    const sheet = await sheetOf('a', '?chip=ALL&limit=200&withdrawn=true')
+    const rows = new Map((sheet.items as Json[]).map((row) => [row.id as string, row]))
+    const NOTHING = { edit: false, send: false, delete: false, takeBack: false, picture: false }
+    expect(rows.get(gone.a)).toMatchObject({ kind: 'REQUEST', status: 'CANCELLED', number: null, yourNumber: { seq: 981, words: { en: 'Your order 981' } }, subject: 'PR16 made-up jackets taken back', words: { en: 'Withdrawn' }, page: { kind: 'request', id: gone.a }, life: 'WITHDRAWN', lifeNote: null, may: NOTHING, departments: null, needsYou: false })
+    expect(rows.get(gone.refused)).toMatchObject({ kind: 'REQUEST', life: 'WITHDRAWN', lifeNote: { kind: 'REFUSED' }, words: { en: 'Not accepted' }, may: NOTHING })
+    expect(rows.get(made.A.catalogue)).toMatchObject({ life: 'SENT' }) // the sent one stays as it was
+    // Never counted: the numbers with and without them are the same, and as before they were made; the other customer's never here.
+    const { count: _count, ...numbersWith } = numbersOf(sheet)
+    const { count: _countWithout, ...numbersWithout } = numbersOf(await sheetOf('a', '?chip=ALL&limit=200'))
+    expect(numbersWith).toEqual(numbersWithout)
+    expect(sheet.count).toBe((await sheetOf('a', '?chip=ALL&limit=200')).count)
+    expect(await numbers('a')).toEqual(before.a)
+    expect(await numbers('b')).toEqual(before.b)
+    expect(rows.has(gone.b)).toBe(false)
+    const text = JSON.stringify(sheet)
+    for (const word of ['brand two', 'RQ-PG-', 'not this season']) expect(text, word).not.toContain(word)
+    // Asked without it (Home's read, the list, the file's chips): none. Not on OPEN, not on a later page.
+    for (const url of ['/portal/sales-orders/sheet?chip=ALL&limit=200', '/portal/sales-orders?chip=ALL&limit=200', '/portal/sales-orders/sheet?chip=OPEN&limit=200&withdrawn=true', '/portal/sales-orders/sheet?chip=ALL&offset=1&withdrawn=true']) {
+      const listed = ids(await ok(browsers.a, url))
+      expect(listed, url).not.toContain(gone.a)
+      expect(listed, url).not.toContain(gone.refused)
+    }
+    // The search finds them as every row: their subject, their own number exactly.
+    expect(ids(await sheetOf('a', `?chip=ALL&withdrawn=true&q=${encodeURIComponent('jackets taken back')}`))).toEqual([gone.a])
+    expect(ids(await sheetOf('a', '?chip=ALL&withdrawn=true&q=%23982'))).toEqual([gone.refused])
+    // The other customer reads its own withdrawn request only.
+    const other = await sheetOf('b', '?chip=ALL&limit=200&withdrawn=true')
+    expect(ids(other)).toContain(gone.b)
+    expect(ids(other)).not.toContain(gone.a)
+    expect(ids(other)).not.toContain(gone.refused)
+    expect(JSON.stringify(other)).not.toContain('PR16 made-up jackets')
+  })
 })

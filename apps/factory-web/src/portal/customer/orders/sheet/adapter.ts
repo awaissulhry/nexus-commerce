@@ -234,7 +234,8 @@ export function sheetOrderOf(order: OrderRow, ctx: SheetOrdersContext): OrdersSh
       deleteDraft: draft && (order.may?.delete ?? false),
       // owr-s2-3 (P5): a sent order the factory has not decided is withdrawn from its "x" (POST …/withdraw: kept under "Withdrawn"); a
       // draft has no Withdraw on the server — its bin deletes it.
-      withdraw: order.kind === 'REQUEST' && (ctx.mayOrder ?? false),
+      // PR-16: never on one withdrawn or refused already (kept under ‹Withdrawn›: open only).
+      withdraw: order.kind === 'REQUEST' && life !== 'WITHDRAWN' && (ctx.mayOrder ?? false),
       askCancel: askable,
       editLines: draft && (order.may?.edit ?? false) ? 'DRAFT' : askable ? 'ASK' : null,
       ...((ctx.mayMark ?? false) && !draft && page !== null ? { mark: true } : {}), // N15: Mark as not read / as read (never in the office's preview)
@@ -323,4 +324,8 @@ export const sheetOrdersOfInquiries = (group: CustomerGroup | null, q: string, r
   requestOrder(requestsOf(group, requests).filter((row) => matchesSearch(row, q, ctx.locale)))
     .map((request) => sheetOrderOfInquiry(request, ctx))
     .filter((order) => showWithdrawn || order.life !== 'WITHDRAWN')
+
+/** PR-16: how many requests written like an e-mail the ‹Withdrawn› chip shows again (closed: declined, closed, withdrawn) — the group's and the search's, as sheetOrdersOfInquiries. */
+export const withdrawnInquiries = (group: CustomerGroup | null, q: string, requests: readonly RequestRow[], locale: 'it' | 'en'): number =>
+  requestsOf(group, requests).filter((row) => matchesSearch(row, q, locale) && inquiryLifeOf(row.state.code) === 'WITHDRAWN').length
 // ---- end owb-po-f4b

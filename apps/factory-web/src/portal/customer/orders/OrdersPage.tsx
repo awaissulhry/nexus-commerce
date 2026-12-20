@@ -65,7 +65,7 @@ import { OrdersSheet } from '../../../lib/orders-sheet/view/OrdersSheet'
 import { SheetPicturesProvider } from '../../../lib/orders-sheet/pictures'
 import { askCellsOf, lastChangeOf, markPlanOf, onePieceCellOf, parseTarget, piecesOf, sizesFromText } from '../../../lib/orders-sheet/rows'
 import type { SheetColumnId, SheetCommit, SheetCommitAnswer, SheetTabTone } from '../../../lib/orders-sheet/model'
-import { fileChipOf, inquiryIdOfKey, isInquiryKey, isPortalSheetFilter, lineIdOfKey, PORTAL_COLUMNS_KEY, PORTAL_SHEET_COLUMNS, PORTAL_SHEET_FILTERS, sheetOrdersOf, sheetOrdersOfInquiries, tabHolds, type PortalSheetFilter } from './sheet/adapter'
+import { fileChipOf, inquiryIdOfKey, isInquiryKey, isPortalSheetFilter, lineIdOfKey, PORTAL_COLUMNS_KEY, PORTAL_SHEET_COLUMNS, PORTAL_SHEET_FILTERS, sheetOrdersOf, sheetOrdersOfInquiries, tabHolds, withdrawnInquiries, type PortalSheetFilter } from './sheet/adapter'
 import { requestHref } from '../requests/model' // owb-po-f4b: a request row's page
 import { MARK_MANY_MAX, markOrder, markOrders } from '../../../lib/order-seen/api' // N15 (Session 3 PR 2)
 import { withWaitsOpen } from '../../../lib/order-waits/model' // N14
@@ -159,7 +159,8 @@ function ListContainer() {
       // The sheet's read: the group's rows with their portal columns, and the band's numbers (the server's, before the search). Closed
       // requests hold no order: the read then brings the band's numbers only.
       // owb-po7: the drafts come with the sheet (the drafts bar holds them) for a reader who keeps drafts.
-      const next = await fetchSheet(api, { chip: chipNow, q, f, ...(ordersNow ? {} : { limit: 1 }), ...(frame.me.permissions.includes('portal.orderDrafts.edit') ? { drafts: true } : {}) }, control.signal)
+      // PR-16: and the withdrawn and refused requests (the ‹Withdrawn n› chip shows them; the server never counts them).
+      const next = await fetchSheet(api, { chip: chipNow, q, f, ...(ordersNow ? {} : { limit: 1 }), ...(frame.me.permissions.includes('portal.orderDrafts.edit') ? { drafts: true } : {}), withdrawn: true }, control.signal)
       if (control.signal.aborted) return
       setRead(next)
       setRows(ordersNow ? next.items : [])
@@ -744,7 +745,8 @@ function ListContainer() {
         />
       ) : null}
       <span className="fw-pos-bar">
-        <WithdrawnChip count={withdrawnCount(rows)} shown={showWithdrawn} onToggle={() => setShowWithdrawn(!showWithdrawn)} />
+        {/* PR-16: the chip counts every row it shows again — the read's withdrawn, refused and cancelled rows and the requests closed (the group's and the search's). */}
+        <WithdrawnChip count={withdrawnCount(rows) + withdrawnInquiries(group, q, requests.state === 'ready' ? requests.rows : [], locale === 'it' ? 'it' : 'en')} shown={showWithdrawn} onToggle={() => setShowWithdrawn(!showWithdrawn)} />
       </span>
     </>
   )
