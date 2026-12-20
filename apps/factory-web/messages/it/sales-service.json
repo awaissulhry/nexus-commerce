@@ -231,7 +231,7 @@
     "rider": "Un motociclista (non nostro cliente)",
     "customersFailed": "Non riesco a leggere i clienti: il caso si può creare per un motociclista.",
     "contact": "Referente",
-    "contactHint": "Chi ha scritto o chiamato: le e-mail di stato vanno a lui.",
+    "contactHint": "Chi ha scritto o chiamato: le e-mail di stato vanno a questa persona.",
     "noContact": "Nessun referente",
     "channel": "Come è arrivato",
     "serial": "Matricola (scansiona o scrivi)",

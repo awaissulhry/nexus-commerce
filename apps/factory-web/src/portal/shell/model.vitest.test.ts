@@ -4,6 +4,7 @@ import { MAX_BODY_LENGTH } from '@nexus/factory-domain/threads/rules'
 import { COMPOSER_REASONS } from '@nexus/factory-domain/threads/partner/rules'
 import { portalTaskSchema, portalTasksSchema, type EmailSettings, type PortalTask } from './api'
 import {
+  accessAdminsOf,
   addressNamesParty,
   allNonEssentialOff,
   emailChanges,
@@ -27,6 +28,7 @@ import {
   backOnFrequency,
 } from './model'
 import { recordTypeKey, THREAD_BODY_LIMIT, threadHeldKey } from './thread-model'
+import { accessAdminLine, type MyAccessModel } from './view/FrameDialogs'
 import { MAX_BODY } from '../../lib/record-thread/composer/model' // pt-t T.2
 
 const PARTY = { id: '0190f0e2-1111-7000-8000-000000000001', code: 'SEED-C1' }
@@ -348,7 +350,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { DESIGNER_ASK_RECORD_TYPES, DESIGNER_ASK_WORDS, DESIGNER_ASKS_PER_DAY } from '@nexus/factory-domain/threads/designer/rules'
 import type { ApiClient } from '../../lib/api/client'
-import { createTranslator, messagesFor } from '../../lib/i18n/messages'
+import { catalogueFor, createTranslator, messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
 import { fetchFactoryDesigner, postMessage } from './api'
 import { DESIGNER_ASK_RECORDS, designerAskedOf, designerBoxShows, designerChipShows, designerRefusalKey, withDesignerMention } from './thread-model'
@@ -542,5 +544,39 @@ describe('owr-s1-7 — the portal menu counts (P1)', () => {
     const api = readFileSync(new URL('./api.ts', import.meta.url), 'utf8')
     // owr-s2-fl3 (moved; prototype ui.js:137 counts drafts): + drafts=true — a draft keeper's Draft orders count (the API's rule).
     expect(api).toContain("api.get('/portal/sales-orders', { query: { chip: 'ALL', limit: 1, drafts: 'true' }, schema: orderCountSchema, signal })")
+  })
+})
+
+// Video look CUS-00 (1:47): My access told the brand's admin "Your admin: Bianca Brand. Ask them to change your access." — the
+// reader WAS Bianca Brand (the role showed "Admin"); in Italian, "Chiedete a lui" made every admin a man.
+describe('My access names who changes the reader\'s access, and speaks to an admin as the admin', () => {
+  const BIANCA = { id: 'u-bianca', displayName: 'Bianca Brand' }
+  const UGO = { id: 'u-ugo', displayName: 'Ugo Test' }
+  const say = (locale: 'en' | 'it', model: Pick<MyAccessModel, 'admins' | 'adminOn'>) => {
+    const t = createTranslator(locale, catalogueFor(locale, 'portal', 'outside'))
+    const line = accessAdminLine(model)
+    return t(line.key, { names: line.names, page: line.page ? t(`access.adminPage.${line.page}`) : '' })
+  }
+
+  it('an admin is not told to ask themself: they read where they change their colleagues\' access, and who changes their own', () => {
+    const alone = accessAdminsOf({ kind: 'CUSTOMER', admins: [BIANCA] }, BIANCA.id)
+    expect(alone).toEqual({ admins: [], adminOn: 'people' })
+    expect(say('en', alone)).toBe("You are your organisation's admin: you change your colleagues' access on Your people. For your own, ask us.")
+    expect(say('it', alone)).toBe("Avete il ruolo di amministratore della vostra organizzazione: l'accesso dei vostri colleghi lo cambiate voi, in «Le vostre persone». Per il vostro, chiedete a noi.")
+    const two = accessAdminsOf({ kind: 'SUPPLIER', admins: [BIANCA, UGO] }, BIANCA.id)
+    expect(two).toEqual({ admins: ['Ugo Test'], adminOn: 'profile' })
+    expect(say('en', two)).toBe("You are an admin: you change your colleagues' access on Profile, under Portal users. For your own, ask Ugo Test or us.")
+    expect(say('it', two)).toBe("Avete il ruolo di amministratore: l'accesso dei vostri colleghi lo cambiate voi, in «Profilo», sotto «Utenti del portale». Per il vostro, chiedete a Ugo Test o a noi.")
+    for (const line of [say('en', alone), say('it', alone), say('en', two), say('it', two)]) expect(line).not.toContain('Bianca Brand')
+  })
+
+  it('anyone else reads who their admin is, in Italian without "lui" or "lei" (the admin may be anyone, or several)', () => {
+    const buyer = accessAdminsOf({ kind: 'CUSTOMER', admins: [BIANCA, UGO] }, 'u-buyer')
+    expect(buyer).toEqual({ admins: ['Bianca Brand', 'Ugo Test'], adminOn: null })
+    expect(say('en', buyer)).toBe('Your admin: Bianca Brand, Ugo Test. Ask them to change your access.')
+    expect(say('it', buyer)).toBe('Chiedete al vostro amministratore (Bianca Brand, Ugo Test) di cambiare il vostro accesso.')
+    expect(say('it', accessAdminsOf(null, 'u-buyer'))).toBe('La vostra organizzazione non ha un amministratore nel portale: chiedete a noi di cambiare il vostro accesso.')
+    // An office preview reads the organisation's admins (it is none of them).
+    expect(accessAdminsOf({ kind: null, admins: [BIANCA] }, 'u-office')).toEqual({ admins: ['Bianca Brand'], adminOn: null })
   })
 })

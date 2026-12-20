@@ -49,7 +49,7 @@
     "ALL_COMPANIES": "Questo record è condiviso da tutte le aziende: invita il partner sul suo preventivo o sul suo ordine.",
     "NO_PARTY": "Questo record non ha cliente, fornitore, laboratorio o marchio: non c'è nessun esterno da invitare.",
     "revoked": "Questo invito è stato revocato.",
-    "ended": "Questo invito è scaduto: invitalo di nuovo per un nuovo periodo."
+    "ended": "Questo invito è scaduto: invita di nuovo la persona per un nuovo periodo."
   },
   "invite": {
     "open": "Condividi con un partner",
@@ -70,9 +70,9 @@
     "viewAlways": "Leggere fa sempre parte di un invito.",
     "until": "Fino al",
     "untilHint": "Il link scade alle 23:59 di quel giorno. Al massimo 180 giorni; un nuovo periodo è un nuovo invito.",
-    "note": "Due parole per lui (facoltativo)",
+    "note": "Due parole per la persona invitata (facoltativo)",
     "noteHint": "Le legge nell'e-mail di invito.",
-    "how": "Come gli arriva",
+    "how": "Come arriva l'invito",
     "mail": "Per e-mail",
     "mailBody": "Mandiamo subito il link all'indirizzo.",
     "link": "Un link da girare",

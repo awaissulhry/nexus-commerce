@@ -37,6 +37,7 @@ import {
 } from './api'
 import { PortalBandProvider, PortalFrameProvider, PortalGuardProvider, portalBrowserApi, usePortalLive, type GuardRegistry, type PortalBand, type PortalFrameValue, type UnsavedGuard } from './frame'
 import {
+  accessAdminsOf, // video look CUS-00: My access speaks to an admin
   allNonEssentialOff,
   emailChanges,
   emailDraftOf,
@@ -864,7 +865,7 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
                 capabilities: (access?.capabilities ?? []).map((capability) => t(`access.capability.${capability}`)),
                 allows: (access?.allows ?? []).map((entry) => t(`access.permission.${entry.permission.replace(/\./g, '_')}`)),
                 until: access?.accessUntil ? formatDate(access.accessUntil, { locale }) : null,
-                admins: (access?.admins ?? []).map((admin) => admin.displayName),
+                ...accessAdminsOf(access, me.user.id),
                 preview: me.preview,
               }}
               onClose={close}

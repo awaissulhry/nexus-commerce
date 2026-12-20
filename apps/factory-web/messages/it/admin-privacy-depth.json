@@ -269,8 +269,8 @@
       }
     },
     "erase": {
-      "title": "Rendere anonimo {name}?",
-      "titleLoading": "Rendi anonimo…",
+      "title": "Rendere anonimi i dati di {name}?",
+      "titleLoading": "Rendere anonimi i dati…",
       "intro": "Cosa si cancella, cosa resta perché la legge lo chiede, e la decisione si registra con il tuo motivo (art. 17 GDPR).",
       "blockedTitle": "Non si può ancora fare",
       "blocked": {
@@ -387,7 +387,7 @@
       "confirm": "Rendi anonimo",
       "erasing": "Anonimizzazione in corso…",
       "failed": "L'anteprima non si è caricata.",
-      "doneTitle": "{name} è reso anonimo",
+      "doneTitle": "Dati di {name} resi anonimi",
       "done": "{anonymised} resi anonimi, {deleted} cancellati, {kept} conservati con il motivo.",
       "logged": "La decisione è registrata con il tuo motivo; lo storico non contiene mai il nome della persona."
     },

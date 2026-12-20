@@ -264,8 +264,8 @@
     "later": "{card} spostata dopo nella coda.",
     "back": "{card} è tornata in Non assegnati.",
     "undone": "Rimesso com'era.",
-    "assigned": "{person} assegnato: {place}.",
-    "removed": "{person} tolto da {place}."
+    "assigned": "Assegnazione salvata: {person} a {place}.",
+    "removed": "Assegnazione tolta: {person} da {place}."
   },
   "refusal": {
     "PAST_DAY": "Un giorno passato resta com'era.",

@@ -92,8 +92,8 @@
       "factory": "Fabbrica"
     },
     "added": "aggiunto",
-    "addedToast": "Aggiunto. La chat lo mostra.",
-    "takenOutToast": "Tolto. La chat lo mostra.",
+    "addedToast": "Persona aggiunta. La chat lo mostra.",
+    "takenOutToast": "Persona tolta. La chat lo mostra.",
     "renamed": "Il nome è cambiato.",
     "media": "Foto, file e vocali",
     "tab": {

@@ -270,7 +270,7 @@
     "copyFailed": "Non copiato: seleziona il testo e copialo a mano.",
     "measured": "Nuove misure salvate (revisione {revision}): attendono il controllo della fabbrica.",
     "openProfile": "Apri il profilo ›",
-    "riderAdded": "{name} ora è un pilota di {team}: la sua pagina è pronta per le misure.",
+    "riderAdded": "{name} ora corre per {team}: la sua pagina è pronta per le misure.",
     "teamMoved": "{name} ora corre per {team}.",
     "teamOff": "{name} ora non corre per nessuna squadra."
   },
@@ -336,7 +336,7 @@
     },
     "noMeasurements": "Ancora nessuna misura",
     "team": "Squadra: {name} ›",
-    "teamLine": "{name} ordina ed è misurato sulla sua pagina; {team} lo elenca tra i suoi piloti.",
+    "teamLine": "{name} ordina e ha le misure sulla sua pagina; {team} ha {name} tra i suoi piloti.",
     "seeAll": "Vedi tutto in Su misura ›",
     "seeAllCount": "Vedi tutti i {count} in Su misura ›",
     "foot": "Le misure restano su ogni profilo, per i ruoli che possono vederle: mai in una riga o in un suggerimento.",
@@ -372,7 +372,7 @@
     "confirm": "Aggiungi pilota",
     "next": "Apri Aggiungi contatto",
     "retry": "Riprova",
-    "made": "{name} è stato creato, ma non è ancora sotto {team}: riprova.",
+    "made": "La scheda di {name} è creata, ma non è ancora sotto {team}: riprova.",
     "problem": {
       "name": "Indica il nome del pilota.",
       "nameLong": "Al massimo 120 caratteri.",

@@ -244,7 +244,7 @@
     "noLots": "Per i lotti serve il permesso di vedere la scheda qualità di un lotto.",
     "noBatch": "L'ordine di produzione non ha ancora un numero di lotto.",
     "noHoldPlace": "Mettere un blocco richiede il permesso di mettere blocchi (chiedi al responsabile qualità).",
-    "assignedOther": "Assegnata a un altro ispettore: è lui che la registra e la firma."
+    "assignedOther": "Assegnata a un altro ispettore, che la registra e la firma."
   },
   "list": {
     "intro": "Ispezioni finali dei capi finiti, il loro rilascio da parte di chi non li ha prodotti, i rilasci revocati e ciò che è bloccato.",

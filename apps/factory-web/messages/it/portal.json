@@ -327,8 +327,14 @@
     "noEnd": "Nessuna scadenza",
     "allowsTitle": "Cosa vi permette il vostro accesso",
     "allowsNone": "Ancora nulla: accettate prima le condizioni del portale.",
-    "admins": "Il vostro amministratore: {names}. Chiedete a lui di cambiare il vostro accesso.",
+    "admins": "Chiedete al vostro amministratore ({names}) di cambiare il vostro accesso.",
     "noAdmin": "La vostra organizzazione non ha un amministratore nel portale: chiedete a noi di cambiare il vostro accesso.",
+    "youAdmin": "Avete il ruolo di amministratore: l'accesso dei vostri colleghi lo cambiate voi, in {page}. Per il vostro, chiedete a {names} o a noi.",
+    "youOnlyAdmin": "Avete il ruolo di amministratore della vostra organizzazione: l'accesso dei vostri colleghi lo cambiate voi, in {page}. Per il vostro, chiedete a noi.",
+    "adminPage": {
+      "people": "«Le vostre persone»",
+      "profile": "«Profilo», sotto «Utenti del portale»"
+    },
     "capability": {
       "comment": "commentare",
       "upload": "inviare file",

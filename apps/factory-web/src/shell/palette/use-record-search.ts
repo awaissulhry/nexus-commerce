@@ -7,14 +7,15 @@ import type { CompanyRef } from '../../lib/session/session'
 import { searchRecords } from '../../areas/search/api'
 import { resultHref, searchPageHref } from '../../areas/search/model'
 import { OFFICE_PAGES } from '../nav/office-nav'
-import type { PaletteRecord, PaletteRecords } from './palette-model'
+import { lastAnswerOf, type PaletteRecord, type PaletteRecords } from './palette-model'
 
 /**
  * The palette's record search (B-W2a-32; SCR-004 Records and Exact number groups): the container side. The palette
  * view reports what is typed (`onQuery`); this waits for a pause (180 ms), asks `GET /search` for the first 8 records
  * as the screen's company, drops an answer to an older query, says "Still loading…" after about a second, and maps each
  * result to the address it opens (its company's Office, its record page or its panels). A query under two characters
- * asks nothing.
+ * asks nothing. While a new query loads, the last answer is kept (`last`): the palette keeps its rows on screen instead of
+ * emptying to a skeleton at every key (video look OFF-02).
  */
 
 const PAUSE_MS = 180
@@ -45,7 +46,7 @@ export function useRecordSearch({ company, companies }: { company: string; compa
         setRecords(IDLE)
         return
       }
-      setRecords({ query, state: 'loading', hits: [], total: 0, allHref: searchPageHref(company, query) })
+      setRecords((current) => ({ query, state: 'loading', hits: [], total: 0, allHref: searchPageHref(company, query), last: lastAnswerOf(current) }))
       timers.current.slow = setTimeout(() => setRecords((current) => (current.query === query && current.state === 'loading' ? { ...current, state: 'slow' } : current)), SLOW_MS)
       timers.current.pause = setTimeout(() => {
         const request = new AbortController()

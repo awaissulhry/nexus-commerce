@@ -525,7 +525,7 @@ describe('Add rider… and Change team… (W2.3)', () => {
 
   it('the half-failure: the rider was made, not yet under the team — said in words, and Try again sends only the team change', () => {
     expect(say('en')(said('rider.made', { params: { name: 'Marco Valli', team: 'Moda Demo' } }))).toBe('Marco Valli was made, not yet under Moda Demo: Try again.')
-    expect(say('it')(said('rider.made', { params: { name: 'Marco Valli', team: 'Moda Demo' } }))).toBe('Marco Valli è stato creato, ma non è ancora sotto Moda Demo: riprova.')
+    expect(say('it')(said('rider.made', { params: { name: 'Marco Valli', team: 'Moda Demo' } }))).toBe('La scheda di Marco Valli è creata, ma non è ancora sotto Moda Demo: riprova.')
     const container = readFileSync(new URL('./use-people-tab.ts', import.meta.url), 'utf8')
     // A made rider is kept by the window: the next try skips the create and sends only PUT /parties/:rider/team.
     expect(container).toContain('let rider = dialog.made ?? (dialog.picked ?')

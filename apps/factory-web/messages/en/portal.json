@@ -329,6 +329,12 @@
     "allowsNone": "Nothing yet: accept the portal terms first.",
     "admins": "Your admin: {names}. Ask them to change your access.",
     "noAdmin": "Your organisation has no admin in the portal: ask us to change your access.",
+    "youAdmin": "You are an admin: you change your colleagues' access on {page}. For your own, ask {names} or us.",
+    "youOnlyAdmin": "You are your organisation's admin: you change your colleagues' access on {page}. For your own, ask us.",
+    "adminPage": {
+      "people": "Your people",
+      "profile": "Profile, under Portal users"
+    },
     "capability": {
       "comment": "comment",
       "upload": "send files",

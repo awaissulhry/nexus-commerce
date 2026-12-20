@@ -181,7 +181,7 @@
     "reporter": "Come possiamo contattarvi?",
     "reporterHint": "Facoltativo. Usato solo per chiedervi di questa segnalazione.",
     "reporterOffice": "Chi l'ha segnalato",
-    "reporterOfficeHint": "Come si è presentato. Si cancella su richiesta.",
+    "reporterOfficeHint": "Il nome che ha dato. Si cancella su richiesta.",
     "scan": "Inquadra l'etichetta",
     "serial": "Numero di serie",
     "serialHint": "Sull'etichetta interna del capo, sotto il codice a barre.",

@@ -7,6 +7,7 @@ import { Countdown, Modal } from '../../../lib/i18n/ds-parts'
 import { LOCALES, LOCALE_NAMES, type Locale } from '../../../lib/i18n/locales'
 import { useT } from '../../../lib/i18n/provider'
 import type { ThemeMode } from '../../../lib/theme/theme'
+import type { AccessAdminPage } from '../model'
 
 /**
  * The frame's small pop-ups (design portal.frame): Still there? (two minutes before the idle sign-out), Keyboard shortcuts
@@ -165,9 +166,22 @@ export interface MyAccessModel {
   allows: readonly string[]
   /** The end of access, written; null: none. */
   until: string | null
-  /** "Your admin is …": the organisation's admins. */
+  /** "Your admin is …": the organisation's admins (the reader left out when they are one). */
   admins: readonly string[]
   preview: boolean
+  /**
+   * The reader is one of the admins (video look CUS-00): the line says so, where they change the colleagues' access, and that
+   * their own is changed by another admin or by us (Your people holds a person's own row). Absent or null: not an admin.
+   */
+  adminOn?: AccessAdminPage | null
+}
+
+/** My access's last line: who changes the reader's access (an admin reads where they change the others'). A `portal` key. */
+export function accessAdminLine(model: Pick<MyAccessModel, 'admins' | 'adminOn'>): { key: string; names: string; page: AccessAdminPage | null } {
+  const names = model.admins.join(', ')
+  const page = model.adminOn ?? null
+  if (page) return { key: model.admins.length > 0 ? 'access.youAdmin' : 'access.youOnlyAdmin', names, page }
+  return { key: model.admins.length > 0 ? 'access.admins' : 'access.noAdmin', names, page }
 }
 
 export function MyAccessView({ model, onClose, onRetry }: { model: MyAccessModel; onClose: () => void; onRetry?: () => void }) {
@@ -207,11 +221,17 @@ export function MyAccessView({ model, onClose, onRetry }: { model: MyAccessModel
               <p className="fw-pdialog-text">{t('access.allowsNone')}</p>
             )}
           </section>
-          <p className="fw-pdialog-text">{model.admins.length > 0 ? t('access.admins', { names: model.admins.join(', ') }) : t('access.noAdmin')}</p>
+          <AdminLine model={model} />
         </div>
       )}
     </Modal>
   )
+}
+
+function AdminLine({ model }: { model: MyAccessModel }) {
+  const t = useT('portal')
+  const line = accessAdminLine(model)
+  return <p className="fw-pdialog-text">{t(line.key, { names: line.names, page: line.page ? t(`access.adminPage.${line.page}`) : '' })}</p>
 }
 
 // ── Language and theme ───────────────────────────────────────────────────────────────────────────────────────────────

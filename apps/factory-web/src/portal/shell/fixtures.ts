@@ -493,6 +493,19 @@ export const designScreen = defineDesignScreen<PortalFrameCaseBuilder>({
         }
       }),
     },
+    {
+      id: 'access-admin',
+      label: 'Pop-up: My access, read by an admin',
+      model: caseOf((locale) => {
+        const t = words(locale)
+        return {
+          shell: shell(locale),
+          page: home(locale),
+          popup: { kind: 'access', model: { open: true, state: 'ready', role: t('role.customer-admin'), prices: true, capabilities: [t('access.capability.comment'), t('access.capability.upload'), t('access.capability.approve')], allows: ['portal_home_view', 'portal_salesOrders_view', 'portal_colleagues_view', 'portal_colleagues_manage'].map((key) => t(`access.permission.${key}`)), until: null, admins: [], adminOn: 'people', preview: false } },
+        }
+      }),
+      note: 'Video look CUS-00: an admin is not told "Your admin: <their own name>". They read that they change their colleagues\' access on Your people, and who changes their own.',
+    },
     { id: 'display', label: 'Pop-up: Language and theme', model: caseOf((locale) => ({ shell: shell(locale), page: home(locale), popup: { kind: 'display', model: { open: true, locale, theme: 'system', preview: false } } })), note: 'The language is the person’s own (the portal and our mails speak it); the theme is this device’s.' },
     { id: 'search', label: 'Pop-up: Search by their PO number', model: caseOf((locale) => ({ shell: shell(locale), page: home(locale), popup: searchPopup(locale) })), note: 'Grouped as the portal shows them; their reference first, the typed words marked; Enter opens; ⌘-click a new tab.' },
     { id: 'search-error', label: 'Pop-up: Search not answering', model: caseOf((locale) => ({ shell: shell(locale), page: home(locale), popup: searchPopup(locale, 'error') })) },

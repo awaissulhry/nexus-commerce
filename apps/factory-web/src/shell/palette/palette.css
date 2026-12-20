@@ -114,3 +114,15 @@
 .fw-palette-similar {
   font-style: italic;
 }
+
+/* Video look OFF-02: the last answer's rows stay while the next query loads; this small hint by the Records heading says so. */
+.fw-palette-busy {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  margin-left: var(--nds-space-8);
+  vertical-align: middle;
+  font-weight: var(--nds-font-weight-normal);
+  text-transform: none;
+  letter-spacing: normal;
+}
