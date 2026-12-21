@@ -462,7 +462,7 @@ describe('owr-s2-ov2a: the office Confirm passes the Send checks and a made-to-m
     ])
     expect(checks).toEqual([
       { code: 'SHIP_TO_ARCHIVED', words: 'The delivery address of the draft is no longer active.', overridable: true },
-      { code: 'STYLE_NOT_SOLD', words: "Line 4: the style is no longer in this customer's catalogue.", overridable: true },
+      { code: 'STYLE_NOT_SOLD', words: "Line 4: the style is not in this customer's catalogue.", overridable: true },
       { code: 'SIZES_NOT_TOTAL', words: 'Lines 1, 3: the sizes do not add up to the total asked.', overridable: true },
       { code: 'MTM_CLOSED', words: 'Line 7: made to measure is not open for this customer yet.', overridable: true },
       { code: 'GARMENT_TYPE_GONE', words: 'Line 8: the garment type is no longer offered made to measure.', overridable: true },

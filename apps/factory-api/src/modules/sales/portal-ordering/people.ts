@@ -72,7 +72,9 @@ export function customLineFactsOf(line: LineRow & { readonly kind: CustomLineKin
   const own = people.filter((person) => person.lineId === line.id)
   const style = line.styleId ? namedStyleOf(catalogue, line.styleId) : undefined // the customer's own design too: never "no longer sold"
   const code = line.styleId ? catalogue.codes.get(line.styleId) : undefined
-  const colourway = line.colourwayId ? style?.colourways.find((entry) => entry.id === line.colourwayId) : undefined
+  // PR-25: a colour of a style of our open range the catalogue does not offer is read as it is (never "discontinued" while it is ACTIVE).
+  const colours = style ?? (line.styleId ? catalogue.factoryRange?.get(line.styleId) : undefined)
+  const colourway = line.colourwayId ? colours?.colourways.find((entry) => entry.id === line.colourwayId) : undefined
   return {
     id: line.id,
     kind: line.kind,
@@ -151,15 +153,21 @@ export type OwnPriced = { readonly brandUnitPrice?: string | null | undefined }
 
 const blankToNull = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
 
-/** A described or made-to-measure line against the customer's catalogue today and the garment types (400 issues; made to measure off is the caller's 409). */
-export function checkCustomLine(line: CustomLineInput, catalogue: CustomerCatalogue, mtm: MadeToMeasure, at = 'body/line'): Issue[] {
+/**
+ * A described or made-to-measure line against the customer's catalogue today and the garment types (400 issues; made to measure off is
+ * the caller's 409). `door` (PR-25): the office may also name a style of the factory's open range that this customer's catalogue does not
+ * offer (catalogue `factoryRange`; the Owner's R3: a warning, never a stop) — the line keeps STYLE_NOT_SOLD and the office's Confirm asks
+ * to go on anyway. The portal keeps its catalogue; another customer's own design stays refused at both doors (the brand wall).
+ */
+export function checkCustomLine(line: CustomLineInput, catalogue: CustomerCatalogue, mtm: MadeToMeasure, at = 'body/line', door: 'portal' | 'office' = 'portal'): Issue[] {
   const issues: Issue[] = customLineShapeProblems(line).map((message) => ({ path: at, message }))
   const styleId = blankToNull(line.styleId)
-  const style = styleId ? namedStyleOf(catalogue, styleId) : undefined
+  const style = styleId ? (namedStyleOf(catalogue, styleId) ?? (door === 'office' ? catalogue.factoryRange?.get(styleId) : undefined)) : undefined
   if (styleId) {
     // od-s s.4 (addendum R3): a product row names any style of the customer's catalogue (the open range or its own label; never
     // another customer's own label: the catalogue holds only what may be offered to this customer). Session 2 PR 2 (N5): or a design of
-    // its own that is not offered yet (New… makes one); any other style: the same words, whatever it is.
+    // its own that is not offered yet (New… makes one); PR-25: the office, a style of our open range too; any other style: the same
+    // words, whatever it is.
     if (!style) issues.push({ path: `${at}/styleId`, message: 'Not a style of your catalogue.' })
   }
   const colourwayId = blankToNull(line.colourwayId)

@@ -215,6 +215,9 @@
       "needTopic": "Name the option first.",
       "needChoices": "Type at least two choices, one per row."
     },
+    "problem": {
+      "STYLE_NOT_SOLD": "{style} is not in this customer’s catalogue: at Confirm you can go on anyway."
+    },
     "save": {
       "notYet": "Saves when you type",
       "readonly": "You can read, not change: your role does not manage orders."

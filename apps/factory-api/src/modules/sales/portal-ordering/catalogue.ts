@@ -86,6 +86,14 @@ export interface CustomerCatalogue {
    * offered size, no price, never a CATALOGUE line. Empty when no styles were asked for.
    */
   readonly own: ReadonlyMap<string, OwnStyle>
+  /**
+   * PR-25 (the Owner's R3: a business check is a warning with "Do it anyway", never a stop): the factory's OPEN range among the styles
+   * asked for that the catalogue does not offer (no price for this customer yet, or not ACTIVE) — no brand, not archived, of this
+   * company or every company; their colours as the catalogue's (everyone's, or made for this customer). Only the OFFICE may name one on
+   * a row (./people checkCustomLine, door 'office'): the line keeps STYLE_NOT_SOLD, said as a warning, and the office's Confirm asks to
+   * go on anyway (factory-domain office confirmSendChecks). Never another customer's own design (the brand wall). Absent: none read.
+   */
+  readonly factoryRange?: ReadonlyMap<string, OwnStyle>
   /** Colourways of every style asked for: id → its style, code, name. */
   readonly colourways: ReadonlyMap<string, { readonly styleId: string; readonly code: string; readonly name: string }>
 }
@@ -158,11 +166,14 @@ export async function readCatalogue(db: FactoryClient | CommandTx, input: { read
   }
   const unsold = [...new Set(input.styleIds ?? [])].filter((id) => !styles.has(id))
   const own = unsold.length === 0 ? [] : await ownDesignsOf(db, { companyId: input.companyId, partyId: input.partyId, offered: [], styleIds: unsold })
+  // PR-25: the factory's open range asked for and not offered (read above already: no other read; the colours were walled above).
+  const range = rows.filter((row) => unsold.includes(row.id) && row.brandPartyId === null && row.status !== 'ARCHIVED' && (row.companyId === null || row.companyId === input.companyId))
   return {
     currency,
     chain,
     styles,
     own: new Map(own.map((row) => [row.id, { id: row.id, code: row.code, range: row.sizes, colourways: row.colourways.map((colourway) => ({ id: colourway.id, code: colourway.code, name: colourway.name, available: colourway.status === 'ACTIVE' })) }])),
+    factoryRange: new Map(range.map((row) => [row.id, { id: row.id, code: row.code, range: row.sizes, colourways: row.colourways.map((colourway) => ({ id: colourway.id, code: colourway.code, name: colourway.name, available: colourway.status === 'ACTIVE' })) }])), // PR-25
     codes: new Map(rows.map((row) => [row.id, { code: row.code, name: row.name }])),
     colourways: new Map(rows.flatMap((row) => row.colourways.map((colourway) => [colourway.id, { styleId: row.id, code: colourway.code, name: colourway.name }] as const))),
   }

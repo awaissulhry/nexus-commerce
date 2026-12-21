@@ -215,6 +215,9 @@
       "needTopic": "Prima dai un nome all’opzione.",
       "needChoices": "Scrivi almeno due scelte, una per riga."
     },
+    "problem": {
+      "STYLE_NOT_SOLD": "{style} non è nel catalogo di questo cliente: alla conferma puoi procedere comunque."
+    },
     "save": {
       "notYet": "Si salva quando scrivi",
       "readonly": "Puoi leggere, non modificare: il tuo ruolo non gestisce gli ordini."

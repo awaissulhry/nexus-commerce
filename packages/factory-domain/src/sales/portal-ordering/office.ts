@@ -465,7 +465,8 @@ const linesNamed = (seqs: readonly number[]): string => (seqs.length === 1 ? `Li
 export const CONFIRM_WORDS: Readonly<Record<ConfirmSendCode | typeof MTM_AS_ORDER, (seqs: readonly number[]) => string>> = Object.freeze({
   TOO_MANY_LINES: () => `A request holds at most ${ORDERING_LIMITS.lines} lines: take some out first.`,
   SHIP_TO_ARCHIVED: () => 'The delivery address of the draft is no longer active.',
-  STYLE_NOT_SOLD: (seqs: readonly number[]) => `${linesNamed(seqs)}: the style is no longer in this customer's catalogue.`,
+  // PR-25: "not", never "no longer": the office may name a style of our range this customer was never offered (a row's warning).
+  STYLE_NOT_SOLD: (seqs: readonly number[]) => `${linesNamed(seqs)}: the style is not in this customer's catalogue.`,
   SIZES_NOT_TOTAL: (seqs: readonly number[]) => `${linesNamed(seqs)}: the sizes do not add up to the total asked.`,
   MTM_CLOSED: (seqs: readonly number[]) => `${linesNamed(seqs)}: made to measure is not open for this customer yet.`,
   GARMENT_TYPE_GONE: (seqs: readonly number[]) => `${linesNamed(seqs)}: the garment type is no longer offered made to measure.`,

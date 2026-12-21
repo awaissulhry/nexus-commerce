@@ -392,5 +392,31 @@ export function gridRowWords(code: GridRowCode, size = '', who: Words = { it: ''
   return { it: words.it.replace('{size}', () => size).replace('{who}', () => who.it), en: words.en.replace('{size}', () => size).replace('{who}', () => who.en) }
 }
 
+/**
+ * PR-25 (the honest-UI law: a refused row says WHY, never only "This row is not valid."): the words of an INVALID row from its first
+ * issue. The product, its colour or its garment type, in both languages and in the door's voice (the portal: the customer, IT "voi"; the
+ * office: "this customer", IT "tu"); any other issue as the server says it, after "This row is not valid:". No other customer is named.
+ */
+const INVALID_FIELD_WORDS: Readonly<Record<'styleId' | 'colourwayId' | 'garmentType', Readonly<Record<'portal' | 'office', Words>>>> = Object.freeze({
+  styleId: {
+    portal: { it: 'Questo prodotto non è nel vostro catalogo: sceglietene uno dall’elenco, o scrivetelo con parole vostre.', en: 'This product is not in your catalogue: pick one from the list, or write it in your own words.' },
+    office: { it: 'Questo cliente non può ordinare questo prodotto: scegline uno dall’elenco, o scrivilo a parole.', en: 'This customer cannot order this product: pick one from the list, or write it in words.' },
+  },
+  colourwayId: {
+    portal: { it: 'Questo colore non è disponibile per questo prodotto: sceglietene un altro, o scrivete il colore a parole.', en: 'This colour is not available for this product: pick another, or write the colour in words.' },
+    office: { it: 'Questo colore non è disponibile per questo prodotto: scegline un altro, o scrivi il colore a parole.', en: 'This colour is not available for this product: pick another, or write the colour in words.' },
+  },
+  garmentType: {
+    portal: { it: 'La fabbrica non fa questo tipo di capo: sceglietene uno dall’elenco.', en: 'The factory does not make this garment type: pick one from the list.' },
+    office: { it: 'La fabbrica non fa questo tipo di capo: scegline uno dall’elenco.', en: 'The factory does not make this garment type: pick one from the list.' },
+  },
+})
+export function invalidRowWords(issue: { readonly path: string; readonly message: string } | undefined, door: 'portal' | 'office'): Words {
+  const field = issue?.path.split('/').pop()
+  if (field === 'styleId' || field === 'colourwayId' || field === 'garmentType') return INVALID_FIELD_WORDS[field][door]
+  const said = issue?.message.trim()
+  return said ? { it: `Questa riga non è valida: ${said}`, en: `This row is not valid: ${said}` } : GRID_ROW_WORDS.INVALID
+}
+
 /** Whether a line of that kind is one of the custom kinds (described, made to measure). */
 export const isCustomKind = (kind: LineKind): kind is CustomLineKind => kind === 'DESCRIBED' || kind === 'MADE_TO_MEASURE'

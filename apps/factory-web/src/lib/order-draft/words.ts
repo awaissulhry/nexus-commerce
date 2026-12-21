@@ -39,6 +39,7 @@ export const OFFICE_VOICE: ReadonlySet<string> = new Set([
   'opt.namesOnly',
   'opt.needChoices',
   'opt.needTopic',
+  'problem.STYLE_NOT_SOLD', // PR-25: the office's warning on a product of our range the customer's catalogue does not offer
   'save.notYet',
   'save.readonly',
   'siz.peopleFirst',
