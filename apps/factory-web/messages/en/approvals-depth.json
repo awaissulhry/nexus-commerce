@@ -310,6 +310,7 @@
     "changes_one": "1 change",
     "changes_other": "{count} changes",
     "noChanges": "The request approves the record as it is now: nothing in it changes field by field.",
+    "valueNotShown": "A detail not shown here",
     "changeUnnamed": "Another detail of the record",
     "rules": "Why it needs a yes",
     "noRule": "No rule is named on it.",

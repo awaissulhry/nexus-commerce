@@ -16,6 +16,11 @@ import {
 } from '@nexus/factory-domain/approvals/rules'
 import type { Grain } from '@nexus/factory-domain/auth/grains/grains'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+// FR-6 (fix round 21 Dec, R4 D): each value with its words — never JSON, an id, a bare code or money without its grain.
+import { changeWords, currencyOfFacts, factWords, fileIdsOf, type ValueContext } from '@nexus/factory-domain/approvals/value-words'
+import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
+import { can } from '@nexus/factory-domain/core/permissions'
+import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced'
 import { actorOf, type OfficeContext } from '../../core/context'
 import type { taskDetail, taskRow } from './contract'
 import { recheckSubject, type Recheck } from './engine'
@@ -57,7 +62,33 @@ async function lookups(db: Reader, tasks: readonly TaskRow[], detail: boolean) {
   const roles = await roleNames(db, [...tasks.map((task) => task.approverRoleId), ...rules.map((rule) => rule.approverRoleId)])
   const workerIds = [...new Set(tasks.map((task) => task.requestedByWorkerId).filter((id): id is string => id !== null))]
   const workers = workerIds.length ? new Map((await db.worker.findMany({ where: { id: { in: workerIds } }, select: { id: true, displayName: true, userId: true } })).map((worker) => [worker.id, worker])) : new Map<string, { id: string; displayName: string; userId: string | null }>()
-  return { rules: new Map(rules.map((rule) => [rule.id, rule])), people, roles, workers, detail }
+  // FR-6: the currency a request's money is in — its `currency` fact, else its cost sheet's (COST_SHEET), else its company's.
+  const companyIds = [...new Set(tasks.map((task) => task.companyId))]
+  const companies = companyIds.length ? new Map((await db.company.findMany({ where: { id: { in: companyIds } }, select: { id: true, currency: true } })).map((company) => [company.id, company.currency])) : new Map<string, string>()
+  const sheetIds = [...new Set(tasks.filter((task) => task.kind === 'COST_SHEET').map((task) => task.recordId))]
+  const sheets = sheetIds.length ? new Map((await db.costSheet.findMany({ where: { id: { in: sheetIds } }, select: { id: true, currency: true } })).map((sheet) => [sheet.id, sheet.currency])) : new Map<string, string>()
+  return { rules: new Map(rules.map((rule) => [rule.id, rule])), people, roles, workers, detail, companies, sheets }
+}
+
+type Lookups = Awaited<ReturnType<typeof lookups>>
+
+/** FR-6: what a request's values are worded with (the file's name is added by the detail, only with files.read). */
+function valueContextOf(task: TaskRow, facts: ReadonlyArray<{ readonly field: string; readonly value: unknown }>, grains: ReadonlySet<Grain>, data: Lookups): ValueContext {
+  const own = task.kind === 'COST_SHEET' ? (data.sheets.get(task.recordId) ?? null) : null
+  return { currency: own ?? currencyOfFacts(facts, data.companies.get(task.companyId) ?? null), grains }
+}
+
+/**
+ * FR-6: the name of the file a request names (a decision's evidence), for a reader who may open it — files.read over its company
+ * (and its customer), not deleted, a priced file only with the price grain; anyone else reads "a file". One read, detail only.
+ */
+async function fileNameOf(db: Reader, task: TaskRow, view: ViewContext, changes: ReadonlyArray<{ readonly field: string; readonly from: unknown; readonly to: unknown }>): Promise<string | null> {
+  const ids = fileIdsOf(task.kind, changes)
+  if (ids.length === 0) return null
+  const actor = actorOf(view.context)
+  const file = await db.storedFile.findFirst({ where: { id: { in: ids }, deletedAt: null }, select: { originalName: true, companyId: true, partyId: true, priced: true } })
+  if (!file || !can(actor, FILES_READ, { companyId: file.companyId ?? task.companyId, partyId: file.partyId })) return null
+  return mayOpenPriced(file, seesPrices(actor)) ? file.originalName : null
 }
 
 function sentenceOf(rule: RuleRef, grains: ReadonlySet<Grain>, names: { people: Map<string, string>; roles: Map<string, string> }): Words {
@@ -88,11 +119,12 @@ async function subjectOfTask(db: Reader, task: TaskRow): Promise<{ readonly rech
   return { recheck: task.status === 'PENDING' ? recheckSubject(task, kind, subject) : null, words: { label: subject?.label ?? null, parent: parent ? { type: parent.type, id: parent.id } : null } }
 }
 
-function rowOf(task: TaskRow, view: ViewContext, data: Awaited<ReturnType<typeof lookups>>, recheckState: Recheck | null, words: SubjectWords): TaskRowView {
+function rowOf(task: TaskRow, view: ViewContext, data: Lookups, recheckState: Recheck | null, words: SubjectWords): TaskRowView {
   const me = view.context.actorId
   const grains = grainsOf(actorOf(view.context))
   const fields = fieldsOfKind(task.kind)
   const preview = parsePreview(task.preview)
+  const values = valueContextOf(task, preview.facts, grains, data)
   const worker = task.requestedByWorkerId ? data.workers.get(task.requestedByWorkerId) : undefined
   const askers = [task.requestedById, task.createdById, worker?.userId ?? null].filter((id): id is string => id !== null)
   const deciding = task.ruleIds.map((id) => data.rules.get(id)).find((rule) => rule && rule.approverRoleId === task.approverRoleId && rule.approverUserId === task.approverUserId)
@@ -117,7 +149,7 @@ function rowOf(task: TaskRow, view: ViewContext, data: Awaited<ReturnType<typeof
     signatureMeaning: task.signatureMeaning as ApprovalMeaning | null,
     requireStepUp: task.requireStepUp,
     changeSize: changeSize(preview.changes),
-    facts: preview.facts.filter((fact) => !heldGrain(fact.grain, grains)).map((fact) => ({ field: fact.field, label: labelOf(fields, fact.field), value: fact.value, grain: fact.grain ?? null })),
+    facts: preview.facts.filter((fact) => !heldGrain(fact.grain, grains)).map((fact) => ({ field: fact.field, label: labelOf(fields, fact.field), value: fact.value, words: factWords(task.kind, fact.field, fields.find((entry) => entry.id === fact.field), fact.value, values), grain: fact.grain ?? null })),
     requestedAt: toUtcIso(task.requestedAt),
     dueAt: task.dueAt ? toUtcIso(task.dueAt) : null,
     overdue: pending && task.dueAt !== null && task.dueAt.getTime() < view.now.getTime(),
@@ -200,10 +232,14 @@ export async function taskDetailOf(db: Reader, task: TaskRow, view: ViewContext,
   const check = decideCheck(view.context, task, askers, view.roles)
   const approve = check.allowed ? row.approve : check.code === 'OWN_REQUEST' ? { allowed: false, why: ownRequestWords(deciders.map((entry) => entry.name)) } : row.approve
   const changed = state?.state === 'CHANGED' ? state.changed.filter((entry) => !heldGrain(entry.grain, grains)) : []
+  // FR-6: the values in words; a re-checked fact is said as the fact it is (its definition), a change as its kind's table says.
+  const changes = preview.changes.filter((change) => !heldGrain(change.grain, grains))
+  const values: ValueContext = { ...valueContextOf(task, preview.facts, grains, data), fileName: await fileNameOf(db, task, view, changes) }
+  const factSaid = (field: string, value: unknown) => factWords(task.kind, field, fields.find((entry) => entry.id === field), value, values)
   return {
     ...row,
     approve,
-    changes: preview.changes.filter((change) => !heldGrain(change.grain, grains)).map((change) => ({ field: change.field, label: labelOf(fields, change.field), from: change.from, to: change.to, grain: change.grain ?? null })),
+    changes: changes.map((change) => ({ field: change.field, label: labelOf(fields, change.field), from: change.from, to: change.to, ...changeWords(task.kind, change.field, change.from, change.to, values), grain: change.grain ?? null })),
     fingerprint: task.fingerprint,
     recheckLine:
       state === null || state.state === 'UNKNOWN_KIND'
@@ -211,7 +247,7 @@ export async function taskDetailOf(db: Reader, task: TaskRow, view: ViewContext,
         : {
             checkedAt: toUtcIso(view.now),
             words: state.state === 'CURRENT' ? `Still current · checked ${toUtcIso(view.now)}` : state.state === 'GONE' ? APPROVAL_REFUSALS.SUBJECT_GONE : staleWords(changed, label),
-            changed: changed.map((entry) => ({ field: entry.field, label: labelOf(fields, entry.field), was: entry.was, now: entry.now, grain: entry.grain })),
+            changed: changed.map((entry) => ({ field: entry.field, label: labelOf(fields, entry.field), was: entry.was, now: entry.now, wasWords: factSaid(entry.field, entry.was), nowWords: factSaid(entry.field, entry.now), grain: entry.grain })),
           },
     rules: task.ruleIds.flatMap((id) => {
       const rule = data.rules.get(id)

@@ -76,7 +76,7 @@ describe('F-PR-05b — requests and approvals asked of the customer', () => {
     expect(answered.map((row) => row.status)).toEqual(['REFUSED'])
     const onThem = request(WO, { id: 'r-them', status: 'COUNTERED', waitingOn: 'CUSTOMER', askedAt: '2026-10-01T09:00:00.000Z' })
     expect(requestsOf([onThem, request(WO)]).waiting.map((row) => row.id)).toEqual([request(WO).id, 'r-them'])
-    expect(answerHref('/w/DEMO', 'r 1')).toBe('/w/DEMO/home/approvals?open=r%201')
+    expect(answerHref('/w/DEMO', 'r 1')).toBe('/w/DEMO/home/approvals?open=r%201&as=request') // FR-6: asked as a request only
   })
 
   it('how long it waits: just now, hours under two days, else days', () => {

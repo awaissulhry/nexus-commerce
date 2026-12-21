@@ -150,7 +150,9 @@ describe('the rules of the screen', () => {
     const built = OFFICE_PAGES
     expect(openAddress({ ...base, anchor: 'task:t1' }, built)).toBe('/home/tasks?open=t1')
     expect(openAddress({ ...base, anchor: 'today:MENTION:so1:n1' }, built)).toBe(`/home/today?open=${encodeURIComponent('MENTION:so1:n1')}`)
+    // FR-6 (R2 #11): an approval says what it is when its record does (an engine request, a quote's approval); else the old address.
     expect(openAddress({ ...base, anchor: 'approval:r1' }, built)).toBe('/home/approvals?open=r1')
+    expect(openAddress({ ...base, record: { type: 'ApprovalTask', id: 'r1', label: 'PO-1' }, anchor: 'approval:r1' }, built)).toBe('/home/approvals?open=r1&as=task')
     expect(openAddress({ ...base, anchor: 'alert:a1' }, built)).toMatch(/^\/(home\/alerts\?open=a1|records\/Alert\/a1)/)
     // B-TH-224 (thread-G03): a notice about a message opens that exact message.
     expect(openAddress({ ...base, anchor: 'message:m1' }, built)).toBe('/sales/orders/so1?message=m1')

@@ -10,6 +10,8 @@ import { leadOf, namesGroup, REQUEST_INBOX_KIND, type RequestGroup } from './req
 // F-SA-245: a work-order change waiting (B-SA-044's Today row) opens its decide window here.
 import { changeIdOfRow } from './work-order-changes/model'
 import { formatBareMoney, formatMoney } from '../../../lib/i18n/format'
+// FR-6 (R2 #11): what an opened id is, said by its door (`&as=`).
+import { OPEN_KIND_PARAM, openKindOf, type OpenKind } from './open-kind'
 
 /**
  * Home › Approvals in depth (B-W2b-307; PLT-085; design home.approvals): ONE inbox for every request that needs a yes, in
@@ -271,15 +273,20 @@ export function countsOf(sources: {
 export interface InboxControls extends InboxFilter {
   readonly view: InboxView
   readonly open: string | null
+  /** FR-6 (R2 #11): what the opened id is, when its door said it (`&as=`); kept only with that id. */
+  readonly opens?: OpenKind | null
 }
 
 export function controlsOf(params: { get(name: string): string | null } | null | undefined): InboxControls {
+  const open = params?.get('open') || null
+  const opens = open ? openKindOf(params?.get(OPEN_KIND_PARAM)) : null
   return {
     view: inboxViewOf(params?.get('view')),
     f: withOlder(APPROVAL_FILTERS, termOfAddress(params), { kind: params?.get('kind') }),
     q: params?.get('q') ?? '',
     changed: params?.get('changed') === '1',
-    open: params?.get('open') || null,
+    open,
+    ...(opens ? { opens } : {}),
   }
 }
 
@@ -290,20 +297,74 @@ export function inboxAddress(controls: InboxControls): string {
   if (controls.q.trim()) query.set('q', controls.q.trim())
   if (controls.changed) query.set('changed', '1')
   if (controls.open) query.set('open', controls.open)
+  if (controls.open && controls.opens) query.set(OPEN_KIND_PARAM, controls.opens)
   const text = query.toString()
   return text ? `?${text}` : ''
 }
 
+/** FR-6: the controls after a change — another id opened (or the review closed) drops what the old id was. */
+export const nextControls = (current: InboxControls, next: Partial<InboxControls>): InboxControls => ({ ...current, ...(next.open !== undefined && next.open !== current.open ? { opens: null } : {}), ...next })
+
+// ---- FR-6 (fix round 21 Dec, R2 #11): an opened id is asked once, as what it is ---------------------------------------------
+
+/**
+ * Whether the page asks the API what an opened id is now, and as what (null: it does not ask). Never while the inbox reads —
+ * not loaded yet, or the address's view not read yet: a tile pressed draws the new view from the old view's rows for one render,
+ * where the open id is not listed —, never for a listed row, an id asked already, or a window kept open (a customer request after
+ * Accept). Then: the kind its door said (`as=`); else the kind it was listed as before it left the list (one read: a task decided
+ * here, by someone else, or a view where it is not); a quote that left the list is not asked at all (it has no read by its id: its
+ * next opens, or its window closes); else `kind: null`, the old order (an old or typed address).
+ */
+export function probePlan(state: {
+  readonly openId: string | null
+  /** The rows are there (`rows !== null`). */
+  readonly loaded: boolean
+  /** The view the address asks, and the view the rows were read for (null: none read yet). */
+  readonly view: InboxView
+  readonly readView: InboxView | null
+  readonly listed: string | null
+  /** The id was asked already (`probed?.id === openId`). */
+  readonly asked: boolean
+  readonly target: string | null
+  /** What the door said (`as=`). */
+  readonly hint: OpenKind | null
+  /** What the id was listed as, the last time it was listed. */
+  readonly remembered: OpenKind | null
+}): { readonly kind: OpenKind | null } | null {
+  if (!state.openId || !state.loaded || state.readView !== state.view || state.listed !== null || state.asked || state.target !== null) return null
+  if (state.hint) return { kind: state.hint }
+  if (state.remembered === 'quote') return null
+  return { kind: state.remembered }
+}
+
 // ---- values in words --------------------------------------------------------------------------------------------------------
 
-/** A fact's or a change's value as text: a number or a word as it came, yes / no, a list joined; nothing: "—". */
-export function valueText(value: unknown, yesNo: { readonly yes: string; readonly no: string }): string {
+const UUID_TEXT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+/** An enum's code ("DRAFT", "CREDIT_ONLY"): the API words it; never shown as it is. */
+const CODE_TEXT = /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/
+
+/**
+ * A fact's or a change's value as text when the API sent no words for it (an older answer): yes / no, a number or typed words as
+ * they came, a list joined; nothing: "—". FR-6 (fix round 21 Dec, R4 D): never JSON, an id or a bare code — those read
+ * `words.notShown` ("A detail not shown here" / "Un dato non mostrato qui"); the API's words (`toWords`, `words` …) come first.
+ */
+export function valueText(value: unknown, words: { readonly yes: string; readonly no: string; readonly notShown: string }): string {
   if (value === null || value === undefined || value === '') return '—'
-  if (typeof value === 'boolean') return value ? yesNo.yes : yesNo.no
-  if (Array.isArray(value)) return value.map((entry) => valueText(entry, yesNo)).join(', ')
-  if (typeof value === 'object') return JSON.stringify(value)
-  return String(value)
+  if (typeof value === 'boolean') return value ? words.yes : words.no
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : words.notShown
+  if (Array.isArray(value)) {
+    const parts = value.map((entry) => valueText(entry, words))
+    return parts.includes(words.notShown) ? words.notShown : parts.join(', ')
+  }
+  if (typeof value !== 'string') return words.notShown
+  const text = value.trim()
+  if (UUID_TEXT.test(text) || CODE_TEXT.test(text) || /^[[{]/.test(text)) return words.notShown
+  return text
 }
+
+/** FR-6: a value as the reader reads it — the API's words in the reader's language, else valueText's safe text. */
+export const shownValue = (said: { readonly en: string; readonly it: string } | null | undefined, value: unknown, locale: string, words: Parameters<typeof valueText>[1]): string =>
+  said ? (locale === 'it' ? said.it : said.en) : valueText(value, words)
 
 /** A request's money fact for the Amount column: the first fact with a grain the reader was given, with the currency fact. */
 export function amountOf(task: Pick<TaskRow, 'facts'>): { readonly value: string; readonly currency: string | null } | null {

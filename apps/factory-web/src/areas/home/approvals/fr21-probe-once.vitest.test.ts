@@ -136,8 +136,10 @@ describe('FR-6: the address keeps what the id is, only with the id', () => {
     expect(openKindOf('TASK')).toBeNull()
     expect(openKindOf('')).toBeNull()
     expect(read('open=t1&as=task').opens).toBe('task')
-    expect(read('open=t1&as=nonsense').opens).toBeNull()
-    expect(read('open=t1').opens).toBeNull()
+    expect(read('open=t1&as=nonsense').opens ?? null).toBeNull()
+    expect(read('open=t1').opens ?? null).toBeNull()
+    // Without an id the word means nothing.
+    expect(read('as=task').opens ?? null).toBeNull()
   })
 
   it('written back with its id, dropped when another id opens or the review closes', () => {
