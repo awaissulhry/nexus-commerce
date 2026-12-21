@@ -157,7 +157,7 @@ const COUNT: ValueForm = { as: 'number' }
  * Every kind's table (a kind no step registered yet has an empty one: its values go by the safe fallback). The test
  * (apps/factory-api platform/approvals/change-values.vitest.test.ts) words every change field each kind writes.
  */
-export const APPROVAL_VALUE_TABLES: Readonly<Record<ApprovalTaskKind, KindValueTable>> = Object.freeze({
+export const APPROVAL_VALUE_TABLES: Readonly<Record<ApprovalTaskKind, KindValueTable>> = Object.freeze<Record<ApprovalTaskKind, KindValueTable>>({
   PURCHASE_ORDER: {
     changes: {
       status: code(PURCHASE_ORDER_STATUS_WORDS),
