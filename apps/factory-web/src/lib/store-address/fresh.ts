@@ -69,17 +69,19 @@ export function rememberRead(key: string, answer: unknown, again: () => Promise<
   }
 }
 
-/** Ask the read again; every picture of it waits for the same request. A failed read counts as answered (no storm). */
+/**
+ * Ask the read again; every picture of it waits for the same request. Answered or failed, the read counts as answered now (no
+ * storm): an answer that no longer names any signed address is not remembered (rememberRead), so it would not set the moment itself
+ * (PR-19: each new picture of that file asked the GET again).
+ */
 function askAgain(read: Read): Promise<void> {
   if (!read.out) {
+    const answered = (): void => {
+      read.answeredAt = Date.now()
+    }
     read.out = read
       .again()
-      .then(
-        () => undefined,
-        () => {
-          read.answeredAt = Date.now()
-        },
-      )
+      .then(answered, answered)
       .finally(() => {
         read.out = null
       })

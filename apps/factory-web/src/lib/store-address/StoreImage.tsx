@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState, type ImgHTMLAttributes, type ReactElement, type ReactNode, type SyntheticEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ImgHTMLAttributes, type ReactElement, type ReactNode, type SyntheticEvent } from 'react'
 import { isDead, storeAddressOf } from './address'
 import { freshAddress } from './fresh'
 
@@ -106,30 +106,91 @@ export function StoreImage(props: StoreImageProps): ReactElement | null {
   return <img {...(img as ImgHTMLAttributes<HTMLImageElement>)} onError={fail} />
 }
 
+/** One address of a list (useStoreAddresses): the newest address of its file, and where its picture stands. */
+interface Listed {
+  /** The address to draw: the page's (as this browser reaches it), or a fresh one of the same file once read. */
+  readonly url: string
+  /** `asking` while a fresh address is read after a failed load; `gone` when that is final (drawn as is). */
+  readonly phase: Phase
+  /** A load failed: the one fresh ask after a failure is spent (a second failure is final). */
+  readonly failed: boolean
+  /** Asked about before it was drawn and nothing newer came (a clock set wrong, a read this tab did not make): drawn as is. */
+  readonly trusted: boolean
+}
+
+const listedOf = (given: string): Listed => ({ url: drawableOf(given) ?? given, phase: 'draw', failed: false, trusted: false })
+
+/** Not to be drawn at `now`: a fresh address is being read after a failure, or the address is dead and not yet asked about. */
+const waits = (listed: Listed, now: number): boolean =>
+  listed.phase === 'asking' || (listed.phase === 'draw' && !listed.trusted && isDead(listed.url, now))
+
+export interface StoreAddressesState {
+  /** Per address given, the address of its file to draw (a fresh one once read). */
+  readonly urls: readonly string[]
+  /** Per address given: true while that address must not be drawn (it is dead, a fresh one is being read): draw the loading state. */
+  readonly waiting: readonly boolean[]
+  /** The picture of `urls[at]` failed to load: true when a fresh address is being asked (draw the loading state), false when final. */
+  readonly failed: (at: number) => boolean
+}
+
 /**
- * The same rule for a list of addresses drawn by a design-system part that takes them as data (the Lightbox's items): while `shown`,
- * an address that is dead is replaced by a fresh one of the same file once it is read (until then it stays as given). Looked at again
- * whenever the addresses, `shown` or `at` (the item drawn) change — a lightbox opened minutes after its page was read.
+ * The same rule for a list of addresses drawn by a design-system part that takes them as data (the Lightbox's items). The list is
+ * looked at whenever the addresses, `shown` or `at` (the item drawn) change — a lightbox opened minutes after its page was read:
+ * an address dead at that look is never drawn (`waiting`: the loading state) while a fresh one of the same file is read; when none
+ * comes it is drawn as given. A picture that fails anyway asks a fresh address ONCE (`failed`), like StoreImage; a second failure
+ * is final. Between looks nothing changes: a picture already drawn is not swapped while the person looks at it.
  */
-export function useStoreAddresses(urls: readonly string[], shown: boolean, at?: number): readonly string[] {
-  const [fresh, setFresh] = useState<ReadonlyMap<string, string>>(() => new Map())
+export function useStoreAddresses(urls: readonly string[], shown: boolean, at?: number): StoreAddressesState {
   const key = urls.join('\n')
+  // The moment of the last look (React's "a state that follows a prop", set while drawing): a render between looks keeps it.
+  const look = `${shown ? 1 : 0}|${at ?? ''}|${key}`
+  const [moment, setMoment] = useState(() => ({ look, now: Date.now() }))
+  const current = moment.look === look ? moment : { look, now: Date.now() }
+  if (current !== moment) setMoment(current)
+  const [listed, setListed] = useState<ReadonlyMap<string, Listed>>(() => new Map())
+  const out = useRef(new Set<string>())
+  const entryOf = (given: string): Listed => listed.get(given) ?? listedOf(given)
+
   useEffect(() => {
-    if (!shown) return undefined
-    let live = true
-    const now = Date.now()
-    for (const url of new Set(urls)) {
-      const drawable = drawableOf(url)!
-      const current = fresh.get(url)
-      if (!isDead(current ?? drawable, now)) continue
-      void freshAddress(current ?? drawable, false).then((next) => {
-        if (live && next) setFresh((known) => new Map(known).set(url, next))
+    if (!shown) return
+    for (const given of new Set(urls)) {
+      const entry = entryOf(given)
+      if (!waits(entry, current.now)) continue
+      const failed = entry.phase === 'asking'
+      const asked = `${given}\n${entry.url}\n${entry.phase}`
+      if (out.current.has(asked)) continue
+      out.current.add(asked)
+      void freshAddress(entry.url, failed).then((next) => {
+        out.current.delete(asked)
+        setListed((known) => {
+          const now = known.get(given) ?? listedOf(given)
+          if (now.url !== entry.url || now.phase !== entry.phase) return known
+          // A fresh address: drawn. None after a failure: final. None before drawing: drawn as given.
+          const after: Listed = next ? { ...now, url: next, phase: 'draw', trusted: false } : failed ? { ...now, phase: 'gone' } : { ...now, trusted: true }
+          return new Map(known).set(given, after)
+        })
       })
     }
-    return () => {
-      live = false
-    }
-    // The addresses decide (their text joined), and the moments they are drawn: a new array of the same addresses asks nothing again.
-  }, [key, shown, at])
-  return useMemo(() => urls.map((url) => fresh.get(url) ?? drawableOf(url)!), [key, fresh])
+    // The look decides (its moment, the addresses as text) and what is known of them; a new array of the same addresses asks nothing.
+  }, [current.look, current.now, listed])
+
+  const failed = (index: number): boolean => {
+    const given = urls[index]
+    if (given === undefined) return false
+    const entry = entryOf(given)
+    if (entry.phase === 'asking') return true
+    const again = entry.phase === 'draw' && !entry.failed && storeAddressOf(entry.url) !== null
+    if (!again && entry.phase === 'gone') return false
+    setListed((known) => {
+      const now = known.get(given) ?? listedOf(given)
+      if (now.url !== entry.url || now.phase !== 'draw') return known
+      return new Map(known).set(given, again ? { ...now, phase: 'asking', failed: true } : { ...now, phase: 'gone' })
+    })
+    return again
+  }
+
+  const drawn = urls.map((given) => entryOf(given))
+  const signature = JSON.stringify(drawn.map((entry) => [entry.url, waits(entry, current.now)]))
+  const shape = useMemo(() => ({ urls: drawn.map((entry) => entry.url), waiting: drawn.map((entry) => waits(entry, current.now)) }), [signature])
+  return { ...shape, failed }
 }

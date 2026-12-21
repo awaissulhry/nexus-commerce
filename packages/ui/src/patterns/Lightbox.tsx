@@ -20,6 +20,11 @@ export interface LightboxItem {
   type?: string
   /** The host's own words when the photo cannot be shown (`MediaPreview` `fallback`: then no "Open original" link). */
   fallback?: string
+  /**
+   * The photo's address is being read again (the one held has expired): the stage holds its place (`MediaPreview` `loading`)
+   * and asks nothing. The strip keeps its thumbnail.
+   */
+  loading?: boolean
 }
 
 export interface LightboxProps {
@@ -43,6 +48,11 @@ export interface LightboxProps {
   returnFocusTo?: ReturnFocusTarget<HTMLElement>
   /** B-W2b-F41: the lightbox's words in the person's language; a word left out stays English. */
   labels?: Partial<LightboxLabels>
+  /**
+   * A photo failed to load — the one on the stage or its thumbnail in the strip — by its index. A host whose addresses expire
+   * (signed file addresses) passes a fresh one in `items`.
+   */
+  onError?: (index: number) => void
 }
 
 /**
@@ -51,7 +61,7 @@ export interface LightboxProps {
  * a strip of thumbnails and the counter "2 of 4". ← / → move, Esc closes and gives the focus back. No wrap: at the first
  * photo Previous is HELD and says "This is the first photo." (focusable, never disabled); the same for Next at the last.
  */
-export function Lightbox({ open, onClose, items, index, onIndex, title, meta, caption, external, keys, returnFocusTo, labels }: LightboxProps) {
+export function Lightbox({ open, onClose, items, index, onIndex, title, meta, caption, external, keys, returnFocusTo, labels, onError }: LightboxProps) {
   const words = mergeLabels(LIGHTBOX_LABELS, labels)
   const count = items.length
   const current = Math.max(0, Math.min(count - 1, index))
@@ -109,7 +119,7 @@ export function Lightbox({ open, onClose, items, index, onIndex, title, meta, ca
     >
       <div className="nds-lightbox-body" ref={bodyRef}>
         <div className="nds-lightbox-stage">
-          <MediaPreview type={item.type ?? 'IMAGE'} url={item.url} label={item.alt} fallback={item.fallback} />
+          <MediaPreview type={item.type ?? 'IMAGE'} url={item.url} label={item.alt} fallback={item.fallback} loading={item.loading} onError={onError ? () => onError(current) : undefined} />
           <div className="nds-lightbox-nav">
             <Button className="nds-lightbox-go" aria-label={words.previous} aria-keyshortcuts="ArrowLeft" heldReason={prevHeld} onClick={() => move(-1)}>
               <ChevronLeft size={18} aria-hidden focusable={false} />
@@ -125,7 +135,7 @@ export function Lightbox({ open, onClose, items, index, onIndex, title, meta, ca
             <ol className="nds-lightbox-strip" aria-label={words.photos}>
               {items.map((photo, n) => (
                 <li key={`${n}:${photo.url}`} className={n === current ? 'is-current' : undefined} aria-current={n === current ? 'true' : undefined}>
-                  <Thumbnail src={photo.url} alt={photo.alt} hoverPreview={false} title={lightboxThumbLabel(n, count, n === current, words)} onClick={() => onIndex(n)} />
+                  <Thumbnail src={photo.url} alt={photo.alt} hoverPreview={false} title={lightboxThumbLabel(n, count, n === current, words)} onClick={() => onIndex(n)} onError={onError ? () => onError(n) : undefined} />
                 </li>
               ))}
             </ol>

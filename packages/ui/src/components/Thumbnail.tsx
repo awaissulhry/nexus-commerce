@@ -9,7 +9,10 @@
  *
  *   1. Density-aware sizing — reads `useGridDensity()` (compact 32 / cozy 40 / spacious 56, from
  *      `tokens/grid.ts`), so a modal grid's thumbs follow the page's density with nothing passed.
- *   2. onError fallback — a broken CDN URL swaps to the placeholder instead of an empty box.
+ *   2. onError fallback — a broken CDN URL swaps to the placeholder instead of an empty box, and the
+ *      caller's `onError` is told (a signed address that expired: the caller passes a fresh one). The
+ *      failure belongs to that src: a new src (a fresh address, a grid row drawn for another record)
+ *      is tried again.
  *   3. Hover preview at 320px after a 400ms dwell, portal-rendered so a virtualised row cannot
  *      clip it; sits above the thumb, flips below near the viewport top.
  *   4. CDN-sized requests. A Cloudinary URL gets a `w_,h_,c_fill` transform; an Amazon URL gets the
@@ -53,6 +56,11 @@ export interface ThumbnailProps {
    * decorative (hidden from a screen reader) instead of "No image".
    */
   icon?: LucideIcon
+  /**
+   * Told when the picture fails to load (the box has swapped to the placeholder). A caller whose `src` can expire (a
+   * signed file address) passes a fresh one: a new `src` is always tried again.
+   */
+  onError?: () => void
 }
 
 export type ThumbnailSize = 'grid' | 'lg'
@@ -84,10 +92,11 @@ export function emptyThumbLabel(alt: string, ownIcon: boolean): { hidden: true }
   return { hidden: false, label: alt || 'No image' }
 }
 
-function ThumbnailImpl({ src, photoCount = 0, alt = '', hoverPreview = true, onClick, title, size = 'grid', icon }: ThumbnailProps) {
+function ThumbnailImpl({ src, photoCount = 0, alt = '', hoverPreview = true, onClick, title, size = 'grid', icon, onError }: ThumbnailProps) {
   const density = useGridDensity()
   const { px, iconPx } = thumbnailBox(size, density)
-  const [imgFailed, setImgFailed] = useState(false)
+  // The address that failed, not a flag: a new src is tried again (it used to stay the placeholder for good).
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
   const [loaded, setLoaded] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
   const [previewPos, setPreviewPos] = useState<{ top: number; left: number } | null>(null)
@@ -97,7 +106,7 @@ function ThumbnailImpl({ src, photoCount = 0, alt = '', hoverPreview = true, onC
   // Twice the box for a crisp thumb on a 2× display; the preview is its own size.
   const thumbSrc = src ? sizedFor(src, px * 2) : null
   const previewSrc = src ? previewFor(src) : null
-  const showImage = !!thumbSrc && !imgFailed
+  const showImage = !!thumbSrc && failedSrc !== thumbSrc
 
   const clearDwell = useCallback(() => {
     if (dwellTimerRef.current) {
@@ -147,7 +156,10 @@ function ThumbnailImpl({ src, photoCount = 0, alt = '', hoverPreview = true, onC
         loading="lazy"
         decoding="async"
         onLoad={() => setLoaded(true)}
-        onError={() => setImgFailed(true)}
+        onError={() => {
+          setFailedSrc(thumbSrc)
+          onError?.()
+        }}
         style={box}
         className={loaded ? 'nds-thumb-img is-loaded' : 'nds-thumb-img'}
       />

@@ -219,10 +219,25 @@ export const ListboxPanel: typeof DsListboxPanel = (props) => <DsListboxPanel {.
 export const OrderedList: typeof DsOrderedList = (props) => <DsOrderedList {...props} labels={own(useDsWords().orderedList, props.labels)} />
 export const TagInput: typeof DsTagInput = (props) => <DsTagInput {...props} labels={own(useDsWords().tagInput, props.labels)} />
 // PR-14 (OFF-08 fix 1): a photo whose signed address expired before the lightbox drew it is drawn with a fresh one (lib/store-address).
+// PR-19: until the fresh one is read the photo is never drawn with the dead one (the DS loading state, not "could not be previewed"),
+// and a photo that fails anyway asks a fresh address once, like StoreImage; the page's own onError hears only a final failure.
 export const Lightbox: typeof DsLightbox = (props) => {
-  const urls = useStoreAddresses(props.items.map((item) => item.url), props.open, props.index)
-  const items = useMemo(() => props.items.map((item, at) => (urls[at] === item.url ? item : { ...item, url: urls[at]! })), [props.items, urls])
-  return <DsLightbox {...props} items={items} labels={own(useDsWords().lightbox, props.labels)} />
+  const { onError } = props
+  const { urls, waiting, failed } = useStoreAddresses(props.items.map((item) => item.url), props.open, props.index)
+  const items = useMemo(
+    () => props.items.map((item, at) => (urls[at] === item.url && !waiting[at] ? item : { ...item, url: urls[at]!, ...(waiting[at] ? { loading: true } : {}) })),
+    [props.items, urls, waiting],
+  )
+  return (
+    <DsLightbox
+      {...props}
+      items={items}
+      onError={(at) => {
+        if (!failed(at)) onError?.(at)
+      }}
+      labels={own(useDsWords().lightbox, props.labels)}
+    />
+  )
 }
 export const ReplyComposer: typeof DsReplyComposer = (props) => <DsReplyComposer {...props} labels={own(useDsWords().replyComposer, props.labels)} />
 export const ChangeValue = (props: ComponentPropsWithoutRef<typeof DsChangeValue>) => <DsChangeValue {...props} labels={own(useDsWords().changeValue, props.labels)} />
