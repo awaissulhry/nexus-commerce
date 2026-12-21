@@ -14,6 +14,7 @@ import { actorOf, type FloorContext, type OfficeContext } from '../../core/conte
 import { serverClock } from '../../core/time'
 import { asksOf, choiceOf, dayWhere, filterWhere } from '../../platform/list-filters/where'
 import { workOrderWhere } from '../production/work-orders/scope'
+import { incomingLotWhere, ownLotWhere } from './incoming/lot-wall'
 
 /**
  * N33 — the filter bar of Quality › Inspections, whose one list is three reads (final, incoming, in-line) joined by the page, and the
@@ -128,9 +129,15 @@ export const inspectedWorkOrders = (actor: Actor): Prisma.WorkOrderWhereInput =>
   ],
 })
 
-/** The lots whose incoming inspection the person reads, and the lots on hold they read (the page's third grid). */
+/**
+ * The lots whose incoming inspection the person reads, and the lots on hold they read (the page's third grid). FR-1g (the brand
+ * wall): a lot of a customer's own material only where the permission reaches that customer; every-customer readers: as before.
+ */
 export const inspectedLots = (actor: Actor): Prisma.LotWhereInput => ({
-  OR: [{ incomingInspections: { some: placed(actor, QUALITY_INCOMING_VIEW) as Prisma.IncomingInspectionWhereInput } }, { AND: [placed(actor, QUALITY_LOTS_VIEW) as Prisma.LotWhereInput, { qualityStatus: { in: ['QUARANTINE', 'BLOCKED'] } }] }],
+  OR: [
+    { AND: [ownLotWhere(actor, QUALITY_INCOMING_VIEW), { incomingInspections: { some: placed(actor, QUALITY_INCOMING_VIEW) as Prisma.IncomingInspectionWhereInput } }] },
+    { AND: [placed(actor, QUALITY_LOTS_VIEW) as Prisma.LotWhereInput, ownLotWhere(actor, QUALITY_LOTS_VIEW), { qualityStatus: { in: ['QUARANTINE', 'BLOCKED'] } }] },
+  ],
 })
 
 /** The sites of the rows of the three kinds (and of the lots on hold) the person reads. */
@@ -138,8 +145,8 @@ export async function inspectedSites(db: FactoryClient, actor: Actor): Promise<s
   const read = { distinct: ['siteId' as const], select: { siteId: true as const } }
   const rows = await Promise.all([
     db.inspection.findMany({ where: { AND: [placed(actor, QUALITY_INSPECTIONS_VIEW) as Prisma.InspectionWhereInput, { workOrder: { is: workOrderWhere(actor, QUALITY_INSPECTIONS_VIEW) } }] }, ...read }),
-    db.incomingInspection.findMany({ where: placed(actor, QUALITY_INCOMING_VIEW) as Prisma.IncomingInspectionWhereInput, ...read }),
-    db.lot.findMany({ where: { AND: [placed(actor, QUALITY_LOTS_VIEW) as Prisma.LotWhereInput, { qualityStatus: { in: ['QUARANTINE', 'BLOCKED'] } }] }, ...read }),
+    db.incomingInspection.findMany({ where: { AND: [placed(actor, QUALITY_INCOMING_VIEW) as Prisma.IncomingInspectionWhereInput, incomingLotWhere(actor, QUALITY_INCOMING_VIEW)] }, ...read }),
+    db.lot.findMany({ where: { AND: [placed(actor, QUALITY_LOTS_VIEW) as Prisma.LotWhereInput, ownLotWhere(actor, QUALITY_LOTS_VIEW), { qualityStatus: { in: ['QUARANTINE', 'BLOCKED'] } }] }, ...read }),
     db.inProcessCheck.findMany({ where: { AND: [placed(actor, QUALITY_INPROCESS_VIEW) as Prisma.InProcessCheckWhereInput, { OR: [{ workOrderId: null }, { workOrder: { is: workOrderWhere(actor, QUALITY_INPROCESS_VIEW) } }] }] }, ...read }),
   ])
   return [...new Set(rows.flat().map((row) => row.siteId))]

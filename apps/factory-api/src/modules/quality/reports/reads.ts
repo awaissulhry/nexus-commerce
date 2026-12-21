@@ -190,7 +190,7 @@ export async function kpisAnswer(caller: CommandCaller, query: KpisQuery) {
       holdsOld = { value: now, averageAgeDays: null, previous: then === null ? null : { value: then, averageAgeDays: null }, change: then === null ? null : changeOf('holdsOld', now, then) }
     }
 
-    const amendments = sight.inspections || sight.incoming || sight.inprocess ? { signed: await amendmentsSigned(db, site.id, place.span) } : null
+    const amendments = sight.inspections || sight.incoming || sight.inprocess ? { signed: await amendmentsSigned(db, site.id, place.span, sight, place.actor) } : null
 
     return {
       ...headOf(place),
@@ -330,7 +330,7 @@ async function operationRows(db: Reader, place: Place): Promise<Row[]> {
 async function supplierRows(db: Reader, place: Place): Promise<Row[]> {
   const { site, sight } = place
   const tallies = new Map<string, Tally>()
-  const inspections = sight.incoming ? await incomingDecided(db, site.id, place.span) : []
+  const inspections = sight.incoming ? await incomingDecided(db, site.id, place.span, place.actor) : []
   const ncrs = sight.ncr ? await ncrsFound(db, site.id, place.span) : []
   const suppliers = await lotSuppliers(db, ids([...inspections.map((row) => row.lotId), ...ncrs.map((row) => row.lotId)]))
   const workshops = await receiptWorkshops(db, ids(inspections.map((row) => row.subcontractReceiptId)))
@@ -433,7 +433,7 @@ export async function incomingAnswer(caller: CommandCaller, query: IncomingQuery
       return fresh
     }
     if (sight.lots) {
-      const lots = await lotsReceived(db, site.id, place.span)
+      const lots = await lotsReceived(db, site.id, place.span, place.actor)
       const failed = await crViFailed(db, lots.map((row) => row.id))
       for (const lot of lots) {
         const entry = factsOf(lot.supplierId ?? NONE)
@@ -446,7 +446,7 @@ export async function incomingAnswer(caller: CommandCaller, query: IncomingQuery
       }
     }
     if (sight.incoming) {
-      const inspections = await incomingDecided(db, site.id, place.span)
+      const inspections = await incomingDecided(db, site.id, place.span, place.actor)
       const suppliers = await lotSuppliers(db, ids(inspections.map((row) => row.lotId)))
       const workshops = await receiptWorkshops(db, ids(inspections.map((row) => row.subcontractReceiptId)))
       for (const row of inspections) {

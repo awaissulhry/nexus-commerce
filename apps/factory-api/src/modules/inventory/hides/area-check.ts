@@ -13,6 +13,7 @@ import { mayAt, officeContextOf } from '../ledger/access'
 import { fixed, PARTY_SELECT, partyName } from '../stock/read-kit'
 import { areaUom, toleranceOfLot } from './facts'
 import { declaredOf, measuresOf } from './measures'
+import { lotWalled } from '../trace/wall'
 
 /**
  * A lot's area against the tannery's (B-W2b-94; SCM-249 "Re-measure and area check", QHS-025 "Hide area check against the
@@ -41,6 +42,7 @@ export async function readAreaCheck(caller: CommandCaller, lotId: string) {
             code: true,
             companyId: true,
             siteId: true,
+            ownerPartyId: true,
             supplierLotRef: true,
             supplier: { select: PARTY_SELECT },
             item: { select: { id: true, code: true, name: true, baseUom: true, tracking: true } },
@@ -49,6 +51,8 @@ export async function readAreaCheck(caller: CommandCaller, lotId: string) {
         })
       : null
     if (!lot || lot.item.tracking !== 'HIDE' || !mayAt(context, INVENTORY_STOCK_VIEW, { companyId: lot.companyId, siteId: lot.siteId })) throw new NotFoundError('Lot not found.')
+    // FR-1g (fix round 2026-12-21; the brand wall): a lot of another customer's own material is as unknown as a wrong id.
+    if (lotWalled(actorOf(context), INVENTORY_STOCK_VIEW, lot)) throw new NotFoundError('Lot not found.')
     const base = areaUom(lot.item.baseUom)
     const hides = await client.hide.findMany({ where: { lotId: lot.id }, select: { id: true, code: true, state: true, area: true, areaUom: true }, orderBy: { code: 'asc' } })
     const measures = await measuresOf(client, hides.map((hide) => hide.id))

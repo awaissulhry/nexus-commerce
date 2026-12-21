@@ -8,7 +8,8 @@ import { ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { officeContextOf } from '../ledger/access'
-import { fixed, locatedBy, SCOPE } from '../stock/read-kit'
+import { fixed, locatedBy } from '../stock/read-kit'
+import { OWNED_LOT_SCOPE } from '../trace/wall'
 import { areaUom, gradeRefOf, gradesOf, ruleFactsOf, rulesOf } from './facts'
 
 /**
@@ -72,7 +73,10 @@ interface Group {
 export async function readGradeMix(caller: CommandCaller, query: GradeMixQuery) {
   const context = officeContextOf(caller)
   const groupBy = query.groupBy ?? 'article'
-  const lotScope = scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, SCOPE) as Prisma.LotWhereInput
+  // FR-1g (fix round 2026-12-21; the brand wall): the lots of another customer's own material (Lot.ownerPartyId) are left out
+  // of every row, group and sum, and a `lotId=` naming one answers as a lot with nothing (as a made-up id does). OWNED_LOT_SCOPE:
+  // the rows lotWalled() keeps out, with no extra read; a person who reaches every customer gets the same filter as before.
+  const lotScope = scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, OWNED_LOT_SCOPE) as Prisma.LotWhereInput
   const lotFilter: Prisma.LotWhereInput = {
     AND: [lotScope, query.siteId ? { siteId: query.siteId } : {}, query.itemId ? { itemId: query.itemId } : {}, query.itemColourId ? { itemColourId: query.itemColourId } : {}, query.lotId ? { id: query.lotId } : {}, { item: { tracking: 'HIDE' } }],
   }

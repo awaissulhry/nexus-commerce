@@ -22,6 +22,7 @@ import { InsufficientStockError, LEDGER_SELECT, postMoves, type LedgerRow, type 
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { latestMoveOf, mayPick, PickRefusedError, pickingWorkOrder, readGroup } from './picking'
 import { giveBackIssue, reservedForIssue, ReservedForOtherError } from '../reservations/consume'
+import { otherCustomersLotIds } from '../trace/wall' // FR-1g
 import { otherWorkFor } from '../reservations/store'
 import type { OtherWorkStock } from '@nexus/factory-domain/inventory/reservations/rules'
 import { issueHoldOf } from '../../quality/holds/checks'
@@ -152,6 +153,9 @@ async function resolveStock(tx: CommandTx, workOrder: PickHeader, ref: StockRef,
   }
   if (hide) lot = (await readLots(tx, [hide.lotId])).get(hide.lotId) ?? null
   if ((hide && hide.siteId !== workOrder.siteId) || (lot && lot.siteId !== workOrder.siteId)) throw notFound()
+  // FR-1g (the brand wall): another customer's own lot (Lot.ownerPartyId), or a hide of it, is no stock of this work order (the
+  // database's own rule, StockMove_customer_owned): not found, as another site's — never named, never a database refusal.
+  if (lot && (await otherCustomersLotIds(tx, workOrder, [lot.id])).size > 0) throw notFound()
   const id = hide?.itemId ?? lot?.itemId ?? itemId
   const item = id && isUuid(id) ? (await readItems(tx, [id])).get(id) : undefined
   if (!item) throw notFound()

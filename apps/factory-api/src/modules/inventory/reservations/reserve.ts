@@ -2,7 +2,7 @@ import type { Uom } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { can } from '@nexus/factory-domain/core/permissions'
+import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { baseQuantityOf } from '@nexus/factory-domain/inventory/ledger/units'
 import { INVENTORY_RESERVE } from '@nexus/factory-domain/inventory/reservations/permissions'
@@ -33,6 +33,7 @@ import { viewsOf, type ReservationView } from './read'
 import { asksOneShadePerOrder, shadeRefusal, type ShadeFacts } from '@nexus/factory-domain/inventory/reservations/shade'
 import { heldShades, shadeFactsOf, shadeOverrideOf, shadeRuleFor } from './shade'
 import { demandWords, lockReservations, otherWorkFor, readKeyFacts, reserveKeyOf, RESERVATION_COLUMNS, type ReserveKey } from './store'
+import { walledLotIds } from '../trace/wall' // FR-1g
 
 /**
  * Reserve and release (B-W2a-11; SCM-205, SCM-209, SCM-210; design warehouse.stock "Reserved", warehouse.hides "Reserve to
@@ -101,13 +102,21 @@ interface Resolved {
 
 const isUniqueViolation = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'P2002'
 
-/** The lines' rows (item, colour, lot, hide) and their shape problems; quantities sized to the base unit. */
-async function resolveLines(tools: CommandTools, siteId: string, lines: readonly ReserveLineInput[]): Promise<{ resolved: Resolved[]; problems: Issue[] }> {
+/**
+ * The lines' rows (item, colour, lot, hide) and their shape problems; quantities sized to the base unit. FR-1g (the brand wall): a
+ * lot of a customer's own material the caller does not reach (another customer's), and its hides, answer as a wrong id. Defence in
+ * depth: with FR-1f (#3363) the route is for people whole at the site, so it walls through the pick lists' reserve (reserveAt) and
+ * the reception report; a lot the work order may not take is then the database's refusal, a 409 in words (core/errors.ts).
+ */
+async function resolveLines(tools: CommandTools, siteId: string, lines: readonly ReserveLineInput[], actor: Actor): Promise<{ resolved: Resolved[]; problems: Issue[] }> {
   const { tx } = tools
   const problems: Issue[] = []
   const at = (index: number, field: string) => `body/lines/${index}/${field}`
-  const hides = await readHides(tx, lines.flatMap((line) => (line.hideId && isUuid(line.hideId) ? [line.hideId] : [])))
-  const lots = await readLots(tx, [...lines.flatMap((line) => (line.lotId && isUuid(line.lotId) ? [line.lotId] : [])), ...[...hides.values()].map((hide) => hide.lotId)])
+  const found = await readHides(tx, lines.flatMap((line) => (line.hideId && isUuid(line.hideId) ? [line.hideId] : [])))
+  const named = await readLots(tx, [...lines.flatMap((line) => (line.lotId && isUuid(line.lotId) ? [line.lotId] : [])), ...[...found.values()].map((hide) => hide.lotId)])
+  const walled = await walledLotIds(tx, actor, INVENTORY_RESERVE, [...named.keys()])
+  const hides = new Map([...found].filter(([, hide]) => !walled.has(hide.lotId)))
+  const lots = new Map([...named].filter(([id]) => !walled.has(id)))
   const items = await readItems(tx, [...lines.flatMap((line) => (line.itemId && isUuid(line.itemId) ? [line.itemId] : [])), ...[...lots.values()].map((lot) => lot.itemId)])
   const coloured = new Set((await tx.itemColour.findMany({ where: { itemId: { in: [...items.keys()] } }, select: { itemId: true, id: true } })).map((row) => `${row.itemId}|${row.id}`))
   const hasColours = new Set([...coloured].map((key) => key.split('|')[0]!))
@@ -261,7 +270,7 @@ export async function reserveInCommand(
   options: { readonly offersHeld?: boolean } = {},
 ): Promise<{ reservations: ReservationView[] }> {
   const demand = await readDemand(tools, site, body)
-  const { resolved, problems } = await resolveLines(tools, site.id, body.lines)
+  const { resolved, problems } = await resolveLines(tools, site.id, body.lines, actorOf(context))
   for (const line of resolved) {
     if (demand.planned && !demand.planned.has(`${line.item.id}|${line.itemColourId ?? '-'}`)) {
       problems.push({ path: `body/lines/${line.index}/itemId`, message: `${demand.words} does not plan ${line.item.code} in this colour: reserve what it uses.` })
