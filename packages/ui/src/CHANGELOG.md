@@ -1,3 +1,39 @@
+## FR-9 — menus open on the larger side and show they scroll; CheckList draws a fix in words under the reason — 2026-12-21
+
+The Factory fix round (`design/fix-round-2026-12-21`, R5 a1–a4, b1). Seen on the Factory office order's "More ▾" (~22 rows,
+~716 px) at 1440 × 810: 322 px below its trigger, 428 px above, and it opened below.
+- **`usePopoverPosition`** (every portalled DS panel: Menu, SuggestField, DetailPopover, Listbox, Combobox, MultiSelect,
+  DateField, ScopeBar, FilterChips, GridToolbarFold, GridViewsMenu's name prompt; Commerce's NotificationsBell). The maths
+  is a pure function now, `components/popoverPlacement.ts` (no hooks; not in `components/index.ts`).
+  - **The side**: below when the panel fits below (as before); else above when it fits above (as before); else the LARGER
+    side (it stayed below). A tie goes below.
+  - **Above**, a panel that fits keeps its top edge pinned, as before (a DateField month with a week row more or less
+    grows at its foot, so ‹ › stay under the pointer). Capped above (it fits neither side), its foot sits on the
+    trigger: a `.nds-menu`, drawn exactly `room` tall, by its top at `trigger − offset − room` (no screen height in the
+    sum, so a phone's sliding address bar cannot move it); any other panel by its bottom edge (`bottom`, with
+    `top: auto` inline).
+  - **The room** (`--nds-popover-room`) is the room on the chosen side, floored at 0: it was floored at 120 px, so a menu
+    whose trigger sat within ~132 px of the foot ran past it.
+  - **The need**: a `.nds-menu` (its only height cap is the room) is placed on its content's height, not on the cap
+    from its last placement (scroll, resize and the next open used the cap). Every other panel is placed on its drawn
+    height, as before: one with its own cap (Listbox 8 rows, MultiSelect 260 px, the Factory chat picker) even when the
+    room equals that cap, and a capped DetailPopover whose inner list does the scrolling.
+  - **The screen's height** is `document.documentElement.clientHeight`, which leaves out a horizontal page scroll bar
+    (`innerHeight` counts it): with that bar shown, the room below is no longer over-counted by its height.
+  - A panel that fits below, or fits above when it does not fit below, opens at the same place as before.
+- **`.nds-menu`** (Menu, SuggestField): a menu that scrolls shows a soft shade at each edge where rows are hidden (CSS
+  background layers: `local` surface covers over `scroll` shades in `--nds-border-strong`, which shows in light and dark).
+  A menu that does not scroll looks as before.
+- **CheckList**: a `fix` given as words (a string) is drawn as the last line under the reason
+  (`.nds-checklist-fixtext`, `--nds-text`), in the line's wide column. In the `nowrap` fix place at the line's end a
+  sentence squeezed the name and reason to a few letters a line. A link, a button or a node stays at the line's end; an
+  empty string draws nothing; as before, no fix for a check that passes or is not needed. No Commerce screen uses
+  CheckList.
+- **SegmentedControl** (N-O2, the FR-1 review of #3383): it takes `id`, `aria-describedby` and `aria-invalid` and sets them on
+  its `role="radiogroup"`. `Field` gives its one child these, and they were dropped, so a field's hint (why an option is
+  unavailable) was never tied to the group and a screen reader focusing an option did not hear it. Unset, the markup is as
+  before.
+
 ## vid PR-19 — a picture that fails to load is told: Thumbnail, MediaPreview and Lightbox `onError`; a `loading` stage — 2026-12-21
 
 The Factory draws stored files with signed addresses that live a minute; a picture that loaded after its address died (a lazy

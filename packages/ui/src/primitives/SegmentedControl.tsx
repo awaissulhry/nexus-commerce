@@ -79,9 +79,17 @@ export interface SegmentedControlProps {
    */
   touch?: boolean
   className?: string
+  /**
+   * Set on the `radiogroup` (2026-12-21, N-O2). `Field` gives its one child an `id`, an `aria-describedby` (its error, then
+   * its hint) and, with an error, `aria-invalid`. They were dropped here, so the field's hint was never tied to the
+   * group and a screen reader focusing an option did not hear it. Unset, the markup is as before.
+   */
+  id?: string
+  'aria-describedby'?: string
+  'aria-invalid'?: boolean | 'true' | 'false'
 }
 
-export function SegmentedControl({ options, value, onChange, size = 'md', disabled = false, wrap = false, overflow, touch = false, ariaLabel, className }: SegmentedControlProps) {
+export function SegmentedControl({ options, value, onChange, size = 'md', disabled = false, wrap = false, overflow, touch = false, ariaLabel, className, id, 'aria-describedby': describedBy, 'aria-invalid': invalid }: SegmentedControlProps) {
   const ref = useRef<HTMLDivElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
   const scrolls = overflow === 'scroll'
@@ -168,7 +176,7 @@ export function SegmentedControl({ options, value, onChange, size = 'md', disabl
   const cls = ['nds-seg', size, wrap ? 'wrap' : '', scrolls ? 'scrollable' : '', touch ? 'touch' : '', disabled ? 'disabled' : '', className ?? ''].filter(Boolean).join(' ')
 
   const track = (
-    <div ref={ref} className={cls} role="radiogroup" aria-label={ariaLabel} onKeyDown={onKeyDown}>
+    <div ref={ref} className={cls} role="radiogroup" aria-label={ariaLabel} id={id} aria-describedby={describedBy} aria-invalid={invalid} onKeyDown={onKeyDown}>
       {options.map((opt, i) => {
         const active = opt.value === value
         return (

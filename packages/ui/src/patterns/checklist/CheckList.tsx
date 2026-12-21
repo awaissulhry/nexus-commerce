@@ -13,7 +13,8 @@
  *   claimed as passed), skipped (– Not needed), unknown (? could not be checked). fail, checking and unknown hold the
  *   action unless a check says `blocks`.
  * - A check's `fix` is where to fix it: `{ label, href }` (a real link; `target: '_blank'` for "opens in a new tab"),
- *   `{ label, onClick }`, or the app's own node. Shown for checks that do not pass.
+ *   `{ label, onClick }`, or the app's own node, at the line's end; or WORDS (a string: "Put the signed DoC on file"),
+ *   drawn as the last line under the reason (FR-9). Never shown for a check that passes or is not needed.
  * - The summary ("2 of 7 checks open") is a polite live region, mounted once: a check that changes is heard.
  * Its own entry point (`patterns/checklist`), not in the patterns barrel. Every word comes from `labels` or the app.
  */
@@ -44,7 +45,10 @@ export interface CheckItem {
   name: string
   /** The reason in words: "Lot L-0042 is on hold since 12 Oct (fabric shade)". */
   detail?: ReactNode
-  /** Where to fix it (shown when the check does not pass). */
+  /**
+   * Where to fix it (not shown when the check passes or is not needed). Words (a string) are drawn under the
+   * reason; a link, a button (`CheckFix`) or a node stays at the line's end. An empty string draws nothing.
+   */
   fix?: CheckFix | ReactNode
   /** Overrides whether this check holds the action. */
   blocks?: boolean
@@ -118,6 +122,10 @@ export function CheckList({ checks, label, summary = true, density = 'comfortabl
             const blocking = checkBlocks(check)
             const showFix = check.state !== 'pass' && check.state !== 'skipped'
             const showDetail = density !== 'compact' || check.state !== 'pass'
+            // FR-9 — a fix in WORDS reads under the reason, in the line's wide column. At the line's end (a `nowrap`
+            // cell) a sentence took the line's width and squeezed the name and reason to a column a few letters wide,
+            // broken mid-word (the Factory's Release gate, PR-26). A link or a button keeps the end of the line.
+            const fixWords = typeof check.fix === 'string' ? (check.fix.trim() !== '' ? check.fix : null) : undefined
             return (
               <li key={check.id} className={`nds-checklist-item is-${check.state}${blocking ? ' is-blocking' : ''}`}>
                 <span className="nds-checklist-mark">
@@ -127,8 +135,9 @@ export function CheckList({ checks, label, summary = true, density = 'comfortabl
                 <span className="nds-checklist-body">
                   <span className="nds-checklist-name">{check.name}</span>
                   {showDetail && check.detail != null && check.detail !== '' && <span className="nds-checklist-detail">{check.detail}</span>}
+                  {showFix && fixWords != null && <span className="nds-checklist-fixtext">{fixWords}</span>}
                 </span>
-                {showFix && check.fix != null && <span className="nds-checklist-fixes">{fixOf(check.fix)}</span>}
+                {showFix && fixWords === undefined && check.fix != null && <span className="nds-checklist-fixes">{fixOf(check.fix)}</span>}
               </li>
             )
           })}
