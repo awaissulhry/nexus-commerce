@@ -15,12 +15,13 @@ export const DEMO_OPERATOR = 'Ada Demo'
 
 /** A signed-in screen's frame. */
 export function signedInFrame(titleKey: string, extra: Partial<FrameModel> = {}): FrameModel {
-  return { operator: { name: DEMO_OPERATOR }, station: { name: DEMO_STATION, site: DEMO_SITE }, titleKey, online: true, pending: 0, showHome: true, queueButton: true, ...extra }
+  // fix round 21 Dec (FR-4, R3 #11): the design's frames are a station's tablet (its no-network line says "this tablet").
+  return { operator: { name: DEMO_OPERATOR }, station: { name: DEMO_STATION, site: DEMO_SITE }, titleKey, online: true, pending: 0, showHome: true, queueButton: true, device: 'tablet', ...extra }
 }
 
 /** A frame before anyone is signed in (set-up, sign-in): brand, language, Help. */
 export function deviceFrame(titleKey: string, extra: Partial<FrameModel> = {}): FrameModel {
-  return { operator: null, station: { name: DEMO_STATION, site: DEMO_SITE }, titleKey, online: true, pending: 0, showLanguage: true, ...extra }
+  return { operator: null, station: { name: DEMO_STATION, site: DEMO_SITE }, titleKey, online: true, pending: 0, showLanguage: true, device: 'tablet', ...extra }
 }
 
 /**

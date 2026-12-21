@@ -20,7 +20,7 @@
     "anOrder": "A whole order…",
     "kept": "Every act is kept for the office",
     "close": "Close",
-    "offline": "No network. Start for and Done for are kept on this phone; giving and taking back wait for the network."
+    "offline": "No network. Start for and Done for are saved here; giving and taking back wait for the network."
   },
   "act": {
     "group": "What to do with {code}",

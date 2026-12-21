@@ -108,7 +108,7 @@
       "group": "Gruppo",
       "members": "Membri"
     },
-    "leaders": "I capisquadra del sito",
+    "leaders": "I capi squadra del sito",
     "archived": "Squadra archiviata: nessuno viene avvisato",
     "escalate": "Sollecito dopo {minutes} min",
     "members_one": "{count} persona",
@@ -186,7 +186,7 @@
     "banner": "L'attesa della postazione va su {code} ({status}) mentre la chiamata è aperta: non pesa mai su chi lavora.",
     "status": {
       "OPEN": "in corso",
-      "PENDING": "in attesa del caposquadra",
+      "PENDING": "in attesa del capo squadra",
       "APPROVED": "approvata",
       "REJECTED": "rifiutata"
     }
@@ -329,7 +329,7 @@
     "TYPE_INACTIVE": "Questo tipo di chiamata è disattivato nel sito.",
     "NOT_THIS_STATION": "Solo la postazione che l'ha inviata la chiude lì.",
     "NO_STATION": "Il tablet non è in nessuna postazione.",
-    "OTHER_STATION": "Solo un caposquadra chiama per un'altra postazione."
+    "OTHER_STATION": "Solo un capo squadra chiama per un'altra postazione."
   },
   "problem": {
     "read": "Il server non ha risposto come previsto. Riprova.",

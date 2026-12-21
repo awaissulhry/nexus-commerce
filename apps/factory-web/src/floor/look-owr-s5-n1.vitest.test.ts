@@ -181,7 +181,10 @@ describe('S5-8 (2) — Urdu words for what an Urdu floor still said in English (
     expect(helpCallName(type('TEAM_LEADER', { ur: 'سپروائزر' }), 'en', urduT)).toBe('سپروائزر')
     expect(helpCallName({ ...type('TEAM_LEADER'), code: 'SHIFT_LEAD', labelEn: 'Shift lead' }, 'en', urduT)).toBe('Shift lead')
     expect(helpCallName(type('TEAM_LEADER'), 'en', null)).toBe('Team leader')
-    expect(helpCallName(type('TEAM_LEADER'), 'it', null)).toBe('Capo reparto')
+    // Fix round 21 Dec (FR-4, R3 F1): the old standard "Capo reparto" (the Floor supervisor's name) says the team leader's own name;
+    // a site's own Italian stays.
+    expect(helpCallName(type('TEAM_LEADER'), 'it', null)).toBe('Capo squadra')
+    expect(helpCallName({ ...type('TEAM_LEADER'), labelIt: 'Responsabile di linea' }, 'it', null)).toBe('Responsabile di linea')
     expect(src('./tasks/incident/Incident.tsx')).toContain('const label = helpCallName(helpType, locale, urdu)')
   })
 

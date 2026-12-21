@@ -34,7 +34,7 @@
     "busy": "In corso…",
     "loading": "Lettura del suo percorso…",
     "routeFailed": "Il suo percorso non si può leggere ora. Chiudi e riapri il cesto.",
-    "readOnly": "Puoi leggere questo cesto. Lo sposta il responsabile di produzione o il caposquadra.",
+    "readOnly": "Puoi leggere questo cesto. Lo sposta il responsabile di produzione o il capo squadra.",
     "designPage": "Pagina del disegno",
     "openOrder": "Apri l'ordine",
     "solved": "Problema risolto",
@@ -44,7 +44,7 @@
     "why": "Perché indietro?",
     "packFirst": "Prima imballalo: Imballato in Imballaggio lo rende pronto da spedire.",
     "readyAnyway": "Pronto da spedire comunque",
-    "backLeader": "Solo il responsabile di produzione o il caposquadra riporta indietro un cesto.",
+    "backLeader": "Solo il responsabile di produzione o il capo squadra riporta indietro un cesto.",
     "moved": "Spostato. Il reparto lo vede subito.",
     "stayed": "Il cesto resta dov'è.",
     "giveTo": "Dallo a",
@@ -120,7 +120,7 @@
     "forbidden": "Non puoi vedere il tabellone dei cesti."
   },
   "teamAsks": {
-    "title": "Chiesto da un caposquadra",
+    "title": "Chiesto da un capo squadra",
     "asks": "chiede: {kind}",
     "kind": {
       "PEOPLE": "più persone oggi",

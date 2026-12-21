@@ -25,7 +25,7 @@ const HIDE = formatScanId({ type: 'HIDE', tenantTag: TAG, ref: 7001 })
 const AT = '2026-11-08T08:41:00.000Z'
 const LINE = { code: 'L1', name: 'Linea 1' }
 
-const frame = (extra: Partial<InlineViewModel['frame']> = {}) => signedInFrame('tile.inline', { station: { name: 'L1 · Tablet capo linea', site: 'Stabilimento Demo Nord' }, ...extra })
+const frame = (extra: Partial<InlineViewModel['frame']> = {}) => signedInFrame('tile.inline', { station: { name: 'L1 · Tablet capo squadra', site: 'Stabilimento Demo Nord' }, ...extra })
 const benchFrame = (extra: Partial<InlineViewModel['frame']> = {}) => signedInFrame('tile.inline', { station: { name: 'QC-01 · Banco controllo', site: 'Stabilimento Demo Nord' }, ...extra })
 
 const op = (id: string, seq: number, code: string, name: string, kind: string, state: CardOperation['state']): CardOperation => ({ id, seq, code, name, scanRequired: true, workCentreKind: kind, final: seq === 40, sewn: seq === 30, state, expected: 20, report: null })

@@ -3,7 +3,7 @@
   "loading": "Opening…",
   "failed": "It could not be read now.",
   "retry": "Try again",
-  "offline": "No network: this is what the phone read last.",
+  "offline": "No network: this is what was read here last.",
   "empty": "No basket here now.",
   "scope": {
     "label": "Whose baskets",

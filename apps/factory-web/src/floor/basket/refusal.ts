@@ -54,6 +54,12 @@ export const FLOOR_REFUSALS = [
   'BEHALF_NAMES_NOBODY',
   'BEHALF_NO_NOTICE',
   'BEHALF_NOTE_MISSING',
+  // fix round 21 Dec (R3 #2): the quality check's ticks — Done or Passed while a required point is open (CHECKLIST_OPEN), a tick on a
+  // step already reported (CHECKLIST_REPORTED), a tick for a point the operation no longer has (CHECKLIST_STEP_UNKNOWN). Before, the
+  // first said "This cannot be done now. Ask your team leader." when the person only had a point left to tick.
+  'CHECKLIST_OPEN',
+  'CHECKLIST_REPORTED',
+  'CHECKLIST_STEP_UNKNOWN',
 ] as const
 export type FloorRefusal = (typeof FLOOR_REFUSALS)[number]
 

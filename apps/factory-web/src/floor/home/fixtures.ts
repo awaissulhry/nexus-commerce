@@ -99,7 +99,7 @@ export const designScreen = defineDesignScreen<HomeViewModel>({
       id: 'queue-offline-pending',
       label: 'Offline, 4 actions waiting',
       model: home('cutting', { frame: signedInFrame('home.title', { showHome: false, online: false, pending: 4, lastSentAt: '2026-10-29T09:38:00.000Z' }), offline: { held: null } }),
-      note: 'owr-s5-25 (the design\'s fNet): ONE line in the foot — No network, your work is saved on this phone, and the chip "✓ 4 wait"; no card at the top.',
+      note: 'owr-s5-25 (the design\'s fNet): ONE line in the foot — No network, your work is saved on this tablet, and the chip "✓ 4 wait"; no card at the top.',
     },
     {
       id: 'queue-sending',

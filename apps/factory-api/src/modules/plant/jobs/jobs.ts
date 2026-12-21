@@ -392,7 +392,7 @@ export async function moveJob(caller: CommandCaller, jobId: string, move: JobMov
     if (refusal) refused(refusal)
     // B-W2b-96: a confirmation the office's line lead gave is taken back by the office only (the floor writes no office column).
     if (move === 'reopen' && context.audience === 'floor' && job.leadConfirmedById !== null) {
-      refused(depthRefusal('LEAD_CONFIRMED', `The line lead confirmed job ${job.number} in the office: the office takes it back to work.`, 'Ask the office to take the job back to work.'))
+      refused(depthRefusal('LEAD_CONFIRMED', `Job ${job.number} was confirmed working in the office: the office takes it back to work.`, 'Ask the office to take the job back to work.'))
     }
     const person = context.audience === 'floor' ? { handedBackById: null, handedBackByWorkerId: context.actorId } : { handedBackById: context.actorId, handedBackByWorkerId: null }
     const data: Prisma.MaintenanceJobUncheckedUpdateInput = { status: rule.to, version: { increment: 1 }, updatedAt: now }
