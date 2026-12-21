@@ -7,7 +7,7 @@
   "notOpen": "Questo controllo è firmato o annullato: non cambia più.",
   "noPermission": {
     "title": "Non è un controllo tuo",
-    "body": "Il controllo in accettazione richiede il diritto di controllore in accettazione. Chiedi al capo linea o alla qualità."
+    "body": "Il controllo in accettazione richiede il diritto di controllore in accettazione. Chiedi al capo squadra o alla qualità."
   },
   "unit": {
     "hide_one": "pelle",

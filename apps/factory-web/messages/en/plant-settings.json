@@ -415,7 +415,7 @@
     "by": {
       "ANYONE_AT_STATION": "Anyone at the station",
       "ANYONE_AT_STATIONHint": "The default: whoever sees the danger locks the machine at once from the tablet or the office.",
-      "LEADS_AND_TECHNICIANS": "Line leads and technicians only"
+      "LEADS_AND_TECHNICIANS": "Team leaders and technicians only"
     },
     "signSafeBy": "Who signs it safe again",
     "sign": {

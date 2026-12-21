@@ -6,8 +6,8 @@
     "balanced": "Ogni etichetta stampata è su un capo, scartata o resa.",
     "missing_one": "{count} etichetta stampata non è giustificata: registrala come scartata o resa.",
     "missing_other": "{count} etichette stampate non sono giustificate: registrale come scartate o rese.",
-    "over_one": "È stata registrata {count} etichetta in più di quelle stampate oltre i capi etichettati: ristampala o avvisa il capoturno.",
-    "over_other": "Sono state registrate {count} etichette in più di quelle stampate oltre i capi etichettati: ristampale o avvisa il capoturno.",
+    "over_one": "È stata registrata {count} etichetta in più di quelle stampate oltre i capi etichettati: ristampala o avvisa il capo squadra.",
+    "over_other": "Sono state registrate {count} etichette in più di quelle stampate oltre i capi etichettati: ristampale o avvisa il capo squadra.",
     "holds": "La qualità non può rilasciare i capi di questo ordine finché il conteggio delle etichette non torna.",
     "log": "Registra etichette scartate"
   },

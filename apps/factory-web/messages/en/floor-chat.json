@@ -110,7 +110,7 @@
     "photoTitle": "A photo for {chat}",
     "needsNetwork": "Needs the network",
     "empty": "Write something first",
-    "waiting": "No network: the message waits on this phone and goes when the network is back.",
+    "waiting": "No network: the message is saved here and goes when the network is back.",
     "sent": "Sent.",
     "asked": {
       "DESIGNER": "Sent. The designer is asked.",

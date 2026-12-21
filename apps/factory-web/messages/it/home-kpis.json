@@ -321,7 +321,7 @@
       "buyer": "Cruscotto del buyer",
       "quality": "Cruscotto qualità",
       "finance": "Cruscotto amministrazione",
-      "line-leader": "Cruscotto del capolinea"
+      "line-leader": "Cruscotto del capo reparto"
     },
     "alert": {
       "ORDER_LATE_RISK": "Ordini a rischio di ritardo",

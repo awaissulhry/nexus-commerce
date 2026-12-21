@@ -59,7 +59,7 @@ describe('the list: Floor · everybody first, then the newest talk; no message l
     expect(rows[1]!.preview).toEqual({ who: 'Omar', icon: 'mic', text: 'Voice message' })
     expect(rows[2]).toMatchObject({ preview: null, time: null, basket: { src: 'https://example.com/floor-chat/b-0412.png' } })
     expect(rows[0]!.time).toMatch(/^\d{2}:\d{2}$/)
-    expect(listRowsOf(ROWS, {}, {}, words('it'))[0]).toMatchObject({ title: 'Reparto · tutti', sub: 'Caposquadra e operai' })
+    expect(listRowsOf(ROWS, {}, {}, words('it'))[0]).toMatchObject({ title: 'Reparto · tutti', sub: 'Capo squadra e operai' })
   })
 
   it('keys and the page: everybody or an id; anything else opens no chat', () => {

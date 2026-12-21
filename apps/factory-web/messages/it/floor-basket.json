@@ -15,7 +15,7 @@
       "done": "{code} → {dept}",
       "moved": "{code}: passato a {dept}",
       "ready": "{code} è pronto da spedire",
-      "saved": "{code}: salvato su questo telefono. Parte quando torna la rete."
+      "saved": "{code}: salvato qui. Parte quando torna la rete."
     },
     "openBasket": "Apri il cesto {code}"
   },
@@ -50,7 +50,7 @@
     "none": "Scegli un reparto",
     "all": "Tutti i reparti",
     "title": "Reparto",
-    "note": "Questo telefono sta in un reparto. Tocca per cambiarlo.",
+    "note": "Questo dispositivo sta in un reparto. Tocca per cambiarlo.",
     "noteWorker": "L'ufficio stabilisce il reparto di questo dispositivo. Qui puoi toccare per provare ogni reparto.",
     "chooseStation": "Questo reparto ha più postazioni. Quale?",
     "noStation": "Questo reparto non ha una postazione in questo sito. Chiedi all'ufficio di aggiungerne una.",
@@ -96,7 +96,7 @@
   "lock": {
     "RESTRICTED": "Solo un addetto indicato apre questo cesto.",
     "OTHER_TEAM": "Questo cesto è con un'altra squadra.",
-    "askLeader": "Chiedi al caposquadra",
+    "askLeader": "Chiedi al capo squadra",
     "helpTake": "Aiuta: prendilo",
     "pickDepartment": "Scegli prima il tuo reparto.",
     "asked": "Chiesto",
@@ -232,8 +232,8 @@
     "baskets_other": "{count} cesti",
     "moved": "Qualcuno ha spostato questo cesto dopo di te. Il tuo passo resta com'è.",
     "failed": "L'annullamento non è andato a buon fine.",
-    "kept": "Annullamento salvato su questo telefono. Parte quando torna la rete.",
-    "waiting": "Questo spostamento aspetta ancora su questo telefono. Annulla funziona quando è partito.",
+    "kept": "Annullamento salvato qui. Parte quando torna la rete.",
+    "waiting": "Questo spostamento è ancora salvato qui. Annulla funziona quando è partito.",
     "doneLate": "Troppo tardi per annullare. Chiedi al tuo capo squadra.",
     "lateFor": "Troppo tardi per annullare. Cambia invece il passo del cesto.",
     "way": {
@@ -397,7 +397,10 @@
     "BEHALF_SELF": "Il tuo lavoro si registra con i tuoi Inizia e Fatto, non per conto di altri.",
     "BEHALF_NAMES_NOBODY": "Questo sito registra la postazione, non la persona.",
     "BEHALF_NO_NOTICE": "Questa persona non ha ancora letto l’avviso per chi lavora. Prima lo legge su un tablet.",
-    "BEHALF_NOTE_MISSING": "Scrivi il motivo in poche parole."
+    "BEHALF_NOTE_MISSING": "Scrivi il motivo in poche parole.",
+    "CHECKLIST_OPEN": "Un punto del controllo qualità non è ancora spuntato. Spunta ogni punto e scatta ogni foto, poi tocca di nuovo.",
+    "CHECKLIST_REPORTED": "Questa fase è già fatta: i suoi punti di controllo sono chiusi. Se qualcosa non va, chiedi al capo squadra.",
+    "CHECKLIST_STEP_UNKNOWN": "Questo punto non fa più parte di questa fase. Apri di nuovo il cesto."
   },
   "anyway": {
     "QUALITY_HOLD": "Questo cesto è in blocco qualità.",

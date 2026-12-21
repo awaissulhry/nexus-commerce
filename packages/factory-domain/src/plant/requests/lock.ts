@@ -52,7 +52,7 @@ export interface Locker {
 /** Why this person may not lock a machine under the site's settings, or null (H1: anyone who may report). */
 export function lockRefusal(settings: Pick<LockSettings, 'lockBy'>, locker: Locker): DepthRefusal | null {
   if (settings.lockBy === 'ANYONE_AT_STATION' || locker.lead || locker.technician) return null
-  return depthRefusal('LOCK_NOT_ALLOWED', 'At this site only line leads and technicians mark a machine unsafe.', 'Call your line lead or a technician; report the problem without marking it unsafe meanwhile.')
+  return depthRefusal('LOCK_NOT_ALLOWED', 'At this site only team leaders and technicians mark a machine unsafe.', 'Call your team leader or a technician; report the problem without marking it unsafe meanwhile.')
 }
 
 /** A lock from a request whose machine is locked already: nothing more to lock. */
