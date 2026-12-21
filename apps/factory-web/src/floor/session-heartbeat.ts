@@ -17,8 +17,13 @@ import { isApiError, issuePath } from '../lib/api/errors'
  *     browser's online state say that);
  *   - a screen that slept through its own sign-out (the page was frozen: the screen's timer would start a fresh 30-second
  *     warning on waking) signs out at once when it wakes or is touched, before any other listener of that event runs, so no
- *     catch-up read, "I am here" or touch renews the session first (`lapsed`, `listenForTouches`);
- *   - the answer carries the site's idle minutes: when the office changed them, the screen takes them (`minutes`);
+ *     catch-up read, "I am here", touch or the click that follows it renews the session first (`lapsed`, `listenForTouches`).
+ *     A whole idle time counts as passed only when the monotonic clock agrees, or when the page was hidden since the last touch
+ *     (a sleeping device may stop that clock): a wall clock set forward while someone works signs nobody out (FR-8b, R1);
+ *   - the answer carries the site's idle minutes: when the office lowered them, the screen takes them (`minutes`); a raise
+ *     counts from the next sign-in, so the screen never holds longer than the server (FR-8b, R3);
+ *   - after an ask that brought no answer, the next one waits a short time (`RETRY_AFTER_MS`): a server that fails at once
+ *     gets one ask every few seconds, not two per tap; a touch made in that wait asks once when it ends (FR-8b, R4);
  *   - a 401 that says the session ran out by idle time (`session/IDLE`) makes the sign-in screen say the idle words, not
  *     "shift end, or the office" (`watchSignedOut`, FloorApp `sessionEnded`).
  * The screen's own timer and its words stay as they are (packages/ui is not touched: a change there would redeploy Commerce).
@@ -31,6 +36,21 @@ export const TOUCHES = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as cons
 
 /** FR-8 (review S2): the events of a page that wakes: shown again, back from the browser's page cache, focused, unfrozen. */
 export const WAKES = ['visibilitychange', 'pageshow', 'focus', 'resume'] as const
+
+/** FR-8b (review R1): the events of a page that goes to sleep: left, frozen (and a `visibilitychange` while hidden). */
+export const SLEEPS = ['pagehide', 'freeze'] as const
+
+/**
+ * FR-8b (review R2): what a tap or a key sets off on the page after the touch itself. Never counted (the screen's timer does
+ * not count them); on a lapsed session stopped and cancelled, so no button or form acts while the sign-out is on its way.
+ */
+export const FOLLOWS = ['click', 'submit'] as const
+
+/**
+ * FR-8b (review R4): after an ask that brought no answer, the next waits this long from that ask's send. Below the 1-minute
+ * site's give-up time (3.75 s): an ask that timed out is followed at once, as before; one that failed at once is not.
+ */
+export const RETRY_AFTER_MS = 3_000
 
 /** How often a touched screen asks the server at most: half the site's idle step (7.5 s for 1 minute, 30 s from 4 minutes). */
 export const heartbeatEveryMs = (idleMinutes: number): number => idleSlideEveryMs(minutesOr10(idleMinutes))
@@ -89,9 +109,14 @@ export interface HeartbeatOptions {
   readonly ended: () => void
   /** The screen slept through its own sign-out: sign out now (FloorApp: the idle sign-out, once per session). */
   readonly lapsed: () => void
-  /** The server's answer carries other idle minutes than this session's (the office changed them): the screen takes them. */
+  /** The server's answer carries fewer idle minutes than this session's (the office lowered them): the screen takes them. */
   readonly minutes?: (idleMinutes: number) => void
+  /** The wall clock (Date.now). */
   readonly now?: () => number
+  /** FR-8b (R1): a clock nobody can set (performance.now); it may stop while the device sleeps. */
+  readonly monotonic?: () => number
+  /** FR-8b (R4): runs `run` once after `ms` (setTimeout); returns the undo. */
+  readonly later?: (run: () => void, ms: number) => () => void
 }
 
 /** The heartbeat of one signed-in session (see the file's comment). Pure: the clock, the network and the call come in. */
@@ -102,29 +127,50 @@ export class SessionHeartbeat {
   private idleMinutes = 0
   /** When the last ask that brought an answer (live or ended) was sent: the server moved its end at or after it. */
   private last = Number.NEGATIVE_INFINITY
-  /** The last touch the screen counted (and "I am here"). */
+  /** The last touch the screen counted (and "I am here"), on the wall clock and on the monotonic one (FR-8b, R1). */
   private touched = 0
+  private touchedMono = 0
+  /** FR-8b (R1): the page was hidden since the last counted touch (the screen went off; the device may have slept). */
+  private slept = false
   private flight: Promise<void> | null = null
   /** A touch or "I am here" came while an ask was out: try again when it ends. */
   private pending = false
+  /** FR-8b (R4): no ask from a touch before this (wall clock): the last ask brought no answer. */
+  private retryAt = Number.NEGATIVE_INFINITY
+  /** FR-8b (R4): the undo of the one ask waiting for `retryAt`, if any. */
+  private retry: (() => void) | null = null
   private gone = false
   /** Bumped at each start, stop and lapse: an answer for a session that is over is dropped. */
   private generation = 0
   private readonly now: () => number
+  private readonly monotonic: () => number
+  private readonly later: (run: () => void, ms: number) => () => void
 
   constructor(private readonly options: HeartbeatOptions) {
     this.now = options.now ?? Date.now
+    this.monotonic = options.monotonic ?? (() => performance.now())
+    this.later =
+      options.later ??
+      ((run, ms) => {
+        const timer = setTimeout(run, ms)
+        return () => clearTimeout(timer)
+      })
   }
 
-  /** A session is on (signed in, or its idle minutes changed): the screen's count starts now; the first touch asks at once. */
+  /**
+   * A session is on (signed in, its idle minutes lowered, another crew member): the screen's count starts now; the first touch
+   * asks at once.
+   */
   start(idleMinutes: number): void {
     this.generation += 1
     this.idleMinutes = minutesOr10(idleMinutes)
     this.idleMs = this.idleMinutes * 60_000
     this.everyMs = heartbeatEveryMs(this.idleMinutes)
     this.last = Number.NEGATIVE_INFINITY
-    this.touched = this.now()
+    this.counted()
     this.pending = false
+    this.retryAt = Number.NEGATIVE_INFINITY
+    this.cancelRetry()
     this.gone = false
   }
 
@@ -133,6 +179,12 @@ export class SessionHeartbeat {
     this.generation += 1
     this.everyMs = null
     this.pending = false
+    this.cancelRetry()
+  }
+
+  /** FR-8b (R1): the page is hidden, left or frozen (the screen went off): from now the monotonic clock may stop. */
+  hid(): void {
+    if (this.everyMs !== null) this.slept = true
   }
 
   /**
@@ -143,10 +195,11 @@ export class SessionHeartbeat {
   lapsed(): boolean {
     if (this.everyMs === null) return false
     if (this.gone) return true
-    if (this.now() - this.touched < this.idleMs) return false
+    if (!this.idlePassed()) return false
     this.gone = true
     this.generation += 1
     this.pending = false
+    this.cancelRetry()
     this.options.lapsed()
     return true
   }
@@ -154,22 +207,60 @@ export class SessionHeartbeat {
   /** A touch, key or scan the screen counts: asks when the screen has had no answer for `everyMs`. */
   touch(): void {
     if (this.everyMs === null || this.lapsed()) return
-    this.touched = this.now()
+    this.counted()
     this.due()
   }
 
   /** "I am here": asks now (the server's end moves, or the 401 says it already ended). */
   stay(): void {
     if (this.everyMs === null || this.lapsed()) return
-    this.touched = this.now()
+    this.counted()
     this.ask()
   }
 
-  /** Asks when half a step passed since the last answered ask; a clock set back (a gap below 0) asks too (review N1). */
+  private counted(): void {
+    this.touched = this.now()
+    this.touchedMono = this.monotonic()
+    this.slept = false
+  }
+
+  /**
+   * FR-8b (review R1): a whole idle time passed since the last counted touch — on the wall clock, and on the monotonic clock
+   * too unless the page was hidden since (a sleeping device may stop the monotonic clock, never the wall clock). A wall clock
+   * set forward while someone works (a time sync, a hand change) is no idle time; one set back only delays the lapse.
+   */
+  private idlePassed(): boolean {
+    if (this.now() - this.touched < this.idleMs) return false
+    return this.slept || this.monotonic() - this.touchedMono >= this.idleMs
+  }
+
+  /**
+   * Asks when half a step passed since the last answered ask; a clock set back (a gap below 0) asks too (review N1). In the
+   * short wait after an ask that brought no answer (R4), the ask goes when that wait ends instead: once, however many touches.
+   */
   private due(): void {
     if (this.everyMs === null) return
-    const gap = this.now() - this.last
-    if (gap >= this.everyMs || gap < 0) this.ask()
+    const now = this.now()
+    const gap = now - this.last
+    if (gap < this.everyMs && gap >= 0) return
+    const wait = this.retryAt - now
+    // A wait longer than RETRY_AFTER_MS: the clock was set back since that ask; ask now.
+    if (wait > 0 && wait <= RETRY_AFTER_MS) return this.askAfter(wait)
+    this.ask()
+  }
+
+  private askAfter(ms: number): void {
+    if (this.retry !== null) return
+    const generation = this.generation
+    this.retry = this.later(() => {
+      this.retry = null
+      if (generation === this.generation) this.due()
+    }, ms)
+  }
+
+  private cancelRetry(): void {
+    this.retry?.()
+    this.retry = null
   }
 
   private ask(): void {
@@ -179,17 +270,26 @@ export class SessionHeartbeat {
       this.pending = true
       return
     }
+    this.cancelRetry()
     const sent = this.now()
     const generation = this.generation
     const running = this.idleMinutes
     this.flight = this.options
       // Given up after half of the half step: an answered ask then still moved the end past every touch made while it was out.
       .ping(every / 2)
+      .catch((): SessionPing => ({ status: 'unreachable' }))
       .then((answer) => {
-        if (generation !== this.generation || answer.status === 'unreachable') return
+        if (generation !== this.generation) return
+        if (answer.status === 'unreachable') {
+          this.retryAt = sent + RETRY_AFTER_MS // R4
+          return
+        }
         this.last = sent
+        this.retryAt = Number.NEGATIVE_INFINITY
         if (answer.status === 'ended') return this.options.ended()
-        if (answer.idleMinutes !== null && answer.idleMinutes !== running) this.options.minutes?.(answer.idleMinutes)
+        // R3: during a session only fewer minutes are taken. A raise counts from the next sign-in: the screen never holds
+        // longer than the server, whose end still has the old minutes until its next move.
+        if (answer.idleMinutes !== null && answer.idleMinutes < running) this.options.minutes?.(answer.idleMinutes)
       })
       .catch(() => undefined)
       .finally(() => {
@@ -210,21 +310,39 @@ export class SessionHeartbeat {
 /**
  * FloorApp: the heartbeat hears the window's touches and wakes, in the capture phase, so it runs before the page's own
  * listeners of the same event (theirs are on the document, or later on the window). A lapsed session (S2): the event goes
- * no further — no catch-up read, no queue send, no page handler — and the screen signs out. Otherwise a touch counts (not
- * while the warning shows: only "I am here" counts then, as for the screen's own timer). Returns the undo.
+ * no further — no catch-up read, no queue send, no page handler — and the screen signs out; the click or submit that follows
+ * a tap is stopped and cancelled too (R2), so no button or form acts while the sign-out is on its way. Otherwise a touch
+ * counts (not while the warning shows: only "I am here" counts then, as for the screen's own timer). A page that is hidden
+ * (`hidden`: the page is hidden now), left or frozen is noted for the lapse (R1). Returns the undo.
  */
-export function listenForTouches(heartbeat: SessionHeartbeat, on: { readonly target: EventTarget; readonly warning: () => boolean }): () => void {
+export function listenForTouches(
+  heartbeat: SessionHeartbeat,
+  on: { readonly target: EventTarget; readonly warning: () => boolean; readonly hidden?: () => boolean },
+): () => void {
+  const hidden = () => on.hidden?.() === true
   const touched = (event: Event) => {
     if (heartbeat.lapsed()) return event.stopImmediatePropagation()
     if (!on.warning()) heartbeat.touch()
   }
+  const followed = (event: Event) => {
+    if (!heartbeat.lapsed()) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+  }
   const woke = (event: Event) => {
+    if (hidden()) return heartbeat.hid()
     if (heartbeat.lapsed()) event.stopImmediatePropagation()
   }
+  const slept = () => heartbeat.hid()
+  if (hidden()) heartbeat.hid()
   for (const type of TOUCHES) on.target.addEventListener(type, touched, { capture: true, passive: true })
+  for (const type of FOLLOWS) on.target.addEventListener(type, followed, { capture: true })
   for (const type of WAKES) on.target.addEventListener(type, woke, { capture: true })
+  for (const type of SLEEPS) on.target.addEventListener(type, slept, { capture: true })
   return () => {
     for (const type of TOUCHES) on.target.removeEventListener(type, touched, { capture: true })
+    for (const type of FOLLOWS) on.target.removeEventListener(type, followed, { capture: true })
     for (const type of WAKES) on.target.removeEventListener(type, woke, { capture: true })
+    for (const type of SLEEPS) on.target.removeEventListener(type, slept, { capture: true })
   }
 }
