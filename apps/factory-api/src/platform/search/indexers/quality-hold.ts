@@ -78,7 +78,8 @@ export default defineIndexer({
     return rows.map((row) => {
       // In the order the hold names them; a record gone since is left out.
       const held = row.subjectIds.map((id) => labels.get(`${row.subjectType}:${id}`)).filter((label): label is string => Boolean(label))
-      // B-PR-08a part 2: one customer's goods: it; goods of several, or customer work of none: every customer; a lot or a hide: none.
+      // B-PR-08a part 2: one customer's goods: it; goods of several, or customer work of none: every customer; our own lot or hide:
+      // none. FR-1g: a customer's own lot or hide is that customer's (quality/wall.ts customersOf).
       const party = partyOfCustomers(customers.get(row.id) ?? NO_CUSTOMER)
       return {
         recordId: row.id,
