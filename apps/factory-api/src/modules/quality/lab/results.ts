@@ -4,6 +4,7 @@ import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { QUALITY_LOTS_TEST } from '@nexus/factory-domain/quality/lab/permissions'
 import { CR_VI_UNIT, LAB_LAW, resultEffect, resultProblems, type CrViMethod, type CrViResultInput, type LabTest } from '@nexus/factory-domain/quality/lab/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
+import { actorOf } from '../../../core/context'
 import { openRegisterEntryFor } from '../../compliance/register/hook'
 import { addYears } from '../../../platform/files/rules'
 import { completeUpload, requestUpload, retainFilesInCommand } from '../../../platform/files/files'
@@ -12,7 +13,7 @@ import { checklistOf, lotView, ruleFor, today } from './read'
 import { processLabResults, type LabCost, type LabResultRow } from './results-store'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { factsOf, lockLotStock, lotFor, officeOf, readLot, type LotRow } from './store'
-import { workOrdersOf } from './trace'
+import { traceShownTo, workOrdersOf } from './trace'
 
 /**
  * A lot's chromium VI result with its report (B-W1-34; QHS-029, SCM-117; REACH Annex XVII entry 47; design lt-crvi,
@@ -218,17 +219,35 @@ export async function recordResult(caller: CommandCaller, lotId: string, body: R
         })
       }
       const updated = (await readLot(tx, current.id))!
+      // FR-1f: the answer names only the work orders of the customers the person reaches (the audit, the event and the register
+      // entry keep every one); a register entry that also covers other customers' work orders is said, not named.
+      const shownTrace = trace && (await traceShownTo(tx, actorOf(context), QUALITY_LOTS_TEST, trace))
       return {
         // B-W2b-288 (FU2:03): the price as the caller typed it (the grain filter keeps it for the cost grain only).
         result: { ...row, cost: asMoney('cost', row.cost ?? null), words: verdict.words },
         effect: change.words,
         lot: await lotView(tx, updated),
         checklist: await checklistOf(tx, context.tenantId, updated, businessDate(now), context.actorId),
-        trace: trace && { law: LAB_LAW, workOrders: trace, register },
+        trace: shownTrace && { law: LAB_LAW, workOrders: shownTrace.shown, register: shownTrace.otherCustomers ? registerOfOthers(register) : register, otherCustomers: shownTrace.otherCustomers },
       }
     },
   )
   return result
+}
+
+/**
+ * FR-1f: the register answer to a person limited to some customers when the lot also went to work orders of customers they do
+ * not reach: whether an entry was opened, never its id, reference or words (they name every work order and their goods).
+ */
+function registerOfOthers(register: Awaited<ReturnType<typeof registerEntryFor>> | null) {
+  if (!register) return null
+  return {
+    opened: register.opened,
+    entryId: null,
+    reference: null,
+    shippedGoods: null,
+    words: register.entryId ? 'A PPE register entry is open for the garments made from this lot; it also covers work orders of other customers.' : 'No PPE register entry was opened for the garments made from this lot: it is opened by hand, by a person who sees every customer.',
+  }
 }
 
 /**

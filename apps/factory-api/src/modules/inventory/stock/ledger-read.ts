@@ -15,7 +15,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { workerGateFor } from '../../people/privacy/worker-gate'
 import { scanSubjectFor } from '../../production/settings/subject'
-import { mayAt, officeContextOf, seesCost, assertWholeWarehouse } from '../ledger/access'
+import { mayAt, officeContextOf, seesCost, assertWholeWarehouse, assertWholeAnywhere, placeOf, assertWholeWarehouseList } from '../ledger/access'
 import { fixed, SCOPE } from './read-kit'
 import type { LedgerRow } from './reads-contract'
 // N33: the filter bar.
@@ -298,9 +298,9 @@ async function balanceOf(client: FactoryClient, where: Prisma.StockMoveWhereInpu
 /** The ledger the caller may see, newest first (UUIDv7 ids: the posting order), up to `limit` a page. */
 export async function readLedger(caller: CommandCaller, asked: LedgerQuery) {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
   const asks = asksOf(actorOf(context), MOVE_FILTERS, asked.f) // N33
   const query = withBarKey(asked, asks)
+  await assertWholeWarehouseList(caller, context, INVENTORY_STOCK_VIEW, query.siteId) // B-PR-10: the warehouse needs every customer (FR-1f: one site asked, there)
   const bar = moveBar(asks)
   const scope = scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, SCOPE) as Prisma.StockMoveWhereInput
   const key = keyWhere(query)
@@ -349,7 +349,7 @@ export async function readLedger(caller: CommandCaller, asked: LedgerQuery) {
  */
 export async function ledgerCounts(caller: CommandCaller, query: Pick<LedgerQuery, 'siteId' | 'itemColourId' | 'hideId' | 'f'>, now: Date = new Date()) {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  await assertWholeWarehouseList(caller, context, INVENTORY_STOCK_VIEW, query.siteId) // B-PR-10: the warehouse needs every customer (FR-1f: one site asked, there)
   const asks = new Map([...asksOf(actorOf(context), MOVE_FILTERS, query.f)].filter(([field]) => !(MOVE_TILE_FIELDS as readonly string[]).includes(field)))
   const scope: Prisma.StockMoveWhereInput = { AND: [scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, SCOPE) as Prisma.StockMoveWhereInput, ...keyWhere(query), moveBar(asks)] }
   const since = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000)
@@ -372,9 +372,10 @@ export async function ledgerCounts(caller: CommandCaller, query: Pick<LedgerQuer
 /** One move (the DetailModal): every field, its value, its reversal or original, and the worker where the site names one and its PERFORMANCE gate is on. */
 export async function ledgerMove(caller: CommandCaller, moveId: string) {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  assertWholeAnywhere(context, INVENTORY_STOCK_VIEW) // B-PR-10: the warehouse needs every customer
   const move = isUuid(moveId) ? await caller.withClient((client) => client.stockMove.findUnique({ where: { id: moveId }, select: ROW_SELECT })) : null
   if (!move || !mayAt(context, INVENTORY_STOCK_VIEW, move)) throw new NotFoundError('Stock move not found.')
+  assertWholeWarehouse(context, INVENTORY_STOCK_VIEW, move) // FR-1f: at the move's site
   return caller.withClient(async (client) => {
     const related = await client.stockMove.findMany({ where: { id: { in: [move.reversalOfId, move.reversals[0]?.id].filter((id): id is string => !!id) } }, select: ROW_SELECT })
     const extras = await extrasFor(client, [move, ...related], context, null)
@@ -420,7 +421,7 @@ const REASON_ORDER: readonly StockMoveReason[] = [...W1_ORDER, ...BRIDGE_ORDER.f
  */
 export async function explainFigure(caller: CommandCaller, query: ExplainQuery) {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  assertWholeAnywhere(context, INVENTORY_STOCK_VIEW) // B-PR-10: the warehouse needs every customer
   const scope = scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, SCOPE) as Prisma.StockMoveWhereInput
   const locationId = query.locationId ?? null
   const asOf = query.asOf ? parseInstant(query.asOf) : null
@@ -435,6 +436,7 @@ export async function explainFigure(caller: CommandCaller, query: ExplainQuery) 
       locationId ? client.location.findUnique({ where: { id: locationId }, select: { id: true, code: true, name: true, siteId: true } }) : Promise.resolve(null),
     ])
     if (!site || !item || !mayAt(context, INVENTORY_STOCK_VIEW, { companyId: site.companyId, siteId: site.id })) throw new NotFoundError('Stock not found.')
+    assertWholeWarehouse(context, INVENTORY_STOCK_VIEW, placeOf(site)) // FR-1f: at the site
     if ((query.itemColourId && !colour) || (query.lotId && !lot) || (query.hideId && !hide) || (locationId && location?.siteId !== site.id)) throw new NotFoundError('Stock not found.')
     const [into, outOf, counted] = await Promise.all([
       client.stockMove.groupBy({ by: ['reason'], where: { AND: [where, locationId ? { toLocationId: locationId } : { toLocationId: { not: null } }] }, _sum: { baseQuantity: true } }),

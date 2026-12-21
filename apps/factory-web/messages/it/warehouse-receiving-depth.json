@@ -196,7 +196,8 @@
       "lotFree": "Lotto {lot}: {amount} liberi",
       "lotHeld": "Lotto {lot}: in quarantena, libero quando rilasciato",
       "free": "{amount} liberi",
-      "left": "A magazzino dopo queste: {amount}"
+      "left": "A magazzino dopo queste: {amount}",
+      "heldForOtherWork": "Tenuti per altro lavoro: {amount}"
     },
     "tableLabel": "Ordini di lavoro e ordini che questa merce serve",
     "count_one": "{count} ordine di lavoro o ordine",

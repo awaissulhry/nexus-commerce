@@ -13,9 +13,11 @@ import {
   MAX_RESERVATION_LINES,
   heldLotWarning,
   heldLotWords,
+  otherWorkOf,
   releaseReasonProblem,
   releaseRefusal,
   reserveRefusals,
+  type OtherWorkStock,
   type ReservationKind,
   type ReserveRequest,
 } from '@nexus/factory-domain/inventory/reservations/rules'
@@ -24,13 +26,13 @@ import { Dec, ZERO } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { actorOf, type OfficeContext } from '../../../core/context'
-import { officeContextOf, siteFor, assertWholeWarehouse } from '../ledger/access'
+import { officeContextOf, siteFor, assertWholeWarehouse, assertWholeAnywhere, placeOf } from '../ledger/access'
 import { itemUnitsOf, readHides, readItems, readLots, type HideRow, type ItemRow, type LotRow } from '../issue/store'
 import { viewsOf, type ReservationView } from './read'
 // B-W2b-100: one shade lot per order (SCM-206).
 import { asksOneShadePerOrder, shadeRefusal, type ShadeFacts } from '@nexus/factory-domain/inventory/reservations/shade'
 import { heldShades, shadeFactsOf, shadeOverrideOf, shadeRuleFor } from './shade'
-import { demandWords, lockReservations, readKeyFacts, reserveKeyOf, RESERVATION_COLUMNS, type ReserveKey } from './store'
+import { demandWords, lockReservations, otherWorkFor, readKeyFacts, reserveKeyOf, RESERVATION_COLUMNS, type ReserveKey } from './store'
 
 /**
  * Reserve and release (B-W2a-11; SCM-205, SCM-209, SCM-210; design warehouse.stock "Reserved", warehouse.hides "Reserve to
@@ -219,8 +221,18 @@ async function readDemand(tools: CommandTools, site: { id: string; companyId: st
 /** POST /inventory/reservations: one demand, its lines, each from what is available (SCM-205, SCM-209). */
 export async function reserve(caller: CommandCaller, body: ReserveInput, idempotencyKey?: string): Promise<{ reservations: ReservationView[] }> {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  assertWholeAnywhere(context, INVENTORY_RESERVE) // B-PR-10: the warehouse needs every customer
   const site = await siteFor(caller, body.siteId, INVENTORY_RESERVE, 'body/siteId')
+  assertWholeWarehouse(context, INVENTORY_RESERVE, placeOf(site)) // FR-1f: at the site
+  return reserveAt(caller, context, site, body, idempotencyKey)
+}
+
+/**
+ * FR-1f (review S3): the reserve once its caller judged who may — the route above by the whole warehouse at the site (B-PR-10),
+ * the pick lists (../issue/kits.ts createPickLists) by the work order's site and customer (B-PR-05 mayPick), so a person
+ * limited to a customer makes the pick lists of that customer's work orders.
+ */
+export async function reserveAt(caller: CommandCaller, context: OfficeContext, site: { readonly id: string; readonly companyId: string }, body: ReserveInput, idempotencyKey?: string): Promise<{ reservations: ReservationView[] }> {
   if (Boolean(body.workOrderId) === Boolean(body.salesOrderLineId)) {
     throw new ValidationError('Reserve for one work order or one order line.', [{ path: 'body/workOrderId', message: 'Exactly one of workOrderId and salesOrderLineId.' }])
   }
@@ -273,6 +285,8 @@ export async function reserveInCommand(
   await lockReservations(tools.tx, context.tenantId, [...keys.values()])
   const sized = new Map<number, string>()
   const refusals: Issue[] = []
+  // FR-1f (review R1): what each refusal that names other work (its holder, the site's figures) names of this request.
+  const otherWork = new Map<string, { readonly stock: OtherWorkStock; readonly named: string | null }>()
   // owr-ov-ffloor (F31): the held lots earmarked anyway — warnings passed with the reason below (only where the route offers it).
   const heldLines: { readonly index: number; readonly lotCode: string | null }[] = []
   for (const [id, key] of keys) {
@@ -298,7 +312,11 @@ export async function reserveInCommand(
       })
     for (const request of requests) if (request.heldPassed === true) heldLines.push({ index: request.index, lotCode: request.lotCode })
     for (const refusal of reserveRefusals(facts.stock, facts.reservations, requests, (reservation) => demandWords(facts.rows.find((row) => row.id === reservation.id)!, facts.demands))) {
-      refusals.push({ path: `body/lines/${refusal.index}/refusal/${refusal.code}`, message: refusal.message })
+      const path = `body/lines/${refusal.index}/refusal/${refusal.code}`
+      refusals.push({ path, message: refusal.message })
+      const stock = otherWorkOf(refusal.code)
+      const request = requests.find((entry) => entry.index === refusal.index)!
+      if (stock) otherWork.set(path, { stock, named: stock === 'HIDE' ? request.hideCode : stock === 'LOT' ? request.lotCode : request.label })
     }
   }
   // B-W2b-100 (SCM-206): one shade lot per order — the demand's hides (issued, reserved) and these lines', in their order.
@@ -325,7 +343,13 @@ export async function reserveInCommand(
   if (refusals.length > 0) for (const line of heldLines) refusals.push({ path: `body/lines/${line.index}/refusal/LOT_HELD`, message: heldLotWords(line.lotCode) })
   if (refusals.length > 0) {
     refusals.sort((a, b) => (a.path < b.path ? -1 : 1))
-    throw new ReservationRefusedError(refusals.length === 1 ? refusals[0]!.message : `${refusals.length} lines cannot be reserved: ${refusals[0]!.message}`, refusals)
+    // FR-1f (review R1; the brand wall): the route's own reserve asks the whole warehouse at the site first, so this person reaches
+    // every customer there and reads who holds the stock. The pick lists (../issue/kits.ts) and the reception report reserve for
+    // the person's own customer's work: one limited to some customers keeps each refusal's code (its path) and reads neutral words
+    // in their language — never the holding work order or order ("reserved already, for work order WO-…") nor the site's figures.
+    const neutral = otherWork.size > 0 ? await otherWorkFor(tools.tx, context, INVENTORY_RESERVE, { companyId: site.companyId, siteId: site.id }) : null
+    const said = neutral ? refusals.map((issue) => { const of = otherWork.get(issue.path); return of ? { path: issue.path, message: neutral(of.stock, of.named) } : issue }) : refusals
+    throw new ReservationRefusedError(said.length === 1 ? said[0]!.message : `${said.length} lines cannot be reserved: ${said[0]!.message}`, said)
   }
   if (heldLines.length > 0) {
     const words = [...new Set(heldLines.map((line) => heldLotWarning(line.lotCode).words))].join(' ')
@@ -410,7 +434,7 @@ export interface ReleaseInput {
 /** POST /inventory/reservations/release: one or many, with the reason (SCM-210). */
 export async function release(caller: CommandCaller, body: ReleaseInput, idempotencyKey?: string): Promise<{ reservations: ReservationView[] }> {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  assertWholeAnywhere(context, INVENTORY_RESERVE) // B-PR-10: the warehouse needs every customer
   const actor = actorOf(context)
   const problem = releaseReasonProblem(body.reason)
   if (problem) throw new ValidationError(problem, [{ path: 'body/reason', message: problem }])
@@ -425,6 +449,7 @@ export async function release(caller: CommandCaller, body: ReleaseInput, idempot
     const row = visible.get(entry.id)
     if (!row) throw new NotFoundError(`Reservation not found (body/reservations/${index}).`)
     if (!can(actor, INVENTORY_RESERVE, { companyId: row.companyId, siteId: row.siteId })) throw new ForbiddenError()
+    assertWholeWarehouse(context, INVENTORY_RESERVE, row) // FR-1f: at the reservation's site
   }
   const reason = body.reason.trim()
   const { result } = await command(caller, { name: 'inventory.releaseReservations', idempotencyKey, input: body }, async (tools) => {

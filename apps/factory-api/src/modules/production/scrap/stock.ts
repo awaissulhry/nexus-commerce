@@ -12,7 +12,7 @@ import { actorOf, type OfficeContext } from '../../../core/context'
 import { readHides, readLots, readSiteStock } from '../../inventory/issue/store'
 import { completeKeys, postMoves, type MoveDraft } from '../../inventory/ledger/post-moves'
 import { ReservationRefusedError } from '../../inventory/reservations/reserve'
-import { demandWords, lockReservations, readDemands, readKeyFacts, reserveKeyOf, type ReserveKey } from '../../inventory/reservations/store'
+import { demandWords, lockReservations, otherWorkFor, readDemands, readKeyFacts, reserveKeyOf, type ReserveKey } from '../../inventory/reservations/store'
 // B-W2b-53 (MES-128): held scrap posts no stock.
 import { OverLimitRefusedError, scrapPostingHeld } from './over-limit'
 import { reachesWorkOrder } from '../work-orders/scope' // B-PR-05
@@ -136,7 +136,10 @@ export async function scrapStock(caller: CommandCaller, body: ScrapStockInput, i
       const holding = await tx.reservation.findMany({ where: { hideId: { in: hideIds }, status: 'ACTIVE', NOT: { workOrderId: workOrder.id } }, select: { id: true, hideId: true, workOrderId: true, salesOrderLineId: true } })
       if (holding.length > 0) {
         const demands = await readDemands(tx, holding, { withOrders: true })
-        const issues = holding.map((row) => ({ path: path(body.lines.findIndex((line) => line.hideId === row.hideId), 'hideId'), message: `Hide ${hides.get(row.hideId!)?.code} is reserved for ${demandWords(row, demands)}: release that reservation first.` }))
+        // FR-1f (review R1; the brand wall): the holder is named to a person who reaches every customer at the site; a person
+        // limited to some customers (who scraps for their own customer's work order) reads neutral words, the path kept.
+        const neutral = await otherWorkFor(tx, context, PRODUCTION_SCRAP, { companyId: workOrder.companyId, siteId: workOrder.siteId })
+        const issues = holding.map((row) => ({ path: path(body.lines.findIndex((line) => line.hideId === row.hideId), 'hideId'), message: neutral ? neutral('HIDE', hides.get(row.hideId!)?.code ?? null) : `Hide ${hides.get(row.hideId!)?.code} is reserved for ${demandWords(row, demands)}: release that reservation first.` }))
         throw new ReservationRefusedError(issues.length === 1 ? issues[0]!.message : `${issues.length} hides are reserved for other work: release their reservations first.`, issues)
       }
     }

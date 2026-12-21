@@ -3,7 +3,7 @@ import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { qualityOf, type InHand, type PlaceFacts, type QualityState, type ScannedKind } from '@nexus/factory-domain/inventory/bin-moves/rules'
 import { normalizeLabelCode } from '@nexus/factory-domain/inventory/locations-depth/labels'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
-import { mayAt, type StockContext } from '../ledger/access'
+import { assertWholeWarehouse, mayAt, type StockContext } from '../ledger/access'
 import { readSiteStock, type Reader } from '../issue/store'
 import { activeHoldsOf } from '../../quality/holds/checks'
 import { leftInBase, lengthUom } from '../rolls/facts'
@@ -90,6 +90,9 @@ export async function handOf(db: Reader, context: StockContext, scanned: string,
   const found = code ? await findScanned(db, code) : null
   const lot = found?.lotId ? await db.lot.findUnique({ where: { id: found.lotId }, select: { id: true, code: true, companyId: true, siteId: true, itemId: true, itemColourId: true, qualityStatus: true, lifecycle: true } }) : null
   if (!found || !lot || !mayAt(context, permission, lot)) throw new NotFoundError(`Nothing at your site carries the label ${code || scanned}: scan a lot, a hide, a roll or a remnant's tag.`)
+  // FR-1f (review S1): what a scan reads is the whole warehouse at the label's site (any customer's lot, roll or hide, and its
+  // tasks): the right there reaches every customer (B-PR-10 at the place; the route fenced a person limited everywhere first).
+  assertWholeWarehouse(context, permission, lot)
   const item = await db.item.findUniqueOrThrow({ where: { id: lot.itemId }, select: ITEM_COLUMNS })
   const colour = lot.itemColourId ? await db.itemColour.findUnique({ where: { id: lot.itemColourId }, select: { code: true, name: true } }) : null
   const hide = found.hideId ? await db.hide.findUnique({ where: { id: found.hideId }, select: { id: true, code: true, state: true } }) : null

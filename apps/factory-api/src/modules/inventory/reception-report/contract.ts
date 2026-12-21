@@ -55,6 +55,11 @@ export const reportContract = defineContract({
           serves: z.array(serve),
           /** Free after the proposals: to stock. */
           left: decimal,
+          /**
+           * FR-1f (review S2): a person limited to some customers — what the plan pegged to the work of customers they do not
+           * reach, held for it (no customer, no order, no number; not theirs to reserve). Null for everyone else.
+           */
+          heldForOtherWork: decimal.nullable(),
         }),
       ),
       /** How many demands have something to reserve now ("Reserve for 3 work orders"). */

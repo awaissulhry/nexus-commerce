@@ -9,7 +9,7 @@ import { Dec, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { plusCalendarDays } from '@nexus/factory-domain/timers/rules'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { mayAt, officeContextOf, assertWholeWarehouse } from '../ledger/access'
+import { mayAt, officeContextOf, assertWholeWarehouse, assertWholeAnywhere, placeOf } from '../ledger/access'
 import { fixed, SCOPE } from '../stock/read-kit'
 import { before, postingDayRange, type DayBasis } from './days'
 
@@ -74,7 +74,7 @@ const LAST_SELECT = {
 
 export async function whyIsItThisNumber(caller: CommandCaller, query: WhyQuery, now: Date = new Date()) {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  assertWholeAnywhere(context, INVENTORY_STOCK_VIEW) // B-PR-10: the warehouse needs every customer
   const basis: DayBasis = query.basis ?? 'POSTING'
   const today = businessDate(now)
   const to = query.to ?? today
@@ -89,6 +89,7 @@ export async function whyIsItThisNumber(caller: CommandCaller, query: WhyQuery, 
     const site = await db.site.findUnique({ where: { id: query.siteId }, select: { id: true, companyId: true, code: true, name: true } })
     const item = await db.item.findUnique({ where: { id: query.itemId }, select: { id: true, code: true, name: true, baseUom: true, tracking: true } })
     if (!site || !item || !mayAt(context, INVENTORY_STOCK_VIEW, { companyId: site.companyId, siteId: site.id })) throw new NotFoundError('Stock not found.')
+    assertWholeWarehouse(context, INVENTORY_STOCK_VIEW, placeOf(site)) // FR-1f: at the site
     const colour = query.itemColourId ? await db.itemColour.findUnique({ where: { id: query.itemColourId }, select: { id: true, code: true, name: true, itemId: true } }) : null
     const lot = query.lotId ? await db.lot.findUnique({ where: { id: query.lotId }, select: { id: true, code: true, siteId: true } }) : null
     const hide = query.hideId ? await db.hide.findUnique({ where: { id: query.hideId }, select: { id: true, code: true, siteId: true } }) : null

@@ -8,6 +8,9 @@ import {
   issueConflict,
   kindFor,
   openOf,
+  OTHER_WORK_WORDS,
+  otherWorkOf,
+  otherWorkWords,
   releaseReasonProblem,
   releaseRefusal,
   heldLotWarning,
@@ -301,5 +304,30 @@ describe('held stock and a reservation that stands on it count once (walk 2 E24)
     const whole = [reservation({ id: 'RM', kind: 'HIDE', lotId: 'LM', hideId: 'MA', quantity: '50' })]
     expect(availabilityOf(mixed, whole).available.toFixed(4)).toBe('0.0000')
     expect(availabilityOf(mixed, whole, { lotId: 'LM' }).available.toFixed(4)).toBe('0.0000')
+  })
+})
+
+describe('FR-1f (review R1; the brand wall): the words for stock held for other work', () => {
+  it('keeps the code and names only the own stock: no work order, order, number or figure, in English and Italian', () => {
+    expect(Object.keys(OTHER_WORK_WORDS.it)).toEqual(Object.keys(OTHER_WORK_WORDS.en))
+    expect(Object.isFrozen(OTHER_WORK_WORDS) && Object.isFrozen(OTHER_WORK_WORDS.en) && Object.isFrozen(OTHER_WORK_WORDS.it)).toBe(true)
+    for (const words of [...Object.values(OTHER_WORK_WORDS.en), ...Object.values(OTHER_WORK_WORDS.it)]) {
+      expect(words).toContain('{stock}')
+      expect(words).not.toMatch(/work order|order line|\bSO-|\bWO-|ordine|reserved \d|\d/i)
+    }
+    expect(otherWorkWords('en', 'HIDE', 'H-0002')).toBe('Hide H-0002 is held for other work: take another hide, or ask the warehouse to release it.')
+    expect(otherWorkWords('en-GB', 'ISSUED', 'H-0002')).toBe('Hide H-0002 is already issued to other work.')
+    expect(otherWorkWords('it', 'LOT', 'LEA-01')).toMatch(/^Lotto LEA-01: .*impegnato per altro lavoro/)
+    // Italian, the factory's language, when the person has none; a code with a $ is said as it is.
+    expect(otherWorkWords(null, 'STOCK', 'LIN-$&')).toMatch(/^LIN-\$&: ora non è libero abbastanza/)
+    expect(otherWorkWords('en', 'HIDE', null)).toBe('Hide — is held for other work: take another hide, or ask the warehouse to release it.')
+  })
+
+  it('takes the refusals that name a holder or the site\'s figures; the others are said as they are', () => {
+    expect(otherWorkOf('HIDE_RESERVED')).toBe('HIDE')
+    expect(otherWorkOf('LOT_NOT_AVAILABLE')).toBe('LOT')
+    expect(otherWorkOf('NOT_AVAILABLE')).toBe('STOCK')
+    expect(otherWorkOf('HIDE_NOT_IN_STOCK')).toBeNull()
+    expect(otherWorkOf('LOT_HELD')).toBeNull()
   })
 })

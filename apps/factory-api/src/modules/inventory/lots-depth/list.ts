@@ -8,7 +8,7 @@ import { workOrderUses } from '@nexus/factory-domain/quality/lab/trace'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
-import { wholeWarehouseContextOf } from '../ledger/access'
+import { officeContextOf, assertWholeWarehouseList } from '../ledger/access'
 import { decimalText, fixed, locatedBy, PARTY_SELECT, partyName, SCOPE } from '../stock/read-kit'
 import type { DepthRow } from './contract'
 import { lotBar } from '../stock/lots' // N33: the filter bar
@@ -154,7 +154,8 @@ function rowOf(lot: LotData, figures: { onHand: string; hides: number; documents
 
 /** GET /inventory/lots-depth. */
 export async function listLotsDepth(caller: CommandCaller, query: DepthListQuery) {
-  const context = wholeWarehouseContextOf(caller) // N33: as every other warehouse read (B-PR-10): a person limited to some customers gets the 403
+  const context = officeContextOf(caller)
+  await assertWholeWarehouseList(caller, context, INVENTORY_STOCK_VIEW, query.siteId) // N33: as every other warehouse read (B-PR-10): a person limited to some customers gets the 403 (FR-1f: one site asked, there)
   const scope: Prisma.LotWhereInput = { AND: [scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, SCOPE) as Prisma.LotWhereInput, query.siteId ? { siteId: query.siteId } : {}] }
   const bar = lotBar(context, query.f) // N33
   const tiles: Prisma.LotWhereInput = { AND: [scope, bar.tiles] }
