@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { cache } from 'react'
 import { cookies, headers } from 'next/headers'
 import type { PublicBranding } from '@nexus/factory-domain/branding/contracts'
@@ -7,8 +8,12 @@ import { readPublicBranding } from '../../lib/api/branding'
 import { CSRF_COOKIE, createApiClient, type ApiClient } from '../../lib/api/client'
 import { forwardedForOf } from '../../lib/api/forwarded'
 import { isApiError } from '../../lib/api/errors'
+import type { Locale } from '../../lib/i18n/locales'
 import { fetchPortalMe, fetchTerms, type PortalMe, type PortalTerms } from './api'
 import { brandingKeeper } from './branding-keeper'
+import { kindsOf, localeOfPerson } from './model'
+import type { PortalKind } from './nav/portal-nav'
+import { titleKeeper } from './title-keeper'
 
 /**
  * The portal's session loader for its server layout (B-W2b-173): `GET /portal/me` with the request's PORTAL cookie and the
@@ -39,19 +44,63 @@ export type PortalLoad =
   /** The API did not answer as it should. */
   | { kind: 'unavailable'; code: string; requestId: string | null }
 
+/** What a portal page's tab title needs of the person (page-title.ts): their language and the kinds they read as. */
+export interface PortalTitleFacts {
+  readonly locale: Locale
+  readonly kinds: readonly PortalKind[]
+}
+
+/**
+ * PR-21: how long a tab title may use a session read (title-keeper.ts). A session the office ends shows the person's page names in
+ * a title for at most this long; the frame refuses it in its next real render, whenever that is.
+ */
+export const TITLE_FACTS_MAX_AGE_MS = 5_000
+const titleFacts = titleKeeper<PortalTitleFacts>({ maxAgeMs: TITLE_FACTS_MAX_AGE_MS })
+
+/** The title keeper's key: a SHA-256 hash of the portal session cookie, never the cookie. No cookie: no session, no key. */
+async function titleKeyOf(): Promise<string | null> {
+  const session = (await cookies()).get(PORTAL_COOKIE)?.value
+  return session ? createHash('sha256').update(session).digest('base64url') : null
+}
+
+const titleFactsOf = (me: PortalMe): PortalTitleFacts => ({ locale: localeOfPerson(me.user.locale), kinds: kindsOf(me) })
+
+/** The session, read in every real render of the frame and of a page that asks (once per request: React `cache`). */
 export const loadPortalSession = cache(async (): Promise<PortalLoad> => {
   const api = await portalServerApi()
+  const key = await titleKeyOf()
   let me: PortalMe
   try {
     me = await fetchPortalMe(api)
   } catch (error) {
     if (isApiError(error)) {
-      if (error.kind === 'signed_out' || error.kind === 'forbidden') return { kind: 'signed_out' }
+      if (error.kind === 'signed_out' || error.kind === 'forbidden') {
+        // PR-21: the titles stop with the session.
+        if (key !== null) titleFacts.drop(key)
+        return { kind: 'signed_out' }
+      }
       return { kind: 'unavailable', code: error.code, requestId: error.requestId }
     }
     throw error
   }
+  // PR-21: a real render's fresh read also names the links Next prefetches next.
+  if (key !== null) titleFacts.put(key, titleFactsOf(me))
   return { kind: 'signed_in', me }
+})
+
+/**
+ * PR-21: the facts of a portal page's tab title (page-title.ts), never a session check. Next renders a page's title for every portal
+ * link in view when it prefetches it (PR-15): kept for this session up to TITLE_FACTS_MAX_AGE_MS (title-keeper.ts), else this
+ * request's own session read. No portal cookie: nobody is signed in, nothing to read. null: nobody signed in (the request's
+ * language), or the API did not answer as it should.
+ */
+export const loadPortalTitleFacts = cache(async (): Promise<PortalTitleFacts | null> => {
+  const key = await titleKeyOf()
+  if (key === null) return null
+  return titleFacts.get(key, async () => {
+    const load = await loadPortalSession()
+    return load.kind === 'signed_in' ? titleFactsOf(load.me) : null
+  })
 })
 
 /** PR-15: the companies' branding, one read each for everyone this web serves (branding-keeper.ts). */

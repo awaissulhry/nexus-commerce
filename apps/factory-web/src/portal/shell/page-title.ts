@@ -2,14 +2,14 @@ import type { Metadata } from 'next'
 import type { Locale } from '../../lib/i18n/locales'
 import { pageTitleText, type TitleKey } from '../../lib/i18n/page-title'
 import { requestLocale } from '../../lib/i18n/server'
-import { kindsOf, localeOfPerson } from './model'
 import type { PortalKind } from './nav/portal-nav'
-import { loadPortalSession } from './server'
+import { loadPortalTitleFacts } from './server'
 
 /**
  * Glitch hunt gh-b-16 (B28): a portal page's tab title in the reader's own language, as the frame picks it
- * (`app/(portal)/p/[party]/layout.tsx`: the person's language; nobody signed in: the request's). The session is the frame's own
- * read (`loadPortalSession`, React `cache`: no second call).
+ * (`app/(portal)/p/[party]/layout.tsx`: the person's language; nobody signed in: the request's). PR-21: the person's language and
+ * kinds come from `loadPortalTitleFacts` — Next renders a title for every portal link it prefetches, so a title uses its session's
+ * read of the last few seconds instead of reading `GET /portal/me` each time (server.ts, title-keeper.ts).
  */
 
 /**
@@ -27,9 +27,8 @@ export function portalTitleKey(keys: TitleKey | PortalTitleKeys, kinds: readonly
 /** A portal page's `generateMetadata`: `export const generateMetadata = portalTitle('portal:nav.documents')`. */
 export function portalTitle(keys: TitleKey | PortalTitleKeys): () => Promise<Metadata> {
   return async () => {
-    const load = await loadPortalSession()
-    const me = load.kind === 'signed_in' ? load.me : null
-    const locale: Locale = await requestLocale(me ? localeOfPerson(me.user.locale) : null)
-    return { title: pageTitleText(locale, portalTitleKey(keys, me ? kindsOf(me) : [])) }
+    const facts = await loadPortalTitleFacts()
+    const locale: Locale = await requestLocale(facts?.locale ?? null)
+    return { title: pageTitleText(locale, portalTitleKey(keys, facts?.kinds ?? [])) }
   }
 }
