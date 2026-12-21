@@ -472,7 +472,7 @@ function ComposeContainer() {
           phase === 'compose'
             ? { open: open.files.open, closedWords: open.files.words, held: files.held, leftOut: files.leftOut, when: 'hold', readOnly: preview, heldReason: preview ? tc('held.preview') : null }
             : null,
-        receiptFiles: answer && files.held.length > 0 ? { held: files.held, openHref: requestHref(frame.prefix, answer.answer.request.id) } : null,
+        receiptFiles: answer && files.held.length > 0 ? { held: files.held, openHref: requestHref(frame.prefix, answer.answer.request.id, { email: true }) /* FR-10 (R2 #3) */ } : null,
         aside: {
           open: { state: requests.state, items: openItems(requests.value, frame.prefix, locale, at) },
           allHref: pageBuilt('orders.list') ? `${frame.prefix}/orders?chip=REQUESTED` : null,

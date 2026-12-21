@@ -60,6 +60,23 @@ export function nowSentenceOf(input: { readonly status: string; readonly baskets
   return { kind: 'lead', dept: lead.entry.dept.shortName, next: next === undefined ? null : next === null ? { kind: 'ready' } : { kind: 'dept', short: departmentOfAnswer(next, input.locale).shortName }, since: newestSinceOf(input.baskets) }
 }
 
+/**
+ * FR-10 (fix round 2026-12-21, R2 #10) — what a failed baskets read leaves (S5's board, band/use-order-flow.ts): a RE-read of the order
+ * whose board is shown keeps it (owr-b-40: `keep`); a failed FIRST read says so — `problem`, a key of the `orders` words (readProblem:
+ * `problem.read.rate_limited` after the one quiet retry) — never a silent nothing where "No basket yet" stood.
+ */
+export function basketsFailureOf(input: { readonly shownFor: string | null; readonly orderId: string; readonly problem: string }): { readonly keep: true } | { readonly keep: false; readonly problem: string } {
+  return input.shownFor === input.orderId ? { keep: true } : { keep: false, problem: input.problem }
+}
+
+/**
+ * FR-10 (R2 #10): Production now's part state for the baskets — the failed first read's key while no board is shown (the part draws
+ * "Couldn't load Baskets" with Try again), else null (read, reading, or not asked: the sentence decides, as before).
+ */
+export function basketsFailedOf(flow: { readonly baskets: Baskets; readonly basketsProblem?: string | null }): string | null {
+  return flow.baskets === null ? (flow.basketsProblem ?? null) : null
+}
+
 /** owr-a-f8b (W6 part 2; P rec.js:439 `since` = the newest basket move of the order): the newest card `since` of the order's baskets; none: null. */
 export function newestSinceOf(baskets: NonNullable<Baskets>): string | null {
   return baskets.reduce<string | null>((newest, entry) => (entry.card.since && (newest === null || Date.parse(entry.card.since) > Date.parse(newest)) ? entry.card.since : newest), null)
