@@ -19,8 +19,8 @@ import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { mayOn, officeOf } from './access'
-import { reachesStyleBrand } from '../../product/styles/store' // PR-1d
-import { garmentFor, hiddenWords, type GarmentHidden, type Sight } from '../service/store' // FR-1
+import { reachesStyleBrands } from '../../product/styles/store' // PR-1d, FR-1 review B1
+import { garmentFor, hiddenWords, namedStylesOf, type GarmentHidden, type Sight } from '../service/store' // FR-1
 import { asDay, garmentOf, historyOf, readRepair, repairView, type GarmentFacts, type Reader, type RepairView } from './store'
 
 /**
@@ -110,7 +110,7 @@ export async function planGarment(
   problems: Issue[],
   warnings: Issue[],
   sight: Sight | null,
-): Promise<{ serial: string | null; styleId: string | null; colourwayId: string | null; size: string | null; safetyCheckRequired: boolean; garment: GarmentFacts | null; hidden: GarmentHidden | null; brandStyleId: string | null }> {
+): Promise<{ serial: string | null; styleId: string | null; colourwayId: string | null; size: string | null; safetyCheckRequired: boolean; garment: GarmentFacts | null; hidden: GarmentHidden | null; namedStyleIds: readonly string[] }> {
   if (tooLong(asked.serial, REPAIR_LIMITS.serial)) problems.push({ path: 'body/serial', message: `At most ${REPAIR_LIMITS.serial} characters.` })
   if (tooLong(asked.size, REPAIR_LIMITS.size)) problems.push({ path: 'body/size', message: `At most ${REPAIR_LIMITS.size} characters.` })
   // FR-1: our garment fills and links only what the person reaches (../service/store.ts garmentFor); else it is as typed.
@@ -134,7 +134,7 @@ export async function planGarment(
     }
   }
   if (!style) warnings.push({ path: 'body/styleId', message: UNKNOWN_STYLE_WORDS })
-  return { serial: asked.serial, styleId: style ? styleId : null, colourwayId: style ? colourwayId : null, size, safetyCheckRequired: safetyRequiredFor(style), garment, hidden: seen.hidden, brandStyleId: asked.styleId ?? found?.styleId ?? null }
+  return { serial: asked.serial, styleId: style ? styleId : null, colourwayId: style ? colourwayId : null, size, safetyCheckRequired: safetyRequiredFor(style), garment, hidden: seen.hidden, namedStyleIds: namedStylesOf(asked.styleId, found?.styleId) }
 }
 
 /**
@@ -276,8 +276,9 @@ async function planRepair(db: Reader, context: OfficeContext, body: CreateBody, 
   )
   // PR-1d (the brand wall, a hard stop): a garment of another customer's private-label style is repaired for a person who works for
   // that customer (./access.ts officeRepair walls the record); the preview then shows no garment, its draft or its history.
-  // FR-1: the style the serial really names, also when garmentFor hid its facts (own collection: a warning, and on).
-  const walled = !(await reachesStyleBrand(db, actor, SALES_REPAIRS_VIEW, garment.brandStyleId))
+  // FR-1 (review B1): every style named — the body's, the line's or the complaint's, and the one the serial really is, also when
+  // garmentFor hid its facts (own collection: a warning, and on). A typed own style does not get a private-label serial past it.
+  const walled = !(await reachesStyleBrands(db, actor, SALES_REPAIRS_VIEW, garment.namedStyleIds))
   if (walled) problems.push({ path: 'body/styleId', message: WALLED_STYLE_WORDS })
   if (garment.serial && !walled) {
     const words = await openRepairWords(db, actor, garment.serial, null)

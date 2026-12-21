@@ -22,7 +22,7 @@ import { officeRepair } from './access'
 import { estimateHoldInCommand } from '../repairs-depth/hold'
 import { blank, garmentAudit, openRepairWords, planGarment, recordOf, refuse, WALLED_STYLE_WORDS } from './create'
 import { actorOf } from '../../../core/context'
-import { reachesStyleBrand } from '../../product/styles/store' // PR-1d
+import { reachesStyleBrands } from '../../product/styles/store' // PR-1d, FR-1 review B1
 import { asDay, dayOrNull, liveDdtOf, readRepair, REPAIR_COLUMNS, workOrderOf, type RepairRow, type RepairView } from './store'
 
 /**
@@ -295,8 +295,9 @@ export async function changeRepair(caller: CommandCaller, repairId: string, body
           warnings,
           { actor, permission: SALES_REPAIRS_VIEW }, // FR-1: fills and links only what the person reaches
         )
-        // PR-1d (the brand wall, a hard stop, as when a repair is made): a garment of another customer's private-label style.
-        if (!(await reachesStyleBrand(tx, actor, SALES_REPAIRS_VIEW, garment.brandStyleId))) problems.push({ path: 'body/styleId', message: WALLED_STYLE_WORDS })
+        // PR-1d (the brand wall, a hard stop, as when a repair is made): a garment of another customer's private-label style — every
+        // style named, typed or stored, and the one the serial really is (FR-1 review B1).
+        if (!(await reachesStyleBrands(tx, actor, SALES_REPAIRS_VIEW, garment.namedStyleIds))) problems.push({ path: 'body/styleId', message: WALLED_STYLE_WORDS })
         else if (garment.serial && garment.serial !== repair.serial) {
           const words = await openRepairWords(tx, actor, garment.serial, repair.id) // FR-1: no number of another customer's repair
           if (words) problems.push({ path: 'body/serial', message: words })

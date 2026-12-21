@@ -205,6 +205,9 @@ export function hiddenFor(sight: Sight | null, owners: GarmentOwners | null): Ga
   return owners.workOrderPartyId === null && !reaches(sight, owners.companyId, NO_ONE) ? 'EVERY_CUSTOMER' : null
 }
 
+/** The style ids a garment plan names (typed or stored, the serial's, the batch's), once each (FR-1 review B1: the brand stop reads them all). */
+export const namedStylesOf = (...ids: readonly (string | null | undefined)[]): string[] => [...new Set(ids.filter((id): id is string => typeof id === 'string' && id !== ''))]
+
 /** A garment as the person may see it: all of its facts, or none (a part would read untrue: "not shipped"). */
 export function garmentFor<G extends { readonly owners: GarmentOwners }>(sight: Sight | null, garment: G | null): { garment: G | null; hidden: GarmentHidden | null } {
   const hidden = garment ? hiddenFor(sight, garment.owners) : null

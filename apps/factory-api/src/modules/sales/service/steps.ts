@@ -21,7 +21,7 @@ import {
 } from '@nexus/factory-domain/sales/service/rules'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { reachesStyleBrand } from '../../product/styles/store' // PR-1d
+import { reachesStyleBrands } from '../../product/styles/store' // PR-1d, FR-1 review B1
 import { followInCommand } from '../../../platform/threads/followers'
 import { held, officeCase } from './access'
 import { tellCustomerInCommand, type Notified } from './notify'
@@ -149,8 +149,9 @@ export async function changeCase(caller: CommandCaller, caseId: string, body: Ch
         warnings,
         sight,
       )
-      // PR-1d (the brand wall, a hard stop, as when a case is opened): a garment of another customer's private-label style.
-      if (!(await reachesStyleBrand(tx, sight.actor, SALES_SERVICE_VIEW, plan.brandStyleId))) refuse([{ path: 'body/styleId', message: WALLED_STYLE_WORDS }], WALLED_STYLE_WORDS)
+      // PR-1d (the brand wall, a hard stop, as when a case is opened): a garment of another customer's private-label style — every
+      // style named: typed or stored, and the ones the serial and batch really are (FR-1 review B1).
+      if (!(await reachesStyleBrands(tx, sight.actor, SALES_SERVICE_VIEW, plan.namedStyleIds))) refuse([{ path: 'body/styleId', message: WALLED_STYLE_WORDS }], WALLED_STYLE_WORDS)
       // FR-1: a link the person may not see stays as it was while its serial and batch do not change (a size alone keeps it).
       const garmentSerial = !garmentChanged && plan.hidden.serial ? row.garmentSerial : plan.garmentSerial
       const garmentBatch = !garmentChanged && plan.hidden.batch ? row.garmentBatch : plan.garmentBatch
