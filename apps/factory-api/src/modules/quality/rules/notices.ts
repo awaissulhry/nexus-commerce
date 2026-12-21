@@ -56,8 +56,9 @@ async function factsOf(db: Db, recordType: AlertRecordType, recordId: string): P
       return row ? { ownerId: row.status === 'OPEN' ? (row.assignedInspectorId ?? row.inspectorUserId) : row.inspectorUserId, scope: { companyId: row.companyId, siteId: row.siteId } } : null
     }
     case 'IncomingInspection': {
-      const row = await db.incomingInspection.findUnique({ where: { id: recordId }, select: { inspectorUserId: true, companyId: true, siteId: true } })
-      return row ? { ownerId: row.inspectorUserId, scope: { companyId: row.companyId, siteId: row.siteId } } : null
+      // FR-1g (the brand wall): an inspection of a customer's own lot (Lot.ownerPartyId) reaches only who reaches that customer.
+      const row = await db.incomingInspection.findUnique({ where: { id: recordId }, select: { inspectorUserId: true, companyId: true, siteId: true, lot: { select: { ownerPartyId: true } } } })
+      return row ? { ownerId: row.inspectorUserId, scope: { companyId: row.companyId, siteId: row.siteId, ...(row.lot?.ownerPartyId ? { partyId: row.lot.ownerPartyId } : {}) } } : null
     }
     case 'Certificate': {
       const row = await db.certificate.findUnique({ where: { id: recordId }, select: { companyId: true } })

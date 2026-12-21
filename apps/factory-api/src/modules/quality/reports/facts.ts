@@ -1,6 +1,10 @@
 import type { FactoryClient } from '@nexus/factory-db'
+import type { Actor } from '@nexus/factory-domain/core/permissions'
+import { QUALITY_INCOMING_VIEW } from '@nexus/factory-domain/quality/incoming/permissions'
+import { QUALITY_LOTS_VIEW } from '@nexus/factory-domain/quality/lab/permissions'
 import { headcountOf, operationKeyOf } from '@nexus/factory-domain/quality/reports/rules'
 import type { CommandTx } from '../../../core/command'
+import { incomingLotWhere, ownLotWhere } from '../incoming/lot-wall'
 
 /**
  * The records the quality reports count (B-W2b-138), read one query after another, each the narrowest select it needs.
@@ -234,17 +238,20 @@ export async function holdsAround(db: Reader, siteId: string, at: Date, placedBe
 
 // ---- incoming quality (B-W2b-98, B-W2b-111; the lab, B-W1-34) -----------------------------------------------------------------
 
-/** The incoming inspections signed in a span: what they sampled and found, and whose goods they were. */
-export async function incomingDecided(db: Reader, siteId: string, span: Span) {
+/**
+ * The incoming inspections signed in a span: what they sampled and found, and whose goods they were. FR-1g (the brand wall): an
+ * inspection of a lot of a customer's own material is counted only for who reaches that customer (incomingFor's rule).
+ */
+export async function incomingDecided(db: Reader, siteId: string, span: Span, actor: Actor) {
   return db.incomingInspection.findMany({
-    where: { siteId, status: 'DECIDED', decidedAt: within(span) },
+    where: { siteId, status: 'DECIDED', decidedAt: within(span), AND: [incomingLotWhere(actor, QUALITY_INCOMING_VIEW)] },
     select: { lotId: true, subcontractReceiptId: true, sampleSize: true, foundCritical: true, foundMajor: true, foundMinor: true, computedResult: true },
   })
 }
 
-/** The lots received in a span with their supplier, quality status and when the lab decided. */
-export async function lotsReceived(db: Reader, siteId: string, span: Span) {
-  return db.lot.findMany({ where: { siteId, receivedAt: within(span) }, select: { id: true, supplierId: true, qualityStatus: true, receivedAt: true, qualityDecidedAt: true } })
+/** The lots received in a span with their supplier, quality status and when the lab decided (FR-1g: a customer's own lot only for who reaches that customer). */
+export async function lotsReceived(db: Reader, siteId: string, span: Span, actor: Actor) {
+  return db.lot.findMany({ where: { siteId, receivedAt: within(span), AND: [ownLotWhere(actor, QUALITY_LOTS_VIEW)] }, select: { id: true, supplierId: true, qualityStatus: true, receivedAt: true, qualityDecidedAt: true } })
 }
 
 /** The lots (of some) with a Cr VI FAIL result recorded. */

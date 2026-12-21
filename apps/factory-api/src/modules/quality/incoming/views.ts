@@ -36,13 +36,12 @@ import { workerGateFor } from '../../people/privacy/worker-gate'
 import { planOfProfile, planView, resultView } from '../aql/chain'
 import { inspectorOf, mayOn, type Inspector } from '../final/access'
 import { incomingBar } from '../inspections-bar' // N33
-import { OWNED_LOT_SCOPE } from '../../inventory/trace/wall'
-import { seesEveryCustomer } from '../wall'
 import { certificateExtras, type CertificateExtras } from './certificates'
 import { classOfDefect, hideDefectsOf, readComponents, readRolls, sampleFactsOf, type SampleFacts } from './facts'
 import { incomingFor, isOwn, readIncoming, receiptAs, type IncomingRow, type Reader, type Subject } from './store'
 // B-W2b-GF5 (G367): what the inspection did not accept and is still in the lot: held, or still to hold.
 import { notAcceptedHidesOf } from './hold'
+import { incomingLotWhere } from './lot-wall'
 
 /**
  * What the screens read of an incoming inspection (B-W2b-98; design floor.incoming Sample, Hide by hide, Decision; quality
@@ -469,11 +468,8 @@ export async function listIncoming(caller: CommandCaller, query: ListQuery) {
   const context = inspectorOf(caller)
   const scope = scopeWhere(actorOf(context), QUALITY_INCOMING_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.IncomingInspectionWhereInput
   // FR-1g (fix round 2026-12-21; the brand wall): an inspection of a lot of another customer's own material (Lot.ownerPartyId)
-  // is left out, as incomingFor answers it (OWNED_LOT_SCOPE: the lots lotWalled() keeps out). A person who reaches every
-  // customer gets the same filter as before.
-  const owned: Prisma.IncomingInspectionWhereInput = seesEveryCustomer(actorOf(context), QUALITY_INCOMING_VIEW)
-    ? {}
-    : { OR: [{ lotId: null }, { lot: { is: scopeWhere(actorOf(context), QUALITY_INCOMING_VIEW, OWNED_LOT_SCOPE) as Prisma.LotWhereInput } }] }
+  // is left out, as incomingFor answers it. A person who reaches every customer gets the same filter as before.
+  const owned = incomingLotWhere(actorOf(context), QUALITY_INCOMING_VIEW)
   return caller.withClient(async (db) => {
     const rows = await db.incomingInspection.findMany({
       where: {

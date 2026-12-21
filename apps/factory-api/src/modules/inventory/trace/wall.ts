@@ -1,4 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
+import type { CommandTx } from '../../../core/command'
 import { can, reachesEveryParty, type Actor, type Permission, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
 import type { TraceEdgeView, TraceFacts, TraceGraph } from '@nexus/factory-domain/inventory/trace/graph'
 import { nodeKey, TRACE_OTHER_CUSTOMERS, type TraceReach, type TraceSide } from '@nexus/factory-domain/inventory/trace/rules'
@@ -66,6 +67,17 @@ export function workOrderReach(actor: Actor, permission: Permission, order: Plac
 /** FR-1c: a lot of a customer's own material (Lot.ownerPartyId) that is another customer's for this reader (ours, or every-customer readers: never). */
 export function lotWalled(actor: Actor, permission: Permission, lot: Place & { readonly ownerPartyId: string | null }): boolean {
   return lot.ownerPartyId !== null && !seesEveryCustomer(actor, permission) && walled(actor, permission, lot, { work: false, partyId: lot.ownerPartyId })
+}
+
+/**
+ * FR-1g (fix round 2026-12-21; the brand wall): of these lots, the ones lotWalled() keeps from this reader (a customer's own lot of
+ * another customer) — for the pick lists' proposals and the reserve. One read; none for a reader who reaches every customer.
+ */
+export async function walledLotIds(db: FactoryClient | CommandTx, actor: Actor, permission: Permission, lotIds: readonly (string | null)[]): Promise<Set<string>> {
+  const ids = [...new Set(lotIds.filter((id): id is string => typeof id === 'string'))]
+  if (ids.length === 0 || seesEveryCustomer(actor, permission)) return new Set()
+  const owned = await db.lot.findMany({ where: { id: { in: ids }, ownerPartyId: { not: null } }, select: { id: true, companyId: true, siteId: true, ownerPartyId: true } })
+  return new Set(owned.filter((lot) => lotWalled(actor, permission, lot)).map((lot) => lot.id))
 }
 
 /**
