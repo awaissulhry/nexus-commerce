@@ -212,12 +212,21 @@ export interface ListQuery {
 
 type Where = Prisma.PpeRegisterEntryWhereInput
 
+/**
+ * The companies where the person reaches every customer with the register's view (reachesRegisterAt as a list): 'all', or those.
+ * FR-1k (review F-I1): the register's wall, the authority requests' too (recall/requests requestReach).
+ */
+export function registerCompanies(actor: Actor): 'all' | string[] {
+  const every = grantsFor(actor, REGISTER_VIEW).filter((grant) => grant.parties === 'all')
+  if (every.some((grant) => grant.companies === 'all')) return 'all'
+  return [...new Set(every.flatMap((grant) => (grant.companies === 'all' ? [] : grant.companies)))].sort()
+}
+
 /** N33: the entries the person reads (the bar's choices too). FR-1i (review F-H2): only of a company where they reach every customer. */
 export function registerWall(actor: Actor): Where {
   const scope = scopeWhere(actor, REGISTER_VIEW, ENTRY_SCOPE) as Where
-  const every = grantsFor(actor, REGISTER_VIEW).filter((grant) => grant.parties === 'all')
-  if (every.some((grant) => grant.companies === 'all')) return scope
-  return { AND: [scope, { companyId: { in: [...new Set(every.flatMap((grant) => (grant.companies === 'all' ? [] : grant.companies)))].sort() } }] }
+  const companies = registerCompanies(actor)
+  return companies === 'all' ? scope : { AND: [scope, { companyId: { in: companies } }] }
 }
 
 const VIEW_WHERE: Readonly<Record<RegisterListView, Where>> = {

@@ -40,7 +40,9 @@ import { loadIndexers } from '../../../platform/search/registry'
  * (what shipped, the line, the record, its depth, the returnable lines, the line's history, the lot check) names none of them. FR-1i
  * (review of #3369, the same describe): the return's DDT prints no lot P1 does not reach (F-H1), the returnable lines name the batch
  * again to who reaches every customer ((b)), a return opened from P1's case takes the case's batch only for who reaches it, and the
- * register shows no batch of it to a person who does not reach every customer at the entry's company (F-H2). The factory-db seeds up to the service wave: SEED-SN-0001..0003 of batch SEED-BT-0003 (SEED-WO-0003, made
+ * register shows no batch of it to a person who does not reach every customer at the entry's company (F-H2). FR-1k (review of
+ * #3375, the same describe): the authority requests and the compliance report follow the same per-company rule (F-I1, N-I1), and a
+ * person who reaches every customer at one company only does not read another company's batch typed on an entry (N-I2). The factory-db seeds up to the service wave: SEED-SN-0001..0003 of batch SEED-BT-0003 (SEED-WO-0003, made
  * for P1, not shipped), batch SEED-BT-0001 shipped to P1, SVC-SEED-0001 (P1's open case about SEED-SN-0002). Every name, number
  * and word is made up. Written for the end check (not run in the PR): `node scripts/factory/run-pg-tests.mjs garment-wall`.
  */
@@ -409,6 +411,24 @@ async function personWith(email: string, roleKey: string, permissions: readonly 
   const browser = new Browser(h.app)
   expect((await browser.signIn(NS, email, 'quiet-harbour-lantern-58')).status).toBe(200)
   return browser
+}
+
+/**
+ * FR-1k (review N-I2): a work order of company B (a copy of SEED-WO-0001 at company B's site, P1's, with its own number and batch),
+ * past the triggers as the fixtures above: the reads under test take its company, customer, style and batch. Made once.
+ */
+const B_BATCH = 'FR1K-BT-B'
+let companyBWorkOrder = false
+async function companyBBatch(): Promise<void> {
+  if (companyBWorkOrder) return
+  await pastTheTriggers(async () => {
+    const copied = await h.db.admin.query(
+      `INSERT INTO "WorkOrder" SELECT (jsonb_populate_record(NULL::"WorkOrder", to_jsonb(w) || jsonb_build_object('id', $3::text, 'number', 'FR1K-WO-B', 'batchNumber', $4::text, 'companyId', $5::text, 'siteId', $6::text))).* FROM "WorkOrder" w WHERE w."tenantId" = $1 AND w."batchNumber" = $2`,
+      [T, BT1, newId(), B_BATCH, seedUuid(NS, 'company:B'), seedUuid(NS, 'site:B1')],
+    )
+    expect(copied.rowCount, 'one copy of SEED-WO-0001 at company B').toBe(1)
+  })
+  companyBWorkOrder = true
 }
 
 const QUIET: Log = { info: () => {}, warn: () => {}, error: () => {} }
@@ -837,7 +857,7 @@ describe("FR-1: P1's private label — the brand wall stops, whatever style is t
   })
 })
 
-describe('FR-1h: a garment of a work order of no customer that left for P1, as the desk limited to P1 reads it (re-review of #3364: S-R1, S-R2, N-R2; FR-1i, review of #3369: F-H1, F-H2)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+describe('FR-1h: a garment of a work order of no customer that left for P1, as the desk limited to P1 reads it (re-review of #3364: S-R1, S-R2, N-R2; FR-1i, review of #3369: F-H1, F-H2; FR-1k, review of #3375: F-I1, N-I1, N-I2)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   const p1Body = { companyId: companyA, partyId: P1 }
   /** What the desk limited to P1 must never read of it: its work order (number and id) and its batch (every customer's). */
   let workOrderFacts: string[] = []
@@ -1072,5 +1092,70 @@ describe('FR-1h: a garment of a work order of no customer that left for P1, as t
     // Who reaches every customer reads both whole, as today.
     expect((await done(await every.get(`/compliance/register/${atA.id}`))).entry.batchNumbers).toEqual([NO_CUSTOMER.batch, BT1])
     expect((await done(await every.get(`/compliance/register/${atB.id}`))).entry.batchNumbers).toEqual([BT1, 'FR1I-BT-TYPED', NO_CUSTOMER.batch])
+  })
+
+  it('FR-1k (review F-I1, N-I1, N-I2): authority requests and the compliance report follow the register’s per-company rule; every customer at one company only hides another company’s batch', async () => {
+    await noCustomerGarment()
+    await companyBBatch()
+    const companyB = seedUuid(NS, 'company:B')
+    const { styleId } = await one<{ styleId: string }>(`SELECT "styleId" FROM "WorkOrder" WHERE "tenantId" = $1 AND "batchNumber" = $2`, [T, BT1])
+    const KEEPER: Permission[] = ['home.view', 'compliance.register.view', 'compliance.register.manage', 'compliance.recall.manage', 'compliance.reports.view']
+    const every = await personWith('keeper.fr1@example.com', 'fr1-keeper', KEEPER, [{ companyIds: [], partyIds: [] }])
+    // Every customer of company B, only P1 at company A.
+    const mixed = await personWith('keeper-mixed.fr1@example.com', 'fr1-keeper', KEEPER, [{ companyIds: [companyB], partyIds: [] }, { companyIds: [companyA], partyIds: [P1] }])
+    // Every customer, at company A only.
+    const aOnly = await personWith('keeper-a.fr1@example.com', 'fr1-keeper', KEEPER, [{ companyIds: [companyA], partyIds: [] }])
+
+    // P1's entry at company A, and an authority request at each company (written as the authority sent them).
+    const atA = (await done(await post(every, '/compliance/register', { companyId: companyA, partyId: P1, kind: 'NON_CONFORMITY', styleId, batchNumbers: [B_BATCH, BT1], description: 'MADE-UP-FR1K: a seam opened.' }), 201)).entry
+    const requestAt = async (companyId: string, number: string, batch: string): Promise<string> => {
+      const id = newId()
+      await pastTheTriggers(() =>
+        admin(
+          `INSERT INTO "AuthorityRequest" (id, "tenantId", "companyId", number, "authorityName", "marketCode", channel, "receivedAt", "styleId", "batchNumbers", request, "dueOn") VALUES ($1, $2, $3, $4, 'Made-up market authority', 'IT', 'EMAIL', now(), $5, $6, 'MADE-UP-FR1K: send the documents of these jackets.', (now() + interval '10 days')::date)`,
+          [id, T, companyId, number, styleId, [batch]],
+        ),
+      )
+      return id
+    }
+    const requestA = await requestAt(companyA, 'FR1K-AR-A', NO_CUSTOMER.batch)
+    const requestB = await requestAt(companyB, 'FR1K-AR-B', B_BATCH)
+    const versionOfRequest = async (id: string) => (await one<{ version: number }>(`SELECT version FROM "AuthorityRequest" WHERE id = $1`, [id])).version
+
+    // F-I1: the mixed person lists, opens and links only company B's requests; company A's is as unknown as a wrong id.
+    const list = await mixed.get('/compliance/authority-requests')
+    const listed = ((await done(list)).requests as Json[]).map((row) => row.id)
+    expect(listed).toContain(requestB)
+    expect(listed).not.toContain(requestA)
+    expect(factsIn(list)).toEqual([])
+    expect((await mixed.get(`/compliance/authority-requests/${requestA}`)).status).toBe(404)
+    expect((await post(mixed, `/compliance/authority-requests/${requestA}/register-entry`, { version: await versionOfRequest(requestA), registerEntryId: atA.id })).status).toBe(404)
+    // Company A's entry (P1's, which they reach at A) is not one they can name through company B's request: as an unknown entry.
+    const linked = await done(await post(mixed, `/compliance/authority-requests/${requestB}/register-entry`, { version: await versionOfRequest(requestB), registerEntryId: atA.id }), 400)
+    expect(linked.error.issues).toEqual([{ path: 'body/registerEntryId', message: 'Not a register entry you can see.' }])
+    // Nor do they log a request at company A (403 in words that name no customer); nothing is written.
+    const before = (await one<{ n: number }>(`SELECT count(*)::int AS n FROM "AuthorityRequest" WHERE "tenantId" = $1 AND "companyId" = $2`, [T, companyA])).n
+    const logged = await post(mixed, '/compliance/authority-requests', { companyId: companyA, authorityName: 'Made-up market authority', marketCode: 'IT', channel: 'EMAIL', receivedAt: new Date(h.clock.now().getTime() - 60_000).toISOString(), request: 'MADE-UP-FR1K: the documents.', dueOn: daysAgo(-10) })
+    expect(logged.status, JSON.stringify(logged.body)).toBe(403)
+    expect((await one<{ n: number }>(`SELECT count(*)::int AS n FROM "AuthorityRequest" WHERE "tenantId" = $1 AND "companyId" = $2`, [T, companyA])).n).toBe(before)
+    // Who reaches every customer lists and opens both.
+    const everyListed = ((await done(await every.get('/compliance/authority-requests'))).requests as Json[]).map((row) => row.id)
+    expect(everyListed).toEqual(expect.arrayContaining([requestA, requestB]))
+    expect((await done(await every.get(`/compliance/authority-requests/${requestA}`))).request.batchNumbers).toEqual([NO_CUSTOMER.batch])
+
+    // N-I1: the compliance report (the whole tenant: no screen company) counts the register and the requests by the same rule.
+    const counted = async (table: 'PpeRegisterEntry' | 'AuthorityRequest', where: string, companyIds: readonly string[]) =>
+      (await one<{ n: number }>(`SELECT count(*)::int AS n FROM "${table}" WHERE "tenantId" = $1 AND "companyId" = ANY($2::uuid[]) AND ${where}`, [T, [...companyIds]])).n
+    const openEntries = `"closedAt" IS NULL AND "reportedAt" <= now()`
+    expect((await done(await mixed.get('/compliance/reports/kpis'))).kpis.registerOpen.count).toBe(await counted('PpeRegisterEntry', openEntries, [companyB]))
+    expect((await done(await every.get('/compliance/reports/kpis'))).kpis.registerOpen.count).toBe(await counted('PpeRegisterEntry', openEntries, [companyA, companyB]))
+    expect((await done(await mixed.get('/compliance/reports/register'))).requests.open).toBe(await counted('AuthorityRequest', `status = 'OPEN'`, [companyB]))
+
+    // N-I2: every customer at company A only: company B's batch typed on company A's entry is not shown (before: every grant reached
+    // every customer, so no row was read); their own company's batch is. Who reaches every company reads both.
+    const seen = await aOnly.get(`/compliance/register/${atA.id}`)
+    expect((await done(seen)).entry.batchNumbers).toEqual([BT1])
+    expect(JSON.stringify(seen.body)).not.toContain(B_BATCH)
+    expect((await done(await every.get(`/compliance/register/${atA.id}`))).entry.batchNumbers).toEqual([B_BATCH, BT1])
   })
 })
