@@ -6,7 +6,7 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { RECORD_PARENTS } from '../files/record-parents'
-import { EVERY_PARTY_RECORDS, PARENT_RECORDS, partyColumnOf, PRODUCTION_CHILD_RECORDS, WORK_ORDER_RECORDS } from '../files/record-scope'
+import { EVERY_CUSTOMER_AT_COMPANY, EVERY_PARTY_RECORDS, PARENT_RECORDS, partyColumnOf, PRODUCTION_CHILD_RECORDS, WORK_ORDER_RECORDS } from '../files/record-scope'
 import { THREAD_RECORDS } from '../threads/records'
 import { EVERY_CUSTOMER_RECORDS, EVERY_CUSTOMER_WITHOUT_PARTY, HISTORY_THROUGH, HISTORY_THROUGH_EACH, NO_CUSTOMER_RECORDS } from './history-scope'
 import { PRICE_HELD_PARENTS, readsWholeHistory } from './read'
@@ -24,7 +24,7 @@ const SCHEMA = fileURLToPath(new URL('../../../../../packages/factory-db/prisma/
 /** Finds its customer: the record's own (thread resolver, party column), its parent's, or the record it is about. */
 const FINDS_ITS_CUSTOMER = [
   'AgreedPrice', 'AgreedPriceAsk', 'AgreedPriceStep', 'Alert', 'Appointment', 'ApprovalRequest', 'ApprovalTask', 'AqlProfileAssignment',
-  'AttentionAction', 'AuditLog', 'AuthorityNotice', 'AuthorityRequest', 'BankMatch', 'BasketMove', 'BasketRouteEdit', 'BomLine', 'BomLineAlternate',
+  'AttentionAction', 'AuditLog', 'AuthorityNotice', 'BankMatch', 'BasketMove', 'BasketRouteEdit', 'BomLine', 'BomLineAlternate',
   'BrandBookAgreement', 'BrandOrderProduction', 'BrandingSet', 'Bundle', 'BundleCoupon', 'Capa', 'CapaAction', 'Certificate', 'CertificateRenewal',
   'ChangeApproval', 'ChangeOrder', 'ChangeOrderItem', 'ChangeRequest', 'ChatFloorBridge', 'ChatFloorMember', 'ChatGroup', 'ChatGroupMember',
   'ClickingDie', 'Colourway', 'Complaint', 'ComplianceDocument', 'ComplianceDocumentBatch', 'ComposerDraft', 'CostOfSalesEntry', 'CostSheet',
@@ -95,6 +95,7 @@ const EVERY_CUSTOMER = [
   'IntegrationErrorItem', 'InvoiceRun', 'LabourDispute', 'MaterialComplianceProfile', 'OrderStructure', 'PaymentProposal', 'PickupRequest',
   'PlanVersion', 'PlanningRun', /* PR-1c: the PPE register (its page: every customer only) */ 'PpeRegisterEntry', 'PriceList', 'QualityHoldGroup', 'ReplyBatch',
   'ReportRun', 'ReportSubscription', 'RibaBatch', 'RoleAssignment', 'SavedView', 'SdiInboxItem', 'StandardChange', 'StockAdjustment', 'Suppression', 'TeamRoom', 'TransferOrder', 'WhatIfScenario',
+  /* FR-1l: the register's wall, every customer at its own company */ 'AuthorityRequest',
 ]
 
 /** The record types the API writes, read from its source (tests and test harnesses aside). */
@@ -161,7 +162,7 @@ describe('every audited record type finds its customer, names none by design, or
   })
 
   it('a type of every customer is listed so in the code', () => {
-    expect(EVERY_CUSTOMER.filter((type) => !EVERY_CUSTOMER_RECORDS.has(type) && !EVERY_PARTY_RECORDS.includes(type))).toEqual([])
+    expect(EVERY_CUSTOMER.filter((type) => !EVERY_CUSTOMER_RECORDS.has(type) && !EVERY_PARTY_RECORDS.includes(type) && !has(EVERY_CUSTOMER_AT_COMPANY, type))).toEqual([])
     expect([...EVERY_CUSTOMER_RECORDS].filter((type) => !EVERY_CUSTOMER.includes(type))).toEqual([])
     expect([...EVERY_CUSTOMER_WITHOUT_PARTY].filter((type) => !FINDS_ITS_CUSTOMER.includes(type))).toEqual([])
   })

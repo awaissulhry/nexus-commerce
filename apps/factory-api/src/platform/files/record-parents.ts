@@ -98,7 +98,6 @@ const ownerOf = (lot: { readonly ownerPartyId: string | null } | null | undefine
 export const RECORD_PARENTS: Readonly<Record<string, (client: Reader, id: string) => Promise<RecordHop>>> = Object.freeze({
   AqlProfileAssignment: async (client, id) => hop(await client.aqlProfileAssignment.findUnique({ where: { id }, select: { customerId: true, styleId: true } }), (row) => ref('Party', row.customerId) ?? ref('Style', row.styleId)),
   AuthorityNotice: async (client, id) => hop(await client.authorityNotice.findUnique({ where: { id }, select: { registerEntryId: true } }), (row) => ref('PpeRegisterEntry', row.registerEntryId)),
-  AuthorityRequest: async (client, id) => hop(await client.authorityRequest.findUnique({ where: { id }, select: { styleId: true, registerEntryId: true } }), (row) => ref('Style', row.styleId) ?? ref('PpeRegisterEntry', row.registerEntryId)),
   BasketMove: async (client, id) => hop(await client.basketMove.findUnique({ where: { id }, select: { workOrderId: true } }), (row) => ref('WorkOrder', row.workOrderId)),
   BasketRouteEdit: async (client, id) => hop(await client.basketRouteEdit.findUnique({ where: { id }, select: { workOrderId: true } }), (row) => ref('WorkOrder', row.workOrderId)),
   BomLine: async (client, id) => hop(await client.bomLine.findUnique({ where: { id }, select: { styleId: true } }), (row) => ref('Style', row.styleId)),

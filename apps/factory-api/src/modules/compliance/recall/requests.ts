@@ -13,7 +13,6 @@ import { requestPack } from '../techfiles/packs'
 import { openRegisterEntryFor } from '../register/hook'
 import { readEntry } from '../register/store'
 import { reachesRegisterAt, registerCompanies } from '../register/register' // FR-1k (review F-I1)
-import { assertEveryParty } from '../../production/work-orders/scope' // FR-1k (review F-I1)
 import type { RequestView } from './contract'
 import { assertMay, dateOfDay, dayOf, guarded, mayOn, namesFor, officeOf, recallClock, settings, textOrNull, todayOf, uuidOr404, type Reader } from './common'
 import { marketNames } from './notices'
@@ -248,7 +247,8 @@ export interface LogRequestBody {
 export async function logRequest(caller: CommandCaller, body: LogRequestBody, key: string | null | undefined): Promise<{ request: RequestView }> {
   const context = officeOf(caller)
   assertMay(context, RECALL_MANAGE, { companyId: body.companyId }, 'Logging an authority request')
-  assertEveryParty(actorOf(context), REGISTER_VIEW, { companyId: body.companyId }) // FR-1k (review F-I1): the company's every customer, as requestReach
+  // FR-1k (review F-I1): the company's every customer, as requestReach; FR-1l (review N-K3): in words that fit a write.
+  if (!reachesRegisterAt(actorOf(context), body.companyId)) throw new ForbiddenError('Logging a request here needs access to every customer of this company.')
   const receivedAt = new Date(body.receivedAt)
   const batchNumbers = cleanCodes(body.batchNumbers)
   const problems = requestProblems({ receivedAt, dueOn: body.dueOn, batchNumbers, styleId: body.styleId ?? null }, recallClock().now())

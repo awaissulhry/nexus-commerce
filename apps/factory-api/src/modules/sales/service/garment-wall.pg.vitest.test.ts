@@ -42,7 +42,9 @@ import { loadIndexers } from '../../../platform/search/registry'
  * again to who reaches every customer ((b)), a return opened from P1's case takes the case's batch only for who reaches it, and the
  * register shows no batch of it to a person who does not reach every customer at the entry's company (F-H2). FR-1k (review of
  * #3375, the same describe): the authority requests and the compliance report follow the same per-company rule (F-I1, N-I1), and a
- * person who reaches every customer at one company only does not read another company's batch typed on an entry (N-I2). The factory-db seeds up to the service wave: SEED-SN-0001..0003 of batch SEED-BT-0003 (SEED-WO-0003, made
+ * person who reaches every customer at one company only does not read another company's batch typed on an entry (N-I2). FR-1l (review
+ * of #3377): a file on an authority request and its history follow the same rule, not its style's brand nor the file's company (N-K4),
+ * and logging a request at such a company is refused in words that fit a write (N-K3). The factory-db seeds up to the service wave: SEED-SN-0001..0003 of batch SEED-BT-0003 (SEED-WO-0003, made
  * for P1, not shipped), batch SEED-BT-0001 shipped to P1, SVC-SEED-0001 (P1's open case about SEED-SN-0002). Every name, number
  * and word is made up. Written for the end check (not run in the PR): `node scripts/factory/run-pg-tests.mjs garment-wall`.
  */
@@ -857,7 +859,7 @@ describe("FR-1: P1's private label — the brand wall stops, whatever style is t
   })
 })
 
-describe('FR-1h: a garment of a work order of no customer that left for P1, as the desk limited to P1 reads it (re-review of #3364: S-R1, S-R2, N-R2; FR-1i, review of #3369: F-H1, F-H2; FR-1k, review of #3375: F-I1, N-I1, N-I2)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+describe('FR-1h: a garment of a work order of no customer that left for P1, as the desk limited to P1 reads it (re-review of #3364: S-R1, S-R2, N-R2; FR-1i, review of #3369: F-H1, F-H2; FR-1k, review of #3375: F-I1, N-I1, N-I2; FR-1l, review of #3377: N-K3, N-K4)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   const p1Body = { companyId: companyA, partyId: P1 }
   /** What the desk limited to P1 must never read of it: its work order (number and id) and its batch (every customer's). */
   let workOrderFacts: string[] = []
@@ -1160,5 +1162,66 @@ describe('FR-1h: a garment of a work order of no customer that left for P1, as t
     expect((await done(seen)).entry.batchNumbers).toEqual([BT1])
     expect(JSON.stringify(seen.body)).not.toContain(B_BATCH)
     expect((await done(await every.get(`/compliance/register/${atA.id}`))).entry.batchNumbers).toEqual([B_BATCH, BT1])
+  })
+
+  it('FR-1l (review N-K4, N-K3): a file on an authority request and its history are read only by who reaches every customer at the request’s company; logging there is refused in words that fit a write', async () => {
+    const companyB = seedUuid(NS, 'company:B')
+    const { styleId } = await one<{ styleId: string }>(`SELECT "styleId" FROM "WorkOrder" WHERE "tenantId" = $1 AND "batchNumber" = $2`, [T, BT1])
+    const READER: Permission[] = ['home.view', 'compliance.register.view', 'compliance.recall.manage', 'files.read', 'audit.read']
+    const every = await personWith('files-every.fr1@example.com', 'fr1-request-files', READER, [{ companyIds: [], partyIds: [] }])
+    // Every customer of company B, only P1 at company A.
+    const mixed = await personWith('files-mixed.fr1@example.com', 'fr1-request-files', READER, [{ companyIds: [companyB], partyIds: [] }, { companyIds: [companyA], partyIds: [P1] }])
+    // P1 only, everywhere.
+    const limited = await personWith('files-p1.fr1@example.com', 'fr1-request-files', READER, [{ companyIds: [], partyIds: [P1] }])
+
+    // Two requests of company A, as the authority sent them: one about P1's style (before: read through the style's brand), one about
+    // no style and no entry yet (before: the file's company decided). Each with a file filed at company B, and a line of history.
+    const store = (await one<{ id: string }>(`SELECT id::text FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2' ORDER BY id LIMIT 1`, [T])).id
+    const requestWithFile = async (number: string, style: string | null): Promise<{ requestId: string; fileId: string }> => {
+      const requestId = newId()
+      const fileId = newId()
+      await pastTheTriggers(async () => {
+        await admin(
+          `INSERT INTO "AuthorityRequest" (id, "tenantId", "companyId", number, "authorityName", "marketCode", channel, "receivedAt", "styleId", "batchNumbers", request, "dueOn") VALUES ($1, $2, $3, $4, 'Made-up market authority', 'IT', 'EMAIL', now(), $5, $6, 'MADE-UP-FR1L: send the documents of these jackets.', (now() + interval '10 days')::date)`,
+          [requestId, T, companyA, number, style, style ? [BT1] : []],
+        )
+        await admin(
+          `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "availableAt")
+           VALUES ($1, $2, $3, 'AuthorityRequest', $4, 'DOCUMENT', $5, 'application/pdf', 100, $6, $7, $8, 'AVAILABLE', ARRAY['OFFICE']::"FileAudience"[], now())`,
+          [fileId, T, companyB, requestId, `MADE-UP-FR1L-${number}.pdf`, createHash('sha256').update(fileId).digest('hex'), store, `t/${T}/c/${companyB}/2026/${newId()}`],
+        )
+        await admin(
+          `INSERT INTO "AuditLog" (id, "tenantId", "companyId", "siteId", at, audience, "actorId", "deviceId", action, "recordType", "recordId", before, after, "requestId", "idempotencyKey")
+           VALUES ($1, $2, $3, NULL, now(), 'OFFICE', $4, NULL, 'compliance.recall.logRequest', 'AuthorityRequest', $5, NULL, $6, $7, NULL)`,
+          [newId(), T, companyA, newId(), requestId, JSON.stringify({ number, batchNumbers: style ? [BT1] : [] }), `req-${number}`],
+        )
+      })
+      return { requestId, fileId }
+    }
+    const aboutStyle = await requestWithFile('FR1L-AR-STYLE', styleId)
+    const aboutNothing = await requestWithFile('FR1L-AR-NONE', null)
+
+    for (const { requestId, fileId } of [aboutStyle, aboutNothing]) {
+      // N-K4: neither the mixed person (company A not whole) nor P1's person opens or lists it: as a wrong id.
+      for (const person of [mixed, limited]) {
+        const opened = await person.get(`/files/${fileId}`)
+        expect(opened.status).toBe(404)
+        expect(JSON.stringify(opened.body)).not.toContain('MADE-UP-FR1L')
+        const list = await done(await person.get(`/files?recordType=AuthorityRequest&recordId=${requestId}`))
+        expect(list.files).toEqual([])
+      }
+      // Its history (the same scope): P1's person reads none of it. (The mixed person reaches every customer somewhere: the audit log's
+      // own rule, platform/audit/read.ts readsWholeHistory, reads every history of their companies whole — not changed here.)
+      expect((await done(await limited.get(`/audit/AuthorityRequest/${requestId}`))).entries).toEqual([])
+      // Who reaches every customer opens, lists and reads it, as today.
+      expect((await every.get(`/files/${fileId}`)).status).toBe(200)
+      expect(((await done(await every.get(`/files?recordType=AuthorityRequest&recordId=${requestId}`))).files as Json[]).map((file) => file.id)).toEqual([fileId])
+      expect((await done(await every.get(`/audit/AuthorityRequest/${requestId}`))).entries).toHaveLength(1)
+    }
+
+    // N-K3: logging a request at company A, where the mixed person does not reach every customer: 403 in words that fit a write.
+    const logged = await post(mixed, '/compliance/authority-requests', { companyId: companyA, authorityName: 'Made-up market authority', marketCode: 'IT', channel: 'EMAIL', receivedAt: new Date(h.clock.now().getTime() - 60_000).toISOString(), request: 'MADE-UP-FR1L: the documents.', dueOn: daysAgo(-10) })
+    expect(logged.status, JSON.stringify(logged.body)).toBe(403)
+    expect((logged.body as Json).error.message).toBe('Logging a request here needs access to every customer of this company.')
   })
 })
