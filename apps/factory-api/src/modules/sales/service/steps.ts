@@ -96,6 +96,16 @@ async function sharedWithAnother(tx: CommandTx, caseId: string, partyId: string 
   return (await tx.storedFile.findFirst({ where: { ...record, ...another }, select: { id: true } })) !== null
 }
 
+/**
+ * A change that changes nothing (every value sent is the case's already): no write, so no version move and no audit row; the case is
+ * answered as it is (as quality/complaints/steps.ts). Thrown out of the command (which commits only a write with its audit row).
+ */
+class NothingChanged extends Error {
+  constructor(readonly warnings: Issue[]) {
+    super('serviceCases.change: nothing changed')
+  }
+}
+
 /** PATCH /sales/service/cases/:caseId */
 export async function changeCase(caller: CommandCaller, caseId: string, body: ChangeBody, idempotencyKey?: string): Promise<{ case: CaseView; warnings: Issue[] }> {
   const { context, row: seen } = await officeCase(caller, caseId, SALES_SERVICE_MANAGE)
@@ -199,7 +209,7 @@ export async function changeCase(caller: CommandCaller, caseId: string, body: Ch
     if (problems.length > 0) refuse(problems, 'The case cannot be changed like this.')
 
     const fields = Object.keys(data).filter((field) => (data as Record<string, unknown>)[field] !== (row as Record<string, unknown>)[field])
-    if (fields.length === 0) return { caseId: row.id, warnings }
+    if (fields.length === 0) throw new NothingChanged(warnings)
     const after = await touchCase(tools, row, data)
     tools.audit({
       recordType: SERVICE_CASE_RECORD,
@@ -213,6 +223,9 @@ export async function changeCase(caller: CommandCaller, caseId: string, body: Ch
     const told = fields.filter((field) => field !== 'internalNote')
     if (told.length > 0) tools.emit({ type: 'service_case.changed', subject: row.id, companyId: row.companyId, payload: { caseId: row.id, number: row.number, fields: told } })
     return { caseId: row.id, warnings }
+  }).catch((error: unknown) => {
+    if (error instanceof NothingChanged) return { result: { caseId: seen.id, warnings: error.warnings }, replayed: false }
+    throw error
   })
   return { case: await caseRecordOf(caller, seen.id), warnings: result.warnings }
 }

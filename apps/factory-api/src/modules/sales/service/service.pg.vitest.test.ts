@@ -152,6 +152,13 @@ describe('a warranty case for a consumer: the legal guarantee against the factor
     consumerCase = changed.case
     expect(consumerCase).toMatchObject({ notifyCustomer: true, priority: 'HIGH' })
     expect((await events('service_case.changed')).filter((payload) => payload.caseId === consumerCase.id)).toEqual([{ caseId: consumerCase.id, number: consumerCase.number, fields: ['notifyCustomer', 'priority'] }])
+    // FR-EC-P1: the same save again changes nothing: 200 with the case as it is; no version move, no audit row, no event (was a 500).
+    const audits = async () => Number((await one<{ n: string }>(`SELECT count(*) AS n FROM "AuditLog" WHERE "recordType" = 'ServiceCase' AND "recordId" = $1`, [consumerCase.id])).n)
+    const auditsBefore = await audits()
+    const same = await done(await patch(browsers.desk, `/sales/service/cases/${consumerCase.id}`, { version: consumerCase.version, notifyCustomer: true, priority: 'HIGH' }))
+    expect(same.case).toMatchObject({ id: consumerCase.id, version: consumerCase.version, notifyCustomer: true, priority: 'HIGH' })
+    expect(await audits()).toBe(auditsBefore)
+    expect((await events('service_case.changed')).filter((payload) => payload.caseId === consumerCase.id)).toHaveLength(1)
     const opened = await done(await post(browsers.desk, `/sales/service/cases/${consumerCase.id}/status`, { version: consumerCase.version, to: 'OPEN', message: 'We will call you tomorrow about the zip.' }))
     consumerCase = opened.case
     expect(opened.notified).toMatchObject({ sent: true, to: 'rider.p4@example.com', subject: `Pratica di assistenza ${consumerCase.number}: in lavorazione` })
