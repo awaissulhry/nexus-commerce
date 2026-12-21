@@ -8,7 +8,7 @@ import { PACK_CONTENTS, PACK_PURPOSES, PACK_SCOPES, type PackContent } from '@ne
 import { Combobox, JobProgress, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../lib/i18n/provider'
 import type { Pack, PartyOption, ShipmentOption } from '../api'
-import { batchList, PACK_LANGUAGES, PACK_TONE, packProblems, shortHash, valueOf, type PackDraft, type Read } from '../model'
+import { batchList, PACK_LANGUAGES, PACK_TONE, packProblems, purposeHeld, shortHash, valueOf, type PackDraft, type Read } from '../model'
 import { languageName, NoticeBanner, StatePill, useWords, type Notice } from './parts'
 
 /**
@@ -35,6 +35,8 @@ export interface PackDialogModel {
   online: boolean
   /** Held by the page (no right to build). */
   held: string | null
+  /** FR-1o: the reader may make a pack for an authority; else that purpose is shown as not available, with why. */
+  authorityPack: boolean
 }
 
 export interface PackDialogActions {
@@ -52,7 +54,9 @@ export function PackDialog({ model, actions }: { model: PackDialogModel; actions
   const locale = useLocale()
   const { draft, pack } = model
   const problems = useMemo(() => packProblems(draft), [draft])
-  const held = model.held ? t(model.held) : !model.online ? t('held.offline') : problems.length > 0 ? t('held.packDraft', { first: t(problems[0]!) }) : null
+  const purposeWhy = purposeHeld(draft.purpose, model.authorityPack) // FR-1o
+  const held = model.held ? t(model.held) : purposeWhy ? t(purposeWhy) : !model.online ? t('held.offline') : problems.length > 0 ? t('held.packDraft', { first: t(problems[0]!) }) : null
+  const authorityWhy = purposeHeld('AUTHORITY', model.authorityPack)
   const set = (patch: Partial<PackDraft>) => actions?.onDraft?.({ ...draft, ...patch })
   const toggle = (kind: PackContent, on: boolean) => set({ include: on ? PACK_CONTENTS.filter((entry) => entry === kind || draft.include.includes(entry)) : draft.include.filter((entry) => entry !== kind) })
   const latest = useRef({ held, busy: model.busy, pack, actions })
@@ -158,8 +162,17 @@ export function PackDialog({ model, actions }: { model: PackDialogModel; actions
       <div className="fw-tf-form">
         <NoticeBanner notice={model.problem} />
         <div className="fw-tf-grid2">
-          <Field label={t('pack.purpose')}>
-            <SegmentedControl ariaLabel={t('pack.purpose')} size="sm" value={draft.purpose} onChange={(value) => set({ purpose: value as PackDraft['purpose'] })} options={PACK_PURPOSES.map((purpose) => ({ value: purpose, label: t(`purpose.${purpose}`) }))} />
+          <Field label={t('pack.purpose')} hint={authorityWhy ? t(authorityWhy) : undefined}>
+            <SegmentedControl
+              ariaLabel={t('pack.purpose')}
+              size="sm"
+              value={draft.purpose}
+              onChange={(value) => set({ purpose: value as PackDraft['purpose'] })}
+              options={PACK_PURPOSES.map((purpose) => {
+                const why = purposeHeld(purpose, model.authorityPack) // FR-1o: shown, not available, and why
+                return { value: purpose, label: t(`purpose.${purpose}`), ...(why ? { disabled: true, title: t(why) } : {}) }
+              })}
+            />
           </Field>
           <Field label={t('pack.language')} hint={t('pack.languageHint')}>
             <Select size="sm" value={draft.language} onChange={(event) => set({ language: event.target.value })}>

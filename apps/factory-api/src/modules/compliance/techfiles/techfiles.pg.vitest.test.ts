@@ -492,6 +492,34 @@ describe('PR-1d: an evidence pack is read as the certificates whose papers it bu
 })
 // ── end PR-1d ──
 
+// ── FR-1o (fix round 2026-12-21; review of #3382, N-N1): written for the end check, not run in the PR ─────────────────────────
+describe('FR-1o: a pack for an authority is refused up front to who could not open it', () => {
+  it("P1's keeper (limited to P1) is refused in words that fit a write and nothing is written; the keeper of every customer makes it", async () => {
+    SESSIONS.fr1oP1 = { audience: 'office', tenantId: T.tenant, actorId: newId(), grants: [{ permissions: KEEPER, companies: 'all', sites: 'all', parties: [idOf('party:P1')] }] }
+    const fileId = jkt01File.file.id
+    const url = `/compliance/techfiles/${fileId}/packs`
+    const body = { purpose: 'AUTHORITY', language: 'en', recipient: 'Made-up market authority FR-1o', scope: { kind: 'STYLE' } }
+    const packs = async () => (await admin<{ id: string }>('SELECT id FROM "EvidencePack" WHERE "technicalFileId" = $1', [fileId])).map((row) => row.id).sort()
+    const before = await packs()
+    const numbered = await eventsOf('technical_file.pack_requested')
+    // The file tells the page who may make one (the pop-up then starts on a customer's pack and says why).
+    expect((await ok('fr1oP1', 'GET', `/compliance/techfiles/${fileId}`)).file.may).toMatchObject({ manage: true, authorityPack: false })
+    expect((await ok('keeper', 'GET', `/compliance/techfiles/${fileId}`)).file.may).toMatchObject({ manage: true, authorityPack: true })
+    // Refused before the command: no pack, no number, no event — not a 404 for a pack just made.
+    expect((await no('fr1oP1', 'POST', url, body, 403)).message).toBe('Making a pack for an authority needs access to every customer of this company.')
+    expect(await packs()).toEqual(before)
+    expect(await eventsOf('technical_file.pack_requested')).toEqual(numbered)
+    // Who reaches every customer at the file's company makes it, and reads it back.
+    const made = await ok('keeper', 'POST', url, body)
+    expect(made.pack).toMatchObject({ purpose: 'AUTHORITY', status: 'BUILDING' })
+    expect(await packs()).toEqual([...before, made.pack.id].sort())
+    // The list decides an authority pack from its own row: the keeper lists it, P1's keeper does not.
+    expect(((await ok('keeper', 'GET', url)).packs as Json[]).map((row) => row.id)).toContain(made.pack.id)
+    expect(((await ok('fr1oP1', 'GET', url)).packs as Json[]).map((row) => row.id)).not.toContain(made.pack.id)
+  })
+})
+// ── end FR-1o ──
+
 describe('the day of an instant is its Rome day, not its UTC day (B-W2b-F35)', () => {
   // 23:30 UTC on 12 November is 00:30 on 13 November in Rome. The instants are written as a command at that clock writes
   // them, past their guards on the admin's session (this file's last tests: nothing after them reads these rows).

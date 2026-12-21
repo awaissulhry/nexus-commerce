@@ -95,7 +95,7 @@ export function TechFilesPage() {
       return
     }
     const row = rows?.find((entry) => entry.id === packFile)
-    if (row && pack.model?.file.id !== row.id) pack.open({ id: row.id, number: row.number, style: { code: row.style.code, name: row.style.name }, latestBatch: row.latestBatch?.batchNumber ?? null })
+    if (row && pack.model?.file.id !== row.id) pack.open({ id: row.id, number: row.number, style: { code: row.style.code, name: row.style.name }, latestBatch: row.latestBatch?.batchNumber ?? null, authorityPack: row.may.authorityPack })
   }, [packFile, rows])
 
   // New technical file follows `?new=1`.

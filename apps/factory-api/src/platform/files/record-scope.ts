@@ -171,8 +171,11 @@ export const EVERY_CUSTOMER_AT_COMPANY: Readonly<Record<string, (client: Reader,
 export async function authorityPackScope(client: Reader, record: { readonly recordType: string; readonly recordId: string }): Promise<FileRecordScope | null> {
   if (record.recordType !== 'EvidencePack' || !isUuid(record.recordId)) return null
   const pack = await client.evidencePack.findUnique({ where: { id: record.recordId }, select: { purpose: true, companyId: true } })
-  return pack?.purpose === 'AUTHORITY' ? { kind: 'record', recordType: record.recordType, scope: { companyId: pack.companyId, siteId: null, partyId: EVERY_PARTY_MARKER } } : null
+  return pack?.purpose === 'AUTHORITY' ? authorityPackRecord(pack.companyId) : null
 }
+
+/** FR-1o (review of #3382, N-N1, N-N2): that scope from the pack's company alone — for a row read already, or a pack not made yet. */
+export const authorityPackRecord = (companyId: string): FileRecordScope => ({ kind: 'record', recordType: 'EvidencePack', scope: { companyId, siteId: null, partyId: EVERY_PARTY_MARKER } })
 // ── end FR-1n ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 // PR-1c: `through` false reads each record's OWN scope, without the customer a shareable record's thread is read through (records.ts
