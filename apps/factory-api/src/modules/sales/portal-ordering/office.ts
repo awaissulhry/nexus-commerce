@@ -717,11 +717,14 @@ async function checkMapped(tx: CommandTx, row: Pick<RequestRow, 'companyId' | 'p
   const issues: Issue[] = []
   for (const line of planned.filter((entry) => entry.at.startsWith('body/map/'))) {
     try {
-      const stops = as === 'ORDER' ? await targetStopIssues(tx, row.companyId, { styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.sizes.map((size) => size.size) }, null) : []
+      // FR-2 (R2 #14; rule R3): a made-to-measure row made an ORDER asks no size and no SKU of the product (its people's base sizes are
+      // its rows: orders/pricing newLineDraft); as a QUOTE its sizes are checked as before.
+      const madeToMeasure = as === 'ORDER' && line.kind === 'MADE_TO_MEASURE'
+      const stops = as === 'ORDER' ? await targetStopIssues(tx, row.companyId, { styleId: line.styleId, colourwayId: line.colourwayId, sizes: madeToMeasure ? [] : line.sizes.map((size) => size.size) }, null) : []
       const target = stops.length > 0 ? null : await lineTarget(tx, row.companyId, { styleId: line.styleId, colourwayId: line.colourwayId, styleRevisionId: undefined }, null, line.at)
       const style = await tx.style.findUnique({ where: { id: line.styleId }, select: { code: true, brandPartyId: true } })
       if (style && style.brandPartyId !== null && style.brandPartyId !== row.partyId) issues.push({ path: `${line.at}/styleId`, message: `${style.code} is another customer's own label: it is not made for this customer.` })
-      if (target) for (const ask of line.sizes) if (!target.grid.range.includes(ask.size) || !target.grid.offered.has(ask.size)) issues.push({ path: `${line.at}/sizes`, message: `Size ${ask.size} is not offered for ${target.style.code} in this colourway.` })
+      if (target && !madeToMeasure) for (const ask of line.sizes) if (!target.grid.range.includes(ask.size) || !target.grid.offered.has(ask.size)) issues.push({ path: `${line.at}/sizes`, message: `Size ${ask.size} is not offered for ${target.style.code} in this colourway.` })
     } catch (error) {
       if (!(error instanceof ValidationError)) throw error
       issues.push(...(error.issues && error.issues.length > 0 ? error.issues : [{ path: line.at, message: error.message }]))
@@ -861,7 +864,8 @@ async function orderBodyOf(db: Reader, current: RequestRow, plan: Extract<Accept
     lines: plan.lines.map((line, place) => {
       const leather = leathers[place]
       // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes follow goes with its count (`pieces`) and the sizes known so far.
-      return { styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity })), ...(line.pieces !== undefined ? { pieces: line.pieces } : {}), unitPrice: line.unitPrice, description: line.description, note: line.note, ...(leather ? { options: [{ valueId: leather }] } : {}) }
+      // FR-2 (R2 #14): a made-to-measure row's line asks no size and no SKU of its product; it keeps its people's base sizes as its rows.
+      return { styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity })), ...(line.pieces !== undefined ? { pieces: line.pieces } : {}), unitPrice: line.unitPrice, description: line.description, note: line.note, ...(leather ? { options: [{ valueId: leather }] } : {}), ...(line.kind === 'MADE_TO_MEASURE' ? { madeToMeasure: true } : {}) }
     }),
   }
 }

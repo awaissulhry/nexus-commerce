@@ -9,10 +9,12 @@ import { passChecks } from '../../../platform/overrides/overrides' // owr-ov-bmi
 import { RELEASE_OVERRIDE_WORDS } from '@nexus/factory-domain/production/work-orders/release-overrides'
 import { shareBasketsAtPrint } from '@nexus/factory-domain/production/order-teams/at-print'
 import {
+  makingSiteInactiveWords, // FR-2 (R2 #16)
   makingSiteWords,
   MATERIAL_REASON_WORDS,
   PRINT_REFUSED_WORDS,
   printProblems,
+  revisionObsoleteWords, // FR-2 (R2 #16)
   sameSizeTwice,
   sameSizeTwiceWords,
   WORK_ORDER_SERIES_WORDS,
@@ -46,7 +48,8 @@ import { dropMaterialMemo } from '../dispatch/material-memo'
  *      in this command, and the FIRST print prints every one of them: print numbers are 1 + the AGAIN rows naming a page or card)
  *   3. the missing DRAFTs, as "Make work orders…" makes them (one per style × site × revision × customer), for the person who prints
  *      (createWorkOrderInCommand, right 'PRINT'); a work order it cannot make is refused in step 4, each cause in its own words
- *      (vid PR-17: MAKING_SITE, WORK_ORDER_SERIES, SAME_SIZE_TWICE, else WORK_ORDERS with the create's own words); a size out of the
+ *      (vid PR-17: MAKING_SITE, WORK_ORDER_SERIES, SAME_SIZE_TWICE; FR-2: MAKING_SITE_INACTIVE, REVISION_OBSOLETE; else WORK_ORDERS with
+ *      the create's own words); a size out of the
  *      style's range is made all the same: its release warns SIZE_RANGE (the override kit's B14)
  *   4. today's release checks of every DRAFT, listed at once: law, money, structure, hold refuse (409, each problem an issue
  *      `problem/<CODE>`); a material shortage goes on only with `materialReason` (today's materialOverride.reason); owr-print-override
@@ -204,7 +207,9 @@ export interface PrintDraft {
  * vid PR-17 (found while scripting OFF-10, 2026-12-20: "Size 52 is not in the style's size range." came out as "a making site or a number
  * series is missing"): a work order it cannot make is one of `refusals`, each cause its own code and words, every one at once —
  * MAKING_SITE (lines with no site where the company has several plants), WORK_ORDER_SERIES (no active series: said once), SAME_SIZE_TWICE
- * (two lines of one colour and size, by size), else WORK_ORDERS: the create's own words (its problems', when it lists them). A size out
+ * (two lines of one colour and size, by size), FR-2: MAKING_SITE_INACTIVE (the lines' site is not an active plant) and REVISION_OBSOLETE
+ * (the lines are ordered to an obsolete revision), by the create's issue path, else WORK_ORDERS: the create's own words (its problems',
+ * when it lists them). A size out
  * of the style's range is no refusal: the cell is made (the create's `anySize` for the print) and its release check warns SIZE_RANGE,
  * with the line, the size and the range (`params`). The press refuses while there is a refusal (and the whole command rolls back).
  */
@@ -259,6 +264,18 @@ export async function printChecksInCommand(
     } catch (error) {
       // A refusal in words (thrown before the create writes: the transaction goes on); a right or a line out of reach stays the error it is.
       if (!(error instanceof DomainError) || error instanceof ForbiddenError || error instanceof NotFoundError) throw error
+      // FR-2 (R2 #16): the two rare causes by the refusal's path (never its English): the lines' making site is not an active plant;
+      // the lines are ordered to a revision that is OBSOLETE now (read again: the path alone also holds "not a revision of the style").
+      const path = error.issues?.[0]?.path
+      if (path === 'body/siteId') {
+        refuse('MAKING_SITE_INACTIVE', makingSiteInactiveWords(group.styleCode), { style: group.styleCode })
+        continue
+      }
+      const obsolete = path === 'body/styleRevisionId' && group.styleRevisionId ? await tx.styleRevision.findUnique({ where: { id: group.styleRevisionId }, select: { revision: true, status: true } }) : null
+      if (obsolete?.status === 'OBSOLETE') {
+        refuse('REVISION_OBSOLETE', revisionObsoleteWords(group.styleCode, obsolete.revision), { style: group.styleCode, revision: obsolete.revision })
+        continue
+      }
       const cause = error.issues && error.issues.length > 0 ? [...new Set(error.issues.map((issue) => issue.message))].join(' ') : error.message
       refuse('WORK_ORDERS', workOrderRefusedWords(group.styleCode, cause), { style: group.styleCode, cause })
     }

@@ -220,6 +220,16 @@ export function sizeGrid(sizes: readonly SizeInput[], facts: GridFacts, at: stri
   return rows
 }
 
+/**
+ * FR-2 (fix round 2026-12-21, R2 #14; rule R3): a made-to-measure line's sizes are its people's base sizes — a made-to-measure piece is
+ * not a SKU, so its grid takes each size it names, in the product's range or not, with a SKU or not: the line keeps its base-size rows
+ * and the product never changes. Print and start makes their cells and warns SIZE_RANGE for a size out of the range (a reason).
+ */
+export function madeToMeasureGrid(facts: GridFacts, sizes: readonly Pick<SizeInput, 'size'>[]): GridFacts {
+  const named = [...new Set(sizes.map((row) => row.size))]
+  return { range: [...facts.range, ...named.filter((size) => !facts.range.includes(size))], offered: new Set([...facts.offered, ...named]) }
+}
+
 export const isIssueList = <T>(value: T | Issue[]): value is Issue[] => Array.isArray(value) && (value.length === 0 || 'path' in (value[0] as object))
 
 /** Pieces of a grid. */

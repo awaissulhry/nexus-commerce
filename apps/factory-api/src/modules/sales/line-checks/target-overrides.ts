@@ -28,6 +28,11 @@ import type { Reader } from '../quotes/store'
  * refusal. For them a size the product does not have in this colour is another warning, SIZE_ON_LINE_ONLY (factory-domain
  * sales/other-products/custom-size): passed, the size stays on the line as a custom size and the product does not change (customSizesFor).
  * An archived style and a colourway that is not active cannot be passed by them (`check/…`, who can is said).
+ *
+ * FR-2 (fix round 2026-12-21, R2 #14; rule R3): a MADE-TO-MEASURE line asks no size and no SKU of its product — for anyone (a made-to-measure
+ * piece is not a SKU): its callers send it with no sizes (orders/pricing newLineDraft, portal-ordering/office checkMapped) and
+ * customSizesFor leaves it out, so its base-size rows stay on the line, the product never changes, and Print and start makes the cells
+ * and warns SIZE_RANGE. A STANDARD line of a product with no size at all keeps its stop SIZE_NOT_OFFERED with who can (orderStopsOf).
  */
 export const TARGET_PASSABLE: ReadonlySet<string> = new Set(['STYLE_ARCHIVED', 'COLOURWAY_NOT_ACTIVE', 'SIZE_NOT_IN_RANGE', 'SIZE_NOT_OFFERED'])
 
@@ -170,6 +175,8 @@ export interface OrderLineSizes<Row extends CustomSizeRow> {
   readonly sizes: readonly Row[]
   /** Its count, when it has more pieces than its sizes (the rest follow). */
   readonly pieces?: number | null | undefined
+  /** FR-2 (R2 #14): a made-to-measure line — its sizes are its people's base sizes, never a size or SKU asked of the product. */
+  readonly madeToMeasure?: boolean | undefined
 }
 
 /**
@@ -184,13 +191,15 @@ export async function customSizesFor<Row extends CustomSizeRow>(
   override: OverrideInput | null | undefined,
 ): Promise<ReadonlyMap<number, { readonly sizes: readonly Row[]; readonly words: string }>> {
   const out = new Map<number, { readonly sizes: readonly Row[]; readonly words: string }>()
-  const wantedOf = (line: OrderLineSizes<Row>): TargetWanted => ({ styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.sizes.filter((row) => row.quantity > 0).map((row) => row.size) })
+  // FR-2 (R2 #14): a made-to-measure line asks no size of its product (its archived style or colourway still asks who manages the styles).
+  const wantedOf = (line: OrderLineSizes<Row>): TargetWanted => ({ styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.madeToMeasure === true ? [] : line.sizes.filter((row) => row.quantity > 0).map((row) => row.size) })
   if (mayManageStyles(tools.context, companyId)) {
     await addToStyleAnyway(tools, companyId, lines.flatMap((line) => (line ? [wantedOf(line)] : [])), override)
     return out
   }
   if (!override?.codes.includes(SIZE_ON_LINE_ONLY)) return out
   for (const [place, line] of lines.entries()) {
+    if (line?.madeToMeasure === true) continue // FR-2: its base sizes stay as they are (no custom size of the product)
     const facts = line ? await factsOf(tools.tx, companyId, wantedOf(line)) : null
     const stops = facts ? orderStopsOf(facts).filter((stop) => stop.code === SIZE_ON_LINE_ONLY) : []
     if (!line || !facts || stops.length === 0) continue
