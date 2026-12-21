@@ -431,7 +431,8 @@ export async function createPickLists(caller: CommandCaller, body: CreatePickLis
     }
     try {
       // FR-1f (review S3): judged at the work order's site and customer (mayPick above, B-PR-05), not by the whole warehouse: a
-      // person limited to a customer makes the pick lists of that customer's work orders.
+      // person limited to a customer makes the pick lists of that customer's work orders. Review R1: a refusal over stock other work
+      // holds keeps its code and, for such a person, says neutral words (reserveInCommand): never the holder's number.
       await reserveAt(caller, context, site, { siteId: site.id, workOrderId, note: PICK_LIST_NOTE, lines }, idempotencyKey ? `${idempotencyKey}:${index}` : undefined)
       results.push({ workOrderId, number: header.number, outcome: 'CREATED', reserved, short, refusal: null })
     } catch (error) {

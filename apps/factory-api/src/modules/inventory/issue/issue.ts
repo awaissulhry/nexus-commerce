@@ -22,6 +22,8 @@ import { InsufficientStockError, LEDGER_SELECT, postMoves, type LedgerRow, type 
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { latestMoveOf, mayPick, PickRefusedError, pickingWorkOrder, readGroup } from './picking'
 import { giveBackIssue, reservedForIssue, ReservedForOtherError } from '../reservations/consume'
+import { otherWorkFor } from '../reservations/store'
+import type { OtherWorkStock } from '@nexus/factory-domain/inventory/reservations/rules'
 import { issueHoldOf } from '../../quality/holds/checks'
 // B-W2b-100: one shade lot per order (SCM-206) and remnant stock (SCM-254).
 import { asksOneShadePerOrder, shadeRefusal } from '@nexus/factory-domain/inventory/reservations/shade'
@@ -265,6 +267,10 @@ export async function issueInCommand(
   // release of a reservation (Warehouse › Reservations).
   const onFloor = context.audience === 'floor'
   const scope = { companyId: workOrder.companyId, siteId: workOrder.siteId }
+  // FR-1f (review R1; the brand wall): a refusal over stock other work holds names its holder only to a person who reaches every
+  // customer at the site with this right; a person limited to some customers (who issues to their own customer's work order,
+  // mayPick above) reads neutral words in their language, with the refusal's code kept.
+  const otherWork = () => otherWorkFor(tx, context, options.permission ?? INVENTORY_ISSUE, scope)
   const mayPass = (permission: Permission): boolean => offers && can(actorOf(context), permission, scope)
   const checks: CheckResult[] = []
   // W2a B-W2a-26 hook (modules/quality/holds/checks.ts): a lot, hide or work order on hold is refused with the hold's
@@ -312,7 +318,7 @@ export async function issueInCommand(
     },
   })
   if (!decision.ok) {
-    if (decision.refusal.code === 'NOTHING_ON_HAND' && hide) throw await alreadyIssued(tx, hide)
+    if (decision.refusal.code === 'NOTHING_ON_HAND' && hide) throw await alreadyIssued(tx, hide, workOrder.id, otherWork)
     refused(decision.refusal)
   }
   checks.push(...decision.warnings)
@@ -361,8 +367,13 @@ export async function issueInCommand(
     // owr-ov-f (F22, F23): passed under concession or a quality hold, it takes its own lot's held stock (passChecks follows in postMoves).
     // owr-ov-ffloor (F30): on the floor, stock another demand holds is taken with a reason (inventory.reserve.override).
     { takesHeld: checks.some((check) => check.code === LOT_QUARANTINE || check.code === LOT_BLOCKED || check.code === QUALITY_HOLD), yields: onFloor && mayPass(INVENTORY_RESERVE_OVERRIDE) },
-  ).catch((error: unknown) => {
-    if (error instanceof ReservedForOtherError) refused({ code: 'RESERVED_FOR_OTHER', message: error.words })
+  ).catch(async (error: unknown) => {
+    if (error instanceof ReservedForOtherError) {
+      // FR-1f (review R1): the words name the holding work order or order and the site's figures — neutral for a limited person.
+      // (`taken` below is the floor's alone, and a floor device reaches every customer of its site.)
+      const neutral = await otherWork()
+      refused({ code: 'RESERVED_FOR_OTHER', message: neutral ? (hide ? neutral('HIDE', hide.code) : neutral('STOCK', lot ? `${label}, lot ${lot.code}` : label)) : error.words })
+    }
     throw error
   })
   if (reserved.taken) checks.push({ code: RESERVED_FOR_OTHER, words: reserved.taken.words, overridable: true })
@@ -393,7 +404,7 @@ export async function issueInCommand(
     })
   } catch (error) {
     // Another tablet issued the same hide first (it held the stock lock): who-free words, not the balance (SCM-194).
-    if (error instanceof InsufficientStockError && hide) throw await alreadyIssued(tx, hide)
+    if (error instanceof InsufficientStockError && hide) throw await alreadyIssued(tx, hide, workOrder.id, otherWork)
     throw error
   }
 
@@ -458,13 +469,19 @@ export async function issueInCommand(
 const mayOverIssue = (context: StockContext, workOrder: PickHeader): boolean =>
   context.audience === 'system' || (context.audience === 'office' && can(actorOf(context), INVENTORY_ISSUE_OVER, { companyId: workOrder.companyId, siteId: workOrder.siteId }))
 
-/** "Already issued to WO-… on …": the hide's last issue not reversed (its work order's number and time), else none on hand. */
-async function alreadyIssued(tx: CommandTx, hide: HideRow): Promise<PickRefusedError> {
+/**
+ * "Already issued to WO-… on …": the hide's last issue not reversed (its work order's number and time), else none on hand.
+ * FR-1f (review R1; the brand wall): the work order it went to is named when it is this one, or to a person who reaches every
+ * customer at the site (`otherWork` null); a person limited to some customers reads that it is issued to other work.
+ */
+async function alreadyIssued(tx: CommandTx, hide: HideRow, workOrderId: string, otherWork: () => Promise<((stock: OtherWorkStock, named: string | null) => string) | null>): Promise<PickRefusedError> {
   const issues = await tx.stockMove.findMany({ where: { hideId: hide.id, reason: 'ISSUE', reversalOfId: null }, orderBy: { id: 'desc' }, take: 5, select: { id: true, workOrderId: true, occurredAt: true } })
   const reversed = new Set((await tx.stockMove.findMany({ where: { reversalOfId: { in: issues.map((row) => row.id) } }, select: { reversalOfId: true } })).map((row) => row.reversalOfId))
   const last = issues.find((row) => !reversed.has(row.id))
   const workOrder = last?.workOrderId ? await tx.workOrder.findUnique({ where: { id: last.workOrderId }, select: { number: true } }) : null
   if (!last || !workOrder) return new PickRefusedError({ code: 'NOTHING_ON_HAND', message: `None of hide ${hide.code} is in stock at this site.` })
+  const neutral = last.workOrderId === workOrderId ? null : await otherWork()
+  if (neutral) return new PickRefusedError({ code: 'ALREADY_ISSUED', message: neutral('ISSUED', hide.code) })
   const at = toUtcIso(last.occurredAt)
   return new PickRefusedError({ code: 'ALREADY_ISSUED', message: `Hide ${hide.code} is already issued to work order ${workOrder.number} (${at.slice(0, 10)} ${at.slice(11, 16)} UTC).` })
 }

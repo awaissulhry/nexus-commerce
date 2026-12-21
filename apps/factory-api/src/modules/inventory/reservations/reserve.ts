@@ -13,9 +13,11 @@ import {
   MAX_RESERVATION_LINES,
   heldLotWarning,
   heldLotWords,
+  otherWorkOf,
   releaseReasonProblem,
   releaseRefusal,
   reserveRefusals,
+  type OtherWorkStock,
   type ReservationKind,
   type ReserveRequest,
 } from '@nexus/factory-domain/inventory/reservations/rules'
@@ -30,7 +32,7 @@ import { viewsOf, type ReservationView } from './read'
 // B-W2b-100: one shade lot per order (SCM-206).
 import { asksOneShadePerOrder, shadeRefusal, type ShadeFacts } from '@nexus/factory-domain/inventory/reservations/shade'
 import { heldShades, shadeFactsOf, shadeOverrideOf, shadeRuleFor } from './shade'
-import { demandWords, lockReservations, readKeyFacts, reserveKeyOf, RESERVATION_COLUMNS, type ReserveKey } from './store'
+import { demandWords, lockReservations, otherWorkFor, readKeyFacts, reserveKeyOf, RESERVATION_COLUMNS, type ReserveKey } from './store'
 
 /**
  * Reserve and release (B-W2a-11; SCM-205, SCM-209, SCM-210; design warehouse.stock "Reserved", warehouse.hides "Reserve to
@@ -283,6 +285,8 @@ export async function reserveInCommand(
   await lockReservations(tools.tx, context.tenantId, [...keys.values()])
   const sized = new Map<number, string>()
   const refusals: Issue[] = []
+  // FR-1f (review R1): what each refusal that names other work (its holder, the site's figures) names of this request.
+  const otherWork = new Map<string, { readonly stock: OtherWorkStock; readonly named: string | null }>()
   // owr-ov-ffloor (F31): the held lots earmarked anyway — warnings passed with the reason below (only where the route offers it).
   const heldLines: { readonly index: number; readonly lotCode: string | null }[] = []
   for (const [id, key] of keys) {
@@ -308,7 +312,11 @@ export async function reserveInCommand(
       })
     for (const request of requests) if (request.heldPassed === true) heldLines.push({ index: request.index, lotCode: request.lotCode })
     for (const refusal of reserveRefusals(facts.stock, facts.reservations, requests, (reservation) => demandWords(facts.rows.find((row) => row.id === reservation.id)!, facts.demands))) {
-      refusals.push({ path: `body/lines/${refusal.index}/refusal/${refusal.code}`, message: refusal.message })
+      const path = `body/lines/${refusal.index}/refusal/${refusal.code}`
+      refusals.push({ path, message: refusal.message })
+      const stock = otherWorkOf(refusal.code)
+      const request = requests.find((entry) => entry.index === refusal.index)!
+      if (stock) otherWork.set(path, { stock, named: stock === 'HIDE' ? request.hideCode : stock === 'LOT' ? request.lotCode : request.label })
     }
   }
   // B-W2b-100 (SCM-206): one shade lot per order — the demand's hides (issued, reserved) and these lines', in their order.
@@ -335,7 +343,13 @@ export async function reserveInCommand(
   if (refusals.length > 0) for (const line of heldLines) refusals.push({ path: `body/lines/${line.index}/refusal/LOT_HELD`, message: heldLotWords(line.lotCode) })
   if (refusals.length > 0) {
     refusals.sort((a, b) => (a.path < b.path ? -1 : 1))
-    throw new ReservationRefusedError(refusals.length === 1 ? refusals[0]!.message : `${refusals.length} lines cannot be reserved: ${refusals[0]!.message}`, refusals)
+    // FR-1f (review R1; the brand wall): the route's own reserve asks the whole warehouse at the site first, so this person reaches
+    // every customer there and reads who holds the stock. The pick lists (../issue/kits.ts) and the reception report reserve for
+    // the person's own customer's work: one limited to some customers keeps each refusal's code (its path) and reads neutral words
+    // in their language — never the holding work order or order ("reserved already, for work order WO-…") nor the site's figures.
+    const neutral = otherWork.size > 0 ? await otherWorkFor(tools.tx, context, INVENTORY_RESERVE, { companyId: site.companyId, siteId: site.id }) : null
+    const said = neutral ? refusals.map((issue) => { const of = otherWork.get(issue.path); return of ? { path: issue.path, message: neutral(of.stock, of.named) } : issue }) : refusals
+    throw new ReservationRefusedError(said.length === 1 ? said[0]!.message : `${said.length} lines cannot be reserved: ${said[0]!.message}`, said)
   }
   if (heldLines.length > 0) {
     const words = [...new Set(heldLines.map((line) => heldLotWarning(line.lotCode).words))].join(' ')

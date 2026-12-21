@@ -33,16 +33,22 @@ import { LOCAL_COOKIE_SECRET } from '../../env'
  *     put-away scan, ./putaway, now asks it as the bin-move scan does), at the place the route knows (review S1: a person who
  *     reaches every customer at site A1 reads A1, and is refused at site B1 where they are limited);
  *   - review S2: what the plan pegged to P1's work is "held for other work" in the report of the person limited to P2;
- *   - review S3: a person limited to P1 makes the pick list of P1's work order (the reserve inside judged by its customer);
- *   - review S4: a person limited to the RIGHT customer (P1; for a receipt of supplier P2, P1 and P2) passes every walled door,
- *     and the tasks of other sources (a lot of P1's own, a purchase order: none of a customer).
+ *   - review S3: a person limited to P1 makes the pick list of P1's work order (the reserve inside judged by its customer): it
+ *     reserves (CREATED), on stock made free for it here;
+ *   - review R1: that pick list refused over a hide a closed work order of P2 still holds keeps its code and names no work order
+ *     (../reservations/reserve.ts reserveInCommand; the words: factory-domain reservations/rules.ts OTHER_WORK_WORDS);
+ *   - review S4: a person limited to the RIGHT customer (P1; for a receipt of supplier P2, P1 and P2) passes every walled door —
+ *     the report's reserve, the tasks' counts, change and cancel — and the tasks of other sources (a lot of P1's own, a receipt
+ *     of goods P1 sent, a garment of P1's style: P1's; a purchase order: none of a customer; a hold or a receipt that is not
+ *     there: every-customer people only); the lab's later FAIL for the right customer: ../quality/lab/lab.pg.vitest.test.ts;
+ *   - an adjustment and a scrap (./ledger/moves.ts) need every customer at their site, as a write-off does.
  *
  * Purchase orders to P2 are made up here; every name, number and quantity is made up.
  * Run with `node scripts/factory/run-pg-tests.mjs modules/inventory/inventory-walls` (one file).
  */
 
 type Json = Record<string, any>
-type Method = 'GET' | 'POST'
+type Method = 'GET' | 'POST' | 'PATCH'
 
 let db: MigratedDatabase
 let database: FactoryDatabase
@@ -72,6 +78,8 @@ const A = {
   ownedLeather: newId(),
   p1Hide: newId(),
   bin: idOf('inventory:location:A1-STORE-01'),
+  /** An untracked material (the protector), for the adjustments and scraps. */
+  protector: idOf('product:item:protector'),
   deviceA1: idOf('device:A1:cutting'),
   operatorA1: idOf('worker:A1:operator'),
 }
@@ -79,6 +87,7 @@ const A = {
 const grant = (permissions: Permission[], parties: Grant['parties'] = 'all', companies: Grant['companies'] = 'all', sites: Grant['sites'] = 'all'): Grant => ({ permissions, companies, sites, parties })
 const VIEW: Permission = 'inventory.stock.view'
 const OFFICE: Permission[] = [VIEW, 'inventory.reserve', 'inventory.tasks.manage', 'inventory.issue', 'threads.read', 'threads.post', 'quality.lots.view', 'quality.lots.reject']
+const STORES: Permission[] = [VIEW, 'inventory.receive', 'inventory.adjust', 'inventory.scrap']
 const SESSIONS: Record<string, SessionContext> = {
   floor: { audience: 'floor', tenantId: A.tenant, actorId: A.operatorA1, siteId: A.siteA1, deviceId: A.deviceA1, grants: [grant(['floor.work', 'inventory.receive', 'inventory.locations.view'], 'all', [A.companyA], [A.siteA1])] },
   // The production unit / the stores: every customer (the buyer of the seed, who also names the order of goods without a PO).
@@ -95,14 +104,21 @@ const SESSIONS: Record<string, SessionContext> = {
   // Review S4: limited to the RIGHT customer — P1, whose records the doors wall; for a receipt of supplier P2, P1 and P2.
   rightP1: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grant(OFFICE, [A.P1])] },
   rightBoth: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grant(OFFICE, [A.P1, A.P2])] },
+  // The stores' own acts (goods a customer sends, adjustments, scraps): over every customer; limited to P2; every customer at A1
+  // and limited to P2 elsewhere.
+  stores: { audience: 'office', tenantId: A.tenant, actorId: A.member, grants: [grant(STORES)] },
+  limitedStores: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grant(STORES, [A.P2])] },
+  halfStores: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grant(STORES, 'all', [A.companyA], [A.siteA1]), grant(STORES, [A.P2])] },
 }
+/** The person behind a session (every session here is an office or floor one). */
+const actorOf = (session: string): string => (SESSIONS[session] as { readonly actorId: string }).actorId
 
 const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await db.admin.query(sql, values)).rows as T[]
 const run = randomBytes(4).toString('hex')
 let counter = 0
 const freshKey = () => `iw-${run}-${++counter}`
 const call = (session: string, method: Method, url: string, payload?: unknown) =>
-  app.inject({ method, url, headers: { 'x-test-session': session, ...(method === 'POST' ? { 'idempotency-key': freshKey() } : {}) }, ...(payload === undefined ? {} : { payload: payload as object }) })
+  app.inject({ method, url, headers: { 'x-test-session': session, ...(method !== 'GET' ? { 'idempotency-key': freshKey() } : {}) }, ...(payload === undefined ? {} : { payload: payload as object }) })
 async function ok(session: string, method: Method, url: string, payload?: unknown, status = 200): Promise<Json> {
   const response = await call(session, method, url, payload)
   expect(response.statusCode, response.body).toBe(status)
@@ -285,6 +301,13 @@ describe('FR-1f: the reception report — a person limited to P2 gets no demand 
     // The every-customer person still reads P1's work order in the report itself.
     expect(JSON.stringify(await ok('every', 'GET', `/inventory/receipts/${receiptId}/reception-report`))).toContain('SEED-WO-0001')
   })
+
+  it("review S4: a person limited to the right customers (P1, and P2 the supplier) reserves these goods for P1's work order", async () => {
+    const reserved = await ok('rightBoth', 'POST', `/inventory/receipts/${receiptId}/reception-report/reserve`, { demands: [{ receiptLineId: lineId, key: p1Key }] })
+    expect(reserved.reservationIds.length).toBeGreaterThan(0)
+    const rows = await admin<{ workOrderId: string; createdById: string }>(`SELECT "workOrderId"::text AS "workOrderId", "createdById"::text AS "createdById" FROM "Reservation" WHERE id = ANY($1::uuid[])`, [reserved.reservationIds])
+    expect(rows).toEqual(reserved.reservationIds.map(() => ({ workOrderId: p1Order.id, createdById: actorOf('rightBoth') })))
+  })
 })
 
 // ---- 1b. review S2: what the plan pegged to P1's work is held for other work -------------------------------------------------------
@@ -391,13 +414,26 @@ describe("FR-1f: the warehouse tasks — P1's task is not listed, not counted, i
     expect(await admin(`SELECT id FROM "WarehouseTask" WHERE "sourceId" = $1 AND id <> $2`, [p1Order.id, task.id])).toEqual([])
   })
 
-  it('the person limited to P1 (the right customer) lists, counts and reads P1\'s task, and makes one for P1\'s work order', async () => {
+  it('the person limited to P1 (the right customer) lists, counts and reads P1\'s task, changes it, makes one for P1\'s work order and cancels it', async () => {
+    const every = await ok('every', 'GET', '/inventory/tasks')
     const right = await ok('rightP1', 'GET', '/inventory/tasks')
     expect((right.tasks as Json[]).map((row) => row.id)).toContain(task.id)
+    // Review S4: every open task of the site is P1's or of no customer, so the person limited to P1 counts what the every-customer person counts.
+    expect(right.counts).toEqual(every.counts)
     expect((await ok('rightP1', 'GET', `/inventory/tasks/${task.id}`)).task.id).toBe(task.id)
     expect((await ok('rightP1', 'GET', `/inventory/tasks?sourceType=WorkOrder&sourceId=${p1Order.id}&status=ALL`)).tasks.map((row: Json) => row.id)).toContain(task.id)
+    // Review S4: the change (PATCH) is the right customer's; to the person limited to P2 it is a made-up task.
+    const walled = await call('limited', 'PATCH', `/inventory/tasks/${task.id}`, { version: task.version, note: 'Not mine (test)' })
+    const none = await call('limited', 'PATCH', `/inventory/tasks/${newId()}`, { version: 1, note: 'Not mine (test)' })
+    expect(walled.statusCode, walled.body).toBe(404)
+    expect(said(walled.json())).toEqual(said(none.json()))
+    holdsNothingOfP1(walled.json())
+    const changed = await ok('rightP1', 'PATCH', `/inventory/tasks/${task.id}`, { version: task.version, note: 'Pick the lining first (test, P1)' })
+    expect(changed.task).toMatchObject({ id: task.id, note: 'Pick the lining first (test, P1)' })
     const made = await ok('rightP1', 'POST', '/inventory/tasks', { siteId: A.siteA1, kind: 'PICK', source: { type: 'WorkOrder', id: p1Order.id }, note: 'Pick the lining (test, P1)' }, 201)
     expect(made.task.id).toBeDefined()
+    const cancelled = await ok('rightP1', 'POST', `/inventory/tasks/${made.task.id}/cancel`, { version: made.task.version, reason: 'Made twice (test, P1)' })
+    expect(cancelled.task).toMatchObject({ id: made.task.id, status: 'CANCELLED' })
   })
 
   it("other sources: a task of P1's own lot is P1's (walled from P2, read by P1); a task of a purchase order names no customer (read by both)", async () => {
@@ -420,6 +456,59 @@ describe("FR-1f: the warehouse tasks — P1's task is not listed, not counted, i
     const named = await call('limited', 'POST', '/inventory/tasks', { siteId: A.siteA1, kind: 'MOVE', itemId: owned!.itemId, lotId: A.ownedLot })
     expect(named.statusCode, named.body).toBe(400)
     holdsNothingOfP1(named.json())
+  })
+
+  it("review S4, the other sources: a receipt of goods P1 sent and a garment of P1's style are P1's; a hold or a receipt that is not there is every-customer people's only", async () => {
+    // Lining P1 sent us for its orders (a CUSTOMER_SUPPLIED receipt: its lot is P1's), and a put-away task of that receipt.
+    const received = await ok('stores', 'POST', '/inventory/receipts/customer', { siteId: A.siteA1, partyId: A.P1, locationId: A.bin, supplierDdtNumber: `DDT-IW-P1-${run}`, lines: [{ itemId: A.lining, itemColourId: A.liningGRY, quantity: '3' }] }, 201)
+    expect(received.receipt.lines[0].ownerPartyId).toBe(A.P1)
+    const receiptTask = (await ok('every', 'POST', '/inventory/tasks', { siteId: A.siteA1, kind: 'PUT_AWAY', source: { type: 'GoodsReceipt', id: received.receipt.id }, note: 'Put away the lining P1 sent (test)' }, 201)).task
+    // A garment of P1's style: the finished item of one of its SKUs (made up here), and a move of it.
+    const [variant] = await admin<{ id: string }>(`SELECT v.id::text FROM "Variant" v JOIN "Style" s ON s.id = v."styleId" WHERE s."brandPartyId" = $1 AND NOT EXISTS (SELECT 1 FROM "Item" i WHERE i."variantId" = v.id) ORDER BY v.id LIMIT 1`, [A.P1])
+    const garment = newId()
+    await admin(
+      `INSERT INTO "Item" (id, "tenantId", code, name, kind, sourcing, "baseUom", "purchaseUom", "consumptionUom", "variantId")
+       VALUES ($1, $2, $3, 'Jacket of P1 (test garment)', 'FINISHED'::"ItemKind", 'MAKE'::"ItemSourcing", 'PCS'::"Uom", 'PCS'::"Uom", 'PCS'::"Uom", $4)`,
+      [garment, A.tenant, `T-IW-GARMENT-${run}`, variant!.id],
+    )
+    const garmentTask = (await ok('every', 'POST', '/inventory/tasks', { siteId: A.siteA1, kind: 'MOVE', itemId: garment, note: 'Move the jackets (test)' }, 201)).task
+    // Tasks whose source is not read back (a hold, a receipt that is not there): of customer work of no known customer.
+    const gone = [newId(), newId()]
+    for (const [index, sourceType] of (['QualityHold', 'GoodsReceipt'] as const).entries()) {
+      await admin(
+        `INSERT INTO "WarehouseTask" (id, "tenantId", "companyId", "siteId", kind, "sourceType", "sourceId", note) VALUES ($1, $2, $3, $4, 'MOVE'::"WarehouseTaskKind", $5, $6, 'Its source is gone (test)')`,
+        [gone[index], A.tenant, A.companyA, A.siteA1, sourceType, newId()],
+      )
+    }
+    const mine = [receiptTask.id, garmentTask.id]
+    const idsOf = async (session: string) => ((await ok(session, 'GET', '/inventory/tasks')).tasks as Json[]).map((row) => row.id)
+    expect(await idsOf('every')).toEqual(expect.arrayContaining([...mine, ...gone]))
+    const limited = await idsOf('limited')
+    for (const id of [...mine, ...gone]) expect(limited).not.toContain(id)
+    const right = await idsOf('rightP1')
+    expect(right).toEqual(expect.arrayContaining(mine))
+    for (const id of gone) expect(right).not.toContain(id)
+    // By id: P1's to the person limited to P1 (a wrong id to the person limited to P2); the gone ones to the every-customer person only.
+    for (const id of mine) {
+      const one = await call('limited', 'GET', `/inventory/tasks/${id}`)
+      expect(one.statusCode, one.body).toBe(404)
+      holdsNothingOfP1(one.json())
+      expect((await ok('rightP1', 'GET', `/inventory/tasks/${id}`)).task.id).toBe(id)
+    }
+    for (const id of gone) {
+      expect((await call('rightP1', 'GET', `/inventory/tasks/${id}`)).statusCode).toBe(404)
+      expect((await ok('every', 'GET', `/inventory/tasks/${id}`)).task.id).toBe(id)
+    }
+    // Naming P1's receipt or garment: refused to the person limited to P2 as a record or an item that is not there; made by the person limited to P1.
+    const receipt = await call('limited', 'POST', '/inventory/tasks', { siteId: A.siteA1, kind: 'PUT_AWAY', source: { type: 'GoodsReceipt', id: received.receipt.id } })
+    const madeUp = await call('limited', 'POST', '/inventory/tasks', { siteId: A.siteA1, kind: 'PUT_AWAY', source: { type: 'GoodsReceipt', id: newId() } })
+    expect(receipt.statusCode, receipt.body).toBe(400)
+    expect(said(receipt.json())).toEqual(said(madeUp.json()))
+    const item = await call('limited', 'POST', '/inventory/tasks', { siteId: A.siteA1, kind: 'MOVE', itemId: garment })
+    expect(item.statusCode, item.body).toBe(400)
+    holdsNothingOfP1([receipt.json(), item.json()])
+    await ok('rightP1', 'POST', '/inventory/tasks', { siteId: A.siteA1, kind: 'PUT_AWAY', source: { type: 'GoodsReceipt', id: received.receipt.id }, note: 'Put away (test, P1)' }, 201)
+    await ok('rightP1', 'POST', '/inventory/tasks', { siteId: A.siteA1, kind: 'MOVE', itemId: garment, note: 'Move the jackets (test, P1)' }, 201)
   })
 })
 
@@ -544,15 +633,96 @@ describe("FR-1f: B-PR-10 — the whole warehouse needs every customer with the r
   })
 
   it("review S3: the person limited to P1 makes the pick list of P1's work order (judged by its customer); to the person limited to P2 it is a made-up work order", async () => {
+    // Stock made free for it (review (d)): our leather lot released again (the lab's section left it BLOCKED), and what the earlier
+    // sections reserved for SEED-WO-0001 let go, so the pick list has the lining to reserve (the leather's free hide, H2, is held
+    // by the plan's reservation for SEED-WO-0002, as before).
+    await admin(`UPDATE "Lot" SET "qualityStatus" = 'RELEASED', "qualityDecidedAt" = now(), version = version + 1 WHERE id = $1 AND "qualityStatus" <> 'RELEASED'`, [A.leatherLot])
+    const held = await admin<{ id: string; version: number }>(`SELECT id::text, version FROM "Reservation" WHERE "workOrderId" = $1 AND status = 'ACTIVE' ORDER BY id`, [p1Order.id])
+    if (held.length > 0) await ok('every', 'POST', '/inventory/reservations/release', { reservations: held, reason: 'Let go for the pick list test (FR-1f).' })
     const right = await call('rightP1', 'POST', '/inventory/picking/pick-lists', { siteId: A.siteA1, workOrderIds: [p1Order.id] })
     expect(right.statusCode, right.body).toBe(201)
     const [result] = right.json().results as Json[]
-    expect(result).toMatchObject({ workOrderId: p1Order.id, number: 'SEED-WO-0001' })
-    expect(['FORBIDDEN', 'NOT_FOUND']).not.toContain(result!.refusal?.code)
+    expect(result).toMatchObject({ workOrderId: p1Order.id, number: 'SEED-WO-0001', outcome: 'CREATED', refusal: null })
+    expect(result!.reserved.length).toBeGreaterThan(0)
+    expect(right.json().created).toBe(1)
+    // It reserved, in the person's name (the reserve inside ran: reserveAt).
+    expect((await admin(`SELECT id FROM "Reservation" WHERE "workOrderId" = $1 AND status = 'ACTIVE' AND "createdById" = $2`, [p1Order.id, actorOf('rightP1')])).length).toBeGreaterThan(0)
     const madeUp = newId()
     const limited = await ok('limited', 'POST', '/inventory/picking/pick-lists', { siteId: A.siteA1, workOrderIds: [p1Order.id, madeUp] }, 201)
     const [walled, none] = limited.results as Json[]
     expect({ ...walled, workOrderId: null }).toEqual({ ...none, workOrderId: null })
     expect(walled).toMatchObject({ number: null, outcome: 'REFUSED', refusal: { code: 'NOT_FOUND' } })
+  })
+
+  it("review R1: the pick list refused over a hide a closed work order of P2 still holds keeps its code; the person limited to P1 reads no work order in it", async () => {
+    // A work order of customer P2 (made up, as SEED-WO-0002), a new hide of our leather lot (H1's shade: the shade lot P1's work
+    // order already cut from) reserved for it, then the work order cancelled: its reservation stays ACTIVE until the worker or the
+    // night lets it go (reservations/system-release.ts). The pick sheet leaves a closed demand's reservation out, so P1's pick
+    // list proposes the hide; the reserve counts it and refuses.
+    const p2Order = { id: newId(), number: `T-IW-P2-WO-${run}` }
+    await admin(
+      `INSERT INTO "WorkOrder" (id, "tenantId", "companyId", "siteId", number, kind, "styleId", "styleRevisionId", "dueDate", "partyId")
+       SELECT $1, "tenantId", "companyId", "siteId", $2, kind, "styleId", "styleRevisionId", "dueDate", $3 FROM "WorkOrder" WHERE "tenantId" = $4 AND number = 'SEED-WO-0002'`,
+      [p2Order.id, p2Order.number, A.P2, A.tenant],
+    )
+    const hide = { id: newId(), code: `T-IW-H9-${run}` }
+    expect(
+      await admin(
+        `INSERT INTO "Hide" (id, "tenantId", "siteId", "lotId", "itemId", code, area, "areaUom", "baseArea", grade, "gradeId", shade, "shadeGroupId")
+         SELECT $1, "tenantId", "siteId", "lotId", "itemId", $2, 30, 'FT2'::"Uom", 30, grade, "gradeId", shade, "shadeGroupId" FROM "Hide" WHERE "lotId" = $3 AND code = 'SEED-HIDE-0001' RETURNING id`,
+        [hide.id, hide.code, A.leatherLot],
+      ),
+    ).toHaveLength(1)
+    await admin(
+      `INSERT INTO "StockMove" (id, "tenantId", "companyId", "siteId", reason, "itemId", "itemColourId", "lotId", "hideId", "toLocationId", quantity, uom, "baseQuantity", reference, "idempotencyKey", "occurredAt", "createdById")
+       SELECT $1, "tenantId", "companyId", "siteId", 'OPENING'::"StockMoveReason", "itemId", "itemColourId", id, $3, $4, 30, 'FT2'::"Uom", 30, 'Opening (FR-1f R1 test)', $5, now(), $6 FROM "Lot" WHERE id = $2`,
+      [newId(), A.leatherLot, hide.id, A.bin, `iw-${run}-r1-hide`, A.owner],
+    )
+    await ok('every', 'POST', '/inventory/reservations', { siteId: A.siteA1, workOrderId: p2Order.id, lines: [{ hideId: hide.id }] }, 201)
+    await admin(`UPDATE "WorkOrder" SET status = 'CANCELLED', "cancelledAt" = now(), "cancelReason" = 'Cancelled for the test (FR-1f R1).', version = version + 1 WHERE id = $1`, [p2Order.id])
+    const activeOf = async () => (await admin(`SELECT id FROM "Reservation" WHERE "hideId" = $1 AND status = 'ACTIVE'`, [hide.id])).length
+
+    const answer = await ok('rightP1', 'POST', '/inventory/picking/pick-lists', { siteId: A.siteA1, workOrderIds: [p1Order.id] }, 201)
+    const [result] = answer.results as Json[]
+    expect(result).toMatchObject({ workOrderId: p1Order.id, number: 'SEED-WO-0001', outcome: 'REFUSED', reserved: [], refusal: { code: 'HIDE_RESERVED' } })
+    // Neutral words in the person's language (their own hide named), never the holder: not its number, id or customer.
+    expect(result!.refusal.message).toMatch(/held for other work|impegnata per altro lavoro/)
+    expect(result!.refusal.message).toContain(hide.code)
+    for (const value of [p2Order.number, p2Order.id, A.P2]) expect(JSON.stringify(answer)).not.toContain(value)
+    expect(await activeOf()).toBe(1)
+
+    // The every-customer person is told whose reservation it is, as before (nothing reserved either).
+    const every = (await ok('every', 'POST', '/inventory/picking/pick-lists', { siteId: A.siteA1, workOrderIds: [p1Order.id] }, 201)).results[0]
+    expect(every).toMatchObject({ outcome: 'REFUSED', refusal: { code: 'HIDE_RESERVED' } })
+    expect(every.refusal.message).toContain(p2Order.number)
+    expect(await activeOf()).toBe(1)
+  })
+})
+
+// ---- 7. adjustments and scraps: the whole warehouse at their site, as a write-off ---------------------------------------------
+
+describe('FR-1f (review, pre-existing): an adjustment and a scrap need every customer at their site, as a write-off does', () => {
+  const adjustment = (siteId: string) => ({ siteId, itemId: A.protector, locationId: A.bin, direction: 'IN', quantity: '2', note: 'Found two more on the rack (test).' })
+  const scrapped = { siteId: A.siteA1, itemId: A.protector, fromLocationId: A.bin, quantity: '1', note: 'Damaged on the rack (test).' }
+
+  it('a person limited to P2 is refused both before anything is read; the every-customer person posts both', async () => {
+    for (const [url, body] of [['/inventory/adjustments', adjustment(A.siteA1)], ['/inventory/scraps', scrapped]] as const) {
+      const refused = await call('limitedStores', 'POST', url, body)
+      expect(refused.statusCode, `${url} ${refused.body}`).toBe(403)
+      expect(refused.json().error.message).toBe(EVERY_PARTY_WORDS.en)
+      holdsNothingOfP1(refused.json())
+    }
+    expect(await admin(`SELECT id FROM "StockMove" WHERE "createdById" = $1`, [actorOf('limitedStores')])).toEqual([])
+    await ok('stores', 'POST', '/inventory/adjustments', adjustment(A.siteA1), 201)
+    await ok('stores', 'POST', '/inventory/scraps', scrapped, 201)
+  })
+
+  it('every customer at A1, limited to P2 elsewhere: adjusts at A1, refused at B1 (the check at the site, as review S1)', async () => {
+    await ok('halfStores', 'POST', '/inventory/adjustments', adjustment(A.siteA1), 201)
+    const refused = await call('halfStores', 'POST', '/inventory/adjustments', adjustment(A.siteB1))
+    expect(refused.statusCode, refused.body).toBe(403)
+    expect(refused.json().error.message).toBe(EVERY_PARTY_WORDS.en)
+    const scrapB1 = await call('halfStores', 'POST', '/inventory/scraps', { ...scrapped, siteId: A.siteB1 })
+    expect(scrapB1.statusCode, scrapB1.body).toBe(403)
   })
 })
