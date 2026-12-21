@@ -2,7 +2,7 @@ import type { ApiError } from '../../../lib/api/errors'
 import { RECORD_PAGES, recordAddress } from '../../../lib/records/record-links'
 import { companyPrefix } from '../../../lib/session/session'
 import type { MailOpen } from './api'
-import { approvalNoticeHref } from '../../../areas/home/approvals/open-kind' // FR-6 (R2 #11)
+import { approvalNoticeHref } from '../../../lib/approvals/open-kind' // FR-6 (R2 #11)
 
 /**
  * PLT-089 — the quick office sign-in that opens an approval from its e-mail (design links.approve addr: "Staff approvals

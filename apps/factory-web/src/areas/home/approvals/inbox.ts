@@ -11,7 +11,7 @@ import { leadOf, namesGroup, REQUEST_INBOX_KIND, type RequestGroup } from './req
 import { changeIdOfRow } from './work-order-changes/model'
 import { formatBareMoney, formatMoney } from '../../../lib/i18n/format'
 // FR-6 (R2 #11): what an opened id is, said by its door (`&as=`).
-import { OPEN_KIND_PARAM, openKindOf, type OpenKind } from './open-kind'
+import { OPEN_KIND_PARAM, openKindOf, type OpenKind } from '../../../lib/approvals/open-kind'
 
 /**
  * Home › Approvals in depth (B-W2b-307; PLT-085; design home.approvals): ONE inbox for every request that needs a yes, in

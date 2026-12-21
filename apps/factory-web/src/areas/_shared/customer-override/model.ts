@@ -3,7 +3,7 @@ import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Locale } from '../../../lib/i18n/locales'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-a39a48 (BLOCKS A48)
 import type { DecideForAnswer, DecideForBody, OverrideRequest, ReverseAnswer } from './api'
-import { approvalsOpenHref } from '../../home/approvals/open-kind' // FR-6 (R2 #11)
+import { approvalsOpenHref } from '../../../lib/approvals/open-kind' // FR-6 (R2 #11)
 
 /**
  * F-PR-09 — the office's "Decide for <customer>" and "Reverse" on an approval asked of a customer (a sample round, a swatch, the
