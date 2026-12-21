@@ -10,7 +10,7 @@ import { serverClock } from '../../core/time'
 import type { FactoryEnv } from '../../env'
 import type { SecretsService } from '../secrets/envelope'
 import { readSecret, SECRET_PURPOSES } from '../secrets/store'
-import { GatewayLimits, type AccountLimits } from './limits'
+import { GatewayLimits, type AccountLimits, type Turn } from './limits'
 import { ledgerSummary, scrubText, secretStrings } from './redact'
 
 /**
@@ -29,9 +29,13 @@ import { ledgerSummary, scrubText, secretStrings } from './redact'
  *                within `maxRateWaitMs` and waits for it (PR-13: callers wait in the order they came, each for its own
  *                turn — before, every waiter woke at the same moment and all but one were refused), else it is refused
  *                at once as rate_limited (a job retries later). After a wait the kill switch and the circuit are asked
- *                again (a call never outlives them in the queue). NOT for an operation `signedHere` (owr-b-42): it is
- *                made on our side and sends nothing to the provider (a presigned address), so it takes no token; every
- *                other step still runs for it
+ *                again (a call never outlives them in the queue); refused then, its turn goes back when nobody took one
+ *                after it (PR-18). A call that may wait longer than the gateway's own wait books its turn in the account's
+ *                WAIT LANE (PR-18: ⅔ of the account's burst and rate) and takes the account's token when that turn comes,
+ *                so every other call keeps the rest; the trial call of a half-open circuit never waits for a turn (it
+ *                would sleep holding the trial's claim) and, refused, gives the claim back. NOT for an operation
+ *                `signedHere` (owr-b-42): it is made on our side and sends nothing to the provider (a presigned address),
+ *                so it takes no token; every other step still runs for it
  *   7. call      `fn` with an AbortSignal and the account's timeout per attempt. A timeout, a network error, a 429 or
  *                a 5xx is retried with a growing wait ONLY for an idempotent operation; anything else is final
  *   8. ledger    exactly ONE IntegrationCall row per call, whatever happened: account, operation, request id,
@@ -303,6 +307,7 @@ export function createGateway(options: GatewayOptions): Gateway {
     if (row.status === 'DISABLED') await refuse('account_disabled', 'This account is disabled.')
 
     let probe = false
+    let claim: string | null = null
     /** Step 5: an open circuit refuses; after its cool-down this call may be the one trial call. */
     const askCircuit = async (): Promise<void> => {
       const circuit = await redisStep(limits.check(limitsOf, settings.clock.now().getTime()))
@@ -310,6 +315,7 @@ export function createGateway(options: GatewayOptions): Gateway {
         await refuse('circuit_open', 'This account failed several calls in a row; it is rested before the next try.', circuit.retryAfterMs)
       }
       probe = circuit.probe
+      claim = circuit.claim
     }
     /** Redis does not answer: refused, never a call without its limits. */
     const limitsUnavailable = async (error: unknown): Promise<never> => {
@@ -317,26 +323,89 @@ export function createGateway(options: GatewayOptions): Gateway {
       settings.log?.error({ err: error, accountId: row.id }, 'gateway limits unavailable')
       return refuse('gateway_unavailable', 'The gateway cannot check its limits right now (Redis); nothing was sent.')
     }
+    /** The turns this call took in the account's limits (limits.ts), until it is sent. */
+    const held: Turn[] = []
+    /** PR-18: refused after its wait, the call gives its turns back — each only when nobody took one after it (the rate holds exactly). */
+    const giveBack = async (): Promise<void> => {
+      for (const turn of held.splice(0)) {
+        await redisStep(limits.giveBack(limitsOf, turn, settings.clock.now().getTime())).catch((error: unknown) =>
+          settings.log?.warn({ err: error, accountId: row.id }, 'gateway turn not given back'),
+        )
+      }
+    }
+    /** PR-18: the trial call refused by the rate limit never reached the provider: its claim goes back, the next call may be the trial. */
+    const releaseTrial = async (): Promise<void> => {
+      if (!probe || claim === null) return
+      await redisStep(limits.releaseProbe(limitsOf, claim)).catch((error: unknown) => settings.log?.warn({ err: error, accountId: row.id }, 'gateway trial claim not released'))
+      probe = false
+      claim = null
+    }
+    const rateLimited = async (waitMs: number): Promise<never> => {
+      await giveBack()
+      await releaseTrial()
+      return refuse('rate_limited', "This account's rate limit is reached; try again later.", waitMs)
+    }
+    const maxWaitMs = Math.max(0, operation.maxRateWaitMs ?? settings.maxRateWaitMs)
     let turnInMs = 0
+    let accountTurnLater = false
     try {
       await askCircuit()
       if (operation.signedHere !== true) {
+        const nowMs = settings.clock.now().getTime()
         // PR-13: ONE take, which books the call's turn when it comes within its wait; a turn further away is refused at once.
-        const take = await redisStep(limits.take(limitsOf, settings.clock.now().getTime(), operation.maxRateWaitMs ?? settings.maxRateWaitMs))
-        if (!take.allowed) await refuse('rate_limited', "This account's rate limit is reached; try again later.", take.waitMs)
+        // PR-18: a call that may wait longer than the gateway's own wait (a picture a browser draws) books its turn in the account's
+        // wait lane, never deep in the account's bucket, so every other call keeps its third of the account (limits.ts). The one trial
+        // call of a half-open circuit never waits for a turn: it would sleep holding the trial's claim, which may expire meanwhile.
+        const take = probe
+          ? await redisStep(limits.take(limitsOf, nowMs, 0))
+          : maxWaitMs > settings.maxRateWaitMs
+            ? await redisStep(limits.takeInWaitLane(limitsOf, nowMs, maxWaitMs, settings.maxRateWaitMs))
+            : await redisStep(limits.take(limitsOf, nowMs, maxWaitMs))
+        if (!take.allowed) await rateLimited(take.waitMs)
+        held.push(...take.turns)
         turnInMs = take.waitMs
+        accountTurnLater = take.accountTurnLater
       }
     } catch (error) {
       await limitsUnavailable(error)
     }
+    /**
+     * PR-13: after its wait in the queue the call asks the kill switch and the circuit again, so a queued call never outlives them.
+     * PR-18: refused then, its turns go back (giveBack).
+     */
+    const askAgain = async (): Promise<void> => {
+      const current = await account.caller.withClient((client) => client.integrationAccount.findUnique({ where: { id: account.id }, select: { status: true } }))
+      if (current?.status !== 'ACTIVE') {
+        await giveBack()
+        if (current?.status === 'PAUSED') await refuse('account_paused', 'This account is paused: no call is sent until it is switched on again.')
+        await refuse('account_disabled', 'This account is disabled.')
+      }
+      if (!probe) {
+        await askCircuit().catch(async (error: unknown) => {
+          await giveBack()
+          return limitsUnavailable(error)
+        })
+      }
+    }
     if (turnInMs > 0) {
       await settings.sleep(turnInMs)
-      // PR-13: after its wait in the queue the call asks the kill switch and the circuit again, so a queued call never outlives
-      // them (its booked token stays spent: the account's rate holds either way).
-      const current = await account.caller.withClient((client) => client.integrationAccount.findUnique({ where: { id: account.id }, select: { status: true } }))
-      if (current?.status === 'PAUSED') await refuse('account_paused', 'This account is paused: no call is sent until it is switched on again.')
-      if (current?.status !== 'ACTIVE') await refuse('account_disabled', 'This account is disabled.')
-      if (!probe) await askCircuit().catch(limitsUnavailable)
+      await askAgain()
+    }
+    if (accountTurnLater) {
+      // PR-18: the call's turn in the wait lane came: now the account's own token, waiting no longer than the gateway's own wait (and
+      // never past the call's), none at all as the trial call.
+      const take = await redisStep(limits.take(limitsOf, settings.clock.now().getTime(), probe ? 0 : Math.min(settings.maxRateWaitMs, maxWaitMs - turnInMs))).catch(
+        async (error: unknown) => {
+          await giveBack()
+          return limitsUnavailable(error)
+        },
+      )
+      if (!take.allowed) await rateLimited(take.waitMs)
+      held.push(...take.turns)
+      if (take.waitMs > 0) {
+        await settings.sleep(take.waitMs)
+        await askAgain()
+      }
     }
 
     let opened: Record<string, unknown> | null | undefined
