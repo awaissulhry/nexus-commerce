@@ -1,3 +1,15 @@
+## vid PR-19 — a picture that fails to load is told: Thumbnail, MediaPreview and Lightbox `onError`; a `loading` stage — 2026-12-21
+
+The Factory draws stored files with signed addresses that live a minute; a picture that loaded after its address died (a lazy
+thumbnail scrolled to later) failed for good, and a lightbox drew a dead address before a fresh one came ("This file could not be
+previewed"). Each option is opt-in; without it a part renders as before.
+- **Thumbnail `onError`**: told when the picture fails (the box has swapped to the placeholder). The failure now belongs to its
+  `src`: a NEW src is tried again (it stayed the placeholder for good — also in a grid cell drawn again for another row).
+- **MediaPreview `loading`**: the stage holds its place (a skeleton, `aria-busy`) and asks nothing, no "Open original" link.
+  **`onError`**: told when the file fails (the image, the audio or video, or every one of its sources).
+- **Lightbox `onError(index)`** (the stage or a strip thumbnail failed) and **`LightboxItem.loading`** (the stage's loading
+  state; the strip keeps its thumbnail).
+
 ## ds-look-end-2 — SegmentedControl `touch` — 2026-12-19
 
 The re-look of ds-controls (`design/ds-controls-2026-12-19/LOOK-END-2.md`, N2).

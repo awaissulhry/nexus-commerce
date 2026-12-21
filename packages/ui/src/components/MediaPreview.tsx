@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Box, File, Film, ImageOff, Music } from 'lucide-react'
 import { Button } from '../primitives/Button'
+import { Skeleton } from '../primitives/Skeleton'
 
 export interface MediaSource { url: string; mimeType?: string }
 export interface MediaCaption { url: string; language: string; label: string; default?: boolean }
@@ -16,6 +17,10 @@ export interface MediaPreviewProps {
   transcript?: string | null
   /** The host's own words where the file cannot be shown, in the person's language. With them no "Open original" link is drawn: the host's address may end. */
   fallback?: string
+  /** The file's address is being read again (the one held has expired): the stage holds its place and asks nothing, no link is drawn. */
+  loading?: boolean
+  /** Told when the file fails to load (the image, the audio or video, or every one of its sources); the stage then says so. */
+  onError?: () => void
 }
 
 /** Link and media URLs never accept executable protocols. Relative URLs support local assets. */
@@ -47,7 +52,7 @@ export function MediaPreview(props: MediaPreviewProps) {
   return <PreviewContent key={JSON.stringify([props.type, props.url, props.sources])} {...props} />
 }
 
-function PreviewContent({ type, url, poster, label, sources = [], captions = [], transcript, fallback }: MediaPreviewProps) {
+function PreviewContent({ type, url, poster, label, sources = [], captions = [], transcript, fallback, loading, onError }: MediaPreviewProps) {
   const [failed, setFailed] = useState(false)
   const [captionFailed, setCaptionFailed] = useState(false)
   const captionSignature = JSON.stringify(captions)
@@ -59,14 +64,16 @@ function PreviewContent({ type, url, poster, label, sources = [], captions = [],
   const safeCaptions = captions.filter(caption => mediaUrl(caption.url))
   const file = type === 'VIDEO' || type === 'AUDIO'
   const available = !failed && ((file && (original || playable.length)) || (type === 'IMAGE' && imageSource))
-  const sourceFailed = (source: string) => { failedSources.current.add(source); if (failedSources.current.size === playable.length) setFailed(true) }
+  const fail = () => { setFailed(true); onError?.() }
+  const sourceFailed = (source: string) => { failedSources.current.add(source); if (failedSources.current.size === playable.length) fail() }
+  if (loading) return <div className="nds-media-preview"><div className="nds-media-preview-stage" aria-busy="true"><Skeleton height={180} radius={0} /></div></div>
   return <div className="nds-media-preview">
     <div className="nds-media-preview-stage">
-      {available ? type === 'IMAGE' ? <img src={imageSource} alt={label} onError={() => setFailed(true)} />
-        : type === 'AUDIO' ? <audio controls preload="metadata" aria-label={label} src={playable.length ? undefined : original} onError={() => setFailed(true)}>
+      {available ? type === 'IMAGE' ? <img src={imageSource} alt={label} onError={fail} />
+        : type === 'AUDIO' ? <audio controls preload="metadata" aria-label={label} src={playable.length ? undefined : original} onError={fail}>
           {playable.map(source => <source key={source.url} src={source.url} type={source.mimeType} onError={() => sourceFailed(source.url)} />)}
         </audio>
-        : <video controls playsInline preload="metadata" crossOrigin={safeCaptions.length ? 'anonymous' : undefined} poster={mediaUrl(poster)} aria-label={label} src={playable.length ? undefined : original} onError={() => setFailed(true)}>
+        : <video controls playsInline preload="metadata" crossOrigin={safeCaptions.length ? 'anonymous' : undefined} poster={mediaUrl(poster)} aria-label={label} src={playable.length ? undefined : original} onError={fail}>
           {playable.map(source => <source key={source.url} src={source.url} type={source.mimeType} onError={() => sourceFailed(source.url)} />)}
           {safeCaptions.map((caption, index) => <track key={`${caption.language}:${caption.url}`} kind="captions" src={caption.url} srcLang={caption.language} label={caption.label} default={caption.default && !safeCaptions.slice(0, index).some(item => item.default)} onError={() => setCaptionFailed(true)} />)}
         </video>

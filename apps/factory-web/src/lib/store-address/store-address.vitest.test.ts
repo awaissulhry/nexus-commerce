@@ -112,6 +112,21 @@ describe('PR-14 — the fresh address of a file: the read that named it, asked a
     expect(again).not.toHaveBeenCalled()
   })
 
+  it('PR-19 never a loop: a read asked again whose answer names no signed address counts as answered — the next picture of that file asks nothing', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(NOW)
+    const url = local('k/removed', NOW - 1_000, 'r1')
+    const again = vi.fn(async () => rememberRead('r3', { picture: null }, again, '/api'))
+    rememberRead('r3', { picture: url }, again, '/api', NOW - 20_000)
+    expect(await freshAddress(`/api${url}`, false, NOW)).toBeNull()
+    expect(again).toHaveBeenCalledTimes(1)
+    // A new mount of the same dead picture a second later: the read just answered, so it is not asked again (it was, every mount).
+    expect(await freshAddress(`/api${url}`, false, NOW + 1_000)).toBeNull()
+    expect(again).toHaveBeenCalledTimes(1)
+    expect(await freshAddress(`/api${url}`, false, NOW + REREAD_GAP_MS + 1)).toBeNull()
+    expect(again).toHaveBeenCalledTimes(2)
+  })
+
   it('never a loop: a picture that fails asks its read again at most once a minute per file (a removed file)', async () => {
     const url = local('k/gone', NOW + 60_000, 'g1')
     const again = vi.fn(async () => rememberRead('r2', { url }, again, '/api', NOW))
