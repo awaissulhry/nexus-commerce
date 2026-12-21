@@ -92,6 +92,8 @@ export const MODULE_OWNED_FILES: Readonly<Record<string, ModuleOwnedFiles>> = Ob
   ProductSafetyReport: { route: 'POST /sales/safety-reports/:reportId/photos (or POST /public/safety-reports/photos, POST /portal/safety-reports/:reportId/photos), then POST …/:fileId/complete' },
   // B-W2b-405: a person's data package (platform/privacy/requests): only ever made by the API when it is collected.
   DataRequest: { route: 'POST /privacy/requests/:requestId/collect (made by the API, never uploaded)' },
+  // FR-1c (the brand wall): a dated trace report (modules/inventory/trace/report.ts; record id: the start's), only ever made by the API.
+  TraceReport: { route: 'POST /inventory/trace/report (made by the API, never uploaded)' },
 })
 
 /**
@@ -124,6 +126,9 @@ export const MODULE_READ_FILES: Readonly<Record<string, string>> = Object.freeze
   ProductSafetyReport: 'POST /sales/safety-reports/:reportId/photos/:fileId/open',
   // B-W2b-405: a person's data package (privacy.requests.manage, or the person's own on My profile; each download in the read log).
   DataRequest: 'GET /privacy/requests/:requestId/package, or GET /privacy/my-data/:requestId/package',
+  // FR-1c (the brand wall): a trace report holds its maker's view of the trace (every customer's, for an every-customer maker):
+  // its maker or a person who reaches every customer, with files.read; files.read alone never reaches it.
+  TraceReport: 'GET /inventory/trace/reports/:fileId/download',
 })
 
 export const readsThroughModule = (recordType: string): boolean => Object.hasOwn(MODULE_READ_FILES, recordType)

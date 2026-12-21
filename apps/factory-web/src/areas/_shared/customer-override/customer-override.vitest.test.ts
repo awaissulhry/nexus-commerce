@@ -128,7 +128,7 @@ describe('F-PR-09 — the calls (B-PR-30a decide for, B-PR-30b reverse)', () => 
     // A second person grants it first (the customer's switch): nothing done yet, its task in Home › Approvals.
     const second = outcomeOfReverse({ override: { outcome: 'SECOND_PERSON', taskId: 't0t0t0t0-0009-4000-8000-000000000001', words: { it: 'x', en: 'x' } }, effects: [], asked: null })
     expect(outcomeKey(second)).toBe('done.secondPerson')
-    expect(taskHref('/w/DEMO', 't0t0t0t0-0009-4000-8000-000000000001')).toBe('/w/DEMO/home/approvals?open=t0t0t0t0-0009-4000-8000-000000000001')
+    expect(taskHref('/w/DEMO', 't0t0t0t0-0009-4000-8000-000000000001')).toBe('/w/DEMO/home/approvals?open=t0t0t0t0-0009-4000-8000-000000000001&as=task') // FR-6
   })
 })
 

@@ -8,6 +8,7 @@ import { INVENTORY_REVERSE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/i
 import { expectedBaseOf, orderStatusAfter } from '@nexus/factory-domain/inventory/receipts/rules'
 import { ZERO } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller } from '../../../core/command'
+import { actorOf } from '../../../core/context' // FR-1c
 import { differenceTolerance, lockOrderForReceipt, receiptTolerancesOf, setOrderReceiptProgress } from '../../purchasing/receiving'
 import { mayAt, officeContextOf, postedBy } from '../ledger/access'
 import { lockStock, postMoves, type PostedMove } from '../ledger/post-moves'
@@ -59,7 +60,8 @@ export async function reverseReceipt(caller: CommandCaller, receiptId: string, b
       // Untouched? Under the stock locks of what it brought, every other move of its lots and hides.
       const moves = await readReceiptMoves(tx, receipt.id)
       await lockStock(tx, context.tenantId, moves.map((move) => ({ siteId: move.siteId, itemId: move.itemId, itemColourId: move.itemColourId, lotId: move.lotId, hideId: move.hideId, locationId: move.toLocationId! })))
-      const blockers = await blockersOf(tx, moves)
+      // FR-1c: the refusal names another customer's work order without its number.
+      const blockers = await blockersOf(tx, moves, actorOf(context))
       if (blockers.message) throw new DomainError('conflict', blockers.message, blockers.blockers.map((blocker) => ({ path: blocker.path, message: blocker.message })))
 
       const note = `Receipt ${receipt.number} reversed: ${reason}`

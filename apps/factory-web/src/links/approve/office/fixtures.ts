@@ -13,7 +13,7 @@ function model(overrides: Partial<OfficeApprovalViewModel> = {}): OfficeApproval
   return { stage: { kind: 'sign-in' }, company: 'officina-demo', email: '', code: '', busy: false, problem: null, ...overrides }
 }
 
-const HREF = '/w/DEMO/home/approvals?open=0190f0e2-7777-7000-8000-000000000001'
+const HREF = '/w/DEMO/home/approvals?open=0190f0e2-7777-7000-8000-000000000001&as=quote' // FR-6: a quote's approval says it
 
 export const designScreen = defineDesignScreen<OfficeApprovalViewModel>({
   screen: 'SCR-198-office',

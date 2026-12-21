@@ -61,7 +61,7 @@ export const NAV_COUNT_BADGES = Object.freeze({
 } as const)
 export type NavCountKey = keyof typeof NAV_COUNT_BADGES
 
-/** owr-b-4: each badge's words for a screen reader ("Incoming, 3 waiting on us"), message keys of `shell` (plural forms). */
+/** owr-b-4: each badge's words for a screen reader ("Incoming, 3 to answer"), message keys of `shell` (plural forms). */
 export const NAV_COUNT_WORDS: Readonly<Record<string, string>> = Object.freeze({
   [INCOMING_WAITING]: 'nav.sales.incomingWaiting',
   [ORDERS_ALL]: 'nav.sales.ordersCount',
@@ -141,6 +141,27 @@ export function navCountsOf(answer: NavCountsAnswer | null): Readonly<Record<str
   return counts
 }
 
+// ── FR-12 (R2 #20): a counted row's door ──
+/**
+ * FR-12 (R2 #20) — the Incoming row's number (and the Sales rail's: the same key) is exactly Incoming's "To answer" rows: requests New or
+ * In progress, portal orders sent, change requests open (factory-domain sales/incoming/rules.ts TO_ANSWER = the API's `waitingCount`).
+ * The page's five design tiles hold no such number, so the rail said 7 and the page none. While the number shows (above 0), the row
+ * opens Incoming at those rows (`?tile=TO_ANSWER`, the saved row "To answer" with its chip): the menu's number is the number of rows
+ * the page lists. Without a number, Incoming as it opens by itself. Only the row's LINK changes: its address (the lit row, the crumbs,
+ * the page's name, the pages a person may open, the palette) stays `/sales/incoming`. No new tile: the design's five stay.
+ */
+export const NAV_COUNT_DOORS: Readonly<Record<string, { readonly badge: string; readonly door: string }>> = Object.freeze({
+  '/sales/incoming': { badge: INCOMING_WAITING, door: '/sales/incoming?tile=TO_ANSWER' },
+})
+
+/** The address a sub-sidebar row's link opens: its counted door while its number shows (above 0), else the row's own address. */
+export function navRowDoorOf(address: string, count: (badge: string) => number | undefined): string {
+  const door = NAV_COUNT_DOORS[address]
+  const shown = door ? count(door.badge) : undefined
+  return door && shown !== undefined && shown > 0 ? door.door : address
+}
+// ── end FR-12 ──
+
 // ── owb-fl-lm9: Production › Baskets board's number ──
 /** The Baskets board row's badge key (areas/production/nav.ts). */
 export const BASKETS_ON_BOARD = 'production.baskets.onBoard'
@@ -185,7 +206,7 @@ export const readsTheBoardAgain = (cause: CountCause): boolean => cause.kind !==
 // ── end gh-b-17 ──
 
 /**
- * The navigation with each counted row's screen-reader name in words ("Incoming, 3 waiting on us"), set only when its count is
+ * The navigation with each counted row's screen-reader name in words ("Incoming, 3 to answer"), set only when its count is
  * known (factory code: the design system draws the badge from `counts`, its row takes an `ariaLabel`). `words` says the words.
  */
 export function withNavCountWords(nav: AreaNav, counts: Readonly<Record<string, number>>, words: (badge: string, count: number) => string): AreaNav {

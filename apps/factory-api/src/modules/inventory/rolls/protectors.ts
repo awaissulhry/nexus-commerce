@@ -14,6 +14,9 @@ import { mayAt, officeContextOf, postedBy, stockContextOf, type StockContext } f
 import { fixed } from '../stock/read-kit'
 import { ProtectorRefusedError } from './facts'
 import { mayPick } from '../issue/picking' // B-PR-10
+// FR-1c (the brand wall): the recall names only the work orders the reader reaches.
+import { actorOf } from '../../../core/context'
+import { lotWalled, workOrderReach } from '../trace/wall'
 
 /**
  * Protector lots per batch or garment (B-W2b-107; SCM-261; EN 1621-1, -2; Reg. (EU) 2016/425; design floor.operation "Trace
@@ -41,6 +44,12 @@ import { mayPick } from '../issue/picking' // B-PR-10
  *                                                             trace takes (POST /compliance/register/trace).
  *
  * Every write: audit rows on the record and protector_lot.recorded | withdrawn. No person is named; no money.
+ *
+ * FR-1c (the brand wall, Owner rule 2026-11-16): the recall lists the batches, garments and work orders the reader's
+ * quality.lots.view reaches (trace/wall workOrderReach: their customer; a work order of no customer: every customer only); the
+ * rest is not named nor counted: `otherCustomers` says the lot went into another customer's work too, `otherSites` into work of
+ * a customer they reach at a site they do not (the site rule's). A person who reaches every customer gets it all, as before. A
+ * lot of another customer's own material (Lot.ownerPartyId) is not found.
  */
 
 const today = (): BusinessDate => businessDate(serverClock.now())
@@ -66,7 +75,7 @@ const ROW_SELECT = {
 } as const satisfies Prisma.GarmentProtectorLotSelect
 type ProtectorRow = Prisma.GarmentProtectorLotGetPayload<{ select: typeof ROW_SELECT }>
 
-const LOT_SELECT = { id: true, code: true, supplierLotRef: true, qualityStatus: true, companyId: true, siteId: true, itemId: true, item: { select: { id: true, code: true, name: true, kind: true, isPpeComponent: true } } } as const satisfies Prisma.LotSelect
+const LOT_SELECT = { id: true, code: true, supplierLotRef: true, qualityStatus: true, companyId: true, siteId: true, ownerPartyId: true /* FR-1c */, itemId: true, item: { select: { id: true, code: true, name: true, kind: true, isPpeComponent: true } } } as const satisfies Prisma.LotSelect
 type LotRow = Prisma.LotGetPayload<{ select: typeof LOT_SELECT }>
 
 type Reader = FactoryClient | CommandTx
@@ -292,14 +301,24 @@ export async function withdrawProtector(caller: CommandCaller, rowId: string, bo
 export async function protectorRecall(caller: CommandCaller, lotId: string) {
   const context = officeContextOf(caller)
   const lot: LotRow | null = isUuid(lotId) ? await caller.withClient((client) => client.lot.findUnique({ where: { id: lotId }, select: LOT_SELECT })) : null
-  if (!lot || !mayAt(context, QUALITY_LOTS_VIEW, lot)) throw new NotFoundError('Lot not found.')
+  // FR-1c: a lot of another customer's own material is as unknown as a wrong id.
+  if (!lot || !mayAt(context, QUALITY_LOTS_VIEW, lot) || lotWalled(actorOf(context), QUALITY_LOTS_VIEW, lot)) throw new NotFoundError('Lot not found.')
   return caller.withClient(async (client) => {
     const day = today()
-    const rows = await client.garmentProtectorLot.findMany({ where: { lotId: lot.id, voidedAt: null }, select: { ...ROW_SELECT, workOrder: { select: WORK_ORDER_SELECT } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+    const actor = actorOf(context)
+    const reachOf = (order: WorkOrderRow) => workOrderReach(actor, QUALITY_LOTS_VIEW, order)
+    const reached = (order: WorkOrderRow) => reachOf(order) === 'SEEN'
+    const allRows = await client.garmentProtectorLot.findMany({ where: { lotId: lot.id, voidedAt: null }, select: { ...ROW_SELECT, workOrder: { select: WORK_ORDER_SELECT } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
     const issues = await client.stockMove.findMany({ where: { lotId: lot.id, reason: 'ISSUE', workOrderId: { not: null }, reversalOfId: null, reversals: { none: {} } }, select: { workOrderId: true, baseQuantity: true } })
-    const recordedOrders = new Set(rows.map((row) => row.workOrderId))
+    const recordedOrders = new Set(allRows.map((row) => row.workOrderId))
     const withoutIds = [...new Set(issues.map((move) => move.workOrderId!).filter((id) => !recordedOrders.has(id)))]
-    const without = withoutIds.length ? await client.workOrder.findMany({ where: { id: { in: withoutIds } }, select: WORK_ORDER_SELECT, orderBy: { number: 'asc' } }) : []
+    const allWithout = withoutIds.length ? await client.workOrder.findMany({ where: { id: { in: withoutIds } }, select: WORK_ORDER_SELECT, orderBy: { number: 'asc' } }) : []
+    // FR-1c: only what the reader reaches; the rest is said once, without a number.
+    const rows = allRows.filter((row) => reached(row.workOrder))
+    const without = allWithout.filter(reached)
+    const missed = [...allRows.map((row) => row.workOrder), ...allWithout].map(reachOf)
+    const otherCustomers = missed.includes('OTHER_CUSTOMER')
+    const otherSites = missed.includes('SITE')
     const issuedTo = new Map<string, Decimal>()
     for (const move of issues) issuedTo.set(move.workOrderId!, (issuedTo.get(move.workOrderId!) ?? ZERO).plus(new Dec(move.baseQuantity.toString())))
     const batches = new Map<string, { workOrder: WorkOrderRow; placements: Set<string> }>()
@@ -331,6 +350,8 @@ export async function protectorRecall(caller: CommandCaller, lotId: string) {
       words: { it: recallWords(lot.code, batchNumbers, serials, withoutNumbers, 'it'), en: recallWords(lot.code, batchNumbers, serials, withoutNumbers, 'en') },
       /** What the PPE register's trace takes (POST /compliance/register/trace, with the style the person picks). */
       registerConcern: { lotIds: [lot.id], workOrderIds, serials },
+      otherCustomers,
+      otherSites,
     }
   })
 }

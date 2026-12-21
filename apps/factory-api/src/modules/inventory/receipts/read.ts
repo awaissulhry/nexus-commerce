@@ -1,7 +1,7 @@
 import type { Prisma, Uom } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { can, type Permission } from '@nexus/factory-domain/core/permissions'
+import { can, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
@@ -11,6 +11,8 @@ import {
   lotStateWords,
   reversalBlockers,
   reversalRefusal,
+  REVERSAL_OTHER_CUSTOMER,
+  REVERSAL_OTHER_SITE,
   type HoldReason,
   type ReversalBlockerCode,
 } from '@nexus/factory-domain/inventory/receipts/rules'
@@ -20,6 +22,9 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext, type RequestContext } from '../../../core/context'
 import { workerGateFor, workerGatesFor, workersAmong } from '../../people/privacy/worker-gate'
 import { mayAt, officeContextOf, seesCost, type StockContext } from '../ledger/access'
+// FR-1c (the brand wall): a blocker names a work order only to a reader who reaches it.
+import { workOrderReach } from '../trace/wall'
+import { seesEveryCustomer } from '../../quality/wall'
 // B-W2b-GF5 (G140): the record and what is expected show the tolerance the receipt decides with.
 import { differenceTolerance, lineTolerancesOf, toleranceShown, underShown } from '../../purchasing/receiving'
 import { expectedLineWhere, expectedOrdersOf, receiptBarWhere, receiptsOf } from './filters' // N33
@@ -142,8 +147,13 @@ export interface Blockers {
  * How the stock a receipt brought was touched since it was posted (factory-domain reversalBlockers): every other move of
  * its lots (lot-tracked) and hides (leather), per place. Untracked material has no key of its own: the ledger's balance
  * check refuses its mirror when the stock is gone.
+ * FR-1c (the brand wall): for `actor` limited to some customers, another customer's work order (trace/wall workOrderReach) is named
+ * REVERSAL_OTHER_CUSTOMER, one of a customer they reach at a site they do not REVERSAL_OTHER_SITE, never by its number (several
+ * read as one); without an actor, or for a person who reaches every customer, as before. The receipt's own lots need no wall here:
+ * a customer's receipt (receipts/customer.ts) is that customer's (supplierId) and its lots are its own (ownerPartyId), and
+ * visibleReceipt already asks for that party.
  */
-export async function blockersOf(db: Reader, moves: readonly ReceiptMoveRow[]): Promise<Blockers> {
+export async function blockersOf(db: Reader, moves: readonly ReceiptMoveRow[], actor: Actor | null = null): Promise<Blockers> {
   const tracked = moves.filter((move) => move.lotId !== null)
   const locationIds = ids(moves.map((move) => move.toLocationId))
   const receiptLocation = locationIds.length > 0 ? ((await db.location.findUnique({ where: { id: locationIds[0]! }, select: { code: true } }))?.code ?? '') : ''
@@ -157,8 +167,15 @@ export async function blockersOf(db: Reader, moves: readonly ReceiptMoveRow[]): 
     byId(await db.lot.findMany({ where: { id: { in: ids(tracked.map((move) => move.lotId)) } }, select: { id: true, code: true } })),
     byId(await db.hide.findMany({ where: { id: { in: ids(tracked.map((move) => move.hideId)) } }, select: { id: true, code: true } })),
     byId(await db.location.findMany({ where: { id: { in: ids(others.flatMap((move) => [move.fromLocationId, move.toLocationId])) } }, select: { id: true, code: true } })),
-    byId(await db.workOrder.findMany({ where: { id: { in: ids(others.map((move) => move.workOrderId)) } }, select: { id: true, number: true } })),
+    byId(await db.workOrder.findMany({ where: { id: { in: ids(others.map((move) => move.workOrderId)) } }, select: { id: true, number: true, companyId: true, siteId: true, partyId: true } })),
   ]
+  const workOrderName = (id: string): string => {
+    const order = workOrders.get(id)
+    if (actor === null) return order?.number ?? id
+    // Not read back (gone meanwhile): another customer's, unless the reader reaches every customer (then its id, as before).
+    const reach = order ? workOrderReach(actor, INVENTORY_STOCK_VIEW, order) : seesEveryCustomer(actor, INVENTORY_STOCK_VIEW) ? 'SEEN' : 'OTHER_CUSTOMER'
+    return reach === 'SEEN' ? (order?.number ?? id) : reach === 'SITE' ? REVERSAL_OTHER_SITE : REVERSAL_OTHER_CUSTOMER
+  }
   const blockers = reversalBlockers(
     tracked.map((move) => ({
       key: move.hideId ?? move.lotId!,
@@ -166,7 +183,7 @@ export async function blockersOf(db: Reader, moves: readonly ReceiptMoveRow[]): 
       toLocationId: move.toLocationId!,
     })),
     others.map((move) => ({ key: move.hideId ?? move.lotId!, reason: move.reason, fromLocationId: move.fromLocationId, toLocationId: move.toLocationId, baseQuantity: move.baseQuantity.toString(), workOrderId: move.workOrderId })),
-    { location: (id) => locations.get(id)?.code ?? id, workOrder: (id) => workOrders.get(id)?.number ?? id },
+    { location: (id) => locations.get(id)?.code ?? id, workOrder: workOrderName },
   )
   if (blockers.length === 0) return { receiptLocation, blockers: [], message: null }
   const refusal = reversalRefusal(blockers, receiptLocation)
@@ -206,7 +223,7 @@ export async function receiptDetail(db: Reader, context: RequestContext, receipt
   const locationId = moves[0]?.toLocationId ?? null
   const location = locationId ? await db.location.findUnique({ where: { id: locationId }, select: { id: true, code: true, name: true } }) : null
   const values = withCost ? await valueOf(db, moves.map((move) => move.id)) : new Map()
-  const blockers = receipt.status === 'POSTED' ? await blockersOf(db, moves) : null
+  const blockers = receipt.status === 'POSTED' ? await blockersOf(db, moves, actorOf(context)) : null
   // B-W2a-31: the delivery note's photos and the discrepancies by state.
   const ddtPhotos = await ddtPhotosOf(db, receipt.id)
   const discrepancies = (await discrepancyCounts(db, [receipt.id])).get(receipt.id) ?? { count: 0, open: 0, unsent: 0 }
