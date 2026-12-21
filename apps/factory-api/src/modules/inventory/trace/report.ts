@@ -63,7 +63,8 @@ import { can } from '@nexus/factory-domain/core/permissions'
  * generic files routes neither list nor open it (before, it hung on the start record and anyone with files.read who reached that
  * record — a hide, an opening-stock lot: the company only — downloaded the maker's full view). Only the download route here
  * opens it: files.read at its company, the start not walled for the reader, and the reader its maker or a person who reaches
- * every customer.
+ * every customer. The files made before FR-1c moved to TRACE_REPORT_FILES too, on the same start record (packages/factory-db
+ * …_files_trace_reports_guards: the files both audit rows of a report name, this command's two).
  */
 
 let clock: Clock = serverClock

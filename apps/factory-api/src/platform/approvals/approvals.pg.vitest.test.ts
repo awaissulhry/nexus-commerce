@@ -311,7 +311,18 @@ describe('the request: the exact change, its fingerprint, the re-check at the ye
     await ok('buyer', 'PATCH', `/purchasing/orders/${orderA.id}/lines/${orderA.lineId}`, { version: order.version, quantity: '12' })
     const seen = (await ok('finance', 'GET', `/approvals/tasks/${firstTask.id}`)).task
     expect(seen).toMatchObject({ recheck: 'CHANGED', approve: { allowed: false } })
-    expect(seen.recheckLine.changed).toEqual([{ field: 'orderValue', label: { en: 'order value', it: "valore dell'ordine" }, was: '6000', now: '7200', grain: 'cost' }])
+    // FR-6 (R4 D): the values with their words — money with its currency (the finance reader holds the cost grain), never "6000".
+    expect(seen.recheckLine.changed).toEqual([
+      {
+        field: 'orderValue',
+        label: { en: 'order value', it: "valore dell'ordine" },
+        was: '6000',
+        now: '7200',
+        wasWords: { en: expect.stringMatching(/6,000\.00$/), it: expect.stringMatching(/6\.000,00$/) },
+        nowWords: { en: expect.stringMatching(/7,200\.00$/), it: expect.stringMatching(/7\.200,00$/) },
+        grain: 'cost',
+      },
+    ])
     const stale = await no('finance', 'POST', `/approvals/tasks/${firstTask.id}/approve`, { version: seen.version }, 409)
     expect(stale.issues[0].path).toBe('refusal/STALE')
     expect(stale.message).toMatch(/^It changed since you looked/)

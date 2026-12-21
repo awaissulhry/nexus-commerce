@@ -15,7 +15,7 @@ import { useOrderChangeGate } from '../../tasks/mywork/use-order-change-gate'
 import { TASK_ROUTES } from '../../tasks/routes'
 import { timingOrKeep } from '../../tasks/scans/api'
 import type { TaskProblem } from '../../tasks/shared/task-api'
-import { fetchBasket, moveBaskets, reportDone, tickNoPhoto, tickQuality, uploadQualityPhoto, type BasketRead, type QualityStep } from '../api'
+import { fetchBasket, moveBaskets, reportDone, tickNoPhoto, tickQuality, ticksOf, uploadQualityPhoto, type BasketRead, type QualityStep } from '../api'
 // owr-a-ns5 (no-stops S5): "No photo possible" — the reason, then the person's own PIN (../no-photo.ts).
 import { noPhotoNext, noPhotoOpened, noPhotoOverride, noPhotoPinProblem, noPhotoStepsOf, noPhotoWarnings, type NoPhotoHeld } from '../no-photo'
 import { floorStepUp } from '../../tasks/shared/step-up'
@@ -29,6 +29,7 @@ import { STEPS_READY } from '../steps'
 import type { DockAction } from '../dock/BasketDock'
 import { qcFirstWords, qcNeedsOf, type QcAction } from '../dock/QcCard'
 import { BasketPageView, type BasketPageAction } from './view/BasketPageView'
+import { readOrder } from './read-order'
 import { undoStore } from '../undo/store'
 import { doneEntryOf } from '../undo/done'
 // owr-s5-6 (F2): "Help: take it" on another team's basket.
@@ -69,7 +70,8 @@ import type { Translate } from '../../../lib/i18n/messages'
  *                            video PR-4: the basket's ticks kept on the phone reach the office first (reportDone; offline: queued behind)
  *   I saw the new design     today's order-change gate's own mark (this device only, never sent)
  *   Take it here             fl2's TAKEN_HERE move (online; logged with the warning)
- *   Not good: send back      fl2's BACK move, reason Work again (online)
+ *   Not good: send back      fl2's BACK move, reason Work again (online first); fix round 21 Dec (FR-5, R3 #1): the basket's ticks kept on
+ *                            the phone reach the office first, as Passed (moveBaskets `after`; offline: queued behind them)
  *   a quality tick           today's checklist tick (kept on the phone first); a quality photo: the QC photo route (online)
  *   No photo possible        owr-a-ns5 (no-stops S5; ../no-photo.ts): the team leader's (can.noPhoto) tick of a photo step with a reason
  *                            (FloorDoItAnyway), then their own PIN (403 stepUp → POST /floor/step-up → the same tick), online only
@@ -151,10 +153,14 @@ export function BasketPage({ code }: { readonly code: string }) {
   const { departments } = useDepartments(api, { locale })
   const undone = useUndoChanges()
 
+  // Fix round 21 Dec (FR-5, R3 F3): only the latest read may write (an older answer that lands late is dropped: ./read-order.ts).
+  const reads = useRef(readOrder())
   const read = useCallback(
     async (asScan: boolean) => {
+      const turn = reads.current.begin()
       if (!navigator.onLine) return setLoad({ state: 'offline' })
       const answer = await fetchBasket(api, code, asScan)
+      if (!turn.latest()) return
       if (answer.ok) {
         // owr-s5-24 step 9 (b): every refusal in the floor's own words (../refusal.ts), never the office's English or a card code.
         // owr-a-gh-floor-words-2 (the Urdu walk W6): the words are said when drawn, in the language then — never fixed at the first read,
@@ -481,7 +487,10 @@ export function BasketPage({ code }: { readonly code: string }) {
       const bar = stepBarOf(view, locale)
       const to = kind === 'BACK' && back ? deptOf(back.department, locale) : hereDept
       // owb-fl-f1c: online first, kept on the phone with no network (floor-sync production.baskets.move), as Done.
-      const sent = await moveBaskets(api, queue, online, { bundleIds: [view.basket.id], toOperationId, kind, ...(kind === 'BACK' ? { reason: 'REDO' as const } : {}) }, { code: view.basket.code, fromDept: recordDeptOf(bar.now?.dept ?? null), toDept: recordDeptOf(to) })
+      // Fix round 21 Dec (FR-5, R3 #1): "Not good: send back" follows the basket's quality ticks kept on the phone, as Passed does — online
+      // they are answered first; not answered (no network) → the move is kept behind them. Take it here follows nothing (as before).
+      const after = kind === 'BACK' ? ticksOf(view.basket.code) : undefined
+      const sent = await moveBaskets(api, queue, online, { bundleIds: [view.basket.id], toOperationId, kind, ...(kind === 'BACK' ? { reason: 'REDO' as const } : {}) }, { code: view.basket.code, fromDept: recordDeptOf(bar.now?.dept ?? null), toDept: recordDeptOf(to) }, after)
       let groupId: string | null = null
       if (!sent.kept) {
         if (!sent.answer.ok) return sent.answer.problem

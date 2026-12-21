@@ -259,12 +259,19 @@ export type RepairView = Awaited<ReturnType<typeof repairView>>
 export async function historyOf(db: Reader, actor: Actor, serial: string, exceptId: string | null) {
   const rows = await db.repairOrder.findMany({
     where: { serial, ...(exceptId ? { id: { not: exceptId } } : {}) },
-    select: { id: true, number: true, kind: true, stage: true, problem: true, createdAt: true, companyId: true, siteId: true, partyId: true, style: { select: { brandPartyId: true } } },
+    select: { id: true, number: true, kind: true, stage: true, problem: true, createdAt: true, ...SEEN_REPAIR },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: REPAIR_LIMITS.history,
   })
-  return rows.filter((row) => can(actor, SALES_REPAIRS_VIEW, { companyId: row.companyId, siteId: row.siteId, partyId: row.partyId }) && (!row.style?.brandPartyId || can(actor, SALES_REPAIRS_VIEW, { partyId: row.style.brandPartyId })))
+  return rows.filter((row) => seesRepair(actor, row))
 }
+
+/** FR-1: what seesRepair reads of a repair. */
+export const SEEN_REPAIR = { companyId: true, siteId: true, partyId: true, style: { select: { brandPartyId: true } } } as const satisfies Prisma.RepairOrderSelect
+
+/** FR-1: the reader sees this repair (its own company, site and customer, and its style's brand when it has one). */
+export const seesRepair = (actor: Actor, row: { readonly companyId: string; readonly siteId: string; readonly partyId: string; readonly style: { readonly brandPartyId: string | null } | null }): boolean =>
+  can(actor, SALES_REPAIRS_VIEW, { companyId: row.companyId, siteId: row.siteId, partyId: row.partyId }) && (!row.style?.brandPartyId || can(actor, SALES_REPAIRS_VIEW, { partyId: row.style.brandPartyId }))
 
 /** The NCRs the repair is linked to or carries out (B-W2a-47: a repair as an NCR's follow-up). */
 async function linkedNcrs(db: Reader, repairId: string): Promise<{ id: string; number: string; stage: string }[]> {

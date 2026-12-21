@@ -591,6 +591,11 @@ describe('revocation ends sessions', () => {
     expect(temporary.body).toMatchObject({ status: 'signed_in', pinMustChange: true })
     expect((await me(device)).body).toMatchObject({ pinMustChange: true, permissions: [] })
     expect((await device.browser.post('/floor/pin', { currentPin: reset.body.pin, newPin: '123456' })).status).toBe(400)
+    // Fix round 21 Dec (FR-5, R3 #13): /floor/me names the worker's own employee number (the new-PIN pad checks it at the first typing);
+    // the API still refuses a PIN that is it.
+    await admin('UPDATE "Worker" SET "employeeCode" = $2 WHERE id = $1::uuid', [ola.id, 'FR5-482913'])
+    expect((await me(device)).body.worker).toEqual({ id: ola.id, displayName: 'Ola Test', locale: 'it', employeeCode: 'FR5-482913' })
+    expect((await device.browser.post('/floor/pin', { currentPin: reset.body.pin, newPin: '482913' })).status).toBe(400)
     expect((await device.browser.post('/floor/pin', { currentPin: reset.body.pin, newPin: '905218' })).body).toEqual({ status: 'changed' })
     expect((await me(device)).body).toMatchObject({ pinMustChange: false, permissions: ['floor.work', /* B-W2b-F45: B-W2b-299's floor count by scan (operator, team leader) */ 'inventory.counts.scan', 'inventory.issue', 'inventory.locations.view', 'inventory.protectors.record', 'inventory.receive', 'inventory.transfer', /* B-W2b-34: their own pay */ 'money.pay', /* B-W2a-35 */ 'plant.report', 'print.labels', 'print.view', /* owb- (R56: forward only) */ 'production.baskets.move', 'production.bundles', 'production.cut', 'production.repair', 'production.rework', 'production.scan', /* B-W2b-117 */ 'production.secondary', 'production.serials', /* B-W2b-117 */ 'production.trolleys', /* B-W2a-76 */ 'purchasing.subcontract.kit', 'purchasing.subcontract.receive', /* B-W2a-43 (#964) */ 'sales.returns.receive', 'shipping.pack'] })
     expect((await device.browser.post('/floor/sign-out')).status).toBe(200)

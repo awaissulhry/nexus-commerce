@@ -13,6 +13,7 @@ import type { Tone } from '../../../sales/quotes/model'
 import type { Loaded } from '../../../sales/quotes/record/record-model'
 import type { RequestFacts } from '../words/request-words'
 import { getTask } from '../api'
+import type { OpenKind } from '../open-kind' // FR-6 (R2 #11)
 import { isStepUpCancelled, useStepUp } from '../../../admin/shared/step-up' // owr-s3-asks (N14 item 10)
 import { acceptBatch, acceptProduction, acceptSales, counterRequest, getImpact, getRequest, listBatch, refuseBatch, refuseRequest, type BrandRequest, type RequestImpactRead, type RequestRecord, type Words } from './api'
 // F-SA-245: an id no listed row names may be a work-order change.
@@ -477,8 +478,11 @@ const orderHrefsOf = (requests: readonly Pick<BrandRequest, 'orderId' | 'orderNu
  * An id the address opens that no listed row names (a link from the work order's Customer card, the bell, Sales › Incoming): an
  * approval request of the engine, a customer request, or a customer's batch — asked in that order, each only with its read right. An
  * id none of them knows (or another customer's, PW-H01b: the API's "not found") opens the window's neutral "not found".
+ * FR-6 (fix round 21 Dec, R2 #11): `kind` — what its door said it is (`?open=<id>&as=<kind>`), or the row it was listed as — asks
+ * only that one: one read, no 404 for the kinds it is not. Left out (an old or typed address): the order above, as before.
  */
-export async function probeOpen(api: ApiClient, id: string, can: { readonly tasks: boolean; readonly requests: boolean; /* F-SA-245 */ readonly changes?: boolean }): Promise<'task' | 'request' | 'batch' | 'change' | 'none'> {
+export async function probeOpen(api: ApiClient, id: string, can: { readonly tasks: boolean; readonly requests: boolean; /* F-SA-245 */ readonly changes?: boolean }, kind?: OpenKind | null): Promise<'task' | 'request' | 'batch' | 'change' | 'none'> {
+  if (kind) return probeOne(api, id, can, kind)
   if (can.tasks) {
     try {
       await getTask(api, id)
@@ -511,6 +515,36 @@ export async function probeOpen(api: ApiClient, id: string, can: { readonly task
     }
   }
   return 'none'
+}
+
+/** FR-6: one kind asked, with its read right (without it: nothing asked, "none"); a 404 is "none", any other failure is that kind's. */
+async function probeOne(api: ApiClient, id: string, can: { readonly tasks: boolean; readonly requests: boolean; readonly changes?: boolean }, kind: OpenKind): Promise<'task' | 'request' | 'batch' | 'change' | 'none'> {
+  const one = async (as: 'task' | 'request' | 'change', allowed: boolean, read: () => Promise<unknown>): Promise<'task' | 'request' | 'change' | 'none'> => {
+    if (!allowed) return 'none'
+    try {
+      await read()
+      return as
+    } catch (error) {
+      return isApiError(error) && error.kind === 'not_found' ? 'none' : as
+    }
+  }
+  switch (kind) {
+    case 'task':
+      return one('task', can.tasks, () => getTask(api, id))
+    case 'request':
+      return one('request', can.requests, () => getRequest(api, id))
+    case 'change':
+      return one('change', can.changes ?? false, () => getWorkOrderChange(api, id))
+    case 'batch':
+      if (!can.requests) return 'none'
+      try {
+        return (await listBatch(api, id)).length > 0 ? 'batch' : 'none'
+      } catch {
+        return 'none' // as the order above: a list that fails is not a batch
+      }
+    case 'quote':
+      return 'none' // a quote approval opens from its listed row only: there is no read of one by its id here
+  }
 }
 
 // ---- the follow-ups (R-23): Lift the hold, Clear rush -----------------------------------------------------------------------------

@@ -138,7 +138,7 @@ describe('SCR-198-office — an office approval opened from its e-mail (PLT-089)
       { id: 'c1', code: 'DEMO' },
       { id: 'c2', code: 'ALTRA' },
     ]
-    expect(officeAddress({ record: { type: 'Quote', id: 'q', label: 'Q-1' }, companyId: 'c2', anchor: 'approval:a1' }, companies, companies[0]!)).toBe('/w/ALTRA/home/approvals?open=a1')
+    expect(officeAddress({ record: { type: 'Quote', id: 'q', label: 'Q-1' }, companyId: 'c2', anchor: 'approval:a1' }, companies, companies[0]!)).toBe('/w/ALTRA/home/approvals?open=a1&as=quote') // FR-6
     expect(officeAddress({ record: { type: 'Quote', id: 'q', label: 'Q-1' }, companyId: 'c1', anchor: null }, companies, null)).toBe('/w/DEMO/sales/quotes/q')
     expect(officeAddress({ record: { type: 'Task', id: 't', label: 'T' }, companyId: null, anchor: 'task:t' }, [], { code: 'DEMO' })).toBe('/w/DEMO/home/tasks?open=t')
     expect(officeAddress({ record: { type: 'Quote', id: 'q', label: 'Q' }, companyId: null, anchor: null }, [], null)).toBeNull()

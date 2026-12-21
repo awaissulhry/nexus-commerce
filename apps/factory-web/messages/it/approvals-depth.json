@@ -310,6 +310,7 @@
     "changes_one": "1 modifica",
     "changes_other": "{count} modifiche",
     "noChanges": "La richiesta approva il record così com’è ora: nessun campo cambia.",
+    "valueNotShown": "Un dato non mostrato qui",
     "changeUnnamed": "Un altro dato del documento",
     "rules": "Perché serve un sì",
     "noRule": "Nessuna regola è indicata.",

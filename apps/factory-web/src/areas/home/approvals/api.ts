@@ -22,7 +22,9 @@ const person = z.object({ id: z.string(), name: z.string(), me: z.boolean() })
 const grain = z.string().nullable()
 const decision = z.object({ allowed: z.boolean(), why: z.string().nullable() })
 
-const factSchema = z.object({ field: z.string(), label: words.nullable(), value: z.unknown(), grain })
+// FR-6 (fix round 21 Dec, R4 D): each value with its words from the API (a code's word, money with its currency, one line for an
+// object, a file's name only with files.read); optional: an older answer without them falls back to valueText's safe words.
+const factSchema = z.object({ field: z.string(), label: words.nullable(), value: z.unknown(), words: words.optional(), grain })
 export type TaskFact = z.infer<typeof factSchema>
 
 export const taskRowSchema = z.object({
@@ -52,13 +54,13 @@ export const taskRowSchema = z.object({
 })
 export type TaskRow = z.infer<typeof taskRowSchema>
 
-const changeSchema = z.object({ field: z.string(), label: words.nullable(), from: z.unknown(), to: z.unknown(), grain })
+const changeSchema = z.object({ field: z.string(), label: words.nullable(), from: z.unknown(), to: z.unknown(), fromWords: words.optional(), toWords: words.optional(), grain })
 export type TaskChange = z.infer<typeof changeSchema>
 
 export const taskDetailSchema = taskRowSchema.extend({
   changes: z.array(changeSchema),
   fingerprint: z.string(),
-  recheckLine: z.object({ checkedAt: z.string(), words: z.string(), changed: z.array(z.object({ field: z.string(), label: words.nullable(), was: z.unknown(), now: z.unknown(), grain })) }).nullable(),
+  recheckLine: z.object({ checkedAt: z.string(), words: z.string(), changed: z.array(z.object({ field: z.string(), label: words.nullable(), was: z.unknown(), now: z.unknown(), wasWords: words.optional(), nowWords: words.optional(), grain })) }).nullable(),
   rules: z.array(z.object({ id: z.string(), name: z.string(), sentence: words })),
   deciders: z.array(z.object({ id: z.string(), name: z.string() })),
   decided: z

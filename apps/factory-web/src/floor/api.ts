@@ -56,8 +56,14 @@ export const deviceInfoSchema = z.object({
 })
 export type DeviceInfo = z.infer<typeof deviceInfoSchema>
 
+/**
+ * Fix round 21 Dec (FR-5, R3 #13): GET /floor/me names the signed-in worker's own employee number, so the new-PIN pad says "not your
+ * employee number" at the first typing (the API refuses it too). Optional: an older API's answer parses (the API still checks it).
+ */
+const meWorker = workerRef.extend({ employeeCode: z.string().nullable().optional() })
+
 export const floorMeSchema = z.object({
-  worker: workerRef,
+  worker: meWorker,
   device: z.object({ id: z.string(), name: z.string(), station: station.nullable(), mode: z.enum(DEVICE_MODES).optional() }),
   // B-W2b-67: what the mode means, the line, the crew strip (null: one operator) and the person's voice language.
   rules: modeRules.optional(),

@@ -17,7 +17,8 @@ import { useTodayLive } from '../today/live'
 import { approveTask, getTask, listRejectReasons, everyPage, listTasks, rejectTask, stepUp, type RejectReason, type TaskDetail, type TaskList } from './api'
 import { APPROVAL_FILTERS } from '@nexus/factory-domain/views/filters/lists/home' // N33
 import { valuesIn } from '../../../list-frame/filters/model'
-import { controlsOf, countsOf, decisionProblem, heldOf, inboxAddress, INBOX_VIEWS, listedTarget, nextReview, rowsOf, TILE_OF, type InboxControls, type InboxRow, type InboxView as View } from './inbox'
+import { controlsOf, countsOf, decisionProblem, heldOf, inboxAddress, INBOX_VIEWS, listedTarget, nextControls, nextReview, probePlan, rowsOf, TILE_OF, type InboxControls, type InboxRow, type InboxView as View } from './inbox'
+import type { OpenKind } from './open-kind' // FR-6 (R2 #11)
 import type { BulkLine, InboxDialog, InboxViewModel, ReviewTab } from './model'
 import { InboxView } from './view/InboxView'
 import { CustomerOverrideProvider } from '../../_shared/customer-override/CustomerOverride' // F-PR-09
@@ -78,6 +79,8 @@ export function Approvals() {
   const [today, setToday] = useState<TodayAnswer | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [loaded, setLoaded] = useState(false)
+  // FR-6 (R2 #11): the view the rows were read for — a tile just pressed has not been read yet (its rows are not the old view's).
+  const [readView, setReadView] = useState<View | null>(null)
   const [notice, setNotice] = useState<InboxViewModel['notice']>(null)
   const [busy, setBusy] = useState(false)
   const [dialog, setDialog] = useState<InboxDialog | null>(null)
@@ -92,7 +95,8 @@ export function Approvals() {
   const [probed, setProbed] = useState<{ id: string; as: 'task' | 'request' | 'batch' | 'change' | 'none' } | null>(null)
   const [followUpDialog, setFollowUpDialog] = useState<InboxViewModel['followUpDialog']>(null)
 
-  const go = useCallback((next: Partial<InboxControls>) => router.replace(`${pathname}${inboxAddress({ ...controlsRef.current, ...next })}`, { scroll: false }), [router, pathname])
+  // FR-6: another id opened (or the review closed) drops what the old id was (`as=`); a tile or a filter keeps it with its id.
+  const go = useCallback((next: Partial<InboxControls>) => router.replace(`${pathname}${inboxAddress(nextControls(controlsRef.current, next))}`, { scroll: false }), [router, pathname])
   // F-PR-08: a customer request's order page (with the company prefix).
   const orderPage = useCallback((request: { readonly orderId: string; readonly orderNumber: string; readonly companyId: string }) => `${prefix}${recordAddress({ type: 'SalesOrder', id: request.orderId, label: request.orderNumber, companyId: request.companyId, siteId: null }, OFFICE_PAGES)}`, [prefix])
 
@@ -115,6 +119,7 @@ export function Approvals() {
     const reads = [can.tasks, can.quotes.view, can.today, can.requests].filter(Boolean).length
     setProblem(failed.length > 0 && failed.length >= reads ? readProblem(failed[0]!.reason) : null)
     setNotice((current) => (failed.length > 0 && failed.length < reads ? { key: 'notice.partial', tone: 'warning' } : current?.key === 'notice.partial' ? null : current))
+    setReadView(view)
     setLoaded(true)
   }, [api, can])
 
@@ -124,7 +129,8 @@ export function Approvals() {
   }, [controls.view, load])
 
   const rows: InboxRow[] | null = useMemo(() => {
-    if (!loaded) return null
+    // FR-6: a view is drawn only from its own read — never the next tile's rows from the last tile's answer (one render, a wrong list).
+    if (!loaded || readView !== controls.view) return null
     const view = controls.view
     const built = rowsOf(view, { tasks: tasks?.rows ?? [], quotes: view === 'overdue' ? [] : (quotes?.approvals ?? []), items: today?.items ?? [], requests: requests ? requestGroupsOf(requests.items) : null })
     return built.map((row): InboxRow => {
@@ -138,7 +144,7 @@ export function Approvals() {
       }
       return { ...row, href: row.item ? queueItem(row.item, prefix).href : null }
     })
-  }, [loaded, tasks, quotes, today, requests, controls.view, prefix])
+  }, [loaded, readView, tasks, quotes, today, requests, controls.view, prefix])
   rowsRef.current = rows ?? []
 
   // N33: under the bar or the search each tile says how many rows its view would show: the other views are read too, only then.
@@ -188,18 +194,31 @@ export function Approvals() {
   const stickyTarget = useRef<{ id: string; as: NonNullable<typeof found> } | null>(null)
   if (openId && found) stickyTarget.current = { id: openId, as: found }
   const target = found ?? (openId && stickyTarget.current?.id === openId && (stickyTarget.current.as === 'request' || stickyTarget.current.as === 'batch') ? stickyTarget.current.as : null)
+  // FR-6 (fix round 21 Dec, R2 #11): an id is asked once, as what it is — the kind its door said (`&as=`), else the kind a row listed
+  // it as (a request decided here, or by someone else, that left the list); never while the inbox reads (not loaded, or the address's
+  // view not read yet: a tile pressed with a request open asked it as a task, a request and a change — three 404s). A quote that left
+  // the list is not asked (its next opens, or its window closes); an old or typed address keeps the old order (inbox.ts probePlan).
+  const listedAs = useRef<{ id: string; as: OpenKind } | null>(null)
+  if (openId && listed) listedAs.current = { id: openId, as: listed }
+  const plan = probePlan({ openId, loaded: rows !== null, view: controls.view, readView, listed, asked: probed?.id === openId, target, hint: controls.opens ?? null, remembered: listedAs.current?.id === openId ? listedAs.current.as : null })
+  const planKind = plan === null ? undefined : plan.kind
   useEffect(() => {
-    if (!openId || rows === null || listed !== null || probed?.id === openId || target !== null) return // F-SA-241: target kept
+    if (!openId || planKind === undefined) return // F-SA-241: target kept
     let gone = false
-    // cq fx2 W-10: an address that names the customer requests' kind (`?kind=ORDER_CHANGE_REQUEST&open=<id>`, Sales › Incoming's door
-    // of a change request) opens a customer request — no engine task is asked for that id first (it answered 404 on the way).
-    void probeOpen(api, openId, { tasks: can.tasks && asksRequests !== REQUEST_INBOX_KIND, requests: can.requests, changes: can.changes }).then((as) => {
+    const kind = planKind
+    void (
+      kind
+        ? probeOpen(api, openId, { tasks: can.tasks, requests: can.requests, changes: can.changes }, kind)
+        : // cq fx2 W-10: an address that names the customer requests' kind (`?kind=ORDER_CHANGE_REQUEST&open=<id>`, Sales › Incoming's door
+          // of a change request) opens a customer request — no engine task is asked for that id first (it answered 404 on the way).
+          probeOpen(api, openId, { tasks: can.tasks && asksRequests !== REQUEST_INBOX_KIND, requests: can.requests, changes: can.changes })
+    ).then((as) => {
       if (!gone) setProbed({ id: openId, as })
     })
     return () => {
       gone = true
     }
-  }, [api, openId, rows === null, listed, probed?.id, can.tasks, can.requests, can.changes, asksRequests])
+  }, [api, openId, planKind, can.tasks, can.requests, can.changes, asksRequests])
   const isTask = target === 'task' || target === 'none'
   const readTask = useCallback(async () => {
     if (!openId || target !== 'task') return

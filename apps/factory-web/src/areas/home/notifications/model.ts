@@ -3,6 +3,7 @@ import { GROUP_WINDOW_MS, NOTIFICATION_CATEGORIES, NOTIFICATION_STATES, NOTIFICA
 import { NOTIFICATION_FILTERS } from '@nexus/factory-domain/views/filters/lists/home' // N33
 import { addressBar, valuesIn, withoutField } from '../../../list-frame/filters/model'
 import { recordAddress } from '../../../lib/records/record-links'
+import { approvalNoticeHref } from '../approvals/open-kind' // FR-6 (R2 #11): the bell's approval says what it opens
 import { plusDays, wallClock } from '../today/snooze'
 
 /**
@@ -206,7 +207,7 @@ export function openAddress(notification: Pick<Notification, 'anchor' | 'record'
   const id = at < 0 ? '' : anchor.slice(at + 1)
   if (kind === 'task' && id) return recordAddress({ type: 'Task', id }, built)
   if (kind === 'today' && id && built.has('/home/today')) return `/home/today?open=${encodeURIComponent(id)}`
-  if (kind === 'approval' && id && built.has('/home/approvals')) return `/home/approvals?open=${encodeURIComponent(id)}`
+  if (kind === 'approval' && id && built.has('/home/approvals')) return approvalNoticeHref('', id, notification.record.type)
   if (kind === 'alert' && id) return recordAddress({ type: 'Alert', id, label: notification.record.label, companyId: notification.companyId }, built)
   // ── B-TH-224 (threads plan TH-1b; thread-G03, O-HOME-NOTIF.list-F01): a request opens in Incoming beside its list, and a
   //    notice about a message opens that exact message (`?message=<id>`; the record's thread scrolls to it and opens it). ──
