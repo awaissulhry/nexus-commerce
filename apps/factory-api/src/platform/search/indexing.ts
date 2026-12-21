@@ -178,11 +178,12 @@ export const GARMENT_LINK_REREAD = Object.freeze({ key: 'search-wall-garment-lin
 
 /**
  * FR-1j (fix round 2026-12-21, B3): a customer's own lot, its hides and a count of it carry that customer (indexers/lot.ts, hide.ts,
- * stock-count.ts), and so do holds and NCRs of them (FR-1g, quality/wall.ts customersOf); review F-I2: every PPE register entry is
+ * stock-count.ts), and so do holds and NCRs of them (FR-1g, quality/wall.ts customersOf) and the receipt of a customer's own goods
+ * (review B5, goods-receipt.ts); review F-I2: every PPE register entry is
  * every-customer-only (indexers/ppe-register-entry.ts). The entries written before read again once, done only when its completion
  * row is written.
  */
-export const LOT_AND_REGISTER_REREAD = Object.freeze({ key: 'search-wall-lots-register-fr-1j', recordTypes: Object.freeze(['Lot', 'Hide', 'StockCount', 'QualityHold', 'Nonconformance', 'PpeRegisterEntry']), complete: true })
+export const LOT_AND_REGISTER_REREAD = Object.freeze({ key: 'search-wall-lots-register-fr-1j', recordTypes: Object.freeze(['Lot', 'Hide', 'StockCount', 'GoodsReceipt', 'QualityHold', 'Nonconformance', 'PpeRegisterEntry']), complete: true })
 
 /** FR-1e (review S-E3): the idempotency key of a reread's completion row. */
 export const rereadCompleteKey = (key: string): string => `${key}-complete`

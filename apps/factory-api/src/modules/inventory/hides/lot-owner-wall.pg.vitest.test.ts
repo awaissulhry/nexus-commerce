@@ -56,7 +56,8 @@ import { alertFactsOf } from '../../quality/rules/notices'
  *     factory_work_order_only_for_party): SEED-WO-0002 (P1's, DRAFT) with its cell made a stock cell (no order line, no customer,
  *     as a SAMPLE of P1's round is) is offered none of P1's own lining; Create pick lists says the database's refusal of one work
  *     order (a 409 in words) beside it and answers the next one, never a 500 for the batch;
- *   - global search: the P2 person finds neither P1's own lot nor its hide by their codes (no hit, no count); the P1 and
+ *   - global search: the P2 person finds neither P1's own lot nor its hide by their codes, nor the receipt of goods P1 sent
+ *     (CUSTOMER_SUPPLIED, review B5 of #3378: its title is P1's name) by its number (no hit, no count); the P1 and
  *     every-customer people do; the PPE register's entries are found only through a grant of every customer; the entries written
  *     before are read again once at the worker's start (LOT_AND_REGISTER_REREAD).
  *
@@ -724,11 +725,14 @@ describe("FR-1j (B3, F-I2): global search follows the lot's owner; the PPE regis
   const register = { p1: newId(), none: newId() }
   const P1_REG = 'T-FR1J-REG-P1'
   const NONE_REG = 'T-FR1J-REG-00'
+  /** T-FR1J-GR-P1: an OPEN receipt of goods P1 sent us (CUSTOMER_SUPPLIED: P1 is its supplier), made in beforeAll. */
+  const receipt = newId()
+  const RECEIPT_CODE = 'T-FR1J-GR-P1'
   const ownLotAndHide = [A.ownedLeather, A.p1Hide, A.p1Lining]
   const find = async (session: string, q: string) => ok(session, 'GET', `/search?q=${encodeURIComponent(q)}&limit=50`)
   const idsOf = (answer: Json): string[] => answer.results.map((row: Json) => row.recordId)
   /** No hit and no count: one page holds every hit, what the answer counts is exactly what it shows, and none of it is these records. */
-  const nothingOf = (answer: Json, ids: readonly string[]) => {
+  const nothingOf = (answer: Json, ids: readonly string[], banned: readonly string[] = [...ownLotAndHide, OWNED_CODE, HIDE_CODE, P1_LINING_CODE]) => {
     for (const id of ids) expect(idsOf(answer)).not.toContain(id)
     expect(answer.nextOffset).toBeNull()
     expect(answer.total).toBe(answer.results.length)
@@ -737,7 +741,7 @@ describe("FR-1j (B3, F-I2): global search follows the lot's owner; the PPE regis
     expect(Object.fromEntries((answer.counts as Json[]).map((row) => [row.recordType, row.count]))).toEqual(shown)
     // The query and its words echo what was typed; nothing else of the lot, its hide or P1's lining is in the answer.
     const text = JSON.stringify({ ...answer, query: null, words: null })
-    for (const value of [...ownLotAndHide, OWNED_CODE, HIDE_CODE, P1_LINING_CODE]) expect(text).not.toContain(value)
+    for (const value of banned) expect(text).not.toContain(value)
   }
   const foundByNumber = async (session: string, q: string, id: string) => (await find(session, q)).results.find((row: Json) => row.recordId === id)?.match
 
@@ -755,8 +759,13 @@ describe("FR-1j (B3, F-I2): global search follows the lot's owner; the PPE regis
         [id, A.tenant, workOrder.companyId, reference, workOrder.styleId, party],
       )
     }
+    await admin(
+      `INSERT INTO "GoodsReceipt" (id, "tenantId", "companyId", "siteId", number, "supplierId", kind, "receivedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, 'CUSTOMER_SUPPLIED', now())`,
+      [receipt, A.tenant, workOrder.companyId, A.site, RECEIPT_CODE, A.P1],
+    )
     await rebuildIndex(callerFor(database, systemContext(A.tenant, 'fr1j-search')), await loadIndexers(routesRoot), {
-      recordTypes: ['Lot', 'Hide', 'StockCount', 'PpeRegisterEntry'],
+      recordTypes: ['Lot', 'Hide', 'StockCount', 'GoodsReceipt', 'PpeRegisterEntry'],
       key: `fr1j-search-${run}`,
     })
   })
@@ -769,6 +778,14 @@ describe("FR-1j (B3, F-I2): global search follows the lot's owner; the PPE regis
     // The entries carry P1; our own lot of the same leather carries no customer, as before.
     const entries = await admin(`SELECT "recordId"::text AS id, "partyId"::text AS party, "everyParty" FROM "SearchEntry" WHERE "tenantId" = $1 AND "recordId" = ANY($2::uuid[]) ORDER BY "recordType", "recordId"`, [A.tenant, [A.ownedLeather, A.p1Hide, A.leatherLot]])
     expect(entries).toEqual(expect.arrayContaining([{ id: A.ownedLeather, party: A.P1, everyParty: false }, { id: A.p1Hide, party: A.P1, everyParty: false }, { id: A.leatherLot, party: null, everyParty: false }]))
+  })
+
+  it("review B5: the P2 person does not find the receipt of goods P1 sent by its number (no hit, no count, never P1's name); the P1 and every-customer people do", async () => {
+    // The receipt's title is its supplier's name: P1's. Nothing of it, nor any of P1's names, reaches the P2 person.
+    const p1Names = p1.filter((value) => value !== A.P1).slice(0, 3)
+    nothingOf(await find('p2', RECEIPT_CODE), [receipt], [receipt, RECEIPT_CODE, A.P1, ...p1Names])
+    for (const session of ['p1', 'every']) expect(await foundByNumber(session, RECEIPT_CODE, receipt), session).toBe('number')
+    expect(await admin(`SELECT "partyId"::text AS party, "everyParty" FROM "SearchEntry" WHERE "tenantId" = $1 AND "recordType" = 'GoodsReceipt' AND "recordId" = $2`, [A.tenant, receipt])).toEqual([{ party: A.P1, everyParty: false }])
   })
 
   it('the PPE register: a person limited to some customers finds no entry (P1’s, or of no customer), no hit and no count; an every-customer person finds both', async () => {
@@ -785,10 +802,11 @@ describe("FR-1j (B3, F-I2): global search follows the lot's owner; the PPE regis
 
   it('the re-read: entries written before FR-1j are read again once at the worker’s start; then nobody limited finds them, and it is done', async () => {
     // As they were written before: P1's lot and hide of no customer, the register's entries open to every grant.
-    await admin(`UPDATE "SearchEntry" SET "partyId" = NULL WHERE "tenantId" = $1 AND "recordId" = ANY($2::uuid[])`, [A.tenant, [A.ownedLeather, A.p1Hide]])
+    await admin(`UPDATE "SearchEntry" SET "partyId" = NULL WHERE "tenantId" = $1 AND "recordId" = ANY($2::uuid[])`, [A.tenant, [A.ownedLeather, A.p1Hide, receipt]])
     await admin(`UPDATE "SearchEntry" SET "everyParty" = false WHERE "tenantId" = $1 AND "recordId" = ANY($2::uuid[])`, [A.tenant, [register.p1, register.none]])
     // The leak as it stood.
     expect(idsOf(await find('p2', OWNED_CODE))).toContain(A.ownedLeather)
+    expect(idsOf(await find('p2', RECEIPT_CODE))).toContain(receipt)
     expect(idsOf(await find('registerP2', NONE_REG))).toContain(register.none)
     const indexers = await loadIndexers(routesRoot)
     const rows = async () =>
@@ -798,6 +816,7 @@ describe("FR-1j (B3, F-I2): global search follows the lot's owner; the PPE regis
     expect(done).toContain(rereadCompleteKey(LOT_AND_REGISTER_REREAD.key))
     nothingOf(await find('p2', OWNED_CODE), ownLotAndHide)
     nothingOf(await find('p2', HIDE_CODE), ownLotAndHide)
+    nothingOf(await find('p2', RECEIPT_CODE), [receipt], [receipt, RECEIPT_CODE])
     for (const [session, reference] of [['registerP2', NONE_REG], ['registerP1', P1_REG], ['registerP1', NONE_REG]] as const) expect((await find(session, reference)).total, `${session} ${reference}`).toBe(0)
     expect(await foundByNumber('p1', OWNED_CODE, A.ownedLeather)).toBe('number')
     expect(await foundByNumber('registerEvery', NONE_REG, register.none)).toBe('number')
