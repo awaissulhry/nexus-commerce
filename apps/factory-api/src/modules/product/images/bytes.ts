@@ -30,10 +30,12 @@ const reading = new Map<string, Promise<{ bytes: Buffer; contentType: string }>>
 /**
  * PR-13: how long a picture's read may wait for its turn in the store account's rate limit. A browser asks a page's pictures all at
  * once; out of tokens, each read waits for its own turn (the gateway's queue) and is drawn when it comes, where a job's read waits
- * the gateway's 2 s and retries later. 60 s holds a page of 50 new pictures on the default bucket (10 at once, then one a second)
- * with room to spare, and stays inside the proxies' patience (Cloudflare's 100 s). A turn further away is still a 503 in words.
+ * the gateway's 2 s and retries later. PR-18: a wait this long queues in the account's WAIT LANE (gateway/limits.ts: ⅔ of the
+ * account's burst and rate, so every other call on the store account keeps the rest), so on the default bucket a page of new
+ * pictures is read 6 at once, then one every 1.5 s: 75 s holds a page of 50 (the last at ~65 s), and stays inside the proxies'
+ * patience (Cloudflare's 100 s). A turn further away is still a 503 in words.
  */
-export const PICTURE_TURN_WAIT_MS = 60_000
+export const PICTURE_TURN_WAIT_MS = 75_000
 
 function remember(key: string, entry: { bytes: Buffer; contentType: string }) {
   const before = cache.get(key)

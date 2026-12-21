@@ -44,7 +44,10 @@ export interface FileStorage {
   read(caller: CommandCaller, accountId: string, key: string, maxBytes: number, options?: StoreReadOptions): Promise<Buffer | null>
 }
 
-/** PR-13: a read that may wait longer for its turn (a picture a browser draws waits; a job retries later instead). */
+/**
+ * PR-13: a read that may wait longer for its turn (a picture a browser draws waits; a job retries later instead). PR-18: longer than
+ * the gateway's own wait, it queues in the store account's wait lane (gateway/limits.ts): the account's other calls keep their share.
+ */
 export interface StoreReadOptions {
   readonly maxRateWaitMs?: number
 }
