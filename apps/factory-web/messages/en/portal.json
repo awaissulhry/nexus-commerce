@@ -150,6 +150,44 @@
       "failed": "The file was not sent. Try again.",
       "notDone": "The file reached us, but the request is not marked done yet. Try again: the file is not sent twice."
     },
+    "measurements": {
+      "title": "Send the measurements",
+      "file": "The measurement sheet",
+      "needFile": "Pick the measurement sheet first.",
+      "note": "A note for us (optional)",
+      "notePh": "Whose measurements they are, if it helps",
+      "where": "The sheet reaches us as a measurement sheet, with your note, in the conversation where we asked. Only the people who work with measurements open it. The request is then done.",
+      "act": "Send",
+      "markDone": "Mark as done",
+      "sending": "Sending…",
+      "failed": "The measurements were not sent. Try again.",
+      "notDone": "The measurements reached us, but the request is not marked done yet. Try again: they are not sent twice."
+    },
+    "answer": {
+      "title": "Answer our message",
+      "words": "Your answer",
+      "wordsPh": "Write your answer here",
+      "needWords": "Write your answer first.",
+      "where": "Your answer reaches us in the conversation where we asked. The request is then done.",
+      "act": "Send the answer",
+      "markDone": "Mark as done",
+      "sending": "Sending…",
+      "failed": "The answer was not sent. Try again.",
+      "notDone": "The answer reached us, but the request is not marked done yet. Try again: it is not sent twice."
+    },
+    "progress": {
+      "title": "Report the progress",
+      "words": "How far it is",
+      "wordsPh": "For example: the cutting is done, the sewing starts on Monday",
+      "needWords": "Write how far it is first.",
+      "photo": "A photo (optional)",
+      "where": "Your note, and the photo if you add one, reach us in the conversation where we asked. The request is then done.",
+      "act": "Send",
+      "markDone": "Mark as done",
+      "sending": "Sending…",
+      "failed": "The progress was not sent. Try again.",
+      "notDone": "The progress reached us, but the request is not marked done yet. Try again: it is not sent twice."
+    },
     "kind": {
       "CONFIRM_PO": "Orders to confirm",
       "ACCEPT_QUOTE": "Quotes to accept",

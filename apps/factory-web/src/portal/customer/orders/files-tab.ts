@@ -5,6 +5,7 @@ import type { OrderFilesRead } from '../../../lib/record-thread/files-view/model
 import { uploadTurns } from '../../../lib/record-thread/files-view/upload-turns' // s3-files
 import { acceptFileAsk, announcePortalOrderFile, askFactoryForFile, askFileAgain, ASK_AGAIN_WHY_MAX, completePortalOrderFile, downloadOrderFilesZip, withdrawFileAsk, type PortalFileAsk, type PortalOrderFiles } from './api'
 import { saveBytes } from './hooks'
+import type { PortalTasksValue } from '../../shell/PortalShell' // PR-20: the frame's ONE window for a request asked for by hand
 
 /**
  * owb-po-lm4 (LOOK MATCH; prototype files.js `filesTab('portal', …)`) — the Files tab's sentence and its doors:
@@ -100,6 +101,12 @@ export interface AgainWindow {
 /** owr-s2-17: "Accept" and "Ask again…" are the asker's: the customer's OWN ask (from YOU) that ARRIVED, with its version, for who may add files. */
 export const mayAnswerAsk = (ask: PortalFileAsk, may: { readonly ask?: boolean }, held: string | null): boolean => ask.from === 'YOU' && ask.state === 'ARRIVED' && ask.version !== undefined && may.ask === true && held === null
 
+/**
+ * PR-20: the factory's open asks to you whose file the frame's window sends here — an UPLOAD_DOCUMENT the office asked for by hand on the
+ * order (the ask's id is its request's: portal-orders/files.ts), found in the frame's list as one this person closes (`askAct` 'UPLOAD').
+ */
+export const uploadForOf = (asks: readonly PortalFileAsk[], askAct: (taskId: string) => string | null): string[] => asks.filter((ask) => ask.from === 'FACTORY' && ask.state === 'OPEN' && askAct(ask.id) === 'UPLOAD').map((ask) => ask.id)
+
 /** The ask's words: 1–200 (the server's limit). */
 export const ASK_WHAT_MAX = 200
 export const askProblemOf = (window: Pick<AskWindow, 'what'>): 'needWhat' | null => (window.what.trim() === '' ? 'needWhat' : null)
@@ -172,6 +179,11 @@ export interface FilesActsModel {
   /** Why a door waits (a preview, offline: words), or null. */
   readonly held: string | null
   readonly may: { readonly add: boolean; readonly zip: boolean; /** owr-s2-12 P10: the read's `may.ask` (portal.upload). */ readonly ask?: boolean }
+  /**
+   * PR-20 (prototype files.js askRow: "Upload for this ask…" on an open ask to you): the factory's open asks whose file you may send here —
+   * the frame's window (PR-16's) sends it on the order with one message, then the ask is done and leaves Waiting for files. Absent: none.
+   */
+  readonly uploadFor?: readonly string[]
 }
 
 export interface FilesActs {
@@ -202,6 +214,8 @@ export interface FilesActs {
   readonly onAgainWhy?: (why: string) => void
   readonly onAgainSend?: () => void
   readonly onAgainClose?: () => void
+  /** PR-20: "Upload for this ask…" on the factory's open ask (`uploadFor`): the frame's window for it. */
+  readonly onUploadForAsk?: (ask: PortalFileAsk) => void
 }
 
 /** Where a file goes: your order, or one of its lines. */
@@ -229,9 +243,20 @@ export interface FilesTabPort {
  *   const filesActs = useFilesTabActs({ api, orderId: id, side: orderFiles.model.portal ?? null, held: preview ? t('held.preview') : offline ? t('held.offline') : null, reload: orderFiles.reload })
  *   model: { …, filesActs: filesActs.model } · actions: { …, ...filesActs.actions }
  */
-export function useFilesTabActs(input: { api: ApiClient; orderId: string; side: PortalFilesSide | null; held: string | null; reload: () => void; port?: FilesTabPort | null }): { readonly model: FilesActsModel; readonly actions: FilesActs } {
+export function useFilesTabActs(input: {
+  api: ApiClient
+  orderId: string
+  side: PortalFilesSide | null
+  held: string | null
+  reload: () => void
+  port?: FilesTabPort | null
+  /** PR-20: the frame's task list — which of the factory's asks its window sends a file for (the ask's id is its request's). */
+  asked?: Pick<PortalTasksValue, 'askAct' | 'onAsk'> | null
+}): { readonly model: FilesActsModel; readonly actions: FilesActs } {
   const { api, orderId, side, held, reload } = input
   const port = input.port ?? null
+  const asked = input.asked ?? null
+  const uploadFor = uploadForOf(side?.asks ?? [], (id) => asked?.askAct?.(id) ?? null)
   const [win, setWin] = useState<AddWindow | null>(null)
   const [zipping, setZipping] = useState(false)
   const [spoken, setSpoken] = useState<{ readonly said: string | null; readonly outcome: AddOutcome | null }>({ said: null, outcome: null })
@@ -415,6 +440,12 @@ export function useFilesTabActs(input: { api: ApiClient; orderId: string; side: 
     onAgainWhy: (why) => setAgainWin((current) => (current && !current.busy ? { ...current, why, problem: null } : current)),
     onAgainSend: () => void sendAgain(),
     onAgainClose: () => setAgainWin((current) => (current?.busy ? current : null)),
+    // PR-20: the factory's open ask — its file through the frame's window (PR-16's), then the ask is done; the tab reads again after.
+    onUploadForAsk: (ask) => {
+      if (held || !uploadFor.includes(ask.id) || !asked?.onAsk) return
+      setSaid(null)
+      asked.onAsk(ask.id, reload)
+    },
   }
-  return { model: { window: win, askWindow: askWin, withdrawing, againWindow: againWin, accepting, zipping, adding, said: spoken.said, addOutcome: spoken.outcome, held, may }, actions }
+  return { model: { window: win, askWindow: askWin, withdrawing, againWindow: againWin, accepting, zipping, adding, said: spoken.said, addOutcome: spoken.outcome, held, may, uploadFor }, actions }
 }

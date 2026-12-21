@@ -205,9 +205,18 @@ export function Waiting({ asks, lines = [], acts, actions }: { asks: readonly Po
                   <X size={14} aria-hidden />
                 </Button>
               ) : null
+            // PR-20 (P/files.js:28 askRow `fadd|<order>|<ask>`): the factory's open ask to you — "Upload for this ask…": the file goes on the
+            // order with one message, through the frame's window (PR-16's), and the ask is done (it leaves this list).
+            const upload =
+              one.from === 'FACTORY' && one.state === 'OPEN' && acts?.uploadFor?.includes(one.id) && actions?.onUploadForAsk ? (
+                <Button size="sm" variant="secondary" heldReason={acts.held} onClick={() => actions.onUploadForAsk?.(one)}>
+                  <Paperclip size={14} aria-hidden /> {page('filesTab.waiting.upload')}
+                </Button>
+              ) : null
             // owr-s2-17 (owr-s2-9b; P/files.js:28 askRow): your own ask that ARRIVED — "Accept" (the ask is closed) and "Ask again…" (why).
             const answer =
-              acts && mayAnswerAsk(one, acts.may, acts.held) && actions?.onAcceptAsk && actions.onAskAgain ? (
+              upload ??
+              (acts && mayAnswerAsk(one, acts.may, acts.held) && actions?.onAcceptAsk && actions.onAskAgain ? (
                 <>
                   <Button size="sm" variant="secondary" heldReason={acts.accepting?.includes(one.id) ? page('filesTab.ask.accepting') : null} onClick={() => actions.onAcceptAsk?.(one)}>
                     <Check size={14} aria-hidden /> {page('filesTab.ask.accept')}
@@ -216,7 +225,7 @@ export function Waiting({ asks, lines = [], acts, actions }: { asks: readonly Po
                     <Undo2 size={14} aria-hidden /> {page('filesTab.ask.again')}
                   </Button>
                 </>
-              ) : null
+              ) : null)
             return (
               <Row
                 key={one.id}

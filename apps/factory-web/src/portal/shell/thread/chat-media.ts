@@ -21,6 +21,8 @@ export interface PortalUpload {
   readonly name: string
   readonly contentType: string
   readonly durationSeconds?: number
+  /** PR-20: "This is a measurement sheet" (the API files it MEASUREMENTS: body data). */
+  readonly measurementSheet?: boolean
 }
 
 /** Uploads each file, then posts ONE message carrying them (the box's words with them, or none). Throws the API's refusal. */
@@ -29,7 +31,7 @@ export async function sendPortalFiles(api: ApiClient, type: string, id: string, 
   for (const upload of uploads) {
     const bytes = await upload.blob.arrayBuffer()
     const announced = await api.post(filesPath(type, id), {
-      body: { originalName: upload.name, contentType: upload.contentType, sizeBytes: bytes.byteLength, sha256: await sha256Hex(bytes), ...(upload.durationSeconds !== undefined ? { durationSeconds: upload.durationSeconds } : {}) },
+      body: { originalName: upload.name, contentType: upload.contentType, sizeBytes: bytes.byteLength, sha256: await sha256Hex(bytes), ...(upload.durationSeconds !== undefined ? { durationSeconds: upload.durationSeconds } : {}), ...(upload.measurementSheet ? { measurementSheet: true } : {}) },
       schema: z.object({ file: portalFile, upload: presigned }),
       idempotencyKey: newIdempotencyKey(),
     })

@@ -67,7 +67,8 @@ import {
 } from './model'
 import { phoneBarOf, portalChordLabel, portalChords, portalNavFor, recordPageOf } from './nav/portal-nav'
 // PR-16 (video look CUS-02): "Upload" on a document asked for by hand uploads it, then marks the request done.
-import { askUploadOpen, askUploadProblem, uploadAskedDocument, uploadsHere, type AskUploadState } from './ask-upload'
+// PR-20: Answer, Send measurements and Report progress the same way (one helper, one window): the thing first, then the request done.
+import { askActOf, askMissing, askUploadOpen, askUploadProblem, sendAsked, type AskAct, type AskUploadState } from './ask-upload'
 import { AskUploadWindow } from './view/AskUploadWindow'
 // ---- B-TH-273 (PL3-F03: no Ask modal): "Ask a question" focuses the docked conversation, else opens the conversation's page.
 import { accountConversationHref, askHref, portalArrivalCleaned, portalArrivalOf, portalMessageOf } from './record/model'
@@ -118,6 +119,13 @@ export interface PortalTasksValue {
   onDone: (row: TaskRowState) => void
   onUndo: (row: TaskRowState) => void
   onRetry: () => void
+  /**
+   * PR-20: what the frame's window does for a request of the list asked for by hand (Upload, Send measurements, Answer, Report progress),
+   * by its id; null: not one of the list's, or its verb keeps its link. A page's own row of the request (the order's Files tab, "Upload
+   * for this ask…") opens the same window with `onAsk`; `after` runs once the request is done (the page reads again).
+   */
+  askAct?: (taskId: string) => AskAct | null
+  onAsk?: (taskId: string, after?: () => void) => void
 }
 const TasksContext = createContext<PortalTasksValue | null>(null)
 export function usePortalTasks(): PortalTasksValue {
@@ -665,7 +673,20 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
 
   // ── the task list for Home ──
   // PR-16: "Done" marks a request done; for a document asked for by hand ("Upload") the upload window opens first (../ask-upload.ts).
+  // PR-20: and for an answer, measurements or progress asked for by hand: the window does the thing, then the request is done.
   const [askUpload, setAskUpload] = useState<AskUploadState | null>(null)
+  const askAfter = useRef<(() => void) | null>(null)
+  const askActFor = (taskId: string): AskAct | null => {
+    const task = tasks?.items.find((item) => item.id === taskId)
+    return task ? askActOf(task) : null
+  }
+  const openAsk = (taskId: string, after?: () => void): boolean => {
+    const act = askActFor(taskId)
+    if (!act) return false
+    askAfter.current = after ?? null
+    setAskUpload(askUploadOpen(taskId, act))
+    return true
+  }
   const markDone = async (task: PortalTask) => {
     const answer = await markTaskDone(api, task)
     setRecentlyDone((current) => ({ ...current, [task.id]: answer.task }))
@@ -675,10 +696,7 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
   const doneTask = async (row: TaskRowState) => {
     const task = tasks?.items.find((item) => item.id === row.id)
     if (!task) return
-    if (uploadsHere(task)) {
-      setAskUpload(askUploadOpen(task.id))
-      return
-    }
+    if (openAsk(task.id)) return
     setBusyTask(task.id)
     try {
       await markDone(task)
@@ -691,20 +709,25 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
   const askUploadTask = askUpload ? (tasks?.items.find((item) => item.id === askUpload.taskId) ?? null) : null
   const sendAskUpload = async () => {
     const state = askUpload
-    if (!state || !askUploadTask || state.busy || me.preview || (!state.sent && !state.file)) return
+    if (!state || !askUploadTask || state.busy || me.preview || askMissing(state) !== null) return
     setAskUpload({ ...state, busy: true, problem: null })
     setBusyTask(state.taskId)
     let sent = state.sent
     try {
       if (!sent) {
-        await uploadAskedDocument(api, askUploadTask, state)
+        await sendAsked(api, askUploadTask, state)
         sent = true
       }
       await markDone(askUploadTask)
       setAskUpload(null)
+      askAfter.current?.() // PR-20: the page that opened it reads again (the order's Files tab: the ask is no longer waiting)
+      askAfter.current = null
     } catch (error) {
-      setAskUpload((current) => (current?.taskId === state.taskId ? { ...current, busy: false, sent, problem: askUploadProblem(error, sent) } : current))
-      if (sent) void readTasksRef.current()
+      setAskUpload((current) => (current?.taskId === state.taskId ? { ...current, busy: false, sent, problem: askUploadProblem(error, sent, state.act) } : current))
+      if (sent) {
+        void readTasksRef.current()
+        askAfter.current?.() // PR-20: the thing is there (the page shows it) even though the request is not marked done yet
+      }
     } finally {
       setBusyTask(null)
     }
@@ -758,7 +781,7 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
     <PortalFrameProvider value={frame}>
       <PortalBandProvider set={setBand}>
         <PortalGuardProvider registry={registry}>
-          <TasksContext.Provider value={{ model: tasksModel, onDone: (row) => void doneTask(row), onUndo: (row) => void undoDone(row), onRetry: () => void readTasksRef.current() }}>
+          <TasksContext.Provider value={{ model: tasksModel, onDone: (row) => void doneTask(row), onUndo: (row) => void undoDone(row), onRetry: () => void readTasksRef.current(), askAct: askActFor, onAsk: (taskId, after) => void openAsk(taskId, after) }}>
             {moneyEye && <MoneyMask person={me.user.id} />}
             <PortalShellView
               model={{
@@ -924,11 +947,16 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
               onRetry={() => void readAccess()}
             />
             <DisplayView model={{ open: dialog === 'display', locale, theme, saving: display.saving, failed: display.failed, preview: me.preview }} onLocale={(next) => void setLanguage(next)} onTheme={setTheme} onClose={close} />
-            {/* PR-16: "Upload" on a document asked for by hand — the file to the request's record, then the request done. */}
+            {/* PR-16: "Upload" on a document asked for by hand — the file to the request's record, then the request done. PR-20: the
+                answer, the measurement sheet or the progress note the same way. */}
             <AskUploadWindow
-              model={askUpload && askUploadTask ? { ...askUpload, what: askUploadTask.words[locale], held: me.preview ? t('preview.held') : null } : null}
+              model={askUpload && askUploadTask ? { ...askUpload, what: askUploadTask.words[locale], held: me.preview ? t('preview.held') : null, mayFile: me.permissions.includes('portal.upload') || (access?.capabilities.includes('portal.upload') ?? false) } : null}
               actions={{
-                onClose: () => setAskUpload((current) => (current?.busy ? current : null)),
+                onClose: () => {
+                  if (askUpload?.busy) return
+                  askAfter.current = null
+                  setAskUpload(null)
+                },
                 onPick: (file) => setAskUpload((current) => (current ? { ...current, file, problem: null } : current)),
                 onNote: (note) => setAskUpload((current) => (current ? { ...current, note } : current)),
                 onSend: () => void sendAskUpload(),
