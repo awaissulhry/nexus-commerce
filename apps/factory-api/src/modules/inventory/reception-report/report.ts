@@ -62,7 +62,8 @@ export interface ReportReader {
   readonly permission: Permission
 }
 
-type DemandPlace = { readonly companyId: string; readonly siteId: string | null; readonly partyId: string | null }
+/** Where a demand is and whose it is: a work order's or order line's company, site (an order line names none) and customer. */
+export type DemandPlace = { readonly companyId: string; readonly siteId: string | null; readonly partyId: string | null }
 
 /** The demand (a work order, or an order line made at `siteId`) is another customer's for this reader. */
 function demandWalled(reader: ReportReader, row: DemandPlace, siteId: string): boolean {
@@ -79,18 +80,23 @@ export const limitedReader = (reader: ReportReader | null | undefined): ReportRe
 export async function demandsWalled(db: Reader, reader: ReportReader, siteId: string, keys: readonly string[]): Promise<Set<string>> {
   const limited = limitedReader(reader)
   if (!limited || keys.length === 0) return new Set()
-  const demands = keys.map((key) => ({ key, demand: demandOfKey(key) }))
-  const idsOf = (kind: DemandKind) => [...new Set(demands.flatMap((entry) => (entry.demand?.kind === kind && isUuid(entry.demand.id) ? [entry.demand.id] : [])))]
+  const places = await demandPlacesOf(db, keys)
+  return new Set(keys.filter((key) => {
+    const place = places.get(key)
+    return !place || demandWalled(limited, place, siteId)
+  }))
+}
+
+/** The place and customer of each demand named by its key (`WORK_ORDER:<id>` / `ORDER_LINE:<id>`); a key of nothing is left out. */
+export async function demandPlacesOf(db: Reader, keys: readonly string[]): Promise<Map<string, DemandPlace>> {
+  const demands = keys.map((key) => demandOfKey(key))
+  const idsOf = (kind: DemandKind) => [...new Set(demands.flatMap((demand) => (demand?.kind === kind && isUuid(demand.id) ? [demand.id] : [])))]
   const workOrderIds = idsOf('WORK_ORDER')
   const lineIds = idsOf('ORDER_LINE')
-  const places = new Map<string, DemandPlace>([
+  return new Map<string, DemandPlace>([
     ...(workOrderIds.length === 0 ? [] : await db.workOrder.findMany({ where: { id: { in: workOrderIds } }, select: { id: true, companyId: true, siteId: true, partyId: true } })).map((row) => [demandKey('WORK_ORDER', row.id), row] as const),
     ...(lineIds.length === 0 ? [] : await db.salesOrderLine.findMany({ where: { id: { in: lineIds } }, select: { id: true, companyId: true, siteId: true, partyId: true } })).map((row) => [demandKey('ORDER_LINE', row.id), row] as const),
   ])
-  return new Set(demands.filter((entry) => {
-    const place = places.get(entry.key)
-    return !place || demandWalled(limited, place, siteId)
-  }).map((entry) => entry.key))
 }
 // ── end FR-1f ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 

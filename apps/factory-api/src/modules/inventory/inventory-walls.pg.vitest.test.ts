@@ -24,7 +24,8 @@ import { LOCAL_COOKIE_SECRET } from '../../env'
  * customer P1's (SEED-WO-0001 plans the grey lining and took hide H1 of our leather lot SEED-LOT-LEA-01); the lining, the
  * leather and supplier P2's goods are ours. Each door's WHOLE answer is scanned for P1's ids, numbers and names:
  *
- *   - the reception report (GET, reserve, the note sent to the buyer, ./reception-report);
+ *   - the reception report (GET, reserve, the note on the purchase order's thread: it names only what every reader of that
+ *     thread reaches, whoever sends it; ./reception-report);
  *   - the warehouse tasks (GET list and counts, GET one, a source asked for, cancel, create; ./tasks);
  *   - the lab's trace when a lot is blocked (../quality/lab/decisions.ts);
  *   - the rolls (the list, the scanned tag) and the leather dashboard's hides of a lot of P1's own material (./rolls, ./hides);
@@ -252,14 +253,21 @@ describe('FR-1f: the reception report — a person limited to P2 gets no demand 
     expect(await admin(`SELECT id FROM "Reservation" WHERE "workOrderId" = $1 AND "lotId" IN (SELECT l.id FROM "Lot" l JOIN "GoodsReceiptLine" r ON r.id = l."receiptLineId" WHERE r."receiptId" = $2)`, [p1Order.id, receiptId])).toEqual([])
   })
 
-  it('the note the limited person sends names no record of P1; the every-customer note names SEED-WO-0001', async () => {
+  it("the note on the purchase order's thread (supplier P2's: people limited to P2 read it) names no record of P1, whoever sends it", async () => {
+    // The thread's readers reach the supplier, not necessarily P1: P1's work order is one neutral phrase, with no figure to stock.
+    const others = /work orders or orders of other customers too|anche ordini di lavoro o ordini di altri clienti/
     const limited = await ok('limited', 'POST', `/inventory/receipts/${receiptId}/reception-report/send`, {})
     holdsNothingOfP1(limited)
     const [mine] = await admin<{ bodyText: string }>('SELECT "bodyText" FROM "Message" WHERE id = $1', [limited.sent.messageId])
     holdsNothingOfP1(mine!.bodyText)
+    expect(mine!.bodyText).toMatch(others)
     const every = await ok('every', 'POST', `/inventory/receipts/${receiptId}/reception-report/send`, {})
     const [theirs] = await admin<{ bodyText: string }>('SELECT "bodyText" FROM "Message" WHERE id = $1', [every.sent.messageId])
-    expect(theirs!.bodyText).toContain('SEED-WO-0001')
+    holdsNothingOfP1(theirs!.bodyText)
+    expect(theirs!.bodyText).toMatch(others)
+    expect(theirs!.bodyText).not.toMatch(/to stock|a magazzino/)
+    // The every-customer person still reads P1's work order in the report itself.
+    expect(JSON.stringify(await ok('every', 'GET', `/inventory/receipts/${receiptId}/reception-report`))).toContain('SEED-WO-0001')
   })
 })
 
