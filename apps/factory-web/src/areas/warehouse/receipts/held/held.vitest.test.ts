@@ -37,7 +37,7 @@ describe('a receipt that waits for a yes', () => {
     expect(requestWordsOf(REFUSED_REQUESTS![HELD_RECEIPT.lines[0]!.id])).toEqual({ key: 'held.state.REJECTED' })
     expect(requestWordsOf(undefined)).toEqual({ key: 'held.state.unread' })
     expect(taskOf(HELD_RECEIPT.lines[0]!.id, [], null)).toBeNull()
-    expect(requestHref('/w/DEMO', TASK_ID)).toBe(`/w/DEMO/home/approvals?open=${TASK_ID}`)
+    expect(requestHref('/w/DEMO', TASK_ID)).toBe(`/w/DEMO/home/approvals?open=${TASK_ID}&as=task`) // FR-6
   })
   it('holds Cancel and Post with why; a reason is needed to cancel', () => {
     expect(heldActionHeld({ receive: false, offline: false, busy: false })).toBe('held.noReceive')

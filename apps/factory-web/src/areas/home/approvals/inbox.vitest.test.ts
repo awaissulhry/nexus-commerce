@@ -157,9 +157,14 @@ describe('deciding: four eyes, the re-check, Approve N of one kind', () => {
     expect(amountOf({ facts: PO.task!.facts.filter((fact) => fact.grain === null) })).toBeNull()
     expect(decimalMoney('6120', 'EUR', 'en')).toMatch(/6,120/)
     expect(decimalMoney('16120.5', 'EUR', 'it')).toMatch(/16\.120,50/)
-    expect(valueText(null, { yes: 'Yes', no: 'No' })).toBe('—')
-    expect(valueText(true, { yes: 'Yes', no: 'No' })).toBe('Yes')
-    expect(valueText(['a', 'b'], { yes: 'Yes', no: 'No' })).toBe('a, b')
+    const plain = { yes: 'Yes', no: 'No', notShown: 'A detail not shown here' }
+    expect(valueText(null, plain)).toBe('—')
+    expect(valueText(true, plain)).toBe('Yes')
+    expect(valueText(['a', 'b'], plain)).toBe('a, b')
+    // FR-6 (R4 D): never JSON, an id or a bare code.
+    expect(valueText({ codes: ['X'], reason: 'r' }, plain)).toBe('A detail not shown here')
+    expect(valueText('0190f0e2-7777-7000-8000-000000000001', plain)).toBe('A detail not shown here')
+    expect(valueText('DECIDED_FOR_CUSTOMER', plain)).toBe('A detail not shown here')
   })
 })
 

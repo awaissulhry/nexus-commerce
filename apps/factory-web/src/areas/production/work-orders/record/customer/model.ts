@@ -4,6 +4,7 @@ import type { WorkOrder } from '../../../_shared/api'
 import type { Phrase } from '../../../_shared/model'
 import type { OrderThreadChoice, ThreadPick } from '../order-files/model'
 import type { AskedApproval, CustomerIssue, CustomerIssues, CustomerRequest, CustomerUrgency, UrgencyOrder } from './api'
+import { approvalsOpenHref } from '../../../../home/approvals/open-kind' // FR-6 (R2 #11)
 // F-CW-302: the urgency window (its acts, dialog, outcome and refusals) moved to areas/_shared/customer-urgency — the Orders sheet
 // mounts the same one. The card's own files keep reading these names from here.
 import type { UrgencyAct, UrgencyDialog, UrgencyOutcome, UrgencyTarget } from '../../../../_shared/customer-urgency/model'
@@ -81,8 +82,8 @@ export function requestsOf(rows: readonly CustomerRequest[]): { readonly waiting
   return { waiting, answered }
 }
 
-/** Home › Approvals with the request open (its review window: the one place a customer's request is answered, L11). */
-export const answerHref = (prefix: string, requestId: string): string => `${prefix}/home/approvals?open=${encodeURIComponent(requestId)}`
+/** Home › Approvals with the request open (its review window: the one place a customer's request is answered, L11). FR-6: asked as a request only. */
+export const answerHref = (prefix: string, requestId: string): string => approvalsOpenHref(prefix, requestId, 'request')
 
 /** How long something waits, in the card's words: "4 h", "2 d" (under an hour: "just now"). */
 export function ageOf(since: string, now: number): Phrase {

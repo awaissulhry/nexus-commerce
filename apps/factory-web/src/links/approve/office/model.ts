@@ -2,6 +2,7 @@ import type { ApiError } from '../../../lib/api/errors'
 import { RECORD_PAGES, recordAddress } from '../../../lib/records/record-links'
 import { companyPrefix } from '../../../lib/session/session'
 import type { MailOpen } from './api'
+import { approvalNoticeHref } from '../../../areas/home/approvals/open-kind' // FR-6 (R2 #11)
 
 /**
  * PLT-089 — the quick office sign-in that opens an approval from its e-mail (design links.approve addr: "Staff approvals
@@ -84,7 +85,7 @@ export function officeAddress(opened: Pick<MailOpen, 'record' | 'companyId' | 'a
   const at = anchor.indexOf(':')
   const kind = at < 0 ? '' : anchor.slice(0, at)
   const id = at < 0 ? '' : anchor.slice(at + 1)
-  if (kind === 'approval' && id) return `${prefix}/home/approvals?open=${encodeURIComponent(id)}`
+  if (kind === 'approval' && id) return approvalNoticeHref(prefix, id, opened.record.type)
   if (kind === 'task' && id) return `${prefix}/home/tasks?open=${encodeURIComponent(id)}`
   if (kind === 'today' && id) return `${prefix}/home/today?open=${encodeURIComponent(id)}`
   return `${prefix}${recordAddress({ type: opened.record.type, id: opened.record.id, label: opened.record.label, companyId: opened.companyId }, BUILT)}`
