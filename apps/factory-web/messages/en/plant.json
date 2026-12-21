@@ -816,7 +816,7 @@
     "lockedJoined": "{machine} locked as unsafe; this request joined the lock",
     "onTheWay": "{machine}: the station sees a technician on the way",
     "works": "{machine}: confirmed it works again",
-    "leadConfirmed": "{number}: the line lead confirmed it works",
+    "leadConfirmed": "{number}: the team leader confirmed it works",
     "leadRefused": "{number}: not confirmed",
     "photoAdded": "{number}: photo added",
     "voiceAdded": "{number}: voice note added"
@@ -949,7 +949,7 @@
     "submit": "Lock machine",
     "held": {
       "locked": "The machine is already locked as unsafe.",
-      "notAllowed": "This site lets only line leads and technicians lock a machine."
+      "notAllowed": "This site lets only team leaders and technicians lock a machine."
     }
   },
   "routing": {
@@ -1050,8 +1050,8 @@
     }
   },
   "lead": {
-    "title": "Line lead confirms",
-    "body": "The person who asked confirms the machine works: on the tablet the line lead, here a person who triages the requests.",
+    "title": "Team leader confirms",
+    "body": "The person who asked confirms the machine works: on the tablet the team leader, here a person who triages the requests.",
     "confirm": "Confirm it works",
     "by": "Confirmed by",
     "at": "When",
@@ -1077,11 +1077,11 @@
     "WORKS_CONFIRMED": "Confirmed already: it works again.",
     "CLOSED_WITHOUT_JOB": "Closed without a job: nothing to confirm.",
     "H1_HELD": "The site keeps the Owner's rule: anyone at the station locks, only a technician signs it safe.",
-    "LOCK_NOT_ALLOWED": "This site lets only line leads and technicians lock a machine.",
+    "LOCK_NOT_ALLOWED": "This site lets only team leaders and technicians lock a machine.",
     "LOCKED_ALREADY": "The machine is locked as unsafe already: read it again.",
     "MERGE_NOTHING": "Pick the requests to merge.",
     "NOT_HANDED_BACK": "The job is not handed back yet.",
-    "LEAD_CONFIRMED": "The line lead confirmed it works already.",
+    "LEAD_CONFIRMED": "The team leader confirmed it works already.",
     "FILES_CLOSED": "Closed: no more photos or voice notes.",
     "ORDER_INCOMPLETE": "The order names every rule: read them again."
   }

@@ -27,6 +27,9 @@ import { passableCodeOf, RELEASE_OVERRIDE_CODES, type ReleaseOverrideCode, type 
  *              company has several plants), WORK_ORDER_SERIES (no active work order number series), SAME_SIZE_TWICE (two lines of one
  *              style, colour and size: one cell per colour and size), and WORK_ORDERS for any other refusal, in its own words (`cause`).
  *              A size out of the style's range is no refusal: the print makes the cell and its release warns SIZE_RANGE (B14).
+ *              FR-2 (R2 #16): the two rare causes have their own codes too, picked by the refusal's path (never by its English):
+ *              MAKING_SITE_INACTIVE (the lines' making site is not an active plant: `body/siteId`) and REVISION_OBSOLETE (the lines are
+ *              ordered to a revision that is OBSOLETE now: `body/styleRevisionId`). WORK_ORDERS stays the last fallback.
  *
  * owr-print-override and owr-ov-b1 (the Owner, 2026-12-04: "in manufacturing, everything should be able to be overridden"): a problem
  * of a BLOCKED release check that this person may pass with a reason (work-orders/release-overrides: a cell line the BOM does not cover,
@@ -44,7 +47,7 @@ export type CheckClass = (typeof CHECK_CLASSES)[number]
  * WORK_ORDER_SERIES, SAME_SIZE_TWICE) — and (owr-ov-b1, BLOCKS B27) BASKETS: more baskets than one print makes (the press refused it,
  * the preview never said it).
  */
-export const PRINT_EXTRA_CHECKS = ['COMPLIANCE_GATE', 'CREDIT_HOLD', 'CREDIT_WARN', 'WORK_ORDERS', 'BASKETS', 'PRODUCT_RELEASE', 'SIZES_TO_FOLLOW' /* owr-s2-ov2b */, 'MAKING_SITE', 'WORK_ORDER_SERIES', 'SAME_SIZE_TWICE' /* vid PR-17 */] as const
+export const PRINT_EXTRA_CHECKS = ['COMPLIANCE_GATE', 'CREDIT_HOLD', 'CREDIT_WARN', 'WORK_ORDERS', 'BASKETS', 'PRODUCT_RELEASE', 'SIZES_TO_FOLLOW' /* owr-s2-ov2b */, 'MAKING_SITE', 'WORK_ORDER_SERIES', 'SAME_SIZE_TWICE' /* vid PR-17 */, 'MAKING_SITE_INACTIVE', 'REVISION_OBSOLETE' /* FR-2 */] as const
 export type PrintExtraCheck = (typeof PRINT_EXTRA_CHECKS)[number]
 
 export type PrintCheckCode = ReleaseCheckCode | PrintExtraCheck | ReleaseOverrideCode
@@ -70,6 +73,9 @@ export const CHECK_CLASS: Readonly<Record<PrintCheckCode, CheckClass>> = Object.
   MAKING_SITE: 'STRUCTURE',
   WORK_ORDER_SERIES: 'STRUCTURE',
   SAME_SIZE_TWICE: 'STRUCTURE',
+  // FR-2 (R2 #16): the two rare causes, each its own code (before: WORK_ORDERS with the create's English inside the Italian words).
+  MAKING_SITE_INACTIVE: 'STRUCTURE',
+  REVISION_OBSOLETE: 'STRUCTURE',
   // owr-ov-b1: the release's stops passed with a reason (work-orders/release-overrides).
   BOM_GAP: 'WARN',
   SIZE_RANGE: 'WARN',
@@ -93,6 +99,7 @@ export interface PrintProblem {
    * words stay the API's English). SIZES_TO_FOLLOW: `line`, `count`; BASKETS: `count`, `max`. Absent: the code alone says it.
    * vid PR-17: and the names in them — SIZE_RANGE: `line`, `size`, `range` (the style's sizes, ", " between; "" none yet);
    * MAKING_SITE: `style`; SAME_SIZE_TWICE: `style`, `lines` ("2, 3"), `size`; WORK_ORDERS: `style`, `cause` (the API's own words).
+   * FR-2: MAKING_SITE_INACTIVE: `style`; REVISION_OBSOLETE: `style`, `revision` (its number).
    */
   readonly params?: ProblemParams | undefined
 }
@@ -193,6 +200,13 @@ export const WORK_ORDER_SERIES_WORDS = 'The company has no active work order num
 /** SAME_SIZE_TWICE: two lines (or more) of one style, colour and size would share a work order, which holds one cell per colour and size. */
 export const sameSizeTwiceWords = (style: string, lines: readonly number[], size: string): string =>
   `Lines ${lines.join(', ')} are the same colour and size ${size} of ${style}: one work order holds one cell per colour and size. Make one of them its own work order first: Make work orders… in that line's menu.`
+
+/** FR-2 (R2 #16) MAKING_SITE_INACTIVE: the making site the lines of one style name is not an active plant ("Make work orders…" chooses another). */
+export const makingSiteInactiveWords = (style: string): string => `The making site of ${style} is not an active plant: choose another one in Make work orders… first.`
+
+/** FR-2 (R2 #16) REVISION_OBSOLETE: the lines of one style are ordered to a revision that is obsolete now; who manages the products decides. */
+export const revisionObsoleteWords = (style: string, revision: number): string =>
+  `The order lines of ${style} are made to revision ${revision}, which is obsolete: a person who manages the products decides which revision they are made to.`
 
 /** WORK_ORDERS: any other refusal of the work order of a style, the cause in the create's own words. */
 export const workOrderRefusedWords = (style: string, cause: string): string => `The work order of ${style} cannot be made: ${cause}`

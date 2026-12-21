@@ -655,8 +655,10 @@ function AddWorkerModal({ model, open, onClose, actions }: { model: UsersViewMod
       >
         <div className="fw-adm-modal-body">
           <p className="fw-adm-intro">{t('users.worker.madeBody')}</p>
+          {/* fix round 21 Dec (FR-4, R3 #9): the table's name is the sentence people see above it (it said "Next steps" to a screen
+              reader only). */}
           <SummaryTable
-            label={t('users.worker.nextSteps')}
+            label={t('users.worker.madeBody')}
             columns={[t('users.worker.step'), t('users.worker.how')]}
             rows={[
               { id: 'badge', cells: [t('users.worker.badgeStep'), t('users.worker.badgeHow')] },

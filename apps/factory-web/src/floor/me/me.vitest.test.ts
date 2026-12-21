@@ -138,7 +138,7 @@ describe('owb-fl-lm1 — the Me page as the prototype draws it', () => {
   it('owr-s5-16: Me draws no no-network line of its own (the prototype\'s is ONE line in the foot of every floor page, the frame\'s)', () => {
     const html = draw(createElement(MeView, { model: { ...model, record: [] }, onAction: () => undefined }))
     expect(html).not.toContain('No network')
-    expect(html).not.toContain('Saved on this phone')
+    expect(html).not.toContain('Saved here') // pin moved (fix round 21 Dec, FR-4 R3 #11): true on a tablet and on a phone
     for (const gone of ['waiting_one', 'waiting_other', 'offline_one', 'offline_other']) expect((en.me as Record<string, unknown>)[gone]).toBeUndefined()
   })
 

@@ -3,7 +3,7 @@
   "loading": "Lettura delle etichette dell’ordine…",
   "noPermission": {
     "title": "Le etichette capo non sono per il tuo ruolo",
-    "body": "Per stampare le etichette capo serve il permesso etichette a questa postazione. Chiedi al tuo capo reparto."
+    "body": "Per stampare le etichette capo serve il permesso etichette a questa postazione. Chiedi al tuo capo squadra."
   },
   "scan": {
     "title": "Per quale ordine di lavoro?",

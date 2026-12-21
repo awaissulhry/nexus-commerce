@@ -3,7 +3,7 @@ import { targetStopIssues } from '../line-checks/target-overrides' // owr-s4-ov4
 import { toMinorUnits, type CurrencyCode, type MinorUnits } from '@nexus/factory-domain/core/money'
 import { businessDate } from '@nexus/factory-domain/core/time' // B-OL-033
 import type { SnapshotHeader, SnapshotLine } from '@nexus/factory-domain/sales/amendments/amendments'
-import { isIssueList, piecesOf, priceBasisOf, priceText, priceVersion, resolvePrice, sizeGrid, type SaleTaxMode, type SizeInput, type SizeRow } from '@nexus/factory-domain/sales/quotes/quotes'
+import { isIssueList, madeToMeasureGrid, piecesOf, priceBasisOf, priceText, priceVersion, resolvePrice, sizeGrid, type SaleTaxMode, type SizeInput, type SizeRow } from '@nexus/factory-domain/sales/quotes/quotes'
 import { QUOTE_RULE_DEFAULTS } from '@nexus/factory-domain/sales/quotes/rules'
 import type { PriceBasis } from '@nexus/factory-domain/tax/vat-summary'
 import type { VatTreatment } from '@nexus/factory-domain/tax/vat-treatment'
@@ -229,6 +229,12 @@ export interface NewLineInput {
    * follow: the order's SIZES_TO_FOLLOW warning, manual.ts); at least the pieces of its sizes. Absent: its sizes are its pieces.
    */
   readonly pieces?: number | null | undefined
+  /**
+   * FR-2 (fix round 2026-12-21, R2 #14; rule R3): a made-to-measure row of a customer's order made an order line (its MTM_AS_ORDER passed,
+   * portal-ordering/office.ts orderBodyOf) — its sizes are its people's base sizes: no size and no SKU of the product is asked
+   * (targetStopIssues, sizeGrid), the line keeps its base-size rows and the product never changes. Internal: no HTTP body names it.
+   */
+  readonly madeToMeasure?: boolean | undefined
 }
 
 /**
@@ -286,7 +292,9 @@ export async function newLineDraft(
 ): Promise<LineDraft | Issue[]> {
   // owr-s4-ov4b (BLOCKS A20): a style archived, a colourway not active, a size outside the range or without its SKU → `override/<CODE>`
   // (planRefusal makes it the kit's 409); with the override the command fixed the product before the plan (addToStyleAnyway).
-  const stops = await targetStopIssues(db, ctx.companyId, { styleId: input.styleId, colourwayId: input.colourwayId, sizes: input.sizes.filter((row) => row.quantity > 0).map((row) => row.size) }, null, ctx.managesStyles ?? true)
+  // FR-2 (R2 #14): a made-to-measure line asks no size and no SKU of its product (an archived style, a colourway not active still stop).
+  const madeToMeasure = input.madeToMeasure === true
+  const stops = await targetStopIssues(db, ctx.companyId, { styleId: input.styleId, colourwayId: input.colourwayId, sizes: madeToMeasure ? [] : input.sizes.filter((row) => row.quantity > 0).map((row) => row.size) }, null, ctx.managesStyles ?? true)
   // PR-3 (B7 = R2 D7, "ONE 409 for ONE press"): the price stop the line meets once its product is fixed is said in the SAME refusal
   // (priceStopBeside); still an early return — lineTarget and sizeGrid would add plain problems, and the kit's 409 would become a 400.
   if (stops.length > 0) return [...stops, ...(await priceStopBeside(db, ctx, input, agreed))]
@@ -300,7 +308,8 @@ export async function newLineDraft(
   // owr-s2-ov2b (BLOCKS A11, A13): with its pieces (`pieces`) a line may name none of its sizes yet; the ones it names are checked.
   const count = input.pieces ?? null
   const typedPieces = input.sizes.reduce((sum, row) => sum + (row.quantity > 0 ? row.quantity : 0), 0)
-  const sizes: SizeRow[] | Issue[] = count !== null && typedPieces === 0 ? [] : sizeGrid(input.sizes, target.grid, `${at}/sizes`)
+  // FR-2 (R2 #14): a made-to-measure line keeps its base-size rows, in the product's range or not (Print and start warns SIZE_RANGE).
+  const sizes: SizeRow[] | Issue[] = count !== null && typedPieces === 0 ? [] : sizeGrid(input.sizes, madeToMeasure ? madeToMeasureGrid(target.grid, input.sizes) : target.grid, `${at}/sizes`)
   const listed = listPriceOf(ctx.chain, ctx.taxMode, ctx.party, target.style.id, target.colourway.id)
   // owr-s4-1: the agreed (or offered) price first, on the order's basis; else the list price as before.
   const agreedPrice = agreed?.price && agreed.price.source !== 'LIST' ? agreedOnBasis(agreed.price.unitPrice, ctx.taxMode, ctx.party) : null

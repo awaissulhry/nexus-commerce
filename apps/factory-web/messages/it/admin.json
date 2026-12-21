@@ -742,7 +742,7 @@
       "language": "Lingua dell'invito e dell'Ufficio",
       "noAssign": "Puoi invitare ma non dare ruoli: accederanno senza vedere nulla finché un amministratore non ne dà uno.",
       "noRoles": "Non è stato possibile leggere i ruoli.",
-      "stepUp": "L'invito chiede un codice nuovo dall'app di autenticazione.",
+      "stepUp": "L'invito potrebbe chiedere un codice nuovo dall'app di autenticazione.",
       "nobody": "Aggiungi almeno una persona.",
       "exists": "Questo indirizzo ha già un account.",
       "twice": "Questo indirizzo è ripetuto.",
@@ -866,7 +866,6 @@
       "go": "Aggiungi l'operatore",
       "made": "Accesso dal tablet creato per {name}",
       "madeBody": "Due cose prima del primo accesso dal tablet:",
-      "nextSteps": "Prossimi passi",
       "step": "Passo",
       "how": "Come",
       "badgeStep": "Stampa un badge",
@@ -1082,7 +1081,7 @@
       "hint": "Cosa fanno sul tablet; al massimo vedono le paghe e il proprio cottimo.",
       "change": "Cambia ruoli",
       "dialog": "Ruoli di reparto di {name}",
-      "stepUp": "Cambiare i ruoli di reparto chiede un codice nuovo."
+      "stepUp": "Cambiare i ruoli di reparto potrebbe chiedere un codice nuovo."
     },
     "deactivate": {
       "title": "Disattiva",
@@ -1120,7 +1119,7 @@
         "body": "Potrà di nuovo accedere dal tablet con badge e PIN.",
         "go": "Riattiva"
       },
-      "stepUp": "Questo chiede un codice nuovo dall'app di autenticazione."
+      "stepUp": "Potrebbe chiedere un codice nuovo dall'app di autenticazione."
     },
     "done": {
       "saved": "Salvato.",
@@ -1961,8 +1960,8 @@
     "production_bundles": "Creare i cesti e stamparne i cartellini",
     "production_scan": "Dichiarare i cesti fatti in una fase",
     "production_scan_correct": "Decidere le correzioni delle scansioni del reparto",
-    "production_scan_override": "Sbloccare una scansione trattenuta con il proprio PIN (caposquadra)",
-    "production_scan_behalf": "Registrare un rapporto per chi non ha potuto scansionare (caposquadra, responsabile di produzione)",
+    "production_scan_override": "Sbloccare una scansione trattenuta con il proprio PIN (capo squadra)",
+    "production_scan_behalf": "Registrare un rapporto per chi non ha potuto scansionare (capo squadra, responsabile di produzione)",
     "production_extraops_add": "Aggiungere un'operazione non prevista a un ordine di produzione",
     "production_serials": "Stampare le etichette dei capi all'ultima fase",
     "quality_inspections_view": "Vedere le ispezioni finali e i controlli di rilascio",

@@ -45,7 +45,7 @@
   "who": {
     "read": "Badge letto",
     "reading": "Lettura del badge…",
-    "unknown": "Questo badge non è conosciuto qui, oppure la persona non lavora più qui. Chiedi al capo reparto.",
+    "unknown": "Questo badge non è conosciuto qui, oppure la persona non lavora più qui. Chiedi al capo squadra.",
     "byName": "Scegli invece un nome",
     "useBadge": "Scansiona invece un badge",
     "noRoster": "Questo tablet non ha un elenco di nomi: scansiona il badge."

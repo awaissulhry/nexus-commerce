@@ -47,7 +47,7 @@ const ROUTES: Route[] = [
   route(1, { code: 'MACHINE_STOP', kind: 'MACHINE', labelIt: 'Macchina ferma', labelEn: 'Machine stopped', icon: 'alert', colour: '#e5484d', responder: asTeam(TEAMS[1]!, 3), escalateAfterMinutes: 5, waitingCode: waiting('WAIT_HELP'), usedCount: 31, openCount: 1 }),
   route(2, { code: 'MATERIAL_SHORT', kind: 'MATERIAL', labelIt: 'Manca materiale', labelEn: 'Material short', icon: 'package', colour: '#b87503', responder: asTeam(TEAMS[2]!, 4), escalateAfterMinutes: 10, waitingCode: waiting('WAIT_HELP'), usedCount: 58, openCount: 2 }),
   route(3, { code: 'QUALITY_DOUBT', kind: 'QUALITY', labelIt: 'Dubbio qualità', labelEn: 'Quality doubt', icon: 'shield', colour: '#7400bc', responder: asTeam(TEAMS[3]!, 2), usedCount: 12 }),
-  route(4, { code: 'TEAM_LEADER', kind: 'SUPERVISOR', labelIt: 'Caposquadra', labelEn: 'Team leader', escalateAfterMinutes: 5, usedCount: 20 }),
+  route(4, { code: 'TEAM_LEADER', kind: 'SUPERVISOR', labelIt: 'Capo squadra', labelEn: 'Team leader', escalateAfterMinutes: 5, usedCount: 20 }),
   route(5, { code: 'RECUT', kind: 'MATERIAL', labelIt: 'Ritaglio', labelEn: 'Recut needed', active: false, responder: { kind: 'TEAM', team: { id: uid('4343', 9), code: 'TAG', name: 'Taglio (vecchia)', active: false }, members: 0 }, usedCount: 4 }),
 ]
 const HELP: HelpCode[] = [

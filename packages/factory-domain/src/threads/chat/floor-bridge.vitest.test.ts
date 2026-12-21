@@ -65,7 +65,7 @@ describe('the shown name (the only name the brand reads)', () => {
     expect(leader('  Sewing  line ')).toBe('Team leader · Sewing line')
     expect(leader(null)).toBe('Team leader')
     expect(leader('   ')).toBe('Team leader')
-    expect(leader('Taglio', 'it')).toBe('Caposquadra · Taglio')
+    expect(leader('Taglio', 'it')).toBe('Capo squadra · Taglio')
     const long = leader('A department with a very, very long name indeed')
     expect(long.length).toBe(FLOOR_BRIDGE_LIMITS.shownName)
     expect(long.endsWith('…')).toBe(true)

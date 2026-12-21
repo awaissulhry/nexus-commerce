@@ -200,7 +200,7 @@ describe('step 5 — Me: My day keeps its numbers offline, My record\'s line as 
     expect(line).not.toContain('lucide-history')
     expect(line).toContain('<bdi class="fw-me-logcode">B-0001J2</bdi>')
     expect(line).not.toContain(CODE)
-    const order = ['Paused', 'B-0001J2', 'fw-me-logfrom', 'Working', 'lucide-arrow-right', 'Paused', 'On this phone'].reduce<number[]>((at, word) => [...at, line.indexOf(word, (at[at.length - 1] ?? -1) + 1)], [])
+    const order = ['Paused', 'B-0001J2', 'fw-me-logfrom', 'Working', 'lucide-arrow-right', 'Paused', 'Saved here'].reduce<number[]>((at, word) => [...at, line.indexOf(word, (at[at.length - 1] ?? -1) + 1)], [])
     expect(order.every((at) => at >= 0)).toBe(true)
   })
 

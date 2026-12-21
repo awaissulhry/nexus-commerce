@@ -156,7 +156,7 @@
     "problem": {
       "validation_failed": "La stampante di etichette della postazione non può stamparla (non è impostata, o le etichette sono troppo piccole). Stampala in PDF qui.",
       "invalid_state": "La stampante di etichette ora non prende lavori. Stampala in PDF qui, o più tardi.",
-      "forbidden": "Il tuo ruolo qui non stampa etichette. Chiedi al tuo capoturno.",
+      "forbidden": "Il tuo ruolo qui non stampa etichette. Chiedi al tuo capo squadra.",
       "conflict": "Un cartone è cambiato mentre si preparava l'etichetta: stampala di nuovo.",
       "other": "L'etichetta collo non è stata stampata. Stampala di nuovo, o in PDF qui."
     },

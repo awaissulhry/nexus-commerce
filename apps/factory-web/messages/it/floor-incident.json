@@ -14,7 +14,7 @@
     "helpCall": "Chiama aiuto: {call}",
     "callName": {
       "SAFETY": "Sicurezza",
-      "TEAM_LEADER": "Capo reparto"
+      "TEAM_LEADER": "Capo squadra"
     },
     "helpOneTap": "Un tocco manda la chiamata. Funziona anche senza rete.",
     "helpCalled": "Aiuto chiamato: {call}",

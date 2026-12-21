@@ -33,14 +33,15 @@ const draw = (element: ReturnType<typeof createElement>) => renderToString(creat
 describe('W-6, W-19, W-83: a basket with no picture', () => {
   it('the Problem and Ask windows draw the shirt mark in the picture square (P basketPic always draws a garment)', () => {
     const view = src('./basket/help/view/HelpWindowView.tsx')
-    expect(view).toContain('{model.basket.picture ? <img src={model.basket.picture} alt="" /> : <Shirt className="fw-h2-nopic" />}')
+    // PR-14 (#3336): a stored picture is drawn by StoreImage (an <img>, never an expired address); no picture still draws the shirt.
+    expect(view).toContain('{model.basket.picture ? <StoreImage src={model.basket.picture} alt="" /> : <Shirt className="fw-h2-nopic" />}')
     const sheet = css('./basket/help/help2.css')
     expect(sheet).toContain('.fw-h2-basket-pic > .fw-h2-nopic {')
   })
 
   it('Show the place: the shirt behind the nine places, and the window closes by its × only (no foot Close)', () => {
     const spot = src('./basket/help/view/SpotWindow.tsx')
-    expect(spot).toContain('{picture ? <img src={picture} alt="" /> : <Shirt className="fw-h2-nopic" aria-hidden />}')
+    expect(spot).toContain('{picture ? <StoreImage src={picture} alt="" /> : <Shirt className="fw-h2-nopic" aria-hidden />}') // PR-14 (#3336)
     expect(spot).not.toContain('footer=')
     expect(spot).not.toContain("t('window.close')")
     const sheet = css('./basket/help/help2.css')
@@ -143,7 +144,7 @@ describe('W-4: the department window, the skip link, the no-network words', () =
     // Pin moved (owr-s5-40 step 2d): the line is the floor's two-line word (fw: Urdu above its small English word; one word in it / en).
     expect(src('./basket/home/view/DepartmentPick.tsx')).toContain("fw(model.leader ? 'dept.note' : 'dept.noteWorker')")
     expect(words('en', 'floor-basket', 'dept.noteWorker')).toBe('The office sets the department of this device. Here you can tap, to test each department.')
-    expect(words('en', 'floor-basket', 'dept.note')).toBe('This phone stands in one department. Tap to change it.')
+    expect(words('en', 'floor-basket', 'dept.note')).toBe('This device stands in one department. Tap to change it.') // pin moved (fix round 21 Dec, FR-4 R3 #11): true on a tablet and on a phone
     for (const locale of ['it', 'ur'] as const) expect(words(locale, 'floor-basket', 'dept.noteWorker'), locale).toBeTruthy()
     // Both hosts of the window say who reads it.
     expect(src('./basket/home/home-kit.ts')).toContain("leader: me?.permissions.includes('floor.lead') ?? false")

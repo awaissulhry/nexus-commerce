@@ -44,6 +44,7 @@ import {
 } from './api'
 import { bandProductionOf, mayAskChangeOf, orderBandOf } from './band'
 import { saveBytes, useOffline, usePortalOrderFiles } from './hooks'
+import { browserClipboard, tryCopy } from './copy-text' // FR-3 (R1 CUS-08): a copy says whether it copied
 import { useFilesTabActs } from './files-tab' // owb-po-lm4
 import { usePortalFileTiles } from './files-tiles' // s3-files (N11, N31): the ONE files list's own doors
 // owr-s1-f14a (FINISH CHAT 11; P dl.js:80): the Files tab's ONE viewer — the office's hook (lib), on the customer's own files route.
@@ -1036,8 +1037,13 @@ function OrderContainer({ id }: { id: string }) {
   }
   // ---- end F-PR-12c
 
+  // FR-3 (R1 found 1): a copy the browser refuses (or no clipboard) says so, with the number itself — before, nothing was said.
   const copy = (text: string) => {
-    void navigator.clipboard?.writeText(text).then(() => {
+    void tryCopy(text, browserClipboard()).then((outcome) => {
+      if (outcome === 'notCopied') {
+        setNotice({ tone: 'warning', key: 'shipments.copyNotCopied', params: { number: text } })
+        return
+      }
       setCopied(text)
       setTimeout(() => setCopied((current) => (current === text ? null : current)), 2000)
     })
@@ -1046,13 +1052,19 @@ function OrderContainer({ id }: { id: string }) {
   // B-W2b-170: "Copy tracking link" — a new link to the shipment's branded tracking page (its address in this answer only).
   // N22 (session 6): the brand's Admin hides the addresses from this person: a tracking link shows where the goods go.
   const linkHeld = preview ? t('shipments.copyLinkPreview') : record && isHiddenAddress(record.order.shipTo) ? t('shipments.copyLinkHidden') : offline ? t('held.offline') : null
+  // FR-3 (R1 CUS-08 + found 2): making the link and copying it are two steps. Only a link NOT made says "not made"; a link made but not
+  // copied (the browser refused, or no clipboard) is shown in the notice, so no second link has to be made.
   const copyTrackingLink = (shipmentId: string) => {
     if (linkHeld) return
     makeTrackingLink(api, id, shipmentId, newIdempotencyKey())
       .then((made) => {
         if (!made.url) throw new Error('no link')
         const url = made.url
-        return navigator.clipboard?.writeText(url).then(() => {
+        void tryCopy(url, browserClipboard()).then((outcome) => {
+          if (outcome === 'notCopied') {
+            setNotice({ tone: 'warning', key: 'shipments.copyLinkNotCopied', params: { url } })
+            return
+          }
           setCopied(`link:${shipmentId}`)
           setTimeout(() => setCopied((current) => (current === `link:${shipmentId}` ? null : current)), 2000)
         })

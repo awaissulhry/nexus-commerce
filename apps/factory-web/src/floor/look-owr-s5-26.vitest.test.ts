@@ -319,7 +319,8 @@ describe('step 7 — the home with no network keeps this person\'s last lists re
     expect(view).toContain('keepHome(person, answer.value, at)')
     expect(view).toContain("setLoad(answer.problem.kind === 'offline' ? offlineHomeOf(person) : { state: 'unavailable' })")
     // the kept read is the home's own `ready` state: the lists drawn as read, the foot line is the frame's (owr-s5-25 step 7)
-    expect(src('./frame/view/FloorFrameView.tsx')).toContain('<FloorOfflineLine online={reachable} waiting={frame.pending} />') // owr-a-gh5 (pin moved: A10)
+    // pin moved (fix round 21 Dec, FR-4 R3 #11): the line says what the device is (this phone / this tablet / this device)
+    expect(src('./frame/view/FloorFrameView.tsx')).toContain("<FloorOfflineLine online={reachable} waiting={frame.pending} device={frame.device ?? 'device'} />") // owr-a-gh5 (pin moved: A10)
   })
 })
 

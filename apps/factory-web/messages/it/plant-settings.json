@@ -415,7 +415,7 @@
     "by": {
       "ANYONE_AT_STATION": "Chiunque alla postazione",
       "ANYONE_AT_STATIONHint": "Il valore predefinito: chi vede il pericolo blocca subito la macchina dal tablet o dall’ufficio.",
-      "LEADS_AND_TECHNICIANS": "Solo capilinea e tecnici"
+      "LEADS_AND_TECHNICIANS": "Solo capi squadra e tecnici"
     },
     "signSafeBy": "Chi firma di nuovo la sicurezza",
     "sign": {

@@ -46,7 +46,7 @@
     "NOT_QUALIFIED": "Questa persona non è ancora abilitata a questa fase.",
     "TAKE_OVER_RUNNING": "Qualcuno ci sta lavorando: prima viene messo in pausa per loro.",
     "OTHER_RUNNING": "Lavora a un altro cesto: prima viene messo in pausa.",
-    "BASKET_OTHER_TEAM": "Questo cesto è di un'altra squadra: lo assegna il suo caposquadra.",
+    "BASKET_OTHER_TEAM": "Questo cesto è di un'altra squadra: lo assegna il suo capo squadra.",
     "PERSON_OTHER_TEAM": "Questa persona oggi è in un'altra squadra."
   },
   "refused": {

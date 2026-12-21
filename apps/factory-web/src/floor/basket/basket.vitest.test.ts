@@ -500,7 +500,7 @@ describe('the basket home at 390 px', () => {
     const pick = { ...homeModel().pick, open: true }
     // The DS window draws into <body> in a browser only: its body is drawn here; its note is the catalogue's.
     const html = draw(createElement(DepartmentTiles, { model: pick, onAction: () => undefined }), 'en')
-    expect(CATALOGUE.en['floor-basket']!['dept.note']).toBe('This phone stands in one department. Tap to change it.')
+    expect(CATALOGUE.en['floor-basket']!['dept.note']).toBe('This device stands in one department. Tap to change it.') // pin moved (fix round 21 Dec, FR-4 R3 #11): true on a tablet and on a phone
     expect(CATALOGUE.en['floor-basket']!['dept.close']).toBeUndefined()
     expect(html).toContain('fw-dpick')
     expect(html.match(/fw-dpick-tile/g)?.length).toBe(3)

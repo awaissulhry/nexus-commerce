@@ -181,7 +181,8 @@ describe('every floor design case draws in both languages', () => {
     // Pin moved (owr-s5-25 step 7, to the new truth — the design's fNet): offline, the ONE foot line with the count in its chip; no card
     // at the top, so no "Open queue" (the card stays only for refused actions: the refused case below).
     const waiting = render(homeScreen as DesignScreen<unknown>, homeScreen.cases.find((item) => item.id === 'queue-offline-pending')!.model, 'en')
-    expect(waiting).toContain('No network. Your work is saved on this phone.')
+    // pin moved (fix round 21 Dec, FR-4 R3 #11): a station's tablet says "this tablet"
+    expect(waiting).toContain('No network. Your work is saved on this tablet.')
     expect(waiting).toMatch(/<b>4<\/b>[\s\S]*?wait/)
     expect(waiting).not.toContain('Open queue')
     expect(waiting).not.toContain('nds-floor-offline')

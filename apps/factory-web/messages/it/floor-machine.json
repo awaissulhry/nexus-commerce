@@ -32,7 +32,7 @@
     "error": "La fotocamera non è partita. Consentila in Android, oppure usa lo scanner."
   },
   "held": {
-    "noReport": "Il tuo ruolo qui non segnala guasti. Chiedi al tuo caposquadra.",
+    "noReport": "Il tuo ruolo qui non segnala guasti. Chiedi al tuo capo squadra.",
     "machineFirst": "Prima scansiona o tocca la macchina.",
     "retired": "Questa macchina è dismessa: la sua targhetta non segnala più guasti.",
     "busy": "Invio in corso…",
@@ -85,7 +85,7 @@
     "works": "Funziona",
     "acknowledge": "Vista",
     "onTheWay": "Sto arrivando",
-    "leadConfirm": "Caposquadra: funziona",
+    "leadConfirm": "Capo squadra: funziona",
     "incident": "Segnala un incidente"
   },
   "symptom": {
@@ -106,7 +106,7 @@
     "title": "Segnalato: {machine}",
     "titleUnsafe": "Segnalata non sicura: {machine}",
     "sending": "Invio alla manutenzione in corso.",
-    "waits": "Salvato su questo tablet: la manutenzione lo saprà quando torna la rete. Se è urgente o pericoloso, avvisa subito il tuo caposquadra.",
+    "waits": "Salvato su questo tablet: la manutenzione lo saprà quando torna la rete. Se è urgente o pericoloso, avvisa subito il tuo capo squadra.",
     "recorded": "La manutenzione l'ha ricevuto.",
     "now": "La manutenzione l'ha ricevuto. {machine} ora è: {status}.",
     "unsafeNext": "Non usare la macchina. Un tecnico la controlla e la firma sicura.",
@@ -157,12 +157,12 @@
     "reopened": "{job} è di nuovo in corso.",
     "signed": "{machine} è firmata sicura.",
     "handedBack": "{job} riconsegnato: lo chiude l'ufficio.",
-    "leadConfirmed": "{job}: il caposquadra ha confermato che {machine} funziona.",
+    "leadConfirmed": "{job}: il capo squadra ha confermato che {machine} funziona.",
     "request": {
       "works": "Grazie: la manutenzione sa che {machine} funziona di nuovo.",
       "acknowledged": "Vista: la postazione sa che la manutenzione se ne occupa.",
       "onTheWay": "Stai arrivando: la postazione vede che un tecnico arriva.",
-      "leadConfirmed": "Confermato come caposquadra: {machine} funziona.",
+      "leadConfirmed": "Confermato come capo squadra: {machine} funziona.",
       "added": "Aggiunta alla segnalazione.",
       "kept": "Salvato su questo tablet: arriva alla manutenzione quando torna la rete."
     }
@@ -178,7 +178,7 @@
     "last": "Gli ultimi interventi sulla macchina",
     "lastNone": "Nessun intervento precedente su questa macchina.",
     "repeat": "{count} guasti negli ultimi 30 giorni: cerca la causa.",
-    "leadConfirmed": "Il caposquadra ha confermato che funziona alle {time}."
+    "leadConfirmed": "Il capo squadra ha confermato che funziona alle {time}."
   },
   "handBack": {
     "title": "Riconsegna {job} · {machine}",
@@ -297,15 +297,15 @@
       "fix": "Segnala un nuovo guasto se la macchina ancora non funziona."
     },
     "LOCK_NOT_ALLOWED": {
-      "message": "In questo stabilimento bloccano una macchina solo i capisquadra e i tecnici.",
-      "fix": "Avvisa subito il tuo caposquadra, che la blocca."
+      "message": "In questo stabilimento bloccano una macchina solo i capi squadra e i tecnici.",
+      "fix": "Avvisa subito il tuo capo squadra, che la blocca."
     },
     "NOT_HANDED_BACK": {
-      "message": "L'intervento non è riconsegnato: il caposquadra conferma quando lo è.",
+      "message": "L'intervento non è riconsegnato: il capo squadra conferma quando lo è.",
       "fix": "Conferma quando il tecnico ha riconsegnato la macchina."
     },
     "LEAD_CONFIRMED": {
-      "message": "Il caposquadra ha già confermato questo intervento.",
+      "message": "Il capo squadra ha già confermato questo intervento.",
       "fix": "Rileggilo."
     },
     "FILES_CLOSED": {

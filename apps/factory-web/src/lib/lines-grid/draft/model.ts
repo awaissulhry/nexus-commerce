@@ -67,6 +67,10 @@ export interface DraftGridLine {
   readonly product: { readonly id: string; readonly name: string; readonly code: string; readonly own: boolean | null } | null
   /** The customer's own words for the product (a line in words), else null. */
   readonly words: string | null
+  /** FR-7: the line's OWN words (its description; `words` may say its garment type's words instead), and its garment type's code — so a
+   *  copy of the row names the garment type, never its words as a description. Null: none (a catalogue line has neither). */
+  readonly description: string | null
+  readonly garmentType: string | null
   readonly kind: ProductType | null
   /** The factory's own name of the kind ("Suit tag"), where the read gives it. */
   readonly kindName: string | null
@@ -118,7 +122,10 @@ export function draftGridLinesOf(request: DraftGridRequest, styles: readonly Mod
   const styleOf = new Map(styles.map((style) => [style.id, style]))
   type Base = Omit<DraftGridLine, 'id' | 'lineSize' | 'rowsOfLine' | 'person' | 'size' | 'pieces'>
   const out: DraftGridLine[] = []
-  const productOf = (style: { id: string; code: string; name: string } | null) => (style ? { id: style.id, name: style.name.trim() || style.code, code: style.code, own: styleOf.get(style.id)?.ownLabel ?? null } : null)
+  // FR-7 (R1 l.107 + found 4): the product's name as the page's list says it (the portal's list: in the reader's language), so a picked row
+  // keeps the name it was picked by; the line's own (the API's base name) only when the list has none. The office's list says the same base
+  // names as its lines: its rows do not change.
+  const productOf = (style: { id: string; code: string; name: string } | null) => (style ? { id: style.id, name: styleOf.get(style.id)?.name.trim() || style.name.trim() || style.code, code: style.code, own: styleOf.get(style.id)?.ownLabel ?? null } : null)
   const typeOf = (word: string | null | undefined): ProductType | null => (word && (PRODUCT_TYPES as readonly string[]).includes(word) ? (word as ProductType) : null)
   /** A row per size; a line with one size, or none yet, is one row. */
   const perSize = (base: Base, key: string | null | undefined, sizes: readonly { size: string; quantity: number }[], pieces: number | null) => {
@@ -134,6 +141,8 @@ export function draftGridLinesOf(request: DraftGridRequest, styles: readonly Mod
       ownValues: valuesOf(line.id),
       product: productOf(line.style),
       words: null,
+      description: null,
+      garmentType: null,
       kind: typeOf(style?.productType),
       kindName: style?.kindName ?? null,
       colour: line.colourway ? { id: line.colourway.id, name: line.colourway.name } : null,
@@ -164,6 +173,8 @@ export function draftGridLinesOf(request: DraftGridRequest, styles: readonly Mod
       ownValues: valuesOf(line.id),
       product: productOf(line.style),
       words: line.description?.trim() || (line.garmentType?.words[locale] ?? null),
+      description: line.description?.trim() || null,
+      garmentType: garment,
       kind: typeOf(garment) ?? typeOf(style?.productType),
       kindName: style?.kindName ?? null,
       colour: line.colourway ? { id: line.colourway.id, name: line.colourway.name } : null,
@@ -496,14 +507,39 @@ export async function writeDraftRows(writes: readonly RowWrite[], context: RowIn
   return writes.map((write) => results.get(write.key)!)
 }
 
-/** A row copied as a new one (⌘D: "the next size"): one size of a line with several, with everything the line says. */
+/**
+ * How ⌘D (Copy row) copies a row:
+ *   line    the draft's own route copies the whole line at the end — its kind, product, words, garment type, colours, sizes, choices,
+ *           note, the price it was shown, by person, its own values; never its people (personal data), its files or its address;
+ *   row     the row as a new one through the batch route (`copyOfRow`): one size of a line with several, any row of a sent order (the
+ *           sent order has no copy route);
+ *   people  refused in words: a sent order's line by person keeps its people with them.
+ * FR-7 (fix round 2026-12-21, R2 #18; the hard review P2 § 5 R2-18): a person's row of a roster (by person, not made to measure) shows
+ * that person's size, and the line's copy has no people, so the copy lost the size. It is copied as the ROW: its size and its piece, the
+ * rest as the line's copy says it (`copyOfRow`), never the person. A line by person holds no size rows of its own (its people are its
+ * sizes; the accept reads size rows first), so the domain's own row rule makes the copy a line in that size, not by person. A made-to-
+ * measure row keeps the line's copy, still made to measure: made to measure has no size of its own (MTM_PIECES), its people's base sizes
+ * stay with them.
+ */
+export function copyWayOf(line: Pick<DraftGridLine, 'lineSize' | 'byPerson' | 'peopleOpen' | 'person' | 'size' | 'sizing'>, sent: boolean): 'line' | 'row' | 'people' {
+  if (sent && line.byPerson && !line.peopleOpen) return 'people'
+  if (line.lineSize !== null || sent) return 'row'
+  if (line.byPerson && line.person !== null && line.size !== null && line.sizing !== 'MADE_TO_MEASURE') return 'row'
+  return 'line'
+}
+
+/**
+ * A row copied as a new one (⌘D: "the next size"): one size of a line with several, a person's row of a roster, a sent order's row — with
+ * everything the row says. FR-7: its garment type as itself (its words are never sent back as a description); never a person.
+ */
 export function copyOfRow(line: DraftGridLine, key: string, context: { readonly door: 'portal' | 'office'; readonly price: string | null }): GridRowInput {
   const own = Object.entries(line.ownValues).flatMap(([columnId, value]) => (value === null ? [] : [{ columnId, value }]))
   return {
     key,
     ...(line.product ? { styleId: line.product.id } : {}),
     ...(line.colour ? { colourwayId: line.colour.id } : line.colourText ? { colourText: line.colourText } : {}),
-    ...(line.catalogue || !line.words ? {} : { description: line.words }),
+    ...(line.catalogue || !line.description ? {} : { description: line.description }),
+    ...(line.catalogue || !line.garmentType ? {} : { garmentType: line.garmentType }),
     ...(line.sizing === 'MADE_TO_MEASURE' ? { madeToMeasure: true } : line.size !== null ? { size: line.size } : {}),
     ...(line.pieces !== null ? { pieces: line.pieces } : {}),
     ...(line.note ? { note: line.note } : {}),

@@ -6,7 +6,7 @@
     "loading": "Lettura dell'area di attesa…",
     "noPermission": {
       "title": "Non puoi ricevere merce",
-      "body": "Per ricevere merce serve il ruolo di ricevimento su questo tablet. Chiedi al capoturno."
+      "body": "Per ricevere merce serve il ruolo di ricevimento su questo tablet. Chiedi al capo squadra."
     },
     "supplier": {
       "title": "Chi l'ha mandata?",

@@ -341,17 +341,29 @@ body:has(.fw-portal) > .fw-skip {
   flex-wrap: wrap;
 }
 
-/* owr-gh-c-visual-p4 (glitch hunt V14-P16): IN THE PORTAL THE "·" BETWEEN TWO REFERENCES STAYS WITH THE ONE BEFORE IT. The DS RefPair
-   (inline) draws it at the start of the second reference, so a narrow band wrapped "· Our ref. SEED-PO-0001" onto a line of its own.
-   Here the second reference's dot is hidden and the first one ends with it: a wrap leaves it at the end of a line, as a sentence breaks
-   after a separator (gh-b-24's privacy line does the same). One line wide: the same words, the same dot. packages/ui untouched. */
+/* FR-3 (fix round 2026-12-21, R1 #6; replaces owr-gh-c-visual-p4 V14-P16): IN THE PORTAL THE "·" STANDS ONLY BETWEEN TWO REFERENCES ON
+   ONE LINE. The DS RefPair (inline) draws it at the start of the second reference ("· Our ref. SEED-PO-0001" alone on line 2), V14-P16
+   moved it to the end of the first ("Your ref. X ·" at a line's end): both were called faults. When the two wrap, no dot at all. How
+   (CSS only, packages/ui untouched): the DS dot is hidden; EVERY reference starts with a dot in a box of a fixed width; the pair moves
+   that width (+ the reference's own gap) to the left and its left strip of that width is clipped. The first reference of each line
+   starts at the pair's left edge, so its dot is in the clipped strip; a reference that follows another on the same line shows its dot.
+   The clip leaves 8 px around the other three sides, so a copy button's focus ring (2 px + 1 px off the button) is never cut. The
+   screen and keyboard check (360 / 390 / 720 px, light and dark, Tab to each copy button) is the real test: lead's end check. */
+.fw-portal .nds-refpair[data-layout='inline'] {
+  --fw-ref-dot: 8px;
+  --fw-ref-lead: calc(var(--fw-ref-dot) + var(--nds-space-4));
+  margin-left: calc(-1 * var(--fw-ref-lead));
+  clip-path: inset(-8px -8px -8px var(--fw-ref-lead));
+}
+
 .fw-portal .nds-refpair[data-layout='inline'] .nds-ref-sep {
   display: none;
 }
 
-.fw-portal .nds-refpair[data-layout='inline'] > .nds-ref:has(+ .nds-ref)::after {
+.fw-portal .nds-refpair[data-layout='inline'] > .nds-ref::before {
   content: '·';
   content: '·' / '';
+  flex: 0 0 var(--fw-ref-dot);
   color: var(--nds-text-3);
 }
 
@@ -514,6 +526,21 @@ span.fw-pband-pic {
   .fw-pband.is-two-rows .fw-pband-actions {
     flex-wrap: wrap;
     justify-content: flex-end;
+  }
+
+  /* FR-3 (fix round 2026-12-21, R1 #1; the look of 12-19 at 720 px, Italian): the ⋯ came LAST in a box that wraps freely, so it dropped
+     alone to a third line under the buttons. As the phone's rule below (owr-s1-10): the ⋯ keeps the end of the buttons' FIRST line — the
+     box keeps its 44 px + 8 px free at its right end and the ⋯ stands there; the other buttons wrap before it. */
+  .fw-pband.is-two-rows .fw-pband-actions:not(.is-more-only):has(> .fw-pmore) {
+    position: relative;
+    padding-right: calc(44px + var(--nds-space-8));
+  }
+
+  .fw-pband.is-two-rows .fw-pband-actions:not(.is-more-only) > .fw-pmore {
+    position: absolute;
+    top: 0;
+    right: 0;
+    margin-left: 0;
   }
 }
 

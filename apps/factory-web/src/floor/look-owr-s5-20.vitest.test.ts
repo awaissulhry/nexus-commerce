@@ -158,7 +158,7 @@ describe('step 5 — after a Problem, the short floating line "The team leader a
   it('the words in en, it and Urdu (P/app.js:196 ur, P/fplus.js:47 tOfficeTold)', () => {
     expect(CATALOGUE.en['floor-help2']!['problem.told']).toBe('The team leader and the office are told.')
     expect(CATALOGUE.en['floor-help2']!['problem.toldOffice']).toBe('The office is told.')
-    expect(CATALOGUE.it['floor-help2']!['problem.told']).toBe("Il caposquadra e l'ufficio sono avvisati.")
+    expect(CATALOGUE.it['floor-help2']!['problem.told']).toBe("Il capo squadra e l'ufficio sono avvisati.")
     expect(CATALOGUE.it['floor-help2']!['problem.toldOffice']).toBe("L'ufficio è avvisato.")
     expect(URDU['floor-help2']!['problem.told']).toBe('ٹیم لیڈر اور دفتر کو بتا دیا گیا ہے۔')
     expect(URDU['floor-help2']!['problem.toldOffice']).toBe('دفتر کو بتا دیا گیا۔')

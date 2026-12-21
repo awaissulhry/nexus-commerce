@@ -42,7 +42,7 @@ import { discardNewRequestDraft, fetchNewRequestDraft, saveNewRequestDraft } fro
 import { serverDraftBody } from '../../../lib/request-compose/server-draft'
 import { CATALOGUE_DOOR_OPEN, closedRefusal, failedKey, goesToOf, openItems, opensCatalogueDoor, receiptOf, reorderText, shipToChoices, stylesText, withCarried } from './request-model'
 // F-CP-152: which page /orders/new opens.
-import { newOrderDoorOf, WORDS_WAY, wordsHref } from './request-model'
+import { newOrderDoorOf, WORDS_WAY } from './request-model'
 // B-TH-304: the catalogue door open again.
 import { catalogueStartHref } from './request-model'
 import { orderLinesLabel, ownOrderRef } from './model'
@@ -818,7 +818,6 @@ describe('F-CP-152 — the doors: /orders/new is the draft order for who keeps d
 
   it('which page /orders/new opens', () => {
     expect(WORDS_WAY).toBe('words')
-    expect(wordsHref('/p/X')).toBe('/p/X/orders/new?way=words')
     // Who keeps drafts: the draft start with no term; a draft, a way, a past order: the draft order.
     expect(newOrderDoorOf(q(''), { mayDraft: true })).toBe('draft')
     for (const text of ['draft=d1', 'way=pick', 'way=reorder', 'way=upload', 'reorder=o1', 'way=pick&styles=abc']) expect(newOrderDoorOf(q(text), { mayDraft: true }), text).toBe('draft')

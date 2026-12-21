@@ -1,9 +1,10 @@
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, type Permission } from '@nexus/factory-domain/core/permissions'
+import { can, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { WORKORDERS_MANAGE, WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import {
+  HIDDEN_LINE_WORDS,
   liveWorkOrderProblem,
   NO_GARMENT_WORDS,
   repairGarmentOf,
@@ -20,6 +21,8 @@ import { command, type CommandCaller, type CommandTools, type CommandTx } from '
 import { actorOf } from '../../../core/context'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { readSteps } from '../../product/routing/read'
+import { reachesStyleBrand } from '../../product/styles/store' // FR-1d
+import { reachesCustomers, seesEveryCustomer } from '../../quality/wall' // FR-1d
 import { officeContextOf } from './access'
 import { asDay, clearDraftMaterials, hasSeries, lockedStatus, readOrderLines, readReleasedRevision, readWorkOrder, REVISION_COLUMNS, SITE_COLUMNS, STYLE_COLUMNS, syncDraftOperations, type LineRow, type Reader, type RevisionRow } from './store'
 import { workOrderView, type WorkOrderView } from './views'
@@ -42,6 +45,13 @@ import { officeWorkOrder, onWorkOrder, todayOfCommand } from './work-orders'
  *   steps   a repair DRAFT's steps chosen again (workorders.manage, its version).
  *   options what the "Make repair work order" dialog needs: the repair, the garment found, the revision and its routing
  *           steps (each with whether the site can run it), and what stops it, in words.
+ *
+ * FR-1d (the brand wall, Owner rule 2026-11-16: "One brand must not be able to see anything related to any other brand"): a
+ * repair whose own style is a brand the person does not reach is not found (as sales/repairs/access.ts walls the record). The
+ * sold line — found from the repair's records or asked — goes only to a person who reaches its customer (at its company) and
+ * its style's brand (`reachesLine`): else `options` shows no line fact, revision or step and says why in words that name
+ * nothing (HIDDEN_LINE_WORDS), and `make` stops (a line asked by id: as if it did not exist). People who reach every customer
+ * read no extra row and work as before.
  */
 
 export const REPAIR_COLUMNS = {
@@ -74,8 +84,20 @@ async function officeRepair(caller: CommandCaller, repairOrderId: string, permis
   // B-PR-03: and its customer (another customer's repair is not found).
   const scope = repair ? { companyId: repair.companyId, siteId: repair.siteId, partyId: repair.partyId } : null
   if (!repair || !can(actorOf(context), WORKORDERS_VIEW, scope!)) throw new NotFoundError('Repair order not found.')
+  // FR-1d: and its style's brand (another brand's private-label style: not found, as the repair's own record).
+  const brandHidden = !seesEveryCustomer(actorOf(context), WORKORDERS_VIEW) && !(await caller.withClient((client) => reachesStyleBrand(client, actorOf(context), WORKORDERS_VIEW, repair.styleId)))
+  if (brandHidden) throw new NotFoundError('Repair order not found.')
   if (!can(actorOf(context), permission, scope!)) throw new ForbiddenError()
   return repair
+}
+
+/**
+ * FR-1d: the person reaches the sold line — its customer at its company, and its style's brand (none: our own collection). People
+ * who reach every customer read nothing for it.
+ */
+async function reachesLine(db: Reader, actor: Actor, permission: Permission, line: Pick<LineRow, 'companyId' | 'partyId' | 'styleId'>): Promise<boolean> {
+  if (seesEveryCustomer(actor, permission)) return true
+  return reachesCustomers(actor, permission, { companyId: line.companyId }, { parties: [line.partyId], unnamed: false }) && (await reachesStyleBrand(db, actor, permission, line.styleId))
 }
 
 /** B-W2b-16: back into repair after it was repaired (its last stage move came from REPAIRED): a rework round. */
@@ -154,6 +176,7 @@ export interface RepairInput {
 
 export async function createRepairWorkOrder(caller: CommandCaller, body: RepairInput, idempotencyKey?: string): Promise<{ workOrder: WorkOrderView }> {
   const repair = await officeRepair(caller, body.repairOrderId)
+  const actor = actorOf(officeContextOf(caller))
   const { result } = await command(caller, { name: 'workorders.createRepair', idempotencyKey, input: body, record: { type: 'RepairOrder', id: repair.id, expectedVersion: body.version } }, async (tools) => {
     const { tx } = tools
     const current = (await readRepair(tx, repair.id))!
@@ -168,7 +191,10 @@ export async function createRepairWorkOrder(caller: CommandCaller, body: RepairI
     if (!garment) throw new ValidationError(NO_GARMENT_WORDS, [{ path: 'body/salesOrderLineId', message: NO_GARMENT_WORDS }])
     const lineAt = garment.from === 'ASKED' ? 'body/salesOrderLineId' : 'repair'
     const line = (await readOrderLines(tx, [garment.salesOrderLineId])).get(garment.salesOrderLineId)
-    if (!line) throw new ValidationError('Not a sales order line.', [{ path: lineAt, message: 'Expected the sales order line the garment was sold on.' }])
+    // FR-1d (the brand wall, a stop): a line the person does not reach is not used; one asked by id reads as no line at all.
+    const hidden = line ? !(await reachesLine(tx, actor, WORKORDERS_MANAGE, line)) : false
+    if (hidden && garment.from !== 'ASKED') throw new ValidationError(HIDDEN_LINE_WORDS.en, [{ path: lineAt, message: HIDDEN_LINE_WORDS.en }])
+    if (!line || hidden) throw new ValidationError('Not a sales order line.', [{ path: lineAt, message: 'Expected the sales order line the garment was sold on.' }])
     const size = repairSizeOf({ salesOrderLineId: line.id, size: body.size ?? garment.size }, repairFacts(current), line)
     const problems = repairLineProblems(repairFacts(current), line, size, lineAt)
     if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : "The garment's sales order line does not fit the repair.", problems)
@@ -279,6 +305,7 @@ export async function setRepairSteps(caller: CommandCaller, workOrderId: string,
 
 export async function repairOptions(caller: CommandCaller, repairOrderId: string) {
   const repair = await officeRepair(caller, repairOrderId, WORKORDERS_VIEW)
+  const actor = actorOf(officeContextOf(caller))
   return caller.withClient(async (client) => {
     const blockers: string[] = []
     const stage = repairStageProblem(repair.number, repair.stage)
@@ -288,12 +315,16 @@ export async function repairOptions(caller: CommandCaller, repairOrderId: string
     if (live) blockers.push(live)
     const known = await knownGarment(client, repair)
     const garment = repairGarmentOf({ asked: null, ...known })
-    const line = garment ? (await readOrderLines(client, [garment.salesOrderLineId])).get(garment.salesOrderLineId) ?? null : null
+    const found = garment ? (await readOrderLines(client, [garment.salesOrderLineId])).get(garment.salesOrderLineId) ?? null : null
+    // FR-1d: a line the person does not reach shows nothing of it — no order, line, size, revision or step — and stops the make.
+    const hidden = found ? !(await reachesLine(client, actor, WORKORDERS_VIEW, found)) : false
+    const line = hidden ? null : found
+    if (hidden) blockers.push(HIDDEN_LINE_WORDS.en)
     const size = garment && line ? repairSizeOf(garment, repairFacts(repair), line) : null
-    const garmentProblems = line ? repairLineProblems(repairFacts(repair), line, size, 'repair').map((problem) => problem.message) : garment ? ['The sales order line the garment was sold on is not found.'] : [NO_GARMENT_WORDS]
-    const styleId = line?.styleId ?? repair.styleId
+    const garmentProblems = hidden ? [HIDDEN_LINE_WORDS.en] : line ? repairLineProblems(repairFacts(repair), line, size, 'repair').map((problem) => problem.message) : garment ? ['The sales order line the garment was sold on is not found.'] : [NO_GARMENT_WORDS]
+    const styleId = hidden ? null : (line?.styleId ?? repair.styleId)
     const revision = styleId && line ? await repairRevision(client, styleId, undefined, line) : styleId ? await readReleasedRevision(client, styleId) : null
-    if (!revision) blockers.push(styleId ? 'The style has no released revision: release one (Product › Styles) first.' : 'The repair names no style and no sold line: name the sales order line the garment was sold on.')
+    if (!revision && !hidden) blockers.push(styleId ? 'The style has no released revision: release one (Product › Styles) first.' : 'The repair names no style and no sold line: name the sales order line the garment was sold on.')
     const site = await client.site.findUniqueOrThrow({ where: { id: repair.siteId }, select: SITE_COLUMNS })
     if (site.kind !== 'PLANT' || site.status !== 'ACTIVE') blockers.push(`Site ${site.code} is not an active plant: a work order is made at a plant.`)
     if (!(await hasSeries(client, repair.companyId, 'WORK_ORDER'))) blockers.push('The company has no active work order number series: an admin sets one up under Numbering (kind WORK_ORDER).')

@@ -742,7 +742,7 @@
       "language": "Language of the invite and the Office",
       "noAssign": "You may invite but not give roles: they will sign in and see nothing until an administrator gives them one.",
       "noRoles": "The roles could not be read.",
-      "stepUp": "Inviting asks for a fresh code from your authenticator app.",
+      "stepUp": "Inviting may ask for a fresh code from your authenticator app.",
       "nobody": "Add at least one person.",
       "exists": "This address already has an account.",
       "twice": "This address is listed twice.",
@@ -866,7 +866,6 @@
       "go": "Add worker",
       "made": "{name} is added",
       "madeBody": "Two things before the first sign-in on a tablet:",
-      "nextSteps": "Next steps",
       "step": "Step",
       "how": "How",
       "badgeStep": "Print a badge",
@@ -1082,7 +1081,7 @@
       "hint": "What they do on a tablet; at most wages and their own pay of money.",
       "change": "Change roles",
       "dialog": "Floor roles of {name}",
-      "stepUp": "Changing floor roles asks for a fresh code."
+      "stepUp": "Changing floor roles may ask for a fresh code."
     },
     "deactivate": {
       "title": "Deactivate",
@@ -1120,7 +1119,7 @@
         "body": "They can sign in on a tablet again with their badge and PIN.",
         "go": "Reactivate"
       },
-      "stepUp": "This asks for a fresh code from your authenticator app."
+      "stepUp": "It may ask for a fresh code from your authenticator app."
     },
     "done": {
       "saved": "Saved.",

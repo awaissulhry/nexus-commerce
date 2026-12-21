@@ -383,12 +383,12 @@ const FLOOR = {
   // B-SA-053: lines closed or cancelled (new words; the STOP words' "Ask your team leader").
   closed: (wo: string, code: string | null, seqs: readonly number[]): Words => ({
     en: `Order change on ${wo}${code ? ` (${code})` : ''}: ${seqs.length === 1 ? `line ${seqs[0]} is` : `lines ${seqs.join(', ')} are`} closed. Do not start new bundles of ${seqs.length === 1 ? 'it' : 'them'}. Ask your team leader.`,
-    it: `Modifica d'ordine su ${wo}${code ? ` (${code})` : ''}: ${seqs.length === 1 ? `la riga ${seqs[0]} è chiusa` : `le righe ${seqs.join(', ')} sono chiuse`}. Non iniziare nuovi fasci. Chiedi al tuo capoturno.`,
+    it: `Modifica d'ordine su ${wo}${code ? ` (${code})` : ''}: ${seqs.length === 1 ? `la riga ${seqs[0]} è chiusa` : `le righe ${seqs.join(', ')} sono chiuse`}. Non iniziare nuovi fasci. Chiedi al tuo capo squadra.`,
   }),
   applied: (wo: string, list: string): Words => ({ en: `${wo} changed: cut ${list}.`, it: `${wo} cambiato: taglia ${list}.` }),
   // B-SA-053: production left it as it was (new words: the floor was told to wait at Accept).
   leftAsIs: (wo: string): Words => ({ en: `${wo}: no change after all, cut as planned.`, it: `${wo}: nessuna modifica, taglia come previsto.` }),
-  paused: { en: 'Paused by the office. Do not start new bundles. Ask your team leader.', it: "Fermato dall'ufficio. Non iniziare nuovi fasci. Chiedi al tuo capoturno." } as Words,
+  paused: { en: 'Paused by the office. Do not start new bundles. Ask your team leader.', it: "Fermato dall'ufficio. Non iniziare nuovi fasci. Chiedi al tuo capo squadra." } as Words,
   resumed: { en: 'Work goes on: the pause is lifted.', it: 'Si riprende: la pausa è tolta.' } as Words,
   rush: (wo: string): Words => ({ en: `Rush: ${wo} goes first.`, it: `Urgente: ${wo} va per primo.` }),
   // s3-files (N11): a customer file changed after the print (no file name, no customer name).

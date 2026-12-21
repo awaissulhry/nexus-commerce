@@ -230,7 +230,7 @@ describe('the office opens a chat with the floor', { timeout: SLOW_TEST_TIMEOUT_
     const ids = people.map((person) => person.workerId)
     expect(ids).toEqual(expect.arrayContaining([W.lead, W.operator]))
     expect(ids).not.toContain(W.leadB1)
-    expect(people.find((person) => person.workerId === W.lead)).toMatchObject({ name: 'Seed Worker A1-2', site: { id: W.siteA1 }, leads: true, suggestedName: expect.stringMatching(/^(Team leader|Caposquadra)/) })
+    expect(people.find((person) => person.workerId === W.lead)).toMatchObject({ name: 'Seed Worker A1-2', site: { id: W.siteA1 }, leads: true, suggestedName: expect.stringMatching(/^(Team leader|Capo squadra)/) })
     // Every leader stands before every other floor person.
     expect(people.map((person) => person.leads)).toEqual([...people.map((person) => person.leads)].sort((a, b) => Number(b) - Number(a)))
   })

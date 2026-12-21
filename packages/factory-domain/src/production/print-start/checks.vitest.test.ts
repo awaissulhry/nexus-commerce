@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { RELEASE_CHECKS, type ReleaseCheck, type ReleaseChecklist } from '../work-orders/release'
 import { RELEASE_OVERRIDE_CODES } from '../work-orders/release-overrides'
-import { CHECK_CLASS, makingSiteWords, PRINT_EXTRA_CHECKS, printProblems, sameSizeTwice, sameSizeTwiceWords, WORK_ORDER_SERIES_WORDS, workOrderRefusedWords } from './checks'
+import { CHECK_CLASS, makingSiteInactiveWords, makingSiteWords, PRINT_EXTRA_CHECKS, printProblems, revisionObsoleteWords, sameSizeTwice, sameSizeTwiceWords, WORK_ORDER_SERIES_WORDS, workOrderRefusedWords } from './checks'
 
 // Made-up facts: work order numbers and words are invented for the test.
 const check = (code: ReleaseCheck['code'], state: ReleaseCheck['state'] = 'BLOCKED', message = `${code} is not ready.`): ReleaseCheck => ({ code, state, message, problems: state === 'BLOCKED' ? [{ path: `checks/${code}`, message }] : [] })
@@ -149,5 +149,29 @@ describe('vid PR-17 — each refusal of the print\'s work orders its own code; a
       ]),
     ).toEqual([{ lines: [1, 3], size: '52' }])
     expect(sameSizeTwice([{ seq: 1, colourwayId: blk, sizes: [{ size: '52', quantity: 1 }] }, { seq: 2, colourwayId: red, sizes: [{ size: '52', quantity: 1 }] }])).toEqual([])
+  })
+})
+
+// FR-2 (R2 #16): the two rare causes of a work order the print cannot make were WORK_ORDERS with the API's English inside the Italian
+// words. Each has its own code now (picked by the refusal's path in the API), its words and the names the window says them with.
+describe('FR-2 — a making site that is not active and an obsolete revision: their own codes, never WORK_ORDERS', () => {
+  it('both refuse (STRUCTURE) and are print checks of their own', () => {
+    expect(PRINT_EXTRA_CHECKS).toContain('MAKING_SITE_INACTIVE')
+    expect(PRINT_EXTRA_CHECKS).toContain('REVISION_OBSOLETE')
+    expect([CHECK_CLASS.MAKING_SITE_INACTIVE, CHECK_CLASS.REVISION_OBSOLETE]).toEqual(['STRUCTURE', 'STRUCTURE'])
+  })
+
+  it('each in its own words, with the way on and who can; the names travel as params', () => {
+    expect(makingSiteInactiveWords('SEED-T-01')).toBe('The making site of SEED-T-01 is not an active plant: choose another one in Make work orders… first.')
+    expect(revisionObsoleteWords('SEED-T-01', 2)).toBe('The order lines of SEED-T-01 are made to revision 2, which is obsolete: a person who manages the products decides which revision they are made to.')
+    const answer = printProblems([], [
+      { code: 'MAKING_SITE_INACTIVE', workOrderNumber: null, words: makingSiteInactiveWords('SEED-T-01'), params: { style: 'SEED-T-01' } },
+      { code: 'REVISION_OBSOLETE', workOrderNumber: null, words: revisionObsoleteWords('SEED-T-02', 2), params: { style: 'SEED-T-02', revision: 2 } },
+    ])
+    expect(answer.problems).toEqual([
+      { code: 'MAKING_SITE_INACTIVE', class: 'STRUCTURE', workOrderNumber: null, words: makingSiteInactiveWords('SEED-T-01'), params: { style: 'SEED-T-01' } },
+      { code: 'REVISION_OBSOLETE', class: 'STRUCTURE', workOrderNumber: null, words: revisionObsoleteWords('SEED-T-02', 2), params: { style: 'SEED-T-02', revision: 2 } },
+    ])
+    expect(answer).toMatchObject({ refused: true, overrideCodes: [] })
   })
 })
