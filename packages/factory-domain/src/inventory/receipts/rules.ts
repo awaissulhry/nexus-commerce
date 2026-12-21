@@ -405,6 +405,8 @@ export type ReversalBlockerCode = (typeof REVERSAL_BLOCKERS)[number]
  * reach (no number; several such work orders read as one). The web shows its own words for it (buying rc.blocker.otherCustomer).
  */
 export const REVERSAL_OTHER_CUSTOMER = 'of another customer'
+/** FR-1c: …and for a work order of a customer the reader reaches, at a site they do not (buying rc.blocker.otherSite). */
+export const REVERSAL_OTHER_SITE = 'at another site'
 
 /** One way a receipt's stock was touched since: what, where, how much (base unit). */
 export interface ReversalBlocker {
@@ -413,7 +415,7 @@ export interface ReversalBlocker {
   readonly key: string
   /** "hide HD-…" / "lot LA-000001". */
   readonly label: string
-  /** The work order number (FR-1c: REVERSAL_OTHER_CUSTOMER for another customer's), the location code or the move's reason. */
+  /** The work order number (FR-1c: REVERSAL_OTHER_CUSTOMER or REVERSAL_OTHER_SITE in its place), the location code or the move's reason. */
   readonly where: string
   readonly quantity: string
 }

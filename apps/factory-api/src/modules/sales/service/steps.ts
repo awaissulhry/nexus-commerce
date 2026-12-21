@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
-import { SALES_SERVICE_DECIDE, SALES_SERVICE_MANAGE } from '@nexus/factory-domain/sales/service/permissions'
+import { SALES_SERVICE_DECIDE, SALES_SERVICE_MANAGE, SALES_SERVICE_VIEW } from '@nexus/factory-domain/sales/service/permissions'
 import {
   buyerOfParty,
   coverProblems,
@@ -20,11 +20,13 @@ import {
   type MoveTarget,
 } from '@nexus/factory-domain/sales/service/rules'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
+import { actorOf } from '../../../core/context'
+import { reachesStyleBrands } from '../../product/styles/store' // PR-1d, FR-1 review B1
 import { followInCommand } from '../../../platform/threads/followers'
 import { held, officeCase } from './access'
 import { tellCustomerInCommand, type Notified } from './notify'
-import { blank, othersOf, ownerProblems, planGarment, planParty, refuse } from './open'
-import { asDay, checkOfRow, dayOrNull, lockCase, partyOf, touchCase, type CaseRow } from './store'
+import { blank, othersOf, ownerProblems, planGarment, planParty, refuse, WALLED_STYLE_WORDS } from './open'
+import { asDay, checkOfRow, dayOrNull, lockCase, partyOf, touchCase, type CaseRow, type OfficeSight } from './store'
 import { caseRecordOf, type CaseView } from './view'
 
 /**
@@ -132,6 +134,7 @@ export async function changeCase(caller: CommandCaller, caseId: string, body: Ch
     // The garment: a new serial or batch gives its style, colourway and size again (what the body names wins).
     const garmentChanged = (body.serial !== undefined && blank(body.serial) !== row.serial) || (body.batchNumber !== undefined && blank(body.batchNumber) !== row.batchNumber)
     if (garmentChanged || ['styleId', 'colourwayId', 'size'].some((field) => body[field as keyof ChangeBody] !== undefined)) {
+      const sight: OfficeSight = { actor: actorOf(context), permission: SALES_SERVICE_VIEW } // FR-1: fills and links only what the person reaches
       const plan = await planGarment(
         tx,
         {
@@ -144,9 +147,16 @@ export async function changeCase(caller: CommandCaller, caseId: string, body: Ch
         { companyId: row.companyId, partyId },
         problems,
         warnings,
+        sight,
       )
-      Object.assign(data, { serial: plan.serial, garmentSerial: plan.garmentSerial, batchNumber: plan.batchNumber, garmentBatch: plan.garmentBatch, styleId: plan.styleId, colourwayId: plan.colourwayId, size: plan.size })
-      for (const other of await othersOf(tx, plan, row.id)) warnings.push({ path: 'body/serial', message: `Case ${other.number} is open for this ${plan.garmentSerial ? 'garment' : 'batch'} too.` })
+      // PR-1d (the brand wall, a hard stop, as when a case is opened): a garment of another customer's private-label style — every
+      // style named: typed or stored, and the ones the serial and batch really are (FR-1 review B1).
+      if (!(await reachesStyleBrands(tx, sight.actor, SALES_SERVICE_VIEW, plan.namedStyleIds))) refuse([{ path: 'body/styleId', message: WALLED_STYLE_WORDS }], WALLED_STYLE_WORDS)
+      // FR-1: a link the person may not see stays as it was while its serial and batch do not change (a size alone keeps it).
+      const garmentSerial = !garmentChanged && plan.hidden.serial ? row.garmentSerial : plan.garmentSerial
+      const garmentBatch = !garmentChanged && plan.hidden.batch ? row.garmentBatch : plan.garmentBatch
+      Object.assign(data, { serial: plan.serial, garmentSerial, batchNumber: plan.batchNumber, garmentBatch, styleId: plan.styleId, colourwayId: plan.colourwayId, size: plan.size })
+      for (const other of await othersOf(tx, plan, row.id, sight)) warnings.push({ path: 'body/serial', message: `Case ${other.number} is open for this ${plan.garmentSerial ? 'garment' : 'batch'} too.` })
     }
 
     // The warranty days: typed; a consumer's legal guarantee follows a new delivery day or customer unless typed.

@@ -97,7 +97,11 @@ export const warrantyCheckSchema = z.object({
 export type WarrantyCheck = z.infer<typeof warrantyCheckSchema>
 
 const shipmentRef = z.object({ id: z.string(), number: z.string(), partyId: z.string(), day: z.string().nullable(), delivered: z.boolean() })
+/** FR-1: why a serial or batch of ours shows nothing to this reader (its words name nobody). */
+export const garmentHiddenSchema = z.enum(['OTHER_CUSTOMER', 'EVERY_CUSTOMER']).nullable()
+export type GarmentHidden = z.infer<typeof garmentHiddenSchema>
 export const garmentSchema = z.object({
+  hidden: z.object({ serial: garmentHiddenSchema, batch: garmentHiddenSchema }).optional(),
   serial: z
     .object({
       serial: z.string(),

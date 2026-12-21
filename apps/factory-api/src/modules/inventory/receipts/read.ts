@@ -12,6 +12,7 @@ import {
   reversalBlockers,
   reversalRefusal,
   REVERSAL_OTHER_CUSTOMER,
+  REVERSAL_OTHER_SITE,
   type HoldReason,
   type ReversalBlockerCode,
 } from '@nexus/factory-domain/inventory/receipts/rules'
@@ -22,7 +23,7 @@ import { actorOf, type OfficeContext, type RequestContext } from '../../../core/
 import { workerGateFor, workerGatesFor, workersAmong } from '../../people/privacy/worker-gate'
 import { mayAt, officeContextOf, seesCost, type StockContext } from '../ledger/access'
 // FR-1c (the brand wall): a blocker names a work order only to a reader who reaches it.
-import { reachesWorkOrder } from '../../production/work-orders/scope'
+import { workOrderReach } from '../trace/wall'
 import { seesEveryCustomer } from '../../quality/wall'
 // B-W2b-GF5 (G140): the record and what is expected show the tolerance the receipt decides with.
 import { differenceTolerance, lineTolerancesOf, toleranceShown, underShown } from '../../purchasing/receiving'
@@ -146,8 +147,11 @@ export interface Blockers {
  * How the stock a receipt brought was touched since it was posted (factory-domain reversalBlockers): every other move of
  * its lots (lot-tracked) and hides (leather), per place. Untracked material has no key of its own: the ledger's balance
  * check refuses its mirror when the stock is gone.
- * FR-1c (the brand wall): for `actor` limited to some customers, a work order they do not reach (reachesWorkOrder) is named
- * REVERSAL_OTHER_CUSTOMER, never by its number (several read as one); without an actor (or for every-customer readers) as before.
+ * FR-1c (the brand wall): for `actor` limited to some customers, another customer's work order (trace/wall workOrderReach) is named
+ * REVERSAL_OTHER_CUSTOMER, one of a customer they reach at a site they do not REVERSAL_OTHER_SITE, never by its number (several
+ * read as one); without an actor, or for a person who reaches every customer, as before. The receipt's own lots need no wall here:
+ * a customer's receipt (receipts/customer.ts) is that customer's (supplierId) and its lots are its own (ownerPartyId), and
+ * visibleReceipt already asks for that party.
  */
 export async function blockersOf(db: Reader, moves: readonly ReceiptMoveRow[], actor: Actor | null = null): Promise<Blockers> {
   const tracked = moves.filter((move) => move.lotId !== null)
@@ -165,11 +169,12 @@ export async function blockersOf(db: Reader, moves: readonly ReceiptMoveRow[], a
     byId(await db.location.findMany({ where: { id: { in: ids(others.flatMap((move) => [move.fromLocationId, move.toLocationId])) } }, select: { id: true, code: true } })),
     byId(await db.workOrder.findMany({ where: { id: { in: ids(others.map((move) => move.workOrderId)) } }, select: { id: true, number: true, companyId: true, siteId: true, partyId: true } })),
   ]
-  const limited = actor !== null && !seesEveryCustomer(actor, INVENTORY_STOCK_VIEW) ? actor : null
   const workOrderName = (id: string): string => {
     const order = workOrders.get(id)
-    if (limited && (!order || !reachesWorkOrder(limited, INVENTORY_STOCK_VIEW, order))) return REVERSAL_OTHER_CUSTOMER
-    return order?.number ?? id
+    if (actor === null) return order?.number ?? id
+    // Not read back (gone meanwhile): another customer's, unless the reader reaches every customer (then its id, as before).
+    const reach = order ? workOrderReach(actor, INVENTORY_STOCK_VIEW, order) : seesEveryCustomer(actor, INVENTORY_STOCK_VIEW) ? 'SEEN' : 'OTHER_CUSTOMER'
+    return reach === 'SEEN' ? (order?.number ?? id) : reach === 'SITE' ? REVERSAL_OTHER_SITE : REVERSAL_OTHER_CUSTOMER
   }
   const blockers = reversalBlockers(
     tracked.map((move) => ({

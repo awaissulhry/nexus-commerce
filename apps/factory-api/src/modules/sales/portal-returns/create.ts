@@ -254,6 +254,8 @@ export async function createComplaintInCommand(tools: CommandTools, place: Place
     { companyId: place.companyId, partyId: place.partyId, contactId: null, salesOrderId, shipmentId, returnId: body.returnId ?? null, styleId, size: blank(body.size), serial: blank(body.serial), batchNumber: blank(body.batchNumber) },
     problems,
     warnings,
+    // FR-1 (the brand wall): a serial of another customer's garment fills nothing of it into this customer's complaint.
+    { partyId: place.partyId },
   )
   if (problems.length > 0) refuse(problems, 'The complaint cannot be sent like this.')
   const id = newId()

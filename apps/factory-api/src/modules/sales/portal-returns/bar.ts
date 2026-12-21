@@ -84,7 +84,7 @@ export async function returnChoiceFacts(db: Reader, place: Place): Promise<Retur
   const orders = orderIds.length ? await db.salesOrder.findMany({ where: { id: { in: orderIds }, companyId: place.companyId, partyId: place.partyId }, orderBy: { id: 'desc' }, select: { id: true, customerSeq: true, customerRef: true } }) : []
   const complaints = await readComplaints(db, place)
   const styles = new Map([...sold.values()].flatMap((facts) => (facts.style ? [[facts.style.id, `${facts.style.code} · ${facts.style.name}`] as const] : [])))
-  for (const [id, style] of await stylesOf(db, complaints.map((row) => row.styleId))) styles.set(id, `${style.code} · ${style.name}`)
+  for (const [id, style] of await stylesOf(db, complaints.map((row) => row.styleId), place.partyId)) styles.set(id, `${style.code} · ${style.name}`)
   return {
     reasons: [...new Set(lines.map((line) => line.reasonCode))],
     orders: orders.map((order) => ({ value: order.id, label: [customerRefOf('ORDER', order.customerSeq), order.customerRef?.trim() || null].filter((part) => part !== null).join(' · ') || '—' })),

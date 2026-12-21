@@ -406,6 +406,10 @@
     "noHistory": "Nessun’altra riparazione di questo capo.",
     "noPhotos": "Ancora nessuna foto.",
     "notOurs": "Non è una nostra matricola",
+    "hidden": {
+      "OTHER_CUSTOMER": "Nostro, prodotto per un altro cliente: non mostrato",
+      "EVERY_CUSTOMER": "Nostro, visibile solo a chi lavora per tutti i clienti"
+    },
     "photos": "Foto",
     "photosHint": "JPEG, PNG, WebP o HEIC",
     "photosSub": "Il capo come è arrivato.",
@@ -506,6 +510,10 @@
     "lookUpHeld": "Prima scrivi o leggi una matricola",
     "none": "Nessuna",
     "notOurs": "Questa matricola non è nostra: descrivi il capo nel problema.",
+    "hidden": {
+      "OTHER_CUSTOMER": "La matricola {serial} è nostra ma il capo è stato prodotto per un altro cliente: i suoi dati non sono mostrati. Controlla l’etichetta.",
+      "EVERY_CUSTOMER": "La matricola {serial} è nostra, ma il suo ordine di lavoro è visibile solo a chi lavora per tutti i clienti: i suoi dati non sono mostrati. Controlla l’etichetta."
+    },
     "problem": {
       "customer": "Scegli il cliente.",
       "problem": "Scrivi cosa non va."

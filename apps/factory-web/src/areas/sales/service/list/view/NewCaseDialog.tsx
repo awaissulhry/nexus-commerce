@@ -190,7 +190,9 @@ export function NewCaseDialog({ model, can, me, prefix, today, actions }: { mode
             {!preview && !model.preview.reading && !model.preview.problem && <p className="fw-svc-hint">{t('new.previewEmpty')}</p>}
             {preview && (
               <>
-                {draft.serial.trim() && !serial && <p className="fw-svc-hint">{t('new.notOurs', { serial: draft.serial.trim() })}</p>}
+                {/* FR-1: a serial or batch of ours made for a customer this person does not work for shows no fact, in words that name nobody. */}
+                {draft.serial.trim() && !serial && <p className="fw-svc-hint">{garment?.hidden?.serial ? t(`garment.hiddenSerial.${garment.hidden.serial}`, { serial: draft.serial.trim() }) : t('new.notOurs', { serial: draft.serial.trim() })}</p>}
+                {!batch && garment?.hidden?.batch && <p className="fw-svc-hint">{t(`garment.hiddenBatch.${garment.hidden.batch}`)}</p>}
                 {serial && (
                   <KeyValue
                     items={[

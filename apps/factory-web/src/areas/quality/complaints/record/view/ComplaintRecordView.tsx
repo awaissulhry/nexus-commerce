@@ -305,7 +305,7 @@ function ComplaintTab({ model, actions, held, run }: { model: ComplaintRecordMod
                   { label: t('field.shipment'), value: complaint.shipment ? <DocLink href={model.hrefs[`Shipment:${complaint.shipment.id}`]} label={complaint.shipment.number} /> : '—' },
                   { label: t('field.return'), value: complaint.return?.number ?? '—' },
                   { label: t('field.style'), value: complaint.style ? `${complaint.style.code} · ${complaint.style.name}` : '—', hint: complaint.size ? t('field.sizeValue', { size: complaint.size }) : undefined },
-                  { label: t('field.garment'), value: say(t, garmentWords(complaint)) || '—', hint: complaint.garment ? t('garment.found', { day: formatDate(dayAt(complaint.garment.madeOn), { locale }), workOrder: complaint.garment.workOrderNumber, batch: complaint.garment.batchNumber ?? '—' }) : complaint.serial ? t('garment.unknownSerial') : undefined },
+                  { label: t('field.garment'), value: say(t, garmentWords(complaint)) || '—', hint: complaint.garment ? t('garment.found', { day: formatDate(dayAt(complaint.garment.madeOn), { locale }), workOrder: complaint.garment.workOrderNumber, batch: complaint.garment.batchNumber ?? '—' }) : complaint.serial ? (complaint.garmentHidden ? t(`garment.hidden.${complaint.garmentHidden}`, { serial: complaint.serial }) : t('garment.unknownSerial')) : undefined }, // FR-1
                   {
                     label: t('field.evidence'),
                     value: evidenceHref(model.prefix, complaint.evidence) ? (

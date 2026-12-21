@@ -137,7 +137,8 @@ export function LogComplaintModal({ model, prefix, actions }: { model: LogModel;
             {preview.garment.shipment ? ` ${t('log.leftOn', { shipment: preview.garment.shipment.number })}` : ''}
           </Banner>
         )}
-        {preview && !preview.garment && draft.serial.trim() && <Banner tone="warning" title={t('garment.unknownSerial')} />}
+        {/* FR-1: a serial of ours made for a customer this person does not work for: no fact, words that name nobody. */}
+        {preview && !preview.garment && draft.serial.trim() && <Banner tone="warning" title={preview.garmentHidden ? t(`garment.hidden.${preview.garmentHidden}`, { serial: draft.serial.trim() }) : t('garment.unknownSerial')} />}
         {preview && preview.others.length > 0 && (
           <Banner tone="warning" title={t('log.others', { count: preview.others.length })}>
             <ul className="fw-q-lines">

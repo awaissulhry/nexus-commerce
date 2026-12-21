@@ -13,6 +13,7 @@ import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { reachesWorkOrder } from '../../production/work-orders/scope'
 import { officeCase } from './access'
 import { lockCase, touchCase, type CaseRow, type Reader } from './store'
 
@@ -72,12 +73,16 @@ const LINK_READERS: Readonly<Record<LinkRecordType, LinkReader>> = Object.freeze
   },
   WorkOrder: {
     permission: WORKORDERS_VIEW,
-    read: async (db, ids) => (await db.workOrder.findMany({ where: { id: { in: [...ids] } }, select: { id: true, companyId: true, siteId: true, number: true, status: true } })).map((row) => ({ id: row.id, companyId: row.companyId, siteId: row.siteId, partyId: null, label: row.number, status: row.status })),
+    // FR-1: the work order's own customer (production's wall: one of no customer is for people who reach every customer).
+    read: async (db, ids) => (await db.workOrder.findMany({ where: { id: { in: [...ids] } }, select: { id: true, companyId: true, siteId: true, partyId: true, number: true, status: true } })).map((row) => ({ id: row.id, companyId: row.companyId, siteId: row.siteId, partyId: row.partyId, label: row.number, status: row.status })),
   },
 })
 
 const scopeOfRecord = (record: LinkedRecord) => ({ companyId: record.companyId, ...(record.siteId ? { siteId: record.siteId } : {}), ...(record.partyId ? { partyId: record.partyId } : {}) })
-export const maySeeRecord = (actor: Actor, type: LinkRecordType, record: LinkedRecord): boolean => can(actor, LINK_READERS[type].permission, scopeOfRecord(record))
+export const maySeeRecord = (actor: Actor, type: LinkRecordType, record: LinkedRecord): boolean =>
+  type === 'WorkOrder' && record.siteId
+    ? reachesWorkOrder(actor, LINK_READERS[type].permission, { companyId: record.companyId, siteId: record.siteId, partyId: record.partyId })
+    : can(actor, LINK_READERS[type].permission, scopeOfRecord(record))
 
 /** One linked record as the reader may see it (contract linkView). */
 export interface LinkView {

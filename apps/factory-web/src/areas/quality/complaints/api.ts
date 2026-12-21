@@ -17,6 +17,7 @@ import { CAPA_STATUSES, CAPA_TYPES } from '@nexus/factory-domain/quality/capa/ru
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { completeUpload, fileSchema, listFiles, requestUpload, type ApiFile } from '../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
+import { garmentHiddenSchema } from '../../sales/service/api' // FR-1
 
 /**
  * Every call of Quality › Complaints (SCR-113 W2a part; apps/factory-api modules/quality/complaints, B-W2a-65), each
@@ -118,6 +119,8 @@ export const complaintSchema = complaintRowSchema.extend({
       forThisCustomer: z.boolean(),
     })
     .nullable(),
+  /** FR-1: the serial is ours but its facts are not shown to this person (made for a customer they do not work for). */
+  garmentHidden: garmentHiddenSchema.optional(),
   triagedAt: z.string().nullable(),
   triagedById: z.string().nullable(),
   closedAt: z.string().nullable(),
@@ -248,6 +251,8 @@ const previewSchema = z.object({
     salesOrderId: z.string().nullable(),
   }),
   garment: z.object({ madeOn: z.string(), workOrderNumber: z.string(), batchNumber: z.string().nullable(), shipment: z.object({ id: z.string(), number: z.string() }).nullable(), forThisCustomer: z.boolean() }).nullable(),
+  /** FR-1: as on the record. */
+  garmentHidden: garmentHiddenSchema.optional(),
   others: z.array(z.object({ id: z.string(), number: z.string(), status: z.enum(COMPLAINT_STATUSES), receivedAt: z.string(), summary: z.string() })),
 })
 export type LogPreview = z.infer<typeof previewSchema>

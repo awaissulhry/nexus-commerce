@@ -109,7 +109,7 @@ export async function revisionsOf(db: Reader, reportId: string): Promise<LogRow[
   return db.accidentLogEntry.findMany({ where: { reportId }, select: LOG_COLUMNS, orderBy: [{ revision: 'desc' }, { id: 'asc' }] })
 }
 
-export function revisionView(row: LogRow) {
+export function revisionView(row: LogRow, hidden?: { readonly batches: ReadonlySet<string> }) {
   return {
     id: row.id,
     revision: row.revision,
@@ -117,7 +117,8 @@ export function revisionView(row: LogRow) {
     place: row.place,
     styleId: row.styleId,
     serial: row.serial,
-    batchNumber: row.batchNumber,
+    /** FR-1: null for a reader who does not reach the customers of the batch (../service/store.ts hiddenLinksOf). */
+    batchNumber: row.batchNumber && hidden?.batches.has(row.batchNumber) ? null : row.batchNumber,
     outcome: row.outcome as AccidentOutcome,
     authority: row.authorityToldAt ? { toldAt: toUtcIso(row.authorityToldAt), byId: row.authorityToldById!, reference: row.authorityReference, noticeId: row.authorityNoticeId } : null,
     note: row.note,

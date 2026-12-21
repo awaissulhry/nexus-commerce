@@ -9,6 +9,7 @@ import { TRACE_DIRECTIONS, TRACE_START_KINDS } from '@nexus/factory-domain/inven
 import { LOT_QUALITY_STATUSES } from '@nexus/factory-domain/inventory/stock/overview'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 import { lotRow } from '../stock/reads-contract'
+import { presignedView } from '../../../platform/files/contract' // FR-1c
 import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 
 /**
@@ -295,7 +296,7 @@ export const traceReportContract = defineContract({
         includes: z.array(output({ kind: z.enum(TRACE_START_KINDS), id: id(), code: z.string() })),
         counts: output({ nodes: z.number().int(), customersExact: z.number().int(), customersPossible: z.number().int(), customersByAsOfExact: z.number().int(), customersByAsOfPossible: z.number().int(), gaps: z.number().int() }),
       }),
-      /** The stored file: open it in a new tab with the files route (GET /files/:fileId/download). */
+      /** The stored file: open it in a new tab with GET /inventory/trace/reports/:fileId/download (FR-1c: never the generic files routes). */
       file: output({ id: id(), name: z.string(), contentType: z.string(), sizeBytes: z.number().int() }),
     }),
   },
@@ -321,4 +322,10 @@ export const traceReportsContract = defineContract({
       ),
     }),
   },
+})
+
+/** FR-1c: GET /inventory/trace/reports/:fileId/download — a trace report's file, only through this module. */
+export const traceReportDownloadContract = defineContract({
+  params: input({ fileId: id() }),
+  response: { 200: output({ download: presignedView }) },
 })
