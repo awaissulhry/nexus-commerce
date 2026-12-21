@@ -70,14 +70,29 @@ describe('placeVertical — the side, the pinned edge and the room', () => {
     expect(v).not.toHaveProperty('bottom')
   })
 
-  it('3. the office "More ▾": 716 px, 322 below, 428 above in 810 → above, capped: its bottom edge at the trigger, room 428', () => {
+  it('3. the office "More ▾" (a .nds-menu): 716 px, 322 below, 428 above in 810 → above, capped at 428, its foot on the trigger', () => {
     // below = 810 − 8 − (476 + 4) = 322; above = 440 − 4 − 8 = 428.
     const office = { anchorTop: 440, anchorBottom: 476, need: 716, viewportHeight: VH, offset: OFFSET }
-    const v = placeVertical(office)
-    expect(v).toEqual({ side: 'above', pin: 'bottom', bottom: VH - 440 + OFFSET, room: 428 })
-    const b = box(v, 716)
-    expect(b.bottom).toBe(440 - OFFSET)
-    expect(b.top).toBe(POPOVER_EDGE)
+    const menu = placeVertical({ ...office, readsRoom: true })
+    expect(menu).toEqual({ side: 'above', pin: 'top', top: 440 - OFFSET - 428, room: 428 })
+    expect(box(menu, 716)).toEqual({ top: POPOVER_EDGE, bottom: 440 - OFFSET })
+    // Any other panel capped above (a DateField on a short screen): its drawn height is not the room, so its bottom edge.
+    const other = placeVertical(office)
+    expect(other).toEqual({ side: 'above', pin: 'bottom', bottom: VH - 440 + OFFSET, room: 428 })
+    expect(box(other, 716)).toEqual({ top: POPOVER_EDGE, bottom: 440 - OFFSET })
+  })
+
+  it('3b. a .nds-menu capped above: top = anchorTop − offset − room, with no screen height in it (review N9)', () => {
+    // A phone whose address bar slid away: the fixed layer is 866 px tall, `clientHeight` still says 810. A `bottom`
+    // from 810 would land the menu 56 px low, over its trigger; the top pin lands it in the same place either way.
+    for (const viewportHeight of [810, 866]) {
+      const v = placeVertical({ anchorTop: 440, anchorBottom: 476, need: 716, viewportHeight, offset: OFFSET, readsRoom: true })
+      expect(v.side).toBe('above')
+      expect(v.pin).toBe('top')
+      if (v.pin !== 'top') return
+      expect(v.top).toBe(440 - OFFSET - v.room)
+      expect(v.top + v.room).toBe(440 - OFFSET)
+    }
   })
 
   it('4. it fits neither side and there is more room below: below; a tie goes below too', () => {
@@ -90,10 +105,10 @@ describe('placeVertical — the side, the pinned edge and the room', () => {
 
   it('5. a trigger 40 px from the foot, a need of 300: above, and no edge outside 8 … vh − 8', () => {
     const top = VH - 40 - 32
-    for (const [need, pin] of [[300, 'top'], [716, 'top'], [2000, 'bottom']] as const) {
-      const v = placeVertical(at(top, need))
+    for (const [need, readsRoom, pin] of [[300, false, 'top'], [716, false, 'top'], [2000, false, 'bottom'], [300, true, 'top'], [2000, true, 'top']] as const) {
+      const v = placeVertical(at(top, need, { readsRoom }))
       expect(v.side).toBe('above')
-      expect(v.pin, String(need)).toBe(pin)
+      expect(v.pin, `${need} ${readsRoom}`).toBe(pin)
       const b = box(v, need)
       expect(b.top).toBeGreaterThanOrEqual(POPOVER_EDGE)
       expect(b.bottom).toBeLessThanOrEqual(VH - POPOVER_EDGE)
@@ -155,15 +170,15 @@ describe('panelNeed — what the panel needs, not what it was capped at', () => 
       let room: number | null = null
       const seen: string[] = []
       for (let call = 0; call < 6; call += 1) {
-        const v = placeVertical({ ...trigger, need: panelNeed(measure(panel, room)) })
+        const v = placeVertical({ ...trigger, need: panelNeed(measure(panel, room)), readsRoom: panel.readsRoom })
         seen.push(`${v.side}/${v.pin}`)
         room = v.room
       }
       return seen
     }
     expect(new Set(sides({ content: 732, ownCap: 298, readsRoom: false }))).toEqual(new Set(['below/top']))
-    // A long `.nds-menu` with the same trigger: the larger side, capped there, on every call.
-    expect(new Set(sides({ content: 732, readsRoom: true }))).toEqual(new Set(['above/bottom']))
+    // A long `.nds-menu` with the same trigger: the larger side, capped there (top-pinned, N9), on every call.
+    expect(new Set(sides({ content: 732, readsRoom: true }))).toEqual(new Set(['above/top']))
   })
 })
 
@@ -193,7 +208,8 @@ describe('8. guards', () => {
     expect(hook).toMatch(/placeVertical\(/)
     expect(hook).toMatch(/panelNeed\(/)
     expect(hook).not.toMatch(/Math\.max\(\s*120/)
-    expect(hook).toMatch(/readsRoom:\s*panel\.classList\.contains\(\s*'nds-menu'\s*\)/)
+    expect(hook).toMatch(/const readsRoom = !!panel\?\.classList\.contains\(\s*'nds-menu'\s*\)/)
+    expect(hook).toMatch(/placeVertical\(\{[^}]*readsRoom[^}]*\}\)/)
     expect(hook).toMatch(/const vh = document\.documentElement\.clientHeight/)
     expect(hook).toMatch(/vertical\.pin === 'top'\s*\?\s*\{\s*top:\s*vertical\.top\s*\}\s*:\s*\{\s*top:\s*'auto',\s*bottom:\s*vertical\.bottom\s*\}/)
   })

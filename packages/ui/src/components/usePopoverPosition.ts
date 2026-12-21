@@ -30,8 +30,9 @@ export interface PopoverPositionOptions {
  *
  * Vertically (FR-9, `popoverPlacement.ts`): below when the panel fits below; else above when it fits
  * above (its top edge pinned, as before); else on the LARGER side, never past the screen's foot or
- * top — there, above, its bottom edge is pinned to the anchor. The room on the chosen side is
- * published as `--nds-popover-room` (0 or more). Horizontally it stays tied to its anchor:
+ * top — there, above, its foot sits on the anchor (a `.nds-menu` by its top at `anchor − room`, any
+ * other panel by its bottom edge). The room on the chosen side is published as `--nds-popover-room`
+ * (0 or more). Horizontally it stays tied to its anchor:
  * left-aligned by default, right-aligned to the anchor when left-aligning would overflow, and clamped
  * to the viewport only when neither fits (D18). Re-measures on scroll (capturing, so inner scroll
  * containers count) and on resize.
@@ -53,6 +54,8 @@ export function usePopoverPosition(
       if (!a) return
       const panel = popRef.current
       const p = panel?.getBoundingClientRect()
+      // The one panel class whose only height cap is the room (`max-height: var(--nds-popover-room, none)`).
+      const readsRoom = !!panel?.classList.contains('nds-menu')
       // FR-9 — what the panel NEEDS, not the height it is capped at: after its first placement a
       // `.nds-menu` is already capped at the room, so its drawn height is the cap (scroll, resize and
       // the next open all decided on it). `panelNeed` reads the content's height only for a panel
@@ -66,7 +69,7 @@ export function usePopoverPosition(
             frameY: panel.offsetHeight - panel.clientHeight,
             maxHeight: pxOrNull(window.getComputedStyle(panel).maxHeight),
             room: pxOrNull(panel.style.getPropertyValue('--nds-popover-room')),
-            readsRoom: panel.classList.contains('nds-menu'),
+            readsRoom,
           })
         : 0
       // 🔴 The clamp must use the width the panel will RENDER at. That was the 2026-09-01 bug: the
@@ -90,7 +93,7 @@ export function usePopoverPosition(
 
       // FR-9 — below if it fits; else above if it fits; else the larger side (a tie: below). The
       // office order's "More ▾" (~716 px; 322 below, 428 above at 1440 × 810) stayed below before.
-      const vertical = placeVertical({ anchorTop: a.top, anchorBottom: a.bottom, need: ph, viewportHeight: vh, offset, edge: m })
+      const vertical = placeVertical({ anchorTop: a.top, anchorBottom: a.bottom, need: ph, viewportHeight: vh, offset, edge: m, readsRoom })
 
       // 🔴 HORIZONTAL PLACEMENT IS ANCHOR-PINNED, NOT WIDTH-DERIVED. A right-aligned panel used to
       // be placed as `left = a.right - pw`, which is only correct while `pw` equals the width the
@@ -115,9 +118,10 @@ export function usePopoverPosition(
       setStyle({
         position: 'fixed',
         // The top edge is pinned below, and above when the whole panel fits there (a DateField's ‹ ›
-        // stay put when the next month has a week row more or less: review S2). A panel capped at the
-        // room above has its bottom edge pinned to the anchor, so it fills the room up to it. `top:
-        // 'auto'` inline, because `.nds-dp-pop` sets its own `top`.
+        // stay put when the next month has a week row more or less: review S2), and for a `.nds-menu`
+        // capped above (top = anchor − offset − room, no screen height in it: review N9). Any other
+        // panel capped above has its bottom edge pinned to the anchor. `top: 'auto'` inline, because
+        // `.nds-dp-pop` sets its own `top`.
         ...(vertical.pin === 'top' ? { top: vertical.top } : { top: 'auto', bottom: vertical.bottom }),
         ...horizontal,
         // 🔴 `minWidth`, never `width`. D18: the panel must be at least as wide as its trigger and

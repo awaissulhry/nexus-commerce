@@ -15,9 +15,12 @@
  *   drawn height is the cap, not what it needs — every later placement (scroll, resize, the next open) decided on the cap.
  *   `panelNeed` uses the content's height for such a panel only.
  * - Above, a panel that fits keeps its TOP edge pinned, as before FR-9: a DateField month with one week row more or less
- *   grows or shrinks at its foot, so the ‹ › buttons stay under the pointer. A panel capped at the room above (it fits
- *   neither side) has its BOTTOM edge pinned to the trigger instead (`bottom`, with `top: 'auto'` inline: `.nds-dp-pop`
- *   sets its own `top`), so it fills the room up to the trigger and never covers it.
+ *   grows or shrinks at its foot, so the ‹ › buttons stay under the pointer.
+ * - Above, capped (it fits neither side): a `.nds-menu` is drawn exactly `room` tall, so its top edge is pinned at
+ *   `anchorTop − offset − room` and its foot sits on the trigger. That sum needs no screen height: on a phone whose
+ *   address bar slides away, `clientHeight` stays short of the fixed layer, and a `bottom` landed ~56 px low, over the
+ *   trigger (review N9). Any other panel capped above has its BOTTOM edge pinned instead (`bottom`, with `top: 'auto'`
+ *   inline: `.nds-dp-pop` sets its own `top`): its drawn height is not the room, so only that keeps its foot on the trigger.
  */
 
 /** The gap the panel keeps from the screen's edges. */
@@ -78,19 +81,23 @@ export interface VerticalInput {
   offset: number
   /** The gap from the screen's edges. Default `POPOVER_EDGE`. */
   edge?: number
+  /** The panel's only height cap is the room (`.nds-menu`, see `PanelMeasure.readsRoom`): capped, it is drawn `room` tall. */
+  readsRoom?: boolean
 }
 
 /**
  * The side, the edge that is pinned and the room the panel may fill there (never negative).
- * - `pin: 'top'`: the panel's top edge (`top`). Below, always; above, when the whole panel fits there.
- * - `pin: 'bottom'`: above, capped at the room: its bottom edge, as the CSS `bottom` (px from the foot of the screen).
+ * - `pin: 'top'`: the panel's top edge (`top`). Below, always; above, when the whole panel fits there, or when it is a
+ *   `.nds-menu` capped at the room (its top at `anchorTop − offset − room`).
+ * - `pin: 'bottom'`: above, any other panel capped at the room: its bottom edge, as the CSS `bottom` (px from the foot of
+ *   the screen).
  */
 export type VerticalPlacement =
   | { side: 'below' | 'above'; pin: 'top'; top: number; room: number }
   | { side: 'above'; pin: 'bottom'; bottom: number; room: number }
 
 /** Which side the panel opens on, which edge is pinned where, and the room it may fill there. */
-export function placeVertical({ anchorTop, anchorBottom, need, viewportHeight, offset, edge = POPOVER_EDGE }: VerticalInput): VerticalPlacement {
+export function placeVertical({ anchorTop, anchorBottom, need, viewportHeight, offset, edge = POPOVER_EDGE, readsRoom = false }: VerticalInput): VerticalPlacement {
   const below = viewportHeight - edge - (anchorBottom + offset)
   const above = anchorTop - offset - edge
   if (need <= below || (need > above && below >= above)) {
@@ -99,5 +106,7 @@ export function placeVertical({ anchorTop, anchorBottom, need, viewportHeight, o
   const room = Math.max(0, Math.floor(above))
   // It fits above: the top edge stays put while its height changes (a DateField month of 4, 5 or 6 week rows).
   if (need <= above) return { side: 'above', pin: 'top', top: anchorTop - offset - need, room }
+  // Capped above. A `.nds-menu` is drawn `room` tall: its foot lands on the trigger with no screen height in the sum (N9).
+  if (readsRoom) return { side: 'above', pin: 'top', top: anchorTop - offset - room, room }
   return { side: 'above', pin: 'bottom', bottom: viewportHeight - anchorTop + offset, room }
 }

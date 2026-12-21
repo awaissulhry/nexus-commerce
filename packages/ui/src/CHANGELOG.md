@@ -8,8 +8,10 @@ The Factory fix round (`design/fix-round-2026-12-21`, R5 a1–a4, b1). Seen on t
   - **The side**: below when the panel fits below (as before); else above when it fits above (as before); else the LARGER
     side (it stayed below). A tie goes below.
   - **Above**, a panel that fits keeps its top edge pinned, as before (a DateField month with a week row more or less
-    grows at its foot, so ‹ › stay under the pointer). A panel capped at the room above (it fits neither side) has its
-    bottom edge pinned to the trigger (`bottom`, with `top: auto` inline), so it fills the room up to it.
+    grows at its foot, so ‹ › stay under the pointer). Capped above (it fits neither side), its foot sits on the
+    trigger: a `.nds-menu`, drawn exactly `room` tall, by its top at `trigger − offset − room` (no screen height in the
+    sum, so a phone's sliding address bar cannot move it); any other panel by its bottom edge (`bottom`, with
+    `top: auto` inline).
   - **The room** (`--nds-popover-room`) is the room on the chosen side, floored at 0: it was floored at 120 px, so a menu
     whose trigger sat within ~132 px of the foot ran past it.
   - **The need**: a `.nds-menu` (its only height cap is the room) is placed on its content's height, not on the cap
