@@ -30,7 +30,8 @@ export type SignInStep =
   | { kind: 'change'; stage: 'current' | 'new' | 'repeat' }
 
 export type SignInProblem = 'wrong' | 'rateLimited' | 'unavailable' | 'operatorActive' | 'pinNeeded' | 'crew'
-export type ChangeProblem = 'mismatch' | 'refused' | 'wrong' | 'repeat' | 'run' | null
+// Fix round 21 Dec (FR-5, R3 #13): every rule of the API by its own words (+ mirror, common, employee), and the office's PIN again (same).
+export type ChangeProblem = 'mismatch' | 'refused' | 'wrong' | 'repeat' | 'run' | 'mirror' | 'common' | 'employee' | 'same' | null
 export type SignedOutWhy = 'idle' | 'self' | 'ended' | null
 
 export interface SignInViewModel {

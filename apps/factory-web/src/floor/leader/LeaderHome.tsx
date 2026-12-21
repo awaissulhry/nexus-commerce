@@ -185,10 +185,10 @@ export function LeaderHome() {
 
   // The team read names no department: the pick shows the one this phone stands in once it is chosen here (null until then).
   const pick = useDepartmentPick(null, () => void read())
-  // owr-s5-14: On my way · Solved, I take it · Answered on a For you line — the queue's `andon.call.answer`; the team is read again once
-  // the office recorded it (or refused it).
-  const { pending, answer } = usePendingAnswer(read)
   const team = load.state === 'ready' ? load.team : null
+  // owr-s5-14: On my way · Solved, I take it · Answered on a For you line — the queue's `andon.call.answer`; the team is read again once
+  // the office recorded it (or refused it). Fix round 21 Dec (FR-5, R3 #3): the answer stays on its line until a NEWER team read arrived.
+  const { pending, answer } = usePendingAnswer(read, team)
   // N27 (the Owner, 2026-12-17): the Baskets part shows the department picked in the phone's head (its list, its four numbers, its count,
   // its empty sentence), at once and with no second read; All departments (or none picked) shows every basket of the team. The Team part
   // and For you stay the whole team: an ask or a problem never hides behind a pick.

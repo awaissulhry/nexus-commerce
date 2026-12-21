@@ -5,6 +5,7 @@ import { newIdempotencyKey, type ApiClient } from '../../lib/api/client'
 import { putToStore, sha256Hex } from '../../record-panels/store'
 import { presignedSchema } from '../../record-panels/api'
 import type { SentNote } from '../me/sent-log'
+import type { QueueItem } from '../queue/model'
 import { onlineFirst, type KeepsActions } from '../queue/online-first'
 import { floorRead, floorWrite, seg, taskProblemOf, type TaskOutcome } from '../tasks/shared/task-api'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
@@ -376,16 +377,26 @@ export type MoveBody = {
  * departments it goes from → to, kept on this device for My record when it went at once (never sent: the body is the same).
  * owr-s5-26 step 12: (or a Change all move's baskets) — kept only when EVERY basket moved: a basket that stays went nowhere, and the answer
  * does not say which one stayed, so then My record keeps its one "Moved" row, as before (`movedNoteOf`).
+ * Fix round 21 Dec (FR-5, R3 #1): `after` — what the move must follow of the actions kept on the phone (as Done: online-first.ts `after`).
+ * Quality's "Not good: send back" follows the basket's quality ticks (`ticksOf`): online they are sent and answered first; not answered
+ * (no network) → the move is kept behind them, and the queue sends them in order. Absent: the move goes at once.
  */
-export function moveBaskets(api: ApiClient, queue: KeepsActions, online: boolean, body: MoveBody, note?: SentNote) {
+export function moveBaskets(api: ApiClient, queue: KeepsActions, online: boolean, body: MoveBody, note?: SentNote, after?: (item: QueueItem) => boolean) {
   return onlineFirst(queue, {
     online,
     kind: 'production.baskets.move',
     payload: body,
+    ...(after ? { after } : {}),
     attempt: (clientEventId) => floorWrite(api, 'POST', '/production/baskets/move', { body: { ...body, clientEventId }, schema: moveAnswerSchema, idempotencyKey: clientEventId }),
     ...(note ? { note: (answer: TaskOutcome<MoveAnswer>) => movedNoteOf(answer, note) } : {}),
   })
 }
+
+/** Fix round 21 Dec (FR-5, R3 #1): a basket's quality ticks kept on the phone — what its send back must follow. */
+export const ticksOf =
+  (code: string) =>
+  (item: QueueItem): boolean =>
+    item.kind === 'production.checklist.tick' && item.payload.code === code
 
 /**
  * owr-s5-ov-c4-web (design/finish-audit-2026-12-03/BLOCKS.md § 2 row C42): a move sent ONLINE ONLY, under the client id the screen made —

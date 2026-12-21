@@ -13,7 +13,8 @@ import { AskCardView } from './view/AskCardView'
  */
 export function AskCard({ read, onChanged }: CardProps) {
   const { me, locale } = useFloor()
-  const { pending, answer } = usePendingAnswer(onChanged)
+  // Fix round 21 Dec (FR-5, R3 #3): the answer stays until a newer read of the basket has arrived (no flicker back).
+  const { pending, answer } = usePendingAnswer(onChanged, read)
   const ask = read.flags.ask
   if (!ask && !read.flags.answer) return null
   return (

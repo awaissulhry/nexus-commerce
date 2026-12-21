@@ -49,6 +49,8 @@ export interface BasketHomeViewModel {
   readonly pick: DepartmentPickModel
   readonly state: 'loading' | 'ready' | 'offline' | 'unavailable'
   readonly lists: HomeLists | null
+  /** Fix round 21 Dec (FR-5, R3 #12): the baskets whose own act is still kept on this phone — their card carries "Saved here". */
+  readonly savedHere?: ReadonlySet<string> | null
   readonly locale: string
   /** When the lists were read (the pictures' address life). */
   readonly readAt: number
@@ -197,7 +199,7 @@ function BasketCards({ label, rows, model, changed, rtl, onAction }: { readonly 
     <ul className="fw-bkc-list" aria-label={label}>
       {rows.map((row) => (
         <li key={row.bundleId}>
-          <BasketCard row={row} locale={model.locale} now={model.readAt} newDesign={changed.has(row.bundleId)} rtl={rtl} onOpen={() => onAction({ type: 'open', code: row.code })} />
+          <BasketCard row={row} locale={model.locale} now={model.readAt} newDesign={changed.has(row.bundleId)} savedHere={model.savedHere?.has(row.bundleId) ?? false} rtl={rtl} onOpen={() => onAction({ type: 'open', code: row.code })} />
         </li>
       ))}
     </ul>

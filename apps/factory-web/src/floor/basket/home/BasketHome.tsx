@@ -13,7 +13,7 @@ import { basketPath, clearFlash, deptOf, homeOf, peekFlash, type DoneFlash } fro
 import { useUndoChanges } from '../undo/use-undo'
 import { gotItHere } from '../../tasks/mywork/order-change-seen'
 import { onBasketDevice, useBasketScan, useDepartmentPick, useSeen } from './home-kit'
-import { keepHome, offlineHomeOf } from './kept'
+import { keepHome, keptHomeWith, offlineHomeOf } from './kept'
 import { homeReadsAgainOn } from './live'
 import { BasketHomeView, type BasketHomeAction } from './view/BasketHomeView'
 
@@ -35,6 +35,8 @@ import { BasketHomeView, type BasketHomeAction } from './view/BasketHomeView'
  * leader's signal (./live.ts), and everything after a break in the stream (pattern: floor/board/Board.tsx).
  * owr-s5-26 step 7 (look W-84; P keeps its list with no network): with no network it draws this person's last lists read on this visit
  * (./kept.ts, page memory only) under the frame's foot line; nothing read yet: "No network: the baskets show when it is back." as before.
+ * Fix round 21 Dec (FR-5, R3 #12): the lists show this person's own Start, Pause and Done that the read does not hold yet (./kept.ts
+ * keptHomeWith); a row whose act is still kept on the phone carries the "Saved here" mark.
  */
 
 type Load = { readonly state: 'loading' | 'offline' | 'unavailable' } | { readonly state: 'ready'; readonly home: HomeRead; readonly at: number }
@@ -43,7 +45,7 @@ export function BasketHome() {
   const store = useFloor()
   const router = useFloorRouter()
   // owb-fl7: department names in the floor's own language (Urdu names where the server has them).
-  const { me, device, api, online, floorLocale: locale, sessionEnded } = store
+  const { me, device, api, online, floorLocale: locale, sessionEnded, queueSnapshot } = store
   // owr-s5-4 (R6 D8): a tablet at a production station draws this home as the phone does (the head, the tab row, its chain by
   // department); the big Scan button stays the PHONE's (`scanField`: a tablet keeps its scan field, which its hand scanner types into).
   const phone = onBasketDevice(me)
@@ -111,7 +113,10 @@ export function BasketHome() {
   // The pick tells the head (frame/phone-head.ts); its `picks` reads the lists again (above).
   const pick = useDepartmentPick(current, () => undefined)
   // owr-s5-19 step 12 (W-82 (1)): a changed design got on this device ("Got it") leaves For you.
-  const lists = useMemo(() => (load.state === 'ready' ? homeOf(load.home, seen, gotItHere()) : null), [load, seen])
+  // Fix round 21 Dec (FR-5, R3 #12): the lists with this person's own Start, Pause and Done the read does not hold yet (kept on the
+  // phone: "Saved here"; or recorded after the read) — the kept lists with no network said Working for a basket marked Done.
+  const kept = useMemo(() => (load.state === 'ready' ? keptHomeWith(load.home, queueSnapshot.items, person, load.at) : null), [load, queueSnapshot.items, person])
+  const lists = useMemo(() => (kept ? homeOf(kept.home, seen, gotItHere()) : null), [kept, seen])
   if (!me) return null
 
   const onAction = (action: BasketHomeAction) => {
@@ -140,6 +145,7 @@ export function BasketHome() {
         pick: pick.model,
         state: load.state,
         lists,
+        savedHere: kept?.savedHere ?? null,
         locale,
         readAt: load.state === 'ready' ? load.at : 0,
         flash,

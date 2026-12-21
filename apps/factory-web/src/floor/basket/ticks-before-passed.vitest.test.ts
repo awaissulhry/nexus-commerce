@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -8,7 +9,7 @@ import { I18nProvider } from '../../lib/i18n/provider'
 import type { QueueItem } from '../queue/model'
 import { FloorQueue } from '../queue/queue'
 import { memoryStorage } from '../queue/storage'
-import { reportDone, tickQuality } from './api'
+import { moveBaskets, reportDone, tickQuality, ticksOf } from './api'
 import { QcCard } from './dock/QcCard'
 import { atQuality } from './fixtures'
 import { qualityOf } from './model'
@@ -53,6 +54,11 @@ function office() {
       log.push(`tick ${String(event.payload.code)} ${String(event.payload.stepCode)}`)
       return { status: 'accepted', serverTime: NOW, result: { type: 'OperationChecklistResult', id: `tick-${event.seq}` }, refusal: null }
     }
+    // Fix round 21 Dec (FR-5, R3 #1): a move by hand (the inspector's "Not good: send back") — the office records it as it comes.
+    if (event.kind === 'production.baskets.move') {
+      log.push(`move ${String((event.payload.bundleIds as string[])[0])} ${String(event.payload.kind)}`)
+      return { status: 'accepted', serverTime: NOW, result: { type: 'BasketMoveGroup', id: `group-${event.seq}` }, refusal: null }
+    }
     if (!gate(event.payload.code)) {
       log.push(`refused ${String(event.payload.code)} CHECKLIST_OPEN`)
       return { status: 'refused', serverTime: null, result: null, refusal: { id: `refused-${event.seq}`, code: 'CHECKLIST_OPEN', message: 'words', fix: 'fix', final: false } }
@@ -71,6 +77,11 @@ function office() {
       await new Promise((resolve) => setTimeout(resolve, 25))
       const events = (options.body as { events: Event[] }).events
       value = { serverTime: NOW, clock: null, events: events.map((event) => ({ clientEventId: event.clientEventId, seq: event.seq, kind: event.kind, ...apply(event) })), blocks: null }
+    } else if (method === 'POST' && path === '/production/baskets/move') {
+      posts.push(path)
+      const body = options.body as Record<string, unknown>
+      log.push(`move ${String((body.bundleIds as string[])[0])} ${String(body.kind)}`)
+      value = { groupId: 'group-online', moved: 1, stay: 0, stayWords: [] }
     } else if (method === 'POST' && path === '/production/scans') {
       posts.push(path)
       const body = options.body as Record<string, unknown>
@@ -232,5 +243,86 @@ describe('video PR-4 — "Keep faces out of the picture." only where the check h
       expect(html, locale).not.toContain(CATALOGUE[locale]['floor-basket']!['qc.noFace']!)
       expect(html, locale).not.toContain('fw-bk-qc-note')
     }
+  })
+})
+
+/**
+ * Fix round 21 Dec (FR-5, R3 #1 — PR-4a): Quality's "Not good: send back" went online at once, so it could reach the office ahead of the
+ * basket's ticks still on their way (the ticks then landed on a basket already sent back). Now the send back follows the basket's ticks kept
+ * on the phone, as Passed: online they are sent and answered first; with the sync down the move is kept BEHIND them, sent in order.
+ */
+describe('fix round 21 Dec (FR-5) — "Not good: send back" never goes ahead of the ticks', () => {
+  const BUNDLE = 'bnd-0431'
+  const BACK = { bundleIds: [BUNDLE], toOperationId: 'op-4', kind: 'BACK' as const, reason: 'REDO' as const }
+  const NOTE = { code: BASKET, fromDept: null, toDept: null }
+
+  it('online: tick, tick, then send back — the office logs both ticks before the move', async () => {
+    const the = office()
+    const queue = await phone(the)
+    await tickQuality(queue, { code: BASKET, workOrderOperationId: OP, stepCode: 'stitch' })
+    await tickQuality(queue, { code: BASKET, workOrderOperationId: OP, stepCode: 'size' })
+    // The tiles are green, the ticks still on their way.
+    expect(the.log).toEqual([])
+    const sent = await moveBaskets(the.api, queue, true, BACK, NOTE, ticksOf(BASKET))
+    expect(sent.kept).toBeNull()
+    expect(sent.answer).toEqual({ ok: true, value: { groupId: 'group-online', moved: 1, stay: 0, stayWords: [] } })
+    expect(the.log).toEqual([`tick ${BASKET} stitch`, `tick ${BASKET} size`, `move ${BUNDLE} BACK`])
+    expect(the.posts.at(-1)).toBe('/production/baskets/move')
+  })
+
+  it('the sync down (the office out of reach): the move is kept on the phone BEHIND the ticks, then sent with them in order', async () => {
+    const the = office()
+    const queue = await phone(the)
+    the.state.down = true
+    await tickQuality(queue, { code: BASKET, workOrderOperationId: OP, stepCode: 'stitch' })
+    await tickQuality(queue, { code: BASKET, workOrderOperationId: OP, stepCode: 'size' })
+    const sent = await moveBaskets(the.api, queue, true, BACK, NOTE, ticksOf(BASKET))
+    expect(sent.answer).toBeNull()
+    expect(sent.kept).toMatchObject({ kind: 'production.baskets.move', payload: BACK, state: 'waiting', seq: 3 })
+    expect(the.posts).not.toContain('/production/baskets/move')
+    expect(kept(queue).map(([seq, kind]) => [seq, kind])).toEqual([
+      [1, 'production.checklist.tick'],
+      [2, 'production.checklist.tick'],
+      [3, 'production.baskets.move'],
+    ])
+    the.state.down = false
+    await queue.sync()
+    expect(the.log).toEqual([`tick ${BASKET} stitch`, `tick ${BASKET} size`, `move ${BUNDLE} BACK`])
+    expect(kept(queue).map(([, , , state]) => state)).toEqual(['recorded', 'recorded', 'recorded'])
+  })
+
+  it('only the ticks\' send fails (a busy office) while the move\'s route would answer: the move is still kept behind them', async () => {
+    const the = office()
+    const queue = await phone(the)
+    the.state.syncFails = true
+    await tickQuality(queue, { code: BASKET, workOrderOperationId: OP, stepCode: 'stitch' })
+    const sent = await moveBaskets(the.api, queue, true, BACK, NOTE, ticksOf(BASKET))
+    expect(sent.answer).toBeNull()
+    expect(sent.kept?.seq).toBe(2)
+    expect(the.posts).not.toContain('/production/baskets/move')
+    the.state.syncFails = false
+    await queue.sync()
+    expect(the.log).toEqual([`tick ${BASKET} stitch`, `move ${BUNDLE} BACK`])
+  })
+
+  it('another basket\'s ticks hold nothing: the send back goes online at once (no send first)', async () => {
+    const the = office()
+    const queue = await phone(the)
+    queue.setOnline(false)
+    await tickAll(queue, OTHER_BASKET)
+    const sent = await moveBaskets(the.api, queue, true, BACK, NOTE, ticksOf(BASKET))
+    expect(sent.answer?.ok).toBe(true)
+    expect(the.posts).toEqual(['/production/baskets/move'])
+    expect(the.log).toEqual([`move ${BUNDLE} BACK`])
+  })
+
+  it('what the send back follows is the basket\'s ticks only (not its other kept acts), and the page passes it for BACK only', () => {
+    const item = (kind: QueueItem['kind'], code: string): QueueItem => ({ clientEventId: `evt-${kind}`, seq: 1, kind, payload: { code }, occurredAt: NOW, workerId: ADA, deviceId: DEVICE, state: 'waiting', attempts: 0, refusal: null, recordedAt: null, result: null, numbered: null })
+    expect(ticksOf(BASKET)(item('production.checklist.tick', BASKET))).toBe(true)
+    expect(ticksOf(BASKET)(item('production.checklist.tick', OTHER_BASKET))).toBe(false)
+    expect(ticksOf(BASKET)(item('production.scan.start', BASKET))).toBe(false)
+    const page = readFileSync(new URL('./page/BasketPage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain("const after = kind === 'BACK' ? ticksOf(view.basket.code) : undefined")
+    expect(page).toContain('toDept: recordDeptOf(to) }, after)')
   })
 })
