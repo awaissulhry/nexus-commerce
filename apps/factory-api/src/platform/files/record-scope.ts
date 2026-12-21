@@ -159,6 +159,22 @@ export const EVERY_CUSTOMER_AT_COMPANY: Readonly<Record<string, (client: Reader,
 })
 // ── end FR-1l ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+// ── FR-1n (fix round 2026-12-21; review N-M2) ─────────────────────────────────────────────────────────────────────────────
+/**
+ * An evidence pack built FOR AN AUTHORITY (purpose AUTHORITY) prints the batch numbers its builder typed — of any customer, any style
+ * (modules/compliance/techfiles/build.ts) — so it is read as the register's records are: every customer at the pack's OWN company,
+ * whether a request names it, no longer names it (a later pack replaced it), does not name it yet, or none ever did (one built on the
+ * technical file's page). Asked before the pack's parents (./record-parents.ts EvidencePack refuses such a pack on any other walk),
+ * by the files, the technical file's pack list and pack read, and a record's history (platform/audit/history-scope.ts). Any other
+ * pack, a pack not found, another record type: null (read as before).
+ */
+export async function authorityPackScope(client: Reader, record: { readonly recordType: string; readonly recordId: string }): Promise<FileRecordScope | null> {
+  if (record.recordType !== 'EvidencePack' || !isUuid(record.recordId)) return null
+  const pack = await client.evidencePack.findUnique({ where: { id: record.recordId }, select: { purpose: true, companyId: true } })
+  return pack?.purpose === 'AUTHORITY' ? { kind: 'record', recordType: record.recordType, scope: { companyId: pack.companyId, siteId: null, partyId: EVERY_PARTY_MARKER } } : null
+}
+// ── end FR-1n ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
 // PR-1c: `through` false reads each record's OWN scope, without the customer a shareable record's thread is read through (records.ts
 // throughPartyId) — platform/audit/history-scope.ts works that customer out from this very scope.
 export async function fileRecordScope(client: Reader, tenantId: string, record: { readonly recordType: string; readonly recordId: string }, /* PR-1 */ hops = 0, /* PR-1c */ through = true): Promise<FileRecordScope> {
@@ -172,6 +188,8 @@ export async function fileRecordScope(client: Reader, tenantId: string, record: 
     const companyId = await companyOf(client, record.recordId)
     return companyId ? { kind: 'record', recordType: record.recordType, scope: { companyId, siteId: null, partyId: EVERY_PARTY_MARKER } } : { kind: 'unknown' }
   }
+  const authorityPack = await authorityPackScope(client, record) // FR-1n (review N-M2): before the pack's parents
+  if (authorityPack) return authorityPack
   // B-PR-08b: a production record's file through the record it hangs on (a work order, a style).
   const productionParentOf = Object.hasOwn(PRODUCTION_CHILD_RECORDS, record.recordType) ? PRODUCTION_CHILD_RECORDS[record.recordType]! : null
   if (productionParentOf) {

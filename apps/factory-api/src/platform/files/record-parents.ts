@@ -73,12 +73,10 @@ export function bundledCertificatesOf(contents: unknown): string[] {
 async function evidencePackHop(client: Reader, id: string): Promise<RecordHop> {
   const pack = await client.evidencePack.findUnique({ where: { id }, select: { technicalFileId: true, shipmentId: true, recipientPartyId: true, contents: true, purpose: true } })
   if (!pack) return GONE
-  // FR-1m (review N-L2): a pack built for an authority request carries the request's batches: it is read as that request is (every
-  // customer at its company, ./record-scope.ts EVERY_CUSTOMER_AT_COMPANY), not through its style or its certificates.
-  if (pack.purpose === 'AUTHORITY') {
-    const request = await client.authorityRequest.findFirst({ where: { evidenceType: 'EvidencePack', evidenceId: id }, select: { id: true } })
-    if (request) return { found: true, parent: ref('AuthorityRequest', request.id) }
-  }
+  // FR-1m (review N-L2), FR-1n (review N-M2): a pack built for an authority prints the batches its builder typed, of any customer: it is
+  // read as every customer at its OWN company (./record-scope.ts authorityPackScope, asked before this hop), named by a request or not,
+  // never through its style or its certificates. A walk that reaches it here anyway: every customer and site only (fails closed).
+  if (pack.purpose === 'AUTHORITY') return EVERY_CUSTOMER_HOP
   const parent = ref('TechnicalFile', pack.technicalFileId) ?? ref('Shipment', pack.shipmentId) ?? ref('Party', pack.recipientPartyId)
   const bundled = bundledCertificatesOf(pack.contents)
   if (bundled.length === 0) return { found: true, parent }

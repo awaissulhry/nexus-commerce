@@ -243,3 +243,108 @@ describe('FR-1m: the audit log per company (review F-L2)', () => {
     expect(await history('fr1m-sole-every', soleRecord)).toEqual(named('soleOffice', 'soleWide'))
   })
 })
+
+// ── FR-1n (fix round 2026-12-21; review N-M3, N-M4, the per-company wall on real records) ─────────────────────────────────────────
+/**
+ * The doors above name a work order that does not exist (read as every customer's). Here two REAL work orders of company A: one of
+ * customer P1, one of customer P2. The person who reaches every customer at company B and only P1 at company A reads P1's work order
+ * whole — its office row at A too — and not P2's; the record timeline shows each row's values by the same rule. A record's wider branch
+ * is that record's rows only: paging its history from another record's row is refused (N-M3). Own tenant, so the doors above keep
+ * their rows. The work orders are planted without their style, site or customer rows: the wall reads the work order row alone.
+ */
+describe('FR-1n: real work orders per company (review N-M3, N-M4)', () => {
+  const tenantN = newId()
+  const companyA = newId()
+  const companyB = newId()
+  const P1 = newId()
+  const P2 = newId()
+  const orderP1 = newId()
+  const orderP2 = newId()
+  const rows: Record<string, string> = {}
+  const rights = (permissions: Grant['permissions'], companies: Grant['companies'], parties: Grant['parties']): Grant => ({ permissions, companies, sites: 'all', parties })
+  const BOTH: Grant['permissions'] = ['audit.read', 'threads.read']
+  const PEOPLE: Record<string, SessionContext> = {
+    'fr1n-every': { audience: 'office', tenantId: tenantN, actorId: person, grants: [rights(BOTH, 'all', 'all')] },
+    'fr1n-mixed': { audience: 'office', tenantId: tenantN, actorId: person, grants: [rights(BOTH, [companyB], 'all'), rights(BOTH, [companyA], [P1])] },
+    // Every thread, but the log as the mixed person: a thread it opens shows a row's values only by the log's wall.
+    'fr1n-threads': { audience: 'office', tenantId: tenantN, actorId: person, grants: [rights(['threads.read'], 'all', 'all'), rights(['audit.read'], [companyB], 'all'), rights(['audit.read'], [companyA], [P1])] },
+  }
+  async function workOrder(id: string, number: string, partyId: string): Promise<void> {
+    await db.admin.query('BEGIN')
+    try {
+      await db.admin.query('SET LOCAL session_replication_role = replica')
+      await db.admin.query(
+        `INSERT INTO "WorkOrder" (id, "tenantId", "companyId", "siteId", number, kind, "styleId", "partyId") VALUES ($1, $2, $3, $4, $5, 'SIZE_GRID', $6, $7)`,
+        [id, tenantN, companyA, newId(), number, newId(), partyId],
+      )
+      await db.admin.query('COMMIT')
+    } catch (error) {
+      await db.admin.query('ROLLBACK')
+      throw error
+    }
+  }
+  async function planted(name: string, partyId: string | null, recordId: string): Promise<void> {
+    const id = newId()
+    await db.admin.query(
+      `INSERT INTO "AuditLog" (id, "tenantId", "companyId", "partyId", at, audience, "actorId", action, "recordType", "recordId", before, after, "requestId")
+       VALUES ($1, $2, $3, $4, now() - interval '1 minute', $5, $6, $7, 'WorkOrder', $8, NULL, '{"status":"RELEASED"}', $9)`,
+      [id, tenantN, companyA, partyId, partyId ? 'PARTNER' : 'OFFICE', person, partyId ? 'portal.ask' : 'production.release', recordId, `req-fr1n-${name}`],
+    )
+    rows[name] = id
+  }
+  const ids = async (session: string, url: string): Promise<string[]> => {
+    const response = await get(session, url)
+    expect(response.statusCode, `${session} ${url}: ${response.body}`).toBe(200)
+    return (response.json() as Page).entries.map((entry) => entry.id).sort()
+  }
+  const named = (...names: string[]) => names.map((name) => rows[name]!).sort()
+  type Change = { kind: string; id: string; after: unknown }
+  // Each change row of a record's timeline with its values (null: the reader sees that it changed, never to what).
+  const values = async (session: string, recordId: string): Promise<Record<string, unknown>> => {
+    const response = await get(session, `/threads/WorkOrder/${recordId}/timeline?kinds=change`)
+    expect(response.statusCode, `${session} ${recordId}: ${response.body}`).toBe(200)
+    const changes = (response.json() as { entries: Change[] }).entries.filter((entry) => entry.kind === 'change')
+    return Object.fromEntries(changes.map((entry) => [Object.keys(rows).find((name) => rows[name] === entry.id) ?? entry.id, entry.after]))
+  }
+  const RELEASED = { status: 'RELEASED' }
+
+  beforeAll(async () => {
+    Object.assign(SESSIONS, PEOPLE)
+    await db.admin.query('INSERT INTO "Tenant" (id, slug, name) VALUES ($1, $2, $2)', [tenantN, 'fr1n-wall'])
+    await db.admin.query('INSERT INTO "Company" (id, "tenantId", code, "legalName") VALUES ($1, $2, $3, $3), ($4, $2, $5, $5)', [companyA, tenantN, 'fr1n-a', companyB, 'fr1n-b'])
+    await workOrder(orderP1, 'FR1N-WO-P1', P1)
+    await workOrder(orderP2, 'FR1N-WO-P2', P2)
+    await planted('officeP1', null, orderP1) // company A's office row on P1's work order: no party
+    await planted('stampedP1', P1, orderP1)
+    await planted('officeP2', null, orderP2) // company A's office row on P2's work order
+    await planted('stampedP2', P2, orderP2)
+  })
+
+  it("the mixed person reads P1's work order at company A whole, its office row too; P2's not; every customer: both", async () => {
+    const history = (session: string, recordId: string) => ids(session, `/audit/WorkOrder/${recordId}`)
+    expect(await history('fr1n-mixed', orderP1)).toEqual(named('officeP1', 'stampedP1'))
+    expect(await history('fr1n-mixed', orderP2)).toEqual([])
+    expect(await history('fr1n-every', orderP1)).toEqual(named('officeP1', 'stampedP1'))
+    expect(await history('fr1n-every', orderP2)).toEqual(named('officeP2', 'stampedP2'))
+    // GET /audit naming the record: the same; the log itself still shows the mixed person no office row of company A.
+    expect(await ids('fr1n-mixed', `/audit?recordType=WorkOrder&recordId=${orderP1}`)).toEqual(named('officeP1', 'stampedP1'))
+    expect(await ids('fr1n-mixed', `/audit?recordType=WorkOrder&recordId=${orderP2}`)).toEqual([])
+    expect(await ids('fr1n-mixed', '/audit')).toEqual(named('stampedP1'))
+  })
+
+  it("review N-M3: a record's history pages from its own rows only — another record's office row at the same company is no anchor", async () => {
+    const page = (before: string) => get('fr1n-mixed', `/audit?recordType=WorkOrder&recordId=${orderP1}&before=${before}`)
+    expect((await page(rows.officeP1!)).statusCode).toBe(200)
+    expect((await page(rows.officeP2!)).statusCode).toBe(400)
+    expect((await page(rows.stampedP2!)).statusCode).toBe(400)
+  })
+
+  it("the record timeline's values per row: P1's work order shows every row's values to the mixed person; P2's to every customer only", async () => {
+    expect(await values('fr1n-mixed', orderP1)).toEqual({ officeP1: RELEASED, stampedP1: RELEASED })
+    expect((await get('fr1n-mixed', `/threads/WorkOrder/${orderP2}/timeline?kinds=change`)).statusCode).toBe(404) // the thread is P2's
+    // A person who opens every thread but reads the log as the mixed person: P2's rows are listed, their values are not.
+    expect(await values('fr1n-threads', orderP1)).toEqual({ officeP1: RELEASED, stampedP1: RELEASED })
+    expect(await values('fr1n-threads', orderP2)).toEqual({ officeP2: null, stampedP2: null })
+    expect(await values('fr1n-every', orderP2)).toEqual({ officeP2: RELEASED, stampedP2: RELEASED })
+  })
+})

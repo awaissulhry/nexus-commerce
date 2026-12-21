@@ -84,7 +84,11 @@ function rowsSeen(actor: Actor, whole: 'all' | readonly string[]): Prisma.AuditL
  * Where one record's history is reached (`whole`: the person's auditCompanies, a list), by the company of a row: at a company, where
  * the person reaches the record there (reachesFileRecord at that company — no company-less fallback); a row of no company: by a person
  * who reaches every customer at some company (the log shows them those rows already, rowsSeen), else only when the record is reached
- * at every company of the tenant.
+ * at every company of the tenant. FR-1n (review N-M1): "at that company" is literal for a record read through its customer, as every
+ * customer or as naming none (history-scope kinds customer, unknown, none). A record read in its OWN scope (kind record: a work order,
+ * a register record, an authority pack …) is reached by that scope — its own company and customer (mayOnThread), whichever company
+ * is asked: reached there, its rows stamped at another company the person holds the right at open too. It is the same record: no other
+ * customer's data.
  */
 async function historyReach(client: Reader, actor: Actor, whole: readonly string[], recordType: string, recordId: string): Promise<(companyId: string | null) => boolean> {
   if (!isUuid(recordId) || !actor.tenantId) return () => false
@@ -92,7 +96,7 @@ async function historyReach(client: Reader, actor: Actor, whole: readonly string
   // s4 (N28): a return row's two amounts are one history whose record id is the row: it is read through the row (→ its RMA).
   const heldBy = PRICE_HELD_PARENTS.get(recordType)
   const found = await historyRecordScope(client, actor.tenantId, heldBy ? { recordType: heldBy, recordId } : { recordType, recordId })
-  const reachedAt = (companyId: string): boolean => reachesFileRecord(actor, AUDIT_READ, found, companyId)
+  const reachedAt = (companyId: string): boolean => reachesFileRecord(actor, AUDIT_READ, found, companyId) // kind record: by its own scope (N-M1)
   const noCompany = whole.length > 0 || (await client.company.findMany({ select: { id: true } })).every((company) => reachedAt(company.id))
   return (companyId) => (companyId === null ? noCompany : reachedAt(companyId))
 }
@@ -115,7 +119,8 @@ async function auditHistoryScope(client: FactoryClient, actor: Actor, recordType
   const reachedAt = companies.flatMap((companyId) => (companyId !== null && reached(companyId) ? [companyId] : []))
   const at: Prisma.AuditLogWhereInput[] = [...(reachedAt.length > 0 ? [{ companyId: { in: reachedAt } }] : []), ...(companies.includes(null) && reached(null) ? [{ companyId: null }] : [])]
   const seen = rowsSeen(actor, whole)
-  return moneyHeld(actor, at.length === 0 ? seen : { OR: [seen, { AND: [everyRow(actor), { OR: at }] }] }) // PR-1
+  // FR-1n (review N-M3): the wider branch is this record's rows only, so no caller (listAudit's `before` anchor) reads another row in it.
+  return moneyHeld(actor, at.length === 0 ? seen : { OR: [seen, { AND: [everyRow(actor), { recordType, recordId }, { OR: at }] }] }) // PR-1
 }
 
 /**
