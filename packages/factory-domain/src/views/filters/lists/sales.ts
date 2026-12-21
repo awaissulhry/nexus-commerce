@@ -6,7 +6,7 @@ import { INQUIRY_SOURCES } from '../../../sales/inquiries/rules'
 import { REVIEW_STATUSES } from '../../../sales/mtm/rules'
 import { PRICE_LIST_KINDS, PRICE_LIST_STATES } from '../../../sales/pricelists/pricelists'
 import { SALES_ORDER_PRIORITY_LEVELS } from '../../../sales/orders-depth/rules'
-import { SALES_ORDER_STATUSES } from '../../../sales/orders/orders'
+import { OPEN_STATUSES, SALES_ORDER_STATUSES, type SalesOrderStatus } from '../../../sales/orders/orders'
 import { ORDER_WAITS_FOR } from '../../../sales/orders/waits'
 import { SHEET_LINE_KINDS, SHEET_STATES } from '../../../sales/orders-sheet/rules'
 import { ROW_WISHES } from '../../../sales/portal-returns/rules'
@@ -116,9 +116,32 @@ export const SALES_ORDER_FILTERS = listFilters({
 })
 
 /**
+ * FR-11 (fix round 2026-12-21, R2 #4–#5): the stages other pages count orders by and open the Orders sheet on — by the order's FACTS
+ * (SalesOrder.status: "Late and Today keep following the facts", sales/orders/step-set), so a door opens exactly the orders it counted,
+ * whatever step a person set by hand. A Draft or Sent order is in none of them.
+ *   deposit   Confirmed, and its deposit is open (the deposit's own request) — Today's flow strip, "Waiting for deposit"
+ *   partly    Partly shipped — the flow strip's "Partly shipped"
+ *   shipped   Shipped, not closed yet — the flow strip's "Shipped, to close"
+ *   open      Confirmed, in production, ready or partly shipped (OPEN_STATUSES) — Sales reports' backlog
+ */
+export const ORDER_SHEET_STAGES = ['deposit', 'partly', 'shipped', 'open'] as const
+export type OrderSheetStage = (typeof ORDER_SHEET_STAGES)[number]
+
+/** The facts' statuses of each stage (`deposit` also asks its open deposit: the API's depositOpenWhere). */
+export const ORDER_SHEET_STAGE_FACTS: Readonly<Record<OrderSheetStage, readonly SalesOrderStatus[]>> = Object.freeze({
+  deposit: ['CONFIRMED'],
+  partly: ['PARTLY_SHIPPED'],
+  shipped: ['SHIPPED'],
+  open: OPEN_STATUSES,
+})
+
+/**
  * Sales › Orders: the Draft and Sent orders beside the confirmed ones, in ONE list (sales/orders-sheet). `status` is the sheet's own tabs,
  * several at once. `waits` is the order's window "For you" and its other side (sales/orders/waits, the ONE rule); `unread` what is bold for
  * this person; `department` where the work is now; `person` who is on the order. The sheet says no price to anybody: no price here.
+ * FR-11: `deposit` (an open deposit, at any step: Today's "Which orders wait for their deposit?") and `stage` (ORDER_SHEET_STAGES) are the
+ * doors' own terms — the bar draws them only while a door set them; both need orders.view (the doors' own right), and a Draft or Sent
+ * order has neither.
  */
 export const ORDER_SHEET_FILTERS = listFilters({
   list: 'sales.orders-sheet',
@@ -135,6 +158,8 @@ export const ORDER_SHEET_FILTERS = listFilters({
     { key: 'wanted', kind: 'day', words: ['today', 'this-week', 'next-week', 'next-30-days', 'none'] },
     { key: 'ordered', kind: 'day', words: PAST },
     { key: 'problem', kind: 'choice', values: ['yes'], needs: ['workorders.view'] },
+    { key: 'deposit', kind: 'choice', values: ['open'], needs: ['orders.view'] },
+    { key: 'stage', kind: 'choice', values: ORDER_SHEET_STAGES, needs: ['orders.view'] },
   ],
 })
 

@@ -136,7 +136,7 @@ describe('Sales reports — what a number counts', () => {
     expect(neighbourOf({ section: 'intake', bucket: '2026-W46', group: null }, keys, 1)).toBeNull()
     expect(neighbourOf({ section: 'intake', bucket: null, group: 'x' }, keys, 1)).toBeNull()
     expect(neighbourOf({ section: 'returns', by: 'reason', key: 'DEFECT' }, [], 1)).toBeNull()
-    expect(listHref('/w/DEMO', { section: 'backlog', week: null, group: null, horizon: null }, null)).toBe('/w/DEMO/sales/orders')
+    expect(listHref('/w/DEMO', { section: 'backlog', week: null, group: null, horizon: null }, null)).toBe('/w/DEMO/sales/orders?f=stage%3Aopen') // FR-11 (R2 #5)
     expect(listHref('/w/DEMO', { section: 'returns', by: null, key: null }, null)).toBe('/w/DEMO/sales/returns?view=all')
   })
 
@@ -145,10 +145,30 @@ describe('Sales reports — what a number counts', () => {
   it('opens one customer’s Orders and Returns by ?party=<id>, never q=<code>; "no customer" narrows nothing', () => {
     const id = '0190a1b2-0000-7000-8000-00000000000a'
     expect(listHref('/w/DEMO', { section: 'intake', bucket: null, group: id }, id)).toBe(`/w/DEMO/sales/orders?rows=all&party=${id}`)
-    expect(listHref('/w/DEMO', { section: 'backlog', week: null, group: id, horizon: null }, id)).toBe(`/w/DEMO/sales/orders?party=${id}`)
+    expect(listHref('/w/DEMO', { section: 'backlog', week: null, group: id, horizon: null }, id)).toBe(`/w/DEMO/sales/orders?party=${id}&f=stage%3Aopen`) // FR-11 (R2 #5)
     expect(listHref('/w/DEMO', { section: 'returns', by: 'customer', key: id }, id)).toBe(`/w/DEMO/sales/returns?view=all&party=${id}`)
     expect(listHref('/w/DEMO', { section: 'intake', bucket: null, group: 'none' }, 'none')).toBe('/w/DEMO/sales/orders?rows=all')
     for (const target of [{ section: 'intake', bucket: null, group: id }, { section: 'backlog', week: null, group: id, horizon: null }, { section: 'returns', by: 'customer', key: id }] as const) expect(listHref('/w/DEMO', target, id)).not.toMatch(/[?&]q=/)
+  })
+
+  // FR-11 (fix round 2026-12-21, R2 #5): the backlog's "Open Orders" opens the OPEN orders, as the dialog says ("The open orders, narrowed to
+  // the customer…") — the Orders sheet's door term of the open orders by the facts (confirmed, in production, ready, partly shipped: the
+  // backlog's own BACKLOG_STATUSES), never every order of the customer. What the term keeps: apps/factory-api fr21-sheet-doors.pg.
+  it('the backlog opens the open orders (f=stage:open), for one customer or all; intake and returns are as before', () => {
+    const id = '0190a1b2-0000-7000-8000-00000000000b'
+    const backlog = (customer: string | null, week: string | null = null) => new URL(listHref('/w/DEMO', { section: 'backlog', week, group: customer, horizon: null }, customer), 'https://factory.example')
+    for (const [customer, party] of [[id, id], [null, null], [NO_KEY, null]] as const) {
+      const address = backlog(customer)
+      expect(address.pathname).toBe('/w/DEMO/sales/orders')
+      expect(address.searchParams.get('f')).toBe('stage:open')
+      expect(address.searchParams.get('party')).toBe(party)
+      // The sheet's All (no tab): every open order, whatever tab a person opened last.
+      expect(address.searchParams.get('life')).toBeNull()
+    }
+    // A week of the backlog cannot be said in the address: the same open orders (the dialog says so).
+    expect(backlog(id, '2026-W52').search).toBe(backlog(id).search)
+    expect(listHref('/w/DEMO', { section: 'intake', bucket: null, group: id }, id)).not.toContain('f=')
+    expect(listHref('/w/DEMO', { section: 'returns', by: 'customer', key: id }, id)).not.toContain('f=')
   })
 })
 

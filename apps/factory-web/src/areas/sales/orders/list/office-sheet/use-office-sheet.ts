@@ -26,6 +26,7 @@ import { termOfAddress } from '../../../../../list-frame/filters/model' // N33
 import { isSheetFilter, readSheet, restrictOrder, type SheetCounts, type SheetFilter, type SheetRowRead, type SheetTiles } from './api'
 import { restrictRequest } from '../../draft/api' // owr-s2-fl4 (full list row 10): Restrict on the floor of a Draft / Sent order
 import { SHEET_CELL_PARAM } from './sheet-link' // owr-s1-f4b
+import { newOrderWindowOf } from './new-order' // FR-11 (R2 #6): `?new=1&party=` opens New order with that customer chosen
 import { tileTermOf, type TileAsk } from './map' // video fix PR-1 (O1): the Late tile's field of the bar
 import { NS, addLinePageOf, commitRouteOf, confirmPlanOf, csvOf, designerPlanOf, focusLineOf, orderKeyOf, pageOf, patchRow, pickedProductOf, pickedStyleOf, productPickOf, restrictPlanOf, rowOfKey, sheetOrderOf } from './map'
 import { findEveryStyle, type StyleOption } from '../../../inquiries/api' // owr-s1-f4a: the products a text line may take (the draft page's list)
@@ -62,7 +63,7 @@ export type OfficeView = 'sheet' | 'list'
 export const viewFromAddress = (params: { get(name: string): string | null } | null): OfficeView => (params?.get('view') === 'list' ? 'list' : 'sheet')
 
 export type OfficeWindowState =
-  | { readonly kind: 'pick'; readonly seed: { readonly column: SheetColumnId; readonly value: string } }
+  | { readonly kind: 'pick'; readonly seed: { readonly column: SheetColumnId; readonly value: string }; readonly party?: string | null } /* FR-11: the door's customer, chosen */
   | { readonly kind: 'delete'; readonly rows: readonly SheetRowRead[] }
   | { readonly kind: 'asks'; readonly row: SheetRowRead }
   | { readonly kind: 'review'; readonly row: SheetRowRead; readonly lineId: string; readonly sizes: Readonly<Record<string, number>> }
@@ -197,8 +198,9 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
   const [lastChange, setLastChange] = useState<string | null>(null)
   const [flashKeys, setFlashKeys] = useState<readonly string[]>([])
   const [notice, setNotice] = useState<OfficeSheetModel['notice']>(null)
-  // `?new=1` (a door from another page): New order opens at once, for a person who may.
-  const [shown, setShown] = useState<OfficeWindowState | null>(() => (params?.get('new') === '1' && manage ? { kind: 'pick', seed: { column: 'customer', value: '' } } : null))
+  // `?new=1` (a door from another page): New order opens at once, for a person who may; FR-11 (R2 #6): `&party=<id>` with that customer chosen
+  // (./new-order.ts: read only — the draft is made when the person presses "Start the order", never on load).
+  const [shown, setShown] = useState<OfficeWindowState | null>(() => newOrderWindowOf(params, manage))
   const rowsRef = useRef(rows)
   rowsRef.current = rows
   const ordersRef = useRef<readonly OrdersSheetOrder[]>([]) // N15: the bulk marks count the rows as they are drawn

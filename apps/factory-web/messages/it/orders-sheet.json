@@ -896,7 +896,11 @@
       "withSubject": "La bozza “{subject}” viene fatta per questo cliente.",
       "search": "Trova un cliente…",
       "none": "Nessun cliente trovato.",
-      "started": "La bozza per {customer} è fatta. È sotto “Bozze”."
+      "started": "La bozza per {customer} è fatta. È sotto “Bozze”.",
+      "chosen": "Cliente",
+      "start": "Inizia l'ordine",
+      "another": "Scegli un altro cliente",
+      "notRead": "Il cliente di questo link non si può leggere: scegline uno."
     },
     "delete": {
       "title_one": "Eliminare questa bozza?",
@@ -957,6 +961,15 @@
         "CATALOGUE": "Prodotto del catalogo",
         "DESCRIBED": "Descritto a parole",
         "CUSTOM": "Su misura"
+      },
+      "deposit": {
+        "open": "Aperto, non ancora pagato"
+      },
+      "stage": {
+        "deposit": "Confermato, in attesa di acconto",
+        "partly": "Spedito in parte",
+        "shipped": "Spedito, da chiudere",
+        "open": "Aperto, non tutto spedito"
       },
       "person": "Persona sull'ordine"
     }
