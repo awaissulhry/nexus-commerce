@@ -18,7 +18,7 @@ import { defineHandler, type EventHandler } from '../../../platform/outbox/dispa
 import { activeTenants, asSystem, systemContext } from '../../../platform/outbox/system'
 import { dayOf } from '../../planning/store'
 import type { Reader } from '../../sales/orders/store'
-import { KEEPER_ORDER_STATES, keeperPlanningContext, orderOfCell, ordersOfWorkOrders, readOrderProductionFacts, type LineRisk, type OrderProductionFacts } from './facts'
+import { KEEPER_ORDER_STATES, keeperPlanningContext, keptOrdersOfStyle, orderOfCell, ordersOfWorkOrders, readOrderProductionFacts, type LineRisk, type OrderProductionFacts } from './facts'
 // B-OP-043 (order page N6, lines-derived): the orders a shipment carries.
 import { ordersOfShipment } from '../../shipping/shipments/orders-of'
 
@@ -845,9 +845,19 @@ export async function ordersOfEvent(db: Reader, event: Pick<EventEnvelope, 'type
         const asked = await db.orderChangeRequest.findUnique({ where: { id: recordId }, select: { orderId: true } })
         return { orderIds: asked ? [asked.orderId] : [], hold: null }
       }
+      // PR-24: an approval on a style the customer's orders make — the style's own, one of its sample rounds or swatches — moves who
+      // each of that customer's kept orders of the style waits on (facts.ts styleApprovalsWhere); never another customer's order.
+      const partyId = text('partyId')
       if (recordType === 'SampleRound') {
         const gates = await db.orderGate.findMany({ where: { sampleRoundId: recordId }, select: { salesOrderId: true } })
-        return { orderIds: [...new Set(gates.map((gate) => gate.salesOrderId))].sort(), hold: null }
+        const round = partyId ? await db.sampleRound.findUnique({ where: { id: recordId }, select: { styleId: true, partyId: true } }) : null
+        const ofStyle = round && partyId && round.partyId === partyId ? await keptOrdersOfStyle(db, round.styleId, partyId) : []
+        return { orderIds: [...new Set([...gates.map((gate) => gate.salesOrderId), ...ofStyle])].sort(), hold: null }
+      }
+      if (recordType === 'Style') return { orderIds: partyId ? await keptOrdersOfStyle(db, recordId, partyId) : [], hold: null }
+      if (recordType === 'SampleSwatch') {
+        const swatch = partyId ? await db.sampleSwatch.findUnique({ where: { id: recordId }, select: { styleId: true, partyId: true } }) : null
+        return { orderIds: swatch && swatch.partyId === partyId ? await keptOrdersOfStyle(db, swatch.styleId, partyId) : [], hold: null }
       }
       // B-OC-002 (order changes tab R2): the customer's new yes for a revised order is asked on the order's amendment — asked,
       // answered or ended, it moves who the order waits on (facts.ts revisedOrderBlockersOf).
