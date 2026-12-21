@@ -1,9 +1,10 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { GRID_LIMITS, GRID_ROW_CODES } from '@nexus/factory-domain/sales/portal-ordering/grid'
 import { lineLayoutSchema, rowsAnswerSchema, type GridRowInput, type RowVerdict } from '../../order-draft/schema'
 import type { ModelStyle } from '../../order-lines/model'
 import { catalogueFor, createTranslator } from '../../i18n/messages'
-import { describedLine, kindsRecord, mtmLine } from '../../../portal/customer/neworder/design-data'
+import { describedLine, kindsRecord, MTM_TYPES, mtmLine, personOf } from '../../../portal/customer/neworder/design-data'
 import { lineHoldsOf, personCalled } from '../../order-draft/model'
 import { attachPartOf } from '../../order-draft/view/files'
 import { attach } from '../../order-draft/view/OrderTop'
@@ -12,7 +13,7 @@ import { gridRowsOf, type CellInput, type LinesGridColumn, type RowWrite } from 
 import { parseTsv, pastePlan, writesOfPaste } from '../paste'
 import { lineAddressOf, missingPartOf } from './DeliverWindow'
 import { liveFiles, removedFiles } from '../../files-cell/model'
-import { AS_ORDER, CELL_OF_CODE, cellFilesOf, cellOfVerdict, choicesWithMaterial, copyOfRow, draftGridLinesOf, gridFilesOf, takenOutBy, inputOfWrite, layoutForDraft, layoutOfDraft, marksOf, materialOptionsOf, MTM_VALUE, MTM_WORDS, productFaceOfLine, refusedWordsOf, sizesOutOf, takeOutOf, TYPED_ADDRESS, writeDraftRows, writeWithFactoryPrices, type DraftGridLine, type RowInputContext } from './model'
+import { AS_ORDER, CELL_OF_CODE, cellFilesOf, cellOfVerdict, choicesWithMaterial, copyOfRow, copyWayOf, draftGridLinesOf, gridFilesOf, takenOutBy, inputOfWrite, layoutForDraft, layoutOfDraft, marksOf, materialOptionsOf, MTM_VALUE, MTM_WORDS, productFaceOfLine, refusedWordsOf, sizesOutOf, takeOutOf, TYPED_ADDRESS, writeDraftRows, writeWithFactoryPrices, type DraftGridLine, type RowInputContext } from './model'
 import { createRowProducts } from './row-product'
 
 const record = kindsRecord()
@@ -238,6 +239,83 @@ describe('Take out n: the ticked rows in as few writes as the routes allow (the 
     expect(refusedWordsOf([yes, no], 'en', 'failed')).toBe('Already here.')
     expect(refusedWordsOf([yes], 'en', 'failed')).toBeNull()
     expect(refusedWordsOf(null, 'it', 'failed')).toBe('failed')
+  })
+})
+
+// ---- FR-7 (fix round 2026-12-21, R2 #18; the hard review P2 § 5 R2-18): ⌘D of a person's row lost its size ---------------------------
+describe('⌘D copies what the row shows — a person’s row of a roster keeps its size, never the person (FR-7)', () => {
+  const SUIT = { id: 'style-roster', code: 'RS-09', name: 'Team jacket' }
+  const RED = { id: 'colour-red', code: 'RED', name: 'Red' }
+  const MATERIAL = [{ topic: 'Material', options: ['Cowhide', 'Kangaroo'], picked: 'Kangaroo' }]
+  const HOTEL = { name: 'Team hotel', line1: 'Via Esempio 1', postalCode: '40100', city: 'Bologna', country: 'IT' }
+  const mario = personOf(1, { name: 'Mario Esempio', number: '77', measureBy: 'SIZE', size: '50', note: 'Mancino' })
+  // A roster: a line by person, not made to measure; its sizes live on its people (a line by person has no size rows of its own).
+  const roster = describedLine({ key: 'r-roster', description: 'Giacca squadra, nome sul petto', colourText: null, style: SUIT, colourway: RED, garmentType: { ...MTM_TYPES[1]! }, quantity: null, sizes: [], byPerson: true, pieces: 1, people: [mario], note: 'Logo dietro', sizing: 'STANDARD', choices: MATERIAL, shipTo: HOTEL })
+  const rowsOf = (line = roster) => draftGridLinesOf({ ...request, lines: [], customLines: [line], ownColumns: { used: [], values: { [line.id]: { 'c-team': { columnId: 'c-team', value: 'Home', version: 1 } } } } }, STYLES, 'en')
+
+  it('the fault: a person’s row is copied as the ROW (its size and its piece), not as the line (the line’s copy has no people, so no size)', () => {
+    const [row] = rowsOf()
+    expect(row).toMatchObject({ byPerson: true, person: { name: 'Mario Esempio' }, size: '50', pieces: 1, lineSize: null })
+    expect(copyWayOf(row!, false)).toBe('row')
+  })
+
+  it('EVERY field of the copy: product, colour, its own words, its garment type, size, piece, note, material, address, own values, the customer’s price — and nothing of the person', () => {
+    const [row] = rowsOf()
+    const copy = copyOfRow(row!, 'r-copy', { door: 'portal', price: '95.00' })
+    expect(copy).toEqual({
+      key: 'r-copy',
+      styleId: SUIT.id,
+      colourwayId: RED.id,
+      description: 'Giacca squadra, nome sul petto',
+      garmentType: MTM_TYPES[1]!.code,
+      size: '50',
+      pieces: 1,
+      note: 'Logo dietro',
+      choices: MATERIAL,
+      shipTo: HOTEL,
+      ownValues: [{ columnId: 'c-team', value: 'Home' }],
+      brandUnitPrice: '95.00',
+    })
+    // Privacy: the person never goes along (name, number, their own note), and the copy is a new row (no line, no people, no kind asked).
+    for (const word of ['Mario Esempio', '77', 'Mancino']) expect(JSON.stringify(copy)).not.toContain(word)
+    for (const field of ['lineId', 'lineSize', 'madeToMeasure', 'people', 'person']) expect(copy).not.toHaveProperty(field)
+    // The office never sends the customer's own price.
+    const office = copyOfRow(row!, 'r-copy', { door: 'office', price: '95.00' })
+    expect(office).not.toHaveProperty('brandUnitPrice')
+    expect({ ...office, brandUnitPrice: '95.00' }).toEqual(copy)
+  })
+
+  it('a line’s words that are only its garment type go as the garment type, never as words of its own', () => {
+    const [row] = rowsOf({ ...roster, description: null })
+    expect(row!.words).toBe(MTM_TYPES[1]!.words.en) // the row still SAYS the kind
+    const copy = copyOfRow(row!, 'r-copy', { door: 'office', price: null })
+    expect(copy).toMatchObject({ garmentType: MTM_TYPES[1]!.code, size: '50' })
+    expect(copy).not.toHaveProperty('description')
+  })
+
+  it('everything else keeps the draft’s own copy of the line (garment type, price shown, by person kept there): one size, made to measure, a person with no size yet', () => {
+    const [one] = linesOf({ lines: [{ ...request.lines[0]!, sizes: [{ size: '50', quantity: 2, offered: true }] }], customLines: [] })
+    expect(copyWayOf(one!, false)).toBe('line')
+    // Made to measure: its size is its person's base size, and it has no size of its own (MTM_PIECES): the line's copy, still made to measure.
+    const tailored = rowsOf(mtmLine({ sizing: 'MADE_TO_MEASURE' })).find((row) => row.person?.name === 'Luca Esempio')!
+    expect(tailored).toMatchObject({ size: '50', sizing: 'MADE_TO_MEASURE' })
+    expect(copyWayOf(tailored, false)).toBe('line')
+    const later = rowsOf({ ...roster, people: [{ ...mario, measureBy: 'LATER', size: null }] })[0]!
+    expect(copyWayOf(later, false)).toBe('line')
+  })
+
+  it('as before: one size of a line with several, and any row of a sent order, is copied as a row; a sent order’s person stays with theirs', () => {
+    const [several] = linesOf({ lines: [{ ...request.lines[0]!, sizes: [{ size: '48', quantity: 1, offered: true }, { size: '50', quantity: 2, offered: true }] }], customLines: [] })
+    expect(copyWayOf(several!, false)).toBe('row')
+    const [one] = linesOf({ lines: [{ ...request.lines[0]!, sizes: [{ size: '50', quantity: 2, offered: true }] }], customLines: [] })
+    expect(copyWayOf(one!, true)).toBe('row')
+    expect(copyWayOf(rowsOf()[0]!, true)).toBe('people')
+  })
+
+  it('the grid’s ⌘D goes the way `copyWayOf` says (one rule for the grid and this test)', () => {
+    const grid = readFileSync(new URL('./DraftLinesGrid.tsx', import.meta.url), 'utf8')
+    expect(grid).toContain('copyWayOf(line, sent)')
+    expect(grid).not.toMatch(/oneOfSizes\(line\) \|\| sent/)
   })
 })
 
