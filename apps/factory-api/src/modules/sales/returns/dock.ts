@@ -26,7 +26,8 @@ import { serverClock } from '../../../core/time'
 import { reasonWords } from '../../../platform/reasons/service'
 import { asTenantSystem } from '../../production/bundles/codes'
 import { defaultPlaceOf, finishedPlaces } from '../../inventory/finished/post'
-import { actorIdOf, dockReturn } from './access'
+import { hiddenLinksOf, wallLinks, type HiddenLinks, type Sight } from '../service/store'
+import { actorIdOf, dockReturn, dockSight } from './access'
 import { scanCodeWhere } from '../returns-depth/scan'
 import { lockReturn, touchReturn } from './rma'
 import { asDay, FLOOR_LINE_COLUMNS, FLOOR_RMA_COLUMNS, lineKeyOf, lineMoves, LINE_RECORD, photoCounts, RECEIPT_COLUMNS, RECEIPT_RECORD, soldFactsOf, w2aDispositionOf, type FloorRmaRow, type Reader } from './store'
@@ -94,17 +95,24 @@ async function garmentsOf(db: Reader, returnId: string): Promise<Garments> {
  * style and colourway come from the tenant's system scope, for this RMA's lines only (as receiving reads the supplier's
  * name), and never a price.
  */
-async function dockOf(caller: CommandCaller, returnId: string): Promise<DockView> {
+async function dockOf(caller: CommandCaller, returnId: string, permission: typeof SALES_RETURNS_RECEIVE | typeof SALES_RETURNS_INSPECT): Promise<DockView> {
   const context = dockContext(caller)
-  const garments = await (context.audience === 'floor' ? asTenantSystem(caller, context) : caller).withClient((client) => garmentsOf(client, returnId))
+  // FR-1h (the brand wall): the lines' links to our garments as the person may see them, read where the garments are read.
+  const sight: Sight = dockSight(context, permission)
+  const { garments, hidden } = await (context.audience === 'floor' ? asTenantSystem(caller, context) : caller).withClient(async (client) => ({ garments: await garmentsOf(client, returnId), hidden: await linksOf(client, sight, returnId) }))
   return caller.withClient(async (client) => {
     const rma = await client.returnAuthorisation.findUnique({ where: { id: returnId }, select: FLOOR_RMA_COLUMNS })
     if (!rma) throw new NotFoundError('Return not found.')
-    return dockView(client, rma, garments)
+    return dockView(client, rma, garments, hidden)
   })
 }
 
-async function dockView(db: Reader, rma: FloorRmaRow, garments: Garments) {
+/** FR-1h: the serials and batches of ours the return's lines name that the person may not see. */
+async function linksOf(db: Reader, sight: Sight, returnId: string): Promise<HiddenLinks> {
+  return hiddenLinksOf(db, sight, await db.returnLine.findMany({ where: { returnId }, select: { serial: true, batchNumber: true, garmentSerial: true, garmentBatch: true } }))
+}
+
+async function dockView(db: Reader, rma: FloorRmaRow, garments: Garments, hidden: HiddenLinks) {
   // s4 (N28): a taken-out row is not at the dock (it is never received).
   const lines = await db.returnLine.findMany({ where: { returnId: rma.id, removedAt: null }, select: FLOOR_LINE_COLUMNS, orderBy: { seq: 'asc' } })
   const receipts = await db.returnReceipt.findMany({ where: { returnId: rma.id }, select: RECEIPT_COLUMNS, orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }] })
@@ -137,7 +145,7 @@ async function dockView(db: Reader, rma: FloorRmaRow, garments: Garments) {
         colourway: garment?.colourway ?? null,
         size: line.size,
         serial: line.serial,
-        batchNumber: line.batchNumber,
+        batchNumber: wallLinks(line, hidden).batchNumber,
         ppe,
         safety: isSafetyReturn({ ppe, reasonCode: line.reasonCode, cause: line.cause as ReturnCause | null }),
         reasonCode: line.reasonCode,
@@ -186,13 +194,13 @@ export async function findAtDock(caller: CommandCaller, code: string): Promise<{
     })
     if (rows.length !== 1) throw new NotFoundError(NOT_OPEN)
     return rows[0]!.id
-  }).then(async (id) => ({ return: await dockOf(caller, id) }))
+  }).then(async (id) => ({ return: await dockOf(caller, id, SALES_RETURNS_RECEIVE) }))
 }
 
 /** GET /sales/returns/:returnId/dock */
 export async function getDock(caller: CommandCaller, returnId: string): Promise<{ return: DockView }> {
   const { rma } = await dockReturn(caller, returnId, SALES_RETURNS_RECEIVE)
-  return { return: await dockOf(caller, rma.id) }
+  return { return: await dockOf(caller, rma.id, SALES_RETURNS_RECEIVE) }
 }
 
 // ---- receive --------------------------------------------------------------------------------------------------------
@@ -293,7 +301,7 @@ export async function receiveReturn(caller: CommandCaller, returnId: string, bod
     tools.emit({ type: 'return.received', subject: rma.id, companyId: rma.companyId, siteId: rma.siteId, payload: { returnId: rma.id, number: rma.number, receiptId, lineIds: body.lines.map((entry) => entry.lineId), pieces, first, partyId: rma.partyId /* B-SA-004b */ } })
     return { receiptId }
   })
-  return { return: await dockOf(caller, seen.id), receiptId: result.receiptId }
+  return { return: await dockOf(caller, seen.id, SALES_RETURNS_RECEIVE), receiptId: result.receiptId }
 }
 
 // ---- grade ----------------------------------------------------------------------------------------------------------
@@ -336,6 +344,6 @@ export async function gradeReturn(caller: CommandCaller, returnId: string, body:
     tools.emit({ type: 'return.graded', subject: rma.id, companyId: rma.companyId, siteId: rma.siteId, payload: { returnId: rma.id, number: rma.number, lineIds: body.lines.map((entry) => entry.lineId), partyId: rma.partyId /* B-SA-004b */ } })
     return { graded: body.lines.length }
   })
-  return { return: await dockOf(caller, seen.id) }
+  return { return: await dockOf(caller, seen.id, SALES_RETURNS_INSPECT) }
 }
 

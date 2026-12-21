@@ -547,7 +547,7 @@ export const repairSchema = z.object({
     style: z.object({ id: z.string(), code: z.string(), name: z.string(), ppeCategory: z.string() }).nullable(),
     colourway: ref.nullable(),
     size: z.string().nullable(),
-    found: z.object({ madeOn: z.string(), workOrderNumber: z.string(), batchNumber: z.string().nullable(), forThisCustomer: z.boolean() }).nullable(),
+    found: z.object({ madeOn: z.string(), workOrderNumber: z.string().nullable(), batchNumber: z.string().nullable(), forThisCustomer: z.boolean() }).nullable(),
     /** FR-1: a serial of ours whose facts this reader may not see (made for a customer they do not work for). */
     hidden: garmentHiddenSchema.optional(),
   }),
@@ -625,7 +625,7 @@ const repairPreviewSchema = z.object({
       safetyCheckRequired: z.boolean(),
     })
     .nullable(),
-  garment: z.object({ madeOn: z.string(), workOrderNumber: z.string(), batchNumber: z.string().nullable(), forThisCustomer: z.boolean() }).nullable(),
+  garment: z.object({ madeOn: z.string(), workOrderNumber: z.string().nullable(), batchNumber: z.string().nullable(), forThisCustomer: z.boolean() }).nullable(),
   /** FR-1: the serial is ours but its facts are not shown to this person. */
   garmentHidden: garmentHiddenSchema.optional(),
   history: z.array(z.object({ id: z.string(), number: z.string(), stage: z.enum(REPAIR_STAGES), createdAt: z.string() })),

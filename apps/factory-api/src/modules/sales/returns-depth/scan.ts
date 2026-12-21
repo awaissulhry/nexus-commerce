@@ -11,10 +11,11 @@ import type { FreightPayer, ReturnStatus } from '@nexus/factory-domain/sales/ret
 import { command, type CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { companyLegalOf } from '../../../platform/documents/documents'
-import { officeReturn } from '../returns/access'
+import { officeReturn, returnSight } from '../returns/access'
 import { policyOf } from '../returns/policy'
 import { lockReturn, touchReturn } from '../returns/rma'
 import { dayOrNull, readLines, RETURN_RECORD } from '../returns/store'
+import { hiddenLinksOf, wallLinks, type HiddenLinks } from '../service/store'
 import { renderRmaPapers } from './sheet-pdf'
 
 /**
@@ -66,9 +67,12 @@ const asAddress = (value: unknown): PostalAddress | null => {
     : null
 }
 
+/** FR-1h: the links one of two readers may not see. */
+const eitherHides = (one: HiddenLinks, other: HiddenLinks): HiddenLinks => ({ serials: new Set([...one.serials, ...other.serials]), batches: new Set([...one.batches, ...other.batches]) })
+
 /** GET /sales/returns/:returnId/papers */
 export async function rmaPapersPdf(caller: CommandCaller, returnId: string, query: { readonly language?: DocumentLanguage | undefined }): Promise<{ pdf: Buffer; fileName: string }> {
-  const { rma } = await officeReturn(caller, returnId, SALES_RETURNS_VIEW)
+  const { context, rma } = await officeReturn(caller, returnId, SALES_RETURNS_VIEW)
   if (!rma.scanCode) throw new InvalidStateError(`Return ${rma.number} has no scan code yet: print its papers from the return (it is given one then).`)
   const company = await companyLegalOf(caller, rma.companyId)
   const facts = await caller.withClient(async (client) => ({
@@ -78,6 +82,8 @@ export async function rmaPapersPdf(caller: CommandCaller, returnId: string, quer
     policy: rma.policyId ? await client.returnPolicy.findUnique({ where: { id: rma.policyId }, select: { name: true, conditions: true, freightPaidBy: true, withdrawalWords: true } }) : null,
     fallback: rma.policyId ? null : await policyOf(client, rma.companyId),
   }))
+  // FR-1h (the brand wall): the papers go to the customer, printed by this person: no serial or batch of ours that either may not see.
+  const hidden = await caller.withClient(async (client) => eitherHides(await hiddenLinksOf(client, returnSight(context), facts.lines), await hiddenLinksOf(client, { partyId: rma.partyId }, facts.lines)))
   const language: DocumentLanguage = query.language ?? (facts.party?.language === 'en' ? 'en' : 'it')
   const address = asAddress(facts.site?.address)
   const papers = rmaPapers({
@@ -91,7 +97,10 @@ export async function rmaPapersPdf(caller: CommandCaller, returnId: string, quer
     authorisedOn: rma.authorisedAt ? businessDate(rma.authorisedAt) : null,
     goodsDueBy: dayOrNull(rma.goodsDueBy),
     freightPaidBy: (facts.policy?.freightPaidBy ?? facts.fallback?.freightPaidBy ?? null) as FreightPayer | null,
-    lines: facts.lines.map((line) => ({ seq: line.seq, description: line.description, size: line.size, quantity: line.quantity, serial: line.garmentSerial ?? line.serial, lot: line.garmentBatch ?? line.batchNumber })),
+    lines: facts.lines.map((line) => {
+      const links = wallLinks(line, hidden)
+      return { seq: line.seq, description: line.description, size: line.size, quantity: line.quantity, serial: links.garmentSerial ?? line.serial, lot: links.garmentBatch ?? links.batchNumber }
+    }),
     policyName: facts.policy?.name ?? null,
     conditions: facts.policy ? facts.policy.conditions : (facts.fallback?.conditions ?? null),
     withdrawal: rma.withdrawal ? { words: facts.policy?.withdrawalWords ?? null } : null,

@@ -9,9 +9,10 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { CREDIT_WITHOUT_RETURN_RECORD } from '../../../platform/approvals/kinds/credit-without-return'
-import { officeOf, officeReturn } from '../returns/access'
+import { officeOf, officeReturn, returnSight } from '../returns/access'
 import { returnsBarWhere, returnWall } from '../returns/bar'
 import { currencyOf, dayOrNull, lineKeyOf, lineValue, readLines, readRma, soldFactsOf, type Reader, type RmaRow } from '../returns/store'
+import { hiddenLinksOf, wallLinks, type Sight } from '../service/store'
 import { checkPolicy } from './policy-check'
 import { FEE_RULE_COLUMNS, feeRuleLike, livePolicyOf, POLICY_COLUMNS, policyUse, policyView, type FeeRuleRow } from './store'
 
@@ -30,11 +31,12 @@ import { FEE_RULE_COLUMNS, feeRuleLike, livePolicyOf, POLICY_COLUMNS, policyUse,
 
 /** The record's depth. */
 export async function returnDepth(caller: CommandCaller, returnId: string) {
-  const { rma } = await officeReturn(caller, returnId, SALES_RETURNS_VIEW)
-  return { return: await caller.withClient((client) => depthOf(client, rma)) }
+  const { context, rma } = await officeReturn(caller, returnId, SALES_RETURNS_VIEW)
+  return { return: await caller.withClient((client) => depthOf(client, rma, returnSight(context))) }
 }
 
-export async function depthOf(db: Reader, rma: RmaRow) {
+/** `sight`: FR-1h (the brand wall): the lines' links to our garments are shown only as the person may see them (service/store wallLinks). */
+export async function depthOf(db: Reader, rma: RmaRow, sight: Sight) {
   const now = serverClock.now()
   const today = businessDate(now)
   const party = await db.party.findUnique({ where: { id: rma.partyId }, select: { kind: true } })
@@ -43,6 +45,7 @@ export async function depthOf(db: Reader, rma: RmaRow) {
   const live = await livePolicyOf(db, rma.companyId, channel)
   const used = await policyUse(db, [named?.id, live?.id].filter((id): id is string => !!id))
   const lines = await readLines(db, rma.id)
+  const hidden = await hiddenLinksOf(db, sight, lines)
   const sold = await soldFactsOf(db, lines)
   const check = await checkPolicy(db, { companyId: rma.companyId, partyId: rma.partyId, channel, withdrawal: false, lines: lines.map((line) => ({ invoiceLineId: line.invoiceLineId, salesOrderLineId: line.salesOrderLineId, size: line.size, seq: line.seq })), from: rma.authorisedAt ? businessDate(rma.authorisedAt) : today, now })
   const waiting = lines.length
@@ -87,6 +90,7 @@ export async function depthOf(db: Reader, rma: RmaRow) {
       const fee = rule ? feeOf(feeRuleLike(rule), { credit, currency, cause: line.cause as ReturnCause | null }) : null
       const dropped = rule && line.feeAmount === 0 ? (fee?.dropped ?? null) : null
       const feeWords = rule ? (dropped && fee ? fee.words : `${rule.name}: ${feeTermsWords(feeRuleLike(rule))}`) : null
+      const links = wallLinks(line, hidden)
       return {
         id: line.id,
         seq: line.seq,
@@ -94,9 +98,9 @@ export async function depthOf(db: Reader, rma: RmaRow) {
         quantity: line.quantity,
         receivedQuantity: line.receivedQuantity,
         serial: line.serial,
-        batchNumber: line.batchNumber,
-        garmentSerial: line.garmentSerial,
-        garmentBatch: line.garmentBatch,
+        batchNumber: links.batchNumber,
+        garmentSerial: links.garmentSerial,
+        garmentBatch: links.garmentBatch,
         parentLineId: line.parentLineId,
         exchangeSize: line.exchangeSize,
         window: check.lines.find((entry) => entry.seq === line.seq)?.window ?? null,
@@ -122,10 +126,11 @@ export type ReturnDepth = Awaited<ReturnType<typeof depthOf>>
 
 /** The depth of an RMA read again (after a write). */
 export async function depthOfId(caller: CommandCaller, returnId: string): Promise<ReturnDepth> {
+  const sight = returnSight(officeOf(caller))
   return caller.withClient(async (client) => {
     const rma = await readRma(client, returnId)
     if (!rma) throw new NotFoundError('Return not found.')
-    return depthOf(client, rma)
+    return depthOf(client, rma, sight)
   })
 }
 

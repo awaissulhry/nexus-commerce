@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
-import { entryWallOf, garmentFor, hiddenFor, type GarmentOwners, type OfficeSight, type Reader } from './store'
+import { daysFor, entryWallOf, garmentFor, hiddenFor, hiddenLinksOf, linkHidden, type GarmentOwners, type HiddenLinks, type OfficeSight, type Reader } from './store'
 
 /**
  * FR-1e (fix round 2026-12-21, review N-E2): a garment of a stock work order (a work order of no customer) that has LEFT for
@@ -31,13 +31,16 @@ describe('FR-1e (review N-E2): a stock garment that left for a customer is that 
     expect(hiddenFor(office([P]), stock(shipped(P), Q))).toBe('OTHER_CUSTOMER')
   })
 
-  it('comes to its customer without its batch; whole to who reaches every customer; a garment of the customer’s own order keeps it', () => {
-    const garment = { serial: 'MADE-UP-S-1', batchNumber: 'MADE-UP-B-STOCK', owners: stock(shipped(P)) }
-    expect(garmentFor(office([P]), garment)).toEqual({ garment: { ...garment, batchNumber: null }, hidden: null })
-    expect(garmentFor({ partyId: P }, garment).garment).toMatchObject({ serial: 'MADE-UP-S-1', batchNumber: null })
+  it('comes to its customer without its batch nor its work order (FR-1h, review S-R1); whole to who reaches every customer; a garment of the customer’s own order keeps them', () => {
+    const garment = { serial: 'MADE-UP-S-1', batchNumber: 'MADE-UP-B-STOCK', workOrderNumber: 'MADE-UP-WO-STOCK', workOrderId: '01890a5d-ac96-774b-bcce-b30209900005', owners: stock(shipped(P)) }
+    expect(garmentFor(office([P]), garment)).toEqual({ garment: { ...garment, batchNumber: null, workOrderNumber: null, workOrderId: null }, hidden: null })
+    expect(garmentFor({ partyId: P }, garment).garment).toMatchObject({ serial: 'MADE-UP-S-1', batchNumber: null, workOrderNumber: null, workOrderId: null })
     expect(garmentFor(office('all'), garment).garment).toBe(garment)
     expect(garmentFor(office([Q]), garment)).toEqual({ garment: null, hidden: 'OTHER_CUSTOMER' })
-    const own = { serial: 'MADE-UP-S-2', batchNumber: 'MADE-UP-B-P', owners: { ...stock(shipped(P)), workOrderPartyId: P } }
+    // A read that has no work order id (the repair and complaint reads) gets none added.
+    const withoutId = { serial: garment.serial, batchNumber: garment.batchNumber, workOrderNumber: garment.workOrderNumber, owners: garment.owners }
+    expect(garmentFor(office([P]), withoutId).garment).toEqual({ ...withoutId, batchNumber: null, workOrderNumber: null })
+    const own = { serial: 'MADE-UP-S-2', batchNumber: 'MADE-UP-B-P', workOrderNumber: 'MADE-UP-WO-P', owners: { ...stock(shipped(P)), workOrderPartyId: P } }
     expect(garmentFor(office([P]), own).garment).toBe(own)
   })
 
@@ -55,5 +58,45 @@ describe('FR-1e (review N-E2): a stock garment that left for a customer is that 
     expect([...wallOf(row, { companyId: COMPANY, partyId: Q, everyParty: false }).serials]).toEqual(['MADE-UP-S-1'])
     expect([...wallOf(row, { companyId: COMPANY, partyId: null, everyParty: false }).serials]).toEqual(['MADE-UP-S-1'])
     expect([...wallOf(row, { companyId: COMPANY, partyId: null, everyParty: true }).serials]).toEqual([])
+  })
+})
+
+describe('FR-1h (re-review N-R2): the days of a case about such a garment show to its customer only when they are its own shipment’s', () => {
+  const utc = (day: string) => new Date(`${day}T00:00:00.000Z`)
+  const order = { companyId: COMPANY, partyId: null, style: { brandPartyId: null }, batchNumber: 'MADE-UP-B-STOCK' }
+  // It left on 2 March and was delivered on 4 March (midday in Rome: the same business day).
+  const db = {
+    garmentSerial: {
+      findMany: async () => [
+        { serial: 'MADE-UP-S-1', workOrderSize: { partyId: null, workOrder: order }, shipmentLine: { shipment: { companyId: COMPANY, partyId: P, status: 'DELIVERED', shippedAt: new Date('2026-03-02T10:00:00.000Z'), deliveredAt: new Date('2026-03-04T10:00:00.000Z') } } },
+      ],
+    },
+    workOrder: { findMany: async () => [order] },
+  } as unknown as Reader
+  const row = (deliveredOn: Date | null) => ({ garmentSerial: 'MADE-UP-S-1', garmentBatch: 'MADE-UP-B-STOCK', deliveredOn, legalGuaranteeEndsOn: deliveredOn ? utc('2028-01-01') : null })
+
+  it('its customer’s desk reads the day it left or was delivered; another day (its batch’s, filled before it left) and the legal guarantee from it are not shown', async () => {
+    const hidden = await hiddenLinksOf(db, office([P]), [row(null)])
+    expect([...hidden.serials]).toEqual([])
+    expect([...(hidden.stockDays?.get('MADE-UP-S-1') ?? [])].sort()).toEqual(['2026-03-02', '2026-03-04'])
+    expect(linkHidden(row(utc('2026-03-02')), hidden)).toBe(false)
+    expect(linkHidden(row(utc('2026-03-04')), hidden)).toBe(false)
+    expect(linkHidden(row(utc('2026-02-10')), hidden)).toBe(true)
+    expect(linkHidden(row(null), hidden)).toBe(false)
+    expect(daysFor(row(utc('2026-02-10')), hidden)).toMatchObject({ deliveredOn: null, legalGuaranteeEndsOn: null })
+    expect(daysFor(row(utc('2026-03-04')), hidden)).toMatchObject({ deliveredOn: utc('2026-03-04') })
+    // An audit value's day (the history's): the same rule.
+    expect(linkHidden({ garmentSerial: 'MADE-UP-S-1', garmentBatch: null, deliveredOn: '2026-02-10' }, hidden)).toBe(true)
+    expect(linkHidden({ garmentSerial: 'MADE-UP-S-1', garmentBatch: null, deliveredOn: '2026-03-02' }, hidden)).toBe(false)
+  })
+
+  it('who reaches every customer reads every day; a serial seen whole keeps its days; a serial hidden hides them as before', async () => {
+    const all = await hiddenLinksOf(db, office('all'), [row(null)])
+    expect(linkHidden(row(utc('2026-02-10')), all)).toBe(false)
+    const whole: HiddenLinks = { serials: new Set(), batches: new Set(), stockDays: new Map() }
+    expect(linkHidden(row(utc('2026-02-10')), whole)).toBe(false)
+    const ofQ = await hiddenLinksOf(db, office([Q]), [row(null)])
+    expect([...ofQ.serials]).toEqual(['MADE-UP-S-1'])
+    expect(linkHidden(row(utc('2026-03-04')), ofQ)).toBe(true)
   })
 })

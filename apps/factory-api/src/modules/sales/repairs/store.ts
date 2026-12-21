@@ -124,7 +124,8 @@ export interface GarmentFacts {
   /** The customer it was made for (its order line's), to compare with the repair's. */
   readonly partyId: string | null
   readonly madeOn: BusinessDate
-  readonly workOrderNumber: string
+  /** FR-1h (review S-R1): null for a stock garment its customer's person sees (../service/store.ts garmentFor). */
+  readonly workOrderNumber: string | null
   readonly batchNumber: string | null
   readonly status: string
   /** FR-1: whom the garment is of (never sent: ../service/store.ts garmentFor reads it). */
