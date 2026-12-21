@@ -2,6 +2,7 @@ import { expect } from '@playwright/test'
 import { drained, quiet, scanUntil, signIn, tablet, tile, waiting, worker, type TABLETS, type WORKERS } from './_harness/floor'
 import { defineStage } from './_harness/stages'
 import { press } from './_harness/ui'
+import { words } from './_harness/words'
 
 export default defineStage({
   proves: 'worker notice acknowledged; bundles (made with the network off, recorded when it is back); scans per operation at each station, with the network off, then on',
@@ -70,7 +71,9 @@ export default defineStage({
           // The tablet's queue counts the last one a moment after its "Saved on this tablet" (end check: read until it settles).
           await expect.poll(() => waiting(page), { timeout: 15_000 }).toBe(bundles.length)
           // owr-s5-34: the floor's offline line as the app says it since owr-s5-16 (#2378; messages/en/floor-offline.json `line`, + the count).
-          await expect(page.getByText('No network. Your work is saved on this phone.').first()).toBeVisible()
+          // FR-4 (fix round 2026-12-21, R3 #11): the line names the device by its own mode and kind — a station tablet (enrolled as a
+          // TABLET) says "saved on this tablet", never "this phone" (lib/floor-offline floorDeviceOf). Read from the catalogue.
+          await expect(page.getByText(words('floor-offline')('line.tablet')).first()).toBeVisible()
           await flow.shot(page, `scans-offline-${key}`)
           await context.setOffline(false)
         } else {

@@ -12,7 +12,8 @@ import { seed as seedProduct } from '../../../../../../../packages/factory-db/se
 import { seedUuid } from '../../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../../core/context'
-import { LOCAL_COOKIE_SECRET } from '../../../../env'
+import { LOCAL_COOKIE_SECRET, LOCAL_PIN_PEPPER } from '../../../../env'
+import { createOfficeAuth } from '../../../../platform/auth/sessions/office-auth'
 
 /**
  * owb-of1 (order workflow): ONE small world for the office orders tests (sheet, band, restrict, notices) — a throwaway PostgreSQL 17
@@ -110,9 +111,13 @@ export async function officeWorld(name: string): Promise<OfficeWorld> {
     // N16: orders.step over another customer (P4) only (the brand wall of the move).
     stepP4: () => ({ audience: 'office', tenantId: tenant, actorId: people.stepP4, grants: [grant(['orders.view', 'orders.manage', 'orders.step', 'files.read', 'threads.read', 'threads.post'], [ids.p4])] }),
   }
+  // FR-EC (fix wave 2026-12-21): the app carries an office sign-in, as every test app of the order-request routes does (the sessions stay
+  // the test's; nothing signs in or sends mail). The office draft read (GET /sales/order-requests/:id/draft → requestView) reads the
+  // app's clock from it (platform/portal/tasks/clock appClock) and answered 503 "Office sign-in is not configured" without one.
+  const officeAuth = createOfficeAuth({ database, environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET, pinPepper: LOCAL_PIN_PEPPER, webOrigin: 'http://localhost:3200', mailer: { deliver: async () => {} } })
   const app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
-    { database, routesRoot: fileURLToPath(new URL('../../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session']) as OfficeKey]?.() ?? null) },
+    { database, officeAuth, routesRoot: fileURLToPath(new URL('../../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session']) as OfficeKey]?.() ?? null) },
   )
   const run = randomBytes(4).toString('hex')
   let serial = 0
