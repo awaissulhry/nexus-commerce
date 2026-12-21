@@ -80,6 +80,9 @@ export function CellModal({ model, actions }: { model: StatusModel; actions?: St
     const href = fixHref(item.fixPlace, model.prefix, model.can)
     const held = href ? null : fixHeld(item.fixPlace, model.can)
     const plain = inLanguage(item.requirement.explanationI18n, locale, '')
+    // Where to fix it: the link at the line's end; with no link, why not, in words under the line's sentence (PR-26: a
+    // sentence at the line's end took the line's width and broke the requirement's words mid-word).
+    const fixable = item.state === 'MISSING' || item.state === 'EXPIRING' || item.state === 'MANUAL'
     return {
       id: `${item.requirement.code}-${item.check}`,
       state: LINE_CHECK[item.state],
@@ -99,9 +102,10 @@ export function CellModal({ model, actions }: { model: StatusModel; actions?: St
             {item.requirement.legalReference ? <LawRef law={item.requirement.legalReference} plain={plain || t('cell.lawPlain')} labels={ds.lawRef} /> : null}
           </span>
           {item.state !== 'OK' && item.state !== 'NOT_NEEDED' && item.fix ? <span className="fw-cs-muted">{t('cell.how', { how: item.fix })}</span> : null}
+          {fixable && !href ? <span className="fw-cs-muted">{t(held ?? 'fix.held.settings')}</span> : null}
         </span>
       ),
-      ...(item.state === 'MISSING' || item.state === 'EXPIRING' || item.state === 'MANUAL' ? { fix: href ? { label: t(`fixPlace.${item.fixPlace}`), href } : <span className="fw-cs-muted">{t(held ?? 'fix.held.settings')}</span> } : {}),
+      ...(fixable && href ? { fix: { label: t(`fixPlace.${item.fixPlace}`), href } } : {}),
     }
   })
 

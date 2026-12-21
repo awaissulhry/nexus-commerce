@@ -81,6 +81,18 @@
   gap: var(--nds-space-2);
 }
 
+/* The warranty check (the DS CheckList): a line's sentence, then how to fix it in words under it (PR-26: never at the line's end). */
+.fw-svc-checktext {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+
+.fw-svc-checkfix {
+  color: var(--nds-text);
+}
+
 .fw-svc-cell {
   display: flex;
   flex-direction: column;

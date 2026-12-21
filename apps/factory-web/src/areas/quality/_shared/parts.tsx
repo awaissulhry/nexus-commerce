@@ -237,7 +237,7 @@ export interface CheckLine {
   state: CheckState
   /** What the check says (the API's sentence for a gate; our words for a duty). */
   text: ReactNode
-  /** How to clear it, when it does not pass. */
+  /** How to clear it, when it does not pass: a sentence (read under the check's own sentence) or a link (at the line's end). */
   fix?: ReactNode | null
   /** A short name of the check ("Certificate", "Labels"), read before the sentence. */
   name?: ReactNode
@@ -253,6 +253,12 @@ const DS_STATE: Record<CheckState, CheckItem['state']> = { OK: 'pass', OPEN: 'fa
  * (Done / Open / Not needed / Unknown / Warning — never colour alone), its name, its sentence and, when it does not
  * pass, how to fix it. A state said in another word for this list (`word`, "Not yet") replaces the DS word for that
  * state when every check in it says the same. The screen's own verdict stays its own: no summary line by default.
+ *
+ * A fix in words (a sentence: "Put the signed DoC and leaflet … on file") reads under the check's own sentence, in the
+ * line's wide column; only a fix that is a link or a button stays in the DS's fix place at the line's end, which keeps
+ * its words on one line. A sentence there took the line's width, and the check's name and sentence wrapped in a column a
+ * few letters wide, broken mid-word (PR-26, the Release window's gate). As the DS: no fix for a check that passes or is
+ * not needed.
  */
 export function CheckList({ checks, label, summary = false }: { checks: readonly CheckLine[]; label: string; summary?: boolean }) {
   const t = useT('quality')
@@ -263,14 +269,27 @@ export function CheckList({ checks, label, summary = false }: { checks: readonly
     const [word] = words
     if (words.size === 1 && word) states[DS_STATE[state]] = t(word)
   }
-  const items: CheckItem[] = checks.map((check) => ({
-    id: check.id,
-    state: DS_STATE[check.state],
-    // The DS draws the name as given: a sentence of ours may carry its own marks (a node), as before.
-    name: (check.name ?? check.text) as string,
-    ...(check.name ? { detail: check.text } : {}),
-    ...(check.fix ? { fix: check.fix } : {}),
-  }))
+  const items: CheckItem[] = checks.map((check) => {
+    const said = typeof check.fix === 'string' ? check.fix : null
+    const sayFix = !!said && check.state !== 'OK' && check.state !== 'NOT_NEEDED'
+    const text = check.name ? check.text : null
+    const detail = sayFix ? (
+      <span className="fw-q-checktext">
+        {text != null && text !== '' && <span>{text}</span>}
+        <span className="fw-q-checkfix">{said}</span>
+      </span>
+    ) : (
+      text
+    )
+    return {
+      id: check.id,
+      state: DS_STATE[check.state],
+      // The DS draws the name as given: a sentence of ours may carry its own marks (a node), as before.
+      name: (check.name ?? check.text) as string,
+      ...(detail != null ? { detail } : {}),
+      ...(check.fix && said == null ? { fix: check.fix } : {}),
+    }
+  })
   return <DsCheckList label={label} checks={items} summary={summary} labels={{ ...ds.checkList, states }} />
 }
 
