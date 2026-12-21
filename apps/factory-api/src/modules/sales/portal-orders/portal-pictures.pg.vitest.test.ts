@@ -78,7 +78,8 @@ async function preview(partyId: string): Promise<Browser> {
   const token = mintPortalToken('session', { tenantId: T, scopeId: partyId, userId: officeId })
   const now = h.clock.now()
   await h.database.withScope({ audience: 'office', tenantId: T, actorId: officeId }, async (client) => {
-    await client.user.create({ data: { id: officeId, email: `previewer.${officeId.slice(0, 8)}@seed-a.example`, displayName: 'Made-up previewer', locale: 'en', status: 'ACTIVE', audience: 'OFFICE' }, select: { id: true } })
+    // The whole id: its first 8 characters are the UUIDv7's time (one value for ~65 s), so two previews of one run shared an address.
+    await client.user.create({ data: { id: officeId, email: `previewer.${officeId}@seed-a.example`, displayName: 'Made-up previewer', locale: 'en', status: 'ACTIVE', audience: 'OFFICE' }, select: { id: true } })
     await client.session.create({
       data: { id: newId(), userId: officeId, tokenHash: portalTokenHash(token.value), companyId: companyA, createdAt: now, lastSeenAt: now, idleExpiresAt: new Date(now.getTime() + 30 * 60_000), absoluteExpiresAt: new Date(now.getTime() + 12 * 60 * 60_000), audience: 'PARTNER', partyId, previewOfPartyId: partyId, previewById: officeId },
       select: { id: true },

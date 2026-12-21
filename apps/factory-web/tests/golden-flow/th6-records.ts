@@ -52,6 +52,7 @@ const SALES = words('sales') // owr-s1-27: the quote page's chat label (record.d
 const ASK = words('record-approvals')
 const SHARE = words('record-shares')
 const RTP = words('record-thread-partner') // pt-w2 W2.4: the portal box's own words (the partner face's)
+const CHAT = words('chat-panel') // PR-22: the Chat panel's head of an order with no subject (order.untitled)
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** A catalogue sentence as a regular expression: its placeholders match anything. */
@@ -72,12 +73,15 @@ type Made = { id: string; number: string }
 
 /**
  * How customer A's portal names its order (B-TH-275, plan §0.5): "Your order <its own number>" when the order has the customer's own
- * count, else "Your order <its own reference>" — never the office's series. owr-s1-27: the band and the chat say it as
- * "<that name> · <subject>" (owr-s2-36 `orderTitleWith`, both doors); this world's order has no subject: "· New order".
+ * count, else "Your order <its own reference>" — never the office's series. owr-s1-27: the band says it as "<that name> · <subject>"
+ * (owr-s2-36 `orderTitleWith`, both doors); this world's order has no subject: PR-22 (#3344) — the band says the name alone, never
+ * "<name> · New order" (`portal-orders record.noSubject` is gone). The Chat panel's head names the chat by its own rule (lib/chat-panel
+ * `titleOf`, left as it was by PR-22): "<name> · New order" (`chat-panel order.untitled`).
  */
-function ownOrderName(): RegExp {
+function ownOrderName(place: 'band' | 'chat'): RegExp {
   const [before, after] = PO('record.titleRef', { ref: '§' }).split('§')
-  return new RegExp(`^${escape(before!)}(?:\\d+|${escape(BRAND_ALPHA.customerRef)})${escape(after ?? '')} · ${escape(PO('record.noSubject'))}$`)
+  const name = `${escape(before!)}(?:\\d+|${escape(BRAND_ALPHA.customerRef)})${escape(after ?? '')}`
+  return new RegExp(`^${name}${place === 'chat' ? ` · ${escape(CHAT('order.untitled'))}` : ''}$`)
 }
 
 /** The page shows nothing of `brand` nor the run's own words of it; a screenshot for the record. */
@@ -201,7 +205,7 @@ export default defineStage({
       const { page } = alpha
       await alpha.go(`/orders/${run.order.id}`)
       // The band names the order as A knows it: its own number ("Your order 3") or, without one, its own reference.
-      await seen(page.locator('.fw-pband').getByText(ownOrderName()), 60_000)
+      await seen(page.locator('.fw-pband').getByText(ownOrderName('band')), 60_000)
       // owb-po-f4b (owb-po6.4): ONE conversation and no Messages tab — it docks no more; the band's Chat opens it in the top bar's panel.
       await expect(page.getByRole('tab', { name: startsWith(PO('row.messages')) })).toHaveCount(0)
       await expect(portalDock(page), 'the order page docks no conversation (owb-po6.4)').toHaveCount(0)
@@ -216,7 +220,7 @@ export default defineStage({
 
       const thread = await openBandChat(page)
       // The panel names the conversation by the order's own name, never the office's series.
-      await seen(chatPanel(page).getByText(ownOrderName()), 60_000)
+      await seen(chatPanel(page).getByText(ownOrderName('chat')), 60_000)
       await writeIn(thread, FROM_ALPHA)
       await flow.settle()
       await flow.shot(page, 'alpha-order-wrote')
