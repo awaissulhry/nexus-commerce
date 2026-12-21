@@ -1,0 +1,191 @@
+import type { FactoryClient } from '@nexus/factory-db'
+import { can, reachesEveryParty, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
+import type { TraceEdgeView, TraceFacts, TraceGraph } from '@nexus/factory-domain/inventory/trace/graph'
+import { nodeKey, TRACE_OTHER_CUSTOMERS, type TraceReach, type TraceSide } from '@nexus/factory-domain/inventory/trace/rules'
+import { reachesWorkOrder } from '../../production/work-orders/scope'
+import { seesEveryCustomer } from '../../quality/wall'
+import type { StartRecord } from './load'
+
+/**
+ * FR-1c (fix round 2026-12-21, P2 hard review § 1a row 15; the brand wall, Owner rule 2026-11-16: "One brand must not be able
+ * to see anything related to any other brand. But we, as the production unit, should be able to see it all. And manage it all
+ * as well."): the trace's customer wall. The trace (find, graph, the dated report) read every customer's work orders and
+ * shipments for anyone with inventory.stock.view on the company and site, and the Read-only template holds that permission and
+ * can be limited to some customers (RoleAssignment.partyIds). Now a person limited to some customers gets only what they reach:
+ *
+ *   - a work order, and what is of it (its sizes, bundles, garment serials, subcontract orders): through B-PR-03's
+ *     reachesWorkOrder (a work order of no customer: every-customer readers only);
+ *   - a shipment, and its customer: through the shipment's party;
+ *   - a lot of a customer's own material (Lot.ownerPartyId: sent to us for its orders), its hides and its receipt: through that
+ *     party; our own lots, hides, receipts and suppliers stay as they were (the site rule only).
+ *
+ * What they do not reach is not sent at all: the graph is built from the facts they reach (so levels, gaps, counts and
+ * "customers received" count only those), and where the full graph links a node they see to one they do not, ONE neutral node
+ * (TRACE_OTHER_CUSTOMERS: no id, no code, no quantity on its edges) says a link exists. A record of a customer they reach at a
+ * site their grants do not reach keeps the old site rule (counted, never shown: `restricted`). A person who reaches every
+ * customer (the production unit, the stores) reads nothing more and gets the trace exactly as before.
+ */
+
+type Place = { readonly companyId: string; readonly siteId: string }
+
+/** Whose a record is: customer work (`work`: a work order and what is of it; no customer = every customer only) or a record of one party (none = ours). */
+export interface TraceOwner {
+  readonly work: boolean
+  readonly partyId: string | null
+}
+
+/**
+ * True when the record is another customer's for this person: the permission does not reach it at its company, site and
+ * customer — unless only its site is out of reach (a customer the person reaches elsewhere): that stays the site rule's.
+ */
+export function walled(actor: Actor, permission: Permission, place: Place, owner: TraceOwner): boolean {
+  const at = { companyId: place.companyId, siteId: place.siteId }
+  const reached = owner.work ? reachesWorkOrder(actor, permission, { ...at, partyId: owner.partyId }) : can(actor, permission, owner.partyId ? { ...at, partyId: owner.partyId } : at)
+  if (reached) return false
+  const company = { companyId: place.companyId }
+  const customerReached = owner.partyId ? can(actor, permission, { ...company, partyId: owner.partyId }) : owner.work ? reachesEveryParty(actor, permission, company) : true
+  return can(actor, permission, at) || !customerReached
+}
+
+/** Whose the start is (a record that is gone: customer work of no customer, so only every-customer readers pass). */
+export async function ownerOfStart(client: FactoryClient, start: StartRecord): Promise<TraceOwner> {
+  const work = (partyId: string | null | undefined): TraceOwner => ({ work: true, partyId: partyId ?? null })
+  switch (start.kind) {
+    case 'LOT': {
+      const row = await client.lot.findUnique({ where: { id: start.id }, select: { ownerPartyId: true } })
+      return row ? { work: false, partyId: row.ownerPartyId } : work(null)
+    }
+    case 'HIDE': {
+      const row = await client.hide.findUnique({ where: { id: start.id }, select: { lot: { select: { ownerPartyId: true } } } })
+      return row ? { work: false, partyId: row.lot.ownerPartyId } : work(null)
+    }
+    case 'WORK_ORDER':
+      return work((await client.workOrder.findUnique({ where: { id: start.id }, select: { partyId: true } }))?.partyId)
+    case 'BUNDLE':
+      return work((await client.bundle.findUnique({ where: { id: start.id }, select: { workOrder: { select: { partyId: true } } } }))?.workOrder.partyId)
+    case 'SERIAL':
+      return work((await client.garmentSerial.findUnique({ where: { id: start.id }, select: { workOrderSize: { select: { workOrder: { select: { partyId: true } } } } } }))?.workOrderSize.workOrder.partyId)
+    case 'SHIPMENT': {
+      const row = await client.shipment.findUnique({ where: { id: start.id }, select: { partyId: true } })
+      return row ? { work: false, partyId: row.partyId } : work(null)
+    }
+  }
+}
+
+/** The start's customer is another's for this person (its company and site are the caller's own check). Every-customer readers: never. */
+export async function startWalled(client: FactoryClient, actor: Actor, permission: Permission, start: StartRecord): Promise<boolean> {
+  if (seesEveryCustomer(actor, permission)) return false
+  return walled(actor, permission, start, await ownerOfStart(client, start))
+}
+
+export interface TraceWall {
+  /** The facts the person reaches: the graph they get is built from these. */
+  readonly facts: TraceFacts
+  /** The node keys of what they do not reach (another customer's): never sent. */
+  readonly hidden: ReadonlySet<string>
+}
+
+/** The trace's facts less what this person does not reach (see the header); read for a person limited to some customers only. */
+export async function wallFacts(client: FactoryClient, actor: Actor, permission: Permission, facts: TraceFacts): Promise<TraceWall> {
+  const orderIds = facts.workOrders.map((row) => row.id)
+  const lotIds = facts.lots.map((lot) => lot.id)
+  const orderRows = orderIds.length ? await client.workOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, partyId: true } }) : []
+  const lotRows = lotIds.length ? await client.lot.findMany({ where: { id: { in: lotIds } }, select: { id: true, ownerPartyId: true } }) : []
+  const orderParty = new Map<string, string | null>(orderRows.map((row) => [row.id, row.partyId]))
+  const lotOwner = new Map<string, string | null>(lotRows.map((row) => [row.id, row.ownerPartyId]))
+
+  // Not read back (gone meanwhile): hidden, as customer work of no customer.
+  const hiddenOrders = new Set(facts.workOrders.filter((row) => !orderParty.has(row.id) || walled(actor, permission, row, { work: true, partyId: orderParty.get(row.id) ?? null })).map((row) => row.id))
+  const hiddenLots = new Set(
+    facts.lots
+      .filter((lot) => {
+        if (!lotOwner.has(lot.id)) return true
+        const owner = lotOwner.get(lot.id) ?? null
+        return owner !== null && walled(actor, permission, lot, { work: false, partyId: owner })
+      })
+      .map((lot) => lot.id),
+  )
+  const hiddenShipments = new Set(facts.shipments.filter((shipment) => walled(actor, permission, shipment, { work: false, partyId: shipment.partyId })).map((shipment) => shipment.id))
+  const hiddenHides = new Set(facts.hides.filter((hide) => hiddenLots.has(hide.lotId)).map((hide) => hide.id))
+  const hiddenReceipts = new Set(
+    facts.receipts
+      .filter((receipt) => {
+        const lots = facts.lots.filter((lot) => lot.receiptId === receipt.id)
+        return lots.length > 0 && lots.every((lot) => hiddenLots.has(lot.id))
+      })
+      .map((receipt) => receipt.id),
+  )
+  // A customer node: hidden when every shipment of it in the trace is.
+  const customers = [...new Set(facts.shipments.map((shipment) => shipment.partyId))]
+  const hiddenCustomers = customers.filter((partyId) => facts.shipments.filter((shipment) => shipment.partyId === partyId).every((shipment) => hiddenShipments.has(shipment.id)))
+
+  const ofHiddenOrder = (row: { readonly workOrderId: string | null }) => row.workOrderId !== null && hiddenOrders.has(row.workOrderId)
+  const ofHiddenMaterial = (row: { readonly lotId: string | null; readonly hideId: string | null }) => (row.lotId !== null && hiddenLots.has(row.lotId)) || (row.hideId !== null && hiddenHides.has(row.hideId))
+  const hiddenLines = new Set(facts.lines.filter((line) => hiddenOrders.has(line.workOrderId) || hiddenShipments.has(line.shipmentId)).map((line) => line.id))
+
+  const hidden = new Set<string>([
+    ...[...hiddenOrders].map((id) => nodeKey('WORK_ORDER', id)),
+    ...facts.cells.filter(ofHiddenOrder).map((cell) => nodeKey('CELL', cell.id)),
+    ...facts.bundles.filter(ofHiddenOrder).map((bundle) => nodeKey('BUNDLE', bundle.id)),
+    ...facts.serials.filter(ofHiddenOrder).map((serial) => nodeKey('SERIAL', serial.id)),
+    ...facts.subcontracts.filter(ofHiddenOrder).map((order) => nodeKey('SUBCONTRACT', order.id)),
+    ...[...hiddenShipments].map((id) => nodeKey('SHIPMENT', id)),
+    ...hiddenCustomers.map((id) => nodeKey('CUSTOMER', id)),
+    ...[...hiddenLots].map((id) => nodeKey('LOT', id)),
+    ...[...hiddenHides].map((id) => nodeKey('HIDE', id)),
+    ...[...hiddenReceipts].map((id) => nodeKey('RECEIPT', id)),
+  ])
+  return {
+    hidden,
+    facts: {
+      ...facts,
+      lots: facts.lots.filter((lot) => !hiddenLots.has(lot.id)),
+      hides: facts.hides.filter((hide) => !hiddenHides.has(hide.id)),
+      receipts: facts.receipts.filter((receipt) => !hiddenReceipts.has(receipt.id)),
+      issues: facts.issues.filter((move) => !ofHiddenOrder(move) && !ofHiddenMaterial(move)),
+      workOrders: facts.workOrders.filter((row) => !hiddenOrders.has(row.id)),
+      cells: facts.cells.filter((cell) => !ofHiddenOrder(cell)),
+      cuts: facts.cuts.filter((cut) => !ofHiddenOrder(cut) && !ofHiddenMaterial(cut)),
+      bundles: facts.bundles.filter((bundle) => !ofHiddenOrder(bundle)),
+      // A garment of ours on a line of another customer's shipment: the line is not named.
+      serials: facts.serials.filter((serial) => !ofHiddenOrder(serial)).map((serial) => (serial.shipmentLineId !== null && hiddenLines.has(serial.shipmentLineId) ? { ...serial, shipmentLineId: null } : serial)),
+      lines: facts.lines.filter((line) => !hiddenLines.has(line.id)),
+      shipments: facts.shipments.filter((shipment) => !hiddenShipments.has(shipment.id)),
+      subcontracts: facts.subcontracts.filter((order) => !ofHiddenOrder(order)).map((order) => ({ ...order, kit: order.kit.filter((line) => !ofHiddenMaterial(line)) })),
+    },
+  }
+}
+
+/** The neutral node of an answer: how sure, on which sides, and its edges (no quantity: no number of another customer's). */
+export interface OtherCustomers {
+  readonly reach: TraceReach
+  readonly sides: readonly TraceSide[]
+  readonly edges: readonly TraceEdgeView[]
+}
+
+/**
+ * Where the full graph links a node the person gets (`shown`) to one of another customer's (`hidden`): one edge to (or from) the
+ * neutral node per node and link, `exact` when any such link is. Null: nothing of another customer's touches what they get.
+ */
+export function otherCustomersOf(full: TraceGraph, shown: TraceGraph, hidden: ReadonlySet<string>): OtherCustomers | null {
+  const kept = new Set(shown.nodes.map((node) => node.key))
+  const fullNodes = new Map(full.nodes.map((node) => [node.key, node]))
+  const edges = new Map<string, TraceEdgeView>()
+  const sides = new Set<TraceSide>()
+  let reach: TraceReach = 'POSSIBLE'
+  for (const edge of full.edges) {
+    const fromHidden = hidden.has(edge.from)
+    const toHidden = hidden.has(edge.to)
+    if (fromHidden === toHidden) continue
+    if (!kept.has(fromHidden ? edge.to : edge.from)) continue
+    const other = fullNodes.get(fromHidden ? edge.from : edge.to)
+    for (const side of other?.sides ?? []) if (side !== 'START') sides.add(side)
+    if (other?.reach === 'EXACT') reach = 'EXACT'
+    const from = fromHidden ? TRACE_OTHER_CUSTOMERS : edge.from
+    const to = fromHidden ? edge.to : TRACE_OTHER_CUSTOMERS
+    const key = `${from}|${to}|${edge.link}`
+    edges.set(key, { from, to, link: edge.link, exact: (edges.get(key)?.exact ?? false) || edge.exact, quantity: null, uom: null })
+  }
+  if (edges.size === 0) return null
+  return { reach, sides: [...sides].sort(), edges: [...edges.values()].sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to) || a.link.localeCompare(b.link)) }
+}

@@ -11,6 +11,8 @@ import { ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { officeContextOf } from '../ledger/access'
+// FR-1c (the brand wall): a cutting-table photo names only a work order the reader reaches.
+import { reachesWorkOrder } from '../../production/work-orders/scope'
 import { fixed, locatedBy, PARTY_SELECT, partyName, SCOPE } from '../stock/read-kit'
 import { areaUom } from './facts'
 
@@ -241,7 +243,10 @@ export async function readLeatherDashboard(caller: CommandCaller, query: { reado
   })
 }
 
-/** GET /inventory/leather/photos. */
+/**
+ * GET /inventory/leather/photos. FR-1c (the brand wall): a photo taken at the cutting table names its work order only when the
+ * reader's inventory.stock.view reaches it (reachesWorkOrder); else the photo stays, at the cutting table, with no work order.
+ */
 export async function readHidePhotos(caller: CommandCaller, query: { readonly hideIds: readonly string[] }) {
   const context = officeContextOf(caller)
   const actor = actorOf(context)
@@ -265,8 +270,8 @@ export async function readHidePhotos(caller: CommandCaller, query: { readonly hi
             client.hideMark.findMany({ where: { photoFileId: { in: fileIds } }, select: { photoFileId: true } }),
           ])
         : [[], []]
-    const orders = cuts.length > 0 ? await client.workOrder.findMany({ where: { id: { in: [...new Set(cuts.map((cut) => cut.workOrderId))] } }, select: { id: true, number: true } }) : []
-    const numberOf = new Map(orders.map((order) => [order.id, order.number]))
+    const orders = cuts.length > 0 ? await client.workOrder.findMany({ where: { id: { in: [...new Set(cuts.map((cut) => cut.workOrderId))] } }, select: { id: true, number: true, companyId: true, siteId: true, partyId: true } }) : []
+    const numberOf = new Map(orders.filter((order) => reachesWorkOrder(actor, INVENTORY_STOCK_VIEW, order)).map((order) => [order.id, order.number]))
     const cutOf = new Map<string, string>()
     for (const cut of cuts) if (cut.photoFileId && !cutOf.has(cut.photoFileId)) cutOf.set(cut.photoFileId, cut.workOrderId)
     const marked = new Set(marks.flatMap((mark) => (mark.photoFileId ? [mark.photoFileId] : [])))
@@ -285,7 +290,7 @@ export async function readHidePhotos(caller: CommandCaller, query: { readonly hi
             createdAt: toUtcIso(file.createdAt),
             place: workOrderId ? ('CUTTING_TABLE' as const) : marked.has(file.id) ? ('INSPECTION' as const) : null,
             floor: file.visibility.includes('FLOOR'),
-            workOrder: workOrderId ? { id: workOrderId, number: numberOf.get(workOrderId) ?? '' } : null,
+            workOrder: workOrderId && numberOf.has(workOrderId) ? { id: workOrderId, number: numberOf.get(workOrderId)! } : null,
           }
         }),
       })),

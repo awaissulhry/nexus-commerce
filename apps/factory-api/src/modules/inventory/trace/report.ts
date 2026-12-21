@@ -18,6 +18,7 @@ import {
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { TRACE_NODE_KINDS, type TraceDirection, type TraceStartKind } from '@nexus/factory-domain/inventory/trace/rules'
 import { command, type CommandCaller } from '../../../core/command'
+import { actorOf } from '../../../core/context'
 import { serverClock, type Clock } from '../../../core/time'
 import { companyLegalOf } from '../../../platform/documents/documents'
 import { PDF_CREATOR } from '../../../platform/documents/pdf'
@@ -28,6 +29,9 @@ import { processFiles } from '../../../platform/files/service'
 import { mayAt, officeContextOf } from '../ledger/access'
 import { readStart, type StartRecord } from './load'
 import { traceFrom } from './trace'
+// FR-1c (the brand wall): a record of another customer's is not reported, nor listed, nor named among the parts.
+import { seesEveryCustomer } from '../../quality/wall'
+import { startWalled } from './wall'
 
 /**
  * The dated trace report (B-W2b-313; SCM-242; design warehouse.lots lt-report "direction · as of date · for (customer /
@@ -46,6 +50,11 @@ import { traceFrom } from './trace'
  *                                   `lot.trace_report_made`. The answer names the file: the screen opens GET
  *                                   /files/:fileId/download in a new tab.
  *   GET  /inventory/trace/reports?kind=&id=   the reports made for a record, newest first (inventory.stock.view).
+ *
+ * FR-1c (the brand wall, wall.ts): for a person limited to some customers the start must be of a customer they reach (else
+ * not found, both routes), the report is B-W2a-27's trace as they may see it (traceFrom walls it: one neutral node where it
+ * links to another customer's records), a part the start became that is another customer's is left out of the parts, and
+ * the list shows them only the reports they made (a report holds its maker's view; its recipient may be a customer).
  */
 
 let clock: Clock = serverClock
@@ -274,7 +283,23 @@ async function startFor(caller: CommandCaller, kind: TraceStartKind, id: string)
   const context = officeContextOf(caller)
   const start = isUuid(id) ? await caller.withClient((client) => readStart(client, kind, id)) : null
   if (!start || !mayAt(context, INVENTORY_STOCK_VIEW, start)) throw new NotFoundError(`${LABEL[kind]} not found.`)
+  // FR-1c: a start of another customer's is as unknown as a wrong id.
+  if (await caller.withClient((client) => startWalled(client, actorOf(context), INVENTORY_STOCK_VIEW, start))) throw new NotFoundError(`${LABEL[kind]} not found.`)
   return start
+}
+
+/** FR-1c: the parts the start became, less another customer's (a part gone meanwhile stays: its trace is not found, as before). */
+async function reachedIncludes(caller: CommandCaller, includes: readonly Include[]): Promise<Include[]> {
+  const actor = actorOf(officeContextOf(caller))
+  if (seesEveryCustomer(actor, INVENTORY_STOCK_VIEW)) return [...includes]
+  return caller.withClient(async (client) => {
+    const kept: Include[] = []
+    for (const include of includes) {
+      const part = await readStart(client, include.kind, include.id)
+      if (!part || !(await startWalled(client, actor, INVENTORY_STOCK_VIEW, part))) kept.push(include)
+    }
+    return kept
+  })
 }
 
 /** POST /inventory/trace/report. */
@@ -290,7 +315,7 @@ export async function makeTraceReport(caller: CommandCaller, body: TraceReportBo
 
   // The trace as the caller may see it, and what the start became through splits.
   const main = await traceFrom(caller, { kind: body.kind, id: body.id, direction: body.direction })
-  const includes = await includesOf(caller, start)
+  const includes = await reachedIncludes(caller, await includesOf(caller, start))
   const others = await Promise.all(
     includes.map(async (include) => {
       try {
@@ -360,9 +385,13 @@ export async function makeTraceReport(caller: CommandCaller, body: TraceReportBo
 /** GET /inventory/trace/reports?kind=&id=: the reports made for a record, newest first (what was asked, when, by whom). */
 export async function listTraceReports(caller: CommandCaller, query: { readonly kind: TraceStartKind; readonly id: string }) {
   const start = await startFor(caller, query.kind, query.id)
+  const context = officeContextOf(caller)
+  // FR-1c: a report holds the trace as its maker saw it (and its recipient may be a customer): a person limited to some customers
+  // lists only the reports they made themselves.
+  const own = seesEveryCustomer(actorOf(context), INVENTORY_STOCK_VIEW) ? {} : { actorId: context.actorId }
   return caller.withClient(async (client) => {
     const rows = await client.auditLog.findMany({
-      where: { recordType: RECORD_TYPE_OF[start.kind], recordId: start.id, action: 'inventory.traceReport' },
+      where: { recordType: RECORD_TYPE_OF[start.kind], recordId: start.id, action: 'inventory.traceReport', ...own },
       orderBy: [{ at: 'desc' }, { id: 'desc' }],
       select: { at: true, actorId: true, after: true },
       take: 100,

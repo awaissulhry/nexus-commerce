@@ -117,7 +117,8 @@ function nodeOf(item: TreeItem, prefix: string, holdReasons: readonly PickerReas
   return {
     id: item.id,
     kind: t(`lt.tree.kind.${node.kind}`),
-    label: node.code ?? t('lt.tree.hidden'),
+    // FR-1c (the brand wall): the one neutral node stands for another customer's records, never named or counted.
+    label: node.kind === 'OTHER_CUSTOMERS' ? t('lt.tree.otherCustomers') : (node.code ?? t('lt.tree.hidden')),
     href: record ? `${prefix}${recordAddress({ type: record.type, id: record.id }, OFFICE_PAGES)}${record.tab ? `?tab=${record.tab}` : ''}` : null,
     possible: node.reach === 'POSSIBLE',
     meta,

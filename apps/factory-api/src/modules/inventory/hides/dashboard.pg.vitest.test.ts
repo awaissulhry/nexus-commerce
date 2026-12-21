@@ -60,6 +60,8 @@ const SESSIONS: Record<string, SessionContext> = {
   otherSite: office(A.tenant, [grant(['inventory.stock.view', 'files.read'], { sites: [A.siteB1] })]),
   nobody: office(A.tenant, [grant(['sites.view'])]),
   keeperB: office(tenantB, [grant(['inventory.stock.view', 'files.read'])]),
+  // FR-1c (the brand wall): stock and files limited to customer P2 (the seed's work orders are customer P1's).
+  keeperP2: office(A.tenant, [grant(['inventory.stock.view', 'files.read'], { parties: [id('party:P2')] })]),
 }
 
 const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await db.admin.query(sql, values)).rows as T[]
@@ -130,6 +132,15 @@ describe('the hides photos (MES-060; design hd-photos, hd-photo)', () => {
     ])
     const h2 = (answer.hides as Json[]).find((hide) => hide.hideId === A.H2)!
     expect(h2.photos.map((entry: Json) => [entry.fileId, entry.place])).toEqual([[inspection, 'INSPECTION']])
+
+    // FR-1c: limited to P2, the cutting-table photo stays at the cutting table without customer P1's work order.
+    const walled = await ok('keeperP2', 'GET', `/inventory/leather/photos?hideIds=${A.H1}`)
+    const walledH1 = (walled.hides as Json[]).find((hide) => hide.hideId === A.H1)!
+    expect(walledH1.photos.map((entry: Json) => [entry.fileId, entry.place, entry.workOrder])).toEqual([
+      [table, 'CUTTING_TABLE', null],
+      [office, null, null],
+    ])
+    expect(JSON.stringify(walled)).not.toContain('SEED-WO-0001')
 
     const blind = await ok('viewer', 'GET', `/inventory/leather/photos?hideIds=${A.H1}`)
     expect(blind).toEqual({ canRead: false, hides: [{ hideId: A.H1, photos: [] }] })

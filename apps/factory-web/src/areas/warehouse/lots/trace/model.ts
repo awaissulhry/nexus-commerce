@@ -1,5 +1,5 @@
 import { TRACE_NODE_KINDS } from '@nexus/factory-domain/inventory/trace/rules'
-import type { NodeKind, StartKind, Trace, TraceFind, TraceNode } from '../../stock/daily/api'
+import type { StartKind, Trace, TraceFind, TraceNode } from '../../stock/daily/api'
 
 /**
  * The trace tree (B-W2a-64; design warehouse.lots lt-trace-tree "TraceTree (new)", composed here: the DS has none), pure:
@@ -27,7 +27,7 @@ export interface EdgeFacts {
 export type TreeItem =
   | { readonly type: 'node'; readonly id: string; readonly node: TraceNode; readonly edge: EdgeFacts | null; readonly children: readonly TreeItem[] }
   | { readonly type: 'section'; readonly id: string; readonly side: TreeSide; readonly count: number; readonly children: readonly TreeItem[] }
-  | { readonly type: 'group'; readonly id: string; readonly kind: NodeKind; readonly exact: number; readonly possible: number; readonly children: readonly TreeItem[] }
+  | { readonly type: 'group'; readonly id: string; readonly kind: TraceNode['kind']; readonly exact: number; readonly possible: number; readonly children: readonly TreeItem[] }
 
 const byKindThenCode = (a: TraceNode, b: TraceNode) => (KIND_ORDER.get(a.kind) ?? 99) - (KIND_ORDER.get(b.kind) ?? 99) || (a.code ?? '').localeCompare(b.code ?? '')
 
@@ -124,10 +124,13 @@ export function onlyAffected(root: TreeItem): TreeItem {
 
 // ---- where a node opens ---------------------------------------------------------------------------------------------------
 
-/** A record a node opens (the record-links type and id, and a tab), or null: a node without a page (restricted, a party not shown). */
+/** A record a node opens (the record-links type and id, and a tab), or null: a node without a page (restricted, a party not shown, another customer's records). */
 export function nodeRecord(node: TraceNode): { type: string; id: string; tab?: string } | null {
-  if (node.restricted.length > 0 && node.code === null) return null
+  if (node.id === null || (node.restricted.length > 0 && node.code === null)) return null
   switch (node.kind) {
+    // FR-1c (the brand wall): "Another customer's records: not shown" opens nothing.
+    case 'OTHER_CUSTOMERS':
+      return null
     case 'LOT':
       return { type: 'Lot', id: node.id }
     case 'HIDE':

@@ -2,19 +2,24 @@ import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { buildTraceGraph, type TraceFacts, type TraceGraph, type TraceNodeView, type TraceParty } from '@nexus/factory-domain/inventory/trace/graph'
-import { traceGapMessage, type TraceDirection, type TraceStartKind } from '@nexus/factory-domain/inventory/trace/rules'
+import { TRACE_OTHER_CUSTOMERS, traceGapMessage, type TraceDirection, type TraceStartKind } from '@nexus/factory-domain/inventory/trace/rules'
 import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock, type Clock } from '../../../core/time'
 import { mayAt, officeContextOf } from '../ledger/access'
 import { loadTraceFacts, readStart, type StartRecord } from './load'
+// FR-1c (the brand wall): the trace's customer wall.
+import { seesEveryCustomer } from '../../quality/wall'
+import { otherCustomersOf, startWalled, wallFacts, type OtherCustomers } from './wall'
 
 /**
  * The trace of one start (B-W2a-27; SCM-240, SCM-241): the start's record, the caller's inventory.stock.view on its
  * company and site (else not found), the rows around it (load.ts), the graph (factory-domain inventory/trace/graph),
  * then what the caller may see of it: a party's code and name only with parties.view on that party; a record at a site
  * its grants do not reach keeps its place in the graph and the counts, without its details (`restricted`). Read only.
+ * FR-1c (the brand wall, wall.ts): a person limited to some customers gets the trace of what they reach (a start of another
+ * customer's: not found), and one neutral node where it links to another customer's records.
  */
 
 let clock: Clock = serverClock
@@ -34,11 +39,17 @@ export interface TraceQuery {
 export async function traceFrom(caller: CommandCaller, query: TraceQuery) {
   const context = officeContextOf(caller)
   return caller.withClient(async (client) => {
+    const actor = actorOf(context)
     const start = await readStart(client, query.kind, query.id)
-    if (!start || !mayAt(context, INVENTORY_STOCK_VIEW, start)) throw new NotFoundError(`${LABEL[query.kind]} not found.`)
+    // FR-1c: a start of another customer's is as unknown as a wrong id.
+    if (!start || !mayAt(context, INVENTORY_STOCK_VIEW, start) || (await startWalled(client, actor, INVENTORY_STOCK_VIEW, start))) throw new NotFoundError(`${LABEL[query.kind]} not found.`)
     const facts = await loadTraceFacts(client, start, query.direction)
-    const graph = buildTraceGraph(facts, start, query.direction)
-    return present(actorOf(context), start, facts, graph, clock.now())
+    if (seesEveryCustomer(actor, INVENTORY_STOCK_VIEW)) return present(actor, start, facts, buildTraceGraph(facts, start, query.direction), clock.now(), null)
+    // FR-1c: the graph of what this person reaches, and the neutral node where the full graph links it to another customer's.
+    const wall = await wallFacts(client, actor, INVENTORY_STOCK_VIEW, facts)
+    const graph = buildTraceGraph(wall.facts, start, query.direction)
+    const other = otherCustomersOf(buildTraceGraph(facts, start, query.direction), graph, wall.hidden)
+    return present(actor, start, wall.facts, graph, clock.now(), other)
   })
 }
 
@@ -83,7 +94,7 @@ function sitesOf(facts: TraceFacts): (node: TraceNodeView) => Site | null {
   }
 }
 
-function present(actor: Actor, start: StartRecord, facts: TraceFacts, graph: TraceGraph, now: Date) {
+function present(actor: Actor, start: StartRecord, facts: TraceFacts, graph: TraceGraph, now: Date, other: OtherCustomers | null) {
   const parties = new Map(facts.parties.map((party) => [party.id, party]))
   const seesParty = (party: TraceParty | undefined) => (party && can(actor, PARTIES_VIEW, { companyId: party.companyId, partyId: party.id }) ? { id: party.id, code: party.code, name: party.name } : null)
   const siteOf = sitesOf(facts)
@@ -124,12 +135,14 @@ function present(actor: Actor, start: StartRecord, facts: TraceFacts, graph: Tra
       }
     }
   })
+  // FR-1c: "Another customer's records: not shown": no id, no code, no holds; never in the levels or the counts.
+  const neutral = other ? [{ key: TRACE_OTHER_CUSTOMERS, kind: TRACE_OTHER_CUSTOMERS, id: null, code: null, reach: other.reach, sides: [...other.sides], restricted: [] as string[], holds: [] as { id: string; reasonCode: string; placedAt: string }[] }] : []
   return {
     start: { key: graph.start, kind: start.kind, id: start.id, code: start.code },
     direction: graph.direction,
     asOf: now.toISOString(),
-    nodes,
-    edges: graph.edges.map((edge) => ({ ...edge })),
+    nodes: [...nodes, ...neutral],
+    edges: [...graph.edges, ...(other?.edges ?? [])].map((edge) => ({ ...edge })),
     levels: graph.levels.map((level) => ({ ...level })),
     gaps: graph.gaps.map((gap) => (hidden.has(gap.at) ? { ...gap, message: traceGapMessage(gap.code, 'A record you may not see', gap.count) } : { ...gap })),
     customersReceived: graph.customersReceived,
