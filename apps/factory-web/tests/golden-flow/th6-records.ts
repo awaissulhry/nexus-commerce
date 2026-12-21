@@ -262,7 +262,9 @@ export default defineStage({
       const dock = officeDock(page)
       await seen(dock, 60_000)
       // owr-s1-27: the panel's ONE head names the chat "<number> · <subject>" (owr-s1-4 PanelHead; owr-s2-36) — this order's own.
-      await seen(dock.getByRole('group', { name: new RegExp(`^${escape(run.order.number)} · `) }), 60_000)
+      // FR-EC-3: this world's order has no subject, so by FR-12's ONE rule (`titleOf` → `orderTitleWith`) the head is the number
+      // alone, never "<number> · New order" (FR-12 moved the portal's names above; this office one was left at "<number> · ").
+      await seen(dock.getByRole('group', { name: run.order.number, exact: true }), 60_000)
       await seen(dock.getByText(FROM_ALPHA).first(), 60_000)
       // The thread holds this order's customer only: nothing of customer B anywhere on the page.
       expect(brandMarkersIn(await pageWords(page), BRAND_BETA), 'A’s order page shows customer B').toEqual([])
