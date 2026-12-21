@@ -254,8 +254,12 @@
         "mismatch": "I due PIN non erano uguali. Ricomincia.",
         "refused": "Scegli un altro PIN: questo è troppo facile da indovinare.",
         "wrong": "Non è il PIN che ti ha dato l'ufficio. Digitalo di nuovo.",
-        "repeat": "Non la stessa cifra sei volte. Scegline un altro.",
-        "run": "Non cifre in fila. Scegline un altro."
+        "repeat": "Non le stesse cifre ripetute (come 111111 o 121212). Scegline un altro.",
+        "run": "Non cifre in fila. Scegline un altro.",
+        "mirror": "Non uguale nei due sensi (come 123321). Scegline un altro.",
+        "common": "Questo PIN è tra i più usati. Scegline un altro.",
+        "employee": "Non il tuo numero di matricola. Scegline un altro.",
+        "same": "Non il PIN che ti ha dato l'ufficio. Scegline uno nuovo."
       }
     },
     "clock": {

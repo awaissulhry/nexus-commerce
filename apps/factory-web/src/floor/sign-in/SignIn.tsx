@@ -239,10 +239,16 @@ function SignInScreen() {
       return setStep({ kind: 'change', stage: 'new' })
     }
     if (step.stage === 'new') {
-      const rule = newPinProblem(pin)
-      if (rule === 'repeat' || rule === 'run') {
+      // Fix round 21 Dec (FR-5, R3 #13): the API's own rules on the FIRST typing (repeat, run, mirror, common, the employee number) name
+      // the reason at once; and the office's PIN again (the API refuses it) says so — never "too easy to guess" after a second typing.
+      const rule = newPinProblem(pin, me?.worker.employeeCode)
+      if (rule && rule !== 'length') {
         feedback('warning')
         return setChangeProblem(rule)
+      }
+      if (held.current.pin !== undefined && pin === held.current.pin) {
+        feedback('warning')
+        return setChangeProblem('same')
       }
       held.current.newPin = pin
       return setStep({ kind: 'change', stage: 'repeat' })

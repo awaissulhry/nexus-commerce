@@ -130,7 +130,8 @@ describe('step 2 — My record: a sent step move and a sent Done say "Basket B-0
     const api = src('./basket/api.ts')
     // owr-s5-ov-c2a (pin moved; C35): reportDone also takes the page's client id (a refused Done is sent again under it).
     expect(api).toContain('export function reportDone(api: ApiClient, queue: KeepsActions, online: boolean, body: { readonly code: string; readonly workOrderOperationId: string; readonly good: number }, note?: SentNote, clientEventId?: string) {')
-    expect(api).toContain('export function moveBaskets(api: ApiClient, queue: KeepsActions, online: boolean, body: MoveBody, note?: SentNote) {')
+    // pin moved (fix round 21 Dec, FR-5 R3 #1): + `after` — the send back follows the basket's ticks kept on the phone.
+    expect(api).toContain('export function moveBaskets(api: ApiClient, queue: KeepsActions, online: boolean, body: MoveBody, note?: SentNote, after?: (item: QueueItem) => boolean) {')
     // the Done's note as it is; a move's once the office answered (owr-s5-26 step 12: only when every basket moved)
     expect(api.match(/\.\.\.\(note \? \{ note \} : \{\}\),/g)).toHaveLength(1)
     expect(api).toContain('...(note ? { note: (answer: TaskOutcome<MoveAnswer>) => movedNoteOf(answer, note) } : {}),')
@@ -143,7 +144,8 @@ describe('step 2 — My record: a sent step move and a sent Done say "Basket B-0
     // owr-s5-ov-c2a (pin moved; C35): the note is made first, the call names the Done's client id (a refused Done is sent again under it).
     expect(page).toContain('const note = { fromDept: recordDeptOf(fromDept), toDept: recordDeptOf(nextDept, nextDept === null) }')
     expect(page).toContain('reportDone(api, queue, online, body, note, clientScanId)')
-    expect(page).toContain('{ code: view.basket.code, fromDept: recordDeptOf(bar.now?.dept ?? null), toDept: recordDeptOf(to) })')
+    // pin moved (fix round 21 Dec, FR-5 R3 #1): the send back's `after` (its basket's ticks) follows the note.
+    expect(page).toContain('{ code: view.basket.code, fromDept: recordDeptOf(bar.now?.dept ?? null), toDept: recordDeptOf(to) }, after)')
   })
 })
 

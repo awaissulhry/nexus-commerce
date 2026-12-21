@@ -254,8 +254,12 @@
         "mismatch": "The two PINs were not the same. Start again.",
         "refused": "Choose another PIN: this one is too easy to guess.",
         "wrong": "That is not the PIN the office gave you. Type it again.",
-        "repeat": "Not one digit six times. Choose another.",
-        "run": "Not digits in a row. Choose another."
+        "repeat": "Not the same digits over and over (like 111111 or 121212). Choose another.",
+        "run": "Not digits in a row. Choose another.",
+        "mirror": "Not the same both ways (like 123321). Choose another.",
+        "common": "This PIN is one of the most used. Choose another.",
+        "employee": "Not your employee number. Choose another.",
+        "same": "Not the PIN the office gave you. Choose a new one."
       }
     },
     "clock": {

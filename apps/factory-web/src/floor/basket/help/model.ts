@@ -1,5 +1,6 @@
 import type { TaskProblem } from '../../tasks/shared/task-api'
-import type { CallFlag, CallTypeRow, DepartmentPicked, HelpRead, Raised } from './api'
+import type { TickState } from '../../tasks/shared/view/TaskParts'
+import type { AnswerStep, CallFlag, CallTypeRow, DepartmentPicked, HelpRead, Raised } from './api'
 
 /**
  * owb-fl8 — the rules of a basket's problems and asks on a phone, without React or the network, so the tests hold them
@@ -179,6 +180,40 @@ export function askStateKey(flag: Pick<CallFlag, 'state' | 'withCustomer'>): 'as
     default:
       return null
   }
+}
+
+// ---- the answer saved on this phone (fix round 21 Dec, FR-5: R3 #3 FLR-04 and F3) ------------------------------------------------
+
+/**
+ * An answer to a call (On my way, Solved, I take it, Answered) as its card holds it from the tap on: saved on this phone, sent, recorded
+ * by the office. `recordedOn`: the read on screen when the office recorded it (null: not recorded yet) — `{ read }`, so a null read is
+ * held too. `R` is whatever the card's list was read as (the basket read, the team read): a NEW read is a new value.
+ */
+export interface PendingAnswer<R> {
+  readonly step: AnswerStep
+  readonly callId: string
+  readonly clientEventId: string
+  readonly ticks: TickState
+  readonly recordedOn: { readonly read: R } | null
+}
+
+/**
+ * Where the answer saved on this phone stands, after the queue's word for it (`ticks`) and the read on screen (`read`). Pure.
+ *   not recorded yet   kept; its ticks follow the queue (the card's buttons stay held)
+ *   refused            kept with the refusal's ticks (the card says it)
+ *   recorded           kept while the read on screen is the one held when the office recorded it — that read was taken BEFORE the answer
+ *                      and still draws the old card ("Told", On my way and Solved live, no ticks: FLR-04's flicker, ~0.4 s); gone once a
+ *                      NEWER read has arrived (it draws the answer: "Solved")
+ * `reRead`: true once when the answer is refused, and once when it is recorded (a refusal that passed later too): the list is read again.
+ * The same `pending` comes back when nothing changed (a React state may keep it).
+ */
+export function pendingAfter<R>(pending: PendingAnswer<R>, ticks: TickState, read: R): { readonly pending: PendingAnswer<R> | null; readonly reRead: boolean } {
+  if (ticks !== 'recorded') {
+    const reRead = ticks === 'refused' && pending.ticks !== 'refused' && pending.ticks !== 'recorded'
+    return { pending: pending.ticks === ticks && pending.recordedOn === null ? pending : { ...pending, ticks, recordedOn: null }, reRead }
+  }
+  if (!pending.recordedOn) return { pending: { ...pending, ticks, recordedOn: { read } }, reRead: true }
+  return { pending: Object.is(pending.recordedOn.read, read) ? pending : null, reRead: false }
 }
 
 /** The leader's buttons on a call that waits for them: On my way while nobody comes, Solved while it is open. */
