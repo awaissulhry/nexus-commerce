@@ -145,6 +145,18 @@ export const partyColumnOf = (recordType: string): string => (Object.hasOwn(PART
  */
 export const EVERY_PARTY_RECORDS: readonly string[] = Object.freeze(['SdiInboxItem'])
 
+// ── FR-1l (fix round 2026-12-21; review N-K4, the register's per-company wall) ──────────────────────────────────────────────────
+/**
+ * Records of the PPE register's own wall (modules/compliance/register registerWall; recall/requests requestReach): an authority
+ * request names any customer's batches and its company's register entry, so it is read only by a person who reaches every customer
+ * at ITS company. Its files and its history are read the same way (the every-party marker at the request's company, as a register
+ * entry's thread and files are read): never through its style's brand, nor the file's own company. Gone: every customer only.
+ */
+export const EVERY_CUSTOMER_AT_COMPANY: Readonly<Record<string, (client: Reader, id: string) => Promise<string | null>>> = Object.freeze({
+  AuthorityRequest: async (client, id) => (await client.authorityRequest.findUnique({ where: { id }, select: { companyId: true } }))?.companyId ?? null,
+})
+// ── end FR-1l ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
 // PR-1c: `through` false reads each record's OWN scope, without the customer a shareable record's thread is read through (records.ts
 // throughPartyId) — platform/audit/history-scope.ts works that customer out from this very scope.
 export async function fileRecordScope(client: Reader, tenantId: string, record: { readonly recordType: string; readonly recordId: string }, /* PR-1 */ hops = 0, /* PR-1c */ through = true): Promise<FileRecordScope> {
@@ -152,6 +164,12 @@ export async function fileRecordScope(client: Reader, tenantId: string, record: 
   if (own) return { kind: 'record', recordType: record.recordType, scope: own }
   if (!isUuid(record.recordId)) return { kind: 'none' }
   if (EVERY_PARTY_RECORDS.includes(record.recordType)) return { kind: 'unknown' } // gh-c WS-PY-1
+  // FR-1l (review N-K4): a record of the register's wall: every customer at its own company.
+  const companyOf = Object.hasOwn(EVERY_CUSTOMER_AT_COMPANY, record.recordType) ? EVERY_CUSTOMER_AT_COMPANY[record.recordType]! : null
+  if (companyOf) {
+    const companyId = await companyOf(client, record.recordId)
+    return companyId ? { kind: 'record', recordType: record.recordType, scope: { companyId, siteId: null, partyId: EVERY_PARTY_MARKER } } : { kind: 'unknown' }
+  }
   // B-PR-08b: a production record's file through the record it hangs on (a work order, a style).
   const productionParentOf = Object.hasOwn(PRODUCTION_CHILD_RECORDS, record.recordType) ? PRODUCTION_CHILD_RECORDS[record.recordType]! : null
   if (productionParentOf) {
