@@ -43,11 +43,11 @@ const TU_SENTENCE = /^(Scrivi|Chiedi|Manda|Scarica|Prenota|Controlla|Controllale
 const MIXED_LABEL = /^(Torna|Invia|Annulla|Salva|Apri|Scarica|Chiedi|Scrivi|Aggiungi|Ordinalo|Cerca)\b.*\b(vostr[aeio]|voi)\b/
 /**
  * FR-3 (fix round 2026-12-21, R1 IT, found 5): a "tu" prompt — a select's or a field's "Scegli un motivo", a tip's "Inizia un nuovo
- * ordine", "…: cambiala" — slipped through the verb lists above. Read where R1's IT row looked (portal-orders, portal-customer-home and
- * the shared orders sheet as the portal reads it); other portal catalogues still hold such prompts ("Scegli un PDF", the supplier's
- * pages): not in this round.
+ * ordine", "…: cambiala" — slipped through the verb lists above. Read in every portal-only catalogue and part, in the portal's own
+ * words for shared keys and in the shared orders sheet as the portal reads it. "Inizia" counts only where it opens the text or a
+ * sentence (the imperative): "che inizia con http://" and "L’indirizzo inizia con https://" say "it starts", not "start!".
  */
-const TU_PROMPT = /\b(scegli|inizia|cambiala)\b/i
+const TU_PROMPT = /\b(scegli|cambiala)\b|(?:^|[.:;]\s+)inizia\b/i
 
 /** Every [namespace, key, Italian] the portal's reader reads from its own catalogues and parts. */
 function portalWords(): Array<[string, string, string]> {
@@ -68,22 +68,24 @@ const word = (locale: 'it' | 'en', namespace: string, key: string): string => {
 }
 
 describe('P4: the portal and its links say "voi"', () => {
-  it('the catalogues and parts only the portal reads have no "tu" word, no "tu" sentence, no mixed label', () => {
+  it('the catalogues and parts only the portal reads have no "tu" word, no "tu" sentence, no "tu" prompt, no mixed label', () => {
     const words = portalWords()
     expect(words.length).toBeGreaterThan(1000)
     for (const [namespace, key, text] of words) {
       expect(text, `${namespace}:${key}`).not.toMatch(TU)
       expect(text, `${namespace}:${key}`).not.toMatch(TU_IN_SENTENCE)
       expect(text, `${namespace}:${key}`).not.toMatch(TU_SENTENCE)
+      expect(text, `${namespace}:${key}`).not.toMatch(TU_PROMPT)
       expect(text, `${namespace}:${key}`).not.toMatch(MIXED_LABEL)
     }
   })
 
-  it('the portal\'s own words for shared keys (outside-words.json) say no "tu" sentence either', () => {
+  it('the portal\'s own words for shared keys (outside-words.json) say no "tu" sentence or prompt either', () => {
     for (const [namespace, key, text] of outsideWords()) {
       expect(text, `${namespace}:${key}`).not.toMatch(TU)
       expect(text, `${namespace}:${key}`).not.toMatch(TU_IN_SENTENCE)
       expect(text, `${namespace}:${key}`).not.toMatch(TU_SENTENCE)
+      expect(text, `${namespace}:${key}`).not.toMatch(TU_PROMPT)
     }
   })
 
@@ -145,9 +147,24 @@ describe('FR-3: the shared orders sheet as the portal reads it, and the 10 sente
     }
   })
 
-  it('portal-orders and portal-customer-home: no "tu" prompt either', () => {
-    for (const namespace of ['portal-orders', 'portal-customer-home'])
-      for (const [key, text] of Object.entries(CATALOGUE.it[namespace] ?? {})) if (!notToTheReader(namespace, key)) expect(text, `${namespace}:${key}`).not.toMatch(TU_PROMPT)
+  it('the prompt check reads "Inizia" only as the imperative: a "tu" tip fails, "it starts with" passes', () => {
+    for (const tu of ['Inizia un nuovo ordine', 'Prima scegli il prodotto', 'L’immagine di A-1: cambiala', 'Scegli un PDF', 'Salvato. Inizia con il primo.']) expect(tu).toMatch(TU_PROMPT)
+    for (const voi of ['Scegliete un motivo', 'Iniziate un nuovo ordine', 'L’indirizzo inizia con https://', 'Scrivete un indirizzo web che inizia con http:// o https://, senza spazi.']) expect(voi).not.toMatch(TU_PROMPT)
+  })
+
+  it('the 5 portal prompts the first FR-3 commit left say "voi" (edited in place: each catalogue is portal-only); English unchanged', () => {
+    const FIVE: ReadonlyArray<readonly [string, string, string, string]> = [
+      ['portal-jobs', 'returns.pickReason', 'Scegliete un motivo', 'Pick a reason'],
+      ['po-confirm-link', 'file.choose', 'Scegliete un PDF', 'Choose a PDF'],
+      ['portal-deliveries', 'packing.other', 'Scegliete un altro file', 'Choose another file'],
+      ['portal-samples', 'decide.sign.choose', 'Scegliete una decisione', 'Choose a decision'],
+      ['portal-supplier-profile', 'profile.company.websiteHint', 'L’indirizzo inizia con https://', 'It starts with https://'],
+    ]
+    for (const [namespace, key, it_, en] of FIVE) {
+      expect((PORTAL_ONLY as ReadonlyArray<string>).includes(namespace), namespace).toBe(true)
+      expect(word('it', namespace, key)).toBe(it_)
+      expect(word('en', namespace, key)).toBe(en)
+    }
   })
 
   it('the 3 portal-orders lines say "voi" (edited in place: a portal-only catalogue)', () => {

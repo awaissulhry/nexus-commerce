@@ -76,7 +76,7 @@
   "file": {
     "title": "Il vostro PDF di conferma",
     "hint": "Facoltativo: la vostra conferma in PDF, al massimo 20 MB. Va con la vostra risposta.",
-    "choose": "Scegli un PDF",
+    "choose": "Scegliete un PDF",
     "change": "Scegline un altro",
     "remove": "Togli",
     "none": "Nessun file scelto",
