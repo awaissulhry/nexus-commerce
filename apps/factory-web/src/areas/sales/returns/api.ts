@@ -28,6 +28,7 @@ import {
   TRACKING_STEPS,
 } from '@nexus/factory-domain/sales/returns/rules'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
+import { garmentHiddenSchema } from '../service/api' // FR-1
 import { completeUpload, requestUpload } from '../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
 
@@ -547,6 +548,8 @@ export const repairSchema = z.object({
     colourway: ref.nullable(),
     size: z.string().nullable(),
     found: z.object({ madeOn: z.string(), workOrderNumber: z.string(), batchNumber: z.string().nullable(), forThisCustomer: z.boolean() }).nullable(),
+    /** FR-1: a serial of ours whose facts this reader may not see (made for a customer they do not work for). */
+    hidden: garmentHiddenSchema.optional(),
   }),
   source: z.object({
     returnLine: z.object({ id: z.string(), seq: z.number(), returnId: z.string(), returnNumber: z.string() }).nullable(),
@@ -623,6 +626,8 @@ const repairPreviewSchema = z.object({
     })
     .nullable(),
   garment: z.object({ madeOn: z.string(), workOrderNumber: z.string(), batchNumber: z.string().nullable(), forThisCustomer: z.boolean() }).nullable(),
+  /** FR-1: the serial is ours but its facts are not shown to this person. */
+  garmentHidden: garmentHiddenSchema.optional(),
   history: z.array(z.object({ id: z.string(), number: z.string(), stage: z.enum(REPAIR_STAGES), createdAt: z.string() })),
 })
 export type RepairPreview = z.infer<typeof repairPreviewSchema>

@@ -26,6 +26,7 @@ import { heldRoles } from '../../../platform/auth/roles/access'
 import { officeOf } from './access'
 import { complaintBar, complaintScope } from './bar'
 import { asDay, COMPLAINT_COLUMNS, peopleOf, rowFacts, rowView, summaryOf, type Reader } from './store'
+import { hiddenLinksOf } from '../../sales/service/store' // FR-1
 
 /**
  * The complaints list, its tiles and the safety banner (B-W2a-65; design quality.complaints cmp-metrics, cmp-safety,
@@ -170,6 +171,8 @@ export async function complaintCounts(caller: CommandCaller, query: Pick<ListQue
     const styles = styleIds.length ? await client.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true } }) : []
     const styleOf = new Map(styles.map((row) => [row.id, row]))
     const total = alerts.length < COMPLAINT_LIMITS.banner ? alerts.length : await client.complaint.count({ where: banner })
+    // FR-1: a batch of ours filled in from a garment only for a reader who reaches its customers.
+    const hidden = await hiddenLinksOf(client, { actor: actorOf(officeOf(caller)), permission: QUALITY_COMPLAINTS_VIEW }, alerts)
     return {
       toTriage: await client.complaint.count({ where: { AND: [scope, viewWhere('new', now)] } }),
       tiles: { new: await count('new'), safety: await count('safety'), dueSoon: await count('dueSoon'), open: await count('open'), answeredMonth: await count('answeredMonth') },
@@ -178,7 +181,7 @@ export async function complaintCounts(caller: CommandCaller, query: Pick<ListQue
         number: row.number,
         summary: summaryOf(row.description),
         style: row.styleId ? (styleOf.get(row.styleId) ?? null) : null,
-        batchNumber: row.batchNumber,
+        batchNumber: row.batchNumber && hidden.batches.has(row.batchNumber) ? null : row.batchNumber,
         serial: row.serial,
         raisedAt: toUtcIso(row.safetyRaisedAt!),
         version: row.version,

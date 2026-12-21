@@ -4,12 +4,13 @@ import { businessDate, parseInstant, toUtcIso } from '@nexus/factory-domain/core
 import { QUALITY_COMPLAINTS_LOG } from '@nexus/factory-domain/quality/complaints/permissions'
 import { COMPLAINT_NUMBER_KIND, COMPLAINT_RECORD, factProblems, OPEN_STATUSES, type ComplaintChannel } from '@nexus/factory-domain/quality/complaints/rules'
 import { command, type CommandCaller } from '../../../core/command'
-import type { OfficeContext } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { followInCommand } from '../../../platform/threads/followers'
 import { mayOn, officeOf } from './access'
-import { complaintView, garmentOf, readComplaint, summaryOf, type ComplaintView, type GarmentFacts, type Reader } from './store'
+import { complaintView, garmentOf, garmentSummary, readComplaint, summaryOf, type ComplaintView, type GarmentFacts, type Reader } from './store'
+import { garmentFor, hiddenWords, type GarmentHidden, type Sight } from '../../sales/service/store' // FR-1
 
 /**
  * Logging a complaint as the customer made it (B-W2a-65; SAL-416 "Customer complaint record"; design cmp-log "Customer,
@@ -62,7 +63,7 @@ export interface AboutFacts {
  * What a complaint is about, checked against the company and the customer (problems at body/<field>) and filled from our
  * garment when its serial is known (warnings say what was taken and what looks wrong).
  */
-export async function planAbout(db: Reader, asked: AboutFacts, problems: Issue[], warnings: Issue[]): Promise<{ about: AboutFacts; garment: GarmentFacts | null }> {
+export async function planAbout(db: Reader, asked: AboutFacts, problems: Issue[], warnings: Issue[], sight: Sight): Promise<{ about: AboutFacts; garment: GarmentFacts | null; hidden: GarmentHidden | null }> {
   const { companyId, partyId } = asked
   if (asked.contactId) {
     const contact = isUuid(asked.contactId) ? await db.partyContact.findUnique({ where: { id: asked.contactId }, select: { partyId: true } }) : null
@@ -84,8 +85,13 @@ export async function planAbout(db: Reader, asked: AboutFacts, problems: Issue[]
     const style = isUuid(asked.styleId) ? await db.style.findUnique({ where: { id: asked.styleId }, select: { id: true } }) : null
     if (!style) problems.push({ path: 'body/styleId', message: 'Not a style of the tenant.' })
   }
-  const garment = await garmentOf(db, asked.serial)
-  if (asked.serial && !garment) warnings.push({ path: 'body/serial', message: `No garment of ours carries serial ${asked.serial}: it is kept as reported.` })
+  // FR-1: our garment fills the complaint (style, size, batch, shipment, order) only when the person reaches every customer it is
+  // of (../../sales/service/store.ts garmentFor); else it is kept as reported, with words that name nobody.
+  const found = await garmentOf(db, asked.serial)
+  const seen = garmentFor(sight, found)
+  const garment = seen.garment
+  if (asked.serial && !found) warnings.push({ path: 'body/serial', message: `No garment of ours carries serial ${asked.serial}: it is kept as reported.` })
+  if (found && seen.hidden) warnings.push({ path: 'body/serial', message: hiddenWords(seen.hidden, `Serial ${found.serial}`) })
   let about: AboutFacts = asked
   if (garment) {
     const forThem = garment.partyId === null || garment.partyId === partyId
@@ -103,7 +109,7 @@ export async function planAbout(db: Reader, asked: AboutFacts, problems: Issue[]
       salesOrderId: asked.salesOrderId ?? (forThem && garment.companyId === companyId ? (garment.salesOrderId ?? left?.salesOrderId ?? null) : null),
     }
   }
-  return { about, garment }
+  return { about, garment, hidden: seen.hidden }
 }
 
 function mayStart(context: OfficeContext, body: LogBody): boolean {
@@ -143,16 +149,23 @@ export async function previewComplaint(caller: CommandCaller, body: LogBody) {
     const warnings: Issue[] = []
     const receivedAt = body.receivedAt ? parseInstant(body.receivedAt) : null
     problems.push(...factProblems({ ...body, receivedAt }, now, false))
-    // A serial alone: our garment names its company and its customer (when it left for one).
-    const garment = await garmentOf(client, body.serial)
+    // A serial alone: our garment names its company and its customer (when it left for one). FR-1: only a garment whose customers
+    // the person reaches (garmentFor); the draft holds what was typed until the reach check below, never another customer's id.
+    const sight: Sight = { actor: actorOf(context), permission: QUALITY_COMPLAINTS_LOG } // FR-1
+    const seen = garmentFor(sight, await garmentOf(client, body.serial))
+    const garment = seen.garment
     const companyId = body.companyId ?? garment?.companyId ?? null
     const partyId = body.partyId ?? garment?.shipment?.partyId ?? garment?.partyId ?? null
-    let draft = { companyId, partyId, styleId: body.styleId ?? garment?.styleId ?? null, size: blank(body.size) ?? garment?.size ?? null, batchNumber: blank(body.batchNumber) ?? garment?.batchNumber ?? null, shipmentId: body.shipmentId ?? null, salesOrderId: body.salesOrderId ?? null }
-    if (companyId && partyId && mayOn(context, QUALITY_COMPLAINTS_LOG, { companyId, partyId })) {
+    const reached = companyId !== null && partyId !== null && mayOn(context, QUALITY_COMPLAINTS_LOG, { companyId, partyId })
+    let draft = { companyId: body.companyId ?? null, partyId: body.partyId ?? null, styleId: body.styleId ?? null, size: blank(body.size), batchNumber: blank(body.batchNumber), shipmentId: body.shipmentId ?? null, salesOrderId: body.salesOrderId ?? null }
+    let hidden = seen.hidden
+    if (reached) {
       await checkParty(client, companyId, partyId, problems)
-      const planned = await planAbout(client, aboutOf({ ...body, styleId: body.styleId ?? null }, companyId, partyId), problems, warnings)
+      const planned = await planAbout(client, aboutOf({ ...body, styleId: body.styleId ?? null }, companyId, partyId), problems, warnings, sight)
+      hidden = planned.hidden
       draft = { companyId, partyId, styleId: planned.about.styleId, size: planned.about.size, batchNumber: planned.about.batchNumber, shipmentId: planned.about.shipmentId, salesOrderId: planned.about.salesOrderId }
     } else {
+      if (seen.hidden) warnings.push({ path: 'body/serial', message: hiddenWords(seen.hidden, `Serial ${blank(body.serial)}`) })
       if (!companyId) problems.push({ path: 'body/companyId', message: 'Name the company the complaint is made to.' })
       if (!partyId) problems.push({ path: 'body/partyId', message: 'Name the customer who complained.' })
     }
@@ -167,9 +180,8 @@ export async function previewComplaint(caller: CommandCaller, body: LogBody) {
       problems,
       warnings,
       draft,
-      garment: garment
-        ? { madeOn: garment.madeOn, workOrderNumber: garment.workOrderNumber, batchNumber: garment.batchNumber, shipment: garment.shipment ? { id: garment.shipment.id, number: garment.shipment.number } : null, forThisCustomer: partyId === null || garment.partyId === null || garment.partyId === partyId }
-        : null,
+      garment: hidden ? null : garmentSummary(seen, draft.partyId),
+      garmentHidden: hidden,
       others: others.map((row) => ({ id: row.id, number: row.number, status: row.status, receivedAt: toUtcIso(row.receivedAt), summary: summaryOf(row.description) })),
     }
   })
@@ -186,7 +198,7 @@ export async function logComplaint(caller: CommandCaller, body: LogBody & { comp
     const receivedAt = body.receivedAt ? parseInstant(body.receivedAt)! : now
     problems.push(...factProblems({ ...body, receivedAt }, now, true))
     await checkParty(tx, body.companyId, body.partyId, problems)
-    const { about } = await planAbout(tx, aboutOf(body, body.companyId, body.partyId), problems, warnings)
+    const { about } = await planAbout(tx, aboutOf(body, body.companyId, body.partyId), problems, warnings, { actor: actorOf(context), permission: QUALITY_COMPLAINTS_LOG })
     if (problems.length > 0) refuse(problems, 'The complaint cannot be logged like this.')
     const id = newId()
     const number = await allocateNumber(tools, { companyId: about.companyId, kind: COMPLAINT_NUMBER_KIND }, { type: COMPLAINT_RECORD, id, date: businessDate(receivedAt) })

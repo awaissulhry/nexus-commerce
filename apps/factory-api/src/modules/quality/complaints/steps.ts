@@ -164,6 +164,7 @@ export async function changeComplaint(caller: CommandCaller, complaintId: string
         },
         problems,
         warnings,
+        { actor: actorOf(context), permission: QUALITY_COMPLAINTS_LOG }, // FR-1: words of a garment the person reaches only
       )
     }
     if (problems.length > 0) refuse(problems, 'The complaint cannot be changed like this.')

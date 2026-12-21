@@ -3,14 +3,14 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { SALES_REPAIRS_MANAGE } from '@nexus/factory-domain/sales/repairs/permissions'
 import { SALES_RETURNS_MANAGE } from '@nexus/factory-domain/sales/returns/permissions'
-import { SALES_SERVICE_DECIDE, SALES_SERVICE_MANAGE } from '@nexus/factory-domain/sales/service/permissions'
+import { SALES_SERVICE_DECIDE, SALES_SERVICE_MANAGE, SALES_SERVICE_VIEW } from '@nexus/factory-domain/sales/service/permissions'
 import { buyerOfParty, caseActions, remediesOf, SERVICE_CASE_RECORD, type CaseAction, type CaseKind, type CaseStatus, type Cover } from '@nexus/factory-domain/sales/service/rules'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { officeOf, scopeOfCase } from './access'
 import { linksOf } from './links'
-import { batchOf, checkOfRow, dayOrNull, deliveredOnOf, garmentOf, garmentSummary, iso, peopleOf, readCase, rowFacts, rowView, type CaseRow, type Reader } from './store'
+import { batchFor, batchOf, checkOfRow, dayOrNull, deliveredOnOf, garmentFor, garmentOf, garmentSummary, iso, peopleOf, readCase, rowFacts, rowView, type CaseRow, type OfficeSight, type Reader } from './store'
 
 /**
  * GET /sales/service/cases/:caseId: everything the record's tabs show (design "Service case": Case, Warranty check, Linked
@@ -32,14 +32,18 @@ async function mailsOf(db: Reader, caseId: string) {
 export async function caseView(db: Reader, row: CaseRow, context: OfficeContext, now: Date) {
   const actor = actorOf(context)
   const today = businessDate(now)
-  const facts = await rowFacts(db, [row])
+  // FR-1: the garment's facts, the stored links and the delivery day only of customers the reader reaches (the serial as typed too).
+  const sight: OfficeSight = { actor, permission: SALES_SERVICE_VIEW }
+  const facts = await rowFacts(db, [row], sight)
   const base = rowView(row, facts, today)
   const party = row.partyId ? await db.party.findUnique({ where: { id: row.partyId }, select: { id: true, code: true, legalName: true, kind: true, language: true } }) : null
   const contact = row.contactId ? await db.partyContact.findUnique({ where: { id: row.contactId }, select: { id: true, name: true, email: true, language: true, status: true, erasedAt: true } }) : null
   const style = row.styleId ? await db.style.findUnique({ where: { id: row.styleId }, select: { id: true, code: true, name: true, ppeCategory: true } }) : null
   const colourway = row.colourwayId ? await db.colourway.findUnique({ where: { id: row.colourwayId }, select: { id: true, code: true, name: true } }) : null
-  const garment = await garmentOf(db, row.garmentSerial ?? row.serial)
-  const batch = await batchOf(db, row.garmentBatch, row.partyId)
+  const seen = garmentFor(sight, await garmentOf(db, row.garmentSerial ?? row.serial))
+  const seenBatch = batchFor(sight, await batchOf(db, row.garmentBatch, row.partyId))
+  const garment = seen.garment
+  const batch = seenBatch.batch
   const delivery = deliveredOnOf(garment, batch)
   const buyer = buyerOfParty(party)
   const check = checkOfRow(row, buyer, today)
@@ -70,7 +74,7 @@ export async function caseView(db: Reader, row: CaseRow, context: OfficeContext,
     style: style ? { id: style.id, code: style.code, name: style.name, ppeCategory: style.ppeCategory } : null,
     colourway: colourway ? { id: colourway.id, code: colourway.code, name: colourway.name } : null,
     problem: row.problem,
-    garment: garmentSummary({ garment, batch }),
+    garment: garmentSummary({ garment, batch, hidden: { serial: seen.hidden, batch: seenBatch.hidden } }),
     warranty: {
       deliveredOn: dayOrNull(row.deliveredOn),
       legalGuaranteeEndsOn: dayOrNull(row.legalGuaranteeEndsOn),

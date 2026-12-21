@@ -153,7 +153,7 @@ export function TriageModal({ model, prefix, actions }: { model: TriageModel; pr
 
 function garmentHint(complaint: Complaint, t: ReturnType<typeof useWords>, locale: ReturnType<typeof useLocale>): string | undefined {
   const garment = complaint.garment
-  if (!garment) return complaint.serial ? t('garment.unknownSerial') : undefined
+  if (!garment) return complaint.serial ? (complaint.garmentHidden ? t(`garment.hidden.${complaint.garmentHidden}`, { serial: complaint.serial }) : t('garment.unknownSerial')) : undefined // FR-1
   return t('garment.found', { day: formatDate(dayAt(garment.madeOn), { locale }), workOrder: garment.workOrderNumber, batch: garment.batchNumber ?? '—' })
 }
 
