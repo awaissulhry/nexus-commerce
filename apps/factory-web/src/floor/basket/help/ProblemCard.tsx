@@ -1,14 +1,13 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import { useT } from '../../../lib/i18n/provider'
 import { useFloor } from '../../FloorApp'
 import { queuedView } from '../../tasks/shared/queued'
-import type { TickState } from '../../tasks/shared/view/TaskParts'
 import { answerCall, setCallSpot, uploadCallFile, type AnswerStep, type CallFlag, type HelpRead } from './api'
 import { measureVoice } from './media'
-import { answersCalls, mediaName } from './model'
+import { answersCalls, mediaName, pendingAfter, type PendingAnswer } from './model'
 // owr-s5-19 step 2 (look rows W-14 (t), W-6, W-97 (1)): a floor window names the basket by its NAME ("B-0001J2"), never its card code.
 import { basketNameOf } from '../model'
 import { BASKET_NS } from '../parts'
@@ -28,33 +27,35 @@ export interface CardProps {
   readonly onChanged?: () => void
 }
 
-/** The answer saved on this phone, until the office recorded it. owr-s5-14: with its call (a list of calls holds that line's buttons). */
-export function usePendingAnswer(onChanged: (() => void) | undefined) {
+/**
+ * The answer saved on this phone, until the office recorded it. owr-s5-14: with its call (a list of calls holds that line's buttons).
+ * Fix round 21 Dec (FR-5, R3 #3 FLR-04 + F3): `read` — the read the card's list is drawn from (the basket read, the team read). A recorded
+ * answer stays on the card until a NEWER read has arrived (./model.ts pendingAfter): the read on screen when the office recorded it still
+ * draws the old card ("Told", On my way and Solved live), so the card no longer flickers back for the ~0.4 s the read again takes.
+ */
+export function usePendingAnswer<R>(onChanged: (() => void) | undefined, read: R) {
   const { queue, queueSnapshot } = useFloor()
   const feedback = useConfirmFeedback()
-  const [pending, setPending] = useState<{ readonly step: AnswerStep; readonly callId: string; readonly clientEventId: string; readonly ticks: TickState } | null>(null)
-  const reReadFor = useRef<string | null>(null)
+  const [pending, setPending] = useState<PendingAnswer<R> | null>(null)
   useEffect(() => {
     if (!pending) return
-    const view = queuedView(queueSnapshot, pending.clientEventId)
-    if (!view) return
-    if (view.ticks !== pending.ticks) setPending({ ...pending, ticks: view.ticks })
-    if ((view.ticks === 'recorded' || view.ticks === 'refused') && reReadFor.current !== pending.clientEventId) {
-      reReadFor.current = pending.clientEventId
-      onChanged?.()
-      if (view.ticks === 'recorded') setPending(null)
-    }
-  }, [queueSnapshot, pending, onChanged])
+    // An answer no longer in the queue keeps its last word.
+    const ticks = queuedView(queueSnapshot, pending.clientEventId)?.ticks ?? pending.ticks
+    const next = pendingAfter(pending, ticks, read)
+    if (next.pending !== pending) setPending(next.pending)
+    if (next.reRead) onChanged?.()
+  }, [queueSnapshot, pending, read, onChanged])
   const answer = async (callId: string, step: AnswerStep) => {
     try {
       const item = await answerCall(queue, callId, step)
       feedback('success')
-      setPending({ step, callId, clientEventId: item.clientEventId, ticks: 'saved' })
+      setPending({ step, callId, clientEventId: item.clientEventId, ticks: 'saved', recordedOn: null })
     } catch {
       feedback('error')
     }
   }
-  return { pending, answer }
+  // What the card draws: never an answer a newer read already shows (before the effect above lets it go).
+  return { pending: pending ? pendingAfter(pending, pending.ticks, read).pending : null, answer }
 }
 
 export function ProblemCard({ read, onChanged }: CardProps) {
@@ -67,7 +68,7 @@ function OpenProblemCard({ read, flag, onChanged }: CardProps & { readonly flag:
   const t = useT('floor-help2')
   const tb = useT(BASKET_NS)
   const feedback = useConfirmFeedback()
-  const { pending, answer } = usePendingAnswer(onChanged)
+  const { pending, answer } = usePendingAnswer(onChanged, read)
   const [media, setMedia] = useState<'PHOTO' | 'AUDIO' | null>(null)
   const [spotOpen, setSpotOpen] = useState(false)
   const [busy, setBusy] = useState(false)

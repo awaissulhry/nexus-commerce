@@ -157,7 +157,8 @@ export const signOutContract = defineContract({ response: { 200: output({ status
 export const floorMeContract = defineContract({
   response: {
     200: output({
-      worker: workerRef,
+      /** Fix round 21 Dec (FR-5, R3 #13): + the signed-in worker's own employee number (null: none), for the new-PIN pad's rules. */
+      worker: workerRef.extend({ employeeCode: z.string().nullable() }),
       device: output({ id: id(), name: z.string(), station: stationRef.nullable(), mode: z.enum(DEVICE_MODES) }),
       /** B-W2b-52: what the mode means, the line it shows, the crew strip (null: one operator) and the person's voice language. */
       rules: modeRules,

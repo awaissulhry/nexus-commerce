@@ -390,7 +390,7 @@ describe('F-SA-243: the order page opens the same review window as Home › Appr
     ]
     expect(stillGroupsOf(rows, []).map((group) => group.requestId)).toEqual(['r1', null])
     const place = { prefix: '/w/DEMO', record: '/w/DEMO/sales/orders/o1', address: (ref: { type: string; id: string }) => `/records/${ref.type}/${ref.id}` }
-    expect(stillDoorOf(rows[0]!, place)).toBe('/w/DEMO/home/approvals?open=c1')
+    expect(stillDoorOf(rows[0]!, place)).toBe('/w/DEMO/home/approvals?open=c1&as=change') // FR-6: asked as a change only
     expect(stillDoorOf(rows[1]!, place)).toBe('/w/DEMO/sales/orders/o1?tab=overview')
     expect(stillDoorOf({ kind: 'TELL_WORKSHOP', ref: null }, place)).toBeNull()
   })

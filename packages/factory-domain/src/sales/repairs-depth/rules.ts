@@ -67,12 +67,8 @@ export const DEPTH_LIMITS = Object.freeze({
   photos: 10,
   /** Damage photos a repair asks of the customer (the page checks; an alteration's are optional). */
   damagePhotos: 2,
-  /** Entries in a garment's history, at most per kind. */
-  history: 50,
   /** Repairs in the customer's list, at most. */
   list: 200,
-  /** The search text of a serial. */
-  query: 60,
 })
 
 const blank = (value: string | null | undefined): boolean => (value ?? '').trim() === ''

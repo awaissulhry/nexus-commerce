@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import en from '../../../../messages/en/floor-help2.json'
 import it_ from '../../../../messages/it/floor-help2.json'
@@ -18,6 +19,7 @@ import {
   mediaHeld,
   mediaName,
   needsDepartment,
+  pendingAfter,
   pickOutcome,
   PROBLEM_CODES,
   raiseOutcome,
@@ -27,6 +29,7 @@ import {
   voiceSeconds,
   WINDOW_ASK_CODES,
   workerCanSolve,
+  type PendingAnswer,
 } from './model'
 
 /** A word of the catalogue by its path (`card.state.TOLD`). */
@@ -258,5 +261,76 @@ describe('owb-fl8 — photo, voice and notes', () => {
     ]
     expect(newestFirst(notes).map((note) => note.words)).toEqual(['New note', 'Old note', 'Unreadable time'])
     expect(notesSpeech(notes)).toBe('New note. Old note. Unreadable time')
+  })
+})
+
+/**
+ * Fix round 21 Dec (FR-5, R3 #3 FLR-04 + F3): after Solved the problem card drew the OLD read again for ~0.4 s ("Told", On my way and Solved
+ * live, no ticks) — the answer saved on the phone was dropped the moment the office recorded it, before the read again had landed. Now the
+ * answer stays until a NEWER read has arrived (pendingAfter: pure; the hook usePendingAnswer of the problem card, the ask card, the leader's
+ * buttons and the leader's For you uses it).
+ */
+describe('fix round 21 Dec (FR-5) — the answer stays on the card until a newer read has arrived', () => {
+  const OLD_READ = helpRead()
+  const NEW_READ = helpRead()
+  const saved: PendingAnswer<typeof OLD_READ> = { step: 'SOLVED', callId: 'call-1', clientEventId: 'evt-1', ticks: 'saved', recordedOn: null }
+
+  it('saved and sent: kept, its ticks follow the queue; nothing read again yet', () => {
+    expect(pendingAfter(saved, 'saved', OLD_READ)).toEqual({ pending: saved, reRead: false })
+    // the same object back when nothing changed (a React state keeps it: no render loop)
+    expect(pendingAfter(saved, 'saved', OLD_READ).pending).toBe(saved)
+    expect(pendingAfter(saved, 'sending', OLD_READ)).toEqual({ pending: { ...saved, ticks: 'sending' }, reRead: false })
+  })
+
+  it('recorded + the same read: the answer STAYS (that read was taken before it), and the card is read again once', () => {
+    const first = pendingAfter(saved, 'recorded', OLD_READ)
+    expect(first.reRead).toBe(true)
+    expect(first.pending).toEqual({ ...saved, ticks: 'recorded', recordedOn: { read: OLD_READ } })
+    const again = pendingAfter(first.pending!, 'recorded', OLD_READ)
+    expect(again).toEqual({ pending: first.pending, reRead: false })
+    expect(again.pending).toBe(first.pending)
+  })
+
+  it('recorded + a NEW read: the answer is gone (the new read draws it); no second read again', () => {
+    const recorded = pendingAfter(saved, 'recorded', OLD_READ).pending!
+    expect(pendingAfter(recorded, 'recorded', NEW_READ)).toEqual({ pending: null, reRead: false })
+    // reads are told apart by what they are (each read is a new value), never by their content
+    expect(OLD_READ).toEqual(NEW_READ)
+    expect(OLD_READ).not.toBe(NEW_READ)
+  })
+
+  it('a read that landed while the answer was still on its way ends nothing: only one after "recorded" does', () => {
+    const sending = pendingAfter(saved, 'sending', OLD_READ).pending!
+    expect(pendingAfter(sending, 'sending', NEW_READ).pending).toBe(sending)
+    const recorded = pendingAfter(sending, 'recorded', NEW_READ).pending!
+    expect(recorded.recordedOn).toEqual({ read: NEW_READ })
+    expect(pendingAfter(recorded, 'recorded', NEW_READ).pending).toBe(recorded)
+  })
+
+  it('refused: the answer stays with its refusal (and the card is read again once), whatever the read', () => {
+    const refused = pendingAfter(saved, 'refused', OLD_READ)
+    expect(refused).toEqual({ pending: { ...saved, ticks: 'refused' }, reRead: true })
+    expect(pendingAfter(refused.pending!, 'refused', NEW_READ)).toEqual({ pending: refused.pending, reRead: false })
+    // a refusal that passed later (sent again by the queue): recorded — read again, then gone with the next read
+    const passed = pendingAfter(refused.pending!, 'recorded', NEW_READ)
+    expect(passed.reRead).toBe(true)
+    expect(pendingAfter(passed.pending!, 'recorded', helpRead()).pending).toBeNull()
+  })
+
+  it('a null read (the leader\'s team not read yet) is held as a read too', () => {
+    const team: PendingAnswer<null | { readonly at: number }> = { ...saved, recordedOn: null }
+    const recorded = pendingAfter(team, 'recorded', null).pending!
+    expect(recorded.recordedOn).toEqual({ read: null })
+    expect(pendingAfter(recorded, 'recorded', null).pending).toBe(recorded)
+    expect(pendingAfter(recorded, 'recorded', { at: 1 }).pending).toBeNull()
+  })
+
+  it('the three cards and the leader\'s For you hand their read to the hook', () => {
+    const src = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
+    expect(src('./ProblemCard.tsx')).toContain('export function usePendingAnswer<R>(onChanged: (() => void) | undefined, read: R) {')
+    expect(src('./ProblemCard.tsx')).toContain('const { pending, answer } = usePendingAnswer(onChanged, read)')
+    expect(src('./AskCard.tsx')).toContain('const { pending, answer } = usePendingAnswer(onChanged, read)')
+    expect(src('./CallAnswerButtons.tsx')).toContain('const { pending, answer } = usePendingAnswer(onChanged, read)')
+    expect(src('../../leader/LeaderHome.tsx')).toContain('const { pending, answer } = usePendingAnswer(read, team)')
   })
 })

@@ -4,7 +4,7 @@ import { defineManifest } from '../../../core/manifest'
  * Repairs and alterations in depth (B-W2b-342; SAL-384, SAL-385, SAL-387, SAL-391, SAL-393; follow-ups RR1:01, RR1:02).
  *
  * The office (B-W2a-57's permissions; handlers check each repair with can() over its company, site and customer: `record`):
- * the intake, its damage photos and the garment's history read with sales.repairs.view; the estimate read with view and
+ * the intake and its damage photos read with sales.repairs.view; the estimate read with view and
  * written with sales.repairs.manage (the handler also asks the price grain: an estimate is prices).
  * The portal (partner sessions inside their party; B-W2b-192's Returns & claims page permission portal.returns.view): asking,
  * answering an estimate and a photo also need portal.returns.request (a photo the upload capability, an answer the price
@@ -18,7 +18,6 @@ const open = { audiences: ['link'], permission: 'links.open', scope: 'record' } 
 const submit = { audiences: ['link'], permission: 'links.submit', scope: 'record' } as const
 
 export const manifest = defineManifest({
-  'GET /sales/repairs/history': view,
   'GET /sales/repairs/:repairId/intake': view,
   'POST /sales/repairs/:repairId/photos': manage,
   'POST /sales/repairs/:repairId/photos/:fileId/complete': manage,

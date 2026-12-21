@@ -322,16 +322,7 @@ describe('the estimate from parts and labour, accepted before work starts (SAL-3
   })
 })
 
-describe('the history of a garment and an alteration that keeps its safety check (SAL-391, SAL-393)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
-  it('lists every repair of a serial with its estimate (price by grain); a role without prices sees no amount', async () => {
-    const history = await ok(desk, '/sales/repairs/history?serial=SEED-SN-0001')
-    expect(history.garment).toMatchObject({ serial: 'SEED-SN-0001', madeOn: expect.any(String) })
-    expect(history.repairs.map((row: Json) => [row.number, row.channel, row.estimate?.status])).toEqual([[asked.number, 'PORTAL', 'ACCEPTED']])
-    expect(history.repairs[0].estimate.amount).toBe(5350)
-    expect((await ok(blind, '/sales/repairs/history?serial=SEED-SN-0001')).repairs[0].estimate.amount).toBeUndefined()
-    expect((await ok(desk, '/sales/repairs/history?serial=NO-SUCH-SERIAL')).repairs).toEqual([])
-  })
-
+describe('an alteration that keeps its safety check (SAL-393)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it("an office alteration of a protective garment keeps the check and names the rule; the work wanted is its own column", async () => {
     const made = await done(await post(desk, '/sales/repairs', { companyId: companyA, partyId: P1, kind: 'ALTERATION', serial: 'SEED-SN-0002', problem: 'Sleeves too long for the rider.', workWanted: 'Shorten both sleeves by 2 cm.' }), 201)
     expect(made.repair).toMatchObject({ kind: 'ALTERATION', stage: 'AWAITING_GOODS', safety: { required: true } })

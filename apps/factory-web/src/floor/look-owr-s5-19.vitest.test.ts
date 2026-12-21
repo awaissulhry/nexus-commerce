@@ -424,7 +424,8 @@ describe('step 12 — For you: every card of a basket wears its picture (the shi
   })
 
   it('(b) the homes pass this device\'s Got it marks (never sent: tasks/mywork/order-change-seen)', () => {
-    expect(src('./basket/home/BasketHome.tsx')).toContain('homeOf(load.home, seen, gotItHere())')
+    // pin moved (fix round 21 Dec, FR-5 R3 #12): the home draws its lists with this person's own kept acts (kept.ts keptHomeWith).
+    expect(src('./basket/home/BasketHome.tsx')).toContain('homeOf(kept.home, seen, gotItHere())')
     expect(src('./leader/LeaderHome.tsx')).toContain('leaderForYouOf(team, seen, gotItHere())')
   })
 })

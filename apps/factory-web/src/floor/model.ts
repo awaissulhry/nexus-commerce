@@ -1,3 +1,4 @@
+import { pinRuleBroken, type PinRule } from '@nexus/factory-domain/auth/floor/pin-rules'
 import { FLOOR_LOCALES, floorLocaleOf, isFloorLocale, type FloorLocale } from '../lib/i18n/locales'
 
 /**
@@ -294,18 +295,17 @@ export function idleWarnAfterMs(idleMinutes: number): number {
   return Math.max(60_000, minutes * 60_000 - IDLE_WARN_MS)
 }
 
-// ---- the new PIN (factory-domain pinProblems decides; the pad says the two rules first and catches a mismatch) ----
+// ---- the new PIN (fix round 21 Dec, FR-5 / R3 #13: the API's own rules, factory-domain auth/floor/pin-rules) ----
 
-export type NewPinProblem = 'length' | 'repeat' | 'run' | null
+/** Why a new PIN is refused: the first rule it breaks (the API's rules, the same order); null: it passes. */
+export type NewPinProblem = PinRule | null
 
-/** The two rules the screen says before typing (not one digit six times, not digits in a row); the API checks the rest. */
-export function newPinProblem(pin: string): NewPinProblem {
-  if (!/^\d{6}$/.test(pin)) return 'length'
-  if (new Set(pin).size === 1) return 'repeat'
-  const steps = new Set<number>()
-  for (let index = 1; index < pin.length; index++) steps.add((Number(pin[index]) - Number(pin[index - 1]) + 10) % 10)
-  if (steps.size === 1 && (steps.has(1) || steps.has(9))) return 'run'
-  return null
+/**
+ * The rules the API checks, run on the FIRST typing of the new PIN, so the pad names the reason at once (it was found only after the PIN
+ * was typed twice, then said "too easy to guess"). `employeeCode`: the worker's own (GET /floor/me); none known: the API still checks it.
+ */
+export function newPinProblem(pin: string, employeeCode?: string | null): NewPinProblem {
+  return pinRuleBroken(pin, { employeeCode })
 }
 
 // ---- sign-in by name (design floor.signin "pick-name": a letter strip jumps the names; no keyboard) ----

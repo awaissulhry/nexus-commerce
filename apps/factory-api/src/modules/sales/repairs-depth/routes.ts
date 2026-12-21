@@ -6,7 +6,6 @@ import {
   answerContract,
   changeLineContract,
   estimatesContract,
-  historyContract,
   intakeContract,
   linkOpenFileContract,
   linkPageContract,
@@ -30,20 +29,19 @@ import {
   withdrawContract,
 } from './contract'
 import { addLine, changeEstimate, changeLine, createEstimate, getEstimates, recordAnswer, removeLine, sendEstimate, withdrawEstimate } from './estimates'
-import { announceOfficePhoto, completeOfficePhoto, garmentHistory, getIntake } from './intake'
+import { announceOfficePhoto, completeOfficePhoto, getIntake } from './intake'
 import { linkOpenRepairFile, linkRepairPage, linkRepairPhoto, linkRepairPhotoDone, linkRepairRecord, linkSubmitRepair } from './link'
 import { manifest } from './manifest'
 import { portalAnswerEstimate, portalOpenRepairFile, portalRepair, portalRepairPhoto, portalRepairPhotoDone, portalRepairs, portalRequestRepair } from './portal'
 
 /**
- * Repairs and alterations in depth (B-W2b-342): the office's intake, damage photos, the garment's history and the estimate
+ * Repairs and alterations in depth (B-W2b-342): the office's intake, damage photos and the estimate
  * (./intake.ts, ./estimates.ts), the customer's repair requests, photos and estimate answer in the portal (./portal.ts) and
  * by a claim link (./link.ts). The repair order itself, its stages, safety check and way back stay B-W2a-57's
  * (modules/sales/repairs); its stage route asks ./estimates.ts `estimateHoldInCommand` before approving or starting work.
  */
 export default defineRoutes('sales.repairs-depth', manifest, async (app) => {
   // ---- the office --------------------------------------------------------------------------------------------------------
-  app.get('/sales/repairs/history', { schema: historyContract }, async (request) => garmentHistory(request, request.query))
   app.get('/sales/repairs/:repairId/intake', { schema: intakeContract }, async (request) => getIntake(request, request.params.repairId))
   app.post('/sales/repairs/:repairId/photos', { schema: officePhotoContract }, async (request, reply) => reply.code(201).send(await announceOfficePhoto(processFiles(), request, request.params.repairId, request.body, idempotencyKeyFrom(request))))
   app.post('/sales/repairs/:repairId/photos/:fileId/complete', { schema: officePhotoDoneContract }, async (request) => completeOfficePhoto(processFiles(), request, request.params.repairId, request.params.fileId, idempotencyKeyFrom(request)))

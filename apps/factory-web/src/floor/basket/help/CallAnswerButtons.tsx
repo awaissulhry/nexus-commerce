@@ -17,12 +17,17 @@ export interface CallAnswerButtonsProps {
   /** Today's HelpCall status. */
   readonly state: string
   readonly escalated?: boolean
+  /**
+   * Fix round 21 Dec (FR-5, R3 #3): the read the list holding this call was drawn from — a recorded answer stays on its buttons until a
+   * NEWER read has arrived (help/model.ts pendingAfter), so the buttons never come back live for the moment the read again takes.
+   */
+  readonly read: unknown
   readonly onChanged?: () => void
 }
 
-export function CallAnswerButtons({ callId, state, escalated = false, onChanged }: CallAnswerButtonsProps) {
+export function CallAnswerButtons({ callId, state, escalated = false, read, onChanged }: CallAnswerButtonsProps) {
   const t = useT('floor-help2')
-  const { pending, answer } = usePendingAnswer(onChanged)
+  const { pending, answer } = usePendingAnswer(onChanged, read)
   const buttons = leaderButtons({ state, escalated })
   if (buttons.length === 0) return null
   return (

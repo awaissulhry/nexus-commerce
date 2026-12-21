@@ -355,7 +355,8 @@ export async function floorMe(auth: OfficeAuth, request: FastifyRequest) {
   }))
   const stepUpUntil = floorStepUpUntil(session.pinVerifiedAt)
   return {
-    worker: { id: session.workerId, displayName: session.worker.displayName, locale: session.worker.locale },
+    // Fix round 21 Dec (FR-5, R3 #13): the worker's own employee number — the new-PIN pad names "not your employee number" at once.
+    worker: { id: session.workerId, displayName: session.worker.displayName, locale: session.worker.locale, employeeCode: session.worker.employeeCode },
     device: { id: device.id, name: device.name, station: stationRef(station), mode: device.mode },
     rules: modeRulesOf(device.mode),
     line,
