@@ -237,10 +237,13 @@ function placeOf(line: OrderLine, life: OrderLife, words: OrderWords): { readonl
 }
 
 /**
- * "Factory total € 1,080 · paid € 0 · still to pay € 1,080." — the price grain only (the figures What you pay read before). Next round
+ * "Order total € 1,080 · paid € 0 · still to pay € 1,080." — the price grain only (the figures What you pay read before). Next round
  * 2026-12-18 (Owner Q1 = A): the total stays the agreed one; what was cancelled of it stands right after it, each part in its own words —
  * "cancelled pieces − € 120", "cancelled charges − € 30" (the read's own figure) — so total − cancelled − paid comes to still to pay.
  * Nothing cancelled: no such part.
+ * FR-3 (fix round 2026-12-21, R1 l.111): "Order total", the Money tab's word, because it is the Money tab's figure: the record's
+ * grossAmount and Money's totals.order are both the order's gross + the VAT its invoices added (an order without tax details), in the API
+ * (portal-orders/orders.ts, money.ts; pinned by fr21-one-total.pg). A VAT-later order says so after it, in both places.
  */
 export function paySentenceOf(record: OrderRecord, words: OrderWords): { readonly total: string; readonly cancelledPieces: string | null; readonly cancelledCharges: string | null; readonly paid: string; readonly still: string } | null {
   if (!record.seesPrices) return null

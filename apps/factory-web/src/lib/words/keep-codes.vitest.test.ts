@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { createElement, Fragment } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { codeRuns, keepCodeRefs, keepCodes, KEPT_MAX } from './keep-codes'
+import { ADDRESS_MAX, addressRuns, codeRuns, keepAddresses, keepCodeRefs, keepCodes, KEPT_MAX } from './keep-codes'
 
 /**
  * PR-5 E3 (next round 2026-12-18, R4 item 3) — "Avviso di spedizione ASN-2026-0014" broke as "ASN-2026-" / "0014" on a 360–390 px phone.
@@ -94,5 +94,41 @@ describe('keepCodeRefs — the DS RefPair’s values that are codes', () => {
     expect(ds).toContain('<span className="nds-ref-value">')
     const dsCss = readFileSync(new URL('../../../../../packages/ui/src/components/RefPair/refPair.css', import.meta.url), 'utf8')
     expect(dsCss).toMatch(/\.nds-ref-value \{[^}]*overflow-wrap: anywhere;/)
+  })
+})
+
+// FR-3 (fix round 2026-12-21, R1 #4): the portal's legal foot broke "PEC: seed-company-a@pec.example.com" at a hyphen. An address is no
+// code (lower case), so it has its own rule: one kept run, up to ADDRESS_MAX letters; the text never changes.
+describe('keepAddresses — an e-mail address stays in one piece', () => {
+  const kept = (text: string) => addressRuns(text).filter((run) => run.code).map((run) => run.text)
+  const back = (text: string) => addressRuns(text).map((run) => run.text).join('')
+
+  it('an address with hyphens is ONE kept run; the words around it are not', () => {
+    expect(kept('PEC: seed-company-a@pec.example.com')).toEqual(['seed-company-a@pec.example.com'])
+    expect(kept('PEC: amministrazione-pelletteria@pec.it, o a info@pelletteria-esempio.example')).toEqual(['amministrazione-pelletteria@pec.it,', 'info@pelletteria-esempio.example'])
+    expect(html(keepAddresses('PEC: seed-company-a@pec.example.com'))).toBe('PEC: <span class="fw-code">seed-company-a@pec.example.com</span>')
+  })
+
+  it('no address: the text itself, a plain string — a lone "@", "@" at an end, codes and hyphenated words are not addresses', () => {
+    for (const text of ['Sede legale: Via dei Conciatori Finti 1, 50100 Firenze (FI)', 'P. IVA IT00000000000', 'a @ b', '@pec.it', 'seed-company@', 'ASN-2026-0014', 'e-mail', ''])
+      expect(keepAddresses(text), JSON.stringify(text)).toBe(text)
+  })
+
+  it('an address longer than a phone line holds is left as it is (the page never scrolls sideways)', () => {
+    const fits = `${'a'.repeat(ADDRESS_MAX - 7)}@pec.it`
+    expect(fits).toHaveLength(ADDRESS_MAX)
+    expect(kept(`PEC: ${fits}`)).toEqual([fits])
+    expect(kept(`PEC: a${fits}`)).toEqual([])
+    expect(keepAddresses(`PEC: a${fits}`)).toBe(`PEC: a${fits}`)
+  })
+
+  it('the runs join back to the text, letter for letter (spaces kept as they are)', () => {
+    for (const text of ['PEC: seed-company-a@pec.example.com', '  PEC:\u00a0x-y@pec.it  ', 'a@b c@d', 'PEC: troppo-lunga-davvero-per-una-riga-di-telefono@pec.example.com', ''])
+      expect(back(text), JSON.stringify(text)).toBe(text)
+  })
+
+  it('the drawn text is the same as the given text', () => {
+    const out = html(keepAddresses('PEC: seed-company-a@pec.example.com'))
+    expect(out.replace(/<[^>]+>/g, '')).toBe('PEC: seed-company-a@pec.example.com')
   })
 })

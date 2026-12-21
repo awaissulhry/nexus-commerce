@@ -39,8 +39,15 @@ const TU = /\b(tu|tuo|tua|tuoi|tue|ti|te|hai|puoi|vuoi|devi|stai)\b/i
 const TU_IN_SENTENCE = /(?:[.:;,]\s+|\b(?:e|o|poi|oppure)\s+)(scrivi|scrivici|chiedi|chiedici|riprova|manda|scarica|scaricala|scaricalo|stampala|applicala|prenota|controlla|controllale|salvale|aggiungilo|aspetta|tieni|leggi|vedi|accetti)\b/i
 /** A sentence (it ends with a full stop) that opens with a "tu" imperative: "Scrivi prima il nome del prodotto." */
 const TU_SENTENCE = /^(Scrivi|Chiedi|Manda|Scarica|Prenota|Controlla|Controllale|Tieni|Leggi|Accetti)\b[^\n]*\.$/
-/** A label that says "tu" to a "voi" reader in one breath: "Torna ai vostri ordini". */
-const MIXED_LABEL = /^(Torna|Invia|Annulla|Salva|Apri|Scarica|Chiedi|Scrivi|Aggiungi|Ordinalo)\b.*\b(vostr[aeio]|voi)\b/
+/** A label that says "tu" to a "voi" reader in one breath: "Torna ai vostri ordini". FR-3 (R1 IT): + "Cerca nei vostri ordini". */
+const MIXED_LABEL = /^(Torna|Invia|Annulla|Salva|Apri|Scarica|Chiedi|Scrivi|Aggiungi|Ordinalo|Cerca)\b.*\b(vostr[aeio]|voi)\b/
+/**
+ * FR-3 (fix round 2026-12-21, R1 IT, found 5): a "tu" prompt — a select's or a field's "Scegli un motivo", a tip's "Inizia un nuovo
+ * ordine", "…: cambiala" — slipped through the verb lists above. Read where R1's IT row looked (portal-orders, portal-customer-home and
+ * the shared orders sheet as the portal reads it); other portal catalogues still hold such prompts ("Scegli un PDF", the supplier's
+ * pages): not in this round.
+ */
+const TU_PROMPT = /\b(scegli|inizia|cambiala)\b/i
 
 /** Every [namespace, key, Italian] the portal's reader reads from its own catalogues and parts. */
 function portalWords(): Array<[string, string, string]> {
@@ -104,6 +111,68 @@ describe('P4: the portal and its links say "voi"', () => {
     const source = readFileSync(new URL('../../portal/shell/thread/PortalThread.tsx', import.meta.url), 'utf8')
     expect(source).toMatch(/catalogueFor\(locale, 'chat-panel', reader\)/)
     expect(source).not.toMatch(/messagesFor\(locale, \['chat-panel'\]\)/)
+  })
+})
+
+// ---- FR-3 (fix round 2026-12-21, R1 IT group A + found 5) ------------------------------------------------------------------------
+/**
+ * The shared orders sheet (lib/orders-sheet) is no portal-only catalogue, so this guard did not read it — yet the portal's Orders page
+ * shows its parts and some office.* words, and 7 sentences said "tu" there. Now it is read as the portal reads it (the outside reader:
+ * outside-words.json over orders-sheet.json): every `part.*` word but the office's own, and the office.* words the portal's page draws.
+ * A part.* word that only the office shows today is read too: it reaches customers the day the portal shows it (R1 found 5).
+ */
+const SHEET_OFFICE_PARTS = new Set(['part.newRow.customer' /* the office's N row: "Pick a customer…" (SheetCells, kind office) */, 'part.lock.office' /* OrdersSheet `part.lock.${kind}` */])
+/** The office.* words of the shared sheet the portal's Orders page draws: New row and the Customise window (OrdersPage tsheet, SheetCells prefsLabel). */
+const SHEET_PORTAL_OFFICE = ['office.newRow', 'office.customise.open', 'office.customise.title', 'office.customise.hint', 'office.customise.act'] as const
+
+function portalSheetWords(): Array<[string, string]> {
+  const sheet = catalogueFor('it', 'orders-sheet', 'outside')
+  const parts = Object.entries(sheet).filter(([key]) => key.startsWith('part.') && !SHEET_OFFICE_PARTS.has(key))
+  return [...parts, ...SHEET_PORTAL_OFFICE.map((key): [string, string] => [key, sheet[key]!])]
+}
+
+describe('FR-3: the shared orders sheet as the portal reads it, and the 10 sentences of group A', () => {
+  it('the portal\'s orders-sheet words: no "tu" word, sentence, prompt or mixed label (short buttons keep "tu": #1618)', () => {
+    const words = portalSheetWords()
+    expect(words.length).toBeGreaterThan(100)
+    for (const [key, text] of words) {
+      expect(text, `orders-sheet:${key}`).toBeTypeOf('string')
+      expect(text, `orders-sheet:${key}`).not.toMatch(TU)
+      expect(text, `orders-sheet:${key}`).not.toMatch(TU_IN_SENTENCE)
+      expect(text, `orders-sheet:${key}`).not.toMatch(TU_SENTENCE)
+      expect(text, `orders-sheet:${key}`).not.toMatch(TU_PROMPT)
+      expect(text, `orders-sheet:${key}`).not.toMatch(MIXED_LABEL)
+    }
+  })
+
+  it('portal-orders and portal-customer-home: no "tu" prompt either', () => {
+    for (const namespace of ['portal-orders', 'portal-customer-home'])
+      for (const [key, text] of Object.entries(CATALOGUE.it[namespace] ?? {})) if (!notToTheReader(namespace, key)) expect(text, `${namespace}:${key}`).not.toMatch(TU_PROMPT)
+  })
+
+  it('the 3 portal-orders lines say "voi" (edited in place: a portal-only catalogue)', () => {
+    expect(word('it', 'portal-orders', 'keys.search')).toBe('Cercate nei vostri ordini')
+    expect(word('it', 'portal-orders', 'list.search')).toBe('Cercate nei vostri ordini')
+    expect(word('it', 'portal-orders', 'cancel.reasonPick')).toBe('Scegliete un motivo')
+  })
+
+  /** The 7 shared keys: the portal's "voi" (outside-words.json), the office's "tu" kept. */
+  const SHARED: ReadonlyArray<readonly [string, string, string]> = [
+    ['part.newRow.tip', 'Iniziate un nuovo ordine: è una bozza finché non viene inviato', 'Inizia un nuovo ordine: è una bozza finché non viene inviato'],
+    ['part.picture.choose', 'L’immagine di {number}: cambiatela', 'L’immagine di {number}: cambiala'],
+    ['part.pickProduct', 'Prima scegliete il prodotto', 'Prima scegli il prodotto'],
+    ['part.refused.pieces', 'Scrivete il numero di pezzi: un numero intero, 1 o più (va bene anche una somma come =4+2).', 'Scrivi il numero di pezzi: un numero intero, 1 o più (va bene anche una somma come =4+2).'],
+    ['part.refused.day', 'Scrivete un giorno, per esempio 2027-01-31 o 31/01/2027.', 'Scrivi un giorno, per esempio 2027-01-31 o 31/01/2027.'],
+    ['part.refused.failed', 'Non è stato possibile salvare. Riprovate.', 'Non è stato possibile salvare. Riprova.'],
+    ['office.customise.hint', 'Qui scegliete le colonne che volete vedere.', 'Qui scegli le colonne che vuoi vedere.'],
+  ]
+
+  it('the 7 shared orders-sheet lines: "voi" in the portal, the office keeps its "tu"; English the same at both doors', () => {
+    for (const [key, portal, office] of SHARED) {
+      expect(catalogueFor('it', 'orders-sheet', 'outside')[key], key).toBe(portal)
+      expect(catalogueFor('it', 'orders-sheet', 'office')[key], key).toBe(office)
+      expect(catalogueFor('en', 'orders-sheet', 'outside')[key], key).toBe(CATALOGUE.en['orders-sheet']?.[key])
+    }
   })
 })
 

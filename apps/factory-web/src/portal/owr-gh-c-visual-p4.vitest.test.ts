@@ -24,11 +24,34 @@ describe('V14-P15 the supplier\'s Purchase orders: the Lines head has room', () 
   })
 })
 
-describe('V14-P16 the band\'s two references: the "·" stays with the first one', () => {
+// FR-3 (fix round 2026-12-21, R1 #6): V14-P16's trailing dot ("Your ref. X ·" at a line's end) was called a fault too — now no dot at a
+// wrap. This pins the CSS only: the screen and keyboard check (360 / 390 / 720 px, Tab to each copy button) is the real test.
+describe('V14-P16 the band\'s two references: a "·" only between two references on one line, none at a wrap', () => {
   const css = source('./shell/portal-shell.css')
-  it('the DS dot before the second reference is hidden, the first reference ends with it (hidden from a screen reader)', () => {
-    expect(css).toMatch(/\.fw-portal \.nds-refpair\[data-layout='inline'\] \.nds-ref-sep \{\s*display: none;\s*\}/)
-    expect(css).toMatch(/\.fw-portal \.nds-refpair\[data-layout='inline'\] > \.nds-ref:has\(\+ \.nds-ref\)::after \{\s*content: '·';\s*content: '·' \/ '';/)
+  const rule = (selector: string): string => {
+    const start = css.indexOf(`${selector} {`)
+    expect(start, selector).toBeGreaterThanOrEqual(0)
+    return css.slice(start, css.indexOf('}', start) + 1)
+  }
+
+  it('the DS dot is hidden; every reference starts with a dot of one fixed width (hidden from a screen reader)', () => {
+    expect(rule(".fw-portal .nds-refpair[data-layout='inline'] .nds-ref-sep")).toMatch(/display: none;/)
+    const dot = rule(".fw-portal .nds-refpair[data-layout='inline'] > .nds-ref::before")
+    expect(dot).toMatch(/content: '·';\s*content: '·' \/ '';/)
+    expect(dot).toMatch(/flex: 0 0 var\(--fw-ref-dot\);/)
+  })
+
+  it('the pair moves that dot and the reference\'s gap to the left and clips that strip only: the first dot of every line is never seen', () => {
+    const pair = rule(".fw-portal .nds-refpair[data-layout='inline']")
+    expect(pair).toMatch(/--fw-ref-dot: 8px;/)
+    expect(pair).toMatch(/--fw-ref-lead: calc\(var\(--fw-ref-dot\) \+ var\(--nds-space-4\)\);/)
+    expect(pair).toMatch(/margin-left: calc\(-1 \* var\(--fw-ref-lead\)\);/)
+    // Top, right and bottom stay open by 8 px: the copy button's focus ring (2 px outline, 1 px offset) is never cut.
+    expect(pair).toMatch(/clip-path: inset\(-8px -8px -8px var\(--fw-ref-lead\)\);/)
+  })
+
+  it('the old trailing dot is gone: no reference ends with a dot', () => {
+    expect(css).not.toMatch(/\.nds-ref:has\(\+ \.nds-ref\)::after/)
   })
 })
 

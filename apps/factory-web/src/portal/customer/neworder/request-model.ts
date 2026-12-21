@@ -37,11 +37,9 @@ export function opensCatalogueDoor(search: Pick<URLSearchParams, 'get'> | null, 
 }
 
 // ---- F-CP-152 (customer page plan C5, 12 §2 Doors): which page `/orders/new` opens --------------------------------------------
-/** "Just write it in words": the request like an e-mail (door A), from the draft start. */
+/** `?way=words`: the request like an e-mail (door A). FR-3 (R1 l.103): the address opens it; no screen links there (a draft's described
+ * line is the way to write an order in words). */
 export const WORDS_WAY = 'words'
-
-/** `/p/<party>/orders/new?way=words` — door A, the request written like an e-mail. */
-export const wordsHref = (prefix: string): string => `${prefix}/orders/new?way=${WORDS_WAY}`
 
 /**
  * The page `/orders/new` opens: the draft order (its start with no term — Pick styles, Reorder a past order, Upload a sheet, the
