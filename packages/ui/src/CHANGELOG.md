@@ -29,6 +29,10 @@ The Factory fix round (`design/fix-round-2026-12-21`, R5 a1–a4, b1). Seen on t
   sentence squeezed the name and reason to a few letters a line. A link, a button or a node stays at the line's end; an
   empty string draws nothing; as before, no fix for a check that passes or is not needed. No Commerce screen uses
   CheckList.
+- **SegmentedControl** (N-O2, the FR-1 review of #3383): it takes `id`, `aria-describedby` and `aria-invalid` and sets them on
+  its `role="radiogroup"`. `Field` gives its one child these, and they were dropped, so a field's hint (why an option is
+  unavailable) was never tied to the group and a screen reader focusing an option did not hear it. Unset, the markup is as
+  before.
 
 ## vid PR-19 — a picture that fails to load is told: Thumbnail, MediaPreview and Lightbox `onError`; a `loading` stage — 2026-12-21
 
