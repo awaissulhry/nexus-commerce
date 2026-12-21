@@ -53,6 +53,13 @@ export interface StoreAddressState {
   readonly phase: Phase
   /** The picture failed to load: true when a fresh address is being asked (draw the placeholder), false when it is final. */
   readonly failed: () => boolean
+  /**
+   * FR-10 (fix round 2026-12-21, R3 #4; StoreMedia.tsx): the address drawn is dead NOW (a sound pressed minutes after its page was read):
+   * ask a fresh one of the same file before it is used (true: asked — nothing to draw until it comes; none comes: drawn as given, a
+   * clock set wrong). Not dead, not drawn, or not a store address: false, nothing changes. A picture never needs it (StoreImage asks
+   * at its first draw); a sound or a film is used again long after.
+   */
+  readonly renew: (now?: number) => boolean
 }
 
 /** The ONE rule of a stored file's picture (see the file's head): what to draw for the page's `src`. */
@@ -90,7 +97,13 @@ export function useStoreAddress(src: string | null | undefined): StoreAddressSta
     if (shown.phase !== 'gone') setState({ ...shown, phase: 'gone' })
     return false
   }
-  return { url: shown.phase === 'asking' ? undefined : shown.url, phase: shown.phase, failed }
+  // FR-10 (R3 #4): asked as "before drawing" (failed: false — none comes: drawn as given); a later failure may still ask once more.
+  const renew = (now: number = Date.now()): boolean => {
+    if (shown.phase !== 'draw' || !shown.url || !isDead(shown.url, now)) return false
+    setState({ ...shown, phase: 'asking', failed: false })
+    return true
+  }
+  return { url: shown.phase === 'asking' ? undefined : shown.url, phase: shown.phase, failed, renew }
 }
 
 export function StoreImage(props: StoreImageProps): ReactElement | null {

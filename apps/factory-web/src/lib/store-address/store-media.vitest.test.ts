@@ -1,0 +1,263 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ReactElement } from 'react'
+
+/**
+ * FR-10 (fix round 2026-12-21, R3 #4) — a stored file's sound or film never gets a dead address. The API signs a file's address for
+ * 60 seconds; an instruction's video, a plant request's voice note and a chat's voice note were handed the address of the read and went
+ * dead after the minute. Now the ONE media rule (StoreMedia.tsx, on StoreImage's useStoreAddress):
+ *   - a dead address is never handed to a media element (a fresh one first);
+ *   - an element that fails asks a fresh address ONCE (and goes on playing); a second failure is final — the caller's onError hears it;
+ *   - "play" on an address that died since it was drawn waits for the fresh one, then plays (one press).
+ * Factory-web's vitest is node-only (no DOM library): the REAL parts run on the minimal hook runtime of failed-load.vitest.test.ts.
+ * Written, not run (Owner rule: checks at the end).
+ */
+const runtime = vi.hoisted(() => ({ slots: [] as unknown[], at: 0, pending: [] as Array<() => unknown>, dirty: false }))
+
+vi.mock('react', async (original) => {
+  const real = await original<typeof import('react')>()
+  const useState = (init: unknown) => {
+    const slots = runtime.slots
+    const i = runtime.at++
+    if (!(i in slots)) slots[i] = typeof init === 'function' ? (init as () => unknown)() : init
+    const set = (next: unknown) => {
+      const value = typeof next === 'function' ? (next as (value: unknown) => unknown)(slots[i]) : next
+      if (Object.is(value, slots[i])) return
+      slots[i] = value
+      runtime.dirty = true
+    }
+    return [slots[i], set]
+  }
+  const useRef = (init: unknown) => {
+    const i = runtime.at++
+    if (!(i in runtime.slots)) runtime.slots[i] = { current: init }
+    return runtime.slots[i]
+  }
+  const useEffect = (fn: () => unknown, deps?: unknown[]) => {
+    const i = runtime.at++
+    const prev = runtime.slots[i] as unknown[] | undefined
+    if (!prev || !deps || deps.some((dep, k) => !Object.is(dep, prev[k]))) runtime.pending.push(fn)
+    runtime.slots[i] = deps
+  }
+  const useMemo = (fn: () => unknown, deps: unknown[]) => {
+    const i = runtime.at++
+    const prev = runtime.slots[i] as { deps: unknown[]; value: unknown } | undefined
+    if (!prev || deps.some((dep, k) => !Object.is(dep, prev.deps[k]))) runtime.slots[i] = { deps, value: fn() }
+    return (runtime.slots[i] as { value: unknown }).value
+  }
+  const useCallback = (fn: unknown, deps: unknown[]) => useMemo(() => fn, deps)
+  const useContext = (context: { _currentValue: unknown }) => context._currentValue
+  const hooks = { useState, useRef, useEffect, useLayoutEffect: useEffect, useMemo, useCallback, useContext }
+  return { ...real, ...hooks, default: { ...real, ...hooks } }
+})
+
+import { DEAD_MARGIN_MS } from './address'
+import { rememberRead, resetStoreAddresses } from './fresh'
+import { StoreAudio, StoreVideo } from './StoreMedia'
+import { linkStale } from '../../floor/chat/view/parts'
+
+type El = ReactElement<Record<string, unknown>>
+const parts = new Map<string, unknown[]>()
+/** Draw a part on its own slots until it settles (a state set while drawing or by an effect draws it again, as React does). */
+const draw = (name: string, run: () => unknown): El => {
+  for (let round = 0; round < 10; round += 1) {
+    const slots = parts.get(name) ?? []
+    parts.set(name, slots)
+    runtime.slots = slots
+    runtime.at = 0
+    runtime.dirty = false
+    const out = run() as El
+    for (const effect of runtime.pending.splice(0)) effect()
+    if (!runtime.dirty) return out
+  }
+  throw new Error(`${name} never settles`)
+}
+/** The answers of `freshAddress` (promises) are in. */
+const settle = () => new Promise<void>((done) => setTimeout(done, 0))
+
+const NOW = Date.UTC(2026, 11, 21, 15, 0, 0)
+const local = (key: string, expiresAt: number, signature: string, type = 'audio/webm') =>
+  `/local-files?token=${Buffer.from(JSON.stringify({ m: 'GET', k: key, x: expiresAt, t: type, d: 'inline' })).toString('base64url')}.${signature}`
+
+/** A media element as the rule touches it: paused or playing, pause() and play(). */
+const element = (paused = true) => {
+  const self = { paused, pause: vi.fn(() => void (self.paused = true)), play: vi.fn(async () => void (self.paused = false)) }
+  return self
+}
+const audio = (props: Record<string, unknown>) => draw('audio', () => StoreAudio(props as Parameters<typeof StoreAudio>[0]))
+const video = (props: Record<string, unknown>) => draw('video', () => StoreVideo(props as Parameters<typeof StoreVideo>[0]))
+/** The part's ref (React 19: a prop) holds the element the rule plays. */
+const attach = (el: El, target: ReturnType<typeof element>) => void ((el.props.ref as { current: unknown }).current = target)
+
+beforeEach(() => {
+  parts.clear()
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(NOW)
+})
+afterEach(() => {
+  resetStoreAddresses()
+  vi.useRealTimers()
+})
+
+describe('FR-10 R3 #4 — a dead address is never handed to a media element', () => {
+  it('a voice note drawn after the minute: no address while ONE read answers a fresh one, then the fresh one', async () => {
+    const first = local('t/rq/voice-1', NOW + 60_000, 'one')
+    const fresh = local('t/rq/voice-1', NOW + 130_000, 'two')
+    const again = vi.fn(async () => rememberRead('request-1', { media: [{ src: fresh }] }, again, '/api'))
+    rememberRead('request-1', { media: [{ src: first }] }, again, '/api', NOW)
+
+    vi.setSystemTime(NOW + 70_000) // the request's page sat open; the note is drawn (a tab opened) after the minute
+    const props = { src: `/api${first}`, controls: true, preload: 'auto', 'aria-label': 'Listen to voice note 1' }
+    expect(audio(props).props.src).toBeUndefined()
+    await settle()
+    const after = audio(props)
+    expect(again).toHaveBeenCalledTimes(1)
+    expect(after.type).toBe('audio')
+    expect(after.props.src).toBe(`/api${fresh}`)
+    // the caller's attributes pass through
+    expect(after.props).toMatchObject({ controls: true, preload: 'auto', 'aria-label': 'Listen to voice note 1' })
+  })
+
+  it('an instruction\'s film the same way (muted, looping, playing by itself); a live address is given as is', async () => {
+    const live = local('t/wi/step-2', NOW + 60_000, 'v1', 'video/mp4')
+    const drawn = video({ src: `/api${live}`, muted: true, loop: true, autoPlay: true, playsInline: true })
+    expect(drawn.type).toBe('video')
+    expect(drawn.props).toMatchObject({ src: `/api${live}`, muted: true, loop: true, autoPlay: true, playsInline: true })
+    // the local store's bare path is reached through this app's /api; any other address (a blob, a page) as given
+    parts.clear()
+    expect(video({ src: live }).props.src).toBe(`/api${live}`)
+    parts.clear()
+    expect(video({ src: 'blob:https://factory.example/1' }).props.src).toBe('blob:https://factory.example/1')
+  })
+})
+
+describe('FR-10 R3 #4 — "play" on an address that died since it was drawn', () => {
+  it('waits for the fresh address, then plays — one press, as the person meant it', async () => {
+    const first = local('t/rq/voice-2', NOW + 60_000, 'one')
+    const fresh = local('t/rq/voice-2', NOW + 130_000, 'two')
+    const again = vi.fn(async () => rememberRead('request-2', { media: [{ src: fresh }] }, again, '/api'))
+    rememberRead('request-2', { media: [{ src: first }] }, again, '/api', NOW)
+    const props = { src: `/api${first}`, controls: true }
+    const drawn = audio(props)
+    expect(drawn.props.src).toBe(`/api${first}`)
+    const target = element()
+    attach(drawn, target)
+
+    vi.setSystemTime(NOW + 300_000) // pressed five minutes later (the element's own controls)
+    ;(drawn.props.onPlay as (event: unknown) => void)({ currentTarget: target })
+    expect(target.pause).toHaveBeenCalledTimes(1) // never asks the store with the dead address
+    expect(audio(props).props.src).toBeUndefined()
+    expect(target.play).not.toHaveBeenCalled()
+    await settle()
+    const after = audio(props)
+    expect(again).toHaveBeenCalledTimes(1)
+    expect(after.props.src).toBe(`/api${fresh}`)
+    expect(target.play).toHaveBeenCalledTimes(1)
+  })
+
+  it('a live address: play goes on, nothing is asked, the caller\'s onPlay hears it', () => {
+    const live = local('t/rq/voice-3', NOW + 60_000, 'one')
+    const again = vi.fn(async () => undefined)
+    rememberRead('request-3', { media: [{ src: live }] }, again, '/api', NOW)
+    const onPlay = vi.fn()
+    const drawn = audio({ src: `/api${live}`, onPlay })
+    const target = element(false)
+    attach(drawn, target)
+    ;(drawn.props.onPlay as (event: unknown) => void)({ currentTarget: target })
+    expect(target.pause).not.toHaveBeenCalled()
+    expect(onPlay).toHaveBeenCalledTimes(1)
+    expect(again).not.toHaveBeenCalled()
+    expect(audio({ src: `/api${live}`, onPlay }).props.src).toBe(`/api${live}`)
+  })
+})
+
+describe('FR-10 R3 #4 — an element that fails anyway (403: a clock set wrong, the address died mid-film)', () => {
+  it('asks a fresh address ONCE and goes on playing; a second failure is final and the caller\'s onError hears it', async () => {
+    const first = local('t/wi/step-3', NOW + 60_000, 'one', 'video/mp4')
+    const fresh = local('t/wi/step-3', NOW + 130_000, 'two', 'video/mp4')
+    const again = vi.fn(async () => rememberRead('instruction-1', { steps: [{ src: fresh }] }, again, '/api'))
+    rememberRead('instruction-1', { steps: [{ src: first }] }, again, '/api', NOW)
+    const onError = vi.fn()
+    const props = { src: `/api${first}`, muted: true, loop: true, autoPlay: true, onError }
+    const drawn = video(props)
+    const target = element(false) // playing
+    attach(drawn, target)
+
+    ;(drawn.props.onError as (event: unknown) => void)({ currentTarget: target })
+    expect(onError).not.toHaveBeenCalled()
+    expect(video(props).props.src).toBeUndefined()
+    await settle()
+    const second = video(props)
+    expect(second.props.src).toBe(`/api${fresh}`)
+    expect(target.play).toHaveBeenCalledTimes(1) // it was playing: it plays on with the fresh address
+    ;(second.props.onError as (event: unknown) => void)({ currentTarget: target })
+    expect(onError).toHaveBeenCalledTimes(1)
+    await settle()
+    expect(again).toHaveBeenCalledTimes(1) // never a loop
+    expect(video(props).props.src).toBe(`/api${fresh}`)
+  })
+
+  it('a paused element that fails gets its fresh address but does not start by itself', async () => {
+    const first = local('t/rq/voice-4', NOW + 60_000, 'one')
+    const fresh = local('t/rq/voice-4', NOW + 130_000, 'two')
+    const again = vi.fn(async () => rememberRead('request-4', { media: [{ src: fresh }] }, again, '/api'))
+    rememberRead('request-4', { media: [{ src: first }] }, again, '/api', NOW)
+    const drawn = audio({ src: `/api${first}` })
+    const target = element(true)
+    attach(drawn, target)
+    ;(drawn.props.onError as (event: unknown) => void)({ currentTarget: target })
+    await settle()
+    expect(audio({ src: `/api${first}` }).props.src).toBe(`/api${fresh}`)
+    expect(target.play).not.toHaveBeenCalled()
+  })
+})
+
+describe('FR-10 R3 #4 — the places use the ONE rule', () => {
+  const SRC = fileURLToPath(new URL('../..', import.meta.url))
+  const read = (path: string) => readFileSync(join(SRC, path), 'utf8')
+
+  it('the instruction\'s film, the request\'s voice note and the chat\'s voice note', () => {
+    expect(read('areas/production/instructions/view/parts.tsx')).toContain('<StoreVideo src={src} muted loop autoPlay playsInline')
+    expect(read('areas/plant/requests/view/MediaList.tsx')).toContain('<StoreAudio src={voice.src} controls preload="auto"')
+    const bubble = read('lib/record-thread/voice/view/VoiceBubble.tsx')
+    expect(bubble).toContain('const media = useStoreMedia(link, audio)')
+    expect(bubble).toContain('void media.play(element).catch(() => setPlaying(false))')
+    expect(bubble).toContain('onError={(event) => media.failed(event.currentTarget)')
+  })
+
+  it('the floor chat\'s own "read again first" takes the same 5 s margin', () => {
+    expect(DEAD_MARGIN_MS).toBe(5_000)
+    const at = (ms: number) => new Date(NOW + ms).toISOString()
+    expect(linkStale({ expiresAt: at(10_000) }, NOW)).toBe(false)
+    expect(linkStale({ expiresAt: at(5_000) }, NOW)).toBe(true) // in its last 5 seconds: read again first
+    expect(linkStale({ expiresAt: at(4_000) }, NOW)).toBe(true)
+    expect(linkStale({ expiresAt: null }, NOW)).toBe(false)
+  })
+
+  it('no other <audio> / <video> of the web is handed a stored file\'s address (a camera, a blob this tab made, or the rule)', () => {
+    // Each one that takes a `src`: why it needs no rule.
+    const allowed: Record<string, string> = {
+      'lib/store-address/StoreMedia.tsx': 'the rule itself',
+      'lib/record-thread/voice/view/VoiceBubble.tsx': 'useStoreMedia (the address it gives is media.url)',
+      'floor/chat/view/parts.tsx': 'its own "read again first" (linkStale, with the margin)',
+      'floor/tasks/instructions/view/MediaSteps.tsx': 'a blob the floor read (floor/tasks/instructions/api.ts)',
+      'floor/tasks/scans/view/ClipCapture.tsx': 'the clip this tablet just recorded (a blob)',
+      'floor/tasks/machine/view/MediaParts.tsx': 'the note this tablet just recorded, the machine peek (blobs)',
+    }
+    const found: string[] = []
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const path = join(dir, name)
+        if (statSync(path).isDirectory()) walk(path)
+        else if (name.endsWith('.tsx') && !name.includes('.vitest.')) {
+          const text = readFileSync(path, 'utf8')
+          if (/<(audio|video)\b[^>]*\bsrc=/.test(text)) found.push(relative(SRC, path).split('\\').join('/'))
+        }
+      }
+    }
+    walk(SRC)
+    for (const file of found) expect(Object.keys(allowed), file).toContain(file)
+  })
+})

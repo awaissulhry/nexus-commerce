@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { Pause, Play } from 'lucide-react'
 import { useT } from '../../../i18n/provider'
 import { useFileLink } from '../../card/use-thumbnails'
+import { useStoreMedia } from '../../../store-address/StoreMedia' // FR-10 (R3 #4): the link lives 60 s — renewed before a play
 import { landedLength, mss, PROBE_AT, progressOf } from '../model'
 import '../voice.css'
 
@@ -16,11 +17,16 @@ let playingNow: HTMLAudioElement | null = null
  * (`<audio preload="metadata">`, answer 1: no length in any answer); until it loads, the bars without a time. Space / Enter play.
  * owr-s1-23 (look r6 r7 cv-C3): the length the file kept (`seconds`: the office's read; the portal's since owr-s1-25) comes first — then
  * the file is not probed; a note without it (sent before owr-s1-23) still reads its length from the file.
+ * FR-10 (fix round 2026-12-21, R3 #4): the link is read once (useFileLink) and its signed address lives 60 seconds — a note pressed
+ * minutes later had a dead address (no sound). Now the ONE media rule (lib/store-address/StoreMedia.tsx useStoreMedia): a press on a
+ * dead link renews it first, then plays (one press); a note that fails anyway asks a fresh address once.
  */
 export function VoiceBubble({ fileId, door = 'office', seconds }: { fileId: string; door?: 'office' | 'portal' | 'floor'; seconds?: number | null | undefined }): ReactElement {
   const t = useT('record-thread-card')
-  const src = useFileLink(fileId)
+  const link = useFileLink(fileId)
   const audio = useRef<HTMLAudioElement>(null)
+  const media = useStoreMedia(link, audio) // FR-10 (R3 #4)
+  const src = media.url // the address the element is given now (none while a fresh one is read)
   const [playing, setPlaying] = useState(false)
   const kept = typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0 ? seconds : null
   const [length, setLength] = useState<number | null>(kept)
@@ -47,6 +53,7 @@ export function VoiceBubble({ fileId, door = 'office', seconds }: { fileId: stri
   }
   const lengthOf = (element: HTMLAudioElement) => {
     if (kept !== null) return
+    if (length !== null && !probing.current) return // FR-10 (R3 #4): a renewed address loads the same note again — its length is known
     const total = element.duration
     if (Number.isFinite(total) && total > 0) return finish(element, total)
     if (probing.current) {
@@ -61,28 +68,30 @@ export function VoiceBubble({ fileId, door = 'office', seconds }: { fileId: stri
   }
   const toggle = () => {
     const element = audio.current
-    if (!element || !src || probing.current) return
+    if (!element || !link || probing.current) return
     if (!element.paused) return element.pause()
     if (playingNow && playingNow !== element) playingNow.pause()
     playingNow = element
-    void element.play().catch(() => setPlaying(false))
+    // FR-10 (R3 #4): a link that died since it was read is renewed first, then the note plays (useStoreMedia `play`).
+    void media.play(element).catch(() => setPlaying(false))
   }
   const progress = progressOf(at, length)
   return (
     <div className={`fw-rt-wvoice is-${door}${playing ? ' is-playing' : ''}`}>
-      <button type="button" className="fw-rt-voice-play" aria-label={t(playing ? 'voice.stop' : 'voice.play')} aria-pressed={playing} disabled={!src} onClick={toggle}>
+      <button type="button" className="fw-rt-voice-play" aria-label={t(playing ? 'voice.stop' : 'voice.play')} aria-pressed={playing} disabled={!link} onClick={toggle}>
         {playing ? <Pause aria-hidden /> : <Play aria-hidden />}
       </button>
       <span className="fw-rt-bars" aria-hidden="true">
         <i style={{ inlineSize: `${Math.round(progress * 100)}%` }} />
       </span>
       <span className="fw-rt-voice-sec">{mss(playing || at > 0 ? at : length)}</span>
-      {src ? (
+      {link ? (
         <audio
           ref={audio}
           src={src}
           preload="metadata"
           hidden
+          onError={(event) => media.failed(event.currentTarget) /* FR-10 (R3 #4): a fresh address once; a second failure is final */}
           onLoadedMetadata={(event) => lengthOf(event.currentTarget)}
           onDurationChange={(event) => lengthOf(event.currentTarget)}
           onSeeked={(event) => {
