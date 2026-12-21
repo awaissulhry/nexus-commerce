@@ -37,32 +37,44 @@ const at = (top: number, need: number, over: Partial<VerticalInput> = {}): Verti
 /** The panel's drawn box: it fills `min(need, room)` from its pinned edge. */
 const box = (v: VerticalPlacement, need: number, vh = VH) => {
   const height = Math.min(need, v.room)
-  if (v.side === 'below') return { top: v.top, bottom: v.top + height }
+  if (v.pin === 'top') return { top: v.top, bottom: v.top + height }
   const bottom = vh - v.bottom
   return { top: bottom - height, bottom }
 }
+/** A panel as the hook measures it: drawn at `min(content, cap)`, where a `.nds-menu`'s cap is the room it was given. */
+const measure = (panel: { content: number; ownCap?: number; readsRoom: boolean }, room: number | null) => {
+  const cap = panel.readsRoom ? room : (panel.ownCap ?? null)
+  const height = cap == null ? panel.content : Math.min(panel.content, cap)
+  return { height, scrollHeight: panel.content - 2, frameY: 2, maxHeight: cap, room, readsRoom: panel.readsRoom }
+}
 
-describe('placeVertical — the side, the near edge and the room', () => {
+describe('placeVertical — the side, the pinned edge and the room', () => {
   it('1. it fits below: below, its top at the trigger’s bottom + the offset, the room below (unchanged)', () => {
     const v = placeVertical(at(100, 200))
-    expect(v).toEqual({ side: 'below', top: 100 + 32 + OFFSET, room: VH - POPOVER_EDGE - (132 + OFFSET) })
+    expect(v).toEqual({ side: 'below', pin: 'top', top: 100 + 32 + OFFSET, room: VH - POPOVER_EDGE - (132 + OFFSET) })
   })
 
-  it('2. it fits only above: above, its BOTTOM edge pinned at the trigger, the room above', () => {
+  it('2. it fits only above: above, its top edge pinned as before FR-9 (its foot at the trigger), the room above', () => {
     const v = placeVertical(at(600, 300))
-    expect(v.side).toBe('above')
-    if (v.side !== 'above') return
-    expect(VH - v.bottom).toBe(600 - OFFSET)
-    expect(v.room).toBe(600 - OFFSET - POPOVER_EDGE)
-    expect(v).not.toHaveProperty('top')
+    expect(v).toEqual({ side: 'above', pin: 'top', top: 600 - OFFSET - 300, room: 600 - OFFSET - POPOVER_EDGE })
+    expect(box(v, 300).bottom).toBe(600 - OFFSET)
+    expect(v).not.toHaveProperty('bottom')
   })
 
-  it('3. the office "More ▾": 716 px, 322 below, 428 above in 810 → above, with a room of 428', () => {
+  it('2b. a DateField opened above: a month with a week row more or less keeps the top edge, so ‹ › stay under the pointer (review S2)', () => {
+    // A 5-row month is ~280 px; the next month has 6 rows (+32 px) or 4 (−32 px). Placement does not run again on that.
+    const v = placeVertical(at(600, 280))
+    expect(v.pin).toBe('top')
+    for (const next of [248, 312]) expect(box(v, next).top).toBe(box(v, 280).top)
+    // The fix: never a bottom pin for a panel that fits above (its top edge would move by 32 px).
+    expect(v).not.toHaveProperty('bottom')
+  })
+
+  it('3. the office "More ▾": 716 px, 322 below, 428 above in 810 → above, capped: its bottom edge at the trigger, room 428', () => {
     // below = 810 − 8 − (476 + 4) = 322; above = 440 − 4 − 8 = 428.
     const office = { anchorTop: 440, anchorBottom: 476, need: 716, viewportHeight: VH, offset: OFFSET }
     const v = placeVertical(office)
-    expect(v.side).toBe('above')
-    expect(v.room).toBe(428)
+    expect(v).toEqual({ side: 'above', pin: 'bottom', bottom: VH - 440 + OFFSET, room: 428 })
     const b = box(v, 716)
     expect(b.bottom).toBe(440 - OFFSET)
     expect(b.top).toBe(POPOVER_EDGE)
@@ -70,7 +82,7 @@ describe('placeVertical — the side, the near edge and the room', () => {
 
   it('4. it fits neither side and there is more room below: below; a tie goes below too', () => {
     const v = placeVertical(at(300, 716))
-    expect(v).toEqual({ side: 'below', top: 336, room: VH - POPOVER_EDGE - 336 })
+    expect(v).toEqual({ side: 'below', pin: 'top', top: 336, room: VH - POPOVER_EDGE - 336 })
     // A tie: below = 810 − 8 − (anchorBottom + 4) = anchorTop − 4 − 8 = above.
     const tie = placeVertical({ anchorTop: 405, anchorBottom: 405, need: 900, viewportHeight: VH, offset: OFFSET })
     expect(tie.side).toBe('below')
@@ -78,9 +90,10 @@ describe('placeVertical — the side, the near edge and the room', () => {
 
   it('5. a trigger 40 px from the foot, a need of 300: above, and no edge outside 8 … vh − 8', () => {
     const top = VH - 40 - 32
-    for (const need of [300, 716, 2000]) {
+    for (const [need, pin] of [[300, 'top'], [716, 'top'], [2000, 'bottom']] as const) {
       const v = placeVertical(at(top, need))
       expect(v.side).toBe('above')
+      expect(v.pin, String(need)).toBe(pin)
       const b = box(v, need)
       expect(b.top).toBeGreaterThanOrEqual(POPOVER_EDGE)
       expect(b.bottom).toBeLessThanOrEqual(VH - POPOVER_EDGE)
@@ -104,18 +117,18 @@ describe('placeVertical — the side, the near edge and the room', () => {
 describe('panelNeed — what the panel needs, not what it was capped at', () => {
   it('7a. a panel capped BY THE ROOM (.nds-menu): its content’s height plus its frame', () => {
     // Placed before at 428 px; drawn 428 px tall; its rows are 714 px (padding included) + 2 px of border.
-    expect(panelNeed({ height: 428, scrollHeight: 714, frameY: 2, maxHeight: 428, room: 428 })).toBe(716)
+    expect(panelNeed({ height: 428, scrollHeight: 714, frameY: 2, maxHeight: 428, room: 428, readsRoom: true })).toBe(716)
     // The same menu, short enough to fit: its drawn height.
-    expect(panelNeed({ height: 200, scrollHeight: 198, frameY: 2, maxHeight: 428, room: 428 })).toBe(200)
+    expect(panelNeed({ height: 200, scrollHeight: 198, frameY: 2, maxHeight: 428, room: 428, readsRoom: true })).toBe(200)
   })
 
   it('7b. a panel with its OWN cap (a Listbox at 298 px, 322 px of room): its drawn height, never its whole list', () => {
-    expect(panelNeed({ height: 298, scrollHeight: 1810, frameY: 2, maxHeight: 298, room: 322 })).toBe(298)
+    expect(panelNeed({ height: 298, scrollHeight: 1810, frameY: 2, maxHeight: 298, room: 322, readsRoom: false })).toBe(298)
   })
 
   it('7c. before the first placement (no room yet, no cap): its drawn height', () => {
-    expect(panelNeed({ height: 716, scrollHeight: 714, frameY: 2, maxHeight: null, room: null })).toBe(716)
-    expect(panelNeed({ height: 716, scrollHeight: 714, frameY: 2, maxHeight: null, room: 428 })).toBe(716)
+    expect(panelNeed({ height: 716, scrollHeight: 714, frameY: 2, maxHeight: null, room: null, readsRoom: true })).toBe(716)
+    expect(panelNeed({ height: 716, scrollHeight: 714, frameY: 2, maxHeight: null, room: 428, readsRoom: true })).toBe(716)
   })
 
   it('7d. reads px values and nothing else', () => {
@@ -127,12 +140,37 @@ describe('panelNeed — what the panel needs, not what it was capped at', () => 
     expect(pxOrNull(null)).toBeNull()
     expect(pxOrNull(undefined)).toBeNull()
   })
+
+  it('7e. a room that EQUALS a panel’s own cap: its drawn height, and the same side on every call (review S1)', () => {
+    // A Listbox (own cap 8 × 36 + 10 = 298 px) of 20 options (732 px) whose trigger leaves exactly 298 px below and
+    // 456 px above in 810: it was taken for capped by the room, measured its whole list, went above, then came back
+    // below, on every scroll event (its own list's included).
+    expect(panelNeed({ height: 298, scrollHeight: 730, frameY: 2, maxHeight: 298, room: 298, readsRoom: false })).toBe(298)
+    // The same at a MultiSelect's 260 px.
+    expect(panelNeed({ height: 260, scrollHeight: 900, frameY: 2, maxHeight: 260, room: 260, readsRoom: false })).toBe(260)
+
+    // Every `place()` (open, then each scroll) measures the panel as the last placement left it.
+    const trigger = { anchorTop: 468, anchorBottom: 500, viewportHeight: VH, offset: OFFSET } // 298 below, 456 above
+    const sides = (panel: { content: number; ownCap?: number; readsRoom: boolean }) => {
+      let room: number | null = null
+      const seen: string[] = []
+      for (let call = 0; call < 6; call += 1) {
+        const v = placeVertical({ ...trigger, need: panelNeed(measure(panel, room)) })
+        seen.push(`${v.side}/${v.pin}`)
+        room = v.room
+      }
+      return seen
+    }
+    expect(new Set(sides({ content: 732, ownCap: 298, readsRoom: false }))).toEqual(new Set(['below/top']))
+    // A long `.nds-menu` with the same trigger: the larger side, capped there, on every call.
+    expect(new Set(sides({ content: 732, readsRoom: true }))).toEqual(new Set(['above/bottom']))
+  })
 })
 
 describe('8. guards', () => {
   const css = read('../styles/components.css')
   /** The `.nds-menu` panel rule (the one that places it), comments stripped; '' when it is not found. */
-  const start = css.indexOf('\n.nds-menu {\n  position: fixed;')
+  const start = css.search(/\n\.nds-menu\s*\{\s*position:\s*fixed;/)
   const menuRule = start < 0 ? '' : css.slice(start, css.indexOf('\n}', start)).replace(/\/\*[\s\S]*?\*\//g, '')
 
   it('a menu that scrolls shows it: surface covers that move with the list, shades that stay at the edges, tokens only', () => {
@@ -148,14 +186,16 @@ describe('8. guards', () => {
     expect(menuRule).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
   })
 
-  it('the hook places by the pure maths: no 120 px floor, the bottom edge pinned above with `top: auto`', () => {
+  it('the hook places by the pure maths: no 120 px floor, clientHeight, the content need for .nds-menu only, `top: auto` with a bottom pin', () => {
     const hook = read('./usePopoverPosition.ts')
     expect(hook.startsWith("'use client'")).toBe(true)
     expect(hook).toContain("from './popoverPlacement'")
-    expect(hook).toContain('placeVertical(')
-    expect(hook).toContain('panelNeed(')
-    expect(hook).not.toContain('Math.max(120')
-    expect(hook).toContain("top: 'auto', bottom: vertical.bottom")
+    expect(hook).toMatch(/placeVertical\(/)
+    expect(hook).toMatch(/panelNeed\(/)
+    expect(hook).not.toMatch(/Math\.max\(\s*120/)
+    expect(hook).toMatch(/readsRoom:\s*panel\.classList\.contains\(\s*'nds-menu'\s*\)/)
+    expect(hook).toMatch(/const vh = document\.documentElement\.clientHeight/)
+    expect(hook).toMatch(/vertical\.pin === 'top'\s*\?\s*\{\s*top:\s*vertical\.top\s*\}\s*:\s*\{\s*top:\s*'auto',\s*bottom:\s*vertical\.bottom\s*\}/)
   })
 
   it('the placement maths stays out of the components barrel and has no hooks (#3143: Server Components import the barrel)', () => {

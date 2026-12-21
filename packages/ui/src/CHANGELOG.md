@@ -7,15 +7,18 @@ The Factory fix round (`design/fix-round-2026-12-21`, R5 a1–a4, b1). Seen on t
   is a pure function now, `components/popoverPlacement.ts` (no hooks; not in `components/index.ts`).
   - **The side**: below when the panel fits below (as before); else above when it fits above (as before); else the LARGER
     side (it stayed below). A tie goes below.
-  - **Above**, the panel's bottom edge is pinned to the trigger (`bottom`, with `top: auto` inline): a capped or
-    shrinking panel stays at its trigger.
+  - **Above**, a panel that fits keeps its top edge pinned, as before (a DateField month with a week row more or less
+    grows at its foot, so ‹ › stay under the pointer). A panel capped at the room above (it fits neither side) has its
+    bottom edge pinned to the trigger (`bottom`, with `top: auto` inline), so it fills the room up to it.
   - **The room** (`--nds-popover-room`) is the room on the chosen side, floored at 0: it was floored at 120 px, so a menu
     whose trigger sat within ~132 px of the foot ran past it.
-  - **The need**: a panel whose `max-height` is the room it was given (`.nds-menu`) is placed on its content's height, not
-    on the cap from its last placement (scroll, resize and the next open used the cap). A panel with its own cap
-    (Listbox 8 rows, MultiSelect 260 px), or whose inner list does the scrolling (a capped DetailPopover's), is placed on
-    its drawn height, as before.
-  - A panel that fits below opens exactly as before.
+  - **The need**: a `.nds-menu` (its only height cap is the room) is placed on its content's height, not on the cap
+    from its last placement (scroll, resize and the next open used the cap). Every other panel is placed on its drawn
+    height, as before: one with its own cap (Listbox 8 rows, MultiSelect 260 px, the Factory chat picker) even when the
+    room equals that cap, and a capped DetailPopover whose inner list does the scrolling.
+  - **The screen's height** is `document.documentElement.clientHeight`, which leaves out a horizontal page scroll bar
+    (`innerHeight` counts it): with that bar shown, the room below is no longer over-counted by its height.
+  - A panel that fits below, or fits above when it does not fit below, opens at the same place as before.
 - **`.nds-menu`** (Menu, SuggestField): a menu that scrolls shows a soft shade at each edge where rows are hidden (CSS
   background layers: `local` surface covers over `scroll` shades in `--nds-border-strong`, which shows in light and dark).
   A menu that does not scroll looks as before.

@@ -11,11 +11,13 @@
  *   on the smaller side. Now: below if it fits below; else above if it fits above; else the larger side (a tie: below).
  * - Past the foot. The room was floored at 120 px, so a menu whose trigger sat near the foot of the screen got 120 px it
  *   did not have and ran up to 120 px past the foot. Now the room is the room on the chosen side, floored at 0.
- * - The need. After its first placement a panel that reads the room (`.nds-menu`) is already capped at it, so its drawn
- *   height is the cap, not what it needs — every later placement (scroll, resize, the next open) decided on the cap.
- *   `panelNeed` uses the content's height when, and only when, the panel's `max-height` is the room it was given.
- * - Above, the panel's BOTTOM edge is pinned to the trigger (`bottom`, with `top: 'auto'` inline: `.nds-dp-pop` sets its
- *   own `top`), the same idea as the horizontal pin in the hook: a capped or shrinking panel never leaves the trigger.
+ * - The need. After its first placement a `.nds-menu` (whose only height cap is the room) is already capped at it, so its
+ *   drawn height is the cap, not what it needs — every later placement (scroll, resize, the next open) decided on the cap.
+ *   `panelNeed` uses the content's height for such a panel only.
+ * - Above, a panel that fits keeps its TOP edge pinned, as before FR-9: a DateField month with one week row more or less
+ *   grows or shrinks at its foot, so the ‹ › buttons stay under the pointer. A panel capped at the room above (it fits
+ *   neither side) has its BOTTOM edge pinned to the trigger instead (`bottom`, with `top: 'auto'` inline: `.nds-dp-pop`
+ *   sets its own `top`), so it fills the room up to the trigger and never covers it.
  */
 
 /** The gap the panel keeps from the screen's edges. */
@@ -32,17 +34,24 @@ export interface PanelMeasure {
   maxHeight: number | null
   /** The room the hook published on the panel last time (`--nds-popover-room`) in px; null before the first placement. */
   room: number | null
+  /**
+   * The panel's ONLY height cap is the room (`.nds-menu`: `max-height: var(--nds-popover-room, none)`). False for a panel
+   * with a cap of its own (a Listbox's 8 rows, a MultiSelect's 260 px, a picker's `min(340px, room)`), even when the room
+   * happens to equal that cap.
+   */
+  readsRoom: boolean
 }
 
 /**
  * How tall the panel wants to be, without the room cap the hook put on it.
- * - Its `max-height` is the room (`.nds-menu`, a picker that reads the room): the content's height plus its frame. A
- *   panel whose inner list does the scrolling (a capped DetailPopover's) shows all of its own content: its drawn height.
- * - Anything else keeps its drawn height. 🔴 Never `scrollHeight` for every panel: a Listbox's is its whole list (say 50
- *   rows), not its own 8-row cap, and would send it to the other side for nothing.
+ * - A panel that reads the room and is capped at it now: the content's height plus its frame.
+ * - Anything else keeps its drawn height. 🔴 Never `scrollHeight` for a panel with a cap of its own: a Listbox's is its
+ *   whole list (say 50 rows), not its 8-row cap. With a room that equals its cap (298 px) it was taken for capped by the
+ *   room, measured its whole list, went to the other side, then measured 298 again and came back: it jumped sides on
+ *   every scroll event, its own list's included (FR-9 review S1).
  */
 export function panelNeed(m: PanelMeasure): number {
-  const cappedByRoom = m.maxHeight != null && m.room != null && Math.abs(m.maxHeight - m.room) < 0.5
+  const cappedByRoom = m.readsRoom && m.maxHeight != null && m.room != null && Math.abs(m.maxHeight - m.room) < 0.5
   return cappedByRoom ? Math.max(m.height, m.scrollHeight + m.frameY) : m.height
 }
 
@@ -60,7 +69,10 @@ export interface VerticalInput {
   anchorBottom: number
   /** How tall the panel wants to be (`panelNeed`). */
   need: number
-  /** `window.innerHeight`. */
+  /**
+   * The height a fixed panel is placed in: `document.documentElement.clientHeight`, which leaves out a horizontal scroll
+   * bar (`window.innerHeight` counts it, and a `bottom` is measured from the edge above it).
+   */
   viewportHeight: number
   /** The gap between trigger and panel. */
   offset: number
@@ -68,17 +80,24 @@ export interface VerticalInput {
   edge?: number
 }
 
-/** Below: the panel's top edge (`top`). Above: its bottom edge, as the CSS `bottom` (px from the screen's foot). */
+/**
+ * The side, the edge that is pinned and the room the panel may fill there (never negative).
+ * - `pin: 'top'`: the panel's top edge (`top`). Below, always; above, when the whole panel fits there.
+ * - `pin: 'bottom'`: above, capped at the room: its bottom edge, as the CSS `bottom` (px from the foot of the screen).
+ */
 export type VerticalPlacement =
-  | { side: 'below'; top: number; room: number }
-  | { side: 'above'; bottom: number; room: number }
+  | { side: 'below' | 'above'; pin: 'top'; top: number; room: number }
+  | { side: 'above'; pin: 'bottom'; bottom: number; room: number }
 
-/** Which side the panel opens on, where its near edge sits, and the room it may fill there (never negative). */
+/** Which side the panel opens on, which edge is pinned where, and the room it may fill there. */
 export function placeVertical({ anchorTop, anchorBottom, need, viewportHeight, offset, edge = POPOVER_EDGE }: VerticalInput): VerticalPlacement {
   const below = viewportHeight - edge - (anchorBottom + offset)
   const above = anchorTop - offset - edge
-  const side = need <= below ? 'below' : need <= above ? 'above' : above > below ? 'above' : 'below'
-  return side === 'below'
-    ? { side, top: anchorBottom + offset, room: Math.max(0, Math.floor(below)) }
-    : { side, bottom: viewportHeight - anchorTop + offset, room: Math.max(0, Math.floor(above)) }
+  if (need <= below || (need > above && below >= above)) {
+    return { side: 'below', pin: 'top', top: anchorBottom + offset, room: Math.max(0, Math.floor(below)) }
+  }
+  const room = Math.max(0, Math.floor(above))
+  // It fits above: the top edge stays put while its height changes (a DateField month of 4, 5 or 6 week rows).
+  if (need <= above) return { side: 'above', pin: 'top', top: anchorTop - offset - need, room }
+  return { side: 'above', pin: 'bottom', bottom: viewportHeight - anchorTop + offset, room }
 }

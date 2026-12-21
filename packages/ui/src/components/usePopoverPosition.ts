@@ -29,11 +29,12 @@ export interface PopoverPositionOptions {
  * reason; this puts the other four on the same footing instead of a fifth bespoke fix.
  *
  * Vertically (FR-9, `popoverPlacement.ts`): below when the panel fits below; else above when it fits
- * above; else on the LARGER side, never past the screen's foot or top. Above, the panel's bottom edge
- * is pinned to the anchor. The room on the chosen side is published as `--nds-popover-room` (0 or
- * more). Horizontally it stays tied to its anchor: left-aligned by default, right-aligned to the
- * anchor when left-aligning would overflow, and clamped to the viewport only when neither fits (D18).
- * Re-measures on scroll (capturing, so inner scroll containers count) and on resize.
+ * above (its top edge pinned, as before); else on the LARGER side, never past the screen's foot or
+ * top — there, above, its bottom edge is pinned to the anchor. The room on the chosen side is
+ * published as `--nds-popover-room` (0 or more). Horizontally it stays tied to its anchor:
+ * left-aligned by default, right-aligned to the anchor when left-aligning would overflow, and clamped
+ * to the viewport only when neither fits (D18). Re-measures on scroll (capturing, so inner scroll
+ * containers count) and on resize.
  */
 export function usePopoverPosition(
   open: boolean,
@@ -54,8 +55,10 @@ export function usePopoverPosition(
       const p = panel?.getBoundingClientRect()
       // FR-9 — what the panel NEEDS, not the height it is capped at: after its first placement a
       // `.nds-menu` is already capped at the room, so its drawn height is the cap (scroll, resize and
-      // the next open all decided on it). `panelNeed` reads the content's height only when the
-      // panel's `max-height` is the room it was given; a Listbox keeps its own 8-row cap.
+      // the next open all decided on it). `panelNeed` reads the content's height only for a panel
+      // whose ONLY cap is the room: `.nds-menu` (Menu, SuggestField). A Listbox, MultiSelect or
+      // picker keeps its drawn height even when the room equals its own cap (review S1: it jumped
+      // sides on every scroll).
       const ph = panel && p
         ? panelNeed({
             height: p.height,
@@ -63,6 +66,7 @@ export function usePopoverPosition(
             frameY: panel.offsetHeight - panel.clientHeight,
             maxHeight: pxOrNull(window.getComputedStyle(panel).maxHeight),
             room: pxOrNull(panel.style.getPropertyValue('--nds-popover-room')),
+            readsRoom: panel.classList.contains('nds-menu'),
           })
         : 0
       // 🔴 The clamp must use the width the panel will RENDER at. That was the 2026-09-01 bug: the
@@ -78,7 +82,10 @@ export function usePopoverPosition(
       // and may measure narrower than its anchor.
       const pw = width === 'anchor' ? Math.max(a.width, p?.width ?? 0) : (p?.width ?? a.width)
       const vw = window.innerWidth
-      const vh = window.innerHeight
+      // FR-9 — the height a fixed panel is placed in: `clientHeight` leaves out a horizontal scroll
+      // bar, which `innerHeight` counts. A `bottom` is measured from the edge above that bar, so with
+      // `innerHeight` a panel above floated ~15 px over its trigger, and the room below was over-counted.
+      const vh = document.documentElement.clientHeight || window.innerHeight
       const m = POPOVER_EDGE
 
       // FR-9 — below if it fits; else above if it fits; else the larger side (a tie: below). The
@@ -107,10 +114,11 @@ export function usePopoverPosition(
 
       setStyle({
         position: 'fixed',
-        // Above: the bottom edge is pinned to the anchor, so a capped or shrinking panel never leaves
-        // it. `top: 'auto'` inline, because `.nds-dp-pop` sets its own `top` and would squeeze the
-        // calendar between two edges.
-        ...(vertical.side === 'below' ? { top: vertical.top } : { top: 'auto', bottom: vertical.bottom }),
+        // The top edge is pinned below, and above when the whole panel fits there (a DateField's ‹ ›
+        // stay put when the next month has a week row more or less: review S2). A panel capped at the
+        // room above has its bottom edge pinned to the anchor, so it fills the room up to it. `top:
+        // 'auto'` inline, because `.nds-dp-pop` sets its own `top`.
+        ...(vertical.pin === 'top' ? { top: vertical.top } : { top: 'auto', bottom: vertical.bottom }),
         ...horizontal,
         // 🔴 `minWidth`, never `width`. D18: the panel must be at least as wide as its trigger and
         // as wide as its longest label needs, capped by `--nds-popover-max-w`. A fixed `width`
