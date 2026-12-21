@@ -193,7 +193,7 @@ export async function listCases(caller: CommandCaller, query: ListQuery) {
     const read = await client.serviceCase.findMany({ where: { AND: [where, afterCursor(query.cursor)] }, select: CASE_COLUMNS, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit + 1 })
     const shown = read.slice(0, limit)
     const last = read.length > limit ? shown[shown.length - 1]! : null
-    const facts = await rowFacts(client, shown)
+    const facts = await rowFacts(client, shown, { actor: actorOf(officeOf(caller)), permission: SALES_SERVICE_VIEW }) // FR-1
     return {
       cases: shown.map((row) => rowView(row, facts, today)),
       nextCursor: last ? cursorOf(last) : null,

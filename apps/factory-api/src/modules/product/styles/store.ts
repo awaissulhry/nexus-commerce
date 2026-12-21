@@ -67,6 +67,15 @@ export async function reachesStyleBrand(db: Pick<FactoryClient, 'style'>, actor:
   const style = await db.style.findUnique({ where: { id: styleId }, select: { brandPartyId: true } })
   return !style?.brandPartyId || can(actor, permission, { partyId: style.brandPartyId })
 }
+
+/**
+ * FR-1 (review B1): the same wall over EVERY style a record names: the one typed or stored, and the one its serial or batch really
+ * is (also when the garment's facts are hidden from the person). One of another customer's label the person does not reach stops it.
+ */
+export async function reachesStyleBrands(db: Pick<FactoryClient, 'style'>, actor: Actor, permission: Permission, styleIds: readonly (string | null | undefined)[]): Promise<boolean> {
+  for (const styleId of new Set(styleIds)) if (!(await reachesStyleBrand(db, actor, permission, styleId))) return false
+  return true
+}
 // ── end fix-pr-8 ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 export const SCALE_SCOPE: ScopeColumns = { company: { field: 'companyId', nullable: true } }
 

@@ -2,7 +2,7 @@
   "title": "Conta",
   "noPermission": {
     "title": "La conta non è aperta per te qui",
-    "body": "La conta con la scansione richiede il permesso di contare la merce. Chiedi al tuo capoturno."
+    "body": "La conta con la scansione richiede il permesso di contare la merce. Chiedi al tuo capo squadra."
   },
   "asOf": "Da questo tablet, alle {time}",
   "offline": {
@@ -223,7 +223,7 @@
     },
     "BADGE": {
       "message": "Quel badge qui non apre niente",
-      "fix": "Scansiona il tuo badge, o chiedi al tuo capoturno."
+      "fix": "Scansiona il tuo badge, o chiedi al tuo capo squadra."
     }
   },
   "unit": {

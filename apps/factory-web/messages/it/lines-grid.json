@@ -303,7 +303,7 @@
     "tookOut_one": "{count} riga nuova tolta",
     "tookOut_other": "{count} righe nuove tolte",
     "reviewAsk": "Controlla e chiedi…",
-    "reviewSave": "Controlla e salva…"
+    "reviewSave": "Rivedi e salva…"
   },
   "hint": {
     "refused": "Rifiutata dalla fabbrica · {at}.",
@@ -316,7 +316,7 @@
     "title": "Note · riga {n}",
     "titleNew": "Note · riga nuova",
     "use": "Usa queste note",
-    "how": "Si salvano con “Controlla e salva”."
+    "how": "Si salvano con “Rivedi e salva”."
   },
   "keep": {
     "title": "Prezzo della fabbrica · riga {n}",
@@ -326,7 +326,7 @@
     "agreedToday": "concordato oggi: {price}",
     "offeredToday": "proposto oggi: {price}",
     "noneToday": "oggi nulla di concordato",
-    "foot": "Senza passare dalla pagina Prezzi. Si salva con “Controlla e salva”. È concordato quando {customer} dice di sì.",
+    "foot": "Senza passare dalla pagina Prezzi. Si salva con “Rivedi e salva”. È concordato quando {customer} dice di sì.",
     "done": "Fatto",
     "review": "Prezzo concordato {year}"
   }

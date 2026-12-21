@@ -4,7 +4,7 @@
   "busy": "Invio in corso…",
   "noPermission": {
     "title": "Il taglio tessuto non è tuo qui",
-    "body": "Il tuo ruolo non taglia a questo tavolo. Chiedi al tuo capo linea."
+    "body": "Il tuo ruolo non taglia a questo tavolo. Chiedi al tuo capo squadra."
   },
   "held": {
     "online": "Serve la rete. Aspetta che torni, poi fallo.",
@@ -535,7 +535,7 @@
     },
     "BUNDLE_NOT_ACTIVE": {
       "message": "Questo fascio non è attivo.",
-      "fix": "Scansiona un altro fascio, o chiedi al tuo capo linea."
+      "fix": "Scansiona un altro fascio, o chiedi al tuo capo squadra."
     },
     "BUNDLE_NEEDED": {
       "message": "Un ritaglio ha bisogno del suo fascio.",
@@ -659,11 +659,11 @@
     },
     "LINE_NEEDED": {
       "message": "Per questo fascio non è pianificata nessuna linea.",
-      "fix": "Chiedi al tuo capo linea dove va."
+      "fix": "Chiedi al tuo capo squadra dove va."
     },
     "LINE_NOT_ACTIVE": {
       "message": "La linea non è attiva.",
-      "fix": "Chiedi al tuo capo linea."
+      "fix": "Chiedi al tuo capo squadra."
     },
     "PROCESS_PENDING": {
       "message": "Questo fascio attende una lavorazione prima del cucito.",

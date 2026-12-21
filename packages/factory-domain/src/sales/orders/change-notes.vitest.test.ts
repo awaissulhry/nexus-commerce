@@ -118,7 +118,7 @@ describe('B-SA-053: the floor note — floor words, the customer code, no person
   it('a work order of several customers names no customer at all; the other changes in floor words', () => {
     expect(floorNoteOf({ workOrder: 'WO-0007', customerCode: null, changes: [{ kind: 'SIZES', cells: [{ size: '52', from: 4, to: 3 }], waitSizes: [] }] }, 'en')).toBe('Order change on WO-0007: size 52 now 3 (was 4).')
     expect(floorNoteOf({ workOrder: 'WO-0142', customerCode: 'P1', changes: [{ kind: 'APPLIED', cells: [{ size: 'M', quantity: 36 }, { size: 'L', quantity: 24 }] }] }, 'en')).toBe('WO-0142 changed: cut M 36, L 24.')
-    expect(floorNoteOf({ workOrder: 'WO-0142', customerCode: 'P1', changes: [{ kind: 'PAUSED' }] }, 'it')).toBe("Fermato dall'ufficio. Non iniziare nuovi fasci. Chiedi al tuo capoturno.")
+    expect(floorNoteOf({ workOrder: 'WO-0142', customerCode: 'P1', changes: [{ kind: 'PAUSED' }] }, 'it')).toBe("Fermato dall'ufficio. Non iniziare nuovi fasci. Chiedi al tuo capo squadra.")
     expect(floorNoteOf({ workOrder: 'WO-0142', customerCode: 'P1', changes: [{ kind: 'RESUMED' }] }, 'en')).toBe('Work goes on: the pause is lifted.')
     expect(floorNoteOf({ workOrder: 'WO-0142', customerCode: 'P1', changes: [{ kind: 'RUSH' }] }, 'it')).toBe('Urgente: WO-0142 va per primo.')
     expect(floorNoteOf({ workOrder: 'WO-0142', customerCode: 'P1', changes: [{ kind: 'DESIGN', changeRequest: 'CR-0031', revision: 2 }] }, 'en')).toBe('Design change coming (CR-0031): keep to revision 2 until the office decides.')

@@ -20,7 +20,7 @@
     "anOrder": "Un ordine intero…",
     "kept": "Ogni azione resta registrata per l'ufficio",
     "close": "Chiudi",
-    "offline": "Niente rete. Inizia e Fatto restano su questo telefono; per dare o riprendere serve la rete."
+    "offline": "Niente rete. Inizia e Fatto restano salvati qui; per dare o riprendere serve la rete."
   },
   "act": {
     "group": "Cosa fare con {code}",

@@ -87,8 +87,15 @@ export const warrantyCheck = output({
 
 const shipmentRef = output({ id: id(), number: z.string(), partyId: id(), day: businessDate().nullable(), delivered: z.boolean() })
 
+/**
+ * FR-1: why a serial or batch of ours shows nothing to the reader: made for (or left for, or of a brand of) a customer they do not
+ * reach, or of a work order of no customer (every-customer readers only). The words name nobody.
+ */
+export const garmentHidden = z.enum(['OTHER_CUSTOMER', 'EVERY_CUSTOMER']).nullable()
+
 /** Our garment the serial names, and our batch (the work order and its deliveries). */
 export const garmentView = output({
+  hidden: output({ serial: garmentHidden, batch: garmentHidden }),
   serial: output({
     serial: z.string(),
     madeOn: businessDate(),

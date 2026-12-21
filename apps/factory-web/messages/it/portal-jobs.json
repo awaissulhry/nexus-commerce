@@ -204,7 +204,7 @@
     "finished": "Pezzi finiti",
     "scrapped": "Pezzi scartati",
     "scrapReason": "Perché scartati",
-    "pickReason": "Scegli un motivo",
+    "pickReason": "Scegliete un motivo",
     "material": "Materiale non usato di ritorno",
     "materialHint": "Solo quello che rientra con questo reso.",
     "materialOf": "{item} (abbiamo mandato {sent})",

@@ -44,7 +44,7 @@ describe('A11 — a gateway answer is no network', () => {
 describe('A10 — the foot line when the office is out of reach', () => {
   const draw = (frame: Parameters<typeof FloorFrameView>[0]['frame']) =>
     renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-basket', 'floor-offline']) }, createElement(FloorFrameView, { frame }, 'job')))
-  const LINE = 'No network. Your work is saved on this phone.'
+  const LINE = 'No network. Your work is saved on this tablet.' // pin moved (fix round 21 Dec, FR-4 R3 #11): the design frame is a station tablet
 
   it('online and reachable: no line; offline: the line; online but unreachable: the line too', () => {
     expect(draw({ ...signedInFrame('tile.baskets'), online: true, pending: 2 })).not.toContain(LINE)

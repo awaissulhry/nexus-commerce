@@ -49,7 +49,7 @@ const ROWS: Readonly<Record<ReasonCodeList, readonly Row[]>> = {
     OTHER(),
   ],
   HELP_CALL: [
-    ['TEAM_LEADER', 'Capo reparto', 'Team leader', 'flag', BLUE],
+    ['TEAM_LEADER', 'Capo squadra', 'Team leader', 'flag', BLUE],
     ['QUALITY', 'Qualità', 'Quality', 'shield', VIOLET],
     ['MAINTENANCE', 'Manutenzione', 'Maintenance', 'alert', RED],
     ['MATERIAL', 'Materiale', 'Material', 'package', AMBER],

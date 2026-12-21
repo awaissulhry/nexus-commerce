@@ -14,7 +14,7 @@ import { CrewStrip } from '../../sign-in/view/CrewStrip'
 import { UndoBar, type UndoBarModel } from '../../basket/undo/view/UndoBar'
 import { departmentToneClass } from '../../../lib/department/model'
 // owr-s5-25 step 7: the no-network line in the foot (BASE's part, owr-b-32) and where the DS card still stands.
-import { FloorOfflineLine } from '../../../lib/floor-offline/FloorOfflineLine'
+import { FloorOfflineLine, type FloorDeviceWord } from '../../../lib/floor-offline/FloorOfflineLine'
 import { topCardShows } from '../offline'
 import { headDepartmentOf, phoneHead, usePhoneHead } from '../phone-head'
 import type { PhoneNav, PhonePage } from '../phone-nav'
@@ -60,6 +60,11 @@ export interface FrameModel {
   unreachable?: boolean
   /** The person's actions saved on this tablet and not yet recorded by the office (floor/shell/banner.ts). */
   pending: number
+  /**
+   * Fix round 21 Dec (FR-4, R3 #11): what this device is, from its own mode and kind (floorDeviceOf) — the no-network line says "this
+   * phone", "this tablet" or "this device". Left out: "this device" (true anywhere). Never `phone` below: a station's tablet draws it too.
+   */
+  device?: FloorDeviceWord
   /** The person's actions the office refused. */
   refused?: number
   /** B-W2b-F6: a move this tablet could not make without the network: the screen stays, and says so. */
@@ -151,7 +156,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
   // owr-s5-25 step 7 (P floor.js:122 `fl-foot`: fNet() first): no network → ONE line first in the foot, the queue's count in its chip.
   // owr-a-gh5 (A10): the office out of reach counts as no network here too.
   const reachable = frame.online && !frame.unreachable
-  const offline = frame.operator && !reachable ? <FloorOfflineLine online={reachable} waiting={frame.pending} /> : null
+  const offline = frame.operator && !reachable ? <FloorOfflineLine online={reachable} waiting={frame.pending} device={frame.device ?? 'device'} /> : null
   // owb-fl-lm1: on a phone the bottom bar stands under the dock (the screen's actions), in the same sticky foot.
   const foot = phone ? (
     <>

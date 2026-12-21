@@ -9,7 +9,7 @@ import { askAsGridLine, askMoveProblem, askRowWords, gridLineAsAsk, MAX_WAITING_
 import { isUseOn, ownValueFields, OWN_COLUMN_WORDS, type OwnColumnKind } from '@nexus/factory-domain/sales/own-columns/rules'
 import { choiceProblems } from '@nexus/factory-domain/sales/portal-ordering/choices'
 import { DRAFT_FILE_CATEGORY, type DraftFilePart } from '@nexus/factory-domain/sales/portal-ordering/draft-files'
-import { gridLineAfter, lineShipToOf, repeatedKeys, type LineShipTo } from '@nexus/factory-domain/sales/portal-ordering/grid'
+import { gridLineAfter, invalidRowWords, lineShipToOf, repeatedKeys, type LineShipTo } from '@nexus/factory-domain/sales/portal-ordering/grid'
 import { lineShapeProblems, type Words } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
 import { portalFileKindOf, portalUploadWords } from '@nexus/factory-domain/threads/partner/uploads'
@@ -76,6 +76,11 @@ interface AskPlan {
 }
 
 const refusal = (key: string, askId: string | null, code: LineAskRowCode, issues: Issue[] = [], size?: string): AskRowVerdict => ({ key, askId, ok: false, code, words: askRowWords(code, size), issues })
+/**
+ * FR-2 (R1 PR-25 b): an INVALID ask row's words name its first issue (the product, its colour, its garment type; else the server's words),
+ * as the order grid's rows do (../portal-ordering/rows.ts refusedInvalid) — never only "not valid".
+ */
+const refusedInvalid = (key: string, askId: string | null, issues: Issue[]): AskRowVerdict => ({ key, askId, ok: false, code: 'INVALID', words: invalidRowWords(issues[0], 'portal'), issues })
 
 interface AskPlace {
   readonly reader: PortalReader
@@ -214,7 +219,7 @@ export function planRow(facts: WriteFacts, asked: AskRowBody, index: number, loc
     if (value.value === null || value.value === '') delete ownValues[column.id]
     else ownValues[column.id] = value.value
   }
-  if (issues.length > 0) return refusal(asked.key, askId, 'INVALID', issues)
+  if (issues.length > 0) return refusedInvalid(asked.key, askId, issues)
   const cells = gridLineAsAsk(line)
   if (row === null && isEmptyAsk(cells, asked, shipTo, ownValues)) return refusal(asked.key, null, 'NOTHING_ASKED')
   return { index, key: asked.key, row, cells, choices: asked.choices, shipTo, ownValues }

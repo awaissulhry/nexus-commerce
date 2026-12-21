@@ -38,7 +38,7 @@ import { useFlowWords } from '../flow-words'
 import { MAKE_STATUSES } from '../line-moves'
 import { autoReasonOf, goodsLines } from '../lines-draft'
 import { NO_LINES_READS } from '../lines-tab-model'
-import { cellFactsOf, checksOf, closesShort, coloursOf, heldOfOffice, isLineText, leatherOfNew, LINE_TEXTS, keptPricesOf, lineOf, missingOfNew, moneyNowOf, officeLinesIn, officePricesOf, officeRefusalOf, officeSameOf, piecesNowOf, priceSourceOf, sayOf, sizesOfStyle, takeOutWayOf, toMakeOf } from '../lines/office-model'
+import { cellFactsOf, checksOf, closesShort, coloursOf, heldOfOffice, isLineText, leatherOfNew, LINE_TEXTS, keptPricesOf, lineOf, missingOfNew, moneyNowOf, officeLinesIn, officePricesOf, officeRefusalOf, officeSameOf, piecesNowOf, priceSourceOf, sayOf, sizesOfStyle, stylesWithColours, takeOutWayOf, toMakeOf } from '../lines/office-model'
 import { priceCheckOf } from '../money/price'
 import { readOf } from '../overview/model'
 import type { OrderRecordActions, OrderRecordModel } from '../record-model'
@@ -96,6 +96,8 @@ function Lines({ order, model, actions }: { readonly order: Order; readonly mode
 
   // ---- the rows -------------------------------------------------------------------------------------------------------------------------
   const known = useMemo(() => knownOf(reads.products), [reads.products])
+  // FR-7 (R2 #21): the grid's product list with each product's colours once the container read them (a product picked in a new row).
+  const styles = useMemo(() => stylesWithColours(reads.products, tab?.styles ?? {}), [reads.products, tab?.styles])
   const read = useMemo(() => orderGridLinesOf({ lines: officeLinesIn(order, known), asks: (reads.asks?.asks ?? []).map((ask) => askInOf(ask, ask.style ? known(ask.style.id) : null)) }), [order, reads.asks, known])
   const same = useMemo(() => officeSameOf(order), [order])
   const lines = useTypedLines({
@@ -478,7 +480,7 @@ function Lines({ order, model, actions }: { readonly order: Order; readonly mode
           own={own}
           ownValueOf={ownValueOf}
           prices={prices}
-          styles={reads.products}
+          styles={styles}
           materials={materials}
           addresses={reads.addresses}
           {...(openFiles ? { pictureOf } : {})}

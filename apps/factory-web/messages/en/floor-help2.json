@@ -61,13 +61,13 @@
     "loading": "Opening…",
     "sending": "Sending…",
     "offline": "No network. Try again when the network is back.",
-    "offlineSaved": "No network: one tap still works. It is saved on this phone and goes when the network is back.",
+    "offlineSaved": "No network: one tap still works. It is saved here and goes when the network is back.",
     "noStation": "Pick your department first.",
     "notFound": "This basket is not at this site.",
     "forbidden": "You may not do this here. Ask your team leader.",
     "failed": "It did not go. Try again.",
     "already": "Already told for {code}: the team leader comes.",
-    "saved": "{what}: saved on this phone. It goes to the team leader when the network is back.",
+    "saved": "{what}: saved here. It goes to the team leader when the network is back.",
     "again": "Back",
     "voice": "Voice",
     "close": "Close"
@@ -95,7 +95,7 @@
     "answer": "Answer the problem",
     "onMyWay": "On my way",
     "solved": "Solved",
-    "pending": "Saved on this phone",
+    "pending": "Saved here",
     "officeNote": "Nobody came in time: the office is told.",
     "state": {
       "TOLD": "Told",
@@ -118,7 +118,7 @@
   "photo": {
     "title": "Photo · {code}",
     "saved": "Photo saved. The office sees it.",
-    "offline": "Needs the network. A photo cannot wait on the phone: take it when the network is back.",
+    "offline": "Needs the network. A photo cannot be saved here to send later: take it when the network is back.",
     "send": "Send the photo",
     "anyway": {
       "THREAD_CLOSED": "The office closed the notes of this order. Send anyway: the photo opens them again and the office is told."
@@ -242,7 +242,7 @@
         "told": "Told",
         "solved": "Solved"
       },
-      "onPhone": "On this phone",
+      "onPhone": "Saved here",
       "atOffice": "At the office"
     }
   },
@@ -259,7 +259,7 @@
     "voiceTaken_one": "Voice note · {count} second",
     "voiceTaken_other": "Voice note · {count} seconds",
     "dropVoice": "Remove the voice note",
-    "offline": "No network: a message with your name waits on this phone; one without your name goes only with the network.",
+    "offline": "No network: a message with your name is saved here; one without your name goes only with the network.",
     "sendGroup": "Send",
     "withName": "Send with my name",
     "withoutName": "Send without my name",

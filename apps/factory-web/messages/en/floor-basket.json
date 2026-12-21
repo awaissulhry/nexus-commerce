@@ -15,7 +15,7 @@
       "done": "{code} → {dept}",
       "moved": "{code}: moved on to {dept}",
       "ready": "{code} is ready to ship",
-      "saved": "{code}: saved on this phone. It goes when the network is back."
+      "saved": "{code}: saved here. It goes when the network is back."
     },
     "openBasket": "Open the basket {code}"
   },
@@ -50,7 +50,7 @@
     "none": "Pick a department",
     "all": "All departments",
     "title": "Department",
-    "note": "This phone stands in one department. Tap to change it.",
+    "note": "This device stands in one department. Tap to change it.",
     "noteWorker": "The office sets the department of this device. Here you can tap, to test each department.",
     "chooseStation": "This department has several stations. Which one?",
     "noStation": "This department has no station at this site. Ask the office to add one.",
@@ -232,8 +232,8 @@
     "baskets_other": "{count} baskets",
     "moved": "Somebody moved this basket after you. Your step stays as it is.",
     "failed": "Undo did not go through.",
-    "kept": "Undo saved on this phone. It goes when the network is back.",
-    "waiting": "This move still waits on this phone. Undo works once it has gone.",
+    "kept": "Undo saved here. It goes when the network is back.",
+    "waiting": "This move is still saved here. Undo works once it has gone.",
     "doneLate": "Too late to undo. Ask your team leader.",
     "lateFor": "Too late to undo. Change the step of the basket instead.",
     "way": {
@@ -397,7 +397,10 @@
     "BEHALF_SELF": "Your own work is your own Start and Done, not an entry for someone.",
     "BEHALF_NAMES_NOBODY": "This site records the station, not the person.",
     "BEHALF_NO_NOTICE": "This person has not read the worker notice yet. They read it on a tablet first.",
-    "BEHALF_NOTE_MISSING": "Say why in a few words."
+    "BEHALF_NOTE_MISSING": "Say why in a few words.",
+    "CHECKLIST_OPEN": "A quality point is not ticked yet. Tick every point and take every photo, then tap again.",
+    "CHECKLIST_REPORTED": "This step is done already: its quality points are closed. If something is wrong, ask your team leader.",
+    "CHECKLIST_STEP_UNKNOWN": "This point is no longer part of this step. Open the basket again."
   },
   "anyway": {
     "QUALITY_HOLD": "This basket is on quality hold.",

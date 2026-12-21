@@ -1,0 +1,42 @@
+import { createElement, type ComponentType } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
+import { CATALOGUE, messagesFor } from '../../../../lib/i18n/messages'
+import { I18nProvider } from '../../../../lib/i18n/provider'
+import { designScreen } from '../fixtures'
+
+// The DS Modal opens only in a browser (a portal), so a static render of it is empty: here it draws in place (the repo's pattern).
+vi.mock('../../../../lib/i18n/ds-parts', async (original) => {
+  const { createElement: e } = await import('react')
+  return { ...(await original<object>()), Modal: ({ title, footer, children }: Record<string, never>) => e('div', { role: 'dialog' }, title, children, footer) }
+})
+
+/**
+ * Fix round 21 Dec (FR-4, R3 #9): the "is added" window of a new floor worker. Its table of the two next steps was named "Next steps"
+ * for a screen reader only, while sighted people read "Two things before the first sign-in on a tablet:" above it. Now the table's name
+ * is that visible sentence, and the unused key `users.worker.nextSteps` is gone.
+ */
+const escaped = (text: string) => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+const reEscaped = (text: string) => escaped(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+function draw(locale: 'en' | 'it'): string {
+  const made = designScreen.cases.find((item) => item.id === 'worker-made')!
+  const View = designScreen.view as ComponentType<{ model: unknown }>
+  return renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'admin']) }, createElement(View, { model: made.model })))
+}
+
+describe('FR-4 R3 #9 — the worker-made window\'s table is named by the sentence people see', () => {
+  for (const locale of ['en', 'it'] as const) {
+    it(`${locale}: the table's aria-label equals the visible intro`, () => {
+      const intro = CATALOGUE[locale].admin!['users.worker.madeBody']!
+      const html = draw(locale)
+      const match = new RegExp(`<p class="fw-adm-intro">${reEscaped(intro)}</p>\\s*<table[^>]*aria-label="([^"]*)"`).exec(html)
+      expect(match, 'the intro, then the table').not.toBeNull()
+      expect(match![1]).toBe(escaped(intro))
+    })
+  }
+
+  it('the unused key is gone in both languages', () => {
+    for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale].admin!['users.worker.nextSteps'], locale).toBeUndefined()
+  })
+})

@@ -816,7 +816,7 @@
     "lockedJoined": "{machine} bloccata non sicura; questa richiesta si è unita al blocco",
     "onTheWay": "{machine}: la postazione vede un tecnico in arrivo",
     "works": "{machine}: confermato che funziona di nuovo",
-    "leadConfirmed": "{number}: il capolinea ha confermato che funziona",
+    "leadConfirmed": "{number}: il capo squadra ha confermato che funziona",
     "leadRefused": "{number}: non confermato",
     "photoAdded": "{number}: foto aggiunta",
     "voiceAdded": "{number}: nota vocale aggiunta"
@@ -949,7 +949,7 @@
     "submit": "Blocca la macchina",
     "held": {
       "locked": "La macchina è già bloccata non sicura.",
-      "notAllowed": "In questo stabilimento bloccano una macchina solo capolinea e tecnici."
+      "notAllowed": "In questo stabilimento bloccano una macchina solo capi squadra e tecnici."
     }
   },
   "routing": {
@@ -1050,8 +1050,8 @@
     }
   },
   "lead": {
-    "title": "Il capolinea conferma",
-    "body": "Chi ha chiesto conferma che la macchina funziona: sul tablet il capolinea, qui una persona che smista le richieste.",
+    "title": "Il capo squadra conferma",
+    "body": "Chi ha chiesto conferma che la macchina funziona: sul tablet il capo squadra, qui una persona che smista le richieste.",
     "confirm": "Conferma che funziona",
     "by": "Confermato da",
     "at": "Quando",
@@ -1077,11 +1077,11 @@
     "WORKS_CONFIRMED": "Già confermato: funziona di nuovo.",
     "CLOSED_WITHOUT_JOB": "Chiusa senza intervento: niente da confermare.",
     "H1_HELD": "Lo stabilimento tiene la regola del titolare: chiunque in postazione blocca, solo un tecnico firma sicura.",
-    "LOCK_NOT_ALLOWED": "In questo stabilimento bloccano una macchina solo capolinea e tecnici.",
+    "LOCK_NOT_ALLOWED": "In questo stabilimento bloccano una macchina solo capi squadra e tecnici.",
     "LOCKED_ALREADY": "La macchina è già bloccata non sicura: rileggila.",
     "MERGE_NOTHING": "Scegli le richieste da unire.",
     "NOT_HANDED_BACK": "L’intervento non è ancora riconsegnato.",
-    "LEAD_CONFIRMED": "Il capolinea ha già confermato che funziona.",
+    "LEAD_CONFIRMED": "Il capo squadra ha già confermato che funziona.",
     "FILES_CLOSED": "Chiusa: niente più foto o note vocali.",
     "ORDER_INCOMPLETE": "L’ordine nomina ogni regola: rileggile."
   }

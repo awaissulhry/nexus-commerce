@@ -4,16 +4,17 @@ import { SALES_REPAIRS_MANAGE } from '@nexus/factory-domain/sales/repairs/permis
 import type { RepairKind } from '@nexus/factory-domain/sales/repairs/rules'
 import { fitProblems } from '@nexus/factory-domain/sales/returns-outcomes/rules'
 import { SALES_RETURNS_MANAGE } from '@nexus/factory-domain/sales/returns/permissions'
-import { SALES_SERVICE_MANAGE } from '@nexus/factory-domain/sales/service/permissions'
+import { SALES_SERVICE_MANAGE, SALES_SERVICE_VIEW } from '@nexus/factory-domain/sales/service/permissions'
 import { actionLinkNote, SERVICE_CASE_RECORD, type ReturnPurpose } from '@nexus/factory-domain/sales/service/rules'
 import { command, type CommandCaller } from '../../../core/command'
+import { actorOf } from '../../../core/context'
 import { createRepairInCommand } from '../repairs/create'
 import { remakeAskedInCommand } from '../returns-outcomes/remake'
 import { createReturnInCommand, type NewLineBody } from '../returns/rma'
 import { held, mayOn, officeCase } from './access'
 import { linkInCommand } from './links'
 import { blank, refuse } from './open'
-import { garmentOf, lockCase, touchCase } from './store'
+import { garmentFor, garmentOf, hiddenWords, lockCase, touchCase } from './store'
 import { caseRecordOf, type CaseView } from './view'
 
 /**
@@ -109,7 +110,10 @@ export async function openReturn(caller: CommandCaller, caseId: string, body: Re
     let lines = body.lines
     if (!lines) {
       // The case's garment: one piece of the order line and size its serial left on.
-      const garment = await garmentOf(tx, row.garmentSerial)
+      // FR-1: only a garment whose customers the person reaches gives its order line (else they name the lines).
+      const seen = garmentFor({ actor: actorOf(context), permission: SALES_SERVICE_VIEW }, await garmentOf(tx, row.garmentSerial))
+      const garment = seen.garment
+      if (seen.hidden) refuse([{ path: 'body/lines', message: `${hiddenWords(seen.hidden, `Serial ${row.garmentSerial}`)} Name the lines that come back.` }], 'Name the lines that come back.')
       if (!garment?.shipment) refuse([{ path: 'body/lines', message: row.garmentSerial ? `Serial ${row.garmentSerial} did not leave on a shipment we know: name the lines that come back.` : 'The case names no garment of ours: name the lines that come back.' }], 'Name the lines that come back.')
       lines = [{ salesOrderLineId: garment!.shipment!.salesOrderLineId, size: garment!.shipment!.size, quantity: 1, reasonCode: body.reasonCode!, reasonNote: null, serial: row.garmentSerial, batchNumber: row.garmentBatch }]
     }

@@ -1,4 +1,8 @@
 {
-  "line": "Nessuna rete. Il tuo lavoro è salvato su questo telefono.",
+  "line": {
+    "phone": "Nessuna rete. Il tuo lavoro è salvato su questo telefono.",
+    "tablet": "Nessuna rete. Il tuo lavoro è salvato su questo tablet.",
+    "device": "Nessuna rete. Il tuo lavoro è salvato su questo dispositivo."
+  },
   "wait": "in attesa"
 }

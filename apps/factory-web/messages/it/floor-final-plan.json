@@ -277,7 +277,7 @@
     },
     "NOTHING_TO_INSPECT": {
       "message": "Niente da collaudare qui: nessun capo finito aspetta, o il suo collaudo aperto è di un altro ispettore.",
-      "fix": "Scegli un ordine di lavoro dall'elenco, o chiedi al tuo capo reparto."
+      "fix": "Scegli un ordine di lavoro dall'elenco, o chiedi al tuo capo squadra."
     },
     "LABEL": {
       "message": "Questa etichetta non è tra quelle che legge il banco di collaudo.",

@@ -59,7 +59,7 @@ export const isFloorFaceKey = (key: string): boolean => key.startsWith(FLOOR_FAC
 export const FLOOR_MEMBER_ROLE: ChatWords = Object.freeze({ en: 'Factory floor', it: 'Reparto' })
 
 /** The default shown name's role words: a person who leads a team. */
-export const TEAM_LEADER_WORDS: ChatWords = Object.freeze({ en: 'Team leader', it: 'Caposquadra' })
+export const TEAM_LEADER_WORDS: ChatWords = Object.freeze({ en: 'Team leader', it: 'Capo squadra' })
 /** The default shown name's words of a person who leads no team (a representative, a printer …): never "Team leader". */
 export const FLOOR_PERSON_WORDS: ChatWords = Object.freeze({ en: 'Floor', it: 'Reparto' })
 

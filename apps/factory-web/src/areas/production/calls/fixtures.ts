@@ -42,7 +42,7 @@ const TYPE = {
   machine: { id: uid('3535', 1), code: 'MACHINE_STOP', kind: 'MACHINE' as const, labelIt: 'Macchina ferma', labelEn: 'Machine stopped', labelI18n: {}, icon: 'alert', colour: '#e5484d' },
   material: { id: uid('3535', 2), code: 'MATERIAL_SHORT', kind: 'MATERIAL' as const, labelIt: 'Manca materiale', labelEn: 'Material short', labelI18n: {}, icon: 'package', colour: '#b87503' },
   quality: { id: uid('3535', 3), code: 'QUALITY_DOUBT', kind: 'QUALITY' as const, labelIt: 'Dubbio qualità', labelEn: 'Quality doubt', labelI18n: {}, icon: 'shield', colour: '#7400bc' },
-  leader: { id: uid('3535', 4), code: 'TEAM_LEADER', kind: 'SUPERVISOR' as const, labelIt: 'Caposquadra', labelEn: 'Team leader', labelI18n: {}, icon: null, colour: null },
+  leader: { id: uid('3535', 4), code: 'TEAM_LEADER', kind: 'SUPERVISOR' as const, labelIt: 'Capo squadra', labelEn: 'Team leader', labelI18n: {}, icon: null, colour: null },
 }
 
 const times = (response: number | null, onTheWay: number | null, resolve: number | null) => ({ responseSeconds: response, onTheWaySeconds: onTheWay, resolveSeconds: resolve })

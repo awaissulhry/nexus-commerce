@@ -69,9 +69,9 @@ export function handBackProblems(input: { readonly action?: HandBackAction | und
 
 /** Why the line lead may not confirm the job now, or null. */
 export function leadConfirmRefusal(job: { readonly number: string; readonly status: string; readonly leadConfirmedAt: Date | null }): DepthRefusal | null {
-  if (job.leadConfirmedAt !== null) return depthRefusal('LEAD_CONFIRMED', `The line lead confirmed job ${job.number} already.`, 'Read it again.')
+  if (job.leadConfirmedAt !== null) return depthRefusal('LEAD_CONFIRMED', `The team leader confirmed job ${job.number} already.`, 'Read it again.')
   if (job.status !== 'HANDED_BACK') {
-    return depthRefusal('NOT_HANDED_BACK', `Job ${job.number} is ${job.status.toLowerCase().replace('_', ' ')}: the line lead confirms the machine once it is handed back, before the office closes the job.`, job.status === 'CLOSED' ? 'Read it again.' : 'Confirm once the technician has handed the machine back.')
+    return depthRefusal('NOT_HANDED_BACK', `Job ${job.number} is ${job.status.toLowerCase().replace('_', ' ')}: the team leader confirms the machine once it is handed back, before the office closes the job.`, job.status === 'CLOSED' ? 'Read it again.' : 'Confirm once the technician has handed the machine back.')
   }
   return null
 }

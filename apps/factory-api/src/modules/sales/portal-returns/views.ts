@@ -28,6 +28,7 @@ import {
 import { reasonWords } from '../../../platform/reasons/service'
 import { caseWishOf, w2aDispositionOf } from '../returns/store'
 import { answerByFor } from './create'
+import { hiddenLinksOf } from '../service/store' // FR-1
 import { customerNumberOf, customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers' // fix-portal-numbers-1
 import {
   capasOf,
@@ -127,10 +128,15 @@ export function complaintItem(row: CaseComplaint, tasks: ReadonlySet<string>, st
   }
 }
 
-export async function stylesOf(db: Reader, ids: readonly (string | null)[]): Promise<Map<string, { code: string; name: string }>> {
+/**
+ * The styles complaints name, as `partyId` reads them. FR-1 (the brand wall): a complaint's style may have been filled in from a
+ * garment's serial; another customer's own-label style is left out (the customer reads no other brand's style).
+ */
+export async function stylesOf(db: Reader, ids: readonly (string | null)[], partyId: string): Promise<Map<string, { code: string; name: string }>> {
   const wanted = [...new Set(ids.filter((id): id is string => id !== null))]
   if (wanted.length === 0) return new Map()
-  return new Map((await db.style.findMany({ where: { id: { in: wanted } }, select: { id: true, code: true, name: true } })).map((row) => [row.id, { code: row.code, name: row.name }]))
+  const rows = await db.style.findMany({ where: { id: { in: wanted } }, select: { id: true, code: true, name: true, brandPartyId: true } })
+  return new Map(rows.filter((row) => row.brandPartyId === null || row.brandPartyId === partyId).map((row) => [row.id, { code: row.code, name: row.name }]))
 }
 
 /** The cases of a place (RMAs and complaints), newest first: the home's counts and a claim link's own cases (`only`). */
@@ -139,7 +145,7 @@ export async function listCases(db: Reader, place: Place, options: ViewOptions, 
   const complaints = (await readComplaints(db, place)).filter((row) => !only || only.has(`${COMPLAINT_RECORD}:${row.id}`))
   const lines = await readLines(db, rmas.map((row) => row.id))
   const tasks = await openTasksOn(db, place.partyId, [...rmas.map(rmaRef), ...complaints.map(complaintRef)])
-  const styles = await stylesOf(db, complaints.map((row) => row.styleId))
+  const styles = await stylesOf(db, complaints.map((row) => row.styleId), place.partyId)
   const answerBy = rmas.some((row) => row.status === 'REQUESTED') || complaints.some((row) => row.status === 'NEW') ? await answerByFor(db, place.companyId, options.now) : null
   return [
     ...rmas.map((row) => returnItem(row, lines.filter((line) => line.returnId === row.id), tasks, row.status === 'REQUESTED' ? answerBy : null)),
@@ -272,7 +278,10 @@ export async function complaintRecord(db: Reader, place: Place, row: CaseComplai
   const status = row.status as ComplaintStatus
   const tasks = await openTasksOn(db, place.partyId, [complaintRef(row)])
   const files = await sharedFilesOf(db, place.partyId, [complaintRef(row)])
-  const style = row.styleId ? await db.style.findUnique({ where: { id: row.styleId }, select: { code: true, name: true } }) : null
+  // FR-1 (the brand wall): no other customer's own-label style, and no batch of ours made for another customer (a serial's
+  // facts may have been filled in by the office).
+  const style = (await stylesOf(db, [row.styleId], place.partyId)).get(row.styleId ?? '') ?? null
+  const hidden = await hiddenLinksOf(db, { partyId: place.partyId }, [row])
   // fix-portal-numbers-1 (B-TH-303): the customer's own order number (customerSeq), never the office's series.
   const order = row.salesOrderId ? await db.salesOrder.findUnique({ where: { id: row.salesOrderId }, select: { id: true, customerSeq: true, customerRef: true } }) : null
   const shipment = row.shipmentId ? await db.shipment.findUnique({ where: { id: row.shipmentId }, select: { id: true } }) : null
@@ -306,7 +315,7 @@ export async function complaintRecord(db: Reader, place: Place, row: CaseComplai
       opened: iso(row.receivedAt),
       via: row.channel,
       description: row.description,
-      item: { style: style ? { code: style.code, name: style.name } : null, size: row.size, serial: row.serial, batchNumber: row.batchNumber },
+      item: { style: style ? { code: style.code, name: style.name } : null, size: row.size, serial: row.serial, batchNumber: row.batchNumber && hidden.batches.has(row.batchNumber) ? null : row.batchNumber },
       order: order ? { id: order.id, yourNumber: customerNumberOf('ORDER', order.customerSeq) /* fix-portal-numbers-1 */, yourRef: order.customerRef } : null,
       // owb-po2c (the brand wall, plan §0.5 "counts do not leak"): the shipment by its id only, never the office's series (SH-…).
       shipment: shipment ? { id: shipment.id } : null,

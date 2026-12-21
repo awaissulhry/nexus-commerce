@@ -71,6 +71,16 @@ export function repairGarmentOf(input: { readonly asked: GarmentRef | null; read
 export const NO_GARMENT_WORDS =
   'The repair names no RMA line and no serial of one of our garments: name the sales order line (and size) the garment was sold on.'
 
+/**
+ * FR-1d (the brand wall, Owner rule 2026-11-16): the line the repair's own records lead to (its RMA line's, or the cell its serial
+ * was made in) is of a customer, or a brand's style, the person does not reach. These words name no order, line, size, style or
+ * customer; the line's facts, its revision and its routing are not shown, and the person cannot make the work order from it.
+ */
+export const HIDDEN_LINE_WORDS: Readonly<{ en: string; it: string }> = Object.freeze({
+  en: "The garment's first order is of another customer: it is not shown.",
+  it: "Il primo ordine del capo è di un altro cliente: non viene mostrato.",
+})
+
 export interface SoldLineFacts {
   readonly id: string
   readonly seq: number

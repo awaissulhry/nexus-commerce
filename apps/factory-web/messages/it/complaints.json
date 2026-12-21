@@ -70,6 +70,10 @@
     "batch": "Lotto {batch}",
     "found": "Prodotto il {day} su {workOrder}, lotto {batch}.",
     "unknownSerial": "Nessun nostro capo porta questo seriale: i dati sono come segnalati.",
+    "hidden": {
+      "OTHER_CUSTOMER": "Il seriale {serial} è nostro ma il capo è stato prodotto per un altro cliente: i suoi dati non sono mostrati. Controlla l’etichetta.",
+      "EVERY_CUSTOMER": "Il seriale {serial} è nostro, ma il suo ordine di lavoro è visibile solo a chi lavora per tutti i clienti: i suoi dati non sono mostrati. Controlla l’etichetta."
+    },
     "otherCustomer": "Questo capo è stato prodotto per l’ordine di un altro cliente: controlla l’etichetta."
   },
   "safetyState": {

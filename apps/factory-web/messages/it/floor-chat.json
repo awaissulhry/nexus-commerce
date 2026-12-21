@@ -39,7 +39,7 @@
   },
   "everybody": {
     "title": "Reparto · tutti",
-    "sub": "Caposquadra e operai"
+    "sub": "Capo squadra e operai"
   },
   "pick": "Scegli una chat",
   "off": {
@@ -105,16 +105,16 @@
     "send": "Invia",
     "photo": "Invia una foto",
     "voice": "Registra un messaggio vocale",
-    "mention": "Menziona il designer o il caposquadra",
+    "mention": "Menziona il designer o il capo squadra",
     "noMention": "Nessuna menzione",
     "photoTitle": "Una foto per {chat}",
     "needsNetwork": "Serve la rete",
     "empty": "Scrivi prima qualcosa",
-    "waiting": "Niente rete: il messaggio aspetta su questo telefono e parte quando torna la rete.",
+    "waiting": "Niente rete: il messaggio è salvato qui e parte quando torna la rete.",
     "sent": "Inviato.",
     "asked": {
       "DESIGNER": "Inviato. Il designer è chiamato.",
-      "TEAM_LEADER": "Inviato. Il caposquadra è chiamato."
+      "TEAM_LEADER": "Inviato. Il capo squadra è chiamato."
     },
     "askedAlready": "Inviato. La richiesta era già aperta.",
     "failed": "Non è partito. Riprova.",
@@ -134,7 +134,7 @@
   },
   "role": {
     "DESIGNER": "Designer",
-    "TEAM_LEADER": "Caposquadra"
+    "TEAM_LEADER": "Capo squadra"
   },
   "refusal": {
     "FLOOR_PRICE": "Sembra un prezzo. Il reparto non vede mai importi: toglilo.",

@@ -258,6 +258,12 @@ export interface AmendLineInput {
   readonly note?: string | null | undefined
   /** B-W2b-374 (XF3:02): a NEW line's options (an existing line keeps its own: they change in its Options dialog). */
   readonly options?: readonly LinePick[] | undefined
+  /**
+   * FR-2 (fix round 2026-12-21, R2 #14; rule R3): a NEW line a customer asked made to measure after Confirm (sales line-asks): its size is
+   * the person's base size, never a size or SKU asked of the product (the API's newLineDraft and customSizesFor). Internal: no HTTP
+   * body names it.
+   */
+  readonly madeToMeasure?: boolean | undefined
 }
 
 /** A line of the order now, with what its work orders already make per size (cells not cancelled). B-OP-014: one left out is closed short. */

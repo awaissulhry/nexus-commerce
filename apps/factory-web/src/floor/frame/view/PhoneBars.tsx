@@ -105,7 +105,17 @@ export function PhoneHead({ nav, department, all = false, person, team, locale, 
           <bdi>{person}</bdi>
         </span>
       </span>
-      <FloorButton size="sm" variant="quiet" className="fw-fhead-btn" icon={<Languages />} aria-label={t('nav.language', { name: FLOOR_LOCALE_NAMES[locale] })} aria-haspopup={other ? undefined : 'dialog'} onClick={() => onLanguage(other)}>
+      {/* fix round 21 Dec (FR-4, R3 #15): with two languages the button SHOWS the other one (what one tap switches to), so its name says
+          so — "Switch to Italiano", the visible word inside it (label in name). More languages: today's "Language: English" and the window. */}
+      <FloorButton
+        size="sm"
+        variant="quiet"
+        className="fw-fhead-btn"
+        icon={<Languages />}
+        aria-label={other ? t('nav.switchTo', { name: FLOOR_LOCALE_NAMES[other] }) : t('nav.language', { name: FLOOR_LOCALE_NAMES[locale] })}
+        aria-haspopup={other ? undefined : 'dialog'}
+        onClick={() => onLanguage(other)}
+      >
         <span className="fw-fhead-word" lang={shown} dir={shown === 'ur' ? 'rtl' : 'ltr'}>
           {FLOOR_LOCALE_NAMES[shown]}
         </span>

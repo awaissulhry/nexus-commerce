@@ -11,6 +11,7 @@ import { browserApi } from '../lib/api/browser'
 import { readCookie, writeCookie } from '../lib/cookies'
 import { LOCALE_COOKIE, baseLocaleOf, dirOf, isFloorLocale, type FloorLocale, type Locale } from '../lib/i18n/locales'
 import { FloorWordsProvider } from '../lib/floor-words/provider'
+import { floorDeviceOf } from '../lib/floor-offline/FloorOfflineLine'
 import type { LocaleMessages } from '../lib/i18n/messages'
 import { I18nProvider, useT } from '../lib/i18n/provider'
 import { endCrew, fetchFloorState, leaveCrew, signIn, signOut as apiSignOut, type CrewView, type DeviceInfo, type FloorMe, type FloorProblem } from './api'
@@ -568,6 +569,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
         unreachable: online && queueSnapshot.problem === 'unavailable',
         moveHeld,
         pending: shellQueue.pending,
+        // fix round 21 Dec (FR-4, R3 #11): the no-network line's "this phone" / "this tablet" from the device's own mode and kind.
+        device: floorDeviceOf({ mode: me?.device.mode ?? device?.device.mode ?? null, kind: device?.device.kind ?? null }),
         refused: shellQueue.refused,
         lastSentAt: shellQueue.lastSentAt,
         queueButton: !options.queue,
