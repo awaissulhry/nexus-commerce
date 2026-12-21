@@ -178,9 +178,12 @@ beforeAll(async () => {
   const { receiptId } = await seedSubcontractReceipts({ db: database, namespace: ns })
   // Leather P1 sent us (no receipt line: a customer's lot by the database's rule, Lot_owner_check; it starts in quarantine and
   // needs the Cr VI test as our lot of the same article does), one hide of it on hand (a customer's own lot is never valued).
+  // FR-EC-2 (second end check 8c008739b4): with the article's Cr VI test and limit it waits PENDING in quarantine (factory_lot_guard,
+  // REACH Annex XVII entry 47), as inventory-walls' P1 lot (#3384); NOT_REQUIRED with a limit was refused before any test ran.
   await admin(
-    `INSERT INTO "Lot" (id, "tenantId", "companyId", "siteId", "itemId", "itemColourId", code, "requiresCrViTest", "crViLimitMgKg", "ownerPartyId")
-     SELECT $1, "tenantId", "companyId", "siteId", "itemId", "itemColourId", $4, "requiresCrViTest", "crViLimitMgKg", $2 FROM "Lot" WHERE id = $3`,
+    `INSERT INTO "Lot" (id, "tenantId", "companyId", "siteId", "itemId", "itemColourId", code, "requiresCrViTest", "crViLimitMgKg", "crViStatus", "ownerPartyId")
+     SELECT $1, "tenantId", "companyId", "siteId", "itemId", "itemColourId", $4, "requiresCrViTest", "crViLimitMgKg",
+            CASE WHEN "requiresCrViTest" THEN 'PENDING'::"CrViStatus" ELSE 'NOT_REQUIRED'::"CrViStatus" END, $2 FROM "Lot" WHERE id = $3`,
     [A.ownedLeather, A.P1, A.leatherLot, OWNED_CODE],
   )
   await admin(
@@ -341,7 +344,7 @@ describe('FR-1g: the lab (quality/lab)', () => {
     }
   })
 
-  it('release, reject and block: the P2 person gets a made-up lot’s 404 and the lot does not move; the P1 person blocks it', async () => {
+  it('release, reject and block: the P2 person gets a made-up lot’s 404 and the lot does not move; the P1 person reaches the lot and meets its own rule', async () => {
     const [row] = await admin<{ version: number }>(`SELECT version FROM "Lot" WHERE id = $1`, [A.ownedLeather])
     if (!row) throw new Error(`${OWNED_CODE} is missing.`)
     const { version } = row
@@ -349,8 +352,16 @@ describe('FR-1g: the lab (quality/lab)', () => {
     await asUnknown('POST', (id) => `/quality/lots/${id}/reject`, A.ownedLeather, { version, confirmCode: OWNED_CODE, reason: 'FR-1g wall test.' })
     await asUnknown('POST', (id) => `/quality/lots/${id}/block`, A.ownedLeather, { version, reason: 'FR-1g wall test.' })
     expect((await admin(`SELECT "qualityStatus"::text AS status, version FROM "Lot" WHERE id = $1`, [A.ownedLeather]))[0]).toEqual({ status: 'QUARANTINE', version })
-    const blocked = await ok('p1', 'POST', `/quality/lots/${A.ownedLeather}/block`, { version, reason: 'FR-1g wall test: held by the customer’s own person.' })
-    expect(blocked.lot).toMatchObject({ id: A.ownedLeather, qualityStatus: 'BLOCKED' })
+    // FR-EC-2: only a RELEASED lot is blocked (quality/lab rules blockProblem, since #884) and this lot waits in quarantine (its Cr VI
+    // test is PENDING), so the P1 person's block reaches the lot and is answered by the lot's own rule in its own words, exactly as
+    // the every-customer person's is (not the made-up lot's 404); nothing moves, and the lot stays in quarantine for the inspection,
+    // the hold and the NCR below.
+    const asked = { version, reason: 'FR-1g wall test: held by the customer’s own person.' }
+    const [p1Block, everyBlock] = [await call('p1', 'POST', `/quality/lots/${A.ownedLeather}/block`, asked), await call('every', 'POST', `/quality/lots/${A.ownedLeather}/block`, asked)]
+    expect(p1Block.statusCode, p1Block.body).toBe(409)
+    expect(said(p1Block.json())).toMatchObject({ code: 'invalid_state', message: `Lot ${OWNED_CODE} is in quarantine: it is not usable already; reject it, or release it when its checks pass.` })
+    expect(said(p1Block.json())).toEqual(said(everyBlock.json()))
+    expect((await admin(`SELECT "qualityStatus"::text AS status, version FROM "Lot" WHERE id = $1`, [A.ownedLeather]))[0]).toEqual({ status: 'QUARANTINE', version })
   })
 })
 
@@ -432,8 +443,10 @@ describe('FR-1g: incoming inspections of the lot (quality/incoming, quality/queu
 })
 
 describe("FR-1j (review d): a work order takes a customer's own lot only when every cell of it names that customer (the database's rule)", () => {
-  // SEED-WO-0002: P1's, DRAFT, one cell (BLK 52) of P1's order line. Below, its cell becomes a stock cell (no order line, no
-  // customer), as the cells of a SAMPLE of P1's round are: the work order stays P1's, the database holds none of P1's own lots for it.
+  // SEED-WO-0002: P1's, DRAFT, one cell (BLK 52) of P1's order line. Below, a SAMPLE work order of a pre-production round of P1's
+  // (T-LOW-P1-SR: the same style, revision and BLK 52): P1's, its cells name no order line and no customer (FR-EC-2: the database
+  // allows that on a SAMPLE work order only, so SEED-WO-0002's own cell cannot become one), and the database holds none of P1's own
+  // lots for it.
   let draft = ''
   const onlyFor = async (workOrderId: string, party: string) =>
     (await admin<{ ok: boolean }>(`SELECT "factory_work_order_only_for_party"($1::uuid, $2::uuid, $3::uuid, $4::uuid) AS ok`, [A.tenant, A.site, workOrderId, party]))[0]!.ok
@@ -450,12 +463,47 @@ describe("FR-1j (review d): a work order takes a customer's own lot only when ev
     expect(offersP1Lining(await ok('every', 'GET', `/inventory/picking/work-orders/${draft}`))).toBe(true)
   })
 
-  it("once its cells name no customer (the work order still P1's): nobody is offered P1's own lining, as the database refuses it", async () => {
-    await admin(`UPDATE "WorkOrderSize" SET "partyId" = NULL, "salesOrderLineId" = NULL WHERE "tenantId" = $1 AND "workOrderId" = $2`, [A.tenant, draft])
-    expect((await admin(`SELECT "partyId"::text AS party FROM "WorkOrder" WHERE id = $1`, [draft]))[0]).toEqual({ party: A.P1 })
-    expect(await onlyFor(draft, A.P1)).toBe(false)
+  it("a SAMPLE of P1's round whose cells name no customer (the work order still P1's): nobody is offered P1's own lining, as the database refuses it", async () => {
+    // P1's round (as the samples seed writes SEED-SR-0003), and its sample work order as createSampleWorkOrder makes one
+    // (production/work-orders): the round's customer and pinned revision, cells of neither line nor customer; SEED-WO-0002's planned
+    // materials on its cell (the same style, revision and BLK 52), so its pick list asks for the same leather, lining and protector.
+    const [round, sample, cell] = [newId(), newId(), newId()]
+    const one = async (sql: string, params: unknown[]) => expect(await admin(`${sql} RETURNING id`, params)).toHaveLength(1)
+    await one(
+      `INSERT INTO "SampleRound" (id, "tenantId", "companyId", number, "styleId", "revisionId", kind, "roundNo", "partyId", cells)
+       SELECT $1, w."tenantId", w."companyId", 'T-LOW-P1-SR', w."styleId", w."styleRevisionId", 'PRE_PRODUCTION'::"SampleKind", 1, w."partyId",
+              jsonb_agg(jsonb_build_object('colourwayId', c."colourwayId", 'size', c.size, 'quantity', c.quantity))
+         FROM "WorkOrder" w JOIN "WorkOrderSize" c ON c."workOrderId" = w.id WHERE w.id = $2 GROUP BY w.id`,
+      [round, draft],
+    )
+    await one(
+      `INSERT INTO "WorkOrder" (id, "tenantId", "companyId", "siteId", number, kind, "styleId", "styleRevisionId", status, priority, "sampleRoundId", "partyId", "createdById")
+       SELECT $1, w."tenantId", w."companyId", w."siteId", 'T-LOW-P1-SMP', 'SAMPLE'::"WorkOrderKind", w."styleId", r."revisionId", 'DRAFT'::"WorkOrderStatus", 0, r.id, r."partyId", w."createdById"
+         FROM "WorkOrder" w JOIN "SampleRound" r ON r.id = $3 WHERE w.id = $2`,
+      [sample, draft, round],
+    )
+    await one(
+      `INSERT INTO "WorkOrderSize" (id, "tenantId", "siteId", "workOrderId", "styleId", "colourwayId", size, quantity, "createdById")
+       SELECT $1, "tenantId", "siteId", $2, "styleId", "colourwayId", size, quantity, "createdById" FROM "WorkOrderSize" WHERE "workOrderId" = $3`,
+      [cell, sample, draft],
+    )
+    expect(
+      await admin(
+        `INSERT INTO "WorkOrderMaterial" (id, "tenantId", "siteId", "workOrderId", "styleRevisionId", "bomLineId", "itemId", "itemColourId", "workOrderSizeId", quantity, uom, "baseQuantity", "createdById")
+         SELECT gen_random_uuid(), "tenantId", "siteId", $1, "styleRevisionId", "bomLineId", "itemId", "itemColourId", $2, quantity, uom, "baseQuantity", "createdById"
+           FROM "WorkOrderMaterial" WHERE "workOrderId" = $3 RETURNING id`,
+        [sample, cell, draft],
+      ),
+    ).not.toHaveLength(0)
+    expect(await admin(`SELECT kind::text AS kind, "partyId"::text AS party FROM "WorkOrder" WHERE id = $1`, [sample])).toEqual([{ kind: 'SAMPLE', party: A.P1 }])
+    expect(await admin(`SELECT "partyId", "salesOrderLineId" FROM "WorkOrderSize" WHERE "workOrderId" = $1`, [sample])).toEqual([{ partyId: null, salesOrderLineId: null }])
+    expect(await onlyFor(sample, A.P1)).toBe(false)
+    // The same lining as SEED-WO-0002's is still asked for, and our own SEED-LOT-LIN-01 offered: only the database's rule keeps P1's out.
+    const lots = (list: Json) => list.lines.flatMap((line: Json) => line.usable.candidates.map((candidate: Json) => candidate.lotCode))
+    expect(lots(await ok('every', 'GET', `/inventory/picking/work-orders/${draft}`))).toEqual(expect.arrayContaining([P1_LINING_CODE, 'SEED-LOT-LIN-01']))
+    expect(lots(await ok('every', 'GET', `/inventory/picking/work-orders/${sample}`))).toEqual(['SEED-LOT-LIN-01'])
     for (const session of ['every', 'p1', 'floor']) {
-      const text = JSON.stringify(await ok(session, 'GET', `/inventory/picking/work-orders/${draft}`))
+      const text = JSON.stringify(await ok(session, 'GET', `/inventory/picking/work-orders/${sample}`))
       expect(text, session).not.toContain(P1_LINING_CODE)
       expect(text, session).not.toContain(A.p1Lining)
       expect(text, session).not.toContain(P3_CODE)
