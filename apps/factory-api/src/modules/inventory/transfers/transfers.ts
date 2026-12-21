@@ -305,6 +305,7 @@ export async function createTransfer(caller: CommandCaller, body: CreateBody, id
     if (!from || !mayAt(context, INVENTORY_STOCK_VIEW, { companyId: from.companyId, siteId: from.id })) throw new NotFoundError('Site not found.')
     if (!to) throw new NotFoundError('The receiving site was not found.')
     mustManage(context, { companyId: from.companyId, fromSiteId: from.id, toCompanyId: to.companyId, toSiteId: to.id }, 'from')
+    assertWholeWarehouse(context, INVENTORY_STOCK_VIEW, { companyId: from.companyId, siteId: from.id }) // FR-1f (review N7): the answer is read with the view; asked before the write
     const first = draftProblems({ fromSiteId: from.id, toSiteId: to.id, fromActive: from.status === 'ACTIVE', toActive: to.status === 'ACTIVE', shipOn: body.shipOn ?? null, expectedOn: body.expectedOn ?? null })
     refuse(first.refusals)
     invalid(first.fields)

@@ -177,6 +177,7 @@ export async function createCount(caller: CommandCaller, body: CreateCountBody, 
   const context = wholeAnywhereContextOf(caller, INVENTORY_COUNTS_MANAGE)
   const site = await siteFor(caller, body.siteId, INVENTORY_COUNTS_MANAGE, 'body/siteId')
   assertWholeWarehouse(context, INVENTORY_COUNTS_MANAGE, placeOf(site)) // FR-1f (review S1): at the site
+  assertWholeWarehouse(context, INVENTORY_COUNTS_VIEW, placeOf(site)) // FR-1f (review N7): the answer is read with the view; asked before the write
   const problems = createProblems({ kind: body.kind, inventoryDate: body.inventoryDate ?? null })
   const scope = await caller.withClient(async (client) => {
     const issues: Issue[] = []
