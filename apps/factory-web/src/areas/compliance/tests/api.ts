@@ -123,7 +123,7 @@ export const settingsSchema = z.object({
 export type LabSettings = z.infer<typeof settingsSchema>
 
 const decidedSchema = z.object({ lot: lotSchema, checklist: checklistSchema })
-export type Decided = z.infer<typeof decidedSchema> & { trace?: { workOrders: WorkOrderUse[] } }
+export type Decided = z.infer<typeof decidedSchema> & { trace?: { workOrders: WorkOrderUse[]; otherCustomers?: boolean | undefined /* FR-1f */ } }
 
 const enc = encodeURIComponent
 const lotPath = (lotId: string) => `/quality/lots/${enc(lotId)}`
