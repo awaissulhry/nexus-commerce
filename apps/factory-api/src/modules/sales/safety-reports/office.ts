@@ -30,7 +30,7 @@ import { held, mayOn, officeOf, officeReport } from './access'
 import { intakeInCommand, safetyOwnerProblems, type IntakeBody } from './intake'
 import { asDay, dayOrNull, lockReport, peopleOf, REPORT_COLUMNS, touchReport } from './store'
 import { reportRecordOf, rowFacts, rowView, type ReportView } from './view'
-import { optionalStyleWall } from '../../product/styles/store'
+import { optionalStyleWall, reachesStyleBrands } from '../../product/styles/store'
 
 /**
  * The office's product-safety reports (B-W2b-351; SAL-414): a report typed from a call, a visit or a mail (the public and portal
@@ -215,6 +215,9 @@ export interface ChangeBody {
   readonly wornAsIntended?: boolean | null | undefined
 }
 
+/** FR-1 review B1: a person limited to other customers names a garment of a customer's private-label style on a report's change. */
+export const WALLED_REPORT_WORDS = "This garment is of a customer's own label you do not work for: a colleague who works for that customer changes its report."
+
 const CHANGE_FIELDS = ['ownerId', 'styleId', 'colourwayId', 'size', 'serial', 'batchNumber', 'occurredOn', 'wornAsIntended'] as const
 
 /** PATCH /sales/safety-reports/:reportId — the garment (re-read against our serials and batches), the day, worn as intended, the owner. */
@@ -238,7 +241,11 @@ export async function changeReport(caller: CommandCaller, reportId: string, body
     }
     if (asked.size && asked.size.length > SAFETY_LIMITS.size) problems.push({ path: 'body/size', message: `At most ${SAFETY_LIMITS.size} characters.` })
     // FR-1: our garment fills and links only what the person reaches; a link they may not see stays while its serial and batch stay.
-    const garment = garmentTouched ? await planGarment(tools.tx, asked, { companyId: row.companyId, partyId: row.partyId }, problems, warnings, { actor: actorOf(context), permission: SALES_SAFETY_VIEW }) : null
+    const actor = actorOf(context)
+    const garment = garmentTouched ? await planGarment(tools.tx, asked, { companyId: row.companyId, partyId: row.partyId }, problems, warnings, { actor, permission: SALES_SAFETY_VIEW }) : null
+    // FR-1 review B1 (the brand wall, a hard stop, as when a case is opened or changed): every style named — typed or stored, and the
+    // ones the serial and batch really are, also when their facts are hidden — must be of a label the person works for.
+    if (garment && !(await reachesStyleBrands(tools.tx, actor, SALES_SAFETY_VIEW, garment.namedStyleIds))) refuse([{ path: 'body/styleId', message: WALLED_REPORT_WORDS }], WALLED_REPORT_WORDS)
     const sameLabel = asked.serial === row.serial && asked.batchNumber === row.batchNumber
     const occurredOn = body.occurredOn === undefined ? dayOrNull(row.occurredOn) : body.occurredOn
     if (occurredOn && occurredOn > businessDate(row.receivedAt)) problems.push({ path: 'body/occurredOn', message: 'It happened on or before the day the report reached us.' })

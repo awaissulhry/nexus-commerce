@@ -118,9 +118,10 @@ export async function planIntake(db: Reader, door: IntakeDoor, body: IntakeBody,
     size: clean(body.size),
   }
   // FR-1: at the office door our garment fills and links only what the person reaches; the outside doors (the tenant's system,
-  // the portal person) send no garment fact back (the report's number only; problems name no number of ours).
+  // the portal person) send no garment fact back (the report's number only) and, review S1, their answer never depends on whether
+  // the label agrees with our records (no batch or style can be tried against a serial). The links stay, for a recall.
   const sight: Sight | null = door.actor.kind === 'office' ? { actor: actorOf(door.actor.context), permission: SALES_SAFETY_VIEW } : null
-  const garment = await planGarment(db, asked, { companyId: company.id, partyId }, problems, warnings, sight)
+  const garment = await planGarment(db, asked, { companyId: company.id, partyId }, problems, warnings, sight, door.actor.kind === 'office' ? 'office' : 'outside')
   if (door.actor.kind === 'office') problems.push(...(await safetyOwnerProblems(db, door.actor.context, door.ownerId, { companyId: company.id, partyId }, now)))
   return { plan: problems.length === 0 ? { garment, partyId, contactId, accident: accidentNeeded(body) } : null, problems, warnings }
 }
