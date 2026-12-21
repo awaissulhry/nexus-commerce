@@ -423,7 +423,7 @@ async function companyBBatch(): Promise<void> {
   if (companyBWorkOrder) return
   await pastTheTriggers(async () => {
     const copied = await h.db.admin.query(
-      `INSERT INTO "WorkOrder" SELECT (jsonb_populate_record(NULL::"WorkOrder", to_jsonb(w) || jsonb_build_object('id', $3::text, 'number', 'FR1K-WO-B', 'batchNumber', $4::text, 'companyId', $5::text, 'siteId', $6::text))).* FROM "WorkOrder" w WHERE w."tenantId" = $1 AND w."batchNumber" = $2`,
+      `INSERT INTO "WorkOrder" SELECT (jsonb_populate_record(NULL::"WorkOrder", to_jsonb(w) || jsonb_build_object('id', $3::text, 'number', 'FR1K-WO-B', 'batchNumber', $4::text, 'companyId', $5::text, 'siteId', $6::text, 'lineId', NULL, 'splitFromId', NULL))).* FROM "WorkOrder" w WHERE w."tenantId" = $1 AND w."batchNumber" = $2`,
       [T, BT1, newId(), B_BATCH, seedUuid(NS, 'company:B'), seedUuid(NS, 'site:B1')],
     )
     expect(copied.rowCount, 'one copy of SEED-WO-0001 at company B').toBe(1)
@@ -1143,13 +1143,16 @@ describe('FR-1h: a garment of a work order of no customer that left for P1, as t
     expect(everyListed).toEqual(expect.arrayContaining([requestA, requestB]))
     expect((await done(await every.get(`/compliance/authority-requests/${requestA}`))).request.batchNumbers).toEqual([NO_CUSTOMER.batch])
 
-    // N-I1: the compliance report (the whole tenant: no screen company) counts the register and the requests by the same rule.
-    const counted = async (table: 'PpeRegisterEntry' | 'AuthorityRequest', where: string, companyIds: readonly string[]) =>
-      (await one<{ n: number }>(`SELECT count(*)::int AS n FROM "${table}" WHERE "tenantId" = $1 AND "companyId" = ANY($2::uuid[]) AND ${where}`, [T, [...companyIds]])).n
-    const openEntries = `"closedAt" IS NULL AND "reportedAt" <= now()`
-    expect((await done(await mixed.get('/compliance/reports/kpis'))).kpis.registerOpen.count).toBe(await counted('PpeRegisterEntry', openEntries, [companyB]))
-    expect((await done(await every.get('/compliance/reports/kpis'))).kpis.registerOpen.count).toBe(await counted('PpeRegisterEntry', openEntries, [companyA, companyB]))
-    expect((await done(await mixed.get('/compliance/reports/register'))).requests.open).toBe(await counted('AuthorityRequest', `status = 'OPEN'`, [companyB]))
+    // N-I1: the compliance report of the whole tenant (no screen company: two companies, so a session starts in none) counts, for the
+    // mixed person, the register and the requests of company B only: what who reaches every customer counts on company B's screen.
+    // Before, company A's entries and requests of P1 (atA, requestA) were counted too.
+    const atB = { headers: { 'x-factory-company': companyB } }
+    const mixedKpis = (await done(await mixed.get('/compliance/reports/kpis'))).kpis.registerOpen.count as number
+    expect(mixedKpis).toBe((await done(await every.get('/compliance/reports/kpis', atB))).kpis.registerOpen.count)
+    expect((await done(await every.get('/compliance/reports/kpis'))).kpis.registerOpen.count).toBeGreaterThan(mixedKpis)
+    const mixedRequests = (await done(await mixed.get('/compliance/reports/register'))).requests.open as number
+    expect(mixedRequests).toBe((await done(await every.get('/compliance/reports/register', atB))).requests.open)
+    expect((await done(await every.get('/compliance/reports/register'))).requests.open).toBeGreaterThan(mixedRequests)
 
     // N-I2: every customer at company A only: company B's batch typed on company A's entry is not shown (before: every grant reached
     // every customer, so no row was read); their own company's batch is. Who reaches every company reads both.

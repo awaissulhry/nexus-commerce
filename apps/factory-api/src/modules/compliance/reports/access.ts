@@ -12,7 +12,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { officeOf, rulesClock, type Reader } from '../register-of-rules/common'
 import { assertEveryParty } from '../../production/work-orders/scope' // B-PR-10
-import { reachesRegisterAt } from '../register/register' // FR-1k (review N-I1)
+import { reachesRegisterAt, registerCompanies } from '../register/register' // FR-1k (review N-I1)
 
 /**
  * Who reads a compliance report and of what (B-W2b-272). The office caller needs compliance.reports.view over the screen's
@@ -40,10 +40,11 @@ export type SightMap = Readonly<Record<Sight, boolean>>
 /** What the caller may see in the company (every company the caller reaches when the screen names none). */
 export function sightOf(actor: Actor, companyId: string | null): SightMap {
   const at = companyId ? { companyId } : {}
+  const registerWhole = registerCompanies(actor)
   return {
     certificates: can(actor, CERTIFICATES_VIEW, at),
     // FR-1k (review N-I1): the register is counted only where it reaches every customer (registerWall): elsewhere no figure, not a 0.
-    register: companyId ? reachesRegisterAt(actor, companyId) : can(actor, REGISTER_VIEW, at),
+    register: companyId ? reachesRegisterAt(actor, companyId) : registerWhole === 'all' || registerWhole.length > 0,
     lots: can(actor, QUALITY_LOTS_VIEW, at),
     shipments: can(actor, SHIPPING_VIEW, at),
   }
