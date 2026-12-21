@@ -14,7 +14,7 @@ import { createReturnInCommand, type NewLineBody } from '../returns/rma'
 import { held, mayOn, officeCase } from './access'
 import { linkInCommand } from './links'
 import { blank, refuse } from './open'
-import { garmentFor, garmentOf, hiddenLinksOf, hiddenWords, lockCase, touchCase } from './store'
+import { garmentFor, garmentOf, hiddenLinksOf, hiddenWords, lockCase, touchCase, type Sight } from './store'
 import { caseRecordOf, type CaseView } from './view'
 
 /**
@@ -111,7 +111,7 @@ export async function openReturn(caller: CommandCaller, caseId: string, body: Re
     if (!lines) {
       // The case's garment: one piece of the order line and size its serial left on.
       // FR-1: only a garment whose customers the person reaches gives its order line (else they name the lines).
-      const sight = { actor: actorOf(context), permission: SALES_SERVICE_VIEW }
+      const sight: Sight = { actor: actorOf(context), permission: SALES_SERVICE_VIEW }
       const seen = garmentFor(sight, await garmentOf(tx, row.garmentSerial))
       const garment = seen.garment
       if (seen.hidden) refuse([{ path: 'body/lines', message: `${hiddenWords(seen.hidden, `Serial ${row.garmentSerial}`)} Name the lines that come back.` }], 'Name the lines that come back.')
