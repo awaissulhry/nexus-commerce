@@ -449,7 +449,8 @@ describe('owb-po-f4b — the Sheet lists the requests written like an e-mail (th
 
   it('every door of such a row opens the request\u2019s page; typing refuses; its picture is never read', () => {
     const page = readFileSync(new URL('../OrdersPage.tsx', import.meta.url), 'utf8')
-    expect(page).toMatch(/if \(isInquiryKey\(key\)\) \{\s*router\.push\(requestHref\(frame\.prefix, inquiryIdOfKey\(key\)\)\)\s*return\s*\}/)
+    // FR-10 (R2 #3) moved the pin: the door says it opens an e-mail request (`?k=email`), so the request's page reads only that one.
+    expect(page).toMatch(/if \(isInquiryKey\(key\)\) \{\s*router\.push\(requestHref\(frame\.prefix, inquiryIdOfKey\(key\), \{ email: true \}\)\)[^\n]*\s*return\s*\}/)
     // owr-s2-3 (pin moved): a row that is neither an order (an ask) nor a draft refuses in the page's words
     expect(page).toContain("if (!order) return refused('ordersSheet.typeDraftOnly')")
     expect(page).toContain('const asked = ids.filter((id) => !isInquiryKey(id))')

@@ -2,7 +2,9 @@
  * FR-6 (fix round 21 Dec, R2 #11): what an id Home › Approvals opens is, said by its door. `?open=<id>` alone is asked as an
  * engine task, a customer request, a batch and a work-order change, in that order (an old or typed address); a door that knows
  * what it opens adds `&as=<kind>` and the inbox asks only that one — one read, never a 404 for the kinds it is not. The id goes
- * first, so an older check of a link (`?open=`) still holds. No imports: the doors of other areas take it without the inbox.
+ * first, so an older check of a link (`?open=`) still holds. No imports: the doors of other areas take it without the inbox. It lives
+ * in src/lib (FR-EC-W): the Links view's quick office sign-in (links/approve/office) opens the same address, and a view never imports
+ * another's (scripts/factory/check-view-boundaries.mjs).
  *
  *   task     an approval engine request (a second person's grant, a held receipt line, the bell's "waits for your yes")
  *   request  a customer's request (the work order's Customer card)

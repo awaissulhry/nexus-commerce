@@ -18,7 +18,7 @@ import { approveTask, getTask, listRejectReasons, everyPage, listTasks, rejectTa
 import { APPROVAL_FILTERS } from '@nexus/factory-domain/views/filters/lists/home' // N33
 import { valuesIn } from '../../../list-frame/filters/model'
 import { controlsOf, countsOf, decisionProblem, heldOf, inboxAddress, INBOX_VIEWS, listedTarget, nextControls, nextReview, probePlan, rowsOf, TILE_OF, type InboxControls, type InboxRow, type InboxView as View } from './inbox'
-import type { OpenKind } from './open-kind' // FR-6 (R2 #11)
+import type { OpenKind } from '../../../lib/approvals/open-kind' // FR-6 (R2 #11)
 import type { BulkLine, InboxDialog, InboxViewModel, ReviewTab } from './model'
 import { InboxView } from './view/InboxView'
 import { CustomerOverrideProvider } from '../../_shared/customer-override/CustomerOverride' // F-PR-09

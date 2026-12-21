@@ -1,7 +1,7 @@
 import { isApiError, issuePath } from '../../../../lib/api/errors'
 import type { TaskRow } from '../../../home/approvals/api'
 import type { Receipt, ReceiptLine } from '../api'
-import { approvalsOpenHref } from '../../../home/approvals/open-kind' // FR-6 (R2 #11)
+import { approvalsOpenHref } from '../../../../lib/approvals/open-kind' // FR-6 (R2 #11)
 
 /**
  * A goods receipt that waits for a yes (B-W2b-382, the screen gap B-W2b-377 left; SCM-061). The office records a receipt whose

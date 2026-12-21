@@ -1,6 +1,6 @@
 import type { BrandRequest } from '../../../../home/approvals/requests/api'
 import { tabHref } from '../../../../_shared/record-frame/address' // F-OP-116
-import { approvalsOpenHref } from '../../../../home/approvals/open-kind' // FR-6 (R2 #11)
+import { approvalsOpenHref } from '../../../../../lib/approvals/open-kind' // FR-6 (R2 #11)
 import { ageOf, type Phrase as PartsPhrase } from '../../../../../lib/production/model' // F-OO-204: the parts' own age words
 
 /**

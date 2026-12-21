@@ -12,7 +12,7 @@ import { stillDoorOf } from '../../sales/orders/record/changes/model'
 import { requestHref } from '../../warehouse/receipts/held/model'
 import { openAddress } from '../notifications/model'
 import { controlsOf, inboxAddress, nextControls, probePlan, type InboxControls } from './inbox'
-import { approvalsOpenHref, openKindOf, OPEN_KINDS } from './open-kind'
+import { approvalsOpenHref, openKindOf, OPEN_KINDS } from '../../../lib/approvals/open-kind'
 import { probeOpen } from './requests/use-request-review'
 
 /**
