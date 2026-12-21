@@ -1112,7 +1112,19 @@ body.nds-drawer-resizing * {
   /* No fixed floor. It was `min-width: 180px`, measured rendering a 93px menu at 180 — 87px of dead
      width, which is exactly "wider than its longest option" (Owner #461). The floor is now the
      trigger, supplied inline by usePopoverPosition like every other DS panel. */
-  background: var(--nds-surface);
+  /* FR-9 (2026-12-21) — a menu that scrolls SHOWS it: a soft shade at each edge where rows are hidden. macOS hides
+     scroll bars until you scroll, and nothing else told that the office order's "More ▾" (~22 rows) had more.
+     CSS only: two covers in the menu's own surface move with the list (`local`) and hide the two shades that stay at
+     the panel's edges (`scroll`), so a menu that does not scroll, or sits at that end, shows no shade.
+     The shade is `--nds-border-strong`, not `--nds-shadow-rgb`: the shadow colour (rgb 20 28 38) on the dark surface
+     (rgb 24 38 59) is invisible at any alpha that is not too heavy on white; the strong border shows in light and dark.
+     A hovered first or last row hides the shade while hovered. */
+  background:
+    linear-gradient(var(--nds-surface) 30%, transparent) center top / 100% 28px no-repeat local,
+    linear-gradient(transparent, var(--nds-surface) 70%) center bottom / 100% 28px no-repeat local,
+    radial-gradient(farthest-side at 50% 0, var(--nds-border-strong), transparent) center top / 100% 10px no-repeat scroll,
+    radial-gradient(farthest-side at 50% 100%, var(--nds-border-strong), transparent) center bottom / 100% 10px no-repeat scroll,
+    var(--nds-surface);
   border: 1px solid var(--nds-border-subtle);
   border-radius: var(--nds-radius-xl);
   box-shadow: var(--nds-shadow-menu);

@@ -1,6 +1,6 @@
 /*
  * DS — CheckList (B-W2b-09). One row per check: the mark (icon + state word, never colour alone), the name and its
- * reason, the fix at the end. Text roles only.
+ * reason (and a fix in words under it, FR-9), a fix that is a link or a button at the end. Text roles only.
  */
 .nds-checklist {
   display: flex;
@@ -76,6 +76,11 @@
 }
 .nds-checklist-detail {
   color: var(--nds-text-2);
+  overflow-wrap: anywhere;
+}
+/* FR-9 — a fix in words: the last line under the reason, in the wide column (never in the `nowrap` cell at the end). */
+.nds-checklist-fixtext {
+  color: var(--nds-text);
   overflow-wrap: anywhere;
 }
 .nds-checklist-fixes {

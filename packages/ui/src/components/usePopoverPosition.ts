@@ -2,6 +2,8 @@
 
 import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 
+import { POPOVER_EDGE, panelNeed, placeVertical, pxOrNull } from './popoverPlacement'
+
 export interface PopoverPositionOptions {
   /**
    * `'anchor'` makes the trigger's width the panel's FLOOR — right for a select-like control. The
@@ -26,10 +28,12 @@ export interface PopoverPositionOptions {
  * edge, and the same happened inside every grid. `HoverCard` already portals for exactly this
  * reason; this puts the other four on the same footing instead of a fifth bespoke fix.
  *
- * Flips above the anchor only when there is no room below AND genuine room above — never into a
- * worse position. Horizontally it stays tied to its anchor: left-aligned by default, right-aligned
- * to the anchor when left-aligning would overflow, and clamped to the viewport only when neither
- * fits (D18). Re-measures on scroll (capturing, so inner scroll containers count) and on resize.
+ * Vertically (FR-9, `popoverPlacement.ts`): below when the panel fits below; else above when it fits
+ * above; else on the LARGER side, never past the screen's foot or top. Above, the panel's bottom edge
+ * is pinned to the anchor. The room on the chosen side is published as `--nds-popover-room` (0 or
+ * more). Horizontally it stays tied to its anchor: left-aligned by default, right-aligned to the
+ * anchor when left-aligning would overflow, and clamped to the viewport only when neither fits (D18).
+ * Re-measures on scroll (capturing, so inner scroll containers count) and on resize.
  */
 export function usePopoverPosition(
   open: boolean,
@@ -46,8 +50,21 @@ export function usePopoverPosition(
     const place = () => {
       const a = anchorRef.current?.getBoundingClientRect()
       if (!a) return
-      const p = popRef.current?.getBoundingClientRect()
-      const ph = p?.height ?? 0
+      const panel = popRef.current
+      const p = panel?.getBoundingClientRect()
+      // FR-9 — what the panel NEEDS, not the height it is capped at: after its first placement a
+      // `.nds-menu` is already capped at the room, so its drawn height is the cap (scroll, resize and
+      // the next open all decided on it). `panelNeed` reads the content's height only when the
+      // panel's `max-height` is the room it was given; a Listbox keeps its own 8-row cap.
+      const ph = panel && p
+        ? panelNeed({
+            height: p.height,
+            scrollHeight: panel.scrollHeight,
+            frameY: panel.offsetHeight - panel.clientHeight,
+            maxHeight: pxOrNull(window.getComputedStyle(panel).maxHeight),
+            room: pxOrNull(panel.style.getPropertyValue('--nds-popover-room')),
+          })
+        : 0
       // 🔴 The clamp must use the width the panel will RENDER at. That was the 2026-09-01 bug: the
       // hook set `width: a.width` AFTER measuring, so `place()` clamped on the natural width and
       // then painted a narrower panel — measured 76.3px adrift on the studio's locale Listbox, and
@@ -62,12 +79,11 @@ export function usePopoverPosition(
       const pw = width === 'anchor' ? Math.max(a.width, p?.width ?? 0) : (p?.width ?? a.width)
       const vw = window.innerWidth
       const vh = window.innerHeight
-      const m = 8
+      const m = POPOVER_EDGE
 
-      let top = a.bottom + offset
-      let room = vh - m - top
-      // flip up only if there is genuinely more room there — otherwise stay put and let it scroll
-      if (top + ph > vh - m && a.top - ph - offset > m) { top = a.top - ph - offset; room = a.top - offset - m }
+      // FR-9 — below if it fits; else above if it fits; else the larger side (a tie: below). The
+      // office order's "More ▾" (~716 px; 322 below, 428 above at 1440 × 810) stayed below before.
+      const vertical = placeVertical({ anchorTop: a.top, anchorBottom: a.bottom, need: ph, viewportHeight: vh, offset, edge: m })
 
       // 🔴 HORIZONTAL PLACEMENT IS ANCHOR-PINNED, NOT WIDTH-DERIVED. A right-aligned panel used to
       // be placed as `left = a.right - pw`, which is only correct while `pw` equals the width the
@@ -91,7 +107,10 @@ export function usePopoverPosition(
 
       setStyle({
         position: 'fixed',
-        top,
+        // Above: the bottom edge is pinned to the anchor, so a capped or shrinking panel never leaves
+        // it. `top: 'auto'` inline, because `.nds-dp-pop` sets its own `top` and would squeeze the
+        // calendar between two edges.
+        ...(vertical.side === 'below' ? { top: vertical.top } : { top: 'auto', bottom: vertical.bottom }),
         ...horizontal,
         // 🔴 `minWidth`, never `width`. D18: the panel must be at least as wide as its trigger and
         // as wide as its longest label needs, capped by `--nds-popover-max-w`. A fixed `width`
@@ -103,8 +122,10 @@ export function usePopoverPosition(
            chosen side is published as a variable, not as `maxHeight`, so a panel with its own CSS cap
            keeps it; a panel opts in with `max-height: var(--nds-popover-room)` (`.nds-menu`). Measured:
            the sheet's views menu grew to 756px under a 906px viewport and its last item, Delete…, sat
-           33px below the fold. */
-        ['--nds-popover-room' as string]: `${Math.max(120, Math.floor(room))}px`,
+           33px below the fold.
+           FR-9 — the room on the chosen side, floored at 0. It was floored at 120px: a trigger within
+           ~132px of the foot got room it did not have, and the menu ran past the foot. */
+        ['--nds-popover-room' as string]: `${vertical.room}px`,
       } as CSSProperties)
     }
     place()

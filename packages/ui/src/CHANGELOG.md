@@ -1,3 +1,30 @@
+## FR-9 — menus open on the larger side and show they scroll; CheckList draws a fix in words under the reason — 2026-12-21
+
+The Factory fix round (`design/fix-round-2026-12-21`, R5 a1–a4, b1). Seen on the Factory office order's "More ▾" (~22 rows,
+~716 px) at 1440 × 810: 322 px below its trigger, 428 px above, and it opened below.
+- **`usePopoverPosition`** (every portalled DS panel: Menu, SuggestField, DetailPopover, Listbox, Combobox, MultiSelect,
+  DateField, ScopeBar, FilterChips, GridToolbarFold, GridViewsMenu's name prompt; Commerce's NotificationsBell). The maths
+  is a pure function now, `components/popoverPlacement.ts` (no hooks; not in `components/index.ts`).
+  - **The side**: below when the panel fits below (as before); else above when it fits above (as before); else the LARGER
+    side (it stayed below). A tie goes below.
+  - **Above**, the panel's bottom edge is pinned to the trigger (`bottom`, with `top: auto` inline): a capped or
+    shrinking panel stays at its trigger.
+  - **The room** (`--nds-popover-room`) is the room on the chosen side, floored at 0: it was floored at 120 px, so a menu
+    whose trigger sat within ~132 px of the foot ran past it.
+  - **The need**: a panel whose `max-height` is the room it was given (`.nds-menu`) is placed on its content's height, not
+    on the cap from its last placement (scroll, resize and the next open used the cap). A panel with its own cap
+    (Listbox 8 rows, MultiSelect 260 px), or whose inner list does the scrolling (a capped DetailPopover's), is placed on
+    its drawn height, as before.
+  - A panel that fits below opens exactly as before.
+- **`.nds-menu`** (Menu, SuggestField): a menu that scrolls shows a soft shade at each edge where rows are hidden (CSS
+  background layers: `local` surface covers over `scroll` shades in `--nds-border-strong`, which shows in light and dark).
+  A menu that does not scroll looks as before.
+- **CheckList**: a `fix` given as words (a string) is drawn as the last line under the reason
+  (`.nds-checklist-fixtext`, `--nds-text`), in the line's wide column. In the `nowrap` fix place at the line's end a
+  sentence squeezed the name and reason to a few letters a line. A link, a button or a node stays at the line's end; an
+  empty string draws nothing; as before, no fix for a check that passes or is not needed. No Commerce screen uses
+  CheckList.
+
 ## vid PR-19 — a picture that fails to load is told: Thumbnail, MediaPreview and Lightbox `onError`; a `loading` stage — 2026-12-21
 
 The Factory draws stored files with signed addresses that live a minute; a picture that loaded after its address died (a lazy
