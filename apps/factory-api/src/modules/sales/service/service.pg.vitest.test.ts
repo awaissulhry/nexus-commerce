@@ -228,6 +228,12 @@ describe('a warranty case for a consumer: the legal guarantee against the factor
     expect((await post(browsers.desk, `/sales/service/cases/${consumerCase.id}/links`, { version: consumerCase.version, recordType: 'RepairOrder', recordId: repaired.repair.id })).status).toBe(409)
     const noted = await done(await patch(browsers.desk, `/sales/service/cases/${consumerCase.id}`, { version: consumerCase.version, internalNote: 'Called the shop: they fit a new zip.' }))
     expect(noted.case).toMatchObject({ status: 'CLOSED', internalNote: 'Called the shop: they fit a new zip.' })
+    // FR-25 (review of #3384): the same note again on the closed case changes nothing: 200 as it is, no version move, no audit row.
+    const audits = async () => Number((await one<{ n: string }>(`SELECT count(*) AS n FROM "AuditLog" WHERE "recordType" = 'ServiceCase' AND "recordId" = $1`, [consumerCase.id])).n)
+    const auditsBefore = await audits()
+    const same = await done(await patch(browsers.desk, `/sales/service/cases/${consumerCase.id}`, { version: noted.case.version, internalNote: 'Called the shop: they fit a new zip.' }))
+    expect(same.case).toMatchObject({ status: 'CLOSED', version: noted.case.version, internalNote: 'Called the shop: they fit a new zip.' })
+    expect(await audits()).toBe(auditsBefore)
   })
 })
 

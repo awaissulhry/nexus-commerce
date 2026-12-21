@@ -55,16 +55,44 @@ function linksIn(row: AuditValues): LinkRow[] {
   return out
 }
 
+/** The style one side of a row names: its `styleId` (null when it names none), or undefined when the side does not say it. */
+const styleAt = (values: unknown): string | null | undefined => (isPlainObject(values) && 'styleId' in values ? (typeof values.styleId === 'string' ? values.styleId : null) : undefined)
+/** A repair's row nests the whole garment after the change (repairs/stages.ts: `garment: { serial, styleId, colourwayId, size }`). */
+const garmentOf = (values: unknown): Record<string, unknown> | null => (isPlainObject(values) && isPlainObject(values.garment) ? values.garment : null)
+/** The record types whose rows may name a colourway; a row that changed only it is read with the record's style as it is now. */
+const COLOURWAY_TYPES = ['ServiceCase', 'ProductSafetyReport', 'RepairOrder'] as const
+
+/**
+ * The style a row is about, for a side that names a colourway but no style (FR-25, review of #3384 NIT 1): the other side's, else
+ * the nested garment's, else the record's style now.
+ */
+function styleOfRow(row: AuditValues, current: ReadonlyMap<string, string | null>): string | null {
+  const named = [styleAt(row.before), styleAt(row.after), styleAt(garmentOf(row.after)), styleAt(garmentOf(row.before))].find((style) => typeof style === 'string')
+  return named ?? current.get(row.recordId) ?? null
+}
+
+/** A side's style values with a private-label style the reader does not reach left out: its `styleId`, and the colourway of that style. */
+function styleKept(key: string, values: Record<string, unknown>, rowStyle: string | null, stylesHidden: ReadonlySet<string>): boolean {
+  if (key !== 'styleId' && key !== 'colourwayId') return true
+  const own = styleAt(values)
+  const style = own === undefined ? rowStyle : own
+  return !(style !== null && stylesHidden.has(style))
+}
+
 /** One side of a row (before or after) with the values the person may not see left out. */
-function walled(values: Prisma.JsonValue | null, keys: (typeof GARMENT_KEYS)[string], hidden: HiddenLinks, daysHidden: boolean, stylesHidden: ReadonlySet<string>): Prisma.JsonValue | null {
+function walled(values: Prisma.JsonValue | null, keys: (typeof GARMENT_KEYS)[string], hidden: HiddenLinks, daysHidden: boolean, stylesHidden: ReadonlySet<string>, rowStyle: string | null): Prisma.JsonValue | null {
   if (!isPlainObject(values)) return values
-  const styleHidden = typeof values.styleId === 'string' && stylesHidden.has(values.styleId)
   const out: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(values)) {
     if (keys.serials.includes(key) && typeof value === 'string' && hidden.serials.has(value)) continue
     if (keys.batches.includes(key) && typeof value === 'string' && hidden.batches.has(value)) continue
     if (daysHidden && keys.days.includes(key)) continue
-    if (styleHidden && (key === 'styleId' || key === 'colourwayId')) continue
+    if (!styleKept(key, values, rowStyle, stylesHidden)) continue
+    // FR-25 (review of #3384 NIT 2): the nested garment of a repair's row is walled the same way.
+    if (key === 'garment' && isPlainObject(value)) {
+      out[key] = Object.fromEntries(Object.entries(value).filter(([inner]) => styleKept(inner, value, rowStyle, stylesHidden)))
+      continue
+    }
     out[key] = value
   }
   return out as Prisma.JsonValue
@@ -81,8 +109,11 @@ export async function wallGarmentValues<R extends AuditValues>(db: Reader, actor
   const caseIds = [...new Set(about.filter((row) => row.recordType === 'ServiceCase').map((row) => row.recordId))]
   const cases = caseIds.length > 0 ? await db.serviceCase.findMany({ where: { id: { in: caseIds } }, select: { id: true, garmentSerial: true, garmentBatch: true, deliveredOn: true } }) : []
   const hidden = await hiddenLinksOf(db, { actor, permission: AUDIT_READ }, [...about.flatMap(linksIn), ...cases])
-  // FR-EC: the private-label styles of customers the reader does not reach.
-  const styleIds = [...new Set(about.flatMap((row) => [textAt(row.before, 'styleId'), textAt(row.after, 'styleId')]).filter((id): id is string => id !== null))]
+  // FR-EC: the private-label styles of customers the reader does not reach. FR-25: also the style nested in a repair's garment, and the
+  // record's style now for a row that names a colourway and no style.
+  const unnamed = about.filter((row) => (COLOURWAY_TYPES as readonly string[]).includes(row.recordType) && [row.before, row.after, garmentOf(row.before), garmentOf(row.after)].some((values) => isPlainObject(values) && 'colourwayId' in values) && styleOfRow(row, new Map()) === null)
+  const current = await currentStyles(db, unnamed)
+  const styleIds = [...new Set([...about.flatMap((row) => [row.before, row.after, garmentOf(row.before), garmentOf(row.after)].map((values) => styleAt(values))), ...current.values()].filter((id): id is string => typeof id === 'string'))]
   const branded = styleIds.length > 0 ? await db.style.findMany({ where: { id: { in: styleIds }, brandPartyId: { not: null } }, select: { id: true, brandPartyId: true } }) : []
   const stylesHidden = new Set(branded.filter((style) => !can(actor, AUDIT_READ, { partyId: style.brandPartyId! })).map((style) => style.id))
   // FR-1h (review N-R2): a garment the reader sees only as their customer's from a work order of no customer may still wall the days.
@@ -98,6 +129,19 @@ export async function wallGarmentValues<R extends AuditValues>(db: Reader, actor
     const keys = GARMENT_KEYS[row.recordType]
     if (!keys) return row
     const daysHidden = row.recordType === 'ServiceCase' && casesWalled.has(row.recordId)
-    return { ...row, before: walled(row.before, keys, hidden, daysHidden, stylesHidden), after: walled(row.after, keys, hidden, daysHidden, stylesHidden) }
+    const rowStyle = styleOfRow(row, current)
+    return { ...row, before: walled(row.before, keys, hidden, daysHidden, stylesHidden, rowStyle), after: walled(row.after, keys, hidden, daysHidden, stylesHidden, rowStyle) }
   })
+}
+
+/** The style each record of these rows names now (cases, safety reports, repairs: the types that keep a colourway). */
+async function currentStyles(db: Reader, rows: readonly AuditValues[]): Promise<Map<string, string | null>> {
+  const idsOf = (type: string) => [...new Set(rows.filter((row) => row.recordType === type).map((row) => row.recordId))]
+  const [cases, reports, repairs] = [idsOf('ServiceCase'), idsOf('ProductSafetyReport'), idsOf('RepairOrder')]
+  const found = [
+    ...(cases.length > 0 ? await db.serviceCase.findMany({ where: { id: { in: cases } }, select: { id: true, styleId: true } }) : []),
+    ...(reports.length > 0 ? await db.productSafetyReport.findMany({ where: { id: { in: reports } }, select: { id: true, styleId: true } }) : []),
+    ...(repairs.length > 0 ? await db.repairOrder.findMany({ where: { id: { in: repairs } }, select: { id: true, styleId: true } }) : []),
+  ]
+  return new Map(found.map((row) => [row.id, row.styleId]))
 }

@@ -20,6 +20,7 @@ import {
   type MoveTarget,
 } from '@nexus/factory-domain/sales/service/rules'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
+import { ifNothingChanged, NothingChanged } from '../../../core/nothing-changed'
 import { actorOf } from '../../../core/context'
 import { reachesStyleBrands } from '../../product/styles/store' // PR-1d, FR-1 review B1
 import { followInCommand } from '../../../platform/threads/followers'
@@ -97,16 +98,9 @@ async function sharedWithAnother(tx: CommandTx, caseId: string, partyId: string 
 }
 
 /**
- * A change that changes nothing (every value sent is the case's already): no write, so no version move and no audit row; the case is
- * answered as it is (as quality/complaints/steps.ts). Thrown out of the command (which commits only a write with its audit row).
+ * PATCH /sales/service/cases/:caseId. A change that changes nothing (every value sent is the case's already, also the internal note
+ * of a closed case) writes nothing: no version move, no audit row, no event; the case is answered as it is (core/nothing-changed.ts).
  */
-class NothingChanged extends Error {
-  constructor(readonly warnings: Issue[]) {
-    super('serviceCases.change: nothing changed')
-  }
-}
-
-/** PATCH /sales/service/cases/:caseId */
 export async function changeCase(caller: CommandCaller, caseId: string, body: ChangeBody, idempotencyKey?: string): Promise<{ case: CaseView; warnings: Issue[] }> {
   const { context, row: seen } = await officeCase(caller, caseId, SALES_SERVICE_MANAGE)
   const { result } = await command(caller, { name: 'serviceCases.change', idempotencyKey, input: { caseId, ...body } }, async (tools) => {
@@ -122,7 +116,7 @@ export async function changeCase(caller: CommandCaller, caseId: string, body: Ch
       // The guard keeps a closed case as it is but its internal note.
       if (problems.length > 0) refuse(problems, problems[0]!.message)
       const internalNote = blank(body.internalNote)
-      if (internalNote === row.internalNote) return { caseId: row.id, warnings }
+      if (internalNote === row.internalNote) throw new NothingChanged(warnings) // FR-25 (review of #3384, SHOULD)
       const after = await touchCase(tools, row, { internalNote })
       tools.audit({ recordType: SERVICE_CASE_RECORD, recordId: row.id, companyId: row.companyId, before: { internalNote: shown('internalNote', row.internalNote), version: row.version }, after: { internalNote: shown('internalNote', internalNote), version: after.version } })
       return { caseId: row.id, warnings }
@@ -223,10 +217,7 @@ export async function changeCase(caller: CommandCaller, caseId: string, body: Ch
     const told = fields.filter((field) => field !== 'internalNote')
     if (told.length > 0) tools.emit({ type: 'service_case.changed', subject: row.id, companyId: row.companyId, payload: { caseId: row.id, number: row.number, fields: told } })
     return { caseId: row.id, warnings }
-  }).catch((error: unknown) => {
-    if (error instanceof NothingChanged) return { result: { caseId: seen.id, warnings: error.warnings }, replayed: false }
-    throw error
-  })
+  }).catch(ifNothingChanged((warnings: Issue[]) => ({ result: { caseId: seen.id, warnings }, replayed: false })))
   return { case: await caseRecordOf(caller, seen.id), warnings: result.warnings }
 }
 
