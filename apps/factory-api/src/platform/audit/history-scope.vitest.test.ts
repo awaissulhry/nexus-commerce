@@ -187,6 +187,7 @@ const cross = {
   caseOfB: newId(), caseOfA: newId(), reportOfB: newId(), repairOfB: newId(), repairOfBOwnStyle: newId(), capaOfB: newId(), capaOfBBoth: newId(), capaOfBOwn: newId(),
   complaintOfA: newId(), complaintOfB: newId(), brandFile: newId(), ownFile: newId(),
   packOfA: newId(), packOfAOwnCertificate: newId(), packOfASupplier: newId(), ownPack: newId(), ownPackNoCertificate: newId(),
+  /* FR-1n */ authorityPackOfA: newId(), authorityOwnPack: newId(),
 }
 const bundled = (certificateId: string) => [{ title: 'certificate.pdf', sha256: 'x', recordType: 'Certificate', recordId: certificateId, fileId: newId() }, { title: 'risk.json', sha256: 'y', recordType: 'TechnicalFile', recordId: newId() }]
 
@@ -223,6 +224,10 @@ const tables: Record<string, Record<string, object>> = {
     [cross.packOfASupplier]: { technicalFileId: cross.brandFile, shipmentId: null, recipientPartyId: null, contents: [...bundled(ids.brandCertificate), ...bundled(ids.supplierCertificate)] },
     [cross.ownPack]: { technicalFileId: cross.ownFile, shipmentId: null, recipientPartyId: null, contents: bundled(ids.ownCertificate) },
     [cross.ownPackNoCertificate]: { technicalFileId: cross.ownFile, shipmentId: null, recipientPartyId: null, contents: null },
+    // FR-1n (review N-M2): built for an authority, no request names it (the fake finds none): brand A's own file and certificate
+    // would open it to brand A, our own style's to anybody — its typed batches are any customer's, so neither does.
+    [cross.authorityPackOfA]: { technicalFileId: cross.brandFile, shipmentId: null, recipientPartyId: null, contents: bundled(ids.brandCertificate), purpose: 'AUTHORITY', companyId: company },
+    [cross.authorityOwnPack]: { technicalFileId: cross.ownFile, shipmentId: null, recipientPartyId: null, contents: null, purpose: 'AUTHORITY', companyId: company },
   },
 }
 const client = new Proxy({} as Record<string, unknown>, {
@@ -294,6 +299,14 @@ describe("one record's whole history (historyRowsReached, a row of no company)",
       expect(await whole(everyCustomer, 'EvidencePack', id)).toBe(true)
     }
     expect(await whole(onlyB, 'EvidencePack', cross.ownPackNoCertificate), 'no certificate bundled: our own style').toBe(true)
+  })
+
+  it('FR-1n (review N-M2): a pack built for an authority, named by no request, is every customer’s at its company — not its style’s brand’s', async () => {
+    for (const id of [cross.authorityPackOfA, cross.authorityOwnPack]) {
+      expect(await whole(onlyA, 'EvidencePack', id)).toBe(false)
+      expect(await whole(onlyB, 'EvidencePack', id)).toBe(false)
+      expect(await whole(everyCustomer, 'EvidencePack', id)).toBe(true)
+    }
   })
 
   it('a type listed as naming no customer is read like its company; a type nothing knows fails closed; our own style stays open', async () => {
