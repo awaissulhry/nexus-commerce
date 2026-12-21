@@ -1,6 +1,6 @@
 import type { SectionSpec } from '@nexus/ui/patterns'
 import type { Locale } from '../../../lib/i18n/locales'
-import { recordAddress } from '../../../lib/records/record-links'
+import { orderSheetTermsOf, recordAddress } from '../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { csvOf, money } from '../../_shared/stock/model'
 import { monthText } from '../../purchasing/reports/model'
@@ -328,11 +328,17 @@ export const styleHref = (prefix: string, id: string, code?: string): string => 
  * the backlog), Returns (every return), each narrowed to the customer (`?party=<id>`) when the bar is one customer's. The lists
  * take no period, style, season, week or reason in their address: the dialog says so. B-TH-201 (SHEET-G11): the customer's id,
  * never its code — the lists' search reads numbers and PO numbers only, so a code found nothing.
+ * FR-11 (fix round 2026-12-21, R2 #5): the backlog opens the open orders, as the dialog says — the Orders sheet's door term of the open
+ * orders by the facts (`f=stage:open`: confirmed, in production, ready or partly shipped, the backlog's BACKLOG_STATUSES), no longer
+ * every order of the customer.
  */
 export function listHref(prefix: string, target: DrillTarget, customerId: string | null): string {
   const party = customerId && customerId !== NO_KEY ? `party=${encodeURIComponent(customerId)}` : ''
   if (target.section === 'returns') return `${prefix}/sales/returns?view=all${party ? `&${party}` : ''}`
-  if (target.section === 'backlog') return `${prefix}/sales/orders${party ? `?${party}` : ''}`
+  if (target.section === 'backlog') {
+    const terms = [party, new URLSearchParams(orderSheetTermsOf({ open: 'true' }) ?? {}).toString()].filter((part) => part !== '').join('&')
+    return `${prefix}/sales/orders${terms ? `?${terms}` : ''}`
+  }
   return `${prefix}/sales/orders?rows=all${party ? `&${party}` : ''}`
 }
 

@@ -18,7 +18,7 @@ import { dayOrNull, injuryStateOf, iso, peopleOf, photosOf, readReport, revision
  */
 
 /** One list row (no reporter, no words of what happened: the record has them). FR-1: and the garment links the reader may not see. */
-export async function rowFacts(db: Reader, rows: readonly ReportRow[], sight: Sight | null) {
+export async function rowFacts(db: Reader, rows: readonly ReportRow[], sight: Sight) {
   const unique = <T>(values: readonly (T | null | undefined)[]): T[] => [...new Set(values.filter((value): value is T => value !== null && value !== undefined))]
   const partyIds = unique(rows.map((row) => row.partyId))
   const styleIds = unique(rows.map((row) => row.styleId))

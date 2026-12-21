@@ -126,6 +126,8 @@ export async function settleCrew(tx: CommandTx, deviceId: string, now: Date): Pr
 /**
  * The crew's sessions stay alive together while the tablet is used (the authenticator's slide of the active one): the
  * other members' idle ends move with it. Bookkeeping, like the slide itself (not audited). Never past a session's end.
+ * Fix round 21 Dec (FR-8): `idleExpiresAt` is the active one's (`idleEndAt`: idle + one idle step), so a crew ends with it,
+ * never later.
  */
 export async function slideCrew(db: Reader, deviceId: string, activeSessionId: string, idleExpiresAt: Date, now: Date): Promise<void> {
   const crew = await db.crewSession.findFirst({ where: { deviceId, endedAt: null }, select: { id: true } })

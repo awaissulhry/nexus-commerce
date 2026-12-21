@@ -10,7 +10,7 @@ import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { officeOf, scopeOfCase } from './access'
 import { linksOf } from './links'
-import { batchFor, batchOf, checkOfRow, dayOrNull, deliveredOnOf, garmentFor, garmentOf, garmentSummary, iso, peopleOf, readCase, rowFacts, rowView, type CaseRow, type OfficeSight, type Reader } from './store'
+import { batchFor, batchOf, checkOfRow, dayOrNull, daysFor, deliveredOnOf, garmentFor, garmentOf, garmentSummary, iso, linkHidden, peopleOf, readCase, rowFacts, rowView, type CaseRow, type OfficeSight, type Reader } from './store'
 
 /**
  * GET /sales/service/cases/:caseId: everything the record's tabs show (design "Service case": Case, Warranty check, Linked
@@ -46,7 +46,9 @@ export async function caseView(db: Reader, row: CaseRow, context: OfficeContext,
   const batch = seenBatch.batch
   const delivery = deliveredOnOf(garment, batch)
   const buyer = buyerOfParty(party)
-  const check = checkOfRow(row, buyer, today)
+  // FR-1e (review S3): the delivery day and the legal guarantee a hidden link filled are not shown, nor read by the check.
+  const days = daysFor(row, facts.hidden)
+  const check = checkOfRow(days, buyer, today)
   const scope = scopeOfCase(row)
   const contactEmail = contact && contact.status === 'ACTIVE' && contact.erasedAt === null ? contact.email : null
   const may: Record<CaseAction, boolean> = {
@@ -76,11 +78,11 @@ export async function caseView(db: Reader, row: CaseRow, context: OfficeContext,
     problem: row.problem,
     garment: garmentSummary({ garment, batch, hidden: { serial: seen.hidden, batch: seenBatch.hidden } }),
     warranty: {
-      deliveredOn: dayOrNull(row.deliveredOn),
-      legalGuaranteeEndsOn: dayOrNull(row.legalGuaranteeEndsOn),
+      deliveredOn: dayOrNull(days.deliveredOn),
+      legalGuaranteeEndsOn: dayOrNull(days.legalGuaranteeEndsOn),
       factoryGuaranteeEndsOn: dayOrNull(row.factoryGuaranteeEndsOn),
       /** The delivery day our records give (the serial's shipment, the batch's only delivery), for a case without one typed. */
-      suggestedDeliveredOn: row.deliveredOn === null && delivery.day && delivery.day <= today ? delivery.day : null,
+      suggestedDeliveredOn: days.deliveredOn === null && !linkHidden(row, facts.hidden) && delivery.day && delivery.day <= today ? delivery.day : null,
       check,
       decided,
     },

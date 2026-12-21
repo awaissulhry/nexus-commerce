@@ -6,7 +6,7 @@ import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { formatScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
 import { readScan } from './scan/scan-model'
 import { taskForScan } from './tasks/routes'
-import { enrolmentCodeOf, floorLocale, homeTiles, idleWarnAfterMs, isBadgeCode, MAX_TILES, modeOf, newPinProblem, noticePages, tilePage, NOTICE_PAGE_CHARS, rosterLetters, TILE_RULES } from './model'
+import { enrolmentCodeOf, floorLocale, homeTiles, IDLE_WARN_MS, idleWarnAfterMs, isBadgeCode, MAX_TILES, modeOf, newPinProblem, noticePages, tilePage, NOTICE_PAGE_CHARS, rosterLetters, TILE_RULES } from './model'
 
 const OPERATOR = ['floor.work', 'print.view', 'print.labels', 'inventory.locations.view', 'inventory.transfer', 'inventory.issue', 'production.cut', 'production.bundles', 'production.scan', 'shipping.pack']
 
@@ -301,10 +301,12 @@ describe('the worker notice\'s pages', () => {
 })
 
 describe('idle sign-out and the new PIN', () => {
-  it('warns 30 seconds before the site\'s idle minutes end, never before a minute', () => {
+  // Fix round 21 Dec (FR-8, R3 #10): a 1-minute site signs out after exactly 1 minute (30 s of quiet + the 30-second countdown), no longer 90 s.
+  it('warns 30 seconds before the site\'s idle minutes end, never before 30 seconds; the sign-out comes at exactly the idle minutes', () => {
     expect(idleWarnAfterMs(10)).toBe(10 * 60_000 - 30_000)
-    expect(idleWarnAfterMs(1)).toBe(60_000)
+    expect(idleWarnAfterMs(1)).toBe(30_000)
     expect(idleWarnAfterMs(Number.NaN)).toBe(10 * 60_000 - 30_000)
+    for (const minutes of [1, 2, 4, 10, 120]) expect(idleWarnAfterMs(minutes) + IDLE_WARN_MS, `${minutes} min`).toBe(minutes * 60_000)
   })
 
   it('says the two rules before the API checks the rest', () => {

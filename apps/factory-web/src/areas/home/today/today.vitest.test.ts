@@ -224,18 +224,25 @@ describe('O2 — the doors into the Orders sheet carry its own terms (record-lin
     expect(orderSheetTermsOf({ late: 'true' })).toEqual({ f: 'promised:late' })
     expect(orderSheetTermsOf({ late: 'true' })?.f).toBe(tileTermOf('', LATE_ASK)) // the Late tile's own term
     expect([orderSheetTermsOf({ status: 'CONFIRMED' }), orderSheetTermsOf({ status: 'IN_PRODUCTION' }), orderSheetTermsOf({ status: 'READY' })]).toEqual([{ life: 'confirmed' }, { life: 'production' }, { life: 'ready' }])
-    const none: ReadonlyArray<Readonly<Record<string, string>>> = [{ deposit: 'OPEN' }, { status: 'PARTLY_SHIPPED' }, { status: 'SHIPPED' }, { status: 'CONFIRMED', deposit: 'OPEN' }, { late: 'false' }, { partyId: 'p1' }]
+    // FR-11 (R2 #4): the deposit and the shipped stages have the sheet's door terms now (lib/records/fr21-order-sheet-terms.vitest.test.ts).
+    expect([orderSheetTermsOf({ deposit: 'OPEN' }), orderSheetTermsOf({ status: 'PARTLY_SHIPPED' }), orderSheetTermsOf({ status: 'SHIPPED' }), orderSheetTermsOf({ status: 'CONFIRMED', deposit: 'OPEN' })]).toEqual([
+      { f: 'deposit:open' },
+      { f: 'stage:partly' },
+      { f: 'stage:shipped' },
+      { f: 'stage:deposit' },
+    ])
+    const none: ReadonlyArray<Readonly<Record<string, string>>> = [{ late: 'false' }, { partyId: 'p1' }, { status: 'IN_PRODUCTION', deposit: 'OPEN' }]
     for (const query of none) expect(orderSheetTermsOf(query), JSON.stringify(query)).toBeNull()
     // Each tab named is one the sheet has, each term one its bar reads.
     for (const tab of ['confirmed', 'production', 'ready']) expect(SHEET_FILTERS).toContain(tab)
   })
 
-  it('Today’s "See all": late orders open the late orders; the deposits panel has none (the sheet has no deposit filter)', () => {
+  it('Today’s "See all": late orders open the late orders; FR-11: the deposits panel opens the orders with an open deposit', () => {
     const seeAll = (id: string) => {
       const panel = PANELS.find((entry) => entry.id === id)!
       return listAddress(panel.path, panel.query, OFFICE_PAGES)
     }
-    expect([seeAll('lateOrders'), seeAll('ordersWaitingDeposit')]).toEqual(['/sales/orders?f=promised%3Alate', null])
+    expect([seeAll('lateOrders'), seeAll('ordersWaitingDeposit')]).toEqual(['/sales/orders?f=promised%3Alate', '/sales/orders?f=deposit%3Aopen'])
     // Their rows still come from the API's own list (its filters unchanged).
     expect(PANELS.filter((panel) => panel.path === '/sales/orders').map((panel) => [panel.id, panel.query])).toEqual([['lateOrders', { late: 'true' }], ['ordersWaitingDeposit', { deposit: 'OPEN' }]])
   })
@@ -243,12 +250,12 @@ describe('O2 — the doors into the Orders sheet carry its own terms (record-lin
   it('the flow strip’s order stages and the Late orders number open what they count, or no door', () => {
     const stages = LENS_RULES.ORDERS.stages.map((stage) => [stage.key, listAddress(LENS_RULES.ORDERS.list, stage.filter, OFFICE_PAGES)])
     expect(stages).toEqual([
-      ['WAITING_FOR_DEPOSIT', null],
+      ['WAITING_FOR_DEPOSIT', '/sales/orders?f=stage%3Adeposit'], // FR-11 (R2 #4)
       ['PLANNED', '/sales/orders?life=confirmed'],
       ['IN_PRODUCTION', '/sales/orders?life=production'],
       ['READY', '/sales/orders?life=ready'],
-      ['PARTLY_SHIPPED', null],
-      ['SHIPPED', null],
+      ['PARTLY_SHIPPED', '/sales/orders?f=stage%3Apartly'], // FR-11
+      ['SHIPPED', '/sales/orders?f=stage%3Ashipped'], // FR-11
     ])
     const late = NUMBER_RULES.find((rule) => rule.key === 'orders.late')!
     expect(late.list && listAddress(late.list.api, late.list.query, OFFICE_PAGES)).toBe('/sales/orders?f=promised%3Alate')

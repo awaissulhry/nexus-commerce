@@ -141,7 +141,7 @@ export async function garmentOf(db: Reader, serial: string | null): Promise<Garm
       status: true,
       createdAt: true,
       workOrderSize: { select: { styleId: true, colourwayId: true, size: true, partyId: true, workOrder: { select: { number: true, batchNumber: true, ...OWNER_WORK_ORDER } } } },
-      shipmentLine: { select: { shipment: { select: { companyId: true, partyId: true } } } },
+      shipmentLine: { select: { shipment: { select: { companyId: true, partyId: true, status: true } } } }, // FR-1e (N-E2): left or not
     },
   })
   if (!row) return null

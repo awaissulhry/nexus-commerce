@@ -9,6 +9,7 @@ import { fieldLinesOf } from '../../threads/timeline/field-lines'
 import type { AuditViewName } from '../contract'
 import { AUDIT_VIEW_ACTIONS, auditBarWhere, auditScope } from '../read'
 import { addressHashOf } from '../security-events/address'
+import { wallGarmentValues } from '../garment-wall' // FR-1e (review S3)
 import type { SearchEntryView } from './contract'
 
 /**
@@ -133,7 +134,8 @@ export async function searchPage(client: FactoryClient, where: Prisma.AuditLogWh
 }
 
 /** The entries as the screens show them: the office person's and the device's names, the field lines. */
-export async function entryViewsOf(client: FactoryClient, actor: Actor, rows: readonly EntryRow[]): Promise<SearchEntryView[]> {
+export async function entryViewsOf(client: FactoryClient, actor: Actor, read: readonly EntryRow[]): Promise<SearchEntryView[]> {
+  const rows = await wallGarmentValues(client, actor, read) // FR-1e (review S3): a garment's links only for a person who reaches its customers
   const officeIds = [...new Set(rows.filter((row) => row.audience === 'OFFICE').map((row) => row.actorId))]
   const deviceIds = [...new Set(rows.flatMap((row) => (row.deviceId ? [row.deviceId] : [])))]
   const [people, devices] = await Promise.all([
@@ -185,7 +187,7 @@ export async function auditEntry(caller: CommandCaller, entryId: string) {
     return {
       entry: entry!,
       context: { ipCountry: sessions.length === 1 ? sessions[0]!.ipCountry : null, serverTime: toUtcIso(row.at), deviceTime: row.deviceTime ? toUtcIso(row.deviceTime) : null },
-      siblings: siblings.map((sibling) => ({ ...sibling, at: toUtcIso(sibling.at) })),
+      siblings: (await wallGarmentValues(client, actor, siblings)).map((sibling) => ({ ...sibling, at: toUtcIso(sibling.at) })), // FR-1e
     }
   })
 }

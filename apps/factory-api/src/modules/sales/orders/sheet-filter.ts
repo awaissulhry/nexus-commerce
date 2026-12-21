@@ -6,7 +6,7 @@ import { OPEN_STATUSES } from '@nexus/factory-domain/sales/orders/orders'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { waitsForAny } from '@nexus/factory-domain/sales/orders/waits'
 import { SHEET_LIFE_KEEPS, sheetLineKindOf, type SheetLife, type SheetLifeKeeps } from '@nexus/factory-domain/sales/orders-sheet/rules'
-import { ORDER_SHEET_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
+import { ORDER_SHEET_FILTERS, ORDER_SHEET_STAGE_FACTS, type OrderSheetStage } from '@nexus/factory-domain/views/filters/lists/sales'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -14,6 +14,7 @@ import { asksOf, choiceOf, dayWhere, filterWhere } from '../../../platform/list-
 import { LIVE_WORK, orderDepartmentsIn } from '../portal-orders/departments'
 import { mayOn, officeContextOf } from './access'
 import { ordersUserIsOn } from './on-the-order'
+import { depositOpenWhere } from './orders' // FR-11: the ONE definition of an open deposit (the orders list's, Today's flow and panel)
 import { officeSeenReader, rowNewsFor } from './seen'
 import { officeWaitsReader, orderWaitsOf } from './waits'
 
@@ -24,6 +25,10 @@ import { officeWaitsReader, orderWaitsOf } from './waits'
  * departments.ts, on-the-order.ts) over the rows the other filters keep, and comes back as ids: so a filter keeps exactly the rows that
  * say it, the tabs and the tiles count the same rows, and the pages stay cut in SQL. The tabs pick the state themselves: the bar's
  * states (`lives`) never stand in the counts.
+ * FR-11 (fix round 2026-12-21, R2 #4–#5): `deposit` and `stage`, the doors' own terms (Today's flow strip and deposit panel, Sales
+ * reports' backlog), are asked of the order's FACTS — its status and its deposit requests, the same wheres those pages count with
+ * (orders.ts depositOpenWhere, insights/flow.ts, sales-reports BACKLOG_STATUSES) — so a door opens exactly what it counted, whatever step
+ * is set by hand. A Draft or Sent order has neither: no request row.
  */
 
 type OrderWhere = Prisma.SalesOrderWhereInput
@@ -80,6 +85,8 @@ export async function sheetFilter(client: FactoryClient, caller: CommandCaller, 
         wanted: (ask) => dayWhere<OrderWhere>(ask, { today, column: (requestedDate) => ({ requestedDate }) }),
         ordered: (ask) => dayWhere<OrderWhere>(ask, { today, column: (orderDate) => (orderDate ? { orderDate } : NO_ORDER) }),
         problem: () => problems,
+        deposit: () => depositOpenWhere,
+        stage: ({ values }) => ({ OR: values.map((stage) => stageWhere(stage as OrderSheetStage)) }),
       }),
     ],
   }
@@ -101,6 +108,8 @@ export async function sheetFilter(client: FactoryClient, caller: CommandCaller, 
         // The day a Sent order was sent; a draft has none.
         ordered: (ask) => dayWhere<RequestWhere>(ask, { today, column: (sentAt) => (sentAt ? { sentAt } : NO_REQUEST), zone: BUSINESS_TIME_ZONE }),
         problem: () => NO_REQUEST,
+        deposit: () => NO_REQUEST, // a Draft or Sent order asks no deposit yet
+        stage: () => NO_REQUEST, // nor is it confirmed, made or shipped
       }),
     ],
   }
@@ -149,6 +158,12 @@ export async function sheetFilter(client: FactoryClient, caller: CommandCaller, 
     })
   }
   return { orders, requests, states }
+}
+
+/** FR-11: a stage of ORDER_SHEET_STAGES by the facts — its statuses; Waiting for deposit also its open deposit (as Today's flow counts it). */
+const stageWhere = (stage: OrderSheetStage): OrderWhere => {
+  const facts: OrderWhere = { status: { in: [...ORDER_SHEET_STAGE_FACTS[stage]] } }
+  return stage === 'deposit' ? { AND: [facts, depositOpenWhere] } : facts
 }
 
 /** The only orders whose work can be in a department now (orderDepartmentsIn: live work on a line that is still on the order). */
