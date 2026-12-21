@@ -1,5 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { can, reachesEveryParty, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
+import { can, reachesEveryParty, type Actor, type Permission, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
 import type { TraceEdgeView, TraceFacts, TraceGraph } from '@nexus/factory-domain/inventory/trace/graph'
 import { nodeKey, TRACE_OTHER_CUSTOMERS, type TraceReach, type TraceSide } from '@nexus/factory-domain/inventory/trace/rules'
 import { reachesWorkOrder } from '../../production/work-orders/scope'
@@ -67,6 +67,14 @@ export function workOrderReach(actor: Actor, permission: Permission, order: Plac
 export function lotWalled(actor: Actor, permission: Permission, lot: Place & { readonly ownerPartyId: string | null }): boolean {
   return lot.ownerPartyId !== null && !seesEveryCustomer(actor, permission) && walled(actor, permission, lot, { work: false, partyId: lot.ownerPartyId })
 }
+
+/**
+ * FR-1g (fix round 2026-12-21; the brand wall): lotWalled() as a list filter. With the owner as a nullable party column,
+ * scopeWhere() keeps a lot only where one grant reaches its company, its site and its owner (can()'s rule): our own lots (no
+ * owner) as before, a customer's own lot only for a person who reaches that customer there. For a person who reaches every
+ * customer the filter is the same as before (no party clause), so they read nothing more.
+ */
+export const OWNED_LOT_SCOPE: ScopeColumns = { company: 'companyId', site: 'siteId', party: { field: 'ownerPartyId', nullable: true } }
 
 /** Whose the start is (a record that is gone: customer work of no customer, so only every-customer readers pass). */
 export async function ownerOfStart(client: FactoryClient, start: StartRecord): Promise<TraceOwner> {

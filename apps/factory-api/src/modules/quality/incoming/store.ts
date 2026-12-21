@@ -8,6 +8,8 @@ import { inspectorOf, mayOn, signerOf, type Inspector } from '../final/access'
 // B-W2b-111: goods back from a workshop (a tablet reads the receipt as the tenant's system caller: the floor has no grant on it).
 import { asTenantSystem } from '../../production/bundles/codes'
 import { readReceipt, type ReceiptRow } from '../../purchasing/subcontracting/inspection'
+import { lotWalled } from '../../inventory/trace/wall'
+import { actorOf } from '../../../core/context'
 
 /**
  * What the incoming inspection's reads and commands share (B-W2b-98): the columns, one lot and one inspection as the
@@ -23,6 +25,8 @@ export const LOT_COLUMNS = {
   code: true,
   companyId: true,
   siteId: true,
+  // FR-1g: whose own material the lot is (the brand wall in lotFor).
+  ownerPartyId: true,
   itemId: true,
   itemColourId: true,
   supplierId: true,
@@ -108,12 +112,17 @@ export const readLot = (db: Pick<Reader, 'lot'>, id: string): Promise<LotRow | n
 export const readResults = (db: Pick<Reader, 'incomingHideResult'>, inspectionId: string): Promise<ResultRow[]> =>
   db.incomingHideResult.findMany({ where: { incomingInspectionId: inspectionId }, select: RESULT_COLUMNS, orderBy: [{ seq: 'asc' }, { id: 'asc' }] })
 
-/** The lot as the caller may reach it with the permission (not found outside its view; forbidden without the permission). */
+/**
+ * The lot as the caller may reach it with the permission (not found outside its view; forbidden without the permission).
+ * FR-1g (fix round 2026-12-21; the brand wall): a right reaches a lot of a customer's own material (Lot.ownerPartyId) only
+ * where it reaches that customer (lotWalled), so another customer's lot is not found, exactly as a wrong id.
+ */
 export async function lotFor(caller: CommandCaller, lotId: string, permission: Permission): Promise<{ lot: LotRow; context: Inspector }> {
   const context = inspectorOf(caller)
   const lot = await caller.withClient((client) => readLot(client, lotId))
-  if (!lot || !(mayOn(context, QUALITY_INCOMING_VIEW, lot) || mayOn(context, permission, lot))) throw new NotFoundError('Lot not found.')
-  if (!mayOn(context, permission, lot)) throw new ForbiddenError("This needs a right your role does not hold over the lot's company and site.")
+  const reaches = (right: Permission, row: LotRow): boolean => mayOn(context, right, row) && !lotWalled(actorOf(context), right, row)
+  if (!lot || !(reaches(QUALITY_INCOMING_VIEW, lot) || reaches(permission, lot))) throw new NotFoundError('Lot not found.')
+  if (!reaches(permission, lot)) throw new ForbiddenError("This needs a right your role does not hold over the lot's company and site.")
   return { lot, context }
 }
 

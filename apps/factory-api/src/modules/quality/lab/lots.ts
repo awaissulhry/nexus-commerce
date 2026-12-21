@@ -9,6 +9,7 @@ import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/wh
 import { lotView, today } from './read'
 import { labCostsByLot, processLabResults, type LabCostSum } from './results-store'
 import { LOT_SELECT, officeOf } from './store'
+import { OWNED_LOT_SCOPE } from '../../inventory/trace/wall'
 
 /**
  * The lots list (design warehouse.lots "Lots & traceability", lt-grid; Owner answer Q3 (a): goods on hold are reached
@@ -43,8 +44,12 @@ const VIEW_WHERE: Readonly<Record<LotTestView, Prisma.LotWhereInput>> = {
   failed: { qualityStatus: { in: ['QUARANTINE', 'BLOCKED'] }, crViStatus: 'FAIL' },
 }
 
-/** The lots a person sees here: the list, its tiles and its filter's choices. */
-export const labLotWall = (actor: Actor): Prisma.LotWhereInput => scopeWhere(actor, QUALITY_LOTS_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.LotWhereInput
+/**
+ * The lots a person sees here: the list, its tiles and its filter's choices. FR-1g (fix round 2026-12-21; the brand wall): a
+ * lot of another customer's own material (Lot.ownerPartyId) is left out of all three (OWNED_LOT_SCOPE: the rows lotWalled()
+ * keeps out); a person who reaches every customer gets the same filter as before.
+ */
+export const labLotWall = (actor: Actor): Prisma.LotWhereInput => scopeWhere(actor, QUALITY_LOTS_VIEW, OWNED_LOT_SCOPE) as Prisma.LotWhereInput
 
 const barWhere = (actor: Actor, f: string | undefined): Prisma.LotWhereInput =>
   filterWhere<typeof LOT_TEST_FILTERS, Prisma.LotWhereInput>(LOT_TEST_FILTERS, asksOf(actor, LOT_TEST_FILTERS, f), {
