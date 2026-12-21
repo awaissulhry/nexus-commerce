@@ -9,6 +9,8 @@ import { ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { mayAt, officeContextOf, stockContextOf } from '../ledger/access'
+// FR-1c (the brand wall): a roll's history names only the work orders the reader reaches.
+import { reachesWorkOrder } from '../../production/work-orders/scope'
 import { lengthUom, lotCheckOf, LOT_SELECT, ROLL_SELECT, rollView, type RollRow } from './facts'
 
 /**
@@ -18,6 +20,8 @@ import { lengthUom, lotCheckOf, LOT_SELECT, ROLL_SELECT, rollView, type RollRow 
  * lookup of a scanned RL tag (office and the floor at its own site, inventory.issue: the fabric cutting and issue screens).
  * The list's totals are rolls beside length ("3 rolls · 164.5 m"); with a lot named, the lot's rolls against its ledger. No
  * money; no person in a list (the history names an office person, a floor action by its audience only).
+ * FR-1c (the brand wall): the history names a work order the roll was issued to only when the reader's inventory.stock.view
+ * reaches it (reachesWorkOrder: its customer; none = every customer); else the step stays, without the number.
  */
 
 const SCOPE = { company: 'companyId', site: 'siteId' } as const
@@ -115,7 +119,9 @@ export async function rollRecord(caller: CommandCaller, rollId: string) {
     const officeIds = [...new Set(audit.filter((entry) => entry.audience === 'OFFICE' && entry.actorId).map((entry) => entry.actorId!))]
     const users = new Map((officeIds.length ? await client.user.findMany({ where: { id: { in: officeIds } }, select: { id: true, displayName: true } }) : []).map((user) => [user.id, user.displayName]))
     const workOrderIds = [...new Set(audit.flatMap((entry) => { const id = (entry.after as { workOrderId?: unknown } | null)?.workOrderId; return typeof id === 'string' && isUuid(id) ? [id] : [] }))]
-    const workOrders = new Map((workOrderIds.length ? await client.workOrder.findMany({ where: { id: { in: workOrderIds } }, select: { id: true, number: true } }) : []).map((order) => [order.id, order.number]))
+    const orderRows = workOrderIds.length ? await client.workOrder.findMany({ where: { id: { in: workOrderIds } }, select: { id: true, number: true, companyId: true, siteId: true, partyId: true } }) : []
+    const actor = actorOf(context)
+    const workOrders = new Map(orderRows.filter((order) => reachesWorkOrder(actor, INVENTORY_STOCK_VIEW, order)).map((order) => [order.id, order.number]))
     return {
       roll: rollView(row),
       lot,

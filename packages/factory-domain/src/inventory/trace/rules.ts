@@ -16,6 +16,19 @@ export type TraceStartKind = (typeof TRACE_START_KINDS)[number]
 export const TRACE_NODE_KINDS = ['SUPPLIER', 'RECEIPT', 'LOT', 'HIDE', 'SUBCONTRACT', 'WORK_ORDER', 'CELL', 'BUNDLE', 'SERIAL', 'SHIPMENT', 'CUSTOMER'] as const
 export type TraceNodeKind = (typeof TRACE_NODE_KINDS)[number]
 
+// ── FR-1c (fix round 2026-12-21, the brand wall) ──
+/**
+ * The one neutral node of an answer to a person limited to some customers (the API's trace wall, modules/inventory/trace/wall.ts):
+ * "Another customer's records: not shown". It stands where the graph links to records of a customer the person does not reach
+ * (work orders, sizes, bundles, garments, shipments, customers, a customer's own material) and carries no id, no code, no count:
+ * not a kind of the graph (never in `levels`), only of the answer. Fixed key = the kind.
+ */
+export const TRACE_OTHER_CUSTOMERS = 'OTHER_CUSTOMERS' as const
+/** The kinds of node an answer holds: the graph's, and the neutral one. */
+export const TRACE_ANSWER_NODE_KINDS = [...TRACE_NODE_KINDS, TRACE_OTHER_CUSTOMERS] as const
+export type TraceAnswerNodeKind = (typeof TRACE_ANSWER_NODE_KINDS)[number]
+// ── end FR-1c ──
+
 /** BACKWARD: where it came from (to the supplier's lot); FORWARD: where it went (to the customer); BOTH: the two. */
 export const TRACE_DIRECTIONS = ['BACKWARD', 'FORWARD', 'BOTH'] as const
 export type TraceDirection = (typeof TRACE_DIRECTIONS)[number]

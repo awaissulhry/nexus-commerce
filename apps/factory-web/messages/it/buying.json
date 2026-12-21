@@ -1475,7 +1475,8 @@
       "LEFT_STOCK_one": "{what} è uscito dalla scorta con un movimento di {where}: non si può più stornare per intero — correggi la scorta con una rettifica.",
       "LEFT_STOCK_other": "{what} sono usciti dalla scorta con un movimento di {where}: non si può più stornare per intero — correggi la scorta con una rettifica.",
       "ADDED_one": "{what} è aumentato con un movimento di {where}: storna prima quella correzione.",
-      "ADDED_other": "{what} sono aumentati con un movimento di {where}: storna prima quella correzione."
+      "ADDED_other": "{what} sono aumentati con un movimento di {where}: storna prima quella correzione.",
+      "otherCustomer": "di un altro cliente"
     },
     "moveReason": {
       "SCRAP": "scarto",

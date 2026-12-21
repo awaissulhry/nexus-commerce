@@ -14,6 +14,9 @@ import { mayAt, officeContextOf, postedBy, stockContextOf, type StockContext } f
 import { fixed } from '../stock/read-kit'
 import { ProtectorRefusedError } from './facts'
 import { mayPick } from '../issue/picking' // B-PR-10
+// FR-1c (the brand wall): the recall names only the work orders the reader reaches.
+import { actorOf } from '../../../core/context'
+import { reachesWorkOrder } from '../../production/work-orders/scope'
 
 /**
  * Protector lots per batch or garment (B-W2b-107; SCM-261; EN 1621-1, -2; Reg. (EU) 2016/425; design floor.operation "Trace
@@ -41,6 +44,10 @@ import { mayPick } from '../issue/picking' // B-PR-10
  *                                                             trace takes (POST /compliance/register/trace).
  *
  * Every write: audit rows on the record and protector_lot.recorded | withdrawn. No person is named; no money.
+ *
+ * FR-1c (the brand wall, Owner rule 2026-11-16): the recall lists the batches, garments and work orders the reader's
+ * quality.lots.view reaches (reachesWorkOrder: their customer; a work order of no customer: every customer only); the rest is
+ * not named nor counted, only `otherCustomers` says the lot went into another customer's work too.
  */
 
 const today = (): BusinessDate => businessDate(serverClock.now())
@@ -295,11 +302,17 @@ export async function protectorRecall(caller: CommandCaller, lotId: string) {
   if (!lot || !mayAt(context, QUALITY_LOTS_VIEW, lot)) throw new NotFoundError('Lot not found.')
   return caller.withClient(async (client) => {
     const day = today()
-    const rows = await client.garmentProtectorLot.findMany({ where: { lotId: lot.id, voidedAt: null }, select: { ...ROW_SELECT, workOrder: { select: WORK_ORDER_SELECT } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+    const actor = actorOf(context)
+    const reached = (order: WorkOrderRow) => reachesWorkOrder(actor, QUALITY_LOTS_VIEW, order)
+    const allRows = await client.garmentProtectorLot.findMany({ where: { lotId: lot.id, voidedAt: null }, select: { ...ROW_SELECT, workOrder: { select: WORK_ORDER_SELECT } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
     const issues = await client.stockMove.findMany({ where: { lotId: lot.id, reason: 'ISSUE', workOrderId: { not: null }, reversalOfId: null, reversals: { none: {} } }, select: { workOrderId: true, baseQuantity: true } })
-    const recordedOrders = new Set(rows.map((row) => row.workOrderId))
+    const recordedOrders = new Set(allRows.map((row) => row.workOrderId))
     const withoutIds = [...new Set(issues.map((move) => move.workOrderId!).filter((id) => !recordedOrders.has(id)))]
-    const without = withoutIds.length ? await client.workOrder.findMany({ where: { id: { in: withoutIds } }, select: WORK_ORDER_SELECT, orderBy: { number: 'asc' } }) : []
+    const allWithout = withoutIds.length ? await client.workOrder.findMany({ where: { id: { in: withoutIds } }, select: WORK_ORDER_SELECT, orderBy: { number: 'asc' } }) : []
+    // FR-1c: only what the reader reaches; the rest is said once, without a number.
+    const rows = allRows.filter((row) => reached(row.workOrder))
+    const without = allWithout.filter(reached)
+    const otherCustomers = rows.length < allRows.length || without.length < allWithout.length
     const issuedTo = new Map<string, Decimal>()
     for (const move of issues) issuedTo.set(move.workOrderId!, (issuedTo.get(move.workOrderId!) ?? ZERO).plus(new Dec(move.baseQuantity.toString())))
     const batches = new Map<string, { workOrder: WorkOrderRow; placements: Set<string> }>()
@@ -331,6 +344,7 @@ export async function protectorRecall(caller: CommandCaller, lotId: string) {
       words: { it: recallWords(lot.code, batchNumbers, serials, withoutNumbers, 'it'), en: recallWords(lot.code, batchNumbers, serials, withoutNumbers, 'en') },
       /** What the PPE register's trace takes (POST /compliance/register/trace, with the style the person picks). */
       registerConcern: { lotIds: [lot.id], workOrderIds, serials },
+      otherCustomers,
     }
   })
 }
