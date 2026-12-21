@@ -28,9 +28,10 @@ import { openRegisterEntryFor } from '../../compliance/register/hook'
 import { blank, planGarment, refuse } from '../service/open'
 import { held, mayOn, officeOf, officeReport } from './access'
 import { intakeInCommand, safetyOwnerProblems, type IntakeBody } from './intake'
-import { asDay, dayOrNull, lockReport, peopleOf, REPORT_COLUMNS, touchReport } from './store'
+import { asDay, dayOrNull, lockReport, peopleOf, REPORT_COLUMNS, touchReport, type Reader } from './store'
 import { reportRecordOf, rowFacts, rowView, type ReportView } from './view'
 import { optionalStyleWall, reachesStyleBrands } from '../../product/styles/store'
+import { hiddenMatchesOf, type HiddenMatches } from '../service/store' // FR-1e
 
 /**
  * The office's product-safety reports (B-W2b-351; SAL-414): a report typed from a call, a visit or a mail (the public and portal
@@ -118,7 +119,23 @@ function viewWhere(view: SavedView): Prisma.ProductSafetyReportWhereInput {
   }
 }
 
-function whereOf(caller: CommandCaller, query: ListQuery): Prisma.ProductSafetyReportWhereInput {
+/** FR-1e (review S2): the serials and batches of ours the person's words and filters may not match on (./service/store hiddenMatchesOf). */
+const hiddenMatchesFor = (client: Reader, caller: CommandCaller, query: Pick<ListQuery, 'q' | 'serial' | 'batch'>): Promise<HiddenMatches> =>
+  hiddenMatchesOf(client, { actor: actorOf(officeOf(caller)), permission: SALES_SAFETY_VIEW }, { q: query.q, serials: [query.serial?.trim()], batches: [query.batch?.trim()] })
+
+/**
+ * FR-1e (review S2): the list's serial and batch filters. A match on a link the person may not see (our serial, or a batch of a
+ * garment they do not reach: `hidden`) does not count: the row shows it walled, and a hit would say the report is about it. The
+ * serial as reported does (the report's own words); a hidden batch is walled in both columns, so it finds nothing.
+ */
+function labelWhere(serial: string, batch: string, hidden: HiddenMatches): Prisma.ProductSafetyReportWhereInput[] {
+  return [
+    serial ? (hidden.serials.includes(serial) ? { serial } : { OR: [{ serial }, { garmentSerial: serial }] }) : {},
+    batch ? (hidden.batches.includes(batch) ? { id: { in: [] } } : { OR: [{ batchNumber: batch }, { garmentBatch: batch }] }) : {},
+  ]
+}
+
+function whereOf(caller: CommandCaller, query: ListQuery, hidden: HiddenMatches): Prisma.ProductSafetyReportWhereInput {
   const context = officeOf(caller)
   if (query.owner && query.owner !== 'me' && !isUuid(query.owner)) throw new ValidationError('Not an owner.', [{ path: 'querystring/owner', message: "A person's id, or me." }])
   const serial = (query.serial ?? '').trim()
@@ -130,18 +147,20 @@ function whereOf(caller: CommandCaller, query: ListQuery): Prisma.ProductSafetyR
       query.source ? { source: query.source } : {},
       query.companyId ? { companyId: query.companyId } : {},
       query.styleId ? { styleId: query.styleId } : {},
-      serial ? { OR: [{ serial }, { garmentSerial: serial }] } : {},
-      batch ? { OR: [{ batchNumber: batch }, { garmentBatch: batch }] } : {},
+      ...labelWhere(serial, batch, hidden), // FR-1e
       query.owner ? { ownerId: query.owner === 'me' ? context.actorId : query.owner } : {},
-      searchWhere(query.q),
+      searchWhere(query.q, hidden),
       barWhere(caller, query.f),
     ],
   }
 }
 
-function searchWhere(words: string | undefined): Prisma.ProductSafetyReportWhereInput {
+/** The search words; FR-1e (review S2): a batch of ours the person may not see does not match (`hidden`). */
+function searchWhere(words: string | undefined, hidden: HiddenMatches): Prisma.ProductSafetyReportWhereInput {
   const q = (words ?? '').trim()
-  return q ? { OR: [{ number: { contains: q, mode: 'insensitive' } }, { serial: { contains: q, mode: 'insensitive' } }, { batchNumber: { contains: q, mode: 'insensitive' } }, { style: { code: { contains: q, mode: 'insensitive' } } }] } : {}
+  if (!q) return {}
+  const batchWords: Prisma.ProductSafetyReportWhereInput[] = hidden.everyBatch ? [] : [{ AND: [{ batchNumber: { contains: q, mode: 'insensitive' } }, ...(hidden.batches.length > 0 ? [{ NOT: { batchNumber: { in: [...hidden.batches] } } }] : [])] }]
+  return { OR: [{ number: { contains: q, mode: 'insensitive' } }, { serial: { contains: q, mode: 'insensitive' } }, ...batchWords, { style: { code: { contains: q, mode: 'insensitive' } } }] }
 }
 
 const cursorOf = (row: { receivedAt: Date; id: string }): string => `${row.receivedAt.toISOString()}|${row.id}`
@@ -158,7 +177,7 @@ export async function listReports(caller: CommandCaller, query: ListQuery) {
   const now = serverClock.now()
   const limit = Math.min(query.limit ?? SAFETY_LIMITS.page, SAFETY_LIMITS.list)
   return caller.withClient(async (client) => {
-    const rows = await client.productSafetyReport.findMany({ where: { AND: [whereOf(caller, query), afterCursor(query.cursor)] }, select: REPORT_COLUMNS, orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }], take: limit + 1 })
+    const rows = await client.productSafetyReport.findMany({ where: { AND: [whereOf(caller, query, await hiddenMatchesFor(client, caller, query)), afterCursor(query.cursor)] }, select: REPORT_COLUMNS, orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }], take: limit + 1 })
     const shown = rows.slice(0, limit)
     const facts = await rowFacts(client, shown, { actor: actorOf(officeOf(caller)), permission: SALES_SAFETY_VIEW }) // FR-1
     return {
@@ -178,7 +197,7 @@ export async function reportCounts(caller: CommandCaller, query: Pick<ListQuery,
   const now = serverClock.now()
   return caller.withClient(async (client) => {
     const scope = scopeOfCaller(caller)
-    const under = [scope, searchWhere(query.q), barWhere(caller, query.f, ['status'])]
+    const under = [scope, searchWhere(query.q, await hiddenMatchesFor(client, caller, { q: query.q })), barWhere(caller, query.f, ['status'])]
     const count = (where: Prisma.ProductSafetyReportWhereInput) => client.productSafetyReport.count({ where: { AND: [...under, where] } })
     // The newest revision per report in scope: a death or serious harm not told yet.
     const logged = await client.accidentLogEntry.findMany({ where: { report: scope }, select: { reportId: true, revision: true, outcome: true, authorityToldAt: true }, orderBy: [{ reportId: 'asc' }, { revision: 'desc' }] })
@@ -220,6 +239,22 @@ export const WALLED_REPORT_WORDS = "This garment is of a customer's own label yo
 
 const CHANGE_FIELDS = ['ownerId', 'styleId', 'colourwayId', 'size', 'serial', 'batchNumber', 'occurredOn', 'wornAsIntended'] as const
 
+/**
+ * FR-1e (review S-E1, B-E1): the garment links a change stores. While neither the serial nor the batch changes, both stored links
+ * stay exactly as they are (a public report keeps the QR's batch and the serial's own; nothing is read again from the typed batch).
+ * A new batch alone keeps a serial link the person may not see only when the new batch link is empty or the stored one; else it is
+ * dropped: the database's garment guard would compare the serial with the new batch, in words that name the serial's own batch.
+ */
+function linksOf(
+  row: { readonly garmentSerial: string | null; readonly garmentBatch: string | null },
+  garment: { readonly garmentSerial: string | null; readonly garmentBatch: string | null; readonly hidden: { readonly serial: unknown } },
+  changed: { readonly serial: boolean; readonly batchNumber: boolean },
+): { garmentSerial: string | null; garmentBatch: string | null } {
+  if (!changed.serial && !changed.batchNumber) return { garmentSerial: row.garmentSerial, garmentBatch: row.garmentBatch }
+  const keepsHiddenSerial = !changed.serial && garment.hidden.serial !== null && (garment.garmentBatch === null || garment.garmentBatch === row.garmentBatch)
+  return { garmentSerial: keepsHiddenSerial ? row.garmentSerial : garment.garmentSerial, garmentBatch: garment.garmentBatch }
+}
+
 /** PATCH /sales/safety-reports/:reportId — the garment (re-read against our serials and batches), the day, worn as intended, the owner. */
 export async function changeReport(caller: CommandCaller, reportId: string, body: ChangeBody, idempotencyKey?: string): Promise<{ report: ReportView; warnings: Issue[] }> {
   const { context, row: seen } = await officeReport(caller, reportId, SALES_SAFETY_MANAGE)
@@ -242,11 +277,13 @@ export async function changeReport(caller: CommandCaller, reportId: string, body
     if (asked.size && asked.size.length > SAFETY_LIMITS.size) problems.push({ path: 'body/size', message: `At most ${SAFETY_LIMITS.size} characters.` })
     // FR-1: our garment fills and links only what the person reaches; a link they may not see stays while its serial and batch stay.
     const actor = actorOf(context)
-    const garment = garmentTouched ? await planGarment(tools.tx, asked, { companyId: row.companyId, partyId: row.partyId }, problems, warnings, { actor, permission: SALES_SAFETY_VIEW }) : null
+    // FR-1e (review R1): the label's pairs are checked only when one side is new: a report from the public page keeps the QR's batch
+    // and the serial's own (they may not agree), and a size alone must not be stopped by them.
+    const changed = { serial: asked.serial !== row.serial, batchNumber: asked.batchNumber !== row.batchNumber, styleId: asked.styleId !== row.styleId }
+    const garment = garmentTouched ? await planGarment(tools.tx, asked, { companyId: row.companyId, partyId: row.partyId }, problems, warnings, { actor, permission: SALES_SAFETY_VIEW }, 'office', changed) : null
     // FR-1 review B1 (the brand wall, a hard stop, as when a case is opened or changed): every style named — typed or stored, and the
     // ones the serial and batch really are, also when their facts are hidden — must be of a label the person works for.
     if (garment && !(await reachesStyleBrands(tools.tx, actor, SALES_SAFETY_VIEW, garment.namedStyleIds))) refuse([{ path: 'body/styleId', message: WALLED_REPORT_WORDS }], WALLED_REPORT_WORDS)
-    const sameLabel = asked.serial === row.serial && asked.batchNumber === row.batchNumber
     const occurredOn = body.occurredOn === undefined ? dayOrNull(row.occurredOn) : body.occurredOn
     if (occurredOn && occurredOn > businessDate(row.receivedAt)) problems.push({ path: 'body/occurredOn', message: 'It happened on or before the day the report reached us.' })
     if (body.ownerId !== undefined && body.ownerId !== null) problems.push(...(await safetyOwnerProblems(tools.tx, context, body.ownerId, row, tools.now)))
@@ -258,9 +295,8 @@ export async function changeReport(caller: CommandCaller, reportId: string, body
             colourwayId: garment.colourwayId,
             size: garment.size,
             serial: garment.serial,
-            garmentSerial: sameLabel && garment.hidden.serial ? row.garmentSerial : garment.garmentSerial,
+            ...linksOf(row, garment, changed), // FR-1e (review S-E1, B-E1)
             batchNumber: garment.batchNumber,
-            garmentBatch: sameLabel && garment.hidden.batch ? row.garmentBatch : garment.garmentBatch,
           }
         : {}),
       ...(body.occurredOn !== undefined ? { occurredOn: body.occurredOn ? asDay(body.occurredOn) : null } : {}),

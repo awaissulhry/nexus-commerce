@@ -407,7 +407,7 @@
     "noPhotos": "Ancora nessuna foto.",
     "notOurs": "Non è una nostra matricola",
     "hidden": {
-      "OTHER_CUSTOMER": "Nostro, prodotto per un altro cliente: non mostrato",
+      "OTHER_CUSTOMER": "Nostro, non ti viene mostrato",
       "EVERY_CUSTOMER": "Nostro, visibile solo a chi lavora per tutti i clienti"
     },
     "photos": "Foto",
@@ -511,7 +511,7 @@
     "none": "Nessuna",
     "notOurs": "Questa matricola non è nostra: descrivi il capo nel problema.",
     "hidden": {
-      "OTHER_CUSTOMER": "La matricola {serial} è nostra ma il capo è stato prodotto per un altro cliente: i suoi dati non sono mostrati. Controlla l’etichetta.",
+      "OTHER_CUSTOMER": "La matricola {serial} è nostra, ma i suoi dati non ti vengono mostrati. Controlla l’etichetta.",
       "EVERY_CUSTOMER": "La matricola {serial} è nostra, ma il suo ordine di lavoro è visibile solo a chi lavora per tutti i clienti: i suoi dati non sono mostrati. Controlla l’etichetta."
     },
     "problem": {
