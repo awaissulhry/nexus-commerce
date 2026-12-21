@@ -570,7 +570,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   }, [load, reload])
 
   // FR-8 (review N3): the site's idle minutes as the server last said them for this session (the office may change them while
-  // someone works); until then the sign-in's.
+  // someone works); until then the sign-in's. FR-8b (R3): the heartbeat reports only fewer minutes; a raise counts from the next
+  // sign-in, so the screen never holds longer than the server.
   const [minutesSaid, setMinutesSaid] = useState<{ key: string; minutes: number } | null>(null)
   const idleMinutes = me ? (minutesSaid !== null && minutesSaid.key === sessionKey ? minutesSaid.minutes : me.session.idleMinutes) : null
   // FR-8 (review S2): one idle sign-out per session, whoever sees it first: the screen's countdown, or a screen that slept through it.
@@ -589,7 +590,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
 
   // Fix round 21 Dec (FR-8, R3 #10): the idle heartbeat (session-heartbeat.ts). Touches while the warning shows do not count (as
   // for the screen's own timer); "I am here" asks at once (the frame's `stay`). Offline: nothing is sent, nothing queued. A screen
-  // that slept through its own sign-out signs out when it wakes or is touched, before anything else hears that event (S2).
+  // that slept through its own sign-out signs out when it wakes or is touched, before anything else hears that event (S2), and
+  // the tap's click goes nowhere (FR-8b, R2); a wall clock set forward while the page was in view signs nobody out (R1).
   const warningNow = useRef(false)
   warningNow.current = idle.warning
   const endedNow = useRef(sessionEnded)
@@ -612,7 +614,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   useEffect(() => {
     if (idleMinutes === null) return
     heartbeat.start(idleMinutes)
-    const stopListening = listenForTouches(heartbeat, { target: window, warning: () => warningNow.current })
+    const stopListening = listenForTouches(heartbeat, { target: window, warning: () => warningNow.current, hidden: () => document.visibilityState === 'hidden' })
     return () => {
       stopListening()
       heartbeat.stop()

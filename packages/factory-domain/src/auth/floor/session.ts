@@ -135,6 +135,25 @@ export function idleEndAt(now: Date, idleMinutes: number, endsAt: Date): Date {
 }
 
 /**
+ * The authenticator's slide (FR-8): the new idle end for a request at `now`, or null when the end stays. It moves when half a
+ * step passed since the last move — or, FR-8b (review R3), when the move would put the end at least half a step later. With the
+ * same minutes the second adds nothing (every writer stores `lastSeenAt` with `idleEndAt` of it, so the end would move on by
+ * the time since the last move, or not at all at the shift end). After the office RAISED the site's minutes it moves the end at
+ * once: the stored end still has the old minutes and their shorter step, and the new, longer half step must not keep it there
+ * while the screen (which keeps the old minutes until the next sign-in) is touched. Lowered minutes move it as before.
+ */
+export function idleSlide(
+  session: { readonly lastSeenAt: Date; readonly idleExpiresAt: Date; readonly endsAt: Date },
+  now: Date,
+  idleMinutes: number,
+): Date | null {
+  const half = idleSlideEveryMs(idleMinutes)
+  const next = idleEndAt(now, idleMinutes, session.endsAt)
+  const sinceMove = now.getTime() - session.lastSeenAt.getTime()
+  return sinceMove >= half || next.getTime() - session.idleExpiresAt.getTime() >= half ? next : null
+}
+
+/**
  * FR-8 (R3 F4): the issue a floor request's 401 carries when its session ran out by idle time — the floor screen then says
  * the idle words ("signed out after a time without use"), not "shift end, or the office". The API's own words are for logs.
  */

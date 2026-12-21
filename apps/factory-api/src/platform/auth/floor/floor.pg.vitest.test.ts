@@ -469,6 +469,28 @@ describe('FR-8 — a 1-minute idle holds on the server (R3 #10)', () => {
     expect(changed.body).toMatchObject({ mode: 'LINE', lineId: site.lineId })
     expect((await me(device)).status).toBe(401)
   })
+
+  // FR-8b (review R3): the screen keeps its minutes until the next sign-in; the server must not keep the old end while it waits
+  // the new, longer half step (before FR-8b: the end stayed at the old minute + 15 s, 10 s before a screen touched 25 s in).
+  it('the office raises the minutes during a session: the next request that reads them moves the end at once', async () => {
+    const site = await oneMinuteSite('F8D')
+    const device = await tablet(site)
+    const eva = await worker(site, 'Eva Made-up')
+    expect((await signIn(device, eva)).status).toBe(200)
+    const sessionId = (await currentSession(device.deviceId))!
+    expect((await send(office, 'PUT', `/auth/floor/sites/${site.id}/settings`, { idleMinutes: 10, shiftEnds: [] })).status).toBe(200)
+    // 8 s after the sign-in: past the 1-minute half step (7.5 s), inside the 10-minute one (30 s).
+    h.clock.advance(8_000)
+    const raised = await me(device)
+    expect(raised.status).toBe(200)
+    expect(raised.body.session.idleMinutes).toBe(10)
+    const moved = h.clock.now().getTime()
+    expect(await sessionEnd(sessionId)).toBe(moved + 10 * IDLE + 60_000)
+    // From then on the 10-minute rule: within its half step nothing moves.
+    h.clock.advance(10_000)
+    expect((await me(device)).status).toBe(200)
+    expect(await sessionEnd(sessionId)).toBe(moved + 10 * IDLE + 60_000)
+  })
 })
 
 describe('badge alone starts work, as a site setting (Owner answer F1 a)', () => {
