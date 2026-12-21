@@ -27,8 +27,9 @@ import { LOCAL_COOKIE_SECRET } from '../../env'
  *   - the reception report (GET, reserve, the note sent to the buyer, ./reception-report);
  *   - the warehouse tasks (GET list and counts, GET one, a source asked for, cancel, create; ./tasks);
  *   - the lab's trace when a lot is blocked (../quality/lab/decisions.ts);
- *   - the rolls (the list, the scanned tag) of a lot of P1's own material (./rolls);
- *   - B-PR-10's whole-warehouse check (./ledger/access.ts assertWholeWarehouse): asked with the route's own permission.
+ *   - the rolls (the list, the scanned tag) and the leather dashboard's hides of a lot of P1's own material (./rolls, ./hides);
+ *   - B-PR-10's whole-warehouse check (./ledger/access.ts assertWholeWarehouse): asked with the route's own permission (and the
+ *     put-away scan, ./putaway, now asks it as the bin-move scan does).
  *
  * Purchase orders to P2 are made up here; every name, number and quantity is made up.
  * Run with `node scripts/factory/run-pg-tests.mjs modules/inventory/inventory-walls` (one file).
@@ -56,21 +57,31 @@ const A = {
   liningGRY: idOf('product:item-colour:lining:GRY'),
   holding: idOf('warehouse:location:A1-HOLD'),
   leatherLot: idOf('inventory:lot:LEA-01'),
+  /** T-IW-P1-OWN: lining P1 sent us for its orders (Lot.ownerPartyId = P1), and its roll; our own roll beside it. Made in beforeAll. */
+  ownedLot: newId(),
+  p1Roll: newId(),
+  ourRoll: newId(),
+  /** T-IW-P1-LEA: leather P1 sent us (owned, in quarantine), one hide of it on hand in A1-STORE-01. Made in beforeAll. */
+  ownedLeather: newId(),
+  p1Hide: newId(),
+  bin: idOf('inventory:location:A1-STORE-01'),
   deviceA1: idOf('device:A1:cutting'),
   operatorA1: idOf('worker:A1:operator'),
 }
 
 const grant = (permissions: Permission[], parties: Grant['parties'] = 'all', companies: Grant['companies'] = 'all', sites: Grant['sites'] = 'all'): Grant => ({ permissions, companies, sites, parties })
 const VIEW: Permission = 'inventory.stock.view'
-const OFFICE: Permission[] = [VIEW, 'inventory.reserve', 'inventory.tasks.manage', 'threads.read', 'threads.post', 'quality.lots.view', 'quality.lots.reject']
+const OFFICE: Permission[] = [VIEW, 'inventory.reserve', 'inventory.tasks.manage', 'inventory.issue', 'threads.read', 'threads.post', 'quality.lots.view', 'quality.lots.reject']
 const SESSIONS: Record<string, SessionContext> = {
   floor: { audience: 'floor', tenantId: A.tenant, actorId: A.operatorA1, siteId: A.siteA1, deviceId: A.deviceA1, grants: [grant(['floor.work', 'inventory.receive', 'inventory.locations.view'], 'all', [A.companyA], [A.siteA1])] },
   // The production unit / the stores: every customer (the buyer of the seed, who also names the order of goods without a PO).
-  every: { audience: 'office', tenantId: A.tenant, actorId: A.member, grants: [grant([...OFFICE, 'inventory.unplanned.decide', 'tasks.manage', 'home.view', 'parties.view'])] },
+  every: { audience: 'office', tenantId: A.tenant, actorId: A.member, grants: [grant([...OFFICE, 'inventory.transfer', 'inventory.unplanned.decide', 'tasks.manage', 'home.view', 'parties.view'])] },
   // The same rights, limited to customer P2 (a real person of the seed: the owner user).
   limited: { audience: 'office', tenantId: A.tenant, actorId: A.owner, grants: [grant(OFFICE, [A.P2])] },
   // B-PR-10's weak spot: the stock view limited to P2, and one more grant over every customer for something else (the threads).
   mixed: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grant([VIEW], [A.P2]), grant(['threads.read'])] },
+  // The put-away scan's right, limited to P2.
+  limitedMover: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grant(['inventory.transfer', VIEW], [A.P2])] },
   // Every customer at company A's site A1, limited to P2 everywhere else: a list over every site needs every customer everywhere.
   halfWhole: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grant([VIEW], 'all', [A.companyA], [A.siteA1]), grant([VIEW], [A.P2])] },
 }
@@ -122,6 +133,36 @@ beforeAll(async () => {
   await seedCore({ db: database, namespace: ns })
   world = await seedWarehouseDepth({ db: database, namespace: ns })
   await seedRoles({ db: database, namespace: ns })
+  // A lot of P1's own material beside ours (no receipt line: a customer's lot by the database's rule, Lot_owner_check), one roll
+  // of each (no place: listed with state=all).
+  await admin(
+    `INSERT INTO "Lot" (id, "tenantId", "companyId", "siteId", "itemId", "itemColourId", code, "ownerPartyId")
+     SELECT $1, "tenantId", "companyId", "siteId", "itemId", "itemColourId", 'T-IW-P1-OWN', $2 FROM "Lot" WHERE id = $3`,
+    [A.ownedLot, A.P1, world.lotId],
+  )
+  for (const [rollId, lotId, code] of [[A.p1Roll, A.ownedLot, 'RL-IW-P1-1'], [A.ourRoll, world.lotId, 'RL-IW-OWN-1']] as const) {
+    await admin(
+      `INSERT INTO "FabricRoll" (id, "tenantId", "companyId", "siteId", "itemId", "lotId", code, length, uom, "lengthLeft")
+       SELECT $1, "tenantId", "companyId", "siteId", "itemId", id, $3, 40, 'M'::"Uom", 40 FROM "Lot" WHERE id = $2`,
+      [rollId, lotId, code],
+    )
+  }
+  // …and leather P1 sent us, one hide of it on hand (a customer's own lot is never valued: no valuation row).
+  await admin(
+    `INSERT INTO "Lot" (id, "tenantId", "companyId", "siteId", "itemId", "itemColourId", code, "requiresCrViTest", "crViLimitMgKg", "ownerPartyId")
+     SELECT $1, "tenantId", "companyId", "siteId", "itemId", "itemColourId", 'T-IW-P1-LEA', "requiresCrViTest", "crViLimitMgKg", $2 FROM "Lot" WHERE id = $3`,
+    [A.ownedLeather, A.P1, A.leatherLot],
+  )
+  await admin(
+    `INSERT INTO "Hide" (id, "tenantId", "siteId", "lotId", "itemId", code, area, "areaUom", "baseArea")
+     SELECT $1, "tenantId", "siteId", id, "itemId", 'T-IW-P1-H1', 50, 'FT2'::"Uom", 50 FROM "Lot" WHERE id = $2`,
+    [A.p1Hide, A.ownedLeather],
+  )
+  await admin(
+    `INSERT INTO "StockMove" (id, "tenantId", "companyId", "siteId", reason, "itemId", "itemColourId", "lotId", "hideId", "toLocationId", quantity, uom, "baseQuantity", reference, "idempotencyKey", "occurredAt", "createdById")
+     SELECT $1, "tenantId", "companyId", "siteId", 'OPENING'::"StockMoveReason", "itemId", "itemColourId", id, $3, $4, 50, 'FT2'::"Uom", 50, 'Opening (FR-1f test)', $5, now(), $6 FROM "Lot" WHERE id = $2`,
+    [newId(), A.ownedLeather, A.p1Hide, A.bin, `iw-${run}-p1-hide`, A.owner],
+  )
   const strings = (rows: Json[]) => rows.flatMap((row) => Object.values(row).filter((value): value is string => typeof value === 'string' && value.length > 0))
   const workOrders = await admin<{ id: string; number: string; batch: string | null }>(`SELECT id::text, number, "batchNumber" AS batch FROM "WorkOrder" WHERE "partyId" = $1`, [A.P1])
   p1Order = workOrders.find((row) => row.number === 'SEED-WO-0001')!
@@ -132,6 +173,14 @@ beforeAll(async () => {
     ...strings(await admin(`SELECT id::text, number FROM "SalesOrder" WHERE "partyId" = $1`, [A.P1])),
     ...strings(await admin(`SELECT id::text FROM "SalesOrderLine" WHERE "partyId" = $1`, [A.P1])),
     ...strings(await admin(`SELECT code FROM "Style" WHERE "brandPartyId" = $1`, [A.P1])),
+    A.ownedLot,
+    'T-IW-P1-OWN',
+    A.p1Roll,
+    'RL-IW-P1-1',
+    A.ownedLeather,
+    'T-IW-P1-LEA',
+    A.p1Hide,
+    'T-IW-P1-H1',
   ]
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
@@ -284,7 +333,50 @@ describe("FR-1f: the lab's trace — blocking our leather lot, the limited perso
   })
 })
 
-// ---- 4. B-PR-10: the whole warehouse, asked with the route's own permission -------------------------------------------------------
+// ---- 4. the rolls ----------------------------------------------------------------------------------------------------------------
+
+describe("FR-1f: the rolls — a roll of P1's own material is not listed and not found by its tag", () => {
+  it("the every-customer person lists both rolls; the person limited to P2 only ours, and no lot check for P1's lot", async () => {
+    const every = await ok('every', 'GET', '/inventory/rolls?state=all&limit=200')
+    expect((every.rows as Json[]).map((row) => row.id)).toEqual(expect.arrayContaining([A.p1Roll, A.ourRoll]))
+    const limited = await ok('limited', 'GET', '/inventory/rolls?state=all&limit=200')
+    const ids = (limited.rows as Json[]).map((row) => row.id)
+    expect(ids).toContain(A.ourRoll)
+    expect(ids).not.toContain(A.p1Roll)
+    expect(limited.summary.rolls).toBe(every.summary.rolls - 1)
+    holdsNothingOfP1(limited)
+    const named = await ok('limited', 'GET', `/inventory/rolls?state=all&limit=200&lotId=${A.ownedLot}`)
+    expect(named).toMatchObject({ rows: [], lot: null, summary: { rolls: 0 } })
+    holdsNothingOfP1(named)
+    expect((await ok('limited', 'GET', '/inventory/rolls?state=all&limit=200&q=RL-IW-P1')).rows).toEqual([])
+  })
+
+  it("the scanned tag of P1's roll answers as a tag that is not at the person's sites; ours is found", async () => {
+    const walled = await call('limited', 'GET', '/inventory/rolls/lookup?code=rl-iw-p1-1')
+    const madeUp = await call('limited', 'GET', '/inventory/rolls/lookup?code=RL-IW-NONE-1')
+    expect(walled.statusCode, walled.body).toBe(404)
+    expect(said(walled.json())).toEqual(said(madeUp.json()))
+    holdsNothingOfP1(walled.json())
+    expect((await ok('limited', 'GET', '/inventory/rolls/lookup?code=RL-IW-OWN-1')).roll.id).toBe(A.ourRoll)
+    expect((await ok('every', 'GET', '/inventory/rolls/lookup?code=RL-IW-P1-1')).roll.id).toBe(A.p1Roll)
+  })
+})
+
+// ---- 5. the leather dashboard ---------------------------------------------------------------------------------------------------
+
+describe("FR-1f: the leather dashboard — P1's own hides are in no panel and no sum of the person limited to P2", () => {
+  const notReleased = (body: Json): number => (body.onHold.sums as Json[]).reduce((sum, row) => sum + row.lotNotReleased.hides, 0)
+
+  it('the every-customer person counts P1\'s hide in quarantine; the limited person does not', async () => {
+    const every = await ok('every', 'GET', '/inventory/leather/dashboard')
+    const limited = await ok('limited', 'GET', '/inventory/leather/dashboard')
+    expect(notReleased(every)).toBeGreaterThanOrEqual(1)
+    expect(notReleased(limited)).toBe(notReleased(every) - 1)
+    holdsNothingOfP1(limited)
+  })
+})
+
+// ---- 6. B-PR-10: the whole warehouse, asked with the route's own permission -------------------------------------------------------
 
 describe("FR-1f: B-PR-10 — the whole warehouse needs every customer with the route's own right", () => {
   it('a stock view limited to P2 is refused, even with another grant over every customer; the every-customer person reads it', async () => {
@@ -295,6 +387,14 @@ describe("FR-1f: B-PR-10 — the whole warehouse needs every customer with the r
       holdsNothingOfP1(mixed.json())
       expect((await call('every', 'GET', url)).statusCode, url).toBe(200)
     }
+  })
+
+  it('the put-away scan reads the whole warehouse as the bin-move scan does: refused to a person limited to P2', async () => {
+    const limited = await call('limitedMover', 'GET', '/inventory/putaway/scan?code=RL-IW-P1-1')
+    expect(limited.statusCode, limited.body).toBe(403)
+    expect(limited.json().error.message).toBe(EVERY_PARTY_WORDS.en)
+    holdsNothingOfP1(limited.json())
+    expect((await call('every', 'GET', '/inventory/putaway/scan?code=RL-IW-OWN-1')).statusCode).not.toBe(403)
   })
 
   it('every customer at one site, limited to P2 elsewhere: a list over every site is refused', async () => {
