@@ -21,6 +21,7 @@ import {
 } from '@nexus/factory-domain/sales/safety-reports/rules'
 import { SAFETY_REPORT_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
 import { command, type CommandCaller } from '../../../core/command'
+import { ifNothingChanged, NothingChanged } from '../../../core/nothing-changed'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
@@ -304,7 +305,8 @@ export async function changeReport(caller: CommandCaller, reportId: string, body
       ...(body.ownerId !== undefined ? { ownerId: body.ownerId } : {}),
     }
     const fields = CHANGE_FIELDS.filter((field) => body[field] !== undefined)
-    if (fields.length === 0) return { warnings }
+    // FR-25: a body of the version alone changes nothing: nothing written, the report answered as it is.
+    if (fields.length === 0) throw new NothingChanged(warnings)
     const written = await touchReport(tools, row, data)
     tools.audit({
       action: 'safetyReports.change',
@@ -316,7 +318,7 @@ export async function changeReport(caller: CommandCaller, reportId: string, body
     })
     tools.emit({ type: 'safety_report.changed', subject: row.id, companyId: row.companyId, payload: { reportId: row.id, number: row.number, fields: [...fields] } })
     return { warnings }
-  })
+  }).catch(ifNothingChanged((warnings: Issue[]) => ({ result: { warnings }, replayed: false })))
   return { report: await reportRecordOf(caller, seen.id), warnings: result.warnings }
 }
 

@@ -877,6 +877,18 @@ describe('People settings › Payroll and statements (B-W2b-89)', () => {
     expect(record.company.payrollCode).toBeNull()
   })
 
+  it('FR-25: the same three again write nothing: 200 with the settings as they are, no version move, no audit row, no event (was a 500)', async () => {
+    const read = await w.ok('payroll', 'GET', url())
+    const audits = () => count(`FROM "AuditLog" WHERE "recordId" = $1`, [w.T.companyA])
+    const changes = () => count(`FROM "OutboxEvent" WHERE type = 'people_settings.payroll_changed' AND payload->>'companyId' = $1`, [w.T.companyA])
+    const [auditsBefore, changesBefore] = [await audits(), await changes()]
+    const same = await w.ok('payroll', 'PUT', '/people/payroll/settings', { companyId: w.T.companyA, version: read.version, consultantPartyId: consultant, payrollCode: '000777', statementPrinterId: office })
+    expect(same).toMatchObject({ version: read.version, payrollCode: '000777', consultant: { partyId: consultant }, statementPrinter: { id: office } })
+    expect((await w.ok('payroll', 'GET', url())).version).toBe(read.version)
+    expect(await audits()).toBe(auditsBefore)
+    expect(await changes()).toBe(changesBefore)
+  })
+
   it('a named consultant blocked later stays named and is said; the other fields still save', async () => {
     await w.admin(`UPDATE "Party" SET status = 'BLOCKED' WHERE id = $1`, [consultant])
     const read = await w.ok('payroll', 'GET', url())

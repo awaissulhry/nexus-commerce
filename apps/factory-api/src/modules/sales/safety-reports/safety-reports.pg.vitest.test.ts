@@ -265,6 +265,15 @@ describe('quality follows it up: seen, assessed, filed in the register, the auth
     expect(mailed.status).toBe('ASSESSING')
   })
 
+  it('FR-25: a change of the version alone writes nothing: 200 with the report as it is, no version move, no audit row, no event (was a 500)', async () => {
+    const audits = async () => (await one<{ n: number }>(`SELECT count(*)::int AS n FROM "AuditLog" WHERE "recordId" = $1`, [mailed.id])).n
+    const [auditsBefore, eventsBefore] = [await audits(), (await events('safety_report.changed')).length]
+    const same = await done(await patch(browsers.desk, `/sales/safety-reports/${mailed.id}`, { version: mailed.version }))
+    expect(same).toMatchObject({ report: { id: mailed.id, version: mailed.version, status: 'ASSESSING' }, warnings: [] })
+    expect(await audits()).toBe(auditsBefore)
+    expect(await events('safety_report.changed')).toHaveLength(eventsBefore)
+  })
+
   it('files it in the PPE register: a COMPLAINT entry opened for it, its source the report, never the reporter’s words', async () => {
     const filed = await done(await post(browsers.quality, `/sales/safety-reports/${mailed.id}/register-entry`, { version: mailed.version }))
     mailed = filed.report
