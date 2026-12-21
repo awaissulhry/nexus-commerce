@@ -407,7 +407,7 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
   for (const [index, input] of inputs.entries()) {
     const at = `body/lines/${index}`
     if (input.id === undefined) {
-      const draft = await newLineDraft(db, { companyId: order.companyId, taxMode: order.taxMode, party, chain, cache, now, override: body.override /* owr-s4-ov4c (A19) */, managesStyles: planOptions.managesStyles }, { styleId: input.styleId!, colourwayId: input.colourwayId!, sizes: input.sizes ?? [], unitPrice: input.unitPrice, description: input.description, note: input.note }, nextSeq, at, { price: agreed.get(`new:${index}`) ?? null, materialValueId: leatherOfFresh.get(index) ?? null })
+      const draft = await newLineDraft(db, { companyId: order.companyId, taxMode: order.taxMode, party, chain, cache, now, override: body.override /* owr-s4-ov4c (A19) */, managesStyles: planOptions.managesStyles }, { styleId: input.styleId!, colourwayId: input.colourwayId!, sizes: input.sizes ?? [], unitPrice: input.unitPrice, description: input.description, note: input.note, ...(input.madeToMeasure === true ? { madeToMeasure: true } : {}) /* FR-2 (R2 #14) */ }, nextSeq, at, { price: agreed.get(`new:${index}`) ?? null, materialValueId: leatherOfFresh.get(index) ?? null })
       nextSeq += 10
       if (isIssueList(draft)) {
         issues.push(...draft)
@@ -739,7 +739,8 @@ function noteOfKept(input: AmendLineInput, line: LineRecord, sizes: readonly { r
 
 /** The product a line of the change is made of with its sizes: a new line, or one that changes its product or colour in place; null: as it was. */
 function madeOf(line: AmendLineInput, stored: readonly LineRecord[], restyle: boolean): OrderLineSizes<CustomSizeRow> | null {
-  if (line.id === undefined) return line.styleId && line.colourwayId ? { styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.sizes ?? [] } : null
+  // FR-2 (R2 #14): a new made-to-measure line keeps its base size (customSizesFor leaves it as it is).
+  if (line.id === undefined) return line.styleId && line.colourwayId ? { styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.sizes ?? [], ...(line.madeToMeasure === true ? { madeToMeasure: true } : {}) } : null
   const was = restyle ? stored.find((entry) => entry.id === line.id) : undefined
   const [styleId, colourwayId] = [line.styleId ?? was?.styleId, line.colourwayId ?? was?.colourwayId]
   if (!was || !styleId || !colourwayId || (styleId === was.styleId && colourwayId === was.colourwayId)) return null

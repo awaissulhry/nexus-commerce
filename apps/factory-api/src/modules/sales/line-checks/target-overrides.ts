@@ -30,8 +30,8 @@ import type { Reader } from '../quotes/store'
  * An archived style and a colourway that is not active cannot be passed by them (`check/…`, who can is said).
  *
  * FR-2 (fix round 2026-12-21, R2 #14; rule R3): a MADE-TO-MEASURE line asks no size and no SKU of its product — for anyone (a made-to-measure
- * piece is not a SKU): its callers send it with no sizes (orders/pricing newLineDraft, portal-ordering/office checkMapped) and
- * customSizesFor leaves it out, so its base-size rows stay on the line, the product never changes, and Print and start makes the cells
+ * piece is not a SKU): its callers send it with no sizes (orders/pricing newLineDraft, portal-ordering/office checkMapped; a new line asked
+ * after Confirm too: line-asks/office confirmAsks → orders/amend) and customSizesFor leaves it out, so its base-size rows stay on the line, the product never changes, and Print and start makes the cells
  * and warns SIZE_RANGE. A STANDARD line of a product with no size at all keeps its stop SIZE_NOT_OFFERED with who can (orderStopsOf).
  */
 export const TARGET_PASSABLE: ReadonlySet<string> = new Set(['STYLE_ARCHIVED', 'COLOURWAY_NOT_ACTIVE', 'SIZE_NOT_IN_RANGE', 'SIZE_NOT_OFFERED'])
