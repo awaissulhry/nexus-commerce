@@ -13,6 +13,7 @@ import { PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permiss
 import { isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller } from '../../core/command'
+import { NothingChanged } from '../../core/nothing-changed'
 import { actorOf } from '../../core/context'
 import { serverClock } from '../../core/time'
 import { appClock, commandOn } from '../../platform/portal/tasks/clock'
@@ -86,8 +87,6 @@ function isRuleRefusal(error: unknown): boolean {
   const cause = (error as { meta?: { driverAdapterError?: { cause?: { originalCode?: unknown } } } } | null)?.meta?.driverAdapterError?.cause
   return cause?.originalCode === '23514'
 }
-
-class NothingChanged extends Error {}
 
 const portalDay = (app: FastifyInstance): BusinessDate => businessDate(appClock(app).now())
 const officeDay = (): BusinessDate => businessDate(serverClock.now())

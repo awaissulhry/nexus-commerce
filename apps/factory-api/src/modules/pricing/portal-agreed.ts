@@ -11,6 +11,7 @@ import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { PORTAL_AGREED_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal' // N33 F1
 import type { Ask } from '@nexus/factory-domain/views/filters/spec'
 import type { CommandTools } from '../../core/command'
+import { NothingChanged } from '../../core/nothing-changed'
 import type { FilterChoice } from '../../platform/list-filters/source'
 import { asksOf } from '../../platform/list-filters/where' // N33
 import { appClock, commandOn } from '../../platform/portal/tasks/clock'
@@ -50,9 +51,6 @@ import { ensureSteps, isChoiceOf, readSheet, refKey, rowRefsOf, sheetPartiesOf, 
  * The writes run in the partner scope (row-level security by party: another customer's row is as unknown as a wrong id); the sheet
  * and the product checks are read in the tenant's scope as the person, for the session's party only.
  */
-
-/** Nothing changed (every command writes at least one audit row): the sheet as it is. */
-class NothingChanged extends Error {}
 
 interface PortalScope {
   readonly reader: PortalReader

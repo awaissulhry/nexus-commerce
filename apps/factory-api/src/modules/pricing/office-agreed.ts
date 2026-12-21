@@ -29,6 +29,7 @@ import { raiseByPct } from '@nexus/factory-domain/sales/pricelists/pricelists'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { AGREED_PRICE_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
+import { NothingChanged } from '../../core/nothing-changed'
 import { actorOf, type OfficeContext } from '../../core/context'
 import { serverClock } from '../../core/time'
 import { asksOf, choiceOf, filterWhere } from '../../platform/list-filters/where' // N33
@@ -66,9 +67,6 @@ import { defaultStepId, ensureSteps, isChoiceOf, readSheet, readSheets, refKey, 
  * read the new price live (the one price function); nothing is written on them, never on a confirmed line or an invoice. A year never
  * started gets its three steps in the first write (./sheet.ts ensureSteps). Refusals are 4xx in words, never a 500.
  */
-
-/** Nothing changed: no command (every command writes at least one audit row); the sheet as it is. */
-class NothingChanged extends Error {}
 
 function officeOf(caller: CommandCaller): OfficeContext {
   const context = contextOf(caller)
