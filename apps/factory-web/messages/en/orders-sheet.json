@@ -896,7 +896,7 @@
       "withSubject": "The draft “{subject}” is made for this customer.",
       "search": "Find a customer…",
       "none": "No customer found.",
-      "started": "A draft for {customer} is made. It is the first order of the sheet."
+      "started": "A draft for {customer} is made. It is under “Drafts”."
     },
     "delete": {
       "title_one": "Delete this draft?",

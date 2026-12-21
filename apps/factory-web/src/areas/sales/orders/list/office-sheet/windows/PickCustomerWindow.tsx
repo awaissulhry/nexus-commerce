@@ -15,8 +15,8 @@ import { refusalWordsOf } from '../use-office-sheet'
 
 /**
  * owb-of3 step 3 (L2) — the "New order" row in the office: pick the customer, then today's office start (`POST /sales/order-requests`,
- * ONE customer and the subject typed in the row, if any) makes the draft; the sheet reads again and the new draft is its first order,
- * ready to type in. Nothing else is asked here (the draft page holds the rest).
+ * ONE customer and the subject typed in the row, if any) makes the draft; the sheet reads again. PR-25: the words say where it is — under
+ * Drafts (the All tab keeps no draft: factory-domain orders-sheet SHEET_LIFE_KEEPS). Nothing else is asked here (the draft page holds the rest).
  * owr-s2-14: the factory Modal (lib/i18n/ds-parts) with the design's head tile — the design types the customer in the row
  * (`prototype/js/sheet.js:198`, no window); the ONE head rule `ui.js:282` M_ICON /customer/ = users, blue (lucide Users).
  */

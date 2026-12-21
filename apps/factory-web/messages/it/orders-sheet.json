@@ -896,7 +896,7 @@
       "withSubject": "La bozza “{subject}” viene fatta per questo cliente.",
       "search": "Trova un cliente…",
       "none": "Nessun cliente trovato.",
-      "started": "La bozza per {customer} è fatta. È il primo ordine del foglio."
+      "started": "La bozza per {customer} è fatta. È sotto “Bozze”."
     },
     "delete": {
       "title_one": "Eliminare questa bozza?",

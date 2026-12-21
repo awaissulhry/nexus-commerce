@@ -689,6 +689,13 @@ export interface LineHold {
 }
 export const lineHoldsOf = (request: Pick<DraftRequest, 'problems' | 'lines' | 'customLines'>, kit: WordsKit): LineHold[] =>
   request.problems.flatMap((problem) => (problem.lineId !== null && holdsSend(problem.code) ? [{ lineId: problem.lineId, field: fieldOfProblem(problem), words: problemWords(problem, request.lines, kit, request.customLines ?? []) }] : []))
+/**
+ * PR-25 (the Owner's R3: a business check is a warning, never a stop): the office's grid says on a line's Product cell that its product is
+ * not in this customer's catalogue (the office may name one of our range; its Confirm then asks to go on anyway) — the office's voice
+ * (`office.problem.STYLE_NOT_SOLD`, the kit's door). Nothing else of the customer's Send holds is said in the office's grid.
+ */
+export const officeLineWarningsOf = (request: Pick<DraftRequest, 'problems' | 'lines' | 'customLines'> | null | undefined, kit: WordsKit): LineHold[] =>
+  request ? lineHoldsOf({ ...request, problems: request.problems.filter((problem) => problem.code === 'STYLE_NOT_SOLD') }, kit) : []
 export function sendHoldOf(request: Pick<DraftRequest, 'problems' | 'lines' | 'customLines'>, rows: readonly Pick<ProductRow, 'id' | 'seq'>[], kit: WordsKit): SendHold | null {
   const holding = request.problems.filter((problem) => holdsSend(problem.code))
   const first = holding[0]

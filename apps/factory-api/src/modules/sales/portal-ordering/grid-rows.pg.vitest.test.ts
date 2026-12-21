@@ -434,6 +434,28 @@ describe('s2-grid: a write whose rows are all refused, and the customer’s own 
     expect((answer.rows as Json[]).map((row) => [row.ok, row.code, row.issues.map((issue: Json) => issue.message)])).toEqual(ids.map(() => [false, 'INVALID', ['Not a style of your catalogue.']]))
     expect(answer.request.version).toBe(made.version)
   })
+
+  // PR-25 (the Owner's R3: a business check is a warning, never a stop; R1: the brand wall is never overridable).
+  it('PR-25: the office names a style of our range the customer is not offered — taken, with STYLE_NOT_SOLD; the portal is refused in words; another customer’s design stays refused at the office, in words', async () => {
+    const made = await draft(browsers.buyer, 'Made-up order, a style of our range not offered')
+    const range = await design(browsers.buyer, 'Made-up team hoodie of our range')
+    await turned(range!, `"brandPartyId" = NULL`) // a style of our open range (as the office's Product list offers it), in no customer's catalogue
+    const theirs = await design(browsers.other, 'Made-up suit of customer B, PR-25')
+    // The portal: refused, and its words say why (never only "This row is not valid.").
+    const portal = await ok(browsers.buyer, 'PUT', rowsUrl(made.id), { version: made.version, rows: [{ key: 'p-1', styleId: range, size: '52', pieces: 2 }] })
+    expect(portal.rows[0]).toMatchObject({ ok: false, code: 'INVALID', words: { en: 'This product is not in your catalogue: pick one from the list, or write it in your own words.' } })
+    expect(portal.request.version).toBe(made.version)
+    // The office: our range is taken (a described line that keeps STYLE_NOT_SOLD — the Product cell's warning, the Confirm's question);
+    // another customer's own design is refused, in the office's words, naming no one.
+    const office = (await officeSaveRows(h.app, manager(), made.id, { version: made.version, rows: [{ key: 'o-1', styleId: range, size: '52', pieces: 2 }, { key: 'o-2', styleId: theirs, size: '52', pieces: 1 }] })) as Json
+    expect(office.rows[0]).toMatchObject({ key: 'o-1', ok: true })
+    expect(office.rows[1]).toMatchObject({ key: 'o-2', ok: false, code: 'INVALID', words: { en: 'This customer cannot order this product: pick one from the list, or write it in words.' } })
+    expect(JSON.stringify(office.rows[1])).not.toContain('customer B')
+    const line = (office.request.customLines as Json[]).find((entry) => entry.style?.id === range)!
+    expect(line).toMatchObject({ kind: 'DESCRIBED', style: { id: range } })
+    expect((line.problems as Json[]).map((problem) => problem.code)).toContain('STYLE_NOT_SOLD')
+    expect((await liveLines(made.id)).map((entry) => entry.key)).toEqual(['o-1'])
+  })
 })
 
 describe('s2-grid: rows with no value, and what Confirm carries', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {

@@ -1601,7 +1601,7 @@ export async function addCustomLine(writer: DraftWriter, requestId: string, body
   checkChoices(line.choices, 'body/line/choices')
   const { catalogue, mtm } = await customFactsOf(writer, row, [line.styleId])
   if (line.kind === 'MADE_TO_MEASURE' && !mtm.open) throw mtmClosed(writer)
-  const issues = checkCustomLine(line, catalogue, mtm)
+  const issues = checkCustomLine(line, catalogue, mtm, undefined, writer.door) // PR-25: the office may name our open range too
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   await onDraft(writer, 'portalOrdering.addCustomLine', row, body.version, { requestId, line }, idempotencyKey, async (tools) => {
     const existing = await readLines(tools.tx, [row.id])
@@ -1636,7 +1636,7 @@ export async function addSentLine(writer: DraftWriter, row: RequestRow, body: Pa
   checkChoices(line.choices, 'body/line/choices')
   const { catalogue, mtm } = await customFactsOf(writer, row, [line.styleId])
   if (line.kind === 'MADE_TO_MEASURE' && !mtm.open) throw mtmClosed(writer)
-  const issues = checkCustomLine(line, catalogue, mtm)
+  const issues = checkCustomLine(line, catalogue, mtm, undefined, writer.door) // PR-25: the office may name our open range too
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   try {
     await commandOn(writer.app, writer.request, { name: SENT_LINE_ADDED_ACTION, idempotencyKey, input: { requestId: row.id, line }, record: { type: 'PortalOrderRequest', id: row.id, expectedVersion: body.version } }, async (tools) => {
@@ -1692,7 +1692,7 @@ export async function changeCustomLine(writer: DraftWriter, requestId: string, l
   // The shape always; against today's catalogue and garment types only what this change asks (a style that stopped being sold, or a
   // garment type no longer offered, stays a problem of the line to fix, never a refusal of an unrelated change).
   const styleAsked = body.styleId !== undefined || body.colourwayId !== undefined
-  const issues = checkCustomLine(next, catalogue, mtm, 'body').filter((issue) => (styleAsked || !/\/(styleId|colourwayId)$/.test(issue.path)) && (body.garmentType !== undefined || !issue.path.endsWith('/garmentType')))
+  const issues = checkCustomLine(next, catalogue, mtm, 'body', writer.door).filter((issue) => (styleAsked || !/\/(styleId|colourwayId)$/.test(issue.path)) && (body.garmentType !== undefined || !issue.path.endsWith('/garmentType')))
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   // owr-s1-f4s (F4, owr-b-78 parity; the lead 12-05): a described line given its product (the office's sheet, the Lines tab) keeps its
   // leather — the new style's MATERIAL value of its material choice's name, or none — in the SAME update as the product, through b-78's

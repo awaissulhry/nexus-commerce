@@ -8,6 +8,7 @@ import { choiceProblems, type DraftChoice } from '@nexus/factory-domain/sales/po
 import {
   gridLineAfter,
   gridRowWords,
+  invalidRowWords,
   isCustomKind,
   lineLayoutOf,
   lineLayoutProblems,
@@ -130,6 +131,8 @@ interface PeopleMove {
 }
 
 const refusal = (key: string, lineId: string | null, code: GridRowCode, issues: Issue[] = [], size?: string, who?: Words): RowVerdict => ({ key, lineId, ok: false, code, words: gridRowWords(code, size, who), issues })
+/** PR-25: an INVALID row's words name its first issue (the product, its colour, its garment type; else the server's words), never only "not valid". */
+const refusedInvalid = (key: string, lineId: string | null, issues: Issue[], door: 'portal' | 'office'): RowVerdict => ({ key, lineId, ok: false, code: 'INVALID', words: invalidRowWords(issues[0], door), issues })
 const keep = <T>(asked: T | undefined, now: T): T => (asked === undefined ? now : asked)
 const sizeRowsOf = (sizes: readonly SizeAsk[]): SizeAsk[] => sizes.map((entry) => ({ size: entry.size, quantity: entry.quantity }))
 
@@ -249,7 +252,7 @@ async function planRow(writer: DraftWriter, facts: WriteFacts, plans: ReadonlyMa
     // problem of the line, never a refusal of an unrelated cell.
     const productChanged = now === null || styleChanged || colourwayId !== now.colourwayId
     const garmentChanged = now === null || cells.garmentType !== now.garmentType
-    issues.push(...checkCustomLine({ ...cells, kind }, facts.catalogue, facts.mtm, at).filter((issue) => (productChanged || !/\/(styleId|colourwayId)$/.test(issue.path)) && (garmentChanged || !issue.path.endsWith('/garmentType'))))
+    issues.push(...checkCustomLine({ ...cells, kind }, facts.catalogue, facts.mtm, at, writer.door).filter((issue) => (productChanged || !/\/(styleId|colourwayId)$/.test(issue.path)) && (garmentChanged || !issue.path.endsWith('/garmentType'))))
   }
 
   // The line's own delivery address.
@@ -271,7 +274,7 @@ async function planRow(writer: DraftWriter, facts: WriteFacts, plans: ReadonlyMa
     if (!parsed.ok) issues.push({ path: `${at}/ownValues/${at2}/value`, message: parsed.words[writer.locale] })
     else ownValues.push({ column: { id: column.id, name: column.name, kind: column.kind }, fields: parsed.fields })
   }
-  if (issues.length > 0) return refusal(asked.key, lineId, 'INVALID', issues)
+  if (issues.length > 0) return refusedInvalid(asked.key, lineId, issues, writer.door) // PR-25: its words say why
 
   // owr-b-78 / owr-s1-f4s: the line's leather follows its material choice for a style the customer may order today (choice-leather.ts).
   const choicesNow = choices !== undefined ? choices : before?.choices !== undefined ? before.choices : (line?.choices ?? null)
