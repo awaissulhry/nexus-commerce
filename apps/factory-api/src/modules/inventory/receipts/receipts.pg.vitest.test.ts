@@ -433,6 +433,14 @@ describe('reversing a receipt', () => {
     })
     const error = await refused('manager', 'POST', `/inventory/receipts/${receipt.id}/reverse`, { version: view.version, reason: 'Wrong supplier' }, 409)
     expect(error).toMatchObject({ code: 'conflict', message: `The receipt's stock was used since it was posted. ${words}`, issues: [{ path: 'blockers/ISSUED', message: words }] })
+    // FR-1c (the brand wall): a person limited to the supplier P2 reads its receipt, but SEED-WO-0001 is customer P1's: named without its number.
+    const walled = (await ok('limitedOwn', 'GET', `/inventory/receipts/${receipt.id}`)).receipt
+    const wallWords = `hide ${hides[0]!.code} is issued to work order of another customer: return it to A1-RCV or reverse the issue first, then reverse the receipt.`
+    expect(walled.reversal.blockers).toEqual([{ code: 'ISSUED', path: 'blockers/ISSUED', message: wallWords, where: 'of another customer', items: [{ kind: 'HIDE', code: hides[0]!.code }] }])
+    expect(JSON.stringify(walled)).not.toContain('SEED-WO-0001')
+    const wallError = await refused('limitedOwn', 'POST', `/inventory/receipts/${receipt.id}/reverse`, { version: view.version, reason: 'Wrong supplier' }, 409)
+    expect(wallError).toMatchObject({ code: 'conflict', issues: [{ path: 'blockers/ISSUED', message: wallWords }] })
+    expect(JSON.stringify(wallError)).not.toContain('SEED-WO-0001')
     expect((await ok('viewer', 'GET', `/inventory/receipts/${receipt.id}`)).receipt).toMatchObject({ status: 'POSTED', version: view.version })
     expect(await admin(`SELECT "qualityStatus"::text AS status FROM "Lot" WHERE id = $1`, [lotId])).toEqual([{ status: 'RELEASED' }])
 

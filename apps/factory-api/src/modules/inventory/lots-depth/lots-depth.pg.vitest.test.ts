@@ -394,7 +394,7 @@ describe('the dated trace report (SCM-242)', () => {
     expect(pdf.report.counts.nodes).toBeGreaterThanOrEqual(4)
     expect(pdf.file).toMatchObject({ name: `trace-report-${LOT.code}-${today}.pdf`, contentType: 'application/pdf' })
     const [file] = await admin<Json>(`SELECT "recordType", "recordId", kind::text, status::text, visibility::text[] AS visibility, "retainUntil" FROM "StoredFile" WHERE id = $1`, [pdf.file.id])
-    expect(file).toMatchObject({ recordType: 'Lot', recordId: LOT.id, kind: 'DOCUMENT', status: 'AVAILABLE', visibility: ['OFFICE'] })
+    expect(file).toMatchObject({ recordType: 'TraceReport', recordId: LOT.id, kind: 'DOCUMENT', status: 'AVAILABLE', visibility: ['OFFICE'] })
     expect(new Date(file!.retainUntil).getUTCFullYear()).toBe(new Date().getUTCFullYear() + 10)
     const csv = await ok('quality', 'POST', '/inventory/trace/report', { ...body, format: 'CSV', language: 'en', audience: 'NOTIFIED_BODY', recipient: 'Notified body 0000', reference: null, asOf: today }, 201)
     expect(csv.file).toMatchObject({ contentType: 'text/csv' })

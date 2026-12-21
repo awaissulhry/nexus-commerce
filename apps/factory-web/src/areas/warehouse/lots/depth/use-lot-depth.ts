@@ -7,7 +7,7 @@ import { isApiError } from '../../../../lib/api/errors'
 import { storeUrl } from '../../../../record-panels/store'
 import { phrase, readProblem } from '../../../_shared/stock/model'
 import { part, PART_LOADING, type Part } from '../shared/model'
-import { checkLifecycle, fileLink, lotDepth, makeTraceReport, regroupLot, saveAttributes, splitLot, splitRead, traceReports, type LotDepth, type TraceReportRow } from './api'
+import { checkLifecycle, lotDepth, makeTraceReport, regroupLot, saveAttributes, splitLot, splitRead, reportFileLink, traceReports, type LotDepth, type TraceReportRow } from './api'
 import { attributeChanges, attributeDraftOf, attributeProblems, blankReport, DEPTH_NAMESPACE, depthCan, draftOf, regroupBodyOf, reportBodyOf, reportHeld, splitBodyOf, splitHeld, splitProblem, todayIn } from './model'
 import type { AttributesDialog, LotDepthActions, LotDepthModel, ReportDialog, SplitDialog } from './view-model'
 
@@ -144,7 +144,7 @@ export function useLotDepth(api: ApiClient, lotId: string, permissions: readonly
     async (fileId: string, tab?: Window | null) => {
       const target = tab === undefined ? window.open('', '_blank') : tab
       try {
-        const link = await fileLink(api, fileId)
+        const link = await reportFileLink(api, fileId)
         const url = storeUrl(link.url)
         if (target && !target.closed) target.location.href = url
         else window.location.assign(url)

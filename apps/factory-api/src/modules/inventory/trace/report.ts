@@ -1,4 +1,6 @@
+import type { FastifyRequest } from 'fastify'
 import PDFDocument from 'pdfkit'
+import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -18,16 +20,21 @@ import {
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { TRACE_NODE_KINDS, type TraceDirection, type TraceStartKind } from '@nexus/factory-domain/inventory/trace/rules'
 import { command, type CommandCaller } from '../../../core/command'
+import { actorOf } from '../../../core/context'
 import { serverClock, type Clock } from '../../../core/time'
 import { companyLegalOf } from '../../../platform/documents/documents'
 import { PDF_CREATOR } from '../../../platform/documents/pdf'
 // B-W2b-GF2 (G076): embedded fonts, so every European letter prints (the standard fonts printed "?").
 import { FONT, printableText, useFonts } from '../../../platform/documents/fonts'
-import { putGeneratedFile, recordGeneratedFile } from '../../../platform/files/files'
+import { downloadFile, putGeneratedFile, recordGeneratedFile, systemCallerOf } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
 import { mayAt, officeContextOf } from '../ledger/access'
 import { readStart, type StartRecord } from './load'
 import { traceFrom } from './trace'
+// FR-1c (the brand wall): a record of another customer's is not reported, nor listed, nor named among the parts.
+import { seesEveryCustomer } from '../../quality/wall'
+import { startWalled } from './wall'
+import { can } from '@nexus/factory-domain/core/permissions'
 
 /**
  * The dated trace report (B-W2b-313; SCM-242; design warehouse.lots lt-report "direction · as of date · for (customer /
@@ -44,8 +51,20 @@ import { traceFrom } from './trace'
  *                                   office only, kept ten years: the evidence of what was answered), the audit row
  *                                   `inventory.traceReport` on the record (what was asked, by whom, when; the counts) and
  *                                   `lot.trace_report_made`. The answer names the file: the screen opens GET
- *                                   /files/:fileId/download in a new tab.
+ *                                   /inventory/trace/reports/:fileId/download in a new tab.
  *   GET  /inventory/trace/reports?kind=&id=   the reports made for a record, newest first (inventory.stock.view).
+ *   GET  /inventory/trace/reports/:fileId/download   a link to a report's file (60 seconds): FR-1c, see below.
+ *
+ * FR-1c (the brand wall, wall.ts): for a person limited to some customers the start must be of a customer they reach (else
+ * not found, both routes), the report is B-W2a-27's trace as they may see it (traceFrom walls it: one neutral node where it
+ * links to another customer's records), a part the start became that is another customer's is left out of the parts, and
+ * the list shows them only the reports they made (a report holds its maker's view; its recipient may be a customer).
+ * The file is the same: it is kept under a record type of its own (TRACE_REPORT_FILES, platform/files MODULE_READ_FILES), so the
+ * generic files routes neither list nor open it (before, it hung on the start record and anyone with files.read who reached that
+ * record — a hide, an opening-stock lot: the company only — downloaded the maker's full view). Only the download route here
+ * opens it: files.read at its company, the start not walled for the reader, and the reader its maker or a person who reaches
+ * every customer. The files made before FR-1c moved to TRACE_REPORT_FILES too, on the same start record (packages/factory-db
+ * …_files_trace_reports_guards: the files both audit rows of a report name, this command's two).
  */
 
 let clock: Clock = serverClock
@@ -54,7 +73,13 @@ export function useTraceReportClock(next: Clock | undefined): void {
   clock = next ?? serverClock
 }
 
-/** The model a start kind's record is (the report's file belongs to it). */
+/**
+ * FR-1c: the record type a trace report's file is kept under (record id: the start's), read only through this module
+ * (platform/files/owned.ts MODULE_READ_FILES and MODULE_OWNED_FILES).
+ */
+export const TRACE_REPORT_FILES = 'TraceReport'
+
+/** The model a start kind's record is (the report's audit row and event name it). */
 export const RECORD_TYPE_OF: Readonly<Record<TraceStartKind, string>> = Object.freeze({ LOT: 'Lot', HIDE: 'Hide', BUNDLE: 'Bundle', WORK_ORDER: 'WorkOrder', SERIAL: 'GarmentSerial', SHIPMENT: 'Shipment' })
 const LABEL: Readonly<Record<TraceStartKind, string>> = { LOT: 'Lot', HIDE: 'Hide', BUNDLE: 'Bundle', WORK_ORDER: 'Work order', SERIAL: 'Serial', SHIPMENT: 'Shipment' }
 /** Ten years (Reg. (EU) 2016/425 art. 8(3), 10(3)): the answer given is kept as long as the PPE's documentation. */
@@ -274,7 +299,23 @@ async function startFor(caller: CommandCaller, kind: TraceStartKind, id: string)
   const context = officeContextOf(caller)
   const start = isUuid(id) ? await caller.withClient((client) => readStart(client, kind, id)) : null
   if (!start || !mayAt(context, INVENTORY_STOCK_VIEW, start)) throw new NotFoundError(`${LABEL[kind]} not found.`)
+  // FR-1c: a start of another customer's is as unknown as a wrong id.
+  if (await caller.withClient((client) => startWalled(client, actorOf(context), INVENTORY_STOCK_VIEW, start))) throw new NotFoundError(`${LABEL[kind]} not found.`)
   return start
+}
+
+/** FR-1c: the parts the start became, less another customer's (a part gone meanwhile stays: its trace is not found, as before). */
+async function reachedIncludes(caller: CommandCaller, includes: readonly Include[]): Promise<Include[]> {
+  const actor = actorOf(officeContextOf(caller))
+  if (seesEveryCustomer(actor, INVENTORY_STOCK_VIEW)) return [...includes]
+  return caller.withClient(async (client) => {
+    const kept: Include[] = []
+    for (const include of includes) {
+      const part = await readStart(client, include.kind, include.id)
+      if (!part || !(await startWalled(client, actor, INVENTORY_STOCK_VIEW, part))) kept.push(include)
+    }
+    return kept
+  })
 }
 
 /** POST /inventory/trace/report. */
@@ -290,7 +331,7 @@ export async function makeTraceReport(caller: CommandCaller, body: TraceReportBo
 
   // The trace as the caller may see it, and what the start became through splits.
   const main = await traceFrom(caller, { kind: body.kind, id: body.id, direction: body.direction })
-  const includes = await includesOf(caller, start)
+  const includes = await reachedIncludes(caller, await includesOf(caller, start))
   const others = await Promise.all(
     includes.map(async (include) => {
       try {
@@ -312,7 +353,8 @@ export async function makeTraceReport(caller: CommandCaller, body: TraceReportBo
   retainUntil.setUTCFullYear(retainUntil.getUTCFullYear() + RETENTION_YEARS)
   const prepared = await putGeneratedFile(processFiles(), caller, {
     companyId: start.companyId,
-    recordType,
+    // FR-1c: under its own record type, never the start record's (see the header).
+    recordType: TRACE_REPORT_FILES,
     recordId: start.id,
     kind: 'DOCUMENT',
     originalName: report.fileName,
@@ -360,9 +402,13 @@ export async function makeTraceReport(caller: CommandCaller, body: TraceReportBo
 /** GET /inventory/trace/reports?kind=&id=: the reports made for a record, newest first (what was asked, when, by whom). */
 export async function listTraceReports(caller: CommandCaller, query: { readonly kind: TraceStartKind; readonly id: string }) {
   const start = await startFor(caller, query.kind, query.id)
+  const context = officeContextOf(caller)
+  // FR-1c: a report holds the trace as its maker saw it (and its recipient may be a customer): a person limited to some customers
+  // lists only the reports they made themselves.
+  const own = seesEveryCustomer(actorOf(context), INVENTORY_STOCK_VIEW) ? {} : { actorId: context.actorId }
   return caller.withClient(async (client) => {
     const rows = await client.auditLog.findMany({
-      where: { recordType: RECORD_TYPE_OF[start.kind], recordId: start.id, action: 'inventory.traceReport' },
+      where: { recordType: RECORD_TYPE_OF[start.kind], recordId: start.id, action: 'inventory.traceReport', ...own },
       orderBy: [{ at: 'desc' }, { id: 'desc' }],
       select: { at: true, actorId: true, after: true },
       take: 100,
@@ -386,4 +432,29 @@ export async function listTraceReports(caller: CommandCaller, query: { readonly 
       }),
     }
   })
+}
+
+/**
+ * GET /inventory/trace/reports/:fileId/download (FR-1c): a link to a trace report's file (60 seconds, platform/files downloadFile
+ * through the module). The same 404 as a wrong id unless: the file is a trace report; the reader has files.read at its company;
+ * its start is one they may trace (inventory.stock.view at its company and site, not another customer's: startFor); and they
+ * made it, or they reach every customer (a report holds its maker's view of the trace).
+ */
+export async function traceReportDownload(request: FastifyRequest, fileId: string) {
+  const context = officeContextOf(request)
+  const actor = actorOf(context)
+  const missing = () => new NotFoundError('File not found.')
+  const file = isUuid(fileId) ? await request.withClient((client) => client.storedFile.findUnique({ where: { id: fileId }, select: { id: true, recordType: true, recordId: true, companyId: true, createdById: true } })) : null
+  if (!file || file.recordType !== TRACE_REPORT_FILES || !can(actor, FILES_READ, { companyId: file.companyId })) throw missing()
+  const made = await request.withClient((client) => client.auditLog.findFirst({ where: { recordId: file.recordId, action: 'inventory.traceReport' }, select: { recordType: true } }))
+  const kind = made ? (Object.keys(RECORD_TYPE_OF) as TraceStartKind[]).find((key) => RECORD_TYPE_OF[key] === made.recordType) : undefined
+  if (!kind) throw missing()
+  try {
+    await startFor(request, kind, file.recordId)
+  } catch (error) {
+    if (error instanceof NotFoundError) throw missing()
+    throw error
+  }
+  if (file.createdById !== context.actorId && !seesEveryCustomer(actor, INVENTORY_STOCK_VIEW)) throw missing()
+  return { download: await downloadFile(processFiles(), { caller: request, system: systemCallerOf(request) }, file.id, { viaModule: true }) }
 }

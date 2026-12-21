@@ -310,6 +310,9 @@ describe('every design case draws in both languages with no key left on screen',
         has(`lt.tree.kind.${kind}`)
         has(`lt.tree.count.${kind}`, { count: 2 })
       }
+      // FR-1c (the brand wall): the one neutral node of a person limited to some customers.
+      has('lt.tree.kind.OTHER_CUSTOMERS')
+      has('lt.tree.otherCustomers')
       for (const code of TRACE_GAP_CODES) has(`lt.tree.gap.${code}`, { at: 'X', count: 2 })
       for (const severity of TRACE_GAP_SEVERITIES) has(`lt.tree.gapTitle.${severity}`)
       for (const kind of TRACE_START_KINDS) has(`lt.find.kind.${kind}`)

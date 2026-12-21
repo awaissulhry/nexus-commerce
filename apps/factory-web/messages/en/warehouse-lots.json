@@ -964,12 +964,14 @@
         "BUNDLE": "Bundle",
         "SERIAL": "Garment",
         "SHIPMENT": "Shipment",
-        "CUSTOMER": "Customer"
+        "CUSTOMER": "Customer",
+        "OTHER_CUSTOMERS": "Other customers"
       },
       "hidden": "not visible to you",
       "received": "received",
       "onHold": "On hold: {reason}",
       "partyHidden": "name not visible to you",
+      "otherCustomers": "Another customer's records: not shown",
       "ddt": "DDT {number}",
       "onHand": "{quantity} on hand",
       "batch": "batch {batch}",

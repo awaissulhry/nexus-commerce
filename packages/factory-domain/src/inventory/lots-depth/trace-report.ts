@@ -60,7 +60,8 @@ export function requestProblems(request: TraceReportRequest, today: BusinessDate
 export interface ReportNode {
   readonly key: string
   readonly kind: string
-  readonly id: string
+  /** Null only for FR-1c's neutral node OTHER_CUSTOMERS ("Another customer's records: not shown"). */
+  readonly id: string | null
   readonly code: string | null
   readonly reach: 'EXACT' | 'POSSIBLE'
   readonly sides: readonly string[]
@@ -114,13 +115,14 @@ const WORDS = {
     for: { CUSTOMER: 'Cliente', NOTIFIED_BODY: 'Organismo notificato', AUTHORITY: 'Autorità' },
     direction: { BACKWARD: 'All’indietro (fino al fornitore)', FORWARD: 'In avanti (fino al cliente)', BOTH: 'In entrambe le direzioni' },
     facts: { recipient: 'Richiesto da', audience: 'Per', reference: 'Riferimento', requestedOn: 'Richiesto il', start: 'Oggetto', direction: 'Direzione', asOf: 'Situazione al', madeAt: 'Redatto il', madeBy: 'Redatto da', note: 'Nota' },
-    kinds: { SUPPLIER: 'Fornitore', RECEIPT: 'Ricevimento', LOT: 'Lotto', HIDE: 'Pelle', SUBCONTRACT: 'Conto lavoro', WORK_ORDER: 'Ordine di produzione', CELL: 'Taglia', BUNDLE: 'Fascio', SERIAL: 'Matricola', SHIPMENT: 'Spedizione', CUSTOMER: 'Cliente' } as Record<string, string>,
+    kinds: { SUPPLIER: 'Fornitore', RECEIPT: 'Ricevimento', LOT: 'Lotto', HIDE: 'Pelle', SUBCONTRACT: 'Conto lavoro', WORK_ORDER: 'Ordine di produzione', CELL: 'Taglia', BUNDLE: 'Fascio', SERIAL: 'Matricola', SHIPMENT: 'Spedizione', CUSTOMER: 'Cliente', OTHER_CUSTOMERS: 'Altri clienti' } as Record<string, string>,
     reach: { EXACT: 'Certo', POSSIBLE: 'Possibile' },
     side: { BACKWARD: 'Indietro', FORWARD: 'Avanti', START: 'Partenza' } as Record<string, string>,
     columns: { level: 'Livello', code: 'Codice', reach: 'Collegamento', side: 'Lato', details: 'Dettagli', byAsOf: 'Entro la data' },
     yes: 'sì',
     no: 'no',
     hidden: 'non visibile a chi ha redatto il rapporto',
+    otherCustomers: 'Registrazioni di un altro cliente: non mostrate',
     held: 'bloccato',
     summary: (levels: string, exact: number, possible: number) => `Livelli: ${levels}. Clienti raggiunti: ${exact} certi, ${possible} possibili.`,
     byAsOf: (day: string, exact: number, possible: number) => `Clienti raggiunti entro il ${day}: ${exact} certi, ${possible} possibili.`,
@@ -146,13 +148,14 @@ const WORDS = {
     for: { CUSTOMER: 'Customer', NOTIFIED_BODY: 'Notified body', AUTHORITY: 'Authority' },
     direction: { BACKWARD: 'Backward (to the supplier)', FORWARD: 'Forward (to the customer)', BOTH: 'Both ways' },
     facts: { recipient: 'Asked by', audience: 'For', reference: 'Reference', requestedOn: 'Asked on', start: 'Subject', direction: 'Direction', asOf: 'As of', madeAt: 'Made on', madeBy: 'Made by', note: 'Note' },
-    kinds: { SUPPLIER: 'Supplier', RECEIPT: 'Receipt', LOT: 'Lot', HIDE: 'Hide', SUBCONTRACT: 'Subcontract', WORK_ORDER: 'Work order', CELL: 'Size', BUNDLE: 'Bundle', SERIAL: 'Serial', SHIPMENT: 'Shipment', CUSTOMER: 'Customer' } as Record<string, string>,
+    kinds: { SUPPLIER: 'Supplier', RECEIPT: 'Receipt', LOT: 'Lot', HIDE: 'Hide', SUBCONTRACT: 'Subcontract', WORK_ORDER: 'Work order', CELL: 'Size', BUNDLE: 'Bundle', SERIAL: 'Serial', SHIPMENT: 'Shipment', CUSTOMER: 'Customer', OTHER_CUSTOMERS: 'Other customers' } as Record<string, string>,
     reach: { EXACT: 'Exact', POSSIBLE: 'Possible' },
     side: { BACKWARD: 'Backward', FORWARD: 'Forward', START: 'Start' } as Record<string, string>,
     columns: { level: 'Level', code: 'Code', reach: 'Link', side: 'Side', details: 'Details', byAsOf: 'By the day' },
     yes: 'yes',
     no: 'no',
     hidden: 'not visible to the person who made the report',
+    otherCustomers: "Another customer's records: not shown",
     held: 'on hold',
     summary: (levels: string, exact: number, possible: number) => `Levels: ${levels}. Customers reached: ${exact} exact, ${possible} possible.`,
     byAsOf: (day: string, exact: number, possible: number) => `Customers reached by ${day}: ${exact} exact, ${possible} possible.`,
@@ -235,6 +238,10 @@ function detailsOf(node: ReportNode, words: (typeof WORDS)[TraceReportLanguage],
   if (node.restricted.length > 0) return words.hidden
   const parts: string[] = []
   switch (node.kind) {
+    // FR-1c (the brand wall): the one neutral node a report made by a person limited to some customers may hold.
+    case 'OTHER_CUSTOMERS':
+      parts.push(words.otherCustomers)
+      break
     case 'SUPPLIER':
     case 'CUSTOMER':
       if (node.party) parts.push(node.party.name)
