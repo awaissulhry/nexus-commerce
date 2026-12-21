@@ -64,14 +64,20 @@ export function workOrderReach(actor: Actor, permission: Permission, order: Plac
   return seesEveryCustomer(actor, permission) ? 'SEEN' : wallReach(actor, permission, order, { work: true, partyId: order.partyId })
 }
 
-/** FR-1c: a lot of a customer's own material (Lot.ownerPartyId) that is another customer's for this reader (ours, or every-customer readers: never). */
+/**
+ * FR-1c: a lot of a customer's own material (Lot.ownerPartyId) that is another customer's for this reader (ours, or every-customer
+ * readers: never). FR-1g: a reader who holds NO grant of `permission` (the floor without the view, the system caller) is walled from
+ * every customer's own lot: ask it only behind the caller's own gate of that permission. A list of a work order's stock asks
+ * otherCustomersLotIds() instead (the work order's customer, never the reader's grants).
+ */
 export function lotWalled(actor: Actor, permission: Permission, lot: Place & { readonly ownerPartyId: string | null }): boolean {
   return lot.ownerPartyId !== null && !seesEveryCustomer(actor, permission) && walled(actor, permission, lot, { work: false, partyId: lot.ownerPartyId })
 }
 
 /**
  * FR-1g (fix round 2026-12-21; the brand wall): of these lots, the ones lotWalled() keeps from this reader (a customer's own lot of
- * another customer) — for the pick lists' proposals and the reserve. One read; none for a reader who reaches every customer.
+ * another customer) — for the reserve. One read; none for a reader who reaches every customer. As lotWalled(): a reader with no
+ * grant of `permission` is walled from every customer's own lot (only behind the caller's own gate of that permission).
  */
 export async function walledLotIds(db: FactoryClient | CommandTx, actor: Actor, permission: Permission, lotIds: readonly (string | null)[]): Promise<Set<string>> {
   const ids = [...new Set(lotIds.filter((id): id is string => typeof id === 'string'))]
@@ -91,6 +97,12 @@ export async function otherCustomersLotIds(db: FactoryClient | CommandTx, workOr
   if (ids.length === 0) return new Set()
   const rows = await db.lot.findMany({ where: { id: { in: ids }, AND: [{ ownerPartyId: { not: null } }, ...(workOrder.partyId ? [{ ownerPartyId: { not: workOrder.partyId } }] : [])] }, select: { id: true } })
   return new Set(rows.map((row) => row.id))
+}
+
+/** FR-1g: these balances of a site without another customer's own lots for this work order (otherCustomersLotIds), as read. */
+export async function workOrderBalances<T extends { readonly lotId: string | null }>(db: FactoryClient | CommandTx, workOrder: { readonly partyId: string | null }, rows: readonly T[]): Promise<T[]> {
+  const other = await otherCustomersLotIds(db, workOrder, rows.map((row) => row.lotId))
+  return other.size === 0 ? [...rows] : rows.filter((row) => !row.lotId || !other.has(row.lotId))
 }
 
 /**

@@ -27,8 +27,9 @@ import { alertFactsOf } from '../../quality/rules/notices'
  * record, the list, the inspector queue and its scan, a plan's records) and the pick lists. T-LOW-P1-LEA is leather customer P1
  * sent us (a copy of the seed's leather lot SEED-LOT-LEA-01, in quarantine), one hide of it on hand in A1-STORE-01, and one OPEN
  * incoming inspection of it, T-LOW-P1-IIN (a copy of the seed's SEED-IIN-0001: the seed's APPROVED plan INC-LEATHER v1).
- * T-LOW-P3-LIN is grey lining customer P3 sent us (a copy of SEED-LOT-LIN-01, in quarantine), 10 m on hand: the lining of the
- * seed's work order SEED-WO-0001 (P1's). T-LOW-P1-WSH is an OPEN incoming inspection of goods back from the workshop for
+ * T-LOW-P3-LIN is grey lining customer P3 sent us (a copy of SEED-LOT-LIN-01, released), 10 m on hand: the lining of the
+ * seed's work order SEED-WO-0001 (P1's). T-LOW-P1-LIN is grey lining P1 sent us (released, 10 m, received a day before
+ * SEED-LOT-LIN-01: the pick list takes it first). T-LOW-P1-WSH is an OPEN incoming inspection of goods back from the workshop for
  * SEED-WO-0001 (the seed's receipt of SEED-SC-0002; the workshop is P2). Three people with the same rights: one limited to customer
  * P2, one limited to P1, one who reaches every customer. On the local stack with the app's real routes (a throwaway PostgreSQL 17
  * from the migrations, the runtime logins: row-level security is real) and the factory-db seeds up to the warehouse in depth, the
@@ -37,8 +38,10 @@ import { alertFactsOf } from '../../quality/rules/notices'
  *   - the P2 person: every door of the lot, its hide or its inspection answers exactly as a made-up id (code and words, never
  *     the request id); the lists, tiles, counts and sums leave it out; nothing of P1's is in any answer;
  *   - the P1 person and the every-customer person: they read it, and the P1 person blocks it;
- *   - the pick lists of P1's work order: the P1 person is never offered, proposed or reserved P3's own lining; the every-customer
- *     person's pick list names it as today; an issue of it answers as a made-up lot, for both;
+ *   - the pick lists of P1's work order (the work order's own rule, the database's: a lot of no owner or of its customer): nobody
+ *     is offered, proposed or reserved P3's own lining (its pick list, sheet, walk by bin, substitutes); P1's own lining is
+ *     offered and proposed, to the office and to a tablet alike; an issue of P3's lining answers as a made-up lot; a reserve of it
+ *     by an every-customer person is the database's refusal in words (409), never a 500;
  *   - the files and the whole audit history of the inspection and the hide, the workshop's inspection and its receipt, the alert
  *     bell of a final inspection, a workshop's inspection, a hold and an NCR, and a hold and an NCR of the lot (lists, counts, one):
  *     the P2 person as a made-up id; the P1 and every-customer people as before.
@@ -74,12 +77,15 @@ const A = {
   p3Lining: newId(),
   /** T-LOW-P1-WSH: goods back from the workshop for SEED-WO-0001 (P1's), an OPEN incoming inspection of the seed's receipt. */
   p1Workshop: newId(),
+  /** T-LOW-P1-LIN: P1's own grey lining, released, 10 m on hand, older than SEED-LOT-LIN-01. */
+  p1Lining: newId(),
 }
 const OWNED_CODE = 'T-LOW-P1-LEA'
 const HIDE_CODE = 'T-LOW-P1-H1'
 const INSPECTION_CODE = 'T-LOW-P1-IIN'
 const P3_CODE = 'T-LOW-P3-LIN'
 const WORKSHOP_CODE = 'T-LOW-P1-WSH'
+const P1_LINING_CODE = 'T-LOW-P1-LIN'
 
 const grant = (permissions: Permission[], parties: Grant['parties'] = 'all'): Grant => ({ permissions, companies: 'all', sites: 'all', parties })
 const RIGHTS: Permission[] = [
@@ -189,20 +195,31 @@ beforeAll(async () => {
       WHERE r.id = $3 AND i."tenantId" = $4 AND i.number = 'SEED-IIN-0001'`,
     [A.p1Workshop, WORKSHOP_CODE, receiptId, A.tenant],
   )
-  // Grey lining customer P3 sent us, 10 m on hand beside our SEED-LOT-LIN-01: the lining SEED-WO-0001 (P1's) uses.
-  await admin(
-    `INSERT INTO "Lot" (id, "tenantId", "companyId", "siteId", "itemId", "itemColourId", code, "requiresCrViTest", "crViLimitMgKg", "ownerPartyId")
-     SELECT $1, "tenantId", "companyId", "siteId", "itemId", "itemColourId", $4, "requiresCrViTest", "crViLimitMgKg", $2 FROM "Lot" WHERE id = $3`,
-    [A.p3Lining, A.P3, A.liningLot, P3_CODE],
-  )
-  await admin(
-    `INSERT INTO "StockMove" (id, "tenantId", "companyId", "siteId", reason, "itemId", "itemColourId", "lotId", "toLocationId", quantity, uom, "baseQuantity", reference, "idempotencyKey", "occurredAt", "createdById")
-     SELECT $1, "tenantId", "companyId", "siteId", 'OPENING'::"StockMoveReason", "itemId", "itemColourId", id, $3, 10, 'M'::"Uom", 10, 'Opening (FR-1g test)', $4, now(), $5 FROM "Lot" WHERE id = $2`,
-    [newId(), A.p3Lining, A.bin, `low-${run}-p3-lining`, A.owner],
-  )
+  // Grey lining customer P3 sent us, released, 10 m on hand beside our SEED-LOT-LIN-01: the lining SEED-WO-0001 (P1's) uses (so
+  // usable: only the wall keeps it out of P1's pick list). And grey lining P1 sent us, released, 10 m, received a day before ours:
+  // the oldest usable lining, so P1's pick list takes it first.
+  const lining = async (lotId: string, party: string, code: string, receivedAt: string) => {
+    await admin(
+      `INSERT INTO "Lot" (id, "tenantId", "companyId", "siteId", "itemId", "itemColourId", code, "requiresCrViTest", "crViLimitMgKg", "crViStatus", "ownerPartyId", "qualityStatus", "qualityDecidedAt", "receivedAt")
+       SELECT $1, "tenantId", "companyId", "siteId", "itemId", "itemColourId", $4, "requiresCrViTest", "crViLimitMgKg", "crViStatus", $2, 'RELEASED'::"LotQualityStatus", now(), ${receivedAt} FROM "Lot" WHERE id = $3`,
+      [lotId, party, A.liningLot, code],
+    )
+    await admin(
+      `INSERT INTO "StockMove" (id, "tenantId", "companyId", "siteId", reason, "itemId", "itemColourId", "lotId", "toLocationId", quantity, uom, "baseQuantity", reference, "idempotencyKey", "occurredAt", "createdById")
+       SELECT $1, "tenantId", "companyId", "siteId", 'OPENING'::"StockMoveReason", "itemId", "itemColourId", id, $3, 10, 'M'::"Uom", 10, 'Opening (FR-1g test)', $4, now(), $5 FROM "Lot" WHERE id = $2`,
+      [newId(), lotId, A.bin, `low-${run}-${code}`, A.owner],
+    )
+  }
+  await lining(A.p3Lining, A.P3, P3_CODE, 'NULL')
+  await lining(A.p1Lining, A.P1, P1_LINING_CODE, `"receivedAt" - interval '1 day'`)
+  // A tablet of the site (a worker and the device): the floor's rights, no stock view (B1 of the review).
+  const [worker] = await admin<{ id: string }>(`SELECT id::text AS id FROM "Worker" WHERE "tenantId" = $1 AND "siteId" = $2 ORDER BY "displayName", id LIMIT 1`, [A.tenant, A.site])
+  const [device] = await admin<{ id: string }>(`SELECT id::text AS id FROM "Device" WHERE "tenantId" = $1 AND "siteId" = $2 ORDER BY id LIMIT 1`, [A.tenant, A.site])
+  if (!worker || !device) throw new Error('The seeds made no worker or tablet at A1.')
+  SESSIONS.floor = { audience: 'floor', tenantId: A.tenant, actorId: worker.id, siteId: A.site, deviceId: device.id, grants: [{ permissions: ['floor.work', 'inventory.issue'], companies: 'all', sites: [A.site], parties: 'all' }] }
   leatherItem = (await admin<{ itemId: string }>(`SELECT "itemId"::text AS "itemId" FROM "Lot" WHERE id = $1`, [A.leatherLot]))[0]!.itemId
   const strings = (rows: Json[]) => rows.flatMap((row) => Object.values(row).filter((value): value is string => typeof value === 'string' && value.length > 0))
-  p1 = [A.P1, ...strings(await admin(`SELECT code, "legalName", "tradeName" FROM "Party" WHERE id = $1`, [A.P1])), A.ownedLeather, OWNED_CODE, A.p1Hide, HIDE_CODE, A.p1Inspection, INSPECTION_CODE, A.p1Workshop, WORKSHOP_CODE]
+  p1 = [A.P1, ...strings(await admin(`SELECT code, "legalName", "tradeName" FROM "Party" WHERE id = $1`, [A.P1])), A.ownedLeather, OWNED_CODE, A.p1Hide, HIDE_CODE, A.p1Inspection, INSPECTION_CODE, A.p1Workshop, WORKSHOP_CODE, A.p1Lining, P1_LINING_CODE]
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
     { database, logger: false, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null) },
@@ -224,9 +241,13 @@ describe('FR-1g: the seed is what the test says', () => {
     expect(p1.length).toBeGreaterThan(5)
   })
 
-  it("T-LOW-P1-IIN is an OPEN inspection of it on the seed's approved plan; T-LOW-P3-LIN is P3's own lining with 10 m on hand", async () => {
+  it("T-LOW-P1-IIN is an OPEN inspection of it on the seed's approved plan; T-LOW-P3-LIN and T-LOW-P1-LIN are P3's and P1's own released lining, P1's the oldest", async () => {
     expect((await admin(`SELECT i.status::text AS status, v.status::text AS plan FROM "IncomingInspection" i JOIN "InspectionPlanVersion" v ON v.id = i."planVersionId" WHERE i.id = $1 AND i."lotId" = $2`, [A.p1Inspection, A.ownedLeather]))[0]).toEqual({ status: 'OPEN', plan: 'APPROVED' })
-    expect((await admin(`SELECT "ownerPartyId"::text AS owner, "itemId"::text AS item FROM "Lot" WHERE id = $1`, [A.p3Lining]))[0]).toEqual({ owner: A.P3, item: (await admin(`SELECT "itemId"::text AS item FROM "Lot" WHERE id = $1`, [A.liningLot]))[0]!.item })
+    const item = (await admin(`SELECT "itemId"::text AS item FROM "Lot" WHERE id = $1`, [A.liningLot]))[0]!.item
+    const lot = `SELECT "ownerPartyId"::text AS owner, "itemId"::text AS item, "qualityStatus"::text AS status FROM "Lot" WHERE id = $1`
+    expect((await admin(lot, [A.p3Lining]))[0]).toEqual({ owner: A.P3, item, status: 'RELEASED' })
+    expect((await admin(lot, [A.p1Lining]))[0]).toEqual({ owner: A.P1, item, status: 'RELEASED' })
+    expect((await admin(`SELECT (SELECT "receivedAt" FROM "Lot" WHERE id = $1) < (SELECT "receivedAt" FROM "Lot" WHERE id = $2) AS older`, [A.p1Lining, A.liningLot]))[0]).toEqual({ older: true })
     expect((await admin(`SELECT "partyId"::text AS party FROM "WorkOrder" WHERE id = $1`, [A.workOrder]))[0]).toEqual({ party: A.P1 })
   })
 
@@ -402,19 +423,61 @@ describe("FR-1g: the pick lists (inventory/issue) and the reserve: another custo
     for (const value of p3()) expect(text, `P3's ${value} leaked`).not.toContain(value)
   }
 
-  it("the sheet and the pick list of P1's work order: the P1 person is never offered P3's lining; the every-customer person's name it", async () => {
+  it("the sheet and the pick list of P1's work order: nobody is offered P3's lining (the work order's rule); P1's own lining is offered, first", async () => {
     const sheet = `/inventory/picking/pick-lists/sheet?workOrderIds=${A.workOrder}`
     const pickList = `/inventory/picking/work-orders/${A.workOrder}`
-    holdsNothingOfP3(await ok('p1', 'GET', sheet))
-    holdsNothingOfP3(await ok('p1', 'GET', pickList))
-    expect(JSON.stringify(await ok('every', 'GET', sheet))).toContain(P3_CODE)
-    expect(JSON.stringify(await ok('every', 'GET', pickList))).toContain(P3_CODE)
+    for (const session of ['p1', 'every']) {
+      const [sheetOf, listOf] = [await ok(session, 'GET', sheet), await ok(session, 'GET', pickList)]
+      holdsNothingOfP3(sheetOf)
+      holdsNothingOfP3(listOf)
+      expect(JSON.stringify(sheetOf), session).toContain(P1_LINING_CODE)
+      const lining = listOf.lines.find((line: Json) => line.usable.candidates.some((candidate: Json) => candidate.lotCode === P1_LINING_CODE))
+      expect(lining?.usable.candidates[0].lotCode, session).toBe(P1_LINING_CODE)
+    }
   })
 
-  it("Create pick lists by the P1 person reserves nothing of P3's lining (refused on main by the whole-warehouse rule; with FR-1f, never proposed)", async () => {
+  it("the pick list by bin on a tablet (no stock view): P1's own lining is proposed, as in the office; nothing of P3's", async () => {
+    const url = `/inventory/pick-lists/work-orders/${A.workOrder}`
+    const stopsOf = (walk: Json) => walk.stops.map((stop: Json) => [stop.source, stop.lotCode, stop.hideCode, stop.quantity, stop.location.code])
+    const floor = await ok('floor', 'GET', url)
+    expect(floor.stops.filter((stop: Json) => stop.source === 'PROPOSED').map((stop: Json) => stop.lotCode)).toContain(P1_LINING_CODE)
+    holdsNothingOfP3(floor)
+    const office = await ok('every', 'GET', url)
+    holdsNothingOfP3(office)
+    expect(stopsOf(floor)).toEqual(stopsOf(office))
+    expect(floor.workOrders[0].lines.map((line: Json) => [line.key, line.short, line.toPick])).toEqual(office.workOrders[0].lines.map((line: Json) => [line.key, line.short, line.toPick]))
+  })
+
+  it("the substitutes of P1's lining line: another lot of it lists P1's own lining, never P3's (office and tablet)", async () => {
+    const [line] = await admin<{ id: string }>(
+      `SELECT b.id::text AS id FROM "BomLine" b JOIN "WorkOrder" w ON w."styleRevisionId" = b."revisionId" WHERE w.id = $1 AND b."itemId" = (SELECT "itemId" FROM "Lot" WHERE id = $2) ORDER BY b.seq LIMIT 1`,
+      [A.workOrder, A.liningLot],
+    )
+    if (!line) throw new Error('SEED-WO-0001 has no grey lining line.')
+    for (const session of ['p1', 'every', 'floor']) {
+      const options = await ok(session, 'GET', `/inventory/substitutions/options?workOrderId=${A.workOrder}&bomLineId=${line.id}`)
+      holdsNothingOfP3(options)
+      const own = options.choices.find((choice: Json) => choice.kind === 'OWN_MATERIAL')
+      expect(own.stock.lots.map((row: Json) => row.lot?.code), session).toContain(P1_LINING_CODE)
+    }
+  })
+
+  // Before Create pick lists below: the work order's lining is not reserved yet, so the reserve reaches the database's own rule.
+  it("a reserve of P3's lining for P1's work order by an every-customer person: the database's refusal in words (409), never a 500; nothing held", async () => {
+    const refused = await call('every', 'POST', '/inventory/reservations', { siteId: A.site, workOrderId: A.workOrder, lines: [{ lotId: A.p3Lining, quantity: '1' }] })
+    expect(refused.statusCode, refused.body).toBe(409)
+    expect(refused.json().error).toMatchObject({ code: 'conflict', message: expect.stringContaining("customer's own material") })
+    expect(await admin(`SELECT id FROM "Reservation" WHERE "lotId" = $1`, [A.p3Lining])).toEqual([])
+  })
+
+  it("Create pick lists by the P1 person reserves P1's own lining and nothing of P3's (with FR-1f, #3363: a person limited to P1 makes P1's pick lists)", async () => {
     const created = await call('p1', 'POST', '/inventory/picking/pick-lists', { siteId: A.site, workOrderIds: [A.workOrder] })
-    expect([200, 403], created.body).toContain(created.statusCode)
+    expect(created.statusCode, created.body).toBe(201)
+    const [result] = created.json().results
+    expect(result).toMatchObject({ workOrderId: A.workOrder, outcome: 'CREATED' })
+    expect(result.reserved.map((row: Json) => row.lotCode)).toContain(P1_LINING_CODE)
     holdsNothingOfP3(created.json())
+    expect((await admin(`SELECT "workOrderId"::text AS "workOrderId" FROM "Reservation" WHERE "lotId" = $1 AND status = 'ACTIVE'`, [A.p1Lining])).map((row) => row.workOrderId)).toEqual([A.workOrder])
     expect(await admin(`SELECT id FROM "Reservation" WHERE "lotId" = $1`, [A.p3Lining])).toEqual([])
   })
 

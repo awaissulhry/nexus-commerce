@@ -22,6 +22,8 @@ import type { FactoryClient } from '@nexus/factory-db'
 import type { CommandCaller } from '../../../core/command'
 import { benchWorkOrders } from '../final/bench'
 import { PERMISSIONS, may, scopeOf, viewerOf, type Viewer } from './access'
+import { actorOf } from '../../../core/context'
+import { workOrderWhere } from '../../production/work-orders/scope'
 
 /**
  * The inspector queue (B-W2b-106; QHS-068; design floor.mywork "inspector queue (W2b, QHS-068: blocking lots first, waiting
@@ -266,7 +268,7 @@ async function incomingRowsIn(db: FactoryClient, viewer: Viewer, query: QueueQue
       dueAt: true,
       createdAt: true,
       version: true,
-      lot: { select: { id: true, code: true, qualityStatus: true, itemColourId: true, item: { select: { code: true, name: true } } } },
+      lot: { select: { id: true, code: true, qualityStatus: true, itemColourId: true, ownerPartyId: true, item: { select: { code: true, name: true } } } },
       planVersion: { select: { number: true, plan: { select: { code: true } } } },
       _count: { select: { hideResults: true } },
     },
@@ -274,18 +276,19 @@ async function incomingRowsIn(db: FactoryClient, viewer: Viewer, query: QueueQue
     take: PER_KIND,
   })
   if (rows.length === 0) return []
-  // Work that waits for a lot: open work orders of the lot's site that plan its item (and its colour, when both name one).
+  // Work that waits for a lot: open work orders of the lot's site that plan its item (and its colour, when both name one). FR-1g
+  // (the brand wall): only work orders the reader reaches, and for a customer's own lot only that customer's (the work it can serve).
   const quarantined = rows.filter((row) => row.lot?.qualityStatus === 'QUARANTINE')
   const needs = quarantined.length
     ? await db.workOrderMaterial.findMany({
-        where: { itemId: { in: [...new Set(quarantined.map((row) => row.itemId!))] }, siteId: { in: [...new Set(quarantined.map((row) => row.siteId))] }, workOrder: { status: { in: [...OPEN_WORK] } } },
-        select: { itemId: true, itemColourId: true, siteId: true, workOrderId: true, workOrder: { select: { dueDate: true } } },
+        where: { itemId: { in: [...new Set(quarantined.map((row) => row.itemId!))] }, siteId: { in: [...new Set(quarantined.map((row) => row.siteId))] }, workOrder: { status: { in: [...OPEN_WORK] }, AND: [workOrderWhere(actorOf(viewer.context), PERMISSIONS.incoming.view)] } },
+        select: { itemId: true, itemColourId: true, siteId: true, workOrderId: true, workOrder: { select: { dueDate: true, partyId: true } } },
       })
     : []
   const workOrders = new Map((await db.workOrder.findMany({ where: { id: { in: rows.map((row) => row.workOrderId).filter((value): value is string => value !== null) } }, select: { id: true, number: true } })).map((order) => [order.id, order]))
   return rows.map((row) => {
     const lot = row.lot
-    const wanted = lot ? needs.filter((need) => need.itemId === row.itemId && need.siteId === row.siteId && (need.itemColourId === null || lot.itemColourId === null || need.itemColourId === lot.itemColourId)) : []
+    const wanted = lot ? needs.filter((need) => need.itemId === row.itemId && need.siteId === row.siteId && (need.itemColourId === null || lot.itemColourId === null || need.itemColourId === lot.itemColourId) && (lot.ownerPartyId === null || need.workOrder.partyId === lot.ownerPartyId)) : []
     const orders = new Map(wanted.map((need) => [need.workOrderId, dayOf(need.workOrder.dueDate)]))
     const earliest = [...orders.values()].filter((value): value is string => value !== null).sort()[0] ?? null
     const lotSize = fixed(row.lotSize)

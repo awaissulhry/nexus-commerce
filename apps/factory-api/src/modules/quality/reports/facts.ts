@@ -1,4 +1,4 @@
-import type { FactoryClient } from '@nexus/factory-db'
+import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { QUALITY_INCOMING_VIEW } from '@nexus/factory-domain/quality/incoming/permissions'
 import { QUALITY_LOTS_VIEW } from '@nexus/factory-domain/quality/lab/permissions'
@@ -282,9 +282,19 @@ export async function partiesOf(db: Reader, partyIds: readonly string[]) {
 
 // ---- amendments (B-W2b-123) -----------------------------------------------------------------------------------------------------
 
-/** Corrections countersigned in a span (SIGNED rows; who signed is never read). */
-export async function amendmentsSigned(db: Reader, siteId: string, span: Span): Promise<number> {
-  return db.inspectionAmendment.count({ where: { siteId, kind: 'SIGNED', signedAt: within(span) } })
+/**
+ * Corrections countersigned in a span (SIGNED rows; who signed is never read). FR-1g (the brand wall): each kind only under its own
+ * wall — final inspections and in-process checks for who sees them for every customer (`sight`), incoming inspections as the
+ * reader's incoming list (incomingLotWhere: never of another customer's own lot or work order).
+ */
+export async function amendmentsSigned(db: Reader, siteId: string, span: Span, sight: { readonly inspections: boolean; readonly inprocess: boolean; readonly incoming: boolean }, actor: Actor): Promise<number> {
+  const kinds: Prisma.InspectionAmendmentWhereInput[] = [
+    ...(sight.inspections ? [{ inspectionId: { not: null } }] : []),
+    ...(sight.inprocess ? [{ inProcessCheckId: { not: null } }] : []),
+    ...(sight.incoming ? [{ incomingInspection: { is: incomingLotWhere(actor, QUALITY_INCOMING_VIEW) } }] : []),
+  ]
+  if (kinds.length === 0) return 0
+  return db.inspectionAmendment.count({ where: { siteId, kind: 'SIGNED', signedAt: within(span), OR: kinds } })
 }
 
 export { ids }

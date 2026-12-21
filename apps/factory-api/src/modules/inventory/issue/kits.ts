@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
+import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { INVENTORY_RESERVE } from '@nexus/factory-domain/inventory/reservations/permissions'
@@ -279,8 +279,8 @@ export async function listPickLists(caller: CommandCaller, query: PickListsQuery
 
 /** A work order's pick list (picking.ts pickListView, quality holds included), with its reservations and what a pick list proposes. */
 // B-W2b-298: exported for the pick list by bin (modules/inventory/pick-lists) and the substitutes' line facts.
-export async function sheetOf(db: Reader, context: StockContext, header: PickHeader, permission: Permission = INVENTORY_STOCK_VIEW /* FR-1g */) {
-  const view = await pickListView(db, context, header, permission)
+export async function sheetOf(db: Reader, context: StockContext, header: PickHeader) {
+  const view = await pickListView(db, context, header)
   const items = [...new Set(view.lines.map((line) => line.itemId))]
   const rows = items.length === 0 ? [] : await db.reservation.findMany({ where: { siteId: header.siteId, itemId: { in: items }, status: 'ACTIVE' }, select: RESERVATION_COLUMNS, orderBy: { id: 'asc' } })
   const demands = await readDemands(db, rows, { withOrders: false })
@@ -413,7 +413,7 @@ export async function createPickLists(caller: CommandCaller, body: CreatePickLis
       results.push({ workOrderId, number: header.number, outcome: 'REFUSED', reserved: [], short: [], refusal: { code: header.status === 'ON_HOLD' ? 'ON_HOLD' : 'NOT_RELEASED', message: words } })
       continue
     }
-    const sheet = await caller.withClient((db) => sheetOf(db, context, header, INVENTORY_RESERVE)) // FR-1g: proposes only what the reserve reaches
+    const sheet = await caller.withClient((db) => sheetOf(db, context, header))
     const lines: ReserveLineInput[] = []
     const reserved: CreateResult['reserved'][number][] = []
     const short: CreateResult['short'][number][] = []

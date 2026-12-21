@@ -190,7 +190,7 @@ export async function kpisAnswer(caller: CommandCaller, query: KpisQuery) {
       holdsOld = { value: now, averageAgeDays: null, previous: then === null ? null : { value: then, averageAgeDays: null }, change: then === null ? null : changeOf('holdsOld', now, then) }
     }
 
-    const amendments = sight.inspections || sight.incoming || sight.inprocess ? { signed: await amendmentsSigned(db, site.id, place.span) } : null
+    const amendments = sight.inspections || sight.incoming || sight.inprocess ? { signed: await amendmentsSigned(db, site.id, place.span, sight, place.actor) } : null
 
     return {
       ...headOf(place),

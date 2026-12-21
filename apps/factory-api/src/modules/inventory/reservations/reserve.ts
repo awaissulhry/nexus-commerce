@@ -102,7 +102,9 @@ const isUniqueViolation = (error: unknown): boolean => (error as { code?: unknow
 
 /**
  * The lines' rows (item, colour, lot, hide) and their shape problems; quantities sized to the base unit. FR-1g (the brand wall): a
- * lot of a customer's own material the caller does not reach (another customer's), and its hides, answer as a wrong id.
+ * lot of a customer's own material the caller does not reach (another customer's), and its hides, answer as a wrong id. Defence in
+ * depth: with FR-1f (#3363) the route is for people whole at the site, so it walls through the pick lists' reserve (reserveAt) and
+ * the reception report; a lot the work order may not take is then the database's refusal, a 409 in words (core/errors.ts).
  */
 async function resolveLines(tools: CommandTools, siteId: string, lines: readonly ReserveLineInput[], actor: Actor): Promise<{ resolved: Resolved[]; problems: Issue[] }> {
   const { tx } = tools

@@ -8,12 +8,12 @@ import { usabilityOf } from '@nexus/factory-domain/planning/usable'
 import { blockedWords } from '@nexus/factory-domain/quality/holds/rules'
 import { ISSUABLE_STATUSES, type Refusal } from '@nexus/factory-domain/inventory/issue/rules'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
-import { INVENTORY_ISSUE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
+import { INVENTORY_ISSUE } from '@nexus/factory-domain/inventory/permissions'
 import { Dec, ZERO } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { mayAt, stockContextOf, type StockContext } from '../ledger/access'
-import { walledLotIds } from '../trace/wall' // FR-1g
+import { workOrderBalances } from '../trace/wall' // FR-1g
 import { reachesWorkOrder, workOrderWhere, type WorkOrderReach } from '../../production/work-orders/scope' // B-PR-05
 import { LEDGER_SELECT, type LedgerRow } from '../ledger/post-moves'
 import { reasonWords } from '../../../platform/reasons/service'
@@ -159,22 +159,21 @@ export async function pickingWorkOrders(caller: CommandCaller, query: WorkOrders
 /** A work order's pick list, with the caller's own last issue to it while it may still be undone. */
 export async function getPickList(caller: CommandCaller, workOrderId: string) {
   const { context, workOrder } = await pickingWorkOrder(caller, workOrderId)
-  return caller.withClient((client) => pickListView(client, context, workOrder, INVENTORY_ISSUE))
+  return caller.withClient((client) => pickListView(client, context, workOrder))
 }
 
 /**
- * FR-1g (the brand wall): `permission` is the one the list is read with; a lot of a customer's own material (Lot.ownerPartyId)
- * that the permission does not reach (another customer's) is not in the site's stock the list offers or proposes (lotWalled).
+ * FR-1g (the brand wall): a lot of another customer's own material (Lot.ownerPartyId) is not in the site's stock the list offers or
+ * proposes: the database's own rule for a work order (a lot of no owner, or of the work order's customer; otherCustomersLotIds),
+ * never the reader's grants — so the floor and the system read their customer's own lots as the office does.
  */
-export async function pickListView(db: Reader, context: StockContext, workOrder: PickHeader, permission: Permission = INVENTORY_STOCK_VIEW) {
+export async function pickListView(db: Reader, context: StockContext, workOrder: PickHeader) {
   const style = await db.style.findUniqueOrThrow({ where: { id: workOrder.styleId }, select: STYLE_COLUMNS })
   const materials = await readPickMaterials(db, workOrder.id, style)
   const itemIds = [...new Set(materials.map((row) => row.itemId))]
   const items = await readItems(db, itemIds)
   const colours = await readColours(db, [...new Set(materials.flatMap((row) => (row.itemColourId ? [row.itemColourId] : [])))])
-  const onSite = await readSiteStock(db, workOrder.siteId, { itemIds })
-  const walled = await walledLotIds(db, actorOf(context), permission, onSite.map((row) => row.lotId)) // FR-1g
-  const stock = walled.size === 0 ? onSite : onSite.filter((row) => !row.lotId || !walled.has(row.lotId))
+  const stock = await workOrderBalances(db, workOrder, await readSiteStock(db, workOrder.siteId, { itemIds })) // FR-1g
   const atWorkOrder = await readAtWorkOrder(db, workOrder.siteId, workOrder.id)
   const lots = await readLots(db, [...new Set([...stock, ...atWorkOrder].flatMap((row) => (row.lotId ? [row.lotId] : [])))])
   const hideIds = [...new Set([...stock, ...atWorkOrder].flatMap((row) => (row.hideId ? [row.hideId] : [])))]
