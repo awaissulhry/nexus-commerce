@@ -60,8 +60,8 @@ describe('tabs 5 → 4: the conversation docks, never a Messages tab', () => {
     const record = orderRecord()
     expect(record.order.customerRef).toBeTruthy()
     const band = orderBandOf({ words: orderWords('en'), record, prefix: '/p/X', facts: FACTS })
-    // owr-s2-36 step 2 (pin moved, look round 6 "No-subject"; P/rec.js:80): the fixture has no subject → "· New order"; Ask keeps the name.
-    expect(band.title).toBe('Your order 11 · New order')
+    // owr-s2-36 step 2 (pin moved, look round 6 "No-subject"; P/rec.js:80); PR-22: the fixture has no subject → the number alone; Ask keeps the name.
+    expect(band.title).toBe('Your order 11')
     expect(band.refs ?? null).toBeNull()
     // pp-w1 (w1.3, D6 a): the tabs left the band for the body (orderTabsOf).
     expect(band.tabs ?? null).toBeNull()

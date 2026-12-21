@@ -2,7 +2,7 @@
 
 import { AlertTriangle, CircleCheck, Hourglass, Info, Lock, Send } from 'lucide-react'
 import { Banner, Card, Field } from '@nexus/ui/components'
-import { Input } from '@nexus/ui/primitives'
+import { Input, Spinner } from '@nexus/ui/primitives'
 import { Textarea } from '../../i18n/ds-parts'
 import { WindowShell } from '../../window-shell/view/WindowShell'
 import { reviewPointsOf, reviewSendHeldOf, type ReviewDraft } from '../review-send'
@@ -63,9 +63,11 @@ export function ReviewSendWindow({ model, actions }: { model: ReviewSendModel; a
 
 function ReviewSendFrame({ model, actions }: { model: ReviewSendModel; actions: ReviewSendActions }) {
   const { t } = useDraftWords()
-  const one = model.drafts.length === 1
+  // PR-22 (video helper 12-21): while the drafts are still being read (none yet) the window says so — never "Review and send 0 orders".
+  const reading = reviewReadingOf(model)
+  const one = reading || model.drafts.length === 1
   // owr-portal-fa (the lead's fix; prototype sheet.js:144): a reader who may not order never gets a live Send — `reviewSendHeldOf`.
-  const act = model.results ? null : { words: one ? t('window.send') : t('review.sendMany', { n: model.drafts.length }), onAct: () => actions.onSend?.(), held: reviewSendHeldOf(model, t('review.cantTitle')), busy: model.busy }
+  const act = model.results ? null : { words: one ? t('window.send') : t('review.sendMany', { n: model.drafts.length }), onAct: () => actions.onSend?.(), held: reading ? t('review.reading') : reviewSendHeldOf(model, t('review.cantTitle')), busy: model.busy }
   // owr-portal-fa (L6; prototype sheet.js:146 mfoot `<span class="small muted grow">ⓘ Ctrl + Enter sends</span>`): the foot's left.
   const hint = act ? (
     <span className="fw-od-quiet">
@@ -79,6 +81,9 @@ function ReviewSendFrame({ model, actions }: { model: ReviewSendModel; actions: 
   )
 }
 
+/** PR-22: the drafts are still being read — no draft yet and no answer (a door opens the window first, then reads each draft). */
+export const reviewReadingOf = (model: Pick<ReviewSendModel, 'drafts' | 'results'>): boolean => model.results === null && model.drafts.length === 0
+
 /** The window's body (exported for the tests: a server render draws no dialog). */
 export function ReviewSendBody({ model, actions }: { model: ReviewSendModel; actions: ReviewSendActions }) {
   const words = useDraftWords()
@@ -86,6 +91,15 @@ export function ReviewSendBody({ model, actions }: { model: ReviewSendModel; act
   const money = (amount: string) => {
     const number = Number(amount)
     return Number.isFinite(number) ? formatMoney(number, model.currency, words.locale) : amount
+  }
+  if (reviewReadingOf(model)) {
+    return (
+      <div className="fw-odw">
+        <p className="fw-od-quiet" role="status">
+          <Spinner size={14} /> {t('review.reading')}
+        </p>
+      </div>
+    )
   }
   if (model.results) {
     return (

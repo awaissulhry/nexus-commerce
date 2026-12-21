@@ -333,7 +333,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   // owr-s2-39a step 1: the order's own subject (the band read's, else the draft's) — never the first line's style (draftTitleOf).
   // owr-s2-42 (item 3): both through ONE helper (`requestHeadOf`) — the page's chat title reads the same.
   const { number, subject } = requestHeadOf(model.band, record?.request)
-  const bandTitle = requestTitleOf({ number, subject }, { draft: f('owr.band.draft'), newOrder: f('owr.band.newOrder') })
+  const bandTitle = requestTitleOf({ number, subject }, { draft: f('owr.band.draft') })
   const life = model.band ? { life: model.band.life, note: null } : orderLifeOf({ request: { status: record?.request.status ?? 'DRAFT' } })
   const rowCount = record ? productRowsOf(record.request).length : 0
   // A button this reader may not use is not drawn (orders.manage: the band read's may.confirm, else the office read's); held while no row.

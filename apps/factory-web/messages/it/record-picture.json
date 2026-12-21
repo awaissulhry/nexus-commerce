@@ -27,7 +27,6 @@
   "retry": "Riprova",
   "window": {
     "title": "L'immagine dell'ordine",
-    "newOrder": "Nuovo ordine",
     "nowLabel": "L'immagine adesso",
     "who": "Tutti quelli che lavorano a questo ordine vedono questa immagine: tu, l'ufficio e il reparto. La decide il cliente; puoi impostarla tu per il cliente.",
     "changedBy": "Cambiata da",

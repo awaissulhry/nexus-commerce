@@ -54,7 +54,7 @@ export function AddFileWindow({ ask, party, busy, number, subject = null, seesPr
   const audienceWords = (audience: FileAudience) => (audience === 'PARTNER' ? (party?.name ?? '') : t(`add.audience.${audience}`))
   const title = forAsk ? t('add.titleAsk') : t('add.title')
   // owr-s2-39a step 1 (look round 7 M-59 "No-subject"; P/files.js fadd `${num} · ${esc(o.subject)}` + rec.js:80): "SEED-SO-W39-02 · New order".
-  const subtitle = forAsk ? (forAsk.words ?? askWords('upload.asksPriced', { name: forAsk.by })) : orderTitleWith(number, subject, t('add.newOrder'))
+  const subtitle = forAsk ? (forAsk.words ?? askWords('upload.asksPriced', { name: forAsk.by })) : orderTitleWith(number, subject)
   return (
     <WindowShell
       open

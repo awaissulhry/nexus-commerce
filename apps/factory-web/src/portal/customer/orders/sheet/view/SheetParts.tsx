@@ -83,6 +83,9 @@ export interface SentLineModel {
   readonly titles: readonly (string | null)[]
   /** Some of them may still be taken back (the factory has not confirmed). */
   readonly takeBack: boolean
+  /** PR-22 (video helper 12-21): how many of them can be taken back (absent: all) — fewer than sent: "Take back 1 of 2", never a "Take them
+   * back" that sends orders the API will refuse for a known reason. */
+  readonly takeBackCount?: number
   readonly busy: boolean
   /** A refusal of Take it back in words (the server's), or null. */
   readonly refused: string | null
@@ -145,7 +148,7 @@ export function SentLine({ model, onTakeBack, onOk }: { model: SentLineModel; on
           ) : null}
           {model.takeBack ? (
             <Button size="sm" heldReason={model.busy ? t('ordersSheet.busy') : null} onClick={() => onTakeBack?.()}>
-              <Undo2 size={14} aria-hidden /> {one ? t('ordersSheet.takeBack') : t('ordersSheet.takeBackAll')}
+              <Undo2 size={14} aria-hidden /> {one ? t('ordersSheet.takeBack') : model.takeBackCount !== undefined && model.takeBackCount < model.titles.length ? t('ordersSheet.takeBackSome', { count: model.takeBackCount, total: model.titles.length }) : t('ordersSheet.takeBackAll')}
             </Button>
           ) : null}
           <Button size="sm" variant="quiet" onClick={() => onOk?.()}>

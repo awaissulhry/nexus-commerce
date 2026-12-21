@@ -19,7 +19,8 @@ export type PlanState = (typeof PLAN_STATES)[number]
  */
 export const ADDS_UP_KEYS = ['LINES', 'CHARGES', 'VAT', 'NEVER_BILLED', 'CANCELLED_CHARGES', 'CREDIT_NOTES', 'PAID', 'WRITTEN_OFF', 'PAID_TOO_MUCH'] as const
 export type AddsUpKey = (typeof ADDS_UP_KEYS)[number]
-export const MONEY_DOCUMENT_KINDS = ['INVOICE', 'CREDIT_NOTE'] as const
+/** PR-22 (video helper 12-21): an issued deposit invoice (TD02) is the customer's document too — the Files tab lists it, so does Money. */
+export const MONEY_DOCUMENT_KINDS = ['INVOICE', 'DEPOSIT_INVOICE', 'CREDIT_NOTE'] as const
 export const NOTICE_STATES = ['OPEN', 'RECORDED', 'DISMISSED'] as const
 
 /** What "How it adds up" is made of, in minor units (the order's lines and charges net, its VAT; the ONE still-to-pay rule's parts). */

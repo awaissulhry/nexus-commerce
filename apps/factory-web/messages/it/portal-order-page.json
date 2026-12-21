@@ -161,6 +161,7 @@
     "noInvoices": "Ancora nessuna fattura. La fattura arriva quando l'ordine parte.",
     "invoice": {
       "INVOICE": "Fattura",
+      "DEPOSIT_INVOICE": "Fattura di acconto",
       "CREDIT_NOTE": "Nota di credito"
     },
     "failed": "Non siamo riusciti a leggere gli importi di questo ordine.",
@@ -223,6 +224,7 @@
       "invoices_one": "{count} fattura",
       "invoices_other": "{count} fatture",
       "noInvoice": "Ancora nessuna fattura",
+      "depositOnly": "Per ora solo la fattura di acconto",
       "payments_one": "{count} pagamento",
       "payments_other": "{count} pagamenti",
       "nothingYet": "Ancora niente",
@@ -232,10 +234,10 @@
     },
     "paymentsInfo": "Il vostro piano dei pagamenti. La fabbrica registra ogni pagamento che riceve.",
     "planLine": {
-      "split": "UN piano: **{percent} %** con l'ordine, il saldo alla fattura.",
-      "all": "UN piano: tutto con l'ordine.",
-      "invoice": "UN piano: tutto alla fattura. Nessun acconto.",
-      "steps": "UN piano: {count} pagamenti.",
+      "split": "Un piano: **{percent} %** con l'ordine, il saldo alla fattura.",
+      "all": "Un piano: tutto con l'ordine.",
+      "invoice": "Un piano: tutto alla fattura. Nessun acconto.",
+      "steps": "Un piano: {count} pagamenti.",
       "none": "Il piano parte quando il prezzo è fissato."
     },
     "step": {

@@ -54,7 +54,7 @@ export function OrderPictureWindowView({ model, actions }: { model: OrderPicture
       title={t('window.title')}
       // owr-s2-39a step 1 (look round 7 M-115 + S2-3 "No-subject"; P/rec.js:80): "SEED-SO-0001 · New order" / "Your order · New order", the
       // ONE rule of every window's subtitle, on both doors — never the number alone.
-      subtitle={orderTitleWith(model.number, model.subject, t('window.newOrder'))}
+      subtitle={orderTitleWith(model.number, model.subject)}
       icon={ImageIcon}
       tone="pink"
       size="md"

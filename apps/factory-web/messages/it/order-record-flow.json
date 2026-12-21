@@ -651,7 +651,6 @@
       "promiseNote": "Il campo contiene il giorno solito della fabbrica. Cambialo qui ora, o più tardi sull’ordine: Produzione › “Cambia la promessa…”."
     },
     "band": {
-      "newOrder": "Nuovo ordine",
       "draft": "Bozza d’ordine",
       "people": "Le persone di questo ordine",
       "customer": "Persona del cliente",

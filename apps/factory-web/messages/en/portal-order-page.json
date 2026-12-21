@@ -161,6 +161,7 @@
     "noInvoices": "No invoice yet. The invoice comes when the order ships.",
     "invoice": {
       "INVOICE": "Invoice",
+      "DEPOSIT_INVOICE": "Deposit invoice",
       "CREDIT_NOTE": "Credit note"
     },
     "failed": "The money of this order could not be read.",
@@ -223,6 +224,7 @@
       "invoices_one": "{count} invoice",
       "invoices_other": "{count} invoices",
       "noInvoice": "No invoice yet",
+      "depositOnly": "Only the deposit invoice so far",
       "payments_one": "{count} payment",
       "payments_other": "{count} payments",
       "nothingYet": "Nothing yet",
@@ -232,10 +234,10 @@
     },
     "paymentsInfo": "Your payment plan. The factory records each payment that it receives.",
     "planLine": {
-      "split": "ONE plan: **{percent} %** with the order, the rest on the invoice.",
-      "all": "ONE plan: all with the order.",
-      "invoice": "ONE plan: all on the invoice. No deposit.",
-      "steps": "ONE plan: {count} payment steps.",
+      "split": "One plan: **{percent} %** with the order, the rest on the invoice.",
+      "all": "One plan: all with the order.",
+      "invoice": "One plan: all on the invoice. No deposit.",
+      "steps": "One plan: {count} payment steps.",
       "none": "The plan starts when the price is set."
     },
     "step": {

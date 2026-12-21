@@ -77,7 +77,7 @@ export function AsksWindow({ row, pictures, onClose, onDone }: { row: SheetRowRe
   const close = () => (answered.size > 0 ? onDone(t('office.asks.done', { count: answered.size })) : onClose())
   // owr-s2-39a step 1 (look round 7 W-14a "No-subject"; P/sheet.js:277 + rec.js:80 `${officeNo(o)} · ${o.subject || 'New order'}`): the order
   // line through the ONE rule — "SEED-SO-0002 · New order", never "No subject yet" (the sheet windows' ONE word, `office.review.newOrder`).
-  const named = orderTitleWith(row.number ?? t('part.noNumber'), row.subject, t('office.review.newOrder'))
+  const named = orderTitleWith(row.number ?? t('part.noNumber'), row.subject)
   // owr-s2-37b (look round 6, C-name; prototype sheet.js:277 `custOf(o).name`): the customer by its short name
   const customer = customerNameOf(row.party)
 
