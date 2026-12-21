@@ -10,7 +10,7 @@ import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { eachDay, plusDays } from '@nexus/factory-domain/calendars/dates'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, businessDayRange } from '@nexus/factory-domain/core/time'
+import { businessDate, businessDayRange, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { eventEnvelope } from '@nexus/factory-domain/events/envelope'
 import { MEASURES } from '@nexus/factory-domain/insights/kpis/measures'
 import { KPI_CATALOGUE } from '@nexus/factory-domain/insights/kpis/registry'
@@ -18,6 +18,7 @@ import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
 import { callerFor } from '../../../core/command'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
+import { serverClock, useServerClock } from '../../../core/time'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
 import { systemContext } from '../../../platform/outbox/system'
@@ -87,7 +88,14 @@ async function no(person: Person, method: Method, url: string, payload: unknown,
   return ((answer.body.error?.issues ?? []) as Json[]).map((issue) => issue.path)
 }
 
-const today = () => businessDate(new Date())
+// FR-13 (fix round 2026-12-21, R4 B): the file's ONE day. It read the day afresh at every check, so near midnight (Rome) a rebuild
+// made before it and the checks made after it asked for a day never built (end check 0c39f4c51c: "expected 60 to be 61", a wip
+// balance undefined, missingDays 1). The day is taken ONCE in beforeAll, on the clock the rebuild reads (the server clock, a minute
+// back: facts/rebuild.ts SETTLE_MS), and the app's clock is held inside that day (it runs as the system's and stops at the day's last
+// millisecond), so the rebuilds, the reads and the event handler all keep that day, and every check uses the same value.
+const REBUILD_SETTLE_MS = 60_000
+let DAY = '' as BusinessDate
+const today = (): BusinessDate => DAY
 const FROM = () => plusDays(today(), -60)
 const factsOf = (measure: string, where = '') => admin<{ day: string; siteId: string | null; lineId: string | null; value: string | null; priceAmount: number | null; costAmount: number | null; rebuiltAt: Date }>(
   `SELECT to_char(day, 'YYYY-MM-DD') AS day, "siteId", "lineId", value::text AS value, "priceAmount", "costAmount", "rebuiltAt" FROM "FactDaily" WHERE "tenantId" = $1 AND "measureKey" = $2 ${where} ORDER BY day, "siteId" NULLS FIRST, "lineId" NULLS FIRST`,
@@ -95,6 +103,9 @@ const factsOf = (measure: string, where = '') => admin<{ day: string; siteId: st
 )
 
 beforeAll(async () => {
+  DAY = businessDate(new Date(serverClock.now().getTime() - REBUILD_SETTLE_MS))
+  const lastOfDay = businessDayRange(DAY).end.getTime() - 1
+  useServerClock({ now: () => new Date(Math.min(Date.now(), lastOfDay)) })
   h = await startHarness('insights_kpis428')
   h.clock.set(new Date())
   for (const file of readdirSync(SEED_DIR).filter((name) => name.endsWith('.ts')).sort()) {
@@ -133,6 +144,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await app?.close()
   await h?.close()
+  useServerClock(undefined)
 }, 60_000)
 
 describe('the facts, rebuilt from the records (ANA-069)', () => {
@@ -364,7 +376,7 @@ describe('one calculation for every reader (ANA-070)', () => {
     const margin = await ok('planner', 'GET', '/insights/kpis/sales.order_margin/value')
     if (!planner.permissions.includes('costing.view')) expect(margin).toMatchObject({ value: null, problem: 'NO_ACCESS' })
     else if (!planner.grains.includes('margin')) expect(margin).toMatchObject({ value: null, problem: 'NEEDS_GRAIN' })
-    const anchor = (await admin<{ day: string }>(`SELECT to_char(max("orderDate"), 'YYYY-MM-DD') AS day FROM "SalesOrder" WHERE "partyId" = $1 AND status <> 'CANCELLED' AND "orderDate" <= now()`, [partyNarrow]))[0]!.day
+    const anchor = (await admin<{ day: string }>(`SELECT to_char(max("orderDate"), 'YYYY-MM-DD') AS day FROM "SalesOrder" WHERE "partyId" = $1 AND status <> 'CANCELLED' AND "orderDate" <= $2::date`, [partyNarrow, today()]))[0]!.day
     const narrow = await ok('narrow', 'GET', `/insights/kpis/sales.orders_in/value?period=MONTH&periods=1&day=${anchor}`)
     const expected = (await admin<{ total: string | null }>(
       `SELECT sum("netAmount")::text AS total FROM "SalesOrder" WHERE "partyId" = $1 AND status <> 'CANCELLED' AND date_trunc('month', "orderDate") = date_trunc('month', $2::date) AND "orderDate" <= $3::date`,
@@ -401,7 +413,7 @@ describe('the facts kept fresh (ANA-069)', () => {
   it('rebuilds a company’s day after an event (quiet for 5 minutes after a rebuild), and every tenant by the hour', async () => {
     const caller = callerFor(h.database, systemContext(T, `k428-${run}`))
     const envelope = (type: string) =>
-      eventEnvelope.parse({ eventId: newId(), type, version: 1, context: 'inventory', tenantId: T, companyId: companyA, siteId: null, subject: companyA, correlationId: newId(), causationId: null, source: 'test', occurredAt: new Date().toISOString(), payload: {} })
+      eventEnvelope.parse({ eventId: newId(), type, version: 1, context: 'inventory', tenantId: T, companyId: companyA, siteId: null, subject: companyA, correlationId: newId(), causationId: null, source: 'test', occurredAt: serverClock.now().toISOString(), payload: {} })
     // Just rebuilt: the event waits for the hour's rebuild.
     const before = await factsOf('receipts.lines', `AND "companyId" = '${companyA}' AND day = '${today()}'::date`)
     await factsHandler().handle(envelope('inventory.receipt_posted') as never, { caller, attempt: 1 })
