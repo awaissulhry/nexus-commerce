@@ -509,7 +509,7 @@
     "failed": "Non è stato inviato. Riprovate tra un momento."
   },
   "review": {
-    "title": "Controllate e chiedete alla fabbrica",
+    "title": "Controllate e chiedete",
     "changes_one": "{count} modifica",
     "changes_other": "{count} modifiche",
     "colWhat": "Riga · cosa",

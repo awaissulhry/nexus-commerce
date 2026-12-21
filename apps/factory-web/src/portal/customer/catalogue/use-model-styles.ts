@@ -30,7 +30,7 @@ export function useModelStyles(input: {
   useEffect(() => {
     if (!enabled) return
     let here = true
-    readModelStyles(api)
+    readModelStyles(api, locale) // FR-7: the names in the reader's language
       .then(async (read) => {
         if (!here) return
         setCurrency(read.currency)
@@ -42,7 +42,7 @@ export function useModelStyles(input: {
     return () => {
       here = false
     }
-  }, [api, enabled])
+  }, [api, enabled, locale])
 
   const host = useRef(input)
   host.current = input

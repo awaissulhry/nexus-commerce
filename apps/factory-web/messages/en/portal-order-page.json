@@ -509,7 +509,7 @@
     "failed": "It was not sent. Try again in a moment."
   },
   "review": {
-    "title": "Review and ask the factory",
+    "title": "Review and ask",
     "changes_one": "{count} change",
     "changes_other": "{count} changes",
     "colWhat": "Line · what",

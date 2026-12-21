@@ -26,7 +26,7 @@ import { gridMoney, lineTotalOf, priceCheckCounts, priceCheckOf } from '../price
 import { LinesGrid, type LinesGridDoor } from '../view/LinesGrid'
 import { deliverOptionsOf, useCellWindows, useProductOptions, type NewProductDoor } from '../view/cell-windows'
 import { HiddenCell } from '../view/HiddenCell' // N22 (session 6)
-import { CELL_OF_FIELD, cellFilesOf, copyOfRow, draftGridLinesOf, isHiddenShipTo, layoutForDraft, layoutOfDraft, marksOf, materialOptionsOf, MTM_VALUE, MTM_WORDS, productFaceOfLine, refusedWordsOf, shipToWords, shownShipTo, sizesOutOf, takeOutOf, writeDraftRows, writeWithFactoryPrices, type DraftGridLine, type DraftGridRequest, type DraftLinesActions, type DraftLinesModel, type SaveFactoryPrice, type SaveGridRows, type SizeOut } from './model'
+import { CELL_OF_FIELD, cellFilesOf, copyOfRow, copyWayOf, draftGridLinesOf, isHiddenShipTo, layoutForDraft, layoutOfDraft, marksOf, materialOptionsOf, MTM_VALUE, MTM_WORDS, productFaceOfLine, refusedWordsOf, shipToWords, shownShipTo, sizesOutOf, takeOutOf, writeDraftRows, writeWithFactoryPrices, type DraftGridLine, type DraftGridRequest, type DraftLinesActions, type DraftLinesModel, type SaveFactoryPrice, type SaveGridRows, type SizeOut } from './model'
 
 /** What a host gives the draft's grid beyond the lines' model and actions. */
 export interface DraftGridHost {
@@ -368,7 +368,6 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
   )
 
   // ---- ⋯: Copy row (⌘D: "the next size") and Take out (kept: "Taken out", Put it back) -------------------------------------------------
-  const oneOfSizes = (line: DraftGridLine) => line.lineSize !== null
   const priceOf = (line: DraftGridLine) => prices?.byLine[line.lineId]?.own ?? null
   /** A row act through the batch route: what it is refused for is said in the grid's bar (its row may be new, or gone). The rows it did. */
   const act = async (rows: readonly GridRowInput[]): Promise<string[]> => {
@@ -395,8 +394,10 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
           onCopy: ({ line }: GridRow<DraftGridLine>) => {
             if (!line) return
             // The draft's own route copies a line without its people; a sent order has none, so people who are filled in stay with theirs.
-            if (sent && line.byPerson && !line.peopleOpen) gridDoor.current?.say(t('row.copyPeople'))
-            else if (oneOfSizes(line) || sent) void act([copyOfRow(line, newRowKey(), { door, price: priceOf(line) })])
+            // FR-7 (R2 #18): a person's row of a roster goes as the row — its size with it, never the person (copyWayOf).
+            const way = copyWayOf(line, sent)
+            if (way === 'people') gridDoor.current?.say(t('row.copyPeople'))
+            else if (way === 'row') void act([copyOfRow(line, newRowKey(), { door, price: priceOf(line) })])
             else actions.onCopy?.(line.lineId)
           },
         }
