@@ -108,7 +108,7 @@ describe('FR-10 R2 #3 — every door that knows the row is an e-mail request say
     const words: ListWords = { t: (key) => key, list: (key) => key, locale: 'en', day: (iso) => iso }
     const view = rowViewOf(request, { prefix: PREFIX, words })
     expect(view.href).toBe(marked)
-    expect(view.number.door?.href).toBe(marked)
+    expect(view.number.door).toMatchObject({ href: marked }) // a Door is { href, tip } or { held }
     expect(view.messages.href).toBe(marked)
   })
 
