@@ -29,7 +29,8 @@ import { companyById, partnerById, partnerRoles, partyOf, portalOn, termsState, 
  *      ACTIVE, before their end of access, the organisation neither blocked nor archived, its portal switched on, the
  *      company's portal terms in force (auth/portal/access.ts); an office preview (B-W2b-162's rows: previewOfPartyId)
  *      instead needs its office person ACTIVE; and the tenant ACTIVE (platform scope);
- *   4. an unsafe method passes the CSRF double submit; an office preview is read-only (403), but for the idle refresh;
+ *   4. an unsafe method passes the CSRF double submit; an office preview is read-only (403), but for the idle refresh and the
+ *      read POSTs (PREVIEW_UNSAFE_ALLOWED);
  *   5. the idle end slides forward (at most once a minute, never past the absolute end; office scope: the partner role
  *      only reads Session): bookkeeping, not audited;
  *   6. the context: audience partner, the tenant, the person, the party, and the grants of the person's live PARTNER
@@ -75,8 +76,13 @@ export function portalSessionOf(request: FastifyRequest): PortalSession {
   return session
 }
 
-/** The routes a preview may still call with an unsafe method (bookkeeping only). */
-const PREVIEW_WRITES = new Set(['/portal/sessions/refresh'])
+/**
+ * The routes a preview may still call with an unsafe method: the idle refresh (bookkeeping) and the read POSTs (PR-27). A read
+ * POST writes no record and no audit row (its presigns leave only the gateway's call-ledger row, as a GET's picture does) and
+ * reads in the session's party scope only: the small pictures of the party's own orders, of its own returns, and of the chats
+ * it may read. Anything that writes, or opens a file with an audit row (download, open, zip), stays refused.
+ */
+const PREVIEW_UNSAFE_ALLOWED = new Set(['/portal/sessions/refresh', '/portal/sales-orders/pictures', '/portal/returns/pictures', '/portal/chat/thumbnails'])
 
 const SESSION_SELECT = {
   id: true,
@@ -145,7 +151,7 @@ export function portalAuthenticator(core: { readonly database: FactoryDatabase; 
 
     if (isUnsafeMethod(request.method)) {
       assertCsrf(request)
-      if (preview && !PREVIEW_WRITES.has(request.routeOptions.url ?? '')) throw new ForbiddenError('This is a preview of the portal: it is read-only.')
+      if (preview && !PREVIEW_UNSAFE_ALLOWED.has(request.routeOptions.url ?? '')) throw new ForbiddenError('This is a preview of the portal: it is read-only.')
     }
 
     let idleExpiresAt = found.ends.idleExpiresAt

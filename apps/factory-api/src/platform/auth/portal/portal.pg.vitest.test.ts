@@ -383,6 +383,21 @@ describe('the partner session', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     // B-PR-13: + portal.production.view (a preview reads production, never the urgency mark). B-TH-066 (#1575): + portal.projects.view.
     expect((await browser.get('/portal/me')).body).toMatchObject({ preview: true, permissions: ['files.read', 'portal.addresses.view', 'portal.approvals.view', 'portal.catalogue.view', 'portal.colleagues.view', 'portal.complaints.view', 'portal.customerDocuments.conformity', 'portal.customerDocuments.finance', 'portal.customerDocuments.view', 'portal.home.view', 'portal.payments.view', /* N22: the preview reads addresses as the brand's Admin does */ 'portal.privateDetails.view', 'portal.production.view', 'portal.projects.view', 'portal.returns.view', 'portal.salesOrders.view', 'portal.samples.view', 'portal.search', 'threads.read'], terms: null, user: { email: 'previewer@portal-a.example', partnerKind: null } })
     expect((await browser.post('/portal/sessions/refresh')).status).toBe(200)
+    // PR-27: the read POSTs pass (small pictures, presigned for 60 seconds; nothing written): an id that is not the party's is absent.
+    const unknown = newId()
+    const orderPictures = await browser.post('/portal/sales-orders/pictures', { orderIds: [unknown] })
+    expect(orderPictures.status, JSON.stringify(orderPictures.body)).toBe(200)
+    expect(orderPictures.body.pictures).toEqual([])
+    const returnPictures = await browser.post('/portal/returns/pictures', { returnIds: [unknown] })
+    expect(returnPictures.status, JSON.stringify(returnPictures.body)).toBe(200)
+    expect(returnPictures.body).toMatchObject({ photos: [], products: [] })
+    const thumbnails = await browser.post('/portal/chat/thumbnails', { fileIds: [unknown] })
+    expect(thumbnails.status, JSON.stringify(thumbnails.body)).toBe(200)
+    expect(thumbnails.body.items).toEqual([{ fileId: unknown, url: null, expiresAt: null }])
+    // Every other unsafe route stays refused, a person's own mark (seen-many: a write under the same read permission) too.
+    const mark = await browser.post('/portal/sales-orders/seen-many', { ids: [unknown] })
+    expect(mark.status).toBe(403)
+    expect(mark.body.error.message).toBe('This is a preview of the portal: it is read-only.')
     const write = await browser.post('/portal/first-visit', { noticeId: world.noticeId, noticeLocale: 'en', sha256: 'a'.repeat(64) })
     expect(write.status).toBe(403)
     expect(write.body.error.message).toBe('This is a preview of the portal: it is read-only.')
