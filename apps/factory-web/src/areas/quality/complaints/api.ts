@@ -113,7 +113,7 @@ export const complaintSchema = complaintRowSchema.extend({
   garment: z
     .object({
       madeOn: z.string(),
-      workOrderNumber: z.string(),
+      workOrderNumber: z.string().nullable(), // FR-1h (review S-R1)
       batchNumber: z.string().nullable(),
       shipment: z.object({ id: z.string(), number: z.string() }).nullable(),
       forThisCustomer: z.boolean(),
@@ -250,7 +250,7 @@ const previewSchema = z.object({
     shipmentId: z.string().nullable(),
     salesOrderId: z.string().nullable(),
   }),
-  garment: z.object({ madeOn: z.string(), workOrderNumber: z.string(), batchNumber: z.string().nullable(), shipment: z.object({ id: z.string(), number: z.string() }).nullable(), forThisCustomer: z.boolean() }).nullable(),
+  garment: z.object({ madeOn: z.string(), workOrderNumber: z.string().nullable(), batchNumber: z.string().nullable(), shipment: z.object({ id: z.string(), number: z.string() }).nullable(), forThisCustomer: z.boolean() }).nullable(),
   /** FR-1: as on the record. */
   garmentHidden: garmentHiddenSchema.optional(),
   others: z.array(z.object({ id: z.string(), number: z.string(), status: z.enum(COMPLAINT_STATUSES), receivedAt: z.string(), summary: z.string() })),

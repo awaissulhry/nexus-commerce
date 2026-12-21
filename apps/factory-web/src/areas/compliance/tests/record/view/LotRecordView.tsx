@@ -243,11 +243,15 @@ function Record({ model, actions, thread }: { model: LotRecordModel; actions?: L
                     ))}
                   </ul>
                 )}
+                {/* FR-1f: work of customers this person does not reach: said, never named or counted. */}
+                {model.answer.trace.otherCustomers && <span>{t('answer.otherCustomers')}</span>}
                 {register &&
                   (register.opened && register.entryId ? (
                     <Link className="fw-q-link" href={`${model.prefix}/compliance/register/${encodeURIComponent(register.entryId)}`}>
                       {t('answer.registerOpened', { reference: register.reference ?? '—' })}
                     </Link>
+                  ) : model.answer.trace.otherCustomers ? (
+                    <span className="fw-q-hint">{register.words}</span>
                   ) : (
                     <span>
                       {t('answer.registerNone')} <span className="fw-q-hint">{register.words}</span>
@@ -256,13 +260,17 @@ function Record({ model, actions, thread }: { model: LotRecordModel; actions?: L
               </span>
             </Banner>
           )}
-          {model.blocked && model.blocked.length > 0 && (
-            <Banner tone="info" title={t('answer.blocked', { count: model.blocked.length })}>
-              <ul className="fw-q-lines">
-                {model.blocked.map((order) => (
-                  <li key={order.workOrderId}>{t('answer.workOrder', { number: order.number ?? '—', batch: order.batchNumber ?? '—', issued: order.issued })}</li>
-                ))}
-              </ul>
+          {model.blocked && (model.blocked.length > 0 || model.blockedOthers) && (
+            <Banner tone="info" title={model.blocked.length > 0 ? t('answer.blocked', { count: model.blocked.length }) : t('answer.blockedOthers')}>
+              {model.blocked.length > 0 && (
+                <ul className="fw-q-lines">
+                  {model.blocked.map((order) => (
+                    <li key={order.workOrderId}>{t('answer.workOrder', { number: order.number ?? '—', batch: order.batchNumber ?? '—', issued: order.issued })}</li>
+                  ))}
+                </ul>
+              )}
+              {/* FR-1f: as the later FAIL's answer above. */}
+              {model.blocked.length > 0 && model.blockedOthers && <span>{t('answer.otherCustomers')}</span>}
             </Banner>
           )}
           <NoticeBanner notice={model.notice} namespace="lab" onDismiss={actions?.onDismissNotice} />

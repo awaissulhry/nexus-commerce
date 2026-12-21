@@ -103,7 +103,8 @@ export const recordAnswerSchema = z.object({
   effect: z.string(),
   lot: lotSchema,
   checklist: checklistSchema,
-  trace: z.object({ law: z.string(), workOrders: z.array(workOrderUseSchema), register: registerAnswerSchema.nullable() }).nullable(),
+  // FR-1f: `otherCustomers` — it also went to work orders of customers the person does not reach (never named). Optional: an older API.
+  trace: z.object({ law: z.string(), workOrders: z.array(workOrderUseSchema), register: registerAnswerSchema.nullable(), otherCustomers: z.boolean().optional() }).nullable(),
 })
 export type RecordAnswer = z.infer<typeof recordAnswerSchema>
 
@@ -122,7 +123,7 @@ export const settingsSchema = z.object({
 export type LabSettings = z.infer<typeof settingsSchema>
 
 const decidedSchema = z.object({ lot: lotSchema, checklist: checklistSchema })
-export type Decided = z.infer<typeof decidedSchema> & { trace?: { workOrders: WorkOrderUse[] } }
+export type Decided = z.infer<typeof decidedSchema> & { trace?: { workOrders: WorkOrderUse[]; otherCustomers?: boolean | undefined /* FR-1f */ } }
 
 const enc = encodeURIComponent
 const lotPath = (lotId: string) => `/quality/lots/${enc(lotId)}`
@@ -248,7 +249,7 @@ export async function decideLot(api: ApiClient, lotId: string, decision: LotDeci
         : { version: body.version, reason: body.reason ?? '', ...passed }
   return api.post(`${lotPath(lotId)}/${DECISION_PATH[decision]}`, {
     body: payload,
-    schema: decidedSchema.extend({ trace: z.object({ workOrders: z.array(workOrderUseSchema) }).optional() }),
+    schema: decidedSchema.extend({ trace: z.object({ workOrders: z.array(workOrderUseSchema), otherCustomers: z.boolean().optional() /* FR-1f */ }).optional() }),
     idempotencyKey: newIdempotencyKey(),
   })
 }

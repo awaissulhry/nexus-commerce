@@ -51,6 +51,8 @@ const A = {
   companyB: idOf(ns.a, 'company:B'),
   siteA1: idOf(ns.a, 'site:A1'),
   supplier: idOf(ns.a, 'party:P2'),
+  /** The seed's brand: SEED-WO-0001 (the seed lot's hide went to it) is its work order. */
+  brand: idOf(ns.a, 'party:P1'),
   leather: idOf(ns.a, 'product:item:leather'),
   lining: idOf(ns.a, 'product:item:lining'),
   protector: idOf(ns.a, 'product:item:protector'),
@@ -74,6 +76,8 @@ const SESSIONS: Record<string, SessionContext> = {
   /** Receives goods AND holds the quality role: the four-eyes rule, not a missing permission, stops their release. */
   receiver: office(A.tenant, [grant([...RECEIVE, ...QUALITY])], receiverId),
   inspector: office(A.tenant, [grant(QUALITY)], inspectorId),
+  /** FR-1f (review S4): the quality role limited to the brand P1 (RoleAssignment.partyIds), the right customer of SEED-WO-0001. */
+  inspectorP1: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ permissions: QUALITY, companies: 'all', sites: 'all', parties: [A.brand] }] },
   /** A second quality person (the PPE lot's documents come from the buyer in real life). */
   buyer: office(A.tenant, [grant(['quality.lots.view', 'quality.lots.documents', 'files.upload'])]),
   viewer: office(A.tenant, [grant(['quality.lots.view'])]),
@@ -341,7 +345,12 @@ describe('who releases, and what is never released', () => {
   it('a later FAIL on a RELEASED lot blocks it and traces the work orders it went to (the issue ledger)', async () => {
     const before = await lotRow(A.seedLot)
     expect(before).toMatchObject({ qualityStatus: 'RELEASED', crViStatus: 'PASS' })
-    const later = await passed(A.seedLot, { valueMgKg: '3.5', lab: 'Test Lab Two', reportNumber: 'TL2-1' })
+    // FR-1f (review S4): recorded by a person limited to the brand P1, the right customer of every work order the lot went to: the
+    // whole trace and the register's words, no flag (an every-customer person reads the same: quality/lab/trace.ts traceShownTo).
+    const response = await result(A.seedLot, { valueMgKg: '3.5', lab: 'Test Lab Two', reportNumber: 'TL2-1' }, 'inspectorP1')
+    expect(response.statusCode, response.body).toBe(201)
+    const later = response.json()
+    expect(later.trace.otherCustomers).toBe(false)
     expect(later.lot).toMatchObject({ qualityStatus: 'BLOCKED', crVi: { status: 'FAIL', valueMgKg: '3.500' } })
     expect(later.trace.workOrders).toEqual([expect.objectContaining({ workOrderId: A.workOrder, number: 'SEED-WO-0001', hideIds: [A.seedHide], returned: '0.0000' })])
     expect(later.lot.qualityNote).toBe('Chromium VI FAIL on later evidence (Test Lab Two, report TL2-1): FAIL: 3.5 mg/kg is at or above the limit of 3 mg/kg: this lot cannot be used (REACH Annex XVII entry 47).')

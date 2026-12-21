@@ -17,6 +17,7 @@ import { asTenantSystem } from '../../production/bundles/codes'
 import { SUBSTITUTION_FIELDS, substitutionFacts } from './facts'
 import { lineFactsOf, readItemsOf, revisionOf, substitutionViews, unitsOf, type LineFacts, type SubstituteItemRow, type SubstitutionRow, SUBSTITUTION_COLUMNS } from './store'
 import { mayPick } from '../issue/picking' // B-PR-10
+import { workOrderBalances } from '../trace/wall' // FR-1g
 
 /**
  * "Use a substitute" (B-W2b-298; MES-139; design warehouse.picking pop:pk-sub, production.workorders Materials "Substitute…"):
@@ -98,9 +99,12 @@ export async function approvalRouteFor(db: Reader, input: { readonly companyId: 
   }
 }
 
-/** The site's stock of one material lot by lot (free of quality holds or not), with where it lies and its quality in words. */
-async function stockOf(db: Reader, siteId: string, itemId: string, itemColourId: string | null | undefined) {
-  const balances = await readSiteStock(db, siteId, { itemIds: [itemId], ...(itemColourId !== undefined ? { itemColourId } : {}) })
+/**
+ * The site's stock of one material lot by lot (free of quality holds or not), with where it lies and its quality in words. FR-1g
+ * (the brand wall): never another customer's own lot (the work order's own rule, as its pick list: otherCustomersLotIds).
+ */
+async function stockOf(db: Reader, header: PickHeader, itemId: string, itemColourId: string | null | undefined) {
+  const balances = await workOrderBalances(db, header, await readSiteStock(db, header.siteId, { itemIds: [itemId], ...(itemColourId !== undefined ? { itemColourId } : {}) }))
   const lots = await readLots(db, unique(balances.map((row) => row.lotId)))
   const places = await readLocations(db, unique(balances.map((row) => row.locationId)))
   const holds = await heldByQualityHolds(db, { lotIds: balances.map((row) => row.lotId), hideIds: balances.map((row) => row.hideId) })
@@ -176,7 +180,7 @@ export async function substituteOptions(caller: CommandCaller, query: { readonly
       const maxSubstitute = ratio && ratio.gt(ZERO) ? openOwn.div(ratio) : null
       const facts = substitutionFacts({ kind, allowedWhen: alternate?.allowedWhen ?? null, ppe: own.isPpeComponent || item.isPpeComponent, materialKind: item.kind, itemCode: item.code, lineMaterialCode: own.code, quantity: quantityText(maxSubstitute ?? ZERO), siteCode: site.code, reasonCode: null, askedOnFloor: context.audience === 'floor' })
       const route = await approvalRouteFor(db, { companyId: header.companyId, facts, askers })
-      const stock = await stockOf(db, header.siteId, item.id, alternate ? (alternate.itemColourId ?? undefined) : undefined)
+      const stock = await stockOf(db, header, item.id, alternate ? (alternate.itemColourId ?? undefined) : undefined)
       const held =
         answer.refusal?.message ??
         (openOwn.lte(ZERO) ? `Nothing of ${own.code} is left to replace on line ${line.seq}.` : null) ??

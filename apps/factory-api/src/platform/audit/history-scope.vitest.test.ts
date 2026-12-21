@@ -6,10 +6,10 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { RECORD_PARENTS } from '../files/record-parents'
-import { EVERY_PARTY_RECORDS, PARENT_RECORDS, partyColumnOf, PRODUCTION_CHILD_RECORDS, WORK_ORDER_RECORDS } from '../files/record-scope'
+import { EVERY_CUSTOMER_AT_COMPANY, EVERY_PARTY_RECORDS, PARENT_RECORDS, partyColumnOf, PRODUCTION_CHILD_RECORDS, WORK_ORDER_RECORDS } from '../files/record-scope'
 import { THREAD_RECORDS } from '../threads/records'
 import { EVERY_CUSTOMER_RECORDS, EVERY_CUSTOMER_WITHOUT_PARTY, HISTORY_THROUGH, HISTORY_THROUGH_EACH, NO_CUSTOMER_RECORDS } from './history-scope'
-import { PRICE_HELD_PARENTS, readsWholeHistory } from './read'
+import { historyRowsReached, PRICE_HELD_PARENTS } from './read'
 
 /**
  * PR-1 (next round 2026-12-18, the audit wall): EVERY record type the API writes (each `recordType: '…'` and each `…RECORD… = '…'` in
@@ -24,7 +24,7 @@ const SCHEMA = fileURLToPath(new URL('../../../../../packages/factory-db/prisma/
 /** Finds its customer: the record's own (thread resolver, party column), its parent's, or the record it is about. */
 const FINDS_ITS_CUSTOMER = [
   'AgreedPrice', 'AgreedPriceAsk', 'AgreedPriceStep', 'Alert', 'Appointment', 'ApprovalRequest', 'ApprovalTask', 'AqlProfileAssignment',
-  'AttentionAction', 'AuditLog', 'AuthorityNotice', 'AuthorityRequest', 'BankMatch', 'BasketMove', 'BasketRouteEdit', 'BomLine', 'BomLineAlternate',
+  'AttentionAction', 'AuditLog', 'AuthorityNotice', 'BankMatch', 'BasketMove', 'BasketRouteEdit', 'BomLine', 'BomLineAlternate',
   'BrandBookAgreement', 'BrandOrderProduction', 'BrandingSet', 'Bundle', 'BundleCoupon', 'Capa', 'CapaAction', 'Certificate', 'CertificateRenewal',
   'ChangeApproval', 'ChangeOrder', 'ChangeOrderItem', 'ChangeRequest', 'ChatFloorBridge', 'ChatFloorMember', 'ChatGroup', 'ChatGroupMember',
   'ClickingDie', 'Colourway', 'Complaint', 'ComplianceDocument', 'ComplianceDocumentBatch', 'ComposerDraft', 'CostOfSalesEntry', 'CostSheet',
@@ -44,7 +44,7 @@ const FINDS_ITS_CUSTOMER = [
   'PlanningException', 'PlyRun', 'PortalOrderRequest', 'PortalOrderRequestLine', 'PortalSettings', 'PortalSignInCode', 'Prepack',
   'PrintJob', 'ProductRiskAssessment', 'ProductRiskRow', 'ProductSafetyReport', 'ProductionControlTest', 'ProductionScrap', 'Project',
   'ProtectorPlacement', 'PurchaseOrder', 'PurchaseOrderLine', 'PurchasePriceVariance', 'PurchaseRequest', 'QualityHold', 'QualityRelease',
-  'QualityReleaseReversal', 'Quote', 'QuoteLine', 'QuoteVersion', 'RateAcknowledgement', 'RatePublication', 'RecallAction', 'RecallProgress',
+  'QualityReleaseReversal', 'Quote', 'QuoteLine', 'QuoteVersion', 'RateAcknowledgement', 'RatePublication', 'RecallProgress',
   'ReceiptDiscrepancy', 'RecordFollower', 'RecordShare', 'Refund', 'Reminder', 'ReminderStop', 'Remnant', 'RepairEstimate', 'RepairOrder',
   'ReplacementRequest', 'Reservation', 'ReturnAuthorisation', 'ReturnLine', 'ReturnPriceProposal', 'ReturnReceipt', 'ReworkOrder', 'RibaItem',
   'RoutingOperation', 'SalesOrder', 'SalesOrderAmendment', 'SalesOrderLine', 'SampleComment', 'SampleRound', 'SampleShipment', 'SampleSwatch',
@@ -95,6 +95,7 @@ const EVERY_CUSTOMER = [
   'IntegrationErrorItem', 'InvoiceRun', 'LabourDispute', 'MaterialComplianceProfile', 'OrderStructure', 'PaymentProposal', 'PickupRequest',
   'PlanVersion', 'PlanningRun', /* PR-1c: the PPE register (its page: every customer only) */ 'PpeRegisterEntry', 'PriceList', 'QualityHoldGroup', 'ReplyBatch',
   'ReportRun', 'ReportSubscription', 'RibaBatch', 'RoleAssignment', 'SavedView', 'SdiInboxItem', 'StandardChange', 'StockAdjustment', 'Suppression', 'TeamRoom', 'TransferOrder', 'WhatIfScenario',
+  /* FR-1l, FR-1m: the register's wall, every customer at its own company */ 'AuthorityRequest', 'RecallAction',
 ]
 
 /** The record types the API writes, read from its source (tests and test harnesses aside). */
@@ -161,7 +162,7 @@ describe('every audited record type finds its customer, names none by design, or
   })
 
   it('a type of every customer is listed so in the code', () => {
-    expect(EVERY_CUSTOMER.filter((type) => !EVERY_CUSTOMER_RECORDS.has(type) && !EVERY_PARTY_RECORDS.includes(type))).toEqual([])
+    expect(EVERY_CUSTOMER.filter((type) => !EVERY_CUSTOMER_RECORDS.has(type) && !EVERY_PARTY_RECORDS.includes(type) && !has(EVERY_CUSTOMER_AT_COMPANY, type))).toEqual([])
     expect([...EVERY_CUSTOMER_RECORDS].filter((type) => !EVERY_CUSTOMER.includes(type))).toEqual([])
     expect([...EVERY_CUSTOMER_WITHOUT_PARTY].filter((type) => !FINDS_ITS_CUSTOMER.includes(type))).toEqual([])
   })
@@ -186,6 +187,7 @@ const cross = {
   caseOfB: newId(), caseOfA: newId(), reportOfB: newId(), repairOfB: newId(), repairOfBOwnStyle: newId(), capaOfB: newId(), capaOfBBoth: newId(), capaOfBOwn: newId(),
   complaintOfA: newId(), complaintOfB: newId(), brandFile: newId(), ownFile: newId(),
   packOfA: newId(), packOfAOwnCertificate: newId(), packOfASupplier: newId(), ownPack: newId(), ownPackNoCertificate: newId(),
+  /* FR-1n */ authorityPackOfA: newId(), authorityOwnPack: newId(),
 }
 const bundled = (certificateId: string) => [{ title: 'certificate.pdf', sha256: 'x', recordType: 'Certificate', recordId: certificateId, fileId: newId() }, { title: 'risk.json', sha256: 'y', recordType: 'TechnicalFile', recordId: newId() }]
 
@@ -222,6 +224,10 @@ const tables: Record<string, Record<string, object>> = {
     [cross.packOfASupplier]: { technicalFileId: cross.brandFile, shipmentId: null, recipientPartyId: null, contents: [...bundled(ids.brandCertificate), ...bundled(ids.supplierCertificate)] },
     [cross.ownPack]: { technicalFileId: cross.ownFile, shipmentId: null, recipientPartyId: null, contents: bundled(ids.ownCertificate) },
     [cross.ownPackNoCertificate]: { technicalFileId: cross.ownFile, shipmentId: null, recipientPartyId: null, contents: null },
+    // FR-1n (review N-M2): built for an authority, no request names it (the fake finds none): brand A's own file and certificate
+    // would open it to brand A, our own style's to anybody — its typed batches are any customer's, so neither does.
+    [cross.authorityPackOfA]: { technicalFileId: cross.brandFile, shipmentId: null, recipientPartyId: null, contents: bundled(ids.brandCertificate), purpose: 'AUTHORITY', companyId: company },
+    [cross.authorityOwnPack]: { technicalFileId: cross.ownFile, shipmentId: null, recipientPartyId: null, contents: null, purpose: 'AUTHORITY', companyId: company },
   },
 }
 const client = new Proxy({} as Record<string, unknown>, {
@@ -231,7 +237,9 @@ const client = new Proxy({} as Record<string, unknown>, {
       : {
           findUnique: async ({ where }: { where: { id: string } }) => tables[model]?.[where.id] ?? null,
           findFirst: async () => null,
-          findMany: async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.flatMap((id) => (tables[model]?.[id] ? [tables[model]![id]!] : [])), // PR-1d
+          findMany: async ({ where }: { where?: { id?: { in: string[] } } }) =>
+            // FR-1m: a record's history has no rows here (read.ts historyReach: its company is then every company of the tenant, one)
+            model === 'auditLog' ? [] : model === 'company' ? [{ id: company }] : (where?.id?.in ?? []).flatMap((id) => (tables[model]?.[id] ? [tables[model]![id]!] : [])), // PR-1d
         },
 }) as unknown as FactoryClient
 
@@ -239,9 +247,10 @@ const reader = (parties: 'all' | string[]): Actor => ({ audience: 'office', tena
 const everyCustomer = reader('all')
 const onlyA = reader([brandA])
 const onlyB = reader([brandB])
-const whole = (actor: Actor, recordType: string, recordId: string) => readsWholeHistory(client, actor, recordType, recordId)
+// FR-1m: a row of no company (these records have no rows here: read.ts historyReach reads them as of every company of the tenant)
+const whole = async (actor: Actor, recordType: string, recordId: string) => (await historyRowsReached(client, actor, recordType, recordId))(null)
 
-describe("one record's whole history (readsWholeHistory)", () => {
+describe("one record's whole history (historyRowsReached, a row of no company)", () => {
   it("a brand's BOM line, variant and change order: its brand and every-customer readers, never another brand", async () => {
     for (const [type, id] of [['BomLine', ids.bomLine], ['Variant', ids.variant], ['ChangeOrder', ids.changeOrder], ['Style', ids.brandStyle]] as const) {
       expect(await whole(onlyB, type, id), type).toBe(false)
@@ -290,6 +299,14 @@ describe("one record's whole history (readsWholeHistory)", () => {
       expect(await whole(everyCustomer, 'EvidencePack', id)).toBe(true)
     }
     expect(await whole(onlyB, 'EvidencePack', cross.ownPackNoCertificate), 'no certificate bundled: our own style').toBe(true)
+  })
+
+  it('FR-1n (review N-M2): a pack built for an authority, named by no request, is every customer’s at its company — not its style’s brand’s', async () => {
+    for (const id of [cross.authorityPackOfA, cross.authorityOwnPack]) {
+      expect(await whole(onlyA, 'EvidencePack', id)).toBe(false)
+      expect(await whole(onlyB, 'EvidencePack', id)).toBe(false)
+      expect(await whole(everyCustomer, 'EvidencePack', id)).toBe(true)
+    }
   })
 
   it('a type listed as naming no customer is read like its company; a type nothing knows fails closed; our own style stays open', async () => {

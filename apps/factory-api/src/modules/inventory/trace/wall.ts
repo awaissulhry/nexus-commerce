@@ -1,5 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { can, reachesEveryParty, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
+import type { CommandTx } from '../../../core/command'
+import { can, reachesEveryParty, type Actor, type Permission, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
 import type { TraceEdgeView, TraceFacts, TraceGraph } from '@nexus/factory-domain/inventory/trace/graph'
 import { nodeKey, TRACE_OTHER_CUSTOMERS, type TraceReach, type TraceSide } from '@nexus/factory-domain/inventory/trace/rules'
 import { reachesWorkOrder } from '../../production/work-orders/scope'
@@ -63,10 +64,64 @@ export function workOrderReach(actor: Actor, permission: Permission, order: Plac
   return seesEveryCustomer(actor, permission) ? 'SEEN' : wallReach(actor, permission, order, { work: true, partyId: order.partyId })
 }
 
-/** FR-1c: a lot of a customer's own material (Lot.ownerPartyId) that is another customer's for this reader (ours, or every-customer readers: never). */
+/**
+ * FR-1c: a lot of a customer's own material (Lot.ownerPartyId) that is another customer's for this reader (ours, or every-customer
+ * readers: never). FR-1g: a reader who holds NO grant of `permission` (the floor without the view, the system caller) is walled from
+ * every customer's own lot: ask it only behind the caller's own gate of that permission. A list of a work order's stock asks
+ * otherCustomersLotIds() instead (the work order's customer, never the reader's grants).
+ */
 export function lotWalled(actor: Actor, permission: Permission, lot: Place & { readonly ownerPartyId: string | null }): boolean {
   return lot.ownerPartyId !== null && !seesEveryCustomer(actor, permission) && walled(actor, permission, lot, { work: false, partyId: lot.ownerPartyId })
 }
+
+/**
+ * FR-1g (fix round 2026-12-21; the brand wall): of these lots, the ones lotWalled() keeps from this reader (a customer's own lot of
+ * another customer) — for the reserve. One read; none for a reader who reaches every customer. As lotWalled(): a reader with no
+ * grant of `permission` is walled from every customer's own lot (only behind the caller's own gate of that permission).
+ */
+export async function walledLotIds(db: FactoryClient | CommandTx, actor: Actor, permission: Permission, lotIds: readonly (string | null)[]): Promise<Set<string>> {
+  const ids = [...new Set(lotIds.filter((id): id is string => typeof id === 'string'))]
+  if (ids.length === 0 || seesEveryCustomer(actor, permission)) return new Set()
+  const owned = await db.lot.findMany({ where: { id: { in: ids }, ownerPartyId: { not: null } }, select: { id: true, companyId: true, siteId: true, ownerPartyId: true } })
+  return new Set(owned.filter((lot) => lotWalled(actor, permission, lot)).map((lot) => lot.id))
+}
+
+/**
+ * FR-1g: of these lots, the ones that are another customer's own material for THIS work order — the database's own rule for a work
+ * order's stock (Reservation_customer_owned, StockMove_customer_owned): a work order takes our own lots (no owner) and its own
+ * customer's, never another customer's. It asks no reader's grant: whoever works on the work order already reaches its customer
+ * (mayPick), and the floor and the system read it as the office does. FR-1j (review d): "its own customer" is the database's
+ * factory_work_order_only_for_party — the one customer EVERY cell of the work order names (a SAMPLE of a customer's round, whose
+ * cells name none, takes no customer's own lot; nor does a work order with no cells). One more read, only when a lot has an owner.
+ */
+export async function otherCustomersLotIds(db: FactoryClient | CommandTx, workOrder: { readonly id: string }, lotIds: readonly (string | null)[]): Promise<Set<string>> {
+  const ids = [...new Set(lotIds.filter((id): id is string => typeof id === 'string'))]
+  if (ids.length === 0) return new Set()
+  const owned = await db.lot.findMany({ where: { id: { in: ids }, ownerPartyId: { not: null } }, select: { id: true, ownerPartyId: true } })
+  if (owned.length === 0) return new Set()
+  const customer = await cellCustomerOf(db, workOrder)
+  return new Set(owned.filter((lot) => lot.ownerPartyId !== customer).map((lot) => lot.id))
+}
+
+/** FR-1j: the one customer every cell of the work order names (factory_work_order_only_for_party), or null (none, several, no cell). */
+export async function cellCustomerOf(db: FactoryClient | CommandTx, workOrder: { readonly id: string }): Promise<string | null> {
+  const cells = await db.workOrderSize.findMany({ where: { workOrderId: workOrder.id }, select: { partyId: true }, distinct: ['partyId'] })
+  return cells.length === 1 ? (cells[0]!.partyId ?? null) : null
+}
+
+/** FR-1g: these balances of a site without another customer's own lots for this work order (otherCustomersLotIds), as read. */
+export async function workOrderBalances<T extends { readonly lotId: string | null }>(db: FactoryClient | CommandTx, workOrder: { readonly id: string }, rows: readonly T[]): Promise<T[]> {
+  const other = await otherCustomersLotIds(db, workOrder, rows.map((row) => row.lotId))
+  return other.size === 0 ? [...rows] : rows.filter((row) => !row.lotId || !other.has(row.lotId))
+}
+
+/**
+ * FR-1g (fix round 2026-12-21; the brand wall): lotWalled() as a list filter. With the owner as a nullable party column,
+ * scopeWhere() keeps a lot only where one grant reaches its company, its site and its owner (can()'s rule): our own lots (no
+ * owner) as before, a customer's own lot only for a person who reaches that customer there. For a person who reaches every
+ * customer the filter is the same as before (no party clause), so they read nothing more.
+ */
+export const OWNED_LOT_SCOPE: ScopeColumns = { company: 'companyId', site: 'siteId', party: { field: 'ownerPartyId', nullable: true } }
 
 /** Whose the start is (a record that is gone: customer work of no customer, so only every-customer readers pass). */
 export async function ownerOfStart(client: FactoryClient, start: StartRecord): Promise<TraceOwner> {

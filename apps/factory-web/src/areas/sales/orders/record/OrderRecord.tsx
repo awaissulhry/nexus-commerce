@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { OWN_ORDER_PARTS, PRODUCTION_PARTS } from './overview/api' // owb-of-lm12: the Overview's parts a designer on the order reads
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../../lib/api/errors'
+import { readOnceMore, spreadLater } from '../../../../lib/api/read-once-more' // FR-10 (R2 #10): the parts' one quiet 429 retry
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useOrderMargin } from './margin/use-margin'
 import { WithMessages } from '../../../../record-panels/i18n'
@@ -207,25 +208,30 @@ function RecordContainer({ orderId }: { orderId: string }) {
 
   const loadParts = useCallback(
     (value: Order) => {
+      // FR-10 (fix round 2026-12-21, R2 #10; P2: never the shared client): a part read refused with 429 in a burst (a resync, a reload
+      // of every tab) is asked ONCE more, quietly, each part at its own moment (lib/api/read-once-more.ts) while the page still shows
+      // this order; a second refusal is the part's own "Couldn't load … · Try again", as before.
+      const partRead = <T,>(read: () => Promise<T>): Promise<T> => readOnceMore(read, () => current.current?.id === value.id, spreadLater())
       if (can.viewWorkOrders)
-        listOrderWorkOrders(api, value.id)
+        partRead(() => listOrderWorkOrders(api, value.id))
           .then((rows) => setWorkOrders(part(rows)))
           .catch((error: unknown) => setWorkOrders({ value: null, problem: readProblem(error) }))
       if (can.viewInvoices) {
-        getSettlement(api, value.id)
+        partRead(() => getSettlement(api, value.id))
           .then((answer) => setSettlement(part(answer)))
           .catch((error: unknown) => setSettlement({ value: null, problem: readProblem(error) }))
         const issued = value.chain.invoices.filter((invoice) => ISSUED(invoice.status))
         setSdi((known) => Object.fromEntries(issued.map((invoice) => [invoice.id, known?.[invoice.id] ?? PART_LOADING])))
         for (const invoice of issued) {
-          getSdi(api, invoice.id)
+          partRead(() => getSdi(api, invoice.id))
             .then((answer) => setSdi((known) => ({ ...(known ?? {}), [invoice.id]: part(answer) })))
             .catch((error: unknown) => setSdi((known) => ({ ...(known ?? {}), [invoice.id]: { value: null, problem: readProblem(error) } })))
         }
       }
       if (can.viewQuotes && value.chain.quote) {
         setVersions((known) => known ?? PART_LOADING)
-        listVersions(api, value.chain.quote.id)
+        const quoteId = value.chain.quote.id
+        partRead(() => listVersions(api, quoteId))
           .then((answer) => setVersions(part(answer)))
           .catch((error: unknown) => setVersions({ value: null, problem: readProblem(error) }))
       }
@@ -233,7 +239,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
       // reads it (orders.view): never a 403 call for the designer.
       if (reads.schedule) {
         setSchedule((known) => known ?? PART_LOADING)
-        getSchedule(api, value.id)
+        partRead(() => getSchedule(api, value.id))
           .then((answer) => setSchedule(part(answer)))
           .catch((error: unknown) => setSchedule({ value: null, problem: readProblem(error) }))
       }

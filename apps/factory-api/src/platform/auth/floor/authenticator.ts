@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify'
-import { FLOOR_SESSION, floorIdleEnded, idleEndAt, idleSlideEveryMs, sessionState } from '@nexus/factory-domain/auth/floor/session'
+import { FLOOR_SESSION, floorIdleEnded, idleSlide, idleSlideEveryMs, sessionState } from '@nexus/factory-domain/auth/floor/session'
 import { UnauthenticatedError } from '@nexus/factory-domain/core/errors'
 import type { Authenticator, SessionContext } from '../../../core/context'
 import { assertCsrf, isUnsafeMethod } from '../sessions/cookies'
@@ -19,8 +19,8 @@ import { floorHash, parseSessionToken, parseSiteToken } from './tokens'
  *      not ended, before its idle end and its shift end;
  *   3. its worker is ACTIVE, and the badge it started with (if any) is still ACTIVE;
  *   4. an unsafe method passes the CSRF double submit (403 otherwise);
- *   5. the idle end slides forward (at most every half idle step, never past the shift end) and the device's last contact
- *      is recorded (at most once a minute): bookkeeping, not audited;
+ *   5. the idle end slides forward (at most every half idle step, or at once after the office raised the idle minutes; never
+ *      past the shift end) and the device's last contact is recorded (at most once a minute): bookkeeping, not audited;
  *   6. the context: floor, the device's tenant and site, the worker, the device, and the grants of the worker's live
  *      floor roles over the device's company and site (none while the worker's PIN must change).
  * B-W2b-52 (MES-181, MES-186, PLT-059): a line board holds no session (nobody signs in on it), a personal phone only its
@@ -90,13 +90,15 @@ export function floorAuthenticator(core: FloorCore): Authenticator {
       const grants = await floorGrantsOf(client, { id: row.workerId, pinMustChange: row.worker.pinMustChange }, device)
 
       // FR-8: the slide waits half the site's idle step (half of min(60 s, idle / 4)); the site's minutes are read only once
-      // the shortest half step (a 1-minute site's 7.5 s) passed, so most requests read nothing more.
+      // the shortest half step (a 1-minute site's 7.5 s) passed, so most requests read nothing more. FR-8b (R3): once the office
+      // raised the minutes, the next request that reads them moves the end at once (`idleSlide`).
       let idleExpiresAt = row.idleExpiresAt
       const sinceMove = now.getTime() - row.lastSeenAt.getTime()
       if (sinceMove >= idleSlideEveryMs(FLOOR_SESSION.minIdleMinutes)) {
         const timing = await siteTiming(client, device.siteId)
-        if (sinceMove >= idleSlideEveryMs(timing.idleMinutes)) {
-          idleExpiresAt = idleEndAt(now, timing.idleMinutes, row.endsAt)
+        const next = idleSlide(row, now, timing.idleMinutes)
+        if (next !== null) {
+          idleExpiresAt = next
           await client.floorSession.updateMany({ where: { id: row.id, endedAt: null }, data: { lastSeenAt: now, idleExpiresAt } })
           if (device.mode === 'STATION') await slideCrew(client, device.id, row.id, idleExpiresAt, now)
         }

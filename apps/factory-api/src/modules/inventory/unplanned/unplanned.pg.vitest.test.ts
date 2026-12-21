@@ -241,7 +241,10 @@ describe('the reception report: which work orders the goods serve, reserved in o
     const note = (await admin<{ bodyText: string; mentionedUserIds: string[] }>('SELECT m."bodyText", m."mentionedUserIds" FROM "Message" m WHERE m.id = $1', [done.sent.messageId]))[0]!
     expect(note.mentionedUserIds).toEqual([A.owner])
     expect(note.bodyText).toContain(order.number)
-    expect(note.bodyText).toContain(serve!.workOrder.number)
+    // FR-1f (the brand wall): the note lies on supplier P2's order thread, which people limited to P2 may read: customer P1's
+    // work order is not named there (one neutral phrase); the reception report itself shows it to whoever reaches P1.
+    expect(note.bodyText).not.toContain(serve!.workOrder.number)
+    expect(note.bodyText).toMatch(/other work orders or orders \(not named here|altri ordini di lavoro o ordini \(non nominati qui/)
     expect(note.bodyText).toContain('Cut it first')
 
     // Read again: what was reserved is no longer proposed.

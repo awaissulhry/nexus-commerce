@@ -11,7 +11,7 @@ import { recordAddress } from '../../../../../lib/records/record-links'
 import { useProductionWords } from '../../../../../lib/production/words'
 import { OFFICE_PAGES } from '../../../../../shell/nav/office-nav'
 import type { ApplyPlan, ApplyPlanStep } from '../api'
-import { approvalsOpenHref } from '../../open-kind' // FR-6 (R2 #11)
+import { approvalsOpenHref } from '../../../../../lib/approvals/open-kind' // FR-6 (R2 #11)
 import {
   CR,
   leftToRun,

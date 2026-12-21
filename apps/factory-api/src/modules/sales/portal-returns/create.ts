@@ -64,7 +64,7 @@ export async function answerByFor(db: Reader, companyId: string, now: Date): Pro
 /** What of the party may come back, kept to a claim link's shipment or order (a shipment: its order lines and sizes). */
 export async function returnableFor(db: Reader, place: Place, scope: ClaimScope, now: Date): Promise<ReturnableRow[]> {
   const policy = await policyOf(db, place.companyId)
-  const rows = await returnableRows(db, { companyId: place.companyId, partyId: place.partyId, salesOrderId: scope.salesOrderId }, policy, now)
+  const rows = await returnableRows(db, { companyId: place.companyId, partyId: place.partyId, salesOrderId: scope.salesOrderId }, policy, now, { partyId: place.partyId }) // FR-1h: the customer's own sight
   if (!scope.shipmentId) return rows
   const shipped = await db.shipmentLine.findMany({ where: { shipmentId: scope.shipmentId, partyId: place.partyId }, select: { salesOrderLineId: true, size: true } })
   const keys = new Set(shipped.map((line) => `${line.salesOrderLineId}|${line.size ?? ''}`))

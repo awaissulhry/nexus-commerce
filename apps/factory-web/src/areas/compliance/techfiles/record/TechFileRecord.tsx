@@ -611,7 +611,7 @@ export function TechFileRecord({ fileId }: { fileId: string }) {
           }
         },
         onFileSave: () => void saveFileDialog(),
-        onPack: () => pack.open({ id: current.file.id, number: current.file.number, style: { code: current.file.style.code, name: current.file.style.name }, latestBatch: current.file.latestBatch?.batchNumber ?? null }),
+        onPack: () => pack.open({ id: current.file.id, number: current.file.number, style: { code: current.file.style.code, name: current.file.style.name }, latestBatch: current.file.latestBatch?.batchNumber ?? null, authorityPack: current.file.may.authorityPack }),
         onEvidence: openEvidence,
         onEvidenceChange: (patch) => setEvidence((now) => (now ? { ...now, ...patch } : now)),
         onEvidenceFile: (chosen) => {

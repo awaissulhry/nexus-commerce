@@ -29,6 +29,9 @@ import {
 import type { Uom } from '@nexus/factory-domain/product/units/units'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { workOrderWhere } from '../../production/work-orders/scope'
+import { incomingLotWhere } from '../incoming/lot-wall'
+import { seesEveryCustomer } from '../wall'
 import type { PlanRow, VersionView } from './contract'
 
 /**
@@ -210,8 +213,28 @@ export interface Usage {
 }
 export const NO_USE: Usage = Object.freeze({ final: 0, incoming: 0, inProcess: 0, records: 0 })
 
-/** How many records ran on each version (final, incoming, in-process), as far as the caller's sites reach. */
-export async function usageOf(db: Pick<Db, 'inspection' | 'incomingInspection' | 'inProcessCheck'>, versionIds: readonly string[]): Promise<Map<string, Usage>> {
+/**
+ * FR-1g (fix round 2026-12-21; the brand wall, Owner rule 2026-11-16): the records of a version a person is told of (its newest
+ * records, how many ran on it). An incoming inspection of a lot of a customer's own material only for who reaches that customer
+ * (incomingFor's rule); a final inspection, and an in-process check on a work order, only for who reaches the work order's customer
+ * (B-PR-06's rule). With the permission the plans are read with; a person who reaches every customer: no filter (NO_WALLS).
+ */
+export interface RecordWalls {
+  readonly final: Prisma.InspectionWhereInput
+  readonly incoming: Prisma.IncomingInspectionWhereInput
+  readonly inProcess: Prisma.InProcessCheckWhereInput
+}
+export const NO_WALLS: RecordWalls = Object.freeze({ final: {}, incoming: {}, inProcess: {} })
+
+export function recordWallsOf(context: OfficeContext): RecordWalls {
+  const actor = actorOf(context)
+  if (seesEveryCustomer(actor, QUALITY_PLANS_VIEW)) return NO_WALLS
+  const ofOrder = { workOrder: { is: workOrderWhere(actor, QUALITY_PLANS_VIEW) } }
+  return { final: ofOrder, incoming: incomingLotWhere(actor, QUALITY_PLANS_VIEW), inProcess: { OR: [{ workOrderId: null }, ofOrder] } }
+}
+
+/** How many records ran on each version (final, incoming, in-process), as far as the caller's sites (and customers: `walls`) reach. */
+export async function usageOf(db: Pick<Db, 'inspection' | 'incomingInspection' | 'inProcessCheck'>, versionIds: readonly string[], walls: RecordWalls = NO_WALLS): Promise<Map<string, Usage>> {
   const used = new Map<string, { final: number; incoming: number; inProcess: number }>()
   if (versionIds.length === 0) return new Map()
   const where = { planVersionId: { in: [...versionIds] } }
@@ -222,9 +245,9 @@ export async function usageOf(db: Pick<Db, 'inspection' | 'incomingInspection' |
     used.set(versionId, entry)
   }
   // One after the other: a transaction client runs one statement at a time.
-  for (const row of await db.inspection.groupBy({ by: ['planVersionId'], where, _count: { _all: true } })) add(row.planVersionId, 'final', row._count._all)
-  for (const row of await db.incomingInspection.groupBy({ by: ['planVersionId'], where, _count: { _all: true } })) add(row.planVersionId, 'incoming', row._count._all)
-  for (const row of await db.inProcessCheck.groupBy({ by: ['planVersionId'], where, _count: { _all: true } })) add(row.planVersionId, 'inProcess', row._count._all)
+  for (const row of await db.inspection.groupBy({ by: ['planVersionId'], where: { ...where, AND: [walls.final] }, _count: { _all: true } })) add(row.planVersionId, 'final', row._count._all)
+  for (const row of await db.incomingInspection.groupBy({ by: ['planVersionId'], where: { ...where, AND: [walls.incoming] }, _count: { _all: true } })) add(row.planVersionId, 'incoming', row._count._all)
+  for (const row of await db.inProcessCheck.groupBy({ by: ['planVersionId'], where: { ...where, AND: [walls.inProcess] }, _count: { _all: true } })) add(row.planVersionId, 'inProcess', row._count._all)
   return new Map([...used].map(([versionId, entry]) => [versionId, { ...entry, records: entry.final + entry.incoming + entry.inProcess }]))
 }
 
@@ -361,10 +384,10 @@ export function versionView(row: VersionDbRow, facts: VersionFacts): VersionView
 }
 
 /** Everything a version's view needs, read in one go. */
-export async function versionFacts(db: Db, rows: readonly VersionDbRow[], submittedFor: string | null = null): Promise<VersionFacts> {
+export async function versionFacts(db: Db, rows: readonly VersionDbRow[], submittedFor: string | null = null, walls: RecordWalls = NO_WALLS): Promise<VersionFacts> {
   const ids = rows.map((row) => row.id)
   const checks = await readChecks(db, ids)
-  const usage = await usageOf(db, ids)
+  const usage = await usageOf(db, ids, walls)
   const draft = submittedFor ? rows.find((row) => row.id === submittedFor && row.status === 'DRAFT') : undefined
   const submitted = draft ? await submittedOf(db, draft) : null
   const names = await userNames(db, [...rows.flatMap((row) => [row.authorId, row.approvedById, row.retiredById]), submitted?.by])

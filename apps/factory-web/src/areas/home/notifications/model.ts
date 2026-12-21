@@ -3,7 +3,7 @@ import { GROUP_WINDOW_MS, NOTIFICATION_CATEGORIES, NOTIFICATION_STATES, NOTIFICA
 import { NOTIFICATION_FILTERS } from '@nexus/factory-domain/views/filters/lists/home' // N33
 import { addressBar, valuesIn, withoutField } from '../../../list-frame/filters/model'
 import { recordAddress } from '../../../lib/records/record-links'
-import { approvalNoticeHref } from '../approvals/open-kind' // FR-6 (R2 #11): the bell's approval says what it opens
+import { approvalNoticeHref } from '../../../lib/approvals/open-kind' // FR-6 (R2 #11): the bell's approval says what it opens
 import { plusDays, wallClock } from '../today/snooze'
 
 /**

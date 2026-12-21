@@ -19,7 +19,7 @@ import type { FilesRuntime } from '../../../platform/files/service'
 import { readSiteStock } from '../../inventory/issue/store'
 import { postMoves, type MoveDraft } from '../../inventory/ledger/post-moves'
 import { ReservationRefusedError } from '../../inventory/reservations/reserve'
-import { demandWords, lockReservations, readDemands, readKeyFacts, reserveKeyOf, type ReserveKey } from '../../inventory/reservations/store'
+import { demandWords, lockReservations, otherWorkFor, readDemands, readKeyFacts, reserveKeyOf, type ReserveKey } from '../../inventory/reservations/store'
 import { issueSourceDdtInCommand, printSourceDdt } from '../../shipping/ddt/sources'
 import { officeContextOf } from '../store'
 import { assertMayAll, createClaimInCommand, detailInCommand, resolveClaim, type CreateInput } from './claims'
@@ -115,7 +115,10 @@ export async function returnGoodsInCommand(
     if (holding.length > 0) {
       const demands = await readDemands(tx, holding, { withOrders: true })
       const hides = new Map((await tx.hide.findMany({ where: { id: { in: hideIds } }, select: { id: true, code: true } })).map((hide) => [hide.id, hide.code]))
-      const issues = holding.map((row) => ({ path: `body/lines/${going.findIndex((line) => line.hideId === row.hideId)}`, message: `Hide ${hides.get(row.hideId!)} is reserved for ${demandWords(row, demands)}: release that reservation first.` }))
+      // FR-1f (review R1; the brand wall): the holder is named to a person who reaches every customer at the site; a person limited
+      // to some parties (the supplier's buyer) reads neutral words, the path kept.
+      const neutral = await otherWorkFor(tx, context, PURCHASING_CLAIMS_RETURN, { companyId: claim.companyId, siteId: claim.siteId })
+      const issues = holding.map((row) => ({ path: `body/lines/${going.findIndex((line) => line.hideId === row.hideId)}`, message: neutral ? neutral('HIDE', hides.get(row.hideId!) ?? null) : `Hide ${hides.get(row.hideId!)} is reserved for ${demandWords(row, demands)}: release that reservation first.` }))
       throw new ReservationRefusedError(issues.length === 1 ? issues[0]!.message : `${issues.length} hides are reserved: release their reservations first.`, issues)
     }
   }

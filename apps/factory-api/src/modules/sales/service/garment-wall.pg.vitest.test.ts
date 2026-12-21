@@ -34,7 +34,18 @@ import { loadIndexers } from '../../../platform/search/registry'
  * P1 keeps every fill. FR-1e: the record history and the timeline (the audit values), a case of no customer whose delivery day
  * came from P1's batch, the search index and the lists' words (review S2, S3), the office edit of a public report whose QR batch
  * and serial do not agree (R1), a batch alone keeping the serial's link (N4) unless a batch of P3's own is linked (B-E1), a size edit keeping a stored pair
- * that does not agree (S-E1), the cover decision (S-E2), the reread cut short (S-E3), P3's portal repair request (N7). The factory-db seeds up to the service wave: SEED-SN-0001..0003 of batch SEED-BT-0003 (SEED-WO-0003, made
+ * that does not agree (S-E1), the cover decision (S-E2), the reread cut short (S-E3), P3's portal repair request (N7). FR-1h (the
+ * last describe): a garment of a work order of no customer that left for P1, as the desk limited to P1 reads it — no work order nor
+ * batch on any screen (S-R1), the batch on its label passes the label check (S-R2), a day not its own shipment's is not shown (N-R2), and P1's return about it
+ * (what shipped, the line, the record, its depth, the returnable lines, the line's history, the lot check) names none of them. FR-1i
+ * (review of #3369, the same describe): the return's DDT prints no lot P1 does not reach (F-H1), the returnable lines name the batch
+ * again to who reaches every customer ((b)), a return opened from P1's case takes the case's batch only for who reaches it, and the
+ * register shows no batch of it to a person who does not reach every customer at the entry's company (F-H2). FR-1k (review of
+ * #3375, the same describe): the authority requests and the compliance report follow the same per-company rule (F-I1, N-I1), and a
+ * person who reaches every customer at one company only does not read another company's batch typed on an entry (N-I2). FR-1l (review
+ * of #3377): a file on an authority request and its history follow the same rule, not its style's brand nor the file's company (N-K4),
+ * and logging a request at such a company is refused in words that fit a write (N-K3). FR-1m (review of #3379): a recall's files
+ * and an authority's evidence pack follow the same rule (F-L1, N-L2); the audit log's own doors are in platform/audit/list.pg. The factory-db seeds up to the service wave: SEED-SN-0001..0003 of batch SEED-BT-0003 (SEED-WO-0003, made
  * for P1, not shipped), batch SEED-BT-0001 shipped to P1, SVC-SEED-0001 (P1's open case about SEED-SN-0002). Every name, number
  * and word is made up. Written for the end check (not run in the PR): `node scripts/factory/run-pg-tests.mjs garment-wall`.
  */
@@ -299,10 +310,12 @@ async function p3WorkOrder(): Promise<string> {
   await h.db.admin.query('BEGIN')
   try {
     await h.db.admin.query('SET LOCAL session_replication_role = replica')
-    await h.db.admin.query(
+    const copied = await h.db.admin.query(
       `INSERT INTO "WorkOrder" SELECT (jsonb_populate_record(NULL::"WorkOrder", to_jsonb(w) || jsonb_build_object('id', $3::text, 'number', 'FR1E-WO-P3', 'batchNumber', $4::text, 'partyId', $5::text))).* FROM "WorkOrder" w WHERE w."tenantId" = $1 AND w."batchNumber" = $2`,
       [T, BT1, id, P3_BATCH, P3],
     )
+    // FR-1h (re-review NIT): exactly one copy (a seed without SEED-BT-0001 would copy nothing, and later tests would fail in other words).
+    expect(copied.rowCount, 'one copy of SEED-WO-0001').toBe(1)
     await h.db.admin.query('COMMIT')
   } catch (error) {
     await h.db.admin.query('ROLLBACK')
@@ -310,6 +323,115 @@ async function p3WorkOrder(): Promise<string> {
   }
   p3WorkOrderId = id
   return id
+}
+
+/**
+ * FR-1h (re-review of #3364: S-R1, S-R2, N-R2): a garment of a work order of NO customer (a sample, or a work order mixed before the
+ * one-customer rule) that LEFT for P1, the customer of the desk limited to P1 (N-E2: it is P1's, without its batch and work order).
+ * A copy of SEED-WO-0001 with no customer and its own number and batch; a copy of the cell of one of its lines on P1's shipment of
+ * SEED-BT-0001 that left, kept P1's and of that order line and size (FR-1i, review N-H1: the shipment-line guard ties a line to a
+ * cell of its own customer, order line and size: a legacy mixed work order's cell); a copy of that line (the shipment, its order
+ * line and size) moved onto the new cell; one serial of the new cell on that line. Copied past the triggers as p3WorkOrder: the reads under test take the work order's company,
+ * customer, style, number and batch, the cell's customer, the serial's line, and the shipment's customer, status and days. Each copy
+ * is exactly one row. Made once, for the last describe of the file (nothing before it reads the copies).
+ */
+const NO_CUSTOMER = { workOrder: 'FR1H-WO-NOCUST', batch: 'FR1H-BT-NOCUST', serial: 'FR1H-SN-NOCUST' }
+let noCustomer: { readonly workOrderId: string; readonly days: readonly string[] } | null = null
+async function noCustomerGarment(): Promise<{ readonly workOrderId: string; readonly days: readonly string[] }> {
+  if (noCustomer) return noCustomer
+  const rome = (column: string) => `to_char((${column} AT TIME ZONE 'Europe/Rome')::date, 'YYYY-MM-DD')`
+  const line = await one<{ id: string; cellId: string; partyId: string; orderLineId: string; shipped: string | null; delivered: string | null }>(
+    `SELECT l.id, l."workOrderSizeId" AS "cellId", l."partyId", l."salesOrderLineId" AS "orderLineId", ${rome('s."shippedAt"')} AS shipped, ${rome('s."deliveredAt"')} AS delivered
+       FROM "ShipmentLine" l JOIN "Shipment" s ON s.id = l."shipmentId" JOIN "WorkOrder" w ON w.id = l."workOrderId"
+      WHERE l."tenantId" = $1 AND w."batchNumber" = $2 AND s."partyId" = $3 AND s.status IN ('SHIPPED', 'DELIVERED') ORDER BY l.id LIMIT 1`,
+    [T, BT1, P1],
+  )
+  expect(line, "a line of P1's shipment of SEED-BT-0001 that left").toBeDefined()
+  const ids = { workOrderId: newId(), cellId: newId(), lineId: newId(), serialId: newId() }
+  const copyOne = async (what: string, sql: string, values: unknown[]) => expect((await h.db.admin.query(sql, values)).rowCount, what).toBe(1)
+  await h.db.admin.query('BEGIN')
+  try {
+    await h.db.admin.query('SET LOCAL session_replication_role = replica')
+    await copyOne(
+      'the work order of no customer',
+      `INSERT INTO "WorkOrder" SELECT (jsonb_populate_record(NULL::"WorkOrder", to_jsonb(w) || jsonb_build_object('id', $3::text, 'number', $4::text, 'batchNumber', $5::text, 'partyId', NULL))).* FROM "WorkOrder" w WHERE w."tenantId" = $1 AND w."batchNumber" = $2`,
+      [T, BT1, ids.workOrderId, NO_CUSTOMER.workOrder, NO_CUSTOMER.batch],
+    )
+    await copyOne(
+      'its cell',
+      `INSERT INTO "WorkOrderSize" SELECT (jsonb_populate_record(NULL::"WorkOrderSize", to_jsonb(c) || jsonb_build_object('id', $2::text, 'workOrderId', $3::text, 'salesOrderLineId', $4::text, 'partyId', $5::text, 'quantity', 1))).* FROM "WorkOrderSize" c WHERE c.id = $1`,
+      [line.cellId, ids.cellId, ids.workOrderId, line.orderLineId, line.partyId],
+    )
+    await copyOne(
+      "its line on P1's shipment",
+      `INSERT INTO "ShipmentLine" SELECT (jsonb_populate_record(NULL::"ShipmentLine", to_jsonb(l) || jsonb_build_object('id', $2::text, 'workOrderId', $3::text, 'workOrderSizeId', $4::text, 'parcelId', NULL, 'quantity', 1))).* FROM "ShipmentLine" l WHERE l.id = $1`,
+      [line.id, ids.lineId, ids.workOrderId, ids.cellId],
+    )
+    await copyOne(
+      'its serial',
+      `INSERT INTO "GarmentSerial" (id, "tenantId", "siteId", "workOrderId", "workOrderSizeId", serial, status, "shipmentLineId") SELECT $1::uuid, c."tenantId", c."siteId", c."workOrderId", c.id, $2::text, 'SHIPPED'::"GarmentSerialStatus", $3::uuid FROM "WorkOrderSize" c WHERE c.id = $4::uuid`,
+      [ids.serialId, NO_CUSTOMER.serial, ids.lineId, ids.cellId],
+    )
+    await h.db.admin.query('COMMIT')
+  } catch (error) {
+    await h.db.admin.query('ROLLBACK')
+    throw error
+  }
+  noCustomer = { workOrderId: ids.workOrderId, days: [line.shipped, line.delivered].filter((day): day is string => day !== null) }
+  return noCustomer
+}
+
+/** FR-1i: a write past the triggers (session_replication_role = replica), as the fixtures above. */
+async function pastTheTriggers(work: () => Promise<unknown>): Promise<void> {
+  await h.db.admin.query('BEGIN')
+  try {
+    await h.db.admin.query('SET LOCAL session_replication_role = replica')
+    await work()
+    await h.db.admin.query('COMMIT')
+  } catch (error) {
+    await h.db.admin.query('ROLLBACK')
+    throw error
+  }
+}
+
+/**
+ * FR-1i: a person holding `roleKey` (made once with `permissions`), one assignment per entry of `reach` (its companies, none: every
+ * one; its customers, none: every one), signed in.
+ */
+async function personWith(email: string, roleKey: string, permissions: readonly Permission[], reach: readonly { readonly companyIds: readonly string[]; readonly partyIds: readonly string[] }[]): Promise<Browser> {
+  await admin(`INSERT INTO "Role" (id, "tenantId", key, name, permissions, "requireMfa") VALUES ($1, $2, $3, $4, $5, false) ON CONFLICT DO NOTHING`, [newId(), T, roleKey, `${roleKey} (test)`, [...permissions].sort()])
+  const user = await addUser(h, tenant, { email })
+  await h.database.withScope({ audience: 'office', tenantId: T, actorId: user.id }, async (client) => {
+    const role = await client.role.findUniqueOrThrow({ where: { tenantId_key: { tenantId: T, key: roleKey } }, select: { id: true } })
+    for (const { companyIds, partyIds } of reach) {
+      await client.roleAssignment.create({
+        data: { id: newId(), userId: user.id, roleId: role.id, allCompanies: companyIds.length === 0, companyIds: [...companyIds], partyIds: [...partyIds], validFrom: new Date(h.clock.now().getTime() - 60_000) },
+        select: { id: true },
+      })
+    }
+  })
+  freshGuard(h)
+  const browser = new Browser(h.app)
+  expect((await browser.signIn(NS, email, 'quiet-harbour-lantern-58')).status).toBe(200)
+  return browser
+}
+
+/**
+ * FR-1k (review N-I2): a work order of company B (a copy of SEED-WO-0001 at company B's site, P1's, with its own number and batch),
+ * past the triggers as the fixtures above: the reads under test take its company, customer, style and batch. Made once.
+ */
+const B_BATCH = 'FR1K-BT-B'
+let companyBWorkOrder = false
+async function companyBBatch(): Promise<void> {
+  if (companyBWorkOrder) return
+  await pastTheTriggers(async () => {
+    const copied = await h.db.admin.query(
+      `INSERT INTO "WorkOrder" SELECT (jsonb_populate_record(NULL::"WorkOrder", to_jsonb(w) || jsonb_build_object('id', $3::text, 'number', 'FR1K-WO-B', 'batchNumber', $4::text, 'companyId', $5::text, 'siteId', $6::text, 'lineId', NULL, 'splitFromId', NULL))).* FROM "WorkOrder" w WHERE w."tenantId" = $1 AND w."batchNumber" = $2`,
+      [T, BT1, newId(), B_BATCH, seedUuid(NS, 'company:B'), seedUuid(NS, 'site:B1')],
+    )
+    expect(copied.rowCount, 'one copy of SEED-WO-0001 at company B').toBe(1)
+  })
+  companyBWorkOrder = true
 }
 
 const QUIET: Log = { info: () => {}, warn: () => {}, error: () => {} }
@@ -735,5 +857,429 @@ describe("FR-1: P1's private label — the brand wall stops, whatever style is t
     expect(JSON.stringify(preview)).not.toContain("customer's own label you do not work for")
     expect(preview.garment.hidden).toEqual({ serial: null, batch: null })
     expect(preview.draft).toMatchObject({ garmentSerial: SN2, garmentBatch: 'SEED-BT-0003', styleId: expect.any(String) })
+  })
+})
+
+describe('FR-1h: a garment of a work order of no customer that left for P1, as the desk limited to P1 reads it (re-review of #3364: S-R1, S-R2, N-R2; FR-1i, review of #3369: F-H1, F-H2; FR-1k, review of #3375: F-I1, N-I1, N-I2; FR-1l, review of #3377: N-K3, N-K4; FR-1m, review of #3379: F-L1, N-L2)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const p1Body = { companyId: companyA, partyId: P1 }
+  /** What the desk limited to P1 must never read of it: its work order (number and id) and its batch (every customer's). */
+  let workOrderFacts: string[] = []
+  const factsIn = (answer: Reply, typed: readonly string[] = []): string[] => workOrderFacts.filter((fact) => !typed.includes(fact) && JSON.stringify(answer.body).includes(fact))
+
+  beforeAll(async () => {
+    await stylesOf(null)
+    workOrderFacts = [NO_CUSTOMER.workOrder, NO_CUSTOMER.batch, (await noCustomerGarment()).workOrderId]
+  })
+
+  it('S-R1: the case, repair and complaint screens show it as P1’s without its work order or batch; the every-customer desk reads both', async () => {
+    const preview = await post(browsers.p1, '/sales/service/cases/preview', { ...p1Body, kind: 'WARRANTY', channel: 'PHONE', serial: NO_CUSTOMER.serial, problem: 'MADE-UP-FR1H: the zip.' })
+    const body = await done(preview)
+    expect(body.garment.hidden).toEqual({ serial: null, batch: null })
+    expect(body.garment.serial).toMatchObject({ serial: NO_CUSTOMER.serial, workOrderNumber: null, batchNumber: null, shipment: { partyId: P1 } })
+    expect(body.draft).toMatchObject({ garmentSerial: NO_CUSTOMER.serial, garmentBatch: null, batchNumber: null })
+    expect(factsIn(preview)).toEqual([])
+    // The repair and the complaint read the same garment through the same rule (garmentFor).
+    const repair = await post(browsers.p1, '/sales/repairs/preview', { ...p1Body, kind: 'REPAIR', serial: NO_CUSTOMER.serial, problem: 'MADE-UP-FR1H: the cuff.' })
+    expect((await done(repair)).garment, JSON.stringify(repair.body)).toMatchObject({ workOrderNumber: null, batchNumber: null })
+    expect(factsIn(repair)).toEqual([])
+    const complaint = await post(browsers.p1, '/quality/complaints/preview', { ...p1Body, channel: 'EMAIL', description: 'MADE-UP-FR1H: the zip broke.', serial: NO_CUSTOMER.serial })
+    expect((await done(complaint)).garment, JSON.stringify(complaint.body)).toMatchObject({ workOrderNumber: null, batchNumber: null })
+    expect(factsIn(complaint)).toEqual([])
+    // The case screen: the every-customer desk opens P1's case about it (its links stored whole); the desk limited to P1 reads it.
+    const caseId = (await done(await post(browsers.desk, '/sales/service/cases', { ...p1Body, kind: 'WARRANTY', channel: 'PHONE', serial: NO_CUSTOMER.serial, problem: 'MADE-UP-FR1H: the collar.' }), 201)).case.id
+    expect(await one(`SELECT "garmentSerial", "garmentBatch" FROM "ServiceCase" WHERE id = $1`, [caseId])).toEqual({ garmentSerial: NO_CUSTOMER.serial, garmentBatch: NO_CUSTOMER.batch })
+    const record = await browsers.p1.get(`/sales/service/cases/${caseId}`)
+    expect(record.status, JSON.stringify(record.body)).toBe(200)
+    expect((record.body as Json).case).toMatchObject({ garmentSerial: NO_CUSTOMER.serial, garmentBatch: null, batchNumber: null, garment: { serial: { serial: NO_CUSTOMER.serial, workOrderNumber: null, batchNumber: null } } })
+    expect(factsIn(record)).toEqual([])
+    const history = await browsers.p1.get(`/audit/ServiceCase/${caseId}`)
+    expect(history.status, JSON.stringify(history.body)).toBe(200)
+    expect(factsIn(history)).toEqual([])
+    // Who reaches every customer reads its work order and batch, as today.
+    expect((await done(await browsers.desk.get(`/sales/service/cases/${caseId}`))).case.garment.serial).toMatchObject({ workOrderNumber: NO_CUSTOMER.workOrder, batchNumber: NO_CUSTOMER.batch })
+  })
+
+  it('S-R2: the label check reads its real batch without saying it: the batch on its label passes; another is refused in words that name no batch', async () => {
+    const preview = (batchNumber: string) => post(browsers.p1, '/sales/service/cases/preview', { ...p1Body, kind: 'WARRANTY', channel: 'PHONE', serial: NO_CUSTOMER.serial, batchNumber, problem: 'MADE-UP-FR1H: the zip.' })
+    // Its own batch, typed from the label: no stop (before FR-1h, a false "This serial is not of the batch named").
+    const own = await preview(NO_CUSTOMER.batch)
+    const ownBody = await done(own)
+    expect(ownBody.problems, JSON.stringify(ownBody.problems)).toEqual([])
+    expect(ownBody.ok).toBe(true)
+    expect(ownBody.draft).toMatchObject({ garmentSerial: NO_CUSTOMER.serial, batchNumber: NO_CUSTOMER.batch, garmentBatch: null })
+    expect(factsIn(own, [NO_CUSTOMER.batch])).toEqual([])
+    // Another batch (P1's own SEED-BT-0001, one this desk sees): refused, in words that name no batch at all.
+    const other = await preview(BT1)
+    const otherBody = await done(other)
+    expect(otherBody.ok).toBe(false)
+    expect(otherBody.problems).toContainEqual({ path: 'body/batchNumber', message: 'This serial is not of the batch named: check the serial or the batch.' })
+    expect(JSON.stringify(otherBody.problems)).not.toContain(BT1)
+    expect(factsIn(other)).toEqual([])
+    // Opened with the batch on its label: it goes; the batch is kept as typed, and nothing of the work order is linked.
+    const opened = await post(browsers.p1, '/sales/service/cases', { ...p1Body, kind: 'WARRANTY', channel: 'PHONE', serial: NO_CUSTOMER.serial, batchNumber: NO_CUSTOMER.batch, problem: 'MADE-UP-FR1H: the cuff.' })
+    expect(opened.status, JSON.stringify(opened.body)).toBe(201)
+    expect(factsIn(opened, [NO_CUSTOMER.batch])).toEqual([])
+    expect(await one(`SELECT "garmentSerial", "batchNumber", "garmentBatch" FROM "ServiceCase" WHERE id = $1`, [(opened.body as Json).case.id])).toEqual({ garmentSerial: NO_CUSTOMER.serial, batchNumber: NO_CUSTOMER.batch, garmentBatch: null })
+  })
+
+  it('N-R2: a delivery day the case holds that is not its own shipment’s (its batch’s, filled before it left) is not shown to the desk limited to P1; its own day is', async () => {
+    const { days: ownDays } = await noCustomerGarment()
+    // A case of no customer about it (every desk of the company reads it), opened by the every-customer desk: its own shipment's day.
+    const caseId = (await done(await post(browsers.desk, '/sales/service/cases', { companyId: companyA, kind: 'WARRANTY', channel: 'PHONE', serial: NO_CUSTOMER.serial, problem: 'MADE-UP-FR1H: the hem.' }), 201)).case.id
+    const stored = await one<{ deliveredOn: string | null }>(`SELECT to_char("deliveredOn", 'YYYY-MM-DD') AS "deliveredOn" FROM "ServiceCase" WHERE id = $1`, [caseId])
+    expect(ownDays).toContain(stored.deliveredOn)
+    const warranty = async (browser: Browser) => (await done(await browser.get(`/sales/service/cases/${caseId}`))).case.warranty as Json
+    expect(await warranty(browsers.p1)).toMatchObject({ deliveredOn: stored.deliveredOn })
+    // As if it had been opened before its shipment left: the day of the batch's only delivery (made up, another day) and the legal
+    // guarantee counted from it.
+    const otherDay = '2025-01-15'
+    const otherEnd = '2027-01-15'
+    expect(ownDays).not.toContain(otherDay)
+    await admin(`UPDATE "ServiceCase" SET "deliveredOn" = $2::date, "legalGuaranteeEndsOn" = $3::date WHERE id = $1`, [caseId, otherDay, otherEnd])
+    const p1 = await browsers.p1.get(`/sales/service/cases/${caseId}`)
+    expect(p1.status, JSON.stringify(p1.body)).toBe(200)
+    expect((p1.body as Json).case.warranty).toMatchObject({ deliveredOn: null, legalGuaranteeEndsOn: null, suggestedDeliveredOn: null })
+    for (const day of [otherDay, otherEnd]) expect(JSON.stringify(p1.body)).not.toContain(day)
+    // Nor in the case's history: its days are left out while the case holds such a day.
+    const history = await browsers.p1.get(`/audit/ServiceCase/${caseId}`)
+    expect(history.status, JSON.stringify(history.body)).toBe(200)
+    expect(JSON.stringify(history.body)).not.toContain(`"deliveredOn"`)
+    // Who reaches every customer reads the days as stored.
+    expect(await warranty(browsers.desk)).toMatchObject({ deliveredOn: otherDay, legalGuaranteeEndsOn: otherEnd })
+  })
+
+  it('FR-1i (review F-H1): a return opened from P1’s case about it takes the case’s batch as its lot only for who reaches the batch', async () => {
+    await noCustomerGarment()
+    const reason = await one<{ code: string }>(`SELECT code FROM "ReasonCode" WHERE "tenantId" = $1 AND list = 'RETURN' AND active ORDER BY code LIMIT 1`, [T])
+    const openedBy = async (browser: Browser) => {
+      // P1's case about it, opened by the every-customer desk: its serial and batch stored whole.
+      const caseId = (await done(await post(browsers.desk, '/sales/service/cases', { ...p1Body, kind: 'WARRANTY', channel: 'PHONE', serial: NO_CUSTOMER.serial, problem: 'MADE-UP-FR1I: the zip came off.' }), 201)).case.id
+      expect(await one(`SELECT "garmentBatch" FROM "ServiceCase" WHERE id = $1`, [caseId])).toEqual({ garmentBatch: NO_CUSTOMER.batch })
+      const opened = await post(browser, `/sales/service/cases/${caseId}/return`, { version: await versionOf('ServiceCase', caseId), purpose: 'RETURN', reasonCode: reason.code })
+      const returnId = (await done(opened, 201)).return.id as string
+      const line = await one(`SELECT serial, "batchNumber" FROM "ReturnLine" WHERE "returnId" = $1`, [returnId])
+      // Cancelled again: the piece stays returnable for the next door.
+      const rma = await one<{ version: number }>(`SELECT version FROM "ReturnAuthorisation" WHERE id = $1`, [returnId])
+      await done(await post(browsers.desk, `/sales/returns/${returnId}/cancel`, { version: rma.version, reason: 'MADE-UP-FR1I: opened for the test only.' }))
+      return { opened, line }
+    }
+    // The desk limited to P1 sees the garment as P1's, not its batch: the line names the serial and no lot.
+    const p1 = await openedBy(browsers.p1)
+    expect(p1.line).toEqual({ serial: NO_CUSTOMER.serial, batchNumber: null })
+    expect(factsIn(p1.opened)).toEqual([])
+    // Who reaches every customer: the case's batch is the line's lot, as today.
+    expect((await openedBy(browsers.desk)).line).toEqual({ serial: NO_CUSTOMER.serial, batchNumber: NO_CUSTOMER.batch })
+  })
+
+  it('the returns: P1’s return of the order line it left on — what shipped, the line, the record, its depth, the returnable lines, the line’s history — shows no work order nor batch of it to the desk limited to P1; the lot check names no batch', async () => {
+    const { workOrderId } = await noCustomerGarment()
+    const cell = await one<{ orderLineId: string; size: string | null; siteId: string }>(
+      `SELECT l."salesOrderLineId" AS "orderLineId", l.size, s."siteId" FROM "ShipmentLine" l JOIN "Shipment" s ON s.id = l."shipmentId" WHERE l."tenantId" = $1 AND l."workOrderId" = $2`,
+      [T, workOrderId],
+    )
+    // P1's return of that order line and size, still REQUESTED, its lot typed as the batch on the garment's label (written as an
+    // every-customer desk would leave it; the guards that need the whole sale are not this test's).
+    const rmaId = newId()
+    const lineId = newId()
+    await h.db.admin.query('BEGIN')
+    try {
+      await h.db.admin.query('SET LOCAL session_replication_role = replica')
+      await admin(`INSERT INTO "ReturnAuthorisation" (id, "tenantId", "companyId", "siteId", "partyId", number, "requestedAt", status) VALUES ($1, $2, $3, $4, $5, 'FR1H-RMA-NOCUST', now(), 'REQUESTED')`, [rmaId, T, companyA, cell.siteId, P1])
+      await admin(
+        `INSERT INTO "ReturnLine" (id, "tenantId", "siteId", "partyId", "returnId", seq, description, quantity, "reasonCode", "salesOrderLineId", size, "batchNumber") VALUES ($1, $2, $3, $4, $5, 10, 'MADE-UP-FR1H: the jacket', 1, 'DEFECT', $6, $7, $8)`,
+        [lineId, T, cell.siteId, P1, rmaId, cell.orderLineId, cell.size, NO_CUSTOMER.batch],
+      )
+      await h.db.admin.query('COMMIT')
+    } catch (error) {
+      await h.db.admin.query('ROLLBACK')
+      throw error
+    }
+    const version = async () => (await one<{ version: number }>(`SELECT version FROM "ReturnAuthorisation" WHERE id = $1`, [rmaId])).version
+    const name = async (browser: Browser, body: Json) => browser.send('PUT', `/sales/returns/${rmaId}/lines/${lineId}/garment`, { version: await version(), ...body }, { headers: { 'idempotency-key': key() } })
+
+    // What shipped on the line: the garment as P1's, without its batch; its batch (and work order) not listed; nothing suggested of it.
+    const garments = await browsers.p1.get(`/sales/returns/${rmaId}/lines/${lineId}/garments`)
+    const garmentsBody = await done(garments)
+    expect(garmentsBody.shipped.serials).toContainEqual({ serial: NO_CUSTOMER.serial, batchNumber: null, status: 'SHIPPED' })
+    expect(garmentsBody.shipped.batches.map((entry: Json) => entry.batchNumber)).not.toContain(NO_CUSTOMER.batch)
+    expect(garmentsBody.line).toMatchObject({ batchNumber: null, garmentBatch: null })
+    expect(garmentsBody.suggested.garmentBatch).toBeNull()
+    expect(factsIn(garments)).toEqual([])
+
+    // The lot check (as S-R2): the serial with another batch (P1's own SEED-BT-0001) is refused in words that name no batch.
+    const wrong = await name(browsers.p1, { garmentSerial: NO_CUSTOMER.serial, garmentBatch: BT1 })
+    expect(wrong.status, JSON.stringify(wrong.body)).toBe(400)
+    expect(JSON.stringify(wrong.body)).toContain('This serial is not of the batch named: check the serial or the batch.')
+    expect(factsIn(wrong)).toEqual([])
+    // The batch on its label, named as the line's lot: it goes (stored whole), and the answer does not read it back.
+    const lot = await name(browsers.p1, { garmentSerial: null, garmentBatch: NO_CUSTOMER.batch })
+    expect(lot.status, JSON.stringify(lot.body)).toBe(200)
+    expect((lot.body as Json).line).toMatchObject({ garmentSerial: null, garmentBatch: null })
+    expect(factsIn(lot)).toEqual([])
+    expect(await one(`SELECT "garmentSerial", "garmentBatch", "batchNumber" FROM "ReturnLine" WHERE id = $1`, [lineId])).toEqual({ garmentSerial: null, garmentBatch: NO_CUSTOMER.batch, batchNumber: NO_CUSTOMER.batch })
+
+    // Every read of the return: no work order nor batch of it (the line's lot typed and named included).
+    for (const url of [`/sales/returns/${rmaId}`, `/sales/returns/${rmaId}/depth`, `/sales/returns/${rmaId}/lines/${lineId}/garments`, `/audit/ReturnLine/${lineId}`]) {
+      const answer = await browsers.p1.get(url)
+      expect(answer.status, `${url}: ${JSON.stringify(answer.body)}`).toBe(200)
+      expect(factsIn(answer), url).toEqual([])
+    }
+    // The returnable lines: the order line and size it left on name no batch (one of its pieces came of a batch P1 does not reach).
+    const returnable = await browsers.p1.get(`/sales/returns/returnable?companyId=${companyA}&partyId=${P1}`)
+    const rows = ((await done(returnable)).lines as Json[]).filter((row) => row.salesOrderLineId === cell.orderLineId && row.size === cell.size)
+    expect(rows.length).toBeGreaterThan(0)
+    for (const row of rows) expect(row.batchNumbers).toEqual([])
+    expect(factsIn(returnable)).toEqual([])
+
+    // Who reaches every customer reads the garment's batch and the line's lot, and the history, as stored. FR-1i ((b)): the returnable
+    // lines name its batch to them again (a new line's lot is filled from these); what goes to P1 is walled by P1's sight (the DDT below).
+    const deskGarments = await done(await browsers.desk.get(`/sales/returns/${rmaId}/lines/${lineId}/garments`))
+    expect(deskGarments.shipped.serials).toContainEqual({ serial: NO_CUSTOMER.serial, batchNumber: NO_CUSTOMER.batch, status: 'SHIPPED' })
+    expect(deskGarments.shipped.batches).toContainEqual({ batchNumber: NO_CUSTOMER.batch, workOrderId, pieces: 1 })
+    expect(deskGarments.line).toMatchObject({ batchNumber: NO_CUSTOMER.batch, garmentBatch: NO_CUSTOMER.batch })
+    expect(JSON.stringify((await browsers.desk.get(`/audit/ReturnLine/${lineId}`)).body)).toContain(NO_CUSTOMER.batch)
+    const deskRows = ((await done(await browsers.desk.get(`/sales/returns/returnable?companyId=${companyA}&partyId=${P1}`))).lines as Json[]).filter((row) => row.salesOrderLineId === cell.orderLineId && row.size === cell.size)
+    expect(deskRows.length).toBeGreaterThan(0)
+    for (const row of deskRows) expect(row.batchNumbers).toEqual(expect.arrayContaining([NO_CUSTOMER.batch, BT1]))
+
+    // FR-1i (review F-H1): the return's DDT goes to P1: the lot on its line (a batch of no customer: every customer's) is not printed,
+    // in the goods nor in their words, whoever previews it (here a shipping desk that reaches every customer). A lot of P1's own is.
+    const shipping = await personWith('ddt.fr1@example.com', 'fr1-ddt', ['home.view', 'shipping.view', 'files.read'], [{ companyIds: [], partyIds: [] }])
+    const ddt = async () => post(shipping, `/shipping/ddt-sources/ReturnAuthorisation/${rmaId}/ddt/preview`, { transportBy: 'SENDER', packages: 1, grossWeightKg: '1.8', appearance: 'Scatola di cartone' })
+    const hiddenLot = await ddt()
+    expect((await done(hiddenLot)).goods).toContainEqual(expect.objectContaining({ sourceLineId: lineId, batchNumber: null }))
+    expect(JSON.stringify(hiddenLot.body)).not.toContain(NO_CUSTOMER.batch)
+    await pastTheTriggers(() => admin(`UPDATE "ReturnLine" SET "batchNumber" = $2, "garmentBatch" = NULL WHERE id = $1`, [lineId, BT1]))
+    const ownLot = ((await done(await ddt())).goods as Json[]).find((goods) => goods.sourceLineId === lineId)
+    expect(ownLot).toMatchObject({ batchNumber: BT1 })
+    expect(ownLot!.description).toContain(BT1)
+  })
+
+  it('FR-1i (review F-H2): the register shows no batch of it to a person who does not reach every customer at the entry’s company; who does reads it whole', async () => {
+    const { workOrderId } = await noCustomerGarment()
+    const companyB = seedUuid(NS, 'company:B')
+    const { styleId } = await one<{ styleId: string }>(`SELECT "styleId" FROM "WorkOrder" WHERE id = $1`, [workOrderId])
+    // The style is every company's: an entry of company B may name it.
+    expect(await one(`SELECT "companyId" FROM "Style" WHERE id = $1`, [styleId])).toEqual({ companyId: null })
+    const REGISTER: Permission[] = ['home.view', 'compliance.register.view', 'compliance.register.manage']
+    const every = await personWith('register.fr1@example.com', 'fr1-register', REGISTER, [{ companyIds: [], partyIds: [] }])
+    // Every customer of company B, only P1 at company A: B-PR-10's check (every customer, somewhere) let them read P1's entries at A whole.
+    const mixed = await personWith('mixed.fr1@example.com', 'fr1-register', REGISTER, [{ companyIds: [companyB], partyIds: [] }, { companyIds: [companyA], partyIds: [P1] }])
+    const limited = await personWith('register-p1.fr1@example.com', 'fr1-register', REGISTER, [{ companyIds: [], partyIds: [P1] }])
+    // As a return line or a safety report about it files its lot and serial: P1's entry at company A, and an entry of company B that
+    // names the same numbers as reported. Recorded by who reaches every customer.
+    const concern = { kind: 'NON_CONFORMITY', styleId, batchNumbers: [NO_CUSTOMER.batch, BT1], serials: [NO_CUSTOMER.serial] }
+    const atA = (await done(await post(every, '/compliance/register', { ...concern, companyId: companyA, partyId: P1, description: 'MADE-UP-FR1I: the zip of a returned jacket.' }), 201)).entry
+    const atB = (await done(await post(every, '/compliance/register', { ...concern, companyId: companyB, partyId: null, description: 'MADE-UP-FR1I: a jacket reported at company B.' }), 201)).entry
+    expect(atA.batchNumbers).toEqual([NO_CUSTOMER.batch, BT1])
+
+    // Limited to P1 everywhere: the register needs every customer (B-PR-10), as before.
+    expect((await limited.get('/compliance/register')).status).toBe(403)
+    expect((await limited.get(`/compliance/register/${atA.id}`)).status).toBe(403)
+    // The mixed person: company A's entry is not theirs (not listed, not found); company B's reads without the batch they do not reach
+    // (its serial is P1's garment, which they reach at A: it stays).
+    const list = await mixed.get('/compliance/register')
+    const entries = (await done(list)).entries as Json[]
+    expect(entries.map((entry) => entry.id)).not.toContain(atA.id)
+    expect(entries.find((entry) => entry.id === atB.id)).toMatchObject({ batchNumbers: [BT1], serials: [NO_CUSTOMER.serial] })
+    expect(factsIn(list)).toEqual([])
+    expect((await mixed.get(`/compliance/register/${atA.id}`)).status).toBe(404)
+    const alone = await mixed.get(`/compliance/register/${atB.id}`)
+    expect((await done(alone)).entry).toMatchObject({ batchNumbers: [BT1], serials: [NO_CUSTOMER.serial] })
+    expect(factsIn(alone)).toEqual([])
+    // Their edit of the batches keeps the one they do not see (they could not send it back), and the answer does not show it.
+    const edited = await patch(mixed, `/compliance/register/${atB.id}`, { version: atB.version, batchNumbers: [BT1, 'FR1I-BT-TYPED'] })
+    expect((await done(edited)).entry.batchNumbers).toEqual([BT1, 'FR1I-BT-TYPED'])
+    expect(factsIn(edited)).toEqual([])
+    expect(await one(`SELECT "batchNumbers" FROM "PpeRegisterEntry" WHERE id = $1`, [atB.id])).toEqual({ batchNumbers: [BT1, 'FR1I-BT-TYPED', NO_CUSTOMER.batch] })
+    // Who reaches every customer reads both whole, as today.
+    expect((await done(await every.get(`/compliance/register/${atA.id}`))).entry.batchNumbers).toEqual([NO_CUSTOMER.batch, BT1])
+    expect((await done(await every.get(`/compliance/register/${atB.id}`))).entry.batchNumbers).toEqual([BT1, 'FR1I-BT-TYPED', NO_CUSTOMER.batch])
+  })
+
+  it('FR-1k (review F-I1, N-I1, N-I2): authority requests and the compliance report follow the register’s per-company rule; every customer at one company only hides another company’s batch', async () => {
+    await noCustomerGarment()
+    await companyBBatch()
+    const companyB = seedUuid(NS, 'company:B')
+    const { styleId } = await one<{ styleId: string }>(`SELECT "styleId" FROM "WorkOrder" WHERE "tenantId" = $1 AND "batchNumber" = $2`, [T, BT1])
+    const KEEPER: Permission[] = ['home.view', 'compliance.register.view', 'compliance.register.manage', 'compliance.recall.manage', 'compliance.reports.view']
+    const every = await personWith('keeper.fr1@example.com', 'fr1-keeper', KEEPER, [{ companyIds: [], partyIds: [] }])
+    // Every customer of company B, only P1 at company A.
+    const mixed = await personWith('keeper-mixed.fr1@example.com', 'fr1-keeper', KEEPER, [{ companyIds: [companyB], partyIds: [] }, { companyIds: [companyA], partyIds: [P1] }])
+    // Every customer, at company A only.
+    const aOnly = await personWith('keeper-a.fr1@example.com', 'fr1-keeper', KEEPER, [{ companyIds: [companyA], partyIds: [] }])
+
+    // P1's entry at company A, and an authority request at each company (written as the authority sent them).
+    const atA = (await done(await post(every, '/compliance/register', { companyId: companyA, partyId: P1, kind: 'NON_CONFORMITY', styleId, batchNumbers: [B_BATCH, BT1], description: 'MADE-UP-FR1K: a seam opened.' }), 201)).entry
+    const requestAt = async (companyId: string, number: string, batch: string): Promise<string> => {
+      const id = newId()
+      await pastTheTriggers(() =>
+        admin(
+          `INSERT INTO "AuthorityRequest" (id, "tenantId", "companyId", number, "authorityName", "marketCode", channel, "receivedAt", "styleId", "batchNumbers", request, "dueOn") VALUES ($1, $2, $3, $4, 'Made-up market authority', 'IT', 'EMAIL', now(), $5, $6, 'MADE-UP-FR1K: send the documents of these jackets.', (now() + interval '10 days')::date)`,
+          [id, T, companyId, number, styleId, [batch]],
+        ),
+      )
+      return id
+    }
+    const requestA = await requestAt(companyA, 'FR1K-AR-A', NO_CUSTOMER.batch)
+    const requestB = await requestAt(companyB, 'FR1K-AR-B', B_BATCH)
+    const versionOfRequest = async (id: string) => (await one<{ version: number }>(`SELECT version FROM "AuthorityRequest" WHERE id = $1`, [id])).version
+
+    // F-I1: the mixed person lists, opens and links only company B's requests; company A's is as unknown as a wrong id.
+    const list = await mixed.get('/compliance/authority-requests')
+    const listed = ((await done(list)).requests as Json[]).map((row) => row.id)
+    expect(listed).toContain(requestB)
+    expect(listed).not.toContain(requestA)
+    expect(factsIn(list)).toEqual([])
+    expect((await mixed.get(`/compliance/authority-requests/${requestA}`)).status).toBe(404)
+    expect((await post(mixed, `/compliance/authority-requests/${requestA}/register-entry`, { version: await versionOfRequest(requestA), registerEntryId: atA.id })).status).toBe(404)
+    // Company A's entry (P1's, which they reach at A) is not one they can name through company B's request: as an unknown entry.
+    const linked = await done(await post(mixed, `/compliance/authority-requests/${requestB}/register-entry`, { version: await versionOfRequest(requestB), registerEntryId: atA.id }), 400)
+    expect(linked.error.issues).toEqual([{ path: 'body/registerEntryId', message: 'Not a register entry you can see.' }])
+    // Nor do they log a request at company A (403 in words that name no customer); nothing is written.
+    const before = (await one<{ n: number }>(`SELECT count(*)::int AS n FROM "AuthorityRequest" WHERE "tenantId" = $1 AND "companyId" = $2`, [T, companyA])).n
+    const logged = await post(mixed, '/compliance/authority-requests', { companyId: companyA, authorityName: 'Made-up market authority', marketCode: 'IT', channel: 'EMAIL', receivedAt: new Date(h.clock.now().getTime() - 60_000).toISOString(), request: 'MADE-UP-FR1K: the documents.', dueOn: daysAgo(-10) })
+    expect(logged.status, JSON.stringify(logged.body)).toBe(403)
+    expect((await one<{ n: number }>(`SELECT count(*)::int AS n FROM "AuthorityRequest" WHERE "tenantId" = $1 AND "companyId" = $2`, [T, companyA])).n).toBe(before)
+    // Who reaches every customer lists and opens both.
+    const everyListed = ((await done(await every.get('/compliance/authority-requests'))).requests as Json[]).map((row) => row.id)
+    expect(everyListed).toEqual(expect.arrayContaining([requestA, requestB]))
+    expect((await done(await every.get(`/compliance/authority-requests/${requestA}`))).request.batchNumbers).toEqual([NO_CUSTOMER.batch])
+
+    // N-I1: the compliance report of the whole tenant (no screen company: two companies, so a session starts in none) counts, for the
+    // mixed person, the register and the requests of company B only: what who reaches every customer counts on company B's screen.
+    // Before, company A's entries and requests of P1 (atA, requestA) were counted too.
+    const atB = { headers: { 'x-factory-company': companyB } }
+    const mixedKpis = (await done(await mixed.get('/compliance/reports/kpis'))).kpis.registerOpen.count as number
+    expect(mixedKpis).toBe((await done(await every.get('/compliance/reports/kpis', atB))).kpis.registerOpen.count)
+    expect((await done(await every.get('/compliance/reports/kpis'))).kpis.registerOpen.count).toBeGreaterThan(mixedKpis)
+    const mixedRequests = (await done(await mixed.get('/compliance/reports/register'))).requests.open as number
+    expect(mixedRequests).toBe((await done(await every.get('/compliance/reports/register', atB))).requests.open)
+    expect((await done(await every.get('/compliance/reports/register'))).requests.open).toBeGreaterThan(mixedRequests)
+
+    // N-I2: every customer at company A only: company B's batch typed on company A's entry is not shown (before: every grant reached
+    // every customer, so no row was read); their own company's batch is. Who reaches every company reads both.
+    const seen = await aOnly.get(`/compliance/register/${atA.id}`)
+    expect((await done(seen)).entry.batchNumbers).toEqual([BT1])
+    expect(JSON.stringify(seen.body)).not.toContain(B_BATCH)
+    expect((await done(await every.get(`/compliance/register/${atA.id}`))).entry.batchNumbers).toEqual([B_BATCH, BT1])
+  })
+
+  it('FR-1l (review N-K4, N-K3): a file on an authority request and its history are read only by who reaches every customer at the request’s company; logging there is refused in words that fit a write', async () => {
+    const companyB = seedUuid(NS, 'company:B')
+    const { styleId } = await one<{ styleId: string }>(`SELECT "styleId" FROM "WorkOrder" WHERE "tenantId" = $1 AND "batchNumber" = $2`, [T, BT1])
+    const READER: Permission[] = ['home.view', 'compliance.register.view', 'compliance.recall.manage', 'files.read', 'audit.read']
+    const every = await personWith('files-every.fr1@example.com', 'fr1-request-files', READER, [{ companyIds: [], partyIds: [] }])
+    // Every customer of company B, only P1 at company A.
+    const mixed = await personWith('files-mixed.fr1@example.com', 'fr1-request-files', READER, [{ companyIds: [companyB], partyIds: [] }, { companyIds: [companyA], partyIds: [P1] }])
+    // P1 only, everywhere.
+    const limited = await personWith('files-p1.fr1@example.com', 'fr1-request-files', READER, [{ companyIds: [], partyIds: [P1] }])
+
+    // Two requests of company A, as the authority sent them: one about P1's style (before: read through the style's brand), one about
+    // no style and no entry yet (before: the file's company decided). Each with a file filed at company B, and a line of history.
+    const store = (await one<{ id: string }>(`SELECT id::text FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2' ORDER BY id LIMIT 1`, [T])).id
+    const requestWithFile = async (number: string, style: string | null): Promise<{ requestId: string; fileId: string }> => {
+      const requestId = newId()
+      const fileId = newId()
+      await pastTheTriggers(async () => {
+        await admin(
+          `INSERT INTO "AuthorityRequest" (id, "tenantId", "companyId", number, "authorityName", "marketCode", channel, "receivedAt", "styleId", "batchNumbers", request, "dueOn") VALUES ($1, $2, $3, $4, 'Made-up market authority', 'IT', 'EMAIL', now(), $5, $6, 'MADE-UP-FR1L: send the documents of these jackets.', (now() + interval '10 days')::date)`,
+          [requestId, T, companyA, number, style, style ? [BT1] : []],
+        )
+        await admin(
+          `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "availableAt")
+           VALUES ($1, $2, $3, 'AuthorityRequest', $4, 'DOCUMENT', $5, 'application/pdf', 100, $6, $7, $8, 'AVAILABLE', ARRAY['OFFICE']::"FileAudience"[], now())`,
+          [fileId, T, companyB, requestId, `MADE-UP-FR1L-${number}.pdf`, createHash('sha256').update(fileId).digest('hex'), store, `t/${T}/c/${companyB}/2026/${newId()}`],
+        )
+        await admin(
+          `INSERT INTO "AuditLog" (id, "tenantId", "companyId", "siteId", at, audience, "actorId", "deviceId", action, "recordType", "recordId", before, after, "requestId", "idempotencyKey")
+           VALUES ($1, $2, $3, NULL, now(), 'OFFICE', $4, NULL, 'compliance.recall.logRequest', 'AuthorityRequest', $5, NULL, $6, $7, NULL)`,
+          [newId(), T, companyA, newId(), requestId, JSON.stringify({ number, batchNumbers: style ? [BT1] : [] }), `req-${number}`],
+        )
+      })
+      return { requestId, fileId }
+    }
+    const aboutStyle = await requestWithFile('FR1L-AR-STYLE', styleId)
+    const aboutNothing = await requestWithFile('FR1L-AR-NONE', null)
+
+    for (const { requestId, fileId } of [aboutStyle, aboutNothing]) {
+      // N-K4: neither the mixed person (company A not whole) nor P1's person opens or lists it: as a wrong id.
+      for (const person of [mixed, limited]) {
+        const opened = await person.get(`/files/${fileId}`)
+        expect(opened.status).toBe(404)
+        expect(JSON.stringify(opened.body)).not.toContain('MADE-UP-FR1L')
+        const list = await done(await person.get(`/files?recordType=AuthorityRequest&recordId=${requestId}`))
+        expect(list.files).toEqual([])
+      }
+      // Its history (the same scope): neither reads any of it (FR-1m, review F-L2: the mixed person's grant of every customer at company
+      // B no longer opens company A's rows).
+      for (const person of [mixed, limited]) expect((await done(await person.get(`/audit/AuthorityRequest/${requestId}`))).entries).toEqual([])
+      // Who reaches every customer opens, lists and reads it, as today.
+      expect((await every.get(`/files/${fileId}`)).status).toBe(200)
+      expect(((await done(await every.get(`/files?recordType=AuthorityRequest&recordId=${requestId}`))).files as Json[]).map((file) => file.id)).toEqual([fileId])
+      expect((await done(await every.get(`/audit/AuthorityRequest/${requestId}`))).entries).toHaveLength(1)
+    }
+
+    // N-K3: logging a request at company A, where the mixed person does not reach every customer: 403 in words that fit a write.
+    const logged = await post(mixed, '/compliance/authority-requests', { companyId: companyA, authorityName: 'Made-up market authority', marketCode: 'IT', channel: 'EMAIL', receivedAt: new Date(h.clock.now().getTime() - 60_000).toISOString(), request: 'MADE-UP-FR1L: the documents.', dueOn: daysAgo(-10) })
+    expect(logged.status, JSON.stringify(logged.body)).toBe(403)
+    expect((logged.body as Json).error.message).toBe('Logging a request here needs access to every customer of this company.')
+  })
+
+  it('FR-1m (review F-L1, N-L2): a file on a recall, and on an evidence pack built for an authority request, is read only by who reaches every customer at their company', async () => {
+    const companyB = seedUuid(NS, 'company:B')
+    const { styleId } = await one<{ styleId: string }>(`SELECT "styleId" FROM "WorkOrder" WHERE "tenantId" = $1 AND "batchNumber" = $2`, [T, BT1])
+    const READER: Permission[] = ['home.view', 'compliance.register.view', 'files.read', 'audit.read']
+    const every = await personWith('recall-every.fr1@example.com', 'fr1-recall-files', READER, [{ companyIds: [], partyIds: [] }])
+    // Every customer of company B, only P1 at company A.
+    const mixed = await personWith('recall-mixed.fr1@example.com', 'fr1-recall-files', READER, [{ companyIds: [companyB], partyIds: [] }, { companyIds: [companyA], partyIds: [P1] }])
+    // P1 only, everywhere (before: a recall of P1's style was read through the style's brand).
+    const limited = await personWith('recall-p1.fr1@example.com', 'fr1-recall-files', READER, [{ companyIds: [], partyIds: [P1] }])
+
+    const store = (await one<{ id: string }>(`SELECT id::text FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2' ORDER BY id LIMIT 1`, [T])).id
+    const recallId = newId()
+    const packId = newId()
+    const fileOn = (recordType: string, recordId: string, name: string) => {
+      const fileId = newId()
+      return {
+        fileId,
+        plant: () =>
+          admin(
+            `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "availableAt")
+             VALUES ($1, $2, $3, $4, $5, 'DOCUMENT', $6, 'application/pdf', 100, $7, $8, $9, 'AVAILABLE', ARRAY['OFFICE']::"FileAudience"[], now())`,
+            [fileId, T, companyB, recordType, recordId, name, createHash('sha256').update(fileId).digest('hex'), store, `t/${T}/c/${companyB}/2026/${newId()}`],
+          ),
+      }
+    }
+    const recallFile = fileOn('RecallAction', recallId, 'MADE-UP-FR1M-recall.pdf')
+    const packFile = fileOn('EvidencePack', packId, 'MADE-UP-FR1M-pack.pdf')
+    // Company A's recall of P1's style, and an evidence pack built for company A's authority request (the request names it as its
+    // evidence; the pack names no technical file, so before its file's own company — B — decided). Each with a file filed at company B.
+    await pastTheTriggers(async () => {
+      await admin(`INSERT INTO "RecallAction" (id, "tenantId", "companyId", "registerEntryId", number, kind, "styleId") VALUES ($1, $2, $3, $4, 'FR1M-RC-1', 'RECALL', $5)`, [recallId, T, companyA, newId(), styleId])
+      await admin(
+        `INSERT INTO "EvidencePack" (id, "tenantId", "companyId", number, purpose, scope, language, recipient) VALUES ($1, $2, $3, 'FR1M-EP-1', 'AUTHORITY', '{"kind":"BATCHES","batchNumbers":["SEED-BT-0001"]}', 'en', 'Made-up market authority')`,
+        [packId, T, companyA],
+      )
+      await admin(
+        `INSERT INTO "AuthorityRequest" (id, "tenantId", "companyId", number, "authorityName", "marketCode", channel, "receivedAt", "styleId", "batchNumbers", request, "dueOn", "evidenceType", "evidenceId") VALUES ($1, $2, $3, 'FR1M-AR-1', 'Made-up market authority', 'IT', 'EMAIL', now(), $4, $5, 'MADE-UP-FR1M: the documents of these jackets.', (now() + interval '10 days')::date, 'EvidencePack', $6)`,
+        [newId(), T, companyA, styleId, [BT1], packId],
+      )
+      await recallFile.plant()
+      await packFile.plant()
+    })
+
+    for (const [recordType, recordId, fileId] of [['RecallAction', recallId, recallFile.fileId], ['EvidencePack', packId, packFile.fileId]] as const) {
+      // Neither the mixed person (company A not whole) nor P1's person opens or lists it: as a wrong id.
+      for (const person of [mixed, limited]) {
+        const opened = await person.get(`/files/${fileId}`)
+        expect(opened.status, `${recordType}`).toBe(404)
+        expect(JSON.stringify(opened.body)).not.toContain('MADE-UP-FR1M')
+        expect((await done(await person.get(`/files?recordType=${recordType}&recordId=${recordId}`))).files, recordType).toEqual([])
+      }
+      // Who reaches every customer opens and lists it, as today.
+      expect((await every.get(`/files/${fileId}`)).status, recordType).toBe(200)
+      expect(((await done(await every.get(`/files?recordType=${recordType}&recordId=${recordId}`))).files as Json[]).map((file) => file.id), recordType).toEqual([fileId])
+    }
   })
 })

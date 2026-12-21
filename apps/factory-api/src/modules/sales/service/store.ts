@@ -3,7 +3,7 @@ import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { buyerOfParty, coverStateOf, isFinal, SERVICE_CASE_RECORD, statusWords, summaryOf, warrantyCheckOf, type BuyerKind, type CaseStatus, type Cover, type WarrantyCheck } from '@nexus/factory-domain/sales/service/rules'
 import { InvalidStateError } from '@nexus/factory-domain/core/errors'
-import type { Actor, Permission } from '@nexus/factory-domain/core/permissions'
+import { grantsFor, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { StaleVersionError, type CommandTools, type CommandTx } from '../../../core/command'
 import { reachesCustomers, seesEveryCustomer, type Customers } from '../../quality/wall'
 
@@ -196,8 +196,13 @@ function reaches(sight: OfficeSight | PartySight, companyId: string | null, cust
   return reachesCustomers(sight.actor, sight.permission, companyId ? { companyId } : {}, customers)
 }
 
-/** The system, the Owner and the production unit: every grant of the permission reaches every customer (no row is read for them). */
-const seesAll = (sight: Sight): boolean => 'system' in sight || (!('partyId' in sight) && seesEveryCustomer(sight.actor, sight.permission))
+/**
+ * The system, the Owner and the production unit: every grant of the permission reaches every customer, one of them at every company
+ * (no row is read for them). FR-1k (review N-I2): every customer at some companies only is read row by row (hiddenFor decides per
+ * company): a number of another company's garment, typed on a record of theirs, stays hidden.
+ */
+const seesAll = (sight: Sight): boolean =>
+  'system' in sight || (!('partyId' in sight) && seesEveryCustomer(sight.actor, sight.permission) && grantsFor(sight.actor, sight.permission).some((grant) => grant.companies === 'all'))
 
 /**
  * The ONE rule (FR-1): the facts of a garment of ours — its work order, batch and the day it was made, the customer and order it
@@ -221,7 +226,7 @@ export function hiddenFor(sight: Sight, owners: GarmentOwners | null): GarmentHi
 /**
  * FR-1e (review N-E2): a garment of a stock work order (no customer) that has left for the person's customer is that customer's
  * (hiddenFor has checked it: the shipment's customer and company reached, and the customer it was made for, if any, too: never
- * one made for someone else). Its batch and work order stay every customer's (garmentFor leaves the batch out; batchFor hides it).
+ * one made for someone else). Its batch and work order stay every customer's (garmentFor leaves both out; batchFor hides the batch).
  */
 const leftForThem = (owners: GarmentOwners): boolean => owners.workOrderPartyId === null && owners.shippedTo !== null && owners.shippedTo.left
 
@@ -231,16 +236,28 @@ const seenAsStock = (sight: Sight, owners: GarmentOwners): boolean => !('system'
 /** The style ids a garment plan names (typed or stored, the serial's, the batch's), once each (FR-1 review B1: the brand stop reads them all). */
 export const namedStylesOf = (...ids: readonly (string | null | undefined)[]): string[] => [...new Set(ids.filter((id): id is string => typeof id === 'string' && id !== ''))]
 
+/** What garmentFor reads and strips of a garment (the service, repair and complaint reads each have one). */
+interface WalledGarment {
+  readonly owners: GarmentOwners
+  readonly batchNumber: string | null
+  readonly workOrderNumber: string | null
+  readonly workOrderId?: string | null
+}
+
 /**
  * A garment as the person may see it: all of its facts, or none (a part would read untrue: "not shipped"). FR-1e (review N-E2): a
  * stock garment its customer's person sees comes without its batch (the stock work order's, every customer's): nothing is filled
- * or linked from it.
+ * or linked from it. FR-1h (review S-R1): and without its work order, number and id (a work order of no customer may be one mixed
+ * before the one-customer rule, whose other cells are other customers'): the screens show none, the plans carry none.
  */
-export function garmentFor<G extends { readonly owners: GarmentOwners; readonly batchNumber: string | null }>(sight: Sight, garment: G | null): { garment: G | null; hidden: GarmentHidden | null } {
+export function garmentFor<G extends WalledGarment>(sight: Sight, garment: G | null): { garment: G | null; hidden: GarmentHidden | null } {
   const hidden = garment ? hiddenFor(sight, garment.owners) : null
   if (!garment || hidden) return { garment: null, hidden }
-  return { garment: seenAsStock(sight, garment.owners) ? { ...garment, batchNumber: null } : garment, hidden }
+  return { garment: seenAsStock(sight, garment.owners) ? asStockGarment(garment) : garment, hidden }
 }
+
+/** FR-1h (review S-R1): a stock garment as its customer's person sees it: no batch, no work order (an id only where the read has one). */
+const asStockGarment = <G extends WalledGarment>(garment: G): G => ({ ...garment, batchNumber: null, workOrderNumber: null, ...('workOrderId' in garment ? { workOrderId: null } : {}) })
 
 /** A batch as the person may see it: none when its work order is not theirs; else only the deliveries to customers they reach. */
 export function batchFor(sight: Sight, batch: BatchFacts | null): { batch: BatchFacts | null; hidden: GarmentHidden | null } {
@@ -261,6 +278,12 @@ export function hiddenWords(hidden: GarmentHidden, label: string): string {
     : `${label} is ours, but its work order is shown only to people who work for every customer: its facts are not shown. Check the label.`
 }
 
+/**
+ * FR-1h (review S-R2): a serial whose batch is not the one named, when its own batch is not shown to the person (or the batch
+ * named is not): the words name neither batch.
+ */
+export const NOT_ITS_BATCH_WORDS = 'This serial is not of the batch named: check the serial or the batch.'
+
 /** The serials and batches of ours a page of rows names (the serial as typed too: it may be ours). */
 export interface LinkRow {
   readonly serial?: string | null | undefined
@@ -272,19 +295,37 @@ export interface LinkRow {
 export interface HiddenLinks {
   readonly serials: ReadonlySet<string>
   readonly batches: ReadonlySet<string>
+  /**
+   * FR-1h (review N-R2): the serials the person sees only as their customer's stock garment (N-E2), each with the days of its own
+   * shipment (the day it left, the day it was delivered): a stored delivery day of another day may be its batch's (linkHidden).
+   */
+  readonly stockDays?: ReadonlyMap<string, ReadonlySet<BusinessDate>>
 }
 
 const valuesOf = (values: readonly (string | null | undefined)[]): string[] => [...new Set(values.filter((value): value is string => typeof value === 'string' && value !== ''))]
 
+/** FR-1h (review N-R2): the days of the shipment a garment left on (none while it has not left). */
+function ownDaysOf(shipment: { readonly status: string; readonly shippedAt: Date | null; readonly deliveredAt: Date | null } | null | undefined): ReadonlySet<BusinessDate> {
+  if (!shipment || !LEFT.has(shipment.status)) return new Set()
+  return new Set([shipment.shippedAt, shipment.deliveredAt].filter((at): at is Date => at instanceof Date).map((at) => businessDate(at)))
+}
+
 /** FR-1e: whom each serial and batch of ours that the rows name is of, read once (two reads for any page). */
 async function linkOwnersOf(db: Reader, rows: readonly LinkRow[]) {
-  const serials = new Map<string, { readonly owners: GarmentOwners; readonly batchNumber: string | null }>()
+  const serials = new Map<string, { readonly owners: GarmentOwners; readonly batchNumber: string | null; readonly ownDays: ReadonlySet<BusinessDate> }>()
   const batches = new Map<string, GarmentOwners>()
   const wantedSerials = valuesOf(rows.flatMap((row) => [row.garmentSerial, row.serial]))
   const wantedBatches = valuesOf(rows.flatMap((row) => [row.garmentBatch, row.batchNumber]))
   if (wantedSerials.length > 0) {
-    const found = await db.garmentSerial.findMany({ where: { serial: { in: wantedSerials } }, select: { ...SERIAL_OWNERS, workOrderSize: { select: { partyId: true, workOrder: { select: { ...OWNER_WORK_ORDER, batchNumber: true } } } } } })
-    for (const row of found) serials.set(row.serial, { owners: ownersOf(row), batchNumber: row.workOrderSize.workOrder.batchNumber })
+    const found = await db.garmentSerial.findMany({
+      where: { serial: { in: wantedSerials } },
+      select: {
+        ...SERIAL_OWNERS,
+        workOrderSize: { select: { partyId: true, workOrder: { select: { ...OWNER_WORK_ORDER, batchNumber: true } } } },
+        shipmentLine: { select: { shipment: { select: { companyId: true, partyId: true, status: true, shippedAt: true, deliveredAt: true } } } }, // FR-1h (N-R2): its days
+      },
+    })
+    for (const row of found) serials.set(row.serial, { owners: ownersOf(row), batchNumber: row.workOrderSize.workOrder.batchNumber, ownDays: ownDaysOf(row.shipmentLine?.shipment) })
   }
   if (wantedBatches.length > 0) {
     for (const order of await db.workOrder.findMany({ where: { batchNumber: { in: wantedBatches } }, select: { ...OWNER_WORK_ORDER, batchNumber: true } })) {
@@ -318,7 +359,12 @@ function linksHiddenBy(owners: Awaited<ReturnType<typeof linkOwnersOf>>, names: 
  */
 export async function hiddenLinksOf(db: Reader, sight: Sight, rows: readonly LinkRow[]): Promise<HiddenLinks> {
   if (seesAll(sight) || rows.length === 0) return { serials: new Set(), batches: new Set() }
-  return linksHiddenBy(await linkOwnersOf(db, rows), rows, (owners) => hiddenFor(sight, owners) !== null)
+  const owners = await linkOwnersOf(db, rows)
+  const hidden = linksHiddenBy(owners, rows, (of) => hiddenFor(sight, of) !== null)
+  // FR-1h (review N-R2): the stock garments the person sees as their customer's, with their own shipment's days.
+  const stockDays = new Map<string, ReadonlySet<BusinessDate>>()
+  for (const [serial, found] of owners.serials) if (!hidden.serials.has(serial) && seenAsStock(sight, found.owners)) stockDays.set(serial, found.ownDays)
+  return { ...hidden, stockDays }
 }
 
 /** A stored row's links with what the person may not see left out (the serial as typed stays: it is the row's own words). */
@@ -402,11 +448,18 @@ export async function hiddenMatchesOf(db: Reader, sight: Sight, asked: { readonl
 // ── FR-1e (review S3): the days a stored link may have filled ─────────────────────────────────────────────────────────────────
 /**
  * The link the case's days may have come from is one the person may not see: its serial, else (no serial linked) its batch. A
- * serial the person sees gave the days itself (its shipment): its batch hidden beside it is a stock work order's (N-E2: a stock
- * garment that left for the person's customer), and the database keeps a linked batch the serial's own.
+ * serial the person sees gave the days itself (its shipment), and the database keeps a linked batch the serial's own. FR-1h (review
+ * N-R2): except a stock garment the person sees as their customer's (N-E2): its batch is hidden beside it, and a day filled before
+ * its shipment left came from that batch's only delivery, maybe another customer's. Its days show only when the delivery day is one
+ * of its own shipment's (the day it left, the day it was delivered). `deliveredOn`: the stored day (a Date, or an audit value's day).
  */
-export const linkHidden = (row: { readonly garmentSerial: string | null; readonly garmentBatch: string | null }, hidden: HiddenLinks): boolean =>
-  row.garmentSerial !== null ? hidden.serials.has(row.garmentSerial) : row.garmentBatch !== null && hidden.batches.has(row.garmentBatch)
+export function linkHidden(row: { readonly garmentSerial: string | null; readonly garmentBatch: string | null; readonly deliveredOn: Date | BusinessDate | null }, hidden: HiddenLinks): boolean {
+  if (row.garmentSerial === null) return row.garmentBatch !== null && hidden.batches.has(row.garmentBatch)
+  if (hidden.serials.has(row.garmentSerial)) return true
+  const own = hidden.stockDays?.get(row.garmentSerial)
+  if (!own || row.deliveredOn === null) return false
+  return !own.has(typeof row.deliveredOn === 'string' ? row.deliveredOn.slice(0, 10) : dayOf(row.deliveredOn))
+}
 
 /**
  * A case's warranty days as the person may see them. The delivery day and the legal guarantee counted from it may be another
@@ -431,8 +484,9 @@ export interface GarmentFacts {
   readonly salesOrderLineId: string | null
   readonly salesOrderId: string | null
   readonly madeOn: BusinessDate
-  readonly workOrderId: string
-  readonly workOrderNumber: string
+  /** FR-1h (review S-R1): null for a stock garment its customer's person sees (garmentFor). */
+  readonly workOrderId: string | null
+  readonly workOrderNumber: string | null
   readonly batchNumber: string | null
   readonly shipment: (Delivery & { readonly salesOrderLineId: string; readonly size: string }) | null
   /** FR-1: whom the garment is of (never sent: garmentFor reads it). */

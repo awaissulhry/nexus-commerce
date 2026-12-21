@@ -133,7 +133,8 @@ export interface GarmentFacts {
   readonly companyId: string
   readonly salesOrderId: string | null
   readonly madeOn: BusinessDate
-  readonly workOrderNumber: string
+  /** FR-1h (review S-R1): null for a stock garment its customer's person sees (../../sales/service/store.ts garmentFor). */
+  readonly workOrderNumber: string | null
   readonly batchNumber: string | null
   readonly shipment: { readonly id: string; readonly number: string; readonly partyId: string; readonly companyId: string; readonly salesOrderId: string | null } | null
   /** FR-1: whom the garment is of (never sent: ../../sales/service/store.ts garmentFor reads it). */

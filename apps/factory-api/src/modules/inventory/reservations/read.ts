@@ -8,7 +8,7 @@ import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permission
 import { availabilityOf, openOf, type Availability } from '@nexus/factory-domain/inventory/reservations/rules'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { mayAt, officeContextOf, siteFor, assertWholeWarehouse } from '../ledger/access'
+import { mayAt, officeContextOf, siteFor, assertWholeWarehouse, assertWholeAnywhere, placeOf, assertWholeWarehouseList } from '../ledger/access'
 import type { Reader } from '../issue/store'
 import type { ReservationView } from './contract'
 import { demandOpen, readDemands, readKeyFacts, RESERVATION_COLUMNS, type ReservationRow } from './store'
@@ -102,7 +102,7 @@ export interface ListReservationsQuery {
 /** GET /inventory/reservations: newest first (UUIDv7 ids), in pages with a cursor. */
 export async function listReservations(caller: CommandCaller, query: ListReservationsQuery) {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  await assertWholeWarehouseList(caller, context, INVENTORY_STOCK_VIEW, query.siteId) // B-PR-10: the warehouse needs every customer (FR-1f: one site asked, there)
   const where: Prisma.ReservationWhereInput = {
     AND: [
       scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, SCOPE) as Prisma.ReservationWhereInput,
@@ -150,9 +150,10 @@ const figures = (value: Availability) => ({
 /** GET /inventory/reservations/:id: one reservation, and the figures of its stock now (the item and colour at the site, and its lot). */
 export async function reservationRecord(caller: CommandCaller, reservationId: string) {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  assertWholeAnywhere(context, INVENTORY_STOCK_VIEW) // B-PR-10: the warehouse needs every customer
   const row = isUuid(reservationId) ? await caller.withClient((client) => client.reservation.findUnique({ where: { id: reservationId }, select: RESERVATION_COLUMNS })) : null
   if (!row || !mayAt(context, INVENTORY_STOCK_VIEW, row)) throw new NotFoundError('Reservation not found.')
+  assertWholeWarehouse(context, INVENTORY_STOCK_VIEW, row) // FR-1f: at the reservation's site
   return caller.withClient(async (client) => {
     const [view] = await viewsOf(client, [row], { withOrders: true })
     const facts = await readKeyFacts(client, { siteId: row.siteId, itemId: row.itemId, itemColourId: row.itemColourId }, { withOrders: true })
@@ -178,8 +179,10 @@ export interface AvailabilityQuery {
  * reservations behind the reserved figure.
  */
 export async function availability(caller: CommandCaller, query: AvailabilityQuery) {
-  assertWholeWarehouse(officeContextOf(caller)) // B-PR-10: the warehouse needs every customer
+  const context = officeContextOf(caller)
+  assertWholeAnywhere(context, INVENTORY_STOCK_VIEW) // B-PR-10: the warehouse needs every customer
   const site = await siteFor(caller, query.siteId, INVENTORY_STOCK_VIEW, 'query/siteId')
+  assertWholeWarehouse(context, INVENTORY_STOCK_VIEW, placeOf(site)) // FR-1f: at the site
   return caller.withClient(async (client) => {
     const item = await client.item.findUnique({ where: { id: query.itemId }, select: { id: true, code: true, name: true, baseUom: true, tracking: true } })
     const colour = query.itemColourId ? await client.itemColour.findUnique({ where: { id: query.itemColourId }, select: { id: true, code: true, name: true, itemId: true } }) : null

@@ -443,7 +443,9 @@
     "registerOpened": "PPE register entry {reference} opened for the garments made from it",
     "registerNone": "No PPE register entry was opened:",
     "blocked_one": "Blocked. It had gone to {count} work order:",
-    "blocked_other": "Blocked. It had gone to {count} work orders:"
+    "blocked_other": "Blocked. It had gone to {count} work orders:",
+    "blockedOthers": "Blocked. It had gone to work orders of other customers: not shown.",
+    "otherCustomers": "It also went to work orders of other customers: not shown."
   },
   "done": {
     "resultPass": "Result saved: lot {code} passes its chromium VI test.",

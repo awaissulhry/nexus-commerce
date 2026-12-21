@@ -191,7 +191,7 @@ export function rowViewOf(row: ListRow, input: { readonly prefix: string; readon
   const name = yours ?? t(kindKey(row))
   if (row.kind === 'request') {
     const request = row.request
-    const href = requestHref(prefix, request.id)
+    const href = requestHref(prefix, request.id, { email: true }) // FR-10 (R2 #3): an e-mail request — the route reads only it
     const door: Door = { href, tip: { key: 'row.openRequest' } }
     const open = request.state.open
     return {

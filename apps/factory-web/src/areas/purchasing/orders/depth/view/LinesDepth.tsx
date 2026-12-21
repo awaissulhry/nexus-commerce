@@ -29,7 +29,7 @@ import {
   type OrderDepthModel,
 } from '../model'
 import { useDepthSay } from './words'
-import { approvalsOpenHref } from '../../../../home/approvals/open-kind' // FR-6 (R2 #11)
+import { approvalsOpenHref } from '../../../../../lib/approvals/open-kind' // FR-6 (R2 #11)
 
 /** The laws the gate names (factory-domain purchasing/qualification/gate LAW) and their official texts. */
 const LAWS: Readonly<Record<Exclude<Requirement['kind'], 'RULE'>, { law: string; href: string }>> = Object.freeze({

@@ -13,8 +13,22 @@ export const NS = 'portal-requests'
 
 type Translate = (key: string, params?: Readonly<Record<string, string | number>>) => string
 
-/** `/p/<party>/orders/requests/<id>` (RECORD_PAGES.Inquiry opens it). */
-export const requestHref = (prefix: string, id: string): string => `${prefix}/orders/requests/${encodeURIComponent(id)}`
+/**
+ * FR-10 (fix round 2026-12-21, R2 #3): the mark an e-mail request's address carries (`?k=email`). The route serves both kinds of
+ * request on one address; a person with the drafts right asked the draft read first, and an e-mail request's id answered 404 there
+ * (a wrong read on every open). A door that KNOWS the row is an e-mail request (the Orders list, its chat door, the receipt, the side
+ * column, RECORD_PAGES.Inquiry) says so, and the route reads only the e-mail request (GET /portal/inquiries/:id: another customer's
+ * id answers 404 there, the neutral "not one of yours" page — the brand wall is the server's). No mark (an old or typed address): as
+ * before, the draft read first.
+ */
+export const EMAIL_KIND = 'email'
+
+/** Does the address's `k` say "an e-mail request"? (only the one exact value; a list or anything else: no) */
+export const isEmailKind = (value: string | readonly string[] | null | undefined): boolean => value === EMAIL_KIND
+
+/** `/p/<party>/orders/requests/<id>` (RECORD_PAGES.Inquiry opens it); `email`: the row is an e-mail request (FR-10: `?k=email`). */
+export const requestHref = (prefix: string, id: string, kind: { readonly email?: boolean } = {}): string =>
+  `${prefix}/orders/requests/${encodeURIComponent(id)}${kind.email ? `?k=${EMAIL_KIND}` : ''}`
 
 export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
 

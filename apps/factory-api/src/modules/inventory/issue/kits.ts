@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -9,15 +9,16 @@ import type { WorkOrderReadiness } from '@nexus/factory-domain/planning/readines
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { mapError, STATUS_OF } from '../../../core/errors' // FR-1j
 import { serverClock } from '../../../core/time'
 import { SITE_COLUMNS, type SiteRow } from '../../planning/store'
 import { livePlanOf, readinessFor, type LivePlan } from '../../planning/readiness/service'
 import { purchaseOrdersOf } from '../../planning/readiness/service' // B-PT-014: the one copy (moved from here)
-import { mayAt, stockContextOf, type StockContext } from '../ledger/access'
+import { mayAt, officeContextOf, stockContextOf, type StockContext } from '../ledger/access'
 import { PICKING_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
 import { asksOf } from '../../../platform/list-filters/where'
 import { pickedOrdersOf, pickingBarWhere, pickingTest } from './filters' // N33, B-PR-05
-import { reserve, type ReserveLineInput } from '../reservations/reserve'
+import { reserveAt, type ReserveLineInput } from '../reservations/reserve'
 import { demandOpen, orderLinesOf, readDemands, RESERVATION_COLUMNS } from '../reservations/store'
 import { byCutDate, inView, kitOf, MAX_PICK_LISTS, MAX_SHEETS, proposePicks, type KitStatus, type OpenReservation, type PickView, type ProposedPick } from './kit-rules'
 import { mayPick, pickListView } from './picking' // B-PR-05: mayPick
@@ -381,11 +382,28 @@ type CreateResult = {
   readonly refusal: { readonly code: string; readonly message: string } | null
 }
 
+// FR-1f (review S3): a 403 of one work order's reserve is that work order's refusal too (said beside it; the others go on).
 const refusalOf = (error: unknown): { code: string; message: string } | null => {
-  if (!(error instanceof ConflictError) && !(error instanceof ValidationError) && !(error instanceof NotFoundError)) return null
+  // FR-1j (review N2 of #3378): a state the work order's reserve may not move from keeps its own code, never a CONFLICT.
+  if (!(error instanceof ConflictError) && !(error instanceof ValidationError) && !(error instanceof NotFoundError) && !(error instanceof ForbiddenError) && !(error instanceof InvalidStateError)) return null
   const issues = (error as { issues?: readonly Issue[] }).issues ?? []
   const coded = issues.map((issue) => /refusal\/([A-Z_]+)$/.exec(issue.path)?.[1]).find((code): code is string => Boolean(code))
-  return { code: coded ?? (error instanceof NotFoundError ? 'NOT_FOUND' : error instanceof ValidationError ? 'INVALID' : 'CONFLICT'), message: error.message }
+  return { code: coded ?? (error instanceof NotFoundError ? 'NOT_FOUND' : error instanceof ValidationError ? 'INVALID' : error instanceof ForbiddenError ? 'FORBIDDEN' : error instanceof InvalidStateError ? 'INVALID_STATE' : 'CONFLICT'), message: error.message }
+}
+
+/**
+ * FR-1j (review d): the database's own refusal of one work order's reserve — a 409 in words (core/errors.ts: a customer's own lot the
+ * work order may not take, a blocked place …) — is that work order's refusal too, said beside it; the others go on. Anything else
+ * (a 500, a busy database) still stops the batch. Review N1 of #3378: the rule's own text is logged once, as the HTTP handler does.
+ */
+const databaseRefusalOf = (caller: CommandCaller, error: unknown, audience: string, workOrderId: string): { code: string; message: string } | null => {
+  const mapped = mapError(error, audience)
+  if (mapped.status !== STATUS_OF.conflict || mapped.unexpected) return null
+  // The rule's own text: mapError keeps it for the generic rule form (guard); a worded rule (a customer's own lot …) only in the cause.
+  const original = (error as { meta?: { driverAdapterError?: { cause?: { originalMessage?: unknown } } } } | null)?.meta?.driverAdapterError?.cause?.originalMessage
+  const guard = mapped.guard ?? (typeof original === 'string' ? original : null)
+  ;(caller as { log?: { warn?: (object: unknown, message: string) => void } }).log?.warn?.({ code: mapped.code, status: mapped.status, guard, workOrderId }, 'database rule refused a write')
+  return { code: mapped.code.toUpperCase(), message: mapped.message }
 }
 
 /**
@@ -396,7 +414,7 @@ const refusalOf = (error: unknown): { code: string; message: string } | null => 
  * Not enough or what is expected). Answers each work order's outcome.
  */
 export async function createPickLists(caller: CommandCaller, body: CreatePickListsInput, idempotencyKey?: string): Promise<{ results: CreateResult[]; created: number }> {
-  const context = stockContextOf(caller)
+  const context = officeContextOf(caller) // the route is the office's (manifest)
   const ids = [...new Set(body.workOrderIds)]
   if (ids.length === 0 || ids.length > MAX_PICK_LISTS) throw new ValidationError(`Create 1 to ${MAX_PICK_LISTS} pick lists at once.`, [{ path: 'body/workOrderIds', message: `1 to ${MAX_PICK_LISTS} work orders.` }])
   const site = await caller.withClient((db) => db.site.findUnique({ where: { id: body.siteId }, select: SITE_COLUMNS }))
@@ -429,10 +447,13 @@ export async function createPickLists(caller: CommandCaller, body: CreatePickLis
       continue
     }
     try {
-      await reserve(caller, { siteId: site.id, workOrderId, note: PICK_LIST_NOTE, lines }, idempotencyKey ? `${idempotencyKey}:${index}` : undefined)
+      // FR-1f (review S3): judged at the work order's site and customer (mayPick above, B-PR-05), not by the whole warehouse: a
+      // person limited to a customer makes the pick lists of that customer's work orders. Review R1: a refusal over stock other work
+      // holds keeps its code and, for such a person, says neutral words (reserveInCommand): never the holder's number.
+      await reserveAt(caller, context, site, { siteId: site.id, workOrderId, note: PICK_LIST_NOTE, lines }, idempotencyKey ? `${idempotencyKey}:${index}` : undefined)
       results.push({ workOrderId, number: header.number, outcome: 'CREATED', reserved, short, refusal: null })
     } catch (error) {
-      const refusal = refusalOf(error)
+      const refusal = refusalOf(error) ?? databaseRefusalOf(caller, error, context.audience, workOrderId)
       if (!refusal) throw error
       results.push({ workOrderId, number: header.number, outcome: 'REFUSED', reserved: [], short, refusal })
     }

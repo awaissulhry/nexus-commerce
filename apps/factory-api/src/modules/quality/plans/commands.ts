@@ -36,6 +36,7 @@ import {
   readChecks,
   readPlan,
   readVersion,
+  recordWallsOf,
   samplingOf,
   VERSION_COLUMNS,
   VERSION_RECORD,
@@ -334,7 +335,7 @@ export async function draftVersion(caller: CommandCaller, planId: string, body: 
     const row = await createVersion(tools, plan, number, { sampling: profile && !profile.active ? { ...sampling, aqlProfileId: null } : sampling, checks, changeNote: note })
     tools.audit({ recordType: VERSION_RECORD, recordId: row.id, companyId: plan.companyId, after: { ...auditedVersion(row, checks), from: source ? source.number : null } })
     changed(tools, plan, 'VERSION_DRAFTED', row)
-    const facts = await versionFacts(asDb(tx), [row], row.id)
+    const facts = await versionFacts(asDb(tx), [row], row.id, recordWallsOf(context))
     return { version: versionView(row, facts) }
   })
   return result
@@ -379,7 +380,7 @@ export async function saveVersion(caller: CommandCaller, planId: string, version
     if (list) await writeChecks(tools, current.id, list)
     tools.audit({ recordType: VERSION_RECORD, recordId: after.id, companyId: plan.companyId, before: auditedVersion(current, checksBefore), after: auditedVersion(after, list ?? checksBefore) })
     changed(tools, plan, 'VERSION_SAVED', after)
-    const facts = await versionFacts(asDb(tx), [after], after.id)
+    const facts = await versionFacts(asDb(tx), [after], after.id, recordWallsOf(context))
     return { version: versionView(after, facts) }
   })
   return result
@@ -405,7 +406,7 @@ export async function submitVersion(caller: CommandCaller, planId: string, versi
     // atVersion: the row version the ask leaves; a later save bumps it, and the ask no longer stands (store.ts submittedOf).
     tools.audit({ recordType: VERSION_RECORD, recordId: after.id, companyId: plan.companyId, after: { number: after.number, submitted: true, atVersion: after.version }, ...(note ? { reason: note } : {}) })
     changed(tools, plan, 'SUBMITTED', after)
-    const facts = await versionFacts(asDb(tx), [after])
+    const facts = await versionFacts(asDb(tx), [after], null, recordWallsOf(context))
     return { version: versionView(after, { ...facts, submitted: { by: context.actorId, at: now, note }, names: new Map([...facts.names, ...(await namesOf(tx, [context.actorId]))]) }) }
   })
   return result
@@ -449,7 +450,7 @@ export async function approveVersion(caller: CommandCaller, planId: string, vers
     })
     tools.audit({ recordType: VERSION_RECORD, recordId: after.id, companyId: plan.companyId, before: { number: current.number, status: current.status }, after: { number: after.number, status: after.status, approvalSha256: signature, checks: checks.map((check) => check.code), retired: old?.number ?? null } })
     tools.emit({ type: 'inspection_plan.version_approved', subject: plan.id, companyId: plan.companyId, siteId: null, payload: { planId: plan.id, code: plan.code, stage: plan.stage, versionId: after.id, number: after.number, retiredVersionId: old?.id ?? null } })
-    const facts = await versionFacts(asDb(tx), [after])
+    const facts = await versionFacts(asDb(tx), [after], null, recordWallsOf(context))
     return { version: versionView(after, facts), retired: old ? { id: old.id, number: old.number } : null }
   })
   return result
@@ -477,7 +478,7 @@ export async function retireVersion(caller: CommandCaller, planId: string, versi
     const after = await tx.inspectionPlanVersion.update({ where: { id: current.id }, data: { status: 'RETIRED', retiredById: context.actorId, retiredAt: now, version: { increment: 1 }, updatedAt: now }, select: VERSION_COLUMNS })
     tools.audit({ recordType: VERSION_RECORD, recordId: after.id, companyId: plan.companyId, before: { number: current.number, status: current.status }, after: { number: after.number, status: 'RETIRED' }, reason })
     changed(tools, plan, 'VERSION_RETIRED', after)
-    const facts = await versionFacts(asDb(tx), [after])
+    const facts = await versionFacts(asDb(tx), [after], null, recordWallsOf(context))
     return { version: versionView(after, facts) }
   })
   return result

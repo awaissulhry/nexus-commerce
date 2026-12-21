@@ -1,7 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import type { GateLine } from '@nexus/factory-domain/compliance/gates/gate'
 import { CERTIFICATES_VIEW } from '@nexus/factory-domain/compliance/certificates/permissions'
-import { REGISTER_VIEW } from '@nexus/factory-domain/compliance/register/permissions'
 import type { RegisterKind } from '@nexus/factory-domain/compliance/register/rules'
 import { coverageCellOf, type CoverageCell, type CrViResult, type MissingLine, type RegisterFact, type ShippedPair } from '@nexus/factory-domain/compliance/reports/rules'
 import type { ComplianceGate } from '@nexus/factory-domain/compliance/requirements/rules'
@@ -15,7 +14,7 @@ import { countryOf, marketOfCountry, readMarkets } from '../gates/facts'
 import { noticeReach } from '../recall/notices'
 import { recallReach } from '../recall/recalls'
 import { requestReach } from '../recall/requests'
-import { ENTRY_SCOPE } from '../register/register'
+import { registerWall } from '../register/register'
 import type { Reader } from '../register-of-rules/common'
 import { readMatrix } from '../status/board'
 import { companyWhere, partyRef, type Place, type Ref } from './access'
@@ -118,7 +117,7 @@ export async function gateRefusals(db: Reader, place: Place, brandStyles: Readon
 // ---- the register ---------------------------------------------------------------------------------------------------------------
 
 const entryWhere = (place: Place, brandStyles: ReadonlySet<string> | null): Prisma.PpeRegisterEntryWhereInput =>
-  AND(scopeWhere(place.actor, REGISTER_VIEW, ENTRY_SCOPE), companyWhere(place), brandStyles ? { styleId: { in: [...brandStyles] } } : {}) as Prisma.PpeRegisterEntryWhereInput
+  AND(registerWall(place.actor) /* FR-1k (review N-I1): the register's own wall, as the notices and recalls */, companyWhere(place), brandStyles ? { styleId: { in: [...brandStyles] } } : {}) as Prisma.PpeRegisterEntryWhereInput
 
 /** Register entries open at the period's end (reported by then, not closed by then) and those that may present a risk. */
 export async function registerOpenAt(db: Reader, place: Place, brandStyles: ReadonlySet<string> | null): Promise<{ count: number; risk: number }> {

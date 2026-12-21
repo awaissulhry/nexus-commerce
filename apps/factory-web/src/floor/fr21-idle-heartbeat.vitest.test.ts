@@ -5,7 +5,7 @@ import { createApiClient } from '../lib/api/client'
 import { pingSession } from './api'
 import { FloorQueue } from './queue/queue'
 import { memoryStorage } from './queue/storage'
-import { heartbeatEveryMs, listenForTouches, SessionHeartbeat, TOUCHES, WAKES, type SessionPing } from './session-heartbeat'
+import { FOLLOWS, heartbeatEveryMs, listenForTouches, RETRY_AFTER_MS, SessionHeartbeat, SLEEPS, TOUCHES, WAKES, type SessionPing } from './session-heartbeat'
 
 /**
  * Fix round 21 Dec (FR-8, research R3 #10; plan P2 § 2 (5); review S1, S2, N1, N3): the floor screen's touches reach the server's
@@ -34,30 +34,53 @@ const noNetwork = (): Response => {
 /** Lets the answers already given run their course (promise callbacks), on a real macrotask. */
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 
+/**
+ * A made-up clock: `at` is the time that really passed (the monotonic clock, performance.now); the wall clock (Date.now) is
+ * `at + skew` — FR-8b (R1): a skew is the tablet's clock set forward or back. `later` keeps the heartbeat's one-shot waits (R4):
+ * `fire()` runs those that were not undone.
+ */
+function madeUpClock(online = true) {
+  const clock = { at: 0, skew: 0, online }
+  const waits: { ms: number; run: () => void; undone: boolean }[] = []
+  const later = (run: () => void, ms: number) => {
+    const wait = { ms, run, undone: false }
+    waits.push(wait)
+    return () => {
+      wait.undone = true
+    }
+  }
+  const fire = async () => {
+    for (const wait of waits.splice(0)) if (!wait.undone) wait.run()
+    await flush()
+  }
+  const armed = () => waits.filter((wait) => !wait.undone)
+  return { clock, later, fire, armed, times: { now: () => clock.at + clock.skew, monotonic: () => clock.at, later } }
+}
+
 /** A heartbeat on a made-up clock and network, asking through the real pingSession. */
 function beat(answer: () => Response, online = true) {
   const world = office(answer)
-  const clock = { at: 0, online }
+  const { clock, fire, armed, times } = madeUpClock(online)
   const ended = vi.fn()
   const lapsed = vi.fn()
-  const heartbeat = new SessionHeartbeat({ ping: (timeoutMs) => pingSession(world.api, timeoutMs), online: () => clock.online, ended, lapsed, now: () => clock.at })
-  return { ...world, clock, ended, lapsed, heartbeat }
+  const heartbeat = new SessionHeartbeat({ ping: (timeoutMs) => pingSession(world.api, timeoutMs), online: () => clock.online, ended, lapsed, ...times })
+  return { ...world, clock, fire, armed, ended, lapsed, heartbeat }
 }
 
 /** A heartbeat whose asks stay out until the test answers them (`answer(i, …)`): an ask still on its way. */
 function held() {
-  const clock = { at: 0 }
+  const { clock, fire, armed, times } = madeUpClock()
   const asks: { timeoutMs: number; answer: (ping: SessionPing) => void }[] = []
   const ping = vi.fn((timeoutMs: number) => new Promise<SessionPing>((resolve) => asks.push({ timeoutMs, answer: resolve })))
   const ended = vi.fn()
   const lapsed = vi.fn()
   const minutes = vi.fn()
-  const heartbeat = new SessionHeartbeat({ ping, online: () => true, ended, lapsed, minutes, now: () => clock.at })
+  const heartbeat = new SessionHeartbeat({ ping, online: () => true, ended, lapsed, minutes, ...times })
   const answer = async (index: number, value: SessionPing) => {
     asks[index]!.answer(value)
     await flush()
   }
-  return { clock, asks, ping, ended, lapsed, minutes, heartbeat, answer }
+  return { clock, fire, armed, asks, ping, ended, lapsed, minutes, heartbeat, answer }
 }
 const LIVE: SessionPing = { status: 'live', idleMinutes: 1 }
 const NONE: SessionPing = { status: 'unreachable' }
@@ -199,14 +222,17 @@ describe('FR-8 review S1 — an ask still out, or one that failed, never holds t
     expect(ping).toHaveBeenCalledTimes(2)
   })
 
-  it('"I am here" pressed while an ask is out is not lost: asked again when that ask fails', async () => {
-    const { heartbeat, clock, ping, answer, ended } = held()
+  it('"I am here" pressed while an ask is out is not lost: asked again when that ask fails (after the short wait, FR-8b R4)', async () => {
+    const { heartbeat, clock, ping, answer, ended, fire } = held()
     heartbeat.start(1)
     heartbeat.touch()
     clock.at = 1_000
     heartbeat.stay()
     expect(ping).toHaveBeenCalledTimes(1)
-    await answer(0, NONE)
+    await answer(0, NONE) // failed 1 s after it was sent: the next ask waits until 3 s after that send
+    expect(ping).toHaveBeenCalledTimes(1)
+    clock.at = RETRY_AFTER_MS
+    await fire()
     expect(ping).toHaveBeenCalledTimes(2)
     await answer(1, { status: 'ended' })
     expect(ended).toHaveBeenCalledTimes(1)
@@ -229,18 +255,29 @@ describe('FR-8 review S1 — an ask still out, or one that failed, never holds t
     expect(ping).toHaveBeenCalledTimes(2)
   })
 
-  it('a failed ask does not block the next touch for half a step: the next touch asks again at once', async () => {
-    const { heartbeat, clock, ping, answer } = held()
+  it('a failed ask does not block the next touch for half a step: the next touch asks once the short wait is over (FR-8b R4)', async () => {
+    const { heartbeat, clock, ping, answer, fire } = held()
     heartbeat.start(1)
     heartbeat.touch()
     await answer(0, NONE)
     clock.at = 100
-    heartbeat.touch()
+    heartbeat.touch() // inside the 3 s wait: kept, asked when it ends — not half a step later
+    expect(ping).toHaveBeenCalledTimes(1)
+    clock.at = RETRY_AFTER_MS
+    await fire()
     expect(ping).toHaveBeenCalledTimes(2)
     await answer(1, LIVE)
-    clock.at = 200
+    clock.at = 3_200
     heartbeat.touch()
     expect(ping).toHaveBeenCalledTimes(2)
+    // A touch after the wait (none armed): asks at once, as before.
+    const late = held()
+    late.heartbeat.start(1)
+    late.heartbeat.touch()
+    await late.answer(0, NONE)
+    late.clock.at = RETRY_AFTER_MS
+    late.heartbeat.touch()
+    expect(late.ping).toHaveBeenCalledTimes(2)
   })
 
   it('a clock set back (the tablet set its time) asks, never waits out the jump (review N1)', async () => {
@@ -364,6 +401,197 @@ describe('FR-8 review S2 — a screen that slept through its own sign-out signs 
   })
 })
 
+/**
+ * FR-8b (review of #3362, R1–R4): a wall clock set forward while someone works signs nobody out (R1); on a lapsed session the
+ * click and submit after a stopped tap never reach the page (R2); minutes the office raised wait for the next sign-in (R3); while
+ * the server fails at once a tap sends one ask, not two, and taps in the next 3 s wait for one more (R4). Made-up clock and data.
+ */
+describe('FR-8b — the last four points of the review (R1–R4)', () => {
+  /** The window as FloorApp wires it, the page's own listeners after the heartbeat's (a catch-up read, a button, a form). */
+  function wired(answer: () => Response = () => json(200, ME)) {
+    const world = beat(answer)
+    const target = new EventTarget()
+    const state = { warning: false, hidden: false }
+    const undo = listenForTouches(world.heartbeat, { target, warning: () => state.warning, hidden: () => state.hidden })
+    const page = vi.fn()
+    for (const type of [...WAKES, ...TOUCHES, ...FOLLOWS]) target.addEventListener(type, page)
+    const meCalls = () => world.calls.filter((call) => call.url === '/api/floor/me').length
+    return { ...world, target, state, undo, page, meCalls }
+  }
+  /** One tap as a tablet's browser sends it: pointerdown, touchstart, then the click. Returns the three events. */
+  const tap = (target: EventTarget): Event[] => {
+    const events = [new Event('pointerdown'), new Event('touchstart'), new Event('click', { cancelable: true })]
+    for (const event of events) target.dispatchEvent(event)
+    return events
+  }
+
+  it('R1: the tablet\'s clock jumps forward (a time sync) while someone works: the next tap counts, nobody is signed out', async () => {
+    const { heartbeat, clock, target, lapsed, page, meCalls } = wired()
+    heartbeat.start(1)
+    clock.at = 10_000
+    tap(target)
+    await heartbeat.settled()
+    clock.at = 20_000 // 10 s really passed …
+    clock.skew = 5 * 60_000 // … but the wall clock now says 5 minutes more
+    const [, , click] = tap(target)
+    await heartbeat.settled()
+    await flush()
+    expect(lapsed).not.toHaveBeenCalled()
+    expect(page).toHaveBeenCalledTimes(6) // both taps reached the page: pointerdown, touchstart and click, twice
+    expect(click!.defaultPrevented).toBe(false)
+    expect(meCalls()).toBe(2)
+    // The tap counted from the new time: a whole idle time after it on both clocks, the session lapses as before.
+    clock.at = 79_999
+    expect(heartbeat.lapsed()).toBe(false)
+    clock.at = 80_000
+    expect(heartbeat.lapsed()).toBe(true)
+    expect(lapsed).toHaveBeenCalledTimes(1)
+  })
+
+  it('R1: the screen went off and the device slept (its monotonic clock stood still): signed out as it wakes, by the wall clock', async () => {
+    const { heartbeat, clock, target, state, lapsed, page, meCalls } = wired()
+    heartbeat.start(1)
+    tap(target)
+    await heartbeat.settled()
+    clock.at = 5_000
+    state.hidden = true
+    target.dispatchEvent(new Event('visibilitychange')) // the screen goes off
+    clock.skew = 90_000 // 90 s asleep: the wall clock moved on, performance.now did not (clock.at stays)
+    state.hidden = false
+    page.mockClear()
+    target.dispatchEvent(new Event('visibilitychange')) // the screen comes on
+    expect(lapsed).toHaveBeenCalledTimes(1)
+    expect(page).not.toHaveBeenCalled() // no catch-up read
+    await flush()
+    expect(meCalls()).toBe(1) // nothing asked after the wake
+  })
+
+  it('R1: a page left or frozen counts as asleep too; a touch after the page is shown again clears it', async () => {
+    for (const sleep of SLEEPS) {
+      const { heartbeat, clock, target, lapsed } = wired()
+      heartbeat.start(1)
+      tap(target)
+      target.dispatchEvent(new Event(sleep))
+      clock.skew = 61_000
+      target.dispatchEvent(new Event('pageshow'))
+      expect(lapsed, sleep).toHaveBeenCalledTimes(1)
+    }
+    const { heartbeat, clock, target, state, lapsed } = wired()
+    heartbeat.start(1)
+    state.hidden = true
+    target.dispatchEvent(new Event('visibilitychange'))
+    state.hidden = false
+    target.dispatchEvent(new Event('visibilitychange'))
+    clock.at = 10_000
+    tap(target) // hidden a moment, then touched: this touch counts from here, on both clocks
+    clock.at = 20_000
+    clock.skew = 2 * 60_000
+    tap(target)
+    expect(lapsed).not.toHaveBeenCalled()
+    await heartbeat.settled()
+  })
+
+  it('R2: on a lapsed session the click and a form\'s submit after the stopped tap never reach the page, and are cancelled', async () => {
+    const { heartbeat, clock, target, lapsed, page, calls } = wired()
+    heartbeat.start(1)
+    clock.at = 75_000 // the tap is the first sign of waking: no wake event before it
+    const [, , click] = tap(target)
+    const submit = new Event('submit', { cancelable: true })
+    target.dispatchEvent(submit)
+    await flush()
+    expect(lapsed).toHaveBeenCalledTimes(1)
+    expect(page).not.toHaveBeenCalled() // no onClick, no onSubmit while the sign-out is on its way
+    expect(click!.defaultPrevented).toBe(true) // a link or a form's button does not act either
+    expect(submit.defaultPrevented).toBe(true)
+    expect(calls).toEqual([])
+  })
+
+  it('R2: on a live session a click and a submit pass untouched, and they are not counted as touches', () => {
+    const { heartbeat, clock, target, page, meCalls, lapsed } = wired()
+    heartbeat.start(1)
+    clock.at = 30_000
+    const click = new Event('click', { cancelable: true })
+    target.dispatchEvent(click)
+    target.dispatchEvent(new Event('submit', { cancelable: true }))
+    expect(page).toHaveBeenCalledTimes(2)
+    expect(click.defaultPrevented).toBe(false)
+    expect(meCalls()).toBe(0) // the tap's pointerdown is the touch, not its click
+    clock.at = 60_000 // only clicks since the start: a whole idle time later the session lapses
+    target.dispatchEvent(new Event('click', { cancelable: true }))
+    expect(lapsed).toHaveBeenCalledTimes(1)
+    expect([...FOLLOWS]).toEqual(['click', 'submit'])
+    expect([...SLEEPS]).toEqual(['pagehide', 'freeze'])
+  })
+
+  it('R3: the office raised the minutes during a session: the screen keeps its own until the next sign-in; fewer it takes', async () => {
+    const { heartbeat, clock, minutes, answer, ping } = held()
+    heartbeat.start(1)
+    heartbeat.touch()
+    await answer(0, { status: 'live', idleMinutes: 10 }) // raised 1 → 10
+    expect(minutes).not.toHaveBeenCalled()
+    clock.at = 7_500
+    heartbeat.touch() // still a 1-minute screen: asks every 7.5 s
+    expect(ping).toHaveBeenCalledTimes(2)
+    await answer(1, { status: 'live', idleMinutes: 10 })
+    expect(minutes).not.toHaveBeenCalled()
+    clock.at = 67_500 // and signs out a minute after its last touch, never later than the server
+    expect(heartbeat.lapsed()).toBe(true)
+    // The next sign-in brings 10 (FloorApp: the sign-in's own minutes); fewer minutes after that are taken at once.
+    heartbeat.start(10)
+    clock.at = 70_000
+    heartbeat.touch()
+    await answer(2, { status: 'live', idleMinutes: 5 })
+    expect(minutes).toHaveBeenCalledTimes(1)
+    expect(minutes).toHaveBeenCalledWith(5)
+  })
+
+  it('R4: while the server fails at once, a tap sends one GET /floor/me; taps in the next 3 s send one more when the wait ends', async () => {
+    const { heartbeat, clock, target, meCalls, fire, armed, ended } = wired(() => json(502, { error: { code: 'bad_gateway', message: 'x', requestId: 'r1' } }))
+    heartbeat.start(1)
+    tap(target) // pointerdown asks; touchstart comes while that ask is out
+    await heartbeat.settled()
+    expect(meCalls()).toBe(1) // before FR-8b: 2 (the failed ask let the touchstart ask again at once)
+    for (const at of [500, 1_000, 2_000, 2_900]) {
+      clock.at = at
+      tap(target)
+      await heartbeat.settled()
+    }
+    expect(meCalls()).toBe(1)
+    expect(armed()).toHaveLength(1) // one wait, however many taps
+    clock.at = RETRY_AFTER_MS
+    await fire()
+    await heartbeat.settled()
+    expect(meCalls()).toBe(2) // the taps made in the wait: one ask, when it ends
+    // Nobody taps any more: nothing more is sent (no loop).
+    await fire()
+    expect(meCalls()).toBe(2)
+    expect(armed()).toHaveLength(0)
+    expect(ended).not.toHaveBeenCalled()
+  })
+
+  it('R4: "I am here" still asks at once inside the wait (and covers a touch kept for it); a stop undoes the wait', async () => {
+    const { heartbeat, clock, ping, answer, armed, fire } = held()
+    heartbeat.start(1)
+    heartbeat.touch()
+    await answer(0, NONE)
+    clock.at = 500
+    heartbeat.touch()
+    expect(armed()).toHaveLength(1)
+    clock.at = 1_000
+    heartbeat.stay()
+    expect(ping).toHaveBeenCalledTimes(2)
+    expect(armed()).toHaveLength(0)
+    await answer(1, NONE)
+    clock.at = 1_500
+    heartbeat.touch()
+    expect(armed()).toHaveLength(1)
+    heartbeat.stop()
+    expect(armed()).toHaveLength(0)
+    await fire()
+    expect(ping).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe('FR-8 — the floor app runs it', () => {
   it('while someone is signed in; touches and wakes on the window; "I am here" asks the server, or signs out when too late', () => {
     const app = readFileSync(new URL('./FloorApp.tsx', import.meta.url), 'utf8')
@@ -373,7 +601,7 @@ describe('FR-8 — the floor app runs it', () => {
     expect(app).toContain('lapsed: () => lapseNow.current(),')
     expect(app).toContain('minutes: (minutes) => minutesNow.current(minutes),')
     expect(app).toContain('heartbeat.start(idleMinutes)')
-    expect(app).toContain('listenForTouches(heartbeat, { target: window, warning: () => warningNow.current })')
+    expect(app).toContain("listenForTouches(heartbeat, { target: window, warning: () => warningNow.current, hidden: () => document.visibilityState === 'hidden' })")
     expect(app).toMatch(/case 'stay':[\s\S]*?if \(heartbeat\.lapsed\(\)\) return\s*idle\.stay\(\)\s*return heartbeat\.stay\(\)/)
     // S2: one idle sign-out per session, the screen's countdown or the wake check, whichever comes first.
     expect(app).toMatch(/const idleOut = useCallback\(\(\) => \{\s*if \(sessionKey === null \|\| idleOutOf\.current === sessionKey\) return\s*idleOutOf\.current = sessionKey\s*void signOut\('idle'\)/)

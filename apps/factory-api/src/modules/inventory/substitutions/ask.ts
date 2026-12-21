@@ -24,6 +24,7 @@ import { certificateCovering } from '../../quality/lab/store'
 import { loadLine, ratioOf, standingOf } from './options'
 import { changed, readItemsOf, refuse, substitutionViews, SUBSTITUTION_COLUMNS, unitsOf } from './store'
 import { mayPick } from '../issue/picking' // B-PR-10
+import { otherCustomersLotIds } from '../trace/wall' // FR-1j: every cell's customer, as the database
 
 /**
  * Ask for a substitute (B-W2b-298; MES-139; follow-up PK1:01: "alternateUse is called with the work order's facts; the use is a
@@ -100,8 +101,10 @@ async function askInCommand(tools: CommandTools, context: StockContext, body: As
     if (!(otherColour && mayOverride)) throw new ValidationError(`Another lot of ${own.code}: name the lot.`, [{ path: 'body/toLotId', message: 'Name the lot of the line’s own material that stands in.' }])
     checks.push({ code: OTHER_COLOUR, words: `${own.code} in another colour than work order ${header.number} plans for line ${line.seq}: it stands in only with a reason.`, overridable: true })
   }
-  const lot = body.toLotId ? await tx.lot.findUnique({ where: { id: body.toLotId }, select: { id: true, code: true, siteId: true, itemId: true, itemColourId: true, qualityStatus: true, requiresCrViTest: true, crViStatus: true } }) : null
-  if (body.toLotId && (!lot || lot.siteId !== header.siteId || lot.itemId !== item.id)) throw new ValidationError(`Not a lot of ${item.code} at ${site.code}.`, [{ path: 'body/toLotId', message: `A lot of ${item.code} at ${site.code}.` }])
+  const lot = body.toLotId ? await tx.lot.findUnique({ where: { id: body.toLotId }, select: { id: true, code: true, siteId: true, itemId: true, itemColourId: true, qualityStatus: true, requiresCrViTest: true, crViStatus: true, ownerPartyId: true } }) : null
+  // FR-1g (the brand wall): another customer's own lot answers as a lot not of this site (the work order's own rule, as its pick list).
+  const otherCustomers = lot !== null && lot.ownerPartyId !== null && (await otherCustomersLotIds(tx, header, [lot.id])).size > 0
+  if (body.toLotId && (!lot || otherCustomers || lot.siteId !== header.siteId || lot.itemId !== item.id)) throw new ValidationError(`Not a lot of ${item.code} at ${site.code}.`, [{ path: 'body/toLotId', message: `A lot of ${item.code} at ${site.code}.` }])
   let colourId: string | null = alternate?.itemColourId ?? (body.toItemColourId !== undefined ? body.toItemColourId : (lot?.itemColourId ?? null))
   if (alternate?.itemColourId && body.toItemColourId !== undefined && body.toItemColourId !== alternate.itemColourId) {
     throw new ValidationError(`Alternate ${alternate.priority} (${item.code}) names its colour: it is used in that colour.`, [{ path: 'body/toItemColourId', message: 'The alternate’s own colour.' }])

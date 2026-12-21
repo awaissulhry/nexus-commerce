@@ -26,7 +26,9 @@ import {
   samplingView,
   checkView,
   submittedDrafts,
+  recordWallsOf,
   usageOf,
+  type RecordWalls,
   userNames,
   versionContentOf,
   versionFacts,
@@ -87,7 +89,7 @@ export async function listPlans(caller: CommandCaller, query: ListQuery): Promis
     const truncated = found.length > limit
     const plans = found.slice(0, limit)
     const versions = await db.inspectionPlanVersion.findMany({ where: { planId: { in: plans.map((plan) => plan.id) } }, select: VERSION_COLUMNS })
-    const usage = await usageOf(db, versions.map((row) => row.id))
+    const usage = await usageOf(db, versions.map((row) => row.id), recordWallsOf(context))
     const submitted = await submittedDrafts(db, versions.filter((row) => row.status === 'DRAFT'))
     const names = await userNames(db, plans.map((plan) => plan.ownerId))
     const labels = await chipLabels(db, plans.flatMap((plan) => chipsOf(plan.appliesTo)))
@@ -141,7 +143,7 @@ export async function planRecordIn(db: Db, context: OfficeContext, planId: strin
   const draft = versions.find((row) => row.status === 'DRAFT') ?? null
   const current = draft ?? approved ?? versions[0]
   if (!current) throw new NotFoundError('This plan has no version.')
-  const facts = await versionFacts(db, versions, draft?.id ?? null)
+  const facts = await versionFacts(db, versions, draft?.id ?? null, recordWallsOf(context))
   const editors = await editorsOf(db, draft ? [draft.id] : [])
   const names = await userNames(db, [plan.ownerId, ...versions.flatMap((row) => [row.authorId, row.approvedById, row.retiredById]), facts.submitted?.by])
   const allNames = new Map([...facts.names, ...names])
@@ -182,11 +184,11 @@ export async function readPlanRecord(caller: CommandCaller, planId: string) {
 
 const RECORDS_SHOWN = 50
 
-/** The newest records that ran on a version (QHS-016), as far as the caller's sites reach. */
-async function recordsOn(db: Db, versionId: string) {
-  const final = await db.inspection.findMany({ where: { planVersionId: versionId }, select: { id: true, number: true, status: true, siteId: true, createdAt: true }, orderBy: { createdAt: 'desc' }, take: RECORDS_SHOWN })
-  const incoming = await db.incomingInspection.findMany({ where: { planVersionId: versionId }, select: { id: true, number: true, status: true, siteId: true, createdAt: true }, orderBy: { createdAt: 'desc' }, take: RECORDS_SHOWN })
-  const inProcess = await db.inProcessCheck.findMany({ where: { planVersionId: versionId }, select: { id: true, kind: true, status: true, siteId: true, createdAt: true }, orderBy: { createdAt: 'desc' }, take: RECORDS_SHOWN })
+/** The newest records that ran on a version (QHS-016), as far as the caller's sites (and customers: FR-1g `walls`) reach. */
+async function recordsOn(db: Db, versionId: string, walls: RecordWalls) {
+  const final = await db.inspection.findMany({ where: { planVersionId: versionId, AND: [walls.final] }, select: { id: true, number: true, status: true, siteId: true, createdAt: true }, orderBy: { createdAt: 'desc' }, take: RECORDS_SHOWN })
+  const incoming = await db.incomingInspection.findMany({ where: { planVersionId: versionId, AND: [walls.incoming] }, select: { id: true, number: true, status: true, siteId: true, createdAt: true }, orderBy: { createdAt: 'desc' }, take: RECORDS_SHOWN })
+  const inProcess = await db.inProcessCheck.findMany({ where: { planVersionId: versionId, AND: [walls.inProcess] }, select: { id: true, kind: true, status: true, siteId: true, createdAt: true }, orderBy: { createdAt: 'desc' }, take: RECORDS_SHOWN })
   return [
     ...final.map((row) => ({ kind: 'FINAL' as const, id: row.id, number: row.number, status: row.status, siteId: row.siteId, at: row.createdAt })),
     ...incoming.map((row) => ({ kind: 'INCOMING' as const, id: row.id, number: row.number, status: row.status, siteId: row.siteId, at: row.createdAt })),
@@ -212,14 +214,14 @@ export async function readVersionRecord(caller: CommandCaller, planId: string, v
     } else {
       against = versions.find((row) => row.status === 'APPROVED' && row.id !== version.id) ?? null
     }
-    const facts = await versionFacts(db, against ? [version, against] : [version], version.status === 'DRAFT' ? version.id : null)
+    const facts = await versionFacts(db, against ? [version, against] : [version], version.status === 'DRAFT' ? version.id : null, recordWallsOf(context))
     const comparison = compareVersions(against ? versionContentOf(against, facts.checks) : null, versionContentOf(version, facts.checks))
     const editors = await editorsOf(db, draft ? [draft.id] : [])
     const held = approveHeld(context, plan, draft, draft ? (editors.get(draft.id) ?? []) : [])
     return {
       version: versionView(version, facts),
       comparison: { ...comparison, added: [...comparison.added], removed: [...comparison.removed], changed: comparison.changed.map((entry) => ({ code: entry.code, changes: [...entry.changes] })), moved: [...comparison.moved], sampling: [...comparison.sampling] },
-      records: await recordsOn(db, version.id),
+      records: await recordsOn(db, version.id, recordWallsOf(context)),
       may: { manage: mayManage(context, plan.companyId), approve: held === null, approveHeld: held },
     }
   })
@@ -233,7 +235,7 @@ export async function readChecklist(caller: CommandCaller, planId: string, versi
     const db = client as unknown as Db
     const plan = await readPlan(db, context, planId)
     const version = await readVersion(db, plan, versionId)
-    const facts = await versionFacts(db, [version])
+    const facts = await versionFacts(db, [version], null, recordWallsOf(context))
     const sites = await db.site.findMany({ where: { companyId: plan.companyId }, select: { floorLocales: true } })
     const languages = ['it', 'en', ...otherFloorLanguages(sites)]
     const language = query.language ?? 'it'

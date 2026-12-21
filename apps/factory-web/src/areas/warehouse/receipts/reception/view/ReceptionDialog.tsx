@@ -156,6 +156,7 @@ export function ReceptionDialog({ model, actions, number }: { model: ReceptionDi
                       {lot.held ? t('reception.line.lotHeld', { lot: lot.code ?? '—' }) : lot.code ? t('reception.line.lotFree', { lot: lot.code, amount: amount(lot.free, line.item.baseUom) }) : t('reception.line.free', { amount: amount(lot.free, line.item.baseUom) })}
                     </Tag>
                   ))}
+                  {line.heldForOtherWork ? <Tag tone="neutral">{t('reception.line.heldForOtherWork', { amount: amount(line.heldForOtherWork, line.item.baseUom) })}</Tag> : null}
                   <span className="fw-rc-sub">{t('reception.line.left', { amount: amount(line.left, line.item.baseUom) })}</span>
                 </li>
               ))}

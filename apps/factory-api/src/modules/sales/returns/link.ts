@@ -4,6 +4,7 @@ import { markMoney } from '@nexus/factory-domain/money/marked'
 import { SALES_RETURNS_MANAGE } from '@nexus/factory-domain/sales/returns/permissions'
 import { aboveSoldWords, OPEN_RETURN_STATUSES } from '@nexus/factory-domain/sales/returns/rules'
 import { command, type CommandCaller } from '../../../core/command'
+import { SYSTEM_SIGHT } from '../service/store'
 import { officeReturn } from './access'
 import { policyOf } from './policy'
 import { openSafetyEntries } from './register'
@@ -60,7 +61,7 @@ export async function linkLine(caller: CommandCaller, returnId: string, lineId: 
     if (current.disposition !== null) throw new InvalidStateError(`Line ${current.seq} is decided already.`)
 
     const policy = await policyOf(tx, rma.companyId)
-    const rows = await returnableRows(tx, { companyId: rma.companyId, partyId: rma.partyId, exceptLineIds: [current.id] }, policy, now)
+    const rows = await returnableRows(tx, { companyId: rma.companyId, partyId: rma.partyId, exceptLineIds: [current.id] }, policy, now, SYSTEM_SIGHT) // the row and its pieces alone
     let row: ReturnableRow | undefined
     if (named.invoiceLineId) {
       row = rows.find((entry) => entry.invoiceLineId === named.invoiceLineId)

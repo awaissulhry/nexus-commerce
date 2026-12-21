@@ -77,7 +77,8 @@ export const fileSummarySchema = z.object({
   lastChangeAt: z.string(),
   retainUntil: z.string().nullable(),
   retention: z.enum(RETENTION_STATES),
-  may: z.object({ manage: z.boolean(), sign: z.boolean(), share: z.boolean() }),
+  /** FR-1o: `authorityPack` — the reader may make a pack for an authority (every customer of the file's company). */
+  may: z.object({ manage: z.boolean(), sign: z.boolean(), share: z.boolean(), authorityPack: z.boolean() }),
   version: z.number(),
 })
 export type FileSummary = z.infer<typeof fileSummarySchema>

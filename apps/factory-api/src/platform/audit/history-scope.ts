@@ -3,12 +3,12 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { CommandTx } from '../../core/command'
 import { EVERY_PARTY_MARKER } from '../../modules/quality/wall' // PR-1c
 import { hop, MAX_RECORD_HOPS, RECORD_PARENTS, recordRef, ref, type RecordHop } from '../files/record-parents'
-import { fileRecordParty, fileRecordScope, type FileRecordScope } from '../files/record-scope'
+import { authorityPackScope, fileRecordParty, fileRecordScope, type FileRecordScope } from '../files/record-scope' // FR-1n: authorityPackScope
 import { wallPartyOf } from '../threads/records'
 
 // ── PR-1 (next round 2026-12-18, the audit wall; P2 hard review claims 1 a–d, R3 § 7) ───────────────────────────────────────
 /**
- * The scope ONE record's audit history is read in (platform/audit/read.ts readsWholeHistory: GET /audit/:recordType/:recordId, GET
+ * The scope ONE record's audit history is read in (platform/audit/read.ts historyRowsReached: GET /audit/:recordType/:recordId, GET
  * /audit naming the record, and the values of a record timeline's changes). Office and system audit rows carry no customer
  * (core/command.ts auditRow takes the writer's party), so for a person limited to some customers the record itself is the only wall:
  * that person reads every row of the history only when it reaches the record's customer. Every record type the code audits is one of
@@ -195,6 +195,8 @@ async function throughScopeOf(client: Reader, tenantId: string, recordType: stri
 export async function historyRecordScope(client: Reader, tenantId: string, record: AuditedRecord, hops = 0): Promise<FileRecordScope> {
   const type = record.recordType
   if (EVERY_CUSTOMER_RECORDS.has(type) || hops > MAX_RECORD_HOPS || !isUuid(record.recordId)) return UNKNOWN
+  const authorityPack = await authorityPackScope(client, record) // FR-1n (review N-M2): every customer at its company, before its parents
+  if (authorityPack) return authorityPack
   const follow = async (step: RecordHop): Promise<FileRecordScope> =>
     !step.found ? UNKNOWN : step.parent ? historyRecordScope(client, tenantId, { recordType: step.parent.type, recordId: step.parent.id }, hops + 1) : NONE
   if (Object.hasOwn(RECORD_PARENTS, type)) return follow(await RECORD_PARENTS[type]!(client, record.recordId))

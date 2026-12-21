@@ -9,9 +9,10 @@ import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permission
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller, CommandTx } from '../../../core/command'
-import type { OfficeContext } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
 import { mayAt, officeContextOf } from '../ledger/access'
 import { fixed, locatedBy, type Located } from '../stock/read-kit'
+import { lotWalled } from '../trace/wall'
 
 /**
  * What the hides module's reads and commands share (B-W2b-94): the tenant's grades and an article's rules as factory-domain
@@ -76,6 +77,8 @@ export const HIDE_SELECT = {
       id: true,
       code: true,
       companyId: true,
+      // FR-1g: whose own material it is (the brand wall below).
+      ownerPartyId: true,
       itemColourId: true,
       dyeBatch: true,
       item: { select: { id: true, code: true, name: true, baseUom: true } },
@@ -97,8 +100,11 @@ export const areaUom = (uom: string): AreaUom => (isAreaUom(uom) ? uom : 'M2')
 export async function hideFor(caller: CommandCaller, hideId: string, permission?: Permission): Promise<{ hide: HideData; context: OfficeContext }> {
   const context = officeContextOf(caller)
   const hide = isUuid(hideId) ? await caller.withClient((client) => client.hide.findUnique({ where: { id: hideId }, select: HIDE_SELECT })) : null
-  if (!hide || !mayAt(context, INVENTORY_STOCK_VIEW, scopeOf(hide))) throw new NotFoundError('Hide not found.')
-  if (permission && !mayAt(context, permission, scopeOf(hide))) throw new ForbiddenError("This needs a right your role does not hold at the hide's site.")
+  // FR-1g (fix round 2026-12-21; the brand wall): a right reaches a hide of a customer's own material (its lot's ownerPartyId)
+  // only where it reaches that customer (lotWalled), so another customer's hide is not found, exactly as a wrong id.
+  const reaches = (right: Permission, row: HideData): boolean => mayAt(context, right, scopeOf(row)) && !lotWalled(actorOf(context), right, { ...scopeOf(row), ownerPartyId: row.lot.ownerPartyId })
+  if (!hide || !reaches(INVENTORY_STOCK_VIEW, hide)) throw new NotFoundError('Hide not found.')
+  if (permission && !reaches(permission, hide)) throw new ForbiddenError("This needs a right your role does not hold at the hide's site.")
   return { hide, context }
 }
 

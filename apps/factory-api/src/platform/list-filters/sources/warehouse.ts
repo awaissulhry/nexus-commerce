@@ -4,7 +4,7 @@ import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permission
 import { COUNT_FILTERS, HIDE_FILTERS, LOT_FILTERS, MOVE_FILTERS, STOCK_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
 import type { Prisma } from '@nexus/factory-db'
 import { COUNT_SCOPE } from '../../../modules/inventory/counts/views'
-import { wholeWarehouseContextOf } from '../../../modules/inventory/ledger/access'
+import { wholeWarehouseDoor } from '../../../modules/inventory/ledger/access'
 import { SCOPE as STOCK_SCOPE } from '../../../modules/inventory/stock/read-kit'
 import { choicesOf, filterSource, lotChoices, materialChoices, materialColourChoices, partyChoices, placeChoices, siteChoices, type ChoicesRead, type FilterSource } from '../source'
 
@@ -41,25 +41,25 @@ const shadeChoices: ChoicesRead = ({ db, actor }, ask) =>
   )
 
 export const WAREHOUSE_FILTERS: readonly FilterSource[] = [
-  filterSource(COUNT_FILTERS, wholeWarehouseContextOf, INVENTORY_COUNTS_VIEW, {
+  filterSource(COUNT_FILTERS, wholeWarehouseDoor(INVENTORY_COUNTS_VIEW), INVENTORY_COUNTS_VIEW, {
     site: siteChoices((actor) => ({ stockCounts: { some: counts(actor) } })),
     place: placeChoices((actor) => ({ stockCounts: { some: counts(actor) } })),
     material: materialChoices((actor) => ({ stockCounts: { some: counts(actor) } })),
   }),
-  filterSource(STOCK_FILTERS, wholeWarehouseContextOf, INVENTORY_STOCK_VIEW, {
+  filterSource(STOCK_FILTERS, wholeWarehouseDoor(INVENTORY_STOCK_VIEW), INVENTORY_STOCK_VIEW, {
     material: materialChoices((actor) => ({ stockMoves: { some: moves(actor) } })),
     colour: materialColourChoices((actor) => ({ stockMoves: { some: moves(actor) } })),
     supplier: partyChoices((actor) => ({ lots: { some: { AND: [lots(actor), { moves: { some: {} } }] } } }), 'shown'),
     site: siteChoices((actor) => ({ stockMoves: { some: moves(actor) } })),
     place: placeChoices((actor) => ({ OR: [{ movesIn: { some: moves(actor) } }, { movesOut: { some: moves(actor) } }] })),
   }),
-  filterSource(LOT_FILTERS, wholeWarehouseContextOf, INVENTORY_STOCK_VIEW, {
+  filterSource(LOT_FILTERS, wholeWarehouseDoor(INVENTORY_STOCK_VIEW), INVENTORY_STOCK_VIEW, {
     supplier: partyChoices((actor) => ({ lots: { some: lots(actor) } }), 'shown'),
     material: materialChoices((actor) => ({ lots: { some: lots(actor) } })),
     colour: materialColourChoices((actor) => ({ lots: { some: lots(actor) } })),
     site: siteChoices((actor) => ({ lots: { some: lots(actor) } })),
   }),
-  filterSource(HIDE_FILTERS, wholeWarehouseContextOf, INVENTORY_STOCK_VIEW, {
+  filterSource(HIDE_FILTERS, wholeWarehouseDoor(INVENTORY_STOCK_VIEW), INVENTORY_STOCK_VIEW, {
     material: materialChoices((actor) => ({ lots: { some: hideLots(actor) } })),
     colour: materialColourChoices((actor) => ({ lots: { some: hideLots(actor) } })),
     lot: lotChoices(hideLots),
@@ -68,7 +68,7 @@ export const WAREHOUSE_FILTERS: readonly FilterSource[] = [
     place: placeChoices((actor) => ({ movesIn: { some: { AND: [moves(actor), { hideId: { not: null } }] } } })),
     site: siteChoices((actor) => ({ lots: { some: hideLots(actor) } })),
   }),
-  filterSource(MOVE_FILTERS, wholeWarehouseContextOf, INVENTORY_STOCK_VIEW, {
+  filterSource(MOVE_FILTERS, wholeWarehouseDoor(INVENTORY_STOCK_VIEW), INVENTORY_STOCK_VIEW, {
     material: materialChoices((actor) => ({ stockMoves: { some: moves(actor) } })),
     lot: lotChoices((actor) => ({ AND: [lots(actor), { moves: { some: {} } }] })),
     place: placeChoices((actor) => ({ OR: [{ movesIn: { some: moves(actor) } }, { movesOut: { some: moves(actor) } }] })),

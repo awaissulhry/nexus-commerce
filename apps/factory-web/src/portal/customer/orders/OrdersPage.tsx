@@ -630,7 +630,7 @@ function ListContainer() {
     const { act, key } = parseTarget(target)
     // owb-po-f4b: every door of a request written like an e-mail (its number, its chip, its picture, Open) opens the request's own page.
     if (isInquiryKey(key)) {
-      router.push(requestHref(frame.prefix, inquiryIdOfKey(key)))
+      router.push(requestHref(frame.prefix, inquiryIdOfKey(key), { email: true })) // FR-10 (R2 #3)
       return
     }
     const row = rows.find((entry) => entry.id === key)

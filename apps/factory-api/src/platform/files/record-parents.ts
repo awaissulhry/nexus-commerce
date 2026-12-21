@@ -71,8 +71,12 @@ export function bundledCertificatesOf(contents: unknown): string[] {
  * production unit read it whole, as the law asks of the file; a person limited to some customers neither opens nor sends it.
  */
 async function evidencePackHop(client: Reader, id: string): Promise<RecordHop> {
-  const pack = await client.evidencePack.findUnique({ where: { id }, select: { technicalFileId: true, shipmentId: true, recipientPartyId: true, contents: true } })
+  const pack = await client.evidencePack.findUnique({ where: { id }, select: { technicalFileId: true, shipmentId: true, recipientPartyId: true, contents: true, purpose: true } })
   if (!pack) return GONE
+  // FR-1m (review N-L2), FR-1n (review N-M2): a pack built for an authority prints the batches its builder typed, of any customer: it is
+  // read as every customer at its OWN company (./record-scope.ts authorityPackScope, asked before this hop), named by a request or not,
+  // never through its style or its certificates. A walk that reaches it here anyway: every customer and site only (fails closed).
+  if (pack.purpose === 'AUTHORITY') return EVERY_CUSTOMER_HOP
   const parent = ref('TechnicalFile', pack.technicalFileId) ?? ref('Shipment', pack.shipmentId) ?? ref('Party', pack.recipientPartyId)
   const bundled = bundledCertificatesOf(pack.contents)
   if (bundled.length === 0) return { found: true, parent }
@@ -84,10 +88,20 @@ async function evidencePackHop(client: Reader, id: string): Promise<RecordHop> {
 }
 // ── end PR-1d ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+// ── FR-1g (fix round 2026-12-21; the brand wall, Owner rule 2026-11-16) ───────────────────────────────────────────────────────
+/**
+ * A record of one lot — a hide, a roll, an incoming inspection, a lab result, a lot document — of a customer's own material
+ * (Lot.ownerPartyId) is that customer's, as the record itself is read (inventory/trace/wall.ts lotWalled): its files and its audit
+ * history are read through that customer (the Party), so a person limited to another customer opens none of them (404, nothing
+ * in a list). Of our own lot: as before (its item; an inspection of goods back from a workshop: its work order).
+ */
+const OWNER = { select: { ownerPartyId: true } } as const
+const ownerOf = (lot: { readonly ownerPartyId: string | null } | null | undefined): Ref | null => ref('Party', lot?.ownerPartyId)
+// ── end FR-1g ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
 export const RECORD_PARENTS: Readonly<Record<string, (client: Reader, id: string) => Promise<RecordHop>>> = Object.freeze({
   AqlProfileAssignment: async (client, id) => hop(await client.aqlProfileAssignment.findUnique({ where: { id }, select: { customerId: true, styleId: true } }), (row) => ref('Party', row.customerId) ?? ref('Style', row.styleId)),
   AuthorityNotice: async (client, id) => hop(await client.authorityNotice.findUnique({ where: { id }, select: { registerEntryId: true } }), (row) => ref('PpeRegisterEntry', row.registerEntryId)),
-  AuthorityRequest: async (client, id) => hop(await client.authorityRequest.findUnique({ where: { id }, select: { styleId: true, registerEntryId: true } }), (row) => ref('Style', row.styleId) ?? ref('PpeRegisterEntry', row.registerEntryId)),
   BasketMove: async (client, id) => hop(await client.basketMove.findUnique({ where: { id }, select: { workOrderId: true } }), (row) => ref('WorkOrder', row.workOrderId)),
   BasketRouteEdit: async (client, id) => hop(await client.basketRouteEdit.findUnique({ where: { id }, select: { workOrderId: true } }), (row) => ref('WorkOrder', row.workOrderId)),
   BomLine: async (client, id) => hop(await client.bomLine.findUnique({ where: { id }, select: { styleId: true } }), (row) => ref('Style', row.styleId)),
@@ -108,7 +122,7 @@ export const RECORD_PARENTS: Readonly<Record<string, (client: Reader, id: string
   DispatchAssignment: async (client, id) => hop(await client.dispatchAssignment.findUnique({ where: { id }, select: { workOrderId: true } }), (row) => ref('WorkOrder', row.workOrderId)),
   EmailOutbound: async (client, id) => hop(await client.emailOutbound.findUnique({ where: { id }, select: { recordType: true, recordId: true, threadId: true } }), (row) => recordRef(row.recordType, row.recordId) ?? ref('Thread', row.threadId)),
   EvidencePack: evidencePackHop, // PR-1d: and the certificates whose papers it bundles
-  FabricRoll: async (client, id) => hop(await client.fabricRoll.findUnique({ where: { id }, select: { itemId: true } }), (row) => ref('Item', row.itemId)),
+  FabricRoll: async (client, id) => hop(await client.fabricRoll.findUnique({ where: { id }, select: { itemId: true, lot: OWNER } }), (row) => ownerOf(row.lot) ?? ref('Item', row.itemId)), // FR-1g
   FileUploadSession: async (client, id) => hop(await client.fileUploadSession.findUnique({ where: { id }, select: { fileId: true } }), (row) => ref('StoredFile', row.fileId)),
   FloorScanRefusal: async (client, id) => hop(await client.floorScanRefusal.findUnique({ where: { id }, select: { workOrderId: true } }), (row) => ref('WorkOrder', row.workOrderId)),
   GarmentDowngrade: async (client, id) => hop(await client.garmentDowngrade.findUnique({ where: { id }, select: { workOrderId: true } }), (row) => ref('WorkOrder', row.workOrderId)),
@@ -117,19 +131,19 @@ export const RECORD_PARENTS: Readonly<Record<string, (client: Reader, id: string
   GarmentProtectorLot: async (client, id) => hop(await client.garmentProtectorLot.findUnique({ where: { id }, select: { workOrderId: true } }), (row) => ref('WorkOrder', row.workOrderId)),
   GoodsReceiptLine: async (client, id) => hop(await client.goodsReceiptLine.findUnique({ where: { id }, select: { receiptId: true } }), (row) => ref('GoodsReceipt', row.receiptId)),
   HelpCall: async (client, id) => hop(await client.helpCall.findUnique({ where: { id }, select: { workOrderId: true } }), (row) => ref('WorkOrder', row.workOrderId)),
-  Hide: async (client, id) => hop(await client.hide.findUnique({ where: { id }, select: { itemId: true } }), (row) => ref('Item', row.itemId)),
-  IncomingInspection: async (client, id) => hop(await client.incomingInspection.findUnique({ where: { id }, select: { workOrderId: true } }), (row) => ref('WorkOrder', row.workOrderId)),
+  Hide: async (client, id) => hop(await client.hide.findUnique({ where: { id }, select: { itemId: true, lot: OWNER } }), (row) => ownerOf(row.lot) ?? ref('Item', row.itemId)), // FR-1g
+  IncomingInspection: async (client, id) => hop(await client.incomingInspection.findUnique({ where: { id }, select: { workOrderId: true, lot: OWNER } }), (row) => ownerOf(row.lot) ?? ref('WorkOrder', row.workOrderId)), // FR-1g
   Item: async (client, id) => hop(await client.item.findUnique({ where: { id }, select: { variantId: true } }), (row) => ref('Variant', row.variantId)),
   ItemColour: async (client, id) => hop(await client.itemColour.findUnique({ where: { id }, select: { itemId: true } }), (row) => ref('Item', row.itemId)),
   ItemGradeRule: async (client, id) => hop(await client.itemGradeRule.findUnique({ where: { id }, select: { itemId: true } }), (row) => ref('Item', row.itemId)),
   ItemPlanning: async (client, id) => hop(await client.itemPlanning.findUnique({ where: { id }, select: { itemId: true } }), (row) => ref('Item', row.itemId)),
   ItemVariant: async (client, id) => hop(await client.itemVariant.findUnique({ where: { id }, select: { itemId: true } }), (row) => ref('Item', row.itemId)),
-  LabResult: async (client, id) => hop(await client.labResult.findUnique({ where: { id }, select: { itemId: true } }), (row) => ref('Item', row.itemId)),
+  LabResult: async (client, id) => hop(await client.labResult.findUnique({ where: { id }, select: { itemId: true, lot: OWNER } }), (row) => ownerOf(row.lot) ?? ref('Item', row.itemId)), // FR-1g
   LabelArtworkVersion: async (client, id) => hop(await client.labelArtworkVersion.findUnique({ where: { id }, select: { templateId: true } }), (row) => ref('LabelTemplate', row.templateId)),
   LabelTemplate: async (client, id) => hop(await client.labelTemplate.findUnique({ where: { id }, select: { styleId: true, makerPartyId: true } }), (row) => ref('Style', row.styleId) ?? ref('Party', row.makerPartyId)),
   Lay: async (client, id) => hop(await client.lay.findUnique({ where: { id }, select: { cutOrderId: true } }), (row) => ref('CutOrder', row.cutOrderId)),
   LeatherCostBasis: async (client, id) => hop(await client.leatherCostBasis.findUnique({ where: { id }, select: { styleId: true, itemId: true } }), (row) => ref('Style', row.styleId) ?? ref('Item', row.itemId)),
-  LotDocument: async (client, id) => hop(await client.lotDocument.findUnique({ where: { id }, select: { itemId: true } }), (row) => ref('Item', row.itemId)),
+  LotDocument: async (client, id) => hop(await client.lotDocument.findUnique({ where: { id }, select: { itemId: true, lot: OWNER } }), (row) => ownerOf(row.lot) ?? ref('Item', row.itemId)), // FR-1g
   MaterialRequirement: async (client, id) => hop(await client.materialRequirement.findUnique({ where: { id }, select: { reservedForPartyId: true, itemId: true } }), (row) => ref('Party', row.reservedForPartyId) ?? ref('Item', row.itemId)),
   MaterialSubstitution: async (client, id) => hop(await client.materialSubstitution.findUnique({ where: { id }, select: { workOrderId: true } }), (row) => ref('WorkOrder', row.workOrderId)),
   MeasurementSpec: async (client, id) => hop(await client.measurementSpec.findUnique({ where: { id }, select: { styleId: true } }), (row) => ref('Style', row.styleId)),
@@ -158,7 +172,6 @@ export const RECORD_PARENTS: Readonly<Record<string, (client: Reader, id: string
   QualityReleaseReversal: async (client, id) => hop(await client.qualityReleaseReversal.findUnique({ where: { id }, select: { workOrderId: true } }), (row) => ref('WorkOrder', row.workOrderId)),
   RateAcknowledgement: async (client, id) => hop(await client.rateAcknowledgement.findUnique({ where: { id }, select: { publicationId: true } }), (row) => ref('RatePublication', row.publicationId)),
   RatePublication: async (client, id) => hop(await client.ratePublication.findUnique({ where: { id }, select: { versionId: true } }), (row) => ref('PieceRateVersion', row.versionId)),
-  RecallAction: async (client, id) => hop(await client.recallAction.findUnique({ where: { id }, select: { styleId: true } }), (row) => ref('Style', row.styleId)),
   ReceiptDiscrepancy: async (client, id) => hop(await client.receiptDiscrepancy.findUnique({ where: { id }, select: { receiptId: true } }), (row) => ref('GoodsReceipt', row.receiptId)),
   Reminder: async (client, id) => hop(await client.reminder.findUnique({ where: { id }, select: { recordType: true, recordId: true } }), (row) => recordRef(row.recordType, row.recordId)),
   Remnant: async (client, id) => hop(await client.remnant.findUnique({ where: { id }, select: { hideId: true } }), (row) => ref('Hide', row.hideId)),

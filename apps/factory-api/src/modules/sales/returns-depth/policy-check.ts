@@ -22,6 +22,7 @@ import { policyOf } from '../returns/policy'
 import { returnableRows, soldKeyOf, type SoldKey } from '../returns/returnable'
 import { lockReturn, touchReturn } from '../returns/rma'
 import { asDay, dayOf, dayOrNull, readLines, soldFactsOf, lineKeyOf, type Reader, type RmaRow } from '../returns/store'
+import { SYSTEM_SIGHT } from '../service/store'
 import { livePolicyOf, policyUse, policyView, type PolicyRow, type PolicyView } from './store'
 
 /**
@@ -96,7 +97,7 @@ export async function checkPolicy(db: Reader, input: { readonly companyId: strin
   const policy = live ? policyView(live, (await policyUse(db, [live.id])).get(live.id) ?? 0) : null
   const inForce = live ? null : await policyOf(db, input.companyId)
   const windowDays = live ? live.windowDays : (inForce?.windowDays ?? null)
-  const rows = await returnableRows(db, { companyId: input.companyId, partyId: input.partyId }, NO_POLICY, input.now)
+  const rows = await returnableRows(db, { companyId: input.companyId, partyId: input.partyId }, NO_POLICY, input.now, SYSTEM_SIGHT) // the windows alone
   const byKey = new Map(rows.map((row) => [soldKeyOf(row), row]))
   // The order line each line names (an invoice line's own), for what makes a good not standard.
   const sold = await soldFactsOf(db, input.lines.map((line) => ({ salesOrderLineId: line.salesOrderLineId, invoiceLineId: line.invoiceLineId })))

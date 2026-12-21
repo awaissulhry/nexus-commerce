@@ -1,5 +1,6 @@
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
+import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { reasonProblem } from '@nexus/factory-domain/quality/aql/profiles'
 import { QUALITY_INCOMING_RECORD, QUALITY_INCOMING_VIEW } from '@nexus/factory-domain/quality/incoming/permissions'
 import { INCOMING_LIMITS, sampleWords } from '@nexus/factory-domain/quality/incoming/rules'
@@ -15,7 +16,8 @@ import { pickFor } from '../triggers/pick'
 import { workshopSubject, type WorkshopSubject } from '../triggers/facts'
 import { lockIncomingSubject } from '../triggers/open'
 import { invalid, numberOf, samplingOf, type Chosen, type SampledOf } from './open'
-import { receiptAs, type Reader } from './store'
+import { receiptAs, receiptWorkOrderAs, type Reader } from './store'
+import { mayOnWorkOrder } from '../wall' // FR-1g
 import { viewOf } from './views'
 
 /**
@@ -40,13 +42,19 @@ import { viewOf } from './views'
  * the subcontract tables): the inspector it names is the signed-in worker all the same.
  */
 
-/** The receipt as the caller may reach it: the office over the order's company and site; a tablet at its own site. */
+/**
+ * The receipt as the caller may reach it: the office over the order's company and site; a tablet at its own site. FR-1g (fix round
+ * 2026-12-21; the brand wall): and its work order's customer (one of no customer: every customer only), so another customer's
+ * receipt is not found, as a wrong id.
+ */
 async function receiptFor(caller: CommandCaller, receiptId: string, permission: typeof QUALITY_INCOMING_VIEW | typeof QUALITY_INCOMING_RECORD): Promise<{ receipt: ReceiptRow; context: Inspector }> {
   const context = inspectorOf(caller)
   const receipt = isUuid(receiptId) ? await receiptAs(caller, context, receiptId) : null
   const scope = receipt ? { companyId: receipt.order.companyId, siteId: receipt.siteId } : null
-  if (!receipt || !scope || !(mayOn(context, QUALITY_INCOMING_VIEW, scope) || mayOn(context, permission, scope))) throw new NotFoundError("Workshop's receipt not found.")
-  if (!mayOn(context, permission, scope)) throw new ForbiddenError("This needs a right your role does not hold over the receipt's company and site.")
+  const work = receipt ? await receiptWorkOrderAs(caller, context, receipt.workOrderId) : null
+  const reaches = (right: Permission): boolean => scope !== null && work !== null && mayOn(context, right, scope) && mayOnWorkOrder(context, right, work)
+  if (!receipt || !(reaches(QUALITY_INCOMING_VIEW) || reaches(permission))) throw new NotFoundError("Workshop's receipt not found.")
+  if (!reaches(permission)) throw new ForbiddenError("This needs a right your role does not hold over the receipt's company and site.")
   return { receipt, context }
 }
 

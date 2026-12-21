@@ -7,7 +7,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { Actor, Permission } from '@nexus/factory-domain/core/permissions'
 import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
 import { actorOf, type OfficeContext } from '../../../core/context'
-import { assertMay, assertSees, officeContextOf, type OrderScope } from '../orders/access'
+import { assertMay, assertSees, assertSeesPage, officeContextOf, type OrderScope } from '../orders/access' // FR-10: + assertSeesPage
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions' // owb- po2.4; owb-of-wf3: + ORDERS_MANAGE
 import { portalReader } from '../portal-orders/access'
 import { readRequest, type RequestRow } from './store'
@@ -127,13 +127,21 @@ export function refuseOwnPrice(body: unknown, at: string): void {
 /**
  * owb- po2.4 (S2's ask; R20): the office's READER of ONE draft (GET /sales/order-requests/:id/draft): orders.view over it, or
  * orders.view.own while the reader is on it (S2's ONE rule, `assertSees`) — else not found. It reads only (no command takes it).
+ *
+ * FR-10 (fix round 2026-12-21, R2 #2): `page` — the Draft / Sent PAGE's own read (GET …/draft) answers as the band and the order page
+ * do (../orders/access.ts assertSeesPage): a caller who reads this customer's orders only while on them (orders.view.own, no
+ * orders.view) and is not on this one gets 403 `order/notOnIt` ("This order is with sales.": existence only, no field of it), so
+ * the page needs no second read. Everyone else out of reach — another customer's person, an unknown id — keeps the same 404 (the
+ * brand wall: a request out of reach is a wrong id). The other reads (the files' previews) keep assertSees' 404.
  */
-export async function officeDraftReader(app: FastifyInstance, request: FastifyRequest, requestId: string): Promise<{ readonly writer: DraftWriter; readonly row: RequestRow }> {
+export async function officeDraftReader(app: FastifyInstance, request: FastifyRequest, requestId: string, options: { readonly page?: boolean } = {}): Promise<{ readonly writer: DraftWriter; readonly row: RequestRow }> {
   const context = officeContextOf(request)
   const row = isUuid(requestId) ? await request.withClient((client) => readRequest(client, requestId)) : null
   if (!row) throw new NotFoundError('Order request not found.')
   const scope = { companyId: row.companyId, partyId: row.partyId }
-  await request.withClient((client) => assertSees(client, context, ORDERS_VIEW, scope, { requestId: row.id }, 'Order request'))
+  await request.withClient((client) =>
+    options.page ? assertSeesPage(client, context, scope, { requestId: row.id }, 'Order request') : assertSees(client, context, ORDERS_VIEW, scope, { requestId: row.id }, 'Order request'),
+  )
   return { writer: officeWriterOf(app, request, context, scope), row }
 }
 

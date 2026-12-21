@@ -145,6 +145,39 @@ export const partyColumnOf = (recordType: string): string => (Object.hasOwn(PART
  */
 export const EVERY_PARTY_RECORDS: readonly string[] = Object.freeze(['SdiInboxItem'])
 
+// ── FR-1l (fix round 2026-12-21; review N-K4, the register's per-company wall) ──────────────────────────────────────────────────
+/**
+ * Records of the PPE register's own wall (modules/compliance/register registerWall; recall/requests requestReach): an authority
+ * request names any customer's batches and its company's register entry, so it is read only by a person who reaches every customer
+ * at ITS company. Its files and its history are read the same way (the every-party marker at the request's company, as a register
+ * entry's thread and files are read): never through its style's brand, nor the file's own company. Gone: every customer only.
+ */
+export const EVERY_CUSTOMER_AT_COMPANY: Readonly<Record<string, (client: Reader, id: string) => Promise<string | null>>> = Object.freeze({
+  AuthorityRequest: async (client, id) => (await client.authorityRequest.findUnique({ where: { id }, select: { companyId: true } }))?.companyId ?? null,
+  // FR-1m (review F-L1): a recall names the batches and shipments of its scope, of any customer — not through its style's brand.
+  RecallAction: async (client, id) => (await client.recallAction.findUnique({ where: { id }, select: { companyId: true } }))?.companyId ?? null,
+})
+// ── end FR-1l ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+// ── FR-1n (fix round 2026-12-21; review N-M2) ─────────────────────────────────────────────────────────────────────────────
+/**
+ * An evidence pack built FOR AN AUTHORITY (purpose AUTHORITY) prints the batch numbers its builder typed — of any customer, any style
+ * (modules/compliance/techfiles/build.ts) — so it is read as the register's records are: every customer at the pack's OWN company,
+ * whether a request names it, no longer names it (a later pack replaced it), does not name it yet, or none ever did (one built on the
+ * technical file's page). Asked before the pack's parents (./record-parents.ts EvidencePack refuses such a pack on any other walk),
+ * by the files, the technical file's pack list and pack read, and a record's history (platform/audit/history-scope.ts). Any other
+ * pack, a pack not found, another record type: null (read as before).
+ */
+export async function authorityPackScope(client: Reader, record: { readonly recordType: string; readonly recordId: string }): Promise<FileRecordScope | null> {
+  if (record.recordType !== 'EvidencePack' || !isUuid(record.recordId)) return null
+  const pack = await client.evidencePack.findUnique({ where: { id: record.recordId }, select: { purpose: true, companyId: true } })
+  return pack?.purpose === 'AUTHORITY' ? authorityPackRecord(pack.companyId) : null
+}
+
+/** FR-1o (review of #3382, N-N1, N-N2): that scope from the pack's company alone — for a row read already, or a pack not made yet. */
+export const authorityPackRecord = (companyId: string): FileRecordScope => ({ kind: 'record', recordType: 'EvidencePack', scope: { companyId, siteId: null, partyId: EVERY_PARTY_MARKER } })
+// ── end FR-1n ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
 // PR-1c: `through` false reads each record's OWN scope, without the customer a shareable record's thread is read through (records.ts
 // throughPartyId) — platform/audit/history-scope.ts works that customer out from this very scope.
 export async function fileRecordScope(client: Reader, tenantId: string, record: { readonly recordType: string; readonly recordId: string }, /* PR-1 */ hops = 0, /* PR-1c */ through = true): Promise<FileRecordScope> {
@@ -152,6 +185,14 @@ export async function fileRecordScope(client: Reader, tenantId: string, record: 
   if (own) return { kind: 'record', recordType: record.recordType, scope: own }
   if (!isUuid(record.recordId)) return { kind: 'none' }
   if (EVERY_PARTY_RECORDS.includes(record.recordType)) return { kind: 'unknown' } // gh-c WS-PY-1
+  // FR-1l (review N-K4): a record of the register's wall: every customer at its own company.
+  const companyOf = Object.hasOwn(EVERY_CUSTOMER_AT_COMPANY, record.recordType) ? EVERY_CUSTOMER_AT_COMPANY[record.recordType]! : null
+  if (companyOf) {
+    const companyId = await companyOf(client, record.recordId)
+    return companyId ? { kind: 'record', recordType: record.recordType, scope: { companyId, siteId: null, partyId: EVERY_PARTY_MARKER } } : { kind: 'unknown' }
+  }
+  const authorityPack = await authorityPackScope(client, record) // FR-1n (review N-M2): before the pack's parents
+  if (authorityPack) return authorityPack
   // B-PR-08b: a production record's file through the record it hangs on (a work order, a style).
   const productionParentOf = Object.hasOwn(PRODUCTION_CHILD_RECORDS, record.recordType) ? PRODUCTION_CHILD_RECORDS[record.recordType]! : null
   if (productionParentOf) {

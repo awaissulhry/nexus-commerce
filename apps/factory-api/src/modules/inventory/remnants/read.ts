@@ -9,7 +9,7 @@ import { MINIMUM_REMNANT, minimumRemnantIn, type RemnantState } from '@nexus/fac
 import { minimumRemnantFor } from './size'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { mayAt, officeContextOf, stockContextOf, assertWholeWarehouse } from '../ledger/access'
+import { mayAt, officeContextOf, stockContextOf, assertWholeWarehouse, assertWholeAnywhere, assertWholeWarehouseList } from '../ledger/access'
 import { REMNANT_SELECT, type RemnantRow } from './lifecycle'
 // N33: the filter bar (the Hides page's, on its Remnants view).
 import { HIDE_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
@@ -110,7 +110,7 @@ const pieceBar = (actor: Actor, term: string | undefined): Prisma.RemnantWhereIn
 /** GET /inventory/remnants: the site's tagged pieces, newest first, with the two numbers of the whole selection. */
 export async function listRemnants(caller: CommandCaller, query: RemnantsQuery) {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  await assertWholeWarehouseList(caller, context, INVENTORY_STOCK_VIEW, query.siteId) // B-PR-10: the warehouse needs every customer (FR-1f: one site asked, there)
   const state = query.state ?? 'IN_STOCK'
   const where: Prisma.RemnantWhereInput = {
     AND: [
@@ -149,9 +149,10 @@ export async function listRemnants(caller: CommandCaller, query: RemnantsQuery) 
 /** GET /inventory/remnants/:remnantId: one piece, its history (audit rows, newest first). */
 export async function remnantRecord(caller: CommandCaller, remnantId: string) {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  assertWholeAnywhere(context, INVENTORY_STOCK_VIEW) // B-PR-10: the warehouse needs every customer
   const row = isUuid(remnantId) ? await caller.withClient((client) => client.remnant.findUnique({ where: { id: remnantId }, select: PIECE_SELECT })) : null
   if (!row || !mayAt(context, INVENTORY_STOCK_VIEW, row)) throw new NotFoundError('Remnant not found.')
+  assertWholeWarehouse(context, INVENTORY_STOCK_VIEW, row) // FR-1f: at the piece's site
   return caller.withClient(async (client) => {
     const names = await namesOf(client, [row])
     const audit = await client.auditLog.findMany({
@@ -190,9 +191,10 @@ export async function remnantRecord(caller: CommandCaller, remnantId: string) {
 /** GET /inventory/remnants/lookup?code=: a scanned RM tag (office, or the floor at its own site), with its hide's tag. */
 export async function lookupRemnant(caller: CommandCaller, code: string): Promise<{ remnant: ReturnType<typeof pieceView> }> {
   const context = stockContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  assertWholeAnywhere(context, INVENTORY_ISSUE) // B-PR-10: the warehouse needs every customer
   const row = await caller.withClient((client) => client.remnant.findFirst({ where: { code: code.trim().toUpperCase() }, select: PIECE_SELECT }))
   if (!row || !mayAt(context, INVENTORY_ISSUE, row)) throw new NotFoundError('No remnant has this tag at your sites.')
+  assertWholeWarehouse(context, INVENTORY_ISSUE, row) // FR-1f: at the piece's site
   const names = await caller.withClient((client) => namesOf(client, [row]))
   return { remnant: pieceView(row, names.colours, names.workOrders) }
 }

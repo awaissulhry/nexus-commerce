@@ -195,7 +195,7 @@ export const THREAD_RECORDS: Readonly<Record<string, RecordResolver>> = Object.f
   },
   // modules/quality/holds (SCR-078 the Hold record's Activity tab; B-W2a-26): the hold's company and site; notes only.
   // ---- B-PR-08a part 2: the WALL party of a hold is the customer of what it holds, of an NCR the customer of everything it names
-  // (modules/quality/wall.ts): one → it; several, or customer work of none → every customer only; a lot, a hide → none.
+  // (modules/quality/wall.ts): one → it; several, or customer work of none → every customer only; our own lot or hide → none (FR-1g: a customer's own lot → that customer).
   QualityHold: async (client, id) => {
     const hold = await client.qualityHold.findUnique({ where: { id }, select: { id: true, companyId: true, siteId: true, subjectType: true, subjectIds: true } })
     if (!hold) return null

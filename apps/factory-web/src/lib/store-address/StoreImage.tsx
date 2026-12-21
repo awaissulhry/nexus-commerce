@@ -36,6 +36,17 @@ interface Shown {
   readonly phase: Phase
   /** A request of this picture failed (the one fresh ask after a failure is spent). */
   readonly failed: boolean
+  /**
+   * FR-10 review B2: a fresh address was asked for this one and nothing newer came (a clock set wrong, a read that no longer names the
+   * file): it is drawn as given and `renew` leaves it alone (never asked again, never a loop). A newer address clears it.
+   */
+  readonly trusted?: boolean
+  /**
+   * FR-10b (review N9): this ask is a renew (an address that only LOOKS dead, asked about before it is used), not a failure's: it asks
+   * as "before drawing", and none drawn as given (trusted) — never `gone` because of a renew. `failed` (the failure memory) stays for
+   * the next real error.
+   */
+  readonly renewing?: boolean
 }
 
 /** The local store's bare path as this browser reaches it (a read that did not prefix it: `/local-files?…` → `/api/local-files?…`). */
@@ -53,6 +64,21 @@ export interface StoreAddressState {
   readonly phase: Phase
   /** The picture failed to load: true when a fresh address is being asked (draw the placeholder), false when it is final. */
   readonly failed: () => boolean
+  /**
+   * FR-10 (fix round 2026-12-21, R3 #4; StoreMedia.tsx): the address drawn is dead NOW (a sound pressed minutes after its page was read):
+   * ask a fresh one of the same file before it is used (true: asked — nothing to draw until it comes; none comes: drawn as given and
+   * trusted, a clock set wrong — review B2: never asked again; FR-10b N9: never `gone`, even right after a failure's ask). Not dead,
+   * not drawn, trusted, or not a store address: false, nothing changes. A failure's one fresh ask stays spent for the next real error
+   * (review S2: only `loaded` gives it back). A picture never needs it (StoreImage asks
+   * at its first draw); a sound or a film is used again long after.
+   */
+  readonly renew: (now?: number) => boolean
+  /**
+   * FR-10 review S2 (StoreMedia.tsx): the element plays the address it was given — after a failure, that fresh address works: a later
+   * failure (it died while a film loops, a range asked again) may ask a fresh one once more. Never a loop: each fresh ask needs a
+   * failure after a play, and fresh.ts asks a file again after a failure at most once a minute.
+   */
+  readonly loaded: () => void
 }
 
 /** The ONE rule of a stored file's picture (see the file's head): what to draw for the page's `src`. */
@@ -67,30 +93,43 @@ export function useStoreAddress(src: string | null | undefined): StoreAddressSta
     if (shown.phase !== 'asking' || !shown.url) return undefined
     let live = true
     const asked = shown.url
-    const failed = shown.failed
+    const failed = shown.failed && !shown.renewing // FR-10b (review N9): a renew asks as "before drawing", never as a failure
     void freshAddress(asked, failed).then((url) => {
       if (!live) return
       setState((current) => {
         if (current.given !== shown.given || current.url !== asked || current.phase !== 'asking') return current
-        if (url) return { ...current, url, phase: 'draw' }
-        // None after a failure: final. None before drawing (a clock set wrong, a read this tab did not make): draw it as given.
-        return failed ? { ...current, phase: 'gone' } : { ...current, phase: 'draw' }
+        if (url) return { ...current, url, phase: 'draw', trusted: false, renewing: false }
+        // None after a failure: final. None before drawing (a clock set wrong, a read this tab did not make): draw it as given — and
+        // trust it (FR-10 review B2: `renew` never asks about it again).
+        return failed ? { ...current, phase: 'gone' } : { ...current, phase: 'draw', trusted: true, renewing: false }
       })
     })
     return () => {
       live = false
     }
-  }, [shown.given, shown.url, shown.phase, shown.failed])
+  }, [shown.given, shown.url, shown.phase, shown.failed, shown.renewing])
 
   const failed = (): boolean => {
     if (shown.phase === 'draw' && !shown.failed && storeAddressOf(shown.url)) {
-      setState({ ...shown, phase: 'asking', failed: true })
+      setState({ ...shown, phase: 'asking', failed: true, renewing: false })
       return true
     }
     if (shown.phase !== 'gone') setState({ ...shown, phase: 'gone' })
     return false
   }
-  return { url: shown.phase === 'asking' ? undefined : shown.url, phase: shown.phase, failed }
+  // FR-10 (R3 #4): a dead address asked about before it is used. Review B2: once nothing newer came for it (trusted), never again.
+  // Review S2: the failure memory is kept (`failed` as it stands), so a renew never gives a failure's one fresh ask back. FR-10b (N9):
+  // but the renew itself asks as "before drawing" (`renewing`): none drawn as given, trusted — never `gone` because of a renew.
+  const renew = (now: number = Date.now()): boolean => {
+    if (shown.phase !== 'draw' || shown.trusted || !shown.url || !isDead(shown.url, now)) return false
+    setState({ ...shown, phase: 'asking', renewing: true })
+    return true
+  }
+  // FR-10 review S2: the fresh address after a failure plays — the one fresh ask is given back for a later failure.
+  const loaded = (): void => {
+    if (shown.phase === 'draw' && shown.failed) setState({ ...shown, failed: false })
+  }
+  return { url: shown.phase === 'asking' ? undefined : shown.url, phase: shown.phase, failed, renew, loaded }
 }
 
 export function StoreImage(props: StoreImageProps): ReactElement | null {

@@ -410,6 +410,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   const signOut = useCallback(
     async (why: Exclude<SignedOutWhy, null>) => {
       // B-W2b-67: on a crew only the active one leaves; the others stay signed in, and the sign-in screen shows them.
+      // FR-24 (review B2 of FR-8b): both give up after a few seconds (api.ts SIGN_OUT_GIVE_UP_MS), so a lapsed screen, which stops
+      // every tap until this returns, is never left dead by an API that hangs: it signs out all the same.
       const left = me?.crew ? await leaveCrew(api) : (await apiSignOut(api), null)
       setMe(null, why)
       setCrewLeft(left?.ok ? left.value : null)
@@ -570,7 +572,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   }, [load, reload])
 
   // FR-8 (review N3): the site's idle minutes as the server last said them for this session (the office may change them while
-  // someone works); until then the sign-in's.
+  // someone works); until then the sign-in's. FR-8b (R3): the heartbeat reports only fewer minutes; a raise counts from the next
+  // sign-in, so the screen never holds longer than the server.
   const [minutesSaid, setMinutesSaid] = useState<{ key: string; minutes: number } | null>(null)
   const idleMinutes = me ? (minutesSaid !== null && minutesSaid.key === sessionKey ? minutesSaid.minutes : me.session.idleMinutes) : null
   // FR-8 (review S2): one idle sign-out per session, whoever sees it first: the screen's countdown, or a screen that slept through it.
@@ -589,7 +592,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
 
   // Fix round 21 Dec (FR-8, R3 #10): the idle heartbeat (session-heartbeat.ts). Touches while the warning shows do not count (as
   // for the screen's own timer); "I am here" asks at once (the frame's `stay`). Offline: nothing is sent, nothing queued. A screen
-  // that slept through its own sign-out signs out when it wakes or is touched, before anything else hears that event (S2).
+  // that slept through its own sign-out signs out when it wakes or is touched, before anything else hears that event (S2), and
+  // the tap's click goes nowhere (FR-8b, R2); a wall clock set forward while the page was in view signs nobody out (R1).
   const warningNow = useRef(false)
   warningNow.current = idle.warning
   const endedNow = useRef(sessionEnded)
@@ -612,7 +616,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   useEffect(() => {
     if (idleMinutes === null) return
     heartbeat.start(idleMinutes)
-    const stopListening = listenForTouches(heartbeat, { target: window, warning: () => warningNow.current })
+    const stopListening = listenForTouches(heartbeat, { target: window, warning: () => warningNow.current, hidden: () => document.visibilityState === 'hidden' })
     return () => {
       stopListening()
       heartbeat.stop()

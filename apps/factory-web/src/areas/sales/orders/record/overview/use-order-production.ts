@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ApiClient } from '../../../../../lib/api/client'
+import { readOnceMore, spreadLater } from '../../../../../lib/api/read-once-more' // FR-10 (R2 #10): one quiet retry of a 429
 import { readProblem } from '../../model'
 import { getOrderProduction, type ProductionPart } from './api'
 import { mergeRead, type ProductionState } from './model'
@@ -31,7 +32,9 @@ export function useOrderProduction(api: ApiClient, orderId: string | null, enabl
       const asked = only ? (partial ? parts.filter((part) => only.includes(part)) : [...only]) : partial ? parts : undefined
       if (only && asked && asked.length === 0) return
       if (!partial || held.current?.status !== 'ready') setState((known) => (known?.status === 'ready' && partial ? known : { status: 'loading' }))
-      getOrderProduction(api, orderId, asked)
+      // FR-10 (fix round 2026-12-21, R2 #10): a 429 of a burst is asked once more, quietly (lib/api/read-once-more.ts), while this read
+      // still owns the part (a newer full read drops it, as the answer guard below); a second 429 says so (failed, with Try again).
+      readOnceMore(() => getOrderProduction(api, orderId, asked), () => partial || mine === turn.current, spreadLater())
         .then((next) => {
           if (mine !== turn.current && !partial) return
           setState((known) => ({ status: 'ready', read: mergeRead(known?.status === 'ready' ? known.read : null, next) }))

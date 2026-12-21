@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { reachesEveryParty, scopeWhere, type Actor, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
+import { everyPartyCompanies, scopeWhere, type Actor, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
 import { AUDIT_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
 import { asksOf, dayWhere, filterWhere } from '../list-filters/where' // N33
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains' // B-CP-025
@@ -40,11 +40,67 @@ export interface AuditHistoryQuery {
  * The audit rows a person reads. Many rows name no party (a command about a work order, a style), so a person limited to some
  * customers reads only the rows stamped with a customer it reaches — never one of no party, which may be another customer's
  * record. One record's history is read through the record itself (auditHistoryScope).
+ * FR-1m (review F-L2): per company. Rows of no party are read only at the companies where the person reaches every customer
+ * (auditCompanies); before, a grant of every customer at ANY company opened them at every company the person's grants name.
  */
-export function auditScope(actor: Actor): Prisma.AuditLogWhereInput {
-  if (reachesEveryParty(actor, AUDIT_READ)) return moneyHeld(actor, scopeWhere(actor, AUDIT_READ, AUDIT_SCOPE_COLUMNS) as Prisma.AuditLogWhereInput) // B-CP-025, owr-b-81
-  return moneyHeld(actor, scopeWhere(actor, AUDIT_READ, { ...AUDIT_SCOPE_COLUMNS, party: 'partyId' }) as Prisma.AuditLogWhereInput) // B-CP-025, owr-b-81
+export async function auditScope(client: FactoryClient | CommandTx, actor: Actor): Promise<Prisma.AuditLogWhereInput> {
+  return moneyHeld(actor, rowsSeen(actor, await auditCompanies(client, actor))) // B-CP-025, owr-b-81
 }
+
+// ── FR-1m (fix round 2026-12-21; review F-L2, the per-company wall) ───────────────────────────────────────────────────────────
+type Reader = FactoryClient | CommandTx
+
+/**
+ * The companies where the person reads every audit row, its rows of no party too: those where an audit.read grant reaches every
+ * customer. 'all': every company — a grant over every company, or (the lock-out guard) grants that together name every company of the
+ * tenant (the Owner, admins, the production unit, a person listed per company in a one-company tenant): they also read the rows of no
+ * company (roles, users, settings), as before. One read of the tenant's companies, only for a person listed per company.
+ */
+export async function auditCompanies(client: Reader, actor: Actor): Promise<'all' | string[]> {
+  const whole = everyPartyCompanies(actor, AUDIT_READ)
+  if (whole === 'all' || whole.length === 0) return whole
+  const companies = await client.company.findMany({ select: { id: true } })
+  return companies.every((company) => whole.includes(company.id)) ? 'all' : whole
+}
+
+/** Every row the grants reach, a row of no party too (company, site and party columns nullable): the every-company reader's log. */
+const everyRow = (actor: Actor): Prisma.AuditLogWhereInput => scopeWhere(actor, AUDIT_READ, AUDIT_SCOPE_COLUMNS) as Prisma.AuditLogWhereInput
+/** Only the rows stamped with a customer the grants reach (the party column strict): a person limited everywhere, as before. */
+const stampedRows = (actor: Actor): Prisma.AuditLogWhereInput => scopeWhere(actor, AUDIT_READ, { ...AUDIT_SCOPE_COLUMNS, party: 'partyId' }) as Prisma.AuditLogWhereInput
+
+/**
+ * The rows of the log: every row for an every-company reader; the stamped rows for a person limited everywhere; anyone else the stamped
+ * rows, and every row at the companies where they reach every customer — never a row of no party at a company where they reach only
+ * some customers. (A grant of every customer reads the party column as "any": its stamped rows are every row of its companies and the
+ * rows of no company, as before — B-W0-28: a row without a company is not limited by the company scope.)
+ */
+function rowsSeen(actor: Actor, whole: 'all' | readonly string[]): Prisma.AuditLogWhereInput {
+  if (whole === 'all') return everyRow(actor)
+  if (whole.length === 0) return stampedRows(actor)
+  return { OR: [stampedRows(actor), { AND: [everyRow(actor), { companyId: { in: [...whole] } }] }] }
+}
+
+/**
+ * Where one record's history is reached (`whole`: the person's auditCompanies, a list), by the company of a row: at a company, where
+ * the person reaches the record there (reachesFileRecord at that company — no company-less fallback); a row of no company: by a person
+ * who reaches every customer at some company (the log shows them those rows already, rowsSeen), else only when the record is reached
+ * at every company of the tenant. FR-1n (review N-M1): "at that company" is literal for a record read through its customer, as every
+ * customer or as naming none (history-scope kinds customer, unknown, none). A record read in its OWN scope (kind record: a work order,
+ * a register record, an authority pack …) is reached by that scope — its own company and customer (mayOnThread), whichever company
+ * is asked: reached there, its rows stamped at another company the person holds the right at open too. It is the same record: no other
+ * customer's data.
+ */
+async function historyReach(client: Reader, actor: Actor, whole: readonly string[], recordType: string, recordId: string): Promise<(companyId: string | null) => boolean> {
+  if (!isUuid(recordId) || !actor.tenantId) return () => false
+  // B-CP-025: an order's customer's prices are one history whose record id is the order: it is read through the order.
+  // s4 (N28): a return row's two amounts are one history whose record id is the row: it is read through the row (→ its RMA).
+  const heldBy = PRICE_HELD_PARENTS.get(recordType)
+  const found = await historyRecordScope(client, actor.tenantId, heldBy ? { recordType: heldBy, recordId } : { recordType, recordId })
+  const reachedAt = (companyId: string): boolean => reachesFileRecord(actor, AUDIT_READ, found, companyId) // kind record: by its own scope (N-M1)
+  const noCompany = whole.length > 0 || (await client.company.findMany({ select: { id: true } })).every((company) => reachedAt(company.id))
+  return (companyId) => (companyId === null ? noCompany : reachedAt(companyId))
+}
+// ── end FR-1m ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
  * One record's history (GET /audit/:recordType/:recordId, and GET /audit naming the record): a person limited to some customers
@@ -55,24 +111,28 @@ export function auditScope(actor: Actor): Prisma.AuditLogWhereInput {
  * only when listed so, a history of every customer's goods (a certificate no brand holds …) whole only to every-customer readers.
  */
 async function auditHistoryScope(client: FactoryClient, actor: Actor, recordType: string, recordId: string): Promise<Prisma.AuditLogWhereInput> {
-  const wide = moneyHeld(actor, scopeWhere(actor, AUDIT_READ, AUDIT_SCOPE_COLUMNS) as Prisma.AuditLogWhereInput) // B-CP-025, owr-b-81
-  return (await readsWholeHistory(client, actor, recordType, recordId)) ? wide : auditScope(actor) // PR-1
+  const whole = await auditCompanies(client, actor)
+  if (whole === 'all') return moneyHeld(actor, everyRow(actor)) // B-CP-025, owr-b-81
+  // FR-1m (review F-L2): the record's rows, a row of no party too, only at the companies where the record is reached; else the log's.
+  const reached = await historyReach(client, actor, whole, recordType, recordId)
+  const companies = (await client.auditLog.findMany({ where: { recordType, recordId }, distinct: ['companyId'], select: { companyId: true } })).map((row) => row.companyId)
+  const reachedAt = companies.flatMap((companyId) => (companyId !== null && reached(companyId) ? [companyId] : []))
+  const at: Prisma.AuditLogWhereInput[] = [...(reachedAt.length > 0 ? [{ companyId: { in: reachedAt } }] : []), ...(companies.includes(null) && reached(null) ? [{ companyId: null }] : [])]
+  const seen = rowsSeen(actor, whole)
+  // FR-1n (review N-M3): the wider branch is this record's rows only, so no caller (listAudit's `before` anchor) reads another row in it.
+  return moneyHeld(actor, at.length === 0 ? seen : { OR: [seen, { AND: [everyRow(actor), { recordType, recordId }, { OR: at }] }] }) // PR-1
 }
 
 /**
- * PR-1 (the audit wall): whether the person reads EVERY row of one record's history, its rows of no party too (office and system
- * rows carry none): a person who reaches every customer always; anyone else only when it reaches the record's customer
- * (./history-scope.ts historyRecordScope). The record history routes and a record timeline's change values (platform/threads
- * timeline.ts) ask this one rule.
+ * PR-1 (the audit wall): which rows of one record's history the person reads whole, its rows of no party too (office and system rows
+ * carry none), by the row's company: a person who reaches every customer at every company all of them; anyone else only where it
+ * reaches the record's customer (./history-scope.ts historyRecordScope). FR-1m (review F-L2): per company (historyReach), so a grant
+ * of every customer at one company no longer opens another company's rows. The record history routes and a record timeline's change
+ * values (platform/threads timeline.ts) ask this one rule.
  */
-export async function readsWholeHistory(client: FactoryClient | CommandTx, actor: Actor, recordType: string, recordId: string): Promise<boolean> {
-  if (reachesEveryParty(actor, AUDIT_READ)) return true
-  if (!isUuid(recordId) || !actor.tenantId) return false
-  // B-CP-025: an order's customer's prices are one history whose record id is the order: it is read through the order.
-  // s4 (N28): a return row's two amounts are one history whose record id is the row: it is read through the row (→ its RMA).
-  const heldBy = PRICE_HELD_PARENTS.get(recordType)
-  const found = await historyRecordScope(client, actor.tenantId, heldBy ? { recordType: heldBy, recordId } : { recordType, recordId })
-  return reachesFileRecord(actor, AUDIT_READ, found, null)
+export async function historyRowsReached(client: FactoryClient | CommandTx, actor: Actor, recordType: string, recordId: string): Promise<(companyId: string | null) => boolean> {
+  const whole = await auditCompanies(client, actor)
+  return whole === 'all' ? () => true : historyReach(client, actor, whole, recordType, recordId)
 }
 // ── end fix-pr-8 ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -237,7 +297,7 @@ export async function listAudit(
   query: AuditListQuery,
 ): Promise<{ entries: AuditListEntryView[]; nextBefore: string | null; counts: Record<AuditViewName, number> | null }> {
   // fix-pr-8: one record named → its history (through the record); else the log (rows of the person's customers).
-  const scope = query.recordType && query.recordId ? await auditHistoryScope(client, actor, query.recordType, query.recordId) : auditScope(actor)
+  const scope = query.recordType && query.recordId ? await auditHistoryScope(client, actor, query.recordType, query.recordId) : await auditScope(client, actor)
   const from = instantOf(query.from, 'from')
   const to = instantOf(query.to, 'to')
   const window: Prisma.AuditLogWhereInput = from || to ? { at: { ...(from ? { gte: from } : {}), ...(to ? { lt: to } : {}) } } : {}

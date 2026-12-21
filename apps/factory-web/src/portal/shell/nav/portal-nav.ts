@@ -228,7 +228,9 @@ export const RECORD_PAGES: readonly PortalRecordPage[] = [
   // B-W2b-191: the customer's order (Overview first; pp-w1).
   { kinds: ['CUSTOMER'], type: 'SalesOrder', href: (id) => `/orders/${id}`, built: true },
   // B-TH-222: the customer's request (its true state and its thread; SCR-185-request).
-  { kinds: ['CUSTOMER'], type: 'Inquiry', href: (id) => `/orders/requests/${id}`, built: true },
+  // FR-10 (fix round 2026-12-21, R2 #3): `?k=email` — the API's links (notifications, tasks, mails via /open/Inquiry/<id>) name an
+  // e-mail request, so the route reads only it, never the draft read first (portal/customer/requests/model.ts EMAIL_KIND).
+  { kinds: ['CUSTOMER'], type: 'Inquiry', href: (id) => `/orders/requests/${id}?k=email`, built: true },
   { kinds: ['CUSTOMER'], type: 'Quote', href: (id) => `/quotes/${id}`, built: false },
   // B-W2b-179: the supplier's purchase order (its Lines tab first).
   { kinds: ['SUPPLIER'], type: 'PurchaseOrder', href: (id) => `/orders/${id}`, built: true },

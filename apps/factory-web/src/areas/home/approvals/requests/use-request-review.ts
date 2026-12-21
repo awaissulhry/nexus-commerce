@@ -13,7 +13,7 @@ import type { Tone } from '../../../sales/quotes/model'
 import type { Loaded } from '../../../sales/quotes/record/record-model'
 import type { RequestFacts } from '../words/request-words'
 import { getTask } from '../api'
-import type { OpenKind } from '../open-kind' // FR-6 (R2 #11)
+import type { OpenKind } from '../../../../lib/approvals/open-kind' // FR-6 (R2 #11)
 import { isStepUpCancelled, useStepUp } from '../../../admin/shared/step-up' // owr-s3-asks (N14 item 10)
 import { acceptBatch, acceptProduction, acceptSales, counterRequest, getImpact, getRequest, listBatch, refuseBatch, refuseRequest, type BrandRequest, type RequestImpactRead, type RequestRecord, type Words } from './api'
 // F-SA-245: an id no listed row names may be a work-order change.
