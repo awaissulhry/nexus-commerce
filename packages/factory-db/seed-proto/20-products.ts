@@ -2,12 +2,15 @@ import type { Prisma } from '../src/generated/prisma/client'
 import {
   AgreedPriceAskState,
   AgreedPriceState,
+  BodyZone,
   BomSection,
   CertificateStatus,
   ItemKind,
   ItemTracking,
   MasterStatus,
   MaterialApproval,
+  MeasurementSpecStatus,
+  MeasurementValueSource,
   PartnerKind,
   PartyAddressKind,
   PartyContactRole,
@@ -15,6 +18,7 @@ import {
   PartyRole,
   PartyStatus,
   PartyTaxMode,
+  PointOfMeasureKind,
   PpeCategory,
   ProductType,
   StyleImageKind,
@@ -51,6 +55,10 @@ import type { ProtoContext } from './_proto'
  *              19, 27, 3; Apex's No. 46 and No. 5; Volta's No. 5, a DRAFT: its order is only Sent) — codes ST-0001… as P's `prodNo`
  *   parts      sizes (P PROD_SIZES; a customer's suit is made to measure), a colour version each, SKUs, the leather choice (the Owner's
  *              SEED-OG-LEATHER), the BOM (P PROD_BOM) and the route minutes (P PROD_MIN) on revision 1, released by Olivia 40 days ago
+ *   specs      FR-14 (R3 #16): revision 1's measurement spec, APPROVED by Olivia before the release — a value for every size of the
+ *              style and every point (SPECS: the Owner's garment points; the gloves' and the slider's are the pack's own, POINTS). A
+ *              made-to-measure suit has no sizes, so no spec (its rider's measures are the order line's profile). On a database where
+ *              revision 1 is already released, nothing is added (a released revision is frozen: a fresh start writes it)
  *   pictures   FRONT and BACK of every product: the prototype's own drawing (files/s4, manifest-s4.json), SKETCH on its colour version
  *   certificates  for S2's 50-shipping (the quality release of a PPE garment names a VALID certificate that covers it): one each for
  *              the Race suit No. 8, the Touring jacket and the Race gloves, held by company A, valid from a year ago for 5 years
@@ -196,6 +204,26 @@ const ROUTES: Readonly<Record<Kind, readonly (readonly [number, string])[]>> = {
   tee: [[2, '3'], [3, '4'], [4, '9'], [5, '2'], [6, '1']],
   part: [[7, '4'], [8, '6'], [5, '3'], [6, '1']],
 }
+
+/**
+ * FR-14 (R3 #16): what revision 1's measurement spec measures, per kind — the point (a garment point's code), its value at the style's
+ * base size, the step from one size to the next and the tolerance either way (cm). Made-up numbers.
+ */
+const SPECS: Readonly<Record<Kind, readonly { readonly point: string; readonly base: number; readonly step: number; readonly tolerance: string }[]>> = {
+  suit: [{ point: 'CHEST_W', base: 52, step: 1, tolerance: '1.00' }, { point: 'BACK_LEN', base: 74, step: 1, tolerance: '1.00' }, { point: 'SLEEVE_LEN', base: 62, step: 1, tolerance: '1.00' }],
+  jacket: [{ point: 'CHEST_W', base: 56, step: 2, tolerance: '1.00' }, { point: 'BACK_LEN', base: 72, step: 1.5, tolerance: '1.00' }, { point: 'SLEEVE_LEN', base: 64, step: 1.5, tolerance: '1.00' }],
+  hoodie: [{ point: 'CHEST_W', base: 56, step: 3, tolerance: '1.00' }, { point: 'BACK_LEN', base: 70, step: 2, tolerance: '1.00' }, { point: 'SLEEVE_LEN', base: 63, step: 1.5, tolerance: '1.00' }],
+  tee: [{ point: 'CHEST_W', base: 53, step: 3, tolerance: '1.00' }, { point: 'BACK_LEN', base: 72, step: 2, tolerance: '1.00' }, { point: 'SLEEVE_LEN', base: 21, step: 1, tolerance: '1.00' }],
+  gloves: [{ point: 'P-PALM_W', base: 9.5, step: 0.5, tolerance: '0.30' }, { point: 'P-GLOVE_LEN', base: 26, step: 1, tolerance: '0.50' }],
+  part: [{ point: 'P-SLIDER_L', base: 16, step: 0, tolerance: '0.20' }, { point: 'P-SLIDER_W', base: 11, step: 0, tolerance: '0.20' }],
+}
+/** FR-14: the garment points the Owner's library lacks (it holds the jacket's and the trousers'): the gloves' and the knee slider's. */
+const POINTS: readonly { readonly key: string; readonly code: string; readonly it: string; readonly en: string; readonly zone: BodyZone; readonly tolerance: string; readonly howTo: string }[] = [
+  { key: 'pom:palm-w', code: 'P-PALM_W', it: 'Larghezza palmo', en: 'Palm width', zone: BodyZone.ARMS, tolerance: '0.30', howTo: 'Lay the glove flat, palm up; measure straight across the palm below the fingers.' },
+  { key: 'pom:glove-len', code: 'P-GLOVE_LEN', it: 'Lunghezza guanto', en: 'Glove length', zone: BodyZone.ARMS, tolerance: '0.50', howTo: 'From the tip of the middle finger to the edge of the cuff.' },
+  { key: 'pom:slider-l', code: 'P-SLIDER_L', it: 'Lunghezza saponetta', en: 'Slider length', zone: BodyZone.LEGS, tolerance: '0.20', howTo: 'The longest straight line across the slider, laid flat.' },
+  { key: 'pom:slider-w', code: 'P-SLIDER_W', it: 'Larghezza saponetta', en: 'Slider width', zone: BodyZone.LEGS, tolerance: '0.20', howTo: 'Straight across the slider at right angles to its length, at the widest place.' },
+]
 
 /** P S.plist (core.js:253-263): per customer, its steps (fromQty) and rows — [product key, leather, prices by step, the offer's step]. */
 const PRICES: readonly { customer: string; steps: readonly number[]; rows: readonly { product: string; leather: Material; prices: readonly string[]; offerAt?: number }[] }[] = [
@@ -375,9 +403,19 @@ export async function run(ctx: ProtoContext): Promise<void> {
       (await db.operation.findMany({ where: { code: { in: ['DEPT-1', 'DEPT-2', 'DEPT-3', 'DEPT-4', 'DEPT-5', 'DEPT-6', 'DEPT-7', 'DEPT-8'] } }, select: { id: true, code: true, name: true, nameI18n: true, workCentreKind: true, departmentId: true } })).map((row) => [row.code, row]),
     )
 
+    // ---- 4b. FR-14: the garment points the specs measure — the Owner's (read by code), the pack's own for the gloves and the slider
+    for (const point of POINTS) {
+      await ctx.put(db, 'PointOfMeasure', point.key, (id) =>
+        db.pointOfMeasure.create({ data: { id, code: point.code, name: point.en, nameI18n: { it: point.it, en: point.en }, howTo: point.howTo, kind: PointOfMeasureKind.GARMENT, bodyZone: point.zone, defaultTolerance: point.tolerance, status: MasterStatus.ACTIVE, createdAt: released, updatedAt: released, createdById: olivia }, select: { id: true } }),
+      )
+    }
+    const pointCodes = [...new Set(Object.values(SPECS).flatMap((rows) => rows.map((row) => row.point)))]
+    const points = new Map((await db.pointOfMeasure.findMany({ where: { code: { in: pointCodes }, kind: PointOfMeasureKind.GARMENT }, select: { id: true, code: true } })).map((row) => [row.code, row.id] as const))
+    for (const code of pointCodes) if (!points.has(code)) throw new Error(`20-products: the garment point of measure ${code} is not there (the Owner's library or POINTS).`)
+
     // ---- 5. the products ------------------------------------------------------------------------------------------------------
     for (const product of PRODUCTS) {
-      await writeProduct(ctx, db, product, { olivia, dina, released, drafted, partyOf, profile: profiles[product.kind], oneScale: oneScale.id, leatherGroup: leatherGroup.id, fabricGroup: ctx.key('og:fabric'), operations })
+      await writeProduct(ctx, db, product, { olivia, dina, released, drafted, partyOf, profile: profiles[product.kind], oneScale: oneScale.id, leatherGroup: leatherGroup.id, fabricGroup: ctx.key('og:fabric'), operations, points })
     }
 
     // ---- 5b. the certificates S2's released garments need (the release's certificate gate, 202610317901) ----------------------
@@ -487,9 +525,11 @@ interface ProductFacts {
   readonly leatherGroup: string
   readonly fabricGroup: string
   readonly operations: ReadonlyMap<string, { id: string; code: string; name: string; nameI18n: Prisma.JsonValue; workCentreKind: WorkCentreKind; departmentId: string | null }>
+  /** FR-14: the garment points of SPECS, by code. */
+  readonly points: ReadonlyMap<string, string>
 }
 
-/** One product: the style, revision 1 (its routing and BOM while DRAFT, then released unless it stays a draft), its colour version and SKUs, its leather choice, its FRONT / BACK pictures. */
+/** One product: the style, revision 1 (its routing, BOM and approved spec while DRAFT, then released unless it stays a draft), its colour version and SKUs, its leather choice, its FRONT / BACK pictures. */
 async function writeProduct(ctx: ProtoContext, db: FactoryClient, product: Product, facts: ProductFacts): Promise<void> {
   const styleKey = `style:${product.key}`
   const styleId = ctx.key(styleKey)
@@ -544,7 +584,7 @@ async function writeProduct(ctx: ProtoContext, db: FactoryClient, product: Produ
     await ctx.put(db, 'StyleOptionGroup', `sog:${product.key}:fabric`, (id) => db.styleOptionGroup.create({ data: { id, styleId, groupId: facts.fabricGroup, seq: 90, status: MasterStatus.ACTIVE, createdAt: at, updatedAt: at, createdById: by }, select: { id: true } }))
   }
 
-  // Revision 1: made as a DRAFT, its routing then its BOM written (a released revision is frozen: rule 4), then released.
+  // Revision 1: made as a DRAFT, its routing, its BOM and its approved spec written (a released revision is frozen: rule 4), then released.
   const revisionKey = `rev:${product.key}:1`
   const revisionId = ctx.key(revisionKey)
   await ctx.put(db, 'StyleRevision', revisionKey, (id) => db.styleRevision.create({ data: { id, styleId, revision: 1, status: StyleRevisionStatus.DRAFT, changeNote: 'First revision (made-up test data).', createdAt: at, updatedAt: at, createdById: by }, select: { id: true } }))
@@ -563,6 +603,7 @@ async function writeProduct(ctx: ProtoContext, db: FactoryClient, product: Produ
       await ctx.put(db, 'BomLine', `bom:${product.key}:${index + 1}`, (id) => db.bomLine.create({ data: { id, styleId, revisionId, seq: (index + 1) * 10, itemId: ctx.key(itemKey), qty, uom: item.uom, wastagePct: WASTE[what] ?? '0.0000', section, isMain: what === 'leather', createdAt: at, updatedAt: at, createdById: by }, select: { id: true } }),
       )
     }
+    if (sizes.length > 0 && base) await writeSpec(ctx, db, product, { styleId, revisionId, sizes, base, at, by, facts })
     if (!draft) await db.styleRevision.updateMany({ where: { id: revisionId, status: StyleRevisionStatus.DRAFT }, data: { status: StyleRevisionStatus.RELEASED, releasedAt: facts.released, releasedById: facts.olivia, updatedAt: facts.released } })
   }
   // A move only from the state it leaves (rule 2): a second run finds it ARCHIVED and moves nothing.
@@ -575,4 +616,33 @@ async function writeProduct(ctx: ProtoContext, db: FactoryClient, product: Produ
     await ctx.put(db, 'StyleImage', `img:${product.key}:${view}`, (id) => db.styleImage.create({ data: { id, styleId, colourwayId: ctx.key(colourKey), fileId: file.id, kind: StyleImageKind.SKETCH, view, seq, isMain: view === StyleImageView.FRONT, createdAt: at, updatedAt: at, createdById: by }, select: { id: true } }),
     )
   }
+}
+
+/**
+ * FR-14 (R3 #16): revision 1's measurement spec — DRAFT, a TYPED value for every size of the style and every point of its kind (SPECS),
+ * then APPROVED by Olivia (the database: approved with its values, every value of a style size, every point at the base size). Every
+ * row through `ctx.put`; the approval a move only from DRAFT (rule 2). Only while the revision is a DRAFT (the caller's block).
+ */
+async function writeSpec(
+  ctx: ProtoContext,
+  db: FactoryClient,
+  product: Product,
+  input: { readonly styleId: string; readonly revisionId: string; readonly sizes: readonly string[]; readonly base: string; readonly at: Date; readonly by: string; readonly facts: ProductFacts },
+): Promise<void> {
+  const { styleId, revisionId, sizes, base, at, by, facts } = input
+  const specKey = `spec:${product.key}:1`
+  const { id: specId } = await ctx.put(db, 'MeasurementSpec', specKey, (id) =>
+    db.measurementSpec.create({ data: { id, styleId, revisionId, baseSize: base, status: MeasurementSpecStatus.DRAFT, createdAt: at, updatedAt: at, createdById: by }, select: { id: true } }),
+  )
+  const baseIndex = sizes.indexOf(base)
+  for (const [seq, row] of SPECS[product.kind].entries()) {
+    const pointId = facts.points.get(row.point)!
+    for (const [index, size] of sizes.entries()) {
+      const nominal = (row.base + row.step * (index - baseIndex)).toFixed(2)
+      await ctx.put(db, 'MeasurementSpecValue', `${specKey}:${row.point}:${size}`, (id) =>
+        db.measurementSpecValue.create({ data: { id, revisionId, specId, pointOfMeasureId: pointId, size, seq: seq + 1, nominal, toleranceMinus: row.tolerance, tolerancePlus: row.tolerance, source: MeasurementValueSource.TYPED, createdAt: at, updatedAt: at, createdById: by }, select: { id: true } }),
+      )
+    }
+  }
+  await db.measurementSpec.updateMany({ where: { id: specId, status: MeasurementSpecStatus.DRAFT }, data: { status: MeasurementSpecStatus.APPROVED, approvedAt: at, approvedById: facts.olivia, version: { increment: 1 }, updatedAt: at } })
 }

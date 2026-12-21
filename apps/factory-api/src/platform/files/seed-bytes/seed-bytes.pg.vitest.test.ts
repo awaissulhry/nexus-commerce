@@ -17,6 +17,7 @@ import { startHarness, type Harness } from '../../auth/sessions/testing/harness'
 import { systemContext } from '../../outbox/system'
 import { makeSmallPreview, smallKeyOf } from '../thumbs/small'
 import { putSeedFileBytes } from './seed-bytes'
+import { makeSeedInvoiceFiles } from './seed-finish'
 
 /**
  * The seeded files with their bytes (B-W2b-F59) on the local stack: a throwaway PostgreSQL 17 database from the migrations
@@ -24,7 +25,8 @@ import { putSeedFileBytes } from './seed-bytes'
  * seed CLI runs them, the harness's local file store (FAKE R2 accounts) behind the real gateway, and the real app's routes.
  * putSeedFileBytes puts each seeded file's bytes through files.put; then a colour library picture (the brand's logo), the
  * floor's data sheet and every other seeded file read back 200 with the bytes their rows name; fix-thumbs-1: every seeded
- * picture gets its stripped copy and small preview (B-TH-063), so an order's Picture cell serves it. Every name is made up. Run
+ * picture gets its stripped copy and small preview (B-TH-063), so an order's Picture cell serves it. FR-14: then seed:files' second
+ * step, the files of every issued seeded invoice (makeSeedInvoiceFiles: the app's makeInvoiceFiles). Every name is made up. Run
  * with `node scripts/factory/run-pg-tests.mjs platform/files/seed-bytes`.
  */
 
@@ -209,5 +211,22 @@ describe('the seeded files get their bytes (B-W2b-F59)', () => {
     expect(outcome.notSeeded).toBe(1)
     const kept = await h.files.storage.read(system(), T.store, (await admin<{ storageKey: string }>(`SELECT "storageKey" FROM "StoredFile" WHERE id = $1`, [file.id]))[0]!.storageKey, body.length)
     expect(kept!.equals(body)).toBe(true)
+  })
+
+  // FR-14 (R4 row F): last — it adds the invoices' own files to the store.
+  it('makes the XML and PDF of every issued seeded invoice: none lacks its files, each XML totals what its invoice says; a second run makes none', async () => {
+    const lacking = () => admin(`SELECT id, number FROM "Invoice" WHERE "tenantId" = $1 AND status <> 'DRAFT' AND ("xmlFileId" IS NULL OR "pdfFileId" IS NULL) ORDER BY id`, [T.tenant])
+    expect((await lacking()).length).toBeGreaterThan(0)
+    const outcome = await makeSeedInvoiceFiles(h.files, system())
+    expect(outcome.failed).toEqual([])
+    expect(outcome.made.length).toBeGreaterThan(0)
+    expect(await lacking()).toEqual([])
+    const files = await admin<{ contentType: string; status: string; recordType: string }>(
+      `SELECT f."contentType", f.status::text, f."recordType" FROM "Invoice" i JOIN "StoredFile" f ON f.id IN (i."xmlFileId", i."pdfFileId") WHERE i.id = ANY($1::uuid[])`,
+      [outcome.made],
+    )
+    expect(files.every((file) => file.status === 'AVAILABLE' && file.recordType === 'Invoice')).toBe(true)
+    expect(new Set(files.map((file) => file.contentType))).toEqual(new Set(['application/xml', 'application/pdf']))
+    expect(await makeSeedInvoiceFiles(h.files, system())).toEqual({ made: [], failed: [] })
   })
 })
