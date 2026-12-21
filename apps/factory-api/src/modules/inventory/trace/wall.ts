@@ -88,19 +88,29 @@ export async function walledLotIds(db: FactoryClient | CommandTx, actor: Actor, 
 
 /**
  * FR-1g: of these lots, the ones that are another customer's own material for THIS work order — the database's own rule for a work
- * order's stock (Reservation_customer_owned, StockMove_customer_owned; cutissue's otherLotsOf): a work order takes our own lots (no
- * owner) and its own customer's, never another customer's (a work order of no customer: no customer's). It asks no reader's grant:
- * whoever works on the work order already reaches its customer (mayPick), and the floor and the system read it as the office does.
+ * order's stock (Reservation_customer_owned, StockMove_customer_owned): a work order takes our own lots (no owner) and its own
+ * customer's, never another customer's. It asks no reader's grant: whoever works on the work order already reaches its customer
+ * (mayPick), and the floor and the system read it as the office does. FR-1j (review d): "its own customer" is the database's
+ * factory_work_order_only_for_party — the one customer EVERY cell of the work order names (a SAMPLE of a customer's round, whose
+ * cells name none, takes no customer's own lot; nor does a work order with no cells). One more read, only when a lot has an owner.
  */
-export async function otherCustomersLotIds(db: FactoryClient | CommandTx, workOrder: { readonly partyId: string | null }, lotIds: readonly (string | null)[]): Promise<Set<string>> {
+export async function otherCustomersLotIds(db: FactoryClient | CommandTx, workOrder: { readonly id: string }, lotIds: readonly (string | null)[]): Promise<Set<string>> {
   const ids = [...new Set(lotIds.filter((id): id is string => typeof id === 'string'))]
   if (ids.length === 0) return new Set()
-  const rows = await db.lot.findMany({ where: { id: { in: ids }, AND: [{ ownerPartyId: { not: null } }, ...(workOrder.partyId ? [{ ownerPartyId: { not: workOrder.partyId } }] : [])] }, select: { id: true } })
-  return new Set(rows.map((row) => row.id))
+  const owned = await db.lot.findMany({ where: { id: { in: ids }, ownerPartyId: { not: null } }, select: { id: true, ownerPartyId: true } })
+  if (owned.length === 0) return new Set()
+  const customer = await cellCustomerOf(db, workOrder)
+  return new Set(owned.filter((lot) => lot.ownerPartyId !== customer).map((lot) => lot.id))
+}
+
+/** FR-1j: the one customer every cell of the work order names (factory_work_order_only_for_party), or null (none, several, no cell). */
+export async function cellCustomerOf(db: FactoryClient | CommandTx, workOrder: { readonly id: string }): Promise<string | null> {
+  const cells = await db.workOrderSize.findMany({ where: { workOrderId: workOrder.id }, select: { partyId: true }, distinct: ['partyId'] })
+  return cells.length === 1 ? (cells[0]!.partyId ?? null) : null
 }
 
 /** FR-1g: these balances of a site without another customer's own lots for this work order (otherCustomersLotIds), as read. */
-export async function workOrderBalances<T extends { readonly lotId: string | null }>(db: FactoryClient | CommandTx, workOrder: { readonly partyId: string | null }, rows: readonly T[]): Promise<T[]> {
+export async function workOrderBalances<T extends { readonly lotId: string | null }>(db: FactoryClient | CommandTx, workOrder: { readonly id: string }, rows: readonly T[]): Promise<T[]> {
   const other = await otherCustomersLotIds(db, workOrder, rows.map((row) => row.lotId))
   return other.size === 0 ? [...rows] : rows.filter((row) => !row.lotId || !other.has(row.lotId))
 }

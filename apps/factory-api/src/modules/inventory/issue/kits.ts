@@ -9,6 +9,7 @@ import type { WorkOrderReadiness } from '@nexus/factory-domain/planning/readines
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { mapError, STATUS_OF } from '../../../core/errors' // FR-1j
 import { serverClock } from '../../../core/time'
 import { SITE_COLUMNS, type SiteRow } from '../../planning/store'
 import { livePlanOf, readinessFor, type LivePlan } from '../../planning/readiness/service'
@@ -390,6 +391,16 @@ const refusalOf = (error: unknown): { code: string; message: string } | null => 
 }
 
 /**
+ * FR-1j (review d): the database's own refusal of one work order's reserve — a 409 in words (core/errors.ts: a customer's own lot the
+ * work order may not take, a blocked place …) — is that work order's refusal too, said beside it; the others go on. Anything else
+ * (a 500, a busy database) still stops the batch.
+ */
+const databaseRefusalOf = (error: unknown, audience: string): { code: string; message: string } | null => {
+  const mapped = mapError(error, audience)
+  return mapped.status === STATUS_OF.conflict && !mapped.unexpected ? { code: 'CONFLICT', message: mapped.message } : null
+}
+
+/**
  * POST /inventory/picking/pick-lists: for each work order (in the order given: the dialog's cut-date order, so the work
  * order cut first is served first when material is short), what it still needs is reserved from the usable stock — ONE
  * reservations command per work order (a refusal of one is said beside it; the others go on). A work order already
@@ -436,7 +447,7 @@ export async function createPickLists(caller: CommandCaller, body: CreatePickLis
       await reserveAt(caller, context, site, { siteId: site.id, workOrderId, note: PICK_LIST_NOTE, lines }, idempotencyKey ? `${idempotencyKey}:${index}` : undefined)
       results.push({ workOrderId, number: header.number, outcome: 'CREATED', reserved, short, refusal: null })
     } catch (error) {
-      const refusal = refusalOf(error)
+      const refusal = refusalOf(error) ?? databaseRefusalOf(error, context.audience)
       if (!refusal) throw error
       results.push({ workOrderId, number: header.number, outcome: 'REFUSED', reserved: [], short, refusal })
     }

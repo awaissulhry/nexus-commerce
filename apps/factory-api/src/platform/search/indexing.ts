@@ -176,6 +176,14 @@ export const CROSS_BRAND_REREAD = Object.freeze({ key: 'search-wall-cross-brand-
  */
 export const GARMENT_LINK_REREAD = Object.freeze({ key: 'search-wall-garment-links-fr-1e', recordTypes: Object.freeze(['ServiceCase', 'ProductSafetyReport', 'Complaint', 'RepairOrder']), complete: true })
 
+/**
+ * FR-1j (fix round 2026-12-21, B3): a customer's own lot, its hides and a count of it carry that customer (indexers/lot.ts, hide.ts,
+ * stock-count.ts), and so do holds and NCRs of them (FR-1g, quality/wall.ts customersOf); review F-I2: every PPE register entry is
+ * every-customer-only (indexers/ppe-register-entry.ts). The entries written before read again once, done only when its completion
+ * row is written.
+ */
+export const LOT_AND_REGISTER_REREAD = Object.freeze({ key: 'search-wall-lots-register-fr-1j', recordTypes: Object.freeze(['Lot', 'Hide', 'StockCount', 'QualityHold', 'Nonconformance', 'PpeRegisterEntry']), complete: true })
+
 /** FR-1e (review S-E3): the idempotency key of a reread's completion row. */
 export const rereadCompleteKey = (key: string): string => `${key}-complete`
 
@@ -215,7 +223,7 @@ export async function indexNewTenants(options: { readonly database: FactoryDatab
       // Built once: a tenant whose index was ever rebuilt (its `search.rebuild` audit rows) is kept current by the events.
       const built = await asSystem(options.database, tenantId, requestId, (client) => client.auditLog.findFirst({ where: { recordType: 'Tenant', recordId: tenantId, action: 'search.rebuild' }, select: { id: true } }))
       if (built) {
-        for (const reread of [WALL_REREAD, CERTIFICATE_REREAD, THREAD_WALL_REREAD, CROSS_BRAND_REREAD, GARMENT_LINK_REREAD]) if (await rereadForTheWall(options.database, options.indexers, tenantId, requestId, reread)) rereads++ // B-PR-08a part 2
+        for (const reread of [WALL_REREAD, CERTIFICATE_REREAD, THREAD_WALL_REREAD, CROSS_BRAND_REREAD, GARMENT_LINK_REREAD, LOT_AND_REGISTER_REREAD]) if (await rereadForTheWall(options.database, options.indexers, tenantId, requestId, reread)) rereads++ // B-PR-08a part 2
         continue
       }
       const outcome = await rebuildIndex(callerFor(options.database, systemContext(tenantId, requestId)), options.indexers, { recordTypes: null, key: requestId })

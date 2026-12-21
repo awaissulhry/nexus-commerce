@@ -14,6 +14,11 @@ import { seed as seedSubcontractReceipts } from '../../../../../../packages/fact
 import { seed as seedWarehouseDepth } from '../../../../../../packages/factory-db/seed/warehouse-depth'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
+import { callerFor } from '../../../core/command'
+import type { Log } from '../../../core/queue'
+import { systemContext } from '../../../platform/outbox/system'
+import { indexNewTenants, LOT_AND_REGISTER_REREAD, rebuildIndex, rereadCompleteKey } from '../../../platform/search/indexing'
+import { loadIndexers } from '../../../platform/search/registry'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { readsWholeHistory } from '../../../platform/audit/read'
@@ -45,6 +50,15 @@ import { alertFactsOf } from '../../quality/rules/notices'
  *   - the files and the whole audit history of the inspection and the hide, the workshop's inspection and its receipt, the alert
  *     bell of a final inspection, a workshop's inspection, a hold and an NCR, and a hold and an NCR of the lot (lists, counts, one):
  *     the P2 person as a made-up id; the P1 and every-customer people as before.
+ *
+ * FR-1j (fix round 2026-12-21; review d of #3368, B3, F-I2 of #3375):
+ *   - a work order takes a customer's own lot only when EVERY cell of it names that customer (the database's
+ *     factory_work_order_only_for_party): SEED-WO-0002 (P1's, DRAFT) with its cell made a stock cell (no order line, no customer,
+ *     as a SAMPLE of P1's round is) is offered none of P1's own lining; Create pick lists says the database's refusal of one work
+ *     order (a 409 in words) beside it and answers the next one, never a 500 for the batch;
+ *   - global search: the P2 person finds neither P1's own lot nor its hide by their codes (no hit, no count); the P1 and
+ *     every-customer people do; the PPE register's entries are found only through a grant of every customer; the entries written
+ *     before are read again once at the worker's start (LOT_AND_REGISTER_REREAD).
  *
  * Run with `node scripts/factory/run-pg-tests.mjs modules/inventory/hides/lot-owner-wall` (one file).
  */
@@ -416,6 +430,68 @@ describe('FR-1g: incoming inspections of the lot (quality/incoming, quality/queu
   })
 })
 
+describe("FR-1j (review d): a work order takes a customer's own lot only when every cell of it names that customer (the database's rule)", () => {
+  // SEED-WO-0002: P1's, DRAFT, one cell (BLK 52) of P1's order line. Below, its cell becomes a stock cell (no order line, no
+  // customer), as the cells of a SAMPLE of P1's round are: the work order stays P1's, the database holds none of P1's own lots for it.
+  let draft = ''
+  const onlyFor = async (workOrderId: string, party: string) =>
+    (await admin<{ ok: boolean }>(`SELECT "factory_work_order_only_for_party"($1::uuid, $2::uuid, $3::uuid, $4::uuid) AS ok`, [A.tenant, A.site, workOrderId, party]))[0]!.ok
+  const offersP1Lining = (list: Json) => list.lines.some((line: Json) => line.usable.candidates.some((candidate: Json) => candidate.lotCode === P1_LINING_CODE))
+
+  beforeAll(async () => {
+    const [row] = await admin<{ id: string }>(`SELECT id::text AS id FROM "WorkOrder" WHERE "tenantId" = $1 AND number = 'SEED-WO-0002' AND status = 'DRAFT'`, [A.tenant])
+    if (!row) throw new Error('The seeds made no DRAFT SEED-WO-0002.')
+    draft = row.id
+  })
+
+  it("while its cell names P1, SEED-WO-0002's pick list offers P1's own lining: the database holds it for it", async () => {
+    expect(await onlyFor(draft, A.P1)).toBe(true)
+    expect(offersP1Lining(await ok('every', 'GET', `/inventory/picking/work-orders/${draft}`))).toBe(true)
+  })
+
+  it("once its cells name no customer (the work order still P1's): nobody is offered P1's own lining, as the database refuses it", async () => {
+    await admin(`UPDATE "WorkOrderSize" SET "partyId" = NULL, "salesOrderLineId" = NULL WHERE "tenantId" = $1 AND "workOrderId" = $2`, [A.tenant, draft])
+    expect((await admin(`SELECT "partyId"::text AS party FROM "WorkOrder" WHERE id = $1`, [draft]))[0]).toEqual({ party: A.P1 })
+    expect(await onlyFor(draft, A.P1)).toBe(false)
+    for (const session of ['every', 'p1', 'floor']) {
+      const text = JSON.stringify(await ok(session, 'GET', `/inventory/picking/work-orders/${draft}`))
+      expect(text, session).not.toContain(P1_LINING_CODE)
+      expect(text, session).not.toContain(A.p1Lining)
+      expect(text, session).not.toContain(P3_CODE)
+    }
+  })
+
+  // Before FR-1g's Create pick lists below: SEED-WO-0001's lining is not reserved yet, so its reserve reaches the database.
+  it("Create pick lists: the database's refusal of one work order (a 409 in words) is said beside it and the next one is answered; nothing is held for it", async () => {
+    const active = async () => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Reservation" WHERE "workOrderId" = $1 AND status = 'ACTIVE'`, [A.workOrder]))[0]!.n
+    const before = await active()
+    // The database's own refusal (Reservation_customer_owned's words), as a reserve meets it when the work order's cells changed
+    // after its pick list was read: made up here for SEED-WO-0001's reservations only, and only for this one request.
+    await admin(
+      `CREATE FUNCTION fr1j_refuse_reserve() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN IF NEW."workOrderId" = '${A.workOrder}'::uuid THEN RAISE EXCEPTION 'inventory: lot % is a customer''s own material; it is held only for that customer''s order lines, or for a work order whose every cell makes them (reservation %)', NEW."lotId", NEW."id" USING ERRCODE = 'check_violation'; END IF; RETURN NULL; END $f$`,
+    )
+    await admin(`CREATE TRIGGER fr1j_refuse_reserve AFTER INSERT ON "Reservation" FOR EACH ROW EXECUTE FUNCTION fr1j_refuse_reserve()`)
+    const created = await (async () => {
+      try {
+        return await call('every', 'POST', '/inventory/picking/pick-lists', { siteId: A.site, workOrderIds: [A.workOrder, draft] })
+      } finally {
+        await admin(`DROP TRIGGER IF EXISTS fr1j_refuse_reserve ON "Reservation"`)
+        await admin(`DROP FUNCTION IF EXISTS fr1j_refuse_reserve()`)
+      }
+    })()
+    expect(created.statusCode, created.body).toBe(201)
+    const body = created.json()
+    expect(body.results.map((result: Json) => [result.workOrderId, result.outcome, result.refusal?.code ?? null])).toEqual([
+      [A.workOrder, 'REFUSED', 'CONFLICT'],
+      [draft, 'REFUSED', 'NOT_RELEASED'],
+    ])
+    expect(body.results[0].refusal.message).toBe("This lot is a customer's own material: it is held only for that customer's order lines, or for a work order made only for them.")
+    expect(body.results[0].reserved).toEqual([])
+    expect(body.created).toBe(0)
+    expect(await active()).toBe(before)
+  })
+})
+
 describe("FR-1g: the pick lists (inventory/issue) and the reserve: another customer's own lot", () => {
   const p3 = () => [A.P3, A.p3Lining, P3_CODE]
   const holdsNothingOfP3 = (body: unknown) => {
@@ -638,5 +714,95 @@ describe("FR-1g: a hold and an NCR of P1's lot (quality/holds, quality/ncr)", ()
       expect(rings([A.P1])).toBe(true)
       expect(rings('all')).toBe(true)
     }
+  })
+})
+
+describe("FR-1j (B3, F-I2): global search follows the lot's owner; the PPE register is found only through a grant of every customer", () => {
+  const QUIET: Log = { info: () => {}, warn: () => {}, error: () => {} }
+  const routesRoot = fileURLToPath(new URL('../../..', import.meta.url))
+  /** T-FR1J-REG-P1: a register entry of P1's; T-FR1J-REG-00: one of no customer (made in beforeAll, on SEED-WO-0001's style). */
+  const register = { p1: newId(), none: newId() }
+  const P1_REG = 'T-FR1J-REG-P1'
+  const NONE_REG = 'T-FR1J-REG-00'
+  const ownLotAndHide = [A.ownedLeather, A.p1Hide, A.p1Lining]
+  const find = async (session: string, q: string) => ok(session, 'GET', `/search?q=${encodeURIComponent(q)}&limit=50`)
+  const idsOf = (answer: Json): string[] => answer.results.map((row: Json) => row.recordId)
+  /** No hit and no count: one page holds every hit, what the answer counts is exactly what it shows, and none of it is these records. */
+  const nothingOf = (answer: Json, ids: readonly string[]) => {
+    for (const id of ids) expect(idsOf(answer)).not.toContain(id)
+    expect(answer.nextOffset).toBeNull()
+    expect(answer.total).toBe(answer.results.length)
+    const shown: Record<string, number> = {}
+    for (const row of answer.results as Json[]) shown[row.recordType] = (shown[row.recordType] ?? 0) + 1
+    expect(Object.fromEntries((answer.counts as Json[]).map((row) => [row.recordType, row.count]))).toEqual(shown)
+    // The query and its words echo what was typed; nothing else of the lot, its hide or P1's lining is in the answer.
+    const text = JSON.stringify({ ...answer, query: null, words: null })
+    for (const value of [...ownLotAndHide, OWNED_CODE, HIDE_CODE, P1_LINING_CODE]) expect(text).not.toContain(value)
+  }
+  const foundByNumber = async (session: string, q: string, id: string) => (await find(session, q)).results.find((row: Json) => row.recordId === id)?.match
+
+  beforeAll(async () => {
+    const reader = (parties: Grant['parties']): SessionContext => ({ audience: 'office', tenantId: A.tenant, actorId: A.member, grants: [grant(['compliance.register.view'], parties)] })
+    SESSIONS.registerEvery = reader('all')
+    SESSIONS.registerP1 = reader([A.P1])
+    SESSIONS.registerP2 = reader([A.P2])
+    const [workOrder] = await admin<{ styleId: string; companyId: string }>(`SELECT "styleId"::text AS "styleId", "companyId"::text AS "companyId" FROM "WorkOrder" WHERE id = $1`, [A.workOrder])
+    if (!workOrder) throw new Error('SEED-WO-0001 is missing.')
+    for (const [id, reference, party] of [[register.p1, P1_REG, A.P1], [register.none, NONE_REG, null]] as const) {
+      await admin(
+        `INSERT INTO "PpeRegisterEntry" (id, "tenantId", "companyId", reference, kind, "styleId", "partyId", "reportedAt", description)
+         VALUES ($1, $2, $3, $4, 'NON_CONFORMITY', $5, $6, now(), 'Made up: FR-1j search test.')`,
+        [id, A.tenant, workOrder.companyId, reference, workOrder.styleId, party],
+      )
+    }
+    await rebuildIndex(callerFor(database, systemContext(A.tenant, 'fr1j-search')), await loadIndexers(routesRoot), {
+      recordTypes: ['Lot', 'Hide', 'StockCount', 'PpeRegisterEntry'],
+      key: `fr1j-search-${run}`,
+    })
+  })
+
+  it("the P2 person finds neither P1's own lot nor its hide by their codes (no hit, no count); the P1 and every-customer people do", async () => {
+    for (const [code, id] of [[OWNED_CODE, A.ownedLeather], [HIDE_CODE, A.p1Hide]] as const) {
+      nothingOf(await find('p2', code), ownLotAndHide)
+      for (const session of ['p1', 'every']) expect(await foundByNumber(session, code, id), `${session} ${code}`).toBe('number')
+    }
+    // The entries carry P1; our own lot of the same leather carries no customer, as before.
+    const entries = await admin(`SELECT "recordId"::text AS id, "partyId"::text AS party, "everyParty" FROM "SearchEntry" WHERE "tenantId" = $1 AND "recordId" = ANY($2::uuid[]) ORDER BY "recordType", "recordId"`, [A.tenant, [A.ownedLeather, A.p1Hide, A.leatherLot]])
+    expect(entries).toEqual(expect.arrayContaining([{ id: A.ownedLeather, party: A.P1, everyParty: false }, { id: A.p1Hide, party: A.P1, everyParty: false }, { id: A.leatherLot, party: null, everyParty: false }]))
+  })
+
+  it('the PPE register: a person limited to some customers finds no entry (P1’s, or of no customer), no hit and no count; an every-customer person finds both', async () => {
+    for (const [reference, id] of [[P1_REG, register.p1], [NONE_REG, register.none]] as const) {
+      for (const session of ['registerP1', 'registerP2']) {
+        const answer = await find(session, reference)
+        expect(answer.results, `${session} ${reference}`).toEqual([])
+        expect(answer.counts, `${session} ${reference}`).toEqual([])
+        expect(answer.total, `${session} ${reference}`).toBe(0)
+      }
+      expect(await foundByNumber('registerEvery', reference, id), reference).toBe('number')
+    }
+  })
+
+  it('the re-read: entries written before FR-1j are read again once at the worker’s start; then nobody limited finds them, and it is done', async () => {
+    // As they were written before: P1's lot and hide of no customer, the register's entries open to every grant.
+    await admin(`UPDATE "SearchEntry" SET "partyId" = NULL WHERE "tenantId" = $1 AND "recordId" = ANY($2::uuid[])`, [A.tenant, [A.ownedLeather, A.p1Hide]])
+    await admin(`UPDATE "SearchEntry" SET "everyParty" = false WHERE "tenantId" = $1 AND "recordId" = ANY($2::uuid[])`, [A.tenant, [register.p1, register.none]])
+    // The leak as it stood.
+    expect(idsOf(await find('p2', OWNED_CODE))).toContain(A.ownedLeather)
+    expect(idsOf(await find('registerP2', NONE_REG))).toContain(register.none)
+    const indexers = await loadIndexers(routesRoot)
+    const rows = async () =>
+      (await admin<{ key: string }>(`SELECT "idempotencyKey" AS key FROM "AuditLog" WHERE "recordType" = 'Tenant' AND "recordId" = $1 AND action = 'search.rebuild' AND "idempotencyKey" LIKE $2`, [A.tenant, `${LOT_AND_REGISTER_REREAD.key}-%`])).map((row) => row.key)
+    expect(await indexNewTenants({ database, indexers, log: QUIET })).toMatchObject({ failed: 0 })
+    const done = await rows()
+    expect(done).toContain(rereadCompleteKey(LOT_AND_REGISTER_REREAD.key))
+    nothingOf(await find('p2', OWNED_CODE), ownLotAndHide)
+    nothingOf(await find('p2', HIDE_CODE), ownLotAndHide)
+    for (const [session, reference] of [['registerP2', NONE_REG], ['registerP1', P1_REG], ['registerP1', NONE_REG]] as const) expect((await find(session, reference)).total, `${session} ${reference}`).toBe(0)
+    expect(await foundByNumber('p1', OWNED_CODE, A.ownedLeather)).toBe('number')
+    expect(await foundByNumber('registerEvery', NONE_REG, register.none)).toBe('number')
+    // Done: the next start reads nothing of it again.
+    await indexNewTenants({ database, indexers, log: QUIET })
+    expect((await rows()).length).toBe(done.length)
   })
 })
