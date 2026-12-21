@@ -46,10 +46,13 @@ export function LinkedTab({ model, record, actions }: { model: ServiceRecordMode
               <li>
                 <span className="fw-svc-hint">{t('linked.garment')}</span> <span className="fw-svc-code">{serial.serial}</span>
               </li>
-              <li>
-                <ChevronRight size={14} aria-hidden /> <span className="fw-svc-hint">{t('linked.madeIn')}</span> <span className="fw-svc-code">{serial.workOrderNumber}</span>
-                {serial.batchNumber && <span className="fw-svc-hint">{t('linked.batch', { batch: serial.batchNumber })}</span>}
-              </li>
+              {/* FR-1h (review S-R1): no work order shown (a garment of a work order of no customer, to a person limited to some): no step. */}
+              {serial.workOrderNumber && (
+                <li>
+                  <ChevronRight size={14} aria-hidden /> <span className="fw-svc-hint">{t('linked.madeIn')}</span> <span className="fw-svc-code">{serial.workOrderNumber}</span>
+                  {serial.batchNumber && <span className="fw-svc-hint">{t('linked.batch', { batch: serial.batchNumber })}</span>}
+                </li>
+              )}
               {serial.salesOrderId && (
                 <li>
                   <ChevronRight size={14} aria-hidden />

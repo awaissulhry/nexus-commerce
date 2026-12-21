@@ -71,14 +71,16 @@ export async function wallGarmentValues<R extends AuditValues>(db: Reader, actor
   if (about.length === 0 || seesEveryCustomer(actor, AUDIT_READ)) return [...rows]
   // The cases' links as they are now (a page may not hold the row that linked them).
   const caseIds = [...new Set(about.filter((row) => row.recordType === 'ServiceCase').map((row) => row.recordId))]
-  const cases = caseIds.length > 0 ? await db.serviceCase.findMany({ where: { id: { in: caseIds } }, select: { id: true, garmentSerial: true, garmentBatch: true } }) : []
+  const cases = caseIds.length > 0 ? await db.serviceCase.findMany({ where: { id: { in: caseIds } }, select: { id: true, garmentSerial: true, garmentBatch: true, deliveredOn: true } }) : []
   const hidden = await hiddenLinksOf(db, { actor, permission: AUDIT_READ }, [...about.flatMap(linksIn), ...cases])
-  if (hidden.serials.size === 0 && hidden.batches.size === 0) return [...rows]
+  // FR-1h (review N-R2): a garment the reader sees only as their customer's from a work order of no customer may still wall the days.
+  if (hidden.serials.size === 0 && hidden.batches.size === 0 && (hidden.stockDays?.size ?? 0) === 0) return [...rows]
   const casesWalled = new Set(cases.filter((row) => linkHidden(row, hidden)).map((row) => row.id))
-  // A row that linked (or unlinked) a hidden garment or batch: the days of that time may be its customer's (as daysFor reads the case).
+  // A row that linked (or unlinked) a hidden garment or batch: the days of that time may be its customer's (as daysFor reads the case);
+  // FR-1h (N-R2): or that linked such a garment with a delivery day that is not its own shipment's.
   for (const row of about) {
     if (row.recordType !== 'ServiceCase') continue
-    if ([row.before, row.after].some((values) => linkHidden({ garmentSerial: textAt(values, 'garmentSerial'), garmentBatch: textAt(values, 'garmentBatch') }, hidden))) casesWalled.add(row.recordId)
+    if ([row.before, row.after].some((values) => linkHidden({ garmentSerial: textAt(values, 'garmentSerial'), garmentBatch: textAt(values, 'garmentBatch'), deliveredOn: textAt(values, 'deliveredOn') }, hidden))) casesWalled.add(row.recordId)
   }
   return rows.map((row) => {
     const keys = GARMENT_KEYS[row.recordType]

@@ -197,7 +197,7 @@ export function CaseTab({ model, record, actions }: { model: ServiceRecordModel;
                   { label: t('garment.colourway'), value: record.colourway ? `${record.colourway.code} · ${record.colourway.name}` : '—' },
                   { label: t('new.size'), value: record.size ?? '—' },
                   { label: t('garment.madeOn'), value: day(serial.madeOn) },
-                  { label: t('garment.workOrder'), value: serial.workOrderNumber },
+                  { label: t('garment.workOrder'), value: serial.workOrderNumber ?? '—' },
                   { label: t('garment.batch'), value: serial.batchNumber ?? '—' },
                   {
                     label: t('garment.shipment'),

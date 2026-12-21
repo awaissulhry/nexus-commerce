@@ -34,7 +34,9 @@ import { loadIndexers } from '../../../platform/search/registry'
  * P1 keeps every fill. FR-1e: the record history and the timeline (the audit values), a case of no customer whose delivery day
  * came from P1's batch, the search index and the lists' words (review S2, S3), the office edit of a public report whose QR batch
  * and serial do not agree (R1), a batch alone keeping the serial's link (N4) unless a batch of P3's own is linked (B-E1), a size edit keeping a stored pair
- * that does not agree (S-E1), the cover decision (S-E2), the reread cut short (S-E3), P3's portal repair request (N7). The factory-db seeds up to the service wave: SEED-SN-0001..0003 of batch SEED-BT-0003 (SEED-WO-0003, made
+ * that does not agree (S-E1), the cover decision (S-E2), the reread cut short (S-E3), P3's portal repair request (N7). FR-1h (the
+ * last describe): a garment of a work order of no customer that left for P1, as the desk limited to P1 reads it — no work order nor
+ * batch on any screen (S-R1), the batch on its label passes the label check (S-R2), a day not its own shipment's is not shown (N-R2). The factory-db seeds up to the service wave: SEED-SN-0001..0003 of batch SEED-BT-0003 (SEED-WO-0003, made
  * for P1, not shipped), batch SEED-BT-0001 shipped to P1, SVC-SEED-0001 (P1's open case about SEED-SN-0002). Every name, number
  * and word is made up. Written for the end check (not run in the PR): `node scripts/factory/run-pg-tests.mjs garment-wall`.
  */
@@ -299,10 +301,12 @@ async function p3WorkOrder(): Promise<string> {
   await h.db.admin.query('BEGIN')
   try {
     await h.db.admin.query('SET LOCAL session_replication_role = replica')
-    await h.db.admin.query(
+    const copied = await h.db.admin.query(
       `INSERT INTO "WorkOrder" SELECT (jsonb_populate_record(NULL::"WorkOrder", to_jsonb(w) || jsonb_build_object('id', $3::text, 'number', 'FR1E-WO-P3', 'batchNumber', $4::text, 'partyId', $5::text))).* FROM "WorkOrder" w WHERE w."tenantId" = $1 AND w."batchNumber" = $2`,
       [T, BT1, id, P3_BATCH, P3],
     )
+    // FR-1h (re-review NIT): exactly one copy (a seed without SEED-BT-0001 would copy nothing, and later tests would fail in other words).
+    expect(copied.rowCount, 'one copy of SEED-WO-0001').toBe(1)
     await h.db.admin.query('COMMIT')
   } catch (error) {
     await h.db.admin.query('ROLLBACK')
@@ -310,6 +314,61 @@ async function p3WorkOrder(): Promise<string> {
   }
   p3WorkOrderId = id
   return id
+}
+
+/**
+ * FR-1h (re-review of #3364: S-R1, S-R2, N-R2): a garment of a work order of NO customer (a sample, or a work order mixed before the
+ * one-customer rule) that LEFT for P1, the customer of the desk limited to P1 (N-E2: it is P1's, without its batch and work order).
+ * A copy of SEED-WO-0001 with no customer and its own number and batch; a copy of one of its cells with no order line; a copy of
+ * that cell's line on P1's shipment of SEED-BT-0001 that left (the shipment, its order line and size), moved onto the new cell; one
+ * serial of the new cell on that line. Copied past the triggers as p3WorkOrder: the reads under test take the work order's company,
+ * customer, style, number and batch, the cell's customer, the serial's line, and the shipment's customer, status and days. Each copy
+ * is exactly one row. Made once, for the last describe of the file (nothing before it reads the copies).
+ */
+const NO_CUSTOMER = { workOrder: 'FR1H-WO-NOCUST', batch: 'FR1H-BT-NOCUST', serial: 'FR1H-SN-NOCUST' }
+let noCustomer: { readonly workOrderId: string; readonly days: readonly string[] } | null = null
+async function noCustomerGarment(): Promise<{ readonly workOrderId: string; readonly days: readonly string[] }> {
+  if (noCustomer) return noCustomer
+  const rome = (column: string) => `to_char((${column} AT TIME ZONE 'Europe/Rome')::date, 'YYYY-MM-DD')`
+  const line = await one<{ id: string; cellId: string; shipped: string | null; delivered: string | null }>(
+    `SELECT l.id, l."workOrderSizeId" AS "cellId", ${rome('s."shippedAt"')} AS shipped, ${rome('s."deliveredAt"')} AS delivered
+       FROM "ShipmentLine" l JOIN "Shipment" s ON s.id = l."shipmentId" JOIN "WorkOrder" w ON w.id = l."workOrderId"
+      WHERE l."tenantId" = $1 AND w."batchNumber" = $2 AND s."partyId" = $3 AND s.status IN ('SHIPPED', 'DELIVERED') ORDER BY l.id LIMIT 1`,
+    [T, BT1, P1],
+  )
+  expect(line, "a line of P1's shipment of SEED-BT-0001 that left").toBeDefined()
+  const ids = { workOrderId: newId(), cellId: newId(), lineId: newId(), serialId: newId() }
+  const copyOne = async (what: string, sql: string, values: unknown[]) => expect((await h.db.admin.query(sql, values)).rowCount, what).toBe(1)
+  await h.db.admin.query('BEGIN')
+  try {
+    await h.db.admin.query('SET LOCAL session_replication_role = replica')
+    await copyOne(
+      'the work order of no customer',
+      `INSERT INTO "WorkOrder" SELECT (jsonb_populate_record(NULL::"WorkOrder", to_jsonb(w) || jsonb_build_object('id', $3::text, 'number', $4::text, 'batchNumber', $5::text, 'partyId', NULL))).* FROM "WorkOrder" w WHERE w."tenantId" = $1 AND w."batchNumber" = $2`,
+      [T, BT1, ids.workOrderId, NO_CUSTOMER.workOrder, NO_CUSTOMER.batch],
+    )
+    await copyOne(
+      'its cell',
+      `INSERT INTO "WorkOrderSize" SELECT (jsonb_populate_record(NULL::"WorkOrderSize", to_jsonb(c) || jsonb_build_object('id', $2::text, 'workOrderId', $3::text, 'salesOrderLineId', NULL, 'partyId', NULL, 'quantity', 1))).* FROM "WorkOrderSize" c WHERE c.id = $1`,
+      [line.cellId, ids.cellId, ids.workOrderId],
+    )
+    await copyOne(
+      "its line on P1's shipment",
+      `INSERT INTO "ShipmentLine" SELECT (jsonb_populate_record(NULL::"ShipmentLine", to_jsonb(l) || jsonb_build_object('id', $2::text, 'workOrderId', $3::text, 'workOrderSizeId', $4::text, 'parcelId', NULL, 'quantity', 1))).* FROM "ShipmentLine" l WHERE l.id = $1`,
+      [line.id, ids.lineId, ids.workOrderId, ids.cellId],
+    )
+    await copyOne(
+      'its serial',
+      `INSERT INTO "GarmentSerial" (id, "tenantId", "siteId", "workOrderId", "workOrderSizeId", serial, status, "shipmentLineId") SELECT $1::uuid, c."tenantId", c."siteId", c."workOrderId", c.id, $2::text, 'SHIPPED'::"GarmentSerialStatus", $3::uuid FROM "WorkOrderSize" c WHERE c.id = $4::uuid`,
+      [ids.serialId, NO_CUSTOMER.serial, ids.lineId, ids.cellId],
+    )
+    await h.db.admin.query('COMMIT')
+  } catch (error) {
+    await h.db.admin.query('ROLLBACK')
+    throw error
+  }
+  noCustomer = { workOrderId: ids.workOrderId, days: [line.shipped, line.delivered].filter((day): day is string => day !== null) }
+  return noCustomer
 }
 
 const QUIET: Log = { info: () => {}, warn: () => {}, error: () => {} }
@@ -735,5 +794,94 @@ describe("FR-1: P1's private label — the brand wall stops, whatever style is t
     expect(JSON.stringify(preview)).not.toContain("customer's own label you do not work for")
     expect(preview.garment.hidden).toEqual({ serial: null, batch: null })
     expect(preview.draft).toMatchObject({ garmentSerial: SN2, garmentBatch: 'SEED-BT-0003', styleId: expect.any(String) })
+  })
+})
+
+describe('FR-1h: a garment of a work order of no customer that left for P1, as the desk limited to P1 reads it (re-review of #3364: S-R1, S-R2, N-R2)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const p1Body = { companyId: companyA, partyId: P1 }
+  /** What the desk limited to P1 must never read of it: its work order (number and id) and its batch (every customer's). */
+  let workOrderFacts: string[] = []
+  const factsIn = (answer: Reply, typed: readonly string[] = []): string[] => workOrderFacts.filter((fact) => !typed.includes(fact) && JSON.stringify(answer.body).includes(fact))
+
+  beforeAll(async () => {
+    await stylesOf(null)
+    workOrderFacts = [NO_CUSTOMER.workOrder, NO_CUSTOMER.batch, (await noCustomerGarment()).workOrderId]
+  })
+
+  it('S-R1: the case, repair and complaint screens show it as P1’s without its work order or batch; the every-customer desk reads both', async () => {
+    const preview = await post(browsers.p1, '/sales/service/cases/preview', { ...p1Body, kind: 'WARRANTY', channel: 'PHONE', serial: NO_CUSTOMER.serial, problem: 'MADE-UP-FR1H: the zip.' })
+    const body = await done(preview)
+    expect(body.garment.hidden).toEqual({ serial: null, batch: null })
+    expect(body.garment.serial).toMatchObject({ serial: NO_CUSTOMER.serial, workOrderNumber: null, batchNumber: null, shipment: { partyId: P1 } })
+    expect(body.draft).toMatchObject({ garmentSerial: NO_CUSTOMER.serial, garmentBatch: null, batchNumber: null })
+    expect(factsIn(preview)).toEqual([])
+    // The repair and the complaint read the same garment through the same rule (garmentFor).
+    const repair = await post(browsers.p1, '/sales/repairs/preview', { ...p1Body, kind: 'REPAIR', serial: NO_CUSTOMER.serial, problem: 'MADE-UP-FR1H: the cuff.' })
+    expect((await done(repair)).garment, JSON.stringify(repair.body)).toMatchObject({ workOrderNumber: null, batchNumber: null })
+    expect(factsIn(repair)).toEqual([])
+    const complaint = await post(browsers.p1, '/quality/complaints/preview', { ...p1Body, channel: 'EMAIL', description: 'MADE-UP-FR1H: the zip broke.', serial: NO_CUSTOMER.serial })
+    expect((await done(complaint)).garment, JSON.stringify(complaint.body)).toMatchObject({ workOrderNumber: null, batchNumber: null })
+    expect(factsIn(complaint)).toEqual([])
+    // The case screen: the every-customer desk opens P1's case about it (its links stored whole); the desk limited to P1 reads it.
+    const caseId = (await done(await post(browsers.desk, '/sales/service/cases', { ...p1Body, kind: 'WARRANTY', channel: 'PHONE', serial: NO_CUSTOMER.serial, problem: 'MADE-UP-FR1H: the collar.' }), 201)).case.id
+    expect(await one(`SELECT "garmentSerial", "garmentBatch" FROM "ServiceCase" WHERE id = $1`, [caseId])).toEqual({ garmentSerial: NO_CUSTOMER.serial, garmentBatch: NO_CUSTOMER.batch })
+    const record = await browsers.p1.get(`/sales/service/cases/${caseId}`)
+    expect(record.status, JSON.stringify(record.body)).toBe(200)
+    expect((record.body as Json).case).toMatchObject({ garmentSerial: NO_CUSTOMER.serial, garmentBatch: null, batchNumber: null, garment: { serial: { serial: NO_CUSTOMER.serial, workOrderNumber: null, batchNumber: null } } })
+    expect(factsIn(record)).toEqual([])
+    const history = await browsers.p1.get(`/audit/ServiceCase/${caseId}`)
+    expect(history.status, JSON.stringify(history.body)).toBe(200)
+    expect(factsIn(history)).toEqual([])
+    // Who reaches every customer reads its work order and batch, as today.
+    expect((await done(await browsers.desk.get(`/sales/service/cases/${caseId}`))).case.garment.serial).toMatchObject({ workOrderNumber: NO_CUSTOMER.workOrder, batchNumber: NO_CUSTOMER.batch })
+  })
+
+  it('S-R2: the label check reads its real batch without saying it: the batch on its label passes; another is refused in words that name no batch', async () => {
+    const preview = (batchNumber: string) => post(browsers.p1, '/sales/service/cases/preview', { ...p1Body, kind: 'WARRANTY', channel: 'PHONE', serial: NO_CUSTOMER.serial, batchNumber, problem: 'MADE-UP-FR1H: the zip.' })
+    // Its own batch, typed from the label: no stop (before FR-1h, a false "This serial is not of the batch named").
+    const own = await preview(NO_CUSTOMER.batch)
+    const ownBody = await done(own)
+    expect(ownBody.problems, JSON.stringify(ownBody.problems)).toEqual([])
+    expect(ownBody.ok).toBe(true)
+    expect(ownBody.draft).toMatchObject({ garmentSerial: NO_CUSTOMER.serial, batchNumber: NO_CUSTOMER.batch, garmentBatch: null })
+    expect(factsIn(own, [NO_CUSTOMER.batch])).toEqual([])
+    // Another batch (P1's own SEED-BT-0001, one this desk sees): refused, in words that name no batch at all.
+    const other = await preview(BT1)
+    const otherBody = await done(other)
+    expect(otherBody.ok).toBe(false)
+    expect(otherBody.problems).toContainEqual({ path: 'body/batchNumber', message: 'This serial is not of the batch named: check the serial or the batch.' })
+    expect(JSON.stringify(otherBody.problems)).not.toContain(BT1)
+    expect(factsIn(other)).toEqual([])
+    // Opened with the batch on its label: it goes; the batch is kept as typed, and nothing of the work order is linked.
+    const opened = await post(browsers.p1, '/sales/service/cases', { ...p1Body, kind: 'WARRANTY', channel: 'PHONE', serial: NO_CUSTOMER.serial, batchNumber: NO_CUSTOMER.batch, problem: 'MADE-UP-FR1H: the cuff.' })
+    expect(opened.status, JSON.stringify(opened.body)).toBe(201)
+    expect(factsIn(opened, [NO_CUSTOMER.batch])).toEqual([])
+    expect(await one(`SELECT "garmentSerial", "batchNumber", "garmentBatch" FROM "ServiceCase" WHERE id = $1`, [(opened.body as Json).case.id])).toEqual({ garmentSerial: NO_CUSTOMER.serial, batchNumber: NO_CUSTOMER.batch, garmentBatch: null })
+  })
+
+  it('N-R2: a delivery day the case holds that is not its own shipment’s (its batch’s, filled before it left) is not shown to the desk limited to P1; its own day is', async () => {
+    const { days: ownDays } = await noCustomerGarment()
+    // A case of no customer about it (every desk of the company reads it), opened by the every-customer desk: its own shipment's day.
+    const caseId = (await done(await post(browsers.desk, '/sales/service/cases', { companyId: companyA, kind: 'WARRANTY', channel: 'PHONE', serial: NO_CUSTOMER.serial, problem: 'MADE-UP-FR1H: the hem.' }), 201)).case.id
+    const stored = await one<{ deliveredOn: string | null }>(`SELECT to_char("deliveredOn", 'YYYY-MM-DD') AS "deliveredOn" FROM "ServiceCase" WHERE id = $1`, [caseId])
+    expect(ownDays).toContain(stored.deliveredOn)
+    const warranty = async (browser: Browser) => (await done(await browser.get(`/sales/service/cases/${caseId}`))).case.warranty as Json
+    expect(await warranty(browsers.p1)).toMatchObject({ deliveredOn: stored.deliveredOn })
+    // As if it had been opened before its shipment left: the day of the batch's only delivery (made up, another day) and the legal
+    // guarantee counted from it.
+    const otherDay = '2025-01-15'
+    const otherEnd = '2027-01-15'
+    expect(ownDays).not.toContain(otherDay)
+    await admin(`UPDATE "ServiceCase" SET "deliveredOn" = $2::date, "legalGuaranteeEndsOn" = $3::date WHERE id = $1`, [caseId, otherDay, otherEnd])
+    const p1 = await browsers.p1.get(`/sales/service/cases/${caseId}`)
+    expect(p1.status, JSON.stringify(p1.body)).toBe(200)
+    expect((p1.body as Json).case.warranty).toMatchObject({ deliveredOn: null, legalGuaranteeEndsOn: null, suggestedDeliveredOn: null })
+    for (const day of [otherDay, otherEnd]) expect(JSON.stringify(p1.body)).not.toContain(day)
+    // Nor in the case's history: its days are left out while the case holds such a day.
+    const history = await browsers.p1.get(`/audit/ServiceCase/${caseId}`)
+    expect(history.status, JSON.stringify(history.body)).toBe(200)
+    expect(JSON.stringify(history.body)).not.toContain(`"deliveredOn"`)
+    // Who reaches every customer reads the days as stored.
+    expect(await warranty(browsers.desk)).toMatchObject({ deliveredOn: otherDay, legalGuaranteeEndsOn: otherEnd })
   })
 })

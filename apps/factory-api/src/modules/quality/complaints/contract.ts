@@ -109,7 +109,8 @@ export const complaintView = complaintRow.extend({
   /** Our garment that carries the serial: made on, its work order and batch, the shipment it left on, made for this customer. */
   garment: output({
     madeOn: businessDate(),
-    workOrderNumber: z.string(),
+    /** FR-1h (review S-R1): null, as the batch, for a stock garment its customer's person sees. */
+    workOrderNumber: z.string().nullable(),
     batchNumber: z.string().nullable(),
     shipment: output({ id: id(), number: z.string() }).nullable(),
     forThisCustomer: z.boolean(),
@@ -247,7 +248,7 @@ export const previewContract = defineContract({
         shipmentId: id().nullable(),
         salesOrderId: id().nullable(),
       }),
-      garment: output({ madeOn: businessDate(), workOrderNumber: z.string(), batchNumber: z.string().nullable(), shipment: output({ id: id(), number: z.string() }).nullable(), forThisCustomer: z.boolean() }).nullable(),
+      garment: output({ madeOn: businessDate(), workOrderNumber: z.string().nullable() /* FR-1h (S-R1) */, batchNumber: z.string().nullable(), shipment: output({ id: id(), number: z.string() }).nullable(), forThisCustomer: z.boolean() }).nullable(),
       /** FR-1: why our garment with this serial shows nothing to the person (then `garment` is null). */
       garmentHidden,
       /** The customer's other open complaints (a duplicate?), newest first. */

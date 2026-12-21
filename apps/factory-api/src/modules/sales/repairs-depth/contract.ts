@@ -166,7 +166,7 @@ export const intakeAnswer = output({
       serial: z.string().nullable(),
       /** The serial when it is one of ours (the garment's history). */
       garmentSerial: z.string().nullable(),
-      ours: output({ style: ref.nullable(), size: z.string(), madeOn: businessDate(), workOrderNumber: z.string(), batchNumber: z.string().nullable(), forThisCustomer: z.boolean() }).nullable(),
+      ours: output({ style: ref.nullable(), size: z.string(), madeOn: businessDate(), workOrderNumber: z.string().nullable() /* FR-1h (S-R1) */, batchNumber: z.string().nullable(), forThisCustomer: z.boolean() }).nullable(),
       /** The other repairs of this garment the reader sees (FR-1b). */
       otherRepairs: z.number().int(),
       /** FR-1b: why our garment with this serial shows nothing to the reader (its words name nobody). */
