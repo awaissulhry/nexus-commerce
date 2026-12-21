@@ -294,6 +294,7 @@ export async function changeRepair(caller: CommandCaller, repairId: string, body
           problems,
           warnings,
           { actor, permission: SALES_REPAIRS_VIEW }, // FR-1: fills and links only what the person reaches
+          { serial: body.serial !== undefined && blank(body.serial) !== repair.serial, styleId: styleChanged }, // FR-1e (review R1)
         )
         // PR-1d (the brand wall, a hard stop, as when a repair is made): a garment of another customer's private-label style — every
         // style named, typed or stored, and the one the serial really is (FR-1 review B1).

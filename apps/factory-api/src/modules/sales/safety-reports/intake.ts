@@ -25,7 +25,7 @@ import { heldRoles } from '../../../platform/auth/roles/access'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { followInCommand } from '../../../platform/threads/followers'
 import { blank, openInCommand, planGarment, planParty, refuse, type GarmentPlan } from '../service/open'
-import type { Sight } from '../service/store' // FR-1
+import { SYSTEM_SIGHT, type Sight } from '../service/store' // FR-1, FR-1e (review N5: the system is named)
 import { mayOn } from './access'
 import { asDay, type Reader } from './store'
 
@@ -120,7 +120,7 @@ export async function planIntake(db: Reader, door: IntakeDoor, body: IntakeBody,
   // FR-1: at the office door our garment fills and links only what the person reaches; the outside doors (the tenant's system,
   // the portal person) send no garment fact back (the report's number only) and, review S1, their answer never depends on whether
   // the label agrees with our records (no batch or style can be tried against a serial). The links stay, for a recall.
-  const sight: Sight | null = door.actor.kind === 'office' ? { actor: actorOf(door.actor.context), permission: SALES_SAFETY_VIEW } : null
+  const sight: Sight = door.actor.kind === 'office' ? { actor: actorOf(door.actor.context), permission: SALES_SAFETY_VIEW } : SYSTEM_SIGHT
   const garment = await planGarment(db, asked, { companyId: company.id, partyId }, problems, warnings, sight, door.actor.kind === 'office' ? 'office' : 'outside')
   if (door.actor.kind === 'office') problems.push(...(await safetyOwnerProblems(db, door.actor.context, door.ownerId, { companyId: company.id, partyId }, now)))
   return { plan: problems.length === 0 ? { garment, partyId, contactId, accident: accidentNeeded(body) } : null, problems, warnings }

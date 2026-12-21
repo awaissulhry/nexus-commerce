@@ -8,6 +8,7 @@ import { allocateNumber } from '../../../platform/numbering/allocate'
 import type { ClaimScope } from '../portal-returns/create'
 import type { Place } from '../portal-returns/store'
 import { garmentOf, type Reader } from '../repairs/store'
+import { garmentFor, hiddenWords } from '../service/store' // FR-1e (review N7)
 
 /**
  * A repair or alteration asked for from outside (B-W2b-342; SAL-384 repair request form, follow-up RR1:02 "The portal and
@@ -18,8 +19,10 @@ import { garmentOf, type Reader } from '../repairs/store'
  *   the garment   an item of the party we delivered (an order line of the portal's company, a claim link's own order or
  *                 shipment) gives its style and colour; the serial on its label, when it is one of ours, is the repair's
  *                 garment of ours (garmentSerial: the history of the garment); its style, colour and size fill what the item
- *                 does not say only when it was made for this customer (or for stock): a garment made for another customer
- *                 never shows that customer's style. An unknown style counts as protective (W2a: safe by default).
+ *                 does not say. FR-1e (review N7): only when the garment is wholly this customer's (the one rule,
+ *                 ../service/store.ts garmentFor, as the customer's own portal sees it: its work order, the customer it was
+ *                 made for and left for, its style's brand); else it is not linked, fills nothing, and the words (kept for
+ *                 the office) name nobody. An unknown style counts as protective (W2a: safe by default).
  *   one at a time a serial with a repair open (also another customer's) is refused: one repair at a time per garment
  *                 (W2a's advisory lock on the serial, so two taps make one).
  *   the repair    AWAITING_GOODS, channel PORTAL or LINK (never changes), what is wrong and the work wanted, no owner yet
@@ -87,16 +90,18 @@ export async function planRequest(db: Reader, place: Place, scope: ClaimScope, b
     colourwayId = line!.colourwayId
   }
   const serial = blank(body.serial)
-  const garment = await garmentOf(db, serial)
-  const ours = garment !== null && (garment.partyId === null || garment.partyId === place.partyId)
-  if (garment && !ours) warnings.push(`Serial ${garment.serial} was made for another customer's order: check the label when the garment arrives.`)
-  if (garment && ours && styleId && garment.styleId !== styleId) warnings.push(`Serial ${garment.serial} is a garment of another style than the item picked: check the label when the garment arrives.`)
-  if (garment && ours && !styleId) {
+  // FR-1e (review N7): the customer's own sight (garmentFor's rule), no longer "made for this customer or for stock" alone.
+  const found = await garmentOf(db, serial)
+  const seen = garmentFor({ partyId: place.partyId }, found)
+  const garment = seen.garment
+  if (found && seen.hidden) warnings.push(hiddenWords(seen.hidden, `Serial ${found.serial}`))
+  if (garment && styleId && garment.styleId !== styleId) warnings.push(`Serial ${garment.serial} is a garment of another style than the item picked: check the label when the garment arrives.`)
+  if (garment && !styleId) {
     styleId = garment.styleId
     colourwayId = garment.colourwayId
   }
-  const size = blank(body.size) ?? (garment && ours ? garment.size : null)
-  if (serial && !garment) warnings.push(`No garment of ours carries serial ${serial}: the style, colour and size are as the customer picked them.`)
+  const size = blank(body.size) ?? (garment ? garment.size : null)
+  if (serial && !found) warnings.push(`No garment of ours carries serial ${serial}: the style, colour and size are as the customer picked them.`)
   const style = styleId ? await db.style.findUnique({ where: { id: styleId }, select: { ppeCategory: true } }) : null
   // The site: the claim link's shipment's, else the company's only active plant.
   if (scope.shipmentId) siteId = (await db.shipment.findUnique({ where: { id: scope.shipmentId }, select: { siteId: true } }))?.siteId ?? null

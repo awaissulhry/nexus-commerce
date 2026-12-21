@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { publicDocCodeOf } from '@nexus/factory-domain/compliance/public-doc/code'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -17,6 +18,10 @@ import { usePortalOptions } from '../../../platform/auth/portal/service'
 import { freshGuard, mailedCode, portalBrowser, portalWorld } from '../../../platform/auth/portal/testing/portal'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, startHarness, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
+import { callerFor } from '../../../core/command'
+import { systemContext } from '../../../platform/outbox/system'
+import { rebuildIndex } from '../../../platform/search/indexing'
+import { loadIndexers } from '../../../platform/search/registry'
 
 /**
  * FR-1 (fix round 2026-12-21; the Owner's rule: the facts of a garment go only to a person who reaches the customer it was made
@@ -25,7 +30,9 @@ import { addUser, Browser, startHarness, type Harness, type TestTenant } from '.
  * the WHOLE JSON answer (facts, problems and warnings) scanned for P1's numbers, ids and days (a door may allow only what it
  * typed itself). Run twice: the garments' styles as OUR OWN collection (no brand: the facts are hidden with a warning, and the
  * work goes on) and as P1's private label (the brand wall stops, whatever style is typed or stored: review B1). A desk limited to
- * P1 keeps every fill. A door marked `later` still leaks (named, for a later PR): its test passes only while it leaks. The factory-db seeds up to the service wave: SEED-SN-0001..0003 of batch SEED-BT-0003 (SEED-WO-0003, made
+ * P1 keeps every fill. FR-1e: the record history and the timeline (the audit values), a case of no customer whose delivery day
+ * came from P1's batch, the search index and the lists' words (review S2, S3), the office edit of a public report whose QR batch
+ * and serial do not agree (R1), a batch alone keeping the serial's link (N4), P3's portal repair request (N7). The factory-db seeds up to the service wave: SEED-SN-0001..0003 of batch SEED-BT-0003 (SEED-WO-0003, made
  * for P1, not shipped), batch SEED-BT-0001 shipped to P1, SVC-SEED-0001 (P1's open case about SEED-SN-0002). Every name, number
  * and word is made up. Written for the end check (not run in the PR): `node scripts/factory/run-pg-tests.mjs garment-wall`.
  */
@@ -67,7 +74,7 @@ const daysAgo = (days: number) => new Date(h.clock.now().getTime() - days * 86_4
 const versionOf = async (table: 'ServiceCase' | 'RepairOrder' | 'ProductSafetyReport' | 'Complaint', id: string) => (await one<{ version: number }>(`SELECT version FROM "${table}" WHERE id = $1`, [id])).version
 
 // One role for every desk: the every-customer desk holds it for all customers, the limited desks for P3 (or P1) only. audit.read:
-// the record history door (review S3, a later PR).
+// the record history doors (review S3, FR-1e).
 const DESK: Permission[] = [
   'home.view',
   'partners.view',
@@ -137,7 +144,7 @@ let secrets: string[] = []
 let brandSecrets: string[] = []
 let days: string[] = []
 /** The records the every-customer desk made for P3 about P1's garment SEED-SN-0003 (their stored links point at it). */
-const made = { caseId: '', repairId: '', complaintId: '', reportId: '', portalComplaintId: '' }
+const made = { caseId: '', repairId: '', complaintId: '', reportId: '', portalComplaintId: '', noPartyCaseId: '' }
 let publicCode = ''
 /** SEED-BT-0003's work order (P1's), for the case-link door; SEED-JKT-02's id, the own style the B1 door types. */
 let p1WorkOrderId = ''
@@ -210,6 +217,8 @@ beforeAll(async () => {
       201,
     )
   ).report.id
+  // FR-1e (review S3): a case of no customer about P1's delivered batch SEED-BT-0001: its delivery day is P1's shipment's.
+  made.noPartyCaseId = (await done(await post(browsers.desk, '/sales/service/cases', { companyId: companyA, kind: 'WARRANTY', channel: 'PHONE', batchNumber: BT1, problem: 'MADE-UP-FR1E: the lining tore.' }), 201)).case.id
   // The stored links (the precondition of every read below).
   expect(await one(`SELECT "garmentSerial", "garmentBatch" FROM "ServiceCase" WHERE id = $1`, [made.caseId])).toEqual({ garmentSerial: SN3, garmentBatch: 'SEED-BT-0003' })
   expect(await one(`SELECT "batchNumber" FROM "Complaint" WHERE id = $1`, [made.complaintId])).toEqual({ batchNumber: 'SEED-BT-0003' })
@@ -270,11 +279,16 @@ interface Door {
   readonly allow?: readonly string[]
   /** A list: other rows' days are in it, so the days are not scanned. */
   readonly list?: boolean
-  /** Still leaks, for a later PR (named here): the test passes only while it leaks; when it is fixed, drop this. */
-  readonly later?: string
 }
 
 const serialBody = { companyId: companyA, partyId: P3 }
+
+/** FR-1e (review N7): P3's portal asks a repair of SEED-SN-0002 (P1's), then the request is cancelled (one open repair per garment). */
+async function portalRepairOfSn2(problem: string): Promise<Reply> {
+  const answer = await post(portalP3, '/portal/repairs', { kind: 'REPAIR', serial: SN2, problem })
+  await admin(`UPDATE "RepairOrder" SET stage = 'CANCELLED' WHERE "tenantId" = $1 AND "partyId" = $2 AND serial = $3 AND channel = 'PORTAL'`, [T, P3, SN2])
+  return answer
+}
 /** Every route that takes or shows a garment's serial or batch, as the desk limited to P3 (and P3's portal, and the public page). */
 const DOORS: readonly Door[] = [
   // Service cases (#1, #2, #4, the case record and change: view.ts, open.ts, steps.ts, store.ts rowView).
@@ -340,8 +354,27 @@ const DOORS: readonly Door[] = [
   { name: "P3's portal: a safety report about P1's garment", send: () => post(portalP3, '/portal/safety-reports', { serial: SN2, whatHappened: 'MADE-UP-FR1: the zip opened.', injured: false }), status: { own: [201, 400], brand: [201, 400] } },
   // #2, review S1: the batch on the QR is SEED-BT-0001, the serial is of SEED-BT-0003: the page answers as for a serial that agrees.
   { name: 'the public page: a serial of another batch', send: () => anonymous('/public/safety-reports', { code: publicCode, serial: SN2, whatHappened: 'MADE-UP-FR1: the collar.', injured: false, reporter: { email: 'reader.fr1@example.com' } }), status: { own: [201], brand: [201] } },
-  // Review S3 (a later PR, FR-1e): the case's history shows the links the every-customer desk stored in its audit values.
-  { name: "the case's audit history", send: () => browsers.limited.get(`/audit/ServiceCase/${made.caseId}`), status: { own: [200], brand: [200] }, later: 'review S3: audit values, FR-1e' },
+  // FR-1e (review S3): the audit values the every-customer desk stored — the record's history, the log, the audit search, the timeline.
+  { name: "the case's audit history", send: () => browsers.limited.get(`/audit/ServiceCase/${made.caseId}`), status: { own: [200], brand: [200] } },
+  { name: "the report's audit history", send: () => browsers.limited.get(`/audit/ProductSafetyReport/${made.reportId}`), status: { own: [200], brand: [200] } },
+  { name: "the complaint's audit history", send: () => browsers.limited.get(`/audit/Complaint/${made.complaintId}`), status: { own: [200], brand: [200] } },
+  { name: "the repair's audit history", send: () => browsers.limited.get(`/audit/RepairOrder/${made.repairId}`), status: { own: [200], brand: [200] } },
+  { name: 'the audit log naming the case', send: () => browsers.limited.get(`/audit?recordType=ServiceCase&recordId=${made.caseId}&limit=50`), status: { own: [200], brand: [200] } },
+  { name: 'the audit search', send: () => browsers.limited.get('/audit/search?limit=100'), status: { own: [200], brand: [200] }, list: true },
+  { name: "the case's timeline", send: () => browsers.limited.get(`/threads/ServiceCase/${made.caseId}/timeline`), status: { own: [200], brand: [200, 404] } },
+  { name: "the report's timeline", send: () => browsers.limited.get(`/threads/ProductSafetyReport/${made.reportId}/timeline`), status: { own: [200], brand: [200, 404] } },
+  // FR-1e (review S3): a case of no customer whose delivery day and batch are P1's (record, history, timeline).
+  // Brand mode: 404 when the batch's style (P1's label then) was filled into the case, else read walled.
+  { name: 'a case of no customer about P1’s delivered batch', send: () => browsers.limited.get(`/sales/service/cases/${made.noPartyCaseId}`), status: { own: [200], brand: [200, 404] } },
+  { name: "that case's audit history", send: () => browsers.limited.get(`/audit/ServiceCase/${made.noPartyCaseId}`), status: { own: [200], brand: [200] } },
+  { name: "that case's timeline", send: () => browsers.limited.get(`/threads/ServiceCase/${made.noPartyCaseId}/timeline`), status: { own: [200], brand: [200, 404] } },
+  { name: 'the case list under the Cover filter', send: () => browsers.limited.get('/sales/service/cases?view=all&cover=LEGAL_GUARANTEE'), status: { own: [200], brand: [200] }, list: true },
+  // FR-1e (review S2): the lists' words — the batch of P1's garment finds nothing of P3's.
+  { name: 'the case list, searched by the batch', send: () => browsers.limited.get('/sales/service/cases?view=all&q=SEED-BT-0003'), status: { own: [200], brand: [200] }, list: true },
+  { name: 'the complaint list, searched by the batch', send: () => browsers.limited.get('/quality/complaints?view=all&q=SEED-BT-0003'), status: { own: [200], brand: [200] }, list: true },
+  { name: 'the safety list, filtered by the batch', send: () => browsers.limited.get('/sales/safety-reports?view=all&batch=SEED-BT-0003'), status: { own: [200], brand: [200] }, list: true },
+  // FR-1e (review N7): P3's portal asks a repair of P1's garment: nothing of it is linked or filled (cancelled after: one per garment).
+  { name: "P3's portal: a repair request about P1's garment", send: () => portalRepairOfSn2('MADE-UP-FR1E: the knee seam.'), status: { own: [201], brand: [201] } },
 ]
 
 /** P1's facts in a whole answer (the door's own typed values aside). */
@@ -352,19 +385,11 @@ function leaksOf(door: Pick<Door, 'allow' | 'list'>, mode: Mode, answer: Reply):
 }
 
 function scan(mode: Mode) {
-  it.each(DOORS.filter((door) => !door.later).map((door) => [door.name, door] as const))(`%s: nothing of P1's garment in the whole answer (${mode})`, async (_name, door) => {
+  it.each(DOORS.map((door) => [door.name, door] as const))(`%s: nothing of P1's garment in the whole answer (${mode})`, async (_name, door) => {
     const answer = await door.send()
     expect(door.status[mode], JSON.stringify(answer.body)).toContain(answer.status)
     expect(leaksOf(door, mode, answer)).toEqual([])
   })
-  for (const door of DOORS.filter((row) => row.later)) {
-    // Passes only while it leaks; a wrong status is no leak (then this test fails, and says so).
-    it.fails(`${door.name}: still leaks (${door.later}) (${mode})`, async () => {
-      const answer = await door.send()
-      if (!door.status[mode].includes(answer.status)) return
-      expect(leaksOf(door, mode, answer)).toEqual([])
-    })
-  }
 }
 
 describe('FR-1: our own collection — the facts are hidden with words that name nobody, and the work goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
@@ -411,6 +436,111 @@ describe('FR-1: our own collection — the facts are hidden with words that name
     expect(complaint.complaint).toMatchObject({ serial: SN3, batchNumber: null, garment: null, garmentHidden: 'OTHER_CUSTOMER' })
     const report = await done(await browsers.limited.get(`/sales/safety-reports/${made.reportId}`))
     expect(report.report).toMatchObject({ serial: SN3, garmentSerial: null, garmentBatch: null, batchNumber: null })
+  })
+
+  it('FR-1e (review S3): a case of no customer shows P1’s delivery day only to who reaches P1; the Cover filter reads the same', async () => {
+    const stored = await one<{ number: string; deliveredOn: string | null; garmentBatch: string | null }>(
+      `SELECT number, to_char("deliveredOn", 'YYYY-MM-DD') AS "deliveredOn", "garmentBatch" FROM "ServiceCase" WHERE id = $1`,
+      [made.noPartyCaseId],
+    )
+    // The precondition: the desk's case took its delivery day from P1's shipment of the batch.
+    expect(stored.garmentBatch).toBe(BT1)
+    expect(stored.deliveredOn, 'the day of P1’s delivery of SEED-BT-0001').not.toBeNull()
+    expect((await done(await browsers.desk.get(`/sales/service/cases/${made.noPartyCaseId}`))).case.warranty.deliveredOn).toBe(stored.deliveredOn)
+    const limited = (await done(await browsers.limited.get(`/sales/service/cases/${made.noPartyCaseId}`))).case
+    expect(limited).toMatchObject({ batchNumber: null, garmentBatch: null, warranty: { deliveredOn: null, legalGuaranteeEndsOn: null } })
+    // The Cover filter: no delivery day for the desk limited to P3 (UNKNOWN); the every-customer desk reads the day.
+    const unknown = async (browser: Browser) => ((await done(await browser.get(`/sales/service/cases?view=all&cover=UNKNOWN&q=${stored.number}`))).cases as Json[]).map((row) => row.id)
+    expect(await unknown(browsers.limited)).toContain(made.noPartyCaseId)
+    expect(await unknown(browsers.desk)).not.toContain(made.noPartyCaseId)
+  })
+
+  it('FR-1e (review S3): the record history and the timeline show none of the links or days the every-customer desk stored', async () => {
+    for (const [type, id] of [['ServiceCase', made.caseId], ['ServiceCase', made.noPartyCaseId], ['ProductSafetyReport', made.reportId], ['Complaint', made.complaintId], ['RepairOrder', made.repairId]] as const) {
+      const history = await browsers.limited.get(`/audit/${type}/${id}`)
+      expect(history.status, JSON.stringify(history.body)).toBe(200)
+      expect((history.body as Json).entries.length, `${type} history`).toBeGreaterThan(0)
+      expect(leaksOf({}, 'own', history), `${type} history`).toEqual([])
+    }
+    // The every-customer desk reads the case's values as stored (the door that leaked before FR-1e).
+    expect(leaksOf({}, 'own', await browsers.desk.get(`/audit/ServiceCase/${made.caseId}`))).not.toEqual([])
+    const timeline = await browsers.limited.get(`/threads/ServiceCase/${made.caseId}/timeline`)
+    expect(timeline.status, JSON.stringify(timeline.body)).toBe(200)
+    expect(leaksOf({}, 'own', timeline)).toEqual([])
+  })
+
+  it('FR-1e (review S2): the search and the lists do not find P3’s records by P1’s batch for the desk limited to P3; who reaches P1 still does', async () => {
+    await rebuildIndex(callerFor(h.database, systemContext(T, 'fr1e-search')), await loadIndexers(fileURLToPath(new URL('../../..', import.meta.url))), {
+      recordTypes: ['ServiceCase', 'ProductSafetyReport', 'Complaint', 'RepairOrder'],
+      key: `fr1e-search-${newId()}`,
+    })
+    const ours = new Set([made.caseId, made.repairId, made.complaintId, made.reportId, made.noPartyCaseId])
+    const found = async (browser: Browser, q: string) => (await done(await browser.get(`/search?q=${encodeURIComponent(q)}&limit=50`))).results as Json[]
+    // The record's own typed serial (SEED-SN-0003) is alike: it may come back as `similar`, never on the batch's words or number.
+    for (const q of ['SEED-BT-0003', BT1]) {
+      expect((await found(browsers.limited, q)).filter((row) => ours.has(row.recordId) && row.match !== 'similar'), q).toEqual([])
+    }
+    // P1's own case of that garment keeps the batch as a word: the desk limited to P1 finds it.
+    expect((await found(browsers.p1, 'SEED-BT-0003')).map((row) => row.number)).toContain('SVC-SEED-0001')
+    // The lists' words: a match that rests only on a hidden link does not count; the every-customer desk's lists still find them.
+    const ids = async (browser: Browser, url: string, key: string) => ((await done(await browser.get(url)))[key] as Json[]).map((row) => row.id)
+    const lists = [
+      ['/sales/service/cases?view=all&q=SEED-BT-0003', 'cases', made.caseId],
+      ['/sales/service/cases?view=all&q=SEED-BT-0001', 'cases', made.noPartyCaseId],
+      ['/quality/complaints?view=all&q=SEED-BT-0003', 'complaints', made.complaintId],
+      ['/sales/safety-reports?view=all&batch=SEED-BT-0003', 'reports', made.reportId],
+    ] as const
+    for (const [url, key, id] of lists) {
+      expect(await ids(browsers.limited, url, key), url).not.toContain(id)
+      expect(await ids(browsers.desk, url, key), url).toContain(id)
+    }
+    // The record's own words still count: its serial as typed.
+    expect(await ids(browsers.limited, `/sales/service/cases?view=all&q=${SN3}`, 'cases')).toContain(made.caseId)
+  })
+
+  it('FR-1e (review R1): a public report whose QR batch and serial disagree takes an office edit of something else; a new serial is checked', async () => {
+    const page = await anonymous('/public/safety-reports', { code: publicCode, serial: SN3, whatHappened: 'MADE-UP-FR1E: the zip pulled.', injured: false })
+    expect(page.status, JSON.stringify(page.body)).toBe(201)
+    const { id } = await one<{ id: string }>(`SELECT id FROM "ProductSafetyReport" WHERE "tenantId" = $1 AND number = $2`, [T, (page.body as Json).sent.number])
+    // The size alone: no stop (the Owner's rule: no stop without a way through); the links stay as the page made them.
+    const sized = await patch(browsers.desk, `/sales/safety-reports/${id}`, { version: await versionOf('ProductSafetyReport', id), size: '52' })
+    expect(sized.status, JSON.stringify(sized.body)).toBe(200)
+    expect(await one(`SELECT size, "garmentSerial", "batchNumber", "garmentBatch" FROM "ProductSafetyReport" WHERE id = $1`, [id])).toEqual({ size: '52', garmentSerial: SN3, batchNumber: BT1, garmentBatch: 'SEED-BT-0003' })
+    // A new serial with the QR's batch kept: the pair is new, so it is checked; the way through: change both.
+    const reserial = await patch(browsers.desk, `/sales/safety-reports/${id}`, { version: await versionOf('ProductSafetyReport', id), serial: SN2 })
+    expect(reserial.status, JSON.stringify(reserial.body)).toBe(400)
+    expect(JSON.stringify(reserial.body)).toContain(`This serial is not of batch ${BT1}.`)
+    const both = await patch(browsers.desk, `/sales/safety-reports/${id}`, { version: await versionOf('ProductSafetyReport', id), serial: SN2, batchNumber: 'SEED-BT-0003' })
+    expect(both.status, JSON.stringify(both.body)).toBe(200)
+  })
+
+  it('FR-1e (review N4): a batch edit by the desk limited to P3 keeps the serial link the every-customer desk made', async () => {
+    const before = await one<{ batchNumber: string | null; garmentBatch: string | null; deliveredOn: string | null; legalGuaranteeEndsOn: string | null }>(
+      `SELECT "batchNumber", "garmentBatch", to_char("deliveredOn", 'YYYY-MM-DD') AS "deliveredOn", to_char("legalGuaranteeEndsOn", 'YYYY-MM-DD') AS "legalGuaranteeEndsOn" FROM "ServiceCase" WHERE id = $1`,
+      [made.caseId],
+    )
+    try {
+      const changed = await patch(browsers.limited, `/sales/service/cases/${made.caseId}`, { version: await versionOf('ServiceCase', made.caseId), batchNumber: 'MADE-UP-FR1E-BT' })
+      expect(changed.status, JSON.stringify(changed.body)).toBe(200)
+      expect(leaksOf({}, 'own', changed)).toEqual([])
+      expect(await one(`SELECT "garmentSerial", "batchNumber" FROM "ServiceCase" WHERE id = $1`, [made.caseId])).toEqual({ garmentSerial: SN3, batchNumber: 'MADE-UP-FR1E-BT' })
+    } finally {
+      await admin(`UPDATE "ServiceCase" SET "batchNumber" = $2, "garmentBatch" = $3, "deliveredOn" = $4::date, "legalGuaranteeEndsOn" = $5::date WHERE id = $1`, [
+        made.caseId,
+        before.batchNumber,
+        before.garmentBatch,
+        before.deliveredOn,
+        before.legalGuaranteeEndsOn,
+      ])
+    }
+  })
+
+  it('FR-1e (review N7): P3’s portal asks a repair of P1’s garment: the request goes, nothing of the garment is linked or filled', async () => {
+    const problem = 'MADE-UP-FR1E: the elbow pad came off.'
+    const answer = await portalRepairOfSn2(problem)
+    expect(answer.status, JSON.stringify(answer.body)).toBe(201)
+    expect(leaksOf({}, 'own', answer)).toEqual([])
+    expect(await one(`SELECT serial, "garmentSerial", "styleId", size FROM "RepairOrder" WHERE "tenantId" = $1 AND "partyId" = $2 AND problem = $3`, [T, P3, problem])).toEqual({ serial: SN2, garmentSerial: null, styleId: null, size: null })
   })
 
   it('FR-1b: the repair intake shows nothing of the garment and counts only the repairs the reader sees', async () => {

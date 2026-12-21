@@ -98,7 +98,8 @@ export const ownRecords: PersonSource = {
       case 'REPORTER': {
         const row = await db.productSafetyReport.findUnique({
           where: { id: person.recordId },
-          select: { id: true, number: true, source: true, receivedAt: true, reporterName: true, reporterEmail: true, reporterPhone: true, whatHappened: true, garmentSerial: true, garmentBatch: true, status: true, closedAt: true },
+          // FR-1e (review N6): never our garment's links (not the reporter's data; they may be another customer's garment).
+          select: { id: true, number: true, source: true, receivedAt: true, reporterName: true, reporterEmail: true, reporterPhone: true, whatHappened: true, status: true, closedAt: true },
         })
         return row ? { sections: [section('person', 'The safety report and its reporter', [row])], fileRecords: [{ recordType: 'ProductSafetyReport', recordId: row.id }] } : NONE
       }

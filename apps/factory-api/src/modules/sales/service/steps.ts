@@ -132,7 +132,9 @@ export async function changeCase(caller: CommandCaller, caseId: string, body: Ch
     if (contactId !== row.contactId) data.contactId = contactId
 
     // The garment: a new serial or batch gives its style, colourway and size again (what the body names wins).
-    const garmentChanged = (body.serial !== undefined && blank(body.serial) !== row.serial) || (body.batchNumber !== undefined && blank(body.batchNumber) !== row.batchNumber)
+    const serialChanged = body.serial !== undefined && blank(body.serial) !== row.serial
+    const batchChanged = body.batchNumber !== undefined && blank(body.batchNumber) !== row.batchNumber
+    const garmentChanged = serialChanged || batchChanged
     if (garmentChanged || ['styleId', 'colourwayId', 'size'].some((field) => body[field as keyof ChangeBody] !== undefined)) {
       const sight: OfficeSight = { actor: actorOf(context), permission: SALES_SERVICE_VIEW } // FR-1: fills and links only what the person reaches
       const plan = await planGarment(
@@ -148,12 +150,16 @@ export async function changeCase(caller: CommandCaller, caseId: string, body: Ch
         problems,
         warnings,
         sight,
+        'office',
+        // FR-1e (review R1): the label's pairs are checked only when one side is new (a size alone passes a stored pair that does not agree).
+        { serial: serialChanged, batchNumber: garmentChanged, styleId: body.styleId !== undefined && blank(body.styleId) !== row.styleId },
       )
       // PR-1d (the brand wall, a hard stop, as when a case is opened): a garment of another customer's private-label style — every
       // style named: typed or stored, and the ones the serial and batch really are (FR-1 review B1).
       if (!(await reachesStyleBrands(tx, sight.actor, SALES_SERVICE_VIEW, plan.namedStyleIds))) refuse([{ path: 'body/styleId', message: WALLED_STYLE_WORDS }], WALLED_STYLE_WORDS)
       // FR-1: a link the person may not see stays as it was while its serial and batch do not change (a size alone keeps it).
-      const garmentSerial = !garmentChanged && plan.hidden.serial ? row.garmentSerial : plan.garmentSerial
+      // FR-1e (review N4): the serial's link stays while the serial does not change (a new batch alone keeps it).
+      const garmentSerial = !serialChanged && plan.hidden.serial ? row.garmentSerial : plan.garmentSerial
       const garmentBatch = !garmentChanged && plan.hidden.batch ? row.garmentBatch : plan.garmentBatch
       Object.assign(data, { serial: plan.serial, garmentSerial, batchNumber: plan.batchNumber, garmentBatch, styleId: plan.styleId, colourwayId: plan.colourwayId, size: plan.size })
       for (const other of await othersOf(tx, plan, row.id, sight)) warnings.push({ path: 'body/serial', message: `Case ${other.number} is open for this ${plan.garmentSerial ? 'garment' : 'batch'} too.` })

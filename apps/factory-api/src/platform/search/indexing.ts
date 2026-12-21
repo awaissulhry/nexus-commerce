@@ -168,6 +168,12 @@ export const THREAD_WALL_REREAD = Object.freeze({ key: 'search-wall-threads-pr-1
  */
 export const CROSS_BRAND_REREAD = Object.freeze({ key: 'search-wall-cross-brand-pr-1d', recordTypes: Object.freeze(['ServiceCase', 'ProductSafetyReport', 'RepairOrder', 'Capa', 'Message']) })
 
+/**
+ * FR-1e (fix round 2026-12-21, review S2): a case's, report's, complaint's or repair's words carry our serial and batch only when every
+ * reader of its entry reaches that garment (modules/sales/service/store.ts entryWallOf): the entries written before read again once.
+ */
+export const GARMENT_LINK_REREAD = Object.freeze({ key: 'search-wall-garment-links-fr-1e', recordTypes: Object.freeze(['ServiceCase', 'ProductSafetyReport', 'Complaint', 'RepairOrder']) })
+
 async function rereadForTheWall(database: FactoryDatabase, indexers: readonly SearchIndexer[], tenantId: string, requestId: string, reread: { readonly key: string; readonly recordTypes: readonly string[] }): Promise<boolean> {
   const done = await asSystem(database, tenantId, requestId, (client) =>
     client.auditLog.findFirst({ where: { recordType: 'Tenant', recordId: tenantId, action: 'search.rebuild', idempotencyKey: { startsWith: `${reread.key}-` } }, select: { id: true } }),
@@ -194,7 +200,7 @@ export async function indexNewTenants(options: { readonly database: FactoryDatab
       // Built once: a tenant whose index was ever rebuilt (its `search.rebuild` audit rows) is kept current by the events.
       const built = await asSystem(options.database, tenantId, requestId, (client) => client.auditLog.findFirst({ where: { recordType: 'Tenant', recordId: tenantId, action: 'search.rebuild' }, select: { id: true } }))
       if (built) {
-        for (const reread of [WALL_REREAD, CERTIFICATE_REREAD, THREAD_WALL_REREAD, CROSS_BRAND_REREAD]) if (await rereadForTheWall(options.database, options.indexers, tenantId, requestId, reread)) rereads++ // B-PR-08a part 2
+        for (const reread of [WALL_REREAD, CERTIFICATE_REREAD, THREAD_WALL_REREAD, CROSS_BRAND_REREAD, GARMENT_LINK_REREAD]) if (await rereadForTheWall(options.database, options.indexers, tenantId, requestId, reread)) rereads++ // B-PR-08a part 2
         continue
       }
       const outcome = await rebuildIndex(callerFor(options.database, systemContext(tenantId, requestId)), options.indexers, { recordTypes: null, key: requestId })
