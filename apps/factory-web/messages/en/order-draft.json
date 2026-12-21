@@ -456,6 +456,7 @@
   "review": {
     "title": "Review and send to the factory",
     "titleMany": "Review and send {n} orders to the factory",
+    "reading": "Reading what you send…",
     "sub": "You can still change everything until the factory confirms.",
     "sendMany": "Send {n} orders",
     "priceFactory": "The factory answers with its price",

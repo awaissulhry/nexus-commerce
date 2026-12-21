@@ -456,6 +456,7 @@
   "review": {
     "title": "Controllate e inviate alla fabbrica",
     "titleMany": "Controllate e inviate {n} ordini alla fabbrica",
+    "reading": "Stiamo leggendo cosa inviate…",
     "sub": "Potete ancora cambiare tutto finché la fabbrica non conferma.",
     "sendMany": "Inviate {n} ordini",
     "priceFactory": "La fabbrica risponde con il suo prezzo",

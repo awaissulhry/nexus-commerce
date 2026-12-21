@@ -28,7 +28,7 @@ describe('owr-s2-36 step 4 — C-P3: "Ask for a change…" only once the factory
   it('Your order 8 (Sent, office-typed): no primary in the band at all — no "Ask for a change…", and no "Take it back" (no take-back exists)', () => {
     const band = bandOf('REQUESTED', { subject: null })
     expect(band.actions).toEqual([])
-    expect(band.title).toBe('Your order 11 · New order')
+    expect(band.title).toBe('Your order 11') // PR-22: no subject → the number alone
     expect(bandOf('CONFIRMED').actions?.map((action) => action.id)).toEqual(['ask'])
   })
 

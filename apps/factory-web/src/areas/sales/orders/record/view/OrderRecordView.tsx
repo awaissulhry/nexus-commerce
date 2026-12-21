@@ -549,7 +549,7 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
               {model.flow ? (
                 // owr-s2-30 (BASE's final look B-4; prototype rec.js:80 `officeNo(o) · (o.subject || 'New order')`): no subject → "New order".
                 // owr-s2-36 step 2 (look round 6 B-4): the whole title is ONE bold run, as the design's band title (no lighter "· New order").
-                orderTitleWith(order.number, subject, f('owr.band.newOrder'))
+                orderTitleWith(order.number, subject)
               ) : (
                 <>
                   {order.number} <span className="fw-so-title-sub">· {subject ?? order.party?.legalName ?? '—'}</span>

@@ -80,10 +80,10 @@ export function orderNameOf(order: Pick<OrderRecord['order'], 'yourNumber' | 'cu
 }
 /**
  * owr-s2-36 step 2 (look round 6 "No-subject"; P/rec.js:80 `portalNo(o) · (o.subject || 'New order')`): the order's ONE title in the
- * band and in every window's subtitle — "Your order 14 · Race suits 2027"; no subject: "Your order 14 · New order".
+ * band and in every window's subtitle — "Your order 14 · Race suits 2027"; no subject: "Your order 14" alone (PR-22).
  */
 export function orderTitleOf(order: Pick<OrderRecord['order'], 'yourNumber' | 'customerRef' | 'subject'>, locale: Locale, t: Translate): string {
-  return orderTitleWith(orderNameOf(order, locale, t), order.subject, t('record.noSubject'))
+  return orderTitleWith(orderNameOf(order, locale, t), order.subject)
 }
 export function orderRefOf(order: Pick<OrderRecord['order'], 'yourNumber' | 'customerRef'>, t: Translate): string {
   if (order.yourNumber) return `#${order.yourNumber.seq}`

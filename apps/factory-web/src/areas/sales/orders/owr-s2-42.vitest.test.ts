@@ -91,18 +91,19 @@ describe('owr-s2-42 item 2 — the People card counts the chat\'s members, the b
 
 // ---- item 3: S2-17 the Sent page (prototype chat.js:28 the chat's title; rec.js:104 People → app.js:119 `chatPeople`) --------------------
 describe('owr-s2-42 item 3 — the Sent page: the chat\'s title is the band\'s; "+ Add people" opens the confirmed order\'s door', () => {
-  const words = { draft: 'Draft order', newOrder: 'New order' }
+  const words = { draft: 'Draft order' }
 
-  it('(a) ONE head for the band and the chat: the band read\'s number + subject, else the draft\'s; "<number> · New order" with no subject', () => {
-    expect(requestTitleOf(requestHeadOf({ number: 'SEED-RQ-0001', subject: null }, { number: null, subject: 'old' }), words)).toBe('SEED-RQ-0001 · New order')
+  // PR-22 (video helper 12-21): no subject → the number alone, never "· New order" (a placeholder read as the subject).
+  it('(a) ONE head for the band and the chat: the band read\'s number + subject, else the draft\'s; the number alone with no subject', () => {
+    expect(requestTitleOf(requestHeadOf({ number: 'SEED-RQ-0001', subject: null }, { number: null, subject: 'old' }), words)).toBe('SEED-RQ-0001')
     expect(requestTitleOf(requestHeadOf(null, { number: 'SEED-RQ-0001', subject: 'Race suits 2027' }), words)).toBe('SEED-RQ-0001 · Race suits 2027')
-    expect(requestTitleOf(requestHeadOf(null, { number: null }), words)).toBe('Draft order · New order')
+    expect(requestTitleOf(requestHeadOf(null, { number: null }), words)).toBe('Draft order')
     expect(requestHeadOf(undefined, undefined)).toEqual({ number: null, subject: null })
   })
 
   it('(a) the page\'s chat title goes through it — never draftTitleOf (the first line\'s style "SEED-JKT-01 Seed leather jacket")', () => {
     const page = read('./draft/OfficeDraftPage.tsx')
-    expect(page).toContain("const title = record ? requestTitleOf(requestHeadOf(band, record.request), { draft: flow('owr.band.draft'), newOrder: flow('owr.band.newOrder') }) : ''")
+    expect(page).toContain("const title = record ? requestTitleOf(requestHeadOf(band, record.request), { draft: flow('owr.band.draft') }) : ''")
     expect(page).not.toContain('const title = record ? draftTitleOf(')
     expect(page).toContain('title={title} recordLabel={title}')
     // the band reads the same helper
@@ -162,14 +163,16 @@ describe('owr-s2-42 item 4 — Review and save as the design: ONE window (the Li
     expect(cells.slice(5, 10)).toEqual(['Line 20 · Demo jacket · Pieces', '2', '', '—', 'applies now'])
   })
 
-  it('the head: "Review and save" · "<number> · <subject, else New order> · n changes" (the ONE title rule), en and it', () => {
+  it('the head: "Review and save" · "<number> · <subject> · n changes", no subject "<number> · n changes" (the ONE title rule), en and it', () => {
     const named = textOf(draw({ subject: 'Race suits 2027' }))
     expect(named).toContain('Review and save')
     expect(named).toContain(`${production.number} · Race suits 2027 · 2 changes`)
-    expect(textOf(draw())).toContain(`${production.number} · New order · 2 changes`)
+    expect(textOf(draw())).toContain(`${production.number} · 2 changes`) // PR-22: no "· New order"
+    expect(textOf(draw())).not.toContain('New order')
     const it_ = textOf(draw({ locale: 'it' }))
     expect(it_).toContain('Rivedi e salva')
-    expect(it_).toContain(`${production.number} · Nuovo ordine · 2 modifiche`)
+    expect(it_).toContain(`${production.number} · 2 modifiche`)
+    expect(it_).not.toContain('Nuovo ordine')
   })
 
   it('the body: Line · what / Before / After + "applies now"; Total before / Total after / Difference (a rise "+ …"); Why focused', () => {
@@ -276,8 +279,8 @@ describe('owr-s2-42 item 6 — M-113: the portal List\'s picture window says "<n
     expect(page).not.toContain('const subject = rowTitleOf(order)')
   })
 
-  it('the window says it through the ONE title rule ("New order" with none)', () => {
-    expect(read('../../../lib/record-picture/view/OrderPictureWindowView.tsx')).toContain("subtitle={orderTitleWith(model.number, model.subject, t('window.newOrder'))}")
+  it('the window says it through the ONE title rule (the number alone with none)', () => {
+    expect(read('../../../lib/record-picture/view/OrderPictureWindowView.tsx')).toContain("subtitle={orderTitleWith(model.number, model.subject)}")
   })
 })
 

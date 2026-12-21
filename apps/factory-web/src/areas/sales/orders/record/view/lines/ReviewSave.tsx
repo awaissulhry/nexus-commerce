@@ -14,7 +14,6 @@ import type { Freeze } from '../../../depth/api'
 import { ExtraPieces } from '../../../../../home/approvals/requests/view/ExtraPieces'
 import { askDefaultOf, feeProblem, openAskWordsOf, reasonOf } from '../../lines-draft'
 import type { LinesTabActions, ReviewState } from '../../lines-tab-model'
-import { useFlowWords } from '../../flow-words' // owr-s2-42 item 4: "New order" (the band's word)
 import './review-save.css' // owr-s2-42 item 4: the window's own rules (it opens from the orders sheet too)
 import { DoItAnywayWindow } from '../../../../../../lib/window-shell/view/DoItAnywayWindow' // owr-ov-b2 (BLOCKS B45)
 
@@ -57,7 +56,6 @@ export interface ReviewSaveProps {
  */
 export function ReviewSave({ order, subject = null, rows, labelOf, review, seesPrices, freeze, saving, actions }: ReviewSaveProps) {
   const t = useT('orders')
-  const f = useFlowWords()
   const locale = useLocale()
   const preview = review.phase === 'ready' ? review.preview : null
   const diff = preview?.diff ?? null
@@ -94,7 +92,7 @@ export function ReviewSave({ order, subject = null, rows, labelOf, review, seesP
   const before = vat ? diff?.grossAmountBefore : diff?.netAmountBefore
   const after = vat ? diff?.grossAmountAfter : diff?.netAmountAfter
   // "<number> · <subject> · n changes" (n: the table's rows; none yet while the sheet's host reads the order: the title alone).
-  const named = orderTitleWith(order.number, subject, f('owr.band.newOrder'))
+  const named = orderTitleWith(order.number, subject)
   const subtitle = rows.length > 0 ? `${named} · ${t('review.changes', { count: rows.length })}` : named
   return (
     <>

@@ -131,7 +131,7 @@ export function SentOrdersView({ read, prefix, allHref, pictures, mayConfirm, on
                 href={row.kind === 'REQUEST' ? `${prefix}/sales/orders/new?draft=${encodeURIComponent(row.id)}` : `${prefix}/sales/orders/${encodeURIComponent(row.id)}`}
                 // owr-s2-39b step 1 (look round 7 M-2, C-name + No-subject; prototype office.js officeIncoming `${officeNo(o)} · ${o.subject}`,
                 // `custOf(o).name`): the title by the ONE rule ("<number> · New order" with no subject), the customer by its SHORT name.
-                title={orderTitleWith(number, row.subject, t('office.review.newOrder'))}
+                title={orderTitleWith(number, row.subject)}
                 sub={`${customerNameOf(row.party)} · ${t('incoming.face.pieces', { count: row.pieces })} · ${facts.text ? t('incoming.face.textOrder') : facts.open > 0 ? t('incoming.openDetails', { count: facts.open }) : t('incoming.face.allGiven')}`}
                 chip={
                   row.customerOnHold ? (

@@ -152,14 +152,14 @@ describe('owr-s2-30 step 8 → owr-s2-33: a designer not on an order reads when 
 })
 
 // ---- step 9: BASE's final look B-4 (prototype rec.js:80 `title: officeNo(o) · (o.subject || 'New order')`, `ref: custOf(o).name`) ------
-describe('owr-s2-30 step 9: the order band — "<number> · New order" with no subject; the customer by its short name', () => {
+describe('owr-s2-30 step 9: the order band — the number alone with no subject (PR-22); the customer by its short name', () => {
   const view = read('./view/OrderRecordView.tsx')
-  it('the title always says the second part: the subject, else "New order" (en and it)', () => {
+  it('the title: "<number> · <subject>", else the number alone — never "· New order" (PR-22, video helper 12-21)', () => {
     // owr-s2-36 step 2 (pin moved, look round 6 B-4): the whole title ONE bold run — no lighter "· New order" span.
-    expect(view).toContain("orderTitleWith(order.number, subject, f('owr.band.newOrder'))")
+    expect(view).toContain('orderTitleWith(order.number, subject)')
     expect(view).not.toContain("<span className=\"fw-so-title-sub\"> · {subject ?? f('owr.band.newOrder')}</span>")
-    expect(CATALOGUE.en[ORDER_FLOW_NS]?.['owr.band.newOrder']).toBe('New order')
-    expect(CATALOGUE.it[ORDER_FLOW_NS]?.['owr.band.newOrder']).toBe('Nuovo ordine')
+    expect(CATALOGUE.en[ORDER_FLOW_NS]?.['owr.band.newOrder']).toBeUndefined()
+    expect(CATALOGUE.it[ORDER_FLOW_NS]?.['owr.band.newOrder']).toBeUndefined()
   })
   it('the ref: the trade name (the server\'s additive party.tradeName), else the legal name', () => {
     // owr-s2-37a (pin moved): the band's ref through the ONE rule (lib/order-cells/customer-name.ts customerNameOf).

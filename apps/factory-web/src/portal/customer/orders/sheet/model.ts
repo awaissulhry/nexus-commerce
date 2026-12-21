@@ -1,4 +1,6 @@
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
+import { TAKE_BACK_WORDS, type TakeBackRefusal } from '@nexus/factory-domain/sales/portal-ordering/take-back'
+import { isApiError, issuePath } from '../../../../lib/api/errors'
 import type { OwnColumn, OwnValue } from '../../../../lib/order-lines/schema'
 import type { OrderRow, SheetWaitKind } from '../api'
 
@@ -73,6 +75,44 @@ export function sentLineOf(
     takeBack: sent.filter((row) => row.kind === 'REQUEST' && (row.may?.takeBack ?? false)).map((row) => row.id),
     page: one ? pageOf(one) : null,
   }
+}
+
+/**
+ * PR-22 (video helper 12-21) — why the API refused a Take it back, in the READER's language: the answer names its refusal
+ * (`refusal/<ANSWERED|STARTED|NOT_SENT|WITHDRAWN>`, the domain's TAKE_BACK_WORDS — the same pair the API chose its sentence from);
+ * null when it names none (a version clash, the network): the page's own words then.
+ */
+export function takeBackRefusalOf(error: unknown, locale: 'it' | 'en'): string | null {
+  if (!isApiError(error)) return null
+  for (const issue of error.issues) {
+    const key = issuePath(issue).replace(/^refusal[/.]/, '')
+    if (key !== issuePath(issue) && Object.hasOwn(TAKE_BACK_WORDS, key)) return TAKE_BACK_WORDS[key as TakeBackRefusal][locale]
+  }
+  return null
+}
+
+/**
+ * PR-22 — after Take it back of several sent orders, ONE answer per order: which went back and why each refused one was refused (one: its
+ * words; several: "<its number or title>: <words>" each). Nothing is hidden: the green line keeps naming the orders that are still with the
+ * factory (with why), the notice says how many are drafts again.
+ */
+export function takeBackOutcomeOf(
+  answers: readonly { readonly id: string; readonly refused: string | null }[],
+  rows: readonly OrderRow[],
+  locale: 'it' | 'en' = 'en',
+): { readonly wentBack: readonly string[]; readonly refused: number; readonly why: string | null } {
+  const refused = answers.filter((answer) => answer.refused !== null)
+  const nameOf = (id: string) => {
+    const row = rows.find((entry) => entry.id === id)
+    return row?.yourNumber?.words[locale] ?? (row ? rowTitleOf(row) : null)
+  }
+  const why =
+    refused.length === 0
+      ? null
+      : refused.length === 1
+        ? refused[0]!.refused
+        : refused.map((answer) => { const name = nameOf(answer.id); return name ? `${name}: ${answer.refused}` : answer.refused }).join(' · ')
+  return { wentBack: answers.filter((answer) => answer.refused === null).map((answer) => answer.id), refused: refused.length, why }
 }
 
 /** owr-portal-fa (L2; prototype portal.js:128 `long = subject.length > 60`): a subject longer than 60 is cut at 59 with "…" (the line then ends without its full stop). */

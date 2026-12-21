@@ -105,7 +105,7 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
             </span>
             <span className="fw-od-cfcard-said">
               {/* owr-s2-39a step 1 (look round 7 S2-16 "No-subject"; P/office.js:148): "SEED-RQ-0001 · New order", never the first line's style. */}
-              <strong>{requestTitleOf(record.request, { draft: f('owr.band.draft'), newOrder: f('owr.band.newOrder') })}</strong>
+              <strong>{requestTitleOf(record.request, { draft: f('owr.band.draft') })}</strong>
               <span className="fw-od-quiet">{[model.customer || null, f('lm.confirm.pieces', { count: record.request.summary.pieces })].filter(Boolean).join(' · ')}</span>
             </span>
           </div>

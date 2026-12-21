@@ -13,7 +13,7 @@ import { PlanLineWords } from './view/PaymentsSection'
  * owr-s2-16b step 3 — look round 2 (LF2/look/S2.md S2-15 Money) on the office order, as the design (prototype rec.js:652-689 moneyTab):
  *  - Totals: the head "How it adds up" (price readers) + ⓘ; "Not settled yet. 2 payment steps left." / "Settled. Nothing is left to pay.";
  *    the four tiles; what is left, how it adds up and the facts under the head's button; the ⋯ only with Close unsettled…
- *  - Payments: "ONE plan: 30 % with the order, the rest before it ships." (a share is a term, never an amount); the rows keep their acts
+ *  - Payments: "One plan: 30 % with the order, the rest before it ships." (a share is a term, never an amount); the rows keep their acts
  *  - Margin: "24 % margin · € 260 · the target is 35 % · under the target." + the bar + the lines' table open; the rest under "How it is
  *    counted"; no ⋯
  * Written; run by the lead rule (heavy.sh, the changed area).
@@ -32,8 +32,8 @@ describe('Payments: the ONE plan in one sentence (prototype rec.js:668)', () => 
     expect(planLineOf({ steps: [step('DEPOSIT', '30', 'CANCELLED'), step('ON_DELIVERY', '100')] })).toEqual({ kind: 'none', when: 'ON_DELIVERY' })
   })
   it('said in en and it; the design face uses it as the answer', () => {
-    expect(html(createElement(PlanLineWords, { line: { kind: 'split', pct: 30, when: 'BEFORE_SHIPPING' } }))).toContain('ONE plan: 30 % with the order, the rest before it ships.')
-    expect(html(createElement(PlanLineWords, { line: { kind: 'none', when: 'ON_INVOICE' } }))).toContain('ONE plan: all on the invoice. No deposit.')
+    expect(html(createElement(PlanLineWords, { line: { kind: 'split', pct: 30, when: 'BEFORE_SHIPPING' } }))).toContain('One plan: 30 % with the order, the rest before it ships.')
+    expect(html(createElement(PlanLineWords, { line: { kind: 'none', when: 'ON_INVOICE' } }))).toContain('One plan: all on the invoice. No deposit.')
     expect(html(createElement(PlanLineWords, { line: { kind: 'all' } }), 'it')).toContain('Un solo piano: tutto con l’ordine.')
     expect(read('./view/PaymentsSection.tsx')).toContain('answer={model.flow ? <PlanLineWords line={planLineOf(part.value)} /> : lineOf(plan.answer.map(say))}')
   })

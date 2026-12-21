@@ -55,7 +55,7 @@ import { announceOrderFile, completeOrderFile } from './api'
 import { portalDraftPort } from '../neworder/api'
 import { draftPictureUpload, type PictureUpload } from '../../../lib/record-picture/upload-ports'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
-import { draftsOf, pageOf, pictureDoorOf, rowTitleOf, SENT_TERM, sentIdsOfAddress, sentLineOf, waitChipsOf, withdrawnCount, type RowPage } from './sheet/model'
+import { draftsOf, pageOf, pictureDoorOf, rowTitleOf, SENT_TERM, sentIdsOfAddress, sentLineOf, takeBackOutcomeOf, takeBackRefusalOf, waitChipsOf, withdrawnCount, type RowPage } from './sheet/model'
 import { DraftsBar, SentLine, SHEET_NS, WithdrawnChip } from './sheet/view/SheetParts'
 import { DeleteDraftsWindow } from './sheet/view/DeleteDraftsWindow' // owr-portal-fa (H3)
 import { bookOrdersOf, fetchForOrder, linkMany, useBookChoices } from './book-doors' // owr-s2-7 step 1; owr-portal-fa (L6): For your customer
@@ -392,24 +392,29 @@ function ListContainer() {
       setReview((now) => (now ? { ...now, busy: false, results: { sent: 0, refused: now.drafts.map((draft) => ({ id: draft.id, title: draft.title, words: refusalWords(error) })) } } : now))
     }
   }
-  /** Take it back: each sent order the factory has not confirmed goes back to a draft (its number kept). */
+  /**
+   * Take it back: each sent order the factory has not confirmed goes back to a draft (its number kept). PR-22 (video helper 12-21): one
+   * answer per order, and NOTHING hidden — the notice says how many are drafts again, the green line keeps naming the ones still sent
+   * with why each was refused (the API's reason in the reader's language; else the page's words).
+   */
   const takeItBack = async (ids: readonly string[]) => {
     setSentState({ busy: true, refused: null })
-    let back = 0
-    let refused: string | null = null
+    const answers: { id: string; refused: string | null }[] = []
     for (const id of ids) {
       try {
         const record = await fetchDraft(api, id)
         await takeBack(api, id, record.request.version, newIdempotencyKey())
-        back += 1
+        answers.push({ id, refused: null })
       } catch (error) {
-        refused = refusalWords(error)
+        answers.push({ id, refused: takeBackRefusalOf(error, locale === 'it' ? 'it' : 'en') ?? refusalWords(error) })
       }
     }
-    setSentState({ busy: false, refused })
-    if (back > 0) {
-      setSentIds([])
-      setNotice(ts('ordersSheet.takenBack', { count: back }))
+    const outcome = takeBackOutcomeOf(answers, rows, locale === 'it' ? 'it' : 'en')
+    setSentState({ busy: false, refused: outcome.why === null ? null : ts('ordersSheet.notTakenBack', { count: outcome.refused, why: outcome.why }) })
+    if (outcome.wentBack.length > 0) {
+      // the line keeps naming every order still with the factory (refused, or one that could not be taken back); none left: it closes
+      setSentIds((now) => now.filter((id) => !outcome.wentBack.includes(id)))
+      setNotice(ts('ordersSheet.takenBack', { count: outcome.wentBack.length }))
     }
     void load()
   }
@@ -720,6 +725,7 @@ function ListContainer() {
           model={{
             titles: sentLine.titles,
             takeBack: mayOrder && sentLine.takeBack.length > 0,
+            takeBackCount: sentLine.takeBack.length, // PR-22: "Take back 1 of 2" when not every one can go back
             busy: sentState.busy,
             refused: sentState.refused,
             open: sentLine.page ? (sentLine.page.kind === 'order' ? recordHref(frame.prefix, sentLine.page.id) : requestHref(frame.prefix, sentLine.page.id)) : null,

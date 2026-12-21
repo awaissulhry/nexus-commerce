@@ -133,7 +133,8 @@ describe('H2 (the lead\u2019s fix) — a reader who may not order never gets a l
     const button = render(createElement(Button, { size: 'sm', variant: 'primary', heldReason: actHeldOf({ held }, 'Working on it…'), onClick: () => undefined }, 'Send to the factory'))
     expect(button).toContain('aria-disabled="true"')
     expect(button).toContain('aria-description="You prepare orders; a colleague who may order sends them."')
-    expect(source('../../../lib/order-draft/view/ReviewSendWindow.tsx')).toContain("held: reviewSendHeldOf(model, t('review.cantTitle')), busy: model.busy")
+    // PR-22 (pin moved): while the drafts are still read the act holds with "Reading what you send…"; then the same rule
+    expect(source('../../../lib/order-draft/view/ReviewSendWindow.tsx')).toContain("held: reading ? t('review.reading') : reviewSendHeldOf(model, t('review.cantTitle')), busy: model.busy")
     expect(source('../../../lib/window-shell/view/WindowShell.tsx')).toContain('heldReason={held} aria-busy={act.busy || undefined}')
   })
 

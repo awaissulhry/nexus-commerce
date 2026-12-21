@@ -147,12 +147,13 @@ function Totals({ read, record, stand, money }: { read: MoneyRead; record: Order
   const charges = read.addsUp.find((row) => row.key === 'CHARGES')?.amount ?? 0
   const pieces = page('money.tile.pieces', { count: record.pieces.ordered })
   const invoices = read.invoices.filter((invoice) => invoice.kind === 'INVOICE').length
+  const depositInvoices = read.invoices.filter((invoice) => invoice.kind === 'DEPOSIT_INVOICE').length // PR-22: never "No invoice yet" beside one
   const payments = read.totals.payments
   const dueNow = dueNowOf(read.plan).reduce((sum, step) => sum + stepOpen(step), 0)
   const still = read.totals.stillToPay
   const metrics: Metric[] = [
     { label: page('money.order'), value: money(read.totals.order), hint: [charges !== 0 ? page('money.tile.withCharges', { pieces }) : pieces, ...(read.vatLater ? [page('money.vatLater')] : [])].join(' · ') },
-    { label: page('money.invoiced'), value: money(read.totals.invoiced), hint: invoices > 0 ? page('money.tile.invoices', { count: invoices }) : page('money.tile.noInvoice') },
+    { label: page('money.invoiced'), value: money(read.totals.invoiced), hint: invoices > 0 ? page('money.tile.invoices', { count: invoices }) : depositInvoices > 0 ? page('money.tile.depositOnly') : page('money.tile.noInvoice') },
     {
       label: page('money.paid'),
       value: <span className={read.totals.paid > 0 ? 'fw-pord-fig is-good' : 'fw-pord-fig'}>{money(read.totals.paid)}</span>,

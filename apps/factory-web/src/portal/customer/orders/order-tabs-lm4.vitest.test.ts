@@ -63,7 +63,7 @@ describe('owb-po-lm4 — Money: the plan in ONE sentence, four tiles, Payments, 
   it('the tab in the design\'s order: answer · Totals (four tiles, How it adds up) · Payments (I paid on the due step) · Invoices', () => {
     const en = draw('po6-money')
     expect(en).toMatch(/Deposit .*324.* open, due now · the rest .*756.* due on the invoice\./)
-    for (const words of ['Totals', 'Not settled yet.', '2 payment steps left.', 'How it adds up', 'Order total', 'Invoiced', 'Paid', 'Still to pay', 'is due now', 'Payments', 'ONE plan: 30 % with the order, the rest on the invoice.', 'Deposit', 'Rest on the invoice', 'I paid: tell the factory…', 'Not due yet', 'Invoices & credit notes', 'No invoice yet. The invoice comes when the order ships.']) expect(en, words).toContain(words)
+    for (const words of ['Totals', 'Not settled yet.', '2 payment steps left.', 'How it adds up', 'Order total', 'Invoiced', 'Paid', 'Still to pay', 'is due now', 'Payments', 'One plan: 30 % with the order, the rest on the invoice.', 'Deposit', 'Rest on the invoice', 'I paid: tell the factory…', 'Not due yet', 'Invoices & credit notes', 'No invoice yet. The invoice comes when the order ships.']) expect(en, words).toContain(words)
     expect(en.indexOf('Totals')).toBeLessThan(en.indexOf('Payments'))
     expect(en.indexOf('Payments')).toBeLessThan(en.indexOf('Invoices & credit notes'))
     expect(en).not.toMatch(NO_RAW_KEY)
