@@ -16,6 +16,7 @@ import {
 } from '@nexus/factory-domain/sales/repairs/rules'
 import { fileView } from '../../../platform/files/contract'
 import { sourceRequest } from '../../shipping/ddt/contract'
+import { garmentHidden } from '../service/contract' // FR-1
 
 /**
  * Repairs and alterations (B-W2a-57; SAL-383, SAL-390, LOG-116; design sales.returns "Repair order"). No money anywhere
@@ -73,6 +74,8 @@ export const repairView = output({
     size: z.string().nullable(),
     /** Our garment with this serial: made on, its work order and batch, made for this customer. */
     found: output({ madeOn: businessDate(), workOrderNumber: z.string(), batchNumber: z.string().nullable(), forThisCustomer: z.boolean() }).nullable(),
+    /** FR-1: why our garment with this serial shows nothing to the reader (then `found` is null). */
+    hidden: garmentHidden,
   }),
   source: output({
     returnLine: output({ id: id(), seq: z.number().int(), returnId: id(), returnNumber: z.string() }).nullable(),
@@ -240,6 +243,8 @@ export const previewContract = defineContract({
       warnings: z.array(issue),
       draft: draftView.nullable(),
       garment: output({ madeOn: businessDate(), workOrderNumber: z.string(), batchNumber: z.string().nullable(), forThisCustomer: z.boolean() }).nullable(),
+      /** FR-1: why our garment with this serial shows nothing to the person (then `garment` is null). */
+      garmentHidden,
       history: z.array(output({ id: id(), number: z.string(), stage, createdAt: instant() })),
     }),
   },

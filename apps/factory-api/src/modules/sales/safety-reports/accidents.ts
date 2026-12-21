@@ -1,7 +1,7 @@
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
-import { SALES_SAFETY_LOG } from '@nexus/factory-domain/sales/safety-reports/permissions'
+import { SALES_SAFETY_LOG, SALES_SAFETY_VIEW } from '@nexus/factory-domain/sales/safety-reports/permissions'
 import { ACCIDENT_LOG_RECORD, logStateOf, revisionProblems, SAFETY_LAW, SAFETY_LIMITS, type AccidentOutcome } from '@nexus/factory-domain/sales/safety-reports/rules'
 import { ACCIDENT_LOG_FILTERS, accidentTest } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
 import { command, type CommandCaller } from '../../../core/command'
@@ -9,6 +9,7 @@ import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { asksOf } from '../../../platform/list-filters/where'
 import { refuse } from '../service/open'
+import { hiddenLinksOf } from '../service/store' // FR-1
 import { LOG_WORDS, officeOf, officeReport } from './access'
 import { reportWall } from './office'
 import { asDay, dayOf, LOG_COLUMNS, lockReport, peopleOf, revisionsOf, revisionView, touchReport } from './store'
@@ -90,11 +91,13 @@ export async function accidentLog(caller: CommandCaller, query: LogQuery) {
     const under = accidentTest(new Map([...asks].filter(([field]) => field !== 'told')), today)
     const period: LogFilters = { from: query.from, to: query.to, outcome: query.outcome }
     const shown = kept.slice(0, limit)
+    // FR-1: a batch of ours the log names (filled in from the garment) only for a reader who reaches its customers.
+    const hidden = await hiddenLinksOf(client, { actor: actorOf(context), permission: SALES_SAFETY_VIEW }, shown)
     return {
       entries: shown.map((row) => {
         const state = logStateOf({ outcome: row.outcome as AccidentOutcome, authorityToldAt: row.authorityToldAt })
         return {
-          ...revisionView(row),
+          ...revisionView(row, hidden),
           reportId: row.reportId,
           companyId: row.companyId,
           number: row.report.number,
@@ -117,14 +120,16 @@ export async function accidentLog(caller: CommandCaller, query: LogQuery) {
 
 /** GET /sales/safety-reports/:reportId/accident-log */
 export async function reportRevisions(caller: CommandCaller, reportId: string) {
-  const { row } = await officeReport(caller, reportId)
+  const { context, row } = await officeReport(caller, reportId)
   return caller.withClient(async (client) => {
     const revisions = await revisionsOf(client, row.id)
     const newest = revisions[0] ?? null
+    // FR-1: a batch of ours filled in from the garment only for a reader who reaches its customers.
+    const hidden = await hiddenLinksOf(client, { actor: actorOf(context), permission: SALES_SAFETY_VIEW }, revisions)
     return {
       reportId: row.id,
       number: row.number,
-      revisions: revisions.map(revisionView),
+      revisions: revisions.map((revision) => revisionView(revision, hidden)),
       state: logStateOf(newest ? { outcome: newest.outcome as AccidentOutcome, authorityToldAt: newest.authorityToldAt } : null),
       people: await peopleOf(client, revisions.flatMap((entry) => [entry.authorityToldById, entry.createdById])),
     }
@@ -224,7 +229,7 @@ export async function reviseAccident(caller: CommandCaller, reportId: string, bo
       after: { reportId: row.id, revision, occurredOn: facts.occurredOn, place: facts.place, styleId: facts.styleId, serial: facts.serial, batchNumber: facts.batchNumber, outcome: facts.outcome, authorityToldAt: facts.authorityToldAt?.toISOString() ?? null, authorityReference: facts.authorityReference, authorityNoticeId: facts.authorityNoticeId, note: facts.note ? 'set' : null },
     })
     tools.emit({ type: 'accident_log.revised', subject: row.id, companyId: row.companyId, payload: { reportId: row.id, number: row.number, entryId: id, revision, outcome: facts.outcome!, authorityTold: facts.authorityToldAt !== null } })
-    return revisionView(written)
+    return revisionView(written, await hiddenLinksOf(tools.tx, { actor: actorOf(context), permission: SALES_SAFETY_VIEW }, [written])) // FR-1
   })
   return { report: await reportRecordOf(caller, seen.id), entry: result }
 }

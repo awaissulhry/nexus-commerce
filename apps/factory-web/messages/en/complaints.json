@@ -70,6 +70,10 @@
     "batch": "Batch {batch}",
     "found": "Made on {day} on {workOrder}, batch {batch}.",
     "unknownSerial": "No garment of ours carries this serial: the facts are as reported.",
+    "hidden": {
+      "OTHER_CUSTOMER": "Serial {serial} is ours but was made for another customer: its facts are not shown. Check the label.",
+      "EVERY_CUSTOMER": "Serial {serial} is ours, but its work order is shown only to people who work for every customer: its facts are not shown. Check the label."
+    },
     "otherCustomer": "This garment was made for another customer's order: check the label."
   },
   "safetyState": {

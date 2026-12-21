@@ -3,7 +3,7 @@ import { ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
-import { SALES_SAFETY_MANAGE } from '@nexus/factory-domain/sales/safety-reports/permissions'
+import { SALES_SAFETY_MANAGE, SALES_SAFETY_VIEW } from '@nexus/factory-domain/sales/safety-reports/permissions'
 import {
   ACCIDENT_LOG_RECORD,
   accidentNeeded,
@@ -20,11 +20,12 @@ import {
 import { SALES_SERVICE_MANAGE } from '@nexus/factory-domain/sales/service/permissions'
 import { SERVICE_CASE_RECORD, SERVICE_NUMBER_KIND } from '@nexus/factory-domain/sales/service/rules'
 import type { CommandTools } from '../../../core/command'
-import type { OfficeContext } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
 import { heldRoles } from '../../../platform/auth/roles/access'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { followInCommand } from '../../../platform/threads/followers'
 import { blank, openInCommand, planGarment, planParty, refuse, type GarmentPlan } from '../service/open'
+import type { Sight } from '../service/store' // FR-1
 import { mayOn } from './access'
 import { asDay, type Reader } from './store'
 
@@ -116,7 +117,10 @@ export async function planIntake(db: Reader, door: IntakeDoor, body: IntakeBody,
     colourwayId: clean(body.colourwayId),
     size: clean(body.size),
   }
-  const garment = await planGarment(db, asked, { companyId: company.id, partyId }, problems, warnings)
+  // FR-1: at the office door our garment fills and links only what the person reaches; the outside doors (the tenant's system,
+  // the portal person) send no garment fact back (the report's number only; problems name no number of ours).
+  const sight: Sight | null = door.actor.kind === 'office' ? { actor: actorOf(door.actor.context), permission: SALES_SAFETY_VIEW } : null
+  const garment = await planGarment(db, asked, { companyId: company.id, partyId }, problems, warnings, sight)
   if (door.actor.kind === 'office') problems.push(...(await safetyOwnerProblems(db, door.actor.context, door.ownerId, { companyId: company.id, partyId }, now)))
   return { plan: problems.length === 0 ? { garment, partyId, contactId, accident: accidentNeeded(body) } : null, problems, warnings }
 }

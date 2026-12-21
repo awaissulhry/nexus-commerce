@@ -19,6 +19,7 @@ import {
   SAFETY_STATES,
   STATUS_MOVES,
 } from '@nexus/factory-domain/quality/complaints/rules'
+import { garmentHidden } from '../../sales/service/contract' // FR-1
 
 /**
  * Customer complaints (B-W2a-65; SAL-416, QHS-113, QHS-115; design quality.complaints). The order's value is the only
@@ -113,6 +114,8 @@ export const complaintView = complaintRow.extend({
     shipment: output({ id: id(), number: z.string() }).nullable(),
     forThisCustomer: z.boolean(),
   }).nullable(),
+  /** FR-1: why our garment with this serial shows nothing to the reader (then `garment` is null). */
+  garmentHidden,
   triagedAt: instant().nullable(),
   triagedById: id().nullable(),
   closedAt: instant().nullable(),
@@ -245,6 +248,8 @@ export const previewContract = defineContract({
         salesOrderId: id().nullable(),
       }),
       garment: output({ madeOn: businessDate(), workOrderNumber: z.string(), batchNumber: z.string().nullable(), shipment: output({ id: id(), number: z.string() }).nullable(), forThisCustomer: z.boolean() }).nullable(),
+      /** FR-1: why our garment with this serial shows nothing to the person (then `garment` is null). */
+      garmentHidden,
       /** The customer's other open complaints (a duplicate?), newest first. */
       others: z.array(output({ id: id(), number: z.string(), status, receivedAt: instant(), summary: z.string() })),
     }),

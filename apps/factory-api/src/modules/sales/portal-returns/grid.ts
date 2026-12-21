@@ -115,7 +115,7 @@ export async function portalGrid(app: FastifyInstance, request: FastifyRequest, 
     const cells = reader.seesPrices ? await amountCellsOf(db, rmas, live, sold) : new Map<string, AmountCell>()
     const removers = withRemoved ? [...new Set(lines.flatMap((line) => (line.removedAt && line.removedById ? [line.removedById] : [])))] : []
     const yours = removers.length ? new Set((await db.user.findMany({ where: { id: { in: removers }, partyId: place.partyId }, select: { id: true } })).map((row) => row.id)) : new Set<string>()
-    const styles = await stylesOf(db, complaints.map((row) => row.styleId))
+    const styles = await stylesOf(db, complaints.map((row) => row.styleId), place.partyId)
     return { rmas, lines, complaints, tasks, answerBy, photos, sold, orders, reasons, cells, yours, styles }
   })
   const orderOf = new Map(read.orders.map((row) => [row.id, row]))

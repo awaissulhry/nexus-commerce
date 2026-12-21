@@ -23,9 +23,9 @@ import { serverClock } from '../../../core/time'
 import { heldRoles } from '../../../platform/auth/roles/access'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { followInCommand } from '../../../platform/threads/followers'
-import { mayOn, officeOf } from './access'
+import { mayOn, officeOf, scopeOfCase } from './access'
 import { reachesStyleBrand } from '../../product/styles/store' // PR-1d
-import { asDay, batchOf, deliveredOnOf, garmentOf, garmentSummary, partyOf, type BatchFacts, type GarmentFacts, type Reader } from './store'
+import { asDay, batchFor, batchOf, deliveredOnOf, garmentFor, garmentOf, garmentSummary, hiddenWords, NOTHING_HIDDEN, partyOf, type BatchFacts, type GarmentFacts, type HiddenFacts, type OfficeSight, type Reader, type Sight } from './store'
 import { caseRecordOf, type CaseView } from './view'
 
 /**
@@ -85,6 +85,10 @@ export interface GarmentPlan {
   readonly size: string | null
   readonly garment: GarmentFacts | null
   readonly batch: BatchFacts | null
+  /** FR-1: why a serial or batch of ours shows nothing to this person (then it fills nothing and is not linked). */
+  readonly hidden: HiddenFacts
+  /** PR-1d: the style the serial or batch really names (or the one typed), for the brand stop, also when its facts are hidden. */
+  readonly brandStyleId: string | null
 }
 
 export async function planGarment(
@@ -93,17 +97,27 @@ export async function planGarment(
   scope: { readonly companyId: string; readonly partyId: string | null },
   problems: Issue[],
   warnings: Issue[],
+  sight: Sight | null,
 ): Promise<GarmentPlan> {
-  const garment = await garmentOf(db, asked.serial)
-  if (asked.serial && !garment) warnings.push({ path: 'body/serial', message: `No garment of ours carries serial ${asked.serial}: the style, colour and size are as typed.` })
+  // FR-1: a garment or batch of ours fills and links only what the person reaches (./store.ts garmentFor); the rest is as typed.
+  const found = await garmentOf(db, asked.serial)
+  const seen = garmentFor(sight, found)
+  const garment = seen.garment
+  if (asked.serial && !found) warnings.push({ path: 'body/serial', message: `No garment of ours carries serial ${asked.serial}: the style, colour and size are as typed.` })
+  if (found && seen.hidden) warnings.push({ path: 'body/serial', message: hiddenWords(seen.hidden, `Serial ${found.serial}`) })
   if (garment && scope.companyId && garment.companyId !== scope.companyId) warnings.push({ path: 'body/serial', message: `Serial ${garment.serial} was made by another company of the group.` })
   if (garment && scope.partyId && garment.partyId !== null && garment.partyId !== scope.partyId && garment.shipment?.partyId !== scope.partyId) warnings.push({ path: 'body/serial', message: `Serial ${garment.serial} was made for another customer's order: check the label.` })
   if (garment && asked.styleId && asked.styleId !== garment.styleId) problems.push({ path: 'body/styleId', message: `Serial ${garment.serial} is a garment of another style: leave the style out, or check the serial.` })
   // The batch: as typed, else the serial's; it must be the serial's when both are ours (the guard's garment agreement).
   const batchNumber = asked.batchNumber ?? garment?.batchNumber ?? null
-  const batch = await batchOf(db, batchNumber, scope.partyId)
-  if (asked.batchNumber && !batch) warnings.push({ path: 'body/batchNumber', message: `No work order of ours has batch ${asked.batchNumber}: the batch is as typed.` })
-  if (garment && batch && garment.batchNumber !== batch.batchNumber) problems.push({ path: 'body/batchNumber', message: `Serial ${garment.serial} is of batch ${garment.batchNumber ?? '(none)'}, not ${batch.batchNumber}.` })
+  const foundBatch = await batchOf(db, batchNumber, scope.partyId)
+  const seenBatch = batchFor(sight, foundBatch)
+  const batch = seenBatch.batch
+  if (asked.batchNumber && !foundBatch) warnings.push({ path: 'body/batchNumber', message: `No work order of ours has batch ${asked.batchNumber}: the batch is as typed.` })
+  // No number in the words: on a change the batch may be the one our records filled in, not one the person typed.
+  if (asked.batchNumber && foundBatch && seenBatch.hidden) warnings.push({ path: 'body/batchNumber', message: hiddenWords(seenBatch.hidden, 'This batch') })
+  // FR-1: never the garment's own batch number in the words (they reach the portal and the public safety page too).
+  if (garment && foundBatch && garment.batchNumber !== foundBatch.batchNumber) problems.push({ path: 'body/batchNumber', message: `This serial is not of batch ${foundBatch.batchNumber}.` })
   if (!garment && batch && asked.styleId && asked.styleId !== batch.styleId) problems.push({ path: 'body/styleId', message: `Batch ${batch.batchNumber} is of another style: leave the style out, or check the batch.` })
   const styleId = asked.styleId ?? garment?.styleId ?? batch?.styleId ?? null
   const colourwayId = asked.colourwayId ?? (garment && (!asked.styleId || asked.styleId === garment.styleId) ? garment.colourwayId : null)
@@ -113,7 +127,8 @@ export async function planGarment(
     if (!styleId) problems.push({ path: 'body/colourwayId', message: 'A colourway is named with its style.' })
     else if (!(isUuid(colourwayId) && (await db.colourway.findFirst({ where: { id: colourwayId, styleId }, select: { id: true } })))) problems.push({ path: 'body/colourwayId', message: 'Not a colourway of the style.' })
   }
-  return { serial: asked.serial, garmentSerial: garment?.serial ?? null, batchNumber, garmentBatch: batch?.batchNumber ?? null, styleId, colourwayId, size, garment, batch }
+  const brandStyleId = asked.styleId ?? found?.styleId ?? foundBatch?.styleId ?? null
+  return { serial: asked.serial, garmentSerial: garment?.serial ?? null, batchNumber, garmentBatch: batch?.batchNumber ?? null, styleId, colourwayId, size, garment, batch, hidden: { serial: seen.hidden, batch: seenBatch.hidden }, brandStyleId }
 }
 
 /** The customer and its contact a case names (problems at body/partyId, body/contactId). */
@@ -145,16 +160,20 @@ export async function ownerProblems(db: Reader, context: OfficeContext, ownerId:
   return []
 }
 
-/** The other open cases of the same garment (or batch, when no serial of ours is named): a duplicate? */
-export async function othersOf(db: Reader, plan: Pick<GarmentPlan, 'garmentSerial' | 'garmentBatch'>, exceptId: string | null) {
+/**
+ * The other open cases of the same garment (or batch, when no serial of ours is named): a duplicate? FR-1: only the cases the
+ * person may see (each one's own company and customer; a case of no customer is everyone's, as in the list).
+ */
+export async function othersOf(db: Reader, plan: Pick<GarmentPlan, 'garmentSerial' | 'garmentBatch'>, exceptId: string | null, sight: OfficeSight) {
   const where = plan.garmentSerial ? { garmentSerial: plan.garmentSerial } : plan.garmentBatch ? { garmentBatch: plan.garmentBatch } : null
   if (!where) return []
-  return db.serviceCase.findMany({
+  const rows = await db.serviceCase.findMany({
     where: { ...where, status: { in: [...OPEN_CASE_STATUSES] }, ...(exceptId ? { id: { not: exceptId } } : {}) },
-    select: { id: true, number: true, status: true, kind: true, createdAt: true },
+    select: { id: true, number: true, status: true, kind: true, createdAt: true, companyId: true, partyId: true },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: CASE_LIMITS.others,
   })
+  return rows.filter((row) => can(sight.actor, sight.permission, scopeOfCase(row)))
 }
 
 interface OpenPlan {
@@ -190,16 +209,18 @@ async function planOpen(db: Reader, context: OfficeContext, body: OpenBody, now:
   const { party, contact } = company ? await planParty(db, company.id, partyId, blank(body.contactId), problems) : { party: null, contact: null }
   const asked = { serial: blank(body.serial), batchNumber: blank(body.batchNumber), styleId: blank(body.styleId), colourwayId: blank(body.colourwayId), size: blank(body.size) }
   const seen = { problems: problems.length, warnings: warnings.length }
-  const planned = await planGarment(db, asked, scope, problems, warnings)
+  const sight: OfficeSight = { actor: actorOf(context), permission: SALES_SERVICE_VIEW }
+  const planned = await planGarment(db, asked, scope, problems, warnings, sight)
   // PR-1d (the brand wall, a hard stop): a garment of another customer's private-label style is that customer's case — opened by a
   // person who works for that customer. Its facts (style, our work order, shipment, other cases) are not shown to one who does not.
-  const walled = !(await reachesStyleBrand(db, actorOf(context), SALES_SERVICE_VIEW, planned.styleId))
+  // FR-1: the style the serial or batch really names, also when garmentFor hid its facts (own collection: a warning, and on).
+  const walled = !(await reachesStyleBrand(db, sight.actor, SALES_SERVICE_VIEW, planned.brandStyleId))
   if (walled) {
     problems.splice(seen.problems)
     warnings.splice(seen.warnings)
     problems.push({ path: 'body/styleId', message: WALLED_STYLE_WORDS })
   }
-  const garment: GarmentPlan = walled ? { ...asked, garmentSerial: null, garmentBatch: null, styleId: null, colourwayId: null, garment: null, batch: null } : planned
+  const garment: GarmentPlan = walled ? { ...asked, garmentSerial: null, garmentBatch: null, styleId: null, colourwayId: null, garment: null, batch: null, hidden: NOTHING_HIDDEN, brandStyleId: null } : planned
   if ((body.kind === 'WARRANTY' || body.kind === 'REPAIR') && !garment.serial && !garment.batchNumber) warnings.push({ path: 'body/serial', message: "The warranty check needs the garment's serial or batch: scan its label when you have it." })
   // The warranty days: typed, else from the facts (the serial's shipment, the batch's only delivery; a consumer's 2 years).
   const delivery = deliveredOnOf(garment.garment, garment.batch)
@@ -215,7 +236,7 @@ async function planOpen(db: Reader, context: OfficeContext, body: OpenBody, now:
   problems.push(...factProblems({ deliveredOn, legalGuaranteeEndsOn, factoryGuaranteeEndsOn }, today, false).filter((issue) => !problems.some((seen) => seen.path === issue.path)))
   if (body.notifyCustomer && !contact?.email) problems.push({ path: 'body/notifyCustomer', message: "The customer is told at each status change by e-mail to the case's contact: name a contact with an e-mail first." })
   if (company) problems.push(...(await ownerProblems(db, context, blank(body.ownerId), scope, now)))
-  const others = await othersOf(db, garment, null)
+  const others = await othersOf(db, garment, null, sight)
   for (const other of others) warnings.push({ path: 'body/serial', message: `Case ${other.number} is open for this ${garment.garmentSerial ? 'garment' : 'batch'} (${other.status.toLowerCase().replace('_', ' ')}).` })
   const check = warrantyCheckOf({ today, buyer, deliveredOn: deliveredOn ?? null, legalGuaranteeEndsOn: legalGuaranteeEndsOn ?? null, factoryGuaranteeEndsOn })
   const plan: OpenPlan | null =

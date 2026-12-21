@@ -286,6 +286,14 @@
     "deliveries": "Consegne",
     "noDeliveries": "Nessuna a questo cliente",
     "notOurs": "{label} non è un nostro capo o lotto.",
+    "hiddenSerial": {
+      "OTHER_CUSTOMER": "La matricola {serial} è nostra ma il capo è stato prodotto per un altro cliente: i suoi dati non sono mostrati. Controlla l’etichetta.",
+      "EVERY_CUSTOMER": "La matricola {serial} è nostra, ma il suo ordine di lavoro è visibile solo a chi lavora per tutti i clienti: i suoi dati non sono mostrati. Controlla l’etichetta."
+    },
+    "hiddenBatch": {
+      "OTHER_CUSTOMER": "Questo lotto è nostro ma è stato prodotto per un altro cliente: i suoi dati non sono mostrati. Controlla l’etichetta.",
+      "EVERY_CUSTOMER": "Questo lotto è nostro, ma il suo ordine di lavoro è visibile solo a chi lavora per tutti i clienti: i suoi dati non sono mostrati. Controlla l’etichetta."
+    },
     "none": "Nessun capo indicato: scrivi matricola o lotto nel modulo.",
     "photos": "Foto: pubblicale nella conversazione del caso accanto alla pagina."
   },

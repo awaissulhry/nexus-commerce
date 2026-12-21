@@ -160,7 +160,7 @@ export async function listReports(caller: CommandCaller, query: ListQuery) {
   return caller.withClient(async (client) => {
     const rows = await client.productSafetyReport.findMany({ where: { AND: [whereOf(caller, query), afterCursor(query.cursor)] }, select: REPORT_COLUMNS, orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }], take: limit + 1 })
     const shown = rows.slice(0, limit)
-    const facts = await rowFacts(client, shown)
+    const facts = await rowFacts(client, shown, { actor: actorOf(officeOf(caller)), permission: SALES_SAFETY_VIEW }) // FR-1
     return {
       reports: shown.map((row) => rowView(row, facts)),
       nextCursor: rows.length > limit ? cursorOf(shown[shown.length - 1]!) : null,
@@ -237,13 +237,25 @@ export async function changeReport(caller: CommandCaller, reportId: string, body
       if (value && (value.length > SAFETY_LIMITS.label || /[\r\n]/.test(value))) problems.push({ path: `body/${field}`, message: `One line of at most ${SAFETY_LIMITS.label} characters.` })
     }
     if (asked.size && asked.size.length > SAFETY_LIMITS.size) problems.push({ path: 'body/size', message: `At most ${SAFETY_LIMITS.size} characters.` })
-    const garment = garmentTouched ? await planGarment(tools.tx, asked, { companyId: row.companyId, partyId: row.partyId }, problems, warnings) : null
+    // FR-1: our garment fills and links only what the person reaches; a link they may not see stays while its serial and batch stay.
+    const garment = garmentTouched ? await planGarment(tools.tx, asked, { companyId: row.companyId, partyId: row.partyId }, problems, warnings, { actor: actorOf(context), permission: SALES_SAFETY_VIEW }) : null
+    const sameLabel = asked.serial === row.serial && asked.batchNumber === row.batchNumber
     const occurredOn = body.occurredOn === undefined ? dayOrNull(row.occurredOn) : body.occurredOn
     if (occurredOn && occurredOn > businessDate(row.receivedAt)) problems.push({ path: 'body/occurredOn', message: 'It happened on or before the day the report reached us.' })
     if (body.ownerId !== undefined && body.ownerId !== null) problems.push(...(await safetyOwnerProblems(tools.tx, context, body.ownerId, row, tools.now)))
     if (problems.length > 0) refuse(problems, 'The safety report cannot be changed like this.')
     const data: Prisma.ProductSafetyReportUncheckedUpdateInput = {
-      ...(garment ? { styleId: garment.styleId, colourwayId: garment.colourwayId, size: garment.size, serial: garment.serial, garmentSerial: garment.garmentSerial, batchNumber: garment.batchNumber, garmentBatch: garment.garmentBatch } : {}),
+      ...(garment
+        ? {
+            styleId: garment.styleId,
+            colourwayId: garment.colourwayId,
+            size: garment.size,
+            serial: garment.serial,
+            garmentSerial: sameLabel && garment.hidden.serial ? row.garmentSerial : garment.garmentSerial,
+            batchNumber: garment.batchNumber,
+            garmentBatch: sameLabel && garment.hidden.batch ? row.garmentBatch : garment.garmentBatch,
+          }
+        : {}),
       ...(body.occurredOn !== undefined ? { occurredOn: body.occurredOn ? asDay(body.occurredOn) : null } : {}),
       ...(body.wornAsIntended !== undefined ? { wornAsIntended: body.wornAsIntended } : {}),
       ...(body.ownerId !== undefined ? { ownerId: body.ownerId } : {}),
