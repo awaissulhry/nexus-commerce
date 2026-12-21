@@ -1,4 +1,5 @@
 import { COMMAND_SETTINGS, runCommand, type CommandCaller } from '../../../core/command'
+import { NothingChanged as NoChange } from '../../../core/nothing-changed'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { syncBundleInCommand } from './scans'
 import { PayFacts, SCAN_SELECT } from './store'
@@ -14,8 +15,6 @@ import { PayFacts, SCAN_SELECT } from './store'
  *                                clock event or HR's fix shows them clocked in, so they count
  * background.ts lists them (one handler line). No cron: a missed event is put right by the period's run.
  */
-
-class NoChange extends Error {}
 
 /** One bundle at one operation in step, in its own system command. */
 export async function earnBundleNow(caller: CommandCaller, input: { readonly bundleId: string; readonly workOrderOperationId: string; readonly siteId: string }, key?: string): Promise<boolean> {

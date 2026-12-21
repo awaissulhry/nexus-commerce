@@ -6,6 +6,7 @@ import { entryProblems, listPriceText, PRICE_LIST_LIMITS } from '@nexus/factory-
 import { PRICE_LISTS_MANAGE, PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
 import { breakKey, breakProblems, daysProblems, overlapProblems, sizeCodeOf, surchargeKey, surchargeProblems, type BreakInput, type DatedEntry, type SurchargeInput } from '@nexus/factory-domain/sales/pricing-depth/rules'
 import { StaleVersionError, command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
+import { NothingChanged as Unchanged } from '../../../core/nothing-changed'
 import { actorOf } from '../../../core/context'
 import { mayWrite } from '../../product/materials/store'
 import { assertMayChangeList, claimVersion, dayText, dayValue, ENTRY_COLUMNS, entriesViewOf, lockList, mayOnList, priceOf, readListFor, VERSION_COLUMNS, versionViewOf, type ListRow } from '../pricelists/store'
@@ -33,9 +34,6 @@ import { can } from '@nexus/factory-domain/core/permissions'
  * the lock, inside the command; nothing to change throws `Unchanged`, which rolls back the empty command (the version's
  * claim with it), as inventory/lots-depth/lifecycle.ts does.
  */
-
-/** Thrown inside the command when the write changes nothing: rolls back an empty command. */
-class Unchanged extends Error {}
 
 const actorIdOf =(tools: Pick<CommandTools, 'context'>): string | null => (tools.context.audience === 'office' ? tools.context.actorId : null)
 

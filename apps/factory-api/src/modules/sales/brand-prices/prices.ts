@@ -10,6 +10,7 @@ import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/p
 import { priceText } from '@nexus/factory-domain/sales/quotes/quotes'
 import { parseDecimal } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
+import { NothingChanged as NothingToSave } from '../../../core/nothing-changed'
 import type { OfficeContext } from '../../../core/context'
 import { mayOn, officeContextOf } from '../orders/access'
 import { officeOrder } from '../orders/moves'
@@ -88,9 +89,6 @@ export class StaleBrandPricesError extends ConflictError {
     this.issues = issues
   }
 }
-
-/** Nothing to write (every row sent is as stored): no command, the check as it is. */
-class NothingToSave extends Error {}
 
 /** The order the caller reaches (orders.view, else not found; `permission` over it, else forbidden) and holds the price grain over. */
 export async function pricedOrder(caller: CommandCaller, orderId: string, permission: Permission = ORDERS_VIEW): Promise<{ context: OfficeContext; order: OrderRow }> {

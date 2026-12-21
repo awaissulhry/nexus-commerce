@@ -2,6 +2,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { CAUSE_WORDS, lifecycleCause, lifecycleFits, lifecycleFor, type LifecycleCause, type LotLifecycle, type LotQuality } from '@nexus/factory-domain/inventory/lots-depth/lifecycle'
 import { INVENTORY_LOTS_MANAGE } from '@nexus/factory-domain/inventory/lots-depth/permissions'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
+import { NothingChanged as Unchanged } from '../../../core/nothing-changed'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { factsOf, lotFor } from './store'
 
@@ -47,9 +48,6 @@ export async function syncLifecycleInCommand(tools: Pick<CommandTools, 'tx' | 'n
   tools.emit({ type: 'lot.lifecycle_changed', subject: lot.id, companyId: lot.companyId, siteId: lot.siteId, payload: { lotId: lot.id, code: lot.code, from, to, cause } })
   return { lotId: lot.id, code: lot.code, from, to, cause }
 }
-
-/** Thrown inside the command when a concurrent writer already did the work: rolls back an empty command. */
-class Unchanged extends Error {}
 
 /**
  * The lot's lifecycle checked against its ledger, written only when it differs (the check reads first, outside any

@@ -1,5 +1,6 @@
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandSettings } from '../../../core/command'
+import { NothingChanged as NoChange } from '../../../core/nothing-changed'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { dayOf } from '../employees/access'
 import { lockPerson } from '../attendance/compute'
@@ -16,8 +17,6 @@ import { entriesWouldChange, syncEntriesInCommand } from './sync'
  * background.ts lists it (one handler line). The day's own computation is B-W2b-37's cron and handler: every change it
  * makes emits attendance.day_changed, so no cron of this step's is needed.
  */
-
-class NoChange extends Error {}
 
 /** One person's day: its entries in step, in its own system command when they would change. */
 export async function computeEntriesNow(caller: CommandCaller, settings: CommandSettings, tenantId: string, employeeId: string, date: BusinessDate, key?: string): Promise<boolean> {

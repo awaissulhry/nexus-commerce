@@ -3,6 +3,7 @@ import { plusDays } from '@nexus/factory-domain/calendars/dates'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { callerFor, COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandSettings } from '../../../core/command'
+import { NothingChanged as NoChange } from '../../../core/nothing-changed'
 import { defineCron, type CronJob } from '../../../core/cron'
 import type { Log } from '../../../core/queue'
 import { serverClock, type Clock } from '../../../core/time'
@@ -26,8 +27,6 @@ import { personOf, siteOf, type Client } from './store'
  *
  * background.ts lists both (handler and cron lines only).
  */
-
-class NoChange extends Error {}
 
 /** Computes one person's day in its own system command when it would change (the change re-read under the person's lock). */
 export async function computeDayNow(caller: CommandCaller, settings: CommandSettings, tenantId: string, employeeId: string, date: BusinessDate, key?: string): Promise<boolean> {
