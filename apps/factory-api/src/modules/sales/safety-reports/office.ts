@@ -239,6 +239,22 @@ export const WALLED_REPORT_WORDS = "This garment is of a customer's own label yo
 
 const CHANGE_FIELDS = ['ownerId', 'styleId', 'colourwayId', 'size', 'serial', 'batchNumber', 'occurredOn', 'wornAsIntended'] as const
 
+/**
+ * FR-1e (review S-E1, B-E1): the garment links a change stores. While neither the serial nor the batch changes, both stored links
+ * stay exactly as they are (a public report keeps the QR's batch and the serial's own; nothing is read again from the typed batch).
+ * A new batch alone keeps a serial link the person may not see only when the new batch link is empty or the stored one; else it is
+ * dropped: the database's garment guard would compare the serial with the new batch, in words that name the serial's own batch.
+ */
+function linksOf(
+  row: { readonly garmentSerial: string | null; readonly garmentBatch: string | null },
+  garment: { readonly garmentSerial: string | null; readonly garmentBatch: string | null; readonly hidden: { readonly serial: unknown } },
+  changed: { readonly serial: boolean; readonly batchNumber: boolean },
+): { garmentSerial: string | null; garmentBatch: string | null } {
+  if (!changed.serial && !changed.batchNumber) return { garmentSerial: row.garmentSerial, garmentBatch: row.garmentBatch }
+  const keepsHiddenSerial = !changed.serial && garment.hidden.serial !== null && (garment.garmentBatch === null || garment.garmentBatch === row.garmentBatch)
+  return { garmentSerial: keepsHiddenSerial ? row.garmentSerial : garment.garmentSerial, garmentBatch: garment.garmentBatch }
+}
+
 /** PATCH /sales/safety-reports/:reportId — the garment (re-read against our serials and batches), the day, worn as intended, the owner. */
 export async function changeReport(caller: CommandCaller, reportId: string, body: ChangeBody, idempotencyKey?: string): Promise<{ report: ReportView; warnings: Issue[] }> {
   const { context, row: seen } = await officeReport(caller, reportId, SALES_SAFETY_MANAGE)
@@ -279,10 +295,8 @@ export async function changeReport(caller: CommandCaller, reportId: string, body
             colourwayId: garment.colourwayId,
             size: garment.size,
             serial: garment.serial,
-            // FR-1: a link the person may not see stays while its own number does not change (FR-1e, review N4: each on its own).
-            garmentSerial: !changed.serial && garment.hidden.serial ? row.garmentSerial : garment.garmentSerial,
+            ...linksOf(row, garment, changed), // FR-1e (review S-E1, B-E1)
             batchNumber: garment.batchNumber,
-            garmentBatch: !changed.serial && !changed.batchNumber && garment.hidden.batch ? row.garmentBatch : garment.garmentBatch,
           }
         : {}),
       ...(body.occurredOn !== undefined ? { occurredOn: body.occurredOn ? asDay(body.occurredOn) : null } : {}),

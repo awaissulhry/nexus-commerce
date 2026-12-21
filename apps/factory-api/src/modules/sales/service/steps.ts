@@ -26,7 +26,7 @@ import { followInCommand } from '../../../platform/threads/followers'
 import { held, officeCase } from './access'
 import { tellCustomerInCommand, type Notified } from './notify'
 import { blank, othersOf, ownerProblems, planGarment, planParty, refuse, WALLED_STYLE_WORDS } from './open'
-import { asDay, checkOfRow, dayOrNull, lockCase, partyOf, touchCase, type CaseRow, type OfficeSight } from './store'
+import { asDay, checkOfRow, dayOrNull, daysFor, hiddenLinksOf, linkHidden, lockCase, partyOf, touchCase, type CaseRow, type OfficeSight } from './store'
 import { caseRecordOf, type CaseView } from './view'
 
 /**
@@ -157,10 +157,13 @@ export async function changeCase(caller: CommandCaller, caseId: string, body: Ch
       // PR-1d (the brand wall, a hard stop, as when a case is opened): a garment of another customer's private-label style — every
       // style named: typed or stored, and the ones the serial and batch really are (FR-1 review B1).
       if (!(await reachesStyleBrands(tx, sight.actor, SALES_SERVICE_VIEW, plan.namedStyleIds))) refuse([{ path: 'body/styleId', message: WALLED_STYLE_WORDS }], WALLED_STYLE_WORDS)
-      // FR-1: a link the person may not see stays as it was while its serial and batch do not change (a size alone keeps it).
-      // FR-1e (review N4): the serial's link stays while the serial does not change (a new batch alone keeps it).
-      const garmentSerial = !serialChanged && plan.hidden.serial ? row.garmentSerial : plan.garmentSerial
-      const garmentBatch = !garmentChanged && plan.hidden.batch ? row.garmentBatch : plan.garmentBatch
+      // FR-1e (review S-E1): while neither the serial nor the batch changes, both stored links stay exactly as they are (nothing is
+      // read again from the typed batch: the database's garment guard is never asked about a pair that did not change).
+      const garmentBatch = garmentChanged ? plan.garmentBatch : row.garmentBatch
+      // FR-1e (review N4, B-E1): a new batch alone keeps a serial link the person may not see only when the batch link is empty or
+      // the stored one (else the guard would compare the serial with the new batch, in words that name the serial's batch): dropped.
+      const keepsHiddenSerial = !serialChanged && plan.hidden.serial !== null && (garmentBatch === null || garmentBatch === row.garmentBatch)
+      const garmentSerial = !garmentChanged || keepsHiddenSerial ? row.garmentSerial : plan.garmentSerial
       Object.assign(data, { serial: plan.serial, garmentSerial, batchNumber: plan.batchNumber, garmentBatch, styleId: plan.styleId, colourwayId: plan.colourwayId, size: plan.size })
       for (const other of await othersOf(tx, plan, row.id, sight)) warnings.push({ path: 'body/serial', message: `Case ${other.number} is open for this ${plan.garmentSerial ? 'garment' : 'batch'} too.` })
     }
@@ -220,11 +223,17 @@ export async function decideCover(caller: CommandCaller, caseId: string, body: {
   const { result } = await command(caller, { name: 'serviceCases.decideCover', idempotencyKey, input: { caseId, ...body } }, async (tools) => {
     const { tx, now, context } = tools
     const row = await lockCase(tools, seen.id, body.version)
-    const legalEnd = dayOrNull(row.legalGuaranteeEndsOn)
-    const factoryEnd = dayOrNull(row.factoryGuaranteeEndsOn)
+    // FR-1e (review S-E2): the days as the person may see them (store.ts daysFor): a delivery day, and the legal guarantee counted
+    // from it, that a hidden garment or batch filled are neither checked against, nor said in the warnings, nor kept as `suggested`.
+    const sight: OfficeSight = { actor: actorOf(context), permission: SALES_SERVICE_VIEW }
+    const hidden = await hiddenLinksOf(tx, sight, [row])
+    const days = daysFor(row, hidden)
+    const walledDays = linkHidden(row, hidden)
+    const legalEnd = dayOrNull(days.legalGuaranteeEndsOn)
+    const factoryEnd = dayOrNull(days.factoryGuaranteeEndsOn)
     const problems = coverProblems({ cover: body.cover, decision: body.decision, note: body.note, legalGuaranteeEndsOn: legalEnd, factoryGuaranteeEndsOn: factoryEnd })
     if (problems.length > 0) refuse(problems, 'The cover cannot be decided like this.')
-    const check = checkOfRow(row, buyerOfParty(await partyOf(tx, row.partyId)), businessDate(now))
+    const check = checkOfRow(days, buyerOfParty(await partyOf(tx, row.partyId)), businessDate(now))
     const warnings = coverWarnings({ cover: body.cover, decision: body.decision, check })
     const note = body.note.trim()
     const decidedById = context.audience === 'office' ? context.actorId : null
@@ -234,7 +243,7 @@ export async function decideCover(caller: CommandCaller, caseId: string, body: {
       recordId: row.id,
       companyId: row.companyId,
       before: { cover: row.cover, coverDecision: row.coverDecision, coverNote: row.coverNote, coverDecidedAt: row.coverDecidedAt ? toUtcIso(row.coverDecidedAt) : null, coverDecidedById: row.coverDecidedById, version: row.version },
-      after: { cover: body.cover, coverDecision: body.decision, coverNote: note, coverDecidedAt: toUtcIso(now), coverDecidedById: decidedById, suggested: check.suggested, version: after.version },
+      after: { cover: body.cover, coverDecision: body.decision, coverNote: note, coverDecidedAt: toUtcIso(now), coverDecidedById: decidedById, ...(walledDays ? {} : { suggested: check.suggested }), version: after.version },
     })
     tools.emit({ type: 'service_case.cover_decided', subject: row.id, companyId: row.companyId, payload: { caseId: row.id, number: row.number, cover: body.cover, decision: body.decision } })
     return { caseId: row.id, warnings }

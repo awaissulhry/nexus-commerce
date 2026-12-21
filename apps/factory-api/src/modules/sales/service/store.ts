@@ -131,7 +131,8 @@ export interface GarmentOwners {
   readonly brandPartyId: string | null
   readonly workOrderPartyId: string | null
   readonly madeForPartyId: string | null
-  readonly shippedTo: { readonly companyId: string; readonly partyId: string } | null
+  /** `left`: the shipment has left (shipped, delivered or returned): FR-1e (review N-E2) opens a stock garment to its customer only then. */
+  readonly shippedTo: { readonly companyId: string; readonly partyId: string; readonly left: boolean } | null
 }
 
 /** Why a serial or batch of ours shows nothing: one of its customers is not the person's, or its work order names none. */
@@ -169,18 +170,21 @@ type OwnerWorkOrder = { readonly companyId: string; readonly partyId: string | n
 /** A batch's owners: its work order alone (a batch names no cell and no shipment). */
 export const workOrderOwners = (order: OwnerWorkOrder): GarmentOwners => ({ companyId: order.companyId, brandPartyId: order.style.brandPartyId, workOrderPartyId: order.partyId, madeForPartyId: null, shippedTo: null })
 
-/** A garment's owners from its serial row (any shipment line it lies on counts, also one not left yet: fail closed). */
-export const ownersOf = (row: { readonly workOrderSize: { readonly partyId: string | null; readonly workOrder: OwnerWorkOrder }; readonly shipmentLine?: { readonly shipment: { readonly companyId: string; readonly partyId: string } } | null }): GarmentOwners => ({
+/**
+ * A garment's owners from its serial row (any shipment line it lies on counts, also one not left yet: fail closed). A row read
+ * without the shipment's status counts as not left (FR-1e: no stock garment opens through it).
+ */
+export const ownersOf = (row: { readonly workOrderSize: { readonly partyId: string | null; readonly workOrder: OwnerWorkOrder }; readonly shipmentLine?: { readonly shipment: { readonly companyId: string; readonly partyId: string; readonly status?: string } } | null }): GarmentOwners => ({
   ...workOrderOwners(row.workOrderSize.workOrder),
   madeForPartyId: row.workOrderSize.partyId,
-  shippedTo: row.shipmentLine ? { companyId: row.shipmentLine.shipment.companyId, partyId: row.shipmentLine.shipment.partyId } : null,
+  shippedTo: row.shipmentLine ? { companyId: row.shipmentLine.shipment.companyId, partyId: row.shipmentLine.shipment.partyId, left: LEFT.has(row.shipmentLine.shipment.status ?? '') } : null,
 })
 
 /** What a serial read selects for garmentOwnersOf (beside its own facts). */
 export const SERIAL_OWNERS = {
   serial: true,
   workOrderSize: { select: { partyId: true, workOrder: { select: OWNER_WORK_ORDER } } },
-  shipmentLine: { select: { shipment: { select: { companyId: true, partyId: true } } } },
+  shipmentLine: { select: { shipment: { select: { companyId: true, partyId: true, status: true } } } },
 } as const satisfies Prisma.GarmentSerialSelect
 
 const one = (partyId: string | null): Customers => ({ parties: partyId ? [partyId] : [], unnamed: false })
@@ -211,16 +215,31 @@ export function hiddenFor(sight: Sight, owners: GarmentOwners | null): GarmentHi
     (!owners.shippedTo || reaches(sight, owners.shippedTo.companyId, one(owners.shippedTo.partyId))) &&
     reaches(sight, null, one(owners.brandPartyId))
   if (!named) return 'OTHER_CUSTOMER'
-  return owners.workOrderPartyId === null && !reaches(sight, owners.companyId, NO_ONE) ? 'EVERY_CUSTOMER' : null
+  return owners.workOrderPartyId === null && !reaches(sight, owners.companyId, NO_ONE) && !leftForThem(owners) ? 'EVERY_CUSTOMER' : null
 }
+
+/**
+ * FR-1e (review N-E2): a garment of a stock work order (no customer) that has left for the person's customer is that customer's
+ * (hiddenFor has checked it: the shipment's customer and company reached, and the customer it was made for, if any, too: never
+ * one made for someone else). Its batch and work order stay every customer's (garmentFor leaves the batch out; batchFor hides it).
+ */
+const leftForThem = (owners: GarmentOwners): boolean => owners.workOrderPartyId === null && owners.shippedTo !== null && owners.shippedTo.left
+
+/** The garment is seen only as its customer's stock garment (N-E2): the person does not reach its work order's every customer. */
+const seenAsStock = (sight: Sight, owners: GarmentOwners): boolean => !('system' in sight) && !seesAll(sight) && leftForThem(owners) && !reaches(sight, owners.companyId, NO_ONE)
 
 /** The style ids a garment plan names (typed or stored, the serial's, the batch's), once each (FR-1 review B1: the brand stop reads them all). */
 export const namedStylesOf = (...ids: readonly (string | null | undefined)[]): string[] => [...new Set(ids.filter((id): id is string => typeof id === 'string' && id !== ''))]
 
-/** A garment as the person may see it: all of its facts, or none (a part would read untrue: "not shipped"). */
-export function garmentFor<G extends { readonly owners: GarmentOwners }>(sight: Sight, garment: G | null): { garment: G | null; hidden: GarmentHidden | null } {
+/**
+ * A garment as the person may see it: all of its facts, or none (a part would read untrue: "not shipped"). FR-1e (review N-E2): a
+ * stock garment its customer's person sees comes without its batch (the stock work order's, every customer's): nothing is filled
+ * or linked from it.
+ */
+export function garmentFor<G extends { readonly owners: GarmentOwners; readonly batchNumber: string | null }>(sight: Sight, garment: G | null): { garment: G | null; hidden: GarmentHidden | null } {
   const hidden = garment ? hiddenFor(sight, garment.owners) : null
-  return { garment: hidden ? null : garment, hidden }
+  if (!garment || hidden) return { garment: null, hidden }
+  return { garment: seenAsStock(sight, garment.owners) ? { ...garment, batchNumber: null } : garment, hidden }
 }
 
 /** A batch as the person may see it: none when its work order is not theirs; else only the deliveries to customers they reach. */
@@ -233,11 +252,12 @@ export function batchFor(sight: Sight, batch: BatchFacts | null): { batch: Batch
 
 /**
  * The words a person reads when a serial or batch of ours shows nothing: they name nobody and no number but the serial on the
- * record or typed (`label`, e.g. "Serial S-1"; a batch: "This batch", as it may be one our records filled in).
+ * record or typed (`label`, e.g. "Serial S-1"; a batch: "This batch", as it may be one our records filled in). FR-1e (review
+ * N1/N2, as R2's): neutral — the cause may be another customer, the style's brand or a company of the group; they do not say which.
  */
 export function hiddenWords(hidden: GarmentHidden, label: string): string {
   return hidden === 'OTHER_CUSTOMER'
-    ? `${label} is ours but was made for another customer: its facts are not shown. Check the label.`
+    ? `${label} is ours, but its facts are not shown to you. Check the label.`
     : `${label} is ours, but its work order is shown only to people who work for every customer: its facts are not shown. Check the label.`
 }
 
@@ -326,7 +346,8 @@ function wholly(owners: GarmentOwners, entry: EntryReaders): boolean {
   if (!party) return false
   return (
     owners.companyId === entry.companyId &&
-    owners.workOrderPartyId === party &&
+    // FR-1e (review N-E2): a stock garment (a work order of no customer) that left for the entry's customer, at its company, is theirs.
+    (owners.workOrderPartyId === party || (owners.workOrderPartyId === null && owners.shippedTo !== null && owners.shippedTo.left && owners.shippedTo.companyId === entry.companyId && owners.shippedTo.partyId === party)) &&
     (owners.madeForPartyId === null || owners.madeForPartyId === party) &&
     (owners.shippedTo === null || (owners.shippedTo.companyId === entry.companyId && owners.shippedTo.partyId === party)) &&
     (owners.brandPartyId === null || owners.brandPartyId === party)
@@ -379,9 +400,13 @@ export async function hiddenMatchesOf(db: Reader, sight: Sight, asked: { readonl
 }
 
 // ── FR-1e (review S3): the days a stored link may have filled ─────────────────────────────────────────────────────────────────
-/** The case's own serial or batch link is one the person may not see. */
+/**
+ * The link the case's days may have come from is one the person may not see: its serial, else (no serial linked) its batch. A
+ * serial the person sees gave the days itself (its shipment): its batch hidden beside it is a stock work order's (N-E2: a stock
+ * garment that left for the person's customer), and the database keeps a linked batch the serial's own.
+ */
 export const linkHidden = (row: { readonly garmentSerial: string | null; readonly garmentBatch: string | null }, hidden: HiddenLinks): boolean =>
-  (row.garmentSerial !== null && hidden.serials.has(row.garmentSerial)) || (row.garmentBatch !== null && hidden.batches.has(row.garmentBatch))
+  row.garmentSerial !== null ? hidden.serials.has(row.garmentSerial) : row.garmentBatch !== null && hidden.batches.has(row.garmentBatch)
 
 /**
  * A case's warranty days as the person may see them. The delivery day and the legal guarantee counted from it may be another
