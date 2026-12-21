@@ -219,6 +219,11 @@ export interface OrderFlowModel {
   /** Every basket of the order (S5's board read, L8); null: not read (the Baskets section keeps today's work-order rows). */
   readonly baskets: readonly { readonly card: BasketCard; readonly dept: Department | null }[] | null
   /**
+   * FR-10 (fix round 2026-12-21, R2 #10): the baskets' FIRST read failed (after its one quiet 429 retry) — a key of the `orders` words;
+   * Production now draws "Couldn't load Baskets" with Try again (actions.onBaskets). Absent or null: read, reading, or not asked.
+   */
+  readonly basketsProblem?: string | null
+  /**
    * owr-ord-fin1 (P/office.js:178 the basket window's "Give it to"): the site's people by name, where the site names workers (the board
    * read's `people`); absent or null: none (the window draws no "Give it to").
    */
