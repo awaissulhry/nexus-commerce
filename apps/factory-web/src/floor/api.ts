@@ -176,6 +176,21 @@ export async function fetchMe(api: ApiClient): Promise<Outcome<FloorMe | null>> 
 }
 
 /**
+ * Fix round 21 Dec (FR-8, R3 #10): the idle heartbeat's ask (floor/session-heartbeat.ts) — GET /floor/me, which moves the server's
+ * idle end. `live`: the session goes on; `ended`: a 401 (the session ended: the app says why, FloorApp `sessionEnded`);
+ * `unreachable`: anything else (no network, an outage): nothing happens — no offline line, nothing queued, the screen's own
+ * timer goes on. Never throws.
+ */
+export async function pingSession(api: ApiClient): Promise<'live' | 'ended' | 'unreachable'> {
+  try {
+    await api.get('/floor/me')
+    return 'live'
+  } catch (error) {
+    return isApiError(error) && error.kind === 'signed_out' ? 'ended' : 'unreachable'
+  }
+}
+
+/**
  * B-W2b-F56: what the app knows at its start: the device, then its operator ONLY when the device says someone is signed in
  * on it (`operatorSignedIn`): before a sign-in nothing answers 401 for the browser to log.
  */

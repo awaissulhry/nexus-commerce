@@ -1,11 +1,11 @@
 import type { FastifyRequest } from 'fastify'
-import { FLOOR_SESSION, idleEndAt } from '@nexus/factory-domain/auth/floor/session'
+import { FLOOR_SESSION, floorIdleEnded, idleEndAt, idleSlideEveryMs, sessionState } from '@nexus/factory-domain/auth/floor/session'
 import { UnauthenticatedError } from '@nexus/factory-domain/core/errors'
 import type { Authenticator, SessionContext } from '../../../core/context'
 import { assertCsrf, isUnsafeMethod } from '../sessions/cookies'
 import { deviceCookieOf, floorCookieOf } from './cookies'
 import { slideCrew } from './crew-store'
-import { floorGrantsOf, isLiveSession, liveDevice, SESSION_SELECT, siteScope, siteTiming, type FloorCore, type FloorDevice } from './store'
+import { floorGrantsOf, liveDevice, SESSION_SELECT, siteScope, siteTiming, type FloorCore, type FloorDevice } from './store'
 import { floorHash, parseSessionToken, parseSiteToken } from './tokens'
 
 /**
@@ -19,8 +19,8 @@ import { floorHash, parseSessionToken, parseSiteToken } from './tokens'
  *      not ended, before its idle end and its shift end;
  *   3. its worker is ACTIVE, and the badge it started with (if any) is still ACTIVE;
  *   4. an unsafe method passes the CSRF double submit (403 otherwise);
- *   5. the idle end slides forward (at most once a minute, never past the shift end) and the device's last contact is
- *      recorded: bookkeeping, not audited;
+ *   5. the idle end slides forward (at most every half idle step, never past the shift end) and the device's last contact
+ *      is recorded (at most once a minute): bookkeeping, not audited;
  *   6. the context: floor, the device's tenant and site, the worker, the device, and the grants of the worker's live
  *      floor roles over the device's company and site (none while the worker's PIN must change).
  * B-W2b-52 (MES-181, MES-186, PLT-059): a line board holds no session (nobody signs in on it), a personal phone only its
@@ -28,6 +28,10 @@ import { floorHash, parseSessionToken, parseSiteToken } from './tokens'
  * active member's idle end moves the other members' with it (the crew stays signed in while the tablet is used).
  * Anything else: no session (401). A revoked device, badge or worker therefore stops at the next request, even if the
  * command that revoked it had not ended the session.
+ * Fix round 21 Dec (FR-8, R3 #10 and F4): the idle end is the last move + the site's idle minutes + one idle step, and a
+ * request moves it once half a step passed (factory-domain auth/floor/session.ts `idleStepMs`: the screen's sign-out comes
+ * first, the server's end at most one step after the last request). A session that ran out by idle time answers its 401
+ * with the issue `session/IDLE`, so the tablet says why (the idle words), not "shift end, or the office".
  */
 
 /** What the floor routes need to know about the request's floor session, beyond the context. */
@@ -73,19 +77,28 @@ export function floorAuthenticator(core: FloorCore): Authenticator {
           badge: { select: { status: true } },
         },
       })
-      if (!row || row.deviceId !== device.id || row.id !== device.currentSessionId || !isLiveSession(row, now)) return null
+      if (!row || row.deviceId !== device.id || row.id !== device.currentSessionId) return null
+      // FR-8 (F4): the device's own session, run out by idle time: a 401 that says so (the screen's idle words).
+      const state = sessionState(row, now)
+      if (state === 'idle') throw floorIdleEnded()
+      if (state !== 'live') return null
       if (row.worker.status !== 'ACTIVE' || (row.badge !== null && row.badge.status !== 'ACTIVE')) return null
       if (device.mode === 'DISPLAY' || (device.mode === 'PHONE' && row.workerId !== device.personalWorkerId)) return null
       if (isUnsafeMethod(request.method)) assertCsrf(request)
 
       const grants = await floorGrantsOf(client, { id: row.workerId, pinMustChange: row.worker.pinMustChange }, device)
 
+      // FR-8: the slide waits half the site's idle step (half of min(60 s, idle / 4)); the site's minutes are read only once
+      // the shortest half step (a 1-minute site's 7.5 s) passed, so most requests read nothing more.
       let idleExpiresAt = row.idleExpiresAt
-      if (now.getTime() - row.lastSeenAt.getTime() >= FLOOR_SESSION.slideEveryMs) {
+      const sinceMove = now.getTime() - row.lastSeenAt.getTime()
+      if (sinceMove >= idleSlideEveryMs(FLOOR_SESSION.minIdleMinutes)) {
         const timing = await siteTiming(client, device.siteId)
-        idleExpiresAt = idleEndAt(now, timing.idleMinutes, row.endsAt)
-        await client.floorSession.updateMany({ where: { id: row.id, endedAt: null }, data: { lastSeenAt: now, idleExpiresAt } })
-        if (device.mode === 'STATION') await slideCrew(client, device.id, row.id, idleExpiresAt, now)
+        if (sinceMove >= idleSlideEveryMs(timing.idleMinutes)) {
+          idleExpiresAt = idleEndAt(now, timing.idleMinutes, row.endsAt)
+          await client.floorSession.updateMany({ where: { id: row.id, endedAt: null }, data: { lastSeenAt: now, idleExpiresAt } })
+          if (device.mode === 'STATION') await slideCrew(client, device.id, row.id, idleExpiresAt, now)
+        }
       }
       if (device.lastSeenAt === null || now.getTime() - device.lastSeenAt.getTime() >= FLOOR_SESSION.slideEveryMs) {
         await client.device.updateMany({ where: { id: device.id, status: 'ACTIVE' }, data: { lastSeenAt: now } })

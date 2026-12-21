@@ -14,7 +14,7 @@ import { FloorWordsProvider } from '../lib/floor-words/provider'
 import { floorDeviceOf } from '../lib/floor-offline/FloorOfflineLine'
 import type { LocaleMessages } from '../lib/i18n/messages'
 import { I18nProvider, useT } from '../lib/i18n/provider'
-import { endCrew, fetchFloorState, leaveCrew, signIn, signOut as apiSignOut, type CrewView, type DeviceInfo, type FloorMe, type FloorProblem } from './api'
+import { endCrew, fetchFloorState, leaveCrew, pingSession, signIn, signOut as apiSignOut, type CrewView, type DeviceInfo, type FloorMe, type FloorProblem } from './api'
 import { FloorFrameView, type FrameAction, type FrameModel } from './frame/view/FloorFrameView'
 import { FloorState } from './frame/view/FloorState'
 import { floorLocale, floorLocalesOf, IDLE_WARN_MS, idleWarnAfterMs, modeOf } from './model'
@@ -48,6 +48,8 @@ import { workingPersonOf } from './frame/phone-head'
 import { FloorChatHost } from './chat/FloorChatHost'
 import { crewAddHeld } from './sign-in/crew-anyway' // owr-s5-ov-c3b-web (C23)
 import { useFloorChatTab } from './chat/store'
+// Fix round 21 Dec (FR-8): the screen's touches reach the server's idle end; a 401 for idle says the idle words.
+import { heartbeatEveryMs, SessionHeartbeat, TOUCHES, watchSignedOut } from './session-heartbeat'
 
 /**
  * The floor app (SCR-020 … 025): one client root under `/floor` that knows the device and the signed-in operator,
@@ -61,7 +63,10 @@ import { useFloorChatTab } from './chat/store'
  * B-W2b-67: `/floor/clock` stays open with nobody signed in (a kiosk: a badge clocks, SCR-170); a crew's Add a person and a
  * chip open sign-in on a signed-in tablet (`crewStep`).
  * `/floor/enrol` stays open on an enrolled tablet (it asks "Replace?" first). A 401 from any call means the session
- * ended (idle, shift end, the office revoked it): the app reads the device again and shows sign-in with the reason.
+ * ended (idle, shift end, the office revoked it): the app reads the device again and shows sign-in with the reason
+ * (FR-8, F4: the 401's own reason — `session/IDLE` says the idle words).
+ * FR-8 (R3 #10): while someone is signed in, touches send GET /floor/me at most every half idle step, and "I am here" sends
+ * it at once (session-heartbeat.ts), so the server's idle end never comes before the screen's.
  *
  * The offline queue (B-W0-30, queue/queue.ts) lives here too, for every screen: actions saved on the tablet first and
  * sent in order when the network is there (back online, back in view, after each action, on a timer), the banner's
@@ -214,7 +219,15 @@ async function storageState(): Promise<{ persisted: boolean | null; freeMb: numb
 }
 
 export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVersion: string; catalogues: Readonly<Record<FloorLocale, LocaleMessages>>; /** owb-fl7: the Urdu font's family (next/font, the floor layout). */ urduFont?: string; children: ReactNode }) {
-  const api = useMemo(() => browserApi(), [])
+  // Fix round 21 Dec (FR-8, F4): why the server last ended the session (the last 401's own reason), for the sign-in screen's words.
+  const lastEnd = useRef<'idle' | 'ended' | null>(null)
+  const api = useMemo(
+    () =>
+      watchSignedOut(browserApi(), (why) => {
+        lastEnd.current = why
+      }),
+    [],
+  )
   const nextRouter = useRouter()
   const [moveHeld, setMoveHeld] = useState(false)
   const router = useMemo(
@@ -388,6 +401,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
     } else {
       setSignedOut(null)
       setCrewLeft(null)
+      lastEnd.current = null // FR-8: a reason of a session before this one never speaks for this one
     }
     setUi({ menu: false, help: false, language: false })
   }, [sessionMemory])
@@ -438,7 +452,10 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   )
 
   const sessionEnded = useCallback(async () => {
-    setMe(null, 'ended')
+    // FR-8 (F4): the 401 that ended it says why — idle time gets the idle words, anything else "shift end, or the office".
+    const why = lastEnd.current ?? 'ended'
+    lastEnd.current = null
+    setMe(null, why)
     setPendingSwitch(null)
     await reload()
   }, [reload, setMe])
@@ -554,6 +571,27 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
     onSignOut: () => void signOut('idle'),
   })
 
+  // Fix round 21 Dec (FR-8, R3 #10): the idle heartbeat (session-heartbeat.ts). Touches while the warning shows do not count (as
+  // for the screen's own timer); "I am here" asks at once (the frame's `stay`). Offline: nothing is sent, nothing queued.
+  const warningNow = useRef(false)
+  warningNow.current = idle.warning
+  const endedNow = useRef(sessionEnded)
+  endedNow.current = sessionEnded
+  const heartbeat = useMemo(() => new SessionHeartbeat({ ping: () => pingSession(api), online: () => navigator.onLine, ended: () => void endedNow.current() }), [api])
+  const idleMinutes = me ? me.session.idleMinutes : null
+  useEffect(() => {
+    if (idleMinutes === null) return
+    heartbeat.start(heartbeatEveryMs(idleMinutes))
+    const touched = () => {
+      if (!warningNow.current) heartbeat.touch()
+    }
+    for (const type of TOUCHES) window.addEventListener(type, touched, { capture: true, passive: true })
+    return () => {
+      for (const type of TOUCHES) window.removeEventListener(type, touched, { capture: true })
+      heartbeat.stop()
+    }
+  }, [heartbeat, idleMinutes, sessionKey])
+
   const frame = useCallback(
     (titleKey: string, options: { showHome?: boolean; queue?: boolean; crew?: boolean } = {}) => {
       const station = device ? { name: device.device.station?.name ?? null, site: device.site.name } : null
@@ -628,7 +666,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
           case 'crew-end':
             return void endTheCrew()
           case 'stay':
-            return idle.stay()
+            idle.stay()
+            return heartbeat.stay() // FR-8: "I am here" reaches the server (or says at once that it already ended)
           case 'queue':
             return router.push(SYNC)
           case 'undo':
@@ -649,7 +688,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
       }
       return { frame: model, onFrame }
     },
-    [device, me, online, queue, queueSnapshot.problem, moveHeld, ui, idle, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
+    [device, me, online, queue, queueSnapshot.problem, moveHeld, ui, idle, heartbeat, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
   )
 
   const store: FloorStore = {
