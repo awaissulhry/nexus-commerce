@@ -47,6 +47,11 @@ export function startStateOf(preview: Pick<PrintPreview, 'state' | 'refused' | '
  * owr-gh-s2-print-words (glitch hunt T8): the print's problem codes this app says in its own words (print-start `start.problem.<CODE>`;
  * factory-domain production/print-start/checks CHECK_CLASS). The API's words are English: a code not named here (a product's own
  * "Release as is" stop) keeps them.
+ *
+ * vid PR-17 (found while scripting OFF-10, 2026-12-20): WORK_ORDERS said "a making site or a number series is missing" for EVERY refusal
+ * of the print's work orders — SEED-SO-0107's was "Size 52 is not in the style's size range.". Now each cause has its code (MAKING_SITE,
+ * WORK_ORDER_SERIES, SAME_SIZE_TWICE) and WORK_ORDERS says the refusal's own words (`cause`); a size out of the style's range is the
+ * release's warning SIZE_RANGE, said with its line, size and range.
  */
 export const PROBLEM_WORD_CODES = [
   'REVISION',
@@ -73,17 +78,33 @@ export const PROBLEM_WORD_CODES = [
   'REVISION_DRAFT',
   'LABEL_RETIRED',
   'NO_WORK_CENTRE',
+  'MAKING_SITE', // vid PR-17
+  'WORK_ORDER_SERIES',
+  'SAME_SIZE_TWICE',
 ] as const
 
 const worded: ReadonlySet<string> = new Set(PROBLEM_WORD_CODES)
 
+/** What a code's words need from the API's `params` (absent: the words need none). vid PR-17: names as well as numbers. */
+const NEEDS: Readonly<Record<string, readonly string[]>> = {
+  SIZES_TO_FOLLOW: ['line', 'count'],
+  BASKETS: ['count', 'max'],
+  MAKING_SITE: ['style'],
+  SAME_SIZE_TWICE: ['style', 'lines', 'size'],
+  WORK_ORDERS: ['style', 'cause'],
+}
+
 /** A problem in this app's words (its code's key and numbers), or null: the API's words say it. */
-export function problemPhraseOf(problem: Pick<PrintProblem, 'code' | 'params'>): { readonly key: string; readonly params: Readonly<Record<string, number>> } | null {
+export function problemPhraseOf(problem: Pick<PrintProblem, 'code' | 'params'>): { readonly key: string; readonly params: Readonly<Record<string, string | number>> } | null {
   if (!worded.has(problem.code)) return null
-  // A number the words need and the API did not send: its words say it.
-  if (problem.code === 'SIZES_TO_FOLLOW' && (problem.params?.line === undefined || problem.params.count === undefined)) return null
-  if (problem.code === 'BASKETS' && (problem.params?.count === undefined || problem.params.max === undefined)) return null
-  return { key: `start.problem.${problem.code}`, params: problem.params ?? {} }
+  const params = problem.params ?? {}
+  // A number or name the words need and the API did not send: its words say it.
+  if ((NEEDS[problem.code] ?? []).some((name) => params[name] === undefined)) return null
+  // vid PR-17: a size out of the range with its line, size and range — those words; none sent: the warning's general words.
+  if (problem.code === 'SIZE_RANGE' && params.line !== undefined && params.size !== undefined && params.range !== undefined) {
+    return { key: params.range === '' ? 'start.problem.SIZE_RANGE_NONE' : 'start.problem.SIZE_RANGE_LINE', params }
+  }
+  return { key: `start.problem.${problem.code}`, params }
 }
 
 /** What a problem's row says, as one key: rows that say the same are one row (one cell after another of one check). */

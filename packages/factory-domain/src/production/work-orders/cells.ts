@@ -66,6 +66,12 @@ export interface CellTarget {
    * sample of no customer), which takes no order line. Left out: not checked (the API passes it from B-PR-03 on).
    */
   readonly partyId?: string | null
+  /**
+   * vid PR-17 (the override kit's B14 at the print): "Print and start the work" makes a cell of a size its style's range does not hold
+   * (the range changed after the order, a customer's own size) all the same — its release then lists SIZE_RANGE, the warning the press
+   * passes only with a reason. Left out: such a size is refused here, as before (every other way of making work orders).
+   */
+  readonly anySize?: boolean
 }
 
 // ── B-PR-02 (production plan: one customer per work order) ────────────────────────────────────────────────────────────
@@ -136,12 +142,12 @@ export function lineProblems(line: OrderLineFacts, target: CellTarget, path: str
 }
 
 /** Why `quantity` pieces of `size` cannot be a cell from this line (empty: they can). */
-export function cellProblems(line: OrderLineFacts, target: Pick<CellTarget, 'styleSizes'>, size: string, quantity: number, path: string): Issue[] {
+export function cellProblems(line: OrderLineFacts, target: Pick<CellTarget, 'styleSizes' | 'anySize'>, size: string, quantity: number, path: string): Issue[] {
   const label = lineLabel(line)
   if (!Number.isSafeInteger(quantity) || quantity < 0 || quantity > MAX_CELL_PIECES) {
     return [{ path: `${path}/quantity`, message: `Expected whole pieces from 0 (0 removes the cell) to ${MAX_CELL_PIECES}.` }]
   }
-  if (!target.styleSizes.includes(size)) return [{ path: `${path}/size`, message: `Size ${size} is not in the style's size range.` }]
+  if (!target.anySize && !target.styleSizes.includes(size)) return [{ path: `${path}/size`, message: `Size ${size} is not in the style's size range.` }]
   const open = openSizes(line).find((entry) => entry.size === size)
   if (!open) return [{ path: `${path}/size`, message: `${label} orders no size ${size}.` }]
   if (quantity > open.open) {
