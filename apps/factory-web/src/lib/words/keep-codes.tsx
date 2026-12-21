@@ -60,6 +60,45 @@ export function keepCodes(text: string, options: { readonly hover?: boolean } = 
 }
 
 /**
+ * FR-3 (fix round 2026-12-21, R1 #4) — an e-mail address never breaks at its hyphens either. The portal's legal foot drew
+ * "PEC: seed-company-a@pec.example.com" as plain text, and the browser broke it after a "-" ("seed-" / "company-a@…"). A code is upper case
+ * only (above), so an address needs its own rule: a word (no space inside) with one "@" and something on each side of it. An address
+ * longer than ADDRESS_MAX stays as it is: kept whole, it could be wider than a phone's line (the page would scroll sideways).
+ */
+
+/** The longest address kept whole: about 40 letters fit a 360 px phone's foot line. */
+export const ADDRESS_MAX = 40
+
+const ADDRESS = /^[^\s@]+@[^\s@]+$/
+
+function isAddress(word: string): boolean {
+  return word.length <= ADDRESS_MAX && ADDRESS.test(word)
+}
+
+/** The text in runs: each address a run of its own (`code: true`, drawn whole), everything between them one run. Joined: the text. */
+export function addressRuns(text: string): readonly CodeRun[] {
+  const out: CodeRun[] = []
+  let plain = ''
+  for (const part of text.split(/(\s+)/)) {
+    if (part === '') continue
+    if (isAddress(part)) {
+      if (plain) out.push({ text: plain, code: false })
+      plain = ''
+      out.push({ text: part, code: true })
+    } else plain += part
+  }
+  if (plain) out.push({ text: plain, code: false })
+  return out
+}
+
+/** The text with each address in a `<span class="fw-code">` (one line; the line breaks before or after it). No address: the text itself. */
+export function keepAddresses(text: string): ReactNode {
+  const runs = addressRuns(text)
+  if (!runs.some((run) => run.code)) return text
+  return createElement(Fragment, null, ...runs.map((run) => (run.code ? createElement('span', { className: 'fw-code' }, run.text) : run.text)))
+}
+
+/**
  * L1 (the look of the next round 2026-12-18, row 3) — the same rule for the DS RefPair, which takes its two values as plain strings
  * (packages/ui untouched) and lets a value break anywhere: "SEED- / SHIP- / 4410" in the portal ship notice's band at 720 px. The class
  * names for the pair's `className`: `fw-code-theirs` / `fw-code-ours` for each value that IS a code (keep-codes.css keeps that value on one

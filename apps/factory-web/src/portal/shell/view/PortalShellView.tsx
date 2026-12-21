@@ -37,7 +37,7 @@ import '../../../lib/band/band-row.css' // N17: the header row of both doors
 import '../../../lib/people-picture/person-tone.css' // owr-b-62: the person's own colour
 import { personToneClass } from '../../../lib/people-picture/model'
 import { useMoneyHidden } from '../../../lib/money-privacy/use-money-hidden' // N18: the eye
-import { keepCodeRefs, keepCodes } from '../../../lib/words/keep-codes' // PR-5 E3: a code in the title never breaks at its hyphens; L1: nor in the references
+import { keepAddresses, keepCodeRefs, keepCodes } from '../../../lib/words/keep-codes' // PR-5 E3: a code in the title never breaks at its hyphens; L1: nor in the references; FR-3: nor the foot's PEC address
 
 /**
  * SCR-027 — the portal frame (B-W2b-173; design portal.frame, archetype §2.8; SCM-101): every portal page sits in it, at
@@ -505,7 +505,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
               <span className="fw-pfoot-name">{model.legal.name}</span>
               {model.legal.lines.map((line) => (
                 <span key={line} className="fw-pfoot-part">
-                  {line}
+                  {keepAddresses(line) /* FR-3 (R1 #4): the PEC address stays in one piece, never broken at its hyphens */}
                 </span>
               ))}
               <span className="fw-pfoot-links" role="navigation" aria-label={t('foot.label')}>

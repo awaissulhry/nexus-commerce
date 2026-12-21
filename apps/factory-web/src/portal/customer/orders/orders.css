@@ -18,6 +18,12 @@
   gap: var(--nds-space-16);
 }
 
+/* FR-3 (fix round 2026-12-21, R1 CUS-08): a notice may now hold a tracking link ("…Here it is: https://…"): one long word with no space.
+   It breaks where it must, so a phone never scrolls sideways (Owner rule); the other notices' words wrap as before. */
+.fw-pord .nds-banner-title {
+  overflow-wrap: anywhere;
+}
+
 .fw-pord-stack,
 .fw-pord-section,
 .fw-pord-dialog {
