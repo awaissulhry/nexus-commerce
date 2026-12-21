@@ -154,7 +154,9 @@ class DryRunAnswer extends Error {
  * and, for each DRAFT, the release's own compliance gate (workOrderGate, the one the release's releaseGate refuses with), all in one
  * transaction that is ALWAYS rolled back: no work order, no number, no audit row, no event is kept (the work order number series is a
  * row of that transaction). A work order the print would make has no number yet: its problems name none. A refusal of the work orders
- * themselves (no site where the company has several plants, no number series …) is ONE WORK_ORDERS problem in the press's words.
+ * themselves is printChecksInCommand's `refusals` (vid PR-17: each cause its own code and words — MAKING_SITE, WORK_ORDER_SERIES,
+ * SAME_SIZE_TWICE, else WORK_ORDERS with the create's own words; before, ONE WORK_ORDERS problem the window said as "a making site or a
+ * number series is missing" whatever the cause). Anything else the steps refuse in words is WORK_ORDERS in those words.
  */
 async function dryRunChecks(caller: CommandCaller, context: Parameters<typeof printChecksInCommand>[1], orderId: string): Promise<{ checks: WorkOrderChecks[]; extras: ExtraProblem[] }> {
   try {
@@ -167,12 +169,16 @@ async function dryRunChecks(caller: CommandCaller, context: Parameters<typeof pr
       try {
         found = await printChecksInCommand(tools, context, current, lines)
       } catch (error) {
-        if (error instanceof DomainError && !(error instanceof ForbiddenError) && !(error instanceof NotFoundError)) throw new DryRunAnswer([], [{ code: 'WORK_ORDERS', workOrderNumber: null, words: error.message }])
+        // vid PR-17: the words of the refusal itself (its problems', when it lists them), never one cause for all.
+        if (error instanceof DomainError && !(error instanceof ForbiddenError) && !(error instanceof NotFoundError)) {
+          const words = error.issues && error.issues.length > 0 ? [...new Set(error.issues.map((issue) => issue.message))].join(' ') : error.message
+          throw new DryRunAnswer([], [{ code: 'WORK_ORDERS', workOrderNumber: null, words }])
+        }
         throw error
       }
       const numberOf = (index: number) => (found.drafts[index]!.made ? null : found.drafts[index]!.number)
       const checks = found.checks.map((entry, index) => ({ ...entry, workOrderNumber: numberOf(index) }))
-      const extras: ExtraProblem[] = []
+      const extras: ExtraProblem[] = [...found.refusals] // vid PR-17
       for (const [index, draft] of found.drafts.entries()) {
         const gate = await workOrderGate(tools.tx, 'WORK_ORDER_RELEASE', { id: draft.id, number: draft.number, companyId: draft.companyId, siteId: draft.siteId, styleId: draft.styleId, labelTemplateId: draft.labelTemplateId }, tools.now)
         if (gate.decision.refusal) extras.push({ code: 'COMPLIANCE_GATE', workOrderNumber: numberOf(index), words: gate.decision.refusal.words })

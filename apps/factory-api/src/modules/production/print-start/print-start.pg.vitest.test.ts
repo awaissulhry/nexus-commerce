@@ -825,3 +825,136 @@ describe('owr-ov-bmig (B4): a made-to-measure unit with no measurement profile p
   })
 })
 // ── end owr-ov-bmig ──
+
+// ── vid PR-17 (found while scripting OFF-10 "Print and start", 2026-12-20): the preview named one fixed cause for every refusal ──
+/**
+ * SEED-SO-0107's preview was refused with the true reason "Size 52 is not in the style's size range.", but it came as ONE WORK_ORDERS
+ * problem, which the window says as "a making site or a number series is missing". Now (made-up copies of SEED-SO-0002, SEED-JKT-02 in
+ * BLK and RED, sizes 50-54, written with the triggers off):
+ *   - a size the style's range no longer holds is the release's own "do it anyway" warning (SIZE_RANGE, the override kit's B14): the
+ *     print makes the cell all the same, the preview lists one warning per line and size with the range, the press asks a reason, then
+ *     makes and releases it;
+ *   - the other refusals of the work orders each name their own cause: two lines of one colour and size (SAME_SIZE_TWICE), no active
+ *     work order number series (WORK_ORDER_SERIES) — the preview and the press say the same.
+ */
+describe('vid PR-17 — each refusal of the print\'s work orders in its own words; a size out of the range warns, per line', () => {
+  type Problem = { code: string; class: string; workOrderNumber: string | null; words: string; params?: Record<string, string | number> }
+  const REASON = 'Test: the customer asked this size; the pattern is graded by hand (made up)'
+  const JKT02 = 'SEED-JKT-02'
+
+  it('a size out of the style\'s range: a SIZE_RANGE warning per line and size, with the range (never WORK_ORDERS); the press asks why, then makes and releases it', async () => {
+    await admin(copyOrderSql(seedA.quality.production.salesOrderId, 'SO-PRINT-RANGE'))
+    const order = await orderId('SO-PRINT-RANGE')
+    const rows = await admin<{ seq: number; styleId: string; size: string }>(`SELECT l.seq, l."styleId", s.size FROM "SalesOrderLine" l JOIN "SalesOrderLineSize" s ON s."lineId" = l.id WHERE l."orderId" = $1 AND s.quantity > 0 ORDER BY l.seq, s.size`, [order])
+    const styleId = rows[0]!.styleId
+    const [style] = await admin<{ sizes: string[] }>(`SELECT sizes FROM "Style" WHERE id = $1`, [styleId])
+    // The style drops the order's largest size after the order was taken (made up): the lines keep it.
+    const gone = [...new Set(rows.map((row) => row.size))].sort().at(-1)!
+    const range = style!.sizes.filter((size) => size !== gone)
+    await force(`UPDATE "Style" SET sizes = $2 WHERE id = $1`, [styleId, range])
+    // The law stays hard: a certificate that covers "the style's sizes" (no sizes of its own) no longer covers the dropped one
+    // (CERTIFICATE, LAW). Here the certificate names its sizes, the dropped one too (made up), so only the range speaks.
+    const covers = await admin<{ id: string }>(`SELECT id FROM "CertificateCoverage" WHERE "styleId" = $1 AND cardinality(sizes) = 0`, [styleId])
+    await force(`UPDATE "CertificateCoverage" SET sizes = $2 WHERE id = ANY($1::uuid[])`, [covers.map((row) => row.id), style!.sizes])
+    try {
+      const preview = await ok('sales', 'GET', `/production/orders/${order}/print-start`)
+      const problems = preview.problems as Problem[]
+      expect(problems.map((problem) => problem.code), JSON.stringify(problems)).not.toContain('WORK_ORDERS')
+      expect(preview, JSON.stringify(problems)).toMatchObject({ state: 'READY', refused: false })
+      expect(preview.overrideCodes).toContain('SIZE_RANGE')
+      const expected = rows.filter((row) => row.size === gone).map((row) => ({ line: row.seq, size: gone, range: range.join(', ') }))
+      expect(expected.length).toBeGreaterThan(0)
+      const sized = problems.filter((problem) => problem.code === 'SIZE_RANGE')
+      expect(sized.every((problem) => problem.class === 'WARN' && problem.workOrderNumber === null)).toBe(true)
+      expect(sized.map((problem) => problem.params).sort((a, b) => Number(a!.line) - Number(b!.line))).toEqual(expected)
+      expect(await workOrdersOf(order)).toEqual([])
+
+      // The press without a reason: 409, the warning named; nothing kept.
+      const version = await versionOf(order)
+      const material = preview.needsMaterialReason ? { materialReason: 'Test: leather on its way' } : {}
+      const asked = await refused('sales', 'POST', start(order), { version, ...material }, 409)
+      expect(asked.issues.map((issue: Json) => issue.path)).toContain('problem/SIZE_RANGE')
+      expect(await workOrdersOf(order)).toEqual([])
+
+      // With the reason: printed — the cells of the dropped size made and released, the release keeps what it went past.
+      const printed = await ok('sales', 'POST', start(order), { version, ...material, override: { reason: REASON, codes: preview.overrideCodes } })
+      const made = await workOrdersOf(order)
+      expect(made.length).toBeGreaterThan(0)
+      expect(made.every((row) => row.status === 'RELEASED')).toBe(true)
+      expect(printed.workOrders.map((row: Json) => row.id).sort()).toEqual(made.map((row) => row.id).sort())
+      const cells = await admin<{ size: string; seq: number }>(`SELECT c.size, l.seq FROM "WorkOrderSize" c JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE l."orderId" = $1 AND c.size = $2 ORDER BY l.seq`, [order, gone])
+      expect(cells.map((cell) => cell.seq)).toEqual(expected.map((row) => row.line))
+      const releases = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'WorkOrder' AND "recordId" = ANY($1::uuid[]) AND after->>'status' = 'RELEASED'`, [made.map((row) => row.id)])
+      expect(releases.some((row) => (row.after.overridden?.codes ?? []).includes('SIZE_RANGE'))).toBe(true)
+      const [printAudit] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'SalesOrder' AND "recordId" = $1 AND action = 'production.printAndStart'`, [order])
+      expect((printAudit!.after.warnings as Json[]).map((entry) => entry.code)).toContain('SIZE_RANGE')
+    } finally {
+      await force(`UPDATE "Style" SET sizes = $2 WHERE id = $1`, [styleId, style!.sizes])
+      await force(`UPDATE "CertificateCoverage" SET sizes = '{}' WHERE id = ANY($1::uuid[])`, [covers.map((row) => row.id)])
+    }
+  })
+
+  it('a size out of the range that the certificate does not cover: the law still stops it (CERTIFICATE), the range only warns', async () => {
+    await admin(copyOrderSql(seedA.quality.production.salesOrderId, 'SO-PRINT-RANGE-LAW'))
+    const order = await orderId('SO-PRINT-RANGE-LAW')
+    const [line] = await admin<{ styleId: string }>(`SELECT "styleId" FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq LIMIT 1`, [order])
+    const [style] = await admin<{ sizes: string[] }>(`SELECT sizes FROM "Style" WHERE id = $1`, [line!.styleId])
+    const gone = [...style!.sizes].sort().at(-1)!
+    await force(`UPDATE "Style" SET sizes = $2 WHERE id = $1`, [line!.styleId, style!.sizes.filter((size) => size !== gone)])
+    try {
+      const preview = await ok('sales', 'GET', `/production/orders/${order}/print-start`)
+      const problems = preview.problems as Problem[]
+      expect(problems.map((problem) => problem.code), JSON.stringify(problems)).not.toContain('WORK_ORDERS')
+      expect(preview.refused).toBe(true)
+      expect(problems.filter((problem) => problem.code === 'SIZE_RANGE').every((problem) => problem.class === 'WARN')).toBe(true)
+      expect(problems.find((problem) => problem.code === 'CERTIFICATE')).toMatchObject({ class: 'LAW', words: expect.stringContaining(`does not cover size ${gone}`) })
+    } finally {
+      await force(`UPDATE "Style" SET sizes = $2 WHERE id = $1`, [line!.styleId, style!.sizes])
+    }
+  })
+
+  it('two lines of one colour and size: SAME_SIZE_TWICE per size, naming the lines (never WORK_ORDERS); the press says the same', async () => {
+    await admin(copyOrderSql(seedA.quality.production.salesOrderId, 'SO-PRINT-TWICE'))
+    const order = await orderId('SO-PRINT-TWICE')
+    const lines = await admin<{ id: string; seq: number; colourwayId: string }>(`SELECT id, seq, "colourwayId" FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq`, [order])
+    expect(lines.length).toBeGreaterThanOrEqual(2)
+    // The second line made the first one's colour (made up): both lines now ask the same colour in the same sizes.
+    await force(`UPDATE "SalesOrderLine" SET "colourwayId" = $2 WHERE id = $1`, [lines[1]!.id, lines[0]!.colourwayId])
+    const shared = (await admin<{ size: string }>(`SELECT a.size FROM "SalesOrderLineSize" a JOIN "SalesOrderLineSize" b ON b.size = a.size AND b."lineId" = $2 AND b.quantity > 0 WHERE a."lineId" = $1 AND a.quantity > 0 ORDER BY a.size`, [lines[0]!.id, lines[1]!.id])).map((row) => row.size)
+    expect(shared.length).toBeGreaterThan(0)
+    const preview = await ok('sales', 'GET', `/production/orders/${order}/print-start`)
+    const problems = preview.problems as Problem[]
+    expect(problems.map((problem) => problem.code), JSON.stringify(problems)).not.toContain('WORK_ORDERS')
+    expect(preview.refused).toBe(true)
+    const twice = problems.filter((problem) => problem.code === 'SAME_SIZE_TWICE')
+    const bySize = (a: [string, unknown], b: [string, unknown]) => String((a[1] as Json).size).localeCompare(String((b[1] as Json).size))
+    expect(twice.map((problem): [string, unknown] => [problem.class, problem.params]).sort(bySize)).toEqual(shared.map((size) => ['STRUCTURE', { style: JKT02, lines: `${lines[0]!.seq}, ${lines[1]!.seq}`, size }]))
+    expect(twice.find((problem) => problem.params?.size === shared[0])!.words).toBe(`Lines ${lines[0]!.seq}, ${lines[1]!.seq} are the same colour and size ${shared[0]} of ${JKT02}: one work order holds one cell per colour and size. Make one of them its own work order first: Make work orders… in that line's menu.`)
+    const pressed = await refused('sales', 'POST', start(order), { version: await versionOf(order) }, 409)
+    expect(pressed.issues.map((issue: Json) => issue.path)).toContain('problem/SAME_SIZE_TWICE')
+    expect(await workOrdersOf(order)).toEqual([])
+  })
+
+  it('no active work order number series: WORK_ORDER_SERIES, once (never WORK_ORDERS); the press says the same', async () => {
+    await admin(copyOrderSql(seedA.quality.production.salesOrderId, 'SO-PRINT-SERIES'))
+    const order = await orderId('SO-PRINT-SERIES')
+    const closed = await admin<{ id: string }>(`SELECT id FROM "NumberSeries" WHERE "companyId" = $1 AND kind = 'WORK_ORDER' AND status = 'ACTIVE'`, [A.companyA])
+    expect(closed.length).toBeGreaterThan(0)
+    await force(`UPDATE "NumberSeries" SET status = 'CLOSED' WHERE id = ANY($1::uuid[])`, [closed.map((row) => row.id)])
+    try {
+      const preview = await ok('sales', 'GET', `/production/orders/${order}/print-start`)
+      const problems = preview.problems as Problem[]
+      expect(problems.map((problem) => problem.code), JSON.stringify(problems)).not.toContain('WORK_ORDERS')
+      expect(preview.refused).toBe(true)
+      expect(problems.filter((problem) => problem.code === 'WORK_ORDER_SERIES')).toEqual([
+        { code: 'WORK_ORDER_SERIES', class: 'STRUCTURE', workOrderNumber: null, words: 'The company has no active work order number series: an administrator sets one up in Admin › Documents & numbering.' },
+      ])
+      const pressed = await refused('sales', 'POST', start(order), { version: await versionOf(order) }, 409)
+      expect(pressed.issues.map((issue: Json) => issue.path)).toContain('problem/WORK_ORDER_SERIES')
+      expect(await workOrdersOf(order)).toEqual([])
+    } finally {
+      await force(`UPDATE "NumberSeries" SET status = 'ACTIVE' WHERE id = ANY($1::uuid[])`, [closed.map((row) => row.id)])
+    }
+  })
+})
+// ── end vid PR-17 ──

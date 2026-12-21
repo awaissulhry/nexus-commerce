@@ -772,7 +772,9 @@ async function draftPlanOf(db: Reader, context: ReturnType<typeof officeContextO
   const dueDate = body.dueDate ?? (dues.length > 0 ? [...dues].sort()[0]! : null)
   const priority = body.priority ?? Math.max(0, ...[...lines.values()].map((line) => line.priority ?? orderOf.get(line.orderId)?.priority ?? 0))
   // B-PR-01: one customer per work order, the lines' (B-PR-02's lineProblems refuses a line of another customer).
-  const target: CellTarget = { companyId: site.companyId, siteId: site.id, styleId: style.id, styleSizes: style.sizes, styleRevisionId: revisionId, partyId: first.partyId }
+  // vid PR-17 (the override kit's B14): the print makes a size out of the style's range all the same — its release warns SIZE_RANGE,
+  // which the press passes only with a reason; every other way of making work orders refuses it, as before.
+  const target: CellTarget = { companyId: site.companyId, siteId: site.id, styleId: style.id, styleSizes: style.sizes, styleRevisionId: revisionId, partyId: first.partyId, ...(right === 'PRINT' ? { anySize: true } : {}) }
   return { lineIds, first, kind, style, site, revisionId, dueDate, priority, target }
 }
 
