@@ -7,7 +7,7 @@ import { ApiError } from '../../lib/api/errors'
 import { messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
 import type { PortalTask } from './api'
-import { askUploadOpen, askUploadProblem, uploadAskedDocument, uploadsHere } from './ask-upload'
+import { askActOf, askUploadOpen, askUploadProblem, sendAsked } from './ask-upload' // PR-20: one helper for the four hand-asked verbs
 import { keptAfterRead, taskGroupsOf, tasksInPlace } from './model'
 import { AskUploadWindow } from './view/AskUploadWindow'
 
@@ -90,20 +90,21 @@ describe('PR-16 · a request answered here keeps its place (CUS-02: the row jump
 describe('PR-16 · "Upload" on a document we asked for uploads it (CUS-02: it only marked the request done)', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('only a document asked for by hand opens the window; a request that opens its record keeps its link, every other verb its own', () => {
-    expect(uploadsHere({ kind: 'UPLOAD_DOCUMENT', canMarkDone: true })).toBe(true)
-    expect(uploadsHere({ kind: 'UPLOAD_DOCUMENT', canMarkDone: false })).toBe(false) // an expiring or refused document: its record's page
-    expect(uploadsHere({ kind: 'ANSWER_MESSAGE', canMarkDone: true })).toBe(false)
+  it('a document asked for by hand opens the window; a request that opens its record keeps its link', () => {
+    expect(askActOf({ kind: 'UPLOAD_DOCUMENT', canMarkDone: true })).toBe('UPLOAD')
+    expect(askActOf({ kind: 'UPLOAD_DOCUMENT', canMarkDone: false })).toBeNull() // an expiring or refused document: its record's page
+    // PR-20 (moved on purpose): an answer asked for by hand opens the window too (its own act; ask-verbs-pr20.vitest.test.ts).
+    expect(askActOf({ kind: 'ANSWER_MESSAGE', canMarkDone: true })).toBe('ANSWER')
   })
 
   it('the frame opens the window for it instead of marking it done; the request is marked done only after the file went up', () => {
     const shell = readFileSync(new URL('./PortalShell.tsx', import.meta.url), 'utf8')
     const doneTask = shell.slice(shell.indexOf('const doneTask = async'), shell.indexOf('const askUploadTask'))
-    expect(doneTask.indexOf('if (uploadsHere(task))')).toBeGreaterThan(0)
-    expect(doneTask.indexOf('if (uploadsHere(task))')).toBeLessThan(doneTask.indexOf('await markDone(task)'))
+    expect(doneTask.indexOf('if (openAsk(task.id)) return')).toBeGreaterThan(0) // PR-20: the one door for the four hand-asked verbs
+    expect(doneTask.indexOf('if (openAsk(task.id)) return')).toBeLessThan(doneTask.indexOf('await markDone(task)'))
     const send = shell.slice(shell.indexOf('const sendAskUpload = async'), shell.indexOf('const undoDone = async'))
-    expect(send.indexOf('await uploadAskedDocument(api, askUploadTask, state)')).toBeGreaterThan(0)
-    expect(send.indexOf('await uploadAskedDocument(api, askUploadTask, state)')).toBeLessThan(send.indexOf('await markDone(askUploadTask)'))
+    expect(send.indexOf('await sendAsked(api, askUploadTask, state)')).toBeGreaterThan(0)
+    expect(send.indexOf('await sendAsked(api, askUploadTask, state)')).toBeLessThan(send.indexOf('await markDone(askUploadTask)'))
   })
 
   it('the file goes on the request’s record (its files route, stored, completed) and ONE message carries it with the note', async () => {
@@ -126,12 +127,12 @@ describe('PR-16 · "Upload" on a document we asked for uploads it (CUS-02: it on
     })
     const file = new File([new TextEncoder().encode('%PDF-1.7 made-up')], 'reach-2026.pdf', { type: 'application/pdf' })
     const record = { type: 'Party', id: UUID(500), label: 'Racing Esempio' }
-    await uploadAskedDocument(api, { record }, { file, note: '  The 2026 declaration.  ' })
+    await sendAsked(api, { record }, { act: 'UPLOAD', file, note: '  The 2026 declaration.  ', key: UUID(950) })
     expect(calls.map((call) => call.path)).toEqual([`/portal/threads/Party/${UUID(500)}/files`, `/portal/threads/Party/${UUID(500)}/files/${UUID(900)}/complete`, `/portal/threads/Party/${UUID(500)}/messages`])
     expect(calls[0]!.body).toMatchObject({ originalName: 'reach-2026.pdf', contentType: 'application/pdf', sizeBytes: 16 })
     expect(puts).toEqual(['PUT https://store.example/put/900'])
     expect(calls[2]!.body).toEqual({ body: 'The 2026 declaration.', attachments: [UUID(900)] })
-    await expect(uploadAskedDocument(api, { record }, { file: null, note: '' })).rejects.toThrow()
+    await expect(sendAsked(api, { record }, { act: 'UPLOAD', file: null, note: '', key: UUID(951) })).rejects.toThrow()
   })
 
   it('a refusal says the API’s own words; after the file went up, a retry only marks the request done', () => {

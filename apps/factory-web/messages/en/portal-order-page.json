@@ -417,7 +417,8 @@
       "byName": "asked by {name}",
       "noMockup": "no mockup yet",
       "attach": "Attach a mockup",
-      "sizesLater": "sizes come later"
+      "sizesLater": "sizes come later",
+      "upload": "Upload for this ask…"
     },
     "files": {
       "title": "Files",

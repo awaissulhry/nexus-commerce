@@ -492,7 +492,10 @@ function OrderContainer({ id }: { id: string }) {
   const orderFiles = usePortalOrderFiles(api, id, true, record ? orderNameOf(record.order, locale, t) : '')
   useRememberPlace(record ? recordHref(frame.prefix, record.order.id) : null, record ? orderNameOf(record.order, locale, t) : null) // owr-b-59 (row 2): Back says "Your order 14"
   // owb-po-lm4: the Files tab's doors — Add a file… (on the order or one of its lines) and Download all, as the files read's `may` says.
-  const filesActs = useFilesTabActs({ api, orderId: id, side: orderFiles.model.portal ?? null, held: preview ? t('held.preview') : offline ? t('held.offline') : null, reload: orderFiles.reload })
+  // owr-s2-31 (look M-40): the frame's ONE task list (its open tasks of this order are read below). PR-20: "Upload for this ask…" on the
+  // factory's open ask in the Files tab opens the frame's window for it.
+  const frameTasks = usePortalTasks()
+  const filesActs = useFilesTabActs({ api, orderId: id, side: orderFiles.model.portal ?? null, held: preview ? t('held.preview') : offline ? t('held.offline') : null, reload: orderFiles.reload, asked: frameTasks })
   // s3-files (N11, N31): the ONE list's own doors — tick boxes, "Removed (n)" and Put back, Remove with Undo, Rename… / Replace… on your
   // own files (the read's `canChange`), the tiles' previews.
   const fileTiles = usePortalFileTiles({ api, orderId: id, read: orderFiles.model.read, reload: orderFiles.reload, held: preview ? t('held.preview') : offline ? t('held.offline') : null })
@@ -1062,7 +1065,6 @@ function OrderContainer({ id }: { id: string }) {
   const claimT = useClaimWords() // owr-s2-33 (W-14f): the ONE claim window's words
   // owr-s2-31 (look M-40; P/rec.js waitingOf): the frame's open tasks of THIS order (its own link, or its own number in the label) — one row
   // each in Asks & changes, in place of the generic "We are waiting for you on this order".
-  const frameTasks = usePortalTasks()
   const orderTasks = useMemo(() => (record ? orderTasksOf(frameTasks.model.groups, { id: record.order.id, seq: record.order.yourNumber?.seq ?? null }, locale) : []), [record, frameTasks.model.groups, locale])
   const ownPort = useMemo(() => ownColumnsPort(api, 'portal'), [api])
   usePortalUnsaved('order-line-asks', { dirty: notAsked > 0, what: pageT('lines.unsaved', { count: notAsked }) })

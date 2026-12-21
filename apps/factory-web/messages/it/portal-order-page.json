@@ -417,7 +417,8 @@
       "byName": "chiesto da {name}",
       "noMockup": "ancora nessun mockup",
       "attach": "Allegate un mockup",
-      "sizesLater": "le taglie arrivano dopo"
+      "sizesLater": "le taglie arrivano dopo",
+      "upload": "Caricate per questa richiesta…"
     },
     "files": {
       "title": "File",
