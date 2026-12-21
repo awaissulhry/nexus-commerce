@@ -273,6 +273,12 @@ export function hiddenWords(hidden: GarmentHidden, label: string): string {
     : `${label} is ours, but its work order is shown only to people who work for every customer: its facts are not shown. Check the label.`
 }
 
+/**
+ * FR-1h (review S-R2): a serial whose batch is not the one named, when its own batch is not shown to the person (or the batch
+ * named is not): the words name neither batch.
+ */
+export const NOT_ITS_BATCH_WORDS = 'This serial is not of the batch named: check the serial or the batch.'
+
 /** The serials and batches of ours a page of rows names (the serial as typed too: it may be ours). */
 export interface LinkRow {
   readonly serial?: string | null | undefined

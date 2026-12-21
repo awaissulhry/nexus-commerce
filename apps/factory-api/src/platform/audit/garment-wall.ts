@@ -5,9 +5,10 @@ import { hiddenLinksOf, linkHidden, type HiddenLinks, type LinkRow, type Reader 
 
 /**
  * FR-1e (fix round 2026-12-21, review S3; the Owner's rule: the facts of a garment go only to a person who reaches the customer it
- * was made for and shipped to). The audit rows of a case, a safety report, its accident log, a complaint and a repair keep in their
- * values the links to our garment that were stored on the record (`garmentSerial`, `garmentBatch`, the batch filled from them; the
- * accident log's serial and batch are our garment's) and, on a case, the delivery day and the legal guarantee counted from it.
+ * was made for and shipped to). The audit rows of a case, a safety report, its accident log, a complaint, a repair and (FR-1h) a
+ * return line keep in their values the links to our garment that were stored on the record (`garmentSerial`, `garmentBatch`, the
+ * batch filled from them; the accident log's serial and batch are our garment's) and, on a case, the delivery day and the legal
+ * guarantee counted from it.
  * An every-customer desk or an outside door (kept for a recall) may have stored another customer's garment on a record a person
  * limited to other customers reads. Every read of the audit values (a record's history, GET /audit, the audit search, one entry
  * and its siblings, the export, a record's timeline) leaves out, for such a person, each such value of a garment or batch they do
@@ -23,6 +24,8 @@ const GARMENT_KEYS: Readonly<Record<string, { readonly serials: readonly string[
   AccidentLogEntry: { serials: ['serial'], batches: ['batchNumber'], days: [] },
   Complaint: { serials: [], batches: ['batchNumber'], days: [] },
   RepairOrder: { serials: ['garmentSerial'], batches: [], days: [] },
+  // FR-1h: a return line's garment and lot of ours, and the lot typed or filled from what shipped (returns, returns-depth).
+  ReturnLine: { serials: ['garmentSerial'], batches: ['garmentBatch', 'batchNumber'], days: [] },
 })
 
 const AUDIT_READ = 'audit.read' as const

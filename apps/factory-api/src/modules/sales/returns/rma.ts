@@ -25,13 +25,14 @@ import type { OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { reasonFor } from '../../../platform/reasons/service'
-import { mayOn, officeOf, officeReturn } from './access'
+import { mayOn, officeOf, officeReturn, returnSight } from './access'
 import { policyOf } from './policy'
 import { openSafetyEntries, type SafetyEntry } from './register'
 import { lockSold, returnableRows, soldKeyOf, type ReturnableRow, type SoldKey } from './returnable'
 import { withdrawInCommand } from './amounts-store'
 import { rowRemakeInCommand } from './row-remake'
 import { sampleSerialProblems } from './sample-serials'
+import { hiddenLinksOf, SYSTEM_SIGHT, wallLinks, type Sight } from '../service/store'
 import { asDay, closeWarningsFor, dayOf, LINE_COLUMNS, liveRepairsByLine, readLines, readRecordFacts, readRma, returnView, RMA_COLUMNS, type LineRow, type Reader, type ReturnView, type RmaRow } from './store'
 
 /**
@@ -329,7 +330,7 @@ async function planReturn(db: Reader, context: OfficeContext, body: CreateBody, 
   if (body.goodsDueBy && body.goodsDueBy < today) problems.push({ path: 'body/goodsDueBy', message: 'The deadline for the goods is today or later.' })
 
   const policy = await policyOf(db, company.id)
-  const rows = await returnableRows(db, { companyId: company.id, partyId: party.id }, policy, now)
+  const rows = await returnableRows(db, { companyId: company.id, partyId: party.id }, policy, now, returnSight(context))
   const { planned, free, problems: lineProblems, aboveSold } = await planLines(db, rows, body.lines.slice(0, RETURN_LIMITS.lines), 'body/lines')
   problems.push(...lineProblems)
 
@@ -525,10 +526,14 @@ export async function touchReturn(tools: Pick<CommandTools, 'tx' | 'now'>, rma: 
 }
 
 export async function recordOf(caller: CommandCaller, returnId: string): Promise<ReturnView> {
+  const sight = returnSight(officeOf(caller))
   return caller.withClient(async (client) => {
     const rma = await readRma(client, returnId)
     if (!rma) throw new NotFoundError('Return not found.')
-    return returnView(await readRecordFacts(client, rma), serverClock.now())
+    const facts = await readRecordFacts(client, rma)
+    // FR-1h (the brand wall): the lines' links to our garments as the person may see them (service/store wallLinks).
+    const hidden = await hiddenLinksOf(client, sight, facts.lines)
+    return returnView({ ...facts, lines: facts.lines.map((line) => ({ ...line, ...wallLinks(line, hidden) })) }, serverClock.now())
   })
 }
 
@@ -548,7 +553,7 @@ export async function addLines(caller: CommandCaller, returnId: string, body: { 
     const tenantId = tenantOf(tools)
     await lockSold(tx, tenantId, body.lines.map((line) => ({ invoiceLineId: line.invoiceLineId ?? null, salesOrderLineId: line.salesOrderLineId ?? null, size: blank(line.size) })))
     const rma = await lockReturn(tools, seen.id, body.version, BEFORE_GOODS, 'lines are added')
-    const { planned, free, problems, aboveSold } = await planAddedRows(tools, rma, body.lines)
+    const { planned, free, problems, aboveSold } = await planAddedRows(tools, rma, body.lines, returnSight(context))
     if (problems.length > 0) refuse(problems, 'These lines cannot be added.')
     if (aboveSold.length > 0) throw aboveSoldError(aboveSold)
     await lockSold(tx, tenantId, planned.map((line) => line.key))
@@ -568,13 +573,13 @@ export async function addLines(caller: CommandCaller, returnId: string, body: { 
  * (takenOutTwinWords, or the portal's `twinOutWords`: the customer does not put back what the factory took out); FREE rows have
  * no twin. Shared by the office's add and the portal's (portal-returns/rows.ts).
  */
-export async function planAddedRows(tools: Pick<CommandTools, 'tx' | 'now'>, rma: Pick<RmaRow, 'id' | 'companyId' | 'partyId'>, lines: readonly NewLineBody[], twinOutWords?: (twinId: string) => string | null): Promise<{ planned: PlannedLine[]; free: PlannedFree[]; problems: Issue[]; aboveSold: Issue[] }> {
+export async function planAddedRows(tools: Pick<CommandTools, 'tx' | 'now'>, rma: Pick<RmaRow, 'id' | 'companyId' | 'partyId'>, lines: readonly NewLineBody[], sight: Sight, twinOutWords?: (twinId: string) => string | null): Promise<{ planned: PlannedLine[]; free: PlannedFree[]; problems: Issue[]; aboveSold: Issue[] }> {
   const { tx, now } = tools
   const existing = await tx.returnLine.findMany({ where: { returnId: rma.id }, select: { id: true, seq: true, kind: true, invoiceLineId: true, salesOrderLineId: true, size: true, removedAt: true } })
   const live = existing.filter((line) => line.removedAt === null)
   if (live.length + lines.length > RETURN_LIMITS.lines) refuse([{ path: 'body/lines', message: `At most ${RETURN_LIMITS.lines} lines on one return.` }], 'Too many lines.')
   const policy = await policyOf(tx, rma.companyId)
-  const rows = await returnableRows(tx, { companyId: rma.companyId, partyId: rma.partyId }, policy, now)
+  const rows = await returnableRows(tx, { companyId: rma.companyId, partyId: rma.partyId }, policy, now, sight) // FR-1h: a lot is filled only from a batch the person sees
   const { planned, free, problems, aboveSold } = await planLines(tx, rows, lines, 'body/lines')
   for (const line of planned) {
     const twins = existing.filter((entry) => entry.kind === 'SOLD' && soldKeyOf({ invoiceLineId: entry.invoiceLineId, salesOrderLineId: entry.salesOrderLineId, size: entry.size }) === soldKeyOf(line.key))
@@ -664,7 +669,7 @@ export async function changeRowInCommand(tools: CommandTools, rma: Pick<RmaRow, 
   // s4: a FREE row names nothing sold: nothing caps its pieces until it is linked (./link.ts checks them then).
   if (body.quantity !== undefined && body.quantity !== current.quantity && current.kind === 'SOLD') {
     const policy = await policyOf(tx, rma.companyId)
-    const rows = await returnableRows(tx, { companyId: rma.companyId, partyId: rma.partyId, exceptLineIds: [current.id] }, policy, now)
+    const rows = await returnableRows(tx, { companyId: rma.companyId, partyId: rma.partyId, exceptLineIds: [current.id] }, policy, now, SYSTEM_SIGHT) // the pieces alone
     const row = rows.find((entry) => soldKeyOf(entry) === soldKeyOf({ invoiceLineId: current.invoiceLineId, salesOrderLineId: current.salesOrderLineId, size: current.size }))
     const words = row ? aboveSoldWords(body.quantity, row) : 'Nothing of it can come back any more.'
     if (words) throw aboveSoldError([{ path: 'body/quantity', message: words }])
@@ -752,7 +757,7 @@ export async function putBackInCommand(tools: CommandTools, rma: Pick<RmaRow, 'i
     const twin = lines.find((line) => line.kind === 'SOLD' && soldKeyOf({ invoiceLineId: line.invoiceLineId, salesOrderLineId: line.salesOrderLineId, size: line.size }) === key)
     if (twin) throw new InvalidStateError(`Line ${twin.seq} takes back the same: change its pieces instead.`)
     const policy = await policyOf(tx, rma.companyId)
-    const rows = await returnableRows(tx, { companyId: rma.companyId, partyId: rma.partyId, exceptLineIds: [current.id] }, policy, now)
+    const rows = await returnableRows(tx, { companyId: rma.companyId, partyId: rma.partyId, exceptLineIds: [current.id] }, policy, now, SYSTEM_SIGHT) // the pieces alone
     const row = rows.find((entry) => soldKeyOf(entry) === key)
     const words = row ? aboveSoldWords(current.quantity, row) : 'Nothing of it can come back any more.'
     if (words) throw aboveSoldError([{ path: 'lineId', message: words }])

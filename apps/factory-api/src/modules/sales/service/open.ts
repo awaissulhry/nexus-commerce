@@ -25,7 +25,7 @@ import { allocateNumber } from '../../../platform/numbering/allocate'
 import { followInCommand } from '../../../platform/threads/followers'
 import { mayOn, officeOf, scopeOfCase } from './access'
 import { reachesStyleBrands } from '../../product/styles/store' // PR-1d, FR-1 review B1
-import { asDay, batchFor, batchOf, deliveredOnOf, garmentFor, garmentOf, garmentSummary, hiddenFor, hiddenWords, namedStylesOf, NOTHING_HIDDEN, partyOf, type BatchFacts, type GarmentFacts, type HiddenFacts, type OfficeSight, type Reader, type Sight } from './store'
+import { asDay, batchFor, batchOf, deliveredOnOf, garmentFor, garmentOf, garmentSummary, hiddenFor, hiddenWords, namedStylesOf, NOT_ITS_BATCH_WORDS, NOTHING_HIDDEN, partyOf, type BatchFacts, type GarmentFacts, type HiddenFacts, type OfficeSight, type Reader, type Sight } from './store'
 import { caseRecordOf, type CaseView } from './view'
 
 /**
@@ -149,7 +149,7 @@ export async function planGarment(
   // Only at the office (review S1: an outside door would let anyone try batches); never the garment's own batch in the words, nor
   // (FR-1e) a typed or stored batch the person may not see, nor (FR-1h, review S-R2) any batch when the garment's own is hidden
   // from the person: the words then name no number.
-  if (!agrees && check.serialBatch) problems.push({ path: 'body/batchNumber', message: !batchKept || hiddenFor(sight, typedBatch!.owners) ? 'This serial is not of the batch named: check the serial or the batch.' : `This serial is not of batch ${typedBatch!.batchNumber}.` })
+  if (!agrees && check.serialBatch) problems.push({ path: 'body/batchNumber', message: !batchKept || hiddenFor(sight, typedBatch!.owners) ? NOT_ITS_BATCH_WORDS : `This serial is not of batch ${typedBatch!.batchNumber}.` })
   if (check.batchStyle && !garment && batch && asked.styleId && asked.styleId !== batch.styleId) problems.push({ path: 'body/styleId', message: `Batch ${batch.batchNumber} is of another style: leave the style out, or check the batch.` })
   const styleId = asked.styleId ?? garment?.styleId ?? batch?.styleId ?? null
   const colourwayId = asked.colourwayId ?? (garment && (!asked.styleId || asked.styleId === garment.styleId) ? garment.colourwayId : null)
