@@ -12,7 +12,7 @@ vi.mock('./server', () => ({ loadPortalSession: async () => state.load }))
 const { portalTitle, portalTitleKey } = await import('./page-title')
 
 const ORDERS = { SUPPLIER: 'portal:nav.purchaseOrders', other: 'portal:nav.orders' } as const
-const signedIn = (locale: string, partnerKind: string) => ({ kind: 'signed_in', me: { user: { locale, partnerKind }, party: { kinds: [partnerKind] } }, branding: null })
+const signedIn = (locale: string, partnerKind: string) => ({ kind: 'signed_in', me: { user: { locale, partnerKind }, party: { kinds: [partnerKind] } } })
 
 afterEach(() => {
   state.load = { kind: 'signed_out' }

@@ -190,3 +190,10 @@ export function shownNames(company: CompanyNames, branding: Pick<BrandingValues,
  * address may be cached for good.
  */
 export const publicLogoPath = (companyId: string, fileId: string): string => `/branding/public/${companyId}/logo/${fileId}`
+
+/**
+ * PR-15: how long a company's public branding (`GET /branding/public/:companyId`) may be kept once read. The API says so in the
+ * answer's Cache-Control and the portal frame keeps it as long (apps/factory-web portal/shell/branding-cache.ts): a saved change
+ * shows within this many seconds.
+ */
+export const PUBLIC_BRANDING_MAX_AGE_SECONDS = 60
