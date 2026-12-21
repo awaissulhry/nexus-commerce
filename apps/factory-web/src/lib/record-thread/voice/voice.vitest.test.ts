@@ -46,7 +46,8 @@ describe('voice notes in the chat', () => {
   })
   it('one note plays at a time; Esc in the bar deletes the recording; reduce motion stills the dot and the bars', () => {
     const bubble = readFileSync(new URL('./view/VoiceBubble.tsx', import.meta.url), 'utf8')
-    expect(bubble).toContain('if (playingNow && playingNow !== element) playingNow.pause()')
+    // FR-24 (review N11): every other note stops — the one playing, and one still waiting for its fresh address (one-note.vitest.test.ts)
+    expect(bubble).toContain('for (const other of notes) if (other !== note.current) other.stop()')
     expect(bubble).toContain('preload="metadata"')
     const bar = readFileSync(new URL('./view/VoiceBar.tsx', import.meta.url), 'utf8')
     expect(bar).toContain("if (event.key !== 'Escape') return")

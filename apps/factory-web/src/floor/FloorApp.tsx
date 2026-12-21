@@ -410,6 +410,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   const signOut = useCallback(
     async (why: Exclude<SignedOutWhy, null>) => {
       // B-W2b-67: on a crew only the active one leaves; the others stay signed in, and the sign-in screen shows them.
+      // FR-24 (review B2 of FR-8b): both give up after a few seconds (api.ts SIGN_OUT_GIVE_UP_MS), so a lapsed screen, which stops
+      // every tap until this returns, is never left dead by an API that hangs: it signs out all the same.
       const left = me?.crew ? await leaveCrew(api) : (await apiSignOut(api), null)
       setMe(null, why)
       setCrewLeft(left?.ok ? left.value : null)
