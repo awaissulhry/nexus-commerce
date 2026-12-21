@@ -1,3 +1,4 @@
+import type { ModelStyle } from '../../../../../lib/order-lines/model'
 import type { OwnColumn, OwnValue } from '../../../../../lib/order-lines/schema'
 import type { LineShipTo } from '../../../../../lib/order-draft/schema'
 import { plainWords } from '../../../../../lib/lines-grid/choices'
@@ -130,6 +131,21 @@ export function missingOfNew(cells: RowCells, style: StyleDetail | null | undefi
 }
 /** The colours a product may be taken in now, as the Colour list says them. */
 export const coloursOf = (style: StyleDetail): { readonly id: string; readonly name: string }[] => activeColours(style).map((colour) => ({ id: colour.id, name: colour.name || colour.code }))
+
+/**
+ * FR-7 (fix round 2026-12-21, R2 #21): the page's product list for the grid, each product with its colours once the container has read it
+ * (`tab.styles`), as the draft page writes a read colour into its list (OfficeDraftPage). The grid's Colour list of a row whose product
+ * waits in its cells looks in this list only (row-product.ts), so a picked product now offers its colours, and the list follows the read.
+ * A product not read yet, or whose read failed, keeps no colours (the grid may still read it; a colour may be typed in words); nothing
+ * read: the same list.
+ */
+export function stylesWithColours(products: readonly ModelStyle[], read: Readonly<Record<string, StyleDetail | null | undefined>>): readonly ModelStyle[] {
+  if (!products.some((style) => !style.colours && read[style.id])) return products
+  return products.map((style) => {
+    const detail = style.colours ? null : read[style.id]
+    return detail ? { ...style, colours: coloursOf(detail) } : style
+  })
+}
 /** A leather a product is offered in: the one picked decides the agreed price of a new line. */
 export interface ProductLeather {
   /** The option value the server knows it by. */
