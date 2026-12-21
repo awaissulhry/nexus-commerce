@@ -362,7 +362,9 @@ describe('every key the quote screens name exists in it and en', () => {
     // `review.noun`, both tested in requests/requests.vitest.
     // F-SA-245 (Sales S4, #1668): a work-order change's review (`work-order-changes/`) speaks `approvals` by `workOrderChange.*` and
     // `approvals-depth` by `notice.*` and `review.noun`, as `requests/` does: its notice and review keys are checked there, below.
-    const depth = /home[\\/]approvals[\\/](Approvals\.tsx|api\.ts|inbox\.ts|view[\\/](InboxView|TaskReview|BulkApprove)\.tsx|requests[\\/].*|work-order-changes[\\/].*)$/
+    // PR-28 (#3350): change-words.ts says a change's field with TaskReview's translator (approvals-depth `changeField.*` and
+    // `review.changeUnnamed`), tested in change-words.vitest in both languages.
+    const depth = /home[\\/]approvals[\\/](Approvals\.tsx|api\.ts|inbox\.ts|change-words\.ts|view[\\/](InboxView|TaskReview|BulkApprove)\.tsx|requests[\\/].*|work-order-changes[\\/].*)$/
     const keys = [...literalKeys(['areas/home/approvals'], ['tile', 'tableLabel', 'empty', 'col', 'sentence', 'held', 'heldShort', 'review', 'rule', 'rejectDialog', 'notice'], depth), ...approvalsBuilt]
     expect(keys.length).toBeGreaterThan(50)
     expect(keys.filter((key) => !has('approvals', key))).toEqual([])

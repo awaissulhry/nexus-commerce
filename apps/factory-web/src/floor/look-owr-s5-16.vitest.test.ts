@@ -33,14 +33,15 @@ const draw = (element: ReturnType<typeof createElement>) => renderToString(creat
 describe('W-6, W-19, W-83: a basket with no picture', () => {
   it('the Problem and Ask windows draw the shirt mark in the picture square (P basketPic always draws a garment)', () => {
     const view = src('./basket/help/view/HelpWindowView.tsx')
-    expect(view).toContain('{model.basket.picture ? <img src={model.basket.picture} alt="" /> : <Shirt className="fw-h2-nopic" />}')
+    // PR-14 (#3336): a stored picture is drawn by StoreImage (an <img>, never an expired address); no picture still draws the shirt.
+    expect(view).toContain('{model.basket.picture ? <StoreImage src={model.basket.picture} alt="" /> : <Shirt className="fw-h2-nopic" />}')
     const sheet = css('./basket/help/help2.css')
     expect(sheet).toContain('.fw-h2-basket-pic > .fw-h2-nopic {')
   })
 
   it('Show the place: the shirt behind the nine places, and the window closes by its × only (no foot Close)', () => {
     const spot = src('./basket/help/view/SpotWindow.tsx')
-    expect(spot).toContain('{picture ? <img src={picture} alt="" /> : <Shirt className="fw-h2-nopic" aria-hidden />}')
+    expect(spot).toContain('{picture ? <StoreImage src={picture} alt="" /> : <Shirt className="fw-h2-nopic" aria-hidden />}') // PR-14 (#3336)
     expect(spot).not.toContain('footer=')
     expect(spot).not.toContain("t('window.close')")
     const sheet = css('./basket/help/help2.css')
