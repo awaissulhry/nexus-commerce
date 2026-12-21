@@ -19,7 +19,8 @@ import { seedFile } from '../src/seed-files' // B-W2b-F59: seeded files with the
  * quality and production seeds and sales), privacy, portal identity, links and files seeds first (each idempotent).
  * Every name, number and amount is made up; files are rows only (no object in any store).
  *
- *   requests     P1's DRAFT (two styles picked from the catalogue, the prices it was shown), its SENT reorder of
+ *   requests     P1's DRAFT (two styles picked from the catalogue, the prices it was shown, and its own price on each — FR-14:
+ *                line 1 the same as ours, 410; line 2 its own 380 beside our 395, so the price check shows a difference), its SENT reorder of
  *                SEED-SO-0001's BLK line (SEED-RQ-0001, waiting for the office), an ACCEPTED request the office made
  *                SEED-SO-0002 from (SEED-RQ-0002) and a REFUSED one (SEED-RQ-0003: a size run below the minimum).
  *                OD t.4 (order start; addendum R1-R3: a draft is a mail and ONE products table, nothing required): P1's
@@ -249,8 +250,9 @@ export async function seed(context: SeedContext): Promise<PortalSalesSeed> {
       })
       await tx.portalOrderRequestLine.createMany({
         data: [
-          line(draftLines[0], requests.draft, 1, known.jkt02.id, colourway(known.jkt02, 'BLK'), '410.000000'),
-          line(draftLines[1], requests.draft, 2, known.jkt03.id, colourway(known.jkt03, 'BLK'), '395.000000', { note: 'Our code R-300' }),
+          // FR-14: the customer's own price (brandUnitPrice, typed in her portal on the DRAFT): one equal to ours, one not.
+          line(draftLines[0], requests.draft, 1, known.jkt02.id, colourway(known.jkt02, 'BLK'), '410.000000', { brandUnitPrice: '410.000000' }),
+          line(draftLines[1], requests.draft, 2, known.jkt03.id, colourway(known.jkt03, 'BLK'), '395.000000', { note: 'Our code R-300', brandUnitPrice: '380.000000' }),
           line(lineIds.sent, requests.sent, 1, so1Blk.styleId, so1Blk.colourwayId, '420.000000', { sourceOrderLineId: so1Blk.id }),
           line(lineIds.accepted, requests.accepted, 1, so2Blk.styleId, so2Blk.colourwayId, '410.000000'),
           line(lineIds.refused, requests.refused, 1, known.jkt02.id, colourway(known.jkt02, 'RED'), '410.000000'),
