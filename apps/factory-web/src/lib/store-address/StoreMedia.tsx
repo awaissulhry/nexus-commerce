@@ -16,8 +16,9 @@ import { useStoreAddress } from './StoreImage'
  *   play    a press on play (the part's own button: `play`; the element's own controls or autoplay: `onPlay`) while the address is dead
  *           by now: the element waits, a fresh address is read, then it plays — one press, as the person meant it.
  *           Review B2 (never a loop): when nothing newer comes (a clock set wrong, a read that no longer names the file), the same
- *           address is given back as a plain element had it, the rule does not start it by itself, and it is never asked about again
- *           (useStoreAddress `trusted`); a play the rule started itself is never renewed again either.
+ *           address is given back as a plain element had it and is never asked about again (useStoreAddress `trusted`); a play the
+ *           rule started itself is never renewed again either. FR-10b (review N10): the rule then plays it ONCE (as the plain element
+ *           would have) — a voice note's first press is never eaten, a film without controls never stays frozen.
  *   failed  an element that fails anyway (a 403: a clock set wrong, the address died mid-film) asks a fresh one ONCE and goes on
  *           (playing again if it was playing); a second failure is final and the caller's own `onError` hears it. Review S1: an
  *           error while a fresh address is read is the old address's (the element keeps loading it): ignored. Review S2: once the
@@ -40,17 +41,15 @@ export interface StoreMediaState {
 /** The ONE rule of a stored file's sound or film (see the file's head); `element` is the part's own ref to its `<audio>` / `<video>`. */
 export function useStoreMedia(src: string | null | undefined, element: RefObject<HTMLMediaElement | null>): StoreMediaState {
   const { url, phase, failed: failedAddress, renew, loaded } = useStoreAddress(src)
-  // A play asked while a fresh address is read: it plays once a NEWER address is given to the element. Review B2: the same address
-  // back (`from`: nothing newer came) is given as is and not started by the rule — a press plays it, as a plain element.
-  const playNext = useRef<{ readonly from: string | undefined } | null>(null)
+  // A play asked while a fresh address is read: it plays ONCE when the address is given to the element — a newer one, or (FR-10b,
+  // review N10) the same one back when nothing newer came: trusted then (renew never fires for it again), so playing it cannot loop.
+  const playNext = useRef(false)
   // The address the rule itself started: its own `play` event is not renewed again (review B2 — a fresh address a fast clock calls dead).
   const started = useRef<string | undefined>(undefined)
   useEffect(() => {
-    if (phase === 'gone') playNext.current = null
-    const next = playNext.current
-    if (!next || phase !== 'draw' || !url) return
-    playNext.current = null
-    if (url === next.from) return
+    if (phase === 'gone') playNext.current = false
+    if (!playNext.current || phase !== 'draw' || !url) return
+    playNext.current = false
     started.current = url
     void element.current?.play()?.catch(() => {
       started.current = undefined
@@ -58,7 +57,7 @@ export function useStoreMedia(src: string | null | undefined, element: RefObject
   }, [url, phase, element])
 
   const wait = (): void => {
-    playNext.current = { from: url }
+    playNext.current = true
   }
   const play = (target: HTMLMediaElement | null): Promise<void> => {
     if (!target) return Promise.resolve()
