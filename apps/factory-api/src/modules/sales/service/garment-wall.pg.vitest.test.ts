@@ -235,6 +235,8 @@ const DOORS: readonly Door[] = [
   { name: 'repair record', send: () => browsers.limited.get(`/sales/repairs/${made.repairId}`), status: { own: [200], brand: [404] } },
   { name: 'repair list', send: () => browsers.limited.get('/sales/repairs?view=all'), status: { own: [200], brand: [200] } },
   { name: 'repair change', send: async () => patch(browsers.limited, `/sales/repairs/${made.repairId}`, { version: await versionOf('RepairOrder', made.repairId), size: '54' }), status: { own: [200], brand: [404] } },
+  // FR-1b (#9: repairs-depth/intake.ts): the repair's intake, walled as its record.
+  { name: 'repair intake', send: () => browsers.limited.get(`/sales/repairs/${made.repairId}/intake`), status: { own: [200], brand: [404] } },
   // Complaints (#11, #12: log.ts, store.ts).
   { name: 'complaint preview, a serial alone', send: () => post(browsers.limited, '/quality/complaints/preview', { serial: SN2 }), status: { own: [200], brand: [200] } },
   { name: 'complaint preview', send: () => post(browsers.limited, '/quality/complaints/preview', { ...serialBody, channel: 'EMAIL', description: 'MADE-UP-FR1: the zip.', serial: SN2 }), status: { own: [200], brand: [200] } },
@@ -311,6 +313,21 @@ describe('FR-1: our own collection — the facts are hidden with words that name
     expect(complaint.complaint).toMatchObject({ serial: SN3, batchNumber: null, garment: null, garmentHidden: 'OTHER_CUSTOMER' })
     const report = await done(await browsers.limited.get(`/sales/safety-reports/${made.reportId}`))
     expect(report.report).toMatchObject({ serial: SN3, garmentSerial: null, garmentBatch: null, batchNumber: null })
+  })
+
+  it('FR-1b: the repair intake shows nothing of the garment and counts only the repairs the reader sees', async () => {
+    const intake = (await done(await browsers.limited.get(`/sales/repairs/${made.repairId}/intake`))).intake
+    expect(intake.garment).toMatchObject({ serial: SN3, garmentSerial: null, ours: null, hidden: 'OTHER_CUSTOMER', otherRepairs: 0 })
+    // P1's repair names the same garment for a moment: the every-customer desk counts it, the desk limited to P3 does not.
+    const p1Repair = await one<{ id: string; garmentSerial: string | null }>(`SELECT id, "garmentSerial" FROM "RepairOrder" WHERE "tenantId" = $1 AND "partyId" = $2 AND serial = $3`, [T, P1, SN1])
+    await admin(`UPDATE "RepairOrder" SET "garmentSerial" = $2 WHERE id = $1`, [p1Repair.id, SN3])
+    try {
+      expect((await done(await browsers.limited.get(`/sales/repairs/${made.repairId}/intake`))).intake.garment).toMatchObject({ ours: null, otherRepairs: 0 })
+      const desk = (await done(await browsers.desk.get(`/sales/repairs/${made.repairId}/intake`))).intake.garment
+      expect(desk).toMatchObject({ garmentSerial: SN3, hidden: null, otherRepairs: 1, ours: { batchNumber: 'SEED-BT-0003' } })
+    } finally {
+      await admin(`UPDATE "RepairOrder" SET "garmentSerial" = $2 WHERE id = $1`, [p1Repair.id, p1Repair.garmentSerial])
+    }
   })
 
   it('the one-repair-per-garment stop holds without the other repair’s number', async () => {

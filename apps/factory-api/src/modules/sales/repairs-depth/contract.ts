@@ -3,6 +3,7 @@ import { businessDate, defineContract, id, input, instant, output, quantity, uni
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import { REPAIR_KINDS, REPAIR_STAGES, REPAIR_STEPS, STEP_STATES } from '@nexus/factory-domain/sales/repairs/rules'
 import { ANSWER_VIAS, CUSTOMER_NEXT, DEPTH_LIMITS, ESTIMATE_ACTIONS, ESTIMATE_ANSWERS, ESTIMATE_LINE_KINDS, ESTIMATE_STATUSES, REQUEST_CHANNELS } from '@nexus/factory-domain/sales/repairs-depth/rules'
+import { garmentHidden } from '../service/contract' // FR-1b
 
 /**
  * Repairs and alterations in depth (B-W2b-342; SAL-384, SAL-385, SAL-387, SAL-391, SAL-393; RR1:01, RR1:02). Every write
@@ -154,7 +155,7 @@ export const answerContract = defineContract({
 })
 export const withdrawContract = defineContract({ params: estimateParams, body: input({ version, reason: text(DEPTH_LIMITS.how).nullish() }), response: { 200: estimatesAnswer } })
 
-// ---- the office: the intake, photos, the history ------------------------------------------------------------------
+// ---- the office: the intake and photos ------------------------------------------------------------------------------
 
 export const intakeAnswer = output({
   intake: output({
@@ -166,7 +167,10 @@ export const intakeAnswer = output({
       /** The serial when it is one of ours (the garment's history). */
       garmentSerial: z.string().nullable(),
       ours: output({ style: ref.nullable(), size: z.string(), madeOn: businessDate(), workOrderNumber: z.string(), batchNumber: z.string().nullable(), forThisCustomer: z.boolean() }).nullable(),
+      /** The other repairs of this garment the reader sees (FR-1b). */
       otherRepairs: z.number().int(),
+      /** FR-1b: why our garment with this serial shows nothing to the reader (its words name nobody). */
+      hidden: garmentHidden,
     }),
     photos: z.array(output({ id: id(), name: z.string(), contentType: z.string(), sizeBytes: z.number().int(), status: z.string(), at, fromCustomer: z.boolean() })),
     photosNeeded: z.number().int(),
@@ -186,49 +190,6 @@ export const intakeAnswer = output({
 export const intakeContract = defineContract({ params: repairParams, response: { 200: intakeAnswer } })
 export const officePhotoContract = defineContract({ params: repairParams, body: input(photoBody), response: { 201: uploadAnswer } })
 export const officePhotoDoneContract = defineContract({ params: input({ repairId: id(), fileId: id() }), response: { 200: output({ file: fileAnswer }) } })
-
-export const historyContract = defineContract({
-  querystring: input({ serial: z.string().max(DEPTH_LIMITS.query) }),
-  response: {
-    200: output({
-      serial: z.string(),
-      garment: output({
-        serial: z.string(),
-        style: output({ code: z.string(), name: z.string(), ppeCategory: z.string() }).nullable(),
-        colourway: ref.nullable(),
-        size: z.string(),
-        madeOn: businessDate(),
-        workOrderNumber: z.string(),
-        batchNumber: z.string().nullable(),
-        madeFor: output({ id: id(), code: z.string(), legalName: z.string() }).nullable(),
-      }).nullable(),
-      repairs: z.array(
-        output({
-          id: id(),
-          number: z.string(),
-          kind,
-          stage,
-          status: z.string(),
-          channel: z.enum(REQUEST_CHANNELS),
-          party: output({ id: id(), code: z.string(), legalName: z.string() }).nullable(),
-          problem: z.string(),
-          workWanted: z.string().nullable(),
-          receivedAt: at.nullable(),
-          repairedAt: at.nullable(),
-          shippedAt: at.nullable(),
-          safetyResult: z.string().nullable(),
-          createdAt: at,
-          estimate: output({ revision: z.number().int(), status: z.enum(ESTIMATE_STATUSES), currency: z.string(), amount: money.price(z.number().int()) }).nullable(),
-        }),
-      ),
-      /** Repairs of the garment the caller's role does not reach. */
-      hidden: z.number().int(),
-      returns: z.array(output({ lineId: id(), seq: z.number().int(), returnId: id(), number: z.string(), status: z.string(), reasonCode: z.string().nullable(), disposition: z.string().nullable(), receivedAt: at.nullable(), requestedAt: at.nullable() })),
-      complaints: z.array(output({ id: id(), number: z.string(), status: z.string(), category: z.string().nullable(), receivedAt: at })),
-      seesPrices: notMoney(z.boolean()),
-    }),
-  },
-})
 
 // ---- the customer: the portal and the claim link --------------------------------------------------------------------
 
