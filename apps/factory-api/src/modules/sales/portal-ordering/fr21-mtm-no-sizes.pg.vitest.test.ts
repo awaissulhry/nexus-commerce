@@ -1,0 +1,337 @@
+import { randomBytes } from 'node:crypto'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import type { FastifyInstance } from 'fastify'
+import type { Redis } from 'ioredis'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
+import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
+import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
+import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
+import { newId } from '@nexus/factory-domain/core/ids'
+import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
+// The factory-db seeds are no package export: a test reads them where they live.
+import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
+import { seed as seedShipping } from '../../../../../../packages/factory-db/seed/shipping'
+import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
+import { localFileStore } from '../../../adapters/local-files/local'
+import { buildApp } from '../../../core/app'
+import { testAuthenticator, type SessionContext } from '../../../core/context'
+import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { createFilesRuntime, useFiles } from '../../../platform/files/service'
+import { createGateway } from '../../../platform/gateway/gateway'
+import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
+import { createSecretsService } from '../../../platform/secrets/envelope'
+import { localKeyProvider } from '../../../platform/secrets/local'
+
+/**
+ * FR-2 (fix round 2026-12-21, R2 #14; rule R3 — "a business stop is a warning + do it anyway"): Sales confirms a made-to-measure row of a
+ * product with NO sizes (the practice data's ST-0011: sizes {}) as an order. Before, the order line asked the product for a size and a SKU
+ * (line-checks/target-overrides SIZE_NOT_OFFERED, `check/…` for a person who may not manage the products): a dead end for Sales. Now a
+ * made-to-measure piece is not a SKU — the line asks no size and no SKU, keeps its people's base sizes as its rows, the product never
+ * changes; Print and start makes the cells and warns SIZE_RANGE (the door that exists: production/print-start/start.ts). A STANDARD line of
+ * the same product keeps its stop SIZE_NOT_OFFERED with who can. The same rule holds for a new line the customer asks AFTER Confirm
+ * (sales/line-asks/office.ts confirmAsks → plannedAsks → the order's amendment): a made-to-measure ask keeps its base-size row, a standard
+ * ask keeps the honest stop.
+ *
+ * Through the app's real routes, as the real Sales template (orders.manage, production.print.start; never product.styles.manage): an office
+ * draft for customer P1 → its made-to-measure row of P1's own label SEED-JKT-02 in black, three people with their base sizes (50, 52, 52)
+ * → Confirm as an order (ONE 409, then with a reason) → Print and start. A throwaway PostgreSQL 17 database from the migrations (the runtime
+ * login: row-level security and the guards are real); the factory-db core and shipping seeds. Made up: SEED-JKT-02 has no size range here
+ * (its rows untouched otherwise) and its certificate names its sizes (so only the range speaks at print, as vid PR-17's case); the
+ * customer's new-line asks after Confirm are written straight into OrderLineAsk as the portal writes them (born ASKED at version 1).
+ * WRITTEN, NOT RUN (Owner rule: tests at the end). Run with `node scripts/factory/run-pg-tests.mjs fr21-mtm-no-sizes`.
+ */
+
+let db: MigratedDatabase
+let database: FactoryDatabase
+let app: FastifyInstance
+let redis: TestRedis
+let connection: Redis
+let localRoot: string
+
+const ns = 'fr21-mtm-no-sizes'
+const idOf = (key: string) => seedUuid(ns, key)
+const A = { tenant: idOf('tenant'), companyA: idOf('company:A'), customer: idOf('party:P1') }
+
+const grant = (permissions: Permission[]): Grant => ({ permissions, companies: 'all', sites: 'all', parties: 'all' })
+const office = (grants: Grant[]): SessionContext => ({ audience: 'office', tenantId: A.tenant, actorId: newId(), grants })
+const fromTemplate = (key: string): Permission[] => {
+  const template = templateOf(key)!
+  return [...template.permissions, ...template.grains.map((grain) => grainPermission(grain) as Permission)]
+}
+const SESSIONS: Record<string, SessionContext> = {
+  // The real Sales template: orders.manage and production.print.start, never product.styles.manage.
+  sales: office([grant(fromTemplate('sales'))]),
+}
+
+type Json = Record<string, any>
+type Method = 'GET' | 'POST'
+const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await db.admin.query(sql, values)).rows as T[]
+async function force(sql: string, values: unknown[] = []): Promise<void> {
+  await admin('SET session_replication_role = replica')
+  try {
+    await admin(sql, values)
+  } finally {
+    await admin('SET session_replication_role = DEFAULT')
+  }
+}
+const call = (session: string, method: Method, url: string, payload?: unknown) => app.inject({ method, url, headers: { 'x-test-session': session }, ...(payload === undefined ? {} : { payload: payload as object }) })
+async function ok(session: string, method: Method, url: string, payload?: unknown, status = 200): Promise<Json> {
+  const response = await call(session, method, url, payload)
+  expect(response.statusCode, response.body).toBe(status)
+  return response.json()
+}
+async function refused(session: string, method: Method, url: string, payload: unknown, status: number): Promise<Json> {
+  const response = await call(session, method, url, payload)
+  expect(response.statusCode, response.body).toBe(status)
+  return response.json().error
+}
+
+const G = {} as { style: string; black: string; sizes: string[] }
+/** The product as it stands: its range, state and version; its SKUs; the product audit rows of it and its colours. */
+async function productNow(): Promise<Json> {
+  const [style] = await admin(`SELECT sizes, status::text AS status, version FROM "Style" WHERE id = $1`, [G.style])
+  const skus = await admin(`SELECT id, "colourwayId", size, status::text AS status FROM "Variant" WHERE "styleId" = $1 ORDER BY id`, [G.style])
+  const colourways = await admin(`SELECT id, status::text AS status, version FROM "Colourway" WHERE "styleId" = $1 ORDER BY id`, [G.style])
+  const [audits] = await admin<{ n: number }>(
+    `SELECT count(*)::int AS n FROM "AuditLog" WHERE action LIKE 'product.styles.%' AND ("recordId" = $1 OR "recordId" IN (SELECT id FROM "Colourway" WHERE "styleId" = $1))`,
+    [G.style],
+  )
+  return { style, skus, colourways, productAudits: audits!.n }
+}
+
+/** A new office draft for P1 with one custom row (and its people): the draft's id and version. */
+async function draftWith(line: Json, people: Json[] = []): Promise<{ id: string; version: number; lineId: string }> {
+  const made = await ok('sales', 'POST', '/sales/order-requests', { companyId: A.companyA, partyId: A.customer, customerRef: `PO-FR21-${newId().slice(0, 8)}` }, 201)
+  const id = made.request.id as string
+  const added = await ok('sales', 'POST', `/sales/order-requests/${id}/custom-lines`, { version: made.request.version, line })
+  const lineId = (added.request.customLines as Json[]).at(-1)!.id as string
+  if (people.length === 0) return { id, version: added.request.version, lineId }
+  const roster = await ok('sales', 'POST', `/sales/order-requests/${id}/lines/${lineId}/people`, { version: added.request.version, people })
+  return { id, version: roster.request.version, lineId }
+}
+const confirmOf = (id: string) => `/sales/order-requests/${id}/confirm`
+const REASON = 'Made-up: the riders race next week; made to measure from their base sizes'
+/** The codes that would ask the product for a size or a SKU (never asked of a made-to-measure line). */
+const SIZE_CODES = ['SIZE_NOT_OFFERED', 'SIZE_NOT_IN_RANGE', 'SIZE_ON_LINE_ONLY', 'SIZE_NOT_NAMED']
+
+/** A confirmed order of P1 with one made-to-measure line (one rider in base size 54), made as test 2 makes its order: its id. */
+async function orderOfOneRider(): Promise<string> {
+  const draft = await draftWith({ kind: 'MADE_TO_MEASURE', description: 'Made-up race suit for our test rider', styleId: G.style, colourwayId: G.black }, [
+    { name: 'Made-up Rider Quattro', measureBy: 'SIZE', size: '54' },
+  ])
+  const asked = await refused('sales', 'POST', confirmOf(draft.id), { version: draft.version, as: 'ORDER' }, 409)
+  const codes = (asked.issues as Json[]).map((issue) => String(issue.path).replace(/^override\//, ''))
+  const confirmed = await ok('sales', 'POST', confirmOf(draft.id), { version: draft.version, as: 'ORDER', override: { reason: REASON, codes } })
+  return confirmed.made.salesOrderId as string
+}
+
+/** The customer's new-line ask on a confirmed order, as the portal writes it (made up: straight into the table, born ASKED at version 1). */
+async function askOn(orderId: string, cells: { kind: 'DESCRIBED' | 'MADE_TO_MEASURE'; description: string; size?: string; quantity?: number }): Promise<string> {
+  const id = newId()
+  const order = (await admin<{ companyId: string; partyId: string }>(`SELECT "companyId", "partyId" FROM "SalesOrder" WHERE id = $1`, [orderId]))[0]!
+  await admin(
+    `INSERT INTO "OrderLineAsk" (id, "tenantId", "companyId", "partyId", "orderId", "clientKey", status, kind, "styleId", "colourwayId", description, size, quantity)
+     VALUES ($1, $2, $3, $4, $5, $6, 'ASKED', $7::"PortalDraftLineKind", $8, $9, $10, $11, $12)`,
+    [id, A.tenant, order.companyId, order.partyId, orderId, `fr21-${id.slice(0, 8)}`, cells.kind, G.style, G.black, cells.description, cells.size ?? null, cells.quantity ?? null],
+  )
+  return id
+}
+const asksUrl = (orderId: string) => `/sales/orders/${orderId}/line-asks/confirm`
+const askNow = async (id: string): Promise<Json> => (await admin(`SELECT status::text AS status, version, "salesOrderLineId" FROM "OrderLineAsk" WHERE id = $1`, [id]))[0]!
+
+/** A press that may meet warnings: ONE 409 of warnings only (never a size or SKU of the product), then the same press with a reason. */
+async function pressedPast(url: string, body: Json): Promise<Json> {
+  const first = await call('sales', 'POST', url, body)
+  if (first.statusCode === 200) return first.json()
+  expect(first.statusCode, first.body).toBe(409)
+  const paths = (first.json().error.issues as Json[]).map((issue) => String(issue.path))
+  expect(paths.every((path) => path.startsWith('override/')), first.body).toBe(true)
+  for (const code of SIZE_CODES) expect(paths.some((path) => path.endsWith(`/${code}`)), code).toBe(false)
+  return ok('sales', 'POST', url, { ...body, override: { reason: REASON, codes: paths.map((path) => path.slice('override/'.length)) } })
+}
+
+beforeAll(async () => {
+  db = await migratedDatabase('fr21_mtm_no_sizes')
+  database = await openFactoryDatabase({ connectionString: db.url(RUNTIME_LOGIN), pool: { max: 8 } })
+  await seedCore({ db: database, namespace: ns })
+  await seedShipping({ db: database, namespace: ns })
+  G.style = (await admin<{ id: string }>(`SELECT id FROM "Style" WHERE "tenantId" = $1 AND code = 'SEED-JKT-02'`, [A.tenant]))[0]!.id
+  G.black = (await admin<{ id: string }>(`SELECT id FROM "Colourway" WHERE "tenantId" = $1 AND "styleId" = $2 AND code = 'BLK'`, [A.tenant, G.style]))[0]!.id
+  G.sizes = (await admin<{ sizes: string[] }>(`SELECT sizes FROM "Style" WHERE id = $1`, [G.style]))[0]!.sizes
+  // Made up: the product has no size range at all (ST-0011's case in the practice data); its SKUs stay as they are.
+  await force(`UPDATE "Style" SET sizes = '{}' WHERE id = $1`, [G.style])
+  // The law stays hard at print: a certificate that covers "the style's sizes" (none now) is made to name them (made up), so only the
+  // range speaks — as vid PR-17's SIZE_RANGE case in print-start.pg.
+  await force(`UPDATE "CertificateCoverage" SET sizes = $2 WHERE "styleId" = $1 AND cardinality(sizes) = 0`, [G.style, G.sizes])
+  if ((await admin(`SELECT 1 FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2'`, [A.tenant])).length === 0) {
+    await admin(`INSERT INTO "IntegrationAccount" (id, "tenantId", provider, code, label, mode, "rateLimitPerMinute", "rateLimitBurst") VALUES ($1, $2, 'R2', 'files', 'Files', 'FAKE', 6000, 1000)`, [newId(), A.tenant])
+  }
+  redis = testRedis()
+  connection = redis.connect()
+  localRoot = mkdtempSync(join(tmpdir(), 'factory-fr21-mtm-test-'))
+  const secrets = createSecretsService({ providers: [localKeyProvider({ masterKey: randomBytes(32), environment: 'test' })] })
+  const gateway = createGateway({ environment: 'test', redis: connection, prefix: redis.prefix, secrets, sleep: async () => {}, log: { info() {}, warn() {}, error() {} } })
+  useFiles(createFilesRuntime({ gateway, local: localFileStore({ root: localRoot, environment: 'test' }) }))
+  app = await buildApp(
+    { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
+    { database, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null), logger: false },
+  )
+}, 180_000)
+
+afterAll(async () => {
+  useFiles(undefined)
+  await app?.close()
+  await redis?.cleanup()
+  await database?.close()
+  await db?.close()
+  if (localRoot) rmSync(localRoot, { recursive: true, force: true })
+}, 60_000)
+
+describe('FR-2 — Sales confirms a made-to-measure row of a product with no sizes; Print and start makes it', () => {
+  it('a STANDARD row of the product with no sizes keeps its stop SIZE_NOT_OFFERED with who can — never passed, nothing written', async () => {
+    const before = await productNow()
+    const draft = await draftWith({ kind: 'DESCRIBED', description: 'Made-up team jackets', styleId: G.style, colourwayId: G.black, quantity: 2, sizes: [{ size: '50', quantity: 2 }] })
+    const asked = await refused('sales', 'POST', confirmOf(draft.id), { version: draft.version, as: 'ORDER' }, 409)
+    const stop = (asked.issues as Json[]).find((issue) => issue.path === 'check/SIZE_NOT_OFFERED')
+    expect(stop, JSON.stringify(asked.issues)).toBeDefined()
+    expect(stop!.message).toBe('SEED-JKT-02 has no size yet in colourway BLK: a person who manages the products adds its sizes first.')
+    // A reason naming it passes nothing (a stop, not a warning).
+    const codes = (asked.issues as Json[]).map((issue) => String(issue.path).replace(/^(override|check)\//, ''))
+    const again = await refused('sales', 'POST', confirmOf(draft.id), { version: draft.version, as: 'ORDER', override: { reason: REASON, codes } }, 409)
+    expect((again.issues as Json[]).map((issue) => issue.path)).toContain('check/SIZE_NOT_OFFERED')
+    expect((await admin(`SELECT status::text AS status FROM "PortalOrderRequest" WHERE id = $1`, [draft.id]))[0]).toEqual({ status: 'DRAFT' })
+    expect(await productNow()).toEqual(before)
+  })
+
+  it('the made-to-measure row: ONE 409 of warnings only (no size, no SKU asked); with a reason an order line keeps its base-size rows; the product as it was; one audit row', async () => {
+    const before = await productNow()
+    expect(before.style.sizes).toEqual([])
+    const draft = await draftWith({ kind: 'MADE_TO_MEASURE', description: 'Made-up race suits for our riders', styleId: G.style, colourwayId: G.black }, [
+      { name: 'Made-up Rider Uno', measureBy: 'SIZE', size: '50' },
+      { name: 'Made-up Rider Due', measureBy: 'SIZE', size: '52' },
+      { name: 'Made-up Rider Tre', measureBy: 'SIZE', size: '52' },
+    ])
+
+    // No reason: ONE 409 — every issue a warning Sales may pass (made to measure as an order among them), none a size or SKU of the product.
+    const asked = await refused('sales', 'POST', confirmOf(draft.id), { version: draft.version, as: 'ORDER' }, 409)
+    const paths = (asked.issues as Json[]).map((issue) => String(issue.path))
+    expect(paths, JSON.stringify(asked.issues)).toContain('override/MTM_AS_ORDER')
+    expect(paths.every((path) => path.startsWith('override/')), JSON.stringify(asked.issues)).toBe(true)
+    for (const code of ['SIZE_NOT_OFFERED', 'SIZE_NOT_IN_RANGE', 'SIZE_ON_LINE_ONLY']) expect(paths.some((path) => path.endsWith(`/${code}`)), code).toBe(false)
+    expect((await admin(`SELECT status::text AS status FROM "PortalOrderRequest" WHERE id = $1`, [draft.id]))[0]).toEqual({ status: 'DRAFT' })
+
+    // With the reason: the order, its line by the people's base sizes (50 × 1, 52 × 2) — sizes the product does not have.
+    const codes = paths.map((path) => path.slice('override/'.length))
+    const confirmed = await ok('sales', 'POST', confirmOf(draft.id), { version: draft.version, as: 'ORDER', override: { reason: REASON, codes } })
+    expect(confirmed.request.status).toBe('ACCEPTED')
+    expect(confirmed.made).toMatchObject({ as: 'ORDER', quoteId: null, salesOrderId: expect.any(String) })
+    const orderId = confirmed.made.salesOrderId as string
+    const lines = await admin<{ id: string; seq: number; kind: string; pieces: number }>(`SELECT id, seq, kind::text AS kind, quantity::int AS pieces FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq`, [orderId])
+    expect(lines.map((line) => [line.kind, line.pieces])).toEqual([['SIZE_GRID', 3]])
+    expect(await admin(`SELECT size, quantity FROM "SalesOrderLineSize" WHERE "lineId" = $1 ORDER BY size`, [lines[0]!.id])).toEqual([{ size: '50', quantity: 1 }, { size: '52', quantity: 2 }])
+    expect((await admin(`SELECT status::text AS status FROM "SalesOrder" WHERE id = $1`, [orderId]))[0]).toEqual({ status: 'CONFIRMED' })
+    // Sales never changes the product: no size, no SKU, no product audit row.
+    expect(await productNow()).toEqual(before)
+    // One audit row of the order made, with what was gone past and why.
+    const made = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE action = 'orders.makeManual' AND "recordId" = $1`, [orderId])
+    expect(made).toHaveLength(1)
+    expect(made[0]!.after.overridden).toMatchObject({ reason: REASON })
+    expect(made[0]!.after.overridden.codes).toContain('MTM_AS_ORDER')
+
+    // Print and start: the work order is made; each base size out of the (empty) range is a SIZE_RANGE warning (never WORK_ORDERS).
+    const preview = await ok('sales', 'GET', `/production/orders/${orderId}/print-start`)
+    const problems = preview.problems as { code: string; class: string; params?: Json }[]
+    expect(problems.map((problem) => problem.code), JSON.stringify(problems)).not.toContain('WORK_ORDERS')
+    expect(preview, JSON.stringify(problems)).toMatchObject({ state: 'READY', refused: false })
+    expect(preview.overrideCodes).toContain('SIZE_RANGE')
+    const sized = problems.filter((problem) => problem.code === 'SIZE_RANGE')
+    expect(sized.every((problem) => problem.class === 'WARN')).toBe(true)
+    expect(sized.map((problem) => problem.params).sort((a, b) => String(a!.size).localeCompare(String(b!.size)))).toEqual([
+      { line: lines[0]!.seq, size: '50', range: '' },
+      { line: lines[0]!.seq, size: '52', range: '' },
+    ])
+    const version = (await admin<{ version: number }>(`SELECT version FROM "SalesOrder" WHERE id = $1`, [orderId]))[0]!.version
+    const material = preview.needsMaterialReason ? { materialReason: 'Made-up: leather on its way' } : {}
+    const pressed = await refused('sales', 'POST', `/production/orders/${orderId}/print-and-start`, { version, ...material }, 409)
+    expect((pressed.issues as Json[]).map((issue) => issue.path)).toContain('problem/SIZE_RANGE')
+    const printed = await ok('sales', 'POST', `/production/orders/${orderId}/print-and-start`, { version, ...material, override: { reason: REASON, codes: preview.overrideCodes } })
+    const cells = await admin<{ workOrderId: string; size: string; quantity: number }>(`SELECT c."workOrderId", c.size, c.quantity FROM "WorkOrderSize" c WHERE c."salesOrderLineId" = $1 ORDER BY c.size`, [lines[0]!.id])
+    expect(cells.map((cell) => [cell.size, cell.quantity])).toEqual([['50', 1], ['52', 2]])
+    expect(printed.workOrders.map((row: Json) => row.id)).toContain(cells[0]!.workOrderId)
+    expect((await admin(`SELECT status::text AS status FROM "WorkOrder" WHERE id = $1`, [cells[0]!.workOrderId]))[0]).toEqual({ status: 'RELEASED' })
+    // The product is still as it was after the print too.
+    expect(await productNow()).toEqual(before)
+  })
+
+  it('AFTER Confirm: a standard ask keeps its honest stop; made-to-measure asks become lines that keep their base-size row; Print and start warns SIZE_RANGE', async () => {
+    const before = await productNow()
+    const orderId = await orderOfOneRider()
+
+    // A STANDARD ask of the product with no sizes (size 50, two pieces): the stop SIZE_NOT_OFFERED with who can — a reason passes nothing.
+    const standard = await askOn(orderId, { kind: 'DESCRIBED', description: 'Made-up two more team jackets', size: '50', quantity: 2 })
+    const asked = await refused('sales', 'POST', asksUrl(orderId), { asks: [{ askId: standard, version: 1 }] }, 409)
+    const stop = (asked.issues as Json[]).find((issue) => issue.path === 'check/SIZE_NOT_OFFERED')
+    expect(stop, JSON.stringify(asked.issues)).toBeDefined()
+    expect(stop!.message).toBe('SEED-JKT-02 has no size yet in colourway BLK: a person who manages the products adds its sizes first.')
+    const codes = (asked.issues as Json[]).map((issue) => String(issue.path).replace(/^(override|check)\//, ''))
+    const again = await refused('sales', 'POST', asksUrl(orderId), { asks: [{ askId: standard, version: 1 }], override: { reason: REASON, codes } }, 409)
+    expect((again.issues as Json[]).map((issue) => issue.path)).toContain('check/SIZE_NOT_OFFERED')
+    expect(await askNow(standard)).toEqual({ status: 'ASKED', version: 1, salesOrderLineId: null })
+    expect(await admin(`SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1`, [orderId])).toHaveLength(1)
+    expect(await productNow()).toEqual(before)
+
+    // Two MADE-TO-MEASURE asks (an ask of one holds no size): the office types the first rider's base size (50); the second has none
+    // typed, so it is made in the product's base size (52). Neither is a size of the (empty) range: no size and no SKU is asked of it.
+    const typed = await askOn(orderId, { kind: 'MADE_TO_MEASURE', description: 'Made-up race suit for a new rider' })
+    const untyped = await askOn(orderId, { kind: 'MADE_TO_MEASURE', description: 'Made-up race suit for another new rider' })
+    const done = await pressedPast(asksUrl(orderId), { asks: [{ askId: typed, version: 1, size: '50' }, { askId: untyped, version: 1 }] })
+    expect((done.confirmed.lines as Json[]).map((line) => line.askId)).toEqual([typed, untyped])
+    const lines = await admin<{ id: string; seq: number; kind: string; pieces: number; sizeText: string | null }>(
+      `SELECT id, seq, kind::text AS kind, quantity::int AS pieces, "sizeText" FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq`,
+      [orderId],
+    )
+    expect(lines.map((line) => [line.kind, line.pieces])).toEqual([['SIZE_GRID', 1], ['SIZE_GRID', 1], ['SIZE_GRID', 1]])
+    const [first, fifty, base] = lines as [(typeof lines)[0], (typeof lines)[0], (typeof lines)[0]]
+    expect((done.confirmed.lines as Json[]).map((line) => line.lineId)).toEqual([fifty.id, base.id])
+    expect(await admin(`SELECT size, quantity FROM "SalesOrderLineSize" WHERE "lineId" = $1`, [fifty.id])).toEqual([{ size: '50', quantity: 1 }])
+    expect(await admin(`SELECT size, quantity FROM "SalesOrderLineSize" WHERE "lineId" = $1`, [base.id])).toEqual([{ size: '52', quantity: 1 }])
+    expect(['Made to measure', 'Su misura']).toContain(base.sizeText)
+    expect(await askNow(typed)).toMatchObject({ status: 'CONFIRMED', salesOrderLineId: fifty.id })
+    expect(await askNow(untyped)).toMatchObject({ status: 'CONFIRMED', salesOrderLineId: base.id })
+    expect(await askNow(standard)).toEqual({ status: 'ASKED', version: 1, salesOrderLineId: null })
+    // Sales never changes the product: no size, no SKU, no product audit row.
+    expect(await productNow()).toEqual(before)
+
+    // Print and start: each base size out of the (empty) range is a SIZE_RANGE warning (never WORK_ORDERS); with a reason, the cells.
+    const preview = await ok('sales', 'GET', `/production/orders/${orderId}/print-start`)
+    const problems = preview.problems as { code: string; class: string; params?: Json }[]
+    expect(problems.map((problem) => problem.code), JSON.stringify(problems)).not.toContain('WORK_ORDERS')
+    expect(preview, JSON.stringify(problems)).toMatchObject({ state: 'READY', refused: false })
+    const sized = problems.filter((problem) => problem.code === 'SIZE_RANGE')
+    expect(sized.every((problem) => problem.class === 'WARN')).toBe(true)
+    expect(sized.map((problem) => problem.params).sort((a, b) => Number(a!.line) - Number(b!.line))).toEqual([
+      { line: first.seq, size: '54', range: '' },
+      { line: fifty.seq, size: '50', range: '' },
+      { line: base.seq, size: '52', range: '' },
+    ])
+    const version = (await admin<{ version: number }>(`SELECT version FROM "SalesOrder" WHERE id = $1`, [orderId]))[0]!.version
+    const material = preview.needsMaterialReason ? { materialReason: 'Made-up: leather on its way' } : {}
+    const pressed = await refused('sales', 'POST', `/production/orders/${orderId}/print-and-start`, { version, ...material }, 409)
+    expect((pressed.issues as Json[]).map((issue) => issue.path)).toContain('problem/SIZE_RANGE')
+    await ok('sales', 'POST', `/production/orders/${orderId}/print-and-start`, { version, ...material, override: { reason: REASON, codes: preview.overrideCodes } })
+    const cells = await admin<{ line: string; size: string; quantity: number; status: string }>(
+      `SELECT c."salesOrderLineId" AS line, c.size, c.quantity, w.status::text AS status FROM "WorkOrderSize" c JOIN "WorkOrder" w ON w.id = c."workOrderId" WHERE c."salesOrderLineId" = ANY($1::uuid[]) ORDER BY c.size`,
+      [[fifty.id, base.id]],
+    )
+    expect(cells.map((cell) => [cell.line, cell.size, cell.quantity, cell.status])).toEqual([
+      [fifty.id, '50', 1, 'RELEASED'],
+      [base.id, '52', 1, 'RELEASED'],
+    ])
+    expect(await productNow()).toEqual(before)
+  })
+})
+// ── end FR-2 ──

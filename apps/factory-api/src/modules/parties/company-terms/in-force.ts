@@ -69,5 +69,5 @@ export async function poNumberProblemFor(db: Reader, party: { readonly id: strin
   const row = await companyTermsRow(db, party.id, companyId)
   if (!row?.poNumberRequired) return null
   const company = await db.company.findUnique({ where: { id: companyId }, select: { code: true, legalName: true, tradeName: true } })
-  return poNumberProblem(true, customerRef, { code: party.code, company: company?.tradeName ?? company?.legalName ?? 'this company' })
+  return poNumberProblem(true, customerRef, { code: party.code, company: company?.tradeName ?? company?.legalName ?? null /* FR-2: "this company" in each language */ })
 }

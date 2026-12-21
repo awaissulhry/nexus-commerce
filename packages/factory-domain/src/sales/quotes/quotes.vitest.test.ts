@@ -18,6 +18,7 @@ import {
   resolvePrice,
   sendBlockers,
   sizeGrid,
+  madeToMeasureGrid,
   submitBlockers,
   validityProblem,
   versionTaxModeOf,
@@ -368,3 +369,26 @@ describe("the customer's own number on its papers (Q2 = A)", () => {
     expect(quoteDocumentNumber('QT-2026-0007', 2)).toBe('QT-2026-0007 v2')
   })
 })
+
+// FR-2 (fix round 2026-12-21, R2 #14): a made-to-measure line keeps its people's base sizes as its rows, whatever the product's range.
+describe('FR-2 — a made-to-measure line\'s grid takes the sizes it names', () => {
+  it('a product with no size at all: the base sizes are its rows, in the order named; the product\'s facts are untouched', () => {
+    const none = { range: [] as string[], offered: new Set<string>() }
+    const grid = madeToMeasureGrid(none, [{ size: '52' }, { size: '50' }, { size: '52' }])
+    expect(grid.range).toEqual(['52', '50'])
+    expect([...grid.offered]).toEqual(['52', '50'])
+    expect(sizeGrid([{ size: '52', quantity: 2 }, { size: '50', quantity: 1 }], grid, 'b')).toEqual([{ size: '52', quantity: 2, unitPrice: null }, { size: '50', quantity: 1, unitPrice: null }])
+    expect(none.range).toEqual([])
+    expect(none.offered.size).toBe(0)
+  })
+
+  it('a product with sizes: its range first, a size out of it or without a SKU added after', () => {
+    const facts = { range: ['48', '50', '52'], offered: new Set(['50']) }
+    const grid = madeToMeasureGrid(facts, [{ size: '52' }, { size: '60' }])
+    expect(grid.range).toEqual(['48', '50', '52', '60'])
+    expect(sizeGrid([{ size: '60', quantity: 1 }, { size: '52', quantity: 1 }], grid, 'b')).toEqual([{ size: '52', quantity: 1, unitPrice: null }, { size: '60', quantity: 1, unitPrice: null }])
+    // A standard line on the same product still refuses them.
+    expect(sizeGrid([{ size: '60', quantity: 1 }], facts, 'b')).toEqual([{ path: 'b/0/size', message: "Not a size of this style's range (48, 50, 52)." }])
+  })
+})
+

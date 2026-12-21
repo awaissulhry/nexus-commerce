@@ -81,6 +81,8 @@ export const PROBLEM_WORD_CODES = [
   'MAKING_SITE', // vid PR-17
   'WORK_ORDER_SERIES',
   'SAME_SIZE_TWICE',
+  'MAKING_SITE_INACTIVE', // FR-2 (R2 #16): the two rare causes, each in its own words (were WORK_ORDERS with the API's English)
+  'REVISION_OBSOLETE',
 ] as const
 
 const worded: ReadonlySet<string> = new Set(PROBLEM_WORD_CODES)
@@ -92,6 +94,8 @@ const NEEDS: Readonly<Record<string, readonly string[]>> = {
   MAKING_SITE: ['style'],
   SAME_SIZE_TWICE: ['style', 'lines', 'size'],
   WORK_ORDERS: ['style', 'cause'],
+  MAKING_SITE_INACTIVE: ['style'], // FR-2
+  REVISION_OBSOLETE: ['style', 'revision'],
 }
 
 /** A problem in this app's words (its code's key and numbers), or null: the API's words say it. */

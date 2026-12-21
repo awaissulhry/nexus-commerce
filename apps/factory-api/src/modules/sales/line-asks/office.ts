@@ -187,9 +187,16 @@ async function plannedAsks(db: Reader, rows: readonly AskRow[], body: ConfirmAsk
     for (const gap of gaps) issues.push({ path: `body/asks/${index}/${FIELD_OF[gap]}`, message: `${nameOf(ask, index)}: ${ASK_MISSING_WORDS[gap].en}` })
     if (gaps.length > 0) continue
     const facts = sizes.get(line.styleId!)
-    const size = facts ? sizeOnLine(line.size, facts) : null
+    // FR-2 (fix round 2026-12-21, R2 #14; rule R3): a made-to-measure ask of a product with no size at all (no range, no scale) is made in
+    // the person's base size as said (else the product's base size): no size of the product is asked; with none said, the office types it.
+    const size = facts ? (sizeOnLine(line.size, facts) ?? (line.madeToMeasure ? madeToMeasureSize(line.size, facts.baseSize) : null)) : null
     if (!size) {
-      issues.push({ path: `body/asks/${index}/styleId`, message: facts ? `${nameOf(ask, index)}: ${facts.code} has no size yet: add one on its page.` : `${nameOf(ask, index)}: not a product this company sells.` })
+      const mtm = facts !== undefined && line.madeToMeasure
+      issues.push(
+        mtm
+          ? { path: `body/asks/${index}/size`, message: `${nameOf(ask, index)}: ${ASK_MISSING_WORDS.SIZE.en}` }
+          : { path: `body/asks/${index}/styleId`, message: facts ? `${nameOf(ask, index)}: ${facts.code} has no size yet: add one on its page.` : `${nameOf(ask, index)}: not a product this company sells.` },
+      )
       continue
     }
     // The material asked: the product's own option of that name, else the customer's words on the line. Another product than asked, or
@@ -200,6 +207,12 @@ async function plannedAsks(db: Reader, rows: readonly AskRow[], body: ConfirmAsk
   }
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   return planned
+}
+
+/** FR-2 (R2 #14): the size a made-to-measure line is made in when its product has none at all — the size said, else its base size; null: none. */
+const madeToMeasureSize = (said: string | null, baseSize: string | null): SizeOnLine | null => {
+  const size = said?.trim() || baseSize?.trim() || null
+  return size === null ? null : { size, words: null }
 }
 
 /** The line's note for the floor: where it comes from and what its cells cannot say (never the customer's note: that is customerNote). */
@@ -278,6 +291,8 @@ export async function confirmAsks(caller: CommandCaller, orderId: string, sent: 
                 styleId: plan.line.styleId,
                 colourwayId: plan.line.colourwayId,
                 sizes: [{ size: plan.size.size, quantity: plan.line.pieces }],
+                // FR-2 (R2 #14): a made-to-measure ask asks no size and no SKU of its product; the line keeps its base-size row.
+                ...(plan.line.madeToMeasure ? { madeToMeasure: true } : {}),
                 ...(plan.typed.unitPrice !== undefined && plan.typed.unitPrice !== null ? { unitPrice: priceText(plan.typed.unitPrice) } : {}),
                 description: plan.typed.description !== undefined ? plan.typed.description : askLineWords(cellsOfAsk(plan.ask)),
                 note: floorNoteOf(plan),
