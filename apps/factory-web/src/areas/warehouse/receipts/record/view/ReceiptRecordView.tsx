@@ -6,6 +6,7 @@ import { AlertTriangle, CheckCircle2, Download, FileX, PackageX, ShieldOff, XCir
 import { Banner, Card, EmptyState, Field, KeyValue, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
+import { REVERSAL_OTHER_CUSTOMER, REVERSAL_OTHER_SITE } from '@nexus/factory-domain/inventory/receipts/rules' // FR-1c (the brand wall)
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { formatDate, formatDateTime, formatTime } from '../../../../../lib/i18n/format'
@@ -501,7 +502,7 @@ function ReverseDialog({ receipt, model, actions }: { receipt: Receipt; model: R
                 <li key={`${blocker.code}-${index}`} className="fw-by-check">
                   <XCircle size={16} className="fw-by-ico is-blocked" aria-hidden />
                   <span className="fw-by-check-body">
-                    {t(`rc.blocker.${blocker.code}`, { what: blocker.items.map((item) => `${t(`rc.blocker.kind.${item.kind}`)} ${item.code}`).join(', '), where: blocker.code === 'LEFT_STOCK' || blocker.code === 'ADDED' ? t(`rc.moveReason.${moveReasonKey(blocker.where)}`) : blocker.where, location, count: blocker.items.length })}
+                    {t(`rc.blocker.${blocker.code}`, { what: blocker.items.map((item) => `${t(`rc.blocker.kind.${item.kind}`)} ${item.code}`).join(', '), where: blocker.code === 'LEFT_STOCK' || blocker.code === 'ADDED' ? t(`rc.moveReason.${moveReasonKey(blocker.where)}`) : blocker.where === REVERSAL_OTHER_CUSTOMER ? t('rc.blocker.otherCustomer') : blocker.where === REVERSAL_OTHER_SITE ? t('rc.blocker.otherSite') : blocker.where, location, count: blocker.items.length })}
                   </span>
                 </li>
               ))}

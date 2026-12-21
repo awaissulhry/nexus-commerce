@@ -1,8 +1,8 @@
 import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
-import { listTraceReports, makeTraceReport } from '../trace/report'
+import { listTraceReports, makeTraceReport, traceReportDownload } from '../trace/report'
 import { changeAttributes } from './attributes'
-import { attributesContract, checkLifecycleContract, listContract, lotViewContract, regroupContract, splitContract, splitReadContract, traceReportContract, traceReportsContract } from './contract'
+import { attributesContract, checkLifecycleContract, listContract, lotViewContract, regroupContract, splitContract, splitReadContract, traceReportContract, traceReportDownloadContract, traceReportsContract } from './contract'
 import { checkLifecycle } from './lifecycle'
 import { listLotsDepth } from './list'
 import { manifest } from './manifest'
@@ -35,4 +35,7 @@ export default defineRoutes('inventory.lotsDepth', manifest, async (app) => {
   app.post('/inventory/trace/report', { schema: traceReportContract }, async (request, reply) => reply.code(201).send(await makeTraceReport(request, request.body, idempotencyKeyFrom(request))))
 
   app.get('/inventory/trace/reports', { schema: traceReportsContract }, async (request) => listTraceReports(request, request.query))
+
+  // FR-1c: a report's file opens only here (the generic files routes do not reach it).
+  app.get('/inventory/trace/reports/:fileId/download', { schema: traceReportDownloadContract }, async (request) => traceReportDownload(request, request.params.fileId))
 })

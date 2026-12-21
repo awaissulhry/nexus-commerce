@@ -16,7 +16,7 @@ import { goOf, HAND_ACTS_NS, type ForAct } from '../../../lib/team-hand/words'
 import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
 import { sendHand } from './api'
-import { askedNow, HAND_NS, handLost, handRefusalWords, handSkillWarnOf, handWarningWords, heldWarnings, sendUndo, undoAgain, undoOfDone, undoOfGive, undoOfOrder, undoOfStart, undoOfTakeBack, undoSaid, type HandUndo } from './model'
+import { askedNow, HAND_NS, handLost, handRefusalWords, handSkillWarnOf, handWarningWords, heldWarnings, sendUndo, undoAgain, undoLeft, undoOfDone, undoOfGive, undoOfOrder, undoOfStart, undoOfTakeBack, undoSaid, type HandUndo } from './model'
 import { ForWindow } from './view/ForWindow'
 import './hand.css'
 
@@ -27,7 +27,9 @@ import './hand.css'
  *   warnings             409 `override/…` opens "Do it anyway…" over the window and sends the same act again with the reason; a whole order
  *                        asks step by step: the codes grow, the reason stays. What went before a Cancel stays done, with its Undo. PR-11: the
  *                        skills rule "warn" (409 `refusal/OVERRIDE_REASON_NEEDED`) is asked the same way (its reason: `overrideReason`).
- *                        PR-12: so is the give back of an Undo (a take back's, a give over a give's) to a person without the skill (runUndo)
+ *                        PR-12: so is the give back of an Undo (a take back's, a give over a give's) to a person without the skill (runUndo).
+ *                        FR-12 (R2 #7): a Cancel there keeps the Undo — the toast's button stays while the window asks, and a fresh toast
+ *                        offers the held gives back again with the same keys (undoLeft)
  *   a lost answer        the same act sent again keeps its Idempotency-Key (ActKeys; an entry for a person: its client id)
  *   Start for · Done for open their own window (why it is entered for them, the pieces) over the host's
  */
@@ -112,21 +114,27 @@ export function useHandActs({ onChanged, onDone }: HandActsHost): HandActs {
   /** `giveWords`: the button of "Do it anyway…" when a give back of the Undo is held (a take back's: the give's own "Give it to Omar"). */
   const say = (words: string, undo?: HandUndo | null, giveWords = t('undo.undo')) => {
     if (!undo || undo.length === 0) return toast(words, 'success')
-    const steps = keyed(undo)
-    toast(<UndoLine words={words} undo={t('undo.undo')} onUndo={() => runUndo(steps, giveWords)} />, 'success', { duration: UNDO_MS })
+    offerUndo(words, keyed(undo), giveWords)
   }
 
+  /** A toast with its Undo: `steps` are keyed already, so pressed again — or offered again after a Cancel (FR-12) — they keep their keys. */
+  const offerUndo = (words: string, steps: HandUndo, giveWords: string) =>
+    toast(<UndoLine words={words} undo={t('undo.undo')} onUndo={async () => (await runUndo(steps, words, giveWords)) === 'over'} />, 'success', { duration: UNDO_MS })
+
   /**
-   * The Undo: its requests in order; what changed since stays and is said. true: over (the button goes); false: it may be pressed again.
-   * Video build PR-12: the gives back a warning held (the person lacks the skill: the rule "hold" or "warn"; another team's basket or
-   * person) ask "Do it anyway…" — ONE window for all of them, in the give's words; its reason sends only them again (`before`: how many
-   * went already). Cancel leaves them as they are. Before, they were said as "Somebody changed it after you": a dead end.
+   * The Undo: its requests in order; what changed since stays and is said. 'over': done (the button goes); 'again': it may be pressed
+   * again (a lost answer); 'asks': "Do it anyway…" is open. Video build PR-12: the gives back a warning held (the person lacks the skill:
+   * the rule "hold" or "warn"; another team's basket or person) ask "Do it anyway…" — ONE window for all of them, in the give's words;
+   * its reason sends only them again (`before`: how many went already). Before, they were said as "Somebody changed it after you".
+   * FR-12 (R2 #7): Cancel leaves them as they are and keeps the Undo — the toast's button stays while the window asks ('asks' is not
+   * 'over'), and on Cancel a fresh toast (`words`: the act's; "Partly undone…" when some went) offers the held gives back again, the
+   * same steps with the same Idempotency-Keys (undoLeft). Before, the button went when the window opened and Cancel dropped the Undo.
    */
-  const runUndo = async (steps: HandUndo, giveWords: string, before = 0): Promise<boolean> => {
+  const runUndo = async (steps: HandUndo, words: string, giveWords: string, before = 0): Promise<'over' | 'again' | 'asks'> => {
     const sent = await sendUndo(steps, (step) => sendHand(api, step))
     if (sent.lost) {
       toast(undoSaid(sent.error, t), 'danger')
-      return false
+      return 'again'
     }
     const went = before + sent.went
     if (sent.held.length > 0) {
@@ -144,19 +152,21 @@ export function useHandActs({ onChanged, onDone }: HandActsHost): HandActs {
         warnings: handWarningWords(heldWarnings(sent.held), t),
         go: (override) => {
           setHeld(null)
-          void runUndo(again(override), giveWords, went).then((over) => (over ? undefined : setHeld(ask)))
+          void runUndo(again(override), words, giveWords, went).then((state) => (state === 'again' ? setHeld(ask) : undefined))
         },
         leave: () => {
           setHeld(null)
-          if (went > 0) toast(t('undo.done'), 'success')
+          const left = undoLeft(sent.held, went)
+          if (left.again.length > 0) offerUndo(left.partly ? t('undo.partly') : words, left.again, giveWords)
+          else if (left.partly) toast(t('undo.done'), 'success')
         },
       }
       setHeld(ask)
-      return true
+      return 'asks'
     }
     toast(went > 0 ? t('undo.done') : sent.error ? undoSaid(sent.error, t) : t('undo.changed'), went > 0 ? 'success' : 'danger')
     onChanged()
-    return true
+    return 'over'
   }
 
   async function run<T>(job: Job<T>, from = 0, before: Sent<T> = { answers: [], passed: null }): Promise<void> {
@@ -299,7 +309,7 @@ export function useHandActs({ onChanged, onDone }: HandActsHost): HandActs {
   return { busy, problem: entry ? null : problem, give, giveOrder, takeBack, openFor, clear: () => setProblem(null), windows }
 }
 
-/** "B-0000CH: given to Omar. Undo" — pressed once; after a lost answer it may be pressed again. */
+/** "B-0000CH: given to Omar. Undo" — pressed once; after a lost answer, or while "Do it anyway…" asks (FR-12), it may be pressed again. */
 function UndoLine({ words, undo, onUndo }: { readonly words: string; readonly undo: string; readonly onUndo: () => Promise<boolean> }) {
   const [state, setState] = useState<'ready' | 'going' | 'over'>('ready')
   return (

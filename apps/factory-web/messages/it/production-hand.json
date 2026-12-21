@@ -80,6 +80,7 @@
   "undo": {
     "undo": "Annulla",
     "done": "Annullato.",
+    "partly": "Annullato in parte. Annulla il resto con un motivo.",
     "changed": "Qualcuno l'ha cambiato dopo di te. Resta com'è.",
     "failed": "L'annullamento non è andato a buon fine. Riprova.",
     "NOT_YOURS": "L'ha inserito un'altra persona: solo lei può annullarlo.",

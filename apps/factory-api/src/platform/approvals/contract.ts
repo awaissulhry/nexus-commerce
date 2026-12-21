@@ -175,8 +175,10 @@ export const testRuleContract = defineContract({
 
 // ---- requests -----------------------------------------------------------------------------------------------------------
 
-const factView = output({ field: z.string(), label: words.nullable(), value: z.unknown(), grain })
-const changeView = output({ field: z.string(), label: words.nullable(), from: z.unknown(), to: z.unknown(), grain })
+// FR-6 (fix round 21 Dec, R4 D): each value with its words (factory-domain approvals/value-words): a code's word, money with its
+// currency only with its grain, an object in one line, a file's name only with files.read — never JSON, an id or a bare code.
+const factView = output({ field: z.string(), label: words.nullable(), value: z.unknown(), words, grain })
+const changeView = output({ field: z.string(), label: words.nullable(), from: z.unknown(), to: z.unknown(), fromWords: words, toWords: words, grain })
 const requester = output({ kind: z.enum(['PERSON', 'WORKER']), id: id(), name: z.string(), me: z.boolean() })
 const approverView = output({ kind: z.enum(['ROLE', 'PERSON']), id: id(), name: z.string(), me: z.boolean() })
 
@@ -252,7 +254,7 @@ export const taskDetail = taskRow.extend({
   changes: z.array(changeView),
   fingerprint: z.string(),
   /** The re-check line (design review "Still current · checked 10:42" / "Changed since asked: …"). */
-  recheckLine: output({ checkedAt: instant(), words: z.string(), changed: z.array(output({ field: z.string(), label: words.nullable(), was: z.unknown(), now: z.unknown(), grain })) }).nullable(),
+  recheckLine: output({ checkedAt: instant(), words: z.string(), changed: z.array(output({ field: z.string(), label: words.nullable(), was: z.unknown(), now: z.unknown(), wasWords: words, nowWords: words, grain })) }).nullable(),
   /** Every rule that held when it was asked (the first named the approver). */
   rules: z.array(output({ id: id(), name: z.string(), sentence: words })),
   /** Who may decide it (never the person who asked), by name; at most 50. */

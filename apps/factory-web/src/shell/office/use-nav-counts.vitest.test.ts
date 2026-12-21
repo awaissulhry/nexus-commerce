@@ -129,7 +129,7 @@ describe('each counted row says its number in words and the design system draws 
     const words = navCountWordsOf(shell('en'))
     expect(words(ORDERS_ALL, 1)).toBe('Orders, 1 order')
     expect(words(ORDERS_ALL, 12)).toBe('Orders, 12 orders')
-    expect(words(INCOMING_WAITING, 3)).toBe('Incoming, 3 waiting on us')
+    expect(words(INCOMING_WAITING, 3)).toBe('Incoming, 3 to answer') // FR-12 (R2 #20): the number is Incoming's To answer rows
     expect(words(TEAMS_NO_TEAM, 2)).toBe('Teams, 2 orders with no team yet')
     expect(words(STRUCTURES_NEVER_USED, 1)).toBe('Order structures, 1 rule never used')
     expect(words(READY_TO_SHIP, 5)).toBe('Ready to ship, 5 orders')
@@ -138,7 +138,7 @@ describe('each counted row says its number in words and the design system draws 
     expect(words(BASKETS_ON_BOARD, 5)).toBe('Baskets board, 5 baskets')
     const parole = navCountWordsOf(shell('it'))
     expect(parole(ORDERS_ALL, 1)).toBe('Ordini, 1 ordine')
-    expect(parole(INCOMING_WAITING, 4)).toBe('In arrivo, 4 ferme da noi')
+    expect(parole(INCOMING_WAITING, 4)).toBe('In arrivo, 4 da rispondere')
     expect(parole(TEAMS_NO_TEAM, 1)).toBe('Squadre, 1 ordine ancora senza squadra')
     expect(parole(PRICES_NOT_EQUAL, 2)).toBe('Prezzi per cliente, 2 righe non uguali')
     // A badge nobody names in words keeps the bare number (never a wrong row's words).

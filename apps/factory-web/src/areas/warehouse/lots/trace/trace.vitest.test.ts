@@ -75,6 +75,25 @@ describe('where a node opens', () => {
   })
 })
 
+describe('FR-1c: another customer\'s records (the brand wall)', () => {
+  // A person limited to some customers: the API sends one neutral node, no id and no code, where the trace links to them.
+  const START = LOT_TRACE.start.key
+  const neutral = { key: 'OTHER_CUSTOMERS', kind: 'OTHER_CUSTOMERS' as const, id: null, code: null, reach: 'EXACT' as const, sides: ['FORWARD' as const], restricted: [], holds: [] }
+  const walled = { ...LOT_TRACE, nodes: [...LOT_TRACE.nodes, neutral], edges: [...LOT_TRACE.edges, { from: START, to: 'OTHER_CUSTOMERS', link: 'ISSUED' as const, exact: true, quantity: null, uom: null }] }
+
+  it('hangs the neutral node on the side it was reached, once, and opens nothing', () => {
+    const root = traceTree(walled)!
+    const forward = section(root, 'FORWARD')!
+    const found: TreeItem[] = []
+    const walk = (items: readonly TreeItem[]) => items.forEach((item) => (item.type === 'node' && item.node.kind === 'OTHER_CUSTOMERS' ? found.push(item) : walk(item.children)))
+    walk(forward.children)
+    expect(found).toHaveLength(1)
+    expect(found[0]!.type === 'node' && found[0]!.edge).toMatchObject({ link: 'ISSUED', quantity: null })
+    expect(codes(section(root, 'BACKWARD')!.children)).not.toContain('?')
+    expect(nodeRecord(neutral)).toBeNull()
+  })
+})
+
 describe('the Trace dialog and the trace page', () => {
   it('opens one match, lets the person pick among several, says none (and why for a label it does not take)', () => {
     const one = { kind: 'HIDE' as const, id: 'h', code: 'H', matchedBy: 'HIDE_TAG', label: '' }

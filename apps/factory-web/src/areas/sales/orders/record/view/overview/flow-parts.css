@@ -54,6 +54,8 @@
 /* owr-s2-4 step 2 (O8; prototype rec.js peopleRow .ppl): the name, and its role under it (Supervisor · Backup · Answers the customer). */
 .fw-flow-ppl-said { display: inline-flex; flex-direction: column; line-height: 1.2; }
 .fw-flow-ppl-said small { color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); }
+/* FR-12 (R2 seen 4): People's doors are ONE rule, a wrapping flex row (the second, `inline-flex` copy lower down is gone); in a narrow
+   card people.css puts the row under the head, the card's width — on the confirmed order's page and the request's page alike. */
 .fw-flow-peopledoors {
   display: flex;
   flex-wrap: wrap;
@@ -191,7 +193,6 @@
 /* owb-of-lm2 (prototype v2.css .pplrow .ppl): the order's people as face chips */
 .fw-flow-ppl { display: flex; flex-wrap: wrap; gap: var(--nds-space-8); margin: 0; padding: 0; list-style: none; }
 .fw-flow-ppl-chip { display: inline-flex; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-4) var(--nds-space-12) var(--nds-space-4) var(--nds-space-4); border-radius: var(--nds-radius-pill); background: var(--nds-surface-raised); border: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm); }
-.fw-flow-peopledoors { display: inline-flex; flex-wrap: wrap; gap: var(--nds-space-6); }
 
 /* owr-s2-4 step 2 (O9; prototype rec.js "Order facts"): the customer's code beside its name, and ONE "More facts" fold under the six. */
 .fw-flow-code { font-family: var(--nds-font-mono); }

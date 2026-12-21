@@ -41,7 +41,7 @@ export const designScreen = defineDesignScreen<PanelCaseModel>({
   part: true,
   cases: [
     { id: 'office-list', label: 'Office · the list (newest first)', model: { ...base, door: 'office', view: { kind: 'list' }, list: ready(OFFICE_ROWS), unreadMessages: 2 }, note: 'Otto / Sam: "Chats" · × (New group comes with owr-s1-6); Show All · Unread 2 · Orders · Groups; an empty order says "No message yet".' },
-    { id: 'portal-list', label: 'Portal · the list (General first, always)', model: { ...base, door: 'portal', view: { kind: 'list' }, list: ready(PORTAL_ROWS), unreadMessages: 2 }, note: 'Bianca: General first; "The factory" for an author not given to the brand (C1); a draft order "Your order · New order", "No message yet" (C5).' },
+    { id: 'portal-list', label: 'Portal · the list (General first, always)', model: { ...base, door: 'portal', view: { kind: 'list' }, list: ready(PORTAL_ROWS), unreadMessages: 2 }, note: 'Bianca: General first; "The factory" for an author not given to the brand (C1); a draft order with no subject "Your order" (FR-12: the ONE order title rule), "No message yet" (C5).' },
     { id: 'portal-unread', label: 'Portal · Unread', model: { ...base, door: 'portal', view: { kind: 'list' }, tab: 'UNREAD', list: ready(PORTAL_ROWS), unreadMessages: 2 } },
     { id: 'office-groups', label: 'Office · Groups (General + groups)', model: { ...base, door: 'office', view: { kind: 'list' }, tab: 'GROUPS', list: ready(OFFICE_ROWS) } },
     { id: 'reading', label: 'Reading your chats…', model: { ...base, door: 'office', view: { kind: 'list' }, list: { state: 'loading' } } },
