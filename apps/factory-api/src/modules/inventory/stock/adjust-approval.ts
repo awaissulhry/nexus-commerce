@@ -229,7 +229,7 @@ export async function waitingAdjustments(
   query: { readonly siteId?: string | undefined; readonly itemId?: string | undefined; readonly locationId?: string | undefined; readonly status?: WaitingAdjustmentView['status'] | undefined; readonly limit: number },
 ) {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  assertWholeWarehouse(context, INVENTORY_STOCK_VIEW) // B-PR-10: the warehouse needs every customer
   const scope = scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, SCOPE) as Prisma.ApprovalTaskWhereInput
   const where: Prisma.ApprovalTaskWhereInput = {
     AND: [

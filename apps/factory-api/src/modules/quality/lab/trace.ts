@@ -1,4 +1,7 @@
+import type { Actor, Permission } from '@nexus/factory-domain/core/permissions'
 import { workOrderUses } from '@nexus/factory-domain/quality/lab/trace'
+import { walled } from '../../inventory/trace/wall'
+import { seesEveryCustomer, workOrderReachOf } from '../wall'
 import type { Reader } from './store'
 
 /**
@@ -24,3 +27,26 @@ export async function workOrdersOf(client: Reader, lotId: string) {
     return { ...use, number: order?.number ?? null, batchNumber: order?.batchNumber ?? null, status: order?.status ?? null }
   })
 }
+
+// ── FR-1f ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/**
+ * FR-1f (fix round 2026-12-21; the brand wall, Owner rule 2026-11-16: "One brand must not be able to see anything related to
+ * any other brand. But we, as the production unit, should be able to see it all."): the trace as the person who blocked the lot
+ * (or recorded its later FAIL) gets it in the answer. A person limited to some customers (RoleAssignment.partyIds) gets only the
+ * work orders of the customers they reach with the act's permission (FR-1c's customer wall, inventory/trace/wall.ts `walled`;
+ * a work order of no customer: every-customer people only) and ONE neutral flag, `otherCustomers`, that says the lot also went
+ * to work of other customers: no id, no number, no count. The lot is blocked for every work order all the same, and the audit
+ * row and the `lot.blocked` event keep every one (they are not an answer to a person). A person who reaches every customer reads
+ * nothing more and gets the trace as before (`otherCustomers` false).
+ */
+export async function traceShownTo<T extends { readonly workOrderId: string }>(client: Reader, actor: Actor, permission: Permission, uses: readonly T[]): Promise<{ readonly shown: T[]; readonly otherCustomers: boolean }> {
+  if (uses.length === 0 || seesEveryCustomer(actor, permission)) return { shown: [...uses], otherCustomers: false }
+  const reach = await workOrderReachOf(client, uses.map((use) => use.workOrderId))
+  // A work order not read back (gone meanwhile): another customer's, as customer work of no customer.
+  const shown = uses.filter((use) => {
+    const row = reach.get(use.workOrderId)
+    return row !== undefined && !walled(actor, permission, row, { work: true, partyId: row.partyId })
+  })
+  return { shown, otherCustomers: shown.length < uses.length }
+}
+// ── end FR-1f ────────────────────────────────────────────────────────────────────────────────────────────────────────────

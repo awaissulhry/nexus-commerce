@@ -41,7 +41,7 @@ export interface FindQuery {
 
 export async function findHidesForJob(caller: CommandCaller, query: FindQuery) {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  assertWholeWarehouse(context, INVENTORY_STOCK_VIEW) // B-PR-10: the warehouse needs every customer
   let siteId: string
   let workOrder: { id: string; number: string; companyId: string; siteId: string } | null = null
   if (query.workOrderId) {

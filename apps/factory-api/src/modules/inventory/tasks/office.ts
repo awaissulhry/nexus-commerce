@@ -1,14 +1,19 @@
 import type { Prisma, Uom } from '@nexus/factory-db'
 import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { parseInstant } from '@nexus/factory-domain/core/time'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { INVENTORY_TASKS_MANAGE } from '@nexus/factory-domain/inventory/tasks/permissions'
 import { OPEN_TASK_STATUSES, stepRefusal, TASK_KINDS, TASK_LIMITS, taskShapeProblems, type TaskKind, type TaskSourceType } from '@nexus/factory-domain/inventory/tasks/rules'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
+import { actorOf } from '../../../core/context'
+import type { Reader } from '../issue/store'
 import { mayAt, officeContextOf, siteFor, type SiteRow } from '../ledger/access'
 import { workerGateFor } from '../../people/privacy/worker-gate'
+import { seesEveryCustomer } from '../../quality/wall'
 import { cancelInCommand, changeInCommand, createTaskInCommand, refuseTask } from './lifecycle'
 import { lockTask, namesOf, readTask, TASK_COLUMNS, taskView, type TaskRow } from './store'
+import { hiddenTasks, taskHidden, TASK_FACTS } from './wall'
 
 /**
  * The office's side of the warehouse tasks (B-W2b-292; SCM-274): reads with inventory.stock.view over the task's company and
@@ -23,6 +28,10 @@ import { lockTask, namesOf, readTask, TASK_COLUMNS, taskView, type TaskRow } fro
  *                                               worker of the site or anyone there; a quarantine move is a hold's (Quality)
  *   PATCH /inventory/tasks/:taskId              while open: places, quantity, for whom, due time, note
  *   POST /inventory/tasks/:taskId/cancel        while open, with the reason
+ *
+ * FR-1f (the brand wall): a person limited to some customers reads, counts, changes and cancels only the tasks of the customers
+ * they reach (./wall.ts); another customer's task is not listed or counted and its id answers as a wrong id; a task made by hand
+ * for another customer's record (or lot) is refused in the words of a record that is not of the site.
  */
 
 const OPEN = [...OPEN_TASK_STATUSES]
@@ -47,20 +56,51 @@ export async function listTasks(caller: CommandCaller, query: ListQuery) {
     ...(query.sourceType ? { sourceType: query.sourceType } : {}),
     ...(query.sourceId ? { sourceId: query.sourceId } : {}),
   }
+  const actor = actorOf(context)
   return caller.withClient(async (db) => {
-    const rows = (await db.warehouseTask.findMany({ where, select: TASK_COLUMNS, orderBy: [{ dueAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }, { id: 'asc' }], take: TASK_LIMITS.list + 1 })).filter((row) => mayAt(context, INVENTORY_STOCK_VIEW, row))
+    // FR-1f: the tasks of customers the person does not reach are left out of the read itself (so the page and `more` hold),
+    // and out of the counts; every-customer people read nothing more (no candidates, the same group count as before).
+    const every = seesEveryCustomer(actor, INVENTORY_STOCK_VIEW)
+    const walled = every ? [] : [...(await hiddenTasks(db, actor, INVENTORY_STOCK_VIEW, await db.warehouseTask.findMany({ where, select: TASK_FACTS })))]
+    const reached: Prisma.WarehouseTaskWhereInput = walled.length > 0 ? { AND: [where, { id: { notIn: walled } }] } : where
+    const rows = (await db.warehouseTask.findMany({ where: reached, select: TASK_COLUMNS, orderBy: [{ dueAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }, { id: 'asc' }], take: TASK_LIMITS.list + 1 })).filter((row) => mayAt(context, INVENTORY_STOCK_VIEW, row))
     const shown = rows.slice(0, TASK_LIMITS.list)
-    const open = await db.warehouseTask.groupBy({ by: ['kind', 'companyId', 'siteId'], where: { ...(site ? { siteId: site.id } : {}), status: { in: OPEN } }, _count: { _all: true } })
+    const openWhere: Prisma.WarehouseTaskWhereInput = { ...(site ? { siteId: site.id } : {}), status: { in: OPEN } }
+    const open: readonly OpenCount[] = every
+      ? await db.warehouseTask.groupBy({ by: ['kind', 'companyId', 'siteId'], where: openWhere, _count: { _all: true } })
+      : await openCountsOf(db, actor, openWhere)
     const counts = Object.fromEntries(TASK_KINDS.map((kind) => [kind, open.filter((row) => row.kind === kind && mayAt(context, INVENTORY_STOCK_VIEW, row)).reduce((sum, row) => sum + row._count._all, 0)])) as Record<TaskKind, number>
     const names = await namesOf(db, shown)
     return { tasks: shown.map((row) => taskView(row, names)), counts, more: rows.length > shown.length }
   })
 }
 
+type OpenCount = { readonly kind: string; readonly companyId: string; readonly siteId: string; readonly _count: { _all: number } }
+
+/** FR-1f: a person limited to some customers counts the open tasks one by one: only those of the customers they reach. */
+async function openCountsOf(db: Reader, actor: Actor, where: Prisma.WarehouseTaskWhereInput): Promise<OpenCount[]> {
+  const rows = await db.warehouseTask.findMany({ where, select: { ...TASK_FACTS, kind: true } })
+  const hidden = await hiddenTasks(db, actor, INVENTORY_STOCK_VIEW, rows)
+  const out = new Map<string, OpenCount>()
+  for (const row of rows) {
+    if (hidden.has(row.id)) continue
+    const key = `${row.kind}|${row.companyId}|${row.siteId}`
+    const entry = out.get(key) ?? { kind: row.kind, companyId: row.companyId, siteId: row.siteId, _count: { _all: 0 } }
+    entry._count._all += 1
+    out.set(key, entry)
+  }
+  return [...out.values()]
+}
+
 async function visibleTask(caller: CommandCaller, taskId: string, permission: typeof INVENTORY_STOCK_VIEW | typeof INVENTORY_TASKS_MANAGE): Promise<TaskRow> {
   const context = officeContextOf(caller)
+  const actor = actorOf(context)
   const row = await caller.withClient((db) => readTask(db, taskId))
   if (!row || !mayAt(context, INVENTORY_STOCK_VIEW, row) || !mayAt(context, permission, row)) throw new NotFoundError('Task not found.')
+  // FR-1f: another customer's task answers as a wrong id (to read it with the stock view, to change or cancel it with the tasks right).
+  for (const right of new Set([INVENTORY_STOCK_VIEW, permission])) {
+    if (await caller.withClient((db) => taskHidden(db, actor, right, row))) throw new NotFoundError('Task not found.')
+  }
   return row
 }
 
@@ -164,10 +204,15 @@ export interface CreateBody extends TaskFields {
 
 /** POST /inventory/tasks */
 export async function createTask(caller: CommandCaller, body: CreateBody, idempotencyKey?: string) {
-  officeContextOf(caller)
+  const context = officeContextOf(caller)
   const site = await siteFor(caller, body.siteId, INVENTORY_TASKS_MANAGE, 'body/siteId')
   issues(taskShapeProblems(body))
   const { result } = await command(caller, { name: 'inventory.makeWarehouseTask', idempotencyKey, input: body }, async (tools) => {
+    // FR-1f: another customer's record or lot is not one this person may name: refused as one that is not of the site.
+    const named = { id: 'new', companyId: site.companyId, siteId: site.id, sourceType: null, sourceId: null, lotId: null, itemId: null }
+    if (body.source && (await taskHidden(tools.tx, actorOf(context), INVENTORY_TASKS_MANAGE, { ...named, sourceType: body.source.type, sourceId: body.source.id }))) issues([{ path: 'source/id', message: 'Not a record of this site.' }])
+    if (body.lotId && (await taskHidden(tools.tx, actorOf(context), INVENTORY_TASKS_MANAGE, { ...named, lotId: body.lotId }))) issues([{ path: 'lotId', message: 'Not a lot of this item at this site.' }])
+    if (body.itemId && (await taskHidden(tools.tx, actorOf(context), INVENTORY_TASKS_MANAGE, { ...named, itemId: body.itemId }))) issues([{ path: 'itemId', message: 'Item not found.' }])
     const { uom } = await checkNames(tools.tx, site, body)
     if (body.source) await sourceOfSite(tools.tx, site, body.source)
     const row = await createTaskInCommand(tools, { ...body, companyId: site.companyId, siteId: site.id, uom, dueAt: dateOf(body.dueAt) ?? null, source: body.source ?? null })

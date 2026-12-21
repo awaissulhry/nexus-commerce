@@ -26,7 +26,7 @@ const own = (context: StockContext, move: Pick<LedgerRow, 'createdById' | 'devic
 
 export async function undoMove(caller: CommandCaller, moveId: string, idempotencyKey?: string) {
   const context = stockContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  assertWholeWarehouse(context, INVENTORY_TRANSFER) // B-PR-10: the warehouse needs every customer
   const original = isUuid(moveId) ? await caller.withClient((db) => db.stockMove.findUnique({ where: { id: moveId }, select: LEDGER_SELECT })) : null
   if (!original || !mayAt(context, INVENTORY_TRANSFER, original)) throw new NotFoundError('Move not found.')
   const group = SCAN_KEY.exec(original.idempotencyKey)?.[1] ?? null

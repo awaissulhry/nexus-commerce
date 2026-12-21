@@ -39,7 +39,7 @@ export async function receivedByWorkOrder(db: Reader, where: Prisma.StockMoveWhe
 }
 
 export async function listFinished(caller: CommandCaller, query: FinishedQuery) {
-  const context = wholeWarehouseContextOf(caller)
+  const context = wholeWarehouseContextOf(caller, INVENTORY_STOCK_VIEW)
   const scope = scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.StockMoveWhereInput
   return caller.withClient(async (client) => {
     const q = query.q?.trim()

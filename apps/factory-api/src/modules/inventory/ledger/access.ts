@@ -1,7 +1,7 @@
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { ForbiddenError, NotFoundError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { can, EVERY_PARTY_WORDS, type Permission } from '@nexus/factory-domain/core/permissions'
+import { can, EVERY_PARTY_WORDS, grantsFor, reachesEveryParty, type Actor, type Permission, type ScopeSet } from '@nexus/factory-domain/core/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext, type OfficeContext, type RequestContext, type SystemContext } from '../../../core/context'
 
@@ -76,18 +76,52 @@ export function postedBy(context: StockContext): { readonly createdById: string 
  * (its kit, pick list, protector lots, the hides found for it, its substitutes, a roll issued to it) are walled by its customer
  * instead (../issue/picking.ts mayPick, B-PR-05), so a person limited to a customer still works that customer's kits.
  */
-export function assertWholeWarehouse(context: StockContext): void {
-  // Whatever the route's own permission: a person none of whose grants reaches every customer is limited to some.
-  if (context.audience === 'office' && !context.grants.some((grant) => grant.parties === 'all')) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
+export function assertWholeWarehouse(context: StockContext, permission: Permission, place?: WarehousePlace): void {
+  if (context.audience === 'office' && !reachesWholeWarehouse(actorOf(context), permission, place)) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
 }
+
+/**
+ * FR-1f (fix round 2026-12-21; the B-PR-10 weak spot): the check above asked only whether ANY grant of the person reached every
+ * customer — whatever its permission, company or site. A person whose stock rights were limited to customer B, with one more grant
+ * over every customer for something else (the threads, another company, another site), passed it and read every customer's
+ * stock. Now it asks the route's own permission:
+ *
+ *   - at a place (a company and site the handler already knows): a grant holding the permission that covers it reaches every
+ *     customer (core/permissions reachesEveryParty, as a view that mixes customers asks: assertEveryParty);
+ *   - over every place the person reads (a list, a search, a write that names its site later): EVERY grant holding the permission
+ *     reaches every customer, or is covered — its companies and sites — by one that does. A person limited to some customers at
+ *     one site is refused here (the list would mix that site's customers); at a place they reach whole, they pass.
+ *
+ * Floor devices and the system pass as before (a device reaches every customer of its site). People who reach every customer
+ * (the production unit, the stores) pass as before.
+ */
+export type WarehousePlace = { readonly companyId?: string | null; readonly siteId?: string | null }
+
+const covers = (outer: ScopeSet, inner: ScopeSet): boolean => outer === 'all' || (inner !== 'all' && inner.every((id) => outer.includes(id)))
+
+export function reachesWholeWarehouse(actor: Actor, permission: Permission, place?: WarehousePlace): boolean {
+  if (place && (place.companyId || place.siteId)) return reachesEveryParty(actor, permission, { ...(place.companyId ? { companyId: place.companyId } : {}), ...(place.siteId ? { siteId: place.siteId } : {}) })
+  if (!reachesEveryParty(actor, permission)) return false
+  const grants = grantsFor(actor, permission)
+  const whole = grants.filter((grant) => grant.parties === 'all')
+  return grants.every((grant) => grant.parties === 'all' || whole.some((wide) => covers(wide.companies, grant.companies) && covers(wide.sites, grant.sites)))
+}
+
 /**
  * gh-s4 (glitch hunt SK-1..SK-3): the office context of a module whose EVERY route reads or writes the whole warehouse (the stock
  * counts, the transfers between sites, finished goods on hand), with the check above: they list every customer's items, garments
  * and stock, so a person limited to some customers gets the 403 in words that name none of them, as `GET /inventory/stock` does.
+ * FR-1f: with the route's permission.
  */
-export function wholeWarehouseContextOf(caller: CommandCaller): OfficeContext {
+export function wholeWarehouseContextOf(caller: CommandCaller, permission: Permission): OfficeContext {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context)
+  assertWholeWarehouse(context, permission)
   return context
 }
+
+/** FR-1f: the door of a list filter (platform/list-filters) whose list reads the whole warehouse with `permission`. */
+export const wholeWarehouseDoor =
+  (permission: Permission) =>
+  (caller: CommandCaller): OfficeContext =>
+    wholeWarehouseContextOf(caller, permission)
 // ── end B-PR-10 ──────────────────────────────────────────────────────────────────────────────────────────────────────────

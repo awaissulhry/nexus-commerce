@@ -219,7 +219,7 @@ async function readDemand(tools: CommandTools, site: { id: string; companyId: st
 /** POST /inventory/reservations: one demand, its lines, each from what is available (SCM-205, SCM-209). */
 export async function reserve(caller: CommandCaller, body: ReserveInput, idempotencyKey?: string): Promise<{ reservations: ReservationView[] }> {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  assertWholeWarehouse(context, INVENTORY_RESERVE) // B-PR-10: the warehouse needs every customer
   const site = await siteFor(caller, body.siteId, INVENTORY_RESERVE, 'body/siteId')
   if (Boolean(body.workOrderId) === Boolean(body.salesOrderLineId)) {
     throw new ValidationError('Reserve for one work order or one order line.', [{ path: 'body/workOrderId', message: 'Exactly one of workOrderId and salesOrderLineId.' }])
@@ -410,7 +410,7 @@ export interface ReleaseInput {
 /** POST /inventory/reservations/release: one or many, with the reason (SCM-210). */
 export async function release(caller: CommandCaller, body: ReleaseInput, idempotencyKey?: string): Promise<{ reservations: ReservationView[] }> {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  assertWholeWarehouse(context, INVENTORY_RESERVE) // B-PR-10: the warehouse needs every customer
   const actor = actorOf(context)
   const problem = releaseReasonProblem(body.reason)
   if (problem) throw new ValidationError(problem, [{ path: 'body/reason', message: problem }])

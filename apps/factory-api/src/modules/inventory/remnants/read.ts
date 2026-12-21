@@ -110,7 +110,7 @@ const pieceBar = (actor: Actor, term: string | undefined): Prisma.RemnantWhereIn
 /** GET /inventory/remnants: the site's tagged pieces, newest first, with the two numbers of the whole selection. */
 export async function listRemnants(caller: CommandCaller, query: RemnantsQuery) {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  assertWholeWarehouse(context, INVENTORY_STOCK_VIEW) // B-PR-10: the warehouse needs every customer
   const state = query.state ?? 'IN_STOCK'
   const where: Prisma.RemnantWhereInput = {
     AND: [
@@ -149,7 +149,7 @@ export async function listRemnants(caller: CommandCaller, query: RemnantsQuery) 
 /** GET /inventory/remnants/:remnantId: one piece, its history (audit rows, newest first). */
 export async function remnantRecord(caller: CommandCaller, remnantId: string) {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  assertWholeWarehouse(context, INVENTORY_STOCK_VIEW) // B-PR-10: the warehouse needs every customer
   const row = isUuid(remnantId) ? await caller.withClient((client) => client.remnant.findUnique({ where: { id: remnantId }, select: PIECE_SELECT })) : null
   if (!row || !mayAt(context, INVENTORY_STOCK_VIEW, row)) throw new NotFoundError('Remnant not found.')
   return caller.withClient(async (client) => {
@@ -190,7 +190,7 @@ export async function remnantRecord(caller: CommandCaller, remnantId: string) {
 /** GET /inventory/remnants/lookup?code=: a scanned RM tag (office, or the floor at its own site), with its hide's tag. */
 export async function lookupRemnant(caller: CommandCaller, code: string): Promise<{ remnant: ReturnType<typeof pieceView> }> {
   const context = stockContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  assertWholeWarehouse(context, INVENTORY_ISSUE) // B-PR-10: the warehouse needs every customer
   const row = await caller.withClient((client) => client.remnant.findFirst({ where: { code: code.trim().toUpperCase() }, select: PIECE_SELECT }))
   if (!row || !mayAt(context, INVENTORY_ISSUE, row)) throw new NotFoundError('No remnant has this tag at your sites.')
   const names = await caller.withClient((client) => namesOf(client, [row]))

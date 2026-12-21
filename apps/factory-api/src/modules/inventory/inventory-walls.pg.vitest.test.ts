@@ -1,0 +1,305 @@
+import { randomBytes } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
+import type { FastifyInstance } from 'fastify'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
+import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
+import { newId } from '@nexus/factory-domain/core/ids'
+import { EVERY_PARTY_WORDS, type Grant, type Permission } from '@nexus/factory-domain/core/permissions'
+// The factory-db seeds are no package export: a test reads them where they live.
+import { seed as seedCore } from '../../../../../packages/factory-db/seed/_core'
+import { seed as seedRoles } from '../../../../../packages/factory-db/seed/roles'
+import { seed as seedWarehouseDepth, type WarehouseDepthSeed } from '../../../../../packages/factory-db/seed/warehouse-depth'
+import { seedUuid } from '../../../../../packages/factory-db/src/seeding'
+import { buildApp } from '../../core/app'
+import { testAuthenticator, type SessionContext } from '../../core/context'
+import { LOCAL_COOKIE_SECRET } from '../../env'
+
+/**
+ * FR-1f (fix round 2026-12-21; the brand wall, Owner rule 2026-11-16: "One brand must not be able to see anything related to
+ * any other brand. But we, as the production unit, should be able to see it all."): the doors FR-1c found open in the warehouse
+ * and the lab, for a person limited to customer P2 (RoleAssignment.partyIds) and for a person who reaches every customer, on the
+ * local stack with the app's real routes (a throwaway PostgreSQL 17 from the migrations, the runtime logins: row-level security
+ * is real) and the factory-db seeds up to the warehouse in depth. Every work order, sales order and garment of the seed is
+ * customer P1's (SEED-WO-0001 plans the grey lining and took hide H1 of our leather lot SEED-LOT-LEA-01); the lining, the
+ * leather and supplier P2's goods are ours. Each door's WHOLE answer is scanned for P1's ids, numbers and names:
+ *
+ *   - the reception report (GET, reserve, the note sent to the buyer, ./reception-report);
+ *   - the warehouse tasks (GET list and counts, GET one, a source asked for, cancel, create; ./tasks);
+ *   - the lab's trace when a lot is blocked (../quality/lab/decisions.ts);
+ *   - the rolls (the list, the scanned tag) of a lot of P1's own material (./rolls);
+ *   - B-PR-10's whole-warehouse check (./ledger/access.ts assertWholeWarehouse): asked with the route's own permission.
+ *
+ * Purchase orders to P2 are made up here; every name, number and quantity is made up.
+ * Run with `node scripts/factory/run-pg-tests.mjs modules/inventory/inventory-walls` (one file).
+ */
+
+type Json = Record<string, any>
+type Method = 'GET' | 'POST'
+
+let db: MigratedDatabase
+let database: FactoryDatabase
+let app: FastifyInstance
+let world: WarehouseDepthSeed
+
+const ns = 'inventory-walls-a'
+const idOf = (key: string) => seedUuid(ns, key)
+const A = {
+  tenant: idOf('tenant'),
+  owner: idOf('actor'),
+  member: idOf('user:member'),
+  companyA: idOf('company:A'),
+  siteA1: idOf('site:A1'),
+  P1: idOf('party:P1'),
+  P2: idOf('party:P2'),
+  lining: idOf('product:item:lining'),
+  liningGRY: idOf('product:item-colour:lining:GRY'),
+  holding: idOf('warehouse:location:A1-HOLD'),
+  leatherLot: idOf('inventory:lot:LEA-01'),
+  deviceA1: idOf('device:A1:cutting'),
+  operatorA1: idOf('worker:A1:operator'),
+}
+
+const grant = (permissions: Permission[], parties: Grant['parties'] = 'all', companies: Grant['companies'] = 'all', sites: Grant['sites'] = 'all'): Grant => ({ permissions, companies, sites, parties })
+const VIEW: Permission = 'inventory.stock.view'
+const OFFICE: Permission[] = [VIEW, 'inventory.reserve', 'inventory.tasks.manage', 'threads.read', 'threads.post', 'quality.lots.view', 'quality.lots.reject']
+const SESSIONS: Record<string, SessionContext> = {
+  floor: { audience: 'floor', tenantId: A.tenant, actorId: A.operatorA1, siteId: A.siteA1, deviceId: A.deviceA1, grants: [grant(['floor.work', 'inventory.receive', 'inventory.locations.view'], 'all', [A.companyA], [A.siteA1])] },
+  // The production unit / the stores: every customer (the buyer of the seed, who also names the order of goods without a PO).
+  every: { audience: 'office', tenantId: A.tenant, actorId: A.member, grants: [grant([...OFFICE, 'inventory.unplanned.decide', 'tasks.manage', 'home.view', 'parties.view'])] },
+  // The same rights, limited to customer P2 (a real person of the seed: the owner user).
+  limited: { audience: 'office', tenantId: A.tenant, actorId: A.owner, grants: [grant(OFFICE, [A.P2])] },
+  // B-PR-10's weak spot: the stock view limited to P2, and one more grant over every customer for something else (the threads).
+  mixed: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grant([VIEW], [A.P2]), grant(['threads.read'])] },
+  // Every customer at company A's site A1, limited to P2 everywhere else: a list over every site needs every customer everywhere.
+  halfWhole: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grant([VIEW], 'all', [A.companyA], [A.siteA1]), grant([VIEW], [A.P2])] },
+}
+
+const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await db.admin.query(sql, values)).rows as T[]
+const run = randomBytes(4).toString('hex')
+let counter = 0
+const freshKey = () => `iw-${run}-${++counter}`
+const call = (session: string, method: Method, url: string, payload?: unknown) =>
+  app.inject({ method, url, headers: { 'x-test-session': session, ...(method === 'POST' ? { 'idempotency-key': freshKey() } : {}) }, ...(payload === undefined ? {} : { payload: payload as object }) })
+async function ok(session: string, method: Method, url: string, payload?: unknown, status = 200): Promise<Json> {
+  const response = await call(session, method, url, payload)
+  expect(response.statusCode, response.body).toBe(status)
+  return response.json()
+}
+/** What a refusal says, without its request id: two refusals that say the same are the same to the person. */
+const said = (body: Json) => ({ code: body.error?.code, message: body.error?.message, issues: body.error?.issues ?? null })
+
+/** Every id, number and name of customer P1's records the seed holds: none may reach the P2 person, in any field. */
+let p1: string[] = []
+let p1Order: { id: string; number: string }
+
+/** The whole answer holds nothing of customer P1's. */
+const holdsNothingOfP1 = (body: unknown) => {
+  const text = JSON.stringify(body)
+  for (const value of p1) expect(text, `P1's ${value} leaked`).not.toContain(value)
+}
+
+let orders = 0
+/** A CONFIRMED purchase order of company A for site A1 to supplier P2, made by the owner (the buyer the note goes to). */
+async function makeOrder(quantity: string): Promise<{ id: string; number: string; lines: string[] }> {
+  const id = newId()
+  const number = `T-PO-${run}-${++orders}`
+  await admin(`INSERT INTO "PurchaseOrder" (id, "tenantId", "companyId", "siteId", number, "partyId", "orderDate", "createdById") VALUES ($1, $2, $3, $4, $5, $6, current_date, $7)`, [id, A.tenant, A.companyA, A.siteA1, number, A.P2, A.owner])
+  const lineId = newId()
+  await admin(
+    `INSERT INTO "PurchaseOrderLine" (id, "tenantId", "purchaseOrderId", "partyId", "siteId", seq, "itemId", "itemColourId", quantity, uom, "baseQuantity", "unitPrice", "netAmount", "needDate")
+     VALUES ($1, $2, $3, $4, $5, 10, $6, $7, $8, 'M'::"Uom", $8, '2.100000', 0, current_date + 20)`,
+    [lineId, A.tenant, id, A.P2, A.siteA1, A.lining, A.liningGRY, quantity],
+  )
+  await admin(`UPDATE "PurchaseOrder" SET status = 'SENT', "sentAt" = now(), "sentById" = $2, version = 2 WHERE id = $1`, [id, A.owner])
+  await admin(`UPDATE "PurchaseOrder" SET status = 'CONFIRMED', "confirmedAt" = now(), "confirmedVia" = 'OFFICE', version = 3 WHERE id = $1`, [id])
+  return { id, number, lines: [lineId] }
+}
+
+beforeAll(async () => {
+  db = await migratedDatabase('inventory_walls')
+  database = await openFactoryDatabase({ connectionString: db.url(RUNTIME_LOGIN), pool: { max: 6 } })
+  await seedCore({ db: database, namespace: ns })
+  world = await seedWarehouseDepth({ db: database, namespace: ns })
+  await seedRoles({ db: database, namespace: ns })
+  const strings = (rows: Json[]) => rows.flatMap((row) => Object.values(row).filter((value): value is string => typeof value === 'string' && value.length > 0))
+  const workOrders = await admin<{ id: string; number: string; batch: string | null }>(`SELECT id::text, number, "batchNumber" AS batch FROM "WorkOrder" WHERE "partyId" = $1`, [A.P1])
+  p1Order = workOrders.find((row) => row.number === 'SEED-WO-0001')!
+  p1 = [
+    A.P1,
+    ...strings(await admin(`SELECT code, "legalName", "tradeName" FROM "Party" WHERE id = $1`, [A.P1])),
+    ...strings(workOrders),
+    ...strings(await admin(`SELECT id::text, number FROM "SalesOrder" WHERE "partyId" = $1`, [A.P1])),
+    ...strings(await admin(`SELECT id::text FROM "SalesOrderLine" WHERE "partyId" = $1`, [A.P1])),
+    ...strings(await admin(`SELECT code FROM "Style" WHERE "brandPartyId" = $1`, [A.P1])),
+  ]
+  app = await buildApp(
+    { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
+    { database, logger: false, routesRoot: fileURLToPath(new URL('../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null) },
+  )
+}, 240_000)
+
+afterAll(async () => {
+  await app?.close()
+  await database?.close()
+  await db?.close()
+}, 60_000)
+
+describe('FR-1f: the seed is what the test says', () => {
+  it('P1 has SEED-WO-0001 (it plans the grey lining and took a hide of our leather lot); the lining and the leather are ours', async () => {
+    expect(p1Order).toBeDefined()
+    expect(p1).toEqual(expect.arrayContaining([A.P1, 'SEED-WO-0001', p1Order.id]))
+    const [lot] = await admin<{ status: string; owner: string | null }>(`SELECT "qualityStatus"::text AS status, "ownerPartyId"::text AS owner FROM "Lot" WHERE id = $1`, [A.leatherLot])
+    expect(lot).toEqual({ status: 'RELEASED', owner: null })
+    const issued = await admin(`SELECT 1 FROM "StockMove" WHERE "lotId" = $1 AND reason = 'ISSUE' AND "workOrderId" = $2`, [A.leatherLot, p1Order.id])
+    expect(issued.length).toBeGreaterThan(0)
+  })
+})
+
+// ---- 1. the reception report ------------------------------------------------------------------------------------------------------
+
+describe('FR-1f: the reception report — a person limited to P2 gets no demand of P1, reserves none, sends no word of P1', () => {
+  let receiptId: string
+  let lineId: string
+  let p1Key: string
+  let free: string
+
+  beforeAll(async () => {
+    const goods = await ok('floor', 'POST', '/inventory/receiving/unplanned', { supplierId: A.P2, holdingLocationId: A.holding, supplierDdtNumber: `DDT-IW-${run}`, supplierDdtDate: '2026-11-10', lines: [{ itemId: A.lining, itemColourId: A.liningGRY, quantity: '5' }] }, 201)
+    receiptId = goods.receipt.id
+    const order = await makeOrder('20')
+    const detail = await ok('every', 'GET', `/inventory/unplanned/${receiptId}`)
+    await ok('every', 'POST', `/inventory/unplanned/${receiptId}/order`, { version: detail.receipt.version, purchaseOrderId: order.id, lines: [{ receiptLineId: detail.lines[0].id, purchaseOrderLineId: order.lines[0] }] })
+  }, 120_000)
+
+  it('the every-customer person reads it as before: SEED-WO-0001 needs the lining, proposed', async () => {
+    const report = await ok('every', 'GET', `/inventory/receipts/${receiptId}/reception-report`)
+    const line = report.lines[0]
+    lineId = line.receiptLineId
+    free = line.lots[0].free
+    const serve = (line.serves as Json[]).find((entry) => entry.kind === 'WORK_ORDER' && entry.workOrder?.id === p1Order.id)
+    expect(serve).toMatchObject({ workOrder: { number: 'SEED-WO-0001' } })
+    p1Key = serve!.key
+    expect(report.can).toEqual({ reserve: true, send: true })
+  })
+
+  it('the person limited to P2 gets the receipt and its lots, no demand of P1: not one P1 id, number or name in the whole answer', async () => {
+    const report = await ok('limited', 'GET', `/inventory/receipts/${receiptId}/reception-report`)
+    expect(report.lines).toHaveLength(1)
+    expect(report.lines[0]).toMatchObject({ receiptLineId: lineId, received: '5.0000', serves: [] })
+    // What the lots have free stays the stock's figure.
+    expect(report.lines[0].lots[0].free).toBe(free)
+    holdsNothingOfP1(report)
+  })
+
+  it("a reserve for P1's work order is the wall stop: refused as a made-up demand, nothing reserved", async () => {
+    const walled = await call('limited', 'POST', `/inventory/receipts/${receiptId}/reception-report/reserve`, { demands: [{ receiptLineId: lineId, key: p1Key }] })
+    const madeUp = await call('limited', 'POST', `/inventory/receipts/${receiptId}/reception-report/reserve`, { demands: [{ receiptLineId: lineId, key: `WORK_ORDER:${newId()}` }] })
+    expect(walled.statusCode, walled.body).toBe(400)
+    expect(madeUp.statusCode, madeUp.body).toBe(400)
+    expect(said(walled.json())).toEqual(said(madeUp.json()))
+    expect(said(walled.json()).issues).toEqual([{ path: 'body/demands/0', message: 'Not a work order or order these goods serve.' }])
+    holdsNothingOfP1(walled.json())
+    expect(await admin(`SELECT id FROM "Reservation" WHERE "workOrderId" = $1 AND "lotId" IN (SELECT l.id FROM "Lot" l JOIN "GoodsReceiptLine" r ON r.id = l."receiptLineId" WHERE r."receiptId" = $2)`, [p1Order.id, receiptId])).toEqual([])
+  })
+
+  it('the note the limited person sends names no record of P1; the every-customer note names SEED-WO-0001', async () => {
+    const limited = await ok('limited', 'POST', `/inventory/receipts/${receiptId}/reception-report/send`, {})
+    holdsNothingOfP1(limited)
+    const [mine] = await admin<{ bodyText: string }>('SELECT "bodyText" FROM "Message" WHERE id = $1', [limited.sent.messageId])
+    holdsNothingOfP1(mine!.bodyText)
+    const every = await ok('every', 'POST', `/inventory/receipts/${receiptId}/reception-report/send`, {})
+    const [theirs] = await admin<{ bodyText: string }>('SELECT "bodyText" FROM "Message" WHERE id = $1', [every.sent.messageId])
+    expect(theirs!.bodyText).toContain('SEED-WO-0001')
+  })
+})
+
+// ---- 2. the warehouse tasks -------------------------------------------------------------------------------------------------------
+
+describe("FR-1f: the warehouse tasks — P1's task is not listed, not counted, its id a wrong id", () => {
+  let task: Json
+
+  beforeAll(async () => {
+    task = (await ok('every', 'POST', '/inventory/tasks', { siteId: A.siteA1, kind: 'PICK', source: { type: 'WorkOrder', id: p1Order.id }, note: 'Pick the lining for the jackets (test)' }, 201)).task
+  })
+
+  it('the every-customer person lists and counts it; the person limited to P2 does not, and sees our own tasks as before', async () => {
+    const every = await ok('every', 'GET', '/inventory/tasks')
+    expect((every.tasks as Json[]).map((row) => row.id)).toEqual(expect.arrayContaining([task.id, world.taskIds.open]))
+    const limited = await ok('limited', 'GET', '/inventory/tasks')
+    const ids = (limited.tasks as Json[]).map((row) => row.id)
+    expect(ids).not.toContain(task.id)
+    // The seed's put-away of our own receipt (supplier P2's goods, our lining) stays.
+    expect(ids).toContain(world.taskIds.open)
+    expect(limited.counts.PICK).toBe(every.counts.PICK - 1)
+    expect(limited.counts.PUT_AWAY).toBe(every.counts.PUT_AWAY)
+    holdsNothingOfP1(limited)
+  })
+
+  it('asked by its source, the limited list is empty; asked by id, it answers as a made-up id (to read or cancel)', async () => {
+    expect((await ok('limited', 'GET', `/inventory/tasks?sourceType=WorkOrder&sourceId=${p1Order.id}&status=ALL`)).tasks).toEqual([])
+    expect((await ok('every', 'GET', `/inventory/tasks?sourceType=WorkOrder&sourceId=${p1Order.id}&status=ALL`)).tasks.map((row: Json) => row.id)).toEqual([task.id])
+    const madeUp = newId()
+    const one = await call('limited', 'GET', `/inventory/tasks/${task.id}`)
+    const none = await call('limited', 'GET', `/inventory/tasks/${madeUp}`)
+    expect(one.statusCode, one.body).toBe(404)
+    expect(said(one.json())).toEqual(said(none.json()))
+    const cancel = await call('limited', 'POST', `/inventory/tasks/${task.id}/cancel`, { version: task.version, reason: 'Not mine (test)' })
+    const cancelNone = await call('limited', 'POST', `/inventory/tasks/${madeUp}/cancel`, { version: 1, reason: 'Not mine (test)' })
+    expect(cancel.statusCode, cancel.body).toBe(404)
+    expect(said(cancel.json())).toEqual(said(cancelNone.json()))
+    holdsNothingOfP1([one.json(), cancel.json()])
+    expect((await ok('every', 'GET', `/inventory/tasks/${task.id}`)).task.id).toBe(task.id)
+  })
+
+  it("the limited person may not make a task for P1's work order: refused as a record that is not of the site", async () => {
+    const walled = await call('limited', 'POST', '/inventory/tasks', { siteId: A.siteA1, kind: 'PICK', source: { type: 'WorkOrder', id: p1Order.id } })
+    const madeUp = await call('limited', 'POST', '/inventory/tasks', { siteId: A.siteA1, kind: 'PICK', source: { type: 'WorkOrder', id: newId() } })
+    expect(walled.statusCode, walled.body).toBe(400)
+    expect(said(walled.json())).toEqual(said(madeUp.json()))
+    expect(said(walled.json()).issues).toEqual([{ path: 'body/source/id', message: 'Not a record of this site.' }])
+    expect(await admin(`SELECT id FROM "WarehouseTask" WHERE "sourceId" = $1 AND id <> $2`, [p1Order.id, task.id])).toEqual([])
+  })
+})
+
+// ---- 3. the lab's trace -----------------------------------------------------------------------------------------------------------
+
+describe("FR-1f: the lab's trace — blocking our leather lot, the limited person learns only that other customers' work orders took it", () => {
+  const version = async () => (await admin<{ version: number }>('SELECT version FROM "Lot" WHERE id = $1', [A.leatherLot]))[0]!.version
+
+  it('the person limited to P2 blocks it: no work order of P1, one neutral flag; the event keeps every work order', async () => {
+    const blocked = await ok('limited', 'POST', `/quality/lots/${A.leatherLot}/block`, { version: await version(), reason: 'A shade finding (test).' })
+    expect(blocked.lot.qualityStatus).toBe('BLOCKED')
+    expect(blocked.trace).toEqual({ workOrders: [], otherCustomers: true })
+    holdsNothingOfP1(blocked)
+    const events = await admin<{ payload: Json }>(`SELECT payload FROM "OutboxEvent" WHERE type = 'lot.blocked' AND subject = $1`, [A.leatherLot])
+    expect(events.at(-1)!.payload.workOrderIds).toEqual([p1Order.id])
+  })
+
+  it('the every-customer person blocks it (released again by hand here): SEED-WO-0001, no flag', async () => {
+    await admin(`UPDATE "Lot" SET "qualityStatus" = 'RELEASED', "qualityDecidedAt" = now(), version = version + 1 WHERE id = $1`, [A.leatherLot])
+    const blocked = await ok('every', 'POST', `/quality/lots/${A.leatherLot}/block`, { version: await version(), reason: 'A shade finding (test).' })
+    expect(blocked.trace.otherCustomers).toBe(false)
+    expect(blocked.trace.workOrders).toEqual([expect.objectContaining({ workOrderId: p1Order.id, number: 'SEED-WO-0001' })])
+  })
+})
+
+// ---- 4. B-PR-10: the whole warehouse, asked with the route's own permission -------------------------------------------------------
+
+describe("FR-1f: B-PR-10 — the whole warehouse needs every customer with the route's own right", () => {
+  it('a stock view limited to P2 is refused, even with another grant over every customer; the every-customer person reads it', async () => {
+    for (const url of ['/inventory/stock', '/inventory/lots', '/inventory/ledger', '/inventory/reservations']) {
+      const mixed = await call('mixed', 'GET', url)
+      expect(mixed.statusCode, `${url} ${mixed.body}`).toBe(403)
+      expect(mixed.json().error.message).toBe(EVERY_PARTY_WORDS.en)
+      holdsNothingOfP1(mixed.json())
+      expect((await call('every', 'GET', url)).statusCode, url).toBe(200)
+    }
+  })
+
+  it('every customer at one site, limited to P2 elsewhere: a list over every site is refused', async () => {
+    const half = await call('halfWhole', 'GET', '/inventory/stock')
+    expect(half.statusCode, half.body).toBe(403)
+    expect(half.json().error.message).toBe(EVERY_PARTY_WORDS.en)
+  })
+})

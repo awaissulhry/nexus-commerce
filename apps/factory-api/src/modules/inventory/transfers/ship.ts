@@ -3,6 +3,7 @@ import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import type { ShipAnswer, ShipBody } from '@nexus/factory-domain/inventory/transfers/contracts'
 import { DEFAULT_APPEARANCE } from '@nexus/factory-domain/inventory/transfers/ddt'
 import { problem, quantityOut, shipProblems, typedQuantity, type TransferProblem, type TransferStatus } from '@nexus/factory-domain/inventory/transfers/rules'
+import { INVENTORY_TRANSFERS_MANAGE } from '@nexus/factory-domain/inventory/transfers/permissions'
 import { command, type CommandCaller } from '../../../core/command'
 import { companyLegalOf } from '../../../platform/documents/documents'
 import type { FilesRuntime } from '../../../platform/files/service'
@@ -35,7 +36,7 @@ const carrierProblems = (body: ShipBody) => {
 }
 
 export async function shipTransfer(files: FilesRuntime, caller: CommandCaller, transferId: string, body: ShipBody, idempotencyKey?: string, onPdfError?: (error: unknown) => void): Promise<ShipAnswer> {
-  const context = wholeWarehouseContextOf(caller)
+  const context = wholeWarehouseContextOf(caller, INVENTORY_TRANSFERS_MANAGE)
   const language: DocumentLanguage = body.language ?? 'it'
   const now = new Date()
   const day = today(now)
@@ -152,7 +153,7 @@ export async function shipTransfer(files: FilesRuntime, caller: CommandCaller, t
 
 /** The DDT's PDF again (a shipped transfer whose PDF was not stored); the stored one when it is. */
 export async function printDdtAgain(files: FilesRuntime, caller: CommandCaller, transferId: string, body: { readonly language?: DocumentLanguage | undefined }): Promise<{ fileId: string; created: boolean }> {
-  const context = wholeWarehouseContextOf(caller)
+  const context = wholeWarehouseContextOf(caller, INVENTORY_TRANSFERS_MANAGE)
   const row = await caller.withClient((client) => visibleTransfer(client, context, transferId))
   if (!row.ddtNumber) refuse([problem('NO_DDT')])
   const printed = await printTransferDdt(files, caller, transferId, { language: body.language ?? 'it' })

@@ -1,12 +1,12 @@
 import type { Uom } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { can } from '@nexus/factory-domain/core/permissions'
+import { can, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { THREADS_POST } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import type { GoodsReceiptStatus } from '@nexus/factory-domain/inventory/receipts/rules'
-import { demandKey, proposeServes, reportHeld, type DemandFacts, type DemandKind, type LotFree, type ReportHeld, type ServeHeld, type ServeWhy } from '@nexus/factory-domain/inventory/reception-report/rules'
+import { demandKey, demandOfKey, proposeServes, reportHeld, type DemandFacts, type DemandKind, type LotFree, type ReportHeld, type ServeHeld, type ServeWhy } from '@nexus/factory-domain/inventory/reception-report/rules'
 import { INVENTORY_RESERVE } from '@nexus/factory-domain/inventory/reservations/permissions'
 import { isOpenOrder, isOpenWorkOrder, OPEN_WORK_ORDER_STATUSES } from '@nexus/factory-domain/inventory/reservations/rules'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
@@ -16,6 +16,8 @@ import { officeContextOf } from '../ledger/access'
 import { readAtWorkOrder } from '../issue/store'
 import { byId, dec, ids, readColours, RECEIPT_COLUMNS, RECEIPT_LINE_COLUMNS, type Reader, type ReceiptRow } from '../receipts/store'
 import { readKeyFacts } from '../reservations/store'
+import { walled } from '../trace/wall'
+import { seesEveryCustomer } from '../../quality/wall'
 
 /**
  * The reception report (B-W2b-300; SCM-119; design warehouse.receipts pop:rc-reception "which work orders and orders these goods
@@ -44,6 +46,53 @@ export async function visibleReceipt(caller: CommandCaller, receiptId: string): 
   if (!receipt || !can(actorOf(context), INVENTORY_STOCK_VIEW, { companyId: receipt.companyId, siteId: receipt.siteId, partyId: receipt.supplierId })) throw new NotFoundError('Goods receipt not found.')
   return { context, receipt }
 }
+
+// ── FR-1f ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/**
+ * FR-1f (fix round 2026-12-21; the brand wall, Owner rule 2026-11-16: "One brand must not be able to see anything related to
+ * any other brand. But we, as the production unit, should be able to see it all."): the report as one person reads it. A person
+ * limited to some customers (RoleAssignment.partyIds) gets only the demands of the customers they reach with `permission` (FR-1c's
+ * customer wall, ../trace/wall.ts `walled`: a work order through its customer, of no customer every-customer people only; an
+ * order line through its customer). The others are left out BEFORE the proposal (proposeServes), so no number of theirs shows:
+ * not their work order or order, not what they need or hold here, not what they would take of the lots. What the lots have free
+ * stays the stock's figure. A person who reaches every customer reads nothing more and gets the report as before.
+ */
+export interface ReportReader {
+  readonly actor: Actor
+  readonly permission: Permission
+}
+
+type DemandPlace = { readonly companyId: string; readonly siteId: string | null; readonly partyId: string | null }
+
+/** The demand (a work order, or an order line made at `siteId`) is another customer's for this reader. */
+function demandWalled(reader: ReportReader, row: DemandPlace, siteId: string): boolean {
+  return walled(reader.actor, reader.permission, { companyId: row.companyId, siteId: row.siteId ?? siteId }, { work: true, partyId: row.partyId })
+}
+
+/** The reader limited to some customers, or null for a person who reaches every customer (nothing is left out for them). */
+export const limitedReader = (reader: ReportReader | null | undefined): ReportReader | null => (reader && !seesEveryCustomer(reader.actor, reader.permission) ? reader : null)
+
+/**
+ * Of the demands chosen (`WORK_ORDER:<id>` / `ORDER_LINE:<id>` keys), the ones of customers the reader does not reach (or that
+ * name nothing): the reserve's wall stop. Every-customer readers: none, without a read.
+ */
+export async function demandsWalled(db: Reader, reader: ReportReader, siteId: string, keys: readonly string[]): Promise<Set<string>> {
+  const limited = limitedReader(reader)
+  if (!limited || keys.length === 0) return new Set()
+  const demands = keys.map((key) => ({ key, demand: demandOfKey(key) }))
+  const idsOf = (kind: DemandKind) => [...new Set(demands.flatMap((entry) => (entry.demand?.kind === kind && isUuid(entry.demand.id) ? [entry.demand.id] : [])))]
+  const workOrderIds = idsOf('WORK_ORDER')
+  const lineIds = idsOf('ORDER_LINE')
+  const places = new Map<string, DemandPlace>([
+    ...(workOrderIds.length === 0 ? [] : await db.workOrder.findMany({ where: { id: { in: workOrderIds } }, select: { id: true, companyId: true, siteId: true, partyId: true } })).map((row) => [demandKey('WORK_ORDER', row.id), row] as const),
+    ...(lineIds.length === 0 ? [] : await db.salesOrderLine.findMany({ where: { id: { in: lineIds } }, select: { id: true, companyId: true, siteId: true, partyId: true } })).map((row) => [demandKey('ORDER_LINE', row.id), row] as const),
+  ])
+  return new Set(demands.filter((entry) => {
+    const place = places.get(entry.key)
+    return !place || demandWalled(limited, place, siteId)
+  }).map((entry) => entry.key))
+}
+// ── end FR-1f ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface ServeView {
   readonly key: string
@@ -81,8 +130,12 @@ export interface ReceptionReport {
   readonly proposals: number
 }
 
-/** The report of one receipt, read in `db` (a plain read, or inside the reserve's command under its locks). */
-export async function readReport(db: Reader, receipt: ReceiptRow): Promise<ReceptionReport> {
+/**
+ * The report of one receipt, read in `db` (a plain read, or inside the reserve's command under its locks). FR-1f: `reader` is the
+ * person it is read for; limited to some customers, they get only the demands of the customers they reach (see above).
+ */
+export async function readReport(db: Reader, receipt: ReceiptRow, reader?: ReportReader | null): Promise<ReceptionReport> {
+  const limited = limitedReader(reader)
   const order = receipt.purchaseOrderId ? await db.purchaseOrder.findUnique({ where: { id: receipt.purchaseOrderId }, select: { id: true, number: true, partyId: true, createdById: true } }) : null
   const held = reportHeld(receipt)
   const buyerRow = order?.createdById ? await db.user.findUnique({ where: { id: order.createdById }, select: { id: true, displayName: true, status: true } }) : null
@@ -152,8 +205,10 @@ export async function readReport(db: Reader, receipt: ReceiptRow): Promise<Recep
     const required = new Map<string, Decimal>()
     for (const row of planning) required.set(row.workOrderId, (required.get(row.workOrderId) ?? ZERO).plus(dec(row.baseQuantity)))
     const workOrderIds = [...new Set([...required.keys(), ...[...pegged.values()].flatMap((entry) => (entry.workOrderId ? [entry.workOrderId] : []))])]
-    const workOrders = byId(workOrderIds.length === 0 ? [] : await db.workOrder.findMany({ where: { id: { in: workOrderIds } }, select: { id: true, number: true, status: true, dueDate: true } }))
-    const orderLineRows = byId(await db.salesOrderLine.findMany({ where: { id: { in: ids([...pegged.values()].map((entry) => entry.salesOrderLineId)) } }, select: { id: true, seq: true, orderId: true, promiseDate: true, requestedDate: true } }))
+    const workOrders = byId(workOrderIds.length === 0 ? [] : await db.workOrder.findMany({ where: { id: { in: workOrderIds } }, select: { id: true, number: true, status: true, dueDate: true, companyId: true, siteId: true, partyId: true } }))
+    const orderLineRows = byId(await db.salesOrderLine.findMany({ where: { id: { in: ids([...pegged.values()].map((entry) => entry.salesOrderLineId)) } }, select: { id: true, seq: true, orderId: true, promiseDate: true, requestedDate: true, companyId: true, siteId: true, partyId: true } }))
+    // FR-1f: another customer's work order or order line is left out here, before the proposal.
+    const hidden = (row: DemandPlace): boolean => limited !== null && demandWalled(limited, row, receipt.siteId)
     const salesOrders = byId(orderLineRows.size === 0 ? [] : await db.salesOrder.findMany({ where: { id: { in: [...new Set([...orderLineRows.values()].map((row) => row.orderId))] } }, select: { id: true, number: true, status: true } }))
 
     const demandFacts: DemandFacts[] = []
@@ -169,21 +224,21 @@ export async function readReport(db: Reader, receipt: ReceiptRow): Promise<Recep
     for (const [k, entry] of pegged) {
       if (entry.workOrderId) {
         const workOrder = workOrders.get(entry.workOrderId)
-        if (!workOrder) continue
+        if (!workOrder || hidden(workOrder)) continue
         const open = await openOfWorkOrder(workOrder.id)
         const facts: DemandFacts = { key: k, why: 'PEGGED', needDate: entry.needDate, pegged: q(entry.quantity), open: q(open), openDemand: isOpenWorkOrder(workOrder.status) }
         add(facts, { key: k, kind: 'WORK_ORDER', why: 'PEGGED', workOrder: { id: workOrder.id, number: workOrder.number, status: workOrder.status, dueDate: day(workOrder.dueDate) }, orderLine: null, needDate: entry.needDate, pegged: q(entry.quantity), open: q(open), reservedHere: q(reservedHereOf(entry)) })
       } else {
         const row = orderLineRows.get(entry.salesOrderLineId!)
         const order = row ? salesOrders.get(row.orderId) : undefined
-        if (!row || !order) continue
+        if (!row || !order || hidden(row)) continue
         const open = Dec.max(ZERO, entry.quantity.minus(reservedFor(entry)))
         const facts: DemandFacts = { key: k, why: 'PEGGED', needDate: entry.needDate ?? day(row.promiseDate ?? row.requestedDate), pegged: q(entry.quantity), open: q(open), openDemand: isOpenOrder(order.status) }
         add(facts, { key: k, kind: 'ORDER_LINE', why: 'PEGGED', workOrder: null, orderLine: { id: row.id, number: order.number, seq: row.seq, status: order.status }, needDate: facts.needDate, pegged: q(entry.quantity), open: q(open), reservedHere: q(reservedHereOf(entry)) })
       }
     }
     const needing = [...required.keys()]
-      .filter((id) => !pegged.has(demandKey('WORK_ORDER', id)) && workOrders.has(id))
+      .filter((id) => !pegged.has(demandKey('WORK_ORDER', id)) && workOrders.has(id) && !hidden(workOrders.get(id)!))
       .sort((a, b) => (day(workOrders.get(a)!.dueDate) ?? '9999-12-31').localeCompare(day(workOrders.get(b)!.dueDate) ?? '9999-12-31') || workOrders.get(a)!.number.localeCompare(workOrders.get(b)!.number))
     for (const id of needing) {
       if (demandFacts.length >= DEMANDS_PER_LINE) break
@@ -234,6 +289,6 @@ export function reportCan(context: OfficeContext, report: ReceptionReport) {
 /** GET /inventory/receipts/:receiptId/reception-report */
 export async function receptionReport(caller: CommandCaller, receiptId: string) {
   const { context, receipt } = await visibleReceipt(caller, receiptId)
-  const report = await caller.withClient((client) => readReport(client, receipt))
+  const report = await caller.withClient((client) => readReport(client, receipt, { actor: actorOf(context), permission: INVENTORY_STOCK_VIEW }))
   return { ...report, can: reportCan(context, report) }
 }

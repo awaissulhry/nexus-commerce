@@ -74,7 +74,7 @@ const LAST_SELECT = {
 
 export async function whyIsItThisNumber(caller: CommandCaller, query: WhyQuery, now: Date = new Date()) {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  assertWholeWarehouse(context, INVENTORY_STOCK_VIEW) // B-PR-10: the warehouse needs every customer
   const basis: DayBasis = query.basis ?? 'POSTING'
   const today = businessDate(now)
   const to = query.to ?? today

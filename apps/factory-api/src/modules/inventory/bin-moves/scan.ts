@@ -32,7 +32,7 @@ export async function tasksOfHand(db: Reader, hand: Hand) {
 
 export async function scanInHand(caller: CommandCaller, code: string) {
   const context = stockContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  assertWholeWarehouse(context, INVENTORY_TRANSFER) // B-PR-10: the warehouse needs every customer
   return caller.withClient(async (db) => {
     const hand = await handOf(db, context, code, INVENTORY_TRANSFER)
     return { hand: handView(hand), tasks: await tasksOfHand(db, hand) }

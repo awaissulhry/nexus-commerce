@@ -107,7 +107,7 @@ const keyOfSite = (row: { siteId: string; itemId: string; itemColourId: string |
  */
 export async function stockOverview(caller: CommandCaller, query: OverviewQuery, rowLimit: number = ROW_LIMIT /* N33: a file reads more than a screen */) {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  assertWholeWarehouse(context, INVENTORY_STOCK_VIEW) // B-PR-10: the warehouse needs every customer
   const asOf = query.asOf ? parseInstant(query.asOf) : null
   const where: Prisma.StockMoveWhereInput = {
     AND: [
@@ -294,7 +294,7 @@ export interface CardQuery {
 export async function stockCardOf(caller: CommandCaller, query: CardQuery) {
   // fix-pr-7 (B-PR-10): a figure's explanation is the warehouse's — its moves name every customer's work orders (the move's
   // reference, the move itself): every customer only, as the ledger, the overview and the reconciliation.
-  assertWholeWarehouse(officeContextOf(caller))
+  assertWholeWarehouse(officeContextOf(caller), INVENTORY_STOCK_VIEW)
   const site = await siteFor(caller, query.siteId, INVENTORY_STOCK_VIEW, 'query/siteId')
   const where: Prisma.StockMoveWhereInput = {
     siteId: site.id,
@@ -400,7 +400,7 @@ export interface Check {
  */
 export async function reconcile(caller: CommandCaller, query: { readonly siteId?: string | undefined }) {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  assertWholeWarehouse(context, INVENTORY_STOCK_VIEW) // B-PR-10: the warehouse needs every customer
   if (query.siteId) await siteFor(caller, query.siteId, INVENTORY_STOCK_VIEW, 'query/siteId')
   const scope = scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, { company: 'companyId', site: 'id' }) as Prisma.SiteWhereInput
   return caller.withClient(async (client) => {

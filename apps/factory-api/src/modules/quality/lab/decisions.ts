@@ -5,10 +5,10 @@ import { blockProblem, checklistRefusal, clearHoldProblem, codeMatches, reasonPr
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
-import type { OfficeContext } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
 import { checklistFactsOf, checklistOf, lotView } from './read'
 import { factsOf, lockLotStock, lotFor, officeOf, readLot, type LotRow } from './store'
-import { workOrdersOf } from './trace'
+import { traceShownTo, workOrdersOf } from './trace'
 
 /**
  * The quality decisions on a lot (B-W1-34; SCM-117, QHS-030, QHS-073; A1 §2.5 "Lot"; design answer W3 (A); design
@@ -155,7 +155,9 @@ export async function blockLot(caller: CommandCaller, lotId: string, body: { rea
       after: { qualityStatus: 'BLOCKED', qualityNote: reason, workOrderIds: trace.map((use) => use.workOrderId) },
     })
     tools.emit({ type: 'lot.blocked', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { lotId: current.id, code: current.code, itemId: current.itemId, cause: 'FINDING', workOrderIds: trace.map((use) => use.workOrderId) } })
-    return { ...(await afterDecision(tools, context, current.id)), trace: { workOrders: trace } }
+    // FR-1f: the answer names only the work orders of the customers the person reaches (the audit and the event keep every one).
+    const { shown, otherCustomers } = await traceShownTo(tools.tx, actorOf(context), QUALITY_LOTS_REJECT, trace)
+    return { ...(await afterDecision(tools, context, current.id)), trace: { workOrders: shown, otherCustomers } }
   })
   return result
 }

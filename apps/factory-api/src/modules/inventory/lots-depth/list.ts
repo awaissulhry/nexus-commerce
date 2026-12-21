@@ -154,7 +154,7 @@ function rowOf(lot: LotData, figures: { onHand: string; hides: number; documents
 
 /** GET /inventory/lots-depth. */
 export async function listLotsDepth(caller: CommandCaller, query: DepthListQuery) {
-  const context = wholeWarehouseContextOf(caller) // N33: as every other warehouse read (B-PR-10): a person limited to some customers gets the 403
+  const context = wholeWarehouseContextOf(caller, INVENTORY_STOCK_VIEW) // N33: as every other warehouse read (B-PR-10): a person limited to some customers gets the 403
   const scope: Prisma.LotWhereInput = { AND: [scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, SCOPE) as Prisma.LotWhereInput, query.siteId ? { siteId: query.siteId } : {}] }
   const bar = lotBar(context, query.f) // N33
   const tiles: Prisma.LotWhereInput = { AND: [scope, bar.tiles] }

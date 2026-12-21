@@ -85,7 +85,7 @@ async function reasonOf(tools: CommandTools, code: string, note: string | null |
 
 export async function writeOff(caller: CommandCaller, body: WriteOffInput, idempotencyKey?: string) {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  assertWholeWarehouse(context, INVENTORY_SCRAP) // B-PR-10: the warehouse needs every customer
   const site = await siteFor(caller, body.siteId, INVENTORY_SCRAP, 'body/siteId')
   const shape = writeOffLineProblems(body.lines)
   if (shape.length > 0) throw new ValidationError(shape[0]!.message, shape.map((issue) => ({ path: prefixed(issue.path), message: issue.message })))

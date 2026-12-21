@@ -124,7 +124,7 @@ const refuse = (issues: readonly Issue[]): void => {
 /** POST /inventory/count-schedules */
 export async function createSchedule(caller: CommandCaller, body: { readonly siteId: string; readonly name: string; readonly locationId?: string | null | undefined; readonly abcClass?: AbcClass | null | undefined; readonly itemKind?: string | null | undefined; readonly everyDays: number; readonly nextDueOn?: string | undefined; readonly note?: string | null | undefined }, idempotencyKey?: string, now: Date = new Date()) {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  assertWholeWarehouse(context, INVENTORY_COUNTS_MANAGE) // B-PR-10: the warehouse needs every customer
   const site = await siteFor(caller, body.siteId, INVENTORY_COUNTS_MANAGE, 'body/siteId')
   const today = businessDate(now)
   const draft = { name: body.name, locationId: body.locationId ?? null, abcClass: body.abcClass ?? null, itemKind: body.itemKind ?? null, everyDays: body.everyDays, nextDueOn: body.nextDueOn ?? today }

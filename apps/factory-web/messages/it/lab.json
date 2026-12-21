@@ -443,7 +443,9 @@
     "registerOpened": "Aperta la voce {reference} del registro DPI per i capi fatti con questo lotto",
     "registerNone": "Nessuna voce del registro DPI è stata aperta:",
     "blocked_one": "Bloccato. Era andato in {count} ordine di produzione:",
-    "blocked_other": "Bloccato. Era andato in {count} ordini di produzione:"
+    "blocked_other": "Bloccato. Era andato in {count} ordini di produzione:",
+    "blockedOthers": "Bloccato. Era andato in ordini di produzione di altri clienti: non mostrati.",
+    "otherCustomers": "È andato anche in ordini di produzione di altri clienti: non mostrati."
   },
   "done": {
     "resultPass": "Risultato salvato: il lotto {code} supera la prova del cromo VI.",

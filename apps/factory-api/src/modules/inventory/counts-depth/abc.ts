@@ -39,7 +39,7 @@ export async function classesOfSite(db: Db, siteId: string, now: Date): Promise<
 /** GET /inventory/count-schedules/abc */
 export async function abcOfSite(caller: CommandCaller, query: { readonly siteId: string }, now: Date = new Date()) {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  assertWholeWarehouse(context, INVENTORY_COUNTS_VIEW) // B-PR-10: the warehouse needs every customer
   const site = await siteFor(caller, query.siteId, INVENTORY_COUNTS_VIEW, 'siteId')
   const withCost = heldGrains(actorOf(context)).has('cost')
   return caller.withClient(async (db) => {

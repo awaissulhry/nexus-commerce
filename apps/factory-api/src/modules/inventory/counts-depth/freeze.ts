@@ -24,7 +24,7 @@ export const FROZEN_WORDS = {
 /** GET /inventory/stock-counts/frozen */
 export async function frozenLines(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly locationId?: string | undefined; readonly itemId?: string | undefined }) {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  assertWholeWarehouse(context, INVENTORY_COUNTS_VIEW) // B-PR-10: the warehouse needs every customer
   const counts = scopeWhere(actorOf(context), INVENTORY_COUNTS_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.StockCountWhereInput
   return caller.withClient(async (db) => {
     const lines = await db.stockCountLine.findMany({

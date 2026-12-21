@@ -132,7 +132,7 @@ async function impliedFrom(db: Reader, hand: Hand, taskId: string | null | undef
 /** POST /inventory/bin-moves and POST /inventory/putaway: the move by its two scans. */
 export async function moveByScan(caller: CommandCaller, body: MoveByScanBody, purpose: MovePurpose, idempotencyKey?: string) {
   const context = stockContextOf(caller)
-  assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  assertWholeWarehouse(context, INVENTORY_TRANSFER) // B-PR-10: the warehouse needs every customer
   const occurredAt = body.occurredAt ? (parseInstant(body.occurredAt) ?? undefined) : undefined
   const hand = await caller.withClient((db) => handOf(db, context, body.code, INVENTORY_TRANSFER))
   const name = NAMES[purpose]
