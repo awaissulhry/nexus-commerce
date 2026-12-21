@@ -316,6 +316,19 @@ describe('ship to a third party, straight to a workshop (SCM-066, SCM-147)', () 
     expect((await as('GET', `${orderUrl(order.id)}/send-check`)).checks.map((check: Json) => [check.code, check.severity])).toContainEqual(['SHIP_TO_NO_WORKSHOP_PLACE', 'WARNING'])
     expect((await as('PUT', `${orderUrl(order.id)}/ship-to`, { version: set.version, partyId: null })).depth.shipTo).toBeNull()
   })
+
+  it('FR-25: the same ship-to again writes nothing: 200 with the order as it is, no version move, no audit row, no event (was a 500)', async () => {
+    const order = await draft([{ itemId: lining, colourId: liningGRY, quantity: '6', uom: 'M', days: 15 }])
+    const set = (await as('PUT', `${orderUrl(order.id)}/ship-to`, { version: order.version, partyId: workshop })).depth
+    const audits = async () => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AuditLog" WHERE "recordId" = $1`, [order.id]))[0]!.n
+    const [auditsBefore, eventsBefore] = [await audits(), (await eventsOf(order.id)).length]
+    // The order's version moves first inside the command (its guard): the answer is read after it, so it says the version kept.
+    const same = (await as('PUT', `${orderUrl(order.id)}/ship-to`, { version: set.version, partyId: workshop })).depth
+    expect(same).toMatchObject({ version: set.version, shipTo: { partyId: workshop, addressId: workshopAddress, locationId: workshopPlace } })
+    expect((await depth(order.id)).version).toBe(set.version)
+    expect(await audits()).toBe(auditsBefore)
+    expect(await eventsOf(order.id)).toHaveLength(eventsBefore)
+  })
 })
 
 describe('delivery tolerances read at receipt (SCM-061)', () => {

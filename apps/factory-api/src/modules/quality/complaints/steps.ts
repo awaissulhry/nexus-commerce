@@ -24,6 +24,7 @@ import {
   type StatusMove,
 } from '@nexus/factory-domain/quality/complaints/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
+import { ifNothingChanged, NothingChanged } from '../../../core/nothing-changed'
 import { actorOf } from '../../../core/context'
 import { heldRoles } from '../../../platform/auth/roles/access'
 import { followInCommand } from '../../../platform/threads/followers'
@@ -102,16 +103,10 @@ const TEXT_FIELDS = ['customerRef', 'size', 'serial', 'batchNumber', 'internalNo
 const ID_FIELDS = ['contactId', 'salesOrderId', 'shipmentId', 'returnId', 'styleId'] as const
 
 /**
- * A change that changes nothing (every value sent is the complaint's already): no write, so no version move and no audit row; the
- * complaint is answered as it is. Thrown out of the command (which commits only a write with its audit row) and caught below.
+ * PATCH /quality/complaints/:complaintId: while new with `log`, once triaged with `manage`. A change that changes nothing (every value
+ * sent is the complaint's already) writes nothing: no version move, no audit row, no event; the complaint is answered as it is
+ * (core/nothing-changed.ts).
  */
-class NothingChanged extends Error {
-  constructor(readonly warnings: Issue[]) {
-    super('complaints.change: nothing changed')
-  }
-}
-
-/** PATCH /quality/complaints/:complaintId: while new with `log`, once triaged with `manage`. */
 export async function changeComplaint(caller: CommandCaller, complaintId: string, body: ChangeBody, idempotencyKey?: string): Promise<{ complaint: ComplaintView; warnings: Issue[] }> {
   const { context, complaint: seen } = await officeComplaint(caller, complaintId, QUALITY_COMPLAINTS_LOG)
   const { result } = await command(caller, { name: 'complaints.change', idempotencyKey, input: { complaintId, ...body } }, async (tools) => {
@@ -195,10 +190,7 @@ export async function changeComplaint(caller: CommandCaller, complaintId: string
     tools.audit({ recordType: COMPLAINT_RECORD, recordId: row.id, companyId: row.companyId, before: { ...before, version: row.version }, after: { ...changed, fields, version: after.version } })
     tools.emit({ type: 'complaint.changed', subject: row.id, companyId: row.companyId, payload: { complaintId: row.id, number: row.number, fields } })
     return { complaintId: row.id, warnings }
-  }).catch((error: unknown) => {
-    if (error instanceof NothingChanged) return { result: { complaintId: seen.id, warnings: error.warnings }, replayed: false }
-    throw error
-  })
+  }).catch(ifNothingChanged((warnings: Issue[]) => ({ result: { complaintId: seen.id, warnings }, replayed: false })))
   return { complaint: await recordOf(caller, result.complaintId), warnings: result.warnings }
 }
 

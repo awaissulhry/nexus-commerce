@@ -25,6 +25,7 @@ import {
 import { QUALITY_COMPLAINTS_VIEW } from '@nexus/factory-domain/quality/complaints/permissions'
 import { QUALITY_NCR_VIEW } from '@nexus/factory-domain/quality/ncr/permissions'
 import { command, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
+import { ifNothingChanged, NothingChanged } from '../../../core/nothing-changed'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { followInCommand } from '../../../platform/threads/followers'
@@ -347,7 +348,8 @@ export async function editCapa(caller: CommandCaller, capaId: string, body: Edit
     for (const field of ['problemWhat', 'problemWhere', 'problemWhen', 'problemHowMany'] as const) {
       if (body[field] !== undefined) set(field, cleanOrNull(body[field]), cleanOrNull(body[field]) !== before[field])
     }
-    if (fields.length === 0) return answerOf(tools, capaId)
+    // FR-25: nothing to change: nothing written, the CAPA answered as it is (read here: nothing moved it, the lock does not bump).
+    if (fields.length === 0) throw new NothingChanged(await answerOf(tools, capaId))
     const row = await tx.capa.update({ where: { id: capaId }, data: { ...data, version: { increment: 1 }, updatedAt: now }, select: CAPA_COLUMNS })
     const pick = (source: CapaRow) => Object.fromEntries(fields.map((field) => [field, field === 'dueOn' ? dayOf(source.dueOn) : source[field]]))
     tools.audit({ action: 'quality.editCapa', recordType: CAPA_RECORD, recordId: capaId, companyId: row.companyId, before: pick(before), after: pick(row) })
@@ -355,7 +357,7 @@ export async function editCapa(caller: CommandCaller, capaId: string, body: Edit
     const newcomers = [...(fields.includes('ownerId') ? [row.ownerId] : []), ...(team ?? []).map((member) => member.userId).filter((userId) => !teamOf(before.team).some((old) => old.userId === userId))]
     await follow(tools, row, newcomers, 'ASSIGNEE', context.actorId)
     return answerOf(tools, capaId)
-  })
+  }).catch(ifNothingChanged((answer: Awaited<ReturnType<typeof answerOf>>) => ({ result: answer, replayed: false })))
   return result
 }
 

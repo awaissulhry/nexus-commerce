@@ -198,6 +198,17 @@ describe('escalate to CAPA and the record (QHS-087, QHS-093)', () => {
     expect((await refused('quality', 'PATCH', `/quality/capa/${capaId}`, { version: changed.record.capa.version, customerId: idIn('party:S1') }, 400)).issues[0].path).toBe('body/customerId')
   })
 
+  it('FR-25: the same change again writes nothing: 200 with the CAPA as it is, no version move, no audit row, no event (was a 500)', async () => {
+    const before = await capaOf(capaId)
+    const audits = async () => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AuditLog" WHERE "recordId" = $1`, [capaId]))[0]!.n
+    const [auditsBefore, eventsBefore] = [await audits(), (await events('capa.changed', capaId)).length]
+    const same = await ok('quality', 'PATCH', `/quality/capa/${capaId}`, { version: before.capa.version, problemWhere: 'Cutting table, plant A1', problemHowMany: 'Two hides' })
+    expect(same.record.capa).toMatchObject({ version: before.capa.version, problem: { where: 'Cutting table, plant A1', howMany: 'Two hides' } })
+    expect((await capaOf(capaId)).capa.version).toBe(before.capa.version)
+    expect(await audits()).toBe(auditsBefore)
+    expect(await events('capa.changed', capaId)).toHaveLength(eventsBefore)
+  })
+
   it('moves along its own stages only', async () => {
     let record = await capaOf(capaId)
     expect((await refused('quality', 'POST', `/quality/capa/${capaId}/stage`, { version: record.capa.version, to: 'D2' }, 400)).issues[0].path).toBe('body/to')

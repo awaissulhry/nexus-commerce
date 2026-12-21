@@ -301,6 +301,13 @@ describe('the status moves, the facts and the register by hand', () => {
     expect(await events('complaint.changed', complaint.id)).toEqual([expect.objectContaining({ fields: expect.arrayContaining(['customerRef', 'description', 'serial']) })])
     const [audit] = await admin(`SELECT after FROM "AuditLog" WHERE "recordType" = 'Complaint' AND "recordId" = $1 AND after ? 'fields'`, [complaint.id])
     expect(JSON.stringify(audit)).not.toContain('red, not black')
+    // FR-25 (review of #3384): the same facts again change nothing: 200 as it is, no version move, no audit row, no event.
+    const audits = async () => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AuditLog" WHERE "recordType" = 'Complaint' AND "recordId" = $1`, [complaint.id]))[0]!.n
+    const auditsBefore = await audits()
+    const same = await ok('sales', 'PATCH', `/quality/complaints/${complaint.id}`, { version: changed.complaint.version, customerRef: 'P1-77', serial: 'SEED-SN-0001' })
+    expect(same.complaint).toMatchObject({ version: changed.complaint.version, customerRef: 'P1-77', serial: 'SEED-SN-0001' })
+    expect(await audits()).toBe(auditsBefore)
+    expect(await events('complaint.changed', complaint.id)).toHaveLength(1)
     const triaged = (await ok('quality', 'POST', `/quality/complaints/${complaint.id}/triage`, { version: changed.complaint.version, category: 'COSMETIC', severity: 'MINOR', ownerId: qualityUserId, answerDueOn: plusDays(7) })).complaint
     await refused('sales', 'PATCH', `/quality/complaints/${complaint.id}`, { version: triaged.version, customerRef: 'P1-78' }, 403)
     const bad = await refused('quality', 'PATCH', `/quality/complaints/${complaint.id}`, { version: triaged.version, shipmentId: newId() }, 400)

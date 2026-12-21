@@ -21,6 +21,7 @@ import { QUALITY_HOLDS_PLACE, QUALITY_HOLDS_VIEW } from '@nexus/factory-domain/q
 import { Dec, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { STOCK_SUBJECTS, type HoldStatus, type HoldSubjectType } from '@nexus/factory-domain/quality/holds/rules'
 import { command, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
+import { ifNothingChanged, NothingChanged } from '../../../core/nothing-changed'
 import { actorOf } from '../../../core/context'
 import { reasonFor } from '../../../platform/reasons/service'
 import { readSiteStock } from '../../inventory/issue/store'
@@ -167,12 +168,13 @@ export async function askQuarantine(caller: CommandCaller, holdId: string, body:
     const fields: HoldChangedField[] = []
     if (current.quarantine !== 'ASKED') fields.push('quarantine')
     if (current.quarantineLocationId !== placeId) fields.push('quarantineLocationId')
-    if (fields.length === 0) return { hold: await detailOf(tx, current, now) }
+    // FR-25: asked again with the same place: nothing written, the hold answered as it is (read here: the lock does not bump).
+    if (fields.length === 0) throw new NothingChanged({ hold: await detailOf(tx, current, now) })
     const after = await tx.qualityHold.update({ where: { id: current.id }, data: { quarantine: 'ASKED', quarantineLocationId: placeId, version: { increment: 1 }, updatedAt: now }, select: HOLD_COLUMNS })
     tools.audit({ action: 'quality.askHoldQuarantine', recordType: 'QualityHold', recordId: current.id, companyId: current.companyId, siteId: current.siteId, before: { quarantine: current.quarantine, quarantineLocationId: current.quarantineLocationId }, after: { quarantine: 'ASKED', quarantineLocationId: placeId } })
     await emitHoldChanged(tools, current, fields)
     return { hold: await detailOf(tx, after, now) }
-  })
+  }).catch(ifNothingChanged((answer: { hold: Awaited<ReturnType<typeof detailOf>> }) => ({ result: answer, replayed: false })))
   return result
 }
 

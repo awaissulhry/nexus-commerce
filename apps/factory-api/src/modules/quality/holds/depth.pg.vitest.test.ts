@@ -239,4 +239,16 @@ describe('the quarantine move (QHS-078)', () => {
     const wo = (await ok('placer', 'GET', `/quality/holds/${woHold.id}`)).hold
     expect((await refused('placer', 'POST', `/quality/holds/${wo.id}/quarantine/ask`, { version: wo.version }, 409)).message).toMatch(/Only stock/)
   })
+
+  it('FR-25: asked again with the same place writes nothing: 200 with the hold as it is, no version move, no audit row, no event (was a 500)', async () => {
+    const current = (await ok('placer', 'GET', `/quality/holds/${lea09Hold.id}`)).hold
+    expect(current).toMatchObject({ quarantine: 'ASKED', quarantineLocation: { code: 'A1-QUA' } })
+    const audits = async () => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AuditLog" WHERE "recordId" = $1`, [lea09Hold.id]))[0]!.n
+    const [auditsBefore, eventsBefore] = [await audits(), (await events('quality.hold_changed')).length]
+    const again = await ok('placer', 'POST', `/quality/holds/${lea09Hold.id}/quarantine/ask`, { version: current.version })
+    expect(again.hold).toMatchObject({ version: current.version, quarantine: 'ASKED', quarantineLocation: { code: 'A1-QUA' } })
+    expect((await ok('placer', 'GET', `/quality/holds/${lea09Hold.id}`)).hold.version).toBe(current.version)
+    expect(await audits()).toBe(auditsBefore)
+    expect(await events('quality.hold_changed')).toHaveLength(eventsBefore)
+  })
 })
