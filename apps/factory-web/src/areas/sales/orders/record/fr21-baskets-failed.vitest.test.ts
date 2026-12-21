@@ -113,5 +113,7 @@ describe('FR-10 R2 #10 — every part read of the office order page takes its on
     const page = read('areas/sales/orders/record/OrderRecord.tsx')
     expect(page).toContain('const partRead = <T,>(read: () => Promise<T>): Promise<T> => readOnceMore(read, () => current.current?.id === value.id, spreadLater())')
     for (const call of ['partRead(() => listOrderWorkOrders(api, value.id))', 'partRead(() => getSettlement(api, value.id))', 'partRead(() => getSdi(api, invoice.id))', 'partRead(() => listVersions(api, quoteId))', 'partRead(() => getSchedule(api, value.id))']) expect(page, call).toContain(call)
+    // review N1: Money's margin (its own hook) the same way, while its read is the newest
+    expect(read('areas/sales/orders/record/margin/use-margin.ts')).toContain('readOnceMore(() => getOrderMargin(api, orderId), () => mine === seq.current, spreadLater())')
   })
 })

@@ -15,8 +15,13 @@ import { useStoreAddress } from './StoreImage'
  *           the read that named it, asked again once for every part of it); meanwhile the element has no address.
  *   play    a press on play (the part's own button: `play`; the element's own controls or autoplay: `onPlay`) while the address is dead
  *           by now: the element waits, a fresh address is read, then it plays — one press, as the person meant it.
+ *           Review B2 (never a loop): when nothing newer comes (a clock set wrong, a read that no longer names the file), the same
+ *           address is given back as a plain element had it, the rule does not start it by itself, and it is never asked about again
+ *           (useStoreAddress `trusted`); a play the rule started itself is never renewed again either.
  *   failed  an element that fails anyway (a 403: a clock set wrong, the address died mid-film) asks a fresh one ONCE and goes on
- *           (playing again if it was playing); a second failure is final and the caller's own `onError` hears it.
+ *           (playing again if it was playing); a second failure is final and the caller's own `onError` hears it. Review S1: an
+ *           error while a fresh address is read is the old address's (the element keeps loading it): ignored. Review S2: once the
+ *           fresh address plays, a later failure may ask once more (a looping film outlives every address).
  */
 export interface StoreMediaState {
   /** The address to give the element now (undefined while a fresh one is read). */
@@ -26,58 +31,89 @@ export interface StoreMediaState {
   readonly play: (element: HTMLMediaElement | null) => Promise<void>
   /** The element's own play began (its controls, autoplay): a dead address pauses it, is renewed, and the element plays once it comes. */
   readonly onPlay: (element: HTMLMediaElement) => void
-  /** The element failed to load: true when a fresh address is read (once), false when that is final (tell the caller). */
+  /** The element failed to load: true when a fresh address is read (once, or already being read), false when that is final (tell the caller). */
   readonly failed: (element?: HTMLMediaElement | null) => boolean
+  /** The element plays (its `playing` event): after a failure, the fresh address works — a later failure may ask once more (review S2). */
+  readonly playing: () => void
 }
 
 /** The ONE rule of a stored file's sound or film (see the file's head); `element` is the part's own ref to its `<audio>` / `<video>`. */
 export function useStoreMedia(src: string | null | undefined, element: RefObject<HTMLMediaElement | null>): StoreMediaState {
-  const { url, phase, failed: failedAddress, renew } = useStoreAddress(src)
-  // A play asked while the fresh address was read: it plays once that address is given to the element (or none came: as given).
-  const playNext = useRef(false)
+  const { url, phase, failed: failedAddress, renew, loaded } = useStoreAddress(src)
+  // A play asked while a fresh address is read: it plays once a NEWER address is given to the element. Review B2: the same address
+  // back (`from`: nothing newer came) is given as is and not started by the rule — a press plays it, as a plain element.
+  const playNext = useRef<{ readonly from: string | undefined } | null>(null)
+  // The address the rule itself started: its own `play` event is not renewed again (review B2 — a fresh address a fast clock calls dead).
+  const started = useRef<string | undefined>(undefined)
   useEffect(() => {
-    if (phase === 'gone') playNext.current = false
-    if (!playNext.current || phase !== 'draw' || !url) return
-    playNext.current = false
-    void element.current?.play()?.catch(() => undefined)
+    if (phase === 'gone') playNext.current = null
+    const next = playNext.current
+    if (!next || phase !== 'draw' || !url) return
+    playNext.current = null
+    if (url === next.from) return
+    started.current = url
+    void element.current?.play()?.catch(() => {
+      started.current = undefined
+    })
   }, [url, phase, element])
 
+  const wait = (): void => {
+    playNext.current = { from: url }
+  }
   const play = (target: HTMLMediaElement | null): Promise<void> => {
     if (!target) return Promise.resolve()
     if (renew()) {
-      playNext.current = true
+      wait()
       return Promise.resolve()
     }
     return target.play()
   }
   const onPlay = (target: HTMLMediaElement): void => {
+    if (url !== undefined && started.current === url) {
+      started.current = undefined
+      return
+    }
     if (!renew()) return
-    playNext.current = true
+    wait()
     target.pause()
   }
   const failed = (target?: HTMLMediaElement | null): boolean => {
+    if (phase === 'asking') return true // review S1: the old address's error while a fresh one is read — the fresh one decides
+    const wasPlaying = !!target && !target.paused
     const again = failedAddress()
-    if (again && target && !target.paused) playNext.current = true
+    if (again && wasPlaying) wait()
     return again
   }
-  return { url, phase, play, onPlay, failed }
+  const playing = (): void => {
+    started.current = undefined // its `play` came first (or never came): the mark is spent
+    loaded()
+  }
+  return { url, phase, play, onPlay, failed, playing }
 }
 
 type MediaProps<E extends HTMLMediaElement, A> = Omit<A, 'src' | 'ref'> & {
   readonly src?: string | null
   readonly onError?: (event: SyntheticEvent<E, Event>) => void
   readonly onPlay?: (event: SyntheticEvent<E, Event>) => void
+  readonly onPlaying?: (event: SyntheticEvent<E, Event>) => void
 }
 
-/** The caller's attributes in the caller's order, `src` the address to give now, `onPlay` / `onError` through the rule first. */
+type Handler<E extends HTMLMediaElement> = ((event: SyntheticEvent<E, Event>) => void) | undefined
+const RULED = new Set(['onError', 'onPlay', 'onPlaying'])
+
+/** The caller's attributes in the caller's order, `src` the address to give now, `onPlay` / `onPlaying` / `onError` through the rule first. */
 function mediaAttributes<E extends HTMLMediaElement>(props: object, media: StoreMediaState, element: RefObject<E | null>): Record<string, unknown> {
-  const { onError, onPlay } = props as { onError?: (event: SyntheticEvent<E, Event>) => void; onPlay?: (event: SyntheticEvent<E, Event>) => void }
+  const { onError, onPlay, onPlaying } = props as { onError?: Handler<E>; onPlay?: Handler<E>; onPlaying?: Handler<E> }
   const out: Record<string, unknown> = {}
-  for (const [name, value] of Object.entries(props)) if (name !== 'onError' && name !== 'onPlay') out[name] = name === 'src' ? media.url : value
+  for (const [name, value] of Object.entries(props)) if (!RULED.has(name)) out[name] = name === 'src' ? media.url : value
   out.ref = element
   out.onPlay = (event: SyntheticEvent<E, Event>) => {
     media.onPlay(event.currentTarget)
     onPlay?.(event)
+  }
+  out.onPlaying = (event: SyntheticEvent<E, Event>) => {
+    media.playing() // review S2
+    onPlaying?.(event)
   }
   out.onError = (event: SyntheticEvent<E, Event>) => {
     if (!media.failed(event.currentTarget)) onError?.(event)

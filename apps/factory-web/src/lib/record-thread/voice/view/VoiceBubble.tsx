@@ -102,6 +102,7 @@ export function VoiceBubble({ fileId, door = 'office', seconds }: { fileId: stri
             setAt(event.currentTarget.currentTime)
           }}
           onPlay={() => setPlaying(true)}
+          onPlaying={() => media.playing() /* FR-10 review S2: a fresh address that plays gives the one retry back */}
           onPause={() => setPlaying(false)}
           onEnded={() => {
             setPlaying(false)
