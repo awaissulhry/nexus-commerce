@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
+import { businessDate } from '@nexus/factory-domain/core/time'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedAndon } from '../../../../../../packages/factory-db/seed/andon'
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
@@ -13,6 +14,7 @@ import { seed as seedReasons } from '../../../../../../packages/factory-db/seed/
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
+import { serverClock } from '../../../core/time'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
@@ -209,8 +211,12 @@ describe('the gate ON at A1: a basket\'s photo lives in THAT basket\'s chat only
   it('the wall (need to know): a restricted order — a worker given only basket 2 never reads basket 1\'s photo there, and basket 1 is shut to them', async () => {
     const [order] = await admin<{ id: string }>('SELECT l."orderId"::text AS id FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE b.id = $1', [A.bundle1])
     const given = newId()
+    // FR-13 (fix round 2026-12-21, R4 B): the give is of TODAY as the floor reads it (dispatch/gives.ts givenToday: the site's business day
+    // on the server clock), per call — never the database session's current_date (UTC: still yesterday between 00:00 and 01:00 Rome).
+    const [site] = await admin<{ timezone: string }>('SELECT timezone FROM "Site" WHERE id = $1', [A.siteA1])
+    const workDate = businessDate(serverClock.now(), site!.timezone)
     await replica('UPDATE "SalesOrder" SET "floorRestricted" = true, "floorRestrictedAt" = now() WHERE id = $1', [order!.id])
-    await replica(`INSERT INTO "DispatchAssignment" (id, "tenantId", "siteId", "workDate", "workOrderId", "bundleIds", "workerId", "updatedAt") VALUES ($1, $2, $3, current_date, $4, ARRAY[$5]::uuid[], $6, now())`, [given, A.tenant, A.siteA1, A.wo1, A.bundle2, A.operator])
+    await replica(`INSERT INTO "DispatchAssignment" (id, "tenantId", "siteId", "workDate", "workOrderId", "bundleIds", "workerId", "updatedAt") VALUES ($1, $2, $3, $7::date, $4, ARRAY[$5]::uuid[], $6, now())`, [given, A.tenant, A.siteA1, A.wo1, A.bundle2, A.operator, workDate])
     try {
       expect(await chatIds('worker', A.bundle2)).not.toContain(ids.onNote)
       expect((await call('worker', 'GET', `/floor/chat/${A.bundle1}/messages`)).statusCode).toBe(404)

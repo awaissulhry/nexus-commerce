@@ -308,3 +308,72 @@ describe('the brand wall on the portal shipments read (owb-po2c)', { timeout: SL
     expect(seen).toBeGreaterThan(0)
   })
 })
+
+// FR-13 (fix round 2026-12-21, R2 #9): the Money tab read credit notes only for the goods invoices, so a credit note against the
+// order's DEPOSIT invoice (TD04 on a TD02) was never listed and the deposit invoice still showed its whole amount open. Made-up facts
+// past the API (the database's rules off, as the A4 test does): a deposit request of each of two orders of P1, its issued TD02, then a
+// TD04 against that TD02. Each order lists its own credit note only (another order's never), and the other customer finds neither.
+describe('FR-13 (R2 #9): a credit note against a deposit invoice is in the Money tab', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const INVOICE = `INSERT INTO "Invoice" (id, "tenantId", "companyId", "buyerPartyId", "partyId", "docType", status, number, year, "issueDate", "issuedAt", "billTo", "netTotal", "vatTotal", "grossTotal", "vatSummary", "salesOrderId", "depositRequestId", "creditOfId")
+                   VALUES ($1, $2, $3, $4, $4, $5, 'ISSUED', $6, 2026, '2026-12-21', '2026-12-21T09:00:00Z', '{}'::jsonb, $7, $8, $9, '[]'::jsonb, $10, $11, $12)`
+  async function replica(statements: readonly { readonly sql: string; readonly values: readonly unknown[] }[]): Promise<void> {
+    await h.db.admin.query('BEGIN')
+    try {
+      await h.db.admin.query("SET LOCAL session_replication_role = 'replica'")
+      for (const statement of statements) await h.db.admin.query(statement.sql, [...statement.values])
+      await h.db.admin.query('COMMIT')
+    } catch (error) {
+      await h.db.admin.query('ROLLBACK')
+      throw error
+    }
+  }
+  const row = (money: Json, number: string) => (money.invoices as Json[]).find((entry) => entry.number === number)
+
+  it('a TD04 against the order\'s TD02 is listed and the deposit invoice\'s open drops by it; another order\'s credit note never shows', async () => {
+    expect(orders.length, 'two orders of P1').toBeGreaterThanOrEqual(2)
+    const a = orders[orders.length - 1]!
+    const b = orders[0]!
+    const companyOf = new Map((await admin<{ id: string; companyId: string }>(`SELECT id, "companyId" FROM "SalesOrder" WHERE id = ANY($1::uuid[])`, [[a, b]])).map((entry) => [entry.id, entry.companyId]))
+    const made = { A: { order: a, request: newId(), deposit: newId(), credit: newId() }, B: { order: b, request: newId(), deposit: newId(), credit: newId() } }
+    const depositOf = (tag: 'A' | 'B') => {
+      const ids = made[tag]
+      const companyId = companyOf.get(ids.order)!
+      return [
+        { sql: `INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, currency, amount, "dueDate", "fiscalDocument", "fiscalRule") VALUES ($1, $2, $3, $4, $5, 'ACCONTO', 'EUR', 30000, '2026-12-21', 'TD02', 'test.fr13.deposit')`, values: [ids.request, T, companyId, P1, ids.order] },
+        { sql: INVOICE, values: [ids.deposit, T, companyId, P1, 'TD02', `FR13-TD02-${tag}`, 24590, 5410, 30000, ids.order, ids.request, null] },
+      ]
+    }
+    const creditOf = (tag: 'A' | 'B') => {
+      const ids = made[tag]
+      return [{ sql: INVOICE, values: [ids.credit, T, companyOf.get(ids.order)!, P1, 'TD04', `FR13-TD04-${tag}`, 8197, 1803, 10000, ids.order, null, ids.deposit] }]
+    }
+
+    // The deposit invoice alone: listed, its whole amount open (nothing was paid on its request), no credit note.
+    await replica(depositOf('A'))
+    forgetProgress()
+    const before = await ok(browsers.buyer, 'GET', `/portal/sales-orders/${a}/money`)
+    expect(row(before, 'FR13-TD02-A')).toMatchObject({ kind: 'DEPOSIT_INVOICE', amount: 30000, open: 30000 })
+    expect(row(before, 'FR13-TD04-A')).toBeUndefined()
+
+    // A credit note of 100.00 against it: listed as the order's credit note, and the deposit invoice's open is 300.00 − 100.00.
+    await replica([...creditOf('A'), ...depositOf('B'), ...creditOf('B')])
+    forgetProgress()
+    const money = await ok(browsers.buyer, 'GET', `/portal/sales-orders/${a}/money`)
+    expect(row(money, 'FR13-TD04-A')).toMatchObject({ id: made.A.credit, kind: 'CREDIT_NOTE', date: '2026-12-21', amount: 10000, open: 0 })
+    expect(row(money, 'FR13-TD02-A')).toMatchObject({ id: made.A.deposit, kind: 'DEPOSIT_INVOICE', amount: 30000, open: 20000 })
+    // The answer names no credited document (no creditOfId): only the fields every row carries.
+    expect(Object.keys(row(money, 'FR13-TD04-A')!).sort()).toEqual(['amount', 'date', 'documentId', 'id', 'kind', 'number', 'open'])
+
+    // Another order's deposit invoice and credit note never show on this one — and this one's never on the other.
+    expect(JSON.stringify(money)).not.toMatch(/FR13-TD0[24]-B/)
+    expect(JSON.stringify(money)).not.toContain(made.B.credit)
+    const other = await ok(browsers.buyer, 'GET', `/portal/sales-orders/${b}/money`)
+    expect(row(other, 'FR13-TD04-B')).toMatchObject({ kind: 'CREDIT_NOTE', amount: 10000 })
+    expect(row(other, 'FR13-TD02-B')).toMatchObject({ kind: 'DEPOSIT_INVOICE', open: 20000 })
+    expect(JSON.stringify(other)).not.toMatch(/FR13-TD0[24]-A/)
+
+    // The brand wall: another customer's buyer finds neither order's money.
+    expect((await call(browsers.other, 'GET', `/portal/sales-orders/${a}/money`)).status).toBe(404)
+    expect((await call(browsers.other, 'GET', `/portal/sales-orders/${b}/money`)).status).toBe(404)
+  })
+})
