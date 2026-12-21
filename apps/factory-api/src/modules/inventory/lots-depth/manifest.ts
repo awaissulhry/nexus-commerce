@@ -19,4 +19,6 @@ export const manifest = defineManifest({
   // The dated trace report (inventory/trace/report.ts), beside B-W2a-27's trace routes.
   'POST /inventory/trace/report': { audiences: ['office'], permission: 'inventory.trace.report', scope: 'record' },
   'GET /inventory/trace/reports': { audiences: ['office'], permission: 'inventory.stock.view', scope: 'record' },
+  // FR-1c: a report's file (its maker, or a person who reaches every customer; files.read too).
+  'GET /inventory/trace/reports/:fileId/download': { audiences: ['office'], permission: 'inventory.stock.view', scope: 'record' },
 })

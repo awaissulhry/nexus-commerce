@@ -35,16 +35,37 @@ export interface TraceOwner {
 }
 
 /**
- * True when the record is another customer's for this person: the permission does not reach it at its company, site and
- * customer — unless only its site is out of reach (a customer the person reaches elsewhere): that stays the site rule's.
+ * How far the permission reaches a record: SEEN (its company, site and customer); SITE (a customer the person reaches elsewhere,
+ * only its site out of reach: the site rule's — no details, never called another customer's); OTHER_CUSTOMER (another customer's:
+ * not sent at all).
  */
-export function walled(actor: Actor, permission: Permission, place: Place, owner: TraceOwner): boolean {
+export type WallReach = 'SEEN' | 'SITE' | 'OTHER_CUSTOMER'
+
+export function wallReach(actor: Actor, permission: Permission, place: Place, owner: TraceOwner): WallReach {
   const at = { companyId: place.companyId, siteId: place.siteId }
   const reached = owner.work ? reachesWorkOrder(actor, permission, { ...at, partyId: owner.partyId }) : can(actor, permission, owner.partyId ? { ...at, partyId: owner.partyId } : at)
-  if (reached) return false
+  if (reached) return 'SEEN'
   const company = { companyId: place.companyId }
   const customerReached = owner.partyId ? can(actor, permission, { ...company, partyId: owner.partyId }) : owner.work ? reachesEveryParty(actor, permission, company) : true
-  return can(actor, permission, at) || !customerReached
+  return can(actor, permission, at) || !customerReached ? 'OTHER_CUSTOMER' : 'SITE'
+}
+
+/** True when the record is another customer's for this person (wallReach OTHER_CUSTOMER); a site-only miss stays the site rule's. */
+export function walled(actor: Actor, permission: Permission, place: Place, owner: TraceOwner): boolean {
+  return wallReach(actor, permission, place, owner) === 'OTHER_CUSTOMER'
+}
+
+/**
+ * FR-1c, for the other inventory reads that name a work order (roll history, leather photos, protector recall, receipt blockers):
+ * how far the reader reaches it. A person who reaches every customer: SEEN, always, as before (no site or company check added).
+ */
+export function workOrderReach(actor: Actor, permission: Permission, order: Place & { readonly partyId: string | null }): WallReach {
+  return seesEveryCustomer(actor, permission) ? 'SEEN' : wallReach(actor, permission, order, { work: true, partyId: order.partyId })
+}
+
+/** FR-1c: a lot of a customer's own material (Lot.ownerPartyId) that is another customer's for this reader (ours, or every-customer readers: never). */
+export function lotWalled(actor: Actor, permission: Permission, lot: Place & { readonly ownerPartyId: string | null }): boolean {
+  return lot.ownerPartyId !== null && !seesEveryCustomer(actor, permission) && walled(actor, permission, lot, { work: false, partyId: lot.ownerPartyId })
 }
 
 /** Whose the start is (a record that is gone: customer work of no customer, so only every-customer readers pass). */

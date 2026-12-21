@@ -277,6 +277,8 @@ export const protectorRecallContract = defineContract({
       registerConcern: output({ lotIds: z.array(id()), workOrderIds: z.array(id()), serials: z.array(z.string()) }),
       /** FR-1c (the brand wall): the lot is in work of a customer the reader does not reach too (not named, not counted). */
       otherCustomers: z.boolean(),
+      /** FR-1c: …and in work of a customer they reach, at a site they do not (the site rule's; not named, not counted). */
+      otherSites: z.boolean(),
     }),
   },
 })

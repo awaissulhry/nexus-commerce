@@ -371,10 +371,10 @@ describe('protector lots (SCM-261)', () => {
     expect(recall.certificate.state).toBe('MISSING')
     expect(recall.words.en).toBe('Lot SEED-LOT-PRO-01 is in 1 batch and 2 garments on record: SEED-WO-0001 (whole batch), SEED-SN-0001, SEED-SN-0003.')
     expect(recall.registerConcern).toEqual({ lotIds: [A.protectorLot], workOrderIds: [A.wo1, A.wo3], serials: ['SEED-SN-0001', 'SEED-SN-0003'] })
-    expect(recall.otherCustomers).toBe(false)
+    expect([recall.otherCustomers, recall.otherSites]).toEqual([false, false])
     // FR-1c (the brand wall): a reader limited to P2 gets none of customer P1's batches, garments or work orders, only that there are some.
     const walled = await ok('viewerP2', 'GET', `/inventory/lots/${A.protectorLot}/protector-recall`)
-    expect(walled).toMatchObject({ batches: [], garments: [], issuedWithoutRecord: [], registerConcern: { lotIds: [A.protectorLot], workOrderIds: [], serials: [] }, otherCustomers: true })
+    expect(walled).toMatchObject({ batches: [], garments: [], issuedWithoutRecord: [], registerConcern: { lotIds: [A.protectorLot], workOrderIds: [], serials: [] }, otherCustomers: true, otherSites: false })
     for (const leak of [A.wo1, A.wo3, 'SEED-WO-0001', 'SEED-WO-0003', 'SEED-SN-0001', 'SEED-SN-0003', id('party:P1')]) expect(JSON.stringify(walled)).not.toContain(leak)
     await refused('keeper', 'GET', `/inventory/lots/${newId()}/protector-recall`, undefined, 404)
   })

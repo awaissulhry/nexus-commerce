@@ -271,6 +271,9 @@ export type TraceReportRow = z.infer<typeof reportRowSchema>
 export const traceReports = (api: ApiClient, kind: TraceStartKind, id: string, signal?: AbortSignal) =>
   api.get('/inventory/trace/reports', { query: { kind, id }, schema: z.object({ reports: z.array(reportRowSchema) }), signal }).then((answer) => answer.reports)
 
-/** A stored file (the report, a lot document): its presigned link, opened in a new tab (files.read). */
-export const fileLink = (api: ApiClient, fileId: string): Promise<Presigned> =>
-  api.get(`/files/${seg(fileId)}/download`, { schema: z.object({ download: presignedSchema }) }).then((answer) => answer.download)
+/**
+ * A trace report's file: its presigned link, opened in a new tab (files.read). FR-1c (the brand wall): only through the trace
+ * report's own route — the generic files routes do not reach it (its maker, or a person who reaches every customer).
+ */
+export const reportFileLink = (api: ApiClient, fileId: string): Promise<Presigned> =>
+  api.get(`/inventory/trace/reports/${seg(fileId)}/download`, { schema: z.object({ download: presignedSchema }) }).then((answer) => answer.download)
