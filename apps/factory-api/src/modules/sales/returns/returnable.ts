@@ -62,9 +62,10 @@ export interface ReturnableRow extends SoldKey {
   /** When the goods reached the customer (the last shipment's delivery or shipping day; the invoice's day). */
   readonly deliveredOn: BusinessDate | null
   /**
-   * The work orders' batch numbers the shipped pieces came from. FR-1h (the brand wall): none when one of them is of a work order the
-   * reader or the customer does not reach (a part would read untrue; the line's lot is filled from these, and the return's papers
-   * and documents go to the customer).
+   * The lot a new line of this order line and size may be filled with: the batch numbers of the work orders its shipped pieces came
+   * from. FR-1h (the brand wall): none when one of them is of a work order the reader does not reach (a part would read untrue).
+   * FR-1i (review N-H3, (b)): the reader's sight only; what goes to the customer (the return's papers, its DDT) prints a lot only
+   * when the customer reaches it.
    */
   readonly batchNumbers: readonly string[]
   readonly siteId: string | null
@@ -144,7 +145,7 @@ export async function returnableRows(db: Reader, query: ReturnableQuery, policy:
   const styleOf = new Map(styles.map((row) => [row.id, row]))
   const colourwayOf = new Map(colourways.map((row) => [row.id, row]))
   const shipmentOf = new Map(shipments.map((row) => [row.id, row]))
-  const batchOf = new Map(workOrders.map((row) => [row.id, { batchNumber: row.batchNumber, hidden: hiddenFor(sight, workOrderOwners(row)) !== null || hiddenFor({ partyId: query.partyId }, workOrderOwners(row)) !== null }]))
+  const batchOf = new Map(workOrders.map((row) => [row.id, { batchNumber: row.batchNumber, hidden: hiddenFor(sight, workOrderOwners(row)) !== null }]))
   const sizePrice = new Map(sizes.map((row) => [`${row.lineId}|${row.size}`, row.unitPrice]))
   const cell = (line: string, size: string | null) => `${line}|${size ?? ''}`
 

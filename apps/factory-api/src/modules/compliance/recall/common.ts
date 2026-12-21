@@ -10,6 +10,7 @@ import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { namesFor, officeOf as rulesOfficeOf } from '../register-of-rules/common'
 import { readEntry, type EntryRecord } from '../register/store'
+import { reachesRegisterAt } from '../register/register' // FR-1i (review F-H2)
 import { assertEveryParty } from '../../production/work-orders/scope' // B-PR-10
 
 /**
@@ -81,7 +82,7 @@ export const ENTRY_NOT_FOUND = 'Register entry not found.'
 export async function visibleEntry(db: Reader, context: OfficeContext, entryId: string): Promise<EntryRecord> {
   if (!isUuid(entryId)) throw new NotFoundError(ENTRY_NOT_FOUND)
   const entry = await readEntry(db, entryId)
-  if (!entry || !can(actorOf(context), REGISTER_VIEW, entryScope(entry))) throw new NotFoundError(ENTRY_NOT_FOUND)
+  if (!entry || !can(actorOf(context), REGISTER_VIEW, entryScope(entry)) || !reachesRegisterAt(actorOf(context), entry.companyId)) throw new NotFoundError(ENTRY_NOT_FOUND)
   return entry
 }
 
