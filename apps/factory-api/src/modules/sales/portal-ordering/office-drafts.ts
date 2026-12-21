@@ -73,8 +73,9 @@ export async function officeStartDraft(app: FastifyInstance, request: FastifyReq
 
 /** GET /sales/order-requests/:id/draft: the draft as the portal reads it — the same record — for orders.view over its customer. */
 // owb- po2.4 (R20): read with orders.view, or orders.view.own while the reader is on it (officeDraftReader: S2's ONE rule).
+// FR-10 (R2 #2): the page's own read — a designer not on it reads 403 `order/notOnIt` here, as on the band; out of reach: 404.
 export async function officeDraftView(app: FastifyInstance, request: FastifyRequest, requestId: string) {
-  const { writer, row } = await officeDraftReader(app, request, requestId)
+  const { writer, row } = await officeDraftReader(app, request, requestId, { page: true })
   return requestView(writer, row)
 }
 

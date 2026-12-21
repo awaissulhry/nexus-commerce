@@ -82,7 +82,7 @@ describe('pg-t: the rows on the shared cells', () => {
   it('a request: "Your request 7" over its subject, its page the door of every cell, no picture; a closed one outlined', () => {
     const open = REQUESTS[0]!
     const view = viewOf({ kind: 'request', id: open.id, request: open })
-    expect(view).toMatchObject({ kind: 'request', picture: false, href: `${PREFIX}/orders/requests/${open.id}` })
+    expect(view).toMatchObject({ kind: 'request', picture: false, href: `${PREFIX}/orders/requests/${open.id}?k=email` }) // FR-10 (R2 #3)
     expect(view.number).toMatchObject({ text: open.yourNumber!.words.en, sub: open.subject, door: { tip: { key: 'row.openRequest' } } })
     expect(view.state.mark).toBe(CUSTOMER_GROUP_ICON.REQUESTS)
     expect(view.promise).toMatchObject({ of: 'wanted' })

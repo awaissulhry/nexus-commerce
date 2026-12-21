@@ -133,10 +133,14 @@ export const EMAIL_LIST_LIMIT = 200
  * every state, as the Orders page reads them beside the orders) and the id looked for there — never asked one by one, where a Draft or
  * Sent order's id answers 404 (a console error on every open). Only a list cut short (more than one page of e-mail requests) still asks the
  * one read; an address that names no request at all goes to the e-mail page, which says so.
+ * FR-10 (fix round 2026-12-21, R2 #3): `email` — the address says the row is an e-mail request (`?k=email`, ../requests/model.ts
+ * EMAIL_KIND): the e-mail page at once, nothing read here (it reads GET /portal/inquiries/:id itself; another customer's id answers 404
+ * there, its neutral "not one of yours" words). Before, a person with the drafts right asked the draft read first: a 404 every open.
  */
 export type RequestRouteRead = { readonly kind: 'draft'; readonly record: DraftRecord } | { readonly kind: 'email' } | { readonly kind: 'noAccess' }
 
-export async function readRequestRoute(api: ApiClient, id: string, rights: { readonly mayDraft: boolean; readonly reads: boolean }, signal?: AbortSignal): Promise<RequestRouteRead> {
+export async function readRequestRoute(api: ApiClient, id: string, rights: { readonly mayDraft: boolean; readonly reads: boolean; readonly email?: boolean }, signal?: AbortSignal): Promise<RequestRouteRead> {
+  if (rights.email) return { kind: 'email' } // FR-10 (R2 #3): the e-mail page reads it, and only it
   if (rights.mayDraft) {
     try {
       const record = await fetchRequestRecord(api, id, signal)
