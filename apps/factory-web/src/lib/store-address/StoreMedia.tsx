@@ -18,7 +18,8 @@ import { useStoreAddress } from './StoreImage'
  *           Review B2 (never a loop): when nothing newer comes (a clock set wrong, a read that no longer names the file), the same
  *           address is given back as a plain element had it and is never asked about again (useStoreAddress `trusted`); a play the
  *           rule started itself is never renewed again either. FR-10b (review N10): the rule then plays it ONCE (as the plain element
- *           would have) — a voice note's first press is never eaten, a film without controls never stays frozen.
+ *           would have) — a voice note's first press is never eaten, a film without controls never stays frozen. FR-24 (review N11): a
+ *           waiting play the part lets go (`cancel`: another voice note started) never starts; the address still comes.
  *   failed  an element that fails anyway (a 403: a clock set wrong, the address died mid-film) asks a fresh one ONCE and goes on
  *           (playing again if it was playing); a second failure is final and the caller's own `onError` hears it. Review S1: an
  *           error while a fresh address is read is the old address's (the element keeps loading it): ignored. Review S2: once the
@@ -36,6 +37,11 @@ export interface StoreMediaState {
   readonly failed: (element?: HTMLMediaElement | null) => boolean
   /** The element plays (its `playing` event): after a failure, the fresh address works — a later failure may ask once more (review S2). */
   readonly playing: () => void
+  /**
+   * FR-24 (review N11 of FR-10b): a play that waits for a fresh address is let go — the address still comes, nothing plays (another
+   * voice note started: VoiceBubble's one note at a time). A play already begun is the part's to pause.
+   */
+  readonly cancel: () => void
 }
 
 /** The ONE rule of a stored file's sound or film (see the file's head); `element` is the part's own ref to its `<audio>` / `<video>`. */
@@ -87,7 +93,10 @@ export function useStoreMedia(src: string | null | undefined, element: RefObject
     started.current = undefined // its `play` came first (or never came): the mark is spent
     loaded()
   }
-  return { url, phase, play, onPlay, failed, playing }
+  const cancel = (): void => {
+    playNext.current = false // FR-24 (review N11)
+  }
+  return { url, phase, play, onPlay, failed, playing, cancel }
 }
 
 type MediaProps<E extends HTMLMediaElement, A> = Omit<A, 'src' | 'ref'> & {

@@ -8,8 +8,12 @@ import { useStoreMedia } from '../../../store-address/StoreMedia' // FR-10 (R3 #
 import { landedLength, mss, PROBE_AT, progressOf } from '../model'
 import '../voice.css'
 
-/** One note plays at a time in the whole page (prototype app.js :121): a new play pauses the one before. */
-let playingNow: HTMLAudioElement | null = null
+/**
+ * One note plays at a time in the whole page (prototype app.js :121): a new play stops every other note. FR-24 (review N11 of FR-10b):
+ * the one playing is paused, AND a note still waiting for its fresh address lets that play go (useStoreMedia `cancel`) — before, it
+ * was already paused, so the pause did nothing and it started too when its address came: two notes at once.
+ */
+const notes = new Set<{ stop: () => void }>()
 
 /**
  * owr-s1-5 step 5.2 (prototype chat.js :56, app.js :121; css v2.css :564-569) — a voice note in a bubble: the round primary play / pause
@@ -31,12 +35,20 @@ export function VoiceBubble({ fileId, door = 'office', seconds }: { fileId: stri
   const kept = typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0 ? seconds : null
   const [length, setLength] = useState<number | null>(kept)
   const [at, setAt] = useState(0)
-  useEffect(
-    () => () => {
-      if (playingNow === audio.current) playingNow = null
-    },
-    [],
-  )
+  // FR-24 (review N11): this note in the page's set; its `stop` uses this draw's rule.
+  const note = useRef<{ stop: () => void }>({ stop: () => undefined })
+  note.current.stop = () => {
+    media.cancel()
+    const element = audio.current
+    if (element && !element.paused) element.pause()
+  }
+  useEffect(() => {
+    const self = note.current
+    notes.add(self)
+    return () => {
+      notes.delete(self)
+    }
+  }, [])
   // owr-s1-11 (look rows r6 r7: "0:08" missing): a note the browser recorded as WebM carries no length in its head, so the metadata says
   // Infinity. Asking for a time far past the end makes the browser read the file to its end; the length is then known and the time goes
   // back to 0:00. While it looks, the played time is not shown.
@@ -70,8 +82,7 @@ export function VoiceBubble({ fileId, door = 'office', seconds }: { fileId: stri
     const element = audio.current
     if (!element || !link || probing.current) return
     if (!element.paused) return element.pause()
-    if (playingNow && playingNow !== element) playingNow.pause()
-    playingNow = element
+    for (const other of notes) if (other !== note.current) other.stop() // FR-24 (N11): the one playing, and one still waiting
     // FR-10 (R3 #4): a link that died since it was read is renewed first, then the note plays (useStoreMedia `play`).
     void media.play(element).catch(() => setPlaying(false))
   }

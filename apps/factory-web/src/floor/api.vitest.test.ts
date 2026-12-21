@@ -1,7 +1,7 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApiClient } from '../lib/api/client'
 import { ApiError } from '../lib/api/errors'
-import { acknowledgeNotice, enrolDevice, fetchDevice, fetchFloorState, fetchMe, lookupHide, lookupLocation, lookupWorkOrder, problemOf, signIn } from './api'
+import { acknowledgeNotice, enrolDevice, fetchDevice, fetchFloorState, fetchMe, leaveCrew, lookupHide, lookupLocation, lookupWorkOrder, problemOf, signIn, signOut, SIGN_OUT_GIVE_UP_MS } from './api'
 import { floorIconSvg, floorManifest } from './install'
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
@@ -129,6 +129,100 @@ describe('scan anything\'s lookups', () => {
     const sites = { sites: [{ id: 's', locations: [{ code: 'A1-STORE-01', name: 'Leather store', kind: 'BIN', status: 'ACTIVE', path: ['A1-STORE', 'A1-STORE-01'] }] }] }
     expect(await lookupLocation(api(() => json(200, sites)).client, 's', 'a1-store-01')).toEqual({ kind: 'location', code: 'A1-STORE-01', name: 'Leather store', locationKind: 'BIN', path: ['A1-STORE', 'A1-STORE-01'] })
     expect(await lookupLocation(api(() => json(200, sites)).client, 's', 'B9')).toBeNull()
+  })
+})
+
+// FR-24 (review B2 of FR-8b): a lapsed floor screen stops every tap until its sign-out returns (session-heartbeat.ts
+// `listenForTouches`); the sign-out had no time limit, so an API that hung left the tablet dead until the browser gave up. Now
+// FloorApp's sign-out (api.ts `signOut`, or `leaveCrew` on a crew) gives up after SIGN_OUT_GIVE_UP_MS and the screen signs out all the
+// same; the server ends the session at its own idle end. Written, not run (Owner rule: checks at the end).
+describe('FR-24 — a floor sign-out gives up after a few seconds', () => {
+  /** An answer of the API without the runtime's Response (no body stream to read under the fake clock). */
+  const answer = (body: unknown) => ({ ok: true, status: 200, headers: new Headers(), text: async () => JSON.stringify(body) }) as unknown as Response
+  /** A client whose fetch answers the CSRF read (unless `csrfHangs`) and leaves every other call hanging; `hears`: it rejects when aborted. */
+  function hanging(options: { hears: boolean; csrfHangs?: boolean }) {
+    const signals: (AbortSignal | null | undefined)[] = []
+    const fetch = vi.fn((url: string, init: RequestInit) => {
+      signals.push(init.signal)
+      if (url.endsWith('/auth/csrf') && !options.csrfHangs) return Promise.resolve(answer({}))
+      return new Promise<Response>((_, reject) => {
+        const signal = init.signal
+        if (options.hears && signal) signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+      })
+    })
+    return { client: createApiClient({ baseUrl: '/api', fetch: fetch as unknown as typeof globalThis.fetch, csrfToken: () => 'csrf-1' }), fetch, signals }
+  }
+  /** Whether a promise has ended by now, and with what. */
+  const track = <T>(promise: Promise<T>) => {
+    const state: { done: boolean; value: T | undefined } = { done: false, value: undefined }
+    void promise.then((value) => {
+      state.done = true
+      state.value = value
+    })
+    return state
+  }
+  /** Every promise callback due now has run (setImmediate is not faked). */
+  const flush = () => new Promise<void>((done) => setImmediate(done))
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('an API that never answers the sign-out: given up after SIGN_OUT_GIVE_UP_MS, the call aborted, and it resolves (the screen signs out)', async () => {
+    expect(SIGN_OUT_GIVE_UP_MS).toBeGreaterThanOrEqual(2_000) // a few seconds: a slow network still signs out on the server
+    expect(SIGN_OUT_GIVE_UP_MS).toBeLessThanOrEqual(10_000) // and the tablet is never dead for long
+    const { client, fetch, signals } = hanging({ hears: true })
+    const out = track(signOut(client))
+    await vi.advanceTimersByTimeAsync(SIGN_OUT_GIVE_UP_MS - 1)
+    await flush()
+    expect(out.done).toBe(false)
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/api/auth/csrf', '/api/floor/sign-out'])
+    expect(signals[1]).toBeInstanceOf(AbortSignal)
+    expect(signals[1]?.aborted).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    await flush()
+    expect(out.done).toBe(true)
+    expect(signals[1]?.aborted).toBe(true) // the request itself is cancelled, not left running
+    expect(signals[0]).toBe(signals[1]) // one limit for the CSRF read and the POST together
+  })
+
+  it('the same when the CSRF read hangs, and when a call never hears the abort', async () => {
+    for (const options of [{ hears: true, csrfHangs: true }, { hears: false }, { hears: false, csrfHangs: true }]) {
+      const { client, fetch } = hanging(options)
+      const out = track(signOut(client))
+      await vi.advanceTimersByTimeAsync(SIGN_OUT_GIVE_UP_MS)
+      await flush()
+      expect(out.done, JSON.stringify(options)).toBe(true)
+      expect(fetch.mock.calls.length, JSON.stringify(options)).toBe(options.csrfHangs ? 1 : 2) // a hanging CSRF read sends no POST
+    }
+  })
+
+  it('a crew member\'s sign-out (POST /floor/crew/leave) gives up too: `unavailable`, so the screen signs out with no crew strip', async () => {
+    const { client, fetch, signals } = hanging({ hears: true })
+    const out = track(leaveCrew(client))
+    await vi.advanceTimersByTimeAsync(SIGN_OUT_GIVE_UP_MS)
+    await flush()
+    expect(out.done).toBe(true)
+    expect(out.value).toMatchObject({ ok: false, problem: 'unavailable' })
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/api/auth/csrf', '/api/floor/crew/leave'])
+    expect(signals[1]?.aborted).toBe(true)
+  })
+
+  it('an API that answers in time: no wait, nothing aborted, no timer left; the crew strip as the API says', async () => {
+    const signals: (AbortSignal | null | undefined)[] = []
+    const fetch = async (url: string, init: RequestInit) => {
+      signals.push(init.signal)
+      return answer(url.endsWith('/floor/crew/leave') ? { status: 'left', crew: null } : {})
+    }
+    const client = createApiClient({ baseUrl: '/api', fetch: fetch as unknown as typeof globalThis.fetch, csrfToken: () => 'csrf-1' })
+    await signOut(client)
+    expect(await leaveCrew(client)).toEqual({ ok: true, value: null })
+    expect(signals).toHaveLength(4)
+    for (const signal of signals) expect(signal?.aborted).toBe(false)
+    expect(vi.getTimerCount()).toBe(0) // each limit's timer is cleared once its calls end
   })
 })
 
