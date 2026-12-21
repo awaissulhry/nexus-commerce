@@ -81,6 +81,19 @@ export async function walledLotIds(db: FactoryClient | CommandTx, actor: Actor, 
 }
 
 /**
+ * FR-1g: of these lots, the ones that are another customer's own material for THIS work order — the database's own rule for a work
+ * order's stock (Reservation_customer_owned, StockMove_customer_owned; cutissue's otherLotsOf): a work order takes our own lots (no
+ * owner) and its own customer's, never another customer's (a work order of no customer: no customer's). It asks no reader's grant:
+ * whoever works on the work order already reaches its customer (mayPick), and the floor and the system read it as the office does.
+ */
+export async function otherCustomersLotIds(db: FactoryClient | CommandTx, workOrder: { readonly partyId: string | null }, lotIds: readonly (string | null)[]): Promise<Set<string>> {
+  const ids = [...new Set(lotIds.filter((id): id is string => typeof id === 'string'))]
+  if (ids.length === 0) return new Set()
+  const rows = await db.lot.findMany({ where: { id: { in: ids }, AND: [{ ownerPartyId: { not: null } }, ...(workOrder.partyId ? [{ ownerPartyId: { not: workOrder.partyId } }] : [])] }, select: { id: true } })
+  return new Set(rows.map((row) => row.id))
+}
+
+/**
  * FR-1g (fix round 2026-12-21; the brand wall): lotWalled() as a list filter. With the owner as a nullable party column,
  * scopeWhere() keeps a lot only where one grant reaches its company, its site and its owner (can()'s rule): our own lots (no
  * owner) as before, a customer's own lot only for a person who reaches that customer there. For a person who reaches every

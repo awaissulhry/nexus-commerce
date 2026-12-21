@@ -138,8 +138,9 @@ async function lookUp(db: FactoryClient, code: string, type: ScanType | null): P
     for (const row of await db.inspection.findMany({ where: { number: is(code) }, select: { id: true, number: true, companyId: true, siteId: true, workOrderId: true, status: true }, take: MAX })) {
       found.push({ type: 'INSPECTION', id: row.id, code: row.number ?? code, label: row.status, companyId: row.companyId, siteId: row.siteId, workOrderIds: [row.workOrderId], recordStatus: row.status })
     }
-    for (const row of await db.incomingInspection.findMany({ where: { number: is(code) }, select: { id: true, number: true, companyId: true, siteId: true, lotId: true, status: true, lot: { select: { ownerPartyId: true } } }, take: MAX })) {
-      found.push({ type: 'INCOMING_INSPECTION', id: row.id, code: row.number, label: row.status, companyId: row.companyId, siteId: row.siteId, ...(row.lotId ? { lotId: row.lotId } : {}), recordStatus: row.status, lotOwnerId: row.lot?.ownerPartyId ?? null })
+    for (const row of await db.incomingInspection.findMany({ where: { number: is(code) }, select: { id: true, number: true, companyId: true, siteId: true, lotId: true, workOrderId: true, status: true, lot: { select: { ownerPartyId: true } } }, take: MAX })) {
+      // FR-1g: goods back from a workshop follow their work order (its customer), as the record does.
+      found.push({ type: 'INCOMING_INSPECTION', id: row.id, code: row.number, label: row.status, companyId: row.companyId, siteId: row.siteId, ...(row.lotId ? { lotId: row.lotId } : {}), ...(row.workOrderId ? { workOrderIds: [row.workOrderId] } : {}), recordStatus: row.status, lotOwnerId: row.lot?.ownerPartyId ?? null })
     }
   }
   return found

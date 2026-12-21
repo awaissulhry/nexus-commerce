@@ -40,6 +40,7 @@ export default defineIndexer({
         // B-PR-08a part 2: what it names a customer through (modules/quality/wall.ts NCR_FACTS).
         workOrderId: true,
         styleId: true,
+        lotId: true, // FR-1g: a customer's own lot names that customer
         sourceType: true,
         sourceId: true,
         links: { select: { recordType: true, recordId: true } },

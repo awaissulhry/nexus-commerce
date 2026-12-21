@@ -5,14 +5,20 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
 import { newId } from '@nexus/factory-domain/core/ids'
-import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
+import { can, type Actor, type Grant, type Permission } from '@nexus/factory-domain/core/permissions'
+import { RECORD_VIEW, type AlertRecordType } from '@nexus/factory-domain/quality/rules/alerts'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
+import { seed as seedReasons } from '../../../../../../packages/factory-db/seed/reasons'
+import { seed as seedSubcontractReceipts } from '../../../../../../packages/factory-db/seed/subcontract-receipts'
 import { seed as seedWarehouseDepth } from '../../../../../../packages/factory-db/seed/warehouse-depth'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { readsWholeHistory } from '../../../platform/audit/read'
+import { fileRecordScope, reachesFileRecord } from '../../../platform/files/record-scope'
+import { alertFactsOf } from '../../quality/rules/notices'
 
 /**
  * FR-1g (fix round 2026-12-21; the brand wall, Owner rule 2026-11-16: "One brand must not be able to see anything related to
@@ -22,15 +28,20 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
  * sent us (a copy of the seed's leather lot SEED-LOT-LEA-01, in quarantine), one hide of it on hand in A1-STORE-01, and one OPEN
  * incoming inspection of it, T-LOW-P1-IIN (a copy of the seed's SEED-IIN-0001: the seed's APPROVED plan INC-LEATHER v1).
  * T-LOW-P3-LIN is grey lining customer P3 sent us (a copy of SEED-LOT-LIN-01, in quarantine), 10 m on hand: the lining of the
- * seed's work order SEED-WO-0001 (P1's). Three people with the same rights: one limited to customer P2, one limited to P1, one
- * who reaches every customer. On the local stack with the app's real routes (a throwaway PostgreSQL 17 from the migrations,
- * the runtime logins: row-level security is real) and the factory-db seeds up to the warehouse in depth.
+ * seed's work order SEED-WO-0001 (P1's). T-LOW-P1-WSH is an OPEN incoming inspection of goods back from the workshop for
+ * SEED-WO-0001 (the seed's receipt of SEED-SC-0002; the workshop is P2). Three people with the same rights: one limited to customer
+ * P2, one limited to P1, one who reaches every customer. On the local stack with the app's real routes (a throwaway PostgreSQL 17
+ * from the migrations, the runtime logins: row-level security is real) and the factory-db seeds up to the warehouse in depth, the
+ * reasons and the subcontract receipts.
  *
  *   - the P2 person: every door of the lot, its hide or its inspection answers exactly as a made-up id (code and words, never
  *     the request id); the lists, tiles, counts and sums leave it out; nothing of P1's is in any answer;
  *   - the P1 person and the every-customer person: they read it, and the P1 person blocks it;
  *   - the pick lists of P1's work order: the P1 person is never offered, proposed or reserved P3's own lining; the every-customer
- *     person's pick list names it as today.
+ *     person's pick list names it as today; an issue of it answers as a made-up lot, for both;
+ *   - the files and the whole audit history of the inspection and the hide, the workshop's inspection and its receipt, the alert
+ *     bell of a final inspection, a workshop's inspection, a hold and an NCR, and a hold and an NCR of the lot (lists, counts, one):
+ *     the P2 person as a made-up id; the P1 and every-customer people as before.
  *
  * Run with `node scripts/factory/run-pg-tests.mjs modules/inventory/hides/lot-owner-wall` (one file).
  */
@@ -61,11 +72,14 @@ const A = {
   p1Hide: newId(),
   p1Inspection: newId(),
   p3Lining: newId(),
+  /** T-LOW-P1-WSH: goods back from the workshop for SEED-WO-0001 (P1's), an OPEN incoming inspection of the seed's receipt. */
+  p1Workshop: newId(),
 }
 const OWNED_CODE = 'T-LOW-P1-LEA'
 const HIDE_CODE = 'T-LOW-P1-H1'
 const INSPECTION_CODE = 'T-LOW-P1-IIN'
 const P3_CODE = 'T-LOW-P3-LIN'
+const WORKSHOP_CODE = 'T-LOW-P1-WSH'
 
 const grant = (permissions: Permission[], parties: Grant['parties'] = 'all'): Grant => ({ permissions, companies: 'all', sites: 'all', parties })
 const RIGHTS: Permission[] = [
@@ -81,6 +95,10 @@ const RIGHTS: Permission[] = [
   'quality.plans.view',
   'inventory.issue',
   'inventory.reserve',
+  'quality.holds.view',
+  'quality.holds.place',
+  'quality.ncr.view',
+  'quality.ncr.raise',
 ]
 const SESSIONS: Record<string, SessionContext> = {
   // The production unit: every customer.
@@ -135,6 +153,8 @@ beforeAll(async () => {
   database = await openFactoryDatabase({ connectionString: db.url(RUNTIME_LOGIN), pool: { max: 6 } })
   await seedCore({ db: database, namespace: ns })
   await seedWarehouseDepth({ db: database, namespace: ns })
+  await seedReasons({ db: database, namespace: ns })
+  const { receiptId } = await seedSubcontractReceipts({ db: database, namespace: ns })
   // Leather P1 sent us (no receipt line: a customer's lot by the database's rule, Lot_owner_check; it starts in quarantine and
   // needs the Cr VI test as our lot of the same article does), one hide of it on hand (a customer's own lot is never valued).
   await admin(
@@ -160,6 +180,15 @@ beforeAll(async () => {
        FROM "IncomingInspection" WHERE "tenantId" = $4 AND number = 'SEED-IIN-0001'`,
     [A.p1Inspection, INSPECTION_CODE, A.ownedLeather, A.tenant],
   )
+  // Goods back from the workshop for SEED-WO-0001 (P1's), as a person opens their inspection (the seed's receipt; the seed's approved
+  // incoming plan, a fixed sample of 1 of 1 piece), nobody's yet.
+  await admin(
+    `INSERT INTO "IncomingInspection" (id, "tenantId", "companyId", "siteId", number, "subcontractReceiptId", "workOrderId", "planVersionId", "lotSize", uom, "sampleSize")
+     SELECT $1, r."tenantId", o."companyId", r."siteId", $2, r.id, r."workOrderId", i."planVersionId", 1, 'PCS'::"Uom", 1
+       FROM "SubcontractReceipt" r JOIN "SubcontractOrder" o ON o.id = r."subcontractOrderId", "IncomingInspection" i
+      WHERE r.id = $3 AND i."tenantId" = $4 AND i.number = 'SEED-IIN-0001'`,
+    [A.p1Workshop, WORKSHOP_CODE, receiptId, A.tenant],
+  )
   // Grey lining customer P3 sent us, 10 m on hand beside our SEED-LOT-LIN-01: the lining SEED-WO-0001 (P1's) uses.
   await admin(
     `INSERT INTO "Lot" (id, "tenantId", "companyId", "siteId", "itemId", "itemColourId", code, "requiresCrViTest", "crViLimitMgKg", "ownerPartyId")
@@ -173,7 +202,7 @@ beforeAll(async () => {
   )
   leatherItem = (await admin<{ itemId: string }>(`SELECT "itemId"::text AS "itemId" FROM "Lot" WHERE id = $1`, [A.leatherLot]))[0]!.itemId
   const strings = (rows: Json[]) => rows.flatMap((row) => Object.values(row).filter((value): value is string => typeof value === 'string' && value.length > 0))
-  p1 = [A.P1, ...strings(await admin(`SELECT code, "legalName", "tradeName" FROM "Party" WHERE id = $1`, [A.P1])), A.ownedLeather, OWNED_CODE, A.p1Hide, HIDE_CODE, A.p1Inspection, INSPECTION_CODE]
+  p1 = [A.P1, ...strings(await admin(`SELECT code, "legalName", "tradeName" FROM "Party" WHERE id = $1`, [A.P1])), A.ownedLeather, OWNED_CODE, A.p1Hide, HIDE_CODE, A.p1Inspection, INSPECTION_CODE, A.p1Workshop, WORKSHOP_CODE]
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
     { database, logger: false, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null) },
@@ -199,6 +228,11 @@ describe('FR-1g: the seed is what the test says', () => {
     expect((await admin(`SELECT i.status::text AS status, v.status::text AS plan FROM "IncomingInspection" i JOIN "InspectionPlanVersion" v ON v.id = i."planVersionId" WHERE i.id = $1 AND i."lotId" = $2`, [A.p1Inspection, A.ownedLeather]))[0]).toEqual({ status: 'OPEN', plan: 'APPROVED' })
     expect((await admin(`SELECT "ownerPartyId"::text AS owner, "itemId"::text AS item FROM "Lot" WHERE id = $1`, [A.p3Lining]))[0]).toEqual({ owner: A.P3, item: (await admin(`SELECT "itemId"::text AS item FROM "Lot" WHERE id = $1`, [A.liningLot]))[0]!.item })
     expect((await admin(`SELECT "partyId"::text AS party FROM "WorkOrder" WHERE id = $1`, [A.workOrder]))[0]).toEqual({ party: A.P1 })
+  })
+
+  it("T-LOW-P1-WSH is an OPEN inspection of goods back from the workshop for SEED-WO-0001 (P1's); a final inspection of it exists", async () => {
+    expect((await admin(`SELECT status::text AS status, "workOrderId"::text AS "workOrderId", "lotId" FROM "IncomingInspection" WHERE id = $1`, [A.p1Workshop]))[0]).toEqual({ status: 'OPEN', workOrderId: A.workOrder, lotId: null })
+    expect((await admin(`SELECT id FROM "Inspection" WHERE "workOrderId" = $1`, [A.workOrder])).length).toBeGreaterThan(0)
   })
 })
 
@@ -350,10 +384,14 @@ describe('FR-1g: incoming inspections of the lot (quality/incoming, quality/queu
     if (!version) throw new Error(`${INSPECTION_CODE} has no plan version.`)
     const url = `/quality/plans/${version.planId}/versions/${version.versionId}`
     const [every, p2] = [await ok('every', 'GET', url), await ok('p2', 'GET', url)]
-    expect(every.records.map((row: Json) => row.id)).toContain(A.p1Inspection)
-    expect(p2.records.map((row: Json) => row.id)).not.toContain(A.p1Inspection)
-    expect(every.version.usedBy.incoming - p2.version.usedBy.incoming).toBe(1)
+    // T-LOW-P1-WSH (goods back from the workshop for P1's work order) runs on the same version: walled the same way.
+    for (const id of [A.p1Inspection, A.p1Workshop]) {
+      expect(every.records.map((row: Json) => row.id)).toContain(id)
+      expect(p2.records.map((row: Json) => row.id)).not.toContain(id)
+    }
+    expect(every.version.usedBy.incoming - p2.version.usedBy.incoming).toBe(2)
     expect(JSON.stringify(p2.records)).not.toContain(INSPECTION_CODE)
+    expect(JSON.stringify(p2.records)).not.toContain(WORKSHOP_CODE)
   })
 })
 
@@ -389,5 +427,153 @@ describe("FR-1g: the pick lists (inventory/issue) and the reserve: another custo
     expect(said(walled.json())).toEqual(said(madeUp.json()))
     holdsNothingOfP3(walled.json())
     expect(await admin(`SELECT id FROM "Reservation" WHERE "lotId" = $1`, [A.p3Lining])).toEqual([])
+  })
+
+  it("an issue of P3's lining to P1's work order answers exactly as a made-up lot, for the P1 and the every-customer people, and moves nothing", async () => {
+    const issue = (session: string, lotId: string) => call(session, 'POST', `/inventory/picking/work-orders/${A.workOrder}/issue`, { lotId, quantity: '1' })
+    for (const session of ['p1', 'every']) {
+      const walled = await issue(session, A.p3Lining)
+      const madeUp = await issue(session, newId())
+      // Not stock of this work order (the database's own rule, StockMove_customer_owned): never named, never a database refusal.
+      expect(walled.statusCode, walled.body).toBe(400)
+      expect(madeUp.statusCode, madeUp.body).toBe(400)
+      expect(said(walled.json())).toEqual(said(madeUp.json()))
+      holdsNothingOfP3(walled.json())
+    }
+    expect(await admin(`SELECT id FROM "StockMove" WHERE "lotId" = $1 AND reason = 'ISSUE'`, [A.p3Lining])).toEqual([])
+  })
+})
+
+describe("FR-1g: goods back from a workshop follow their work order's customer (quality/incoming)", () => {
+  it('the receipt and its inspection: the P2 person (the workshop’s own party) gets a made-up id’s 404; the P1 and every-customer people read them', async () => {
+    const [receipt] = await admin<{ id: string }>(`SELECT "subcontractReceiptId"::text AS id FROM "IncomingInspection" WHERE id = $1`, [A.p1Workshop])
+    if (!receipt) throw new Error(`${WORKSHOP_CODE} is missing.`)
+    await asUnknown('GET', (id) => `/quality/incoming/receipts/${id}`, receipt.id)
+    await asUnknown('GET', (id) => `/quality/incoming/${id}`, A.p1Workshop)
+    // Opening one names the receipt in the body.
+    const opened = await call('p2', 'POST', '/quality/incoming', { subcontractReceiptId: receipt.id })
+    const madeUp = await call('p2', 'POST', '/quality/incoming', { subcontractReceiptId: newId() })
+    expect(opened.statusCode, opened.body).toBe(404)
+    expect(said(opened.json())).toEqual(said(madeUp.json()))
+    holdsNothingOfP1(opened.json())
+    for (const session of ['p1', 'every']) {
+      expect((await ok(session, 'GET', `/quality/incoming/${A.p1Workshop}`)).inspection).toMatchObject({ id: A.p1Workshop, subject: 'WORKSHOP' })
+      await ok(session, 'GET', `/quality/incoming/receipts/${receipt.id}`)
+    }
+  })
+
+  it("the list and the inspector queue: the P2 person's leave it out; the P1 and every-customer people's hold it", async () => {
+    const ids = (body: Json) => body.items.map((row: Json) => row.id)
+    const keys = (body: Json) => body.rows.map((row: Json) => row.key)
+    const list = '/quality/incoming?limit=200'
+    const queue = '/quality/queue?scope=all&kind=INCOMING&limit=200'
+    const [listP2, queueP2] = [await ok('p2', 'GET', list), await ok('p2', 'GET', queue)]
+    expect(ids(listP2)).not.toContain(A.p1Workshop)
+    expect(keys(queueP2)).not.toContain(`IncomingInspection:${A.p1Workshop}`)
+    holdsNothingOfP1(listP2)
+    holdsNothingOfP1(queueP2)
+    for (const session of ['p1', 'every']) {
+      expect(ids(await ok(session, 'GET', list))).toContain(A.p1Workshop)
+      expect(keys(await ok(session, 'GET', queue))).toContain(`IncomingInspection:${A.p1Workshop}`)
+    }
+  })
+
+  it('the queue scan of its number: an unknown code for the P2 person; the P1 and every-customer people find it', async () => {
+    const scan = (session: string, code: string) => ok(session, 'GET', `/quality/queue/scan?code=${code}`)
+    const asTyped = (body: Json, code: string) => JSON.parse(JSON.stringify(body).split(code).join('<code>'))
+    const madeUp = WORKSHOP_CODE.replace('P1', 'P9')
+    const walled = await scan('p2', WORKSHOP_CODE)
+    expect(walled).toMatchObject({ found: null, outcome: 'NOTHING', open: null, start: null })
+    expect(asTyped(walled, WORKSHOP_CODE)).toEqual(asTyped(await scan('p2', madeUp), madeUp))
+    for (const session of ['p1', 'every']) expect((await scan(session, WORKSHOP_CODE)).found).toMatchObject({ type: 'INCOMING_INSPECTION', id: A.p1Workshop })
+  })
+})
+
+/** An office person holding `permissions` for these customers ('all': every customer), as the routes' decisions read one. */
+const officeActor = (permissions: Permission[], parties: Grant['parties']): Actor => ({ audience: 'office', tenantId: A.tenant, grants: [grant(permissions, parties)] })
+
+describe("FR-1g: files and audit history of the lot's records (platform/files, platform/audit)", () => {
+  it('the inspection and the hide of P1’s lot, and the workshop’s inspection: the P2 person reaches neither their files nor their whole history; the P1 and every-customer people do', async () => {
+    const records = [['IncomingInspection', A.p1Inspection], ['Hide', A.p1Hide], ['IncomingInspection', A.p1Workshop]] as const
+    for (const [recordType, recordId] of records) {
+      const found = await database.withScope({ audience: 'office', tenantId: A.tenant, actorId: A.member }, (client) => fileRecordScope(client, A.tenant, { recordType, recordId }))
+      const files = (parties: Grant['parties']) => reachesFileRecord(officeActor(['files.read'], parties), 'files.read', found, null)
+      const history = (parties: Grant['parties']) => database.withScope({ audience: 'office', tenantId: A.tenant, actorId: A.member }, (client) => readsWholeHistory(client, officeActor(['audit.read'], parties), recordType, recordId))
+      expect(files([A.P2]), `${recordType} files, P2`).toBe(false)
+      expect(files([A.P1]), `${recordType} files, P1`).toBe(true)
+      expect(files('all'), `${recordType} files, every customer`).toBe(true)
+      expect(await history([A.P2]), `${recordType} history, P2`).toBe(false)
+      expect(await history([A.P1]), `${recordType} history, P1`).toBe(true)
+      expect(await history('all'), `${recordType} history, every customer`).toBe(true)
+    }
+  })
+})
+
+describe('FR-1g: the alert bell (quality/rules notices)', () => {
+  it("a final inspection of P1's work order, an inspection of P1's lot and the workshop's inspection name P1: the P2 person's bell check fails, the P1 and every-customer people's pass", async () => {
+    const [final] = await admin<{ id: string }>(`SELECT id::text AS id FROM "Inspection" WHERE "workOrderId" = $1 ORDER BY "createdAt" LIMIT 1`, [A.workOrder])
+    if (!final) throw new Error('SEED-WO-0001 has no final inspection.')
+    const records: [AlertRecordType, string][] = [['Inspection', final.id], ['IncomingInspection', A.p1Inspection], ['IncomingInspection', A.p1Workshop]]
+    for (const [recordType, recordId] of records) {
+      const facts = await database.withScope({ audience: 'office', tenantId: A.tenant, actorId: A.member }, (client) => alertFactsOf(client, recordType, recordId))
+      expect(facts?.scope.partyId, recordType).toBe(A.P1)
+      const rings = (parties: Grant['parties']) => can(officeActor([RECORD_VIEW[recordType]], parties), RECORD_VIEW[recordType], facts!.scope)
+      expect(rings([A.P2])).toBe(false)
+      expect(rings([A.P1])).toBe(true)
+      expect(rings('all')).toBe(true)
+    }
+  })
+})
+
+describe("FR-1g: a hold and an NCR of P1's lot (quality/holds, quality/ncr)", () => {
+  let holdId = ''
+  let ncrId = ''
+  let before: Record<string, { holds: number; ncrs: number }> = {}
+  const counts = async (session: string) => ({ holds: (await ok(session, 'GET', '/quality/holds/counts')).counts.open as number, ncrs: (await ok(session, 'GET', '/quality/ncr/counts')).counts.open as number })
+
+  beforeAll(async () => {
+    for (const session of ['p1', 'p2', 'every']) before[session] = await counts(session)
+    holdId = (await ok('every', 'POST', '/quality/holds', { subjectType: 'Lot', subjectIds: [A.ownedLeather], reasonCode: 'QUALITY_CHECK', reasonNote: 'FR-1g wall test.' }, 201)).hold.id
+    // An NCR that names the lot only by its lot (no source, no link).
+    ncrId = (await ok('every', 'POST', '/quality/ncr', { siteId: A.site, title: 'FR-1g wall test: grain cracks', severity: 'MINOR', quantityAffected: '1', uom: 'FT2', lotId: A.ownedLeather }, 201)).record.ncr.id
+  }, 60_000)
+
+  it('the counts: the P2 person’s stay as they were; the P1 and every-customer people’s count one more of each', async () => {
+    expect(await counts('p2')).toEqual(before.p2)
+    for (const session of ['p1', 'every']) expect(await counts(session)).toEqual({ holds: before[session]!.holds + 1, ncrs: before[session]!.ncrs + 1 })
+  })
+
+  it("the lists: the P2 person's leave them out and never name the lot; the P1 and every-customer people's hold them", async () => {
+    const holds = async (session: string) => (await ok(session, 'GET', '/quality/holds?status=ALL')).holds as Json[]
+    const ncrs = async (session: string) => (await ok(session, 'GET', '/quality/ncr?open=false')).items as Json[]
+    const [holdsP2, ncrsP2] = [await holds('p2'), await ncrs('p2')]
+    expect(holdsP2.map((row) => row.id)).not.toContain(holdId)
+    expect(ncrsP2.map((row) => row.id)).not.toContain(ncrId)
+    expect(JSON.stringify([holdsP2, ncrsP2])).not.toContain(OWNED_CODE)
+    for (const session of ['p1', 'every']) {
+      expect((await holds(session)).map((row) => row.id)).toContain(holdId)
+      expect((await ncrs(session)).map((row) => row.id)).toContain(ncrId)
+    }
+  })
+
+  it('one hold, its goods, one NCR: the P2 person gets a made-up id’s 404; the P1 and every-customer people read them', async () => {
+    await asUnknown('GET', (id) => `/quality/holds/${id}`, holdId)
+    await asUnknown('GET', (id) => `/quality/holds/${id}/affected`, holdId)
+    await asUnknown('GET', (id) => `/quality/ncr/${id}`, ncrId)
+    for (const session of ['p1', 'every']) {
+      await ok(session, 'GET', `/quality/holds/${holdId}`)
+      await ok(session, 'GET', `/quality/ncr/${ncrId}`)
+    }
+  })
+
+  it("their alert bell names P1: the P2 person's bell check fails, the P1 and every-customer people's pass", async () => {
+    for (const [recordType, recordId] of [['QualityHold', holdId], ['Nonconformance', ncrId]] as [AlertRecordType, string][]) {
+      const facts = await database.withScope({ audience: 'office', tenantId: A.tenant, actorId: A.member }, (client) => alertFactsOf(client, recordType, recordId))
+      expect(facts?.scope.partyId, recordType).toBe(A.P1)
+      const rings = (parties: Grant['parties']) => can(officeActor([RECORD_VIEW[recordType]], parties), RECORD_VIEW[recordType], facts!.scope)
+      expect(rings([A.P2])).toBe(false)
+      expect(rings([A.P1])).toBe(true)
+      expect(rings('all')).toBe(true)
+    }
   })
 })

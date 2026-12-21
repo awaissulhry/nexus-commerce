@@ -10,6 +10,8 @@ import { asTenantSystem } from '../../production/bundles/codes'
 import { readReceipt, type ReceiptRow } from '../../purchasing/subcontracting/inspection'
 import { lotWalled } from '../../inventory/trace/wall'
 import { actorOf } from '../../../core/context'
+import type { WorkOrderReach } from '../../production/work-orders/scope'
+import { mayOnWorkOrder, workOrderReachOf } from '../wall' // FR-1g
 
 /**
  * What the incoming inspection's reads and commands share (B-W2b-98): the columns, one lot and one inspection as the
@@ -132,6 +134,16 @@ export async function receiptAs(caller: CommandCaller, context: Inspector, recei
   return reader.withClient((client) => readReceipt(client, receiptId))
 }
 
+/**
+ * FR-1g (fix round 2026-12-21; the brand wall): the work order goods back from a workshop are of — its company, site and customer —
+ * read as receiptAs reads the receipt; null: gone. The receipt and its inspection follow that customer (mayOnWorkOrder: one of no
+ * customer, every customer only), so another customer's is not found, as a wrong id.
+ */
+export async function receiptWorkOrderAs(caller: CommandCaller, context: Inspector, workOrderId: string): Promise<WorkOrderReach | null> {
+  const reader = context.audience === 'floor' ? asTenantSystem(caller, context) : caller
+  return (await reader.withClient((client) => workOrderReachOf(client, [workOrderId]))).get(workOrderId) ?? null
+}
+
 /** What an inspection is of: a lot (with its item), or goods back from a workshop (B-W2b-111), exactly one. */
 export interface Subject {
   readonly lot: LotRow | null
@@ -154,7 +166,11 @@ export async function incomingFor(caller: CommandCaller, inspectionId: string, p
     if (!reaches(permission)) throw new ForbiddenError("This needs a right your role does not hold over the inspection's company and site.")
     return { row, lot, receipt: null, context }
   }
-  if (!mayOn(context, permission, row)) throw new ForbiddenError("This needs a right your role does not hold over the inspection's company and site.")
+  // FR-1g: goods back from a workshop follow their work order's customer (receiptWorkOrderAs).
+  const work = row.workOrderId ? await receiptWorkOrderAs(caller, context, row.workOrderId) : null
+  const reachesWork = (right: Permission): boolean => work !== null && mayOn(context, right, row) && mayOnWorkOrder(context, right, work)
+  if (!(reachesWork(QUALITY_INCOMING_VIEW) || reachesWork(permission))) throw new NotFoundError('Incoming inspection not found.')
+  if (!reachesWork(permission)) throw new ForbiddenError("This needs a right your role does not hold over the inspection's company and site.")
   const receipt = await receiptAs(caller, context, row.subcontractReceiptId!)
   if (!receipt) throw new NotFoundError('Incoming inspection not found.')
   return { row, lot: null, receipt, context }
