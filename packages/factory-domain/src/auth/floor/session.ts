@@ -1,12 +1,13 @@
-import type { Issue } from '../../core/errors'
+import { DomainError, type Issue } from '../../core/errors'
 import { BUSINESS_TIME_ZONE, businessDate } from '../../core/time'
 
 /**
  * How long a floor session lives (plan A1 §3.10 "Floor"; feature PLT-060: shared tablets sign out, so work books to
  * the right person). One operator per device; a session ends at the first of:
  *
- *   idle        no request for `idleMinutes` (a site setting, 10 by default); the idle end slides forward with use,
- *               at most once a minute (bookkeeping, like office sessions), never past the shift end;
+ *   idle        no request for `idleMinutes` (a site setting, 10 by default) and one idle step more (the slack, below);
+ *               the idle end slides forward with use, at most every half step (bookkeeping, like office sessions),
+ *               never past the shift end;
  *   shift end   the first of the site's shift ends (`HH:MM`, the site's time zone) at least 30 minutes after sign-in,
  *               so signing in just before a change of shift lasts the next shift; never more than 12 hours;
  *   an end      sign-out, switch of operator, a revoked device or badge, a deactivated worker, a PIN reset.
@@ -21,7 +22,7 @@ export const FLOOR_SESSION = Object.freeze({
   maxMs: 12 * 60 * 60_000,
   /** A shift end closer than this to the sign-in is skipped (the person works the next shift). */
   shiftEndGraceMs: 30 * 60_000,
-  /** The idle end is moved at most this often (one write a minute per session, not one per request). */
+  /** The device's last contact is written at most this often; also the longest idle step (`idleStepMs`). */
   slideEveryMs: 60_000,
   /** Most shift ends a site may list. */
   maxShiftEnds: 12,
@@ -100,10 +101,48 @@ export function sessionEndsAt(startedAt: Date, timing: Pick<FloorTiming, 'shiftE
   return new Date(best)
 }
 
-/** The idle end after a request at `now`: `idleMinutes` later, never after the session's end. */
-export function idleEndAt(now: Date, idleMinutes: number, endsAt: Date): Date {
-  return new Date(Math.min(now.getTime() + idleMinutes * 60_000, endsAt.getTime()))
+/**
+ * Fix round 21 Dec (FR-8, R3 #10): the idle step of a site — min(60 s, idle / 4); 15 s for 1 minute, 60 s from 4 minutes.
+ *
+ * The tablet's screen signs out `idleMinutes` after its last touch (apps/factory-web floor/model.ts `idleWarnAfterMs` + the
+ * 30-second countdown). The server sees requests, not touches, so three numbers tie the two together:
+ *   the slack        the idle end is the last move + `idleMinutes` + ONE step (`idleEndAt`);
+ *   the slide        a request moves the idle end when HALF a step passed since the last move (`idleSlideEveryMs`);
+ *   the heartbeat    a touched screen asks GET /floor/me when HALF a step passed since it last asked (the floor app).
+ * Half + half = the slack, so the server's end always falls after the screen's own sign-out: it never ends a session the
+ * screen still holds.
+ *
+ * The screen is the guard, the server a backstop. Every floor request moves the end, a person's or not: the open pages re-read
+ * every 20–60 s, the live stream and the queue re-read too. So while a floor page is open the server never ends the session by
+ * itself; only the screen's own sign-out does. The end comes at most idle + one step after the last request only once the page
+ * is closed or frozen and sends nothing. A reload resumes the last person (GET /floor/me moves the end again), and a failed
+ * sign-out leaves the session up to idle + one step. Letting only requests a person caused move the end is its own task.
+ */
+export function idleStepMs(idleMinutes: number): number {
+  return Math.min(FLOOR_SESSION.slideEveryMs, (idleMinutes * 60_000) / 4)
 }
+
+/** FR-8: how long after the last move a request moves the idle end again (half a step; see `idleStepMs`). */
+export const idleSlideEveryMs = (idleMinutes: number): number => idleStepMs(idleMinutes) / 2
+
+/**
+ * The idle end after a request at `now`: `idleMinutes` and one idle step later (FR-8: the slack, see `idleStepMs`), never
+ * after the session's end. Every writer of a floor session's idle end takes it from here: a sign-in, the authenticator's
+ * slide (and the crew's, which follows it), a crew arrival.
+ */
+export function idleEndAt(now: Date, idleMinutes: number, endsAt: Date): Date {
+  return new Date(Math.min(now.getTime() + idleMinutes * 60_000 + idleStepMs(idleMinutes), endsAt.getTime()))
+}
+
+/**
+ * FR-8 (R3 F4): the issue a floor request's 401 carries when its session ran out by idle time — the floor screen then says
+ * the idle words ("signed out after a time without use"), not "shift end, or the office". The API's own words are for logs.
+ */
+export const FLOOR_IDLE_ISSUE = 'session/IDLE'
+const IDLE_WORDS = 'Your sign-in ended after a time without use. Sign in again.'
+
+/** FR-8: the 401 of a request whose floor session ran out by idle time (the authenticator throws it). */
+export const floorIdleEnded = (): DomainError => new DomainError('unauthenticated', IDLE_WORDS, [{ path: FLOOR_IDLE_ISSUE, message: IDLE_WORDS }])
 
 export type FloorSessionState = 'live' | 'ended' | 'idle' | 'shift_end'
 

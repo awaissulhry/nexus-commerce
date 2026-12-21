@@ -289,10 +289,14 @@ export function noticePages(body: string): string[] {
 
 export const IDLE_WARN_MS = 30_000
 
-/** When the overlay starts: the site's idle minutes less the countdown (at least one minute of quiet). */
+/**
+ * When the overlay starts: the site's idle minutes less the countdown, so the sign-out comes exactly the site's idle minutes
+ * after the last touch. Fix round 21 Dec (FR-8, R3 #10): at least 30 s of quiet (was a minute: a 1-minute site signed out
+ * after 90 s).
+ */
 export function idleWarnAfterMs(idleMinutes: number): number {
   const minutes = Number.isFinite(idleMinutes) && idleMinutes > 0 ? idleMinutes : 10
-  return Math.max(60_000, minutes * 60_000 - IDLE_WARN_MS)
+  return Math.max(IDLE_WARN_MS, minutes * 60_000 - IDLE_WARN_MS)
 }
 
 // ---- the new PIN (fix round 21 Dec, FR-5 / R3 #13: the API's own rules, factory-domain auth/floor/pin-rules) ----

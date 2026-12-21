@@ -509,17 +509,41 @@ export function recordAddress(record: RecordRef, built: ReadonlySet<string>): st
 const SHEET_TABS: Readonly<Record<string, string>> = Object.freeze({ CONFIRMED: 'confirmed', IN_PRODUCTION: 'production', READY: 'ready' })
 
 /**
+ * FR-11 (fix round 2026-12-21, R2 #4–#5): the doors that count orders by their FACTS (Today's flow strip and deposit panel, Sales reports'
+ * backlog) → the sheet's door terms (factory-domain views/filters/lists/sales ORDER_SHEET_FILTERS `deposit` and `stage`), which the API asks
+ * of the same facts: each opens exactly the orders it counted. Exact queries only: a query with anything more opens no page.
+ */
+const SHEET_DOORS: ReadonlyArray<readonly [Readonly<Record<string, string>>, string]> = [
+  [{ status: 'CONFIRMED', deposit: 'OPEN' }, 'stage:deposit'], // the flow's "Waiting for deposit"
+  [{ deposit: 'OPEN' }, 'deposit:open'], // Today's "Which orders wait for their deposit?" (any step)
+  [{ status: 'PARTLY_SHIPPED' }, 'stage:partly'],
+  [{ status: 'SHIPPED' }, 'stage:shipped'],
+  [{ open: 'true' }, 'stage:open'], // the open orders (OPEN_STATUSES): Sales reports' backlog
+]
+
+const sameQuery = (a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>): boolean => {
+  const keys = Object.keys(a)
+  return keys.length === Object.keys(b).length && keys.every((key) => b[key] === a[key])
+}
+
+/**
  * Sales › Orders is the office's Orders sheet (areas/sales/orders/list/office-sheet): it reads only its own terms — `life` (a tab), `q`,
  * `view`, `withdrawn`, `party`, `new` and the filter bar's `f` (use-office-sheet.ts) — never GET /sales/orders' own filters. A door made
  * from that list (Today's "See all", the flow strip's stages, a number's list) opens the sheet with the term that shows those orders; a
  * filter the sheet has nothing for opens no page (null: never a "See all" that shows other orders than it names).
  *   late=true                                  → f=promised:late (the bar's Promised · Late: the API's same rule, orders.ts lateWhere)
  *   status=CONFIRMED · IN_PRODUCTION · READY   → life=confirmed · production · ready (the sheet's tabs)
- *   deposit=OPEN, status=PARTLY_SHIPPED or SHIPPED, two filters at once, any other → null
+ *   status=CONFIRMED & deposit=OPEN            → f=stage:deposit (FR-11: Confirmed by the facts, its deposit open)
+ *   deposit=OPEN                               → f=deposit:open (FR-11: an open deposit, at any step)
+ *   status=PARTLY_SHIPPED · SHIPPED            → f=stage:partly · stage:shipped (FR-11: by the facts, under All)
+ *   open=true                                  → f=stage:open (FR-11: the open orders by the facts)
+ *   any other, or one of these with more       → null
  */
 export function orderSheetTermsOf(query: Readonly<Record<string, string>>): Readonly<Record<string, string>> | null {
   const entries = Object.entries(query)
   if (entries.length === 0) return {}
+  const door = SHEET_DOORS.find(([asked]) => sameQuery(asked, query))
+  if (door) return { f: door[1] }
   if (entries.length > 1) return null
   const [name, value] = entries[0]!
   if (name === 'late' && value === 'true') return { f: 'promised:late' }
