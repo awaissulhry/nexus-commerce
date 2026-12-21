@@ -33,6 +33,7 @@ import { RequestPeople } from './RequestPeople' // owr-s2-16b: the People card l
 import { BandDoorsRow, BandLive } from '../../record/band/view/BandDoors' // owb-of-lm20; owr-s2-27b: + the band's More actions in Order facts
 import { CustomerOverrideSlot } from '../../../../_shared/customer-override/slot' // owr-s1-r5-3: "Decide for <customer>…" on the design's row (as the confirmed order's)
 import './draft-overview.css'
+import '../../record/view/overview/people.css' // FR-12 (R2 #1): the People card's narrow-card rule (its doors wrap inside the card at 390 px)
 
 /**
  * owb-of-lm14 (LOOK MATCH B11; prototype rec.js orderBody for a Sent order, SEED-SO-0108) — a Draft or Sent order on its office page
@@ -303,6 +304,7 @@ export function DraftOverview({ record, page = null, life, number, customer, pre
             owr-s2-38 step 1: "+ Add people" in its head for who may (the thread's Followers; see addPeopleOf). */}
         {people ? (
           <OverviewCard
+            className="fw-so-people" /* FR-12 (R2 #1): the confirmed order's People card hook, so people.css keeps its doors inside the card */
             icon={<Users aria-hidden />}
             tone="blue"
             count={people.length || null}

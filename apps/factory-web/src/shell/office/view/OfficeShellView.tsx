@@ -23,6 +23,7 @@ import { CommandPaletteView } from '../../palette/view/CommandPaletteView'
 import { CompanySwitcherView, switcherMenuItems, type CompanySwitcherViewModel } from '../../switcher/view/CompanySwitcherView'
 import { MFA_HINT_ID } from '../mfa-hint'
 import { areaTabHref, phoneBarOf, type LastPages } from '../phone-bar'
+import { navRowDoorOf } from '../use-nav-counts' // FR-12 (R2 #20): the Incoming row opens its "to answer" rows
 import '../office-shell.css'
 import '../../../lib/band/band-row.css' // N17: the header row of both doors
 import '../../../lib/people-picture/person-tone.css' // owr-b-62: the person's own colour
@@ -511,7 +512,7 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
                 chrome={chrome}
                 navigationLabel={t('subnav.label', { area: headArea.label })}
                 title={headArea.label}
-                groups={areaSubNavGroups(headArea, { path: model.path, href: toHref, count })}
+                groups={areaSubNavGroups(headArea, { path: model.path, href: (address) => toHref(navRowDoorOf(address, count)), count }) /* FR-12 (R2 #20): a counted row's link opens what its number counts (Incoming › To answer); its address stays the row's */}
                 onNavigate={(event, item) => openRow(event, item.href)}
                 navigationOpen={areaNavOpen}
                 onNavigationOpenChange={setAreaNavOpen}
