@@ -17,7 +17,7 @@ import {
 import { leftShipmentNumbers, type TraceView } from '@nexus/factory-domain/compliance/register/trace'
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere, type Actor, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
+import { can, grantsFor, reachesEveryParty, scopeWhere, type Actor, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
 import { BUSINESS_TIME_ZONE, businessDate, businessDayRange, businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { cleanBody, uniqueIds } from '@nexus/factory-domain/threads/rules'
 import { REGISTER_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
@@ -31,6 +31,7 @@ import type { EntryDetail, EntryView, RegisterListView } from './contract'
 import { countRows, insertEntry, lockEntry, nextReference, readEntries, readEntry, updateEntry, type EntryChanges, type EntryRecord } from './store'
 import { traceOf, type TraceConcern } from './trace'
 import { assertEveryParty } from '../../production/work-orders/scope' // B-PR-10
+import { hiddenLinksOf } from '../../sales/service/store' // FR-1i (review F-H2)
 
 /**
  * The PPE register, office side (B-W1-43; QHS-118; A2 compliance.register, SCR-113): list and read the entries (each
@@ -92,9 +93,38 @@ async function visibleEntry(caller: CommandCaller, entryId: string): Promise<Ent
   const context = officeOf(caller)
   if (!isUuid(entryId)) throw new NotFoundError('Register entry not found.')
   const record = await caller.withClient((client) => readEntry(client, entryId))
-  if (!record || !can(actorOf(context), REGISTER_VIEW, scopeOf(record))) throw new NotFoundError('Register entry not found.')
+  if (!record || !can(actorOf(context), REGISTER_VIEW, scopeOf(record)) || !reachesRegisterAt(actorOf(context), record.companyId)) throw new NotFoundError('Register entry not found.')
   return record
 }
+
+// ── FR-1i (fix round 2026-12-21, review F-H2): the register keeps the garment wall ───────────────────────────────────────────────
+/**
+ * B-PR-10 asks every customer of the whole tenant (officeOf). An entry, its trace (a lot into every customer's work orders, a
+ * batch into its shipments and customers) and its lists are its company's: a person reads them only at a company where they
+ * reach every customer. Before, a person who reached every customer at one company and only some customers at another read the
+ * second company's entries of those customers: a batch of a work order of no customer, the work orders and shipments its trace
+ * follows. Recalls, notices and the attention list hang on the same entries (registerWall).
+ */
+export const reachesRegisterAt = (actor: Actor, companyId: string): boolean => reachesEveryParty(actor, REGISTER_VIEW, { companyId })
+
+/**
+ * An entry's lists as the person may see them: no batch or serial of ours whose garment they do not reach (service/store
+ * hiddenLinksOf: at the entry's company they reach all; a number of another company's garment may be named). The trace, the
+ * duties and what stops the close are read from the same. Never for a write: the commands read the entry whole. People who reach
+ * every customer read no row for it.
+ */
+async function asSeen(client: FactoryClient | CommandTx, actor: Actor, records: readonly EntryRecord[]): Promise<EntryRecord[]> {
+  const hidden = await hiddenLinksOf(client, { actor, permission: REGISTER_VIEW }, records.flatMap((record) => [...record.batchNumbers.map((batchNumber) => ({ batchNumber })), ...record.serials.map((serial) => ({ serial }))]))
+  if (hidden.batches.size === 0 && hidden.serials.size === 0) return [...records]
+  return records.map((record) => ({ ...record, batchNumbers: record.batchNumbers.filter((batch) => !hidden.batches.has(batch)), serials: record.serials.filter((serial) => !hidden.serials.has(serial)) }))
+}
+
+/** An edit's new lists keep what the person does not see of the old ones (they could not send it back). */
+async function keptHidden(client: FactoryClient | CommandTx, actor: Actor, before: EntryRecord): Promise<{ batchNumbers: readonly string[]; serials: readonly string[] }> {
+  const [seen] = await asSeen(client, actor, [before])
+  return { batchNumbers: before.batchNumbers.filter((batch) => !seen!.batchNumbers.includes(batch)), serials: before.serials.filter((serial) => !seen!.serials.includes(serial)) }
+}
+// ── end FR-1i ──
 
 // ---- views ---------------------------------------------------------------------------------------------------------------
 
@@ -154,9 +184,11 @@ function toCloseOf(record: EntryRecord, trace: TraceView): RegisterProblem[] {
   return closeProblems({ entry: record, reason: null, shippedGoods: trace.shippedGoods, shipmentNumbers: leftShipmentNumbers(trace) }).filter((problem) => problem.code !== 'NO_REASON')
 }
 
-/** The entry as its record page shows it: the view, the trace, the duties and what still stops it from closing. */
-export async function entryDetail(client: FactoryClient | CommandTx, entryId: string): Promise<EntryDetail> {
-  const record = await readEntry(client, entryId)
+/** The entry as its record page shows it to `actor`: the view, the trace, the duties and what still stops it from closing. */
+export async function entryDetail(client: FactoryClient | CommandTx, entryId: string, actor: Actor): Promise<EntryDetail> {
+  const read = await readEntry(client, entryId)
+  if (!read) throw new NotFoundError('Register entry not found.')
+  const [record] = await asSeen(client, actor, [read]) // FR-1i (review F-H2)
   if (!record) throw new NotFoundError('Register entry not found.')
   const trace = await traceOf(client, record.companyId, record)
   return { ...viewOf(record, await namesOf(client, [record])), trace, duties: dutiesOf(record, trace.shippedGoods), toClose: toCloseOf(record, trace) }
@@ -180,8 +212,13 @@ export interface ListQuery {
 
 type Where = Prisma.PpeRegisterEntryWhereInput
 
-/** N33: the entries the person reads (the bar's choices too). */
-export const registerWall = (actor: Actor): Where => scopeWhere(actor, REGISTER_VIEW, ENTRY_SCOPE) as Where
+/** N33: the entries the person reads (the bar's choices too). FR-1i (review F-H2): only of a company where they reach every customer. */
+export function registerWall(actor: Actor): Where {
+  const scope = scopeWhere(actor, REGISTER_VIEW, ENTRY_SCOPE) as Where
+  const every = grantsFor(actor, REGISTER_VIEW).filter((grant) => grant.parties === 'all')
+  if (every.some((grant) => grant.companies === 'all')) return scope
+  return { AND: [scope, { companyId: { in: [...new Set(every.flatMap((grant) => (grant.companies === 'all' ? [] : grant.companies)))].sort() } }] }
+}
 
 const VIEW_WHERE: Readonly<Record<RegisterListView, Where>> = {
   risk: { status: 'OPEN', risk: 'YES' },
@@ -223,7 +260,7 @@ export async function listEntries(caller: CommandCaller, query: ListQuery): Prom
       limit: query.limit,
     })
     const names = await namesOf(client, records)
-    return { entries: records.map((record) => viewOf(record, names)) }
+    return { entries: (await asSeen(client, actorOf(context), records)).map((record) => viewOf(record, names)) } // FR-1i (review F-H2)
   })
 }
 
@@ -248,7 +285,7 @@ export async function countEntries(caller: CommandCaller, query: Pick<ListQuery,
 
 export async function getEntry(caller: CommandCaller, entryId: string): Promise<EntryDetail> {
   await visibleEntry(caller, entryId)
-  return caller.withClient((client) => entryDetail(client, entryId))
+  return caller.withClient((client) => entryDetail(client, entryId, actorOf(officeOf(caller))))
 }
 
 interface ConcernInput {
@@ -275,6 +312,7 @@ const concernOf = (input: ConcernInput): TraceConcern & { styleRevisionId: strin
 export async function previewTrace(caller: CommandCaller, body: ConcernInput & { readonly companyId: string }): Promise<{ trace: TraceView }> {
   const context = officeOf(caller)
   if (!can(actorOf(context), REGISTER_VIEW, { companyId: body.companyId })) throw new ForbiddenError()
+  assertEveryParty(actorOf(context), REGISTER_VIEW, { companyId: body.companyId }) // FR-1i (review F-H2): the company's every customer
   const concern = concernOf(body)
   await caller.withClient((client) => checkConcern(client, body.companyId, concern, 'body'))
   return { trace: await caller.withClient((client) => traceOf(client, body.companyId, concern)) }
@@ -353,6 +391,7 @@ export async function createEntry(caller: CommandCaller, input: CreateInput, ide
   const partyId = input.partyId ?? null
   const ownerId = input.ownerId ?? null
   mayManage(caller, { companyId: input.companyId, partyId })
+  assertEveryParty(actorOf(context), REGISTER_VIEW, { companyId: input.companyId }) // FR-1i (review F-H2): the company's every customer
   await caller.withClient(async (client) => {
     await checkConcern(client, input.companyId, concern, 'body')
     await checkPeople(client, partyId, ownerId)
@@ -374,7 +413,7 @@ export async function createEntry(caller: CommandCaller, input: CreateInput, ide
     opened(tools, record, trace.shippedGoods)
     return { entryId: record.id }
   })
-  return caller.withClient((client) => entryDetail(client, result.entryId))
+  return caller.withClient((client) => entryDetail(client, result.entryId, actorOf(context)))
 }
 
 /** The `compliance.register_entry_opened` event of a new entry. */
@@ -416,11 +455,12 @@ export interface UpdateInput extends Partial<ConcernInput> {
 export async function editEntry(caller: CommandCaller, entryId: string, input: UpdateInput, idempotencyKey?: string): Promise<EntryDetail> {
   const before = await visibleEntry(caller, entryId)
   mayManage(caller, before)
+  const kept = await caller.withClient((client) => keptHidden(client, actorOf(officeOf(caller)), before)) // FR-1i (review F-H2)
   const changes: EntryChanges = {
     ...(input.styleId !== undefined ? { styleId: input.styleId } : {}),
     ...(input.styleRevisionId !== undefined ? { styleRevisionId: input.styleRevisionId } : {}),
-    ...(input.batchNumbers !== undefined ? { batchNumbers: cleanList(input.batchNumbers) } : {}),
-    ...(input.serials !== undefined ? { serials: cleanList(input.serials) } : {}),
+    ...(input.batchNumbers !== undefined ? { batchNumbers: cleanList([...input.batchNumbers, ...kept.batchNumbers]) } : {}),
+    ...(input.serials !== undefined ? { serials: cleanList([...input.serials, ...kept.serials]) } : {}),
     ...(input.lotIds !== undefined ? { lotIds: uniqueIds(input.lotIds) } : {}),
     ...(input.workOrderIds !== undefined ? { workOrderIds: uniqueIds(input.workOrderIds) } : {}),
     ...(input.shipmentIds !== undefined ? { shipmentIds: uniqueIds(input.shipmentIds) } : {}),
@@ -449,7 +489,7 @@ export async function editEntry(caller: CommandCaller, entryId: string, input: U
     changed(tools, locked, written, 'EDITED')
     return { entryId }
   })
-  return caller.withClient((client) => entryDetail(client, entryId))
+  return caller.withClient((client) => entryDetail(client, entryId, actorOf(officeOf(caller))))
 }
 
 // ---- duties -----------------------------------------------------------------------------------------------------------------
@@ -491,7 +531,7 @@ export async function completeAction(caller: CommandCaller, entryId: string, inp
     changed(tools, locked, written, 'ACTION_COMPLETED')
     return { entryId }
   })
-  return caller.withClient((client) => entryDetail(client, entryId))
+  return caller.withClient((client) => entryDetail(client, entryId, actorOf(officeOf(caller))))
 }
 
 /**
@@ -512,7 +552,7 @@ export async function informDistributors(caller: CommandCaller, entryId: string,
     changed(tools, locked, written, 'DISTRIBUTORS_INFORMED')
     return { entryId }
   })
-  return caller.withClient((client) => entryDetail(client, entryId))
+  return caller.withClient((client) => entryDetail(client, entryId, actorOf(officeOf(caller))))
 }
 
 /**
@@ -534,7 +574,7 @@ export async function notifyAuthority(caller: CommandCaller, entryId: string, in
     changed(tools, locked, written, 'AUTHORITY_NOTIFIED')
     return { entryId }
   })
-  return caller.withClient((client) => entryDetail(client, entryId))
+  return caller.withClient((client) => entryDetail(client, entryId, actorOf(officeOf(caller))))
 }
 
 /**
@@ -557,7 +597,7 @@ export async function closeEntry(caller: CommandCaller, entryId: string, input: 
     tools.emit({ type: 'compliance.register_entry_closed', subject: written.id, companyId: written.companyId, payload: { ...about(written), shippedGoods: trace.shippedGoods } })
     return { entryId }
   })
-  return caller.withClient((client) => entryDetail(client, entryId))
+  return caller.withClient((client) => entryDetail(client, entryId, actorOf(officeOf(caller))))
 }
 
 /**

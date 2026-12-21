@@ -1,6 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
 import { legalFooter, legalLines, legalName } from '@nexus/factory-domain/documents/legal'
-import { REGISTER_VIEW } from '@nexus/factory-domain/compliance/register/permissions'
 import { draftNotice, type DraftFacts } from '@nexus/factory-domain/compliance/recall/drafts'
 import { noticePaper } from '@nexus/factory-domain/compliance/recall/paper'
 import { RECALL_MANAGE, RECALL_SEND } from '@nexus/factory-domain/compliance/recall/permissions'
@@ -8,13 +7,12 @@ import { defaultDecision, metOnProblems, noticeSendProblems, RECALL_LAW, RECALL_
 import { paperLanguageOf } from '@nexus/factory-domain/compliance/techfiles/paper'
 import { ConflictError, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
 import { runCommand, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { companyLegalOf } from '../../../platform/documents/documents'
 import { renderPackPdf } from '../techfiles/pdf'
-import { changed as entryChanged, ENTRY_SCOPE } from '../register/register'
+import { changed as entryChanged, registerWall } from '../register/register'
 import { lockEntry, updateEntry, type EntryRecord } from '../register/store'
 import type { NoticeView } from './contract'
 import { assertMay, draftNames, entryScope, guarded, mayOn, namesFor, officeOf, recallClock, settings, textOrNull, uuidOr404, visibleEntry, type Reader } from './common'
@@ -114,7 +112,7 @@ export async function noticeViews(db: Reader, context: OfficeContext, rows: read
 }
 
 /** The notices hanging on the entries the caller may view. */
-export const noticeReach = (context: OfficeContext): Prisma.AuthorityNoticeWhereInput => ({ registerEntry: scopeWhere(actorOf(context), REGISTER_VIEW, ENTRY_SCOPE) as Prisma.PpeRegisterEntryWhereInput })
+export const noticeReach = (context: OfficeContext): Prisma.AuthorityNoticeWhereInput => ({ registerEntry: registerWall(actorOf(context)) }) // FR-1i (review F-H2): the register's own wall
 
 async function readNotice(db: Reader, context: OfficeContext, noticeId: string): Promise<NoticeRow> {
   uuidOr404(noticeId, NOTICE_NOT_FOUND)
@@ -162,7 +160,7 @@ export async function listNotices(caller: CommandCaller, query: NoticeQuery) {
       orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
       take: query.limit,
     })
-    const entryScopeWhere = scopeWhere(actorOf(context), REGISTER_VIEW, ENTRY_SCOPE) as Prisma.PpeRegisterEntryWhereInput
+    const entryScopeWhere = registerWall(actorOf(context))
     const tiles = {
       drafts: await db.authorityNotice.count({ where: { AND: [reach, { status: 'DRAFT' }] } }),
       sentThisYear: await db.authorityNotice.count({ where: { AND: [reach, { status: 'SENT', sentAt: { gte: yearStart } }] } }),

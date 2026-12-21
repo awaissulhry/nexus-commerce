@@ -1,5 +1,4 @@
 import type { Prisma } from '@nexus/factory-db'
-import { REGISTER_VIEW } from '@nexus/factory-domain/compliance/register/permissions'
 import { cleanList, type RegisterConcern } from '@nexus/factory-domain/compliance/register/rules'
 import type { TraceView } from '@nexus/factory-domain/compliance/register/trace'
 import { draftPublicNotice } from '@nexus/factory-domain/compliance/recall/drafts'
@@ -25,7 +24,6 @@ import {
 } from '@nexus/factory-domain/compliance/recall/rules'
 import { ConflictError, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { unholdableWords, type HoldSubjectType } from '@nexus/factory-domain/quality/holds/rules'
 import { runCommand, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -33,7 +31,7 @@ import { actorOf, type OfficeContext } from '../../../core/context'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { placeHoldInCommand } from '../../quality/holds/holds'
 import { readSubjects } from '../../quality/holds/store'
-import { ENTRY_SCOPE } from '../register/register'
+import { registerWall } from '../register/register'
 import { readEntry, type EntryRecord } from '../register/store'
 import { traceOf } from '../register/trace'
 import type { RecallDetail, RecallRow } from './contract'
@@ -124,7 +122,7 @@ export function noticeOf(value: unknown): PublicNotice | null {
 }
 
 /** The recalls hanging on the entries the caller may view. */
-export const recallReach = (context: OfficeContext): Prisma.RecallActionWhereInput => ({ registerEntry: scopeWhere(actorOf(context), REGISTER_VIEW, ENTRY_SCOPE) as Prisma.PpeRegisterEntryWhereInput })
+export const recallReach = (context: OfficeContext): Prisma.RecallActionWhereInput => ({ registerEntry: registerWall(actorOf(context)) }) // FR-1i (review F-H2): the register's own wall
 
 export async function recallRows(db: Reader, rows: readonly RecallRecord[]): Promise<RecallRow[]> {
   const people = await namesFor(db, rows.flatMap((row) => [row.noticePublishedById, row.startedById, row.closedById]))

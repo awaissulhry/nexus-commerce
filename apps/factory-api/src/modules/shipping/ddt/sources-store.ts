@@ -19,6 +19,7 @@ import {
 } from '@nexus/factory-domain/shipping/ddt/sources'
 import type { CommandTx } from '../../../core/command'
 import { TAX_COLUMNS, taxFieldsOf } from '../../parties/store'
+import { hiddenLinksOf } from '../../sales/service/store' // FR-1i (review F-H1)
 import { printedOf, type AnyDdtRow } from './store'
 
 /**
@@ -271,6 +272,10 @@ async function sourceGoodsOf(db: CommandTx, header: SourceHeader, language: Docu
         orderBy: [{ seq: 'asc' }, { id: 'asc' }],
       })
       const receipts = await db.returnReceipt.findMany({ where: { returnId: header.id }, select: { customerDdtNumber: true, customerDdtDate: true }, orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }] })
+      // FR-1i (review F-H1, the brand wall): the DDT goes to the customer: no lot of ours they do not reach (a batch of a work order
+      // of no customer, or of another customer's), as the return's papers (returns-depth/scan.ts). The serial stays as typed.
+      const hidden = await hiddenLinksOf(db, { partyId: header.partyId }, lines)
+      const lotOf = (line: (typeof lines)[number]): string | null => (line.batchNumber && hidden.batches.has(line.batchNumber) ? null : line.batchNumber)
       const held = (line: (typeof lines)[number]): string | null => {
         if (line.receivedQuantity === 0) return `Line ${line.seq}: nothing of it arrived.`
         if (line.goodsOutcome === 'BACK_TO_CUSTOMER' || line.disposition === 'RETURN_UNCHANGED') return null
@@ -287,10 +292,10 @@ async function sourceGoodsOf(db: CommandTx, header: SourceHeader, language: Docu
           sourceLineId: line.id,
           seq: line.seq,
           code: null,
-          description: garmentDescription({ styleName: line.description, batchNumber: line.batchNumber, serial: line.serial }, language),
+          description: garmentDescription({ styleName: line.description, batchNumber: lotOf(line), serial: line.serial }, language),
           quantity: String(line.receivedQuantity),
           uom: 'PCS',
-          batchNumber: line.batchNumber,
+          batchNumber: lotOf(line),
           serials: line.serial ? [line.serial] : [],
           held: held(line),
         })),
