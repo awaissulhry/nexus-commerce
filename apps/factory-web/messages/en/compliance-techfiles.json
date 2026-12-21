@@ -202,6 +202,7 @@
     "manage": "Your role does not keep technical files.",
     "offline": "You are offline: this waits until the network is back.",
     "packOne": "Choose one technical file first (x), then press p.",
+    "authorityPack": "Making a pack for an authority needs access to every customer of this company.",
     "noBatch": "No batch of this style has been made yet.",
     "noneArchivable": "None of the files chosen can be archived (they are archived already, or not yours to keep).",
     "liveFile": "This style has a live technical file already: {number}.",

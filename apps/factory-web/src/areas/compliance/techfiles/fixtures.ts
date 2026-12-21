@@ -68,6 +68,7 @@ const packModel = (over: Partial<PackDialogModel> = {}): PackDialogModel => ({
   startedAt: null,
   online: true,
   held: null,
+  authorityPack: true,
   ...over,
 })
 
@@ -105,6 +106,11 @@ export const designScreen = defineDesignScreen<ListDesignModel>({
       model: list('owner', { notice: { tone: 'warning', key: 'done.archivedSome', params: { count: 1, refused: 1 }, detail: ['TF-DEMO-0003: The file is being changed by someone else.'] } }),
     },
     { id: 'pack', label: 'Build evidence pack: for whom, language, scope, contents (all on)', model: list('owner', { pack: packModel() }) },
+    {
+      id: 'pack-authority-held',
+      label: 'Build evidence pack, a keeper limited to some customers: it starts on a customer’s pack; an authority’s is shown, not available, with why',
+      model: list('owner', { pack: packModel({ authorityPack: false, draft: emptyPack('it', 'LOT-DEMO-0044', false) }) }),
+    },
     { id: 'pack-held', label: 'Build evidence pack held: no recipient yet (the reason on the button)', model: list('owner', { pack: packModel({ draft: { ...emptyPack('de'), recipient: '' } }) }) },
     {
       id: 'pack-refused',
@@ -116,7 +122,7 @@ export const designScreen = defineDesignScreen<ListDesignModel>({
     { id: 'keys', label: 'The keys (?)', model: list('owner', { keysOpen: true }) },
     { id: 'inspector', label: 'Quality inspector (keeps the files)', model: list('inspector') },
     { id: 'production', label: 'Production manager: reads, changes nothing (held with the reason)', model: list('production') },
-    { id: 'read-only', label: 'Read only: New technical file held', model: list('readOnly', {}, ready({ ...LIST, mayCreate: false, files: LIST.files.map((row) => ({ ...row, may: { manage: false, sign: false, share: false } })) })) },
+    { id: 'read-only', label: 'Read only: New technical file held', model: list('readOnly', {}, ready({ ...LIST, mayCreate: false, files: LIST.files.map((row) => ({ ...row, may: { manage: false, sign: false, share: false, authorityPack: false } })) })) },
     { id: 'sales', label: 'Sales: no right (says which and who grants it)', model: list('sales') },
   ],
 })

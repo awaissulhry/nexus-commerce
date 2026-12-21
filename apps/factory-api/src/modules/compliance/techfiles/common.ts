@@ -2,10 +2,11 @@ import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor, type Permission, type WhereClause } from '@nexus/factory-domain/core/permissions'
 import { businessDate, type BusinessDate, type Clock } from '@nexus/factory-domain/core/time'
-import { TECHFILES_VIEW } from '@nexus/factory-domain/compliance/techfiles/permissions'
+import { TECHFILES_MANAGE, TECHFILES_VIEW } from '@nexus/factory-domain/compliance/techfiles/permissions'
 import { COMMAND_SETTINGS, type CommandCaller, type CommandSettings } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { authorityPackRecord, reachesFileRecord } from '../../../platform/files/record-scope' // FR-1o
 import { namesFor, officeOf as rulesOfficeOf, rulesGuarded, type Reader } from '../register-of-rules/common'
 
 /**
@@ -47,6 +48,24 @@ export function assertMay(context: OfficeContext, permission: Permission, compan
 }
 
 export const mayOn = (actor: Actor, permission: Permission, companyId: string): boolean => can(actor, permission, { companyId })
+
+// ── FR-1o (fix round 2026-12-21; review of #3382, N-N1, N-N2) ─────────────────────────────────────────────────────────────
+/**
+ * A pack built for an authority prints the batch numbers its builder typed, of any customer: it is opened only by who reaches every
+ * customer at its company (platform/files/record-scope authorityPackScope) — decided here from the company alone, without a read.
+ */
+export const readsAuthorityPack = (actor: Actor, companyId: string): boolean => reachesFileRecord(actor, TECHFILES_VIEW, authorityPackRecord(companyId), companyId)
+
+/**
+ * Who may make one: who opens it, and keeps the files over every customer there. Asked before the command (a person limited to some
+ * customers is refused up front, in words that fit a write, never handed a 404 for a pack it just made) and told to the page (the
+ * file's `may.authorityPack`), so the pop-up offers another purpose and says why.
+ */
+export const makesAuthorityPack = (actor: Actor, companyId: string): boolean =>
+  readsAuthorityPack(actor, companyId) && reachesFileRecord(actor, TECHFILES_MANAGE, authorityPackRecord(companyId), companyId)
+
+export const AUTHORITY_PACK_REFUSAL = 'Making a pack for an authority needs access to every customer of this company.'
+// ── end FR-1o ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The rows of the companies the permission reaches (the company is a column, required). */
 export const companyReach = (actor: Actor, permission: Permission = TECHFILES_VIEW): WhereClause => scopeWhere(actor, permission, { company: 'companyId' })

@@ -64,7 +64,8 @@ const fileSummary = output({
   lastChangeAt: instant(),
   retainUntil: businessDate().nullable(),
   retention: z.enum(RETENTION_STATES),
-  may: output({ manage: z.boolean(), sign: z.boolean(), share: z.boolean() }),
+  /** FR-1o (review of #3382, N-N1): `authorityPack` — the reader may make a pack for an authority here (every customer of the company). */
+  may: output({ manage: z.boolean(), sign: z.boolean(), share: z.boolean(), authorityPack: z.boolean() }),
   version: z.number().int(),
 })
 

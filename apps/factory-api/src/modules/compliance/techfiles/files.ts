@@ -27,7 +27,7 @@ import { readsThroughModule } from '../../../platform/files/owned'
 import { retainFilesInCommand } from '../../../platform/files/files'
 import { asksOf } from '../../../platform/list-filters/where'
 import { allocateNumber } from '../../../platform/numbering/allocate'
-import { assertMay, dateOfDay, dayOf, guarded, mayOn, namesFor, officeOf, settings, techfilesClock, todayOf, type Reader } from './common'
+import { assertMay, dateOfDay, dayOf, guarded, makesAuthorityPack, mayOn, namesFor, officeOf, settings, techfilesClock, todayOf, type Reader } from './common'
 import { batchesOf, productionSummary } from './production'
 import {
   certificateRef,
@@ -154,7 +154,7 @@ function summaryOf(file: FileRow, gathered: Gathered, actor: Actor, today: Busin
     lastChangeAt: toUtcIso(gathered.lastChange.get(file.id) ?? file.updatedAt),
     retainUntil,
     retention: retentionState(retainUntil, today),
-    may: { manage: mayOn(actor, TECHFILES_MANAGE, file.companyId), sign: mayOn(actor, TECHFILES_SIGN, file.companyId), share: mayOn(actor, TECHFILES_SHARE, file.companyId) },
+    may: { manage: mayOn(actor, TECHFILES_MANAGE, file.companyId), sign: mayOn(actor, TECHFILES_SIGN, file.companyId), share: mayOn(actor, TECHFILES_SHARE, file.companyId), authorityPack: makesAuthorityPack(actor, file.companyId) /* FR-1o */ },
     version: file.version,
   }
 }

@@ -3,7 +3,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { hashPassword } from '@nexus/factory-domain/auth/password/password'
 import { TECHFILES_MANAGE, TECHFILES_SHARE, TECHFILES_VIEW } from '@nexus/factory-domain/compliance/techfiles/permissions'
 import { PACK_CONTENTS, PACK_LINK_DAYS_MAX, packRequestProblems, retentionState, type PackContent, type PackPurpose, type PackScope, type PackStatus } from '@nexus/factory-domain/compliance/techfiles/rules'
-import { ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDayRange, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -25,7 +25,7 @@ import { processFiles } from '../../../platform/files/service'
 import { deliverLinkMail, LINK_MAIL_TEMPLATES, queueLinkMail } from '../../../platform/links/mail'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { inSerialRange, scopeOf, scopeOrders } from './build'
-import { assertMay, dayOf, guarded, namesFor, officeOf, settings, techfilesClock, todayOf, type Reader } from './common'
+import { assertMay, AUTHORITY_PACK_REFUSAL, dayOf, guarded, makesAuthorityPack, namesFor, officeOf, readsAuthorityPack, settings, techfilesClock, todayOf, type Reader } from './common'
 import { readFile, readStyle } from './store'
 
 /**
@@ -186,8 +186,9 @@ export async function listPacks(request: FastifyRequest, fileId: string) {
  * not hold (a certificate no brand holds prints the model, which may name other brands' products: PR-1c). The legal file stays whole:
  * the Owner and the production unit open, download and send every pack; a person limited to some customers does not see such a pack.
  */
-async function reachesPack(db: Reader, actor: Actor, row: { readonly id: string; readonly companyId: string }): Promise<boolean> {
+async function reachesPack(db: Reader, actor: Actor, row: { readonly id: string; readonly companyId: string; readonly purpose: string }): Promise<boolean> {
   if (!actor.tenantId) return false
+  if (row.purpose === 'AUTHORITY') return readsAuthorityPack(actor, row.companyId) // FR-1o (review N-N2): from the row read already
   return reachesFileRecord(actor, TECHFILES_VIEW, await fileRecordScope(db, actor.tenantId, { recordType: 'EvidencePack', recordId: row.id }), row.companyId)
 }
 
@@ -248,6 +249,8 @@ export async function requestPack(caller: CommandCaller, fileId: string, body: R
   if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The evidence pack request is not valid.', problems)
   const file = await caller.withClient((db) => readFile(db, actor, fileId))
   assertMay(context, TECHFILES_MANAGE, file.companyId, 'Building an evidence pack')
+  // FR-1o (review of #3382, N-N1): a pack for an authority only by who would open it — refused before anything is written.
+  if (body.purpose === 'AUTHORITY' && !makesAuthorityPack(actor, file.companyId)) throw new ForbiddenError(AUTHORITY_PACK_REFUSAL)
   // The scope names something of this style (batches, serials or a shipment that carried it).
   await caller.withClient(async (db) => {
     if (body.recipientPartyId) {
