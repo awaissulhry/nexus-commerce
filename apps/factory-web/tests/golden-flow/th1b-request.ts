@@ -161,7 +161,10 @@ export default defineStage({
       await page.getByRole('button', { name: RTP('send'), exact: true }).click()
       await seen(page.getByText(ANSWER).first())
       await flow.settle()
-      expect((await flow.read(sales.page, `/sales/inquiries/${run.id}`)).inquiry.status).toBe('ASSIGNED')
+      // The worker takes the request up again (resume-on-reply.ts, on the answer's thread.message_posted): read until it has, as
+      // 13b-release reads its work order. FR-EC-2: one read right after settle() lost the race now and then (end checks 11-19, 11-24,
+      // 12-21 8c008739b4: NEED_INFO read, the portal "Being reviewed" moments later); the promise is the same: ASSIGNED, then the words.
+      await expect.poll(async () => (await flow.read(sales.page, `/sales/inquiries/${run.id}`)).inquiry.status, { timeout: 30_000 }).toBe('ASSIGNED')
       await reloadSettled(page)
       await seen(page.getByText('Being reviewed').first(), 60_000)
       await flow.shot(page, 'alpha-answered')
