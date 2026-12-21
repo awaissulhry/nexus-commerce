@@ -227,7 +227,12 @@ export async function checkerFor(db: Reader, options: CheckerOptions): Promise<C
         ? { state: 'MISSING', message: `Style ${style.row.code} has no colourway or size to cover yet.`, fix: 'add its colourways and sizes, then cover them (Compliance › Certificates).', facts: { code: 'certificate.noCells' }, evidence: null }
         : { state: 'NOT_NEEDED', message: `Style ${style.row.code} needs no certificate.`, fix: null, facts: { code: 'certificate.notRequired' }, evidence: null }
     }
-    if (target.colourwayId && target.size) return certificateCoverageResult(certificateGate({ ...certificate.request, colourwayId: target.colourwayId, size: target.size }), day)
+    if (target.colourwayId && target.size) {
+      const cell = certificateCoverageResult(certificateGate({ ...certificate.request, colourwayId: target.colourwayId, size: target.size }), day)
+      // FR-EC review S1: a coverage may name only the style's own sizes (compliance/certificates coverage.ts), so for a style with
+      // none the true door is to add its sizes first — never "cover this colourway and size", which that page refuses.
+      return style.row.sizes.length === 0 && cell.state === 'MISSING' ? { ...cell, fix: 'add its colourways and sizes, then cover them (Compliance › Certificates).' } : cell
+    }
     // Every active colourway × size: the first refusal says what is missing; else the earliest end.
     const results = certificate.colourways.flatMap((colourway) =>
       style.row.sizes.map((size) => ({ label: `${colourway.code} ${size}`, result: certificateCoverageResult(certificateGate({ ...certificate!.request, colourwayId: colourway.id, size }), day) })),

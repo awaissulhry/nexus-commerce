@@ -418,7 +418,7 @@ describe('the designer wall: the office Draft/Sent reads and the order threads; 
     })
   })
 
-  it('office request reads: on the order → read and listed; not on it → 404 and absent; no right → 403', async () => {
+  it('office request reads: on the order → read and listed; not on it → the request read 404 and absent, the Draft/Sent page read 403 notOnIt (FR-10); no right → 403', async () => {
     const onIt = await sentOrder('Made-up designer on it')
     const offIt = await sentOrder('Made-up designer not on it')
     await admin(`INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason, version, "createdAt", "updatedAt") VALUES ($1, $2, 'PortalOrderRequest', $3, $4, 'CHOSE', 1, now(), now())`, [newId(), T, onIt.id, designerId])
