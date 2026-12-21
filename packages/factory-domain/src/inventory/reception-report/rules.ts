@@ -167,7 +167,8 @@ export function receptionNoteText(locale: string | null | undefined, facts: { re
       const reserved = d(serve.reservedNow).gt(0) ? (en ? ` (reserved now ${amount(serve.reservedNow, line.uom)})` : ` (riservati ora ${amount(serve.reservedNow, line.uom)})`) : ''
       return en ? `${serve.label} needs ${amount(serve.open, line.uom)}${reserved}` : `${serve.label} chiede ${amount(serve.open, line.uom)}${reserved}`
     })
-    const others = line.others ? [en ? 'work orders or orders of other customers too (not named here: see the reception report)' : 'anche ordini di lavoro o ordini di altri clienti (non nominati qui: vedi il rapporto di ricevimento)'] : []
+    // FR-1f (review N2): neutral words — the demands not named may be of no customer, and the words never say other customers exist.
+    const others = line.others ? [en ? 'other work orders or orders (not named here: see the reception report)' : 'altri ordini di lavoro o ordini (non nominati qui: vedi il rapporto di ricevimento)'] : []
     const served = serves.length + others.length > 0 ? [...serves, ...others].join('; ') : en ? 'no work order or order waits for it' : 'nessun ordine di lavoro o ordine lo aspetta'
     const left = !line.others && d(line.left).gt(0) ? (en ? `; ${amount(line.left, line.uom)} to stock` : `; ${amount(line.left, line.uom)} a magazzino`) : ''
     return `- ${line.label}, ${en ? 'received' : 'ricevuti'} ${amount(line.received, line.uom)}: ${served}${left}.`

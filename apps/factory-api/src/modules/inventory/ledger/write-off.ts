@@ -26,7 +26,7 @@ import { holdOnWriteOff } from '../../quality/holds/checks'
 import { readHides, readItems, readLots, readSiteStock } from '../issue/store'
 import { ReservationRefusedError } from '../reservations/reserve'
 import { demandWords, lockReservations, readDemands, readKeyFacts, reserveKeyOf, type ReserveKey } from '../reservations/store'
-import { mayAt, officeContextOf, seesCost, siteFor, assertWholeWarehouse } from './access'
+import { mayAt, officeContextOf, seesCost, siteFor, assertWholeWarehouse, assertWholeAnywhere, placeOf } from './access'
 import { completeKeys, LEDGER_SELECT, postMoves, type MoveDraft } from './post-moves'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { remnantsOnScrap } from '../remnants/lifecycle'
@@ -85,8 +85,9 @@ async function reasonOf(tools: CommandTools, code: string, note: string | null |
 
 export async function writeOff(caller: CommandCaller, body: WriteOffInput, idempotencyKey?: string) {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context, INVENTORY_SCRAP) // B-PR-10: the warehouse needs every customer
+  assertWholeAnywhere(context, INVENTORY_SCRAP) // B-PR-10: the warehouse needs every customer
   const site = await siteFor(caller, body.siteId, INVENTORY_SCRAP, 'body/siteId')
+  assertWholeWarehouse(context, INVENTORY_SCRAP, placeOf(site)) // FR-1f: at the site
   const shape = writeOffLineProblems(body.lines)
   if (shape.length > 0) throw new ValidationError(shape[0]!.message, shape.map((issue) => ({ path: prefixed(issue.path), message: issue.message })))
   const withCost = seesCost(context)

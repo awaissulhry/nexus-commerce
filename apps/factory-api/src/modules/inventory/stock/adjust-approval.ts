@@ -10,7 +10,7 @@ import type { CommandCaller, CommandTools, CommandTx } from '../../../core/comma
 import { actorOf } from '../../../core/context'
 import { askApproval } from '../../../platform/approvals/engine'
 import { adjustmentChanges, STOCK_ADJUSTMENT_RECORD, storedOf, valueFactOf, withPendingAdjustment, type PendingAdjustment, type StoredAdjustment } from '../../../platform/approvals/kinds/stock-adjustment'
-import { officeContextOf, assertWholeWarehouse } from '../ledger/access'
+import { officeContextOf, assertWholeWarehouseList } from '../ledger/access'
 import { readBalances, type MoveDraft, type PostOptions, type postMoves } from '../ledger/post-moves'
 import type { WaitingAdjustmentView } from '../posting/contract'
 import { rulesOf } from '../posting/store'
@@ -229,7 +229,7 @@ export async function waitingAdjustments(
   query: { readonly siteId?: string | undefined; readonly itemId?: string | undefined; readonly locationId?: string | undefined; readonly status?: WaitingAdjustmentView['status'] | undefined; readonly limit: number },
 ) {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context, INVENTORY_STOCK_VIEW) // B-PR-10: the warehouse needs every customer
+  await assertWholeWarehouseList(caller, context, INVENTORY_STOCK_VIEW, query.siteId) // B-PR-10: the warehouse needs every customer (FR-1f: one site asked, there)
   const scope = scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, SCOPE) as Prisma.ApprovalTaskWhereInput
   const where: Prisma.ApprovalTaskWhereInput = {
     AND: [

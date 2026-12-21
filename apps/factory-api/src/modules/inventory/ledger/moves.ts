@@ -13,7 +13,7 @@ import { ZERO } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
-import { mayAt, officeContextOf, seesCost, siteFor, stockContextOf, assertWholeWarehouse } from './access'
+import { mayAt, officeContextOf, seesCost, siteFor, stockContextOf, assertWholeWarehouse, assertWholeAnywhere, placeOf, assertWholeWarehouseList } from './access'
 import type { MoveView } from './contract'
 import { completeKeys, LEDGER_SELECT, lockStock, postMoves, readBalances, type MoveDraft, type PostedMove } from './post-moves'
 import { remnantsOnScrapReversed } from '../remnants/lifecycle'
@@ -123,8 +123,9 @@ export interface TransferInput extends StockInput {
 /** inventory.transfer: stock from one location of a site to another (office; a floor device at its own site). */
 export async function transfer(caller: CommandCaller, body: TransferInput, idempotencyKey?: string): Promise<{ move: MoveView }> {
   const context = stockContextOf(caller)
-  assertWholeWarehouse(context, INVENTORY_TRANSFER) // B-PR-10: the warehouse needs every customer
+  assertWholeAnywhere(context, INVENTORY_TRANSFER) // B-PR-10: the warehouse needs every customer
   const site = await siteFor(caller, body.siteId, INVENTORY_TRANSFER, 'body/siteId')
+  assertWholeWarehouse(context, INVENTORY_TRANSFER, placeOf(site)) // FR-1f: at the site
   const occurredAt = body.occurredAt ? parseInstant(body.occurredAt)! : undefined
   const draft: MoveDraft = {
     siteId: site.id,
@@ -182,9 +183,10 @@ export async function scrap(caller: CommandCaller, body: ScrapInput, idempotency
  */
 export async function reverse(caller: CommandCaller, moveId: string, body: { readonly note: string; readonly periodLockOverride?: PeriodLockOverride | undefined; readonly postingDate?: string | undefined }, idempotencyKey?: string): Promise<{ move: MoveView; reversed: string }> {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context, INVENTORY_REVERSE) // B-PR-10: the warehouse needs every customer
+  assertWholeAnywhere(context, INVENTORY_REVERSE) // B-PR-10: the warehouse needs every customer
   const original = isUuid(moveId) ? await caller.withClient((client) => client.stockMove.findUnique({ where: { id: moveId }, select: { ...LEDGER_SELECT, reversals: { select: { id: true } } } })) : null
   if (!original || !mayAt(context, INVENTORY_REVERSE, original)) throw new NotFoundError('Stock move not found.')
+  assertWholeWarehouse(context, INVENTORY_REVERSE, original) // FR-1f: at the move's site
   // B-W2b-100: a REMNANT (a part of a hide back from a work order, with its tag) is RETURN's twin.
   if (original.reason === 'ISSUE' || original.reason === 'RETURN' || original.reason === 'REMNANT') {
     // Giving an issued hide back to stock must leave what was already cut of it (the cut log's area check runs only when a
@@ -248,8 +250,9 @@ export interface CountInput {
  */
 export async function postCount(caller: CommandCaller, body: CountInput, idempotencyKey?: string) {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context, INVENTORY_ADJUST) // B-PR-10: the warehouse needs every customer
+  assertWholeAnywhere(context, INVENTORY_ADJUST) // B-PR-10: the warehouse needs every customer
   const site = await siteFor(caller, body.siteId, INVENTORY_ADJUST, 'body/siteId')
+  assertWholeWarehouse(context, INVENTORY_ADJUST, placeOf(site)) // FR-1f: at the site
   const location = isUuid(body.locationId) ? await caller.withClient((client) => client.location.findUnique({ where: { id: body.locationId }, select: { siteId: true } })) : null
   if (location?.siteId !== site.id) throw new ValidationError('The location is not valid.', [{ path: 'body/locationId', message: 'Not a location of this site.' }])
   const { result } = await command(caller, { name: 'inventory.count', idempotencyKey, input: body }, async (tools) => {
@@ -337,7 +340,7 @@ async function authorWhere(db: FactoryClient, createdById: string): Promise<Pris
  */
 export async function listMoves(caller: CommandCaller, query: ListMovesQuery) {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context, INVENTORY_STOCK_VIEW) // B-PR-10: the warehouse needs every customer
+  await assertWholeWarehouseList(caller, context, INVENTORY_STOCK_VIEW, query.siteId) // B-PR-10: the warehouse needs every customer (FR-1f: one site asked, there)
   const author = query.createdById ? await caller.withClient((client) => authorWhere(client, query.createdById!)) : {}
   const where: Prisma.StockMoveWhereInput = {
     AND: [

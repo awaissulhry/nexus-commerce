@@ -24,7 +24,7 @@ import { Dec, ZERO } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { actorOf, type OfficeContext } from '../../../core/context'
-import { officeContextOf, siteFor, assertWholeWarehouse } from '../ledger/access'
+import { officeContextOf, siteFor, assertWholeWarehouse, assertWholeAnywhere, placeOf } from '../ledger/access'
 import { itemUnitsOf, readHides, readItems, readLots, type HideRow, type ItemRow, type LotRow } from '../issue/store'
 import { viewsOf, type ReservationView } from './read'
 // B-W2b-100: one shade lot per order (SCM-206).
@@ -219,8 +219,18 @@ async function readDemand(tools: CommandTools, site: { id: string; companyId: st
 /** POST /inventory/reservations: one demand, its lines, each from what is available (SCM-205, SCM-209). */
 export async function reserve(caller: CommandCaller, body: ReserveInput, idempotencyKey?: string): Promise<{ reservations: ReservationView[] }> {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context, INVENTORY_RESERVE) // B-PR-10: the warehouse needs every customer
+  assertWholeAnywhere(context, INVENTORY_RESERVE) // B-PR-10: the warehouse needs every customer
   const site = await siteFor(caller, body.siteId, INVENTORY_RESERVE, 'body/siteId')
+  assertWholeWarehouse(context, INVENTORY_RESERVE, placeOf(site)) // FR-1f: at the site
+  return reserveAt(caller, context, site, body, idempotencyKey)
+}
+
+/**
+ * FR-1f (review S3): the reserve once its caller judged who may — the route above by the whole warehouse at the site (B-PR-10),
+ * the pick lists (../issue/kits.ts createPickLists) by the work order's site and customer (B-PR-05 mayPick), so a person
+ * limited to a customer makes the pick lists of that customer's work orders.
+ */
+export async function reserveAt(caller: CommandCaller, context: OfficeContext, site: { readonly id: string; readonly companyId: string }, body: ReserveInput, idempotencyKey?: string): Promise<{ reservations: ReservationView[] }> {
   if (Boolean(body.workOrderId) === Boolean(body.salesOrderLineId)) {
     throw new ValidationError('Reserve for one work order or one order line.', [{ path: 'body/workOrderId', message: 'Exactly one of workOrderId and salesOrderLineId.' }])
   }
@@ -410,7 +420,7 @@ export interface ReleaseInput {
 /** POST /inventory/reservations/release: one or many, with the reason (SCM-210). */
 export async function release(caller: CommandCaller, body: ReleaseInput, idempotencyKey?: string): Promise<{ reservations: ReservationView[] }> {
   const context = officeContextOf(caller)
-  assertWholeWarehouse(context, INVENTORY_RESERVE) // B-PR-10: the warehouse needs every customer
+  assertWholeAnywhere(context, INVENTORY_RESERVE) // B-PR-10: the warehouse needs every customer
   const actor = actorOf(context)
   const problem = releaseReasonProblem(body.reason)
   if (problem) throw new ValidationError(problem, [{ path: 'body/reason', message: problem }])
@@ -425,6 +435,7 @@ export async function release(caller: CommandCaller, body: ReleaseInput, idempot
     const row = visible.get(entry.id)
     if (!row) throw new NotFoundError(`Reservation not found (body/reservations/${index}).`)
     if (!can(actor, INVENTORY_RESERVE, { companyId: row.companyId, siteId: row.siteId })) throw new ForbiddenError()
+    assertWholeWarehouse(context, INVENTORY_RESERVE, row) // FR-1f: at the reservation's site
   }
   const reason = body.reason.trim()
   const { result } = await command(caller, { name: 'inventory.releaseReservations', idempotencyKey, input: body }, async (tools) => {

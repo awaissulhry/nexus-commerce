@@ -66,12 +66,12 @@ describe('the note to the buyer', () => {
     expect(demandWords('it', { kind: 'ORDER_LINE', number: 'SO-1', seq: 20 })).toBe('ordine SO-1 riga 20')
   })
 
-  it('FR-1f: names other customers\' demands by one neutral phrase only, with no figure to stock', () => {
+  it('FR-1f: names the demands it may not name by one neutral phrase only, with no figure to stock', () => {
     const others = [{ ...lines[0]!, serves: [lines[0]!.serves[0]!], others: true }]
     expect(receptionNoteText('en', { receipt: 'GR-2026-0001', order: 'PO-2026-0002', lines: others })).toBe(
-      ['Reception report GR-2026-0001 (PO-2026-0002):', '- Line 10 SEED-LEA BLK, received 152.5 ft²: work order WO-0001 needs 80 ft² (reserved now 80 ft²); work orders or orders of other customers too (not named here: see the reception report).'].join('\n'),
+      ['Reception report GR-2026-0001 (PO-2026-0002):', '- Line 10 SEED-LEA BLK, received 152.5 ft²: work order WO-0001 needs 80 ft² (reserved now 80 ft²); other work orders or orders (not named here: see the reception report).'].join('\n'),
     )
     const none = receptionNoteText(null, { receipt: 'GR-2026-0001', order: 'PO-2026-0002', lines: [{ label: 'Riga 10 SEED-ZIP', received: '24', uom: 'PCS', serves: [], left: '4', others: true }] })
-    expect(none).toBe(['Rapporto di ricevimento GR-2026-0001 (PO-2026-0002):', '- Riga 10 SEED-ZIP, ricevuti 24 pz: anche ordini di lavoro o ordini di altri clienti (non nominati qui: vedi il rapporto di ricevimento).'].join('\n'))
+    expect(none).toBe(['Rapporto di ricevimento GR-2026-0001 (PO-2026-0002):', '- Riga 10 SEED-ZIP, ricevuti 24 pz: altri ordini di lavoro o ordini (non nominati qui: vedi il rapporto di ricevimento).'].join('\n'))
   })
 })

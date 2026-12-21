@@ -100,7 +100,8 @@ export type WarehousePlace = { readonly companyId?: string | null; readonly site
 const covers = (outer: ScopeSet, inner: ScopeSet): boolean => outer === 'all' || (inner !== 'all' && inner.every((id) => outer.includes(id)))
 
 export function reachesWholeWarehouse(actor: Actor, permission: Permission, place?: WarehousePlace): boolean {
-  if (place && (place.companyId || place.siteId)) return reachesEveryParty(actor, permission, { ...(place.companyId ? { companyId: place.companyId } : {}), ...(place.siteId ? { siteId: place.siteId } : {}) })
+  // A place names its site (review N5: a company alone would pass on a whole grant at any site of it); without one, every place.
+  if (place?.siteId) return reachesEveryParty(actor, permission, { ...(place.companyId ? { companyId: place.companyId } : {}), siteId: place.siteId })
   if (!reachesEveryParty(actor, permission)) return false
   const grants = grantsFor(actor, permission)
   const whole = grants.filter((grant) => grant.parties === 'all')
@@ -117,6 +118,41 @@ export function wholeWarehouseContextOf(caller: CommandCaller, permission: Permi
   const context = officeContextOf(caller)
   assertWholeWarehouse(context, permission)
   return context
+}
+
+/**
+ * FR-1f (review S1): a route that learns its place from what it reads (a site named in the body, a count, a transfer, a
+ * location, a move, a scanned label) asks twice. First, before it reads anything, this fence: the route's right reaches every
+ * customer at one place at least, else the same 403 as before (a person limited everywhere learns nothing, not even whether
+ * the record is there). Then, once the place is known and before anything is sent, assertWholeWarehouse at that place: a person
+ * who reaches every customer at site S1 works at S1 even when limited at site S2, and is refused at S2.
+ */
+export function assertWholeAnywhere(context: StockContext, permission: Permission): void {
+  if (context.audience === 'office' && !reachesEveryParty(actorOf(context), permission)) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
+}
+
+/** FR-1f (review S1): the office context of a route that checks the place later (above). */
+export function wholeAnywhereContextOf(caller: CommandCaller, permission: Permission): OfficeContext {
+  const context = officeContextOf(caller)
+  assertWholeAnywhere(context, permission)
+  return context
+}
+
+/** FR-1f (review S1): a site row's place (siteFor's answer). */
+export const placeOf = (site: { readonly id: string; readonly companyId: string }): WarehousePlace => ({ companyId: site.companyId, siteId: site.id })
+
+/**
+ * FR-1f (review S1): a list's check. Over every site the person reads, the rule over every place (assertWholeWarehouse without
+ * a place). Narrowed to one site (`siteId` asked; every row of the list is of that site), that site's place as well: a person
+ * who reaches every customer there reads it, even when limited at another site. A site that is not there answers as the list
+ * over every site does.
+ */
+export async function assertWholeWarehouseList(caller: CommandCaller, context: StockContext, permission: Permission, siteId?: string | null): Promise<void> {
+  if (context.audience !== 'office') return
+  const actor = actorOf(context)
+  if (reachesWholeWarehouse(actor, permission)) return
+  const site = siteId && isUuid(siteId) && reachesEveryParty(actor, permission) ? await caller.withClient((client) => client.site.findUnique({ where: { id: siteId }, select: { id: true, companyId: true } })) : null
+  if (!site || !reachesWholeWarehouse(actor, permission, placeOf(site))) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
 }
 
 /** FR-1f: the door of a list filter (platform/list-filters) whose list reads the whole warehouse with `permission`. */

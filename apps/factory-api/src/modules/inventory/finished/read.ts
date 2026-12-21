@@ -5,7 +5,7 @@ import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permission
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { wholeWarehouseContextOf } from '../ledger/access'
+import { assertWholeWarehouseList, officeContextOf } from '../ledger/access'
 import { PRODUCTION_RECEIPT, type Reader } from './post'
 
 /**
@@ -39,7 +39,8 @@ export async function receivedByWorkOrder(db: Reader, where: Prisma.StockMoveWhe
 }
 
 export async function listFinished(caller: CommandCaller, query: FinishedQuery) {
-  const context = wholeWarehouseContextOf(caller, INVENTORY_STOCK_VIEW)
+  const context = officeContextOf(caller)
+  await assertWholeWarehouseList(caller, context, INVENTORY_STOCK_VIEW, query.siteId) // B-PR-10 (FR-1f review S1: one site asked, there)
   const scope = scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.StockMoveWhereInput
   return caller.withClient(async (client) => {
     const q = query.q?.trim()

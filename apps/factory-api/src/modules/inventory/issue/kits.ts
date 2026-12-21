@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -13,11 +13,11 @@ import { serverClock } from '../../../core/time'
 import { SITE_COLUMNS, type SiteRow } from '../../planning/store'
 import { livePlanOf, readinessFor, type LivePlan } from '../../planning/readiness/service'
 import { purchaseOrdersOf } from '../../planning/readiness/service' // B-PT-014: the one copy (moved from here)
-import { mayAt, stockContextOf, type StockContext } from '../ledger/access'
+import { mayAt, officeContextOf, stockContextOf, type StockContext } from '../ledger/access'
 import { PICKING_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
 import { asksOf } from '../../../platform/list-filters/where'
 import { pickedOrdersOf, pickingBarWhere, pickingTest } from './filters' // N33, B-PR-05
-import { reserve, type ReserveLineInput } from '../reservations/reserve'
+import { reserveAt, type ReserveLineInput } from '../reservations/reserve'
 import { demandOpen, orderLinesOf, readDemands, RESERVATION_COLUMNS } from '../reservations/store'
 import { byCutDate, inView, kitOf, MAX_PICK_LISTS, MAX_SHEETS, proposePicks, type KitStatus, type OpenReservation, type PickView, type ProposedPick } from './kit-rules'
 import { mayPick, pickListView } from './picking' // B-PR-05: mayPick
@@ -381,11 +381,12 @@ type CreateResult = {
   readonly refusal: { readonly code: string; readonly message: string } | null
 }
 
+// FR-1f (review S3): a 403 of one work order's reserve is that work order's refusal too (said beside it; the others go on).
 const refusalOf = (error: unknown): { code: string; message: string } | null => {
-  if (!(error instanceof ConflictError) && !(error instanceof ValidationError) && !(error instanceof NotFoundError)) return null
+  if (!(error instanceof ConflictError) && !(error instanceof ValidationError) && !(error instanceof NotFoundError) && !(error instanceof ForbiddenError)) return null
   const issues = (error as { issues?: readonly Issue[] }).issues ?? []
   const coded = issues.map((issue) => /refusal\/([A-Z_]+)$/.exec(issue.path)?.[1]).find((code): code is string => Boolean(code))
-  return { code: coded ?? (error instanceof NotFoundError ? 'NOT_FOUND' : error instanceof ValidationError ? 'INVALID' : 'CONFLICT'), message: error.message }
+  return { code: coded ?? (error instanceof NotFoundError ? 'NOT_FOUND' : error instanceof ValidationError ? 'INVALID' : error instanceof ForbiddenError ? 'FORBIDDEN' : 'CONFLICT'), message: error.message }
 }
 
 /**
@@ -396,7 +397,7 @@ const refusalOf = (error: unknown): { code: string; message: string } | null => 
  * Not enough or what is expected). Answers each work order's outcome.
  */
 export async function createPickLists(caller: CommandCaller, body: CreatePickListsInput, idempotencyKey?: string): Promise<{ results: CreateResult[]; created: number }> {
-  const context = stockContextOf(caller)
+  const context = officeContextOf(caller) // the route is the office's (manifest)
   const ids = [...new Set(body.workOrderIds)]
   if (ids.length === 0 || ids.length > MAX_PICK_LISTS) throw new ValidationError(`Create 1 to ${MAX_PICK_LISTS} pick lists at once.`, [{ path: 'body/workOrderIds', message: `1 to ${MAX_PICK_LISTS} work orders.` }])
   const site = await caller.withClient((db) => db.site.findUnique({ where: { id: body.siteId }, select: SITE_COLUMNS }))
@@ -429,7 +430,9 @@ export async function createPickLists(caller: CommandCaller, body: CreatePickLis
       continue
     }
     try {
-      await reserve(caller, { siteId: site.id, workOrderId, note: PICK_LIST_NOTE, lines }, idempotencyKey ? `${idempotencyKey}:${index}` : undefined)
+      // FR-1f (review S3): judged at the work order's site and customer (mayPick above, B-PR-05), not by the whole warehouse: a
+      // person limited to a customer makes the pick lists of that customer's work orders.
+      await reserveAt(caller, context, site, { siteId: site.id, workOrderId, note: PICK_LIST_NOTE, lines }, idempotencyKey ? `${idempotencyKey}:${index}` : undefined)
       results.push({ workOrderId, number: header.number, outcome: 'CREATED', reserved, short, refusal: null })
     } catch (error) {
       const refusal = refusalOf(error)

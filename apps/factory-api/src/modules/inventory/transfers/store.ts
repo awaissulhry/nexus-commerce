@@ -1,7 +1,7 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { can, type Permission } from '@nexus/factory-domain/core/permissions'
+import { can, EVERY_PARTY_WORDS, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { LineView, PlaceRef, ReasonOption, SiteRef, TransferRow, TransferView } from '@nexus/factory-domain/inventory/transfers/contracts'
 import { INVENTORY_TRANSFERS_MANAGE } from '@nexus/factory-domain/inventory/transfers/permissions'
@@ -23,6 +23,7 @@ import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { reasonWords } from '../../../platform/reasons/service'
+import { reachesWholeWarehouse } from '../ledger/access'
 
 /**
  * Transfers' rows (B-W2b-326; factory-db warehouse-depth.prisma TransferOrder + TransferLine, B-W2b-277): the columns every
@@ -157,11 +158,19 @@ export const sees = (context: OfficeContext, row: Ends): boolean => mayAt(contex
 export const managesFrom = (context: OfficeContext, row: Ends): boolean => mayAt(context, INVENTORY_TRANSFERS_MANAGE, fromScope(row))
 export const managesTo = (context: OfficeContext, row: Ends): boolean => mayAt(context, INVENTORY_TRANSFERS_MANAGE, toScope(row))
 
+/**
+ * FR-1f (review S1): B-PR-10 at a transfer's ends. Its lines are any customer's goods: the transfer is read with a right that
+ * reaches every customer at one of its ends (the end the person sees it by), and an end is worked with a right that reaches
+ * every customer there — a person limited to some customers at the other end still works their own end.
+ */
+const wholeAt = (context: OfficeContext, permission: Permission, scope: { readonly companyId: string; readonly siteId: string }): boolean => reachesWholeWarehouse(actorOf(context), permission, scope)
+
 /** The transfer the caller may see, or not found. */
 export async function visibleTransfer(client: Reader, context: OfficeContext, transferId: string): Promise<TransferRowData> {
   if (!isUuid(transferId)) throw new NotFoundError('Transfer not found.')
   const row = await client.transferOrder.findUnique({ where: { id: transferId }, select: TRANSFER_SELECT })
   if (!row || !sees(context, row)) throw new NotFoundError('Transfer not found.')
+  if (!wholeAt(context, INVENTORY_STOCK_VIEW, fromScope(row)) && !wholeAt(context, INVENTORY_STOCK_VIEW, toScope(row))) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
   return row
 }
 
@@ -170,6 +179,15 @@ export function mustManage(context: OfficeContext, row: Ends, end: 'from' | 'to'
   if (end === 'from' ? !managesFrom(context, row) : !managesTo(context, row)) {
     throw new ForbiddenError(`This needs the right to keep transfers at the ${end === 'from' ? 'sending' : 'receiving'} site.`)
   }
+  if (!wholeAt(context, INVENTORY_TRANSFERS_MANAGE, end === 'from' ? fromScope(row) : toScope(row))) throw new ForbiddenError(EVERY_PARTY_WORDS.en) // FR-1f
+}
+
+/** Either end's right (a transfer that left: its header, its DDT again), else 403 in words. FR-1f: whole at that end. */
+export function mustManageEither(context: OfficeContext, row: Ends): void {
+  if (managesFrom(context, row) && wholeAt(context, INVENTORY_TRANSFERS_MANAGE, fromScope(row))) return
+  if (managesTo(context, row) && wholeAt(context, INVENTORY_TRANSFERS_MANAGE, toScope(row))) return
+  if (managesFrom(context, row) || managesTo(context, row)) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
+  mustManage(context, row, 'from')
 }
 
 /** The sites the caller sees stock at (the list's scope). */

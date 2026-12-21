@@ -54,8 +54,11 @@ export async function visibleReceipt(caller: CommandCaller, receiptId: string): 
  * limited to some customers (RoleAssignment.partyIds) gets only the demands of the customers they reach with `permission` (FR-1c's
  * customer wall, ../trace/wall.ts `walled`: a work order through its customer, of no customer every-customer people only; an
  * order line through its customer). The others are left out BEFORE the proposal (proposeServes), so no number of theirs shows:
- * not their work order or order, not what they need or hold here, not what they would take of the lots. What the lots have free
- * stays the stock's figure. A person who reaches every customer reads nothing more and gets the report as before.
+ * not their work order or order, not what they need or hold here. Review S2 (lead's decision): what the plan PEGGED to their work
+ * is held for it — the proposal as an every-customer reader sees it serves those demands first (pegged demands are served first),
+ * and their share comes off the lots' free figures as ONE neutral quantity on the line, `heldForOtherWork` ("held for other work":
+ * no customer, no order, no number), which the person cannot reserve (the reserve takes the proposal they read). A person who
+ * reaches every customer reads nothing more and gets the report as before (`heldForOtherWork` null).
  */
 export interface ReportReader {
   readonly actor: Actor
@@ -125,6 +128,8 @@ export interface LineReport {
   readonly lots: { readonly id: string | null; readonly code: string | null; readonly qualityStatus: string | null; readonly free: string; readonly held: boolean }[]
   readonly serves: ServeView[]
   readonly left: string
+  /** FR-1f (review S2): pegged to the work of customers the reader does not reach (a limited reader only; else null). */
+  readonly heldForOtherWork: string | null
 }
 
 export interface ReceptionReport {
@@ -227,19 +232,29 @@ export async function readReport(db: Reader, receipt: ReceiptRow, reader?: Repor
       demandFacts.push(facts)
       views.set(facts.key, view)
     }
+    // FR-1f (review S2): another customer's pegged demand, its share held (heldForOtherWork below), never shown.
+    const othersPegged: DemandFacts[] = []
     for (const [k, entry] of pegged) {
       if (entry.workOrderId) {
         const workOrder = workOrders.get(entry.workOrderId)
-        if (!workOrder || hidden(workOrder)) continue
+        if (!workOrder) continue
         const open = await openOfWorkOrder(workOrder.id)
         const facts: DemandFacts = { key: k, why: 'PEGGED', needDate: entry.needDate, pegged: q(entry.quantity), open: q(open), openDemand: isOpenWorkOrder(workOrder.status) }
+        if (hidden(workOrder)) {
+          othersPegged.push(facts)
+          continue
+        }
         add(facts, { key: k, kind: 'WORK_ORDER', why: 'PEGGED', workOrder: { id: workOrder.id, number: workOrder.number, status: workOrder.status, dueDate: day(workOrder.dueDate) }, orderLine: null, needDate: entry.needDate, pegged: q(entry.quantity), open: q(open), reservedHere: q(reservedHereOf(entry)) })
       } else {
         const row = orderLineRows.get(entry.salesOrderLineId!)
         const order = row ? salesOrders.get(row.orderId) : undefined
-        if (!row || !order || hidden(row)) continue
+        if (!row || !order) continue
         const open = Dec.max(ZERO, entry.quantity.minus(reservedFor(entry)))
         const facts: DemandFacts = { key: k, why: 'PEGGED', needDate: entry.needDate ?? day(row.promiseDate ?? row.requestedDate), pegged: q(entry.quantity), open: q(open), openDemand: isOpenOrder(order.status) }
+        if (hidden(row)) {
+          othersPegged.push(facts)
+          continue
+        }
         add(facts, { key: k, kind: 'ORDER_LINE', why: 'PEGGED', workOrder: null, orderLine: { id: row.id, number: order.number, seq: row.seq, status: order.status }, needDate: facts.needDate, pegged: q(entry.quantity), open: q(open), reservedHere: q(reservedHereOf(entry)) })
       }
     }
@@ -257,7 +272,8 @@ export async function readReport(db: Reader, receipt: ReceiptRow, reader?: Repor
       add({ key: k, why: 'NEEDS', needDate: day(workOrder.dueDate), pegged: null, open: q(open), openDemand: true }, { key: k, kind: 'WORK_ORDER', why: 'NEEDS', workOrder: { id, number: workOrder.number, status: workOrder.status, dueDate: day(workOrder.dueDate) }, orderLine: null, needDate: day(workOrder.dueDate), pegged: null, open: q(open), reservedHere: q(here) })
     }
 
-    const { plans, left } = proposeServes(demandFacts, lotFree)
+    const { free: shown, held: heldForOtherWork } = othersPegged.length === 0 ? { free: lotFree, held: null } : heldForOthers(othersPegged, demandFacts, lotFree)
+    const { plans, left } = proposeServes(demandFacts, shown)
     proposals += plans.filter((plan) => new Dec(plan.proposed).gt(0)).length
     out.push({
       receiptLineId: line.id,
@@ -266,12 +282,29 @@ export async function readReport(db: Reader, receipt: ReceiptRow, reader?: Repor
       item: { id: item.id, code: item.code, name: item.name, baseUom: item.baseUom, tracking: item.tracking as 'NONE' | 'LOT' | 'HIDE' },
       colour: colour ? { id: colour.id, code: colour.code, name: colour.name } : null,
       received: q(dec(line.baseQuantity)),
-      lots: lotFree.map((lot) => ({ id: lot.lotId, code: lot.code, qualityStatus: lot.qualityStatus, free: lot.free, held: lot.held })),
+      lots: shown.map((lot) => ({ id: lot.lotId, code: lot.code, qualityStatus: lot.qualityStatus, free: lot.free, held: lot.held })),
       serves: plans.map((plan) => ({ ...views.get(plan.key)!, proposed: plan.proposed, lots: [...plan.lots], held: plan.held })),
       left,
+      heldForOtherWork,
     })
   }
   return { ...head, run: run ? { id: run.id, finishedAt: run.finishedAt ? run.finishedAt.toISOString() : null } : null, lines: out, proposals }
+}
+
+/**
+ * FR-1f (review S2): the share of the demands the reader does not reach — what the proposal over every demand (as an
+ * every-customer reader sees it) gives them — taken off the lots' free figures, and its total (null when nothing).
+ */
+function heldForOthers<L extends LotFree>(others: readonly DemandFacts[], mine: readonly DemandFacts[], lots: readonly L[]): { free: L[]; held: string | null } {
+  const keys = new Set(others.map((demand) => demand.key))
+  const taken = new Map<string | null, Decimal>()
+  let total = ZERO
+  for (const plan of proposeServes([...others, ...mine], lots).plans) {
+    if (!keys.has(plan.key)) continue
+    for (const part of plan.lots) taken.set(part.lotId, (taken.get(part.lotId) ?? ZERO).plus(new Dec(part.quantity)))
+    total = total.plus(new Dec(plan.proposed))
+  }
+  return { free: lots.map((lot) => ({ ...lot, free: q(Dec.max(ZERO, new Dec(lot.free).minus(taken.get(lot.lotId) ?? ZERO))) })), held: total.gt(0) ? q(total) : null }
 }
 
 /** An untracked line: what of the material and colour is free now, at most what the line brought (reserved by material). */
