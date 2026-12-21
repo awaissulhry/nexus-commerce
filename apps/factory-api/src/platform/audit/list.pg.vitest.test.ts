@@ -153,3 +153,93 @@ describe('GET /audit', () => {
     expect((await get('auditor', `/audit?before=${newId()}`)).statusCode).toBe(400)
   })
 })
+
+// ── FR-1m (fix round 2026-12-21; review F-L2, the per-company wall) ──────────────────────────────────────────────────────────────
+/**
+ * A person who reaches every customer at company B but only customer P1 at company A read every office row of company A (no party:
+ * office rows carry none) — in the log, the search, one entry and a record's history. Now rows of no party are read only at the
+ * companies where the person reaches every customer. Who reaches every customer at every company — one grant, or grants that name
+ * every company of the tenant (the lock-out guard: a person listed per company in a one-company tenant) — and the person limited to
+ * P1 read exactly what they read before. Own tenants, so the log above keeps its rows.
+ */
+describe('FR-1m: the audit log per company (review F-L2)', () => {
+  const wall = newId()
+  const wallA = newId()
+  const wallB = newId()
+  const sole = newId()
+  const soleCompany = newId()
+  const P1 = newId()
+  const workOrderA = newId()
+  const workOrderB = newId()
+  const soleRecord = newId()
+  const rows: Record<string, string> = {}
+  const audit = (companies: Grant['companies'], parties: Grant['parties']): Grant => ({ permissions: ['audit.read'], companies, sites: 'all', parties })
+  const PEOPLE: Record<string, SessionContext> = {
+    'fr1m-every': { audience: 'office', tenantId: wall, actorId: person, grants: [audit('all', 'all')] },
+    'fr1m-mixed': { audience: 'office', tenantId: wall, actorId: person, grants: [audit([wallB], 'all'), audit([wallA], [P1])] },
+    'fr1m-p1': { audience: 'office', tenantId: wall, actorId: person, grants: [audit('all', [P1])] },
+    'fr1m-listed-both': { audience: 'office', tenantId: wall, actorId: person, grants: [audit([wallA], 'all'), audit([wallB], 'all')] },
+    'fr1m-sole-every': { audience: 'office', tenantId: sole, actorId: person, grants: [audit('all', 'all')] },
+    'fr1m-sole-listed': { audience: 'office', tenantId: sole, actorId: person, grants: [audit([soleCompany], 'all')] },
+  }
+  async function planted(name: string, tenantId: string, companyId: string | null, partyId: string | null, action: string, recordType: string, recordId: string): Promise<void> {
+    const id = newId()
+    await db.admin.query(
+      `INSERT INTO "AuditLog" (id, "tenantId", "companyId", "partyId", at, audience, "actorId", action, "recordType", "recordId", before, after, "requestId")
+       VALUES ($1, $2, $3, $4, now() - interval '1 minute', $5, $6, $7, $8, $9, NULL, '{"status":"RELEASED"}', $10)`,
+      [id, tenantId, companyId, partyId, partyId ? 'PARTNER' : 'OFFICE', person, action, recordType, recordId, `req-fr1m-${name}`],
+    )
+    rows[name] = id
+  }
+  const ids = async (session: string, url: string): Promise<string[]> => {
+    const response = await get(session, url)
+    expect(response.statusCode, `${session} ${url}: ${response.body}`).toBe(200)
+    return (response.json() as Page).entries.map((entry) => entry.id).sort()
+  }
+  const named = (...names: string[]) => names.map((name) => rows[name]!).sort()
+
+  beforeAll(async () => {
+    Object.assign(SESSIONS, PEOPLE)
+    await db.admin.query('INSERT INTO "Tenant" (id, slug, name) VALUES ($1, $2, $2), ($3, $4, $4)', [wall, 'fr1m-wall', sole, 'fr1m-sole'])
+    await db.admin.query('INSERT INTO "Company" (id, "tenantId", code, "legalName") VALUES ($1, $2, $3, $3), ($4, $2, $5, $5), ($6, $7, $8, $8)', [wallA, wall, 'fr1m-a', wallB, 'fr1m-b', soleCompany, sole, 'fr1m-s'])
+    await planted('officeA', wall, wallA, null, 'production.release', 'WorkOrder', workOrderA) // company A's office row: no party
+    await planted('p1A', wall, wallA, P1, 'portal.ask', 'WorkOrder', workOrderA) // stamped with P1 at company A
+    await planted('officeB', wall, wallB, null, 'production.release', 'WorkOrder', workOrderB)
+    await planted('tenantWide', wall, null, null, 'roles.assign', 'Role', newId()) // no company (tenant-wide)
+    await planted('soleOffice', sole, soleCompany, null, 'production.release', 'WorkOrder', soleRecord)
+    await planted('soleWide', sole, null, null, 'production.release', 'WorkOrder', soleRecord)
+  })
+
+  it('the log, the search and one entry: the mixed person reads no office row of company A; the others read what they read before', async () => {
+    // Every company: every row. The mixed person: company B's, the tenant-wide one, and P1's stamped row at A — not A's office row.
+    expect(await ids('fr1m-every', '/audit')).toEqual(named('officeA', 'p1A', 'officeB', 'tenantWide'))
+    expect(await ids('fr1m-mixed', '/audit')).toEqual(named('p1A', 'officeB', 'tenantWide'))
+    // P1 everywhere: the stamped row only, as before. Listed at both companies: every company of the tenant, every row, as before.
+    expect(await ids('fr1m-p1', '/audit')).toEqual(named('p1A'))
+    expect(await ids('fr1m-listed-both', '/audit')).toEqual(named('officeA', 'p1A', 'officeB', 'tenantWide'))
+    // The search and its one entry read the same scope.
+    expect(await ids('fr1m-mixed', '/audit/search?recordType=WorkOrder&limit=50')).toEqual(named('p1A', 'officeB'))
+    expect(await ids('fr1m-every', '/audit/search?recordType=WorkOrder&limit=50')).toEqual(named('officeA', 'p1A', 'officeB'))
+    expect((await get('fr1m-mixed', `/audit/entries/${rows.officeA}`)).statusCode).toBe(404)
+    expect((await get('fr1m-every', `/audit/entries/${rows.officeA}`)).statusCode).toBe(200)
+    expect((await get('fr1m-listed-both', `/audit/entries/${rows.officeA}`)).statusCode).toBe(200)
+    // A one-company tenant: the person listed at its company reads what the every-company person reads, the tenant-wide row too.
+    expect(await ids('fr1m-sole-listed', '/audit')).toEqual(await ids('fr1m-sole-every', '/audit'))
+    expect(await ids('fr1m-sole-listed', '/audit')).toEqual(named('soleOffice', 'soleWide'))
+  })
+
+  it("one record's history: company A's work order is not the mixed person's; the others read it as before", async () => {
+    const history = (session: string, recordId: string) => ids(session, `/audit/WorkOrder/${recordId}`)
+    // A work order not found reads as every customer's (history-scope: unknown): whole at a company only to who reaches every customer there.
+    expect(await history('fr1m-mixed', workOrderA)).toEqual(named('p1A'))
+    expect(await history('fr1m-mixed', workOrderB)).toEqual(named('officeB'))
+    expect(await history('fr1m-every', workOrderA)).toEqual(named('officeA', 'p1A'))
+    expect(await history('fr1m-listed-both', workOrderA)).toEqual(named('officeA', 'p1A'))
+    expect(await history('fr1m-p1', workOrderA)).toEqual(named('p1A'))
+    // GET /audit naming the record reads its history the same way.
+    expect(await ids('fr1m-mixed', `/audit?recordType=WorkOrder&recordId=${workOrderA}`)).toEqual(named('p1A'))
+    // A one-company tenant: its row of no company too, as before.
+    expect(await history('fr1m-sole-listed', soleRecord)).toEqual(named('soleOffice', 'soleWide'))
+    expect(await history('fr1m-sole-every', soleRecord)).toEqual(named('soleOffice', 'soleWide'))
+  })
+})

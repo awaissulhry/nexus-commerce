@@ -17,7 +17,7 @@ import {
 import { leftShipmentNumbers, type TraceView } from '@nexus/factory-domain/compliance/register/trace'
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, grantsFor, reachesEveryParty, scopeWhere, type Actor, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
+import { can, everyPartyCompanies, reachesEveryParty, scopeWhere, type Actor, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
 import { BUSINESS_TIME_ZONE, businessDate, businessDayRange, businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { cleanBody, uniqueIds } from '@nexus/factory-domain/threads/rules'
 import { REGISTER_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
@@ -216,11 +216,7 @@ type Where = Prisma.PpeRegisterEntryWhereInput
  * The companies where the person reaches every customer with the register's view (reachesRegisterAt as a list): 'all', or those.
  * FR-1k (review F-I1): the register's wall, the authority requests' too (recall/requests requestReach).
  */
-export function registerCompanies(actor: Actor): 'all' | string[] {
-  const every = grantsFor(actor, REGISTER_VIEW).filter((grant) => grant.parties === 'all')
-  if (every.some((grant) => grant.companies === 'all')) return 'all'
-  return [...new Set(every.flatMap((grant) => (grant.companies === 'all' ? [] : grant.companies)))].sort()
-}
+export const registerCompanies = (actor: Actor): 'all' | string[] => everyPartyCompanies(actor, REGISTER_VIEW) // FR-1m: the general rule
 
 /** N33: the entries the person reads (the bar's choices too). FR-1i (review F-H2): only of a company where they reach every customer. */
 export function registerWall(actor: Actor): Where {

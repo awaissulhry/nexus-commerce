@@ -9,7 +9,7 @@ import { RECORD_PARENTS } from '../files/record-parents'
 import { EVERY_CUSTOMER_AT_COMPANY, EVERY_PARTY_RECORDS, PARENT_RECORDS, partyColumnOf, PRODUCTION_CHILD_RECORDS, WORK_ORDER_RECORDS } from '../files/record-scope'
 import { THREAD_RECORDS } from '../threads/records'
 import { EVERY_CUSTOMER_RECORDS, EVERY_CUSTOMER_WITHOUT_PARTY, HISTORY_THROUGH, HISTORY_THROUGH_EACH, NO_CUSTOMER_RECORDS } from './history-scope'
-import { PRICE_HELD_PARENTS, readsWholeHistory } from './read'
+import { historyRowsReached, PRICE_HELD_PARENTS } from './read'
 
 /**
  * PR-1 (next round 2026-12-18, the audit wall): EVERY record type the API writes (each `recordType: '…'` and each `…RECORD… = '…'` in
@@ -44,7 +44,7 @@ const FINDS_ITS_CUSTOMER = [
   'PlanningException', 'PlyRun', 'PortalOrderRequest', 'PortalOrderRequestLine', 'PortalSettings', 'PortalSignInCode', 'Prepack',
   'PrintJob', 'ProductRiskAssessment', 'ProductRiskRow', 'ProductSafetyReport', 'ProductionControlTest', 'ProductionScrap', 'Project',
   'ProtectorPlacement', 'PurchaseOrder', 'PurchaseOrderLine', 'PurchasePriceVariance', 'PurchaseRequest', 'QualityHold', 'QualityRelease',
-  'QualityReleaseReversal', 'Quote', 'QuoteLine', 'QuoteVersion', 'RateAcknowledgement', 'RatePublication', 'RecallAction', 'RecallProgress',
+  'QualityReleaseReversal', 'Quote', 'QuoteLine', 'QuoteVersion', 'RateAcknowledgement', 'RatePublication', 'RecallProgress',
   'ReceiptDiscrepancy', 'RecordFollower', 'RecordShare', 'Refund', 'Reminder', 'ReminderStop', 'Remnant', 'RepairEstimate', 'RepairOrder',
   'ReplacementRequest', 'Reservation', 'ReturnAuthorisation', 'ReturnLine', 'ReturnPriceProposal', 'ReturnReceipt', 'ReworkOrder', 'RibaItem',
   'RoutingOperation', 'SalesOrder', 'SalesOrderAmendment', 'SalesOrderLine', 'SampleComment', 'SampleRound', 'SampleShipment', 'SampleSwatch',
@@ -95,7 +95,7 @@ const EVERY_CUSTOMER = [
   'IntegrationErrorItem', 'InvoiceRun', 'LabourDispute', 'MaterialComplianceProfile', 'OrderStructure', 'PaymentProposal', 'PickupRequest',
   'PlanVersion', 'PlanningRun', /* PR-1c: the PPE register (its page: every customer only) */ 'PpeRegisterEntry', 'PriceList', 'QualityHoldGroup', 'ReplyBatch',
   'ReportRun', 'ReportSubscription', 'RibaBatch', 'RoleAssignment', 'SavedView', 'SdiInboxItem', 'StandardChange', 'StockAdjustment', 'Suppression', 'TeamRoom', 'TransferOrder', 'WhatIfScenario',
-  /* FR-1l: the register's wall, every customer at its own company */ 'AuthorityRequest',
+  /* FR-1l, FR-1m: the register's wall, every customer at its own company */ 'AuthorityRequest', 'RecallAction',
 ]
 
 /** The record types the API writes, read from its source (tests and test harnesses aside). */
@@ -232,7 +232,9 @@ const client = new Proxy({} as Record<string, unknown>, {
       : {
           findUnique: async ({ where }: { where: { id: string } }) => tables[model]?.[where.id] ?? null,
           findFirst: async () => null,
-          findMany: async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.flatMap((id) => (tables[model]?.[id] ? [tables[model]![id]!] : [])), // PR-1d
+          findMany: async ({ where }: { where?: { id?: { in: string[] } } }) =>
+            // FR-1m: a record's history has no rows here (read.ts historyReach: its company is then every company of the tenant, one)
+            model === 'auditLog' ? [] : model === 'company' ? [{ id: company }] : (where?.id?.in ?? []).flatMap((id) => (tables[model]?.[id] ? [tables[model]![id]!] : [])), // PR-1d
         },
 }) as unknown as FactoryClient
 
@@ -240,9 +242,10 @@ const reader = (parties: 'all' | string[]): Actor => ({ audience: 'office', tena
 const everyCustomer = reader('all')
 const onlyA = reader([brandA])
 const onlyB = reader([brandB])
-const whole = (actor: Actor, recordType: string, recordId: string) => readsWholeHistory(client, actor, recordType, recordId)
+// FR-1m: a row of no company (these records have no rows here: read.ts historyReach reads them as of every company of the tenant)
+const whole = async (actor: Actor, recordType: string, recordId: string) => (await historyRowsReached(client, actor, recordType, recordId))(null)
 
-describe("one record's whole history (readsWholeHistory)", () => {
+describe("one record's whole history (historyRowsReached, a row of no company)", () => {
   it("a brand's BOM line, variant and change order: its brand and every-customer readers, never another brand", async () => {
     for (const [type, id] of [['BomLine', ids.bomLine], ['Variant', ids.variant], ['ChangeOrder', ids.changeOrder], ['Style', ids.brandStyle]] as const) {
       expect(await whole(onlyB, type, id), type).toBe(false)
