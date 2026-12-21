@@ -106,7 +106,7 @@ export const garmentSchema = z.object({
     .object({
       serial: z.string(),
       madeOn: z.string(),
-      workOrderNumber: z.string(),
+      workOrderNumber: z.string().nullable(), // FR-1h (review S-R1): none, as the batch, for a garment of a work order of no customer
       batchNumber: z.string().nullable(),
       madeForPartyId: z.string().nullable(),
       salesOrderId: z.string().nullable(),

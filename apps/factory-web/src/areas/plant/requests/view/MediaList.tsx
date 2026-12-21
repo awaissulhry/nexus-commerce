@@ -1,6 +1,7 @@
 'use client'
 
 import { StoreImage } from '../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
+import { StoreAudio } from '../../../../lib/store-address/StoreMedia' // FR-10 (R3 #4): a voice note pressed after the minute plays
 import { AudioLines, ImageOff } from 'lucide-react'
 import { Tag } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../lib/i18n/format'
@@ -14,6 +15,7 @@ import '../depth/depth.css'
  * and voice note", plant.jobs "Photos": "Photos with before / after tag, voice notes … Lightbox"): each photo a
  * thumbnail that opens the Lightbox, tagged before / after the work; each voice note played here. A file is read with
  * the files right (files.read); without it the list says so. Faces never: the floor's camera says so as it takes them.
+ * FR-10 (R3 #4): a voice note through StoreAudio — its 60-second address, dead when pressed minutes later, is renewed first.
  */
 export function MediaList({ media, canRead, t, place, onPhoto, empty }: { media: readonly MediaView[]; canRead: boolean; t: Translate; place: { locale: ReturnType<typeof useLocale>; timeZone: string }; onPhoto?: (id: string) => void; empty?: string }) {
   if (media.length === 0) return <p className="fw-pl-hint">{empty ?? t('media.none')}</p>
@@ -52,7 +54,7 @@ export function MediaList({ media, canRead, t, place, onPhoto, empty }: { media:
               <span className="fw-pl-symptom">
                 <AudioLines size={14} aria-hidden /> {t('media.voiceN', { n: at + 1 })}
               </span>
-              {voice.src ? <audio src={voice.src} controls preload="auto" aria-label={t('media.listenTo', { n: at + 1 })} /> : <span className="fw-pl-hint">{t('media.unread', { name: voice.name })}</span>}
+              {voice.src ? <StoreAudio src={voice.src} controls preload="auto" aria-label={t('media.listenTo', { n: at + 1 })} /> : <span className="fw-pl-hint">{t('media.unread', { name: voice.name })}</span>}
               {when(voice) && <span className="fw-pl-sub">{when(voice)}</span>}
             </li>
           ))}

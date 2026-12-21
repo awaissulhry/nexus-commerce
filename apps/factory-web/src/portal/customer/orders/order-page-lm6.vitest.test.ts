@@ -224,7 +224,7 @@ describe('next round B12 (D5 = A): a draft page without the drafts right is "not
   })
   it('the route asks readRequestRoute and draws noAccess with the band (Your order, Back to Orders)', () => {
     const page = read('./RequestOrderPage.tsx')
-    expect(page).toContain('const route = await readRequestRoute(api, id, { mayDraft, reads })')
+    expect(page).toContain('const route = await readRequestRoute(api, id, { mayDraft, reads, email })') // FR-10 (R2 #3): + the e-mail mark
     expect(page).toContain("if (kind === 'noAccess')")
     expect(page).toContain("state: 'noAccess'")
   })

@@ -1,6 +1,7 @@
 'use client'
 
 import { StoreImage } from '../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
+import { DEAD_MARGIN_MS } from '../../../lib/store-address/address' // FR-10 (R3 #4): the one margin of a signed address
 import { useEffect, useRef, useState } from 'react'
 import { Camera, FileText, Image as ImageIcon, MessageSquare, Mic, Pause, Play } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
@@ -107,7 +108,12 @@ export function PhotoBlock({ file, t }: { file: FloorChatFile; t: Translate }) {
   )
 }
 
-const linkStale = (file: FloorChatFile, now: number): boolean => file.expiresAt !== null && Date.parse(file.expiresAt) <= now
+/**
+ * A voice note's or a paper's link that ran out: read again before it is used. FR-10 (fix round 2026-12-21, R3 #4): 5 s before its end
+ * (DEAD_MARGIN_MS, the store-address rule of every picture, sound and film) — the request of the sound takes a moment too; before, a tap
+ * in the last seconds handed the element an address that died on the way (no sound, no word).
+ */
+export const linkStale = (file: Pick<FloorChatFile, 'expiresAt'>, now: number): boolean => file.expiresAt !== null && Date.parse(file.expiresAt) - DEAD_MARGIN_MS <= now
 
 /**
  * Session 5 N24 — a paper in a bubble: its short type ("PDF", never its name: it could name a person or a customer) and what still waits. A

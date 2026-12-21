@@ -506,7 +506,7 @@ export const yoursOf = (row: ListRow, locale: Locale): string | null => (row.kin
 
 /** Where a row opens: the request's page, the order's page; a catalogue order still waiting for us has none yet. */
 export function rowHref(prefix: string, row: ListRow): string | null {
-  if (row.kind === 'request') return requestHref(prefix, row.request.id)
+  if (row.kind === 'request') return requestHref(prefix, row.request.id, { email: true }) // FR-10 (R2 #3): an e-mail request, said
   return opens(row.order) ? recordHref(prefix, row.order.id) : null
 }
 
@@ -519,7 +519,7 @@ export function threadOf(row: ListRow): { readonly recordType: 'Inquiry' | 'Sale
 
 /** The door of a row's New messages cell: the record's page with its conversation (a request's page holds it; an order docks it, B-TH-275). */
 export function threadHref(prefix: string, row: ListRow): string | null {
-  if (row.kind === 'request') return requestHref(prefix, row.request.id)
+  if (row.kind === 'request') return requestHref(prefix, row.request.id, { email: true }) // FR-10 (R2 #3)
   return opens(row.order) ? orderThreadHref(prefix, row.order.id) : null
 }
 // ---- end B-TH-230

@@ -422,6 +422,8 @@ export interface LotRecordModel {
   readonly answer?: Pick<RecordAnswer, 'effect' | 'trace'> | null
   /** The work orders a block reached. */
   readonly blocked?: readonly WorkOrderUse[] | null
+  /** FR-1f: the block also reached work orders of customers the person does not reach (never named). */
+  readonly blockedOthers?: boolean
   /** B-TH-267: who reads (the docked thread's width is remembered per person and record type); design cases: none. */
   readonly personId?: string | null
   /** B-W2b-288 (FU2:03): the viewer holds the cost grain (the lab's price is typed and shown). */

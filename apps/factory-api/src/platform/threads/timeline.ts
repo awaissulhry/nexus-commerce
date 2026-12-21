@@ -11,6 +11,7 @@ import type { CommandCaller } from '../../core/command'
 import { actorOf } from '../../core/context'
 import { workerGatesFor, workersAmong } from '../../modules/people/privacy/worker-gate'
 import { AUDIT_READ, AUDIT_SCOPE_COLUMNS, readsWholeHistory } from '../audit/read' // PR-1: readsWholeHistory
+import { wallGarmentValues } from '../audit/garment-wall' // FR-1e (review S3)
 import type { TimelineEntryView } from './contract'
 import { afterCursor, contextOf, cursorOf, officeRecord, type RecordRef } from './threads'
 // B-W2b-371: a record type's thread gate (a rider's profile: sales.measurements.view).
@@ -91,8 +92,9 @@ export async function readTimeline(
             select: { id: true, at: true, direction: true, audience: true, channel: true, authorKind: true, authorId: true, authorName: true, bodyText: true, attachmentFileIds: true, /* owr-s1-2 */ eventKey: true },
           })
         : []
+    // FR-1e (review S3): a garment's links and the days they filled, only for a person who reaches the garment's customers.
     const changes = kinds.has('change')
-      ? await client.auditLog.findMany({
+      ? await wallGarmentValues(client, actor, await client.auditLog.findMany({
           where: {
             AND: [
               scopeWhere(actor, THREADS_READ, AUDIT_SCOPE_COLUMNS) as Prisma.AuditLogWhereInput,
@@ -102,8 +104,8 @@ export async function readTimeline(
           },
           orderBy: newest('at') as Prisma.AuditLogOrderByWithRelationInput[],
           take,
-          select: { id: true, at: true, audience: true, actorId: true, companyId: true, siteId: true, partyId: true, action: true, before: true, after: true, reason: true },
-        })
+          select: { id: true, at: true, audience: true, actorId: true, companyId: true, siteId: true, partyId: true, action: true, recordType: true, recordId: true, before: true, after: true, reason: true },
+        }))
       : []
 
     // Who stays behind the gate on this page: one look at the workers, one read of each site's gate.

@@ -25,7 +25,7 @@ import { allocateNumber } from '../../../platform/numbering/allocate'
 import { followInCommand } from '../../../platform/threads/followers'
 import { mayOn, officeOf, scopeOfCase } from './access'
 import { reachesStyleBrands } from '../../product/styles/store' // PR-1d, FR-1 review B1
-import { asDay, batchFor, batchOf, deliveredOnOf, garmentFor, garmentOf, garmentSummary, hiddenWords, namedStylesOf, NOTHING_HIDDEN, partyOf, type BatchFacts, type GarmentFacts, type HiddenFacts, type OfficeSight, type Reader, type Sight } from './store'
+import { asDay, batchFor, batchOf, deliveredOnOf, garmentFor, garmentOf, garmentSummary, hiddenFor, hiddenWords, namedStylesOf, NOT_ITS_BATCH_WORDS, NOTHING_HIDDEN, partyOf, type BatchFacts, type GarmentFacts, type HiddenFacts, type OfficeSight, type Reader, type Sight } from './store'
 import { caseRecordOf, type CaseView } from './view'
 
 /**
@@ -94,20 +94,36 @@ export interface GarmentPlan {
   readonly namedStyleIds: readonly string[]
 }
 
+/**
+ * FR-1e (review R1): which of the label's facts a change names anew. The serial, the batch and the style must agree when one of a
+ * pair is new; a pair that was stored as it is (a report from the public page keeps the QR's batch and the serial's own, which may
+ * not agree) is not a stop for an edit of something else (a size alone): the Owner's rule, no stop without a way through.
+ */
+export interface LabelChanged {
+  readonly serial: boolean
+  readonly batchNumber: boolean
+  readonly styleId: boolean
+}
+/** A new record: every fact is new. */
+export const ALL_NEW: LabelChanged = Object.freeze({ serial: true, batchNumber: true, styleId: true })
+
 export async function planGarment(
   db: Reader,
   asked: { readonly serial: string | null; readonly batchNumber: string | null; readonly styleId: string | null; readonly colourwayId: string | null; readonly size: string | null },
   scope: { readonly companyId: string; readonly partyId: string | null },
   problems: Issue[],
   warnings: Issue[],
-  sight: Sight | null,
+  sight: Sight,
   door: 'office' | 'outside' = 'office',
+  changed: LabelChanged = ALL_NEW,
 ): Promise<GarmentPlan> {
   // FR-1: a garment or batch of ours fills and links only what the person reaches (./store.ts garmentFor); the rest is as typed.
   // FR-1 review S1: at the outside doors (the portal, the public page) the answer never depends on whether the label agrees with
   // our records (no one tries batches or styles against a serial): no agreement problem; the serial's own batch is linked, the
-  // typed numbers stay as typed, and the office reads both.
+  // typed numbers stay as typed, and the office reads both. FR-1e (review R1): on a change, only a pair with a new side is checked;
+  // a stored pair that does not agree keeps its links as the outside door made them (the serial's own batch).
   const quiet = door === 'outside'
+  const check = { serialStyle: !quiet && (changed.serial || changed.styleId), serialBatch: !quiet && (changed.serial || changed.batchNumber), batchStyle: !quiet && (changed.batchNumber || changed.styleId) }
   const found = await garmentOf(db, asked.serial)
   const seen = garmentFor(sight, found)
   const garment = seen.garment
@@ -115,20 +131,26 @@ export async function planGarment(
   if (found && seen.hidden) warnings.push({ path: 'body/serial', message: hiddenWords(seen.hidden, `Serial ${found.serial}`) })
   if (garment && scope.companyId && garment.companyId !== scope.companyId) warnings.push({ path: 'body/serial', message: `Serial ${garment.serial} was made by another company of the group.` })
   if (garment && scope.partyId && garment.partyId !== null && garment.partyId !== scope.partyId && garment.shipment?.partyId !== scope.partyId) warnings.push({ path: 'body/serial', message: `Serial ${garment.serial} was made for another customer's order: check the label.` })
-  if (!quiet && garment && asked.styleId && asked.styleId !== garment.styleId) problems.push({ path: 'body/styleId', message: `Serial ${garment.serial} is a garment of another style: leave the style out, or check the serial.` })
+  if (check.serialStyle && garment && asked.styleId && asked.styleId !== garment.styleId) problems.push({ path: 'body/styleId', message: `Serial ${garment.serial} is a garment of another style: leave the style out, or check the serial.` })
   // The batch: as typed, else the serial's; it must be the serial's when both are ours (the guard's garment agreement).
   const batchNumber = asked.batchNumber ?? garment?.batchNumber ?? null
   const typedBatch = await batchOf(db, batchNumber, scope.partyId)
-  const agrees = !garment || !typedBatch || garment.batchNumber === typedBatch.batchNumber
-  const foundBatch = agrees || !quiet ? typedBatch : await batchOf(db, garment!.batchNumber, scope.partyId)
+  // FR-1h (review S-R2): compared with the garment's REAL batch: a stock garment its customer's person sees comes without it
+  // (garmentFor), yet the batch on its label passes. The stripped garment still fills and links (below: no batch of it).
+  const ownBatch = garment ? found!.batchNumber : null
+  const batchKept = garment !== null && garment.batchNumber === ownBatch
+  const agrees = !garment || !typedBatch || ownBatch === typedBatch.batchNumber
+  const foundBatch = agrees || check.serialBatch ? typedBatch : await batchOf(db, garment!.batchNumber, scope.partyId)
   const seenBatch = batchFor(sight, foundBatch)
   const batch = seenBatch.batch
   if (asked.batchNumber && !typedBatch) warnings.push({ path: 'body/batchNumber', message: `No work order of ours has batch ${asked.batchNumber}: the batch is as typed.` })
   // No number in the words: on a change the batch may be the one our records filled in, not one the person typed.
   if (asked.batchNumber && foundBatch && seenBatch.hidden) warnings.push({ path: 'body/batchNumber', message: hiddenWords(seenBatch.hidden, 'This batch') })
-  // Only at the office (review S1: an outside door would let anyone try batches); never the garment's own batch in the words.
-  if (!agrees && !quiet) problems.push({ path: 'body/batchNumber', message: `This serial is not of batch ${typedBatch!.batchNumber}.` })
-  if (!quiet && !garment && batch && asked.styleId && asked.styleId !== batch.styleId) problems.push({ path: 'body/styleId', message: `Batch ${batch.batchNumber} is of another style: leave the style out, or check the batch.` })
+  // Only at the office (review S1: an outside door would let anyone try batches); never the garment's own batch in the words, nor
+  // (FR-1e) a typed or stored batch the person may not see, nor (FR-1h, review S-R2) any batch when the garment's own is hidden
+  // from the person: the words then name no number.
+  if (!agrees && check.serialBatch) problems.push({ path: 'body/batchNumber', message: !batchKept || hiddenFor(sight, typedBatch!.owners) ? NOT_ITS_BATCH_WORDS : `This serial is not of batch ${typedBatch!.batchNumber}.` })
+  if (check.batchStyle && !garment && batch && asked.styleId && asked.styleId !== batch.styleId) problems.push({ path: 'body/styleId', message: `Batch ${batch.batchNumber} is of another style: leave the style out, or check the batch.` })
   const styleId = asked.styleId ?? garment?.styleId ?? batch?.styleId ?? null
   const colourwayId = asked.colourwayId ?? (garment && (!asked.styleId || asked.styleId === garment.styleId) ? garment.colourwayId : null)
   const size = asked.size ?? garment?.size ?? null

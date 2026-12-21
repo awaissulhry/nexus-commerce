@@ -896,7 +896,11 @@
       "withSubject": "The draft “{subject}” is made for this customer.",
       "search": "Find a customer…",
       "none": "No customer found.",
-      "started": "A draft for {customer} is made. It is under “Drafts”."
+      "started": "A draft for {customer} is made. It is under “Drafts”.",
+      "chosen": "Customer",
+      "start": "Start the order",
+      "another": "Pick another customer",
+      "notRead": "The customer of this link could not be read: pick one."
     },
     "delete": {
       "title_one": "Delete this draft?",
@@ -957,6 +961,15 @@
         "CATALOGUE": "Catalogue product",
         "DESCRIBED": "Described in words",
         "CUSTOM": "Made to measure"
+      },
+      "deposit": {
+        "open": "Open, not paid yet"
+      },
+      "stage": {
+        "deposit": "Confirmed, waiting for deposit",
+        "partly": "Partly shipped",
+        "shipped": "Shipped, to close",
+        "open": "Open, not all shipped"
       },
       "person": "Person on the order"
     }

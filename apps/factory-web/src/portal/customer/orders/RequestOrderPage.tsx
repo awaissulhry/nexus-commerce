@@ -24,6 +24,7 @@ import { portalDraftPort, sendDraft } from '../neworder/api'
 import { fetchColleagues } from '../neworder/api' // owr-s2-6 (P6): who may order, named to the Designer
 import { whoMayOrder } from '../neworder/model'
 import { CustomerRequestRecordPage } from '../requests/RequestPage'
+import { isEmailKind } from '../requests/model' // FR-10 (R2 #3): `?k=email`
 import { NS, recordHref } from './model'
 import { ORDER_PAGE_NS, usePageWords } from './page-words'
 import { pictureChoicesOfDraft } from './picture'
@@ -68,10 +69,13 @@ import { portalWaitDoorsOf, usePortalOrderPage } from './use-order-page'
  * the life chip · ONE primary: Draft "Review and send…" (A's ReviewSendWindow) · Sent "Take it back") and the five tabs; an e-mail
  * request (an `Inquiry`, whose id the draft read does not know: 404) keeps its own page (B-TH-222). An accepted request sends the
  * person to the order it became. Who opens it: a customer who reads orders or keeps drafts (the brand's Designer starts drafts).
+ * FR-10 (R2 #3): the address says it is an e-mail request (`?k=email`, a door that knows the row's kind): its page at once, no draft
+ * read first (request-record.ts readRequestRoute `email`).
  */
 export function CustomerRequestRoute({ id }: { id: string }) {
   const frame = usePortalFrame()
   const api = usePortalApi()
+  const email = isEmailKind(useSearchParams().get('k')) // FR-10 (R2 #3)
   const [kind, setKind] = useState<'reading' | 'draft' | 'email' | 'noAccess'>('reading')
   const [record, setRecord] = useState<DraftRecord | null>(null)
   const [failed, setFailed] = useState(false)
@@ -81,7 +85,7 @@ export function CustomerRequestRoute({ id }: { id: string }) {
     try {
       // Next round 2026-12-18 (B12, Owner D5 = A): the draft read only with the drafts right; without it, an e-mail request or "not part of
       // your access" (request-record.ts readRequestRoute) — never "could not be read · Try again".
-      const route = await readRequestRoute(api, id, { mayDraft, reads })
+      const route = await readRequestRoute(api, id, { mayDraft, reads, email })
       const answer = route.kind === 'draft' ? route.record : null
       // A read that started before a save is answered after it: what the save left stands.
       setRecord((now) => (now && answer && answer.request.version < now.request.version ? now : answer))
@@ -91,7 +95,7 @@ export function CustomerRequestRoute({ id }: { id: string }) {
       setFailed(true)
       setKind('draft')
     }
-  }, [api, id, mayDraft, reads])
+  }, [api, id, mayDraft, reads, email])
   useEffect(() => {
     void read()
   }, [read])

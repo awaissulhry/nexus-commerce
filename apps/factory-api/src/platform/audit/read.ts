@@ -8,6 +8,7 @@ import { COST_HELD_ACTION_PREFIXES, COST_HELD_ACTIONS, COST_HELD_RECORDS, seesCo
 import { serverClock } from '../../core/time'
 import { reachesFileRecord } from '../files/record-scope'
 import { historyRecordScope } from './history-scope' // PR-1 (the audit wall)
+import { wallGarmentValues } from './garment-wall' // FR-1e (review S3)
 import type { CommandTx } from '../../core/command'
 import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
@@ -141,7 +142,8 @@ export async function readAuditHistory(client: FactoryClient, actor: Actor, quer
       requestId: true,
     },
   })
-  return rows.map((row) => ({ ...row, at: toUtcIso(row.at), deviceTime: row.deviceTime ? toUtcIso(row.deviceTime) : null }))
+  // FR-1e (review S3): a garment's links and the days they filled, only for a person who reaches the garment's customers.
+  return (await wallGarmentValues(client, actor, rows)).map((row) => ({ ...row, at: toUtcIso(row.at), deviceTime: row.deviceTime ? toUtcIso(row.deviceTime) : null }))
 }
 
 /**
@@ -264,7 +266,7 @@ export async function listAudit(
     select: ENTRY_SELECT,
   })
   const more = rows.length > query.limit
-  const shown = more ? rows.slice(0, query.limit) : rows
+  const shown = await wallGarmentValues(client, actor, more ? rows.slice(0, query.limit) : rows) // FR-1e (review S3)
   const officeIds = [...new Set(shown.filter((row) => row.audience === 'OFFICE').map((row) => row.actorId))]
   const deviceIds = [...new Set(shown.flatMap((row) => (row.deviceId ? [row.deviceId] : [])))]
   const [people, devices] = await Promise.all([

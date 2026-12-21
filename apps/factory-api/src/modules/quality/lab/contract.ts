@@ -233,6 +233,8 @@ export const recordResultContract = defineContract({
         workOrders: z.array(workOrderUse),
         /** The PPE register entry of the garments made from it (when its stock went to work orders), or why none. */
         register: output({ opened: z.boolean(), entryId: id().nullable(), reference: z.string().nullable(), shippedGoods: z.boolean().nullable(), words: z.string() }).nullable(),
+        /** FR-1f: it also went to work orders of customers the person does not reach (not named, not counted). */
+        otherCustomers: z.boolean(),
       }).nullable(),
     }),
   },
@@ -260,7 +262,7 @@ export const releaseContract = defineContract({
   response: { 200: decided },
 })
 export const rejectContract = defineContract({ params: lotParams, body: input({ version, confirmCode: z.string().max(80), reason }), response: { 200: decided } })
-export const blockContract = defineContract({ params: lotParams, body: input({ version, reason }), response: { 200: decided.extend({ trace: output({ workOrders: z.array(workOrderUse) }) }) } })
+export const blockContract = defineContract({ params: lotParams, body: input({ version, reason }), response: { 200: decided.extend({ trace: output({ workOrders: z.array(workOrderUse), /** FR-1f: as the result's trace. */ otherCustomers: z.boolean() }) }) } })
 export const unblockContract = defineContract({ params: lotParams, body: input({ version, reason, override: overrideField().optional() }), response: { 200: decided } })
 export const clearHoldContract = defineContract({ params: lotParams, body: input({ version, reason }), response: { 200: decided } })
 

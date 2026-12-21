@@ -95,7 +95,8 @@ export const PANELS: readonly PanelSource[] = Object.freeze<PanelSource[]>([
         record: { type: 'SalesOrder', id: row.id, label: row.number, companyId: row.companyId, siteId: null },
       })),
   },
-  // Video fix PR-1 (O2): no "See all" — the Orders sheet has no deposit filter (record-links orderSheetTermsOf answers null).
+  // FR-11 (R2 #4): "See all" opens the Orders sheet's All with the door term `deposit:open` — every order with an open deposit, at any
+  // step, as this list's `deposit=OPEN` (the API's ONE depositOpenWhere; record-links orderSheetTermsOf).
   {
     id: 'ordersWaitingDeposit',
     lens: 'ORDERS',

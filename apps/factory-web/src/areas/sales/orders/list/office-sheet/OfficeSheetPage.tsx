@@ -127,8 +127,16 @@ function Page() {
     drawn: true,
     term: model.bar,
     onTerm: actions.onBar,
-    words: { status: (state) => t(`office.filter.${state}`), waits: (side) => t(`office.bar.waits.${side}`), kind: (kind) => t(`office.bar.kind.${kind}`) },
+    words: {
+      status: (state) => t(`office.filter.${state}`),
+      waits: (side) => t(`office.bar.waits.${side}`),
+      kind: (kind) => t(`office.bar.kind.${kind}`),
+      deposit: (state) => t(`office.bar.deposit.${state}`), // FR-11
+      stage: (stage) => t(`office.bar.stage.${stage}`), // FR-11
+    },
     labels: { person: t('office.bar.person') },
+    // FR-11 (R2 #4–#5): the doors' own terms (Today's flow strip and deposit panel, Sales reports' backlog) — drawn only while a door set them.
+    hide: ['deposit', 'stage'],
     says: { department: (no) => fixedDepartments(say).find((department) => String(department.no) === no)?.name },
   })
   const { refused, instead: empty } = useNoRows(bar, model.rows?.length)
@@ -265,7 +273,7 @@ function Page() {
         </span>
       )}
 
-      {shown?.kind === 'pick' && <PickCustomerWindow seed={shown.seed} companyId={model.companyId} onClose={close} onDone={done} />}
+      {shown?.kind === 'pick' && <PickCustomerWindow seed={shown.seed} party={shown.party ?? null} companyId={model.companyId} onClose={close} onDone={done} />}
       {shown?.kind === 'delete' && <DeleteDraftsWindow rows={shown.rows} onClose={close} onDone={done} />}
       {shown?.kind === 'asks' && <AsksWindow row={shown.row} pictures={model.pictures} onClose={close} onDone={done} />}
       {shown?.kind === 'review' && <ReviewChangeWindow row={shown.row} lineId={shown.lineId} sizes={shown.sizes} onClose={close} onDone={done} /* owr-s2-42 item 4: the order page’s ONE window */ />}

@@ -9,7 +9,7 @@ import { render, textOf } from '../../../../../lib/record-thread/parts/testing'
 import { DEPT_ROWS } from '../../routing/route/fixtures'
 import { deptLooksOf } from '../../routing/route/model'
 import { costingSettings, type CostingSettings, type RateRow } from './api'
-import { deptRatesOf, draftOf, draftProblems, effToday, keeperHeldOf, keeperShown, keeperWrites, leatherPercentsOf, mayChangeRates, percentMore, rateInUse, RATES_RIGHT, ratesHeldOf, ratesPressOf, settingsInForce, writesOf } from './model'
+import { deptRatesOf, draftOf, draftProblems, effToday, keeperHeldOf, keeperShown, keeperWrites, leatherPercentsOf, mayChangeRates, percentMore, rateDayOf, rateInUse, RATES_RIGHT, ratesHeldOf, ratesPressOf, settingsInForce, writesOf } from './model'
 import { OverheadHint, OverheadLine, RatesWindow, type RatesWindowModel } from './view/RatesWindow'
 import { ApiError } from '../../../../../lib/api/errors'
 import { overheadRuleInForce, overheadWordsOf, problemKeyOf, refusalOf, type OverheadFacts } from '../now/model'
@@ -85,6 +85,24 @@ describe('what Save sends: only what changed', () => {
       { kind: 'create', body: { companyId: 'company-1', workCentreKind: 'CUTTING', departmentId: 'dept-2', costPerMinute: '0.66', plannedEfficiencyPct: '100', validFrom: '2026-11-28' } },
       { kind: 'update', rate: row('dept-4').own, body: { costPerMinute: '0.72', plannedEfficiencyPct: '75' } },
     ])
+  })
+
+  // FR-13 (fix round 2026-12-21, R4 F5 — money): a fixed clock at 23:30Z is 00:30 in Rome — the new rate starts on the Rome day, never
+  // on the UTC day (which is still yesterday then); in summer (UTC+2) 22:30Z is 00:30 Rome too. The door takes its day from rateDayOf.
+  it('FR-13: a rate typed at 00:30 Rome (23:30Z) starts on the Rome day, not the UTC day; the door asks rateDayOf, never the UTC day', () => {
+    const winter = new Date('2026-12-21T23:30:00.000Z')
+    expect(winter.toISOString().slice(0, 10)).toBe('2026-12-21')
+    expect(rateDayOf(winter)).toBe('2026-12-22')
+    expect(rateDayOf(new Date('2026-07-01T22:30:00.000Z'))).toBe('2026-07-02')
+    // Before midnight Rome nothing moves: 22:59Z in winter is 23:59 Rome, the same day.
+    expect(rateDayOf(new Date('2026-12-21T22:59:00.000Z'))).toBe('2026-12-21')
+    const typed = { ...draft, cpm: { ...draft.cpm, 'dept-2': '0.66' } }
+    expect(writesOf(rows, typed, SETTINGS, 'company-1', rateDayOf(winter))).toEqual([
+      { kind: 'create', body: { companyId: 'company-1', workCentreKind: 'CUTTING', departmentId: 'dept-2', costPerMinute: '0.66', plannedEfficiencyPct: '100', validFrom: '2026-12-22' } },
+    ])
+    const door = readFileSync(join(HERE, 'RatesDoor.tsx'), 'utf8')
+    expect(door).toContain('const today = rateDayOf()')
+    expect(door).not.toContain('toISOString().slice(0, 10)')
   })
 
   it('ONE efficiency for the whole factory: it goes on the rate of every department that has one (none: no rate made)', () => {

@@ -13,6 +13,7 @@ import { actorOf } from '../../../core/context'
 import { officeContextOf } from '../ledger/access'
 // FR-1c (the brand wall): a cutting-table photo names only a work order the reader reaches.
 import { lotWalled, workOrderReach } from '../trace/wall'
+import { seesEveryCustomer } from '../../quality/wall'
 import { fixed, locatedBy, PARTY_SELECT, partyName, SCOPE } from '../stock/read-kit'
 import { areaUom } from './facts'
 
@@ -141,9 +142,16 @@ const byArticle = (a: { item: { code: string }; colour: { code: string } | null 
 /** GET /inventory/leather/dashboard. */
 export async function readLeatherDashboard(caller: CommandCaller, query: { readonly siteId?: string | undefined }) {
   const context = officeContextOf(caller)
-  const lotScope = scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, SCOPE) as Prisma.LotWhereInput
-  const lotFilter: Prisma.LotWhereInput = { AND: [lotScope, query.siteId ? { siteId: query.siteId } : {}, { item: { tracking: 'HIDE' } }] }
+  const actor = actorOf(context)
+  const lotScope = scopeWhere(actor, INVENTORY_STOCK_VIEW, SCOPE) as Prisma.LotWhereInput
+  const scoped: Prisma.LotWhereInput = { AND: [lotScope, query.siteId ? { siteId: query.siteId } : {}, { item: { tracking: 'HIDE' } }] }
   return caller.withClient(async (client) => {
+    // FR-1f (the brand wall): the hides of a lot of another customer's own material (Lot.ownerPartyId) are left out of every
+    // panel and sum, as the photos below leave them out. People who reach every customer read nothing more.
+    const walled = seesEveryCustomer(actor, INVENTORY_STOCK_VIEW)
+      ? []
+      : (await client.lot.findMany({ where: { AND: [scoped, { ownerPartyId: { not: null } }] }, select: { id: true, companyId: true, siteId: true, ownerPartyId: true } })).filter((lot) => lotWalled(actor, INVENTORY_STOCK_VIEW, lot)).map((lot) => lot.id)
+    const lotFilter: Prisma.LotWhereInput = walled.length > 0 ? { AND: [scoped, { id: { notIn: walled } }] } : scoped
     const hides = await client.hide.findMany({ where: { AND: [{ lot: lotFilter }, { state: { in: [...IN_STOCK] } }] }, select: HIDE_SELECT, orderBy: { id: 'asc' } })
     const ids = hides.map((hide) => hide.id)
     const located = ids.length > 0 ? await locatedBy(client, 'hideId', { hideId: { in: ids } }) : new Map<string, { onHand: Decimal; at: ReadonlyMap<string, Decimal> }>()

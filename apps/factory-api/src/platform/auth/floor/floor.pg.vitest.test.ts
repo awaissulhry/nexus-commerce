@@ -347,8 +347,12 @@ describe('idle sign-out (PLT-060)', () => {
     expect((await me(device)).status).toBe(200)
     h.clock.advance(9 * 60_000)
     expect((await me(device)).status).toBe(200)
-    h.clock.advance(10 * 60_000 + 1_000)
-    expect((await me(device)).status).toBe(401)
+    // Fix round 21 Dec (FR-8): the server's end is the site's idle minutes and one idle step (60 s on a 10-minute site) after the
+    // last request — after the screen's own sign-out — and its 401 says the session ran out by idle time (1 s past that end).
+    h.clock.advance(11 * 60_000 + 1_000)
+    const ended = await me(device)
+    expect(ended.status).toBe(401)
+    expect(ended.body.error).toMatchObject({ code: 'unauthenticated', issues: [{ path: 'session/IDLE' }] })
     // The next sign-in on the device closes the idle session.
     expect((await signIn(device, kit)).status).toBe(200)
     expect(await sessionRow(sessionId!)).toMatchObject({ reason: 'IDLE' })
@@ -358,6 +362,134 @@ describe('idle sign-out (PLT-060)', () => {
     expect((await send(office, 'PUT', `/auth/floor/sites/${p1.id}/settings`, { idleMinutes: 0, shiftEnds: ['25:00'] })).status).toBe(400)
     // owr-s5-ov-c3b (pin moved; C23): the settings carry the site's crew size (4 by default).
     expect((await office.get(`/auth/floor/sites/${p2.id}/settings`)).body).toEqual({ siteId: p2.id, idleMinutes: 10, shiftEnds: [], badgeOnlySignIn: false, crewMaxMembers: 4, timeZone: 'Europe/Rome', version: null })
+  })
+})
+
+/**
+ * Fix round 21 Dec (FR-8, research R3 #10; plan P2 § 2 and § 5): a site's 1-minute idle sign-out holds on the server too. Before, the
+ * idle end moved at most once a minute to "request + 1 minute", so on a 1-minute site the server could end a session 1 s after a
+ * request (a request 59 s after a move did not move it). Now the idle step is min(60 s, idle / 4) — 15 s here: a request moves the
+ * end once half a step passed, to that request + idle + one step. So the end is never more than idle + one step after the last
+ * request (the shared-tablet bound: the next person books as the last one 15 s at most), a crew's arrival and slide take the same
+ * end, and a mode change waits for exactly that end. The tablet's screen signs out first (apps/factory-web floor/model.ts).
+ */
+describe('FR-8 — a 1-minute idle holds on the server (R3 #10)', () => {
+  const STEP = 15_000
+  const IDLE = 60_000
+  const untilIdleEnd = (answer: { body: { session: { idleExpiresAt: string } } }) => Date.parse(answer.body.session.idleExpiresAt) - h.clock.now().getTime()
+  const sessionEnd = async (sessionId: string) => new Date((await admin('SELECT "idleExpiresAt" FROM "FloorSession" WHERE id = $1::uuid', [sessionId]))[0]!.idleExpiresAt).getTime()
+  const oneMinuteSite = async (code: string): Promise<Site & { readonly lineId: string }> => {
+    const site = await addSite(alpha, code)
+    const lineId = newId()
+    await h.database.withScope({ audience: 'office', tenantId: alpha.id, actorId: newId() }, (client) => client.line.create({ data: { id: lineId, companyId: site.companyId, siteId: site.id, code: 'L1', name: `Line of ${code}` } }))
+    expect((await send(office, 'PUT', `/auth/floor/sites/${site.id}/settings`, { idleMinutes: 1, shiftEnds: [] })).status).toBe(200)
+    return { ...site, lineId }
+  }
+
+  it('a request 59 s after a move is live and moves the end; the end is never more than idle + one step after the last request', async () => {
+    const site = await oneMinuteSite('F8A')
+    const device = await tablet(site)
+    const ada = await worker(site, 'Ada Made-up')
+    const signedIn = await signIn(device, ada)
+    expect(signedIn.status).toBe(200)
+    // The sign-in is the first move: 1 minute and one step (15 s) later.
+    expect(untilIdleEnd(signedIn)).toBe(IDLE + STEP)
+    const sessionId = (await currentSession(device.deviceId))!
+
+    // 59 s after the move (before FR-8: 1 s before a fixed end, and no move): live, and the end moves.
+    h.clock.advance(59_000)
+    const late = await me(device)
+    expect(late.status).toBe(200)
+    expect(untilIdleEnd(late)).toBe(IDLE + STEP)
+    // Within half a step nothing is written; the end, counted from THIS request, is still inside idle + one step.
+    h.clock.advance(5_000)
+    const quick = await me(device)
+    expect(quick.status).toBe(200)
+    expect(untilIdleEnd(quick)).toBe(IDLE + STEP - 5_000)
+    // A full minute after the last request (the screen's own minute): still live on the server.
+    h.clock.advance(IDLE)
+    const minute = await me(device)
+    expect(minute.status).toBe(200)
+    expect(await sessionEnd(sessionId)).toBe(h.clock.now().getTime() + IDLE + STEP)
+    // The upper bound: idle + one step after the last request it is over, with the idle reason.
+    h.clock.advance(IDLE + STEP + 1_000) // 1 s past the end
+    const over = await me(device)
+    expect(over.status).toBe(401)
+    expect(over.body.error).toMatchObject({ code: 'unauthenticated', issues: [{ path: 'session/IDLE' }] })
+    expect((await device.browser.get('/floor/device')).body).toMatchObject({ operatorSignedIn: false })
+    expect((await signIn(device, ada)).status).toBe(200)
+    expect(await sessionRow(sessionId)).toMatchObject({ reason: 'IDLE' })
+  })
+
+  it('a crew\'s arrival and slide take the same end; idle + one step after the last request the whole crew is gone', async () => {
+    const site = await oneMinuteSite('F8B')
+    const station = await tablet(site)
+    const [bea, cai] = [await worker(site, 'Bea Made-up'), await worker(site, 'Cai Made-up')]
+    expect((await signIn(station, bea)).status).toBe(200)
+    const crewEnds = async () =>
+      (await admin(
+        `SELECT s."idleExpiresAt" FROM "CrewMember" m JOIN "CrewSession" c ON c.id = m."crewSessionId" JOIN "FloorSession" s ON s.id = m."floorSessionId"
+          WHERE c."deviceId" = $1::uuid AND c."endedAt" IS NULL AND m."leftAt" IS NULL ORDER BY m."joinedAt", m.id`,
+        [station.deviceId],
+      )).map((row) => new Date(row.idleExpiresAt).getTime() - h.clock.now().getTime())
+
+    // Cai arrives 10 s later: both members end idle + one step after the arrival.
+    h.clock.advance(10_000)
+    expect((await station.browser.post('/floor/crew/join', { badgeCode: cai.badgeCode, pin: cai.pin })).status).toBe(200)
+    expect(await crewEnds()).toEqual([IDLE + STEP, IDLE + STEP])
+    // Cai works 30 s later: the slide moves Bea's end with Cai's, to the same instant.
+    h.clock.advance(30_000)
+    expect((await me(station)).body.worker.id).toBe(cai.id)
+    expect(await crewEnds()).toEqual([IDLE + STEP, IDLE + STEP])
+    // Nobody touches the tablet: idle + one step after that request, the crew is gone (no member lives longer than the active one).
+    h.clock.advance(IDLE + STEP + 1_000) // 1 s past the end
+    const over = await me(station)
+    expect(over.status).toBe(401)
+    expect(over.body.error.issues).toEqual([expect.objectContaining({ path: 'session/IDLE' })])
+    expect((await signIn(station, bea)).status).toBe(200)
+    const crews = await admin('SELECT "endReason"::text AS reason FROM "CrewSession" WHERE "deviceId" = $1::uuid AND "endedAt" IS NOT NULL', [station.deviceId])
+    expect(crews).toEqual([{ reason: 'IDLE' }])
+    expect((await me(station)).body).toMatchObject({ worker: { id: bea.id }, crew: null })
+  })
+
+  it('a mode change waits while the session lives and goes through at its idle end (idle + one step after the last request)', async () => {
+    const site = await oneMinuteSite('F8C')
+    const device = await tablet(site)
+    const dan = await worker(site, 'Dan Made-up')
+    expect((await signIn(device, dan)).status).toBe(200)
+    h.clock.advance(50_000)
+    expect((await me(device)).status).toBe(200) // the last request: its end is 75 s later
+    const version = (await office.get(`/auth/floor/devices?siteId=${site.id}`)).body.devices.find((entry: { id: string }) => entry.id === device.deviceId).version
+    h.clock.advance(IDLE + STEP - 1_000)
+    const busy = await send(office, 'PATCH', `/auth/floor/devices/${device.deviceId}`, { version, mode: 'LINE', lineId: site.lineId })
+    expect(busy.status).toBe(409)
+    h.clock.advance(2_000) // 1 s past the end
+    const changed = await send(office, 'PATCH', `/auth/floor/devices/${device.deviceId}`, { version, mode: 'LINE', lineId: site.lineId })
+    expect(changed.status).toBe(200)
+    expect(changed.body).toMatchObject({ mode: 'LINE', lineId: site.lineId })
+    expect((await me(device)).status).toBe(401)
+  })
+
+  // FR-8b (review R3): the screen keeps its minutes until the next sign-in; the server must not keep the old end while it waits
+  // the new, longer half step (before FR-8b: the end stayed at the old minute + 15 s, 10 s before a screen touched 25 s in).
+  it('the office raises the minutes during a session: the next request that reads them moves the end at once', async () => {
+    const site = await oneMinuteSite('F8D')
+    const device = await tablet(site)
+    const eva = await worker(site, 'Eva Made-up')
+    expect((await signIn(device, eva)).status).toBe(200)
+    const sessionId = (await currentSession(device.deviceId))!
+    expect((await send(office, 'PUT', `/auth/floor/sites/${site.id}/settings`, { idleMinutes: 10, shiftEnds: [] })).status).toBe(200)
+    // 8 s after the sign-in: past the 1-minute half step (7.5 s), inside the 10-minute one (30 s).
+    h.clock.advance(8_000)
+    const raised = await me(device)
+    expect(raised.status).toBe(200)
+    expect(raised.body.session.idleMinutes).toBe(10)
+    const moved = h.clock.now().getTime()
+    expect(await sessionEnd(sessionId)).toBe(moved + 10 * IDLE + 60_000)
+    // From then on the 10-minute rule: within its half step nothing moves.
+    h.clock.advance(10_000)
+    expect((await me(device)).status).toBe(200)
+    expect(await sessionEnd(sessionId)).toBe(moved + 10 * IDLE + 60_000)
   })
 })
 

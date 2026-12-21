@@ -69,6 +69,7 @@ function LotRecordContainer({ lotId }: { lotId: string }) {
   const [override, setOverride] = useState<{ decision: LotDecision; warnings: OverrideWarning[] } | null>(null)
   const t = useT('lab')
   const [blocked, setBlocked] = useState<readonly WorkOrderUse[] | null>(null)
+  const [blockedOthers, setBlockedOthers] = useState(false) // FR-1f
   const resultFile = useRef<PickedFile | null>(null)
   const documentFile = useRef<PickedFile | null>(null)
   const acted = useRef(false)
@@ -208,6 +209,7 @@ function LotRecordContainer({ lotId }: { lotId: string }) {
       const done = await decideLot(api, lot.id, decision, { version: lot.version, confirmCode: decideDraft.code.trim(), reason: decideDraft.reason.trim(), ...(passed ? { override: passed } : {}) })
       setOverride(null)
       setBlocked(decision === 'block' ? (done.trace?.workOrders ?? []) : null)
+      setBlockedOthers(decision === 'block' && done.trace?.otherCustomers === true)
       setNotice({ key: `done.${decision}`, params: { code: lot.code }, tone: decision === 'reject' || decision === 'block' ? 'warning' : 'success' })
       setDialog(null)
       await load()
@@ -302,6 +304,7 @@ function LotRecordContainer({ lotId }: { lotId: string }) {
           dialogLines,
           answer,
           blocked,
+          blockedOthers,
           personId: session.user.id /* B-TH-267 */,
           // B-W2b-288 (FU2:03)
           costGrain: holdsCostGrain(session.permissions),

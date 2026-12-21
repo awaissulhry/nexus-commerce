@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { Search, Users } from 'lucide-react'
 import { Button, Input } from '@nexus/ui/primitives'
-import { Banner } from '@nexus/ui/components'
+import { Banner, KeyValue } from '@nexus/ui/components'
 import { Modal } from '../../../../../../lib/i18n/ds-parts'
 import { useOfficeApi } from '../../../../../../lib/session/context'
 import { useT } from '../../../../../../lib/i18n/provider'
@@ -11,6 +11,7 @@ import { findCustomers, type PartyRow } from '../../../../quotes/api'
 import { createOfficeDraft } from '../../../draft/api'
 import type { SheetColumnId } from '../../../../../../lib/orders-sheet/model'
 import { NS } from '../map'
+import { chosenStartOf, readChosenCustomer, searches, type ChosenCustomer } from '../new-order'
 import { refusalWordsOf } from '../use-office-sheet'
 
 /**
@@ -19,16 +20,30 @@ import { refusalWordsOf } from '../use-office-sheet'
  * Drafts (the All tab keeps no draft: factory-domain orders-sheet SHEET_LIFE_KEEPS). Nothing else is asked here (the draft page holds the rest).
  * owr-s2-14: the factory Modal (lib/i18n/ds-parts) with the design's head tile — the design types the customer in the row
  * (`prototype/js/sheet.js:198`, no window); the ONE head rule `ui.js:282` M_ICON /customer/ = users, blue (lucide Users).
+ * FR-11 (fix round 2026-12-21, R2 #6): a door that names its customer (`party`: a customer's page, the draft start) opens the window with
+ * that customer chosen — read only (../new-order.ts), shown with "Start the order" (one press makes the draft) and "Pick another customer".
+ * A customer that cannot be read (not reached, gone) is said, and the search is as before. Never a write on open: a reload makes no draft.
  */
-export function PickCustomerWindow({ seed, companyId, onClose, onDone }: { seed: { readonly column: SheetColumnId; readonly value: string }; companyId: string; onClose: () => void; onDone: (words: string | null) => void }) {
+export function PickCustomerWindow({ seed, party = null, companyId, onClose, onDone }: { seed: { readonly column: SheetColumnId; readonly value: string }; party?: string | null; companyId: string; onClose: () => void; onDone: (words: string | null) => void }) {
   const api = useOfficeApi()
   const t = useT(NS)
   const [q, setQ] = useState('')
   const [found, setFound] = useState<readonly PartyRow[] | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [chosen, setChosen] = useState<ChosenCustomer>(() => chosenStartOf(party))
+  const searching = searches(chosen)
+
+  // FR-11: the door's customer, read once (a GET: nothing is made here).
+  useEffect(() => {
+    if (!party) return
+    const control = new AbortController()
+    readChosenCustomer(api, party, control.signal).then((read) => read && !control.signal.aborted && setChosen(read))
+    return () => control.abort()
+  }, [api, party])
 
   useEffect(() => {
+    if (!searching) return
     const control = new AbortController()
     const timer = setTimeout(() => {
       findCustomers(api, q, companyId || null, control.signal)
@@ -39,40 +54,64 @@ export function PickCustomerWindow({ seed, companyId, onClose, onDone }: { seed:
       clearTimeout(timer)
       control.abort()
     }
-  }, [api, q, companyId, t])
+  }, [api, q, companyId, t, searching])
 
-  const start = async (party: PartyRow) => {
+  const start = async (customer: PartyRow) => {
     setBusy(true)
     setProblem(null)
     try {
       const subject = seed.column === 'what' && seed.value.trim() ? seed.value.trim() : undefined
-      await createOfficeDraft(api, { companyId, partyId: party.id, ...(subject ? { subject } : {}) })
-      onDone(t('office.pick.started', { customer: party.tradeName ?? party.legalName }))
+      await createOfficeDraft(api, { companyId, partyId: customer.id, ...(subject ? { subject } : {}) })
+      onDone(t('office.pick.started', { customer: customer.tradeName ?? customer.legalName }))
     } catch (error) {
       setProblem(refusalWordsOf(error, t))
       setBusy(false)
     }
   }
 
+  const footer =
+    chosen.state === 'found' ? (
+      <>
+        <Button variant="quiet" disabled={busy} onClick={() => setChosen({ state: 'none' })}>
+          {t('office.pick.another')}
+        </Button>
+        <Button onClick={onClose}>{t('office.cancel')}</Button>
+        <Button variant="primary" disabled={busy} onClick={() => void start(chosen.party)}>
+          {t('office.pick.start')}
+        </Button>
+      </>
+    ) : (
+      <Button onClick={onClose}>{t('office.cancel')}</Button>
+    )
+
   return (
-    <Modal open onClose={onClose} size="md" icon={Users} tone="blue" title={t('office.pick.title')} subtitle={seed.column === 'what' && seed.value ? t('office.pick.withSubject', { subject: seed.value }) : t('office.pick.subtitle')} footer={<Button onClick={onClose}>{t('office.cancel')}</Button>}>
+    <Modal open onClose={onClose} size="md" icon={Users} tone="blue" title={t('office.pick.title')} subtitle={seed.column === 'what' && seed.value ? t('office.pick.withSubject', { subject: seed.value }) : t('office.pick.subtitle')} footer={footer}>
       {problem && <Banner tone="danger" title={problem} />}
-      <Input autoFocus value={q} onChange={(event) => setQ(event.target.value)} leadingIcon={<Search size={14} aria-hidden />} placeholder={t('office.pick.search')} aria-label={t('office.pick.search')} />
-      {found === null ? (
+      {chosen.state === 'reading' ? (
         <p className="fw-osp-muted">{t('office.reading')}</p>
-      ) : found.length === 0 ? (
-        <p className="fw-osp-muted">{t('office.pick.none')}</p>
+      ) : chosen.state === 'found' ? (
+        <KeyValue columns={1} items={[{ label: t('office.pick.chosen'), value: chosen.party.tradeName ?? chosen.party.legalName, hint: chosen.party.code }]} />
       ) : (
-        <ul className="fw-osp-pick">
-          {found.map((party) => (
-            <li key={party.id}>
-              <button type="button" className="fw-osp-pick-row" disabled={busy} onClick={() => void start(party)}>
-                <span className="fw-osp-strong">{party.tradeName ?? party.legalName}</span>
-                <span className="fw-osp-code">{party.code}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <>
+          {chosen.state === 'unread' && <Banner tone="warning" title={t('office.pick.notRead')} />}
+          <Input autoFocus value={q} onChange={(event) => setQ(event.target.value)} leadingIcon={<Search size={14} aria-hidden />} placeholder={t('office.pick.search')} aria-label={t('office.pick.search')} />
+          {found === null ? (
+            <p className="fw-osp-muted">{t('office.reading')}</p>
+          ) : found.length === 0 ? (
+            <p className="fw-osp-muted">{t('office.pick.none')}</p>
+          ) : (
+            <ul className="fw-osp-pick">
+              {found.map((row) => (
+                <li key={row.id}>
+                  <button type="button" className="fw-osp-pick-row" disabled={busy} onClick={() => void start(row)}>
+                    <span className="fw-osp-strong">{row.tradeName ?? row.legalName}</span>
+                    <span className="fw-osp-code">{row.code}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
     </Modal>
   )

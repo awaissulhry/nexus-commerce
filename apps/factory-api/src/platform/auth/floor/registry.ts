@@ -292,6 +292,7 @@ export async function editDevice(auth: OfficeAuth, request: FastifyRequest, devi
   if (modeChanged || body.stationId !== undefined) await request.withClient((client) => checkMode(client, before.siteId, { ...next, kind: before.kind, stationId: stationAfter }))
   const { result } = await auth.command(context, { name: 'devices.edit', input: body, record: { type: 'Device', id: deviceId, expectedVersion: body.version } }, async ({ tx, now, audit }) => {
     if (modeChanged && (next.mode !== before.mode || next.personalWorkerId !== before.personalWorkerId)) {
+      // Fix round 21 Dec (FR-8): the stored idle end (`idleEndAt`: idle + one idle step) — the same end the tablet's requests get.
       const live = await tx.device.findUnique({ where: { id: deviceId }, select: { currentSession: { select: { endedAt: true, idleExpiresAt: true, endsAt: true } } } })
       const openCrews = await tx.crewSession.count({ where: { deviceId, endedAt: null } })
       if ((live?.currentSession && isLiveSession(live.currentSession, now)) || openCrews > 0) {

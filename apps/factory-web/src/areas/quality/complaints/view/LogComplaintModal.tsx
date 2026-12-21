@@ -133,7 +133,7 @@ export function LogComplaintModal({ model, prefix, actions }: { model: LogModel;
 
         {preview?.garment && (
           <Banner tone={preview.garment.forThisCustomer ? 'info' : 'warning'} title={t(preview.garment.forThisCustomer ? 'log.garmentFound' : 'log.garmentOther')}>
-            {t('garment.found', { day: formatDate(dayAt(preview.garment.madeOn), { locale }), workOrder: preview.garment.workOrderNumber, batch: preview.garment.batchNumber ?? '—' })}
+            {t('garment.found', { day: formatDate(dayAt(preview.garment.madeOn), { locale }), workOrder: preview.garment.workOrderNumber ?? '—', batch: preview.garment.batchNumber ?? '—' })}
             {preview.garment.shipment ? ` ${t('log.leftOn', { shipment: preview.garment.shipment.number })}` : ''}
           </Banner>
         )}

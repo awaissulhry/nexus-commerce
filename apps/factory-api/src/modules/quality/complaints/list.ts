@@ -26,7 +26,7 @@ import { heldRoles } from '../../../platform/auth/roles/access'
 import { officeOf } from './access'
 import { complaintBar, complaintScope } from './bar'
 import { asDay, COMPLAINT_COLUMNS, peopleOf, rowFacts, rowView, summaryOf, type Reader } from './store'
-import { hiddenLinksOf } from '../../sales/service/store' // FR-1
+import { hiddenLinksOf, hiddenMatchesOf, type HiddenMatches } from '../../sales/service/store' // FR-1, FR-1e
 
 /**
  * The complaints list, its tiles and the safety banner (B-W2a-65; design quality.complaints cmp-metrics, cmp-safety,
@@ -83,8 +83,14 @@ export function viewWhere(view: ComplaintView, now: Date): Prisma.ComplaintWhere
 
 const scopeOfCaller = (caller: CommandCaller) => complaintScope(actorOf(officeOf(caller)))
 
-/** What the list and its tiles ask alike: everything but the state of a row (a tile's own). */
-function askedWhere(caller: CommandCaller, query: Omit<ListQuery, 'view' | 'status' | 'cursor' | 'limit'>): Prisma.ComplaintWhereInput {
+/** FR-1e (review S2): the batches of ours the person's words may not match on (a batch filled from a garment they do not reach). */
+const hiddenMatchesFor = (client: Reader, caller: CommandCaller, q: string | undefined): Promise<HiddenMatches> => hiddenMatchesOf(client, { actor: actorOf(officeOf(caller)), permission: QUALITY_COMPLAINTS_VIEW }, { q })
+
+/**
+ * What the list and its tiles ask alike: everything but the state of a row (a tile's own). FR-1e (review S2): a word that matches
+ * only a batch of ours the person may not see (`hidden`) does not count; the serial as reported does (the complaint's own words).
+ */
+function askedWhere(caller: CommandCaller, query: Omit<ListQuery, 'view' | 'status' | 'cursor' | 'limit'>, hidden: HiddenMatches): Prisma.ComplaintWhereInput {
   const context = officeOf(caller)
   if (query.category && !(COMPLAINT_CATEGORIES as readonly string[]).includes(query.category)) throw new ValidationError('Not a category.', [{ path: 'querystring/category', message: COMPLAINT_CATEGORIES.join(', ') }])
   if (query.severity && !(COMPLAINT_SEVERITIES as readonly string[]).includes(query.severity)) throw new ValidationError('Not a severity.', [{ path: 'querystring/severity', message: COMPLAINT_SEVERITIES.join(', ') }])
@@ -107,7 +113,7 @@ function askedWhere(caller: CommandCaller, query: Omit<ListQuery, 'view' | 'stat
               { number: { contains: q, mode: 'insensitive' } },
               { customerRef: { contains: q, mode: 'insensitive' } },
               { serial: { contains: q, mode: 'insensitive' } },
-              { batchNumber: { contains: q, mode: 'insensitive' } },
+              ...(hidden.everyBatch ? [] : [{ AND: [{ batchNumber: { contains: q, mode: 'insensitive' as const } }, ...(hidden.batches.length > 0 ? [{ NOT: { batchNumber: { in: [...hidden.batches] } } }] : [])] }]),
               { party: { legalName: { contains: q, mode: 'insensitive' } } },
               { party: { code: { contains: q, mode: 'insensitive' } } },
             ],
@@ -117,11 +123,11 @@ function askedWhere(caller: CommandCaller, query: Omit<ListQuery, 'view' | 'stat
   }
 }
 
-function whereOf(caller: CommandCaller, query: ListQuery, now: Date): Prisma.ComplaintWhereInput {
+function whereOf(caller: CommandCaller, query: ListQuery, now: Date, hidden: HiddenMatches): Prisma.ComplaintWhereInput {
   const statuses = query.status ? query.status.split(',').map((entry) => entry.trim()).filter(Boolean) : []
   const bad = statuses.find((status) => !(COMPLAINT_STATUSES as readonly string[]).includes(status))
   if (bad) throw new ValidationError('Not a complaint status.', [{ path: 'querystring/status', message: `One or more of ${COMPLAINT_STATUSES.join(', ')}.` }])
-  return { AND: [askedWhere(caller, query), statuses.length > 0 ? { status: { in: statuses as ComplaintStatus[] } } : viewWhere(query.view ?? 'open', now)] }
+  return { AND: [askedWhere(caller, query, hidden), statuses.length > 0 ? { status: { in: statuses as ComplaintStatus[] } } : viewWhere(query.view ?? 'open', now)] }
 }
 
 /** The cursor of a page: the last row's received time and id (newest first). */
@@ -140,7 +146,7 @@ export async function listComplaints(caller: CommandCaller, query: ListQuery) {
   const now = serverClock.now()
   const limit = Math.min(query.limit ?? PAGE, COMPLAINT_LIMITS.list)
   return caller.withClient(async (client) => {
-    const where = { AND: [whereOf(caller, query, now), afterCursor(query.cursor)] }
+    const where = { AND: [whereOf(caller, query, now, await hiddenMatchesFor(client, caller, query.q)), afterCursor(query.cursor)] }
     const rows = await client.complaint.findMany({ where, select: COMPLAINT_COLUMNS, orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }], take: limit + 1 })
     const shown = rows.slice(0, limit)
     const facts = await rowFacts(client, shown, context)
@@ -158,7 +164,7 @@ export async function complaintCounts(caller: CommandCaller, query: Pick<ListQue
   const now = serverClock.now()
   return caller.withClient(async (client) => {
     const scope = scopeOfCaller(caller)
-    const asked = askedWhere(caller, query)
+    const asked = askedWhere(caller, query, await hiddenMatchesFor(client, caller, query.q))
     const count = async (view: ComplaintView) => client.complaint.count({ where: { AND: [asked, viewWhere(view, now)] } })
     const banner = { AND: [scope, { safetyRaisedAt: { not: null }, safetyAcknowledgedAt: null, status: { not: 'CLOSED' as const } }] }
     const alerts = await client.complaint.findMany({

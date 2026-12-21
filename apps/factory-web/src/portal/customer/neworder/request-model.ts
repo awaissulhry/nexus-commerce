@@ -120,7 +120,7 @@ export function receiptOf(answer: SendAnswer, draft: ComposeDraft, choices: read
     wantedDate: view.wantedDate,
     shipTo,
     at: at(view.receivedAt),
-    requestHref: requestHref(prefix, view.id),
+    requestHref: requestHref(prefix, view.id, { email: true }), // FR-10 (R2 #3): the request just sent is an e-mail request
     mailed: answer.receipt.mailed ?? null, // th-backend-g step 2: no fake "sent"
   }
 }
@@ -130,7 +130,7 @@ export function openItems(rows: readonly RequestRow[], prefix: string, locale: L
   return requestOrder(rows)
     .filter((row) => row.state.open)
     .slice(0, max)
-    .map((row) => ({ id: row.id, href: requestHref(prefix, row.id), yours: yourNumberText(row.yourNumber, locale), subject: row.subject, state: { words: row.state.words[locale], tone: stateTone(row.state.code) }, when: when(row.updatedAt) }))
+    .map((row) => ({ id: row.id, href: requestHref(prefix, row.id, { email: true }) /* FR-10 (R2 #3) */, yours: yourNumberText(row.yourNumber, locale), subject: row.subject, state: { words: row.state.words[locale], tone: stateTone(row.state.code) }, when: when(row.updatedAt) }))
 }
 
 /** A refused send's words (a key of `portal-ordering`), from the API error's kind. */

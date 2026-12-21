@@ -162,7 +162,7 @@ describe('the portal navigation (B-W2b-173; design portal.frame › rail, bottom
     expect(recordPageOf(['SUPPLIER'], 'Project', 'p1')).toBe('/projects/p1')
     expect(recordPageOf(['SUBCONTRACTOR'], 'Project', 'p1')).toBe('/projects/p1')
     expect(recordPageOf(['GUEST'], 'Project', 'p1')).toBeNull()
-    expect(recordPageOf(['CUSTOMER'], 'Inquiry', 'q1')).toBe('/orders/requests/q1')
+    expect(recordPageOf(['CUSTOMER'], 'Inquiry', 'q1')).toBe('/orders/requests/q1?k=email') // FR-10 (R2 #3): an e-mail request, said
     expect(recordPageOf(['SUPPLIER'], 'Inquiry', 'q1')).toBeNull()
     // B-W2b-342: a repair opens its own page.
     expect(recordPageOf(['CUSTOMER'], 'RepairOrder', 'p1')).toBe('/returns/repairs/p1')
@@ -485,7 +485,7 @@ describe('owb-po4 — the portal menu: the five doors move, nothing is lost', ()
       expect(existsSync(join(dirname(fileURLToPath(import.meta.url)), '../../../app/(portal)/p/[party]', door, 'page.tsx')), door).toBe(true)
     }
     // Projects, Terms, the request page and the record pages are kept (not menu doors): their routes and RECORD_PAGES lines stand.
-    expect(recordPageOf(['CUSTOMER'], 'Inquiry', 'q1')).toBe('/orders/requests/q1')
+    expect(recordPageOf(['CUSTOMER'], 'Inquiry', 'q1')).toBe('/orders/requests/q1?k=email') // FR-10 (R2 #3)
     for (const route of ['projects/[id]', 'terms', 'orders/requests/[id]']) expect(existsSync(join(dirname(fileURLToPath(import.meta.url)), '../../../app/(portal)/p/[party]', route, 'page.tsx')), route).toBe(true)
   })
 

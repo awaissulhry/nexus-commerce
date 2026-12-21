@@ -1,3 +1,4 @@
+import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { Department } from '../../../../../lib/department/model'
 import type { DeptLook } from '../../routing/route/model'
 import type { Words } from '../now/model'
@@ -145,6 +146,13 @@ export function draftProblems(rows: readonly DeptRate[], draft: RatesDraft): Rea
   // owr-s4-6 (C8): no reason here — the window holds no switch now (Products › Settings › Costing does; keeperHeldOf).
   return problems
 }
+
+/**
+ * FR-13 (fix round 2026-12-21, R4 F5 — money): the first day of a new rate is TODAY on the factory's business clock (Europe/Rome, as the
+ * API's own "in force" day, costing/rates.ts `today()`), never the UTC day: between 00:00 and 01:00 Rome (02:00 in summer) the UTC day is
+ * still yesterday, and a rate typed then started a day early (and could clash with yesterday's rate: "day taken").
+ */
+export const rateDayOf = (now: Date = new Date()): BusinessDate => businessDate(now)
 
 export type RateWrite = { readonly kind: 'create'; readonly body: CreateRate } | { readonly kind: 'update'; readonly rate: RateRow; readonly body: { costPerMinute: string; plannedEfficiencyPct: string } } | { readonly kind: 'settings'; readonly body: SaveSettings }
 

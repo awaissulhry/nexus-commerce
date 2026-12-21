@@ -76,13 +76,16 @@ async function moneyFactsOf(request: FastifyRequest, reader: PortalReader, order
     const shares = facts.invoicesOf(order.id)
     const ids = shares.map((share) => share.id)
     const invoices = ids.length > 0 ? await client.invoice.findMany({ where: { id: { in: ids } }, select: { id: true, number: true, issueDate: true, grossTotal: true, pdfFileId: true, paymentTerms: true }, orderBy: [{ issueDate: 'asc' }, { id: 'asc' }] }) : []
-    const credits = ids.length > 0 ? await client.invoice.findMany({ where: { docType: 'TD04', status: { not: 'DRAFT' }, creditOfId: { in: ids } }, select: { id: true, number: true, issueDate: true, grossTotal: true, pdfFileId: true }, orderBy: [{ issueDate: 'asc' }, { id: 'asc' }] }) : []
     const milestones = await client.salesOrderMilestone.findMany({ where: { orderId: order.id, status: { in: ['OPEN', 'PAID'] } }, select: { id: true, seq: true, kind: true, sharePct: true, amount: true, dueDate: true, depositRequestId: true, status: true }, orderBy: { seq: 'asc' } })
     const requestIds = [...new Set([...deposits.map((row) => row.id), ...milestones.flatMap((row) => (row.depositRequestId ? [row.depositRequestId] : []))])]
     // PR-22 (video helper 12-21): the order's ISSUED deposit invoices (TD02 on its deposit requests; a draft is never the customer's) — the
     // Files tab lists them under Invoices, so Money's "Invoices & credit notes" never says "No invoice yet" beside one. Not goods: the ONE
     // rule's Invoiced stays the goods' bills.
     const depositInvoices = requestIds.length > 0 ? await client.invoice.findMany({ where: { docType: 'TD02', status: { not: 'DRAFT' }, depositRequestId: { in: requestIds } }, select: { id: true, number: true, issueDate: true, grossTotal: true, pdfFileId: true, depositRequestId: true }, orderBy: [{ issueDate: 'asc' }, { id: 'asc' }] }) : []
+    // FR-13 (fix round 2026-12-21, R2 #9): the credit notes of this order's goods invoices AND of its deposit invoices (as the office's
+    // settlement reads them) — only documents of this order are credited here, so another order's credit note never shows.
+    const credited = [...ids, ...depositInvoices.map((row) => row.id)]
+    const credits = credited.length > 0 ? await client.invoice.findMany({ where: { docType: 'TD04', status: { not: 'DRAFT' }, creditOfId: { in: credited } }, select: { id: true, number: true, issueDate: true, grossTotal: true, pdfFileId: true, creditOfId: true }, orderBy: [{ issueDate: 'asc' }, { id: 'asc' }] }) : []
     // owb-po-lms1: the recorded payments placed on its invoices or deposit requests (a reversed placing and its reversal: none).
     const placings = ids.length + requestIds.length > 0 ? await client.paymentAllocation.findMany({ where: { OR: [...(ids.length > 0 ? [{ invoiceId: { in: ids } }] : []), ...(requestIds.length > 0 ? [{ depositRequestId: { in: requestIds } }] : [])] }, select: { id: true, paymentId: true, reversalOfId: true } }) : []
     const reversed = new Set(placings.flatMap((row) => (row.reversalOfId ? [row.reversalOfId] : [])))
@@ -150,8 +153,13 @@ async function moneyFactsOf(request: FastifyRequest, reader: PortalReader, order
     }),
     plan,
     invoices: [
-      // PR-22: a deposit invoice is paid through its deposit request — open is what that request still waits for.
-      ...read.depositInvoices.map((row) => ({ id: row.id, kind: 'DEPOSIT_INVOICE' as const, number: row.number ?? '', date: day(row.issueDate) ?? '', amount: row.grossTotal, open: Math.max(0, row.grossTotal - (row.depositRequestId ? (read.placed.get(row.depositRequestId) ?? 0) : 0)), documentId: row.pdfFileId })),
+      // PR-22: a deposit invoice is paid through its deposit request — open is what that request still waits for. FR-13 (R2 #9): less what
+      // its own credit notes took off (as a goods invoice's open is less its creditedGross).
+      ...read.depositInvoices.map((row) => {
+        const credited = sum(read.credits.filter((credit) => credit.creditOfId === row.id), (credit) => credit.grossTotal)
+        const paid = row.depositRequestId ? (read.placed.get(row.depositRequestId) ?? 0) : 0
+        return { id: row.id, kind: 'DEPOSIT_INVOICE' as const, number: row.number ?? '', date: day(row.issueDate) ?? '', amount: row.grossTotal, open: Math.max(0, row.grossTotal - paid - credited), documentId: row.pdfFileId }
+      }),
       ...read.invoices.map((row) => {
         const share = shareById.get(row.id)
         const open = share ? Math.max(0, row.grossTotal - share.placed - share.creditedGross - (share.writtenOff ?? 0)) : 0

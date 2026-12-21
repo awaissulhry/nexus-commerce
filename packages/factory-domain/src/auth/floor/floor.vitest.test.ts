@@ -8,7 +8,7 @@ import { badgeCodeHash, badgeHint, newBadgeCode, normalizeBadgeCode, printedBadg
 import { floorGrants, FLOOR_GRAINS } from './grants'
 import { hashPassword, verifyPassword } from '../password/password'
 import { hashPin, isPinLocked, pinKeyring, pinLockMsAfter, pinLockUntil, pinPepper, pinProblems, PIN_LOCKOUT, randomPin, verifyPin } from './pin'
-import { FLOOR_SESSION, idleEndAt, sessionEndsAt, sessionState, timingProblems, zonedInstant } from './session'
+import { FLOOR_IDLE_ISSUE, FLOOR_SESSION, floorIdleEnded, idleEndAt, idleSlide, idleSlideEveryMs, idleStepMs, sessionEndsAt, sessionState, timingProblems, zonedInstant } from './session'
 import { badgeStatus, deviceStatus, workerStatus } from './status'
 
 const NOW = new Date('2026-10-28T09:00:00.000Z')
@@ -158,8 +158,153 @@ describe('floor session times (PLT-060)', () => {
 
   it('slides the idle end, never past the session end', () => {
     const endsAt = new Date(NOW.getTime() + 5 * 60_000)
-    expect(idleEndAt(NOW, 10, new Date(NOW.getTime() + 60 * 60_000))).toEqual(new Date(NOW.getTime() + 10 * 60_000))
+    // Fix round 21 Dec (FR-8): idle + one idle step (60 s from 4 minutes up).
+    expect(idleEndAt(NOW, 10, new Date(NOW.getTime() + 60 * 60_000))).toEqual(new Date(NOW.getTime() + 11 * 60_000))
     expect(idleEndAt(NOW, 10, endsAt)).toEqual(endsAt)
+  })
+
+  // Fix round 21 Dec (FR-8, R3 #10; P2 § 2): the slack is the idle step min(60 s, idle / 4), never a fixed minute — on a shared
+  // tablet the next person must not book as the last one longer than that.
+  it('FR-8: the idle step is min(60 s, idle / 4); the slide waits half of it; the end is idle + one step', () => {
+    expect([1, 2, 3, 4, 10, 120].map(idleStepMs)).toEqual([15_000, 30_000, 45_000, 60_000, 60_000, 60_000])
+    expect([1, 2, 4, 10].map(idleSlideEveryMs)).toEqual([7_500, 15_000, 30_000, 30_000])
+    const far = new Date(NOW.getTime() + 60 * 60_000)
+    expect(idleEndAt(NOW, 1, far)).toEqual(new Date(NOW.getTime() + 75_000))
+    expect(idleEndAt(NOW, 2, far)).toEqual(new Date(NOW.getTime() + 150_000))
+    expect(idleEndAt(NOW, 4, far)).toEqual(new Date(NOW.getTime() + 5 * 60_000))
+    expect(idleEndAt(NOW, FLOOR_SESSION.maxIdleMinutes, far)).toEqual(far)
+  })
+
+  /**
+   * FR-8: the three numbers together — the server slides at most every half step to the last move + idle + one step, the screen
+   * asks GET /floor/me at most every half step while touched, and signs out `idle` after its last touch. Over many made-up
+   * days of touches and requests: (1) the server's end is never more than idle + one step after the last request (the UPPER
+   * bound); (2) never at or before last request + idle; (3) never at or before the screen's own sign-out (last touch + idle).
+   */
+  it('FR-8: a session is never alive longer than idle + one step after its last request, and never ends before the screen', () => {
+    // A fixed made-up sequence (Park–Miller), so a failure repeats.
+    let seed = 20261221
+    const random = () => {
+      seed = (seed * 48271) % 2147483647
+      return seed / 2147483647
+    }
+    for (const idle of [1, 2, 3, 4, 10, 30]) {
+      const idleMs = idle * 60_000
+      const step = idleStepMs(idle)
+      const far = new Date(NOW.getTime() + 365 * 24 * 60 * 60_000) // no shift end in the way (400 events of up to 30 minutes)
+      // The sign-in: a request at NOW (the server's slide rule, authenticator.ts).
+      let lastMove = NOW.getTime()
+      let end = idleEndAt(NOW, idle, far).getTime()
+      let lastRequest = lastMove
+      let lastAsk = Number.NEGATIVE_INFINITY
+      let lastTouch = lastMove
+      const request = (at: number) => {
+        expect(at, `idle ${idle}: a request after the end is a 401`).toBeLessThan(end)
+        if (at - lastMove >= idleSlideEveryMs(idle)) {
+          lastMove = at
+          end = idleEndAt(new Date(at), idle, far).getTime()
+        }
+        lastRequest = at
+      }
+      let at = NOW.getTime()
+      for (let event = 0; event < 400; event += 1) {
+        // A touch or a tap that sends a request, at most just inside the screen's own idle time (the screen would sign out);
+        // half of them come quickly (inside one step), so touches that do not ask are tried too.
+        at += random() < 0.5 ? Math.floor(random() * step) + 1 : Math.floor(random() * (idleMs - 1)) + 1
+        if (random() < 0.3) {
+          request(at) // a tap that calls the API (a Start, a Done, a page read)
+        } else if (at - lastAsk >= idleSlideEveryMs(idle)) {
+          lastAsk = at
+          request(at) // the heartbeat: GET /floor/me
+        }
+        lastTouch = at
+        expect(end - lastRequest, `idle ${idle}: upper bound`).toBeLessThanOrEqual(idleMs + step)
+        expect(end - lastRequest, `idle ${idle}: lower bound`).toBeGreaterThan(idleMs)
+        expect(end, `idle ${idle}: the screen signs out first`).toBeGreaterThan(lastTouch + idleMs)
+      }
+      expect(sessionState({ endedAt: null, idleExpiresAt: new Date(end), endsAt: far }, new Date(lastRequest + idleMs + step + 1_000))).toBe('idle')
+    }
+  })
+
+  // FR-8b (review R3): the office raises a site's idle minutes while someone works. The stored end still has the old minutes;
+  // the new, longer half step must not keep it there while the screen (which keeps the old minutes until the next sign-in) is
+  // touched. Before FR-8b the slide waited the new half step: a 1-minute screen touched 25 s after a move outlived the server.
+  it('FR-8b: the slide moves the end at once after the office raised the minutes; with the same minutes it is the FR-8 rule', () => {
+    const far = new Date(NOW.getTime() + 24 * 60 * 60_000)
+    const at = (ms: number) => new Date(NOW.getTime() + ms)
+    // A session moved at NOW on a 1-minute site: its end is NOW + 75 s.
+    const moved = { lastSeenAt: NOW, idleExpiresAt: idleEndAt(NOW, 1, far), endsAt: far }
+    // The same minutes: the end moves once half a step (7.5 s) passed, to that request + idle + one step.
+    for (const since of [0, 1_000, 7_499]) expect(idleSlide(moved, at(since), 1)).toBeNull()
+    expect(idleSlide(moved, at(7_500), 1)).toEqual(idleEndAt(at(7_500), 1, far))
+    // Raised 1 → 10: 8 s after the move, inside the new 30 s half step, the end moves at once to the new minutes.
+    expect(idleSlide(moved, at(8_000), 10)).toEqual(at(8_000 + 10 * 60_000 + 60_000))
+    // Lowered 10 → 1: as before — once the new half step passed, the end comes in to the new minutes.
+    const ten = { lastSeenAt: NOW, idleExpiresAt: idleEndAt(NOW, 10, far), endsAt: far }
+    expect(idleSlide(ten, at(7_499), 1)).toBeNull()
+    expect(idleSlide(ten, at(7_500), 1)).toEqual(at(7_500 + 75_000))
+    // At the shift end a raise moves nothing (the end is the shift end already).
+    const shift = { lastSeenAt: NOW, idleExpiresAt: at(30_000), endsAt: at(30_000) }
+    expect(idleSlide(shift, at(8_000), 10)).toBeNull()
+
+    // The review's case: raised a moment after a move; the screen keeps 1 minute and asks every 7.5 s, its last touch 25 s
+    // after the move. The server's end now falls after the screen's own sign-out (move + 85 s), not 10 s before it.
+    let session = { ...moved }
+    for (const ask of [7_500, 15_000, 22_500]) {
+      const next = idleSlide(session, at(ask), 10)
+      if (next) session = { ...session, lastSeenAt: at(ask), idleExpiresAt: next }
+    }
+    expect(session.idleExpiresAt.getTime()).toBeGreaterThan(at(25_000 + 60_000).getTime())
+  })
+
+  /**
+   * FR-8b: the walk of FR-8 with the office raising the minutes half way. The screen keeps its own minutes (and its half step);
+   * the server reads the site's minutes now, once the shortest half step passed since its last move (authenticator.ts), and
+   * slides by `idleSlide`. The screen must still sign out first, and no request may come after the server's end.
+   */
+  it('FR-8b: after a raise the screen, keeping its minutes, still signs out before the server ends (a made-up walk)', () => {
+    let seed = 20261222
+    const random = () => {
+      seed = (seed * 48271) % 2147483647
+      return seed / 2147483647
+    }
+    const far = new Date(NOW.getTime() + 365 * 24 * 60 * 60_000)
+    for (const [from, to] of [
+      [1, 2],
+      [1, 10],
+      [2, 4],
+      [4, 30],
+    ] as const) {
+      const screenIdle = from * 60_000
+      let session = { lastSeenAt: NOW, idleExpiresAt: idleEndAt(NOW, from, far), endsAt: far }
+      let minutes: number = from // the site's minutes on the server
+      let lastAsk = Number.NEGATIVE_INFINITY
+      let at = NOW.getTime()
+      const request = (when: number) => {
+        expect(when, `${from} → ${to}: a request after the end is a 401`).toBeLessThan(session.idleExpiresAt.getTime())
+        if (when - session.lastSeenAt.getTime() < idleSlideEveryMs(FLOOR_SESSION.minIdleMinutes)) return
+        const next = idleSlide(session, new Date(when), minutes)
+        if (next) session = { ...session, lastSeenAt: new Date(when), idleExpiresAt: next }
+      }
+      for (let event = 0; event < 300; event += 1) {
+        at += random() < 0.5 ? Math.floor(random() * idleStepMs(from)) + 1 : Math.floor(random() * (screenIdle - 1)) + 1
+        if (event === 150) minutes = to // the office raises them; the screen keeps its own until the next sign-in
+        if (random() < 0.3) {
+          request(at) // a tap that calls the API
+        } else if (at - lastAsk >= idleSlideEveryMs(from)) {
+          lastAsk = at
+          request(at) // the heartbeat: GET /floor/me
+        }
+        expect(session.idleExpiresAt.getTime(), `${from} → ${to}: the screen signs out first`).toBeGreaterThan(at + screenIdle)
+      }
+    }
+  })
+
+  it('FR-8 (F4): a session run out by idle time answers a 401 that says so', () => {
+    const error = floorIdleEnded()
+    expect(error.code).toBe('unauthenticated')
+    expect(error.issues).toEqual([{ path: FLOOR_IDLE_ISSUE, message: error.message }])
+    expect(FLOOR_IDLE_ISSUE).toBe('session/IDLE')
   })
 
   it('says whether a session is live, idle, past its shift end or ended', () => {

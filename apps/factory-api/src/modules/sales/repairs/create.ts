@@ -109,7 +109,8 @@ export async function planGarment(
   partyId: string,
   problems: Issue[],
   warnings: Issue[],
-  sight: Sight | null,
+  sight: Sight,
+  changed: { readonly serial: boolean; readonly styleId: boolean } = { serial: true, styleId: true },
 ): Promise<{ serial: string | null; styleId: string | null; colourwayId: string | null; size: string | null; safetyCheckRequired: boolean; garment: GarmentFacts | null; hidden: GarmentHidden | null; namedStyleIds: readonly string[] }> {
   if (tooLong(asked.serial, REPAIR_LIMITS.serial)) problems.push({ path: 'body/serial', message: `At most ${REPAIR_LIMITS.serial} characters.` })
   if (tooLong(asked.size, REPAIR_LIMITS.size)) problems.push({ path: 'body/size', message: `At most ${REPAIR_LIMITS.size} characters.` })
@@ -120,7 +121,9 @@ export async function planGarment(
   if (asked.serial && !found) warnings.push({ path: 'body/serial', message: `No garment of ours carries serial ${asked.serial}: the style, colour and size are as typed.` })
   if (found && seen.hidden) warnings.push({ path: 'body/serial', message: hiddenWords(seen.hidden, `Serial ${found.serial}`) })
   if (garment && garment.partyId !== null && garment.partyId !== partyId) warnings.push({ path: 'body/serial', message: `Serial ${garment.serial} was made for another customer's order: check the label.` })
-  if (garment && asked.styleId && asked.styleId !== garment.styleId) problems.push({ path: 'body/styleId', message: `Serial ${garment.serial} is a garment of another style: leave the style out, or check the serial.` })
+  // FR-1e (review R1): only when the serial or the style is new (a portal request keeps the item's style and the serial as read,
+  // which may not agree: a size alone must not be stopped by them).
+  if ((changed.serial || changed.styleId) && garment && asked.styleId && asked.styleId !== garment.styleId) problems.push({ path: 'body/styleId', message: `Serial ${garment.serial} is a garment of another style: leave the style out, or check the serial.` })
   const styleId = asked.styleId ?? garment?.styleId ?? null
   const colourwayId = asked.colourwayId ?? (garment && (!asked.styleId || asked.styleId === garment.styleId) ? garment.colourwayId : null)
   const size = asked.size ?? garment?.size ?? null

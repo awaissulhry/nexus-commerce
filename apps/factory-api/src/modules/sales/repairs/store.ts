@@ -124,7 +124,8 @@ export interface GarmentFacts {
   /** The customer it was made for (its order line's), to compare with the repair's. */
   readonly partyId: string | null
   readonly madeOn: BusinessDate
-  readonly workOrderNumber: string
+  /** FR-1h (review S-R1): null for a stock garment its customer's person sees (../service/store.ts garmentFor). */
+  readonly workOrderNumber: string | null
   readonly batchNumber: string | null
   readonly status: string
   /** FR-1: whom the garment is of (never sent: ../service/store.ts garmentFor reads it). */
@@ -141,7 +142,7 @@ export async function garmentOf(db: Reader, serial: string | null): Promise<Garm
       status: true,
       createdAt: true,
       workOrderSize: { select: { styleId: true, colourwayId: true, size: true, partyId: true, workOrder: { select: { number: true, batchNumber: true, ...OWNER_WORK_ORDER } } } },
-      shipmentLine: { select: { shipment: { select: { companyId: true, partyId: true } } } },
+      shipmentLine: { select: { shipment: { select: { companyId: true, partyId: true, status: true } } } }, // FR-1e (N-E2): left or not
     },
   })
   if (!row) return null

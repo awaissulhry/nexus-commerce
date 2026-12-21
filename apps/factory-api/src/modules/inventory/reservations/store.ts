@@ -1,8 +1,11 @@
 import type { Prisma } from '@nexus/factory-db'
-import { isOpenOrder, isOpenWorkOrder, type HeldReservation, type StockPart } from '@nexus/factory-domain/inventory/reservations/rules'
+import type { Permission } from '@nexus/factory-domain/core/permissions'
+import { isOpenOrder, isOpenWorkOrder, otherWorkWords, type HeldReservation, type OtherWorkStock, type StockPart } from '@nexus/factory-domain/inventory/reservations/rules'
 import { isHeld, type LotQualityStatus } from '@nexus/factory-domain/inventory/stock/overview'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTx } from '../../../core/command'
+import { actorOf } from '../../../core/context'
+import { reachesWholeWarehouse, type StockContext } from '../ledger/access'
 import { readLots, readSiteStock, type Reader } from '../issue/store'
 // B-W2a-26: stock under an ACTIVE quality hold is held too.
 import { heldByQualityHolds } from '../../quality/holds/stock'
@@ -101,6 +104,18 @@ export function demandOpen(row: Pick<ReservationRow, 'workOrderId' | 'salesOrder
     return line ? isOpenOrder(line.status) : true
   }
   return true
+}
+
+/**
+ * FR-1f (review R1; the brand wall): how a refusal over stock held for other work is said to this person at this place. Null when
+ * they reach every customer there with the act's right (the production unit, the stores, a floor device, the system): the refusal
+ * names its holder as before (demandWords). Otherwise the neutral words in their language (factory-domain otherWorkWords): no work
+ * order, order, number, customer or figure of other work. Their language is read only then.
+ */
+export async function otherWorkFor(db: Reader, context: StockContext, permission: Permission, place: { readonly companyId: string; readonly siteId: string }): Promise<((stock: OtherWorkStock, named: string | null) => string) | null> {
+  if (context.audience !== 'office' || reachesWholeWarehouse(actorOf(context), permission, place)) return null
+  const locale = (await db.user.findUnique({ where: { id: context.actorId }, select: { locale: true } }))?.locale ?? null
+  return (stock, named) => otherWorkWords(locale, stock, named)
 }
 
 /** "work order WO-00031", "order SO-2026-0004 line 10" (or "a sales order line" for a reader that sees no order). */

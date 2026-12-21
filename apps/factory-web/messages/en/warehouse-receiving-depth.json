@@ -196,7 +196,8 @@
       "lotFree": "Lot {lot}: {amount} free",
       "lotHeld": "Lot {lot}: in quarantine, free once released",
       "free": "{amount} free",
-      "left": "To stock after these: {amount}"
+      "left": "To stock after these: {amount}",
+      "heldForOtherWork": "Held for other work: {amount}"
     },
     "tableLabel": "Work orders and orders these goods serve",
     "count_one": "{count} work order or order",

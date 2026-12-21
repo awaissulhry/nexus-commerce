@@ -229,7 +229,8 @@ describe.each(MODES)("FR-1d: a repair's serial made on another customer's order 
 })
 
 describe('FR-1d: the words', () => {
-  it('name no order, line, size or customer, in English and Italian', () => {
-    expect(HIDDEN_LINE_WORDS).toEqual({ en: "The garment's first order is of another customer: it is not shown.", it: 'Il primo ordine del capo è di un altro cliente: non viene mostrato.' })
+  // FR-1e (review R2): neutral — they do not blame another customer when the cause is the brand or the company.
+  it('name no order, line, size or customer, nor another customer as the cause, in English and Italian', () => {
+    expect(HIDDEN_LINE_WORDS).toEqual({ en: "The garment's first order is not shown to you.", it: 'Il primo ordine del capo non ti viene mostrato.' })
   })
 })

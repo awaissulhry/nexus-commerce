@@ -103,7 +103,7 @@ export async function portalAddRows(app: FastifyInstance, request: FastifyReques
     await lockRequest(tools, seen, body.version)
     const theirs = await factoryTookOut(tools.tx, seen.partyId, await tools.tx.returnLine.findMany({ where: { returnId: seen.id, removedAt: { not: null } }, select: { id: true, removedAt: true, removedById: true } }))
     // A sold item's words are the sold line's; a FREE row keeps its own (as the request's window, create.ts planRequest).
-    const { planned, free, problems, aboveSold } = await planAddedRows(tools, seen, body.lines.map((line) => ({ ...line, description: line.kind === 'FREE' ? line.description : null, batchNumber: null })), (twinId) => (theirs.has(twinId) ? FACTORY_TOOK_OUT_WORDS.en : null))
+    const { planned, free, problems, aboveSold } = await planAddedRows(tools, seen, body.lines.map((line) => ({ ...line, description: line.kind === 'FREE' ? line.description : null, batchNumber: null })), { partyId: seen.partyId } /* FR-1h: the customer's own sight */, (twinId) => (theirs.has(twinId) ? FACTORY_TOOK_OUT_WORDS.en : null))
     if (problems.length > 0) refuse(problems, 'These rows cannot be added like this.')
     if (aboveSold.length > 0) throw aboveSoldError(aboveSold)
     await lockSold(tools.tx, tenantId, planned.map((line) => line.key))

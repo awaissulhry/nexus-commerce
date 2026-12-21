@@ -3,7 +3,7 @@ import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { INVENTORY_RECEIVE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { EXPECTED_FILTERS, PICKING_FILTERS, READY_FILTERS, RECEIPT_FILTERS, SHIPMENT_FILTERS, TRANSFER_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
-import { officeContextOf as stockDoor, wholeWarehouseContextOf } from '../../../modules/inventory/ledger/access'
+import { officeContextOf as stockDoor, wholeWarehouseDoor } from '../../../modules/inventory/ledger/access'
 import { expectedOrdersOf, receiptsOf, TO_RECEIVE } from '../../../modules/inventory/receipts/filters'
 import { pickedOrdersOf } from '../../../modules/inventory/issue/filters'
 import { transfersOf } from '../../../modules/inventory/transfers/filters'
@@ -29,7 +29,7 @@ export const SHIPPING_FILTERS: readonly FilterSource[] = [
     product: styleChoices((actor) => ({ workOrders: { some: pickedOrdersOf(actor) } })),
     site: siteChoices((actor) => ({ workOrders: { some: pickedOrdersOf(actor) } })),
   }),
-  filterSource(TRANSFER_FILTERS, wholeWarehouseContextOf, INVENTORY_STOCK_VIEW, {
+  filterSource(TRANSFER_FILTERS, wholeWarehouseDoor(INVENTORY_STOCK_VIEW), INVENTORY_STOCK_VIEW, {
     from: siteChoices((actor) => ({ transfersSent: { some: transfersOf(actor) } })),
     to: siteChoices((actor) => ({ transfersReceived: { some: transfersOf(actor) } })),
     material: materialChoices((actor) => ({ transferLines: { some: { transfer: { is: transfersOf(actor) } } } })),

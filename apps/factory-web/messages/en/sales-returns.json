@@ -407,7 +407,7 @@
     "noPhotos": "No photos yet.",
     "notOurs": "Not one of our serials",
     "hidden": {
-      "OTHER_CUSTOMER": "Ours, made for another customer: not shown",
+      "OTHER_CUSTOMER": "Ours, not shown to you",
       "EVERY_CUSTOMER": "Ours, shown only to people who work for every customer"
     },
     "photos": "Photos",
@@ -511,7 +511,7 @@
     "none": "None",
     "notOurs": "This serial is not one of ours: name the garment in the problem.",
     "hidden": {
-      "OTHER_CUSTOMER": "Serial {serial} is ours but was made for another customer: its facts are not shown. Check the label.",
+      "OTHER_CUSTOMER": "Serial {serial} is ours, but its facts are not shown to you. Check the label.",
       "EVERY_CUSTOMER": "Serial {serial} is ours, but its work order is shown only to people who work for every customer: its facts are not shown. Check the label."
     },
     "problem": {
