@@ -208,6 +208,18 @@ export async function sendUndo(steps: HandUndo, send: (step: UndoStep) => Promis
 export const undoAgain = (held: readonly UndoHeld[], override: OverrideInput): HandUndo =>
   held.flatMap(({ step }) => (step.again ? [step.again(widerOverride(step.passed ?? null, override.codes, override.reason))] : []))
 
+/**
+ * FR-12 (R2 #7) — "Do it anyway…" of an Undo left with Cancel: the Undo is not dropped (before, the toast's button had gone when the
+ * window opened, and Cancel left no way back). `again`: the held gives back exactly as they were sent — the same steps, so the same
+ * Idempotency-Keys — for a fresh toast's Undo; `partly`: some of the Undo went before the window, so the toast says "Partly undone…"
+ * (the act's own words would no longer be all true); else it says the act's words again. Nothing held: nothing to offer. Pure.
+ */
+export interface UndoLeft {
+  readonly again: HandUndo
+  readonly partly: boolean
+}
+export const undoLeft = (held: readonly UndoHeld[], went: number): UndoLeft => ({ again: held.map((one) => one.step), partly: went > 0 })
+
 /** Every warning the held gives back ask, once each (ONE window for all). */
 export const heldWarnings = (held: readonly UndoHeld[]): OverrideWarning[] => [...new Map(held.flatMap((one) => one.warnings).map((warning) => [warning.code, warning])).values()]
 

@@ -80,6 +80,7 @@
   "undo": {
     "undo": "Undo",
     "done": "Undone.",
+    "partly": "Partly undone. Undo the rest with a reason.",
     "changed": "Somebody changed it after you. It stays as it is.",
     "failed": "Undo did not go through. Try again.",
     "NOT_YOURS": "Somebody else entered it: only they can undo it.",

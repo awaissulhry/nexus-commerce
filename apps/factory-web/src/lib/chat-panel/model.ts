@@ -3,6 +3,7 @@ import { officeQuietLineOf, quietLineOf } from '../record-thread/partner/quiet' 
 import type { Locale } from '../i18n/locales'
 import type { Translate } from '../i18n/messages'
 import { dayOf, dayWord, timeOf } from '../record-thread/parts/time'
+import { orderTitleWith } from '../order-cells/order-title' // FR-12 (R2 #8): the ONE order title rule, both doors
 import type { ChatDoor } from './door'
 import type { chatCountSchema, chatKeySchema, chatPictureSchema, chatTitleSchema, conversationRowSchema, conversationsSchema, faceSchema, lastLineSchema } from './schemas'
 
@@ -92,13 +93,18 @@ export interface ChatWords {
   readonly quiet?: Translate | undefined
 }
 
-/** The title (prototype threadInfo): office "SO-2026-0142 · Race suits 2027"; portal "Your order 14 · Race suits 2027" (no number before Confirm, D7); General; the group's name. */
+/**
+ * The title (prototype threadInfo): office "SO-2026-0142 · Race suits 2027"; portal "Your order 14 · Race suits 2027" (no number before
+ * Confirm, D7: "Your order"); General; the group's name. FR-12 (R2 #8): an order is named by the ONE rule of its band and windows
+ * (lib/order-cells/order-title.ts `orderTitleWith`, PR-22): with no subject the number alone — office "SEED-SO-0002", portal "Your
+ * order 3" — never "<number> · New order" (a placeholder read as the subject); "New order" only with no number and no subject. The
+ * panel's head, the chat list, search and the chat's info all take their title from here.
+ */
 export function titleOf(row: Pick<ConversationRow, 'kind' | 'title' | 'party'>, door: ChatDoor, t: Translate): string {
   if (row.kind === 'GENERAL') return door === 'portal' ? t('general.portal', { company: row.title.companyName ?? '' }) : t('general.office', { customer: row.title.customerName ?? row.party?.name ?? '' })
   if (row.kind === 'GROUP') return row.title.groupName ?? ''
-  const subject = row.title.subject?.trim() || t('order.untitled')
   const number = door === 'portal' ? (row.title.customerSeq !== null ? t('order.portalTitle', { n: row.title.customerSeq }) : t('order.portalNew')) : row.title.ref
-  return number ? `${number} · ${subject}` : subject
+  return number ? orderTitleWith(number, row.title.subject) : row.title.subject?.trim() || t('order.untitled')
 }
 
 /** The head's sub line: office "Brand Alpha · In production", portal "In production"; General "Anything that is not one order"; a group "Group · 4 people (· Brand Alpha)". */
