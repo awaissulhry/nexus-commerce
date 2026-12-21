@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { readPack, readParties, readShipments, requestPack, type Pack, type PartyOption, type ShipmentOption } from './api'
-import { emptyPack, failed, packBody, packProblems, problemOf, ready, refusalDetail, type PackDraft, type Read, type TechfilesCan } from './model'
+import { emptyPack, failed, packBody, packProblems, problemOf, purposeHeld, ready, refusalDetail, type PackDraft, type Read, type TechfilesCan } from './model'
 import type { PackDialogModel } from './view/PackDialog'
 
 /** The file a pack is built from, as the pop-up names it. */
@@ -13,6 +13,8 @@ export interface PackTarget {
   style: { code: string; name: string }
   /** The newest batch's number: the pop-up's scope starts there when there is one. */
   latestBatch: string | null
+  /** FR-1o: the reader may make a pack for an authority (the file's `may.authorityPack`); else the pop-up starts on another purpose. */
+  authorityPack: boolean
 }
 
 const POLL_MS = 3000
@@ -39,7 +41,7 @@ export function usePackDialog({ api, can, language, online, onBuilt }: { api: Ap
   const open = useCallback(
     (next: PackTarget) => {
       setTarget(next)
-      setDraft(emptyPack(language, next.latestBatch))
+      setDraft(emptyPack(language, next.latestBatch, next.authorityPack))
       setProblem(null)
       setPack(null)
       setStartedAt(null)
@@ -100,7 +102,7 @@ export function usePackDialog({ api, can, language, online, onBuilt }: { api: Ap
   }, [pack, refresh])
 
   const build = useCallback(() => {
-    if (!target || busy || packProblems(draft).length > 0) return
+    if (!target || busy || packProblems(draft).length > 0 || purposeHeld(draft.purpose, target.authorityPack) !== null) return // FR-1o
     setBusy(true)
     setProblem(null)
     requestPack(api, target.id, packBody(draft), key.current).then(
@@ -128,6 +130,7 @@ export function usePackDialog({ api, can, language, online, onBuilt }: { api: Ap
         startedAt,
         online,
         held: can.manage ? null : 'held.manage',
+        authorityPack: target.authorityPack,
       }
     : null
 

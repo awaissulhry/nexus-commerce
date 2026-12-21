@@ -7,6 +7,7 @@ import {
   PACK_CONTENTS,
   PACK_LINK_DAYS_MAX,
   PACK_LIMITS,
+  PACK_PURPOSES,
   RESIDUAL_RISKS,
   TECHNICAL_FILE_STATUSES,
   TEST_KINDS,
@@ -477,9 +478,18 @@ export interface PackDraft {
   note: string
 }
 
-/** The pop-up's first state: an authority pack of the whole style in the page's language, every kind of document on. */
-export const emptyPack = (language: string, latestBatch: string | null = null): PackDraft => ({
-  purpose: 'AUTHORITY',
+/**
+ * FR-1o (review of #3382, N-N1): why this reader cannot make a pack for this purpose, or null. A pack for an authority prints the
+ * batches typed, of any customer: only who reaches every customer of the file's company makes it (the file's `may.authorityPack`).
+ */
+export const purposeHeld = (purpose: PackPurpose, authorityPack: boolean): string | null => (purpose === 'AUTHORITY' && !authorityPack ? 'held.authorityPack' : null)
+
+/**
+ * The pop-up's first state: an authority pack of the whole style in the page's language, every kind of document on — or, for a reader
+ * who cannot make one (FR-1o), the first purpose it can make.
+ */
+export const emptyPack = (language: string, latestBatch: string | null = null, authorityPack = true): PackDraft => ({
+  purpose: PACK_PURPOSES.find((purpose) => purposeHeld(purpose, authorityPack) === null) ?? 'CUSTOMER',
   language,
   recipient: '',
   recipientPartyId: null,

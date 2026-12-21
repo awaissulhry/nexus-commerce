@@ -202,6 +202,7 @@
     "manage": "Il tuo ruolo non gestisce i fascicoli tecnici.",
     "offline": "Sei offline: aspetta il ritorno della rete.",
     "packOne": "Prima scegli un fascicolo tecnico (x), poi premi p.",
+    "authorityPack": "Per preparare un pacchetto per un'autorità serve l'accesso a tutti i clienti di questa azienda.",
     "noBatch": "Non è stato ancora prodotto alcun lotto di questo modello.",
     "noneArchivable": "Nessuno dei fascicoli scelti si può archiviare (sono già archiviati, o non li gestisci tu).",
     "liveFile": "Questo modello ha già un fascicolo tecnico attivo: {number}.",

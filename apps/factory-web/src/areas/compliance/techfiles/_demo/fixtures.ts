@@ -52,7 +52,7 @@ const summary = (n: number, over: Partial<FileSummary>): FileSummary => ({
   lastChangeAt: at('2026-11-07'),
   retainUntil: null,
   retention: 'NOT_SET',
-  may: { manage: true, sign: true, share: true },
+  may: { manage: true, sign: true, share: true, authorityPack: true },
   version: 4,
   ...over,
 })
@@ -98,7 +98,7 @@ export const FILES: FileSummary[] = [
     retainUntil: '2027-03-31',
     retention: 'ENDS_WITHIN_YEAR',
     lastChangeAt: at('2017-03-31'),
-    may: { manage: true, sign: true, share: true },
+    may: { manage: true, sign: true, share: true, authorityPack: true },
   }),
   summary(5, {
     style: STYLES.vest,
