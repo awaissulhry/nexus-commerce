@@ -436,10 +436,15 @@ async function companyBBatch(): Promise<void> {
 
 const QUIET: Log = { info: () => {}, warn: () => {}, error: () => {} }
 
-/** FR-1e (review N7): P3's portal asks a repair of SEED-SN-0002 (P1's), then the request is cancelled (one open repair per garment). */
+/**
+ * FR-1e (review N7): P3's portal asks a repair of SEED-SN-0002 (P1's), then the every-customer desk cancels the request (one open
+ * repair per garment) through the office's cancel, which writes what the database's repair guards want of a cancel (its time,
+ * reason and stage event).
+ */
 async function portalRepairOfSn2(problem: string): Promise<Reply> {
   const answer = await post(portalP3, '/portal/repairs', { kind: 'REPAIR', serial: SN2, problem })
-  await admin(`UPDATE "RepairOrder" SET stage = 'CANCELLED' WHERE "tenantId" = $1 AND "partyId" = $2 AND serial = $3 AND channel = 'PORTAL'`, [T, P3, SN2])
+  const open = await admin<{ id: string; version: number }>(`SELECT id, version FROM "RepairOrder" WHERE "tenantId" = $1 AND "partyId" = $2 AND serial = $3 AND channel = 'PORTAL' AND stage <> 'CANCELLED'`, [T, P3, SN2])
+  for (const repair of open) await done(await post(browsers.desk, `/sales/repairs/${repair.id}/cancel`, { version: repair.version, reason: 'MADE-UP-FR1E: cancelled by the test (one open repair per garment).' }))
   return answer
 }
 /** Every route that takes or shows a garment's serial or batch, as the desk limited to P3 (and P3's portal, and the public page). */
@@ -498,10 +503,15 @@ const DOORS: readonly Door[] = [
   { name: 'safety report change', send: async () => patch(browsers.limited, `/sales/safety-reports/${made.reportId}`, { version: await versionOf('ProductSafetyReport', made.reportId), size: '54' }), status: { own: [200], brand: [404] } },
   { name: 'accident log', send: () => browsers.limited.get('/sales/safety-reports/accident-log'), status: { own: [200], brand: [200] }, list: true },
   { name: "a report's accident log", send: () => browsers.limited.get(`/sales/safety-reports/${made.reportId}/accident-log`), status: { own: [200], brand: [404] } },
-  // Review S5: a new revision of the accident log (its batch is filled from the report's link).
+  // Review S5: a new revision of the accident log (its batch is filled from the report's link). A revision says why (accidents.ts).
   {
     name: "the report's accident revised",
-    send: async () => post(browsers.limited, `/sales/safety-reports/${made.reportId}/accident-log`, { version: await versionOf('ProductSafetyReport', made.reportId), place: 'Made-up: the paddock exit' }),
+    send: async () =>
+      post(browsers.limited, `/sales/safety-reports/${made.reportId}/accident-log`, {
+        version: await versionOf('ProductSafetyReport', made.reportId),
+        place: 'Made-up: the paddock exit',
+        note: 'MADE-UP-FR1: the rider named the place again.',
+      }),
     status: { own: [201], brand: [404] },
   },
   { name: "P3's portal: a safety report about P1's garment", send: () => post(portalP3, '/portal/safety-reports', { serial: SN2, whatHappened: 'MADE-UP-FR1: the zip opened.', injured: false }), status: { own: [201, 400], brand: [201, 400] } },
@@ -564,13 +574,19 @@ describe('FR-1: our own collection — the facts are hidden with words that name
   })
 
   it('a write by the limited desk stores no link to the garment; its unrelated edits keep the links the every-customer desk made', async () => {
-    const opened = await one<{ garmentSerial: string | null; garmentBatch: string | null; styleId: string | null }>(
-      `SELECT "garmentSerial", "garmentBatch", "styleId" FROM "ServiceCase" WHERE "tenantId" = $1 AND "partyId" = $2 AND serial = $3 ORDER BY "createdAt" DESC LIMIT 1`,
+    // The desk's own writes only: the cases it opened (the case door, PHONE; its office safety report's SAFETY case, MAIL) and the
+    // complaint it logged (EMAIL). P3's portal doors store the serial's links on purpose, for a recall (review S1), and the office
+    // reads them walled (the doors above): they are not the desk's writes.
+    const opened = await admin<{ channel: string; garmentSerial: string | null; garmentBatch: string | null; styleId: string | null }>(
+      `SELECT channel::text, "garmentSerial", "garmentBatch", "styleId" FROM "ServiceCase" WHERE "tenantId" = $1 AND "partyId" = $2 AND serial = $3 AND channel NOT IN ('PORTAL', 'LINK') ORDER BY channel`,
       [T, P3, SN2],
     )
-    expect(opened).toEqual({ garmentSerial: null, garmentBatch: null, styleId: null })
-    const complaint = await one(`SELECT "styleId", "batchNumber", "shipmentId", "salesOrderId" FROM "Complaint" WHERE "tenantId" = $1 AND "partyId" = $2 AND serial = $3 ORDER BY "receivedAt" DESC LIMIT 1`, [T, P3, SN2])
-    expect(complaint).toEqual({ styleId: null, batchNumber: null, shipmentId: null, salesOrderId: null })
+    expect(opened).toEqual([
+      { channel: 'MAIL', garmentSerial: null, garmentBatch: null, styleId: null },
+      { channel: 'PHONE', garmentSerial: null, garmentBatch: null, styleId: null },
+    ])
+    const complaint = await admin(`SELECT "styleId", "batchNumber", "shipmentId", "salesOrderId" FROM "Complaint" WHERE "tenantId" = $1 AND "partyId" = $2 AND serial = $3 AND channel NOT IN ('PORTAL', 'LINK')`, [T, P3, SN2])
+    expect(complaint).toEqual([{ styleId: null, batchNumber: null, shipmentId: null, salesOrderId: null }])
     const report = await one(`SELECT "garmentSerial", "garmentBatch", "styleId" FROM "ProductSafetyReport" WHERE "tenantId" = $1 AND "partyId" = $2 AND serial = $3 AND source = 'MAIL' ORDER BY "createdAt" DESC LIMIT 1`, [T, P3, SN2])
     expect(report).toEqual({ garmentSerial: null, garmentBatch: null, styleId: null })
     // The size the limited desk changed (the scan above) kept the every-customer desk's links.
@@ -695,8 +711,16 @@ describe('FR-1: our own collection — the facts are hidden with words that name
     const reserial = await patch(browsers.desk, `/sales/safety-reports/${id}`, { version: await versionOf('ProductSafetyReport', id), serial: SN2 })
     expect(reserial.status, JSON.stringify(reserial.body)).toBe(400)
     expect(JSON.stringify(reserial.body)).toContain(`This serial is not of batch ${BT1}.`)
-    const both = await patch(browsers.desk, `/sales/safety-reports/${id}`, { version: await versionOf('ProductSafetyReport', id), serial: SN2, batchNumber: 'SEED-BT-0003' })
+    // The style the page stored is the QR batch's (SEED-JKT-02): a new serial is checked against it too (review R1, point 3), so the
+    // way through also leaves the style out (the refusal's own words); it is then the new serial's.
+    const both = await patch(browsers.desk, `/sales/safety-reports/${id}`, { version: await versionOf('ProductSafetyReport', id), serial: SN2, batchNumber: 'SEED-BT-0003', styleId: null })
     expect(both.status, JSON.stringify(both.body)).toBe(200)
+    expect(await one(`SELECT "garmentSerial", "batchNumber", "garmentBatch", "styleId" = (SELECT "styleId" FROM "WorkOrder" WHERE "tenantId" = $2 AND "batchNumber" = 'SEED-BT-0003') AS "serialsStyle" FROM "ProductSafetyReport" WHERE id = $1`, [id, T])).toEqual({
+      garmentSerial: SN2,
+      batchNumber: 'SEED-BT-0003',
+      garmentBatch: 'SEED-BT-0003',
+      serialsStyle: true,
+    })
   })
 
   it('FR-1e (review N4, B-E1): a batch edit by the desk limited to P3 keeps a hidden serial link only while no other batch is linked; a batch of its own drops it, with no stop', async () => {

@@ -78,8 +78,9 @@ const A = {
   ownedLeather: newId(),
   p1Hide: newId(),
   bin: idOf('inventory:location:A1-STORE-01'),
-  /** An untracked material (the protector), for the adjustments and scraps. */
+  /** The protector (tracked by LOT) and its lot SEED-LOT-PRO-01, for the adjustments and scraps. */
   protector: idOf('product:item:protector'),
+  protectorLot: idOf('leather:lot:PRO-01'),
   deviceA1: idOf('device:A1:cutting'),
   operatorA1: idOf('worker:A1:operator'),
 }
@@ -174,10 +175,13 @@ beforeAll(async () => {
       [rollId, lotId, code],
     )
   }
-  // …and leather P1 sent us, one hide of it on hand (a customer's own lot is never valued: no valuation row).
+  // …and leather P1 sent us, one hide of it on hand (a customer's own lot is never valued: no valuation row). It needs Cr VI
+  // evidence like our leather (REACH Annex XVII entry 47, factory_lot_guard): in quarantine its result is still PENDING.
   await admin(
-    `INSERT INTO "Lot" (id, "tenantId", "companyId", "siteId", "itemId", "itemColourId", code, "requiresCrViTest", "crViLimitMgKg", "ownerPartyId")
-     SELECT $1, "tenantId", "companyId", "siteId", "itemId", "itemColourId", 'T-IW-P1-LEA', "requiresCrViTest", "crViLimitMgKg", $2 FROM "Lot" WHERE id = $3`,
+    `INSERT INTO "Lot" (id, "tenantId", "companyId", "siteId", "itemId", "itemColourId", code, "requiresCrViTest", "crViLimitMgKg", "crViStatus", "ownerPartyId")
+     SELECT $1, "tenantId", "companyId", "siteId", "itemId", "itemColourId", 'T-IW-P1-LEA', "requiresCrViTest", "crViLimitMgKg",
+            CASE WHEN "requiresCrViTest" THEN 'PENDING'::"CrViStatus" ELSE 'NOT_REQUIRED'::"CrViStatus" END, $2
+       FROM "Lot" WHERE id = $3`,
     [A.ownedLeather, A.P1, A.leatherLot],
   )
   await admin(
@@ -678,6 +682,14 @@ describe("FR-1f: B-PR-10 — the whole warehouse needs every customer with the r
        SELECT $1, "tenantId", "companyId", "siteId", 'OPENING'::"StockMoveReason", "itemId", "itemColourId", id, $3, $4, 30, 'FT2'::"Uom", 30, 'Opening (FR-1f R1 test)', $5, now(), $6 FROM "Lot" WHERE id = $2`,
       [newId(), A.leatherLot, hide.id, A.bin, `iw-${run}-r1-hide`, A.owner],
     )
+    // Stock made free for the new hide (as review S3 lets go of SEED-WO-0001's): the seed's AREA reservation of the lot for SEED-WO-0002
+    // (48 ft², seed/planning.ts) stands on hide H2, which a quality hold holds (seed/holds.ts), so it would take any free hide of the
+    // lot first (factory-domain reservations/rules.ts availabilityOf) and H9 could not be reserved at all.
+    const plan = await admin<{ id: string; version: number }>(
+      `SELECT r.id::text, r.version FROM "Reservation" r JOIN "WorkOrder" w ON w.id = r."workOrderId" WHERE w."tenantId" = $1 AND w.number = 'SEED-WO-0002' AND r."lotId" = $2 AND r.status = 'ACTIVE' ORDER BY r.id`,
+      [A.tenant, A.leatherLot],
+    )
+    if (plan.length > 0) await ok('every', 'POST', '/inventory/reservations/release', { reservations: plan, reason: 'Let go for the R1 test (FR-1f).' })
     await ok('every', 'POST', '/inventory/reservations', { siteId: A.siteA1, workOrderId: p2Order.id, lines: [{ hideId: hide.id }] }, 201)
     await admin(`UPDATE "WorkOrder" SET status = 'CANCELLED', "cancelledAt" = now(), "cancelReason" = 'Cancelled for the test (FR-1f R1).', version = version + 1 WHERE id = $1`, [p2Order.id])
     const activeOf = async () => (await admin(`SELECT id FROM "Reservation" WHERE "hideId" = $1 AND status = 'ACTIVE'`, [hide.id])).length
@@ -702,8 +714,9 @@ describe("FR-1f: B-PR-10 — the whole warehouse needs every customer with the r
 // ---- 7. adjustments and scraps: the whole warehouse at their site, as a write-off ---------------------------------------------
 
 describe('FR-1f (review, pre-existing): an adjustment and a scrap need every customer at their site, as a write-off does', () => {
-  const adjustment = (siteId: string) => ({ siteId, itemId: A.protector, locationId: A.bin, direction: 'IN', quantity: '2', note: 'Found two more on the rack (test).' })
-  const scrapped = { siteId: A.siteA1, itemId: A.protector, fromLocationId: A.bin, quantity: '1', note: 'Damaged on the rack (test).' }
+  // The protector is tracked by LOT: its lot SEED-LOT-PRO-01 (seed/leather.ts, RELEASED, no stock until the adjustment brings two).
+  const adjustment = (siteId: string) => ({ siteId, itemId: A.protector, lotId: A.protectorLot, locationId: A.bin, direction: 'IN', quantity: '2', note: 'Found two more on the rack (test).' })
+  const scrapped = { siteId: A.siteA1, itemId: A.protector, lotId: A.protectorLot, fromLocationId: A.bin, quantity: '1', note: 'Damaged on the rack (test).' }
 
   it('a person limited to P2 is refused both before anything is read; the every-customer person posts both', async () => {
     for (const [url, body] of [['/inventory/adjustments', adjustment(A.siteA1)], ['/inventory/scraps', scrapped]] as const) {

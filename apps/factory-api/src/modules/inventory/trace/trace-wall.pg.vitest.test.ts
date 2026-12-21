@@ -104,10 +104,14 @@ beforeAll(async () => {
   world = await seedShipping({ db: database, namespace: ns })
   // The tenant's file store (an R2 account in FAKE mode: a local folder), for the dated report's file.
   await seedFiles({ db: database, namespace: ns })
-  // A lot of P1's own material, beside ours (no receipt line: a customer's lot by the database's rule, Lot_owner_check).
+  // A lot of P1's own material, beside ours (no receipt line: a customer's lot by the database's rule, Lot_owner_check). The
+  // leather needs Cr VI evidence (REACH Annex XVII entry 47, factory_lot_guard): the lot takes the item's test and limit and,
+  // in quarantine, waits for its result (PENDING).
   await admin(
-    `INSERT INTO "Lot" (id, "tenantId", "companyId", "siteId", "itemId", "itemColourId", code, "ownerPartyId")
-     SELECT $1, "tenantId", "companyId", "siteId", "itemId", "itemColourId", 'T-WALL-P1-OWN', $2 FROM "Lot" WHERE id = $3`,
+    `INSERT INTO "Lot" (id, "tenantId", "companyId", "siteId", "itemId", "itemColourId", code, "requiresCrViTest", "crViLimitMgKg", "crViStatus", "ownerPartyId")
+     SELECT $1, "tenantId", "companyId", "siteId", "itemId", "itemColourId", 'T-WALL-P1-OWN', "requiresCrViTest", "crViLimitMgKg",
+            CASE WHEN "requiresCrViTest" THEN 'PENDING'::"CrViStatus" ELSE 'NOT_REQUIRED'::"CrViStatus" END, $2
+       FROM "Lot" WHERE id = $3`,
     [ownedLot, A.P1, leatherLot()],
   )
   // SEED-WO-0003 is made for P1 out of a style of OUR OWN collection (no brand): its style's brand comes off.
