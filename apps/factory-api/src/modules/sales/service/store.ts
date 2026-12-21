@@ -3,7 +3,7 @@ import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { buyerOfParty, coverStateOf, isFinal, SERVICE_CASE_RECORD, statusWords, summaryOf, warrantyCheckOf, type BuyerKind, type CaseStatus, type Cover, type WarrantyCheck } from '@nexus/factory-domain/sales/service/rules'
 import { InvalidStateError } from '@nexus/factory-domain/core/errors'
-import type { Actor, Permission } from '@nexus/factory-domain/core/permissions'
+import { grantsFor, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { StaleVersionError, type CommandTools, type CommandTx } from '../../../core/command'
 import { reachesCustomers, seesEveryCustomer, type Customers } from '../../quality/wall'
 
@@ -196,8 +196,13 @@ function reaches(sight: OfficeSight | PartySight, companyId: string | null, cust
   return reachesCustomers(sight.actor, sight.permission, companyId ? { companyId } : {}, customers)
 }
 
-/** The system, the Owner and the production unit: every grant of the permission reaches every customer (no row is read for them). */
-const seesAll = (sight: Sight): boolean => 'system' in sight || (!('partyId' in sight) && seesEveryCustomer(sight.actor, sight.permission))
+/**
+ * The system, the Owner and the production unit: every grant of the permission reaches every customer, one of them at every company
+ * (no row is read for them). FR-1k (review N-I2): every customer at some companies only is read row by row (hiddenFor decides per
+ * company): a number of another company's garment, typed on a record of theirs, stays hidden.
+ */
+const seesAll = (sight: Sight): boolean =>
+  'system' in sight || (!('partyId' in sight) && seesEveryCustomer(sight.actor, sight.permission) && grantsFor(sight.actor, sight.permission).some((grant) => grant.companies === 'all'))
 
 /**
  * The ONE rule (FR-1): the facts of a garment of ours — its work order, batch and the day it was made, the customer and order it

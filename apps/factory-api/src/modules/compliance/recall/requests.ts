@@ -12,6 +12,8 @@ import { allocateNumber } from '../../../platform/numbering/allocate'
 import { requestPack } from '../techfiles/packs'
 import { openRegisterEntryFor } from '../register/hook'
 import { readEntry } from '../register/store'
+import { reachesRegisterAt, registerCompanies } from '../register/register' // FR-1k (review F-I1)
+import { assertEveryParty } from '../../production/work-orders/scope' // FR-1k (review F-I1)
 import type { RequestView } from './contract'
 import { assertMay, dateOfDay, dayOf, guarded, mayOn, namesFor, officeOf, recallClock, settings, textOrNull, todayOf, uuidOr404, type Reader } from './common'
 import { marketNames } from './notices'
@@ -79,8 +81,16 @@ function emitRequest(tools: Pick<CommandTools, 'emit'>, row: Prisma.AuthorityReq
   })
 }
 
-/** The requests of the companies the register's view reaches. */
-export const requestReach = (context: OfficeContext): Prisma.AuthorityRequestWhereInput => scopeWhere(actorOf(context), REGISTER_VIEW, { company: 'companyId' }) as Prisma.AuthorityRequestWhereInput
+/**
+ * The requests of the companies the register's view reaches. FR-1k (review F-I1): only where it reaches every customer, as the
+ * register (registerWall): a request names any customer's batches and opens or links the company's register entries.
+ */
+export function requestReach(context: OfficeContext): Prisma.AuthorityRequestWhereInput {
+  const actor = actorOf(context)
+  const scope = scopeWhere(actor, REGISTER_VIEW, { company: 'companyId' }) as Prisma.AuthorityRequestWhereInput
+  const companies = registerCompanies(actor)
+  return companies === 'all' ? scope : { AND: [scope, { companyId: { in: companies } }] }
+}
 
 export async function requestViews(db: Reader, context: OfficeContext, rows: readonly RequestRow[]): Promise<RequestView[]> {
   const people = await namesFor(db, rows.map((row) => row.answeredById))
@@ -238,6 +248,7 @@ export interface LogRequestBody {
 export async function logRequest(caller: CommandCaller, body: LogRequestBody, key: string | null | undefined): Promise<{ request: RequestView }> {
   const context = officeOf(caller)
   assertMay(context, RECALL_MANAGE, { companyId: body.companyId }, 'Logging an authority request')
+  assertEveryParty(actorOf(context), REGISTER_VIEW, { companyId: body.companyId }) // FR-1k (review F-I1): the company's every customer, as requestReach
   const receivedAt = new Date(body.receivedAt)
   const batchNumbers = cleanCodes(body.batchNumbers)
   const problems = requestProblems({ receivedAt, dueOn: body.dueOn, batchNumbers, styleId: body.styleId ?? null }, recallClock().now())
@@ -361,7 +372,7 @@ export async function editRequest(caller: CommandCaller, requestId: string, body
 /** An entry the caller sees, of the request's company and (when it names one) its style. */
 async function checkEntry(db: Reader, context: OfficeContext, companyId: string, styleId: string | null, entryId: string): Promise<void> {
   const entry = await readEntry(db, entryId)
-  if (!entry || !can(actorOf(context), REGISTER_VIEW, { companyId: entry.companyId, partyId: entry.partyId })) {
+  if (!entry || !can(actorOf(context), REGISTER_VIEW, { companyId: entry.companyId, partyId: entry.partyId }) || !reachesRegisterAt(actorOf(context), entry.companyId)) {
     throw new ValidationError('The register entry is not found.', [{ path: 'body/registerEntryId', message: 'Not a register entry you can see.' }])
   }
   if (entry.companyId !== companyId) throw new ValidationError('The register entry is of another company.', [{ path: 'body/registerEntryId', message: "Choose an entry of the request's company." }])
@@ -375,6 +386,8 @@ async function checkEntry(db: Reader, context: OfficeContext, companyId: string,
  */
 export async function linkRequestEntry(caller: CommandCaller, requestId: string, body: { readonly version: number; readonly registerEntryId?: string | undefined }, key: string | null | undefined): Promise<{ request: RequestView }> {
   const context = officeOf(caller)
+  // FR-1k (review F-I1): requestReach finds the request only at a company where the person reaches every customer (else 404), so a
+  // new entry is opened, and a named one checked (checkEntry), only there.
   const before = await caller.withClient((db) => readRequest(db, context, requestId))
   assertMay(context, RECALL_MANAGE, { companyId: before.companyId }, "Naming an authority request's register entry")
   if (before.status !== 'OPEN') throw new ConflictError(`Request ${before.number} is ${before.status}: it stays as it ended.`)
