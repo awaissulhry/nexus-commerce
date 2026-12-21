@@ -425,7 +425,11 @@ describe('the designer wall: the office Draft/Sent reads and the order threads; 
     expect((await officeRequestView(designer(), onIt.id)).request.id).toBe(onIt.id)
     await expect(officeRequestView(designer(), offIt.id)).rejects.toThrow(/not found/)
     expect((await officeDraftView(h.app, designer() as never, onIt.id)).request.id).toBe(onIt.id)
-    await expect(officeDraftView(h.app, designer() as never, offIt.id)).rejects.toThrow(/not found/)
+    // FR-10 (fix round 2026-12-21, R2 #2): the Draft / Sent PAGE's own read answers as the band and the order page do — a designer not on
+    // it reads 403 `order/notOnIt` ("This order is with sales."): existence only, no field of it. Out of reach (another customer, an
+    // unknown id) stays 404 (fr21-draft-not-on-it.pg DN-4); the office request read above keeps its 404.
+    const notOnIt = await officeDraftView(h.app, designer() as never, offIt.id).then(() => null, (error: unknown) => error as { code?: string; message?: string; issues?: unknown })
+    expect(notOnIt).toMatchObject({ code: 'forbidden', message: 'This order is with sales.', issues: [{ path: 'order/notOnIt', message: 'This order is with sales.' }] })
     const listed = (await listOfficeRequests(designer(), { status: 'OPEN' })).requests.map((entry) => entry.id)
     expect(listed).toContain(onIt.id)
     expect(listed).not.toContain(offIt.id)

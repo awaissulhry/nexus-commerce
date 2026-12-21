@@ -19,7 +19,8 @@ import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { localFileStore } from '../../../adapters/local-files/local'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
-import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { LOCAL_COOKIE_SECRET, LOCAL_PIN_PEPPER } from '../../../env'
+import { createOfficeAuth } from '../../../platform/auth/sessions/office-auth'
 import { createFilesRuntime, useFiles } from '../../../platform/files/service'
 import { createGateway } from '../../../platform/gateway/gateway'
 import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
@@ -90,7 +91,7 @@ async function refused(session: string, method: Method, url: string, payload: un
   return response.json().error
 }
 
-const G = {} as { style: string; black: string; sizes: string[] }
+const G = {} as { style: string; black: string; sizes: string[]; covers: string[] }
 /** The product as it stands: its range, state and version; its SKUs; the product audit rows of it and its colours. */
 async function productNow(): Promise<Json> {
   const [style] = await admin(`SELECT sizes, status::text AS status, version FROM "Style" WHERE id = $1`, [G.style])
@@ -129,14 +130,18 @@ async function orderOfOneRider(): Promise<string> {
   return confirmed.made.salesOrderId as string
 }
 
-/** The customer's new-line ask on a confirmed order, as the portal writes it (made up: straight into the table, born ASKED at version 1). */
+/**
+ * The customer's new-line ask on a confirmed order, as the portal writes it (made up: straight into the table, born ASKED at version 1).
+ * FR-EC: its client key is the whole id (a time-ordered id's first 8 characters are the same for asks made within a minute: the order's
+ * unique client key refused the second).
+ */
 async function askOn(orderId: string, cells: { kind: 'DESCRIBED' | 'MADE_TO_MEASURE'; description: string; size?: string; quantity?: number }): Promise<string> {
   const id = newId()
   const order = (await admin<{ companyId: string; partyId: string }>(`SELECT "companyId", "partyId" FROM "SalesOrder" WHERE id = $1`, [orderId]))[0]!
   await admin(
     `INSERT INTO "OrderLineAsk" (id, "tenantId", "companyId", "partyId", "orderId", "clientKey", status, kind, "styleId", "colourwayId", description, size, quantity)
      VALUES ($1, $2, $3, $4, $5, $6, 'ASKED', $7::"PortalDraftLineKind", $8, $9, $10, $11, $12)`,
-    [id, A.tenant, order.companyId, order.partyId, orderId, `fr21-${id.slice(0, 8)}`, cells.kind, G.style, G.black, cells.description, cells.size ?? null, cells.quantity ?? null],
+    [id, A.tenant, order.companyId, order.partyId, orderId, `fr21-${id}`, cells.kind, G.style, G.black, cells.description, cells.size ?? null, cells.quantity ?? null],
   )
   return id
 }
@@ -166,7 +171,8 @@ beforeAll(async () => {
   await force(`UPDATE "Style" SET sizes = '{}' WHERE id = $1`, [G.style])
   // The law stays hard at print: a certificate that covers "the style's sizes" (none now) is made to name them (made up), so only the
   // range speaks — as vid PR-17's SIZE_RANGE case in print-start.pg.
-  await force(`UPDATE "CertificateCoverage" SET sizes = $2 WHERE "styleId" = $1 AND cardinality(sizes) = 0`, [G.style, G.sizes])
+  G.covers = (await admin<{ id: string }>(`SELECT id FROM "CertificateCoverage" WHERE "styleId" = $1 AND cardinality(sizes) = 0`, [G.style])).map((row) => row.id)
+  await force(`UPDATE "CertificateCoverage" SET sizes = $2 WHERE id = ANY($1::uuid[])`, [G.covers, G.sizes])
   if ((await admin(`SELECT 1 FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2'`, [A.tenant])).length === 0) {
     await admin(`INSERT INTO "IntegrationAccount" (id, "tenantId", provider, code, label, mode, "rateLimitPerMinute", "rateLimitBurst") VALUES ($1, $2, 'R2', 'files', 'Files', 'FAKE', 6000, 1000)`, [newId(), A.tenant])
   }
@@ -176,9 +182,13 @@ beforeAll(async () => {
   const secrets = createSecretsService({ providers: [localKeyProvider({ masterKey: randomBytes(32), environment: 'test' })] })
   const gateway = createGateway({ environment: 'test', redis: connection, prefix: redis.prefix, secrets, sleep: async () => {}, log: { info() {}, warn() {}, error() {} } })
   useFiles(createFilesRuntime({ gateway, local: localFileStore({ root: localRoot, environment: 'test' }) }))
+  // FR-EC (fix wave 2026-12-21): the app carries an office sign-in, as every test app of the order-request routes does (the sessions stay
+  // the test's; nothing signs in or sends mail): New order, Confirm and the line asks run on the app's clock (platform/portal/tasks/clock
+  // appClock) and answered 503 "Office sign-in is not configured" without one.
+  const officeAuth = createOfficeAuth({ database, environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET, pinPepper: LOCAL_PIN_PEPPER, webOrigin: 'http://localhost:3200', mailer: { deliver: async () => {} } })
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
-    { database, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null), logger: false },
+    { database, officeAuth, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null), logger: false },
   )
 }, 180_000)
 
@@ -242,6 +252,20 @@ describe('FR-2 — Sales confirms a made-to-measure row of a product with no siz
     expect(made[0]!.after.overridden).toMatchObject({ reason: REASON })
     expect(made[0]!.after.overridden.codes).toContain('MTM_AS_ORDER')
 
+    // FR-EC (end check df161602d2; compliance/gates/facts.ts): the release gate answers the work order's cell (BLK 50) with its
+    // certificate even though the product has no size of its own. The law stays hard: a certificate that covers only "the style's
+    // sizes" (none) covers no cell of it — the print is refused (LAW), never passed by a reason.
+    expect(G.covers.length).toBeGreaterThan(0)
+    await force(`UPDATE "CertificateCoverage" SET sizes = '{}' WHERE id = ANY($1::uuid[])`, [G.covers])
+    try {
+      const lawful = await ok('sales', 'GET', `/production/orders/${orderId}/print-start`)
+      const law = (lawful.problems as { class: string; words: string }[]).filter((problem) => problem.class === 'LAW')
+      expect(lawful.refused, JSON.stringify(lawful.problems)).toBe(true)
+      expect(law.some((problem) => problem.words.includes('does not cover size 50')), JSON.stringify(law)).toBe(true)
+    } finally {
+      await force(`UPDATE "CertificateCoverage" SET sizes = $2 WHERE id = ANY($1::uuid[])`, [G.covers, G.sizes])
+    }
+
     // Print and start: the work order is made; each base size out of the (empty) range is a SIZE_RANGE warning (never WORK_ORDERS).
     const preview = await ok('sales', 'GET', `/production/orders/${orderId}/print-start`)
     const problems = preview.problems as { code: string; class: string; params?: Json }[]
@@ -272,13 +296,16 @@ describe('FR-2 — Sales confirms a made-to-measure row of a product with no siz
     const orderId = await orderOfOneRider()
 
     // A STANDARD ask of the product with no sizes (size 50, two pieces): the stop SIZE_NOT_OFFERED with who can — a reason passes nothing.
+    // FR-EC (end check df161602d2): the order's amendment answers a stop among its problems as it always has, 400 validation_failed
+    // naming every problem (sales/orders/amend.ts `invalid`), not the draft Confirm's 409 — the stop and its words are the promise.
     const standard = await askOn(orderId, { kind: 'DESCRIBED', description: 'Made-up two more team jackets', size: '50', quantity: 2 })
-    const asked = await refused('sales', 'POST', asksUrl(orderId), { asks: [{ askId: standard, version: 1 }] }, 409)
+    const asked = await refused('sales', 'POST', asksUrl(orderId), { asks: [{ askId: standard, version: 1 }] }, 400)
+    expect(asked.code).toBe('validation_failed')
     const stop = (asked.issues as Json[]).find((issue) => issue.path === 'check/SIZE_NOT_OFFERED')
     expect(stop, JSON.stringify(asked.issues)).toBeDefined()
     expect(stop!.message).toBe('SEED-JKT-02 has no size yet in colourway BLK: a person who manages the products adds its sizes first.')
     const codes = (asked.issues as Json[]).map((issue) => String(issue.path).replace(/^(override|check)\//, ''))
-    const again = await refused('sales', 'POST', asksUrl(orderId), { asks: [{ askId: standard, version: 1 }], override: { reason: REASON, codes } }, 409)
+    const again = await refused('sales', 'POST', asksUrl(orderId), { asks: [{ askId: standard, version: 1 }], override: { reason: REASON, codes } }, 400)
     expect((again.issues as Json[]).map((issue) => issue.path)).toContain('check/SIZE_NOT_OFFERED')
     expect(await askNow(standard)).toEqual({ status: 'ASKED', version: 1, salesOrderLineId: null })
     expect(await admin(`SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1`, [orderId])).toHaveLength(1)
