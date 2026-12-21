@@ -11,7 +11,7 @@ import { actorOf, type OfficeContext } from '../../../core/context'
 import { ensureThread, mentionProblems, writeMessage } from '../../../platform/threads/threads'
 import { reserveInCommand } from '../reservations/reserve'
 import { RECEIPT_COLUMNS } from '../receipts/store'
-import { demandsWalled, limitedReader, readReport, reportCan, visibleReceipt, type ReceptionReport } from './report'
+import { demandsWalled, limitedReader, readReport, reportCan, visibleReceipt, type ReceptionReport, type ReportReader } from './report'
 
 /**
  * The reception report's two acts (B-W2b-300; SCM-119 "shown on the receipt and sent to the buyer"; design pop:rc-reception
@@ -87,7 +87,7 @@ export async function reserveFromReport(caller: CommandCaller, receiptId: string
   const { result } = await command(caller, { name: 'inventory.reserveFromReception', idempotencyKey, input: { receiptId, ...body } }, async (tools) => {
     const receipt = (await tools.tx.goodsReceipt.findUnique({ where: { id: seen.id }, select: RECEIPT_COLUMNS }))!
     // FR-1f: the report as this person reads it (the demands of the customers they reach), proposed as they saw it.
-    const reader = { actor: actorOf(context), permission: INVENTORY_STOCK_VIEW }
+    const reader: ReportReader = { actor: actorOf(context), permission: INVENTORY_STOCK_VIEW }
     const report = await readReport(tools.tx, receipt, reader)
     if (report.held) throw new InvalidStateError(report.held === 'NOT_POSTED' ? `${receipt.number} is not posted: its goods are not in stock yet.` : `${receipt.number} names no purchase order: it has no reception report.`)
     // FR-1f, the wall stop: a demand of a customer the person does not reach — to read, or to reserve for — is refused before
@@ -136,7 +136,7 @@ export async function sendReport(caller: CommandCaller, receiptId: string, body:
   const { result } = await command(caller, { name: 'inventory.sendReceptionReport', idempotencyKey, input: { receiptId, ...body } }, async (tools) => {
     const receipt = (await tools.tx.goodsReceipt.findUnique({ where: { id: seen.id }, select: RECEIPT_COLUMNS }))!
     // FR-1f: the report as the sender reads it: the note names only the customers they reach.
-    const reader = { actor: actorOf(context), permission: INVENTORY_STOCK_VIEW }
+    const reader: ReportReader = { actor: actorOf(context), permission: INVENTORY_STOCK_VIEW }
     const report = await readReport(tools.tx, receipt, reader)
     if (report.held) throw new InvalidStateError(report.held === 'NOT_POSTED' ? `${receipt.number} is not posted: its goods are not in stock yet.` : `${receipt.number} names no purchase order: it has no buyer to tell.`)
     if (!reportCan(context, report).send) throw new ForbiddenError("Sending the reception report needs the right to write on the purchase order's thread.")

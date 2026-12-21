@@ -1,6 +1,6 @@
 import type { Prisma, Uom } from '@nexus/factory-db'
 import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
-import type { Actor } from '@nexus/factory-domain/core/permissions'
+import type { Actor, Permission } from '@nexus/factory-domain/core/permissions'
 import { parseInstant } from '@nexus/factory-domain/core/time'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { INVENTORY_TASKS_MANAGE } from '@nexus/factory-domain/inventory/tasks/permissions'
@@ -66,9 +66,8 @@ export async function listTasks(caller: CommandCaller, query: ListQuery) {
     const rows = (await db.warehouseTask.findMany({ where: reached, select: TASK_COLUMNS, orderBy: [{ dueAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }, { id: 'asc' }], take: TASK_LIMITS.list + 1 })).filter((row) => mayAt(context, INVENTORY_STOCK_VIEW, row))
     const shown = rows.slice(0, TASK_LIMITS.list)
     const openWhere: Prisma.WarehouseTaskWhereInput = { ...(site ? { siteId: site.id } : {}), status: { in: OPEN } }
-    const open: readonly OpenCount[] = every
-      ? await db.warehouseTask.groupBy({ by: ['kind', 'companyId', 'siteId'], where: openWhere, _count: { _all: true } })
-      : await openCountsOf(db, actor, openWhere)
+    const grouped = every ? await db.warehouseTask.groupBy({ by: ['kind', 'companyId', 'siteId'], where: openWhere, _count: { _all: true } }) : null
+    const open: readonly OpenCount[] = grouped ?? (await openCountsOf(db, actor, openWhere))
     const counts = Object.fromEntries(TASK_KINDS.map((kind) => [kind, open.filter((row) => row.kind === kind && mayAt(context, INVENTORY_STOCK_VIEW, row)).reduce((sum, row) => sum + row._count._all, 0)])) as Record<TaskKind, number>
     const names = await namesOf(db, shown)
     return { tasks: shown.map((row) => taskView(row, names)), counts, more: rows.length > shown.length }
@@ -98,7 +97,7 @@ async function visibleTask(caller: CommandCaller, taskId: string, permission: ty
   const row = await caller.withClient((db) => readTask(db, taskId))
   if (!row || !mayAt(context, INVENTORY_STOCK_VIEW, row) || !mayAt(context, permission, row)) throw new NotFoundError('Task not found.')
   // FR-1f: another customer's task answers as a wrong id (to read it with the stock view, to change or cancel it with the tasks right).
-  for (const right of new Set([INVENTORY_STOCK_VIEW, permission])) {
+  for (const right of new Set<Permission>([INVENTORY_STOCK_VIEW, permission])) {
     if (await caller.withClient((db) => taskHidden(db, actor, right, row))) throw new NotFoundError('Task not found.')
   }
   return row
