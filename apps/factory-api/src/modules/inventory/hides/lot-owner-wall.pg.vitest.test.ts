@@ -21,7 +21,7 @@ import { indexNewTenants, LOT_AND_REGISTER_REREAD, rebuildIndex, rereadCompleteK
 import { loadIndexers } from '../../../platform/search/registry'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
-import { readsWholeHistory } from '../../../platform/audit/read'
+import { historyRowsReached } from '../../../platform/audit/read'
 import { fileRecordScope, reachesFileRecord } from '../../../platform/files/record-scope'
 import { alertFactsOf } from '../../quality/rules/notices'
 
@@ -638,7 +638,7 @@ describe("FR-1g: files and audit history of the lot's records (platform/files, p
     for (const [recordType, recordId] of records) {
       const found = await database.withScope({ audience: 'office', tenantId: A.tenant, actorId: A.member }, (client) => fileRecordScope(client, A.tenant, { recordType, recordId }))
       const files = (parties: Grant['parties']) => reachesFileRecord(officeActor(['files.read'], parties), 'files.read', found, null)
-      const history = (parties: Grant['parties']) => database.withScope({ audience: 'office', tenantId: A.tenant, actorId: A.member }, (client) => readsWholeHistory(client, officeActor(['audit.read'], parties), recordType, recordId))
+      const history = (parties: Grant['parties']) => database.withScope({ audience: 'office', tenantId: A.tenant, actorId: A.member }, async (client) => (await historyRowsReached(client, officeActor(['audit.read'], parties), recordType, recordId))(null)) // FR-1m: a row of no company
       expect(files([A.P2]), `${recordType} files, P2`).toBe(false)
       expect(files([A.P1]), `${recordType} files, P1`).toBe(true)
       expect(files('all'), `${recordType} files, every customer`).toBe(true)

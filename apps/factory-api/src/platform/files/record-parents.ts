@@ -71,8 +71,14 @@ export function bundledCertificatesOf(contents: unknown): string[] {
  * production unit read it whole, as the law asks of the file; a person limited to some customers neither opens nor sends it.
  */
 async function evidencePackHop(client: Reader, id: string): Promise<RecordHop> {
-  const pack = await client.evidencePack.findUnique({ where: { id }, select: { technicalFileId: true, shipmentId: true, recipientPartyId: true, contents: true } })
+  const pack = await client.evidencePack.findUnique({ where: { id }, select: { technicalFileId: true, shipmentId: true, recipientPartyId: true, contents: true, purpose: true } })
   if (!pack) return GONE
+  // FR-1m (review N-L2): a pack built for an authority request carries the request's batches: it is read as that request is (every
+  // customer at its company, ./record-scope.ts EVERY_CUSTOMER_AT_COMPANY), not through its style or its certificates.
+  if (pack.purpose === 'AUTHORITY') {
+    const request = await client.authorityRequest.findFirst({ where: { evidenceType: 'EvidencePack', evidenceId: id }, select: { id: true } })
+    if (request) return { found: true, parent: ref('AuthorityRequest', request.id) }
+  }
   const parent = ref('TechnicalFile', pack.technicalFileId) ?? ref('Shipment', pack.shipmentId) ?? ref('Party', pack.recipientPartyId)
   const bundled = bundledCertificatesOf(pack.contents)
   if (bundled.length === 0) return { found: true, parent }
@@ -168,7 +174,6 @@ export const RECORD_PARENTS: Readonly<Record<string, (client: Reader, id: string
   QualityReleaseReversal: async (client, id) => hop(await client.qualityReleaseReversal.findUnique({ where: { id }, select: { workOrderId: true } }), (row) => ref('WorkOrder', row.workOrderId)),
   RateAcknowledgement: async (client, id) => hop(await client.rateAcknowledgement.findUnique({ where: { id }, select: { publicationId: true } }), (row) => ref('RatePublication', row.publicationId)),
   RatePublication: async (client, id) => hop(await client.ratePublication.findUnique({ where: { id }, select: { versionId: true } }), (row) => ref('PieceRateVersion', row.versionId)),
-  RecallAction: async (client, id) => hop(await client.recallAction.findUnique({ where: { id }, select: { styleId: true } }), (row) => ref('Style', row.styleId)),
   ReceiptDiscrepancy: async (client, id) => hop(await client.receiptDiscrepancy.findUnique({ where: { id }, select: { receiptId: true } }), (row) => ref('GoodsReceipt', row.receiptId)),
   Reminder: async (client, id) => hop(await client.reminder.findUnique({ where: { id }, select: { recordType: true, recordId: true } }), (row) => recordRef(row.recordType, row.recordId)),
   Remnant: async (client, id) => hop(await client.remnant.findUnique({ where: { id }, select: { hideId: true } }), (row) => ref('Hide', row.hideId)),

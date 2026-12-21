@@ -159,6 +159,18 @@ export function reachesEveryParty(actor: Actor, permission: Permission, record: 
   return grantsFor(actor, permission).some((grant) => grant.parties === 'all' && (!companyId || reaches(grant.companies, companyId)) && (!siteId || reaches(grant.sites, siteId)))
 }
 
+/**
+ * FR-1m (fix round 2026-12-21; review F-L2, the per-company wall): reachesEveryParty as a list of companies — 'all' when one grant that
+ * reaches every party reaches every company, else the companies such grants name (none: limited to some customers everywhere). The
+ * register's wall (compliance/register registerCompanies) and the audit log's (platform/audit/read auditCompanies) read it.
+ */
+export function everyPartyCompanies(actor: Actor, permission: Permission): 'all' | string[] {
+  if (!audienceIsValid(actor) || PARTY_AUDIENCES.includes(actor.audience)) return []
+  const every = grantsFor(actor, permission).filter((grant) => grant.parties === 'all')
+  if (every.some((grant) => grant.companies === 'all')) return 'all'
+  return [...new Set(every.flatMap((grant) => (grant.companies === 'all' ? [] : grant.companies)))].sort()
+}
+
 /** The refusal of a view that mixes customers to a person who does not reach every one: it names none of them. */
 export const EVERY_PARTY_WORDS: Readonly<{ en: string; it: string }> = Object.freeze({
   en: 'This view mixes customers: it needs access to every customer.',

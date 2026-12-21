@@ -97,7 +97,7 @@ async function addressWhere(client: FactoryClient, ip: string): Promise<Prisma.A
 
 /** The search as a where in the caller's scope (exported for the export source). */
 export async function searchWhere(client: FactoryClient, actor: Actor, query: SearchQuery): Promise<Prisma.AuditLogWhereInput> {
-  const scope = auditScope(actor) // fix-pr-8: the brand wall
+  const scope = await auditScope(client, actor) // fix-pr-8: the brand wall; FR-1m: per company
   const from = instantOf(query.from, 'from')
   const to = instantOf(query.to, 'to')
   return {
@@ -168,8 +168,8 @@ export async function searchAudit(caller: CommandCaller, query: SearchQuery & { 
 /** GET /audit/entries/:entryId */
 export async function auditEntry(caller: CommandCaller, entryId: string) {
   const actor = actorOf(contextOf(caller))
-  const scope = auditScope(actor) // fix-pr-8: the brand wall
   return caller.withClient(async (client) => {
+    const scope = await auditScope(client, actor) // fix-pr-8: the brand wall; FR-1m: per company
     const row = await client.auditLog.findFirst({ where: { AND: [scope, { id: entryId }] }, select: ENTRY_SELECT })
     if (!row) throw new NotFoundError('No such audit entry.')
     const [entry] = await entryViewsOf(client, actor, [row])

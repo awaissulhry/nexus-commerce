@@ -8,7 +8,7 @@ import { wallPartyOf } from '../threads/records'
 
 // ── PR-1 (next round 2026-12-18, the audit wall; P2 hard review claims 1 a–d, R3 § 7) ───────────────────────────────────────
 /**
- * The scope ONE record's audit history is read in (platform/audit/read.ts readsWholeHistory: GET /audit/:recordType/:recordId, GET
+ * The scope ONE record's audit history is read in (platform/audit/read.ts historyRowsReached: GET /audit/:recordType/:recordId, GET
  * /audit naming the record, and the values of a record timeline's changes). Office and system audit rows carry no customer
  * (core/command.ts auditRow takes the writer's party), so for a person limited to some customers the record itself is the only wall:
  * that person reads every row of the history only when it reaches the record's customer. Every record type the code audits is one of

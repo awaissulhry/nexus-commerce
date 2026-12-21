@@ -154,6 +154,8 @@ export const EVERY_PARTY_RECORDS: readonly string[] = Object.freeze(['SdiInboxIt
  */
 export const EVERY_CUSTOMER_AT_COMPANY: Readonly<Record<string, (client: Reader, id: string) => Promise<string | null>>> = Object.freeze({
   AuthorityRequest: async (client, id) => (await client.authorityRequest.findUnique({ where: { id }, select: { companyId: true } }))?.companyId ?? null,
+  // FR-1m (review F-L1): a recall names the batches and shipments of its scope, of any customer — not through its style's brand.
+  RecallAction: async (client, id) => (await client.recallAction.findUnique({ where: { id }, select: { companyId: true } }))?.companyId ?? null,
 })
 // ── end FR-1l ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
