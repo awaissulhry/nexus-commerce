@@ -138,13 +138,23 @@ export interface Subject {
   readonly receipt: ReceiptRow | null
 }
 
-/** The inspection and its lot, or its workshop receipt, as the caller may reach them with the permission. */
+/**
+ * The inspection and its lot, or its workshop receipt, as the caller may reach them with the permission. FR-1g (fix round
+ * 2026-12-21; the brand wall): an inspection of a lot of a customer's own material (Lot.ownerPartyId) follows its lot, as
+ * lotFor does: a right reaches it only where it reaches that customer, so another customer's is not found, exactly as a wrong id.
+ */
 export async function incomingFor(caller: CommandCaller, inspectionId: string, permission: Permission): Promise<{ row: IncomingRow; context: Inspector } & Subject> {
   const context = inspectorOf(caller)
   const row = await caller.withClient((client) => readIncoming(client, inspectionId))
   if (!row || !(row.lotId || row.subcontractReceiptId) || !(mayOn(context, QUALITY_INCOMING_VIEW, row) || mayOn(context, permission, row))) throw new NotFoundError('Incoming inspection not found.')
+  if (row.lotId) {
+    const lot = (await caller.withClient((client) => readLot(client, row.lotId!)))!
+    const reaches = (right: Permission): boolean => mayOn(context, right, row) && !lotWalled(actorOf(context), right, lot)
+    if (!(reaches(QUALITY_INCOMING_VIEW) || reaches(permission))) throw new NotFoundError('Incoming inspection not found.')
+    if (!reaches(permission)) throw new ForbiddenError("This needs a right your role does not hold over the inspection's company and site.")
+    return { row, lot, receipt: null, context }
+  }
   if (!mayOn(context, permission, row)) throw new ForbiddenError("This needs a right your role does not hold over the inspection's company and site.")
-  if (row.lotId) return { row, lot: (await caller.withClient((client) => readLot(client, row.lotId!)))!, receipt: null, context }
   const receipt = await receiptAs(caller, context, row.subcontractReceiptId!)
   if (!receipt) throw new NotFoundError('Incoming inspection not found.')
   return { row, lot: null, receipt, context }

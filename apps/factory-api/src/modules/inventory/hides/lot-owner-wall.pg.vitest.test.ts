@@ -228,7 +228,9 @@ describe('FR-1g: the lab (quality/lab)', () => {
   })
 
   it('release, reject and block: the P2 person gets a made-up lot’s 404 and the lot does not move; the P1 person blocks it', async () => {
-    const [{ version }] = await admin<{ version: number }>(`SELECT version FROM "Lot" WHERE id = $1`, [A.ownedLeather])
+    const [row] = await admin<{ version: number }>(`SELECT version FROM "Lot" WHERE id = $1`, [A.ownedLeather])
+    if (!row) throw new Error(`${OWNED_CODE} is missing.`)
+    const { version } = row
     await asUnknown('POST', (id) => `/quality/lots/${id}/release`, A.ownedLeather, { version, confirmCode: OWNED_CODE })
     await asUnknown('POST', (id) => `/quality/lots/${id}/reject`, A.ownedLeather, { version, confirmCode: OWNED_CODE, reason: 'FR-1g wall test.' })
     await asUnknown('POST', (id) => `/quality/lots/${id}/block`, A.ownedLeather, { version, reason: 'FR-1g wall test.' })
