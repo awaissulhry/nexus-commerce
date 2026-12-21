@@ -99,7 +99,8 @@ export const garmentView = output({
   serial: output({
     serial: z.string(),
     madeOn: businessDate(),
-    workOrderNumber: z.string(),
+    /** FR-1h (review S-R1): null, as the batch, for a stock garment its customer's person sees (a work order of no customer). */
+    workOrderNumber: z.string().nullable(),
     batchNumber: z.string().nullable(),
     madeForPartyId: id().nullable(),
     salesOrderId: id().nullable(),

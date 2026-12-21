@@ -72,8 +72,8 @@ export const repairView = output({
     style: output({ id: id(), code: z.string(), name: z.string(), ppeCategory: z.string() }).nullable(),
     colourway: ref.nullable(),
     size: z.string().nullable(),
-    /** Our garment with this serial: made on, its work order and batch, made for this customer. */
-    found: output({ madeOn: businessDate(), workOrderNumber: z.string(), batchNumber: z.string().nullable(), forThisCustomer: z.boolean() }).nullable(),
+    /** Our garment with this serial: made on, its work order and batch (FR-1h: none for a stock garment its customer's person sees), made for this customer. */
+    found: output({ madeOn: businessDate(), workOrderNumber: z.string().nullable(), batchNumber: z.string().nullable(), forThisCustomer: z.boolean() }).nullable(),
     /** FR-1: why our garment with this serial shows nothing to the reader (then `found` is null). */
     hidden: garmentHidden,
   }),
@@ -242,7 +242,7 @@ export const previewContract = defineContract({
       problems: z.array(issue),
       warnings: z.array(issue),
       draft: draftView.nullable(),
-      garment: output({ madeOn: businessDate(), workOrderNumber: z.string(), batchNumber: z.string().nullable(), forThisCustomer: z.boolean() }).nullable(),
+      garment: output({ madeOn: businessDate(), workOrderNumber: z.string().nullable() /* FR-1h (S-R1) */, batchNumber: z.string().nullable(), forThisCustomer: z.boolean() }).nullable(),
       /** FR-1: why our garment with this serial shows nothing to the person (then `garment` is null). */
       garmentHidden,
       history: z.array(output({ id: id(), number: z.string(), stage, createdAt: instant() })),

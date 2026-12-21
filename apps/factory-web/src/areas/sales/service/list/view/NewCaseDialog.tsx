@@ -198,7 +198,7 @@ export function NewCaseDialog({ model, can, me, prefix, today, actions }: { mode
                     items={[
                       { label: t('garment.serial'), value: serial.serial },
                       { label: t('garment.madeOn'), value: day(serial.madeOn) },
-                      { label: t('garment.workOrder'), value: serial.workOrderNumber },
+                      { label: t('garment.workOrder'), value: serial.workOrderNumber ?? '—' },
                       { label: t('garment.batch'), value: serial.batchNumber ?? '—' },
                       { label: t('garment.shipment'), value: serial.shipment ? t('garment.shippedOn', { number: serial.shipment.number, date: day(serial.shipment.day) }) : t('garment.notShipped') },
                     ]}

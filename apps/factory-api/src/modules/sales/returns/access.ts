@@ -5,6 +5,7 @@ import { SALES_RETURNS_VIEW } from '@nexus/factory-domain/sales/returns/permissi
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
 import { FLOOR_RMA_COLUMNS, readRma, type FloorRmaRow, type RmaRow } from './store'
+import type { Sight } from '../service/store'
 
 /**
  * Who works on customer returns (plan A1 §2.2, §3.11): the office over the companies, sites AND customers its grants
@@ -55,6 +56,14 @@ export async function dockReturn(caller: CommandCaller, returnId: string, permis
   if (!mayOn(context, permission, rma)) throw new ForbiddenError()
   return { context, rma }
 }
+
+/**
+ * FR-1h (the brand wall, service/store garmentFor and hiddenLinksOf): whom a return's links to our garments are read for. The
+ * office: its person with sales.returns.view (as the return itself is seen); the dock's floor: with the permission of its door
+ * (the floor holds no view). A person who reaches every customer reads every link.
+ */
+export const returnSight = (context: OfficeContext): Sight => ({ actor: actorOf(context), permission: SALES_RETURNS_VIEW })
+export const dockSight = (context: OfficeContext | FloorContext, permission: Permission): Sight => ({ actor: actorOf(context), permission: context.audience === 'floor' ? permission : SALES_RETURNS_VIEW })
 
 /** The acting person of a dock command: the office user, or the floor's signed-in worker (never a name in a list). */
 export function actorIdOf(context: OfficeContext | FloorContext): string {
