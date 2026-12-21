@@ -159,7 +159,13 @@ describe('PR-22 item 5 — Money lists the issued deposit invoice the Files tab 
   it('the API reads the issued TD02s of the order\'s deposit requests (never a draft) and lists them first; Invoiced stays the goods\'', () => {
     const api = source('../../../../../factory-api/src/modules/sales/portal-orders/money.ts')
     expect(api).toContain("where: { docType: 'TD02', status: { not: 'DRAFT' }, depositRequestId: { in: requestIds } }")
-    expect(api).toContain("...read.depositInvoices.map((row) => ({ id: row.id, kind: 'DEPOSIT_INVOICE' as const")
+    // FR-13 (R2 #9) moved the pin: a deposit invoice's open is also less its own credit notes (the row is built in a block now). Still
+    // listed first: before the goods' invoices and the credit notes.
+    const deposits = api.indexOf('...read.depositInvoices.map((row) => {')
+    expect(deposits).toBeGreaterThan(-1)
+    expect(api).toContain("return { id: row.id, kind: 'DEPOSIT_INVOICE' as const")
+    expect(deposits).toBeLessThan(api.indexOf("...read.invoices.map((row) => {"))
+    expect(deposits).toBeLessThan(api.indexOf("...read.credits.map((row) => ({ id: row.id, kind: 'CREDIT_NOTE' as const"))
     expect(source('./view/MoneyTab.tsx')).toContain("depositInvoices > 0 ? page('money.tile.depositOnly') : page('money.tile.noInvoice')")
   })
   it('its words in en and it: the row and the tile', () => {

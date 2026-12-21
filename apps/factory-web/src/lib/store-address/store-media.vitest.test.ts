@@ -208,9 +208,12 @@ describe('FR-10 R3 #4 — an element that fails anyway (403: a clock set wrong, 
     const target = element(true)
     attach(drawn, target)
     ;(drawn.props.onError as (event: unknown) => void)({ currentTarget: target })
+    // React draws the part again after the error's state set (this hook runtime only when asked): the ONE ask starts there.
+    expect(audio({ src: `/api${first}` }).props.src).toBeUndefined()
     await settle()
     expect(audio({ src: `/api${first}` }).props.src).toBe(`/api${fresh}`)
     expect(target.play).not.toHaveBeenCalled()
+    expect(again).toHaveBeenCalledTimes(1)
   })
 })
 

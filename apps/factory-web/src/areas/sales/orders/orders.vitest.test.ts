@@ -161,7 +161,10 @@ describe('the saved rows, the address and the API query (one filter model)', () 
     expect(layoutFromAddress(params('view=board'))).toBe('board')
     expect(layoutFromAddress(params(''))).toBe('list')
     expect(pageOfList('/sales/orders', { late: 'true' }, OFFICE_PAGES)).toBe('/sales/orders?f=promised%3Alate')
-    expect(pageOfList('/sales/orders', { deposit: 'OPEN' }, OFFICE_PAGES)).toBeNull()
+    // FR-11 (R2 #4): the open deposits are the sheet's own door term now (was null: the sheet had no deposit filter).
+    expect(pageOfList('/sales/orders', { deposit: 'OPEN' }, OFFICE_PAGES)).toBe('/sales/orders?f=deposit%3Aopen')
+    // A filter the sheet has nothing for still opens no page (never a near miss).
+    expect(pageOfList('/sales/orders', { deposit: 'PAID' }, OFFICE_PAGES)).toBeNull()
   })
 
   it('writes every view back to the same address, and each view asks the API its filter', () => {
