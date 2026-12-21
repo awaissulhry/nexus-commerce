@@ -218,7 +218,7 @@ describe('FR-10 R3 #4 — an element that fails anyway (403: a clock set wrong, 
 const hook = (src: string, ref: { current: unknown }) => draw('hook', () => useStoreMedia(src, ref as RefObject<HTMLMediaElement | null>)) as unknown as StoreMediaState
 
 describe('FR-10 review B2 — never a loop when nothing newer comes', () => {
-  it('the read answers the same address: ONE ask, the address given back as a plain element had it, not started by the rule, never asked again', async () => {
+  it('the read answers the same address: ONE ask, the address given back as a plain element had it, played ONCE (FR-10b N10), never asked again', async () => {
     const same = local('t/rq/voice-5', NOW + 60_000, 'one')
     const again = vi.fn(async () => rememberRead('request-5', { media: [{ src: same }] }, again, '/api'))
     rememberRead('request-5', { media: [{ src: same }] }, again, '/api', NOW)
@@ -233,19 +233,24 @@ describe('FR-10 review B2 — never a loop when nothing newer comes', () => {
     expect(audio(props).props.src).toBeUndefined() // drawn again: the ONE ask starts
     await settle()
     const after = audio(props)
-    expect(after.props.src).toBe(`/api${same}`) // the element gets the address, as before this fix
-    expect(target.play).not.toHaveBeenCalled() // the rule does not start it by itself
+    expect(after.props.src).toBe(`/api${same}`) // the element gets the address, as a plain element had it
+    expect(target.play).toHaveBeenCalledTimes(1) // FR-10b (N10): the press is not eaten — played once
     expect(again).toHaveBeenCalledTimes(1)
+    ;(after.props.onPlay as (event: unknown) => void)({ currentTarget: target }) // the `play` event of the rule's own play
+    await settle()
+    expect(target.pause).toHaveBeenCalledTimes(1) // only the first one: never a loop
 
-    // the person presses again: it plays as a plain element; nothing is paused, nothing asked
-    ;(after.props.onPlay as (event: unknown) => void)({ currentTarget: target })
+    // later, paused and pressed again: it plays as a plain element; nothing is paused, nothing asked (trusted)
+    const later = audio(props)
+    ;(later.props.onPlay as (event: unknown) => void)({ currentTarget: target })
     await settle()
     expect(target.pause).toHaveBeenCalledTimes(1)
     expect(again).toHaveBeenCalledTimes(1)
+    expect(target.play).toHaveBeenCalledTimes(1)
     expect(audio(props).props.src).toBe(`/api${same}`)
   })
 
-  it('the part\'s own button (VoiceBubble): one ask, no self-start; the next press plays', async () => {
+  it('the part\'s own button (VoiceBubble): one ask, and the FIRST press plays (FR-10b N10); the next press plays with no ask', async () => {
     const same = local('t/th/voice-6', NOW + 60_000, 'one')
     const again = vi.fn(async () => rememberRead('thread-6', { file: { url: same } }, again, '/api'))
     rememberRead('thread-6', { file: { url: same } }, again, '/api', NOW)
@@ -258,9 +263,9 @@ describe('FR-10 review B2 — never a loop when nothing newer comes', () => {
     await settle()
     const after = hook(`/api${same}`, ref)
     expect(after.url).toBe(`/api${same}`)
-    expect(target.play).not.toHaveBeenCalled()
+    expect(target.play).toHaveBeenCalledTimes(1) // the first press plays (before FR-10b it was eaten)
     await after.play(target as unknown as HTMLMediaElement)
-    expect(target.play).toHaveBeenCalledTimes(1) // plays now, no second ask
+    expect(target.play).toHaveBeenCalledTimes(2) // the next press plays now, no second ask
     await settle()
     expect(again).toHaveBeenCalledTimes(1)
   })
@@ -287,6 +292,76 @@ describe('FR-10 review B2 — never a loop when nothing newer comes', () => {
     expect(target.pause).toHaveBeenCalledTimes(1) // only the first one
     expect(again).toHaveBeenCalledTimes(1)
     expect(video(props).props.src).toBe(`/api${fresh}`)
+  })
+})
+
+describe('FR-10b (review N10) — nothing newer after a press: played once, never frozen', () => {
+  it('an instruction\'s film (no controls) the browser resumes on a dead address: restarts ONCE, its own play not renewed, a later resume asks nothing', async () => {
+    const same = local('t/wi/step-10', NOW + 60_000, 'one', 'video/mp4')
+    const again = vi.fn(async () => rememberRead('instruction-10', { steps: [{ src: same }] }, again, '/api'))
+    rememberRead('instruction-10', { steps: [{ src: same }] }, again, '/api', NOW)
+    const props = { src: `/api${same}`, muted: true, loop: true, autoPlay: true }
+    const drawn = video(props)
+    const target = element()
+    attach(drawn, target)
+
+    vi.setSystemTime(NOW + 300_000) // scrolled back into view: the browser resumes the muted film
+    ;(drawn.props.onPlay as (event: unknown) => void)({ currentTarget: target })
+    expect(target.pause).toHaveBeenCalledTimes(1)
+    expect(video(props).props.src).toBeUndefined()
+    await settle()
+    const after = video(props)
+    expect(after.props.src).toBe(`/api${same}`)
+    expect(target.play).toHaveBeenCalledTimes(1) // not left frozen
+    ;(after.props.onPlay as (event: unknown) => void)({ currentTarget: target }) // its own `play` event
+    vi.setSystemTime(NOW + 302_000)
+    ;(video(props).props.onPlay as (event: unknown) => void)({ currentTarget: target }) // another resume
+    await settle()
+    expect(target.pause).toHaveBeenCalledTimes(1)
+    expect(target.play).toHaveBeenCalledTimes(1)
+    expect(again).toHaveBeenCalledTimes(1)
+    expect(video(props).props.src).toBe(`/api${same}`)
+  })
+})
+
+describe('FR-10b (review N9) — a renew is never a failure', () => {
+  it('right after a failure\'s ask, a press on the fresh address that looks dead: drawn as given and played, never gone; the next real error is final', async () => {
+    const first = local('t/rq/voice-11', NOW + 60_000, 'one')
+    const fresh = local('t/rq/voice-11', NOW + 70_000, 'two') // short: by this page's clock it looks dead a few seconds later
+    const again = vi.fn(async () => rememberRead('request-11', { media: [{ src: fresh }] }, again, '/api'))
+    rememberRead('request-11', { media: [{ src: first }] }, again, '/api', NOW)
+    const onError = vi.fn()
+    const props = { src: `/api${first}`, controls: true, preload: 'auto', onError }
+    const drawn = audio(props)
+    const target = element(true) // paused: preloading
+    attach(drawn, target)
+
+    vi.setSystemTime(NOW + 61_000) // the preload of the dead first address fails
+    ;(drawn.props.onError as (event: unknown) => void)({ currentTarget: target })
+    expect(audio(props).props.src).toBeUndefined()
+    await settle()
+    const withFresh = audio(props)
+    expect(withFresh.props.src).toBe(`/api${fresh}`)
+    expect(target.play).not.toHaveBeenCalled() // it was paused
+    expect(again).toHaveBeenCalledTimes(1)
+
+    // 5 s later (within fresh.ts's minute after a failure, and its 15 s after an answer): pressed while the fresh one looks dead
+    vi.setSystemTime(NOW + 66_000)
+    ;(withFresh.props.onPlay as (event: unknown) => void)({ currentTarget: target })
+    expect(target.pause).toHaveBeenCalledTimes(1)
+    expect(audio(props).props.src).toBeUndefined()
+    await settle()
+    const after = audio(props)
+    expect(after.props.src).toBe(`/api${fresh}`) // drawn as given (trusted) — before FR-10b: gone for good
+    expect(target.play).toHaveBeenCalledTimes(1) // and played once (N10)
+    expect(onError).not.toHaveBeenCalled()
+    expect(again).toHaveBeenCalledTimes(1) // nothing asked: the read answered 5 s ago
+
+    // the failure memory stays for the next REAL error: the fresh address fails before a `playing` ever came — final
+    ;(after.props.onError as (event: unknown) => void)({ currentTarget: target })
+    expect(onError).toHaveBeenCalledTimes(1)
+    await settle()
+    expect(again).toHaveBeenCalledTimes(1)
   })
 })
 
