@@ -78,12 +78,13 @@ export function floorAuthenticator(core: FloorCore): Authenticator {
         },
       })
       if (!row || row.deviceId !== device.id || row.id !== device.currentSessionId) return null
-      // FR-8 (F4): the device's own session, run out by idle time: a 401 that says so (the screen's idle words).
       const state = sessionState(row, now)
-      if (state === 'idle') throw floorIdleEnded()
-      if (state !== 'live') return null
+      if (state !== 'live' && state !== 'idle') return null
       if (row.worker.status !== 'ACTIVE' || (row.badge !== null && row.badge.status !== 'ACTIVE')) return null
       if (device.mode === 'DISPLAY' || (device.mode === 'PHONE' && row.workerId !== device.personalWorkerId)) return null
+      // FR-8 (F4): the device's own session, run out by idle time: a 401 that says so (the screen's idle words). Only after the
+      // checks above (review N4): a deactivated worker, a revoked badge or a device the person may not use keep "the office".
+      if (state === 'idle') throw floorIdleEnded()
       if (isUnsafeMethod(request.method)) assertCsrf(request)
 
       const grants = await floorGrantsOf(client, { id: row.workerId, pinMustChange: row.worker.pinMustChange }, device)

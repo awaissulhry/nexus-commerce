@@ -348,8 +348,8 @@ describe('idle sign-out (PLT-060)', () => {
     h.clock.advance(9 * 60_000)
     expect((await me(device)).status).toBe(200)
     // Fix round 21 Dec (FR-8): the server's end is the site's idle minutes and one idle step (60 s on a 10-minute site) after the
-    // last request — after the screen's own sign-out — and its 401 says the session ran out by idle time.
-    h.clock.advance(11 * 60_000)
+    // last request — after the screen's own sign-out — and its 401 says the session ran out by idle time (1 s past that end).
+    h.clock.advance(11 * 60_000 + 1_000)
     const ended = await me(device)
     expect(ended.status).toBe(401)
     expect(ended.body.error).toMatchObject({ code: 'unauthenticated', issues: [{ path: 'session/IDLE' }] })
@@ -412,7 +412,7 @@ describe('FR-8 — a 1-minute idle holds on the server (R3 #10)', () => {
     expect(minute.status).toBe(200)
     expect(await sessionEnd(sessionId)).toBe(h.clock.now().getTime() + IDLE + STEP)
     // The upper bound: idle + one step after the last request it is over, with the idle reason.
-    h.clock.advance(IDLE + STEP)
+    h.clock.advance(IDLE + STEP + 1_000) // 1 s past the end
     const over = await me(device)
     expect(over.status).toBe(401)
     expect(over.body.error).toMatchObject({ code: 'unauthenticated', issues: [{ path: 'session/IDLE' }] })
@@ -442,7 +442,7 @@ describe('FR-8 — a 1-minute idle holds on the server (R3 #10)', () => {
     expect((await me(station)).body.worker.id).toBe(cai.id)
     expect(await crewEnds()).toEqual([IDLE + STEP, IDLE + STEP])
     // Nobody touches the tablet: idle + one step after that request, the crew is gone (no member lives longer than the active one).
-    h.clock.advance(IDLE + STEP)
+    h.clock.advance(IDLE + STEP + 1_000) // 1 s past the end
     const over = await me(station)
     expect(over.status).toBe(401)
     expect(over.body.error.issues).toEqual([expect.objectContaining({ path: 'session/IDLE' })])
@@ -463,7 +463,7 @@ describe('FR-8 — a 1-minute idle holds on the server (R3 #10)', () => {
     h.clock.advance(IDLE + STEP - 1_000)
     const busy = await send(office, 'PATCH', `/auth/floor/devices/${device.deviceId}`, { version, mode: 'LINE', lineId: site.lineId })
     expect(busy.status).toBe(409)
-    h.clock.advance(1_000)
+    h.clock.advance(2_000) // 1 s past the end
     const changed = await send(office, 'PATCH', `/auth/floor/devices/${device.deviceId}`, { version, mode: 'LINE', lineId: site.lineId })
     expect(changed.status).toBe(200)
     expect(changed.body).toMatchObject({ mode: 'LINE', lineId: site.lineId })

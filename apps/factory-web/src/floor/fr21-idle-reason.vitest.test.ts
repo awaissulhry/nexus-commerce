@@ -62,6 +62,21 @@ describe('FR-8 (F4) — a 401 for idle time says the idle words', () => {
     expect(seen).toEqual(['idle', 'ended'])
   })
 
+  it('a wrong PIN or badge (a 401 from a call that proves one) is no session end; an idle 401 there still is (review N5)', async () => {
+    const seen: string[] = []
+    const wrong = watchSignedOut(client(() => refusal(401)), (why) => seen.push(why))
+    for (const path of ['/floor/sign-in', '/floor/switch', '/floor/pin', '/floor/step-up', '/floor/crew/join', '/floor/crew/switch']) {
+      await expect(wrong.post(path, { body: {} })).rejects.toMatchObject({ kind: 'signed_out' })
+    }
+    expect(seen).toEqual([])
+    const idle = watchSignedOut(client(IDLE_401), (why) => seen.push(why))
+    await expect(idle.post('/floor/step-up', { body: {} })).rejects.toMatchObject({ kind: 'signed_out' })
+    expect(seen).toEqual(['idle'])
+    // Any other call's 401 is an end.
+    await expect(wrong.post('/floor/crew/leave', { body: {} })).rejects.toMatchObject({ kind: 'signed_out' })
+    expect(seen).toEqual(['idle', 'ended'])
+  })
+
   it('the sign-in screen says the idle words for an idle end, and "shift end, or the office" only for another end', () => {
     const idleEn = words(draw(createElement(SignInView, { model: SIGN_IN('idle') })))
     expect(idleEn).toContain(CATALOGUE.en.floor!['signIn.signedOut.idle']!)
@@ -72,11 +87,15 @@ describe('FR-8 (F4) — a 401 for idle time says the idle words', () => {
     expect(words(draw(createElement(SignInView, { model: SIGN_IN('ended') })))).toContain(CATALOGUE.en.floor!['signIn.signedOut.ended']!)
   })
 
-  it('the floor app wraps its one client and ends a session with the 401\'s own reason, reset for each new person', () => {
+  it('the floor app wraps its one client and ends a session with the 401\'s own reason, kept until the next person signs in', () => {
     const app = readFileSync(new URL('./FloorApp.tsx', import.meta.url), 'utf8')
     expect(app).toMatch(/watchSignedOut\(browserApi\(\), \(why\) => \{\s*lastEnd\.current = why\s*\}\)/)
-    expect(app).toMatch(/const sessionEnded = useCallback\(async \(\) => \{[\s\S]*?const why = lastEnd\.current \?\? 'ended'\s*lastEnd\.current = null\s*setMe\(null, why\)/)
+    // Review N5: a second sessionEnded (a late page's 401, after the screen already left) changes nothing, not even the words;
+    // the reason is not used up — the next sign-in clears it.
+    expect(app).toMatch(/const sessionEnded = useCallback\(async \(\) => \{[\s\S]*?if \(!signedInNow\.current\) return\s*signedInNow\.current = false\s*setMe\(null, lastEnd\.current \?\? 'ended'\)/)
+    expect(app).toMatch(/signedInNow\.current = me !== null/)
     expect(app).toMatch(/setCrewLeft\(null\)\s*lastEnd\.current = null/)
+    expect(app.match(/lastEnd\.current = null/g)).toHaveLength(1)
     // The only floor client: no other floor file makes its own (it would miss the reason).
     expect(app.match(/browserApi\(/g)).toHaveLength(1)
   })

@@ -6,6 +6,7 @@ import { DEVICE_MODES } from '@nexus/factory-domain/auth/floor/modes'
 import type { KioskReport } from '@nexus/factory-domain/auth/floor/kiosk'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { WORK_CENTRE_KINDS } from './model'
+import type { SessionPing } from './session-heartbeat'
 import type { HideCard, LocationCard, WorkOrderCard } from './scan/scan-model'
 
 /**
@@ -177,16 +178,17 @@ export async function fetchMe(api: ApiClient): Promise<Outcome<FloorMe | null>> 
 
 /**
  * Fix round 21 Dec (FR-8, R3 #10): the idle heartbeat's ask (floor/session-heartbeat.ts) — GET /floor/me, which moves the server's
- * idle end. `live`: the session goes on; `ended`: a 401 (the session ended: the app says why, FloorApp `sessionEnded`);
- * `unreachable`: anything else (no network, an outage): nothing happens — no offline line, nothing queued, the screen's own
- * timer goes on. Never throws.
+ * idle end. `live`: the session goes on, with the site's idle minutes now (the office may have changed them); `ended`: a 401
+ * (the session ended: the app says why, FloorApp `sessionEnded`); `unreachable`: anything else (no network, an outage, no answer
+ * within `timeoutMs`): nothing happens — no offline line, nothing queued, the screen's own timer goes on. Never throws.
  */
-export async function pingSession(api: ApiClient): Promise<'live' | 'ended' | 'unreachable'> {
+export async function pingSession(api: ApiClient, timeoutMs: number): Promise<SessionPing> {
   try {
-    await api.get('/floor/me')
-    return 'live'
+    const answer = await api.get<unknown>('/floor/me', { signal: AbortSignal.timeout(timeoutMs) })
+    const minutes = (answer as { session?: { idleMinutes?: unknown } } | null)?.session?.idleMinutes
+    return { status: 'live', idleMinutes: typeof minutes === 'number' && Number.isFinite(minutes) && minutes > 0 ? minutes : null }
   } catch (error) {
-    return isApiError(error) && error.kind === 'signed_out' ? 'ended' : 'unreachable'
+    return isApiError(error) && error.kind === 'signed_out' ? { status: 'ended' } : { status: 'unreachable' }
   }
 }
 

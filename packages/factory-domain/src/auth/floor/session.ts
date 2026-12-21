@@ -110,8 +110,13 @@ export function sessionEndsAt(startedAt: Date, timing: Pick<FloorTiming, 'shiftE
  *   the slide        a request moves the idle end when HALF a step passed since the last move (`idleSlideEveryMs`);
  *   the heartbeat    a touched screen asks GET /floor/me when HALF a step passed since it last asked (the floor app).
  * Half + half = the slack, so the server's end always falls after the screen's own sign-out: it never ends a session the
- * screen still holds. And the end is never more than idle + one step after the last request: on a shared tablet whose
- * screen is gone (reloaded, closed, asleep), the next person books as the last one for 15 s at most on a 1-minute site.
+ * screen still holds.
+ *
+ * The screen is the guard, the server a backstop. Every floor request moves the end, a person's or not: the open pages re-read
+ * every 20–60 s, the live stream and the queue re-read too. So while a floor page is open the server never ends the session by
+ * itself; only the screen's own sign-out does. The end comes at most idle + one step after the last request only once the page
+ * is closed or frozen and sends nothing. A reload resumes the last person (GET /floor/me moves the end again), and a failed
+ * sign-out leaves the session up to idle + one step. Letting only requests a person caused move the end is its own task.
  */
 export function idleStepMs(idleMinutes: number): number {
   return Math.min(FLOOR_SESSION.slideEveryMs, (idleMinutes * 60_000) / 4)
