@@ -176,14 +176,14 @@ export async function organisations(auth: OfficeAuth, request: FastifyRequest) {
     const people = await client.user.groupBy({ by: ['partyId', 'status'], where: { audience: 'PARTNER' }, _count: { _all: true } })
     const ending = await client.user.groupBy({ by: ['partyId'], where: { audience: 'PARTNER', status: { in: ['ACTIVE', 'SUSPENDED'] }, accessUntil: { gt: now, lte: soon } }, _count: { _all: true } })
     const ids = [...new Set([...settings.map((row) => row.partyId), ...people.map((row) => row.partyId).filter((value): value is string => value !== null)])]
-    const parties = await client.party.findMany({ where: { id: { in: ids } }, select: { id: true, code: true, companyId: true, legalName: true, tradeName: true, roles: true, status: true }, orderBy: [{ legalName: 'asc' }, { id: 'asc' }] })
+    const parties = await client.party.findMany({ where: { id: { in: ids } }, select: { id: true, code: true, companyId: true, legalName: true, tradeName: true, country: true, roles: true, status: true }, orderBy: [{ legalName: 'asc' }, { id: 'asc' }] })
     const count = (partyId: string, status: string) => people.find((row) => row.partyId === partyId && row.status === status)?._count._all ?? 0
     const list = parties
       .filter((row) => can(actor, PARTNERS_VIEW, { companyId: row.companyId, partyId: row.id }))
       .map((row) => {
         const own = settings.find((entry) => entry.partyId === row.id)
         return {
-          party: { id: row.id, code: row.code, name: row.tradeName ?? row.legalName, roles: row.roles, status: row.status, companyId: row.companyId },
+          party: { id: row.id, code: row.code, name: row.tradeName ?? row.legalName, country: row.country, roles: row.roles, status: row.status, companyId: row.companyId },
           kinds: partnerKindsOf(row.roles),
           portalOn: own?.portalOn ?? false,
           maxUsers: own?.maxUsers ?? null,
