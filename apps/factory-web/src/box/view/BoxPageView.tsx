@@ -22,7 +22,7 @@ export function BoxPageView({ model, onAct }: { model: BoxPageModel; onAct?: (ac
   const locale = useLocale()
   const kept = useKeptFocus<HTMLElement>(model.busy)
   const box = boxOf(model)
-  if (!box) return <BoxNotFoundView />
+  if (!box) return <BoxNotFoundView customer={model.door === 'portal'} />
   const { boxes, door } = model
   const act = rowAct(boxes, box)
   const why = heldWords(boxes, door, t)
@@ -73,13 +73,14 @@ export function BoxPageView({ model, onAct }: { model: BoxPageModel; onAct?: (ac
   )
 }
 
-/** A wrong code, and a box of somebody else: the same words. */
-export function BoxNotFoundView() {
+/** A wrong code, a box of somebody else and, for a customer, a box that has not left yet: the same words, so nobody learns which. */
+export function BoxNotFoundView({ customer = false }: { customer?: boolean }) {
   const t = useT(BOX_NS)
   return (
     <main id="main-content" className="fw-boxpage is-plain">
       <h1>{t('notFound.title')}</h1>
       <p>{t('notFound.text')}</p>
+      {customer ? <p>{t('notFound.notLeft')}</p> : null}
     </main>
   )
 }

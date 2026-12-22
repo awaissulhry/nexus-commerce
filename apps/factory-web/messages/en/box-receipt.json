@@ -74,7 +74,8 @@
   },
   "notFound": {
     "title": "Not found",
-    "text": "No box with this code. Check the code on the label."
+    "text": "No box with this code. Check the code on the label.",
+    "notLeft": "A box opens here once it has left the factory."
   },
   "signIn": {
     "title": "Sign in to see this box",

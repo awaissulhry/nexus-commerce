@@ -60,7 +60,7 @@ export default async function BoxCodePage({ params, searchParams }: { params: Pr
     const found = me.termsDue ? null : await foundOr(async () => portalBoxData(code, await fetchPortalBox(await portalServerApi(), code), me.party.code, named !== null))
     if (found === 'unavailable') return page(locale, 'outside', <BoxUnavailable />)
     if (found) return page(locale, 'outside', <BoxPage data={found} />)
-    return page(locale, 'outside', <BoxNotFoundView />)
+    return page(locale, 'outside', <BoxNotFoundView customer />)
   }
   if (office.kind === 'signed_in') return page(pickLocale({ person: office.session.user.locale }), 'office', <BoxNotFoundView />)
 

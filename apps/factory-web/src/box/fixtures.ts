@@ -8,7 +8,7 @@ import { BoxNotFoundView, BoxPageView, BoxSignInView, BoxUnavailableView } from 
 
 /** SCR-box-page — `/box/<code>`, what the QR on a box opens (Design 2, 2026-12-22). Made-up data only. */
 
-type Case = { kind: 'box'; model: BoxPageModel } | { kind: 'not-found' | 'sign-in' | 'sign-in-both' | 'unavailable' }
+type Case = { kind: 'box'; model: BoxPageModel } | { kind: 'not-found' | 'not-found-customer' | 'sign-in' | 'sign-in-both' | 'unavailable' }
 
 const page = (over: Partial<BoxPageModel> = {}): Case => ({
   kind: 'box',
@@ -17,7 +17,7 @@ const page = (over: Partial<BoxPageModel> = {}): Case => ({
 
 const drawn = (model: Case) => {
   if (model.kind === 'box') return createElement(BoxPageView, { model: model.model })
-  if (model.kind === 'not-found') return createElement(BoxNotFoundView)
+  if (model.kind === 'not-found' || model.kind === 'not-found-customer') return createElement(BoxNotFoundView, { customer: model.kind === 'not-found-customer' })
   if (model.kind === 'sign-in' || model.kind === 'sign-in-both') return createElement(BoxSignInView, { portalHref: model.kind === 'sign-in' ? null : '#', officeHref: '#' })
   return createElement(BoxUnavailableView, {})
 }
@@ -39,6 +39,7 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'office-two-companies', label: 'The office: the same code in another company', model: page({ door: 'office', company: 'SCA', alsoIn: [{ name: 'Seed Factory B S.r.l.', href: '#' }] }) },
     { id: 'failed', label: 'Not saved', model: page({ failure: 'failed' }) },
     { id: 'not-found', label: 'A wrong code, and somebody else\'s box', model: { kind: 'not-found' } },
+    { id: 'not-found-customer', label: 'The same for a customer, who may hold a box that has not left yet', model: { kind: 'not-found-customer' } },
     { id: 'sign-in', label: 'Signed out on a new device, an older label: which door, and where the portal\'s address is', model: { kind: 'sign-in' } },
     { id: 'sign-in-both', label: 'Signed out on a device that knows both doors', model: { kind: 'sign-in-both' } },
     { id: 'unavailable', label: 'The API is away', model: { kind: 'unavailable' } },

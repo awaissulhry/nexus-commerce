@@ -55,6 +55,9 @@ describe('/box/<code> (Design 2)', () => {
   it('a wrong code: the one answer, in both languages', () => {
     expect(textOf(draw('not-found'))).toContain('No box with this code. Check the code on the label.')
     expect(textOf(draw('not-found', 'it'))).toContain('Nessun collo con questo codice.')
+    // A customer may hold a box that has not left yet: the page says when a box opens, the same for every code.
+    expect(textOf(draw('not-found-customer'))).toContain('No box with this code. Check the code on the label. A box opens here once it has left the factory.')
+    expect(textOf(draw('not-found'))).not.toContain('left the factory')
   })
 
   it('no catalogue key is drawn as itself', () => {

@@ -74,7 +74,8 @@
   },
   "notFound": {
     "title": "Non trovato",
-    "text": "Nessun collo con questo codice. Controllare il codice sull'etichetta."
+    "text": "Nessun collo con questo codice. Controllare il codice sull'etichetta.",
+    "notLeft": "Un collo si apre qui dopo la partenza dalla fabbrica."
   },
   "signIn": {
     "title": "Accesso per vedere questo collo",
