@@ -361,7 +361,7 @@ function Confirm({ model, dialog, onClose, actions }: { model: WorkerRecordModel
   if (!dialog || dialog === 'roles') return null
   const name = model.worker?.displayName ?? ''
   const run = () =>
-    dialog === 'badge' ? actions?.onIssueBadge?.() : dialog === 'pin' ? actions?.onResetPin?.() : actions?.onStatus?.(dialog, reason.trim())
+    dialog === 'badge' ? actions?.onIssueBadge?.() : dialog === 'pin' ? actions?.onResetPin?.() : dialog === 'lost' ? undefined : actions?.onStatus?.(dialog, reason.trim())
   const danger = dialog === 'deactivate'
   const lost = dialog === 'lost'
   const saving = model.busy ? t('common.saving') : null

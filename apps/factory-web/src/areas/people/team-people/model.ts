@@ -82,6 +82,6 @@ export function problemOf(error: unknown): { readonly key: string; readonly word
   if (codes.includes('NO_RECORD')) return { key: 'problem.noRecord', words: error.message }
   if (codes.includes('MOVES_REFUSED')) return { key: 'problem.moves', words: null }
   if (error.kind === 'forbidden') return { key: 'problem.forbidden', words: null }
-  if (error.kind === 'network' || error.kind === 'unavailable') return { key: 'problem.offline', words: null }
+  if (error.kind === 'unavailable') return { key: 'problem.offline', words: null }
   return { key: 'problem.internal', words: null }
 }

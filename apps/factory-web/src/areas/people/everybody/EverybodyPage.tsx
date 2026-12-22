@@ -96,7 +96,7 @@ function Container() {
   const show = showOf(params?.get('show'))
   const openKey = params?.get('who') ?? null
   const address = useCallback(
-    (patch: { readonly show?: string | null; readonly who?: string | null; readonly print?: null }) => {
+    (patch: { readonly show?: string | null; readonly who?: string | null; readonly print?: null; readonly add?: null }) => {
       const next = new URLSearchParams(params?.toString() ?? '')
       for (const [name, value] of Object.entries(patch)) {
         if (value === null || value === 'all') next.delete(name)
