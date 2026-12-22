@@ -55,7 +55,7 @@ describe('the Tracking card', () => {
 
   it('is read in the reader\'s language, never as the stored text', () => {
     const value = shipment('SHIPPED')
-    const model = { ...recordScreen.cases[0]!.model, tracking: { value: { ...tracking(value), events: [event({})] }, problem: null } }
+    const model = { ...recordScreen.cases[0]!.model.record, tracking: { value: { ...tracking(value), events: [event({})] }, problem: null } }
     const text = textOf(render(createElement(TrackingTab, { shipment: value, model })))
     expect(text).toContain('Box 1 received')
     expect(text).not.toContain('Collo')
