@@ -61,7 +61,6 @@ const post = (browser: Browser, id: string, body: string, ask = true, key = `cp0
   browser.send('POST', `/portal/threads/PortalOrderRequest/${id}/messages`, { body, ...(ask ? { askFactoryDesigner: true } : {}) }, { headers: { 'idempotency-key': key } })
 const notesOn = (recordId: string) =>
   admin<Json>(`SELECT m.id, m."bodyText", m.audience::text AS audience, m."authorKind"::text AS "authorKind", m."authorName", m."mentionedUserIds" FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = $1 AND m."authorKind" = 'SYSTEM' ORDER BY m.at, m.id`, [recordId])
-const messagesOn = async (recordId: string) => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = $1`, [recordId]))[0]!.n
 const slot = (partyId: string, designerId: string | null, backupId: string | null) =>
   inTenant(h, world, (client) => client.portalSettings.update({ where: { id: partyId }, data: { factoryDesignerId: designerId, factoryDesignerSetAt: designerId ? new Date() : null, factoryDesignerBackupId: backupId }, select: { id: true } }))
 
