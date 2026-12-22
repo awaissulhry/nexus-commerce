@@ -628,7 +628,7 @@
     "cardTitle": "Prodotti",
     "cardSub": "Un prodotto è un design che si può ordinare di nuovo.",
     "cardInfo": "Ogni chip filtra l’elenco: il numero dice quanti prodotti contiene. Spunta le righe per esportarle o archiviarle.",
-    "cardInfoMargin": "Il margine viene dal costo standard tenuto del prodotto; se non è ancora tenuto, dallo standard indicativo del suo tipo (Prodotti › Impostazione prodotti › Tipi), altrimenti dal costo di mezzo tra quelli tenuti del suo tipo.",
+    "cardInfoMargin": "Il margine viene dal costo standard tenuto del prodotto; se non è ancora tenuto, dallo standard indicativo del suo tipo (Prodotti › Impostazione prodotti › Tipi di prodotto), altrimenti dal costo di mezzo tra quelli tenuti del suo tipo.",
     "chipsLabel": "Filtra i prodotti",
     "chip": {
       "open": "Aperti",
