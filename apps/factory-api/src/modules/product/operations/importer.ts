@@ -35,6 +35,7 @@ export const operationsImportAdapter = Object.freeze({
   importer: operationsImporter,
   permission: PRODUCT_OPERATIONS_MANAGE,
   viewPermission: PRODUCT_ROUTING_VIEW,
+  namesNoCustomer: true,
 
   authorize(actor, job) {
     if (job.companyId === null && !mayWrite(actor, PRODUCT_OPERATIONS_MANAGE, null)) {
