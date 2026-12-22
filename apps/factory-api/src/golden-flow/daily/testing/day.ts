@@ -242,7 +242,7 @@ export function assertEveryHandler(): void {
   // By name: where a list is declared says nothing. The order they are started in is held below.
   expect(Object.fromEntries(lists)).toEqual(Object.fromEntries(W2A_LISTS))
   const started = /startEventWorkers\(\{ kit, handlers: \[([^\]]*)\]/.exec(source)?.[1] ?? ''
-  expect([...started.matchAll(/\.\.\.(\w+)/g)].map((match) => match[1])).toEqual(['HANDLERS', ...W2A_LISTS.map(([name]) => name), 'PACKAGE_HANDLERS'])
+  expect([...started.matchAll(/\.\.\.(\w+)/g)].map((match) => match[1])).toEqual(['HANDLERS', ...W2A_LISTS.map(([name]) => name)])
 }
 
 /** The worker's job after a step: the real relay hands every pending event to every handler (../../testing/world.ts drain). */
