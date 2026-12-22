@@ -52,6 +52,22 @@ describe('"I am at the warehouse"', { timeout: 120_000 }, () => {
     await expect(admin(`UPDATE "FloorSession" SET "stationId" = (SELECT id FROM "Station" WHERE "siteId" = $2 LIMIT 1) WHERE id = $1`, [PHONE_SESSION, A.siteA1])).rejects.toThrow(/FloorSession_one_place/)
   })
 
+  it('a person hurt there: the call goes out at once and says "Warehouse", never the table of before; one who goes there takes the open call along', async () => {
+    const [department] = await admin<{ id: string }>(`SELECT id FROM "Department" WHERE "tenantId" = $1 AND "workCentreKind" = 'CUTTING' AND status = 'ACTIVE' LIMIT 1`, [A.tenant])
+    await ok('phone', 'POST', '/floor/session/department', { departmentId: department!.id }, 200)
+    await ok('phone', 'POST', '/floor/session/warehouse', {}, 200)
+    const placeOf = async (id: string) => (await admin<{ place: string | null; elsewhere: boolean }>('SELECT place, "standsElsewhere" AS elsewhere FROM "HelpCall" WHERE id = $1', [id]))[0]!
+    const { call: hurt } = await ok('phone', 'POST', '/production/calls/station', { code: 'SAFETY', clientEventId: `hurt-${w.nextKey()}` }, 201)
+    const place = await placeOf(hurt.id)
+    expect(place.elsewhere).toBe(true)
+    expect(['Warehouse', 'Magazzino']).toContain(place.place)
+    await ok('phone', 'POST', '/floor/session/department', { departmentId: department!.id }, 200)
+    expect((await placeOf(hurt.id)).place).not.toBe(place.place)
+    await ok('phone', 'POST', '/floor/session/warehouse', {}, 200)
+    expect((await placeOf(hurt.id)).place).toBe(place.place)
+    await ok('phone', 'POST', `/production/calls/station/${hurt.id}/cancel`, {}, 200)
+  })
+
   it('REFUSED: a shared tablet, a person who gives, receives and moves nothing, the office', async () => {
     expect((await call('tablet', 'POST', '/floor/session/warehouse', {})).statusCode).toBe(403)
     expect((await call('sewer', 'POST', '/floor/session/warehouse', {})).statusCode).toBe(403)

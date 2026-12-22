@@ -2,6 +2,7 @@ import { pickStation, stationsOfDepartment, type SiteStation } from '@nexus/fact
 import type { CommandCaller } from '../../../core/command'
 import type { FloorContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { standsAtWarehouse } from '../../inventory/warehouse-phone/stands'
 import { workerLineOf } from '../baskets/worker-line'
 import { systemView } from '../scans/access'
 import { devicePlaceOf, sessionPlaceOf, type Reader } from './store'
@@ -13,6 +14,7 @@ import { devicePlaceOf, sessionPlaceOf, type Reader } from './store'
  *   a department was picked   the department, in words. A department brings one station for each kind of work, and two departments may do the
  *   (an own phone, a tablet   same kind: the station the pick took by itself says nothing of where the person stands, so no call names it.
  *   at no station)            Only a station they picked by hand is named, behind the department
+ *   "I am at the warehouse"    said on an own phone: no department of the factory, so it has its own word
  *   nothing was picked        the line of a line's tablet, else not said yet
  *
  * A call from a department is no station's call: it hangs on the station picked by hand, else on one of the people who answer it
@@ -28,23 +30,26 @@ export interface Whereabouts {
   readonly lineId: string | null
   /** The device's own station: a fixed tablet's (the station's waiting books only there). */
   readonly deviceStationId: string | null
+  /** They said that they are at the warehouse. */
+  readonly atWarehouse?: true
 }
 
 const STATION = { id: true, code: true, name: true, siteId: true, lineId: true, status: true, workCentre: { select: { kind: true } } } as const
 
 export async function whereaboutsOf(caller: CommandCaller, context: Pick<FloorContext, 'siteId' | 'deviceId' | 'actorId'>): Promise<Whereabouts> {
-  const { device, session, department, stations } = await caller.withClient(async (db: Reader) => {
+  const { device, session, department, stations, warehouse } = await caller.withClient(async (db: Reader) => {
     const device = await devicePlaceOf(db, context.deviceId)
     const session = await sessionPlaceOf(db, context)
     const said = session.departmentId !== null && (session.phone || device.stationId === null)
     return {
       device,
       session,
+      warehouse: !said && device.stationId === null && (await standsAtWarehouse(db, context)),
       department: said ? await db.department.findUnique({ where: { id: session.departmentId! }, select: { workCentreKind: true } }) : null,
       stations: said && session.stationId ? await db.station.findMany({ where: { siteId: context.siteId, status: 'ACTIVE' }, select: STATION }) : [],
     }
   })
-  if (!department) return { stationId: device.stationId, picked: null, departmentId: null, lineId: device.lineId, deviceStationId: device.stationId }
+  if (!department) return { stationId: device.stationId, picked: null, departmentId: null, lineId: device.lineId, deviceStationId: device.stationId, ...(warehouse ? { atWarehouse: true as const } : {}) }
 
   const taken = stations.find((station) => station.id === session.stationId) ?? null
   const known: SiteStation[] = stations.map(({ workCentre, status, ...station }) => ({ ...station, kind: workCentre.kind, active: status === 'ACTIVE' }))

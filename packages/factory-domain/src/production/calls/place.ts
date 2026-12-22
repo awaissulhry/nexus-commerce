@@ -58,16 +58,21 @@ export interface NamedPlace {
 }
 const namesOf = (place: NamedPlace): Readonly<Record<string, string>> =>
   Object.fromEntries(Object.entries(place.nameI18n && typeof place.nameI18n === 'object' ? place.nameI18n : {}).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].trim() !== ''))
+/** The warehouse is no department of the factory, and a person can stand there: its own word, read in each language as a department's name is. */
+export const WAREHOUSE_PLACE = Object.freeze({ name: 'Warehouse', shortName: 'Warehouse', nameI18n: Object.freeze({ en: 'Warehouse', it: 'Magazzino', ur: 'گودام' }) }) satisfies NamedPlace
+
 /** Every word a department goes by. */
 export const placeNamesOf = (place: NamedPlace): string[] => [...new Set([place.name, place.shortName, ...Object.values(namesOf(place))])]
 
 /**
- * A kept place in the language of who reads it: "Cucitura" is "Stitching" for an English reader. Only a department's name is turned; a line,
+ * A kept place in the language of who reads it: "Cucitura" is "Stitching" for an English reader. Only a department's name and the warehouse's is turned; a line,
  * a station and a person's own words stay as they are, and so does a name that two departments share with different words for this reader.
  */
 export function placeFor(place: string, departments: readonly NamedPlace[], locale: ReaderLocale): string {
   const plain = (words: string) => words.trim().toLocaleLowerCase('en')
-  const words = new Set(departments.filter((entry) => placeNamesOf(entry).some((name) => plain(name) === plain(place))).map((entry) => placeText(namesOf(entry)[locale]) ?? placeText(entry.name)))
+  const named = (among: readonly NamedPlace[]) => among.filter((entry) => placeNamesOf(entry).some((name) => plain(name) === plain(place)))
+  const own = named(departments)
+  const words = new Set((own.length > 0 ? own : named([WAREHOUSE_PLACE])).map((entry) => placeText(namesOf(entry)[locale]) ?? placeText(entry.name)))
   const [one] = words
   if (words.size === 1 && one) return one
   // A department with the station behind it: the department is turned, the station keeps its name.

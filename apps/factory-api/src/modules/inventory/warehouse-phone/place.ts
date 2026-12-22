@@ -4,7 +4,9 @@ import { INVENTORY_ISSUE, INVENTORY_RECEIVE, INVENTORY_TRANSFER } from '@nexus/f
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { followPerson } from '../../production/calls/follow'
 import { floorOf } from '../../production/scans/access'
+import { standsAtWarehouse } from './stands'
 
 /**
  * "I am at the warehouse", said on a phone (POST /floor/session/warehouse). The warehouse is no department of the factory: no basket passes
@@ -20,7 +22,7 @@ export async function standAtWarehouse(caller: CommandCaller, idempotencyKey?: s
   }))
   if (facts.device?.mode !== 'PHONE') throw new ForbiddenError('Only a person\u2019s own phone says where the person stands. A tablet of the warehouse has no station.')
   const place = { companyId: facts.site.companyId, siteId: context.siteId }
-  if (![INVENTORY_ISSUE, INVENTORY_RECEIVE, INVENTORY_TRANSFER].some((right) => can(actorOf(context), right, place))) throw new ForbiddenError('The warehouse is for who gives, receives or moves material.')
+  if (!([INVENTORY_ISSUE, INVENTORY_RECEIVE, INVENTORY_TRANSFER] as const).some((right) => can(actorOf(context), right, place))) throw new ForbiddenError('The warehouse is for who gives, receives or moves material.')
   const sessionId = facts.device.currentSessionId
   if (!sessionId) throw new ForbiddenError('Sign in on this device first.')
   await command(
@@ -32,15 +34,13 @@ export async function standAtWarehouse(caller: CommandCaller, idempotencyKey?: s
       return { sessionId }
     },
   )
+  // The open call of a person hurt goes with them: whoever comes runs here.
+  await followPerson(caller, context)
   return { atWarehouse: true }
 }
 
 /** GET /floor/session/warehouse: does the person signed in on this device now stand at the warehouse? */
 export async function isAtWarehouse(caller: CommandCaller): Promise<boolean> {
   const context = floorOf(caller)
-  return caller.withClient(async (db) => {
-    const device = await db.device.findUnique({ where: { id: context.deviceId }, select: { currentSessionId: true } })
-    const session = device?.currentSessionId ? await db.floorSession.findUnique({ where: { id: device.currentSessionId }, select: { workerId: true, endedAt: true, atWarehouse: true } }) : null
-    return session !== null && session.workerId === context.actorId && session.endedAt === null && session.atWarehouse
-  })
+  return caller.withClient((db) => standsAtWarehouse(db, context))
 }

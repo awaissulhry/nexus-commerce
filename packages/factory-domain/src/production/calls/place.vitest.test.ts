@@ -69,3 +69,12 @@ describe('whose call it is', () => {
     expect(answersNextPress({ ...safety, code: 'MACHINE' }, at(600))).toBe(true)
   })
 })
+
+describe('the warehouse as a place', () => {
+  it('is read in the language of the reader; a department of the factory with that name wins', () => {
+    expect(placeFor('Magazzino', [], 'en')).toBe('Warehouse')
+    expect(placeFor('Warehouse', [], 'ur')).toBe('گودام')
+    expect(placeFor('Warehouse', [{ name: 'Warehouse', shortName: 'Warehouse', nameI18n: { it: 'Deposito' } }], 'it')).toBe('Deposito')
+    expect(placeFor('Behind the warehouse door', [], 'it')).toBe('Behind the warehouse door')
+  })
+})
