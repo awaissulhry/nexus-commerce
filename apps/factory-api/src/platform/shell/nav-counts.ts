@@ -30,8 +30,9 @@ import { officePricesNotEqualCount } from './prices-not-equal'
  *                    (GET /sales/orders/sheet, factory-domain SHEET_LIFE_KEEPS.all: the Sent requests + every order not
  *                    withdrawn; no drafts), through the order wall (#2209, access.ts seenOrdersWhere / seenRequestsWhere: the
  *                    designer counts only the orders she is on, on-the-order.ts).
- *   incoming         Sales › Incoming (sales.inquiries.view) — its "waiting on us" (GET /sales/incoming/waiting-count, the same
- *                    function): the Sales rail's number too (R2 C1).
+ *   incoming         Sales › Incoming (sales.inquiries.view) — all that waits there: the requests, sent orders and changes to answer (the
+ *                    list's TO_ANSWER) and, for a reader of the orders, the orders that wait for the office's yes: the page draws both
+ *                    (a card for each sent order, a line for the rest). The Sales rail's number too (R2 C1).
  *   teams            Production › Teams (workorders.view) — the teams board's "No team yet" column (GET /production/teams/board:
  *                    Confirmed or In production, no team yet, made at the site (its lines, else its work orders: order-teams/no-team.ts), the reader's reach over company, site and
  *                    customer). `siteId` = the shell's site (the board the page draws); none = every site the reader reaches of the
@@ -80,6 +81,7 @@ export async function shellNavCounts(caller: CommandCaller, query: { siteId?: st
   await caller.withClient(async (client) => {
     // One query after another: a scoped client's transaction has one connection.
     if (holds(actor, ORDERS_VIEW) || holds(actor, ORDERS_VIEW_OWN)) counts.orders = await ordersCount(client, context)
+    if (counts.incoming !== undefined && holds(actor, ORDERS_VIEW)) counts.incoming += await waitsForYesCount(client, context)
     if (holds(actor, WORKORDERS_VIEW)) {
       const teams = await noTeamCount(client, context, query.siteId)
       if (teams !== null) counts.teams = teams
@@ -108,6 +110,12 @@ async function ordersCount(client: FactoryClient, context: OfficeContext): Promi
   const orders = keeps.orders.length > 0 ? await client.salesOrder.count({ where: { AND: [seenOrdersWhere(context, own), { status: { in: [...keeps.orders] } }] } }) : 0
   const requests = keeps.requests.length > 0 ? await client.portalOrderRequest.count({ where: { AND: [seenRequestsWhere(context, own), { status: { in: [...keeps.requests] } }] } }) : 0
   return orders + requests
+}
+
+/** Sales › Incoming: the orders the sheet's "incoming" keeps, which wait for the office's yes (its requests are counted with the list's). */
+async function waitsForYesCount(client: FactoryClient, context: OfficeContext): Promise<number> {
+  const own = await ownOrdersOf(client, context)
+  return client.salesOrder.count({ where: { AND: [seenOrdersWhere(context, own), { status: { in: [...SHEET_LIFE_KEEPS.incoming.orders] } }] } })
 }
 
 /** Production › Teams: the board's "No team yet" of the shell's site, or of every site the reader reaches (null: not this site's). */

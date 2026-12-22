@@ -1012,6 +1012,17 @@
       "pieces_other": "{count} pezzi",
       "all": "Tutte le richieste",
       "allHint": "Ogni richiesta: telefonate, mail, potenziali clienti, richieste di modifica e preventivi",
+      "others": {
+        "REQUEST_one": "{count} richiesta da rispondere",
+        "REQUEST_other": "{count} richieste da rispondere",
+        "CHANGE_REQUEST_one": "{count} modifica da rispondere",
+        "CHANGE_REQUEST_other": "{count} modifiche da rispondere"
+      },
+      "othersSub": {
+        "REQUEST": "Per telefono, per mail o da qualcuno di nuovo",
+        "CHANGE_REQUEST": "Un cliente vuole cambiare o annullare un ordine"
+      },
+      "othersFailed": "Le altre richieste non si possono leggere ora: apri la lista",
       "more": "Altro",
       "moreLabel": "Altro per In arrivo"
     }

@@ -105,16 +105,23 @@ async function post(session: string, url: string, payload: unknown): Promise<Jso
 const counts = async (session: string, siteId?: string): Promise<NavCounts> => ok(session, `/shell/nav-counts${siteId ? `?siteId=${siteId}` : ''}`) as Promise<NavCounts>
 const callerOf = (session: string) => callerFor(database, { ...(SESSIONS[session] as Extract<SessionContext, { audience: 'office' }>), requestId: newId() })
 
-/** What each page's OWN read shows by default, for this reader (the numbers the menu must say). */
-const pages = {
+/** What each page's OWN read shows by default, for this reader (the numbers the menu must say). A new number in the menu has its page here. */
+const pages: Record<Exclude<keyof NavCounts, 'pricesNotEqual'>, (session: string, siteId?: string) => Promise<number | null>> = {
   orders: async (session: string) => {
     const sheet = await ok(session, '/sales/orders/sheet?limit=100')
     expect(sheet.nextCursor, 'the whole sheet in one page').toBeNull()
     return (sheet.rows as Json[]).length
   },
-  // owr-s2-9b (S2 dropped GET /sales/incoming/waiting-count, BASE 04:13): Incoming's own count is the ONE function the page and the key share.
-  incoming: async (session: string) => (await waitingCount(callerOf(session))).count,
-  teams: async (session: string, siteId: string) => {
+  // A reader of the orders meets a card for each sent order, then one row for the requests and one for the changes that wait, each with its
+  // number (web: sales/inquiries/sent-orders); who reads no orders meets the list of all that waits.
+  incoming: async (session: string) => {
+    const waits = async (kind: string) => (await ok(session, `/sales/incoming?tile=TO_ANSWER&kind=${kind}&limit=1`)).counts.TO_ANSWER as number | null
+    const others = [await waits('REQUEST'), await waits('CHANGE_REQUEST')]
+    const sheet = await call(session, '/sales/orders/sheet?life=incoming&limit=100')
+    const sent = sheet.statusCode === 200 ? (sheet.json().rows as Json[]).filter((row) => row.life === 'SENT').length : null
+    return sent === null && others.every((number) => number === null) ? null : [sent, ...others].reduce<number>((sum, number) => sum + (number ?? 0), 0)
+  },
+  teams: async (session: string, siteId?: string) => {
     const board = await ok(session, `/production/teams/board?siteId=${siteId}`)
     expect(board.columns[0].team, 'the first column is "No team yet"').toBeNull()
     return (board.columns[0].orders as Json[]).length
@@ -158,6 +165,8 @@ beforeAll(async () => {
       sql: `INSERT INTO "User" (id, "tenantId", email, "displayName", status, audience) VALUES ($1, $2, $3, $4, 'ACTIVE', 'OFFICE')`,
       values: [userId, T.tenant, `nc.${key}.${run}@example.com`, `Made-up ${key}`],
     })),
+    // An order that waits for the office's yes: a card of Incoming.
+    { sql: `UPDATE "SalesOrder" SET status = 'PENDING_APPROVAL' WHERE id = (SELECT id FROM "SalesOrder" WHERE "tenantId" = $1 AND status = 'CONFIRMED' AND number <> 'SEED-SO-0001' ORDER BY number LIMIT 1)`, values: [T.tenant] },
     // The designer is on SEED-SO-0001 (its follow) and on SEED-SO-0002 (a muted follow of the request it came from).
     { sql: `INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason) VALUES ($1, $2, 'SalesOrder', $3, $4, 'CHOSE')`, values: [newId(), T.tenant, seeded.so1, PEOPLE.designer] },
     { sql: `INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason, muted) VALUES ($1, $2, 'PortalOrderRequest', $3, $4, 'MENTIONED', true)`, values: [newId(), T.tenant, seeded.rq2, PEOPLE.designer] },
@@ -182,12 +191,9 @@ afterAll(async () => {
 describe('NC-1: each number is what its page shows by default (one rule)', () => {
   it('the owner on company A: Orders, Incoming, Teams, Order structures, Ready to ship, Our warehouses — each equal to its page', async () => {
     const answer = await counts('owner', T.siteA1)
-    expect(answer.orders).toBe(await pages.orders('owner'))
-    expect(answer.incoming).toBe(await pages.incoming('owner'))
-    expect(answer.teams).toBe(await pages.teams('owner', T.siteA1))
-    expect(answer.orderStructures).toBe(await pages.orderStructures('owner'))
-    expect(answer.readyToShip).toBe(await pages.readyToShip('owner'))
-    expect(answer.ourWarehouses).toBe(await pages.ourWarehouses('owner'))
+    for (const [key, page] of Object.entries(pages)) expect(answer[key as keyof typeof pages], key).toBe(await page('owner', T.siteA1))
+    // A sent request, an order that waits for the office's yes, a request by mail or phone: all are there.
+    expect(answer.incoming).toBeGreaterThan((await waitingCount(callerOf('owner'))).count!)
     // The seeds' orders are counted (the sheet's "all": SEED-RQ-0001 Sent + the orders not withdrawn); the planted rule is "Never used".
     expect(answer.orders).toBeGreaterThan(0)
     expect(answer.orderStructures).toBe(1)
