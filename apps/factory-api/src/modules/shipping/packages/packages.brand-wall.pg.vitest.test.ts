@@ -8,7 +8,7 @@ import { askOf, packagesWorld, type Json, type World } from './testing/world'
 /**
  * THE BRAND WALL of packages: a package holds pieces of its own customer only, no screen, no command and no database login breaks it, and no
  * word shows that other customers exist. Two customers have an open order of the same product, colour and size (BLK 54); only the OTHER
- * customer's piece is released. World: ./testing/world.ts. WRITTEN, NOT RUN (tests run at the end). Run with
+ * customer's piece is released. World: ./testing/world.ts. Run with
  * `node scripts/factory/run-pg-tests.mjs packages.brand-wall`.
  *
  *   proposals   say to wait or to send without it, never the other customer's piece
