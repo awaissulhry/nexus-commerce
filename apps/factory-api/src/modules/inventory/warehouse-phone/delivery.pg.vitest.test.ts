@@ -90,6 +90,13 @@ describe('a delivery at the door', { timeout: 120_000 }, () => {
     expect(await inOffice(alone)).toMatchObject({ state: 'NOT_GOOD', notGood: 1 })
     const [line] = await w.admin<{ note: string }>(`SELECT note FROM "GoodsReceiptLine" WHERE "receiptId" = $1`, [alone])
     expect(line!.note).toMatch(/teeth missing \(3\.0000 PCS\)$/)
+    // Only the app's own mark counts, never words: a note a person typed on a line says nothing.
+    const order = await w.makeOrder([{ itemId: ZIP, quantity: '5', uom: 'PCS' }])
+    const good = (await w.ok('phone', 'POST', at(order.id), all(await read(order.id)))).receiptId as string
+    expect(await inOffice(good)).toMatchObject({ state: 'IN_STOCK', notGood: 0 })
+    expect(await w.admin(`SELECT "reasonCode" AS mark FROM "StockMove" m JOIN "GoodsReceiptLine" r ON r.id = m."receiptLineId" WHERE r."receiptId" = $1 ORDER BY 1`, [alone])).toEqual([{ mark: 'DELIVERY_NOT_GOOD' }, { mark: null }])
+    // The floor reads no note of a line.
+    expect(JSON.stringify(await w.home())).not.toContain('teeth missing')
     // Written apart and settled by the office: it is not shown as open again because of the note.
     const settled = await broken()
     expect(await inOffice(settled)).toMatchObject({ state: 'NOT_GOOD', notGood: 1 })

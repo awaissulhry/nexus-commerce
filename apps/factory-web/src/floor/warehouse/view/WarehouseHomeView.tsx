@@ -30,6 +30,8 @@ export interface WarehouseHomeModel {
   readonly scanHeld?: boolean
   /** "At the warehouse today?", once: they stood there last time. */
   readonly asks?: boolean
+  /** The answer could not be told to the office. */
+  readonly askFailed?: boolean
   readonly online?: boolean
 }
 export type WarehouseHomeAction =
@@ -61,6 +63,7 @@ export function WarehouseHomeView({ model, onAction, onFrame }: { readonly model
         {model.asks ? (
           <section className="fw-wh-ask" aria-label={t('ask.title')}>
             <strong>{t('ask.title')}</strong>
+            {model.askFailed ? <span role="alert">{t('unavailable')}</span> : null}
             <div className="fw-wh-two">
               <FloorButton size="lg" variant="primary" icon={<Check />} heldReason={model.online === false ? t('ask.needsNetwork') : null} onClick={() => onAction({ type: 'here' })}>
                 {fw('ask.yes')}

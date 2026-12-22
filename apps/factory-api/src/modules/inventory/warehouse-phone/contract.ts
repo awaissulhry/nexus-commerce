@@ -139,4 +139,9 @@ export const takeInContract = defineContract({
   },
 })
 
-export const deliveryBackContract = defineContract({ params: input({ receiptId: id() }), body: input({}), response: { 200: output({ receiptId: id(), number: z.string() }) } })
+export const deliveryBackContract = defineContract({ params: input({ receiptId: id() }), body: input({}), response: { 200: output({
+    receiptId: id(),
+    number: z.string(),
+    /** The bad delivery the supplier heard of already, by its number: it stays, and a person of the office closes it. */
+    supplierKnows: z.string().nullable(),
+  }) } })

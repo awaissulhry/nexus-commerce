@@ -221,7 +221,7 @@ export async function takeDeliveryBack(caller: CommandCaller, receiptId: string,
       // What was written beside it and the supplier never heard goes too, as with both of the office's own ways.
       const { cancelled, told } = await untoldGoesToo(tools, reversed.receipt)
       tools.audit({ action: 'inventory.takeInBack', recordType: 'GoodsReceipt', recordId: receipt.id, companyId: receipt.companyId, siteId: receipt.siteId, after: { number: receipt.number, workerId: context.actorId, deviceId: context.deviceId, cancelled, told: told?.number ?? null } })
-      return { receiptId: receipt.id, number: receipt.number }
+      return { receiptId: receipt.id, number: receipt.number, supplierKnows: told?.number ?? null }
     })
   // The same press sent again after its answer was lost: the first answer, also when the minutes are over.
   if (receipt.status !== 'POSTED') return (await run()).result

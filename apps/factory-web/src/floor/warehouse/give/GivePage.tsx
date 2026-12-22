@@ -19,7 +19,7 @@ import { queuedView } from '../../tasks/shared/queued'
 import type { TaskProblem } from '../../tasks/shared/task-api'
 import type { CameraSaid } from '../../tasks/pack/phone/view/PackCamera'
 import { keptHome, takeBack, tellOffice } from '../api'
-import { doneOf, giveLines, giveScan, GIVE_UNDO_MS, linesInOrder, refusedWords, shownFirst, leftHere, type GiveLine } from '../model'
+import { doneOf, giveLines, giveScan, GIVE_UNDO_MS, linesInOrder, refusedWords, shownFirst, togetherBody, togetherOf, type Together, leftHere, type GiveLine } from '../model'
 import { amount, WAREHOUSE_NS } from '../view/parts'
 import { GiveView, type GiveAction, type GiveViewModel } from './GiveView'
 
@@ -66,6 +66,8 @@ export function GivePage() {
   const [last, setLast] = useState<Last | null>(null)
   const [undoing, setUndoing] = useState(false)
   const [open, setOpen] = useState<WalkStop | null>(null)
+  /** The hides of a substitute that are in the hand already. */
+  const [gathered, setGathered] = useState<ReadonlySet<string>>(new Set())
   const [other, setOther] = useState<string | null>(null)
   const [told, setTold] = useState<Readonly<Record<string, 'sending' | 'told' | 'saved' | 'failed'>>>({})
   const [now, setNow] = useState(() => Date.now())
@@ -100,6 +102,8 @@ export function GivePage() {
     setLast(null)
     setSaid(null)
     setTold({})
+    setGathered(new Set())
+    setOpen(null)
   }, [work])
   // What waited on the phone went to the office: the walk is read again.
   const recorded = queueSnapshot.items.filter((item) => item.state === 'recorded' && item.kind === 'inventory.pick.issue').length
@@ -133,6 +137,45 @@ export function GivePage() {
     [feedback, read, say, sessionEnded, t, tu],
   )
 
+  /** A substitute goes whole, in one press (../model togetherOf). */
+  const giveTogether = async (all: Together) => {
+    const key = `together|${all.substitutionId}`
+    if (all.held || going.current.has(key)) return
+    going.current.add(key)
+    const words = `${all.name} · ${amount(tu, all.total, all.uom, locale)}`
+    try {
+      const outcome = await substituteOrKeep(api, queue, online, deviceId, all.substitutionId, togetherBody(all))
+      setOpen(null)
+      if (outcome.kept) {
+        feedback('success')
+        say('saved', t('said.saved'), words)
+        return setLast({ words, moveId: null, clientEventId: outcome.kept.clientEventId, unsent: !online, stays: true, at: Date.now() })
+      }
+      if (!outcome.answer.ok) return refused(outcome.answer.problem)
+      setGathered(new Set())
+      feedback('success')
+      say('good', t('said.given'), words)
+      setLast(null)
+      await read()
+    } finally {
+      going.current.delete(key)
+    }
+  }
+  /** One hide of a substitute is in the hand: all of them first, then the one press. */
+  const gather = (stop: WalkStop) => {
+    const all = rest && stop.substitutionId ? togetherOf(rest, stop.substitutionId) : null
+    if (!all) return
+    const now = new Set([...gathered, stopKey(stop)])
+    setGathered(now)
+    const done = all.stops.filter((entry) => now.has(stopKey(entry))).length
+    feedback(done === all.stops.length ? 'success' : 'warning')
+    if (all.held || done === all.stops.length) {
+      setSaid(null)
+      return setOpen(stop)
+    }
+    say('saved', t('together.scanned', { done, all: all.stops.length }), t('together.more'))
+  }
+
   /** One thing goes: the whole of what the walk takes there, or less when the person said so. */
   const give = async (stop: WalkStop, quantity?: number) => {
     const key = stopKey(stop)
@@ -142,17 +185,17 @@ export function GivePage() {
     const body = stopBody(stop, takesWhole(stop) ? undefined : { value: quantity ?? bounds.suggested, decimals: 4 })
     const words = `${stop.itemName} · ${amount(tu, quantity ?? stop.quantity, stop.baseUom, locale)}`
     try {
-      const outcome = stop.substitutionId ? await substituteOrKeep(api, queue, online, deviceId, stop.substitutionId, body) : await pickOrKeep(api, queue, online, deviceId, work, body)
+      const outcome = await pickOrKeep(api, queue, online, deviceId, work, body)
       setOpen(null)
       if (outcome.kept) {
         feedback('success')
         say('saved', t('said.saved'), words)
-        return setLast({ words, moveId: null, clientEventId: outcome.kept.clientEventId, unsent: !online, stays: stop.substitutionId !== null, at: Date.now() })
+        return setLast({ words, moveId: null, clientEventId: outcome.kept.clientEventId, unsent: !online, at: Date.now() })
       }
       if (!outcome.answer.ok) return refused(outcome.answer.problem)
       feedback('success')
       say('good', t('said.given'), words)
-      setLast({ words, moveId: outcome.answer.value.moveId, clientEventId: null, stays: stop.substitutionId !== null, at: Date.now() })
+      setLast({ words, moveId: outcome.answer.value.moveId, clientEventId: null, at: Date.now() })
       await read()
     } finally {
       going.current.delete(key)
@@ -188,6 +231,7 @@ export function GivePage() {
       case 'give':
         // Another material than the work asked for: it is said first, because it does not come back.
         if (shownFirst(what.stop)) {
+          if (what.stop.hideId !== null) return gather(what.stop)
           feedback('warning')
           setSaid(null)
           return setOpen(what.stop)
@@ -251,6 +295,7 @@ export function GivePage() {
     setTold((before) => ({ ...before, [line.key]: state }))
   }
 
+  const together = open?.substitutionId && rest ? togetherOf(rest, open.substitutionId) : null
   const onAction = (action: GiveAction) => {
     switch (action.type) {
       case 'code':
@@ -260,6 +305,10 @@ export function GivePage() {
         return setOpen(action.stop)
       case 'close':
         return setOpen(null)
+      case 'gather':
+        return setGathered((before) => new Set(before.has(stopKey(action.stop)) ? [...before].filter((key) => key !== stopKey(action.stop)) : [...before, stopKey(action.stop)]))
+      case 'together':
+        return together ? void giveTogether(together) : undefined
       case 'give':
         return void give(action.stop, action.quantity)
       case 'undo':
@@ -289,6 +338,8 @@ export function GivePage() {
     said,
     scanHeld: me.notice.blocksScans,
     open,
+    together,
+    gathered,
     other,
     told,
     online,
