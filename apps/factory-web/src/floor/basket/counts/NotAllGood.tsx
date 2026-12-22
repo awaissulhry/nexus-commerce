@@ -24,12 +24,14 @@ import { CountsBody, type ReasonAsk } from './view/CountsBody'
  * Nothing good in it: the basket goes nowhere, the team leader is told what is wrong (./tell.ts). A basket of ONE garment, the usual one,
  * counts nothing: one tap on what is wrong tells it.
  */
-export function NotAllGood({ open, code, size, toMeasure, garments, next, busy, problem, onClose, onSend, onTell }: {
+export function NotAllGood({ open, code, size, toMeasure, cameBack, garments, next, busy, problem, onClose, onSend, onTell }: {
   readonly open: boolean
   readonly code: string
   readonly size: string | null
   /** Made to measure: its size is only the one the pattern starts from. */
   readonly toMeasure: boolean
+  /** It came back: its count stands already, so the new one goes to the team leader and the basket stays until their yes. */
+  readonly cameBack: boolean
   /** How many reached this step. */
   readonly garments: number
   /** Where the good ones go; null: ready to ship. */
@@ -80,7 +82,7 @@ export function NotAllGood({ open, code, size, toMeasure, garments, next, busy, 
       footer={
         one ? undefined : (
           <FloorButton size="lg" variant={none ? 'primary' : 'success'} block icon={none ? <UserCheck /> : <Check />} heldReason={held} onClick={() => (none ? tellNone() : onSend(countsOf(draft)))}>
-            {none ? t('sendNone') : t('send', { count: draft.good })}
+            {none ? t('sendNone') : cameBack ? t('sendBack') : t('send', { count: draft.good })}
             {none ? null : <DockChip dept={next} ready={t('ready')} />}
           </FloorButton>
         )
@@ -108,15 +110,18 @@ export function NotAllGood({ open, code, size, toMeasure, garments, next, busy, 
           )}
         </>
       ) : (
-        <CountsBody
-          draft={draft}
-          fixed={['good']}
-          most={garments}
-          notes={{ good: next ? t('note.goes', { dept: next.shortName }) : t('note.ready'), bad: t('note.bad'), repair: t('note.repair') }}
-          asks={asks}
-          onStep={(row, by) => row !== 'good' && setDraft((now) => balanced(now, row, by, garments))}
-          onReason={(ask, reason) => setDraft((now) => (ask === 'whyBad' ? { ...now, badReason: reason } : { ...now, repairReason: reason }))}
-        />
+        <>
+          {cameBack ? <p className="fw-floor-dialog-line">{t('cameBack')}</p> : null}
+          <CountsBody
+            draft={draft}
+            fixed={['good']}
+            most={garments}
+            notes={{ good: cameBack ? t('note.stays') : next ? t('note.goes', { dept: next.shortName }) : t('note.ready'), bad: t('note.bad'), repair: t('note.repair') }}
+            asks={asks}
+            onStep={(row, by) => row !== 'good' && setDraft((now) => balanced(now, row, by, garments))}
+            onReason={(ask, reason) => setDraft((now) => (ask === 'whyBad' ? { ...now, badReason: reason } : { ...now, repairReason: reason }))}
+          />
+        </>
       )}
       {noReasons ? (
         <TaskLine tone="warning" icon={<WifiOff />}>

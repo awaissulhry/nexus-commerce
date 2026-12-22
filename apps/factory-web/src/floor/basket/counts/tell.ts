@@ -1,7 +1,7 @@
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { addDetails, readHelpStation, type HelpStation } from '../../tasks/help/api'
 import { keptHelp } from '../../tasks/help/kept'
-import { helpOffer } from '../../tasks/help/six'
+import { helpOffer, isPieceCall } from '../../tasks/help/six'
 import type { KeepsActions } from '../../queue/online-first'
 import { raiseCall, raisePayload, type HelpRead } from '../help/api'
 import { NOTE_MAX } from '../../tasks/help/model'
@@ -20,6 +20,13 @@ export function pieceCallOf<Type extends { readonly id: string; readonly code: s
   const { six } = helpOffer(types, { onBasket: true })
   return (six.find((tile) => tile.picture === 'piece') ?? six.find((tile) => tile.picture === 'leader'))?.type ?? null
 }
+
+/**
+ * The open call that says a garment of this basket is bad: the office's own, else the one still kept on this phone; null: none. Its Done asks once
+ * whether everything is good now.
+ */
+export const openPieceCallOf = (problem: { readonly callId: string; readonly typeCode: string } | null, kept: string | null): string | null =>
+  problem && isPieceCall(problem.typeCode) ? problem.callId : kept
 
 /** What the call says: the reason in English, which the office reads, and in the words the person tapped. */
 export const tellWords = (inEnglish: string, asTapped: string): string => (inEnglish === asTapped ? inEnglish : `${inEnglish} · ${asTapped}`)

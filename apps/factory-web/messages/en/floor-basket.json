@@ -387,6 +387,8 @@
   },
   "refused": {
     "ALREADY_REPORTED": "This step is done already. Tap Change to move the basket on, or ask your team leader.",
+    "COUNT_STANDS": "This basket came back, and its count here stands already. Correct that count instead.",
+    "ASKED_ALREADY": "The team leader has the new count of this basket already. It goes on after their yes.",
     "OPEN_BY_OTHER": "Someone else is working on this basket. Ask your team leader.",
     "takeOver": "You cannot take over this basket now. Someone works on it, or it is with another team.",
     "ALREADY_RUNNING": "You are working on this basket already.",
@@ -511,6 +513,8 @@
     "photo": "Photo",
     "sentBack": "Quality sent it back",
     "cameBack": "It came back: work on it again",
+    "countWaits": "Your team leader has the new count.",
+    "countWaitsLine": "The basket stays here until they say yes. Then it goes on by itself.",
     "passedWaits": "Passed. Not released yet.",
     "passedByYou": "Passed by you, {time}",
     "passedAt": "Passed at {time}",

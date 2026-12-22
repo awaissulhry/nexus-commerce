@@ -121,7 +121,7 @@ const codeOf = async (bundleId: string): Promise<string> => (await admin<{ code:
 // owr-s5-c15-fold (pin moved; C12, C13, C19): + `passes` (the passes given for the basket here, and what the reader may pass).
 // `check` (how the final check is done here, this reader's rights in it, the check that stands) is answered to who reads inspections only;
 // `sentBack` (what Quality said is wrong) to whoever may open the basket and mends it.
-const TOP_FIELDS = ['scanned', 'refusal', 'basket', 'picture', 'route', 'place', 'work', 'here', 'hold', 'passes', 'changedDesign', 'flags', 'restricted', 'access', 'quality', 'check', 'sentBack', 'next', 'notes', 'history', 'designPageHref', 'can'].sort()
+const TOP_FIELDS = ['scanned', 'refusal', 'basket', 'picture', 'route', 'place', 'work', 'here', 'hold', 'passes', 'changedDesign', 'flags', 'restricted', 'access', 'quality', 'check', 'sentBack', 'countWaits', 'next', 'notes', 'history', 'designPageHref', 'can'].sort()
 // owb-fl-lm8: `salesOrderNumber` (look row 29) and `worker` (look G6); owb-fl-lm13: `ownColumns` (look row 4); owr-s5-6: `restricted`
 // (F5, the head's chip) and `photos` (F4, the "Photos n" chip); owr-s5-43 step 1: `onHold` (F5, the held basket's head chip).
 const BASKET_FIELDS = ['id', 'code', 'quantity', 'atStep', 'toMeasure', 'smallParts', 'workOrderId', 'workOrderNumber', 'salesOrderId', 'salesOrderNumber', 'customerCode', 'due', 'words', 'team', 'rush', 'worker', 'ownColumns', 'restricted', 'photos', 'onHold'].sort()
@@ -284,7 +284,7 @@ describe('POST /floor/session/department and the home', () => {
       // card; `check`: what waits for the final check, for who reads inspections only (a worker: null).
       expect(Object.keys(row).sort()).toEqual(['bundleId', 'check', 'code', 'customerCode', 'flags', 'givenToYou', 'label', 'onHold', 'picture', 'pieces', 'restricted', 'sentBack', 'size', 'state', 'step', 'toMeasure', 'worker'])
       expect(row.check).toBeNull()
-      expect([row.toMeasure, typeof row.sentBack]).toEqual([null, 'boolean'])
+      expect([row.toMeasure, typeof row.sentBack]).toEqual([false, 'boolean'])
       expect(typeof row.size).toBe('string')
       expect(typeof row.givenToYou).toBe('boolean')
       expect(typeof row.restricted).toBe('boolean')
@@ -981,13 +981,13 @@ describe('owr-s5-20 step 7 — GET /production/baskets/:bundleId/design (the des
       await replica(`UPDATE "WorkOrder" SET kind = 'MADE_TO_MEASURE' WHERE id = $1`, [cell!.workOrderId])
       try {
         const before = await said()
-        expect([before.sheet.measurements, before.sheet.toMeasure, before.basket.toMeasure]).toEqual([[], { paper: false }, { paper: false }])
+        expect([before.sheet.measurements, before.sheet.toMeasure, before.basket.toMeasure]).toEqual([[], { onPaper: false }, { paper: false }])
         await replica(`INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, category, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "availableAt", "createdAt", "updatedAt") VALUES ($1, $2, $3, 'SalesOrderLine', $4, 'DOCUMENT', 'MEASUREMENTS', 'Made-up body sheet.pdf', 'application/pdf', 4000, $5, $6, $7, 'AVAILABLE', '{OFFICE}'::"FileAudience"[], now(), now() - interval '1 hour', now())`, [paper, A.tenant, cell!.companyId, cell!.lineId, createHash('sha256').update(paper).digest('hex'), store, `t/${A.tenant}/c/${cell!.companyId}/2026/${paper}`])
         // The sheet is there and nothing is printed yet: no paper.
         expect((await said()).basket.toMeasure).toEqual({ paper: false })
         await replica(`INSERT INTO "OrderPrint" (id, "tenantId", "companyId", "partyId", "salesOrderId", kind, pages, cards) VALUES ($1, $2, $3, $4, $5, 'FIRST', $6::jsonb, '[]'::jsonb)`, [print, A.tenant, cell!.companyId, cell!.partyId, cell!.orderId, JSON.stringify([{ salesOrderLineId: cell!.lineId, page: 1 }])])
         const printed = await said()
-        expect([printed.sheet.toMeasure, printed.basket.toMeasure]).toEqual([{ paper: true }, { paper: true }])
+        expect([printed.sheet.toMeasure, printed.basket.toMeasure]).toEqual([{ onPaper: true }, { paper: true }])
         expect(JSON.stringify(printed)).not.toMatch(new RegExp(`body sheet|${paper}`))
       } finally {
         await replica('DELETE FROM "OrderPrint" WHERE id = $1', [print])
@@ -1256,7 +1256,7 @@ describe('owr-s5-24 step 9 (a) — `can.start` says what the START will do (W-93
 
   beforeAll(async () => {
     // The phone stands in no department here (earlier cases picked one): its pick never decides these cases.
-    await replica('UPDATE "FloorSession" SET "departmentId" = NULL, "stationId" = NULL WHERE id = $1', [A.phoneSession])
+    await replica('UPDATE "FloorSession" SET "departmentId" = NULL, "stationId" = NULL, "placeToldAt" = NULL WHERE id = $1', [A.phoneSession])
     // A1 names workers: the team leader who moves the baskets back acknowledged the information notice too (the seeds: the operator only).
     await admin(
       'INSERT INTO "WorkerNoticeAck" (id, "tenantId", "siteId", "workerId", "noticeId", "noticeVersion", locale, "noticeSha256", channel, "deviceId", "deviceTime", "serverTime") SELECT gen_random_uuid(), a."tenantId", a."siteId", $1, a."noticeId", a."noticeVersion", a.locale, a."noticeSha256", a.channel, a."deviceId", a."deviceTime", a."serverTime" FROM "WorkerNoticeAck" a WHERE a."workerId" = $2 AND NOT EXISTS (SELECT 1 FROM "WorkerNoticeAck" b WHERE b."workerId" = $1)',
@@ -1444,7 +1444,7 @@ describe('owr-a-f8s — the board card: who set its step by hand, its next depar
     await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status, "updatedAt") VALUES ($1, $2, $3, $4, 'ACTIVE', now())`, [moverId, A.tenant, `f8s-mover-${run}@example.test`, MOVER])
     // The phone stands in no department (earlier cases picked one); the team leader who moves on the floor acknowledged the information
     // notice too (A1 names workers; the seeds: the operator only) — as owr-s5-24's cases above.
-    await replica('UPDATE "FloorSession" SET "departmentId" = NULL, "stationId" = NULL WHERE id = $1', [A.phoneSession])
+    await replica('UPDATE "FloorSession" SET "departmentId" = NULL, "stationId" = NULL, "placeToldAt" = NULL WHERE id = $1', [A.phoneSession])
     await admin(
       'INSERT INTO "WorkerNoticeAck" (id, "tenantId", "siteId", "workerId", "noticeId", "noticeVersion", locale, "noticeSha256", channel, "deviceId", "deviceTime", "serverTime") SELECT gen_random_uuid(), a."tenantId", a."siteId", $1, a."noticeId", a."noticeVersion", a.locale, a."noticeSha256", a.channel, a."deviceId", a."deviceTime", a."serverTime" FROM "WorkerNoticeAck" a WHERE a."workerId" = $2 AND NOT EXISTS (SELECT 1 FROM "WorkerNoticeAck" b WHERE b."workerId" = $1)',
       [A.lead, A.operator],

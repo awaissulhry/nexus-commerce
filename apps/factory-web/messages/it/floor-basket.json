@@ -387,6 +387,8 @@
   },
   "refused": {
     "ALREADY_REPORTED": "Questa fase è già fatta. Tocca Cambia per mandare avanti il cesto, o chiedi al capo squadra.",
+    "COUNT_STANDS": "Questo cesto è tornato e qui il conteggio c'è già. Correggi quel conteggio.",
+    "ASKED_ALREADY": "Il capo squadra ha già il nuovo conteggio di questo cesto. Va avanti dopo il suo sì.",
     "OPEN_BY_OTHER": "Un’altra persona sta lavorando su questo cesto. Chiedi al capo squadra.",
     "takeOver": "Ora non puoi prendere questo cesto. Qualcuno ci lavora, o è di un’altra squadra.",
     "ALREADY_RUNNING": "Stai già lavorando su questo cesto.",
@@ -511,6 +513,8 @@
     "photo": "Foto",
     "sentBack": "L'ha rimandato la qualità",
     "cameBack": "È tornato: lavoralo di nuovo",
+    "countWaits": "Il capo squadra ha il nuovo conteggio.",
+    "countWaitsLine": "Il cesto resta qui finché dice sì. Poi va avanti da solo.",
     "passedWaits": "Superato. Non ancora rilasciato.",
     "passedByYou": "Superato da te, {time}",
     "passedAt": "Superato alle {time}",

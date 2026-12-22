@@ -3,7 +3,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_BASKETS_MOVE, PRODUCTION_BASKETS_ROUTE } from '@nexus/factory-domain/production/baskets/permissions'
-import { basketPlace, effectiveMoves, sentBackOf, standingForStart, type BasketPlace } from '@nexus/factory-domain/production/baskets/place'
+import { basketPlace, effectiveMoves, lastMove, sentBackOf, standingForStart, type BasketPlace, type MoveFact } from '@nexus/factory-domain/production/baskets/place'
 import { basketRoute, ownRoute, type RouteMarks } from '@nexus/factory-domain/production/baskets/route'
 import { basketMaterialOf } from '@nexus/factory-domain/production/baskets/label'
 import { ACCESS_ASK_CODE, floorGroupOf } from '@nexus/factory-domain/production/baskets/signals'
@@ -13,10 +13,11 @@ import { PRODUCTION_BUNDLES_VIEW } from '@nexus/factory-domain/production/bundle
 import { PRODUCTION_SCAN_OVERRIDE } from '@nexus/factory-domain/production/guards/permissions'
 import { standingTicks } from '@nexus/factory-domain/production/checklists/rules'
 import { checkedBasketOf, pointsTicked, stepDone } from '@nexus/factory-domain/quality/final/tiles'
+import { garmentsAt } from '@nexus/factory-domain/production/baskets/garments'
 import { garmentsAtCheck } from '@nexus/factory-domain/quality/release/basket'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_RECORD, QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
-import { capAt, standingKey, standingScans, voidedIds, type ScanOperation } from '@nexus/factory-domain/production/scans/rules'
+import { standingKey, standingScans, voidedIds, type ScanFact, type ScanOperation } from '@nexus/factory-domain/production/scans/rules'
 import { openStretchOf, stretchesOf, takeOverAnywayOf } from '@nexus/factory-domain/production/terminal/rules'
 import { floorFaceOf, type LogActorRow } from '@nexus/factory-domain/sales/order-log/faces'
 import type { CommandCaller } from '../../../core/command'
@@ -201,6 +202,14 @@ function historyOf(input: { readonly reports: readonly { readonly serverTime: Da
   })
 }
 
+/** Whether a correction of the count that stands at the basket's step, asked since it came back, waits for its answer (scans.ts: it stays until then). */
+async function countWaitsHere(caller: CommandCaller, scans: readonly ScanFact[], place: BasketPlace, moves: readonly MoveFact[]): Promise<boolean> {
+  const cameBack = lastMove(moves)
+  if (place.how !== 'MOVE' || place.operationId === null || cameBack === null) return false
+  const counted = [...standingScans(scans).values()].find((scan) => scan.workOrderOperationId === place.operationId)
+  return counted !== undefined && (await caller.withClient((client) => client.scanCorrectionRequest.count({ where: { scanId: counted.id, status: 'PENDING', serverTime: { gt: cameBack.serverTime } } }))) > 0
+}
+
 /** GET /production/baskets/:bundleId (see the file's head). */
 export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, query: { readonly via?: 'scan' | 'tap' | undefined } = {}): Promise<BasketView> {
   const context = floorOrOffice(caller)
@@ -247,9 +256,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     // What a press here would sign (./check-once.ts).
     const garments = checked.passStepId === null ? flow.quantity : Math.max(0, garmentsAtCheck(bundle, route, checked.passStepId, flow) - (await netReleasedOf(db, bundleId)))
     // How many garments reached the step it is at: a bad one counted before it is no garment to count here.
-    const step = place.operationId ? route.find((operation) => operation.id === place.operationId) : undefined
-    const reached = step ? capAt(route, step, { code: bundle.code, quantity: flow.quantity }, flow.standing, bundleId) : null
-    const atStep = reached?.ok ? Math.min(flow.quantity, reached.cap) : flow.quantity
+    const atStep = garmentsAt(bundle, route, place.operationId, flow)
     const finalHeader = await readFinalHeader(db, workOrderId)
     const workerTeam = floor && scanSubject === 'WORKER' ? await teamOfWorker(db, floor.actorId, new Date(`${businessDate(now, await siteTimeZone(db, card.workOrder.siteId))}T00:00:00.000Z`)) : null
     // S5 N25 (G1): given to this worker TODAY (dispatch/gives.ts): a give of another day opens nothing (need to know, another team's basket).
@@ -483,6 +490,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     quality,
     check,
     sentBack,
+    countWaits: await countWaitsHere(caller, facts.scans, facts.place, facts.moves),
     passes, // owr-s5-c15-fold
     next: { operationId: nextId, department: look(nextId) },
     notes: notes.map((note) => ({ at: note.at, words: note.text, fileIds: [] })),

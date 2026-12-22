@@ -13,6 +13,9 @@ import type { TaskProblem } from '../tasks/shared/task-api'
 /** The refusal codes the floor says in its own words (the start, pause, Done, give and move of a basket, and their checks). */
 export const FLOOR_REFUSALS = [
   'ALREADY_REPORTED',
+  // a basket that came back: its count at the step stands; its new count waits for a yes
+  'COUNT_STANDS',
+  'ASKED_ALREADY',
   'OPEN_BY_OTHER',
   'ALREADY_RUNNING',
   'OTHER_RUNNING',

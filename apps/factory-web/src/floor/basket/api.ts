@@ -236,6 +236,8 @@ export const basketReadSchema = z.object({
   check: checkSchema.nullable().optional(),
   /** Sent back with "Not good" and not at Quality again yet: what is wrong. Optional (no default): an older server sends none. */
   sentBack: z.object({ note: z.string().nullable() }).nullable().optional(),
+  /** Its count at this step waits for the team leader's yes: it stays until then. Optional: an older server sends none. */
+  countWaits: z.boolean().optional(),
   next: z.object({ operationId: z.string().nullable(), department: departmentLookSchema.nullable() }).nullable().optional().default(null),
   notes: z.array(z.object({ at: z.string(), words: z.string(), fileIds: z.array(z.string()) })).optional().default([]),
   designPageHref: z.string().nullable().optional().default(null),
@@ -338,9 +340,10 @@ export type DepartmentPicked = z.infer<typeof departmentPickedSchema>
 
 /**
  * `POST /production/scans`'s answer as the dock reads it: `moved` = a second Done wrote a forward move (no scan, no pay). owr-s5-11:
- * `movedGroupId` = that move's group (null or absent: no move); the Undo bar takes the Done back as that move.
+ * `movedGroupId` = that move's group (null or absent: no move); the Undo bar takes the Done back as that move. `countAsked`: something in a
+ * basket that came back is bad: the team leader has the new count, the basket stays until their yes.
  */
-const reportAnswerSchema = z.object({ scan: z.object({ id: z.string(), serverTime: z.string() }).nullable().optional(), replayed: z.boolean().optional(), moved: z.boolean().optional(), movedGroupId: z.string().nullable().optional() })
+const reportAnswerSchema = z.object({ scan: z.object({ id: z.string(), serverTime: z.string() }).nullable().optional(), replayed: z.boolean().optional(), moved: z.boolean().optional(), movedGroupId: z.string().nullable().optional(), countAsked: z.boolean().optional() })
 export type ReportAnswer = z.infer<typeof reportAnswerSchema>
 
 /** `POST /production/baskets/move` (fl2): how many moved, how many stay and why. */

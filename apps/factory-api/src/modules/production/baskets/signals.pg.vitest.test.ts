@@ -206,7 +206,7 @@ describe('owb-fl-lm8 — My day\'s numbers (GET /floor/me/day; look row 14: coun
       await admin("SET LOCAL session_replication_role = 'replica'")
       await admin(
         `INSERT INTO "OperationScan" (id, "tenantId", "siteId", "workOrderId", "workOrderOperationId", "bundleId", kind, "workerId", "deviceId", "clientScanId", "serverTime") VALUES ($1, $2, $3, $4, $5, $6, 'START', $7, $8, $9, now())`,
-        [id, A.tenant, A.siteA1, A.wo1, await operationOf(), A.bundle2, workerId, deviceId, `lm8-day-${run}-${id.slice(0, 8)}`],
+        [id, A.tenant, A.siteA1, A.wo1, await operationOf(), A.bundle2, workerId, deviceId, `lm8-day-${run}-${id.slice(-12)}`],
       )
       await admin('COMMIT')
     } catch (error) {

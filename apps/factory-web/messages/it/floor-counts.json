@@ -13,6 +13,7 @@
   "note": {
     "goes": "vanno a {dept}",
     "ready": "pronti da spedire",
+    "stays": "restano qui finché il capo squadra dice sì",
     "bad": "non si possono usare",
     "repair": "si possono sistemare",
     "sent": "ne hai inviati {count}"
@@ -41,6 +42,14 @@
   },
   "send": "Invia {count}",
   "sendNone": "Di' al capo squadra: nessuno è buono",
+  "goodNow": {
+    "title": "Ora va bene?",
+    "body": "È stato detto al capo squadra che qualcosa non va in questo cesto. Ora sono tutti buoni?",
+    "yes": "Sì, tutti buoni",
+    "no": "Non ancora"
+  },
+  "sendBack": "Invia al capo squadra",
+  "cameBack": "Questo cesto è tornato. Di' che cosa non va: il capo squadra dice sì, poi i buoni vanno avanti.",
   "sending": "Invio…",
   "noReasons": "I motivi non sono ancora qui. Serve la rete una volta.",
   "correct": {
@@ -59,6 +68,9 @@
     "send": "Invia al capo squadra",
     "leader": "Il capo squadra dice sì o no. Il vecchio conteggio resta nella storia.",
     "kept": "Nessuna rete: resta qui e parte quando torna la rete.",
+    "waits": "Non ancora inviato",
+    "refused": "L'ufficio non l'ha presa.",
+    "refusedFix": "Di' al capo squadra il conteggio giusto.",
     "other": "Un altro",
     "sent": "Inviato al capo squadra",
     "stays": "Il vecchio conteggio resta finché non dice sì.",

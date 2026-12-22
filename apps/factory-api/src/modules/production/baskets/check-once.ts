@@ -279,7 +279,7 @@ async function passInCommand(tools: CommandTools, seen: Looked, stage: Looked['s
     { context, header, inspectionId: opened.id, binding: null, photoCounts: new Map(), identity, may: { softChecks: mayOn(context, QUALITY_INSPECTIONS_OVERRIDE, header) }, makers },
     { version, result: 'PASS', checklist: stage.answers.answers, ...(faults.length > 0 ? { overrideReason: faults.join(' · ') } : {}), ...(body.notMakerStatement !== undefined ? { notMakerStatement: body.notMakerStatement } : {}) },
   )
-  return { inspectionId: opened.id, scanId: 'moved' in report ? null : report.id }
+  return { inspectionId: opened.id, scanId: 'id' in report ? report.id : null }
 }
 
 async function pressInCommand(tools: CommandTools, seen: Looked, body: PassAndReleaseBody): Promise<Passed> {

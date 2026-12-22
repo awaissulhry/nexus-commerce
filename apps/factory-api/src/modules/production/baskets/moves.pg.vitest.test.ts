@@ -68,6 +68,8 @@ const SESSIONS: Record<string, SessionContext> = {
   lead: floorAt(A.leadPhone, A.lead, ['floor.work', 'floor.lead', 'production.scan', 'production.baskets.move', 'production.baskets.route']),
   // owr-s5-ov-c4 (C41): the floor inspector's rights that matter here (templates.ts floor_inspector + baskets/permissions.ts FLOOR_ADDS).
   inspector: floorAt(A.phone, A.operator, ['floor.work', 'production.scan', 'production.baskets.move', 'quality.inspections.view', 'quality.inspections.record']),
+  // The office corrects counts too: this person says yes.
+  approves: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ permissions: ['workorders.view', 'production.scan', 'production.scan.correct'], companies: 'all', sites: 'all', parties: 'all' }] },
   otherSite: floorAt(A.otherSiteTablet, A.operator, ['floor.work', 'production.scan', 'production.baskets.move'], A.siteB1, A.companyB),
 }
 
@@ -209,6 +211,44 @@ describe('the second Done (POST /production/scans after a move back)', () => {
     expect(undone).toMatchObject({ undone: 1, stay: 0 })
     expect(await placeOf(A.bundle2)).toMatchObject({ operationId: A.sew, how: 'MOVE' })
     expect(await counts()).toEqual(before)
+  })
+
+  it('a garment found bad in a basket that came back is never thrown away: the Done asks to correct the count that stands, the basket waits; after the yes it goes on by itself with one less', async () => {
+    const code = (await admin<{ code: string }>('SELECT code FROM "Bundle" WHERE id = $1', [A.bundle2]))[0]!.code
+    // The basket stands at 20 sew by the hand move, its report is older (the case above took its Done back).
+    expect(await placeOf(A.bundle2)).toMatchObject({ operationId: A.sew, how: 'MOVE' })
+    const read = () => ok('worker', 'GET', `/production/baskets/${A.bundle2}`)
+    // The seed asks a correction of the first round's count: it holds no good Done (the case above), and it is answered before the count is asked again.
+    for (const old of await admin<{ id: string }>(`SELECT id FROM "ScanCorrectionRequest" WHERE "bundleId" = $1 AND "workOrderOperationId" = $2 AND status = 'PENDING'`, [A.bundle2, A.sew])) expect((await call('approves', 'POST', `/production/scans/corrections/${old.id}/refuse`, { note: 'Made-up: the first count was right' })).statusCode).toBeLessThan(300)
+    expect((await read()).countWaits).toBe(false)
+    const before = await counts()
+    const moves = async () => (await admin<{ n: number }>('SELECT count(*)::int AS n FROM "BasketMove" WHERE "bundleId" = $1', [A.bundle2]))[0]!.n
+    const at = await moves()
+    const atStep = async () => (await read()).basket.atStep as number
+    const here = await atStep()
+    const reason = ((await ok('worker', 'GET', '/production/scans/reasons')).reasons as { code: string; kind: string }[]).find((entry) => entry.kind === 'SCRAP')!.code
+    const torn = { code, good: here - 1, scrap: [{ reason, quantity: 1 }], clientScanId: clientId() }
+    const send = (payload: { readonly clientScanId: string }, session = 'worker') => app.inject({ method: 'POST', url: '/production/scans', headers: { 'x-test-session': session, 'idempotency-key': payload.clientScanId }, payload })
+    const asked = await send(torn)
+    expect(asked.statusCode, asked.body).toBe(201)
+    expect(asked.json()).toMatchObject({ scan: null, moved: false, countAsked: true })
+    // The same send twice asks once.
+    expect((await send(torn)).json()).toMatchObject({ replayed: true, countAsked: true })
+    const requests = await admin<{ id: string; good: number; scrap: number; status: string; worker: string }>(`SELECT id, "goodQuantity" AS good, "scrapQuantity" AS scrap, status::text AS status, "askedById"::text AS worker FROM "ScanCorrectionRequest" WHERE "bundleId" = $1 AND "workOrderOperationId" = $2 AND status = 'PENDING'`, [A.bundle2, A.sew])
+    expect(requests).toEqual([{ id: expect.any(String), good: here - 1, scrap: 1, status: 'PENDING', worker: A.operator }])
+    expect((await read()).countWaits).toBe(true)
+    // Nothing moved, no second count; and until the answer no Done carries it past.
+    expect([await counts(), await moves(), (await placeOf(A.bundle2)).operationId]).toEqual([before, at, A.sew])
+    const early = await send({ code, good: here, clientScanId: clientId() } as never)
+    expect([early.statusCode, early.json().error.issues[0].path]).toEqual([409, 'refusal/ASKED_ALREADY'])
+    // Another person says yes: the corrected count is newer than the move back, so the basket goes on by itself, and the next step has one less.
+    const approved = await call('approves', 'POST', `/production/scans/corrections/${requests[0]!.id}/approve`, {})
+    expect(approved.statusCode, approved.body).toBeLessThan(300)
+    expect(await placeOf(A.bundle2)).toMatchObject({ operationId: A.qc, how: 'MOVE' })
+    expect(await atStep()).toBe(here - 1)
+    // Back at 20 sew for the cases below: as many as went on, not as many as were cut.
+    await ok('worker', 'POST', '/production/baskets/move', { bundleIds: [A.bundle2], toOperationId: A.sew, kind: 'TAKEN_HERE', clientEventId: clientId() }, 201)
+    expect(await atStep()).toBe(here - 1)
   })
 
   it('a hold still refuses the REPORT after a move (pick B: the scan rule untouched)', async () => {

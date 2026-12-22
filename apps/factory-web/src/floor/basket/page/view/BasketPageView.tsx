@@ -161,6 +161,8 @@ export interface BasketPageViewModel {
   readonly justPassed?: boolean
   /** Sent back with "Not good": what is wrong, in the reader's language; null or absent: it was not. */
   readonly sentBack?: { readonly words: string | null } | null
+  /** Its new count waits for the team leader's yes. */
+  readonly countWaits?: boolean
 }
 
 export type BasketPageAction =
@@ -327,6 +329,15 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
         {waiting ? <CheckCard standing={waiting} busy={model.dock.busy} fresh={model.justPassed ?? false} labelReason={model.label?.reason ?? null} language={model.label?.language ?? 'en'} onRelease={() => onAction({ type: 'releaseChecked' })} onWithoutLabel={() => onAction({ type: 'labelOpen' })} /> : null}
         {/* Not checked yet, and a paper is missing: said before the check, with who adds it */}
         {ahead.length > 0 ? <AheadCard waits={ahead} labelReason={model.label?.reason ?? null} language={model.label?.language ?? 'en'} onWithoutLabel={() => onAction({ type: 'labelOpen' })} /> : null}
+        {model.countWaits ? (
+          <div className="fw-bk-needs" data-tone="warning" role="status">
+            <Hourglass aria-hidden="true" />
+            <div className="fw-bk-needs-text">
+              <span className="fw-bk-needs-title">{fw('check.countWaits')}</span>
+              {tb('check.countWaitsLine')}
+            </div>
+          </div>
+        ) : null}
         {/* It came back: what is wrong stands first, before the step and the facts */}
         {model.sentBack ? (
           <div className="fw-bk-needs" data-tone="warning" role="status">

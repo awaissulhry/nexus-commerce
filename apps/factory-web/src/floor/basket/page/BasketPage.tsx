@@ -30,8 +30,9 @@ import { phoneJobsOf } from '../home/home-kit'
 import { BASKET_HOME, basketNameOf, deptOf, dockOf, elsewhereOf, garmentsHere, putFlash, qualityOf, startRouteOf, stepBarOf, stepDone, viewOf, type BasketView, type DoneFlash, mendersOf } from '../model'
 import { BASKET_NS } from '../parts'
 import { countsOf } from '../counts/model'
+import { GoodNow } from '../counts/GoodNow'
 import { NotAllGood } from '../counts/NotAllGood'
-import { tellPiece, tellWords } from '../counts/tell'
+import { openPieceCallOf, tellPiece, tellWords } from '../counts/tell'
 import { ToldLine } from '../help/view/ToldLine'
 import { takeStart } from '../start-next'
 // owr-s5-14 (W-82): the changed design's words without the note's prefix.
@@ -140,7 +141,7 @@ export function BasketPage({ code }: { readonly code: string }) {
   const tc = useT('floor-counts')
   const tb = useT(BASKET_NS)
   // owb-fl7: department names in the floor's own language (Urdu names where the server has them).
-  const { me, api, online, floorLocale: locale, queue, sessionEnded } = store
+  const { me, api, online, floorLocale: locale, queue, sessionEnded, queueSnapshot } = store
   const { frame, onFrame } = store.frame('tile.baskets', { showHome: true })
   const [load, setLoad] = useState<Load>({ state: 'loading' })
   const [scanned, setScanned] = useState(false)
@@ -268,7 +269,7 @@ export function BasketPage({ code }: { readonly code: string }) {
   })
   // The red Help of the head opens "What is wrong?" with this basket known; with no basket open (locked, not found) the page Help opens.
   const helpHere = HELP_READY && view !== null
-  useEffect(() => (helpHere ? helpDoor.stand(() => setAskOpen(true)) : undefined), [helpHere])
+  useEffect(() => (helpHere ? helpDoor.stand(() => setAskOpen(true), { above: true }) : undefined), [helpHere])
   // "Start" pressed on the home's first card: this page starts it once, by its own Start (../start-next.ts).
   const startNow = useRef<(() => void) | null>(null)
   const readyCode = view?.basket.code ?? null
@@ -373,8 +374,22 @@ export function BasketPage({ code }: { readonly code: string }) {
     pic: load.state === 'ready' ? { id: view.basket.id, label: view.basket.words.label, picture: load.read.picture, at: load.at } : null,
   })
 
+  /** When the team leader was told here that nothing is good. */
+  const [toldAt, setToldAt] = useState<number | null>(null)
+  /** The call that is only kept on this phone: said as such until the office has it. */
+  const [untold, setUntold] = useState<string | null>(null)
+  /** "Is it good now?" while the call that said "a piece is bad" is open; the call it was answered for, so it is asked once. */
+  const [askGoodNow, setAskGoodNow] = useState(false)
+  const [goodNow, setGoodNow] = useState<string | null>(null)
+  const openPieceCall = openPieceCallOf(view?.flags?.problem ?? null, untold)
   /** Done: every garment here is good; or with the counts of "Not all good". */
-  const done = (counts?: ReturnType<typeof countsOf>) =>
+  const done = (counts?: ReturnType<typeof countsOf>) => {
+    // Something was said to be wrong with this basket and that call is still open: asked once, then the Done goes as always.
+    if (counts === undefined && openPieceCall !== null && goodNow !== openPieceCall) return setAskGoodNow(true)
+    setAskGoodNow(false)
+    return sendDone(counts)
+  }
+  const sendDone = (counts?: ReturnType<typeof countsOf>) =>
     act(async () => {
       const operationId = view ? hereOperationOf(view) : null
       if (!view || !operationId) return { kind: 'unavailable' }
@@ -390,6 +405,12 @@ export function BasketPage({ code }: { readonly code: string }) {
       let flash: DoneFlash
       if (sent.kept) {
         flash = { code: view.basket.code, to: nextDept, moved: false, saved: true }
+      } else if (sent.answer.ok && sent.answer.value.countAsked === true) {
+        // It came back and something is bad: the team leader has the new count, the basket stays (its page says so).
+        feedback('success')
+        setCountsOpen(false)
+        await read(scanned)
+        return null
       } else if (sent.answer.ok) {
         flash = { code: view.basket.code, to: nextDept, moved: sent.answer.value.moved === true, saved: false }
         scanId = sent.answer.value.scan?.id ?? null
@@ -423,9 +444,6 @@ export function BasketPage({ code }: { readonly code: string }) {
     })
 
   /** Nothing in it is good: the basket stays, the team leader is told what is wrong; its red card says who comes. */
-  const [toldAt, setToldAt] = useState<number | null>(null)
-  /** The call that is only kept on this phone: said as such until the office has it. */
-  const [untold, setUntold] = useState<string | null>(null)
   const tellNone = (told: { readonly inEnglish: string; readonly asTapped: string }) =>
     act(async () => {
       if (!view) return { kind: 'unavailable' }
@@ -981,6 +999,7 @@ export function BasketPage({ code }: { readonly code: string }) {
         sign: sign && view ? { act: sign.act, stage: sign.stage, busy: sign.busy, pinProblem: sign.pinProblem, code: basketNameOf(view.basket.code), size: view.basket.words.size, pieces: tb('facts.pieces', { count: view.check?.standing?.garments ?? view.check?.rights?.garments ?? view.basket.quantity }), name: me.worker.displayName, secondName: view.check?.rights?.secondName ?? false, missing: notReleasedWords(tb, stillWaits(waitsAheadOf(view.check), sign.body.override?.reason), locale), without: sign.body.override ? labelReasonWords(sign.body.override.reason, locale) : null } : null,
         justPassed,
         label: { reason: labelReason, open: labelOpen, language: locale },
+        countWaits: view?.countWaits === true,
         sentBack: view?.sentBack ? { words: view.sentBack.note === null ? null : faultOfNote(view.sentBack.note, locale) } : null,
       }}
       onFrame={onFrame}
@@ -993,6 +1012,7 @@ export function BasketPage({ code }: { readonly code: string }) {
         code={view.basket.code}
         size={view.basket.words.size}
         toMeasure={Boolean(view.basket.toMeasure)}
+        cameBack={Boolean(view.sentBack)}
         garments={garmentsHere(view.basket)}
         next={nextDept}
         busy={busy}
@@ -1001,6 +1021,9 @@ export function BasketPage({ code }: { readonly code: string }) {
         onSend={(counts) => void done(counts)}
         onTell={(told) => void tellNone(told)}
       />
+    ) : null}
+    {askGoodNow && view ? (
+      <GoodNow code={basketNameOf(view.basket.code)} busy={busy} onNo={() => setAskGoodNow(false)} onYes={() => (setGoodNow(openPieceCall), setAskGoodNow(false), void sendDone())} />
     ) : null}
     <ToldLine at={toldAt} leader={me.permissions.includes('floor.lead')} />
     </>
