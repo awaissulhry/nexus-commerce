@@ -214,7 +214,11 @@
     "notifications": {
       "quality": {
         "releasePaper": "Basket {record} passed its check. A paper is missing: add it, then release the basket",
-        "releaseSecond": "Basket {record} passed its check. A second person must release it"
+        "releaseSecond": "Basket {record} passed its check. A second person must release it",
+        "releaseDeclaration": "Basket {record} passed its check. The EU declaration is missing: add it, then release the basket",
+        "releaseUserPaper": "Basket {record} passed its check. The paper for the user is missing: add it, then release the basket",
+        "releaseBothPapers": "Basket {record} passed its check. The EU declaration and the paper for the user are missing: add them, then release the basket",
+        "releaseCertificate": "Basket {record} passed its check. The certificate is missing: add it, then release the basket"
       },
       "mentioned": "{actor} mentioned you on {record}",
       "designerAsked": "{customer} asks for help with the graphics of {record}",

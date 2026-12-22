@@ -214,7 +214,11 @@
     "notifications": {
       "quality": {
         "releasePaper": "Il cesto {record} ha superato il controllo. Manca un documento: aggiungilo, poi rilascia il cesto",
-        "releaseSecond": "Il cesto {record} ha superato il controllo. Una seconda persona deve rilasciarlo"
+        "releaseSecond": "Il cesto {record} ha superato il controllo. Una seconda persona deve rilasciarlo",
+        "releaseDeclaration": "Il cesto {record} ha superato il controllo. Manca la dichiarazione UE: aggiungila, poi rilascia il cesto",
+        "releaseUserPaper": "Il cesto {record} ha superato il controllo. Manca il foglio per l’utilizzatore: aggiungilo, poi rilascia il cesto",
+        "releaseBothPapers": "Il cesto {record} ha superato il controllo. Mancano la dichiarazione UE e il foglio per l’utilizzatore: aggiungili, poi rilascia il cesto",
+        "releaseCertificate": "Il cesto {record} ha superato il controllo. Manca il certificato: aggiungilo, poi rilascia il cesto"
       },
       "mentioned": "{actor} ti ha menzionato su {record}",
       "designerAsked": "{customer} chiede aiuto con la grafica di {record}",

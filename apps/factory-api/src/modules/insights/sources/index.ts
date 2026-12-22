@@ -1,5 +1,6 @@
 import type { AttentionKind } from '@nexus/factory-domain/insights/attention'
 import type { Source } from './common'
+import { missingPapers } from './missing-papers'
 import { registerDuty, styleHold } from './compliance'
 import { invoiceSdi, invoiceToIssue } from './invoicing'
 import { mailToSort } from './mail'
@@ -80,4 +81,6 @@ export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
   WORK_ORDER_CHANGE: workOrderChanges,
   // The designer's wall: what waits for one press of the office (the Approvals tile; opened in the order's chat).
   DESIGNER_WAITS: designerWaits,
+  // A paper that checked pieces wait for.
+  PAPER_MISSING: missingPapers,
 })

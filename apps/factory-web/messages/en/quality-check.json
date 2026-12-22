@@ -169,7 +169,9 @@
     "SECOND_PERSON": "A second person must release it.",
     "NO_TEMPLATE": "This order was started without a garment label.",
     "NO_PRINTER": "No label printer here prints its garment label.",
-    "NOT_PRINTABLE": "Its garment label cannot be printed."
+    "NOT_PRINTABLE": "Its garment label cannot be printed.",
+    "DECLARATION_OF_CONFORMITY": "The EU declaration is missing.",
+    "USER_INFORMATION": "The paper for the user is missing."
   },
   "do": {
     "CERTIFICATE": "Add the certificate",

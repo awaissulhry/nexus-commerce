@@ -115,7 +115,8 @@
       "SHIPMENT_AT_RISK": "Shipments at risk of missing their promise",
       "REMINDER": "Reminders that came back",
       "WORK_ORDER_CHANGE": "Work order changes to apply",
-      "DESIGNER_WAITS": "Words and designs of designers to look at and send"
+      "DESIGNER_WAITS": "Words and designs of designers to look at and send",
+      "PAPER_MISSING": "Papers that checked pieces wait for"
     },
     "severity": {
       "HIGH": "Urgent",
@@ -676,7 +677,14 @@
       "DESIGNER_WAITS.ASK": "{name} asks to write to {customer} ({number}).",
       "DESIGNER_WAITS.blocks": "The customer gets nothing of it until you answer.",
       "why.DESIGNER_WAITS.threads_groups_manageOwn": "You look after what goes to this customer.",
-      "why.DESIGNER_WAITS.threads_groups_manage": "You look after what goes to this customer."
+      "why.DESIGNER_WAITS.threads_groups_manage": "You look after what goes to this customer.",
+      "PAPER_MISSING.DECLARATION": "The EU declaration of {style} is missing.",
+      "PAPER_MISSING.USER_INFORMATION": "The paper for the user of {style} is missing.",
+      "PAPER_MISSING.BOTH": "The EU declaration and the paper for the user of {style} are missing.",
+      "PAPER_MISSING.CERTIFICATE": "No certificate covers {style}.",
+      "PAPER_MISSING.blocks": "Checked and waiting for it: {baskets}.",
+      "why.PAPER_MISSING.compliance_declarations_manage": "You add the declarations and the papers for the user.",
+      "why.PAPER_MISSING.compliance_certificates_manage": "You keep the certificates."
     },
     "actions": {
       "menu": "Actions on {record}",

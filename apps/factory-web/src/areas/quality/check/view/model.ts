@@ -42,6 +42,8 @@ export interface QualityCheckModel {
   readonly signer: string
   /** "Make the standard label" of a product, drawn beside the wait that names it. */
   readonly labelAct?: ((styleId: string) => ReactNode) | undefined
+  /** "Add the paper…" of a product, for who keeps the declarations. */
+  readonly paperAct?: ((styleId: string) => ReactNode) | undefined
   readonly can: { readonly orders: boolean; readonly workOrders: boolean; readonly bundles: boolean; readonly record: boolean; readonly reverse: boolean }
 }
 

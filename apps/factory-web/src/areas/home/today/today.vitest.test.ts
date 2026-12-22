@@ -369,6 +369,7 @@ describe('navigation, pages, words and the design fixtures', () => {
     // B-W2b-385: inquiries waiting for us over a working day.
     used.add('today.kind.INQUIRY_WAITING')
     used.add('today.kind.DESIGNER_WAITS')
+    used.add('today.kind.PAPER_MISSING')
     // B-W2b-386: shipments at risk of missing their promise.
     used.add('today.kind.SHIPMENT_AT_RISK')
     for (const severity of ['HIGH', 'MEDIUM', 'LOW']) used.add(`today.severity.${severity}`)

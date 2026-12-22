@@ -115,7 +115,8 @@
       "SHIPMENT_AT_RISK": "Spedizioni a rischio di mancare la data promessa",
       "REMINDER": "Promemoria tornati",
       "WORK_ORDER_CHANGE": "Modifiche degli ordini di lavoro da applicare",
-      "DESIGNER_WAITS": "Parole e grafiche dei designer da guardare e inviare"
+      "DESIGNER_WAITS": "Parole e grafiche dei designer da guardare e inviare",
+      "PAPER_MISSING": "Documenti che i capi controllati aspettano"
     },
     "severity": {
       "HIGH": "Urgente",
@@ -676,7 +677,14 @@
       "DESIGNER_WAITS.ASK": "{name} chiede di scrivere a {customer} ({number}).",
       "DESIGNER_WAITS.blocks": "Il cliente non riceve nulla finché non rispondi.",
       "why.DESIGNER_WAITS.threads_groups_manageOwn": "Decidi tu cosa va a questo cliente.",
-      "why.DESIGNER_WAITS.threads_groups_manage": "Decidi tu cosa va a questo cliente."
+      "why.DESIGNER_WAITS.threads_groups_manage": "Decidi tu cosa va a questo cliente.",
+      "PAPER_MISSING.DECLARATION": "Manca la dichiarazione UE di {style}.",
+      "PAPER_MISSING.USER_INFORMATION": "Manca il foglio per l’utilizzatore di {style}.",
+      "PAPER_MISSING.BOTH": "Mancano la dichiarazione UE e il foglio per l’utilizzatore di {style}.",
+      "PAPER_MISSING.CERTIFICATE": "Nessun certificato copre {style}.",
+      "PAPER_MISSING.blocks": "Controllati e in attesa: {baskets}.",
+      "why.PAPER_MISSING.compliance_declarations_manage": "Aggiungi tu le dichiarazioni e i fogli per l’utilizzatore.",
+      "why.PAPER_MISSING.compliance_certificates_manage": "Tieni tu i certificati."
     },
     "actions": {
       "menu": "Azioni su {record}",

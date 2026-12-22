@@ -1,0 +1,47 @@
+{
+  "act": "Aggiungi il documento…",
+  "title": "Aggiungi il documento",
+  "titleOf": "Aggiungi il documento · {product}",
+  "close": "Chiudi",
+  "upload": "Carica",
+  "reading": "Leggo che cosa manca…",
+  "again": "Riprova",
+  "nothing": "Non manca più nessun documento. I capi si possono rilasciare.",
+  "who": "Il documento lo aggiunge chi tiene le dichiarazioni.",
+  "signed": {
+    "title": "Ho il documento firmato",
+    "body": "Il PDF viene conservato e vale subito. Poi i capi si possono rilasciare."
+  },
+  "draft": {
+    "title": "Non è ancora firmato",
+    "body": "Prepara una bozza per il tuo consulente DPI. Una bozza non sblocca niente: i capi aspettano il PDF firmato.",
+    "DECLARATION_OF_CONFORMITY": "Bozza della dichiarazione",
+    "USER_INFORMATION": "Bozza del foglio per l’utilizzatore"
+  },
+  "kind": {
+    "DECLARATION_OF_CONFORMITY": "Dichiarazione UE",
+    "USER_INFORMATION": "Foglio per l’utilizzatore"
+  },
+  "language": "Lingua: {paper}",
+  "choose": "Scegli il PDF…",
+  "change": "Un altro PDF…",
+  "chooseOf": "Scegli il PDF: {paper}, {language}",
+  "onFile": "Aggiunto",
+  "held": {
+    "busy": "Invio in corso.",
+    "noFile": "Scegli prima un PDF."
+  },
+  "file": {
+    "notPdf": "Il documento firmato è solo un PDF.",
+    "tooBig": "Il file supera i 50 MB.",
+    "empty": "Questo file è vuoto."
+  },
+  "problem": {
+    "failed": "Non è andata. Riprova.",
+    "forbidden": "Il tuo ruolo non aggiunge documenti.",
+    "offline": "Il server non risponde. Riprova.",
+    "refused": "Non aggiunto."
+  },
+  "added_one": "Il documento è aggiunto.",
+  "added_other": "{count} documenti aggiunti."
+}

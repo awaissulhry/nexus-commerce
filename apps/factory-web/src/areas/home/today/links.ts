@@ -19,6 +19,8 @@ export function queueItem(item: TodayItem, prefix: string, built: ReadonlySet<st
   if (item.kind === 'PORTAL_ORDER_REQUEST' && built.has(INCOMING_PAGE)) return { ...item, href: catalogueOrderHref(prefix, item.record.id), reviewHref: null }
   // ── end B-TH-239 ──
   // The designer's wall: what waits is answered on its card in the order's chat, so the row opens the order at its conversation.
+  // A paper that checked pieces wait for: the window that adds it is open.
+  if (item.kind === 'PAPER_MISSING') return { ...item, href: item.words.sentence.key === 'PAPER_MISSING.CERTIFICATE' ? `${prefix}/compliance/certificates?new=1` : `${prefix}/compliance/declarations?add=${encodeURIComponent(item.record.id)}`, reviewHref: null }
   if (item.kind === 'DESIGNER_WAITS') return { ...item, href: `${prefix}${chatOfOrder(item.record)}`, reviewHref: null }
   const href = `${prefix}${attentionAddress(item.kind, { type: item.record.type, id: item.record.id, label: item.record.label, companyId: item.companyId, siteId: item.siteId }, built)}`
   const ownReview = item.decide === 'REVIEW' && !DECIDED_HERE.has(item.kind) && hasRecordPage(item.record.type, built)

@@ -169,7 +169,9 @@
     "SECOND_PERSON": "Deve rilasciarlo una seconda persona.",
     "NO_TEMPLATE": "Questo ordine è partito senza etichetta del capo.",
     "NO_PRINTER": "Qui nessuna stampante stampa la sua etichetta.",
-    "NOT_PRINTABLE": "La sua etichetta non si può stampare."
+    "NOT_PRINTABLE": "La sua etichetta non si può stampare.",
+    "DECLARATION_OF_CONFORMITY": "Manca la dichiarazione UE.",
+    "USER_INFORMATION": "Manca il foglio per l’utilizzatore."
   },
   "do": {
     "CERTIFICATE": "Aggiungi il certificato",

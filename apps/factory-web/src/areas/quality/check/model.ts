@@ -283,6 +283,18 @@ export function wayTo(wait: Pick<Wait, 'code' | 'mine' | 'styleId' | 'papers'>, 
   }
 }
 
+/**
+ * The work order whose pieces wait for this product's paper: of the baskets chosen, else of what the last press left waiting. The window asks
+ * exactly what THAT release waits for (its revision, its label's languages); null: the product's own answer.
+ */
+export function orderWaitingFor(styleId: string, rows: readonly Pick<WaitingRow, 'bundleId' | 'workOrderId'>[], baskets: readonly CheckBasket[], outcome: Outcome | null, waiting: readonly Pick<WaitingRow, 'bundleId' | 'workOrderId'>[]): string | null {
+  const names = (waits: readonly Pick<Wait, 'styleId'>[] | undefined) => (waits ?? []).some((wait) => wait.styleId === styleId)
+  const chosen = baskets.find((basket) => names(basket.check?.standing?.waits) || names(basket.check?.rights?.waits))
+  if (chosen && rows.some((row) => row.workOrderId === chosen.basket.workOrderId)) return chosen.basket.workOrderId
+  const left = outcome?.waits.find((row) => names(row.waits))
+  return waiting.find((row) => row.bundleId === left?.bundleId)?.workOrderId ?? null
+}
+
 /** What the press did, basket by basket. */
 export interface Outcome {
   readonly released: readonly { readonly bundleId: string; readonly code: string; readonly releaseId: string }[]
@@ -303,7 +315,7 @@ export function outcomeOf(results: readonly PassResult[], codeOf: (bundleId: str
 /** The waits the page has words for; another one is said with the API's own sentence. */
 export const WAIT_CODES = ['DOCUMENTS', 'CERTIFICATE', 'COMPLIANCE', 'LOTS', 'LABELS', 'SECOND_PERSON'] as const
 /** The key of a wait's words: a missing label says why there is none. */
-export const waitWords = (wait: Pick<Wait, 'code' | 'label'>): string => (wait.code === 'LABELS' && (LABEL_WAITS as readonly string[]).includes(wait.label ?? '') ? `wait.${wait.label}` : `wait.${wait.code}`)
+export const waitWords = (wait: Pick<Wait, 'code' | 'label'> & { readonly papers?: Wait['papers'] | undefined }): string => (wait.code === 'DOCUMENTS' && wait.papers?.length === 1 ? `wait.${wait.papers[0]}` : wait.code === 'LABELS' && (LABEL_WAITS as readonly string[]).includes(wait.label ?? '') ? `wait.${wait.label}` : `wait.${wait.code}`)
 export const knownWait = (code: string): boolean => (WAIT_CODES as readonly string[]).includes(code)
 
 // ---- not good: send back ----------------------------------------------------------------------------------------------------------

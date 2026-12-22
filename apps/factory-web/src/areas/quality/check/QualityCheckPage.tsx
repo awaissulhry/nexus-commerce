@@ -11,12 +11,13 @@ import { companyPrefix } from '../../../lib/session/session'
 import { undoRefusalSaid } from '../../../lib/undo/model'
 import { useUndo } from '../../../lib/undo/use-undo'
 import { useUndoWords } from '../../../lib/undo/words'
+import { AddPaperAct } from '../../../record-panels/add-paper/AddPaperAct'
 import { StandardLabelAct } from '../../../record-panels/standard-label/StandardLabelAct'
 import { isStepUpCancelled, liveMatches, useLive, useStepUp } from '../_shared/hooks'
 import { failedAgain, failedRead, problemKey, qualityCan, ready, reading, type Notice, type Read } from '../_shared/model'
 import { QualityMessages, StepUpDialog } from '../_shared/parts'
 import { passBaskets, readCheckBasket, readChecks, sendBack, undoRelease, type CheckBasket, type Checks } from './api'
-import { aheadOf, allOf, backMoves, CHECK_EVENTS, CHECK_NS, draftFor, groupsOf, kindOf, labelReasonOf, NEW_DRAFT, outcomeOf, passBody, readsFor, SHOW_ALL, stillThere, tabOf, toggled, type Draft, type Outcome, type Show } from './model'
+import { aheadOf, allOf, backMoves, CHECK_EVENTS, CHECK_NS, draftFor, groupsOf, kindOf, labelReasonOf, NEW_DRAFT, orderWaitingFor, outcomeOf, passBody, readsFor, SHOW_ALL, stillThere, tabOf, toggled, type Draft, type Outcome, type Show } from './model'
 import type { BackState, NotGoodState, QualityCheckAction } from './view/model'
 import { QualityCheckView } from './view/QualityCheckView'
 
@@ -296,6 +297,18 @@ function QualityCheckContainer() {
           signer: session.user.displayName,
           // The label made, the lists and the piece are read again: the wait is gone.
           labelAct: (styleId) => <StandardLabelAct key={styleId} styleId={styleId} onMade={() => void load()} />,
+          // The paper added, the lists and the piece are read again; every paper in, what the last press said about it is over.
+          paperAct: (styleId) => (
+            <AddPaperAct
+              key={styleId}
+              styleId={styleId}
+              workOrderId={orderWaitingFor(styleId, rows, baskets.value ?? [], outcome, checks.value?.waiting ?? [])}
+              onAdded={(all) => {
+                if (all) setOutcome(null)
+                void load()
+              }}
+            />
+          ),
           can: { orders: holds.has('orders.view') || holds.has('orders.view.own'), workOrders: quality.workOrdersView, bundles: holds.has('production.bundles.view'), record: quality.inspectionsRecord, reverse: quality.garmentsReverse },
         }}
         onAction={onAction}

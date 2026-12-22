@@ -126,6 +126,8 @@ export const ATTENTION_KINDS = [
   // The designer's wall: what a factory designer handed over for a customer (words, a finished design, the wish to write) and waits for one
   // press of whoever may pass it on; answered in the order's chat.
   'DESIGNER_WAITS',
+  // Pieces passed their check and lie still because a paper is missing: for the one who adds it, until it is there.
+  'PAPER_MISSING',
 ] as const
 export type AttentionKind = (typeof ATTENTION_KINDS)[number]
 
@@ -439,6 +441,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: [THREADS_GROUPS_MANAGE_OWN, THREADS_GROUPS_MANAGE],
     decide: 'OPEN',
     live: ['thread.designer_waits', 'thread.designer_answered', 'thread.designer_contact'],
+  }),
+  // A paper that checked pieces wait for (modules/insights/sources/missing-papers.ts), added in one window.
+  PAPER_MISSING: rule({
+    kind: 'PAPER_MISSING',
+    category: 'ALERT',
+    label: 'Papers that checked pieces wait for',
+    view: CERTIFICATES_VIEW,
+    act: [DECLARATIONS_MANAGE, CERTIFICATES_MANAGE],
+    decide: 'OPEN',
+    live: ['quality.release_waits', 'quality.garments_released', 'style.compliance_document_issued', 'style.compliance_document_replaced', 'compliance.certificate_changed'],
   }),
   // B-W2b-307: an SMV change proposed by someone else, waiting for a second person (never its proposer).
   SMV_CHANGE: rule({

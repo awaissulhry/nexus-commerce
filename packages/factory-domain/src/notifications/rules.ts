@@ -131,6 +131,10 @@ export const MESSAGE_TEMPLATES = {
   'notifications.planning.gateStartedBefore': { en: '{actor} started order {record} before a gate you own', it: '{actor} ha avviato l’ordine {record} prima di un gate di cui sei responsabile' },
   // A basket passed its final check and waits for its release (modules/quality/final/notices.ts): to who keeps the paper that is
   // missing, or to who may release it as the second person ({record}: the basket's code).
+  'notifications.quality.releaseDeclaration': { en: 'Basket {record} passed its check. The EU declaration is missing: add it, then release the basket', it: 'Il cesto {record} ha superato il controllo. Manca la dichiarazione UE: aggiungila, poi rilascia il cesto' },
+  'notifications.quality.releaseUserPaper': { en: 'Basket {record} passed its check. The paper for the user is missing: add it, then release the basket', it: 'Il cesto {record} ha superato il controllo. Manca il foglio per l’utilizzatore: aggiungilo, poi rilascia il cesto' },
+  'notifications.quality.releaseBothPapers': { en: 'Basket {record} passed its check. The EU declaration and the paper for the user are missing: add them, then release the basket', it: 'Il cesto {record} ha superato il controllo. Mancano la dichiarazione UE e il foglio per l’utilizzatore: aggiungili, poi rilascia il cesto' },
+  'notifications.quality.releaseCertificate': { en: 'Basket {record} passed its check. The certificate is missing: add it, then release the basket', it: 'Il cesto {record} ha superato il controllo. Manca il certificato: aggiungilo, poi rilascia il cesto' },
   'notifications.quality.releasePaper': { en: 'Basket {record} passed its check. A paper is missing: add it, then release the basket', it: 'Il cesto {record} ha superato il controllo. Manca un documento: aggiungilo, poi rilascia il cesto' },
   'notifications.quality.releaseSecond': { en: 'Basket {record} passed its check. A second person must release it', it: 'Il cesto {record} ha superato il controllo. Una seconda persona deve rilasciarlo' },
   // B-W2b-125 (modules/safety/incidents/notices.ts): a new incident report to the safety roles ({title}: the kind), an INAIL
