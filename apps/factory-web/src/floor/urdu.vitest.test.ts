@@ -114,11 +114,10 @@ describe('the design system\'s floor parts, right to left (packages/ui is frozen
     }
   })
 
-  it('the two icons that point the reading way (the reason grid\'s pager, the pads\' backspace) are turned by floor.css', () => {
+  it('the icon that points the reading way (the reason grid\'s pager) is turned by floor.css; the number pads keep 1 2 3 and their backspace (pin-direction)', () => {
     expect(readFileSync(join(UI, 'floor/ReasonGrid/ReasonGrid.tsx'), 'utf8')).toMatch(/ChevronLeft|ChevronRight/)
     const css = readFileSync(join(HERE, 'floor.css'), 'utf8')
     expect(css).toContain(".nds-floor-reasons-pager .lucide-chevron-left")
-    expect(css).toContain('.lucide-delete')
     expect(css).toContain(':lang(ur)')
   })
 

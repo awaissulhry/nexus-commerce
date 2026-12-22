@@ -129,6 +129,12 @@
   width: 60%;
   height: 60%;
 }
+/* A number pad (a PIN, a quantity) reads 1 2 3 from left to right in every language, also in Urdu: so it is on every phone and cash machine,
+   and a PIN is typed by habit. Its dots fill the same way, and its delete key takes the last digit, on the right. The words around it keep the direction of the language. */
+.nds-floor-pin-dots,
+.nds-floor-pin-keys {
+  direction: ltr;
+}
 .fw-floor-section {
   display: flex;
   flex-direction: column;
@@ -637,7 +643,6 @@
    build/notes/owb-fl7.md for the Owner). */
 [dir='rtl'] .nds-floor-reasons-pager .lucide-chevron-left,
 [dir='rtl'] .nds-floor-reasons-pager .lucide-chevron-right,
-[dir='rtl'] :is(.nds-floor-pin, .nds-floor-qty) .lucide-delete,
 [dir='rtl'] .fw-floor-home .lucide-arrow-left,
 [dir='rtl'] .fw-mirror {
   transform: scaleX(-1);
