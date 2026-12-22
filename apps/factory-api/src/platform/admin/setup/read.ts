@@ -67,7 +67,7 @@ export async function readSetup(caller: CommandCaller): Promise<SetupView> {
     let numbers: SetupView['numbers'] = null
     if (holds(actor, NUMBERING_VIEW)) {
       const companies = await client.company.findMany({
-        where: { AND: [scopeWhere(actor, NUMBERING_VIEW, { company: { field: 'id' } }) as Prisma.CompanyWhereInput, { status: 'ACTIVE' }] },
+        where: { AND: [scopeWhere(actor, NUMBERING_VIEW, { company: 'id' }) as Prisma.CompanyWhereInput, { status: 'ACTIVE' }] },
         orderBy: { code: 'asc' },
         select: { id: true, code: true, legalName: true, tradeName: true },
       })
@@ -110,7 +110,7 @@ export async function readSetup(caller: CommandCaller): Promise<SetupView> {
     let baskets: SetupView['baskets'] = null
     if (holds(actor, PRODUCTION_SETTINGS_VIEW)) {
       const sites = await client.site.findMany({
-        where: { AND: [scopeWhere(actor, PRODUCTION_SETTINGS_VIEW, { company: { field: 'companyId' }, site: { field: 'id' } }) as Prisma.SiteWhereInput, { kind: 'PLANT', status: 'ACTIVE' }] },
+        where: { AND: [scopeWhere(actor, PRODUCTION_SETTINGS_VIEW, { company: 'companyId', site: 'id' }) as Prisma.SiteWhereInput, { kind: 'PLANT', status: 'ACTIVE' }] },
         orderBy: [{ code: 'asc' }, { id: 'asc' }],
         select: { id: true, companyId: true, name: true },
       })

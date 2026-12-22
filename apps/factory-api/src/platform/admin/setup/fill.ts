@@ -33,8 +33,8 @@ import { missingMachines, missingScales, officeContextOf } from './read'
  * A part asked for without its right is left out and named in `left`: the others are still made. With no right at all: 403.
  */
 export async function fillIn(caller: CommandCaller, body: FillBody, idempotencyKey?: string): Promise<FillResult> {
-  const context = officeContextOf(caller)
-  const actor = actorOf(context)
+  const office = officeOf(caller)
+  const actor = actorOf(officeContextOf(caller))
   const left = new Set<FillPart>()
   const allowed = <T>(part: FillPart, asked: readonly T[], may: (entry: T) => boolean): T[] =>
     asked.filter((entry) => {
@@ -53,7 +53,7 @@ export async function fillIn(caller: CommandCaller, body: FillBody, idempotencyK
   const ticked = allowed('departments', body.departments ?? [], () => keepsDepartments)
   const centres = allowed('departments', body.workCentres ? [true] : [], () => keepsDepartments).length > 0
   const baskets = allowed('baskets', sites, (site) => can(actor, PRODUCTION_SETTINGS_MANAGE, { companyId: site.companyId, siteId: site.id }))
-  const machines = allowed('machines', body.machines ? [true] : [], () => mayManageLists(officeOf(caller))).length > 0
+  const machines = allowed('machines', body.machines ? [true] : [], () => mayManageLists(office)).length > 0
   if (left.size > 0 && numbers.length === 0 && !sizes && ticked.length === 0 && !centres && baskets.length === 0 && !machines) {
     throw new ForbiddenError('Filling in needs the right to keep the number series, the products, the departments, the floor rules or the machines.')
   }
@@ -92,8 +92,7 @@ export async function fillIn(caller: CommandCaller, body: FillBody, idempotencyK
     }
 
     // The press itself, also when everything was there already (every command is audited).
-    const company = await tx.company.findFirst({ orderBy: { createdAt: 'asc' }, select: { id: true } })
-    tools.audit({ recordType: 'Company', recordId: company?.id ?? tools.context.tenantId!, companyId: null, after: { filledIn: made } })
+    tools.audit({ recordType: 'Tenant', recordId: office.tenantId, companyId: null, after: { filledIn: made } })
     return { made, left: [...left] }
   }).catch((error: unknown) => {
     // Another person made one of the same things in the same moment.
