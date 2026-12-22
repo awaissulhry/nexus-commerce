@@ -204,7 +204,8 @@
     "STOP_PROMISE_TO_PAY": "Fermato: il cliente ha promesso di pagare entro un giorno non ancora passato.",
     "STOP_CREDIT_PENDING": "Fermato: è in arrivo una nota di credito per una sua fattura.",
     "RIBA_IN_COLLECTION": "Ri.Ba. all'incasso: la banca presenta una sua rata alla scadenza.",
-    "PAYMENT_PROCESSING": "Pagamento in corso: un pagamento con carta o SEPA, o una riga di banca che la paga, è in lavorazione."
+    "PAYMENT_PROCESSING": "Pagamento in corso: un pagamento con carta o SEPA, o una riga di banca che la paga, è in lavorazione.",
+    "SAID_PAID": "Dicono di aver pagato: il cliente ha premuto “Ho pagato” e nessuno ha ancora risposto."
   },
   "reminder": {
     "byHand": "Preparato a mano",

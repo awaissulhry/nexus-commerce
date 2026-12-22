@@ -4,9 +4,10 @@ import { describe, expect, it } from 'vitest'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { createTranslator, messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
+import { HELD_REASONS } from '../../receivables/api'
 import type { Asked, Press } from './api'
 import { designScreen, LOOK, PRESS, UNSENT, WORK } from './demo/fixtures'
-import { answerOf, beforeOf, deskAddressOf, groupsOf, mayTick, picksOf, pressProblemOf, rowOf, saidOf, tabShown, waitingCount, warningsOf, type Row } from './model'
+import { answerOf, beforeOf, deskAddressOf, groupsOf, hardHolds, mayTick, picksOf, pressProblemOf, rowOf, saidOf, tabShown, waitingCount, warningsOf, type Row } from './model'
 
 /** Finance › Invoices: what waits and in which order, what may be picked and what it becomes, what a press answers, and every state drawn in both languages. */
 const drawn = (id: string, locale: (typeof LOCALES)[number] = 'en'): string => {
@@ -57,6 +58,13 @@ describe('picking several', () => {
 })
 
 describe('before and after the press', () => {
+  it('"I paid" may be passed with a reason, a recorded stop may not: it is lifted; every hold has its words', () => {
+    const held = (code: string) => ({ code, words: '' }) as Parameters<typeof hardHolds>[0][number]
+    expect(hardHolds([held('SAID_PAID'), held('UNPLACED_PAYMENT')])).toEqual([])
+    expect(hardHolds([held('SAID_PAID'), held('STOP_DISPUTE'), held('CHANGED')]).map((entry) => entry.code)).toEqual(['STOP_DISPUTE', 'CHANGED'])
+    for (const locale of LOCALES) for (const code of HELD_REASONS) expect(createTranslator(locale, messagesFor(locale, ['finance-desk'])['finance-desk']!)(`late.why.${code}`), code).not.toContain('late.why')
+  })
+
   it('the mail is ticked when there is somebody to write to, the tax office only with a connection', () => {
     expect(beforeOf(LOOK)).toMatchObject({ mail: true, taxOffice: true, contactId: LOOK.mail.contacts[0]!.id })
     expect(beforeOf({ ...LOOK, taxOffice: 'none', mail: { contacts: [], problem: 'NO_CONTACT' } })).toMatchObject({ mail: false, taxOffice: false, contactId: null })
@@ -77,6 +85,9 @@ describe('before and after the press', () => {
     expect(pressProblemOf(refused[0]!.problems[0]!)).toEqual({ from: 'finance-desk', key: 'why.PRESSED_ALREADY' })
     expect(pressProblemOf({ code: 'BUYER', path: 'party', message: '' })).toEqual({ from: 'finance', key: 'check.BUYER' })
     expect(pressProblemOf({ code: 'version', path: 'body/version', message: '' }).key).toBe('why.VERSION')
+    // What holds a reminder is said in the words of its own side; one row that broke says so, the others went.
+    expect(pressProblemOf({ code: 'HOLD_SAID_PAID', path: 'override/HOLD_SAID_PAID', message: '' })).toEqual({ from: 'finance-desk', key: 'late.why.SAID_PAID' })
+    expect(pressProblemOf({ code: 'INTERNAL_ERROR', path: '', message: '' })).toEqual({ from: 'finance-desk', key: 'why.INTERNAL_ERROR' })
   })
 })
 

@@ -96,6 +96,8 @@ export const listPressesContract = defineContract({ querystring: input({ company
 export const askRemindersContract = defineContract({
   body: input({
     items: z.array(input({ id: id(), version: z.number().int().min(1), subject: z.string().trim().min(1).max(200).optional(), body: money.price(z.string().trim().min(1).max(8000)).optional() })).min(1).max(MAX_PRESSES),
+    /** "Send it anyway", with why: money that may pay it, "I paid" … A stop somebody recorded is lifted, not passed. */
+    override: overrideField().optional(),
   }),
   response: { 201: output({ results: z.array(output({ index: z.number().int(), press: pressView.nullable(), problems: z.array(problem) })), waitSeconds: z.number().int() }) },
 })

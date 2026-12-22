@@ -204,7 +204,8 @@
     "STOP_PROMISE_TO_PAY": "Stopped: the customer promised to pay by a day that has not passed.",
     "STOP_CREDIT_PENDING": "Stopped: a credit note is coming for one of its invoices.",
     "RIBA_IN_COLLECTION": "Ri.Ba. collecting: the bank presents one of its instalments on its due day.",
-    "PAYMENT_PROCESSING": "Payment in progress: a card or SEPA payment, or a bank line that pays it, is being processed."
+    "PAYMENT_PROCESSING": "Payment in progress: a card or SEPA payment, or a bank line that pays it, is being processed.",
+    "SAID_PAID": "They say they paid: the customer pressed “I paid” and nobody has answered yet."
   },
   "reminder": {
     "byHand": "Prepared by hand",

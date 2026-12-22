@@ -17,10 +17,21 @@ export type PressStatus = (typeof PRESS_STATUSES)[number]
 export const PRESS_WAIT_MS = UNDO_NOTICE_WAIT_MS
 /** The seconds the screen shows Undo for. */
 export const PRESS_UNDO_SECONDS = 10
+/** What each further row of one press adds to its wait: half of it to ask the row, half to take it back. */
+export const PRESS_ROW_MS = 1000
 /** So long after its time a press that is not done is worth a person's look (the worker tries again by itself meanwhile). */
 export const PRESS_LATE_MS = 5 * 60_000
 /** At most this many rows in one press ("Invoice and send 12"). */
 export const MAX_PRESSES = 50
+
+/** The one moment a whole press goes at: all its rows together, with room to ask each and to take each back. */
+export const pressGoesAt = (pressed: Date, rows: number): Date => new Date(pressed.getTime() + PRESS_WAIT_MS + (Math.max(1, rows) - 1) * PRESS_ROW_MS)
+/** What stays of the wait for the server itself once the screen's seconds are over: the Undo's own way, row after row. */
+const undoRoomMs = (rows: number): number => PRESS_WAIT_MS - PRESS_UNDO_SECONDS * 1000 - 1000 + ((Math.max(1, rows) - 1) * PRESS_ROW_MS) / 2
+/** Another row is still asked: whoever pressed keeps the full seconds of Undo after it. */
+export const mayAskAnother = (goesAt: Date, now: Date, rows: number): boolean => goesAt.getTime() - now.getTime() >= PRESS_UNDO_SECONDS * 1000 + undoRoomMs(rows)
+/** The seconds of Undo that are really left when the answer goes out: never more than the server still keeps. */
+export const undoSecondsLeft = (goesAt: Date, now: Date, rows: number): number => Math.min(PRESS_UNDO_SECONDS, Math.max(1, Math.floor((goesAt.getTime() - now.getTime() - undoRoomMs(rows)) / 1000)))
 
 /** How long a job still waits for the press's time (never below 0). */
 export const pressWaitMs = (goesAt: Date | string, now: Date): number => Math.max(0, new Date(goesAt).getTime() - now.getTime())
@@ -53,6 +64,7 @@ export const PRESS_REFUSED = {
   GONE: 'It is not there any more.',
   ALREADY: 'Somebody else did it already.',
   NO_RIGHT: 'The person who pressed may not do this any more.',
+  FAILED: 'It could not be done, and nothing went out. Press again.',
 } as const
 export type PressRefused = keyof typeof PRESS_REFUSED
 

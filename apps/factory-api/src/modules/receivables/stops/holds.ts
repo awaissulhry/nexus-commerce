@@ -11,6 +11,7 @@ import type { Reader } from '../store'
  *   RIBA_IN_COLLECTION   one of its instalments is in an issued Ri.Ba. batch, not settled yet (the bank is collecting it)
  *   PAYMENT_PROCESSING   a card or SEPA payment of it in progress (a payment intent not finished), or a bank line that surely
  *                        pays it (a HIGH suggestion) waits to be accepted
+ *   SAID_PAID            the customer said "I paid" and nobody answered yet: whatever paper they named, the money may be for any of theirs
  * W2a's own (money on account, a credit note drafted, a deposit to carry) stay in the reminder view.
  */
 export async function reminderHoldsOf(db: Reader, invoiceIds: readonly string[], today: BusinessDate): Promise<Map<string, HeldReason[]>> {
@@ -31,5 +32,8 @@ export async function reminderHoldsOf(db: Reader, invoiceIds: readonly string[],
   for (const intent of intents) if (intent.invoiceId) add(intent.invoiceId, 'PAYMENT_PROCESSING')
   const lines = await db.bankMatch.findMany({ where: { acceptedAt: null, confidence: 'HIGH', invoiceIds: { hasSome: ids } }, select: { invoiceIds: true } })
   for (const line of lines) for (const invoiceId of line.invoiceIds) if (ids.includes(invoiceId)) add(invoiceId, 'PAYMENT_PROCESSING')
+  const owed = await db.invoice.findMany({ where: { id: { in: ids } }, select: { id: true, companyId: true, buyerPartyId: true } })
+  const said = owed.length === 0 ? [] : await db.paymentNotice.findMany({ where: { state: 'OPEN', companyId: { in: owed.map((row) => row.companyId) }, partyId: { in: owed.map((row) => row.buyerPartyId) } }, select: { companyId: true, partyId: true } })
+  for (const invoice of owed) if (said.some((notice) => notice.companyId === invoice.companyId && notice.partyId === invoice.buyerPartyId)) add(invoice.id, 'SAID_PAID')
   return new Map([...held].map(([invoiceId, reasons]) => [invoiceId, [...reasons]]))
 }

@@ -72,7 +72,7 @@ export interface InvoiceAsk {
 
 export const listPresses = (api: ApiClient, companyId: string, signal?: AbortSignal): Promise<Press[]> => api.get('/invoicing/presses', { query: { companyId }, schema: z.object({ presses: z.array(pressSchema) }), signal }).then((answer) => answer.presses)
 export const askInvoices = (api: ApiClient, body: InvoiceAsk, idempotencyKey: string): Promise<Asked> => api.post('/invoicing/presses/invoices', { body, schema: asked, idempotencyKey })
-export const askReminders = (api: ApiClient, items: readonly { readonly id: string; readonly version: number; readonly subject?: string; readonly body?: string }[], idempotencyKey: string): Promise<Asked> => api.post('/invoicing/presses/reminders', { body: { items }, schema: asked, idempotencyKey })
+export const askReminders = (api: ApiClient, items: readonly { readonly id: string; readonly version: number; readonly subject?: string; readonly body?: string }[], idempotencyKey: string, override?: OverrideInput): Promise<Asked> => api.post('/invoicing/presses/reminders', { body: { items, ...(override ? { override } : {}) }, schema: asked, idempotencyKey })
 export const undoPresses = (api: ApiClient, pressIds: readonly string[], idempotencyKey: string): Promise<{ takenBack: number; refused: { id: string; code: string; number: string | null }[] }> =>
   api.post('/invoicing/presses/undo', { body: { pressIds }, schema: z.object({ takenBack: z.number(), refused: z.array(z.object({ id: z.string(), code: z.string(), number: z.string().nullable() })) }), idempotencyKey })
 

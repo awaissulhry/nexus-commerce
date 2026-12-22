@@ -1,12 +1,13 @@
 import type { Prisma } from '@nexus/factory-db'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { DomainError, InvalidStateError, isDomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { issueStops } from '@nexus/factory-domain/invoicing/checks'
 import { INVOICES_ISSUE, INVOICES_MANAGE, INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
-import { PRESS_UNDO_SECONDS } from '@nexus/factory-domain/invoicing/presses/rules'
+import { mayAskAnother, PRESS_UNDO_SECONDS, pressGoesAt, undoSecondsLeft } from '@nexus/factory-domain/invoicing/presses/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
+import { mapError } from '../../../core/errors'
 import { serverClock } from '../../../core/time'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { draftFromDdtsInCommand, draftPlanOf, scopeOfDdts, type DraftPlan, type DraftScope } from '../from-shipment/draft'
@@ -21,7 +22,7 @@ import { insertPress, pressViews, problemRows, readPress, type PressProblem, typ
  * "Invoice and send" (invoices.issue, a fresh code): one press makes the invoice of goods that left (or takes a draft), checks all the issue
  * will check, and keeps the press on the server. Nothing is final yet: the number is taken by the worker when the seconds are over (./go.ts),
  * also when the person closed the page; until then one press takes it back (./undo.ts), and a draft made for it goes with it. Several rows
- * are several commands: a row that cannot go says why, the others go.
+ * are several commands and ONE moment they go at: a row that cannot go says why, the others go.
  */
 
 export interface GoodsInput {
@@ -91,7 +92,7 @@ export async function draftOfGoods(tools: CommandTools, goods: GoodsInput, known
   return (await readInvoice(tools.tx, made.invoice.id))!
 }
 
-async function askOne(caller: CommandCaller, item: AskInput['items'][number], body: AskInput, index: number, idempotencyKey: string | undefined): Promise<string> {
+async function askOne(caller: CommandCaller, item: AskInput['items'][number], body: AskInput, index: number, goesAt: Date, idempotencyKey: string | undefined): Promise<string> {
   const path = `body/items/${index}`
   const known = await goodsPlan(caller, item, path, INVOICES_ISSUE)
   const draft = known.draft
@@ -112,7 +113,7 @@ async function askOne(caller: CommandCaller, item: AskInput['items'][number], bo
         if (way === null || way === 'none') throw new ValidationError('This company has no connection to the tax office.', [{ path: 'body/taxOffice', message: 'Leave it out: the e-invoice file goes another way.' }])
       }
       const asked = { mail: body.mail, taxOffice: body.taxOffice, ...(item.contactId ? { contactId: item.contactId } : {}), ...(body.message ? { message: body.message } : {}), ...(body.override ? { override: body.override } : {}), ...(body.periodLockOverride ? { periodLockOverride: body.periodLockOverride } : {}) }
-      return { pressId: await insertPress(tools, { companyId: invoice.companyId, partyId: invoice.buyerPartyId, kind: 'INVOICE_SEND', recordId: invoice.id, recordVersion: invoice.version, madeRecord: draft === null, asked: asked as unknown as Prisma.InputJsonObject }) }
+      return { pressId: await insertPress(tools, goesAt, { companyId: invoice.companyId, partyId: invoice.buyerPartyId, kind: 'INVOICE_SEND', recordId: invoice.id, recordVersion: invoice.version, madeRecord: draft === null, asked: asked as unknown as Prisma.InputJsonObject }) }
     },
   )
   return result.pressId
@@ -122,37 +123,59 @@ async function askOne(caller: CommandCaller, item: AskInput['items'][number], bo
 const pressedTwice = (error: unknown): boolean => (error as { code?: string } | null)?.code === 'P2002'
 export const TWICE: PressProblem = Object.freeze({ code: 'PRESSED_ALREADY', path: 'press/PRESSED_ALREADY', message: 'Somebody pressed on it just now: it is on its way.' })
 
-/** Runs each row's own command; a refusal is that row's answer. One row alone that is refused is still an answer, never an error page. */
-export async function askEach(rows: readonly unknown[], one: (index: number) => Promise<string>): Promise<{ index: number; pressId: string | null; problems: PressProblem[] }[]> {
+/** The rows before it took so long that this one would have cost them their seconds of Undo. */
+export const NO_TIME: PressProblem = Object.freeze({ code: 'NO_TIME', path: 'press/NO_TIME', message: 'There was no time for this one: press again.' })
+/** Where an error nobody expected is written down: its row only says that it did not go. */
+export type PressLog = (error: unknown) => void
+
+/** Any error as a row's answer, in the words an error page would have had; one nobody expected goes to the log too. */
+export function rowProblems(error: unknown, log?: PressLog): PressProblem[] {
+  if (pressedTwice(error)) return [TWICE]
+  const mapped = mapError(error, 'office')
+  if (mapped.unexpected) log?.(error)
+  return problemRows(mapped.issues ?? [], mapped.message, mapped.code.toUpperCase())
+}
+
+/**
+ * Runs each row's own command; whatever stops it is that row's answer, never an error page: the rows before it are kept and go. All rows go
+ * at one moment, taken before the first is asked, with room for all of them.
+ */
+export async function askEach(rows: readonly unknown[], one: (index: number, goesAt: Date) => Promise<string>, log?: PressLog): Promise<{ index: number; pressId: string | null; problems: PressProblem[] }[]> {
+  const goesAt = pressGoesAt(serverClock.now(), rows.length)
   const results = []
   for (const index of rows.keys()) {
+    if (index > 0 && !mayAskAnother(goesAt, serverClock.now(), rows.length)) {
+      results.push({ index, pressId: null, problems: [NO_TIME] })
+      continue
+    }
     try {
-      results.push({ index, pressId: await one(index), problems: [] })
+      results.push({ index, pressId: await one(index, goesAt), problems: [] })
     } catch (error) {
-      if (pressedTwice(error)) results.push({ index, pressId: null, problems: [TWICE] })
-      else if (!isDomainError(error)) throw error
-      else results.push({ index, pressId: null, problems: problemRows(error.issues ?? [], error.message, error.code.toUpperCase()) })
+      results.push({ index, pressId: null, problems: rowProblems(error, log) })
     }
   }
   return results
 }
 
-/** The asked presses as the page reads them. */
+/** The asked presses as the page reads them, with the seconds of Undo that are left now: the page counts those. */
 export async function answerOf(caller: CommandCaller, results: readonly { index: number; pressId: string | null; problems: PressProblem[] }[]): Promise<{ results: { index: number; press: PressView | null; problems: PressProblem[] }[]; waitSeconds: number }> {
   const context = officeContextOf(caller)
   return caller.withClient(async (db) => {
     const answers = []
+    const waits: Date[] = []
     for (const row of results) {
       const press = row.pressId ? await readPress(db, row.pressId) : null
+      if (press?.status === 'WAITING') waits.push(press.goesAt)
       answers.push({ index: row.index, press: press ? (await pressViews(db, context, [press], serverClock.now()))[0]! : null, problems: row.problems })
     }
-    return { results: answers, waitSeconds: PRESS_UNDO_SECONDS }
+    const first = waits.sort((a, b) => a.getTime() - b.getTime())[0]
+    return { results: answers, waitSeconds: first ? undoSecondsLeft(first, serverClock.now(), waits.length) : PRESS_UNDO_SECONDS }
   })
 }
 
 /** POST /invoicing/presses/invoices. */
-export async function askInvoices(caller: CommandCaller, body: AskInput, idempotencyKey: string | undefined, stepUp: () => void) {
+export async function askInvoices(caller: CommandCaller, body: AskInput, idempotencyKey: string | undefined, stepUp: () => void, log?: PressLog) {
   officeContextOf(caller)
   stepUp()
-  return answerOf(caller, await askEach(body.items, (index) => askOne(caller, body.items[index]!, body, index, idempotencyKey ? `${idempotencyKey}:${index}` : undefined)))
+  return answerOf(caller, await askEach(body.items, (index, goesAt) => askOne(caller, body.items[index]!, body, index, goesAt, idempotencyKey ? `${idempotencyKey}:${index}` : undefined), log))
 }

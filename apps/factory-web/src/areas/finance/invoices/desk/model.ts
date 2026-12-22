@@ -1,7 +1,9 @@
 import { ISSUE_WARNING_CODES } from '@nexus/factory-domain/invoicing/checks'
 import { onePerCustomer } from '@nexus/factory-domain/invoicing/presses/rules'
+import { HOLDS_WITH_REASON } from '@nexus/factory-domain/receivables/reminders'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
 import { checkOf, type FinanceAbilities, type Phrase } from '../../_shared/model'
+import type { Reminder } from '../../receivables/api'
 import type { Asked, DraftRow, Found, Goods, GoodsRow, LateRow, Look, MailState, PaperFrame, Press, PressProblem, RefusedRow, SaidRow, Work } from './api'
 
 /**
@@ -112,10 +114,16 @@ export const stopWords = (problem: PressProblem): { readonly key: string; readon
 
 const MAIL_PROBLEMS = ['NO_MAILBOX', 'NO_CONTACT', 'BOUNCED', 'NO_PAPER', 'NO_RIGHT', 'REFUSED'] as const
 export const mailProblemKey = (code: string | null): string => `mail.why.${code !== null && (MAIL_PROBLEMS as readonly string[]).includes(code) ? code : 'REFUSED'}`
-const PRESS_PROBLEMS = ['CHANGED', 'GONE', 'ALREADY', 'NO_RIGHT', 'PRESSED_ALREADY', 'SWITCHED_OFF', 'NO_CONTACT', 'NO_MAILBOX', 'PRICE_TO_FOLLOW', 'SOFT_LOCKED', 'NOT_PREPARED', 'FINAL', 'VERSION'] as const
+const PRESS_PROBLEMS = ['CHANGED', 'GONE', 'ALREADY', 'NO_RIGHT', 'PRESSED_ALREADY', 'SWITCHED_OFF', 'NO_CONTACT', 'NO_MAILBOX', 'PRICE_TO_FOLLOW', 'SOFT_LOCKED', 'NOT_PREPARED', 'FINAL', 'VERSION', 'NO_TIME', 'FAILED', 'NOT_READY', 'INTERNAL_ERROR', 'DATABASE_RULE'] as const
+/** What holds a reminder, as a press names it (HOLD_<REASON>): said in the words of the late invoice's side. */
+const HOLD = 'HOLD_'
+export const holdKey = (code: string): string => `late.why.${code.slice(HOLD.length)}`
+/** What of a reminder's holds no reason passes: a stop is lifted, a changed sum is written again. */
+export const hardHolds = (held: Reminder['held']): Reminder['held'] => held.filter((entry) => !HOLDS_WITH_REASON.includes(entry.code))
 /** Why a press was refused, in this page's words, else in the words of the checks before an issue (catalogue `finance`). */
 export function pressProblemOf(problem: PressProblem): { readonly from: 'finance-desk' | 'finance'; readonly key: string } {
   const code = problem.path === 'body/version' || problem.path.endsWith('/version') ? 'VERSION' : problem.code
+  if (code.startsWith(HOLD)) return { from: 'finance-desk', key: holdKey(code) }
   return (PRESS_PROBLEMS as readonly string[]).includes(code) ? { from: 'finance-desk', key: `why.${code}` } : { from: 'finance', key: checkOf(problem).key }
 }
 export const UNDO_REFUSALS = ['ACTED', 'TAKEN_BACK', 'REFUSED'] as const

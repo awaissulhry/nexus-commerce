@@ -1,3 +1,4 @@
+import type { CheckResult } from '../core/overrides'
 import type { MinorUnits } from '../core/money'
 import { Dec } from '../tax/decimal'
 import type { BusinessDate } from '../core/time'
@@ -386,8 +387,17 @@ export const HELD_REASONS = {
   STOP_CREDIT_PENDING: 'Reminders of one of its invoices are stopped: a credit note is coming for it.',
   RIBA_IN_COLLECTION: 'One of its instalments is being collected by Ri.Ba.: the bank presents it on its due day.',
   PAYMENT_PROCESSING: 'A payment of one of its invoices is being processed (a card or SEPA payment, or a bank line that surely pays it waits to be accepted).',
+  SAID_PAID: 'The customer says that they paid, and nobody has answered yet: look for the money first.',
 } as const
 export type HeldReason = keyof typeof HELD_REASONS
+
+/**
+ * The holds a person may pass with a reason when they send it: the money may be on its way, and they may know better. Never passed: what
+ * makes the text untrue (CHANGED), what cannot go (NO_CONTACT, SWITCHED_OFF), and a stop somebody recorded (it is lifted, not passed).
+ */
+export const HOLDS_WITH_REASON: readonly HeldReason[] = Object.freeze(['UNPLACED_PAYMENT', 'CREDIT_NOTE_DRAFT', 'DEPOSIT_TO_CARRY', 'RIBA_IN_COLLECTION', 'PAYMENT_PROCESSING', 'SAID_PAID'])
+/** The holds as the checks of the press "Send the reminder" (HOLD_<REASON>). */
+export const holdChecks = (held: readonly HeldReason[]): CheckResult[] => held.map((reason) => ({ code: `HOLD_${reason}`, words: HELD_REASONS[reason], overridable: HOLDS_WITH_REASON.includes(reason) }))
 
 export const REMINDER_REFUSALS = {
   NOT_PREPARED: 'Only a reminder that waits for approval can be changed, approved or skipped.',

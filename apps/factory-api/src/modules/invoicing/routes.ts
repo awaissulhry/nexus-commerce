@@ -1,3 +1,4 @@
+import type { FastifyRequest } from 'fastify'
 import { idempotencyKeyFrom } from '../../core/command'
 import { defineRoutes } from '../../core/manifest'
 import { requireStepUp } from '../../platform/auth/office/account'
@@ -90,6 +91,9 @@ import { cancelSelfInvoice, createSelfInvoice, getSelfInvoice, listSelfInvoices,
 import { createDebitNoteContract, debitNotesContract, vatTimeLimitContract } from './debit-notes/contract'
 import { createDebitNote, debitNotesOf, vatTimeLimit } from './debit-notes/debit-notes'
 
+/** A row of a press that broke for a reason nobody expected: its answer only says so, the log keeps the error. */
+const pressLog = (request: FastifyRequest) => (error: unknown) => request.log.error({ err: error }, 'a row of a press failed')
+
 /**
  * Invoices (B-W1-28 invoice core and the deposit invoice; A2 SCR-080, SCR-081): the list and the record, drafts (generic
  * TD01/TD24, a TD02 from a deposit request), their text and lines, the checks before issue, the issue (step-up: number,
@@ -162,9 +166,9 @@ export default defineRoutes('invoicing', manifest, async (app) => {
   // "Invoice and send", "Send the reminder": presses that wait some seconds on the server and can be taken back; the look before one; the mail.
   app.get('/invoicing/presses', { schema: listPressesContract }, async (request) => openPresses(request, request.query))
   app.post('/invoicing/presses/check', { schema: checkInvoiceContract }, async (request) => checkInvoice(request, request.body))
-  app.post('/invoicing/presses/invoices', { schema: askInvoicesContract }, async (request, reply) => reply.code(201).send(await askInvoices(request, request.body, idempotencyKeyFrom(request), () => requireStepUp(officeAuthOf(app), request))))
-  app.post('/invoicing/presses/reminders', { schema: askRemindersContract }, async (request, reply) => reply.code(201).send(await askReminders(request, request.body, idempotencyKeyFrom(request))))
-  app.post('/invoicing/presses/undo', { schema: undoManyContract }, async (request) => undoPresses(request, request.body.pressIds, idempotencyKeyFrom(request)))
+  app.post('/invoicing/presses/invoices', { schema: askInvoicesContract }, async (request, reply) => reply.code(201).send(await askInvoices(request, request.body, idempotencyKeyFrom(request), () => requireStepUp(officeAuthOf(app), request), pressLog(request))))
+  app.post('/invoicing/presses/reminders', { schema: askRemindersContract }, async (request, reply) => reply.code(201).send(await askReminders(request, request.body, idempotencyKeyFrom(request), pressLog(request))))
+  app.post('/invoicing/presses/undo', { schema: undoManyContract }, async (request) => undoPresses(request, request.body.pressIds, idempotencyKeyFrom(request), pressLog(request)))
   app.post('/invoicing/presses/:pressId/undo', { schema: undoPressContract }, async (request) => undoPress(request, request.params.pressId, idempotencyKeyFrom(request)))
   app.get('/invoicing/invoices/:invoiceId/mail', { schema: mailStateContract }, async (request) => mailState(request, request.params.invoiceId))
   app.post('/invoicing/invoices/:invoiceId/mail', { schema: mailInvoiceContract }, async (request, reply) => reply.code(201).send(await mailInvoice(request, request.params.invoiceId, request.body, idempotencyKeyFrom(request))))

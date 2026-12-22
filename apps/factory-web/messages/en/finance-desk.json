@@ -194,7 +194,8 @@
       "STOP_PAYMENT_PROCESSING": "Reminders are stopped: a payment is on its way.",
       "STOP_PROMISE_TO_PAY": "Reminders are stopped: they promised a day.",
       "SWITCHED_OFF": "Reminders are switched off.",
-      "UNPLACED_PAYMENT": "Money of this customer is not placed on an invoice yet."
+      "UNPLACED_PAYMENT": "Money of this customer is not placed on an invoice yet.",
+      "SAID_PAID": "They say they paid. Look for the money and answer them."
     },
     "write": "Write a reminder"
   },
@@ -361,6 +362,11 @@
     "PRICE_TO_FOLLOW": "A line has no price yet.",
     "SOFT_LOCKED": "The month is closed. Open the draft and say why it goes in.",
     "SWITCHED_OFF": "Reminders are switched off.",
-    "VERSION": "Somebody changed it just now. Look at it again."
+    "VERSION": "Somebody changed it just now. Look at it again.",
+    "NO_TIME": "There was no time for this one. Press again.",
+    "FAILED": "It could not be done, and nothing went out. Press again.",
+    "NOT_READY": "The factory is busy. Press again in a moment.",
+    "INTERNAL_ERROR": "Something broke on our side, and nothing went out. Press again.",
+    "DATABASE_RULE": "A rule of the factory stops it. Look at it again."
   }
 }

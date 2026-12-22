@@ -194,7 +194,8 @@
       "STOP_PAYMENT_PROCESSING": "Solleciti fermi: un pagamento è in arrivo.",
       "STOP_PROMISE_TO_PAY": "Solleciti fermi: hanno promesso un giorno.",
       "SWITCHED_OFF": "I solleciti sono spenti.",
-      "UNPLACED_PAYMENT": "Soldi di questo cliente non sono ancora messi su una fattura."
+      "UNPLACED_PAYMENT": "Soldi di questo cliente non sono ancora messi su una fattura.",
+      "SAID_PAID": "Dicono di aver pagato. Cerca i soldi e rispondi."
     },
     "write": "Scrivi un sollecito"
   },
@@ -361,6 +362,11 @@
     "PRICE_TO_FOLLOW": "Una riga non ha ancora il prezzo.",
     "SOFT_LOCKED": "Il mese è chiuso. Apri la bozza e scrivi perché ci entra.",
     "SWITCHED_OFF": "I solleciti sono spenti.",
-    "VERSION": "Qualcuno l’ha appena cambiata. Guardala di nuovo."
+    "VERSION": "Qualcuno l’ha appena cambiata. Guardala di nuovo.",
+    "NO_TIME": "Per questa non c’era più tempo. Premi di nuovo.",
+    "FAILED": "Non è riuscito e non è partito niente. Premi di nuovo.",
+    "NOT_READY": "La fabbrica è occupata. Premi di nuovo tra un momento.",
+    "INTERNAL_ERROR": "Qualcosa si è rotto da noi e non è partito niente. Premi di nuovo.",
+    "DATABASE_RULE": "Una regola della fabbrica lo ferma. Guardala di nuovo."
   }
 }

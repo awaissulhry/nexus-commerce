@@ -10,7 +10,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { Reminder } from '../../../receivables/api'
 import { dayInstant, money, sdiErrorKey, type Phrase } from '../../../_shared/model'
 import type { GoodsRow, LateRow, MailState, Press, RefusedRow, SaidRow } from '../api'
-import { mailProblemKey } from '../model'
+import { hardHolds, mailProblemKey } from '../model'
 import { PanelFrame } from './PanelFrame'
 
 const Problem = ({ words }: { readonly words: Phrase | null }) => {
@@ -121,7 +121,7 @@ export function LatePanel({
               </Button>
             )}
             {mail ? (
-              <Button variant="primary" heldReason={mayRemind ? (held.length > 0 ? t('late.held') : null) : t('held.remind')} disabled={busy} aria-busy={busy || undefined} onClick={onSend}>
+              <Button variant="primary" heldReason={mayRemind ? (hardHolds(held).length > 0 ? t('late.held') : null) : t('held.remind')} disabled={busy} aria-busy={busy || undefined} onClick={onSend}>
                 <Send size={14} aria-hidden /> {t('late.send')}
               </Button>
             ) : reminder ? null : (

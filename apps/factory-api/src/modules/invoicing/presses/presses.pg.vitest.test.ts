@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
-import { PRESS_WAIT_MS } from '@nexus/factory-domain/invoicing/presses/rules'
+import { PRESS_ROW_MS, PRESS_WAIT_MS } from '@nexus/factory-domain/invoicing/presses/rules'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
 import { seed as seedMoney, type MoneySeed } from '../../../../../../packages/factory-db/seed/money'
@@ -24,7 +24,7 @@ import { fileTravelDocuments, TRAVEL_DOCUMENT_PERMISSIONS } from '../../shipping
 import { serverClock } from '../../../core/time'
 import { processFiles } from '../../../platform/files/service'
 import { createSdiRuntime, useSdi, type SdiRuntime } from '../sdi/runtime'
-import { goPress } from './go'
+import { goPress, pressHandlers } from './go'
 // ---- B-W2b-F53: this file fixes its clock on a day of the seeds' story, so it runs the seeds as written (seed-calendar)
 await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAsWritten())
 // ---- B-W2b-F43: the clock is fixed at Friday 13 Nov 2026 09:00 UTC (10:00 at the plant), in the seeds' week, and runs on from
@@ -94,8 +94,14 @@ const counts = async () => (await admin(`SELECT (SELECT count(*)::int FROM "Invo
 const press = async (id: string) => (await admin(`SELECT status::text AS status, outcome, problem, "recordId", "madeRecord" FROM "MoneyPress" WHERE id = $1`, [id]))[0]!
 const invoice = async (id: string) => (await admin(`SELECT status::text AS status, number, "issuedById", "pdfFileId" FROM "Invoice" WHERE id = $1`, [id]))[0]
 const mails = async (recordId: string) => admin(`SELECT o."to", o.subject, o."createdById", cardinality(m."attachmentFileIds")::int AS papers FROM "EmailOutbound" o JOIN "Message" m ON m.id = o."messageId" WHERE o."recordId" = $1 ORDER BY o."queuedAt"`, [recordId])
-/** The worker, when the seconds are over (or `after` them, on its own clock). */
-const go = (id: string, after = PRESS_WAIT_MS + 1000) => goPress({ files: processFiles(), sdi, clock: { now: () => new Date(serverClock.now().getTime() + after) } }, callerFor(h.database, systemContext(A.tenant, newId())), id, newId())
+/** The worker, when the wait is over (a press of several rows waits longer than one row alone), on its own clock. */
+const go = (id: string, after = PRESS_WAIT_MS + 60_000) => goPress({ files: processFiles(), sdi, clock: { now: () => new Date(serverClock.now().getTime() + after) } }, callerFor(h.database, systemContext(A.tenant, newId())), id, newId())
+/** The worker's own handler on its last try. */
+const lastTry = async (id: string) => {
+  const [event] = await admin(`SELECT id, payload FROM "OutboxEvent" WHERE type = 'money_press.asked' AND payload->>'pressId' = $1`, [id])
+  const handler = pressHandlers({ runtime: () => ({ files: processFiles(), sdi, clock: { now: () => new Date(serverClock.now().getTime() + PRESS_WAIT_MS + 1000) } }) }).find((entry) => entry.name === 'invoicing.pressGo')!
+  return handler.handle({ eventId: event!.id, type: 'money_press.asked', payload: event!.payload } as never, { caller: callerFor(h.database, systemContext(A.tenant, 'press-last')), attempt: handler.attempts! })
+}
 const code = async () => stepUp(h, finance, secret)
 async function ask(items: Json[], over: Json = {}, browser = finance): Promise<Json[]> {
   return (await as('POST', '/invoicing/presses/invoices', { items, ...over }, 201, browser)).results
@@ -379,6 +385,40 @@ describe('what comes between the press and its time', () => {
     const answer = await as('POST', '/invoicing/presses/undo', { pressIds: [rows[0]!.press.id, rows[2]!.press.id] })
     expect(answer).toMatchObject({ takenBack: 1, refused: [{ id: rows[0]!.press.id, code: 'ACTED', number: expect.stringContaining('FT-') }] })
   })
+
+  it('twenty at once go in ONE moment: when the answer is back every row still has its ten seconds, and one Undo takes them all back', async () => {
+    const drafts: Json[] = []
+    for (let index = 0; index < 20; index += 1) drafts.push(await draft())
+    await code()
+    const asked = await as('POST', '/invoicing/presses/invoices', { items: drafts.map((row) => ({ invoiceId: row.id, version: row.version })), mail: false }, 201)
+    const back = Date.now()
+    const going = asked.results.map((row: Json) => row.press)
+    expect(going.every(Boolean), JSON.stringify(asked.results.map((row: Json) => row.problems))).toBe(true)
+    expect(new Set(going.map((row: Json) => row.goesAt)).size).toBe(1)
+    expect(asked.waitSeconds).toBe(10)
+    // The screen counts what is left of the wait, and the server keeps room for the Undo itself.
+    expect(new Date(going[0].goesAt).getTime() - back).toBeGreaterThan(asked.waitSeconds * 1000 + 19 * PRESS_ROW_MS / 2)
+    expect(await as('POST', '/invoicing/presses/undo', { pressIds: going.map((row: Json) => row.id) })).toEqual({ takenBack: 20, refused: [] })
+    expect(Date.now()).toBeLessThan(new Date(going[0].goesAt).getTime())
+  }, 120_000)
+
+  it('an error nobody expected on one row is that row\'s answer: the others go, and the page hears of all of them', async () => {
+    const [one, two, three] = [await draft(), await draft(), await draft()]
+    await admin(`CREATE FUNCTION test_press_breaks() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW."recordId" = '${two.id}' THEN RAISE EXCEPTION 'broken pipe' USING ERRCODE = 'XX000'; END IF; RETURN NEW; END $$`)
+    await admin(`CREATE TRIGGER test_press_breaks BEFORE INSERT ON "MoneyPress" FOR EACH ROW EXECUTE FUNCTION test_press_breaks()`)
+    try {
+      await code()
+      const rows = await ask([one, two, three].map((row) => ({ invoiceId: row.id, version: row.version })), { mail: false })
+      expect(rows.map((row) => row.press === null)).toEqual([false, true, false])
+      expect(rows[1]!.problems).toEqual([expect.objectContaining({ code: 'INTERNAL_ERROR' })])
+      expect(JSON.stringify(rows[1]!.problems)).not.toContain('broken pipe')
+      // The same of an Undo: what can be taken back is, and the row that broke is named.
+      expect(await as('POST', '/invoicing/presses/undo', { pressIds: [rows[0]!.press.id, rows[2]!.press.id] })).toEqual({ takenBack: 2, refused: [] })
+    } finally {
+      await admin('DROP TRIGGER test_press_breaks ON "MoneyPress"')
+      await admin('DROP FUNCTION test_press_breaks()')
+    }
+  })
 })
 
 describe('without a mailbox', () => {
@@ -411,16 +451,112 @@ describe('a reminder waits the same way', () => {
   it('goes with the text of who pressed, in their name; taken back before, it still waits for a person', async () => {
     // One a person wrote: it may leave while the ladder is switched off.
     const waiting = (await as('GET', '/receivables/reminders?view=toApprove')).reminders.find((row: Json) => row.action === 'EMAIL')
-    const [first] = (await as('POST', '/invoicing/presses/reminders', { items: [{ id: waiting.id, version: waiting.version }] }, 201)).results
+    // The seeds left money of this customer on no invoice: who presses says why it goes all the same.
+    const override = { reason: 'Made-up: that money is for another order', codes: ['HOLD_UNPLACED_PAYMENT'] }
+    const [first] = (await as('POST', '/invoicing/presses/reminders', { items: [{ id: waiting.id, version: waiting.version }], override }, 201)).results
     expect(first, JSON.stringify(first.problems)).toMatchObject({ problems: [], press: { kind: 'REMINDER_SEND', status: 'WAITING' } })
     await as('POST', `/invoicing/presses/${first.press.id}/undo`)
     expect((await as('GET', `/receivables/reminders/${waiting.id}`)).reminder).toMatchObject({ status: 'PREPARED', version: waiting.version })
-    const [again] = (await as('POST', '/invoicing/presses/reminders', { items: [{ id: waiting.id, version: waiting.version, subject: 'About your invoice', body: 'Did you pay already?' }] }, 201)).results
+    const [again] = (await as('POST', '/invoicing/presses/reminders', { items: [{ id: waiting.id, version: waiting.version, subject: 'About your invoice', body: 'Did you pay already?' }], override }, 201)).results
     expect(await go(again.press.id)).toBe('done')
     const sent = (await as('GET', `/receivables/reminders/${waiting.id}`)).reminder
     expect(sent).toMatchObject({ status: 'SENT', text: { subject: 'About your invoice', body: 'Did you pay already?' }, approvedBy: { id: (await as('GET', '/auth/office/me')).user.id } })
     expect(await mails(waiting.id)).toHaveLength(1)
     expect((await as('POST', `/invoicing/presses/${again.press.id}/undo`, {}, 409)).error.issues[0].path).toBe('undo/ACTED')
+  })
+
+  describe('what holds it', () => {
+    let invoiceId: string
+    let orderId: string
+    /** A fresh reminder by hand for the invoice that is owed. */
+    const waiting = async (): Promise<Json> => (await as('POST', '/receivables/reminders', { companyId: A.companyA, partyId: A.brand, invoiceIds: [invoiceId] }, 201)).reminder
+    const send = async (reminder: Json, over: Json = {}): Promise<Json> => (await as('POST', '/invoicing/presses/reminders', { items: [{ id: reminder.id, version: reminder.version }], ...over }, 201)).results[0]
+    const cancel = async (reminder: Json) => as('POST', `/receivables/reminders/${reminder.id}/cancel`, { version: (await as('GET', `/receivables/reminders/${reminder.id}`)).reminder.version, reason: 'Made-up: not this one' })
+    const says = async (): Promise<string> => {
+      const noticeId = newId()
+      const [order] = await admin(`SELECT "companyId", "partyId" FROM "SalesOrder" WHERE id = $1`, [orderId])
+      await admin(`INSERT INTO "PaymentNotice" (id, "tenantId", "companyId", "partyId", "salesOrderId", amount, currency, "paidOn") VALUES ($1, $2, $3, $4, $5, 41000, 'EUR', '2026-11-12')`, [noticeId, A.tenant, order!.companyId, order!.partyId, orderId])
+      return noticeId
+    }
+    const notHere = async (noticeId: string) => as('POST', `/sales/orders/${orderId}/payment-notices/${noticeId}/answer`, { version: 1, state: 'DISMISSED' })
+    /** Which holds a press names, and that nothing waits and nothing went. */
+    const heldBy = async (reminder: Json): Promise<string[]> => {
+      const row = await send(reminder)
+      expect(row.press).toBeNull()
+      expect((await as('GET', `/receivables/reminders/${reminder.id}`)).reminder.status).toBe('PREPARED')
+      return row.problems.map((problem: Json) => problem.path)
+    }
+
+    beforeAll(async () => {
+      invoiceId = (await admin(`SELECT "invoiceIds"[1] AS id FROM "PaymentReminder" WHERE "tenantId" = $1 LIMIT 1`, [A.tenant]))[0]!.id
+      orderId = moneyA.shipping.quality.serialSalesOrderId
+    })
+
+    it('money of the customer that is on no invoice holds it; so does a dispute, and no reason passes that one', async () => {
+      const reminder = await waiting()
+      const paymentId = newId()
+      await admin(`INSERT INTO "Payment" (id, "tenantId", "companyId", "partyId", amount, currency, "receivedOn", "externalRef") VALUES ($1, $2, $3, $4, 5000, 'EUR', '2026-11-12', 'TEST-HOLD-50')`, [paymentId, A.tenant, A.companyA, A.brand])
+      expect(await heldBy(reminder)).toContain('override/HOLD_UNPLACED_PAYMENT')
+      const stop = (await as('POST', '/receivables/stops', { invoiceId, reason: 'DISPUTE', note: 'Made-up: the sleeves' }, 201)).stop
+      expect(await heldBy(reminder)).toContain('check/HOLD_STOP_DISPUTE')
+      const over = await send(reminder, { override: { reason: 'Made-up: send it all the same', codes: ['HOLD_STOP_DISPUTE', 'HOLD_UNPLACED_PAYMENT'] } })
+      expect(over.press).toBeNull()
+      await as('POST', `/receivables/stops/${stop.id}/lift`, { version: stop.version })
+      await cancel(reminder)
+    })
+
+    it('what comes in while it waits holds it too: refused with why, never stuck, and no mail', async () => {
+      const reminder = await waiting()
+      const { press: waits } = await send(reminder, { override: { reason: 'Made-up: old money', codes: ['HOLD_UNPLACED_PAYMENT'] } })
+      expect(waits).toMatchObject({ status: 'WAITING' })
+      const noticeId = await says()
+      expect(await go(waits.id)).toBe('refused')
+      expect(await press(waits.id)).toMatchObject({ status: 'REFUSED', problem: [expect.objectContaining({ code: 'HOLD_SAID_PAID' })] })
+      expect(await mails(reminder.id)).toEqual([])
+      await notHere(noticeId)
+      await cancel(reminder)
+    })
+
+    it('a rule of the database that says no ends the press as refused; an error that never ends does so with the last try', async () => {
+      const passed = { override: { reason: 'Made-up: old money', codes: ['HOLD_UNPLACED_PAYMENT'] } }
+      const boom = async (how: string) => {
+        await admin(`CREATE OR REPLACE FUNCTION test_reminder_breaks() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION ${how}; END $$`)
+        await admin(`DROP TRIGGER IF EXISTS test_reminder_breaks ON "PaymentReminder"`)
+        await admin(`CREATE TRIGGER test_reminder_breaks AFTER UPDATE OF status ON "PaymentReminder" FOR EACH ROW WHEN (NEW.status = 'APPROVED') EXECUTE FUNCTION test_reminder_breaks()`)
+      }
+      try {
+        const first = await waiting()
+        const { press: ruled } = await send(first, passed)
+        await boom(`'receivables: reminder % is not sent today', NEW."id" USING ERRCODE = 'check_violation'`)
+        expect(await go(ruled.id)).toBe('refused')
+        expect(await press(ruled.id)).toMatchObject({ status: 'REFUSED', problem: [expect.objectContaining({ code: 'DATABASE_RULE' })] })
+        await boom(`'broken pipe' USING ERRCODE = 'XX000'`)
+        const { press: broken } = await send((await as('GET', `/receivables/reminders/${first.id}`)).reminder, passed)
+        await expect(go(broken.id)).rejects.toThrow()
+        expect(await press(broken.id)).toMatchObject({ status: 'WAITING' })
+        await expect(lastTry(broken.id)).rejects.toThrow()
+        expect(await press(broken.id)).toMatchObject({ status: 'REFUSED', problem: [expect.objectContaining({ code: 'FAILED' })] })
+        expect(await mails(first.id)).toEqual([])
+        await admin(`DROP TRIGGER test_reminder_breaks ON "PaymentReminder"`)
+        await cancel(first)
+      } finally {
+        await admin(`DROP TRIGGER IF EXISTS test_reminder_breaks ON "PaymentReminder"`)
+        await admin('DROP FUNCTION IF EXISTS test_reminder_breaks()')
+      }
+    })
+
+    it('"I paid" of the customer holds it at the press; a person who knows better says why, and that stays in the history', async () => {
+      const reminder = await waiting()
+      const noticeId = await says()
+      expect(await heldBy(reminder)).toContain('override/HOLD_SAID_PAID')
+      const passed = await send(reminder, { override: { reason: 'Made-up: the bank says no', codes: ['HOLD_SAID_PAID', 'HOLD_UNPLACED_PAYMENT'] } })
+      expect(passed.press, JSON.stringify(passed.problems)).toMatchObject({ status: 'WAITING' })
+      expect(await go(passed.press.id)).toBe('done')
+      expect(await mails(reminder.id)).toHaveLength(1)
+      const [said] = await admin(`SELECT after FROM "AuditLog" WHERE action = 'receivables.send' AND "recordId" = $1`, [reminder.id])
+      expect(said!.after.overridden).toMatchObject({ reason: 'Made-up: the bank says no', codes: expect.arrayContaining(['HOLD_SAID_PAID']) })
+      await notHere(noticeId)
+    })
   })
 })
 
