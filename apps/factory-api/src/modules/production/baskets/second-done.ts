@@ -62,11 +62,12 @@ export interface MovedOn {
 }
 
 /** Writes the FORWARD move of a second Done (see the file's head). */
-export async function secondDone(tools: CommandTools, input: { readonly by: { readonly workerId: string | null; readonly deviceId: string | null }; readonly workOrder: ScanHeader; readonly bundleId: string; readonly bundleCode: string; readonly basket: BasketInCommand; readonly from: string; readonly stationId: string | null; readonly clientScanId: string; readonly deviceTime: Date | null }): Promise<MovedOn> {
+export async function secondDone(tools: CommandTools, input: { readonly by: { readonly workerId: string | null; readonly deviceId: string | null; readonly userId?: string | null | undefined }; readonly workOrder: ScanHeader; readonly bundleId: string; readonly bundleCode: string; readonly basket: BasketInCommand; readonly from: string; readonly stationId: string | null; readonly clientScanId: string; readonly deviceTime: Date | null }): Promise<MovedOn> {
   const scanned = scannedSteps(input.basket.route)
   const at = scanned.findIndex((step) => step.id === input.from)
   const to = at < 0 ? null : (scanned[at + 1]?.id ?? null)
-  const subject = await floorRecordSubjectFor(tools.tx, { siteId: input.workOrder.siteId, workerId: input.by.workerId, stationId: input.stationId })
+  // The office person who checked the basket themselves (check-once.ts): the move names them, as every hand move of the office does.
+  const subject = input.by.userId ? { workerId: null } : await floorRecordSubjectFor(tools.tx, { siteId: input.workOrder.siteId, workerId: input.by.workerId, stationId: input.stationId })
   const employees = subject.workerId ? await employeesOf(tools.tx, [subject.workerId]) : new Map<string, string | null>()
   const id = newId()
   const groupId = newId()
@@ -85,8 +86,9 @@ export async function secondDone(tools: CommandTools, input: { readonly by: { re
       groupId,
       workerId: subject.workerId,
       employeeId: subject.workerId ? (employees.get(subject.workerId) ?? null) : null,
+      userId: input.by.userId ?? null,
       deviceId: input.by.deviceId,
-      clientEventId: input.clientScanId,
+      clientEventId: input.by.userId ? null : input.clientScanId,
       deviceTime: input.deviceTime,
       serverTime: tools.now,
     },

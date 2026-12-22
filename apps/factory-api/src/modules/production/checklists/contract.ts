@@ -6,7 +6,7 @@ import { CLIENT_SCAN_ID } from '@nexus/factory-domain/production/scans/rules'
 /**
  * Steps in an operation (B-W2b-47; MES-102). No field carries money. On a tablet a tick's `by` is the viewer's own name, or
  * every name on a team leader's tablet where the site names workers; else null ("another person"). A refusal by a rule is a
- * 409 whose issues are `refusal/<CODE>` (CHECKLIST_STEP_UNKNOWN, CHECKLIST_REPORTED, or the scans' codes), with `fix`.
+ * 409 whose issues are `refusal/<CODE>` (CHECKLIST_STEP_UNKNOWN, CHECKLIST_REPORTED, CHECKLIST_POINTS, CHECKLIST_NOT_TICKED, or the scans' codes), with `fix`.
  * owr-ov-c5 (C33): a team leader's plain tick on a photo step is the kit's 409 `override/NO_PHOTO` (the reason, then the PIN).
  */
 
@@ -33,8 +33,13 @@ export const tickBody = input({
   bundleId: id().optional(),
   workOrderOperationId: id(),
   stepCode: z.string().regex(STEP_CODE),
-  /** Default DONE; NOT_APPLICABLE: the step does not apply to this bundle (a size without the pocket). */
+  /** Default DONE; NOT_APPLICABLE: the step does not apply to this bundle (a size without the pocket); TAKEN_OFF: a tick by mistake, off again. */
   outcome: outcome.optional(),
+  /**
+   * A tile of the final check (the basket's `quality.steps[].points`): the codes of its points that stood on the screen and are good, or
+   * `NA_<code>` for one there is not on this garment. A point that is not good is left out (it is named when the basket is passed).
+   */
+  points: z.array(z.string().regex(/^[A-Z0-9][A-Z0-9_]{1,39}$/)).max(20).optional(),
   /** The tablet's clock when it happened (offline). */
   occurredAt: instant().optional(),
   /**
@@ -61,7 +66,7 @@ export const workOrderChecklistsContract = defineContract({
           steps: z.array(output({ code: z.string(), words: z.string(), required: z.boolean() })),
           open: z.number().int(),
           /** Every tick, oldest first: who (where the site names workers and its PERFORMANCE gate is on; else `byHidden`) and when; the latest of a step stands. */
-          ticks: z.array(output({ id: id(), stepCode: z.string(), outcome, at: instant(), deviceTime: instant().nullable(), by: z.string().nullable(), byHidden: z.boolean(), station: z.string().nullable() })),
+          ticks: z.array(output({ id: id(), stepCode: z.string(), outcome, points: z.array(z.string()), at: instant(), deviceTime: instant().nullable(), by: z.string().nullable(), byHidden: z.boolean(), station: z.string().nullable() })),
         }),
       ),
     }),

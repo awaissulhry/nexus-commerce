@@ -107,9 +107,22 @@ function reworkSummaryOf(reworks: readonly WipRework[]) {
 export async function scanProgressOf(
   db: Reader,
   workOrder: Pick<ScanHeader, 'id' | 'siteId'>,
-): Promise<Map<string, { readonly bundled: number; readonly sewn: number | null; readonly finished: number | null }>> {
-  const wip = await wipFor(db, workOrder)
-  return new Map(wip.cells.map((cell) => [cell.workOrderSizeId, { bundled: cell.bundled, sewn: cell.sewn, finished: cell.finished }]))
+): Promise<Map<string, CellProgress>> {
+  return progressOf(await wipFor(db, workOrder))
+}
+
+/** A cell's garments in progress: `finished` at the last scanned step; `checked` at the quality step before packing, or the last one. */
+export interface CellProgress {
+  readonly bundled: number
+  readonly sewn: number | null
+  readonly finished: number | null
+  /** Good at the checked step (factory-domain scans/rules checkedOperationOf): garment labels and the final check count these. */
+  readonly checked: number | null
+}
+
+function progressOf(wip: Wip): Map<string, CellProgress> {
+  const checked = new Map(wip.checked.map((cell) => [cell.workOrderSizeId, cell.good]))
+  return new Map(wip.cells.map((cell) => [cell.workOrderSizeId, { bundled: cell.bundled, sewn: cell.sewn, finished: cell.finished, checked: wip.checkedOperationId === null ? null : (checked.get(cell.workOrderSizeId) ?? 0) }]))
 }
 
 /**
@@ -117,9 +130,8 @@ export async function scanProgressOf(
  * (operations, cells, bundles, scans, rework orders, stations, basket moves and route edits), then each work order's WIP
  * counted from its own rows, in the order its own reads give them, as wipFor counts it.
  */
-export async function scanProgressOfMany(db: Reader, workOrders: readonly Pick<ScanHeader, 'id' | 'siteId'>[]): Promise<Map<string, Map<string, { readonly bundled: number; readonly sewn: number | null; readonly finished: number | null }>>> {
-  const wips = await wipForWorkOrders(db, workOrders)
-  return new Map([...wips].map(([id, wip]) => [id, new Map(wip.cells.map((cell) => [cell.workOrderSizeId, { bundled: cell.bundled, sewn: cell.sewn, finished: cell.finished }]))]))
+export async function scanProgressOfMany(db: Reader, workOrders: readonly Pick<ScanHeader, 'id' | 'siteId'>[]): Promise<Map<string, Map<string, CellProgress>>> {
+  return new Map([...(await wipForWorkOrders(db, workOrders))].map(([id, wip]) => [id, progressOf(wip)]))
 }
 
 /**

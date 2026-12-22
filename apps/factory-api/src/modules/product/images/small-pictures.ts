@@ -14,7 +14,8 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { processFiles } from '../../../platform/files/service'
-import { hasSmallPreview, smallPreviewAddress } from '../../../platform/files/thumbs/small'
+import { isStorageKey } from '../../../platform/files/rules'
+import { hasSmallPreview, smallPreviewAddress, wholePictureAddress } from '../../../platform/files/thumbs/small'
 import { withoutOthersPictures } from '../styles/colours-of-others'
 import { mainPictureThumbnails } from './main-picture'
 import type { Client } from './store'
@@ -274,6 +275,20 @@ export async function smallAddresses(caller: CommandCaller, files: readonly Pres
   }
   return addresses
 }
+
+/**
+ * The address of ONE picture for a screen that must show it: its small preview, or — when it has none — the picture itself. Null: the file is
+ * no available picture (a drawing's PDF, one in quarantine).
+ */
+export async function pictureAddress(caller: CommandCaller, file: PresignFile & { readonly storageKey: string; readonly status: string }): Promise<{ url: string; expiresAt: string } | null> {
+  const small = (await smallAddresses(caller, [file])).get(file.id)
+  if (small) return small
+  if (file.status !== 'AVAILABLE' || !SHOWN_TYPES.has(file.contentType) || !isStorageKey(file.thumbnailKey ?? file.storageKey)) return null
+  const whole = await wholePictureAddress(processFiles(), caller, file)
+  return { url: whole.url, expiresAt: whole.expiresAt }
+}
+/** The pictures a browser draws. */
+const SHOWN_TYPES: ReadonlySet<string> = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'])
 
 /** The key of one colour line's picture (a style × colourway). */
 export const linePictureKey = (line: { readonly styleId: string; readonly colourwayId: string }): string => `${line.styleId}:${line.colourwayId}`

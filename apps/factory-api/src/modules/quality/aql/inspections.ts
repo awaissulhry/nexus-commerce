@@ -181,9 +181,9 @@ export async function inspectionAql(caller: CommandCaller, inspectionId: string)
   return caller.withClient((client) => viewOf(client, row, header, context))
 }
 
-/** The finished garments of the work order (good at the final operation; null: no scanned operation), as W1 counts them. */
+/** The finished garments of the work order (good at the checked operation; null: no scanned operation), as W1 counts them. */
 async function finishedOf(db: Reader, header: LabelHeader): Promise<number | null> {
-  const values = [...(await scanProgressOf(db, header)).values()].map((cell) => cell.finished)
+  const values = [...(await scanProgressOf(db, header)).values()].map((cell) => cell.checked)
   if (values.length === 0 || values.some((value) => value === null)) return values.length === 0 ? 0 : null
   return values.reduce<number>((sum, value) => sum + (value ?? 0), 0)
 }

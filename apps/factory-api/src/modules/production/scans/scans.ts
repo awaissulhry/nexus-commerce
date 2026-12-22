@@ -141,6 +141,8 @@ export interface ReportInput {
   readonly onBehalf?: OnBehalf | undefined
   /** S5 N25 (G8): with `onBehalf` — another team's basket or person (dispatch/own-team.ts), passed with a reason (the override kit). Not part of "the same request". */
   readonly ownTeam?: { readonly checks: readonly CheckResult[]; readonly override?: OverrideInput | undefined } | undefined
+  /** With `onBehalf`: the kit's reason of the entry, for the packing points nobody ticked (hooks/checklist.ts). Not part of "the same request". */
+  readonly handOverride?: OverrideInput | undefined
 }
 
 export interface UndoInput {
@@ -281,7 +283,7 @@ type Mode = 'online' | 'batch'
  * the scan's event posted by the OFFICE. Everything else of the report is the same code. S5 N25: the Undo of a Done for the office
  * entered is the floor's undo with this sender too (undoFromOffice). The ask and the batch stay the floor's.
  */
-interface Sender {
+export interface Sender {
   /** Who reaches the work order (mayScan): the floor's context (its own site only), or the office's (within its grants). */
   readonly reach: FloorContext | OfficeContext
   readonly tenantId: string
@@ -293,9 +295,9 @@ interface Sender {
   readonly postedBy: 'FLOOR' | 'OFFICE'
 }
 
-const floorSender = (context: FloorContext): Sender => ({ reach: context, tenantId: context.tenantId, actorId: context.actorId, siteId: context.siteId, deviceId: context.deviceId, right: PRODUCTION_SCAN, postedBy: 'FLOOR' })
+export const floorSender = (context: FloorContext): Sender => ({ reach: context, tenantId: context.tenantId, actorId: context.actorId, siteId: context.siteId, deviceId: context.deviceId, right: PRODUCTION_SCAN, postedBy: 'FLOOR' })
 
-const officeSender = (context: OfficeContext, siteId: string): Sender => ({ reach: context, tenantId: context.tenantId, actorId: context.actorId, siteId, deviceId: null, right: PRODUCTION_SCAN_BEHALF, postedBy: 'OFFICE' })
+export const officeSender = (context: OfficeContext, siteId: string): Sender => ({ reach: context, tenantId: context.tenantId, actorId: context.actorId, siteId, deviceId: null, right: PRODUCTION_SCAN_BEHALF, postedBy: 'OFFICE' })
 
 /** What one request reads once for all its reports: the device's station, the site's rules, the reasons, the gate. */
 interface ReportSession {
@@ -386,7 +388,7 @@ async function judged(work: () => Promise<Outcome>, raced: () => Promise<Outcome
 }
 
 /** The first report of a released work order starts it (as the tenant's system caller; the next scan retries a failure). */
-async function startsWorkOrder(caller: CommandCaller, workOrder: ScanHeader, scanId: string): Promise<void> {
+export async function startsWorkOrder(caller: CommandCaller, workOrder: ScanHeader, scanId: string): Promise<void> {
   if (workOrder.status !== 'RELEASED') return
   try {
     await startOnFirstWork(systemView(caller), workOrder.id, { what: `the scan ${scanId}` })
@@ -461,7 +463,7 @@ async function report(caller: CommandCaller, session: ReportSession, input: Repo
   const timeZone = session.timeZone ?? (session.timeZone = await caller.withClient((client) => siteTimeZone(client, context.siteId)))
   // S5 N26: an entry on behalf writes its history row; what the floor role cannot read of it is read now (history/track.ts).
   const track = input.onBehalf ? await prefetchTrack(caller, { workOrderIds: [bundle.workOrderId], bundleIds: [bundle.id] }) : undefined
-  const { ownTeam: _checked, ...same } = input
+  const { ownTeam: _checked, handOverride: _reason, ...same } = input
 
   const outcome = await judged(
     async () => {
@@ -486,7 +488,7 @@ async function report(caller: CommandCaller, session: ReportSession, input: Repo
   return outcome
 }
 
-interface ReportWork {
+export interface ReportWork {
   /** owb-fl-lm16: who sends it (the floor device, or the office on someone's behalf): the session's sender. */
   readonly sender: Sender
   readonly bundle: BundleRow
@@ -499,10 +501,16 @@ interface ReportWork {
   readonly timeZone: string
   /** S5 N26: an entry on behalf — the history's prefetch (history/track.ts prefetchTrack; none in the office). */
   readonly track: TrackPrefetch | undefined
+  /**
+   * The office person checked the basket at the quality step themselves (baskets/check-once.ts): the report names no worker, station or
+   * device, and the office person as who entered it — nobody on the floor did this step. At an INSPECTION operation only (the database's
+   * factory_production_office_check says the same).
+   */
+  readonly officeCheck?: boolean | undefined
 }
 
 /** The report INSIDE its command: the locks, the facts read again, the rules, the row, its lines, audits and event. */
-async function reportInCommand(tools: CommandTools, work: ReportWork): Promise<ScanView | MovedOn> {
+export async function reportInCommand(tools: CommandTools, work: ReportWork): Promise<ScanView | MovedOn> {
   // owb-fl-lm16: the session's sender (a floor device's own context, or the office's on someone's behalf).
   const context = work.sender
   const { tx } = tools
@@ -523,9 +531,9 @@ async function reportInCommand(tools: CommandTools, work: ReportWork): Promise<S
   const scanSubject = await scanSubjectFor(tx, workOrder.siteId)
   // B-W2b-47 hook (hooks/onbehalf.ts): who the report names, the person a team leader enters it for, else the signed-in worker.
   const onBehalf = work.input.onBehalf
-  const person = onBehalf ? onBehalf.workerId : context.actorId
+  const person = work.officeCheck ? null : onBehalf ? onBehalf.workerId : context.actorId
   const acknowledged = scanSubject === 'WORKER' && person ? await hasAcknowledgedNotice(tx, workOrder.siteId, person) : false
-  const notNamed = subjectRefusal({ scanSubject, workerId: person, acknowledged, stationId: work.stationId })
+  const notNamed = work.officeCheck ? null : subjectRefusal({ scanSubject, workerId: person, acknowledged, stationId: work.stationId })
   if (notNamed) refuse(notNamed)
   // W2a B-W2a-13 hook (bundles/flow.ts): a split bundle's live garments, a child's place in the flow, rework back in it.
   const flow = await bundleFlowOf(tx, locked.bundle, operations, standing)
@@ -547,7 +555,7 @@ async function reportInCommand(tools: CommandTools, work: ReportWork): Promise<S
   if (isOpenFor(workOrder.status, holdPassed) && locked.refusal === null && isSecondDone(basket, flow.standing, locked.bundle.id, doneAt)) {
     // owb-fl-lm16: the office's move names the person it counts for (the floor's, as before, its signed-in worker).
     if (work.input.ownTeam) await passChecks(tools, work.input.ownTeam.checks, work.input.ownTeam.override) // S5 N25 (G8)
-    const moved = await secondDone(tools, { by: { workerId: context.deviceId === null ? (onBehalf?.workerId ?? null) : context.actorId, deviceId: context.deviceId }, workOrder, bundleId: locked.bundle.id, bundleCode: locked.bundle.code, basket, from: doneAt!, stationId: work.stationId, clientScanId: work.input.clientScanId, deviceTime: work.deviceTime })
+    const moved = await secondDone(tools, { by: { workerId: context.deviceId === null ? (onBehalf?.workerId ?? null) : context.actorId, deviceId: context.deviceId, userId: work.officeCheck ? context.actorId : null }, workOrder, bundleId: locked.bundle.id, bundleCode: locked.bundle.code, basket, from: doneAt!, stationId: work.stationId, clientScanId: work.input.clientScanId, deviceTime: work.deviceTime })
     // S5 N26: a second Done entered for a person is a hand act: DONE_FOR, its source the move it wrote.
     if (onBehalf) {
       const move = await tx.basketMove.findFirst({ where: { groupId: moved.groupId, bundleId: locked.bundle.id }, select: { id: true } })
@@ -574,6 +582,7 @@ async function reportInCommand(tools: CommandTools, work: ReportWork): Promise<S
     holdPassed, // owr-s5-c15-fold (C13)
   })
   if (!decision.ok) return refuse(decision.refusal)
+  if (work.officeCheck && decision.operation.workCentreKind !== 'INSPECTION') throw new NotFoundError('Not a quality step of this basket.')
   // B-W2b-99 hooks (terminal/first-piece.ts; QHS-039, MES-127): a run waiting for its first piece takes no other bundle's
   // report; a defect is charged to an operation of this work order only. owr-s5-c15-fold (C19): a passed run declares its passes.
   const firstPiece = await firstPieceAt(tx, { workOrderId: workOrder.id, bundleId: locked.bundle.id, workOrderOperationId: decision.operation.id })
@@ -585,11 +594,12 @@ async function reportInCommand(tools: CommandTools, work: ReportWork): Promise<S
   // owb-fl2: the guards read the basket's route; a basket moved INTO this step by hand is capped by its own garments.
   const guard = await guardReportInCommand(tools, { workOrder, bundle: { id: locked.bundle.id, code: locked.bundle.code, workOrderSizeId: work.bundle.workOrderSizeId }, quantity: flow.quantity, operations: basket.route, operation: decision.operation, standing: flow.standing, counts: work.counts, stationId: work.stationId, components: work.input.components, override: work.input.override, movedInto: movedHere === decision.operation.id })
   // B-W2b-47 hook (hooks/checklist.ts; MES-102): Finish waits for the operation's required steps.
-  await checklistHoldInCommand(tools, { bundleId: locked.bundle.id, bundleCode: locked.bundle.code, operationId: decision.operation.id })
+  await checklistHoldInCommand(tools, { bundleId: locked.bundle.id, bundleCode: locked.bundle.code, operationId: decision.operation.id, workOrder, operations, moves: basket.moves, hand: onBehalf ? { override: work.input.handOverride } : null })
   // S5 N25 (G8): a team leader's entry for another team's basket or person, passed with a reason (after every hard stop above).
   if (work.input.ownTeam) await passChecks(tools, work.input.ownTeam.checks, work.input.ownTeam.override)
   // Who it names: the site's floor rules (the trigger checks the same).
-  const subject = await floorRecordSubjectFor(tx, { siteId: workOrder.siteId, workerId: person, stationId: work.stationId })
+  const subject = work.officeCheck ? { workerId: null, stationId: null } : await floorRecordSubjectFor(tx, { siteId: workOrder.siteId, workerId: person, stationId: work.stationId })
+  const createdById = subject.workerId || work.officeCheck ? context.actorId : null
   const otherKind = station !== null && station.kind !== decision.operation.workCentreKind
   const id = newId()
   await tx.operationScan.create({
@@ -611,17 +621,17 @@ async function reportInCommand(tools: CommandTools, work: ReportWork): Promise<S
       clientScanId: work.input.clientScanId,
       deviceTime: work.deviceTime,
       serverTime: tools.now,
-      createdById: subject.workerId ? context.actorId : null,
+      createdById,
     },
     select: { id: true },
   })
-  await writeDefects(tools, { scanId: id, siteId: workOrder.siteId, createdById: subject.workerId ? context.actorId : null }, work.lines)
+  await writeDefects(tools, { scanId: id, siteId: workOrder.siteId, createdById }, work.lines)
   // A refused send of this action that the device's queue sent again under the same id is resolved by it.
   if (context.deviceId) await resolveRefusals(tx, tools.now, { deviceId: context.deviceId, clientScanId: work.input.clientScanId, scanId: id })
   // W2b B-W2b-29 hook (offstandard/writes.ts; MES-156): scanning a bundle returns to standard work — the subject's running off-standard block ends at the scan.
-  if (!onBehalf) await endRunningBlock(tools, { tenantId: context.tenantId, siteId: workOrder.siteId, subject, at: believedTime(work.deviceTime, tools.now), endedBy: 'SCAN' })
+  if (!onBehalf && !work.officeCheck) await endRunningBlock(tools, { tenantId: context.tenantId, siteId: workOrder.siteId, subject, at: believedTime(work.deviceTime, tools.now), endedBy: 'SCAN' })
   // B-W2b-40 hook (hooks/timing.ts; MES-094, F3): the report ends the running stretch (the database's rule); its team is named on it.
-  await timingAfterReportInCommand(tools, { scanId: id, siteId: workOrder.siteId, bundleId: locked.bundle.id, workOrderOperationId: decision.operation.id, subject, createdById: subject.workerId ? context.actorId : null })
+  await timingAfterReportInCommand(tools, { scanId: id, siteId: workOrder.siteId, bundleId: locked.bundle.id, workOrderOperationId: decision.operation.id, subject, createdById })
   const row = (await readScan(tx, id))!
   const after = { workOrderId: workOrder.id, bundleId: locked.bundle.id, operationId: decision.operation.id, operationSeq: decision.operation.seq, goodQuantity: row.goodQuantity, scrapQuantity: row.scrapQuantity, reworkQuantity: row.reworkQuantity, cap: guard.cap, workerId: row.workerId, stationId: row.stationId, clientScanId: row.clientScanId }
   tools.audit({ action: 'production.reportScan', recordType: 'OperationScan', recordId: id, companyId: workOrder.companyId, siteId: workOrder.siteId, after, ...(row.reason ? { reason: row.reason } : {}) })
@@ -632,7 +642,7 @@ async function reportInCommand(tools: CommandTools, work: ReportWork): Promise<S
   // B-W2b-47 hook: the entry on behalf, kept and told.
   await onBehalfRecordedInCommand(tools, onBehalf, { scanId: id, workOrder, bundleId: locked.bundle.id, operationId: decision.operation.id, track: work.track, deviceTime: work.deviceTime })
   // B-W2b-53 hook: the scrap above the site's limit waits for the team leader before it posts; the tablet is told. B-W2b-81: its ScrapApproval row is written here.
-  return { ...scanView(row, operations, locked.bundle.code, work.lines), scrapWaits: await scrapWaitsInCommand(tools, { id, siteId: workOrder.siteId, scrapQuantity: row.scrapQuantity, createdById: subject.workerId ? context.actorId : null }) }
+  return { ...scanView(row, operations, locked.bundle.code, work.lines), scrapWaits: await scrapWaitsInCommand(tools, { id, siteId: workOrder.siteId, scrapQuantity: row.scrapQuantity, createdById }) }
 }
 
 // B-SA-003 (Sales page plan P17', R7): the scan names its work order's customer (the work order's row read on the server, readHeader:
@@ -663,6 +673,58 @@ export function scanEvent(workOrder: Pick<ScanHeader, 'id' | 'number' | 'company
 }
 
 // ---- undo ------------------------------------------------------------------------------------------------------------------------
+
+/** An UNDO of a report INSIDE its command: the caller took the locks and refused what may not be undone; the row, its trail and event. */
+export interface UndoneWork {
+  readonly sender: Sender
+  readonly target: ScanRow
+  readonly workOrder: ScanHeader
+  readonly operations: readonly OperationRow[]
+  readonly bundleCode: string
+  readonly clientScanId: string
+  readonly deviceTime: Date | null
+  /** Why, in fixed words (the row's reason and the audit's). */
+  readonly note: string
+  /** S5 N26: the report was entered for a person: the history says it is taken back. */
+  readonly handEntry?: { readonly track: TrackPrefetch | undefined } | null | undefined
+}
+
+export async function undoneInCommand(tools: CommandTools, work: UndoneWork): Promise<ScanView> {
+  const { tx } = tools
+  const { sender: context, target, workOrder: current, operations, note } = work
+  const id = newId()
+  await tx.operationScan.create({
+    data: {
+      id,
+      siteId: current.siteId,
+      workOrderId: current.id,
+      workOrderOperationId: target.workOrderOperationId,
+      bundleId: target.bundleId,
+      kind: 'UNDO',
+      correctsId: target.id,
+      reason: note,
+      // The undo names the report's own worker and station (the trigger's rule): the person undoing is that worker.
+      workerId: target.workerId,
+      stationId: target.stationId,
+      deviceId: context.deviceId,
+      clientScanId: work.clientScanId,
+      deviceTime: work.deviceTime,
+      serverTime: tools.now,
+      createdById: target.workerId || context.deviceId === null ? context.actorId : null,
+    },
+    select: { id: true },
+  })
+  if (context.deviceId) await resolveRefusals(tx, tools.now, { deviceId: context.deviceId, clientScanId: work.clientScanId, scanId: id })
+  const row = (await readScan(tx, id))!
+  const operation = operations.find((entry) => entry.id === target.workOrderOperationId)!
+  // owr-s5-16 hook (hooks/timing.ts; look W-14, design core.js undoLast): the work the report closed comes back as it was.
+  await timingAfterUndoInCommand(tools, { undoId: id, reportId: target.id, tenantId: context.tenantId, workOrder: current, bundleId: target.bundleId, workOrderOperationId: target.workOrderOperationId, operationSeq: operation.seq, deviceId: context.deviceId, actorId: context.actorId, postedBy: context.postedBy })
+  if (work.handEntry) await trackDoneUndone(tools, { siteId: current.siteId, workOrderId: current.id, bundleId: target.bundleId, operationId: operation.id, workerId: target.workerId, reportId: target.id, undoId: id, track: work.handEntry.track, deviceTime: work.deviceTime })
+  tools.audit({ action: 'production.undoScan', recordType: 'OperationScan', recordId: id, companyId: current.companyId, siteId: current.siteId, after: { correctsId: target.id, bundleId: target.bundleId, operationId: operation.id, clientScanId: work.clientScanId }, reason: note })
+  tools.audit({ action: 'production.undoScan', recordType: 'WorkOrder', recordId: current.id, companyId: current.companyId, siteId: current.siteId, after: { scanId: id, undoneId: target.id, bundleId: target.bundleId, operationId: operation.id }, reason: note })
+  tools.emit(scanEvent(current, row, operation.seq, context.postedBy))
+  return scanView(row, operations, work.bundleCode, [])
+}
 
 /** The sender's scan a request names: by id, or by the client scan id this device sent it under. */
 async function namedScan(caller: CommandCaller, session: ReportSession, ref: { readonly scanId?: string | undefined; readonly clientScanId?: string | undefined }): Promise<ScanRow | null> {
@@ -735,38 +797,7 @@ async function undo(caller: CommandCaller, session: ReportSession, input: UndoIn
             now: tools.now,
           })
           if (refusal) refuse(refusal)
-          const id = newId()
-          await tx.operationScan.create({
-            data: {
-              id,
-              siteId: current.siteId,
-              workOrderId: current.id,
-              workOrderOperationId: target.workOrderOperationId,
-              bundleId: target.bundleId,
-              kind: 'UNDO',
-              correctsId: target.id,
-              reason: note,
-              // The undo names the report's own worker and station (the trigger's rule): the person undoing is that worker.
-              workerId: target.workerId,
-              stationId: target.stationId,
-              deviceId: context.deviceId,
-              clientScanId: input.clientScanId,
-              deviceTime,
-              serverTime: tools.now,
-              createdById: target.workerId ? context.actorId : null,
-            },
-            select: { id: true },
-          })
-          if (context.deviceId) await resolveRefusals(tx, tools.now, { deviceId: context.deviceId, clientScanId: input.clientScanId, scanId: id })
-          const row = (await readScan(tx, id))!
-          const operation = operations.find((entry) => entry.id === target.workOrderOperationId)!
-          // owr-s5-16 hook (hooks/timing.ts; look W-14, design core.js undoLast): the work the report closed comes back as it was.
-          await timingAfterUndoInCommand(tools, { undoId: id, reportId: target.id, tenantId: context.tenantId, workOrder: current, bundleId: target.bundleId, workOrderOperationId: target.workOrderOperationId, operationSeq: operation.seq, deviceId: context.deviceId, actorId: context.actorId, postedBy: context.postedBy })
-          if (entered) await trackDoneUndone(tools, { siteId: current.siteId, workOrderId: current.id, bundleId: target.bundleId, operationId: operation.id, workerId: target.workerId, reportId: target.id, undoId: id, track, deviceTime })
-          tools.audit({ action: 'production.undoScan', recordType: 'OperationScan', recordId: id, companyId: current.companyId, siteId: current.siteId, after: { correctsId: target.id, bundleId: target.bundleId, operationId: operation.id, clientScanId: input.clientScanId }, reason: note })
-          tools.audit({ action: 'production.undoScan', recordType: 'WorkOrder', recordId: current.id, companyId: current.companyId, siteId: current.siteId, after: { scanId: id, undoneId: target.id, bundleId: target.bundleId, operationId: operation.id }, reason: note })
-          tools.emit(scanEvent(current, row, operation.seq, context.postedBy))
-          return scanView(row, operations, locked.bundle.code, [])
+          return undoneInCommand(tools, { sender: context, target, workOrder: current, operations, bundleCode: locked.bundle.code, clientScanId: input.clientScanId, deviceTime, note, handEntry: entered ? { track } : null })
         },
       )
       return { status: replayed ? 'duplicate' : 'accepted', scan: result } as Outcome

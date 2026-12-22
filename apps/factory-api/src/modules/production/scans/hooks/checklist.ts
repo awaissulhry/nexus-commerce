@@ -1,16 +1,48 @@
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { MoveFact } from '@nexus/factory-domain/production/baskets/place'
 import { checklistHold, openSteps } from '@nexus/factory-domain/production/checklists/rules'
+import { packPointsCheck, pointsTicked, tileDone } from '@nexus/factory-domain/quality/final/tiles'
 import type { CommandTools } from '../../../../core/command'
+import { passChecks } from '../../../../platform/overrides/overrides'
 import { refuse } from '../access'
-import { readTicks, stepsOfOperation } from '../../checklists/store'
+import type { OperationRow, ScanHeader } from '../store'
+import { readTicks } from '../../checklists/store'
+import { basketStepsAt, ticksThatCount } from '../../checklists/tiles'
 
 /**
  * B-W2b-47 hook of the scans' report (modules/production/checklists; MES-102; design floor.operation "Steps in this
  * operation": "held Finish until all required steps are ticked"): one named line in scans.ts, inside the report's command
- * under the bundle's scan lock (a tick takes the same lock). An operation with no steps costs two reads and holds nothing.
+ * under the bundle's scan lock (a tick takes the same lock). An operation with no steps costs a few reads and holds nothing.
+ *
+ * The tiles of the final check (checklists/tiles.ts): at the quality step a plain Done never waits for them — it says only that the
+ * step is done; the nine points are asked by the check itself (baskets/check-once.ts, or the inspection's page). At packing the hang
+ * tag, the paper for the user and the bag are looked at there or nowhere: the Done waits for them; an entry for someone who could not
+ * scan (`hand`) passes them with a reason, on the record.
  */
-export async function checklistHoldInCommand(tools: CommandTools, report: { readonly bundleId: string; readonly bundleCode: string; readonly operationId: string }): Promise<void> {
-  const steps = await stepsOfOperation(tools.tx, report.operationId)
-  if (steps.length === 0) return
-  const held = checklistHold(openSteps(steps, await readTicks(tools.tx, report.bundleId, report.operationId)), { bundleCode: report.bundleCode })
+export async function checklistHoldInCommand(
+  tools: CommandTools,
+  report: {
+    readonly bundleId: string
+    readonly bundleCode: string
+    readonly operationId: string
+    readonly workOrder: ScanHeader
+    readonly operations: readonly OperationRow[]
+    readonly moves: readonly MoveFact[]
+    /** Entered for a person by a team leader or the office: the kit's reason, when one was given. */
+    readonly hand: { readonly override: OverrideInput | undefined } | null
+  },
+): Promise<void> {
+  const at = await basketStepsAt(tools.tx, { workOrder: report.workOrder, operations: report.operations, operationId: report.operationId, bundleId: report.bundleId, moves: report.moves })
+  if (at.steps.length === 0) return
+  const ticks = ticksThatCount(at, await readTicks(tools.tx, report.bundleId, report.operationId))
+  const own = at.steps.filter((step) => !step.tile)
+  const held = checklistHold(openSteps(own, ticks), { bundleCode: report.bundleCode })
   if (held) refuse(held)
+  if (at.way !== null) return
+  const tiles = at.steps.filter((step) => step.points)
+  const answered = pointsTicked(tiles, ticks, null)
+  const open = tiles.filter((tile) => !tileDone(tile, answered))
+  if (open.length === 0) return
+  if (report.hand) await passChecks(tools, [packPointsCheck(open)], report.hand.override)
+  else refuse(checklistHold(open, { bundleCode: report.bundleCode })!)
 }

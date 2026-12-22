@@ -5,7 +5,7 @@ import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, Valida
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { MAX_SCAN_REF, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
-import { finalOperationOf } from '@nexus/factory-domain/production/scans/rules'
+import { checkedOperationOf } from '@nexus/factory-domain/production/scans/rules'
 import {
   finishedBundles,
   labelState,
@@ -141,7 +141,7 @@ export interface LabelFacts {
   readonly workOrder: LabelWorkOrder
   readonly cells: CellFacts[]
   readonly finalOperation: { readonly id: string; readonly seq: number; readonly code: string; readonly name: string } | null
-  /** Whole ACTIVE bundles' finished garments, per cell, oldest bundle first. */
+  /** Whole ACTIVE bundles' finished garments (good from the checked operation on), per cell, oldest bundle first. */
   readonly bundles: ReadonlyMap<string, readonly FinishedBundle[]>
   /** The label log of the work order's cells, oldest first. */
   readonly log: readonly LabelLogEntry[]
@@ -153,7 +153,8 @@ export async function labelFacts(db: Reader, header: LabelHeader): Promise<Label
   if (!style) throw new NotFoundError('Work order not found.')
   const rows = await readCells(db, header.id)
   const operations = await readOperations(db, header.id)
-  const final = finalOperationOf(operations)
+  // The step whose report finishes a garment for its label: the quality step before packing, or the last one.
+  const final = checkedOperationOf(operations)
   const progress = await scanProgressOf(db, header)
   const log = await readLabelLog(db, header.id)
   const printed = printedPerCell(log)
@@ -164,7 +165,7 @@ export async function labelFacts(db: Reader, header: LabelHeader): Promise<Label
     for (const bundle of finished) bundles.set(bundle.cellId, [...(bundles.get(bundle.cellId) ?? []), bundle])
   }
   const cells = rows.map((row): CellFacts => {
-    const finished = final ? (progress.get(row.id)?.finished ?? 0) : null
+    const finished = final ? (progress.get(row.id)?.checked ?? 0) : null
     const labelled = style.tracking === 'SERIAL' ? (live.get(row.id) ?? 0) : (printed.get(row.id)?.printed ?? 0)
     return {
       cellId: row.id,
@@ -305,4 +306,19 @@ export async function labelPrinter(caller: CommandCaller, header: LabelHeader, p
   }
   if (!can(actorOf(context), PRINT_LABELS, { companyId: printer!.companyId, siteId: printer!.siteId })) throw new ForbiddenError()
   return printer!
+}
+
+/**
+ * The label printer of a press that prints as part of something else (the release of one basket): nobody is asked to choose — the named
+ * one; else, of the printers that hold the label, the one that printed this site's garment labels last. None: the refusal's words.
+ */
+export async function pressPrinter(caller: CommandCaller, header: LabelHeader, printerId: string | undefined): Promise<{ readonly printer: LabelPrinterRow; readonly refusal: null } | { readonly printer: null; readonly refusal: LabelRefusal }> {
+  if (!header.labelTemplateId) return { printer: null, refusal: { code: 'LABEL_NOT_PRINTABLE', message: noLabelWords(header.number), fix: 'Tell the office: this work order has no garment label.', cellId: null } }
+  if (printerId !== undefined) return { printer: await labelPrinter(caller, header, printerId), refusal: null }
+  const template = header.labelTemplateId ? await caller.withClient((client) => readTemplateSize(client, header.labelTemplateId!)) : null
+  const size = template ? labelSize(template) : null
+  const fitting = size ? (await caller.withClient((client) => readLabelPrinters(client, header.siteId))).filter((row) => stockHolds(row, size)) : []
+  if (fitting.length === 0) return { printer: null, refusal: NO_PRINTER }
+  const last = fitting.length === 1 ? null : await caller.withClient((client) => client.garmentLabelPrint.findFirst({ where: { siteId: header.siteId, printerId: { in: fitting.map((row) => row.id) } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { printerId: true } }))
+  return { printer: await labelPrinter(caller, header, (fitting.find((row) => row.id === last?.printerId) ?? fitting[0]!).id), refusal: null }
 }

@@ -43,6 +43,8 @@ export const TICK = {
   serverTime: true,
   /** The step's photo (owb-fl0), null for a plain tick: a photo step is met only by a tick with one (checklists/rules stepMet). */
   fileId: true,
+  /** The points of the final check the tick answered, as they stood on the screen (quality/final/tiles); none: a plain step. */
+  points: true,
 } as const satisfies Prisma.OperationChecklistResultSelect
 export type TickRow = Prisma.OperationChecklistResultGetPayload<{ select: typeof TICK }>
 

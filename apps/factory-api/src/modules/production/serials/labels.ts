@@ -16,13 +16,13 @@ import {
   type LabelRefusal,
 } from '@nexus/factory-domain/production/serials/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
-import type { FloorContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import type { PrintJobView } from '../../../platform/print/contract'
 import { queueModuleLabel } from '../../../platform/print/jobs'
 import { holdOnLabels } from '../../quality/holds/checks'
 import { deviceStationOf, scanWorkOrderLock } from '../scans/store'
 import { floorRecordSubjectFor } from '../settings/subject'
+import { releasedPerCell } from '../../quality/final/store'
 import {
   assertFloorReady,
   batchIdentification,
@@ -158,7 +158,7 @@ async function queueLabel(caller: CommandCaller, printer: LabelPrinterRow, label
  * gate on the day: a label the gate now refuses is not queued, its words are the problem), a serial no longer live is
  * never printed.
  */
-async function printLines(caller: CommandCaller, header: LabelHeader, printer: LabelPrinterRow, lines: readonly PrintedLine[]) {
+export async function printLines(caller: CommandCaller, header: LabelHeader, printer: LabelPrinterRow, lines: readonly PrintedLine[]) {
   const cells = new Map((await caller.withClient((client) => readCells(client, header.id))).map((cell) => [cell.id, cell]))
   const languages = await languagesOf(caller, [...cells.values()])
   const date = printDay(serverClock.now())
@@ -203,7 +203,12 @@ export interface PrintInput {
   readonly printerId?: string | undefined
 }
 
-interface PrintResult {
+/** The labels of ONE basket, printed by the press that passes and releases it (baskets/check-once.ts): its serials are the basket's. */
+export interface ForBasket {
+  readonly bundleId: string
+}
+
+export interface PrintResult {
   readonly workOrder: { readonly id: string; readonly number: string; readonly status: LabelHeader['status']; readonly batchNumber: string }
   readonly tracking: GarmentTracking
   readonly printed: PrintedLine[]
@@ -211,7 +216,7 @@ interface PrintResult {
 }
 
 /** B-W2b-254: the work order as the compliance gate reads it (its frozen label template). */
-const gatedLabel = (header: LabelHeader) => ({ id: header.id, number: header.number, companyId: header.companyId, siteId: header.siteId, styleId: header.styleId, labelTemplateId: header.labelTemplateId })
+export const gatedLabel = (header: LabelHeader) => ({ id: header.id, number: header.number, companyId: header.companyId, siteId: header.siteId, styleId: header.styleId, labelTemplateId: header.labelTemplateId })
 
 /**
  * B-W2a-F1 hook (quality/holds checks.ts): garment labels of a work order ON_HOLD are neither printed nor printed again,
@@ -222,18 +227,21 @@ async function refuseHeldLabels(tools: CommandTools, workOrderId: string): Promi
   if (held) refuse({ code: 'WORK_ORDER_NOT_OPEN', message: held, fix: 'Quality lifts the hold in the office (Quality › Holds); then print the labels.', cellId: null })
 }
 
-async function printInCommand(tools: CommandTools, workOrderId: string, body: PrintInput, languages: ReadonlyMap<string, string>, compliance?: LabelGate): Promise<PrintResult> {
-  const context = tools.context as FloorContext
+/**
+ * The labels INSIDE their command. `forBasket`: part of the release of one basket — who may check and release it prints its labels (the
+ * command checked those rights; no production.serials asked), on the floor or in the office, and new serials are that basket's.
+ */
+export async function printInCommand(tools: CommandTools, workOrderId: string, body: PrintInput, languages: ReadonlyMap<string, string>, compliance?: LabelGate, forBasket?: ForBasket): Promise<PrintResult> {
+  const context = tools.context as Worker
   const { tx } = tools
   await scanWorkOrderLock(tx, context.tenantId, workOrderId)
   const header = await readHeader(tx, workOrderId)
-  if (!header || !mayLabel(context, PRODUCTION_SERIALS, header)) throw new NotFoundError('Work order not found.')
+  if (!header || !(forBasket || mayLabel(context, PRODUCTION_SERIALS, header))) throw new NotFoundError('Work order not found.')
   await refuseHeldLabels(tools, header.id)
   const cellIds = (await readCells(tx, header.id)).map((cell) => cell.id)
   await lockLabelCells(tx, context.tenantId, header.siteId, body.cells ? body.cells.map((cell) => cell.workOrderSizeId).filter((id) => cellIds.includes(id)) : cellIds)
   // Who the serials name: the site's floor rules (409 in words; at a station site nobody).
-  const subject = await floorRecordSubjectFor(tx, { siteId: header.siteId, workerId: context.actorId, stationId: await deviceStationOf(tx, context.deviceId) })
-  const createdById = subject.workerId ? context.actorId : null
+  const createdById = await namedBy(tools, header.siteId)
 
   const facts = await labelFacts(tx, header)
   const tracking = facts.style.tracking
@@ -263,7 +271,7 @@ async function printInCommand(tools: CommandTools, workOrderId: string, body: Pr
     const held = serialsPerBundle(await readSerials(tx, header.id))
     let next = 0
     for (const { cell, count } of printable) {
-      const bundles = assignBundles(facts.bundles.get(cell.cellId) ?? [], held, count)
+      const bundles = forBasket ? Array.from({ length: count }, () => forBasket.bundleId) : assignBundles(facts.bundles.get(cell.cellId) ?? [], held, count)
       const serials: PrintedSerial[] = bundles.map((bundleId) => {
         const index = next++
         if (bundleId) held.set(bundleId, (held.get(bundleId) ?? 0) + 1)
@@ -293,7 +301,7 @@ async function printInCommand(tools: CommandTools, workOrderId: string, body: Pr
       batchNumber: line.batchNumber,
       serialIds: line.serials.map((serial) => serial.id),
       printerId: body.printerId ?? null,
-      deviceId: context.deviceId,
+      deviceId: deviceOf(context),
       createdById,
       reason: null,
     })
@@ -301,7 +309,7 @@ async function printInCommand(tools: CommandTools, workOrderId: string, body: Pr
       type: 'production.garment_labels_printed',
       subject: header.id,
       ...scope,
-      payload: { workOrderId: header.id, number: header.number, workOrderSizeId: line.workOrderSizeId, tracking, quantity: line.count, batchNumber: line.batchNumber, serialIds: line.serials.map((serial) => serial.id), postedBy: 'FLOOR' },
+      payload: { workOrderId: header.id, number: header.number, workOrderSizeId: line.workOrderSizeId, tracking, quantity: line.count, batchNumber: line.batchNumber, serialIds: line.serials.map((serial) => serial.id), postedBy: postedBy(context) },
     })
   }
   tools.audit({
@@ -311,6 +319,45 @@ async function printInCommand(tools: CommandTools, workOrderId: string, body: Pr
     after: { garmentLabels: printed.map((line) => ({ entryId: line.entryId, workOrderSizeId: line.workOrderSizeId, count: line.count, serials: line.serials.map((serial) => serial.serial) })), refused: refused.map((entry) => ({ workOrderSizeId: entry.cellId, code: entry.code })) },
   })
   return { workOrder: { id: header.id, number: header.number, status: header.status, batchNumber: header.batchNumber! }, tracking, printed, refused }
+}
+
+/**
+ * What ONE basket's garments still need before they are released, printed inside the release's command: a batch style, the labels its
+ * cell lacks for them; a serial style, the basket's own serials that are ready (MADE, on no shipment) and new ones for the rest. A
+ * refusal (no template, the certificate gate …) prints nothing and is answered in its words: the release then waits for it.
+ */
+export async function labelBasketInCommand(
+  tools: CommandTools,
+  work: { readonly workOrderId: string; readonly bundleId: string; readonly cellId: string; readonly garments: number; readonly printer: LabelPrinterRow | null; readonly noPrinter: LabelRefusal | null; readonly languages: ReadonlyMap<string, string>; readonly compliance: LabelGate },
+): Promise<{ readonly serialIds: string[]; readonly printed: PrintedLine[]; readonly refusal: LabelRefusal | null }> {
+  const { tx } = tools
+  const context = tools.context as Worker
+  await scanWorkOrderLock(tx, context.tenantId, work.workOrderId)
+  const header = await readHeader(tx, work.workOrderId)
+  if (!header) throw new NotFoundError('Work order not found.')
+  await lockLabelCells(tx, context.tenantId, header.siteId, [work.cellId])
+  const facts = await labelFacts(tx, header)
+  let ready: string[] = []
+  let missing: number
+  if (facts.style.tracking === 'SERIAL') {
+    const free = (await readSerials(tx, header.id)).filter((serial) => serial.workOrderSizeId === work.cellId && serial.status === 'MADE' && serial.shipmentLineId === null)
+    // Its own first; then ones given before any basket was named (printed at a station that names none).
+    ready = [...free.filter((serial) => serial.bundleId === work.bundleId), ...free.filter((serial) => serial.bundleId === null)].slice(0, work.garments).map((serial) => serial.id)
+    missing = work.garments - ready.length
+  } else {
+    const counts = (await releasedPerCell(tx, [work.cellId])).get(work.cellId) ?? { released: 0, reversed: 0 }
+    missing = Math.max(0, counts.released - counts.reversed + work.garments - (facts.cells.find((cell) => cell.cellId === work.cellId)?.labelled ?? 0))
+  }
+  if (missing === 0) return { serialIds: ready, printed: [], refusal: null }
+  if (!work.printer) return { serialIds: ready, printed: [], refusal: work.noPrinter }
+  try {
+    const { printed } = await printInCommand(tools, header.id, { cells: [{ workOrderSizeId: work.cellId, count: missing }], printerId: work.printer.id }, work.languages, work.compliance, { bundleId: work.bundleId })
+    return { serialIds: [...ready, ...printed.flatMap((line) => line.serials.map((serial) => serial.id))], printed, refusal: null }
+  } catch (error) {
+    // Refused before anything was written (the plan and the gate come first): the check stands, the release waits.
+    if (error instanceof LabelRefusedError) return { serialIds: ready, printed: [], refusal: error.refusal }
+    throw error
+  }
 }
 
 /** The floor's "print the labels" at the final operation: one command, then the labels on the printer. */

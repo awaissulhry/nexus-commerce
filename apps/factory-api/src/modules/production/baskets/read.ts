@@ -11,9 +11,11 @@ import { hereOf, nextOfPlace, stepStates, type DepartmentLook } from '@nexus/fac
 import { PRODUCTION_BUNDLES_VIEW } from '@nexus/factory-domain/production/bundles/permissions'
 // owr-a-ns5 (no-stops S5): who may sign "No photo possible" on a photo step (checklists/tick.ts's signer).
 import { PRODUCTION_SCAN_OVERRIDE } from '@nexus/factory-domain/production/guards/permissions'
-import { standingTicks, stepMet } from '@nexus/factory-domain/production/checklists/rules'
+import { standingTicks } from '@nexus/factory-domain/production/checklists/rules'
+import { SOFT_CHECKLIST_CODES } from '@nexus/factory-domain/quality/final/rules'
+import { passStepOf, pointsTicked, sentBackAt, stepDone } from '@nexus/factory-domain/quality/final/tiles'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
-import { QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
+import { QUALITY_INSPECTIONS_RECORD, QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
 import { standingKey, standingScans, voidedIds, type ScanOperation } from '@nexus/factory-domain/production/scans/rules'
 import { openStretchOf, stretchesOf, takeOverAnywayOf } from '@nexus/factory-domain/production/terminal/rules'
 import { floorFaceOf, type LogActorRow } from '@nexus/factory-domain/sales/order-log/faces'
@@ -26,10 +28,13 @@ import { basketHoldsOnScan } from '../../quality/holds/checks'
 import { CODE_OF_KIND, passable } from '@nexus/factory-domain/production/baskets/pass'
 import { firstPieceAt } from '../terminal/first-piece'
 import { mayPassKind } from './pass-rights'
-import { smallAddresses } from '../../product/images/small-pictures'
+import { pictureAddress } from '../../product/images/small-pictures'
 import { readBundle } from '../bundles/store'
 import { bundleFlowOf } from '../bundles/flow'
-import { readTicks, stepsOfOperation } from '../checklists/store'
+import { readTicks } from '../checklists/store'
+import { basketStepsAt, ticksThatCount } from '../checklists/tiles'
+import { standingChecksOf } from '../../quality/final/basket-check'
+import { checkRightsOf, checkStandingOf, readFinalHeader } from './check-state'
 import { myWorkMessages } from '../dispatch/mywork-messages'
 import { floorOrOffice, systemView } from '../scans/access'
 import { deviceStationOf, readBundleScans, readOperations, siteTimeZone, workerNames, type OperationRow, type Reader } from '../scans/store'
@@ -187,14 +192,13 @@ function historyOf(input: { readonly reports: readonly { readonly serverTime: Da
   })
 }
 
-/** The small address of the basket's picture (presigned through the tenant's system view), or null. */
+/** The address of the basket's picture (presigned through the tenant's system view): the small one, else the picture itself. */
 async function pictureOf(caller: CommandCaller, picture: OrderFacts['picture']): Promise<BasketView['picture']> {
   if (!picture) return null
   const system = systemView(caller)
-  const file = await system.withClient((db) => db.storedFile.findUnique({ where: { id: picture.fileId }, select: { id: true, contentType: true, originalName: true, storeAccountId: true, thumbnailKey: true } }))
-  if (!file) return null
-  const address = (await smallAddresses(system, [file])).get(file.id)
-  return address ? { fileId: file.id, src: address.url, expiresAt: address.expiresAt } : null
+  const file = await system.withClient((db) => db.storedFile.findUnique({ where: { id: picture.fileId }, select: { id: true, contentType: true, originalName: true, storeAccountId: true, thumbnailKey: true, storageKey: true, status: true } }))
+  const address = file ? await pictureAddress(system, file) : null
+  return file && address ? { fileId: file.id, src: address.url, expiresAt: address.expiresAt } : null
 }
 
 /** GET /production/baskets/:bundleId (see the file's head). */
@@ -234,8 +238,12 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     const timingRows = place.operationId ? await readOperationRows(db, bundleId, place.operationId) : []
     const timing = place.operationId ? stateView(timingRows, subject, await readMembers(db, timingRows.map((row) => row.id))) : null
     // The quality check of the step it is at: its steps and what stands of them (a tick carries its photo: TICK's fileId).
-    const steps = place.operationId ? await stepsOfOperation(db, place.operationId) : []
-    const ticks = place.operationId && steps.length > 0 ? await readTicks(db, bundleId, place.operationId) : []
+    // The final check's points are tiles among them (checklists/tiles.ts); the ticks that count are those since it was last sent back.
+    const at = place.operationId && header ? await basketStepsAt(db, { workOrder: { id: workOrderId, styleId: header.styleId, companyId: header.companyId }, operations, operationId: place.operationId, bundleId, moves }) : null
+    const steps = at?.steps ?? []
+    const ticks = at && place.operationId && steps.length > 0 ? ticksThatCount(at, await readTicks(db, bundleId, place.operationId)) : []
+    const standingCheck = own.part === null ? ((await standingChecksOf(db, [{ bundleId, sentBackAt: sentBackAt(moves, passStepOf(operations)?.id) }])).get(bundleId) ?? null) : null
+    const finalHeader = await readFinalHeader(db, workOrderId)
     const workerTeam = floor && scanSubject === 'WORKER' ? await teamOfWorker(db, floor.actorId, new Date(`${businessDate(now, await siteTimeZone(db, card.workOrder.siteId))}T00:00:00.000Z`)) : null
     // S5 N25 (G1): given to this worker TODAY (dispatch/gives.ts): a give of another day opens nothing (need to know, another team's basket).
     const given = floor ? await givenToday(db, { siteId: card.workOrder.siteId, workerId: floor.actorId, bundleId, workOrderId, operationId: place.operationId, now }) : false
@@ -244,7 +252,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     // owb-fl-lm8: what the basket is (the product's name, the part it carries) and who holds it now (the open stretch at its step).
     const label = (await basketWordsFor(db, [{ id: bundleId, workOrderId, quantity: card.bundle.quantity, part: own.part }])).get(bundleId)?.label ?? null
     const holderId = timing && timing.state !== 'NOT_STARTED' && timing.state !== 'REPORTED' ? (openStretchOf(stretchesOf(timingRows))?.workerId ?? null) : null
-    return { bundle, own, operations, scans, flow, moves, edits, route, place, departments, stepDepartment, header, here, calls, late, first, timing, timingRows, subject, steps, ticks, workerTeam, given, helps, scanSubject, label, holderId }
+    return { bundle, own, operations, scans, flow, moves, edits, route, place, departments, stepDepartment, header, here, calls, late, first, timing, timingRows, subject, steps, ticks, way: at?.way ?? null, standingCheck, finalHeader, workerTeam, given, helps, scanSubject, label, holderId }
   })
   // owr-s5-2 step 5b: small parts by its product type or its profile's mark (a molded part) — the profile through the system view
   // (the floor role reads none); a yes or no of the basket the card already reached.
@@ -325,7 +333,9 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   // The quality check: the required plain steps (ticks) and the steps proved by a photo (owb-fl-f1a: `[p]`, checklists/store
   // stepsOfOperation); a photo step is done only when the tick that stands for it carries its photo (checklists/rules stepMet).
   const standing = standingTicks(facts.ticks)
-  const met = (step: (typeof facts.steps)[number]): boolean => stepMet(step, standing.get(step.code))
+  // At the quality step a point counts for the person who ticked it (they sign it); at packing whoever ticked it.
+  const answered = pointsTicked(facts.steps, facts.ticks, facts.way && floor ? floor.actorId : null)
+  const met = (step: (typeof facts.steps)[number]): boolean => stepDone(step, standing, answered)
   const plainRequired = facts.steps.filter((step) => step.required && !step.photo)
   const photoSteps = facts.steps.filter((step) => step.photo === true)
   // owr-s5-43 step 5 (look W-85 (2); P/floor.js:72 `UI.dept === QC_DEPT ? qcCard(b)`, P/fplus.js:137 Passed at QC_DEPT only): the quality
@@ -342,9 +352,29 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
           atQuality,
           ticks: { required: plainRequired.length, done: plainRequired.filter(met).length },
           photos: { required: photoSteps.length, done: photoSteps.filter(met).length },
-          steps: facts.steps.map((step) => ({ code: step.code, words: step.words, icon: step.icon, required: step.required, photo: step.photo === true, done: met(step) })),
+          steps: facts.steps.map((step) => ({
+            code: step.code,
+            words: step.words,
+            icon: step.icon,
+            required: step.required,
+            photo: step.photo === true,
+            done: met(step),
+            ticked: standing.has(step.code),
+            points: (step.points ?? []).map((code) => ({ code, answer: answered.has(code) ? (answered.get(code) === null ? ('NOT_ON_IT' as const) : ('GOOD' as const)) : null, soft: (SOFT_CHECKLIST_CODES as readonly string[]).includes(code) })),
+          })),
         }
       : null
+
+  // The final check, for who may read inspections: how it is done at this step and what this reader may do, and the check that stands
+  // with its release (./check-state).
+  const check: BasketView['check'] =
+    hidden || !holds(actor, QUALITY_INSPECTIONS_VIEW) || !facts.finalHeader || (facts.way === null && facts.standingCheck === null)
+      ? null
+      : {
+          way: facts.way ? { way: facts.way.way, why: facts.way.way === 'PAGE' ? facts.way.why : null, inspectionId: facts.way.way === 'PAGE' ? facts.way.inspectionId : null } : null,
+          rights: facts.way && !facts.standingCheck ? await checkRightsOf(caller, facts.finalHeader) : null,
+          standing: facts.standingCheck ? await checkStandingOf(caller, facts.finalHeader, facts.own, facts.standingCheck) : null,
+        }
 
   const waiting = facts.timing === null || facts.timing.state === 'NOT_STARTED' || facts.timing.state === 'REPORTED'
   const work: BasketView['work'] = { state: waiting ? 'WAITING' : facts.timing!.state === 'PAUSED' ? 'PAUSED' : 'WORKING', mine: facts.timing?.mine ?? false }
@@ -433,6 +463,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     restricted,
     access,
     quality,
+    check,
     passes, // owr-s5-c15-fold
     next: { operationId: nextId, department: look(nextId) },
     notes: notes.map((note) => ({ at: note.at, words: note.text, fileIds: [] })),
@@ -456,7 +487,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
       moveForward: holds(actor, PRODUCTION_BASKETS_MOVE) && hold === null && facts.place.operationId !== null && (restricted === null || (restricted === 'OTHER_TEAM' && here.departmentId !== null && !here.sameDepartment)),
       // owr-s5-ov-c4 (C41; P floor.js:69, fplus.js:126): the quality inspector (moves baskets, records the inspections) sends back from a
       // quality step — the quality card's "Not good: send back" (it sends REDO: moves.ts takes it as the inspector's send back).
-      moveBack: (holds(actor, PRODUCTION_BASKETS_ROUTE) || (atQuality && holds(actor, PRODUCTION_BASKETS_MOVE) && holds(actor, QUALITY_INSPECTIONS_RECORD))) && hold === null && restricted === null && stepStates(facts.route, facts.place).some((step) => step.state === 'DONE'),
+      moveBack: (holds(actor, PRODUCTION_BASKETS_ROUTE) || (atQuality && holds(actor, QUALITY_INSPECTIONS_RECORD))) && hold === null && restricted === null && stepStates(facts.route, facts.place).some((step) => step.state === 'DONE'),
       route: holds(actor, PRODUCTION_BASKETS_ROUTE) && restricted === null,
       give: floor !== null && lead,
       flag: floor !== null && lead,

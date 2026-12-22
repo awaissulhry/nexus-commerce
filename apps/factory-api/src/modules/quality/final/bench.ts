@@ -15,7 +15,7 @@ import { releasedPerCell } from './store'
  * holds no production permission, so this is the bench's only way from a traveller's number to a work order. Within the
  * caller's companies and sites (scopeWhere; a floor device: its own site, row-level security too); highest priority,
  * then earliest due. A row is READY when its work order is released, in progress or completed and has finished garments
- * (good at the final operation) not yet released. No money and no person in any row.
+ * (good at the checked operation: the quality step before packing, or the last one) not yet released. No money and no person in any row.
  */
 
 export interface BenchQuery {
@@ -67,7 +67,7 @@ export async function benchWorkOrders(caller: CommandCaller, query: BenchQuery) 
       const cells = await db.workOrderSize.findMany({ where: { workOrderId: order.id }, select: { id: true, quantity: true } })
       const pieces = cells.reduce((sum, cell) => sum + cell.quantity, 0)
       const progress = await scanProgressOf(db, order)
-      const values = [...progress.values()].map((cell) => cell.finished)
+      const values = [...progress.values()].map((cell) => cell.checked)
       const finished = values.length === 0 ? 0 : values.some((value) => value === null) ? null : values.reduce<number>((sum, value) => sum + (value ?? 0), 0)
       const counts = await releasedPerCell(db, cells.map((cell) => cell.id))
       const released = [...counts.values()].reduce((sum, entry) => sum + entry.released - entry.reversed, 0)

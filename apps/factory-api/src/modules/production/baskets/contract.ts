@@ -12,6 +12,7 @@ import { OWN_COLUMN_KINDS } from '@nexus/factory-domain/sales/own-columns/rules'
 import { MAX_BASKETS_PER_ACT, MOVE_KINDS, MOVE_NOTE_MAX, MOVE_REASONS, ROUTE_EDIT_KINDS, ROUTE_REASONS } from '@nexus/factory-domain/production/baskets/moves'
 import { fileView, presignedView } from '../../../platform/files/contract'
 import { floorFileView } from '../../../platform/files/floor-view' // owr-f1-wall2
+import { checkRights, checkStanding, checkWay } from './check-state-contract'
 
 /**
  * The basket on a phone (owb- order workflow, S5 fl1; LF _owb-fl-common.md § 3 "fl1" is the contract, the web builders write
@@ -202,8 +203,17 @@ export const basketView = output({
     atQuality: z.boolean(),
     ticks: output({ required: z.number().int(), done: z.number().int() }),
     photos: output({ required: z.number().int(), done: z.number().int() }),
-    steps: z.array(output({ code: z.string(), words: z.string(), icon: z.string().nullable(), required: z.boolean(), photo: z.boolean(), done: z.boolean() })),
+    steps: z.array(
+      output({ code: z.string(), words: z.string(), icon: z.string().nullable(), required: z.boolean(), photo: z.boolean(), done: z.boolean(),
+        /** A tick stands on it, whoever's (the final check counts only the signer's own: `done`). */
+        ticked: z.boolean(),
+        /** The points of the final check its tick answers (none: a plain step); `soft`: may be passed over with words. */
+        points: z.array(output({ code: z.string(), answer: z.enum(['GOOD', 'NOT_ON_IT']).nullable(), soft: z.boolean() })),
+      }),
+    ),
   }).nullable(),
+  /** The final check of the basket: how it is done at this step (`way`), what this reader may do, and the check that stands. */
+  check: output({ way: checkWay.nullable(), rights: checkRights.nullable(), standing: checkStanding.nullable() }).nullable(),
   next: output({ operationId: id().nullable(), department: departmentView.nullable() }),
   /** The office's notes for the floor of its work order (read only); a note carries no file on the floor. */
   notes: z.array(output({ at: instant(), words: z.string(), fileIds: z.array(id()) })),
