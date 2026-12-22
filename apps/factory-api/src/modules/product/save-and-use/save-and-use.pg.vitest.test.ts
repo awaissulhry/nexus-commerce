@@ -320,6 +320,10 @@ describe('orders on an older version', () => {
     await ok('manager', 'POST', url('take-version'), { versionId: old.id, orders: [mine] })
     expect(await lineVersions(mine)).toEqual([old.id])
     expect((await call('manager', 'POST', url('take-version'), { versionId: old.id, orders: [newId()] })).statusCode).toBe(404)
+    // A draft that was thrown away was never in use: no order takes it.
+    const [thrown] = await admin<{ id: string }>(`INSERT INTO "StyleRevision" (id, "tenantId", "styleId", revision, status, "createdAt", "updatedAt") SELECT $1, "tenantId", "styleId", 900, 'OBSOLETE', now(), now() FROM "StyleRevision" WHERE id = $2 RETURNING id::text`, [newId(), old.id])
+    expect((await call('manager', 'POST', url('take-version'), { versionId: thrown!.id, orders: [mine] })).statusCode).toBe(404)
+    await force(`DELETE FROM "StyleRevision" WHERE id = $1`, [thrown!.id])
   })
 
   it('the full way of a product takes the orders along too, by the same rule', async () => {
