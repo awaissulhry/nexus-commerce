@@ -89,6 +89,30 @@ export async function floorThreadsOf(client: FactoryClient | CommandTx, actor: A
   return { threads: kept, byThread: new Map(kept.map((thread) => [thread.threadId, thread] as const)) }
 }
 
+/**
+ * The same threads for many orders in one read (a search over the reader's chats): thread id → the order whose chat shows its floor notes. The same
+ * walls; a work order of several orders stands in the first of them.
+ */
+export async function floorThreadsOfOrders(client: FactoryClient | CommandTx, actor: Actor, orderIds: readonly string[]): Promise<Map<string, string>> {
+  if (orderIds.length === 0) return new Map()
+  const lines = await client.salesOrderLine.findMany({ where: { orderId: { in: [...orderIds] } }, select: { id: true, orderId: true } })
+  if (lines.length === 0) return new Map()
+  const orderOf = new Map(lines.map((line) => [line.id, line.orderId] as const))
+  const workOrders = await client.workOrder.findMany({
+    where: { kind: { not: 'REPAIR' }, status: { not: 'CANCELLED' }, sizes: { some: { salesOrderLineId: { in: [...orderOf.keys()] } } } },
+    select: { id: true, sizes: { select: { salesOrderLineId: true } } },
+  })
+  if (workOrders.length === 0) return new Map()
+  const shownIn = new Map(workOrders.flatMap((row) => {
+    const order = row.sizes.map((size) => (size.salesOrderLineId ? orderOf.get(size.salesOrderLineId) : undefined)).find((id) => id !== undefined)
+    return order ? [[row.id, order] as const] : []
+  }))
+  const threads = await client.thread.findMany({ where: { recordType: 'WorkOrder', recordId: { in: [...shownIn.keys()] } }, select: { id: true, recordType: true, recordId: true, companyId: true, siteId: true, partyId: true } })
+  if (threads.length === 0) return new Map()
+  const scopeOf = await wallScopesOf(client, threads)
+  return new Map(threads.filter((thread) => mayOnThread(actor, THREADS_READ, 'WorkOrder', scopeOf(thread))).map((thread) => [thread.id, shownIn.get(thread.recordId)!] as const))
+}
+
 /** The basket code of each message about a basket (aboutKind 'Bundle'): ONE read of the page's bundles. */
 export async function basketCodesOf(client: FactoryClient | CommandTx, rows: readonly { readonly id: string; readonly aboutKind?: string | null; readonly aboutId?: string | null }[]): Promise<Map<string, string>> {
   const named = rows.filter((row) => row.aboutKind === 'Bundle' && row.aboutId)
