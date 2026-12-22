@@ -85,9 +85,10 @@ export async function payFactsOf(db: Reader | CommandTx, asked: Asked): Promise<
       ? []
       : await db.paymentNotice.findMany({
           where: { partyId, salesOrderId: { in: [...orders.keys()] }, state: 'OPEN' },
-          select: { id: true, salesOrderId: true, invoiceId: true, depositRequestId: true, milestoneId: true, paidOn: true },
+          select: { id: true, salesOrderId: true, invoiceId: true, depositRequestId: true, milestoneId: true, paidOn: true, amount: true },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         })
+  const wholeOf = await wholeNotices(db, { companyId, partyId }, notices)
   const toldBy = (mine: (row: (typeof notices)[number]) => boolean): PayFacts['told'] => {
     const row = notices.find(mine)
     return row ? { noticeId: row.id, paidOn: businessDate(row.paidOn, 'UTC') } : null
@@ -103,7 +104,7 @@ export async function payFactsOf(db: Reader | CommandTx, asked: Asked): Promise<
       orders: named(rows),
       bank: await accountOf(db as Reader, row, keptPaperOf(row.paperKept)),
       reference: transferReference({ number: row.number }, locale),
-      told: toldBy((one) => one.invoiceId === row.id || (one.invoiceId === null && one.depositRequestId === null && one.milestoneId === null && ids.has(one.salesOrderId))),
+      told: toldBy((one) => one.invoiceId === row.id || (ids.has(one.salesOrderId) && wholeOf.has(one.id))),
     })
   }
   const account = asked.deposits.length === 0 ? null : await companyBankDetails(db as Reader, companyId)
@@ -119,6 +120,26 @@ export async function payFactsOf(db: Reader | CommandTx, asked: Asked): Promise<
   }
   return facts
 }
+
+/**
+ * The notices on an order as a whole ("the rest", its Money tab) that pay all its open invoices: only those are said of each invoice. One that
+ * pays a part names none of them, and hides none: which one was meant, nobody wrote.
+ */
+async function wholeNotices(db: Reader | CommandTx, scope: { readonly companyId: string; readonly partyId: string }, notices: readonly { readonly id: string; readonly salesOrderId: string; readonly invoiceId: string | null; readonly depositRequestId: string | null; readonly milestoneId: string | null; readonly amount: number }[]): Promise<ReadonlySet<string>> {
+  const whole = notices.filter((one) => one.invoiceId === null && one.depositRequestId === null && one.milestoneId === null)
+  if (whole.length === 0) return new Set()
+  const papers = (await openInvoices(db as Reader, scope)).filter((row) => row.docType !== 'TD05')
+  const orderIds = [...new Set(whole.map((one) => one.salesOrderId))]
+  const lines = papers.length === 0 ? [] : await db.invoice.findMany({ where: { id: { in: papers.map((row) => row.id) }, OR: [{ salesOrderId: { in: orderIds } }, { lines: { some: { salesOrderLine: { orderId: { in: orderIds } } } } }] }, select: { id: true, salesOrderId: true, lines: { where: { salesOrderLine: { orderId: { in: orderIds } } }, select: { salesOrderLine: { select: { orderId: true } } } } } })
+  const openOfOrder = (orderId: string): number => {
+    const mine = new Set(lines.filter((row) => row.salesOrderId === orderId || row.lines.some((line) => line.salesOrderLine?.orderId === orderId)).map((row) => row.id))
+    return papers.filter((row) => mine.has(row.id)).reduce((sum, row) => sum + row.instalments.reduce((part, entry) => part + entry.open, 0), 0)
+  }
+  return new Set(whole.filter((one) => one.amount >= openOfOrder(one.salesOrderId)).map((one) => one.id))
+}
+
+/** One customer's notices are made one after the other, whichever page they come from: the second press reads the first's. */
+export const lockPaidNotices = (tx: CommandTx, partyId: string): Promise<unknown> => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`factory.paid-notices|${partyId}`}::text))`
 
 const localeOf = (session: PortalSession): Locale => (session.person.locale === 'en' ? 'en' : 'it')
 
@@ -169,7 +190,7 @@ export async function tellPaid(app: FastifyInstance, request: FastifyRequest, bo
   const { result } = await commandOn(app, request, { name: 'portalPayments.tellPaid', idempotencyKey, input: { items: body.items, paidOn } }, async (tools) => {
     // Two people of one customer press at the same moment: one after the other, and the second reads the first's notice. Everything is
     // checked in here: the same press sent again answers from its receipt, before any of it.
-    await tools.tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`factory.paid-notices|${session.partyId}`}::text))`
+    await lockPaidNotices(tools.tx, session.partyId)
     const { open, facts } = await system.withClient(async (db) => {
       const found = await openOf(db, scope, readsInvoices ? body.items : body.items.filter((item) => 'depositRequestId' in item), today)
       return {

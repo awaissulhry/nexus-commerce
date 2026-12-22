@@ -227,6 +227,28 @@ describe('"I paid it": told, taken back, answered', { timeout: SLOW_TEST_TIMEOUT
     expect((await send(finance, '/portal/payments/notices', { items: [{ invoiceId: A.FT1 }, { invoiceId: A.FT1 }] })).status).toBe(400)
   })
 
+  it('told of the order as a whole: said of its invoice only when it pays all of it; the same is not told twice, from whichever page', async () => {
+    const { open } = await rowOf(finance)
+    const url = `/portal/sales-orders/${A.SO2}/payment-notices`
+    const paidOn = businessDate(h.clock.now())
+    const { stillToPay } = (await finance.get(`/portal/sales-orders/${A.SO2}/money`)).body.totals as { stillToPay: number }
+    expect(stillToPay).toBeGreaterThanOrEqual(open)
+    const part = await send(finance, url, { stepId: null, amount: 1, paidOn })
+    expect(part.status, JSON.stringify(part.body)).toBeLessThan(300)
+    expect(await rowOf(finance), 'a part of the order hides no invoice').toMatchObject({ open, told: null, mayTell: true })
+    expect((await send(finance, url, { stepId: null, amount: 1, paidOn })).status).toBe(409)
+    expect((await send(finance, '/portal/payments/notices/take-back', { noticeIds: [part.body.id] })).status).toBe(200)
+    const all = await send(finance, url, { stepId: null, amount: open, paidOn })
+    expect(all.status, JSON.stringify(all.body)).toBeLessThan(300)
+    expect(await rowOf(finance)).toMatchObject({ told: { noticeId: all.body.id, mayTakeBack: true }, mayTell: false })
+    expect((await send(finance, '/portal/payments/notices/take-back', { noticeIds: [all.body.id] })).status).toBe(200)
+    // Two people at the same moment, on the two pages: one of them tells it.
+    const both = await Promise.all([send(finance, url, { stepId: null, amount: open, paidOn }), send(finance, url, { stepId: null, amount: open, paidOn })])
+    expect(both.map((answer) => answer.status >= 300).sort()).toEqual([false, true])
+    const kept = both.find((answer) => answer.status < 300)!
+    expect((await send(finance, '/portal/payments/notices/take-back', { noticeIds: [kept.body.id] })).status).toBe(200)
+  })
+
   it('the database: "I paid" names an issued invoice, never a draft', async () => {
     const [draft] = await admin<{ id: string }>(`SELECT id::text AS id FROM "Invoice" WHERE "tenantId" = $1 AND "buyerPartyId" = $2 AND "issuedAt" IS NULL LIMIT 1`, [A.tenant, A.P1])
     const invoiceId = draft?.id ?? newId()

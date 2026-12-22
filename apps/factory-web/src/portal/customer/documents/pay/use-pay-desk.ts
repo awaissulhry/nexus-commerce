@@ -4,6 +4,8 @@ import { useMemo, useRef, useState } from 'react'
 import { useToast } from '@nexus/ui/components'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
+import { undoLost } from '../../../../lib/undo/model'
+import { onceMore } from '../../../../lib/undo/once-more'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { browserClipboard, tryCopy } from '../../orders/copy-text'
 import { takePaidBack, tellPaid } from '../api'
@@ -25,8 +27,9 @@ export function usePayDesk(input: { readonly api: ApiClient; readonly rows: read
   const [takingBack, setTakingBack] = useState<string | null>(null)
   const pressing = useRef(false)
   const ticked = useMemo(() => (ready ? (chosen ?? firstTicks(rows)) : []).filter((key) => rows.some((row) => row.key === key && isOwed(row))), [ready, chosen, rows])
+  /** "Nothing was sent" only when the server said no; without an answer nobody knows, and the page is read again to see. */
   const refused = (error: unknown) => {
-    toast(isApiError(error) && (error.kind === 'conflict' || error.kind === 'not_found' || error.kind === 'forbidden') && error.message ? error.message : t('desk.failed'), 'danger')
+    toast(isApiError(error) && (error.kind === 'conflict' || error.kind === 'not_found' || error.kind === 'forbidden') && error.message ? error.message : t(undoLost(error) ? 'desk.unknown' : 'desk.failed'), 'danger')
     reload()
   }
 
@@ -35,7 +38,8 @@ export function usePayDesk(input: { readonly api: ApiClient; readonly rows: read
     pressing.current = true
     setTelling(true)
     try {
-      const { noticeIds } = await tellPaid(api, paid.map((row) => row.target), newIdempotencyKey())
+      const key = newIdempotencyKey()
+      const { noticeIds } = await onceMore(() => tellPaid(api, paid.map((row) => row.target), key))
       setChosen([])
       doneWithUndo({
         message: paid.length === 1 ? t('desk.saidOne') : t('desk.saidMany', { count: paid.length }),
@@ -55,8 +59,12 @@ export function usePayDesk(input: { readonly api: ApiClient; readonly rows: read
     if (!row.told || takingBack) return
     setTakingBack(row.key)
     try {
-      await takePaidBack(api, [row.told.noticeId])
-      toast(t('desk.undone'), 'success')
+      const { noticeId } = row.told
+      const key = newIdempotencyKey()
+      await onceMore(() => takePaidBack(api, [noticeId], key))
+      // One notice can be of all papers of an order: they all stand under "To pay" again.
+      const back = rows.filter((one) => one.told?.noticeId === noticeId).length
+      toast(back > 1 ? t('desk.undoneMany', { count: back }) : t('desk.undone'), 'success')
       reload()
     } catch (error) {
       refused(error)
