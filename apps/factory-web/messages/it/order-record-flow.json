@@ -90,6 +90,8 @@
     "promised": "Promesso",
     "promiseHint": "Prometti questo giorno. Il cliente lo vede. Cambialo poi sull'ordine con Cambia data promessa…",
     "promiseEmpty": "Scrivi il giorno che prometti, o spunta “Ancora nessuna data”.",
+    "promiseAsked": "Il cliente ha chiesto questo giorno.",
+    "promisePick": "Scegli il giorno che prometti.",
     "noDate": "Ancora nessuna data",
     "noDateHint": "Prometti il giorno più tardi, sull’ordine.",
     "asOrder": "Conferma come ordine",
@@ -648,7 +650,7 @@
     },
     "confirm": {
       "promiseNoteHead": "Prometti questo giorno. Il cliente lo vede.",
-      "promiseNote": "Il campo contiene il giorno solito della fabbrica. Cambialo qui ora, o più tardi sull’ordine: Produzione › “Cambia la promessa…”."
+      "promiseNote": "Cambialo qui ora, o più tardi sull’ordine: Produzione › “Cambia la promessa…”."
     },
     "band": {
       "draft": "Bozza d’ordine",

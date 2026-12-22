@@ -268,8 +268,8 @@ describe('L6 — Review and send as the design’s window', () => {
   })
 
   it('"To <company> · Sales." under the title, "Ctrl + Enter sends" in the foot; several sent: the window closes onto the green line', () => {
-    expect(td('en')('review.subTo', { company: 'Seed Factory A' })).toBe('To Seed Factory A · Sales. You can still change everything until the factory confirms.')
-    expect(td('it')('review.subTo', { company: 'Seed Factory A' })).toBe('A Seed Factory A · Vendite. Potete ancora cambiare tutto finché la fabbrica non conferma.')
+    expect(td('en')('review.subTo', { company: 'Seed Factory A' })).toBe('To Seed Factory A · Sales. Until the factory confirms, you can take it back and change it.')
+    expect(td('it')('review.subTo', { company: 'Seed Factory A' })).toBe('A Seed Factory A · Vendite. Finché la fabbrica non conferma, potete riprenderlo e cambiarlo.')
     expect(td('en')('review.ctrlEnter')).toBe('Ctrl + Enter sends')
     const win = source('../../../lib/order-draft/view/ReviewSendWindow.tsx')
     expect(win).toContain("subtitle={model.to ? t('review.subTo', { company: model.to }) : t('review.sub')}")

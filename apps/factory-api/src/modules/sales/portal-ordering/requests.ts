@@ -841,7 +841,7 @@ function draftOnly(writer: DraftWriter, row: RequestRow): RequestRow {
   if (row.status !== 'DRAFT') {
     // od-s s.2: after Send the customer reads only; the office types a late detail in the Confirm window or on the order.
     if (writer.door === 'office') throw new InvalidStateError(row.status === 'SENT' ? OFFICE_DRAFT_WORDS.SENT.en : 'This request is no longer a draft.')
-    throw new InvalidStateError(row.status === 'SENT' ? 'This request was sent: withdraw it to change it, or ask us.' : 'This request is no longer a draft.')
+    throw new InvalidStateError(row.status === 'SENT' ? 'This request was sent. Take it back to change it, or ask us.' : 'This request is no longer a draft.')
   }
   return row
 }

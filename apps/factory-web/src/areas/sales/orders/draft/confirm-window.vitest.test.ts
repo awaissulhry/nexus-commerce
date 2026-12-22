@@ -9,7 +9,7 @@ import { ORDER_FLOW_NS } from '../record/flow-words'
 import { anywayReasonOf } from '../confirm-row/anyway-reason'
 import { kindOptionsOf, linesStartOf } from '../confirm-row/model'
 import type { OtherRows } from './api'
-import { confirmBodyOf, confirmHeldOf, confirmLinesSaidOf, linesAskedOf, madeNotesOf, openDetailsOf, promiseProblemOf, promiseSaidOf, promiseStartOf } from './confirm-model'
+import { confirmBodyOf, confirmHeldOf, confirmLinesSaidOf, linesAskedOf, madeNotesOf, openDetailsOf, promiseHintOf, promiseProblemOf, promiseSaidOf, promiseStartOf } from './confirm-model'
 
 /**
  * owb-of5 step 4 — THE Confirm window (design plan § 5g, § 5zl A; L1 pick A): the promised day (a past day refused in words, an empty
@@ -32,6 +32,15 @@ describe('owb-of5 step 4: the promised day', () => {
     expect(promiseStartOf('2026-12-22', '2026-11-28')).toBe('2026-12-22')
     expect(promiseStartOf('2026-11-01', '2026-11-28')).toBe('')
     expect(promiseStartOf(null, '2026-11-28')).toBe('')
+  })
+  it('the field says what it holds: the day the customer asked for, or nothing yet; a day the person typed says itself, never "the usual day"', () => {
+    expect(promiseHintOf('2026-12-22', '2026-12-22')).toBe('cf.promiseAsked')
+    expect(promiseHintOf('', '2026-11-01')).toBe('cf.promisePick')
+    expect(promiseHintOf('', null)).toBe('cf.promisePick')
+    expect(promiseHintOf('2026-12-24', '2026-12-22')).toBeNull()
+    expect(promiseHintOf('2026-12-24', null)).toBeNull()
+    for (const locale of LOCALES) for (const key of ['cf.promiseAsked', 'cf.promisePick']) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
+    expect(String(CATALOGUE.en[ORDER_FLOW_NS]?.['owr.confirm.promiseNote'])).not.toContain('usual day')
   })
   it('the send carries the promised day and waits while it is refused (the hook), and the window shows the field', () => {
     const hook = read('./use-confirm-order.ts')

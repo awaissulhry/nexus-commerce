@@ -90,6 +90,8 @@
     "promised": "Promised",
     "promiseHint": "You promise this day. The customer sees it. Change it later on the order with Change promise date…",
     "promiseEmpty": "Type the day you promise, or tick “No date yet”.",
+    "promiseAsked": "The customer asked for this day.",
+    "promisePick": "Pick the day you promise.",
     "noDate": "No date yet",
     "noDateHint": "You promise the day later, on the order.",
     "asOrder": "Confirm as order",
@@ -648,7 +650,7 @@
     },
     "confirm": {
       "promiseNoteHead": "You promise this day. The customer sees it.",
-      "promiseNote": "The field holds the factory’s usual day. Change it here now, or later on the order: Production › “Change the promise…”."
+      "promiseNote": "Change it here now, or later on the order: Production › “Change the promise…”."
     },
     "band": {
       "draft": "Draft order",
