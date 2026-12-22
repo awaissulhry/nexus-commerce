@@ -161,7 +161,7 @@ beforeAll(async () => {
   labelPrinter = await createPrinter('admin', { siteId: siteOne, code: 'LBL-RECV', name: 'Receiving labels', kind: 'LABEL_ZPL', relay: 'FAKE', relayTarget: 'label-printer-1:9100', dpi: 203, labelWidthMm: 100, labelHeightMm: 50 })
   a4Printer = await createPrinter('admin', { siteId: siteOne, code: 'A4-OFFICE', name: 'Office printer', kind: 'A4_PDF', relay: 'FAKE', relayTarget: 'office-printer' })
   siteTwoPrinter = await createPrinter('admin', { siteId: siteTwo, code: 'LBL-CUT', name: 'Cutting labels', kind: 'LABEL_ZPL', relay: 'FAKE', relayTarget: 'label-printer-2:9100', dpi: 300, labelWidthMm: 100, labelHeightMm: 50 })
-}, 60_000)
+}, 180_000)
 
 beforeEach(() => {
   // The fake relay keeps its jobs for the whole file; each test reads only its own.

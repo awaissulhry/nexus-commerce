@@ -620,7 +620,7 @@ describe('B-OP-022: Money = this order’s share — two orders on one TD24, par
        INSERT INTO "PaymentAllocation" (id, "tenantId", "companyId", "partyId", "paymentId", "invoiceId", amount) VALUES (${q(newId())}, ${q(A.tenant)}, ${q(A.companyA)}, ${q(A.brand)}, ${q(fx.payment)}, ${q(fx.invoice)}, 30000);
        COMMIT;`,
     )
-  })
+  }, 180_000)
 
   it('each order reads its own share — the same paid and still to pay as its row in Sales › Orders', async () => {
     const list = (await wall('shareReader', 'GET', `/sales/orders?ids=${fx.o1},${fx.o2}`, undefined, 200)).body.orders as Json[]

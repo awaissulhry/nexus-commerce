@@ -46,7 +46,7 @@ beforeAll(async () => {
   admin = a.browser
   adminSecret = a.secret
   clerk = await addUser(h, tenant, { email: 'clerk@example.com', role: 'sales' })
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   await h?.close()

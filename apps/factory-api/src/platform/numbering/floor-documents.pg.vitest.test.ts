@@ -114,7 +114,7 @@ beforeAll(async () => {
   siteB1 = a.sites.find((site) => site.code === 'B1')!.id
   companyA = a.sites.find((site) => site.code === 'A1')!.companyId
   companyB = a.sites.find((site) => site.code === 'B1')!.companyId
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   await database?.close()

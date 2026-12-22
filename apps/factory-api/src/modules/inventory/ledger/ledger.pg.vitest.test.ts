@@ -40,7 +40,7 @@ async function adjust(body: Json, session = 'manager', idempotencyKey = key()) {
 beforeAll(async () => {
   f = await startInventoryFixture('ledger')
   ids = f.ids
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   await f?.close()

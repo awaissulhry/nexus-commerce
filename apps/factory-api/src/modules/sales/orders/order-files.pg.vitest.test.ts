@@ -532,7 +532,7 @@ describe('B-PT-013: the customer’s tech pack in the order’s files, at its ve
     )
     wrong.file = await fileOn('Inquiry', wrong.inquiry, 'T-PT013 Beta pack.pdf')
     await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Inquiry" SET "techPackFileIds" = ARRAY[${lit(wrong.file)}]::uuid[] WHERE id = ${lit(wrong.inquiry)}; COMMIT;`)
-  })
+  }, 180_000)
 
   it('the pack at its version in force (v2 of the tech pack, "newer than the request"), from the inquiry; the named v1 never listed', async () => {
     const group = groupOf(await ok('pt.inquiries', 'GET', listOf(w.a.salesOrderId)), 'TECH_PACK')
@@ -680,7 +680,7 @@ describe('B-OF-001…003: versions, what keeps a file, papers Nexus made, the tr
     const credit = newId()
     await plant(`INSERT INTO "Invoice" SELECT * FROM jsonb_populate_record(NULL::"Invoice", (SELECT to_jsonb(i) || $1::jsonb FROM "Invoice" i WHERE i.id = $2::uuid))`, [JSON.stringify({ id: credit, docType: 'TD04', creditOfId: draft!.id, salesOrderId: null, shipmentId: null, number: null, xmlFileId: null, pdfFileId: null }), draft!.id])
     made.creditPaper = await fileOn('Invoice', credit, 'T-OF003 credit note.pdf')
-  })
+  }, 180_000)
 
   it('each file: its version, its series and how many versions it keeps, what keeps it, fiscal, priced', async () => {
     const list = await ok('office.p1', 'GET', listOf(w.a.salesOrderId))

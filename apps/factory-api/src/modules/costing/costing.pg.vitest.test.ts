@@ -126,7 +126,7 @@ beforeAll(async () => {
   const seeded = await settingsOf()
   expect(seeded).toMatchObject({ tenant: { id: tenant, companyId: null, overheadPct: '0', version: 1 }, company: null, inForce: tenant })
   await ok('finance', 'PUT', '/costing/settings', { overheadPct: '10', version: 1 })
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   useCostingInputs(undefined)

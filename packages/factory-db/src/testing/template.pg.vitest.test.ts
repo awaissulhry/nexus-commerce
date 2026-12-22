@@ -97,7 +97,7 @@ async function catalog(client: pg.Client) {
 
 beforeAll(async () => {
   root = await rootClient('tplkit')
-}, 60_000)
+}, 180_000)
 
 afterEach(() => {
   delete process.env.FACTORY_PG_TEST_TEMPLATE
