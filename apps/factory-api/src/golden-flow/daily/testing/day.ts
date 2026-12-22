@@ -107,6 +107,7 @@ import { issueAnsweredHandler } from '../../../modules/production/issues/answere
 import { orderChangeNotesHandler } from '../../../modules/sales/orders/change-notes'
 import { trackingNotesHandler } from '../../../modules/shipping/own-transport/tracking-notes' // B-OP-030
 import { shipmentOrderNotesHandler } from '../../../modules/shipping/shipments/order-notes' // B-CW-040
+import { packageHandlers } from '../../../modules/shipping/packages/handlers'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { ladderHandlers } from '../../../modules/receivables/ladder'
 import { pressHandlers } from '../../../modules/invoicing/presses/go'
