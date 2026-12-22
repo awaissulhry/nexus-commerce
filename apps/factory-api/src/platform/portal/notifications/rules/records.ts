@@ -4,6 +4,7 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { events as invoicingEvents } from '@nexus/factory-domain/invoicing/events'
 import { PORTAL_HOME_VIEW } from '@nexus/factory-domain/portal/tasks/permissions'
 import { isTaskFor } from '@nexus/factory-domain/portal/tasks/rules' // owr-s3-asks
+import { isLaterAct, leavingStands, orderIsConfirmed } from '@nexus/factory-domain/portal/notifications/undo-wait'
 import { events as purchasingEvents } from '@nexus/factory-domain/purchasing/events'
 import { events as salesEvents } from '@nexus/factory-domain/sales/events'
 import { events as shippingEvents } from '@nexus/factory-domain/shipping/events'
@@ -35,7 +36,8 @@ import { groupFactsOf, mayOnThread, portalReadsThread } from '../../../threads/r
  *   sales_order.created         ORDERS    "Your order SO-… is confirmed"       to the customer's people; B-TH-006: an order
  *                                         made waiting for our yes (PENDING_APPROVAL) is "received, waiting for our approval"
  *   sales_order.status_changed  ORDERS    "Your order SO-… is confirmed"       B-TH-006: when a waiting order is let go on
- *                                         (PENDING_APPROVAL → CONFIRMED)
+ *                                         (PENDING_APPROVAL → CONFIRMED); "… is waiting for our yes again" when a yes the
+ *                                         customer was told is taken back
  *   sales_order.promise_changed DATES     "The delivery date of SO-… changed (by 12 Dec)"
  *   shipment.status_changed     SHIPPED   "A delivery of your order 12 has shipped" (to SHIPPED only; th3b follow-up 5: the
  *                                         customer's own order number, never the office's SH-… series)
@@ -61,17 +63,44 @@ const withPrice = (draft: { companyId: string; partyId: string }) => (reader: Pa
 
 // ── B-TH-006 ──
 /**
- * Whether the order was made waiting for our yes (PENDING_APPROVAL). Nothing moves INTO PENDING_APPROVAL later (B-W2b-281's
- * guard): an order waits only from its making, and the order's own audit rows say so — the making's `after.status`, and every
- * move out of it (the yes, the credit let go, the measures checked, the cancel) has `before.status` PENDING_APPROVAL.
+ * Whether the order was MADE waiting for our yes (PENDING_APPROVAL). The order's own audit rows say so: the first one that names the
+ * wait is its making (`after.status`, nothing before) or the first move out of it (`before.status`: the yes, the credit let go, the
+ * measures checked, the cancel). An order made confirmed whose yes was taken back later waits too, but its first such row comes from
+ * another status. No row names it: the state it is in.
  */
 async function madeWaiting(tx: CommandTx, order: { readonly id: string; readonly status: string }): Promise<boolean> {
-  if (order.status === 'PENDING_APPROVAL') return true
-  const waited = await tx.auditLog.findFirst({
+  const first = await tx.auditLog.findFirst({
     where: { recordType: 'SalesOrder', recordId: order.id, OR: [{ after: { path: ['status'], equals: 'PENDING_APPROVAL' } }, { before: { path: ['status'], equals: 'PENDING_APPROVAL' } }] },
-    select: { id: true },
+    orderBy: [{ at: 'asc' }, { id: 'asc' }],
+    select: { before: true },
   })
-  return waited !== null
+  if (!first) return order.status === 'PENDING_APPROVAL'
+  const from = (first.before as { status?: unknown } | null)?.status ?? null
+  return from === null || from === 'PENDING_APPROVAL'
+}
+
+/**
+ * Whether the yes an event tells still stands when its notice is made (12 seconds after the act: portal/notifications/undo-wait): the
+ * order is confirmed, and no later yes followed — taken back and given again, the later one tells it, so the customer hears it once.
+ */
+async function yesStands(tx: CommandTx, order: { readonly id: string; readonly status: string }, event: { readonly occurredAt: string }): Promise<boolean> {
+  if (!orderIsConfirmed(order.status)) return false
+  const last = await tx.auditLog.findFirst({
+    where: { recordType: 'SalesOrder', recordId: order.id, before: { path: ['status'], equals: 'PENDING_APPROVAL' }, after: { path: ['status'], equals: 'CONFIRMED' } },
+    orderBy: [{ at: 'desc' }, { id: 'desc' }],
+    select: { at: true },
+  })
+  return !isLaterAct(last?.at ?? null, event)
+}
+
+/** Whether the last thing the customer's people heard about this order's yes is that it is confirmed. */
+async function toldConfirmed(tx: CommandTx, orderId: string): Promise<boolean> {
+  const last = await tx.notification.findFirst({
+    where: { recordType: 'SalesOrder', recordId: orderId, messageKey: { in: ['portal.order.confirmed', 'portal.order.waiting_again'] } },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    select: { messageKey: true },
+  })
+  return last?.messageKey === 'portal.order.confirmed'
 }
 // ── end B-TH-006 ──
 
@@ -133,6 +162,8 @@ export const RECORD_RULES: readonly PartnerRule[] = Object.freeze([
         return [draft({ partyId: order.partyId, companyId: order.companyId, ...orderNamed(order), messageKey: 'portal.order.received', anchor: null })]
       }
       // ── end B-TH-006 ──
+      // Made confirmed, and the yes was taken back (or the order cancelled) before this notice was made: nothing is told.
+      if (!(await yesStands(context.tx, order, context.event))) return []
       return [draft({ partyId: order.partyId, companyId: order.companyId, ...orderNamed(order), messageKey: 'portal.order.confirmed', anchor: null })]
     },
   },
@@ -144,12 +175,25 @@ export const RECORD_RULES: readonly PartnerRule[] = Object.freeze([
       const event = payload<{ orderId: string; from: string; to: string }>(salesEvents, 'sales_order.status_changed', raw)
       if (event.from !== 'PENDING_APPROVAL' || event.to !== 'CONFIRMED') return []
       // The party from the record, never from the event (W06).
-      const order = await context.tx.salesOrder.findUnique({ where: { id: event.orderId }, select: { id: true, number: true, companyId: true, partyId: true, customerSeq: true } })
-      if (!order) return []
+      const order = await context.tx.salesOrder.findUnique({ where: { id: event.orderId }, select: { id: true, number: true, companyId: true, partyId: true, status: true, customerSeq: true } })
+      if (!order || !(await yesStands(context.tx, order, context.event))) return []
       return [draft({ partyId: order.partyId, companyId: order.companyId, ...orderNamed(order), messageKey: 'portal.order.confirmed', anchor: null })]
     },
   },
   // ── end B-TH-006 ──
+  // The yes taken back later (CONFIRMED → PENDING_APPROVAL): told only to a customer who was told it is confirmed, and only while the
+  // order still waits. Taken back before the "confirmed" was made, the customer heard neither.
+  {
+    name: 'portalNews.salesOrderWaitingAgain',
+    events: ['sales_order.status_changed'],
+    async drafts(context, raw) {
+      const event = payload<{ orderId: string; from: string; to: string }>(salesEvents, 'sales_order.status_changed', raw)
+      if (event.from === 'PENDING_APPROVAL' || event.to !== 'PENDING_APPROVAL') return []
+      const order = await context.tx.salesOrder.findUnique({ where: { id: event.orderId }, select: { id: true, companyId: true, partyId: true, status: true, customerSeq: true } })
+      if (!order || order.status !== 'PENDING_APPROVAL' || !(await toldConfirmed(context.tx, order.id))) return []
+      return [draft({ partyId: order.partyId, companyId: order.companyId, ...orderNamed(order), messageKey: 'portal.order.waiting_again', anchor: null })]
+    },
+  },
   {
     name: 'portalNews.promiseChanged',
     events: ['sales_order.promise_changed'],
@@ -174,8 +218,9 @@ export const RECORD_RULES: readonly PartnerRule[] = Object.freeze([
       // order 12 has shipped", chip "#12"), never the office's shipment series (SH-…); the link stays the shipment's.
       // B-OP-044 (order page N6): fine as the first order — the fan-out makes ONE notice per person per event, so a shared
       // shipment's notice names the order it was made for (its own customer's), like the tracking link (R-18).
-      const shipment = await context.tx.shipment.findUnique({ where: { id: event.shipmentId }, select: { id: true, companyId: true, partyId: true, salesOrder: { select: { id: true, customerSeq: true } } } })
-      if (!shipment) return []
+      const shipment = await context.tx.shipment.findUnique({ where: { id: event.shipmentId }, select: { id: true, companyId: true, partyId: true, status: true, shippedAt: true, salesOrder: { select: { id: true, customerSeq: true } } } })
+      // Taken back since (packed again): it did not leave. Left again since: its own event tells it.
+      if (!shipment || !leavingStands(shipment, context.event)) return []
       const named = orderNamed(shipment.salesOrder)
       return [draft({ partyId: shipment.partyId, companyId: shipment.companyId, record: { type: 'Shipment', id: shipment.id, label: named.record.label }, messageKey: 'portal.shipment.shipped', params: named.params, anchor: null })]
       // ── end th3b follow-up 5

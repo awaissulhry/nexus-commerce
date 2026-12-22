@@ -11,6 +11,9 @@ import { DomainError, type Issue } from './errors'
  *   the answer       without an override (or a code not named, or a hard stop): 409 `conflict` as today, its `issues` listing each
  *                    stop — `override/<CODE>` may be passed, `check/<CODE>` may not; with one: the act runs and its audit row carries
  *                    `overridden: { codes, reason }` (apps/factory-api platform/overrides `passChecks`)
+ *   a tick           every stop has its own yes. The codes of OVERRIDE_TICK_CODES need no typed words: `codes` alone passes them
+ *                    (`ticked` names them where another stop of the same press has words). Any other code needs the reason, as ever.
+ *                    The audit row says which were ticked: `overridden: { codes, reason, ticked }` — the others had the words
  *
  * Who may override = who may do the act (no new right), unless BLOCKS.md names one. Pure.
  */
@@ -24,31 +27,88 @@ export interface CheckResult {
 }
 
 export interface OverrideInput {
+  /** The typed words ('' : none — then every code is one of OVERRIDE_TICK_CODES). */
   readonly reason: string
   readonly codes: readonly string[]
+  /** Those of `codes` passed with a tick, not with the words (absent: the words are for every code; no words: every code was ticked). */
+  readonly ticked?: readonly string[] | undefined
 }
 
 /** What the act's audit row carries. */
 export interface OverriddenNote {
   readonly codes: readonly string[]
   readonly reason: string
+  /** The stops passed with a tick alone (absent: every one had the words). */
+  readonly ticked?: readonly string[] | undefined
 }
 
 export const OVERRIDE_CODE = /^[A-Z][A-Z0-9_]{1,63}$/
 export const OVERRIDE_REASON = Object.freeze({ min: 3, max: 500 })
 export const OVERRIDE_CODES_MAX = 20
+
+/**
+ * THE one list of stops a tick passes: a thing that is missing through no fault of the person, that is asked again later and that costs
+ * nobody a right. Every other stop needs words.
+ *
+ *   PO_NUMBER_REQUIRED     the customer's own order number is not there yet: "Without it". The invoice asks for it again.
+ *   MATERIAL               a material is short when the work is printed and started: "Start anyway".
+ *   PACK_WITHOUT_WEIGHTS   our van or the customer's collection, a parcel not weighed: "Without a weight". The delivery note asks again.
+ *
+ * Before a code joins: no database guard, column or paper may read its words. The first two have no guard; the third's (the shipment
+ * guard) asks only that the code was passed. Never on it: money, the second pair of eyes, what a law asks, a right, a wall.
+ */
+export const OVERRIDE_TICK_CODES: readonly string[] = Object.freeze(['PO_NUMBER_REQUIRED', 'MATERIAL', 'PACK_WITHOUT_WEIGHTS'])
+/** Whether a tick alone passes a stop (no typed words). */
+export const tickPasses = (code: string): boolean => OVERRIDE_TICK_CODES.includes(code)
+/** What the database's guards are told when no words were typed (they ask for some: transaction-local, stored nowhere). */
+export const TICKED_WORDS = 'Ticked: goes on without it.'
+
+const wordsOf = (override: OverrideInput | null | undefined): string => override?.reason.trim() ?? ''
+
+/** What is wrong with an `override` a client sends: a code that needs words and has none, a tick on such a code or on one not named. */
+export function overrideInputIssues(override: OverrideInput): Issue[] {
+  const reason = wordsOf(override)
+  const issues: Issue[] = []
+  const ticked = new Set(override.ticked ?? [])
+  const needWords = override.codes.filter((code) => !tickPasses(code))
+  if (reason === '' ? needWords.length > 0 : reason.length < OVERRIDE_REASON.min) issues.push({ path: 'reason', message: `Write a reason of ${OVERRIDE_REASON.min} characters or more.` })
+  for (const code of ticked) {
+    if (!override.codes.includes(code)) issues.push({ path: 'ticked', message: `${code} is ticked but not among the codes.` })
+    else if (!tickPasses(code)) issues.push({ path: 'ticked', message: `${code} needs a reason in words, not a tick.` })
+  }
+  return issues
+}
+
 /** The issue paths of a refusal: a stop that may be passed, and one that may not. */
 export const OVERRIDE_ISSUE = 'override/'
 export const CHECK_ISSUE = 'check/'
 
 /** The checks of an act, sorted: what refuses it (a hard stop, or a warning not overridden) and what was overridden. */
 export function overrideOutcome(checks: readonly CheckResult[], override: OverrideInput | null | undefined): { readonly refused: readonly CheckResult[]; readonly overridden: readonly CheckResult[] } {
-  const reason = override?.reason.trim() ?? ''
-  const named = new Set(reason.length >= OVERRIDE_REASON.min ? (override?.codes ?? []) : [])
+  const worded = wordsOf(override).length >= OVERRIDE_REASON.min
+  const ticked = new Set(override?.ticked ?? [])
+  const named = new Set((override?.codes ?? []).filter((code) => tickPasses(code) || (worded && !ticked.has(code))))
   const refused: CheckResult[] = []
   const overridden: CheckResult[] = []
   for (const check of checks) (check.overridable && named.has(check.code) ? overridden : refused).push(check)
   return { refused, overridden }
+}
+
+/** What the audit row says of the stops that were passed: the codes, the words, and which of them had a tick only. */
+export function overriddenNoteOf(codes: readonly string[], override: OverrideInput | null | undefined): OverriddenNote {
+  const words = wordsOf(override)
+  const reason = words.length >= OVERRIDE_REASON.min ? words : ''
+  const ticked = codes.filter((code) => reason === '' || Boolean(override?.ticked?.includes(code)))
+  return { codes: [...codes], reason, ...(ticked.length > 0 ? { ticked } : {}) }
+}
+
+/** Two notes of one command as one: every code, the latest words, and as ticked only a code no note had words for. */
+export function mergeOverridden(before: OverriddenNote | null, note: OverriddenNote): OverriddenNote {
+  const notes = before ? [before, note] : [note]
+  const worded = new Set(notes.flatMap((entry) => entry.codes.filter((code) => !entry.ticked?.includes(code))))
+  const codes = [...new Set(notes.flatMap((entry) => entry.codes))]
+  const ticked = codes.filter((code) => !worded.has(code))
+  return { codes, reason: note.reason || before?.reason || '', ...(ticked.length > 0 ? { ticked } : {}) }
 }
 
 /** The issues of a refusal: each stop with its path (`override/<CODE>` may be passed, `check/<CODE>` may not) and its words. */
@@ -76,7 +136,7 @@ export class OverrideNeededError extends DomainError {
  */
 export const planStopIssues = (checks: readonly CheckResult[], override: OverrideInput | null | undefined): Issue[] => overrideIssues(overrideOutcome(checks, override).refused)
 
-/** Every problem of a plan may be passed with a reason (each `override/<CODE>`): the act answers the kit's 409, never a 400. */
+/** Every problem of a plan may be passed (each `override/<CODE>`): the act answers the kit's 409, never a 400. */
 export const onlyOverridable = (issues: readonly Issue[]): boolean => issues.length > 0 && issues.every((issue) => issue.path.startsWith(OVERRIDE_ISSUE) && issue.path.length > OVERRIDE_ISSUE.length)
 
 /** Those problems as the kit's refusal (the page's window asks why for every code). */

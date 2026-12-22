@@ -212,6 +212,9 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   → `events` queue (job id = event id) → PUBLISHED; failures back off, DEAD after 10 tries.
 - `dispatch.ts` (worker): an event → its live message (Redis pub/sub) + one `event-handlers` job per handler
   (`defineHandler`, listed in `background.ts`; handlers write through `tools.caller` = command() as the system).
+- An act with an Undo: its notices and mails wait 12 s on the server (`delayMs: undoNoticeWaitMs`, factory-domain
+  `portal/notifications/undo-wait`: a short list of event types) and read the record again: nothing is said of an act taken back.
+  An event joins the list only when every notice of it does so. What refuses a take-back: factory-domain `core/take-back`.
 - `lag.ts` (scheduler): the `outbox.lag` cron logs pending/dead events, dead letters and failed jobs every minute.
 
 ## Office sign-in (`src/platform/auth/`, plan A1 §3.10)

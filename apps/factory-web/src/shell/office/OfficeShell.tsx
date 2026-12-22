@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { tenantTag } from '@nexus/factory-domain/numbering/scan-id'
 import { ToastProvider } from '@nexus/ui/components'
@@ -11,7 +11,9 @@ import { LOCALE_COOKIE } from '../../lib/i18n/locales'
 import { useLocale } from '../../lib/i18n/provider'
 import { OfficeSessionProvider } from '../../lib/session/context'
 import { recallScope, rememberScope, SCOPE_COOKIE } from '../../lib/session/scope-memory'
-import { permissionCheck, splitOfficePath, type OfficeSession } from '../../lib/session/session'
+import { companyPrefix, permissionCheck, splitOfficePath, type OfficeSession } from '../../lib/session/session'
+import { recordAddress } from '../../lib/records/record-links'
+import { ToastPlace } from '../../lib/undo/place'
 import { ListToolsProvider } from '../../areas/_shared/list-tools/ListToolsProvider'
 import { ListFilterProvider } from '../../areas/_shared/list-filters/ListFilterProvider' // N33
 import { liveBus } from '../live/bus'
@@ -21,7 +23,7 @@ import { isWindowPage, officeNavFor } from '../nav/office-nav'
 // owr-b-9 (O13): the person menu's page rows (the designer's Approvals and My tasks) and where her pages sit outside her rail.
 import { officePlacesFor, personMenuPages } from '../nav/office-nav'
 // gh-b-23 (VS10): the whole manifest names a page the person's menu does not show; an area's address that opened none of its pages.
-import { OFFICE_NAV, REFUSED_AREA_PARAM } from '../nav/office-nav'
+import { OFFICE_NAV, OFFICE_PAGES, REFUSED_AREA_PARAM } from '../nav/office-nav'
 import { useRecordSearch } from '../palette/use-record-search'
 import { OfficeScopeProvider, type OfficeScopeValue } from '../scope/scope-context'
 import { scopeOf } from '../scope/scope-model'
@@ -51,11 +53,17 @@ import { MoneyMask } from '../../lib/money-privacy/MoneyMask'
  * without it every useToast() here took the DS fallback (plain text, "[nds] useToast() … no <ToastProvider>" in the console). It
  * stands outside the shell's state: the provider hands its readers a new value each time it draws, so inside the shell it would
  * draw every list frame and chat container again on each live tick; here it draws only when a toast comes or goes.
+ * ToastPlace (lib/undo): this is the office's ONE place for messages, so no page under it mounts a second; and how a message opens a
+ * record ("Shipment SH-12 left": its page in this company).
  */
 export function OfficeShell(props: OfficeShellProps) {
+  const { company } = props
+  const hrefOf = useCallback((record: { readonly type: string; readonly id: string; readonly label: string }) => `${companyPrefix(company)}${recordAddress(record, OFFICE_PAGES)}`, [company])
   return (
     <ToastProvider>
-      <OfficeShellInside {...props} />
+      <ToastPlace hrefOf={hrefOf}>
+        <OfficeShellInside {...props} />
+      </ToastPlace>
     </ToastProvider>
   )
 }

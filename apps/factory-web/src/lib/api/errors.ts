@@ -32,6 +32,10 @@ export interface ApiIssue {
   path?: string | ReadonlyArray<string | number>
   message?: string
   code?: string
+  /** The record's own number, when the problem is one (`stands/<Type>/<id>`: what stands on an act that is taken back). */
+  label?: string
+  /** The message in both languages, where the API has it in both. */
+  words?: { readonly en: string; readonly it: string }
 }
 
 /** An issue's path as one dotted string, whichever shape it came in (`''` without one). */

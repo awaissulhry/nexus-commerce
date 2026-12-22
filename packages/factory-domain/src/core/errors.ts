@@ -28,6 +28,10 @@ export type ErrorCode = (typeof ERROR_CODES)[number]
 export interface Issue {
   readonly path: string
   readonly message: string
+  /** The name a page may link: the record's own number (`stands/<Type>/<id>`, core/take-back.ts). */
+  readonly label?: string
+  /** The message in both languages, where the domain has it in both: a page says the reader's own. `message` stays the English one. */
+  readonly words?: { readonly en: string; readonly it: string }
 }
 
 export class DomainError extends Error {

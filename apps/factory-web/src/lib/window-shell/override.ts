@@ -1,4 +1,4 @@
-import { OVERRIDE_ISSUE, OVERRIDE_REASON, type OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { OVERRIDE_ISSUE, OVERRIDE_REASON, tickPasses, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { poNumberIn } from '@nexus/factory-domain/parties/company-terms/terms'
 import { SIZE_ON_LINE_ONLY, sizeOnLineOnlyIn } from '@nexus/factory-domain/sales/other-products/custom-size'
 import { OWN_DESIGN_COMPLETED, ownDesignIn } from '@nexus/factory-domain/sales/other-products/own-design'
@@ -9,8 +9,9 @@ import type { Locale } from '../i18n/locales'
 /**
  * owr-b-61 — THE OVERRIDE KIT's web side (pure; wave 0 of design/finish-audit-2026-12-03/plan-overrides.md). An act the API refused
  * with warnings that may be passed (409, every issue `override/<CODE>`, packages/factory-domain core/overrides.ts) opens the ONE
- * "Do it anyway…" window (view/DoItAnywayWindow.tsx): the warnings, a reason, the act's own button; the act is sent again with
- * `override: { reason, codes }`. A refusal with a hard stop (`check/<CODE>`) stays a refusal, shown as today.
+ * "Do it anyway…" window (view/DoItAnywayWindow.tsx): each stop with its own yes, a reason when one of them needs words, the act's own
+ * button; the act is sent again with `override: { reason, codes, ticked? }`. Which stops a tick passes is the domain's one list
+ * (core/overrides.ts OVERRIDE_TICK_CODES), never a page's. A refusal with a hard stop (`check/<CODE>`) stays a refusal, shown as today.
  */
 export interface OverrideWarning {
   readonly code: string
@@ -42,5 +43,50 @@ export const warningWordsIn = (warning: OverrideWarning, locale: Locale): string
 /** The reason is long enough (3 characters, trimmed). */
 export const reasonReady = (reason: string): boolean => reason.trim().length >= OVERRIDE_REASON.min
 
-/** What the act sends again: the reason and every warning's code. */
+/** One stop of the window: its code, and every sentence the refusal said under it (two lines with the same stop have one yes). */
+export interface AnywayStop {
+  readonly code: string
+  readonly words: readonly string[]
+}
+
+/** The refusal's warnings as the window's stops, in their order. */
+export function stopsOf(warnings: readonly OverrideWarning[], locale: Locale): AnywayStop[] {
+  const stops = new Map<string, string[]>()
+  for (const warning of warnings) stops.set(warning.code, [...new Set([...(stops.get(warning.code) ?? []), warningWordsIn(warning, locale)])])
+  return [...stops].map(([code, words]) => ({ code, words }))
+}
+
+/** Whether a stop needs typed words (else its tick is enough). */
+export const needsWords = (stop: Pick<AnywayStop, 'code'>): boolean => !tickPasses(stop.code)
+
+/** The words beside a stop's tick (window-shell.json `override.…`): what going on means there; else "Go on anyway". */
+const TICK_KEYS: Readonly<Record<string, string>> = { PO_NUMBER_REQUIRED: 'override.withoutIt', MATERIAL: 'override.startAnyway', PACK_WITHOUT_WEIGHTS: 'override.withoutWeight' }
+export const tickKeyOf = (code: string): string => TICK_KEYS[code] ?? 'override.goOn'
+
+/** The person's own ticks so far, by code (absent: not touched). */
+export type StopTicks = Readonly<Record<string, boolean>>
+
+/**
+ * Whether a stop has its yes: its tick. The ONLY stop that needs words ticks itself once the reason is written (the words are its yes: no
+ * press more than before), and a person may take that tick off again.
+ */
+export function stopSaid(stop: AnywayStop, stops: readonly AnywayStop[], reason: string, ticks: StopTicks): boolean {
+  return ticks[stop.code] ?? (needsWords(stop) && reasonReady(reason) && stops.filter(needsWords).length === 1)
+}
+
+/** What still holds the act: a stop without its yes, or the words missing; null: it may go. */
+export function anywayHeld(stops: readonly AnywayStop[], reason: string, ticks: StopTicks): 'override.tickFirst' | 'override.reasonFirst' | null {
+  const wordsMissing = stops.some(needsWords) && !reasonReady(reason)
+  const open = stops.filter((stop) => !stopSaid(stop, stops, reason, ticks))
+  if (open.some((stop) => !(wordsMissing && needsWords(stop)))) return 'override.tickFirst'
+  return wordsMissing ? 'override.reasonFirst' : open.length > 0 ? 'override.tickFirst' : null
+}
+
+/** What the window sends: every code, the words when a stop needs them, and the stops passed with their tick alone. */
+export function anywayOf(stops: readonly AnywayStop[], reason: string): OverrideInput {
+  const ticked = stops.filter((stop) => !needsWords(stop)).map((stop) => stop.code)
+  return { reason: ticked.length === stops.length ? '' : reason.trim(), codes: stops.map((stop) => stop.code), ...(ticked.length > 0 ? { ticked } : {}) }
+}
+
+/** What an act with ONE reason for all its stops sends again (a page's own window): the reason and every warning's code. */
 export const overrideOf = (warnings: readonly OverrideWarning[], reason: string): OverrideInput => ({ reason: reason.trim(), codes: warnings.map((warning) => warning.code) })

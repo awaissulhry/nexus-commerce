@@ -14,4 +14,7 @@ permissions and the event catalogue, one folder per module (`src/<module>/`). It
   `apps/factory-api`.
 - No float for money or quantities: use decimal.js; no `parseFloat`, `.toNumber()` or `Number(<amount>)`
   (`scripts/factory/check-no-float.mjs`).
+- Taking an act back: `core/take-back.ts` (what stands on it, by name; a customer or supplier sees only its own records, else the neutral
+  sentence). Passing a stop: `core/overrides.ts`; a code joins OVERRIDE_TICK_CODES (a tick, no words) only when no database guard, column
+  or paper reads its words, and never for money, a second pair of eyes, a law or a right.
 - Tests are `*.vitest.test.ts` next to the code and need no database.

@@ -22,6 +22,7 @@ import { mailTemplateOf } from '../../templates/active'
 import { PARTNER_RULES } from './rules'
 import { stageNoticeWaitMs } from '@nexus/factory-domain/production-brand/events' // B-MS-008
 import { quietAskWaitMs } from '@nexus/factory-domain/approvals-out/quiet'
+import { undoNoticeWaitMs } from '@nexus/factory-domain/portal/notifications/undo-wait'
 import { preferencesOf } from './settings'
 
 /**
@@ -224,14 +225,15 @@ async function messageWords(caller: CommandCaller, row: Made, facts: { readonly 
  * (Owner D4): a stage set by hand (`brand_production.stage_reached` with `byHand`) waits its 10-minute undo window before its notice
  * is made — the rule's own check then tells the stage only while the customer still reads it, so a Clear or a Change inside the window
  * is never told; a quiet ask's task (`partner_task.opened` with `quiet`: factory-domain approvals-out/quiet) waits the same ten minutes,
- * and one closed by then tells nobody; every other event is handled at once (factory-domain production-brand/events stageNoticeWaitMs).
+ * and one closed by then tells nobody; an act with an Undo (an order confirmed, a shipment that left …: factory-domain
+ * portal/notifications/undo-wait) waits 12 seconds, and one taken back by then is never told; every other event is handled at once.
  */
 export function partnerNotificationsHandler(options: Omit<PartnerFanOutOptions, 'unsubscribeKey'> & { readonly cookieSecret: () => string }): EventHandler {
   const { cookieSecret, ...rest } = options
   return defineHandler({
     name: PARTNER_FAN_OUT_HANDLER,
     events: partnerFanOutEvents(),
-    delayMs: (event, now) => Math.max(stageNoticeWaitMs(event, now), quietAskWaitMs(event, now)), // B-MS-008; a quiet ask's notice
+    delayMs: (event, now) => Math.max(stageNoticeWaitMs(event, now), quietAskWaitMs(event, now), undoNoticeWaitMs(event, now)), // B-MS-008; a quiet ask's notice; the Undo's seconds
     async handle(event, tools) {
       await partnerFanOut(tools.caller, event, { ...rest, unsubscribeKey: unsubscribeKeyFor(cookieSecret()) })
     },
