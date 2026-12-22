@@ -4,18 +4,26 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Redis } from 'ioredis'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { periodOfMonth } from '@nexus/factory-domain/accounting/periods'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
+import { businessDate } from '@nexus/factory-domain/core/time'
 import { localFileStore } from '../../../adapters/local-files/local'
 import { callerFor } from '../../../core/command'
 import { createFilesRuntime, processFiles, useFiles } from '../../../platform/files/service'
 import { createGateway } from '../../../platform/gateway/gateway'
 import { partnerFanOut } from '../../../platform/portal/notifications/fan-out'
 import { unsubscribeKeyOf } from '../../../platform/portal/notifications/mail'
+import { systemContext } from '../../../platform/outbox/system'
 import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
+import { readPeriodFacts } from '../../accounting/facts'
+import { fromDdtsCandidates } from '../../invoicing/from-shipment/candidates'
+import { createFromDdts } from '../../invoicing/from-shipment/draft'
 import { shippedNotInvoiced } from '../../invoicing/from-shipment/queue'
+import { createRun } from '../../invoicing/runs/runs'
+import { datedFor } from '../../../platform/alerts/evaluators'
 import { warehouseBoxes } from '../packages/pieces'
 import { packagesWorld, type Json, type World } from '../packages/testing/world'
 import { atWarehouseOf } from '../warehouse-leg/portal'
@@ -240,6 +248,59 @@ describe('without a note, and two at once', () => {
     // Which stop comes first depends on the moment: the shipment moved, or nothing is there any more.
     expect(['version', 'refusal/ALL_GONE']).toContain(refusal(answers.find((answer) => answer.status === 409)!.body))
     expect((await w.admin<Json>(`SELECT count(*)::int AS n FROM "ShipmentWarehousePart" WHERE "shipmentId" = $1`, [id]))[0]!.n).toBe(1)
+  })
+})
+
+describe('the four places that bill a delivery note, for one piece out of our warehouse', () => {
+  const finance = () => person('invoices.view', 'invoices.manage', PRICE)
+  const system = () => callerFor(w.h.database, systemContext(w.tenantId, newId()))
+  const linesOf = (invoiceId: string) => w.admin<Json>(`SELECT d.number AS note, l.quantity::float AS quantity FROM "InvoiceLine" l JOIN "Ddt" d ON d.id = l."ddtId" WHERE l."invoiceId" = $1 AND l.kind = 'GOODS' ORDER BY d.number`, [invoiceId])
+  const month = businessDate(new Date()).slice(0, 7)
+  let piece: Json
+  let transfer: string
+
+  beforeAll(async () => {
+    await w.force(`UPDATE "Party" SET "invoiceTiming" = 'MONTHLY' WHERE id = $1`, [w.alpha])
+    const id = await boxInWarehouse()
+    const goods = (await read(id)).goods as Json[]
+    const sent = await send(id, [{ shipmentLineId: goods.find((row) => row.left === 2)!.shipmentLineId, quantity: 1 }], rider('Billed Rider'))
+    expect(sent.status, sent.text).toBe(201)
+    piece = sent.body
+    transfer = (await w.admin<Json>(`SELECT number FROM "Ddt" WHERE "shipmentId" = $1`, [id]))[0]!.number
+  }, 120_000)
+
+  it('the chosen orders: a draft of that piece, never of the box that went to our warehouse', async () => {
+    const offered = (await fromDdtsCandidates(finance(), [w.orders.alpha2])).drafts.flatMap((draft) => draft.ddts)
+    expect(offered.filter((note) => note.number === piece.note)).toMatchObject([{ garments: '1' }])
+    expect(offered.map((note) => note.number)).not.toContain(transfer)
+    const { ddtId } = offered.find((note) => note.number === piece.note)!
+    const { invoice } = await createFromDdts(finance(), { ddtIds: [ddtId] })
+    expect(await linesOf(invoice.id)).toEqual([{ note: piece.note, quantity: 1 }])
+    await w.force(`DELETE FROM "InvoiceLine" WHERE "invoiceId" = $1`, [invoice.id])
+    await w.force(`DELETE FROM "Invoice" WHERE id = $1`, [invoice.id])
+  })
+
+  it('the alert of the last day to invoice: that note, with its day', async () => {
+    const dated = await system().withClient(async (client) => datedFor('INVOICE_DEADLINE', client, { companyId: w.companyId, siteId: null, threshold: {} } as never, new Date()))
+    expect(dated.filter((entry) => entry.label === piece.note)).toMatchObject([{ recordType: 'Ddt', scope: { partyId: w.alpha }, date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }])
+    expect(dated.map((entry) => entry.label)).not.toContain(transfer)
+  })
+
+  it('the close of the month: it is still to be invoiced', async () => {
+    const open = await system().withClient(async (client) => {
+      const company = await client.company.findUniqueOrThrow({ where: { id: w.companyId } })
+      return (await readPeriodFacts(client, company as never, periodOfMonth(month as never), [])).openDdts.map((note) => note.number)
+    })
+    expect(open).toContain(piece.note)
+    expect(open).not.toContain(transfer)
+  })
+
+  it('the monthly run: its invoice has the piece, and nothing of what still lies there', async () => {
+    const { run } = (await createRun(finance(), { companyId: w.companyId, month, partyIds: [w.alpha] })) as unknown as Json
+    const [invoice] = (await w.admin<Json>(`SELECT id FROM "Invoice" WHERE "invoiceRunId" = $1`, [run.id])) as [Json]
+    const lines = await linesOf(invoice.id)
+    expect(lines.filter((line) => line.note === piece.note)).toEqual([{ note: piece.note, quantity: 1 }])
+    expect(lines.map((line) => line.note)).not.toContain(transfer)
   })
 })
 
