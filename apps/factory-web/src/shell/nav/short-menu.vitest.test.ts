@@ -14,7 +14,7 @@ import { PRODUCTION_TABS } from '../../areas/production/_shared/view/ProductionT
 import { BUYING_TABS } from '../../areas/purchasing/buying/model'
 import { STOCK_TABS } from '../../areas/warehouse/stock-now/model'
 import { actsFor } from '../palette/find-list'
-import { areaDoorOf, ELSEWHERE, homeOf, lastInMenu, placeTabs, SHORT_AREAS, shortHeadOf, shortMenuOf, shortSubKey } from './short-menu'
+import { areaDoorOf, ELSEWHERE, homeOf, lastInMenu, placeTabs, SHORT_AREAS, SHORT_MENU, shortHeadOf, shortMenuOf, shortSubKey } from './short-menu'
 
 /** The short menu: every page of today has one place in it, and every role keeps every page it opens. */
 
@@ -31,6 +31,10 @@ const menuFor = (role: (typeof OFFICE_ROLES)[number], uses: (part: Part) => bool
 const roleOf = (key: string) => OFFICE_ROLES.find((role) => role.key === key)!
 const english = (nav: AreaNav): AreaNav => translateNav(nav, (key) => CATALOGUE.en['shell']![key.replace(/^shell:/, '')] ?? key)
 const shape = (menu: AreaNav) => Object.fromEntries(menu.areas.map((area) => [area.id, (area.sections ?? []).flatMap((section) => section.items.map((item) => item.id.replace('short-', '')))]))
+
+it('is switched off: only the Owner’s yes switches it on, together with this line', () => {
+  expect(SHORT_MENU).toBe(false)
+})
 
 describe('every row of today has one place', () => {
   it('in exactly one row of the short menu, or in the named place outside it; no row that does not exist is named', () => {
