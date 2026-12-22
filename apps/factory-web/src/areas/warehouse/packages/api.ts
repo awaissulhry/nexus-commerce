@@ -40,6 +40,8 @@ export const officePackageSchema = z.object({
   word: z.string().nullable(),
   answer: z.object({ words: z.string().nullable(), by: person, at: z.string() }).nullable(),
   pieces: z.object({ asked: z.number(), ready: z.number() }),
+  /** Of the agreed transport price: what is on no shipment and that none can take any more. Not there for who sees no price. */
+  unbilled: z.number().optional(),
   orders: z.array(order),
   lines: z.array(z.object({ id: z.string(), place: z.enum(PACKAGE_PLACES), piece, quantity: z.number(), ready: z.number(), readyOn: z.string().nullable(), where: both.nullable(), answered: z.object({ ...answer, offers: z.array(z.object({ answer: z.enum(OFFER_ANSWERS), instead: share.nullable(), waitUntil: z.string().nullable() })) }).nullable(), proposals: z.array(proposal) })),
   warnings: z.array(z.object({ code: z.enum(PACKAGE_WARNINGS), order: order.nullable(), value: z.string().nullable() })),

@@ -65,6 +65,7 @@
     "COURIER_NOT_ON_LIST": "{value} is not on the list of couriers",
     "COURIER_NOT_ON_LIST_open": "The courier is not on the list",
     "NO_TRANSPORT_PRICE": "No price for the transport yet",
+    "unbilled": "The transport price of {price} is on no shipment now: bill it by hand",
     "NO_LABEL_YET": "Their label is not here yet"
   },
   "missing": {

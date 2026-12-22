@@ -305,6 +305,9 @@ export function heldPieces(state: PackageState, lines: readonly PackageLineFacts
   return held
 }
 
+/** A promised day as long as it is not over: then nobody can name one. */
+export const stillAhead = (day: BusinessDate | null, today: BusinessDate): BusinessDate | null => (day !== null && day >= today ? day : null)
+
 /** The day everything leaves: the latest day a line waits for, else the day of the answer, else the day that was wanted. */
 export function leavingDay(input: { readonly lines: readonly PackageLineFacts[]; readonly leavesOn: BusinessDate | null; readonly wantedOn: BusinessDate | null }): BusinessDate | null {
   const days = input.lines.flatMap((line) => (waitsFor(line) > 0 && line.waitUntil ? [line.waitUntil] : []))

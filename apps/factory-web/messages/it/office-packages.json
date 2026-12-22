@@ -65,6 +65,7 @@
     "COURIER_NOT_ON_LIST": "{value} non è nella lista dei corrieri",
     "COURIER_NOT_ON_LIST_open": "Il corriere non è nella lista",
     "NO_TRANSPORT_PRICE": "Ancora nessun prezzo per il trasporto",
+    "unbilled": "Il prezzo del trasporto di {price} non è su nessuna spedizione: fatturalo a mano",
     "NO_LABEL_YET": "La loro etichetta non è ancora arrivata"
   },
   "missing": {

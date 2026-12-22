@@ -44,8 +44,10 @@ export const packageHref = (prefix: string, packageId: string): string => `${pre
 export const orderHref = (prefix: string, orderId: string): string => `${prefix}/orders/${encodeURIComponent(orderId)}`
 
 /** Whether this person has the page: a customer who reads its orders, where the company switched packages on. */
+/** The factory opened packages for this company. While it did not, nobody of the customer can change that. */
+export const packagesOpen = (frame: { readonly me: { readonly packages?: boolean | undefined } }): boolean => frame.me.packages === true
 export const readsPackages = (frame: { readonly kinds: readonly string[]; readonly me: { readonly packages?: boolean | undefined; readonly permissions: readonly string[] } }): boolean =>
-  frame.me.packages === true && frame.kinds.includes('CUSTOMER') && frame.me.permissions.includes('portal.salesOrders.view')
+  packagesOpen(frame) && frame.kinds.includes('CUSTOMER') && frame.me.permissions.includes('portal.salesOrders.view')
 
 // ---- names -----------------------------------------------------------------------------------------------------------------------------------
 
@@ -97,7 +99,7 @@ export function customersByOrder(customers: readonly BookCustomer[]): Map<string
   return new Map(customers.flatMap((customer) => customer.orders.flatMap((entry) => (entry.order.recordType === 'SalesOrder' ? [[entry.order.recordId, customer] as const] : []))))
 }
 
-const samePlace = (a: Address, b: Address): boolean => [a.name, a.lines, a.city].join('|').toLowerCase() === [b.name, b.lines, b.city].join('|').toLowerCase()
+export const samePlace = (a: Address, b: Address): boolean => [a.name, a.lines, a.city].join('|').toLowerCase() === [b.name, b.lines, b.city].join('|').toLowerCase()
 
 /**
  * The places the person may pick, the likeliest first: the customers its ticked orders are for, the place of last time, its own addresses
@@ -145,6 +147,8 @@ export interface ListAsk {
 export interface ShownList {
   readonly factory: readonly PieceRow[]
   readonly soon: readonly PieceRow[]
+  /** Not ready, and nobody can name the day (none is promised, or the promised one is over). */
+  readonly late: readonly PieceRow[]
   /** Whole boxes, by the warehouse they lie in. */
   readonly warehouses: readonly { readonly place: string; readonly boxes: readonly WarehouseRow[] }[]
   readonly counts: Readonly<Record<Filter, number>>
@@ -161,19 +165,22 @@ const finds = (query: string, piece: Piece, forWhom: string | null): boolean => 
 export function shownList(read: Pick<PiecesRead, 'rows' | 'boxes'>, ask: ListAsk, nameOf: (orderId: string) => string | null): ShownList {
   const rows = read.rows.filter((row) => (ask.order === null || row.piece.order.id === ask.order) && finds(ask.query, row.piece, nameOf(row.piece.order.id)))
   const boxes = read.boxes.filter((box) => box.shares.some((share) => (ask.order === null || share.piece.order.id === ask.order) && finds(ask.query, share.piece, nameOf(share.piece.order.id))))
-  const soon = rows.filter((row) => row.state === 'SOON')
+  const coming = rows.filter((row) => row.state === 'SOON')
+  const soon = coming.filter((row) => row.readyOn !== null)
+  const late = coming.filter((row) => row.readyOn === null)
   const factory = rows.filter((row) => row.state !== 'SOON').sort((a, b) => Number(a.state !== 'READY') - Number(b.state !== 'READY'))
   const ready = factory.filter((row) => row.state === 'READY').length
-  const counts = { ALL: ready + soon.length + boxes.length, READY: ready, WAREHOUSE: boxes.length, SOON: soon.length }
+  const counts = { ALL: ready + coming.length + boxes.length, READY: ready, WAREHOUSE: boxes.length, SOON: coming.length }
   const keeps = (filter: Filter) => ask.filter === 'ALL' || ask.filter === filter
   const places = keeps('WAREHOUSE') ? [...new Set(boxes.map((box) => box.placeCity ?? box.placeName))] : []
   const shown: Omit<ShownList, 'shown'> = {
     factory: keeps('READY') ? factory : [],
     soon: keeps('SOON') ? soon : [],
+    late: keeps('SOON') ? late : [],
     warehouses: places.map((place) => ({ place, boxes: boxes.filter((box) => (box.placeCity ?? box.placeName) === place) })),
     counts,
   }
-  return { ...shown, shown: shown.factory.length + shown.soon.length + shown.warehouses.reduce((sum, entry) => sum + entry.boxes.length, 0) }
+  return { ...shown, shown: shown.factory.length + shown.soon.length + shown.late.length + shown.warehouses.reduce((sum, entry) => sum + entry.boxes.length, 0) }
 }
 
 /** Why a box can not be ticked; null: it can. A box goes on whole, so one that is wanted only in part is not offered for that part. */
@@ -368,7 +375,13 @@ export function barOf(pack: Pick<Pack, 'stage' | 'place'>): ('done' | 'now' | 'o
   })
 }
 
-export const sentBar = (sent: Pick<Sent, 'stage'>): ('done' | 'now' | 'open')[] => (sent.stage === 'ARRIVED' ? ['done', 'done', 'done', 'done', 'done'] : ['done', 'done', 'done', 'now', 'open'])
+/** The bar of a delivery the factory sent by itself: nobody asked for it, so its yes is done from the start. */
+export function sentBar(sent: Pick<Sent, 'stage'>): ('done' | 'now' | 'open')[] {
+  if (sent.stage === 'ARRIVED') return ['done', 'done', 'done', 'done', 'done']
+  if (sent.stage === 'WAITS') return ['done', 'done', 'open', 'open', 'open']
+  if (sent.stage === 'PACKING') return ['done', 'done', 'now', 'open', 'open']
+  return ['done', 'done', 'done', 'now', 'open']
+}
 
 /** The newest step the person itself may take back: its own, the last of all. */
 export const undoable = (pack: Pick<Pack, 'steps'>): string | null => {

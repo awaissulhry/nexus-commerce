@@ -119,6 +119,12 @@ describe('"New package…"', () => {
 
 describe('drawn', () => {
   const RAW = /\b(card|facts|warn|missing|way|foot|bench|act|held|settings|kinds)\.[a-zA-Z_]+/
+  it('a price on no shipment is said with its sum, only to who sees prices', () => {
+    const lost = toPack({ transport: { payer: 'CUSTOMER', price: 2400, currency: 'EUR' }, unbilled: 2400 })
+    expect(card(lost)).toMatch(/The transport price of [^<]*24[.,]00[^<]* is on no shipment now: bill it by hand/)
+    expect(card(toPack({ ...lost, unbilled: 0 }))).not.toContain('on no shipment')
+    expect(card(toPack())).not.toContain('on no shipment')
+  })
   it('a picture of a stored file is drawn through this app, never by its bare address', () => {
     const [suit] = pack().lines
     const html = card(pack({ lines: [{ ...suit!, piece: { ...suit!.piece, picture: { url: '/local-files?token=seed', expiresAt: '2027-01-01T00:00:00.000Z' } } }] }))

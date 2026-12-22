@@ -4,8 +4,8 @@ import { UNDO_NOTICE_EVENTS } from '../portal/notifications/undo-wait'
 import { addressProblems, afterPicks, asksCustomer, changesOf, lineAnswerProblems, priceAsks, sameWay, somethingGoes, wantedDayProblems, waysOf, type HeaderNow, type LineAnswerInput } from './answers'
 import { differenceOf, type PackagePicture } from './picture'
 import { ALIKE_MAX, isSameKind, isSamePiece, kindOfGarment, needsCustomer, otherPieces, proposalsFor, type MissingPiece, type OwnPiece, type ProposeFacts } from './proposals'
-import { benchPieces, boxStage, customerMay, hasLeft, heldPieces, isPacked, leavingDay, mayMove, officeMay, packerHolds, PACKER_HOLDS_MS, pieceKey, sendsNow, stageOf, stillHere, waitsFor, without, type PackageBox, type PackageLineFacts } from './rules'
-import { courierCodeOf, courierNames, freightShares, NO_RULE, ruleFor, transportByOf, transportOf } from './transport'
+import { benchPieces, boxStage, customerMay, hasLeft, heldPieces, isPacked, leavingDay, mayMove, officeMay, packerHolds, PACKER_HOLDS_MS, pieceKey, sendsNow, stageOf, stillAhead, stillHere, waitsFor, without, type PackageBox, type PackageLineFacts } from './rules'
+import { courierCodeOf, courierNames, freightShares, NO_RULE, ruleFor, transportByOf, transportOf, unbilledOf, type ChargingBox } from './transport'
 import { changeWaitsIn, changeWaitsWords, namesAnotherCustomer, packageNoticeWords } from './words'
 
 /** The rules of packages, without a database. Every name, number and day is made up. */
@@ -203,6 +203,26 @@ describe('where a package is, and who may do what', () => {
     // Goods in our warehouse left the factory long ago: they are on their way only once they were sent on.
     expect(boxStage(box({ place: 'OUR_WAREHOUSE', status: 'SHIPPED' }))).toBe('WAITS')
     expect(boxStage(box({ place: 'OUR_WAREHOUSE', status: 'SHIPPED', sentOn: true }))).toBe('ON_THE_WAY')
+  })
+
+  it('the price nobody would bill: only when no shipment is left to take it', () => {
+    const pays = { state: 'CONFIRMED', payer: 'CUSTOMER', transportPrice: 2400 } as const
+    const charging = (more: Partial<ChargingBox> = {}): ChargingBox => ({ ...box(), freightCharge: 0, lines: [{ quantity: 4 }], ...more })
+    const goes = [line({ answer: 'KEEP', keeps: 4 })]
+    expect(unbilledOf(pays, [charging({ status: 'SHIPPED' })], goes)).toBe(2400)
+    expect(unbilledOf(pays, [charging({ status: 'SHIPPED', freightCharge: 2400 })], goes)).toBe(0)
+    expect(unbilledOf(pays, [charging({ status: 'SHIPPED', freightCharge: 1000 }), charging({ status: 'CANCELLED', freightCharge: 1400 })], goes)).toBe(1400)
+    expect(unbilledOf(pays, [charging({ status: 'SHIPPED' }), charging()], goes)).toBe(0)
+    // Its pieces are on no shipment yet: one comes, and takes it.
+    expect(unbilledOf(pays, [], goes)).toBe(0)
+    // Only goods of our warehouse: their shipments were billed long ago.
+    expect(unbilledOf(pays, [charging({ place: 'OUR_WAREHOUSE', status: 'SHIPPED' })], [line({ place: 'OUR_WAREHOUSE', answer: 'KEEP', keeps: 4 })])).toBe(2400)
+    expect(unbilledOf({ ...pays, payer: 'FACTORY' }, [charging({ status: 'SHIPPED' })], goes)).toBe(0)
+    expect(unbilledOf({ ...pays, state: 'CHANGED' }, [charging({ status: 'SHIPPED' })], goes)).toBe(0)
+  })
+
+  it('a day that is over is no day', () => {
+    expect([stillAhead('2026-12-21', TODAY), stillAhead(TODAY, TODAY), stillAhead(null, TODAY)]).toEqual([null, TODAY, null])
   })
 
   it('something of it is still here, a first box left: a shipment in our warehouse is neither until it is sent on', () => {
