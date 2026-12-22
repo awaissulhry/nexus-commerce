@@ -301,6 +301,31 @@ describe('goods that left: look, press, undo, the number', () => {
     expect(await counts()).toEqual({ ...before, presses: before.presses + 1 })
   })
 
+  it('the sum that was seen goes with the press: another price since then is refused, and nothing is made', async () => {
+    const orderLine = moneyA.shipping.quality.serialSalesOrderLineId
+    const price = async (unit: string) => {
+      await admin('ALTER TABLE "SalesOrderLine" DISABLE TRIGGER USER')
+      await admin(`UPDATE "SalesOrderLine" SET "unitPrice" = $2 WHERE id = $1`, [orderLine, unit])
+      await admin('ALTER TABLE "SalesOrderLine" ENABLE TRIGGER USER')
+    }
+    const [{ unitPrice }] = (await admin(`SELECT "unitPrice"::text AS "unitPrice" FROM "SalesOrderLine" WHERE id = $1`, [orderLine])) as [Json]
+    const theirs = { ddtIds: [ddt.id] }
+    const seen = await as('POST', '/invoicing/presses/check', theirs)
+    const listed = (await as('GET', '/invoicing/work')).goods.rows.find((row: Json) => row.ddtId === ddt.id)
+    await price('999.00')
+    const before = await counts()
+    await code()
+    for (const sums of [{ gross: seen.grossTotal }, { goods: listed.amount }]) {
+      const [row] = await ask([{ ...theirs, seen: sums }], { mail: false })
+      expect(row).toMatchObject({ press: null, problems: [{ code: 'SEEN_CHANGED', path: 'press/SEEN_CHANGED' }] })
+    }
+    expect(await counts()).toEqual(before)
+    await price(unitPrice)
+    const [again] = await ask([{ ...theirs, seen: { gross: seen.grossTotal, goods: listed.amount } }], { mail: false })
+    expect(again!.problems).toEqual([])
+    await as('POST', `/invoicing/presses/${again!.press.id}/undo`)
+  })
+
   it('when the seconds are over: the number in the name of who pressed, the paper by mail, once; then Undo is refused', async () => {
     const before = await counts()
     await code()

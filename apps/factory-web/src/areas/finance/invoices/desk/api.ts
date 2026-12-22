@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { paperBasics } from '@nexus/factory-domain/documents/look/contracts'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { SeenSums } from '@nexus/factory-domain/invoicing/presses/rules'
 import { paperDesign } from '@nexus/factory-domain/documents/look/design'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 
@@ -62,7 +63,7 @@ export interface Goods {
   readonly version?: number
 }
 export interface InvoiceAsk {
-  readonly items: readonly (Goods & { readonly contactId?: string })[]
+  readonly items: readonly (Goods & { readonly contactId?: string; /** The sums the person saw: another one now is refused. */ readonly seen?: SeenSums })[]
   readonly mail: boolean
   readonly message?: string
   readonly taxOffice: boolean

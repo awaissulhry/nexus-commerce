@@ -374,6 +374,7 @@
     "NOTHING_LATE": "Nothing is late here yet.",
     "SENT_TODAY": "A reminder went today already. One a day is enough.",
     "OPEN_AT_LEVEL": "A reminder for this customer waits already. Look at it first.",
-    "NOTHING_OPEN": "It is paid."
+    "NOTHING_OPEN": "It is paid.",
+    "SEEN_CHANGED": "The sum changed since you looked. Look at it again."
   }
 }

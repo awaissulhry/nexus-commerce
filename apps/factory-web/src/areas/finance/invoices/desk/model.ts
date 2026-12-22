@@ -89,10 +89,19 @@ export function mayTick(row: Row, can: Pick<FinanceAbilities, 'issueInvoices' | 
 }
 export const goodsOf = (row: GoodsRow): Goods => (row.ddtId ? { ddtIds: [row.ddtId] } : { shipmentId: row.shipmentId!, ...(row.salesOrderId ? { salesOrderId: row.salesOrderId } : {}) })
 /** The invoices the ticked goods become, and the reminders the ticked late ones are (one reminder may name several invoices). */
-export function picksOf(rows: readonly Row[]): { readonly invoices: Goods[]; readonly reminders: { id: string; version: number }[] } {
+export function picksOf(rows: readonly Row[]): { readonly invoices: (Goods & { readonly seen?: { readonly goods: number } })[]; readonly reminders: { id: string; version: number }[] } {
   const goods = rows.flatMap((row) => (row.kind === 'goods' ? [{ companyId: row.row.companyId, partyId: row.row.party.id, currency: row.row.currency, ddtId: row.row.ddtId, shipmentId: row.row.shipmentId, salesOrderId: row.row.salesOrderId, leftOn: row.row.leftOn }] : []))
   const reminders = new Map(rows.flatMap((row) => (row.kind === 'late' && row.row.reminder ? [[row.row.reminder.id, { id: row.row.reminder.id, version: row.row.reminder.version }] as const] : [])))
-  return { invoices: onePerCustomer(goods), reminders: [...reminders.values()] }
+  // What the picked rows showed goes with the press: a sum that changed since then is looked at again.
+  const seenOf = (ask: Goods): { readonly goods: number } | undefined => {
+    const own = rows.flatMap((row) => (row.kind === 'goods' && (row.row.ddtId ? ask.ddtIds?.includes(row.row.ddtId) : ask.shipmentId === row.row.shipmentId && (ask.salesOrderId ?? null) === row.row.salesOrderId) ? [row.row.amount] : []))
+    return own.some((amount) => amount === undefined) ? undefined : { goods: own.reduce<number>((sum, amount) => sum + amount!, 0) }
+  }
+  const invoices = onePerCustomer(goods).map((ask) => {
+    const seen = seenOf(ask)
+    return seen ? { ...ask, seen } : ask
+  })
+  return { invoices, reminders: [...reminders.values()] }
 }
 
 // ── the side: the paper before it goes ───────────────────────────────────────────────────────────────────────────────
@@ -114,7 +123,7 @@ export const stopWords = (problem: PressProblem): { readonly key: string; readon
 
 const MAIL_PROBLEMS = ['NO_MAILBOX', 'NO_CONTACT', 'BOUNCED', 'NO_PAPER', 'NO_RIGHT', 'REFUSED'] as const
 export const mailProblemKey = (code: string | null): string => `mail.why.${code !== null && (MAIL_PROBLEMS as readonly string[]).includes(code) ? code : 'REFUSED'}`
-const PRESS_PROBLEMS = ['CHANGED', 'GONE', 'ALREADY', 'NO_RIGHT', 'PRESSED_ALREADY', 'SWITCHED_OFF', 'NO_CONTACT', 'NO_MAILBOX', 'PRICE_TO_FOLLOW', 'SOFT_LOCKED', 'NOT_PREPARED', 'FINAL', 'VERSION', 'NO_TIME', 'FAILED', 'NOT_READY', 'INTERNAL_ERROR', 'DATABASE_RULE', 'NOTHING_LATE', 'SENT_TODAY', 'OPEN_AT_LEVEL', 'NOTHING_OPEN'] as const
+const PRESS_PROBLEMS = ['CHANGED', 'GONE', 'ALREADY', 'NO_RIGHT', 'PRESSED_ALREADY', 'SWITCHED_OFF', 'NO_CONTACT', 'NO_MAILBOX', 'PRICE_TO_FOLLOW', 'SOFT_LOCKED', 'NOT_PREPARED', 'FINAL', 'VERSION', 'NO_TIME', 'FAILED', 'NOT_READY', 'INTERNAL_ERROR', 'DATABASE_RULE', 'SEEN_CHANGED', 'NOTHING_LATE', 'SENT_TODAY', 'OPEN_AT_LEVEL', 'NOTHING_OPEN'] as const
 /** What holds a reminder, as a press names it (HOLD_<REASON>): said in the words of the late invoice's side. */
 const HOLD = 'HOLD_'
 export const holdKey = (code: string): string => `late.why.${code.slice(HOLD.length)}`

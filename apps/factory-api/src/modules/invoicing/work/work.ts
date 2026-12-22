@@ -1,5 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { holds, scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { toMinorUnits } from '@nexus/factory-domain/core/money'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import type { InvoiceDocType } from '@nexus/factory-domain/invoicing/invoices'
 import { deadlineState } from '@nexus/factory-domain/invoicing/sdi/deadline'
@@ -10,6 +11,7 @@ import { PAYMENTS_VIEW } from '@nexus/factory-domain/payments/permissions'
 import { daysBetween } from '@nexus/factory-domain/receivables/ledger'
 import { RECEIVABLES_VIEW } from '@nexus/factory-domain/receivables/permissions'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
+import { lineAmount } from '@nexus/factory-domain/tax/vat-summary'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -49,7 +51,8 @@ async function goodsOf(caller: CommandCaller, companyId: string | undefined) {
   const about = (lines: readonly Line[]) => ({
     pieces: lines.reduce((sum, line) => sum.plus(line.notInvoiced).minus(line.inDraft), new Dec(0)).toString(),
     what: [...new Set(lines.flatMap((line) => (line.description ? [line.description] : [])))].slice(0, 2).join(', ') || null,
-    amount: asMoney('price', lines.reduce((sum, line) => sum + ((line.netAmount as number | null) ?? 0), 0)),
+    // Only the pieces that are still free, as they become one invoice: what a draft holds already is that draft's.
+    amount: asMoney('price', lines.reduce((sum, line) => sum + (line.unitPrice === null ? 0 : toMinorUnits(lineAmount(new Dec(line.unitPrice as unknown as string), new Dec(line.notInvoiced).minus(line.inDraft)), prices.get(line.salesOrderLineId)?.currency ?? 'EUR')), 0)),
     currency: lines.map((line) => prices.get(line.salesOrderLineId)?.currency).find((value) => value !== undefined) ?? 'EUR',
     noPrice: lines.some((line) => prices.get(line.salesOrderLineId)?.priceToFollow === true),
   })

@@ -47,7 +47,17 @@ const goods = {
 
 export const askInvoicesContract = defineContract({
   body: input({
-    items: z.array(input({ ...goods, contactId: id().optional() })).min(1).max(MAX_PRESSES),
+    items: z
+      .array(
+        input({
+          ...goods,
+          contactId: id().optional(),
+          /** What the person saw (VAT included beside the list, the goods alone on a ticked row): another sum now is refused, "look again". */
+          seen: money.price(input({ gross: z.number().int().optional(), goods: z.number().int().optional() })).optional(),
+        }),
+      )
+      .min(1)
+      .max(MAX_PRESSES),
     /** The mail to the customer with the PDF. */
     mail: z.boolean().default(true),
     /** A sentence of the person in that mail. */

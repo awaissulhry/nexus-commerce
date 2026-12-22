@@ -53,6 +53,10 @@ describe('picking several', () => {
     const picks = picksOf(twice.filter((row) => mayTick(row, can)))
     expect(picks.invoices).toHaveLength(2)
     expect(picks.invoices[0]!.ddtIds).toEqual([first!.ddtId, 'another'])
+    // The sum the rows showed goes with it; who sees no sums sends none.
+    expect(picks.invoices[0]!.seen).toEqual({ goods: first!.amount! * 2 })
+    const blind = picksOf([{ kind: 'goods', key: 'b', row: { ...first!, amount: undefined } }])
+    expect(blind.invoices[0]).not.toHaveProperty('seen')
     expect(picks.reminders).toHaveLength(1)
   })
 })

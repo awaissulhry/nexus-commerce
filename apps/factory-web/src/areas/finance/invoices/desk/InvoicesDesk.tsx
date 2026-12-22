@@ -242,7 +242,7 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
       if (!goodsPicked || !before || !seen) return
       const key = newIdempotencyKey()
       await ensureFresh('stepUp.sentence.issue')
-      const asked = await guard('stepUp.sentence.issue', () => askInvoices(api, { items: [{ ...goodsPicked, ...(before.mail && before.contactId ? { contactId: before.contactId } : {}) }], mail: before.mail && seen.mail.contacts.length > 0, taxOffice: before.taxOffice, ...(before.message ? { message: before.message } : {}), ...(override ? { override } : {}) }, key))
+      const asked = await guard('stepUp.sentence.issue', () => askInvoices(api, { items: [{ ...goodsPicked, ...(before.mail && before.contactId ? { contactId: before.contactId } : {}), ...(seen.grossTotal === undefined ? {} : { seen: { gross: seen.grossTotal } }) }], mail: before.mail && seen.mail.contacts.length > 0, taxOffice: before.taxOffice, ...(before.message ? { message: before.message } : {}), ...(override ? { override } : {}) }, key))
       setAnyway(null)
       const row = asked.results[0]!
       if (!row.press) {

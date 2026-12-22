@@ -5,7 +5,7 @@ import { DomainError, InvalidStateError, NotFoundError, ValidationError } from '
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { issueStops } from '@nexus/factory-domain/invoicing/checks'
 import { INVOICES_ISSUE, INVOICES_MANAGE, INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
-import { mayAskAnother, PRESS_UNDO_SECONDS, pressGoesAt, undoSecondsLeft } from '@nexus/factory-domain/invoicing/presses/rules'
+import { mayAskAnother, PRESS_UNDO_SECONDS, pressGoesAt, seenOtherwise, undoSecondsLeft, type SeenSums } from '@nexus/factory-domain/invoicing/presses/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { mapError } from '../../../core/errors'
 import { serverClock } from '../../../core/time'
@@ -14,7 +14,7 @@ import { draftFromDdtsInCommand, draftPlanOf, scopeOfDdts, type DraftPlan, type 
 import { readDdts } from '../from-shipment/store'
 import { draftFromShipmentInCommand } from '../from-shipment/without-ddt'
 import { draftChecks, refusal } from '../issue'
-import { assertMay, officeContextOf, officeInvoice, readInvoice, type InvoiceRow } from '../store'
+import { assertMay, officeContextOf, officeInvoice, readInvoice, readLines, type InvoiceRow } from '../store'
 import { taxOfficeOf } from '../tax-office'
 import { insertPress, pressViews, problemRows, readPress, type PressProblem, type PressView } from './store'
 
@@ -34,7 +34,7 @@ export interface GoodsInput {
 }
 
 export interface AskInput {
-  readonly items: readonly (GoodsInput & { readonly contactId?: string | undefined })[]
+  readonly items: readonly (GoodsInput & { readonly contactId?: string | undefined; readonly seen?: SeenSums | undefined })[]
   readonly mail: boolean
   readonly message?: string | undefined
   readonly taxOffice: boolean
@@ -92,6 +92,8 @@ export async function draftOfGoods(tools: CommandTools, goods: GoodsInput, known
   return (await readInvoice(tools.tx, made.invoice.id))!
 }
 
+const SEEN_CHANGED = 'The sum is another one than you saw: a price or a quantity changed. Look at it again.'
+
 async function askOne(caller: CommandCaller, item: AskInput['items'][number], body: AskInput, index: number, goesAt: Date, idempotencyKey: string | undefined): Promise<string> {
   const path = `body/items/${index}`
   const known = await goodsPlan(caller, item, path, INVOICES_ISSUE)
@@ -102,6 +104,8 @@ async function askOne(caller: CommandCaller, item: AskInput['items'][number], bo
     { name: 'invoices.askSend', idempotencyKey, input: { ...body, items: [item] }, ...(draft ? { record: { type: 'Invoice' as const, id: draft.id, expectedVersion: item.version } } : {}) },
     async (tools) => {
       const invoice = await draftOfGoods(tools, item, known)
+      if (item.seen && seenOtherwise(item.seen, { gross: invoice.grossTotal, goodsLines: (await readLines(tools.tx, invoice.id)).filter((line) => line.kind === 'GOODS').map((line) => line.netAmount) }))
+        throw new DomainError('conflict', SEEN_CHANGED, [{ path: 'press/SEEN_CHANGED', message: SEEN_CHANGED }])
       // All the issue will ask, now: a press that could only be refused is not kept, and a draft made for it is not either.
       const checks = await draftChecks(tools.tx, invoice)
       const split = issueStops(checks.problems)

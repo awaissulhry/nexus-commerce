@@ -115,6 +115,15 @@ export function onePerCustomer(picked: readonly PickedGoods[]): GoodsAsk[] {
   return asks.map((ask) => ('key' in ask ? { ddtIds: together.get(ask.key)! } : ask))
 }
 
+/** The sums a person saw before the press: the whole invoice beside the list, or only the goods of the rows that were ticked. */
+export interface SeenSums {
+  readonly gross?: MinorUnits | undefined
+  readonly goods?: MinorUnits | undefined
+}
+/** The invoice is not the one that was seen: a price or a quantity changed in between. The goods of the list are added up size by size, so some cents of rounding are no change. */
+export const seenOtherwise = (seen: SeenSums, now: { readonly gross: MinorUnits; readonly goodsLines: readonly MinorUnits[] }): boolean =>
+  (seen.gross !== undefined && seen.gross !== now.gross) || (seen.goods !== undefined && Math.abs(seen.goods - now.goodsLines.reduce((sum, net) => sum + net, 0)) > now.goodsLines.length * 5)
+
 export interface InvoiceMailFacts {
   readonly language: DocumentLanguage
   readonly creditNote: boolean

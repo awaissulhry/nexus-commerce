@@ -374,6 +374,7 @@
     "NOTHING_LATE": "Qui non c’è ancora niente di scaduto.",
     "SENT_TODAY": "Oggi è già partito un sollecito. Uno al giorno basta.",
     "OPEN_AT_LEVEL": "Un sollecito per questo cliente aspetta già. Guardalo prima.",
-    "NOTHING_OPEN": "È pagata."
+    "NOTHING_OPEN": "È pagata.",
+    "SEEN_CHANGED": "L’importo è cambiato da quando hai guardato. Guardala di nuovo."
   }
 }
