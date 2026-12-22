@@ -624,7 +624,8 @@
     "not": {
       "NOT_CONNECTED": "Nessuna email può partire: non viene inviata",
       "PAUSED": "La posta è in pausa: non viene inviata",
-      "STOPPED": "La casella non funziona: non viene inviata"
+      "STOPPED": "La casella non funziona: non viene inviata",
+      "NO_ANSWER": "Il servizio di posta non risponde: non viene inviata"
     },
     "hand": {
       "link": "Copia il link, o mandalo con WhatsApp.",

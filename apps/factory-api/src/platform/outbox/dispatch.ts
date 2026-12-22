@@ -6,7 +6,7 @@ import { EVENT_CATALOGUE, type EventCatalogue } from '@nexus/factory-domain/even
 import { eventEnvelope, type EventEnvelope } from '@nexus/factory-domain/events/envelope'
 import { liveMessageFor } from '@nexus/factory-domain/events/live'
 import { callerFor, type CommandCaller } from '../../core/command'
-import { JOB_DEFAULTS, type Log, type QueueKit } from '../../core/queue'
+import { HANDLER_QUEUES, JOB_DEFAULTS, type HandlerQueue, type Log, type QueueKit } from '../../core/queue'
 import { publishLive } from '../../core/sse'
 import { reportError } from '../../observability/tracker'
 import { systemContext } from './system'
@@ -47,6 +47,8 @@ export interface EventHandler {
   // B-TH-048 (undo send): how long the handler job of this event waits before it runs (BullMQ `delay`), from the event alone;
   // 0 or absent: at once. A handler still checks the time itself (a job may run early: a retry, another clock).
   readonly delayMs?: (event: EventEnvelope, now: Date) => number
+  /** The queue its jobs run in. Default `event-handlers`. */
+  readonly queue?: HandlerQueue
   handle(event: EventEnvelope, tools: HandlerTools): Promise<void>
 }
 
@@ -60,7 +62,7 @@ export function defineHandler(spec: Omit<EventHandler, 'attempts'> & { readonly 
   if (!Array.isArray(spec.events) || spec.events.length === 0) throw new HandlerConfigError(`Handler ${spec.name} handles no event type`)
   const attempts = spec.attempts ?? 5
   if (!Number.isSafeInteger(attempts) || attempts < 1 || attempts > 25) throw new HandlerConfigError(`Handler ${spec.name}: attempts must be 1 to 25`)
-  return Object.freeze({ name: spec.name, events: Object.freeze([...spec.events]), attempts, handle: spec.handle, ...(spec.delayMs ? { delayMs: spec.delayMs } : {}) })
+  return Object.freeze({ name: spec.name, events: Object.freeze([...spec.events]), attempts, handle: spec.handle, ...(spec.delayMs ? { delayMs: spec.delayMs } : {}), ...(spec.queue ? { queue: spec.queue } : {}) })
 }
 
 export interface DispatchSettings {
@@ -85,7 +87,7 @@ export async function dispatchEvent(event: EventEnvelope, settings: DispatchSett
   for (const handler of settings.handlers.filter((entry) => entry.events.includes(event.type))) {
     // B-TH-048: a handler may ask its job to wait (a thread mail leaves 10 s after Send); a bad answer runs it at once.
     const wait = handler.delayMs?.(event, new Date()) ?? 0
-    await settings.kit.add('event-handlers', handler.name, event, {
+    await settings.kit.add(handler.queue ?? 'event-handlers', handler.name, event, {
       jobId: handlerJobId(handler, event),
       attempts: handler.attempts,
       backoff: { type: 'exponential', delay: settings.handlerBackoffMs ?? 1_000 },
@@ -124,7 +126,7 @@ export interface EventWorkers {
   close(): Promise<void>
 }
 
-/** The worker's consumers of the events and event-handlers queues. Two handlers with one name are refused. */
+/** The worker's consumers of the events queue and of the handlers' queues. Two handlers with one name are refused. */
 export function startEventWorkers(options: DispatchSettings & { readonly database: FactoryDatabase; readonly log: Log; readonly concurrency?: number }): EventWorkers {
   const names = new Set<string>()
   for (const handler of options.handlers) {
@@ -134,7 +136,8 @@ export function startEventWorkers(options: DispatchSettings & { readonly databas
   const concurrency = options.concurrency ?? 4
   const workers: Worker[] = [
     options.kit.work<EventEnvelope>('events', (job) => dispatchEvent(eventEnvelope.parse(job.data), options), { concurrency }),
-    options.kit.work<EventEnvelope>('event-handlers', (job) => runHandler(job, options.handlers, options.database, options.log), { concurrency }),
+    // Each its own workers: a slow mail service holds up mails, never a help call.
+    ...HANDLER_QUEUES.map((queue) => options.kit.work<EventEnvelope>(queue, (job) => runHandler(job, options.handlers, options.database, options.log), { concurrency })),
   ]
   for (const worker of workers) {
     worker.on('failed', (job, error) => {

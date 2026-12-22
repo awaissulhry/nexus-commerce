@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
-import { EMAIL_WAIT_REASONS, MAILBOX_PROBLEMS, MAILBOX_SERVICES, MAX_DAILY_LIMIT, MAX_MAILBOX_PASSWORD, MIN_DAILY_LIMIT } from '@nexus/factory-domain/email/mailbox'
+import { EMAIL_FAILURE_CODES, EMAIL_WAIT_REASONS, MAILBOX_PROBLEMS, MAILBOX_SERVICES, MAX_DAILY_LIMIT, MAX_MAILBOX_PASSWORD, MIN_DAILY_LIMIT } from '@nexus/factory-domain/email/mailbox'
 import { MAX_ADDRESS_LENGTH } from '@nexus/factory-domain/email/rules'
 import { INTEGRATION_MODES } from '@nexus/factory-domain/ports/provider'
 
@@ -9,7 +9,7 @@ import { INTEGRATION_MODES } from '@nexus/factory-domain/ports/provider'
  * connected mailbox has one).
  */
 
-export const MAILBOX_STATUSES = ['NOT_CONNECTED', 'WORKS', 'RESTS', 'PAUSED', 'STOPPED'] as const
+export const MAILBOX_STATUSES = ['NOT_CONNECTED', 'WORKS', 'RESTS', 'PAUSED', 'STOPPED', 'NO_ANSWER'] as const
 
 export const mailboxView = output({
   status: z.enum(MAILBOX_STATUSES),
@@ -30,7 +30,7 @@ export const mailboxView = output({
     connectedAt: instant(),
     testedAt: instant().nullable(),
     lastSentAt: instant().nullable(),
-    /** STOPPED: what the mail service said, and since when. */
+    /** STOPPED: what the mail service said, and since when. NO_ANSWER: what stands between us and it. */
     problem: output({ code: z.enum(MAILBOX_PROBLEMS), since: instant() }).nullable(),
   }).nullable(),
   queue: output({
@@ -115,3 +115,15 @@ export const waitedView = output({
 })
 export type WaitedView = z.infer<typeof waitedView>
 export const waitedContract = defineContract({ response: { 200: waitedView } })
+
+/** What became of the mail that carried a record's paper; null: no mail carried it. */
+export const paperMailView = output({
+  id: id(),
+  state: z.enum(['GOES', 'WAITS', 'WENT', 'NOT_GONE', 'NOT_SURE', 'CAME_BACK', 'STOPPED']),
+  code: z.enum(EMAIL_FAILURE_CODES).nullable(),
+  waitingFor: z.enum(EMAIL_WAIT_REASONS).nullable(),
+  /** When it came to this state. */
+  at: instant(),
+})
+export type PaperMail = z.infer<typeof paperMailView>
+export const paperMailContract = defineContract({ params: input({ recordType: z.string().regex(/^[A-Z][A-Za-z]{1,63}$/), recordId: id() }), response: { 200: output({ mail: paperMailView.nullable() }) } })

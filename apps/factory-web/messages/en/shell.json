@@ -624,7 +624,8 @@
     "not": {
       "NOT_CONNECTED": "No mail can go: it is not sent",
       "PAUSED": "Mail is paused: it is not sent",
-      "STOPPED": "The mailbox does not work: it is not sent"
+      "STOPPED": "The mailbox does not work: it is not sent",
+      "NO_ANSWER": "The mail service does not answer: it is not sent"
     },
     "hand": {
       "link": "Copy the link, or send it with WhatsApp.",

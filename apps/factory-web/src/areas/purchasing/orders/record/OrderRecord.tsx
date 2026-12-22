@@ -12,6 +12,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { downloadLink } from '../../../../record-panels/api'
 import { WithMessages } from '../../../../record-panels/i18n'
+import { PaperMailState } from '../../../../record-panels/PaperMailState'
 import { RecordCustomFields } from '../../../../record-panels/custom-fields/RecordCustomFields' // B-TH-280
 import { findMaterials, getMaterial } from '../../../_shared/buying/api'
 import { useCoalesced, useLive } from '../../../_shared/buying/hooks'
@@ -720,6 +721,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
       <OrderRecordView
         model={model}
         thread={value && record ? <OfficeRecordThread docked record={record} title={title} recordLabel={value.number} party={{ id: value.partyId, name: value.supplier.name }} partyRole="supplier" /> : null}
+        mailState={value ? <PaperMailState record={{ type: 'PurchaseOrder', id: value.id }} /> : null}
         // B-TH-280: the order's custom fields at the end of its first tab (Lines), as the old panels drew them above theirs.
         fields={value && tab === 'lines' ? <RecordCustomFields record={{ type: 'PurchaseOrder', id: value.id }} title={value.number} /> : null}
         invoices={order.status === 'ready' && session.permissions.includes('payables.view') ? <PoInvoices orderId={order.value.id} prefix={prefix} /> : null}

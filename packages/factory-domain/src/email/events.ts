@@ -60,8 +60,10 @@ export const events = [
     description: 'The factory\'s own mailbox was connected, paused, switched on again, disconnected, or stopped working.',
     payload: z.strictObject({
       accountId: z.uuid(),
-      change: z.enum(['CONNECTED', 'PAUSED', 'RESUMED', 'DISCONNECTED', 'STOPPED', 'LIMIT']),
+      change: z.enum(['CONNECTED', 'PAUSED', 'RESUMED', 'DISCONNECTED', 'STOPPED', 'NO_ANSWER', 'LIMIT']),
       problem: z.enum(MAILBOX_PROBLEMS).nullable(),
+      /** The person who did it (connected, paused, disconnected): the others who keep the connections are told who. */
+      byId: z.uuid().optional(),
     }),
     live: { permission: 'integrations.view', fields: ['accountId', 'change'] },
   }),

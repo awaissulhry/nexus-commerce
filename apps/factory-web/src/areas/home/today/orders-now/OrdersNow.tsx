@@ -241,7 +241,7 @@ function Now() {
           ) : (
             <RowCards>
               <PriceCards cards={prices} />
-              {mailStopped && <RowCard tone="red" href={mailStopped} plain title={t('orders.mailStopped')} sub={t('orders.mailStoppedDo')} />}
+              {mailStopped && <RowCard tone="red" href={mailStopped.href} plain title={t(mailStopped.silent ? 'orders.mailSilent' : 'orders.mailStopped')} sub={t(mailStopped.silent ? 'orders.mailSilentDo' : 'orders.mailStoppedDo')} />}
               {needs.map((need) => (
                 <RowCard key={needKeyOf(need)} tone={NEED_TONE[need.kind]} picture={needPicture(need)} href={needHrefOf(prefix, need)} plain title={needTitle(need)} sub={needSubOf(need, sheet('part.noNumber')) || undefined} />
               ))}

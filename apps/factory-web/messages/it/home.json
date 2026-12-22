@@ -135,7 +135,8 @@
     "row": {
       "mail": {
         "SIGN_IN": "Ricollega…",
-        "LIMIT": "Guarda"
+        "LIMIT": "Guarda",
+        "NO_ANSWER": "Guarda"
       },
       "openRecord": "Apri {record} (⌘-clic: una nuova scheda)",
       "ageToday": "In attesa da oggi",
@@ -685,6 +686,8 @@
       "why.DESIGNER_WAITS.threads_groups_manage": "Decidi tu cosa va a questo cliente.",
       "MAIL_STOPPED.SIGN_IN": "Da {address} non parte più nessuna email: il servizio di posta non fa entrare l’app.",
       "MAIL_STOPPED.SIGN_IN.blocks": "I link per le nuove persone non partono, le risposte ai clienti aspettano. Ricollega la casella.",
+      "MAIL_STOPPED.NO_ANSWER": "Da {address} ora non parte nessuna email: il servizio di posta non risponde.",
+      "MAIL_STOPPED.NO_ANSWER.blocks": "Le email aspettano. L’app riprova ogni pochi minuti e le manda da sola.",
       "MAIL_STOPPED.LIMIT": "Le email di oggi da {address} sono finite.",
       "MAIL_STOPPED.LIMIT.blocks": "Le nuove email aspettano e partono da sole. Puoi alzare il limite in Connessioni.",
       "why.MAIL_STOPPED.integrations_manage": "Gestisci tu i collegamenti della fabbrica.",

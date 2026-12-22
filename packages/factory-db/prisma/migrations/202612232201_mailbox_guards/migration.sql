@@ -9,7 +9,10 @@
 --   EmailOutbound        waitingFor and waitingSince: both or neither, only while the mail is QUEUED; a failure code only on a mail
 --                        that failed. REDEFINED (word for word but for the lines marked Mailbox): `factory_email_outbound_guard`
 --                        (its latest body, 202611170401_threads_composer_th_guards): FAILED -> QUEUED for a mail that never left
---                        and whose whole text is kept (textKept): never one that carried a link kept nowhere.
+--                        and whose whole text is kept (textKept): never one that carried a link kept nowhere. REDEFINED the
+--                        same way: `factory_email_outbound_undo_check` (202611170401): a mail that waits may be taken back at any time.
+--   SalesOrder           REDEFINED the same way: `factory_sales_order_depth_check` (202611011303): when the confirmation was sent goes back
+--                        exactly when the mail that carried it did not go.
 
 CREATE UNIQUE INDEX "IntegrationAccount_one_mailbox" ON "IntegrationAccount" ("tenantId") WHERE "provider" = 'MAILBOX';
 
@@ -147,5 +150,115 @@ BEGIN
       USING ERRCODE = 'restrict_violation';
   END IF;
   RETURN NEW;
+END
+$$;
+
+CREATE OR REPLACE FUNCTION "factory_email_outbound_undo_check"() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  message_held boolean;
+  person_audience text;
+BEGIN
+  IF TG_OP = 'UPDATE' AND NEW IS NOT DISTINCT FROM OLD THEN
+    RETURN NULL;
+  END IF;
+
+  IF TG_OP = 'INSERT' THEN
+    IF NEW."sendAfter" IS NOT NULL THEN
+      IF NEW."messageId" IS NULL THEN
+        RAISE EXCEPTION 'email: only a mail on a thread waits in an undo window (mail % names no thread message)', NEW."id"
+          USING ERRCODE = 'check_violation';
+      END IF;
+      IF NEW."sendAfter" < NEW."queuedAt" OR NEW."sendAfter" > NEW."queuedAt" + interval '1 minute' THEN
+        RAISE EXCEPTION 'email: mail % waits from when it was queued for at most a minute (undo send), not until %', NEW."id", NEW."sendAfter"
+          USING ERRCODE = 'check_violation';
+      END IF;
+    END IF;
+    IF NEW."status" = 'WITHDRAWN' THEN
+      RAISE EXCEPTION 'email: mail % is not born taken back: a person takes back a mail that waits', NEW."id"
+        USING ERRCODE = 'check_violation';
+    END IF;
+    IF NEW."messageId" IS NOT NULL THEN
+      SELECT m."held" INTO message_held FROM "Message" m WHERE m."tenantId" = NEW."tenantId" AND m."id" = NEW."messageId";
+      IF FOUND AND message_held <> (NEW."sendAfter" IS NOT NULL) THEN
+        RAISE EXCEPTION 'email: mail % waits in an undo window exactly when its message is held (the message waits with it)', NEW."id"
+          USING ERRCODE = 'check_violation';
+      END IF;
+    END IF;
+  END IF;
+
+  IF (NEW."status" = 'WITHDRAWN') <> (NEW."withdrawnAt" IS NOT NULL) OR (NEW."status" = 'WITHDRAWN') <> (NEW."withdrawnById" IS NOT NULL) THEN
+    RAISE EXCEPTION 'email: mail % names when and by whom it was taken back exactly when it was (WITHDRAWN)', NEW."id"
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  IF TG_OP = 'UPDATE' THEN
+    IF OLD."withdrawnAt" IS NOT NULL AND (NEW."withdrawnAt", NEW."withdrawnById") IS DISTINCT FROM (OLD."withdrawnAt", OLD."withdrawnById") THEN
+      RAISE EXCEPTION 'email: when and by whom mail % was taken back are set once', OLD."id"
+        USING ERRCODE = 'check_violation';
+    END IF;
+    IF NEW."status" = 'WITHDRAWN' AND OLD."status" <> 'WITHDRAWN' THEN
+      -- Mailbox: a mail that waits for the mailbox never reached the mail service, whatever was tried: a person may still stop it.
+      IF OLD."sendAfter" IS NULL AND OLD."waitingFor" IS NULL THEN -- Mailbox: AND …
+        RAISE EXCEPTION 'email: mail % had no undo window; it cannot be taken back', OLD."id"
+          USING ERRCODE = 'check_violation';
+      END IF;
+      IF OLD."attempts" > 0 AND OLD."waitingFor" IS NULL THEN -- Mailbox: AND …
+        RAISE EXCEPTION 'email: mail % was already claimed for sending and may have left; it cannot be taken back', OLD."id"
+          USING ERRCODE = 'check_violation';
+      END IF;
+      IF NEW."withdrawnAt" < NEW."queuedAt" THEN
+        RAISE EXCEPTION 'email: mail % is taken back after it was queued, not at %', OLD."id", NEW."withdrawnAt"
+          USING ERRCODE = 'check_violation';
+      END IF;
+      SELECT u."audience"::text INTO person_audience FROM "User" u WHERE u."tenantId" = NEW."tenantId" AND u."id" = NEW."withdrawnById";
+      IF person_audience IS DISTINCT FROM 'OFFICE' THEN
+        RAISE EXCEPTION 'email: mail % is taken back by an office person of the tenant', OLD."id"
+          USING ERRCODE = 'check_violation';
+      END IF;
+    END IF;
+  END IF;
+  RETURN NULL;
+END
+$$;
+
+CREATE OR REPLACE FUNCTION "factory_sales_order_depth_check"() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' AND NEW IS NOT DISTINCT FROM OLD THEN
+    RETURN NULL;
+  END IF;
+  IF (NEW."priorityLevel" = 'URGENT') <> (NEW."urgentReason" IS NOT NULL) OR NOT "factory_recall_words_ok"(NEW."urgentReason", 500, false) THEN
+    RAISE EXCEPTION 'sales: sales order % is URGENT exactly with its reason in words (one line, at most 500 characters)', NEW."id"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF (NEW."confirmationSentAt" IS NULL) <> (NEW."confirmationVersion" IS NULL) OR NEW."confirmationVersion" < 1 THEN
+    RAISE EXCEPTION 'sales: sales order % names the confirmation it sent with when and its version (from 1), or neither', NEW."id"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  -- Mailbox: "sent" is taken back when the mail that carried it (queued at that very moment) did not go.
+  IF TG_OP = 'UPDATE' AND OLD."confirmationSentAt" IS NOT NULL
+     AND NOT EXISTS (SELECT 1 FROM "EmailOutbound" m WHERE m."tenantId" = NEW."tenantId" AND m."recordType" = 'SalesOrder' AND m."recordId" = NEW."id"
+                        AND m."queuedAt" = OLD."confirmationSentAt" AND m."status" IN ('FAILED', 'WITHDRAWN', 'BOUNCED')) -- Mailbox: AND NOT EXISTS …
+     AND (NEW."confirmationSentAt" IS NULL OR NEW."confirmationSentAt" < OLD."confirmationSentAt" OR NEW."confirmationVersion" < OLD."confirmationVersion") THEN
+    RAISE EXCEPTION 'sales: sales order % sent its confirmation (version % at %); a later sending never goes back', OLD."id", OLD."confirmationVersion", OLD."confirmationSentAt"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW."confirmationSentAt" IS NOT NULL
+     AND (TG_OP = 'INSERT' OR (NEW."confirmationSentAt", NEW."confirmationVersion") IS DISTINCT FROM (OLD."confirmationSentAt", OLD."confirmationVersion")) THEN
+    IF NEW."status" = 'PENDING_APPROVAL' THEN
+      RAISE EXCEPTION 'sales: sales order % waits for a yes (PENDING_APPROVAL); its confirmation is sent once it is CONFIRMED', NEW."id"
+        USING ERRCODE = 'check_violation';
+    END IF;
+    IF NOT "factory_recall_not_future"(NEW."confirmationSentAt") THEN
+      RAISE EXCEPTION 'sales: sales order % sent its confirmation in the future', NEW."id"
+        USING ERRCODE = 'check_violation';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM "GeneratedDocument" d
+                    WHERE d."tenantId" = NEW."tenantId" AND d."recordType" = 'SalesOrder' AND d."recordId" = NEW."id"
+                      AND d."kind" = 'ORDER_CONFIRMATION' AND d."version" = NEW."confirmationVersion") THEN
+      RAISE EXCEPTION 'sales: sales order % sent confirmation version %, which is no ORDER_CONFIRMATION document of it', NEW."id", NEW."confirmationVersion"
+        USING ERRCODE = 'check_violation';
+    END IF;
+  END IF;
+  RETURN NULL;
 END
 $$;

@@ -44,6 +44,8 @@ export const deliveryView = output({
   waitingFor: z.enum(EMAIL_WAIT_REASONS).nullable(),
   /** What a person can do about a mail that did not go: SEND it again as it was (this reader may), a NEW_LINK for the person, or first UNBLOCK an address. */
   again: z.enum(['SEND', 'NEW_LINK', 'UNBLOCK']).nullable(),
+  /** It waits for the mailbox and this reader may say "Do not send". */
+  mayStop: z.boolean(),
   /** The mail carried a one-off link (a document link, the deposit page, a quote to accept): its purpose. */
   link: z.string().nullable(),
   /** Notifications the digest carried (DIGEST only). */
@@ -129,3 +131,5 @@ export const sendAgainContract = defineContract({
   body: input({ twice: z.boolean().optional() }),
   response: { 200: output({ id: id(), from: z.string() }) },
 })
+
+export const stopWaitingContract = defineContract({ params: input({ mailId: id() }), response: { 200: output({ id: id() }) } })

@@ -70,10 +70,12 @@ import { bridgeOfThread } from '../threads/chat/bridge-walls'
 import { chatRefusal, OFFICE_DOOR } from '../threads/chat/refusals'
 import { pricedMayGo } from '../files/priced-send' // s3-files (N31)
 // The factory's own mailbox: a mail waits while it may not go, and what its mail service said is kept.
-import { isSignInProblem, MAILBOX_PROBLEMS, type EmailFailureCode, type EmailWaitReason, type MailboxProblem } from '@nexus/factory-domain/email/mailbox'
+import { isNoAnswerProblem, isSignInProblem, type EmailFailureCode, type EmailWaitReason, type MailboxProblem } from '@nexus/factory-domain/email/mailbox'
 import { MAILBOX_ROW, settingsOf, type Mailbox } from './mailbox/account'
 import type { SentMail } from './port'
-import { heldWords, holdOf, LAPSED_WORDS, recordStop, sayFull } from './mailbox/queue'
+import { endSilence, heldWords, holdOf, LAPSED_WORDS, recordStop, sayFull, tooManyAsked } from './mailbox/queue'
+import { saidOf } from './mailbox/said'
+import { isOldMail, notTrueAnyMore } from './mailbox/still-true'
 
 /**
  * Mail out on record threads (plan A1 §3.3 `email-out`, §3.7; features PLT-139, PLT-149, COL-024):
@@ -687,8 +689,18 @@ export async function deliverWhenDue(runtime: EmailRuntime, caller: CommandCalle
       await fail(tools, row, options, `suppressed: ${suppressed.size} recipient(s) bounced or complained before`, 'BLOCKED_ADDRESS')
       return 'failed'
     }
-    // The factory's own mailbox: paused, stopped, or the day's mails used up. The mail waits; one that cannot did not go.
+    // It waited, or it is sent again: is what it says still true?
+    const over = row.messageId !== null && isOldMail(row, tools.now) ? await notTrueAnyMore(tools.tx, row, tools.now) : null
+    if (over) {
+      await fail(tools, row, options, `not true any more: ${over}`, over)
+      return 'failed'
+    }
     const mailbox = mailboxOfMail(row)
+    if (mailbox && (await tooManyAsked(tools.tx, row, tools.now))) {
+      await fail(tools, row, options, 'this person was sent too many codes and links in 24 hours', 'TOO_MANY_CODES')
+      return 'failed'
+    }
+    // The factory's own mailbox: paused, stopped, silent, or the day's mails used up. The mail waits; one that cannot did not go.
     const hold = mailbox && row.identity.status === 'ACTIVE' ? await holdOf(tools.tx, mailbox, row, tools.now) : null
     if (mailbox && hold) {
       if (hold === 'DAILY_LIMIT') await sayFull(tools, mailbox)
@@ -737,21 +749,29 @@ export async function deliverWhenDue(runtime: EmailRuntime, caller: CommandCalle
       raw,
     })
   } catch (error) {
+    const own = mailboxOfMail(row) !== null
     // The wait ended while the mailbox's mail service had the mail in its hands: it may have gone, so it is not tried again by itself.
-    const unanswered = mailboxOfMail(row) !== null && error instanceof GatewayCallFailed && error.kind === 'timeout'
-    const retryable = !unanswered && (error instanceof GatewayRefusal || (error instanceof GatewayCallFailed && error.retryable))
-    // What the mailbox's mail service said: it no longer lets us in, or the day is full: this mail waits, and so do the others.
-    const said = unanswered ? 'NOT_SURE' : error instanceof GatewayCallFailed && (MAILBOX_PROBLEMS as readonly string[]).includes(error.problem ?? '') ? (error.problem as MailboxProblem) : null
-    const waitFor = !mailboxOfMail(row) ? null : isSignInProblem(said) ? 'SIGN_IN' : said === 'DAILY_LIMIT' ? 'DAILY_LIMIT' : error instanceof GatewayRefusal && error.reason === 'account_paused' ? 'PAUSED' : null
+    const unanswered = own && error instanceof GatewayCallFailed && error.kind === 'timeout'
+    const refused = error instanceof GatewayRefusal ? error.reason : null
+    const retryable = !unanswered && (refused !== null || (error instanceof GatewayCallFailed && error.retryable))
+    // What the mailbox's mail service said (it no longer lets us in, the day is full), or that nobody answers: this mail waits, and so do
+    // the others. Our own limits (too many mails in this minute) hold it back too, and say nothing about the mailbox.
+    const said = unanswered ? 'NOT_SURE' : own && (error instanceof GatewayCallFailed || refused === 'circuit_open') ? saidOf(error) : null
+    const waitFor = !own ? null : isSignInProblem(said) ? 'SIGN_IN' : said === 'DAILY_LIMIT' ? 'DAILY_LIMIT' : refused === 'account_paused' ? 'PAUSED' : isNoAnswerProblem(said) || refused === 'rate_limited' || refused === 'gateway_unavailable' ? 'NO_ANSWER' : null
     failure = { message: error instanceof Error ? `${error.name}: ${error.message}` : String(error), retryable, problem: said, waitFor }
   }
   // The mail service took it: from here on it went, whatever happens to our own note of it.
-  if (!failure) return noteSent(run, row, options, sent!)
+  if (!failure) {
+    const outcome = await noteSent(run, row, options, sent!)
+    // It answers again after a silence: what waited goes on. Only our own note: it never changes what became of this mail.
+    if (mailboxOfMail(row)?.settings.silence) await run({ name: 'email.mailboxAnswers', input: { accountId: row.identity.accountId } }, (tools) => endSilence(tools, row.identity.accountId)).catch(() => undefined)
+    return outcome
+  }
 
   if (failure.problem && failure.waitFor) {
     const { problem } = failure
     await run({ name: 'email.mailboxStopped', input: { accountId: row.identity.accountId, problem } }, async (tools) => {
-      await recordStop(tools, row.identity.accountId, problem)
+      await recordStop(tools, row.identity.accountId, problem, row.identity.account.credentialsSecretId)
       return null
     })
   }
@@ -769,7 +789,7 @@ export async function deliverWhenDue(runtime: EmailRuntime, caller: CommandCalle
       return null
     }
     if (!again) {
-      await fail(tools, { ...row, status: 'SENDING' }, options, failure.message, failure.waitFor === 'PAUSED' ? 'PAUSED' : failure.problem)
+      await fail(tools, { ...row, status: 'SENDING' }, options, failure.message, failure.waitFor === 'PAUSED' ? 'PAUSED' : (failure.problem ?? (failure.waitFor ? 'TOO_MANY_TRIES' : null)))
       return null
     }
     const lastError = failureText(failure.message)
@@ -917,6 +937,7 @@ export function emailSendHandler(runtime: () => EmailRuntime = processEmail, opt
     name: EMAIL_SEND_HANDLER,
     events: ['email.queued'],
     attempts: MAX_SEND_ATTEMPTS,
+    queue: 'mail-sends',
     delayMs(event, now) {
       const sendAfter = (event.payload as { sendAfter?: unknown } | null)?.sendAfter
       return typeof sendAfter === 'string' ? waitMsOf({ sendAfter: new Date(sendAfter) }, now) : 0

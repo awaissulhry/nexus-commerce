@@ -315,7 +315,9 @@ describe('L1 row 0 — "The factory now" asks the Baskets board only with its ri
 describe('the mailbox that lets no mail out', () => {
   it('is a card for who can repair it, and for nobody else; a pause, or no mailbox yet, is no alarm', () => {
     const mail = { because: 'STOPPED' as const, canConnect: true, href: '/w/SCA/admin/connections' }
-    expect(mailCardOf(mail, true)).toBe('/w/SCA/admin/connections?connect=1')
+    expect(mailCardOf(mail, true)).toEqual({ href: '/w/SCA/admin/connections?connect=1', silent: false })
+    // Nobody answers there: seen too, with nothing to repair at once.
+    expect(mailCardOf({ ...mail, because: 'NO_ANSWER' }, true)).toEqual({ href: '/w/SCA/admin/connections', silent: true })
     expect([mailCardOf(mail, false), mailCardOf({ ...mail, canConnect: false }, true), mailCardOf({ ...mail, because: 'NOT_CONNECTED' }, true), mailCardOf({ ...mail, because: 'PAUSED' }, true), mailCardOf(null, true)]).toEqual([null, null, null, null, null])
   })
 })

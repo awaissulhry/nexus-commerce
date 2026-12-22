@@ -19,7 +19,7 @@ import {
   DELIVERY_STATES,
   type DeliveryState,
 } from '@nexus/factory-domain/email-delivery/rules'
-import { failureCodeOf } from '@nexus/factory-domain/email/mailbox'
+import { failureCodeOf, isNotTrueAnyMore, MAX_AGAIN_AGE_MS } from '@nexus/factory-domain/email/mailbox'
 import type { OutboundStatus, SuppressionReason } from '@nexus/factory-domain/email/rules'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf, SYSTEM_ACTOR_ID, type OfficeContext, type RequestContext } from '../../../core/context'
@@ -229,8 +229,10 @@ const NOT_GONE: Prisma.EmailOutboundWhereInput = { OR: [{ status: { in: ['FAILED
 const recipientsOf = (row: OutboundRow): string[] => [...row.to, ...row.cc, ...row.bcc]
 
 /** What a person can do about it (again.ts): a mail on a record is kept with its text; a sign-in mail is not, so its person gets a new link. */
-function againOf(actor: Actor, row: OutboundRow, blocked: ReadonlySet<string>): DeliveryView['again'] {
+function againOf(actor: Actor, row: OutboundRow, blocked: ReadonlySet<string>, now: Date): DeliveryView['again'] {
   if (row.status !== 'FAILED') return null
+  // What it says is not true any more, or it is too old: a person writes a new one from the record.
+  if (row.messageId !== null && (isNotTrueAnyMore(row.failureCode) || now.getTime() - row.queuedAt.getTime() > MAX_AGAIN_AGE_MS)) return null
   const act = canGoAgain(row) ? (can(actor, EMAIL_SEND, { companyId: row.companyId }) ? 'SEND' : null) : row.templateKey === 'auth.invitation' ? 'NEW_LINK' : null
   // It would fail again while one of its addresses is blocked: that comes first.
   return act && recipientsOf(row).some((address) => blocked.has(address.toLowerCase())) ? 'UNBLOCK' : act
@@ -296,7 +298,8 @@ export async function listDelivery(caller: CommandCaller, query: DeliveryQuery, 
         problem: row.status === 'FAILED' || row.status === 'BOUNCED' || row.status === 'COMPLAINED' || row.lastError ? row.lastError : null,
         code: row.status === 'FAILED' ? failureCodeOf(row) : null,
         waitingFor: row.waitingFor,
-        again: againOf(actor, row, blockedOf),
+        again: againOf(actor, row, blockedOf, now),
+        mayStop: row.status === 'QUEUED' && row.waitingFor !== null && can(actor, EMAIL_SEND, { companyId: row.companyId }),
         link,
         notifications: row.templateKey === 'notifications.digest' ? (carriedBy.get(row.id) ?? 0) : null,
       })

@@ -17,6 +17,8 @@
     "needs": "Needs you",
     "mailStopped": "No mail leaves the factory any more",
     "mailStoppedDo": "Connect the mailbox again…",
+    "mailSilent": "The mail service does not answer: no mail leaves now",
+    "mailSilentDo": "Look at it",
     "needsNone": "Nothing waits.",
     "need": {
       "confirm": "Confirm the order",

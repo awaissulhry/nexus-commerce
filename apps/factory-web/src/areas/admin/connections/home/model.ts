@@ -58,7 +58,9 @@ export function mailLine(state: MailboxState): Line {
   if (state.status === 'STOPPED') return { ...base, tone: 'danger', state: 'stopped', what: 'stopped', until: 'reconnect', act: 'reconnect', problem: mailbox.problem?.code ?? null, count: waiting?.count ?? 0 }
   if (state.status === 'PAUSED') return { ...base, tone: 'warning', state: 'paused', what: waiting ? 'paused' : 'pausedNone', until: 'goOn', act: 'goOn', count: waiting?.count ?? 0 }
   if (state.status === 'RESTS') return { ...base, tone: 'warning', state: 'rests', what: waiting ? 'rests' : 'restsNone', until: 'byItself', act: 'pause', count: waiting?.count ?? 0, at: waiting?.nextAt ?? null }
-  if (waiting) return { ...base, tone: 'warning', state: 'works', what: 'waits', until: 'byItself', act: 'pause', count: waiting.count, at: waiting.nextAt }
+  if (state.status === 'NO_ANSWER') return { ...base, tone: 'danger', state: 'silent', what: waiting ? 'silent' : 'silentNone', until: 'triesAgain', act: 'reconnect', count: waiting?.count ?? 0 }
+  // Works, and some wait: the day is full, or nobody answered a moment ago.
+  if (waiting) return { ...base, tone: 'warning', state: 'works', what: waiting.for === 'DAILY_LIMIT' ? 'waits' : 'waitsSoon', until: 'byItself', act: 'pause', count: waiting.count, at: waiting.nextAt }
   return { ...base, tone: 'success', state: 'works', what: mailbox.lastSentAt ? 'nothingLast' : 'nothing', until: null, act: 'pause', at: mailbox.lastSentAt, address: mailbox.address }
 }
 

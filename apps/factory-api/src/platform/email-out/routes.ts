@@ -8,8 +8,10 @@ import { manifest } from './manifest'
 import { listThreadEmails, sendFromThread, takeBackEmail } from './outbound'
 import { processEmail } from './service'
 // B-W2a-41: the delivery log and the blocked addresses (delivery/).
-import { sendAgain } from './delivery/again'
-import { listBlockedContract, listDeliveryContract, sendAgainContract, unblockContract } from './delivery/contract'
+import { sendAgain, stopWaiting } from './delivery/again'
+import { paperMailContract } from './mailbox/contract'
+import { paperMailOf } from './mailbox/paper-mail'
+import { listBlockedContract, listDeliveryContract, sendAgainContract, stopWaitingContract, unblockContract } from './delivery/contract'
 import { listBlocked, listDelivery, unblockAddress } from './delivery/log'
 // B-W2b-394 (COL-031, ML1:01): the delivery status of a thread's mail; the FAKE mail account's webhook secret.
 import { deliveryStatusContract, webhookSecretContract } from './delivery-status/contract'
@@ -55,6 +57,8 @@ export default defineRoutes('email-out', manifest, async (app) => {
 
   // B-W2a-41 (PLT-149): the delivery log and the blocked addresses.
   app.get('/email/delivery', { schema: listDeliveryContract }, async (request) => listDelivery(request, request.query))
+  app.get('/email/paper-mail/:recordType/:recordId', { schema: paperMailContract }, async (request) => ({ mail: await paperMailOf(request, { type: request.params.recordType, id: request.params.recordId }) }))
+  app.post('/email/delivery/:mailId/stop', { schema: stopWaitingContract }, async (request) => stopWaiting(request, request.params.mailId, idempotencyKeyFrom(request)))
   app.post('/email/delivery/:mailId/again', { schema: sendAgainContract }, async (request) => sendAgain(request, request.params.mailId, request.body, idempotencyKeyFrom(request)))
   app.get('/email/blocked', { schema: listBlockedContract }, async (request) => listBlocked(request, request.query))
   app.post('/email/blocked/:suppressionId/unblock', { schema: unblockContract }, async (request) => ({

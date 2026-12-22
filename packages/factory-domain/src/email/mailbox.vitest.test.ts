@@ -5,8 +5,10 @@ import {
   failureCodeOf,
   fitsToday,
   isMailboxIdentity,
+  isNoAnswerProblem,
   isPassingProblem,
   isSignInProblem,
+  knownAddressesOf,
   looksLikeAppPassword,
   mailboxAddressOf,
   mailboxPasswordOf,
@@ -57,7 +59,7 @@ describe('what the mail service said', () => {
     expect(answer('sign_in', 534, '5.7.14', 'Please log in with your web browser and then try again.')).toBe('SIGN_IN_BLOCKED')
     expect(answer('sign_in', 535, '5.7.139', 'Authentication unsuccessful, basic authentication is disabled.')).toBe('PASSWORDS_OFF')
     expect(answer('sign_in', 454, '4.7.0', 'Too many login attempts, please try again later.')).toBe('TOO_MANY_TRIES')
-    for (const problem of ['WRONG_PASSWORD', 'NEEDS_APP_PASSWORD', 'SIGN_IN_BLOCKED', 'PASSWORDS_OFF']) expect(isSignInProblem(problem), problem).toBe(true)
+    for (const problem of ['KEY_LOST', 'WRONG_PASSWORD', 'NEEDS_APP_PASSWORD', 'SIGN_IN_BLOCKED', 'PASSWORDS_OFF']) expect(isSignInProblem(problem), problem).toBe(true)
     for (const problem of ['DAILY_LIMIT', 'NOT_REACHED', null, undefined, 'OTHER']) expect(isSignInProblem(problem), String(problem)).toBe(false)
   })
 
@@ -70,6 +72,9 @@ describe('what the mail service said', () => {
     expect(answer('mail', 421, '4.7.0', 'Try again later')).toBe('TOO_MANY_TRIES')
     expect(answer('greeting', 554, null)).toBe('OTHER')
     expect(['TOO_MANY_TRIES', 'NOT_REACHED', 'NO_SUCH_SERVER'].every(isPassingProblem)).toBe(true)
+    // Nobody there, or nobody safe: mails wait, whatever the reason; never for a refused key or a refused mail.
+    expect(['TOO_MANY_TRIES', 'NOT_REACHED', 'NO_SUCH_SERVER', 'NOT_SAFE'].every(isNoAnswerProblem)).toBe(true)
+    expect(['NOT_SURE', 'WRONG_PASSWORD', 'DAILY_LIMIT', 'MAIL_REFUSED', null].some(isNoAnswerProblem)).toBe(false)
     // A mail that may have gone is never sent twice by itself.
     expect(['NOT_SURE', 'MAIL_REFUSED', 'ADDRESS_REFUSED', 'WRONG_PASSWORD', null].some(isPassingProblem)).toBe(false)
   })
@@ -78,7 +83,7 @@ describe('what the mail service said', () => {
 describe('the mails of a day', () => {
   it('keeps the last mails of the day for invitations and sign-in links; notices stop first', () => {
     expect(mailTurnOf({ templateKey: 'auth.invitation', onThread: false })).toBe('FIRST')
-    expect(mailTurnOf({ templateKey: 'auth.portal_sign_in', onThread: false })).toBe('FIRST')
+    for (const templateKey of ['auth.portal_sign_in', 'auth.password_reset', 'links.files_renewed']) expect(mailTurnOf({ templateKey, onThread: false }), templateKey).toBe('PUBLIC')
     expect(mailTurnOf({ templateKey: 'shipping.tracking_link', onThread: false })).toBe('FIRST')
     expect(mailTurnOf({ templateKey: 'thread.message', onThread: true })).toBe('NORMAL')
     expect(mailTurnOf({ templateKey: 'notifications.digest', onThread: false })).toBe('LAST')
@@ -87,6 +92,18 @@ describe('the mails of a day', () => {
     const at = (used: number, turn: 'FIRST' | 'NORMAL' | 'LAST', recipients = 1) => fitsToday({ used, dailyLimit: 400, recipients, turn })
     expect([at(279, 'LAST'), at(280, 'LAST'), at(339, 'NORMAL'), at(340, 'NORMAL'), at(399, 'FIRST'), at(400, 'FIRST')]).toEqual([true, false, true, false, true, false])
     expect(at(335, 'NORMAL', 6)).toBe(false) // every person a mail goes to counts
+  })
+
+  it('keeps the last twenty of a day from whoever asks without a login, and lets one mail to very many people have a free day', () => {
+    const at = (used: number, turn: 'FIRST' | 'PUBLIC', dailyLimit = 100) => fitsToday({ used, dailyLimit, recipients: 1, turn })
+    expect([at(79, 'PUBLIC'), at(80, 'PUBLIC'), at(80, 'FIRST'), at(9, 'PUBLIC', 20), at(10, 'PUBLIC', 20)]).toEqual([true, false, true, true, false])
+    const many = (used: number, recipients = 45) => fitsToday({ used, dailyLimit: 50, recipients, turn: 'NORMAL' })
+    expect([many(0), many(5), many(6), many(0, 51)]).toEqual([true, true, false, false])
+  })
+
+  it('reads whose address a person let through when the mail was written', () => {
+    expect([...knownAddressesOf([{ address: 'Ada@Customer.example', parties: ['p2', 'p3'] }])]).toEqual(['ada@customer.example|p2', 'ada@customer.example|p3'])
+    for (const nothing of [null, undefined, 'x', [null], [{ address: null, parties: null }]]) expect(knownAddressesOf(nothing).size).toBe(0)
   })
 
   it('starts careful, and never lets a person go over what the mail service itself allows', () => {

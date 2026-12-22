@@ -241,6 +241,12 @@ async function mayManage(caller: CommandCaller, client: Client, row: AccountRow)
   if (!can(who, INTEGRATIONS_MANAGE, {}) || companies.some((company) => !can(who, INTEGRATIONS_MANAGE, { companyId: company.id }))) throw new ForbiddenError()
 }
 
+/** Is it the factory's own mailbox? (An account nobody may see is not: the pause itself says "not found".) */
+export async function isOwnMailbox(caller: CommandCaller, accountId: string): Promise<boolean> {
+  if (!isUuid(accountId)) return false
+  return caller.withClient(async (client) => (await client.integrationAccount.findUnique({ where: { id: accountId }, select: { provider: true } }))?.provider === 'MAILBOX')
+}
+
 /**
  * integration.pauseAccount / integration.resumeAccount: the kill switch (ACTIVE ↔ PAUSED). A disabled account is
  * neither; pausing a paused one (or resuming an active one) is refused, so a stale screen never flips it back.

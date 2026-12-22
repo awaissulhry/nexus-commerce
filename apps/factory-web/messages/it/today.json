@@ -17,6 +17,8 @@
     "needs": "Serve a te",
     "mailStopped": "Dalla fabbrica non parte più nessuna email",
     "mailStoppedDo": "Ricollega la casella…",
+    "mailSilent": "Il servizio di posta non risponde: ora non parte nessuna email",
+    "mailSilentDo": "Guarda",
     "needsNone": "Nulla attende.",
     "need": {
       "confirm": "Conferma l’ordine",

@@ -1,4 +1,3 @@
-import { Job } from 'bullmq'
 import type { Prisma } from '@nexus/factory-db'
 import { INTEGRATIONS_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
@@ -13,6 +12,7 @@ import { command, type CommandCaller } from '../../../core/command'
 import { actorOf, SYSTEM_ACTOR_ID, type OfficeContext, type RequestContext } from '../../../core/context'
 import { ApiError } from '../../../core/errors'
 import { openQueues, type QueueKit } from '../../../core/queue'
+import { jobIn } from './collect'
 import { asksOf, dayWhere, filterWhere } from '../../list-filters/where' // N33
 import { requeueDeadEvent } from '../../outbox/requeue'
 import { processHealthRedis, type HealthRedis } from '../jobs/redis'
@@ -263,7 +263,7 @@ function processRetrier(): JobRetrier {
     async retry(queue, jobId) {
       const health = processHealthRedis()
       if (!kitOf || kitOf.health !== health) kitOf = { health, kit: openQueues({ connection: health.redis, prefix: health.prefix }) }
-      const job = await Job.fromId(kitOf.kit.queue(queue), jobId)
+      const job = await jobIn(kitOf.kit, queue, jobId)
       if (!job) return 'gone'
       if ((await job.getState()) !== 'failed') return 'not_failed'
       await job.retry('failed')

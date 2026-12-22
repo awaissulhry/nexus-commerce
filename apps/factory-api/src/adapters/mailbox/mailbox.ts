@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { isPassingProblem, MAILBOX_PORTS, mailboxProblemOf, type MailboxProblem } from '@nexus/factory-domain/email/mailbox'
 import type { FakeSes } from '../ses/fake'
 import { ProviderError, type GatewayCall } from '../../platform/gateway/gateway'
+import { SecretError } from '../../platform/secrets/envelope'
 import type { MailboxAdapter, MailboxKey, OutgoingMail, SentMail } from '../../platform/email-out/port'
 import { internetRoad, SmtpError, visitMailServer, type SmtpRoad } from './smtp'
 
@@ -43,6 +44,18 @@ export interface MailboxAdapterOptions {
   readonly visitMs?: number
 }
 
+/** The kept key can never be opened again (another master key, a changed value); a key service that is only away for a moment is not this. */
+const LOST_KEY = /no key provider holds|does not open|malformed|does not exist/i
+
+async function keptPassword(call: GatewayCall): Promise<string | undefined> {
+  try {
+    return keySchema.safeParse(await call.credentials()).data?.password
+  } catch (error) {
+    if (error instanceof SecretError && LOST_KEY.test(error.message)) throw refusal('KEY_LOST', 'the kept key cannot be opened any more', true)
+    throw error
+  }
+}
+
 /**
  * How long one visit may take: 22 s (a person waits for it in a page, whose request ends after 30 s), and for a mail with files the
  * time to carry them at 100 KB a second, at most 100 s (a mail's claim holds two minutes: email/rules SEND_CLAIM_MS).
@@ -57,7 +70,7 @@ export function mailboxAdapter(options: MailboxAdapterOptions = {}): MailboxAdap
     const settings = settingsSchema.safeParse(key ? { ...key, way: 'SMTP' } : call.account.settings)
     if (!settings.success) throw refusal('OTHER', 'the settings of this mailbox are not complete', true)
     const { address, host, port } = settings.data
-    const password = key?.password ?? keySchema.safeParse(await call.credentials()).data?.password
+    const password = key?.password ?? (await keptPassword(call))
     if (!password) throw refusal('WRONG_PASSWORD', 'no key is kept for this mailbox', true)
     const recipients = mail ? [...mail.to, ...mail.cc, ...mail.bcc] : []
     if (call.account.mode === 'SANDBOX' && recipients.some((recipient) => recipient !== address)) throw refusal('MAIL_REFUSED', 'this is a test server: it writes only to its own mailbox', true)
@@ -90,7 +103,7 @@ export function mailboxAdapter(options: MailboxAdapterOptions = {}): MailboxAdap
  */
 export function fakeMailbox(ses: FakeSes): MailboxAdapter {
   const signIn = async (call: GatewayCall, key: MailboxKey | null) => {
-    const password = key?.password ?? keySchema.safeParse(await call.credentials()).data?.password
+    const password = key?.password ?? (await keptPassword(call))
     if (!password || !/^[a-z]{16}$/i.test(password)) throw refusal('WRONG_PASSWORD', '535 5.7.8 made up: this is not an app password', true, { smtp: 535, enhanced: '5.7.8' })
   }
   return Object.freeze({

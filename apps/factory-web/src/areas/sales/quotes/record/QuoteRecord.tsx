@@ -9,6 +9,7 @@ import { useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { downloadLink } from '../../../../record-panels/api'
 import { WithMessages } from '../../../../record-panels/i18n'
+import { PaperMailState } from '../../../../record-panels/PaperMailState'
 import { useLiveChanges } from '../../../../record-panels/live'
 import { RecordCustomFields } from '../../../../record-panels/custom-fields/RecordCustomFields' // B-TH-280
 import { storeUrl } from '../../../../record-panels/store'
@@ -594,6 +595,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
     <QuoteRecordView
       model={model}
       depth={{ ...depth, ...priceDepth }}
+      mailState={value ? <PaperMailState record={{ type: 'Quote', id: value.id }} /> : null}
       proofs={value ? <QuoteProofs api={api} quoteId={value.id} /> : null}
       // B-TH-257: the docked thread (Head with Activity's doors, files line, Files view, feed, box) of THIS quote and its customer only.
       // owr-s2-25 (the Owner 2026-11-30; research A6): no print address, no print form — the thread's "Print or save as PDF" goes everywhere.

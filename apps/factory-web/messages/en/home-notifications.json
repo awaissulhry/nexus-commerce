@@ -275,7 +275,11 @@
       },
       "mailbox": {
         "stopped": "No mail leaves from {title} any more: connect the mailbox again",
-        "full": "Today’s mails from {title} are used up: new ones wait and go by themselves"
+        "full": "Today’s mails from {title} are used up: new ones wait and go by themselves",
+        "silent": "No mail leaves from {title} now: the mail service does not answer. The app tries again by itself",
+        "connected": "{actor} connected the mailbox {title}: mails leave from it now",
+        "disconnected": "{actor} disconnected the mailbox {title}: no mail leaves from it any more",
+        "paused": "{actor} paused the mailbox {title}: mails wait"
       },
       "security": {
         "drillDue": "The next restore drill is due on {title}: the last one that passed was on {record}"

@@ -232,7 +232,9 @@ export const showsTodayList = (search: { get(name: string): string | null }): bo
 export const rowToneOf = (severity: 'HIGH' | 'MEDIUM' | 'LOW'): 'red' | 'yellow' | 'slate' => (severity === 'HIGH' ? 'red' : severity === 'MEDIUM' ? 'yellow' : 'slate')
 
 /**
- * The factory's own mailbox lets no mail out: where one press repairs it, for whoever may; null: no card. A mailbox somebody paused, or
+ * The factory's own mailbox lets no mail out: where one press repairs it, for whoever may (`silent`: nobody answers there, the app tries
+ * again by itself); null: no card. A mailbox somebody paused, or
  * none yet, is a choice and no alarm. Who does none of the orders' acts reads today's queue, which has its own row of it (`acts` false).
  */
-export const mailCardOf = (mail: Pick<MailNow, 'because' | 'canConnect' | 'href'> | null, acts: boolean): string | null => (acts && mail?.because === 'STOPPED' && mail.canConnect ? `${mail.href}?connect=1` : null)
+export const mailCardOf = (mail: Pick<MailNow, 'because' | 'canConnect' | 'href'> | null, acts: boolean): { readonly href: string; readonly silent: boolean } | null =>
+  !acts || !mail?.canConnect ? null : mail.because === 'STOPPED' ? { href: `${mail.href}?connect=1`, silent: false } : mail.because === 'NO_ANSWER' ? { href: mail.href, silent: true } : null

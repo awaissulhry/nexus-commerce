@@ -48,7 +48,7 @@ export type { QuoteRecordViewModel, QuoteRecordActions } from '../record-model'
  * are absent, never zero. It draws one view model and fetches nothing (QuoteRecord.tsx loads it).
  */
 // B-TH-257: `thread` the docked thread (the office's OfficeRecordThread, or a design case's). owr-s2-25: no print form of it (research A6).
-type Slots = { thread?: ReactNode; /** B-TH-280: the custom fields (the container passes them on Lines only). */ fields?: ReactNode; sendActions?: DocumentSendActions; /** B-W2b-165: Approval & sending › Proofs (the container mounts it). */ proofs?: ReactNode; /** B-W2b-316: the W2b parts (lines-depth/slots.ts). */ depth?: QuoteDepthSlots; /** B-W2b-432: the send panel's language and message template. */ sendParts?: SendParts; /** owr-s4-ov4a (A21, A41): the send's "Do it anyway…" window (the container's). */ anyway?: ReactNode }
+type Slots = { thread?: ReactNode; /** The mail that carried the quote waits, or did not go (record-panels/PaperMailState). */ mailState?: ReactNode; /** B-TH-280: the custom fields (the container passes them on Lines only). */ fields?: ReactNode; sendActions?: DocumentSendActions; /** B-W2b-165: Approval & sending › Proofs (the container mounts it). */ proofs?: ReactNode; /** B-W2b-316: the W2b parts (lines-depth/slots.ts). */ depth?: QuoteDepthSlots; /** B-W2b-432: the send panel's language and message template. */ sendParts?: SendParts; /** owr-s4-ov4a (A21, A41): the send's "Do it anyway…" window (the container's). */ anyway?: ReactNode }
 
 export function QuoteRecordView({ model, actions, ...slots }: { model: QuoteRecordViewModel; actions?: QuoteRecordActions } & Slots) {
   return (
@@ -110,7 +110,7 @@ function QuoteRecord({ model, actions, ...slots }: { model: QuoteRecordViewModel
   return <ReadyRecord quote={loaded.value} model={model} actions={actions} {...slots} />
 }
 
-function ReadyRecord({ quote, model, actions, thread, fields, sendActions, proofs, depth, sendParts, anyway }: { quote: QuoteDetail; model: QuoteRecordViewModel; actions?: QuoteRecordActions } & Slots) {
+function ReadyRecord({ quote, model, actions, thread, mailState, fields, sendActions, proofs, depth, sendParts, anyway }: { quote: QuoteDetail; model: QuoteRecordViewModel; actions?: QuoteRecordActions } & Slots) {
   const t = useT('sales')
   const locale = useLocale()
   const recordHref = `${model.prefix}/sales/quotes/${quote.id}`
@@ -338,6 +338,7 @@ function ReadyRecord({ quote, model, actions, thread, fields, sendActions, proof
               {model.notice.linkOnce ? <LinkOnce url={model.notice.linkOnce} /> : null}
             </Banner>
           )}
+          {mailState}
           {/* B-W2b-316: a W2b part's notice. */}
           {depth?.notice}
           {model.changed && (
