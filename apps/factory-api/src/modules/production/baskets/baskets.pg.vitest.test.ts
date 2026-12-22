@@ -282,7 +282,7 @@ describe('POST /floor/session/department and the home', () => {
       // owb-fl-lm8 (look G6): `label`, `pieces`, `worker` and `flags.newDesign`; owr-s5-6 (F5): `restricted` and `onHold` (the chips);
       // S5 N25 (#3259): `givenToYou`, the basket the office or the team leader gave to this device's own worker. `size`: the chip on the
       // card; `check`: what waits for the final check, for who reads inspections only (a worker: null).
-      expect(Object.keys(row).sort()).toEqual(['bundleId', 'check', 'code', 'customerCode', 'flags', 'givenToYou', 'label', 'onHold', 'picture', 'pieces', 'restricted', 'size', 'state', 'step', 'worker'])
+      expect(Object.keys(row).sort()).toEqual(['bundleId', 'check', 'code', 'customerCode', 'flags', 'givenToYou', 'label', 'onHold', 'picture', 'pieces', 'restricted', 'size', 'state', 'step', 'toMeasure', 'worker'])
       expect(row.check).toBeNull()
       expect(typeof row.size).toBe('string')
       expect(typeof row.givenToYou).toBe('boolean')
@@ -839,7 +839,7 @@ describe('owr-s5-19 step 12 — the For-you line of a changed design names its n
  * never; nothing is stamped (the files stay OFFICE only); the ORDER's picture keeps the FLOOR mark in the basket read.
  */
 describe('owr-s5-20 step 7 — GET /production/baskets/:bundleId/design (the design sheet)', () => {
-  const DESIGN_FIELDS = ['back', 'bundleId', 'code', 'details', 'front', 'label', 'measurements', 'product']
+  const DESIGN_FIELDS = ['back', 'bundleId', 'code', 'design', 'details', 'front', 'label', 'measurements', 'product', 'toMeasure']
   const design = (bundle = A.bundle1) => `/production/baskets/${encodeURIComponent(bundle)}/design`
   const facts = async () =>
     (
@@ -1070,7 +1070,7 @@ describe('owr-s5-20 step 7 — GET /production/baskets/:bundleId/design (the des
     }
   })
 
-  it('owr-s5-21: the ORDER\'s picture keeps the FLOOR mark — without it the basket read shows none, though the sheet shows the same file as the style\'s Front', async () => {
+  it('the ORDER\'s picture keeps the FLOOR mark — without it a basket shows its product\'s front (./pictures.ts: line, order, product), with it the order\'s', async () => {
     const wo = await facts()
     const [order] = await admin<{ id: string; pictureFileId: string | null; pictureSetAt: Date | null; pictureSetById: string | null }>(
       `SELECT o.id::text AS id, o."pictureFileId"::text AS "pictureFileId", o."pictureSetAt", o."pictureSetById"::text AS "pictureSetById"
@@ -1081,11 +1081,11 @@ describe('owr-s5-20 step 7 — GET /production/baskets/:bundleId/design (the des
     try {
       const file = await stylePicture('FRONT', { companyId: wo.companyId })
       await replica('UPDATE "SalesOrder" SET "pictureFileId" = $2, "pictureSetAt" = now(), "pictureSetById" = $3 WHERE id = $1', [order!.id, file, idOf('actor')])
-      expect((await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)).picture).toBeNull()
+      expect((await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)).picture).toMatchObject({ fileId: file, of: 'PRODUCT' })
       expect((await ok('worker', 'GET', design())).front.fileId).toBe(file)
       // With the FLOOR mark of the basket's site (as the office's "Print and start the work" stamps it) the basket read shows it.
       await replica(`UPDATE "StoredFile" SET visibility = '{OFFICE,FLOOR}'::"FileAudience"[], "floorSiteId" = $2 WHERE id = $1`, [file, A.siteA1])
-      expect((await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)).picture).toMatchObject({ fileId: file, src: expect.any(String) })
+      expect((await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)).picture).toMatchObject({ fileId: file, of: 'ORDER', src: expect.any(String) })
     } finally {
       await replica('UPDATE "SalesOrder" SET "pictureFileId" = $2, "pictureSetAt" = $3, "pictureSetById" = $4 WHERE id = $1', [order!.id, order!.pictureFileId, order!.pictureSetAt, order!.pictureSetById])
       await dropPictures()

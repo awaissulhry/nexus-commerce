@@ -226,9 +226,8 @@ export const probeIdentification = (header: Pick<LabelHeader, 'number'>, tenantI
   reference: header.number,
 })
 
-/** owr-ov-b2 (BLOCKS B10): the words of a work order released without a garment label template. */
-export const noLabelWords = (number: string): string =>
-  `Work order ${number} was released without a garment label template: its garment labels print once a revision of its style names one (a new work order of that revision).`
+/** owr-ov-b2 (BLOCKS B10): the words of a work order started without a garment label, whose product has none of its own since. */
+export const noLabelWords = (number: string): string => `Work order ${number} was started without a garment label: its labels print once its product has one.`
 
 /** The real garment label of a cell on the day, the certificate gate included (B-W1-19's garmentLabelFor; no permission checked there). */
 export async function renderCell(db: Reader, header: LabelHeader, cell: Pick<CellFacts, 'colourwayId' | 'size' | 'partyId'>, identification: Identification, date: BusinessDate, languages: ReadonlyMap<string, string>): Promise<RenderedLabel> {
@@ -313,7 +312,7 @@ export async function labelPrinter(caller: CommandCaller, header: LabelHeader, p
  * one; else, of the printers that hold the label, the one that printed this site's garment labels last. None: the refusal's words.
  */
 export async function pressPrinter(caller: CommandCaller, header: LabelHeader, printerId: string | undefined): Promise<{ readonly printer: LabelPrinterRow; readonly refusal: null } | { readonly printer: null; readonly refusal: LabelRefusal }> {
-  if (!header.labelTemplateId) return { printer: null, refusal: { code: 'LABEL_NOT_PRINTABLE', message: noLabelWords(header.number), fix: 'Tell the office: this work order has no garment label.', cellId: null } }
+  if (!header.labelTemplateId) return { printer: null, refusal: { code: 'LABEL_NOT_PRINTABLE', message: noLabelWords(header.number), fix: "Tell the office: Make the standard label (Quality check), or make the product's label in Compliance › Labels & marking.", cellId: null } }
   if (printerId !== undefined) return { printer: await labelPrinter(caller, header, printerId), refusal: null }
   const template = header.labelTemplateId ? await caller.withClient((client) => readTemplateSize(client, header.labelTemplateId!)) : null
   const size = template ? labelSize(template) : null

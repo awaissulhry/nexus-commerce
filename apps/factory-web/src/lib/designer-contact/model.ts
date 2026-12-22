@@ -1,4 +1,6 @@
 import type { ContactStep, ContactUntil } from '@nexus/factory-domain/threads/designer/contact'
+import { plusDays } from '@nexus/factory-domain/calendars/dates'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { Contact, DesignerContact, Pass } from './schemas'
 
 /**
@@ -19,21 +21,30 @@ export interface ContactForm {
   readonly day: string
 }
 
-/** The menu as it opens: the contact that counts here, else "no contact" for this order until its design is approved. */
-export function formOf(contact: Pick<DesignerContact, 'step' | 'here' | 'all'> | null, onOrder: boolean): ContactForm {
+/** What the page knows of the order beside its contacts: whether its design is approved already, and today. */
+export interface OrderFacts {
+  readonly approved: boolean
+  readonly today: string
+}
+
+/** The usual end of a new contact on an order: its design approved — or, when it is approved already, a week. */
+export const usualEnd = (facts: OrderFacts | null): { readonly until: ContactUntil; readonly day: string } => (facts?.approved ? { until: 'DAY', day: plusDays(facts.today as BusinessDate, 7) } : { until: 'DESIGN_APPROVED', day: '' })
+
+/** The menu as it opens: the contact that counts here, else "no contact" for this order until its usual end. */
+export function formOf(contact: Pick<DesignerContact, 'step' | 'here' | 'all'> | null, onOrder: boolean, facts: OrderFacts | null = null): ContactForm {
   const inForce: Contact | null = contact ? (contact.here ?? contact.all) : null
   const scope: ContactScope = !onOrder || (inForce !== null && inForce.record === null) ? 'all' : 'order'
-  if (!inForce || inForce.step === 'NONE') return { step: contact?.step ?? 'NONE', scope: onOrder ? 'order' : 'all', until: onOrder ? 'DESIGN_APPROVED' : 'NO_END', day: '' }
+  if (!inForce || inForce.step === 'NONE') return { step: contact?.step ?? 'NONE', scope: onOrder ? 'order' : 'all', ...(onOrder ? usualEnd(facts) : { until: 'NO_END' as const, day: '' }) }
   return { step: inForce.step, scope, until: inForce.until, day: inForce.untilDay ?? '' }
 }
 
-/** The ends a scope offers: all orders have no one design. */
-export const untilsOf = (scope: ContactScope): readonly ContactUntil[] => (scope === 'order' ? ['DESIGN_APPROVED', 'DAY', 'NO_END'] : ['DAY', 'NO_END'])
+/** The ends a scope offers: all orders have no one design, and an approved design is no end that can still come. */
+export const untilsOf = (scope: ContactScope, approved = false): readonly ContactUntil[] => (scope === 'order' && !approved ? ['DESIGN_APPROVED', 'DAY', 'NO_END'] : ['DAY', 'NO_END'])
 
 /** A change of the menu; `send`: it counts at once (a contact is open, or a step was picked, and the day is there when it needs one). */
-export function changed(form: ContactForm, next: Partial<ContactForm>): { readonly form: ContactForm; readonly send: boolean } {
+export function changed(form: ContactForm, next: Partial<ContactForm>, approved = false): { readonly form: ContactForm; readonly send: boolean } {
   const merged = { ...form, ...next }
-  const until = untilsOf(merged.scope).includes(merged.until) ? merged.until : 'NO_END'
+  const until = untilsOf(merged.scope, approved).includes(merged.until) ? merged.until : 'NO_END'
   const after: ContactForm = { ...merged, until, day: until === 'DAY' ? merged.day : '' }
   const needsDay = after.step !== 'NONE' && after.until === 'DAY' && after.day === ''
   return { form: after, send: !needsDay && (next.step !== undefined || after.step !== 'NONE') }
@@ -67,17 +78,32 @@ export function stripOf(passes: readonly Pass[], reader: 'office' | 'designer', 
   )
 }
 
-/** What a message of the conversation is on the wall: a word of the customer passed on, or the office's message for a designer. */
-export type MessageMark = { readonly kind: 'shown' | 'sentFor'; readonly pass: Pass }
+/**
+ * What a message of the conversation is on the wall: a word of the customer passed on, the office's message for a designer, or a design (the note
+ * "The design is ready"): where it is now, for everybody who opens the chat.
+ */
+export type MessageMark = { readonly kind: 'shown' | 'sentFor' | 'design'; readonly pass: Pass }
 export function marksOf(passes: readonly Pass[]): ReadonlyMap<string, readonly MessageMark[]> {
   const out = new Map<string, MessageMark[]>()
   const put = (id: string, mark: MessageMark) => out.set(id, [...(out.get(id) ?? []), mark])
   for (const pass of passes) {
+    if (pass.kind === 'DESIGN' && pass.messageId && (pass.state === 'SENT' || pass.state === 'DECLINED')) put(pass.messageId, { kind: 'design', pass })
     if (pass.state !== 'SENT') continue
     if (pass.kind === 'SHOWN' && pass.messageId) put(pass.messageId, { kind: 'shown', pass })
     if (pass.kind === 'MESSAGE' && pass.sentMessageId) put(pass.sentMessageId, { kind: 'sentFor', pass })
   }
   return out
+}
+
+/** Where a design is, in one line: sent, approved, a change asked, not sent; and when. */
+export function designLineOf(pass: Pass): { readonly key: 'sent' | 'approved' | 'approvedWithChanges' | 'change' | 'no'; readonly at: string; readonly by: string | null } {
+  const { approval } = pass
+  const sentAt = pass.moved?.at ?? pass.at
+  if (pass.state === 'DECLINED') return { key: 'no', at: sentAt, by: pass.moved?.by ?? null }
+  if (approval?.status === 'APPROVED') return { key: 'approved', at: approval.at ?? sentAt, by: approval.by }
+  if (approval?.status === 'APPROVED_WITH_CHANGES') return { key: 'approvedWithChanges', at: approval.at ?? sentAt, by: approval.by }
+  if (approval?.status === 'REFUSED') return { key: 'change', at: approval.at ?? sentAt, by: approval.by }
+  return { key: 'sent', at: sentAt, by: null }
 }
 
 /** The designers a customer's message may still be passed to. */

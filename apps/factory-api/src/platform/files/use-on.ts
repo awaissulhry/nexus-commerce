@@ -5,6 +5,7 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { command, type CommandCaller } from '../../core/command'
 import { actorOf } from '../../core/context'
 import { mayOnThread, resolveRecord } from '../threads/records'
+import { ownOrderHolds } from '../threads/order-wall' // the designer's wall
 import { wallPartyOf } from '../threads/records' // B-PR-08a part 2
 import type { FileView } from './contract'
 import { contextOf, mayWrite, prepareFileCopy, readVisible, recordGeneratedFile, withRecordParty } from './files'
@@ -67,7 +68,7 @@ export async function useFileOn(runtime: FilesRuntime, caller: CommandCaller, fi
     from: await fileRecordScope(client, context.tenantId, source),
     category: (await client.storedFile.findUnique({ where: { id: source.id }, select: { category: true } }))?.category ?? null,
   }))
-  if (!target || !mayOnThread(actor, FILES_READ, body.recordType, target)) throw new NotFoundError('Record not found.')
+  if (!target || !mayOnThread(actor, FILES_READ, body.recordType, target) || !(await caller.withClient((client) => ownOrderHolds(client, context, { type: body.recordType, id: body.recordId }, target)))) throw new NotFoundError('Record not found.')
   if (!can(actor, FILES_UPLOAD, target)) throw new ForbiddenError('Adding files to this record needs the right to upload files over it.')
   // The brand wall: the source's customer (its record's; else the party the file is shared with) is the target's, or either has none.
   // B-PR-08a part 2: a work order's, hold's or NCR's customer is its wall party (records.ts; several or none: the every-party marker).
@@ -141,7 +142,7 @@ export async function useOnTargets(caller: CommandCaller, fileId: string, query:
       if (result.recordType === MESSAGE_TYPE || (result.recordType === source.recordType && result.recordId === source.recordId)) continue
       if (readsThroughModule(result.recordType) || ownerOf(result.recordType, kind)) continue
       const target = await resolveRecord(client, result.recordType, result.recordId)
-      if (!target || !mayOnThread(actor, FILES_READ, result.recordType, target) || !can(actor, FILES_UPLOAD, target)) continue
+      if (!target || !mayOnThread(actor, FILES_READ, result.recordType, target) || !can(actor, FILES_UPLOAD, target) || !(await ownOrderHolds(client, context, { type: result.recordType, id: result.recordId }, target))) continue
       const targetParty = wallPartyOf(target)
       if (sourceParty !== null && targetParty !== null && targetParty !== sourceParty) continue
       targets.push({ recordType: result.recordType, recordId: result.recordId, number: result.number, title: result.title, subtitle: result.subtitle, area: result.area, partyId: targetParty })

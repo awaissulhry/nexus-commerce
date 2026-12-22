@@ -54,12 +54,12 @@ beforeAll(async () => {
   tenantB = await addTenant(h, 'tpl-b')
   companyA = tenant.companies[0]!.id
   companyA2 = tenant.companies[1]!.id
-  // Company C1's legal data (made up): the documents print it.
+  // The two companies' legal data (made up): the documents print it.
   await admin(
     `UPDATE "Company" SET "vatNumber" = 'IT00000000000', "fiscalCode" = '00000000000', "reaOffice" = 'FI', "reaNumber" = '123456', "shareCapital" = 10000, "tradeName" = 'Esempio Moto', pec = 'tpl-a@pec.example.com',
        address = '{"line1":"Via Esempio 1","postalCode":"50100","city":"Firenze","province":"FI","country":"IT"}'::jsonb, "documentFooter" = 'Company footer (made up)'
-     WHERE id = $1`,
-    [companyA],
+     WHERE id = ANY($1::uuid[])`,
+    [[companyA, companyA2]],
   )
   await admin(`INSERT INTO "Party" (id, "tenantId", "companyId", code, kind, "legalName", roles, language) VALUES ($1, $2, $3, 'CLI-T1', 'ORGANISATION', 'Cliente Esempio S.r.l.', '{CUSTOMER}', 'it')`, [party, tenant.id, companyA])
   for (const [id, name, language] of [[contactEn, 'Ann Example', 'en'], [contactNone, 'Bruno Esempio', null], [contactDe, 'Greta Beispiel', 'de']] as const) {
@@ -69,7 +69,7 @@ beforeAll(async () => {
   sales = await signedIn(tenant, 'sales@tpl-a.example.com', 'sales')
   finance = await signedIn(tenant, 'finance@tpl-a.example.com', 'finance')
   ownerB = await signedIn(tenantB, 'owner@tpl-b.example.com', 'owner')
-}, 180_000)
+}, 600_000)
 
 afterAll(async () => {
   await h?.close()

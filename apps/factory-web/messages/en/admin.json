@@ -334,6 +334,10 @@
     },
     "keys": {
       "fold": "Fold or unfold the sites of the company on the row"
+    },
+    "zones": {
+      "usual": "Usual ones",
+      "others": "Every other time zone"
     }
   },
   "company": {
@@ -750,7 +754,11 @@
       "badgeHow": "Badge & PIN › Issue badge (shown once, printed at once).",
       "pinStep": "Give a first PIN",
       "pinHow": "Badge & PIN › Reset PIN: a temporary PIN; the worker chooses their own at the first sign-in.",
-      "next": "Open Badge & PIN"
+      "next": "Open Badge & PIN",
+      "languageOn": "{language} is switched on for {site}",
+      "languageWaits": "{language} comes on at {site} with the letter to the workers in {language}",
+      "languageLetter": "Open the letter…",
+      "languageAsk": "Ask who keeps “Privacy & notices” to publish it in this language."
     },
     "bulk": {
       "suspend_one": "Suspend {count}",

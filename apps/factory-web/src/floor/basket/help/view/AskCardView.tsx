@@ -3,6 +3,7 @@
 import { Check, CheckCheck, Hourglass, MessageSquareText, Play, Send, UserCheck } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { ReadAloudButton } from '@nexus/ui/floor/ReadAloud/index'
+import { StoreImage } from '../../../../lib/store-address/StoreImage' // never an expired file address
 import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
@@ -11,6 +12,7 @@ import { useFloorFormatLocale } from '../../../use-floor-locale'
 import { Ticks, type TickState } from '../../../tasks/shared/view/TaskParts'
 import type { CallFlag } from '../api'
 import { askIcon, askToIcon } from '../icons'
+import { HeardLine } from '../../../calls/view/HeardLine'
 import { askStateKey, askTakesIt, askTo, isAskCode, leaderButtons } from '../model'
 import '../help2.css'
 
@@ -31,10 +33,28 @@ import '../help2.css'
  * the office's answer and its time stay one (data).
  */
 
+interface AnswerPicture {
+  readonly fileId: string
+  readonly src: string
+}
+
+/** The pictures that came with an answer, across the card: big enough to work from. */
+function AnswerPictures({ pictures }: { pictures?: readonly AnswerPicture[] | undefined }) {
+  const t = useT('floor-help2')
+  if (!pictures || pictures.length === 0) return null
+  return (
+    <div className="fw-h2-answer-pics">
+      {pictures.map((picture) => (
+        <StoreImage key={picture.fileId} src={picture.src} alt={t('answer.picture')} decoding="async" />
+      ))}
+    </div>
+  )
+}
+
 export interface AskCardModel {
   readonly ask: CallFlag | null
   /** owr-s5-14: `callId` — the ask it answers (absent: an older server; it then keeps its own card). */
-  readonly answer: { readonly callId?: string; readonly words: string; readonly at: string } | null
+  readonly answer: { readonly callId?: string; readonly words: string; readonly at: string; readonly pictures?: readonly AnswerPicture[] } | null
   /** The person answers calls (the team leader): only a team leader's ask, never the designer's. */
   readonly answers: boolean
   readonly pending: { readonly ticks: TickState } | null
@@ -80,6 +100,7 @@ export function AskCardView({ model, onAnswer }: { model: AskCardModel; onAnswer
                   </span>
                 </p>
               ) : null}
+              {inCard ? <AnswerPictures pictures={inCard.pictures} /> : null}
             </div>
             {/* owr-s5-f2 (P fplus.js:50 ASK_STATE.cust): "With the customer" — violet, the send icon. */}
             <span className="fw-h2-chip" data-tone={stateKey === 'ask.state.asked' ? 'warning' : answered ? 'success' : stateKey === 'ask.state.customer' ? 'violet' : 'info'}>
@@ -87,6 +108,7 @@ export function AskCardView({ model, onAnswer }: { model: AskCardModel; onAnswer
               {fw(stateKey)}
             </span>
           </div>
+          {!model.answers && stateKey === 'ask.state.asked' ? <HeardLine call={{ status: ask.state, heard: ask.heard }} /> : null}
           {buttons.length > 0 ? (
             <div className="fw-h2-actions" role="group" aria-label={t('card.answer')}>
               {buttons.includes('ON_THE_WAY') ? (
@@ -121,6 +143,7 @@ export function AskCardView({ model, onAnswer }: { model: AskCardModel; onAnswer
               <p className="fw-floor-muted">{floorDateTime(apart.at, { locale, timeZone: model.timeZone })}</p>
             </div>
           </div>
+          <AnswerPictures pictures={apart.pictures} />
           <ReadAloudButton text={apart.words} lang={model.speech} labels={ds.readAloud} />
         </section>
       ) : null}

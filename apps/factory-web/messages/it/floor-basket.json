@@ -8,6 +8,8 @@
     "nothingHere": "Nessun cesto qui ora",
     "otherTeam_one": "{count} cesto di un'altra squadra aspetta qui",
     "otherTeam_other": "{count} cesti di un'altra squadra aspettano qui",
+    "onlyNamed_one": "{count} cesto qui è solo per persone indicate",
+    "onlyNamed_other": "{count} cesti qui sono solo per persone indicate",
     "noDepartment": "Prima scegli il tuo reparto: tocca il reparto in alto.",
     "loading": "Lettura dei cesti…",
     "offline": "Niente rete: i cesti si vedono quando torna. La scansione funziona.",
@@ -337,7 +339,8 @@
     "teamOrders_other": "{count} ordini",
     "teamPeople_one": "{count} persona",
     "teamPeople_other": "{count} persone",
-    "keptRead": "Niente rete: la squadra come letta alle {time}. Inizia e Fatto per una persona funzionano lo stesso."
+    "keptRead": "Niente rete: la squadra come letta alle {time}. Inizia e Fatto per una persona funzionano lo stesso.",
+    "noTeamYet": "Ancora senza squadra"
   },
   "scanPage": {
     "typeNo": "Niente fotocamera? Scrivi il numero del cesto",
@@ -345,6 +348,20 @@
     "open": "Apri"
   },
   "design": {
+    "newSince": "Nuovo disegno dalle {time}",
+    "page": "Pagina {page} di {count}",
+    "pages": "{count} pagine",
+    "openAll": "Apri tutto",
+    "firstOnly": "Solo la prima pagina",
+    "bigger": "tocca per ingrandire",
+    "toMeasure": "Su misura",
+    "toMeasureFrom": "Su misura (l’ordine dice {size})",
+    "measuresOnPaper": "Le misure sono sulla pagina di carta.",
+    "measuresMissing": "L’ufficio non ha ancora dato le misure. Chiedi al capo squadra.",
+    "ofOrder": "Questa è l’immagine dell’ordine. Questo pezzo non ha un disegno suo.",
+    "ofProduct": "Questa è l’immagine del prodotto, non il disegno di questo ordine. Chiedi il disegno al capo squadra.",
+    "none": "Qui non c’è un disegno. Chiedi al capo squadra.",
+    "notHere": "Questo disegno non si apre qui. Guarda la pagina di carta.",
     "front": "Davanti",
     "back": "Dietro",
     "measures": "Misure (cm)",
@@ -469,6 +486,10 @@
     "signTitle": "Firma con il tuo PIN",
     "signPass": "{what}: superato e rilasciato da {name}",
     "signPassSecond": "{what}: superato da {name}. Lo rilascia una seconda persona.",
+    "signPassOnly": "{what}: superato da {name}.",
+    "notReleased_one": "Non ancora rilasciato: manca {missing}.",
+    "notReleased_other": "Non ancora rilasciato: mancano {missing}.",
+    "thenSecond": "Poi lo rilascia una seconda persona.",
     "signRelease": "{what}: rilasciato da {name}",
     "statementTitle": "L'hai fatto tu?",
     "statementWhy": "Qui i registri non nominano chi lavora. Solo chi non ha fatto questo capo può rilasciarlo.",
@@ -478,7 +499,7 @@
     "showFirst": "Prima mostralo, se vuoi",
     "photo": "Foto",
     "sentBack": "L'ha rimandato la qualità",
-    "passed": "Controllo qualità superato",
+    "passedWaits": "Superato. Non ancora rilasciato.",
     "passedByYou": "Superato da te, {time}",
     "passedAt": "Superato alle {time}",
     "adds": "Lo aggiunge {name}.",
@@ -503,6 +524,7 @@
     "releasedTitle": "Rilasciati oggi",
     "undoFor": "Annulla il rilascio di {code}",
     "undoOffice": "È andato avanti. Lo riprende l'ufficio.",
+    "ahead": "Puoi controllarlo ora. Si rilascia quando questo è a posto.",
     "wait": {
       "DOCUMENTS": "Manca la dichiarazione UE o il foglio per l'utilizzatore",
       "CERTIFICATE": "Manca il certificato",
@@ -511,9 +533,30 @@
       "LABELS": "Manca l'etichetta del capo",
       "other": "Qualcosa è ancora aperto"
     },
+    "missing": {
+      "DOCUMENTS": "la dichiarazione UE o il foglio per l'utilizzatore",
+      "CERTIFICATE": "il certificato",
+      "COMPLIANCE": "un documento di sicurezza",
+      "LOTS": "il rilascio di un materiale",
+      "LABELS": "l'etichetta del capo",
+      "other": "un via libera dell'ufficio"
+    },
     "where": {
       "OFFICE": "In ufficio",
       "SIGNED_IN": "Collegato"
-    }
+    },
+    "label": {
+      "NO_TEMPLATE": "Questo ordine è partito senza.",
+      "NO_PRINTER": "Qui non c'è una stampante di etichette.",
+      "NOT_PRINTABLE": "Non si può stampare."
+    },
+    "withoutMay": "Puoi rilasciarlo senza l'etichetta, con un motivo.",
+    "withoutLabel": "Rilascia senza l'etichetta…",
+    "withoutChange": "Cambia il motivo",
+    "withoutTitle": "Senza l'etichetta: perché?",
+    "withoutOwn": "Con parole tue",
+    "withoutTake": "Usa questo motivo",
+    "withoutHeld": "Scegli un motivo, o scrivi due parole.",
+    "goesWithout": "Va senza l'etichetta del capo"
   }
 }

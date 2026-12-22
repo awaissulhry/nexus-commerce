@@ -84,8 +84,11 @@ export type LookPage = z.infer<typeof lookPage>
 const version = z.number().int().min(1)
 export const lookParams = input({ lookId: id() })
 
-/** A draft: from a version, or a ready look; for a customer when one is named. The open draft of the same people is answered instead. */
-export const createLookBody = input({ companyId: id(), partyId: id().optional(), from: id().optional(), ready: z.enum(READY_LOOKS).optional() })
+/**
+ * A draft: from a version, or a ready look; for a customer when one is named. Neither: the draft these people have begun, when there is
+ * one. A look that was asked for is what opens: a draft that still is the same, else a new one beside the others. `fresh`: always new.
+ */
+export const createLookBody = input({ companyId: id(), partyId: id().optional(), from: id().optional(), ready: z.enum(READY_LOOKS).optional(), fresh: z.boolean().optional() })
 export const saveLookBody = input({ version, design: paperDesign })
 export const useLookBody = input({ version, /** The customer; absent: everybody. */ partyId: id().optional(), papers: papers.min(1).max(PAPERS.length) })
 export const useReadyBody = input({ companyId: id(), ready: z.enum(READY_LOOKS) })

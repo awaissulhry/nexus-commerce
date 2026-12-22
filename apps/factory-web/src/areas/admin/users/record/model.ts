@@ -1,4 +1,4 @@
-import type { Assignment, Role, User, Worker } from '../../shared/api'
+import type { Assignment, Role, User, Worker, WorkerLanguage } from '../../shared/api'
 import { reachOf, type BulkReach } from '../../shared/reach'
 import type { Loaded, Notice, ScopeChoice, ScopeOption, StepUpModel } from '../../shared/model'
 import type { RevealModel } from '../../shared/view/OneTimeReveal'
@@ -196,6 +196,8 @@ export interface WorkerRecordModel {
   busy?: boolean
   dialogProblem?: string | null
   notice?: Notice | null
+  /** What became of the language just saved, and the window of the letter to the workers it waits for (null: another person writes it). */
+  language?: { readonly saved: WorkerLanguage; readonly letterHref: string | null } | null
   /** A secret shown once (a badge code, a PIN). */
   reveal?: RevealModel | null
   stepUp?: StepUpModel

@@ -333,6 +333,8 @@
     "noPicture": "Choose the order’s picture (the mockup) first: it is what the customer approves.",
     "waits": "The customer already has the design to approve.",
     "replaces": "The customer already has a design to approve: sending this one withdraws it, and they answer only the new one.",
+    "replacedBy": "A newer design takes its place.",
+    "sent": "The customer is asked to approve the design.",
     "failed": "The design could not be sent. Try again.",
     "linkOnce": "Asked in the customer’s portal. No e-mail went (no address on file, or no sending address yet): pass this link on if they do not use the portal.",
     "question": "Please approve the design of order {number}. The work goes on meanwhile; your approval makes it sure.",
@@ -724,7 +726,10 @@
       "field": "What did the customer answer?",
       "placeholder": "For example: Use the logo of the 2026 file.",
       "note": "The worker sees the answer on the basket, and can hear it. The customer never sees who asked.",
-      "send": "Give the answer to the floor"
+      "send": "Give the answer to the floor",
+      "noDesigner": "No designer is on this order, so none sees it.",
+      "giveTo": "Give it to {name}",
+      "giving": "One moment: the last press is on its way."
     },
     "accept": {
       "ask": "Ask {customer} to accept",

@@ -1,4 +1,5 @@
 import type { FastifyRequest } from 'fastify'
+import { inLanguage } from '@nexus/factory-domain/threads/two-languages'
 import { APPROVAL_MAIL_TEMPLATES, requestMail } from '@nexus/factory-domain/approvals-out/mail'
 import { KIND_RULES, type ApprovalKind, type ApprovalLocale, type ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { COUNTER_OFFER_RECORD } from '@nexus/factory-domain/approvals-out/kinds' // gh-s1-walk2-order (E16)
@@ -32,7 +33,7 @@ import { passChecks } from '../overrides/overrides'
 import { assertTellsCustomer } from '../threads/designer-wall' // the designer's wall
 import { readsCustomerWords, wallScopeOf, type WallScope } from '../threads/records'
 import { seesDesignAnswer } from '@nexus/factory-domain/threads/designer/contact'
-import { designerSentDesign, designSent, designWithdrawn, passedChanges } from '../threads/designer/passes'
+import { designGone, designSent, designWithdrawn, passedChanges } from '../threads/designer/passes'
 import type { OrderType } from '../threads/designer/office-contacts'
 // owb-b8: the ONE "on the order" rule (it imports no platform file: no import loop).
 import { maySeeOrder } from '../../modules/sales/orders/on-the-order'
@@ -563,7 +564,7 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
   // the request mail's subject and question — the mail now says the party's own references too (its page's and receipt's rule: the
   // record's label and the question's numbers through partnerRecordWords / own); the request keeps the question as the office typed it.
   const theirs = partnerRecordWords(facts.refs, { type: body.recordType, id: body.recordId }, record.label)
-  const mailFacts = { companyName, kind: body.kind, label: theirs[locale], question: facts.refs.own(body.question.trim()), dueAt: dueAt! }
+  const mailFacts = { companyName, kind: body.kind, label: theirs[locale], question: inLanguage(facts.refs.own(body.question.trim()), locale), dueAt: dueAt! }
   const sender = facts.user ? { userId: context.actorId, name: facts.user.displayName, email: facts.user.email } : null
 
   const { result, replayed } = await command(
@@ -589,9 +590,12 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
       const sentOutside = to ? await checkRecipientRule(tx, { recordParty: partyId, to: [to], sendOutside: body.sendOutside, pathOf: () => (body.contactId ? 'body/contactId' : 'body/email') }) : []
       // owr-s3-asks: the request, its link, its task, its mail: writeAskInCommand (an accepted customer change asks with the same).
       const outboundId = await writeAskInCommand(tools, { requestId, linkId, tokenHash: linkTokenHash(token.value), kind: body.kind, recordType: body.recordType, recordId: body.recordId, record, partyId, contactId: body.contactId ?? null, to, send: body.send, question: body.question.trim(), dueAt: dueAt!, locale, actorId: context.actorId, sender, mailFacts, copies, sentOutside })
-      // The designer's wall: a design a designer handed over goes out with the office's ask.
-      if (DESIGN_KINDS.includes(body.kind) && (place.type === 'SalesOrder' || place.type === ORDER_REQUEST_RECORD)) await designSent(tools, { type: place.type as OrderType, id: place.id }, requestId, context.actorId)
-      if (path === 'on' && (place.type === 'SalesOrder' || place.type === ORDER_REQUEST_RECORD)) await designerSentDesign(tools, { type: place.type as OrderType, id: place.id }, context.actorId)
+      // The designer's wall: a design a designer handed over goes out with the office's ask; the chat says that it went, and by whom.
+      if (DESIGN_KINDS.includes(body.kind) && (place.type === 'SalesOrder' || place.type === ORDER_REQUEST_RECORD)) {
+        const at = { type: place.type as OrderType, id: place.id }
+        const whose = await designSent(tools, at, requestId, context.actorId)
+        if (path === 'on' || whose.length > 0) await designGone(tools, at, context.actorId, whose)
+      }
       return { requestId, outboundId }
     },
   )

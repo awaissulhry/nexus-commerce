@@ -12,7 +12,9 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { WindowTone } from '../../../../../lib/window-shell/model'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import { addDays } from '../../../../admin/users/partners/model'
-import { Fact } from '../../new-brand/view/NewBrandView'
+import { NS as NEW_BRAND_NS, type RulesMissing } from '../../new-brand/model'
+import { Fact, Missing } from '../../new-brand/view/NewBrandView'
+import { RulesBanner } from '../../new-brand/view/RulesBanner'
 import { capabilitiesOf, comeBack, needsEnd, NS, ownAdmin, quickEnds, rolesFor, type DraftProblems, type LoginWindow, type PersonDraft, type WindowKind } from '../model'
 import '../../new-brand/new-brand.css'
 import '../logins.css'
@@ -33,9 +35,12 @@ export interface ActWindowModel {
   readonly busy: boolean
   readonly today: string
   readonly mailReady: boolean
+  /** The portal rules this invitation waits for: said first, with the button that solves it; null: they are there. */
+  readonly rules: RulesMissing | null
 }
 
 export interface ActWindowActions {
+  readonly onAskRules?: () => void
   readonly onDraft?: (draft: PersonDraft) => void
   readonly onCode?: (code: string) => void
   readonly onSubmit?: () => void
@@ -58,6 +63,7 @@ const LOOK: Readonly<Record<WindowKind, { readonly icon: LucideIcon; readonly to
 export function ActWindowView({ model, actions }: { readonly model: ActWindowModel; readonly actions?: ActWindowActions }) {
   const t = useT(NS)
   const roles = useT('portal-access')
+  const shared = useT(NEW_BRAND_NS)
   const locale = useLocale()
   const ds = useDsWords()
   const { window: open, draft, problems } = model
@@ -200,6 +206,7 @@ export function ActWindowView({ model, actions }: { readonly model: ActWindowMod
       break
   }
 
+  const held = model.rules ? shared('missing.rules') : model.asksCode && model.code.length < 6 ? t('code.first') : null
   return (
     <WindowShell
       open
@@ -209,19 +216,17 @@ export function ActWindowView({ model, actions }: { readonly model: ActWindowMod
       title={t(`${kind}.title`, said)}
       subtitle={t(`${kind}.sub`, said)}
       closeHeld={model.busy ? t('busy') : null}
-      act={{ words: t(`${kind}.go`, said), onAct: () => actions?.onSubmit?.(), busy: model.busy, held: model.asksCode && model.code.length < 6 ? t('code.first') : null, ...(look.danger ? { danger: true } : {}), icon: <look.icon size={15} aria-hidden /> }}
+      before={held ? <Missing>{held}</Missing> : undefined}
+      act={{ words: t(`${kind}.go`, said), onAct: () => actions?.onSubmit?.(), busy: model.busy, held, ...(look.danger ? { danger: true } : {}), icon: <look.icon size={15} aria-hidden /> }}
     >
       <div className="fw-nb">
+        {model.rules && <RulesBanner rules={model.rules} onAsk={actions?.onAskRules} />}
         {model.refused && <Banner tone="danger" title={model.refused} />}
         {body}
         {facts && <ul className="fw-nb-facts">{facts}</ul>}
         {model.asksCode && (
           <div className="fw-nb-code" ref={codeBox}>
-            <span className="fw-nb-login-words">
-              <b>{t('code.title')}</b>
-              <span>{t('code.hint')}</span>
-            </span>
-            <CodeInput value={model.code} onChange={(code) => actions?.onCode?.(code)} label={t('code.title')} hint={null} error={model.codeProblem} busy={model.busy} autoFocus={kind !== 'invite'} labels={ds.codeInput} />
+            <CodeInput value={model.code} onChange={(code) => actions?.onCode?.(code)} label={t('code.title')} hint={t('code.hint')} error={model.codeProblem} busy={model.busy} autoFocus={kind !== 'invite'} labels={ds.codeInput} />
           </div>
         )}
       </div>

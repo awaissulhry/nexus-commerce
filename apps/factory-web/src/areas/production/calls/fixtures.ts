@@ -43,6 +43,7 @@ const TYPE = {
   material: { id: uid('3535', 2), code: 'MATERIAL_SHORT', kind: 'MATERIAL' as const, labelIt: 'Manca materiale', labelEn: 'Material short', labelI18n: {}, icon: 'package', colour: '#b87503' },
   quality: { id: uid('3535', 3), code: 'QUALITY_DOUBT', kind: 'QUALITY' as const, labelIt: 'Dubbio qualità', labelEn: 'Quality doubt', labelI18n: {}, icon: 'shield', colour: '#7400bc' },
   leader: { id: uid('3535', 4), code: 'TEAM_LEADER', kind: 'SUPERVISOR' as const, labelIt: 'Capo squadra', labelEn: 'Team leader', labelI18n: {}, icon: null, colour: null },
+  safety: { id: uid('3535', 5), code: 'SAFETY', kind: 'OTHER' as const, labelIt: 'Sicurezza', labelEn: 'Safety', labelI18n: {}, icon: 'shield', colour: '#e5484d' },
 }
 
 const times = (response: number | null, onTheWay: number | null, resolve: number | null) => ({ responseSeconds: response, onTheWaySeconds: onTheWay, resolveSeconds: resolve })
@@ -83,13 +84,17 @@ const OPEN: Call[] = [
   call(4, { type: TYPE.leader, station: SEW7, line: L2, sentAt: ago(3), responderTeam: null }),
   call(5, { type: TYPE.material, station: PRESS, sentAt: ago(1), responderTeam: TEAM_WH, note: 'Fodera nera finita', reasonCode: 'OTHER', requestedQuantity: '2.5' }),
 ]
+/** A person who is hurt, called from an own phone at no station: the place they said since. */
+const HURT = call(9, { type: TYPE.safety, station: { ...SEW1, code: 'Stitching', name: 'Said by the person' }, saidPlace: { name: 'Stitching' }, line: null, sentAt: ago(4), responderTeam: null })
+/** The page as the API gives it: SAFETY first, then the newest. */
+const INBOX: Call[] = [HURT, ...[...OPEN].reverse()]
 const CLOSED: Call[] = [
   call(6, { type: TYPE.machine, station: SEW1, sentAt: ago(95), status: 'SOLVED', open: false, openSeconds: null, seenAt: ago(93), onTheWayAt: ago(92), solvedAt: ago(70), seenBy: OFFICE_USER, times: times(120, 180, 1500), responderTeam: TEAM_MNT, resolutionCode: 'FIXED', outcome: { recordType: 'MaintenanceJob', recordId: uid('3939', 1) }, waitingBooked: true }),
   call(7, { type: TYPE.material, station: SEW4, line: L2, sentAt: ago(140), status: 'SOLVED', open: false, openSeconds: null, seenAt: ago(139), solvedAt: ago(128), seenBy: FLOOR, times: times(60, null, 720), responderTeam: TEAM_WH, resolutionCode: 'BROUGHT' }),
   call(8, { type: TYPE.leader, station: QC1, sentAt: ago(180), status: 'CANCELLED', open: false, openSeconds: null, cancelledAt: ago(176), responderTeam: null }),
 ]
 
-const COUNTS: CallCounts = { tiles: { OPEN: 5, WAITING: 2, ANSWERED_TODAY: 9 }, medianResponseSeconds: 95, waitingMinutes: 5 }
+const COUNTS: CallCounts = { tiles: { OPEN: 6, WAITING: 2, ANSWERED_TODAY: 9 }, medianResponseSeconds: 95, waitingMinutes: 5 }
 
 const zero = () => ({ MACHINE: 0, MATERIAL: 0, QUALITY: 0, SUPERVISOR: 0, MAINTENANCE: 0, OTHER: 0 })
 const hour = (h: number, kinds: Partial<Record<'MACHINE' | 'MATERIAL' | 'QUALITY' | 'SUPERVISOR', number>>, lines: [number, number]) => {
@@ -138,7 +143,7 @@ const routing = (n: number, type: (typeof TYPE)[keyof typeof TYPE], team: { id: 
 })
 const TYPES: CallTypes = {
   site: { id: SITE.id, code: 'STAB-N', name: SITE.name },
-  types: [routing(1, TYPE.machine, TEAM_MNT, 3, 5), routing(2, TYPE.material, TEAM_WH, 4, 10), routing(3, TYPE.quality, TEAM_QA, 2, null), routing(4, TYPE.leader, null, 3, 5)],
+  types: [routing(1, TYPE.safety, null, 3, 2), routing(2, TYPE.machine, TEAM_MNT, 3, 5), routing(3, TYPE.material, TEAM_WH, 4, 10), routing(4, TYPE.quality, TEAM_QA, 2, null), routing(5, TYPE.leader, null, 3, 5)],
   canManage: true,
 }
 
@@ -191,7 +196,7 @@ function base(role: Role, over: Partial<CallsModel> = {}, address: Partial<Calls
       can: callsCanOf(ROLES[role]),
       address: { ...ADDRESS, ...address },
       timeZone: 'Europe/Rome',
-      rows: { items: OPEN, problem: null },
+      rows: { items: INBOX, problem: null },
       hasMore: false,
       loadingMore: false,
       counts: COUNTS,
@@ -201,7 +206,6 @@ function base(role: Role, over: Partial<CallsModel> = {}, address: Partial<Calls
       asOf: new Date(NOW).toISOString(),
       live: 'live',
       announcement: null,
-      chartOpen: true,
       chartBy: 'kind',
       busy: false,
       notice: null,
@@ -239,15 +243,14 @@ export const designScreen = defineDesignScreen<CallsCase>({
   title: 'Help calls (Production › Floor control)',
   view: CallsDesign,
   cases: [
-    { id: 'inbox', label: 'Production manager: the open calls, oldest first; tiles, calls by hour, who is called', model: base('production'), note: 'SEW-04 waits 12 minutes (red); the material call books its waiting to off-standard time.' },
-    { id: 'tile-waiting', label: 'The tile “Waiting over 5 minutes” pressed (a saved filter of the API)', model: base('production', { rows: { items: OPEN.slice(0, 2), problem: null } }, { tile: 'WAITING' }) },
-    { id: 'all-calls', label: 'Every call: closed ones with response and resolve times', model: base('production', { rows: { items: [...OPEN, ...CLOSED], problem: null }, hasMore: true }, { view: 'all' }) },
+    { id: 'inbox', label: 'Production manager: the open calls first, a person who is hurt on top, then the newest; below: tiles, calls by hour, who is called', model: base('production'), note: 'SEW-04 waits 12 minutes (red); the material call books its waiting to off-standard time.' },
+    { id: 'tile-waiting', label: 'The tile “Waiting over 5 minutes” pressed (a saved filter of the API)', model: base('production', { rows: { items: [OPEN[1]!, OPEN[0]!], problem: null } }, { tile: 'WAITING' }) },
+    { id: 'all-calls', label: 'Every call: closed ones with response and resolve times', model: base('production', { rows: { items: [...[...OPEN].reverse(), ...CLOSED], problem: null }, hasMore: true }, { view: 'all' }) },
     { id: 'selected', label: 'Rows selected: Acknowledge 2 · Mark 3 solved (closed calls cannot be selected)', model: base('production', { selected: [OPEN[0]!.id, OPEN[1]!.id, OPEN[3]!.id] }) },
     { id: 'by-line', label: 'Calls by hour stacked by line', model: base('production', { chartBy: 'line' }) },
-    { id: 'chart-closed', label: 'Calls by hour folded away: Who is called takes the row', model: base('production', { chartOpen: false }) },
     { id: 'detail-machine', label: 'A machine call (DetailModal): A acknowledge, D done, J / K, Open a maintenance job', model: base('production', { detail: detailOf(MACHINE_OPEN) }, { open: OPEN[0]!.id }) },
     { id: 'detail-named', label: 'A material call at a WORKER site: the caller named inside the call only; waiting not counted', model: base('production', { detail: detailOf(MATERIAL_SEEN) }, { open: OPEN[1]!.id }) },
-    { id: 'detail-solved', label: 'A solved call: how it was solved, the maintenance job it led to, the waiting approved', model: base('production', { rows: { items: [...OPEN, ...CLOSED], problem: null }, detail: detailOf(SOLVED) }, { view: 'all', open: CLOSED[0]!.id }) },
+    { id: 'detail-solved', label: 'A solved call: how it was solved, the maintenance job it led to, the waiting approved', model: base('production', { rows: { items: [...[...OPEN].reverse(), ...CLOSED], problem: null }, detail: detailOf(SOLVED) }, { view: 'all', open: CLOSED[0]!.id }) },
     { id: 'detail-loading', label: 'The call is being read', model: base('production', { detail: { id: OPEN[0]!.id, loaded: { status: 'loading' } } }, { open: OPEN[0]!.id }) },
     { id: 'detail-gone', label: 'A call that does not exist (or another site’s)', model: base('production', { detail: { id: uid('3636', 99), loaded: { status: 'notFound' } } }, { open: uid('3636', 99) }) },
     { id: 'solve', label: 'Done: mark the call solved with how (resolution code) and words', model: base('production', { detail: detailOf(MACHINE_OPEN), dialog: { kind: 'solve', ids: [OPEN[0]!.id], draft: { code: 'FIXED', note: 'Ago sostituito.' }, problem: null } }, { open: OPEN[0]!.id }) },
@@ -258,9 +261,9 @@ export const designScreen = defineDesignScreen<CallsCase>({
     { id: 'job-no-machine', label: 'No machine recorded at the station: held, with the way to Plant › Maintenance jobs', model: base('production', { detail: detailOf(MACHINE_OPEN), dialog: { kind: 'job', id: OPEN[0]!.id, machines: { status: 'ready', value: [] }, draft: { machineId: '', priority: 'P2', problem: 'Chiamata di aiuto dalla postazione SEW-04 (L2): Macchina ferma.' }, problem: null } }, { open: OPEN[0]!.id }) },
     { id: 'job-done', label: 'The job is open and linked to the call', model: base('production', { notice: { tone: 'success', words: { key: 'notice.job', params: { number: 'MJ-0042' } }, link: { href: `${PREFIX}/plant/jobs/${uid('3939', 2)}`, words: { key: 'notice.openJob', params: { number: 'MJ-0042' } } } } }) },
     { id: 'partly', label: 'Acknowledge 3: 2 done, 1 not (someone else saw it first)', model: base('production', { notice: { tone: 'info', words: { key: 'notice.partly', params: { done: 2, refused: 1 } } } }) },
-    { id: 'raised', label: 'A call just raised: it joins the end of the list and is announced politely', model: base('production', { announcement: 'Nuova chiamata di aiuto: Materiale' }) },
+    { id: 'raised', label: 'A call just raised: it comes in on top and is announced politely', model: base('production', { announcement: 'Nuova chiamata di aiuto: Materiale' }) },
     { id: 'empty', label: 'No open calls ✓; no calls today', model: base('production', { rows: { items: [], problem: null }, counts: { ...COUNTS, tiles: { OPEN: 0, WAITING: 0, ANSWERED_TODAY: 0 }, medianResponseSeconds: null }, day: { status: 'ready', value: QUIET_DAY } }) },
-    { id: 'supervisor', label: 'Floor supervisor: answers calls; the routing link held (no Floor rules & codes)', model: base('supervisor') },
+    { id: 'supervisor', label: 'Floor supervisor: answers calls, one button on each; the routing link held (no Floor rules & codes)', model: base('supervisor') },
     { id: 'read-only', label: 'Read-only: sees the calls and times, answers nothing (no selection, held with why)', model: base('readOnly', { detail: detailOf(MACHINE_OPEN) }, { open: OPEN[0]!.id }) },
     { id: 'no-site', label: 'All sites in the top bar with no site to show: the chart and who is called ask for one', model: base('production', { site: null, day: null, types: null }) },
     { id: 'offline', label: 'The live stream is offline: the page says it is not updating', model: base('production', { live: 'offline' }) },

@@ -38,8 +38,7 @@
   },
   "code": {
     "title": "Your code",
-    "hint": "From the authenticator app on your phone. A login always needs it.",
-    "none": "Your last code is still good: no new one is needed."
+    "hint": "From the authenticator app on your phone. A login always needs it."
   },
   "more": "Tax number, address, payment",
   "moreLater": "later is fine",
@@ -53,7 +52,8 @@
   },
   "foot": {
     "byHand": "{name} gets nothing before you send the link.",
-    "byMail": "{name} gets the link by e-mail now. You get it too."
+    "byMail": "{name} gets the link by e-mail now. You get it too.",
+    "noLogin": "No login yet: it needs the name and the e-mail of the person."
   },
   "go": {
     "both": "Make brand and login",
@@ -63,6 +63,21 @@
     "bothOther": "Make customer and login"
   },
   "busy": "Making it…",
+  "missing": {
+    "name": {
+      "BRAND": "Type the name of the brand",
+      "SHOP": "Type the name of the shop or club",
+      "RIDER": "Type the name of the rider"
+    },
+    "personName": "Type the name of the person",
+    "email": "Type the whole e-mail",
+    "taken": "Type another e-mail: this one is a login already",
+    "phone": "Type the phone number with its country",
+    "fold": "Look at the red lines in the tax number, address, payment part",
+    "look": "Look at the red lines",
+    "code": "Type your code",
+    "rules": "First the portal rules"
+  },
   "known": {
     "one": "{name} is here already",
     "open": "Open it",
@@ -76,17 +91,20 @@
   },
   "rules": {
     "title": "No login yet: the portal rules are not published.",
+    "titleAt": "No login yet: the portal rules of {company} are not published.",
     "body": "They must be there first, for the privacy law. One time for the company.",
     "ask": "Ask {name}",
     "asking": "Asking…",
     "asked": "{name} has a task now.",
     "publish": "Read and publish…",
+    "comeBack": "They open in another tab, with a sample text ready. Then come back here.",
     "nobody": "Only the Owner or an administrator can publish them.",
     "canMake": "You can make the brand now, and orders for it.",
     "owner": "The Owner sees the button “Read and publish…” here.",
     "bell": "When the rules are there, the bell tells you: give {name} a login.",
     "taskTitle": "Publish the portal rules",
-    "taskBody": "Before a customer can sign in, the portal rules must be published: Admin › Privacy & notices › Portal terms. A new customer waits for it: {brand}."
+    "taskBody": "Before a customer can sign in, the portal rules must be published: Admin › Privacy & notices › Portal rules. A new customer waits for it: {brand}.",
+    "taskBodyAny": "Before a customer can sign in, the portal rules must be published: Admin › Privacy & notices › Portal rules. Without them nobody can be invited."
   },
   "done": {
     "title": "{brand} is ready",
@@ -134,7 +152,6 @@
     "codeTaken": "This short code is taken.",
     "code": "Type the 6 digits of your code.",
     "country": "Pick a country.",
-    "fix": "Look at the red lines first.",
     "forbidden": "You may not make a customer here. Ask an administrator.",
     "rules": "The portal rules are not published yet: make the brand without a login.",
     "taxTaken": "Another record has this tax number.",

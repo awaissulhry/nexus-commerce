@@ -88,12 +88,19 @@
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-nb-code {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--nds-space-12);
+/* What the press still needs, beside the button; on a phone the foot is a column with the button on top, and the words stand over it. */
+.fw-nb-missing {
+  min-width: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+@media (max-width: 719px) {
+  .fw-nb-missing {
+    order: 1;
+    text-align: center;
+  }
 }
 
 .fw-nb-facts {

@@ -4,6 +4,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions' // N33
 import { BUSINESS_TIME_ZONE, businessDate, businessDayRange, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_CALLS_ANSWER, PRODUCTION_CALLS_VIEW } from '@nexus/factory-domain/production/calls/permissions'
+import { placeNamesOf, SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { CALL_LIMITS, callsByHour, median, OPEN_CALL_STATUSES, secondsOpen, stationCallState, type CallKind, type CallStatus, type CallTile, type CallView } from '@nexus/factory-domain/production/calls/rules'
 // N33: the filter bar above the list.
 import { CALL_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
@@ -13,14 +14,15 @@ import { actorOf } from '../../../core/context'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { workOrderWhere } from '../work-orders/scope'
 import { assertMay, assertMayCall, callWall, contextOf, may, mayCall, officeOf, siteScopeOf, type CallContext } from './access'
-import { answeredOf, CALL_COLUMNS, callRecord, callViews, devicePlaceOf, FROM_ITS_STATION, ofLines, ofStations, readCall, senderOf, siteOf, type Reader } from './store'
+import { answeredOf, CALL_COLUMNS, callRecord, callViews, devicePlaceOf, FROM_ITS_STATION, ofLines, ofStations, readCall, senderOf, siteOf, type CallRow, type Reader } from './store'
 
 /**
  * The reads of help calls (B-W2b-35; MES-144, MES-145, MES-147; design production.calls SCR-142 "Call tiles", "Calls",
  * "Calls by hour", the call's DetailModal; floor.supervisor "Calls", "Stations"; floor.display "Stations"):
  *
- *   GET /production/calls                 the inbox (production.calls.view): the open calls oldest first, or the closed /
- *                                         every call newest first; by site, line, station, type, kind, status, tile, days
+ *   GET /production/calls                 the inbox (production.calls.view): the open calls, a person who is hurt (SAFETY) first
+ *                                         and the newest first in each, or the closed / every call newest first; by
+ *                                         site, line, station, type, kind, status, tile, days
  *   GET /production/calls/counts          the tiles: open, waiting over 5 minutes, answered today, and today's median
  *                                         response time (per site and line, never per person)
  *   GET /production/calls/by-hour         a site's day: calls per hour by kind and line, each kind's median response time
@@ -84,16 +86,18 @@ function barWhere(asks: ReadonlyMap<string, Ask>, today: BusinessDate, zone: str
   })
 }
 
-/** What a person types: the type's words (any language) or its code, the station, the line, the work order, the bundle, the team. */
+/** What a person types: the type's words (any language) or its code, the station, the line, the place, the work order, the bundle, the team. */
 async function searchWhere(db: Reader, q: string | undefined): Promise<Prisma.HelpCallWhereInput> {
   const typed = q?.trim()
   if (!typed) return {}
   const needle = typed.toLowerCase()
   const words = await db.reasonCode.findMany({ where: { list: 'HELP_CALL' }, select: { code: true, labelIt: true, labelEn: true, labelI18n: true } })
   const codes = words.filter((row) => [row.labelIt, row.labelEn, ...Object.values((row.labelI18n ?? {}) as Record<string, string>)].some((text) => String(text).toLowerCase().includes(needle))).map((row) => row.code)
+  // A place reads in the reader's language (./place-words.ts): typed in one, it finds the call kept in another.
+  const places = (await db.department.findMany({ select: { name: true, shortName: true, nameI18n: true } })).map(placeNamesOf).filter((names) => names.some((name) => name.toLowerCase().includes(needle))).flat()
   const has = { contains: typed, mode: 'insensitive' as const }
   const named = { OR: [{ code: has }, { name: has }] }
-  return { OR: [{ type: { is: { OR: [{ code: has }, { code: { in: codes } }, { responderTeam: { is: named } }] } } }, { AND: [FROM_ITS_STATION, { OR: [{ station: { is: named } }, { line: { is: named } }] }] }, { place: has }, { workOrder: { is: { number: has } } }, { bundle: { is: { code: has } } }] }
+  return { OR: [{ type: { is: { OR: [{ code: has }, { code: { in: codes } }, { responderTeam: { is: named } }] } } }, { AND: [FROM_ITS_STATION, { OR: [{ station: { is: named } }, { line: { is: named } }] }] }, { place: has }, ...(places.length > 0 ? [{ place: { in: places } }] : []), { workOrder: { is: { number: has } } }, { bundle: { is: { code: has } } }] }
 }
 // ── end N33 ──
 
@@ -107,6 +111,17 @@ function tileWhere(tile: CallTile, now: Date, today: { start: Date; end: Date })
     case 'ANSWERED_TODAY':
       return { seenAt: { not: null }, sentAt: { gte: today.start, lt: today.end } }
   }
+}
+
+type ReadNewest = (where: readonly Prisma.HelpCallWhereInput[], after: string | undefined, take: number) => Promise<CallRow[]>
+
+/** A page of the open calls: a person who is hurt before everything else, then the other calls, each part read with `newest`. */
+async function hurtFirst(db: Reader, filters: readonly Prisma.HelpCallWhereInput[], newest: ReadNewest, after: string | undefined, take: number): Promise<CallRow[]> {
+  const last = after ? await db.helpCall.findUnique({ where: { id: after }, select: { type: { select: { code: true } } } }) : null
+  const amongHurt = last === null || last.type.code === SAFETY_CODE
+  const hurt = amongHurt ? await newest([...filters, { type: { is: { code: SAFETY_CODE } } }], last ? after : undefined, take) : []
+  if (hurt.length === take) return hurt
+  return [...hurt, ...(await newest([...filters, { type: { is: { code: { not: SAFETY_CODE } } } }], amongHurt ? undefined : after, take - hurt.length))]
 }
 
 /** GET /production/calls. */
@@ -130,16 +145,12 @@ export async function listCalls(caller: CommandCaller, query: ListQuery) {
     if (query.tile) filters.push(tileWhere(query.tile, now, businessDayRange(businessDate(now, zone), zone)))
     if (query.from) filters.push({ sentAt: { gte: businessDayRange(query.from, zone).start } })
     if (query.to) filters.push({ sentAt: { lt: businessDayRange(query.to, zone).end } })
-    const order: Prisma.SortOrder = query.view === 'open' ? 'asc' : 'desc'
-    const rows = await db.helpCall.findMany({
-      where: { AND: filters },
-      orderBy: [{ sentAt: order }, { id: order }],
-      ...(query.cursor && isUuid(query.cursor) ? { cursor: { id: query.cursor }, skip: 1 } : {}),
-      take: query.limit + 1,
-      select: CALL_COLUMNS,
-    })
+    const newest = (where: readonly Prisma.HelpCallWhereInput[], after: string | undefined, take: number) =>
+      db.helpCall.findMany({ where: { AND: [...where] }, orderBy: [{ sentAt: 'desc' }, { id: 'desc' }], ...(after ? { cursor: { id: after }, skip: 1 } : {}), take, select: CALL_COLUMNS })
+    const after = query.cursor && isUuid(query.cursor) ? query.cursor : undefined
+    const rows = await (query.view === 'open' ? hurtFirst(db, filters, newest, after, query.limit + 1) : newest(filters, after, query.limit + 1))
     const page = rows.slice(0, query.limit)
-    return { calls: await callViews(db, page, context, now), nextCursor: rows.length > query.limit ? page.at(-1)!.id : null }
+    return { calls: await callViews(db, page, context, now, { callers: true }), nextCursor: rows.length > query.limit ? page.at(-1)!.id : null }
   })
 }
 

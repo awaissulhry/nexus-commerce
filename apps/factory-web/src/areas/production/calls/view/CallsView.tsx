@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { BarChart3, Check, CheckCheck, MoreHorizontal, Search, Settings2, ShieldOff, Users } from 'lucide-react'
+import { BarChart3, Check, CheckCheck, Footprints, MoreHorizontal, Search, Settings2, ShieldOff, Users } from 'lucide-react'
 import { Banner, Card, EmptyState, Menu, MetricStrip, PerformanceGraph, SummaryTable } from '@nexus/ui/components'
 import { BarList } from '@nexus/ui/charts/bar-list/index'
-import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams, type RowVerbs } from '@nexus/ui/grid'
 import { Button, Input, Kbd, SegmentedControl, Select, Skeleton, SWATCHES } from '@nexus/ui/primitives'
 import { chart } from '@nexus/ui/tokens'
 import { Modal } from '../../../../lib/i18n/ds-parts'
@@ -27,6 +27,7 @@ import {
   chartAxes,
   chartRows,
   durationPhrase,
+  mainStepOf,
   personPhrase,
   responseRows,
   routingRows,
@@ -81,7 +82,6 @@ export interface CallsModel {
   live: LiveState
   /** The polite announcement of a call just raised ("New help call: Machine"). */
   announcement: string | null
-  chartOpen: boolean
   chartBy: ChartBy
   busy: boolean
   notice: { tone: 'success' | 'danger' | 'info'; words: Phrase; link?: { href: string; words: Phrase } } | null
@@ -99,7 +99,6 @@ export interface CallsActions {
   onAddress?: (next: Partial<CallsAddress>) => void
   onMore?: () => void
   onRetry?: () => void
-  onChart?: (open: boolean) => void
   onChartBy?: (by: ChartBy) => void
   onAcknowledge?: (ids: readonly string[]) => void
   onComing?: (id: string) => void
@@ -114,14 +113,14 @@ export interface CallsActions {
 }
 
 /**
- * SCR-142 — Help calls (Production › Floor control; design production.calls, inbox): the head (as of, live, Calls by
- * hour, Acknowledge as the selection-aware primary, ⋯ "Edit who is called" in Floor rules & codes), the tiles (open
- * calls, waiting over 5 minutes, answered today — each a saved filter of the API — and today's median response time),
- * Calls by hour (stacked bars by kind or line, the calls so far today as a line; the response times by kind beside it),
- * Who is called (type · group · members count, read here), and ONE list frame of the calls: type (icon + word), line,
- * station, work order / bundle, opened (open for … while open), team called, status, acknowledged by, response time,
- * resolve time; "Waiting time not counted" on the row (MES-148). A row opens the call's DetailModal (`?open=`; A
- * acknowledge, D done, J / K). Response times per call, kind and line only: never a person's (Owner F2).
+ * SCR-142 — Help calls (Production › Floor control; design production.calls, inbox): the page is for the calls that are open now, so they
+ * stand first, a person who is hurt before everything else and the newest on top: what is asked, where, since when, status, and the one next
+ * step as the row's button ("On my way", then "Done"); then team called, who saw it, line, work order / bundle, response and resolve time;
+ * "Waiting time not counted" on the row (MES-148). A row opens the call's DetailModal (`?open=`; A acknowledge, D done, J / K), the only
+ * place that names who called. The numbers stand below: the tiles (open calls, waiting over 5 minutes, answered today, each a saved filter of
+ * the API, and today's median response time), Calls by hour (stacked bars by kind or line, the calls so far today as a line; the response
+ * times by kind beside it) and Who is called (type · group · members count, read here; "Edit who is called" in Floor rules & codes).
+ * Response times per call, kind and line only: never a person's (Owner F2).
  */
 export function CallsView({ model, actions }: { model: CallsModel; actions?: CallsActions }) {
   return (
@@ -143,7 +142,7 @@ function Page({ model, actions }: { model: CallsModel; actions?: CallsActions })
   const picked = (filtered ?? []).filter((row) => selected.includes(row.id))
   const acks = ackTargets(picked)
   const solves = solveTargets(picked)
-  const ackHeld = !model.can.answer ? t('held.noAnswer') : model.busy ? t('held.busy') : acks.length === 0 ? t(picked.length === 0 ? 'held.ackNone' : 'held.ackNothing') : null
+  const listRef = useRef<HTMLElement>(null)
 
   if (!model.can.view) {
     return (
@@ -170,15 +169,7 @@ function Page({ model, actions }: { model: CallsModel; actions?: CallsActions })
           {' · '}
           {t(`live.${model.live}`)}
         </span>
-        <span className="fw-cl-actions">
-          <Button size="sm" aria-pressed={model.chartOpen} onClick={() => actions?.onChart?.(!model.chartOpen)}>
-            <BarChart3 size={14} aria-hidden /> {t('page.chart')}
-          </Button>
-          <Button size="sm" variant="primary" heldReason={ackHeld} onClick={() => actions?.onAcknowledge?.(acks.map((row) => row.id))}>
-            <Check size={14} aria-hidden /> {acks.length > 0 ? t('page.ackN', { count: acks.length }) : t('page.ack')}
-          </Button>
-          <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" triggerProps={{ 'aria-label': t('page.more') }} items={more} />
-        </span>
+        <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" triggerProps={{ 'aria-label': t('page.more') }} items={more} />
       </div>
       <p className="fw-cl-visually-hidden" aria-live="polite">
         {model.announcement ?? ''}
@@ -203,6 +194,10 @@ function Page({ model, actions }: { model: CallsModel; actions?: CallsActions })
         />
       )}
 
+      <section ref={listRef} className="fw-cl-first" aria-label={t('list.label')}>
+        <CallsList model={model} actions={actions} filtered={filtered} selected={selected} onSelected={setSelected} acks={acks} solves={solves} />
+      </section>
+
       <section aria-label={t('tiles.label')}>
         <MetricStrip
           metrics={TILES.map((tile) => {
@@ -212,7 +207,11 @@ function Page({ model, actions }: { model: CallsModel; actions?: CallsActions })
             return {
               label: tile.id === 'WAITING' ? t('tile.WAITING', { minutes: model.counts?.waitingMinutes ?? 5 }) : t(`tile.${tile.id}`),
               value: value ?? '—',
-              onClick: () => actions?.onAddress?.({ ...tileAddress(model.address, named), open: null }),
+              onClick: () => {
+                actions?.onAddress?.({ ...tileAddress(model.address, named), open: null })
+                // The rows it picks stand above it.
+                listRef.current?.scrollIntoView({ block: 'start' })
+              },
               active: model.address.tile === named,
               ...(tile.id === 'WAITING' && (model.counts?.tiles.WAITING ?? 0) > 0 ? { accent: 'var(--nds-danger)' } : tile.id === 'OPEN' && (model.counts?.tiles.OPEN ?? 0) > 0 ? { accent: 'var(--nds-warning)' } : {}),
             }
@@ -220,12 +219,8 @@ function Page({ model, actions }: { model: CallsModel; actions?: CallsActions })
         />
       </section>
 
-      <div className={model.chartOpen ? 'fw-cl-grid' : 'fw-cl-grid solo'}>
-        {model.chartOpen && <ChartCard model={model} actions={actions} />}
-        <RoutingCard model={model} settingsHref={settingsHref} />
-      </div>
-
-      <CallsList model={model} actions={actions} filtered={filtered} selected={selected} onSelected={setSelected} acks={acks} solves={solves} />
+      <ChartCard model={model} actions={actions} />
+      <RoutingCard model={model} settingsHref={settingsHref} />
 
       {model.detail && <CallDetail model={model} actions={actions} ids={(filtered ?? []).map((row) => row.id)} />}
       <CallDialogs model={model} actions={actions} />
@@ -360,6 +355,28 @@ function RoutingCard({ model, settingsHref }: { model: CallsModel; settingsHref:
   )
 }
 
+// ---- a call's one next step --------------------------------------------------------------------------------------------------
+
+/** The one button of an open call: "On my way" (it says that somebody saw it, too), then "Done". A closed call has none. */
+export function mainVerbOf(call: Call, t: ReturnType<typeof useCallsT>, on: { readonly coming: (id: string) => void; readonly solve: (id: string) => void; readonly busy: () => boolean }): RowVerbs<Call> {
+  const step = mainStepOf(call)
+  if (step === null) return []
+  const words = step === 'coming' ? t('detail.coming') : t('detail.done')
+  return [
+    {
+      id: step,
+      label: (
+        <>
+          {step === 'coming' ? <Footprints size={13} aria-hidden /> : <CheckCheck size={13} aria-hidden />} {words}
+        </>
+      ),
+      tone: 'primary',
+      onClick: (row) => (step === 'coming' ? on.coming(row.id) : on.solve(row.id)),
+      disabled: () => (on.busy() ? t('held.busy') : null),
+    },
+  ]
+}
+
 // ---- the calls -------------------------------------------------------------------------------------------------------------
 
 function CallsList({
@@ -401,7 +418,7 @@ function CallsList({
       data ? (
         <span className="fw-cl-cell">
           <span className="fw-cl-ellipsis">{data.station.code}</span>
-          <span className="fw-cl-sub fw-cl-ellipsis">{data.station.name}</span>
+          <span className="fw-cl-sub fw-cl-ellipsis">{[data.calledBy, data.station.name].filter(Boolean).join(' · ')}</span>
         </span>
       ) : null
     const WorkCell = ({ data }: ICellRendererParams<Call>) =>
@@ -448,21 +465,26 @@ function CallsList({
     const ResolveCell = ({ data }: ICellRendererParams<Call>) => (data ? <Duration seconds={data.times.resolveSeconds} empty={data.open ? t('list.notYet') : '—'} /> : null)
     return [
       { colId: 'type', headerName: t('col.type'), minWidth: 150, flex: 1.1, cellRenderer: Type, valueGetter: (params) => (params.data ? typeLabel(params.data.type, locale) : '') },
+      { colId: 'station', headerName: t('col.where'), minWidth: 150, flex: 1, cellRenderer: StationCell, valueGetter: (params) => params.data?.station.code ?? '' },
+      { colId: 'opened', headerName: t('col.opened'), minWidth: 120, flex: 0.8, cellRenderer: OpenedCell, valueGetter: (params) => params.data?.sentAt ?? '' },
+      { colId: 'status', headerName: t('col.status'), minWidth: 130, flex: 0.8, cellRenderer: StatusCell, valueGetter: (params) => params.data?.status ?? '' },
+      { colId: 'team', headerName: t('col.team'), minWidth: 120, flex: 0.8, cellRenderer: TeamCell, valueGetter: (params) => params.data?.responderTeam?.name ?? '' },
+      { colId: 'seenBy', headerName: t('col.seenBy'), minWidth: 120, flex: 0.8, cellRenderer: SeenCell },
       { colId: 'line', headerName: t('col.line'), minWidth: 80, flex: 0.5, cellRenderer: LineCell, valueGetter: (params) => params.data?.line?.code ?? '' },
-      { colId: 'station', headerName: t('col.station'), minWidth: 110, flex: 0.8, cellRenderer: StationCell, valueGetter: (params) => params.data?.station.code ?? '' },
       { colId: 'work', headerName: t('col.work'), minWidth: 120, flex: 0.8, cellRenderer: WorkCell, valueGetter: (params) => params.data?.workOrder?.number ?? '' },
       { colId: 'asks', headerName: t('col.asks'), minWidth: 120, flex: 0.8, cellRenderer: AskCell, valueGetter: (params) => (params.data ? (callAskWords(params.data, locale) ?? '') : '') },
-      { colId: 'opened', headerName: t('col.opened'), minWidth: 120, flex: 0.8, cellRenderer: OpenedCell, valueGetter: (params) => params.data?.sentAt ?? '' },
-      { colId: 'team', headerName: t('col.team'), minWidth: 120, flex: 0.8, cellRenderer: TeamCell, valueGetter: (params) => params.data?.responderTeam?.name ?? '' },
-      { colId: 'status', headerName: t('col.status'), minWidth: 130, flex: 0.8, cellRenderer: StatusCell, valueGetter: (params) => params.data?.status ?? '' },
-      { colId: 'seenBy', headerName: t('col.seenBy'), minWidth: 120, flex: 0.8, cellRenderer: SeenCell },
       { colId: 'response', headerName: t('col.response'), minWidth: 100, flex: 0.6, type: 'rightAligned', cellRenderer: ResponseCell, valueGetter: (params) => params.data?.times.responseSeconds ?? -1 },
       { colId: 'resolve', headerName: t('col.resolve'), minWidth: 100, flex: 0.6, type: 'rightAligned', cellRenderer: ResolveCell, valueGetter: (params) => params.data?.times.resolveSeconds ?? -1 },
+      // The row's one next step, always in view at the right; the rest in the ⋯.
       actionsColumn<Call>({
+        primary: (data) =>
+          latest.current.model.can.answer
+            ? mainVerbOf(data, t, { coming: (id) => latest.current.actions?.onComing?.(id), solve: (id) => latest.current.actions?.onSolveOpen?.([id]), busy: () => latest.current.model.busy })
+            : [],
         items: (data) => [
           { id: 'open', label: t('common.open'), onSelect: () => latest.current.actions?.onAddress?.({ open: data.id }) },
           ...(data.status === 'SENT' && latest.current.model.can.answer ? [{ id: 'ack', label: t('detail.ack'), onSelect: () => latest.current.actions?.onAcknowledge?.([data.id]) }] : []),
-          ...(data.open && latest.current.model.can.answer ? [{ id: 'solve', label: t('detail.done'), onSelect: () => latest.current.actions?.onSolveOpen?.([data.id]) }] : []),
+          ...(mainStepOf(data) === 'coming' && latest.current.model.can.answer ? [{ id: 'solve', label: t('detail.done'), onSelect: () => latest.current.actions?.onSolveOpen?.([data.id]) }] : []),
         ],
         menuLabel: (data) => t('list.rowMenu', { station: data.station.code, type: typeLabel(data.type, locale) }),
       }),
@@ -567,6 +589,7 @@ function CallsList({
         keys={ownKeys}
         onHelp={() => actions?.onDialog?.({ kind: 'keys' })}
         onOpen={(row) => actions?.onAddress?.({ open: row.id })}
+        cards={{ fields: { station: { role: 'subtitle' } } }}
         state={state}
         focusRow={model.focusRow}
       />

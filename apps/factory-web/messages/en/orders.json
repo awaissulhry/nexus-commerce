@@ -2847,7 +2847,8 @@
       "answer": {
         "empty": "Type what the customer answered.",
         "long": "The answer has at most 500 characters."
-      }
+      },
+      "given": "{name} is on the order now and has the question."
     }
   },
   "changesTab": {

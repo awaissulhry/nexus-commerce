@@ -22,7 +22,8 @@
     "LETTER": "Quiet, logo in the middle"
   },
   "card": {
-    "picture": "An invoice in the look “{look}”"
+    "picture": "An invoice in the look “{look}”",
+    "all": "Use it on all {count} papers"
   },
   "shown": {
     "madeUp": "Shown with a made-up invoice.",
@@ -81,7 +82,10 @@
     "bankMissing": "Without it the invoice does not say where to pay.",
     "foot": "Words at the foot",
     "footHint": "Write to us: office@example.com",
-    "portal": "For the customer portal and our mails: dark logo and names"
+    "portal": "For the customer portal and our mails: dark logo and names",
+    "code": "A new logo or colour asks for a fresh code from your authenticator app.",
+    "codeAll": "A new logo, colour or bank account asks for a fresh code from your authenticator app.",
+    "codeBank": "A new bank account asks for a fresh code from your authenticator app."
   },
   "missing": {
     "title": "Something is missing",
@@ -201,8 +205,8 @@
     "stays": "A version that was put into use never changes: papers were made with it.",
     "newVersion": "Change it into a new version…",
     "paying": "These words speak of paying. The bank account of the company stands under “How to pay”.",
-    "began": "This draft was begun before. Last change: {time}.",
-    "startWith": "Start with “{look}”"
+    "other": "Another version is begun too. It is not in use.",
+    "goOther": "Go on with that one"
   },
   "kept": {
     "at": "Saved {time}",
@@ -501,7 +505,15 @@
     "go": "Use it",
     "says": "It has words for {name}: “{words}”. They would stand on everybody’s papers.",
     "pictures": "It has a picture put in for {name}. It would stand on everybody’s papers.",
-    "backOne": "You can go back until the invoice is issued."
+    "backOne": "You can go back until the invoice is issued.",
+    "unsaid": {
+      "it": "Some words stand in English only. Papers in Italian go without them.",
+      "en": "Some words stand in Italian only. Papers in English go without them."
+    },
+    "write": {
+      "it": "Write the Italian words",
+      "en": "Write the English words"
+    }
   },
   "invoice": {
     "title": "The paper",

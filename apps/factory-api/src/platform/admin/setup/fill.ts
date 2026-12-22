@@ -8,17 +8,20 @@ import { PRODUCTION_CALLS_MANAGE } from '@nexus/factory-domain/production/calls/
 import { PRODUCTION_DEPARTMENTS_MANAGE } from '@nexus/factory-domain/production/departments/permissions'
 import { READY_DEPARTMENTS } from '@nexus/factory-domain/production/departments/ready'
 import { PRODUCTION_SETTINGS_MANAGE } from '@nexus/factory-domain/production/settings/permissions'
+import { SHIPPING_PACKAGING_MANAGE } from '@nexus/factory-domain/shipping/packaging/permissions'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { usualPlacesInCommand } from '../../../modules/inventory/locations/usual'
 import { morningRunOnInCommand } from '../../../modules/planning/settings/morning'
 import { mayManageLists, officeOf } from '../../../modules/plant/access'
-import { usualCallsInCommand } from '../../../modules/production/calls/usual'
+import { usualCallsInCommand, type NamedCall } from '../../../modules/production/calls/usual'
 import { addStarterInCommand } from '../../../modules/plant/lists/lists'
 import { mayWrite } from '../../../modules/product/materials/store'
 import { writeScaleInCommand } from '../../../modules/product/styles/scales'
 import { ensureWorkCentres, writeReady } from '../../../modules/production/departments/make'
+import { ensureStations } from '../../../modules/production/departments/stations'
 import { basketsAtPrintOnInCommand } from '../../../modules/production/settings/floor-rules'
+import { usualCartonsInCommand } from '../../../modules/shipping/usual-cartons'
 import { missingSeriesInCommand } from '../../numbering/start'
 import type { FillBody, FillPart, FillResult } from './contract'
 import { mayKeepPlaces, missingMachines, missingScales, officeContextOf } from './read'
@@ -26,18 +29,19 @@ import { mayKeepPlaces, missingMachines, missingScales, officeContextOf } from '
 /**
  * POST /admin/setup/fill — "Fill in the usual things" in ONE command: the number series an order needs, the usual size lists, the
  * ticked departments with their work centres, "Make the baskets when I print" at the sites named, the usual places, the plan of every
- * morning, the usual help calls, the ready machine types. The body
+ * morning, the usual help calls, the ready machine types, the usual cartons. The body
  * is what the person saw in the list; each part is made by its own module's code, only where it is missing, with its own history rows
  * and events, so a second press makes nothing. Rights, per part and asked here:
  *
  *   numbers      numbering.manage for the company
  *   sizes        product.styles.manage over every company (the lists are the whole factory's)
- *   departments  production.departments.manage over every company; the work centres they need come with them
+ *   departments  production.departments.manage over every company; the work centres and the stations they need come with them
  *   baskets      production.settings.manage at the site
  *   places       inventory.locations.manage at the site, over every customer
  *   morningRun   planning.settings.manage at the site
- *   helpCalls    production.calls.manage at the site
+ *   helpCalls    production.calls.manage at the site (the usual calls it lacks, SAFETY first; SAFETY switched off is switched on again)
  *   machines     plant.machines.manage over every company
+ *   cartons      shipping.packaging.manage for the company (the usual cartons, only while it has no carton or box in use)
  *
  * A part asked for without its right is left out and named in `left`: the others are still made. With no right at all: 403.
  */
@@ -53,14 +57,19 @@ export async function fillIn(caller: CommandCaller, body: FillBody, idempotencyK
     })
 
   const wantedSites = [...new Set([...(body.baskets ?? []), ...(body.places ?? []), ...(body.morningRun ?? []), ...(body.helpCalls ?? [])])]
-  const sites = wantedSites.length === 0 ? [] : await caller.withClient((client) => client.site.findMany({ where: { id: { in: wantedSites }, status: 'ACTIVE' }, orderBy: { id: 'asc' }, select: { id: true, companyId: true } }))
+  const sites = wantedSites.length === 0 ? [] : await caller.withClient((client) => client.site.findMany({ where: { id: { in: wantedSites }, status: 'ACTIVE' }, orderBy: { id: 'asc' }, select: { id: true, companyId: true, name: true } }))
   if (sites.length !== wantedSites.length) throw new NotFoundError('Site not found.')
+
+  const wantedCompanies = [...new Set(body.cartons ?? [])]
+  const companies = wantedCompanies.length === 0 ? [] : await caller.withClient((client) => client.company.findMany({ where: { id: { in: wantedCompanies }, status: 'ACTIVE' }, orderBy: { id: 'asc' }, select: { id: true, locale: true } }))
+  if (companies.length !== wantedCompanies.length) throw new NotFoundError('Company not found.')
 
   const numbers = allowed('numbers', body.numbers ?? [], (entry) => can(actor, NUMBERING_MANAGE, { companyId: entry.companyId }))
   const sizes = allowed('sizes', body.sizes ? [true] : [], () => mayWrite(actor, PRODUCT_STYLES_MANAGE, null)).length > 0
   const keepsDepartments = mayWrite(actor, PRODUCTION_DEPARTMENTS_MANAGE, null)
   const ticked = allowed('departments', body.departments ?? [], () => keepsDepartments)
   const centres = allowed('departments', body.workCentres ? [true] : [], () => keepsDepartments).length > 0
+  const stations = allowed('departments', body.stations ? [true] : [], () => keepsDepartments).length > 0
   const at = (ids: readonly string[] | undefined) => sites.filter((site) => ids?.includes(site.id))
   const mayAt = (right: Permission) => (site: { readonly id: string; readonly companyId: string }) => can(actor, right, { companyId: site.companyId, siteId: site.id })
   const baskets = allowed('baskets', at(body.baskets), mayAt(PRODUCTION_SETTINGS_MANAGE))
@@ -68,13 +77,14 @@ export async function fillIn(caller: CommandCaller, body: FillBody, idempotencyK
   const morningRun = allowed('morningRun', at(body.morningRun), mayAt(PLANNING_SETTINGS_MANAGE))
   const helpCalls = allowed('helpCalls', at(body.helpCalls), mayAt(PRODUCTION_CALLS_MANAGE))
   const machines = allowed('machines', body.machines ? [true] : [], () => mayManageLists(office)).length > 0
-  if (left.size > 0 && numbers.length === 0 && !sizes && ticked.length === 0 && !centres && [baskets, places, morningRun, helpCalls].every((part) => part.length === 0) && !machines) {
-    throw new ForbiddenError('Filling in needs the right to keep the number series, the products, the departments, the floor rules, the places, the plan, the help calls or the machines.')
+  const cartons = allowed('cartons', companies, (company) => can(actor, SHIPPING_PACKAGING_MANAGE, { companyId: company.id }))
+  if (left.size > 0 && numbers.length === 0 && !sizes && ticked.length === 0 && !centres && !stations && [baskets, places, morningRun, helpCalls, cartons].every((part) => part.length === 0) && !machines) {
+    throw new ForbiddenError('Filling in needs the right to keep the number series, the products, the departments, the floor rules, the places, the plan, the help calls, the machines or the packaging.')
   }
 
   const { result } = await command(caller, { name: 'setup.fill', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
-    const made = { numbers: 0, sizes: 0, departments: 0, workCentres: 0, baskets: 0, places: 0, morningRun: 0, helpCalls: 0, machines: 0 }
+    const made = { numbers: 0, sizes: 0, departments: 0, workCentres: 0, stations: 0, baskets: 0, places: 0, morningRun: 0, helpCalls: 0, machines: 0, cartons: 0 }
 
     for (const { companyId, starts } of [...numbers].sort((a, b) => (a.companyId < b.companyId ? -1 : 1))) {
       if (!(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
@@ -91,26 +101,37 @@ export async function fillIn(caller: CommandCaller, body: FillBody, idempotencyK
     }
 
     if (ticked.length > 0) made.departments = (await writeReady(tools, ticked)).size
+    const tickedKinds = READY_DEPARTMENTS.filter((entry) => ticked.includes(entry.number)).map((entry) => entry.kind)
     if (ticked.length > 0 || centres) {
       const kinds = centres
         ? (await tx.department.findMany({ where: { status: 'ACTIVE' }, select: { workCentreKind: true } })).map((row) => row.workCentreKind)
-        : READY_DEPARTMENTS.filter((entry) => ticked.includes(entry.number)).map((entry) => entry.kind)
+        : tickedKinds
       made.workCentres = await ensureWorkCentres(tools, kinds)
     }
+    // A new department brings its station too: from the first day its people can stand there, and call for help from there.
+    if (ticked.length > 0 || stations) made.stations = await ensureStations(tools, stations ? undefined : tickedKinds)
 
     for (const site of baskets) if (await basketsAtPrintOnInCommand(tools, site)) made.baskets++
     for (const site of places) made.places += await usualPlacesInCommand(tools, site)
     for (const site of morningRun) if (await morningRunOnInCommand(tools, site)) made.morningRun++
-    for (const site of helpCalls) made.helpCalls += await usualCallsInCommand(tools, site)
+    const called: { siteId: string; name: string; added: NamedCall[]; safetyOn: boolean }[] = []
+    for (const site of helpCalls) {
+      const { added, safetyOn } = await usualCallsInCommand(tools, site)
+      if (added.length === 0 && !safetyOn) continue
+      made.helpCalls += added.length + (safetyOn ? 1 : 0)
+      called.push({ siteId: site.id, name: site.name, added: [...added], safetyOn })
+    }
 
     if (machines && (await missingMachines(tx)).missing > 0) {
       const added = await addStarterInCommand(tools)
       made.machines = added.classes.length + added.symptoms.length
     }
 
+    for (const company of cartons) made.cartons += await usualCartonsInCommand(tools, company)
+
     // The press itself, also when everything was there already (every command is audited).
     tools.audit({ recordType: 'Tenant', recordId: office.tenantId, companyId: null, after: { filledIn: made } })
-    return { made, left: [...left] }
+    return { made, helpCalls: called, left: [...left] }
   }).catch((error: unknown) => {
     // Another person made one of the same things in the same moment.
     if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('Somebody else is setting this up at the same time: load the page again.')

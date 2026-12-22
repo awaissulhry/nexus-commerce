@@ -289,7 +289,9 @@
         "notSent": "A help call on {record}, pressed at {time}, did not go out. Look for the person: {title}",
         "escalatedNear": "Help call near {record} still open: {title}",
         "escalatedBasket": "Help call about basket {record} still open: {title}",
-        "escalatedUnknown": "Help call still open, place not known. Ask the person: {title}"
+        "escalatedUnknown": "Help call still open, place not known. Ask the person: {title}",
+        "askedDesigner": "A worker asks you about order {record}: {title}",
+        "askedNoDesigner": "A worker asks the designer about order {record}, and no designer is on it: {title}"
       },
       "planning": {
         "schedulePublished": "New schedule {record} for line {title}: check the dispatch list",
@@ -329,6 +331,7 @@
         "agreed": "{customer} said yes to the change of package {record}: pack it",
         "takenBack": "{customer} took package {record} back: nothing to do",
         "stop": "{customer} asks to stop package {record} while it is packed: stop it, or say it is too late",
+        "unbilled": "The price of the transport of package {record} of {customer}{figure} is on no shipment now: bill it by hand",
         "proposed": "The packing table proposes something else for package {record} of {customer}: answer it"
       },
       "payments": {

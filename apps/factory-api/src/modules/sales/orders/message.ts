@@ -6,6 +6,8 @@ import { writtenMessageOf } from '@nexus/factory-domain/sales/orders/written-mes
 import { draftFilesByPart } from '@nexus/factory-domain/sales/portal-ordering/draft-files'
 import { contentWalledFor } from '../../../platform/files/content-wall'
 import { requestFileActsOf, THE_FACTORY, type SenderFace } from '../file-acts/acts'
+import { contactStepFor, isFactoryDesigner } from '@nexus/factory-domain/threads/designer/contact'
+import { withoutContacts } from '@nexus/factory-domain/threads/designer/no-contacts'
 import { DRAFT_FILE_COLUMNS, draftFilesWhere } from '../portal-ordering/store'
 import type { Reader } from './store'
 
@@ -62,12 +64,18 @@ export async function messageOf(db: Reader, reader: HeadReader, record: { readon
   const written = writtenMessageOf({ subject: request.subject, note: request.note, lines: described, hasFiles: files.length > 0 })
   if (!written) return null
   const acts = await requestFileActsOf(db, reader, request, files)
+  // The designer's wall: the brief is theirs to read, a way to a person in it is not; who sent it is the customer, by its name.
+  const designer = !portal && isFactoryDesigner(reader.actor, scope)
+  const read = (text: string): string => (designer ? withoutContacts(text) : text)
+  const person = request.sentAt ? await faceOf(db, reader.door, request.partyId, request.sentById) : null
+  const nameless = designer && person?.side === 'CUSTOMER' && contactStepFor(reader.actor, request.partyId, 'orderId' in record ? record.orderId : record.requestId) !== 'WRITE'
+  const customer = nameless ? await db.party.findUnique({ where: { id: request.partyId }, select: { legalName: true, tradeName: true } }) : null
   return {
-    subject: written.subject,
-    text: written.text,
-    lines: written.lines.map((line) => ({ ...line })),
+    subject: written.subject === null ? null : read(written.subject),
+    text: written.text === null ? null : read(written.text),
+    lines: written.lines.map((line) => ({ ...line, words: read(line.words) })),
     sentAt: request.sentAt ? toUtcIso(request.sentAt) : null,
-    sentBy: request.sentAt ? await faceOf(db, reader.door, request.partyId, request.sentById) : null,
+    sentBy: person && customer ? { ...person, name: customer.tradeName ?? customer.legalName } : person,
     files: files.map((file) => ({
       id: file.id,
       lineId: file.lineId,

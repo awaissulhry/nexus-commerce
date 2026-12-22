@@ -60,6 +60,8 @@ export const siteSettingsSchema = z.object({
   site: z.object({ id: z.string(), companyId: z.string(), code: z.string(), name: z.string() }),
   /** null: the site has no shipping settings yet. */
   settings: settingsSchema.nullable(),
+  /** The list only, while there are none: the address to start from (the site's, else the company's). */
+  start: addressSchema.nullable().optional(),
 })
 export type SiteSettings = z.infer<typeof siteSettingsSchema>
 

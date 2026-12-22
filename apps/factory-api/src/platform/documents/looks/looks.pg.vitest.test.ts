@@ -93,7 +93,7 @@ beforeAll(async () => {
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
     { database: h.database, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])]?.() ?? null) },
   )
-}, 180_000)
+}, 600_000)
 
 afterAll(async () => {
   await walls?.close()
@@ -161,10 +161,19 @@ describe('words of one’s own', () => {
 describe('the designer', () => {
   let draft: Json
 
-  it('opens one draft for the same people, saves it at the version read, refuses one the law does not allow', async () => {
+  it('opens the look that was asked for, whatever else is begun; saves it at the version read, refuses one the law does not allow', async () => {
     draft = (await ok('POST', '/documents/looks', { companyId: companyA, ready: 'LETTER' })).look
     expect(draft).toMatchObject({ scope: 'EVERYBODY', usedAt: null, papers: [], ready: 'LETTER' })
-    expect((await ok('POST', '/documents/looks', { companyId: companyA, ready: 'CLEAR' })).look.id).toBe(draft.id)
+    // Asked for the same one, or for none: it goes on. Asked for another one: that one opens, and this one stays.
+    for (const ask of [{ ready: 'LETTER' }, {}]) expect((await ok('POST', '/documents/looks', { companyId: companyA, ...ask })).look.id).toBe(draft.id)
+    const { look: other } = await ok('POST', '/documents/looks', { companyId: companyA, ready: 'CLEAR' })
+    expect(other).toMatchObject({ ready: 'CLEAR', revision: draft.revision + 1, usedAt: null })
+    expect((await page()).drafts.map((begun: Json) => begun.id).sort()).toEqual([draft.id, other.id].sort())
+    expect((await ok('POST', '/documents/looks', { companyId: companyA, from: draft.id })).look.id).toBe(draft.id)
+    // Thrown away and brought back, it never lands in the one beside it.
+    const { look: fresh } = await ok('POST', '/documents/looks', { companyId: companyA, fresh: true })
+    expect([draft.id, other.id]).not.toContain(fresh.id)
+    for (const begun of [fresh, other]) expect(await ok('DELETE', `/documents/looks/${begun.id}?version=${begun.version}`)).toEqual({ deleted: begun.id })
 
     const design = draft.design as PaperDesign
     const lost = await send('PUT', `/documents/looks/${draft.id}`, { version: draft.version, design: { ...design, top: design.top.filter((row) => !row.cells.some((cell) => cell.thing.kind === 'title')) } })

@@ -366,6 +366,11 @@ describe('the release checklist (A1 §2.5, design 02 "Release check")', () => {
     )
     expect(revisionCheck(style, null, null).message).toMatch(/No released revision of the style is chosen. The style has no released revision/)
     expect(labelCheck(released, null).message).toMatch(/names no garment label template/)
+    expect(labelCheck(released, null).problems[0]!.path).toBe('checks/LABEL_TEMPLATE/none')
+    // The product's own label serves a released revision that names none; a number on each garment needs a label before the work starts.
+    const own = { id: id(11), code: 'LBL-OWN', revision: 2, status: 'ACTIVE' }
+    expect(labelCheck(released, null, { serial: true, own })).toMatchObject({ state: 'OK', message: expect.stringContaining('LBL-OWN v2') })
+    expect(labelCheck(released, null, { serial: true, own: null }).problems.map((problem) => problem.path)).toEqual(['checks/LABEL_TEMPLATE/number'])
     expect(labelCheck(released, { id: id(10), code: 'LBL', revision: 1, status: 'RETIRED' }).message).toBe('Garment label template LBL v1 is RETIRED; the release needs it ACTIVE.')
     expect(labelCheck(released, { id: id(10), code: 'LBL', revision: 1, status: 'ACTIVE' }).state).toBe('OK')
     expect(workCentreCheck('A1', 0, []).state).toBe('BLOCKED')

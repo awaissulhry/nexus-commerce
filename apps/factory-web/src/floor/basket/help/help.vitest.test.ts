@@ -39,7 +39,10 @@ const raised = (bundle: { id: string; code: string } | null, existing: boolean) 
 describe('owb-fl8 — the red card of a problem (Told → The team leader comes → Solved)', () => {
   it('walks Told → The team leader comes → Solved, and says "at the office" after its time only while nobody comes', () => {
     expect(cardStateOf(flag({ state: 'SENT' }))).toBe('TOLD')
-    expect(cardStateOf(flag({ state: 'SEEN' }))).toBe('COMES')
+    // Seen is not coming: the worker reads "Seen", and On my way still stands for who can come.
+    expect(cardStateOf(flag({ state: 'SEEN' }))).toBe('SEEN')
+    expect(cardStateOf(flag({ state: 'SEEN', escalated: true }))).toBe('OFFICE')
+    expect(leaderButtons(flag({ state: 'SEEN' }))).toEqual(['ON_THE_WAY', 'SOLVED'])
     expect(cardStateOf(flag({ state: 'ON_THE_WAY' }))).toBe('COMES')
     expect(cardStateOf(flag({ state: 'SOLVED' }))).toBe('SOLVED')
     // The escalation job set `escalated`: the told call is at the office now …
@@ -53,12 +56,14 @@ describe('owb-fl8 — the red card of a problem (Told → The team leader comes 
 
   it('says each state in words, the escalated one as "It is at the office now"; a lost page says "Told" as every kind (owb-fl-lm6)', () => {
     expect(word(en, cardWordsKey('TOLD'))).toBe('Told')
-    expect(word(en, cardWordsKey('COMES'))).toBe('The team leader comes')
+    // Who comes may be the technician or the inspector: the words name nobody they do not know.
+    expect(word(en, cardWordsKey('COMES'))).toBe('Somebody comes')
+    for (const words of [en, it_]) expect([word(words, 'problem.lead'), word(words, 'window.saved'), word(words, 'card.state.COMES')].join(' ')).not.toMatch(/team leader|capo squadra/i)
     expect(word(en, cardWordsKey('OFFICE'))).toBe('It is at the office now')
     expect(word(en, cardWordsKey('SOLVED'))).toBe('Solved')
-    for (const state of ['TOLD', 'COMES', 'OFFICE', 'SOLVED'] as const) expect(word(it_, cardWordsKey(state))).toBeTruthy()
+    for (const state of ['TOLD', 'SEEN', 'COMES', 'OFFICE', 'SOLVED'] as const) expect(word(it_, cardWordsKey(state))).toBeTruthy()
     // Never colour alone: each state has a tone AND its icon and words on the card.
-    expect(CARD_TONE).toEqual({ TOLD: 'warning', COMES: 'info', OFFICE: 'danger', SOLVED: 'success' })
+    expect(CARD_TONE).toEqual({ TOLD: 'warning', SEEN: 'info', COMES: 'info', OFFICE: 'danger', SOLVED: 'success' })
   })
 
   it('gives the team leader On my way while nobody comes, then Solved; the worker only Solved, and nothing on a solved call', () => {
@@ -90,7 +95,7 @@ describe('owb-fl8 — one tap tells it', () => {
   it('the same basket twice: "Already told for B-0431" (per basket); another basket\'s first tap is its own call: told', () => {
     const outcome = raiseOutcome(raised({ id: BASKET_ID, code: 'B-0431' }, true))
     expect(outcome).toEqual({ kind: 'already', callId: 'call-9', basketCode: 'B-0431' })
-    expect(word(en, 'window.already').replace('{code}', 'B-0431')).toBe('Already told for B-0431: the team leader comes.')
+    expect(word(en, 'window.already').replace('{code}', 'B-0431')).toBe('Already told for B-0431. Here you see who comes.')
     // A new call (another basket, or this one's first): told.
     expect(raiseOutcome(raised({ id: BASKET_ID, code: 'B-0431' }, false))).toEqual({ kind: 'told', callId: 'call-9' })
     expect(raiseOutcome(raised({ id: 'another-bundle', code: 'B-0412' }, false))).toEqual({ kind: 'told', callId: 'call-9' })

@@ -333,6 +333,8 @@
     "noPicture": "Scegli prima l’immagine dell’ordine (il mockup): è ciò che il cliente approva.",
     "waits": "Il cliente ha già la grafica da approvare.",
     "replaces": "Il cliente ha già una grafica da approvare: inviando questa, quella viene ritirata e risponde solo alla nuova.",
+    "replacedBy": "Una grafica più nuova prende il suo posto.",
+    "sent": "Al cliente viene chiesto di approvare la grafica.",
     "failed": "Non è stato possibile inviare la grafica. Riprova.",
     "linkOnce": "Chiesto nel portale del cliente. Nessuna e-mail è partita (nessun indirizzo registrato, o ancora nessun indirizzo di invio): passa tu questo link se non usa il portale.",
     "question": "Vi chiediamo di approvare la grafica dell’ordine {number}. Il lavoro intanto va avanti; la vostra approvazione lo rende sicuro.",
@@ -724,7 +726,10 @@
       "field": "Che cosa ha risposto il cliente?",
       "placeholder": "Per esempio: usate il logo del file 2026.",
       "note": "L’operaio vede la risposta sul cesto e può ascoltarla. Il cliente non vede mai chi ha chiesto.",
-      "send": "Dai la risposta al reparto"
+      "send": "Dai la risposta al reparto",
+      "noDesigner": "Nessun designer lavora a questo ordine: nessuno di loro la vede.",
+      "giveTo": "Dai a {name}",
+      "giving": "Un momento: l’ultimo comando è in corso."
     },
     "accept": {
       "ask": "Chiedi a {customer} di accettare",

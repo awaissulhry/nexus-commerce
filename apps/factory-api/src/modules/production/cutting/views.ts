@@ -25,6 +25,7 @@ import {
   type PlannedPart,
 } from '@nexus/factory-domain/production/cutting/rules'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
+import { pageLineOf } from '@nexus/factory-domain/production/print-start/page-code'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -104,6 +105,12 @@ export interface CuttingQuery {
   readonly limit: number
 }
 
+/** The work order a printed paper names: its number (a design page may carry the line's after it), or the code of one of its baskets. */
+const printedAs = (code: string): Prisma.WorkOrderWhereInput => {
+  const line = pageLineOf(code)
+  return { OR: [{ number: { in: line ? [code, line.workOrderNumber] : [code] } }, { bundles: { some: { code } } }] }
+}
+
 /** RELEASED and IN_PROGRESS work orders with parts cut from hides, at the caller's sites: the most urgent first. */
 export async function cuttingWorkOrders(caller: CommandCaller, query: CuttingQuery) {
   const context = caller.factoryContext
@@ -114,7 +121,7 @@ export async function cuttingWorkOrders(caller: CommandCaller, query: CuttingQue
       workOrderWhere(actorOf(context), PRODUCTION_CUT),
       { status: { in: [...CUTTABLE_STATUSES] } },
       context.audience === 'floor' ? { siteId: context.siteId } : {},
-      query.number ? { number: query.number.trim() } : {},
+      query.number ? printedAs(query.number.trim()) : {},
       query.partyId ? { partyId: query.partyId } : {},
     ],
   }

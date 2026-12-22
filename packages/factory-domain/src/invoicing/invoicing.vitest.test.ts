@@ -2,10 +2,11 @@ import { readFileSync } from 'node:fs'
 import { depositInvoiceWaitMs } from './deposit'
 import { describe, expect, it } from 'vitest'
 import { validateXML } from 'xmllint-wasm'
+import { legalProblems } from '../documents/legal'
 import { nonTaxable, taxable, LEGAL_WORDING } from '../tax/vat-treatment'
 import { issueProblems, issueStops, type IssueFacts } from './checks'
 import { customerOrderCitation, depositInvoiceDecision, depositInvoiceDraft, depositTreatment } from './deposit'
-import { billToOf, companyAsIssued, NO_TAX_DETAILS, fatturaPaInputOf, invoiceCopyOf, invoicePaymentOf, progressiveOf, sellerOf, type IssuedInvoice, type StoredLine } from './document'
+import { billToOf, companyAsIssued, NO_TAX_DETAILS, fatturaPaInputOf, invoiceCopyOf, invoicePaymentOf, printedAddressOf, progressiveOf, sellerOf, type IssuedInvoice, type StoredLine } from './document'
 import { buildFatturaPa } from './fatturapa/build'
 import { computeInvoiceTotals, lineProblems, storedVatOf, totalsMatch, treatmentOf, type CoreLine } from './invoices'
 
@@ -43,11 +44,28 @@ describe('the company on the paper of an issued invoice', () => {
 
   it('is what was kept, untouched, while its own seller says the same (as the database gives the seller back, its keys in another order)', () => {
     const stored = JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(seller!).reverse()))) as NonNullable<typeof seller>
-    expect(companyAsIssued(printed, stored)).toBe(printed)
+    expect(companyAsIssued(printed, stored, true)).toBe(printed)
+    expect(companyAsIssued(printed, stored, false)).toBe(printed)
   })
   it('names the seat and the tax numbers of the e-invoice when a correction changed them, and keeps the rest', () => {
     const corrected = sellerOf({ ...company, legalName: 'Pelletteria Fittizia S.p.A.', shareCapital: null, soleShareholder: true, address: { line1: 'Via Nuova Finta 9', line2: 'Scala B', postalCode: '40121', city: 'Bologna', province: 'BO', country: 'IT' } }).seller!
-    expect(companyAsIssued(printed, corrected)).toEqual({ ...printed, legalName: 'Pelletteria Fittizia S.p.A.', shareCapital: null, soleShareholder: true, address: { line1: 'Via Nuova Finta 9, Scala B', postalCode: '40121', city: 'Bologna', province: 'BO', country: 'IT' } })
+    expect(companyAsIssued(printed, corrected, true)).toEqual({ ...printed, legalName: 'Pelletteria Fittizia S.p.A.', shareCapital: null, soleShareholder: true, address: { line1: 'Via Nuova Finta 9, Scala B', postalCode: '40121', city: 'Bologna', province: 'BO', country: 'IT' } })
+  })
+  it('keeps what a stored seller does not say: without a register entry of its own the paper is printed all the same', () => {
+    const { rea: _rea, ...silent } = { ...seller!, address: { ...seller!.address, street: 'Via dei Conciatori Finti', streetNumber: '7' } }
+    const today = { ...printed, soleShareholder: true, fiscalCode: '98765432109' }
+    const said = companyAsIssued(today, silent, false)
+    expect(said).toEqual({ ...today, address: { ...company.address, line1: 'Via dei Conciatori Finti 7' } })
+    expect(legalProblems(said)).toEqual([])
+  })
+  it('of its own day, takes a codice fiscale the seller leaves out for the Partita IVA; as it is now, only when the Partita IVA is another', () => {
+    const wrong = { ...printed, fiscalCode: '98765432109' }
+    expect(companyAsIssued(wrong, seller!, true).fiscalCode).toBe('12345670009')
+    expect(companyAsIssued(wrong, seller!, false).fiscalCode).toBe('98765432109')
+    expect(companyAsIssued({ ...wrong, vatNumber: 'IT90010000009' }, seller!, false)).toMatchObject({ vatNumber: 'IT12345670009', fiscalCode: '12345670009' })
+  })
+  it('prints the house number of the buyer too, when it stands apart from the street', () => {
+    expect(printedAddressOf({ street: 'Viale delle Prove', streetNumber: '42', postcode: '40121', city: 'Bologna', province: 'BO', country: 'IT' })).toEqual(address)
   })
 })
 

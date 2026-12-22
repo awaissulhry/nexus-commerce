@@ -13,7 +13,8 @@ import { workerNames, type Reader } from '../scans/store'
 import { scanSubjectFor } from '../settings/subject'
 import { openWorkOfWorkers } from '../terminal/timing'
 import { workOrderWhere } from '../work-orders/scope'
-import { orderPictures, rowOf } from './board'
+import { rowOf } from './board'
+import { shownPictures } from './pictures'
 import { basketFacts, basketPlacesOf, ofTeamOrders, onlyTeamBaskets } from './board-store'
 import { orderHeadsOf } from './team'
 
@@ -89,7 +90,7 @@ export async function officeHands(caller: CommandCaller, query: HandsQuery) {
     const names = await workerNames(db, [...workerIds, ...facts.map((fact) => fact.workerId), ...[...givenTo.values()].map((row) => row.workerId), ...[...since.values()].map((row) => row.byWorkerId)])
     const nameOf = (workerId: string | null) => (workerId ? (names.get(workerId) ?? null) : null)
 
-    const pictures = await orderPictures(caller, db, facts.flatMap((fact) => (fact.salesOrderId ? [{ salesOrderId: fact.salesOrderId, siteId: fact.siteId }] : [])), 'office')
+    const pictures = await shownPictures(systemView(caller), db, facts.map((fact) => fact.workOrderSizeId), 'office')
     const heads = await orderHeadsOf(db, facts.flatMap((fact) => (fact.salesOrderId ? [fact.salesOrderId] : [])))
     const byOrder = new Map<string | null, (typeof facts)[number][]>()
     for (const fact of facts) if (!fact.ready) byOrder.set(fact.salesOrderId, [...(byOrder.get(fact.salesOrderId) ?? []), fact])
@@ -98,7 +99,7 @@ export async function officeHands(caller: CommandCaller, query: HandsQuery) {
       return {
         salesOrderId,
         customerCode: baskets[0]?.customerCode ?? null,
-        picture: salesOrderId ? (pictures.get(salesOrderId) ?? null) : null,
+        picture: pictures.get(baskets[0]!.workOrderSizeId) ?? null,
         baskets: baskets.map((fact) => {
           const holder = fact.state === 'WAITING' ? null : nameOf(fact.workerId)
           const give = givenTo.get(fact.bundleId)

@@ -19,6 +19,11 @@ describe('how long a notice waits', () => {
     expect(undoNoticeWaitMs({ type: 'shipment.status_changed', occurredAt: at }, after(-60_000))).toBe(12_000)
     expect(undoNoticeWaitMs({ type: 'shipment.status_changed', occurredAt: 'x' }, after(0))).toBe(12_000)
   })
+  it('a message goes at once, but for one the office can take back with a press', () => {
+    const posted = (payload: unknown) => undoNoticeWaitMs({ type: 'thread.message_posted', occurredAt: at, payload }, after(2_000))
+    expect([posted({ undoable: true }), posted({}), posted(null), posted({ undoable: 'yes' })]).toEqual([10_000, 0, 0, 0])
+    expect(undoNoticeWaitMs({ type: 'invoice.issued', occurredAt: at, payload: { undoable: true } }, after(0))).toBe(0)
+  })
   it('any other event goes at once: a message, an invoice, a new date', () => {
     for (const type of ['thread.message_posted', 'invoice.issued', 'sales_order.promise_changed', 'partner_task.opened']) expect(undoNoticeWaitMs({ type, occurredAt: at }, after(0)), type).toBe(0)
   })

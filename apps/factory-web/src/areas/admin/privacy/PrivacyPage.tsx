@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { z } from 'zod'
+import { sampleDpiaPaper, type SampleAnswer } from '@nexus/factory-domain/privacy/samples'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
+import { useLocale } from '../../../lib/i18n/provider'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { downloadText, useCoalesced, useLive } from '../../_shared/buying/hooks'
@@ -44,6 +46,8 @@ import {
   activityErrors,
   activityFields,
   activityPatch,
+  asksAdviser,
+  publishedWords,
   companyOf,
   csvOf,
   draftDpiaOf,
@@ -52,15 +56,20 @@ import {
   languagesInOrder,
   LOADING,
   missingFromRefusal,
+  inForceOf,
   newNoticeHeld,
   privacyCan,
   problemOf,
+  refusedForSample,
   reviewDefault,
   STEP_UP_SHUT,
   storeHeld,
   suggestedLabel,
   todayIn,
   viewOf,
+  withoutLines,
+  writeOf,
+  writeTarget,
   type DpiaForm,
   type PageNotice,
   type Phrase,
@@ -71,7 +80,8 @@ import {
   type RegisterFilter,
   type StepUpState,
 } from './model'
-import { PrivacyView } from './view/PrivacyView'
+import { PrivacyView, showLists } from './view/PrivacyView'
+import { printPaper } from './print-paper'
 import { DataRequests } from './requests/DataRequests'
 import { DepthDutiesView, depthDutyStates, useDepthDuties } from './requests/DepthDuties'
 import { isDepthEvent } from './requests/model'
@@ -86,7 +96,8 @@ class StepUpClosed extends Error {}
 /**
  * `/w/<company>/admin/privacy` (SCR-086): the duties of the companies privacy.view reaches (`GET /privacy/overview`), and
  * for the company in the address (`?company=`, else the session's) its notices, DPIA and register; the list in the
- * address (`?view=notices|dpia|register`) and the notice open in its dialog (`?open=<noticeId>`). Publishing a notice and
+ * address (`?view=notices|dpia|register`) and the notice open in its dialog (`?open=<noticeId>`; `?write=<kind>`: a link from a page that
+ * needs a notice opens its draft, or the window of a first version). Publishing a notice and
  * storing a DPIA ask the API, which asks a fresh code (403 `stepUp`): the code dialog opens, the code goes to
  * `POST /auth/office/step-up`, and the action runs once more. Live privacy.* events read the counts again; a newer
  * version shows behind "N updates · Show".
@@ -94,6 +105,7 @@ class StepUpClosed extends Error {}
 export function PrivacyPage() {
   const api = useOfficeApi()
   const session = useOfficeSession()
+  const locale = useLocale()
   const router = useRouter()
   const pathname = usePathname()
   const params = useSearchParams()
@@ -102,7 +114,10 @@ export function PrivacyPage() {
   const view = viewOf(params?.get('view'))
   const asked = params?.get('company') ?? null
   const openId = params?.get('open') ?? null
+  const asksToWrite = writeOf(params?.get('write'))
   const today = useMemo(() => todayIn(TIME_ZONE), [])
+  // Opened by a link to one of the lists (not to a notice's own window): the page shows that list.
+  const [toLists] = useState(() => params?.get('view') != null && openId === null && asksToWrite === null)
 
   const [overview, setOverview] = useState<Read<CompanyOverview[]>>(LOADING)
   const [notices, setNotices] = useState<Read<Notice[]>>(LOADING)
@@ -141,6 +156,7 @@ export function PrivacyPage() {
       if (change.view !== undefined && change.view !== 'requests') for (const name of ['requests', 'f', 'kind', 'request', 'new']) next.delete(name)
       if (change.company !== undefined) (change.company ? next.set('company', change.company) : next.delete('company'))
       if (change.open !== undefined) (change.open ? next.set('open', change.open) : next.delete('open'))
+      if (change.open !== undefined || change.view !== undefined) next.delete('write')
       const query = next.toString()
       router.replace(query ? `${pathname}?${query}` : (pathname ?? ''), { scroll: false })
     },
@@ -208,7 +224,7 @@ export function PrivacyPage() {
   // ---- the notice open in its dialog (`?open=`) ----
   const readNotice = useCallback(
     async (noticeId: string, keep?: Partial<Extract<PrivacyDialog, { kind: 'notice' }>>) => {
-      const base = { kind: 'notice' as const, noticeId, notice: LOADING, acks: LOADING, texts: {}, adding: null, paper: { workerId: '', locale: 'it' }, confirmDelete: false, busy: false, problem: null, done: null }
+      const base = { kind: 'notice' as const, noticeId, notice: LOADING, acks: LOADING, texts: {}, adding: null, paper: { workerId: '', locale: 'it' }, confirmDelete: false, askSample: false, busy: false, problem: null, done: null }
       setDialog((current) => (current?.kind === 'notice' && current.noticeId === noticeId ? { ...current, ...keep } : { ...base, ...keep }))
       try {
         const found = await getNotice(api, noticeId)
@@ -304,6 +320,28 @@ export function PrivacyPage() {
     }
   }
 
+  /** "Our adviser read it": the line "Sample …" goes out of every language, one after the other (each write has the version of the one before). */
+  const takeOutLine = async () => {
+    const current = noticeDialog?.notice.value
+    if (!noticeDialog || !current) return
+    patchNotice({ busy: true, problem: null, done: null })
+    let found = current
+    try {
+      for (const { locale, body } of withoutLines(current, noticeDialog.texts)) {
+        found = await putText(api, current.id, locale, body, found.version)
+        setDialog((now) => {
+          if (now?.kind !== 'notice') return now
+          const { [locale]: _saved, ...rest } = now.texts
+          return { ...now, texts: rest }
+        })
+      }
+      afterNotice(found, { key: 'pv.done.lineOut' })
+    } catch (error) {
+      // What went out is saved: the window goes on from there.
+      patchNotice({ busy: false, notice: { value: found, problem: null }, problem: { key: problemOf(error) } })
+    }
+  }
+
   const removeText = async (locale: string) => {
     const current = noticeDialog?.notice.value
     if (!noticeDialog || !current) return
@@ -331,18 +369,22 @@ export function PrivacyPage() {
     }
   }
 
-  const publish = async () => {
+  const publish = async (sample?: SampleAnswer) => {
     const current = noticeDialog?.notice.value
     if (!noticeDialog || !current) return
+    // A sample has legal force once it is published: one question first, in the same window.
+    if (sample === undefined && asksAdviser(current)) return patchNotice({ askSample: true, problem: null, done: null })
     patchNotice({ busy: true, problem: null, done: null })
-    const key = keyFor(`publish:${current.id}`)
+    const key = keyFor(`publish:${current.id}:${sample ?? ''}`)
     try {
-      const answer = await withStepUp('pv.stepUp.publish', () => publishNotice(api, current.id, current.version, key))
-      forget(`publish:${current.id}`)
-      afterNotice(answer.notice, { key: `pv.done.published.${answer.notice.kind}`, params: { label: answer.notice.label } })
+      const answer = await withStepUp('pv.stepUp.publish', () => publishNotice(api, current.id, { version: current.version, ...(sample ? { sample } : {}) }, key))
+      forget(`publish:${current.id}:${sample ?? ''}`)
+      patchNotice({ askSample: false })
+      afterNotice(answer.notice, publishedWords(answer.notice, answer.languagesOn))
       void loadOverview()
     } catch (error) {
       if (error instanceof StepUpClosed) return patchNotice({ busy: false, problem: { key: 'pv.problem.stepUpClosed' } })
+      if (refusedForSample(error)) return patchNotice({ busy: false, askSample: true })
       const missing = missingFromRefusal(error)
       patchNotice({ busy: false, problem: missing ? { key: 'pv.notice.missing', params: { languages: missing.map(languageName).join(', ') } } : { key: problemOf(error) } })
     }
@@ -385,12 +427,22 @@ export function PrivacyPage() {
     go({ open: null })
     setDialog({ kind: 'newNotice', draft: { kind, label: suggestedLabel(taken, today), copyTexts: true }, busy: false, problem: null })
   }
+  // A link from a page that misses this notice: its window opens once, when the company's notices are read.
+  const wrote = useRef(false)
+  useEffect(() => {
+    if (!asksToWrite || wrote.current || !can.manage || notices.value === null) return
+    wrote.current = true
+    const target = writeTarget(notices.value, asksToWrite)
+    if ('open' in target) go({ view: 'notices', open: target.open })
+    else openNewNotice(target.fresh)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asksToWrite, can.manage, notices.value])
   const createNoticeNow = async () => {
     if (dialog?.kind !== 'newNotice' || !companyId) return
     if (newNoticeHeld(dialog.draft, notices.value ?? [], can)) return
     setDialog({ ...dialog, busy: true, problem: null })
     try {
-      const created = await createNotice(api, { companyId, kind: dialog.draft.kind, label: dialog.draft.label.trim(), copyTexts: dialog.draft.copyTexts }, keyFor('newNotice'))
+      const created = await createNotice(api, { companyId, kind: dialog.draft.kind, label: dialog.draft.label.trim(), copyTexts: dialog.draft.copyTexts, sample: dialog.draft.copyTexts && inForceOf(notices.value ?? [], dialog.draft.kind) === null }, keyFor('newNotice'))
       forget('newNotice')
       setDialog(null)
       await loadCompany()
@@ -538,6 +590,7 @@ export function PrivacyPage() {
     today,
     timeZone: TIME_ZONE,
     moreDuties: depthDutyStates(depthDuties),
+    toLists,
   }
 
   return (
@@ -546,13 +599,22 @@ export function PrivacyPage() {
       slots={{
         requests: <DataRequests companyId={companyId} companies={depthCompanies} />,
         retention: <RetentionRules companyId={companyId} companies={depthCompanies} />,
-        duties: <DepthDutiesView model={depthDuties} onView={(next) => go({ view: next })} />,
+        duties: (
+          <DepthDutiesView
+            model={depthDuties}
+            onView={(next) => {
+              go({ view: next })
+              window.requestAnimationFrame(showLists)
+            }}
+          />
+        ),
         newRequest: can.requests && session.permissions.includes('privacy.requests.manage') ? <NewRequestButton /> : undefined,
       }}
       actions={{
         onPeopleRulesRetry: () => void loadRules(),
         onCompany: (id) => go({ company: id, open: null }),
         onView: (next) => go({ view: next }),
+        onPrintDpiaSample: () => printPaper(sampleDpiaPaper(locale, overview.value?.find((entry) => entry.company.id === companyId)?.company.name ?? '')),
         onRetry: () => void loadAll(),
         onShowUpdates: () => void loadAll(),
         onDismissNotice: () => setNotice(null),
@@ -588,11 +650,23 @@ export function PrivacyPage() {
           if (dialog?.kind === 'notice') go({ open: null })
           setDialog(null)
         },
-        onNewNoticeDraft: (change) => setDialog((current) => (current?.kind === 'newNotice' ? { ...current, draft: { ...current.draft, ...change }, problem: null } : current)),
+        onNewNoticeDraft: (change) =>
+          setDialog((current) => {
+            if (current?.kind !== 'newNotice') return current
+            // Another notice has versions of its own: its label is suggested anew.
+            const label = change.kind && change.kind !== current.draft.kind ? { label: suggestedLabel((notices.value ?? []).filter((row) => row.kind === change.kind).map((row) => row.label), today) } : {}
+            return { ...current, draft: { ...current.draft, ...label, ...change }, problem: null }
+          }),
         onCreateNotice: () => void createNoticeNow(),
         onText: (locale, text) => setDialog((current) => (current?.kind === 'notice' ? { ...current, texts: { ...current.texts, [locale]: text }, done: null } : current)),
         onSaveText: (locale) => void saveText(locale),
         onRemoveText: (locale) => void removeText(locale),
+        onTakeOutLine: () => void takeOutLine(),
+        onWriteNotice: (kind) => {
+          const target = writeTarget(notices.value ?? [], kind)
+          if ('open' in target) go({ view: 'notices', open: target.open })
+          else openNewNotice(target.fresh)
+        },
         onAddLanguage: (adding) =>
           setDialog((current) => {
             if (current?.kind !== 'notice') return current
@@ -601,7 +675,7 @@ export function PrivacyPage() {
             return { ...current, adding, texts }
           }),
         onUploadTextPdf: (locale, file) => void uploadPdf(locale, file),
-        onPublish: () => void publish(),
+        onPublish: (sample) => void publish(sample),
         onDeleteDraft: (confirm) => void removeDraft(confirm),
         onNewVersionFrom: (kind) => openNewNotice(kind),
         onPaper: (change) => setDialog((current) => (current?.kind === 'notice' ? { ...current, paper: { ...current.paper, ...change } } : current)),

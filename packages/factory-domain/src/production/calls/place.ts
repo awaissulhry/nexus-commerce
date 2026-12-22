@@ -9,8 +9,17 @@ import { CALL_LIMITS } from './rules'
 
 export const PLACE_LOCALES = ['en', 'it'] as const
 export type PlaceLocale = (typeof PLACE_LOCALES)[number]
-/** The language of a company's words for a place (its own people read them). */
+/** The language a company keeps its places in. */
 export const placeLocaleOf = (locale: string | null | undefined): PlaceLocale => (locale === 'en' ? 'en' : 'it')
+
+/** The languages a call's place is read in: the office's two, and Urdu on the floor. */
+export const READER_LOCALES = [...PLACE_LOCALES, 'ur'] as const
+export type ReaderLocale = (typeof READER_LOCALES)[number]
+/** The language of who reads the place; one these words do not exist in: the company's. */
+export function readerLocaleOf(locale: string | null | undefined, company: PlaceLocale): ReaderLocale {
+  const base = (locale ?? '').trim().toLowerCase().split(/[-_]/)[0]
+  return READER_LOCALES.find((known) => known === base) ?? company
+}
 
 /** The place of a call, as the database keeps it. */
 export interface CallPlaceFacts {
@@ -30,16 +39,40 @@ export function placeText(words: string | null | undefined): string | null {
 export const placeOfStation = (station: { readonly code: string; readonly name: string }): string => placeText(`${station.code} · ${station.name}`)!
 
 /** What a call shows in the place of a station: its short name and its line under it. */
-const SHOWN: Readonly<Record<PlaceLocale, { readonly unknown: string; readonly ask: string; readonly said: string; readonly basket: string }>> = Object.freeze({
+const SHOWN: Readonly<Record<ReaderLocale, { readonly unknown: string; readonly ask: string; readonly said: string; readonly basket: string }>> = Object.freeze({
   en: { unknown: 'Place not known', ask: 'Ask the person', said: 'Said by the person', basket: 'With the basket' },
   it: { unknown: 'Luogo non noto', ask: 'Chiedi alla persona', said: 'Detto dalla persona', basket: 'Con il cesto' },
+  // Draft words: a native reader checks them.
+  ur: { unknown: 'جگہ معلوم نہیں', ask: 'اس شخص سے پوچھیں', said: 'اس شخص نے بتایا', basket: 'ٹوکری کے ساتھ' },
 })
+
+/** A department with its names: the place a sender tapped is one of them, in the language the company keeps. */
+export interface NamedPlace {
+  readonly name: string
+  readonly shortName: string
+  readonly nameI18n: unknown
+}
+const namesOf = (place: NamedPlace): Readonly<Record<string, string>> =>
+  Object.fromEntries(Object.entries(place.nameI18n && typeof place.nameI18n === 'object' ? place.nameI18n : {}).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].trim() !== ''))
+/** Every word a department goes by. */
+export const placeNamesOf = (place: NamedPlace): string[] => [...new Set([place.name, place.shortName, ...Object.values(namesOf(place))])]
+
+/**
+ * A kept place in the language of who reads it: "Cucitura" is "Stitching" for an English reader. Only a department's name is turned; a line,
+ * a station and a person's own words stay as they are, and so does a name that two departments share with different words for this reader.
+ */
+export function placeFor(place: string, departments: readonly NamedPlace[], locale: ReaderLocale): string {
+  const plain = (words: string) => words.trim().toLocaleLowerCase('en')
+  const words = new Set(departments.filter((entry) => placeNamesOf(entry).some((name) => plain(name) === plain(place))).map((entry) => placeText(namesOf(entry)[locale]) ?? placeText(entry.name)))
+  const [one] = words
+  return words.size === 1 && one ? one : place
+}
 
 /**
  * What stands in the place of the station's code and name for a call that hangs elsewhere; `basket`: the name of the basket it is about,
  * which says where to go while no place is known.
  */
-export function placeShown(place: string | null, locale: PlaceLocale, basket: string | null = null): { readonly code: string; readonly name: string } {
+export function placeShown(place: string | null, locale: ReaderLocale, basket: string | null = null): { readonly code: string; readonly name: string } {
   const words = SHOWN[locale]
   if (place !== null) return { code: place, name: words.said }
   return basket === null ? { code: words.unknown, name: words.ask } : { code: basket, name: words.basket }
@@ -55,7 +88,7 @@ export type ToldPlace = (typeof TOLD_PLACES)[number]
  * The place a notice names, and its word. A team leader's ask is the team's; a call that says its place names that; one about a basket
  * the basket; else nobody knows it yet and the notice says so. Only a call from the station it hangs on names that station.
  */
-export function toldPlaceOf(call: CallPlaceFacts & { readonly stationCode: string; readonly basket: string | null; readonly team: string | null }, locale: PlaceLocale): { readonly told: ToldPlace; readonly label: string } {
+export function toldPlaceOf(call: CallPlaceFacts & { readonly stationCode: string; readonly basket: string | null; readonly team: string | null }, locale: ReaderLocale): { readonly told: ToldPlace; readonly label: string } {
   if (call.team !== null) return { told: 'TEAM', label: call.team }
   if (!call.standsElsewhere) return { told: 'STATION', label: call.stationCode }
   if (call.place !== null) return { told: 'NEAR', label: call.place }
@@ -68,7 +101,9 @@ export function toldPlaceOf(call: CallPlaceFacts & { readonly stationCode: strin
  * The kinds of help that are one call per PERSON, also at one station: two people hurt at one station are two calls. Every other kind is one
  * call per station (the machine is down once, whoever says it). The database keeps the same list (HelpCall.perPerson).
  */
-export const PER_PERSON_CODES: readonly string[] = Object.freeze(['SAFETY'])
+/** A person is hurt: the call every site has, whatever its list says. */
+export const SAFETY_CODE = 'SAFETY' as const
+export const PER_PERSON_CODES: readonly string[] = Object.freeze([SAFETY_CODE])
 export const isPerPersonCode = (code: string): boolean => PER_PERSON_CODES.includes(code)
 
 /**

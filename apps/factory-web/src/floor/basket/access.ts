@@ -12,8 +12,7 @@ import type { RaiseOutcome } from './help/model'
  *                a site with no such type (none, or the office switched it off): the button opens the Ask window as before
  *   one tap      today's raise (POST /production/calls/station with the type and the basket, online first; saved on the phone with
  *                no network): told, already told or saved = asked; no department picked = the pick's words; else the refusal
- *   opens        the basket reads again when the floor's live stream says a call was answered or a give changed (only while the
- *                chip stands): the team leader's Answered gives it, and it opens for the asker
+ *   opens        the page renews itself (page/renew.ts): the team leader's Answered gives the basket, and it opens for the asker
  */
 
 export type LockFoot = 'asked' | 'oneTap' | 'window'
@@ -24,12 +23,6 @@ export function lockFootOf(read: Pick<BasketRead, 'restricted' | 'access'>, aske
   if (askedHere || read.access?.asked) return 'asked'
   return read.access?.typeId ? 'oneTap' : 'window'
 }
-
-/** The live changes the locked basket reads again on while its ask waits: a call answered, a give made (dispatch). */
-export const ACCESS_LIVE_TYPES = ['help_call.answered', 'dispatch.assignment_changed'] as const
-
-/** True for a live change the locked basket reads again on. */
-export const accessReadsAgainOn = (type: string): boolean => (ACCESS_LIVE_TYPES as readonly string[]).includes(type)
 
 /** The one tap's outcome as the page keeps it: asked (the chip), or the problem the lock says in words. */
 export function accessOutcomeOf(outcome: RaiseOutcome, pickWords: string): { readonly asked: boolean; readonly problem: TaskProblem | null } {

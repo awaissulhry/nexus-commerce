@@ -41,10 +41,11 @@ const companyA = seedUuid(NS, 'company:A')
 const P1 = seedUuid(NS, 'party:P1')
 const SO1 = seedUuid(NS, 'sales:SO1')
 const colleague = newId()
+const designer = newId()
 type Json = Record<string, any>
 const admin = async <R = Json>(sql: string, values: unknown[] = []): Promise<R[]> => (await h.db.admin.query(sql, values)).rows as R[]
 let counter = 0
-const office = (permissions: Permission[], parties: Grant['parties'] = 'all'): SessionContext => ({ audience: 'office', tenantId: T, actorId: newId(), grants: [{ permissions, companies: 'all', sites: 'all', parties }] })
+const office = (permissions: Permission[], parties: Grant['parties'] = 'all', actorId: string = newId()): SessionContext => ({ audience: 'office', tenantId: T, actorId, grants: [{ permissions, companies: 'all', sites: 'all', parties }] })
 const SESSIONS: Record<string, () => SessionContext> = {
   everyBrand: () => office(['files.read', 'files.upload', 'files.manage']),
   alphaOnly: () => office(['files.read'], [P1]),
@@ -55,7 +56,7 @@ const SESSIONS: Record<string, () => SessionContext> = {
   peopleUploader: () => office(['files.read', 'files.upload', 'files.manage', 'users.view']),
   // Session 6 (N22): a shipment's files ask shipping.view (../threads/records THREAD_GATES). The designer: its role template's rights.
   shipping: () => office(['files.read', 'files.upload', 'files.manage', 'shipping.view']),
-  designer: () => office([...templateOf('designer')!.permissions]),
+  designer: () => office([...templateOf('designer')!.permissions], 'all', designer),
 }
 
 async function call(session: string, method: 'GET' | 'POST' | 'PUT', url: string, body?: unknown): Promise<{ status: number; body: Json }> {
@@ -87,6 +88,7 @@ beforeAll(async () => {
   second = await seedSecondBrand({ db: h.database, namespace: NS })
   await admin(`UPDATE "IntegrationAccount" SET "rateLimitPerMinute" = 6000, "rateLimitBurst" = 1000 WHERE "tenantId" = $1 AND provider = 'R2'`, [T])
   await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, 'colleague.th029@example.com', 'Made-up colleague', 'ACTIVE')`, [colleague, T])
+  await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, 'designer.scope@example.com', 'Made-up designer', 'ACTIVE')`, [designer, T])
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
     { database: h.database, routesRoot: fileURLToPath(new URL('../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])]?.() ?? null) },
@@ -138,7 +140,7 @@ describe('T26: a person limited to brand A opens brand B’s file by id: 404 (B-
 })
 
 describe('session 6 (N22): a shipment’s files ask shipping.view beside files.read', () => {
-  it('the designer lists none and opens none by id; the order’s own files stay open to them', async () => {
+  it('the designer lists none and opens none by id', async () => {
     for (const url of [`/files/${shipmentFile.id}`, `/files/${shipmentFile.id}/download`, `/files/${shipmentFile.id}/preview`, `/files/${shipmentFile.id}/versions`]) {
       const answer = await call('designer', 'GET', url)
       expect(answer.status, `${url}: ${JSON.stringify(answer.body)}`).toBe(404)
@@ -147,7 +149,19 @@ describe('session 6 (N22): a shipment’s files ask shipping.view beside files.r
     const listed = await call('designer', 'GET', `/files?recordType=Shipment&recordId=${shipment}`)
     expect(listed.body.files).toEqual([])
     expect(JSON.stringify(listed.body)).not.toContain(SHIPMENT_PAPER)
-    expect((await call('designer', 'GET', `/files/${alphaFile.id}`)).status).toBe(200)
+  })
+
+  it('an order’s own files open to a designer once they are on that order, and are not there before (threads/order-wall)', async () => {
+    const seen = async () => [
+      ...(await Promise.all([`/files/${alphaFile.id}`, `/files/${alphaFile.id}/versions`].map(async (url) => (await call('designer', 'GET', url)).status))),
+      ((await call('designer', 'GET', `/files?recordType=SalesOrder&recordId=${SO1}`)).body.files as Json[]).map((file) => file.id).includes(alphaFile.id),
+    ]
+    expect(await seen()).toEqual([404, 404, false])
+    // The office gives them the order.
+    await admin(`INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason, "createdById") VALUES ($1, $2, 'SalesOrder', $3, $4, 'ADDED', $5)`, [newId(), T, SO1, designer, colleague])
+    expect(await seen()).toEqual([200, 200, true])
+    // Another order's file stays away.
+    expect((await call('designer', 'GET', `/files/${betaFile.id}`)).status).toBe(404)
   })
 
   it('a person who may view shipments lists it and opens it', async () => {

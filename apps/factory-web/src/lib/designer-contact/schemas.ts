@@ -22,6 +22,8 @@ export type Contact = z.infer<typeof contactSchema>
 
 export const contactsSchema = z.object({
   party: z.object({ id: z.string(), code: z.string(), name: z.string() }),
+  /** Every design asked on this order is approved. */
+  designApproved: z.boolean().default(false),
   designers: z.array(z.object({ user: person, works: z.boolean().default(false), step: z.enum(CONTACT_STEPS), here: contactSchema.nullable(), all: contactSchema.nullable() })),
   mayChange: z.boolean(),
 })
@@ -45,6 +47,7 @@ export const passSchema = z.object({
   sentMessageId: z.string().nullable(),
   change: z.object({ requestId: z.string(), status: z.string(), words: z.string().nullable() }).nullable(),
   design: z.object({ fileId: z.string().nullable(), number: z.string().nullable(), language: z.enum(['it', 'en']) }).nullable().default(null),
+  approval: z.object({ requestId: z.string(), version: z.number(), status: z.string(), by: z.string().nullable(), at: z.string().nullable(), takeBack: z.boolean() }).nullable().default(null),
   at: z.string(),
   moved: z.object({ at: z.string(), by: z.string().nullable(), words: z.string().nullable(), stopped: z.boolean() }).nullable(),
   may: z.object({ send: z.boolean(), decline: z.boolean(), takeBack: z.boolean(), undo: z.boolean() }),

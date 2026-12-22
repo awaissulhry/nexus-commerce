@@ -3,7 +3,7 @@ import { PassThrough } from 'node:stream'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { Redis } from 'ioredis'
 import { EVENT_CATALOGUE, type EventCatalogue } from '@nexus/factory-domain/events/catalogue'
-import { liveMessage, type LiveMessage } from '@nexus/factory-domain/events/envelope'
+import { liveMessage, type LiveMessage, type LiveView } from '@nexus/factory-domain/events/envelope'
 import { liveViewFor } from '@nexus/factory-domain/events/live'
 // B-W2b-167: the partner audience (one live channel per portal session, its own party's events only).
 import { partnerLiveViewFor } from '@nexus/factory-domain/portal/notifications/live'
@@ -195,6 +195,8 @@ export interface LiveStreamOptions {
    * before (a second tab, a reconnect that overtook the old socket). Office and floor streams pass none.
    */
   readonly session?: string
+  /** A wall that needs the database (platform/threads/live-wall.ts): asked per message, in order; a no, or no answer, sends nothing. */
+  readonly wall?: ((view: LiveView) => Promise<boolean>) | undefined
 }
 
 /** B-W2b-167: the open partner stream of each portal session (its closer). */
@@ -240,10 +242,19 @@ export async function serveLiveStream(request: FastifyRequest, reply: FastifyRep
     stream.write(text)
   }
 
+  const tell = (view: LiveView): void => send(`id: ${view.eventId}\nevent: change\ndata: ${JSON.stringify(view)}\n\n`)
+  /** The messages a wall is asked about, one after another (they arrive in order). */
+  let turn: Promise<void> = Promise.resolve()
+
   reply.raw.once('close', close)
   const stop = await options.feed.listen(context.tenantId, (message) => {
     const view = viewFor(message, actor, catalogue)
-    if (view) send(`id: ${view.eventId}\nevent: change\ndata: ${JSON.stringify(view)}\n\n`)
+    if (!view) return
+    const { wall } = options
+    if (wall === undefined) return tell(view)
+    turn = turn.then(async () => {
+      if (open && (await wall(view))) tell(view)
+    }).catch(() => undefined)
   })
   if (!open) {
     // The screen left while the subscription was being made.

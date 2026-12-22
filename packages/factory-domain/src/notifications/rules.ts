@@ -115,6 +115,10 @@ export const MESSAGE_TEMPLATES = {
   // heard it ({record}: the device; {title}: its kind, station and person).
   'notifications.calls.placeTold': { en: 'Help call: the person is near {record}: {title}', it: 'Chiamata di aiuto: la persona è vicino a {record}: {title}' },
   'notifications.calls.notSent': { en: 'A help call on {record}, pressed at {time}, did not go out. Look for the person: {title}', it: 'Una chiamata di aiuto su {record}, premuta: {time}, non è partita. Cerca la persona: {title}' },
+  // A worker's question to the designer (modules/production/calls/designer-asks.ts): to the designers on the order; with nobody on it, to who
+  // may put a designer on it ({record}: the order; {title}: what is asked, the basket).
+  'notifications.calls.askedDesigner': { en: 'A worker asks you about order {record}: {title}', it: 'Un operaio ti chiede dell’ordine {record}: {title}' },
+  'notifications.calls.askedNoDesigner': { en: 'A worker asks the designer about order {record}, and no designer is on it: {title}', it: 'Un operaio chiede al designer dell’ordine {record}, ma nessun designer ci lavora: {title}' },
   // owb-fl3 (S5 floor, R53): a help call still open after its type's minutes, to the office ({record}: the station; {title}: the type, line and minutes).
   'notifications.calls.escalated': { en: 'Help call at station {record} still open: {title}', it: 'Chiamata di aiuto alla postazione {record} ancora aperta: {title}' },
   'notifications.calls.escalatedNear': { en: 'Help call near {record} still open: {title}', it: 'Chiamata di aiuto vicino a {record} ancora aperta: {title}' },
@@ -299,6 +303,7 @@ export const MESSAGE_TEMPLATES = {
   'notifications.packages.agreed': { en: '{customer} said yes to the change of package {record}: pack it', it: '{customer} ha detto sì alla modifica del pacco {record}: preparalo' },
   'notifications.packages.takenBack': { en: '{customer} took package {record} back: nothing to do', it: '{customer} ha ritirato il pacco {record}: non c’è nulla da fare' },
   'notifications.packages.stop': { en: '{customer} asks to stop package {record} while it is packed: stop it, or say it is too late', it: '{customer} chiede di fermare il pacco {record} mentre viene preparato: fermalo o di’ che è troppo tardi' },
+  'notifications.packages.unbilled': { en: 'The price of the transport of package {record} of {customer}{figure} is on no shipment now: bill it by hand', it: 'Il prezzo del trasporto del pacco {record} di {customer}{figure} non è più su nessuna spedizione: fatturalo a mano' },
   'notifications.packages.proposed': { en: 'The packing table proposes something else for package {record} of {customer}: answer it', it: 'Il banco di imballaggio propone altro per il pacco {record} di {customer}: rispondi' },
   // B-W2b-402 (FIN-128; modules/receivables/notices): a payment recorded, to who follows the customer and whose orders it pays
   // ({record}: the customer; {figure}: the amount, with the price grain); a deposit paid, to the order's maker and who releases

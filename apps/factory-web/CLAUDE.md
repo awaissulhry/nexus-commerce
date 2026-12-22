@@ -73,7 +73,8 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   order to `POST /floor/sync` when the network is back, on view, after each action and every 20 s; receipts,
   inspections, releases and serials never queue (Home says what waits). A screen that tries the route first falls back to
   the queue through `queue/online-first.ts` (or `enqueue(kind, payload, clientEventId)` itself): the try and the retry are
-  ONE client id, because a network failure says nothing of the office (B-W2b-77). The shell's banner counts come from
+  ONE client id, because a network failure says nothing of the office (B-W2b-77). A call for help (`keepsWhenBusy`) is also kept when the
+  office is busy or fails (503, 500, 429); every other act shows that answer. The shell's banner counts come from
   `floor/shell/banner.ts`; dev builds expose the queue as `window.__nexusFloorQueue` for the live check (never in a
   production build). One client root (`floor/FloorApp.tsx`, mounted by the group's
   layout) knows the device (`GET /floor/device`) and the operator (`GET /floor/me`), speaks the operator's language
@@ -84,6 +85,12 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   work centre, tiles = mode AND permission, only built pages open; `homeTiles` = every tile, the scan router reads it,
   `tilePage` = what one page shows, B-W2b-73: more than six, a More tile) and `floor/scan/scan-model.ts` (the scan router);
   calls in `floor/api.ts`. A step that builds a floor page sets its tile `built` in `TILE_RULES`.
+- `src/floor/basket/page/renew.ts` — the open basket page reads itself again: live changes about this basket, the phone wakes, every 30 s while a
+  call is open; never while somebody types or an act is on its way. Such a read is quiet: when it fails the page stays.
+- `src/floor/calls/` — somebody calls ME: `use-calls.ts` (in FloorApp; `GET /production/calls/for-me`, live, on a beat, when the screen wakes) feeds
+  `FrameModel.calls`, so `CallsStrip` stands first on EVERY floor page and Baskets carries the number; a page never lists such a call again
+  (`store.calledIds`). `heard.ts` + `HeardLine` = the one true sentence for the caller (sent to whom and not seen yet, seen, or nobody has it): never
+  write that somebody knows before they do. The red button (`tasks/help/hurt.ts` `pressHurt`) asks nothing of the device and goes by the code SAFETY.
 - `src/floor/moves.ts` (B-W2b-F6) — a floor move with the network gone. A screen moves with `useFloorRouter()` (FloorApp), never Next's `useRouter` (a test holds it). A move needs no network between `FLOOR_PAGES` (Home, every tile, what the frame and the menu open): FloorApp prefetches them whole while online and `experimental.staleTimes.static` keeps that a day; a page once on screen, which Next does not prefetch, stays by its `export const unstable_dynamicStaleTime = 86_400`. `experimental.useOffline` makes Next wait instead of falling back to a full page load (the browser's error page: a kiosk has no reload button). A page the tablet does not hold: `FloorMoves` takes the waiting move back, the frame says why (`frame.moveHeld`). A new floor page joins `FLOOR_PAGES` and exports the stale time. `tasks/scans/left.ts`: what a person typed on Operation comes back with the bundle after a move, and an offline Home offers Continue. No service worker and no offline shell (B-W0-30): a real reload offline ends on the browser's error page. A check of any of this needs `next start` behind a TCP proxy: `next dev` has no prefetch, and Playwright's `setOffline` alone leaves sockets open.
 - `src/floor/tasks/pack/` — SCR-098 the packing bench (W1 B-W1-46; B-W2b-387 on B-W2b-384's API, catalogue `floor-pack-depth` beside `floor-pack`): `carton/` Scan into the carton — `GET …/cartons` (the bench) beside W1's packing view; ONE `POST …/scan` per garment, offline the floor-sync kind `shipping.carton.scan` through `queue/online-first.ts` (same body online and queued: {code, cellId?}; the queue adds the tablet's time); a refusal flashes by its code (`refusal/<CODE>`, words in `refusal.*`), SIZE_NEEDED makes the batch's sizes buttons on `view/PackSizeGrid` (a stand-in for SizeGridView with packed of ordered and a tap), take-out online only, Close carton = packaging + weight → ONE `POST …/close` (marks printed, else `marks.problem` in words + Print again + the marks PDF made here in the DS PdfViewer, printed from the tablet), MARKS_NOT_PRINTED → `…/marks/print`; live on the shipment's events + a 30 s beat + a kept scan settling. `done/` Packed's summary from what happened. `src/floor/tasks/scan/result/carton/` — Scan anything's carton card (`GET /shipping/cartons/scan`; the lookup `carton`, shipping.pack, only for a code shaped like marks, last); its "Open its shipment in Pack" hands the marks code to the bench, which opens the shipment.
 - `src/floor/tasks/myday/` — SCR-171 My day (B-W2b-68; `/floor/myday`, catalogue `floor-myday`): the one floor screen with money, the worker's own, on a tablet other people can see. The figures live in the container's state only (never `AsOfMemory`, a cache, the queue or storage; the only thing kept is the ids of answers opened, for the tile's badge), and leave with another person (`key`), the tab out of view, the network, Done, and 60 s without a touch (the last 10 hide them). It always opens on the PIN.
@@ -106,6 +113,9 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   B-W2b-F16: a session that ends sends `signInHref(next, ended)` (`model.ts sessionEndOf`: the idle clock → `ended=idle`; a 401 before it,
   or the 12 hours → `ended=revoked`); a chosen sign-out sends none. A cut ticket's number (`CT…-YYYY-N`) is read before the carton rule
   (`floor/scan/scan-model.ts isCutTicketNumber`: a free code with `cutTicket`): Home opens Fabric cutting with it at a cutting table.
+  A label code has its hyphens where a label prints them, or none (factory-domain numbering/scan-id `splitAsPrinted`): an office number
+  (`WO-2026-03942`, a batch `BT-…`) is never "misread". A design page carries its one basket's code, else its work order's number: `pageBasketsFor`
+  opens its basket or lists them. A new printed code gets its line in `floor/scan/every-code.vitest.test.ts` (from the maker to the reader).
   `nav/portal-nav.ts` is THE merge point of every portal page: an area/page sets its `built`, a record page its line in
   `RECORD_PAGES` (`/open/<type>/<id>`, the API's links, opens it; else the generic page, B-TH-274). Pages read
   `usePortalFrame()` (session, prefix, `api` that moves the idle clock, `access`, `ask`), fill the band with `usePortalBand`,
@@ -296,6 +306,9 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
 - `src/shell/` — the frames: `office/` (SCR-003), `switcher/` (SCR-002), `palette/` (SCR-004), `links/` (SCR-028),
   `nav/office-nav.ts` (assembles the area manifests). `src/areas/<area>/nav.ts` — one navigation declaration per area.
 - `src/lib/` — shared by every view: `api/` (the client), `session/`, `i18n/`, `theme/`, `pdf/`, `links/`, `design/`.
+- A stored file's picture is drawn with `lib/store-address` (`StoreImage`, `StoreThumbnail`), never a plain `<img>`: it renews an address that ran out, and it draws the first page of a PDF (`lib/pdf/held-pdf.ts`, once per file, two at a time), because a design is often a PDF.
+- A page that shows a PDF prints the file, never itself: `printPdf` (`lib/print-pdf.ts`; bytes, an address, or several files in one
+  print). `window.print()` is for a page that is real HTML; `lib/print-pdf.vitest.test.ts` holds it.
 - `src/areas/products/styles/` — Products › Styles (SCR-040 list, SCR-041 … SCR-045 the Style studio): `api.ts` (every call, checked
   against factory-domain's own contracts), `model.ts` (pure rules), `list/`, `record/` (studio shell, Overview, Colourways &
   sizes), `bom/`, `routing/`, `cost/`, `compliance/` (the revision tabs), `demo/fixtures.ts` (made-up data for the design cases).
@@ -348,7 +361,7 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
 - `src/areas/admin/documents/looks/` — how papers look (catalogue `admin-looks`, CSS `fw-lk-`, `fw-lkd-` designer, `fw-lkp-` paper;
   SCR-014-looks, SCR-014-designer, SCR-081-paper). `paper/on-screen.ts` composes and arranges a paper with factory-domain's own functions,
   `paper/view/PaperView.tsx` draws it in points of its width: never place or word anything of a paper here, change `documents/look/`
-  and the PDF follows. The designer (`/admin/documents/looks/<id>`, `?invoice=` for one draft) keeps its rules pure in
+  and the PDF follows. The designer (`/admin/documents/looks/<id>`, `?invoice=` for one draft, `?other=` another version begun) keeps its rules pure in
   `designer/model.ts` (each act: a design → the next one, so Undo is the one before; its floors are the server's, `smallestSpan` / `smallestWidth`) and `designer/pull.ts` (where a pull lands);
   DesignerPage saves by itself, one save at a time. `invoice/InvoicePaperCard.tsx` is mounted on a draft invoice (the depth slot
   `paper`). A person without money.price gets a made-up invoice, always.
@@ -422,6 +435,7 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   (`type.<Type>`, `chip.<Type>`, new status codes) to `messages/*/search.json` and the type to `SEARCH_TYPES`, its icon to
   `RecordTypeIcon` and its view permission to `SEARCH_VIEW_PERMISSIONS` (B-W2b-23: 32 types; a type without a page of its own,
   `Ddt`, opens its record panels — the navigation test's PANELS_ONLY).
+- `src/record-panels/standard-label/` — "Make the standard label" in one press (`StandardLabelAct`, catalogue `standard-label`), drawn on the page that stopped for it: Print and start the work, Quality check. A view gets it as `labelAct(styleId)` from its container.
 - `src/record-panels/` — what stays of the old record panels (B-TH-280 removed RecordPanels, its Thread / Files / History /
   Tasks panels and its print form): the shared record modules — `api.ts` (threads, files, uploads), `store.ts`, `live.ts`
   (`useLiveChanges`), `model.ts` (file words, upload rules, live parts), `i18n.tsx` (`WithMessages`: a screen with its own
@@ -443,7 +457,7 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   frame, CheckList = the DS CheckList over the gate in words, step-up hook + DS StepUpModal, live hook, `qualityCan`, the lot schema);
   catalogues `quality`, `lab`, `register`.
 - `src/areas/quality/settings/` — Quality › Settings › Quality rules (B-W2b-118; SCR-260 `/quality/settings?scope=all&rule=<id>|new`, catalogue `quality-rules`): whose rules (this company / every company; a company follows every company where it keeps nothing), Separation of duties and four-eyes (radio cards, the conditions, the customers, the hold release; EditModeBar ⌘S; a looser rule = `model.ts dutiesLooseningsOf` → the confirm in words with the reason → the step-up), Result rules, Who signs always (locked and fixed rules with their why, scans per site, the separations every role keeps), Alerts and escalation (the list frame, the rule dialog, Test: send to me). `RECORD_PAGES.QualityAlertRule`. B-W2b-118 also builds the Severity, Causes and Leather grades tabs of `areas/quality/defects/` (`vocabulary.ts`, `view/VocabularyTabs.tsx`, catalogue `defects-vocab`).
-- `src/areas/quality/check/` — Quality › Quality check (`/quality/check?tab=notGood|released&open=<basket>`, catalogue `quality-check`, CSS prefix `fw-qc-`): Waiting (the list + the pane of the baskets chosen), Not good, Released; one press for one or many with one code (`model.ts` holds what is sent: only what was ticked, a basket added later clears the ticks), the released ones in the shared Undo toast, "Not good: send back…" = a move BACK with one word. The phone's twin is `src/floor/basket/check/` (tiles whose points stand on a sheet before the tick, "Passed and release" + PIN, what a checked basket waits for, "Released today"). Every other check (incoming, in-line, plans, New inspection, Take back…) stays on `/quality/inspections`.
+- `src/areas/quality/check/` — Quality › Quality check (`/quality/check?tab=notGood|released&open=<basket>`, catalogue `quality-check`, CSS prefix `fw-qc-`): Waiting (the list + the pane of the baskets chosen), Not good, Released; one press for one or many with one code (`model.ts` holds what is sent: only what was ticked, a basket added later clears the ticks), the released ones in the shared Undo toast, "Not good: send back…" = a move BACK with one word. The phone's twin is `src/floor/basket/check/` (tiles whose points stand on a sheet before the tick, "Passed and release" + PIN, what a checked basket waits for, "Released today"). Both say before the check what its release would wait for and who adds it (the office: the button to add it, for whoever may); the press then says "Passed", and the PIN window that it is not released yet. A label nobody can print: whoever may release says why it goes without one, on the page (`view/WithoutLabel`, the phone's `LabelSheet`; said once for an order, kept for its next pieces of that visit). Every other check (incoming, in-line, plans, New inspection, Take back…) stays on `/quality/inspections`.
 - `src/areas/quality/complaints/` — Quality › Problems › Complaints (B-W2a-65; SCR-113-complaints list, SCR-113-complaint the record; catalogue `complaints`): `?view=new|safety|dueSoon|open|answeredMonth|closed|all` (the tiles = named filters), `?category=` `?severity=` `?mine=1` `?q=`, `?new=1` Log complaint (a scanned serial fills customer, garment, order, shipment through `POST /quality/complaints/preview`; photos after logging through the generic files routes), `?open=<id>` the triage DetailModal (J / K over the NEW queue; Safety asks `ComplaintSafetyConfirm`, which names who is told from `/quality/complaints/people`); the danger safety banner (one at a time, never timed out; Acknowledge = the owner's `quality.complaints.acknowledge`); the record `?tab=complaint|linked|activity` (`?do=ncr|register` from the list's verbs; NCR via POST /quality/ncr from Complaint, repair via POST /sales/repairs {complaintId}); held steps are the API's `held/<CODE>` in words (`held.<CODE>`).
 - `src/areas/quality/reports/` — Quality › Reports › Quality reports (B-W2b-138; SCR-147 `/quality/reports?from=&to=&compare=0&by=line|operation|supplier|style&line=`, SCR-147-print `/quality/reports/print` (design tab:qr-pdf, the browser saves the PDF); catalogue `quality-reports`; CSS prefix `fw-qr-`): `api.ts` (the four reads), `model.ts` (pure: address, where each number leads — a list's page only once built (OFFICE_PAGES) and in the role, else the tile says why —, words, chart rows, CSV rows), `ReportsPage.tsx` (each panel reads and fails on its own; live re-read debounced), `view/{ReportsView,Panels,ArrangeDialog}.tsx` (Arrange = the DS PreferencesModal over the panels with the widths in its side slot, saved per person on this device). Groups only: a group too small to hide one person shows no figure (`tooFew`), in words; no person anywhere (ANA-075).
 - B-W2a-40 (every day at Home): `src/areas/home/notifications/` (SCR-005, `/home/notifications?tab=&state=`, catalogue
@@ -723,8 +737,8 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   B-W2b-137: `floor/tasks/incident/` (SCR-230, `/floor/incident`, tile `incident` on every station mode, a line tablet and a phone,
   kept on Home's first page with the Line view and Scan anything; catalogue `floor-incident`; on the API of B-W2b-125): someone
   hurt first (112 is factory-domain's EMERGENCY_NUMBER, so it shows before any read; the site's first aiders from
-  `GET /safety/floor/incidents/start`; the call for help in one tap = the station's Safety call, else its team leader's, queued as
-  `andon.call.send`), then What → Where ("Here: this station" first) → Send, three taps (the DS ReasonGrid moves on by a tap or
+  `GET /safety/floor/incidents/start`; the red button = the call for a person hurt, by its code, from every
+  device (`pressHurt`), the place asked on the page once it is out), then What → Where ("Here: this station" first) → Send, three taps (the DS ReasonGrid moves on by a tap or
   Enter, never by an arrow). With the name: the queue's `safety.incident.report` FIRST, not an online try (the API hashes the
   report's time, so a try and a queued retry of one id would be refused as a reused id). Without the name (a near miss or a
   hazard naming nobody): online only, one key kept until answered, held in the page with the network gone, never stored.
@@ -872,6 +886,8 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   contact (`ContactMenu`), the cards over the box, "Pass to <designer>" (`areas/_shared/record-thread/use-designer-wall.tsx`), every open
   contact (`OpenContacts`, People by customer). A design reaches a customer ONE way: `areas/_shared/design-look/` "Look and send…", then
   "Send to <customer>"; no page sends one without the look.
+- "Chat" beside a worker's question (`lib/record-frame/chat-start.ts` `startOnFloor(record, ask)`): the box opens on "For the floor" and holds the
+  question (`ComposerDraft.ask`); Send answers it on its basket (`areas/_shared/record-thread/api.ts answerFloorAsk`), never "Which work order?".
 - An answer to a message for the floor in an order's chat goes to the floor (`composer/model` answersFloor; POST …/floor-notes with
   `replyToMessageId`: the server finds the work order and the basket); `message.floor.open` false: Send waits, said before the press.
 

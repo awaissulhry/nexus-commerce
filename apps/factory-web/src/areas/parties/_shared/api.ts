@@ -188,7 +188,7 @@ export type PartyWorkGroup = (typeof PARTY_WORK_GROUPS)[number]
 /** `band=true`: where the work of the view's customers stands — counts only, never an amount. */
 export const partyWorkBandSchema = z.object({
   groups: z.array(z.object({ group: z.enum(PARTY_WORK_GROUPS), customers: z.number(), orders: z.number().nullable() })),
-  needsUs: z.object({ requests: z.number(), replies: z.number(), late: z.number(), repliesComplete: z.boolean() }),
+  needsUs: z.object({ requests: z.number(), replies: z.number(), late: z.number(), others: z.number().optional(), repliesComplete: z.boolean() }),
   notSent: z.object({ waitsForYes: z.number() }), // owr-s2-f15dep: an open deposit is never a why
   /** Every grant of the reader's orders.view names its customers: the band reads "Your customers". */
   limited: z.boolean(),

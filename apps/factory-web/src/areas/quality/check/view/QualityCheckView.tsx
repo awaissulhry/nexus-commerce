@@ -48,7 +48,7 @@ export function QualityCheckView({ model, onAction }: { readonly model: QualityC
         }
       />
       <NoticeBanner notice={model.notice} namespace={CHECK_NS} onDismiss={() => onAction({ type: 'dismiss' })} />
-      {model.outcome ? <OutcomeLines outcome={model.outcome} onDismiss={() => onAction({ type: 'dismiss' })} /> : null}
+      {model.outcome ? <OutcomeLines outcome={model.outcome} prefix={model.prefix} labelAct={model.labelAct} onDismiss={() => onAction({ type: 'dismiss' })} /> : null}
       <Card>
         <div className="fw-qc-tabs">
           <Tabs ariaLabel={t('title')} tabs={TABS.map((id) => ({ id, label: t(`tab.${id}`), count: counts[id] }))} active={model.tab} onChange={(id) => onAction({ type: 'tab', tab: id as QualityCheckModel['tab'] })} overflow="scroll" />
@@ -140,7 +140,7 @@ function WaitingList({ model, rows, onAction }: { readonly model: QualityCheckMo
                       row={row}
                       name={
                         <button type="button" className="fw-qc-name" aria-pressed={on} onClick={(event) => (event.stopPropagation(), onAction({ type: 'choose', bundleId: row.bundleId }))}>
-                          {pieceName(row)}
+                          {pieceName(row, t('toMeasure'))}
                         </button>
                       }
                     >
@@ -226,7 +226,7 @@ function NotGoodTab({ model, rows }: { readonly model: QualityCheckModel; readon
             {group.rows.map((row) => (
               <tr key={row.bundleId}>
                 <td>
-                  <Piece row={row} name={<PieceLink prefix={model.can.bundles ? model.prefix : null} bundleId={row.bundleId} name={pieceName(row)} />} />
+                  <Piece row={row} name={<PieceLink prefix={model.can.bundles ? model.prefix : null} bundleId={row.bundleId} name={pieceName(row, t('toMeasure'))} />} />
                 </td>
                 <td>{dash(row.note ? faultOfNote(row.note, locale) : null)}</td>
                 <td>{dash(row.department)}</td>

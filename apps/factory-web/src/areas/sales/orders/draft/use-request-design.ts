@@ -1,15 +1,16 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { useToast } from '@nexus/ui/components'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { ApiClient } from '../../../../lib/api/client'
-import type { Locale } from '../../../../lib/i18n/locales'
 import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
+import { inItsPlace, onlyReplaces } from '../../../_shared/design-look/replaces'
 import { askApproval, readRecordRequests, type OfficeRequest } from '../../../../record-panels/approvals/api'
 import { getParty } from '../../quotes/api'
 import { confirmationRecipient } from '../depth/model'
 import { romeToday } from '../model'
-import { flowWordsFor, useFlowWords } from '../record/flow-words'
+import { designQuestion, useFlowWords } from '../record/flow-words'
 import type { RequestBand } from '../record/band/api'
 import { designAskBodyOf, designStateOf, designWithHelpOf, flowProblemOf, maySendDesign, readsDesignState, type DesignState } from '../record/band/model'
 import { isDesigner } from '../../../../lib/session/designer' // the designer's wall
@@ -48,7 +49,7 @@ export interface RequestDesign {
   /** Read the design again (after "Decide for <customer>…" or a live change). */
   readonly reread: () => void
   /** "Look and send…": the design before it goes to the customer (areas/_shared/design-look). */
-  readonly look: { readonly open: boolean; readonly fileId: string | null; readonly busy: boolean; readonly onSend: () => void; readonly onClose: () => void }
+  readonly look: { readonly open: boolean; readonly fileId: string | null; readonly busy: boolean; /** An older one still waits: this one takes its place. */ readonly replaces: boolean; readonly onSend: () => void; readonly onClose: () => void }
 }
 
 const OPEN_STATES: readonly string[] = ['DRAFT', 'SENT']
@@ -67,7 +68,9 @@ export function useRequestDesign(input: { readonly api: ApiClient; readonly perm
   // The designer's wall: whether this reader's design goes to the office (the read says it), and whether it has it.
   const [toOffice, setToOffice] = useState(isDesigner(permissions))
   const [withOffice, setWithOffice] = useState(false)
+  const { toast } = useToast()
   const [looking, setLooking] = useState(false)
+  const [replaces, setReplaces] = useState(false)
 
   const reread = useCallback(() => {
     if (!reads || !requestId) return
@@ -91,32 +94,34 @@ export function useRequestDesign(input: { readonly api: ApiClient; readonly perm
       setProblem(null)
       setLinkOnce(null)
       setWithOffice(false)
-      const say = flowWordsFor(send.language as Locale, 'outside')
       // The confirmation's recipient (a party read refused or failed: none — the portal task, and the link once).
       const recipient = partyId ? getParty(api, partyId).then((party) => confirmationRecipient(party.contacts, null)).catch(() => null) : Promise.resolve(null)
       recipient
-        .then((to) => askApproval(api, { ...designAskBodyOf({ orderId: requestId, recordType: 'PortalOrderRequest', number: words, pictureFileId: send.pictureFileId, language: send.language, today: romeToday(), question: (n) => say('design.question', { number: n }), recipient: to }), ...(override ? { override } : {}) }))
+        .then((to) => askApproval(api, { ...designAskBodyOf({ orderId: requestId, recordType: 'PortalOrderRequest', number: words, pictureFileId: send.pictureFileId, language: send.language, today: romeToday(), question: designQuestion, recipient: to }), ...(override ? { override } : {}) }))
         .then((answer) => {
           setWarnings(null)
           setLooking(false)
           setLinkOnce(answer.url)
           setWithOffice(answer.request === null)
+          toast(office(answer.request === null ? 'design.withOffice' : 'design.sent'), 'success')
           reread()
         })
         .catch((error: unknown) => {
           const found = overrideWarningsOf(error)
+          if (!override && onlyReplaces(found)) return setReplaces(true) // the look says it, and its own act sends it in the old one's place
           if (found && !override) setLooking(false)
           if (found && !override) return setWarnings(found.map((warning) => (warning.code === 'REPLACES_WAITING' ? { ...warning, words: office('design.replaces') } : warning)))
           setProblem(flowProblemOf(error, 'design.failed').key)
         })
         .finally(() => setBusy(false))
     },
-    [api, requestId, send, busy, maySend, partyId, words, office, reread],
+    [api, requestId, send, busy, maySend, partyId, words, office, reread, toast],
   )
 
   const lookFirst = () => {
     if (!send || busy) return
     setProblem(null)
+    setReplaces(approvals === 'WAITS')
     setLooking(true)
   }
 
@@ -138,6 +143,6 @@ export function useRequestDesign(input: { readonly api: ApiClient; readonly perm
       : null,
     override: { warnings, busy, onSend: (override: OverrideInput) => onSend(override), onClose: () => setWarnings(null) },
     reread,
-    look: { open: looking, fileId: send?.pictureFileId ?? null, busy, onSend: () => onSend(), onClose: () => setLooking(false) },
+    look: { open: looking, fileId: send?.pictureFileId ?? null, busy, replaces, onSend: () => onSend(replaces ? inItsPlace(office('design.replacedBy')) : undefined), onClose: () => setLooking(false) },
   }
 }

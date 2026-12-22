@@ -193,6 +193,21 @@ describe('B-CP-079: "Ask the factory designer" from a portal thread', { timeout:
     }
   })
 
+  it('the name is of a person who is asked: with a factory designer first and a backup of the office, the backup alone is named and rung', async () => {
+    await slot(world.p1, dina.id, marta.id)
+    try {
+      const asked = await post(buyerA, sent, 'Made-up: can the badge stand a little higher?')
+      expect(asked.status, JSON.stringify(asked.body)).toBe(201)
+      expect(asked.body.designerAsk).toEqual({ asked: true, name: marta.name, words: designerAskWords('ASKED', buyerALocale, marta.name) })
+      expect(JSON.stringify(asked.body)).not.toContain(dina.name)
+      const note = (await notesOn(sent)).at(-1)!
+      expect(note.mentionedUserIds).toContain(marta.id)
+      expect(note.mentionedUserIds).not.toContain(dina.id)
+    } finally {
+      await slot(world.p1, giulia.id, marta.id)
+    }
+  })
+
   it(`the cap: after ${DESIGNER_ASKS_PER_DAY} asks of a customer in 24 hours the next message goes WITHOUT the ask, and says so`, async () => {
     const already = (await notesOn(sent)).length
     // The customer's earlier asks today, as their notes (authored by its portal), on its own record's thread.

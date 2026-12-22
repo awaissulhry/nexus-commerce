@@ -13,6 +13,7 @@ import { designScreen as invoiceScreen } from './invoice/fixtures'
 import { basics, designScreen, DOCUMENT, look, LOGO, LOGO_FILE, lookId, RACING, TODAY } from './fixtures'
 import { bankBodyOf, bankDraftOf, cardsOf, ibanWords, lookNameKey, papersWords, whoRows } from './model'
 import { legalForScreen, paperOnScreen, pictureSrcOf } from './paper/on-screen'
+import { PaperView } from './paper/view/PaperView'
 import { drawnSize, svgProportions } from './pictures'
 
 /**
@@ -29,20 +30,26 @@ describe('the three cards', () => {
     const cards = cardsOf({ inUse: [look(4, { design: green }), page.inUse[1]!] })
     expect(cards.map((card) => [card.ready, card.inUse?.revision ?? null])).toEqual([['CLEAR', null], ['BAND', 4], ['LETTER', null]])
     expect(cards[1]!.design.colour).toBe('#0b6e69')
-    // A look of one's own is none of the three.
-    expect(cardsOf({ inUse: [look(4, { design: { ...green, letters: 'BOOK' } })] }).every((card) => card.inUse === null)).toBe(true)
+  })
+  it('a look of one’s own in use for everybody has a card before the three; a customer’s own has none', () => {
+    const mine = { ...readyDesign('BAND'), letters: 'BOOK' as const }
+    const cards = cardsOf({ inUse: [look(6, { design: mine }), page.inUse[1]!] })
+    expect(cards.map((card) => [card.ready, card.inUse?.revision ?? null])).toEqual([[null, 6], ['CLEAR', null], ['BAND', null], ['LETTER', null]])
+    // On some papers alone it is drawn on one of them; the ready one the others wear is in use too.
+    const some = cardsOf({ inUse: [look(6, { design: mine, papers: ['QUOTE', 'DDT'] }), look(4, { papers: ['INVOICE'] })] })
+    expect(some.map((card) => [card.ready, card.inUse?.revision ?? null, card.paper])).toEqual([[null, 6, 'QUOTE'], ['CLEAR', 4, 'INVOICE'], ['BAND', null, 'INVOICE'], ['LETTER', null, 'INVOICE']])
   })
 })
 
 describe('who gets which look', () => {
   it('everybody first, a row for each look that dresses papers, then each customer by name', () => {
     expect(whoRows(page).map((row) => [row.party?.name ?? null, row.look?.revision ?? null, row.papers.length])).toEqual([[null, 4, PAPERS.length], ['Seed Racing', 2, 1]])
-    const some = whoRows({ inUse: [look(4, { papers: ['INVOICE'] })], drafts: [draft], asBefore: ['QUOTE'] })
-    expect(some.map((row) => [row.look?.revision ?? 'before', row.draft?.revision ?? null])).toEqual([[4, 5], ['before', null]])
+    const some = whoRows({ inUse: [look(4, { papers: ['INVOICE'] })], drafts: [draft, { ...draft, id: lookId(6), revision: 6 }], asBefore: ['QUOTE'] })
+    expect(some.map((row) => [row.look?.revision ?? 'before', row.drafts.map((begun) => begun.revision)])).toEqual([[4, [6, 5]], ['before', []]])
   })
   it('a customer whose look is only begun has a row of their own: they still get everybody’s', () => {
     const rows = whoRows({ ...page, inUse: [look(4)], drafts: [{ ...draft, scope: 'CUSTOMER', party: RACING }] })
-    expect(rows.at(-1)).toMatchObject({ party: RACING, look: null, papers: [], draft: { revision: 5 } })
+    expect(rows.at(-1)).toMatchObject({ party: RACING, look: null, papers: [], drafts: [{ revision: 5 }] })
   })
   it('names a look and the papers in words', () => {
     expect([null, { ready: 'BAND' as const }, { ready: null }].map(lookNameKey)).toEqual(['look.before', 'look.BAND', 'look.own'])
@@ -73,6 +80,13 @@ describe('the paper on the screen', () => {
     expect(src('LOGO')).toBe(LOGO)
     expect(src('LOGO_DARK')).toBeNull()
     expect(src({ fileId: lookId(7) })).toBe(`/api/documents/looks/pictures/${basics().companyId}/${lookId(7)}`)
+  })
+  it('a picture on the paper is never pulled by the browser itself: the designer pulls it', () => {
+    const { arranged } = paperOnScreen({ basics: basics(), design: readyDesign('CLEAR'), paper: 'INVOICE', language: 'en', today: TODAY, document: DOCUMENT })
+    const html = renderToString(createElement(PaperView, { paper: arranged, pictureSrc: () => LOGO, label: 'x' }))
+    const pictures = html.match(/<img[^>]*>/g) ?? []
+    expect(pictures.length).toBeGreaterThan(0)
+    for (const picture of pictures) expect(picture).toContain('draggable="false"')
   })
 })
 

@@ -1,5 +1,6 @@
 'use client'
 
+import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
@@ -36,12 +37,12 @@ const PAGE = 50
 
 /**
  * `/w/<company>/production/calls?view=&tile=&kind=&q=&open=` (SCR-142): the calls of the top bar's site (all of the
- * person's sites when none is chosen) — the open calls oldest first, or the closed / every call newest first, 50 at a time
- * with "Show more" —, the tiles of the same scope, the day by the hour and "Who is called" of one site (the top bar's,
- * else the person's first), the call's DetailModal (`?open=`). Writes: Acknowledge (one or N), On my way, Done with a
- * resolution code (one or N), Cancel with a reason, Open a maintenance job (POST /plant/jobs, then the call's outcome),
- * each with the call's version and its own Idempotency-Key. Live `help_call.*`: the page reads again at once (new calls
- * join the end of the open list, oldest first) and a raised call is announced politely.
+ * person's sites when none is chosen) — the open calls, a person who is hurt first and then the newest, or the closed /
+ * every call newest first, 50 at a time with "Show more" —, the tiles of the same scope, the day by the hour and "Who is
+ * called" of one site (the top bar's, else the person's first), the call's DetailModal (`?open=`). Writes: Acknowledge
+ * (one or N), On my way, Done with a resolution code (one or N), Cancel with a reason, Open a maintenance job (POST
+ * /plant/jobs, then the call's outcome), each with the call's version and its own Idempotency-Key. Live `help_call.*`: the page reads again at once (a new call
+ * comes in on top) and a raised call is announced politely.
  */
 export function CallsPage() {
   return (
@@ -82,7 +83,6 @@ function Container() {
   const [types, setTypes] = useState<CallsModel['types']>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
   const [announcement, setAnnouncement] = useState<string | null>(null)
-  const [chartOpen, setChartOpen] = useState(true)
   const [chartBy, setChartBy] = useState<ChartBy>('kind')
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<CallsModel['notice']>(null)
@@ -157,7 +157,8 @@ function Container() {
       if (!isCallChange(change.type)) return
       if (change.type === 'help_call.raised') {
         const kind = typeof change.fields.kind === 'string' ? change.fields.kind : 'OTHER'
-        setAnnouncement(t('announce.raised', { kind: t(`kind.${kind}`) }))
+        // A person hurt is said as that, never as a call of the kind "Other".
+        setAnnouncement(change.fields.code === SAFETY_CODE ? t('announce.hurt') : t('announce.raised', { kind: t(`kind.${kind}`) }))
       }
       refresh()
     },
@@ -330,7 +331,6 @@ function Container() {
     asOf,
     live,
     announcement,
-    chartOpen,
     chartBy,
     busy,
     notice,
@@ -363,7 +363,6 @@ function Container() {
           void load()
           void loadSite()
         },
-        onChart: setChartOpen,
         onChartBy: setChartBy,
         onAcknowledge: acknowledge,
         onComing: coming,

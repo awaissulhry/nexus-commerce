@@ -17,12 +17,13 @@ export const NS = 'logins'
 
 // ---- the list -------------------------------------------------------------------------------------------------------------------
 
-export const FILTERS = ['ALL', 'SIGNS_IN', 'LINK_WAITS', 'ASKS', 'ENDS_SOON', 'PAUSED', 'DOOR_CLOSED', 'NOBODY', 'OTHERS'] as const
+export const FILTERS = ['ALL', 'SIGNS_IN', 'NEVER_IN', 'LINK_WAITS', 'ASKS', 'ENDS_SOON', 'PAUSED', 'DOOR_CLOSED', 'NOBODY', 'OTHERS'] as const
 export type Filter = (typeof FILTERS)[number]
 
 /** Whoever comes in stands under "Signs in", also near the last day; a link that ended under "Link waits" (it waits for a new one). */
 const STATES_OF: Readonly<Partial<Record<Filter, readonly LoginState[]>>> = {
   SIGNS_IN: ['SIGNS_IN', 'ENDS_SOON'],
+  NEVER_IN: ['NEVER_IN'],
   LINK_WAITS: ['LINK_WAITS', 'NO_LINK'],
   ASKS: ['ASKS'],
   ENDS_SOON: ['ENDS_SOON', 'ENDED'],
@@ -76,12 +77,12 @@ export interface RowActs {
 export function rowActs(person: Login, may: LoginBrand['may']): RowActs {
   const buttons: Act[] = []
   const link = may.invite && person.way !== null
-  if (link && (person.state === 'ASKS' || person.state === 'LINK_WAITS' || person.state === 'NO_LINK')) buttons.push('newLink')
+  if (link && (person.state === 'ASKS' || person.state === 'LINK_WAITS' || person.state === 'NO_LINK' || person.state === 'NEVER_IN')) buttons.push('newLink')
   if (may.invite && person.state === 'LINK_WAITS') buttons.push('stopLink')
   if (may.manage) {
     if (person.state === 'ENDS_SOON' || person.state === 'ENDED') buttons.push('longer')
     if (person.state === 'PAUSED') buttons.push('letIn')
-    if (person.status === 'ACTIVE' && person.state !== 'LINK_WAITS' && person.state !== 'ENDED' && person.state !== 'DOOR_CLOSED') buttons.push('pause')
+    if (person.status === 'ACTIVE' && person.state !== 'LINK_WAITS' && person.state !== 'NEVER_IN' && person.state !== 'ENDED' && person.state !== 'DOOR_CLOSED') buttons.push('pause')
   }
   const menu: Act[] = []
   // An invited person's rights change on their open link; without one the new link comes first.
@@ -115,6 +116,9 @@ export type LoginWindow =
   | { readonly kind: Act; readonly brand: LoginBrand; readonly person: Login }
   | { readonly kind: 'invite' | 'closeDoor' | 'openDoor'; readonly brand: LoginBrand; readonly person: null; /** Whom the window starts with (a contact's ⋯). */ readonly start?: { readonly name: string; readonly email: string } }
 export type WindowKind = LoginWindow['kind']
+
+/** These send an invitation: they wait for the portal rules of the company. */
+export const invites = (window: LoginWindow): boolean => window.kind === 'invite' || (window.kind === 'newLink' && (window.person.way ?? 'INVITATION') === 'INVITATION')
 
 /** These act at once when no code is asked; the others tell first what happens, or ask something. */
 export const actsAtOnce = (kind: WindowKind): boolean => kind === 'stopLink' || kind === 'letIn' || kind === 'openDoor'

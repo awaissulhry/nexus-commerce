@@ -21,8 +21,6 @@
     },
     "editRouting": "Edit who is called (Floor rules & codes)",
     "more": "More actions",
-    "chart": "Calls by hour",
-    "ack": "Acknowledge",
     "ackN_one": "Acknowledge {count} call",
     "ackN_other": "Acknowledge {count} calls"
   },
@@ -40,7 +38,6 @@
     "noAnswer": "Your role may not answer help calls.",
     "busy": "Saving…",
     "loading": "Loading the call…",
-    "ackNone": "Select the open calls nobody has seen yet.",
     "ackNothing": "None of the selected calls waits to be seen.",
     "solveNothing": "None of the selected calls is open.",
     "noSettings": "Your role may not open Floor rules & codes.",
@@ -118,7 +115,7 @@
   "col": {
     "type": "Type",
     "line": "Line",
-    "station": "Station",
+    "where": "Where",
     "work": "Work order / bundle",
     "asks": "What it asks",
     "opened": "Opened",
@@ -303,6 +300,7 @@
     "RETIRED": "retired"
   },
   "announce": {
+    "hurt": "A person is hurt: a new help call",
     "raised": "New help call: {kind}"
   },
   "notice": {

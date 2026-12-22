@@ -5,13 +5,13 @@ import { COMPANIES_MANAGE, DOCUMENTS_VIEW, FILES_UPLOAD } from '@nexus/factory-d
 import { BRANDING_MANAGE } from '@nexus/factory-domain/branding/permissions'
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
+import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type Clock } from '@nexus/factory-domain/core/time'
 import { composeDocument } from '@nexus/factory-domain/documents/compose'
 import { strangeAccounts, wordsOfDesign } from '@nexus/factory-domain/documents/look/accounts'
 import { attachLooks } from '@nexus/factory-domain/documents/look/attached'
 import { LOOK_PICTURE_RECORD, type LooksPage, type LookPage, type LookView, type LookWithDesign, type PaperBasics } from '@nexus/factory-domain/documents/look/contracts'
-import { BEFORE_DESIGN, designProblems, footUnderLines, pictureFiles, readyDesign, readyOf, rowsOn, withHiddenColumns, withTemplateWords, withWordsOf, type PaperDesign, type ReadyLook } from '@nexus/factory-domain/documents/look/design'
+import { BEFORE_DESIGN, designProblems, footUnderLines, pictureFiles, readyDesign, readyOf, rowsOn, sameDesign, withHiddenColumns, withTemplateWords, withWordsOf, type PaperDesign, type ReadyLook } from '@nexus/factory-domain/documents/look/design'
 import { endOf, inUse, lookFor } from '@nexus/factory-domain/documents/look/in-use'
 import { isPaper, PAPERS, type Paper } from '@nexus/factory-domain/documents/look/papers'
 import { lookSample } from '@nexus/factory-domain/documents/look/sample'
@@ -21,7 +21,7 @@ import { eventFor } from '@nexus/factory-domain/events/define'
 import { COMPANY_BANK_MANAGE } from '@nexus/factory-domain/sales/deposits/permissions'
 import { events as templateEvents, type LookChange } from '@nexus/factory-domain/templates/events'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
-import { actorOf } from '../../../core/context'
+import { actorOf, SYSTEM_ACTOR_ID } from '../../../core/context'
 import { logoBytes, usableLogoFile } from '../../branding/logo'
 import { announcePicture, keepPicture, type PictureHome } from '../../branding/picture-upload'
 import { documentTemplatesIn } from '../../templates/active'
@@ -41,8 +41,8 @@ import { lookRefused, mayChange, mayManage, mayRead } from './rights'
  *                                                their designs, the open drafts, the papers that still print as before
  *   GET    /documents/looks/versions?companyId&partyId   the versions of everybody's look, or one customer's, the newest first
  *   GET    /documents/looks/:lookId              one version (documents.view; one of a customer only for who may see them)
- *   POST   /documents/looks                      a draft, from the look in use (or a version, or a ready look); the open one of the
- *                                                same people is answered instead: one draft each
+ *   POST   /documents/looks                      a draft, from the look in use, or the one these people have begun; from a version
+ *                                                or a ready look: that look, whatever else is begun (an unchanged draft of it again)
  *   PUT    /documents/looks/:lookId              the draft's design, whole, at the version read (the designer saves by itself)
  *   POST   /documents/looks/:lookId/use          for everybody or one customer, on the papers named, from now on
  *   POST   /documents/looks/use-ready            a ready look for everybody on all papers, in one press
@@ -330,14 +330,14 @@ export async function insertLook(tools: CommandTools, look: NewLook): Promise<Lo
   return row
 }
 
-/** Only the office writes looks (officeOf at every door): anybody else has no name to write. */
-const actorIdOf = (tools: Pick<CommandTools, 'context'>): string => {
-  if (tools.context.audience !== 'office') throw new ForbiddenError()
-  return tools.context.actorId
-}
+const actorIdOf = (tools: Pick<CommandTools, 'context'>): string => ('actorId' in tools.context ? tools.context.actorId : SYSTEM_ACTOR_ID)
 
-/** POST /documents/looks: a draft for everybody or one customer; the open one of the same people instead. */
-export async function createLook(caller: CommandCaller, body: { readonly companyId: string; readonly partyId?: string | undefined; readonly from?: string | undefined; readonly ready?: ReadyLook | undefined }, idempotencyKey?: string): Promise<{ look: LookWithDesign; created: boolean }> {
+/**
+ * POST /documents/looks: a draft for everybody or one customer. Asked for no look: the newest one these people have begun. Asked for a
+ * ready look or a version, that is what opens: a draft nobody changed since it began as that, else a new one; what somebody began before
+ * stays beside it.
+ */
+export async function createLook(caller: CommandCaller, body: { readonly companyId: string; readonly partyId?: string | undefined; readonly from?: string | undefined; readonly ready?: ReadyLook | undefined; readonly fresh?: boolean | undefined }, idempotencyKey?: string): Promise<{ look: LookWithDesign; created: boolean }> {
   const actor = actorOf(officeOf(caller))
   const partyId = body.partyId ?? null
   if (!mayRead(actor, body.companyId, partyId)) throw new NotFoundError(partyId ? 'Customer not found.' : 'Company not found.')
@@ -345,14 +345,19 @@ export async function createLook(caller: CommandCaller, body: { readonly company
   if (partyId) await caller.withClient((db) => customerOf(db, body.companyId, partyId))
   const people = { companyId: body.companyId, partyId }
   const where = { companyId: body.companyId, scope: partyId ? ('CUSTOMER' as const) : ('EVERYBODY' as const), partyId, usedAt: null }
-  const open = await caller.withClient((db) => db.documentLook.findFirst({ where, select: COLUMNS, orderBy: { revision: 'desc' } }))
-  if (open) return { look: await answered(caller, open), created: false }
+  const begunBefore = (db: Reader): Promise<LookRow[]> => (body.fresh ? Promise.resolve([]) : db.documentLook.findMany({ where, select: COLUMNS, orderBy: { revision: 'desc' }, take: 50 }))
+  const drafts = await caller.withClient(begunBefore)
+  const asked = body.ready !== undefined || body.from !== undefined
+  if (drafts[0] && !asked) return { look: await answered(caller, drafts[0]), created: false }
   const design = await begun(caller, people, body)
+  const sameOne = (rows: readonly LookRow[]): LookRow | undefined => (asked ? rows.find((row) => sameDesign(shownDesign(row), design)) : rows[0])
+  const open = sameOne(drafts)
+  if (open) return { look: await answered(caller, open), created: false }
   // Its words were on the papers before.
   await refuseDesign(caller, { companyId: body.companyId, scope: where.scope }, design, design)
   const { result } = await command(caller, { name: 'documents.createLook', idempotencyKey, input: body }, async (tools) => {
     await lockSeries(tools.tx, `look|${body.companyId}|${partyId ?? 'everybody'}`)
-    const raced = await tools.tx.documentLook.findFirst({ where, select: COLUMNS, orderBy: { revision: 'desc' } })
+    const raced = sameOne(await begunBefore(tools.tx))
     if (raced) {
       tools.audit({ recordType: 'DocumentLook', recordId: raced.id, companyId: raced.companyId, after: { opened: true } })
       return { id: raced.id }
@@ -454,7 +459,7 @@ export async function useLook(caller: CommandCaller, lookId: string, body: { rea
 }
 
 /** A design written as the next version of these people and used at once, in one command. */
-async function writeAndUse(caller: CommandCaller, name: Permission, look: NewLook, papers: readonly Paper[], input: unknown, idempotencyKey?: string): Promise<{ look: LookView }> {
+async function writeAndUse(caller: CommandCaller, name: `documents.${string}`, look: NewLook, papers: readonly Paper[], input: unknown, idempotencyKey?: string): Promise<{ look: LookView }> {
   await refuseDesign(caller, look, look.design, look.design)
   const { result } = await command(caller, { name, idempotencyKey, input }, async (tools) => {
     const draft = await insertLook(tools, look)

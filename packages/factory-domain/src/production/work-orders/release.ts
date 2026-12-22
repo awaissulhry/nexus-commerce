@@ -84,8 +84,22 @@ export interface LabelFacts {
   readonly status: string
 }
 
-export function labelCheck(revision: Pick<RevisionFacts, 'revision'> | null, label: LabelFacts | null): ReleaseCheck {
+/** What the label check knows of the product: whether each garment carries its own serial, and the label the product has of its own. */
+export interface LabelProduct {
+  readonly serial: boolean
+  /** The ACTIVE label made for the product after this revision was released without one (a released revision is frozen); null: none. */
+  readonly own: LabelFacts | null
+}
+/** A garment with its own serial number carries it on its label: without a label it can never be released, so the work does not start. */
+export const LABEL_NUMBER_PATH = 'checks/LABEL_TEMPLATE/number'
+
+export function labelCheck(revision: Pick<RevisionFacts, 'revision'> | null, label: LabelFacts | null, product: LabelProduct = { serial: false, own: null }): ReleaseCheck {
   if (!revision) return blocked('LABEL_TEMPLATE', 'No revision is chosen, so no garment label template either.')
+  if (!label && product.own) return ok('LABEL_TEMPLATE', `Revision ${revision.revision} names no garment label template: the product's own label ${product.own.code} v${product.own.revision} is used.`)
+  if (!label && product.serial) {
+    const message = `Each garment of this product carries its own serial number, and the number is on its garment label. Revision ${revision.revision} names no label: make it before the work starts.`
+    return blocked('LABEL_TEMPLATE', message, [{ path: LABEL_NUMBER_PATH, message }])
+  }
   if (!label) {
     // owr-ov-b2 (BLOCKS B10): its own path — a stop the release may pass with a reason (work-orders/release-overrides NO_LABEL).
     const message = `Revision ${revision.revision} names no garment label template: set one on the revision before it is released (Product › Labels).`

@@ -16,6 +16,9 @@ import {
 } from '@nexus/factory-domain/production/calls/rules'
 // owb-fl3 (S5 server B): the floor's problem and ask windows, photo and voice on a call.
 import { ASK_TO_KINDS, CALL_FILE_LIMITS, CALL_SPOTS, FLOOR_CALL_GROUPS } from '@nexus/factory-domain/production/baskets/signals'
+import { SAFETY_CODE, TOLD_PLACES } from '@nexus/factory-domain/production/calls/place'
+import { CALL_CLOSERS } from '@nexus/factory-domain/production/calls/closed'
+import { heardOut } from './heard-contract'
 import { fileView, presignedView } from '../../../platform/files/contract'
 import { floorFileView } from '../../../platform/files/floor-view' // owr-f1-wall3
 import { FILTER_LIMITS, filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
@@ -82,6 +85,8 @@ export const callOut = output({
   station: place,
   /** null: sent from `station`. Else its sender stood at no station: the place they named since, or null: not said yet. */
   saidPlace: output({ name: z.string().nullable() }).nullable(),
+  /** The office's list, a person hurt only: who calls, where the site names workers (as the bell says it). Null for every other kind. */
+  calledBy: z.string().nullable(),
   line: place.nullable(),
   workOrder: output({ id: id(), number: z.string() }).nullable(),
   bundle: output({ id: id(), code: z.string() }).nullable(),
@@ -115,6 +120,8 @@ export const callRecordOut = callOut.extend({
   /** Who is coming (design floor.help "Paolo · maintenance · on the way"), while open. */
   coming: output({ step: z.enum(['SEEN', 'ON_THE_WAY']), by: person.nullable(), team: place.nullable() }).nullable(),
   resolutionNote: z.string().nullable(),
+  /** For its caller, while it waits: who has it now (./heard.ts); null: not asked here, or it could not be read. */
+  heard: heardOut.nullable(),
   waiting: output({ blockId: id(), code: z.string(), status: z.string(), startedAt: z.string(), endedAt: z.string().nullable() }).nullable(),
   bookWaiting: z.boolean(),
 })
@@ -128,17 +135,24 @@ export const stationStateContract = defineContract({
     200: output({
       /** Who a call names at the site: WORKER (the signed-in worker, once they acknowledged the notice) or STATION. */
       subject: z.enum(['WORKER', 'STATION']),
+      /** The emergency number of the country the site stands in. */
+      emergency: z.string(),
       station: stationOut.nullable(),
       /** The tiles: the site's active types in their order, each with this station's open call of it. */
       tiles: z.array(output({ type: typeOut.pick({ id: true, code: true, kind: true, labelIt: true, labelEn: true, labelI18n: true, icon: true, colour: true, sortOrder: true }), open: callRecordOut.nullable() })),
       /** This station's open calls (an inactive type's still open call too). */
       open: z.array(callRecordOut),
+      /** This person's call for a person hurt that somebody closed a short time ago, and by whom (a role): they may press again. */
+      closedHurt: output({ id: id(), by: z.enum(CALL_CLOSERS) }).nullable(),
     }),
   },
 })
 
-const sendBody = input({
-  typeId: id(),
+const sendFields = input({
+  /** The site's call type; a person hurt is sent by its `code` instead. */
+  typeId: id().optional(),
+  /** The red button: a person is hurt. By its code, so a site that lacks the kind, or a phone that read nothing yet, sends it all the same (./hurt.ts). */
+  code: z.literal(SAFETY_CODE).optional(),
   /** The tablet's own id for the call (A1 §3.8): a resent call is made once. */
   clientEventId: z.string().regex(/^[A-Za-z0-9._:-]{1,80}$/, 'A client event id is 1 to 80 letters, digits, dots, colons, underscores or hyphens.'),
   /**
@@ -164,6 +178,7 @@ const sendBody = input({
   /** owr-ov-c5 (C52): the reason for a call for another station (codes ['OTHER_STATION']); a team leader needs none. */
   override: overrideField().optional(),
 })
+const sendBody = sendFields.refine((body) => (body.typeId === undefined) !== (body.code === undefined), { path: ['typeId'], message: 'Name the call by its type, or by the code SAFETY.' })
 export type SendBody = z.infer<typeof sendBody>
 
 const sendAnswer = output({
@@ -190,6 +205,34 @@ export const detailsContract = defineContract({
 const stationClose = input({ version: version().optional(), occurredAt: instant().optional() })
 export const stationSolveContract = defineContract({ params: callParams, body: stationClose, response: { 200: callAnswer } })
 export const stationCancelContract = defineContract({ params: callParams, body: stationClose, response: { 200: callAnswer } })
+
+// ---- the calls for me (./heard.ts) -----------------------------------------------------------------------------------------
+
+export const forMeContract = defineContract({
+  response: {
+    200: output({
+      calls: z.array(
+        output({
+          id: id(),
+          status: z.enum(CALL_STATUSES),
+          type: output({ code: z.string(), kind: z.enum(CALL_KINDS), ...typeWords }),
+          group: z.enum(FLOOR_CALL_GROUPS).nullable(),
+          hurt: z.boolean(),
+          /** Where to go; `name` in the words it was said in. */
+          place: output({ told: z.enum(TOLD_PLACES), name: z.string().nullable() }),
+          basket: output({ id: id(), code: z.string(), name: z.string() }).nullable(),
+          note: z.string().nullable(),
+          /** Who calls: only where the site names workers. */
+          by: z.string().nullable(),
+          sentAt: z.string(),
+          minutes: z.number().int(),
+          escalated: z.boolean(),
+          mine: z.boolean(),
+        }),
+      ),
+    }),
+  },
+})
 
 // ---- answering (the line view, the office) --------------------------------------------------------------------------------
 
@@ -243,7 +286,7 @@ export const listCallsContract = defineContract({
     typeId: id().optional(),
     kind: csv(CALL_KINDS).optional(),
     status: csv(CALL_STATUSES).optional(),
-    /** open (default: the inbox, oldest first), closed or all (newest first). */
+    /** open (default: the inbox, a person who is hurt first, then the newest), closed or all (newest first). */
     view: z.enum(CALL_VIEWS).default('open'),
     tile: z.enum(CALL_TILES).optional(),
     /** Sent on or after / before these days of the site (inclusive). */

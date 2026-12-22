@@ -1,6 +1,5 @@
 import type { FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
-import { portalDesignerName } from '@nexus/factory-domain/auth/partners/designer'
 import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { DomainError } from '@nexus/factory-domain/core/errors'
@@ -49,8 +48,8 @@ interface SlotPerson {
   readonly active: boolean
 }
 
-/** The customer's slot (the designer, then the backup) and the one name its people read. */
-async function slotOf(db: Reader, partyId: string): Promise<{ people: SlotPerson[]; name: string | null }> {
+/** The people of the customer's slot: the designer, then the backup. */
+async function slotOf(db: Reader, partyId: string): Promise<SlotPerson[]> {
   const row = await db.portalSettings.findUnique({ where: { id: partyId }, select: { factoryDesignerId: true, factoryDesignerBackupId: true } })
   const ids = [row?.factoryDesignerId ?? null, row?.factoryDesignerBackupId ?? null]
   const users = await db.user.findMany({ where: { id: { in: ids.filter((id): id is string => id !== null) } }, select: { id: true, displayName: true, audience: true, status: true } })
@@ -58,8 +57,7 @@ async function slotOf(db: Reader, partyId: string): Promise<{ people: SlotPerson
     const user = id === null ? undefined : users.find((entry) => entry.id === id)
     return user ? { id: user.id, name: user.displayName, active: user.audience === 'OFFICE' && user.status === 'ACTIVE' } : null
   }
-  const [designer, backup] = [person(ids[0]!), person(ids[1]!)]
-  return { people: [designer, backup].filter((entry): entry is SlotPerson => entry !== null), name: portalDesignerName({ designer, backup }) }
+  return ids.map(person).filter((entry): entry is SlotPerson => entry !== null)
 }
 
 /** The slot people who read what the customer writes on the record now: ACTIVE, their live office roles reading it over its wall scope, and no designer the office keeps from the customer. */
@@ -109,13 +107,16 @@ export async function planDesignerAsk(request: FastifyRequest, caller: PartnerCa
     const slot = await slotOf(db, partyId)
     const now = serverClock.now()
     const { scope } = await officeRecord(db, ref)
-    const named = slot.name !== null && (await readersOf(db, caller.context.tenantId, slot.people, ref.type, scope, now)).length > 0
+    // The name is of a person who IS asked, the designer first: never of one who lost their reach or whom the wall keeps from the customer,
+    // though the other one of the slot reads the ask.
+    const asked = await readersOf(db, caller.context.tenantId, slot, ref.type, scope, now)
+    const name = slot.find((person) => asked.includes(person.id))?.name ?? null
     const customer = await customerNameOf(db, partyId)
     // The customer's asks in the last 24 hours: its own notes (their author is the customer's portal), on any of its threads.
     const asks = await db.message.count({
       where: { direction: DESIGNER_ASK_NOTE.direction, authorKind: DESIGNER_ASK_NOTE.authorKind, authorName: designerAskAuthor(customer), thread: { partyId }, at: { gte: new Date(now.getTime() - DESIGNER_ASK_WINDOW_MS) } },
     })
-    return { name: named ? slot.name : null, customer, capped: asks >= DESIGNER_ASKS_PER_DAY }
+    return { name, customer, capped: asks >= DESIGNER_ASKS_PER_DAY }
   })
 }
 
@@ -140,7 +141,7 @@ export async function askDesignerAfterPost(request: FastifyRequest, caller: Part
     async (tools) => {
       const { thread } = await ensureThread(tools, ref, null)
       // The people again, inside the command (a role may have moved since the check).
-      const designers = await readersOf(tools.tx, tenantId, (await slotOf(tools.tx, partyId)).people, ref.type, (await officeRecord(tools.tx, ref)).scope, tools.now)
+      const designers = await readersOf(tools.tx, tenantId, await slotOf(tools.tx, partyId), ref.type, (await officeRecord(tools.tx, ref)).scope, tools.now)
       const readers = [...new Set([...designers, ...(await officeRungOf(tools.tx, tenantId, ref, tools.now))])]
       if (readers.length === 0) {
         tools.audit({ recordType: 'Thread', recordId: thread.id, companyId: thread.companyId, siteId: thread.siteId, after: { factoryDesignerAsked: false, messageId: posted.message.id } })

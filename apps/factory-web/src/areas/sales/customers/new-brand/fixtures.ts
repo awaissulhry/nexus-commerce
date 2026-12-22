@@ -3,7 +3,7 @@ import { defineDesignScreen } from '../../../../lib/design/design-screen'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { inShell } from '../../../parties/_shared/fixtures'
 import type { Look, Ready } from './api'
-import { blankDraft, draftProblems, NS, type LinkToGive, type NewBrandDraft } from './model'
+import { blankDraft, draftProblems, NS, type LinkToGive, type NewBrandDraft, type RulesMissing } from './model'
 import { LinkWindowView } from './view/LinkWindowView'
 import { NewBrandView, type NewBrandModel } from './view/NewBrandView'
 
@@ -12,6 +12,9 @@ import { NewBrandView, type NewBrandModel } from './view/NewBrandView'
 const FACTORY = { id: '0190f0e2-1640-7000-8000-000000000001', name: 'Seed Factory A' }
 export const READY: Ready = { company: FACTORY, rulesPublished: true, mayPublish: false, ask: null, mayInvite: true, everyCompany: true, codeUntil: null, mailReady: false, me: 'Sam Sales' }
 export const DRAFT: NewBrandDraft = { ...blankDraft(), name: 'Seed Moto', person: { name: 'Paolo Prova', email: 'paolo@seed-moto.example.com', phone: '+39 333 555 0100', language: 'it' } }
+
+/** The missing portal rules as a window says them. */
+export const rulesOf = (mayPublish: boolean, ask: Ready['ask'] = null, over: Partial<RulesMissing> = {}): RulesMissing => ({ companyId: FACTORY.id, mayPublish, ask, asked: 'no', href: `/w/DEMO/admin/privacy?company=${FACTORY.id}&write=PORTAL_TERMS`, ...over })
 
 export const newBrandModel = (over: Partial<NewBrandModel> = {}): NewBrandModel => {
   const draft = over.draft ?? DRAFT
@@ -29,8 +32,7 @@ export const newBrandModel = (over: Partial<NewBrandModel> = {}): NewBrandModel 
     codeProblem: null,
     busy: false,
     companies: [FACTORY],
-    asked: 'no',
-    rulesHref: '/w/DEMO/admin/privacy',
+    rules: ready && !ready.rulesPublished ? rulesOf(ready.mayPublish, ready.ask) : null,
     hrefOf: (partyId) => `/w/DEMO/sales/customers/${partyId}`,
     ...over,
   }
@@ -70,6 +72,7 @@ export const designScreen = defineDesignScreen<NewBrandCase>({
     { id: 'fresh-code', label: 'The last code is younger than 5 minutes: none is asked', model: window({ ready: { ...READY, codeUntil: '2100-01-01T00:00:00.000Z', mailReady: true } }) },
     { id: 'rules-ask', label: 'The portal rules are not published: ask the Owner', model: window({ ready: { ...READY, rulesPublished: false, ask: { id: 'o1', name: 'Otto Owner' } } }) },
     { id: 'rules-publish', label: 'The portal rules are not published: the Owner reads and publishes', model: window({ ready: { ...READY, rulesPublished: false, mayPublish: true } }) },
+    { id: 'rules-asked', label: 'The portal rules are not published: the Owner has the task', model: window({ ready: { ...READY, rulesPublished: false, ask: { id: 'o1', name: 'Otto Owner' } }, rules: rulesOf(false, { id: 'o1', name: 'Otto Owner' }, { asked: 'yes' }) }) },
     { id: 'known', label: 'The brand and the address are known', model: window({ draft: { ...DRAFT, name: 'Volta Rider', person: { ...DRAFT.person, email: 'bianca@seed-racing.example.com' } }, look: { parties: [{ id: 'p2', code: 'VOLTA-RIDERS', name: 'Volta Riders', country: 'IT', customer: true }], address: 'OTHER_CUSTOMER' } }) },
     { id: 'no-login', label: 'Without a login', model: window({ draft: { ...DRAFT, login: false } }) },
     { id: 'no-right', label: 'A person who may not give logins', model: window({ ready: { ...READY, mayInvite: false } }) },

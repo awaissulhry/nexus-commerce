@@ -8,6 +8,7 @@ import { InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { NOTICE_KINDS, NOTICE_STATUSES } from '@nexus/factory-domain/privacy/notices'
+import { isSampleText, withoutSampleLine } from '@nexus/factory-domain/privacy/samples'
 import { DPIA_STATUSES, PROCESSING_ACTIVITY_STATUSES } from '@nexus/factory-domain/privacy/records'
 import { NO_DPIA_NOTE, NO_WORKER_NOTICE_NOTE } from '@nexus/factory-domain/privacy/readiness'
 // The factory-db seeds are no package export: a test reads them where they live.
@@ -210,6 +211,9 @@ describe('the floor gate without a DPIA (GDPR art. 35; L. 300/1970 art. 4 c.3)',
     expect(a1).toMatchObject({ readyForFloor: false })
     expect(a1.notes[0]).toBe(NO_DPIA_NOTE)
     expect(a1.notes).not.toContain(NO_WORKER_NOTICE_NOTE)
+    // Nobody outside is invited before the portal terms are there: the page says so as a duty of its own.
+    expect(companyA.duties.find((duty: Json) => duty.key === 'portalTerms')).toMatchObject({ done: false, words: expect.stringMatching(/nobody outside can be invited/) })
+    expect(companyA.notices.PORTAL_TERMS).toBeNull()
     // Company B: nothing at all.
     const b1 = (byCompany.get(A.companyB) as Json).sites.find((site: Json) => site.id === A.siteB1)
     expect(b1.notes).toEqual(expect.arrayContaining([NO_DPIA_NOTE, NO_WORKER_NOTICE_NOTE]))
@@ -431,6 +435,51 @@ describe('the DPIA and the floor gate (GDPR art. 35; GAP-004)', () => {
     expect(companyA.duties.filter((duty: Json) => duty.done).map((duty: Json) => duty.key).sort()).toEqual(['dpia', 'staffNotice', 'workerNotice'])
     // Company B has neither: its floor stays shut.
     expect((byCompany.get(A.companyB) as Json).sites.find((site: Json) => site.id === A.siteB1)).toMatchObject({ readyForFloor: false })
+  }, 60_000)
+})
+
+describe('the first portal terms of a company', () => {
+  it('start from the sample texts when asked, may be changed, and open the door for invitations once published', async () => {
+    const plain = await asAdmin('POST', '/privacy/notices', { companyId: A.companyA, kind: 'PORTAL_TERMS' })
+    expect(plain.body.notice.languages).toEqual([])
+    expect((await privacyAdmin.browser.send('DELETE' as never, `/privacy/notices/${plain.body.notice.id}?version=1`)).status).toBe(200)
+    const made = await asAdmin('POST', '/privacy/notices', { companyId: A.companyA, kind: 'PORTAL_TERMS', label: '2026-12', sample: true })
+    expect(made.status, JSON.stringify(made.body)).toBe(201)
+    const { notice } = made.body
+    expect(notice.languages.map((language: Json) => language.locale)).toEqual(['en', 'it'])
+    for (const language of notice.languages) {
+      expect(isSampleText(language.body)).toBe(true)
+      expect(language.body).toContain('Seed')
+      expect(language.sha256).toBe(sha(language.body))
+    }
+    const own = withoutSampleLine(notice.languages.find((language: Json) => language.locale === 'it').body)
+    const put = await privacyAdmin.browser.send('PUT' as never, `/privacy/notices/${notice.id}/texts/it`, { body: own, version: notice.version })
+    expect(put.status, JSON.stringify(put.body)).toBe(200)
+    // The texts are still our sample, one of them without its line: one question first, before any code.
+    expect(put.body.notice.sample).toBe(true)
+    h.clock.advance(6 * 60_000)
+    const asked = await asAdmin('POST', `/privacy/notices/${notice.id}/publish`, { version: put.body.notice.version })
+    expect(asked.status).toBe(409)
+    expect(asked.body.error.issues.map((issue: Json) => issue.path)).toEqual(['sample'])
+    await stepped()
+    const done = await asAdmin('POST', `/privacy/notices/${notice.id}/publish`, { version: put.body.notice.version, sample: 'ANYWAY' })
+    expect(done.status, JSON.stringify(done.body)).toBe(200)
+    expect(done.body.words[0]).toMatch(/can be invited to the portal/)
+    expect(done.body.notice.sample).toBe(true)
+    // The history keeps which answer was given.
+    expect(await admin(`SELECT after->'adviserReadSample' AS read FROM "AuditLog" WHERE "recordId" = $1 AND action = 'privacy.publishNotice'`, [notice.id])).toEqual([{ read: false }])
+    const companyA = (await ok('manager', 'GET', `/privacy/overview?companyId=${A.companyA}`)).companies[0]
+    expect(companyA.duties.find((duty: Json) => duty.key === 'portalTerms')).toMatchObject({ done: true })
+    expect(companyA.notices.PORTAL_TERMS).toMatchObject({ id: notice.id, label: '2026-12' })
+    // With a version in force the next one starts from its texts, not from a sample.
+    const next = await asAdmin('POST', '/privacy/notices', { companyId: A.companyA, kind: 'PORTAL_TERMS', sample: true })
+    expect(next.body.notice.languages.find((language: Json) => language.locale === 'it').body).toBe(own)
+    // Changed in every language it asks nothing any more, and it is no sample.
+    let changed = next.body.notice
+    for (const locale of ['it', 'en']) changed = (await privacyAdmin.browser.send('PUT' as never, `/privacy/notices/${changed.id}/texts/${locale}`, { body: `Our own rules (${locale})`, version: changed.version })).body.notice
+    expect(changed.sample).toBe(false)
+    const own2 = await asAdmin('POST', `/privacy/notices/${changed.id}/publish`, { version: changed.version })
+    expect(own2.status, JSON.stringify(own2.body)).toBe(200)
   }, 60_000)
 })
 

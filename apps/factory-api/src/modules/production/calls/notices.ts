@@ -7,11 +7,13 @@ import { PRODUCTION_CALLS_ANSWER, PRODUCTION_CALLS_MANAGE } from '@nexus/factory
 import { CALL_SEND_KIND } from '@nexus/factory-domain/floor-sync/kinds'
 import { events as floorSyncEvents } from '@nexus/factory-domain/floor-sync/events'
 import type { MessageKey } from '@nexus/factory-domain/notifications/rules'
-import { isPerPersonCode, toldPlaceOf, type ToldPlace } from '@nexus/factory-domain/production/calls/place'
+import { isPerPersonCode, SAFETY_CODE, toldPlaceOf, type ReaderLocale, type ToldPlace } from '@nexus/factory-domain/production/calls/place'
 import { isPressedNow } from '@nexus/factory-domain/production/calls/rules'
 import { isAnyFloorAskCode } from '@nexus/factory-domain/production/baskets/signals'
 import type { Draft, FanOutRule, RuleContext } from '../../../platform/notifications/fan-out'
 import { basketNameOfCode } from '../baskets/name'
+import { heardNow } from './heard'
+import { placeForUsers } from './place-words'
 import { placeLocalesOf, respondersOf } from './store'
 import { reachesWorkOrder } from '../work-orders/scope' // B-PR-04a
 // owb-fl-lm4 (S5 LM round): a team leader's ask is the office's — the production manager is told.
@@ -42,7 +44,12 @@ const TITLE_MAX = 80
 // that names nobody says the name of its device there. A call that was kept on the device says when it was pressed: it is not of now.
 
 const TOLD = {
+  id: true,
   siteId: true,
+  workerId: true,
+  deviceId: true,
+  askTo: true,
+  escalatedAt: true,
   stationId: true,
   lineId: true,
   status: true,
@@ -50,9 +57,9 @@ const TOLD = {
   place: true,
   station: { select: { companyId: true, code: true, site: { select: { timezone: true } } } },
   line: { select: { code: true } },
-  type: { select: { code: true } },
+  type: { select: { code: true, kind: true, responderTeamId: true } },
   workOrder: { select: { partyId: true } },
-  bundle: { select: { code: true } },
+  bundle: { select: { id: true, code: true } },
   team: { select: { name: true } },
   worker: { select: { displayName: true } },
   device: { select: { name: true } },
@@ -66,14 +73,20 @@ const RAISED_LATE = { STATION: 'notifications.calls.raisedLate', NEAR: 'notifica
 // A team leader's ask never escalates (./escalation.ts).
 const ESCALATED = { STATION: 'notifications.calls.escalated', NEAR: 'notifications.calls.escalatedNear', BASKET: 'notifications.calls.escalatedBasket', TEAM: 'notifications.calls.escalatedNear', UNKNOWN: 'notifications.calls.escalatedUnknown' } as const satisfies Record<ToldPlace, string>
 
-/** How the call is told: where, the name of that place, and what is told of it (its kind in words, then its line or its caller). */
-async function toldOf(tx: RuleContext['tx'], call: Prisma.HelpCallGetPayload<{ select: typeof TOLD }>): Promise<{ readonly told: ToldPlace; readonly label: string; readonly about: readonly string[] }> {
+/** How the call is told to these people: where, the name of that place in each one's language, and what is told of it (its kind in words, then its line or its caller). */
+async function toldOf(tx: RuleContext['tx'], call: Prisma.HelpCallGetPayload<{ select: typeof TOLD }>, userIds: readonly string[]): Promise<{ readonly told: ToldPlace; readonly labelFor: (userId: string) => string; readonly about: readonly string[] }> {
   const words = await tx.reasonCode.findFirst({ where: { list: 'HELP_CALL', code: call.type.code }, select: { labelEn: true } })
   const localeOf = await placeLocalesOf(tx, [call.station.companyId])
-  const { told, label } = toldPlaceOf({ standsElsewhere: call.standsElsewhere, place: call.place, stationCode: call.station.code, basket: call.bundle ? basketNameOfCode(call.bundle.code) : null, team: call.team?.name ?? null }, localeOf(call.station.companyId))
+  const placeOf = await placeForUsers(tx, call.standsElsewhere ? call.place : null, call.station.companyId, localeOf(call.station.companyId), userIds)
+  const tell = (place: string | null, locale: ReaderLocale) => toldPlaceOf({ standsElsewhere: call.standsElsewhere, place, stationCode: call.station.code, basket: call.bundle ? basketNameOfCode(call.bundle.code) : null, team: call.team?.name ?? null }, locale)
+  const { told } = tell(call.place, localeOf(call.station.companyId))
   const line = told === 'STATION' ? call.line?.code : undefined
   const caller = told === 'NEAR' || told === 'UNKNOWN' || isPerPersonCode(call.type.code) ? (call.worker?.displayName ?? call.device?.name) : undefined
-  return { told, label, about: [words?.labelEn ?? call.type.code, line, caller].filter((part): part is string => Boolean(part)) }
+  const labelFor = (userId: string) => {
+    const { place, locale } = placeOf(userId)
+    return tell(place, locale).label
+  }
+  return { told, labelFor, about: [words?.labelEn ?? call.type.code, line, caller].filter((part): part is string => Boolean(part)) }
 }
 
 /** A moment as the site's clock says it: "10:00", and its day when it was another one ("21/12 10:00"). */
@@ -102,23 +115,27 @@ export const CALL_RULES: readonly FanOutRule[] = Object.freeze([
       // Answered or closed before the fan-out ran: nobody needs telling.
       if (!call || call.status === 'SOLVED' || call.status === 'CANCELLED') return []
       const scope = { companyId: call.station.companyId, siteId: call.siteId }
-      const { told, label, about } = await toldOf(context.tx, call)
-      const title = about.join(' · ').slice(0, TITLE_MAX)
       const late = call.deviceTime !== null && !isPressedNow(call.deviceTime, call.createdAt) ? clockOf(call.deviceTime, call.createdAt, call.station.site.timezone) : null
       // owb-fl-lm4: a team leader's ask (TEAM_PEOPLE, TEAM_OTHER_TEAM, TEAM_LESS_WORK) tells the people who keep the site's help calls
       // (production.calls.manage: the production manager) at once, never the line's team leaders.
       const teamAsk = isTeamAskCode(call.type.code)
-      const { userIds } = teamAsk ? { userIds: await context.people() } : await respondersOf(context.tx, { siteId: call.siteId, responderTeamId: payload.responderTeamId, lineId: payload.lineId }, { accounts: true })
+      const { userIds: responders } = teamAsk ? { userIds: [] as string[] } : await respondersOf(context.tx, { siteId: call.siteId, responderTeamId: payload.responderTeamId, lineId: payload.lineId }, { accounts: true })
+      // The office hears every call for help, whoever of the floor has a login there: the people who keep the site's help calls. A question
+      // about a basket rings there only when nobody of the floor who is signed in has it (after its minutes it does anyhow).
+      const office = teamAsk || !isAnyFloorAskCode(call.type.code) || !(await heardNow(context.tx, call.siteId, call, context.now))
+      const people = [...new Set([...responders, ...(office ? await context.people() : [])])]
+      const { told, labelFor, about } = await toldOf(context.tx, call, people)
+      const title = about.join(' · ').slice(0, TITLE_MAX)
       const drafts: Draft[] = []
-      for (const userId of userIds) {
+      for (const userId of people) {
         const reader = await context.reader(userId)
         if (!reader || !holds(reader.actor, HOME_VIEW) || !can(reader.actor, PRODUCTION_CALLS_ANSWER, scope)) continue
-        if (teamAsk && !can(reader.actor, PRODUCTION_CALLS_MANAGE, scope)) continue
+        if (!responders.includes(userId) && !can(reader.actor, PRODUCTION_CALLS_MANAGE, scope)) continue
         if (call.workOrder && !reachesWorkOrder(reader.actor, PRODUCTION_CALLS_ANSWER, { ...scope, partyId: call.workOrder.partyId })) continue // B-PR-04a
         drafts.push({
           userId,
           category: 'ALERT',
-          record: { type: 'HelpCall', id: payload.callId, label },
+          record: { type: 'HelpCall', id: payload.callId, label: labelFor(userId) },
           companyId: scope.companyId,
           anchor: `call:${payload.callId}`,
           messageKey: (late === null ? RAISED : RAISED_LATE)[told],
@@ -147,10 +164,10 @@ export const CALL_RULES: readonly FanOutRule[] = Object.freeze([
       // Someone came or it closed before the fan-out ran: nobody needs telling.
       if (!call || call.status === 'ON_THE_WAY' || call.status === 'SOLVED' || call.status === 'CANCELLED') return []
       const scope = { companyId: call.station.companyId, siteId: call.siteId }
-      const { told, label, about } = await toldOf(context.tx, call)
-      const title = [...about, `${payload.minutes} min`].join(' · ').slice(0, TITLE_MAX)
       const { userIds: responders } = await respondersOf(context.tx, { siteId: call.siteId, responderTeamId: payload.responderTeamId, lineId: payload.lineId }, { accounts: true })
       const everyone = await context.people()
+      const { told, labelFor, about } = await toldOf(context.tx, call, [...new Set([...everyone, ...responders])])
+      const title = [...about, `${payload.minutes} min`].join(' · ').slice(0, TITLE_MAX)
       const drafts: Draft[] = []
       for (const userId of new Set([...everyone, ...responders])) {
         const reader = await context.reader(userId)
@@ -160,7 +177,7 @@ export const CALL_RULES: readonly FanOutRule[] = Object.freeze([
         drafts.push({
           userId,
           category: 'ALERT',
-          record: { type: 'HelpCall', id: payload.callId, label },
+          record: { type: 'HelpCall', id: payload.callId, label: labelFor(userId) },
           companyId: scope.companyId,
           anchor: `call-escalated:${payload.callId}`,
           messageKey: ESCALATED[told],
@@ -184,8 +201,8 @@ export const CALL_RULES: readonly FanOutRule[] = Object.freeze([
       if (!call || !call.standsElsewhere || call.place === null || call.status === 'SOLVED' || call.status === 'CANCELLED') return []
       const scope = { companyId: call.station.companyId, siteId: call.siteId }
       const before = await context.tx.notification.findMany({ where: { recordType: 'HelpCall', recordId: payload.callId, messageKey: { in: [...PLACE_NOT_TOLD, PLACE_TOLD] } }, select: { userId: true, messageKey: true, recordLabel: true } })
-      const { label, about } = await toldOf(context.tx, call)
-      const knows = new Set(before.filter((row) => row.messageKey === PLACE_TOLD && row.recordLabel === label).map((row) => row.userId))
+      const { labelFor, about } = await toldOf(context.tx, call, before.map((row) => row.userId))
+      const knows = new Set(before.filter((row) => row.messageKey === PLACE_TOLD && row.recordLabel === labelFor(row.userId)).map((row) => row.userId))
       const drafts: Draft[] = []
       for (const userId of new Set(before.map((row) => row.userId))) {
         const reader = knows.has(userId) ? null : await context.reader(userId)
@@ -194,7 +211,7 @@ export const CALL_RULES: readonly FanOutRule[] = Object.freeze([
         drafts.push({
           userId,
           category: 'ALERT',
-          record: { type: 'HelpCall', id: payload.callId, label },
+          record: { type: 'HelpCall', id: payload.callId, label: labelFor(userId) },
           companyId: scope.companyId,
           anchor: `call-place:${payload.callId}`,
           messageKey: PLACE_TOLD,
@@ -215,8 +232,9 @@ export const CALL_RULES: readonly FanOutRule[] = Object.freeze([
       if (payload.kind !== CALL_SEND_KIND) return []
       const row = await context.tx.floorRefusedAction.findUnique({ where: { id: payload.refusedId }, select: { companyId: true, siteId: true, deviceId: true, workerId: true, stationId: true, code: true, payload: true, status: true, deviceTime: true, serverTime: true } })
       if (!row || row.status !== 'OPEN') return []
-      const typeId = (row.payload as { typeId?: unknown } | null)?.typeId
-      const type = typeof typeId === 'string' && isUuid(typeId) ? await context.tx.helpCallType.findUnique({ where: { id: typeId }, select: { siteId: true, code: true, responderTeamId: true } }) : null
+      const sent = row.payload as { typeId?: unknown; code?: unknown } | null
+      const typeId = sent?.typeId
+      const type = typeof typeId === 'string' && isUuid(typeId) ? await context.tx.helpCallType.findUnique({ where: { id: typeId }, select: { siteId: true, code: true, responderTeamId: true } }) : sent?.code === SAFETY_CODE ? { siteId: row.siteId, code: SAFETY_CODE, responderTeamId: null } : null
       // A question of the Ask window is no call for help.
       if (type && (isAnyFloorAskCode(type.code) || isTeamAskCode(type.code))) return []
       const [device, site, worker, station, words] = [
