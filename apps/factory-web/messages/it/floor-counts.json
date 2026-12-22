@@ -71,6 +71,8 @@
     "repair": "Si può sistemare",
     "bad": "Non si può usare",
     "noCall": "Da qui non si può chiamare il capo squadra. Vai a cercarlo.",
+    "saved": "Non ancora inviato: nessuna rete. Vai dal capo squadra.",
+    "notAdded": "Sanno già di questo cesto, ma non questo motivo. Dillo al capo squadra.",
     "office": {
       "repair": "To repair",
       "bad": "Cannot be used"

@@ -12,6 +12,7 @@ import { DockChip } from '../dock/BasketDock'
 import { basketNameOf } from '../model'
 import { useFloorWindowLabels } from '../parts'
 import { allGood, balanced, countsOf, notAllGoodHeld, type CountDraft } from './model'
+import { joinTold } from './tell'
 import { useCountReasons } from './use-reasons'
 import { CountsBody, type ReasonAsk } from './view/CountsBody'
 
@@ -37,8 +38,8 @@ export function NotAllGood({ open, code, size, toMeasure, garments, next, busy, 
   readonly problem: string | null
   readonly onClose: () => void
   readonly onSend: (counts: ReturnType<typeof countsOf>) => void
-  /** Nothing is good: the reason, in English and as it was tapped. */
-  readonly onTell: (inEnglish: string, asTapped: string) => void
+  /** Nothing is good: what is wrong, in English and as it was tapped. */
+  readonly onTell: (told: { readonly inEnglish: string; readonly asTapped: string }) => void
 }) {
   const t = useT('floor-counts')
   const fw = useFloorWords('floor-counts')
@@ -56,11 +57,17 @@ export function NotAllGood({ open, code, size, toMeasure, garments, next, busy, 
   ]
   const one = garments === 1
   const noReasons = (one ? reasons.tiles('REWORK').length + reasons.tiles('SCRAP').length === 0 : asks.some((ask) => ask.tiles.length === 0)) && reasons.state !== 'loading'
-  const tell = (list: 'REWORK' | 'SCRAP', reason: string | null) => {
-    const tile = reasons.tiles(list).find((entry) => entry.id === reason)
-    if (tile) onTell(`${t(list === 'REWORK' ? 'one.office.repair' : 'one.office.bad')}: ${reasons.inEnglish(list, tile.id) ?? tile.label}`, tile.label)
+  /** Each kind with its reason, and its number where there are several: a basket of three torn and two to repair says both. */
+  const tell = (kinds: readonly { readonly list: 'REWORK' | 'SCRAP'; readonly reason: string | null; readonly count: number | null }[]) => {
+    const parts = kinds.flatMap(({ list, reason, count }) => {
+      const tile = reasons.tiles(list).find((entry) => entry.id === reason)
+      return tile ? [{ count, inEnglish: `${t(list === 'REWORK' ? 'one.office.repair' : 'one.office.bad')}: ${reasons.inEnglish(list, tile.id) ?? tile.label}`, asTapped: tile.label }] : []
+    })
+    if (parts.length > 0) onTell(joinTold(parts))
   }
   const none = draft.good === 0 && !one
+  const tellNone = () =>
+    tell([...(draft.bad > 0 ? [{ list: 'SCRAP' as const, reason: draft.badReason, count: draft.bad }] : []), ...(draft.repair > 0 ? [{ list: 'REWORK' as const, reason: draft.repairReason, count: draft.repair }] : [])])
   return (
     <Modal
       open={open}
@@ -72,7 +79,7 @@ export function NotAllGood({ open, code, size, toMeasure, garments, next, busy, 
       labels={labels}
       footer={
         one ? undefined : (
-          <FloorButton size="lg" variant={none ? 'primary' : 'success'} block icon={none ? <UserCheck /> : <Check />} heldReason={held} onClick={() => (none ? tell(draft.repair > 0 ? 'REWORK' : 'SCRAP', draft.repair > 0 ? draft.repairReason : draft.badReason) : onSend(countsOf(draft)))}>
+          <FloorButton size="lg" variant={none ? 'primary' : 'success'} block icon={none ? <UserCheck /> : <Check />} heldReason={held} onClick={() => (none ? tellNone() : onSend(countsOf(draft)))}>
             {none ? t('sendNone') : t('send', { count: draft.good })}
             {none ? null : <DockChip dept={next} ready={t('ready')} />}
           </FloorButton>
@@ -91,7 +98,7 @@ export function NotAllGood({ open, code, size, toMeasure, garments, next, busy, 
                 </h3>
                 <div className="fw-cnt-why">
                   {reasons.tiles(list).map((tile) => (
-                    <FloorButton key={tile.id} size="md" variant="secondary" icon={tile.icon} heldReason={busy ? t('sending') : null} onClick={() => tell(list, tile.id)}>
+                    <FloorButton key={tile.id} size="md" variant="secondary" icon={tile.icon} heldReason={busy ? t('sending') : null} onClick={() => tell([{ list, reason: tile.id, count: null }])}>
                       {tile.label}
                     </FloorButton>
                   ))}

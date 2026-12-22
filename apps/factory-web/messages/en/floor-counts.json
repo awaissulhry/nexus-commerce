@@ -71,6 +71,8 @@
     "repair": "Can be made good",
     "bad": "Cannot be used",
     "noCall": "Nothing here can call your team leader. Go to them.",
+    "saved": "Not sent yet: no network. Go to your team leader.",
+    "notAdded": "They know of this basket already, but not this reason. Tell your team leader.",
     "office": {
       "repair": "To repair",
       "bad": "Cannot be used"

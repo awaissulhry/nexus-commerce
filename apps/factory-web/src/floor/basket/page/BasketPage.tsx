@@ -15,6 +15,7 @@ import { gateOf, gotItHere, markGotIt } from '../../tasks/mywork/order-change-se
 import { useOrderChangeGate } from '../../tasks/mywork/use-order-change-gate'
 import { TASK_ROUTES } from '../../tasks/routes'
 import { timingOrKeep } from '../../tasks/scans/api'
+import { queuedView } from '../../tasks/shared/queued'
 import type { TaskProblem } from '../../tasks/shared/task-api'
 import { fetchBasket, moveBaskets, passAndRelease, reportDone, tickNoPhoto, tickQuality, ticksOf, uploadQualityPhoto, type BasketRead, type QualityStep } from '../api'
 // owr-a-ns5 (no-stops S5): "No photo possible" — the reason, then the person's own PIN (../no-photo.ts).
@@ -423,22 +424,41 @@ export function BasketPage({ code }: { readonly code: string }) {
 
   /** Nothing in it is good: the basket stays, the team leader is told what is wrong; its red card says who comes. */
   const [toldAt, setToldAt] = useState<number | null>(null)
-  const tellNone = (inEnglish: string, asTapped: string) =>
+  /** The call that is only kept on this phone: said as such until the office has it. */
+  const [untold, setUntold] = useState<string | null>(null)
+  const tellNone = (told: { readonly inEnglish: string; readonly asTapped: string }) =>
     act(async () => {
       if (!view) return { kind: 'unavailable' }
-      const outcome = await tellPiece({ api, queue, online, deviceId: store.device?.device.id ?? null, read: view, note: tellWords(inEnglish, asTapped) })
+      setUntold(null)
+      const outcome = await tellPiece({ api, queue, online, deviceId: store.device?.device.id ?? null, read: view, note: tellWords(told.inEnglish, told.asTapped) })
       if (outcome.kind === 'problem') return outcome.problem
-      if (outcome.kind === 'noCall' || outcome.kind === 'department') {
+      if (outcome.kind === 'noCall') {
         feedback('error')
         setProblem(tc('one.noCall'))
         return null
       }
-      feedback('success')
       setCountsOpen(false)
-      setToldAt(Date.now())
+      if (outcome.kind === 'told') {
+        feedback('success')
+        setToldAt(Date.now())
+      } else {
+        // Nobody knows of it yet (or not of this reason): never "told", and what the person does now.
+        feedback('warning')
+        setProblem(tc(outcome.kind === 'saved' ? 'one.saved' : 'one.notAdded'))
+        if (outcome.kind === 'saved') setUntold(outcome.clientEventId)
+      }
       await read(scanned)
       return null
     })
+  // The kept call reached the office: now they are told, and the page says so.
+  const untoldTicks = untold ? queuedView(queueSnapshot, untold)?.ticks : undefined
+  useEffect(() => {
+    if (untold === null || untoldTicks !== 'recorded') return
+    setUntold(null)
+    setProblem(null)
+    setToldAt(Date.now())
+    void read(scanned)
+  }, [untold, untoldTicks]) // the tick alone says it
 
   // ---- owr-s5-ov-c2a (C35): the team leader's override of the held Done or Start (online: the office checks the PIN) ------------
   const openOverride = () => {
@@ -979,7 +999,7 @@ export function BasketPage({ code }: { readonly code: string }) {
         problem={countsOpen ? problem : null}
         onClose={() => setCountsOpen(false)}
         onSend={(counts) => void done(counts)}
-        onTell={(inEnglish, asTapped) => void tellNone(inEnglish, asTapped)}
+        onTell={(told) => void tellNone(told)}
       />
     ) : null}
     <ToldLine at={toldAt} leader={me.permissions.includes('floor.lead')} />

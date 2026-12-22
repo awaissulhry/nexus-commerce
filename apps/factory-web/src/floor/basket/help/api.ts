@@ -90,7 +90,7 @@ export const readCallTypes = (api: ApiClient, group: CallGroup): Promise<TaskOut
 // ---- raise --------------------------------------------------------------------------------------------------------------------
 
 const raisedSchema = z.object({
-  call: z.object({ id: z.string(), status: z.string(), bundle: z.object({ id: z.string(), code: z.string() }).nullable().optional() }),
+  call: z.object({ id: z.string(), status: z.string(), note: z.string().nullable().optional(), bundle: z.object({ id: z.string(), code: z.string() }).nullable().optional() }),
   existing: z.boolean(),
 })
 export type Raised = z.infer<typeof raisedSchema>
