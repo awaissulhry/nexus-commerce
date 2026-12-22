@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { abroadReasonWords, decideAbroad, goodsStartProblem, importVatIn, taxIsCounted, isAbroadCompany, saleAbroad, taxNumberName } from './abroad'
+import { abroadReasonWords, countryStops, crossesItaly, decideAbroad, goodsStartProblem, importVatIn, taxIsCounted, isAbroadCompany, saleAbroad, taxNumberName } from './abroad'
 import { TaxRuleError } from './rules'
 import { decideVatTreatment, treatmentKey, type CustomerTaxProfile, type VatTreatment } from './vat-treatment'
 import { computeInvoiceTotals, storedVatOf, treatmentOf } from '../invoicing/invoices'
@@ -109,5 +109,22 @@ describe('the name of each number', () => {
     expect(taxNumberName('PK', 'fiscalCode', '35202-1234567-1', 'en')).toBe('CNIC')
     expect(taxNumberName('PK', 'fiscalCode', '1234567-8', 'en')).toBe('NTN')
     expect(taxNumberName('PK', 'vatNumber', '3277876112345', 'en')).toBe('STRN')
+  })
+})
+
+describe('a company that changes its country', () => {
+  const none = { regimeFiscale: null, vatNumber: null, issuedInvoices: 0, taxOfficeLinks: 0 }
+  it('crosses the border of Italy only by its own country, never by an empty address', () => {
+    expect(crossesItaly({ country: 'IT', address: { country: 'IT' } }, { country: 'IT', address: { country: 'PK' } })).toBe('OUT')
+    expect(crossesItaly({ country: 'PK', address: null }, { country: 'PK', address: { country: 'IT' } })).toBe('IN')
+    expect(crossesItaly({ country: 'IT', address: { country: 'IT' } }, { country: 'IT', address: null })).toBeNull()
+    expect(crossesItaly({ country: 'PK', address: null }, { country: 'PK', address: { country: 'IN' } })).toBeNull()
+  })
+  it('stays where it is with a history, and leaves Italy without anything Italian', () => {
+    expect(countryStops('OUT', none)).toEqual([])
+    expect(countryStops('OUT', { ...none, issuedInvoices: 1, regimeFiscale: 'RF01' })).toEqual(['INVOICES'])
+    expect(countryStops('IN', { ...none, issuedInvoices: 1 })).toEqual(['INVOICES'])
+    expect(countryStops('OUT', { ...none, taxOfficeLinks: 1, regimeFiscale: 'RF01', vatNumber: 'IT 12345670017' })).toEqual(['TAX_OFFICE', 'REGIME', 'VAT_NUMBER'])
+    expect(countryStops('OUT', { ...none, vatNumber: '1234567890123' })).toEqual([])
   })
 })

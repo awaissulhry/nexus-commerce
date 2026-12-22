@@ -5,7 +5,7 @@ import type { BusinessDate } from '../core/time'
 import type { CompanyLegal, DocumentInput, DocumentLanguage, DocumentLine, DocumentPayment, DocumentReference, PaidBefore, PaperBank, PostalAddress } from '../documents/model'
 import type { PrintedOption } from '../documents/options-block'
 import type { TaxIdentityFields } from '../parties/tax'
-import { isAbroadCompany, type TaxNumberField } from '../tax/abroad'
+import { COUNTRY_STOPS, isAbroadCompany, italianLeftovers, type TaxNumberField } from '../tax/abroad'
 import { NO_SDI_CODE, splitEuVatNumber } from '../parties/tax'
 import type { PriceBasis } from '../tax/vat-summary'
 import type {
@@ -73,6 +73,8 @@ function abroadSellerOf(company: CompanySellerFacts): { readonly seller: AbroadS
   const { address } = company
   const [vatNumber, fiscalCode] = [text(company.vatNumber), text(company.fiscalCode)]
   if (!vatNumber && !fiscalCode) issues.push({ path: 'company/taxNumber', message: 'The company needs its tax number on the invoice (in Pakistan its NTN or STRN): type it with the company.' })
+  // A company that still carries Italian tax data is an Italian one with a wrong country, or half moved: it never sells at the easy rate.
+  for (const left of italianLeftovers(company)) issues.push({ path: `company/country/${left}`, message: COUNTRY_STOPS[left] })
   if (!text(company.legalName)) issues.push({ path: 'company/legalName', message: 'The company needs its legal name.' })
   if (!address || !text(address.line1) || !text(address.city) || !text(address.country)) issues.push({ path: 'company/address', message: 'The company needs its address on the invoice: street, city and country.' })
   return { seller: issues.length > 0 ? null : { kind: 'ABROAD', name: company.legalName.trim(), address: addressOf(address!), vatNumber, fiscalCode }, issues }

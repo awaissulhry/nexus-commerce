@@ -81,6 +81,7 @@
     "title": "Confirm with a fresh code",
     "confirm": "Confirm",
     "sentence": {
+      "country": "Another country changes the tax of every invoice. Type the 6-digit code from your authenticator app.",
       "default": "Type the 6-digit code from your authenticator app to make this change.",
       "invite": "Inviting people (and giving them roles) needs a fresh code from your authenticator app.",
       "workerRoles": "Giving a floor worker floor roles needs a fresh code from your authenticator app.",
@@ -427,6 +428,19 @@
       "title": "Defaults",
       "hint": "Values new records of this company start with.",
       "where": "This company's sending domain for e-mail is set in Admin › Connections & API; its number series in Admin › Documents & numbering."
+    },
+    "country": {
+      "ask": {
+        "OUT": { "title": "{name} is no Italian company?", "body": "From now on: no Italian VAT and no e-invoice. Its invoices are made by the rules for companies outside Italy." },
+        "IN": { "title": "{name} is an Italian company?", "body": "From now on: Italian VAT, a tax regime and the e-invoice. Its invoices are made by the Italian rules." },
+        "yes": "Yes, change the country"
+      },
+      "stop": {
+        "INVOICES": "This company has issued invoices, so its country stays. Make a new company for the other country.",
+        "TAX_OFFICE": "This company is connected to the Italian tax office. End that connection first.",
+        "REGIME": "This company has an Italian tax regime. Set the country back to IT, empty the regime, then change the country.",
+        "VAT_NUMBER": "This company has an Italian VAT number. Set the country back to IT, empty the number, then change the country."
+      }
     },
     "abroad": {
       "identityHint": "What every invoice and delivery note of this company prints.",

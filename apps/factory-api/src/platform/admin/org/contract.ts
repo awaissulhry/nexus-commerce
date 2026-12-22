@@ -162,6 +162,8 @@ export const editCompanyContract = defineContract({
     documentFooter: optionalText(1000),
     homeTaxRatePct: z.string().trim().regex(/^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/, 'Expected a rate from 0 to 100 such as 18 or 17.5.').nullable().optional(),
     status: z.enum(MASTER_STATUSES).optional(),
+    /** "Yes, from now on another law makes its invoices": asked when its country crosses the border of Italy, with a fresh code. */
+    countryConfirmed: z.boolean().optional(),
     reason,
   }),
   response: { 200: output({ company: companyView }) },

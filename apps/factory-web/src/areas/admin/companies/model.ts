@@ -1,7 +1,8 @@
-import { isAbroadCompany } from '@nexus/factory-domain/tax/abroad'
+import { isApiError, issuePath } from '../../../lib/api/errors'
+import { crossesItaly, isAbroadCompany } from '@nexus/factory-domain/tax/abroad'
 import type { Address, Company, CompanyWithSites, Site, SiteKind } from '../shared/api'
 import { ORG_CODE } from '../shared/api'
-import { matches, type Loaded, type Notice } from '../shared/model'
+import { matches, type Loaded, type Notice, type StepUpModel } from '../shared/model'
 
 /**
  * SCR-008 Companies & sites (design 02 admin.org): ONE page — a tree of the legal companies and their sites, with what
@@ -68,7 +69,10 @@ export function treeRows(companies: readonly CompanyWithSites[], query: string, 
 }
 
 /** The message key of a readiness issue path (`company/vatNumber` → `org.issue.vatNumber`). */
-export const issueKey = (path: string) => `org.issue.${path.replace(/^company\//, '')}`
+export const issueKey = (path: string): string => {
+  const field = path.replace(/^company\//, '')
+  return field.startsWith('country/') ? `company.country.stop.${field.slice(8)}` : field === 'taxNumber' ? 'company.abroad.numberMissing' : `org.issue.${field}`
+}
 export const ISSUE_FIELDS = ['vatNumber', 'regimeFiscale', 'address', 'pec'] as const
 
 /** The one most serious gap, said plainly (design 02 admin.org "Can each company work?"). */
@@ -309,7 +313,26 @@ export function companyPatch(before: CompanyDraft, after: CompanyDraft, fields: 
   return body
 }
 
+export interface Crossing {
+  readonly way: 'OUT' | 'IN'
+  readonly body: Record<string, unknown> & { version: number }
+}
+/** Which way these changes take the company over the border of Italy; null: they do not. */
+export function crossingOf(company: Pick<Company, 'country' | 'address'>, body: Record<string, unknown>): Crossing['way'] | null {
+  const address = 'address' in body ? (body.address as { country?: string | null } | null) : company.address
+  return crossesItaly(company, { country: company.country, address })
+}
+/** Why the company may not change to that country, in this app's words; null: another trouble. */
+export function countryStopOf(error: unknown): string | null {
+  if (!isApiError(error) || error.kind !== 'conflict') return null
+  const stop = error.issues.map((issue) => /^country[./](INVOICES|TAX_OFFICE|REGIME|VAT_NUMBER)$/.exec(issuePath(issue))?.[1]).find(Boolean)
+  return stop ? `company.country.stop.${stop}` : null
+}
+
 export interface CompanyRecordModel {
+  /** The question before the company crosses the border of Italy. */
+  crossing?: Crossing['way'] | null
+  stepUp?: StepUpModel
   prefix: string
   tab: CompanyTab
   /** Null while it is read. */

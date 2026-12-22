@@ -93,6 +93,8 @@
     "SELF_INVOICE_MISSING": "This self-invoice has no record of its purchase from abroad.",
     "PARTY_NUMBER": "The customer’s tax number is missing: it stands on the invoice.",
     "COMPANY_NUMBER": "Our company’s tax number is missing: it stands on the invoice.",
+    "COMPANY_REGIME": "Our company still has an Italian tax regime, but its country is not Italy. Correct one of the two.",
+    "COMPANY_VAT_NUMBER": "Our company still has an Italian VAT number, but its country is not Italy. Correct one of the two.",
     "GOODS_START": "The goods left from another country than the one the company stands in. Ask your adviser how this sale is taxed; the app does not decide it.",
     "GOODS_START_COUNTRY": "The site the goods left from has no country yet. Type its address: that country decides the tax.",
     "HOME_TAX": "A sale inside our own country needs its tax rate. Who manages the company types it once.",

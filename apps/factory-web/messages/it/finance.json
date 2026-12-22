@@ -93,6 +93,8 @@
     "SELF_INVOICE_MISSING": "Questa autofattura non ha la registrazione del suo acquisto dall'estero.",
     "PARTY_NUMBER": "Manca il numero fiscale del cliente: sta sulla fattura.",
     "COMPANY_NUMBER": "Manca il numero fiscale della nostra azienda: sta sulla fattura.",
+    "COMPANY_REGIME": "La nostra azienda ha ancora un regime fiscale italiano, ma il suo paese non è l’Italia. Correggi uno dei due.",
+    "COMPANY_VAT_NUMBER": "La nostra azienda ha ancora una partita IVA italiana, ma il suo paese non è l’Italia. Correggi uno dei due.",
     "GOODS_START": "La merce è partita da un paese diverso da quello dell’azienda. Chiedi al consulente come si tassa questa vendita: l’app non lo decide.",
     "GOODS_START_COUNTRY": "La sede da cui è partita la merce non ha ancora un paese. Scrivi il suo indirizzo: quel paese decide l’imposta.",
     "HOME_TAX": "Una vendita nel nostro stesso paese ha bisogno della sua aliquota. La scrive una volta chi gestisce l’azienda.",

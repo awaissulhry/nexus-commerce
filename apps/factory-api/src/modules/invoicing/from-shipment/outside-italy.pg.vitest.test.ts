@@ -27,6 +27,9 @@ import { pdfFlatText } from '../../../platform/documents/testing/pdf-text'
 import { issuedInvoiceOf } from '../invoice-files'
 import { dressAsIssued } from '../paper-kept'
 import { autoCarryHandler } from '../../payments/auto-carry'
+import { textOf } from '../../../adapters/ses/fake'
+import { FakePaymentProvider } from '../../../adapters/payment-fake/fake'
+import { createPaymentsRuntime, usePayments } from '../../payments/online/runtime'
 import { goPress } from '../presses/go'
 // ---- B-W2b-F53: this file fixes its clock on a day of the seeds' story, so it runs the seeds as written (seed-calendar)
 await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAsWritten())
@@ -74,6 +77,7 @@ const MONEY: Permission[] = ['invoices.view', 'invoices.manage', 'invoices.issue
 const grant = (permissions: Permission[], companies: Grant['companies'] = 'all'): Grant => ({ permissions, companies, sites: 'all', parties: 'all' })
 const office = (grants: Grant[]): SessionContext => ({ audience: 'office', tenantId: A.tenant, actorId: newId(), grants })
 const SESSIONS: Record<string, () => SessionContext> = {
+  proforma: () => office([grant(['shipping.view', 'shipping.proforma.issue', 'orders.view', 'files.read', 'money.price'])]),
   sales: () => office([grant(['quotes.view', 'quotes.manage', 'orders.view', 'orders.manage', 'parties.view', 'money.price'])]),
   warehouse: () => office([grant(SHIPPING)]),
   quality: () => office([grant(TRAVEL_DOCUMENT_PERMISSIONS)]),
@@ -176,6 +180,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   useSdi(undefined)
+  usePayments(undefined)
   await walls?.close()
   await h?.close()
 }, 60_000)
@@ -198,8 +203,65 @@ const look = () => as('POST', '/invoicing/presses/check', { ddtIds: [ddt.id] })
 const paths = (problems: Json[]) => problems.map((problem) => problem.path)
 const today = async (session?: string): Promise<Json[]> => (session ? (await wall(session, 'GET', '/invoicing/to-invoice', undefined, 200)).body.rows : (await as('GET', '/invoicing/to-invoice')).rows)
 
+async function textOfPdf(fileId: string): Promise<string> {
+  const [file] = await admin(`SELECT "storeAccountId", "storageKey", "sizeBytes" FROM "StoredFile" WHERE id = $1`, [fileId])
+  return pdfFlatText((await h.files.storage.read(callerFor(h.database, systemContext(A.tenant, newId())), file!.storeAccountId, file!.storageKey, Number(file!.sizeBytes)))!)
+}
+
 /** The next number of the company's own series, as the look before the press says it. */
 let next = ''
+
+describe('one wrong country never takes the Italian VAT off', () => {
+  const HERE = { line1: 'Via Finta 1', postalCode: '00000', city: 'Seedville', province: 'MI', country: 'IT' }
+  const THERE = { line1: 'Plot 0, Made-up Road', postalCode: '', city: 'Sialkot', country: 'PK' }
+  const italian = { vatNumber: 'IT12345670017', fiscalCode: '12345670017', regimeFiscale: 'RF01' }
+  let owner: Browser
+  let ownerSecret: string
+  const row = async () => (await admin(`SELECT version, country, address, "vatNumber", "fiscalCode", "regimeFiscale" FROM "Company" WHERE id = $1`, [A.companyB]))[0]!
+  const set = (address: object, numbers: Partial<typeof italian>) =>
+    admin(`UPDATE "Company" SET country = 'IT', address = $2::jsonb, "vatNumber" = $3, "fiscalCode" = $4, "regimeFiscale" = $5 WHERE id = $1`, [A.companyB, JSON.stringify(address), numbers.vatNumber ?? null, numbers.fiscalCode ?? '1234567-8', numbers.regimeFiscale ?? null])
+  const move = async (address: object, more: Json = {}) => {
+    const answer = await owner.send('PATCH', `/org/companies/${A.companyB}`, { version: (await row()).version, address, ...more })
+    return { status: answer.status, issues: ((answer.body as Json).error?.issues ?? []).map((issue: Json) => issue.path) as string[] }
+  }
+
+  beforeAll(async () => {
+    const user = await addUser(h, { id: A.tenant, slug: ns.a, companies: [{ id: A.companyB, code: 'SCB' }] }, { email: 'olga.owner@invs-a.example.com', role: 'owner' })
+    owner = new Browser(h.app)
+    expect((await owner.signIn(ns.a, user.email, user.password)).status).toBe(200)
+    ownerSecret = await enrolTotp(h, owner)
+    h.clock.advance(6 * 60_000) // the two-factor set-up's own fresh code is over
+  })
+
+  it('is refused while anything Italian stands on the company, and asked with a fresh code when nothing does', async () => {
+    await set(HERE, italian)
+    await force(`UPDATE "Invoice" SET "companyId" = $2 WHERE "companyId" = $1 AND status <> 'DRAFT'`, [A.companyB, A.companyA])
+    await force(`UPDATE "IntegrationAccount" SET status = 'DISABLED' WHERE provider = 'SDI' AND "companyId" = $1`, [A.companyB])
+    expect(await move(THERE, { countryConfirmed: true })).toEqual({ status: 409, issues: ['country/REGIME', 'country/VAT_NUMBER'] })
+    await set(HERE, {})
+    expect(await move(THERE)).toEqual({ status: 409, issues: ['country/CONFIRM'] })
+    expect(await move(THERE, { countryConfirmed: true })).toEqual({ status: 403, issues: ['stepUp'] })
+    expect((await row()).address.country).toBe('IT')
+    await stepUp(h, owner, ownerSecret)
+    expect((await move(THERE, { countryConfirmed: true })).status).toBe(200)
+    // Without crossing the border nothing is asked.
+    h.clock.advance(6 * 60_000)
+    expect((await move({ ...THERE, city: 'Lahore' })).status).toBe(200)
+  })
+
+  it('is refused for good once the company has issued an invoice', async () => {
+    const [one] = await admin(`SELECT id FROM "Invoice" WHERE "tenantId" = $1 AND status <> 'DRAFT' LIMIT 1`, [A.tenant])
+    await force(`UPDATE "Invoice" SET "companyId" = $2 WHERE id = $1`, [one!.id, A.companyB])
+    expect(await move(HERE, { countryConfirmed: true })).toEqual({ status: 409, issues: ['country/INVOICES'] })
+    await force(`UPDATE "Invoice" SET "companyId" = $2 WHERE id = $1`, [one!.id, A.companyA])
+  })
+
+  it('stops the invoice too, whoever wrote the country', async () => {
+    await admin(`UPDATE "Company" SET "regimeFiscale" = 'RF01', "vatNumber" = 'IT12345670017' WHERE id = $1`, [A.companyA])
+    expect(paths((await look()).problems)).toEqual(expect.arrayContaining(['company/country/REGIME', 'company/country/VAT_NUMBER']))
+    await admin(`UPDATE "Company" SET "regimeFiscale" = NULL, "vatNumber" = NULL WHERE id = $1`, [A.companyA])
+  })
+})
 
 describe('the quote and the order count no Italian VAT', () => {
   const QUOTE = '/sales/quotes'
@@ -363,8 +425,7 @@ describe('one press', () => {
   })
 
   it('prints a paper that a customer reads: the export, the size in words, where to pay, the country of the customer', async () => {
-    const [file] = await admin(`SELECT "storeAccountId", "storageKey", "sizeBytes" FROM "StoredFile" WHERE id = $1`, [issued.pdfFileId])
-    const text = pdfFlatText((await h.files.storage.read(callerFor(h.database, systemContext(A.tenant, newId())), file!.storeAccountId, file!.storageKey, Number(file!.sizeBytes)))!)
+    const text = await textOfPdf(issued.pdfFileId)
     for (const words of ['Invoice', 'Seed Proof Leathers', 'NTN 1234567-8', 'Sialkot, Pakistan', ', Italy', 'VAT number IT', 'Export of goods: 0 % tax', 'pieces', 'size ', 'PK36 SCBL 0000 0011 2345 6702', 'SCBLPKKX', 'Delivery note', 'Deposit paid', '€200.00', 'Still to pay', '€640.00']) expect(text).toContain(words)
     expect(text).not.toMatch(ITALIAN)
   })
@@ -426,10 +487,59 @@ describe('one press', () => {
   })
 
   it('the database holds it for every login', async () => {
+    const wrong = await draft()
+    const [seller] = await admin(`SELECT seller FROM "Invoice" WHERE id = $1`, [issued.id])
+    await admin(`UPDATE "Company" SET "regimeFiscale" = 'RF01' WHERE id = $1`, [A.companyA])
+    expect(await refusedBy(`UPDATE "Invoice" SET status = 'ISSUED', number = 'INV-SEED-8', year = 2026, "issueDate" = now(), "issuedAt" = now(), "partyId" = "buyerPartyId", seller = $2, "numberSeriesId" = (SELECT "numberSeriesId" FROM "Invoice" WHERE id = $3) WHERE id = $1`, [wrong.id, seller!.seller, issued.id])).toMatch(/Italian tax regime/)
+    await admin(`UPDATE "Company" SET "regimeFiscale" = NULL WHERE id = $1`, [A.companyA])
     expect(await refusedBy(`UPDATE "Invoice" SET status = 'ERROR' WHERE id = $1`, [issued.id])).toMatch(/outside Italy|XML/)
     const other = await draft()
     expect(other.lines[0]).toMatchObject({ vatNature: null, vatRatePct: '22.00', vatLegalRef: 'Sales tax' })
     expect(await refusedBy(`UPDATE "InvoiceLine" SET "vatRatePct" = 0, "vatNature" = 'N3.1', "vatLegalRef" = 'x' WHERE "invoiceId" = $1`, [other.id])).toContain('no Natura')
     expect(await refusedBy(`UPDATE "InvoiceLine" SET "vatLegalRef" = NULL WHERE "invoiceId" = $1`, [other.id])).toContain('reason in words')
+  })
+})
+
+describe('an account by its number, not an IBAN, wherever a customer reads how to pay', () => {
+  const ACCOUNT = '0011-223344'
+  let requestId: string
+  let invoice: Json
+
+  /** The page behind the one-time link in the newest mail. */
+  async function opened(sent: Json, page: string): Promise<Json> {
+    const mail = h.ses.mails.find((entry) => entry.outboundId === sent.emailId)!
+    const token = decodeURIComponent(/#token=(\S+)/.exec(textOf(mail.raw))![1]!)
+    const answer = await h.app.inject({ method: 'GET', url: page, headers: { 'x-factory-link': token } })
+    expect(answer.statusCode, answer.body).toBe(200)
+    return answer.json() as Json
+  }
+
+  beforeAll(async () => {
+    await admin(`UPDATE "Company" SET iban = NULL, "bankAccountNumber" = $2, "bankName" = 'Seed Bank' WHERE id = $1`, [A.companyA, ACCOUNT])
+    ;[invoice] = (await admin(`SELECT id, "salesOrderId" FROM "Invoice" WHERE "companyId" = $1 AND number = $2`, [A.companyA, next])) as [Json]
+    const [line] = await admin(`SELECT l."orderId" FROM "InvoiceLine" i JOIN "SalesOrderLine" l ON l.id = i."salesOrderLineId" WHERE i."invoiceId" = $1 LIMIT 1`, [invoice.id])
+    requestId = newId()
+    await force(`INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, "depositPct", currency, amount, "dueDate", "fiscalDocument", "fiscalRule", status) VALUES ($1, $2, $3, $4, $5, 'ACCONTO', 10, 'EUR', 10000, now(), 'NONE', 'COMPANY_OUTSIDE_ITALY', 'OPEN')`, [requestId, A.tenant, A.companyA, A.brand, line!.orderId])
+  })
+
+  it('the proforma of a deposit', async () => {
+    const made = (await wall('proforma', 'POST', '/shipping/proformas', { recordType: 'DepositRequest', recordId: requestId, language: 'en' }, 201)).body.proforma
+    const text = await textOfPdf(made.fileId)
+    for (const words of ['Seed Bank', `Account number ${ACCOUNT}`]) expect(text).toContain(words)
+  })
+
+  it('the page where a deposit is paid', async () => {
+    const page = await opened(await as('POST', `/payments/deposit-requests/${requestId}/link`, {}, 201), '/payments/link/deposit')
+    expect(page.instructions.bank).toMatchObject({ iban: null, accountNumber: ACCOUNT, bankName: 'Seed Bank' })
+    expect(page.instructions.text).toMatch(new RegExp(`(account number|numero di conto) ${ACCOUNT}`))
+  })
+
+  it('the page where an invoice is paid', async () => {
+    usePayments(createPaymentsRuntime({ gateway: createGateway({ environment: 'test', redis: h.redis, prefix: h.redisPrefix, secrets: h.secrets, sleep: async () => {}, log: { info() {}, warn() {}, error() {} } }), environment: 'test', fake: new FakePaymentProvider() }))
+    const other = await draft()
+    await force(`UPDATE "Invoice" SET "paymentTerms" = NULL, status = 'ISSUED', number = 'INV-SEED-9', "issueDate" = now(), "issuedAt" = now(), "partyId" = "buyerPartyId", seller = (SELECT seller FROM "Invoice" WHERE id = $2) WHERE id = $1`, [other.id, invoice.id])
+    const page = await opened(await as('POST', `/payments/invoices/${other.id}/link`, {}, 201), '/payments/link/pay')
+    expect(page.bank.bank).toMatchObject({ iban: null, accountNumber: ACCOUNT })
+    expect(page.bank.text).toMatch(new RegExp(`(account number|numero di conto) ${ACCOUNT}`))
   })
 })

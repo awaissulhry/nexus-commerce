@@ -33,6 +33,32 @@ export const countryOfCompany = (company: { readonly country?: string | null; re
 /** Whether Italian law does NOT make the company's papers: no regime, no e-invoice, no Italian document kinds. */
 export const isAbroadCompany = (company: Parameters<typeof countryOfCompany>[0]): boolean => countryOfCompany(company) !== 'IT'
 
+const ITALIAN_VAT = /^IT\d{11}$/
+/** What an Italian company still carries that no company outside Italy has: its regime, its VAT number. */
+export const italianLeftovers = (company: { readonly regimeFiscale?: string | null; readonly vatNumber?: string | null }): ('REGIME' | 'VAT_NUMBER')[] => [
+  ...(company.regimeFiscale?.trim() ? (['REGIME'] as const) : []),
+  ...(ITALIAN_VAT.test((company.vatNumber ?? '').replace(/\s+/g, '').toUpperCase()) ? (['VAT_NUMBER'] as const) : []),
+]
+
+type Placed = Parameters<typeof countryOfCompany>[0]
+/** Which way a change of its country takes a company over the border of Italy; null: it stays on its side. */
+export const crossesItaly = (before: Placed, after: Placed): 'OUT' | 'IN' | null => (isAbroadCompany(before) === isAbroadCompany(after) ? null : isAbroadCompany(after) ? 'OUT' : 'IN')
+
+export const COUNTRY_STOPS = Object.freeze({
+  INVOICES: 'This company has issued invoices: its country stays on its side of the border of Italy. Make a new company for the other country.',
+  TAX_OFFICE: 'This company is connected to the Italian tax office. End that connection first.',
+  REGIME: 'This company has an Italian tax regime. Empty it first, while its country is still Italy.',
+  VAT_NUMBER: 'This company has an Italian VAT number (IT and 11 digits). Empty it first, while its country is still Italy.',
+})
+/**
+ * Why a company may not cross the border of Italy now: another law makes its invoices from then on, and one wrong country in an address
+ * would take the Italian VAT off every invoice. Empty: it may, with a clear yes and a fresh code.
+ */
+export function countryStops(way: 'OUT' | 'IN', company: { readonly regimeFiscale?: string | null; readonly vatNumber?: string | null; readonly issuedInvoices: number; readonly taxOfficeLinks: number }): (keyof typeof COUNTRY_STOPS)[] {
+  if (company.issuedInvoices > 0) return ['INVOICES']
+  return way === 'IN' ? [] : [...(company.taxOfficeLinks > 0 ? (['TAX_OFFICE'] as const) : []), ...italianLeftovers(company)]
+}
+
 export const saleAbroad = (seller: { readonly country: string; readonly homeTaxRatePct: string | null }, buyer: { readonly country: string; readonly business: boolean }, goodsTo?: string | null): SaleAbroad => ({
   sellerCountry: code(seller.country),
   homeTaxRatePct: seller.homeTaxRatePct,

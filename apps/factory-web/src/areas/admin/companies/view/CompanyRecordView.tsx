@@ -12,7 +12,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { Company, Site } from '../../shared/api'
 import { adminHref, STATUS_TONE } from '../../shared/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
-import { dash, FrameState, ListKeysHelp, NoticeBanner, RecordProblem } from '../../shared/view/parts'
+import { dash, FrameState, ListKeysHelp, NoticeBanner, RecordProblem, StepUp } from '../../shared/view/parts'
 import { WithMessages } from '../../../../record-panels/i18n'
 // ---- B-TH-269: the company on RecordFrame (the band in the shell's row, the docked thread — notes only —, one notice) ----
 import { RecordFrame } from '../../../_shared/record-frame/RecordFrame'
@@ -38,6 +38,10 @@ export type { CompanyRecordModel } from '../model'
 export interface CompanyRecordActions {
   /** Resolve true when saved. */
   onSave?: (before: CompanyDraft, after: CompanyDraft, fields: ReadonlyArray<keyof CompanyDraft>) => Promise<boolean>
+  /** The answer to "another law makes its invoices from now on". */
+  onCross?: (yes: boolean) => Promise<boolean>
+  onStepUp?: (code: string) => void
+  onStepUpClose?: () => void
   onArchive?: (archive: boolean) => void
   onArchiveConfirm?: () => Promise<boolean>
   onNewSite?: () => void
@@ -151,6 +155,8 @@ function CompanyRecord({ model, actions, thread, calendars }: { model: CompanyRe
         </div>
       </RecordFrame>
       <ArchiveConfirm model={model} company={company} actions={actions} />
+      <CrossingConfirm model={model} company={company} actions={actions} />
+      {model.stepUp && <StepUp model={model.stepUp} onSubmit={actions?.onStepUp} onClose={actions?.onStepUpClose} />}
     </>
   )
 }
@@ -349,7 +355,7 @@ function Readiness({ company }: { company: Company }) {
   const t = useT('admin')
   if (company.invoicing.ready) return <Banner tone="success" title={t('company.ready')} />
   const outside = isAbroadCompany(company)
-  const target: Record<string, string> = { taxNumber: 'company-fiscalCode', vatNumber: outside ? 'company-fiscalCode' : 'company-vatNumber', regimeFiscale: 'company-regimeFiscale', address: 'company-address', pec: 'company-pec' }
+  const target: Record<string, string> = { taxNumber: 'company-fiscalCode', 'country/REGIME': 'company-addressCountry', 'country/VAT_NUMBER': 'company-addressCountry', vatNumber: outside ? 'company-fiscalCode' : 'company-vatNumber', regimeFiscale: 'company-regimeFiscale', address: 'company-address', pec: 'company-pec' }
   return (
     <Banner tone="warning" title={t('company.notReady', { count: company.invoicing.issues.length })}>
       <ul className="fw-adm-guards">
@@ -357,7 +363,7 @@ function Readiness({ company }: { company: Company }) {
           const field = issue.path.replace(/^company\//, '')
           return (
             <li key={issue.path}>
-              <a href={`#${target[field] ?? 'company-legalName'}`}>{t(field === 'taxNumber' || (outside && field === 'vatNumber') ? 'company.abroad.numberMissing' : issueKey(issue.path))}</a>
+              <a href={`#${target[field] ?? 'company-legalName'}`}>{t(outside && field === 'vatNumber' ? 'company.abroad.numberMissing' : issueKey(issue.path))}</a>
             </li>
           )
         })}
@@ -380,6 +386,32 @@ function ArchiveCard({ actions }: { actions?: CompanyRecordActions }) {
         </Button>
       </div>
     </Card>
+  )
+}
+
+/** One wrong country would take the Italian VAT off every invoice: the change is asked in one clear question. */
+function CrossingConfirm({ model, company, actions }: { model: CompanyRecordModel; company: Company; actions?: CompanyRecordActions }) {
+  const t = useT('admin')
+  const way = model.crossing ?? 'OUT'
+  return (
+    <Modal
+      open={!!model.crossing}
+      onClose={() => void actions?.onCross?.(false)}
+      title={t(`company.country.ask.${way}.title`, { name: company.legalName })}
+      size="sm"
+      footer={
+        <>
+          <Button onClick={() => void actions?.onCross?.(false)}>{t('common.cancel')}</Button>
+          <Button variant="primary" onClick={() => void actions?.onCross?.(true)}>
+            {t('company.country.ask.yes')}
+          </Button>
+        </>
+      }
+    >
+      <div className="fw-adm-modal-body">
+        <p className="fw-adm-intro">{t(`company.country.ask.${way}.body`)}</p>
+      </div>
+    </Modal>
   )
 }
 
