@@ -238,7 +238,7 @@ export async function phoneHome(caller: CommandCaller, query: { readonly at?: 'h
   // The list draws a few pictures of each box; the box itself shows every piece.
   const short = (row: PhoneBoxRow): PhoneBoxRow => ({ ...row, contents: row.contents.slice(0, SHOWN_PICTURES) })
   const more = first ? drafts.length > FIRST_FEW : drafts.length > MOST || packed.length > MOST || found.toPack.length === ASKED || found.packed.length === ASKED
-  return { today: businessDate(now), here, toPack: rows.filter((row) => row.status === 'DRAFT').map(short), packed: rows.filter((row) => row.status === 'PACKED').map(short), waiting: drafts.length, more }
+  return { today: businessDate(now), here, toPack: rows.filter((row) => row.status === 'DRAFT').map(short), packed: rows.filter((row) => row.status === 'PACKED').sort((a, b) => Number(b.labelsDue.length > 0) - Number(a.labelsDue.length > 0)).map(short), waiting: drafts.length, more }
 }
 
 /** The boxes as a packer takes them (compareBoxes), known from the little that the order needs: the whole rows are read for the ones that are shown. */
@@ -255,15 +255,19 @@ async function inOrder(system: CommandCaller, context: FloorContext, shipments: 
   await system.withClient(async (db: Reader) => {
     for (const shipment of full) if ((await shipmentDocumentBlockers(db, shipment.id)).some((check) => PAPER_OF[check.code])) waits.add(shipment.id)
   })
+  const today = businessDate(now)
+  const dayOf = (shipment: ShipmentRow) => (shipment.packageId ? (leaves.get(shipment.id) ?? null) : firstDay(shipment, promised))
+  // One that leaves today keeps its place: somebody has to ask for its paper now.
+  const later = (day: BusinessDate | null): boolean => day === null || day > today
   return shipments
     .map((shipment) => ({
       shipment,
       facts: {
-        day: shipment.packageId ? (leaves.get(shipment.id) ?? null) : firstDay(shipment, promised),
+        day: dayOf(shipment),
         mine: shipment.status === 'DRAFT' && shipment.packerWorkerId === context.actorId && shipment.packerSince !== null && packerHolds(shipment.packerSince, now),
         packed: scanned.get(shipment.id) ?? 0,
         createdAt: toUtcIso(shipment.createdAt),
-        waits: waits.has(shipment.id),
+        waits: waits.has(shipment.id) && later(dayOf(shipment)),
       },
     }))
     .sort((a, b) => compareBoxes(a.facts, b.facts))

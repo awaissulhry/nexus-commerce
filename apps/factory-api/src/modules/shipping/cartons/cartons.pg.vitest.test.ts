@@ -601,6 +601,16 @@ describe('a shipment packed only in the office (box labels, 2026-12-22): its box
     expect((await ok('packer', 'GET', `${url()}/cartons`)).cartons[0]).toMatchObject({ closed: false, marksPrintedBefore: true })
   })
 
+  it('the office reads what lies in a box, whoever put it there; the bench reads what it scanned', async () => {
+    const seen = async (session: Parameters<typeof ok>[0], path: string) => {
+      const { cartons, grid, problems } = await ok(session, 'GET', path)
+      const packed = (grid as { sizes: { packed: number }[] }[]).flatMap((row) => row.sizes).reduce((sum, size) => sum + size.packed, 0)
+      return { garments: cartons[0].garments, inIt: cartons[0].contents.map((content: { size: string; quantity: number }) => `${content.size} x ${content.quantity}`), packed, problems }
+    }
+    expect(await seen('warehouse', `/shipping/shipments/${ids.officeShipment}/cartons`)).toEqual({ garments: 1, inIt: ['54 x 1'], packed: 1, problems: [] })
+    expect(await seen('packer', `${url()}/cartons`)).toEqual({ garments: 0, inIt: [], packed: 0, problems: ['NOT_SCANNED'] })
+  })
+
   it('"Mark packed" gives it "n of N" and its label printed in the draft stays good; so it does unpacked and packed again', async () => {
     expect((await ok('warehouse', 'POST', `${url()}/pack`, {})).shipment.status).toBe('PACKED')
     expect(await parcelRow()).toEqual({ cartonNumber: 1, cartonCount: 1, marksPrintedAt: expect.any(Date) })

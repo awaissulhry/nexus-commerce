@@ -95,14 +95,14 @@ export function DonePart({ model, t, onAction }: { readonly model: DoneModel; re
           <Row
             key={carton.id}
             icon={label === 'failed' || label === 'old' || label === 'slow' ? <CircleAlert /> : label === 'printed' ? <Check /> : <Printer />}
-            tone={label === 'failed' || label === 'old' ? 'bad' : label === 'slow' ? 'ask' : label === 'printed' ? 'good' : 'plain'}
+            tone={label === 'failed' || label === 'old' ? 'bad' : label === 'slow' || label === 'madePdf' ? 'ask' : label === 'printed' ? 'good' : 'plain'}
             title={several ? t('done.labelNo', { box: carton.seq }) : t('done.label')}
             note={label === 'failed' && why ? t(`done.why.${why}`) : t(`done.${label}`)}
             end={
               <>
                 {/* A label on its way or waiting at the printer comes out by itself: one more press would make two of it. */}
                 {label === 'printing' || label === 'slow' ? null : (
-                  <FloorButton size="md" variant="secondary" icon={<Printer />} heldReason={held} onClick={() => onAction({ type: 'printAgain', boxId: carton.id })}>
+                  <FloorButton size="md" variant="secondary" icon={label === 'madePdf' ? <FileText /> : <Printer />} heldReason={held} onClick={() => onAction({ type: label === 'madePdf' ? 'pdf' : 'printAgain', boxId: carton.id })}>
                     {t(label === 'failed' || label === 'old' ? 'done.print' : 'done.again')}
                   </FloorButton>
                 )}

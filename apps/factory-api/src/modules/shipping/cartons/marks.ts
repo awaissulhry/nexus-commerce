@@ -14,6 +14,7 @@ import { readPrinter } from '../../../platform/print/printers'
 import { tenantOf } from '../cells'
 import { readShipment, type ShipmentHeader } from '../store'
 import { benchShipment } from './garments'
+import { takeBackLabels } from './label-jobs'
 import { markLogoBytes } from './logos'
 import { boxSignInOf } from './sign-in'
 import { cartonLinesOf, labelContentsOf, labelPrints, labelsDue, numberedOf, readBench, renumberCartons, type Bench } from './store'
@@ -206,7 +207,7 @@ export async function printMarks(callers: { caller: CommandCaller; system: (tena
   const zpl = new Map(marked.map((entry) => [entry.parcelId, marksZpl(entry.marks, stock, copies, art)]))
   const fingerprints = new Map(marked.map((entry) => [entry.parcelId, fingerprint(bench, entry.parcelId)]))
 
-  return recordMarks(caller, shipment, marked, fingerprints, { name: 'shipping.printMarks', idempotencyKey, input: body }, async ({ tx, audit, emit, now, context: inside }) => {
+  const made = await recordMarks(caller, shipment, marked, fingerprints, { name: 'shipping.printMarks', idempotencyKey, input: body }, async ({ tx, audit, emit, now, context: inside }) => {
     const current = await tx.printer.findUnique({ where: { id: printer.id }, select: { status: true } })
     if (current?.status !== 'ACTIVE') throw new InvalidStateError('This printer takes no jobs now.')
     const requester =
@@ -241,6 +242,9 @@ export async function printMarks(callers: { caller: CommandCaller; system: (tena
     }
     return jobs
   })
+  // An older label of these boxes that still waits at a printer: only the new one comes out.
+  await takeBackLabels(callers, shipment, made.jobs.map((job) => job.parcelId), { except: made.jobs.map((job) => job.jobId), key: idempotencyKey })
+  return made
 }
 
 /** shipping.pack: the cartons' marks as one PDF (any printer); recorded as printed. */
@@ -253,6 +257,8 @@ export async function marksPdfOf(callers: { caller: CommandCaller; system: (tena
   const fingerprints = new Map(marked.map((entry) => [entry.parcelId, fingerprint(bench, entry.parcelId)]))
   const art = await logosOf(readerOf(caller, callers.system), shipment, marked)
   await recordMarks(caller, shipment, marked, fingerprints, { name: 'shipping.marksPdf', idempotencyKey, input: body }, async () => [])
+  // The label on paper is this one: what still waits at a label printer does not come out as well.
+  await takeBackLabels(callers, shipment, marked.map((entry) => entry.parcelId), { key: idempotencyKey })
   const pdf = await marksPdf(marked.map((entry) => entry.marks), body.copies ?? 1, art)
   const fileName = marked.length === 1 ? `${marked[0]!.marks.code.replace(/[^A-Za-z0-9._-]/g, '_')}.pdf` : `${shipment.number.replace(/[^A-Za-z0-9._-]/g, '_')}-marks.pdf`
   return { pdf, fileName }
