@@ -21,7 +21,7 @@ import { eventFor } from '@nexus/factory-domain/events/define'
 import { COMPANY_BANK_MANAGE } from '@nexus/factory-domain/sales/deposits/permissions'
 import { events as templateEvents, type LookChange } from '@nexus/factory-domain/templates/events'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
-import { actorOf } from '../../../core/context'
+import { actorOf, SYSTEM_ACTOR_ID } from '../../../core/context'
 import { logoBytes, usableLogoFile } from '../../branding/logo'
 import { announcePicture, keepPicture, type PictureHome } from '../../branding/picture-upload'
 import { documentTemplatesIn } from '../../templates/active'
@@ -330,7 +330,7 @@ export async function insertLook(tools: CommandTools, look: NewLook): Promise<Lo
   return row
 }
 
-const actorIdOf = (tools: Pick<CommandTools, 'context'>): string => tools.context.actorId
+const actorIdOf = (tools: Pick<CommandTools, 'context'>): string => ('actorId' in tools.context ? tools.context.actorId : SYSTEM_ACTOR_ID)
 
 /** POST /documents/looks: a draft for everybody or one customer; the open one of the same people instead. */
 export async function createLook(caller: CommandCaller, body: { readonly companyId: string; readonly partyId?: string | undefined; readonly from?: string | undefined; readonly ready?: ReadyLook | undefined }, idempotencyKey?: string): Promise<{ look: LookWithDesign; created: boolean }> {
@@ -450,7 +450,7 @@ export async function useLook(caller: CommandCaller, lookId: string, body: { rea
 }
 
 /** A design written as the next version of these people and used at once, in one command. */
-async function writeAndUse(caller: CommandCaller, name: string, look: NewLook, papers: readonly Paper[], input: unknown, idempotencyKey?: string): Promise<{ look: LookView }> {
+async function writeAndUse(caller: CommandCaller, name: `documents.${string}`, look: NewLook, papers: readonly Paper[], input: unknown, idempotencyKey?: string): Promise<{ look: LookView }> {
   await refuseDesign(caller, look, look.design, look.design)
   const { result } = await command(caller, { name, idempotencyKey, input }, async (tools) => {
     const draft = await insertLook(tools, look)

@@ -213,7 +213,7 @@ export async function setContact(caller: CommandCaller, body: SetContactInput, i
   })
   const partyId = read.party.id
   const { result } = await command(caller, { name: 'threads.designerContact.set', idempotencyKey, input: { ...body } }, async (tools) => {
-    await tools.tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.designer-contact', ${partyId}, ${body.userId}), 0))`
+    await tools.tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.designer-contact', ${partyId}::uuid, ${body.userId}::uuid), 0))`
     const open = await tools.tx.designerContact.findMany({ where: { endedAt: null, partyId, userId: body.userId }, select: ROW })
     const ids = read.linked.map((record) => record.id)
     const forAll = open.find((row) => row.recordId === null)
