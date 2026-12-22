@@ -8,7 +8,6 @@ export default defineStage({
   async run(flow) {
     const finance = await flow.desk('finance')
     const { page } = finance
-    const ddt = flow.state.ddt as { id: string; number: string }
     const td02 = flow.state.td02 as { id: string; number: string }
     const order = flow.state.order as { id: string; number: string }
 
