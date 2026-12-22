@@ -40,6 +40,7 @@ const RECORD = {
   status: true,
   userId: true,
   version: true,
+  createdAt: true,
 } as const satisfies Prisma.EmployeeSelect
 
 const WORKER = {
