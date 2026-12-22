@@ -80,7 +80,7 @@
     "foot": "La fabbrica dice sì, no, oppure lo modifica. Potete ritirarlo finché non è imballato.",
     "label": "La vostra etichetta: {file}",
     "labelLater": "Potete inviare l’etichetta ora o più tardi, finché la scatola non parte.",
-    "labelPick": "Scegli l’etichetta (PDF o immagine)",
+    "labelPick": "La vostra etichetta (PDF o immagine)",
     "labelTake": "Togli l’etichetta"
   },
   "price": {
@@ -94,7 +94,7 @@
   },
   "place": {
     "title": "Dove va?",
-    "find": "Cerca uno dei vostri clienti",
+    "find": "Cercate uno dei vostri clienti",
     "fromOrder": "dal {order}",
     "own": "il vostro indirizzo",
     "lastTime": "l’ultima volta",
