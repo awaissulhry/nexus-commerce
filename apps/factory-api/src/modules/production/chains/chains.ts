@@ -13,7 +13,7 @@ import { orderLifeOf } from '@nexus/factory-domain/sales/order-life'
 import type { SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
-import { orderPictures } from '../baskets/board'
+import { shownPictures } from '../baskets/pictures'
 import { departmentsOf } from '../baskets/board-store'
 import { orderHeadsOf } from '../baskets/team'
 import { refuse } from '../calls/access'
@@ -185,7 +185,7 @@ export async function chainOf(caller: CommandCaller, lineId: string, query: { re
     const codes = await customerCodesOf(db, shownOrders)
     const customerCodes = [...new Set(shownOrders.flatMap((workOrderId) => (codes.get(workOrderId) ? [codes.get(workOrderId)!] : [])))]
     const orders = [...new Set(lots.flatMap((lot) => (lot.salesOrderId ? [lot.salesOrderId] : [])))]
-    const pictures = await orderPictures(caller, db, orders.map((salesOrderId) => ({ salesOrderId, siteId: line.siteId })), context.audience)
+    const pictures = await shownPictures(systemView(caller), db, lots.map((lot) => lot.workOrderSizeId), context.audience)
     // owb-fl-lm11: the chain's order — only when every lot shown belongs to the same one (none, or several: null).
     const only = orders.length === 1 && lots.every((lot) => lot.salesOrderId === orders[0]) ? orders[0]! : null
     const head = only ? (await orderHeadsOf(db, [only])).get(only) : undefined
@@ -212,9 +212,9 @@ export async function chainOf(caller: CommandCaller, lineId: string, query: { re
       line: { id: line.id, code: line.code, name: line.name },
       customerCodes,
       order,
-      pictures: [...new Map(orders.flatMap((salesOrderId) => (pictures.get(salesOrderId) ? [pictures.get(salesOrderId)!] : [])).map((picture) => [picture.fileId, picture])).values()].slice(0, CHAIN_PICTURES),
+      pictures: [...new Map([...pictures.values()].map((picture) => [picture.fileId, picture])).values()].slice(0, CHAIN_PICTURES),
       steps: steps.map((step) => ({ ...step, department: step.department ? { id: step.department.id, number: step.department.number, name: step.department.name, shortName: step.department.shortName, tone: step.department.tone, icon: step.department.icon, nameI18n: step.department.nameI18n } : null, slowest: step.operationId === slowest })),
-      lots: lots.map(({ salesOrderId, ...lot }) => ({ ...lot, picture: salesOrderId ? (pictures.get(salesOrderId) ?? null) : null })),
+      lots: lots.map(({ salesOrderId: _order, ...lot }) => ({ ...lot, picture: pictures.get(lot.workOrderSizeId) ?? null })),
     }
   })
 }

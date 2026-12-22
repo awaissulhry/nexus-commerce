@@ -8,16 +8,15 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
-import { smallAddresses } from '../../product/images/small-pictures'
-import { floorOrderPictures } from '../../sales/orders/floor-picture'
 import { systemView } from '../scans/access'
+import { shownPictures } from './pictures'
+import type { BasketPictureView } from './pictures-contract'
 import { workerNames, type Reader } from '../scans/store'
 import { scanSubjectFor } from '../settings/subject'
 import { workOrderWhere } from '../work-orders/scope'
 import { boardAsks, boardWhere, keepsBasket } from './board-filter' // N33
 import { basketFacts, basketPlacesOf, liveBasketIds, ofSalesOrder, ofTeamOrders, onlyTeamBaskets, type BasketFact } from './board-store'
 import { leaderTeam } from './team'
-import { toMeasureOf, type ToMeasure } from './to-measure'
 
 /**
  * The Baskets board (owb- order workflow, S5 fl4 step 2; `_owb-fl-common.md` § 3 "fl4"; design § 2 "Boards: a column for each
@@ -58,42 +57,6 @@ function boardRight(context: BoardContext): Permission {
   throw new ForbiddenError('The Baskets board needs the right to see the work orders.')
 }
 
-export interface PictureRef {
-  readonly fileId: string
-  readonly src: string | null
-}
-
-/**
- * The orders' pictures as the reader may see them: the floor only a picture shared with its site's floor (the base's
- * floorOrderPicture, read for all at once: floorOrderPictures); the office the order's chosen picture when available. The small preview's address, one per file.
- */
-export async function orderPictures(caller: CommandCaller, db: Reader, orders: readonly { readonly salesOrderId: string; readonly siteId: string }[], audience: 'office' | 'floor'): Promise<Map<string, PictureRef>> {
-  const fileOf = new Map<string, string>()
-  // gh-s4 (speed sweep S5): the orders and their pictures read once for all of them, not one order after another.
-  const unique = [...new Map(orders.map((entry) => [entry.salesOrderId, entry])).values()]
-  if (audience === 'floor') {
-    const pictures = await floorOrderPictures(db, unique)
-    for (const order of unique) {
-      const picture = pictures.get(order.salesOrderId)
-      if (picture) fileOf.set(order.salesOrderId, picture.fileId)
-    }
-  } else {
-    const rows = unique.length === 0 ? [] : await db.salesOrder.findMany({ where: { id: { in: unique.map((order) => order.salesOrderId) } }, select: { id: true, pictureFileId: true } })
-    const pictureOf = new Map(rows.map((row) => [row.id, row.pictureFileId]))
-    for (const order of unique) {
-      const pictureFileId = pictureOf.get(order.salesOrderId)
-      if (pictureFileId) fileOf.set(order.salesOrderId, pictureFileId)
-    }
-  }
-  const ids = [...new Set(fileOf.values())]
-  const files = ids.length === 0 ? [] : await db.storedFile.findMany({ where: { id: { in: ids }, status: 'AVAILABLE' }, select: { id: true, contentType: true, originalName: true, storeAccountId: true, thumbnailKey: true } })
-  const addresses = await smallAddresses(systemView(caller), files)
-  const available = new Set(files.map((file) => file.id))
-  const out = new Map<string, PictureRef>()
-  for (const [salesOrderId, fileId] of fileOf) if (available.has(fileId)) out.set(salesOrderId, { fileId, src: addresses.get(fileId)?.url ?? null })
-  return out
-}
-
 /**
  * Who may be named on a card, by site: the office per the worker gate, the floor per its scanSubject. owr-s5-f3 (row 20): `hidden` — a
  * person works it but the office's gate keeps the name (the card's `workerHidden`); the floor hides nobody this way.
@@ -129,19 +92,19 @@ const departmentLookOf = (department: NonNullable<BasketFact['next']>) => ({ id:
  * One basket as a row (the team home) and as a card (the board). owb-fl-lm8 (G6): what it is (`label`, `pieces`), a changed
  * design (`flags.newDesign`) and who holds it now (`worker`: the name the caller may show, `mine` for the reader's own).
  */
-export function rowOf(fact: BasketFact, pictures: ReadonlyMap<string, PictureRef>, worker: { readonly name: string; readonly mine: boolean } | null, measured: ReadonlyMap<string, ToMeasure>) {
+export function rowOf(fact: BasketFact, pictures: ReadonlyMap<string, BasketPictureView>, worker: { readonly name: string; readonly mine: boolean } | null = null) {
   return {
     bundleId: fact.bundleId,
     code: fact.code,
-    picture: fact.salesOrderId ? (pictures.get(fact.salesOrderId) ?? null) : null,
+    picture: pictures.get(fact.workOrderSizeId) ?? null,
     customerCode: fact.customerCode,
     step: { operationId: fact.operationId, department: fact.department ? { id: fact.department.id, number: fact.department.number, name: fact.department.name, shortName: fact.department.shortName, tone: fact.department.tone, icon: fact.department.icon, nameI18n: fact.department.nameI18n } : null },
     state: fact.state,
-    flags: { first: fact.first, late: fact.lateBy !== null, problem: fact.problem, newDesign: fact.newDesign },
+    flags: { first: fact.first, late: fact.lateBy !== null, problem: fact.problem, newDesign: fact.newDesign || Boolean(pictures.get(fact.workOrderSizeId)?.since) },
     salesOrderId: fact.salesOrderId,
     label: fact.label,
     size: fact.size,
-    toMeasure: measured.get(fact.workOrderSizeId) ?? null,
+    toMeasure: fact.toMeasure,
     pieces: fact.pieces,
     worker,
     // owr-s5-6 (F5): the Restricted chip and ONE On hold chip in the place of the state.
@@ -197,7 +160,7 @@ export async function basketsBoard(caller: CommandCaller, query: BoardQuery) {
     // reached it. "Whole floor" (scope floor) is unchanged.
     const all = teamScope ? await onlyTeamBaskets(db, teamScope.id, teamScope.rows, reached) : reached
     const facts = all.filter((fact) => (!query.departmentId || fact.department?.id === query.departmentId) && (!keeps || keeps(fact)))
-    const pictures = await orderPictures(caller, db, facts.flatMap((fact) => (fact.salesOrderId ? [{ salesOrderId: fact.salesOrderId, siteId: fact.siteId }] : [])), context.audience)
+    const pictures = await shownPictures(systemView(caller), db, facts.map((fact) => fact.workOrderSizeId), context.audience)
     const namer = await namerOf(db, context, facts)
     // The customer's name: the office only, and only for the customers it reaches (the scope above already left the others out).
     const partyIds = context.audience === 'office' ? [...new Set(facts.flatMap((fact) => (fact.partyId ? [fact.partyId] : [])))] : []
@@ -205,13 +168,12 @@ export async function basketsBoard(caller: CommandCaller, query: BoardQuery) {
     // owr-a-f8s (F8 row 30; S5's rule 1): who set a step by hand — named for the OFFICE reader only. The floor reads no `hand` at all: an
     // office person is "Office" there, never a name (platform/threads/floor/rules floorFaceOf), and P draws "Set by hand" in the office alone.
     const handNames = context.audience === 'office' ? await officeNamesOf(db, facts.flatMap((fact) => [...(fact.hand ? [fact.hand.userId] : []), ...(fact.qualitySkipped?.userId ? [fact.qualitySkipped.userId] : [])])) : new Map<string, string>()
-    const measured = await toMeasureOf(db, facts)
     const cards = facts.map((fact) => {
       const name = namer.name(fact)
       // owb-fl-lm8: `mine` — the floor reader's own basket (the office reads nobody's as its own).
       const mine = context.audience === 'floor' && fact.workerId !== null && fact.workerId === context.actorId
       return {
-        ...rowOf(fact, pictures, name ? { name, mine } : null, measured),
+        ...rowOf(fact, pictures, name ? { name, mine } : null),
         customer: { code: fact.customerCode, name: fact.partyId ? (parties.get(fact.partyId) ?? null) : null },
         team: fact.team,
         // owr-s5-f4 (look18 N11; P ui.js:105 basketTeamBadges): every team the basket is with (two teams together: both marks).

@@ -1,5 +1,6 @@
 'use client'
 
+import { Fragment } from 'react'
 import Link from 'next/link'
 import { Check, CheckCheck, ChevronRight, CircleAlert, CircleDashed, Clock, Flag, PartyPopper } from 'lucide-react'
 import { Banner, ProgressBar } from '@nexus/ui/components'
@@ -101,12 +102,20 @@ function PointList({ id, title, points, ...actions }: { id: string; title: strin
   )
 }
 
+/** "Italian, English and Urdu", in the page's language. */
+function languageNames(codes: readonly string[], locale: string): string {
+  const names = new Intl.DisplayNames([locale], { type: 'language' })
+  return new Intl.ListFormat(locale, { type: 'conjunction' }).format(codes.map((code) => names.of(code) ?? code))
+}
+
 function PointRow({ point, onRetry, onNumberRight, onNumberChange }: { point: Point } & PointActions) {
   const t = useT('factory-setup')
   const ta = useT('admin')
   const Icon = ICON[point.state]
   const name = t(`point.${point.id}`)
-  const { key, params, problem } = point.detail
+  const locale = useLocale()
+  const { key, params, problem, languages, fields } = point.detail
+  const words = { ...params, ...(problem ? { problem: ta(problem) } : {}), ...(languages ? { languages: languageNames(languages, locale) } : {}) }
   return (
     <li className={`fw-setup-point is-${point.state}`}>
       <Icon size={18} aria-hidden className="fw-setup-point-icon" />
@@ -115,7 +124,15 @@ function PointRow({ point, onRetry, onNumberRight, onNumberChange }: { point: Po
           {point.href ? <Link href={point.href}>{name}</Link> : name}
           <span className="nds-vh"> {t(`state.${point.state}`)}</span>
         </span>
-        <span className="fw-setup-point-detail">{t(key, problem ? { ...params, problem: ta(problem) } : params)}</span>
+        <span className="fw-setup-point-detail">
+          {t(key, words)}
+          {fields?.map(({ key: field, href }, index) => (
+            <Fragment key={field}>
+              {index === 0 ? ' ' : ', '}
+              {href ? <Link href={href}>{t(`field.${field}`)}</Link> : t(`field.${field}`)}
+            </Fragment>
+          ))}
+        </span>
       </span>
       {point.state === 'failed' ? (
         <Button size="sm" onClick={() => onRetry?.(point)}>

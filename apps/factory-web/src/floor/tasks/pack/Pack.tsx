@@ -39,7 +39,7 @@ import {
   type MarksNote,
   type ScanFlash,
 } from './carton/model'
-import { printPdf } from './carton/print-pdf'
+import { printPdf } from '../../../lib/print-pdf'
 import { packedSummary, type PackedSummary } from './done/model'
 import { carrierOf, documentsState, headOf, jobMoving, labelRows, readyRows, scanTarget, testJob, unpackHeld, weightText } from './model'
 import { PackView, type BenchStep, type JobModel, type PackAction, type PackRowModel, type PackStep } from './view/PackView'
@@ -628,7 +628,7 @@ export function FloorPack() {
       case 'marks-pdf':
         return openPdf(action.parcelIds)
       case 'pdf-print':
-        return pdf && pdf !== 'loading' ? printPdf(pdf.bytes) : undefined
+        return pdf && pdf !== 'loading' ? void printPdf(pdf.bytes) : undefined
       case 'pdf-close':
         return setPdf(null)
       case 'packed': {

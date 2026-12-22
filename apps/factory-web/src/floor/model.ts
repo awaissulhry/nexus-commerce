@@ -217,13 +217,14 @@ export function tilePage(tiles: readonly HomeTile[], page: number): TilePage {
 // ---- language (PLT-062: the screen follows the signed-in person; before a sign-in the device's, or the one picked) ----
 
 /**
- * The screen's language: the person's (when we speak it), else the one picked on this screen, else the tenant's, else Italian.
+ * The screen's language: the person's (when we speak it), else the one picked on this screen, else the site's main one (`tenant`: the
+ * device's `defaultLocale`), else, on a phone that is no floor device yet, the phone's own (`browser`), else Italian.
  * owb-fl7 (pick J): Urdu only where the SITE's floor languages list it (`site`: Site.floorLocales; a site adds `ur` only with an Urdu
  * worker notice in force, factory-domain privacy/floor-languages.ts); unknown (no list): never Urdu.
  */
-export function floorLocale(input: { person?: string | null; picked?: string | null; tenant?: string | null; site?: readonly string[] | null }): FloorLocale {
+export function floorLocale(input: { person?: string | null; picked?: string | null; tenant?: string | null; site?: readonly string[] | null; browser?: string | null }): FloorLocale {
   const offered = (locale: FloorLocale | null): FloorLocale | null => (locale === 'ur' && !(input.site ?? []).includes('ur') ? null : locale)
-  return offered(floorLocaleOf(input.person)) ?? offered(isFloorLocale(input.picked) ? input.picked : null) ?? offered(floorLocaleOf(input.tenant)) ?? 'it'
+  return offered(floorLocaleOf(input.person)) ?? offered(isFloorLocale(input.picked) ? input.picked : null) ?? offered(floorLocaleOf(input.tenant)) ?? offered(floorLocaleOf(input.browser)) ?? 'it'
 }
 
 /**

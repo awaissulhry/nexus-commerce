@@ -208,6 +208,7 @@ describe('model ownership', () => {
       'HealthVisit',
       'HeldScan',
       'HelpCall',
+      'HelpCallComer',
       'HelpCallType',
       'Hide',
       'HideMark',

@@ -64,7 +64,39 @@
 .fw-call-since {
   font-variant-numeric: tabular-nums;
 }
+/* A person hurt whose call nobody has yet (view/NotSentYet.tsx): louder than every other card. */
+.fw-call-unsent {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--nds-space-8) var(--nds-space-12);
+  align-items: start;
+  padding: var(--nds-space-12);
+  border: 3px solid var(--nds-danger);
+  border-radius: var(--nds-density-radius);
+  background: var(--nds-danger-soft);
+  color: var(--nds-text);
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-call-unsent > svg {
+  width: 32px;
+  height: 32px;
+  color: var(--nds-danger-text);
+}
+.fw-call-unsent p {
+  margin: 0;
+}
+.fw-call-unsent-goes {
+  font-weight: var(--nds-font-weight-regular);
+}
 .fw-call-state {
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-call-comers {
+  display: grid;
+  gap: var(--nds-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
   font-weight: var(--nds-font-weight-bold);
 }
 .fw-call-acts {

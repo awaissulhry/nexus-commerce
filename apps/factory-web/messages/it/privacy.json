@@ -28,7 +28,11 @@
       "dialogBody": "Pubblicalo solo per una prova: l’informativa vera la scrive il consulente privacy. Una versione pubblicata non cambia mai; una nuova versione la sostituisce.",
       "lineTitle": "Esempio. Fallo leggere al tuo consulente.",
       "lineBody": "Cambia quello che vuoi. La prima riga di ogni testo dice che è un esempio: toglila quando il tuo consulente ha letto il testo. Per una prova puoi pubblicarlo con la riga.",
-      "takeOut": "Il consulente l’ha letto: togli la riga"
+      "takeOut": "Il consulente l’ha letto: togli la riga",
+      "question": "Questo è un esempio. L’ha letto un consulente?",
+      "yes": "Sì, pubblica",
+      "anyway": "Pubblicalo lo stesso",
+      "mark": "Testo di esempio"
     },
     "duties": {
       "title": "I tuoi obblighi privacy"
@@ -276,6 +280,8 @@
       "newTitle": "Una nuova versione della DPIA",
       "newIntro": "Inizia una nuova versione quando il trattamento cambia (una nuova sede, un nuovo strumento di reparto) o alla revisione.",
       "start": "Inizia una nuova versione della DPIA",
+      "printSample": "Stampa un esempio da firmare",
+      "printHint": "Un testo semplice da cui partire. Completa le righe, fallo leggere al tuo consulente, firmalo e metti qui il documento firmato in PDF.",
       "noDraft": "Nessuna bozza. La inizia chi gestisce la privacy.",
       "step1": "1. Il PDF firmato",
       "step2": "2. Chi l’ha firmata e quando",
@@ -394,6 +400,7 @@
         "PRIVACY_PUBLIC": "La versione {label} è in vigore all’indirizzo pubblico della società.",
         "PORTAL_TERMS": "La versione {label} è in vigore. Ora puoi invitare clienti e fornitori: ogni persona la accetta alla prima visita."
       },
+      "publishedLanguages": "La versione {label} è in vigore, e gli schermi di {sites} ora parlano anche {languages}. Ogni lavoratore la legge e la conferma sul tablet al prossimo accesso.",
       "draftDeleted": "Bozza {label} eliminata.",
       "paper": "La copia su carta firmata è registrata.",
       "paperAgain": "Quella copia su carta era già registrata.",

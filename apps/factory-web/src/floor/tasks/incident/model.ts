@@ -1,9 +1,8 @@
-import { COMMON_EMERGENCY_NUMBER } from '@nexus/factory-domain/safety/incidents/emergency'
 import { ANONYMOUS_KINDS, INCIDENT_KINDS, INCIDENT_LIMITS, KIND_WORDS, type IncidentKind, type Involvement } from '@nexus/factory-domain/safety/incidents/rules'
 import type { Locale } from '../../../lib/i18n/locales'
 import { answersNextPress, SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import type { CallType, HelpCall, HelpStation } from '../help/api'
-import { callWords } from '../help/model'
+import { callWords, isOld } from '../help/model'
 
 /**
  * Report an incident's rules (B-W2b-137, SCR-230; design floor.incident, QHS-265; on the merged API of B-W2b-125). Pure, so the
@@ -23,8 +22,6 @@ import { callWords } from '../help/model'
  */
 
 export const KINDS: readonly IncidentKind[] = INCIDENT_KINDS
-/** Before the device ever said its site's own number. */
-export const EMERGENCY = COMMON_EMERGENCY_NUMBER
 export const QUEUED_KIND = 'safety.incident.report' as const
 
 /** The most photos a tablet adds to its report, and the minutes after the report it may (the office adds more later). */
@@ -271,7 +268,8 @@ export function photoHeld(input: { readonly online: boolean; readonly count: num
  */
 export function hurtCallOf(station: Pick<HelpStation, 'open'> | null, now: Date, sentId: string | null = null): HelpCall | null {
   // The one this screen sent, by its id: a call that names nobody holds the button only for a moment, its sender still says where they are.
-  return station?.open.find((call) => call.id === sentId) ?? station?.open.find((call) => call.type.code === SAFETY_CODE && answersNextPress({ code: call.type.code, named: Boolean(call.caller), sentAt: new Date(call.sentAt) }, now)) ?? null
+  // An old one that nobody closed is never "help is called" of today: the red button is there, and its press is a new call.
+  return station?.open.find((call) => call.id === sentId) ?? station?.open.find((call) => call.type.code === SAFETY_CODE && !isOld(call, now) && answersNextPress({ code: call.type.code, named: Boolean(call.caller), sentAt: new Date(call.sentAt) }, now)) ?? null
 }
 
 /** The site's own kind for a person hurt, for its name on the button; null: the site has none, or nothing is read yet. */

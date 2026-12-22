@@ -83,4 +83,11 @@ describe('rules for paper', () => {
         for (const wanted of ['display: block', 'height: auto', 'overflow: visible']) expect(said, `${file} ${name}`).toContain(wanted)
       }
   })
+
+  it('the app around a page is no part of its paper, for every page of the office', () => {
+    const css = readFileSync(join(SRC, 'shell/office/office-shell.css'), 'utf8')
+    for (const name of ['.fw-office-body > :not(.fw-office-page)', '.fw-office-page:has(.fw-office-main h1) > .fw-office-subheader'])
+      expect(onPaper(css, name), name).toContain('display: none')
+    expect(css).toContain('.fw-office > :not(.fw-office-body, .fw-window-main),')
+  })
 })

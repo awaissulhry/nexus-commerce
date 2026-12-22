@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CALL_CLOSERS } from '@nexus/factory-domain/production/calls/closed'
 import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { CALL_KINDS, CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
 import type { ApiClient } from '../../../lib/api/client'
@@ -41,6 +42,11 @@ export const callSchema = z.object({
   caller: person.nullable().optional(),
   timeline: z.array(z.object({ step: z.enum(CALL_PROGRESS), at: z.string(), by: person.nullable() })),
   coming: z.object({ step: z.enum(['SEEN', 'ON_THE_WAY']), by: person.nullable(), team: place.nullable() }).nullable(),
+  /** A person hurt: everybody who comes, since when, and since when they are there. */
+  comers: z.array(z.object({ by: person.nullable(), at: z.string(), here: z.string().nullable() })).optional(),
+  /** A person hurt: an old open call that nobody closed. It never answers the press of today: the next one is a new call. */
+  old: z.boolean().optional(),
+  aliveAt: z.string().nullable().optional(),
   /** Who has it on a screen now (floor/calls/heard.ts). */
   heard: heardSchema.nullable().optional(),
 })
@@ -48,9 +54,13 @@ export type HelpCall = z.infer<typeof callSchema>
 export type CallType = HelpCall['type']
 
 const stationState = z.object({
+  /** The emergency number of the country the site stands in. */
+  emergency: z.string().optional(),
   station: z.object({ ...place.shape, line: place.nullable() }).nullable(),
   tiles: z.array(z.object({ type: z.object({ id: z.string(), kind: z.enum(CALL_KINDS), ...typeWords }), open: callSchema.nullable() })),
   open: z.array(callSchema),
+  /** This person's call for a person hurt that somebody closed a short time ago. */
+  closedHurt: z.object({ id: z.string(), by: z.enum(CALL_CLOSERS) }).nullable().optional(),
 })
 export type HelpStation = z.infer<typeof stationState>
 

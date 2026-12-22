@@ -3,7 +3,7 @@ import { renderToString } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
-import { ACCESS_LIVE_TYPES, accessOutcomeOf, accessReadsAgainOn, lockFootOf } from './access'
+import { accessOutcomeOf, lockFootOf } from './access'
 import { basketReadSchema } from './api'
 import { basketRead, FRAME, STITCHING } from './fixtures'
 import { flag } from './help/fixtures'
@@ -125,13 +125,6 @@ describe('the one tap\'s outcome', () => {
     expect(accessOutcomeOf({ kind: 'problem', problem: refused }, 'Pick your department first.')).toEqual({ asked: false, problem: refused })
   })
 
-  it('the page reads again on a call answered or a give changed, nothing else', () => {
-    expect(ACCESS_LIVE_TYPES).toEqual(['help_call.answered', 'dispatch.assignment_changed'])
-    expect(accessReadsAgainOn('help_call.answered')).toBe(true)
-    expect(accessReadsAgainOn('dispatch.assignment_changed')).toBe(true)
-    expect(accessReadsAgainOn('production.basket_flag_changed')).toBe(false)
-  })
-
   it('the read keeps `access`; an older answer reads as none', () => {
     expect(basketReadSchema.parse(locked({ typeId: TYPE, asked: true })).access).toEqual({ typeId: TYPE, asked: true })
     const older: Record<string, unknown> = { ...basketRead() }
@@ -159,6 +152,17 @@ describe('the team leader\'s ask card (P/fsteps.js:138)', () => {
     const byCode = draw(createElement(AskCardView, { model: card('ASK_LOGO'), onAnswer: () => undefined }), ['floor-help2'])
     expect(byCode).toContain('Designer')
     expect(byCode).not.toContain('On my way')
+  })
+
+  it('an answer with a picture: the words, and the picture whole under them; an older server sends none', () => {
+    const answer = { callId: 'call-logo', words: 'On the left arm.', at: '2026-11-28T08:00:00Z' }
+    const of = (pictures?: readonly { fileId: string; src: string }[]) =>
+      draw(createElement(AskCardView, { model: { ...card('ASK_LOGO'), ask: flag({ callId: 'call-logo', typeCode: 'ASK_LOGO', state: 'SOLVED', to: 'DESIGNER' }), answer: { ...answer, ...(pictures ? { pictures } : {}) } }, onAnswer: () => undefined }), ['floor-help2'])
+    const html = of([{ fileId: 'file-1', src: 'blob:made-up' }])
+    expect(html).toContain('On the left arm.')
+    expect(html).toContain('src="blob:made-up"')
+    expect(html).toContain('Picture with the answer')
+    expect(of()).not.toContain('fw-h2-answer-pics')
   })
 
   it('every other team leader\'s ask keeps On my way · Answered', () => {

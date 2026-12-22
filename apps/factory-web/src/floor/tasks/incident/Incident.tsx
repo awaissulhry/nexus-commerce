@@ -13,6 +13,7 @@ import { useFloorKeys } from '../../keys'
 import { addDetails, readHelpStation, type HelpStation } from '../help/api'
 import { followCall, SEEN_CALLS } from '../help/follow'
 import { hurtWaiting, pressHurt } from '../help/hurt'
+import { siteNumberOf } from '../../frame/site-number'
 import { asksPlace, CALL_ANSWER, closePayload, queuedCalls } from '../help/model'
 import { TASK_ROUTES } from '../routes'
 import { AsOfMemory } from '../shared/as-of'
@@ -21,7 +22,6 @@ import type { TaskProblem } from '../shared/task-api'
 import { readReport, readStart, sendWithoutName, uploadPhoto, type IncidentStart } from './api'
 import { takeIncidentOffer, type IncidentOffer } from './handoff'
 import {
-  EMERGENCY,
   EMPTY_DRAFT,
   helpCallName,
   hurtCallOf,
@@ -72,6 +72,8 @@ import { IncidentView, type IncidentAction, type IncidentStep, type SentReport }
  */
 
 const STARTS = new AsOfMemory<IncidentStart>(1)
+/** While a person hurt waits, how it stands is read again this often. */
+const HURT_BEAT_MS = 15_000
 const BEAT_MS = 30_000
 const RETRY_MS = 15_000
 
@@ -115,6 +117,8 @@ export function FloorIncident() {
   const [helpSent, setHelpSent] = useState<{ clientEventId: string } | null>(null)
   /** The call could neither be kept here nor sent; where the person is: being told, or it did not go. */
   const [helpFailed, setHelpFailed] = useState(false)
+  /** The saved call the station was read for once the office had it: what that read does not show is closed. */
+  const [readSince, setReadSince] = useState<string | null>(null)
   const [placing, setPlacing] = useState<'busy' | 'failed' | null>(null)
   const { departments } = useDepartments(api, { locale: store.floorLocale })
   /** The call whose recording made the station be read again (once per call). */
@@ -142,11 +146,12 @@ export function FloorIncident() {
     if (answer.ok) {
       STARTS.keep('start', answer.value)
       setStart({ value: answer.value, asOf: null })
-    } else if (ended(answer.problem)) return
+    } else if (ended(answer.problem)) return false
     if (calls.ok) {
       SEEN_CALLS.keep('station', calls.value)
       setHelp(calls.value)
     }
+    return calls.ok
   }, [api, ended])
 
   useEffect(() => {
@@ -334,13 +339,26 @@ export function FloorIncident() {
     const label = helpType ? helpCallName(helpType, locale, urdu) : ti('emergency.callName.SAFETY')
     const view = helpSent ? queuedView(queueSnapshot, helpSent.clientEventId) : null
     const open = hurtCallOf(help, new Date(), view?.item?.result?.id ?? null)
-    if (open && (open.status === 'SENT' || open.status === 'SEEN' || open.status === 'ON_THE_WAY') && (!view || view.ticks === 'recorded')) {
-      return { kind: 'open', label, status: open.status, place: asksPlace(open) ? (placing ?? 'ask') : null, heard: open.heard ?? null }
+    if (open && (open.status === 'SENT' || open.status === 'SEEN' || open.status === 'ON_THE_WAY') && view?.ticks !== 'refused') {
+      return { kind: 'open', label, status: open.status, place: asksPlace(open) ? (placing ?? 'ask') : null, heard: open.heard ?? null, comers: open.comers ?? [] }
     }
-    if (view) return { kind: 'queued', label, ticks: view.ticks, refusal: view.refusal?.message ?? null }
+    // The office has it, and the read after that shows it no more: it is over. Never "called" for a call nobody comes to any more.
+    const over = view?.ticks === 'recorded' && readSince === helpSent?.clientEventId
+    if (view && !over) return { kind: 'queued', label, ticks: view.ticks, refusal: view.refusal?.message ?? null }
     if (hurtQueued) return { kind: 'queued', label, ticks: queuedView(queueSnapshot, hurtQueued.clientEventId)?.ticks ?? 'saved', refusal: null }
+    if (help?.closedHurt && help.closedHurt.by !== 'YOU') return { kind: 'closed', label, by: help.closedHurt.by }
     return { kind: 'send', label, failed: helpFailed }
-  }, [help, helpType, helpSent, helpFailed, placing, queueSnapshot, hurtQueued, locale, urdu, ti])
+  }, [help, helpType, helpSent, readSince, helpFailed, placing, queueSnapshot, hurtQueued, locale, urdu, ti])
+
+  // How the call stands is read again on a beat too: whoever waits for help never looks at an old state because one hint was lost.
+  const waitsForHelp = helpButton.kind === 'open' || helpButton.kind === 'queued'
+  useEffect(() => {
+    if (!me || !online || !waitsForHelp) return
+    const beat = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void readAll()
+    }, HURT_BEAT_MS)
+    return () => window.clearInterval(beat)
+  }, [me, online, waitsForHelp, readAll])
 
   // Pressed on the page before this one (Help, a basket): it is followed here as if it was pressed here.
   useEffect(() => {
@@ -353,7 +371,7 @@ export function FloorIncident() {
     const view = queuedView(queueSnapshot, helpSent.clientEventId)
     if (view?.ticks !== 'recorded' || helpFollowed.current === helpSent.clientEventId) return
     helpFollowed.current = helpSent.clientEventId
-    void readAll()
+    void readAll().then((read) => (read ? setReadSince(helpSent.clientEventId) : undefined))
   }, [helpSent, queueSnapshot, online, readAll])
 
   const callHelp = async () => {
@@ -382,7 +400,7 @@ export function FloorIncident() {
     if (answer.ok) bringIntoView(HURT_STATE_ID)
   }
 
-  /** "By mistake": the call is taken back, in one press, and the red button is there again. */
+  /** "By mistake", said yes to: the call is taken back and the red button is there again. */
   const takeBack = async () => {
     const call = hurtCallOf(help, new Date(), helpSent ? (queuedView(queueSnapshot, helpSent.clientEventId)?.item?.result?.id ?? null) : null)
     if (!call) return
@@ -550,7 +568,7 @@ export function FloorIncident() {
 
   const kept = start ? (start.asOf ?? null) : null
   const emergency = {
-    number: start?.value.emergency.number ?? me.site.emergencyNumber ?? store.device?.site.emergencyNumber ?? EMERGENCY,
+    number: start?.value.emergency.number ?? siteNumberOf(me, store.device),
     dials: (me.device.mode ?? store.device?.device.mode) === 'PHONE',
     firstAiders: start?.value.emergency.firstAiders ?? null,
     asOf: online ? null : kept,

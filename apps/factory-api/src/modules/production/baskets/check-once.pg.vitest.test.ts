@@ -72,6 +72,7 @@ const SESSIONS: Record<string, SessionContext> = {
   docs: office([grant(TRAVEL_DOCUMENT_PERMISSIONS)]),
   rules: office([grant(['quality.inspections.view', 'quality.settings.manage'])]),
   reverser: office([grant(['quality.inspections.view', 'quality.garments.reverse'])]),
+  labels: office([grant(['compliance.certificates.view', 'compliance.labels.manage', 'product.styles.view'])]),
   // Two people of the office who correct counts: one asks, the other decides.
   counter1: office([grant(['production.scan.correct'])]),
   counter2: office([grant(['production.scan.correct'])]),
@@ -1044,6 +1045,15 @@ describe('the office passes one or several baskets with one code', () => {
 
 // ---- started without a garment label ---------------------------------------------------------------------------------------------------
 
+/** The order was started with a revision that names no garment label: neither names one, for good (the database keeps them the same). */
+const revisionLabel = { id: '', label: '' }
+async function withoutLabel(name: Orders) {
+  const [revision] = await admin<{ id: string; label: string | null }>('SELECT r.id::text, r."labelTemplateId"::text AS label FROM "WorkOrder" w JOIN "StyleRevision" r ON r.id = w."styleRevisionId" WHERE w.id = $1', [WO[name].id])
+  Object.assign(revisionLabel, revision)
+  await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "WorkOrder" SET "labelTemplateId" = NULL WHERE id = '${WO[name].id}'; UPDATE "StyleRevision" SET "labelTemplateId" = NULL WHERE id = '${revision!.id}'; COMMIT;`)
+}
+const withLabelAgain = () => admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "StyleRevision" SET "labelTemplateId" = '${revisionLabel.label}' WHERE id = '${revisionLabel.id}'; COMMIT;`)
+
 describe('an order that was started without a garment label: every release has an end, with a reason', () => {
   const REASON = 'The label is on the garment already.'
   const WITHOUT = { override: { reason: REASON, codes: ['GARMENT_LABELS_OUTSIDE'] } }
@@ -1060,11 +1070,12 @@ describe('an order that was started without a garment label: every release has a
     await addLot('BARE', ['H15'])
     await sewnOrder('bare', await salesOrderLine(14, 'SO-BARE'), 3, 'H15', { size52: 1 })
     // Print lets a new factory start with a revision that names no label, with a reason: the order then has none, for good.
-    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "WorkOrder" SET "labelTemplateId" = NULL WHERE id = '${WO.bare.id}'; COMMIT;`)
+    await withoutLabel('bare')
     const ofSize = (size: string) => BASKETS.bare.filter((basket) => basket.size === size)
     ;[first, third, fourth] = ofSize('50') as [Json, Json, Json]
     second = ofSize('52')[0]!
   }, 120_000)
+  afterAll(withLabelAgain)
 
   // The normal order of work: every piece is checked, one after the other; then they are released.
   it('three baskets are checked: each says before the check that its label is missing, is signed, and waits', async () => {
@@ -1160,6 +1171,32 @@ describe('a style with a serial for every garment', () => {
     const second = await pressBench(basket)
     expect(second.released).toBe(true)
     expect(await serialsOf(basket)).toEqual([expect.objectContaining({ id: serial!.id, serial: serial!.serial, status: 'RELEASED', release: second.release.id })])
+  })
+
+  it('an order started before its product had a label: no reason passes it (the label carries the number); one press makes the label, and the piece is released', async () => {
+    const basket = BASKETS.serial[1]!
+    await withoutLabel('serial')
+    expect((await basketRead(bench, basket)).check.rights.waits).toEqual([expect.objectContaining({ code: 'LABELS', label: 'NO_TEMPLATE', pass: null })])
+    await tickAll(basket)
+    const WITHOUT = { override: { reason: 'The label is on the garment already.', codes: ['GARMENT_LABELS_OUTSIDE'] } }
+    expect(await pressBench(basket, WITHOUT)).toMatchObject({ released: false, waits: [expect.objectContaining({ code: 'LABELS', pass: null })] })
+
+    // Only who keeps the labels makes one.
+    expect((await call('rules', 'POST', '/compliance/labels/standard', { styleId: A.style }, freshKey())).statusCode).toBe(403)
+    const { label, made } = await ok('labels', 'POST', '/compliance/labels/standard', { styleId: A.style }, 201)
+    expect(made).toBe(true)
+    const [row] = await admin<Json>('SELECT status::text, "styleId"::text AS style, languages, "makerName", "makerAddress", composition, "animalOriginPhrase" FROM "LabelTemplate" WHERE id = $1', [label.id])
+    expect(row).toMatchObject({ status: 'ACTIVE', style: A.style, languages: ['it', 'en'] })
+    // The product has an older label, of another revision: its next one, with what somebody typed on it.
+    expect(label).toMatchObject({ code: 'SEED-LBL-JKT-02', revision: 2 })
+    expect(row!.makerName).not.toBe('')
+    // The same press again keeps the label it made.
+    expect(await ok('labels', 'POST', '/compliance/labels/standard', { styleId: A.style }, 201)).toEqual({ label, made: false })
+
+    expect((await basketRead(bench, basket)).check.standing).toMatchObject({ waits: [], mayRelease: true })
+    expect(await pressBench(basket)).toMatchObject({ released: true, resumed: true, labels: { printed: 1 } })
+    expect(await serialsOf(basket)).toEqual([expect.objectContaining({ status: 'RELEASED' })])
+    await withLabelAgain()
   })
 
   it('nothing else puts a released serial back: a plain update is refused, for every login', async () => {

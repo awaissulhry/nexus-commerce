@@ -168,7 +168,7 @@ describe('Delete for everyone / for me (owr-s1-2 step 3)', { timeout: SLOW_TEST_
   it('no mail quote names it (officeQuotes / partnerQuotes)', async () => {
     const notice = newId()
     const quotes = await h.database.withScope({ audience: 'office', tenantId: world.tenantId, actorId: world.officeId }, async (client) => ({
-      office: await officeQuotes(client, { audience: 'office', tenantId: world.tenantId, grants: [grant([...READER, 'orders.view'])] }, [{ id: notice, params: { messageId: seeded.secret } }]),
+      office: await officeQuotes(client, { audience: 'office', tenantId: world.tenantId, grants: [grant([...READER, 'orders.view'])] }, world.officeId, [{ id: notice, params: { messageId: seeded.secret } }]),
       partner: await partnerQuotes(client, world.p1, [{ id: notice, anchor: `message:${seeded.secret}` }]),
     }))
     expect(quotes.office.has(notice)).toBe(false)

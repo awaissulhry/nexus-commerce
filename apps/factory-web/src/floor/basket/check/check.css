@@ -362,3 +362,10 @@ section > .fw-ck-head {
 .fw-ck-aheadact {
   padding: 0 var(--nds-space-12) var(--nds-space-12);
 }
+
+/* "Made to measure": words, not a number — they wrap in the chip's own width */
+.fw-ck-size[data-measure] {
+  max-inline-size: 7.5rem;
+  font-size: 1.125rem;
+  text-align: center;
+}

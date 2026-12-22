@@ -210,7 +210,7 @@ describe('a call for help never waits for a question', () => {
 describe('the ambulance stands on every page of Help', () => {
   const View = designScreen.view as ComponentType<{ model: unknown }>
   const drawn = (id: string, number: string | null = '1122', locale: 'en' | 'it' | 'ur' = 'en') =>
-    renderToString(createElement(I18nProvider, { locale: locale === 'ur' ? 'en' : locale, messages: messagesFor(locale, ['shell', 'floor', 'floor-help', 'floor-tasks', 'floor-incident']) }, createElement(EmergencyNumber, { number, children: createElement(View, { model: designScreen.cases.find((entry) => entry.id === id)!.model }) })))
+    renderToString(createElement(I18nProvider, { locale: locale === 'ur' ? 'en' : locale, messages: messagesFor(locale, ['shell', 'floor', 'floor-help', 'floor-tasks', 'floor-incident', 'floor-calls']) }, createElement(EmergencyNumber, { number, children: createElement(View, { model: { ...(designScreen.cases.find((entry) => entry.id === id)!.model as object), number } }) })))
   const LINE = 'class="fw-emergency-line"'
 
   it('the number of the site, one press rings it: the pictures, a call that is out, one that waits here, one that was refused, no network', () => {
@@ -228,7 +228,10 @@ describe('the ambulance stands on every page of Help', () => {
     expect(first('tiles', 'Someone is hurt')).toBe(false)
   })
 
-  it('a device that belongs to no site yet shows no number, never a guess', () => {
-    expect(drawn('tiles', null)).not.toContain(LINE)
+  it('a device that knows no number says to call the ambulance, never a guess', () => {
+    for (const id of ['tiles', 'call-safety', 'no-network']) {
+      expect(drawn(id, null), id).toContain('Call the ambulance')
+      expect(drawn(id, null), id).not.toMatch(/tel:|112/)
+    }
   })
 })

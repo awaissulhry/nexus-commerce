@@ -7,6 +7,7 @@ import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
 import { Button, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
 import { pdfViewerLabels } from '../../../../../lib/pdf/labels'
+import { printPdf } from '../../../../../lib/print-pdf'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { Worksheet } from '../../api'
 import { recordHref, type Phrase } from '../../model'
@@ -109,7 +110,7 @@ function Page({ model, onMake, onShow, onRetry }: { model: WorksheetModel; onMak
           )}
           {shown && <Tag tone="neutral">{t('sheet.versionTag', { version: shown.version, revision: shown.revision })}</Tag>}
           {make}
-          <Button size="sm" variant="primary" heldReason={model.pdf ? null : t('sheet.printHeld')} onClick={() => window.print()}>
+          <Button size="sm" variant="primary" heldReason={model.pdf ? null : t('sheet.printHeld')} onClick={() => void printPdf(model.pdf)}>
             <Printer size={13} aria-hidden /> {t('sheet.print')}
           </Button>
         </span>

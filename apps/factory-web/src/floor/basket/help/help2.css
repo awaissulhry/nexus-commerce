@@ -87,6 +87,19 @@
   height: 1.125rem;
   margin-block-start: 0.1875rem;
 }
+/* The pictures that came with an answer: across the card, whole, never cropped. */
+.fw-h2-answer-pics {
+  display: grid;
+  gap: var(--nds-space-8);
+  margin-block-start: var(--nds-space-8);
+}
+.fw-h2-answer-pics img {
+  display: block;
+  max-inline-size: 100%;
+  max-block-size: 60vh;
+  object-fit: contain;
+  border-radius: var(--nds-radius-8);
+}
 
 /* ── a card on the basket: the red card of a problem, the ask, the answer ───────────────────────────────────────────── */
 .fw-h2-card {

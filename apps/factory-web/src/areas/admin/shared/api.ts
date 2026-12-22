@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { KIOSK_HOME_TESTS } from '@nexus/factory-domain/auth/floor/kiosk'
 import { DEVICE_MODES, type DeviceMode } from '@nexus/factory-domain/auth/floor/modes'
+import { LANGUAGE_STATES } from '@nexus/factory-domain/privacy/floor-languages'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { siteEmergencySchema } from './emergency/emergency'
 
@@ -363,12 +364,20 @@ export const workerSchema = z.object({
 })
 export type Worker = z.infer<typeof workerSchema>
 
+/**
+ * A worker just added or changed, and what became of their language at the site: THERE already, ON with this change, WAITS for a letter to
+ * the workers in it, or the floor screens do not speak it (NO_WORDS); null: the change was not about a language.
+ */
+const savedWorkerSchema = workerSchema.extend({ language: z.object({ locale: z.string(), state: z.enum(LANGUAGE_STATES), site: z.string() }).nullable() })
+export type WorkerLanguage = NonNullable<z.infer<typeof savedWorkerSchema>['language']>
+export type SavedWorker = z.infer<typeof savedWorkerSchema>
+
 export const listWorkers = (api: ApiClient, siteId?: string) =>
   api.get('/auth/floor/workers', { query: { siteId }, schema: z.object({ workers: z.array(workerSchema) }) }).then((answer) => answer.workers)
 export const createWorker = (api: ApiClient, body: { siteId: string; displayName: string; locale?: string; employeeCode?: string; roleIds?: string[] }, idempotencyKey: string) =>
-  api.post('/auth/floor/workers', { body, schema: workerSchema, idempotencyKey })
+  api.post('/auth/floor/workers', { body, schema: savedWorkerSchema, idempotencyKey })
 export const editWorker = (api: ApiClient, workerId: string, body: { version: number; displayName?: string; locale?: string; employeeCode?: string | null }) =>
-  api.request('PATCH', `/auth/floor/workers/${encodeURIComponent(workerId)}`, { body, schema: workerSchema })
+  api.request('PATCH', `/auth/floor/workers/${encodeURIComponent(workerId)}`, { body, schema: savedWorkerSchema })
 export const setWorkerStatus = (api: ApiClient, workerId: string, action: 'deactivate' | 'reactivate', body: { version?: number; reason?: string }) =>
   api.post(`/auth/floor/workers/${encodeURIComponent(workerId)}/${action}`, { body, schema: workerSchema })
 export const setWorkerRoles = (api: ApiClient, workerId: string, roleIds: string[]) =>

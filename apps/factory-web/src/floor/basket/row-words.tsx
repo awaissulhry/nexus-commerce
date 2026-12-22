@@ -66,7 +66,7 @@ export function RowSize({ size, toMeasure = false }: { readonly size: string | n
   return (
     <span className="fw-rw-size">
       {toMeasure ? (
-        tb('measure.chip')
+        tb('design.toMeasure')
       ) : (
         <>
           {tb('check.size')} <bdi>{size}</bdi>

@@ -185,6 +185,7 @@ describe('S5-8 (2) — Urdu words for what an Urdu floor still said in English (
     // a site's own Italian stays.
     expect(helpCallName(type('TEAM_LEADER'), 'it', null)).toBe('Capo squadra')
     expect(helpCallName({ ...type('TEAM_LEADER'), labelIt: 'Responsabile di linea' }, 'it', null)).toBe('Responsabile di linea')
+    // The button stands also where the site has no kind of call for a person hurt: then with the floor's own word for it.
     expect(src('./tasks/incident/Incident.tsx')).toContain("const label = helpType ? helpCallName(helpType, locale, urdu) : ti('emergency.callName.SAFETY')")
   })
 

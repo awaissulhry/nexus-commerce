@@ -15,7 +15,7 @@ import { FLOOR_NAMESPACES } from '../routes'
 type Press = () => unknown
 const { buttons, world } = vi.hoisted(() => ({
   buttons: new Map<string, Press>(),
-  world: { station: null as unknown, items: [] as unknown[], enqueued: [] as { kind: string; payload: unknown }[], asked: [] as unknown[][], pushed: [] as string[], shown: [] as string[] },
+  world: { station: null as unknown, items: [] as unknown[], enqueued: [] as { kind: string; payload: unknown }[], asked: [] as unknown[][], pushed: [] as string[], shown: [] as string[], number: '112' as string | undefined },
 }))
 const wordsOf = (node: ReactNode): string => (typeof node === 'string' || typeof node === 'number' ? String(node) : Array.isArray(node) ? node.map(wordsOf).join('') : isValidElement<{ children?: ReactNode }>(node) ? wordsOf(node.props.children) : '')
 
@@ -36,7 +36,7 @@ vi.mock('../../FloorApp', async () => {
   const frame = signedInFrame('tile.incident')
   const store = {
     api: { get: async (...input: unknown[]) => (world.asked.push(['GET', ...input]), String(input[0]).startsWith('/production/calls/station') ? (world.station ?? { station: null, tiles: [], open: [] }) : {}), request: async (...input: unknown[]) => (world.asked.push(input), {}) },
-    me: { worker: { id: 'w-1', displayName: 'Seed Caller' }, device: { mode: 'PHONE', station: null }, site: { emergencyNumber: '112' }, permissions: ['floor.work'] },
+    me: { worker: { id: 'w-1', displayName: 'Seed Caller' }, device: { id: 'd-1', mode: 'PHONE', station: null }, site: { get emergencyNumber() { return world.number } }, permissions: ['floor.work'] },
     device: null,
     online: true,
     locale: 'en',
@@ -57,6 +57,7 @@ vi.mock('../../../lib/department/use-departments', () => ({ useDepartments: () =
 
 const { FloorIncident } = await import('./Incident')
 const { FloorHelp } = await import('../help/Help')
+const { HelpView } = await import('../help/view/HelpView')
 const { followTaken } = await import('../help/follow')
 
 const draw = (page: ComponentType = FloorIncident): string => {
@@ -71,10 +72,12 @@ const press = async (words: string): Promise<void> => {
 }
 const type = { id: 't-safety', kind: 'OTHER' as const, code: 'SAFETY', labelIt: 'Sicurezza', labelEn: 'Safety', labelI18n: {}, icon: null, colour: null }
 const outCall = (place: string | null) => ({ id: 'call-1', version: 1, status: 'SENT', open: true, type, station: { id: 's', code: '', name: '' }, saidPlace: { name: place }, line: null, responderTeam: null, note: null, reasonCode: null, requestedQuantity: null, sentAt: new Date().toISOString(), caller: { kind: 'WORKER', name: 'Seed Caller' }, timeline: [], coming: null, heard: { at: 'FLOOR', now: true, names: ['Seed Red'] } }) as unknown as HelpStation['open'][number]
+/** The call of this person as the phone's queue holds it. */
+const kept = (state: 'waiting' | 'recorded') => ({ clientEventId: 'e-1', seq: 1, kind: 'andon.call.send', payload: { code: 'SAFETY' }, occurredAt: new Date().toISOString(), workerId: 'w-1', deviceId: 'd-1', state, attempts: 0, refusal: null, recordedAt: null, result: state === 'recorded' ? { type: 'HelpCall', id: 'call-1' } : null, numbered: null })
 const stationWith = (...open: HelpStation['open'][number][]): HelpStation => ({ station: null, tiles: [], open })
 
 beforeEach(() => {
-  Object.assign(world, { station: null, items: [], enqueued: [], asked: [], pushed: [], shown: [] })
+  Object.assign(world, { station: null, items: [], enqueued: [], asked: [], pushed: [], shown: [], number: '112' })
 })
 
 describe('the red button and the place, pressed on the page', () => {
@@ -85,6 +88,21 @@ describe('the red button and the place, pressed on the page', () => {
     await press('Call for help: Safety')
     expect(world.enqueued).toEqual([{ kind: 'andon.call.send', payload: { code: 'SAFETY' } }])
     expect(world.pushed).toEqual([])
+  })
+
+  it('kept on the phone and not at the office: every page says NOT SENT YET, the number of the site, and to call out loud; never that help is called', () => {
+    world.items = [kept('waiting')]
+    // The number comes with the sign-in: neither page has to be opened first. None known: words, never another country's.
+    for (const [known, number] of [[undefined, 'the ambulance'], ['1122', '1122']] as const) {
+      world.number = known
+      world.station = stationWith()
+      for (const page of [FloorIncident, FloorHelp]) {
+        const html = draw(page)
+        expect(html).toContain('NOT SENT YET')
+        expect(html).toContain(`Call ${number}. Call out loud.`)
+        expect(html).not.toMatch(/Help (is )?called|call saved/i)
+      }
+    }
   })
 
   it('then the place: the tap reaches the same call, and nothing else', async () => {
@@ -104,11 +122,57 @@ describe('the red button and the place, pressed on the page', () => {
     expect(world.asked.some(([method, path]) => method === 'GET' && path === '/production/calls/station')).toBe(true)
   })
 
-  it('pressed by mistake: one press takes the same call back', async () => {
+  it('pressed by mistake: one press never silences the call of a person hurt, it asks first', async () => {
     world.station = stationWith(outCall('Stitching'))
     draw()
     await press('By mistake')
-    expect(world.enqueued).toEqual([{ kind: 'andon.call.answer', payload: { callId: 'call-1', step: 'CANCELLED' } }])
+    expect(world.enqueued).toEqual([])
+  })
+
+  it('somebody else closed the call: the page says who, and the red button is there again; never that help is called', async () => {
+    world.items = [kept('recorded')]
+    for (const by of ['LEADER', 'OFFICE', 'FIRST_AIDER', 'HERE'] as const) {
+      world.station = { ...stationWith(), closedHurt: { id: 'call-1', by } }
+      const html = draw()
+      expect(html, by).toMatch(/closed this call/)
+      expect(html, by).toContain('Still hurt? Press again.')
+      expect(html, by).not.toMatch(/Help (is )?called/)
+      world.enqueued = []
+      await press('Call for help: Safety')
+      expect(world.enqueued, by).toEqual([{ kind: 'andon.call.send', payload: { code: 'SAFETY' } }])
+    }
+    // Closed by the person themself: nothing to say, the red button is ready.
+    world.station = { ...stationWith(), closedHurt: { id: 'call-1', by: 'YOU' } }
+    expect(draw()).not.toContain('closed this call')
+    expect(buttons.has('Call for help: Safety')).toBe(true)
+    // The page of that call says the same, with the same button.
+    const { signedInFrame } = await import('../../frame/fixtures')
+    const model = { frame: signedInFrame('tile.help'), online: true, number: '112', step: { kind: 'call' as const, callId: 'call-1' }, station: { ...stationWith(), closedHurt: { id: 'call-1', by: 'LEADER' as const } }, asOf: null, queued: [] }
+    expect(draw(() => createElement(HelpView, { model }))).toMatch(/A team leader closed this call\.[^]*Still hurt\? Press again\./)
+    expect(buttons.has('A person is hurt: call for help')).toBe(true)
+  })
+
+  it('an old call that nobody closed is no help of today: no "help is called", the red button is there, and its press goes out', async () => {
+    const long = { ...outCall('Stitching'), status: 'ON_THE_WAY' as const, caller: { kind: 'WORKER' as const, name: 'Seed Caller' }, comers: [{ by: { kind: 'WORKER' as const, name: 'Seed Line' }, at: '2026-01-05T08:00:00.000Z', here: null }] }
+    // Said by the office, or counted here from the last sign of life while there is no network.
+    for (const old of [{ old: true }, { old: false, aliveAt: new Date(Date.now() - 31 * 60_000).toISOString() }]) {
+      world.station = stationWith({ ...long, ...old } as never)
+      const html = draw()
+      expect(html).not.toMatch(/Help is called|on the way/)
+      world.enqueued = []
+      await press('Call for help: Safety')
+      expect(world.enqueued).toEqual([{ kind: 'andon.call.send', payload: { code: 'SAFETY' } }])
+    }
+  })
+
+  it('who comes is said as it is, since when and not there yet; and the person may call everybody again', async () => {
+    const at = new Date(Date.now() - 3 * 60_000 - 5_000).toISOString()
+    world.station = stationWith({ ...outCall('Stitching'), status: 'ON_THE_WAY', aliveAt: at, comers: [{ by: { kind: 'WORKER', name: 'Seed Line' }, at, here: null }, { by: { kind: 'USER', name: null }, at, here: at }] } as never)
+    const html = draw()
+    expect(html).toContain('Seed Line is coming, since 3 min. Not there yet.')
+    expect(html).toContain('The office is there.')
+    await press('Call again: everybody hears it')
+    expect(world.enqueued).toEqual([{ kind: 'andon.call.send', payload: { code: 'SAFETY' } }])
   })
 
   it('the place is told: it is not asked again', () => {

@@ -2,9 +2,10 @@ import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate, parseInstant } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_CALLS_ANSWER } from '@nexus/factory-domain/production/calls/permissions'
-import { CALL_REFUSALS, sentAtOf, stepRefusal, type CallStatus, type CallStep, type OutcomeType } from '@nexus/factory-domain/production/calls/rules'
+import { CALL_REFUSALS, sentAtOf, stepRefusal, type CallMove, type CallStatus, type CallStep, type OutcomeType } from '@nexus/factory-domain/production/calls/rules'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { assertMayCall, assertVersion, bodyIssue, contextOf, officeOf, refuse, type CallContext } from './access'
+import { comeToHurt, isComerMove } from './comers'
 import { answersAsFirstAider } from './heard'
 import { stepInCommand } from './station'
 import { callRecord, lockCall, readCall, scopeOfCall, type CallRow, type Reader } from './store'
@@ -21,6 +22,8 @@ import { dayColumn } from '../dispatch/store'
  *
  *   POST /production/calls/:callId/seen          seen (SENT only)
  *   POST /production/calls/:callId/on-the-way    someone is coming (marks an unseen call seen at the same moment)
+ *   POST /production/calls/:callId/here          a person hurt: they are there
+ *   POST /production/calls/:callId/not-coming    a person hurt: they cannot come after all
  *   POST /production/calls/:callId/solve         solved, with how (a code) and words
  *   POST /production/calls/:callId/cancel        cancelled, with the reason (kept on the audit row)
  *   POST /production/calls/:callId/outcome       what it led to (a maintenance job, a machine request, a nonconformance,
@@ -39,7 +42,7 @@ import { dayColumn } from '../dispatch/store'
  * The ask alone gives nothing: only this answer opens a restricted basket.
  */
 
-async function knownCall(caller: CommandCaller, context: CallContext, callId: string, step?: CallStep): Promise<CallRow> {
+async function knownCall(caller: CommandCaller, context: CallContext, callId: string, step?: CallMove): Promise<CallRow> {
   const call = isUuid(callId) ? await caller.withClient((db) => readCall(db, callId)) : null
   if (!call) throw new NotFoundError('Call not found.')
   // B-PR-04a (the brand wall): a call on another customer's work order is not found.
@@ -96,11 +99,19 @@ const givenAlready = async (tx: CommandTx, give: AccessGive, now: Date): Promise
   (await tx.dispatchAssignment.findFirst({ where: { workerId: give.askerId, workDate: dayColumn(businessDate(now, give.prepared.site.timezone)), bundleIds: { has: give.bundleId } }, select: { id: true } })) !== null
 
 /** A responder's step (seen, on the way, solved, cancelled) in ONE command. */
-export async function answerCall(caller: CommandCaller, callId: string, step: CallStep, body: AnswerBody, idempotencyKey?: string) {
+export async function answerCall(caller: CommandCaller, callId: string, step: CallMove, body: AnswerBody, idempotencyKey?: string) {
   const context = contextOf(caller)
   const known = await knownCall(caller, context, callId, step)
+  // A person hurt: several may come, each says that they are there, and each may take it back (./comers.ts).
+  if (known.perPerson && isComerMove(step)) return comeToHurt(caller, callId, step, body, idempotencyKey)
+  if (step === 'HERE' || step === 'NOT_COMING') return refuse(CALL_REFUSALS.NOT_HURT)
+  // Said twice by the same person (a double tap, a press sent again): they are coming, and that is the answer.
+  const saidAlready = async () => {
+    const call = step === 'ON_THE_WAY' ? await caller.withClient((db) => readCall(db, callId)) : null
+    return call?.status === 'ON_THE_WAY' && call.onTheWayById === context.actorId ? { call: await caller.withClient((db) => callRecord(db, call, context, new Date())), replayed: true } : null
+  }
   const early = stepRefusal({ status: known.status as CallStatus, sentAt: known.sentAt, seenAt: known.seenAt, onTheWayAt: known.onTheWayAt }, step)
-  if (early) refuse(early)
+  if (early) return (await saidAlready()) ?? refuse(early)
   // owr-s5-15: Answered on the locked basket's ask gives it to the one who asked (see the file's head); checked before the command.
   const give = step === 'SOLVED' && isAccessAskCode(known.type.code) ? await accessGiveOf(caller, context, known) : null
   // A queued answer from a tablet keeps the tablet's time when believable; the office answers now.
@@ -118,6 +129,11 @@ export async function answerCall(caller: CommandCaller, callId: string, step: Ca
     // owr-s5-15: the give in the same command (a refusal rolls the answer back: the ask stays open).
     if (give && !(await givenAlready(tools.tx, give, tools.now))) await assignInCommand(tools, give.prepared)
     return { call: await callRecord(tools.tx, after, context, tools.now) }
+  }).catch(async (error: unknown) => {
+    // The two taps came in one moment: the first one was written while this one waited for the call.
+    const said = await saidAlready()
+    if (said) return { result: { call: said.call }, replayed: true }
+    throw error
   })
   return { ...result, replayed }
 }

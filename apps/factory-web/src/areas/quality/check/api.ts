@@ -18,6 +18,7 @@ const rowSchema = z.object({
   bundleId: z.string(),
   code: z.string(),
   size: z.string(),
+  toMeasure: z.boolean().optional(),
   garments: z.number().int(),
   label: z.string().nullable(),
   picture: z.object({ src: z.string().nullable() }).nullable().optional(),

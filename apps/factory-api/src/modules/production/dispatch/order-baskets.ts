@@ -5,6 +5,7 @@ import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { basketPlacesOf, ofSalesOrder, ofTeamOrders, onlyTeamBaskets } from '../baskets/board-store'
 import { leaderTeam } from '../baskets/team'
+import { NO_TEAM_ON_THE_FLOOR } from '../order-teams/no-team'
 import { systemView } from '../scans/access'
 import type { Reader } from '../scans/store'
 import type { DispatchContext } from './access'
@@ -15,7 +16,7 @@ import { bundleFlows } from './world'
  * S5 N25 (G6) — the baskets of a whole order a hand act reaches (give the order, take it back): the ACTIVE baskets of the order at the
  * site whose work order is dispatched (RELEASED, IN_PROGRESS, ON_HOLD), each with the step it stands at (baskets/board-store
  * basketPlacesOf). On the floor: only the baskets of the team the caller leads today (board-store onlyTeamBaskets: the order's open
- * team rows, the basket read's one rule); in the office: the named team's, or every basket of the order at the site.
+ * team rows, the basket read's one rule), or every basket at the site of an order no team has (as "My team" lists it); in the office: the named team's, or every basket of the order at the site.
  *
  * Read in the tenant's system view AFTER the act's checks (the right at the site, the customer's wall): the floor role reads no order
  * line and no OrderTeam. An unknown order answers as not found.
@@ -46,7 +47,8 @@ export async function orderBaskets(caller: CommandCaller, context: DispatchConte
     const open = { siteId: input.siteId, status: 'ACTIVE' as const, workOrder: { is: { status: { in: [...DISPATCHED] } } } }
     const teamId = context.audience === 'floor' ? ((await leaderTeam(db, context, serverClock.now()))?.id ?? null) : (input.teamId ?? null)
     let bundles: { readonly id: string; readonly workOrderId: string }[]
-    if (context.audience === 'floor' || teamId) {
+    const nobodys = context.audience === 'floor' && teamId !== null && (await db.salesOrder.count({ where: { id: input.salesOrderId, ...NO_TEAM_ON_THE_FLOOR } })) > 0
+    if ((context.audience === 'floor' || teamId) && !nobodys) {
       const rows = teamId ? await db.orderTeam.findMany({ where: { teamId, salesOrderId: input.salesOrderId, endedAt: null }, select: { salesOrderId: true, bundleIds: true } }) : []
       const reached = rows.length === 0 ? [] : await db.bundle.findMany({ where: { AND: [open, ofTeamOrders(rows)] }, select: { id: true, workOrderId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
       const facts = reached.map((bundle) => ({ ...bundle, bundleId: bundle.id, salesOrderId: input.salesOrderId }))

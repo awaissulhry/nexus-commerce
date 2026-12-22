@@ -58,6 +58,7 @@
   "orders_other": "{count} ordini",
   "serial": "matricola {serial}",
   "size": "taglia {size}",
+  "toMeasure": "su misura",
   "promised": "promesso per il {date}",
   "design": "Design",
   "groups": "{groups} gruppi, {points} punti",
@@ -211,6 +212,7 @@
   "without": {
     "may": "Puoi rilasciarlo senza l'etichetta, con un motivo.",
     "title": "Senza l'etichetta: perché?",
-    "own": "Con parole tue"
+    "own": "Con parole tue",
+    "number": "Ogni capo di questo prodotto ha il suo numero, e il numero è sull'etichetta."
   }
 }

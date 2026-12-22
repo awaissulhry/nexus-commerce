@@ -1,37 +1,38 @@
+import { measurementFilesOf } from '../print-start/store'
 import type { Reader } from '../scans/store'
 
 /**
- * A garment made to measure: its basket says so before its size, because the size is only the one its pattern starts from. The measurements
- * are the rider's body data: no floor screen shows them, not even as "there is a sheet, open it". They are on the paper that the office
- * prints with the design and puts into the basket; the floor hears only whether such a paper was printed (`paper`).
- *
- *   to measure   the work order makes one unit for one rider (WorkOrder.kind MADE_TO_MEASURE), or its cell names the rider's profile
- *   paper        the order's first print had the line's measurement sheet (it prints with the design when there is one), or a later print
- *                names that page. Else false: the worker looks for it and asks
- *
- * Read through the tenant's system view after the floor's own checks: the floor role reads no order, no print and no measurement sheet.
+ * The baskets made to one person's measures, by their cell: the line is a made-to-measure one, or it carries a measurement sheet of its own (a suit
+ * ordered in a size, with the sheet beside it). Their size says only where the pattern starts. The measures are body data: they stay off every
+ * phone, and `onPaper` says that the order has a page of them to print. Read through the tenant's system view for the floor.
  */
-export interface ToMeasure {
-  readonly paper: boolean
+export async function toMeasureOf(db: Reader, cellIds: readonly string[]): Promise<Map<string, { readonly onPaper: boolean }>> {
+  if (cellIds.length === 0) return new Map()
+  const cells = await db.workOrderSize.findMany({ where: { id: { in: [...new Set(cellIds)] } }, select: { id: true, salesOrderLineId: true, workOrder: { select: { kind: true } } } })
+  const sheets = await measurementFilesOf(db, [...new Set(cells.flatMap((cell) => (cell.salesOrderLineId ? [cell.salesOrderLineId] : [])))].map((id) => ({ id })))
+  return new Map(
+    cells.flatMap((cell) => {
+      const onPaper = cell.salesOrderLineId !== null && sheets.has(cell.salesOrderLineId)
+      return onPaper || cell.workOrder.kind === 'MADE_TO_MEASURE' ? [[cell.id, { onPaper }] as const] : []
+    }),
+  )
 }
 
-/** By the basket's cell; a cell of a standard size is not in the map. */
-export async function toMeasureOf(db: Reader, cells: readonly { readonly workOrderId: string; readonly workOrderSizeId: string }[]): Promise<Map<string, ToMeasure>> {
-  if (cells.length === 0) return new Map()
-  const units = new Set((await db.workOrder.findMany({ where: { id: { in: [...new Set(cells.map((cell) => cell.workOrderId))] }, kind: 'MADE_TO_MEASURE' }, select: { id: true } })).map((row) => row.id))
-  const rows = await db.workOrderSize.findMany({ where: { id: { in: [...new Set(cells.map((cell) => cell.workOrderSizeId))] }, OR: [{ measurementProfileId: { not: null } }, { workOrderId: { in: [...units] } }] }, select: { id: true, salesOrderLineId: true } })
-  if (rows.length === 0) return new Map()
-  const lineIds = [...new Set(rows.flatMap((row) => row.salesOrderLineId ?? []))]
-  const lines = lineIds.length === 0 ? [] : await db.salesOrderLine.findMany({ where: { id: { in: lineIds } }, select: { id: true, orderId: true } })
-  const orderOf = new Map(lines.map((line) => [line.id, line.orderId]))
-  const prints = lines.length === 0 ? [] : await db.orderPrint.findMany({ where: { salesOrderId: { in: [...new Set(lines.map((line) => line.orderId))] } }, select: { salesOrderId: true, kind: true, pages: true, createdAt: true } })
-  const sheets = lineIds.length === 0 ? [] : await db.storedFile.findMany({ where: { recordType: 'SalesOrderLine', recordId: { in: lineIds }, category: 'MEASUREMENTS', status: 'AVAILABLE' }, select: { recordId: true, createdAt: true } })
-  const printed = (lineId: string): boolean =>
-    prints.some((print) => {
-      if (print.salesOrderId !== orderOf.get(lineId)) return false
-      const pages = (Array.isArray(print.pages) ? print.pages : []) as { salesOrderLineId?: string; kind?: string }[]
-      if (pages.some((page) => page.salesOrderLineId === lineId && page.kind === 'MEASUREMENTS')) return true
-      return print.kind === 'FIRST' && pages.some((page) => page.salesOrderLineId === lineId) && sheets.some((sheet) => sheet.recordId === lineId && sheet.createdAt.getTime() <= print.createdAt.getTime())
-    })
-  return new Map(rows.map((row) => [row.id, { paper: row.salesOrderLineId !== null && printed(row.salesOrderLineId) }]))
+/**
+ * Whether the paper with the measures of this cell's line was printed: a print names that page, or the order's first print was made after the
+ * sheet came (it prints with the design). Else the worker looks for the paper in the basket and asks.
+ */
+export async function measuresPrinted(db: Reader, cellId: string): Promise<boolean> {
+  const cell = await db.workOrderSize.findUnique({ where: { id: cellId }, select: { salesOrderLineId: true } })
+  const line = cell?.salesOrderLineId ? await db.salesOrderLine.findUnique({ where: { id: cell.salesOrderLineId }, select: { id: true, orderId: true } }) : null
+  if (!line) return false
+  const [prints, sheets] = [
+    await db.orderPrint.findMany({ where: { salesOrderId: line.orderId }, select: { kind: true, pages: true, createdAt: true } }),
+    await db.storedFile.findMany({ where: { recordType: 'SalesOrderLine', recordId: line.id, category: 'MEASUREMENTS', status: 'AVAILABLE' }, select: { createdAt: true } }),
+  ]
+  return prints.some((print) => {
+    const pages = (Array.isArray(print.pages) ? print.pages : []) as { salesOrderLineId?: string; kind?: string }[]
+    const ofLine = pages.filter((page) => page.salesOrderLineId === line.id)
+    return ofLine.some((page) => page.kind === 'MEASUREMENTS') || (print.kind === 'FIRST' && ofLine.length > 0 && sheets.some((sheet) => sheet.createdAt.getTime() <= print.createdAt.getTime()))
+  })
 }

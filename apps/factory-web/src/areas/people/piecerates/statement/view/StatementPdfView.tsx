@@ -6,6 +6,7 @@ import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
 import { Button, Spinner } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
 import { pdfViewerLabels } from '../../../../../lib/pdf/labels'
+import { printPdf } from '../../../../../lib/print-pdf'
 import type { Words } from '../../model'
 import { PieceMessages, said, usePieceWords } from '../../view/parts'
 
@@ -37,7 +38,7 @@ function Page({ model, onRetry }: { model: StatementPdfModel; onRetry?: (() => v
     <div className="fw-pr8-sheet">
       <div className="fw-pp-head fw-pr8-noprint">
         <h1 className="fw-pr8-h2">{t('pdf.title')}</h1>
-        <Button size="sm" variant="primary" heldReason={model.pdf ? null : t('pdf.held')} onClick={() => window.print()}>
+        <Button size="sm" variant="primary" heldReason={model.pdf ? null : t('pdf.held')} onClick={() => void printPdf(model.pdf)}>
           <Printer size={13} aria-hidden /> {t('sheet.print')}
         </Button>
       </div>

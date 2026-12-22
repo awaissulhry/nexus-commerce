@@ -5,11 +5,13 @@ import { ESCALATING_STATUSES, ESCALATION_LOOK_BACK_MINUTES, escalationDue, minut
 import type { CallKind } from '@nexus/factory-domain/production/calls/rules'
 // owb-fl-lm4 (S5 LM round): a team leader's ask is the office's at once; it never waits for the escalation.
 import { TEAM_ASK_CODES } from '@nexus/factory-domain/production/baskets/team-day'
+import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { callerFor, COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandSettings, type CommandTools, type CommandTx } from '../../../core/command'
 import { defineCron, type CronJob } from '../../../core/cron'
 import type { Log } from '../../../core/queue'
 import { serverClock, type Clock } from '../../../core/time'
 import { activeTenants, systemContext } from '../../../platform/outbox/system'
+import { ringHurtCalls } from './ring'
 
 /**
  * The escalation of help calls nobody came to (owb- order workflow, S5 fl3 step 2; R53; design "after 10 min: It is at the office
@@ -22,10 +24,10 @@ import { activeTenants, systemContext } from '../../../platform/outbox/system'
  * leader's ask (TEAM_PEOPLE, TEAM_OTHER_TEAM, TEAM_LESS_WORK) never escalates, whatever minutes its type names: the production manager
  * is told when it is sent. owr-s5-2 step 5a (D5; BASE owr-b-8): one open call per station + type + BASKET, and each call escalates on
  * its own (its key, its notice anchor `call-escalated:<call>`): two baskets' problems in one department are two escalations.
+ * A call for a person hurt is not escalated here: it rings again every two minutes until somebody is there, whatever minutes its type
+ * names (./ring.ts ringHurtCalls, in the same pass).
  *
- * NOT REGISTERED YET: the scheduler's job list (apps/factory-api/src/background.ts) is not S5's file — the line
- * `crons.push(callEscalationCron({ database, log }))` beside `escalationCron` is asked for in LF/shared-asks.md (2026-11-28,
- * S5-server-B). Until then nothing runs it. Never run it locally against a shared database (Commerce hard rule 2).
+ * The scheduler runs it (apps/factory-api/src/background.ts). Never run it locally against a shared database (Commerce hard rule 2).
  */
 
 export interface CallEscalationOptions {
@@ -54,7 +56,7 @@ const CANDIDATE = {
 
 async function candidates(db: CommandTx, now: Date) {
   return db.helpCall.findMany({
-    where: { status: { in: [...ESCALATING_STATUSES] }, escalatedAt: null, type: { escalateAfterMinutes: { not: null }, code: { notIn: [...TEAM_ASK_CODES] } }, sentAt: { gte: new Date(now.getTime() - ESCALATION_LOOK_BACK_MINUTES * 60_000) } },
+    where: { status: { in: [...ESCALATING_STATUSES] }, escalatedAt: null, type: { escalateAfterMinutes: { not: null }, code: { notIn: [...TEAM_ASK_CODES, SAFETY_CODE] } }, sentAt: { gte: new Date(now.getTime() - ESCALATION_LOOK_BACK_MINUTES * 60_000) } },
     orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
     take: 500,
     select: CANDIDATE,
@@ -94,15 +96,20 @@ async function escalateOne(caller: CommandCaller, callId: string, settings: Comm
 }
 
 /** One pass over every tenant (the cron's body; tests call it with a moved clock). */
-export async function runCallEscalation(options: CallEscalationOptions): Promise<{ readonly tenants: number; readonly escalated: number; readonly failed: number }> {
+export async function runCallEscalation(options: CallEscalationOptions): Promise<{ readonly tenants: number; readonly escalated: number; readonly rung: number; readonly failed: number }> {
   const settings: CommandSettings = { ...COMMAND_SETTINGS, clock: options.clock ?? serverClock }
   const requestId = `call-escalate-${newId()}`
   let escalated = 0
+  let rung = 0
   let failed = 0
   const tenants = await activeTenants(options.database)
   for (const tenantId of tenants) {
     const caller = callerFor(options.database, systemContext(tenantId, requestId))
     const now = settings.clock.now()
+    // A person hurt first: everybody hears the call again while nobody is there (./ring.ts).
+    const hurt = await ringHurtCalls(caller, settings, (error, callId) => options.log.error({ err: error, tenantId, callId }, 'a call for a person hurt could not be rung again'))
+    rung += hurt.rung
+    failed += hurt.failed
     const rows = await caller.withClient((client) => candidates(client as CommandTx, now))
     for (const row of rows) {
       if (!escalationDue(row, row.type.escalateAfterMinutes, now)) continue
@@ -114,8 +121,8 @@ export async function runCallEscalation(options: CallEscalationOptions): Promise
       }
     }
   }
-  if (escalated + failed > 0) options.log.info({ tenants: tenants.length, escalated, failed }, 'help calls escalated')
-  return { tenants: tenants.length, escalated, failed }
+  if (escalated + rung + failed > 0) options.log.info({ tenants: tenants.length, escalated, rung, failed }, 'help calls escalated')
+  return { tenants: tenants.length, escalated, rung, failed }
 }
 
 /** The clustered cron (scheduler only; one replica per tick): every minute. Registered in background.ts by its owner (above). */

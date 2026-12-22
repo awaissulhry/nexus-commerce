@@ -1,3 +1,81 @@
+/* What to make: the size (or "Made to measure") in letters one reads from a metre away. */
+.fw-fd-make {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  color: var(--nds-text-2);
+  font-weight: 600;
+}
+
+.fw-fd-make strong {
+  color: var(--nds-text);
+  font-size: 40px;
+  line-height: 1.15;
+}
+
+.fw-fd-new,
+.fw-fd-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-weight: 600;
+}
+
+.fw-fd-new {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--nds-warning-soft);
+  color: var(--nds-warning-text);
+}
+
+.fw-fd-note {
+  color: var(--nds-text-2);
+}
+
+.fw-fd-design {
+  display: grid;
+  gap: 10px;
+}
+
+.fw-fd-page {
+  display: block;
+  inline-size: 100%;
+  padding: 0;
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: 10px;
+  background: var(--nds-surface-sunken);
+  overflow: auto;
+  cursor: zoom-in;
+}
+
+.fw-fd-page img {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+
+.fw-fd-page[data-big] {
+  max-block-size: 80vh;
+  cursor: zoom-out;
+}
+
+.fw-fd-page[data-big] img {
+  inline-size: 240%;
+  max-inline-size: none;
+}
+
+.fw-fd-pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  color: var(--nds-text-2);
+  font-weight: 600;
+}
+
 /*
  * owr-s5-20 step 7 (look W-82 (3) c; P v2.css `.dsheet`, `.dsheet .view`, `.meas`, `.openlist`): the design sheet in the floor's window —
  * Front · Back side by side, each on the picture ground with its word under it, then "Measurements (cm)" and "Details" as tables (the

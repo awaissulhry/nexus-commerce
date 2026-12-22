@@ -10,6 +10,7 @@ import { QUALITY_INSPECTIONS_OVERRIDE } from '@nexus/factory-domain/shipping/ove
 import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { finalReleaseGate, labelPrintGate } from '../../compliance/gates/at-steps'
+import { withOwnLabel } from '../../compliance/labels/own-label'
 import { inspectorOf, mayOn, type FinalHeader, type Inspector } from '../../quality/final/access'
 import { netReleasedOf, type StandingCheck } from '../../quality/final/basket-check'
 import { cellGate, documentBlockers, madeAny, type CellGate, type Identity } from '../../quality/final/facts'
@@ -34,7 +35,7 @@ import { readEdits } from './store'
  * (quality/final cellGate, the compliance gate), read, never remembered: a paper added a minute ago waits for nobody any more.
  */
 
-export const readFinalHeader = async (db: Reader, workOrderId: string): Promise<FinalHeader | null> => (isUuid(workOrderId) ? db.workOrder.findUnique({ where: { id: workOrderId }, select: { ...LABEL_HEADER, partyId: true } }) : null)
+export const readFinalHeader = async (db: Reader, workOrderId: string): Promise<FinalHeader | null> => (isUuid(workOrderId) ? withOwnLabel(db, await db.workOrder.findUnique({ where: { id: workOrderId }, select: { ...LABEL_HEADER, partyId: true } })) : null)
 
 /** The garments a press at the quality step would sign (quality/release garmentsAtCheck, as ./check-once.ts reads it), for a basket the caller has not read. */
 export async function garmentsNow(db: Reader, bundleId: string): Promise<number> {
@@ -80,7 +81,8 @@ type Wait = ReleaseWait & { readonly label?: LabelWait }
 const waitViewOf = (context: Inspector, header: FinalHeader, gate: CellGate, wait: Wait, peopleOf: Awaited<ReturnType<typeof peopleFor>>) => ({
   ...wait,
   paper: isPaperWait(wait.code),
-  ...peopleOf(wait.code),
+  // Who may release says why it goes without a label; who makes a label is another question, and not theirs.
+  ...(wait.code === 'LABELS' ? { people: [], toldAt: null } : peopleOf(wait.code)),
   mine: clearsIt(context, wait.code, header),
   styleId: header.styleId,
   papers: papersOf(wait.code, gate),

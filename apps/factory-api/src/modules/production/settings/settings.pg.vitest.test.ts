@@ -186,6 +186,16 @@ describe('reading the floor rules (SCR-074)', () => {
     expect(bySite.get(A.siteB1)).toMatchObject({ rules: { scanSubject: 'STATION', legalBasis: null }, status: { readyForFloor: true, notes: ['Scans and cut logs name the station only, never the worker.'] } })
   })
 
+  it('says whether the Italian article asks its answers at the site: its own address’s country, else its company’s', async () => {
+    const seen = async () => (await manager.browser.get(`/production/settings/${A.siteA1}`)).body.inItaly
+    const [before] = await admin(`SELECT address FROM "Site" WHERE id = $1`, [A.siteA1])
+    expect(await seen()).toBe(true)
+    await admin(`UPDATE "Site" SET address = '{"line1":"1 Seed Road","postalCode":"51310","city":"Sialkot","country":"PK"}' WHERE id = $1`, [A.siteA1])
+    expect(await seen()).toBe(false)
+    await admin(`UPDATE "Site" SET address = $2 WHERE id = $1`, [A.siteA1, before!.address === null ? null : JSON.stringify(before!.address)])
+    expect(await seen()).toBe(true)
+  })
+
   it('one site: what the switch reaches, in counts (open work orders, workers yet to acknowledge, devices without a station)', async () => {
     const answer = await manager.browser.get(`/production/settings/${A.siteA1}`)
     expect(answer.status).toBe(200)

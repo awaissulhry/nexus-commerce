@@ -1,0 +1,11 @@
+/* "Make the standard label" in a line of a note: the button, and under it what is still missing. */
+.fw-stdlabel {
+  display: grid;
+  justify-items: start;
+  gap: var(--nds-space-4);
+  margin-block: var(--nds-space-4);
+}
+.fw-stdlabel-why {
+  display: block;
+  color: var(--nds-text-2);
+}

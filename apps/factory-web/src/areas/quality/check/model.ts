@@ -48,7 +48,8 @@ export function customersOf(rows: readonly { readonly customer: Customer }[]): {
 }
 
 /** "Jacket · L" */
-export const pieceName = (row: Pick<WaitingRow, 'label' | 'size'>): string => [row.label, row.size].filter(Boolean).join(' · ')
+/** `toMeasure`: the words for a piece made to one person's measures (its size is only where the pattern starts). */
+export const pieceName = (row: Pick<WaitingRow, 'label' | 'size' | 'toMeasure'>, toMeasure: string): string => [row.label, row.toMeasure ? toMeasure : row.size].filter(Boolean).join(' · ')
 
 export interface Group<Row> {
   readonly key: string

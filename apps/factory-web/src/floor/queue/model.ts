@@ -1,5 +1,6 @@
 import { CALL_SEND_KIND, type FloorSyncKind } from '@nexus/factory-domain/floor-sync/kinds'
 import { callsFirst, MAX_SYNC_EVENTS } from '@nexus/factory-domain/floor-sync/rules'
+import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { LOW_WATER, SCAN_TYPE_OF } from '@nexus/factory-domain/numbering/blocks'
 import type { ScanIdKind } from '@nexus/factory-domain/numbering/kinds'
 import { formatScanId } from '@nexus/factory-domain/numbering/scan-id'
@@ -62,6 +63,17 @@ export interface EventAnswer {
 const NOTHING_TRIED: ReadonlySet<string> = new Set()
 /** A call for help (nextSend sends it alone, before the rest). */
 export const isCall = (item: Pick<QueueItem, 'kind'>): boolean => item.kind === CALL_SEND_KIND
+/** The worker of a call that was pressed while nobody was signed in. */
+export const NOBODY = ''
+/** The call for a person hurt (it names its kind by the code): it goes in a request of its own, beside everything (queue.ts sendHurt). */
+export const isHurt = (item: Pick<QueueItem, 'kind' | 'payload'>): boolean => isCall(item) && item.payload.code === SAFETY_CODE
+
+/** A request the office does not answer by then is given up (and sent again): weak Wi-Fi can hold one for minutes. */
+export const SEND_LIMIT_MS = 8_000
+/** The same for a send of many: the office writes them one after another, so each gives it a little more time. */
+export const sendLimitOf = (events: number): number => SEND_LIMIT_MS + Math.max(0, events - 5) * 400
+/** The call for a person hurt that did not get through is tried again after this, as long as it takes. */
+export const HURT_AGAIN_MS = 3_000
 
 /**
  * The events of the next send: this tablet's waiting ones and the refused ones that may pass later, in queue order. owr-a-gh3 (glitch

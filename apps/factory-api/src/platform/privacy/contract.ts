@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { ACK_CHANNELS } from '@nexus/factory-domain/privacy/events'
 import { NOTICE_KINDS, NOTICE_STATUSES } from '@nexus/factory-domain/privacy/notices'
+import { SAMPLE_ANSWERS } from '@nexus/factory-domain/privacy/samples'
 import { DPIA_STATUSES, PROCESSING_ACTIVITY_STATUSES } from '@nexus/factory-domain/privacy/records'
 import { fileView, presignedView } from '../files/contract'
 
@@ -50,6 +51,8 @@ export const noticeView = output({
   languages: z.array(languageView),
   /** Who acknowledged this version (worker and staff notices; null for the public notice). */
   acknowledgements: ackCounts.nullable(),
+  /** A text of it is still our sample (factory-domain privacy/samples `stillSample`). */
+  sample: z.boolean(),
 })
 export type NoticeView = z.infer<typeof noticeView>
 
@@ -97,7 +100,8 @@ export const deleteNoticeContract = defineContract({
 
 export const publishNoticeContract = defineContract({
   params: noticeParams,
-  body: input({ version }),
+  /** `sample`: asked (409, path `sample`) while a text is still our sample: an adviser read it, or it is published anyway. */
+  body: input({ version, sample: z.enum(SAMPLE_ANSWERS).optional() }),
   response: {
     200: output({
       notice: noticeView,
@@ -105,6 +109,8 @@ export const publishNoticeContract = defineContract({
       superseded: output({ id: id(), label: z.string() }).nullable(),
       /** What it means, in words. */
       words: z.array(z.string()),
+      /** The letter to the workers: the languages that came on with it, per site (somebody there reads them). */
+      languagesOn: z.array(output({ site: z.string(), locales: z.array(z.string()) })),
     }),
   },
 })

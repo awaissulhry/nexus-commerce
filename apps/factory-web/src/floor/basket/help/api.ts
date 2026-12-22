@@ -60,7 +60,7 @@ export interface HelpRead {
     readonly problem: CallFlag | null
     readonly ask: CallFlag | null
     /** owr-s5-14: `callId` — the ask it answers (absent: an older server). */
-    readonly answer: { readonly callId?: string; readonly words: string; readonly at: string } | null
+    readonly answer: { readonly callId?: string; readonly words: string; readonly at: string; readonly pictures?: readonly { readonly fileId: string; readonly src: string }[] } | null
   }
   readonly notes: readonly { readonly at: string; readonly words: string; readonly fileIds: readonly string[] }[]
 }
@@ -122,11 +122,13 @@ export function raiseCall(api: ApiClient, queue: KeepsActions, online: boolean, 
 
 /** `CANCELLED`: its sender takes it back ("By mistake"). */
 export type AnswerStep = 'ON_THE_WAY' | 'SOLVED' | 'CANCELLED'
+/** To a person hurt also: I am here, and I cannot come (floor/calls). */
+export type HurtStep = AnswerStep | 'HERE' | 'NOT_COMING'
 
-export const answerPayload = (callId: string, step: AnswerStep): Record<string, unknown> => ({ callId, step })
+export const answerPayload = (callId: string, step: HurtStep): Record<string, unknown> => ({ callId, step })
 
 /** Queued: it works with no network, the two ticks follow it (today's `andon.call.answer`). */
-export const answerCall = (queue: KeepsActions, callId: string, step: AnswerStep) => queue.enqueue(CALL_ANSWER, answerPayload(callId, step))
+export const answerCall = (queue: KeepsActions, callId: string, step: HurtStep) => queue.enqueue(CALL_ANSWER, answerPayload(callId, step))
 
 // ---- a photo or a voice note on the call (online) ------------------------------------------------------------------------------
 

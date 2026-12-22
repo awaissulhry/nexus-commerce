@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { COMMON_EMERGENCY_NUMBER } from '@nexus/factory-domain/safety/incidents/emergency'
 import { anonymousRefusal, ANONYMOUS_KINDS, INCIDENT_LIMITS, KIND_WORDS, reportRefusal } from '@nexus/factory-domain/safety/incidents/rules'
 import { QUEUED_ACTIONS } from '@nexus/factory-domain/floor-sync/kinds'
 import { readFileSync } from 'node:fs'
@@ -18,7 +17,6 @@ import { hurtWaiting, pressHurt } from '../help/hurt'
 import { sendPayload } from '../help/model'
 import { offerIncident, takeIncidentOffer } from './handoff'
 import {
-  EMERGENCY,
   EMPTY_DRAFT,
   hurtCallOf,
   isKnownRefusal,
@@ -59,8 +57,11 @@ const draft = (extra: Partial<IncidentDraft> = {}): IncidentDraft => ({ ...EMPTY
 const person = (who: PersonDraft['who'], extra: Partial<PersonDraft> = {}): PersonDraft => ({ id: `p-${who}`, who, name: who === 'OUTSIDE' ? 'Autista Demo' : 'Ada Demo', involvement: 'INJURED', ...extra })
 
 describe('someone hurt first', () => {
-  it('a number shows before any read: the common one, until the device said the one of its site', () => {
-    expect(EMERGENCY).toBe(COMMON_EMERGENCY_NUMBER)
+  it('a device that knows no number says to call the ambulance, big, with nothing to press; never the number of another country', () => {
+    const html = renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', FLOOR_NAMESPACES) }, createElement(EmergencyBanner, { model: { number: null, dials: true, firstAiders: null, help: { kind: 'send', label: 'Safety', failed: true } }, t: createTranslator('en', CATALOGUE.en['floor-incident']!), locale: 'en', onAction: () => undefined, headingId: 'h' })))
+    expect(html).toContain('the ambulance')
+    expect(html).toContain('Call the ambulance, and call out loud.')
+    expect(html).not.toMatch(/tel:|112/)
   })
 
   it('the tiles are Incident (someone hurt) · Near miss · Hazard, in factory-domain’s words in both languages', () => {
@@ -257,7 +258,7 @@ describe('the wiring', () => {
     expect(press).not.toMatch(/router|station/)
     // The place told after it is the call's, never the report's own "somewhere else" (two acts, two names).
     expect(page).toContain("case 'hurtPlace':\n        return void sayPlace(action.departmentId)")
-    const html = (help: HelpButton, dials = false) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor-incident', 'floor-help', 'floor-help2', 'floor-calls']) }, createElement(EmergencyBanner, { model: { number: '112', dials, firstAiders: [], help, departments: [{ id: 'd1', no: 1, code: 'CUT', name: 'Cutting', shortName: 'Cutting', icon: null, tone: 'blue', closed: false } as never], online: true }, t: createTranslator('en', CATALOGUE.en['floor-incident']!), locale: 'en', onAction: () => undefined, headingId: 'x' })))
+    const html = (help: HelpButton, dials = false) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-incident', 'floor-help', 'floor-help2', 'floor-calls', 'floor-tasks']) }, createElement(EmergencyBanner, { model: { number: '112', dials, firstAiders: [], help, departments: [{ id: 'd1', no: 1, code: 'CUT', name: 'Cutting', shortName: 'Cutting', icon: null, tone: 'blue', closed: false } as never], online: true }, t: createTranslator('en', CATALOGUE.en['floor-incident']!), locale: 'en', onAction: () => undefined, headingId: 'x' })))
     expect(html({ kind: 'send', label: 'Safety' })).toMatch(/<button[^>]*danger[^>]*>[\s\S]*Call for help: Safety/)
     expect(html({ kind: 'send', label: 'Safety', failed: true })).toContain('It did not go. Call 112')
     // On a phone the number is one press beside it; a tablet cannot call, so it only shows it.
@@ -268,6 +269,14 @@ describe('the wiring', () => {
     expect(html({ kind: 'open', label: 'Safety', status: 'SENT', place: 'ask' })).toContain('Cutting')
     expect(html({ kind: 'open', label: 'Safety', status: 'SENT', place: null })).not.toContain('Cutting')
     expect(html({ kind: 'queued', label: 'Safety', ticks: 'refused', refusal: null })).toMatch(/It did not go[\s\S]*Call for help: Safety/)
+    // "Help is called" only when the office has it: until then nobody knows of the call.
+    for (const ticks of ['saved', 'sending'] as const) {
+      const waits = html({ kind: 'queued', label: 'Safety', ticks, refusal: null })
+      expect(waits, ticks).toContain('NOT SENT YET')
+      expect(waits, ticks).toContain('Call 112. Call out loud.')
+      expect(waits, ticks).not.toMatch(/Help (is )?called/)
+    }
+    expect(html({ kind: 'queued', label: 'Safety', ticks: 'recorded', refusal: null })).toMatch(/Help is called: Safety\.(?![^]*NOT SENT YET)/)
   })
 
   it('the tile’s page, its catalogue, the offline move, the machine report’s hook, the handoff taken once', () => {

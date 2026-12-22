@@ -1,29 +1,27 @@
 'use client'
 
 import { StoreImage } from '../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
-import { Hourglass, Ruler, Shirt } from 'lucide-react'
+import { useState } from 'react'
+import { Hourglass, Image as ImageIcon, Maximize2, Shirt } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { BASKET_NS } from '../../parts'
 import type { DesignPicture } from '../api'
-import { designSheetOf, type DesignLoad } from '../model'
+import { designSheetOf, type DesignLoad, type DesignPages } from '../model'
 import '../design.css'
 
 /**
- * owr-s5-20 step 7 (look W-82 (3) c; P/fplus.js:117 "See the design", P/floor.js:62 "Design page" → P/office.js:172 the floor's window:
- * "Design page · Race suit 1", the sheet, ONE plain foot button "Close"; P/ui.js:297 designSheetHTML, v2.css `.dsheet`, `.meas`,
- * `.openlist`) — the design window over the basket page: the floor's one window (640 on a tablet or a PC, a sheet on a phone), its body
- * the DESIGN SHEET:
+ * The design window over the basket page (640 wide on a tablet or a PC, a sheet on a phone): what to make, before anything else.
  *
- *   Front · Back       two boxes side by side, each the picture (its short link) and its word under it; no picture: the shirt mark
- *   Measurements (cm)  a table: the point (in the floor's language) · its value in bold; none approved for this size: one line
- *   Details            a table: Product · Material · Size · Pieces; a value not decided: "Not decided yet" (the basket page's words)
+ *   the size           in big letters; made to one person's measures: "Made to measure" and where the measures are (on paper, never here: body data)
+ *   new design         since when the floor has it, when it is not the one the basket was printed with
+ *   the design         of the basket's own line, big: the first page of a PDF, how many pages it has, "Open it all" shows every page below it; a tap
+ *                      on a page makes it bigger. The order's picture or the product's says that it is not the line's own
+ *   Front · Back       the product's own two pictures, when it has them
+ *   Measurements (cm)  of a size of the range; none approved: one line · Details: Product · Material · Size · Pieces
  *   reading / no network / failed (with Try again): one line in the window, its Close stays
- * View only: the container (../DesignWindow) reads it.
- * owr-s5-24 step 5 (look W-82 (3d); P/office.js:172 the floor's foot `<button class="btn">Close</button>`, P v2.css:851 `.mfoot .btn`,
- * :860 a phone's `.mfoot .btn{width:100%}`): the foot is ONE plain "Close" — no icon, the floor's small height (48), at the end on a
- * tablet or a PC and the whole width on a phone (design.css).
+ * View only: the container (../DesignWindow) reads and draws. No name of a file and no customer.
  */
 
 export interface DesignWindowModel {
@@ -31,9 +29,15 @@ export interface DesignWindowModel {
   readonly load: DesignLoad
   /** The floor's language (a point of measure's own words). */
   readonly locale: string
+  /** The design's pages; undefined while the first is drawn, null when it does not open (or there is none). */
+  readonly pages?: DesignPages | null | undefined
+  /** Every page is shown, one below the other. */
+  readonly whole?: boolean
+  /** Since when the floor has this design, in words ("10:20"); null: the one the basket was printed with. */
+  readonly since?: string | null
 }
 
-export type DesignWindowAction = { readonly type: 'close' } | { readonly type: 'retry' }
+export type DesignWindowAction = { readonly type: 'close' } | { readonly type: 'retry' } | { readonly type: 'whole' }
 
 export function DesignWindowView({ model, onAction }: { model: DesignWindowModel; onAction: (action: DesignWindowAction) => void }) {
   const tb = useT(BASKET_NS)
@@ -76,49 +80,78 @@ export function DesignBody({ model, onAction }: { model: DesignWindowModel; onAc
   const sheet = designSheetOf(load.design, model.locale)
   return (
     <div className="fw-fd" data-design-sheet="">
-      <div className="fw-fd-views">
-        <SideView picture={sheet.front} word={tb('design.front')} />
-        <SideView picture={sheet.back} word={tb('design.back')} />
-      </div>
-      <section className="fw-fd-sec">
-        <h3 className="fw-fd-h">{tb('design.measures')}</h3>
-        {sheet.toMeasure ? (
-          <p className="fw-fd-open">
-            <Ruler aria-hidden="true" />
-            {tb(sheet.toMeasure.paper ? 'measure.paper' : 'measure.noPaper')}
-          </p>
-        ) : sheet.measurements.length > 0 ? (
-          <table className="fw-fd-table">
-            <tbody>
-              {sheet.measurements.map((row) => (
-                <tr key={row.key}>
+      {sheet.toMeasure ? (
+        <div className="fw-fd-make">
+          <strong>{tb('design.toMeasure')}</strong>
+          <span>{tb(sheet.toMeasure.onPaper ? 'design.measuresOnPaper' : 'design.measuresMissing')}</span>
+        </div>
+      ) : sheet.size ? (
+        <div className="fw-fd-make">
+          <span>{tb('design.size')}</span>
+          <strong>
+            <bdi>{sheet.size}</bdi>
+          </strong>
+        </div>
+      ) : null}
+      {model.since ? (
+        <p className="fw-fd-new" role="status">
+          <ImageIcon aria-hidden="true" />
+          {tb('design.newSince', { time: model.since })}
+        </p>
+      ) : null}
+      {sheet.from === 'NONE' ? (
+        <p className="fw-fd-open">
+          <Hourglass aria-hidden="true" />
+          {tb('design.none')}
+        </p>
+      ) : (
+        <>
+          {sheet.from === 'PRODUCT' && (sheet.front || sheet.back) ? <p className="fw-fd-note">{tb('design.ofProduct')}</p> : <Design model={model} from={sheet.from} onAction={onAction} />}
+          {sheet.front || sheet.back ? (
+            <div className="fw-fd-views">
+              <SideView picture={sheet.front} word={tb('design.front')} />
+              <SideView picture={sheet.back} word={tb('design.back')} />
+            </div>
+          ) : null}
+        </>
+      )}
+      {/* Made to measure: the measures are on paper (said above), and a table of a size would be wrong. */}
+      {sheet.toMeasure ? null : (
+        <section className="fw-fd-sec">
+          <h3 className="fw-fd-h">{tb('design.measures')}</h3>
+          {sheet.measurements.length > 0 ? (
+            <table className="fw-fd-table">
+              <tbody>
+                {sheet.measurements.map((row) => (
+                  <tr key={row.key}>
+                    <td>
+                      <bdi>{row.name}</bdi>
+                    </td>
+                    <td>{row.value}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : sheet.sizeOnly ? (
+            // owr-s5-f2 (FLOOR finish audit row 7; P ui.js:300): no measurement table for this size — its size, as P's sheet of a piece
+            <table className="fw-fd-table">
+              <tbody>
+                <tr>
+                  <td>{tb('design.size')}</td>
                   <td>
-                    <bdi>{row.name}</bdi>
+                    <bdi>{sheet.sizeOnly}</bdi>
                   </td>
-                  <td>{row.value}</td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : sheet.sizeOnly ? (
-          // owr-s5-f2 (FLOOR finish audit row 7; P ui.js:300): no measurement table for this size — its size, as P's sheet of a piece
-          <table className="fw-fd-table">
-            <tbody>
-              <tr>
-                <td>{tb('design.size')}</td>
-                <td>
-                  <bdi>{sheet.sizeOnly}</bdi>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        ) : (
-          <p className="fw-fd-open">
-            <Hourglass aria-hidden="true" />
-            {tb('design.noMeasures')}
-          </p>
-        )}
-      </section>
+              </tbody>
+            </table>
+          ) : (
+            <p className="fw-fd-open">
+              <Hourglass aria-hidden="true" />
+              {tb('design.noMeasures')}
+            </p>
+          )}
+        </section>
+      )}
       <section className="fw-fd-sec">
         <h3 className="fw-fd-h">{tb('design.details')}</h3>
         <table className="fw-fd-table">
@@ -127,7 +160,7 @@ export function DesignBody({ model, onAction }: { model: DesignWindowModel; onAc
               <tr key={row.key}>
                 <td>{tb(`design.${row.key}`)}</td>
                 <td>
-                  <bdi>{row.value ?? tb('facts.notDecided')}</bdi>
+                  <bdi>{row.key === 'size' && sheet.toMeasure ? (row.value ? tb('design.toMeasureFrom', { size: row.value }) : tb('design.toMeasure')) : (row.value ?? tb('facts.notDecided'))}</bdi>
                 </td>
               </tr>
             ))}
@@ -135,6 +168,47 @@ export function DesignBody({ model, onAction }: { model: DesignWindowModel; onAc
         </table>
       </section>
     </div>
+  )
+}
+
+/** The design to work from: its pages, how many there are, and whose picture it is when it is not the line's own. */
+function Design({ model, from, onAction }: { readonly model: DesignWindowModel; readonly from: 'LINE' | 'ORDER' | 'PRODUCT'; readonly onAction: (action: DesignWindowAction) => void }) {
+  const tb = useT(BASKET_NS)
+  const { pages, whole } = model
+  if (pages === null) return <p className="fw-fd-note">{tb('design.notHere')}</p>
+  if (pages === undefined)
+    return (
+      <p className="fw-fd-state" role="status">
+        {tb('design.reading')}
+      </p>
+    )
+  const shown = whole ? pages.drawn : pages.drawn.slice(0, 1)
+  return (
+    <section className="fw-fd-design">
+      {shown.map((src, index) => (
+        <Page key={index} src={src} name={tb('design.page', { page: index + 1, count: pages.count })} />
+      ))}
+      {from === 'LINE' ? null : <p className="fw-fd-note">{tb(from === 'ORDER' ? 'design.ofOrder' : 'design.ofProduct')}</p>}
+      {pages.count > 1 ? (
+        <div className="fw-fd-pages">
+          <span>{tb('design.pages', { count: pages.count })}</span>
+          <FloorButton size="md" variant="secondary" icon={<Maximize2 />} aria-expanded={whole === true} onClick={() => onAction({ type: 'whole' })}>
+            {tb(whole ? 'design.firstOnly' : 'design.openAll')}
+          </FloorButton>
+        </div>
+      ) : null}
+    </section>
+  )
+}
+
+/** One page; a tap makes it bigger than the window (it then moves with the finger), another tap makes it fit again. */
+function Page({ src, name }: { readonly src: string; readonly name: string }) {
+  const tb = useT(BASKET_NS)
+  const [big, setBig] = useState(false)
+  return (
+    <button type="button" className="fw-fd-page" data-big={big || undefined} aria-pressed={big} aria-label={`${name} · ${tb('design.bigger')}`} onClick={() => setBig(!big)}>
+      <StoreImage src={src} alt={name} decoding="async" />
+    </button>
   )
 }
 

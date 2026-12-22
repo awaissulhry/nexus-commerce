@@ -87,7 +87,7 @@ export function BasketCard({ row, locale, now, newDesign, savedHere = false, rtl
         </span>
       </span>
       {row.size ? (
-        <SizeChip size={row.size} toMeasure={Boolean(row.toMeasure)} stacked />
+        <SizeChip size={row.size} toMeasure={row.toMeasure === true} stacked />
       ) : (
         <span className="fw-bkc-go" aria-hidden="true">
           {rtl ? <ChevronLeft /> : <ChevronRight />}

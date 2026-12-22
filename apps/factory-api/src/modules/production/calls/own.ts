@@ -38,6 +38,10 @@ const awayOf = (who: Pick<Presser, 'deviceId' | 'workerId'>): Prisma.HelpCallWhe
 const sameMoment = (who: Pick<Presser, 'workerId' | 'pressedAt'>): Prisma.HelpCallWhereInput =>
   who.workerId !== null ? {} : { sentAt: { gte: new Date(who.pressedAt.getTime() - CALL_LIMITS.samePressMs), lte: new Date(who.pressedAt.getTime() + CALL_LIMITS.samePressMs) } }
 
+/** Every open call for a person hurt that is this person's (it names nobody: this device's). */
+export const safetyCallsOf = (db: Reader, who: Pick<Presser, 'siteId' | 'deviceId' | 'workerId'>): Promise<CallRow[]> =>
+  db.helpCall.findMany({ where: { siteId: who.siteId, status: { in: [...OPEN] }, ...safetyOf(who) }, orderBy: [{ sentAt: 'asc' }, { id: 'asc' }], take: 20, select: CALL_COLUMNS })
+
 /** The person's own open call of the kind, or null. */
 export async function ownOpenCall(db: Reader, who: Presser): Promise<CallRow | null> {
   if (!isPerPersonCode(who.type.code) && who.stationId !== null) return openCallOf(db, who.stationId, who.type.id, null)
@@ -46,6 +50,13 @@ export async function ownOpenCall(db: Reader, who: Presser): Promise<CallRow | n
     orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
     select: CALL_COLUMNS,
   })
+}
+
+/** The person's last call for a person hurt, closed since this moment; null: none, or they have an open one. */
+export async function closedSafetyOf(db: Reader, who: Omit<Presser, 'type' | 'stationId' | 'pressedAt'>, since: Date): Promise<CallRow | null> {
+  const last = await db.helpCall.findFirst({ where: { siteId: who.siteId, ...safetyOf(who) }, orderBy: [{ sentAt: 'desc' }, { id: 'desc' }], select: CALL_COLUMNS })
+  const at = last?.solvedAt ?? last?.cancelledAt ?? null
+  return last && at && at >= since ? last : null
 }
 
 /** A press that was kept on the device: whose, of what, where they stood then (null: at no station) and when. */

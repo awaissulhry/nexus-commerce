@@ -1,3 +1,4 @@
+import { allZones, zonesOfCountry } from '@nexus/factory-domain/parties/zones'
 import type { Address, Company, CompanyWithSites, Site, SiteKind } from '../shared/api'
 import { ORG_CODE } from '../shared/api'
 import { matches, type Loaded, type Notice } from '../shared/model'
@@ -177,7 +178,11 @@ export function companyTabOf(value: string | null | undefined): CompanyTab {
 }
 // ---- end B-TH-269
 export const REGIMES = ['RF01', 'RF02', 'RF04', 'RF05', 'RF06', 'RF07', 'RF08', 'RF09', 'RF10', 'RF11', 'RF12', 'RF13', 'RF14', 'RF15', 'RF16', 'RF17', 'RF18', 'RF19'] as const
-export const TIME_ZONES = ['Europe/Rome', 'Europe/London', 'Europe/Paris', 'Europe/Berlin', 'Europe/Madrid', 'Europe/Bucharest', 'Europe/Tirane', 'Africa/Tunis'] as const
+/** The choices of a time zone: `near` the one it has now and those of its country (no country named: Rome and Karachi), `others` all the rest. */
+export function timeZoneChoices(now: string, country?: string | null): { readonly near: readonly string[]; readonly others: readonly string[] } {
+  const near = [...new Set([...(now ? [now] : []), ...(country ? zonesOfCountry(country) : ['Europe/Rome', 'Asia/Karachi'])])]
+  return { near, others: allZones().filter((zone) => !near.includes(zone)) }
+}
 
 /** The Legal & tax and Defaults forms as text fields (what the inputs hold). */
 export interface CompanyDraft {
