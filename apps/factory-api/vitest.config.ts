@@ -7,6 +7,11 @@ import { defineConfig } from 'vitest/config'
 // defaults (5 s, hooks 10 s); a test, describe or file with its own timeout (SLOW_TEST_TIMEOUT_MS, vi.setConfig) keeps it.
 const PG_RUN_TIMEOUTS = process.env.FACTORY_PG_TEST_RUN ? { testTimeout: 30_000, hookTimeout: 30_000 } : {}
 
+// A unit run gives each worker up to 6 GB. core/answers.vitest.test.ts holds the whole API and the web's readers at once: more than the
+// 4 GB Node takes by itself on GitHub's machine, where its worker died and the part was red without one failed test (2026-12-22). It is
+// a limit, not a size: every other file stays small. Not for a PostgreSQL run: its two workers share the machine with the database.
+const UNIT_RUN_MEMORY = process.env.FACTORY_PG_TEST_RUN ? {} : { execArgv: ['--max-old-space-size=6144'] }
+
 export default defineConfig({
   test: {
     include: ['src/**/*.vitest.test.ts'],
@@ -17,5 +22,6 @@ export default defineConfig({
     globalSetup: ['./src/testing/global-setup.ts'],
     env: { FACTORY_ENV: 'test' },
     ...PG_RUN_TIMEOUTS,
+    ...UNIT_RUN_MEMORY,
   },
 })
