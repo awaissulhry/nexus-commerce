@@ -92,7 +92,7 @@ export async function activeMarkets(db: Reader): Promise<(CoverageMarket & { swi
 const languagesFor = (markets: readonly CoverageMarket[], companyId: string | null, kind: CoverageKind, language: string): string[] =>
   markets.filter((market) => (market.companyId === null || companyId === null || market.companyId === companyId) && (kind === 'DECLARATION_OF_CONFORMITY' ? market.docLanguages : market.userInfoLanguages).includes(language)).map((market) => market.code)
 
-export function rowView(row: DocumentRow, extra: { style: { code: string; name: string }; certificateNumber: string | null; counts: { batches: number; shipments: number }; markets: string[]; checkedBy: { id: string; name: string } | null }) {
+export function rowView(row: DocumentRow, extra: { /** Issued, and no signed file of it is in force. */ fileMissing: boolean; style: { code: string; name: string }; certificateNumber: string | null; counts: { batches: number; shipments: number }; markets: string[]; checkedBy: { id: string; name: string } | null }) {
   const content = contentOf(row.content)
   return {
     id: row.id,
@@ -104,6 +104,7 @@ export function rowView(row: DocumentRow, extra: { style: { code: string; name: 
     revision: row.revision,
     number: row.number,
     status: row.status,
+    fileMissing: extra.fileMissing,
     origin: row.origin,
     translationOfId: row.translationOfId,
     translationStatus: row.translationStatus as TranslationState | null,
@@ -139,8 +140,10 @@ export async function rowViews(db: Reader, rows: readonly DocumentRow[]): Promis
   const counts = await batchCounts(db, rows.map((row) => row.id))
   const markets = await activeMarkets(db)
   const names = await namesFor(db, rows.map((row) => row.translationCheckedById))
+  const inForce = await documentsInForce(db, rows.filter((row) => row.status === 'ISSUED').map((row) => row.id))
   return rows.map((row) =>
     rowView(row, {
+      fileMissing: row.status === 'ISSUED' && !inForce.has(row.id),
       style: { code: styles.get(row.styleId)?.code ?? '?', name: styles.get(row.styleId)?.name ?? '?' },
       certificateNumber: row.certificateId ? (certificates.get(row.certificateId) ?? null) : null,
       counts: counts.get(row.id) ?? { batches: 0, shipments: 0 },
@@ -190,20 +193,29 @@ export async function listDeclarations(caller: CommandCaller, query: ListQuery) 
     if (query.origin) filters.push({ origin: query.origin })
     if (query.language) filters.push({ language: query.language })
     if (query.q) filters.push({ OR: [{ number: { contains: query.q, mode: 'insensitive' } }, { style: { code: { contains: query.q, mode: 'insensitive' } } }, { style: { name: { contains: query.q, mode: 'insensitive' } } }] })
+    // A paper whose signed file was taken back stays issued until a new one follows, but it is not there: "Issued" leaves it out, here as on the
+    // page of the languages; the row says that the signed paper is missing.
+    const issuedIds = (await db.complianceDocument.findMany({ where: { AND: [...filters, { status: 'ISSUED' }] }, select: { id: true } })).map((row) => row.id)
+    const inForce = await documentsInForce(db, issuedIds)
+    const withoutFile = issuedIds.filter((id) => !inForce.has(id))
+    const withStatus = (values: readonly DocumentRow['status'][]): Prisma.ComplianceDocumentWhereInput => ({
+      status: { in: [...values] },
+      ...(values.includes('ISSUED') && withoutFile.length > 0 ? { id: { notIn: withoutFile } } : {}),
+    })
     const asks = asksOf(actor, DECLARATION_FILTERS, query.f)
     const whereOf = (of: typeof asks) => filterWhere<typeof DECLARATION_FILTERS, Prisma.ComplianceDocumentWhereInput>(DECLARATION_FILTERS, of, {
       product: (ask) => ({ styleId: { in: [...ask.values] } }),
       kind: (ask) => ({ kind: { in: [...ask.values] as CoverageKind[] } }),
-      status: (ask) => ({ status: { in: [...ask.values] as DocumentRow['status'][] } }),
+      status: (ask) => withStatus(ask.values as DocumentRow['status'][]),
       origin: (ask) => ({ origin: { in: [...ask.values] as DocumentRow['origin'][] } }),
       language: (ask) => ({ language: { in: [...ask.values] } }),
       certificate: (ask) => ({ certificateId: { in: [...ask.values] } }),
     })
     const noStatus = new Map([...asks].filter(([key]) => key !== 'status'))
     const count = (state: Prisma.ComplianceDocumentWhereInput) => db.complianceDocument.count({ where: { AND: [...filters, whereOf(noStatus), state] } })
-    const [issued, drafts, supersededIn30Days] = [await count({ status: 'ISSUED' }), await count({ status: 'DRAFT' }), await count(supersededLately())]
+    const [issued, drafts, supersededIn30Days] = [await count(withStatus(['ISSUED'])), await count({ status: 'DRAFT' }), await count(supersededLately())]
     const rows = await db.complianceDocument.findMany({
-      where: { AND: [...filters, whereOf(asks), ...(query.status ? [{ status: query.status }] : []), ...(query.recent ? [supersededLately()] : [])] },
+      where: { AND: [...filters, whereOf(asks), ...(query.status ? [withStatus([query.status])] : []), ...(query.recent ? [supersededLately()] : [])] },
       select: DOCUMENT_SELECT,
       orderBy: [{ styleId: 'asc' }, { kind: 'asc' }, { revision: 'desc' }, { language: 'asc' }, { origin: 'asc' }, { id: 'asc' }],
       skip: query.skip ?? 0,

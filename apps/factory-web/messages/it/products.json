@@ -785,10 +785,11 @@
       "wentOut": {
         "one_one": "{number} ({count} pezzo)",
         "one_other": "{number} ({count} pezzi)",
-        "others_one": "altra {count} spedizione ({pieces} pezzi)",
-        "others_other": "altre {count} spedizioni ({pieces} pezzi)",
+        "others_one": "altra {count} spedizione",
+        "others_other": "altre {count} spedizioni",
         "said": "Il documento sbagliato è già partito con {shipments}. Avvisa il cliente. È stato tolto da ogni spedizione ancora qui."
-      }
+      },
+      "putBackOld": "Conservato come versione precedente: è in vigore un documento firmato più recente."
     },
     "label": {
       "title": "Etichetta capo",

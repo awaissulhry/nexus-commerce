@@ -141,7 +141,8 @@
     "DRAFT": "Draft",
     "ISSUED": "Issued",
     "SUPERSEDED": "Superseded",
-    "WITHDRAWN": "Withdrawn"
+    "WITHDRAWN": "Withdrawn",
+    "NO_FILE": "No signed paper"
   },
   "origin": {
     "SIGNED": "Signed (uploaded)",
@@ -431,7 +432,8 @@
     "DATABASE": "The database refused it: something changed meanwhile. Read again and retry.",
     "LANGUAGE": "That is not a language code.",
     "REASON": "Say why.",
-    "OTHER": "Refused by the records: read again and retry."
+    "OTHER": "Refused by the records: read again and retry.",
+    "NO_FILE": "The signed paper was taken back. Add the right one first."
   },
   "problem": {
     "unavailable": "The factory could not answer. Try again.",

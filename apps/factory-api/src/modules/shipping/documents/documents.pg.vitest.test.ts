@@ -624,10 +624,10 @@ describe('a wrong paper is taken back after it was copied onto a shipment', () =
       [sh2(), seedA.quality.serialStyleId],
     )) as [{ number: string; pieces: number }]
     expect(await copyStatus()).toEqual(['AVAILABLE'])
-    expect((await press('qualityShips', 'take-back')).wentOut).toEqual({ shipments: [{ id: sh2(), number, pieces }], others: { shipments: 0, pieces: 0 } })
+    expect((await press('qualityShips', 'take-back')).wentOut).toEqual({ shipments: [{ id: sh2(), number, pieces }], others: 0 })
     expect(await copyStatus()).toEqual(['AVAILABLE'])
     expect((await press('qualityShips', 'put-back')).wentOut).toBeNull()
-    expect((await press('quality', 'take-back')).wentOut).toEqual({ shipments: [], others: { shipments: 1, pieces } })
+    expect((await press('quality', 'take-back')).wentOut).toEqual({ shipments: [], others: 1 })
     await press('quality', 'put-back')
   })
 
@@ -635,11 +635,67 @@ describe('a wrong paper is taken back after it was copied onto a shipment', () =
     const [before] = await admin<{ status: string }>(`SELECT status::text AS status FROM "Shipment" WHERE id = $1`, [sh2()])
     await setStatus('PACKED')
     try {
-      expect((await press('quality', 'take-back')).wentOut).toEqual({ shipments: [], others: { shipments: 0, pieces: 0 } })
+      expect((await press('quality', 'take-back')).wentOut).toEqual({ shipments: [], others: 0 })
       expect(await copyStatus()).toEqual(['REMOVED'])
       expect(await admin(`SELECT count(*)::int AS n FROM "AuditLog" WHERE action = 'shipping.wrongPaperOff' AND "recordId" = $1`, [sh2()])).toEqual([{ n: 1 }])
       await press('quality', 'put-back')
       expect(await copyStatus()).toEqual(['AVAILABLE'])
+    } finally {
+      await setStatus(before!.status)
+    }
+  })
+
+  it('goods in our own warehouse are here: the wrong copy goes off them; once they were sent on it stays', async () => {
+    const [shipment] = await admin<{ status: string; companyId: string; siteId: string; partyId: string }>(`SELECT status::text AS status, "companyId", "siteId", "partyId" FROM "Shipment" WHERE id = $1`, [sh2()])
+    const leg = (sentOn: boolean) =>
+      admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica;
+        DELETE FROM "ShipmentWarehouseLeg" WHERE "shipmentId" = '${sh2()}';
+        INSERT INTO "ShipmentWarehouseLeg" (id, "tenantId", "companyId", "siteId", "partyId", "shipmentId", "warehouseSiteId", "arrivedAt", "forwardedAt") VALUES (gen_random_uuid(), '${A.tenant}', '${shipment!.companyId}', '${shipment!.siteId}', '${shipment!.partyId}', '${sh2()}', '${shipment!.siteId}', now(), ${sentOn ? 'now()' : 'NULL'});
+        UPDATE "Shipment" SET status = 'SHIPPED' WHERE id = '${sh2()}'; END $$`)
+    try {
+      await leg(false)
+      expect((await press('qualityShips', 'take-back')).wentOut).toEqual({ shipments: [], others: 0 })
+      expect(await copyStatus()).toEqual(['REMOVED'])
+      expect((await press('quality', 'put-back')).inForce).toBe(true)
+      expect(await copyStatus()).toEqual(['AVAILABLE'])
+      await leg(true)
+      expect((await press('qualityShips', 'take-back')).wentOut!.shipments).toHaveLength(1)
+      expect(await copyStatus()).toEqual(['AVAILABLE'])
+      await press('quality', 'put-back')
+    } finally {
+      await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; DELETE FROM "ShipmentWarehouseLeg" WHERE "shipmentId" = '${sh2()}'; END $$`)
+      await setStatus(shipment!.status)
+    }
+  })
+
+  it('the same content in force keeps the copy; put back while a newer signed paper is in force it is an older version, and no copy comes back', async () => {
+    const [before] = await admin<{ status: string }>(`SELECT status::text AS status FROM "Shipment" WHERE id = $1`, [sh2()])
+    const paper = await paperOf()
+    // Another signed file on the same document: `content` null = the very same content, else a newer right paper.
+    const add = async (content: string | null) => {
+      const [{ id }] = (await admin<{ id: string }>(`SELECT gen_random_uuid()::text AS id`)) as [{ id: string }]
+      const columns = (await admin<{ name: string }>(`SELECT column_name AS name FROM information_schema.columns WHERE table_name = 'StoredFile' AND is_generated = 'NEVER' AND column_name NOT IN ('id', 'sha256', 'createdAt', 'storageKey', 'seriesId', 'sourceFileId', 'status')`)).map((row) => `"${row.name}"`).join(', ')
+      await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica;
+        INSERT INTO "StoredFile" (id, status, sha256, "createdAt", "storageKey", ${columns}) SELECT '${id}', 'AVAILABLE', ${content ? `'${sha(Buffer.from(content))}'` : 'sha256'}, "createdAt" + interval '1 hour', "storageKey" || '-${id}', ${columns} FROM "StoredFile" WHERE id = '${paper.id}'; END $$`)
+      return id
+    }
+    const drop = (id: string) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; DELETE FROM "StoredFile" WHERE id = '${id}'; END $$`)
+    const files = `/product/styles/${seedA.quality.serialStyleId}/compliance/documents/${paper.documentId}/files/${paper.id}`
+    const copies = async () => (await admin<{ status: string }>(`SELECT status::text AS status FROM "StoredFile" WHERE "sourceFileId" = $1 AND "recordType" = 'Shipment' AND "recordId" = $2`, [paper.id, sh2()])).map((row) => row.status)
+    await setStatus('PACKED')
+    try {
+      const same = await add(null)
+      await ok('quality', 'POST', `${files}/take-back`)
+      expect(await copies()).toEqual(['AVAILABLE'])
+      await ok('quality', 'POST', `${files}/put-back`)
+      await drop(same)
+
+      await ok('quality', 'POST', `${files}/take-back`)
+      expect(await copies()).toEqual(['REMOVED'])
+      const right = await add('a newer right paper')
+      expect((await ok('quality', 'POST', `${files}/put-back`)).inForce).toBe(false)
+      expect(await copies()).toEqual(['REMOVED'])
+      await drop(right)
     } finally {
       await setStatus(before!.status)
     }
