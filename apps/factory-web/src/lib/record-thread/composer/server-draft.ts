@@ -125,10 +125,13 @@ export function draftFromServer(server: ServerDraftIn, can: { readonly reply: bo
   }
 }
 
-/** Which copy the box takes on arrival: the newer of the device's (ms) and the server's (ISO); null when there is neither. */
-export function newerCopy(local: { readonly savedAt: number } | null, server: { readonly savedAt: string } | null): 'local' | 'server' | null {
+/**
+ * Which copy the box takes on arrival: the newer of the device's (ms) and the server's (ISO); null when there is neither. The same words on both: the
+ * server's, which also holds the files, the reader and the message it answers (the device keeps words alone).
+ */
+export function newerCopy(local: { readonly savedAt: number; readonly text?: string } | null, server: { readonly savedAt: string; readonly body?: string } | null): 'local' | 'server' | null {
   if (!server) return local ? 'local' : null
-  if (!local) return 'server'
+  if (!local || (local.text !== undefined && local.text === server.body)) return 'server'
   return local.savedAt > Date.parse(server.savedAt) ? 'local' : 'server'
 }
 

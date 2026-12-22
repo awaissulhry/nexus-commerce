@@ -1025,10 +1025,11 @@ describe('owr-s1-13: in the chat panel the box starts on "Customer sees it"', ()
   it('the column tells the container once per record; the container moves an untouched box; Discard starts there again', () => {
     const container = readFileSync(new URL('./use-record-thread.ts', import.meta.url), 'utf8')
     expect(container).toContain('setWork((now) => (untouchedStart(now) ? { ...now, draft: startDraft(context, { chat: true }) } : now))')
-    // What was written for the customer comes back for the customer in the chat, read before or after the chat stood there: never on "Office only".
-    expect(container).toContain("const toCustomerHere = () => inChat.current && composerModes(contextRef.current).includes('portal')")
-    expect(container).toContain('draftFromServer(found, { reply: canReplyRef.current, portal: toCustomerHere() })')
-    expect(container).toMatch(/if \(kept !== null && toCustomerHere\(\)\) setWork/)
+    // What was written for the customer comes back for the customer: until the box can offer them it waits, and is saved nowhere as an office note.
+    expect(container).toContain('draftFromServer(found, { reply: canReplyRef.current, portal: offersCustomer() })')
+    expect(container).toContain('if (waitsForCustomer(work.draft)) return')
+    expect(container).toContain('if (!draftReady.current || !can.post || waitsForCustomer(workRef.current.draft)) return')
+    expect(container).toMatch(/if \(!customerOffered \|\| !waitsForCustomer\(work\.draft\)\) return\s+keptForCustomer\.current = null\s+setWork\(\(now\) => \(\{ \.\.\.now, draft: \{ \.\.\.now\.draft, mode: 'portal' \} \}\)\)/)
     expect(container).toContain('setWork((now) => ({ ...EMPTY_WORK(startDraft(context, { chat: inChat.current } /* owr-s1-13 */)), outbox: now.outbox }))')
     const column = readFileSync(new URL('../../../lib/record-thread/RecordThread.tsx', import.meta.url), 'utf8')
     expect(column).toMatch(/useEffect\(\(\) => \{\s*if \(inPanel\) chatStart\.current\?\.\(\)\s*\}, \[inPanel, recordKey, toCustomer\]\)/) // session 5 N23: again when the customer is known

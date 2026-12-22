@@ -353,6 +353,9 @@ describe('B-TH-287 — the draft on the server', () => {
     expect(newerCopy(null, { savedAt: '2026-11-17T09:42:00.000Z' })).toBe('server')
     expect(newerCopy({ savedAt: Date.parse('2026-11-17T09:43:00.000Z') }, { savedAt: '2026-11-17T09:42:00.000Z' })).toBe('local')
     expect(newerCopy({ savedAt: Date.parse('2026-11-17T09:41:00.000Z') }, { savedAt: '2026-11-17T09:42:00.000Z' })).toBe('server')
+    // The same words: the server's copy, with its files and its reader, however late the device wrote them down.
+    expect(newerCopy({ savedAt: Date.parse('2026-11-17T09:43:00.000Z'), text: 'Kept words' }, { savedAt: '2026-11-17T09:42:00.000Z', body: 'Kept words' })).toBe('server')
+    expect(newerCopy({ savedAt: Date.parse('2026-11-17T09:43:00.000Z'), text: 'Other words' }, { savedAt: '2026-11-17T09:42:00.000Z', body: 'Kept words' })).toBe('local')
   })
 
   it('the line’s words are keys of record-thread-helpers `draft.*` in it and en', () => {

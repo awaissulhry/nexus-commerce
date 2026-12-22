@@ -398,26 +398,35 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     }
   }
   const personId = session.user.id
-  /** The chat, with the customer offered. */
-  const toCustomerHere = () => inChat.current && composerModes(contextRef.current).includes('portal')
+  /**
+   * A text kept for the customer, read back before this box can offer the customer (who it is comes a moment later): it stands as a note until then, is
+   * saved nowhere as one, and goes back to the customer once the box can (below). Null: nothing waits; a press of the writer's own ends the wait too.
+   */
+  const offersCustomer = () => composerModes(contextRef.current).includes('portal')
   const keptForCustomer = useRef<string | null>(null)
+  const waitsForCustomer = (draft: Pick<ComposerDraft, 'mode' | 'body' | 'forFloor'>) => keptForCustomer.current !== null && draft.mode === 'note' && !draft.forFloor && draft.body === keptForCustomer.current
   useEffect(() => {
     const now = Date.now()
     const note = readDraft(storage(), draftKey(personId, key, 'note'), now)
     const reply = note ? null : readDraft(storage(), draftKey(personId, key, 'reply'), now)
-    // What was written for the customer comes back for the customer in the chat (its box names the reader); a page's own column starts on a note.
+    // What was written for the customer comes back for the customer: from an office note it would never reach them, and nobody would see that.
     const portal = note || reply ? null : readDraft(storage(), draftKey(personId, key, 'portal'), now)
     const found = note ?? reply ?? portal
     arrivalLocal.current = found // B-TH-287: compared with the server's draft when it is read
     if (!found) return
     setKept(found)
-    keptForCustomer.current = portal ? portal.text : null
-    setWork((latest) => (latest.draft.body === '' ? { ...latest, draft: { ...latest.draft, mode: reply && can.email && partyId ? 'reply' : portal && toCustomerHere() ? 'portal' : 'note', body: found.text } } : latest))
+    const forCustomer = portal !== null && offersCustomer()
+    keptForCustomer.current = portal && !forCustomer ? portal.text : null
+    setWork((latest) => (latest.draft.body === '' ? { ...latest, draft: { ...latest.draft, mode: reply && can.email && partyId ? 'reply' : forCustomer ? 'portal' : 'note', body: found.text } } : latest))
     // Only on arrival: the record's draft.
   }, [personId, key])
   useEffect(() => {
     const id = setTimeout(() => {
       const now = Date.now()
+      if (waitsForCustomer(work.draft)) return
+      // A text read back is no new text: its own time stays, so the server's copy with its files is not taken for the older one.
+      const same = readDraft(storage(), draftKey(personId, key, work.draft.mode), now)
+      if (same && same.text === work.draft.body) return setKept(same)
       // The other audiences' drafts are forgotten (the text survives a switch); B-TH-237: three audiences.
       for (const other of (['note', 'reply', 'portal'] as const).filter((mode) => mode !== work.draft.mode)) writeDraft(storage(), draftKey(personId, key, other), '', now)
       setKept(writeDraft(storage(), draftKey(personId, key, work.draft.mode), work.draft.body, now))
@@ -532,8 +541,8 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
         const now = workRef.current
         const untouched = (now.draft.body === '' || now.draft.body === (local?.text ?? '')) && now.files.length === 0
         if (found && choice === 'server' && untouched) {
-          const parts = draftFromServer(found, { reply: canReplyRef.current, portal: toCustomerHere() })
-          keptForCustomer.current = found.audience === 'PARTNER' && found.fields.mode === 'portal' ? parts.draft.body : null
+          const parts = draftFromServer(found, { reply: canReplyRef.current, portal: offersCustomer() })
+          keptForCustomer.current = found.audience === 'PARTNER' && found.fields.mode === 'portal' && parts.mode === 'note' ? parts.draft.body : null
           setWork((latest) => ({ ...latest, draft: parts.draft, notes: [], to: [...parts.to], cc: [...parts.cc], subject: parts.subject, files: [...parts.files] }))
           const restored = draftToSave(parts)
           lastSaved.current = restored ? JSON.stringify(restored) : ''
@@ -554,7 +563,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   const draftFiles = work.files.filter((file) => file.phase === 'done' && file.fileId).map((file) => `${file.fileId}:${file.audience}`).join(',')
   const draftLines = [...work.to, ...work.cc].map((item) => item.address).join(',')
   useEffect(() => {
-    if (!draftReady.current || !can.post) return
+    if (!draftReady.current || !can.post || waitsForCustomer(workRef.current.draft)) return
     scheduleSave()
     // The box's own fields: scheduleSave reads the newest work.
   }, [work.draft.body, work.draft.mode, work.draft.forFloor, work.draft.link?.messageId, work.subject, draftLines, draftFiles, can.post])
@@ -691,6 +700,13 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   }
   const contextRef = useRef(context)
   contextRef.current = context
+  // The box can offer the customer now: the text that waited for it (keptForCustomer) goes back to the customer, whichever copy it came from.
+  const customerOffered = context.portal === true
+  useEffect(() => {
+    if (!customerOffered || !waitsForCustomer(work.draft)) return
+    keptForCustomer.current = null
+    setWork((now) => ({ ...now, draft: { ...now.draft, mode: 'portal' } }))
+  }, [customerOffered, work.draft])
   const feed: FeedModel = {
     state: server.status,
     ...(server.status === 'forbidden' && server.stepUp ? { forbiddenWhy: 'stepUp' as const } : {}), // tw- W2.4 (B6)
@@ -1270,7 +1286,10 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
 
   const actions: RecordThreadActions = {
     onSeen,
-    onDraft: (draft, notes) => patch({ draft: room && draft.forFloor ? { ...draft, forFloor: false } : draft, notes }), // session 5 N24: composer/model roomDraft
+    onDraft: (draft, notes) => {
+      keptForCustomer.current = null
+      patch({ draft: room && draft.forFloor ? { ...draft, forFloor: false } : draft, notes }) // session 5 N24: composer/model roomDraft
+    },
     // Session 5 N23: "Show to the brand" · "Show to the floor" on a waiting paper of a chat with the floor (the office has checked it); who
     // may press it is the server's word on each file (`mayShow`: the owner, Sales), so the act is given to every reader of the chat.
     ...(key.type === 'ChatGroup' && offline === null ? { onShowFile: (fileId: string, to: 'brand' | 'floor') => void showFile(fileId, to), onHideFile: (fileId: string, from: 'brand' | 'floor') => void hideFile(fileId, from) } : {}),
@@ -1291,9 +1310,6 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
       inChat.current = true
       if (doorIsOffice.current) return // one came from an office note: the box stands on it
       setWork((now) => (untouchedStart(now) ? { ...now, draft: startDraft(context, { chat: true }) } : now))
-      // A text kept for the customer, read back before the chat stood here: for the customer again.
-      const kept = keptForCustomer.current
-      if (kept !== null && toCustomerHere()) setWork((now) => (now.draft.mode === 'note' && !now.draft.forFloor && now.draft.body === kept ? { ...now, draft: { ...now.draft, mode: 'portal' } } : now))
     },
     onReopen: async () => {
       if (!server.thread) return
