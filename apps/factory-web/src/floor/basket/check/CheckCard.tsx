@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { Check, Info, PackageCheck, TriangleAlert } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { useFloorWords } from '../../../lib/floor-words/FloorWords'
@@ -14,22 +14,29 @@ import { nameOf, plainWaitsOf, waitWordsOf } from './model'
 import './check.css'
 
 /**
- * A basket whose check is signed and whose release waits: what is kept, what is missing and who adds it, or that a second person must
+ * A basket whose check is signed and whose release waits, first on its page: that it is passed and not released yet, what is kept, what is missing and who adds it, or that a second person must
  * release it and who can now. Whoever may release it presses "Release" here, with their own PIN. Every line is what the office read a
  * moment ago (a paper added since is gone from it); "told at" stands only when the message to the office went. View only.
  */
-export function CheckCard({ standing, busy, onRelease }: { readonly standing: StandingCheck; readonly busy: boolean; readonly onRelease: () => void }) {
+export function CheckCard({ standing, busy, fresh = false, onRelease }: { readonly standing: StandingCheck; readonly busy: boolean; /** Signed a moment ago on this page: the answer to that PIN. */ readonly fresh?: boolean; readonly onRelease: () => void }) {
   const tb = useT(BASKET_NS)
   const fw = useFloorWords(BASKET_NS)
   const locale = useFloorFormatLocale()
   const time = (at: string) => floorTime(at, { locale })
   const waits = plainWaitsOf(standing)
   const second = standing.secondPerson
+  // The answer to a PIN stands where the person looks: the page was scrolled down to the last tile when they pressed.
+  const card = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!fresh) return
+    card.current?.focus({ preventScroll: true })
+    card.current?.scrollIntoView({ block: 'center' })
+  }, [fresh])
   const adds = waits.length > 0 ? nameOf(waits.flatMap((wait) => wait.people)) : null
   return (
     <>
-      <div className="fw-bk-card fw-ck-card" role="status">
-        <Line tone="success" icon={<Check />} title={tb('check.passed')} text={tb(standing.mine ? 'check.passedByYou' : 'check.passedAt', { time: time(standing.passedAt) })} />
+      <div className="fw-bk-card fw-ck-card" role="status" ref={card} tabIndex={-1}>
+        <Line tone="success" icon={<Check />} title={tb('check.passedWaits')} text={tb(standing.mine ? 'check.passedByYou' : 'check.passedAt', { time: time(standing.passedAt) })} />
         {waits.map((wait) => {
           const name = nameOf(wait.people)
           const who = wait.paper ? (name ? tb('check.adds', { name }) : tb('check.officeAdds')) : tb('check.officeClears')

@@ -153,6 +153,8 @@ export interface BasketPageViewModel {
   readonly notGoodPhoto?: boolean
   /** The signature of the press (the statement, then the PIN); null or absent: closed. */
   readonly sign?: SignSheetModel | null
+  /** This person signed the check a moment ago on this page (its release waits): the answer takes the first screen. */
+  readonly justPassed?: boolean
   /** Sent back with "Not good": what is wrong, in the reader's language; null or absent: it was not. */
   readonly sentBack?: string | null
 }
@@ -313,6 +315,8 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
         </div>
       </header>
       <div className="fw-bk-stack">
+        {/* Checked, and its release waits: the first thing the page says (after the PIN: its answer) */}
+        {waiting ? <CheckCard standing={waiting} busy={model.dock.busy} fresh={model.justPassed ?? false} onRelease={() => onAction({ type: 'releaseChecked' })} /> : null}
         {/* owr-s5-19 step 2: the step bar's hint "Change the step of B-0001J2" names the basket, never its card code */}
         {bar ? <StepBar bar={bar} code={name} onChange={model.stepsReady ? () => onAction({ type: 'dock', action: 'changeStep' }) : null} /> : null}
         {model.elsewhere && model.scanned && bar ? <ElsewhereLine view={view} now={bar.now} next={bar.next} /> : null}
@@ -376,7 +380,6 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
         ) : null}
         <AskCard read={view} onChanged={changed} />
         <ProblemCard read={view} onChanged={changed} />
-        {waiting ? <CheckCard standing={waiting} busy={model.dock.busy} onRelease={() => onAction({ type: 'releaseChecked' })} /> : null}
         {model.qc ? <QcCard model={model.qc} onAction={(action) => onAction({ type: 'qc', action })} /> : null}
         {model.helpReady ? (
           <div className="fw-bk-tiles">

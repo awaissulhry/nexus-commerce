@@ -1,4 +1,5 @@
 import type { BasketCheck, BasketHome, BasketRead, BasketRow, QualityStep, ReleaseWaitRead, StandingCheck } from '../api'
+import type { Translate } from '../../../lib/i18n/messages'
 import type { TaskProblem } from '../../tasks/shared/task-api'
 import type { PinProblem } from '../../tasks/shared/view/TaskParts'
 
@@ -55,12 +56,28 @@ export const checkedOnItsPage = (check: BasketRead['check']): boolean => check?.
 /** The check that is signed while its release still waits. */
 export const waitingCheckOf = (check: BasketRead['check']): StandingCheck | null => (check?.standing && check.standing.release === null ? check.standing : null)
 
+/** What the release of a basket that is not checked yet would wait for: said before anybody signs. */
+export const waitsAheadOf = (check: BasketRead['check']): readonly ReleaseWaitRead[] => (passesHere(check) ? (check?.rights?.waits ?? []) : [])
+
+/** The press of this reader releases too: nothing is missing, and no rule asks another person for it. */
+export const releasesToo = (check: BasketRead['check']): boolean => passesHere(check) && waitsAheadOf(check).length === 0 && check?.rights?.secondName !== true
+
 // ---- what the release waits for ---------------------------------------------------------------------------------------------------
 
 /** The words of a wait on the phone (floor-basket `check.wait.<key>`): never the server's sentence with its numbers and articles. */
 export const WAIT_WORDS = ['DOCUMENTS', 'CERTIFICATE', 'COMPLIANCE', 'LOTS', 'LABELS'] as const
 export type WaitWords = (typeof WAIT_WORDS)[number] | 'other'
 export const waitWordsOf = (code: string): WaitWords => WAIT_WORDS.find((key) => key === code) ?? 'other'
+
+/** What is missing, once each, as words to put in a sentence (floor-basket `check.missing.<key>`). */
+export const missingOf = (waits: readonly Pick<ReleaseWaitRead, 'code'>[]): WaitWords[] => [...new Set(waits.filter((wait) => wait.code !== 'SECOND_PERSON').map((wait) => waitWordsOf(wait.code)))]
+
+/** "Not released yet: the certificate is missing." — null: nothing is missing. */
+export function notReleasedWords(tb: Translate, waits: readonly Pick<ReleaseWaitRead, 'code'>[], locale: string): string | null {
+  const missing = missingOf(waits)
+  if (missing.length === 0) return null
+  return tb('check.notReleased', { count: missing.length, missing: new Intl.ListFormat(locale, { type: 'conjunction' }).format(missing.map((key) => tb(`check.missing.${key}`))) })
+}
 
 /** The waits of a checked basket without the second person (that one has its own line and its people). */
 export const plainWaitsOf = (standing: StandingCheck): ReleaseWaitRead[] => standing.waits.filter((wait) => wait.code !== 'SECOND_PERSON')

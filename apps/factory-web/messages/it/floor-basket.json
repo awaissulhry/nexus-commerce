@@ -469,6 +469,10 @@
     "signTitle": "Firma con il tuo PIN",
     "signPass": "{what}: superato e rilasciato da {name}",
     "signPassSecond": "{what}: superato da {name}. Lo rilascia una seconda persona.",
+    "signPassOnly": "{what}: superato da {name}.",
+    "notReleased_one": "Non ancora rilasciato: manca {missing}.",
+    "notReleased_other": "Non ancora rilasciato: mancano {missing}.",
+    "thenSecond": "Poi lo rilascia una seconda persona.",
     "signRelease": "{what}: rilasciato da {name}",
     "statementTitle": "L'hai fatto tu?",
     "statementWhy": "Qui i registri non nominano chi lavora. Solo chi non ha fatto questo capo può rilasciarlo.",
@@ -478,7 +482,7 @@
     "showFirst": "Prima mostralo, se vuoi",
     "photo": "Foto",
     "sentBack": "L'ha rimandato la qualità",
-    "passed": "Controllo qualità superato",
+    "passedWaits": "Superato. Non ancora rilasciato.",
     "passedByYou": "Superato da te, {time}",
     "passedAt": "Superato alle {time}",
     "adds": "Lo aggiunge {name}.",
@@ -510,6 +514,14 @@
       "LOTS": "Un materiale attende il suo rilascio",
       "LABELS": "Manca l'etichetta del capo",
       "other": "Qualcosa è ancora aperto"
+    },
+    "missing": {
+      "DOCUMENTS": "la dichiarazione UE o il foglio per l'utilizzatore",
+      "CERTIFICATE": "il certificato",
+      "COMPLIANCE": "un documento di sicurezza",
+      "LOTS": "il rilascio di un materiale",
+      "LABELS": "l'etichetta del capo",
+      "other": "un via libera dell'ufficio"
     },
     "where": {
       "OFFICE": "In ufficio",
