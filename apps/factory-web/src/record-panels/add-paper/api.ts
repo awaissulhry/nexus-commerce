@@ -23,8 +23,11 @@ export interface AddedPaper {
   readonly fileId: string
 }
 
-/** One signed PDF: announced, put into the store, confirmed. From then on it is the paper in force. `key` stays the same for a try again. */
-export async function addPaper(api: ApiClient, styleId: string, paper: { readonly revisionId: string; readonly kind: DocumentKind; readonly language: string }, file: File, key: string): Promise<AddedPaper> {
+/**
+ * One signed PDF: announced, put into the store, confirmed. From then on it is the paper in force. `key` stays the same for a try again.
+ * `holdsBoth`: somebody said that this PDF is the declaration and the paper for the user in one.
+ */
+export async function addPaper(api: ApiClient, styleId: string, paper: { readonly revisionId: string; readonly kind: DocumentKind; readonly language: string; readonly holdsBoth?: boolean }, file: File, key: string): Promise<AddedPaper> {
   const bytes = await file.arrayBuffer()
   const base = `/product/styles/${encodeURIComponent(styleId)}/compliance/documents`
   const answer = await api.post(base, { body: { ...paper, originalName: file.name, contentType: 'application/pdf', sizeBytes: bytes.byteLength, sha256: await sha256Hex(bytes) }, schema: announced, idempotencyKey: key })
@@ -33,6 +36,11 @@ export async function addPaper(api: ApiClient, styleId: string, paper: { readonl
   return { documentId: answer.document.id, fileId: answer.file.id }
 }
 
-/** A wrong paper is no paper any more (the file is kept); `back`: it is one again. */
-export const takeBackPaper = (api: ApiClient, styleId: string, paper: AddedPaper, key: string, back = false): Promise<unknown> =>
-  api.post(`/product/styles/${encodeURIComponent(styleId)}/compliance/documents/${encodeURIComponent(paper.documentId)}/files/${encodeURIComponent(paper.fileId)}/${back ? 'put-back' : 'take-back'}`, { idempotencyKey: key })
+/** The shipments that left with a copy of a paper taken back; the ones on their way out here lost it. */
+const wentOut = z.object({ shipments: z.array(z.object({ id: z.string(), number: z.string(), pieces: z.number() })), others: z.object({ shipments: z.number(), pieces: z.number() }) })
+export type WentOut = z.infer<typeof wentOut>
+export const takenBack = z.object({ wentOut: wentOut.nullable() })
+
+/** A wrong paper is no paper any more (the file is kept); `back`: it is one again. Where it went out already. */
+export const takeBackPaper = async (api: ApiClient, styleId: string, paper: AddedPaper, key: string, back = false): Promise<WentOut | null> =>
+  (await api.post(`/product/styles/${encodeURIComponent(styleId)}/compliance/documents/${encodeURIComponent(paper.documentId)}/files/${encodeURIComponent(paper.fileId)}/${back ? 'put-back' : 'take-back'}`, { schema: takenBack, idempotencyKey: key })).wentOut

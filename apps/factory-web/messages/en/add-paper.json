@@ -49,5 +49,14 @@
   "noRevision": "This product has no released version yet, so no paper can be for it. Release the version first.",
   "takeBack": "Take it back",
   "takeBackOf": "Take back: {paper}, {language}",
-  "isSigned": "This is the signed one: {paper}, {language}, version {revision}"
+  "isSigned": "This is the signed one: {paper}, {language}, version {revision}",
+  "holdsBoth": "This PDF holds both papers: the EU declaration and the paper for the user",
+  "holdsBothAdd": "It holds both papers: add it",
+  "wentOut": {
+    "one_one": "{number} ({count} piece)",
+    "one_other": "{number} ({count} pieces)",
+    "others_one": "{count} more shipment ({pieces} pieces)",
+    "others_other": "{count} more shipments ({pieces} pieces)",
+    "said": "The wrong paper left already with {shipments}. Tell the customer. It is off every shipment that is still here."
+  }
 }

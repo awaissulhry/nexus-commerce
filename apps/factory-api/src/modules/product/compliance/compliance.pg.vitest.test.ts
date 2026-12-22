@@ -414,6 +414,9 @@ describe('the signed DoC and leaflet per revision and language (LOG-020; Reg. (E
     const twice = await call('manager', 'POST', `/product/styles/${jacket}/compliance/documents`, { revisionId: rev1, kind: 'USER_INFORMATION', language: 'en', originalName: 'leaflet.pdf', contentType: 'application/pdf', sizeBytes: same.length, sha256: sha(same) })
     expect([twice.statusCode, twice.json().error.issues[0].path]).toEqual([400, 'body/sha256'])
     expect(twice.json().error.issues[0].message).toMatch(/here already as the EU Declaration of Conformity/)
+    // One PDF that really holds both papers goes on with somebody's word for it, and the history keeps that word.
+    const both = await ok('manager', 'POST', `/product/styles/${jacket}/compliance/documents`, { revisionId: rev1, kind: 'USER_INFORMATION', language: 'en', originalName: 'leaflet.pdf', contentType: 'application/pdf', sizeBytes: same.length, sha256: sha(same), holdsBoth: true }, 201)
+    expect(await admin(`SELECT after->'upload'->'holdsBothPapers' AS both FROM "AuditLog" WHERE "recordType" = 'ComplianceDocument' AND "recordId" = $1 AND after->'upload'->'holdsBothPapers' IS NOT NULL`, [both.document.id])).toEqual([{ both: true }])
   })
 
   it('a language that was only announced is not needed; a wrong paper is taken back, a new one follows, and it can be put back', async () => {
@@ -432,6 +435,10 @@ describe('the signed DoC and leaflet per revision and language (LOG-020; Reg. (E
     expect((await ok('manager', 'POST', url('take-back', doc1.currentFile.id))).document).toMatchObject({ versions: 0, currentFile: null })
     expect(statusesOf((await compliance(jacket)).documents.declarations)[0]).toEqual(['it', 'MISSING'])
     expect(await reader().withClient((client) => currentDocFor(client, jacket, 1, 'DECLARATION_OF_CONFORMITY', 'it'))).toBeNull()
+    // What was taken back stands on the page: it can be opened and put back.
+    const shown = (await compliance(jacket)).documents.takenBack as Json[]
+    expect(shown.map((entry) => [entry.documentId, entry.kind, entry.language, entry.file.id]).sort()).toEqual([[doc1.id, 'DECLARATION_OF_CONFORMITY', 'it', newest], [doc1.id, 'DECLARATION_OF_CONFORMITY', 'it', doc1.currentFile.id]].sort())
+    expect((await ok('viewer', 'GET', `/product/styles/${jacket}/compliance/documents/${doc1.id}/files/${newest}/download`)).download.url).toEqual(expect.any(String))
     expect(await admin('SELECT status::text AS status, "retainUntil" IS NOT NULL AS kept FROM "StoredFile" WHERE id = ANY($1::uuid[])', [[newest, doc1.currentFile.id]])).toEqual([{ status: 'REMOVED', kept: true }, { status: 'REMOVED', kept: true }])
     // A new one follows on the same document; that one taken back too, and the first two put back as they were.
     const again = await upload(jacket, rev1, 'DECLARATION_OF_CONFORMITY', 'it', pdf('DoC it rev 1, the right one'))

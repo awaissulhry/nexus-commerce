@@ -49,5 +49,14 @@
   "noRevision": "Questo prodotto non ha ancora una versione rilasciata: nessun documento può valere per lui. Rilascia prima la versione.",
   "takeBack": "Annulla",
   "takeBackOf": "Annulla: {paper}, {language}",
-  "isSigned": "È quello firmato: {paper}, {language}, versione {revision}"
+  "isSigned": "È quello firmato: {paper}, {language}, versione {revision}",
+  "holdsBoth": "Questo PDF contiene tutti e due i documenti: la dichiarazione UE e il foglio per l’utilizzatore",
+  "holdsBothAdd": "Contiene tutti e due: aggiungilo",
+  "wentOut": {
+    "one_one": "{number} ({count} pezzo)",
+    "one_other": "{number} ({count} pezzi)",
+    "others_one": "altra {count} spedizione ({pieces} pezzi)",
+    "others_other": "altre {count} spedizioni ({pieces} pezzi)",
+    "said": "Il documento sbagliato è già partito con {shipments}. Avvisa il cliente. È stato tolto da ogni spedizione ancora qui."
+  }
 }

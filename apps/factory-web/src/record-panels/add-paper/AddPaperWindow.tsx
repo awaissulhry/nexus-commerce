@@ -9,7 +9,7 @@ import { companyPrefix } from '../../lib/session/session'
 import { useUndo } from '../../lib/undo/use-undo'
 import { WithMessages } from '../i18n'
 import { addPaper, readPapersToAdd, takeBackPaper, type AddedPaper, type PapersToAdd } from './api'
-import { ADD_PAPER_NS, draftHref, fileProblem, mayAddPaper, refusalWords, slotsOf, uploadHeld, type Slot } from './model'
+import { ADD_PAPER_NS, draftHref, fileProblem, mayAddPaper, otherOf, refusalWords, slotsOf, uploadHeld, wentOutWords, type Refusal, type Slot } from './model'
 import { AddPaperView, type AddPaperModel } from './view/AddPaperView'
 
 /**
@@ -45,10 +45,14 @@ function Window({ styleId, workOrderId = null, onAdded, onClose }: AddPaperProps
   const [picked, setPicked] = useState<Readonly<Record<string, string>>>({})
   const [files, setFiles] = useState<Readonly<Record<string, File>>>({})
   const [signed, setSigned] = useState<Readonly<Record<string, boolean>>>({})
+  /** Somebody said that the PDF of this line holds both papers. */
+  const [both, setBoth] = useState<Readonly<Record<string, boolean>>>({})
   /** What is in, by its line: until the window closes each has its own way back beside it. */
   const [done, setDone] = useState<Readonly<Record<string, AddedPaper>>>({})
   const [problems, setProblems] = useState<AddPaperModel['problems']>({})
   const [busy, setBusy] = useState(false)
+  /** The shipments that left with a paper taken back here. */
+  const [went, setWent] = useState<string | null>(null)
   /** One key for each PDF: a press repeated after a lost answer adds nothing twice; another file or language is another key. */
   const keys = useRef(new Map<string, string>())
 
@@ -65,21 +69,23 @@ function Window({ styleId, workOrderId = null, onAdded, onClose }: AddPaperProps
     setProblems((current) => Object.fromEntries(Object.entries(current).filter(([name]) => name !== key)))
     // Another file, or another language: it is ticked anew.
     setSigned((current) => ({ ...current, [key]: false }))
+    setBoth((current) => ({ ...current, [key]: false }))
   }, [])
 
-  const upload = async () => {
+  /** `anyway`: the line whose PDF is here already as the other paper; the person says that it holds both. */
+  const upload = async (anyway: string | null = null) => {
     const revisionId = asked?.revision?.id
     if (!slots || busy || !revisionId) return
     setBusy(true)
     const added: Record<string, AddedPaper> = {}
-    const refused: Record<string, { key: string; words: string | null }> = {}
+    const refused: Record<string, Refusal> = {}
     for (const slot of slots) {
       const file = files[slot.key]
       if (!file || done[slot.key]) continue
       const key = keys.current.get(slot.key) ?? newIdempotencyKey()
       keys.current.set(slot.key, key)
       try {
-        added[slot.key] = await addPaper(api, styleId, { revisionId, kind: slot.kind, language: slot.language }, file, key)
+        added[slot.key] = await addPaper(api, styleId, { revisionId, kind: slot.kind, language: slot.language, ...(both[slot.key] || anyway === slot.key ? { holdsBoth: true } : {}) }, file, key)
       } catch (error) {
         keys.current.delete(slot.key)
         refused[slot.key] = refusalWords(error)
@@ -102,10 +108,28 @@ function Window({ styleId, workOrderId = null, onAdded, onClose }: AddPaperProps
     doneWithUndo({
       message: t('added', { count: papers.length }),
       undo: async (key) => {
-        for (const paper of papers) await takeBackPaper(api, styleId, paper, `${key}.${paper.fileId}`)
+        for (const paper of papers) sayWentOut(await takeBackPaper(api, styleId, paper, `${key}.${paper.fileId}`))
       },
       onAnswer: () => onAdded(false),
     })
+  }
+
+  /** Pieces that left with the wrong paper: somebody tells the customer. */
+  const sayWentOut = (went: Parameters<typeof wentOutWords>[0]) => {
+    const words = wentOutWords(went, t)
+    if (words) toast(t('wentOut.said', { shipments: words }), 'danger')
+  }
+
+  /** One PDF for both papers of a language: the other line takes the same file, ticked with it; taken off again it is empty. */
+  const holdBoth = (slot: Slot, yes: boolean) => {
+    const other = slots ? otherOf(slot, slots, done) : null
+    const file = files[slot.key]
+    if (!other || !file) return
+    forget(other.key)
+    if (yes && other.language !== slot.language) setPicked((current) => ({ ...current, [other.kind]: slot.language }))
+    setFiles((current) => (yes ? { ...current, [other.key]: file } : Object.fromEntries(Object.entries(current).filter(([key]) => key !== other.key))))
+    setSigned((current) => ({ ...current, [slot.key]: yes || current[slot.key] === true, [other.key]: yes }))
+    setBoth((current) => ({ ...current, [slot.key]: yes, [other.key]: yes }))
   }
 
   const takeBack = async (key: string) => {
@@ -113,7 +137,7 @@ function Window({ styleId, workOrderId = null, onAdded, onClose }: AddPaperProps
     if (!paper || busy) return
     setBusy(true)
     try {
-      await takeBackPaper(api, styleId, paper, newIdempotencyKey())
+      setWent(wentOutWords(await takeBackPaper(api, styleId, paper, newIdempotencyKey()), t))
       setDone((current) => Object.fromEntries(Object.entries(current).filter(([name]) => name !== key)))
       setFiles((current) => Object.fromEntries(Object.entries(current).filter(([name]) => name !== key)))
       forget(key)
@@ -134,9 +158,13 @@ function Window({ styleId, workOrderId = null, onAdded, onClose }: AddPaperProps
         slots: asked && !asked.revision ? [] : slots,
         files: Object.fromEntries(Object.entries(files).map(([key, file]) => [key, file.name])),
         signed,
+        both,
+        /** The lines whose PDF may be the other paper too. */
+        mayBoth: (slots ?? []).filter((slot) => files[slot.key] && !done[slot.key] && slots!.some((other) => other === otherOf(slot, slots!, done) && (!files[other.key] || files[other.key] === files[slot.key]))).map((slot) => slot.key),
         done: Object.keys(done),
         problems,
         failed,
+        went,
         may: asked?.mayAdd ?? mayAddPaper(session.permissions),
         busy,
         held: slots ? uploadHeld(slots.filter((slot) => !done[slot.key]), files, signed, busy) : null,
@@ -154,6 +182,8 @@ function Window({ styleId, workOrderId = null, onAdded, onClose }: AddPaperProps
           setPicked((current) => ({ ...current, [slot.kind]: language }))
         },
         onSigned: (slot, yes) => setSigned((current) => ({ ...current, [slot.key]: yes })),
+        onBoth: holdBoth,
+        onTwin: (slot) => void upload(slot.key),
         onTakeBack: (slot) => void takeBack(slot.key),
         onUpload: () => void upload(),
         onClose,

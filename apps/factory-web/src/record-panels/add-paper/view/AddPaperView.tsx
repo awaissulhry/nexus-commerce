@@ -8,7 +8,7 @@ import { Button, Checkbox, Select, Spinner } from '@nexus/ui/primitives'
 import type { DocumentKind } from '@nexus/factory-domain/product/compliance/rules'
 import { Modal } from '../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../lib/i18n/provider'
-import { ADD_PAPER_NS, type Slot } from '../model'
+import { ADD_PAPER_NS, type Refusal, type Slot } from '../model'
 import './add-paper.css'
 
 export interface AddPaperModel {
@@ -22,10 +22,15 @@ export interface AddPaperModel {
   readonly files: Readonly<Record<string, string>>
   /** Ticked: this PDF is the signed one. */
   readonly signed: Readonly<Record<string, boolean>>
+  /** Ticked: this PDF is the declaration and the paper for the user in one. */
+  readonly both: Readonly<Record<string, boolean>>
+  readonly mayBoth: readonly string[]
   /** Already in: each slot's upload that went through while another was refused. */
   readonly done: readonly string[]
-  readonly problems: Readonly<Record<string, { readonly key: string; readonly words: string | null }>>
+  readonly problems: Readonly<Record<string, Refusal>>
   readonly failed: string | null
+  /** The shipments that left with a paper taken back here. */
+  readonly went: string | null
   readonly may: boolean
   readonly busy: boolean
   readonly held: 'busy' | 'noFile' | 'notSigned' | null
@@ -35,6 +40,9 @@ export interface AddPaperActions {
   readonly onFile: (slot: Slot, file: File) => void
   readonly onLanguage: (slot: Slot, language: string) => void
   readonly onSigned: (slot: Slot, yes: boolean) => void
+  readonly onBoth: (slot: Slot, yes: boolean) => void
+  /** The same PDF is here as the other paper: it holds both, add it. */
+  readonly onTwin: (slot: Slot) => void
   readonly onTakeBack: (slot: Slot) => void
   readonly onUpload: () => void
   readonly onClose: () => void
@@ -54,7 +62,7 @@ function useLanguageName(): (code: string) => string {
 }
 
 /** One paper in one language: the language (chosen, never typed), the PDF, what the server said. */
-function SlotLine({ slot, name, revision, signed, isDone, problem, busy, actions }: { readonly slot: Slot; readonly name: string | null; readonly revision: number | null; readonly signed: boolean; readonly isDone: boolean; readonly problem: AddPaperModel['problems'][string] | null; readonly busy: boolean; readonly actions?: AddPaperActions | undefined }) {
+function SlotLine({ slot, name, revision, signed, both, isDone, problem, busy, actions }: { readonly slot: Slot; readonly name: string | null; readonly revision: number | null; readonly signed: boolean; /** null: it cannot be asked. */ readonly both: boolean | null; readonly isDone: boolean; readonly problem: AddPaperModel['problems'][string] | null; readonly busy: boolean; readonly actions?: AddPaperActions | undefined }) {
   const t = useT(ADD_PAPER_NS)
   const languageName = useLanguageName()
   const input = useRef<HTMLInputElement>(null)
@@ -108,9 +116,15 @@ function SlotLine({ slot, name, revision, signed, isDone, problem, busy, actions
       {name && !isDone ? (
         <Checkbox checked={signed} disabled={busy} onChange={(event) => actions?.onSigned(slot, event.target.checked)} label={t('isSigned', { paper: t(`kind.${slot.kind}`), language, revision: revision ?? 0 })} />
       ) : null}
+      {name && !isDone && both !== null ? <Checkbox checked={both} disabled={busy} onChange={(event) => actions?.onBoth(slot, event.target.checked)} label={t('holdsBoth')} /> : null}
       {problem ? (
         <span role="alert" className="fw-addpaper-problem">
           {t(problem.key)} {problem.words}
+          {problem.twin ? (
+            <Button size="sm" heldReason={busy ? t('held.busy') : !signed ? t('held.notSigned') : null} onClick={() => actions?.onTwin(slot)}>
+              {t('holdsBothAdd')}
+            </Button>
+          ) : null}
         </span>
       ) : null}
     </li>
@@ -136,13 +150,14 @@ export function AddPaperBody({ model, actions }: { readonly model: AddPaperModel
       <Banner tone="info" title={t('who')} />
     ) : (
       <div className="fw-addpaper">
+        {model.went ? <Banner tone="warning" title={t('wentOut.said', { shipments: model.went })} /> : null}
         <section aria-labelledby="fw-addpaper-signed">
           <h3 id="fw-addpaper-signed">{t('signed.title')}</h3>
           {model.product ? <p>{t('signed.for', { product: model.product, revision: model.revision ?? 0 })}</p> : null}
           <p>{t('signed.body')}</p>
           <ul>
             {slots.map((slot) => (
-              <SlotLine key={slot.key} slot={slot} name={model.files[slot.key] ?? null} revision={model.revision} signed={model.signed[slot.key] === true} isDone={model.done.includes(slot.key)} problem={model.problems[slot.key] ?? null} busy={model.busy} actions={actions} />
+              <SlotLine key={slot.key} slot={slot} name={model.files[slot.key] ?? null} revision={model.revision} signed={model.signed[slot.key] === true} both={model.mayBoth.includes(slot.key) ? model.both[slot.key] === true : null} isDone={model.done.includes(slot.key)} problem={model.problems[slot.key] ?? null} busy={model.busy} actions={actions} />
             ))}
           </ul>
         </section>

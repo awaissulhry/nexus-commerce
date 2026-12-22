@@ -91,6 +91,7 @@ const SESSIONS: Record<string, SessionContext> = {
   warehouse: office(A.tenant, [grant([...SHIPPING, 'files.read'])]),
   quality: office(A.tenant, [grant(['compliance.certificates.view', 'compliance.declarations.manage', 'files.read', 'files.upload'])]),
   viewer: office(A.tenant, [grant(['shipping.view', 'files.read'])]),
+  qualityShips: office(A.tenant, [grant(['compliance.certificates.view', 'compliance.declarations.manage', 'files.read', 'files.upload', 'shipping.view'])]),
   companyB: office(A.tenant, [grant([...SHIPPING, 'files.read'], [A.companyB])]),
   otherTenant: office(B.tenant, [grant([...SHIPPING, 'files.read'])]),
   packerA1: { audience: 'floor', tenantId: A.tenant, actorId: A.operator, siteId: A.siteA1, deviceId: newId(), grants: [{ permissions: ['shipping.pack'], companies: [A.companyA], sites: [A.siteA1], parties: 'all' }] },
@@ -605,5 +606,42 @@ describe('a link that no longer opens (ask for a new link)', () => {
     await asLink(S.token3, 'POST', '/shipping/link/renew', {})
     await auth.settled()
     expect(ses.mails.slice(mails).map((mail) => mail.to)).toEqual([[BUYER]])
+  })
+})
+
+describe('a wrong paper is taken back after it was copied onto a shipment', () => {
+  const paperOf = async () => (await admin<{ id: string; documentId: string }>(`SELECT f.id, f."recordId" AS "documentId" FROM "StoredFile" f WHERE f.sha256 = $1 AND f."recordType" = 'ComplianceDocument'`, [sha(BODY.jkt3DocIt)]))[0]!
+  const copyStatus = async () => (await admin<{ status: string }>(`SELECT status::text AS status FROM "StoredFile" WHERE "sourceFileId" = $1 AND "recordType" = 'Shipment' AND "recordId" = $2`, [(await paperOf()).id, sh2()])).map((row) => row.status)
+  const press = async (session: string, act: string) => {
+    const paper = await paperOf()
+    return ok(session, 'POST', `/product/styles/${seedA.quality.serialStyleId}/compliance/documents/${paper.documentId}/files/${paper.id}/${act}`)
+  }
+  const setStatus = (status: string) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "Shipment" SET status = '${status}' WHERE id = '${sh2()}'; END $$`)
+
+  it('what has left keeps its copy, and the answer says which shipment and how many pieces; without the right to shipments only how many', async () => {
+    const [{ number, pieces }] = (await admin<{ number: string; pieces: number }>(
+      `SELECT s.number, (SELECT sum(l.quantity)::int FROM "ShipmentLine" l JOIN "WorkOrder" w ON w.id = l."workOrderId" WHERE l."shipmentId" = s.id AND w."styleId" = $2) AS pieces FROM "Shipment" s WHERE s.id = $1`,
+      [sh2(), seedA.quality.serialStyleId],
+    )) as [{ number: string; pieces: number }]
+    expect(await copyStatus()).toEqual(['AVAILABLE'])
+    expect((await press('qualityShips', 'take-back')).wentOut).toEqual({ shipments: [{ id: sh2(), number, pieces }], others: { shipments: 0, pieces: 0 } })
+    expect(await copyStatus()).toEqual(['AVAILABLE'])
+    expect((await press('qualityShips', 'put-back')).wentOut).toBeNull()
+    expect((await press('quality', 'take-back')).wentOut).toEqual({ shipments: [], others: { shipments: 1, pieces } })
+    await press('quality', 'put-back')
+  })
+
+  it('off a shipment that is still here the copy goes with it, and comes back with it', async () => {
+    const [before] = await admin<{ status: string }>(`SELECT status::text AS status FROM "Shipment" WHERE id = $1`, [sh2()])
+    await setStatus('PACKED')
+    try {
+      expect((await press('quality', 'take-back')).wentOut).toEqual({ shipments: [], others: { shipments: 0, pieces: 0 } })
+      expect(await copyStatus()).toEqual(['REMOVED'])
+      expect(await admin(`SELECT count(*)::int AS n FROM "AuditLog" WHERE action = 'shipping.wrongPaperOff' AND "recordId" = $1`, [sh2()])).toEqual([{ n: 1 }])
+      await press('quality', 'put-back')
+      expect(await copyStatus()).toEqual(['AVAILABLE'])
+    } finally {
+      await setStatus(before!.status)
+    }
   })
 })

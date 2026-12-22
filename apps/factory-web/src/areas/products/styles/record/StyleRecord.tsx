@@ -13,6 +13,8 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { pictureReader } from '../../../../lib/record-picture/api' // owr-s5-f5a (rows 7 + 9)
+import { AddPaperWindow } from '../../../../record-panels/add-paper/AddPaperWindow'
+import { wentOutWords } from '../../../../record-panels/add-paper/model'
 import { useLiveChanges } from '../../../../record-panels/live'
 import { RecordCustomFields } from '../../../../record-panels/custom-fields/RecordCustomFields' // B-TH-280
 // ---- B-TH-261: the style's thread docked beside every tab (RecordFrame; Activity's tools in its "⋯") ----
@@ -177,6 +179,10 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   const [routing, setRouting] = useState<Part<RoutingView>>({ status: 'idle' })
   const routingRef = useRef<RoutingView | null>(null)
   const [compliance, setCompliance] = useState<Part<StyleComplianceView>>({ status: 'idle' })
+  /** The shipments that left with a paper taken back here, in words. */
+  const [wentOut, setWentOut] = useState<string | null>(null)
+  const [addingPapers, setAddingPapers] = useState(false)
+  const leftWith = (went: Parameters<typeof wentOutWords>[0]) => wentOutWords(went, (key, params) => t(`compliance.docs.${key}`, params))
   const [typeChanges, setTypeChanges] = useState<Part<StyleTypeChanges>>({ status: 'idle' })
   const [taskPeople, setTaskPeople] = useState<PanelRead<readonly Assignable[]> | null>(null)
   const [cost, setCost] = useState<Part<CostSheetView>>({ status: 'idle' })
@@ -808,6 +814,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
     cost,
     costCompare,
     compliance,
+    wentOut,
     typeChanges,
     taskPeople,
     libraries,
@@ -1097,13 +1104,16 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
             }, { key: 'notice.leathersSaved', tone: 'success' }),
           onStep: (stepId, patch) => routingWrite((target) => updateStep(api, styleId, target, stepId, patch)),
           onCostCell: setCostCell,
-          onUpload: ({ kind, language, number, file }) =>
+          onUpload: ({ kind, language, number, file, both }) =>
             run(async () => {
               if (!revisionId) return
               const sha256 = await sha256Of(file)
-              const announced = await announceDocument(api, styleId, { revisionId, kind, language, number, originalName: file.name, contentType: 'application/pdf', sizeBytes: file.size, sha256 })
-              await putToStore(announced.upload, file)
-              await confirmDocument(api, styleId, announced.documentId, announced.fileId)
+              // One PDF for both papers: the same file, once for each of them.
+              for (const paper of both ? ([kind, kind === 'USER_INFORMATION' ? 'DECLARATION_OF_CONFORMITY' : 'USER_INFORMATION'] as const) : [kind]) {
+                const announced = await announceDocument(api, styleId, { revisionId, kind: paper, language, number: paper === kind ? number : null, originalName: file.name, contentType: 'application/pdf', sizeBytes: file.size, sha256, ...(both ? { holdsBoth: true } : {}) })
+                await putToStore(announced.upload, file)
+                await confirmDocument(api, styleId, announced.documentId, announced.fileId)
+              }
               setCompliance({ status: 'ready', value: await getCompliance(api, styleId, revisionId) })
             }, { key: 'notice.uploaded', tone: 'success' }),
           onTellCompliance: (draft) =>
@@ -1115,10 +1125,24 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
           onTakeBackPaper: (documentId, fileId) => {
             const again = async () => setCompliance({ status: 'ready', value: await getCompliance(api, styleId, revisionId) })
             void run(async () => {
-              await takeBackDocument(api, styleId, documentId, fileId)
+              setWentOut(leftWith(await takeBackDocument(api, styleId, documentId, fileId)))
               await again()
             }).then((went) => {
-              if (went) doneWithUndo({ message: t('compliance.docs.takenBack'), undo: async (key) => void (await takeBackDocument(api, styleId, documentId, fileId, true, key)), onAnswer: () => void again() })
+              if (went) doneWithUndo({ message: t('compliance.docs.takenBack'), undo: async (key) => {
+                await takeBackDocument(api, styleId, documentId, fileId, true, key)
+                setWentOut(null)
+              }, onAnswer: () => void again() })
+            })
+          },
+          onAddPapers: () => setAddingPapers(true),
+          onPutBackPaper: (documentId, fileId) => {
+            const again = async () => setCompliance({ status: 'ready', value: await getCompliance(api, styleId, revisionId) })
+            void run(async () => {
+              await takeBackDocument(api, styleId, documentId, fileId, true)
+              setWentOut(null)
+              await again()
+            }).then((put) => {
+              if (put) doneWithUndo({ message: t('compliance.docs.putBackDone'), undo: async (key) => setWentOut(leftWith(await takeBackDocument(api, styleId, documentId, fileId, false, key))), onAnswer: () => void again() })
             })
           },
           onDownload: (documentId, fileId) => {
@@ -1148,6 +1172,9 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
             }, { key: 'notice.labelNamed', tone: 'success' }),
         }}
       />
+      {addingPapers ? (
+        <AddPaperWindow styleId={styleId} onAdded={() => void getCompliance(api, styleId, revisionId).then((value) => setCompliance({ status: 'ready', value }), () => undefined)} onClose={() => setAddingPapers(false)} />
+      ) : null}
       {anyway && (
         <DoItAnywayWindow
           open

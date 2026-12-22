@@ -231,6 +231,19 @@ export async function readDocuments(client: Reader, styleId: string, filter: { k
   return { rows, files, facts: rows.map((row) => documentFactsOf(row, files)) }
 }
 
+/** The files taken back that still say something: PDFs once confirmed, of a paper that was not withdrawn, the newest first. */
+const TAKEN_BACK_SHOWN = 20
+function takenBackOf(rows: readonly DocumentRow[], files: readonly FileRow[]) {
+  const paperOf = new Map(rows.filter((row) => row.status !== 'WITHDRAWN').map((row) => [row.id, row]))
+  return files
+    .filter((file) => file.status === 'REMOVED' && file.availableAt !== null && file.contentType === DOCUMENT_CONTENT_TYPE && paperOf.has(file.recordId))
+    .slice(0, TAKEN_BACK_SHOWN)
+    .map((file) => {
+      const row = paperOf.get(file.recordId)!
+      return { documentId: row.id, kind: row.kind as DocumentKind, language: row.language, revision: row.revision, file: { id: file.id, originalName: file.originalName, sizeBytes: file.sizeBytes, sha256: file.sha256, availableAt: toUtcIso(file.availableAt!) } }
+    })
+}
+
 export interface CurrentDoc {
   readonly document: DocumentFacts & { readonly styleId: string; readonly companyId: string | null; readonly makerName: string; readonly makerAddress: string }
   readonly file: { readonly id: string; readonly originalName: string; readonly contentType: string; readonly sizeBytes: number; readonly sha256: string; readonly availableAt: string }
@@ -335,7 +348,7 @@ export async function styleCompliance(caller: CommandCaller, styleId: string, qu
       )
     }
 
-    const { facts } = await readDocuments(client, styleId)
+    const { facts, rows: papers, files: paperFiles } = await readDocuments(client, styleId)
     const expectedLanguages = label?.languages ?? []
     const number = revision?.revision ?? null
     const statuses = (kind: DocumentKind) => documentLanguages(kind, facts, expectedLanguages).map((language) => documentStatus(kind, language, number, facts))
@@ -403,7 +416,7 @@ export async function styleCompliance(caller: CommandCaller, styleId: string, qu
           },
         })),
       },
-      documents: { required: classification.documentsRequired, expectedLanguages, declarations, leaflets, maker },
+      documents: { required: classification.documentsRequired, expectedLanguages, declarations, leaflets, takenBack: takenBackOf(papers, paperFiles), maker },
       checks: checks.map(checkView),
       blockers: blockersOf(checks).map(checkView),
     }

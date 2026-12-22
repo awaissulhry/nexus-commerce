@@ -2,9 +2,9 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { ArrowRight, CircleCheck, CircleMinus, CircleX, Download, ListTodo, ShieldCheck, Tag as TagIcon, Undo2, Upload } from 'lucide-react'
+import { ArrowRight, CircleCheck, CircleMinus, CircleX, Download, ListTodo, Redo2, ShieldCheck, Tag as TagIcon, Undo2, Upload } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, SummaryTable } from '@nexus/ui/components'
-import { Button, FilterChip, Input, Pill, RadioCard, Select, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, Checkbox, FilterChip, Input, Pill, RadioCard, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { FileDropzone, Modal } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
@@ -41,10 +41,12 @@ export function ComplianceTab({ style, model, actions }: { style: StyleView; mod
   const { t } = useProductWords()
   const family = classFamilyOf(style)
   const compliance = model.compliance.status === 'ready' ? model.compliance.value : null
+  const stops = compliance?.checks.filter((check) => check.state === 'BLOCKED') ?? []
   const dialog = model.dialog?.kind === 'upload' ? model.dialog : null
   return (
     <div className="fw-pt fw-pd-cp">
-      <ComplianceAnswer style={style} />
+      <ComplianceAnswer style={style} stops={stops.length} />
+      <WhatStops stops={stops} compliance={compliance} model={model} actions={actions} />
       <LockLine style={style} model={model} actions={actions} words="compliance.lock" />
       {family !== 'NONE' ? (
         <div className="fw-pt-pairs">
@@ -62,14 +64,45 @@ export function ComplianceTab({ style, model, actions }: { style: StyleView; mod
   )
 }
 
-/** The answer line (prototype answerLine 'shield'): emerald with a class, yellow without one, slate when it is not protective. */
-function ComplianceAnswer({ style }: { style: StyleView }) {
+/** The answer line (prototype answerLine 'shield'): emerald with a class and nothing that stops, yellow else, slate when it is not protective. */
+function ComplianceAnswer({ style, stops }: { style: StyleView; stops: number }) {
   const { t } = useProductWords()
-  const answer = complianceAnswerOf(style)
+  const answer = complianceAnswerOf(style, stops)
   return (
     <AnswerLine icon={<ShieldCheck size={16} />} tone={answer.tone}>
       {boldFirst(t(answer.key, answer.params))}
     </AnswerLine>
+  )
+}
+
+/** Papers a person adds here in one press; the other stops are worked on in the closed part below. */
+const PAPER_CHECKS: readonly string[] = ['DECLARATION_OF_CONFORMITY', 'USER_INFORMATION']
+
+/** What stops, said at the head: a green line over a closed red list is no answer. */
+function WhatStops({ stops, compliance, model, actions }: { stops: StyleComplianceView['checks']; compliance: StyleComplianceView | null; model: StyleRecordViewModel; actions?: StyleRecordActions }) {
+  const t = useT('products')
+  if (stops.length === 0) return null
+  const papers = compliance?.revision?.isReleased === true && model.can.declarations && stops.some((check) => PAPER_CHECKS.includes(check.code))
+  return (
+    <Banner
+      tone="danger"
+      title={t('compliance.stops.title', { count: stops.length })}
+      action={
+        papers ? (
+          <Button size="sm" variant="primary" onClick={() => actions?.onAddPapers?.()}>
+            <Upload size={13} aria-hidden /> {t('compliance.stops.addPaper')}
+          </Button>
+        ) : undefined
+      }
+    >
+      <ul className="fw-st-list">
+        {stops.map((check) => (
+          <li key={check.code}>
+            {t(`complianceCheck.${check.code}.BLOCKED`)}: {t('release.blocks', { steps: check.blocks.map((step) => t(`blocks.${step}`)).join(', ') })}
+          </li>
+        ))}
+      </ul>
+    </Banner>
   )
 }
 
@@ -512,6 +545,7 @@ function DocumentsCard({ compliance, model, actions }: { compliance: StyleCompli
       }
     >
       <div className="fw-st-stack-lg">
+        {model.wentOut ? <Banner tone="warning" title={t('compliance.docs.wentOut.said', { shipments: model.wentOut })} /> : null}
         {(['DECLARATION_OF_CONFORMITY', 'USER_INFORMATION'] as const).map((kind) => {
           const entries = kind === 'DECLARATION_OF_CONFORMITY' ? docs.declarations : docs.leaflets
           return (
@@ -530,6 +564,28 @@ function DocumentsCard({ compliance, model, actions }: { compliance: StyleCompli
                   rows={rows(entries)}
                 />
               )}
+              {docs.takenBack.some((entry) => entry.kind === kind) ? (
+                <ul className="fw-st-list" aria-label={t('compliance.docs.takenBackList')}>
+                  {docs.takenBack
+                    .filter((entry) => entry.kind === kind)
+                    .map((entry) => (
+                      <li key={entry.file.id}>
+                        <span className="fw-st-inline">
+                          <Tag tone="warning">{t('compliance.docs.takenBackOne')}</Tag>
+                          <span>{t('compliance.docs.takenBackFile', { name: entry.file.originalName, language: entry.language.toUpperCase(), revision: entry.revision })}</span>
+                          <Button size="sm" variant="quiet" onClick={() => actions?.onDownload?.(entry.documentId, entry.file.id)} aria-label={t('compliance.docs.openOf', { name: entry.file.originalName })}>
+                            <Download size={13} aria-hidden /> {t('compliance.docs.open')}
+                          </Button>
+                          {model.can.declarations ? (
+                            <Button size="sm" variant="quiet" heldReason={model.busy ? t('held.busy') : null} onClick={() => actions?.onPutBackPaper?.(entry.documentId, entry.file.id)} aria-label={t('compliance.docs.putBackOf', { name: entry.file.originalName })}>
+                              <Redo2 size={13} aria-hidden /> {t('compliance.docs.putBack')}
+                            </Button>
+                          ) : null}
+                        </span>
+                      </li>
+                    ))}
+                </ul>
+              ) : null}
             </div>
           )
         })}
@@ -667,6 +723,8 @@ function UploadDialog({ compliance, model, actions, kind: firstKind, language: f
   const [number, setNumber] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  const [signed, setSigned] = useState(false)
+  const [both, setBoth] = useState(false)
   const revision = compliance.revision
   const held = !file
     ? t('compliance.upload.held.file')
@@ -674,12 +732,14 @@ function UploadDialog({ compliance, model, actions, kind: firstKind, language: f
       ? t('compliance.upload.held.language')
       : !revision
         ? t('held.noRevision')
-        : model.busy
-          ? t('held.busy')
-          : null
+        : !signed
+          ? t('compliance.upload.held.signed')
+          : model.busy
+            ? t('held.busy')
+            : null
   const run = () => {
     if (held || !file) return
-    void actions?.onUpload?.({ kind, language: language.trim().toLowerCase(), number: kind === 'DECLARATION_OF_CONFORMITY' ? number.trim() || null : null, file }).then((ok) => ok && actions?.onDialog?.(null))
+    void actions?.onUpload?.({ kind, language: language.trim().toLowerCase(), number: kind === 'DECLARATION_OF_CONFORMITY' ? number.trim() || null : null, file, both }).then((ok) => ok && actions?.onDialog?.(null))
   }
   return (
     <Modal
@@ -725,9 +785,13 @@ function UploadDialog({ compliance, model, actions, kind: firstKind, language: f
             const refused = next ? documentFileProblem(next) : null
             setProblem(refused)
             setFile(refused ? null : next)
+            setSigned(false)
+            setBoth(false)
           }}
         />
         {file && <p className="fw-st-inline">{t('compliance.upload.chosen', { name: file.name })}</p>}
+        {file ? <Checkbox checked={signed} onChange={(event) => setSigned(event.target.checked)} label={t('compliance.upload.signed', { paper: t(`docKind.${kind}`), language: language.toUpperCase() || '—', revision: revision?.revision ?? 0 })} /> : null}
+        {file ? <Checkbox checked={both} onChange={(event) => setBoth(event.target.checked)} label={t('compliance.upload.both')} /> : null}
         {problem && <Banner tone="warning" title={t(problem)} />}
         <p className="fw-st-hint">{t('compliance.upload.what', { revision: revision?.revision ?? 0 })}</p>
       </div>

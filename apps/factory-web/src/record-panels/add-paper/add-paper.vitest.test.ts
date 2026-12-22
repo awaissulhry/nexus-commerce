@@ -1,11 +1,12 @@
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { ApiError } from '../../lib/api/errors'
 import { LOCALES, type Locale } from '../../lib/i18n/locales'
 import { messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
 import { orderWaitingFor, waitWords } from '../../areas/quality/check/model'
-import { ADD_PAPER_NS, fileProblem, slotsOf, uploadHeld } from './model'
+import { ADD_PAPER_NS, fileProblem, otherOf, refusalWords, slotsOf, uploadHeld, wentOutWords } from './model'
 import { AddPaperBody, type AddPaperModel } from './view/AddPaperView'
 
 const papers = [
@@ -19,9 +20,12 @@ const model = (over: Partial<AddPaperModel> = {}): AddPaperModel => ({
   slots: slotsOf(papers),
   files: {},
   signed: {},
+  both: {},
+  mayBoth: [],
   done: [],
   problems: {},
   failed: null,
+  went: null,
   may: true,
   busy: false,
   held: 'noFile',
@@ -57,6 +61,37 @@ describe('what the window asks', () => {
     expect(fileProblem({ name: 'a.PDF', type: '', size: 10 })).toBeNull()
     expect(fileProblem({ name: 'a.docx', type: 'application/msword', size: 10 })).toBe('notPdf')
     expect(fileProblem({ name: 'a.pdf', type: 'application/pdf', size: 0 })).toBe('empty')
+  })
+})
+
+describe('one PDF that holds both papers', () => {
+  const slots = slotsOf([
+    { kind: 'DECLARATION_OF_CONFORMITY', needed: ['it', 'en'], choices: [] },
+    { kind: 'USER_INFORMATION', needed: ['it'], choices: [] },
+  ])
+  it('is the other paper of the same language, or the one whose language is still to choose; not one that is in', () => {
+    expect(otherOf(slots[0]!, slots, {})?.key).toBe('USER_INFORMATION:it')
+    expect(otherOf(slots[1]!, slots, {})).toBeNull()
+    expect(otherOf(slots[0]!, slots, { 'USER_INFORMATION:it': {} })).toBeNull()
+    expect(otherOf(slotsOf(papers)[1]!, slotsOf(papers), {})?.key).toBe('USER_INFORMATION')
+  })
+  it('the tick stands where it can be asked; a refused twin has its own press', () => {
+    const key = 'DECLARATION_OF_CONFORMITY:it'
+    expect(draw({ files: { [key]: 'made-up.pdf' }, mayBoth: [key] })).toContain('This PDF holds both papers')
+    expect(draw({ files: { [key]: 'made-up.pdf' } })).not.toContain('holds both')
+    expect(draw({ files: { [key]: 'made-up.pdf' }, problems: { [key]: { key: 'problem.refused', words: 'Here already.', twin: true } } })).toContain('It holds both papers: add it')
+    const twin = new ApiError('invalid' as never, 400, 'validation', 'The upload is not valid.', null, [{ path: 'body/sha256', message: 'This very file is here already as the leaflet.' }] as never)
+    expect(refusalWords(twin)).toMatchObject({ twin: true })
+  })
+})
+
+describe('what left already with a paper that is taken back', () => {
+  const t = (key: string, params: Record<string, string | number> = {}) => `${key}(${Object.values(params).join(' ')})`
+  it('names the shipments and how many pieces; the ones out of reach only as a number; nothing when nothing left', () => {
+    expect(wentOutWords({ shipments: [{ id: 's', number: 'SH-1', pieces: 24 }], others: { shipments: 2, pieces: 5 } }, t)).toBe('wentOut.one(SH-1 24), wentOut.others(2 5)')
+    expect(wentOutWords({ shipments: [], others: { shipments: 0, pieces: 0 } }, t)).toBeNull()
+    expect(wentOutWords(null, t)).toBeNull()
+    expect(draw({ went: 'SH-1 (24 pieces)' })).toContain('left already with SH-1 (24 pieces)')
   })
 })
 
