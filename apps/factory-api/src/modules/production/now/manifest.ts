@@ -6,6 +6,8 @@ import { defineManifest } from '../../../core/manifest'
  */
 export const manifest = defineManifest({
   'GET /production/now': { audiences: ['office'], permission: 'workorders.view', scope: 'record' },
+  // Who has what, of every team at once, and what nobody has.
+  'GET /production/now/teams': { audiences: ['office'], permission: 'production.dispatch.view', scope: 'record' },
   // "Do this first" from the office: who gives the work out says what goes first.
   'POST /production/now/first': { audiences: ['office'], permission: 'production.dispatch.manage', scope: 'record' },
   'POST /production/now/calls/:callId/reopen': { audiences: ['office'], permission: 'production.calls.answer', scope: 'record' },

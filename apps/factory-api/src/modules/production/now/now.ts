@@ -8,6 +8,7 @@ import { OPEN_CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules
 import { mostFloorDays, type Late } from '@nexus/factory-domain/production/late'
 import { workLeftOf } from '@nexus/factory-domain/production/now/pace'
 import { compareNow, nowDepartments, nowRowOf, type NowBasket, type NowPlace, type NowRead } from '@nexus/factory-domain/production/now/rows'
+import { PRODUCTION_DISPATCH_VIEW } from '@nexus/factory-domain/production/dispatch/permissions'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import type { CommandCaller } from '../../../core/command'
@@ -227,7 +228,8 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
     const counts = nowDepartments(facts.map((fact) => ({ ...nowBasket(fact), givesToPeople: hands.naming.has(fact.siteId) })))
     const paces = await departmentPaces(db, sites, departments, now)
     const inUse = new Set(facts.flatMap((fact) => fact.routeDepartmentIds))
-    const naming = sites.filter((site) => hands.naming.has(site.id) && gates.at(site.id).open)
+    // The people stand here for who gives work out: another reader of the page is told who has a basket, never what each person has.
+    const naming = sites.filter((site) => hands.naming.has(site.id) && gates.at(site.id).open && can(actor, PRODUCTION_DISPATCH_VIEW, { companyId: site.companyId, siteId: site.id }))
     const people = naming.length === 0 ? null : await peopleNow(db, naming, facts, hands, now)
     const ready = facts.filter((fact) => fact.ready)
     return {
@@ -241,7 +243,7 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
         }),
       ready: { baskets: ready.length, orders: rows.filter((row) => row.reason === 'READY').length },
       rows,
-      people,
+      people: people?.map((person) => ({ ...person, works: person.works.map((basket) => basket.name), given: person.given.map((basket) => basket.name) })) ?? null,
       teams: teams.flatMap((team) => {
         const face = faces.get(team.id)
         const fact = teamFacts.get(team.id)

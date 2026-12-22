@@ -1,5 +1,6 @@
 import { givenBasketsOf } from '@nexus/factory-domain/production/dispatch/hand'
 import { businessDate, businessDayStart } from '@nexus/factory-domain/core/time'
+import type { Stretch } from '@nexus/factory-domain/production/terminal/rules'
 import type { BasketFact } from '../baskets/board-store'
 import { basketNameOfCode } from '../baskets/name'
 import { openWorkOfWorkers } from '../terminal/timing'
@@ -19,15 +20,19 @@ export interface PersonNow {
   readonly departmentIds: string[]
   readonly teams: string[]
   readonly teamIds: string[]
-  /** Names of the baskets they work on now, and since when each. */
-  readonly works: string[]
-  readonly given: string[]
+  /** The baskets they have open now: since when, and whether they paused it. */
+  readonly works: { readonly bundleId: string; readonly name: string; readonly since: Date; readonly paused: boolean }[]
+  /** The baskets given to them today that they have not opened. */
+  readonly given: { readonly bundleId: string; readonly name: string }[]
   readonly elsewhere: boolean
   readonly signedIn: boolean
 }
 
 /** The most people of one site a list names. */
 export const PEOPLE_MAX = 200
+
+/** Since when they have it as it is now: worked on since its start, or paused since its last pause. */
+const sinceOf = (stretch: Stretch): Date => (stretch.open === 'PAUSED' ? (stretch.pauses.at(-1)?.at ?? stretch.startedAt) : stretch.startedAt)
 
 export async function peopleNow(db: Reader, sites: readonly { readonly id: string; readonly timezone: string | null }[], facts: readonly BasketFact[], hands: HandsNow, now: Date): Promise<PersonNow[]> {
   const out: PersonNow[] = []
@@ -48,7 +53,8 @@ export async function peopleNow(db: Reader, sites: readonly { readonly id: strin
     const codeOf = new Map(own.map((fact) => [fact.bundleId, basketNameOfCode(fact.code)]))
     const gives = hands.gives.filter((row) => row.siteId === site.id)
     for (const worker of workers) {
-      const open = [...new Set((openOf.get(worker.id) ?? []).map((entry) => entry.bundleId))]
+      const stretches = new Map((openOf.get(worker.id) ?? []).map((entry) => [entry.bundleId, entry.stretch]))
+      const open = [...stretches.keys()]
       const given = [...givenBasketsOf(gives, worker.id, placed)].filter((bundleId) => !open.includes(bundleId))
       out.push({
         workerId: worker.id,
@@ -58,8 +64,8 @@ export async function peopleNow(db: Reader, sites: readonly { readonly id: strin
         departmentIds: [...new Set(departments.filter((row) => row.employeeId === worker.employeeId).map((row) => row.departmentId))],
         teams: [...new Set(members.filter((row) => row.employeeId === worker.employeeId).map((row) => row.team.name))],
         teamIds: [...new Set(members.filter((row) => row.employeeId === worker.employeeId).map((row) => row.team.id))],
-        works: open.flatMap((bundleId) => (codeOf.has(bundleId) ? [codeOf.get(bundleId)!] : [])),
-        given: given.map((bundleId) => codeOf.get(bundleId)!),
+        works: open.flatMap((bundleId) => (codeOf.has(bundleId) ? [{ bundleId, name: codeOf.get(bundleId)!, since: sinceOf(stretches.get(bundleId)!), paused: stretches.get(bundleId)!.open === 'PAUSED' }] : [])),
+        given: given.map((bundleId) => ({ bundleId, name: codeOf.get(bundleId)! })),
         elsewhere: open.some((bundleId) => !codeOf.has(bundleId)),
         signedIn: sessions.has(worker.id),
       })

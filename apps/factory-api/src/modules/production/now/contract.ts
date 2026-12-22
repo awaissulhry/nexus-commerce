@@ -127,6 +127,48 @@ export const nowContract = defineContract({
   },
 })
 
+/** Every person of a site with the basket they have now, and the baskets nobody has (./teams.ts). */
+export const teamsNowContract = defineContract({
+  querystring: input({ siteId: id() }),
+  response: {
+    200: output({
+      /** The site shows its workers' names in the office; false: the lists are empty and the page shows the teams only. */
+      named: z.boolean(),
+      asOf: instant(),
+      people: z.array(
+        output({
+          workerId: id(),
+          employeeId: id().nullable(),
+          name: z.string(),
+          teamIds: z.array(id()),
+          departmentIds: z.array(id()),
+          works: z.array(output({ bundleId: id(), name: z.string(), since: instant(), paused: z.boolean() })),
+          given: z.array(output({ bundleId: id(), name: z.string() })),
+          /** They work on something this reader may not see. */
+          elsewhere: z.boolean(),
+          free: z.boolean(),
+        }),
+      ),
+      waiting: z.array(
+        output({
+          bundleId: id(),
+          code: z.string(),
+          size: z.string(),
+          label: z.string().nullable(),
+          /** Its order's number, else its work order's. */
+          number: z.string(),
+          departmentId: id().nullable(),
+          since: instant().nullable(),
+          due: businessDate().nullable(),
+          late: lateView.nullable(),
+          first: z.boolean(),
+          teams: z.array(output({ id: id(), name: z.string() })),
+        }),
+      ),
+    }),
+  },
+})
+
 // ---- the office's own acts ------------------------------------------------------------------------------------------------------
 
 /** "Do this first" from the office: set, or taken off; its Undo is the same with `on` turned round, for the baskets that changed. */
