@@ -6,7 +6,7 @@ import { printMarks } from '../cartons/marks'
 import type { PackCallers } from '../cells'
 import { liveDdtOf } from '../ddt/store'
 import { moveInCommand, packCommand, packShipment } from '../packing/packing'
-import { finishBaskets, type BasketsFinished } from './baskets'
+import { finishBaskets, reopenBaskets, type BasketsFinished } from './baskets'
 import { phoneBox, phoneShipment } from './read'
 
 /**
@@ -17,8 +17,8 @@ import { phoneBox, phoneShipment } from './read'
  *
  * Not marked packed: a package that waits for a piece (it joins when quality releases it), and a shipment with pieces still outside.
  *
- * "Open the box again" is the way back: the box takes pieces again, a packed shipment is a draft again, and the printed label is not good
- * any more (the next close prints a new one). Until something official names it: the delivery note, or a bought courier label.
+ * "Open the box again" is the way back: the box takes pieces again, the step Packing of its baskets is open again, a packed shipment is a
+ * draft again, and the printed label is not good any more (the next close prints a new one). Until something official names it: the delivery note, or a bought courier label.
  */
 
 export interface CloseBox {
@@ -64,7 +64,7 @@ export async function closeBox(callers: PackCallers & { readonly system: (tenant
 
 export async function openBoxAgain(callers: PackCallers, shipmentId: string, parcelId: string, key: string) {
   const { caller } = callers
-  await phoneShipment(caller, shipmentId)
+  const { system } = await phoneShipment(caller, shipmentId)
   await packCommand(caller, shipmentId, { name: 'shipping.openBoxAgain', idempotencyKey: key, input: { parcelId }, version: undefined, change: 'parcels' }, async (tools, shipment) => {
     const parcel = await tools.tx.parcel.findFirst({ where: { id: parcelId, shipmentId: shipment.id }, select: { id: true, seq: true, cartonNumber: true, cartonCount: true, trackingNumber: true, labelledAt: true } })
     const labelled = (await tools.tx.parcel.count({ where: { shipmentId: shipment.id, OR: [{ trackingNumber: { not: null } }, { labelledAt: { not: null } }] } })) > 0
@@ -74,5 +74,6 @@ export async function openBoxAgain(callers: PackCallers, shipmentId: string, par
     await tools.tx.parcel.update({ where: { id: parcel.id }, data: { cartonNumber: null, cartonCount: null, marksPrintedAt: null, version: { increment: 1 } }, select: { id: true } })
     tools.audit({ action: 'shipping.openBoxAgain', recordType: 'Parcel', recordId: parcel.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { cartonNumber: parcel.cartonNumber, cartonCount: parcel.cartonCount }, after: { shipmentId: shipment.id, seq: parcel.seq, cartonNumber: null } })
   })
+  await reopenBaskets(caller, system, parcelId, key)
   return phoneBox(callers, shipmentId)
 }

@@ -23,7 +23,7 @@ const boxOf = (session: 'pia' | 'omar' | 'table', shipmentId: string) => w.ok(se
 const listed = (shipmentId: string) => w.admin<{ code: string; quantity: number; seq: number }>(`SELECT b.code, pb.quantity, p.seq FROM "ParcelBasket" pb JOIN "Bundle" b ON b.id = pb."bundleId" JOIN "Parcel" p ON p.id = pb."parcelId" WHERE pb."shipmentId" = $1 ORDER BY b.code`, [shipmentId])
 /** Reports of the step Packing (40) of a basket that stand. */
 const packedDone = async (basket: Json) =>
-  (await w.admin<{ n: number }>(`SELECT count(*)::int AS n FROM "OperationScan" s JOIN "WorkOrderOperation" o ON o.id = s."workOrderOperationId" WHERE s."bundleId" = $1 AND o.seq = 40 AND s.kind = 'REPORT'`, [basket.id]))[0]!.n
+  (await w.admin<{ n: number }>(`SELECT count(*)::int AS n FROM "OperationScan" s JOIN "WorkOrderOperation" o ON o.id = s."workOrderOperationId" WHERE s."bundleId" = $1 AND o.seq = 40 AND s.kind = 'REPORT' AND NOT EXISTS (SELECT 1 FROM "OperationScan" u WHERE u."correctsId" = s.id)`, [basket.id]))[0]!.n
 
 describe('the boxes to pack, at the device\'s site', () => {
   let order: Order
@@ -184,10 +184,12 @@ describe('"Close and print": one press ends the box', () => {
     const opened = await w.ok('omar', 'POST', `${url()}/boxes/${boxId}/open-again`, {})
     expect(opened.box).toMatchObject({ status: 'DRAFT', packed: 2, pieces: 2 })
     expect(opened.bench.cartons[0]).toMatchObject({ closed: false, marksCurrent: false, garments: 2 })
+    // The step Packing of its baskets is open again too, although another person had closed the box.
+    for (const basket of order.baskets) expect(await packedDone(basket)).toBe(0)
     await w.refusedFor('omar', 'POST', `${url()}/boxes/${boxId}/open-again`, {}, 'NOT_CLOSED')
     const closed = await w.ok('omar', 'POST', `${url()}/boxes/${boxId}/close`, { grossWeightKg: '6.4' })
-    // Its baskets went through packing the first time: nothing is reported twice.
-    expect(closed).toMatchObject({ packed: true, baskets: { finished: 0, open: [] }, label: { printed: true } })
+    // Closed again, its baskets end the step again: the points ticked before stand, nothing is asked twice.
+    expect(closed).toMatchObject({ packed: true, baskets: { finished: 2, open: [] }, label: { printed: true } })
     for (const basket of order.baskets) expect(await packedDone(basket)).toBe(1)
     expect((await w.admin<{ n: number }>(`SELECT count(*)::int AS n FROM "PrintJob" WHERE "recordId" = $1`, [boxId]))[0]!.n).toBe(2)
   })

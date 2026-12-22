@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 import { isDomainError } from '@nexus/factory-domain/core/errors'
-import { standingScans } from '@nexus/factory-domain/production/scans/rules'
+import { isMendable, standingScans } from '@nexus/factory-domain/production/scans/rules'
 import { pointsTicked, tileDone } from '@nexus/factory-domain/quality/final/tiles'
-import type { CommandCaller, CommandTx } from '../../../core/command'
+import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { bundleFlowOf } from '../../production/bundles/flow'
 import { routeAndPlace } from '../../production/baskets/read'
 import { readEdits, readMoves } from '../../production/baskets/store'
@@ -10,11 +10,14 @@ import { readTicks } from '../../production/checklists/store'
 import { tickStep } from '../../production/checklists/tick'
 import { basketStepsAt, ticksThatCount } from '../../production/checklists/tiles'
 import { ScanRefusedError } from '../../production/scans/access'
-import { reportScan } from '../../production/scans/scans'
-import { readBundleScans, readHeader, readOperations } from '../../production/scans/store'
+import { floorSender, reportScan, undoneInCommand } from '../../production/scans/scans'
+import { lockBundleScans, readBundleScans, readHeader, readOperations, scanWorkOrderLock } from '../../production/scans/store'
+import { lockBundleForScan } from '../../production/bundles/store'
+import { tenantOf } from '../cells'
 import { sharedWithFloorAt } from '../../../platform/files/floor-view'
 import { packagingOpenOf } from '../../quality/final/packaging-open'
 import type { Reader } from '../packages/store'
+import { shippingContextOf } from '../access'
 
 /**
  * The baskets of a box. The packer looks for a garment by the card of its basket, so the box lists the baskets of each kind of piece: those
@@ -66,7 +69,8 @@ export const pointsOpen = async (db: Reader, shipment: { readonly id: string }):
 export const boxPhotos = (db: Reader, shipment: { readonly id: string; readonly siteId: string }): Promise<number> => db.storedFile.count({ where: { recordType: 'Shipment', recordId: shipment.id, kind: 'PHOTO', status: 'AVAILABLE', ...sharedWithFloorAt(shipment.siteId) } })
 
 /** A name for the phone's own act on a basket: the same press sent again names the same act. */
-const actId = (key: string, ...parts: readonly string[]): string => `box.${createHash('sha256').update([key, ...parts].join('|')).digest('hex').slice(0, 40)}`
+const ACT = 'box.'
+const actId = (key: string, ...parts: readonly string[]): string => `${ACT}${createHash('sha256').update([key, ...parts].join('|')).digest('hex').slice(0, 40)}`
 
 export interface BasketsFinished {
   readonly finished: number
@@ -121,4 +125,45 @@ export async function finishBaskets(caller: CommandCaller, system: CommandCaller
     }
   }
   return { finished, open }
+}
+
+/**
+ * The box is open again: the step Packing of its baskets is open again too, so the lists of the department say what is true, and the next
+ * close ends it anew. What was ticked stays (a hang tag does not fall off). Only a Done that closing a box wrote is taken back, in the name
+ * of the worker who wrote it; a basket whose step cannot open (its work order is finished) stays as it is, and the box opens all the same.
+ */
+export async function reopenBaskets(caller: CommandCaller, system: CommandCaller, parcelId: string, key: string): Promise<number> {
+  const context = shippingContextOf(caller)
+  if (context.audience !== 'floor') return 0
+  const reports = await system.withClient(async (db: Reader) => {
+    const inside = await db.parcelBasket.findMany({ where: { parcelId }, select: { bundleId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+    const out: { bundleId: string; workOrderId: string; scanId: string }[] = []
+    for (const { bundleId } of inside) {
+      const [last] = [...standingScans(await readBundleScans(db, bundleId)).values()].filter((scan) => scan.kind === 'REPORT' && scan.clientScanId.startsWith(ACT))
+      if (last) out.push({ bundleId, workOrderId: last.workOrderId, scanId: last.id })
+    }
+    return out
+  })
+  let opened = 0
+  for (const report of reports) {
+    const act = actId(key, report.bundleId, 'open')
+    try {
+      const { result } = await command(caller, { name: 'shipping.packingOpenAgain', idempotencyKey: act, input: { scanId: report.scanId } }, async (tools) => {
+        const tenantId = tenantOf(tools.context)
+        await scanWorkOrderLock(tools.tx, tenantId, report.workOrderId)
+        const locked = await lockBundleForScan(tools.tx, report.bundleId)
+        await lockBundleScans(tools.tx, tenantId, context.siteId, report.bundleId)
+        const scans = await readBundleScans(tools.tx, report.bundleId)
+        const target = scans.find((scan) => scan.id === report.scanId)
+        const workOrder = await readHeader(tools.tx, report.workOrderId)
+        if (!locked || !target || !workOrder || !isMendable(workOrder.status) || ![...standingScans(scans).values()].some((scan) => scan.id === target.id)) return { opened: false }
+        await undoneInCommand(tools, { sender: floorSender(context), target, workOrder, operations: await readOperations(tools.tx, report.workOrderId), bundleCode: locked.bundle.code, clientScanId: act, deviceTime: null, note: 'Its box was opened again' })
+        return { opened: true }
+      })
+      if (result.opened) opened += 1
+    } catch (error) {
+      if (!(error instanceof ScanRefusedError) && !isDomainError(error)) throw error
+    }
+  }
+  return opened
 }
