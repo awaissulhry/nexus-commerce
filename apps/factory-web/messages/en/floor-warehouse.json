@@ -1,7 +1,7 @@
 {
   "name": "Warehouse",
   "todo": "To do",
-  "scan": "Scan anything",
+  "scanPress": "Scan anything",
   "shelf": "Shelf",
   "again": "Try again",
   "busy": "One moment…",

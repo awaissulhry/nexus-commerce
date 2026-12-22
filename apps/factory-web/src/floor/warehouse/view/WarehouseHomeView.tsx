@@ -66,7 +66,7 @@ export function WarehouseHomeView({ model, onAction, onFrame }: { readonly model
           </HomeSection>
         ) : null}
         <FloorButton size="lg" variant="primary" block className="fw-scanbtn fw-wh-scan" icon={<ScanLine />} heldReason={model.scanHeld ? tf('tile.held.notice') : null} onClick={() => onAction({ type: 'scan' })}>
-          {fw('scan')}
+          {fw('scanPress')}
         </FloorButton>
         {home && home.unread.length > 0 ? (
           <p role="status" className="fw-floor-notice" data-tone="warning">

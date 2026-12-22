@@ -882,7 +882,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
       <FloorWordsProvider locale={spoken}>
         <FloorContext.Provider value={store}>
           {load.status === 'ready' ? children : <Starting status={load.status} onRetry={() => void reload()} frame={frame('start.title')} />}
-          <PhoneHeadHost api={api} person={workingPersonOf(me)} on={phoneOn} online={online} locale={spoken} sessionEnded={sessionEnded} leader={Boolean(me?.permissions.includes('floor.lead'))} sessionKey={sessionKey} warehouse={mayBeAtWarehouse(me)} />
+          <PhoneHeadHost api={api} person={workingPersonOf(me)} on={phoneOn} online={online} locale={spoken} sessionEnded={sessionEnded} warehouse={mayBeAtWarehouse(me)} leader={Boolean(me?.permissions.includes('floor.lead'))} sessionKey={sessionKey} />
           <PinAskHost gate={pinGate} api={api} sessionEnded={sessionEnded} />
           {me?.permissions.includes('production.scan') ? <CorrectHost /> : null}
           <FloorChatHost api={api} person={me?.worker.id ?? null} on={Boolean(me?.permissions.includes('floor.work'))} online={online} navigate={router.push} sessionEnded={sessionEnded} />

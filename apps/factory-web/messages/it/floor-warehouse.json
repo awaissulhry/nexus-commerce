@@ -1,7 +1,7 @@
 {
   "name": "Magazzino",
   "todo": "Da fare",
-  "scan": "Scansiona",
+  "scanPress": "Scansiona",
   "shelf": "Scaffale",
   "again": "Riprova",
   "busy": "Un momento…",
