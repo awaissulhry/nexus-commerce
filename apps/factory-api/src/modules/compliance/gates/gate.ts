@@ -90,7 +90,7 @@ export async function workOrderTargets(db: Reader, workOrderId: string, cellIds?
 }
 
 /** A shipment's lines as the gate's targets, per style (one decision per style), for the shipment's destination. */
-export async function shipmentTargets(db: Reader, shipmentId: string): Promise<{ number: string; companyId: string; siteId: string; styles: Map<string, GateTarget[]> } | null> {
+export async function shipmentTargets(db: Reader, shipmentId: string, on: { /** Where the goods go now, when that is not the shipment's own address. */ readonly to?: unknown; /** Only these styles leave. */ readonly styleIds?: readonly string[] } = {}): Promise<{ number: string; companyId: string; siteId: string; styles: Map<string, GateTarget[]> } | null> {
   const shipment = await db.shipment.findUnique({ where: { id: shipmentId }, select: { id: true, number: true, companyId: true, siteId: true, shipTo: true } })
   if (!shipment) return null
   const lines = await db.shipmentLine.findMany({
@@ -99,12 +99,13 @@ export async function shipmentTargets(db: Reader, shipmentId: string): Promise<{
     orderBy: [{ id: 'asc' }],
   })
   const markets = await readMarkets(db)
-  const destination = countryOf(shipment.shipTo)
+  const destination = countryOf(on.to !== undefined ? on.to : shipment.shipTo)
   const market = marketOfCountry(destination, markets)
   const styles = new Map<string, GateTarget[]>()
   const seen = new Set<string>()
   for (const line of lines) {
     const styleId = line.workOrderSize.workOrder.styleId
+    if (on.styleIds && !on.styleIds.includes(styleId)) continue
     const key = `${styleId}|${line.workOrderSize.colourwayId}|${line.size}`
     if (seen.has(key)) continue
     seen.add(key)

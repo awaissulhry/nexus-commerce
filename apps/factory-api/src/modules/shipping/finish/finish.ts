@@ -106,8 +106,8 @@ async function finishInCommand(tools: CommandTools, shipmentId: string, body: Om
   }
   if (body.leaves && !packedBefore) waits = await credit()
   const leaves = body.leaves === true && waits === null
-  if (makesNote) await issueInCommand(tools, shipment.id, plan.company!, { ship: leaves, overrides: body.overrides, override: body.override }, plan.mayPassPapers)
-  else if (leaves) await shipInCommand(tools, shipment.id, { overrides: body.overrides, override: body.override }, plan.mayPassPapers)
+  if (makesNote) await issueInCommand(tools, shipment.id, plan.company!, { ship: leaves, printsLabels: true, overrides: body.overrides, override: body.override }, plan.mayPassPapers)
+  else if (leaves) await shipInCommand(tools, shipment.id, { printsLabels: true, overrides: body.overrides, override: body.override }, plan.mayPassPapers)
 
   tools.audit({ action: FINISH_ACTION, recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { note, left: leaves, ...(waits ? { waits: 'CREDIT', asked: waits.asked } : {}), ...(seen.size > 0 ? { seen: [...seen] } : {}) } })
   const after = (await readShipment(tx, shipment.id))!

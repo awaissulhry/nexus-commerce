@@ -186,6 +186,8 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   shipment's card of what is still there and what left, each with its paper and "Take back…".
 - `src/areas/warehouse/leaving/` — "It left" (catalogue `leaving`): `useLeaving` for one row or many with Undo and "Take back…";
   `useLeftNotice` = the message with Undo for a window that lets goods leave itself.
+  `door.ts` + `DoorWindow.tsx` = the ONE window of what is asked before goods leave (papers of the law, labels, who fetched them, a payment, a price; each line with its
+  way to put it right, one reason, one press). A window with a door of its own asks through `useDoor` (`use-door.tsx`): `door.ask(error, item, again, passed)`; never a window of its own.
 - `src/areas/warehouse/packages/` — the office's side (catalogue `office-packages`, CSS prefix `fw-opk-`): `PackagesOnTop` is ONE part another
   page shows with one line (today Ready to ship; `?package=<id>` opens a notice's package there; `OrderPackages`: the order's Shipments tab, only its own): the cards that wait for an answer, those to
   pack, their windows and "New package…"; `model.ts` the ways for a missing piece (`Choice`: the first way, those not offered, the office's

@@ -12,19 +12,21 @@ import { legMayOf, legProblems, legStateOf, NO_LABEL_WARNING } from '@nexus/fact
 import { leftWarningsAfter, leftWarningsOfSendOn } from '@nexus/factory-domain/shipping/shipments/left-warnings'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { checkWarnings, passedWarningsAfter } from '../../../platform/audit/passed-warnings'
-import { passChecks } from '../../../platform/overrides/overrides'
+import { passedWarningsAfter } from '../../../platform/audit/passed-warnings'
+import { withGateRecords } from '../../compliance/gates/gate'
 import { mayOn, officeContextOf } from '../access'
 import { countryOf as toCountryOf, leavingFrom, shipToPlace } from '../customs/facts'
 import { liveDdtOf } from '../ddt/store'
 import { markAwaitedInCommand } from '../documents/evidence'
-import { lawHoldsFor, lawPapersChecks } from '../documents/law'
+import { lawHoldsFor } from '../documents/law'
+import { askAtTheDoor } from '../leaving/door'
 import { orderRefsOfShipments, ordersOfShipment, shipmentsOfOrderWhere } from '../shipments/orders-of'
 import { askedAddressesOf } from '../packages/store'
 import { officeShipment, shipmentToPlan } from '../shipments/shipments'
 import { readShipment, type ShipmentHeader } from '../store'
 import { goneOf, partRefused, partsStand } from '../warehouse-parts/store'
 import { leavingWarningsOf } from './payment'
+import { customerAddressOf } from './way'
 import { labelFileOf, labelsByCustomer, legOf, legsOf, orderNotFound, refusedLeg, refuseFirst } from './store'
 
 /**
@@ -93,7 +95,7 @@ export async function sendOn(caller: CommandCaller, shipmentId: string, body: Fo
   const shipment = await officeShipment(caller, shipmentId, SHIPPING_MANAGE)
   const carrier = body.carrier?.trim() ? body.carrier.trim() : null
   const trackingNumber = body.trackingNumber?.trim() ? body.trackingNumber.trim() : null
-  const { result } = await command(caller, { name: LEG_FORWARDED_ACTION, idempotencyKey, input: { shipmentId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } }, async (tools) => {
+  const { result } = await withGateRecords(caller, idempotencyKey, () => command(caller, { name: LEG_FORWARDED_ACTION, idempotencyKey, input: { shipmentId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } }, async (tools) => {
     const current = (await readShipment(tools.tx, shipment.id))!
     const leg = await legOf(tools.tx, current.id)
     if (!leg) refusedLeg('NO_LEG')
@@ -102,10 +104,16 @@ export async function sendOn(caller: CommandCaller, shipmentId: string, body: Fo
     // The newest live DDT (../ddt/store.ts liveDdtOf): the sale DDT of Send on once issued (a second live one, after the transfer).
     const live = await liveDdtOf(tools.tx, current.id)
     refuseFirst(legProblems('FORWARD', { ...factsOf(current, leg), ddtRequired: current.ddtRequired, liveDdtReason: live?.reason ?? null }))
-    // The papers of the law, asked again at this door: they were passed on the way to a warehouse outside the EU, not on the way into it.
-    await passChecks(tools, await lawPapersChecks(tools.tx, current.id, { holds: await lawHoldsFor(tools.tx, current), mayPass: mayOn(officeContextOf(caller), GATES_OVERRIDE, current) }), body.override)
-    // settle L2 (R39 (a)): the goods leave to the customer now — a payment due is a warning the caller passes on (409 until then).
-    const passed = checkWarnings(await leavingWarningsOf(tools.tx, current, { toOurWarehouse: false }), body.overrides)
+    // The same question as at the factory's door (../leaving/door.ts), asked again here: a paper may have been taken back since, and the
+    // market is the customer's now, not our warehouse's. Its box label was the way to our warehouse: that one is not asked about.
+    const { warnings: passed } = await askAtTheDoor(tools, current, {
+      toOurWarehouse: false,
+      law: { holds: await lawHoldsFor(tools.tx, current), mayPass: mayOn(officeContextOf(caller), GATES_OVERRIDE, current) },
+      boxLabels: false,
+      to: await customerAddressOf(tools.tx, current),
+      override: body.override,
+      overrides: body.overrides,
+    })
     const withoutLabel = leg.customerLabelFileId === null
     await tools.tx.shipmentWarehouseLeg.update({
       where: { id: leg.id },
@@ -137,7 +145,7 @@ export async function sendOn(caller: CommandCaller, shipmentId: string, body: Fo
     await markAwaitedInCommand(tools, current)
     tools.emit({ type: 'shipment.forwarded', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, warehouseSiteId: leg.warehouseSiteId, withoutLabel, salesOrderIds: await ordersOfShipment(tools.tx, current), partyId: current.partyId } })
     return { shipmentId: current.id, forwardedAt: iso(tools.now), forwardedWithoutLabel: withoutLabel, version: tools.record!.version }
-  })
+  }))
   return result
 }
 

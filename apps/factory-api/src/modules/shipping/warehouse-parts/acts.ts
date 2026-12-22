@@ -11,21 +11,21 @@ import { SHIPPING_DDT_CANCEL, SHIPPING_DDT_ISSUE, SHIPPING_MANAGE } from '@nexus
 import type { TransportBy } from '@nexus/factory-domain/shipping/shipments'
 import { PART_SOURCE, partBackHeld, partLabelFits, partPieces, partRemark, piecesLeft, type PartAsk } from '@nexus/factory-domain/shipping/warehouse-leg/parts'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
-import { checkWarnings, passedWarningsAfter } from '../../../platform/audit/passed-warnings'
+import { passedWarningsAfter } from '../../../platform/audit/passed-warnings'
 import { companyLegalOf } from '../../../platform/documents/documents'
 import type { FilesRuntime } from '../../../platform/files/service'
-import { passChecks } from '../../../platform/overrides/overrides'
+import { withGateRecords } from '../../compliance/gates/gate'
 import { mayOn, officeContextOf } from '../access'
 import { cancelSourceDdtInCommand } from '../ddt/ddt'
 import { issueSourceDdtInCommand, printSourceDdt } from '../ddt/sources'
 import { sourceLanguageOf } from '../ddt/sources-store'
 import { closeAsksInCommand } from '../papers-needed/came'
 import { forgetAwaitedInCommand, markAwaitedInCommand } from '../documents/evidence'
-import { lawHoldsAt, lawPapersChecks } from '../documents/law'
+import { lawHoldsAt } from '../documents/law'
+import { askAtTheDoor } from '../leaving/door'
 import { ordersOfShipment } from '../shipments/orders-of'
 import { officeShipment } from '../shipments/shipments'
 import { readShipment } from '../store'
-import { leavingWarningsOf } from '../warehouse-leg/payment'
 import { labelFileOf, legOf } from '../warehouse-leg/store'
 import { partFactsOf, readPart } from './read'
 import { partLinesOf, partRefused, PART_SELECT, partNumber } from './store'
@@ -76,7 +76,7 @@ export async function sendPart(files: FilesRuntime, caller: CommandCaller, shipm
   const context = officeContextOf(caller)
   const shipment = await officeShipment(caller, shipmentId, SHIPPING_MANAGE)
   const company = await companyLegalOf(caller, shipment.companyId)
-  const { result } = await command(caller, { name: PART_SENT_ACTION, idempotencyKey, input: { shipmentId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } }, async (tools) => {
+  const { result } = await withGateRecords(caller, idempotencyKey, () => command(caller, { name: PART_SENT_ACTION, idempotencyKey, input: { shipmentId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } }, async (tools) => {
     const current = (await readShipment(tools.tx, shipment.id))!
     const { leg, lines, refusal } = await partFactsOf(tools.tx, current)
     if (refusal || !leg) partRefused(refusal ?? 'NO_LEG')
@@ -87,11 +87,16 @@ export async function sendPart(files: FilesRuntime, caller: CommandCaller, shipm
     if (!address || !body.to.name.trim()) partRefused('NO_ADDRESS')
     const label = body.labelFileId ? await labelFileOf(tools.tx, body.labelFileId) : null
     if (body.labelFileId && !partLabelFits(label, { shipmentId: current.id, partyId: current.partyId })) partRefused('NOT_A_LABEL')
-    // The papers of the law, of the styles that go and of the address THEY go to (../documents/law.ts).
-    const styles = await tools.tx.workOrder.findMany({ where: { id: { in: (await tools.tx.shipmentLine.findMany({ where: { id: { in: chosen.pieces.map((piece) => piece.shipmentLineId) } }, select: { workOrderId: true } })).map((line) => line.workOrderId) } }, select: { styleId: true } })
-    await passChecks(tools, await lawPapersChecks(tools.tx, current.id, { holds: lawHoldsAt(current.shipTo, address), mayPass: mayOn(context, GATES_OVERRIDE, current), styleIds: styles.map((entry) => entry.styleId) }), body.override)
-    // The goods leave to the customer now: a payment due is said, and passed on by who sends them.
-    const passed = checkWarnings(await leavingWarningsOf(tools.tx, current, { toOurWarehouse: false, lineIds: body.pieces.map((piece) => piece.shipmentLineId) }), body.overrides)
+    // The one question of every door (../leaving/door.ts), about the pieces that go and the address THEY go to.
+    const { warnings: passed } = await askAtTheDoor(tools, current, {
+      toOurWarehouse: false,
+      law: { holds: lawHoldsAt(current.shipTo, address), mayPass: mayOn(context, GATES_OVERRIDE, current) },
+      pieces: chosen.pieces,
+      boxLabels: false,
+      to: address,
+      override: body.override,
+      overrides: body.overrides,
+    })
 
     const partId = newId()
     const pieces = chosen.pieces.reduce((sum, piece) => sum + piece.quantity, 0)
@@ -147,7 +152,7 @@ export async function sendPart(files: FilesRuntime, caller: CommandCaller, shipm
     tools.audit({ action: PART_SENT_ACTION, recordType: 'Shipment', recordId: current.id, companyId: current.companyId, siteId: current.siteId, after: { partId, seq, pieces, left, city: address.city, country: address.country, ddt: note?.number ?? null, carrier: carrierName, trackingNumber, ...(left === 0 ? { forwardedAt: toUtcIso(tools.now) } : {}), ...passedWarningsAfter(passed) } })
     tools.emit({ type: 'shipment.part_sent', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, partId, pieces, left, salesOrderIds: await ordersOfShipment(tools.tx, current), partyId: current.partyId } })
     return { partId, seq, pieces, left, note, version: tools.record!.version }
-  })
+  }))
   const printed = result.note ? (await printSourceDdt(files, caller, result.note.ddtId, onPrintError)).file !== null : false
   return { partId: result.partId, seq: result.seq, pieces: result.pieces, left: result.left, note: result.note?.number ?? null, notePrinted: printed, version: result.version }
 }

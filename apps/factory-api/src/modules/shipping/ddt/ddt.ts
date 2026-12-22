@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { GATES_OVERRIDE } from '@nexus/factory-domain/compliance/requirements/permissions'
 import { scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
@@ -10,10 +10,10 @@ import { cancelDdtProblems, ddtDocument, draftDdt, draftInvoicesWarning, invoice
 // owb- (order workflow, S3 ss1 steps 1.3 + 1.4): our warehouse first (the sale DDT of Send on); a payment due is a warning when goods leave.
 import { ddtReasonOf, type SendOnState } from '@nexus/factory-domain/shipping/ddt'
 import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
-import { checkWarnings, passedWarningsAfter } from '../../../platform/audit/passed-warnings'
+import { passedWarningsAfter } from '../../../platform/audit/passed-warnings'
 // owr-s3-4 step 1 (R6 B9): "Left with no carrier chosen" in the audit row of Ship it.
 import { leftWarningsAfter, leftWarningsOfShipment } from '@nexus/factory-domain/shipping/shipments/left-warnings'
-import { leavingWarningsOf } from '../warehouse-leg/payment'
+import { askAtTheDoor } from '../leaving/door'
 import { legOf } from '../warehouse-leg/store'
 import { seenAtPacking } from '../finish/seen'
 // B-OS-014, B-OS-017 (order shipments tab): the goods handed over at a typed time; "this shipment travels without a DDT".
@@ -40,7 +40,6 @@ import { downloadFile, getFile, type Callers } from '../../../platform/files/fil
 import type { FilesRuntime } from '../../../platform/files/service'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 // owr-ov-d1 (BLOCKS D15): the override kit — PPE papers not on file are a warning, "The papers travel", with a reason.
-import { passChecks } from '../../../platform/overrides/overrides'
 // owr-ov-d2 (BLOCKS D43): the customer's collection is a leaving warning too.
 import { collectionChecksOf } from '../collection/collection'
 import { packagingOpenOf } from '../../quality/final/packaging-open'
@@ -49,7 +48,7 @@ import { PACKAGE_CHANGE_WAITS } from '@nexus/factory-domain/shipping-packages/wo
 import { assertMay, mayOn, officeContextOf } from '../access'
 import { tenantOf } from '../cells'
 import { shipmentDetail, officeShipment } from '../shipments/shipments'
-import { lawHoldsFor, lawPapersChecks } from '../documents/law'
+import { lawHoldsFor } from '../documents/law'
 import { whenShipped, type LeaveOptions } from '../shipments/leave'
 // B-OP-032 (order page N5): a shipment made elsewhere.
 import { elsewhereRefusalPath, nexusDdtWords } from '@nexus/factory-domain/shipping/elsewhere'
@@ -58,7 +57,6 @@ import { partRefused, partsStand } from '../warehouse-parts/store'
 import { isSourceDdt, lockSource, sourceDdtView, sourceIssuedOf, sourceLanguageOf, sourceNumbersOf, type SourceDdtRow, type SourceHeader } from './sources-store'
 import { dayInSeries, startForPaper, zoneOf, ddtView, expectedDdtNumber, isShipmentDdt, issuedOf, languageOf, liveDdtOf, pdfFileIdOf, pdfFileIdsOf, readAnyDdt, readDdt, readDdtFacts, type AnyDdtRow, type DdtRow, type DdtView } from './store'
 // B-W2b-254 (PRD-272): the one compliance gate at the shipment (certificate coverage locked by the law, the operator, every requirement that blocks it).
-import { shipmentGate } from '../../compliance/gates/at-steps'
 import { withGateRecords } from '../../compliance/gates/gate'
 // B-W2b-304 (SAL-241): a shipment held for credit is written with its request after the rollback.
 import { withCreditHolds } from '../../sales/credit/check'
@@ -88,6 +86,8 @@ import { withCreditHolds } from '../../sales/credit/check'
 
 /** The DDT's request as the routes pass it. */
 export interface IssueBody extends DdtRequest {
+  /** With `ship`: the press prints the box labels itself (../finish), so one that is not true any more is not asked about. */
+  readonly printsLabels?: boolean | undefined
   readonly version?: number | undefined
   readonly internalNote?: string | null | undefined
   /** B-W2b-19 (Intrastat): the mode of transport the DDT keeps; default the shipment's. */
@@ -197,32 +197,32 @@ export async function shipGoods(tools: CommandTools, shipment: ShipmentHeader, o
 }
 
 /**
- * PPE leaves only with its EU Declaration of Conformity and user information (B-W1-49; Reg. (EU) 2016/425 art. 8(7),
- * 8(8)): inside the shipping command, after its state check, a 409 with the compliance step's words when a PPE style's
- * documents are not on file for its frozen revision (modules/shipping/documents shipmentDocumentBlockers).
- *
- * owr-ov-d1 (BLOCKS D15; the Owner 2026-12-04, his case: different drafts, or everything in one PDF): a WARNING of the override
- * kit (`override/PPE_PAPERS_NOT_ON_FILE`) that a person with compliance.gates.override over the shipment passes with a reason
- * ("The papers travel": attested, in the audit row's `after.overridden`); for anyone else a stop (`check/…`) as before. Goods that go
- * outside the EU: the same warning, passed with a reason by whoever may let them leave.
+ * What is asked before the goods leave (../leaving/door.ts askAtTheDoor), with what only this door asks: a change of the customer's package
+ * that waits for its answer, who fetched the goods, the bag and the tag that nobody ticked. The papers of the law are a stop for the EU that a
+ * person with compliance.gates.override passes with a reason ("The papers travel"); outside it, a reason of whoever lets them leave.
+ * `boxLabels` false: this press prints the box labels itself. Answers the warnings to keep on the row.
  */
-async function assertDocumentsTravel(tools: CommandTools, shipment: ShipmentHeader, papers: { readonly mayPass: boolean; readonly override?: OverrideInput | undefined }): Promise<void> {
+async function assertMayLeave(
+  tools: CommandTools,
+  shipment: ShipmentHeader,
+  asked: { readonly mayPass: boolean; readonly toOurWarehouse: boolean; readonly boxLabels: boolean; readonly override?: OverrideInput | undefined; readonly overrides?: readonly OrderWarningKind[] | undefined },
+): Promise<OrderWarningKind[]> {
   // A change of the customer's package that it has not answered: "Send as last agreed", one press.
   const waits = await changeWaitsCheck(tools, shipment)
-  // owr-ov-d2 (BLOCKS D43): with the customer's collection (who, the plate, the signed DDT), all the leaving warnings at once —
-  // one window, one reason (shipGoods then skips its own collection check: `collectionChecked`).
-  const checks = [
+  const open = await packagingOpenOf(tools.tx, shipment.id)
+  const { warnings, passed } = await askAtTheDoor(tools, shipment, {
+    toOurWarehouse: asked.toOurWarehouse,
     // The EU's law stops goods for the EU, also when they lie in our warehouse first (../documents/law.ts).
-    ...(await lawPapersChecks(tools.tx, shipment.id, { holds: await lawHoldsFor(tools.tx, shipment), mayPass: papers.mayPass })),
-    ...(await collectionChecksOf(tools, shipment)),
-    // The hang tag, the paper for the user and the bag: left to packing by the final check, and ticked by nobody there.
-    ...[await packagingOpenOf(tools.tx, shipment.id)].filter((check): check is CheckResult => check !== null),
-    ...(waits ? [waits] : []),
-  ]
-  const passed = await passChecks(tools, checks, papers.override)
+    law: { holds: await lawHoldsFor(tools.tx, shipment), mayPass: asked.mayPass },
+    // shipGoods then skips its own collection check: `collectionChecked`.
+    more: [...(waits ? [waits] : []), ...(await collectionChecksOf(tools, shipment)), ...(open ? [open] : [])],
+    boxLabels: asked.boxLabels,
+    override: asked.override,
+    // What was seen and passed at the packing is not asked again.
+    overrides: [...(asked.overrides ?? []), ...(await seenAtPacking(tools.tx, shipment))],
+  })
   if (shipment.packageId && passed.some((check) => check.code === PACKAGE_CHANGE_WAITS)) await goesAsAgreed(tools, shipment.packageId)
-  // B-W2b-254: then the requirements that block the shipment (a refusal is a 409 in words; withGateRecords writes its GateEvent).
-  await shipmentGate(tools, shipment.id)
+  return warnings
 }
 
 const shipmentState = async (tools: CommandTools, shipmentId: string) => {
@@ -274,10 +274,9 @@ export async function issueInCommand(tools: CommandTools, shipmentId: string, co
   const facts = await readDdtFacts(tools.tx, current, company)
   const state = issueStateProblems(current.status, facts.liveDdtNumber, body.ship === true, sendOnOf(facts, body))
   if (state.length > 0) throw new InvalidStateError(state.join(' '))
-  if (body.ship === true) await assertDocumentsTravel(tools, current, { mayPass: mayPassPapers, override: body.override })
   // owb- (S3 ss1 step 1.4; settle L2): the goods leave now — to the customer, a payment due is a warning passed on (409 until then);
   // to our own warehouse first, none (the goods stay ours).
-  const passed = body.ship === true ? checkWarnings(await leavingWarningsOf(tools.tx, current, { toOurWarehouse: Boolean(facts.warehouseLeg) }), [...(body.overrides ?? []), ...(await seenAtPacking(tools.tx, current))]) : []
+  const passed = body.ship === true ? await assertMayLeave(tools, current, { mayPass: mayPassPapers, toOurWarehouse: Boolean(facts.warehouseLeg), boxLabels: body.printsLabels !== true, override: body.override, overrides: body.overrides }) : []
   const { draft, problems } = draftDdt(facts, body, tools.now)
   if (problems.length > 0) throw issues(problems)
   const layout = layoutProblems(draft, facts)
@@ -548,13 +547,12 @@ export async function shipShipment(
 export async function shipInCommand(
   tools: CommandTools,
   shipmentId: string,
-  body: { periodLockOverride?: PeriodLockOverride | undefined; shippedAt?: string | undefined; reason?: string | null | undefined; overrides?: readonly OrderWarningKind[] | undefined; override?: OverrideInput | undefined },
+  body: { periodLockOverride?: PeriodLockOverride | undefined; shippedAt?: string | undefined; reason?: string | null | undefined; overrides?: readonly OrderWarningKind[] | undefined; override?: OverrideInput | undefined; /** The press prints the box labels itself (../finish). */ printsLabels?: boolean | undefined },
   mayPassPapers: boolean,
 ): Promise<void> {
   const current = await lockedStatus(tools, shipmentId, ['PACKED'], 'it leaves')
   const facts = { ...(await shipmentFacts(tools.tx, current.id)), ddtRequired: current.ddtRequired }
   assertTransition(shipmentMachine, current.status, 'SHIPPED', facts)
-  await assertDocumentsTravel(tools, current, { mayPass: mayPassPapers, override: body.override })
   const live = await liveDdtOf(tools.tx, current.id)
   // ── B-OS-014: handed over at a time the office types (not ahead of now, not before packing nor the DDT; a reason when past) ──
   const reason = body.reason?.trim() ? body.reason.trim() : null
@@ -568,7 +566,7 @@ export async function shipInCommand(
   // ── end B-OS-014 ──
   // owb- (S3 ss1 step 1.4; settle L2, R39 (a)): to the customer, an open before-shipping payment step is a warning passed on (409
   // in words until the body's `overrides` names it; then this row keeps `passedWarnings`); to our own warehouse first, none.
-  const passed = checkWarnings(await leavingWarningsOf(tools.tx, current, { toOurWarehouse: (await legOf(tools.tx, current.id)) !== null }), [...(body.overrides ?? []), ...(await seenAtPacking(tools.tx, current))])
+  const passed = await assertMayLeave(tools, current, { mayPass: mayPassPapers, toOurWarehouse: (await legOf(tools.tx, current.id)) !== null, boxLabels: body.printsLabels !== true, override: body.override, overrides: body.overrides })
   const serials = await shipGoods(tools, current, { periodLockOverride: body.periodLockOverride, ...(shippedAt ? { shippedAt } : {}) /* B-OS-014 */, collectionChecked: true /* owr-ov-d2 */ })
   tools.audit({
     recordType: 'Shipment',

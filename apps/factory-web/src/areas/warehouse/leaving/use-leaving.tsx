@@ -1,40 +1,36 @@
 'use client'
 
 import { useState, type ReactElement } from 'react'
-import { FileWarning, RotateCcw } from 'lucide-react'
+import { RotateCcw } from 'lucide-react'
 import { Banner, Field, useToast } from '@nexus/ui/components'
 import { FilterChip } from '@nexus/ui/primitives'
-import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { plateOf } from '@nexus/factory-domain/shipping/collection/rules'
 import { newIdempotencyKey } from '../../../lib/api/client'
-import { companyPrefix } from '../../../lib/session/session'
 import { Textarea } from '../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { useMailNow } from '../../../lib/mail-now/context'
 import { useUndo } from '../../../lib/undo/use-undo'
-import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
 import { WindowShell } from '../../../lib/window-shell/view/WindowShell'
-import { readUndo, shipShipment, undoDelivered, undoFetched, undoShipped, type UndoRead } from '../shipments/api'
+import { getShipment, readUndo, shipShipment, undoDelivered, undoFetched, undoShipped, type UndoRead } from '../shipments/api'
 import { openPdfWhenMade } from '../box-labels/open-pdf'
 import { finishPack, papersOf, readPack } from '../pack-window/api'
-import { BorderPapers } from '../papers-needed/BorderPapers'
 import { printsItself } from '../pack-window/model'
 import { OldNoteWindow } from './view/OldNoteWindow'
 import { recordCollection } from '../shipments/collection/api'
-import { OpenWindow } from './view/OpenWindow'
-import { WhoTookWindow, type WhoTook } from './view/WhoTookWindow'
+import { passedOf, WHO_TOOK, type DoorDraft, type DoorItem, type Passed } from './door'
+import { DoorWindow } from './DoorWindow'
 import '../pack-window/pack-window.css'
-import { answerFor, BACK_STOPS, backLines, LEAVING_NS, nextQuestion, numbers, oldNotes, stoppedOf, undoArrivalWith, undoFetchedWith, undoWith, warningsOf, WHO_TOOK, WHY, whyHeld, type LeavingRow, type Passed, type Stopped, type Waiting } from './model'
+import { BACK_STOPS, backLines, doorItems, LEAVING_NS, numbers, oldNotes, stoppedOf, undoArrivalWith, undoFetchedWith, undoWith, WHY, whyHeld, type LeavingRow, type Stopped, type Waiting } from './model'
 
 /**
  * "It left": one press for one shipment or for all that wait for the driver. It is written at once; the customer hears it after the Undo time.
  * The message carries Undo (who may take it back); later the same way stands in the row's menu, "Take back…", with a word why.
  *
  *   one whose note says another day than today asks first: a new note, and it left (the first choice), or the old one goes with it
- *   what a warning stops is asked once for all of the press, after those that may go have gone: what is open (a payment, the price) in one window (whose, one
- *   press), who took the goods a customer fetches in one, every other stop with its own yes · one that a law paper stops says which, with the way to it · of several, those
- *   that go are gone and the message names those that stay
+ *   what the door asks is asked once for all of the press, in one window, after those that may go have gone (./door.ts): the papers of the
+ *   law, labels, who fetched them, a payment, a price. One that waits for a paper of the law stays, the others go · the message names both
  */
 export interface Leaving {
   readonly left: (rows: readonly LeavingRow[]) => void
@@ -91,7 +87,7 @@ const NOTHING_YET: Before = { gone: [], stays: [], waiting: [] }
 /** Every new note went to a printer, or none was made: there is nothing to open. */
 class NoPaper extends Error {}
 
-const sentenceOf = (stopped: Stopped, t: (key: string) => string): string => (stopped.kind === 'papers' ? t('papers.text') : stopped.kind === 'said' ? (stopped.words ?? t(stopped.key)) : stopped.warnings.map((warning) => warning.words).join(' '))
+const sentenceOf = (stopped: Stopped, t: (key: string) => string): string => (stopped.kind === 'said' ? (stopped.words ?? t(stopped.key)) : stopped.stops.map((stop) => stop.words).join(' '))
 
 export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving {
   const api = useOfficeApi()
@@ -103,13 +99,11 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
   const mayTakeBack = session.permissions.includes('shipping.ship.undo')
   const mayTakeBackArrival = session.permissions.includes('shipping.delivery.undo')
   const [busy, setBusy] = useState(false)
-  /** What is asked now (`items`), what is asked after it, and what became of the others of the same press. */
-  const [ask, setAsk] = useState<({ readonly fresh: boolean; readonly before: Before } & NonNullable<ReturnType<typeof nextQuestion>>) | null>(null)
+  /** What the door asks now, and what became of the others of the same press. */
+  const [ask, setAsk] = useState<{ readonly fresh: boolean; readonly before: Omit<Before, 'waiting'>; readonly items: readonly Waiting[] } | null>(null)
   const [old, setOld] = useState<{ readonly rows: readonly LeavingRow[]; readonly prints: boolean } | null>(null)
   const [back, setBack] = useState<{ readonly row: LeavingRow; readonly read: UndoRead | null; readonly failed: boolean } | null>(null)
   const [why, setWhy] = useState('')
-  /** Goods that stay for a paper of the law: it is named, with who makes it. */
-  const [papersOfRow, setPapersOfRow] = useState<LeavingRow | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
 
   const sentence = (stopped: Stopped): string => sentenceOf(stopped, t)
@@ -134,8 +128,10 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
             gone.push(row)
           }
         } catch (error) {
-          const stopped = stoppedOf(error)
-          if (stopped.kind === 'ask') waiting.push({ row, stopped, passed })
+          const seen = stoppedOf(error)
+          // The old note may be annulled already, and the driver still holds it: the paper is printed again.
+          const stopped: Stopped = fresh && row.noteDay && seen.kind === 'said' && seen.key === 'problem.lost' ? { ...seen, key: 'problem.lostNote' } : seen
+          if (stopped.kind === 'ask') waiting.push({ row, stops: stopped.stops, passed })
           else stays.push({ row, stopped })
         }
       }
@@ -143,9 +139,8 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
       setBusy(false)
       onDone()
     }
-    // Asked once for all that wait for the same answer; the message comes after the last one.
-    const next = nextQuestion(waiting)
-    if (next) setAsk({ ...next, fresh, before: { gone, stays, waiting: next.later } })
+    // Asked once for all that wait; the message comes after the answer.
+    if (waiting.length > 0) setAsk({ items: waiting, fresh, before: { gone, stays } })
     else end({ gone, stays })
     return open
   }
@@ -153,13 +148,7 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
   const end = ({ gone, stays }: Pick<Before, 'gone' | 'stays'>) => {
     setAsk(null)
     said(gone)
-    // The first one that waits for a paper of the law opens it, with who makes it; the others are named.
-    const paper = stays.find(({ stopped }) => stopped.kind === 'papers')?.row ?? null
-    setPapersOfRow(paper)
-    for (const { row, stopped } of stays) {
-      if (row === paper) continue
-      toast(t('stays', { number: row.number, why: sentence(stopped) }), 'danger')
-    }
+    for (const { row, stopped } of stays) toast(t('stays', { number: row.number, why: sentence(stopped) }), 'danger')
   }
   /** One press, and the new notes after it: on the site's printer, else as one PDF (its tab opens on the press itself). */
   const press = (rows: readonly Going[], before: Before, fresh: boolean) => {
@@ -170,24 +159,41 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
       return papersOf(api, ids)
     }, 'delivery-notes.pdf').catch((error: unknown) => (error instanceof NoPaper ? undefined : toast(t('note.notOpened'), 'danger')))
   }
-  /** Who took the goods is kept on each of them, then they leave; the note they signed is still to come, and the history says so. */
-  const whoTook = async (who: WhoTook) => {
+  /**
+   * The answer to the door's question: those that may go leave with it; one that waits for a paper of the law stays and is named. Who took the
+   * goods is kept on each of them first; the note they signed is still to come, and the history says so.
+   */
+  const answered = async (draft: DoorDraft, going: readonly DoorItem[]) => {
     if (!ask) return
     setBusy(true)
     const items: Going[] = []
     const stays = [...ask.before.stays]
-    for (const item of ask.items) {
+    for (const { row, stops, passed } of ask.items) {
+      const item = going.find((one) => one.id === row.id)
+      if (!item) {
+        stays.push({ row, stopped: { kind: 'ask', stops } })
+        continue
+      }
       try {
-        const kept = await recordCollection(api, item.row.id, { version: item.row.version, collectedByName: who.name, ...(who.plate ? { vehiclePlate: who.plate } : {}) }, newIdempotencyKey())
-        items.push({ row: { ...item.row, version: kept.shipment.version }, passed: kept.missing.length === 0 ? item.passed : answerFor(item, { reason: t('took.reason'), codes: [WHO_TOOK] }) })
+        // A label that was printed moved the shipment on: the press names the version it has now.
+        const printed = draft.solved.some((key) => key.startsWith(`${row.id}.`))
+        let version = printed ? (await getShipment(api, row.id)).version : row.version
+        let whoReason: string | null = null
+        if (stops.some((stop) => stop.code === WHO_TOOK)) {
+          const plate = plateOf(draft.who.plate)
+          const kept = await recordCollection(api, row.id, { version, collectedByName: draft.who.name.trim(), vehiclePlate: plate || null }, newIdempotencyKey())
+          version = kept.shipment.version
+          if (kept.missing.length > 0) whoReason = t('took.reason')
+        }
+        items.push({ row: { ...row, version }, passed: passedOf(item, draft, passed, whoReason) })
       } catch (error) {
-        stays.push({ row: item.row, stopped: stoppedOf(error) })
+        stays.push({ row, stopped: stoppedOf(error) })
       }
     }
-    press(items, { ...ask.before, stays }, ask.fresh)
+    press(items, { ...ask.before, stays, waiting: [] }, ask.fresh)
   }
   /** What went is gone and says so; what was asked about stays. */
-  const notNow = () => (busy ? undefined : ask ? end(ask.before) : undefined)
+  const notNow = () => (busy || !ask ? undefined : end(ask.before))
   const askOldNotes = (rows: readonly LeavingRow[]) => {
     setOld({ rows, prints: false })
     readPack(api, oldNotes(rows)[0]!.id).then((facts) => setOld((now) => (now?.rows === rows ? { rows, prints: printsItself(facts) } : now)), () => undefined)
@@ -234,22 +240,9 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
     mayTakeBackArrival,
     windows: (
       <>
-        {ask?.question === 'WHO_TOOK' ? <WhoTookWindow rows={ask.items.map(({ row }) => row)} busy={busy} onClose={notNow} onGo={(who) => void whoTook(who)} /> : null}
-        {ask?.question === 'OPEN' ? (
-          <OpenWindow items={ask.items} busy={busy} onClose={notNow} onGo={() => press(ask.items.map((item) => ({ row: item.row, passed: answerFor(item, { reason: '', codes: [] }) })), ask.before, ask.fresh)} />
-        ) : null}
-        <DoItAnywayWindow
+        {ask ? (
           // A question of its own starts empty: no answer of the one before stands in it.
-          key={ask ? ask.items.map(({ row, passed }) => `${row.id}.${row.version}.${passed.override?.codes.length ?? 0}`).join() : 'none'}
-          open={ask?.question === 'OTHER'}
-          onClose={notNow}
-          warnings={ask?.question === 'OTHER' ? warningsOf(ask.items) : []}
-          act={{ words: t('act.left'), busy, run: (override: OverrideInput) => (ask ? press(ask.items.map((item) => ({ row: item.row, passed: answerFor(item, override) })), ask.before, ask.fresh) : undefined) }}
-        />
-        {papersOfRow && ask === null && old === null ? (
-          <WindowShell open onClose={() => setPapersOfRow(null)} icon={FileWarning} tone="yellow" title={t('papers.title', { number: papersOfRow.number })} subtitle={t('papers.text')}>
-            <BorderPapers shipmentId={papersOfRow.id} prefix={session.company ? companyPrefix(session.company.code) : ''} law />
-          </WindowShell>
+          <DoorWindow key={ask.items.map(({ row, stops }) => `${row.id}.${row.version}.${stops.length}`).join()} items={doorItems(ask.items)} busy={busy} onClose={notNow} onGo={(draft, going) => void answered(draft, going)} />
         ) : null}
         {old && ask === null ? (
           <OldNoteWindow

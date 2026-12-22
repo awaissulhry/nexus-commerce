@@ -1,21 +1,23 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
-import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { plateOf } from '@nexus/factory-domain/shipping/collection/rules'
 import { useToast } from '@nexus/ui/components'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
 import { useUndo } from '../../../lib/undo/use-undo'
-import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
-import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
 import { WithMessages } from '../../../record-panels/i18n'
 import { openPdfWhenMade } from '../box-labels/open-pdf'
 import { createShipment } from '../shipments/api'
 import { useLive } from '../shipments/hooks'
 import { PAPERS_NS } from '../papers-needed/model'
 import { useAskForPaper } from '../papers-needed/use-ask'
+import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
+import type { DoorDraft, Passed } from '../leaving/door'
+import { useDoor } from '../leaving/use-door'
+import { recordCollection } from '../shipments/collection/api'
 import { addLabelFile, finishNewPack, finishPack, leaveBox, openBox, papersOf, readNewPack, readPack, takeBackPack, type Finished, type PackFacts } from './api'
 import { bodyOf, createsOf, draftOf, eachBody, packHeld, packProblem, PACK_NS, papersSaid, printsItself, waitsSaid, type PackDraft, type PackFor, type PackProblem } from './model'
 import { PackWindowView } from './view/PackWindowView'
@@ -65,7 +67,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<PackProblem | null>(null)
   const [file, setFile] = useState<File | null>(null)
-  const [anyway, setAnyway] = useState<readonly OverrideWarning[] | null>(null)
+  const door = useDoor({ busy, act: t('act.both'), who: 'later' })
   const key = useRef<{ readonly body: string; readonly key: string } | null>(null)
   const opened = useRef(false)
   const shipmentId = target.kind === 'shipment' ? target.shipmentId : null
@@ -138,11 +140,16 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
   const held = facts && draft ? packHeld({ target, facts, draft, busy, other: other !== null }) : null
 
   // ── the press ──
-  const press = async (override?: OverrideInput) => {
+  const press = async (passed: Passed = {}, who: DoorDraft | null = null) => {
     if (!facts || !draft || held) return
     const creates = target.kind === 'orders' ? createsOf(target, draft) : []
     const each = draft.way === 'EACH' && target.kind === 'orders'
-    const work = target.kind === 'shipment' ? [{ body: { ...bodyOf(facts, draft), ...(override ? { override } : {}) }, create: null }] : creates.map((create) => ({ create, body: { ...(each ? eachBody(facts, draft, create.salesOrderId) : bodyOf(facts, draft)), ...(override ? { override } : {}) } }))
+    // What the door asked and the person passed goes with what the window said before the press.
+    const passedIn = (own: readonly OrderWarningKind[] | undefined) => {
+      const overrides = [...new Set([...(own ?? []), ...(passed.overrides ?? [])])]
+      return { ...(overrides.length > 0 ? { overrides } : {}), ...(passed.override ? { override: passed.override } : {}) }
+    }
+    const work = target.kind === 'shipment' ? [{ body: { ...bodyOf(facts, draft), ...passedIn(bodyOf(facts, draft).overrides) }, create: null }] : creates.map((create) => ({ create, body: { ...(each ? eachBody(facts, draft, create.salesOrderId) : bodyOf(facts, draft)), ...passedIn(bodyOf(facts, draft).overrides) } }))
     const text = JSON.stringify(work)
     if (key.current?.body !== text) key.current = { body: text, key: newIdempotencyKey() }
     const base = key.current.key
@@ -173,9 +180,9 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
       setBusy(false)
     }
     if (done.length === 0) {
-      const warnings = overrideWarningsOf(failed)
-      if (warnings) return setAnyway(warnings)
-      setAnyway(null)
+      const order = target.kind === 'orders' ? target.orders[0] : undefined
+      if (door.ask(failed, { id: shipmentId ?? '', orderId: order?.id, number: facts.shipment?.number ?? order?.number ?? '' }, (next, said) => void press(next, said), passed)) return
+      door.close()
       const said = packProblem(failed)
       setProblem(said)
       if (said.reload) void read(draft.way, draft.warehouseId, null)
@@ -184,7 +191,9 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
     // It is packed, whatever became of the print: the message says what is true, and Undo takes all of it back.
     key.current = null
     opened.current = false
-    setAnyway(null)
+    door.close()
+    // Who fetched the goods is kept once they are packed and gone (before it, there is nothing to write it on).
+    if (who?.who.name.trim() && done.every((entry) => entry.left)) for (const entry of done) void recordCollection(api, entry.shipment.id, { collectedByName: who.who.name.trim(), ...(plateOf(who.who.plate) ? { vehiclePlate: plateOf(who.who.plate) } : {}) }, newIdempotencyKey()).catch(() => undefined)
     onDone?.()
     onClose()
     const made = target.kind === 'orders'
@@ -248,7 +257,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
           onDraftOnly: () => void draftOnly(),
         }}
       />
-      <DoItAnywayWindow open={anyway !== null} onClose={() => setAnyway(null)} warnings={anyway ?? []} act={{ words: t('act.both'), run: (override) => void press(override), busy }} />
+      {door.window}
     </>
   )
 }

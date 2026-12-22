@@ -120,6 +120,11 @@ describe('a wrong shipment, found two days later', () => {
 })
 
 describe('what the customer hears', () => {
+  // This world only has an address for notices; mail goes from here once the company has its own address for talking.
+  beforeAll(async () => {
+    await w.force(`INSERT INTO "EmailIdentity" SELECT * FROM jsonb_populate_record(NULL::"EmailIdentity", (SELECT to_jsonb(e) || jsonb_build_object('id', $1::uuid, 'kind', 'CONVERSATION', 'fromAddress', 'talk@' || e.domain, 'isDefault', true) FROM "EmailIdentity" e WHERE e."companyId" = $2 LIMIT 1))`, [newId(), w.companyId])
+  })
+
   it('told that it left: hears once that it did not; the next leaving is news again', async () => {
     const id = await left(1, '52')
     await w.admin(`UPDATE "ShippingSettings" SET "customerNoticeOn" = true WHERE id = $1`, [w.siteId])
@@ -152,8 +157,6 @@ describe('what the customer hears', () => {
     const contact = newId()
     await w.force(`UPDATE "PartyContact" SET status = 'ARCHIVED', "archivedAt" = now() WHERE "partyId" = $1 AND status = 'ACTIVE'`, [w.alpha]).catch(() => w.force(`UPDATE "PartyContact" SET status = 'ARCHIVED' WHERE "partyId" = $1 AND status = 'ACTIVE'`, [w.alpha]))
     await w.force(`INSERT INTO "PartyContact" (id, "tenantId", "partyId", name, email, roles, status) SELECT $1, "tenantId", id, 'Seed Quality', 'quality@seed-racing.example', ARRAY['QUALITY']::"PartyContactRole"[], 'ACTIVE' FROM "Party" WHERE id = $2`, [contact, w.alpha])
-    // This world only has an address for notices; the papers go out on the shipment's own conversation.
-    await w.force(`INSERT INTO "EmailIdentity" SELECT * FROM jsonb_populate_record(NULL::"EmailIdentity", (SELECT to_jsonb(e) || jsonb_build_object('id', $1::uuid, 'kind', 'CONVERSATION', 'fromAddress', 'talk@' || e.domain, 'isDefault', true) FROM "EmailIdentity" e WHERE e."companyId" = $2 LIMIT 1))`, [newId(), w.companyId])
     const papers = shipDocumentsHandler({ files: () => files })
     const linksOf = async () => (await w.admin<Json>(`SELECT count(*)::int AS n FROM "OneOffLink" WHERE "recordId" = $1 AND purpose = 'DOCUMENT_VIEW'`, [id]))[0]!.n as number
     const heard = () => mails('shipping.taken_back').filter((mail) => mail.raw.includes('quality@seed-racing.example')).length

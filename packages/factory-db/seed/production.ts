@@ -32,7 +32,7 @@ import { seed as seedFloorAuth } from './floor-auth'
 import { seed as seedInventory, type InventorySeed } from './inventory'
 import { seedWorkerNotice } from './privacy'
 import { seedDepartmentOfKind } from './product' // owb-b1: the department of a seeded route step
-import { seedAt, seedHappened } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar; owr-b-89: what happened stays as written
+import { LABELS_COUNTED_SINCE, seedAt, seedHappened } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar; owr-b-89: what happened stays as written
 
 /**
  * The production seed, per tenant of seed/_core.ts: the golden flow's stages 10-work-order, 11a-issue, 11b-cut and
@@ -453,7 +453,7 @@ export async function seed(context: SeedContext): Promise<ProductionSeed> {
         SIZES.map(({ code: size }) => ({ colourway: code, size, quantity: GRID[code][size], cellId: cellIds[`${code}-${size}`] })),
       )
       const { sizes, operations, materials } = parts(key, workOrderId, cells)
-      await tx.workOrderSize.createMany({ data: sizes })
+      await tx.workOrderSize.createMany({ data: sizes.map((size) => ({ ...size, labelsCountedFrom: LABELS_COUNTED_SINCE })) })
       await tx.workOrderOperation.createMany({ data: operations })
       await tx.workOrderMaterial.createMany({ data: materials })
       // The release: the frozen spec (revision, its label template), the batch number (MES-076).

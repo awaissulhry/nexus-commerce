@@ -107,9 +107,8 @@ describe('one press in the office', () => {
   })
 
   it('gives label and note as one PDF', async () => {
-    const answer = await w.office('warehouse', 'POST', path(shipment.id, 'papers'), {}).catch((error: unknown) => error)
-    // The helper reads JSON; a PDF is none: the bytes say what it is.
-    expect(String(answer)).toMatch(/PDF|JSON|Unexpected/)
+    const answer = await w.office('warehouse', 'POST', path(shipment.id, 'papers'), {})
+    expect([answer.status, answer.text.slice(0, 5)]).toEqual([200, '%PDF-'])
     const file = await w.admin<Json>(`SELECT "marksPrintedAt" FROM "Parcel" WHERE "shipmentId" = $1`, [shipment.id])
     expect(file[0]!.marksPrintedAt).not.toBeNull()
   })

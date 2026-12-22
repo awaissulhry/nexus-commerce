@@ -1,8 +1,7 @@
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { ORDER_WARNING_KINDS, type OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import { DELIVERY_UNDO, SHIP_UNDO, SHIP_UNDO_STOPS, type ShipUndoStopCode } from '@nexus/factory-domain/shipping/undo'
 import { isApiError, issuePath } from '../../../lib/api/errors'
-import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
+import { doorStopsOf, type DoorItem, type DoorStop, type Passed } from './door'
 
 /** "It left" and its way back, the rules: what stops it, what is asked, and what is said. Pure. */
 
@@ -27,23 +26,16 @@ export interface LeavingRow {
 /** Those whose note says another day: asked once, for all of the press. */
 export const oldNotes = (rows: readonly LeavingRow[]): LeavingRow[] => rows.filter((row) => typeof row.noteDay === 'string')
 
-/** Why a shipment stays: warnings the person may pass (each with its own yes) or a sentence. */
+/** Why a shipment stays: what the door asks about it (./door.ts, one window) or a sentence. */
 export type Stopped =
-  | { readonly kind: 'ask'; readonly warnings: readonly OverrideWarning[]; /** What leaving asks (sales/warnings/kinds), passed by its own list. */ readonly open: boolean }
-  | { readonly kind: 'papers'; readonly words: string }
+  | { readonly kind: 'ask'; readonly stops: readonly DoorStop[] }
   | { readonly kind: 'said'; readonly key: string; readonly words: string | null }
-
-const WARNING = 'warning/'
-/** The kinds one of them was asked about. */
-export const kindsOf = (items: readonly Pick<Waiting, 'stopped'>[]): OrderWarningKind[] => ORDER_WARNING_KINDS.filter((kind) => items.some(({ stopped }) => stopped.open && stopped.warnings.some((warning) => warning.code === kind)))
 
 export function stoppedOf(error: unknown): Stopped {
   if (!isApiError(error)) return { kind: 'said', key: 'problem.lost', words: null }
   const paths = error.issues.map(issuePath)
-  if (paths.length > 0 && paths.every((path) => path.startsWith(WARNING))) return { kind: 'ask', open: true, warnings: error.issues.map((issue) => ({ code: issuePath(issue).slice(WARNING.length), words: issue.message ?? '' })) }
-  const warnings = overrideWarningsOf(error)
-  if (warnings) return { kind: 'ask', open: false, warnings }
-  if (paths.some((path) => path.startsWith('check/PPE_PAPERS'))) return { kind: 'papers', words: error.message }
+  const stops = doorStopsOf(error)
+  if (stops) return { kind: 'ask', stops }
   if (paths.some((path) => path.split(/[./]/).includes('version'))) return { kind: 'said', key: 'problem.moved', words: null }
   if (error.kind === 'forbidden') return { kind: 'said', key: 'problem.forbidden', words: null }
   const stop = paths.find((path) => path.startsWith('refusal/'))?.slice('refusal/'.length) ?? ''
@@ -52,41 +44,18 @@ export function stoppedOf(error: unknown): Stopped {
   return { kind: 'said', key: 'problem.lost', words: null }
 }
 
-/** What goes with the press the second time: what leaving asks is passed by its own list, every other stop by the override kit. */
-export const passedWith = (stopped: Extract<Stopped, { kind: 'ask' }>, override: OverrideInput, before: Passed = {}): Passed => (stopped.open ? { ...before, overrides: [...new Set([...(before.overrides ?? []), ...kindsOf([{ stopped }])])] } : { ...before, override })
-export interface Passed {
-  readonly overrides?: readonly OrderWarningKind[]
-  readonly override?: OverrideInput
-}
-
 /** One that waits for an answer, with what was passed for it before. */
 export interface Waiting {
   readonly row: LeavingRow
-  readonly stopped: Extract<Stopped, { kind: 'ask' }>
+  readonly stops: readonly DoorStop[]
   readonly passed: Passed
 }
-/** The stop of goods the customer fetches: who took them, with which plate, and the note they signed (apps/factory-api shipping/collection). */
-export const WHO_TOOK = 'COLLECTION_INCOMPLETE'
-/** OPEN: a payment, or something about the price, is still open. WHO_TOOK: the customer fetches them, and nobody wrote who took them. OTHER: each stop with its own yes. */
-export type Question = 'OPEN' | 'WHO_TOOK' | 'OTHER'
-const ORDER: readonly Question[] = ['OPEN', 'WHO_TOOK', 'OTHER']
-const questionOf = ({ stopped }: Waiting): Question => (stopped.open ? 'OPEN' : stopped.warnings.every((warning) => warning.code === WHO_TOOK) ? 'WHO_TOOK' : 'OTHER')
-/** What is asked next, once for all it is about. Null: nothing waits. */
-export function nextQuestion(waiting: readonly Waiting[]): { readonly question: Question; readonly items: readonly Waiting[]; readonly later: readonly Waiting[] } | null {
-  const question = ORDER.find((one) => waiting.some((item) => questionOf(item) === one))
-  return question ? { question, items: waiting.filter((one) => questionOf(one) === question), later: waiting.filter((one) => questionOf(one) !== question) } : null
-}
-/** The warnings of one question: of several shipments each says which. */
-export const warningsOf = (items: readonly Waiting[]): OverrideWarning[] => items.flatMap(({ row, stopped }) => stopped.warnings.map((warning) => (items.length > 1 ? { ...warning, words: `${row.number}: ${warning.words}` } : warning)))
-/** The one answer, for one of them: only what stopped it. */
-export function answerFor(item: Waiting, override: OverrideInput): Passed {
-  const own = new Set(item.stopped.warnings.map((warning) => warning.code))
-  const ticked = override.ticked?.filter((code) => own.has(code))
-  return passedWith(item.stopped, { reason: override.reason, codes: override.codes.filter((code) => own.has(code)), ...(ticked && ticked.length > 0 ? { ticked } : {}) }, item.passed)
-}
+/** Those that wait, as the one window shows them. */
+export const doorItems = (waiting: readonly Waiting[]): DoorItem[] => waiting.map(({ row, stops }) => ({ id: row.id, number: row.number, customer: row.customer, stops }))
+
 /** Whose they are: each customer once, with their shipments. */
-export function byCustomer(rows: readonly LeavingRow[]): { readonly customer: string; readonly rows: readonly LeavingRow[] }[] {
-  const found = new Map<string, LeavingRow[]>()
+export function byCustomer<Row extends { readonly customer?: string | undefined }>(rows: readonly Row[]): { readonly customer: string; readonly rows: readonly Row[] }[] {
+  const found = new Map<string, Row[]>()
   for (const row of rows) found.set(row.customer ?? '', [...(found.get(row.customer ?? '') ?? []), row])
   return [...found].map(([customer, theirs]) => ({ customer, rows: theirs }))
 }

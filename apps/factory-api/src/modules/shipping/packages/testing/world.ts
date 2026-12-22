@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url'
+import { labelsAreOn } from '../../../production/serials/testing/labels-on'
 import type { FastifyInstance } from 'fastify'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
@@ -56,7 +57,7 @@ export interface World {
   /** `planner`: who plans shipments; `planningDesigner`: a factory designer who plans them too; `reader`: who only reads them; `shipper`: answers, and may let goods leave without their papers on file;
    *  `designer`: reads files and orders, as a designer of the factory does; `fileReader`: the same, and plans shipments; `warehouse`, `sales`:
    *  the real roles, with their real rights. */
-  office(session: 'answerer' | 'second' | 'betaOnly' | 'planner' | 'reader' | 'planningDesigner' | 'shipper' | 'designer' | 'fileReader' | 'warehouse' | 'sales', method: 'GET' | 'POST' | 'PUT', url: string, body?: unknown): Promise<{ status: number; body: Json; text: string }>
+  office(session: 'answerer' | 'second' | 'betaOnly' | 'planner' | 'reader' | 'planningDesigner' | 'shipper' | 'designer' | 'fileReader' | 'warehouse' | 'sales', method: 'GET' | 'POST' | 'PUT' | 'PATCH', url: string, body?: unknown): Promise<{ status: number; body: Json; text: string }>
   floor(session: 'pia' | 'otto', method: 'GET' | 'POST', url: string, body?: unknown): Promise<{ status: number; body: Json; text: string }>
   /** The same with an Idempotency-Key, as a tablet sends every write. */
   floorKeyed(session: 'pia' | 'otto', method: 'POST', url: string, body: unknown, key: string): Promise<{ status: number; body: Json; text: string }>
@@ -98,6 +99,8 @@ export async function packagesWorld(namespace: string): Promise<World> {
     })
     await client.portalSettings.create({ data: { id: alpha, partyId: alpha, portalOn: true }, select: { id: true } })
   })
+  // Its garments are released by rows of their own: each has its label.
+  await labelsAreOn(admin)
   await admin(`INSERT INTO "NumberSeries" (id, "tenantId", "companyId", kind, code, "scopeKey", reset, pattern, fiscal) VALUES ($1, $2, $3, 'SHIPMENT', 'MAIN', 'ALL', 'NEVER', 'SH-{N:5}', false) ON CONFLICT DO NOTHING`, [newId(), tenantId, companyId])
 
   // The other customer, with a portal of its own.
@@ -194,9 +197,11 @@ export async function packagesWorld(namespace: string): Promise<World> {
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
     { database: h.database, clock: h.clock, routesRoot: fileURLToPath(new URL('../../../..', import.meta.url)), authenticate: testAuthenticator((request) => sessions[String(request.headers['x-test-session'])] ?? null) },
   )
-  const call = async (session: string, method: 'GET' | 'POST' | 'PUT', url: string, body?: unknown, key?: string) => {
+  const call = async (session: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH', url: string, body?: unknown, key?: string) => {
     const response = await app.inject({ method, url, headers: { 'x-test-session': session, ...(key ? { 'idempotency-key': key } : {}) }, ...(body === undefined ? (method === 'GET' ? {} : { payload: {} }) : { payload: body as object }) })
-    return { status: response.statusCode, body: response.json() as Json, text: response.body }
+    // A paper answers with its PDF, everything else with JSON.
+    const pdf = String(response.headers['content-type'] ?? '').startsWith('application/pdf')
+    return { status: response.statusCode, body: pdf ? {} : (response.json() as Json), text: response.body }
   }
   return {
     h,

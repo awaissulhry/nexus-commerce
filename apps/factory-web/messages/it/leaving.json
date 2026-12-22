@@ -22,7 +22,8 @@
     "forbidden": "Il tuo ruolo non lo fa. Chiedi al magazzino.",
     "said": "Ora non può partire.",
     "credit": "Il cliente è oltre il fido. Chiedi un sì all'amministrazione.",
-    "creditAsked": "Il cliente è oltre il fido. Il sì è stato chiesto."
+    "creditAsked": "Il cliente è oltre il fido. Il sì è stato chiesto.",
+    "lostNote": "Nessuna risposta. Guarda la riga: se è partita, stampa di nuovo il documento, quello vecchio è annullato."
   },
   "back": {
     "title": "Riprendere {number}?",
@@ -72,14 +73,8 @@
     "keep_other": "Partite con i documenti vecchi",
     "notOpened": "I documenti nuovi non si sono aperti. Aprili da ogni riga prima che l'autista vada via."
   },
-  "papers": {
-    "title": "{number} non può ancora partire",
-    "text": "Manca un documento di legge."
-  },
   "unpaid": {
     "title": "Un pagamento è ancora aperto",
-    "sub_one": "Era dovuto prima della partenza",
-    "sub_other": "Era dovuto prima della partenza di queste {count}",
     "of": "{customer}: {numbers}",
     "what": "La storia ricorda che sono partite lo stesso, con il tuo nome.",
     "go_one": "È partita lo stesso",
@@ -99,5 +94,38 @@
   },
   "open": {
     "title": "C’è ancora qualcosa di aperto"
+  },
+  "door": {
+    "title": {
+      "papers": "Manca un documento di legge",
+      "labels": "Alcuni capi non hanno l’etichetta",
+      "box": "Un’etichetta della scatola va stampata di nuovo"
+    },
+    "labels": {
+      "done": "Ora ogni capo ha la sua etichetta."
+    },
+    "box": {
+      "print": "Stampala ora",
+      "pdf": "Aprila come PDF",
+      "done": "Stampata. Metti la nuova etichetta sulla scatola.",
+      "notPrinted": "Non si è stampata. Aprila come PDF.",
+      "notOpened": "Non si è aperta. Prova di nuovo."
+    },
+    "why": "Perché parte lo stesso",
+    "whyHint": "Resta nella storia con il tuo nome.",
+    "ready": {
+      "labels": "Le etichette le mette il cliente",
+      "box": "L’indirizzo è stato corretto a mano"
+    },
+    "held": {
+      "papers": "Prima il documento di legge.",
+      "tick": "Prima spunta ogni riga.",
+      "why": "Stampala, o di’ perché parte senza."
+    },
+    "some_one": "{count} è partita",
+    "some_other": "{count} sono partite",
+    "stay_one": "{numbers} resta qui: manca un documento di legge.",
+    "stay_other": "{numbers} restano qui: manca un documento di legge.",
+    "papersBehind": "La finestra dietro a questa dice quale, e chi lo fa."
   }
 }

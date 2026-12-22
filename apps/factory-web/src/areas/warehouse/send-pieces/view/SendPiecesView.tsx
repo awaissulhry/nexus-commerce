@@ -27,8 +27,6 @@ export interface SendPiecesModel {
   readonly held: string | null
   readonly busy: boolean
   readonly problem: PiecesProblem | null
-  /** The papers of the law that are missing, each with who makes it: the press was refused for them. */
-  readonly law?: ReactNode
   readonly file: string | null
   readonly pictures?: ReadPictures | null
 }
@@ -63,12 +61,6 @@ export function SendPiecesView({ model, actions }: { readonly model: SendPiecesM
         {!facts && !model.readFailed ? <PartReading rows={4} /> : null}
         {facts?.held ? <Banner tone="warning" title={t(`why.${facts.held.code}`)} /> : null}
         {facts && draft && !(facts.held && facts.goods.length === 0) ? <Parts {...{ model, actions, facts, draft }} /> : null}
-        {model.law ? (
-          <>
-            <Banner tone="danger" title={t('problem.law')} />
-            {model.law}
-          </>
-        ) : null}
         {model.problem ? <Banner tone="danger" title={t(model.problem.key)}>{model.problem.detail}</Banner> : null}
       </div>
     </WindowShell>
