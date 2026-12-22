@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { evenShares, isOverLimit, orderTeamMode, suggestTeam, teamMarks, teamRowsProblems, type TeamRowIn } from './rules'
+import { evenShares, isOverLimit, onlyTeamOf, orderTeamMode, suggestTeam, teamMarks, teamRowsProblems, type TeamRowIn } from './rules'
 
 /** owb-ss5 step 5.1: the pure rules of an order's teams (written, not run in the build: Owner rule, checks at the end). */
 
@@ -80,5 +80,15 @@ describe('suggestTeam', () => {
     ).toBe('b')
     expect(suggestTeam([{ teamId: 'b', at: '2026-11-01T08:00:00.000Z', takesNewOrders: false }, { teamId: 'a', at: '2026-10-01T08:00:00.000Z', takesNewOrders: true }])).toBe('a')
     expect(suggestTeam([{ teamId: 'b', at: '2026-11-01T08:00:00.000Z', takesNewOrders: false }])).toBeNull()
+  })
+})
+
+describe('onlyTeamOf (an order without a team goes to it at the print)', () => {
+  it('is the one team that takes orders, and takes new ones now; with two or none a person chooses', () => {
+    const [a, b] = [{ id: 'a', takesNewOrders: true }, { id: 'b', takesNewOrders: false }]
+    expect(onlyTeamOf([a])).toBe(a)
+    expect(onlyTeamOf([])).toBeNull()
+    expect(onlyTeamOf([b])).toBeNull()
+    expect(onlyTeamOf([a, b])).toBeNull()
   })
 })

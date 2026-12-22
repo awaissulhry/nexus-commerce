@@ -43,9 +43,10 @@ const ids = { order: '', note: '', mail: '', held: '', request: '' }
 
 type Json = Record<string, any>
 const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await h.db.admin.query(sql, values)).rows as T[]
+// An order's conversation asks orders.view beside threads.read (./order-wall): both hold it, so the reader's 403 is about writing alone.
 const sessions = (): Record<string, SessionContext> => ({
-  writer: { audience: 'office', tenantId: world.tenantId, actorId: office.writer, grants: [{ permissions: ['threads.read', 'threads.post', 'sales.inquiries.manage', 'sales.inquiries.view'], companies: 'all', sites: 'all', parties: 'all' }] },
-  reader: { audience: 'office', tenantId: world.tenantId, actorId: office.reader, grants: [{ permissions: ['threads.read'], companies: 'all', sites: 'all', parties: 'all' }] },
+  writer: { audience: 'office', tenantId: world.tenantId, actorId: office.writer, grants: [{ permissions: ['threads.read', 'threads.post', 'orders.view', 'sales.inquiries.manage', 'sales.inquiries.view'], companies: 'all', sites: 'all', parties: 'all' }] },
+  reader: { audience: 'office', tenantId: world.tenantId, actorId: office.reader, grants: [{ permissions: ['threads.read', 'orders.view'], companies: 'all', sites: 'all', parties: 'all' }] },
 })
 const call = async (who: keyof typeof office, method: 'GET' | 'PUT' | 'DELETE' | 'POST', url: string) => {
   const response = await app.inject({ method, url, headers: { 'x-test-session': who, ...(method === 'GET' ? {} : { 'idempotency-key': `th091-key-${++run}` }) } })

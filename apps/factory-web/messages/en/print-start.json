@@ -67,6 +67,7 @@
     "problem": {
       "REVISION": "No released style revision: release one in Products › Products › Versions & changes.",
       "LABEL_TEMPLATE": "The garment label is missing or not active: set it in Compliance › Labels & marking.",
+      "LABEL_NUMBER": "{style} has no garment label. Each garment of it carries its own number, and the label shows the number: without a label no piece can be released.",
       "WORK_CENTRES": "The site lacks an active work centre for some operations.",
       "BOM": "The BOM does not cover every size and colourway: a new revision is needed.",
       "CELLS": "Some size cells cannot be made yet: the work order's release check names them.",
@@ -86,7 +87,7 @@
       "SIZE_RANGE": "Some sizes are not in the style's size range: go on with a reason.",
       "RELEASE_SCOPE": "Some cells are not released yet in the style's revision: go on with a reason.",
       "MEASUREMENTS": "A made-to-measure piece has no confirmed measurements: go on with a reason.",
-      "NO_LABEL": "The revision names no garment label: go on with a reason.",
+      "NO_LABEL": "{style} has no garment label. Without one, each release will ask you for a reason.",
       "REVISION_DRAFT": "The style's revision is a draft: the print releases it first, with your reason.",
       "LABEL_RETIRED": "The garment label is retired: go on with a reason.",
       "NO_WORK_CENTRE": "The site lacks a work centre for some operations: go on with a reason.",
@@ -97,6 +98,16 @@
       "SAME_SIZE_TWICE": "Lines {lines} are the same colour and size {size} of {style}: one work order holds one cell per colour and size. Make one of them its own work order first: Make work orders… in that line's menu.",
       "MAKING_SITE_INACTIVE": "The making site of {style} is not an active plant: choose another one in Make work orders… first.",
       "REVISION_OBSOLETE": "The order lines of {style} are made to revision {revision}, which is obsolete: a person who manages the products decides which revision they are made to."
+    },
+    "onlyTeam": {
+      "goes": "This order has no team yet: it goes to {team}.",
+      "why": "It is the only team here. Its team leader gives out the baskets.",
+      "leave": "Leave it without a team",
+      "left": "The order stays without a team.",
+      "give": "Give it to {team}",
+      "given": "The order went to {team}.",
+      "takenOff": "The order has no team now.",
+      "other": "The order has another team now: change it on the order."
     }
   },
   "held": {

@@ -12,7 +12,7 @@ export interface HeardCallLine {
 }
 
 export interface HeardSentence {
-  readonly key: 'heard.sent' | 'heard.sentTo' | 'heard.sentFloor' | 'heard.desk' | 'heard.nobody' | 'heard.seen' | 'heard.seenBy'
+  readonly key: 'heard.sent' | 'heard.sentTo' | 'heard.sentFloor' | 'heard.office' | 'heard.desk' | 'heard.nobody' | 'heard.seen' | 'heard.seenBy'
   readonly names?: string
   readonly tone: 'info' | 'danger'
 }
@@ -22,8 +22,10 @@ export function heardLineOf(call: HeardCallLine): HeardSentence | null {
   if (call.status === 'SEEN') return call.seenBy ? { key: 'heard.seenBy', names: call.seenBy, tone: 'info' } : { key: 'heard.seen', tone: 'info' }
   if (call.status !== 'SENT') return null
   const heard = call.heard ?? null
-  if (!heard || heard.at === 'OFFICE') return { key: 'heard.sent', tone: 'info' }
-  if (heard.at === 'DESIGN_DESK') return { key: 'heard.desk', tone: 'info' }
+  if (!heard) return { key: 'heard.sent', tone: 'info' }
+  if (heard.at === 'OFFICE') return { key: 'heard.office', tone: 'info' }
+  // A question to the designer: by name to who is on the order (an older server names nobody).
+  if (heard.at === 'DESIGN_DESK') return heard.names.length > 0 ? { key: 'heard.sentTo', names: heard.names.join(', '), tone: 'info' } : { key: 'heard.desk', tone: 'info' }
   if (!heard.now) return { key: 'heard.nobody', tone: 'danger' }
   return heard.names.length > 0 ? { key: 'heard.sentTo', names: heard.names.join(', '), tone: 'info' } : { key: 'heard.sentFloor', tone: 'info' }
 }

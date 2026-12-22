@@ -39,7 +39,7 @@ function List() {
   const search = useSearchParams()
   const pathname = usePathname()
   const router = useRouter()
-  const { answer, problem, retry, open, preview, windows } = useLogins(null)
+  const { answer, problem, retry, open, preview, rules, askRules, windows } = useLogins(null)
   const [query, setQuery] = useState('')
   const [shown, setShown] = useState(PAGE)
   const [making, setMaking] = useState(false)
@@ -60,8 +60,8 @@ function List() {
   return (
     <>
       <LoginsListView
-        model={{ answer, problem: problem ? access(problem) : null, now: new Date().toISOString(), filter, filters, query, brands, shown, hrefOf: (brand) => recordHref(prefix, SIDES[brand.customer ? 'customers' : 'suppliers'], brand.party.id, brand.customer ? 'people' : 'portal'), newBrand: session.permissions.includes('parties.manage') }}
-        actions={{ onFilter: pick, onQuery: setQuery, onMore: () => setShown((now) => now + PAGE), onNewBrand: () => setMaking(true), onOpen: open, onPreview: preview, onRetry: retry }}
+        model={{ answer, problem: problem ? access(problem) : null, now: new Date().toISOString(), filter, filters, query, brands, shown, hrefOf: (brand) => recordHref(prefix, SIDES[brand.customer ? 'customers' : 'suppliers'], brand.party.id, brand.customer ? 'people' : 'portal'), newBrand: session.permissions.includes('parties.manage'), rules }}
+        actions={{ onAskRules: askRules, onFilter: pick, onQuery: setQuery, onMore: () => setShown((now) => now + PAGE), onNewBrand: () => setMaking(true), onOpen: open, onPreview: preview, onRetry: retry }}
       />
       {windows}
       <NewBrand open={making} onClose={() => setMaking(false)} onChanged={retry} />
@@ -84,7 +84,7 @@ export function LoginsCard({ partyId, invites = false }: { readonly partyId: str
 
 function One({ partyId, invites }: { readonly partyId: string; readonly invites: boolean }) {
   const access = useT('portal-access')
-  const { answer, problem, retry, open, preview, windows } = useLogins(partyId)
+  const { answer, problem, retry, open, preview, rules, askRules, windows } = useLogins(partyId)
   const search = useSearchParams()
   const pathname = usePathname()
   const router = useRouter()
@@ -103,7 +103,7 @@ function One({ partyId, invites }: { readonly partyId: string; readonly invites:
   }, [brand, invites])
   return (
     <>
-      <LoginsCardView model={{ brand, problem: problem ? access(problem) : null, now: new Date().toISOString() }} actions={{ onOpen: open, onPreview: preview, onRetry: retry }} />
+      <LoginsCardView model={{ brand, rules: rules.find((entry) => entry.companyId === brand?.rulesMissingAt) ?? null, problem: problem ? access(problem) : null, now: new Date().toISOString() }} actions={{ onAskRules: askRules, onOpen: open, onPreview: preview, onRetry: retry }} />
       {windows}
     </>
   )

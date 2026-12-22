@@ -6,7 +6,8 @@ import { basketsAtPrint, MAX_BASKET_BLOCK, tooManyBasketsWords } from '@nexus/fa
 // owr-ov-b1 (BLOCKS B13, B14, B16; the override kit): the release's passable stops, named with one reason.
 import { overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { passChecks } from '../../../platform/overrides/overrides' // owr-ov-bmig (B4)
-import { RELEASE_OVERRIDE_WORDS } from '@nexus/factory-domain/production/work-orders/release-overrides'
+import { LABEL_NUMBER_PATH } from '@nexus/factory-domain/production/work-orders/release'
+import { NO_LABEL_PATH, RELEASE_OVERRIDE_WORDS } from '@nexus/factory-domain/production/work-orders/release-overrides'
 import { shareBasketsAtPrint } from '@nexus/factory-domain/production/order-teams/at-print'
 import {
   makingSiteInactiveWords, // FR-2 (R2 #16)
@@ -37,6 +38,7 @@ import { createWorkOrderInCommand, todayOfCommand, type ChangeWorkOrderSource } 
 import { basketsAtPrintBySite, designFilesOf, designWaitsOf, draftGroupsOf, goodsLinesOf, orderNow, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
 import { keepStructuresInCommand } from '../structures/keep' // owb-ss6 6.4 (b)
 import { dropMaterialMemo } from '../dispatch/material-memo'
+import { giveToOnlyTeam } from '../order-teams/no-team'
 
 /**
  * POST /production/orders/:orderId/print-and-start (production.print.start; owb- order workflow, S3 ss2 step 2.2; settles L1, L6,
@@ -62,7 +64,8 @@ import { dropMaterialMemo } from '../dispatch/material-memo'
  *      (basketsAtPrint: one garment a basket, small parts one a cell), `madeAtPrint` true, no cut log entry, the codes from the
  *      tenant's BUNDLE counter in blocks of ≤ 1000 — and NO production.bundle_created (the brand keeper reads it as CUTTING; the
  *      bench's attach emits it when the cuts go on). Elsewhere no basket: the cards say "Basket cards print at cutting on this site".
- *   8. the open OrderTeam rows that split the work take their baskets (shareBasketsAtPrint), in line order
+ *   8. an order without a team goes to its site's only open team, unless the person said no (`noTeam`; ../order-teams/no-team.ts); the
+ *      open OrderTeam rows that split the work take their baskets (shareBasketsAtPrint), in line order
  *   owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its KNOWN sizes — "Line N: N pieces still follow",
  *      a warning (no reason asked); the rest take a later work order of the same line when their sizes come
  *   9. ONE audit row on the SalesOrder (owr-print-override: with `warnings`, every warning the print went on past), the event
@@ -78,6 +81,8 @@ export interface PrintAndStartInput {
   readonly materialReason?: string | undefined
   /** owr-ov-b1 (the override kit): the release's passable stops the preview listed (`overrideCodes`), named with one reason. */
   readonly override?: OverrideInput | undefined
+  /** The person said no to "It goes to <the site's only team>" (the preview's `onlyTeam`): the order stays without a team. */
+  readonly noTeam?: boolean | undefined
 }
 
 /** A refusal of the print in words (409): its code as `refusal/<CODE>`, or every problem as `problem/<CODE>`. */
@@ -141,12 +146,15 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         await shareDesignsWithFloor(tools, { salesOrderId: current.id, atPrint: true, reason: 'Print and start the work: the floor sees the design of each line' })
 
         // 7. The baskets, where the site makes them at print.
-        const switches = await basketsAtPrintBySite(tx, drafts.map((draft) => draft.siteId))
+        const sites = [...new Set(drafts.map((draft) => draft.siteId))]
+        const switches = await basketsAtPrintBySite(tx, sites)
         const releasedHere = new Set(drafts.map((draft) => draft.id))
         const basketed = (await workOrdersOf(tx, lineIds)).filter((workOrder) => releasedHere.has(workOrder.id) && switches.get(workOrder.siteId))
         const made = await makeBasketsInCommand(tools, context, basketed, seqOf)
 
-        // 8. The teams that split the order's work take their baskets, in line order.
+        // 8. An order without a team goes to the site's only team (../order-teams/no-team.ts; the window said so). The teams that split
+        // the order's work take their baskets, in line order.
+        await giveToOnlyTeam(tools, current, sites, { actorId: context.actorId, leaveOut: body.noTeam === true })
         const teams = await tx.orderTeam.findMany({ where: { salesOrderId: current.id, endedAt: null }, select: { id: true, inCharge: true, basketShare: true, bundleIds: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
         const shares = shareBasketsAtPrint(teams.map((team) => ({ orderTeamId: team.id, inCharge: team.inCharge, basketShare: team.basketShare })), made.map((basket) => ({ bundleId: basket.id })))
         for (const team of teams) {
@@ -195,6 +203,12 @@ export interface PrintDraft {
   /** owr-ov-b3 (BLOCKS B9): its revision (a DRAFT one the release may release first). */
   readonly revisionId: string | null
   readonly made: boolean
+}
+
+/** The product a missing garment label is about: the window names it, and makes its label. */
+const labelParamsOf = (style: { readonly id: string; readonly code: string }): Record<string, ProblemParams> => {
+  const product = { style: style.code, styleId: style.id }
+  return { [NO_LABEL_PATH]: product, [LABEL_NUMBER_PATH]: product }
 }
 
 /**
@@ -289,8 +303,8 @@ export async function printChecksInCommand(
     const range = facts.style.sizes.join(', ')
     const outside = facts.cells.filter((cell) => cell.lineSeq !== null && !facts.style.sizes.includes(cell.size))
     const params = Object.fromEntries(outside.map((cell): [string, ProblemParams] => [`cells/${cell.id}/size`, { line: cell.lineSeq!, size: cell.size, range }]))
-    checks.push({ workOrderNumber: workOrder.number, checklist: checklistOf(facts, null), ...(outside.length > 0 ? { params } : {}) })
-    drafts.push({ id: workOrder.id, number: workOrder.number, siteId: workOrder.siteId, styleId: header.styleId, companyId: header.companyId, labelTemplateId: facts.label?.id ?? null, revisionId: header.styleRevisionId ?? null, made: !before.has(workOrder.id) })
+    checks.push({ workOrderNumber: workOrder.number, checklist: checklistOf(facts, null), params: { ...params, ...labelParamsOf(facts.style) } })
+    drafts.push({ id: workOrder.id, number: workOrder.number, siteId: workOrder.siteId, styleId: header.styleId, companyId: header.companyId, labelTemplateId: facts.label?.id ?? facts.ownLabel?.id ?? null, revisionId: header.styleRevisionId ?? null, made: !before.has(workOrder.id) })
   }
   return { drafts, checks, refusals }
 }

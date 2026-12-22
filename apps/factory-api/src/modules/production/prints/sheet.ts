@@ -3,6 +3,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { floorCustomer } from '@nexus/factory-domain/production/floor-customer'
+import { pageCodesOf } from '@nexus/factory-domain/production/print-start/page-code'
 import { cardPrintNo, cardShipped, pageKindOf, pagePrintNo } from '@nexus/factory-domain/production/print-start/prints'
 import { routeOfLine } from '@nexus/factory-domain/product/routing/route-of-line'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
@@ -21,8 +22,8 @@ import { measurementPlacementsOf, placeKey, placementsOf } from './placements' /
  *
  *   printId given     that print: FIRST — every design page and every basket made at it; AGAIN — the pages and cards it names
  *   printId left out  the order's CURRENT sheet for "Print again": every design page and every ACTIVE basket card of its FIRST print
- *   pages             a goods line's design page: its newest design file, the page, the line's WORK ORDER NUMBER as the QR (the
- *                     traveller's form; a work order has no scan id), the place of the code saved by Place the scan code
+ *   pages             a goods line's design page: its newest design file, the page, its QR — the code of the line's
+ *                     own basket, else its work order's number (factory-domain print-start/page-code) —, the place of the code saved by Place the scan code
  *                     (owb-ss2b; null: the usual place, top right, 20 mm), the print number ("Print N · date" from 2) — and
  *                     (owb-ss-f1d, fix list 1) right after it the line's MEASUREMENT page (`kind` MEASUREMENTS: its newest measurement
  *                     sheet, page 1, the same QR) on a FIRST print and the current sheet, only for a reader of measurements over the
@@ -67,6 +68,9 @@ export async function printSheet(caller: CommandCaller, orderId: string, query: 
     // Pages: FIRST / the current sheet — every design page (page 1 of each line with a design file), each followed by the line's
     // measurement page when there is one (owb-ss-f1d); AGAIN — its own (design pages).
     const places = await placementsOf(db, order.id) // owb-ss2b
+    // Each page carries the code of its own basket (factory-domain print-start/page-code).
+    const baskets = await printBasketsOf(db, workOrders.map((workOrder) => workOrder.id))
+    const codes = pageCodesOf({ lines, workOrders, baskets, nameOf: basketNoOf })
     // owr-s3-6 (COVERAGE O2): a measurement page's place, saved by Place the scan code's Measurement-page switch (its own table: the
     // design pages' table keeps a scan code off body data). Read only for a reader of measurements.
     const measurePlaces = seesSheets ? await measurementPlacementsOf(db, order.id) : new Map<string, { xMm: number; yMm: number; sizeMm: number }>()
@@ -92,7 +96,8 @@ export async function printSheet(caller: CommandCaller, orderId: string, query: 
           fileId: file.fileId,
           page: page.page,
           contentType: file.contentType,
-          qr: workOrder.number,
+          qr: codes.get(line.id)?.code ?? workOrder.number,
+          codeWords: codes.get(line.id)?.words ?? workOrder.number,
           workOrderNumber: workOrder.number,
           // owb-ss2b: the place saved for this line, file and page (ScanCodePlacement; owr-s3-6: a measurement page's own table); none:
           // the usual place, top right, 20 mm.
@@ -104,7 +109,6 @@ export async function printSheet(caller: CommandCaller, orderId: string, query: 
     })
 
     // Cards: FIRST — every basket made at print; the current sheet — every ACTIVE one; AGAIN — the ones it names.
-    const baskets = await printBasketsOf(db, workOrders.map((workOrder) => workOrder.id))
     const named = shown.kind === 'AGAIN' && asked ? new Set(shown.cards.map((card) => card.bundleId)) : null
     const chosen = baskets.filter((basket) => (named ? named.has(basket.id) : asked ? true : basket.status === 'ACTIVE'))
     const steps = await stepsOfWorkOrders(db, order.companyId, [...new Set(chosen.map((basket) => basket.workOrderId))])

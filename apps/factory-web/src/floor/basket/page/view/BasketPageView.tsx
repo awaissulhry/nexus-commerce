@@ -43,8 +43,9 @@ import { FloorDoItAnyway } from '../../../tasks/shared/view/FloorDoItAnyway'
 import { anywayActWords, type AnywayAct } from '../../anyway'
 import type { PinProblem } from '../../../tasks/shared/view/TaskParts' // owr-a-ns5: the PIN step's problems
 // The final check on this page: the points of a tile, "Not good", the signature, what a checked basket waits for.
-import { CheckCard } from '../../check/CheckCard'
-import { waitingCheckOf } from '../../check/model'
+import { AheadCard, CheckCard } from '../../check/CheckCard'
+import { waitingCheckOf, waitsAheadOf } from '../../check/model'
+import { LabelSheet, type LabelAction } from '../../check/LabelSheet'
 import { NotGoodSheet, type NotGoodAction, type NotGoodModel } from '../../check/NotGoodSheet'
 import { PointSheet, type PointSheetAction } from '../../check/PointSheet'
 import { SignSheet, type SignAction, type SignSheetModel } from '../../check/SignSheet'
@@ -154,6 +155,10 @@ export interface BasketPageViewModel {
   readonly notGoodPhoto?: boolean
   /** The signature of the press (the statement, then the PIN); null or absent: closed. */
   readonly sign?: SignSheetModel | null
+  /** No garment label can be printed for it: why it goes without one (null: not said), the window that asks it, the floor's language. */
+  readonly label?: { readonly reason: string | null; readonly open: boolean; readonly language: string } | null
+  /** This person signed the check a moment ago on this page (its release waits): the answer takes the first screen. */
+  readonly justPassed?: boolean
   /** Sent back with "Not good": what is wrong, in the reader's language; null or absent: it was not. */
   readonly sentBack?: string | null
 }
@@ -192,6 +197,7 @@ export type BasketPageAction =
   | NotGoodAction
   | { readonly type: 'notGoodPhotoClose' }
   | SignAction
+  | LabelAction
   | { readonly type: 'releaseChecked' }
 
 export function BasketPageView({
@@ -249,6 +255,7 @@ export function BasketPageView({
       />
       <PointSheet step={model.points ?? null} onAction={onAction} />
       <NotGoodSheet model={model.notGood ?? null} onAction={onAction} />
+      <LabelSheet open={model.label?.open ?? false} language={model.label?.language ?? 'en'} onAction={onAction} />
       <SignSheet model={model.sign ?? null} onAction={onAction} />
       <NoPhotoPin model={model.noPhoto?.stage === 'stepUp' ? model.noPhoto : null} onAction={onAction} />
     </FloorFrameView>
@@ -274,6 +281,7 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
   // owr-s5-19 step 13 (a) (look row W-82 (3); P/office.js:172 floor "Design page · Race suit 1"): the design window names what the basket
   // is (the product's name, and the part it carries when it carries one); none known: "Design page" alone.
   const waiting = waitingCheckOf(view.check)
+  const ahead = waitsAheadOf(view.check)
   const designTitle = view.basket.words.label ? tb('page.designTitle', { name: view.basket.words.label }) : designWord
 
   return (
@@ -315,6 +323,10 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
         </div>
       </header>
       <div className="fw-bk-stack">
+        {/* Checked, and its release waits: the first thing the page says (after the PIN: its answer) */}
+        {waiting ? <CheckCard standing={waiting} busy={model.dock.busy} fresh={model.justPassed ?? false} labelReason={model.label?.reason ?? null} language={model.label?.language ?? 'en'} onRelease={() => onAction({ type: 'releaseChecked' })} onWithoutLabel={() => onAction({ type: 'labelOpen' })} /> : null}
+        {/* Not checked yet, and a paper is missing: said before the check, with who adds it */}
+        {ahead.length > 0 ? <AheadCard waits={ahead} labelReason={model.label?.reason ?? null} language={model.label?.language ?? 'en'} onWithoutLabel={() => onAction({ type: 'labelOpen' })} /> : null}
         {/* owr-s5-19 step 2: the step bar's hint "Change the step of B-0001J2" names the basket, never its card code */}
         {bar ? <StepBar bar={bar} code={name} onChange={model.stepsReady ? () => onAction({ type: 'dock', action: 'changeStep' }) : null} /> : null}
         {model.elsewhere && model.scanned && bar ? <ElsewhereLine view={view} now={bar.now} next={bar.next} /> : null}
@@ -394,7 +406,6 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
         ) : null}
         <AskCard read={view} onChanged={changed} />
         <ProblemCard read={view} onChanged={changed} />
-        {waiting ? <CheckCard standing={waiting} busy={model.dock.busy} onRelease={() => onAction({ type: 'releaseChecked' })} /> : null}
         {model.qc ? <QcCard model={model.qc} onAction={(action) => onAction({ type: 'qc', action })} /> : null}
         {model.helpReady ? (
           <div className="fw-bk-tiles">

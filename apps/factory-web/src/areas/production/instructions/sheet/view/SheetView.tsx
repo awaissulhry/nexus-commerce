@@ -6,6 +6,7 @@ import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
 import { Button, SegmentedControl, Select, Spinner } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
 import { pdfViewerLabels } from '../../../../../lib/pdf/labels'
+import { printPdf } from '../../../../../lib/print-pdf'
 import type { InstructionRecord } from '../../api'
 import { NS, SHEET_LANGUAGES, valueOf, type Read, type SheetLanguage } from '../../model'
 import { InstructionsMessages, VersionPill } from '../../view/parts'
@@ -76,7 +77,7 @@ function Sheet({ model, actions }: { model: SheetModel; actions?: SheetActions }
               ))}
             </Select>
           )}
-          <Button size="sm" variant="primary" heldReason={pdf ? null : t('sheet.held')} onClick={() => window.print()}>
+          <Button size="sm" variant="primary" heldReason={pdf ? null : t('sheet.held')} onClick={() => void printPdf(pdf)}>
             <Printer size={13} aria-hidden /> {t('sheet.print')}
           </Button>
         </span>

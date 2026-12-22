@@ -13,6 +13,7 @@ import { systemView } from '../scans/access'
 import { scanSubjectFor } from '../settings/subject'
 import { siteTimeZone } from '../scans/store'
 import { floorOf, mayCall } from './access'
+import { designerHeard } from './designer-asks'
 import { CALL_COLUMNS, codeWordsOf, readCall, wordsOf, type CallRow, type Reader } from './store'
 
 /**
@@ -197,6 +198,8 @@ export async function heardWords(caller: CommandCaller, call: Pick<CallRow, 'sit
   try {
     return await systemView(caller).withClient(async (db: Reader) => {
       const heard = (await heardOf(db, call.siteId, [call], new Date())).get(call.id)!
+      // A question to the designer: by name to who is on the order, else it is at the office (./designer-asks.ts).
+      if (heard.at === 'DESIGN_DESK') return designerHeard(db, call.bundle?.id ?? null, new Date())
       const named = heard.now.length > 0 && (await scanSubjectFor(db, call.siteId)) === 'WORKER' ? await namesOf(db, heard.now.slice(0, NAMES_MAX)) : new Map<string, string>()
       return { at: heard.at, now: heard.now.length > 0, names: heard.now.slice(0, NAMES_MAX).flatMap((id) => named.get(id) ?? []) }
     })

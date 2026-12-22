@@ -53,6 +53,12 @@ export const floorAskView = output({
   picture: output({ fileId: id(), contentType: z.string(), small: output({ url: z.string(), expiresAt: instant() }).nullable() }).nullable().optional(),
   // owr-s3-asks (N14 item 3): what the customer replied in the order's chat to this question; null: no reply yet, or not yours to read.
   customerReply: output({ messageId: id(), text: z.string(), at: instant() }).nullable().optional(),
+  /**
+   * A question to the designer while no designer is on the order, so nobody of them sees it: `giveTo` — whom this reader may put on it with
+   * one press (POST /sales/orders/designer: the customer's own designer, else the company's, at most three; orders.manage — none for
+   * anybody else). null: a designer is on it, or it is not the designer's.
+   */
+  noDesigner: output({ giveTo: z.array(output({ id: id(), name: z.string() })) }).nullable(),
 })
 
 /** GET /sales/orders/:orderId/floor-asks — the order's OPEN floor asks, oldest first (the order's wall; the brand wall of the calls). */

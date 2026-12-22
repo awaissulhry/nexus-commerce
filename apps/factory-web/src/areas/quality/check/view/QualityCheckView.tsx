@@ -48,7 +48,7 @@ export function QualityCheckView({ model, onAction }: { readonly model: QualityC
         }
       />
       <NoticeBanner notice={model.notice} namespace={CHECK_NS} onDismiss={() => onAction({ type: 'dismiss' })} />
-      {model.outcome ? <OutcomeLines outcome={model.outcome} onDismiss={() => onAction({ type: 'dismiss' })} /> : null}
+      {model.outcome ? <OutcomeLines outcome={model.outcome} prefix={model.prefix} labelAct={model.labelAct} onDismiss={() => onAction({ type: 'dismiss' })} /> : null}
       <Card>
         <div className="fw-qc-tabs">
           <Tabs ariaLabel={t('title')} tabs={TABS.map((id) => ({ id, label: t(`tab.${id}`), count: counts[id] }))} active={model.tab} onChange={(id) => onAction({ type: 'tab', tab: id as QualityCheckModel['tab'] })} overflow="scroll" />

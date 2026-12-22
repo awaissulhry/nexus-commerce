@@ -44,6 +44,6 @@ describe('owr-s1-c1: the wiring', () => {
   it('never an e-mail, never a sheet; the same holds as the Send button before it goes', () => {
     expect(hook).toMatch(/if \(atOnce && !sheet && workRef\.current\.draft\.mode !== 'reply'\) sendAtOnce\.current\.add\(row\.key\)/)
     expect(hook).toMatch(/if \(step === 'stop' \|\| work\.draft\.mode === 'reply'\) return/)
-    expect(hook).toMatch(/if \(heldReason\(roomDraft\(context, work\.draft\), context, \{ sending, hasFiles: true \}\) \|\| trayHeld\(work\.files, work\.draft\.mode\)\) return\s*\n\s*send\(\)/)
+    expect(hook).toMatch(/if \(heldReason\(roomDraft\(context, work\.draft\), context, \{ sending, hasFiles: true \}\) \|\| trayHeld\(work\.files, trayModeOf\(context, work\.draft\.mode\)\)\) return\s*\n\s*send\(\)/)
   })
 })

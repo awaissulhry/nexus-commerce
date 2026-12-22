@@ -11,8 +11,9 @@ import { workOrderGate } from '../../compliance/gates/at-steps'
 import { planCredit } from '../../sales/credit/check'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { floorFilesAtPrint } from '../../sales/orders/floor-designs'
-import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, designFilesOf, draftGroupsOf, garmentPicturesOf, goodsLinesOf, measurementFilesOf, orderNow, designWaitsOf, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
+import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, codeWordsOf, designFilesOf, draftGroupsOf, garmentPicturesOf, goodsLinesOf, measurementFilesOf, orderNow, designWaitsOf, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
 import { printChecksInCommand } from './start'
+import { onlyTeamAt } from '../order-teams/no-team'
 // owb-ss2b: the saved places of the scan code.
 import { placedCount } from '@nexus/factory-domain/production/print-start/placement'
 import { namesOf, placeKey, placementsOf } from '../prints/placements'
@@ -91,6 +92,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
     // owr-s3-25: the work order whose number a line's page carries — the first by number, as the print sheet takes it.
     const workOrderOfLine = new Map<string, string>()
     for (const workOrder of workOrders) for (const cell of workOrder.cells) if (cell.salesOrderLineId && !workOrderOfLine.has(cell.salesOrderLineId)) workOrderOfLine.set(cell.salesOrderLineId, workOrder.number)
+    const codeWords = await codeWordsOf(db, lines, workOrders)
     // What the floor will be able to open: the office reads it before the press (a drawing can hold a price or a name).
     const opensFiles = can(actorOf(context), FILES_READ, { companyId: order.companyId, partyId: order.partyId })
     const floorFiles = await floorFilesAtPrint(db, order, lines)
@@ -112,7 +114,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
         contentType: file?.contentType ?? null,
         measurement: measure ? { fileId: measure.fileId, contentType: measure.contentType } : null,
         workOrderNumber: workOrderOfLine.get(line.id) ?? null,
-        codeNumber: codeNumberOf(order.number, index + 1, workOrderOfLine.get(line.id) ?? null),
+        codeNumber: codeNumberOf(order.number, index + 1, codeWords.get(line.id) ?? null),
         picture: pictureOf(line.id),
       }
     })
@@ -122,6 +124,9 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
     const printers = await namesOf(db, agains.map((row) => row.createdById))
     const party = await db.party.findUnique({ where: { id: order.partyId }, select: { code: true } })
     const due = order.promiseDate ?? order.requestedDate
+    // The team the press gives the order to (the sites the print starts work on: its DRAFTs and the work orders it makes).
+    const startsAt = [...workOrders.filter((workOrder) => workOrder.status === 'DRAFT').map((workOrder) => workOrder.siteId), ...groups.flatMap((group) => (group.siteId ? [group.siteId] : []))]
+    const onlyTeam = first ? null : await onlyTeamAt(db, order, startsAt)
     const basketLines = lines.filter((line) => (basketsByLine.get(line.id) ?? 0) > 0).map((line) => ({ salesOrderLineId: line.id, label: line.label, baskets: basketsByLine.get(line.id)! }))
     return {
       orderId: order.id,
@@ -145,6 +150,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
       designWaits,
       printedAgain: agains.map((row) => ({ at: toUtcIso(row.createdAt), by: row.createdById ? (printers.get(row.createdById) ?? null) : null, reason: row.reason ?? 'ONE_MORE_COPY', note: row.note, pages: row.pages.length, cards: row.cards.length })),
       card: { customerCode: floorCustomer(party ? [party] : []) ?? '', dueDate: due ? due.toISOString().slice(0, 10) : null },
+      onlyTeam: onlyTeam ? { id: onlyTeam.id, name: onlyTeam.name } : null,
     }
   })
 }

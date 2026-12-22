@@ -167,6 +167,8 @@ const benchHoldOut = output({
 
 export const workOrderFinalContract = defineContract({
   params: workOrderParams,
+  /** The check the reader has open: a passed check of ONE basket is answered for itself, whatever was checked after it. */
+  querystring: input({ inspectionId: id().optional() }),
   response: {
     200: output({
       workOrder: output({ id: id(), number: z.string(), status: z.string(), batchNumber: z.string().nullable(), companyId: id(), siteId: id() }),
@@ -180,7 +182,7 @@ export const workOrderFinalContract = defineContract({
           pieces: z.number().int(),
           released: z.number().int(),
           labelsPrinted: z.number().int(),
-          /** Garments of the newest PASSED inspection this cell can still release. */
+          /** Garments of the check answered for (`inspectionId`) this cell can still release. */
           releasable: z.number().int(),
           readySerials: z.array(output({ id: id(), serial: z.string() })),
           /** "Ready to release" / "Release · 2 checks open", for the viewer as the releaser. */

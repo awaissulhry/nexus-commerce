@@ -7,6 +7,7 @@ import { Button, Spinner, Tag } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { pdfViewerLabels } from '../../../../../lib/pdf/labels'
+import { printPdf } from '../../../../../lib/print-pdf'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { Confirmation } from '../../depth/api'
 import { confirmationHeld, confirmationState, NAMESPACE, type DepthCan } from '../../depth/model'
@@ -89,7 +90,7 @@ function Page({ model, onMake, onRetry }: { model: ConfirmationPdfModel; onMake?
           {newest && <Tag tone={state === 'upToDate' ? 'success' : 'warning'}>{d(`confirmation.stateValue.${state}`)}</Tag>}
           {newest && <span className="fw-sod-hint">{d('tab.made', { when: formatDateTime(newest.createdAt, { locale }) })}</span>}
           {model.can.manage && (state === 'none' || state === 'outdated') && make}
-          <Button size="sm" variant="primary" heldReason={model.pdf ? null : d('tab.printHeld')} onClick={() => window.print()}>
+          <Button size="sm" variant="primary" heldReason={model.pdf ? null : d('tab.printHeld')} onClick={() => void printPdf(model.pdf)}>
             <Printer size={13} aria-hidden /> {d('tab.print')}
           </Button>
         </span>

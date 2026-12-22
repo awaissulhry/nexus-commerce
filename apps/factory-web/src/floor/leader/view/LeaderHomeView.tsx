@@ -248,6 +248,12 @@ function BasketsPart({ model, onAction }: { readonly model: LeaderHomeViewModel;
                         {tb('flag.late')}
                       </ToneChip>
                     ) : null}
+                    {/* No team has this order: its baskets are given out from here too. */}
+                    {group.order.noTeam ? (
+                      <ToneChip tone="yellow" icon={<Users />} className="is-small">
+                        {tb('leader.noTeamYet')}
+                      </ToneChip>
+                    ) : null}
                   </span>
                   {/* owb-fl-lm8 (look row 17): the office number · n baskets · the promised day, each only when the order has it. */}
                   <span className="fw-ld-group-l2">
