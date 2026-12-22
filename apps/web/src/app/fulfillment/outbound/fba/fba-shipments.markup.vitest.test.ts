@@ -151,6 +151,51 @@ describe('the plan window', () => {
   })
 })
 
+describe('Amazon’s price: one card, one press', () => {
+  const ups = (amount: number) => ({ transportationOptionId: `ups-${amount}`, shipmentId: 'sh1', carrierName: 'UPS', carrierCode: 'UPSN', shippingMode: 'GROUND_SMALL_PARCEL', shippingSolution: 'AMAZON_PARTNERED_CARRIER', quote: { cost: { amount, currency: 'EUR' }, expiresAt: null, voidableUntil: '2099-12-23T09:00:00Z' }, preconditions: [] })
+  const own = { ...ups(0), transportationOptionId: 'own', carrierName: null, carrierCode: null, shippingSolution: 'USE_YOUR_OWN_CARRIER', quote: null }
+  const opt = (id: string, transport: object[], fee: number) => ({
+    placementOptionId: id, status: 'OFFERED', expiresAt: null, discounts: [], fees: fee ? [{ type: 'FEE', target: 'Placement Services', description: null, value: { amount: fee, currency: 'EUR' } }] : [],
+    shipments: [{ shipmentId: 'sh1', destinationFc: 'MXP5', destinationTown: null, transport, deliveryWindows: [] }],
+  })
+  const waiting = (placements: object[], over: Partial<FbaPlanView> = {}) => plan({
+    status: 'WAITING_FOR_CHOICE', step: 'CONFIRM', shipments: [], confirmedAt: null, confirmedBy: null, message: null, steps: [], costs: null, packing: null,
+    options: { readAt: '2026-12-22T09:00:00Z', expiresAt: '2099-12-22T21:00:00Z', placements } as never, can: { ...plan().can, choose: true, askAgain: true, newOptions: false, cancel: true }, ...over,
+  } as never)
+  const primary = (out: string) => buttons(out).filter((b) => /nds-btn[^"]*primary/.test(b))
+
+  it('the free option is on the card and on the one primary button; the words say what it costs', () => {
+    const out = windowOf(waiting([opt('cheap', [ups(10)], 4), opt('free', [ups(23.4), own], 0)]), false)
+    expect(primary(out)).toHaveLength(1)
+    expect(primary(out)[0]).toContain('Book · €23.40')
+    expect(primary(out)[0]).not.toContain('aria-disabled="true"')
+    for (const words of ['UPS parcel · 1 shipment to MXP5', 'No Amazon fee', 'Costs €23.40.', 'Change']) expect(out).toContain(words)
+    // The other options are closed until "Change".
+    expect(out).not.toMatch(/Option A|Pick option|Next:/)
+  })
+
+  it('only options with a fee: the Owner books, anybody else is held with the reason', () => {
+    const p = waiting([opt('a', [ups(23.4)], 4)])
+    expect(primary(windowOf(p, true))[0]).toContain('Book · €27.40 (fee €4.00)')
+    expect(primary(windowOf(p, true))[0]).not.toContain('aria-disabled="true"')
+    expect(primary(windowOf(p, false))[0]).toMatch(/aria-disabled="true"/)
+    expect(windowOf(p, false)).toContain('Only the Owner accepts an Amazon fee')
+  })
+
+  it('a booking that came back: nothing was booked, and the button has the new price', () => {
+    const out = windowOf(waiting([opt('a', [ups(25.1)], 0)], { message: 'Nothing was booked: Amazon\'s price is now €25.10' }), true)
+    expect(out).toContain('Nothing was booked')
+    expect(primary(out)[0]).toContain('Book · €25.10')
+  })
+
+  it('no carrier of Amazon: no price button, the own carrier in its place', () => {
+    const out = windowOf(waiting([opt('a', [own], 0)]), true)
+    expect(out).toContain('Amazon offers no carrier for this send')
+    expect(primary(out)).toHaveLength(1)
+    expect(primary(out)[0]).toContain('Use my own carrier')
+  })
+})
+
 describe('a send that stands at a packing fee (Owner, 2026-12-17)', () => {
   const stop = (offered: object | null) => plan({
     status: 'FAILED', step: 'PACK', confirmedAt: null, shipments: [], message: 'the same words', packingFee: { offered } as never,

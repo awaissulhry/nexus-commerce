@@ -20,7 +20,6 @@
 import { FBA_AUTO_STOPPED, fbaAutoStopped, type FbaPlacementOption, type FbaPlanView, type FbaTransportOption } from '@nexus/shared/fba-send'
 
 import { moneyWords } from '../../../_lib/money'
-import { cheapestPicks } from '../fbaPlanNowModel'
 import { dayText, fcOf, ownTyped, pickupText, withTransport, type ChoicePicks } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 
 const TIME_ZONE = 'Europe/Rome'
@@ -113,9 +112,6 @@ export function pickedKind(option: FbaPlacementOption, picks: ChoicePicks): Carr
   if (kinds.size !== 1) return null
   return [...kinds][0]
 }
-
-/** The picks the window starts Transport with: the cheapest partnered parcel per shipment (F54: UPS is picked). */
-export const startPicks = (option: FbaPlacementOption): ChoicePicks => cheapestPicks(option)
 
 /** The three cards of F54 for the picked option. `market` IT adds the honest pallet words ("Not confirmed for Italy"). */
 export function carrierCards(plan: Pick<FbaPlanView, 'market' | 'options' | 'costs'> & Partial<Pick<FbaPlanView, 'readyToShipOn'>>, option: FbaPlacementOption, picks: ChoicePicks, opts: { timeZone?: string } = {}): CarrierCard[] {
@@ -212,28 +208,10 @@ export function transportLine(plan: Pick<FbaPlanView, 'shipments'>, option: FbaP
   ].filter(Boolean).join(' · ')
 }
 
-/** The footer's primary and the ask's words for the selected card: "Book UPS · €231.40". */
-export function bookWords(card: CarrierCard): { label: string; title: string; partnered: boolean } {
-  const who = card.kind === 'own' ? (card.carrier ?? 'own carrier') : card.kind === 'pallet' ? 'pallet' : (card.carrier ?? 'partnered parcel')
-  return {
-    label: card.cents !== null ? `Book ${who} · ${card.price}` : `Book ${who}`,
-    title: card.cents !== null ? `Book ${who} for ${card.price}?` : `Book ${who}?`,
-    partnered: card.kind !== 'own',
-  }
-}
-
 /** Why this person cannot book this option: Amazon takes a fee, and only the Owner accepts one. `isOwner` null = not read
  *  yet: nothing is held here, the server says it. */
 export const ownerFeeHeld = (plan: Pick<FbaPlanView, 'ownerFees'>, placementOptionId: string | null | undefined, isOwner: boolean | null): string | null =>
   isOwner === false && placementOptionId ? plan.ownerFees?.[placementOptionId] ?? null : null
-
-/** The words under the cards for the selected card (F54: what booking spends, and how long it can be voided). */
-export function transportNote(card: CarrierCard | null): string | null {
-  if (!card) return null
-  if (card.kind === 'parcel') return `Booking spends money: ${card.carrier ?? 'the carrier'} charges Amazon's quote; you can void it for 24 h.`
-  if (card.kind === 'pallet') return `Booking spends money: ${card.carrier ?? 'the carrier'} charges Amazon's quote; you can void it for 1 h.`
-  return 'Booking confirms Amazon\'s delivery window; your carrier bills you, not Amazon.'
-}
 
 /* ── booked: the void window ──────────────────────────────────────────────────────────────────── */
 

@@ -13,6 +13,7 @@
 .lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text); }
 .lines li { display: flex; gap: 6px; align-items: flex-start; }
 .lines svg { flex: none; margin-top: 2px; color: var(--nds-text-2); }
+.priceBody { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px; }
 .picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 10px; }
 .note { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
 .note svg { flex: none; margin-top: 2px; }

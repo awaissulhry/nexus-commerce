@@ -8,7 +8,7 @@ import {
 } from '@nexus/shared/fba-send'
 
 import {
-  DRAWER_COPY, FBA_ROUTES, amazonWord, arriveText, canPrintLabels, canShip, choiceHeld, choicePayload, clockText, commandSlot, dayRange,
+  DRAWER_COPY, FBA_ROUTES, amazonWord, bookingOf, bookingPrice, notBooked, arriveText, canPrintLabels, canShip, choiceHeld, choicePayload, clockText, commandSlot, dayRange,
   defaultPicks, feesText, fillDown, isFbaPlanEvent, isRunning, lineRows, moneyText, newestFirst, offeredPlacements, packedText, placementLines,
   placementTitle, planBoxesText, planFacts, planName, planProductIds, planUpdatedAt, readLabelsAnswer, readOnePlanAnswer, readPlanAnswer, readPlanListAnswer,
   readPlansAnswer, rereadDelay,
@@ -273,6 +273,35 @@ describe('the choice: Amazon\'s options with their fees and carriers, in ONE pic
         { shipmentId: 'sh-b', transportationOptionId: 'to-b-brt', deliveryWindowOptionId: 'dw-b' },
       ],
     })
+  })
+})
+
+describe('a booking names its price', () => {
+  const at = T('08:31')
+  const feeOption = { ...ONE_SHIPMENT, fees: [{ type: 'FEE', target: 'Placement Services', description: null, value: { amount: 4, currency: 'EUR' } }], shipments: [{ ...ONE_SHIPMENT.shipments[0], transport: [partnered('sh-c', 'to-c-ups')] }] }
+
+  it('the exact price on the button goes with the choice (the server books at no other)', () => {
+    const p = waiting({ options: { ...waiting().options!, placements: [feeOption] } })
+    const picks = { 'sh-c': { transportationOptionId: 'to-c-ups', deliveryWindowOptionId: null } }
+    const quote = Math.round(feeOption.shipments[0].transport[0].quote!.cost.amount * 100)
+    const read = bookingOf(p, feeOption, picks, at)
+    expect(read).toMatchObject({ ok: true, request: { placementOptionId: 'po-1', shownPrice: { carrierCents: quote, feeCents: 400, currency: 'EUR' } } })
+    expect(read.ok && bookingPrice(read.price)).toBe(`€${((quote + 400) / 100).toFixed(2)} (fee €4.00)`)
+  })
+
+  it('an own carrier costs nothing at Amazon; a price that ended or a fee without its amount is no price', () => {
+    const own = bookingOf(waiting(), ONE_SHIPMENT, defaultPicks(ONE_SHIPMENT), at)
+    expect(own).toMatchObject({ ok: true, request: { shownPrice: { carrierCents: 0, feeCents: 0, currency: 'EUR' } } })
+    expect(own.ok && bookingPrice(own.price)).toBeNull()
+    expect(bookingOf(waiting(), ONE_SHIPMENT, defaultPicks(ONE_SHIPMENT), T('15:00'))).toMatchObject({ ok: false })
+    const unclear = { ...ONE_SHIPMENT, fees: [{ type: 'FEE', target: null, description: null, value: null }] }
+    expect(bookingOf(waiting({ options: { ...waiting().options!, placements: [unclear] } }), unclear, defaultPicks(unclear), at)).toEqual({ ok: false, words: 'Amazon names a fee without its amount' })
+  })
+
+  it('a booking that came back says nothing was booked, in the server\'s words', () => {
+    expect(notBooked(waiting({ message: 'Nothing was booked: Amazon\'s price is now €25.10' }))).toEqual({ title: 'Nothing was booked', text: 'Amazon\'s price is now €25.10.' })
+    expect(notBooked(waiting())).toBeNull()
+    expect(notBooked(waiting({ status: 'READY_TO_SHIP', message: 'Nothing was booked: x' }))).toBeNull()
   })
 })
 

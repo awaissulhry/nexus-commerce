@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { FbaPlanCosts, FbaPlanView } from '@nexus/shared/fba-send'
 
 import {
-  cancelledShipmentWords, cancelledWords, cheapestPicks, nowKind, nowTitle, optionCards, optionsMax, pickButtonLabel, pickNote, signedMoney, windowLine,
+  cancelledShipmentWords, cancelledWords, cheapestPicks, nowKind, nowTitle, optionCards, optionsMax, signedMoney, windowLine,
 } from './fbaPlanNowModel'
 
 /** The plan window's Now part (visual pass P2 §A4; board F09FbaPlanWindow), with the board's own numbers. */
@@ -65,9 +65,9 @@ describe('which Now', () => {
 })
 
 describe('pick: the option cards (board F09)', () => {
-  it('total, a unit, badge, where, fees in words, one row per FC, the pick button', () => {
+  it('total, a unit, badge, where, fees in words, one row per FC', () => {
     const [a, b] = optionCards(pick())
-    expect(a).toMatchObject({ name: 'Option A', badge: { words: 'Cheapest', tone: 'success' }, total: '€184.20', perUnit: '€0.86 a unit', where: '2 shipments · MXP5 + FCO1', pickLabel: 'Pick option A · €184.20' })
+    expect(a).toMatchObject({ name: 'Option A', badge: { words: 'Cheapest', tone: 'success' }, total: '€184.20', perUnit: '€0.86 a unit', where: '2 shipments · MXP5 + FCO1' })
     expect(a.fees).toBe('Placement €0.00 · carrier €172.20 · packing €12.00')
     expect(a.rows).toEqual([{ fc: 'MXP5', words: 'UPS est.', amount: '€98.10' }, { fc: 'FCO1', words: 'UPS est.', amount: '€74.10' }])
     // Board F53: the fee pill — none, or any fee above €0 goes to a person.
@@ -80,15 +80,6 @@ describe('pick: the option cards (board F09)', () => {
     const p = pick()
     const [a] = optionCards({ ...p, costs: { ...costs, options: [{ ...costs.options[0]!, placementFees: null }] } })
     expect(a!.fee).toBeNull()
-  })
-
-  it('the note under the cards (F53): fees read when, for which boxes; the pick cannot be undone and starts the 45-day hold', () => {
-    const when = () => '14 Dec 10:42'
-    expect(pickNote(pick(), iso(NOW), when)).toBe(
-      "Amazon's fees in EUR, read 14 Dec 10:42. Picking one takes it to Transport; booking the carrier there confirms it at Amazon (it cannot be undone) and starts the 45-day hold on 214 units at IT-MAIN. The other options lapse.",
-    )
-    const boxed = { ...pick(), shipments: [shipment()] }
-    expect(pickNote(boxed, iso(NOW), () => 'Today 10:42')).toMatch(/^Amazon's fees in EUR, read today 10:42 for the 4 weighed boxes\. /)
   })
 
   it('one scale: the dearest option fills its bar', () => {
@@ -138,15 +129,12 @@ describe('audit V: honest times and states in the window', () => {
     expect(cancelledShipmentWords(plan())).toBeNull()
   })
 
-  it('the pick buys what its button says: the cheapest QUOTED carrier is picked first, not "Own carrier"', () => {
+  it('an option buys what its card says: the cheapest QUOTED carrier is picked first, not "Own carrier"', () => {
     const own = { transportationOptionId: 'own-MXP5', shipmentId: 'MXP5', carrierName: null, carrierCode: null, shippingMode: 'SP', shippingSolution: 'USE_YOUR_OWN_CARRIER', quote: null, preconditions: [] }
     const p = pick()
     const option = { ...p.options!.placements[1], shipments: [{ ...p.options!.placements[1].shipments[0], transport: [own, ...p.options!.placements[1].shipments[0].transport], deliveryWindows: [{ deliveryWindowOptionId: 'w1', start: iso(NOW + D), end: iso(NOW + 3 * D), availabilityType: 'AVAILABLE' }] }] }
     const picks = cheapestPicks(option as never)
     expect(picks.MXP5).toEqual({ transportationOptionId: 't-MXP5', deliveryWindowOptionId: null })
-    expect(pickButtonLabel(p, option as never, picks)).toBe('Pick option B · €241.00')
-    // Own carrier chosen by hand: the button drops the price it would not buy.
-    expect(pickButtonLabel(p, option as never, { MXP5: { transportationOptionId: 'own-MXP5', deliveryWindowOptionId: 'w1' } })).toBe('Pick option B')
   })
 
   it('a negative fee reads with a real minus', () => {

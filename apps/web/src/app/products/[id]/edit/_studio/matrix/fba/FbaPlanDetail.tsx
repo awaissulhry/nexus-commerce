@@ -19,8 +19,8 @@ import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import { emitInvalidation } from '@/lib/sync/invalidation-channel'
 
 import {
-  DRAWER_COPY, FBA_ROUTES, canPrintLabels, canShip, choiceHeld, choicePayload, clockText, commandSlot, defaultPicks, fcOf, fillDown,
-  isPartnered, isRunning, lineRows, offeredPlacements, placementLines, placementTitle, planFacts, planName, planProductIds,
+  DRAWER_COPY, FBA_ROUTES, bookingOf, bookingPrice, canPrintLabels, canShip, choiceHeld, clockText, commandSlot, defaultPicks, fcOf, fillDown,
+  isPartnered, isRunning, lineRows, notBooked, offeredPlacements, placementLines, placementTitle, planFacts, planName, planProductIds,
   readLabelsAnswer, readPlanAnswer, shipmentTitle, shipmentTransportText, shippedConfirmText, shippedPayload, shippedText, statusText,
   statusTone, timelineItems, timelineTone, trackingHeld, trackingRows, transportText, windowText, windowsByStart, withTransport, withWindow,
   type ChoicePicks, type TrackingDraft,
@@ -109,7 +109,10 @@ export function useFbaPlanDetail({ plan, onApplied, onStale, onPlanChanged, sect
   const confirmAsk = useCallback(async () => {
     if (!ask || !plan || ask.planId !== plan.id) return
     if (ask.kind === 'confirm') {
-      const ok = await send('confirm', ask.planId, commandSlot('choice', ask.planId), FBA_ROUTES.choice(ask.planId), choicePayload(ask.option, ask.picks))
+      // The price on the card goes with the press: at another price nothing is booked.
+      const booking = bookingOf(plan, ask.option, ask.picks, new Date().toISOString())
+      if (booking.ok === false) { setActionError({ planId: ask.planId, message: `${booking.words}. Nothing was booked.`, problems: [] }); return }
+      const ok = await send('confirm', ask.planId, commandSlot('choice', ask.planId), FBA_ROUTES.choice(ask.planId), booking.request)
       if (ok) { setAsk(null); setChoice(null) }
     } else if (ask.kind === 'cancel') {
       const ok = await send('cancel', ask.planId, commandSlot('cancel', ask.planId), FBA_ROUTES.cancel(ask.planId), {})
@@ -310,10 +313,14 @@ function ChoiceSection({ plan, busy, offered, draft, chosen, onChoose, onPicks, 
   if (!plan.can.choose) return null
   if (offered.length === 0) return <Banner tone="warning">{DRAWER_COPY.noOptions}</Banner>
   const picks = draft?.picks ?? {}
-  const held = choiceHeld(chosen, picks)
+  const booking = chosen ? bookingOf(plan, chosen, picks, new Date().toISOString()) : null
+  const held = choiceHeld(chosen, picks) ?? (booking?.ok === false ? booking.words : null)
+  const price = booking?.ok ? bookingPrice(booking.price) : null
+  const back = notBooked(plan)
 
   return (
     <div className={styles.section}>
+      {back && <Banner tone="warning" title={back.title}>{back.text}</Banner>}
       <fieldset className={styles.choices}>
         <legend className={styles.legend}>{DRAWER_COPY.choiceLegend}</legend>
         {offered.map(option => {
@@ -339,7 +346,7 @@ function ChoiceSection({ plan, busy, offered, draft, chosen, onChoose, onPicks, 
       {plan.options?.expiresAt && <p className={styles.muted}>{DRAWER_COPY.validUntil(clockText(plan.options.expiresAt))}</p>}
 
       <div className={styles.actions}>
-        <Button size="md" variant="primary" disabled={held !== null || busy !== null} onClick={onConfirm}>{FBA_SEND_COPY.confirm}</Button>
+        <Button size="md" variant="primary" disabled={held !== null || busy !== null} onClick={onConfirm}>{price ? `${FBA_SEND_COPY.confirm} · ${price}` : FBA_SEND_COPY.confirm}</Button>
         {held && <span className={styles.muted}>{held}</span>}
       </div>
     </div>
@@ -455,11 +462,14 @@ function ShipmentsSection({ plan, busy, tracking, onTracking, onShipped, labelBu
 
 function AskBody({ ask, plan, titleId }: { ask: Ask; plan: FbaPlanView; titleId: string }) {
   if (ask.kind === 'confirm') {
+    const booking = bookingOf(plan, ask.option, ask.picks, new Date().toISOString())
+    const price = booking.ok ? bookingPrice(booking.price) : null
     return (
       <div className={styles.overlayBody}>
         <h3 id={titleId} className={styles.overlayTitle}>{DRAWER_COPY.confirmTitle}</h3>
         <p className={styles.text}>{placementTitle(ask.option)}</p>
         {placementLines(ask.option, ask.picks).map(line => <p key={line} className={styles.muted}>{line}</p>)}
+        {price && <p className={styles.strong}>{DRAWER_COPY.costs(price)}</p>}
         <p className={styles.strong}>{FBA_SEND_COPY.confirmFinal}</p>
       </div>
     )

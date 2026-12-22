@@ -321,7 +321,7 @@ export function sendWait(plan: FbaPlanView, now: number): SendWait | null {
 
 /* ── the draft's one press ────────────────────────────────────────────────────────────────────── */
 
-export const PRICE_COPY = { button: 'Get Amazon’s price', asking: 'Asking Amazon…' } as const
+export const PRICE_COPY = { button: 'Get Amazon’s price', asking: 'Asking Amazon…', booking: 'Booking…' } as const
 
 /**
  * What "Get Amazon's price" does, said above it (no pop-up asks). `writesOn` false = the server sends nothing to Amazon
