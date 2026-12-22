@@ -11,7 +11,7 @@ import { seed as seedTechfiles } from '../../../../../../packages/factory-db/see
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { callerFor } from '../../../core/command'
 import { buildApp } from '../../../core/app'
-import { testAuthenticator, type SessionContext } from '../../../core/context'
+import { testAuthenticator, type OfficeContext, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, startHarness, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
@@ -146,7 +146,7 @@ describe('the papers that are missing', () => {
   })
 
   it('gives the order’s own page the fact, and nothing of the paper, to a reader without the right to the papers', async () => {
-    const sales = callerFor(h.database, SESSIONS.sales!)
+    const sales = callerFor(h.database, { ...SESSIONS.sales!, requestId: newId() } as OfficeContext)
     const orderId = beforeAny.products[0].orders[0].id
     const facts = await papersOfOrder(sales, { salesOrderId: orderId })
     const declaration = facts.find((fact) => fact.styleId === jacket.style && fact.paper === 'DECLARATION_OF_CONFORMITY')
@@ -171,6 +171,37 @@ describe('the papers that are missing', () => {
 
 describe('"Ask Quality…"', () => {
   let taskId: string
+
+  it('the page of declarations names the same missing papers as the final check, also for a company that sells in no country yet', async () => {
+    const agree = async () => {
+      const { rows } = await ok('quality', 'GET', '/compliance/declarations/coverage')
+      expect(rows.length).toBeGreaterThan(0)
+      for (const styleId of new Set((rows as Json[]).map((row) => row.style.id as string))) {
+        const { blockers } = (await ok('quality', 'GET', `/product/styles/${styleId}/compliance`)).compliance
+        for (const row of (rows as Json[]).filter((one) => one.style.id === styleId)) {
+          const stopped = (blockers as Json[]).find((one) => one.code === row.kind)
+          expect(row.open.none || row.open.languages.length > 0, `${row.style.code} ${row.kind}`).toBe(stopped !== undefined)
+          if (stopped && row.open.languages.length > 0) expect(row.open.languages).toEqual(stopped.problems.map((problem: Json) => problem.path.split('/')[2]))
+        }
+      }
+      return rows as Json[]
+    }
+    await agree()
+    const live = await admin<{ id: string }>(`SELECT id FROM "MarketProfile" WHERE "tenantId" = $1 AND "switchedOn"`, [T])
+    expect(live.length).toBeGreaterThan(0)
+    await admin(`UPDATE "MarketProfile" SET "switchedOn" = false, "switchedAt" = clock_timestamp(), "offReason" = 'Nothing is sold there yet.' WHERE id = ANY($1::uuid[])`, [live.map((one) => one.id)])
+    try {
+      // No country asks a language, so none is "missing" there; the papers themselves still are.
+      const own = (await agree()).filter((row) => row.style.id === jacket.style)
+      expect(own).toHaveLength(2)
+      for (const row of own) {
+        expect(row.cells.filter((cell: Json) => cell.state === 'MISSING')).toEqual([])
+        expect(row.open.none).toBe(true)
+      }
+    } finally {
+      await admin(`UPDATE "MarketProfile" SET "switchedOn" = true, "switchedAt" = clock_timestamp(), "offReason" = NULL WHERE id = ANY($1::uuid[])`, [live.map((one) => one.id)])
+    }
+  })
 
   it('makes one task for the person who adds the paper, in their language, with the day; a second press answers the first', async () => {
     const asked = await ok('planner', 'POST', '/compliance/missing/ask', { styleId: jacket.style, paper: 'DECLARATION_OF_CONFORMITY', day: '2027-01-15' })

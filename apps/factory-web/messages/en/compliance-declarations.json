@@ -99,7 +99,7 @@
   "coverage": {
     "title": "Language coverage",
     "note": "Each PPE style's current revision: DoC and user information against the languages the markets you sell in need (Rules & markets).",
-    "gapsOnly": "Only missing languages",
+    "gapsOnly": "Only what is missing",
     "failed": "The language coverage could not be read",
     "legend": "Issued r3 = signed and in force for revision 3 · Draft = generated or waiting for its PDF · In translation = words still to type · Checked = translation checked, still a draft · Missing = a market needs it · Not needed = no market asks for it.",
     "styleRev": "{name} · rev. {revision}",
@@ -118,7 +118,8 @@
     "emptyTitle": "No style sells in a market yet",
     "empty": "The coverage lists the PPE styles in production against the languages of the markets switched on in Rules & markets.",
     "noneFiltered": "No row matches",
-    "noneFilteredHint": "Every language is covered for these filters."
+    "noneFilteredHint": "Every language is covered for these filters.",
+    "whole": "The whole paper"
   },
   "cell": {
     "ISSUED": "Issued",

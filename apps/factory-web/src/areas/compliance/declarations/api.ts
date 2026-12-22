@@ -172,7 +172,7 @@ const coverageCell = z.object({ language: z.string(), state: z.enum(CELL_STATES)
 export type CoverageCellView = z.infer<typeof coverageCell>
 export const coverageSchema = z.object({
   languages: z.array(z.string()),
-  rows: z.array(z.object({ style: z.object({ id: z.string(), code: z.string(), name: z.string(), revision: z.number().int().nullable() }), kind, cells: z.array(coverageCell) })),
+  rows: z.array(z.object({ style: z.object({ id: z.string(), code: z.string(), name: z.string(), revision: z.number().int().nullable() }), kind, cells: z.array(coverageCell), open: z.object({ none: z.boolean(), languages: z.array(z.string()) }) })),
   tiles: z.object({ issued: z.number().int(), drafts: z.number().int(), languagesMissing: z.number().int(), supersededIn30Days: z.number().int(), batchesShippedWithoutVersion: z.number().int() }),
   asOf: z.string(),
 })
