@@ -493,6 +493,7 @@ export interface FbaFee {
 
 /** `plan.packing`. */
 export interface FbaPackingSnapshot {
+  /** '' = no way is picked: the send stands at a packing fee (`feeStop`). */
   packingOptionId: string
   fees: FbaFee[]
   groups: Array<{ packingGroupId: string; items: Array<{ msku: string; quantity: number }>; boxes: FbaBoxPlan[] }>
@@ -500,7 +501,22 @@ export interface FbaPackingSnapshot {
   sentAt: string | null
   /** FB-18: the pallets a person entered to ask Amazon for pallet (LTL) quotes; absent = none asked. */
   pallet?: FbaPalletInput | null
+  /** Amazon had no free way to pack the send (`groups` is [] until the Owner accepts the price or a free way is there). */
+  feeStop?: FbaPackingFeeStop | null
 }
+
+/**
+ * Amazon has no free way to pack a send (Owner, 2026-12-17): the job stops, and only the Owner accepts the price.
+ * `offered` = the cheapest way, in Amazon's currency; null = no fee can be read, or the ways name different currencies: there
+ * is nothing to accept.
+ */
+export interface FbaPackingFeeStop {
+  offered: FbaPackingFeeOffer | null
+  /** The Owner accepted exactly `offered`: who and when. Absent = the send waits for the Owner. */
+  accepted?: { by: string; at: string } | null
+}
+/** Also what POST …/plans/:id/retry `packingFee` names: the price the Owner accepts, as it stood in the window. */
+export interface FbaPackingFeeOffer { packingOptionId: string; feeCents: number; currency: string }
 
 /**
  * FB-18 — the pallet inputs of a send (F52 / F54): what Amazon's generateTransportationOptions needs for a partnered LTL
@@ -838,6 +854,9 @@ export interface FbaPlanView {
   costs?: FbaPlanCosts
   /** Per placement option with an Amazon fee above €0 (or one that cannot be read): why only the Owner may accept it. */
   ownerFees?: Readonly<Record<string, string>>
+  /** FAILED at PACK because every way to pack costs a fee: the price only the Owner accepts (`offered` null = none can be
+   *  read). null = not stopped there. */
+  packingFee?: Pick<FbaPackingFeeStop, 'offered'> | null
   /** When the earliest FBA_SEND hold of the lines still held ends (StockReservation.expiresAt; a hold lasts
    *  FBA_SEND_HOLD.days and is made again for what is left when a shipment ships). null = nothing held. */
   holdEndsAt?: string | null
@@ -891,7 +910,7 @@ export interface FbaPlanView {
 }
 
 /** What a person may do on a plan. `now` (ISO) decides whether the options expired. */
-export function fbaPlanCan(i: { status: string; shippedShipments: number; optionsExpireAt?: string | null; now: string }): FbaPlanCan {
+export function fbaPlanCan(i: { status: string; shippedShipments: number; optionsExpireAt?: string | null; now: string; packingFee?: FbaPlanView['packingFee'] }): FbaPlanCan {
   const expired = !!i.optionsExpireAt && Date.parse(i.optionsExpireAt) <= Date.parse(i.now)
   const waiting = i.status === 'WAITING_FOR_CHOICE'
   const draft = i.status === 'DRAFT'
@@ -902,7 +921,8 @@ export function fbaPlanCan(i: { status: string; shippedShipments: number; option
     choose: waiting && !expired,
     newOptions: waiting && expired,
     askAgain: waiting,
-    retry: i.status === 'FAILED',
+    // A packing fee waits for the Owner: they accept the price, or the send is cancelled. "Try again" is neither.
+    retry: i.status === 'FAILED' && !i.packingFee,
     cancel: i.shippedShipments === 0 && (FBA_CANCELLABLE_STATUSES as readonly string[]).includes(i.status),
   }
 }
@@ -979,7 +999,7 @@ export interface FbaPlanCosts {
 export interface FbaPlanCostsInput {
   /** The plan's units (Σ line quantity). */
   units: number
-  packing: Pick<FbaPackingSnapshot, 'fees'> | null
+  packing: (Pick<FbaPackingSnapshot, 'fees'> & Partial<Pick<FbaPackingSnapshot, 'packingOptionId'>>) | null
   options: FbaPlanOptions | null
   choice: FbaChoiceRequest | null
   /** Amazon confirmed the pick (the plan's `confirmedAt`). */
@@ -1000,7 +1020,8 @@ export function fbaPlanCosts(i: FbaPlanCostsInput): FbaPlanCosts {
   const see = (money: FbaMoney | null | undefined) => { if (money) currencies.add(money.currency) }
   const sum = (fees: readonly FbaFee[] | null | undefined) => (fees ?? []).reduce((s, f) => { see(f.value); return s + (f.value ? cents(f.value.amount) : 0) }, 0)
 
-  const packingFees = i.packing ? i.packing.fees ?? [] : null
+  // No way is picked yet (a packing fee waits for the Owner): its cost is not known, never 0.
+  const packingFees = i.packing && i.packing.packingOptionId !== '' ? i.packing.fees ?? [] : null
   const packing = packingFees === null ? null : sum(packingFees.filter((f) => !isDiscount(f))) - sum(packingFees.filter(isDiscount))
   const placements = i.options?.placements ?? []
   const quoteOf = (transportationOptionId: string): { cost: number; own: boolean } | null => {

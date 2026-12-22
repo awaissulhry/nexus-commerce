@@ -45,7 +45,7 @@ import {
   type PlanTab,
 } from './fbaShipments'
 import {
-  SEND_BOX_COLUMNS, SEND_COST_COLUMNS, SEND_SKU_COLUMNS, SEND_SKU_NOTE, STATE_COPY, endedBanner, optionsEnded, sendBoxRows, sendCostRows, sendNowTitle,
+  PACKING_FEE_ASK, SEND_BOX_COLUMNS, SEND_COST_COLUMNS, SEND_SKU_COLUMNS, SEND_SKU_NOTE, STATE_COPY, endedBanner, optionsEnded, packingFeeHeld, packingFeeStop, sendBoxRows, sendCostRows, sendNowTitle,
   sendPill, sendRail, sendRefusal, sendSectionId, sendSkuRows, sendTabOf, sendTabs, sendWait, unknownWords, refreshWords, type DraftStep, type SendTab,
 } from './send/sendFrameModel'
 import { SendCartons, useCartonPlan, type CartonView } from './send/SendCartons'
@@ -85,6 +85,8 @@ type Ask =
   /** FW-32: stop Auto for this plan; then book what it left unbooked. */
   | { kind: 'stopRun' }
   | { kind: 'bookStopped' }
+  /** The Owner accepts the packing fee, at the price the button named. */
+  | { kind: 'packingFee'; accept: NonNullable<NonNullable<ReturnType<typeof packingFeeStop>>['accept']> }
 
 export interface FbaPlanModalProps {
   open: boolean
@@ -304,6 +306,10 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
     }
     if (ask.kind === 'bookStopped') {
       if (await post('retry', plan.id, FBA_ROUTES.retry(plan.id), { book: true }, stoppedBooking(plan)?.book.label ?? 'Book')) setAsk(null)
+      return
+    }
+    if (ask.kind === 'packingFee') {
+      if (await post('retry', plan.id, FBA_ROUTES.retry(plan.id), { packingFee: ask.accept.price }, ask.accept.label)) { setAsk(null); toTop() }
       return
     }
     const shipment = plan.shipments.find((x) => x.id === ask.shipmentId)
@@ -608,6 +614,14 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
     right.push(
       <Button key="book" className={s.touch} variant="primary" heldReason={writeHeld ?? (plan ? ownerFeeHeld(plan, plan.choice?.placementOptionId, isOwner) : null)} onClick={() => { setAskError(null); setAsk({ kind: 'bookStopped' }) }}>
         <Truck size={13} aria-hidden /> {stoppedHere.book.label}
+      </Button>,
+    )
+  }
+  const acceptFee = plan ? packingFeeStop(plan)?.accept : null
+  if (acceptFee) {
+    right.push(
+      <Button key="packing-fee" className={s.touch} variant="primary" heldReason={writeHeld ?? packingFeeHeld(isOwner)} onClick={() => { setAskError(null); setAsk({ kind: 'packingFee', accept: acceptFee }) }}>
+        <Check size={13} aria-hidden /> {acceptFee.label}
       </Button>,
     )
   }
@@ -922,6 +936,7 @@ function PlanNow({ plan, draftStep = 0, packing = null, now, readAt, refreshFail
   const refusal = sendRefusal(plan, { timeZone: 'Europe/Rome' })
   const ended = optionsEnded(plan, now)
   const stoppedRun = stoppedBooking(plan)
+  const packingFee = packingFeeStop(plan)
   // F53: Auto within limits picked the placement (never a fee, every limit held): what and why, while Amazon confirms.
   const picked = autoPicked(plan, { now })
   // FB-21: the run's decision on this send: what stopped it (a person picks), or every limit it held.
@@ -977,6 +992,7 @@ function PlanNow({ plan, draftStep = 0, packing = null, now, readAt, refreshFail
         </Banner>
       )}
       {stoppedRun && <Banner tone="warning" title={runStoppedTitle(plan, now) ?? stoppedRun.title}>{stoppedRun.text}</Banner>}
+      {packingFee && <Banner tone="warning" title={packingFee.title}>{packingFee.text}</Banner>}
       {ended && !packing && (() => { const b = endedBanner(ended); return (
         <Banner tone="warning" title={b.title}
           action={plan.can.newOptions ? <Button size="sm" heldReason={retryHeld} onClick={onRetry}><RotateCcw size={13} aria-hidden /> Ask Amazon again</Button> : undefined}>
@@ -987,7 +1003,7 @@ function PlanNow({ plan, draftStep = 0, packing = null, now, readAt, refreshFail
       {why && <Banner tone="warning" title="Cannot send yet">{why}</Banner>}
       {autoBooking(plan) && <SendTransportAuto />}
       {packing && quantities ? quantities : transport ? transport : labels ? labels : ship ? ship : kind === 'other' ? (
-        quantities ?? (!wait && <PlanOverview plan={plan} error={null} heldReason={heldReason} onRetry={onRetry} retrying={retrying} choice={null} refusalShown={!!refusal || !!stoppedRun} />)
+        quantities ?? (!wait && <PlanOverview plan={plan} error={null} heldReason={heldReason} onRetry={onRetry} retrying={retrying} choice={null} refusalShown={!!refusal || !!stoppedRun || !!packingFee} />)
       ) : (
         <>
           {kind === 'pick' && !ended && (optionCards(plan).length ? (
@@ -1171,6 +1187,11 @@ function AskModal({ ask, plan, error, busy, tracking, onTracking, send, onConfir
     subtitle = 'The carrier the run had picked'
     confirmLabel = words.book.label
     content = <div className="nds-grid-confirm-aside">{MONEY_NOTE}</div>
+  } else if (ask.kind === 'packingFee') {
+    title = ask.accept.title
+    subtitle = PACKING_FEE_ASK.subtitle
+    confirmLabel = ask.accept.label
+    content = <div className="nds-grid-confirm-aside">{PACKING_FEE_ASK.aside}</div>
   } else {
     // F54: Book asks once, naming the € ("Book UPS for €231.40?"); it confirms the placement and the carriers together.
     title = ask.book?.title ?? DRAWER_COPY.confirmTitle

@@ -17,7 +17,7 @@
  */
 import { z } from 'zod'
 import { FEATURES as F, FIELDS } from '@nexus/shared/permissions'
-import { FBA_CANCEL_UNKNOWN_WORDS, fbaChoicePrice, fbaUnknownConfirm, type FbaChoicePrice } from '@nexus/shared/fba-booking'
+import { FBA_CANCEL_UNKNOWN_WORDS, fbaChoicePrice, fbaPackingFeeWords, fbaUnknownConfirm, type FbaChoicePrice } from '@nexus/shared/fba-booking'
 import {
   FBA_OWN_CARRIER_LIMITS, FBA_SEND_COPY, fbaAutoStop, fbaIsPartnered, fbaPlanCan,
   type FbaAgreedPrice, type FbaChoiceRequest, type FbaPackingSnapshot, type FbaPlanOptions, type FbaPlanStepEntry, type FbaPlanView, type FbaShipmentBox,
@@ -78,8 +78,8 @@ const idArg = z.string().trim().min(1).max(64)
 const NOT_YET = 'Nothing happens until a person approves this in Nexus.'
 const WRITES_OFF = 'Sending to Amazon is switched off on this server'
 const PALLET = 'This send goes on pallets: a person asks for the quote and books it in Nexus. Claude only reads pallets.'
-/** True of every step before the booking: the job confirms Amazon's packing option, and that one can have a fee. */
-const PACKING_COST = 'This step books no carrier and no placement. A packing option can have an Amazon fee: it is in the price shown before the booking.'
+/** True of every step before the booking: a packing option with a fee goes only when the Owner accepted that fee. */
+const PACKING_COST = 'This step books no carrier and no placement. Nexus packs only in a way that is free, or whose fee the Owner accepted. If Amazon has no free way, the send stops and the Owner decides on the page of this send. An accepted fee is in the price shown before the booking.'
 const contract = {
   category: 'fulfillment' as const, riskTier: 'high' as const, readOnly: false, alwaysAsk: true, alwaysPerson: true as const, openWorld: true,
   maxClaudeTrust: 'ask' as const, restrictedFields: FBA_MONEY,
@@ -129,6 +129,7 @@ async function previewSend(a: SendArgs): Promise<Record<string, unknown>> {
   if (a.action === 'retry') {
     if (plan.status !== 'FAILED') throw new Wrong(`This send is "${FBA_SEND_COPY.status[plan.status]}": only a failed step can be tried again. Nothing was queued.`)
     if (plan.step === 'CONFIRM') throw new Wrong('The step that failed books the placement and the carrier: a person tries it again on the page of this send, where the price stands. Nothing was queued.')
+    if (plan.packingFee) throw new Wrong(`${fbaPackingFeeWords(plan.packingFee.offered)}${plan.packingFee.offered ? ' The Owner does it on the page of this send, not here.' : ''} Nothing was queued.`)
     return out(
       `Try the failed step "${plan.step}" of ${plan.name} again.`, 'Nexus reads first what Amazon has, then does only what is missing.', PACKING_COST,
       'Yes: the send can be cancelled until a shipment is marked shipped.', { failed: { step: plan.step, message: plan.message, problems: plan.problems.map((p) => p.message) } },
