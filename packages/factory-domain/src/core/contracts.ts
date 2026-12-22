@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { ERROR_CODES } from './errors'
 import { isCurrencyCode, fitsDecimal, isMinorUnits, QUANTITY, UNIT_PRICE } from './money'
 import { isBusinessDate, parseInstant } from './time'
-import { OVERRIDE_CODE, OVERRIDE_CODES_MAX, OVERRIDE_REASON } from './overrides'
+import { OVERRIDE_CODE, OVERRIDE_CODES_MAX, OVERRIDE_REASON, overrideInputIssues } from './overrides'
 
 /**
  * Contract helpers (plan A1 D2): the zod schemas the API validates requests and shapes responses with, and the web's
@@ -53,11 +53,18 @@ const QUANTITY_TEXT = z.string().refine((value) => fitsDecimal(value, QUANTITY.p
 /** A quantity as a decimal string, Decimal(18,4). */
 export const quantity = () => QUANTITY_TEXT
 
-// owr-b-61 (the override kit): "Do it anyway…" — a reason (≥ 3 characters, trimmed) and the codes it passes (core/overrides.ts).
-const OVERRIDE = z.strictObject({
-  reason: z.string().trim().min(OVERRIDE_REASON.min).max(OVERRIDE_REASON.max),
-  codes: z.array(z.string().regex(OVERRIDE_CODE)).min(1).max(OVERRIDE_CODES_MAX),
-})
+// owr-b-61 (the override kit): "Do it anyway…" — the codes it passes and a reason (≥ 3 characters, trimmed); the reason may be left out
+// when a tick passes every code, and `ticked` names the ticked ones beside others that have words (core/overrides.ts OVERRIDE_TICK_CODES).
+const OVERRIDE_CODES = z.array(z.string().regex(OVERRIDE_CODE)).max(OVERRIDE_CODES_MAX)
+const OVERRIDE = z
+  .strictObject({
+    reason: z.string().trim().max(OVERRIDE_REASON.max).default(''),
+    codes: OVERRIDE_CODES.min(1),
+    ticked: OVERRIDE_CODES.optional(),
+  })
+  .superRefine((value, ctx) => {
+    for (const issue of overrideInputIssues(value)) ctx.addIssue({ code: 'custom', path: [issue.path], message: issue.message })
+  })
 /** A command's `override` field (optional on the command's input: `override: overrideField().optional()`). */
 export const overrideField = () => OVERRIDE
 
