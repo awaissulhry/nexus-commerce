@@ -24,7 +24,7 @@ import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contra
 import { latestMoveOf, mayPick, PickRefusedError, pickingWorkOrder, readGroup } from './picking'
 import { giveBackIssue, reservedForIssue, ReservedForOtherError } from '../reservations/consume'
 import { otherCustomersLotIds } from '../trace/wall' // FR-1g
-import { givenBy, reopenGiven } from '../substitutions/give-back'
+import { givenBy, reopenGiven, settleGiven } from '../substitutions/give-back'
 import { otherWorkFor } from '../reservations/store'
 import type { OtherWorkStock } from '@nexus/factory-domain/inventory/reservations/rules'
 import { issueHoldOf } from '../../quality/holds/checks'
@@ -599,6 +599,7 @@ export async function returnStock(caller: CommandCaller, workOrderId: string, bo
       } else if (hide) {
         await remnantsOnWholeReturn(tools, hide.id, workOrder.id, toLocationId)
       }
+      await settleGiven(tools, { workOrderId: workOrder.id, itemId: item.id, itemColourId, companyId: workOrder.companyId })
       tools.audit({
         action: 'inventory.return',
         recordType: 'WorkOrder',
@@ -710,6 +711,7 @@ export async function reverseGroup(tools: CommandTools, original: LedgerRow, opt
   if (original.hideId && original.reason === 'ISSUE') await remnantsOnIssueReversed(tools, original.hideId, workOrder.id)
   else if (original.hideId) for (const move of moves) await remnantsOnMoveReversed(tools, move)
   if (given) await reopenGiven(tools, given, moves.map((move) => move.id), workOrder.companyId, options.note)
+  else if (original.reason !== 'ISSUE') await settleGiven(tools, { workOrderId: workOrder.id, itemId: original.itemId, itemColourId: original.itemColourId, companyId: workOrder.companyId })
   tools.audit({
     action: options.undo ? 'inventory.undoIssue' : 'inventory.reverseIssue',
     recordType: 'WorkOrder',

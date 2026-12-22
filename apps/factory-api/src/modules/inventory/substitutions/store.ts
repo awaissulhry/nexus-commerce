@@ -10,7 +10,7 @@ import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTools, CommandTx } from '../../../core/command'
 import type { StockContext } from '../ledger/access'
 import { sheetOf } from '../issue/kits'
-import type { PickHeader, Reader } from '../issue/store'
+import { readAtWorkOrders, type PickHeader, type Reader } from '../issue/store'
 
 /**
  * Substitutes with a yes (B-W2b-298; MES-139): the reads of MaterialSubstitution (B-W2b-277) and of the line facts an ask
@@ -134,11 +134,20 @@ export const unitsOf = (item: SubstituteItemRow): ItemUnits => ({
   consumptionFactor: item.consumptionFactor.toString(),
 })
 
-/** What was given of each substitute and is not back (its base unit). */
+/**
+ * What was given of each substitute and is not back (its base unit): of the moves that gave it and are not reversed, what the work order still
+ * holds of that very lot or hide, so what went back to stock unused counts no more.
+ */
 export async function givenOf(db: Reader, rows: readonly Pick<SubstitutionRow, 'id' | 'moveIds'>[]): Promise<ReadonlyMap<string, Decimal>> {
   const ids = rows.flatMap((row) => row.moveIds)
-  const moves = byId(ids.length === 0 ? [] : await db.stockMove.findMany({ where: { id: { in: ids }, reversals: { none: {} } }, select: { id: true, baseQuantity: true } }))
-  return new Map(rows.map((row) => [row.id, row.moveIds.reduce((sum, id) => sum.plus(dec(moves.get(id)?.baseQuantity)), ZERO)]))
+  const moves = byId(ids.length === 0 ? [] : await db.stockMove.findMany({ where: { id: { in: ids }, reversals: { none: {} } }, select: { id: true, workOrderId: true, itemId: true, itemColourId: true, lotId: true, hideId: true, baseQuantity: true } }))
+  const goods = (of: { workOrderId: string | null; itemId: string; itemColourId: string | null; lotId: string | null; hideId: string | null }) => [of.workOrderId, of.itemId, of.itemColourId, of.lotId, of.hideId].join('|')
+  const held = new Map((await readAtWorkOrders(db, unique([...moves.values()].map((move) => move.workOrderId)), { itemId: { in: unique([...moves.values()].map((move) => move.itemId)) } })).map((row) => [goods(row), dec(row.quantity)]))
+  return new Map(rows.map((row) => {
+    const gave = new Map<string, Decimal>()
+    for (const move of row.moveIds.flatMap((id) => moves.get(id) ?? [])) gave.set(goods(move), (gave.get(goods(move)) ?? ZERO).plus(dec(move.baseQuantity)))
+    return [row.id, [...gave].reduce((sum, [of, quantity]) => sum.plus(Dec.max(ZERO, Dec.min(quantity, held.get(of) ?? ZERO))), ZERO)]
+  }))
 }
 
 /**

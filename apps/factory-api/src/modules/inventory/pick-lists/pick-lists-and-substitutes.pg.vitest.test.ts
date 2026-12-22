@@ -401,6 +401,20 @@ describe('use a substitute (MES-139; PK1:01)', () => {
     const ended = (await ok('picker', 'POST', `/inventory/substitutions/${protectorSub.id}/withdraw`, { version: (await seen()).version, reason: 'Two are enough (made-up).' }, 200)).substitution
     expect(ended).toMatchObject({ status: 'ISSUED', given: '2.0000', left: '0.0000', withdrawReason: null })
     expect(await walk()).toEqual({ substituted: '2.0000', toPick: '12.0000', stops: [] })
+    // Back to stock unused: a part of it, and the line asks for that much of its own material; all of it, and the substitute is asked again.
+    const unused = async (quantity: string) => (await ok('boss', 'POST', `/inventory/picking/work-orders/${W.wo1}/return`, { ...(ended.substitute.lot ? { lotId: ended.substitute.lot.id } : { itemId: ended.substitute.item.id }), quantity, toLocationId: P.bulk }, 201)).return
+    await unused('0.5')
+    expect(await seen()).toMatchObject({ status: 'ISSUED', given: '1.5000', left: '0.0000' })
+    expect(await walk()).toEqual({ substituted: '1.5000', toPick: '12.5000', stops: [] })
+    const last = await unused('1.5')
+    expect(await seen()).toMatchObject({ status: 'APPROVED', issuedAt: null, given: '0.0000', left: '4.0000' })
+    // Where it lies now: a part at its shelf, a part where it was put back.
+    expect((await walk()).stops.reduce((sum: number, quantity: string) => sum + Number(quantity), 0)).toBe(4)
+    // The way back of that return: half a piece is still back, so the rest stays asked.
+    await ok('taker', 'POST', `/inventory/picking/moves/${last.id}/reverse`, { note: 'It was used (made-up).' }, 201)
+    expect(await seen()).toMatchObject({ status: 'APPROVED', given: '1.5000', left: '2.5000' })
+    await expect(admin(`UPDATE "MaterialSubstitution" SET status = 'ISSUED', "issuedAt" = now() WHERE id = $1`, [protectorSub.id])).resolves.toBeDefined()
+    await expect(admin(`UPDATE "MaterialSubstitution" SET status = 'APPROVED', "issuedAt" = NULL WHERE id = $1`, [protectorSub.id])).rejects.toThrow(/once a move of it is reversed or all of it is back/)
     // The database keeps it: no move leaves it but a reversed one, and a part given is never "withdrawn".
     await expect(admin(`UPDATE "MaterialSubstitution" SET status = 'APPROVED', "issuedAt" = NULL, "moveIds" = '{}' WHERE id = $1`, [protectorSub.id])).rejects.toThrow(/only once it is reversed/)
   })

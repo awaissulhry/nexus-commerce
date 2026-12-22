@@ -6,7 +6,7 @@
 --
 --   APPROVED             may name the moves that gave a part of it; more are added, and a reversed one leaves.
 --   APPROVED -> ISSUED   when all of it is given, or when nobody needs the rest.
---   ISSUED -> APPROVED   once a move of it is reversed: that much is asked again.
+--   ISSUED -> APPROVED   once a move of it is reversed (that much is asked again), or once all of it went back to stock unused.
 --   WITHDRAWN            only while nothing of it was given. The yes and what was asked never change.
 
 CREATE OR REPLACE FUNCTION "factory_material_substitution_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -44,7 +44,15 @@ BEGIN
       RAISE EXCEPTION 'warehouse: a move that gave substitution % leaves it only once it is reversed', OLD."id"
         USING ERRCODE = 'check_violation';
     END IF;
-    taken_back := OLD."status" = 'ISSUED' AND NEW."status" = 'APPROVED' AND cardinality(NEW."moveIds") < cardinality(OLD."moveIds");
+    taken_back := OLD."status" = 'ISSUED' AND NEW."status" = 'APPROVED' AND (cardinality(NEW."moveIds") < cardinality(OLD."moveIds")
+      -- Or the work order holds nothing of what these moves gave: it all came back unused.
+      OR NEW."moveIds" = OLD."moveIds" AND NOT EXISTS (
+        SELECT 1 FROM "StockMove" g
+         WHERE g."tenantId" = OLD."tenantId" AND g."id" = ANY (OLD."moveIds")
+           AND (SELECT COALESCE(sum(CASE WHEN x."toLocationId" IS NULL THEN x."baseQuantity" ELSE -x."baseQuantity" END), 0) FROM "StockMove" x
+                 WHERE x."tenantId" = g."tenantId" AND x."workOrderId" = g."workOrderId" AND x."itemId" = g."itemId"
+                   AND x."itemColourId" IS NOT DISTINCT FROM g."itemColourId" AND x."lotId" IS NOT DISTINCT FROM g."lotId" AND x."hideId" IS NOT DISTINCT FROM g."hideId"
+                   AND (x."fromLocationId" IS NULL) <> (x."toLocationId" IS NULL)) > 0));
     IF (NEW."siteId", NEW."workOrderId", NEW."styleRevisionId", NEW."bomLineId", NEW."fromItemId", NEW."toItemId", NEW."toItemColourId",
         NEW."alternateId", NEW."quantity", NEW."uom", NEW."baseQuantity", NEW."reasonCode", NEW."reason", NEW."ruleAnswer",
         NEW."requestedById", NEW."requestedByWorkerId", NEW."createdAt", NEW."createdById")
@@ -57,7 +65,7 @@ BEGIN
     END IF;
     IF moved AND NOT ((OLD."status" = 'WAITING' AND NEW."status" IN ('APPROVED', 'REFUSED', 'WITHDRAWN'))
                       OR (OLD."status" = 'APPROVED' AND NEW."status" IN ('ISSUED', 'WITHDRAWN')) OR taken_back) THEN
-      RAISE EXCEPTION 'warehouse: substitution % moves WAITING → APPROVED | REFUSED | WITHDRAWN, APPROVED → ISSUED | WITHDRAWN, ISSUED → APPROVED once a move of it is reversed (not % → %)', OLD."id", OLD."status", NEW."status"
+      RAISE EXCEPTION 'warehouse: substitution % moves WAITING → APPROVED | REFUSED | WITHDRAWN, APPROVED → ISSUED | WITHDRAWN, ISSUED → APPROVED once a move of it is reversed or all of it is back (not % → %)', OLD."id", OLD."status", NEW."status"
         USING ERRCODE = 'check_violation';
     END IF;
     IF taken_back AND (to_jsonb(NEW) - floor_issue) IS DISTINCT FROM (to_jsonb(OLD) - floor_issue) THEN
