@@ -12,6 +12,7 @@ import { isPressedNow } from '@nexus/factory-domain/production/calls/rules'
 import { isAnyFloorAskCode } from '@nexus/factory-domain/production/baskets/signals'
 import type { Draft, FanOutRule, RuleContext } from '../../../platform/notifications/fan-out'
 import { basketNameOfCode } from '../baskets/name'
+import { heardNow } from './heard'
 import { placeLocalesOf, respondersOf } from './store'
 import { reachesWorkOrder } from '../work-orders/scope' // B-PR-04a
 // owb-fl-lm4 (S5 LM round): a team leader's ask is the office's — the production manager is told.
@@ -42,7 +43,12 @@ const TITLE_MAX = 80
 // that names nobody says the name of its device there. A call that was kept on the device says when it was pressed: it is not of now.
 
 const TOLD = {
+  id: true,
   siteId: true,
+  workerId: true,
+  deviceId: true,
+  askTo: true,
+  escalatedAt: true,
   stationId: true,
   lineId: true,
   status: true,
@@ -50,9 +56,9 @@ const TOLD = {
   place: true,
   station: { select: { companyId: true, code: true, site: { select: { timezone: true } } } },
   line: { select: { code: true } },
-  type: { select: { code: true } },
+  type: { select: { code: true, kind: true, responderTeamId: true } },
   workOrder: { select: { partyId: true } },
-  bundle: { select: { code: true } },
+  bundle: { select: { id: true, code: true } },
   team: { select: { name: true } },
   worker: { select: { displayName: true } },
   device: { select: { name: true } },
@@ -108,12 +114,15 @@ export const CALL_RULES: readonly FanOutRule[] = Object.freeze([
       // owb-fl-lm4: a team leader's ask (TEAM_PEOPLE, TEAM_OTHER_TEAM, TEAM_LESS_WORK) tells the people who keep the site's help calls
       // (production.calls.manage: the production manager) at once, never the line's team leaders.
       const teamAsk = isTeamAskCode(call.type.code)
-      const { userIds } = teamAsk ? { userIds: await context.people() } : await respondersOf(context.tx, { siteId: call.siteId, responderTeamId: payload.responderTeamId, lineId: payload.lineId }, { accounts: true })
+      const { userIds: responders } = teamAsk ? { userIds: [] as string[] } : await respondersOf(context.tx, { siteId: call.siteId, responderTeamId: payload.responderTeamId, lineId: payload.lineId }, { accounts: true })
+      // The office hears every call for help, whoever of the floor has a login there: the people who keep the site's help calls. A question
+      // about a basket rings there only when nobody of the floor who is signed in has it (after its minutes it does anyhow).
+      const office = teamAsk || !isAnyFloorAskCode(call.type.code) || !(await heardNow(context.tx, call.siteId, call, context.now))
       const drafts: Draft[] = []
-      for (const userId of userIds) {
+      for (const userId of new Set([...responders, ...(office ? await context.people() : [])])) {
         const reader = await context.reader(userId)
         if (!reader || !holds(reader.actor, HOME_VIEW) || !can(reader.actor, PRODUCTION_CALLS_ANSWER, scope)) continue
-        if (teamAsk && !can(reader.actor, PRODUCTION_CALLS_MANAGE, scope)) continue
+        if (!responders.includes(userId) && !can(reader.actor, PRODUCTION_CALLS_MANAGE, scope)) continue
         if (call.workOrder && !reachesWorkOrder(reader.actor, PRODUCTION_CALLS_ANSWER, { ...scope, partyId: call.workOrder.partyId })) continue // B-PR-04a
         drafts.push({
           userId,

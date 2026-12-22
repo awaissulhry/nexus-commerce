@@ -13,6 +13,8 @@ export const manifest = defineManifest({
   'POST /production/calls/station/:callId/details': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
   'POST /production/calls/station/:callId/solve': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
   'POST /production/calls/station/:callId/cancel': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
+  // The open calls the person signed in here hears (./heard.ts): only who may answer one.
+  'GET /production/calls/for-me': { audiences: ['floor'], permission: 'production.calls.answer', scope: 'site' },
   'GET /production/calls/board': { audiences: ['office', 'floor'], permission: 'production.calls.view', scope: 'record' },
   'POST /production/calls/:callId/seen': { audiences: ['office', 'floor'], permission: 'production.calls.answer', scope: 'record' },
   'POST /production/calls/:callId/on-the-way': { audiences: ['office', 'floor'], permission: 'production.calls.answer', scope: 'record' },

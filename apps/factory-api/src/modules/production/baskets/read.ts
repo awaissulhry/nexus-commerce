@@ -47,6 +47,7 @@ import { lineOwnFactsOf } from './own-facts'
 // owr-s5-6 (F2, F4): the help-take's history line; the basket's floor photos.
 import { HELP_TAKE_NOTE } from './help-take-contract'
 // owr-s5-14 (walk 19): the ask the page shows — the open one, else the newest answered one.
+import { heardOfCall, type HeardWords } from '../calls/heard'
 import { askOf, flagOf } from './ask-flag'
 import { basketPhotoCount } from './photo-count'
 // owr-s5-24 step 1: the name's rule lives in ./name (the floor note and the photo count read it too).
@@ -150,6 +151,12 @@ export async function codeOf(caller: CommandCaller, value: string, siteId: strin
 function callOf(calls: readonly CallRow[], group: 'PROBLEM' | 'ASK', now: Date) {
   const call = calls.find((row) => (IN_CALLS as readonly string[]).includes(row.status) && floorGroupOf(row.typeCode) === group)
   return call ? flagOf(call, now) : null
+}
+
+/** With who has it now, for a floor device, while nobody comes yet (../calls/heard.ts). */
+async function withHeard<Flag extends { readonly callId: string; readonly state: string }>(caller: CommandCaller, flag: Flag | null): Promise<(Flag & { readonly heard: HeardWords | null }) | null> {
+  if (!flag) return null
+  return { ...flag, heard: caller.factoryContext?.audience === 'floor' && flag.state === 'SENT' ? await heardOfCall(caller, flag.callId) : null }
 }
 
 /**
@@ -460,8 +467,8 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     flags: {
       first: facts.first,
       late: facts.late ? { days: facts.late.days, reason: facts.late.reason } : null,
-      problem: callOf(facts.calls, 'PROBLEM', now),
-      ask: askOf(facts.calls, now),
+      problem: await withHeard(caller, callOf(facts.calls, 'PROBLEM', now)),
+      ask: await withHeard(caller, askOf(facts.calls, now)),
       answer: answer ? { callId: answer.id, words: answer.resolutionNote!.trim(), at: toUtcIso(answer.solvedAt!) } : null,
     },
     restricted,
