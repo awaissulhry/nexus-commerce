@@ -107,6 +107,7 @@ export function footOf(form: NewForm, offer: Offer | null, t: Translate): string
   }
   const product = productOf(offer, form)
   if (product && (product.colours.length === 0 || !form.parts.has('COLOURS'))) return t('foot.noColour')
+  if (product?.needsCertificate && !form.parts.has('BOM')) return t('foot.noLeather')
   return t(offer?.may.release === false ? 'foot.ask' : 'foot.like')
 }
 

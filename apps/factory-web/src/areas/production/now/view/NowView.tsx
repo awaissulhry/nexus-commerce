@@ -14,6 +14,7 @@ import { StoreThumbnail } from '../../../../lib/store-address/StoreThumbnail'
 import { ProductionTabs } from '../../_shared/view/ProductionTabs'
 import { PageBand } from '../../baskets/parts/PageBand'
 import type { Now, NowBasket, NowCall, NowLate, NowRow, NowTeam } from '../api'
+import type { FirstAnswer } from '@nexus/factory-domain/production/one-first/rules'
 import { actFor, countOf, cutOf, groupsOf, NOW_NS, SHOW_ALL, type Departments, type Group, type NowRights, type Pane, type PlaceChoice, type RouteDraft, type Show } from '../model'
 import { NowPanel } from './NowPanel'
 import { dayOf, titleOf, underTitle, whyOf, type Say } from './words'
@@ -54,6 +55,8 @@ export interface NowModel {
   readonly busy: boolean
   /** The words of a refused act. */
   readonly said: string | null
+  /** Why "Make the rest" stopped, one sentence each. */
+  readonly restStops: readonly string[]
   readonly rights: NowRights
   readonly siteId: string | null
   readonly canBuy: boolean
@@ -85,6 +88,11 @@ export interface NowActions {
   readonly onDateHolds: (late: NowLate) => void
   readonly onPromise: (late: NowLate | null) => void
   readonly onStart: () => void
+  /** "Make one first…" of an order that is not started. */
+  readonly onOneFirst: () => void
+  /** What the customer says to the first piece; MAKING: the answer is taken back, or it is asked again. */
+  readonly onFirstAnswer: (answer: FirstAnswer, note: string | null) => void
+  readonly onMakeRest: () => void
   readonly onChat: () => void
   readonly onAskText: (text: string) => void
   readonly onAskSales: () => void

@@ -1,0 +1,60 @@
+import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import type { FirstAnswer } from '@nexus/factory-domain/production/one-first/rules'
+import { PRODUCTION_PRINT_START } from '@nexus/factory-domain/production/print-start/permissions'
+import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
+import { command, type CommandCaller } from '../../../core/command'
+import { lockWorkOrderIssues } from '../../inventory/issue/store'
+import { officeContextOf } from '../../sales/orders/access'
+import { printsOf } from '../print-start/store'
+import { moveInCommand } from '../work-orders/moves'
+import { pieceFor, workedOn } from './store'
+
+/**
+ * POST /production/one-first/:pieceId/answer — the customer's answer to the first piece, written by who speaks for them (orders.manage): yes, or
+ * what they want changed in their words. The same press takes an answer back (MAKING) or writes the other one, until the rest is started.
+ *
+ * POST /production/one-first/:pieceId/undo — started by mistake: the piece's work order is cancelled and the order is as it was, while nobody
+ * worked on it (production.print.start). Then its own work order is the way: it is cancelled there, with what was cut.
+ */
+const stop = (code: string, en: string, it: string): never => {
+  throw new DomainError('conflict', en, [{ path: `refusal/${code}`, message: en, words: { en, it } }])
+}
+
+export async function answerFirst(caller: CommandCaller, pieceId: string, body: { readonly version: number; readonly answer: FirstAnswer; readonly note?: string | undefined }, idempotencyKey?: string) {
+  const context = officeContextOf(caller)
+  const seen = await pieceFor(caller, pieceId, ORDERS_MANAGE)
+  if (body.answer === 'CHANGE' && !body.note) throw new ValidationError('Say what the customer wants changed.', [{ path: 'body/note', message: 'Say what the customer wants changed.' }])
+  if (body.answer === 'MAKING' && body.note) throw new ValidationError('An answer taken back has no words.', [{ path: 'body/note', message: 'Leave it out.' }])
+  const { result } = await command(caller, { name: 'production.answerFirst', idempotencyKey, input: { pieceId, ...body }, record: { type: 'FirstPiece', id: seen.id, expectedVersion: body.version } }, async (tools) => {
+    const { tx, now } = tools
+    const current = await tx.firstPiece.findUniqueOrThrow({ where: { id: seen.id }, select: { state: true, note: true } })
+    if (current.state === 'TAKEN_BACK') stop('TAKEN_BACK', 'This first piece was taken back.', 'Questo primo pezzo è stato annullato.')
+    if ((await printsOf(tx, seen.salesOrderId)).some((row) => row.kind === 'FIRST')) stop('STARTED', 'The rest is started already: the answer stays.', 'Il resto è già iniziato: la risposta resta.')
+    const answered = body.answer !== 'MAKING'
+    await tx.firstPiece.update({ where: { id: seen.id }, data: { state: body.answer, note: answered ? (body.note ?? null) : null, answeredAt: answered ? now : null, answeredById: answered ? context.actorId : null, updatedAt: now }, select: { id: true } })
+    const change = { before: { state: current.state, note: current.note }, after: { state: body.answer, note: body.note ?? null } }
+    tools.audit({ recordType: 'FirstPiece', recordId: seen.id, companyId: seen.companyId, siteId: seen.siteId, ...change })
+    tools.audit({ action: 'production.answerFirst', recordType: 'SalesOrder', recordId: seen.salesOrderId, companyId: seen.companyId, ...change })
+    return { piece: { id: seen.id, version: tools.record!.version, state: body.answer } }
+  })
+  return result
+}
+
+export async function takeBackFirst(caller: CommandCaller, pieceId: string, idempotencyKey?: string) {
+  const context = officeContextOf(caller)
+  const seen = await pieceFor(caller, pieceId, PRODUCTION_PRINT_START)
+  const { result } = await command(caller, { name: 'production.takeBackFirst', idempotencyKey, input: { pieceId }, record: { type: 'FirstPiece', id: seen.id } }, async (tools) => {
+    const { tx, now } = tools
+    const current = await tx.firstPiece.findUniqueOrThrow({ where: { id: seen.id }, select: { state: true } })
+    if (current.state !== 'MAKING') stop('ANSWERED', 'The customer answered already: take the answer back first.', 'Il cliente ha già risposto: prima annulla la risposta.')
+    await lockWorkOrderIssues(tx, context.tenantId, seen.workOrderId)
+    if (await workedOn(tx, seen.workOrderId)) stop('WORKED_ON', 'Somebody worked on this piece already: it stays.', 'Qualcuno ha già lavorato su questo pezzo: resta.')
+    await tx.workOrder.update({ where: { id: seen.workOrderId }, data: { version: { increment: 1 } }, select: { id: true } })
+    await moveInCommand(tools, seen.workOrderId, 'CANCELLED', 'The first piece was taken back.')
+    await tx.firstPiece.update({ where: { id: seen.id }, data: { state: 'TAKEN_BACK', updatedAt: now }, select: { id: true } })
+    tools.audit({ recordType: 'FirstPiece', recordId: seen.id, companyId: seen.companyId, siteId: seen.siteId, before: { state: current.state }, after: { state: 'TAKEN_BACK' } })
+    tools.audit({ action: 'production.takeBackFirst', recordType: 'SalesOrder', recordId: seen.salesOrderId, companyId: seen.companyId, after: { firstPieceId: seen.id, workOrderId: seen.workOrderId, state: 'TAKEN_BACK' } })
+    return { piece: { id: seen.id, version: tools.record!.version, state: 'TAKEN_BACK' as const } }
+  })
+  return result
+}

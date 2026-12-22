@@ -77,6 +77,12 @@ export function whyOf(row: NowRow, say: Say): { readonly title: string; readonly
       const call = row.calls[0]
       return call ? { title: wordsIn(call.words, say.locale), line: t('why.asks', { name: call.by ?? t('floor'), since: sinceWords(call.sentAt, say) ?? '' }) } : { title: t('why.WAITS'), line: null }
     }
+    case 'FIRST_YES':
+      return { title: t('why.FIRST_YES'), line: row.first?.note ?? t('why.firstYes') }
+    case 'FIRST_CHANGE':
+      return { title: t('why.FIRST_CHANGE'), line: row.first?.note ?? null }
+    case 'FIRST_WAITS':
+      return { title: t('why.FIRST_WAITS'), line: t('why.firstAsk') }
     case 'TO_START':
       return { title: t('why.TO_START'), line: row.pieces ? t('why.pieces', { count: row.pieces }) : null }
     case 'READY':
@@ -115,6 +121,8 @@ export const nameOf = (basket: Pick<NowBasket, 'code'>): string => basketNameOf(
 /** What Sales is asked, written from the row's facts; the person changes it as they like. */
 export function askWords(row: Pick<NowRow, 'number' | 'late' | 'lates' | 'reason'>, t: Translate): string {
   const order = row.number ?? ''
+  if (row.reason === 'FIRST_WAITS') return t('ask.first', { order })
+  if (row.reason === 'FIRST_CHANGE') return t('ask.firstChange', { order })
   const says = [...row.lates].filter((late) => late.state === 'OPEN').sort((a, b) => b.days - a.days)[0]
   if (says) return t('ask.floorSays', { order, count: says.days })
   if (row.late?.why === 'DAY_OVER') return t('ask.dayOver', { order, count: row.late.days })

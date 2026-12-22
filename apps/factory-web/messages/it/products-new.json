@@ -74,6 +74,7 @@
     "like": "Si può ordinare subito. Annulla: fino al primo ordine.",
     "ask": "Chi gestisce la produzione riceve una scheda e lo mette in uso. Annulla: fino al primo ordine.",
     "noColour": "Senza un colore resta una bozza. Annulla: fino al primo ordine.",
+    "noLeather": "L’abbigliamento protettivo senza la sua pelle resta una bozza (legge). Annulla: fino al primo ordine.",
     "onlyThey": "Solo {name} lo vede e lo ordina.",
     "fill": "Non si può annullare: cambialo dopo nella sua pagina.",
     "askFill": "Chi gestisce la produzione riceve una scheda e lo mette in uso. Non si può annullare: cambialo dopo nella sua pagina.",

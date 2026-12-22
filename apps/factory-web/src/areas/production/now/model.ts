@@ -10,7 +10,7 @@ import type { Now, NowBasket, NowCall, NowHoldReason, NowPerson, NowRow, NowTeam
 
 export const NOW_NS = 'production-now'
 /** Its words, the hand acts' ("Do it anyway…"), the board's (the reasons of a move, the promise window) and the print windows'. */
-export const NOW_NAMESPACES = [NOW_NS, 'production-hand', 'hand-acts', 'production-baskets', 'purchasing-ask', 'purchasing-requests'] as const
+export const NOW_NAMESPACES = [NOW_NS, 'production-hand', 'hand-acts', 'production-baskets', 'production-one-first', 'purchasing-ask', 'purchasing-requests'] as const
 
 export const wordsIn = (words: Words, locale: string): string => (locale === 'it' ? words.it : (words.i18n[locale] ?? words.en)) || words.en || words.it
 
@@ -107,6 +107,8 @@ export function actFor(row: NowRow, rights: NowRights): Exclude<NowRow['act'], '
   const may: Readonly<Record<NowRow['act'], boolean>> = {
     ANSWER: rights.answer,
     START: rights.start && row.orderId !== null,
+    REST: rights.start && row.orderId !== null,
+    FIRST: rights.promise && row.first !== null,
     SHIP: false,
     LET_GO: rights.hold && liftable(row).length > 0,
     LATE: rights.promise && row.orderId !== null,
@@ -115,7 +117,7 @@ export function actFor(row: NowRow, rights: NowRights): Exclude<NowRow['act'], '
     LOOK: true,
   }
   if (row.act !== 'SHIP' && may[row.act]) return row.act
-  return row.act === 'LATE' && rights.ask && row.orderId !== null ? 'ASK_SALES' : 'LOOK'
+  return (row.act === 'LATE' || row.act === 'FIRST') && rights.ask && row.orderId !== null ? 'ASK_SALES' : 'LOOK'
 }
 
 /** The pane that stands open when a row opens: the one its button asks for. */

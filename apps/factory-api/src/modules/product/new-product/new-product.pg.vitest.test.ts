@@ -131,8 +131,17 @@ describe('like one we make', () => {
     expect(await products()).toBe(before + 1)
   })
 
-  it('what is left out stays empty and stops nobody: no material, no route (it takes the normal one)', async () => {
+  it('protective clothing without its materials stays a draft (the law asks its leather), and says why', async () => {
+    const answer = await ok('manager', 'POST', URL_NEW, like('No leather yet', { parts: ['COLOURS'] }), 201)
+    expect(answer).toMatchObject({ released: false, stops: [{ code: 'NO_LEATHER' }] })
+    const open = await ok('manager', 'GET', `${URL_NEW}/${answer.product.id}/open`)
+    expect((open.things as Json[]).find((thing) => thing.code === 'LEATHER')).toMatchObject({ stops: 'RELEASE', mine: true })
+  })
+
+  it('else what is left out stays empty and stops nobody: no material, no route (it takes the normal one)', async () => {
+    await replica(`UPDATE "Style" SET "ppeCategory" = 'NOT_PPE' WHERE id = $1`, [jacket])
     const answer = await ok('manager', 'POST', URL_NEW, like('Only the sizes', { parts: ['COLOURS'] }), 201)
+    await replica(`UPDATE "Style" SET "ppeCategory" = 'CATEGORY_II' WHERE id = $1`, [jacket])
     expect(answer).toMatchObject({ released: true, copied: { materials: 0, steps: 0, label: false } })
     const row = await styleRow(answer.product.id)
     expect(row).toMatchObject({ status: 'ACTIVE', materials: 0 })

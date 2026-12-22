@@ -99,6 +99,8 @@ const row = output({
   /** The floor's "will be late": the open ones, and the last one answered (it may be answered again). */
   lates: z.array(lateWarning),
   holds: z.array(hold),
+  /** The one piece that is made first, while the rest waits for the customer's yes (../one-first); null: none, or the rest is started. */
+  first: output({ id: id(), version: z.number().int(), step: z.enum(['MAKING', 'WAITS', 'YES', 'CHANGE']), note: z.string().nullable() }).nullable(),
   teams: z.array(output({ id: id(), name: z.string() })),
   /** The open work orders of the row; `shared`: it also carries another order's baskets, so a stop of it stops those too. */
   workOrders: z.array(output({ id: id(), number: z.string(), version: z.number().int(), held: z.boolean(), shared: z.boolean() })),

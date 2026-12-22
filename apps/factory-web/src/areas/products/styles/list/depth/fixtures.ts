@@ -43,7 +43,6 @@ const base: StylesListViewModel = {
   rows: { items: open, more: false, count: open.length, problem: null },
   tiles: { drafts: 2, waiting: 2, active: 6, archived: 1 },
   updates: 0,
-  newStyle: null,
   busy: false,
   notice: null,
   gate: ALL,

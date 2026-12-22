@@ -41,6 +41,7 @@ function draw(answer: Now, extra: Partial<NowModel> = {}, locale: 'en' | 'it' = 
     askText: '',
     busy: false,
     said: null,
+    restStops: [],
     rights: manager,
     siteId: SITE,
     canBuy: true,
@@ -50,6 +51,40 @@ function draw(answer: Now, extra: Partial<NowModel> = {}, locale: 'en' | 'it' = 
   }
   return renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, [...NOW_NAMESPACES, 'department', 'print-start', 'record-picture']) }, createElement(NowView, { model, actions })))
 }
+
+describe('the one piece that is made first', () => {
+  const first = (step: 'WAITS' | 'YES' | 'CHANGE', note: string | null = null) =>
+    row('0120', { reason: step === 'YES' ? 'FIRST_YES' : step === 'CHANGE' ? 'FIRST_CHANGE' : 'FIRST_WAITS', act: step === 'YES' ? 'REST' : 'FIRST', group: 'DO', filters: [], first: { id: 'piece-1', version: 2, step, note } })
+
+  it('made: Sales writes the answer with one press; the production manager asks Sales, never answers for the customer', () => {
+    expect(actFor(first('WAITS'), sales)).toBe('FIRST')
+    expect(actFor(first('WAITS'), manager)).toBe('ASK_SALES')
+    const [bySales, byManager] = [draw(now([first('WAITS')]), { rights: sales }), draw(now([first('WAITS')]))]
+    expect(bySales).toContain('The customer says yes')
+    expect(bySales).toContain('They want a change…')
+    expect(byManager).not.toContain('The customer says yes')
+    expect(byManager).toContain('Ask Sales…')
+    expect(askWords(first('WAITS'), (key, params) => `${key}:${String(params?.order)}`)).toBe('ask.first:SO-0120')
+  })
+
+  it('a yes: the row’s one button makes the rest; a change says what, in the customer’s words, and never offers it', () => {
+    expect(actFor(first('YES'), manager)).toBe('REST')
+    expect(draw(now([first('YES', 'Very nice.')]))).toContain('Make the rest')
+    const change = draw(now([first('CHANGE', 'The logo higher.')]), { rights: sales }, 'it')
+    expect(change).toContain('The logo higher.')
+    expect(change).toContain('È cambiato: chiedi di nuovo')
+    expect(change).not.toContain('Fai il resto')
+  })
+
+  it('an order that is not started offers one piece first, when it is more than one', () => {
+    expect(draw(now([START_ROW]))).toContain('Make one first…')
+    expect(draw(now([{ ...START_ROW, pieces: 1 }]))).not.toContain('Make one first…')
+  })
+
+  it('what stops the rest is said on the row', () => {
+    expect(draw(now([first('YES')]), { restStops: ['No valid certificate covers it.'] })).toContain('No valid certificate covers it.')
+  })
+})
 
 describe('the list', () => {
   const rows = [CALL_ROW, row('0101'), LATE_ROW, START_ROW, HELD_ROW, READY_ROW]

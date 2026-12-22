@@ -85,6 +85,8 @@ const rowSchema = z.object({
   calls: z.array(callSchema),
   lates: z.array(lateWarning),
   holds: z.array(holdSchema),
+  /** The one piece that is made first, while the rest waits for the customer's yes; null: none. */
+  first: z.object({ id: z.string(), version: z.number(), step: z.enum(['MAKING', 'WAITS', 'YES', 'CHANGE']), note: z.string().nullable() }).nullable(),
   teams: z.array(z.object({ id: z.string(), name: z.string() })),
   workOrders: z.array(z.object({ id: z.string(), number: z.string(), version: z.number(), held: z.boolean(), shared: z.boolean() })),
 })

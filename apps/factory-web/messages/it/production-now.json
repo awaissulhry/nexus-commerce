@@ -127,7 +127,12 @@
     "has_other": "{name} ha {count} cesti",
     "GIVEN_one": "{count} cesto è assegnato",
     "GIVEN_other": "{count} cesti sono assegnati",
-    "WAITS": "Aspetta il suo turno"
+    "WAITS": "Aspetta il suo turno",
+    "FIRST_YES": "Il cliente ha detto di sì",
+    "FIRST_CHANGE": "Il cliente vuole un cambio",
+    "FIRST_WAITS": "Il primo pezzo è pronto",
+    "firstYes": "Il primo pezzo va bene. Si può fare il resto",
+    "firstAsk": "Il cliente dice di sì?"
   },
   "act": {
     "ANSWER": "Rispondi…",
@@ -140,7 +145,9 @@
     "GIVE": "Dai a…",
     "LOOK": "Guarda",
     "of": "{act} {name}",
-    "warehouse": "Lo spedisce il magazzino"
+    "warehouse": "Lo spedisce il magazzino",
+    "REST": "Fai il resto",
+    "FIRST": "Rispondi…"
   },
   "calm": {
     "title": "Adesso non c’è niente da fare",
@@ -205,7 +212,7 @@
     "waiting_other": "{count} cesti già assegnati",
     "everybody": "Mostra tutte le {count} persone",
     "nobody": "Ora nessuno di questa sede può prendere un cesto.",
-    "noNames": "Questa fabbrica non mostra qui i nomi dei lavoratori. Il caposquadra dà i cesti alle persone dal telefono."
+    "noNames": "Questa fabbrica non mostra qui i nomi dei lavoratori. Il capo squadra dà i cesti alle persone dal telefono."
   },
   "move": {
     "to": "Sposta a {name}",
@@ -214,7 +221,7 @@
     "FORWARD": "avanti",
     "why": "Indietro a {name}: perché?",
     "backAsks": "Uno spostamento indietro chiede perché, con un tocco.",
-    "whoBack": "Solo il responsabile di produzione o il caposquadra sposta indietro un cesto."
+    "whoBack": "Solo il responsabile di produzione o il capo squadra sposta indietro un cesto."
   },
   "route": {
     "HERE": "ora è qui",
@@ -260,7 +267,7 @@
     "solved": "Risolto",
     "isOnTheWay": "qualcuno arriva",
     "designer": "Ce l’ha anche il designer, sul banco Design.",
-    "whoAnswers": "Risponde il responsabile di produzione o il caposquadra."
+    "whoAnswers": "Risponde il responsabile di produzione o il capo squadra."
   },
   "late": {
     "dayOver_one": "{count} giorno di ritardo",
@@ -279,7 +286,8 @@
   },
   "start": {
     "line": "L’ordine è confermato. Stampa le pagine e i cartellini dei cesti, e il lavoro inizia.",
-    "who": "Lo stampa e lo avvia il responsabile di produzione."
+    "who": "Lo stampa e lo avvia il responsabile di produzione.",
+    "oneFirst": "Fanne uno prima…"
   },
   "ready": {
     "ship": "Ogni cesto è controllato e imballato."
@@ -300,7 +308,9 @@
     "dayOver_one": "{order} ha {count} giorno di ritardo. Cosa diciamo al cliente?",
     "dayOver_other": "{order} ha {count} giorni di ritardo. Cosa diciamo al cliente?",
     "about": "{order}: ",
-    "call": "{order}: {words}. Puoi rispondere?"
+    "call": "{order}: {words}. Puoi rispondere?",
+    "first": "{order}: il primo pezzo è pronto. Il cliente dice di sì?",
+    "firstChange": "{order}: il cliente vuole cambiare il primo pezzo. Che cosa facciamo?"
   },
   "print": {
     "reading": "Leggo cosa è stato stampato…",
@@ -334,6 +344,25 @@
     "asked": "{name} ha la tua domanda nel suo Oggi.",
     "askedNobody": "La domanda aspetta le vendite. Nessuno lì può ancora rispondere.",
     "first": "{baskets}: per primo. Il reparto lo vede subito.",
-    "notFirst": "{baskets}: non più per primo."
+    "notFirst": "{baskets}: non più per primo.",
+    "firstYes": "{order}: il cliente ha detto di sì. Si può fare il resto.",
+    "firstChange": "{order}: è scritto che cosa il cliente vuole cambiare.",
+    "firstAgain": "{order}: aspetta di nuovo il cliente."
+  },
+  "first": {
+    "waits": "Il primo pezzo è pronto. Che cosa dice il cliente?",
+    "yes": "Il cliente ha detto di sì al primo pezzo",
+    "change": "Il cliente vuole un cambio",
+    "says": "Il cliente dice di sì",
+    "changes": "Vuole un cambio…",
+    "words": "Che cosa vuole cambiare?",
+    "write": "Scrivi che cosa vuole cambiare.",
+    "save": "Salva",
+    "again": "È cambiato: chiedi di nuovo",
+    "back": "Annulla la risposta",
+    "rest": "Fai il resto",
+    "who": "Le Vendite scrivono che cosa dice il cliente.",
+    "whoRest": "Il resto lo fa chi gestisce la produzione.",
+    "stopped": "Il resto non è iniziato"
   }
 }

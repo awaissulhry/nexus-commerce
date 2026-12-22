@@ -1324,6 +1324,7 @@ it('covers every classified table and every runtime role', () => {
     'FirstLoadStep',
     'FitnessJudgement',
     'FittingResult',
+    'FirstPiece',
     'FloorLateWarning', // owb-b1
     'FloorRefusedAction',
     'FloorRoom', // owr-b-1

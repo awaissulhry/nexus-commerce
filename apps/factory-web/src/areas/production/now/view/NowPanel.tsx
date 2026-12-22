@@ -1,11 +1,13 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, ArrowRight, CalendarDays, Check, Clock, Ellipsis, MessageSquare, PauseCircle, Pin, Printer, Route, ShoppingCart, TriangleAlert, Users } from 'lucide-react'
-import { Banner, Card, Menu, type MenuItemDef } from '@nexus/ui/components'
+import { ArrowLeft, ArrowRight, CalendarDays, Check, Clock, Ellipsis, MessageSquare, PauseCircle, Pin, Printer, Route, ShoppingCart, Sparkles, TriangleAlert, Users } from 'lucide-react'
+import { FIRST_NOTE_MAX } from '@nexus/factory-domain/production/one-first/rules'
+import { Banner, Card, Field, Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Checkbox } from '@nexus/ui/primitives'
 import { departmentToneClass } from '../../../../lib/department/model'
+import { Textarea } from '../../../../lib/i18n/ds-parts'
 import { DeptChip } from '../../../../lib/department/view/DeptChip'
 import { StoreThumbnail } from '../../../../lib/store-address/StoreThumbnail'
 import type { Now, NowBasket, NowRow } from '../api'
@@ -199,6 +201,7 @@ function Answers({ model, row, say, actions }: { readonly model: NowModel; reado
           ) : null}
         </section>
       ) : null}
+      {row.first && row.first.step !== 'MAKING' ? <FirstPiece key={row.first.id + row.first.step} model={model} row={row} first={row.first} say={say} actions={actions} /> : null}
       {row.reason === 'TO_START' ? (
         <section className="fw-pn-answer">
           <p className="fw-pn-muted">{t('start.line')}</p>
@@ -207,7 +210,13 @@ function Answers({ model, row, say, actions }: { readonly model: NowModel; reado
               <Button variant="primary" onClick={actions.onStart}>
                 <Printer size={14} aria-hidden /> {t('act.START')}
               </Button>
-            ) : (
+            ) : null}
+            {rights.start && row.orderId && (row.pieces ?? 0) > 1 ? (
+              <Button onClick={actions.onOneFirst}>
+                <Sparkles size={14} aria-hidden /> {t('start.oneFirst')}
+              </Button>
+            ) : null}
+            {rights.start && row.orderId ? null : (
               <span className="fw-pn-muted">{t('start.who')}</span>
             )}
           </div>
@@ -216,6 +225,63 @@ function Answers({ model, row, say, actions }: { readonly model: NowModel; reado
       {row.reason === 'READY' ? <p className="fw-pn-muted">{t(rights.ship ? 'ready.ship' : 'act.warehouse')}</p> : null}
       {row.reason === 'NO_TEAM' && !rights.team ? <p className="fw-pn-muted">{t('team.who')}</p> : null}
     </>
+  )
+}
+
+/** The one piece that was made first: what the customer says to it, then the rest in one press. Who may not write the answer asks Sales. */
+function FirstPiece({ model, row, first, say, actions }: { readonly model: NowModel; readonly row: NowRow; readonly first: NonNullable<NowRow['first']>; readonly say: Say; readonly actions: NowActions }) {
+  const { t } = say
+  const { rights, busy } = model
+  const [words, setWords] = useState<string | null>(null)
+  const said = words?.trim() ?? ''
+  return (
+    <section className="fw-pn-answer">
+      <Banner tone={first.step === 'YES' ? 'success' : first.step === 'CHANGE' ? 'warning' : 'info'} icon={<Sparkles size={16} aria-hidden />} title={t(first.step === 'YES' ? 'first.yes' : first.step === 'CHANGE' ? 'first.change' : 'first.waits')}>
+        {first.note ? <p>{first.note}</p> : null}
+      </Banner>
+      {model.restStops.length > 0 ? (
+        <Banner tone="danger" title={t('first.stopped')}>
+          {model.restStops.map((stop) => (
+            <p key={stop}>{stop}</p>
+          ))}
+        </Banner>
+      ) : null}
+      {words !== null ? (
+        <Field label={t('first.words')}>
+          <Textarea rows={2} maxLength={FIRST_NOTE_MAX} autoFocus value={words} onChange={(event) => setWords(event.target.value)} />
+        </Field>
+      ) : null}
+      <div className="fw-pn-buttons">
+        {first.step === 'YES' && rights.start ? (
+          <Button variant="primary" disabled={busy} onClick={actions.onMakeRest}>
+            <Printer size={14} aria-hidden /> {t('first.rest')}
+          </Button>
+        ) : null}
+        {words !== null ? (
+          <Button variant="primary" disabled={busy} heldReason={said === '' ? t('first.write') : null} onClick={() => actions.onFirstAnswer('CHANGE', said)}>
+            <Check size={14} aria-hidden /> {t('first.save')}
+          </Button>
+        ) : null}
+        {rights.promise && first.step !== 'YES' && words === null ? (
+          <Button variant="primary" disabled={busy} onClick={() => actions.onFirstAnswer('SAID_YES', null)}>
+            <Check size={14} aria-hidden /> {t('first.says')}
+          </Button>
+        ) : null}
+        {rights.promise && first.step === 'WAITS' && words === null ? (
+          <Button disabled={busy} onClick={() => setWords('')}>
+            <MessageSquare size={14} aria-hidden /> {t('first.changes')}
+          </Button>
+        ) : null}
+        {rights.promise && first.step !== 'WAITS' ? (
+          <Button disabled={busy} onClick={() => actions.onFirstAnswer('MAKING', null)}>
+            <ArrowLeft size={14} aria-hidden /> {t(first.step === 'CHANGE' ? 'first.again' : 'first.back')}
+          </Button>
+        ) : null}
+        {!rights.promise && rights.ask && first.step !== 'YES' ? <AskSalesButton row={row} say={say} actions={actions} /> : null}
+        {!rights.promise && !rights.ask && first.step !== 'YES' ? <span className="fw-pn-muted">{t('first.who')}</span> : null}
+        {first.step === 'YES' && !rights.start ? <span className="fw-pn-muted">{t('first.whoRest')}</span> : null}
+      </div>
+    </section>
   )
 }
 

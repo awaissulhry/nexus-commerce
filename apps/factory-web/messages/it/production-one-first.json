@@ -1,0 +1,21 @@
+{
+  "title": "Fanne uno prima",
+  "line": "{order}: si fa un pezzo. Il resto aspetta il sì del cliente.",
+  "which": "Di quale riga?",
+  "size": "In quale taglia?",
+  "pieces_one": "{count} pezzo da fare",
+  "pieces_other": "{count} pezzi da fare",
+  "then_one": "Dopo il sì del cliente, un tocco fa l’altro pezzo.",
+  "then_other": "Dopo il sì del cliente, un tocco fa gli altri {count} pezzi.",
+  "make": "Fanne uno e stampa",
+  "rest": "Fai il resto",
+  "reading": "Stiamo leggendo l’ordine.",
+  "pickOne": "Prima scegli il pezzo.",
+  "busy": "Lo stiamo iniziando. Aspetta un momento.",
+  "stopped": "Non è iniziato",
+  "failed": "Non ha funzionato. Riprova.",
+  "lost": "Nessuna risposta. Premi di nuovo: non si fa mai due volte.",
+  "said": {
+    "made": "{order}: prima si fa un pezzo in taglia {size}."
+  }
+}

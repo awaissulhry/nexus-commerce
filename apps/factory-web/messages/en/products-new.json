@@ -74,6 +74,7 @@
     "like": "It can be ordered at once. Undo: until the first order.",
     "ask": "The production manager gets a card and puts it into use. Undo: until the first order.",
     "noColour": "Without a colour it stays a draft. Undo: until the first order.",
+    "noLeather": "Protective clothing without its leather stays a draft (law). Undo: until the first order.",
     "onlyThey": "Only {name} sees and orders it.",
     "fill": "There is no Undo: change it later on its page.",
     "askFill": "The production manager gets a card and puts it into use. There is no Undo: change it later on its page.",

@@ -4,7 +4,7 @@
     "free_one": "{count} persona ora non ha cesti.",
     "free_other": "{count} persone ora non hanno cesti."
   },
-  "noNames": "Questa fabbrica non mostra qui i nomi dei lavoratori: vedi solo le squadre. Il caposquadra dà i cesti dal telefono.",
+  "noNames": "Questa fabbrica non mostra qui i nomi dei lavoratori: vedi solo le squadre. Il capo squadra dà i cesti dal telefono.",
   "person": {
     "since": "dalle {when}",
     "paused": "in pausa, {when}",
@@ -53,8 +53,8 @@
     "title": "Una squadra per {order}",
     "line": "Un tocco dà tutto l’ordine.",
     "share": "Dividilo tra le squadre…",
-    "leader": "Caposquadra: {name}",
-    "noLeader": "Ancora nessun caposquadra",
+    "leader": "Capo squadra: {name}",
+    "noLeader": "Ancora nessun capo squadra",
     "has": "ce l’ha",
     "noNew": "non prende nuovi ordini",
     "done": "{order}: adesso ce l’ha {team}."

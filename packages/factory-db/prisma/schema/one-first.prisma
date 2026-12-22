@@ -1,0 +1,47 @@
+// "Make one first": of an order that waits for its start, ONE piece is made, the customer says yes to it, and then the rest is made with one
+// press (apps/factory-api modules/production/one-first; the rules: factory-domain production/one-first; the guard: ..._one_first_guards).
+// The office only: the floor makes the piece as any other basket, and the customer's answer is written by who speaks for them.
+
+/// MAKING: it is made, or it is ready and nobody answered. SAID_YES: the rest may be made. CHANGE: the customer wants something changed.
+/// TAKEN_BACK: it was started by mistake; its work order is cancelled, and another one may be made first.
+enum FirstPieceState {
+  MAKING
+  SAID_YES
+  CHANGE
+  TAKEN_BACK
+}
+
+model FirstPiece {
+  id               String          @id @db.Uuid
+  tenantId         String          @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The order's company and customer (the foreign key). Never changes, nor what the piece is of.
+  companyId        String          @db.Uuid
+  partyId          String          @db.Uuid
+  salesOrderId     String          @db.Uuid
+  /// Which line and size it is one piece of.
+  salesOrderLineId String          @db.Uuid
+  size             String
+  /// The work order of this one piece.
+  siteId           String          @db.Uuid
+  workOrderId      String          @db.Uuid
+  state            FirstPieceState @default(MAKING)
+  /// The customer's words, as the office heard them: what they want changed (required on CHANGE), or what they said with their yes.
+  note             String?
+  /// When the answer was written and by which office person: set exactly with SAID_YES and CHANGE.
+  answeredAt       DateTime?       @db.Timestamptz(3)
+  answeredById     String?         @db.Uuid
+  version          Int             @default(1)
+  createdAt        DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime        @default(now()) @updatedAt @db.Timestamptz(3)
+  /// The office person who started it.
+  createdById      String?         @db.Uuid
+
+  salesOrder SalesOrder     @relation("FirstPieceOrder", fields: [tenantId, companyId, partyId, salesOrderId], references: [tenantId, companyId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+  line       SalesOrderLine @relation("FirstPieceLine", fields: [tenantId, partyId, salesOrderLineId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+  workOrder  WorkOrder      @relation("FirstPieceWorkOrder", fields: [tenantId, siteId, workOrderId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  // An order's first pieces, newest last; the pieces that wait for an answer.
+  @@index([tenantId, salesOrderId, createdAt])
+  @@index([tenantId, siteId, state])
+  @@index([tenantId, workOrderId])
+}

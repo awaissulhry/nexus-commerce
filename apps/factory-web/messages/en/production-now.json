@@ -127,7 +127,12 @@
     "has_other": "{name} has {count} baskets",
     "GIVEN_one": "{count} basket is given",
     "GIVEN_other": "{count} baskets are given",
-    "WAITS": "It waits for its turn"
+    "WAITS": "It waits for its turn",
+    "FIRST_YES": "The customer said yes",
+    "FIRST_CHANGE": "The customer wants a change",
+    "FIRST_WAITS": "The first piece is made",
+    "firstYes": "The first piece is good. The rest can be made",
+    "firstAsk": "Does the customer say yes?"
   },
   "act": {
     "ANSWER": "Answer…",
@@ -140,7 +145,9 @@
     "GIVE": "Give to…",
     "LOOK": "Look",
     "of": "{act} {name}",
-    "warehouse": "The warehouse sends it"
+    "warehouse": "The warehouse sends it",
+    "REST": "Make the rest",
+    "FIRST": "Answer…"
   },
   "calm": {
     "title": "Nothing to do now",
@@ -279,7 +286,8 @@
   },
   "start": {
     "line": "The order is confirmed. Print the pages and the baskets’ cards, and the work starts.",
-    "who": "The production manager prints and starts it."
+    "who": "The production manager prints and starts it.",
+    "oneFirst": "Make one first…"
   },
   "ready": {
     "ship": "Every basket is checked and packed."
@@ -300,7 +308,9 @@
     "dayOver_one": "{order} is {count} day late. What do we tell the customer?",
     "dayOver_other": "{order} is {count} days late. What do we tell the customer?",
     "about": "{order}: ",
-    "call": "{order}: {words}. Can you answer it?"
+    "call": "{order}: {words}. Can you answer it?",
+    "first": "{order}: the first piece is made. Does the customer say yes?",
+    "firstChange": "{order}: the customer wants the first piece changed. What do we do?"
   },
   "print": {
     "reading": "Reading what was printed…",
@@ -334,6 +344,25 @@
     "asked": "{name} has your question on their Today.",
     "askedNobody": "The question waits for Sales. Nobody there may answer it yet.",
     "first": "{baskets}: first. The floor sees it at once.",
-    "notFirst": "{baskets}: no longer first."
+    "notFirst": "{baskets}: no longer first.",
+    "firstYes": "{order}: the customer said yes. The rest can be made.",
+    "firstChange": "{order}: what the customer wants changed is written.",
+    "firstAgain": "{order}: it waits for the customer again."
+  },
+  "first": {
+    "waits": "The first piece is made. What does the customer say?",
+    "yes": "The customer said yes to the first piece",
+    "change": "The customer wants something changed",
+    "says": "The customer says yes",
+    "changes": "They want a change…",
+    "words": "What do they want changed?",
+    "write": "Write what they want changed.",
+    "save": "Save it",
+    "again": "It is changed: ask again",
+    "back": "Take the answer back",
+    "rest": "Make the rest",
+    "who": "Sales writes what the customer says.",
+    "whoRest": "The production manager makes the rest.",
+    "stopped": "The rest was not started"
   }
 }

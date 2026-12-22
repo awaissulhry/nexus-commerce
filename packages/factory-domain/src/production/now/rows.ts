@@ -1,11 +1,13 @@
 import type { BusinessDate } from '../../core/time'
 import type { Late } from '../late'
+import type { FirstStep } from '../one-first/rules'
 
 /**
  * Production › Now: one row for one order (or a piece of work with no order, or a call that names none), with the ONE reason it waits for and
  * the ONE next act. Pure: apps/factory-api modules/production/now reads the facts, the web says the words.
  *
- *   the reason   the first that is true, in this order: somebody on the floor asks (the work has stopped) · it is not started · every
+ *   the reason   the first that is true, in this order: somebody on the floor asks (the work has stopped) · the ONE piece made first has its
+ *                answer, or waits for it (../one-first/rules) · it is not started · every
  *                basket is ready · everything left is on hold · the floor says it will be late · no team has it · baskets nobody has · its
  *                day is over · somebody works on it · it is given to somebody · it waits
  *   the group    DO: a person in the office has something to do now; WELL: nothing to do here
@@ -15,11 +17,11 @@ import type { Late } from '../late'
  * "Late" is the factory's one meaning (../late.ts), never decided here. Nothing here counts a person's work.
  */
 
-export const NOW_REASONS = ['CALL', 'TO_START', 'READY', 'HOLD', 'FLOOR_SAYS', 'NO_TEAM', 'NOBODY', 'DAY_OVER', 'WORKING', 'GIVEN', 'WAITS'] as const
+export const NOW_REASONS = ['CALL', 'FIRST_YES', 'FIRST_CHANGE', 'FIRST_WAITS', 'TO_START', 'READY', 'HOLD', 'FLOOR_SAYS', 'NO_TEAM', 'NOBODY', 'DAY_OVER', 'WORKING', 'GIVEN', 'WAITS'] as const
 export type NowReason = (typeof NOW_REASONS)[number]
 
 /** The one button of a row: what is done about its reason. */
-export const NOW_ACTS = ['ANSWER', 'START', 'SHIP', 'LET_GO', 'LATE', 'TEAM', 'GIVE', 'LOOK'] as const
+export const NOW_ACTS = ['ANSWER', 'REST', 'FIRST', 'START', 'SHIP', 'LET_GO', 'LATE', 'TEAM', 'GIVE', 'LOOK'] as const
 export type NowAct = (typeof NOW_ACTS)[number]
 
 export const NOW_GROUPS = ['DO', 'WELL'] as const
@@ -31,6 +33,9 @@ export type NowFilter = (typeof NOW_FILTERS)[number]
 
 const ACT_OF: Readonly<Record<NowReason, NowAct>> = Object.freeze({
   CALL: 'ANSWER',
+  FIRST_YES: 'REST',
+  FIRST_CHANGE: 'FIRST',
+  FIRST_WAITS: 'FIRST',
   TO_START: 'START',
   READY: 'SHIP',
   HOLD: 'LET_GO',
@@ -66,6 +71,8 @@ export interface NowFacts {
   /** The most days of the floor's "will be late" that nobody answered; null: none stands. */
   readonly floorDays: number | null
   readonly late: Late | null
+  /** Where the one piece that is made first stands (../one-first/rules firstStepOf); null: none, or the rest is started. */
+  readonly first?: FirstStep | null | undefined
   /** It was printed, or work on it was released. */
   readonly started: boolean
   /** Teams take orders at its site, and none has this one. */
@@ -99,6 +106,9 @@ export function nowRowOf(facts: NowFacts): NowRead {
 
   const reasonOf = (): NowReason => {
     if (facts.calls.length > 0) return 'CALL'
+    if (facts.first === 'YES') return 'FIRST_YES'
+    if (facts.first === 'CHANGE') return 'FIRST_CHANGE'
+    if (facts.first === 'WAITS') return 'FIRST_WAITS'
     if (!facts.started) return 'TO_START'
     if (allReady) return 'READY'
     if (open.length > 0 && held.length === open.length) return 'HOLD'
@@ -115,8 +125,9 @@ export function nowRowOf(facts: NowFacts): NowRead {
   if (facts.calls.length > 0 || facts.floorDays !== null) filters.push('ASKS')
   if (facts.started && !allReady && (nobody.length > 0 || facts.noTeam)) filters.push('NOBODY')
   if (held.length > 0) filters.push('HOLD')
-  if (!facts.started) filters.push('START')
-  if (allReady) filters.push('READY')
+  if (!facts.started || facts.first === 'YES') filters.push('START')
+  // The one piece made first is no order that is ready: its other pieces are not started.
+  if (allReady && !facts.first) filters.push('READY')
   const about: Readonly<Partial<Record<NowReason, readonly NowBasket[]>>> = { NOBODY: nobody, NO_TEAM: open, HOLD: held, WORKING: working, GIVEN: given, READY: ready }
   return {
     reason,

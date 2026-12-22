@@ -96,6 +96,9 @@ describe('who may not release', () => {
     expect(footOf(like, offer, t)).toBe('The production manager gets a card and puts it into use. Undo: until the first order.')
     expect(footOf(like, OFFER, t)).toBe('It can be ordered at once. Undo: until the first order.')
     expect(footOf(withPart(like, 'COLOURS', false), OFFER, t)).toContain('Without a colour it stays a draft.')
+    // What the law asks is said before the press: protective clothing needs its leather.
+    expect(footOf(withPart(like, 'BOM', false), OFFER, t)).toContain('without its leather stays a draft (law)')
+    expect(footOf(withPart({ ...withProduct(newForm(), TEAM), name: 'x' }, 'BOM', false), OFFER, t)).toContain('It can be ordered at once.')
   })
 })
 

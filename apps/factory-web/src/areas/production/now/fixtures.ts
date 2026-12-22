@@ -59,6 +59,7 @@ export const row = (key: string, extra: Partial<NowRow> = {}): NowRow => ({
   calls: [],
   lates: [],
   holds: [],
+  first: null,
   teams: [{ id: 'team-1', name: 'Team One' }],
   workOrders: [{ id: 'wo-1', number: 'WO-1', version: 3, held: false, shared: false }],
   ...extra,

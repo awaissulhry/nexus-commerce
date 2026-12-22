@@ -32,7 +32,7 @@ export function StillOpenCard({ read, mayFill, asking, hrefOf, styleHref, action
   const value = read.status === 'ready' ? read.value : null
   const count = value ? value.things.length : null
   return (
-    <Section id="pd-open" icon={<Flag />} tone="amber" title={t('open.title')} count={count} answer={value && count === 0 && !value.waits ? t('open.none') : undefined}>
+    <Section id="pd-open" icon={<Flag />} tone="yellow" title={t('open.title')} count={count} answer={value && count === 0 && !value.waits ? t('open.none') : undefined}>
       {read.status === 'loading' ? <PartReading rows={3} height={34} /> : read.status === 'error' ? <PartFailed part={t('open.title')} problem={t('open.failed')} onRetry={actions.onRetry} /> : null}
       {value && (value.waits || value.things.length > 0) ? (
         <ul className="fw-np-open">

@@ -22,6 +22,7 @@ import { basketNameOfCode } from '../baskets/name'
 import { callWall, officeOf } from '../calls/access'
 import { CALL_COLUMNS, callViews, placeLocalesOf } from '../calls/store'
 import { orderLatesOf } from '../order-teams/late'
+import { firstStepsOf } from '../one-first/store'
 import { teamFactsOf } from '../order-teams/read'
 import { systemView } from '../scans/access'
 import { workerNames, type Reader } from '../scans/store'
@@ -83,6 +84,7 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
     const localeOf = await placeLocalesOf(db, calls.filter((call) => call.standsElsewhere).map((call) => call.station.companyId))
     const callView = new Map((await callViews(db, calls, context, now)).map((view) => [view.id, view]))
     const lates = await orderLatesOf(db, orders, today)
+    const firsts = await firstStepsOf(db, orders.map((order) => order.id))
     const names = await workerNames(db, [...facts.map((fact) => fact.workerId), ...[...hands.givenOf.values()].map((give) => give.workerId), ...calls.map((call) => call.workerId), ...warnings.map((warning) => warning.workerId)])
     const nameAt = (siteId: string, workerId: string | null) => gates.at(siteId).name(workerId, names)
     const parties = await partiesOf(db, [...orders.map((order) => order.partyId), ...facts.flatMap((fact) => (fact.partyId ? [fact.partyId] : []))])
@@ -172,6 +174,7 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
         calls: about.map((call) => toUtcIso(call.sentAt)),
         floorDays: mostFloorDays(says.map((warning) => warning.days)),
         late,
+        first: order ? (firsts.get(order.id)?.step ?? null) : null,
         started: order === null || order.prints.length > 0 || works.length > 0 || order.status !== 'CONFIRMED',
         noTeam: order !== null && order.orderTeams.length === 0 && teams.some((team) => siteId === null || team.siteId === siteId),
         givesToPeople: siteId !== null && hands.naming.has(siteId),
@@ -204,6 +207,7 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
         calls: about.map(callRow),
         lates: [...says, ...(says.length === 0 && answered && open.length > 0 ? [answered] : [])].map((warning) => ({ id: warning.id, version: warning.version, days: warning.days, reason: warning.reason, state: warning.state, at: toUtcIso(warning.createdAt), by: nameAt(warning.siteId, warning.workerId) })),
         holds: holdRows.map((hold: HoldNow) => ({ workOrderId: hold.workOrderId, holdId: hold.holdId, version: hold.version, kind: hold.kind, words: hold.words, since: toUtcIso(hold.since) })),
+        first: order && firsts.has(order.id) ? { id: firsts.get(order.id)!.id, version: firsts.get(order.id)!.version, step: firsts.get(order.id)!.step, note: firsts.get(order.id)!.note } : null,
         teams: (order?.orderTeams ?? []).map((row) => ({ id: row.team.id, name: row.team.name })),
         workOrders: works.map((row) => ({ id: row.id, number: row.number, version: row.version, held: row.status === 'ON_HOLD', shared: row.orderIds.length > 1 })),
       }
@@ -212,7 +216,7 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
     const callAlone = (call: (typeof calls)[number]): { readonly place: NowPlace; readonly row: ReturnType<typeof rowOf> } => {
       const view = callRow(call)
       const read = { reason: 'CALL' as const, act: 'ANSWER' as const, group: 'DO' as const, filters: ['ASKS' as const], about: [] }
-      const row = { key: `call:${call.id}`, kind: 'CALL' as const, orderId: null, number: null, title: null, customer: null, picture: null, due: null, late: null, ...read, places: [], pieces: null, baskets: [], calls: [view], lates: [], holds: [], teams: [], workOrders: [] }
+      const row = { key: `call:${call.id}`, kind: 'CALL' as const, orderId: null, number: null, title: null, customer: null, picture: null, due: null, late: null, ...read, places: [], pieces: null, baskets: [], calls: [view], lates: [], holds: [], first: null, teams: [], workOrders: [] }
       return { place: { key: row.key, read, late: null, calledAt: view.sentAt, due: null }, row: row as unknown as ReturnType<typeof rowOf> }
     }
 

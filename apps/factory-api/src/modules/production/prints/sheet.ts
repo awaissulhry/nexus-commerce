@@ -37,14 +37,18 @@ import { measurementPlacementsOf, placeKey, placementsOf } from './placements' /
  *                     line it makes and `pageLost` (an open PAPER help call: "Page lost or damaged")
  * 404 in words before the FIRST print, and for a print of another order.
  */
-export async function printSheet(caller: CommandCaller, orderId: string, query: { readonly printId?: string | undefined }) {
+export async function printSheet(caller: CommandCaller, orderId: string, query: { readonly printId?: string | undefined; /** "Make one first": the page and the card of that one piece (../one-first). */ readonly firstPieceId?: string | undefined }) {
   const { order, context } = await printOrder(caller, orderId)
   // A measurement sheet is body data: its page only for a reader of measurements over the order's company and customer.
   const seesSheets = can(actorOf(context), SALES_MEASUREMENTS_VIEW, { companyId: order.companyId, partyId: order.partyId })
   return caller.withClient(async (client) => {
     const db = client as unknown as CommandTx
     const prints = await printsOf(db, order.id)
-    const first = prints.find((row) => row.kind === 'FIRST')
+    // One piece made first has its own work order and papers; they are no print of the order (it is not started).
+    const pieces = await db.firstPiece.findMany({ where: { salesOrderId: order.id, state: { not: 'TAKEN_BACK' } }, select: { id: true, salesOrderLineId: true, workOrderId: true, createdAt: true } })
+    const piece = query.firstPieceId === undefined ? null : (pieces.find((row) => row.id === query.firstPieceId) ?? null)
+    if (query.firstPieceId !== undefined && !piece) throw new NotFoundError('Print not found.')
+    const first = prints.find((row) => row.kind === 'FIRST') ?? (piece ? { id: piece.id, kind: 'FIRST' as const, reason: null, note: null, pages: [], cards: [], createdAt: piece.createdAt, createdById: null } : undefined)
     if (!first) throw new NotFoundError('Nothing was printed yet: Print and start the work first.')
     const asked = query.printId !== undefined ? (isUuid(query.printId) ? prints.find((row) => row.id === query.printId) : undefined) : null
     if (asked === undefined) throw new NotFoundError('Print not found.')
@@ -52,13 +56,15 @@ export async function printSheet(caller: CommandCaller, orderId: string, query: 
     // The print numbers count the prints up to the one shown (the current sheet: all of them).
     const upTo = asked ? prints.slice(0, prints.indexOf(asked) + 1) : prints
 
-    const lines = await goodsLinesOf(db, order.id)
+    const lines = (await goodsLinesOf(db, order.id)).filter((line) => !piece || line.id === piece.salesOrderLineId)
     const lineOf = new Map(lines.map((line) => [line.id, line]))
     const files = await designFilesOf(db, lines)
     const measures = seesSheets ? await measurementFilesOf(db, lines) : new Map<string, { fileId: string; contentType: string }>()
-    const workOrders = await workOrdersOf(db, lines.map((line) => line.id))
+    // The order's own papers name the work of the rest; the one piece has its own.
+    const ofPieces = new Set(pieces.map((row) => row.workOrderId))
+    const workOrders = (await workOrdersOf(db, lines.map((line) => line.id))).filter((workOrder) => (piece ? workOrder.id === piece.workOrderId : asked?.kind !== 'FIRST' || !ofPieces.has(workOrder.id)))
     const workOrderOfLine = new Map<string, (typeof workOrders)[number]>()
-    for (const workOrder of workOrders) for (const cell of workOrder.cells) if (cell.salesOrderLineId && !workOrderOfLine.has(cell.salesOrderLineId)) workOrderOfLine.set(cell.salesOrderLineId, workOrder)
+    for (const workOrder of [...workOrders].sort((a, b) => Number(ofPieces.has(a.id)) - Number(ofPieces.has(b.id)))) for (const cell of workOrder.cells) if (cell.salesOrderLineId && !workOrderOfLine.has(cell.salesOrderLineId)) workOrderOfLine.set(cell.salesOrderLineId, workOrder)
     const party = await db.party.findUnique({ where: { id: order.partyId }, select: { code: true } })
     const customerCode = floorCustomer(party ? [party] : []) ?? ''
     const due = order.promiseDate ?? order.requestedDate
