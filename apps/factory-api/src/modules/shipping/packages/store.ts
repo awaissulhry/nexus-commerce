@@ -280,14 +280,41 @@ export async function stepsOf(db: Reader, packageIds: readonly string[]): Promis
   return out
 }
 
-/** The steps that say how the package stood (a proposal of the packing bench is only an idea: its picture is not the package). */
-export const standing = (steps: readonly StepRow[]): StepRow[] => steps.filter((step) => step.kind !== 'PROPOSED' && step.picture !== null)
+/**
+ * The steps that say how the package stood, as they still count: a proposal of the packing bench is only an idea (its picture is not the
+ * package), and a step that was taken back is as if it never was, with the taking back itself. A yes that its giver took back is no
+ * agreement: nothing is ever compared with it.
+ */
+export function standing(steps: readonly StepRow[]): StepRow[] {
+  const undone = new Set(steps.flatMap((step) => (step.undoesId === null ? [] : [step.undoesId])))
+  return steps.filter((step) => step.kind !== 'PROPOSED' && step.kind !== 'UNDONE' && step.picture !== null && !undone.has(step.id))
+}
 
 /**
  * How the package stood when both sides agreed last: the customer's ask, or a yes. "Old" of "old and new side by side", and what a new
  * price, courier or address is compared with.
  */
 export const agreedOf = (steps: readonly StepRow[]): StepRow | null => [...standing(steps)].reverse().find((step) => step.toState === 'ASKED' || step.toState === 'CONFIRMED') ?? null
+
+/** The package with the header of a step: how its address, courier, payer and price stood then. */
+export function asIn(pack: PackageRow, step: StepRow): PackageRow {
+  const header = step.picture!.header
+  return {
+    ...pack,
+    toFrom: header.to.from,
+    toName: header.to.name,
+    toLines: header.to.lines,
+    toPostcode: header.to.postcode,
+    toCity: header.to.city,
+    toCountry: header.to.country,
+    toPhone: header.to.phone,
+    courier: header.courier,
+    courierName: header.courierName,
+    labelFileId: header.labelFileId,
+    payer: header.payer,
+    transportPrice: step.transportPrice,
+  }
+}
 
 /** Who did an act. */
 export interface Actor {

@@ -3,7 +3,7 @@ import { THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissio
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { daysFrom, plusDays } from '@nexus/factory-domain/calendars/dates'
 import { workingMinutesBetween } from '@nexus/factory-domain/calendars/working-time'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import type { InquiryStatus } from '@nexus/factory-domain/sales/inquiries/rules'
@@ -14,7 +14,9 @@ import { heldRoles } from '../auth/roles/access'
 import { ownerKey, workingCalendarsFor } from '../calendars/service'
 import { mayOnThread } from './records'
 import { wallScopeOf } from './records' // B-PR-08a part 2
-import { contextOf, ensureThread, officeRecord, type RecordRef } from './threads' // B-PR-08a part 2: scopeOfThread → wallScopeOf
+import { openedRecord } from './office-record'
+import { ownOrderHolds } from './order-wall'
+import { contextOf, ensureThread, type RecordRef } from './threads' // B-PR-08a part 2: scopeOfThread → wallScopeOf
 // B-CQ-051: a final quote and a decided portal order (the before-order closed groups: one rule).
 import { PORTAL_DECIDED_STATUSES, QUOTE_FINAL_STATUSES } from '@nexus/factory-domain/sales/before-order/groups'
 
@@ -153,8 +155,7 @@ export async function setThreadOwner(caller: CommandCaller, record: RecordRef, b
   const context = contextOf(caller)
   if (context.audience !== 'office') throw new ForbiddenError()
   const actor = actorOf(context)
-  const { scope } = await caller.withClient((client) => officeRecord(client, record))
-  if (!mayOnThread(actor, THREADS_READ, record.type, scope)) throw new NotFoundError('Record not found.')
+  const { scope } = await caller.withClient((client) => openedRecord(client, context, record))
   if (!mayOnThread(actor, THREADS_POST, record.type, scope)) throw new ForbiddenError('Choosing who answers needs the right to write on this conversation.')
   const { result } = await command(caller, { name: 'threads.setOwner', idempotencyKey, input: { recordType: record.type, recordId: record.id, ownerId: body.ownerId } }, async (tools) => {
     const { thread } = await ensureThread(tools, record, context.actorId)
@@ -165,7 +166,9 @@ export async function setThreadOwner(caller: CommandCaller, record: RecordRef, b
       // owr-s1-1: + the person (a chat group's people: the group wall; never a grant).
       const reader: Actor = { audience: 'office', tenantId: context.tenantId, userId: user.id, grants: sessionGrants({ requireMfa: false }, await heldRoles(tools.tx, user.id, tools.now), true) }
       // B-PR-08a part 2: a work order's, hold's or NCR's thread is answered only by someone who reaches its customer (its wall party).
-      if (!mayOnThread(reader, THREADS_READ, record.type, await wallScopeOf(tools.tx, thread))) throw new ValidationError(words, [{ path: 'body/ownerId', message: words }])
+      // Nor by a factory designer who is not on the order: the same wall as this route's own.
+      const wall = await wallScopeOf(tools.tx, thread)
+      if (!mayOnThread(reader, THREADS_READ, record.type, wall) || !(await ownOrderHolds(tools.tx, { ...context, actorId: user.id, grants: reader.grants }, record, wall))) throw new ValidationError(words, [{ path: 'body/ownerId', message: words }])
     }
     const before = await tools.tx.thread.findUniqueOrThrow({ where: { id: thread.id }, select: { ownerId: true, version: true } })
     if (before.ownerId !== body.ownerId) {

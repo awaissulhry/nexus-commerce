@@ -208,7 +208,7 @@ async function readableThread(client: Reader, context: RequestContext, record: R
   // B-PR-08a part 2: a work order's, hold's or NCR's thread (office only: refused above for anyone else) through its wall party.
   if (!thread) return null
   const scope = await wallScopeOf(client, thread)
-  if (!mayOnThread(actorOf(context), THREADS_READ, record.type, scope)) return null
+  if (!mayOnThread(actorOf(context), THREADS_READ, record.type, scope) || !(await orderWallHolds(client, context, record, scope))) return null
   return { ...thread, words: context.audience === 'office' ? wordsWhere(actorOf(context), record.type, scope) : {} } // the designer's wall
 }
 

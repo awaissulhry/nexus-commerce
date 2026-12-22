@@ -4,7 +4,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { newId } from '@nexus/factory-domain/core/ids'
+import type { LiveMessage } from '@nexus/factory-domain/events/envelope'
 import { routesFiles } from '../../core/autoload'
+import { useLiveFeed, type LiveFeed } from '../../core/sse'
 import { SLOW_TEST_TIMEOUT_MS } from '../../testing/timeouts'
 import { useAbuseGuard } from '../abuse/guard'
 import { usePortalOptions } from '../auth/portal/service'
@@ -21,6 +23,8 @@ import { adminOf, fileOf, groupOf, idOf, onOrder, planted, pooled, portalAs, pos
  *
  *   WAYS     each door between a designer and a customer, tried from the designer's side and from the customer's
  *   KEEPS    what stays: the order, its pictures, the office's notes; the office itself is never locked out
+ *   WRITES   every write that names an order, on one they are not on: as unknown as a wrong id, and nothing moves there; nobody puts themselves
+ *            or another designer on an order; the live stream sends no id of one
  *   SWEEP    EVERY route a designer may call and read (all manifests; an address or a query filled with customer A's own records): no answer
  *            holds an e-mail address or a phone number of the customer's people, a word the customer and the office share, or a sum the
  *            office typed on the order (they hold no price right). A route added later is swept by itself.
@@ -55,6 +59,19 @@ const key = () => ({ headers: { 'idempotency-key': `${NS}-${++serial}-${newId()}
 const refusal = (answer: Answer): string[] => ((answer.body as Json)?.error?.issues ?? []).map((issue: Json) => issue.path)
 const text = (value: unknown): string => JSON.stringify(value)
 const messagesOn = async (recordId: string) => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = $1`, [recordId]))[0]!.n
+
+let salesId = ''
+let signedIn: Browser | null = null
+/** One person of Sales, signed in once. */
+async function salesPerson(): Promise<Browser> {
+  if (signedIn) return signedIn
+  const user = await addUser(h, { id: world.tenantId, slug: NS, companies: [{ id: world.companyA, code: world.companyCode }] }, { email: `sam.sales.${NS}@seed-a.example.com`, role: 'sales' })
+  salesId = user.id
+  const sales = new Browser(h.app)
+  expect((await sales.signIn(NS, user.email, user.password)).status).toBe(200)
+  await enrolTotp(h, sales) // a role that asks for two-factor holds nothing without it
+  return (signedIn = sales)
+}
 
 beforeAll(async () => {
   h = await startHarness('designer_wall')
@@ -233,19 +250,203 @@ describe('KEEPS: the work, and the office', { timeout: SLOW_TEST_TIMEOUT_MS }, (
     expect(text(desk.body)).not.toContain('SEED-SO-0003')
   })
 
+  it('the pictures of the orders and sent orders they were given, and of no other', async () => {
+    const requests = async () => ((await designer.post('/sales/order-requests/pictures', { requestIds: [R.sent] })).body.pictures as Json[]).map((picture) => picture.id)
+    expect(await requests()).toEqual([])
+    expect(((await designer.post('/sales/orders/pictures', { orderIds: [R.order, R.other] })).body.pictures as Json[]).map((picture) => picture.id)).toEqual([R.order])
+    await onOrder(h, world, 'PortalOrderRequest', R.sent, designerId)
+    try {
+      expect(await requests()).toEqual([R.sent])
+    } finally {
+      await admin(`DELETE FROM "RecordFollower" WHERE "recordId" = $1 AND "userId" = $2`, [R.sent, designerId])
+    }
+  })
+
   it('the office reads and answers all of it, and learns who of its people has no contact', async () => {
     const thread = await buyer.get(`/portal/threads/SalesOrder/${R.order}?limit=200`)
     expect(text(thread.body)).toContain(SHARED.reply)
-    const owner = await addUser(h, { id: world.tenantId, slug: NS, companies: [{ id: world.companyA, code: world.companyCode }] }, { email: `sam.sales.${NS}@seed-a.example.com`, role: 'sales' })
-    const sales = new Browser(h.app)
-    expect((await sales.signIn(NS, owner.email, owner.password)).status).toBe(200)
-    await enrolTotp(h, sales) // a role that asks for two-factor holds nothing without it
+    const sales = await salesPerson()
     const read = await sales.get(`/threads/SalesOrder/${R.order}?limit=200`)
     expect(read.body.contact).toBeUndefined()
     for (const words of [SHARED.order, SHARED.reply, OFFICE_NOTE]) expect(text(read.body)).toContain(words)
     expect((await sales.post(`/threads/Party/${world.p1}/replies`, { body: 'Made-up: the office answers as always' }, key())).status).toBe(201)
     const people = await sales.get(`/chat/threads/SalesOrder/${R.order}/people`)
     expect((people.body.people as Json[]).find((person) => person.userId === designerId)).toMatchObject({ contact: 'NONE', mentionable: false })
+  })
+})
+
+// ---- the writes -----------------------------------------------------------------------------------------------------------------------
+/** What a write is tried with, on this record. `opens` false: a designer is refused on their own order too (the office's act), so only the far order says anything. */
+interface Door {
+  readonly url?: string
+  readonly body?: unknown
+  readonly opens?: boolean
+}
+
+describe('WRITES: an order the office did not give', { timeout: 15 * 60_000 }, () => {
+  const upload = (recordId: string, recordType = 'SalesOrder') => ({ companyId: world.companyA, recordType, recordId, kind: 'DOCUMENT', originalName: 'Made-up.pdf', contentType: 'application/pdf', sizeBytes: 12, sha256: 'a'.repeat(64) })
+  const due = () => new Date(Date.now() + 5 * 86_400_000).toISOString()
+  /**
+   * EVERY write of a designer that names an order: tried on the order they are on (it opens: the request is a good one) and on one they are not
+   * on (it does not). A route of a conversation added later has no line here and fails the test below until it has one.
+   */
+  const DOORS: Readonly<Record<string, (id: string) => Door>> = {
+    'PUT /threads/:recordType/:recordId/followers/me': () => ({ body: { following: true, muted: false } }),
+    'POST /threads/:recordType/:recordId/followers': () => ({ body: { userId: world.office.owner }, opens: false }),
+    'PUT /threads/:recordType/:recordId/owner': () => ({ body: { ownerId: null } }),
+    'PUT /threads/:recordType/:recordId/done': () => ({ body: { done: true } }),
+    'PUT /threads/:recordType/:recordId/draft': () => ({ body: { body: 'Made-up: half a thought' } }),
+    'DELETE /threads/:recordType/:recordId/draft': () => ({}),
+    'POST /threads/:recordType/:recordId/notes': () => ({ body: { body: 'Made-up: a note' } }),
+    'POST /threads/:recordType/:recordId/replies': () => ({ body: { body: 'Made-up: a word' }, opens: false }),
+    'POST /threads/:recordType/:recordId/designer-passes': () => ({ body: { kind: 'ASK' }, opens: false }),
+    'POST /threads/:recordType/:recordId/read': () => ({ body: {} }),
+    'POST /threads/:recordType/:recordId/unread': (id) => ({ body: { messageId: firstOf(id) } }),
+    'PUT /threads/:recordType/:recordId/pins/:messageId': (id) => ({ url: `/threads/SalesOrder/${id}/pins/${firstOf(id)}`, body: {} }),
+    'DELETE /threads/:recordType/:recordId/pins/:messageId': (id) => ({ url: `/threads/SalesOrder/${id}/pins/${firstOf(id)}`, opens: false }),
+    'POST /chat/threads/:recordType/:recordId/voice': () => ({ body: { originalName: 'voice.webm', contentType: 'audio/webm', sizeBytes: 100, sha256: 'b'.repeat(64), durationSeconds: 3, audience: 'OFFICE' } }),
+    'POST /chat/threads/SalesOrder/:recordId/floor-notes': () => ({ body: { body: 'Made-up: for the floor' }, opens: false }),
+    'POST /tasks': (id) => ({ body: { title: 'Made-up: look at it', record: { type: 'SalesOrder', id }, assigneeId: designerId } }),
+    'POST /reminders': (id) => ({ body: { record: { type: 'SalesOrder', id }, kind: 'AT_TIME', remindAt: due() } }),
+    'POST /files': (id) => ({ body: upload(id) }),
+    'POST /approvals-out': (id) => ({ body: { kind: 'ARTWORK', recordType: 'SalesOrder', recordId: id, question: 'Made-up: is it right?', dueAt: due(), send: false, language: 'en' }, opens: false }),
+    'POST /sales/orders/:orderId/seen': (id) => ({ url: `/sales/orders/${id}/seen`, body: {} }),
+    'POST /sales/orders/:orderId/unread': (id) => ({ url: `/sales/orders/${id}/unread`, body: {} }),
+    'POST /sales/orders/:orderId/file-asks': (id) => ({ url: `/sales/orders/${id}/file-asks`, body: { words: 'Made-up: the pattern', fileKind: 'DOCUMENT', target: { type: 'SALES_ORDER' }, who: { kind: 'PERSON', userId: world.office.owner }, dueOn: due().slice(0, 10) }, opens: false }),
+    'POST /sales/orders/:orderId/files/previews': (id) => ({ url: `/sales/orders/${id}/files/previews`, body: { fileIds: [R.photo] }, opens: false }),
+  }
+  /** Named by an order too, and closed by another right than being on it (its own test says so). */
+  const ELSEWHERE = new Set(['PUT /fields/values/:recordType/:recordId'])
+  const first = new Map<string, string>()
+  const firstOf = (recordId: string): string => first.get(recordId)!
+  const doorOf = async (route: string, id: string): Promise<Answer> => {
+    const [method, path] = route.split(' ') as ['POST' | 'PUT' | 'DELETE', string]
+    const door = DOORS[route]!(id)
+    freshGuard(h)
+    return designer.send(method, door.url ?? path.replace(':recordType', 'SalesOrder').replace(':recordId', id), door.body, key())
+  }
+  /** All that stands about an order: a write that was refused leaves every number as it was. */
+  const standsOn = async (id: string): Promise<Json> => {
+    const count = async (table: string, where = '"recordId" = $1') => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "${table}" WHERE ${where}`, [id]))[0]!.n
+    const [thread] = await admin(`SELECT "ownerId", "doneAt", status::text AS status FROM "Thread" WHERE "recordId" = $1`, [id])
+    return { thread, follows: await count('RecordFollower'), drafts: await count('ComposerDraft'), tasks: await count('Task'), reminders: await count('Reminder'), files: await count('StoredFile'), messages: await messagesOn(id), asks: await count('ApprovalRequest'), passes: await count('DesignerPass') }
+  }
+  const followsOf = (id: string, userId: string) => admin(`SELECT reason::text AS reason, muted, "createdById" FROM "RecordFollower" WHERE "recordId" = $1 AND "userId" = $2`, [id, userId])
+
+  beforeAll(async () => {
+    const reply = await written(h, world, { type: 'SalesOrder', id: R.other }, { bodyText: 'WALLWORDS-FAR we answer soon', direction: 'OUTBOUND', channel: 'PORTAL' })
+    await postedByPortal(h, world, reply.threadId, world.p1, world.people.buyer, 'WALLWORDS-FAR and when?')
+    first.set(R.other, (await written(h, world, { type: 'SalesOrder', id: R.other }, { bodyText: 'OFFICEWORDS-FAR a note of the office' })).messageId)
+    first.set(R.order, R.note)
+  })
+
+  it('every write that names an order opens on the one they are on, and is as unknown as a wrong id on any other: nothing moves there', async () => {
+    const before = await standsOn(R.other)
+    const wrong: string[] = []
+    for (const route of Object.keys(DOORS)) {
+      const far = await doorOf(route, R.other)
+      if (far.status < 400 || far.status >= 500) wrong.push(`${route} on an order they are not on: ${far.status} ${text(far.body).slice(0, 200)}`)
+      if (far.status === 400) wrong.push(`${route}: the request itself was refused, so it proves nothing: ${text(far.body).slice(0, 300)}`)
+      if (/WALLWORDS|OFFICEWORDS/.test(text(far.body))) wrong.push(`${route} tells words of the order`)
+      expect(await standsOn(R.other), route).toEqual(before)
+    }
+    expect(wrong).toEqual([])
+    for (const route of Object.keys(DOORS).filter((name) => DOORS[name]!(R.order).opens !== false)) {
+      const near = await doorOf(route, R.order)
+      if (near.status >= 300) wrong.push(`${route} on their own order: ${near.status} ${text(near.body).slice(0, 300)}`)
+    }
+    expect(wrong).toEqual([])
+  })
+
+  it('no write of a conversation is missing above', async () => {
+    const named = (await designerRoutes((method) => method !== 'GET')).filter((route) => /:recordType\/:recordId|SalesOrder\/:recordId/.test(route))
+    expect(named.length).toBeGreaterThan(12)
+    expect(named.filter((route) => !(route in DOORS) && !ELSEWHERE.has(route))).toEqual([])
+  })
+
+  it('many at once: the orders they are not on are left out', async () => {
+    const before = await standsOn(R.other)
+    const task = await designer.post('/tasks/batch', { title: 'Made-up: for all', records: [{ type: 'SalesOrder', id: R.other }], assignee: { userId: designerId } }, key())
+    expect(task.body, text(task.body)).toMatchObject({ made: [], skipped: [{ code: 'NOT_FOUND', label: null }] })
+    const notes = await designer.post('/production/notes', { records: [{ type: 'SalesOrder', id: R.other }], body: 'Made-up: to all of them' }, key())
+    expect(notes.status, text(notes.body)).toBeLessThan(500)
+    const seen = await designer.post('/sales/orders/seen-many', { ids: [R.other] }, key())
+    expect(seen.body, text(seen.body)).toMatchObject({ marked: 0 })
+    const unread = await designer.post('/threads/unread', { records: [{ recordType: 'SalesOrder', recordId: R.other }], readable: true })
+    expect(text(unread.body)).not.toContain('"readable":true')
+    expect(await standsOn(R.other)).toEqual(before)
+  })
+
+  it('what is told of an order they are not on: no summary, no people to name, no tasks, no files', async () => {
+    for (const url of [`/records/SalesOrder/${R.other}/summary`, `/threads/SalesOrder/${R.other}/people`, `/threads/SalesOrder/${R.other}/followers`, `/tasks?scope=RECORD&recordType=SalesOrder&recordId=${R.other}`]) expect((await designer.get(url)).status, url).toBe(404)
+    const file = await fileOf(h, world, { type: 'SalesOrder', id: R.other }, { kind: 'DOCUMENT', name: 'Made-up far.pdf' })
+    expect((await designer.get(`/files/${file}`)).status).toBe(404)
+    expect(text((await designer.get(`/files?recordType=SalesOrder&recordId=${R.other}`)).body)).not.toContain(file)
+  })
+
+  it('a follow row they made themselves gives nothing, can be left, and makes room for the office’s', async () => {
+    await planted(h, [{ sql: `INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason, "createdById") VALUES ($1, $2, 'SalesOrder', $3, $4, 'CHOSE', $4)`, values: [newId(), world.tenantId, R.other, designerId] }])
+    expect((await designer.get(`/threads/SalesOrder/${R.other}`)).status).toBe(404)
+    expect((await designer.get(`/sales/orders/${R.other}`)).status).toBe(403)
+    expect(text((await designer.get('/chat/conversations?tab=ALL&limit=50')).body)).not.toContain(R.other)
+    // The office puts them on: now they are.
+    const sales = await salesPerson()
+    const put = await sales.post(`/chat/threads/SalesOrder/${R.other}/people`, { userId: designerId }, key())
+    expect(put.status, text(put.body)).toBe(200)
+    expect(await followsOf(R.other, designerId)).toEqual([{ reason: 'ADDED', muted: false, createdById: salesId }])
+    expect((await designer.get(`/threads/SalesOrder/${R.other}`)).status).toBe(200)
+    // And off again: a row of their own that is left over they may always leave.
+    expect((await sales.send('DELETE', `/chat/threads/SalesOrder/${R.other}/people/${designerId}`, undefined, key())).status).toBe(200)
+    expect((await designer.get(`/threads/SalesOrder/${R.other}`)).status).toBe(404)
+    await planted(h, [{ sql: `INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason, "createdById") VALUES ($1, $2, 'SalesOrder', $3, $4, 'CHOSE', $4)`, values: [newId(), world.tenantId, R.other, designerId] }])
+    const left = await designer.put(`/threads/SalesOrder/${R.other}/followers/me`, { following: false }, key())
+    expect(left.status, text(left.body)).toBe(200)
+    expect(left.body).toMatchObject({ me: { following: false }, followers: [] })
+    expect(await followsOf(R.other, designerId)).toEqual([])
+  })
+
+  it('a designer gives an order to nobody: not by adding, not by naming, not by a task; their own "stop following" only turns the bell off', async () => {
+    const second = await addUser(h, { id: world.tenantId, slug: NS, companies: [{ id: world.companyA, code: world.companyCode }] }, { email: `dino.designer.${NS}@seed-a.example.com`, role: 'designer' })
+    expect((await designer.post(`/threads/SalesOrder/${R.order}/followers`, { userId: second.id }, key())).status).toBe(403)
+    const named = await designer.post(`/threads/SalesOrder/${R.order}/notes`, { body: 'Made-up: @Dino look', mentions: [second.id] }, key())
+    expect(named.status, text(named.body)).toBe(400)
+    expect(text((await designer.get(`/threads/SalesOrder/${R.order}/people`)).body)).not.toContain(second.id)
+    await designer.post('/tasks', { title: 'Made-up: Dino, look', record: { type: 'SalesOrder', id: R.order }, assigneeId: second.id }, key())
+    expect(await followsOf(R.order, second.id)).toEqual([])
+    const quiet = await designer.put(`/threads/SalesOrder/${R.order}/followers/me`, { following: false }, key())
+    expect(quiet.body, text(quiet.body)).toMatchObject({ me: { following: true, muted: true } })
+    expect((await designer.get(`/threads/SalesOrder/${R.order}`)).status).toBe(200)
+    expect((await designer.put(`/threads/SalesOrder/${R.order}/followers/me`, { following: true, muted: false }, key())).body).toMatchObject({ me: { following: true, muted: false } })
+  })
+
+  it('the live stream: ids of the order they are on, none of another; the office gets both', async () => {
+    const listeners = new Set<(message: LiveMessage) => void>()
+    useLiveFeed({ listen: async (_tenant: string, listener: (message: LiveMessage) => void) => (listeners.add(listener), async () => void listeners.delete(listener)) } as unknown as LiveFeed)
+    try {
+      const open = async (person: Browser) => {
+        const response = await h.app.inject({ method: 'GET', url: '/live', headers: { cookie: [...person.cookies].map(([name, value]) => `${name}=${value}`).join('; ') }, payloadAsStream: true })
+        expect(response.statusCode).toBe(200)
+        let heard = ''
+        response.stream().on('data', (chunk: Buffer) => (heard += chunk.toString('utf8')))
+        return () => heard
+      }
+      const dora = await open(designer)
+      const sam = await open(await salesPerson())
+      const message = (type: string, subject: string, fields: Json): LiveMessage => ({ tenantId: world.tenantId, eventId: newId(), type, version: 1, subject, companyId: world.companyA, siteId: null, occurredAt: new Date().toISOString(), fields, partyIds: [world.p1] })
+      const posted = (recordType: string, recordId: string) => message('thread.message_posted', recordId, { threadId: newId(), messageId: newId(), recordType, recordId })
+      const last = posted('SalesOrder', R.order)
+      const all = [posted('SalesOrder', R.other), message('thread.followers_changed', R.other, { recordType: 'SalesOrder', recordId: R.other }), posted('PortalOrderRequest', R.sent), posted('Party', world.p1), last]
+      expect(listeners.size).toBe(2)
+      for (const each of all) for (const listener of listeners) listener(each)
+      await expect.poll(dora, { timeout: 20_000 }).toContain(last.eventId)
+      for (const each of all) {
+        await expect.poll(sam, { timeout: 20_000 }).toContain(each.eventId)
+        if (each !== last) expect(dora()).not.toContain(each.eventId)
+      }
+      expect(dora()).not.toContain(R.other)
+    } finally {
+      useLiveFeed(undefined)
+    }
   })
 })
 
@@ -256,8 +457,8 @@ interface Swept {
   readonly status: number
 }
 
-/** Every GET an office person with the designer's role may call: the manifests of every routes file of the app. */
-async function designerReads(): Promise<string[]> {
+/** Every route an office person with the designer's role may call, as "METHOD /path": the manifests of every routes file of the app. */
+async function designerRoutes(wanted: (method: string) => boolean): Promise<string[]> {
   const held = new Set<string>(templateOf('designer')!.permissions as readonly string[])
   const root = fileURLToPath(new URL('../..', import.meta.url))
   const out: string[] = []
@@ -266,9 +467,9 @@ async function designerReads(): Promise<string[]> {
     if (!existsSync(manifestFile)) continue
     const { manifest } = (await import(pathToFileURL(manifestFile).href)) as { manifest?: Record<string, Json> }
     for (const [route, entry] of Object.entries(manifest ?? {})) {
-      if (!route.startsWith('GET ') || !Array.isArray(entry.audiences) || !entry.audiences.includes('office')) continue
+      if (!wanted(route.split(' ')[0]!) || !Array.isArray(entry.audiences) || !entry.audiences.includes('office')) continue
       const needs = [entry.permission, ...(entry.permissions ?? []), ...(entry.anyOf ?? [])].flat().filter(Boolean) as string[]
-      if (needs.some((permission) => held.has(permission) || permission === 'signed-in' || permission === 'none')) out.push(route.slice(4))
+      if (needs.some((permission) => held.has(permission) || permission === 'signed-in' || permission === 'none')) out.push(route)
     }
   }
   return out.sort()
@@ -356,7 +557,7 @@ describe('SWEEP: no way to a person of the customer in any answer', { timeout: 3
     expect(reach.size).toBeGreaterThan(2)
     const swept: Swept[] = []
     const leaks: string[] = []
-    for (const route of await designerReads()) {
+    for (const route of (await designerRoutes((method) => method === 'GET')).map((name) => name.slice(4))) {
       if (route === '/live' || route.startsWith('/live/')) continue // a stream, never one answer
       for (const url of await addresses(route)) {
         freshGuard(h)

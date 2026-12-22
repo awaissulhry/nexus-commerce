@@ -16,6 +16,8 @@ import { GatewayCallFailed, GatewayRefusal } from '../gateway/gateway'
 import { systemContext } from '../outbox/system'
 import { resolveRecord } from '../threads/records' // B-TH-003 (B-TH-029's record read: ./record-scope.ts)
 import { holdsFile, passedFile } from '../threads/designer-wall' // the designer's wall
+import { ownOrderHolds } from '../threads/order-wall'
+import { designsSomewhere } from '@nexus/factory-domain/threads/designer/contact'
 import { mayOnThread } from '../threads/records' // owr-s1-2: the group wall on a group's files for a portal reader too
 import { CHAT_GROUP_RECORD } from '@nexus/factory-domain/threads/chat/group-wall' // owr-s1-2
 import { writeQuietLine } from '../threads/quiet-lines' // owb- (F1): a file shared with the customer speaks one quiet line
@@ -303,10 +305,17 @@ async function officeReachesRecord(caller: CommandCaller, record: { readonly rec
   if (context.audience !== 'office') return true
   const found = await caller.withClient((client) => fileRecordScope(client, context.tenantId, record))
   if (!reachesFileRecord(actorOf(context), FILES_READ, found, record.companyId ?? null)) return false
+  // An order's files open to a factory designer only while they are on it (its thread, its page and its files are one thing).
+  if (found.kind === 'record' && designsSomewhere(actorOf(context)) && !(await caller.withClient(async (client) => ownOrderHolds(client, context, await orderOfFile(client, record), found.scope)))) return false
   if (record.kind === undefined || record.visibility === undefined || found.kind !== 'record' || !holdsFile(actorOf(context), found.recordType, found.scope, { kind: record.kind, visibility: record.visibility, createdById: record.createdById ?? null })) return true
   // A word of the customer the office passed on to this designer brings its own file.
   const { id: fileId } = record
   return fileId !== undefined && (await caller.withClient((client) => passedFile(client, context.actorId, fileId)))
+}
+/** The record a file stands on; a line's file is its order's. */
+async function orderOfFile(client: FactoryClient, record: { readonly recordType: string; readonly recordId: string }): Promise<{ readonly type: string; readonly id: string }> {
+  const line = record.recordType === 'SalesOrderLine' && isUuid(record.recordId) ? await client.salesOrderLine.findUnique({ where: { id: record.recordId }, select: { orderId: true } }) : null
+  return line ? { type: 'SalesOrder', id: line.orderId } : { type: record.recordType, id: record.recordId }
 }
 /** What the wall asks of a file. */
 interface WordsFile {

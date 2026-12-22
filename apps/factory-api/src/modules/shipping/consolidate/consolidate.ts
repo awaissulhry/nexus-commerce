@@ -24,6 +24,7 @@ import { lockCells, tenantOf } from '../cells'
 import { carryHoldsOntoInCommand, lockShipmentRow, readHolds, releaseHoldInCommand } from '../holds/store'
 import { syncSystemHoldsInCommand } from '../holds/system'
 import { takeOverMarkValuesInCommand } from '../mark-values/store'
+import { chargeOnceOf } from '../packages/settle'
 import { joinOrderOf, joinOrdersOf, joinShipmentFacts, orderRefsOfShipments, ordersChanged, ordersOfShipment } from '../shipments/orders-of'
 import { officeShipment, packingChanged, shipmentDetail, shipmentToPlan, unpackSerialsOf } from '../shipments/shipments'
 import { readSplitLines, type SplitLineFacts } from '../split/split'
@@ -317,6 +318,8 @@ async function moveInCommand(tools: CommandTools, sourceId: string, targetId: st
   ordersChanged(tools, source, before.source, await ordersOfShipment(tx, source))
   ordersChanged(tools, target, before.target, await ordersOfShipment(tx, target))
   await syncSystemHoldsInCommand(tools, merged ? [target.id] : [source.id, target.id])
+  // A customer's package agreed one price for its transport: a shipment that is merged away leaves it to the others.
+  if (source.packageId) await chargeOnceOf(tools, source.packageId)
   return {
     shipment: await shipmentDetail(tx, (await readShipment(tx, target.id))!),
     from: await shipmentDetail(tx, (await readShipment(tx, source.id))!),

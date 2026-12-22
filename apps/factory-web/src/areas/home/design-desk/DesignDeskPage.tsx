@@ -6,6 +6,7 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
 import { useT } from '../../../lib/i18n/provider'
 import { pictureReader } from '../../../lib/record-picture/api'
+import { withPdfPages } from '../../../lib/record-picture/pdf-pages'
 import { WithMessages } from '../../../record-panels/i18n'
 import { answerAsk, readDesk, takeAsk } from './api'
 import { floorAskOfDeskRow, mayAnswerFloor, mayPlaceCode, mayPrintStart, movesDesk, seesPrices, type DeskMockup } from './model'
@@ -142,7 +143,7 @@ function DeskContainer() {
     if (soon.current) clearTimeout(soon.current)
   }, [])
   useLiveChanges({ onChange: (change) => (movesDesk(change.type) ? again() : undefined), onReconnect: again })
-  const pictures = useMemo(() => pictureReader(api), [api])
+  const pictures = useMemo(() => withPdfPages(api, pictureReader(api)), [api]) // a design is often a PDF: its first page
 
   return (
     <>
