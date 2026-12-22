@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 import { Banner, Disclosure } from '@nexus/ui/components'
 import { useT } from '../../../../../../lib/i18n/provider'
-import { facesOf } from '../../people/faces'
+import { facesOf, sectionFacesOf } from '../../people/faces'
 import { PEOPLE_MORE_ID, PeopleFaces, PeopleLine } from './PeopleFaces'
 import { WithMessages } from '../../../../../../record-panels/i18n'
 import { PortalAccessMessages, PortalStepUp } from '../../../portal/view/parts'
@@ -88,7 +88,7 @@ function PeopleTabBody({ model, actions, portal, recordHref, mtm, privacy, login
     if (chip && typeof document !== 'undefined') requestAnimationFrame(() => document.getElementById(SECTION_OF[chip])?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
   }
   const all = facesOf(model.people.all, factoryPeople)
-  const faces = factory ? all.filter((face) => face.side === 'customer') : all // the factory's people stand once: in their own card
+  const faces = sectionFacesOf(all, { factory: Boolean(factory), logins: Boolean(logins) }) // everybody stands once
   return (
     <div className="fw-pt fw-ca">
       {/* owr-s2-18 (look round 2, S2-23 / C-O12; prototype rec.js:232): the tab's ONE answer line is the design's sentence — "4 people of
@@ -98,10 +98,10 @@ function PeopleTabBody({ model, actions, portal, recordHref, mtm, privacy, login
       {factory}
       {detailsHidden ? <Banner tone="info" title={t('detailsHidden')} /> : null}
       {logins}
-      {/* owr-s2-10 (O12; prototype rec.js custBody people): ONE People section of faces — the customer's (the factory's stand above,
-          in their own card); the full table (e-mail, portal, personal data, each person's acts) in ONE closed "More". owr-s2-18:
+      {/* owr-s2-10 (O12; prototype rec.js custBody people): ONE People section of faces — the customer's people who have no card above (the
+          factory's stand in theirs, who can sign in on the logins' one); the full table (e-mail, portal, personal data, each person's acts) in ONE closed "More". owr-s2-18:
           the facts and the chips of what waits on us (each a door to exactly its rows) open that "More". */}
-      <PeopleFaces faces={faces} customer={model.name} onAdd={model.can.manage && model.editable ? actions?.onAddContact : undefined} />
+      {faces ? <PeopleFaces faces={faces} customer={model.name} onAdd={model.can.manage && model.editable ? actions?.onAddContact : undefined} /> : null}
       <Disclosure id={PEOPLE_MORE_ID} className="fw-ca-more" summary={t('faces.more')}>
         <PeopleAnswer answer={model.answer} filter={model.filter} onChip={onChip} />
         <PeopleSection model={model} actions={actions} recordHref={recordHref} />
