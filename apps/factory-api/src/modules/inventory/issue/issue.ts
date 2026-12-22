@@ -630,7 +630,7 @@ export async function returnStock(caller: CommandCaller, workOrderId: string, bo
 
 // ---- undo and reversal ----------------------------------------------------------------------------------------------------
 
-const UNDO_NOTE = 'Undone by the poster before the next action (issued by mistake).'
+export const UNDO_NOTE = 'Undone by the poster before the next action (issued by mistake).'
 
 /** The move a reversal or undo names, visible to the caller with `permission` (else not found). */
 async function pickedMove(caller: CommandCaller, moveId: string, permission: typeof INVENTORY_ISSUE | typeof INVENTORY_REVERSE): Promise<{ context: StockContext; move: LedgerRow }> {

@@ -244,6 +244,12 @@ describe('what happened', () => {
     expect(render(createElement(ActBackWindow, { state: { act: countAct(), note: '', busy: false, problem: null }, say: say.en, onNote: nothing, onPress: nothing, onClose: nothing }))).not.toMatch(NO_KEYS)
     const asked = render(createElement(ActBackWindow, { state: { act: countAct(), note: '', busy: false, problem: null }, say: say.en, onNote: nothing, onPress: nothing, onClose: nothing }))
     for (const words of ['The whole count goes back: 1 difference.', 'Puller, Red', '− 6', 'Take back | goes']) expect(asked, words).toContain(words)
+    // A count two people said yes to: the press asks, and the words say who answers.
+    const second = render(createElement(ActBackWindow, { state: { act: { ...countAct(), back: { way: 'PRESS', second: true } }, note: '', busy: false, problem: null }, say: say.en, onNote: nothing, onPress: nothing, onClose: nothing }))
+    for (const words of ['a second person says yes to its way back too', 'Ask for it | goes']) expect(second, words).toContain(words)
+    const waits = render(createElement(HistoryView, { model: { ...history, acts: [{ ...countAct(), back: { way: 'NONE', why: 'WAITS' } }, act({ id: 'mv-9', back: { way: 'NONE', why: 'QUALITY' } })] }, say: say.it, onAction: nothing }), 'it')
+    for (const words of ['aspetta una seconda persona', 'solo la Qualità lo sblocca']) expect(waits, words).toContain(words)
+    expect(waits).not.toMatch(NO_KEYS)
     const move = render(createElement(MoveWindow, { state: { ref: OPEN, item: stockItem(), places: PLACES, failed: false, draft: moveDraft(sourcesOf(stockItem().lying), false), busy: false, problem: null }, say: say.en, onDraft: nothing, onPress: nothing, onAgain: nothing, onClose: nothing }))
     for (const words of ['Zip black, 60 cm · 40 on A3-2', 'All of it: 40.', 'Move | Say where it goes.']) expect(move, words).toContain(words)
     expect(move).not.toMatch(NO_KEYS)

@@ -227,6 +227,8 @@ describe('give to an order', { timeout: 120_000 }, () => {
     expect([await zipsAt(RACK), await zipsAt(A.bin)]).toEqual(before)
     expect((await refused('warehouse', 'POST', `/inventory/now/acts/${done.actId}/back`, {}, 409)).paths).toContain('refusal/TAKEN_BACK')
     const [again, first] = (await ok('warehouse', 'GET', `/inventory/now/history?siteId=${A.siteA1}&limit=2`)).acts
+    // Nobody said a word why: none is shown.
+    expect(again.note).toBeNull()
     expect(again).toMatchObject({ kind: 'GIVEN', isBack: true, back: { way: 'NONE', why: 'IS_BACK' }, things: [{ quantity: '14.0000' }] })
     expect(first).toMatchObject({ id: act.id, back: { way: 'NONE', why: 'TAKEN_BACK' } })
     expect((await ok('warehouse', 'POST', '/inventory/now/give', give({ quantity: '14' }))).given).toBe('14.0000')
@@ -618,5 +620,62 @@ describe('the hold shelf has no side door', { timeout: 120_000 }, () => {
     expect((await ok('owner', 'GET', `/inventory/now/history?siteId=${A.siteA1}&limit=1`)).acts[0].back).toEqual({ way: 'PRESS' })
     await back(act.actId, 'owner', { note: 'Looked at, they are good (made-up).' })
     expect(await zipsAt(RACK)).toBe(rack)
+  })
+})
+
+describe('the second person of a big count', { timeout: 120_000 }, () => {
+  const version = async (id: string) => (await admin<{ version: number }>(`SELECT version FROM "StockCount" WHERE id = $1`, [id]))[0]!.version
+  const countRack = async (session: string, to: number) => {
+    const seen = await ok(session, 'GET', `/inventory/now/count?siteId=${A.siteA1}&locationId=${RACK}`)
+    return ok(session, 'POST', '/inventory/now/count', { siteId: A.siteA1, locationId: RACK, lines: (seen.lines as Json[]).map((line) => ({ locationId: line.locationId, itemId: line.item.id, itemColourId: line.colour?.id ?? null, lotId: line.lot?.id ?? null, hideId: line.hide?.id ?? null, says: line.says, counted: line.item.id === ZIP ? String(to) : line.says })) })
+  }
+  const yes = async (id: string) => {
+    await ok('second', 'POST', `/inventory/stock-counts/${id}/approve`, { version: await version(id) }, 200)
+    await ok('second', 'POST', `/inventory/stock-counts/${id}/apply`, { version: await version(id) }, 200)
+  }
+
+  it('one person’s small differences of a material add up over a month', async () => {
+    await adjust(RACK, '2000')
+    const start = await zipsAt(RACK)
+    // 400 zips are worth less than the limit, twice 400 are not.
+    const first = await countRack('warehouse', start - 400)
+    expect(first.waits).toBeNull()
+    vi.setSystemTime(new Date(Date.now() + 3 * 86_400_000))
+    const again = await countRack('warehouse', start - 800)
+    expect(again.waits).toBe('SECOND_PERSON')
+    expect(await zipsAt(RACK)).toBe(start - 400)
+    await ok('warehouse', 'POST', `/inventory/stock-counts/${again.count.id}/cancel`, { version: await version(again.count.id), reason: 'Made-up.' }, 200)
+    // Another person's count is their own; what was taken back does not count; and after a month it begins again.
+    const other = await countRack('second', start - 500)
+    expect(other.waits).toBeNull()
+    await back(other.actId)
+    await back(first.actId, 'second')
+    expect((await countRack('warehouse', start - 300)).waits).toBeNull()
+    vi.setSystemTime(new Date(Date.now() + 31 * 86_400_000))
+    expect((await countRack('warehouse', start - 600)).waits).toBeNull()
+  })
+
+  it('a count that needed a yes goes back with a yes: one press asks, nothing moves before, and it is asked once', async () => {
+    vi.setSystemTime(new Date(Date.now() + 31 * 86_400_000))
+    await adjust(RACK, '5000')
+    const start = await zipsAt(RACK)
+    const big = await countRack('warehouse', 100)
+    expect(big.waits).toBe('SECOND_PERSON')
+    await yes(big.count.id)
+    expect(await zipsAt(RACK)).toBe(100)
+    const actNow = async () => (await ok('warehouse', 'GET', `/inventory/now/history?siteId=${A.siteA1}&itemId=${ZIP}&kind=COUNTED&limit=20`)).acts.find((act: Json) => act.count?.id === big.count.id)
+    const act = await actNow()
+    expect(act.back).toEqual({ way: 'PRESS', second: true })
+    // Somebody used some of it since: only the difference goes back.
+    await ok('warehouse', 'POST', '/inventory/now/move', { siteId: A.siteA1, itemId: ZIP, fromLocationId: RACK, toLocationId: A.bin, quantity: '40' })
+    const asked = await back(act.id, 'warehouse', { note: 'We counted the wrong shelf (made-up).' })
+    expect(asked).toMatchObject({ moves: 0, count: { id: big.count.id }, waits: { id: expect.any(String), number: expect.stringMatching(/\d/) } })
+    expect(await zipsAt(RACK)).toBe(60)
+    expect((await actNow()).back).toEqual({ way: 'NONE', why: 'WAITS' })
+    expect((await refused('second', 'POST', `/inventory/now/acts/${act.id}/back`, {}, 409)).paths).toContain('refusal/WAITS')
+    await refused('warehouse', 'POST', `/inventory/stock-counts/${asked.waits.id}/approve`, { version: await version(asked.waits.id) }, 409)
+    await yes(asked.waits.id)
+    expect(await zipsAt(RACK)).toBe(start - 40)
+    expect((await actNow()).back).toEqual({ way: 'NONE', why: 'TAKEN_BACK' })
   })
 })

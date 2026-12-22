@@ -304,7 +304,7 @@ export function backButton(act: Act, today: string, dayOf: (at: string) => strin
   return act.kind !== 'COUNTED' && dayOf(act.at) === today ? 'UNDO' : 'ASK'
 }
 /** Why there is no button, where a word helps. */
-export const noBackWord = (why: NoBackWhy): string | null => (why === 'CUT' ? 'undo.cut' : why === 'TAKEN_BACK' ? 'undo.taken' : why === 'SIGNED' ? 'undo.signed' : why === 'QUALITY' ? 'undo.quality' : null)
+export const noBackWord = (why: NoBackWhy): string | null => (why === 'CUT' ? 'undo.cut' : why === 'TAKEN_BACK' ? 'undo.taken' : why === 'SIGNED' ? 'undo.signed' : why === 'QUALITY' ? 'undo.quality' : why === 'WAITS' ? 'undo.waits' : null)
 
 // ---- refusals ----
 const pathsOf = (error: ApiError): string[] => error.issues.map(issuePath)
@@ -318,7 +318,7 @@ export function refusalOf(error: unknown): { readonly codes: readonly string[]; 
 const GIVE_KNOWN = ['NOT_ENOUGH', 'MORE_THAN_NEEDED', 'ON_HOLD', 'NOT_HERE', 'NO_WORK', 'SHADE_LOT', 'OUT_OF_SHADE', 'RESERVED_FOR_OTHER', 'LOCATION_BLOCKED', 'NOT_OPEN'] as const
 const MOVE_KNOWN = ['NOTHING_THERE', 'NOT_ENOUGH', 'SAME_PLACE', 'HOLD_ONLY', 'IN_ROLLS', 'HOLD_PLACE', 'LOCATION_BLOCKED'] as const
 const COUNT_KNOWN = ['CHANGED', 'TOO_MANY', 'NOTHING', 'BEING_COUNTED', 'LOCATION_BLOCKED'] as const
-const BACK_KNOWN = ['IS_BACK', 'TAKEN_BACK', 'ITS_PAGE', 'CUT', 'SIGNED', 'QUALITY', 'MAY_NOT', 'LOCATION_BLOCKED'] as const
+const BACK_KNOWN = ['IS_BACK', 'TAKEN_BACK', 'ITS_PAGE', 'CUT', 'SIGNED', 'WAITS', 'QUALITY', 'MAY_NOT', 'BEING_COUNTED', 'CHANGED', 'LOCATION_BLOCKED'] as const
 export type ActWindow = 'give' | 'move' | 'count' | 'back'
 const KNOWN: Readonly<Record<ActWindow, readonly string[]>> = { give: GIVE_KNOWN, move: MOVE_KNOWN, count: COUNT_KNOWN, back: BACK_KNOWN }
 /** What a window says when the server answers no: in our words from its code, never the server's sentence. */

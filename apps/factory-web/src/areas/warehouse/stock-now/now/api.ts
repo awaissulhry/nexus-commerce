@@ -71,7 +71,7 @@ const actSchema = z.object({
   count: z.object({ id: z.string(), number: z.string(), place: z.string().nullable() }).nullable(),
   receipt: z.object({ id: z.string(), number: z.string(), supplier: z.string() }).nullable(),
   note: z.string().nullable(),
-  back: z.discriminatedUnion('way', [z.object({ way: z.literal('PRESS') }), z.object({ way: z.literal('DELIVERY') }), z.object({ way: z.literal('NONE'), why: z.enum(NO_BACK) })]),
+  back: z.discriminatedUnion('way', [z.object({ way: z.literal('PRESS'), second: z.literal(true).optional() }), z.object({ way: z.literal('DELIVERY') }), z.object({ way: z.literal('NONE'), why: z.enum(NO_BACK) })]),
 })
 export type Act = z.infer<typeof actSchema>
 
@@ -199,6 +199,6 @@ const countedSchema = z.object({ count: z.object({ id: z.string(), number: z.str
 export type Counted = z.infer<typeof countedSchema>
 export const writeCount = (api: ApiClient, body: CountBody, idempotencyKey: string): Promise<Counted> => api.post('/inventory/now/count', { body, schema: countedSchema, idempotencyKey })
 
-const backSchema = z.object({ actId: z.string(), kind: z.enum(ACT_KINDS), moves: z.number(), count: z.object({ id: z.string(), number: z.string() }).nullable() })
+const backSchema = z.object({ actId: z.string(), kind: z.enum(ACT_KINDS), moves: z.number(), count: z.object({ id: z.string(), number: z.string() }).nullable(), waits: z.object({ id: z.string(), number: z.string() }).nullable() })
 export type TookBack = z.infer<typeof backSchema>
 export const takeActBack = (api: ApiClient, actId: string, note: string | null, idempotencyKey: string): Promise<TookBack> => api.post(`/inventory/now/acts/${encodeURIComponent(actId)}/back`, { body: note ? { note } : {}, schema: backSchema, idempotencyKey })

@@ -11,7 +11,9 @@ import {
 } from '@nexus/factory-domain/inventory/counts/permissions'
 import {
   // B-W2b-299: approveProblems now reads the warehouse rules' switch (counts-depth/variance.ts ownVarianceInCommand).
+  addsUpOver,
   COUNT_LIMITS,
+  COUNT_RULES,
   countMoveNote,
   createProblems,
   differenceValue,
@@ -607,6 +609,28 @@ async function takesOffHold(tx: CommandTx, lines: readonly LineRow[]): Promise<b
   return there.length > 0 && (await tx.item.count({ where: { id: { in: [...new Set(there.map((line) => line.itemId))] }, kind: { not: 'FINISHED' } } })) > 0
 }
 
+/** This person's differences of one of these materials here in the last days, which nobody else said yes to, with this count's. */
+async function addsUp(tools: CommandTools, count: CountRow, lines: readonly LineRow[], actorId: string): Promise<boolean> {
+  const { tx, now } = tools
+  const differing = lines.filter((line) => differs(factsOf(line)))
+  if (differing.length === 0) return false
+  const before = await tx.stockCountLine.findMany({
+    where: {
+      siteId: count.siteId,
+      itemId: { in: [...new Set(differing.map((line) => line.itemId))] },
+      // What was taken back does not count.
+      move: { is: { reversals: { none: {} } } },
+      count: { is: { status: { in: ['APPLIED', 'SIGNED_OFF'] }, approvalRequired: false, submittedById: actorId, appliedAt: { gte: new Date(now.getTime() - COUNT_RULES.personDays * 86_400_000) } } },
+    },
+    select: LINE_COLUMNS,
+  })
+  if (before.length === 0) return false
+  const all = [...before, ...differing]
+  const company = await tx.company.findUnique({ where: { id: count.companyId }, select: { currency: true } })
+  const costs = await unitCostsOf(tx, count.siteId, all, null)
+  return addsUpOver(all.map((line) => ({ ...factsOf(line), itemId: line.itemId, unitCost: unitCostOf(costs, line).unitCost, currency: unitCostOf(costs, line).currency })), company?.currency ?? 'EUR')
+}
+
 async function valueOf(tx: CommandTx, count: CountRow, lines: readonly LineRow[]) {
   const company = await tx.company.findUnique({ where: { id: count.companyId }, select: { currency: true } })
   const costs = await unitCostsOf(tx, count.siteId, lines, null)
@@ -637,13 +661,14 @@ export async function submitCount(caller: CommandCaller, countId: string, body: 
 }
 
 /** The submit inside the caller's command, on a locked count (also "Count…" of the page Stock: one press starts, writes and submits). `asked`: a rule asks somebody's yes in Approvals. */
-export async function submitInCommand(tools: CommandTools, row: CountRow, actorId: string): Promise<{ readonly row: CountRow; readonly asked: boolean }> {
+/** `second`: a second person says yes whatever it is worth (the way back of a count that needed one). */
+export async function submitInCommand(tools: CommandTools, row: CountRow, actorId: string, options: { readonly second?: boolean } = {}): Promise<{ readonly row: CountRow; readonly asked: boolean }> {
   if (row.status !== 'COUNTING') throw refuse(`Count ${row.number} is ${row.status}.`, 'NOT_COUNTING', 'Only a COUNTING count is submitted.')
   const lines = await readLines(tools.tx, row.id)
   const problems = submitProblems(lines.map((line) => ({ ...factsOf(line), seq: line.seq, reasonCode: line.reasonCode })))
   if (problems.length > 0) throw new CountRefusedError(`Count ${row.number} is not ready to submit.`, problems)
   const { value, required: worth } = await valueOf(tools.tx, row, lines)
-  const required = worth || (await takesOffHold(tools.tx, lines))
+  const required = worth || options.second === true || (await takesOffHold(tools.tx, lines)) || (await addsUp(tools, row, lines, actorId))
   const written = await updateCount(tools, row, { status: 'SUBMITTED', submittedAt: tools.now, submittedById: actorId, differenceAmount: value.amount, approvalRequired: required })
   await releaseForCount(tools, written)
   changed(tools, written, 'SUBMITTED', row.status, lines.length)

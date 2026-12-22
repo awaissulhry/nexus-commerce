@@ -62,14 +62,17 @@ export interface GiveWork {
   readonly dueDate: Date | null
 }
 
-/** The work orders a give may go to: the order's (or the one named) at the site, open for material, that plan it. The first due first. */
+/**
+ * The work orders a give may go to: the order's own (or the one named) at the site, open for material, that plan it. The first due first. Work
+ * that several orders share is no order's own: it is given to by its own number, as the panel shows it.
+ */
 export async function workOf(db: Reader, siteId: string, ask: Pick<GiveBody, 'orderId' | 'workOrderId' | 'itemId' | 'itemColourId'>): Promise<GiveWork[]> {
   const rows = await db.workOrder.findMany({
     where: {
       siteId,
       status: { in: [...ISSUABLE_STATUSES] },
       materials: { some: { itemId: ask.itemId, itemColourId: ask.itemColourId ?? null } },
-      ...(ask.workOrderId ? { id: ask.workOrderId } : { sizes: { some: { salesOrderLine: { is: { orderId: ask.orderId ?? '' } } } } }),
+      ...(ask.workOrderId ? { id: ask.workOrderId } : { AND: [{ sizes: { some: { salesOrderLine: { is: { orderId: ask.orderId ?? '' } } } } }, { sizes: { none: { salesOrderLine: { is: { orderId: { not: ask.orderId ?? '' } } } } } }] }),
     },
     select: { id: true, number: true, companyId: true, siteId: true, partyId: true, dueDate: true },
     orderBy: [{ priority: 'desc' }, { dueDate: { sort: 'asc', nulls: 'last' } }, { number: 'asc' }],

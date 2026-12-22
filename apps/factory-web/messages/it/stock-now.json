@@ -227,6 +227,7 @@
     "photosStay": "Restano con la consegna non buona.",
     "readsItalian": "Che cosa legge {name} (italiano)",
     "readsEnglish": "Che cosa legge {name} (inglese)",
+    "letter": "Insieme parte una lettera in PDF: la merce e che cosa non va, su carta nostra.",
     "word": "Una parola in più, se vuoi",
     "wordItalian": "In italiano, come lo leggono loro.",
     "wordEnglish": "In inglese, come lo leggono loro.",
@@ -578,18 +579,22 @@
     "delivery": "Apri la consegna",
     "title": "Riporta indietro",
     "press": "Riporta indietro",
+    "ask": "Chiedilo",
     "act": "Il magazzino torna com’era prima.",
     "whole_one": "Tutto il conteggio torna indietro: {count} differenza. Il magazzino torna com’era prima.",
     "whole_other": "Tutto il conteggio torna indietro: {count} differenze. Il magazzino torna com’era prima.",
+    "second": "Una seconda persona ha detto sì a questo conteggio, quindi anche per tornare indietro serve il sì di una seconda persona. Fino ad allora non cambia niente.",
     "why": "Perché?",
     "whyMay": "Solo se vuoi.",
     "done": "Annullato. Il magazzino è com’era prima.",
     "doneCount": "Il conteggio {number} è annullato. Il magazzino è com’era prima.",
+    "asked": "Il conteggio {number} aspetta una seconda persona. Dopo il suo sì il magazzino torna com’era prima.",
     "isBack": "riportato indietro",
     "cut": "già tagliato",
     "taken": "è stato annullato",
     "signed": "l’anno è firmato",
     "quality": "solo la Qualità lo sblocca",
+    "waits": "aspetta una seconda persona",
     "problem": {
       "used": "Non può tornare indietro: una parte è stata usata o spostata dopo. Guarda che cosa è successo dopo.",
       "IS_BACK": "Questo è già un annullamento. Rifallo invece.",
@@ -597,8 +602,11 @@
       "ITS_PAGE": "Si annulla dalla sua pagina.",
       "CUT": "Ne è già stato tagliato un pezzo: non torna sullo scaffale.",
       "SIGNED": "L’inventario dell’anno è firmato: i suoi numeri restano.",
+      "WAITS": "È già stato chiesto. Una seconda persona dice sì in Conteggi.",
       "QUALITY": "Ha messo questa merce in blocco. Solo la Qualità dice che va bene.",
-      "MAY_NOT": "Puoi annullarlo da solo solo nei primi minuti. Chiedi a un collega del magazzino."
+      "MAY_NOT": "Puoi annullarlo da solo solo nei primi minuti. Chiedi a un collega del magazzino.",
+      "BEING_COUNTED": "Un altro conteggio ne tiene una parte. Finisci prima quello.",
+      "CHANGED": "Qualcosa è stato spostato in questo momento. Premi ancora una volta."
     }
   },
   "problem": {

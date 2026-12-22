@@ -95,7 +95,7 @@ const act = output({
   count: output({ id: id(), number: z.string(), place: z.string().nullable() }).nullable(),
   receipt: output({ id: id(), number: z.string(), supplier: z.string() }).nullable(),
   note: z.string().nullable(),
-  back: z.discriminatedUnion('way', [output({ way: z.literal('PRESS') }), output({ way: z.literal('DELIVERY') }), output({ way: z.literal('NONE'), why: z.enum(NO_BACK) })]),
+  back: z.discriminatedUnion('way', [output({ way: z.literal('PRESS'), second: z.literal(true).optional() }), output({ way: z.literal('DELIVERY') }), output({ way: z.literal('NONE'), why: z.enum(NO_BACK) })]),
 })
 
 export const historyContract = defineContract({
@@ -106,7 +106,7 @@ export const historyContract = defineContract({
 export const backContract = defineContract({
   params: input({ moveId: id() }),
   body: input({ note: word(300) }),
-  response: { 200: output({ actId: id(), kind: z.enum(ACT_KINDS), moves: z.number().int(), count: output({ id: id(), number: z.string() }).nullable() }) },
+  response: { 200: output({ actId: id(), kind: z.enum(ACT_KINDS), moves: z.number().int(), count: output({ id: id(), number: z.string() }).nullable(), /** It waits for a second person: the count that asks for it. */ waits: output({ id: id(), number: z.string() }).nullable() }) },
 })
 
 // ---- one material ------------------------------------------------------------------------------------------------------------------
