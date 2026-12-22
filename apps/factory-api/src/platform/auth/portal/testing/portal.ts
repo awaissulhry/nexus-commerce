@@ -45,7 +45,7 @@ export async function portalWorld(h: Harness, tenant: TestTenant, options: { rea
   const noticeId = newId()
   const now = h.clock.now()
   await office(h, tenant)(async (client) => {
-    await client.party.create({ data: { id: partyId, code: `P${partyId.slice(-6)}`, kind: 'ORGANISATION', ...(options.supplier ? { legalName: 'Tannery Example S.r.l.', tradeName: 'Tannery Example', roles: ['SUPPLIER'] } : { legalName: 'Brand Alpha S.p.A.', tradeName: 'Brand Alpha', roles: ['CUSTOMER'] }) }, select: { id: true } })
+    await client.party.create({ data: { id: partyId, code: `P${partyId.slice(-6)}`, kind: 'ORGANISATION', ...(options.supplier ? { legalName: 'Tannery Example S.r.l.', tradeName: 'Tannery Example', roles: ['SUPPLIER' as const] } : { legalName: 'Brand Alpha S.p.A.', tradeName: 'Brand Alpha', roles: ['CUSTOMER' as const] }) }, select: { id: true } })
     await client.portalSettings.create({ data: { id: partyId, partyId, portalOn: options.portalOn ?? true }, select: { id: true } })
     await client.role.create({ data: { id: roleId, key: `customer-buyer-${partyId.slice(-6)}`, name: 'Buyer', audience: 'PARTNER', permissions: ['portal.orders.view'], grains: ['price'] }, select: { id: true } })
     if (options.terms ?? true) {

@@ -49,7 +49,7 @@ interface AboutLogin {
 }
 
 /** Tells the office person who looks after a login: the first of them who may still act on it — the last inviter, an earlier one, who made the organisation. */
-async function toCaretaker(context: RuleContext, payload: AboutLogin, messageKey: string): Promise<Draft[]> {
+async function toCaretaker(context: RuleContext, payload: AboutLogin, messageKey: 'notifications.partners.linkAsked' | 'notifications.partners.triesEnded'): Promise<Draft[]> {
   const party = await context.tx.party.findUnique({ where: { id: payload.partyId }, select: { ...PARTY, createdById: true } })
   const person = await context.tx.user.findUnique({ where: { id: payload.userId }, select: { displayName: true } })
   const invitations = await context.tx.invitation.findMany({ where: { userId: payload.userId, audience: 'PARTNER' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { invitedById: true }, take: 5 })
