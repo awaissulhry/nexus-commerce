@@ -23,5 +23,7 @@ export const homeReadsAgainOn = (type: string): boolean => (HOME_LIVE_TYPES as r
 export const LEADER_LIVE_TYPES = [...HOME_LIVE_TYPES, 'help_call.raised', 'help_call.answered', 'help_call.changed', 'production.basket_late_changed', 'dispatch.handover_written', 'dispatch.handover_changed'] as const
 
 // The office answered "will be late", and the next leader read the note: the leader's phone says it at once.
+/** A new count was asked for or answered (the floor receives these two with production.scan; without it the next read says it). */
+export const COUNT_LIVE_TYPES = ['production.scan_correction_requested', 'production.scan_correction_decided'] as const
 /** True for a live change the team leader's home reads its lists again on. */
-export const leaderReadsAgainOn = (type: string): boolean => (LEADER_LIVE_TYPES as readonly string[]).includes(type)
+export const leaderReadsAgainOn = (type: string): boolean => (LEADER_LIVE_TYPES as readonly string[]).includes(type) || (COUNT_LIVE_TYPES as readonly string[]).includes(type)

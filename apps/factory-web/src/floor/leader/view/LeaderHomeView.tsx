@@ -14,6 +14,8 @@ import { ForYouList, handoverTimeOf, type ForYouPending } from '../../basket/hom
 import type { FreeBaskets } from '../free-baskets'
 import { FreeBasketsLines } from './FreeBasketsLines'
 import { DAY_NS } from '../day/model'
+import type { CountWaiting } from '../day/counts-wait'
+import { CountsWaitLines } from '../day/view/CountsWaitLines'
 import { DayPart, type DayAction, type DayModel } from '../day/view/DayPart'
 import { BASKET_NS, BasketPic } from '../../basket/parts'
 import { floorTime } from '../../format'
@@ -75,6 +77,8 @@ export interface LeaderHomeViewModel {
   readonly forYou: readonly ForYouItem[]
   /** Baskets of people who left the team (free-baskets.ts). */
   readonly freeBaskets?: readonly FreeBaskets[]
+  /** New counts that wait for a leader's yes (day/counts-wait.ts). */
+  readonly countsWait?: readonly CountWaiting[]
   readonly groups: readonly LeaderGroup[]
   readonly total: number
   /** N27: the name of the department the Baskets part shows (the phone's head); null or absent: All departments. */
@@ -195,6 +199,7 @@ function DayHome({ model, day, onAction }: { readonly model: LeaderHomeViewModel
   return (
     <>
       {calls ? list : null}
+      <CountsWaitLines rows={model.countsWait ?? []} onOpen={(code) => onAction({ type: 'openBasket', code })} />
       {model.handoverSaid ? (
         <p role="status" className="fw-floor-notice" data-tone={model.handoverSaid.tone}>
           {model.handoverSaid.words}

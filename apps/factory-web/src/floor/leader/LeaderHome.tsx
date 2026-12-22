@@ -25,6 +25,7 @@ import { homeChainOf } from '../chains/model'
 import { headDepartmentOf, usePhoneHead } from '../frame/phone-head'
 import { handPeopleOf } from '../../lib/team-hand/model'
 import { useFreeBaskets } from './free-baskets'
+import { useCountsWait } from './day/counts-wait'
 import { GiveWindow, type GiveFrom } from './GiveWindow'
 import { PersonWindow } from './person/PersonWindow'
 import { namesNoWorkers } from './give'
@@ -198,6 +199,7 @@ export function LeaderHome() {
   const team = load.state === 'ready' ? load.team : null
   // Whoever left with baskets on their name: said here, as a leader need not have an office login with a bell.
   const freeBaskets = useFreeBaskets(api, online, load.state === 'ready' && !load.kept ? load.at : null)
+  const countsWait = useCountsWait(api, online, load.state === 'ready' && !load.kept ? load.at : null)
   // owr-s5-14: On my way · Solved, I take it · Answered on a For you line — the queue's `andon.call.answer`; the team is read again once
   // the office recorded it (or refused it). Fix round 21 Dec (FR-5, R3 #3): the answer stays on its line until a NEWER team read arrived.
   const { pending, answer } = usePendingAnswer(read, team)
@@ -392,6 +394,7 @@ export function LeaderHome() {
           // A call that stands first on the page (floor/calls) is not said again here.
           forYou: team ? leaderForYouOf(team, seen, gotItHere()).filter((item) => !item.call || !store.calledIds.has(item.call.callId)) : [],
           freeBaskets,
+          countsWait,
           groups: looks,
           total: team ? basketsOf(team, department) : 0,
           // N27: the department picked (its name in the empty sentence); null: All departments.

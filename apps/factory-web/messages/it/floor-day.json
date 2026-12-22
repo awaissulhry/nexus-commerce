@@ -137,5 +137,14 @@
   "all_other": "Tutti i cesti ({count})",
   "back": "La mia giornata",
   "goesHome": "Non è più qui: ad altri…",
-  "onLeave": "in permesso"
+  "onLeave": "in permesso",
+  "counts": {
+    "label": "Nuovi conteggi che aspettano",
+    "yours": "Un nuovo conteggio aspetta il tuo sì",
+    "other": "Il tuo nuovo conteggio aspetta il sì di un altro capo squadra",
+    "pieces": "{now} pezzi, erano {was}",
+    "open": "Guarda…",
+    "more_one": "Dopo questi ne aspetta {count}",
+    "more_other": "Dopo questi ne aspettano {count}"
+  }
 }

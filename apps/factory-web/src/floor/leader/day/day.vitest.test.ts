@@ -17,6 +17,8 @@ import { handFrom, handPayload, HAND_NS } from '../handover'
 import { HandoverBody } from '../view/HandoverWindowView'
 import { shareOut } from './api'
 import { answersOf, awayWhy, dayWord, forTomorrowOf, freeNow, fromNames, halfDoneOf, handFactsOf, holderNow, keptBaskets, lateCardsOf, lateChoicesOf, pressOf, refusedShare, SHARE_KIND, shareCount, sharePeopleOf, shareRowsOf, withPerson, withStops } from './model'
+import { countsWaitingOf } from './counts-wait'
+import { CountsWaitLines } from './view/CountsWaitLines'
 import { DayPart, type DayModel } from './view/DayPart'
 import { ShareBody } from './view/ShareWindowView'
 
@@ -317,5 +319,25 @@ describe('what the office says no to', () => {
     const both = await refuse([{ path: 'override/NOT_QUALIFIED', message: 'x', label: 'Stan Demo' }, { path: 'override/NOT_QUALIFIED', message: 'x', label: 'Omar Demo' }])
     expect(both?.warnings((key) => key)).toEqual([{ code: 'NOT_QUALIFIED', words: 'Stan Demo, Omar Demo: anyway.NOT_QUALIFIED' }])
     expect((await refuse([{ path: 'refusal/RESTRICTED_OTHER_TEAM', message: 'x' }]))?.warnings((key) => key)).toBeNull()
+  })
+})
+
+describe('a new count waits for a yes', () => {
+  const ask = (id: string, own: boolean, good = 38) => ({ id, version: 1, at: '2026-12-22T09:00:00.000Z', workOrder: { id: 'wo', number: 'WO-1' }, bundle: { id: `b-${id}`, code: `BN-7K-${id}-M` }, operation: { seq: 10, name: 'Stitching' }, station: null, line: null, recorded: { good: 40, scrap: 0, rework: 0, at: '2026-12-22T08:00:00.000Z' }, asked: { good, scrap: 40 - good, rework: 0 }, own })
+  const drawn = (rows: Parameters<typeof countsWaitingOf>[0], locale: (typeof LOCALES)[number] = 'en') => draw(createElement(CountsWaitLines, { rows: countsWaitingOf(rows), onOpen: () => undefined }), locale)
+  it('those this leader can answer stand first; their own is said without the press', () => {
+    expect(countsWaitingOf([ask('1', true), ask('2', false), ask('3', false, 40)])).toEqual([
+      { id: '2', code: 'BN-7K-2-M', pieces: { was: 40, now: 38 }, own: false },
+      { id: '3', code: 'BN-7K-3-M', pieces: null, own: false },
+      { id: '1', code: 'BN-7K-1-M', pieces: { was: 40, now: 38 }, own: true },
+    ])
+    expect(drawn([ask('2', false)], 'en')).toContain('A new count waits for your yes')
+    expect(drawn([ask('2', false)], 'en').match(/<button/g)).toHaveLength(1)
+    expect(drawn([ask('1', true)], 'en')).not.toContain('<button')
+  })
+  it('two rows at most, the others are counted; nothing waits: nothing is drawn', () => {
+    for (const locale of LOCALES) expect(drawn(['1', '2', '3', '4'].map((id) => ask(id, false)), locale).match(/<button/g)).toHaveLength(2)
+    expect(drawn(['1', '2', '3', '4'].map((id) => ask(id, false)), 'en')).toContain('2 more wait after these')
+    expect(drawn([], 'en')).toBe('')
   })
 })
