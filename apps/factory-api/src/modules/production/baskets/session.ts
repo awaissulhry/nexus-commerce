@@ -90,7 +90,7 @@ export async function pickDepartment(caller: CommandCaller, body: PickInput, ide
     caller,
     { name: 'floor.session.pickDepartment', idempotencyKey: idempotencyKey ?? `${context.deviceId}.department.${body.departmentId}.${station?.id ?? 'none'}.${minute}`, input: body },
     async (tools) => {
-      await tools.tx.floorSession.update({ where: { id: sessionId }, data: { departmentId: facts.look.id, stationId: station?.id ?? null }, select: { id: true } })
+      await tools.tx.floorSession.update({ where: { id: sessionId }, data: { departmentId: facts.look.id, stationId: station?.id ?? null, atWarehouse: false }, select: { id: true } })
       tools.audit({ action: 'floor.session.pickDepartment', recordType: 'FloorSession', recordId: sessionId, companyId: facts.companyId, siteId: context.siteId, after: { departmentId: facts.look.id, stationId: station?.id ?? null } })
       return { sessionId }
     },
