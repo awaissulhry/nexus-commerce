@@ -309,7 +309,7 @@
     "style_not_made_to_measure": "Ufficio prodotto: abilita il su misura sul modello, o ordina una taglia standard.",
     "made_to_measure_not_allowed": "Conformità: chiedi all’organismo notificato di coprire il su misura, o ordina una taglia standard.",
     "body_measures_missing": "Ufficio prodotto: aggiungi le misure corporee alla scala taglie.",
-    "body_measures_not_looked_at": "Ufficio prodotto: guarda le misure del corpo in Prodotti › Taglie, e di' che sono giuste o cambiale.",
+    "body_measures_not_looked_at": "Ufficio prodotto: guarda le misure del corpo in Prodotti › Impostazione prodotti › Taglie, e di' che sono giuste o cambiale.",
     "measurement_missing": "Vendite: prendi la misura che manca.",
     "measurement_invalid": "Vendite: correggi la misura.",
     "measurement_outside": "Conformità: chiedi all’organismo notificato per la taglia, o fai una taglia standard."
