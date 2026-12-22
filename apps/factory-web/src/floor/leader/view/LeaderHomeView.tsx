@@ -205,7 +205,7 @@ function DayHome({ model, day, onAction }: { readonly model: LeaderHomeViewModel
           {model.handoverSaid.words}
         </p>
       ) : null}
-      <DayPart model={day} onAction={onAction} handover={calls ? null : list} />
+      <DayPart model={day} onAction={onAction} handover={calls ? null : list} above={calls || (model.countsWait ?? []).some((row) => !row.own)} />
       <FreeBasketsLines people={model.freeBaskets ?? []} />
     </>
   )

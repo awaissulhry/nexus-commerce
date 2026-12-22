@@ -142,7 +142,8 @@
     "label": "New counts that wait",
     "yours": "A new count waits for your yes",
     "other": "Your new count waits for another team leader's yes",
-    "pieces": "{now} pieces, it was {was}",
+    "pieces_one": "{count} piece, it was {was}",
+    "pieces_other": "{count} pieces, it was {was}",
     "open": "Look…",
     "more_one": "{count} more waits after these",
     "more_other": "{count} more wait after these"

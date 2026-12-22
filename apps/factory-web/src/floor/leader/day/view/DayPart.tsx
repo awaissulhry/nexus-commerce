@@ -73,8 +73,9 @@ export type DayAction =
 
 type Act = (action: DayAction) => void
 
-export function DayPart({ model, onAction, handover }: { readonly model: DayModel; readonly onAction: Act; /** The note of the leader before (its own card), under the morning's card. */ readonly handover?: ReactNode }) {
+export function DayPart({ model, onAction, handover, above = false }: { readonly model: DayModel; readonly onAction: Act; /** Something waits for the leader's answer above: one late basket is shown, and who is free is said once that is done. The page stays at eight things to tap. */ readonly above?: boolean; /** The note of the leader before (its own card), under the morning's card. */ readonly handover?: ReactNode }) {
   const { day } = model
+  const waits = above || model.answers.length > 0
   return (
     <>
       <OfficeAnswers model={model} onAction={onAction} />
@@ -82,8 +83,8 @@ export function DayPart({ model, onAction, handover }: { readonly model: DayMode
       <DayCard model={model} onAction={onAction} />
       {handover ?? null}
       <AwayLine model={model} onAction={onAction} />
-      {day.moment === 'MIDDLE' ? <LateList model={model} onAction={onAction} /> : null}
-      {day.moment === 'MIDDLE' && !(model.away && model.canGive) ? <FreeLines model={model} onAction={onAction} /> : null}
+      {day.moment === 'MIDDLE' ? <LateList model={model} onAction={onAction} shown={waits ? 1 : SHOWN.late} /> : null}
+      {day.moment === 'MIDDLE' && !waits && !(model.away && model.canGive) ? <FreeLines model={model} onAction={onAction} /> : null}
       {day.moment === 'END' ? <EndLists model={model} onAction={onAction} /> : null}
       <AllButton model={model} onAction={onAction} />
     </>
@@ -284,14 +285,14 @@ function AwayLine({ model, onAction }: { readonly model: DayModel; readonly onAc
 
 // ---- midday --------------------------------------------------------------------------------------------------------------------------------
 
-function LateList({ model, onAction }: { readonly model: DayModel; readonly onAction: Act }) {
+function LateList({ model, onAction, shown }: { readonly model: DayModel; readonly onAction: Act; readonly shown: number }) {
   const t = useT(DAY_NS)
   if (model.late.length === 0) return null
   return (
     <section className="fw-dy-sec" aria-label={t('late.title')}>
       <SectionHead title={t('late.title')} count={model.late.length} tone="red" />
       <ul className="fw-dy-cards">
-        {model.late.slice(0, SHOWN.late).map((card) => {
+        {model.late.slice(0, shown).map((card) => {
           const { basket } = card
           const day = dayWord(basket.due, model.day.today)
           return (

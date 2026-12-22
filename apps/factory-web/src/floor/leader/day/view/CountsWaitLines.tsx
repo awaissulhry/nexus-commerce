@@ -25,7 +25,7 @@ export function CountsWaitLines({ rows, onOpen }: { readonly rows: readonly Coun
             <b>{t(row.own ? 'counts.other' : 'counts.yours')}</b>
             <span>
               <bdi>{basketNameOf(row.code)}</bdi>
-              {row.pieces ? <> · {t('counts.pieces', { now: row.pieces.now, was: row.pieces.was })}</> : null}
+              {row.pieces ? <> · {t('counts.pieces', { count: row.pieces.now, was: row.pieces.was })}</> : null}
             </span>
           </span>
           {row.own ? null : (

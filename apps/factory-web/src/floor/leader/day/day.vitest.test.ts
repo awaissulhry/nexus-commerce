@@ -160,6 +160,8 @@ describe('the first screen', () => {
     // Somebody's baskets wait because they are missing: that goes before who is free.
     expect(middle).not.toContain('Omar is free')
     expect(page(dayModel({ away: null }, { moment: 'MIDDLE' }))).toContain('Omar is free')
+    // Something waits for an answer above: the page stays at eight things to tap.
+    expect(draw(createElement(DayPart, { model: dayModel({ away: null }, { moment: 'MIDDLE' }), onAction: () => undefined, above: true }))).not.toContain('Omar is free')
     const end = page(dayModel({}, { moment: 'END' }))
     expect(end).toContain('Hand over')
     expect(end).toContain('For tomorrow')

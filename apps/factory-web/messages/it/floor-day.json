@@ -142,7 +142,8 @@
     "label": "Nuovi conteggi che aspettano",
     "yours": "Un nuovo conteggio aspetta il tuo sì",
     "other": "Il tuo nuovo conteggio aspetta il sì di un altro capo squadra",
-    "pieces": "{now} pezzi, erano {was}",
+    "pieces_one": "{count} pezzo, prima {was}",
+    "pieces_other": "{count} pezzi, prima {was}",
     "open": "Guarda…",
     "more_one": "Dopo questi ne aspetta {count}",
     "more_other": "Dopo questi ne aspettano {count}"
