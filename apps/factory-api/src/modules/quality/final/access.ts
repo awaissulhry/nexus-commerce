@@ -4,6 +4,7 @@ import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
+import { withOwnLabel } from '../../compliance/labels/own-label'
 import { LABEL_HEADER, type LabelHeader } from '../../production/serials/store'
 // B-PR-06: the brand wall (a work order's customer, as B-PR-03's reachesWorkOrder).
 import { mayOnWorkOrder, workOrderReachOf } from '../wall'
@@ -45,7 +46,7 @@ export type FinalHeader = LabelHeader & { readonly partyId: string | null }
  */
 export async function finalWorkOrder(caller: CommandCaller, workOrderId: string, permission: Permission, missing = 'Work order not found.'): Promise<FinalHeader> {
   const context = inspectorOf(caller)
-  const header = isUuid(workOrderId) ? await caller.withClient((client) => client.workOrder.findUnique({ where: { id: workOrderId }, select: { ...LABEL_HEADER, partyId: true } })) : null
+  const header = isUuid(workOrderId) ? await caller.withClient(async (client) => withOwnLabel(client, await client.workOrder.findUnique({ where: { id: workOrderId }, select: { ...LABEL_HEADER, partyId: true } }))) : null
   if (!header || !(mayOnWorkOrder(context, QUALITY_INSPECTIONS_VIEW, header) || mayOnWorkOrder(context, permission, header))) throw new NotFoundError(missing)
   if (!mayOnWorkOrder(context, permission, header)) throw new ForbiddenError("This needs a right your role does not hold over the work order's company and site.")
   return header

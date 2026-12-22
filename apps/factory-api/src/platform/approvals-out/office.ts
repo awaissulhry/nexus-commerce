@@ -1,4 +1,5 @@
 import type { FastifyRequest } from 'fastify'
+import { inLanguage } from '@nexus/factory-domain/threads/two-languages'
 import { APPROVAL_MAIL_TEMPLATES, requestMail } from '@nexus/factory-domain/approvals-out/mail'
 import { KIND_RULES, type ApprovalKind, type ApprovalLocale, type ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { COUNTER_OFFER_RECORD } from '@nexus/factory-domain/approvals-out/kinds' // gh-s1-walk2-order (E16)
@@ -563,7 +564,7 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
   // the request mail's subject and question — the mail now says the party's own references too (its page's and receipt's rule: the
   // record's label and the question's numbers through partnerRecordWords / own); the request keeps the question as the office typed it.
   const theirs = partnerRecordWords(facts.refs, { type: body.recordType, id: body.recordId }, record.label)
-  const mailFacts = { companyName, kind: body.kind, label: theirs[locale], question: facts.refs.own(body.question.trim()), dueAt: dueAt! }
+  const mailFacts = { companyName, kind: body.kind, label: theirs[locale], question: inLanguage(facts.refs.own(body.question.trim()), locale), dueAt: dueAt! }
   const sender = facts.user ? { userId: context.actorId, name: facts.user.displayName, email: facts.user.email } : null
 
   const { result, replayed } = await command(

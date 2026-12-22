@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { Banner } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
@@ -17,9 +18,9 @@ export function usePeopleWords(): (people: readonly Person[]) => string {
 
 /**
  * One thing a release waits for: what, who clears it, and when they were told (only when they were). A reader whose own role clears it is
- * not named to themselves: they get the button that opens the place to do it. `sizes`: only these of the pieces chosen wait for it.
+ * not named to themselves: they get the button that opens the place to do it (a missing label: the one that makes it, here). `sizes`: only these of the pieces chosen wait for it.
  */
-export function WaitLine({ wait, prefix, sizes = null }: { readonly wait: Wait; readonly prefix: string; readonly sizes?: string | null }) {
+export function WaitLine({ wait, prefix, sizes = null, labelAct }: { readonly wait: Wait; readonly prefix: string; readonly sizes?: string | null; /** "Make the standard label" of the product. */ readonly labelAct?: ((styleId: string) => ReactNode) | undefined }) {
   const t = useT(CHECK_NS)
   const locale = useLocale()
   const people = usePeopleWords()
@@ -29,7 +30,7 @@ export function WaitLine({ wait, prefix, sizes = null }: { readonly wait: Wait; 
       <span>
         {sizes ? `${t('forSizes', { sizes })} ` : ''}
         {knownWait(wait.code) ? t(waitWords(wait)) : `${wait.message} ${wait.fix}`}
-        {way ? ` ${t('youCan')}` : mayGoWithout(wait) ? ` ${t('without.may')}` : wait.people.length > 0 ? ` ${t('whoCan', { people: people(wait.people) })}` : ''}
+        {way ? ` ${t('youCan')}` : mayGoWithout(wait) ? ` ${t('without.may')}` : wait.code === 'LABELS' && wait.label === 'NO_TEMPLATE' ? ` ${t('without.number')}` : wait.people.length > 0 ? ` ${t('whoCan', { people: people(wait.people) })}` : ''}
         {!way && !mayGoWithout(wait) && wait.toldAt ? ` ${t('toldAt', { time: formatTime(wait.toldAt, { locale }) })}` : ''}
       </span>
       {way ? (
@@ -37,12 +38,13 @@ export function WaitLine({ wait, prefix, sizes = null }: { readonly wait: Wait; 
           <Link href={way.href}>{t(`do.${way.key}`)}</Link>
         </Button>
       ) : null}
+      {wait.code === 'LABELS' && wait.label === 'NO_TEMPLATE' && wait.styleId && labelAct ? labelAct(wait.styleId) : null}
     </li>
   )
 }
 
 /** What the last press could not finish: passed but still waiting, refused, or a label that is not on the printer. The rest is in the toast. */
-export function OutcomeLines({ outcome, prefix, onDismiss }: { readonly outcome: Outcome; readonly prefix: string; readonly onDismiss: () => void }) {
+export function OutcomeLines({ outcome, prefix, labelAct, onDismiss }: { readonly outcome: Outcome; readonly prefix: string; readonly labelAct?: ((styleId: string) => ReactNode) | undefined; readonly onDismiss: () => void }) {
   const t = useT(CHECK_NS)
   const close = (
     <Button size="sm" variant="quiet" onClick={onDismiss}>
@@ -55,7 +57,7 @@ export function OutcomeLines({ outcome, prefix, onDismiss }: { readonly outcome:
         <Banner key={row.bundleId} tone="info" title={t('outcome.waits', { piece: basketNameOf(row.code) })} action={close}>
           <ul className="fw-q-lines">
             {row.waits.map((wait) => (
-              <WaitLine key={wait.code} wait={wait} prefix={prefix} />
+              <WaitLine key={wait.code} wait={wait} prefix={prefix} labelAct={labelAct} />
             ))}
           </ul>
         </Banner>

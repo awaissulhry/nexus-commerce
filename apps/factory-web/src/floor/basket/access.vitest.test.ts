@@ -154,6 +154,17 @@ describe('the team leader\'s ask card (P/fsteps.js:138)', () => {
     expect(byCode).not.toContain('On my way')
   })
 
+  it('an answer with a picture: the words, and the picture whole under them; an older server sends none', () => {
+    const answer = { callId: 'call-logo', words: 'On the left arm.', at: '2026-11-28T08:00:00Z' }
+    const of = (pictures?: readonly { fileId: string; src: string }[]) =>
+      draw(createElement(AskCardView, { model: { ...card('ASK_LOGO'), ask: flag({ callId: 'call-logo', typeCode: 'ASK_LOGO', state: 'SOLVED', to: 'DESIGNER' }), answer: { ...answer, ...(pictures ? { pictures } : {}) } }, onAnswer: () => undefined }), ['floor-help2'])
+    const html = of([{ fileId: 'file-1', src: 'blob:made-up' }])
+    expect(html).toContain('On the left arm.')
+    expect(html).toContain('src="blob:made-up"')
+    expect(html).toContain('Picture with the answer')
+    expect(of()).not.toContain('fw-h2-answer-pics')
+  })
+
   it('every other team leader\'s ask keeps On my way · Answered', () => {
     const html = draw(createElement(AskCardView, { model: card('ASK_OTHER'), onAnswer: () => undefined }), ['floor-help2'])
     expect(html).toContain('On my way')

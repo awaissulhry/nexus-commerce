@@ -49,10 +49,13 @@ export interface ReleaseOverrideRights {
   readonly revision?: boolean
 }
 
+/** The label check's path for a revision that names no label, on a product traced by batch (labelCheck). */
+export const NO_LABEL_PATH = 'checks/LABEL_TEMPLATE/none'
+
 /** The kit's code of ONE problem of a BLOCKED check (by its path), or null: no override passes it. */
 export function releaseOverrideCodeOf(code: ReleaseCheckCode, issue: Pick<Issue, 'path'>): ReleaseOverrideCode | null {
   const parts = issue.path.split('/')
-  if (code === 'LABEL_TEMPLATE' && issue.path === 'checks/LABEL_TEMPLATE/none') return 'NO_LABEL' // owr-ov-b2 (BLOCKS B10)
+  if (code === 'LABEL_TEMPLATE' && issue.path === NO_LABEL_PATH) return 'NO_LABEL' // owr-ov-b2 (BLOCKS B10)
   if (code === 'REVISION' && issue.path === 'checks/REVISION/draft') return 'REVISION_DRAFT' // owr-ov-b3 (BLOCKS B9)
   if (code === 'REVISION' && issue.path === 'checks/REVISION/old') return 'OLD_VERSION'
   if (code === 'LABEL_TEMPLATE' && issue.path === 'checks/LABEL_TEMPLATE/retired') return 'LABEL_RETIRED' // owr-ov-bmig (BLOCKS B10)

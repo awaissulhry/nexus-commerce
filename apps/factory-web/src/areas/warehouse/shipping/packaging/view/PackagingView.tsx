@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Boxes, Plus, Power } from 'lucide-react'
 import { EmptyState, Field } from '@nexus/ui/components'
+import { isUsualCarton } from '@nexus/factory-domain/shipping/usual-cartons'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Spinner } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
@@ -73,7 +74,7 @@ function TypesList({ model, actions, held }: { model: PackagingModel; actions?: 
       data ? (
         <span className="fw-sh-cell">
           <span>{data.name}</span>
-          <span className="fw-sh-cell-sub">{t(`packaging.kind.${data.kind}`)}</span>
+          <span className="fw-sh-cell-sub">{isUsualCarton(data) ? t('packaging.usual', { kind: t(`packaging.kind.${data.kind}`) }) : t(`packaging.kind.${data.kind}`)}</span>
         </span>
       ) : null
     const SizeCell = ({ data }: ICellRendererParams<PackagingType>) => (data ? <span>{innerSize(data, locale) ? t('packaging.cm', { size: innerSize(data, locale)! }) : '—'}</span> : null)

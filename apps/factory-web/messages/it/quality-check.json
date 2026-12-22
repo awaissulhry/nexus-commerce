@@ -212,6 +212,7 @@
   "without": {
     "may": "Puoi rilasciarlo senza l'etichetta, con un motivo.",
     "title": "Senza l'etichetta: perché?",
-    "own": "Con parole tue"
+    "own": "Con parole tue",
+    "number": "Ogni capo di questo prodotto ha il suo numero, e il numero è sull'etichetta."
   }
 }

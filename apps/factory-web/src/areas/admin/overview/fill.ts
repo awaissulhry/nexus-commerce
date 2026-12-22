@@ -92,6 +92,8 @@ export interface FillPlan {
   readonly departments: readonly ReadyDepartment[]
   /** Work centres the departments that are there already lack, by site. */
   readonly centres: readonly { readonly siteId: string; readonly siteCode: string; readonly kind: string }[]
+  /** Stations the departments that are there already lack, by the names they are made with. */
+  readonly stations: readonly { readonly siteCode: string; readonly name: string }[]
   readonly baskets: readonly { readonly siteId: string; readonly name: string }[]
   /** The usual places a plant lacks, by the names they are made with. */
   readonly places: readonly { readonly siteId: string; readonly name: string; readonly missing: readonly string[] }[]
@@ -100,6 +102,8 @@ export interface FillPlan {
   /** The help calls a site lacks, SAFETY first; `safetyOff`: its SAFETY is switched off, a press switches it on again. */
   readonly helpCalls: readonly { readonly siteId: string; readonly name: string; readonly missing: readonly NamedCall[]; readonly safetyOff: boolean }[]
   readonly machines: number
+  /** The usual boxes of a company that has none in use. */
+  readonly cartons: readonly { readonly companyId: string; readonly name: string; readonly missing: NonNullable<SetupAnswer['cartons']>['companies'][number]['missing'] }[]
 }
 
 /** What a press makes now: the missing things of the parts this person may fill. */
@@ -110,16 +114,18 @@ export function fillPlanOf(setup: SetupAnswer, ticks: readonly number[]): FillPl
     sizes: setup.sizes?.may ? setup.sizes.missing : [],
     departments: departments ? missingReady(ticks, known(departments.departments)) : [],
     centres: departments?.missingCentres ?? [],
+    stations: departments?.missingStations ?? [],
     baskets: (setup.baskets?.sites ?? []).filter((site) => site.may && !site.on).map(({ siteId, name }) => ({ siteId, name })),
     places: (setup.places?.sites ?? []).filter((site) => site.may && site.missing.length > 0).map(({ siteId, name, missing }) => ({ siteId, name, missing: missing.map((place) => place.name) })),
     morningRun: (setup.morningRun?.sites ?? []).filter((site) => site.may && site.at === null).map(({ siteId, name }) => ({ siteId, name, at: setup.morningRun!.usual })),
     helpCalls: (setup.helpCalls?.sites ?? []).filter((site) => site.may && lacksCalls(site)).map(({ siteId, name, missing, safety }) => ({ siteId, name, missing, safetyOff: safety === 'OFF' })),
     machines: setup.machines?.may ? setup.machines.missing : 0,
+    cartons: (setup.cartons?.companies ?? []).filter((company) => company.may && company.missing.length > 0).map(({ companyId, name, missing }) => ({ companyId, name, missing })),
   }
 }
 
 /** The parts a plan has something for, in the window's order. */
-export const PLAN_PARTS = ['numbers', 'sizes', 'departments', 'centres', 'baskets', 'places', 'morningRun', 'helpCalls', 'machines'] as const
+export const PLAN_PARTS = ['numbers', 'sizes', 'departments', 'centres', 'stations', 'baskets', 'places', 'morningRun', 'helpCalls', 'machines', 'cartons'] as const
 export type PlanPart = (typeof PLAN_PARTS)[number]
 export const partsOf = (plan: FillPlan): PlanPart[] => PLAN_PARTS.filter((part) => (part === 'machines' ? plan.machines > 0 : plan[part].length > 0))
 export const nothingToFill = (plan: FillPlan): boolean => partsOf(plan).length === 0
@@ -166,11 +172,13 @@ export function fillBodyOf(plan: FillPlan, draft: FillDraft): FillBody {
     ...(on('sizes') ? { sizes: true } : {}),
     ...(on('departments') ? { departments: plan.departments.map((entry) => entry.number) } : {}),
     ...(on('centres') ? { workCentres: true } : {}),
+    ...(on('stations') ? { stations: true } : {}),
     ...(on('baskets') ? { baskets: plan.baskets.map((site) => site.siteId) } : {}),
     ...(on('places') ? { places: plan.places.map((site) => site.siteId) } : {}),
     ...(on('morningRun') ? { morningRun: plan.morningRun.map((site) => site.siteId) } : {}),
     ...(on('helpCalls') ? { helpCalls: plan.helpCalls.map((site) => site.siteId) } : {}),
     ...(on('machines') ? { machines: true } : {}),
+    ...(on('cartons') ? { cartons: plan.cartons.map((company) => company.companyId) } : {}),
   }
 }
 

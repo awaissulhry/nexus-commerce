@@ -189,7 +189,7 @@ export const basketView = output({
      */
     ask: callView.nullable(),
     /** "An answer for you": the newest answered ask (its resolution note). owr-s5-14: `callId` — that ask (its words stand in its card). */
-    answer: output({ callId: id(), words: z.string(), at: instant() }).nullable(),
+    answer: output({ callId: id(), words: z.string(), at: instant(), /** The pictures that came with it (../calls/answer-pictures.ts). */ pictures: z.array(output({ fileId: id(), src: z.string() })) }).nullable(),
   }),
   restricted: z.enum(RESTRICTIONS).nullable(),
   /**

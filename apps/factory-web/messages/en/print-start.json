@@ -67,6 +67,7 @@
     "problem": {
       "REVISION": "No released style revision: release one in Products › Products › Versions & changes.",
       "LABEL_TEMPLATE": "The garment label is missing or not active: set it in Compliance › Labels & marking.",
+      "LABEL_NUMBER": "{style} has no garment label. Each garment of it carries its own number, and the label shows the number: without a label no piece can be released.",
       "WORK_CENTRES": "The site lacks an active work centre for some operations.",
       "BOM": "The BOM does not cover every size and colourway: a new revision is needed.",
       "CELLS": "Some size cells cannot be made yet: the work order's release check names them.",
@@ -86,7 +87,7 @@
       "SIZE_RANGE": "Some sizes are not in the style's size range: go on with a reason.",
       "RELEASE_SCOPE": "Some cells are not released yet in the style's revision: go on with a reason.",
       "MEASUREMENTS": "A made-to-measure piece has no confirmed measurements: go on with a reason.",
-      "NO_LABEL": "The revision names no garment label: go on with a reason.",
+      "NO_LABEL": "{style} has no garment label. Without one, each release will ask you for a reason.",
       "REVISION_DRAFT": "The style's revision is a draft: the print releases it first, with your reason.",
       "LABEL_RETIRED": "The garment label is retired: go on with a reason.",
       "NO_WORK_CENTRE": "The site lacks a work centre for some operations: go on with a reason.",

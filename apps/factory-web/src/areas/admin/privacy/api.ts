@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { NOTICE_KINDS, NOTICE_STATUSES } from '@nexus/factory-domain/privacy/notices'
+import type { SampleAnswer } from '@nexus/factory-domain/privacy/samples'
 import { DPIA_STATUSES, PROCESSING_ACTIVITY_STATUSES } from '@nexus/factory-domain/privacy/records'
 import { GATE_PURPOSES, PEOPLE_DATA_PURPOSES } from '@nexus/factory-domain/people/privacy/purposes'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
@@ -41,6 +42,8 @@ const noticeSchema = z.object({
   version: z.number(),
   languages: z.array(languageSchema),
   acknowledgements: countsSchema.nullable(),
+  /** A text of it is still our sample. */
+  sample: z.boolean(),
 })
 export type Notice = z.infer<typeof noticeSchema>
 const oneNotice = z.object({ notice: noticeSchema })
@@ -152,8 +155,8 @@ export const putText = (api: ApiClient, noticeId: string, locale: string, body: 
 export const deleteText = (api: ApiClient, noticeId: string, locale: string, version: number) =>
   api.request('DELETE', `/privacy/notices/${seg(noticeId)}/texts/${seg(locale)}`, { query: { version }, schema: oneNotice }).then((answer) => answer.notice)
 /** privacy.manage + a fresh code (the API asks it: 403 `stepUp`); its languages are checked first (409 with each missing one). */
-export const publishNotice = (api: ApiClient, noticeId: string, version: number, idempotencyKey: string) =>
-  api.post(`/privacy/notices/${seg(noticeId)}/publish`, { body: { version }, schema: z.object({ notice: noticeSchema, superseded: z.object({ id: z.string(), label: z.string() }).nullable() }), idempotencyKey })
+export const publishNotice = (api: ApiClient, noticeId: string, body: { version: number; sample?: SampleAnswer }, idempotencyKey: string) =>
+  api.post(`/privacy/notices/${seg(noticeId)}/publish`, { body, schema: z.object({ notice: noticeSchema, superseded: z.object({ id: z.string(), label: z.string() }).nullable(), languagesOn: z.array(z.object({ site: z.string(), locales: z.array(z.string()) })) }), idempotencyKey })
 export const deleteNotice = (api: ApiClient, noticeId: string, version: number) => api.request('DELETE', `/privacy/notices/${seg(noticeId)}`, { query: { version }, schema: z.object({ deleted: z.literal(true) }) })
 /** A worker's signed paper copy of the worker notice in force (privacy.manage over the worker's company and site). */
 export const paperAck = (api: ApiClient, noticeId: string, body: { workerId: string; locale: string }, idempotencyKey: string) =>

@@ -5,6 +5,7 @@ import { PRODUCTION_CALLS_ANSWER } from '@nexus/factory-domain/production/calls/
 import { CALL_REFUSALS, sentAtOf, stepRefusal, type CallStatus, type CallStep, type OutcomeType } from '@nexus/factory-domain/production/calls/rules'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { assertMayCall, assertVersion, bodyIssue, contextOf, officeOf, refuse, type CallContext } from './access'
+import { answersAsFirstAider } from './heard'
 import { stepInCommand } from './station'
 import { callRecord, lockCall, readCall, scopeOfCall, type CallRow, type Reader } from './store'
 // owr-s5-15: Answered on the locked basket's ask gives the basket to the one who asked — Give to…'s own preparation and command body.
@@ -38,11 +39,12 @@ import { dayColumn } from '../dispatch/store'
  * The ask alone gives nothing: only this answer opens a restricted basket.
  */
 
-async function knownCall(caller: CommandCaller, context: CallContext, callId: string): Promise<CallRow> {
+async function knownCall(caller: CommandCaller, context: CallContext, callId: string, step?: CallStep): Promise<CallRow> {
   const call = isUuid(callId) ? await caller.withClient((db) => readCall(db, callId)) : null
   if (!call) throw new NotFoundError('Call not found.')
   // B-PR-04a (the brand wall): a call on another customer's work order is not found.
-  assertMayCall(context, PRODUCTION_CALLS_ANSWER, call)
+  // A first aider answers a call for a person hurt at their site, whatever their role (./heard.ts).
+  if (step === undefined || !(await answersAsFirstAider(caller, call, step))) assertMayCall(context, PRODUCTION_CALLS_ANSWER, call)
   return call
 }
 
@@ -96,9 +98,14 @@ const givenAlready = async (tx: CommandTx, give: AccessGive, now: Date): Promise
 /** A responder's step (seen, on the way, solved, cancelled) in ONE command. */
 export async function answerCall(caller: CommandCaller, callId: string, step: CallStep, body: AnswerBody, idempotencyKey?: string) {
   const context = contextOf(caller)
-  const known = await knownCall(caller, context, callId)
+  const known = await knownCall(caller, context, callId, step)
+  // Said twice by the same person (a double tap, a press sent again): they are coming, and that is the answer.
+  const saidAlready = async () => {
+    const call = step === 'ON_THE_WAY' ? await caller.withClient((db) => readCall(db, callId)) : null
+    return call?.status === 'ON_THE_WAY' && call.onTheWayById === context.actorId ? { call: await caller.withClient((db) => callRecord(db, call, context, new Date())), replayed: true } : null
+  }
   const early = stepRefusal({ status: known.status as CallStatus, sentAt: known.sentAt, seenAt: known.seenAt, onTheWayAt: known.onTheWayAt }, step)
-  if (early) refuse(early)
+  if (early) return (await saidAlready()) ?? refuse(early)
   // owr-s5-15: Answered on the locked basket's ask gives it to the one who asked (see the file's head); checked before the command.
   const give = step === 'SOLVED' && isAccessAskCode(known.type.code) ? await accessGiveOf(caller, context, known) : null
   // A queued answer from a tablet keeps the tablet's time when believable; the office answers now.
@@ -116,6 +123,11 @@ export async function answerCall(caller: CommandCaller, callId: string, step: Ca
     // owr-s5-15: the give in the same command (a refusal rolls the answer back: the ask stays open).
     if (give && !(await givenAlready(tools.tx, give, tools.now))) await assignInCommand(tools, give.prepared)
     return { call: await callRecord(tools.tx, after, context, tools.now) }
+  }).catch(async (error: unknown) => {
+    // The two taps came in one moment: the first one was written while this one waited for the call.
+    const said = await saidAlready()
+    if (said) return { result: { call: said.call }, replayed: true }
+    throw error
   })
   return { ...result, replayed }
 }

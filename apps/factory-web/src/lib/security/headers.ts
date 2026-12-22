@@ -41,7 +41,7 @@ export function contentSecurityPolicy(dev: boolean): string {
     ['connect-src', `'self' ${store}${dev ? ' ws: wss:' : ''}`],
     ['media-src', `'self' data: blob: ${store}`],
     ['worker-src', "'self' blob:"],
-    // blob: the floor prints a PDF it made (a DDT, the carton marks) from a hidden frame (floor/tasks/kits/Kits.tsx, pack/carton/print-pdf.ts)
+    // blob: the floor prints a PDF it made (a DDT, the carton marks) from a hidden frame (floor/tasks/kits/Kits.tsx); lib/print-pdf.ts prints every PDF of the office so
     ['frame-src', "'self' blob:"],
     ['manifest-src', "'self'"],
     ['object-src', "'none'"],

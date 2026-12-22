@@ -641,11 +641,11 @@ export function FloorCut() {
         setRemnantTag(resolved.remnant)
         return void checkHide(resolved.code, null)
       }
-      if (read.kind === 'label' && read.type !== 'workOrder') {
+      if (read.kind === 'label' && read.type !== 'workOrder' && read.type !== 'bundle') {
         feedback('error')
         return setNotice({ tone: 'danger', text: t('workOrder.wrongType') })
       }
-      // A traveller: the work order by its number; a code that is none may be a hide's tag printed before label codes.
+      // A traveller: the work order by its number; a design page or a basket's card by its basket's code; a code that is none may be a hide's tag printed before label codes.
       setLoading(read.code)
       const found = online ? await fetchCutWorkOrders(api, read.code) : null
       setLoading(null)

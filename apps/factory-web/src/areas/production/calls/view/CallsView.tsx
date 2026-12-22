@@ -418,7 +418,7 @@ function CallsList({
       data ? (
         <span className="fw-cl-cell">
           <span className="fw-cl-ellipsis">{data.station.code}</span>
-          <span className="fw-cl-sub fw-cl-ellipsis">{data.station.name}</span>
+          <span className="fw-cl-sub fw-cl-ellipsis">{[data.calledBy, data.station.name].filter(Boolean).join(' · ')}</span>
         </span>
       ) : null
     const WorkCell = ({ data }: ICellRendererParams<Call>) =>

@@ -13,7 +13,7 @@ import { WindowShell } from '../../../../../../lib/window-shell/view/WindowShell
 import type { PrintPreview } from '../api'
 import { BasketCardPrint } from '../card/BasketCardPrint'
 import { SampleCode } from '../card/SampleCode'
-import { A4_UPRIGHT, codeWordsOf, printSumOf, problemGroupsOf, problemPhraseOf, reasonLabelKeyOf, reasonShown, REASON_MAX, startStateOf, type Said, type StartPage, type StartPiece } from '../model'
+import { A4_UPRIGHT, codeWordsOf, labelStyleOf, printSumOf, problemGroupsOf, problemPhraseOf, reasonLabelKeyOf, reasonShown, REASON_MAX, startStateOf, type Said, type StartPage, type StartPiece } from '../model'
 import type { PageMm, Place } from '../place/model'
 import { PageThumb } from './PageThumb'
 import '../print.css'
@@ -73,6 +73,8 @@ export interface PrintStartViewActions {
   /** owb-ss-lm2a: Place the scan code, at this piece. */
   /** Place the scan code at this piece, on this page (owr-s3-6: its measurement page too). */
   readonly onPlace?: (salesOrderLineId: string, kind: 'DESIGN' | 'MEASUREMENTS') => void
+  /** "Make the standard label" of a product, drawn beside the problem that names it. */
+  readonly labelAct?: (styleId: string) => ReactNode
 }
 
 const NO_ACTIONS: PrintStartViewActions = Object.freeze({ onClose: () => undefined })
@@ -123,6 +125,11 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
     const phrase = problemPhraseOf(problem)
     return phrase ? t(phrase.key, phrase.params) : problem.words
   }
+  // A product with no garment label: its label in one press, here, and the print goes on.
+  const labelAct = (problem: PrintPreview['problems'][number]): ReactNode => {
+    const styleId = labelStyleOf(problem)
+    return styleId && actions.labelAct ? actions.labelAct(styleId) : null
+  }
   const sum = printSumOf(preview)
   const parts = {
     pages: <b>{t('start.sum.pages', { count: sum.pages })}</b>,
@@ -159,6 +166,7 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
               <li key={`${problem.code}-${index}`}>
                 {problem.workOrderNumber ? <b>{problem.workOrderNumber}: </b> : null}
                 {problemWords(problem)}
+                {labelAct(problem)}
               </li>
             ))}
           </ul>
@@ -171,6 +179,7 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
               <li key={`${problem.code}-${index}`}>
                 {problem.workOrderNumber ? <b>{problem.workOrderNumber}: </b> : null}
                 {problemWords(problem)}
+                {labelAct(problem)}
               </li>
             ))}
           </ul>

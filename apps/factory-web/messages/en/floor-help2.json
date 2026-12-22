@@ -9,7 +9,7 @@
   },
   "problem": {
     "title": "Problem · {code}",
-    "lead": "One tap tells the team leader and the office. The work can go on.",
+    "lead": "One tap sends it. Here you see at once who has it. The work can go on.",
     "question": "What is the problem?",
     "none": "This site has no problems to tell from a phone yet. Ask your team leader.",
     "code": {
@@ -55,7 +55,8 @@
   },
   "answer": {
     "title": "An answer for you",
-    "prefix": "Answer:"
+    "prefix": "Answer:",
+    "picture": "Picture with the answer"
   },
   "window": {
     "loading": "Opening…",
@@ -67,7 +68,7 @@
     "forbidden": "You may not do this here. Ask your team leader.",
     "failed": "It did not go. Try again.",
     "already": "Already told for {code}. Here you see who comes.",
-    "saved": "{what}: saved here. It goes to the team leader when the network is back.",
+    "saved": "{what}: saved here. It goes out by itself when the network is back.",
     "savedUnanswered": "{what}: saved here. The office did not answer: it is sent again by itself.",
     "again": "Back",
     "voice": "Voice",
@@ -101,7 +102,7 @@
     "state": {
       "TOLD": "Told",
       "SEEN": "Seen",
-      "COMES": "The team leader comes",
+      "COMES": "Somebody comes",
       "OFFICE": "It is at the office now",
       "SOLVED": "Solved"
     },

@@ -11,6 +11,7 @@ import { useUndo } from '../../../../../lib/undo/use-undo'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { getOrderTeams, putOrderTeams } from '../../../../production/teams/api'
 import { tellOrderTeamsChanged } from '../../../../production/teams/teams-changed'
+import { StandardLabelAct } from '../../../../../record-panels/standard-label/StandardLabelAct'
 import { readLineRoutes } from '../../../../products/styles/routing/line/api'
 import { readProblem, writeProblem } from '../../../../warehouse/shipments/model'
 import { printAndStart, printStartPreview, readPlacements, type Placement, type PrintPreview } from './api'
@@ -249,6 +250,7 @@ function Container({ open, onClose, companyId, orderId, onStarted }: PrintStartW
           onStart: () => void start(),
           onLeaveNoTeam: setLeaveNoTeam,
           onPlace: (salesOrderLineId, kind) => setPlacing({ salesOrderLineId, kind }),
+          labelAct: (styleId) => <StandardLabelAct key={styleId} styleId={styleId} onMade={load} />,
         }}
       />
       {placing ? (

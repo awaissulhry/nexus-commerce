@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { z } from 'zod'
+import { sampleDpiaPaper, type SampleAnswer } from '@nexus/factory-domain/privacy/samples'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
+import { useLocale } from '../../../lib/i18n/provider'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { downloadText, useCoalesced, useLive } from '../../_shared/buying/hooks'
@@ -44,6 +46,8 @@ import {
   activityErrors,
   activityFields,
   activityPatch,
+  asksAdviser,
+  publishedWords,
   companyOf,
   csvOf,
   draftDpiaOf,
@@ -56,6 +60,7 @@ import {
   newNoticeHeld,
   privacyCan,
   problemOf,
+  refusedForSample,
   reviewDefault,
   STEP_UP_SHUT,
   storeHeld,
@@ -75,7 +80,8 @@ import {
   type RegisterFilter,
   type StepUpState,
 } from './model'
-import { PrivacyView } from './view/PrivacyView'
+import { PrivacyView, showLists } from './view/PrivacyView'
+import { printPaper } from './print-paper'
 import { DataRequests } from './requests/DataRequests'
 import { DepthDutiesView, depthDutyStates, useDepthDuties } from './requests/DepthDuties'
 import { isDepthEvent } from './requests/model'
@@ -99,6 +105,7 @@ class StepUpClosed extends Error {}
 export function PrivacyPage() {
   const api = useOfficeApi()
   const session = useOfficeSession()
+  const locale = useLocale()
   const router = useRouter()
   const pathname = usePathname()
   const params = useSearchParams()
@@ -109,6 +116,8 @@ export function PrivacyPage() {
   const openId = params?.get('open') ?? null
   const asksToWrite = writeOf(params?.get('write'))
   const today = useMemo(() => todayIn(TIME_ZONE), [])
+  // Opened by a link to one of the lists (not to a notice's own window): the page shows that list.
+  const [toLists] = useState(() => params?.get('view') != null && openId === null && asksToWrite === null)
 
   const [overview, setOverview] = useState<Read<CompanyOverview[]>>(LOADING)
   const [notices, setNotices] = useState<Read<Notice[]>>(LOADING)
@@ -215,7 +224,7 @@ export function PrivacyPage() {
   // ---- the notice open in its dialog (`?open=`) ----
   const readNotice = useCallback(
     async (noticeId: string, keep?: Partial<Extract<PrivacyDialog, { kind: 'notice' }>>) => {
-      const base = { kind: 'notice' as const, noticeId, notice: LOADING, acks: LOADING, texts: {}, adding: null, paper: { workerId: '', locale: 'it' }, confirmDelete: false, busy: false, problem: null, done: null }
+      const base = { kind: 'notice' as const, noticeId, notice: LOADING, acks: LOADING, texts: {}, adding: null, paper: { workerId: '', locale: 'it' }, confirmDelete: false, askSample: false, busy: false, problem: null, done: null }
       setDialog((current) => (current?.kind === 'notice' && current.noticeId === noticeId ? { ...current, ...keep } : { ...base, ...keep }))
       try {
         const found = await getNotice(api, noticeId)
@@ -360,18 +369,22 @@ export function PrivacyPage() {
     }
   }
 
-  const publish = async () => {
+  const publish = async (sample?: SampleAnswer) => {
     const current = noticeDialog?.notice.value
     if (!noticeDialog || !current) return
+    // A sample has legal force once it is published: one question first, in the same window.
+    if (sample === undefined && asksAdviser(current)) return patchNotice({ askSample: true, problem: null, done: null })
     patchNotice({ busy: true, problem: null, done: null })
-    const key = keyFor(`publish:${current.id}`)
+    const key = keyFor(`publish:${current.id}:${sample ?? ''}`)
     try {
-      const answer = await withStepUp('pv.stepUp.publish', () => publishNotice(api, current.id, current.version, key))
-      forget(`publish:${current.id}`)
-      afterNotice(answer.notice, { key: `pv.done.published.${answer.notice.kind}`, params: { label: answer.notice.label } })
+      const answer = await withStepUp('pv.stepUp.publish', () => publishNotice(api, current.id, { version: current.version, ...(sample ? { sample } : {}) }, key))
+      forget(`publish:${current.id}:${sample ?? ''}`)
+      patchNotice({ askSample: false })
+      afterNotice(answer.notice, publishedWords(answer.notice, answer.languagesOn))
       void loadOverview()
     } catch (error) {
       if (error instanceof StepUpClosed) return patchNotice({ busy: false, problem: { key: 'pv.problem.stepUpClosed' } })
+      if (refusedForSample(error)) return patchNotice({ busy: false, askSample: true })
       const missing = missingFromRefusal(error)
       patchNotice({ busy: false, problem: missing ? { key: 'pv.notice.missing', params: { languages: missing.map(languageName).join(', ') } } : { key: problemOf(error) } })
     }
@@ -577,6 +590,7 @@ export function PrivacyPage() {
     today,
     timeZone: TIME_ZONE,
     moreDuties: depthDutyStates(depthDuties),
+    toLists,
   }
 
   return (
@@ -585,13 +599,22 @@ export function PrivacyPage() {
       slots={{
         requests: <DataRequests companyId={companyId} companies={depthCompanies} />,
         retention: <RetentionRules companyId={companyId} companies={depthCompanies} />,
-        duties: <DepthDutiesView model={depthDuties} onView={(next) => go({ view: next })} />,
+        duties: (
+          <DepthDutiesView
+            model={depthDuties}
+            onView={(next) => {
+              go({ view: next })
+              window.requestAnimationFrame(showLists)
+            }}
+          />
+        ),
         newRequest: can.requests && session.permissions.includes('privacy.requests.manage') ? <NewRequestButton /> : undefined,
       }}
       actions={{
         onPeopleRulesRetry: () => void loadRules(),
         onCompany: (id) => go({ company: id, open: null }),
         onView: (next) => go({ view: next }),
+        onPrintDpiaSample: () => printPaper(sampleDpiaPaper(locale, overview.value?.find((entry) => entry.company.id === companyId)?.company.name ?? '')),
         onRetry: () => void loadAll(),
         onShowUpdates: () => void loadAll(),
         onDismissNotice: () => setNotice(null),
@@ -652,7 +675,7 @@ export function PrivacyPage() {
             return { ...current, adding, texts }
           }),
         onUploadTextPdf: (locale, file) => void uploadPdf(locale, file),
-        onPublish: () => void publish(),
+        onPublish: (sample) => void publish(sample),
         onDeleteDraft: (confirm) => void removeDraft(confirm),
         onNewVersionFrom: (kind) => openNewNotice(kind),
         onPaper: (change) => setDialog((current) => (current?.kind === 'notice' ? { ...current, paper: { ...current.paper, ...change } } : current)),

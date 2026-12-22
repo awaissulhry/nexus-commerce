@@ -3,12 +3,13 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { floorCustomer } from '@nexus/factory-domain/production/floor-customer'
+import { pageCodesOf } from '@nexus/factory-domain/production/print-start/page-code'
 import { cardPrintNo, cardShipped, pageKindOf, pagePrintNo } from '@nexus/factory-domain/production/print-start/prints'
 import { routeOfLine } from '@nexus/factory-domain/product/routing/route-of-line'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { basketPicturesOf } from '../baskets/pictures'
+import { cardPicturesOf } from '../baskets/pictures'
 import { toMeasureOf } from '../baskets/to-measure'
 import { designFilesOf, goodsLinesOf, measurementFilesOf, printOrder, printsOf, workOrdersOf } from '../print-start/store'
 import { printBasketsOf } from './again'
@@ -21,16 +22,17 @@ import { measurementPlacementsOf, placeKey, placementsOf } from './placements' /
  *
  *   printId given     that print: FIRST — every design page and every basket made at it; AGAIN — the pages and cards it names
  *   printId left out  the order's CURRENT sheet for "Print again": every design page and every ACTIVE basket card of its FIRST print
- *   pages             a goods line's design page: its newest design file, the page, the line's WORK ORDER NUMBER as the QR (the
- *                     traveller's form; a work order has no scan id), the place of the code saved by Place the scan code
+ *   pages             a goods line's design page: its newest design file, the page, its QR — the code of the line's
+ *                     own basket, else its work order's number (factory-domain print-start/page-code) —, the place of the code saved by Place the scan code
  *                     (owb-ss2b; null: the usual place, top right, 20 mm), the print number ("Print N · date" from 2) — and
  *                     (owb-ss-f1d, fix list 1) right after it the line's MEASUREMENT page (`kind` MEASUREMENTS: its newest measurement
  *                     sheet, page 1, the same QR) on a FIRST print and the current sheet, only for a reader of measurements over the
  *                     order (body data); owr-s3-6: "Print again" may name it too (its kind kept), and its code sits where Place the
  *                     scan code put it (MeasurementPagePlacement), else at the usual place
- *   cards             a basket: its BN code, its number for the eye, its pieces, the picture its basket shows
- *                     on the phone (../baskets/pictures.ts: the design of its own line, else the order's picture, else the product's
- *                     front) with its content type (a PDF is drawn from its first page), the
+ *   cards             a basket: its BN code, its number for the eye, its pieces, the picture — owr-s3-25 (26A, the Owner's yes of
+ *                     2026-12-02): the product's own FRONT picture in the basket's colour version, else the design of its line, never
+ *                     the order's picture (../baskets/pictures.ts cardPicturesOf; the phone and the office pages show the design of the
+ *                     line first) — with its content type (a PDF is drawn from its first page), the
  *                     customer's CODE (never the name, never a price), the due date, the
  *                     route's steps with their department's number, names (Urdu too) and look, the print number, and `shipped`
  *                     (its garments left, or its work order is closed: the window does not offer it again); owb-ss-lm2b: the order
@@ -73,6 +75,9 @@ export async function printSheet(caller: CommandCaller, orderId: string, query: 
     // Pages: FIRST / the current sheet — every design page (page 1 of each line with a design file), each followed by the line's
     // measurement page when there is one (owb-ss-f1d); AGAIN — its own (design pages).
     const places = await placementsOf(db, order.id) // owb-ss2b
+    // Each page carries the code of its own basket (factory-domain print-start/page-code).
+    const baskets = await printBasketsOf(db, workOrders.map((workOrder) => workOrder.id))
+    const codes = pageCodesOf({ lines, workOrders, baskets, nameOf: basketNoOf })
     // owr-s3-6 (COVERAGE O2): a measurement page's place, saved by Place the scan code's Measurement-page switch (its own table: the
     // design pages' table keeps a scan code off body data). Read only for a reader of measurements.
     const measurePlaces = seesSheets ? await measurementPlacementsOf(db, order.id) : new Map<string, { xMm: number; yMm: number; sizeMm: number }>()
@@ -98,7 +103,8 @@ export async function printSheet(caller: CommandCaller, orderId: string, query: 
           fileId: file.fileId,
           page: page.page,
           contentType: file.contentType,
-          qr: workOrder.number,
+          qr: codes.get(line.id)?.code ?? workOrder.number,
+          codeWords: codes.get(line.id)?.words ?? workOrder.number,
           workOrderNumber: workOrder.number,
           // owb-ss2b: the place saved for this line, file and page (ScanCodePlacement; owr-s3-6: a measurement page's own table); none:
           // the usual place, top right, 20 mm.
@@ -110,13 +116,12 @@ export async function printSheet(caller: CommandCaller, orderId: string, query: 
     })
 
     // Cards: FIRST — every basket made at print; the current sheet — every ACTIVE one; AGAIN — the ones it names.
-    const baskets = await printBasketsOf(db, workOrders.map((workOrder) => workOrder.id))
     const named = shown.kind === 'AGAIN' && asked ? new Set(shown.cards.map((card) => card.bundleId)) : null
     const chosen = baskets.filter((basket) => (named ? named.has(basket.id) : asked ? true : basket.status === 'ACTIVE'))
     const steps = await stepsOfWorkOrders(db, order.companyId, [...new Set(chosen.map((basket) => basket.workOrderId))])
     const cellOf = new Map(workOrders.flatMap((workOrder) => workOrder.cells.map((cell) => [cell.id, { ...cell, workOrder }] as const)))
-    // Each card's picture: the one its basket shows on the phone (../baskets/pictures.ts) — the design of its own line first.
-    const pictures = await basketPicturesOf(db, chosen.map((basket) => basket.workOrderSizeId), 'floor')
+    // owr-s3-25 (26A): each card's picture — the product's front first, else the design of its line (not the order of the phone).
+    const pictures = await cardPicturesOf(db, chosen.map((basket) => basket.workOrderSizeId))
     const toMeasure = await toMeasureOf(db, chosen.map((basket) => basket.workOrderSizeId))
     // owb-ss-lm2b: the baskets whose page the floor said lost (an open PAPER help call), as Print again solves them.
     const lost = chosen.length > 0 ? await db.helpCall.findMany({ where: { bundleId: { in: chosen.map((basket) => basket.id) }, status: { in: ['SENT', 'SEEN', 'ON_THE_WAY'] }, type: { code: 'PAPER' } }, select: { bundleId: true } }) : []

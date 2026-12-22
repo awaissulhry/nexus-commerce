@@ -1,5 +1,7 @@
 import { isFloorReadRoom } from '@nexus/factory-domain/threads/chat/floor-chat' // session 5 N24
 import { mentionsIn, withoutMention } from '../helpers/model'
+import { CALL_LIMITS } from '@nexus/factory-domain/production/calls/rules'
+import type { AskToAnswer } from '../../record-frame/chat-start'
 import type { SenderTone } from '../parts/tones' // tw- W1.4: the reply bar's colour
 // B-TH-236: the amount field and the floor's price check (B-TH-049).
 import { amountProblem, floorPriceFound } from '../helpers/amount'
@@ -129,6 +131,8 @@ export interface ComposerDraft {
   namesPrice?: boolean
   // ---- F-SA-265 (Discuss): what the message is about — the chip "About: …" above the text, removable (×).
   about?: DraftAbout
+  /** The worker's question this floor note answers ("Chat" beside it): it goes to that question's basket. Another reader lets it go. */
+  ask?: AskToAnswer
 }
 
 // ---- F-SA-265 (sales page plan N2, N4; picks P2, P9, R10; 10-order-page §6.4; B-SA-061) ------------------------------------------
@@ -271,11 +275,23 @@ export function withSavedReply(draft: ComposerDraft, filled: { body: string; aud
  * Every visit starts on Office note (P3); a person who may only send mail starts on the reply. owr-s1-13 (look r8; prototype core.js
  * defaultUI `thread:'customer'`, chat.js :131): in the chat panel (`chat`) the box starts on "Customer sees it" — the customer's portal,
  * when it is offered; never on the e-mail (a mail is not the chat the customer reads), so without the portal it stays on Office note.
+ * `floor`: the chat was opened beside a worker's question (record-frame/chat-start), so the box starts on "For the floor".
  */
-export function startDraft(context: Pick<ComposerContext, 'can' | 'party' | 'prospect'> & Partial<Pick<ComposerContext, 'portal' | 'many'>> /* F-SA-282 */, place: { readonly chat?: boolean } = {}): ComposerDraft {
+export function startDraft(context: Pick<ComposerContext, 'can' | 'party' | 'prospect'> & Partial<Pick<ComposerContext, 'portal' | 'many'>> /* F-SA-282 */, place: { readonly chat?: boolean; readonly floor?: boolean; readonly ask?: AskToAnswer | null } = {}): ComposerDraft {
   const modes = composerModes(context)
+  if (place.floor && modes.includes('note')) return withAsk({ mode: 'note', body: '', forFloor: true }, place.ask ?? null)
   return { mode: place.chat && modes.includes('portal') ? 'portal' : (modes[0] ?? 'note'), body: '', forFloor: false }
 }
+
+/** The floor note answers this question (null: no question, a note for the work order). */
+export function withAsk(draft: ComposerDraft, ask: AskToAnswer | null): ComposerDraft {
+  const { ask: _before, ...rest } = draft
+  void _before
+  return ask ? { ...rest, ask } : rest
+}
+
+/** The longest answer a worker reads on a basket (the API's: calls rules CALL_LIMITS.resolutionNote). */
+export const ASK_ANSWER_MAX = CALL_LIMITS.resolutionNote
 
 /** What stands in place of the box: the closed thread, no right to write, or the box itself. */
 export function boxState(context: Pick<ComposerContext, 'can' | 'party' | 'prospect' | 'closed'> & Partial<Pick<ComposerContext, 'portal' | 'many'>> /* F-SA-282 */): 'closed' | 'noRight' | 'open' {
@@ -367,8 +383,11 @@ export function heldReason(
   if (more.sending) return { key: 'held.sending' }
   if (toCustomer(draft.mode) && !context.party && context.prospect) return { key: 'held.prospect' }
   if (draft.body.trim() === '' && !more.hasFiles) return { key: 'held.empty' }
+  // An answer to a worker has words, with or without a picture.
+  if (draft.ask && draft.body.trim() === '') return { key: 'held.empty' }
   const length = [...draft.body].length
-  if (length > MAX_BODY) return { key: 'held.tooLong', params: { count: length - MAX_BODY } }
+  const most = draft.ask ? ASK_ANSWER_MAX : MAX_BODY
+  if (length > most) return { key: 'held.tooLong', params: { count: length - most } }
   // ---- B-TH-236 (B-TH-049): the amount as typed, and a floor note whose words look like a price (held with what looked like one).
   if (draft.mode === 'note') {
     const problem = amountProblem(draft.amount, { forFloor: draft.forFloor })
@@ -492,7 +511,7 @@ export function draftForAudience(draft: ComposerDraft, audience: Audience, modes
     const to: ComposerMode = toCustomer(draft.mode) ? draft.mode : modes.includes('portal') ? 'portal' : 'reply'
     return switchMode({ ...draft, forFloor: false }, to, people)
   }
-  const note = switchMode(draft, 'note', people)
+  const note = switchMode(audience === 'floor' ? draft : withAsk(draft, null), 'note', people)
   const next = { ...note.draft, forFloor: audience === 'floor' }
   // On an order's chat a floor message and the order's own messages stand on two threads: an answer never crosses (the link goes, said).
   if (next.link?.kind === 'reply' && draft.link && order && (next.link.forFloor === true) !== next.forFloor) {

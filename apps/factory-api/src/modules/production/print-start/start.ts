@@ -7,7 +7,8 @@ import { basketsAtPrint, MAX_BASKET_BLOCK, tooManyBasketsWords } from '@nexus/fa
 import { OverrideNeededError, overrideOutcome, TICKED_WORDS, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { REST_WITHOUT_YES } from '@nexus/factory-domain/production/one-first/rules'
 import { passChecks } from '../../../platform/overrides/overrides' // owr-ov-bmig (B4)
-import { RELEASE_OVERRIDE_WORDS } from '@nexus/factory-domain/production/work-orders/release-overrides'
+import { LABEL_NUMBER_PATH } from '@nexus/factory-domain/production/work-orders/release'
+import { NO_LABEL_PATH, RELEASE_OVERRIDE_WORDS } from '@nexus/factory-domain/production/work-orders/release-overrides'
 import { shareBasketsAtPrint } from '@nexus/factory-domain/production/order-teams/at-print'
 import {
   makingSiteInactiveWords, // FR-2 (R2 #16)
@@ -223,6 +224,12 @@ export interface PrintDraft {
   readonly made: boolean
 }
 
+/** The product a missing garment label is about: the window names it, and makes its label. */
+const labelParamsOf = (style: { readonly id: string; readonly code: string }): Record<string, ProblemParams> => {
+  const product = { style: style.code, styleId: style.id }
+  return { [NO_LABEL_PATH]: product, [LABEL_NUMBER_PATH]: product }
+}
+
 /**
  * Steps 3 and 4 of the print, in ONE place (owr-s3-27: the command runs them, and the preview runs them in a transaction it rolls back,
  * so it names every problem the press will answer — a work order still to make included): the missing DRAFTs, as "Make work orders…"
@@ -318,8 +325,8 @@ export async function printChecksInCommand(
     const range = facts.style.sizes.join(', ')
     const outside = facts.cells.filter((cell) => cell.lineSeq !== null && !facts.style.sizes.includes(cell.size))
     const params = Object.fromEntries(outside.map((cell): [string, ProblemParams] => [`cells/${cell.id}/size`, { line: cell.lineSeq!, size: cell.size, range }]))
-    checks.push({ workOrderNumber: workOrder.number, checklist: checklistOf(facts, null), ...(outside.length > 0 ? { params } : {}) })
-    drafts.push({ id: workOrder.id, number: workOrder.number, siteId: workOrder.siteId, styleId: header.styleId, companyId: header.companyId, labelTemplateId: facts.label?.id ?? null, revisionId: header.styleRevisionId ?? null, made: !before.has(workOrder.id) })
+    checks.push({ workOrderNumber: workOrder.number, checklist: checklistOf(facts, null), params: { ...params, ...labelParamsOf(facts.style) } })
+    drafts.push({ id: workOrder.id, number: workOrder.number, siteId: workOrder.siteId, styleId: header.styleId, companyId: header.companyId, labelTemplateId: facts.label?.id ?? facts.ownLabel?.id ?? null, revisionId: header.styleRevisionId ?? null, made: !before.has(workOrder.id) })
   }
   // A version that its certificate does not cover yet: asked before its work starts, of one piece too.
   refusals.push(...(await certificateProblems(tx, drafts.map((draft) => draft.revisionId))))

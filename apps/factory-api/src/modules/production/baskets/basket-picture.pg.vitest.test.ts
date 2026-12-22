@@ -31,7 +31,7 @@ import { orderHandlers } from '../../sales/orders/handlers'
 
 /**
  * The picture of a basket: the design of its OWN line. One order holds a red and a black suit, each line with its own A4 PDF: the red baskets show
- * the red PDF, the black ones the black PDF, on the phone, on the board, on the printed card. What the floor may open is shared at the print for
+ * the red PDF, the black ones the black PDF, on the phone and on the board; the printed card too, unless the product has its own front picture. What the floor may open is shared at the print for
  * every line and again when a design or the order's picture changes; an old design is taken from the floor. The real routes, the real guards of the
  * database, one throwaway database. Every name, file and number is made up.
  */
@@ -136,6 +136,8 @@ async function print(order: MadeOrder): Promise<void> {
   await ok('sales', 'POST', `/production/orders/${order.id}/print-and-start`, { version: row!.version, materialReason: 'Test: leather on its way' })
 }
 const basketsOf = (lineId: string) => admin<{ id: string; code: string }>(`SELECT b.id::text AS id, b.code FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" WHERE c."salesOrderLineId" = $1 ORDER BY b.code`, [lineId])
+/** The printed cards of a line's baskets. */
+const cardsOf = async (order: MadeOrder, lineId: string) => ((await ok('sales', 'GET', `/production/orders/${order.id}/print-sheet`)).cards as Json[]).filter((card) => card.salesOrderLineId === lineId)
 /** Each basket of the home with the file its picture is. */
 async function homePictures(): Promise<Map<string, Json>> {
   const home = await ok('worker', 'GET', '/production/baskets/home')
@@ -304,7 +306,10 @@ describe('one order, two products and two colours: every place shows the right o
     }
     shows('office board', await ok('manager', 'GET', `/production/baskets/board?salesOrderId=${order.id}`))
     shows('leader’s board', await ok('lead', 'GET', `/production/baskets/board?scope=floor`))
-    // The printed card (its field is the file's id).
+    // The order's page: "Progress by line" and each basket of it take the picture of the line.
+    const lines = picturesIn(await ok('sales', 'GET', `/sales/orders/${order.id}`), 'id')
+    for (const [lineId, fileId] of [[order.red, designs.red], [order.black, designs.black], [jackets, jacket]] as const) expect(['order page', lineId, [...(lines.get(lineId) ?? [])]]).toEqual(['order page', lineId, [fileId]])
+    // The printed card (its field is the file's id): these products have no front picture of their own, so it shows the design of the line.
     const sheet = await ok('sales', 'GET', `/production/orders/${order.id}/print-sheet`)
     shows('card', (sheet.cards as Json[]).map((card) => ({ bundleId: card.bundleId, picture: { fileId: card.pictureFileId } })))
     // The final check: every basket brought to the quality step.
@@ -356,6 +361,8 @@ describe('what never goes to the floor', () => {
     const sheet = await ok('worker', 'GET', `/production/baskets/${basket!.id}/design`)
     expect(sheet.design?.fileId ?? null).not.toBe(priced)
     expect(sheet.design?.fileId ?? null).not.toBe(red)
+    expect((await cardsOf(order, order.black)).map((card) => card.pictureFileId)).not.toContain(priced)
+    expect((await cardsOf(order, order.black)).map((card) => card.pictureFileId)).not.toContain(red)
   })
 
   it('the office took a design off the floor: it stays off when another file of the order changes', async () => {
@@ -376,5 +383,39 @@ describe('what never goes to the floor', () => {
     const red = await fileOn(order, line, 'red.pdf')
     await uploaded(red, line)
     expect(await sharing(red)).toEqual(OFFICE_ONLY)
+  })
+})
+
+describe('the printed card and the piece in the print window have their own order: the product’s front first, else the design of the line', () => {
+  let order: MadeOrder
+  let red = ''
+  let black = ''
+  const pieceOf = async (lineId: string) => ((await ok('sales', 'GET', `/production/orders/${order.id}/print-start`)).pages as Json[]).find((page) => page.salesOrderLineId === lineId)!
+  const pictureOnCards = async (lineId: string) => [...new Set((await cardsOf(order, lineId)).map((card) => card.pictureFileId))]
+
+  beforeAll(async () => {
+    order = await orderOf('SO-CARD-FRONT')
+    red = await fileOn(order, { type: 'SalesOrderLine', id: order.red }, 'red.pdf')
+    black = await fileOn(order, { type: 'SalesOrderLine', id: order.black }, 'black.pdf')
+    await print(order)
+  })
+
+  it('the product has no front picture: the card shows the design of its line, and the piece its design page', async () => {
+    expect([await pictureOnCards(order.red), await pictureOnCards(order.black)]).toEqual([[red], [black]])
+    expect(await pieceOf(order.red)).toMatchObject({ fileId: red, picture: null })
+  })
+
+  it('the product has a front picture in the red colour: the red card and piece show it, the black ones keep their design, and the phone the design of the line', async () => {
+    const front = await fileOn(order, { type: 'SalesOrder', id: order.id }, 'front.png', { contentType: 'image/png', category: null })
+    await replica(
+      `INSERT INTO "StyleImage" (id, "tenantId", "styleId", "revisionId", "colourwayId", "fileId", kind, seq, view)
+       SELECT $1, "tenantId", "styleId", NULL, "colourwayId", $2, 'PHOTO', 0, 'FRONT' FROM "SalesOrderLine" WHERE id = $3`,
+      [newId(), front, order.red],
+    )
+    expect([await pictureOnCards(order.red), await pictureOnCards(order.black)]).toEqual([[front], [black]])
+    expect((await pieceOf(order.red)).picture).toEqual({ fileId: front, contentType: 'image/png' })
+    expect((await pieceOf(order.black)).picture).toBeNull()
+    const [basket] = await basketsOf(order.red)
+    expect((await ok('worker', 'GET', `/production/baskets/${basket!.id}`)).picture.fileId).toBe(red)
   })
 })

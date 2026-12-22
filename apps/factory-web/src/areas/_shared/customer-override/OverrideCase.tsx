@@ -1,5 +1,6 @@
 'use client'
 
+import { inLanguage } from '@nexus/factory-domain/threads/two-languages'
 import { useState } from 'react'
 import { Gavel, Undo2 } from 'lucide-react'
 import { KIND_RULES } from '@nexus/factory-domain/approvals-out/kinds'
@@ -43,7 +44,7 @@ function CaseState({ model }: { model: OverrideCaseModel }) {
     // Where the part is mounted (a round's Approval tab, a gate, a new date): the request it acts on, then the act.
     <Card padded>
       <p className="fw-cov-text">{`${KIND_RULES[model.request.kind].name[locale]} · ${model.request.record.words[locale]}`}</p>
-      <p className="fw-cov-hint">{model.request.question}</p>
+      <p className="fw-cov-hint">{inLanguage(model.request.question, locale)}</p>
       <Button size="sm" onClick={() => setOpen(true)}>
         {dialog.act === 'decide' ? <Gavel size={13} aria-hidden /> : <Undo2 size={13} aria-hidden />} {dialog.act === 'decide' ? t('act.decide', { customer: model.customer }) : t('act.reverse')}
       </Button>

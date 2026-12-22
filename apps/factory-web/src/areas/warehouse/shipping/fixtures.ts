@@ -88,7 +88,7 @@ const SETTINGS: ShippingSettings = {
 }
 
 const NORTH_SET: SiteSettings = { site: NORTH, settings: SETTINGS }
-const SOUTH_EMPTY: SiteSettings = { site: SOUTH, settings: null }
+const SOUTH_EMPTY: SiteSettings = { site: SOUTH, settings: null, start: { name: 'Officina Demo', line1: 'Via Prova 4', postalCode: '00000', city: 'Demoville', province: 'MI', country: 'IT' } }
 
 const base = (role: Role, over: Partial<ShippingSettingsViewModel> = {}): { role: Role; model: ShippingSettingsViewModel } => {
   const can = abilitiesOf(ROLES[role])

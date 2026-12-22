@@ -6,6 +6,7 @@ import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
 import { Button, Spinner } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { pdfViewerLabels } from '../../../../../lib/pdf/labels'
+import { printPdf } from '../../../../../lib/print-pdf'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { RECEIVABLES_NAMESPACE, type ReceivablesCan, type StatementRef } from '../../model'
 import { dayText } from '../../view/parts'
@@ -32,7 +33,7 @@ export interface StatementPdfModel {
 /**
  * tab:statement-pdf — "Statement (PDF)", a document to print or send (design finance.receivables new tab): one or several
  * customers' statements on the company's letterhead, each in the DS PdfViewer, made on request by the API and stored
- * nowhere; Print prints them all (the browser's print). Needs the price grain (every figure is a price).
+ * nowhere; Print prints the files themselves, all in one print (lib/print-pdf). Needs the price grain (every figure is a price).
  */
 export function StatementPdfView({ model, onRetry }: { model: StatementPdfModel; onRetry?: (index: number) => void }) {
   return (
@@ -60,7 +61,7 @@ function StatementPdfPage({ model, onRetry }: { model: StatementPdfModel; onRetr
               : t('pdf.defaultPeriod')}
           </span>
         </span>
-        <Button size="sm" variant="primary" heldReason={model.entries.some((entry) => !entry.pdf) ? t('pdf.printHeld') : null} onClick={() => window.print()}>
+        <Button size="sm" variant="primary" heldReason={model.entries.some((entry) => !entry.pdf) ? t('pdf.printHeld') : null} onClick={() => void printPdf(model.entries.map((entry) => entry.pdf))}>
           <Printer size={13} aria-hidden /> {t('pdf.print')}
         </Button>
       </div>
