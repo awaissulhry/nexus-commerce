@@ -486,8 +486,10 @@ function Conversation({ type, id, focus = false, title, onRecord, onMissing, onM
     for (const card of cards) for (const file of card.pictures) askFiles.want(file)
   }, [cards, askFiles])
   const asking = useMemo(() => {
+    const files = new Map(cards.flatMap((card) => card.pictures.map((file) => [file.id, file] as const)))
     const pictureOf = (fileId: string) => {
-      const now = askFiles.of({ id: fileId })
+      const file = files.get(fileId)
+      const now = file ? askFiles.of(file) : null
       return { src: now?.state === 'picture' ? now.url : null, failed: now?.state === 'error' || now?.state === 'pdf' }
     }
     const words = !answered

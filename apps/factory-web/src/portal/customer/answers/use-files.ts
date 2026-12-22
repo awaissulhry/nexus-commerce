@@ -9,7 +9,7 @@ import { isPdfFile, isPictureFile, type AskFile } from './model'
 export type FileState = { readonly state: 'loading' | 'error' } | { readonly state: 'picture'; readonly url: string } | { readonly state: 'pdf'; readonly bytes: Uint8Array }
 
 export interface AskFiles {
-  readonly of: (file: Pick<AskFile, 'id'>) => FileState | null
+  readonly of: (file: AskFile) => FileState | null
   /** Asks for it (a second ask of the same file does nothing); `again` after an error. */
   readonly want: (file: AskFile, again?: boolean) => void
 }
