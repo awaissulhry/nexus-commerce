@@ -14,6 +14,10 @@ export interface DesignLookProps {
   readonly fileId: string | null
   /** The other designs that go with it, each with its own picture in the window. */
   readonly others?: readonly string[]
+  /** Designs of the order that one question cannot hold beside these: said, never left out in silence. */
+  readonly leftOut?: number
+  /** The day the customer said yes to a design of this order already: this question asks about it again. */
+  readonly saidYesOn?: string | null
   readonly customer: string
   readonly order: string
   readonly busy: boolean
@@ -30,7 +34,7 @@ const NONE: readonly string[] = []
 const fileOf = (id: string, read: FilePicture, opened: ReadonlySet<string>) => ({ id, name: read.name, src: read.src, pages: read.pages, seen: read.src !== null || opened.has(id) })
 
 /** The look before a design goes to the customer (./view/DesignLookWindow.tsx), with the file read as it opens: its picture and its name. */
-export function DesignLook({ api, open, fileId, others = NONE, customer, order, busy, problem = null, replaces = false, onSend, onClose }: DesignLookProps) {
+export function DesignLook({ api, open, fileId, others = NONE, leftOut = 0, saidYesOn = null, customer, order, busy, problem = null, replaces = false, onSend, onClose }: DesignLookProps) {
   const [reads, setReads] = useState<ReadonlyMap<string, Read>>(new Map())
   /** The files without a picture here that were opened: they are seen. */
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
@@ -52,7 +56,7 @@ export function DesignLook({ api, open, fileId, others = NONE, customer, order, 
   return (
     <WithMessages namespaces={WORDS}>
       <DesignLookWindow
-        model={{ open, customer, order, design, busy, problem, replaces }}
+        model={{ open, customer, order, design, busy, problem, replaces, leftOut, saidYesOn }}
         onSend={onSend}
         onClose={onClose}
         onOpenFile={(id) =>

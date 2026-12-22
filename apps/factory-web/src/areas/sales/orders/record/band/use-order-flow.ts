@@ -26,7 +26,7 @@ import { basketsFailureOf } from '../production/flow-now' // FR-10 (R2 #10)
 import { officeDraftPort } from '../../draft/api'
 import type { Order } from '../../api'
 import { answerPaymentNotice, downloadOrderZip, giveToCustomersDesigner, readPaymentNotices, readWarehouseLegs, restrictOrder, type PaymentNotice } from './api'
-import { designApprovedOf, designAskBodyOf, designFilesOf, designStateOf, designWithHelpOf, flowProblemOf, maySendDesign, mayRestrict, readsDesignState, type DesignState, type LegFacts, type OrderFlowActions, type OrderFlowModel } from './model'
+import { designApprovedOf, designAskBodyOf, designFilesOf, DESIGNS_IN_ONE, designStateOf, designWithHelpOf, flowProblemOf, maySendDesign, mayRestrict, readsDesignState, type DesignState, type LegFacts, type OrderFlowActions, type OrderFlowModel } from './model'
 import { peopleChanged } from '../../../../../lib/chat-panel/profile/bus' // gh-s1-reread (A11)
 import { useOrderMembers } from './use-order-members' // owr-s2-41 step 3: the people on the order = the chat's members (S1's ONE read)
 import { askRecipientOf } from '../revised-order-ask' // gh-s1-ask-links: the design ask goes to the confirmation's recipient
@@ -300,7 +300,8 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
   }, [orderId, seesApprovals, readDesign])
   const mayDesign = maySendDesign(permissions)
   // Every design of the order goes in one ask: its picture first.
-  const designs = useMemo(() => designFilesOf(order), [order])
+  const allDesigns = useMemo(() => designFilesOf(order), [order])
+  const designs = useMemo(() => allDesigns.slice(0, DESIGNS_IN_ONE), [allDesigns])
   const pictureFileId = designs[0] ?? null
   const language = order?.language === 'en' ? 'en' : 'it'
   // owr-ov-a7 (BLOCKS A47, the override kit): a design request still waits — the API answers 409 override/REPLACES_WAITING; the
@@ -358,7 +359,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
     () => ({ warnings: designWarnings, onSend: (override: OverrideInput) => sendDesignNow(override), onClose: () => setDesignWarnings(null) }),
     [designWarnings, sendDesignNow],
   )
-  const designLook = useMemo(() => ({ open: looking, fileId: pictureFileId, others: designs.slice(1), replaces, onSend: () => sendDesignNow(replaces ? inItsPlace(office('design.replacedBy')) : undefined), onClose: () => setLooking(false) }), [looking, pictureFileId, designs, sendDesignNow, replaces, office])
+  const designLook = useMemo(() => ({ open: looking, fileId: pictureFileId, others: designs.slice(1), leftOut: allDesigns.length - designs.length, replaces, onSend: () => sendDesignNow(replaces ? inItsPlace(office('design.replacedBy')) : undefined), onClose: () => setLooking(false) }), [looking, pictureFileId, designs, allDesigns, sendDesignNow, replaces, office])
   // ---- end owb-of7
 
   // owr-s2-41 step 3 (lead 04's decision (a)): the Overview's People card reads the order chat's members — the band's faces' own read.

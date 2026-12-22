@@ -7,7 +7,7 @@ import { LOCALES } from '../../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../../lib/i18n/messages'
 import { ORDER_FLOW_NS } from '../flow-words'
 import { SendDesignDoor } from '../view/overview/FlowParts'
-import { bandTagsOf, designDueOf, designStateOf, maySendDesign, readsDesignState, designAskBodyOf, designFilesOf } from './model'
+import { bandTagsOf, designDueOf, designStateOf, maySendDesign, readsDesignState, designAskBodyOf, designFilesOf, DESIGNS_IN_ONE } from './model'
 
 /**
  * owb-of7 step 2 — "Send the design for approval" on the order (Overview's Where it is now + Changes › Customer's agreement): ONE
@@ -62,6 +62,8 @@ describe('owb-of7 step 2: the button calls approvals-out once with the order id'
     expect(designFilesOf(order)).toEqual(['f-pic', 'f-1', 'f-2'])
     expect(designFilesOf({ ...order, pictureFileId: null })).toEqual(['f-1', 'f-pic', 'f-2'])
     expect([designFilesOf({ lines: [{}] }), designFilesOf(null)]).toEqual([[], []])
+    // All of them: what one question cannot hold is counted, never dropped here in silence.
+    expect(designFilesOf({ lines: Array.from({ length: DESIGNS_IN_ONE + 3 }, (_, place) => ({ artwork: [{ fileId: `f-${place}` }] })) })).toHaveLength(DESIGNS_IN_ONE + 3)
     expect(designAskBodyOf({ orderId: 'o-1', number: 'SO-1', pictureFileId: 'f-pic', others: ['f-1', 'f-2'], language: 'en', today: '2026-12-08', question: (n) => n }).fileIds).toEqual(['f-pic', 'f-1', 'f-2'])
   })
   it('the state is the latest ARTWORK / PROOF request — the band\'s Design tag', () => {
