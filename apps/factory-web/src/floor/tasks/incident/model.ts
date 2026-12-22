@@ -1,4 +1,5 @@
-import { ANONYMOUS_KINDS, EMERGENCY_NUMBER, INCIDENT_KINDS, INCIDENT_LIMITS, KIND_WORDS, type IncidentKind, type Involvement } from '@nexus/factory-domain/safety/incidents/rules'
+import { COMMON_EMERGENCY_NUMBER } from '@nexus/factory-domain/safety/incidents/emergency'
+import { ANONYMOUS_KINDS, INCIDENT_KINDS, INCIDENT_LIMITS, KIND_WORDS, type IncidentKind, type Involvement } from '@nexus/factory-domain/safety/incidents/rules'
 import type { Locale } from '../../../lib/i18n/locales'
 import type { CallType, HelpStation } from '../help/api'
 import { callWords, tilePress, type QueuedCall, type TilePress } from '../help/model'
@@ -7,7 +8,7 @@ import { callWords, tilePress, type QueuedCall, type TilePress } from '../help/m
  * Report an incident's rules (B-W2b-137, SCR-230; design floor.incident, QHS-265; on the merged API of B-W2b-125). Pure, so the
  * tests hold them:
  *
- *   someone hurt first   112 (factory-domain EMERGENCY_NUMBER, so it shows with no network and before any read), the site's
+ *   someone hurt first   the site's emergency number (it comes with the device's own answer, so it shows with no network and before any read), the site's
  *                        first aiders, and a call for help in one tap (the station's Safety call, else its team leader's)
  *   three taps           What happened? (Incident · Near miss · Hazard) → Where? ("Here: this station" first, this station's
  *                        machines, the site's areas, somewhere else in words) → Send
@@ -21,7 +22,8 @@ import { callWords, tilePress, type QueuedCall, type TilePress } from '../help/m
  */
 
 export const KINDS: readonly IncidentKind[] = INCIDENT_KINDS
-export const EMERGENCY = EMERGENCY_NUMBER
+/** Before the device ever said its site's own number. */
+export const EMERGENCY = COMMON_EMERGENCY_NUMBER
 export const QUEUED_KIND = 'safety.incident.report' as const
 
 /** The most photos a tablet adds to its report, and the minutes after the report it may (the office adds more later). */

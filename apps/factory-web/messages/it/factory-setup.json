@@ -37,6 +37,7 @@
     "places": "Posti in magazzino",
     "morningRun": "Che cosa comprare, ogni mattina",
     "helpCalls": "Pulsanti di aiuto in reparto",
+    "emergency": "Numero di emergenza",
     "letter": "Lettera ai lavoratori",
     "workData": "Documento sui dati del lavoro",
     "device": "Un tablet o telefono",
@@ -150,6 +151,12 @@
       "notMine": "Nessuno a {names}: lì nessuno può chiamare aiuto. Li crea il responsabile di produzione",
       "none": "Nessuno a {names}: lì nessuno può chiamare aiuto. Aggiungili nelle Regole di reparto",
       "done": "Pronti a {names}"
+    },
+    "emergency": {
+      "open": "{name}: il reparto chiama il {number} quando qualcuno si fa molto male. Il numero è giusto?",
+      "notMine": "{name}: il reparto chiama il {number} quando qualcuno si fa molto male. Se è giusto lo dice chi gestisce i dispositivi",
+      "done": "Il reparto chiama il {number}",
+      "doneMany": "Il reparto chiama: {numbers}"
     }
   },
   "size": {
@@ -233,5 +240,16 @@
     "fixed": "Il percorso di un prodotto è fatto di questi. Una spunta grigia resta: la produzione lo usa.",
     "notMine": "Li cambia il responsabile di produzione.",
     "wrong": "{name} è conosciuto come “{work}”. Di’ che cosa si fa lì, così un percorso può usarlo per quello."
+  },
+  "emergency": {
+    "right": "Sì, è giusto",
+    "change": "Cambia…",
+    "title": "Numero di emergenza: {name}",
+    "label": "Chi chiama il reparto?",
+    "hint": "È sulla pagina rossa di ogni telefono e tablet di questa sede, anche senza rete. Il numero del paese è {start}.",
+    "bad": "Scrivi un numero che un telefono può chiamare: solo cifre, almeno 2",
+    "save": "Salva",
+    "saved": "{name}: il reparto chiama il {number} quando qualcuno si fa molto male.",
+    "ask": "Il numero è giusto? È sulla pagina rossa di ogni telefono e tablet di questa sede, anche senza rete."
   }
 }

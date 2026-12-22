@@ -506,7 +506,7 @@ export function FloorIncident() {
 
   const kept = start ? (start.asOf ?? null) : null
   const emergency = {
-    number: start?.value.emergency.number ?? EMERGENCY,
+    number: start?.value.emergency.number ?? me?.site.emergencyNumber ?? store.device?.site.emergencyNumber ?? EMERGENCY,
     firstAiders: start?.value.emergency.firstAiders ?? null,
     asOf: online ? null : kept,
     help: helpButton,

@@ -14,7 +14,7 @@ const company = { id: COMPANIES[0]!.id, code: COMPANIES[0]!.code, legalName: COM
 const structure: SiteStructure = { site: SITES[0]!, company, lines: LINES, workCentres: CENTRES, stations: STATIONS }
 const bare: SiteStructure = { site: { ...SITES[2]!, companyId: COMPANIES[1]!.id }, company: { id: COMPANIES[1]!.id, code: COMPANIES[1]!.code, legalName: COMPANIES[1]!.legalName }, lines: [], workCentres: [], stations: [] }
 const CAN = { manage: true, viewDevices: true, manageDevices: true, viewPrinters: true }
-const SETTINGS = { siteId: SITES[0]!.id, idleMinutes: 10, shiftEnds: ['14:00', '22:00'], badgeOnlySignIn: false, crewMaxMembers: 4, timeZone: 'Europe/Rome', version: 2 }
+const SETTINGS = { siteId: SITES[0]!.id, idleMinutes: 10, shiftEnds: ['14:00', '22:00'], badgeOnlySignIn: false, crewMaxMembers: 4, timeZone: 'Europe/Rome', emergency: { siteId: SITES[0]!.id, number: '112', start: '112', confirmed: false }, version: 2 }
 
 const site = (over: Partial<SiteRecordModel> = {}): SiteRecordModel => ({
   prefix: PREFIX,

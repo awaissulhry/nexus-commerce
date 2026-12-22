@@ -1,4 +1,4 @@
-import { ANONYMOUS_KINDS, EMERGENCY_NUMBER, INAIL_REMINDER_HOURS, INAIL_RULE, INAIL_RULE_WORDS, INCIDENT_LAW, INCIDENT_LIMITS, PROTECTED_LAW } from '@nexus/factory-domain/safety/incidents/rules'
+import { ANONYMOUS_KINDS, INAIL_REMINDER_HOURS, INAIL_RULE, INAIL_RULE_WORDS, INCIDENT_LAW, INCIDENT_LIMITS, PROTECTED_LAW } from '@nexus/factory-domain/safety/incidents/rules'
 import { LEAST_RETENTION_YEARS } from '@nexus/factory-domain/plant/statutory/rules'
 import { STEP_UP_CLOSED } from '../../_shared/parts'
 import { at, CLASSES, PLANT_ROLES, SITE, SITE_SOUTH, uid, type PlantRole } from '../../_shared/fixtures'
@@ -89,7 +89,7 @@ export const DEMO_TYPES: CheckType[] = [
 export const DEMO_INCIDENT_RULES: IncidentRules = {
   rule: { law: INCIDENT_LAW, ...INAIL_RULE, words: { en: [...INAIL_RULE_WORDS.en], it: [...INAIL_RULE_WORDS.it] } },
   reminders: { hoursBefore: [...INAIL_REMINDER_HOURS] },
-  floor: { anonymousKinds: [...ANONYMOUS_KINDS], photos: INCIDENT_LIMITS.floorPhotos, photoMinutes: INCIDENT_LIMITS.floorPhotoMinutes, emergencyNumber: EMERGENCY_NUMBER },
+  floor: { anonymousKinds: [...ANONYMOUS_KINDS], photos: INCIDENT_LIMITS.floorPhotos, photoMinutes: INCIDENT_LIMITS.floorPhotoMinutes, emergencyNumbers: [{ site: 'Seed plant A1', number: '112' }] },
   law: { incident: INCIDENT_LAW, people: PROTECTED_LAW },
 }
 

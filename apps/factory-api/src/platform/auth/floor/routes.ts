@@ -21,6 +21,7 @@ import {
   kioskCheckContract,
   listDevicesContract,
   listWorkersContract,
+  putEmergencyContract,
   putSettingsContract,
   renewEnrolmentContract,
   reportDeviceStateContract,
@@ -39,7 +40,7 @@ import { endCrew, getCrew, joinCrew, leaveCrew, switchCrew } from './crew'
 import { deviceInfo, enrolDevice, reportDeviceState, reportKioskCheck } from './device'
 import { manifest } from './manifest'
 import { setStaySignedIn } from './own-phone'
-import { createDevice, editDevice, getSettings, listDevices, putSettings, renewEnrolment, revokeDevice } from './registry'
+import { createDevice, editDevice, getSettings, listDevices, putEmergency, putSettings, renewEnrolment, revokeDevice } from './registry'
 import { changePin, floorMe, floorSignIn, floorSignOut, floorStepUp, switchOperator } from './sign-in'
 import { parseSiteToken } from './tokens'
 import { createWorker, editWorker, issueBadge, listWorkers, resetPin, revokeBadge, setWorkerRoles, setWorkerStatus } from './workers'
@@ -71,6 +72,7 @@ import { clientAddressOf } from '../../../core/client-address'
  *   PATCH /auth/floor/devices/:deviceId              rename, move to a station (version)
  *   POST  /auth/floor/devices/:deviceId/revoke       revoke: its sign-ins end at once
  *   GET|PUT /auth/floor/sites/:siteId/settings       a site's idle minutes, shift ends and badge-only sign-in
+ *   PUT   /auth/floor/sites/:siteId/emergency        the number to call when someone is badly hurt: "this one is right", or another one
  *   GET   /auth/floor/workers                        the floor workers (name, language, badge hint, roles, PIN state)
  *   POST  /auth/floor/workers                        add a worker (no PIN until a reset gives one)
  *   PATCH /auth/floor/workers/:workerId              name, language, employee number, office link (version)
@@ -115,6 +117,7 @@ export default defineRoutes('auth-floor', manifest, async (app) => {
   app.patch('/auth/floor/devices/:deviceId', { schema: editDeviceContract }, (request) => editDevice(auth(), request, request.params.deviceId, request.body))
   app.post('/auth/floor/devices/:deviceId/revoke', { schema: revokeDeviceContract }, (request) => revokeDevice(auth(), request, request.params.deviceId, request.body))
   app.get('/auth/floor/sites/:siteId/settings', { schema: getSettingsContract }, (request) => getSettings(request, request.params.siteId))
+  app.put('/auth/floor/sites/:siteId/emergency', { schema: putEmergencyContract }, (request) => putEmergency(auth(), request, request.params.siteId, request.body))
   app.put('/auth/floor/sites/:siteId/settings', { schema: putSettingsContract }, (request) => putSettings(auth(), request, request.params.siteId, request.body))
 
   app.get('/auth/floor/workers', { schema: listWorkersContract }, (request) => listWorkers(auth(), request, request.query))

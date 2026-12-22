@@ -27,6 +27,7 @@ import { mayWrite } from '../../../modules/product/materials/store'
 import { SCALE_SCOPE } from '../../../modules/product/styles/store'
 import { missingCentres } from '../../../modules/production/departments/make'
 import { DEPARTMENT_COLUMNS, departmentViewOf } from '../../../modules/production/departments/read'
+import { emergencyOf } from '../../auth/floor/emergency'
 import type { SetupView } from './contract'
 
 /**
@@ -38,9 +39,13 @@ import type { SetupView } from './contract'
  *   places       the active plants and the usual places each lacks (inventory.locations.view, over every customer: a place names them all)
  *   morningRun   the active plants and when the plan runs there every day (planning.view)
  *   helpCalls    the active sites with a floor and their help calls (production.calls.view); missing only where there is none at all
+ *   emergency    the active sites with a floor and the number to call when someone is badly hurt (devices.view)
  *   machines     the machine types (plant.view); the ready set is missing only when there is none at all
  * Lists with something of the factory's own in them are the factory's: nothing is ever proposed for them.
  */
+
+const DEVICES_VIEW: Permission = 'devices.view'
+const DEVICES_MANAGE: Permission = 'devices.manage'
 
 export function officeContextOf(caller: CommandCaller): RequestContext {
   const context = caller.factoryContext
@@ -180,7 +185,19 @@ export async function readSetup(caller: CommandCaller): Promise<SetupView> {
       }
     }
 
+    let emergency: SetupView['emergency'] = null
+    if (holds(actor, DEVICES_VIEW)) {
+      const sites = await sitesOf(DEVICES_VIEW, ['PLANT', 'WAREHOUSE'])
+      const numbersOf = await emergencyOf(client, sites.map((site) => site.id))
+      emergency = {
+        sites: sites.map((site) => {
+          const own = numbersOf.get(site.id)!
+          return { siteId: site.id, companyId: site.companyId, name: site.name, number: own.number, start: own.start, confirmed: own.confirmed, may: mayAt(DEVICES_MANAGE, site) }
+        }),
+      }
+    }
+
     const machines: SetupView['machines'] = holds(actor, PLANT_VIEW) ? { may: mayManageLists(office), ...(await missingMachines(client)) } : null
-    return { numbers, sizes, departments, baskets, places, morningRun, helpCalls, machines }
+    return { numbers, sizes, departments, baskets, places, morningRun, helpCalls, emergency, machines }
   })
 }

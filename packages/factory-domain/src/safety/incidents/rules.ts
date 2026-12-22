@@ -54,8 +54,6 @@ export type FilingState = (typeof FILING_STATES)[number]
 
 export const INCIDENT_LAW = 'D.Lgs. 81/2008 art. 18 c.1 r'
 export const PROTECTED_LAW = 'GDPR art. 9'
-/** design floor.incident "Someone badly hurt?": "Call 112 first". */
-export const EMERGENCY_NUMBER = '112'
 
 /** The INAIL rule (design plant.incidents "What the law asks"; D.Lgs. 81/2008 art. 18 c.1 r). */
 export const INAIL_RULE = Object.freeze({

@@ -6,6 +6,7 @@ import { Banner, ProgressBar } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { Section } from '../../../../lib/record-sections/Kit'
+import type { EmergencySite } from '../../shared/emergency/emergency'
 import { partsOf, type FillPlan } from '../fill'
 import { doneCount, type Point, type PointState, type ReadyLists } from '../model'
 
@@ -17,7 +18,13 @@ import { doneCount, type Point, type PointState, type ReadyLists } from '../mode
 
 const ICON: Readonly<Record<PointState, typeof Check>> = { done: Check, open: ChevronRight, waiting: Clock, blocked: CircleAlert, unknown: CircleDashed, failed: CircleAlert, checking: CircleDashed }
 
-export function ReadyCard({ lists, plan, open, onShow, onFill, onRetry }: { lists: ReadyLists; plan: FillPlan | null; open: boolean; onShow: (open: boolean) => void; onFill?: () => void; onRetry?: (point: Point) => void }) {
+interface PointActions {
+  onRetry?: (point: Point) => void
+  onNumberRight?: (site: EmergencySite) => void
+  onNumberChange?: (site: EmergencySite) => void
+}
+
+export function ReadyCard({ lists, plan, open, onShow, onFill, ...actions }: { lists: ReadyLists; plan: FillPlan | null; open: boolean; onShow: (open: boolean) => void; onFill?: () => void } & PointActions) {
   const t = useT('factory-setup')
   const { done, total } = doneCount(lists)
   const allDone = done === total
@@ -51,8 +58,8 @@ export function ReadyCard({ lists, plan, open, onShow, onFill, onRetry }: { list
       )}
       {(open || !allDone) && (
         <div className="fw-setup-lists">
-          <PointList id="order" title={t('lists.order')} points={lists.order} onRetry={onRetry} />
-          <PointList id="floor" title={t('lists.floor')} points={lists.floor} onRetry={onRetry} />
+          <PointList id="order" title={t('lists.order')} points={lists.order} {...actions} />
+          <PointList id="floor" title={t('lists.floor')} points={lists.floor} {...actions} />
         </div>
       )}
     </Section>
@@ -79,7 +86,7 @@ function PlanWords({ plan }: { plan: FillPlan }) {
   return <>{words.join(' · ')}.</>
 }
 
-function PointList({ id, title, points, onRetry }: { id: string; title: string; points: readonly Point[]; onRetry?: (point: Point) => void }) {
+function PointList({ id, title, points, ...actions }: { id: string; title: string; points: readonly Point[] } & PointActions) {
   return (
     <div className="fw-setup-list">
       <h3 id={`fw-setup-${id}`} className="fw-setup-h3">
@@ -87,14 +94,14 @@ function PointList({ id, title, points, onRetry }: { id: string; title: string; 
       </h3>
       <ul aria-labelledby={`fw-setup-${id}`}>
         {points.map((point) => (
-          <PointRow key={point.id} point={point} onRetry={onRetry} />
+          <PointRow key={point.id} point={point} {...actions} />
         ))}
       </ul>
     </div>
   )
 }
 
-function PointRow({ point, onRetry }: { point: Point; onRetry?: (point: Point) => void }) {
+function PointRow({ point, onRetry, onNumberRight, onNumberChange }: { point: Point } & PointActions) {
   const t = useT('factory-setup')
   const ta = useT('admin')
   const Icon = ICON[point.state]
@@ -114,6 +121,8 @@ function PointRow({ point, onRetry }: { point: Point; onRetry?: (point: Point) =
         <Button size="sm" onClick={() => onRetry?.(point)}>
           {ta('common.retry')}
         </Button>
+      ) : point.emergency ? (
+        <EmergencyAnswer site={point.emergency} onRight={onNumberRight} onChange={onNumberChange} />
       ) : point.action ? (
         <Button size="sm" asChild>
           <Link href={point.action.href}>
@@ -123,5 +132,23 @@ function PointRow({ point, onRetry }: { point: Point; onRetry?: (point: Point) =
         </Button>
       ) : null}
     </li>
+  )
+}
+
+/** "Is this number right?": yes, in one press, or another number. A number somebody said yes to keeps only "Change". */
+function EmergencyAnswer({ site, onRight, onChange }: { site: EmergencySite; onRight?: (site: EmergencySite) => void; onChange?: (site: EmergencySite) => void }) {
+  const t = useT('factory-setup')
+  return (
+    <span className="fw-setup-answer">
+      {!site.confirmed && (
+        <Button size="sm" variant="primary" onClick={() => onRight?.(site)}>
+          {t('emergency.right')}
+        </Button>
+      )}
+      <Button size="sm" onClick={() => onChange?.(site)}>
+        {t('emergency.change')}
+        <span className="nds-vh"> {t('point.emergency')}</span>
+      </Button>
+    </span>
   )
 }

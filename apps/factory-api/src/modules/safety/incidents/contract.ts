@@ -129,7 +129,7 @@ export const rulesContract = defineContract({
     200: output({
       rule: ruleOut,
       reminders: output({ hoursBefore: z.array(z.number().int()) }),
-      floor: output({ anonymousKinds: z.array(z.enum(INCIDENT_KINDS)), photos: z.number().int(), photoMinutes: z.number().int(), emergencyNumber: z.string() }),
+      floor: output({ anonymousKinds: z.array(z.enum(INCIDENT_KINDS)), photos: z.number().int(), photoMinutes: z.number().int(), emergencyNumbers: z.array(output({ site: z.string(), number: z.string() })) }),
       law: output({ incident: z.string(), people: z.string() }),
     }),
   },

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { COMMON_EMERGENCY_NUMBER } from '@nexus/factory-domain/safety/incidents/emergency'
 import { anonymousRefusal, ANONYMOUS_KINDS, INCIDENT_LIMITS, KIND_WORDS, reportRefusal } from '@nexus/factory-domain/safety/incidents/rules'
 import { QUEUED_ACTIONS } from '@nexus/factory-domain/floor-sync/kinds'
 import { CATALOGUE } from '../../../lib/i18n/messages'
@@ -52,8 +53,8 @@ const draft = (extra: Partial<IncidentDraft> = {}): IncidentDraft => ({ ...EMPTY
 const person = (who: PersonDraft['who'], extra: Partial<PersonDraft> = {}): PersonDraft => ({ id: `p-${who}`, who, name: who === 'OUTSIDE' ? 'Autista Demo' : 'Ada Demo', involvement: 'INJURED', ...extra })
 
 describe('someone hurt first', () => {
-  it('112 is factory-domain’s own (it shows before any read, with no network)', () => {
-    expect(EMERGENCY).toBe('112')
+  it('a number shows before any read: the common one, until the device said the one of its site', () => {
+    expect(EMERGENCY).toBe(COMMON_EMERGENCY_NUMBER)
   })
 
   it('the tiles are Incident (someone hurt) · Near miss · Hazard, in factory-domain’s words in both languages', () => {

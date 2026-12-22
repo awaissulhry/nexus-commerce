@@ -26,7 +26,15 @@ const locale = z.string().regex(/^[a-z]{2}(?:-[A-Z]{2})?$/, 'Expected a language
  */
 // owr-a-gh7 (glitch hunt 2026-12-07, row A3): + the site's clock (Site.timezone, IANA): the floor shows every time in it (a site in
 // Pakistan is Asia/Karachi), as the server already counts its shifts and days (store.ts siteTiming).
-const floorSite = output({ id: id(), code: z.string(), name: z.string(), floorLocales: z.array(z.string()), timeZone: z.string() })
+const floorSite = output({
+  id: id(),
+  code: z.string(),
+  name: z.string(),
+  floorLocales: z.array(z.string()),
+  timeZone: z.string(),
+  /** The number to call when someone is badly hurt (./emergency.ts): with every answer, so the red page has it with no network too. */
+  emergencyNumber: z.string(),
+})
 /** The work centre kinds of factory-db (WorkCentreKind): what the station does, so the tablet knows its mode. */
 export const WORK_CENTRE_KINDS = ['CUTTING', 'SEWING', 'ASSEMBLY', 'FINISHING', 'INSPECTION', 'PACKING', 'SUBCONTRACT'] as const
 /** The device's station, with the kind of its work centre. */
@@ -314,6 +322,9 @@ export const revokeDeviceContract = defineContract({
   response: { 200: deviceView },
 })
 
+/** A site's emergency number: what the floor shows, what the site starts with by its country, and whether the office said that it is right. */
+export const emergencyView = output({ siteId: id(), number: z.string(), start: z.string(), confirmed: z.boolean() })
+
 const settingsView = output({
   siteId: id(),
   idleMinutes: z.number().int(),
@@ -323,6 +334,8 @@ const settingsView = output({
   /** owr-s5-ov-c3b (BLOCKS.md C23): workers on one station tablet's crew (1–12; 4 by default); a team leader adds more with a reason. */
   crewMaxMembers: z.number().int(),
   timeZone: z.string(),
+  /** The number to call when someone is badly hurt (./emergency.ts). */
+  emergency: emergencyView,
   /** Null while the site uses the defaults. */
   version: z.number().int().nullable(),
 })
@@ -342,6 +355,14 @@ export const putSettingsContract = defineContract({
   }),
   response: { 200: settingsView },
 })
+
+/** "This number is right": as it stands, or typed anew; null: the start of the site's country. */
+export const putEmergencyContract = defineContract({
+  params: input({ siteId: id() }),
+  body: input({ number: z.string().max(40).nullable() }),
+  response: { 200: emergencyView },
+})
+export type PutEmergencyBody = z.output<typeof putEmergencyContract.body>
 
 // ---- the Office: workers, badges, PINs ----
 

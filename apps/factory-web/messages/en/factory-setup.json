@@ -37,6 +37,7 @@
     "places": "Places in the warehouse",
     "morningRun": "What to buy, every morning",
     "helpCalls": "Help buttons on the floor",
+    "emergency": "Emergency number",
     "letter": "Letter to the workers",
     "workData": "Paper on work data",
     "device": "A tablet or phone",
@@ -150,6 +151,12 @@
       "notMine": "None at {names}: nobody there can call for help. The production manager makes them",
       "none": "None at {names}: nobody there can call for help. Add them in Floor rules",
       "done": "Ready at {names}"
+    },
+    "emergency": {
+      "open": "{name}: the floor calls {number} when someone is badly hurt. Is this number right?",
+      "notMine": "{name}: the floor calls {number} when someone is badly hurt. The person who keeps the devices says if it is right",
+      "done": "The floor calls {number}",
+      "doneMany": "The floor calls {numbers}"
     }
   },
   "size": {
@@ -233,5 +240,16 @@
     "fixed": "The route of a product is made of these. A grey tick stays: the floor works with it.",
     "notMine": "The production manager changes these.",
     "wrong": "{name} is known as “{work}”. Say what happens there, so that a route can use it for that."
+  },
+  "emergency": {
+    "right": "Yes, it is right",
+    "change": "Change…",
+    "title": "Emergency number: {name}",
+    "label": "Who does the floor call?",
+    "hint": "It is on the red page of every phone and tablet of this site, also with no network. The number of the country is {start}.",
+    "bad": "Type a number that a phone can call: only digits, at least 2",
+    "save": "Save",
+    "saved": "{name}: the floor calls {number} when someone is badly hurt.",
+    "ask": "Is this number right? It is on the red page of every phone and tablet of this site, also with no network."
   }
 }

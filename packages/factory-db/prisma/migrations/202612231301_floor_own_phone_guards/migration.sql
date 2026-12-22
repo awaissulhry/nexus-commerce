@@ -1,4 +1,4 @@
--- Written by hand (Prisma does not model checks), after the generated 202612230100_floor_own_phone_schema and before the policy migration.
+-- Written by hand (Prisma does not model checks), after the generated 202612231300_floor_own_phone_schema and before the policy migration.
 -- When the migrations are renumbered, keep this file as it is under its new timestamp.
 --
 --   Device_stay_signed_in        only a person's own phone can switch "stay signed in" off: on every other device the site's idle minutes

@@ -201,7 +201,7 @@ const incidentRulesAnswer = z.object({
     words: z.object({ en: z.array(z.string()), it: z.array(z.string()) }),
   }),
   reminders: z.object({ hoursBefore: z.array(z.number()) }),
-  floor: z.object({ anonymousKinds: z.array(z.enum(INCIDENT_KINDS)), photos: z.number(), photoMinutes: z.number(), emergencyNumber: z.string() }),
+  floor: z.object({ anonymousKinds: z.array(z.enum(INCIDENT_KINDS)), photos: z.number(), photoMinutes: z.number(), emergencyNumbers: z.array(z.object({ site: z.string(), number: z.string() })) }),
   law: z.object({ incident: z.string(), people: z.string() }),
 })
 export type IncidentRules = z.infer<typeof incidentRulesAnswer>

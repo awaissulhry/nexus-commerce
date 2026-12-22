@@ -6,6 +6,7 @@ import { useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { AdminMessages } from '../../shared/view/parts'
 import { AttentionSection } from '../../security/view/AttentionSection'
+import type { EmergencySite } from '../../shared/emergency/emergency'
 import type { DepartmentTick } from '../fill'
 import { doneCount, type OverviewViewModel, type Point, type SetupNotice } from '../model'
 import { DepartmentsCard } from './DepartmentsCard'
@@ -18,6 +19,9 @@ export type { OverviewViewModel } from '../model'
 export interface OverviewActions {
   onRetry?: (point: Point) => void
   onFill?: () => void
+  /** "Is this number right?": yes (as it stands), or another one (its window). */
+  onNumberRight?: (site: EmergencySite) => void
+  onNumberChange?: (site: EmergencySite) => void
   onTick?: (tick: DepartmentTick, on: boolean) => void
   /** "What happens here?" of a department, and "Another one…". */
   onSay?: (tick: DepartmentTick) => void
@@ -58,7 +62,7 @@ function Overview({ model, actions }: { model: OverviewViewModel; actions?: Over
     <div className="fw-adm">
       {model.notice && <NoticeLine notice={model.notice} onDismiss={actions?.onDismissNotice} />}
       <div className="fw-setup" data-one={model.departments === null || undefined}>
-        <ReadyCard lists={model.lists} plan={model.plan} open={open} onShow={setOpen} onFill={actions?.onFill} onRetry={actions?.onRetry} />
+        <ReadyCard lists={model.lists} plan={model.plan} open={open} onShow={setOpen} onFill={actions?.onFill} onRetry={actions?.onRetry} onNumberRight={actions?.onNumberRight} onNumberChange={actions?.onNumberChange} />
         {model.departments && <DepartmentsCard rows={model.departments.rows} may={model.departments.may} busy={model.departments.busy} onTick={actions?.onTick} onSay={actions?.onSay} onAnother={actions?.onAnother} />}
       </div>
       {model.logins && <LoginsDoor prefix={model.prefix} mayMake={model.logins.mayMake} maySee={model.logins.maySee} />}
@@ -74,6 +78,7 @@ function NoticeLine({ notice, onDismiss }: { notice: SetupNotice; onDismiss?: ()
   const ta = useT('admin')
   const tr = useT('products-route')
   if (notice.kind === 'problem') return <Banner tone="danger" title={ta(notice.key)} onDismiss={onDismiss} />
+  if (notice.kind === 'emergency') return <Banner tone="success" title={t('emergency.saved', { name: notice.name, number: notice.number })} onDismiss={onDismiss} />
   if (notice.kind === 'said') return <Banner tone={notice.tone} title={tr(notice.key, notice.params)} onDismiss={onDismiss} />
   const { made, left } = notice.answer
   const words = (Object.keys(made) as (keyof typeof made)[]).filter((part) => made[part] > 0).map((part) => t(`made.${part}`, { count: made[part] }))

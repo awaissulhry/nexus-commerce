@@ -17,6 +17,8 @@ import { readAttention, type Attention } from '../security/api'
 import type { Read as SecurityRead } from '../security/model'
 import { listCompanies, listDevices, listIdentities, listPrinters, listWorkers, privacyOverview } from '../shared/api'
 import { problemKey } from '../shared/model'
+import { putEmergency, type EmergencySite } from '../shared/emergency/emergency'
+import { EmergencyWindow } from '../shared/emergency/view/EmergencyWindow'
 import { fillIn, readSetup, type FillBody } from './api'
 import { departmentTicks, fillPlanOf, firstTicks, readyOffers, type DepartmentTick } from './fill'
 import { POINT_READ, READ_RIGHTS, readyLists, type OverviewFacts, type Read, type ReadName, type SetupNotice } from './model'
@@ -48,6 +50,8 @@ export function AdminOverview() {
   const [busy, setBusy] = useState(false)
   const [fillProblem, setFillProblem] = useState<string | null>(null)
   const [departmentProblem, setDepartmentProblem] = useState<DepartmentWindowProps['problem']>(null)
+  const [numberOf, setNumberOf] = useState<EmergencySite | null>(null)
+  const [numberProblem, setNumberProblem] = useState<string | null>(null)
   const router = useRouter()
   const readAttentionList = useCallback(() => {
     readAttention(api).then(
@@ -128,6 +132,25 @@ export function AdminOverview() {
     }
   }
 
+  /** The number to call when someone is badly hurt: as it stands ("Yes, right"), or the one typed in its window. */
+  const sayNumber = async (site: EmergencySite, number: string, inWindow: boolean) => {
+    if (busy) return
+    setBusy(true)
+    setNumberProblem(null)
+    setNotice(null)
+    try {
+      const saved = await putEmergency(api, site.siteId, number)
+      setNumberOf(null)
+      setNotice({ kind: 'emergency', name: site.name, number: saved.number })
+    } catch (error) {
+      if (inWindow) setNumberProblem(problemKey(error))
+      else setNotice({ kind: 'problem', key: problemKey(error) })
+    } finally {
+      await readOne('setup', true)
+      setBusy(false)
+    }
+  }
+
   /** One act on the departments: its words, then the parts read again (a new kind of work may bring a work centre). */
   const departmentAct = async (act: () => Promise<unknown>, done: { key: string; params?: Record<string, string> }, inWindow: boolean) => {
     if (busy) return
@@ -184,6 +207,11 @@ export function AdminOverview() {
         onOpen: (href) => router.push(href),
         onRetry: (point) => void readOne(POINT_READ[point.id]),
         onFill: openFill,
+        onNumberRight: (site) => void sayNumber(site, site.number, false),
+        onNumberChange: (site) => {
+          setNumberProblem(null)
+          setNumberOf(site)
+        },
         onTick: tick,
         onSay: (entry) => openDialog({ kind: 'work', tick: entry }),
         onAnother: () => openDialog({ kind: 'new' }),
@@ -191,6 +219,7 @@ export function AdminOverview() {
       }}
     >
       {filling && plan && <FillWindow plan={plan} busy={busy} problem={fillProblem} onClose={() => setFilling(false)} onFill={(body) => void fill(body)} />}
+      {numberOf && <EmergencyWindow site={numberOf} busy={busy} problem={numberProblem} onClose={() => setNumberOf(null)} onSave={(number) => void sayNumber(numberOf, number, true)} />}
       {dialog && (
         <DepartmentWindow
           dialog={dialog}

@@ -3,6 +3,7 @@ import { adminHref } from '../shared/model'
 import type { Address } from '../shared/api'
 import type { Attention } from '../security/api'
 import type { Read as SecurityRead } from '../security/model'
+import { askedSite, type EmergencySite } from '../shared/emergency/emergency'
 import type { FillAnswer, SetupAnswer } from './api'
 import type { DepartmentTick, FillPlan } from './fill'
 
@@ -23,6 +24,7 @@ import type { DepartmentTick, FillPlan } from './fill'
  *   places       GET /admin/setup            every active plant has a goods-in place, one on hold, a store and one for finished goods
  *   morningRun   GET /admin/setup            the plan runs every day at every active plant (it works out what to buy)
  *   helpCalls    GET /admin/setup            every active site with a floor has help buttons
+ *   emergency    GET /admin/setup            the office said of every active site that the number to call when someone is badly hurt is right
  *   letter       GET /privacy/overview       the worker notice is in force (without it no floor record names a worker: the law)
  *   workData     GET /privacy/overview       a signed DPIA is stored (the same)
  *   device       GET /auth/floor/devices     a tablet or phone is connected; one that waits for its code is "Waiting"
@@ -71,7 +73,7 @@ export const READ_RIGHTS: Readonly<Record<ReadName, string | null>> = {
   workers: 'workers.view',
 }
 
-export const POINT_IDS = ['company', 'site', 'tax', 'einvoice', 'numbers', 'sizes', 'departments', 'mail', 'baskets', 'places', 'morningRun', 'helpCalls', 'letter', 'workData', 'device', 'printer', 'people'] as const
+export const POINT_IDS = ['company', 'site', 'tax', 'einvoice', 'numbers', 'sizes', 'departments', 'mail', 'baskets', 'places', 'morningRun', 'helpCalls', 'emergency', 'letter', 'workData', 'device', 'printer', 'people'] as const
 export type PointId = (typeof POINT_IDS)[number]
 export const ITALY_POINTS: readonly PointId[] = ['tax', 'einvoice']
 
@@ -89,6 +91,7 @@ export const POINT_READ: Readonly<Record<PointId, ReadName>> = {
   places: 'setup',
   morningRun: 'setup',
   helpCalls: 'setup',
+  emergency: 'setup',
   letter: 'privacy',
   workData: 'privacy',
   device: 'devices',
@@ -108,6 +111,8 @@ export interface Point {
   readonly action?: { readonly label: PointAction; readonly href: string }
   /** The page where it lives: the point's name is the link. */
   readonly href?: string
+  /** The point is a question, answered here: is this the number of the site? Answered: it may still be changed. */
+  readonly emergency?: EmergencySite
 }
 
 export interface ReadyLists {
@@ -133,9 +138,10 @@ export interface OverviewViewModel {
   logins?: { readonly mayMake: boolean; readonly maySee: boolean }
 }
 
-/** `made`: what "Fill in" made; `said`: a key of `products-route` (a department act, in the departments window's own words); `problem`: a key of `admin`. */
+/** `emergency`: a site's number to call was said to be right. `made`: what "Fill in" made; `said`: a key of `products-route` (a department act, in the departments window's own words); `problem`: a key of `admin`. */
 export type SetupNotice =
   | { readonly kind: 'made'; readonly answer: FillAnswer }
+  | { readonly kind: 'emergency'; readonly name: string; readonly number: string }
   | { readonly kind: 'said'; readonly tone: 'success' | 'danger'; readonly key: string; readonly params?: Readonly<Record<string, string | number>> }
   | { readonly kind: 'problem'; readonly key: string }
 
@@ -302,6 +308,22 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     return point('helpCalls', said('open', 'detail.helpCalls.open', names), door)
   }
 
+  const emergency = (): Point => {
+    if (setup.state !== 'ok') return point('emergency', pending(setup))
+    const part = setup.value.emergency
+    if (!part) return point('emergency', notYours('devices.view'))
+    if (part.sites.length === 0) return point('emergency', said('blocked', 'detail.blocked.site'))
+    const asked = askedSite(part.sites)
+    if (asked) {
+      const params = { name: asked.name, number: asked.number }
+      return asked.may ? { ...point('emergency', said('open', 'detail.emergency.open', params)), emergency: asked } : point('emergency', said('open', 'detail.emergency.notMine', params))
+    }
+    const numbers = [...new Set(part.sites.map((entry) => entry.number))]
+    const done = point('emergency', numbers.length === 1 ? said('done', 'detail.emergency.done', { number: numbers[0]! }) : said('done', 'detail.emergency.doneMany', { numbers: namesOf(part.sites.map((entry) => `${entry.name} ${entry.number}`)) }))
+    // One site: its number is changed here; several: on each site's own page.
+    return part.sites.length === 1 && part.sites[0]!.may ? { ...done, emergency: part.sites[0]! } : { ...done, ...(admin('/companies') ? { href: admin('/companies')! } : {}) }
+  }
+
   const duty = (id: 'letter' | 'workData', key: string, view: string): Point => {
     const { privacy } = facts
     if (privacy.state !== 'ok') return point(id, pending(privacy))
@@ -343,7 +365,7 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
 
   return {
     order: [company(), site(), ...(inItaly.length > 0 ? [tax(), einvoice()] : []), numbers(), sizes(), departments(), mail()],
-    floor: [baskets(), places(), morningRun(), helpCalls(), duty('letter', 'workerNotice', 'notices'), duty('workData', 'dpia', 'dpia'), device(), printer(), people()],
+    floor: [baskets(), places(), morningRun(), helpCalls(), emergency(), duty('letter', 'workerNotice', 'notices'), duty('workData', 'dpia', 'dpia'), device(), printer(), people()],
   }
 }
 

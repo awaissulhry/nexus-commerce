@@ -9,6 +9,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { assertCsrf } from '../sessions/cookies'
 import type { OfficeAuth } from '../sessions/office-auth'
 import { deviceCookieOf, setDeviceCookie } from './cookies'
+import { siteEmergencyNumber } from './emergency'
 import { badgeOnlySignIn, floorCommand, floorContext, isLiveSession, liveDevice, SESSION_SELECT, siteScope, type FloorDevice } from './store'
 import { floorHash, mintSiteToken, parseSiteToken, type SiteToken } from './tokens'
 import type { DEVICE_NETWORKS } from './contract'
@@ -100,7 +101,7 @@ export async function deviceInfoOf(client: FactoryClient, device: FloorDevice, n
     line,
     speech: { lang: speechLang(tenant.defaultLocale) },
     // owr-a-gh7 (A3): the site's clock as the contract names it.
-    site: { id: site.id, code: site.code, name: site.name, floorLocales: site.floorLocales, timeZone: site.timezone },
+    site: { id: site.id, code: site.code, name: site.name, floorLocales: site.floorLocales, timeZone: site.timezone, emergencyNumber: await siteEmergencyNumber(client, device.siteId) },
     defaultLocale: tenant.defaultLocale,
     signIn: { badgeOnly },
     operatorSignedIn: current !== null && isLiveSession(current, now),

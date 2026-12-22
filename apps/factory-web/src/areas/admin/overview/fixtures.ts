@@ -52,10 +52,11 @@ export const EMPTY_SETUP: SetupAnswer = {
   places: { sites: [{ ...plant, places: 0, missing: USUAL_PLACES.map(({ kind, name }) => ({ kind, name: name.en })), may: true }] },
   morningRun: { usual: USUAL_RUN_TIME, sites: [{ ...plant, at: null, may: true }] },
   helpCalls: { sites: [{ ...plant, calls: 0, missing: USUAL_CALLS.length, may: true }] },
+  emergency: { sites: [{ ...plant, number: '112', start: '112', confirmed: false, may: true }] },
   machines: { may: true, types: 0, missing: 14 },
 }
 /** The parts that are about sites, while there is none. */
-export const NO_SITES = { baskets: { sites: [] }, places: { sites: [] }, morningRun: { usual: USUAL_RUN_TIME, sites: [] }, helpCalls: { sites: [] } } satisfies Partial<SetupAnswer>
+export const NO_SITES = { baskets: { sites: [] }, places: { sites: [] }, morningRun: { usual: USUAL_RUN_TIME, sites: [] }, helpCalls: { sites: [] }, emergency: { sites: [] } } satisfies Partial<SetupAnswer>
 export const FULL_SETUP: SetupAnswer = {
   numbers: { companies: [{ ...EMPTY_SETUP.numbers!.companies[0]!, missing: [] }] },
   sizes: { may: true, lists: 2, missing: [] },
@@ -64,6 +65,7 @@ export const FULL_SETUP: SetupAnswer = {
   places: { sites: [{ ...plant, places: 4, missing: [], may: true }] },
   morningRun: { usual: USUAL_RUN_TIME, sites: [{ ...plant, at: USUAL_RUN_TIME, may: true }] },
   helpCalls: { sites: [{ ...plant, calls: USUAL_CALLS.length, missing: 0, may: true }] },
+  emergency: { sites: [{ ...plant, number: '112', start: '112', confirmed: true, may: true }] },
   machines: { may: true, types: 8, missing: 0 },
 }
 

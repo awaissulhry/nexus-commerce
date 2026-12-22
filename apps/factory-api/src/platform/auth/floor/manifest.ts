@@ -34,6 +34,7 @@ export const manifest = defineManifest({
   'PATCH /auth/floor/devices/:deviceId': { audiences: ['office'], permission: 'devices.manage', scope: 'record' },
   'POST /auth/floor/devices/:deviceId/revoke': { audiences: ['office'], permission: 'devices.revoke', scope: 'record' },
   'GET /auth/floor/sites/:siteId/settings': { audiences: ['office'], permission: 'devices.view', scope: 'record' },
+  'PUT /auth/floor/sites/:siteId/emergency': { audiences: ['office'], permission: 'devices.manage', scope: 'record' },
   'PUT /auth/floor/sites/:siteId/settings': { audiences: ['office'], permission: 'devices.manage', scope: 'record' },
 
   'GET /auth/floor/workers': { audiences: ['office'], permission: 'workers.view', scope: 'record' },

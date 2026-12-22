@@ -361,7 +361,30 @@ describe('idle sign-out (PLT-060)', () => {
   it('checks the site settings', async () => {
     expect((await send(office, 'PUT', `/auth/floor/sites/${p1.id}/settings`, { idleMinutes: 0, shiftEnds: ['25:00'] })).status).toBe(400)
     // owr-s5-ov-c3b (pin moved; C23): the settings carry the site's crew size (4 by default).
-    expect((await office.get(`/auth/floor/sites/${p2.id}/settings`)).body).toEqual({ siteId: p2.id, idleMinutes: 10, shiftEnds: [], badgeOnlySignIn: false, crewMaxMembers: 4, timeZone: 'Europe/Rome', version: null })
+    expect((await office.get(`/auth/floor/sites/${p2.id}/settings`)).body).toEqual({ siteId: p2.id, idleMinutes: 10, shiftEnds: [], badgeOnlySignIn: false, crewMaxMembers: 4, timeZone: 'Europe/Rome', emergency: { siteId: p2.id, number: '112', start: '112', confirmed: false }, version: null })
+  })
+
+  it('the number to call when someone is badly hurt: the country’s until the office types another; "yes, right" is written with who and when', async () => {
+    const site = await addSite(alpha, 'EMERG')
+    const url = `/auth/floor/sites/${site.id}/emergency`
+    const device = await tablet(site)
+    const shown = async () => (await device.browser.get('/floor/device')).body.site.emergencyNumber
+    expect(await shown()).toBe('112')
+    // A factory in Pakistan starts with its own number.
+    await admin(`UPDATE "Site" SET address = '{"country":"PK"}'::jsonb WHERE id = $1`, [site.id])
+    expect(await shown()).toBe('1122')
+    // As it stands: said to be right, and it still follows the site's country.
+    expect((await send(office, 'PUT', url, { number: '1122' })).body).toEqual({ siteId: site.id, number: '1122', start: '1122', confirmed: true })
+    expect((await admin('SELECT "emergencyNumber" AS own, "emergencyConfirmedById" IS NOT NULL AS by, "emergencyConfirmedAt" IS NOT NULL AS at FROM "FloorSettings" WHERE id = $1', [site.id]))[0]).toEqual({ own: null, by: true, at: true })
+    // Another one, and back to the country's.
+    expect((await send(office, 'PUT', url, { number: ' 0300  1234567 ' })).body).toMatchObject({ number: '0300 1234567', confirmed: true })
+    expect(await shown()).toBe('0300 1234567')
+    const [audit] = await admin(`SELECT "before", "after" FROM "AuditLog" WHERE action = 'devices.setEmergencyNumber' AND "recordId" = $1::uuid ORDER BY "at" DESC LIMIT 1`, [site.id])
+    expect(audit).toMatchObject({ before: { emergencyNumber: '1122', confirmed: true }, after: { emergencyNumber: '0300 1234567' } })
+    expect((await send(office, 'PUT', url, { number: null })).body).toMatchObject({ number: '1122', confirmed: true })
+    // A number no phone can call is refused; the floor times stay as they are.
+    for (const number of ['1', 'ask me', '112/118']) expect((await send(office, 'PUT', url, { number })).status, number).toBe(400)
+    expect((await office.get(`/auth/floor/sites/${site.id}/settings`)).body).toMatchObject({ idleMinutes: 10, emergency: { number: '1122', confirmed: true } })
   })
 })
 

@@ -20,6 +20,7 @@ import type { FloorCredentials } from './contract'
 import { arriveOnCrew, crewViewOf, type Started } from './crew-arrive'
 import { readOpenCrew, settleCrew } from './crew-store'
 import { modeRulesOf, requireDevice, shownLine, STATION_SELECT, stationRef, type DeviceRequest } from './device'
+import { siteEmergencyNumber } from './emergency'
 import { floorStepUpUntil } from './step-up'
 import { badgeOnlySignIn, endSessions, floorCommand, floorContext, liveDevice, SESSION_SELECT, deviceTiming, siteCrewSize, siteScope, type FloorDevice } from './store'
 import { floorHash, mintSessionToken, parseSessionToken, parseSiteToken } from './tokens'
@@ -342,7 +343,7 @@ export async function floorMe(auth: OfficeAuth, request: FastifyRequest) {
   const context = requireContext(request)
   const session = floorSessionOf(request)
   const { device } = session
-  const { site, station, notice, timing, line, crew, crewSize } = await request.withClient(async (client) => ({
+  const { site, station, notice, timing, line, crew, crewSize, emergencyNumber } = await request.withClient(async (client) => ({
     // owb-fl-f1b: + the site's floor languages (the floor app offers a language only where the site lists it).
     site: await client.site.findUniqueOrThrow({ where: { id: device.siteId }, select: { id: true, code: true, name: true, floorLocales: true } }),
     station: device.stationId ? await client.station.findUnique({ where: { id: device.stationId }, select: STATION_SELECT }) : null,
@@ -352,6 +353,7 @@ export async function floorMe(auth: OfficeAuth, request: FastifyRequest) {
     crew: await readOpenCrew(client, device.id),
     // owr-s5-ov-c3b (BLOCKS.md C23): the crew strip's size is the site's setting.
     crewSize: await siteCrewSize(client, device.siteId),
+    emergencyNumber: await siteEmergencyNumber(client, device.siteId),
   }))
   const stepUpUntil = floorStepUpUntil(session.pinVerifiedAt)
   return {
@@ -363,7 +365,7 @@ export async function floorMe(auth: OfficeAuth, request: FastifyRequest) {
     crew: crewViewOf(crew, auth.clock.now(), crewSize),
     speech: { lang: speechLang(session.worker.locale) },
     // owr-a-gh7 (A3): the site's clock (siteTiming: Site.timezone, or the default).
-    site: { ...site, timeZone: timing.timeZone },
+    site: { ...site, timeZone: timing.timeZone, emergencyNumber },
     scanTag: tenantTag(device.tenantId),
     session: {
       startedAt: toUtcIso(session.startedAt),
