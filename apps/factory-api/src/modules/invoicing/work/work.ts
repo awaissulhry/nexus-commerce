@@ -16,6 +16,7 @@ import { serverClock } from '../../../core/time'
 import { openInvoices, settingsFor } from '../../receivables/store'
 import { invoiceWall } from '../invoices'
 import { mayOn, officeContextOf, type Reader } from '../store'
+import { priceHoldsInvoice } from '../../sales/order-price/may-invoice'
 import { ddtDeadlines } from '../from-shipment/deadlines'
 import { shippedNotInvoiced } from '../from-shipment/queue'
 import { orderPrices, readDdts } from '../from-shipment/store'
@@ -51,7 +52,7 @@ async function goodsOf(caller: CommandCaller, companyId: string | undefined) {
     what: [...new Set(lines.flatMap((line) => (line.description ? [line.description] : [])))].slice(0, 2).join(', ') || null,
     amount: asMoney('price', lines.reduce((sum, line) => sum + ((line.netAmount as number | null) ?? 0), 0)),
     currency: lines.map((line) => prices.get(line.salesOrderLineId)?.currency).find((value) => value !== undefined) ?? 'EUR',
-    noPrice: lines.some((line) => prices.get(line.salesOrderLineId)?.priceToFollow === true),
+    lineIds: lines.map((line) => line.salesOrderLineId),
   })
   const rows = customers.flatMap((customer) => {
     const party = { id: customer.partyId, name: names.get(customer.partyId) ?? customer.legalName }
@@ -70,7 +71,11 @@ async function goodsOf(caller: CommandCaller, companyId: string | undefined) {
       ),
     ]
   })
-  return page(rows.sort((a, b) => a.daysLeft - b.daysLeft || a.leftOn.localeCompare(b.leftOn) || a.key.localeCompare(b.key)))
+  const shown = page(rows.sort((a, b) => a.daysLeft - b.daysLeft || a.leftOn.localeCompare(b.leftOn) || a.key.localeCompare(b.key)))
+  // The rule the invoice itself asks (no price yet, or the customer did not agree to it), so no row looks ready that the press would refuse.
+  // Asked for the rows that are shown only: it reads each order's history.
+  const holds = await caller.withClient((db) => priceHoldsInvoice(db, shown.rows.flatMap((row) => row.lineIds)))
+  return { count: shown.count, rows: shown.rows.map(({ lineIds, ...row }) => ({ ...row, noPrice: lineIds.some((id) => holds.has(id)) })) }
 }
 
 async function refusedOf(db: Reader, where: Prisma.InvoiceWhereInput, now: Date) {

@@ -32,7 +32,7 @@ export const workContract = defineContract({
           /** Net, at the order's prices. */
           amount: money.price(z.number().int()),
           currency: z.string(),
-          /** An order line whose price is still to follow: the price first. */
+          /** A line with no price yet, or with one the customer did not agree to (sales/order-price/may-invoice): the price first. */
           noPrice: notMoney(z.boolean()),
           until: businessDate(),
           daysLeft: z.number().int(),
