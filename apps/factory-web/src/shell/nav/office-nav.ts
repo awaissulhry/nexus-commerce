@@ -342,6 +342,7 @@ export const OFFICE_PAGES: ReadonlySet<string> = new Set([
   '/production/floor/display',
   '/production/work-orders',
   '/production/work-orders/[id]',
+  '/quality/check',
   '/quality/inspections',
   '/quality/inspections/[id]',
   // B-W2b-127: an incoming inspection and an in-process check (the one list's other kinds); the report window and Print N reports.

@@ -1,4 +1,4 @@
-import { BarChart3, ClipboardCheck, FileWarning, Hand, ListChecks, ListTodo, ListTree, MessageSquareWarning, Scale } from 'lucide-react'
+import { BarChart3, CircleCheck, ClipboardCheck, FileWarning, Hand, ListChecks, ListTodo, ListTree, MessageSquareWarning, Scale } from 'lucide-react'
 import type { OfficeAreaNav } from '../../shell/nav/office-nav'
 
 /**
@@ -26,6 +26,8 @@ export const officeArea: OfficeAreaNav = {
         hideLabel: true,
         noCrumb: true,
         items: [
+          // The final check of finished garments and their release in one press (quality.inspections.view).
+          { id: 'quality-check', label: 'shell:nav.quality.check', href: '/quality/check', icon: CircleCheck, permission: 'quality.inspections.view' },
           // SCR-075 / SCR-076: final inspections, releases, reversals and what is on hold (quality.inspections.view).
           { id: 'quality-inspections', label: 'shell:nav.quality.inspections', href: '/quality/inspections', icon: ClipboardCheck, permission: 'quality.inspections.view' },
           // B-W2a-67 SCR-078: everything on hold — lots, hides, work orders, bundles, garments, shipments (quality.holds.view).

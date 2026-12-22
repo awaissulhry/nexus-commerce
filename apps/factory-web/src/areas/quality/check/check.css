@@ -1,0 +1,268 @@
+/*
+ * Quality check LAYOUT: the tabs, the list beside the pane (one under the other on a narrow screen), the group cards and the dialogs'
+ * forms. The controls are the design system's; semantic tokens only. The shared quality parts are _shared/quality.css.
+ */
+.fw-qc-tabs {
+  padding: 0 var(--nds-space-14);
+}
+
+.fw-qc-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  border-top: 1px solid var(--nds-border-subtle);
+}
+
+.fw-qc-list {
+  min-width: 0;
+  border-inline-end: 1px solid var(--nds-border-subtle);
+}
+
+.fw-qc-show {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-10) var(--nds-space-14);
+}
+
+.fw-qc-scroll {
+  overflow-x: auto;
+  border-top: 1px solid var(--nds-border-subtle);
+}
+
+.fw-qc-table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--nds-text);
+  font-size: var(--nds-font-size-sm);
+}
+
+.fw-qc-table th,
+.fw-qc-table td {
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border-top: 1px solid var(--nds-border-subtle);
+  text-align: start;
+  vertical-align: middle;
+}
+
+.fw-qc-table thead th,
+.fw-qc-group th {
+  background: var(--nds-surface-sunken);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.fw-qc-table thead th {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+}
+
+.fw-qc-table .fw-qc-tick {
+  width: 1px;
+  padding-inline-end: 0;
+}
+
+.fw-qc-row {
+  cursor: pointer;
+}
+
+.fw-qc-row:hover {
+  background: var(--nds-surface-hover);
+}
+
+.fw-qc-row[data-on='true'] {
+  background: var(--nds-primary-soft);
+}
+
+.fw-qc-piece {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  min-width: 0;
+}
+
+.fw-qc-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+
+.fw-qc-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-4);
+}
+
+.fw-qc-tags:empty {
+  display: none;
+}
+
+.fw-qc-name,
+.fw-qc-strong {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--nds-text-strong);
+  font: inherit;
+  font-weight: var(--nds-font-weight-semibold);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.fw-qc-name {
+  cursor: pointer;
+}
+
+.fw-qc-name:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+  border-radius: var(--nds-radius-xs);
+}
+
+.fw-qc-end {
+  justify-content: flex-end;
+}
+
+/* ── the pieces chosen ── */
+.fw-qc-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+  padding: var(--nds-space-14);
+}
+
+.fw-qc-pick {
+  margin: auto;
+}
+
+.fw-qc-head,
+.fw-qc-bar,
+.fw-qc-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8) var(--nds-space-10);
+}
+
+.fw-qc-bar {
+  justify-content: space-between;
+}
+
+.fw-qc-head h2 {
+  margin: 0;
+  color: var(--nds-text-strong);
+  font-size: var(--nds-font-size-md);
+  font-weight: var(--nds-font-weight-bold);
+}
+
+.fw-qc-groups,
+.fw-qc-points {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fw-qc-group-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8) var(--nds-space-10);
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-lg);
+}
+
+.fw-qc-group-card[data-state='wrong'] {
+  border-color: var(--nds-warning-border);
+  background: var(--nds-warning-soft);
+}
+
+.fw-qc-group-icon {
+  display: inline-flex;
+  width: 18px;
+  color: var(--nds-success-text);
+}
+
+.fw-qc-group-card[data-state='wrong'] .fw-qc-group-icon {
+  color: var(--nds-warning-text);
+}
+
+.fw-qc-points {
+  flex-basis: 100%;
+  gap: var(--nds-space-6);
+}
+
+.fw-qc-points li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-6);
+}
+
+.fw-qc-fault {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--nds-space-8);
+}
+
+.fw-qc-fault label {
+  display: flex;
+  flex: 1 1 16rem;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+
+.fw-qc-foot > :last-child:not(:first-child, .nds-btn) {
+  margin-inline-start: auto;
+}
+
+/* ── the dialogs ── */
+.fw-qc-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+}
+
+.fw-qc-form p {
+  margin: 0;
+}
+
+.fw-qc-form fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fw-qc-form legend {
+  margin-bottom: var(--nds-space-6);
+  padding: 0;
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.fw-qc-words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}
+
+@media (max-width: 1023px) {
+  .fw-qc-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fw-qc-list {
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--nds-border-subtle);
+  }
+}

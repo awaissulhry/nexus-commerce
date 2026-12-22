@@ -1,0 +1,256 @@
+import { businessDate } from '@nexus/factory-domain/core/time'
+import { CHECK_ITEMS, NOTE_MAX, SOFT_CHECKLIST_CODES } from '@nexus/factory-domain/quality/final/rules'
+import { notOnIt } from '@nexus/factory-domain/quality/final/tiles'
+import type { CheckBasket, Checks, PassBody, PassResult, WaitingRow } from './api'
+
+/**
+ * The Quality check page's rules, without React or the network.
+ *
+ *   the lists    Waiting (to check, or checked and waiting for the release), Not good (being mended), Released
+ *   a choice     one or many baskets of ONE kind: to check here, or checked and to be released; a check that runs on its own page opens there
+ *   the points   the nine of the final check in three groups, and the step's own list (Stitching, Measures …) under Garment. Each stands on
+ *                the screen by its name; "All good" ticks the ones that stand there. The ticks are for the baskets chosen then: another basket
+ *                chosen later has been looked at by nobody yet, so the ticks go
+ *   not good     of ONE basket and one point. A small one may pass with a few words, and a second person then releases that basket; a point
+ *                the law asks (or the step's own) cannot: the basket goes back
+ *   the press    a client id for each basket, kept until an answer came: pressed again after a lost answer, nothing is done twice
+ */
+
+export const CHECK_NS = 'quality-check'
+
+export const TABS = ['waiting', 'notGood', 'released'] as const
+export type CheckTab = (typeof TABS)[number]
+export const tabOf = (value: string | null | undefined): CheckTab => ((TABS as readonly string[]).includes(value ?? '') ? (value as CheckTab) : 'waiting')
+
+/** CHECK: checked on this page. RELEASE: its check is signed, its release waits. PAGE: its check runs on a page of its own. */
+export type RowKind = 'CHECK' | 'RELEASE' | 'PAGE'
+export const kindOf = (row: Pick<WaitingRow, 'state' | 'way'>): RowKind => (row.state !== 'TO_CHECK' ? 'RELEASE' : row.way.way === 'TILES' ? 'CHECK' : 'PAGE')
+
+/** The most baskets one press takes (the API's own limit). */
+export const MAX_CHOSEN = 50
+
+// ---- the list ---------------------------------------------------------------------------------------------------------------------
+
+/** What the list shows: all, the late ones first, or one customer (its code). */
+export type Show = { readonly kind: 'all' } | { readonly kind: 'late' } | { readonly kind: 'customer'; readonly code: string }
+export const SHOW_ALL: Show = Object.freeze({ kind: 'all' })
+
+type Customer = WaitingRow['customer']
+export const customerName = (customer: Customer): string | null => customer.name ?? customer.code
+
+/** The customers of a list, each once, by name. */
+export function customersOf(rows: readonly { readonly customer: Customer }[]): { readonly code: string; readonly name: string }[] {
+  const found = new Map<string, string>()
+  for (const { customer } of rows) if (customer.code) found.set(customer.code, customer.name ?? customer.code)
+  return [...found].map(([code, name]) => ({ code, name })).sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** "Jacket · L" */
+export const pieceName = (row: Pick<WaitingRow, 'label' | 'size'>): string => [row.label, row.size].filter(Boolean).join(' · ')
+
+export interface Group<Row> {
+  readonly key: string
+  readonly customer: string | null
+  readonly order: string
+  readonly rows: readonly Row[]
+}
+
+/** The rows under their order, in the list's own order (the longest there first); "Late first" puts the orders with a late basket on top. */
+export function groupsOf<Row extends Pick<WaitingRow, 'customer' | 'orderNumber' | 'workOrderNumber' | 'salesOrderId' | 'workOrderId' | 'late'>>(rows: readonly Row[], show: Show): Group<Row>[] {
+  const groups = new Map<string, Row[]>()
+  for (const row of rows) {
+    if (show.kind === 'customer' && row.customer.code !== show.code) continue
+    const key = row.salesOrderId ?? row.workOrderId
+    groups.set(key, [...(groups.get(key) ?? []), row])
+  }
+  const list = [...groups].map(([key, members]) => ({
+    key,
+    customer: customerName(members[0]!.customer),
+    order: members[0]!.orderNumber ?? members[0]!.workOrderNumber,
+    rows: show.kind === 'late' ? [...members].sort((a, b) => Number(b.late) - Number(a.late)) : members,
+  }))
+  return show.kind === 'late' ? list.sort((a, b) => Number(b.rows.some((row) => row.late)) - Number(a.rows.some((row) => row.late))) : list
+}
+
+/** Since when: today its time, yesterday the word, before that the day. */
+export function sinceOf(at: string | null, now: Date): { readonly kind: 'none' | 'time' | 'yesterday' | 'date' } {
+  if (!at) return { kind: 'none' }
+  const day = businessDate(new Date(at))
+  if (day === businessDate(now)) return { kind: 'time' }
+  return { kind: day === businessDate(new Date(now.getTime() - 24 * 60 * 60 * 1000)) ? 'yesterday' : 'date' }
+}
+
+// ---- the choice -------------------------------------------------------------------------------------------------------------------
+
+/** A tick on a row: off, on beside its own kind, or (another kind) alone. A check with a page of its own is never one of many. */
+export function toggled(chosen: readonly string[], row: WaitingRow, rows: readonly WaitingRow[]): readonly string[] {
+  if (chosen.includes(row.bundleId)) return chosen.filter((id) => id !== row.bundleId)
+  const kind = kindOf(row)
+  const same = chosen.length > 0 && kind !== 'PAGE' && rows.filter((other) => chosen.includes(other.bundleId)).every((other) => kindOf(other) === kind)
+  return same && chosen.length < MAX_CHOSEN ? [...chosen, row.bundleId] : same ? chosen : [row.bundleId]
+}
+
+/** Every basket shown that is checked here; with none of those, every one that waits for its release. */
+export function allOf(rows: readonly WaitingRow[]): readonly string[] {
+  const of = (kind: RowKind) => rows.filter((row) => kindOf(row) === kind && !row.onHold).map((row) => row.bundleId)
+  const check = of('CHECK')
+  return (check.length > 0 ? check : of('RELEASE')).slice(0, MAX_CHOSEN)
+}
+
+/** What was looked at and what is wrong, for the baskets chosen. */
+export interface Draft {
+  readonly marks: Readonly<Record<string, 'GOOD' | 'NOT_ON_IT'>>
+  /** By basket, by point: the words it may pass with ('' while none are written). */
+  readonly faults: Readonly<Record<string, Readonly<Record<string, string>>>>
+  readonly statement: boolean
+}
+export const NEW_DRAFT: Draft = Object.freeze({ marks: {}, faults: {}, statement: false })
+
+/** The draft for a new choice: a basket added has been looked at by nobody, so the ticks go; one taken away takes its faults with it. */
+export function draftFor(draft: Draft, before: readonly string[], after: readonly string[]): Draft {
+  if (after.length === 0 || after.some((id) => !before.includes(id))) return NEW_DRAFT
+  return { ...draft, faults: Object.fromEntries(Object.entries(draft.faults).filter(([id]) => after.includes(id))) }
+}
+
+// ---- the points -------------------------------------------------------------------------------------------------------------------
+
+export const GROUPS = ['LABELS', 'GARMENT', 'ARMOUR'] as const
+export type GroupId = (typeof GROUPS)[number]
+export interface Point {
+  /** The code of a point of the final check, or `step:<code>` for one of the step's own list. */
+  readonly key: string
+  readonly group: GroupId
+  /** The step's own words; null: a point of the final check (the page's catalogue has its words). */
+  readonly words: string | null
+  /** It may pass with a few words when it is not quite good. */
+  readonly soft: boolean
+  readonly required: boolean
+}
+const STEP = 'step:'
+const FINAL_POINTS: readonly Point[] = CHECK_ITEMS.map((item) => ({ key: item.code, group: item.group as GroupId, words: null, soft: (SOFT_CHECKLIST_CODES as readonly string[]).includes(item.code), required: true }))
+
+/** The step's own list without its photos and without the tiles that only ask the points. */
+const ownSteps = (basket: CheckBasket) => (basket.quality?.steps ?? []).filter((step) => !step.photo && (step.points ?? []).length === 0)
+
+/** The points that stand on the screen for these baskets: the step's own list (each word once), then the nine. */
+export function pointsOf(baskets: readonly CheckBasket[]): readonly Point[] {
+  const own = new Map<string, Point>()
+  for (const step of baskets.flatMap(ownSteps)) if (!own.has(step.code)) own.set(step.code, { key: `${STEP}${step.code}`, group: 'GARMENT', words: step.words, soft: false, required: step.required })
+  return [...own.values(), ...FINAL_POINTS]
+}
+
+export const allGood = (points: readonly Point[], draft: Draft): Draft => ({ ...draft, marks: Object.fromEntries(points.map((point) => [point.key, draft.marks[point.key] ?? 'GOOD'])) })
+export const isAllMarked = (points: readonly Point[], draft: Draft): boolean => points.every((point) => draft.marks[point.key] !== undefined)
+
+/** One point's answer; pressed again it is open. Only a point of the final check can be "not on this garment". */
+export function marked(draft: Draft, key: string, mark: 'GOOD' | 'NOT_ON_IT'): Draft {
+  const { [key]: before, ...others } = draft.marks
+  return { ...draft, marks: before === mark ? others : { ...others, [key]: mark } }
+}
+
+export function faulted(draft: Draft, bundleId: string, key: string, note: string | null): Draft {
+  const { [key]: _before, ...others } = draft.faults[bundleId] ?? {}
+  return { ...draft, faults: { ...draft.faults, [bundleId]: note === null ? others : { ...others, [key]: note } } }
+}
+
+export interface Fault {
+  readonly bundleId: string
+  readonly key: string
+  readonly note: string
+}
+export const faultsOf = (draft: Draft): Fault[] => Object.entries(draft.faults).flatMap(([bundleId, faults]) => Object.entries(faults).map(([key, note]) => ({ bundleId, key, note })))
+
+/** The points nobody answered yet for a basket: not ticked, and not said to be faulty. */
+const openFor = (points: readonly Point[], draft: Draft, bundleId: string): Point[] =>
+  points.filter((point) => point.required && draft.marks[point.key] === undefined && draft.faults[bundleId]?.[point.key] === undefined)
+export const openCount = (points: readonly Point[], draft: Draft, chosen: readonly string[]): number => new Set(chosen.flatMap((id) => openFor(points, draft, id).map((point) => point.key))).size
+
+export const NOTE_MIN = 3
+export { NOTE_MAX }
+
+/** Why the press waits, as a message key; null: it may go. */
+export function pressHeld(input: { readonly rows: readonly WaitingRow[]; readonly baskets: readonly CheckBasket[] | null; readonly points: readonly Point[]; readonly draft: Draft }): { readonly key: string; readonly count?: number } | null {
+  const { rows, baskets, points, draft } = input
+  if (baskets === null) return { key: 'held.reading' }
+  if (rows.some((row) => row.onHold)) return { key: 'held.onHold' }
+  if (baskets.some((basket) => basket.check?.rights?.mayPass !== true)) return { key: 'held.noRight' }
+  const faults = faultsOf(draft)
+  if (faults.length > 0 && baskets.some((basket) => basket.check?.rights?.mayOverFault !== true)) return { key: 'held.noFaultRight' }
+  if (faults.some((fault) => fault.note.trim().length < NOTE_MIN)) return { key: 'held.words' }
+  const open = openCount(points, draft, rows.map((row) => row.bundleId))
+  if (open > 0) return { key: 'held.points', count: open }
+  if (baskets.some((basket) => basket.check?.rights?.statementNeeded) && !draft.statement) return { key: 'held.statement' }
+  return null
+}
+
+/** Of the baskets chosen: the ones this press releases, and the ones a second person must release. */
+export function splitOf(rows: readonly WaitingRow[], draft: Draft): { readonly now: readonly WaitingRow[]; readonly second: readonly WaitingRow[] } {
+  const asks = (row: WaitingRow) => row.secondName || Object.keys(draft.faults[row.bundleId] ?? {}).length > 0
+  return { now: rows.filter((row) => !asks(row)), second: rows.filter(asks) }
+}
+
+/** What the press sends for one basket: exactly the points and the steps of ITS OWN list that were ticked, and its faults. */
+export function passBody(row: WaitingRow, basket: CheckBasket | undefined, draft: Draft, clientEventId: string): PassBody {
+  if (kindOf(row) === 'RELEASE') return { bundleId: row.bundleId, clientEventId }
+  const faults = draft.faults[row.bundleId] ?? {}
+  const own = basket ? ownSteps(basket).map((step) => step.code) : []
+  return {
+    bundleId: row.bundleId,
+    clientEventId,
+    points: FINAL_POINTS.flatMap(({ key }) => (faults[key] !== undefined || draft.marks[key] === undefined ? [] : [draft.marks[key] === 'NOT_ON_IT' ? notOnIt(key) : key])),
+    steps: own.filter((code) => draft.marks[`${STEP}${code}`] === 'GOOD'),
+    ...(Object.keys(faults).length > 0 ? { faults: Object.entries(faults).map(([code, note]) => ({ code, note: note.trim() })) } : {}),
+    ...(basket?.check?.rights?.statementNeeded && draft.statement ? { notMakerStatement: true } : {}),
+  }
+}
+
+/** What the press did, basket by basket. */
+export interface Outcome {
+  readonly released: readonly { readonly bundleId: string; readonly code: string; readonly releaseId: string }[]
+  readonly waits: readonly { readonly bundleId: string; readonly code: string; readonly waits: NonNullable<PassResult['answer']>['waits'] }[]
+  readonly problems: readonly { readonly bundleId: string; readonly code: string; readonly message: string; readonly fix: string | null }[]
+  /** Released, but the garment label is not on the printer. */
+  readonly labels: readonly { readonly code: string; readonly problem: string }[]
+}
+export function outcomeOf(results: readonly PassResult[], codeOf: (bundleId: string) => string): Outcome {
+  return {
+    released: results.flatMap(({ bundleId, answer }) => (answer?.release ? [{ bundleId, code: answer.code, releaseId: answer.release.id }] : [])),
+    waits: results.flatMap(({ bundleId, answer }) => (answer && !answer.release ? [{ bundleId, code: answer.code, waits: answer.waits }] : [])),
+    problems: results.flatMap(({ bundleId, problem }) => (problem ? [{ bundleId, code: codeOf(bundleId), message: problem.message, fix: problem.fix }] : [])),
+    labels: results.flatMap(({ answer }) => (answer?.release && answer.labels.problem ? [{ code: answer.code, problem: answer.labels.problem }] : [])),
+  }
+}
+
+/** The waits the page has words for; another one is said with the API's own sentence. */
+export const WAIT_CODES = ['DOCUMENTS', 'CERTIFICATE', 'COMPLIANCE', 'LOTS', 'LABELS', 'SECOND_PERSON'] as const
+export const knownWait = (code: string): boolean => (WAIT_CODES as readonly string[]).includes(code)
+
+// ---- not good: send back ----------------------------------------------------------------------------------------------------------
+
+/** The steps a basket may go back to, from the one just before it: done ones of its own route before the step it stands at. */
+export function backStepsOf(basket: CheckBasket): CheckBasket['route']['steps'] {
+  const at = basket.route.steps.findIndex((step) => step.operationId === basket.place.operationId)
+  return at <= 0 ? [] : basket.route.steps.slice(0, at).filter((step) => step.state !== 'SKIPPED').reverse()
+}
+
+/** The baskets that go back with one act each work order (a step belongs to one), and the step each goes to. */
+export function backMoves(rows: readonly WaitingRow[], baskets: readonly CheckBasket[], chosenStep: string | null): { readonly toOperationId: string; readonly bundleIds: readonly string[] }[] {
+  return baskets.flatMap((basket) => {
+    const steps = backStepsOf(basket)
+    const to = steps.find((step) => step.operationId === chosenStep) ?? steps[0]
+    const bundleIds = rows.filter((row) => row.workOrderId === basket.basket.workOrderId).map((row) => row.bundleId)
+    return to && bundleIds.length > 0 ? [{ toOperationId: to.operationId, bundleIds }] : []
+  })
+}
+
+/** One basket of each work order: its baskets share the step's list, the rights and the route. */
+export const readsFor = (rows: readonly WaitingRow[]): readonly string[] => [...new Map(rows.map((row) => [row.workOrderId, row.bundleId])).values()]
+
+/** The page's live events: a check, a release, a scan or a move may change a list. */
+export const CHECK_EVENTS = ['quality.', 'production.'] as const
+
+/** The choice that still stands after the lists were read again: the baskets still there, all of one kind (somebody else may have checked one). */
+export function stillThere(chosen: readonly string[], checks: Pick<Checks, 'waiting'>): readonly string[] {
+  const rows = chosen.flatMap((id) => checks.waiting.filter((row) => row.bundleId === id))
+  return rows.filter((row) => kindOf(row) === kindOf(rows[0]!)).map((row) => row.bundleId)
+}

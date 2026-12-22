@@ -561,6 +561,8 @@ export const OFFICE: readonly TreeArea[] = [
         labelIt: 'Principali',
         hideLabel: true,
         pages: [
+          // The final check and the release in one press; the inspections list keeps every other check.
+          { id: 'quality.check', title: 'Quality check', titleIt: 'Controllo qualità', wave: 'owr', href: '/quality/check' },
           { id: 'quality.inspections', title: 'Inspections', titleIt: 'Ispezioni', wave: 'W1', href: '/quality/inspections' },
           // W2a: B-W2a-67 Holds (SCR-078).
           { id: 'quality.holds', title: 'Holds', titleIt: 'Blocchi', wave: 'W2a', href: '/quality/holds' },

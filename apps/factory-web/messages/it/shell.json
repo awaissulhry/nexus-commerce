@@ -181,6 +181,7 @@
     "quality": {
       "area": "Qualità",
       "main": "Principali",
+      "check": "Controllo qualità",
       "inspections": "Ispezioni",
       "holds": "Blocchi",
       "settings": "Impostazioni",

@@ -1,0 +1,216 @@
+import { createElement, type ReactElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import type { ApiClient, HttpMethod, RequestOptions } from '../../../lib/api/client'
+import { messagesFor } from '../../../lib/i18n/messages'
+import { I18nProvider } from '../../../lib/i18n/provider'
+import { passBaskets, sendBack } from './api'
+import { checkBasket, checksRead, releasedRow, waitingRow } from './fixtures'
+import { allGood, allOf, backMoves, CHECK_NS, customersOf, draftFor, faulted, groupsOf, marked, NEW_DRAFT, outcomeOf, passBody, pointsOf, pressHeld, readsFor, sinceOf, splitOf, stillThere, toggled, type Draft } from './model'
+import type { QualityCheckModel } from './view/model'
+import { QualityCheckView } from './view/QualityCheckView'
+
+/**
+ * The office's Quality check: what is chosen, what was looked at and what the press sends for each basket; a small fault and the second
+ * person; the send back; and the page's three lists. Every record says only what a person ticked on the screen.
+ */
+const L = waitingRow()
+const XL = waitingRow({ bundleId: 'bnd-2', code: 'B-000392', size: 'XL', serials: ['SA-000392'] })
+const RELEASE = waitingRow({ bundleId: 'bnd-3', code: 'B-000393', state: 'RELEASE' })
+const PLAN = waitingRow({ bundleId: 'bnd-4', code: 'B-000394', way: { way: 'PAGE', why: 'PLAN', inspectionId: null } })
+const OTHER = waitingRow({ bundleId: 'bnd-5', code: 'B-000388', customer: { code: 'SEED-C2', name: 'Seed Riders' }, salesOrderId: 'so-2', orderNumber: 'SEED-SO-0107', workOrderId: 'wo-2', late: true })
+const POINTS = pointsOf([checkBasket()])
+const GOOD = allGood(POINTS, NEW_DRAFT)
+
+describe('the list', () => {
+  it('stands under its orders; "Late first" puts the order with a late basket on top; a customer shows alone', () => {
+    const rows = [L, XL, OTHER]
+    expect(groupsOf(rows, { kind: 'all' }).map((group) => [group.customer, group.order, group.rows.length])).toEqual([['Seed Racing', 'SEED-SO-0104', 2], ['Seed Riders', 'SEED-SO-0107', 1]])
+    expect(groupsOf(rows, { kind: 'late' })[0]!.order).toBe('SEED-SO-0107')
+    expect(groupsOf(rows, { kind: 'customer', code: 'SEED-C2' })).toHaveLength(1)
+    expect(customersOf(rows).map((customer) => customer.name)).toEqual(['Seed Racing', 'Seed Riders'])
+  })
+
+  it('since: the time today, "yesterday", then the day', () => {
+    const now = new Date('2026-12-22T12:00:00.000Z')
+    expect(sinceOf('2026-12-22T08:40:00.000Z', now).kind).toBe('time')
+    expect(sinceOf('2026-12-21T08:40:00.000Z', now).kind).toBe('yesterday')
+    expect(sinceOf('2026-12-18T08:40:00.000Z', now).kind).toBe('date')
+    expect(sinceOf(null, now).kind).toBe('none')
+  })
+
+  it('a choice is of one kind; a check with a page of its own is always alone', () => {
+    const rows = [L, XL, RELEASE, PLAN]
+    expect(toggled(['bnd-1'], XL, rows)).toEqual(['bnd-1', 'bnd-2'])
+    expect(toggled(['bnd-1', 'bnd-2'], L, rows)).toEqual(['bnd-2'])
+    expect(toggled(['bnd-1'], RELEASE, rows)).toEqual(['bnd-3'])
+    expect(toggled(['bnd-1'], PLAN, rows)).toEqual(['bnd-4'])
+    expect(toggled(['bnd-4'], PLAN, rows)).toEqual([])
+    expect(allOf(rows)).toEqual(['bnd-1', 'bnd-2'])
+    expect(allOf([{ ...L, onHold: true }, RELEASE])).toEqual(['bnd-3'])
+  })
+
+  it('somebody else checked one of the chosen meanwhile: it leaves the choice', () => {
+    expect(stillThere(['bnd-1', 'bnd-2'], { waiting: [L, { ...XL, state: 'RELEASE' }] })).toEqual(['bnd-1'])
+    expect(stillThere(['bnd-1'], { waiting: [] })).toEqual([])
+  })
+})
+
+describe('what was looked at', () => {
+  it('the step\'s own list and the nine points stand there; "All good" ticks them and keeps "not on this garment"', () => {
+    expect(POINTS.map((point) => point.key)).toEqual(['step:STITCH', 'step:SIZE', 'EN17092_CLASS_LABEL', 'SIZE_LABEL', 'CE_MARK', 'CARE_LABEL', 'FIBRE_COMPOSITION', 'ANIMAL_ORIGIN_PHRASE', 'ZIPS', 'REFLECTIVES', 'ARMOUR_FITTED'])
+    const draft = allGood(POINTS, marked(NEW_DRAFT, 'ANIMAL_ORIGIN_PHRASE', 'NOT_ON_IT'))
+    expect(draft.marks.ANIMAL_ORIGIN_PHRASE).toBe('NOT_ON_IT')
+    expect(draft.marks.CE_MARK).toBe('GOOD')
+    expect(marked(draft, 'CE_MARK', 'GOOD').marks.CE_MARK).toBeUndefined()
+  })
+
+  it('a basket added was looked at by nobody: the ticks go; one taken away leaves the others as they are', () => {
+    expect(draftFor(GOOD, ['bnd-1'], ['bnd-1', 'bnd-2'])).toEqual(NEW_DRAFT)
+    const draft = faulted(GOOD, 'bnd-2', 'ZIPS', 'stiff')
+    expect(draftFor(draft, ['bnd-1', 'bnd-2'], ['bnd-1'])).toEqual({ ...GOOD, faults: {} })
+  })
+
+  it('the press sends exactly what was ticked, for each basket its own', () => {
+    expect(passBody(L, checkBasket(), GOOD, 'press-0001')).toEqual({
+      bundleId: 'bnd-1',
+      clientEventId: 'press-0001',
+      points: ['EN17092_CLASS_LABEL', 'SIZE_LABEL', 'CE_MARK', 'CARE_LABEL', 'FIBRE_COMPOSITION', 'ANIMAL_ORIGIN_PHRASE', 'ZIPS', 'REFLECTIVES', 'ARMOUR_FITTED'],
+      steps: ['STITCH', 'SIZE'],
+    })
+    const draft = faulted(allGood(POINTS, marked(NEW_DRAFT, 'ANIMAL_ORIGIN_PHRASE', 'NOT_ON_IT')), 'bnd-2', 'ZIPS', ' One zip is stiff ')
+    const body = passBody(XL, checkBasket(), draft, 'press-0002')
+    expect(body.points).toContain('NA_ANIMAL_ORIGIN_PHRASE')
+    expect(body.points).not.toContain('ZIPS')
+    expect(body.faults).toEqual([{ code: 'ZIPS', note: 'One zip is stiff' }])
+    // The fault is of that basket only.
+    expect(passBody(L, checkBasket(), draft, 'press-0003').faults).toBeUndefined()
+    // A checked basket is released from its signed check: nothing is answered again.
+    expect(passBody(RELEASE, undefined, GOOD, 'press-0004')).toEqual({ bundleId: 'bnd-3', clientEventId: 'press-0004' })
+  })
+})
+
+describe('the press', () => {
+  const held = (draft: Draft, basket = checkBasket(), rows = [L]) => pressHeld({ rows, baskets: [basket], points: POINTS, draft })?.key ?? null
+
+  it('waits for every point, for the words of a fault, for the rights and for the statement', () => {
+    expect(pressHeld({ rows: [L], baskets: null, points: [], draft: NEW_DRAFT })?.key).toBe('held.reading')
+    expect(pressHeld({ rows: [L], baskets: [checkBasket()], points: POINTS, draft: NEW_DRAFT })).toEqual({ key: 'held.points', count: 11 })
+    expect(held(GOOD)).toBeNull()
+    expect(held(faulted(GOOD, 'bnd-1', 'ZIPS', ''))).toBe('held.words')
+    expect(held(faulted(GOOD, 'bnd-1', 'ZIPS', 'stiff'))).toBeNull()
+    const rights = { mayPass: true, mayOverFault: false, statementNeeded: false }
+    expect(held(faulted(GOOD, 'bnd-1', 'ZIPS', 'stiff'), checkBasket({ check: { rights, standing: null } }))).toBe('held.noFaultRight')
+    expect(held(GOOD, checkBasket({ check: { rights: { ...rights, mayPass: false }, standing: null } }))).toBe('held.noRight')
+    const unnamed = checkBasket({ check: { rights: { ...rights, statementNeeded: true }, standing: null } })
+    expect(held(GOOD, unnamed)).toBe('held.statement')
+    expect(held({ ...GOOD, statement: true }, unnamed)).toBeNull()
+    expect(held(GOOD, checkBasket(), [{ ...L, onHold: true }])).toBe('held.onHold')
+  })
+
+  it('a fault, or the rule of the customer, asks a second person for that basket only', () => {
+    const split = splitOf([L, XL], faulted(GOOD, 'bnd-2', 'ZIPS', 'stiff'))
+    expect(split.now.map((row) => row.size)).toEqual(['L'])
+    expect(split.second.map((row) => row.size)).toEqual(['XL'])
+    expect(splitOf([{ ...L, secondName: true }], GOOD).now).toEqual([])
+  })
+
+  it('what came back: released, still waiting, refused', () => {
+    const wait = { code: 'DOCUMENTS', message: '', fix: '', paper: true, people: [], toldAt: null }
+    const answer = { bundleId: 'bnd-1', code: 'B-000391', released: true, release: { id: 'rel-1' }, waits: [], labels: { printed: 1, problem: null } }
+    const outcome = outcomeOf(
+      [
+        { bundleId: 'bnd-1', answer, problem: null },
+        { bundleId: 'bnd-2', answer: { ...answer, bundleId: 'bnd-2', code: 'B-000392', released: false, release: null, waits: [wait] }, problem: null },
+        { bundleId: 'bnd-3', answer: null, problem: { code: 'CHECK_NOT_HERE', message: 'Not here.', fix: null } },
+      ],
+      () => 'B-000393',
+    )
+    expect(outcome.released).toEqual([{ bundleId: 'bnd-1', code: 'B-000391', releaseId: 'rel-1' }])
+    expect(outcome.waits.map((row) => row.code)).toEqual(['B-000392'])
+    expect(outcome.problems).toEqual([{ bundleId: 'bnd-3', code: 'B-000393', message: 'Not here.', fix: null }])
+  })
+
+  it('goes to the one command for many, the send back to the move with its word', async () => {
+    const writes: { path: string; body: unknown }[] = []
+    const request = async <T,>(_method: HttpMethod, path: string, options: RequestOptions<T> = {}): Promise<T> => {
+      writes.push({ path, body: options.body })
+      return (path.endsWith('/move') ? { groupId: 'grp-1', moved: 1, stay: 0, stayWords: [] } : { results: [] }) as T
+    }
+    const api: ApiClient = { request, get: (path, options) => request('GET', path, options), post: (path, options) => request('POST', path, options), bytes: async () => { throw new Error('no files here') } }
+    await passBaskets(api, [{ bundleId: 'bnd-1', clientEventId: 'press-0001' }])
+    await sendBack(api, { bundleIds: ['bnd-1'], toOperationId: 'op-sew', note: 'Zips', clientEventId: 'back-0001' })
+    expect(writes).toEqual([
+      { path: '/production/baskets/pass-and-release', body: { baskets: [{ bundleId: 'bnd-1', clientEventId: 'press-0001' }] } },
+      { path: '/production/baskets/move', body: { bundleIds: ['bnd-1'], toOperationId: 'op-sew', note: 'Zips', clientEventId: 'back-0001', kind: 'BACK', reason: 'REDO' } },
+    ])
+  })
+
+  it('sent back: to the step just before, or the one picked; each work order its own act', () => {
+    const second = checkBasket({ basket: { id: 'bnd-5', code: 'B-000388', workOrderId: 'wo-2' } })
+    expect(backMoves([L, XL], [checkBasket()], null)).toEqual([{ toOperationId: 'op-sew', bundleIds: ['bnd-1', 'bnd-2'] }])
+    expect(backMoves([L], [checkBasket()], 'op-cut')).toEqual([{ toOperationId: 'op-cut', bundleIds: ['bnd-1'] }])
+    expect(backMoves([L, OTHER], [checkBasket(), second], null)).toHaveLength(2)
+    expect(readsFor([L, XL, OTHER])).toHaveLength(2)
+  })
+})
+
+describe('the page', () => {
+  const draw = (element: ReactElement, locale: 'en' | 'it' = 'en') => renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['quality', CHECK_NS, 'ds-words']) }, element))
+  const model = (extra: Partial<QualityCheckModel> = {}): QualityCheckModel => ({
+    prefix: '/w/SEED',
+    tab: 'waiting',
+    checks: { value: checksRead({ waiting: [L, XL, RELEASE] }), problem: null },
+    live: 'live',
+    now: new Date('2026-12-22T12:00:00.000Z'),
+    show: { kind: 'all' },
+    chosen: [],
+    baskets: { value: null, problem: null },
+    draft: NEW_DRAFT,
+    notGood: null,
+    back: null,
+    busy: false,
+    outcome: null,
+    notice: null,
+    signer: 'Seed Quality',
+    can: { orders: true, workOrders: true, bundles: true, record: true, reverse: true },
+    ...extra,
+  })
+  const page = (extra: Partial<QualityCheckModel> = {}, locale: 'en' | 'it' = 'en') => draw(createElement(QualityCheckView, { model: model(extra), onAction: () => undefined }), locale)
+  const LEFT_KEY = /[\s>"](?:held|press|group|point|col|tag|wait|page|outcome|empty|tab|show)\.[a-zA-Z_]+/
+
+  it('no key is left in English and Italian, on every tab', () => {
+    const checks = { value: checksRead({ waiting: [L], notGood: [{ ...L, note: 'Zips', sentAt: '2026-12-22T09:00:00.000Z' }], released: [releasedRow()] }), problem: null }
+    for (const locale of ['en', 'it'] as const) for (const tab of ['waiting', 'notGood', 'released'] as const) expect(page({ checks, tab, chosen: ['bnd-1'], baskets: { value: [checkBasket()], problem: null }, draft: GOOD }, locale).match(LEFT_KEY)?.[0] ?? null, `${locale} ${tab}`).toBeNull()
+  })
+
+  it('every point stands on the screen by its name before "All good"; the button names what the press does', () => {
+    const html = page({ chosen: ['bnd-1', 'bnd-2'], baskets: { value: [checkBasket()], problem: null } })
+    for (const words of ['Stitching', 'Measures', 'EN 17092 class', 'CE mark', 'care', 'fibres', 'animal parts', 'zips', 'reflectives', 'All good', '3 groups, 11 points']) expect(html, words).toContain(words)
+    expect(html).toContain('Passed and release 2')
+    expect(page({ chosen: ['bnd-1', 'bnd-2'], baskets: { value: [checkBasket()], problem: null }, draft: faulted(GOOD, 'bnd-2', 'ZIPS', 'stiff') })).toContain('Release L · Ask for XL')
+    expect(page({ checks: { value: checksRead({ waiting: [{ ...L, secondName: true }] }), problem: null }, chosen: ['bnd-1'], baskets: { value: [checkBasket()], problem: null }, draft: GOOD })).toContain('Passed. Ask for the second name')
+  })
+
+  it('a checked basket says what its release waits for, and that somebody was told only when they were', () => {
+    const wait = { code: 'DOCUMENTS', message: '', fix: '', paper: true, people: [{ name: 'Seed Owner', where: 'OFFICE' as const }], toldAt: null }
+    const standing = { inspectionId: 'insp-1', number: null, passedAt: '2026-12-22T09:31:00.000Z', mine: true, faults: null, waits: [wait], secondPerson: null, mayRelease: false }
+    const basket = checkBasket({ basket: { id: 'bnd-3', code: 'B-000393', workOrderId: 'wo-1' }, check: { rights: null, standing } })
+    const html = page({ chosen: ['bnd-3'], baskets: { value: [basket], problem: null } })
+    expect(html).toContain('The EU declaration or the paper for the user is missing.')
+    expect(html).toContain('Who can: Seed Owner (in the office).')
+    expect(html).not.toContain('Told at')
+    expect(html).toContain('/w/SEED/quality/inspections/insp-1')
+  })
+
+  it('the other checks stay one press away; Released has Undo only while it is open, and "Take back…" for later', () => {
+    const html = page({ tab: 'released', checks: { value: checksRead({ released: [releasedRow(), releasedRow({ releaseId: 'rel-2', code: 'B-000381', undo: false })] }), problem: null } })
+    expect(html).toContain('href="/w/SEED/quality/inspections"')
+    expect(html).toContain('Check a delivery…')
+    expect(html.match(/Undo the release of/g)).toHaveLength(1)
+  })
+
+  it('empty: "No suit waits for a check."', () => {
+    expect(page({ checks: { value: checksRead(), problem: null } })).toContain('No suit waits for a check.')
+  })
+})

@@ -249,6 +249,7 @@ describe('the Office map is the approved tree (rail, overlays, words, order)', (
       '/production/teams': 'workorders.view', // GET /production/teams/board (owb-ss7)
       '/production/order-structures': 'workorders.view', // GET /production/order-structures (owb-ss8)
       '/production/settings': 'production.settings.view', // GET /production/settings
+      '/quality/check': 'quality.inspections.view', // GET /production/baskets/checks
       '/quality/inspections': 'quality.inspections.view', // GET /quality/inspections
       '/quality/holds': 'quality.holds.view', // GET /quality/holds (B-W2a-67)
       '/quality/defects': 'quality.defects.view', // GET /quality/defects (B-W2a-67)

@@ -97,11 +97,11 @@ describe('navigation filtered by permission (areaNavForPerson, fail closed per r
     const inspector = ['home.view', 'quality.inspections.view', 'quality.lots.view', 'compliance.register.view']
     expect(ids(officeNavFor(permissionCheck(inspector)))).toEqual([
       ['home', ['home-today', 'home-approvals', 'home-tasks', 'home-notifications']],
-      ['quality', ['quality-inspections']],
+      ['quality', ['quality-check', 'quality-inspections']],
       ['compliance', ['compliance-tests', 'compliance-register']],
     ])
     // A production manager sees inspections only; the lots and the register need their own permissions.
-    expect(ids(officeNavFor(permissionCheck(['quality.inspections.view'])))).toEqual([['quality', ['quality-inspections']]])
+    expect(ids(officeNavFor(permissionCheck(['quality.inspections.view'])))).toEqual([['quality', ['quality-check', 'quality-inspections']]])
   })
 
   it('the buying office: What to buy & make (planning.view), Purchase orders (purchasing.view), Receipts (inventory.stock.view)', () => {
