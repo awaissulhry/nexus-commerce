@@ -104,8 +104,9 @@ export interface PortalBandAction {
    *  primary); absent: `sm`. */
   size?: 'sm' | 'lg'
   /** owb-po-lm6b (S1-webA's ask): where a primary sits on a phone — `band`: in the band under the title (the design's phone band);
-   *  absent or `bar`: the action bar above the bottom bar (and the band's buttons step aside, as before). */
-  phone?: 'band' | 'bar'
+   *  absent or `bar`: the action bar above the bottom bar (and the band's buttons step aside, as before); `none`: nowhere, the same act is a
+   *  tab of the bottom bar (New order). */
+  phone?: 'band' | 'bar' | 'none'
 }
 
 /** One header per page (design portal.frame › band; anatomy §1.4): what a page puts in it. Unset: the navigation place. */
@@ -121,6 +122,8 @@ export interface PortalBand {
   status?: { label: string; tone: 'neutral' | 'info' | 'success' | 'warning' | 'danger'; life?: OrderLife; note?: LifeNote | null } | null
   /** At most two; the primary last (on a phone it moves to the action bar above the bottom bar, unless its `phone` is `band`). */
   actions?: readonly PortalBandAction[]
+  /** One hand's width: one button (what waits, else the primary), the chat as its icon and ⋯; the page puts the other acts in ⋯ (`more`). */
+  onePhone?: boolean
   /** The ⋯ items; the frame ends them with "Ask a question" (about `ask`, else the account). */
   more?: readonly MenuItemDef[]
   /** Record pages: link tabs in a second row (counts, a problem mark). */

@@ -60,7 +60,6 @@ function modelOf(record: OrderRecord, tab: RecordTab): OrderRecordViewModel {
     progress: { state: 'ready', read: progressRead() },
     requests: { state: 'ready', items: requestsOf() },
     withdrawHeld: null,
-    changeHeld: null,
     pay: {},
     shipments: { state: 'ready', read: shipmentsRead() },
     fileHeld: null,
@@ -101,18 +100,8 @@ describe('PW-O03 — an order with a charge line (FEE) loads', () => {
     expect(record.order.netAmount).toBe(orderRecord().order.netAmount)
   })
 
-  // The dialogs open in the DS Modal, which draws only in a browser (nothing in a server render): the rule is held by their source
-  // and the rules' contract.
-  it('the Change dialog offers no charge line: it draws the change rules, which never list one (the API leaves charges out)', () => {
-    const dialogs = readFileSync(new URL('./view/Dialogs.tsx', import.meta.url), 'utf8')
-    // The change step's own source (pp-fx4, W-05: drawn in the ONE Ask pop-up; the Re-confirm's RevisionReview, below it, draws the
-    // revised order's lines: not the record's). It draws the change rules' lines (only the chosen one when a line's ⋯ opened it).
-    const change = dialogs.slice(dialogs.indexOf('export function ChangeStep('), dialogs.indexOf('export function ChangeStepFooter('))
-    expect(change.length).toBeGreaterThan(500)
-    expect(change).toContain('rules.lines.filter((line) => model.draft.focusLine === null || line.lineId === model.draft.focusLine)')
-    expect(change).toContain('{shown.map((line) => (')
-    expect(change).not.toMatch(/record\.lines|order\.lines\b/)
-    expect(dialogs).not.toMatch(/record\.lines/)
+  it('the rules of a change never list a charge line, so no window offers one (the API leaves charges out)', () => {
+    expect(readFileSync(new URL('./view/Dialogs.tsx', import.meta.url), 'utf8')).not.toMatch(/record\.lines/)
     expect(rulesOf().lines.some((line) => (line.kind as string) === 'FEE')).toBe(false)
     expect(rulesSchema.safeParse({ ...rulesOf(), lines: [{ ...rulesOf().lines[0]!, kind: 'FEE' }] }).success).toBe(false)
   })

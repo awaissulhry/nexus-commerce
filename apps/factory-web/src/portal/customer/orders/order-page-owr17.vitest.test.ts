@@ -3,9 +3,6 @@ import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { CATALOGUE } from '../../../lib/i18n/messages'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
-import { scanText } from '../../../lib/testing/brand-scan'
-import { BRAND_ALPHA, BRAND_BETA } from '../../../lib/testing/two-brands'
-import { AskChangeBody, type AskChangeWindowModel } from './view/AskChangeWindow'
 import { ClaimWindowBody, type ClaimWindowModel } from '../../../lib/order-claim/view/ClaimWindow' // owr-s2-33: ONE window, both doors
 import { ReaderProvider } from '../../../lib/i18n/provider'
 import { MessageLook } from './view/MessageLook' // N32 (owner round 2026-12-17, Session 3)
@@ -15,7 +12,6 @@ import { changeKindOf, CHANGE_KINDS } from '../../../lib/change-log/model'
 import { fixedDepartments } from '../../../lib/department/model'
 import { acceptFileAsk, askFileAgain, ASK_AGAIN_WHY_MAX, type PortalFileAsk } from './api'
 import { mayAnswerAsk } from './files-tab'
-import { recordHref } from './model'
 import type { ApiClient } from '../../../lib/api/client'
 
 /**
@@ -25,70 +21,6 @@ import type { ApiClient } from '../../../lib/api/client'
  */
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
-
-// ── S2-6 (walk 40; P/app.js `askchg`): "Ask for a change" — one sentence and three doors, no steps, no foot ───────────────────────────
-describe('S2-6 — "Ask for a change": the design’s three doors (Change a line · Ask a question · Ask to cancel the order)', () => {
-  const model = (over: Partial<AskChangeWindowModel> = {}): AskChangeWindowModel => ({ open: true, subtitle: 'Your order 14 · Race suits 2027', linesHref: recordHref('/p/BRAND-ALPHA', 'order-14', 'lines'), askHeld: null, cancelHeld: null, ...over })
-  const draw = (over: Partial<AskChangeWindowModel> = {}, locale: 'en' | 'it' = 'en') => render(createElement(AskChangeBody, { model: model(over), actions: { onClose: () => undefined } }), locale)
-
-  it('the sentence, then the three doors in the design’s order with their small lines; a link to THIS order’s lines for "Change a line"', () => {
-    const html = draw()
-    const text = textOf(html)
-    expect(text).toContain('The factory confirmed this order. So a change is an ask: the factory says yes or no. Nothing changes before that.')
-    const order = ['Change a line', 'Pieces, material or sizes. Type the new value in the line.', 'Ask a question', 'Write to the factory in the chat of this order.', 'Ask to cancel the order', 'The factory answers. The order stays until then.']
-    let at = -1
-    for (const words of order) {
-      const next = text.indexOf(words)
-      expect(next, words).toBeGreaterThan(at)
-      at = next
-    }
-    // This order's own Lines tab, never the list of orders.
-    expect(html).toContain('href="/p/BRAND-ALPHA/orders/order-14?tab=lines"')
-    expect(html.match(/class="fw-pord-choice"/g)?.length).toBe(3)
-    expect(html.match(/class="fw-pord-choice-i"/g)?.length).toBe(3)
-  })
-
-  it('no wizard: no "Step 1 of 3", no Next, no "Make it urgent", no "Report a problem"', () => {
-    const text = textOf(draw())
-    for (const words of ['Step 1 of 3', 'Next', 'Make it urgent', 'Report a problem', 'What you would like']) expect(text, words).not.toContain(words)
-  })
-
-  it('a door that is not this person’s says why on its card (a colleague who may order asks); "Ask a question" stays open', () => {
-    const html = draw({ askHeld: 'Only colleagues who may ask change an order.' })
-    expect(textOf(html)).toContain('Only colleagues who may ask change an order.')
-    expect(html.match(/aria-disabled="true"/g)?.length).toBe(2)
-    expect(html).not.toContain('href="/p/BRAND-ALPHA/orders') // the held door is no link
-    expect(textOf(html)).toContain('Write to the factory in the chat of this order.')
-  })
-
-  it('Italian with voi; every word key in en and it', () => {
-    expect(textOf(draw({}, 'it'))).toContain('Chiedete di annullare l’ordine')
-    for (const locale of ['en', 'it'] as const) {
-      for (const key of ['title', 'lead', 'line.title', 'line.hint', 'question.title', 'question.hint', 'cancel.title', 'cancel.hint']) expect(CATALOGUE[locale]['portal-order-page']![`askChange.${key}`], `${locale} ${key}`).toBeTruthy()
-    }
-  })
-
-  it('the band’s "Ask for a change…" and All changes’ foot open THIS window (the design’s swap icon, blue); its doors do the real thing', () => {
-    const page = read('./OrderPage.tsx')
-    expect(page).toContain('onAsk: () => setAskChangeOpen(true),')
-    expect(page).toContain("setAskChangeOpen(true) // owr-s2-17: the same window as the band's")
-    expect(page).toContain("openAsk('CANCEL')")
-    expect(page).toContain("linesHref: recordHref(frame.prefix, record.order.id, 'lines'),")
-    expect(page).toContain("frame.ask({ type: 'SalesOrder', id: record.order.id, label: orderNameOf(record.order, locale, t) })")
-    // held only for a preview or offline (Ask a question is every reader's)
-    expect(page).toContain("ask: { held: preview ? t('held.preview') : offline ? t('held.offline') : null },")
-    const view = read('./view/AskChangeWindow.tsx')
-    expect(view).toContain('icon={ArrowLeftRight} tone="blue"')
-    expect(view).not.toContain('footer=')
-  })
-
-  it('wall: the window names the customer’s own order only — never an office series, never another brand', () => {
-    // Brand Beta's window (its own address) holds nothing of Brand Alpha
-    const html = draw({ subtitle: 'Your order 3 · Beta jackets', linesHref: `/p/${BRAND_BETA.code}/orders/order-3?tab=lines` })
-    expect(textOf(html)).not.toMatch(/\b(SO|RQ|SH)-/)
-    expect(scanText(html, BRAND_ALPHA)).toEqual([])
-  })
-})
 
 // ── C-P7 / M-57 (walk 57; P/ship.js claimModal + v2.css:856-858): the choice card — icon tile left, radio right; Tell the factory filled
 describe('C-P7 — "Report a complaint or a return": the design’s choice cards and a filled "Tell the factory"', () => {

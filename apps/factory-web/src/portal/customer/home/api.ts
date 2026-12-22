@@ -84,6 +84,14 @@ const homeCountsSchema = z.object({ counts: z.array(z.object({ key: z.string(), 
 export const fetchOrdersWait = async (api: ApiClient, signal?: AbortSignal): Promise<number | null> =>
   (await api.get('/portal/home', { schema: homeCountsSchema, signal })).counts.find((count) => count.key === 'orders.waits_for_you')?.value ?? null
 
+/** New agreed prices that wait for the customer's yes (only for who sees prices: the server refuses the others); null: none. */
+const newPricesSchema = z.object({ offers: z.object({ count: z.number(), year: z.number() }).nullable().optional() })
+export interface NewPrices {
+  readonly count: number
+  readonly year: number
+}
+export const fetchNewPrices = async (api: ApiClient, signal?: AbortSignal): Promise<NewPrices | null> => (await api.get('/portal/pricing/prices/not-equal', { schema: newPricesSchema, signal })).offers ?? null
+
 // ── an approval we ask (B-W2b-184's portal page: the link page's shape without `link`) ─────────────────────────────────
 const fileSchema = z.object({ id: z.string(), originalName: z.string(), contentType: z.string(), sizeBytes: z.number() })
 export type ApprovalFile = z.infer<typeof fileSchema>

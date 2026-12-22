@@ -14,6 +14,7 @@ import { definePartnerView, equalsTyped, holdsTyped, idsOf } from '../view'
 export default definePartnerView({
   recordType: 'RepairOrder',
   group: 'returns',
+  rights: ['portal.returns.view'],
   kinds: ['CUSTOMER'],
   async read(client, ids) {
     const rows = await client.repairOrder.findMany({

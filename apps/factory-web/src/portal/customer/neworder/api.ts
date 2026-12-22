@@ -169,6 +169,16 @@ export const bulkDelete = (api: ApiClient, items: readonly { id: string; version
   api.post('/portal/order-requests/bulk-delete', { body: { items }, schema: bulkAnswerSchema, idempotencyKey })
 export const bulkSend = (api: ApiClient, items: readonly { id: string; version: number }[], idempotencyKey: string = newIdempotencyKey()): Promise<BulkAnswer> =>
   api.post('/portal/order-requests/bulk-send', { body: { items }, schema: bulkAnswerSchema, idempotencyKey })
+/** Deletes drafts with some seconds to bring them back: gone from every page at once, deleted by the server when the time is over. */
+export const holdDiscards = (api: ApiClient, items: readonly { id: string; version: number }[], idempotencyKey: string = newIdempotencyKey()): Promise<BulkAnswer> =>
+  api.post('/portal/order-requests/discard', { body: { items }, schema: bulkAnswerSchema, idempotencyKey })
+/** Undo of `holdDiscards`: the drafts are there again. */
+export const bringBack = (api: ApiClient, ids: readonly string[], idempotencyKey: string = newIdempotencyKey()): Promise<BulkAnswer> =>
+  api.post('/portal/order-requests/bring-back', { body: { ids }, schema: bulkAnswerSchema, idempotencyKey })
+export const againSchema = recordSchema.extend({ filesLeft: z.number() })
+/** "Change it and send again": a new draft with the lines of an order the factory refused; `filesLeft` files stay with the first one. */
+export const draftAgain = (api: ApiClient, id: string, idempotencyKey: string = newIdempotencyKey()): Promise<z.infer<typeof againSchema>> =>
+  api.post(`${path(id)}/again`, { body: {}, schema: againSchema, idempotencyKey })
 // ---- end owb-po3
 // ---- end od-w1.1
 

@@ -1,0 +1,92 @@
+{
+  "order": "Il vostro ordine {n}",
+  "kind": {
+    "CONCESSION": "Concessione",
+    "SAMPLE": "Campione",
+    "COLOUR": "Colore",
+    "LEATHER": "Pellame",
+    "ARTWORK": "Disegno",
+    "PROOF": "Disegno",
+    "REVISED_ORDER": "Ordine modificato",
+    "SIGNATURE": "Documento da firmare",
+    "FABRIC": "Tessuto",
+    "TRIM": "Accessorio",
+    "REPROMISE": "Nuova data",
+    "COUNTER_OFFER": "La nostra proposta"
+  },
+  "strip": {
+    "open": "Guardate {name}, {about}",
+    "design_one": "{count} disegno aspetta il vostro sì.",
+    "design_other": "{count} disegni aspettano il vostro sì.",
+    "sample_one": "{count} campione aspetta il vostro sì.",
+    "sample_other": "{count} campioni aspettano il vostro sì.",
+    "material_one": "{count} materiale aspetta il vostro sì.",
+    "material_other": "{count} materiali aspettano il vostro sì.",
+    "thing_one": "{count} cosa aspetta il vostro sì.",
+    "thing_other": "{count} cose aspettano il vostro sì.",
+    "waits": "La fabbrica lo aspetta.",
+    "look": "Guardate…",
+    "lookAll": "Guardate tutti e {count}…"
+  },
+  "row": {
+    "REPROMISE": "Una nuova data: va bene per voi?",
+    "COUNTER_OFFER": "La nostra proposta: va bene per voi?",
+    "REVISED_ORDER": "Il vostro ordine è cambiato: è giusto così?",
+    "CONCESSION": "Una domanda sulla qualità",
+    "SIGNATURE": "Un documento da firmare",
+    "look": "Guardate…"
+  },
+  "window": {
+    "titleOne": "{name}: dite sì?",
+    "title": {
+      "design_one": "{count} disegno: dite sì?",
+      "design_other": "{count} disegni: dite sì?",
+      "sample_one": "{count} campione: dite sì?",
+      "sample_other": "{count} campioni: dite sì?",
+      "material_one": "{count} materiale: dite sì?",
+      "material_other": "{count} materiali: dite sì?",
+      "thing_one": "{count} cosa: dite sì?",
+      "thing_other": "{count} cose: dite sì?"
+    },
+    "how": "Togliete la spunta a ciò che non va ancora bene.",
+    "signed": "Firmato: {name}.",
+    "signedMade": "Firmato: {name}. La fabbrica lo fa come lo vedete qui.",
+    "later": "Più tardi",
+    "yesOne": "Sì",
+    "yesThese_one": "Sì a {count}",
+    "yesThese_other": "Sì a questi {count}",
+    "changeOnly_one": "Inviate che cosa cambiare",
+    "changeOnly_other": "Inviate {count} modifiche",
+    "both": "Sì a {yes}, {change} da cambiare",
+    "nothing": "Mettete una spunta, o scrivete che cosa cambiare.",
+    "sending": "Invio in corso…",
+    "tick": "Sì",
+    "isYes": "{name}, {about}: sì",
+    "isOpen": "{name}, {about}: non ancora",
+    "big": "Vedetelo in grande",
+    "all": "Tornate a tutti",
+    "change": "Dite che cosa cambiare…",
+    "notSo": "No, perché…",
+    "changeWhat": "Che cosa deve cambiare?",
+    "itIsRight": "Va bene così",
+    "fileFailed": "{name} non si apre.",
+    "again": "Riprova",
+    "reading": "Lettura in corso…",
+    "readFailed": "Non è stato possibile leggerlo."
+  },
+  "said": {
+    "yesTo": "Avete detto sì a {name}. La fabbrica lo riceve tra 10 secondi.",
+    "changeTo": "Avete chiesto una modifica di {name}. La fabbrica la riceve tra 10 secondi.",
+    "yes_one": "Avete detto sì. La fabbrica lo riceve tra 10 secondi.",
+    "yes_other": "Avete detto sì a {count}. La fabbrica lo riceve tra 10 secondi.",
+    "change_one": "Avete chiesto una modifica. La fabbrica la riceve tra 10 secondi.",
+    "change_other": "Avete chiesto {count} modifiche. La fabbrica le riceve tra 10 secondi.",
+    "both": "Sì a {yes}, {change} da cambiare. La fabbrica lo riceve tra 10 secondi.",
+    "undone": "Annullato. La vostra risposta serve ancora.",
+    "some": "{count} non inviate: {why}"
+  },
+  "error": {
+    "send": "Non è partito. Potete riprovare.",
+    "gone": "Questo non aspetta più voi."
+  }
+}

@@ -63,4 +63,17 @@ describe('laneOrderOf', () => {
     expect(laneOrderOf([ROUTE, ['design', 'pattern', 'print', 'stitching', 'packing']])).toEqual(['design', 'pattern', 'cutting', 'print', 'stitching', 'quality', 'packing'])
     expect(laneOrderOf([])).toEqual([])
   })
+
+  it('the fixed departments always have a lane, empty ones too, and Ready to ship with them; another department only with a card', () => {
+    const always = ['pattern', 'cutting', 'patch', 'stitching', 'quality', 'packing']
+    const order = { id: 'a', stage: 'SEWING' as const, pieces: 5, shipped: 0 }
+    const basket = (departmentId: string, pieces: number) => ({ orderId: 'a', departmentId, ready: false, route: ['design', 'pattern', 'cutting', 'stitching', 'moulding', 'packing'], pieces })
+    const empty = brandBoardOf({ level: 'PROGRESS', orders: [], baskets: [], always })
+    expect(shape(empty)).toEqual([...always.map((id) => [id, []]), ['READY', []]])
+    const board = brandBoardOf({ level: 'PROGRESS', orders: [order], baskets: [basket('design', 2), basket('stitching', 3)], always })
+    // 'design' stands where the route puts it; 'moulding' has no piece, so it is never named
+    expect(shape(board)).toEqual([['design', [['a', 2]]], ['pattern', []], ['cutting', []], ['patch', []], ['stitching', [['a', 3]]], ['quality', []], ['packing', []], ['READY', []]])
+    // at Status nothing changes: no department at all
+    expect(brandBoardOf({ level: 'STATUS', orders: [order], baskets: [], always }).lanes.map((lane) => lane.key)).toEqual([...BRAND_STAGES])
+  })
 })

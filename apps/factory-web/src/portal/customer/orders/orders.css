@@ -108,7 +108,7 @@
 }
 
 /* A note box of a few lines, not a page (the DS field grows as the person types). */
-.fw-pord-note textarea {
+.fw-pord-words textarea {
   min-height: 72px;
   height: 88px;
 }

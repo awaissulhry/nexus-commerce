@@ -11,7 +11,7 @@ import { PROGRESS_STAGES } from '@nexus/factory-domain/sales/portal-orders/progr
 import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import { PROMISE_REASON_CODES } from '@nexus/factory-domain/sales/portal-orders/promise'
 import { PROBLEM_ORDERS_MAX } from '@nexus/factory-domain/production-brand/issues' // B-PR-45
-import { MAX_BODY_LENGTH } from '@nexus/factory-domain/threads/rules' // B-PR-45
+import { MAX_ATTACHMENTS, MAX_BODY_LENGTH } from '@nexus/factory-domain/threads/rules' // B-PR-45
 import { BULK_ASK_KINDS, BULK_ASK_MAX, BULK_REASON_MAX, WITHDRAW_OUTCOMES } from '@nexus/factory-domain/production-brand/bulk' // B-PR-46a
 import { APPROVAL_KINDS, APPROVAL_STATUSES } from '@nexus/factory-domain/approvals-out/kinds' // B-PR-46b
 import { APPROVAL_LIMITS } from '@nexus/factory-domain/approvals-out/rules' // B-PR-46b
@@ -482,6 +482,8 @@ export const reportProblemContract = defineContract({
     orderIds: orderIds(PROBLEM_ORDERS_MAX),
     /** What is wrong: written as it is into each order's thread. */
     body: z.string().trim().min(1).max(MAX_BODY_LENGTH),
+    /** Pictures of it, for ONE order: files the person just added to that order (POST /portal/threads/SalesOrder/:orderId/files). */
+    fileIds: z.array(id()).max(MAX_ATTACHMENTS).optional(),
   }),
   response: {
     200: output({

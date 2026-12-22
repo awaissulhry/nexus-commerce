@@ -388,7 +388,7 @@ export const orderRecordSchema = z.object({
     neverBilled: price,
     // owb-po5.1 (settle 3): the subject of the order when the read names it ("Your order 12 · <subject>"); absent: the number alone.
     subject: z.string().nullable().optional(),
-    // owb-po-lm3 (LOOK MATCH; asked of the S1 lead, drawn the day they come): the design's approval ("The designer waits for your approval
+    // owb-po-lm3 (LOOK MATCH; asked of the S1 lead, drawn the day they come): the design's approval ("The factory waits for your approval
     // of the design"), the order this one remakes (Linked records), and how it ships (Order facts › Delivery). Absent: not drawn.
     design: z.enum(['WAITING_YOU', 'HELP', 'ASKED' /* the customer asked for help with the graphics: the office has it */]).nullable().optional().catch(undefined),
     // owr-s1-p1 (FINISH PORTAL H4; the server's owr-s2-2 field): the design approval that waits for this person — the design window
@@ -582,6 +582,8 @@ export type RequestStatus = (typeof REQUEST_STATUSES)[number]
 export const REQUEST_KINDS = ['CHANGE', 'CANCEL', 'DESIGN', 'RUSH', 'HOLD', 'RESUME', 'SPLIT_SHIPMENT', 'SAMPLE_ROUND'] as const
 
 export const changeRequestSchema = z.object({
+  /** It took the place of the change that waited (that one's asks are in it): taking it back takes back both. */
+  addsToId: z.string().nullable().optional(),
   id: z.string(),
   orderId: z.string(),
   // pp-w1 (13-backend C-1b): no office `orderNumber` (the web never read it); the order is the page's own.

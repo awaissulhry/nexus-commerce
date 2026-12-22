@@ -21,14 +21,13 @@ import {
   shellOf,
   shipmentsRead,
   threadOf,
-  TODAY,
   withoutPrices,
   words,
 } from '../design-data'
 import { sampleBoxes } from '../../../../lib/box-receipt/design-data'
-import { cancelHeld, changeHeld, EMPTY_CANCEL, EMPTY_CHANGE, shipToLines, type CancelDraft, type ChangeDraft, type RecordTab } from '../model'
+import { cancelHeld, EMPTY_CANCEL, recordHref, type CancelDraft, type RecordTab } from '../model'
 // B-TH-275: the customer's own reference in the pop-ups; what the order was made from.
-import { orderNameOf, orderRefOf } from '../model'
+import { orderNameOf, orderRefOf, orderTitleOf } from '../model'
 import { CUSTOMER_STATUS_WORDS } from '@nexus/factory-domain/sales/portal-orders/status'
 import { linesHostOf, typedPieces } from '../lines/design-data'
 import { PortalLines } from '../lines/PortalLines'
@@ -36,10 +35,16 @@ import { CustomerCase, type CustomerCaseBuilder } from '../view/CustomerCase'
 import type { PortalFileAsk } from '../api' // owb-po-lm4
 import type { FilesActsModel } from '../files-tab' // owb-po-lm4
 import { portalFilesRead } from '../../../../lib/record-thread/files-view/model' // owb-po-lm4
+import type { AskChangeWindowModel } from '../view/AskChangeWindow'
 import type { OrderDialog, OrderRecordActions, OrderRecordViewModel } from '../view/OrderRecordView'
 // ---- F-PR-13: the Ask dialog's cases (made-up limits: urgency on; pause, resume, ship what is ready, another sample open)
 import type { AskImpact, AskVerdict, ChangeRules } from '../api'
-import { askChoicesOf, askHeld, EMPTY_ASK, impactViewOf, type AskDraft, type AskKind } from '../ask-model'
+import { askChoicesOf, askHeld, EMPTY_ASK, impactViewOf, type AskDraft, type StepKind } from '../ask-model'
+import { askDoorsOf } from '../ask-doors'
+import { CATALOGUE, createTranslator } from '../../../../lib/i18n/messages'
+import { orderActsOf } from '../acts/model'
+import { actMenuItems } from '../acts/view/RowActs'
+import { lifeOfStatus } from '../../../../lib/order-cells/model'
 import type { AskDialogModel } from '../view/AskDialog'
 // ---- end F-PR-13
 // ---- F-CP-148 (the money wall, Owner O4): the customer's own price check on its order, seen as each of its people ----
@@ -80,7 +85,6 @@ function recordModel(record: OrderRecord, over: Partial<OrderRecordViewModel> = 
     progress: { state: 'ready', read: progressRead() },
     requests: { state: 'ready', items: requestsOf() },
     withdrawHeld: null,
-    changeHeld: null,
     pay: {},
     shipments: { state: 'ready', read: shipmentsRead() },
     fileHeld: null,
@@ -103,6 +107,13 @@ interface CaseInput {
   actions?: OrderRecordActions
 }
 
+/** ⋯ of the order's page: the acts of its card and its row, for a person who may do all of them. */
+function moreOf(record: OrderRecord, locale: Locale) {
+  const { life } = lifeOfStatus(record.order.status)
+  const acts = orderActsOf({ id: record.order.id, kind: 'ORDER', life, row: null }, { mayMark: true, mayAsk: true, mayWrite: true, mayChat: true, mayOrder: true, mayDraft: true, urgencyOn: true, readsWork: true, asks: ['HOLD', 'CANCEL'], held: null })
+  return actMenuItems(createTranslator(locale, CATALOGUE[locale]['portal-order-acts'] ?? {}), acts, () => undefined)
+}
+
 function recordCase(input: CaseInput = {}): CustomerCaseBuilder {
   return (locale) => {
     const record = input.record ?? orderRecord()
@@ -118,7 +129,7 @@ function recordCase(input: CaseInput = {}): CustomerCaseBuilder {
     return {
       // owb-po6.4 / owb-f1d (lead decision, design § 5d): the order page docks no conversation — the band's Chat (with its new messages)
       // opens the top bar's panel at this order; a case about the conversation itself draws that panel open (F-CP-158).
-      shell: shellOf(locale, orderBandOf({ words: orderWords(locale), record, prefix: PREFIX, facts }), { path: `/orders/${record.order.id}`, preview: input.preview ?? false, chat: { count: 2, open: input.thread !== undefined, here: 2 } }),
+      shell: shellOf(locale, orderBandOf({ words: orderWords(locale), record, prefix: PREFIX, facts, onWrong: () => undefined, onAgain: () => undefined, more: moreOf(record, locale) }), { path: `/orders/${record.order.id}`, preview: input.preview ?? false, chat: { count: 2, open: input.thread !== undefined, here: 2 } }),
       body: { kind: 'record', model, thread: input.thread ? { ...threadOf(locale), ...input.thread(locale) } : null /* F-CP-158: in the Chat panel */, ...(input.actions ? { actions: input.actions } : {}) /* owb-po-lm4 */ },
     }
   }
@@ -129,15 +140,6 @@ function recordCase(input: CaseInput = {}): CustomerCaseBuilder {
 const own = (record: OrderRecord): string => orderRefOf(record.order, () => '—')
 
 const RECORD = orderRecord()
-const SHIP_TO = shipToLines(RECORD.order.shipTo)
-
-function changeDialog(draft: Partial<ChangeDraft> = {}, over: { problem?: string | null; discard?: boolean; rules?: ReturnType<typeof rulesOf> } = {}): OrderDialog {
-  const rules = over.rules ?? rulesOf()
-  const full: ChangeDraft = { ...EMPTY_CHANGE, ...draft }
-  return { kind: 'change', model: { state: 'ready', number: own(RECORD), rules, draft: full, held: changeHeld(rules, full, FACTS), busy: false, problem: over.problem ?? null, discard: over.discard ?? false, shipTo: SHIP_TO, today: TODAY } }
-}
-const EDITED: Partial<ChangeDraft> = { cells: { [rulesOf().lines[1]!.lineId]: { '50': 8, '52': 5 } }, requestedDate: dayAt(10), note: 'Due 50 in più per il negozio di Torino.' }
-
 function cancelDialog(draft: Partial<CancelDraft> = {}, rules = rulesOf(), number = own(RECORD)): OrderDialog {
   const full: CancelDraft = { ...EMPTY_CANCEL, ...draft }
   return { kind: 'cancel', model: { state: 'ready', number, rules, draft: full, held: cancelHeld(rules, full, FACTS), busy: false, problem: null } }
@@ -170,23 +172,28 @@ function askRules(): ChangeRules {
   }
 }
 const RUSH_IMPACT: AskImpact = { kind: 'RUSH', frozen: [], blocked: false, priced: false, earliest: { date: dayAt(12), partial: false, meetsWanted: true }, notes: [say('We look at the date again', 'Rivediamo la data')] }
-function askDialog(over: { step?: AskDialogModel['step']; kind?: AskKind | null; draft?: Partial<AskDraft>; impact?: AskImpact | null; problem?: string | null } = {}): OrderDialog {
+function askDialog(over: { step?: AskDialogModel['step']; kind?: StepKind; draft?: Partial<AskDraft>; impact?: AskImpact | null; problem?: string | null } = {}): OrderDialog {
   const rules = askRules()
-  const choices = askChoicesOf(rules, requestsOf())
-  const kind = over.kind ?? null
-  const impact = over.impact ? { state: 'ready' as const, view: impactViewOf(kind ?? 'RUSH', over.impact, { seesPrices: true, fee: null, money: String, sizesAsked: false }) } : null
+  const kind = over.kind ?? 'RUSH'
+  const impact = over.impact ? { state: 'ready' as const, view: impactViewOf(kind, over.impact, { seesPrices: true, fee: null, money: String, sizesAsked: false }) } : null
   return {
     kind: 'ask',
-    model: { state: 'ready', number: own(RECORD), rules, step: over.step ?? 'what', kind, choices, draft: { ...EMPTY_ASK, ...over.draft }, held: askHeld(kind, rules, choices, FACTS), impact, busy: false, problem: over.problem ?? null, waitingHref: `${PREFIX}/waiting`, withdrawHeld: null, withdrawing: null, today: TODAY },
+    model: { state: 'ready', number: own(RECORD), rules, step: over.step ?? 'details', kind, draft: { ...EMPTY_ASK, ...over.draft }, held: askHeld(kind, rules, askChoicesOf(rules, []), FACTS), impact, busy: false, problem: over.problem ?? null, today: dayAt(0) },
   }
 }
-const CHANGE_IMPACT: AskImpact = {
-  kind: 'CHANGE',
-  frozen: [{ field: 'SIZE_QUANTITY', lineId: rulesOf().lines[1]!.lineId, line: '2', size: '52', state: 'CHANGE_REQUEST', words: say('Line 2, size 52: Cutting started — size frozen: a change is a priced change request the customer accepts', 'Riga 2, taglia 52: Taglio iniziato — taglia bloccata: una modifica è una richiesta di modifica con prezzo che il cliente accetta') }],
-  blocked: false,
-  priced: true,
-  earliest: { date: dayAt(14), partial: false, meetsWanted: false },
-  notes: [],
+/** "Ask the factory": every ask that is open on this order; `waits`: one that was asked before. */
+function askWindow(over: Partial<AskChangeWindowModel> = {}, waits = false): AskChangeWindowModel {
+  const rules = askRules()
+  const asked: ChangeRules = waits ? { ...rules, asks: (rules.asks ?? []).map((ask) => (ask.kind === 'HOLD' ? { ...ask, waitingRequestId: 'waits-1', verdict: { ...ask.verdict, possible: false, code: 'WAITING' as const, day: dayAt(-1) } } : ask)) } : rules
+  return {
+    open: true,
+    subtitle: own(RECORD),
+    linesHref: recordHref(PREFIX, RECORD.order.id, 'lines'),
+    state: 'ready',
+    doors: askDoorsOf({ choices: askChoicesOf(asked, []), mayAsk: true, mayReport: true, mayChat: true }),
+    takingBack: null,
+    ...over,
+  }
 }
 // ---- end F-PR-13
 
@@ -250,7 +257,7 @@ const OVERVIEW_CASES = [
   { id: 'ov-delivered', label: 'Overview · delivered (Buyer)', model: recordCase({ record: orderRecord({ status: 'DELIVERED', words: say2('Delivered', 'Consegnato') }), model: () => ({ production: PRODUCTION({ inProduction: false, waiting: { code: 'US', words: say2('Waiting on us', 'Tocca a noi'), since: null }, problem: null, progress: PIECES_DONE(2), gates: null }) }) }), note: 'No Ask; all steps done; no strips.' },
   { id: 'ov-cancelled', label: 'Overview · cancelled (Buyer)', model: recordCase({ record: orderRecord({ status: 'CANCELLED', words: say2('Cancelled', 'Annullato'), cancelledOn: dayAt(-3), promiseMoved: false }, { promiseHistory: [] }), model: () => ({ production: NO_PRODUCTION, requests: { state: 'ready', items: [] } }) }), note: 'Headline “Cancelled on …”; no Next dates, no Progress; What you pay: the deposit state and still to pay 0.' },
   { id: 'ov-noprice', label: 'Overview · no price right (a Viewer)', model: recordCase({ record: withoutPrices(IN_PRODUCTION), model: () => ({ production: PRODUCTION() }) }) },
-  { id: 'ov-early', label: 'Overview · early: not in production yet (Buyer)', model: recordCase({ record: orderRecord({ status: 'CONFIRMED', words: say2('Confirmed', 'Confermato'), promiseMoved: false }, { promiseHistory: [] }), model: () => ({ production: NO_PRODUCTION, progress: { state: 'hidden', read: null }, notice: { tone: 'success', key: 'notice.changeSent' } }) }), note: '“Your order is confirmed.”; the notice in the shared notice slot.' },
+  { id: 'ov-early', label: 'Overview · early: not in production yet (Buyer)', model: recordCase({ record: orderRecord({ status: 'CONFIRMED', words: say2('Confirmed', 'Confermato'), promiseMoved: false }, { promiseHistory: [] }), model: () => ({ production: NO_PRODUCTION, progress: { state: 'hidden', read: null }, notice: { tone: 'success', key: 'notice.asked' } }) }), note: '“Your order is confirmed.”; the notice in the shared notice slot.' },
   { id: 'ov-fee-line', label: 'Lines · an order with a charge line (FEE): it loads, the charge is not a line of Lines', model: recordCase({ record: { ...RECORD, lines: [...RECORD.lines, { ...RECORD.lines[0]!, id: '0190f0e2-1910-7000-8000-000000000299', seq: 3, kind: 'FEE', style: null, colourway: null, description: 'Sample making charge', measurement: null, baseSize: null, quantity: 1, sizes: [], pieces: { ordered: 1, shipped: 0, open: 1 } }] }, tab: 'lines' }) },
 ]
 // ---- end pp-w2
@@ -321,7 +328,7 @@ export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
     { id: 'overview-deposit', label: 'Overview: a made-to-measure order waiting for its deposit (the ONE Pay door)', model: recordCase({ record: MTM, model: () => ({ progress: { state: 'hidden', read: null }, requests: { state: 'ready', items: [] }, pay: PAY_OPEN }) }), note: '“Deposit to pay by …” with Pay the deposit; What you pay says the facts only. No right of withdrawal (made to measure).' },
     { id: 'overview-no-prices', label: 'Overview: a colleague without prices', model: recordCase({ record: withoutPrices(RECORD), model: () => ({ requests: { state: 'noAccess', items: [] } }) }), note: 'No What you pay, no amounts.' },
     { id: 'overview-cancelled-early', label: 'Overview: a cancelled order (no production)', model: recordCase({ record: orderRecord({ status: 'CANCELLED', words: { it: 'Annullato', en: 'Cancelled' }, cancelledOn: dayAt(-3), promiseMoved: false }, { promiseHistory: [], productionLevel: 'STATUS' }), model: () => ({ progress: { state: 'hidden', read: null }, requests: { state: 'ready', items: [] } }) }) },
-    { id: 'overview-sent', label: 'Overview: a change request just sent (the notice)', model: recordCase({ model: () => ({ notice: { tone: 'success', key: 'notice.changeSent' } }) }) },
+    { id: 'overview-sent', label: 'Overview: a change request just sent (the notice)', model: recordCase({ model: () => ({ notice: { tone: 'success', key: 'notice.asked' } }) }) },
     { id: 'overview-parts-loading', label: 'Overview: parts still loading', model: recordCase({ record: REVISED, model: () => ({ revision: { state: 'loading', page: null }, progress: { state: 'loading', read: null }, requests: { state: 'loading', items: [] } }) }) },
     { id: 'overview-parts-error', label: 'Overview: parts that could not be read', model: recordCase({ record: REVISED, model: () => ({ revision: { state: 'error', page: null }, progress: { state: 'error', read: null }, requests: { state: 'error', items: [] } }) }), note: 'Each says so with Try again; never drawn as empty.' },
     // ---- pp-w2 (w2.4): the picture's eight order cases, each as its readers see it (Buyer · Viewer · Finance · Designer) ----
@@ -401,13 +408,10 @@ export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
       model: recordCase({ record: orderRecord({ status: 'REQUESTED', words: CUSTOMER_STATUS_WORDS.REQUESTED, promiseMoved: false, promiseDate: null, originalPromiseDate: null }, { promiseHistory: [] }) }),
       note: '“We received your order: it waits for our approval” — never “confirmed” before our yes.',
     },
-    // ── pop:change-request ──
-    { id: 'change', label: 'pop:change-request — Ask for a change', model: recordCase({ model: () => ({ dialog: changeDialog() }) }), note: 'Per line the sizes as ordered (stacked on a phone); line 1 is held with its reason (“the leather was cut on …”); the date, the delivery address, a note. Review waits until something is changed.' },
-    { id: 'change-edited', label: 'Ask for a change: sizes changed', model: recordCase({ model: () => ({ dialog: changeDialog(EDITED) }) }), note: 'Changed cells are marked “Was 6”.' },
-    { id: 'change-review', label: 'Ask for a change: review old → new', model: recordCase({ model: () => ({ dialog: changeDialog({ ...EDITED, step: 'review' }) }) }), note: '⌘Enter sends from the review step.' },
-    { id: 'change-refused', label: 'Ask for a change: refused at the click', model: recordCase({ model: () => ({ dialog: changeDialog({ ...EDITED, step: 'review' }, { problem: 'problem.verdict.OPEN_REQUEST' }) }) }) },
-    { id: 'change-discard', label: 'Ask for a change: Esc with typed work', model: recordCase({ model: () => ({ dialog: changeDialog(EDITED, { discard: true }) }) }), note: 'Discard / Stay (no draft is stored).' },
-    { id: 'change-held', label: 'Ask for a change: the order cannot change any more', model: recordCase({ model: (locale) => ({ dialog: changeDialog({}, { rules: rulesOf({ change: { possible: false, code: 'STATUS', day: null, words: { it: 'Non possibile: pronto per la spedizione', en: 'Not possible: ready to ship' } } }) }), changeHeld: locale === 'it' ? 'Non possibile: pronto per la spedizione' : 'Not possible: ready to ship' }) }), note: 'The change is held with its reason; the line’s ⋯ “Ask for a change on this line” is held with the same words (the band’s ONE “Ask for a change…” opens the Ask dialog).' },
+    // ── "Ask the factory": every ask in one window ──
+    { id: 'ask', label: 'Ask the factory: every ask that is open now', model: recordCase({ model: (locale) => ({ askChange: askWindow({ subtitle: orderTitleOf(RECORD.order, locale, orderWords(locale).t) }) }) }), note: '“Change a line” is a link to the lines of this order; a closed ask is not there.' },
+    { id: 'ask-waits', label: 'Ask the factory: one ask waits', model: recordCase({ model: () => ({ askChange: askWindow({}, true) }) }), note: 'Its day and “Take it back” on its own card.' },
+    { id: 'ask-loading', label: 'Ask the factory: reading', model: recordCase({ model: () => ({ askChange: askWindow({ state: 'loading', doors: [] }) }) }) },
     // ── pop:cancel-request ──
     { id: 'cancel', label: 'pop:cancel-request — Ask to cancel', model: recordCase({ model: () => ({ dialog: cancelDialog({ scope: 'LINES' }) }) }), note: 'Per line what the cut-off rules say now (held / Free · fee); the fee words; reason and note.' },
     { id: 'cancel-chosen', label: 'Ask to cancel: a line chosen, the fee', model: recordCase({ model: () => ({ dialog: cancelDialog({ scope: 'LINES', lineIds: [rulesOf().lines[1]!.lineId], reasonCode: 'NOT_NEEDED' }) }) }) },
@@ -415,17 +419,10 @@ export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
     { id: 'cancel-mtm', label: 'Ask to cancel: made to measure for a consumer', model: recordCase({ record: MTM, model: () => ({ requests: NO_REQUESTS, dialog: cancelDialog({}, rulesOf({ cancel: { possible: true, code: 'FREE', day: null, words: { it: 'Libero', en: 'Free' } }, noWithdrawal: NO_WITHDRAWAL_WORDS, cancelFee: { pct: null, words: { it: 'Nessuna penale', en: 'No fee' }, currency: 'EUR', wholeOrderFee: 0 } }), own(MTM)) }) }), note: '“No right of withdrawal applies (Codice del Consumo art. 59)”.' },
     // ── pop:reconfirm ──
     // ---- F-PR-13: the Ask dialog — what, the details of a production ask, what it means before Send
-    { id: 'ask', label: 'Ask us: what you would like (step 1)', model: recordCase({ model: () => ({ dialog: askDialog() }) }), note: 'Change and cancel, then the asks this customer’s limits open; Resume is held with its reason; a closed ask is not drawn.' },
-    { id: 'ask-rush', label: 'Ask us: make it urgent, the need-by date (step 2)', model: recordCase({ model: () => ({ dialog: askDialog({ step: 'details', kind: 'RUSH', draft: { requestedDate: dayAt(9) } }) }) }) },
-    { id: 'ask-split', label: 'Ask us: ship what is ready, the first part (step 2)', model: recordCase({ model: () => ({ dialog: askDialog({ step: 'details', kind: 'SPLIT_SHIPMENT', draft: { cells: { [rulesOf().lines[1]!.lineId]: { '50': 4 } } } }) }) }) },
-    { id: 'ask-sample', label: 'Ask us: another sample (step 2)', model: recordCase({ model: () => ({ dialog: askDialog({ step: 'details', kind: 'SAMPLE_ROUND', draft: { lineId: rulesOf().lines[0]!.lineId } }) }) }), note: 'A pre-production sample is held after the leather was cut; the top of production stays open.' },
-    { id: 'ask-impact', label: 'Ask us: what it means before Send (step 3)', model: recordCase({ model: () => ({ dialog: askDialog({ step: 'impact', kind: 'RUSH', draft: { requestedDate: dayAt(9) }, impact: RUSH_IMPACT }) }) }), note: 'Nothing frozen, no price, the earliest date (an estimate, a date only).' },
-    {
-      id: 'change-impact',
-      label: 'Ask for a change: what it means (frozen, a price may apply, after release)',
-      model: recordCase({ model: () => ({ dialog: (() => { const dialog = changeDialog({ ...EDITED, step: 'review' }); return dialog.kind === 'change' ? { ...dialog, model: { ...dialog.model, impact: { state: 'ready' as const, view: impactViewOf('CHANGE', CHANGE_IMPACT, { seesPrices: false, fee: null, money: String, sizesAsked: true }) } } } : dialog })() }) }),
-      note: 'A role without prices reads “A price may apply”; after release a size change means cancel and remake.',
-    },
+    { id: 'ask-rush', label: 'I need it sooner: the day', model: recordCase({ model: () => ({ dialog: askDialog({ step: 'details', kind: 'RUSH', draft: { requestedDate: dayAt(9) } }) }) }) },
+    { id: 'ask-split', label: 'Ship what is ready: the first part', model: recordCase({ model: () => ({ dialog: askDialog({ step: 'details', kind: 'SPLIT_SHIPMENT', draft: { cells: { [rulesOf().lines[1]!.lineId]: { '50': 4 } } } }) }) }) },
+    { id: 'ask-sample', label: 'Another sample first', model: recordCase({ model: () => ({ dialog: askDialog({ step: 'details', kind: 'SAMPLE_ROUND', draft: { lineId: rulesOf().lines[0]!.lineId } }) }) }), note: 'A pre-production sample is held after the leather was cut; the top of production stays open.' },
+    { id: 'ask-impact', label: 'An ask with a later day or a cost: shown before it goes', model: recordCase({ model: () => ({ dialog: askDialog({ step: 'impact', kind: 'RUSH', draft: { requestedDate: dayAt(9) }, impact: RUSH_IMPACT }) }) }), note: 'Nothing frozen, no price, the earliest date (an estimate, a date only).' },
     { id: 'cancel-review', label: 'Ask to cancel: what it means before Send', model: recordCase({ model: () => ({ dialog: (() => { const dialog = cancelDialog({ scope: 'LINES', lineIds: [rulesOf().lines[1]!.lineId], reasonCode: 'NOT_NEEDED', step: 'review' }); return dialog.kind === 'cancel' ? { ...dialog, model: { ...dialog.model, impact: { state: 'ready' as const, view: impactViewOf('CANCEL', { kind: 'CANCEL', frozen: [], blocked: false, priced: true, earliest: null, notes: [] }, { seesPrices: true, fee: 29550, money: (minor) => `€ ${(minor / 100).toFixed(2)}`, sizesAsked: false }) } } } : dialog })() }) }) },
     // ---- end F-PR-13
     { id: 'reconfirm', label: 'pop:reconfirm — Re-confirm order version 2', model: recordCase({ record: REVISED, model: () => ({ revision: { state: 'ready', page: approvalPage() }, dialog: reconfirm() }) }), note: 'Our message; why it changed; line by line old → new and the totals; Confirm or Decline; the typed name signs.' },
@@ -442,7 +439,7 @@ export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
     {
       id: 'office-preview',
       label: 'An office preview',
-      model: recordCase({ preview: true, model: (locale) => ({ changeHeld: words(locale)('held.preview'), withdrawHeld: words(locale)('held.preview'), fileHeld: words(locale)('held.previewFiles') }), facts: (locale) => ({ ask: { held: words(locale)('held.preview') } }) }),
+      model: recordCase({ preview: true, model: (locale) => ({ withdrawHeld: words(locale)('held.preview'), fileHeld: words(locale)('held.previewFiles') }), facts: (locale) => ({ ask: { held: words(locale)('held.preview') } }) }),
       note: 'Every sending verb is held with the reason.',
     },
     { id: 'offline', label: 'No connection', model: recordCase({ model: () => ({ offlineSince: at(-1) }) }) },
@@ -481,7 +478,7 @@ export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
           { lines: RECORD.lines.map((line, index) => ({ ...line, picture: { small: { url: `https://files.example.com/line-${index + 1}.png`, expiresAt: dayAt(1) } }, mockup: { name: `Race-suits-mockup-${index + 1}.pdf`, pages: 1 } })) },
         ),
       }),
-      note: 'A pink dot after Overview; ONE notice “The designer waits for your approval of the design.”; Linked records “Remake of Your order 9”; Delivery “Alone, in its own box”.',
+      note: 'A pink dot after Overview; ONE notice “The factory waits for your approval of the design.”; Linked records “Remake of Your order 9”; Delivery “Alone, in its own box”.',
     },
     {
       id: 'po6-warehouse',

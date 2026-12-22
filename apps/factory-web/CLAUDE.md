@@ -221,11 +221,10 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   (containers; the route files pick them for a CUSTOMER), `api.ts` (every call: orders, change/cancel requests, the REVISED_ORDER
   re-confirmation, the order's documents, the deposit on the FAKE provider), `model.ts` (pure), `band.ts`, `view/` (list, print,
   record tabs, the pop-ups, `CustomerCase` for the design review). `RECORD_PAGES.SalesOrder` opens `/orders/<id>`.
-- F-PR-11 `src/portal/customer/production/` — the customer's My production (`/p/<party>/production?chip=&q=`, catalogue
-  `portal-production`, nav area Production built): `api.ts` (B-PR-18 reads, `?format=csv` Export, B-PR-22a urgency writes),
-  `model.ts` (pure: own name of an order, Urgent / Regular groups, the mark's hold words, refusal and conflict words — also the
-  order production helpers F-PR-12a uses on Status & progress), `ProductionPage.tsx` (container), `view/` (list on the list frame,
-  cards on a phone; the Urgent order dialog on DS OrderedList). Never the office's number, a queue place or who set something.
+- F-PR-11 `src/portal/customer/production/` — a customer's orders in production (catalogue `portal-production`): the board "Where it is" of the
+  Orders page (`board/`), the windows of the acts on many orders (`bulk/`, `problem/`, `view/`), `api.ts` (B-PR-18 reads, B-PR-22a urgency
+  writes), `model.ts` (pure). `/p/<party>/production` has no page of its own: it opens the Orders page at the board. Never the office's
+  number, a queue place or who set something.
   F-PR-12a: the order's Status & progress reads `GET /portal/production/:orderId` (OrderPage, portal.production.view; 404/403 =
   hidden: no section) — waiting for you on this order, the hold banner (lib/production), the plain stage as the "In production"
   step's note, health and waiting on (StatusTab's F-PR-12a block). F-PR-12b: + Gates & dates (real gates, swatch answers as
@@ -239,16 +238,27 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   opens it at a kind): change, cancel and the production asks the customer's limits open (B-PR-25 rules `asks`); a waiting one is
   withdrawn there, a countered one answered in Waiting for you; step 3 = `POST …/change-requests/impact` (also in the change and
   cancel pop-ups' review steps): frozen in the API's words, cost (an amount only with prices), earliest date, our notes.
-- F-PR-14 `src/portal/customer/waiting/` — Home › Waiting for you (`/p/<party>/waiting`, catalogue `portal-waiting`, nav page
+- F-PR-14 `src/portal/customer/waiting/` — Waiting for you of a supplier or a workshop (`/p/<party>/waiting`, catalogue `portal-waiting`, nav page
   `home.waiting` built): `api.ts` (GET /portal/approvals?state=OPEN with `waitingFor` / `waitingForBuyer`; the answer and the
   payments re-exported from home/ and documents/), `model.ts` (pure: groups by kind, one verb per row, the 10 s Undo window),
   `WaitingPage.tsx` (container: Home's ApproveDialog, an answer sent after `UNDO_MS`, sent at once when the page is left),
   `view/WaitingView.tsx` (DS ActionList). F-PR-12a/b's "See what waits for you" leads here (`waitingHrefOf`).
-- F-PR-15 `src/portal/customer/home/` — Home's What waits for you shows the first five (`firstWaiting`) and "All N waiting" →
-  `/waiting` (TasksView `more`) once Waiting for you is built and the person holds portal.approvals.view (else the whole list); the
-  In production tile opens My production for portal.production.view (`tilesFor` + B-PR-20's `production.*` counts in its hint,
-  `productionHintOf`). Bell and mail sentences are the API's (B-PR-31 messages.ts, incl. gate and QC notices); topic PRODUCTION
-  comes from the API's e-mail settings (daily by default).
+- `src/portal/customer/home/` — the customer's Home: the card Waiting for you stands FIRST (`homeWaitsOf`: what needs a yes, questions, new
+  prices, open deposits, packages, labels, the task list, one row per order for its leather or sizes, never of made or shipped goods), then
+  three tiles, then six orders in work; drafts are one link. `/waiting` shows it too for a customer (`?decide=<id>` opens the window); the
+  page `waiting/` is the supplier's and the workshop's.
+- `src/portal/customer/answers/` — answering what the factory asks, from any customer page: `useAnswers` (window, one press for many, Undo
+  from the server: POST /portal/approvals/hold and …/holds/undo; signed with the signed-in name), `asksOf`, `AnswerStrip`. A concession and a
+  signature keep `home/view/ApproveDialog` with the typed name.
+- `src/portal/customer/orders/acts/` — what a customer can do with one order: `orderActsOf` (which acts there are), `useOrderActs` (what a
+  press does, and its windows), `OrderActsMenu` and `WaitsButton`. The board's card, the list's row, the ticked rows and the order's page use
+  the same list: a new act goes there once. An act the factory closed for this customer is not drawn; a grey one says why and passes.
+- One order in the portal: the band has the ONE button the order needs now (`orders/band.ts`: "Ask…" in work, "Something is wrong" on its
+  way, "Order again" delivered), the chat and ⋯ (`acts/`, the same list as on the card and the row); `onePhone` makes that one line on a
+  phone. "Ask…" opens every ask that is open now (`ask-doors.ts`, `view/AskChangeWindow.tsx`); a line is changed in the Lines tab. An ask
+  goes at once with its Undo; what it means is shown before only when there is something to say (`nothingToSay`). Every yes of this order
+  opens the answers' own window (`answers/use-answers.tsx`), more than one as one row ("Look at all 3…").
+- `src/portal/customer/orders/look.ts` — the Orders page's tabs and looks (Where it is · List · Sheet). `/production` only opens it there.
 - F-PR-24 `src/portal/customer/production/problem/` (CSS `fw-pprob-`) — THE "Report a problem" dialog: `api.ts` (B-PR-45's POST
   `/portal/production/problems`; the pointer sources of ONE order: its shared documents and its thread's messages), `model.ts`
   (pure: orders ≤ 50, the pointer's line, held words, refusals, the result per order, the chip "Waiting on us since …" → "Answered …"

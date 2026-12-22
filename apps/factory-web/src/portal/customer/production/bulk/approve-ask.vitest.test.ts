@@ -10,13 +10,11 @@ import { scanText } from '../../../../lib/testing/brand-scan'
 import { BRAND_ALPHA, BRAND_BETA } from '../../../../lib/testing/two-brands'
 import type { ChangeRules, ImpactRead } from '../../orders/api'
 import { rulesOf } from '../../orders/design-data'
-import { changeAsksSomething, changeBodyOf, changeHeld, colourSizeProblems, colourwaysAsked, EMPTY_CHANGE, NS as ORDERS_NS } from '../../orders/model'
-import { BulkApproveDialog, WAITING_NS, type BulkApproveDialogModel } from '../../waiting/view/BulkApproveDialog'
+import { NS as ORDERS_NS } from '../../orders/model'
 import type { ProductionRow, Urgency } from '../api'
 import { NS } from '../model'
 import { AskManyReview, type AskManyReviewModel } from '../view/AskManyReview'
-import type { ApprovalsToReview, ApproveManyAnswer, AskManyAnswer } from './api'
-import { approveBodyOf, approveDoneLineOf, approveHeldOf, approveRefusalOf, approveResultsOf, approveRowsOf, keepTicked } from './approve-model'
+import type { AskManyAnswer } from './api'
 import { askFormProblem, askHeldOf, askManyBodyOf, askRefusalOf, askResultsOf, askReviewOf, askUsHrefOf, askVerdictOf, EMPTY_ASK_FORM, impactLineOf, type AskRowFacts } from './ask-model'
 import { askKindsOf, bulkBarOf, phoneBarOf, type BulkFacts } from './model'
 
@@ -44,10 +42,7 @@ vi.mock('@nexus/ui/patterns', async (original) => {
 })
 
 /**
- * F-PR-23b — Approve N and Ask N on My production (production plan §3 "Bulk asks", "Bulk 'Approve' cannot be undone; the dialog
- * says so before Send"; lead picks L25, L26; R-50; walls PW-12, PW-15): Approve = one list of the approvals waiting on the picked
- * orders, each with its photo or PDF, ticked one by one, one typed name, rows the person may not answer held with why, no Undo and
- * the words before Send; Ask ▾ = the kinds the customer's limits open (pause, cancel, resume; urgent only through Mark urgent), one
+ * F-PR-23b — Ask N (walls PW-12, PW-15): Ask ▾ = the kinds the customer's limits open (pause, cancel, resume; urgent only through Mark urgent), one
  * request per order with its impact, one batch, each answered by us; "Ask us" on one row opens the order's Ask dialog at Urgent;
  * the change asks a colour (B-PR-27a). Brand Beta's dialogs hold nothing of Brand Alpha and never the office's series. Made up.
  */
@@ -88,19 +83,9 @@ function row(id: string, seq: number, over: Partial<ProductionRow> = {}): Produc
     ...over,
   }
 }
-const FACTS: BulkFacts = { urgencyOn: true, mayMark: true, mayAsk: true, mayReport: true, mayFiles: true, preview: false, offline: false, busy: false, mayApprove: true, mayAnswer: true, askKinds: ['HOLD', 'CANCEL'] }
+const FACTS: BulkFacts = { urgencyOn: true, mayMark: true, mayAsk: true, mayReport: true, mayFiles: true, preview: false, offline: false, busy: false, askKinds: ['HOLD', 'CANCEL'] }
 
-describe('the bar: Approve and Ask ▾ (at most five actions)', () => {
-  it('Approve counts the picked orders waiting on you; held when none waits, or for a role that does not answer', () => {
-    const rows = [row(B1, 1), row(B2, 2, { waiting: { code: 'US', words: w('Waiting on us'), since: null } })]
-    const bar = bulkBarOf(rows, 2, FACTS, en)
-    expect(bar.actions.map((action) => action.id)).toEqual(['URGENT', 'REGULAR', 'TOP', 'APPROVE'])
-    expect(bar.actions.find((action) => action.id === 'APPROVE')).toMatchObject({ label: 'Approve 1', held: null })
-    expect(bulkBarOf(rows.slice(1), 2, FACTS, en).actions.find((action) => action.id === 'APPROVE')).toMatchObject({ label: 'Approve', held: 'Nothing waits for your answer on the orders you picked.' })
-    expect(bulkBarOf(rows, 2, { ...FACTS, mayAnswer: false }, en).actions.find((action) => action.id === 'APPROVE')?.held).toBe('Your access lets you read approvals, not answer them: ask your admin for the right to approve.')
-    expect(bar.actions.length + (bar.ask ? 1 : 0)).toBeLessThanOrEqual(5)
-  })
-
+describe('the bar: Ask ▾', () => {
   it('Ask ▾ offers only the kinds the limits open (urgent never: Mark urgent asks it); held while they are read; a phone puts them in More ▾', () => {
     const bar = bulkBarOf([row(B1, 1)], 1, FACTS, en)
     expect(bar.ask?.map((action) => [action.id, action.label])).toEqual([
@@ -109,7 +94,7 @@ describe('the bar: Approve and Ask ▾ (at most five actions)', () => {
     ])
     expect(bulkBarOf([row(B1, 1)], 1, { ...FACTS, askKinds: null }, en).ask?.every((action) => action.held === 'Reading what your orders allow…')).toBe(true)
     expect(bulkBarOf([row(B1, 1)], 1, { ...FACTS, mayAsk: false }, en).ask).toBeNull()
-    expect(phoneBarOf(bar).more.map((action) => action.id)).toEqual(['TOP', 'APPROVE', 'ASK_HOLD', 'ASK_CANCEL', 'REPORT', 'FILES', 'EXPORT'])
+    expect(phoneBarOf(bar).more.map((action) => action.id)).toEqual(['TOP', 'ASK_HOLD', 'ASK_CANCEL', 'REPORT', 'FILES', 'EXPORT'])
     // The limits: HOLD and RESUME as its list opens them; CANCEL by the company's cut-offs, always.
     const rules = rulesOf({ asks: [{ kind: 'HOLD', words: w('Pause'), open: false, verdict: { possible: false, code: 'NOT_OPEN', day: null, words: w('x') }, waitingRequestId: null }, { kind: 'RESUME', words: w('Resume'), open: true, verdict: { possible: false, code: 'NOT_PAUSED', day: null, words: w('x') }, waitingRequestId: null }] })
     expect(askKindsOf(rules)).toEqual(['CANCEL', 'RESUME'])
@@ -130,82 +115,6 @@ describe('the bar: Approve and Ask ▾ (at most five actions)', () => {
     expect(askUsHrefOf('/p/X', row(B1, 1, { urgency: urgency({ asked: true }) }), facts)).toBeNull()
     expect(askUsHrefOf('/p/X', row(B1, 1), { ...facts, mayAsk: false })).toBeNull()
     expect(askUsHrefOf('/p/X', row(B1, 1), { ...facts, urgencyOn: false })).toBeNull()
-  })
-})
-
-// ---- Approve N ------------------------------------------------------------------------------------------------------------------
-function review(over: Partial<ApprovalsToReview> = {}): ApprovalsToReview {
-  const order = (orderId: string) => ({ orderId, number: BRAND_BETA.numbers.order, customerRef: null })
-  return {
-    orders: [
-      { ...order(B1), waiting: 2 },
-      { ...order(B2), waiting: 1 },
-    ],
-    items: [
-      { requestId: 'r-sample', version: 2, kind: 'SAMPLE', words: { it: 'Campione · PP · BX-200', en: 'Sample · PP · BX-200' }, question: 'Do you approve the PP sample?', dueAt: '2026-11-20T10:00:00.000Z', orders: [order(B1), order(B2)], facts: [{ label: 'Colour', value: 'Sand' }], files: [{ id: 'f-1', originalName: 'pp-sample.jpg', contentType: 'image/jpeg', sizeBytes: 2048 }, { id: 'f-2', originalName: 'pp-sample.pdf', contentType: 'application/pdf', sizeBytes: 4096 }], may: { approve: true, held: null } },
-      { requestId: 'r-counter', version: 1, kind: 'COUNTER_OFFER', words: w('Counter-offer · #4'), question: 'Do you accept our suggestion?', dueAt: '2026-11-21T10:00:00.000Z', orders: [order(B1)], facts: [], files: [], may: { approve: false, held: 'Waiting for your buyer' } },
-    ],
-    more: true,
-    notFound: 1,
-    undo: { it: 'Un’approvazione firmata non si può annullare qui. Per cambiarla, scriveteci.', en: 'A signed approval cannot be undone here. To change it, write to us.' },
-    ...over,
-  }
-}
-const names = new Map([
-  [B1, `${BRAND_BETA.customerRef}-1 · Your order 1`],
-  [B2, `${BRAND_BETA.customerRef}-2 · Your order 2`],
-])
-const nameOf = (id: string) => names.get(id) ?? null
-
-describe('Approve N: one list, ticked one by one, one typed name, no Undo', () => {
-  it('each approval once with its orders by their own names (never the office’s number), its files; a row held with why', () => {
-    const rows = approveRowsOf(review(), nameOf, 'en', en)
-    expect(rows[0]).toMatchObject({ id: 'r-sample', label: 'Sample · PP · BX-200', orders: `${BRAND_BETA.customerRef}-1 · Your order 1, ${BRAND_BETA.customerRef}-2 · Your order 2`, held: null })
-    expect(rows[0]?.files).toEqual([
-      { id: 'f-1', name: 'pp-sample.jpg', picture: true, pdf: false },
-      { id: 'f-2', name: 'pp-sample.pdf', picture: false, pdf: true },
-    ])
-    expect(rows[1]?.held).toBe('Waiting for your buyer')
-    expect(JSON.stringify(rows)).not.toContain(BRAND_BETA.numbers.order)
-    // Only rows this person may answer stay ticked.
-    expect(keepTicked(['r-sample', 'r-counter', 'gone'], rows)).toEqual(['r-sample'])
-  })
-
-  it('Approve waits for a tick, the role, the connection; it sends each ticked one at the version read and the one name', () => {
-    const facts = { preview: false, offline: false, mayAnswer: true, sending: false }
-    expect(approveHeldOf([], facts, en)).toBe('Tick at least one approval first.')
-    expect(approveHeldOf(['r-sample'], { ...facts, mayAnswer: false }, en)).toBe('Your access lets you read approvals, not answer them: ask your admin for the right to approve.')
-    expect(approveHeldOf(['r-sample'], { ...facts, preview: true }, en)).toBe('A preview reads only.')
-    expect(approveHeldOf(['r-sample'], facts, en)).toBeNull()
-    expect(approveBodyOf(review(), ['r-sample'], '  Berta Becker ')).toEqual({ items: [{ requestId: 'r-sample', version: 2 }], typedName: 'Berta Becker' })
-  })
-
-  it('after Send one result per approval; 409 names each in our words; no answer: the ticks stay and Approve tries again', () => {
-    const rows = approveRowsOf(review(), nameOf, 'en', en)
-    const answer: ApproveManyAnswer = { results: [{ requestId: 'r-sample', kind: 'SAMPLE', done: true, status: 'APPROVED', code: null, words: { it: 'Approvato.', en: 'Approved.' } }], notFound: 0, replayed: false }
-    const results = approveResultsOf(rows, ['r-sample'], answer, 'en', en)
-    expect(results).toEqual([{ id: 'r-sample', label: 'Sample · PP · BX-200', ok: true, words: 'Approved.', tone: 'success' }])
-    expect(approveDoneLineOf(results, en)).toEqual({ line: '1 approved', tone: 'success' })
-    const refused = approveRefusalOf(rows, ['r-sample'], new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'body/items/0/CHANGED', message: 'English' }]), en)
-    expect(refused.results?.[0]?.words).toBe('It changed since you opened the list: read it again.')
-    expect(approveRefusalOf(rows, ['r-sample'], new ApiError('unavailable', 503, 'unavailable', 'x', null, []), en)).toEqual({ results: null, problem: 'Not sent: we could not be reached. Approve again: nothing is answered twice.' })
-  })
-
-  it('Brand Beta’s dialog: its approvals, the no-Undo words before the typed name, nothing of Brand Alpha, never the office’s series', () => {
-    for (const locale of ['it', 'en'] as const) {
-      const words = tr(locale, NS)
-      const list = review()
-      const model: BulkApproveDialogModel = { state: 'ready', readProblem: null, orders: 2, rows: approveRowsOf(list, nameOf, locale, words), ticked: ['r-sample'], more: `/p/${BRAND_BETA.code}/waiting`, undo: list.undo[locale], phase: 'edit', held: null, problem: null, results: null, doneLine: null, file: null }
-      const html = render(createElement(BulkApproveDialog, { model }), locale)
-      const text = textOf(html)
-      expect(text).toContain(list.undo[locale])
-      expect(text).toContain(locale === 'en' ? 'Approve 1' : 'Approvate 1')
-      // The held row says why in the API's words (the fixture's).
-      expect(text).toContain('Waiting for your buyer')
-      expect(text).toContain(`${BRAND_BETA.customerRef}-1 · Your order 1`)
-      expect(scanText(html, BRAND_ALPHA), locale).toEqual([])
-      expect(html.match(OFFICE_SERIES)?.[0] ?? null, locale).toBeNull()
-    }
   })
 })
 
@@ -314,36 +223,6 @@ describe('Ask N: the kinds the limits open, one request per order with its impac
 })
 
 // ---- the change asks a colour (B-PR-27a #1626: the portal's Ask dialog replaces "write to us" with the real option) --------------
-describe('the change asks another colourway of the line’s style', () => {
-  const RED = { id: 'cw-red', code: 'RED', name: 'Red', sizes: ['46', '48', '50', '52', '54'] }
-  const withColours = (): ChangeRules => {
-    const base = rulesOf()
-    return { ...base, lines: base.lines.map((line, index) => (index === 1 ? { ...line, colourways: [RED] } : line)) }
-  }
-
-  it('a colourway its style offers is asked (only its own lines); another one is never named; the change asks something', () => {
-    const rules = withColours()
-    const line = rules.lines[1]!.lineId
-    const draft = { ...EMPTY_CHANGE, colourways: { [line]: RED.id, [rules.lines[0]!.lineId]: 'cw-not-offered', 'another-line': RED.id } }
-    expect(colourwaysAsked(rules, draft)).toEqual([{ lineId: line, colourwayId: RED.id }])
-    const body = changeBodyOf(rules, draft)
-    expect(body.colourways).toEqual([{ lineId: line, colourwayId: RED.id }])
-    expect(changeAsksSomething(body)).toBe(true)
-    expect(changeBodyOf(rules, EMPTY_CHANGE).colourways).toBeUndefined()
-  })
-
-  it('a colourway not made in a size the line keeps holds Send, in words', () => {
-    const rules = withColours()
-    const line = rules.lines[1]!
-    const narrow = { ...RED, sizes: ['46', '48'] }
-    const only = { ...rules, lines: rules.lines.map((entry) => (entry.lineId === line.lineId ? { ...entry, colourways: [narrow] } : entry)) }
-    const draft = { ...EMPTY_CHANGE, colourways: { [line.lineId]: narrow.id } }
-    expect(colourSizeProblems(only, draft).map((problem) => problem.size)).toEqual(['50', '52'])
-    expect(changeHeld(only, draft, { mayAsk: true, preview: false, offline: false, busy: false })).toBe('change.problem.colourSizes')
-    expect(CATALOGUE.en[ORDERS_NS]!['change.problem.colourSizes']).toBe('The colourway you picked is not made in every size you keep: set those sizes to 0 or pick another colourway.')
-  })
-})
-
 describe('the words', () => {
   it('bell and mail words of an urgent ask answered are the API’s, topic PRODUCTION, in both languages (B-PR-31)', () => {
     for (const key of ['portal.production.rush_accepted', 'portal.production.rush_refused'] as const) {
@@ -355,8 +234,8 @@ describe('the words', () => {
   })
 
   it('portal-waiting has the same keys and placeholders in both languages; the new Italian words are "voi"', () => {
-    const itWords = CATALOGUE.it[WAITING_NS]!
-    const enWords = CATALOGUE.en[WAITING_NS]!
+    const itWords = CATALOGUE.it['portal-waiting']!
+    const enWords = CATALOGUE.en['portal-waiting']!
     expect(Object.keys(itWords).sort()).toEqual(Object.keys(enWords).sort())
     for (const key of Object.keys(enWords)) expect((itWords[key]!.match(/\{\w+\}/g) ?? []).sort(), key).toEqual((enWords[key]!.match(/\{\w+\}/g) ?? []).sort())
     const tu = /\b(tu|tuo|tua|tuoi|tue|ti|te|hai|puoi|sei|vuoi|devi|chiedi)\b/i

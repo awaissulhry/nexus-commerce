@@ -1,8 +1,8 @@
 {
   "meta": {
     "title": "Accesso",
-    "welcomeTitle": "Il vostro accesso",
     "privacyTitle": "Informativa privacy",
+    "welcomeTitle": "Il vostro accesso",
     "unsubscribeTitle": "Le vostre e-mail"
   },
   "head": {
@@ -111,8 +111,8 @@
     "INVITATION_ENDED": "Il vostro invito al portale {company} non è più valido. Chiedetene uno nuovo a {contact}.",
     "PORTAL_OFF": "Il portale {company} non è ancora attivo per la vostra organizzazione. Contattate {contact}.",
     "TERMS_NOT_PUBLISHED": "Il portale {company} non è ancora aperto: le sue condizioni non sono pubblicate. Contattate {contact}.",
-    "contactAnonymous": "chi vi ha dato l’accesso",
-    "write": "Scrivi un'e-mail"
+    "write": "Scrivi un'e-mail",
+    "contactAnonymous": "chi vi ha dato l’accesso"
   },
   "office": "Lavoro in fabbrica",
   "unknown": {

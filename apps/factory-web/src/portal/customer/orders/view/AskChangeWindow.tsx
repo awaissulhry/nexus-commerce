@@ -2,48 +2,58 @@
 
 import NextLink from 'next/link'
 import type { ReactNode } from 'react'
-import { ArrowLeftRight, ChevronRight, Columns3, MessageSquare, X } from 'lucide-react'
+import { ArrowLeftRight, ChevronRight, Clock, Columns3, Image as ImageIcon, MessageCircle, Pause, Play, Shirt, TriangleAlert, Truck, X } from 'lucide-react'
+import { Button, Skeleton } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
+import type { AskDoor, DoorId } from '../ask-doors'
 import { usePageWords } from '../page-words'
+import { useOrderWords } from '../words'
 import './order-tabs.css'
-import '../../../../lib/order-claim/claim-window.css' // owr-s2-33: the choice cards live with the ONE claim window
+import '../../../../lib/order-claim/claim-window.css' // the choice cards live with the ONE claim window
 
 /**
- * owr-s2-17 (look S2-6, walk 40; prototype app.js `askchg` window: `micon t-blue` swap, "Ask for a change", "Your order 14 · <subject>")
- * — the band's ONE "Ask for a change…" opens this window as the design draws it: one sentence ("The factory confirmed this order. So a
- * change is an ask: the factory says yes or no. Nothing changes before that.") and three doors, each a choice card with its icon tile,
- * its words and a chevron — Change a line (THIS order's Lines tab: type the new value) · Ask a question (the chat of this order) · Ask to cancel the
- * order (the cancel ask). No steps, no foot, no "Make it urgent", no "Report a problem" (the design's band has none: a problem with a
- * parcel is Shipments' "Report a complaint or a return…"). A door that is not this person's says why on the card (a colleague who may
- * order asks). Draws its model; fetches nothing.
+ * "Ask the factory": the ONE button of an order in work opens this window, every ask a door with one line that says what it does
+ * (../ask-doors: only what can be asked now is there). "Change a line" opens the lines of THIS order, where the new value is typed. An ask
+ * that waits says so, with "Take it back". Draws its model; fetches nothing.
  */
-
 export interface AskChangeWindowModel {
   readonly open: boolean
   /** "Your order 14 · <subject>" — the customer's own number, never an office series. */
   readonly subtitle: string
   /** This order's Lines tab, where a confirmed line's new value is typed (an ask). */
   readonly linesHref: string
-  /** Why "Change a line" / "Ask to cancel the order" are not this person's (words), or null. */
-  readonly askHeld: string | null
-  /** Why "Ask to cancel the order" cannot be asked now (the order's own rule, in words), or null. */
-  readonly cancelHeld: string | null
+  readonly state: 'loading' | 'ready' | 'error'
+  readonly doors: readonly AskDoor[]
+  /** The request being taken back now; null: none. */
+  readonly takingBack: string | null
 }
 
 export interface AskChangeWindowActions {
   readonly onClose: () => void
-  /** "Change a line": this order's Lines tab opens (a link; the window closes on the way). */
-  readonly onLines?: () => void
-  /** "Ask a question": the chat panel at this order. */
-  readonly onChat?: () => void
-  /** "Ask to cancel the order": the cancel ask (its own window with the fee and the lines). */
-  readonly onCancel?: () => void
+  readonly onDoor?: (id: DoorId) => void
+  readonly onTakeBack?: (requestId: string) => void
+  /** The factory suggests something else: look at it and answer. */
+  readonly onSuggested?: () => void
+  readonly onRetry?: () => void
+}
+
+const LOOK: Readonly<Record<DoorId, { readonly icon: ReactNode; readonly tone: string }>> = {
+  LINE: { icon: <Columns3 size={17} />, tone: 'blue' },
+  DESIGN: { icon: <ImageIcon size={17} />, tone: 'blue' },
+  RUSH: { icon: <Clock size={17} />, tone: 'orange' },
+  HOLD: { icon: <Pause size={17} />, tone: 'slate' },
+  RESUME: { icon: <Play size={17} />, tone: 'emerald' },
+  SPLIT_SHIPMENT: { icon: <Truck size={17} />, tone: 'slate' },
+  SAMPLE_ROUND: { icon: <Shirt size={17} />, tone: 'slate' },
+  WRONG: { icon: <TriangleAlert size={17} />, tone: 'red' },
+  CANCEL: { icon: <X size={17} />, tone: 'red' },
+  CHAT: { icon: <MessageCircle size={17} />, tone: 'slate' },
 }
 
 export function AskChangeWindow({ model, actions }: { model: AskChangeWindowModel; actions: AskChangeWindowActions }) {
   const t = usePageWords()
   return (
-    <Modal open={model.open} onClose={actions.onClose} icon={ArrowLeftRight} tone="blue" title={t('askChange.title')} subtitle={model.subtitle} size="md" width={520 /* owr-s2-28 (look S2-6): P/app.js askchg `.modal.paymodal` */} sheet>
+    <Modal open={model.open} sheet onClose={actions.onClose} icon={ArrowLeftRight} tone="blue" title={t('askFactory.title')} subtitle={model.subtitle} size="md" width={520}>
       <AskChangeBody model={model} actions={actions} />
     </Modal>
   )
@@ -52,40 +62,76 @@ export function AskChangeWindow({ model, actions }: { model: AskChangeWindowMode
 /** The window's body (exported for the tests: a server render draws no dialog). */
 export function AskChangeBody({ model, actions }: { model: AskChangeWindowModel; actions: AskChangeWindowActions }) {
   const t = usePageWords()
-  const door = (key: 'line' | 'question' | 'cancel', icon: ReactNode, held: string | null, onPick: (() => void) | undefined, href?: string) => {
-    const body = (
-      <>
-        <span className="fw-pord-choice-i" aria-hidden="true">
-          {icon}
-        </span>
-        <span className="fw-pord-choice-t">
-          <b>{t(`askChange.${key}.title`)}</b>
-          <span>{held ?? t(`askChange.${key}.hint`)}</span>
-        </span>
-        <ChevronRight size={16} className="fw-pord-choice-go" aria-hidden />
-      </>
-    )
-    if (href && !held) {
-      return (
-        <NextLink className="fw-pord-choice" href={href} data-choice={key} onClick={() => onPick?.()}>
-          {body}
-        </NextLink>
-      )
-    }
+  const { t: order, day } = useOrderWords()
+  if (model.state === 'loading')
     return (
-      <button type="button" className="fw-pord-choice" data-choice={key} aria-disabled={held ? 'true' : undefined} onClick={() => (held ? undefined : onPick?.())}>
-        {body}
-      </button>
+      <div className="fw-pord-stack" role="status" aria-label={t('askFactory.reading')}>
+        {[0, 1, 2, 3].map((row) => (
+          <Skeleton key={row} height={62} />
+        ))}
+      </div>
     )
-  }
   return (
     <div className="fw-pord-stack">
-      <p className="fw-pord-choice-lead">{t('askChange.lead')}</p>
+      <p className="fw-pord-choice-lead">{t('askFactory.lead')}</p>
+      {model.state === 'error' ? (
+        <div className="fw-pstate" role="alert">
+          <span>{t('askFactory.failed')}</span>
+          <Button size="sm" onClick={() => actions.onRetry?.()}>
+            {order('state.retry')}
+          </Button>
+        </div>
+      ) : null}
       <div className="fw-pord-choices">
-        {/* owr-s2-36 (look round 6 M-40; P/app.js askchg `ic('kanban')`: a box with two lines down) — the columns icon. */}
-        {door('line', <Columns3 size={17} />, model.askHeld, actions.onLines, model.linesHref)}
-        {door('question', <MessageSquare size={17} />, null, actions.onChat)}
-        {door('cancel', <X size={17} />, model.askHeld ?? model.cancelHeld, actions.onCancel)}
+        {model.doors.map((door) => {
+          const { icon, tone } = LOOK[door.id]
+          const body = (hint: ReactNode) => (
+            <>
+              <span className="fw-pord-choice-i" data-tone={tone} aria-hidden="true">
+                {icon}
+              </span>
+              <span className="fw-pord-choice-t">
+                <b>{t(`askFactory.${door.id}.title`)}</b>
+                <span>{hint}</span>
+              </span>
+            </>
+          )
+          if (door.waiting) {
+            const { requestId, day: on, suggested } = door.waiting
+            if (suggested)
+              return (
+                <div key={door.id} className="fw-pord-choice is-waiting" data-choice={door.id}>
+                  {body(t('askFactory.suggested'))}
+                  <Button size="sm" variant="primary" onClick={() => actions.onSuggested?.()}>
+                    {t('askFactory.look')}
+                  </Button>
+                </div>
+              )
+            return (
+              <div key={door.id} className="fw-pord-choice is-waiting" data-choice={door.id}>
+                {body(on ? t('askFactory.waitsOn', { day: day(on) }) : t('askFactory.waits'))}
+                <Button size="sm" heldReason={model.takingBack === requestId ? order('held.busy') : null} onClick={() => actions.onTakeBack?.(requestId)}>
+                  {t('askFactory.takeBack')}
+                </Button>
+              </div>
+            )
+          }
+          const inside = (
+            <>
+              {body(t(`askFactory.${door.id}.hint`))}
+              <ChevronRight size={16} className="fw-pord-choice-go" aria-hidden />
+            </>
+          )
+          return door.id === 'LINE' ? (
+            <NextLink key={door.id} className="fw-pord-choice" href={model.linesHref} data-choice={door.id} onClick={() => actions.onDoor?.(door.id)}>
+              {inside}
+            </NextLink>
+          ) : (
+            <button key={door.id} type="button" className="fw-pord-choice" data-choice={door.id} onClick={() => actions.onDoor?.(door.id)}>
+              {inside}
+            </button>
+          )
+        })}
       </div>
     </div>
   )

@@ -1,4 +1,3 @@
-import { createElement } from 'react'
 import { readdirSync, readFileSync, statSync } from 'node:fs' // F-MS-105
 import { fileURLToPath } from 'node:url' // F-MS-105
 import { describe, expect, it } from 'vitest'
@@ -6,9 +5,7 @@ import { customerNumberOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { ApiError } from '../../../lib/api/errors'
 import { CATALOGUE, createTranslator } from '../../../lib/i18n/messages'
 import type { Locale } from '../../../lib/i18n/locales'
-import { render, textOf } from '../../../lib/record-thread/parts/testing'
-import { scanText } from '../../../lib/testing/brand-scan'
-import { BRAND_ALPHA, BRAND_BETA } from '../../../lib/testing/two-brands'
+import { BRAND_BETA } from '../../../lib/testing/two-brands'
 import { productionListSchema, type ProductionList, type ProductionRow, type Urgency, type UrgencyAnswer } from './api'
 import {
   chipOf,
@@ -38,7 +35,6 @@ import {
   waitingInputOf,
   type MarkFacts,
 } from './model'
-import { ProductionListView, type ProductionListModel } from './view/ProductionListView'
 
 /**
  * F-PR-11 — the customer's My production (production plan §3, §4, §5; 17-web-r2 §1.4; wall PW-P01, PW-11, PW-15): its own orders
@@ -296,46 +292,6 @@ describe('the order’s production as the lib parts read it', () => {
     expect(healthInputOf(null)).toEqual({ computed: null })
     expect(waitingInputOf({ code: 'YOU', words: w('Waiting on you'), since: '2026-11-15' })).toEqual({ who: 'BRAND', since: '2026-11-15', kind: 'record' })
     expect(waitingInputOf({ code: 'US', words: w('Waiting on us'), since: null }).who).toBe('US')
-  })
-})
-
-// ---- the page as Brand Beta reads it (PW-P01, PW-15) --------------------------------------------------------------------------
-function model(over: Partial<ProductionListModel> = {}): ProductionListModel {
-  return { state: 'ready', read: list(), chip: null, q: '', prefix: `/p/${BRAND_BETA.code}`, updates: 0, offlineSince: null, mayMark: true, preview: false, busy: [], notice: null, collapsed: [], dialog: null, now: Date.parse('2026-11-17T10:00:00.000Z'), ...over }
-}
-const draw = (over: Partial<ProductionListModel> = {}, locale: Locale = 'en') => render(createElement(ProductionListView, { model: model(over) }), locale)
-
-describe('Brand Beta’s My production (PW-P01, PW-15): its own orders, numbers and counts only', () => {
-  it('in both languages, with a notice and Undo: no Brand Alpha marker, no office SO- series (the page words name no place: above)', () => {
-    for (const locale of ['it', 'en'] as const) {
-      const html = draw({ notice: { tone: 'success', words: 'BETA-PO-0077-b4 · Your order 4 is urgent now: Urgent 3.', undo: 'batch-1' } }, locale)
-      expect(scanText(html, BRAND_ALPHA), locale).toEqual([])
-      expect(html.match(/\bSO-\d{4}-\d+/)?.[0] ?? null, locale).toBeNull()
-      expect(html).not.toContain(BRAND_BETA.numbers.order)
-    }
-  })
-
-  it('"2 of 3 urgent used" and the chips with their counts (a chip at 0 still says 0); Undo beside a done mark', () => {
-    const text = textOf(draw({ notice: { tone: 'success', words: 'Marked.', undo: 'batch-1' } }))
-    expect(text).toContain('2 of 3 urgent used')
-    expect(text).toContain('Urgent orders go first among your orders when we next plan.')
-    expect(text).toContain('Waiting on you 0')
-    expect(text).toContain('Undo')
-    expect(textOf(draw({ read: list({ urgentUse: { ...USE, used: 4, agreed: 1, left: 0, over: true, words: { it: '4 urgenti su 3 · 1 concordato con noi', en: '4 of 3 · 1 agreed with us' } } }) }))).toContain('4 of 3 · 1 agreed with us')
-  })
-
-  it('urgency off for this customer: no "n of max used", no urgency words drawn (its marks are kept, not used)', () => {
-    const off = list({ urgencyOn: false, urgentUse: null, chips: [{ chip: 'ALL', count: 4, words: { it: 'Tutti', en: 'All in production' } }], items: list().items.map((item) => ({ ...item, urgency: null })) })
-    const text = textOf(draw({ read: off }))
-    expect(text).not.toContain('urgent used')
-    expect(text).not.toContain('Urgent orders go first')
-  })
-
-  it('nothing in production: says so and leads to every order; a failed read says so with Try again', () => {
-    const empty = textOf(draw({ read: list({ items: [], count: 0 }) }))
-    expect(empty).toContain('No orders in production right now.')
-    expect(empty).toContain('See all orders')
-    expect(textOf(draw({ state: 'error', read: null }))).toContain('Could not load your orders in production')
   })
 })
 

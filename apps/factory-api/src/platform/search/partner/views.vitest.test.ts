@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { PARTNER_ROLE_TEMPLATES } from '@nexus/factory-domain/auth/roles/templates'
 import { GROUPS_OF_KIND } from '@nexus/factory-domain/search/partner/contracts'
 import { THREAD_RECORDS } from '../../threads/records'
 import { indexerFiles } from '../indexer-files'
@@ -92,5 +93,15 @@ describe('the partner views', () => {
     const read = async () => []
     expect(() => definePartnerView({ recordType: 'sales order', group: 'orders', kinds: ['CUSTOMER'], read })).toThrow(PartnerViewConfigError)
     expect(() => definePartnerView({ recordType: 'SalesOrder', group: 'orders', kinds: [], read })).toThrow(PartnerViewConfigError)
+    // a searched record without the right that opens its page would be found by everybody of the party
+    expect(() => definePartnerView({ recordType: 'SalesOrder', group: 'orders', kinds: ['CUSTOMER'], read })).toThrow(PartnerViewConfigError)
+  })
+
+  it('every searched view names a portal right that some role of its kinds holds', () => {
+    const held = new Set<string>(PARTNER_ROLE_TEMPLATES.flatMap((role) => [...role.permissions]))
+    for (const view of PARTNER_VIEWS.filter((entry) => entry.group !== null)) {
+      expect(view.rights?.length ?? 0, view.recordType).toBeGreaterThan(0)
+      for (const right of view.rights ?? []) expect(held.has(right), `${view.recordType}: ${right}`).toBe(true)
+    }
   })
 })

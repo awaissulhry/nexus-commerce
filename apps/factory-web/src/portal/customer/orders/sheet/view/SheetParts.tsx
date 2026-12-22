@@ -1,7 +1,7 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
-import { Banknote, Camera, CircleCheck, Eye, FileText, List, Sheet, ShoppingBag, Trash2, Undo2 } from 'lucide-react' // owr-s2-42 item 9: the design's `bank` = Banknote
+import type { ReactNode } from 'react'
+import { Banknote, Camera, CircleCheck, Eye, ShoppingBag, Undo2 } from 'lucide-react' // owr-s2-42 item 9: the design's `bank` = Banknote
 import { Banner } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
@@ -9,75 +9,11 @@ import { sentSubjectOf, type WaitChip } from '../model'
 import '../sheet.css'
 
 /**
- * owb-po7.2 + po7.3 — the orders sheet's own parts (design § 5h, § 5zj A; prototype portal.js `draftsBar`, `sentBanner`, sheet.js
- * `newsChips`, oplus.js `coverBtn`): the drafts bar (open a draft, its bin asks first, "Send…", "Delete the drafts" asks first), the
- * line after Send with "Take it back" while the factory has not confirmed, the "Withdrawn" chip, the "Waits · news" chips (each a door)
+ * owb-po7.2 + po7.3 — the orders sheet's own parts (design § 5h, § 5zj A; prototype portal.js `sentBanner`, sheet.js
+ * `newsChips`, oplus.js `coverBtn`): the line after Send with "Take it back" while the factory has not confirmed, the "Withdrawn" chip, the "Waits · news" chips (each a door)
  * and the picture as a button (a camera on hover; always on a phone). Words: `portal-ordering` › `ordersSheet` (IT "voi").
  */
 export const SHEET_NS = 'portal-ordering'
-
-export interface DraftsBarModel {
-  readonly drafts: readonly { readonly id: string; readonly title: string | null; readonly href: string }[]
-  /** Why a delete waits (words), or null. */
-  readonly deleteHeld: string | null
-}
-
-/** owb-po-lm2 (prototype `draftsBar`): open a draft, or delete one (it asks first); Send and "Delete the drafts" are the sheet's bulk bar. */
-export interface DraftsBarActions {
-  readonly onDelete?: (ids: readonly string[]) => void
-}
-
-export function DraftsBar({ model, actions }: { model: DraftsBarModel; actions?: DraftsBarActions }) {
-  const t = useT(SHEET_NS)
-  const [asking, setAsking] = useState<string | null>(null)
-  if (model.drafts.length === 0) return null
-  const name = (title: string | null) => title ?? t('ordersSheet.noSubject')
-  const askingOne = asking ? model.drafts.find((draft) => draft.id === asking) : undefined
-  // owr-s2-3 (walk 35; prototype portal.js draftsBar `.draftsbar.ask`): the question replaces the bar itself — the bin's words, Cancel,
-  // Delete — in the same box (the warning's colours), never a banner somewhere else.
-  if (askingOne) {
-    return (
-      <div className="fw-pos-drafts is-ask" role="group" aria-label={t('ordersSheet.deleteOne', { title: name(askingOne.title) })}>
-        <Trash2 size={16} aria-hidden />
-        <strong className="fw-pos-drafts-q">{t('ordersSheet.deleteOne', { title: name(askingOne.title) })}</strong>
-        <Button size="sm" onClick={() => setAsking(null)}>
-          {t('ordersSheet.cancel')}
-        </Button>
-        <Button
-          size="sm"
-          variant="danger"
-          heldReason={model.deleteHeld}
-          onClick={() => {
-            const ids = [askingOne.id]
-            setAsking(null)
-            actions?.onDelete?.(ids)
-          }}
-        >
-          <Trash2 size={14} aria-hidden /> {t('ordersSheet.delete')}
-        </Button>
-      </div>
-    )
-  }
-  return (
-    <div className="fw-pos-drafts" role="group" aria-label={t('ordersSheet.drafts', { count: model.drafts.length })}>
-      <FileText size={16} aria-hidden />
-      <strong>{t('ordersSheet.drafts', { count: model.drafts.length })}</strong>
-      {model.drafts.slice(0, 4).map((draft) => (
-        <span key={draft.id} className="fw-pos-draft">
-          <a href={draft.href} className="fw-pos-link" title={t('ordersSheet.openDraft')}>
-            {name(draft.title)}
-          </a>
-          <Button size="sm" variant="quiet" aria-label={t('ordersSheet.deleteThis', { title: name(draft.title) })} heldReason={model.deleteHeld} onClick={() => setAsking(draft.id)}>
-            <Trash2 size={14} aria-hidden />
-          </Button>
-        </span>
-      ))}
-      {model.drafts.length > 4 ? <span className="fw-pos-quiet">{t('ordersSheet.more', { count: model.drafts.length - 4 })}</span> : null}
-      <span className="fw-pos-grow" />
-      <span className="fw-pos-quiet">{t('ordersSheet.notSent')}</span>
-    </div>
-  )
-}
 
 export interface SentLineModel {
   readonly titles: readonly (string | null)[]
@@ -204,19 +140,5 @@ export function PictureButton({ picture, label, onPress }: { picture: ReactNode;
         <Camera size={12} />
       </span>
     </button>
-  )
-}
-
-/** owb-po7b: Sheet (the default) or List — the same rows, two faces; the choice stays in the address (`?view=list`). */
-export function ViewSwitch({ view, onPick }: { view: 'sheet' | 'list'; onPick?: (view: 'sheet' | 'list') => void }) {
-  const t = useT(SHEET_NS)
-  return (
-    <span className="fw-pos-acts fw-pos-view" role="group" aria-label={t('ordersSheet.view.aria')}>
-      {(['sheet', 'list'] as const).map((each) => (
-        <Button key={each} size="sm" variant={view === each ? 'secondary' : 'quiet'} aria-pressed={view === each} onClick={() => onPick?.(each)}>
-          {each === 'sheet' ? <Sheet size={14} aria-hidden /> : <List size={14} aria-hidden />} {t(`ordersSheet.view.${each}`)}
-        </Button>
-      ))}
-    </span>
   )
 }

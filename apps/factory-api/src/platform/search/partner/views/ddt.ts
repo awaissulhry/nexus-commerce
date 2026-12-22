@@ -11,6 +11,7 @@ import { orderRefsOfShipments } from '../../../../modules/shipping/shipments/ord
 export default definePartnerView({
   recordType: 'Ddt',
   group: 'documents',
+  rights: ['portal.customerDocuments.view', 'portal.supplierDocuments.view'],
   kinds: ['CUSTOMER', 'SUPPLIER', 'SUBCONTRACTOR'],
   async read(client, ids) {
     const rows = await client.ddt.findMany({

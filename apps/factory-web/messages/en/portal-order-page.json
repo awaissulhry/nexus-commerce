@@ -558,20 +558,67 @@
     "newLineNone": "New line",
     "notePlain": "Nothing changes before the factory says yes. Your own columns are already saved."
   },
-  "askChange": {
-    "title": "Ask for a change",
-    "lead": "The factory confirmed this order. So a change is an ask: the factory says yes or no. Nothing changes before that.",
-    "line": {
+  "askFactory": {
+    "title": "Ask the factory",
+    "lead": "This order is confirmed. The factory says yes or no. Nothing changes before that.",
+    "reading": "Reading what you can ask…",
+    "failed": "We could not read what you can ask.",
+    "waits": "You asked for it. The factory answers.",
+    "waitsOn": "You asked for it on {day}. The factory answers.",
+    "takeBack": "Take it back",
+    "suggested": "The factory suggests something else.",
+    "look": "Look at it…",
+    "asked": "Asked. The factory answers. Nothing changes before that.",
+    "undone": "Taken back.",
+    "LINE": {
       "title": "Change a line",
-      "hint": "Pieces, material or sizes. Type the new value in the line."
+      "hint": "Pieces, leather or size. Opens the lines of this order."
     },
-    "question": {
-      "title": "Ask a question",
+    "DESIGN": {
+      "title": "Change the design",
+      "hint": "Say what is different. A picture helps."
+    },
+    "RUSH": {
+      "title": "I need it sooner",
+      "hint": "Give the day you need it."
+    },
+    "HOLD": {
+      "title": "Wait with this order",
+      "hint": "Pause it, and say why."
+    },
+    "RESUME": {
+      "title": "Go on with this order",
+      "hint": "The factory starts again."
+    },
+    "SPLIT_SHIPMENT": {
+      "title": "Ship what is ready",
+      "hint": "The rest follows later."
+    },
+    "SAMPLE_ROUND": {
+      "title": "Another sample first",
+      "hint": "For one line."
+    },
+    "WRONG": {
+      "title": "Something is wrong",
+      "hint": "Tell it, with a photo."
+    },
+    "CANCEL": {
+      "title": "Cancel this order",
+      "hint": "The order stays until the factory answers."
+    },
+    "CHAT": {
+      "title": "Ask something else",
       "hint": "Write to the factory in the chat of this order."
-    },
-    "cancel": {
-      "title": "Ask to cancel the order",
-      "hint": "The factory answers. The order stays until then."
     }
+  },
+  "bar": {
+    "one": "1 change: {what}, {before} → {after}",
+    "changes_one": "{count} change",
+    "changes_other": "{count} changes",
+    "putBack_one": "Put it back",
+    "putBack_other": "Put them back",
+    "look_one": "Look at it",
+    "look_other": "Look at them",
+    "ask": "Ask the factory"
   }
 }

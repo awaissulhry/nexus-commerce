@@ -29,6 +29,7 @@ export function linesHostOf(record: OrderRecord, over: Partial<PortalLinesHost> 
     refreshKey: '',
     reread: async () => undefined,
     onAsked: () => undefined,
+    onSent: () => undefined,
     onTakeOutLines: () => undefined,
     onFiles: () => undefined,
     onWaiting: () => undefined,

@@ -25,8 +25,8 @@ import { PARTNER_VIEWS, viewFits } from './views'
  *      partner view's lookup, in the PARTNER scope;
  *   3. the wall: every candidate read again through its partner view in the PARTNER scope (factory_partner_runtime: the
  *      party's row-level security, the partner column grants), only in the states the partner knows it in; can()
- *      portal.search over its company and party (the session's company), and a grain where the view asks one (an
- *      invoice: the price);
+ *      portal.search over its company and party (the session's company), the right that opens the record's own page (a
+ *      designer finds no invoice and no return), and a grain where the view asks one (an invoice: the price);
  *   4. kept only when the query matches its PARTNER fields (factory-domain search/partner/match): a word only the office
  *      sees finds nothing; their reference typed whole first, our number second, every word, words alike; then the
  *      newest; grouped by the portal's groups (orders, documents, returns, jobs, pos) in the kind's order.
@@ -83,10 +83,14 @@ function groupsOf(kinds: readonly PartnerKind[], asked: PartnerSearchGroup | und
   return asked ? groups.filter((group) => group === asked) : groups
 }
 
-/** The person may find this record: portal.search over its company and the party, and the view's grain. */
+/** The person may open records like this one there: one of the view's rights over the company and the party (none named: nobody). */
+const mayOpen = (caller: PartnerCaller, view: PartnerView, companyId: string | null): boolean =>
+  (view.rights ?? []).some((right) => can(caller.actor, right, { companyId, partyId: caller.context.partyId }))
+
+/** The person may find this record: portal.search over its company and the party, the right that opens its page, and the view's grain. */
 function mayFind(caller: PartnerCaller, view: PartnerView, record: PartnerRecord): boolean {
   const scope = { companyId: record.companyId, partyId: caller.context.partyId }
-  if (!can(caller.actor, PORTAL_SEARCH, scope)) return false
+  if (!can(caller.actor, PORTAL_SEARCH, scope) || !mayOpen(caller, view, record.companyId)) return false
   return view.grain === undefined || can(caller.actor, grainPermission(view.grain), scope)
 }
 
@@ -102,7 +106,7 @@ export async function searchForPartner(request: FastifyRequest, params: PartnerS
   if (query.tooShort) return emptyAnswer(query)
   const kinds = await request.withClient((client) => kindsOfSession(client, caller))
   const groups = groupsOf(kinds, params.group)
-  const views = PARTNER_VIEWS.filter((view) => view.group !== null && groups.includes(view.group) && viewFits(view, kinds))
+  const views = PARTNER_VIEWS.filter((view) => view.group !== null && groups.includes(view.group) && viewFits(view, kinds) && mayOpen(caller, view, caller.session.company.id))
   if (views.length === 0) return emptyAnswer(query)
 
   // 1. The index, in the tenant's system scope: only the party's entries of these types in the session's company.

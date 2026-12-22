@@ -149,6 +149,8 @@ import { expiryRemindersCron } from './platform/files/expiry/remind'
 // B-W2b-184: approval requests to partners expire past their due time (and an answer's settle is caught up); office approvals by e-mail.
 import { approvalsSweepCron } from './platform/approvals-out/sweep'
 import { quietAskMailHandler } from './platform/approvals-out/quiet-mail'
+import { heldAnswerHandler } from './platform/approvals-out/hold-give'
+import { discardHeldHandler } from './modules/sales/portal-ordering/discard-held'
 import { officeApprovalsMailCron } from './modules/insights/sources/approvals-mail'
 // B-W2b-215: an approved SMV version takes effect on its day (hourly).
 import { smvTakeEffectCron } from './modules/product/minutes/take-effect'
@@ -305,7 +307,9 @@ const W2B_170_HANDLERS: readonly EventHandler[] = [trackingLinkHandler()]
 // B-W2b-200: a shared message on a record a partner is invited to → that person's mail when they asked for it.
 const W2B_200_HANDLERS: readonly EventHandler[] = [sharesNotifyHandler()]
 // s2 (customer's yes after a price): approval_request.asked, quiet → its link's mail ten minutes later, while it still waits.
-const W2B_184_HANDLERS: readonly EventHandler[] = [quietAskMailHandler()]
+// + approval_request.answer_held → the answer a customer could take back for some seconds becomes the answer.
+// + portal_order_request.discard_held → a draft its customer deleted, and did not bring back, is deleted.
+const W2B_184_HANDLERS: readonly EventHandler[] = [quietAskMailHandler(), heldAnswerHandler(), discardHeldHandler()]
 // B-W2b-225: production.scan_recorded REPORT → the step's checkpoint opens its in-process check.
 const W2B_225_HANDLERS: readonly EventHandler[] = routingCheckpointHandlers()
 // B-W2b-251: an evidence pack asked for → its build job.
