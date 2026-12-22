@@ -31,7 +31,7 @@ import { garmentLabelFor } from '../../compliance/labels/preview'
 import { classLabelHoldFor } from '../../compliance/type-changes/reviews'
 import { scanProgressOf } from '../scans/progress'
 import { readOperations, readWorkOrderBundles, readWorkOrderScans } from '../scans/store'
-import { readLabelLog, type LabelLogEntry } from './label-log'
+import { labelledPerCell, readLabelLog, type LabelLogEntry } from './label-log'
 import { reachesWorkOrder, type WorkOrderReach } from '../work-orders/scope' // B-PR-05
 import { buyerLanguages, liveSerialsPerCell, readCells, readHeader, readLabelPrinters, readStyle, readTemplateSize, type CellRow, type LabelHeader, type LabelPrinterRow, type Reader, type SerialRow, type StyleFacts } from './store'
 
@@ -136,6 +136,8 @@ export interface CellFacts extends LabelCell {
   readonly partyId: string | null
   /** Labels printed again (reprints), from the label log. */
   readonly reprinted: number
+  /** The labels printed here (a SERIAL style: its live serials), as the log says; `labelled`: the garments that have one, also from elsewhere. */
+  readonly printedHere: number
   readonly toLabel: number
   readonly overLabelled: number
 }
@@ -163,6 +165,7 @@ export async function labelFacts(db: Reader, header: LabelHeader): Promise<Label
   const progress = await scanProgressOf(db, header)
   const log = await readLabelLog(db, header.id)
   const printed = printedPerCell(log)
+  const having = style.tracking === 'SERIAL' ? new Map<string, number>() : await labelledPerCell(db, rows.map((row) => row.id))
   const live = style.tracking === 'SERIAL' ? await liveSerialsPerCell(db, header.id) : new Map<string, number>()
   const bundles = new Map<string, FinishedBundle[]>()
   if (final) {
@@ -171,7 +174,7 @@ export async function labelFacts(db: Reader, header: LabelHeader): Promise<Label
   }
   const cells = rows.map((row): CellFacts => {
     const finished = final ? (progress.get(row.id)?.checked ?? 0) : null
-    const labelled = style.tracking === 'SERIAL' ? (live.get(row.id) ?? 0) : (printed.get(row.id)?.printed ?? 0)
+    const labelled = style.tracking === 'SERIAL' ? (live.get(row.id) ?? 0) : (having.get(row.id) ?? 0)
     return {
       cellId: row.id,
       colourwayId: row.colourwayId,
@@ -183,6 +186,7 @@ export async function labelFacts(db: Reader, header: LabelHeader): Promise<Label
       finished,
       labelled,
       reprinted: printed.get(row.id)?.reprinted ?? 0,
+      printedHere: style.tracking === 'SERIAL' ? labelled : (printed.get(row.id)?.printed ?? 0),
       ...labelState({ finished, labelled }),
     }
   })

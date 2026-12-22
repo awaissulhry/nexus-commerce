@@ -52,10 +52,10 @@ import { floorSender, officeSender, reportInCommand, startsWorkOrder } from '../
 import { deviceStationOf, lockBundleScans, readBundleScans, readHeader, readOperations, scanWorkOrderLock, siteTimeZone, type Reader } from '../scans/store'
 import { gatedLabel, labelBasketInCommand, printLines, type PrintedLine } from '../serials/labels'
 import { assertFloorReady, languagesOf, pressPrinter } from '../serials/facts'
-import { labelStopOf, type LabelStop } from '../serials/stop'
+import { labelStopOf, labelWhyOf, type LabelStop } from '../serials/stop'
 import { readCells, type LabelPrinterRow } from '../serials/store'
 import type { Paper, PassAndReleaseAnswer, PassAndReleaseBody, PassManyBody } from './check-once-contract'
-import { clearsIt, labelWhyOf, paperLanguagesOf, papersOf } from './check-state'
+import { clearsIt, paperLanguagesOf, papersOf } from './check-state'
 import { readBasket } from './read'
 import { NOT_A_BASKET_WORDS, readEdits, readMoves } from './store'
 

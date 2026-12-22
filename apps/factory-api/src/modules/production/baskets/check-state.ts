@@ -24,7 +24,7 @@ import { readBundle } from '../bundles/store'
 import { readBundleScans, readOperations, type Reader } from '../scans/store'
 import { pressPrinter } from '../serials/facts'
 import { gatedLabel } from '../serials/labels'
-import { labelStopOf } from '../serials/stop'
+import { labelStopOf, labelWhyOf } from '../serials/stop'
 import { LABEL_HEADER } from '../serials/store'
 import { needSecondPerson } from './check-list-store'
 import { PAPERS, type Paper } from './check-once-contract'
@@ -82,10 +82,6 @@ export const paperLanguagesOf = (code: ReleaseWait['code'], gate: Pick<CellGate,
 
 /** A wait with, for a label, why none can be printed. */
 type Wait = ReleaseWait & { readonly label?: LabelWait; readonly labelWhy?: LabelRefusal['why'] }
-
-/** The facts a screen says beside why a label cannot print; null: there are none. */
-export const labelWhyOf = (why: LabelRefusal['why']) =>
-  why ? { size: why.size ?? null, scaleId: why.scaleId ?? null, open: [...(why.open ?? [])], languages: [...(why.languages ?? [])], printer: why.printer ? { ...why.printer } : null, label: why.label ? { ...why.label } : null } : null
 
 const waitViewOf = (context: Inspector, header: FinalHeader, gate: CellGate, wait: Wait, peopleOf: Awaited<ReturnType<typeof peopleFor>>) => ({
   ...wait,

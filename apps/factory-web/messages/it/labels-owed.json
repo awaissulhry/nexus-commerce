@@ -1,0 +1,58 @@
+{
+  "title": "Etichette ancora da stampare",
+  "titleNone": "Etichette da fuori",
+  "busy": "Attendi: l'ultima azione non è finita.",
+  "owed_one": "{count} capo è stato rilasciato senza etichetta.",
+  "owed_other": "{count} capi sono stati rilasciati senza etichetta.",
+  "printerFailed": "La stampante non l'ha stampata.",
+  "left_one": "{count} capo è partito senza etichetta.",
+  "left_other": "{count} capi sono partiti senza etichetta.",
+  "print_one": "Stampa l'etichetta",
+  "print_other": "Stampa le {count} etichette",
+  "printAll": "Stampa tutte le {count} etichette",
+  "elsewhere_one": "Ne ha una da fuori…",
+  "elsewhere_other": "Ne hanno una da fuori…",
+  "whyTitle": "Da dove viene l'etichetta?",
+  "howMany": "Quanti capi",
+  "howManyHeld": "Un numero da 1 a {count}.",
+  "own": "Con parole tue",
+  "reasonHeld": "Scegli un motivo, o scrivi due parole.",
+  "save": "Salva",
+  "from_one": "{count} capo ha un'etichetta da fuori: {reason}",
+  "from_other": "{count} capi hanno un'etichetta da fuori: {reason}",
+  "takeBack": "Annulla questa",
+  "sentence": "Dire che l'etichetta di questi capi viene da fuori",
+  "said": {
+    "printed_one": "{count} etichetta va alla stampante.",
+    "printed_other": "{count} etichette vanno alla stampante.",
+    "elsewhere_one": "{count} capo ha un'etichetta da fuori.",
+    "elsewhere_other": "{count} capi hanno un'etichetta da fuori.",
+    "takenBack": "Annullato: l'etichetta è ancora da stampare."
+  },
+  "problem": {
+    "failed": "Nessuna risposta. Riprova.",
+    "forbidden": "Il tuo ruolo non lo fa per questi capi.",
+    "changed": "Qualcun altro è arrivato prima. Riguarda la lista.",
+    "printer": "La stampante non ha preso tutte le etichette. Sono ancora nella lista."
+  },
+  "wait": {
+    "NO_TEMPLATE": "Il prodotto non ha ancora un'etichetta.",
+    "NO_PRINTER": "Qui non c'è una stampante di etichette.",
+    "PRINTER_TOO_SMALL": "La stampante ha etichette più piccole.",
+    "NO_MEASURES": "La taglia {size} non dice per quale corpo è.",
+    "MEASURES_TO_CHECK": "La taglia {size} ha le misure del corpo usuali da uomo, e nessuno le ha ancora guardate.",
+    "NO_LANGUAGE": "Una lingua del cliente non è sull'etichetta.",
+    "NO_ROOM": "Le parole non stanno sull'etichetta.",
+    "RETIRED": "L'etichetta è stata messa via.",
+    "CERTIFICATE": "Prima si guarda il suo certificato: una modifica attende la risposta.",
+    "RULE": "Una regola ferma l'etichetta.",
+    "NOT_PRINTABLE": "Qualcosa sull'etichetta non va."
+  },
+  "do": {
+    "printerAdd": "Aggiungi una stampante",
+    "printerChange": "Cambia la stampante",
+    "sizes": "Apri le taglie",
+    "certificate": "Apri la modifica",
+    "label": "Apri l'etichetta"
+  }
+}

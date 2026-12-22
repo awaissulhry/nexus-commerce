@@ -91,7 +91,7 @@ const deviceOf = (context: Worker): string | null => (context.audience === 'floo
  * Who a label log entry names: the office user; on the floor the worker where the site names workers and the worker
  * acknowledged the notice (production/settings floorRecordSubjectFor: 409 in words otherwise), nobody at a station site.
  */
-async function namedBy(tools: CommandTools, siteId: string): Promise<string | null> {
+export async function namedBy(tools: CommandTools, siteId: string): Promise<string | null> {
   const context = tools.context as Worker
   if (context.audience === 'office') return context.actorId
   const subject = await floorRecordSubjectFor(tools.tx, { siteId, workerId: context.actorId, stationId: await deviceStationOf(tools.tx, context.deviceId) })
@@ -156,9 +156,38 @@ async function queueLabel(caller: CommandCaller, printer: LabelPrinterRow, label
 /**
  * Queues the labels of the lines: each label rendered again with the caller's client on today's date (the certificate
  * gate on the day: a label the gate now refuses is not queued, its words are the problem), a serial no longer live is
- * never printed.
+ * never printed. A label that went to no printer is noted as missing: its garment is owed one still (./owed.ts).
  */
 export async function printLines(caller: CommandCaller, header: LabelHeader, printer: LabelPrinterRow, lines: readonly PrintedLine[]) {
+  const answers = await queueLines(caller, header, printer, lines)
+  for (const line of answers) {
+    const serials = line.serials.filter((serial) => serial.problem !== null && serial.job === null)
+    const quantity = line.serials.length > 0 ? serials.length : line.problem !== null ? line.count : 0
+    if (quantity === 0) continue
+    const why = (line.serials.length > 0 ? serials[0]!.problem : line.problem)!
+    await command(caller, { name: 'production.labelsNotPrinted', idempotencyKey: `labels-not-printed:${line.entryId}`, input: { entryId: line.entryId, quantity } }, async (tools) => {
+      await recordLabelLog(tools, {
+        id: newId(),
+        kind: 'MISSING',
+        tracking: line.serials.length > 0 ? 'SERIAL' : 'BATCH',
+        ...scopeOf(header),
+        workOrderId: header.id,
+        cellId: line.workOrderSizeId,
+        quantity,
+        batchNumber: line.batchNumber,
+        serialIds: serials.map((serial) => serial.id),
+        printerId: printer.id,
+        deviceId: deviceOf(tools.context as Worker),
+        createdById: await namedBy(tools, header.siteId),
+        reason: `Not printed: ${why}`,
+      })
+      return { quantity }
+    })
+  }
+  return answers
+}
+
+async function queueLines(caller: CommandCaller, header: LabelHeader, printer: LabelPrinterRow, lines: readonly PrintedLine[]) {
   const cells = new Map((await caller.withClient((client) => readCells(client, header.id))).map((cell) => [cell.id, cell]))
   const languages = await languagesOf(caller, [...cells.values()])
   const date = printDay(serverClock.now())
@@ -203,9 +232,12 @@ export interface PrintInput {
   readonly printerId?: string | undefined
 }
 
-/** The labels of ONE basket, printed by the press that passes and releases it (baskets/check-once.ts): its serials are the basket's. */
+/**
+ * Labels printed by a command that checked its own rights: the press that passes and releases ONE basket (baskets/check-once.ts; new serials
+ * are that basket's), or the labels that released garments are owed (./owed.ts, of no basket).
+ */
 export interface ForBasket {
-  readonly bundleId: string
+  readonly bundleId: string | null
 }
 
 export interface PrintResult {
@@ -271,7 +303,7 @@ export async function printInCommand(tools: CommandTools, workOrderId: string, b
     const held = serialsPerBundle(await readSerials(tx, header.id))
     let next = 0
     for (const { cell, count } of printable) {
-      const bundles = forBasket ? Array.from({ length: count }, () => forBasket.bundleId) : assignBundles(facts.bundles.get(cell.cellId) ?? [], held, count)
+      const bundles = forBasket?.bundleId ? Array.from({ length: count }, () => forBasket.bundleId) : assignBundles(facts.bundles.get(cell.cellId) ?? [], held, count)
       const serials: PrintedSerial[] = bundles.map((bundleId) => {
         const index = next++
         if (bundleId) held.set(bundleId, (held.get(bundleId) ?? 0) + 1)
@@ -438,18 +470,18 @@ export async function reprintCellLabels(caller: CommandCaller, workOrderId: stri
 }
 
 /** The serial a reprint or void names, visible to the caller with the permission (else not found). */
-async function namedSerial(caller: CommandCaller, serialId: string): Promise<{ serial: SerialRow; header: LabelHeader }> {
+async function namedSerial(caller: CommandCaller, serialId: string, checked = false): Promise<{ serial: SerialRow; header: LabelHeader }> {
   const context = workerOf(caller)
   const serial = await caller.withClient((client) => readSerial(client, serialId))
   const header = serial ? await caller.withClient((client) => readHeader(client, serial.workOrderId)) : null
-  if (!serial || !header || !mayLabel(context, PRODUCTION_SERIALS, header)) throw new NotFoundError('Serial not found.')
+  if (!serial || !header || !(checked || mayLabel(context, PRODUCTION_SERIALS, header))) throw new NotFoundError('Serial not found.')
   return { serial, header }
 }
 
-/** One serial's label printed again (the same serial), with a reason. */
-export async function reprintSerial(caller: CommandCaller, serialId: string, body: { readonly reason: string; readonly printerId?: string | undefined }, idempotencyKey?: string) {
+/** One serial's label printed again (the same serial), with a reason. `checked`: the caller checked its own right over the work order (./owed.ts). */
+export async function reprintSerial(caller: CommandCaller, serialId: string, body: { readonly reason: string; readonly printerId?: string | undefined }, idempotencyKey?: string, options: { readonly checked?: boolean } = {}) {
   const context = workerOf(caller)
-  const { header } = await namedSerial(caller, serialId)
+  const { header } = await namedSerial(caller, serialId, options.checked)
   if (context.audience === 'floor') await assertFloorReady(caller, header.siteId)
   const printer = await labelPrinter(caller, header, body.printerId)
   const languages = await languagesOf(caller, await caller.withClient((client) => readCells(client, header.id)))

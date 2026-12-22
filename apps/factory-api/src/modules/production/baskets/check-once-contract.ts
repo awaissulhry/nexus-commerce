@@ -49,6 +49,17 @@ export const PAPERS = ['DECLARATION_OF_CONFORMITY', 'USER_INFORMATION'] as const
 export type Paper = (typeof PAPERS)[number]
 
 export const clearerOut = output({ name: z.string().nullable(), where: z.enum(['OFFICE', 'SIGNED_IN']) })
+/** What a label that cannot print lacks, as facts: the screens say it in their own words. */
+export const labelWhyOut = output({
+  size: z.string().nullable(),
+  scaleId: id().nullable(),
+  /** Its body measures with one end only, and which end is missing. */
+  open: z.array(output({ point: z.string(), missing: z.enum(['min', 'max']) })),
+  languages: z.array(z.string()),
+  printer: output({ id: id(), code: z.string(), widthMm: z.number().int(), heightMm: z.number().int() }).nullable(),
+  label: output({ widthMm: z.string(), heightMm: z.string() }).nullable(),
+})
+
 export const waitOut = output({
   code: z.enum([...RELEASE_CHECKS, 'COMPLIANCE']),
   message: z.string(),
@@ -69,15 +80,7 @@ export const waitOut = output({
   /** LABELS: why none can be printed. */
   label: z.enum(LABEL_WAITS).nullable(),
   /** The facts behind it: the size without body measures, the languages it lacks, the printer whose labels are too small and the label's own size. */
-  labelWhy: output({
-    size: z.string().nullable(),
-    scaleId: id().nullable(),
-    /** Its body measures with one end only, and which end is missing. */
-    open: z.array(output({ point: z.string(), missing: z.enum(['min', 'max']) })),
-    languages: z.array(z.string()),
-    printer: output({ id: id(), code: z.string(), widthMm: z.number().int(), heightMm: z.number().int() }).nullable(),
-    label: output({ widthMm: z.string(), heightMm: z.string() }).nullable(),
-  }).nullable(),
+  labelWhy: labelWhyOut.nullable(),
 })
 
 export const passAndReleaseAnswer = output({

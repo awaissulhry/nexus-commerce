@@ -12,6 +12,7 @@ import { inspectionLabel } from '@nexus/factory-domain/quality/final/rules'
 import {
   fourEyesWords,
   judgedAgain,
+  LABELS_OUTSIDE,
   openChecks,
   releasable,
   releaseStops,
@@ -21,14 +22,16 @@ import {
   type SecondPersonReason,
 } from '@nexus/factory-domain/quality/release/rules'
 import { labelMayWait } from '@nexus/factory-domain/quality/release/basket'
+import { labelsOwed, saysItIsOnIt } from '@nexus/factory-domain/production/serials/owed'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 // owr-ov-d1 (BLOCKS D15): the override kit — PPE papers not on file are a warning, "The papers travel", with a reason.
 import { passChecks } from '../../../platform/overrides/overrides'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { asTenantSystem, assertFloorReady } from '../../production/serials/facts'
+import { noteOfRelease, recordLabelNote } from '../../production/serials/owed'
 import { labelStopOf } from '../../production/serials/stop'
-import { readCells, type LabelHeader } from '../../production/serials/store'
+import { lockLabelCells, readCells, type LabelHeader } from '../../production/serials/store'
 import { lockBundleForScan } from '../../production/bundles/store'
 import { lockBundleScans, scanWorkOrderLock } from '../../production/scans/store'
 import { holdOnRelease } from '../holds/checks'
@@ -251,6 +254,12 @@ export async function releaseInCommand(tools: CommandTools, work: ReleaseWork, b
     },
     select: { id: true, secondPersonReasons: true },
   })
+  // "The label is on the garment already": these garments are owed none. Every other reason leaves it owed (production/serials/owed).
+  if (saysItIsOnIt(body.override?.reason) && inside.warnings.some((warning) => warning.code === LABELS_OUTSIDE)) {
+    await lockLabelCells(tx, context.tenantId, header.siteId, [body.workOrderSizeId])
+    const bare = labelsOwed(gate.facts.cell.netReleased + body.quantity, gate.facts.labels.printed)
+    await recordLabelNote(tools, header, { id: noteOfRelease(id), kind: 'ELSEWHERE', cellId: body.workOrderSizeId, quantity: Math.min(body.quantity, bare), reason: body.override!.reason.trim() })
+  }
   for (const serialId of serialIds) {
     await tx.garmentSerial.update({ where: { id: serialId }, data: { status: 'RELEASED', releaseId: id, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
   }

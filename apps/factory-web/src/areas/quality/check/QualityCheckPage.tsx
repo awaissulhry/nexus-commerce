@@ -11,6 +11,7 @@ import { companyPrefix } from '../../../lib/session/session'
 import { undoRefusalSaid } from '../../../lib/undo/model'
 import { useUndo } from '../../../lib/undo/use-undo'
 import { useUndoWords } from '../../../lib/undo/words'
+import { LabelsOwed } from '../../../record-panels/labels-owed/LabelsOwed'
 import { StandardLabelAct } from '../../../record-panels/standard-label/StandardLabelAct'
 import { isStepUpCancelled, liveMatches, useLive, useStepUp } from '../_shared/hooks'
 import { failedAgain, failedRead, problemKey, qualityCan, ready, reading, type Notice, type Read } from '../_shared/model'
@@ -294,6 +295,8 @@ function QualityCheckContainer() {
           outcome,
           notice,
           signer: session.user.displayName,
+          // Garments released before their label was on them: of the whole company, said above the lists until it is printed.
+          labelsOwed: <LabelsOwed on={{ ...(session.company ? { companyId: session.company.id } : {}) }} guard={guard} version={now.getTime()} />,
           // The label made, the lists and the piece are read again: the wait is gone.
           labelAct: (styleId) => <StandardLabelAct key={styleId} styleId={styleId} orderId={orderOf(rows)} onMade={() => void load()} />,
           mayLabel: { printers: holds.has('print.manage'), sizes: holds.has('product.styles.manage'), labels: holds.has('compliance.labels.manage'), certificates: holds.has('compliance.certificates.manage') },

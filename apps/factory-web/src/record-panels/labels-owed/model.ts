@@ -1,0 +1,61 @@
+import { REASON_MAX, REASON_MIN } from '@nexus/factory-domain/production/serials/rules'
+import { isApiError } from '../../lib/api/errors'
+import type { OwedLine, OwedWait } from './api'
+
+/**
+ * "2 garments have no label yet": print them now, or say that they have one from elsewhere, with a reason. The same lines on Quality check, on
+ * the order, and wherever garments go on. Pure.
+ */
+export const LABELS_OWED_NS = 'labels-owed'
+
+export const lineName = (line: Pick<OwedLine, 'workOrder' | 'style' | 'colourway' | 'size'>): string => [line.workOrder.number, line.style.name || line.style.code, `${line.colourway.name || line.colourway.code} ${line.size}`].join(' · ')
+
+/** The labels that this reader can print in one press: the work orders, each once. */
+export const printable = (lines: readonly OwedLine[]): { readonly count: number; readonly workOrders: readonly string[] } => {
+  const own = lines.filter((line) => line.owed > 0 && line.may.print)
+  return { count: own.reduce((sum, line) => sum + line.owed, 0), workOrders: [...new Set(own.map((line) => line.workOrder.id))] }
+}
+
+export const reasonHeld = (reason: string): boolean => reason.trim().length < REASON_MIN || reason.trim().length > REASON_MAX
+
+/** "How many" as typed: a whole number from 1 to those without a label; else null. */
+export function quantityOf(text: string, owed: number): number | null {
+  const value = /^\d{1,6}$/.test(text.trim()) ? Number(text.trim()) : 0
+  return value >= 1 && value <= owed ? value : null
+}
+
+export interface OwedRights {
+  readonly printers: boolean
+  readonly sizes: boolean
+  readonly labels: boolean
+  readonly certificates: boolean
+}
+export const owedRightsOf = (permissions: readonly string[]): OwedRights => ({ printers: permissions.includes('print.manage'), sizes: permissions.includes('product.styles.manage'), labels: permissions.includes('compliance.labels.manage'), certificates: permissions.includes('compliance.certificates.manage') })
+
+/** Why a label does not print now: where it is put right, for who may (`do.<key>`); an order without a label has its own act on the line. */
+export function wayOf(wait: OwedWait, styleId: string, prefix: string, may: OwedRights): { readonly key: string; readonly href: string } | null {
+  const enc = encodeURIComponent
+  switch (wait.label) {
+    case 'NO_PRINTER':
+      return may.printers ? { key: 'printerAdd', href: `${prefix}/admin/devices?mode=printers&new=printer` } : null
+    case 'PRINTER_TOO_SMALL':
+      return may.printers ? { key: 'printerChange', href: `${prefix}/admin/devices?mode=printers${wait.labelWhy?.printer ? `&change=${enc(wait.labelWhy.printer.id)}` : ''}` } : null
+    case 'NO_MEASURES':
+    case 'MEASURES_TO_CHECK':
+      return may.sizes ? { key: 'sizes', href: `${prefix}/products/sizes${wait.labelWhy?.scaleId ? `/${enc(wait.labelWhy.scaleId)}` : ''}` } : null
+    case 'CERTIFICATE':
+      return may.certificates ? { key: 'certificate', href: `${prefix}/compliance/certificates?view=changes` } : null
+    case 'NO_TEMPLATE':
+      return null
+    default:
+      return may.labels ? { key: 'label', href: `${prefix}/compliance/labels?new=1&style=${enc(styleId)}` } : null
+  }
+}
+
+/** Why an act did not go (`problem.<key>`). */
+export function problemOf(error: unknown): string {
+  if (!isApiError(error)) return 'failed'
+  if (error.kind === 'forbidden') return 'forbidden'
+  // Somebody else printed them, or said it, meanwhile: the lines are read again.
+  return error.kind === 'conflict' || error.kind === 'not_found' ? 'changed' : 'failed'
+}

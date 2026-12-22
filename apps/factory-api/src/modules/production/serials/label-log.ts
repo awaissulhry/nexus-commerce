@@ -1,4 +1,5 @@
-import type { GarmentTracking, LabelLogKind } from '@nexus/factory-domain/production/serials/rules'
+import { labelledOf, type LabelNoteKind, type LabelTally } from '@nexus/factory-domain/production/serials/owed'
+import { LABEL_LOG_KINDS, type GarmentTracking, type LabelLogKind } from '@nexus/factory-domain/production/serials/rules'
 import type { CommandTools } from '../../../core/command'
 import type { Reader } from './store'
 
@@ -12,7 +13,7 @@ import type { Reader } from './store'
 
 export interface LabelLogDraft {
   readonly id: string
-  readonly kind: LabelLogKind
+  readonly kind: LabelLogKind | LabelNoteKind
   readonly tracking: GarmentTracking
   readonly companyId: string
   readonly siteId: string
@@ -27,7 +28,7 @@ export interface LabelLogDraft {
   readonly deviceId: string | null
   /** The office user, or the worker where the site names workers; null at a station site. */
   readonly createdById: string | null
-  /** REPRINT: why (required). */
+  /** REPRINT, and a note (ELSEWHERE, MISSING): why (required). */
   readonly reason: string | null
 }
 
@@ -80,16 +81,16 @@ export async function recordLabelLog(tools: CommandTools, draft: LabelLogDraft):
   })
 }
 
-/** The work order's entries the reader may see, oldest first (inside a command: after the cells' label locks). */
+/** The work order's prints and prints again the reader may see, oldest first (inside a command: after the cells' label locks). */
 export async function readLabelLog(db: Reader, workOrderId: string): Promise<LabelLogEntry[]> {
   const rows = await db.garmentLabelPrint.findMany({
-    where: { workOrderId },
+    where: { workOrderId, kind: { in: [...LABEL_LOG_KINDS] } },
     select: { id: true, kind: true, tracking: true, workOrderId: true, workOrderSizeId: true, quantity: true, batchNumber: true, serialIds: true, reason: true, printerId: true, deviceId: true, createdAt: true },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   })
   return rows.map((row) => ({
     id: row.id,
-    kind: row.kind,
+    kind: row.kind as LabelLogKind,
     tracking: row.tracking,
     workOrderId: row.workOrderId,
     cellId: row.workOrderSizeId,
@@ -102,6 +103,40 @@ export async function readLabelLog(db: Reader, workOrderId: string): Promise<Lab
     at: row.createdAt,
     postedBy: row.deviceId ? 'FLOOR' : 'OFFICE',
   }))
+}
+
+// ---- the garments that have their label -------------------------------------------------------------------------------------------
+
+/** The print jobs of a cell's own labels, as serials/labels queues them. */
+export const CELL_JOBS = { recordType: 'WorkOrderSize', labelKind: 'GARMENT' } as const
+/** A job that failed and that nobody printed again from the printer's own list. */
+export const FAILED_JOB = { status: 'FAILED', reprints: { none: { status: { not: 'FAILED' } } } } as const
+
+/** What a BATCH style's label log and its print jobs say of each cell (factory-domain production/serials/owed). */
+export async function labelTallies(db: Reader, cellIds: readonly string[]): Promise<Map<string, LabelTally>> {
+  const ids = [...new Set(cellIds)]
+  if (ids.length === 0) return new Map()
+  const sums = await db.garmentLabelPrint.groupBy({ by: ['workOrderSizeId', 'kind'], where: { workOrderSizeId: { in: ids } }, _sum: { quantity: true } })
+  const failed = await db.printJob.findMany({ where: { ...CELL_JOBS, ...FAILED_JOB, recordId: { in: ids } }, select: { recordId: true, copies: true, createdAt: true } })
+  const again = failed.length === 0 ? [] : await db.garmentLabelPrint.findMany({ where: { workOrderSizeId: { in: [...new Set(failed.map((job) => job.recordId))] }, kind: 'REPRINT' }, select: { workOrderSizeId: true, quantity: true, createdAt: true } })
+  const of = (cellId: string, kind: LabelLogKind | LabelNoteKind) => sums.find((row) => row.workOrderSizeId === cellId && row.kind === kind)?._sum.quantity ?? 0
+  return new Map(
+    ids.map((id) => [
+      id,
+      {
+        printed: of(id, 'PRINT'),
+        again: again.filter((row) => row.workOrderSizeId === id).map((row) => ({ at: row.createdAt.getTime(), quantity: row.quantity })),
+        failed: failed.filter((job) => job.recordId === id).map((job) => ({ at: job.createdAt.getTime(), quantity: job.copies })),
+        elsewhere: of(id, 'ELSEWHERE'),
+        missing: of(id, 'MISSING'),
+      },
+    ]),
+  )
+}
+
+/** Per cell of a BATCH style: the garments that have their label, printed here or from elsewhere. */
+export async function labelledPerCell(db: Reader, cellIds: readonly string[]): Promise<Map<string, number>> {
+  return new Map([...(await labelTallies(db, cellIds))].map(([id, tally]) => [id, labelledOf(tally)]))
 }
 
 // ---- B-W2b-259 (MES-140): labels of a print that did not end on a garment ------------------------------------------------

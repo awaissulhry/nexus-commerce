@@ -1402,6 +1402,7 @@ model FloorScanRefusal {
 /// gives the labels, before their print jobs are queued (a PrintJob names the cell or the serial). Never changed or
 /// removed (the triggers, for every login). The cell's PRINT entries are the labels its finished garments have (a BATCH
 /// style); the API never gives more than the garments finished at the final operation, under the cell's label lock.
+/// A garment released before its label is on it is OWED one: what is released, less the labels printed and those from elsewhere.
 /// @append-only
 model GarmentLabelPrint {
   id              String                 @id @db.Uuid
@@ -1420,7 +1421,7 @@ model GarmentLabelPrint {
   batchNumber     String
   /// A SERIAL style: the serials printed (GarmentSerial ids of the cell, each once); empty for a BATCH style.
   serialIds       String[]               @default([]) @db.Uuid
-  /// Why a REPRINT (required then: damaged, lost, unreadable …); null for a PRINT.
+  /// Why a REPRINT, an ELSEWHERE or a MISSING (required then: damaged, lost, sewn in before …); null for a PRINT.
   reason          String?
   /// The label printer the labels were sent to (null: printed without a registered printer, which W1 does not do).
   printerId       String?                @db.Uuid
@@ -1450,4 +1451,8 @@ model GarmentLabelPrint {
 enum GarmentLabelPrintKind {
   PRINT
   REPRINT
+  /// Garments that carry a label which was not printed here, with the reason: they need none (a BATCH style only).
+  ELSEWHERE
+  /// Labels of the log that are on no garment after all (not printed, or an ELSEWHERE taken back), with the reason.
+  MISSING
 }

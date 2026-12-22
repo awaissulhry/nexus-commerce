@@ -1,0 +1,58 @@
+{
+  "title": "Labels still to print",
+  "titleNone": "Labels from elsewhere",
+  "busy": "Wait: the last press is not finished.",
+  "owed_one": "{count} garment was released without a label.",
+  "owed_other": "{count} garments were released without a label.",
+  "printerFailed": "The printer did not print it.",
+  "left_one": "{count} garment left without a label.",
+  "left_other": "{count} garments left without a label.",
+  "print_one": "Print the label",
+  "print_other": "Print the {count} labels",
+  "printAll": "Print all {count} labels",
+  "elsewhere_one": "It has one from elsewhere…",
+  "elsewhere_other": "They have one from elsewhere…",
+  "whyTitle": "Where is the label from?",
+  "howMany": "How many garments",
+  "howManyHeld": "A number from 1 to {count}.",
+  "own": "In your words",
+  "reasonHeld": "Pick a reason, or write a few words.",
+  "save": "Save",
+  "from_one": "{count} garment has a label from elsewhere: {reason}",
+  "from_other": "{count} garments have a label from elsewhere: {reason}",
+  "takeBack": "Take it back",
+  "sentence": "Say that the label of these garments is from elsewhere",
+  "said": {
+    "printed_one": "{count} label is on its way to the printer.",
+    "printed_other": "{count} labels are on their way to the printer.",
+    "elsewhere_one": "{count} garment has a label from elsewhere.",
+    "elsewhere_other": "{count} garments have a label from elsewhere.",
+    "takenBack": "Taken back: the label is still to print."
+  },
+  "problem": {
+    "failed": "No answer came. Try again.",
+    "forbidden": "Your role does not do this for these garments.",
+    "changed": "Somebody else was faster. Look at the list again.",
+    "printer": "The printer did not take every label. They are still in the list."
+  },
+  "wait": {
+    "NO_TEMPLATE": "The product has no label yet.",
+    "NO_PRINTER": "There is no label printer here.",
+    "PRINTER_TOO_SMALL": "The printer has smaller labels.",
+    "NO_MEASURES": "Size {size} does not say which body it is for.",
+    "MEASURES_TO_CHECK": "Size {size} has the usual body measures for men, and nobody has looked at them yet.",
+    "NO_LANGUAGE": "A language of the buyer is not on the label.",
+    "NO_ROOM": "The words do not fit on the label.",
+    "RETIRED": "The label was put away.",
+    "CERTIFICATE": "Its certificate must be looked at first: a change waits for its answer.",
+    "RULE": "A rule stops the label.",
+    "NOT_PRINTABLE": "Something on the label is not right."
+  },
+  "do": {
+    "printerAdd": "Add a printer",
+    "printerChange": "Change the printer",
+    "sizes": "Open the size list",
+    "certificate": "Open the change",
+    "label": "Open the label"
+  }
+}

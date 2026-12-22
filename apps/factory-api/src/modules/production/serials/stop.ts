@@ -40,3 +40,7 @@ export async function labelStopOf(caller: CommandCaller, header: LabelHeader, qu
   const stops = [question.printer, own, rule].flatMap((refusal) => (refusal ? [{ refusal, wait: labelWaitOf(refusal, named) }] : []))
   return stops.find((stop) => !labelMayWait(stop.wait)) ?? stops[0] ?? null
 }
+
+/** The facts a screen says beside why a label cannot print; null: there are none. */
+export const labelWhyOf = (why: LabelRefusal['why']) =>
+  why ? { size: why.size ?? null, scaleId: why.scaleId ?? null, open: [...(why.open ?? [])], languages: [...(why.languages ?? [])], printer: why.printer ? { ...why.printer } : null, label: why.label ? { ...why.label } : null } : null
