@@ -3,6 +3,7 @@ import { businessDate, defineContract, id, input, instant, output } from '@nexus
 import { notMoney } from '@nexus/factory-domain/money/marked'
 import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { LATE_REASONS, LATE_STATES } from '@nexus/factory-domain/production/baskets/signals'
+import { FINAL_WAITS } from '@nexus/factory-domain/quality/release/final-waits'
 import { TEAM_ASK_KINDS } from '@nexus/factory-domain/production/baskets/team-day'
 import { HANDOVER_TOPICS } from '@nexus/factory-domain/production/dispatch/handover'
 // owr-s5-14: the For-you line's help call, the same shape as the worker's home.
@@ -134,6 +135,8 @@ export const basketCard = basketRow.extend({
   qualitySkipped: output({ by: z.string().nullable() }).nullable(),
   /** Its check is signed and its release waits (a paper, a second person). */
   waitsRelease: z.boolean(),
+  /** Checked with a check of the whole order: that check is not signed yet (INSPECTION), or it passed and the release is missing (RELEASE). */
+  finalWait: z.enum(FINAL_WAITS).nullable(),
 })
 
 export const boardContract = defineContract({

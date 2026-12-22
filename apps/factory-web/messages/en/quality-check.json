@@ -38,7 +38,8 @@
     "second": "2nd person",
     "release": "Release waits",
     "page": "Own page",
-    "part": "Parts"
+    "part": "Parts",
+    "final": "Final inspection waits"
   },
   "empty": {
     "waiting": "No suit waits for a check.",
@@ -179,8 +180,8 @@
     "LOTS": "Open the material lots"
   },
   "page": {
-    "PLAN": "This piece is checked with a sampling plan, on the check's own page.",
-    "OPEN_CHECK": "A check of the whole order is open. Finish it on its page.",
+    "PLAN": "This piece is checked with a sampling plan: one check for the order, on its own page. Nothing of it is shipped before.",
+    "OPEN_CHECK": "A check of the whole order is open. Finish it on its page. Nothing of it is shipped before.",
     "PASSED_CHECK": "A check of the whole order passed, and garments of it wait for their release. Release them on its page.",
     "OLD_RELEASE": "It was released with a check of the whole order before, and came back. Take that release back first, then check it here.",
     "PART": "These are parts, not finished garments. Done on the phone sends them on: nothing is released here.",

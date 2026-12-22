@@ -115,7 +115,8 @@
       "SHIPMENT_AT_RISK": "Shipments at risk of missing their promise",
       "REMINDER": "Reminders that came back",
       "WORK_ORDER_CHANGE": "Work order changes to apply",
-      "DESIGNER_WAITS": "Words and designs of designers to look at and send"
+      "DESIGNER_WAITS": "Words and designs of designers to look at and send",
+      "FINAL_INSPECTION": "Garments that wait for their final inspection"
     },
     "severity": {
       "HIGH": "Urgent",
@@ -676,7 +677,13 @@
       "DESIGNER_WAITS.ASK": "{name} asks to write to {customer} ({number}).",
       "DESIGNER_WAITS.blocks": "The customer gets nothing of it until you answer.",
       "why.DESIGNER_WAITS.threads_groups_manageOwn": "You look after what goes to this customer.",
-      "why.DESIGNER_WAITS.threads_groups_manage": "You look after what goes to this customer."
+      "why.DESIGNER_WAITS.threads_groups_manage": "You look after what goes to this customer.",
+      "FINAL_INSPECTION.NOT_STARTED_one": "{number}: {count} piece waits for its final inspection ({style}).",
+      "FINAL_INSPECTION.NOT_STARTED_other": "{number}: {count} pieces wait for their final inspection ({style}).",
+      "FINAL_INSPECTION.OPEN_one": "{number}: the final inspection is open for {count} piece ({style}).",
+      "FINAL_INSPECTION.OPEN_other": "{number}: the final inspection is open for {count} pieces ({style}).",
+      "FINAL_INSPECTION.blocks": "Nothing of it is shipped before this check is signed.",
+      "why.FINAL_INSPECTION.quality_inspections_record": "You check garments at this site, for this customer."
     },
     "actions": {
       "menu": "Actions on {record}",

@@ -16,7 +16,7 @@ import { isStepUpCancelled, liveMatches, useLive, useStepUp } from '../_shared/h
 import { failedAgain, failedRead, problemKey, qualityCan, ready, reading, type Notice, type Read } from '../_shared/model'
 import { QualityMessages, StepUpDialog } from '../_shared/parts'
 import { passBaskets, readCheckBasket, readChecks, sendBack, undoRelease, type CheckBasket, type Checks } from './api'
-import { aheadOf, allOf, backMoves, CHECK_EVENTS, CHECK_NS, draftFor, groupsOf, kindOf, labelReasonOf, NEW_DRAFT, outcomeOf, passBody, readsFor, SHOW_ALL, stillThere, tabOf, toggled, type Draft, type Outcome, type Show } from './model'
+import { aheadOf, allOf, askedPieces, backMoves, CHECK_EVENTS, CHECK_NS, draftFor, groupsOf, kindOf, labelReasonOf, NEW_DRAFT, outcomeOf, passBody, readsFor, SHOW_ALL, stillThere, tabOf, toggled, type Draft, type Outcome, type Show } from './model'
 import type { BackState, NotGoodState, QualityCheckAction } from './view/model'
 import { QualityCheckView } from './view/QualityCheckView'
 
@@ -88,8 +88,8 @@ function QualityCheckContainer() {
         const answer = await readChecks(api, signal)
         setChecks(ready(answer))
         setNow(new Date())
-        const still = stillThere(chosenNow.current, answer)
-        if (still.length !== chosenNow.current.length) choose(still)
+        const still = stillThere(askedPieces(chosenNow.current, answer), answer)
+        if (still.join() !== chosenNow.current.join()) choose(still)
         setRound((count) => count + 1)
       } catch (error) {
         if (signal?.aborted) return

@@ -115,7 +115,8 @@
       "SHIPMENT_AT_RISK": "Spedizioni a rischio di mancare la data promessa",
       "REMINDER": "Promemoria tornati",
       "WORK_ORDER_CHANGE": "Modifiche degli ordini di lavoro da applicare",
-      "DESIGNER_WAITS": "Parole e grafiche dei designer da guardare e inviare"
+      "DESIGNER_WAITS": "Parole e grafiche dei designer da guardare e inviare",
+      "FINAL_INSPECTION": "Capi che aspettano il controllo finale"
     },
     "severity": {
       "HIGH": "Urgente",
@@ -676,7 +677,13 @@
       "DESIGNER_WAITS.ASK": "{name} chiede di scrivere a {customer} ({number}).",
       "DESIGNER_WAITS.blocks": "Il cliente non riceve nulla finché non rispondi.",
       "why.DESIGNER_WAITS.threads_groups_manageOwn": "Decidi tu cosa va a questo cliente.",
-      "why.DESIGNER_WAITS.threads_groups_manage": "Decidi tu cosa va a questo cliente."
+      "why.DESIGNER_WAITS.threads_groups_manage": "Decidi tu cosa va a questo cliente.",
+      "FINAL_INSPECTION.NOT_STARTED_one": "{number}: {count} capo aspetta il controllo finale ({style}).",
+      "FINAL_INSPECTION.NOT_STARTED_other": "{number}: {count} capi aspettano il controllo finale ({style}).",
+      "FINAL_INSPECTION.OPEN_one": "{number}: il controllo finale è aperto per {count} capo ({style}).",
+      "FINAL_INSPECTION.OPEN_other": "{number}: il controllo finale è aperto per {count} capi ({style}).",
+      "FINAL_INSPECTION.blocks": "Niente parte prima della firma di questo controllo.",
+      "why.FINAL_INSPECTION.quality_inspections_record": "Controlli i capi di questo stabilimento, per questo cliente."
     },
     "actions": {
       "menu": "Azioni su {record}",

@@ -231,6 +231,11 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'DESIGNER_WAITS.DESIGN': 'The design of {name} for {customer} is ready ({number}): look and send it.',
   'DESIGNER_WAITS.ASK': '{name} asks to write to {customer} ({number}).',
   'DESIGNER_WAITS.blocks': 'The customer gets nothing of it until you answer.',
+  'FINAL_INSPECTION.NOT_STARTED_one': '{number}: {count} piece waits for its final inspection ({style}).',
+  'FINAL_INSPECTION.NOT_STARTED_other': '{number}: {count} pieces wait for their final inspection ({style}).',
+  'FINAL_INSPECTION.OPEN_one': '{number}: the final inspection is open for {count} piece ({style}).',
+  'FINAL_INSPECTION.OPEN_other': '{number}: the final inspection is open for {count} pieces ({style}).',
+  'FINAL_INSPECTION.blocks': 'Nothing of it is shipped before this check is signed.',
   'CHANGE_ORDER.SUBMITTED': 'Change order {number} for {style} waits for your approval: {title}.',
   'CHANGE_ORDER.blocks': 'Its new revision is not released until every required approver says yes.',
   'SMV_CHANGE.PROPOSED': 'Operation {code}: an SMV change to {minutes} minutes from {effectiveDate} waits for your approval.',
@@ -281,6 +286,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   // B-SA-044
   'why.WORK_ORDER_CHANGE.workorders_manage': 'You manage this work order at its site, for its customer.',
   'why.DESIGNER_WAITS.threads_groups_manageOwn': 'You look after what goes to this customer.',
+  'why.FINAL_INSPECTION.quality_inspections_record': 'You check garments at this site, for this customer.',
   'why.DESIGNER_WAITS.threads_groups_manage': 'You look after what goes to this customer.',
   'why.SMV_CHANGE.product_smv_approve': "You approve this company's SMV changes, and someone else proposed it.",
   'why.PLAN_VERSION.quality_plans_approve': "You approve this company's inspection plans, and someone else wrote this version.",
@@ -547,6 +553,12 @@ export function deliveryAddressWords(facts: { readonly customer: string; readonl
 export function designerWaitsWords(facts: { readonly what: 'MESSAGE' | 'DESIGN' | 'ASK'; readonly name: string; readonly customer: string; readonly number: string }): RowWords {
   const { what, ...base } = facts
   return { sentence: phrase(what === 'MESSAGE' ? 'DESIGNER_WAITS.MESSAGE' : what === 'DESIGN' ? 'DESIGNER_WAITS.DESIGN' : 'DESIGNER_WAITS.ASK', base), blocks: phrase('DESIGNER_WAITS.blocks') }
+}
+
+/** Finished garments whose order has its final inspection still to come (`open`: it was started). */
+export function finalInspectionWords(facts: { readonly number: string; readonly style: string; readonly count: number; readonly open: boolean }): RowWords {
+  const { open, ...base } = facts
+  return { sentence: phrase(open ? 'FINAL_INSPECTION.OPEN' : 'FINAL_INSPECTION.NOT_STARTED', base), blocks: phrase('FINAL_INSPECTION.blocks') }
 }
 
 /** B-SA-044: a work-order change that waits for who may apply it (`number` null: a new work order is to be made). */
