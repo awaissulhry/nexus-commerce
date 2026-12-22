@@ -151,7 +151,7 @@ describe('the account mapping in one place (FIN-152)', () => {
     expect(keys.get('PARTY_GROUP|CUSTOMERS_IT')).toMatchObject({ posted: true, current: null, upcoming: [], earlier: [] })
     expect(mapping).toMatchObject({ journals: { journalsOn: false, from: 'DEFAULT', can: { switch: true } }, can: { manage: true }, words: expect.stringContaining('GATE-ACCOUNTANT') })
     expect(mapping.unmapped).toBe(mapping.keys.filter((entry: Json) => entry.posted).length)
-    expect((await ok(call('viewer', 'GET', `/accounting/mapping?companyId=${ids.companyA}&kind=PAYMENT_METHOD`))).keys.map((entry: Json) => entry.key)).toEqual(['BANK_TRANSFER', 'CARD', 'SEPA_DEBIT'])
+    expect((await ok(call('viewer', 'GET', `/accounting/mapping?companyId=${ids.companyA}&kind=PAYMENT_METHOD`))).keys.map((entry: Json) => entry.key)).toEqual(['BANK_TRANSFER', 'CARD', 'SEPA_DEBIT', 'CASH', 'BY_HAND'])
     expect((await ok(call('viewer', 'GET', `/accounting/mapping?companyId=${ids.companyA}`))).can.manage).toBe(false)
   })
 
