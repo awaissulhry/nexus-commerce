@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { ChevronLeft, ChevronRight, CircleAlert, CloudOff, Hand, Package, Route, RotateCcw, ScanLine } from 'lucide-react'
+import { ArrowRight, CheckCheck, ChevronLeft, ChevronRight, CircleAlert, CloudOff, Hand, Package, Play, Route, RotateCcw, ScanLine } from 'lucide-react'
 import { FloorButton, ScanInput, type CameraScanner } from '@nexus/ui/floor'
 import { departmentToneClass, departmentToneOf } from '../../../../lib/department/model'
 import { departmentIconOf } from '../../../../lib/department/icons'
@@ -11,7 +11,7 @@ import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
 import { useT } from '../../../../lib/i18n/provider'
 import { ReleasedTodayPart } from '../../check/ReleasedToday'
 import type { BasketRow, ForYouItem, ReleasedToday } from '../../api'
-import { basketNameOf, deptOf, type DoneFlash, type HomeLists } from '../../model'
+import { basketNameOf, deptOf, myNextOf, type DoneFlash, type HomeLists } from '../../model'
 import { BASKET_NS, BasketPic, StepName } from '../../parts'
 import { BasketSub, subLineOf, usePiecesWord } from '../../row-words'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../../frame/view/FloorFrameView'
@@ -29,6 +29,7 @@ import { ChainStepName } from '../../../chains/view/ChainStepName' // owr-s5-f2:
 /**
  * owb-fl5 step 1 — the basket home of a PHONE (lead settle 9; design § 5zf B, § 5zg C; P/floor.js floorHome, fbRow, nextRows): in this
  * order, and nothing more —
+ *   My basket      the one this person works on, or the first given to them: its card with one big button on it (Go on · Start)
  *   For you        ONE list, a line = one tap → its basket (what this device opened before is hidden: settle 12)
  *   Scan           a phone: the big "Scan a basket" button in the department's colour (→ the phone's Scan page); a tablet keeps the
  *                  scan field (its scanner reads anywhere; owr-s5-4: in the phone's frame too, `scanField`)
@@ -37,6 +38,7 @@ import { ChainStepName } from '../../../chains/view/ChainStepName' // owr-s5-f2:
  *                  baskets of another team wait here for hands: how many and "Help: take it", never which ones, whose or for whom. A tap
  *                  opens Scan: the card of the basket the worker sees opens it, and "Help: take it" stands there
  *   Coming next    the baskets whose next step is here, read only
+ *   Done today     how many this person reported today: one tap to correct a count
  *   Chains         the device's chain, when it stands on one (one tap → Chains)
  * owb-fl-lm1 (look match): the old "Other jobs" row is gone from the home — the prototype keeps a person's own things on Me, so Clock in
  * & out and Report an incident moved there (me/view/MeView.tsx); My day is Me's "My day" tiles. The department pick sits in the phone's
@@ -72,6 +74,8 @@ export interface BasketHomeViewModel {
    * frame (its hand scanner types into it); a PHONE has the big "Scan a basket" button.
    */
   readonly scanField?: boolean
+  /** How many reports of today this person has; null or 0: no line. */
+  readonly doneToday?: number | null
 }
 
 export type BasketHomeAction =
@@ -79,6 +83,10 @@ export type BasketHomeAction =
   | { readonly type: 'scanPage' }
   | { readonly type: 'chains' }
   | { readonly type: 'open'; readonly code: string; readonly item?: ForYouItem }
+  /** Start on the first card: its page opens and starts it. */
+  | { readonly type: 'startNext'; readonly code: string }
+  /** "Done today": the own reports of today, to correct a count. */
+  | { readonly type: 'doneToday' }
   | { readonly type: 'retry' }
   /** Undo of a basket this person released today (the floor app's one Undo runs it). */
   | { readonly type: 'undoRelease'; readonly row: ReleasedToday }
@@ -88,18 +96,36 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
   const tb = useT(BASKET_NS)
   const fw = useFloorWords(BASKET_NS)
   const t = useT('floor')
+  const tc = useT('floor-counts')
   const lists = model.lists
   const phone = Boolean(model.frame.phone)
   const department = model.pick.current
   const rtl = model.frame.locale === 'ur'
   const piecesWord = usePiecesWord()
   // The baskets the page knows, for a For you line's picture and a card's "New design".
+  // Their own next basket stands first, with its button on it; it is not drawn a second time under it.
+  const mine = lists ? myNextOf(lists) : null
+  const others = (rows: readonly BasketRow[]) => (mine ? rows.filter((row) => row.bundleId !== mine.bundleId) : rows)
   const known = new Map<string, BasketRow>([...(lists?.given ?? []), ...(lists?.here ?? []), ...(lists?.toCheck?.rows ?? []), ...(lists?.next ?? [])].map((row) => [row.bundleId, row]))
   const changed = new Set((lists?.forYou ?? []).filter((item) => item.kind === 'CHANGED_DESIGN' && item.bundleId).map((item) => item.bundleId!))
   return (
     <FloorFrameView frame={model.frame} onFrame={onFrame} lead={phone ? undefined : <DepartmentButton current={department} onPress={() => onAction({ type: 'pickOpen' })} />}>
       <div className="fw-bk-stack fw-home">
         {model.flash ? <FlashLine flash={model.flash} /> : null}
+        {mine ? (
+          <section className="fw-bk-mine" aria-label={tb('homePage.mine')}>
+            <BasketCard row={mine} locale={model.locale} now={model.readAt} newDesign={changed.has(mine.bundleId)} savedHere={model.savedHere?.has(mine.bundleId) ?? false} rtl={rtl} onOpen={() => onAction({ type: 'open', code: mine.code })} />
+            {mine.state === 'WORKING' ? (
+              <FloorButton size="lg" variant="primary" block className={`fw-bk-dept-fill ${toneOf(mine, model.locale)}`} icon={<ArrowRight className="fw-bk-mirror" />} onClick={() => onAction({ type: 'open', code: mine.code })}>
+                {fw('homePage.goOn')}
+              </FloorButton>
+            ) : (
+              <FloorButton size="lg" variant="primary" block className={`fw-bk-dept-fill ${toneOf(mine, model.locale)}`} icon={<Play />} heldReason={model.scanHeld ? t('tile.held.notice') : null} onClick={() => onAction({ type: 'startNext', code: mine.code })}>
+                {fw('dock.start')}
+              </FloorButton>
+            )}
+          </section>
+        ) : null}
         {lists ? (
           <ForYouList
             items={lists.forYou}
@@ -139,9 +165,9 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
           </p>
         ) : null}
         {/* S5 N25 (owner round 2026-12-17): the baskets given to this person today come first (no count: never a number of one person) */}
-        {lists && lists.given.length > 0 ? (
+        {lists && others(lists.given).length > 0 ? (
           <HomeSection id="fw-bk-given" words={fw('flag.givenToYou')} count={null} tone="violet">
-            <BasketCards label={tb('flag.givenToYou')} rows={lists.given} model={model} changed={changed} rtl={rtl} onAction={onAction} />
+            <BasketCards label={tb('flag.givenToYou')} rows={others(lists.given)} model={model} changed={changed} rtl={rtl} onAction={onAction} />
           </HomeSection>
         ) : null}
         {/* For who checks: the baskets to check as ONE list, a checked one whose release waits among them; the rest of the department under it. */}
@@ -151,8 +177,8 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
           </HomeSection>
         ) : null}
         {!lists?.toCheck || lists.here.length > 0 || lists.otherTeam ? (
-          <HomeSection id="fw-bk-here" words={fw('homePage.here')} count={lists ? lists.here.length : null} tone={department?.tone ?? null}>
-            <HereBody model={model} changed={changed} rtl={rtl} onAction={onAction} />
+          <HomeSection id="fw-bk-here" words={fw('homePage.here')} count={lists ? others(lists.here).length : null} tone={department?.tone ?? null}>
+            <HereBody model={model} rows={lists ? others(lists.here) : []} mine={mine !== null} changed={changed} rtl={rtl} onAction={onAction} />
             {lists?.otherTeam ? <OtherTeamLine count={lists.otherTeam} onScan={phone && !model.scanField && !model.scanHeld ? () => onAction({ type: 'scanPage' }) : null} /> : null}
           </HomeSection>
         ) : null}
@@ -177,6 +203,20 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
             </ul>
           </HomeSection>
         ) : null}
+        {model.doneToday ? (
+          <button type="button" className={`fw-fy ${departmentToneClass('slate')}`} onClick={() => onAction({ type: 'doneToday' })}>
+            <span className="fw-fy-icon" aria-hidden="true">
+              <CheckCheck />
+            </span>
+            <span className="fw-fy-text">
+              <span className="fw-fy-title">{tc('correct.row', { count: model.doneToday })}</span>
+              <span className="fw-fy-words">{tc('correct.rowHint')}</span>
+            </span>
+            <span className="fw-fy-go" aria-hidden="true">
+              {rtl ? <ChevronLeft /> : <ChevronRight />}
+            </span>
+          </button>
+        ) : null}
         {model.chain ? <ChainPart chain={model.chain} rtl={rtl} onOpen={() => onAction({ type: 'chains' })} /> : null}
       </div>
       {phone ? null : <DepartmentPickWindow model={model.pick} onAction={onAction} />}
@@ -184,7 +224,7 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
   )
 }
 
-function HereBody({ model, changed, rtl, onAction }: { readonly model: BasketHomeViewModel; readonly changed: ReadonlySet<string>; readonly rtl: boolean; readonly onAction: (action: BasketHomeAction) => void }) {
+function HereBody({ model, rows, mine, changed, rtl, onAction }: { readonly model: BasketHomeViewModel; readonly rows: readonly BasketRow[]; /** The person's own basket stands on the first card. */ readonly mine: boolean; readonly changed: ReadonlySet<string>; readonly rtl: boolean; readonly onAction: (action: BasketHomeAction) => void }) {
   const tb = useT(BASKET_NS)
   const fw = useFloorWords(BASKET_NS)
   if (model.state === 'loading') return <FloorState tone="info" icon={<Package />} title={tb('homePage.loading')} busy />
@@ -199,16 +239,16 @@ function HereBody({ model, changed, rtl, onAction }: { readonly model: BasketHom
     )
   }
   // Another team's basket waits here: "No basket here now" would not be true, and the line under this says it.
-  if (model.lists.here.length === 0 && model.lists.otherTeam) return null
-  if (model.lists.here.length === 0) {
+  if (rows.length === 0 && model.lists.otherTeam) return null
+  if (rows.length === 0) {
     return (
-      <div className={`fw-hempty ${model.lists.next.length > 0 || model.lists.given.length > 0 ? 'is-row' : ''}`}>
+      <div className={`fw-hempty ${model.lists.next.length > 0 || model.lists.given.length > 0 || mine ? 'is-row' : ''}`}>
         <Package aria-hidden="true" />
-        <span>{model.pick.current ? fw('homePage.nothingHere') : fw('homePage.noDepartment')}</span>
+        <span>{!model.pick.current ? fw('homePage.noDepartment') : fw(mine ? 'homePage.nothingElse' : 'homePage.nothingHere')}</span>
       </div>
     )
   }
-  return <BasketCards label={tb('homePage.here')} rows={model.lists.here} model={model} changed={changed} rtl={rtl} onAction={onAction} />
+  return <BasketCards label={tb('homePage.here')} rows={rows} model={model} changed={changed} rtl={rtl} onAction={onAction} />
 }
 
 /**
@@ -239,6 +279,9 @@ function OtherTeamLine({ count, onScan }: { readonly count: number; readonly onS
     </button>
   )
 }
+
+/** The colour of a basket's step (its department's), for its own button. */
+const toneOf = (row: BasketRow, locale: string): string => departmentToneClass(deptOf(row.step.department, locale)?.tone ?? 'slate')
 
 /** The basket cards of a section (Given to you · In this department). */
 function BasketCards({ label, rows, model, changed, rtl, onAction }: { readonly label: string; readonly rows: readonly BasketRow[]; readonly model: BasketHomeViewModel; readonly changed: ReadonlySet<string>; readonly rtl: boolean; readonly onAction: (action: BasketHomeAction) => void }) {

@@ -9,7 +9,10 @@ import { useFloor, useFloorRouter } from '../../FloorApp'
 import { headDepartmentOf, phoneHead, usePhoneHead } from '../../frame/phone-head'
 import { PHONE_PATHS } from '../../frame/phone-nav'
 import { fetchBasketHome, type BasketHome as HomeRead } from '../api'
+import { correctDoor } from '../counts/correct-door'
 import { basketPath, clearFlash, deptOf, homeOf, peekFlash, type DoneFlash } from '../model'
+import { wishStart } from '../start-next'
+import { fetchMine } from '../../tasks/scans/api'
 import { undoStore } from '../undo/store'
 import { useUndoChanges } from '../undo/use-undo'
 import { gotItHere } from '../../tasks/mywork/order-change-seen'
@@ -90,6 +93,20 @@ export function BasketHome() {
   // owr-s5-2 step 1: Do this first set or cleared, or Will be late told, somewhere on the site: the lists are read again at once.
   useLiveChanges({ onChange: (change) => (homeReadsAgainOn(change.type) ? void read() : undefined), onReconnect: () => void read() }, Boolean(person) && online)
 
+  // How many reports of today are this person's: read with the lists. A miss is no trouble here: the line is just not drawn.
+  const [doneToday, setDoneToday] = useState<number | null>(null)
+  const loadedAt = load.state === 'ready' ? load.at : null
+  useEffect(() => {
+    if (!person || !online || loadedAt === null) return
+    let live = true
+    void fetchMine(api).then((answer) => {
+      if (live) setDoneToday(answer.ok ? answer.value.targets.length : null)
+    })
+    return () => {
+      live = false
+    }
+  }, [api, person, online, loadedAt])
+
   // The device's chain, for the Chains part (P/floor.js linesCard): read here, drawn for the phone's department (below). owb-fl-lm7: a
   // phone with no line has the site's chain with a step in its department (looked for again after a department pick).
   const phoneDepartment = phone && !lineId ? (head.look?.id ?? null) : null
@@ -131,6 +148,11 @@ export function BasketHome() {
       case 'open':
         if (action.item) mark(action.item)
         return router.push(basketPath(action.code))
+      case 'startNext':
+        wishStart(action.code)
+        return router.push(basketPath(action.code))
+      case 'doneToday':
+        return correctDoor.open({ scanId: null })
       case 'retry':
         setLoad({ state: 'loading' })
         return void read()
@@ -158,6 +180,7 @@ export function BasketHome() {
         badgeRefused: scanner.refused,
         scanHeld: me.notice.blocksScans,
         scanField: me.device.mode !== 'PHONE',
+        doneToday,
       }}
       onFrame={onFrame}
       onAction={onAction}

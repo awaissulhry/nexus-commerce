@@ -1,0 +1,67 @@
+{
+  "title": "Non tutti buoni",
+  "rows": "Quanti sono buoni, difettosi o da riparare",
+  "size": "taglia {size}",
+  "pieces_one": "{count} pezzo",
+  "pieces_other": "{count} pezzi",
+  "ready": "Pronto da spedire",
+  "row": {
+    "good": "Buoni",
+    "bad": "Difettosi",
+    "repair": "Da riparare"
+  },
+  "note": {
+    "goes": "vanno a {dept}",
+    "ready": "pronti da spedire",
+    "bad": "non si possono usare",
+    "repair": "si possono sistemare",
+    "sent": "ne hai inviati {count}"
+  },
+  "less": "Uno in meno: {what}",
+  "more": "Uno in più: {what}",
+  "atZero": "Non ce ne sono",
+  "atMost": "Ce ne sono solo {count}",
+  "ask": {
+    "whyBad": "Perché difettosi?",
+    "whyRepair": "Che cosa c'è da riparare?",
+    "why": "Perché?"
+  },
+  "why": {
+    "count": "Contati male",
+    "reason": "Motivo sbagliato",
+    "found": "Trovati dopo",
+    "other": "Altro"
+  },
+  "held": {
+    "nothing": "Prima di' quanti sono difettosi",
+    "whyBad": "Tocca perché sono difettosi",
+    "whyRepair": "Tocca che cosa c'è da riparare",
+    "same": "Prima cambia un numero",
+    "why": "Tocca il motivo"
+  },
+  "send": "Invia {count}",
+  "sendNone": "Invia: nessuno è buono",
+  "sending": "Invio…",
+  "noReasons": "I motivi non sono ancora qui. Serve la rete una volta.",
+  "correct": {
+    "title": "Correggi il conteggio",
+    "list": "Fatti oggi",
+    "row": "Fatti oggi: {count}",
+    "rowHint": "Conteggio sbagliato? Correggilo qui",
+    "loading": "Leggo quello che hai fatto oggi…",
+    "empty": "Oggi ancora niente",
+    "offline": "Serve la rete",
+    "failed": "Non si è potuto leggere",
+    "again": "Riprova",
+    "good_one": "{count} buono",
+    "good_other": "{count} buoni",
+    "pending": "Aspetta il capo squadra",
+    "send": "Invia al capo squadra",
+    "leader": "Il capo squadra dice sì o no. Il vecchio conteggio resta nella storia.",
+    "kept": "Nessuna rete: resta qui e parte quando torna la rete.",
+    "other": "Un altro",
+    "sent": "Inviato al capo squadra",
+    "stays": "Il vecchio conteggio resta finché non dice sì.",
+    "open": "Correggi"
+  }
+}

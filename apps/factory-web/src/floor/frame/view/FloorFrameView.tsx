@@ -110,6 +110,8 @@ export type FrameAction =
   /** owb-fl6: the Undo bar's Undo and its cross. */
   | { type: 'undo' }
   | { type: 'undo-close' }
+  /** The count of the Done on the bar was wrong. */
+  | { type: 'undo-correct'; scanId: string }
   /** Video build PR-12: the "Do it anyway" of the Undo's held give back — its reason (the same Undo goes again), and its Cancel. */
   | { type: 'undo-anyway'; override: OverrideInput }
   | { type: 'undo-anyway-close' }
@@ -145,7 +147,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
   const department = phone && !all ? headDepartmentOf(head, locale) : null
   // owb-fl6: ONE Undo bar at the foot of every floor page (design § 5zg), above the screen's own actions.
   const undoBar = frame.undo ? (
-    <UndoBar model={frame.undo} onUndo={() => send({ type: 'undo' })} onClose={() => send({ type: 'undo-close' })} onAnyway={(override) => send({ type: 'undo-anyway', override })} onAnywayClose={() => send({ type: 'undo-anyway-close' })} />
+    <UndoBar model={frame.undo} onUndo={() => send({ type: 'undo' })} onClose={() => send({ type: 'undo-close' })} onCorrect={(scanId) => send({ type: 'undo-correct', scanId })} onAnyway={(override) => send({ type: 'undo-anyway', override })} onAnywayClose={() => send({ type: 'undo-anyway-close' })} />
   ) : null
   const dock = undoBar || actions ? (
     <>

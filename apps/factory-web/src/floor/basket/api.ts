@@ -122,6 +122,8 @@ const basketSchema = z.object({
   id: z.string(),
   code: z.string(),
   quantity: z.number().int(),
+  /** How many reached the step it is at (absent: an older server; then the card's own number). */
+  atStep: z.number().int().optional(),
   smallParts: z.boolean(),
   workOrderId: z.string(),
   workOrderNumber: z.string(),
@@ -376,7 +378,7 @@ export async function passBasket(api: ApiClient, bundleId: string, body: { reado
  * the report while a required step is open, CHECKLIST_OPEN): online they are sent and answered before the try; not answered (no network)
  * → the report is kept behind them, in order (online-first.ts `after`).
  */
-export function reportDone(api: ApiClient, queue: KeepsActions, online: boolean, body: { readonly code: string; readonly workOrderOperationId: string; readonly good: number }, note?: SentNote, clientEventId?: string) {
+export function reportDone(api: ApiClient, queue: KeepsActions, online: boolean, body: { readonly code: string; readonly workOrderOperationId: string; readonly good: number; readonly scrap?: readonly unknown[]; readonly rework?: readonly unknown[] }, note?: SentNote, clientEventId?: string) {
   return onlineFirst(queue, {
     online,
     kind: 'production.scan.report',

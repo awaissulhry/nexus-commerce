@@ -322,7 +322,7 @@ describe('every word of the basket screens exists in it and en', () => {
 
 // ---- the render: 390 px, both languages, no key left, the dock in the frame's sticky foot ----------------------------------------
 
-const draw = (element: ReactElement, locale: (typeof LOCALES)[number]) => renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['floor', 'floor-basket']) }, element))
+const draw = (element: ReactElement, locale: (typeof LOCALES)[number]) => renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['floor', 'floor-basket', 'floor-counts']) }, element))
 const LEFT_KEY = /(?:^|[\s>"])(?:homePage|item|state|flag|dept|page|facts|needs|lock|stepBar|dock|elsewhere|qc)\.[a-zA-Z]+/
 
 const pageModel = (read = basketRead(), extra: Partial<BasketPageViewModel> = {}): BasketPageViewModel => {
@@ -432,12 +432,15 @@ describe('the basket page at 390 px', () => {
     if (!HELP_READY) expect(html).not.toContain('fw-bk-tiles')
   })
 
-  it('a dock with Pause and Done keeps them in ONE row', () => {
+  it('a dock with Pause, "Not all good" and Done keeps them in ONE row; Quality and Packing have no "Not all good"', () => {
     const model: BasketDockModel = { dock: { kind: 'working', main: 'done', pause: true, held: false, back: null }, next: deptOf(QUALITY, 'en'), here: null, canAsk: false, busy: false, problem: null }
     const html = draw(createElement(BasketDock, { model, onAction: () => undefined }), 'en')
-    expect(html).toContain('fw-bk-dock-row is-two')
+    expect(html).toContain('fw-bk-dock-row is-three')
     expect(html).toContain('Pause')
+    expect(html.indexOf('Not all good')).toBeGreaterThan(html.indexOf('Pause'))
+    expect(html.indexOf('Not all good')).toBeLessThan(html.indexOf('Done'))
     expect(html).toContain('Quality')
+    for (const main of ['passed', 'packed'] as const) expect(draw(createElement(BasketDock, { model: { ...model, dock: { kind: 'working', main, pause: true, held: false, back: null } }, onAction: () => undefined }), 'en'), main).not.toContain('Not all good')
   })
 })
 
@@ -480,16 +483,36 @@ describe('the basket home at 390 px', () => {
     expect(html).toContain('fw-bkc-go')
   })
 
+  it('"Done today" stands only when this person reported something today', () => {
+    const home = (doneToday: number | null) => draw(createElement(BasketHomeView, { model: homeModel({ frame: PHONE_FRAME, doneToday }), onAction: () => undefined }), 'en')
+    expect(home(5)).toContain('Done today: 5')
+    for (const none of [0, null]) expect(home(none)).not.toContain('Done today')
+  })
+
   it('S5 N25: the baskets given to this person today stand first, once each, with the chip "Given to you"; none given: no such part', () => {
     const home = basketHome()
     const given = { ...home.here[0]!, givenToYou: true }
     const lists = homeOf({ ...home, given: [given] }, [])
     expect(lists.given.map((row) => row.code)).toEqual([given.code])
     expect(lists.here.map((row) => row.code)).not.toContain(given.code)
-    const html = draw(createElement(BasketHomeView, { model: homeModel({ frame: PHONE_FRAME, lists }), onAction: () => undefined }), 'en')
-    expect(html.indexOf('id="fw-bk-given"')).toBeGreaterThan(0)
-    expect(html.indexOf('id="fw-bk-given"')).toBeLessThan(html.indexOf('In this department'))
-    expect(html.split('Given to you').length - 1).toBeGreaterThanOrEqual(2)
+    // The first of them is the page's first card, with its button; the others stand under it, none twice.
+    const waiting = { ...given, state: 'WAITING' as const, worker: null }
+    const second = { ...waiting, bundleId: 'given-2', code: 'B-0999' }
+    const html = draw(createElement(BasketHomeView, { model: homeModel({ frame: PHONE_FRAME, lists: { ...lists, given: [waiting, second], here: [] } }), onAction: () => undefined }), 'en')
+    const at = (text: string) => html.indexOf(text)
+    expect(at('fw-bk-mine')).toBeGreaterThan(0)
+    expect(at('Start')).toBeGreaterThan(at('fw-bk-mine'))
+    expect(at('fw-bk-mine')).toBeLessThan(at('Scan a basket'))
+    expect(at('id="fw-bk-given"')).toBeGreaterThan(at('Start'))
+    expect(at('id="fw-bk-given"')).toBeLessThan(at('In this department'))
+    expect(html).toContain('No other basket here now')
+    // One alone: its card says "Given to you"; no part of its own with nothing in it.
+    const one = draw(createElement(BasketHomeView, { model: homeModel({ frame: PHONE_FRAME, lists: { ...lists, given: [waiting] } }), onAction: () => undefined }), 'en')
+    expect(one).toContain('Given to you')
+    expect(one).not.toContain('id="fw-bk-given"')
+    // The one I work on goes on; it is not started again.
+    const working = draw(createElement(BasketHomeView, { model: homeModel({ frame: PHONE_FRAME, lists: { ...lists, given: [{ ...waiting, state: 'WORKING', worker: { name: 'Ada', mine: true } }] } }), onAction: () => undefined }), 'en')
+    expect(working).toContain('Go on')
     expect(draw(createElement(BasketHomeView, { model: homeModel(), onAction: () => undefined }), 'en')).not.toContain('fw-bk-given')
   })
 

@@ -292,6 +292,18 @@ export interface HomeLists {
   readonly otherTeam?: number
 }
 
+/**
+ * The person's own next basket, for the home's first card: the one they work on, else the first that was given to them today and waits.
+ * Null: nothing is theirs (the department's list is what there is).
+ */
+export function myNextOf(lists: Pick<HomeLists, 'given' | 'here'>): BasketRow | null {
+  const mine = [...lists.given, ...lists.here].find((row) => row.worker?.mine === true && row.state === 'WORKING' && !row.onHold)
+  return mine ?? lists.given.find((row) => !row.onHold && (row.state === 'WAITING' || row.state === 'PAUSED')) ?? null
+}
+
+/** How many garments can be counted at the step it is at: those counted bad before it are none (an older server: the card's number). */
+export const garmentsHere = (basket: { readonly quantity: number; readonly atStep?: number | undefined }): number => basket.atStep ?? basket.quantity
+
 const rank = (row: BasketRow): number => (row.flags.first ? 0 : row.flags.problem ? 1 : row.state === 'WORKING' ? 2 : 3)
 
 /** owr-s5-19 step 12: `gotIt` — this device's "Got it" marks (a changed design got here leaves For you). */

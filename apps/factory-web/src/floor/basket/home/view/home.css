@@ -510,3 +510,17 @@ button.fw-fy {
     font-size: 19px;
   }
 }
+
+/* My own next basket: its card and its one big button in one frame, first on the page */
+.fw-bk-mine {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-8);
+  border: 2px solid var(--nds-border-strong);
+  border-radius: var(--nds-radius-3xl);
+  background: var(--nds-surface);
+}
+.fw-bk-mine > .fw-bkc {
+  border-width: 0;
+}

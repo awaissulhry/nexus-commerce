@@ -112,6 +112,8 @@ export const basketView = output({
     id: id(),
     code: z.string(),
     quantity: z.number().int(),
+    /** How many of them reached the step it is at: what a report here may count (never one that was counted bad before). */
+    atStep: z.number().int(),
     /** A small-parts line: one basket holds every piece of the cell. */
     smallParts: z.boolean(),
     workOrderId: id(),

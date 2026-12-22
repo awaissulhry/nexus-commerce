@@ -838,6 +838,10 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   things" shows its list first and sends it once (`fill.ts`, `/admin/setup/fill`); the departments card ticks, opens, closes and adds
   with the route builder's own calls and words, `WorkSelect` = "What happens here?");
   `floor/tasks/labels/` (SCR-096, `/floor/labels`: garment labels behind the certificate gate; online only).
+  A worker's basket: the home's first card is their own (`basket/model.ts` `myNextOf`) with one button; Start there opens the basket's page,
+  which starts it by its own Start (`basket/start-next.ts`: a wish that lives for one step). "Not all good" in the dock and "Correct" (the
+  Undo bar after a Done, "Done today" on the home) are `basket/counts/` (catalogue `floor-counts`): the first sends the one report with its
+  bad and repair garments, the second asks the team leader (`production.scan.ask`). A report counts `basket.atStep`, never the card's number.
   One door for trouble: the red Help stands in the head of every page (`frame/view/PhoneBars.tsx`, `FloorFrameView.tsx`). `frame/help-door.ts`
   says who answers it: a basket page opens the window with the basket known (`basket/help` `AskWindow` → `HelpWindow group="ALL"`), any
   other page `/floor/help`. Both draw `tasks/help/view/SixPictures.tsx` ("Someone is hurt" → `/floor/incident`, then six pictures) from

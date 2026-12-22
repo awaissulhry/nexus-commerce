@@ -19,7 +19,10 @@
       "ready": "{code} is ready to ship",
       "saved": "{code}: saved here. It goes when the network is back."
     },
-    "openBasket": "Open the basket {code}"
+    "openBasket": "Open the basket {code}",
+    "mine": "Your basket",
+    "goOn": "Go on",
+    "nothingElse": "No other basket here now"
   },
   "item": {
     "CHANGED_DESIGN": "The design changed",
@@ -147,7 +150,8 @@
     "runOn": "Run on, first piece pending…",
     "notGood": "Not good",
     "release": "Passed and release",
-    "nextBasket": "Next basket"
+    "nextBasket": "Next basket",
+    "notAllGood": "Not all good"
   },
   "elsewhere": {
     "title": "This basket is in another department.",

@@ -44,6 +44,8 @@ import { runDoneUndo } from './basket/undo/done'
 import { backPathOf, phoneFrameOn, phoneNavOf, phonePageOf, PHONE_PATHS, undoShownOn, type PhonePage } from './frame/phone-nav'
 import { PhoneHeadHost } from './frame/PhoneHeadHost'
 import { helpDoor } from './frame/help-door'
+import { CorrectHost } from './basket/counts/CorrectHost'
+import { correctDoor } from './basket/counts/correct-door'
 import { forgetAllDepartments } from './frame/all-departments'
 import { workingPersonOf } from './frame/phone-head'
 // owr-s5-3: the floor chat's host (the site's gate, the list, the device's unread) and the Chat tab's number.
@@ -720,6 +722,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
             return void runUndo(api, queue, online)
           case 'undo-close':
             return undoStore.close()
+          case 'undo-correct':
+            return correctDoor.open({ scanId: action.scanId })
           // Video build PR-12: "Do it anyway" of the Undo's held give back — its reason goes with the same Undo, sent again; Cancel leaves it.
           case 'undo-anyway':
             undoStore.pass(action.override)
@@ -827,6 +831,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
           {load.status === 'ready' ? children : <Starting status={load.status} onRetry={() => void reload()} frame={frame('start.title')} />}
           <PhoneHeadHost api={api} person={workingPersonOf(me)} on={phoneOn} online={online} locale={spoken} sessionEnded={sessionEnded} leader={Boolean(me?.permissions.includes('floor.lead'))} sessionKey={sessionKey} />
           <PinAskHost gate={pinGate} api={api} sessionEnded={sessionEnded} />
+          {me?.permissions.includes('production.scan') ? <CorrectHost /> : null}
           <FloorChatHost api={api} person={me?.worker.id ?? null} on={Boolean(me?.permissions.includes('floor.work'))} online={online} navigate={router.push} sessionEnded={sessionEnded} />
         </FloorContext.Provider>
       </FloorWordsProvider>
