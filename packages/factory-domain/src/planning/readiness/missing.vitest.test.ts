@@ -28,6 +28,15 @@ describe('what is missing for an order', () => {
     expect(answer(peg({ purchases: [purchase({ dueDate: '2027-01-12' })] }), facts('CONFIRMED', '2027-01-12'))).toMatchObject({ missing: '3.5000', onTheWay: '3.5000', toOrder: '0.0000', comesOn: '2027-01-12' })
   })
 
+  it('one late delivery is promised once: to the order that needs it first, never in full to each', () => {
+    const two = peg({ parts: [part({ key: 'b', orderId: 'so-2', orderNumber: 'SEED-SO-0113', quantity: '10', dueDate: '2027-01-09' }), part({ key: 'a', quantity: '10' })], stock: [], purchases: [purchase({ dueDate: '2027-01-20', openQuantity: '14' })] })
+    const late = facts('CONFIRMED', '2027-01-20')
+    expect(answer(two, late)).toMatchObject({ missing: '10.0000', onTheWay: '10.0000', toOrder: '0.0000', comesOn: '2027-01-20' })
+    expect(answer(two, late, (entry) => entry.orderId === 'so-2')).toMatchObject({ missing: '10.0000', onTheWay: '4.0000', toOrder: '6.0000', comesOn: null, arrivals: [{ quantity: '4.0000' }] })
+    // Asked for both together it is still one delivery of fourteen.
+    expect(answer(two, late, () => true)).toMatchObject({ missing: '20.0000', onTheWay: '14.0000', toOrder: '6.0000' })
+  })
+
   it('what was given counts, and nothing is missing below zero', () => {
     expect(answer(peg({ parts: [part({ issued: '4' })] }))).toMatchObject({ given: '4.0000', there: '5.0000', missing: '0.0000', free: '0.5000' })
     expect(answer(peg({ parts: [part({ issued: '9' })], stock: [] }))).toMatchObject({ missing: '0.0000', arrivals: [] })

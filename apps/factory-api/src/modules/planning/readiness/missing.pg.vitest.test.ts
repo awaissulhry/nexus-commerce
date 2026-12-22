@@ -15,8 +15,8 @@ import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import type { SiteRow } from '../store'
-import { missingFor, stockNeedsOf, type MissingAnswer, type MissingRow } from './missing'
 import { livePlanOf } from './service'
+import { missingFor, stockNeedsOf, type MissingAnswer, type MissingRow } from './missing'
 // This file fixes its clock on a day of the seeds' story, so it runs the seeds as written (seed-calendar).
 await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAsWritten())
 
@@ -176,5 +176,36 @@ describe('what is missing for an order, from the database', () => {
     expect(n(black.onHold)).toBeGreaterThanOrEqual(n('51.8'))
     expect(n(black.missing)).toBe(n(of(before!, A.leather, A.leatherBLK).missing) + n('51.8'))
     adds(black)
+  })
+
+  it('what the list of materials leaves out is said, and then nothing is "enough"', async () => {
+    const [before] = await ask({ orderIds: [first] })
+    expect(before!.leftOut).toEqual([])
+    // All it needs lies here, by the plan.
+    await admin(`UPDATE "SalesOrderLine" SET "siteId" = $2 WHERE "orderId" = $1`, [first, A.siteA1])
+    const full = await inOffice(async (client) => {
+      const live = await livePlanOf(client, site)
+      const lineId = live.inputs.input.orderLines.find((line) => line.orderId === first)!.orderLineId
+      const size = live.inputs.input.workOrderCells.find((cell) => cell.workOrderId === workOrder)!.size
+      const covered = { ...live, plan: { ...live.plan, netting: live.plan.netting.map((entry) => ({ ...entry, pegging: { ...entry.pegging, purchases: [], coverage: entry.pegging.coverage.map((one) => ({ ...one, supplies: [{ kind: 'STOCK' as const, quantity: String(Math.max(0, Number(one.part.quantity) - Number(one.part.issued)).toFixed(4)) }] })) } })) } } as unknown as typeof live
+      const warned = (warning: Record<string, unknown>) => ({ ...covered, plan: { ...covered.plan, warnings: [...covered.plan.warnings, { message: 'made-up', ...warning }] } }) as unknown as typeof live
+      const of = async (plan: typeof live) => (await missingFor(client, site, { orderIds: [first], workOrderIds: [workOrder] }, plan)).map((answer) => ({ planned: answer.planned, enough: answer.enough, leftOut: answer.leftOut.map((entry) => [entry.code, entry.item?.id ?? null, entry.size]) }))
+      return {
+        none: await of(covered),
+        colour: await of(warned({ code: 'COLOURWAY_NOT_IN_BOM', orderLineId: lineId, itemId: A.leather })),
+        size: await of(warned({ code: 'SIZE_NOT_IN_BOM', orderLineId: lineId, itemId: A.leather, size })),
+        otherSize: await of(warned({ code: 'SIZE_NOT_IN_BOM', orderLineId: lineId, itemId: A.leather, size: 'made-up size' })),
+        otherLine: await of(warned({ code: 'NO_RELEASED_BOM', orderLineId: newId() })),
+        noDate: await of(warned({ code: 'NO_DATE', orderId: first, orderLineId: lineId })),
+      }
+    })
+    const enough = { planned: true, enough: true, leftOut: [] }
+    expect(full.none).toEqual([enough, enough])
+    expect(full.colour).toEqual([1, 2].map(() => ({ planned: true, enough: false, leftOut: [['COLOURWAY_NOT_IN_BOM', A.leather, null]] })))
+    expect(full.size[1]).toMatchObject({ enough: false })
+    // A size this work order does not make is the order's trouble, not its own.
+    expect(full.otherSize.map((answer) => answer.enough)).toEqual([false, true])
+    expect(full.otherLine).toEqual([enough, enough])
+    expect(full.noDate).toEqual([enough, enough])
   })
 })
