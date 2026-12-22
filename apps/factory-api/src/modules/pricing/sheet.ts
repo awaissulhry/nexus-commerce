@@ -6,6 +6,7 @@ import { asMoney } from '@nexus/factory-domain/money/marked'
 import { DEFAULT_STEP_FROMS, priceText, upToOf } from '@nexus/factory-domain/pricing/agreed'
 import type { AgreedRef, AgreedSheetView } from '@nexus/factory-domain/pricing/contracts'
 import type { CommandTx } from '../../core/command'
+import { agreedBeforeOffers } from './agreed-or-list'
 
 /**
  * owr-s4-2 steps 2.1–2.2 — ONE CUSTOMER'S AGREED SHEET, as both doors read it (§ Shape `AgreedSheet`; design § 5e, prototype sheet.js
@@ -225,9 +226,11 @@ export async function readSheets(db: Reader, asks: readonly SheetAsk[]): Promise
   const stored = await storedStepsOf(db, pairs)
   const prices = await db.agreedPrice.findMany({
     where: { OR: pairs },
-    select: { id: true, partyId: true, year: true, styleId: true, materialValueId: true, stepId: true, unitPrice: true, state: true, standingPrice: true, version: true, createdAt: true },
+    select: { id: true, companyId: true, partyId: true, year: true, styleId: true, materialValueId: true, stepId: true, unitPrice: true, state: true, standingPrice: true, version: true, createdAt: true, step: { select: { fromQty: true } } },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   })
+  // The first price of a new year waits like any other: the one agreed for an earlier year counts until the customer says yes.
+  const earlier = await agreedBeforeOffers(db, prices.flatMap((row) => (row.state === 'OFFER' && row.standingPrice === null ? [{ ...row, fromQuantity: row.step.fromQty }] : [])))
   const asked = await db.agreedPriceAsk.findMany({
     where: { OR: pairs, state: 'OPEN', styleId: { not: null } },
     select: { id: true, partyId: true, year: true, styleId: true, materialValueId: true, stepId: true, wish: true, askedAt: true },
@@ -275,7 +278,7 @@ export async function readSheets(db: Reader, asks: readonly SheetAsk[]): Promise
           priceId: price?.id ?? null,
           price: asMoney('price', price ? priceText(price.unitPrice.toString()) : null),
           state: price?.state ?? null,
-          standing: asMoney('price', price?.standingPrice ? priceText(price.standingPrice.toString()) : null),
+          standing: asMoney('price', price === null ? null : price.standingPrice ? priceText(price.standingPrice.toString()) : earlier.has(price.id) ? priceText(earlier.get(price.id)!) : null),
           ask: open ? { id: open.id, wish: asMoney('price', open.wish === null ? null : priceText(open.wish.toString())), at: toUtcIso(open.askedAt) } : null,
           version: price?.version ?? null,
         }

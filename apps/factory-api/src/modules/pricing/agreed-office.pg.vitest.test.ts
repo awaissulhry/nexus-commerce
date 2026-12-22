@@ -14,6 +14,7 @@ import { seed as seedCore } from '../../../../../packages/factory-db/seed/_core'
 import { seed as seedPricing } from '../../../../../packages/factory-db/seed/pricing'
 import { seed as seedAgreedPrices, type AgreedPricesSeed } from '../../../../../packages/factory-db/seed/agreed-prices'
 import { seedUuid } from '../../../../../packages/factory-db/src/seeding'
+import { agreedFactOf } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price'
 import { agreedSourcesOf } from './agreed-or-list'
 import { buildApp } from '../../core/app'
 import { testAuthenticator, type SessionContext } from '../../core/context'
@@ -396,6 +397,23 @@ describe('a new price waits, the one agreed before counts until the customer say
     await type('412', (await at()).version)
     expect(await at()).toMatchObject({ price: '412', state: 'OFFER', standing: agreed.price })
     expect(await counts()).toMatchObject({ unitPrice: expect.stringMatching(new RegExp(`^${agreed.price}(\\.0+)?$`)), state: 'AGREED' })
+  })
+
+  it('the first price of the next year waits too: the one agreed this year stands beside it and prices the orders of January', async () => {
+    const body = { partyId: P1, year: Y + 1, ref: cow(seeded.styles.jkt01) }
+    const now = await at()
+    // This year too a new price waits on the agreed one: that one is what both said yes to.
+    expect(now).toMatchObject({ state: 'OFFER', standing: agreed.price })
+    const same = ((await sheetOf(P1)).steps as Json[]).find((step) => step.id === seeded.steps.from51)!.from
+    const step = ((await sheetOf(P1, Y + 1)).steps as Json[]).find((entry) => entry.from >= same)!
+    const { sheet } = await ok('owner', 'PUT', '/pricing/agreed/cells', { ...body, stepId: step.id, price: '777', version: null })
+    const cell = (rowOf(sheet, cow(seeded.styles.jkt01))!.cells as Json[]).find((entry) => entry.price === '777')
+    expect(cell).toMatchObject({ state: 'OFFER', standing: agreed.price })
+    const { agreed: facts, steps } = await database.withScope({ audience: 'office', tenantId: T, actorId: OWNER }, (client) => agreedSourcesOf(client, { companyId: companyA, partyId: P1, day: `${Y + 1}-01-02`, styleIds: [seeded.styles.jkt01] }))
+    const ask = { styleId: seeded.styles.jkt01, materialValueId: seeded.leather.cow, orderQuantity: step.from }
+    expect(agreedFactOf({ ...ask, day: `${Y + 1}-01-02` }, facts, steps)).toMatchObject({ state: 'AGREED', year: Y, unitPrice: expect.stringMatching(new RegExp(`^${agreed.price}(\\.0+)?$`)) })
+    // This year is as it was.
+    expect(await at()).toEqual(now)
   })
 
   it('taken back: agreed as it was, with the same day and person; once; another screen’s version is refused', async () => {
