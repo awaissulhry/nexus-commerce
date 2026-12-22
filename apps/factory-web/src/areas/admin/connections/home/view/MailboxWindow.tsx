@@ -7,7 +7,7 @@ import { CodeInput } from '@nexus/ui/components/CodeInput/index'
 import { SelectableCardGroup } from '@nexus/ui/components/SelectableCard/index'
 import { Button, Input, Select } from '@nexus/ui/primitives'
 import { MAILBOX_PORTS, MAILBOX_SERVICES, type MailboxPort, type MailboxProblem, type MailboxService } from '@nexus/factory-domain/email/mailbox'
-import { useDsWords } from '../../../../../lib/i18n/ds-parts'
+import { PasswordInput, useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import '../../../../sales/customers/new-brand/new-brand.css'
@@ -163,7 +163,7 @@ export function MailboxWindow({ model, actions }: { readonly model: MailboxWindo
           hint={t(passwordHint(draft) ? 'connect.passwordLength' : draft.service === 'GMAIL' ? 'connect.passwordHint' : draft.service === 'OUTLOOK' ? 'connect.passwordHintOutlook' : 'connect.passwordHintOther', { count: draft.password.replace(/\s/g, '').length })}
           error={wrong.password ? t(`connect.wrong.${wrong.password}`) : undefined}
         >
-          <Input type="password" autoComplete="new-password" autoFocus={known} data-autofocus={known || undefined} spellCheck={false} value={draft.password} onChange={(event) => set({ password: event.target.value })} />
+          <PasswordInput autoComplete="new-password" autoFocus={known} data-autofocus={known || undefined} spellCheck={false} value={draft.password} onChange={(event) => set({ password: event.target.value })} />
         </Field>
         {draft.service === 'GMAIL' && (
           <div className="fw-cnx-ask">
