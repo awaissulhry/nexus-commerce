@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { Clock, Hourglass, Package, Pause, Pin, Play, TriangleAlert } from 'lucide-react'
+import { Clock, Hourglass, Package, Pause, Pin, Play, RotateCcw, TriangleAlert } from 'lucide-react'
 import { departmentToneClass, departmentToneOf, type DepartmentTone } from '../../../../lib/department/model'
 import { useT } from '../../../../lib/i18n/provider'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
@@ -67,6 +67,11 @@ export function BasketCard({ card, ready, onOpen }: { card: BoardCard; ready: bo
             {t(`state.${state}`)}
           </BoardFlag>
         )}
+        {card.flags?.cameBack ? (
+          <BoardFlag tone="yellow" icon={<RotateCcw />}>
+            {t('card.cameBack')}
+          </BoardFlag>
+        ) : null}
         {hasProblem(card) ? (
           <BoardFlag tone="red" icon={<TriangleAlert />}>
             {t('card.problem')}

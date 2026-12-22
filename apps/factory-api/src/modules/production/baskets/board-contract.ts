@@ -45,6 +45,8 @@ export const basketRow = output({
     problem: output({ callId: id(), typeCode: z.string(), minutes: z.number().int(), escalated: z.boolean() }).nullable(),
     /** owb-fl-lm8 (G6): a "The design changed: …" note for the floor of its work order stands (seen or not stays on the device). */
     newDesign: z.boolean(),
+    /** It was sent back to be worked again (Quality's "Not good", the team leader's "Work again") and is not checked again yet. */
+    cameBack: z.boolean(),
   }),
   salesOrderId: id().nullable(),
   /** owb-fl-lm8 (G6): what the basket is — the product's name and the part it carries (factory-domain baskets/label); null: none. */

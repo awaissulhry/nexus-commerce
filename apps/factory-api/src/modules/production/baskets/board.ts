@@ -100,7 +100,7 @@ export function rowOf(fact: BasketFact, pictures: ReadonlyMap<string, BasketPict
     customerCode: fact.customerCode,
     step: { operationId: fact.operationId, department: fact.department ? { id: fact.department.id, number: fact.department.number, name: fact.department.name, shortName: fact.department.shortName, tone: fact.department.tone, icon: fact.department.icon, nameI18n: fact.department.nameI18n } : null },
     state: fact.state,
-    flags: { first: fact.first, late: fact.lateBy !== null, problem: fact.problem, newDesign: fact.newDesign || Boolean(pictures.get(fact.workOrderSizeId)?.since) },
+    flags: { first: fact.first, late: fact.lateBy !== null, problem: fact.problem, newDesign: fact.newDesign || Boolean(pictures.get(fact.workOrderSizeId)?.since), cameBack: fact.cameBack },
     salesOrderId: fact.salesOrderId,
     label: fact.label,
     size: fact.size,

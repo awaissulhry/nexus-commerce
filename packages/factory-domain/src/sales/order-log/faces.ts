@@ -252,6 +252,8 @@ export const ORDER_LOG_ACTIONS = [
   'DESIGNER_CONTACT',
   'DESIGNER_PASS',
   'CHANGED_ON_FLOOR',
+  // Quality (or the team leader's "Work again") sent a basket back: a move too, with why (./build sentBackRow); the office's only.
+  'SENT_BACK_ON_FLOOR',
   // A new design reached the baskets; who sees a file changed. Office only.
   'DESIGN_ON_FLOOR',
   'FILE_READERS_CHANGED',
@@ -344,6 +346,7 @@ export const ACTION_ICONS: Readonly<Record<OrderLogAction, string>> = Object.fre
   DESIGNER_CONTACT: 'lock',
   DESIGNER_PASS: 'send',
   CHANGED_ON_FLOOR: 'factory',
+  SENT_BACK_ON_FLOOR: 'factory',
   DESIGN_ON_FLOOR: 'image',
   FILE_READERS_CHANGED: 'lock',
   FLOOR_PHOTO_KEPT: 'lock',

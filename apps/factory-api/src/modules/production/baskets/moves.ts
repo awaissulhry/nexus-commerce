@@ -238,7 +238,7 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
       tools.audit({ action: 'production.baskets.move', recordType: 'BasketMove', recordId: id, companyId: workOrder.companyId, siteId: workOrder.siteId, after, ...(note ? { reason: note } : {}) })
       // The office's "Changed on the floor" on the order (never the customer's: not in the log's customer ALLOW-list).
       const salesOrderId = orders.get(row.workOrderSizeId)
-      if (salesOrderId) tools.audit({ action: 'production.baskets.move', recordType: 'SalesOrder', recordId: salesOrderId, companyId: workOrder.companyId, siteId: workOrder.siteId, after })
+      if (salesOrderId) tools.audit({ action: 'production.baskets.move', recordType: 'SalesOrder', recordId: salesOrderId, companyId: workOrder.companyId, siteId: workOrder.siteId, after, ...(note ? { reason: note } : {}) })
       moved.push({ bundleId: row.id, to: decision.to })
       if (byQuality) sentBack.set(row.workOrderId, [...(sentBack.get(row.workOrderId) ?? []), row.id])
       tracked.push({ act: input.kind === 'BACK' ? 'SENT_BACK' : 'MOVED', siteId: workOrder.siteId, workOrderId: workOrder.id, bundleId: row.id, salesOrderId: salesOrderId ?? null, operationId: decision.from, toOperationId: decision.to, by: mover, source: { type: 'BasketMove', id }, reason: note, deviceTime })

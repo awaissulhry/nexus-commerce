@@ -336,6 +336,28 @@ describe('N20 — My production as a board', () => {
     for (const secret of [...A.bundles.flatMap((bundle) => [bundle.id, bundle.code]), A.workOrder.id, A.workOrder.number, A.site]) expect(text, secret).not.toContain(secret)
   })
 
+  it('a garment counted bad on the way is in no count any more: the board and the order\'s tiles say one less, not the number printed on the basket', async () => {
+    const bundle = A.bundles[0]!
+    const sum = (cards: readonly { readonly pieces: number }[]) => cards.reduce((total, card) => total + card.pieces, 0)
+    const read = async () => ({
+      board: sum(cardsOf(await get('alpha', '/portal/production/board')).filter((card) => card.orderId === A.order) as { pieces: number }[]),
+      tiles: sum((await get('alpha', `/portal/production/${A.order}`)).departments),
+    })
+    const before = await read()
+    const { quantity } = await one<{ quantity: number }>('SELECT quantity FROM "Bundle" WHERE id = $1', [bundle.id])
+    const step = await one<{ id: string }>(`SELECT o.id FROM "WorkOrderOperation" o WHERE o."workOrderId" = $1 AND o."scanRequired" AND NOT EXISTS (SELECT 1 FROM "OperationScan" s WHERE s."bundleId" = $2 AND s."workOrderOperationId" = o.id AND s.kind = 'REPORT') ORDER BY o.seq LIMIT 1`, [A.workOrder.id, bundle.id])
+    const scan = newId()
+    await replica([{ sql: `INSERT INTO "OperationScan" (id, "tenantId", "siteId", "workOrderId", "workOrderOperationId", "bundleId", kind, "goodQuantity", "scrapQuantity", "reworkQuantity", "clientScanId", "serverTime") SELECT $1, b."tenantId", b."siteId", b."workOrderId", $2, b.id, 'REPORT', $3, 1, 0, $4, now() FROM "Bundle" b WHERE b.id = $5`, values: [scan, step.id, quantity - 1, `made-up-${scan}`, bundle.id] }])
+    try {
+      forgetProgress()
+      expect(await read()).toEqual({ board: before.board - 1, tiles: before.tiles - 1 })
+    } finally {
+      await replica([{ sql: 'DELETE FROM "OperationScan" WHERE id = $1', values: [scan] }])
+      forgetProgress()
+    }
+    expect(await read()).toEqual(before)
+  })
+
   it('(3) at Status: the five plain stages, no department and no count', async () => {
     await setLevel(ids.a, 'STATUS')
     try {
