@@ -186,7 +186,8 @@ describe('own words in two languages', () => {
   it('have a box each at the side, the shown language first', () => {
     const side = drawn('words').replace(/<!-- -->/g, '')
     const [english, italian] = [side.indexOf('>Words, English'), side.indexOf('>Words, Italian')]
-    expect(english).toBeGreaterThan(-1)
-    expect(italian).toBeGreaterThan(-1)
+    expect([english > -1, italian > -1]).toEqual([true, true])
+    const shown = designerScreen.cases.find((item) => item.id === 'words')!.model.language
+    expect(english < italian).toBe(shown === 'en')
   })
 })
