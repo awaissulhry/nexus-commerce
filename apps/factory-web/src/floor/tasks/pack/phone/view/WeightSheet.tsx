@@ -56,9 +56,30 @@ export function WeightSheet({ model, t, comma, onClose, onConfirm }: { readonly 
       labels={labels}
       closeHeld={model.busy ? t('box.wait') : null}
       footer={
-        <FloorButton size="lg" variant="success" block icon={<Printer />} heldReason={held} onClick={confirm}>
-          {t('weight.close')}
-        </FloorButton>
+        <div className="fw-px-press">
+          {model.points ? (
+            <div className="fw-px-points">
+              <strong>{t('weight.points')}</strong>
+              <ul>
+                <li>
+                  <Tag aria-hidden="true" />
+                  {t('weight.tag')}
+                </li>
+                <li>
+                  <FileText aria-hidden="true" />
+                  {t('weight.user')}
+                </li>
+                <li>
+                  <ShoppingBag aria-hidden="true" />
+                  {t('weight.bag')}
+                </li>
+              </ul>
+            </div>
+          ) : null}
+          <FloorButton size="lg" variant="success" block icon={<Printer />} heldReason={held} onClick={confirm}>
+            {t('weight.close')}
+          </FloorButton>
+        </div>
       }
     >
       <div className="fw-px-weight">
@@ -105,25 +126,6 @@ export function WeightSheet({ model, t, comma, onClose, onConfirm }: { readonly 
           <TaskLine tone="danger" icon={<TriangleAlert />} alert>
             {model.problem}
           </TaskLine>
-        ) : null}
-        {model.points ? (
-          <div className="fw-px-points">
-            <strong>{t('weight.points')}</strong>
-            <ul>
-              <li>
-                <Tag aria-hidden="true" />
-                {t('weight.tag')}
-              </li>
-              <li>
-                <FileText aria-hidden="true" />
-                {t('weight.user')}
-              </li>
-              <li>
-                <ShoppingBag aria-hidden="true" />
-                {t('weight.bag')}
-              </li>
-            </ul>
-          </div>
         ) : null}
       </div>
     </Modal>

@@ -213,7 +213,12 @@
   flex: 1 1 0;
   min-width: 0;
   font-family: inherit;
-  font-size: 17px;
+  font-size: 16px;
+}
+/* The words end before the keyboard's icon. */
+.nds-floor-scan.fw-px-type .nds-floor-scan-field:has(> .nds-floor-btn[aria-pressed='false']) .nds-floor-scan-input {
+  margin-inline-end: 40px;
+  text-overflow: ellipsis;
 }
 .nds-floor-scan.fw-px-type .nds-floor-scan-field > .nds-floor-btn {
   flex: none;
@@ -492,6 +497,21 @@ button.fw-px-line {
   grid-auto-rows: 60px;
   gap: var(--nds-space-8);
   width: 100%;
+  max-width: none;
+}
+/* On a narrow phone the part makes its keys square: here they fill their row. */
+.fw-px-pad .nds-floor-pin-key {
+  aspect-ratio: auto;
+  min-height: 0;
+}
+/* A short phone: lower keys (still 48 px), so the box sizes stay in view. */
+@media (max-height: 760px) {
+  .fw-px-pad .nds-floor-pin-keys {
+    grid-auto-rows: 48px;
+  }
+  .fw-px-pad .nds-floor-qty-display {
+    min-height: 56px;
+  }
 }
 .fw-px-pad .nds-floor-pin-key-word {
   display: none;
@@ -506,17 +526,21 @@ button.fw-px-line {
   padding-inline: var(--nds-space-10);
   font-size: 16px;
 }
+.fw-px-press {
+  display: grid;
+  gap: var(--nds-space-10);
+  width: 100%;
+  min-width: 0;
+}
+/* What the press says for every piece, right above it. */
 .fw-px-points {
-  padding: var(--nds-space-10) var(--nds-space-12);
-  border-radius: var(--nds-radius-xl);
-  background: var(--nds-surface-sunken);
   font-size: 15px;
 }
 .fw-px-points ul {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--nds-space-6) var(--nds-space-16);
-  margin: var(--nds-space-6) 0 0;
+  gap: var(--nds-space-4) var(--nds-space-14);
+  margin: var(--nds-space-4) 0 0;
   padding: 0;
   list-style: none;
 }
