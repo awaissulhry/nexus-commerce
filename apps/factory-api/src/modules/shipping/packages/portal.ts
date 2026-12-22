@@ -19,6 +19,7 @@ import { completeUpload, requestUpload, systemCallerOf } from '../../../platform
 import { assertOutsideUploadsOpen } from '../../../platform/files/multipart/outside'
 import { normaliseContentType } from '../../../platform/files/rules'
 import type { FilesRuntime } from '../../../platform/files/service'
+import { knownToCustomerOf } from '../../../platform/threads/chat/known-people'
 import { portalSees } from '../../brand-privacy/facts'
 import { portalReader, type PortalReader } from '../../sales/portal-orders/access'
 import { linePicturesFor, type LinePicture } from '../../sales/portal-orders/line-pictures'
@@ -74,8 +75,8 @@ async function portalFacts(request: FastifyRequest, { reader, place, maySend }: 
     const names = await pieceNames(client, place.partyId, lineIds)
     const ids = [...new Set(userIds)]
     const people = ids.length > 0 ? await client.user.findMany({ where: { id: { in: ids } }, select: { id: true, displayName: true, partyId: true } }) : []
-    // Of the factory's people, the customer reads the names of those it was given; any other is "the factory".
-    const given = new Set(ids.length > 0 ? (await client.partyOfficePerson.findMany({ where: { partyId: place.partyId, endedAt: null, userId: { in: ids } }, select: { userId: true } })).map((row) => row.userId) : [])
+    // Of the factory's people, the customer reads the names of those it was given, never a designer's; any other is "the factory".
+    const given = await knownToCustomerOf(client, place.partyId, ids)
     const company = await client.company.findUnique({ where: { id: place.companyId }, select: { currency: true } })
     return {
       names,
