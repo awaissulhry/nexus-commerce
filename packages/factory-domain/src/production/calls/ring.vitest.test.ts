@@ -45,20 +45,20 @@ describe('does it ring at this moment', () => {
 })
 
 it('a person hurt: every ten seconds for two minutes, then every half minute, ten minutes in all; any other call never by itself', () => {
-  let now = at(0)
-  let rounds = 1
-  const gaps: number[] = []
-  for (;;) {
-    const next = nextRingAt('HURT', at(0), now)
-    if (!next) break
-    gaps.push((next.getTime() - now.getTime()) / 1000)
-    now = next
-    rounds += 1
+  // As it runs: the clock looks every 5 seconds, and each ring takes a moment.
+  const rings = [0]
+  let next = nextRingAt('HURT', at(0), at(0.4))
+  for (let look = 5; look <= 900; look += RING.tickSeconds) {
+    const now = at(look + 0.1)
+    if (next === null || next.getTime() > now.getTime()) continue
+    rings.push(look)
+    next = nextRingAt('HURT', at(0), now)
   }
-  expect(gaps.filter((gap) => gap === 10)).toHaveLength(12)
-  expect(new Set(gaps)).toEqual(new Set([10, 30]))
-  expect(now.getTime()).toBeLessThanOrEqual(T + RING.forMs)
-  expect(rounds).toBe(1 + 12 + 16)
+  const gaps = rings.slice(1).map((ring, index) => ring - rings[index]!)
+  expect(gaps.slice(0, 12)).toEqual(Array.from({ length: 12 }, () => 10))
+  expect(new Set(gaps.slice(12))).toEqual(new Set([30]))
+  expect(rings.at(-1)! * 1000).toBeLessThanOrEqual(RING.forMs)
+  expect(rings).toHaveLength(1 + 12 + 16)
   expect(nextRingAt('ONCE', at(0), at(0))).toBeNull()
 })
 

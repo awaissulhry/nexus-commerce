@@ -97,11 +97,14 @@ export function ringsNow(call: { readonly code: string; readonly pressedAt: Date
   return alarm!.endedAt !== null || last.getTime() < call.pressedAt.getTime() || (alarm!.nextRoundAt !== null && alarm!.nextRoundAt.getTime() <= now.getTime())
 }
 
-/** When a call that rang now rings again; null: never by itself. */
+/**
+ * When a call that rang now rings again; null: never by itself. Half a beat of the clock early: it looks every 5 seconds, and a ring takes a
+ * moment, so a ring that is due in exactly 10 seconds would be missed by a hair each time and come after 15.
+ */
 export function nextRingAt(kind: RingKind, startedAt: Date, now: Date): Date | null {
   if (kind !== 'HURT') return null
   const since = now.getTime() - startedAt.getTime()
-  const next = now.getTime() + (since < RING.fastForMs ? RING.fastEveryMs : RING.slowEveryMs)
+  const next = now.getTime() + (since < RING.fastForMs ? RING.fastEveryMs : RING.slowEveryMs) - (RING.tickSeconds * SECOND) / 2
   return next - startedAt.getTime() > RING.forMs ? null : new Date(next)
 }
 

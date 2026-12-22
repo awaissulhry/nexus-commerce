@@ -41,10 +41,14 @@
     "nobody": "Adesso nessuno ha questa chiamata sul telefono. Vai in ufficio o chiama a voce.",
     "seen": "Qualcuno l’ha vista.",
     "seenBy": "Vista da {names}.",
+    "to": "Inviata a {names}.",
+    "toMore": "Inviata a {names} e ad altri {count}.",
     "rang_one": "{count} telefono mostra la tua chiamata. Nessuno ha ancora detto che viene.",
     "rang_other": "{count} telefoni mostrano la tua chiamata. Nessuno ha ancora detto che viene.",
     "rung_one": "Inviata a {count} telefono in tasca. Non ha ancora risposto.",
     "rung_other": "Inviata a {count} telefoni in tasca. Nessuno ha ancora risposto.",
+    "rungToo_one": "{count} telefono in tasca non ha ancora risposto.",
+    "rungToo_other": "{count} telefoni in tasca non hanno ancora risposto.",
     "noPhone": "Nessun telefono è stato raggiunto.",
     "unanswered": "Nessuno ha ancora risposto. Chiama aiuto a voce adesso e chiama il {number}."
   }

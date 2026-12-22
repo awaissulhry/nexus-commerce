@@ -100,6 +100,17 @@ describe('what the caller reads of the phones', () => {
     expect(phonesLineOf(call({ sent: 2, shown: 1, nobody: false }, 'ON_THE_WAY'))).toBeNull()
     expect(html(createElement(HeardLine, { call: call({ sent: 2, shown: 0, nobody: false }) }))).toContain('Sent to 2 phones in pockets. None has answered yet.')
   })
+  it('is one line with the names, never "not seen yet" beside "2 phones show it"', () => {
+    const named = (phones: { sent: number; shown: number; nobody: boolean }, more?: number) => html(createElement(HeardLine, { call: { status: 'SENT', heard: { at: 'FLOOR' as const, now: true, names: ['Omar', 'Tariq'], ...(more ? { more } : {}), phones } } }))
+    const shown = named({ sent: 2, shown: 2, nobody: false })
+    expect(shown).toContain('Sent to Omar, Tariq. 2 phones show your call. Nobody has said yet that they come.')
+    expect(shown).not.toContain('Not seen yet')
+    expect(named({ sent: 2, shown: 0, nobody: false }, 3)).toContain('Sent to Omar, Tariq and 3 more. 2 phones in pockets have not answered yet.')
+    // No phone was reached: the call still stands on their open pages, so both are said.
+    const none = named({ sent: 0, shown: 0, nobody: true })
+    expect(none).toContain('Sent to Omar, Tariq. Not seen yet.')
+    expect(none).toContain('No phone could be reached.')
+  })
 })
 
 it('the call of a touched notice stands first, but never before a person who is hurt', () => {

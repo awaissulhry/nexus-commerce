@@ -31,6 +31,20 @@ export function heardLineOf(call: HeardCallLine): HeardSentence | null {
   return heard.names.length > 0 ? { key: 'heard.sentTo', names: heard.names.join(', '), tone: 'info' } : { key: 'heard.sentFloor', tone: 'info' }
 }
 
+/**
+ * To whom it went, before what their phones did ("Sent to Omar. 2 phones show your call …"), as one line; null: nobody was named. Two lines
+ * would say "not seen" and "shown" of the same moment.
+ */
+export function sentToOf(call: HeardCallLine): { readonly key: 'heard.to' | 'heard.toMore'; readonly names: string; readonly count?: number } | null {
+  const line = heardLineOf(call)
+  if (line?.key === 'heard.sentTo') return { key: 'heard.to', names: line.names! }
+  if (line?.key === 'heard.sentToMore') return { key: 'heard.toMore', names: line.names!, count: line.count! }
+  return null
+}
+
+/** The first line says that it waits for somebody to see it: what the phones did says that better. */
+export const saysSentOnly = (line: HeardSentence | null): boolean => line !== null && (line.key === 'heard.sent' || line.key === 'heard.sentTo' || line.key === 'heard.sentToMore' || line.key === 'heard.sentFloor')
+
 export interface PhonesSentence {
   readonly key: 'heard.rang' | 'heard.rung' | 'heard.noPhone'
   readonly count: number

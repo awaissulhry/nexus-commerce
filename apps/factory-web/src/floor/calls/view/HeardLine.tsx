@@ -5,7 +5,7 @@ import { EMERGENCY_NUMBER } from '@nexus/factory-domain/safety/incidents/rules'
 import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import { useT } from '../../../lib/i18n/provider'
 import { TaskLine } from '../../tasks/shared/view/TaskParts'
-import { heardLineOf, phonesLineOf, type HeardCallLine } from '../heard'
+import { heardLineOf, phonesLineOf, saysSentOnly, sentToOf, type HeardCallLine } from '../heard'
 import { useUnanswered } from '../use-unanswered'
 
 /**
@@ -17,12 +17,17 @@ export function HeardLine({ call, hurtSince = null, emergency = EMERGENCY_NUMBER
   const t = useT('floor-calls')
   const fw = useFloorWords('floor-calls')
   const unanswered = useUnanswered(hurtSince, call.status)
-  const line = heardLineOf(call)
   const phones = phonesLineOf(call)
+  const said = heardLineOf(call)
+  // One line, not two: what the phones did says more than "not seen yet". No phone reached: both, for the call is on their screens still.
+  const joined = phones !== null && phones.count > 0 && saysSentOnly(said)
+  const line = joined ? null : said
+  const to = joined ? sentToOf(call) : null
   if (!line && !phones && !unanswered) return null
   const rang = phones ? (
     <TaskLine tone={phones.tone} icon={phones.tone === 'danger' ? <BellOff /> : <BellRing />} alert={phones.tone === 'danger'}>
-      {phones.count > 0 ? t(phones.key, { count: phones.count }) : fw(phones.key)}
+      {to ? `${t(to.key, { names: to.names, ...(to.count === undefined ? {} : { count: to.count }) })} ` : ''}
+      {phones.count > 0 ? t(to && phones.key === 'heard.rung' ? 'heard.rungToo' : phones.key, { count: phones.count }) : fw(phones.key)}
     </TaskLine>
   ) : null
   return (
