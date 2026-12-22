@@ -160,7 +160,13 @@ export async function substitutionViews(db: Reader, rows: readonly SubstitutionR
   const lines = byId(await db.bomLine.findMany({ where: { id: { in: unique(rows.map((row) => row.bomLineId)) } }, select: { id: true, seq: true, placement: true, qty: true, uom: true } }))
   const items = await readItemsOf(db, unique(rows.flatMap((row) => [row.fromItemId, row.toItemId])))
   const colours = byId(await db.itemColour.findMany({ where: { id: { in: unique(rows.map((row) => row.toItemColourId)) } }, select: { id: true, code: true, name: true } }))
-  const lots = byId(await db.lot.findMany({ where: { id: { in: unique(rows.map((row) => row.toLotId)) } }, select: { id: true, code: true, qualityStatus: true } }))
+  // Good for any lot, the row names none: once it is given its moves say which it took (one, else none is named).
+  const took = byId(await db.stockMove.findMany({ where: { id: { in: rows.flatMap((row) => (row.status === 'ISSUED' && row.toLotId === null ? row.moveIds : [])) } }, select: { id: true, lotId: true } }))
+  const lotOf = (row: SubstitutionRow): string | null => {
+    const lotIds = unique(row.moveIds.map((id) => took.get(id)?.lotId))
+    return row.toLotId ?? (row.status === 'ISSUED' && lotIds.length === 1 ? lotIds[0]! : null)
+  }
+  const lots = byId(await db.lot.findMany({ where: { id: { in: unique(rows.map(lotOf)) } }, select: { id: true, code: true, qualityStatus: true } }))
   const alternates = byId(await db.bomLineAlternate.findMany({ where: { id: { in: unique(rows.map((row) => row.alternateId)) } }, select: { id: true, priority: true, allowedWhen: true, qty: true } }))
   const taskIds = unique(rows.map((row) => row.approvalTaskId))
   const tasks = byId(taskIds.length === 0 || options.requests === false ? [] : await db.approvalTask.findMany({ where: { id: { in: taskIds } }, select: { id: true, status: true, dueAt: true } }))
@@ -177,7 +183,7 @@ export async function substitutionViews(db: Reader, rows: readonly SubstitutionR
       own && substitute && line
         ? replacesOwn({ kind, lineQty: line.qty.toString(), lineUom: line.uom as Uom, ownUnits: unitsOf(own), alternateQty: alternate?.qty ? alternate.qty.toString() : null, substituteUnits: unitsOf(substitute) }, countsFor(status, asked, given.get(row.id) ?? ZERO).toString())
         : null
-    const lot = row.toLotId ? lots.get(row.toLotId) : undefined
+    const lot = lots.get(lotOf(row) ?? '')
     const colour = row.toItemColourId ? colours.get(row.toItemColourId) : undefined
     const task = row.approvalTaskId ? tasks.get(row.approvalTaskId) : undefined
     return {

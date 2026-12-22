@@ -62,7 +62,6 @@ async function issueInSubstitution(tools: CommandTools, substitutionId: string, 
 
   // The stock it names. Another customer's own lot, and a hide of it, is not said: it answers as one nobody knows.
   const refs: IssueInput[] = []
-  let lotUsed: string | null = row.toLotId
   if (item.tracking === 'HIDE') {
     if (body.quantity !== undefined) throw new ValidationError('A hide is issued whole, with what it measures.', [{ path: 'body/quantity', message: 'Leave it out for hides.' }])
     const hideIds = [...(body.hideIds ?? [])]
@@ -74,15 +73,12 @@ async function issueInSubstitution(tools: CommandTools, substitutionId: string, 
     if (hideIds.length === 0) throw new ValidationError(`${item.code} is issued hide by hide: scan or name its hides.`, [{ path: 'body/hideIds', message: 'One hide or more.' }])
     const hides = await tx.hide.findMany({ where: { id: { in: hideIds.filter(isUuid) } }, select: { id: true, code: true, itemId: true, lotId: true, siteId: true } })
     const walled = await otherCustomersLotIds(tx, { id: workOrderId }, hides.map((hide) => hide.lotId))
-    const lots = new Set<string>()
     for (const hideId of [...new Set(hideIds)]) {
       const hide = hides.find((entry) => entry.id === hideId)
       if (!hide || hide.itemId !== item.id || hide.siteId !== row.siteId || walled.has(hide.lotId)) throw notHere('hide')
       if (row.toLotId && hide.lotId !== row.toLotId) throw wrongStock(`Hide ${hide.code} is of another lot than the approved one.`)
-      lots.add(hide.lotId)
       refs.push({ hideId: hide.id })
     }
-    if (!lotUsed && lots.size === 1) lotUsed = [...lots][0]!
   } else if (item.tracking === 'LOT') {
     let lotId = body.lotId ?? null
     if (!lotId && body.code) lotId = (await tx.lot.findFirst({ where: { code: body.code.trim() }, select: { id: true } }))?.id ?? null
@@ -96,7 +92,6 @@ async function issueInSubstitution(tools: CommandTools, substitutionId: string, 
     const lot = await tx.lot.findUnique({ where: { id: lotId }, select: { id: true, itemId: true, itemColourId: true, siteId: true, code: true } })
     if (!lot || lot.itemId !== item.id || lot.siteId !== row.siteId) throw notHere('lot')
     if (lot.itemColourId !== row.toItemColourId) throw wrongStock(`Lot ${lot.code} is of another colour than the approved one.`)
-    lotUsed = lot.id
     refs.push({ lotId: lot.id, ...(body.quantity !== undefined ? { quantity: body.quantity, uom: body.uom, baseQuantity: body.baseQuantity } : {}) })
   } else {
     refs.push({ itemId: item.id, itemColourId: row.toItemColourId, ...(body.quantity !== undefined ? { quantity: body.quantity, uom: body.uom, baseQuantity: body.baseQuantity } : {}) })
@@ -124,11 +119,9 @@ async function issueInSubstitution(tools: CommandTools, substitutionId: string, 
   // Less than all of it: it stays approved, and the rest is asked on the same yes.
   const whole = leftToGive('APPROVED', row.baseQuantity.toString(), soFar.plus(issued)).lte(ZERO)
   const all = [...row.moveIds, ...moveIds]
-  // Which lot it took is said once all of it is given and came of one: until then any lot of the material may give the rest.
-  const lots = whole && row.toLotId === null && lotUsed ? await tx.stockMove.findMany({ where: { id: { in: all } }, select: { lotId: true }, distinct: ['lotId'] }) : []
   const after = await tx.materialSubstitution.update({
     where: { id: row.id },
-    data: { ...(whole ? { status: 'ISSUED' as const, issuedAt: now } : {}), moveIds: all, ...(lots.length === 1 ? { toLotId: lots[0]!.lotId } : {}), version: { increment: 1 }, updatedAt: now },
+    data: { ...(whole ? { status: 'ISSUED' as const, issuedAt: now } : {}), moveIds: all, version: { increment: 1 }, updatedAt: now },
     select: SUBSTITUTION_COLUMNS,
   })
   const header = (await readPickHeader(tx, workOrderId))!
@@ -139,7 +132,7 @@ async function issueInSubstitution(tools: CommandTools, substitutionId: string, 
     companyId: header.companyId,
     siteId: row.siteId,
     before: { status: row.status, moveIds: [...row.moveIds] },
-    after: { status: after.status, moveIds: all, toLotId: after.toLotId, baseQuantity: quantityText(issued) },
+    after: { status: after.status, moveIds: all, baseQuantity: quantityText(issued) },
   })
   changed(tools, after, header.companyId, 'ISSUED')
   const [view] = await substitutionViews(tx, [after], { requests: tools.context.audience !== 'floor' })

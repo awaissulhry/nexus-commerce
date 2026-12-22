@@ -480,10 +480,10 @@ describe('a substitute that is no alternate, with a reason (owr-ov-f, F27)', () 
     expect(await answer(leather, { hideIds: [skin!.id] })).toEqual(noHide)
     expect(await answer(leather, { code: skin!.code })).toEqual(await answer(leather, { code: `OV-NONE-${run}` }))
     await force(`UPDATE "Lot" SET "ownerPartyId" = $2 WHERE id = $1`, [skin!.lot, of!.owner])
-    // Issued later with a lot named at the shelf, in another transaction: the substitution takes that lot without the code.
+    // Issued later with a lot named at the shelf, in another transaction: the substitution says which it took, and stays good for any.
     const issued = await ok('overrider', 'POST', `/inventory/substitutions/${asked.substitution.id}/issue`, { version: asked.substitution.version, lotId: threadLot }, 201)
-    expect(issued).toMatchObject({ issued: '0.5000', substitution: { status: 'ISSUED' } })
-    expect(await one<Json>(`SELECT status::text, "toLotId" FROM "MaterialSubstitution" WHERE id = $1`, [asked.substitution.id])).toEqual({ status: 'ISSUED', toLotId: threadLot })
+    expect(issued).toMatchObject({ issued: '0.5000', substitution: { status: 'ISSUED', substitute: { lot: { id: threadLot } } } })
+    expect(await one<Json>(`SELECT status::text, "toLotId" FROM "MaterialSubstitution" WHERE id = $1`, [asked.substitution.id])).toEqual({ status: 'ISSUED', toLotId: null })
     expect(await admin<Json>(`SELECT "lotId" FROM "StockMove" WHERE id = ANY($1::uuid[])`, [issued.moveIds])).toEqual([{ lotId: threadLot }])
     // Taken back, it is good for any lot again: the one given may have been the wrong one.
     await expect(admin(`UPDATE "MaterialSubstitution" SET status = 'APPROVED', "issuedAt" = NULL, "moveIds" = '{}' WHERE id = $1`, [asked.substitution.id])).rejects.toThrow(/only once it is reversed/)

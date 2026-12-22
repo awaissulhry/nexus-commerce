@@ -19,7 +19,7 @@ export async function givenBy({ tx }: Pick<CommandTools, 'tx'>, moveIds: readonl
 export async function reopenGiven(tools: CommandTools, given: SubstitutionRow, reversed: readonly string[], companyId: string, note: string): Promise<void> {
   const { tx, now } = tools
   const moveIds = given.moveIds.filter((id) => !reversed.includes(id))
-  // Which lot the yes was for stands in the audit of the ask; a tablet does not read it and keeps the lot it gave.
+  // Given before the row kept the lot of its yes, it names the one it took: which lot the yes was for stands in the audit of the ask (a tablet reads none).
   const [asked] = tools.context.audience === 'floor' ? [] : await tx.auditLog.findMany({ where: { recordType: 'MaterialSubstitution', recordId: given.id, action: 'inventory.substitute' }, select: { after: true }, take: 1 })
   const anyLot = given.toItemId !== given.fromItemId && asked !== undefined && (asked.after as { toLotId?: unknown } | null)?.toLotId === null
   const after = await tx.materialSubstitution.update({
