@@ -47,8 +47,9 @@ const one = async <T = Json>(sql: string, values: unknown[]): Promise<T> => {
   expect(rows.length, sql).toBeGreaterThan(0)
   return rows[0]!
 }
-// Session 6 (N22): a shipment's and a return's row asks the view right of its own page beside threads.read (./records THREAD_GATES).
-const READS: Permission[] = ['threads.read', 'shipping.view', 'sales.returns.view']
+// Session 6 (N22): a shipment's and a return's row asks the view right of its own page beside threads.read (./records THREAD_GATES);
+// an order's row (and the order a delivery names) asks orders.view, as its conversation does (./order-wall).
+const READS: Permission[] = ['threads.read', 'orders.view', 'shipping.view', 'sales.returns.view']
 const sessions = (): Record<string, SessionContext> => ({
   all: { audience: 'office', tenantId: world.tenantId, actorId: office.all, grants: [{ permissions: READS, companies: 'all', sites: 'all', parties: 'all' }] },
   betaOnly: { audience: 'office', tenantId: world.tenantId, actorId: office.betaOnly, grants: [{ permissions: READS, companies: 'all', sites: 'all', parties: [brandB] }] },
