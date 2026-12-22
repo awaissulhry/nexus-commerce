@@ -61,11 +61,21 @@ export const testLabel = (api: ApiClient, companyId: string, partyId: string | n
 const customerSchema = z.object({ id: z.string(), code: z.string(), legalName: z.string() })
 export type Customer = z.infer<typeof customerSchema>
 
-/** The customers and brands that may get a label of their own (parties.view). */
-export const listCustomers = (api: ApiClient, companyId: string, signal?: AbortSignal): Promise<Customer[]> =>
-  api
-    .get('/parties', { query: { role: 'CUSTOMER,BRAND', status: 'ACTIVE', companyId, limit: 200 }, schema: z.object({ parties: z.array(customerSchema) }), signal })
-    .then((answer) => answer.parties)
+/** Every customer and brand that may get a label of their own (parties.view): all but the archived, as the API takes them; page by page. */
+export async function listCustomers(api: ApiClient, companyId: string, signal?: AbortSignal): Promise<Customer[]> {
+  const all: Customer[] = []
+  let cursor: string | null = null
+  do {
+    const page: { parties: Customer[]; nextCursor: string | null } = await api.get('/parties', {
+      query: { role: 'CUSTOMER,BRAND', companyId, limit: 200, ...(cursor ? { cursor } : {}) },
+      schema: z.object({ parties: z.array(customerSchema), nextCursor: z.string().nullable() }),
+      signal,
+    })
+    all.push(...page.parties)
+    cursor = page.nextCursor
+  } while (cursor)
+  return all
+}
 
 export interface OurLogo {
   readonly fileId: string

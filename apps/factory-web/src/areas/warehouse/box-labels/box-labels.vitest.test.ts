@@ -7,7 +7,7 @@ import { ApiError } from '../../../lib/api/errors'
 import { LOCALES } from '../../../lib/i18n/locales'
 import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
-import { changeTemplate, createTemplate, listTemplates, ourLogoOf, switchOffTemplate, testLabel } from './api'
+import { changeTemplate, createTemplate, listCustomers, listTemplates, ourLogoOf, switchOffTemplate, testLabel } from './api'
 import { designScreen, SEED_CUSTOMERS, SEED_LOGO, SEED_ROWS, SEED_TEMPLATES, seedModel, seedTemplate } from './fixtures'
 import {
   addable,
@@ -255,6 +255,19 @@ describe('the API', () => {
     expect(await listTemplates(api, 'seed-company')).toEqual(SEED_TEMPLATES)
     expect(calls[0]!.url).toBe('/api/shipping/packaging/mark-templates?companyId=seed-company&active=true')
     await expect(listTemplates(answering({ templates: [{ ...SEED_TEMPLATES[0], rows: [{ id: 'x', kind: 'OTHER' }] }] }).api, 'seed-company')).rejects.toMatchObject({ kind: 'contract' })
+  })
+
+  it('reads every customer that may have a label, page by page, whatever their status', async () => {
+    const urls: string[] = []
+    const fetch = (async (url: string) => {
+      urls.push(url)
+      return new Response(JSON.stringify(url.includes('cursor=') ? { parties: [SEED_CUSTOMERS[1]], nextCursor: null } : { parties: [SEED_CUSTOMERS[0]], nextCursor: 'seed-next' }), { status: 200, headers: { 'content-type': 'application/json' } })
+    }) as unknown as typeof globalThis.fetch
+    const api = createApiClient({ baseUrl: '/api', fetch, company: 'DEMO', csrfToken: () => 'csrf-demo' })
+    expect(await listCustomers(api, 'seed-company')).toEqual(SEED_CUSTOMERS)
+    expect(urls).toHaveLength(2)
+    expect(urls[1]).toContain('cursor=seed-next')
+    expect(urls.some((url) => url.includes('status='))).toBe(false)
   })
 
   it('makes, changes and tries a label with the same body; a logo goes as its file alone', async () => {
