@@ -32,7 +32,7 @@ import { callerOf, isUrgent, networkKeyOf, urgentKeyOf } from './urgent'
  *              @fastify/rate-limit, core/security.ts, by address or by its own key) keeps it INSTEAD of the budget, as
  *              before; the ceiling counts it too.
  *
- * One page asks the API 11 to 27 things as it opens, an order's page 66 (measured 2026-12-22).
+ * One page asks the API 11 to 27 things as it opens, an order's page 66 (measured 2026-12-22): a person's 1500 are 22 orders in a minute, in several tabs.
  * Wherever an address is counted, its network is meant (core/client-address.ts `clientNetworkOf`): an IPv4 address whole, IPv6 by its /64.
  *
  * `budgetKeyOf` is the one place that decides whose budget a request spends. The counters are fixed windows from the
@@ -53,8 +53,8 @@ export interface RequestLimits {
   readonly timeWindowMs: number
 }
 
-/** The Owner's number, 15 November: requests a minute of one signed-in person. Theirs to change; nothing else follows from it. */
-export const PERSON_A_MINUTE = 300
+/** The Owner's number: 1500 a minute per person (2026-12-22). Theirs to change; nothing else follows from it. */
+export const PERSON_A_MINUTE = 1500
 
 /** Per person the Owner's number; without a session 300, and 3000 over everything, per caller; 30000 per network. */
 export const DEFAULT_REQUEST_LIMITS: RequestLimits = Object.freeze({ max: PERSON_A_MINUTE, anonymousMax: 300, perAddressMax: 3000, houseMax: 30_000, timeWindowMs: 60_000 })
