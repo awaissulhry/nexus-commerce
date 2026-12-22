@@ -109,7 +109,7 @@
     "photoTitle": "A photo for {chat}",
     "needsNetwork": "Needs the network",
     "empty": "Write something first",
-    "waiting": "No network: the message is saved here and goes when the network is back.",
+    "waiting": "No network: the message waits here and goes when the network is back.",
     "sent": "Sent.",
     "failed": "It could not be sent. Try again.",
     "busy": "Sending… wait a moment.",
@@ -117,7 +117,7 @@
     "voiceDelete": "Stop and delete the recording",
     "voiceSend": "Send the voice message",
     "micFailed": "The microphone could not be used. Allow it in the browser and try again.",
-    "voiceOffline": "No network: a voice message needs the network.",
+    "voiceOffline": "This phone could not keep it: a voice message needs the network.",
     "boxShort": "Write…",
     "file": "Send a file",
     "fileOffline": "No network: a file needs the network.",
@@ -143,7 +143,8 @@
     "CHAT_CLOSED_HERE": "The office closed this chat.",
     "NAMES_OTHER_CUSTOMER": "This message names another customer. Take the other name out, or ask the office.",
     "NO_MENTION_HERE": "This chat is with the customer. Send it without the @.",
-    "NO_MENTION_TEAM": "Your team reads this chat already. Send it without the @."
+    "NO_MENTION_TEAM": "Your team reads this chat already. Send it without the @.",
+    "GONE_FROM_PHONE": "The photo or the voice message is not on this phone any more. Send it again."
   },
   "team": {
     "sub": "Your team and the office"

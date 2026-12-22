@@ -154,11 +154,16 @@ describe('every floor chat design case draws in it and en, Urdu right to left', 
     expect(html).toContain('fw-rt-quick is-bin')
   })
 
-  it('no network: the waiting text as the reader\'s own, "Waiting"; the camera held with why; the microphone still there (a tap says why)', () => {
+  it('no network: what waits is the reader\'s own with "Waiting", its photo too; the camera and the microphone work, a paper says that it needs the network', () => {
     const html = draw({ view: CASES.offline }, 'en')
     expect(html).toContain('Sleeves are done, the basket goes to stitching.')
     expect(html).toContain('Waiting')
-    expect(html).toContain('Needs the network')
+expect(html).not.toContain('Needs the network')
+    const waits = { clientEventId: 'demo-waiting-0002', key: BASKET_ID, text: '', mention: null, at: '2026-11-30T10:29:00.000Z', media: { kind: 'PHOTO' as const, name: 'B-0405-photo.jpg', seconds: null }, src: 'blob:made-up' }
+    const photo = draw({ view: { ...CASES.offline, chat: { ...CASES.offline.chat!, waiting: [waits] } } }, 'en')
+    expect(photo).toContain('src="blob:made-up"')
+    expect(photo).toContain('Waiting')
+    expect(draw({ view: { ...CASES.team, chat: { ...CASES.team.chat!, composer: { ...CASES.team.chat!.composer, online: false } } } }, 'en')).toContain('No network: a file needs the network.')
     expect(html).toContain('aria-label="Record a voice message"')
   })
 

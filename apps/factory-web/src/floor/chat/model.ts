@@ -289,6 +289,10 @@ export interface WaitingText {
   readonly replyTo?: { readonly id: string; readonly face: FloorFace; readonly name: string | null; readonly text: string } | null
   /** When it was written (sent as `occurredAt`). */
   readonly at: string
+  /** A photo or a voice message that waits: its bytes stand under `clientEventId` (media-kept.ts); `fileId` once they are up. */
+  readonly media?: { readonly kind: 'PHOTO' | 'AUDIO'; readonly name: string; readonly seconds: number | null; readonly fileId?: string | undefined } | null
+  /** On this screen only, never kept: where its picture or sound is read. */
+  readonly src?: string | null
 }
 
 export type FeedItem =
@@ -296,9 +300,25 @@ export type FeedItem =
   | { readonly kind: 'unread'; readonly key: string; readonly count: number }
   | { readonly kind: 'message'; readonly key: string; readonly message: FloorMessage; readonly mine: boolean; readonly place: RunPlace; readonly waiting: boolean }
 
-/** A waiting text as a message of the feed (the reader's own, no file, no quote). */
+/** What waits as a message of the feed (the reader's own): its words, or its photo or voice from this phone. */
 export function waitingMessageOf(waiting: WaitingText): FloorMessage {
-  return { id: `waiting:${waiting.clientEventId}`, at: waiting.at, face: 'YOU', name: null, department: null, kind: 'TEXT', text: waiting.text, cut: false, files: [], quote: waiting.replyTo ? { ...waiting.replyTo, kind: 'TEXT', erased: false } : null, mention: waiting.mention, erased: false, floorKind: waiting.floorKind ?? null }
+  const id = `waiting:${waiting.clientEventId}`
+  const { media } = waiting
+  return {
+    id,
+    at: waiting.at,
+    face: 'YOU',
+    name: null,
+    department: null,
+    kind: media ? (media.kind === 'PHOTO' ? 'PHOTO' : 'VOICE') : 'TEXT',
+    text: waiting.text,
+    cut: false,
+    files: media ? [{ id, kind: media.kind, src: waiting.src ?? null, expiresAt: null, seconds: media.seconds, type: null }] : [],
+    quote: waiting.replyTo ? { ...waiting.replyTo, kind: 'TEXT', erased: false } : null,
+    mention: waiting.mention,
+    erased: false,
+    floorKind: waiting.floorKind ?? null,
+  }
 }
 
 /** A run is ONE person's messages: the office's and the brand's people share a colour, never a run (session 5: they have names now). */
@@ -343,7 +363,7 @@ export function mergeMessages(now: readonly FloorMessage[], came: readonly Floor
 }
 
 /** The refusals the floor says in its own words (owr-s5-1 FLOOR_CHAT_REFUSALS, the price check, the help calls' NO_STATION). */
-export const REFUSAL_CODES = ['FLOOR_PRICE', 'EMPTY', 'NO_ASK_TILE', 'CHAT_CLOSED', 'NOT_THIS_CHAT', 'FILE_NOT_HERE', 'NOT_A_CHAT_FILE', 'VOICE_TOO_LONG', 'NO_STATION', /* session 5 N23 N24 */ 'NAMES_OTHER_CUSTOMER', 'NO_MENTION_HERE', 'NO_MENTION_TEAM'] as const
+export const REFUSAL_CODES = ['FLOOR_PRICE', 'EMPTY', 'NO_ASK_TILE', 'CHAT_CLOSED', 'NOT_THIS_CHAT', 'FILE_NOT_HERE', 'NOT_A_CHAT_FILE', 'VOICE_TOO_LONG', 'NO_STATION', /* a photo or a voice that waited and is not on the phone any more */ 'GONE_FROM_PHONE', /* session 5 N23 N24 */ 'NAMES_OTHER_CUSTOMER', 'NO_MENTION_HERE', 'NO_MENTION_TEAM'] as const
 
 /** The word key of a refusal's code, or null (then the server's own words). Session 5: a closed chat that is no basket's says it without the basket. */
 export const refusalKey = (code: string | null | undefined, chatKey?: string | null): string | null =>

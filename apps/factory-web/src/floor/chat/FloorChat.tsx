@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { floorFileTypeOf } from '@nexus/factory-domain/threads/chat/floor-chat' // session 5 N24
 import { newIdempotencyKey } from '../../lib/api/client'
@@ -24,7 +24,9 @@ import type { TaskOutcome, TaskProblem } from '../tasks/shared/task-api'
 import { TASK_ROUTES } from '../tasks/routes'
 import { deleteInChat, postChatMessage, readChatMessages, readOlderMessages, sayOkInChat, uploadChatFile, type FloorMessage, type FloorPinned, type Posted } from './api'
 import { chatKeyFrom, chatKindOf, chatPath, jumpStepOf, mergeMessages, NO_FIND, refusalKey, saidAfterSend, seenAfter, wordsOrKind, type FindQuery, type SeenMark } from './model'
+import { MEDIA_KEPT, phoneMedia } from './media-kept'
 import { withMine, withSeen, withWaiting } from './seen'
+import { useKeptLooks } from './use-kept-looks'
 import { floorChat, useFloorChat } from './store'
 import { useFloorSearch } from './use-search'
 import type { ComposerModel } from './view/Composer'
@@ -37,6 +39,9 @@ export const CHAT_EVERY_MS = 10_000
 type ChatRead = { readonly key: string; readonly state: ConversationModel['state']; readonly messages: readonly FloorMessage[]; readonly older: boolean; readonly pinned: FloorPinned | null }
 
 const NO_COMPOSER: ComposerModel = { text: '', replyTo: null, online: true, busy: false, said: null, deleting: null }
+
+/** The network is not there, or went while it was sent. */
+const noNetwork = (kind: string): boolean => kind === 'offline' || kind === 'unavailable'
 
 /** After a send the next message answers nothing. */
 const PLAIN = { replyTo: null } as const
@@ -279,12 +284,30 @@ export function FloorChatPage() {
     [api, chat.rows, composer],
   )
 
+  /** No network: the photo or the voice message waits on this phone and goes by itself. False: the phone could not keep it. */
+  const keepMedia = useCallback(
+    async (chatKey: string, blob: Blob, kind: 'PHOTO' | 'AUDIO', seconds: number | null): Promise<boolean> => {
+      const clientEventId = newIdempotencyKey()
+      if (floorChat.getSnapshot().book.waiting.filter((one) => one.media).length >= MEDIA_KEPT || !(await phoneMedia().put(clientEventId, blob))) return false
+      const row = chat.rows?.find((one) => one.key === chatKey)
+      const name = mediaName(chatKindOf(chatKey) === 'BASKET' ? (row?.title ?? 'FLOOR') : 'FLOOR', kind === 'PHOTO' ? 'photo' : 'voice', blob.type)
+      floorChat.keepBook(withWaiting(floorChat.getSnapshot().book, { clientEventId, key: chatKey, text: '', mention: null, floorKind: null, replyTo: composer.replyTo, at: new Date().toISOString(), media: { kind, name, seconds } }))
+      setComposer((now) => ({ ...now, ...PLAIN, busy: false, said: { tone: 'warning', words: t('composer.waiting') } }))
+      return true
+    },
+    [chat.rows, composer.replyTo, t],
+  )
+
   /** The camera's photo: the floor's ONE photo window shows the sending and a refusal. */
   const sendPhoto = useCallback(
     async (blob: Blob) => {
       if (!key) return
       setMedia({ kind: 'PHOTO', busy: true, failed: null })
-      const answer = await postFile(key, blob, 'PHOTO')
+      const answer = online ? await postFile(key, blob, 'PHOTO') : null
+      if (!answer || (!answer.ok && noNetwork(answer.problem.kind))) {
+        if (await keepMedia(key, blob, 'PHOTO', null)) return setMedia(null)
+        return setMedia({ kind: 'PHOTO', busy: false, failed: t('composer.needsNetwork') })
+      }
       if (!answer.ok) {
         if (answer.problem.kind === 'signedOut') return void sessionEnded()
         return setMedia({ kind: 'PHOTO', busy: false, failed: said(answer.problem) })
@@ -293,16 +316,20 @@ export function FloorChatPage() {
       setComposer((now) => ({ ...now, ...PLAIN }))
       afterSend(answer.value)
     },
-    [key, postFile, afterSend, sessionEnded, said],
+    [key, online, postFile, keepMedia, afterSend, sessionEnded, said, t],
   )
 
-  /** The recording strip's voice message (prototype chat.js:140; ≤ 120 s, the chat's limit): the composer's line says how it went. */
+  /** The recording strip's voice message (≤ 120 s, the chat's limit): the composer's line says how it went. */
   const sendVoice = useCallback(
     async (blob: Blob, openedAt: number) => {
       if (!key) return
-      if (!online) return setComposer((now) => ({ ...now, said: { tone: 'warning', words: t('composer.voiceOffline') } }))
       setComposer((now) => ({ ...now, busy: true, said: null }))
-      const answer = await postFile(key, blob, 'AUDIO', await measureVoice(blob, openedAt, CHAT_VOICE_SECONDS))
+      const seconds = await measureVoice(blob, openedAt, CHAT_VOICE_SECONDS)
+      const answer = online ? await postFile(key, blob, 'AUDIO', seconds) : null
+      if (!answer || (!answer.ok && noNetwork(answer.problem.kind))) {
+        if (await keepMedia(key, blob, 'AUDIO', seconds)) return
+        return setComposer((now) => ({ ...now, busy: false, said: { tone: 'warning', words: t('composer.voiceOffline') } }))
+      }
       if (!answer.ok) {
         if (answer.problem.kind === 'signedOut') return void sessionEnded()
         return setComposer((now) => ({ ...now, busy: false, said: { tone: 'danger', words: said(answer.problem) } }))
@@ -310,7 +337,7 @@ export function FloorChatPage() {
       setComposer((now) => ({ ...now, ...PLAIN }))
       afterSend(answer.value)
     },
-    [key, online, postFile, afterSend, sessionEnded, said, t],
+    [key, online, postFile, keepMedia, afterSend, sessionEnded, said, t],
   )
 
   /** Session 5 N24 — the paperclip's paper, sent at once (as a photo); in a chat with the brand the line says it waits for the office. */
@@ -437,12 +464,14 @@ export function FloorChatPage() {
           return void sendPhoto(action.blob)
         case 'voice':
           return void sendVoice(action.blob, action.openedAt)
-        case 'voiceHeld':
-          return setComposer((now) => ({ ...now, said: { tone: 'warning', words: t('composer.voiceOffline') } }))
       }
     },
     [router, key, read, askHelp, sayOk, deleteOwn, readNewest, readOlder, sendText, sendPhoto, sendVoice, sendPaper, retryListSearch, retryChatSearch, t],
   )
+
+  // What waits here, each photo and voice message with its address on this phone (made once, let go when it is gone).
+  const here = useMemo(() => chat.book.waiting.filter((one) => one.key === key), [chat.book.waiting, key])
+  const looks = useKeptLooks(here)
 
   useFloorKeys({ escape: () => (find ? setFind(null) : key ? router.push(chatPath(null)) : undefined) })
 
@@ -455,7 +484,7 @@ export function FloorChatPage() {
           state: read.state,
           messages: read.messages,
           older: read.older,
-          waiting: chat.book.waiting.filter((one) => one.key === key),
+          waiting: here.map((one) => (one.media ? { ...one, src: looks[one.clientEventId] ?? null } : one)),
           mine: chat.book.mine,
           since,
           find,

@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useRef } from 'react'
 import type { ApiClient } from '../../lib/api/client'
-import { gateClosed, postChatMessage, readChatList, readChatMessages, readChatState } from './api'
+import { gateClosed, postChatMessage, readChatList, readChatMessages, readChatState, uploadChatFile } from './api'
+import { phoneMedia, type MediaKeeper } from './media-kept'
 import { baselineOf, countNew, needsCount, type Counted } from './model'
-import { withMine, withoutWaiting, withStart } from './seen'
+import { withFileUp, withMine, withoutWaiting, withStart } from './seen'
 import { floorChat } from './store'
 
 /** The list (and the tab's number) is read again this often while the gate is ON and the network is there. */
@@ -81,19 +82,53 @@ export async function readAll(api: ApiClient, sessionEnded: () => Promise<void>)
   floorChat.set({ rows, counted })
 }
 
-/** The texts written with no network, oldest first: sent again under their own id; the network gone again stops the round. */
-export async function sendWaiting(api: ApiClient): Promise<void> {
+/** No answer that says anything of the message: it waits on. */
+const waitsOn = (kind: string): boolean => kind === 'offline' || kind === 'unavailable' || kind === 'signedOut' || kind === 'rateLimited'
+
+/**
+ * What was written, photographed or said with no network, oldest first: sent again under its own id; the network gone again stops the round. A photo and a
+ * voice message go up first (once: `media.fileId` is kept), then the message with it. `keeper`: where their bytes are.
+ */
+export async function sendWaiting(api: ApiClient, keeper: MediaKeeper = phoneMedia()): Promise<void> {
   for (const waiting of floorChat.getSnapshot().book.waiting) {
-    const answer = await postChatMessage(api, waiting.key, { clientEventId: waiting.clientEventId, text: waiting.text, ...(waiting.mention ? { mention: waiting.mention } : {}), ...(waiting.floorKind ? { floorKind: waiting.floorKind } : {}), ...(waiting.replyTo ? { replyToMessageId: waiting.replyTo.id } : {}), occurredAt: waiting.at })
-    if (!answer.ok && (answer.problem.kind === 'offline' || answer.problem.kind === 'unavailable' || answer.problem.kind === 'signedOut' || answer.problem.kind === 'rateLimited')) return
-    const now = floorChat.getSnapshot().book
+    const { clientEventId, key, media } = waiting
+    const over = async (refused: string | null | undefined) => {
+      floorChat.keepBook(withoutWaiting(floorChat.getSnapshot().book, clientEventId))
+      if (media) await keeper.drop(clientEventId)
+      // The server said no (a word that looks like a price, a closed chat): it never goes; its chat says why once.
+      if (refused !== undefined) floorChat.set({ refused: [...floorChat.getSnapshot().refused, { key, text: waiting.text, code: refused }] })
+    }
+    let fileId = media?.fileId
+    if (media && !fileId) {
+      const blob = await keeper.get(clientEventId)
+      if (!blob) {
+        await over('GONE_FROM_PHONE')
+        continue
+      }
+      const up = await uploadChatFile(api, key, blob, media.name, media.seconds ?? undefined)
+      if (!up.ok) {
+        if (waitsOn(up.problem.kind)) return
+        await over(up.problem.kind === 'refused' ? up.problem.code : null)
+        continue
+      }
+      fileId = up.value.fileId
+      floorChat.keepBook(withFileUp(floorChat.getSnapshot().book, clientEventId, fileId))
+    }
+    const answer = await postChatMessage(api, key, {
+      clientEventId,
+      ...(waiting.text ? { text: waiting.text } : {}),
+      ...(fileId ? { fileIds: [fileId] } : {}),
+      ...(waiting.mention ? { mention: waiting.mention } : {}),
+      ...(waiting.floorKind ? { floorKind: waiting.floorKind } : {}),
+      ...(waiting.replyTo ? { replyToMessageId: waiting.replyTo.id } : {}),
+      occurredAt: waiting.at,
+    })
+    if (!answer.ok && waitsOn(answer.problem.kind)) return
     if (answer.ok) {
-      floorChat.keepBook(withMine(withoutWaiting(now, waiting.clientEventId), answer.value.messageId))
+      floorChat.keepBook(withMine(floorChat.getSnapshot().book, answer.value.messageId))
+      await over(undefined)
       continue
     }
-    // The server said no (a word that looks like a price, a closed chat): it never goes; its chat says why once.
-    floorChat.keepBook(withoutWaiting(now, waiting.clientEventId))
-    const code = answer.problem.kind === 'refused' ? answer.problem.code : null
-    floorChat.set({ refused: [...floorChat.getSnapshot().refused, { key: waiting.key, text: waiting.text, code }] })
+    await over(answer.problem.kind === 'refused' ? answer.problem.code : null)
   }
 }

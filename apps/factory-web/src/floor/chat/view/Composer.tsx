@@ -44,8 +44,6 @@ export type ComposerAction =
   | { readonly type: 'media'; readonly kind: 'PHOTO' }
   /** A voice message recorded in the strip and sent (Send, or the 120 s limit). */
   | { readonly type: 'voice'; readonly blob: Blob; readonly openedAt: number }
-  /** The microphone with no network: the line says why. */
-  | { readonly type: 'voiceHeld' }
 
 /** Session 5 N24: the papers the paperclip offers (factory-domain's ONE list; a photo goes by the camera). */
 const PAPERS = Object.keys(FLOOR_PAPER_TYPES).join(',')
@@ -74,7 +72,7 @@ function FloorVoiceWords({ t, children }: { t: Translate; children: ReactNode })
  *   the hand      "who shall help": the floor's ONE help window (the basket's own in a basket's chat). A chat with the brand and a team's room call
  *                 nobody: a paper (PDF, Word, Excel, CSV, text) goes from there instead
  *   the answers   somebody else spoke last: OK · Later · Problem, one tap each, over the box (Answers); "You said OK." has Undo
- *   no network    words wait on the phone and go by themselves; a photo, a voice message and a paper say that they need the network
+ *   no network    words, a photo and a voice message wait on the phone and go by themselves; a paper says that it needs the network
  *   the voice     starts S1's recording strip in the row's place on the app's ONE recorder (lib/voice): 120 s at most
  *   `closed`      (N23) the office closed the chat: ONE line in place of the box
  * Enter sends, Shift+Enter makes a new line (the shared keys).
@@ -95,12 +93,11 @@ function OpenComposer({ model, t, hand, onAction }: { model: ComposerModel; t: T
   const paperRef = useRef<HTMLInputElement>(null)
   useBoxGrow(boxRef, { body: model.text })
   const voice = useComposerVoice((take) => onAction({ type: 'voice', blob: take.blob, openedAt: take.openedAt }), 'floor')
-  const held = model.online ? null : t('composer.needsNetwork')
   const empty = model.text.trim() === ''
   const send = () => {
     if (!model.busy && !empty) onAction({ type: 'send' })
   }
-  const mic = empty && !model.busy ? { label: t('composer.voice'), onRecord: model.online ? voice.start : () => onAction({ type: 'voiceHeld' }) } : null
+  const mic = empty && !model.busy ? { label: t('composer.voice'), onRecord: voice.start } : null
   const strip = voice.bar ?? (model.drawRecording ? <VoiceBar door="floor" onSend={noop} onCancel={noop} /> : null)
   const told = voice.failed ? ({ tone: 'danger', words: t('composer.micFailed') } as const) : model.said
 
@@ -145,7 +142,7 @@ function OpenComposer({ model, t, hand, onAction }: { model: ComposerModel; t: T
       }
       plus={
         <span className="fw-rt-clip">
-          <Button size="sm" variant="quiet" className="icon fw-fchat-round" aria-label={t('composer.photo')} title={t('composer.photo')} heldReason={held} onClick={() => onAction({ type: 'media', kind: 'PHOTO' })}>
+          <Button size="sm" variant="quiet" className="icon fw-fchat-round" aria-label={t('composer.photo')} title={t('composer.photo')} heldReason={model.busy ? t('composer.busy') : null} onClick={() => onAction({ type: 'media', kind: 'PHOTO' })}>
             <Camera size={26} aria-hidden />
           </Button>
         </span>
