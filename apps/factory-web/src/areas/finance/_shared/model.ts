@@ -389,6 +389,7 @@ export const CHECK_CODES = [
   'SELLER',
   'BUYER',
   'FATTURAPA',
+  'DEPOSIT_NOT_OFF',
   'DEPOSIT_MISSING',
   'DEPOSIT_STATE',
   'DEPOSIT_CURRENCY',
@@ -432,7 +433,8 @@ export function checkOf(problem: { code: string; path: string }): { key: string;
   if (code === 'SERIES') fix = 'series'
   // B-W2b-417: a code not in force and the accountant's switches are fixed in Finance settings; the stamp duty line by "Decide again".
   else if (code === 'TAX_CODE' || code === 'DEBIT_NOTE_OFF' || code === 'SELF_INVOICE_OFF') fix = 'company'
-  else if (code === 'STAMP_DUTY' || code.startsWith('INTENT_') || code.startsWith('SELF_INVOICE_') || code === 'DEBIT_NOTE_TARGET') fix = 'none'
+  // The draft is made again: nothing on it is repaired.
+  else if (code === 'DEPOSIT_NOT_OFF' || code === 'STAMP_DUTY' || code.startsWith('INTENT_') || code.startsWith('SELF_INVOICE_') || code === 'DEBIT_NOTE_TARGET') fix = 'none'
   else if (code.startsWith('DEDUCTION_') || code.startsWith('DEPOSIT_')) fix = 'deduction'
   else if (code.startsWith('PARTY_') || code === 'NO_VIES_PROOF' || code === 'BUYER' || /^(party|buyer|billTo)/.test(path)) fix = 'party'
   else if (code === 'SELLER' || /^(company|seller)/.test(path)) fix = 'company'
@@ -720,12 +722,18 @@ export interface WriteProblem extends Phrase {
 }
 
 /** A refused write as words (never the API's English): a moved record, a state that does not allow it, a reference recorded… */
+/** Why an invoice of goods waits for the invoice of their deposit. */
+export const DEPOSIT_FIRST = ['DEPOSIT_INVOICE_WAITS', 'DEPOSIT_INVOICE_DRAFT', 'DEPOSIT_INVOICE_FIRST'] as const
+
 export function writeProblem(error: unknown): WriteProblem {
   if (!isApiError(error)) return { key: 'problem.write.internal', reload: false }
   const paths = error.issues.map(issuePath)
   if (error.kind === 'conflict') {
     // owr-gh-s2-sdi-words (glitch hunt I1): SDI is not connected or paused — say so (never "its state does not allow this").
     if (paths.includes('sdi/NOT_CONNECTED')) return { key: 'problem.write.sdiNotConnected', reload: false }
+    // The deposit of these goods goes on its own invoice first (factory-domain invoicing/deposit).
+    const first = DEPOSIT_FIRST.find((code) => paths.includes(`refusal/${code}`))
+    if (first) return { key: `problem.write.${first}`, reload: false }
     if (paths.includes('sdi/PAUSED')) return { key: 'problem.write.sdiPaused', reload: false }
     if (paths.some((path) => path.split(/[./]/).includes('version'))) return { key: 'problem.write.moved', reload: true }
     if (paths.some((path) => path.includes('externalRef'))) return { key: 'problem.write.reference', reload: false }

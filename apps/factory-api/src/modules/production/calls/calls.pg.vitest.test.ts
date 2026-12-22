@@ -86,6 +86,7 @@ const SESSIONS: Record<string, SessionContext> = {
   manager: office(A.tenant, [grant(ALL)], A.actor),
   // A person with an account, so with a language of their own.
   account: office(A.tenant, [grant(['production.calls.view'])], A.member),
+  memberHome: office(A.tenant, [grant(['home.view', 'production.calls.view'])], A.member),
   viewer: office(A.tenant, [grant(['production.calls.view'])]),
   floorNow: office(A.tenant, [grant(['workorders.view'])]),
   companyB: office(A.tenant, [grant(ALL, [A.companyB])]),
@@ -659,11 +660,11 @@ describe('a call for help is never refused, never waits behind another person\'s
     const theirs = await saved(safetyTypeId, at)
     expect(theirs).not.toBe(own.call.id)
     expect(await kept(theirs)).toMatchObject({ workerId: A.operator, stationId: A.sew1 })
-    expect((await admin<Json>(`SELECT "actorId", after FROM "AuditLog" WHERE "recordType" = 'HelpCall' AND "recordId" = $1 ORDER BY at LIMIT 1`, [theirs]))[0]).toMatchObject({ actorId: A.lead, after: { workerId: A.operator, savedByAnother: true } })
+    expect((await admin<Json>(`SELECT "actorId", after FROM "AuditLog" WHERE "recordType" = 'HelpCall' AND "recordId" = $1 ORDER BY at LIMIT 1`, [theirs]))[0]).toMatchObject({ actorId: A.lead, after: { named: true, savedByAnother: true } })
     // Its notice says that it came late and when it was pressed.
     await fanOutSince(['help_call.raised'])
     const [told] = await admin<Json>(`SELECT "messageKey", params FROM "Notification" WHERE "recordType" = 'HelpCall' AND "recordId" = $1`, [theirs])
-    expect(told).toMatchObject({ messageKey: 'notifications.calls.raisedLate', params: { title: 'Safety · L1 · Seed Worker A1-1' } })
+    expect(told).toMatchObject({ messageKey: 'notifications.calls.raisedLate', params: { title: 'Safety · L1', hurt: true } })
     expect(told!.params.time).toContain(await clockAt(at))
     await cancel('operator', theirs)
     // The device's clock is three hours behind: the same moment, by the server's clock.
@@ -697,8 +698,12 @@ describe('a call for help is never refused, never waits behind another person\'s
     expect(await send('phone', safetyTypeId, 200)).toMatchObject({ existing: true, call: { id: first.call.id } })
     expect(await send('leadAtSew', safetyTypeId, 200)).toMatchObject({ existing: true, call: { id: second.call.id } })
     await fanOutSince(['help_call.raised'])
-    expect(await toldOf(first.call.id)).toEqual([{ messageKey: 'notifications.calls.raised', recordLabel: 'SEW-01', title: 'Safety · L1 · Seed Worker A1-1' }])
+    expect(await toldOf(first.call.id)).toEqual([{ messageKey: 'notifications.calls.raised', recordLabel: 'SEW-01', title: 'Safety · L1' }])
+    // The bell says who while the call is open; the notice keeps no name, and says none once it is closed.
+    const titles = async () => ((await ok('memberHome', 'GET', '/notifications?state=ALL&limit=100')).items as Json[]).filter((item) => item.record.id === first.call.id).map((item) => item.params.title)
+    expect(await titles()).toEqual(['Safety · L1 · Seed Worker A1-1'])
     await cancel('operator', first.call.id)
+    expect(await titles()).toEqual(['Safety · L1'])
     await cancel('leadAtSew', second.call.id)
   })
 
@@ -789,7 +794,7 @@ describe('a call for help is never refused, never waits behind another person\'s
     expect(second.call.id).not.toBe(first)
     expect(await send('leadAtSew', safetyTypeId, 200)).toMatchObject({ existing: true, call: { id: second.call.id } })
     await fanOutSince(['help_call.raised'])
-    expect(await toldOf(second.call.id)).toEqual([{ messageKey: 'notifications.calls.raised', recordLabel: 'SEW-01', title: 'Safety · L1 · Sewing tablet 1' }])
+    expect(await toldOf(second.call.id)).toEqual([{ messageKey: 'notifications.calls.raised', recordLabel: 'SEW-01', title: 'Safety · L1' }])
     await cancel('leadAtSew', first)
     await cancel('leadAtSew', second.call.id)
   })

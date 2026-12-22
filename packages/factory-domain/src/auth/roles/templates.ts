@@ -364,7 +364,7 @@ const NCR_ADDS: Readonly<Record<string, readonly Permission[]>> = Object.freeze(
 /**
  * B-W2a-55 (receivables, FIN-109 … FIN-111; design finance.receivables, the Finance area's people): finance reads the
  * ageing and statements, prepares, edits, approves and sends the reminders, e-mails statements and keeps the ladder.
- * The Owner's switch (receivables.reminders.switch, step-up) is the owner's alone, through every(); read-only gets
+ * The Owner's switch (receivables.reminders.switch, step-up) and the most of a small difference (receivables.differences.limit) are the owner's alone, through every(); read-only gets
  * receivables.view through the registry. B-W2a-81: sales reads it too (design sales.customers "Overdue (price, W2a)" on
  * the customer list and record, and Finance › Receivables from the customer), never a reminder move.
  */
@@ -1316,6 +1316,12 @@ const numberingOverrideAddedFor = (key: string, audience: RoleAudience): readonl
 
 const template = (key: string, content: Omit<RoleTemplate, 'key' | 'audience'>, audience: RoleAudience = 'office'): RoleTemplate =>
   Object.freeze({ key, audience, ...content, permissions: Object.freeze([...new Set([...content.permissions, ...addedFor(key, audience), ...alertsAddedFor(key, audience), ...reportsAddedFor(key, audience), ...repairsAddedFor(key, audience), ...reportLibraryAddedFor(key, audience), ...numberingOverrideAddedFor(key, audience), ...peopleAddedFor(key, audience), ...peopleShiftsAddedFor(key, audience), ...skillsAddedFor(key, audience)])].sort()), grains: Object.freeze([...content.grains]) })
+/**
+ * A ready-made role of the floor. You may give one of them a right that signs with the PIN (auth/floor/first-pin FLOOR_SIGNING_RIGHTS), but
+ * know what it does: a worker of a role that signs nothing chose the PIN with the badge alone, so whoever held the badge that day may know it.
+ * So the sync that brings the change clears the PIN of every holder who did not sign before (platform/auth/floor/new-signers.ts), and the
+ * office tells each a new one: say it in the release notes, or nobody of them signs in that morning.
+ */
 const floorTemplate = (key: string, content: Omit<RoleTemplate, 'key' | 'audience' | 'requireMfa'>): RoleTemplate =>
   template(key, { ...content, requireMfa: false }, 'floor')
 

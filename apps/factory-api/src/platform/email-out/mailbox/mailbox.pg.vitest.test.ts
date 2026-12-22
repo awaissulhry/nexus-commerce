@@ -83,6 +83,13 @@ async function code(to: string): Promise<[string, string | null]> {
   return [outcome, (await mailOf(id)).failureCode as string | null]
 }
 
+/** A mail on the quote that carries a link kept nowhere, sent at once as its module does: how it ended, and why. */
+async function withLink(to: string): Promise<[string, string | null]> {
+  const id = await write(to, 'Your quote, with its link.')
+  const outcome = await deliverOutbound(h.email, system(), id, { retry: false, clock: LATER, build: async () => 'Subject: made up\r\n\r\nA link.' })
+  return [outcome, (await mailOf(id)).failureCode as string | null]
+}
+
 /** Runs the worker on the latest email.queued event of a mail. */
 async function work(id: string, clock: { now(): Date } = LATER): Promise<void> {
   const row = await one(`SELECT * FROM "OutboxEvent" WHERE type = 'email.queued' AND subject = $1 ORDER BY "occurredAt" DESC, id DESC LIMIT 1`, [id])
@@ -92,7 +99,7 @@ async function work(id: string, clock: { now(): Date } = LATER): Promise<void> {
 
 /** Runs the bell on the newest change of the mailbox of this kind: who heard what, and whether it is done. */
 async function ring(change: string): Promise<[string, string, boolean][]> {
-  const row = await one(`SELECT * FROM "OutboxEvent" WHERE type = 'email.mailbox_changed' AND payload->>'change' = $1 AND "tenantId" = $2 ORDER BY "occurredAt" DESC, id DESC LIMIT 1`, [change, a.id])
+  const row = await one(`SELECT * FROM "OutboxEvent" WHERE type = 'email.mailbox_changed' AND payload->>'change' = $1 AND "tenantId" = $2 ORDER BY id DESC LIMIT 1`, [change, a.id]) // by when it was really made: some tests move the clock
   await fanOut(system(), { eventId: row.id, type: row.type, version: row.version, context: row.context, tenantId: row.tenantId, companyId: row.companyId, siteId: row.siteId, subject: row.subject, correlationId: row.correlationId, causationId: row.causationId, source: row.source, occurredAt: toUtcIso(row.occurredAt), payload: row.payload })
   const heard = await rows(`SELECT split_part(u.email, '@', 1) AS who, n."messageKey" AS key, n."doneAt" IS NOT NULL AS done FROM "Notification" n JOIN "User" u ON u.id = n."userId" WHERE n."eventType" = 'email.mailbox_changed' ORDER BY n."createdAt", n.id`)
   return heard.map((entry) => [entry.who, entry.key, entry.done])
@@ -538,11 +545,91 @@ describe('a mail service that does not answer', () => {
     expect((await owner.put('/integrations/mailbox/limit', { version: (await account()).version, dailyLimit: 2_000 })).status, accountId).toBe(200)
   })
 
+  it('that takes no mail at all is heard after three, and quiet again when one goes', async () => {
+    server.reset({ password: NEW_KEY, afterMail: '550 5.7.1 This message was blocked: made up.' })
+    const mails = [await write('ada@customer.example', 'One.'), await write('bea@customer.example', 'Two.'), await write('carla@customer.example', 'Three.')]
+    for (const id of mails.slice(0, 2)) await work(id)
+    expect((await state()).mailbox.problem).toBeNull() // one or two refused mails are about those mails
+    await work(mails[2]!)
+    expect((await state())).toMatchObject({ status: 'WORKS', mailbox: { problem: { code: 'MAIL_REFUSED' } } })
+    expect((await ring('REFUSES')).at(-1)).toEqual(['olga.owner', 'notifications.mailbox.refuses', false])
+    server.reset({ password: NEW_KEY })
+    const good = await write('dora@customer.example', 'Four.')
+    await work(good)
+    expect([(await mailOf(good)).status, (await state()).mailbox.problem]).toEqual(['SENT', null])
+    expect((await ring('RESUMED')).at(-1)).toEqual(['olga.owner', 'notifications.mailbox.refuses', true])
+    // "Not now" for one mail, again and again, is about that mail; for three different ones it is about the mailbox.
+    const later = { 'ada@customer.example': '450 4.2.1 Later.', 'bea@customer.example': '450 4.2.1 Later.', 'carla@customer.example': '450 4.2.1 Later.' }
+    server.reset({ password: NEW_KEY, refuse: later })
+    const slow = [await write('ada@customer.example', 'Slow one.'), await write('bea@customer.example', 'Slow two.'), await write('carla@customer.example', 'Slow three.')]
+    for (let n = 0; n < 4; n++) await work(slow[0]!)
+    await work(slow[1]!)
+    expect((await state()).mailbox.problem).toBeNull()
+    await work(slow[2]!)
+    expect((await state()).mailbox.problem).toMatchObject({ code: 'MAIL_REFUSED' })
+    expect((await ring('REFUSES')).at(-1)).toEqual(['olga.owner', 'notifications.mailbox.refuses', false])
+    server.reset({ password: NEW_KEY })
+    for (const id of slow) await work(id)
+    expect([(await state()).mailbox.problem, (await mailOf(slow[2]!)).status]).toEqual([null, 'SENT'])
+  })
+
+  it('never sends the same twice by two people: what was sent anew is not sent again, and does not leave the queue either', async () => {
+    server.reset({ password: NEW_KEY, refuse: { 'ada@customer.example': '550 5.1.1 The account does not exist.' } })
+    const first = await write('ada@customer.example', 'The very same words.')
+    await work(first)
+    expect((await mailOf(first)).status).toBe('FAILED')
+    server.reset({ password: NEW_KEY })
+    const anew = await write('ada@customer.example', 'The very same words.')
+    await work(anew)
+    const row = (await owner.get('/email/delivery?notGone=true')).body.mails.find((mail: Json) => mail.id === first)
+    expect(row).toMatchObject({ again: null, anew: true })
+    const refused = await owner.post(`/email/delivery/${first}/again`, {})
+    expect([refused.status, refused.body.error.issues[0].path, server.taken.length]).toEqual([409, 'refusal/SENT_ANEW', 1])
+    // Other words on the same record are another mail.
+    server.reset({ password: NEW_KEY, refuse: { 'ada@customer.example': '550 5.1.1 The account does not exist.' } })
+    const words = await write('ada@customer.example', 'Other words.')
+    await work(words)
+    server.reset({ password: NEW_KEY })
+    await work(await write('ada@customer.example', 'And others again.'))
+    expect((await owner.post(`/email/delivery/${words}/again`, {})).status).toBe(200)
+    await work(words)
+  })
+
+  it('lets thirty codes take nothing from the papers, and a mail that cannot wait goes on after the last paper', async () => {
+    server.reset({ password: NEW_KEY })
+    const { papers } = (await state()).queue as { papers: number }
+    const limit = limitFor(papers + 2)
+    expect((await owner.put('/integrations/mailbox/limit', { version: (await account()).version, dailyLimit: limit })).status).toBe(200)
+    // Strangers use up every code of the day first.
+    const asked = async () => (await one(`SELECT count(*)::int AS n FROM "EmailOutbound" WHERE "tenantId" = $1 AND "templateKey" = 'auth.portal_sign_in' AND "sentAt" > now() - interval '24 hours'`, [a.id])).n as number
+    for (let n = await asked(); n < turnLimit(limit, 'PUBLIC'); n++) await wentBefore('auth.portal_sign_in', `stranger${n}@customer.example`, 1)
+    expect((await state()).queue).toMatchObject({ papers, keptFrom: turnLimit(limit, 'NORMAL') })
+    let went = papers
+    for (; went < turnLimit(limit, 'NORMAL'); went++) {
+      const paper = await write('ada@customer.example', `Paper ${went}.`)
+      await work(paper)
+      expect((await mailOf(paper)).status, `paper ${went} of ${turnLimit(limit, 'NORMAL')}`).toBe('SENT')
+    }
+    const waits = await write('ada@customer.example', 'The next paper.')
+    await work(waits)
+    expect(await mailOf(waits)).toMatchObject({ status: 'QUEUED', waitingFor: 'DAILY_LIMIT' })
+    // A quote cannot wait: it takes the last ones of the day, and never the codes' own.
+    expect(await withLink('ada@customer.example')).toEqual(['sent', null])
+    for (went++; went < turnLimit(limit, 'LINKS'); went++) await wentBefore('thread.message', 'x@customer.example')
+    expect(await withLink('ada@customer.example')).toEqual(['failed', 'DAILY_LIMIT'])
+    expect((await ring('LINKS')).at(-1)).toEqual(['olga.owner', 'notifications.mailbox.links', false])
+    // Another limit is another day: what was said of the full one is done, and the paper goes.
+    expect((await owner.put('/integrations/mailbox/limit', { version: (await account()).version, dailyLimit: limit * 2 })).status).toBe(200)
+    expect((await ring('LIMIT_SET')).filter(([, key]) => key === 'notifications.mailbox.links')).toEqual([['olga.owner', 'notifications.mailbox.links', true]])
+    await work(waits)
+    expect((await mailOf(waits)).status).toBe('SENT')
+  })
+
   it('gives a customer a code after any number of papers, and says when the codes themselves are used up', async () => {
     server.reset({ password: NEW_KEY })
-    const limit = 200
+    const limit = limitFor((await state()).queue.used + 20)
     expect((await owner.put('/integrations/mailbox/limit', { version: (await account()).version, dailyLimit: limit })).status).toBe(200)
-    for (let used = (await state()).queue.used as number; used < 160; used++) await wentBefore('thread.message', 'x@customer.example')
+    for (let used = (await state()).queue.used as number; used < limit - 19; used++) await wentBefore('thread.message', 'x@customer.example') // all but the last nineteen, of any kind
     const paper = await write('ada@customer.example', 'One paper too many.')
     await work(paper)
     expect((await mailOf(paper)).waitingFor).toBe('DAILY_LIMIT')

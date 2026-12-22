@@ -124,7 +124,7 @@ export const itemContract = defineContract({
       usualOrder: output({ quantity: decimal, uom }).nullable(),
       /** The number that is wanted always. */
       always: decimal.nullable(),
-      numbers: output({ there: decimal, onHold: decimal, ofCustomers: decimal, /** Outside the house. */ away: decimal, forOrders: decimal.nullable(), missing: decimal.nullable(), free: decimal.nullable() }),
+      numbers: output({ there: decimal, onHold: decimal, ofCustomers: decimal, /** Outside the house. */ away: decimal, forOrders: decimal.nullable(), missing: decimal.nullable(), free: decimal.nullable(), /** Of the usable, in rolls with their own tags: "Give to an order…" does not take those. */ inRolls: decimal }),
       short: output({
         orderId: id(),
         orderNumber: z.string(),

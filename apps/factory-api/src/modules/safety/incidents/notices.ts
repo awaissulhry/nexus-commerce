@@ -2,6 +2,7 @@ import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { HOME_VIEW } from '@nexus/factory-domain/insights/permissions'
 import { incidentEvents } from '@nexus/factory-domain/safety/events'
 import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_PEOPLE } from '@nexus/factory-domain/safety/incidents/permissions'
+import { HURT_TIMER_KIND, isHurtTimer } from '@nexus/factory-domain/safety/incidents/hurt-calls'
 import { KIND_WORDS, reminderHoursOf, type IncidentKind } from '@nexus/factory-domain/safety/incidents/rules'
 import { events as timerEvents } from '@nexus/factory-domain/timers/events'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
@@ -80,6 +81,33 @@ export const INCIDENT_RULES: readonly FanOutRule[] = Object.freeze([
         anchor: `inail:${payload.recordId}`,
         messageKey: hours === 0 ? ('notifications.safety.inailLate' as const) : ('notifications.safety.inailDue' as const),
         params: { title: deadlineWords(filing.dueAt!), dueAt: filing.dueAt!.toISOString(), hoursBefore: hours },
+        actorId: null,
+      }))
+    },
+  },
+  {
+    // A call for a hurt person is closed and has no report yet: when it was closed, four hours before the time and at the time (./hurt-calls.ts).
+    name: 'safety.hurtCallReport',
+    events: ['timer.fired'],
+    async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
+      const payload = timerSchema.parse(raw) as { timerId: string; timerKey: string; ruleId: string | null; recordType: string; recordId: string }
+      if (payload.ruleId !== null || payload.recordType !== 'HelpCall' || !isHurtTimer(payload.timerKey)) return []
+      const timer = await context.tx.dueTimer.findUnique({ where: { id: payload.timerId }, select: { status: true, dueAt: true } })
+      // The three presses take the call's timers away: a bell that still fires is about a call that waits.
+      if (!timer || timer.status !== 'FIRED') return []
+      const call = await context.tx.helpCall.findUnique({ where: { id: payload.recordId }, select: { siteId: true, place: true, standsElsewhere: true, station: { select: { companyId: true, name: true, site: { select: { name: true } } } } } })
+      if (!call) return []
+      const place = { companyId: call.station.companyId, siteId: call.siteId }
+      const users = await holdersAt(context, SAFETY_INCIDENTS_MANAGE, place, null)
+      return users.map((userId) => ({
+        userId,
+        category: 'ALERT' as const,
+        // Where it was: never who called.
+        record: { type: 'HelpCall', id: payload.recordId, label: (call.standsElsewhere ? call.place : call.station.name) ?? call.station.site.name },
+        companyId: place.companyId,
+        anchor: `hurt-call:${payload.recordId}`,
+        messageKey: payload.timerKey === HURT_TIMER_KIND ? ('notifications.safety.hurtCallLate' as const) : ('notifications.safety.hurtCallReport' as const),
+        params: { title: deadlineWords(timer.dueAt), dueAt: timer.dueAt.toISOString() },
         actorId: null,
       }))
     },

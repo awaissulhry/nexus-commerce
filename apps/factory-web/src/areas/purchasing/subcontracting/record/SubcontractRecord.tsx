@@ -121,7 +121,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const dialogKey = useRef<string | null>(null)
   const today = todayIn(TIME_ZONE)
   // owr-ov-f2 (BLOCKS F37): the issue's stops this person may pass with a reason (no fee, no return date, a workshop on hold).
-  const [override, setOverride] = useState<OverrideWarning[] | null>(null)
+  const [override, setOverride] = useState<{ readonly act: 'issue' | 'close'; readonly note: string | null; readonly warnings: OverrideWarning[] } | null>(null)
   const so = useT('subcontract-order')
 
   const setDialog = useCallback((next: RecordDialog | null) => {
@@ -216,38 +216,42 @@ function RecordContainer({ orderId }: { orderId: string }) {
 
   /**
    * owr-ov-f2 (BLOCKS F37): Send to the workshop. Its stops a person may pass come back as warnings (409 `override/<CODE>`): the
-   * "Do it anyway…" window asks why, and the issue goes again with the reason; any other refusal is said as before.
+   * "Do it anyway…" window asks why, and the issue goes again with the reason; any other refusal is said as before. The close asks the same
+   * way when nobody booked what the workshop used.
    */
-  const issue = useCallback(
-    async (passed?: OverrideInput) => {
+  const press = useCallback(
+    async (name: 'issue' | 'close', note: string | null, passed?: OverrideInput) => {
       if (busy) return
       setBusy(true)
       setNotice(null)
+      setDialogProblem(null)
       const key = dialogKey.current ?? newIdempotencyKey()
       try {
-        setValue(await actOn(api, orderId, 'issue', version(), passed ? { override: passed } : {}, key))
+        setValue(await actOn(api, orderId, name, version(), { ...(name === 'close' ? { note } : {}), ...(passed ? { override: passed } : {}) }, key))
         setOverride(null)
-        setNotice({ tone: 'success', words: words('notice.issued') })
+        setDialog(null)
+        setNotice({ tone: 'success', words: words(name === 'issue' ? 'notice.issued' : 'notice.closed') })
       } catch (error) {
         dialogKey.current = newIdempotencyKey()
         const warnings = overrideWarningsOf(error)
         if (warnings) {
-          setOverride(issueWarningsInWords(warnings, (code) => so(`override.${code}`)))
+          setOverride({ act: name, note, warnings: issueWarningsInWords(warnings, (code) => so(`override.${code}`)) })
           return
         }
         setOverride(null)
-        setNotice({ tone: 'danger', words: kindWords(error) })
+        if (dialogRef.current) setDialogProblem(kindWords(error))
+        else setNotice({ tone: 'danger', words: kindWords(error) })
         if (isApiError(error) && error.kind === 'conflict') void load()
       } finally {
         setBusy(false)
       }
     },
-    [api, busy, load, orderId, setValue, so],
+    [api, busy, load, orderId, setDialog, setValue, so],
   )
 
   const act = useCallback(
-    (name: 'issue' | 'reopen') => (name === 'issue' ? void issue() : void write((key) => actOn(api, orderId, name, version(), {}, key), words('notice.reopened'))),
-    [api, issue, orderId, write],
+    (name: 'issue' | 'reopen') => (name === 'issue' ? void press('issue', null) : void write((key) => actOn(api, orderId, name, version(), {}, key), words('notice.reopened'))),
+    [api, press, orderId, write],
   )
 
   const cancel = useCallback(() => {
@@ -259,8 +263,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const close = useCallback(() => {
     const open = dialogRef.current
     if (open?.kind !== 'close') return
-    void write((key) => actOn(api, orderId, 'close', version(), { note: open.note.trim() || null }, key), words('notice.closed'))
-  }, [api, orderId, write])
+    void press('close', open.note.trim() || null)
+  }, [press])
 
   // ---- a draft's cells ---------------------------------------------------------------------------------------------------------
 
@@ -623,8 +627,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
           },
         }}
       />
-      {/* owr-ov-f2 (the override kit, BLOCKS F37): the issue's stops this person may pass, with a reason kept in the history. */}
-      <DoItAnywayWindow open={override !== null} onClose={() => setOverride(null)} warnings={override ?? []} act={{ words: so('band.act.issue'), run: (passed) => void issue(passed), busy }} />
+      {/* owr-ov-f2 (the override kit, BLOCKS F37): the stops of the issue and of the close this person may pass, with a reason kept in the history. */}
+      <DoItAnywayWindow open={override !== null} onClose={() => setOverride(null)} warnings={override?.warnings ?? []} act={{ words: so(`band.act.${override?.act ?? 'issue'}`), run: (passed) => void press(override?.act ?? 'issue', override?.note ?? null, passed), busy }} />
     </>
   )
 }

@@ -5,7 +5,7 @@ import { validateXML } from 'xmllint-wasm'
 import { legalProblems } from '../documents/legal'
 import { nonTaxable, taxable, LEGAL_WORDING } from '../tax/vat-treatment'
 import { issueProblems, issueStops, type IssueFacts } from './checks'
-import { customerOrderCitation, depositInvoiceDecision, depositInvoiceDraft, depositTreatment } from './deposit'
+import { customerOrderCitation, depositFirstWords, depositInvoiceDecision, depositInvoiceDraft, depositTreatment, waitingDepositMoney } from './deposit'
 import { billToOf, companyAsIssued, NO_TAX_DETAILS, fatturaPaInputOf, invoiceCopyOf, invoicePaymentOf, printedAddressOf, progressiveOf, sellerOf, type IssuedInvoice, type StoredLine } from './document'
 import { buildFatturaPa } from './fatturapa/build'
 import { computeInvoiceTotals, lineProblems, storedVatOf, totalsMatch, treatmentOf, type CoreLine } from './invoices'
@@ -127,6 +127,34 @@ describe('the deposit invoice (DPR 633/1972 art. 6 c.4; Q12)', () => {
     expect(depositInvoiceDecision({ ...base, fiscalDocument: 'NONE', goodsLeftOn: null })).toMatchObject({ required: false })
     expect(depositInvoiceDecision({ ...base, paidAmount: 0, goodsLeftOn: null }).required).toBe(false)
     expect(depositInvoiceDecision({ ...base, goodsLeftOn: '2026-11-02' }).reason).toContain('02/11/2026')
+  })
+  it('is due when the goods left after the money was written, also on the same day', () => {
+    expect(depositInvoiceDecision({ ...base, goodsLeftOn: '2026-11-02', writtenBeforeTheyLeft: true }).required).toBe(true)
+    expect(depositInvoiceDecision({ ...base, goodsLeftOn: '2026-11-02', writtenBeforeTheyLeft: false }).required).toBe(false)
+  })
+  describe('the money of a deposit that waits for its own invoice', () => {
+    const at = (time: string) => new Date(`2026-11-02T${time}:00.000Z`)
+    const payment = (paymentId: string, amount: number, time: string, paidOn = '2026-11-02') => ({ paymentId, amount, writtenAt: at(time), paidOn })
+    const facts = { fiscalDocument: 'TD02' as const, fiscalRule: 'DEPOSIT_INVOICE_IT', invoicedOnce: 0, goodsLeftAt: null }
+    const amounts = (rows: ReturnType<typeof waitingDepositMoney>) => rows.map((row) => [row.paymentId, row.amount])
+    it('each payment apart, oldest first; what was invoiced is taken from the oldest', () => {
+      const payments = [payment('p2', 50000, '09:00'), payment('p1', 30000, '08:00')]
+      expect(amounts(waitingDepositMoney({ ...facts, payments }))).toEqual([['p1', 30000], ['p2', 50000]])
+      expect(amounts(waitingDepositMoney({ ...facts, payments, invoicedOnce: 30000 }))).toEqual([['p2', 50000]])
+      expect(amounts(waitingDepositMoney({ ...facts, payments, invoicedOnce: 80000 }))).toEqual([])
+    })
+    it('goods that left in its minutes do not take its invoice away; goods that left before the money do', () => {
+      const payments = [payment('before', 30000, '08:00'), payment('after', 50000, '11:00')]
+      expect(amounts(waitingDepositMoney({ ...facts, payments, goodsLeftAt: { at: at('08:05'), on: '2026-11-02' } }))).toEqual([['before', 30000]])
+    })
+    it('nothing taken back waits, nor a deposit without an invoice of its own', () => {
+      expect(waitingDepositMoney({ ...facts, payments: [payment('back', 0, '08:00')] })).toEqual([])
+      expect(waitingDepositMoney({ ...facts, fiscalDocument: 'NONE', payments: [payment('p1', 30000, '08:00')] })).toEqual([])
+    })
+    it('the words say how long, in both languages', () => {
+      expect(depositFirstWords('DEPOSIT_INVOICE_WAITS', { minutes: 6 }).en).toContain('in about 6 minutes')
+      expect(depositFirstWords('DEPOSIT_INVOICE_WAITS').it).toContain('non è ancora fatta')
+    })
   })
   it('takes the VAT of the goods from the tax profile: 22% in Italy, N3.2 to an EU business with VIES proof', () => {
     expect(depositTreatment({ taxMode: 'IT_B2B' })).toEqual({ treatment: IT22 })

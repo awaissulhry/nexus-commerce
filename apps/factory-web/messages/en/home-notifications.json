@@ -273,6 +273,18 @@
       "complaint": {
         "safety": "Safety complaint {record}: {title}. It is in the PPE register; the owner acknowledges it on the complaint"
       },
+      "mailbox": {
+        "stopped": "No mail leaves from {title} any more: connect the mailbox again",
+        "full": "Today’s mails from {title} are used up: papers and messages wait and go by themselves",
+        "codes": "Too many sign-in codes were asked for today: no more go from {title} until tomorrow. Give a link by hand",
+        "links": "Today’s mails from {title} are used up: a mail with a link (a quote, a purchase order) did not go. Raise the limit, then send it again",
+        "silent": "No mail leaves from {title} now: the mail service does not answer. The app tries again by itself",
+        "connected": "{actor} connected the mailbox {title}: mails leave from it now",
+        "disconnected": "{actor} disconnected the mailbox {title}: no mail leaves from it any more",
+        "paused": "{actor} paused the mailbox {title}: mails wait",
+        "refuses": "The mail service takes no mail from {title}: open the mailbox in your browser, a message there often says why",
+        "limitSet": "{actor} set the limit of {title} to {count} mails in 24 hours"
+      },
       "security": {
         "drillDue": "The next restore drill is due on {title}: the last one that passed was on {record}"
       },
@@ -305,7 +317,9 @@
         "inailDue": "INAIL report for {record} due by {title}",
         "inailLate": "INAIL report for {record} is late: it was due by {title}",
         "productReport": "Product-safety report {record} came in: assess it",
-        "productAccident": "Product-safety report {record} came in with an accident: assess it and see whether the authority must be told"
+        "productAccident": "Product-safety report {record} came in with an accident: assess it and see whether the authority must be told",
+        "hurtCallReport": "{record}: somebody called for a person who is hurt. Make the report, or say why not, by {title}",
+        "hurtCallLate": "{record}: the report of the call for a hurt person is late: it was due by {title}"
       },
       "files": {
         "expiryDue": "{kind} on {record} expires on {title}"
@@ -475,15 +489,6 @@
           "lockReport": "{actor} changed a rule at {record}: locking a machine reports no danger any more"
         },
         "softerMany": "{actor} made {count} rules at {record} softer: look in Settings › Rules"
-      },
-      "mailbox": {
-        "stopped": "No mail leaves from {title} any more: connect the mailbox again",
-        "full": "Today’s mails from {title} are used up: papers and messages wait and go by themselves",
-        "codes": "Too many sign-in codes were asked for today: no more go from {title} until tomorrow. Give a link by hand",
-        "silent": "No mail leaves from {title} now: the mail service does not answer. The app tries again by itself",
-        "connected": "{actor} connected the mailbox {title}: mails leave from it now",
-        "disconnected": "{actor} disconnected the mailbox {title}: no mail leaves from it any more",
-        "paused": "{actor} paused the mailbox {title}: mails wait"
       },
       "people": {
         "freeBaskets": "{record}: {title} left. Baskets free now: {count}"

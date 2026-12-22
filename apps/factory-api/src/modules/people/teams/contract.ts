@@ -78,6 +78,21 @@ export const createTeamContract = defineContract({
   response: { 200: output({ team: teamOut }), 201: output({ team: teamOut }) },
 })
 
+/** Several people in one press: by the staff record, or a floor worker who has none yet. At most one leads. */
+const picks = z.array(input({ employeeId: id().optional(), workerId: id().optional(), leads: z.boolean().optional() }))
+const brought = output({ team: teamOut, came: z.array(z.string()), recordsMade: z.number().int() })
+
+export const makeTeamContract = defineContract({
+  body: input({ siteId: id(), name: name(TEAM_LIMITS.name), people: picks.max(200) }),
+  response: { 200: brought, 201: brought },
+})
+
+export const bringPeopleContract = defineContract({
+  params: input({ teamId: id() }),
+  body: input({ people: picks.min(1).max(200) }),
+  response: { 200: brought },
+})
+
 export const updateTeamContract = defineContract({
   params: input({ teamId: id() }),
   body: input({ version: version(), name: name(TEAM_LIMITS.name).optional(), lineId: id().nullable().optional() }),

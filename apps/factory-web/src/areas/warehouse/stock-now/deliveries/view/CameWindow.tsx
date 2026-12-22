@@ -13,6 +13,7 @@ import type { DeliveryFacts, DueLine } from '../api'
 import { cameHeld, hidesCame, leatherOpen, nameOf, newHide, stateOf, supplierReads, troubleOf, type CameDraft, type CameLineDraft, type HideDraft, type LeatherWay, type Phrase } from '../model'
 import { KindTile } from '../../view/KindTile'
 import { useStockWords } from '../../words'
+import { cannotGo } from '../photos'
 import { PhotoPick } from './PhotoPick'
 import '../../../../purchasing/buying/buying-now.css'
 import '../../stock-now.css'
@@ -350,6 +351,9 @@ function Wrong({ model, facts, draft, actions }: { readonly model: CameWindowMod
             <Field label={t('wrong.photos')} hint={t(draft.tell === 'MAIL' ? 'wrong.photosGo' : 'wrong.photosStay')}>
               <PhotoPick photos={model.photos} label={t('wrong.photos')} onChange={actions.onPhotos} />
             </Field>
+          ) : null}
+          {trouble.notGood.length > 0 && facts.may.photos && draft.tell === 'MAIL' && cannotGo(model.photos) > 0 ? (
+            <Banner tone="warning" title={t(cannotGo(model.photos) === 1 ? 'wrong.photosCannot_one' : 'wrong.photosCannot_other', { count: cannotGo(model.photos) })} />
           ) : null}
           {draft.tell === 'MAIL' && reads ? (
             <Disclosure open summary={t(facts.language === 'it' ? 'wrong.readsItalian' : 'wrong.readsEnglish', { name: facts.contact?.name ?? facts.supplier.name })}>

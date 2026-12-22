@@ -49,11 +49,14 @@ const grant = (permissions: readonly Permission[]): Grant => ({ permissions, com
 const roleOf = (key: string): Permission[] => [...ROLE_TEMPLATES.find((role) => role.key === key)!.permissions]
 const ACTORS: Record<string, string> = {}
 const as = (key: string, role: string) => (): SessionContext => ({ audience: 'office', tenantId: A.tenant, actorId: ACTORS[key]!, grants: [grant(roleOf(role))] })
+const ONE_BRAND = newId()
 const SESSIONS: Record<string, () => SessionContext> = {
   quinn: as('quinn', 'quality_inspector'),
   mario: as('mario', 'production_manager'),
   sales: as('sales', 'sales'),
   owner: as('owner', 'owner'),
+  // Quality, for one customer only.
+  oneBrand: () => ({ audience: 'office', tenantId: A.tenant, actorId: ACTORS.quinn!, grants: [{ ...grant(roleOf('quality_inspector')), parties: [ONE_BRAND] }] }) as SessionContext,
 }
 
 const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await h.db.admin.query(sql, values)).rows as T[]
@@ -72,6 +75,7 @@ async function refused(session: string, method: Method, url: string, payload: un
   expect(response.statusCode, response.body).toBe(status)
   return (response.json() as Json).error
 }
+const firstAidOf = async (id: string) => (await admin<{ note: string }>(`SELECT "evidenceNote" AS note FROM "NcrContainmentAction" WHERE "ncrId" = $1 ORDER BY "createdAt"`, [id])).map((row) => row.note)
 const refusalOf = (error: Json): string => String(error.issues?.[0]?.path ?? '')
 
 let bundle: { id: string; code: string }
@@ -137,6 +141,8 @@ describe('"Repair it"', () => {
     const id = await raise('A seam is open')
     const done = await ok('quinn', 'POST', `/quality/problems/${id}/answer`, { answer: 'REPAIR', words: 'Close the seam again' })
     expect(done).toMatchObject({ state: 'DECIDED' })
+    // The record says only what happened: nothing of this problem was stopped.
+    expect(await firstAidOf(id)).toEqual(['Nothing was stopped.'])
     expect(await reworksOf(id)).toEqual([{ status: expect.stringMatching(/OPEN|WAITING|IN_WORK|SENT/), scrapQuantity: expect.anything(), quantity: 1 }])
     expect(await listed('WORK')).toContain(id)
     expect(await listed('TO_DECIDE')).not.toContain(id)
@@ -213,6 +219,7 @@ describe('a problem told in one window', () => {
     const stopped = await ok('quinn', 'GET', `/quality/problems/stopped?siteId=${A.siteA1}`)
     expect(stopped.holds.find((hold: Json) => hold.problem?.id === problemId)).toMatchObject({ kind: 'QUALITY', what: basket.code })
     await ok('quinn', 'POST', `/quality/problems/${problemId}/answer`, { answer: 'REPAIR', words: 'Wash it' })
+    expect(await firstAidOf(problemId)).toEqual(['The goods wait for this answer.'])
     expect((await read(problemId)).problem).toMatchObject({ stopped: false, tab: 'WORK' })
   })
 
@@ -223,6 +230,16 @@ describe('a problem told in one window', () => {
       const { problemId } = await ok('quinn', 'POST', '/quality/problems', { siteId: A.siteA1, title: `A mark on ${code}`, code, quantity: 1 }, 201)
       expect((await read(problemId)).problem.title).toBe(`A mark on ${code}`)
     }
+    // A customer's own lot is as unknown as a wrong code to somebody of another customer: no problem, no hold, no word that it exists.
+    const other = newId()
+    const own = async (party: string | null) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "Lot" SET "ownerPartyId" = ${party ? `'${party}'` : 'NULL'} WHERE code = '${lot!.code}' AND "tenantId" = '${A.tenant}'; END $$`)
+    await own(other)
+    const before = (await admin(`SELECT id FROM "Nonconformance" WHERE "tenantId" = $1`, [A.tenant])).length
+    const theirs = await refused('oneBrand', 'POST', '/quality/problems', { siteId: A.siteA1, title: 'A dark lot', code: lot!.code, quantity: 1, stop: true }, 400)
+    const nothing = await refused('oneBrand', 'POST', '/quality/problems', { siteId: A.siteA1, title: 'A dark lot', code: 'NO-SUCH-CODE', quantity: 1, stop: true }, 400)
+    expect(theirs).toMatchObject({ message: nothing.message, issues: nothing.issues })
+    expect((await admin(`SELECT id FROM "Nonconformance" WHERE "tenantId" = $1`, [A.tenant])).length).toBe(before)
+    await own(null)
     // A lot is no garment in work: only what fits is offered.
     const { problemId } = await ok('quinn', 'POST', '/quality/problems', { siteId: A.siteA1, title: 'A dark lot', code: lot!.code, quantity: 1 }, 201)
     expect((await read(problemId)).answers.find((one: Json) => one.answer === 'REPAIR').held).toBe('NOT_IN_WORK')

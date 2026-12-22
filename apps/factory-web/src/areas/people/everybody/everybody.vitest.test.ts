@@ -25,6 +25,13 @@ describe('the list', () => {
     expect(all.counts).toEqual({ all: 8, needs: 6, office: 1, floor: 6, left: 2 })
   })
 
+  it('who left and can still sign in stays in the list, with what is missing, until somebody closes it', () => {
+    const open = everybody([person('ivo', 'Ivo Open', { state: 'LEFT', needs: ['OFFICE_OPEN'], act: 'CLOSE_OFFICE' }), person('una', 'Una Gone', { state: 'LEFT' })])
+    expect(names(shownPeople(open, 'all', ''))).toEqual(['Ivo Open'])
+    expect(names(shownPeople(open, 'needs', ''))).toEqual(['Ivo Open'])
+    expect(names(shownPeople(open, 'left', ''))).toEqual(['Una Gone'])
+  })
+
   it('a name typed is found everywhere, also who left, with or without accents', () => {
     expect(names(shownPeople(all, 'all', 'willa'))).toEqual(['Willa Worker'])
     const more = everybody([person('jose', 'José Núñez')])

@@ -302,6 +302,8 @@ model Incident {
   /// What was done at once ("machine locked"), and the maintenance request that locked a machine.
   immediateAction      String?
   maintenanceRequestId String?              @db.Uuid
+  /// The call for help it came from (a person was hurt): one report of a call. Set when the report is made.
+  helpCallId           String?              @db.Uuid
   /// Set by the safety roles (null: not assessed yet).
   severity             IncidentSeverity?
   reportedVia          IncidentReportedVia
@@ -332,6 +334,7 @@ model Incident {
   station            Station?            @relation(fields: [tenantId, siteId, stationId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
   machine            Machine?            @relation(fields: [tenantId, siteId, machineId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
   maintenanceRequest MaintenanceRequest? @relation(fields: [tenantId, siteId, maintenanceRequestId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
+  helpCall           HelpCall?           @relation(fields: [tenantId, siteId, helpCallId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
   reportedByWorker   Worker?             @relation("IncidentReporter", fields: [tenantId, siteId, reportedByWorkerId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
   device             Device?             @relation(fields: [tenantId, siteId, deviceId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
   people             IncidentPerson[]
@@ -341,6 +344,7 @@ model Incident {
   @@unique([tenantId, companyId, number])
   // The target of the people's, actions' and filings' site-safe references.
   @@unique([tenantId, siteId, id])
+  @@unique([tenantId, siteId, helpCallId])
   @@index([tenantId, siteId, status])
   @@index([tenantId, companyId, occurredAt])
 }

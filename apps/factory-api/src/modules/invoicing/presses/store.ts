@@ -3,7 +3,7 @@ import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
-import { MAIL_NOT_SENT, PRESS_LATE_MS, PRESS_WAIT_MS, pressUndoRefusal, type MailNotSent, type PressKind, type PressOutcome, type PressStatus } from '@nexus/factory-domain/invoicing/presses/rules'
+import { MAIL_NOT_SENT, PRESS_LATE_MS, pressUndoRefusal, type MailNotSent, type PressKind, type PressOutcome, type PressStatus } from '@nexus/factory-domain/invoicing/presses/rules'
 import { INVOICES_ISSUE } from '@nexus/factory-domain/invoicing/permissions'
 import { RECEIVABLES_REMINDERS_APPROVE } from '@nexus/factory-domain/receivables/permissions'
 import type { CommandCaller, CommandTools } from '../../../core/command'
@@ -42,12 +42,11 @@ export async function lockPress(tools: Pick<CommandTools, 'tx'>, pressId: string
 const moved = (tools: CommandTools, row: Pick<PressRow, 'id' | 'kind' | 'recordId' | 'companyId' | 'partyId'>, status: PressStatus): void =>
   tools.emit({ type: 'money_press.moved', subject: row.id, companyId: row.companyId, payload: { pressId: row.id, kind: row.kind, recordId: row.recordId, partyId: row.partyId, status } })
 
-/** Keeps a press for its seconds; the outbox brings the worker to it when they are over. */
-export async function insertPress(tools: CommandTools, press: { readonly companyId: string; readonly partyId: string; readonly kind: PressKind; readonly recordId: string; readonly recordVersion: number; readonly madeRecord: boolean; readonly asked: Prisma.InputJsonObject }): Promise<string> {
+/** Keeps a press until its moment (one for all rows of a press: factory-domain pressGoesAt); the outbox brings the worker to it then. */
+export async function insertPress(tools: CommandTools, goesAt: Date, press: { readonly companyId: string; readonly partyId: string; readonly kind: PressKind; readonly recordId: string; readonly recordVersion: number; readonly madeRecord: boolean; readonly asked: Prisma.InputJsonObject }): Promise<string> {
   const { tx, now, context } = tools
   if (context.audience !== 'office') throw new ForbiddenError()
   const id = newId()
-  const goesAt = new Date(now.getTime() + PRESS_WAIT_MS)
   await tx.moneyPress.create({ data: { id, ...press, goesAt, createdAt: now, updatedAt: now, createdById: context.actorId }, select: { id: true } })
   tools.audit({ action: 'invoices.pressAsked', recordType: 'MoneyPress', recordId: id, companyId: press.companyId, after: { kind: press.kind, recordId: press.recordId, madeRecord: press.madeRecord, goesAt: toUtcIso(goesAt) } })
   tools.emit({ type: 'money_press.asked', subject: id, companyId: press.companyId, payload: { pressId: id, kind: press.kind, recordId: press.recordId, partyId: press.partyId, status: 'WAITING', goesAt: toUtcIso(goesAt) } })

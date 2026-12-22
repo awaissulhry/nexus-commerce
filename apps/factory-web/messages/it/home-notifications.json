@@ -273,6 +273,18 @@
       "complaint": {
         "safety": "Reclamo di sicurezza {record}: {title}. È nel registro DPI; il titolare ne prende atto sul reclamo"
       },
+      "mailbox": {
+        "stopped": "Da {title} non parte più nessuna email: ricollega la casella",
+        "full": "Le email di oggi da {title} sono finite: documenti e messaggi aspettano e partono da soli",
+        "codes": "Oggi sono stati chiesti troppi codici di accesso: da {title} non ne partono altri fino a domani. Dai un link a mano",
+        "links": "Le email di oggi da {title} sono finite: un’email con un link (un preventivo, un ordine di acquisto) non è partita. Alza il limite, poi inviala di nuovo",
+        "silent": "Da {title} ora non parte nessuna email: il servizio di posta non risponde. L’app riprova da sola",
+        "connected": "{actor} ha collegato la casella {title}: ora le email partono da lì",
+        "disconnected": "{actor} ha scollegato la casella {title}: da lì non parte più nessuna email",
+        "paused": "{actor} ha messo in pausa la casella {title}: le email aspettano",
+        "refuses": "Il servizio di posta non prende le email da {title}: apri la casella nel browser, spesso un messaggio dice perché",
+        "limitSet": "{actor} ha messo il limite di {title} a {count} email in 24 ore"
+      },
       "security": {
         "drillDue": "La prossima prova di ripristino scade il {title}: l’ultima superata è del {record}"
       },
@@ -305,7 +317,9 @@
         "inailDue": "Comunicazione INAIL per {record} da inviare entro {title}",
         "inailLate": "Comunicazione INAIL per {record} in ritardo: era da inviare entro {title}",
         "productReport": "È arrivata la segnalazione di sicurezza {record}: valutala",
-        "productAccident": "È arrivata la segnalazione di sicurezza {record} con un incidente: valutala e verifica se va informata l’autorità"
+        "productAccident": "È arrivata la segnalazione di sicurezza {record} con un incidente: valutala e verifica se va informata l’autorità",
+        "hurtCallReport": "{record}: qualcuno ha chiamato per una persona ferita. Fai la segnalazione, o di’ perché no, entro {title}",
+        "hurtCallLate": "{record}: la segnalazione della chiamata per una persona ferita è in ritardo: era da fare entro {title}"
       },
       "files": {
         "expiryDue": "{kind} su {record} scade il {title}"
@@ -475,15 +489,6 @@
           "lockReport": "{actor} ha cambiato una regola di {record}: bloccare una macchina non segnala più un pericolo"
         },
         "softerMany": "{actor} ha reso meno severe {count} regole di {record}: guarda in Impostazioni › Regole"
-      },
-      "mailbox": {
-        "stopped": "Da {title} non parte più nessuna email: ricollega la casella",
-        "full": "Le email di oggi da {title} sono finite: documenti e messaggi aspettano e partono da soli",
-        "codes": "Oggi sono stati chiesti troppi codici di accesso: da {title} non ne partono altri fino a domani. Dai un link a mano",
-        "silent": "Da {title} ora non parte nessuna email: il servizio di posta non risponde. L’app riprova da sola",
-        "connected": "{actor} ha collegato la casella {title}: ora le email partono da lì",
-        "disconnected": "{actor} ha scollegato la casella {title}: da lì non parte più nessuna email",
-        "paused": "{actor} ha messo in pausa la casella {title}: le email aspettano"
       },
       "people": {
         "freeBaskets": "{record}: {title} non lavora più qui. Cesti liberi ora: {count}"

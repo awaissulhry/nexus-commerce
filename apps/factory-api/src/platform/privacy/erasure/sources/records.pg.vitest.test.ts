@@ -58,6 +58,39 @@ describe('the data package lists the departments a person can work in (owr-s3-fi
     expect(section).toMatchObject({ key: 'departments', rows: [], truncated: false })
   })
 
+  it('their calls for help, their accidents and what they told the office; the health in them is said to be with the safety office, never given here', async () => {
+    const [e1, other] = [people.employeeIds.e1, people.employeeIds.e2]
+    const [pain, machine, incident, told] = [newId(), newId(), newId(), newId()]
+    const at = (await h.db.admin.query(`SELECT id, "siteId", "companyId" FROM "Station" WHERE "tenantId" = $1 ORDER BY id LIMIT 1`, [T])).rows[0] as { id: string; siteId: string; companyId: string }
+    const type = newId()
+    await h.db.admin.query(`DO $$ BEGIN SET LOCAL session_replication_role = replica;
+      INSERT INTO "HelpCallType" (id, "tenantId", "companyId", "siteId", code, kind, "sortOrder", "updatedAt") VALUES ('${type}', '${T}', '${at.companyId}', '${at.siteId}', 'MADE_UP', 'OTHER', 1, now());
+      INSERT INTO "HelpCall" (id, "tenantId", "siteId", "typeId", "stationId", "perPerson", "employeeId", note, "resolutionNote", status, "sentAt", "solvedAt", "updatedAt") SELECT id, '${T}', '${at.siteId}', '${type}', '${at.id}', hurt, '${e1}', note, 'Made-up answer', 'SOLVED', sent, sent, now()
+        FROM (VALUES ('${pain}'::uuid, true, 'Made-up: a cut', now() - interval '2 days'), ('${machine}'::uuid, false, 'Made-up: the needle broke', now() - interval '1 day')) row(id, hurt, note, sent);
+      INSERT INTO "Incident" (id, "tenantId", "companyId", "siteId", number, kind, status, "occurredAt", what, "reportedVia", "reportedAt", "updatedAt") VALUES ('${incident}', '${T}', '${at.companyId}', '${at.siteId}', 'MADE-UP-1', 'INJURY', 'OPEN', now() - interval '2 days', 'Made-up cut', 'OFFICE', now(), now());
+      INSERT INTO "IncidentPerson" (id, "tenantId", "siteId", "incidentId", involvement, "employeeId", "bodyParts", "updatedAt") VALUES (gen_random_uuid(), '${T}', '${at.siteId}', '${incident}', 'INJURED', '${e1}', '{HAND}', now());
+      INSERT INTO "FloorSuggestion" (id, "tenantId", "companyId", "siteId", kind, words, "employeeId", "clientEventId") VALUES ('${told}', '${T}', '${at.companyId}', '${at.siteId}', 'IDEA', 'Made-up: a lamp here', '${e1}', 'made-up-told');
+      END $$`)
+    const sections = (employeeId: string) =>
+      h.database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, async (client) => {
+        const found = await workRecords.collect(client, (await personFacts(client, 'WORKER', 'Employee', employeeId))!)
+        return { rows: Object.fromEntries(found.sections.map((section) => [section.key, section.rows as Record<string, unknown>[]])), files: found.fileRecords }
+      })
+    const mine = await sections(e1)
+    expect(mine.rows.helpCalls).toEqual([
+      expect.objectContaining({ id: pain, health: expect.stringContaining('safety office') }),
+      expect.objectContaining({ id: machine, note: 'Made-up: the needle broke', resolutionNote: 'Made-up answer' }),
+    ])
+    expect(mine.rows.accidents).toEqual([expect.objectContaining({ involvement: 'INJURED', incident: expect.objectContaining({ number: 'MADE-UP-1' }), health: expect.stringContaining('safety office') })])
+    expect(mine.rows.toldTheOffice).toEqual([expect.objectContaining({ id: told, words: 'Made-up: a lamp here', voiceNote: false })])
+    expect(JSON.stringify(mine)).not.toMatch(/a cut|HAND/)
+    // Its photos are handed over only of a call that is about no person.
+    expect(mine.files).toContainEqual({ recordType: 'HelpCall', recordId: machine })
+    expect(mine.files).not.toContainEqual({ recordType: 'HelpCall', recordId: pain })
+    const theirs = await sections(other)
+    for (const key of ['helpCalls', 'accidents', 'toldTheOffice']) expect(theirs.rows[key]).toEqual([])
+  })
+
   it('the erasure plan lists them with the employment records and erases none of them (no personal words in the rows)', async () => {
     const planned = await h.database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, async (client) => workRecords.plan(client, (await personFacts(client, 'WORKER', 'Employee', people.employeeIds.e1))!, h.clock.now()))
     expect(planned.filter((record) => record.recordType === 'EmployeeDepartment')).toEqual([])

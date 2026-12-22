@@ -86,12 +86,15 @@ export const sendLinkBody = input({
 
 export const sentLinkView = output({
   linkId: id(),
-  email: z.string(),
+  /** Null: made for a customer nobody of whom has an address. */
+  email: z.string().nullable(),
   expiresAt: instant(),
   maxUses: z.number().int(),
-  outboundId: id(),
-  /** Where its mail is: SENT, or FAILED (send again), QUEUED when the sender stopped before sending. */
+  outboundId: id().nullable(),
+  /** Where its mail is: SENT, or FAILED (send again), QUEUED when the sender stopped before sending; BY_HAND: no mail can carry it. */
   delivery: z.string(),
+  /** BY_HAND: the link itself, answered once to the press that made it. */
+  url: z.string().nullable(),
 })
 
 export const sendLinkAnswer = output({ links: z.array(sentLinkView), attached: z.number().int(), documents: shipmentDocumentsView })

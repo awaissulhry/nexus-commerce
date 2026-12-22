@@ -4,7 +4,7 @@ import { ArrowRight, Check } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Select, Skeleton } from '@nexus/ui/primitives'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
-import { giveAmount, giveHeld, giveHides, isOver, needKey, thingName, usableOf, withOrder, type GiveDraft } from '../model'
+import { giveAmount, giveHeld, giveHides, isOver, looseOf, needKey, thingName, withOrder, type GiveDraft } from '../model'
 import type { Say } from '../say'
 import type { GiveState } from '../use-give'
 
@@ -26,7 +26,7 @@ export function GiveWindow({ state, say, onDraft, onPress, onAgain, onClose }: {
       icon={ArrowRight}
       tone="blue"
       title={t('give.title')}
-      subtitle={item ? t('give.sub', { thing: thingName(item), quantity: say.amount(usableOf(item), uom) }) : undefined}
+      subtitle={item ? t('give.sub', { thing: thingName(item), quantity: say.amount(looseOf(item), uom) }) : undefined}
       closeHeld={state.busy ? t('busy') : null}
       act={nothing || state.failed ? null : { words: amount ? t('give.press', { quantity: say.amount(amount, uom) }) : t('give.pressPlain'), icon: <Check size={14} aria-hidden />, onAct: onPress, held: held ? t(held.key, 'params' in held ? held.params : undefined) : null, busy: state.busy }}
     >
@@ -77,6 +77,7 @@ export function GiveWindow({ state, say, onDraft, onPress, onAgain, onClose }: {
                 <Input value={draft.shadeReason} maxLength={300} onChange={(event) => onDraft({ ...draft, shadeReason: event.target.value })} />
               </Field>
             ) : null}
+            {item.item.tracking !== 'HIDE' && Number(item.numbers.inRolls) > 0 ? <p className="fw-bn-hint">{t('give.rolls', { quantity: say.amount(item.numbers.inRolls, uom) })}</p> : null}
             {Number(item.numbers.onHold) > 0 ? <p className="fw-bn-hint">{t('give.onHold', { quantity: say.amount(item.numbers.onHold, uom) })}</p> : null}
           </>
         ) : null}

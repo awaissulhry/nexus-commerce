@@ -210,6 +210,9 @@ function arrangeRows(rows: readonly Row[], context: Context): ArrangedRow[] {
   })
 }
 
+/** A bank number is copied as one: its groups of four never part at the end of a line (spaces that do not break). */
+const accountWhole = (text: string): string => text.replace(/\b[A-Z]{2}\d{2}(?: [A-Z0-9]{1,4})+\b/g, (account) => account.replaceAll(' ', '\u00a0'))
+
 /** The smallest letters of a paper, points: what the law wants is printed to be read. */
 const SMALLEST = 6
 /** A letter is at most this many ems wide on the average of a number or a name, in both faces, bold too (measured); a "%" is wider. */
@@ -274,7 +277,7 @@ function contentOf(thing: Thing, band: boolean, context: Context, cell: Pick<Cel
     case 'pay': {
       const pay = document.pay
       if (!pay) return null
-      return words([line(theme.pay.heading, pay.heading), ...pay.lines.map((text, index) => line(index === 0 ? theme.pay.first : theme.pay.line, text))], { frame: 'BAR', frameInk: theme.pay.ownBar ? context.inkMine : theme.rule })
+      return words([line(theme.pay.heading, pay.heading), ...pay.lines.map((text, index) => line(index === 0 ? theme.pay.first : theme.pay.line, accountWhole(text)))], { frame: 'BAR', frameInk: theme.pay.ownBar ? context.inkMine : theme.rule })
     }
     case 'totals': {
       if (document.totals.length === 0) return null

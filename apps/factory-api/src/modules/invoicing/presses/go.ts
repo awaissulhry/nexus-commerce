@@ -1,14 +1,17 @@
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { isDomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { holdChecks } from '@nexus/factory-domain/receivables/reminders'
 import { PRESS_REFUSED, pressWaitMs, type PressOutcome, type PressRefused } from '@nexus/factory-domain/invoicing/presses/rules'
 import { events as pressEvents } from '@nexus/factory-domain/invoicing-presses/events'
 import { command, StaleVersionError, type CommandCaller } from '../../../core/command'
+import { mapError } from '../../../core/errors'
 import { serverClock, type Clock } from '../../../core/time'
 import type { FilesRuntime } from '../../../platform/files/service'
 import { processFiles } from '../../../platform/files/service'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
-import { approveReminder } from '../../receivables/reminders'
+import { passChecks } from '../../../platform/overrides/overrides'
+import { approveReminder, holdsNow } from '../../receivables/reminders'
 import { filesAfterIssue, issueInCommand } from '../issue'
 import { processSdi, type SdiRuntime } from '../sdi/runtime'
 import { sendToSdi } from '../sdi/send'
@@ -21,7 +24,8 @@ import { asPerson, lockPress, movePress, outcomeOf, PRESS_RIGHT, problemRows, re
  * with the rights they hold then:
  *
  *   1. ONE command: the record's row at the version that was pressed, the press's row, WAITING still → the number is taken (or the reminder
- *      approved and sent) and the press is ACTED. From here on Undo is refused. A refusal takes no number: the press is REFUSED with why.
+ *      approved and sent) and the press is ACTED. From here on Undo is refused. A refusal takes no number, whoever says it (a check here,
+ *      a rule of the database): the press is REFUSED with why. So is one that still fails at the job's last try: nobody waits for nothing.
  *   2. what follows, each part once and kept in `outcome`: the paper (its PDF), the tax office when asked, the mail when asked. A part that
  *      cannot be done now for good says why and the rest goes on; a paper that is not made yet is waited for (the job is tried again, and the
  *      event invoice.files_attached brings the worker back).
@@ -65,7 +69,11 @@ async function refuse(caller: CommandCaller, pressId: string, problem: readonly 
 function refusedFor(error: unknown): PressProblem[] | null {
   if (error instanceof StaleVersionError) return why('CHANGED')
   if (error instanceof NotFoundError) return why('GONE')
-  if (!isDomainError(error)) return null
+  if (!isDomainError(error)) {
+    // A rule of the database (a stop recorded this second, a race) says no as finally as a check does; anything else is tried again.
+    const mapped = mapError(error, 'office')
+    return mapped.unexpected || mapped.code !== 'conflict' ? null : problemRows(mapped.issues ?? [], mapped.message, mapped.code.toUpperCase())
+  }
   // The invoice has its number already: somebody issued the draft themselves.
   if (error.code === 'invalid_state' && !error.issues?.length) return why('ALREADY')
   return problemRows(error.issues ?? [], error.message, error.code.toUpperCase())
@@ -82,11 +90,13 @@ async function actOnInvoice(person: CommandCaller, row: PressRow, causationId: s
   })
 }
 
-async function actOnReminder(person: CommandCaller, row: PressRow): Promise<void> {
+async function actOnReminder(person: Awaited<ReturnType<typeof asPerson>>, row: PressRow): Promise<void> {
   const asked = askedOf(row)
-  await approveReminder(person, row.recordId, { version: row.recordVersion, send: true, ...(asked.subject ? { subject: asked.subject } : {}), ...(asked.body ? { body: asked.body } : {}) }, `press-remind.${row.id}`, async (tools) => {
+  await approveReminder(person, row.recordId, { version: row.recordVersion, send: true, ...(asked.subject ? { subject: asked.subject } : {}), ...(asked.body ? { body: asked.body } : {}) }, `press-remind.${row.id}`, async (tools, reminder) => {
     const press = await lockPress(tools, row.id)
     if (press.status !== 'WAITING') throw new NotWaiting()
+    // What came in since the press holds it too ("I paid", money, a stop): only what the person passed then is passed now.
+    await passChecks(tools, holdChecks(await holdsNow(tools.tx, person.factoryContext, reminder)), asked.override)
     await movePress(tools, press, 'ACTED', { outcome: {} })
   })
 }
@@ -169,6 +179,14 @@ export async function goPress(runtime: PressRuntime, system: CommandCaller, pres
   return 'done'
 }
 
+/** The job's last try failed too: a press that still waits is refused in words (nothing of it was done); one that acted stands as late. */
+async function giveUp(runtime: PressRuntime, system: CommandCaller, pressId: string, causationId: string): Promise<void> {
+  const row = await system.withClient((db) => readPress(db, pressId))
+  if (row?.status !== 'WAITING' || pressWaitMs(row.goesAt, runtime.clock.now()) > 0) return
+  await refuse(await asPerson(system, row.createdById, row.companyId, runtime.clock.now()), pressId, why('FAILED'), causationId)
+}
+
+const TRIES = 8
 const asked = pressEvents.find((event) => event.type === 'money_press.asked')!.payload
 
 /** The worker's handlers: a press whose seconds are over; an invoice whose paper was made while its press waited for it. */
@@ -178,11 +196,16 @@ export function pressHandlers(options: { readonly runtime?: () => PressRuntime }
     defineHandler({
       name: 'invoicing.pressGo',
       events: ['money_press.asked'],
-      attempts: 8,
+      attempts: TRIES,
       delayMs: (event, now) => pressWaitMs((event.payload as { goesAt: string }).goesAt, now),
       async handle(event, tools) {
         const { pressId } = asked.parse(event.payload) as { pressId: string }
-        await goPress(runtime(), tools.caller, pressId, event.eventId)
+        try {
+          await goPress(runtime(), tools.caller, pressId, event.eventId)
+        } catch (error) {
+          if (tools.attempt >= TRIES) await giveUp(runtime(), tools.caller, pressId, event.eventId)
+          throw error
+        }
       },
     }),
     defineHandler({

@@ -216,13 +216,32 @@ class Painter {
     return printableText(value, this.paper.letters)
   }
 
+  /**
+   * The words as they are drawn in a box `width` wide (the font and its size are set). Spaces that do not break hold a bank number together
+   * (look/arrange.ts); on the paper they are plain ones, so that every bank takes a number copied from it: the line ends here, before it.
+   */
+  private kept(value: string, width: number): string {
+    const said = this.say(value)
+    if (!said.includes('\u00a0')) return said
+    const lines = ['']
+    for (const word of said.split(' ')) {
+      const line = lines.at(-1)!
+      const longer = line === '' ? word : `${line} ${word}`
+      if (line !== '' && this.pdf.widthOfString(longer) > width) lines.push(word)
+      else lines[lines.length - 1] = longer
+    }
+    return lines.join('\n').replaceAll('\u00a0', ' ')
+  }
+
   private text(value: string, x: number, y: number, options: TextOptions): number {
-    this.pdf.font(this.face(options.bold)).fontSize(options.size).fillColor(options.ink).text(this.say(value), x, y, { lineGap: 1, width: options.width, ...(options.align && options.align !== 'left' ? { align: options.align } : {}), ...(options.italic ? { oblique: SLANT } : {}) })
+    this.pdf.font(this.face(options.bold)).fontSize(options.size).fillColor(options.ink)
+    this.pdf.text(this.kept(value, options.width), x, y, { lineGap: 1, width: options.width, ...(options.align && options.align !== 'left' ? { align: options.align } : {}), ...(options.italic ? { oblique: SLANT } : {}) })
     return this.pdf.y
   }
 
   private heightOf(value: string, width: number, bold: boolean | undefined, size: number): number {
-    return this.pdf.font(this.face(bold)).fontSize(size).heightOfString(this.say(value), { width, lineGap: 1 })
+    this.pdf.font(this.face(bold)).fontSize(size)
+    return this.pdf.heightOfString(this.kept(value, width), { width, lineGap: 1 })
   }
 
   private inkOf(type: Type): string {

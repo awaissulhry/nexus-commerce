@@ -43,5 +43,6 @@ export const manifest = defineManifest({
   'POST /inventory/receipts/:receiptId/supplier-ddt': { audiences: ['office'], permission: 'inventory.receive', scope: 'record' },
   // B-W2b-309 (SAL-306): goods a customer sends for its own orders (CUSTOMER_SUPPLIED, owned lots), and its lots sent back.
   'POST /inventory/receipts/customer': { audiences: ['office'], permission: 'inventory.receive', scope: 'record' },
+  'POST /inventory/receipts/customer/all': { audiences: ['office'], permission: 'inventory.receive', scope: 'record' },
   'POST /inventory/receipts/customer/returns': { audiences: ['office'], permission: 'inventory.receive', scope: 'record' },
 })

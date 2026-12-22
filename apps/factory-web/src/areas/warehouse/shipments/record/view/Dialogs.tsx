@@ -3,6 +3,8 @@
 import { useState } from 'react'
 import { CheckCircle2, CircleAlert, Lock } from 'lucide-react'
 import { Banner, Field, KeyValue, phraseMatches } from '@nexus/ui/components'
+import { LinkOnce } from '../../../../../lib/link-once/LinkOnce'
+import { useMailNow } from '../../../../../lib/mail-now/context'
 import { Button, Checkbox, Input, NumberStepper, Select, Spinner } from '@nexus/ui/primitives'
 import { ConfirmPhraseField, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
@@ -82,6 +84,8 @@ interface DialogProps {
 // ---- F-OS-201 (13-backend §7): the narrow model and acts of the dialogs both pages mount (the record passes its whole model: a
 // structural subtype, no refactor) ----
 export type DoorModel = Pick<ShipmentRecordModel, 'busy' | 'dialogProblem' | 'ddt' | 'backorder' | /* owb-ss3 */ 'handOverWarnings'>
+  /** Read by the record's page; the order's own window does not read it (it says the company's mail only). */
+  & Partial<Pick<ShipmentRecordModel, 'documents'>>
 export type DoorActions = Pick<ShipmentRecordActions, 'onDialog' | 'onUnpack' | 'onCancel' | 'onTakeOff' | 'onHandOver'>
 export interface DoorProps {
   shipment: Shipment
@@ -291,6 +295,7 @@ export function HandOverDialog({ shipment, model, actions }: DoorProps) {
   const go = handOverGoKey(warnings)
   const locale = useLocale()
   const ddt = model.ddt?.value ?? null
+  const mail = useMailNow()
   // F-OS-203 (B-OS-014): handed over now, or at the time it really left (not before it was packed or its DDT issued, not in the
   // future); more than a quarter of an hour ago says why (office words; the audit keeps it).
   const [at, setAt] = useState<HandOverAt>({ when: null, reason: '' })
@@ -307,7 +312,7 @@ export function HandOverDialog({ shipment, model, actions }: DoorProps) {
       <ul className="fw-sh-list">
         <li>{t('handOver.stock', { count: shipment.garments })}</li>
         <li>{ddt ? t('handOver.ddt', { number: ddt.number, start: formatDateTime(ddt.startAt, { locale }) }) : t('handOver.noDdt')}</li>
-        <li>{t('handOver.documents')}</li>
+        <li>{t(mail && !mail.ready ? 'handOver.documentsByHand' : model.documents?.value?.recipients.length === 0 ? 'handOver.documentsNoAddress' : 'handOver.documents')}</li>
         <li>{t('handOver.final')}</li>
       </ul>
       <Field label={own('door.handOver.when')} hint={own('door.handOver.whenHint')}>
@@ -593,15 +598,23 @@ function SendLinkDialog({ shipment, model, actions }: DialogProps) {
   const [picked, setPicked] = useState<string[]>(recipients.map((entry) => entry.contactId))
   const [days, setDays] = useState(LINK_EXPIRY_DAYS)
   const sent = model.sent
-  const held = model.busy ? t('held.busy') : picked.length === 0 ? t('link.held') : null
+  // No mail can carry it: the same press makes the link, and it stands here once, with Copy.
+  const mail = useMailNow()
+  const byHand = (mail !== null && !mail.ready) || recipients.length === 0
+  const held = model.busy ? t('held.busy') : picked.length === 0 && recipients.length > 0 ? t('link.held') : null
   const done = sent ? (
     <div className="fw-sh-stack">
       <p className="fw-sh-done">
-        <CheckCircle2 size={16} aria-hidden /> {t('link.sent', { count: sent.links.length })}
+        <CheckCircle2 size={16} aria-hidden /> {t(sent.links.some((link) => link.delivery === 'BY_HAND') ? 'link.made' : 'link.sent', { count: sent.links.length })}
       </p>
       <ul className="fw-sh-list">
         {sent.links.map((link) => (
-          <li key={link.linkId}>{t(link.delivery === 'SENT' ? 'link.sentTo' : 'link.notSent', { email: link.email, until: formatDate(link.expiresAt, { locale }) })}</li>
+          <li key={link.linkId}>
+            {link.delivery === 'BY_HAND'
+              ? t(link.email ? 'link.madeFor' : 'link.madeForNobody', { email: link.email ?? '', until: formatDate(link.expiresAt, { locale }) })
+              : t(link.delivery === 'SENT' ? 'link.sentTo' : 'link.notSent', { email: link.email ?? '', until: formatDate(link.expiresAt, { locale }) })}
+            {link.url && <LinkOnce url={link.url} />}
+          </li>
         ))}
         {sent.skipped.map((entry) => (
           <li key={entry.email}>{t(`link.skipped.${entry.reason}`, { email: entry.email })}</li>
@@ -610,8 +623,9 @@ function SendLinkDialog({ shipment, model, actions }: DialogProps) {
     </div>
   ) : undefined
   return (
-    <Frame title={t('link.title')} subtitle={shipment.number} held={held} go={() => actions?.onSendLink?.(picked, days)} goLabel={t('link.go', { count: picked.length })} onClose={close(actions)} problem={model.dialogProblem} done={done}>
+    <Frame title={t(byHand ? 'link.titleByHand' : 'link.title')} subtitle={shipment.number} held={held} go={() => actions?.onSendLink?.(picked, days)} goLabel={byHand ? t('link.make', { count: Math.max(1, picked.length) }) : t('link.go', { count: picked.length })} onClose={close(actions)} problem={model.dialogProblem} done={done}>
       <p>{t('link.what')}</p>
+      {byHand && <Banner tone="warning" title={t(recipients.length === 0 ? 'link.noAddress' : 'link.noMail')}>{t('link.byHand')}</Banner>}
       <fieldset className="fw-sh-fieldset">
         <legend className="fw-sh-h3">{t('link.to')}</legend>
         {recipients.map((recipient) => (
@@ -626,7 +640,7 @@ function SendLinkDialog({ shipment, model, actions }: DialogProps) {
       <Field label={t('link.days')} hint={t('link.daysHint', { max: LINK_EXPIRY_DAYS })}>
         <NumberStepper size="sm" min={1} max={LINK_EXPIRY_DAYS} value={days} onChange={setDays} decrementLabel={t('link.fewer')} incrementLabel={t('link.more')} />
       </Field>
-      <p className="fw-sh-hint">{t('link.resendNote')}</p>
+      <p className="fw-sh-hint">{t(byHand ? 'link.againNote' : 'link.resendNote')}</p>
     </Frame>
   )
 }

@@ -253,6 +253,8 @@ model CompanyEInvoiceSettings {
   stampDutyOn            Boolean                  @default(false)
   declarationsOfIntentOn Boolean                  @default(false)
   selfInvoicesOn         Boolean                  @default(false)
+  /// By how many days an issued invoice is at the tax office (1 to 30; the company's adviser confirms it).
+  sendWithinDays         Int                      @default(12)
   version                Int                      @default(1)
   createdAt              DateTime                 @default(now()) @db.Timestamptz(3)
   updatedAt              DateTime                 @default(now()) @updatedAt @db.Timestamptz(3)

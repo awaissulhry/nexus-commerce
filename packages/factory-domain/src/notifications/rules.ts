@@ -105,6 +105,9 @@ export const MESSAGE_TEMPLATES = {
   'notifications.mailbox.stopped': { en: 'No mail leaves from {title} any more: connect the mailbox again', it: 'Da {title} non parte più nessuna email: ricollega la casella' },
   'notifications.mailbox.full': { en: 'Today’s mails from {title} are used up: papers and messages wait and go by themselves', it: 'Le email di oggi da {title} sono finite: documenti e messaggi aspettano e partono da soli' },
   'notifications.mailbox.codes': { en: 'Too many sign-in codes were asked for today: no more go from {title} until tomorrow. Give a link by hand', it: 'Oggi sono stati chiesti troppi codici di accesso: da {title} non ne partono altri fino a domani. Dai un link a mano' },
+  'notifications.mailbox.links': { en: 'Today’s mails from {title} are used up: a mail with a link (a quote, a purchase order) did not go. Raise the limit, then send it again', it: 'Le email di oggi da {title} sono finite: un’email con un link (un preventivo, un ordine di acquisto) non è partita. Alza il limite, poi inviala di nuovo' },
+  'notifications.mailbox.refuses': { en: 'The mail service takes no mail from {title}: open the mailbox in your browser, a message there often says why', it: 'Il servizio di posta non prende le email da {title}: apri la casella nel browser, spesso un messaggio dice perché' },
+  'notifications.mailbox.limitSet': { en: '{actor} set the limit of {title} to {count} mails in 24 hours', it: '{actor} ha messo il limite di {title} a {count} email in 24 ore' },
   'notifications.mailbox.silent': { en: 'No mail leaves from {title} now: the mail service does not answer. The app tries again by itself', it: 'Da {title} ora non parte nessuna email: il servizio di posta non risponde. L’app riprova da sola' },
   // Somebody changed how the factory's mails leave: to the others who manage the connections (never to who did it).
   'notifications.mailbox.connected': { en: '{actor} connected the mailbox {title}: mails leave from it now', it: '{actor} ha collegato la casella {title}: ora le email partono da lì' },
@@ -148,6 +151,8 @@ export const MESSAGE_TEMPLATES = {
   // B-W2b-125 (modules/safety/incidents/notices.ts): a new incident report to the safety roles ({title}: the kind), an INAIL
   // filing's reminder before its 48-hour deadline and at it ({title}: the deadline, Europe/Rome). Never the person.
   'notifications.safety.incidentReported': { en: 'New report {record}: {title}', it: 'Nuova segnalazione {record}: {title}' },
+  'notifications.safety.hurtCallReport': { en: '{record}: somebody called for a person who is hurt. Make the report, or say why not, by {title}', it: '{record}: qualcuno ha chiamato per una persona ferita. Fai la segnalazione, o di’ perché no, entro {title}' },
+  'notifications.safety.hurtCallLate': { en: '{record}: the report of the call for a hurt person is late: it was due by {title}', it: '{record}: la segnalazione della chiamata per una persona ferita è in ritardo: era da fare entro {title}' },
   'notifications.safety.inailDue': { en: 'INAIL report for {record} due by {title}', it: 'Comunicazione INAIL per {record} da inviare entro {title}' },
   'notifications.safety.inailLate': { en: 'INAIL report for {record} is late: it was due by {title}', it: 'Comunicazione INAIL per {record} in ritardo: era da inviare entro {title}' },
   // B-W2b-177 (platform/files/expiry/notices.ts): a document of a record stops being valid soon, 30 then 7 days before

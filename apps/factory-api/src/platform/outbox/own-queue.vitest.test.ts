@@ -9,7 +9,7 @@ import { shipDocumentsHandler } from '../../modules/shipping/documents/handler'
 import { trackingLinkHandler } from '../../modules/shipping/tracking-link/handler'
 import { quietAskMailHandler } from '../approvals-out/quiet-mail'
 import { instantMailHandler, notificationsHandler } from '../notifications/fan-out'
-import { partnerNotificationsHandler } from '../portal/notifications/fan-out'
+import { partnerInstantMailHandler, partnerNotificationsHandler } from '../portal/notifications/fan-out'
 import { sharesNotifyHandler } from '../shares/notify'
 import { defineHandler, dispatchEvent } from './dispatch'
 
@@ -27,8 +27,11 @@ describe('the queue of a handler', () => {
   })
 
   it('holds every handler that visits a mail service itself, and never the bell of a help call', () => {
-    const mails = [emailSendHandler(), instantMailHandler(), requestReceiptHandler(), approvedSendHandler(), customerNoticeHandler(), shipDocumentsHandler(), trackingLinkHandler(), quietAskMailHandler(), sharesNotifyHandler(), partnerNotificationsHandler({ cookieSecret: () => 'made-up' })]
+    const mails = [emailSendHandler(), instantMailHandler(), requestReceiptHandler(), approvedSendHandler(), customerNoticeHandler(), shipDocumentsHandler(), trackingLinkHandler(), quietAskMailHandler(), sharesNotifyHandler(), partnerInstantMailHandler({ cookieSecret: () => 'made-up' })]
     expect(mails.filter((handler) => handler.queue !== 'mail-sends').map((handler) => handler.name)).toEqual([])
     expect([notificationsHandler().queue, notificationsHandler().events.includes('help_call.raised')]).toEqual([undefined, true])
+    // Nor the customers' own bell: its mails follow in their queue.
+    const bell = partnerNotificationsHandler({ cookieSecret: () => 'made-up' })
+    expect([bell.queue, bell.events.includes('partner_notification.created')]).toEqual([undefined, false])
   })
 })

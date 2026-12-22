@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { addDays } from '@nexus/factory-domain/people/employees/rules'
+import { syncAllTenants } from '../../../platform/auth/roles/sync'
 import { addTenant, addUser, Browser, enrolTotp, notBehindSystemClock, startHarness, stepUp, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { switchOnPerformance } from '../privacy/testing/performance-gate'
 
@@ -396,9 +397,11 @@ describe('leaving and coming back', () => {
     const here = await rowOf(owner, 'Rita Return')
     expect(here).toMatchObject({ employeeId, since: today, team: { name: 'Cutting team' }, floor: { workerId, active: true, pin: 'TO_CHOOSE', roles: [{ key: 'operator' }] }, cameBack: { stayId: came.stayId } })
 
-    // The mistake: everything stands as before, the badge of the press is dead.
+    // The mistake: everything stands as before, the badge of the press is dead; so is a PIN they chose in those minutes, before any sign-in.
+    await ok(tablet.post('/floor/first-pin', { badgeCode: came.badges[0].code, newPin: '905173' }))
     await ok(owner.post(`/people/employees/${employeeId}/came-back/take-back`, { stayId: came.stayId }))
     expect(await rowOf(owner, 'Rita Return')).toMatchObject({ state: 'LEFT', leftOn: lastDay, team: null, floor: { active: false } })
+    expect(await admin(`SELECT "pinHash" FROM "Worker" WHERE id = $1`, [workerId])).toEqual([{ pinHash: null }])
     expect((await tablet.post('/floor/first-pin', { badgeCode: came.badges[0].code, newPin: PIN })).status).toBe(401)
     expect((await owner.post(`/people/employees/${employeeId}/came-back/take-back`, { stayId: came.stayId })).status).toBe(409)
 
@@ -426,6 +429,60 @@ describe('leaving and coming back', () => {
     await stepped(owner)
     expect(await ok(owner.post(`/people/employees/${employeeId}/came-back`, { version: left.employeeVersion, firstDay: addDays(today, 30) }))).toMatchObject({ floor: 'NEEDED', badges: [], pins: [] })
     expect(await rowOf(owner, 'Lena Later')).toMatchObject({ state: 'STARTS', floor: { active: false, badge: null } })
+  })
+
+  it('after the last day an open step is no button for nobody: the row does not say that HR does it', async () => {
+    const ola = await addUser(h, tenant, { email: 'ola@example.com', role: 'sales' })
+    const made = await ok(hr.post('/people/employees/from-user', { siteId: site.id, userId: ola.id, firstName: 'Ola', lastName: 'Officeleaver', startDate: '2026-01-05' }), 201)
+    await ok(hr.post(`/people/employees/${made.employee.id}/leaving`, { lastWorkingDay: addDays(today, -1), onlyNeeded: true }), 201)
+    // The office login is still open: whoever may close it has the button, the others read who does; nobody can say "Stays" any more.
+    for (const reader of [hr, supervisor]) {
+      const row = (await ok(reader.get('/people/everybody'))).people.find((one: any) => one.name === 'Ola Officeleaver')
+      if (row) expect(row).toMatchObject({ state: 'LEAVES', needs: ['OFFICE_OPEN'], act: null, waitsFor: 'CLOSE_OFFICE', leaving: { openSteps: 1 } })
+    }
+    expect(await rowOf(owner, 'Ola Officeleaver')).toMatchObject({ act: 'CLOSE_OFFICE', office: { status: 'ACTIVE' } })
+  })
+
+  it('who left and can still sign in to the office stands on Today and in the list until somebody closes it, also when that step was skipped', async () => {
+    const olga = await addUser(h, tenant, { email: 'olga@example.com', role: 'sales' })
+    const made = await ok(hr.post('/people/employees/from-user', { siteId: site.id, userId: olga.id, firstName: 'Olga', lastName: 'Stillopen', startDate: '2026-01-05' }), 201)
+    const { leaver } = await ok(hr.post(`/people/employees/${made.employee.id}/leaving`, { lastWorkingDay: addDays(today, -1), onlyNeeded: true }), 201)
+    const step = leaver.steps.find((one: any) => one.kind === 'ACCESS_ENDED')
+    await ok(hr.post(`/people/leavers/${leaver.id}/steps/${step.id}/skip`, { version: leaver.version, reason: 'Made-up: later' }))
+    const todayOf = async (reader: Browser) => ((await ok(reader.get('/home/today?limit=200&kind=LEFT_SIGN_IN_OPEN'))).items as any[]).map((item) => item.record.label)
+    const row = await rowOf(owner, 'Olga Stillopen')
+    expect(row).toMatchObject({ state: 'LEFT', needs: ['OFFICE_OPEN'], act: 'CLOSE_OFFICE', office: { status: 'ACTIVE' }, may: { comeBack: true } })
+    expect(await todayOf(owner)).toEqual(expect.arrayContaining(['Olga Stillopen', 'Ola Officeleaver']))
+    // Whoever cannot close it is not asked.
+    expect(await todayOf(hr)).toEqual([])
+    // One press: nobody signs in any more, the row is as every old name, and Today is empty of them.
+    await stepped(owner)
+    await ok(owner.post(`/auth/users/${olga.id}/deactivate`, { version: row.office.version, reason: 'They left.' }))
+    expect(await rowOf(owner, 'Olga Stillopen')).toMatchObject({ state: 'LEFT', needs: [], act: 'CAME_BACK', office: { status: 'DEACTIVATED' } })
+    expect(await todayOf(owner)).not.toContain('Olga Stillopen')
+  })
+
+  it('a release that lets a ready-made role sign stops the PIN of who holds it; who signed before keeps theirs', async () => {
+    await stepped(owner)
+    const made = await ok(add(owner, [['Nina', 'Newsigner'], ['Olaf', 'Oldsigner']], { departmentId }), 201)
+    for (const [index, pin] of ['730562', '905174'].entries()) expect((await chooseAndSignIn(made.badges[index].code, pin)).status).toBe(200)
+    const [nina, olaf] = made.people as { workerId: string }[]
+    // Before the release: the leader's role signs nothing. Nina holds it, and so does Olaf beside the inspector's.
+    const roleId = async (key: string) => (await admin(`SELECT id FROM "Role" WHERE "tenantId" = $1 AND key = $2`, [tenant.id, key]))[0]!.id
+    const before = await admin(`SELECT permissions FROM "Role" WHERE id = $1`, [await roleId('team_leader')])
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "Role" SET permissions = '{floor.work}' WHERE id = '${await roleId('team_leader')}'; END $$`)
+    for (const [workerId, keys] of [[nina!.workerId, ['team_leader']], [olaf!.workerId, ['team_leader', 'floor_inspector']]] as const)
+      for (const key of keys) await admin(`INSERT INTO "WorkerRole" (id, "tenantId", "siteId", "workerId", "roleId", "grantedById", "createdAt") VALUES ($1, $2, $3, $4, $5, $6, now())`, [newId(), tenant.id, site.id, workerId, await roleId(key), newId()])
+    const synced = await syncAllTenants({ database: h.database, log: { info: () => undefined, warn: () => undefined, error: () => undefined } as never, clock: h.clock })
+    expect(synced).toMatchObject({ failed: 0, changed: 1 })
+    expect((await admin(`SELECT permissions FROM "Role" WHERE id = $1`, [await roleId('team_leader')]))[0]!.permissions.sort()).toEqual([...before[0]!.permissions].sort())
+    const pins = await admin(`SELECT id, "pinHash" IS NOT NULL AS has FROM "Worker" WHERE id = ANY($1::uuid[])`, [[nina!.workerId, olaf!.workerId]])
+    expect(Object.fromEntries(pins.map((row) => [row.id, row.has]))).toEqual({ [nina!.workerId]: false, [olaf!.workerId]: true })
+    expect((await tablet.post('/floor/sign-in', { badgeCode: made.badges[0].code, pin: '730562' })).status).toBe(401)
+    // And the badge alone does not choose a new one: the office tells it.
+    expect((await ok(tablet.post('/floor/badge-check', { badgeCode: made.badges[0].code }))).choosesPin).toBe(false)
+    // Another run finds nothing to change and stops nothing.
+    expect(await syncAllTenants({ database: h.database, log: { info: () => undefined, warn: () => undefined, error: () => undefined } as never, clock: h.clock })).toMatchObject({ changed: 0 })
   })
 
   it('HR opens the record; the sign-in waits for who keeps the badges', async () => {
@@ -508,6 +565,59 @@ describe('the office login', () => {
     expect(await ok(owner.post(`/auth/users/${id}/open-again`))).toMatchObject({ delivery: 'sent', rolesBack: 1, rolesLeft: [] })
     const invited = (await list(owner)).people.find((row: any) => row.office?.userId === id)
     expect(invited).toMatchObject({ state: 'INVITED', act: 'SEND_AGAIN', office: { roles: ['Sales'] } })
+  })
+})
+
+describe('a team of the people who exist', () => {
+  const worker = async (who: Browser, displayName: string) => {
+    await stepped(who)
+    return (await ok(who.post('/auth/floor/workers', { siteId: site.id, displayName, roleIds: [operatorRole] }))).id as string
+  }
+  const added = async (who: Browser, displayName: string) => {
+    await stepped(who)
+    return ok(who.post('/auth/floor/workers', { siteId: site.id, displayName, roleIds: [operatorRole] }))
+  }
+  const recordOf = async (workerId: string) => (await admin(`SELECT "employeeId"::text AS id FROM "Worker" WHERE id = $1`, [workerId]))[0]!.id as string | null
+
+  it('a floor worker who is added gets the staff record in the same act, where the one who adds keeps records; never a second one', async () => {
+    const tariq = await worker(owner, 'Tariq Leader')
+    expect(await recordOf(tariq)).not.toBeNull()
+    expect(await rowOf(owner, 'Tariq Leader')).toMatchObject({ needs: expect.not.arrayContaining(['RECORD']) })
+    // The floor supervisor keeps no records: as before, the row says that the record is missing.
+    expect(await recordOf(await worker(supervisor, 'Sana Stitcher'))).toBeNull()
+    // One word is no name of a record; and somebody of this name in the register is most likely the same person.
+    expect(await recordOf(await worker(owner, 'Mononym'))).toBeNull()
+    await ok(hr.post('/people/employees', { siteId: site.id, firstName: 'Nadia', lastName: 'Known', locale: 'en', startDate: '2026-01-05' }), 201)
+    const nadia = await added(owner, 'nadia known')
+    expect(await recordOf(nadia.id)).toBeNull()
+    // Said in the answer: until somebody joins the two, "Leaves…" on the record does not stop this badge.
+    expect(nadia.sameName).toEqual({ employeeId: expect.any(String), name: 'Nadia Known' })
+    expect((await added(owner, 'Nobody Alike')).sameName).toBeNull()
+  })
+
+  it('is made in one press with its people and its leader, by the role that keeps teams; nobody gets a new right', async () => {
+    const manager = await signedIn('manager@example.com', 'production_manager')
+    const [amir, bilal, ceri] = [await worker(owner, 'Amir Alpha'), await worker(owner, 'Bilal Beta'), await worker(supervisor, 'Ceri Gamma')]
+    const people = [{ employeeId: (await recordOf(amir))!, leads: true }, { workerId: bilal }]
+    // A worker without a record: the production manager may not make one, and nothing of the press stays.
+    const refused = await manager.post('/people/teams/with-people', { siteId: site.id, name: 'Red team', people: [...people, { workerId: ceri }] })
+    expect(refused.status).toBe(409)
+    expect(refused.body.error.message).toContain('Ceri Gamma has no staff record yet')
+    expect(await admin(`SELECT 1 FROM "Team" WHERE name = 'Red team'`)).toEqual([])
+
+    const made = await ok(manager.post('/people/teams/with-people', { siteId: site.id, name: 'Red team', people }), 201)
+    expect(made).toMatchObject({ came: ['Amir Alpha', 'Bilal Beta'], recordsMade: 0, team: { name: 'Red team', code: 'RED-TEAM', lead: { name: 'Amir Alpha' }, members: expect.arrayContaining([expect.objectContaining({ name: 'Bilal Beta' })]) } })
+    // It takes orders like every team: that is what it was made for.
+    expect(await admin(`SELECT "takesOrders" AS takes FROM "Team" WHERE id = $1`, [made.team.id])).toEqual([{ takes: true }])
+    expect((await manager.post('/people/teams/with-people', { siteId: site.id, name: 'red team', people: [] })).body.error.issues[0].path).toBe('refusal/NAME_TAKEN')
+
+    // Who may keep records brings the worker without one in the same press; the leader changes with it, one leader only.
+    const more = await ok(owner.post(`/people/teams/${made.team.id}/people`, { people: [{ workerId: ceri, leads: true }] }))
+    expect(more).toMatchObject({ came: ['Ceri Gamma'], recordsMade: 1, team: { lead: { name: 'Ceri Gamma' } } })
+    expect(more.team.members).toHaveLength(3)
+    expect((await manager.post(`/people/teams/${made.team.id}/people`, { people: [{ workerId: bilal, leads: true }, { workerId: amir, leads: true }] })).status).toBe(400)
+    // Sales keeps no teams.
+    expect((await (await signedIn('sal@example.com', 'sales')).post('/people/teams/with-people', { siteId: site.id, name: 'Blue team', people: [] })).status).toBe(403)
   })
 })
 
