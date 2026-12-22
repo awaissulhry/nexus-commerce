@@ -326,7 +326,7 @@ describe('decline (the whole order, or every line it cannot deliver)', () => {
       [
         'Cannot deliver any line of the order.',
         `Line 10: cannot deliver (asked 105 ft² by ${addDays(today(), 30)}). Reason: Fermo produzione`,
-        `Line 20: cannot deliver (asked 24 PCS by ${addDays(today(), 35)}). Reason: Fermo produzione`,
+        `Line 20: cannot deliver (asked 24 pcs by ${addDays(today(), 35)}). Reason: Fermo produzione`,
       ].join('\n'),
     )
     expect(await one('SELECT action FROM "LinkEvidence" e JOIN "OneOffLink" l ON l.id = e."linkId" WHERE l."recordId" = $1', [order.id])).toEqual({ action: 'DECLINED' })
@@ -381,7 +381,7 @@ describe('changes per line are a proposal: the buyer accepts or refuses it (SCM-
       [
         `The supplier proposed changes to ${order.number} through its link by Mario Rossi (their reference OC-5000): 2 later dates · 1 other quantity · 1 split.`,
         `Line 10: in two deliveries, 50 ft² by ${addDays(today(), 32)} and 55 ft² by ${addDays(today(), 40)} (asked 105 ft² by ${addDays(today(), 30)}). Reason: Due bagni di tintura`,
-        `Line 20: 12 PCS by ${addDays(today(), 38)} (asked 24 PCS by ${addDays(today(), 35)}). Reason: Solo 12 a magazzino`,
+        `Line 20: 12 pcs by ${addDays(today(), 38)} (asked 24 pcs by ${addDays(today(), 35)}). Reason: Solo 12 a magazzino`,
         'Their note: Possiamo anticipare la prima parte.',
         'Accept or refuse them on the order: until then nothing is confirmed and the plan keeps the dates asked.',
       ].join('\n'),
