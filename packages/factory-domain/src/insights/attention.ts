@@ -133,6 +133,8 @@ export const ATTENTION_KINDS = [
   'MACHINE_BROKEN',
   // A call for a hurt person is closed and has no report: for the safety people, until they make it or say why not.
   'HURT_REPORT',
+  // Somebody who left can still sign in to the office: for whoever may close it, until they do.
+  'LEFT_SIGN_IN_OPEN',
 ] as const
 export type AttentionKind = (typeof ATTENTION_KINDS)[number]
 
@@ -466,6 +468,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: [SAFETY_INCIDENTS_MANAGE],
     decide: 'OPEN',
     live: ['help_call.answered', 'incident.reported', 'incident.changed'],
+  }),
+  // Office sign-ins of people who left (modules/insights/sources/left-sign-ins.ts), closed on People › Everybody.
+  LEFT_SIGN_IN_OPEN: rule({
+    kind: 'LEFT_SIGN_IN_OPEN',
+    category: 'ALERT',
+    label: 'People who left and can still sign in',
+    view: 'users.view',
+    act: ['users.deactivate'],
+    decide: 'OPEN',
+    live: ['leaver.started', 'leaver.step_done', 'leaver.ended'],
   }),
   // B-W2b-307: an SMV change proposed by someone else, waiting for a second person (never its proposer).
   SMV_CHANGE: rule({

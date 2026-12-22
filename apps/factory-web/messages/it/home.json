@@ -117,7 +117,8 @@
       "WORK_ORDER_CHANGE": "Modifiche degli ordini di lavoro da applicare",
       "DESIGNER_WAITS": "Parole e grafiche dei designer da guardare e inviare",
       "MACHINE_BROKEN": "Macchine che aspettano qualcuno",
-      "HURT_REPORT": "Chiamate per una persona ferita senza segnalazione"
+      "HURT_REPORT": "Chiamate per una persona ferita senza segnalazione",
+      "LEFT_SIGN_IN_OPEN": "Chi è uscito e può ancora entrare"
     },
     "severity": {
       "HIGH": "Urgente",
@@ -687,7 +688,10 @@
       "why.MACHINE_BROKEN.plant_requests_triage": "Rispondi tu a quello che i reparti segnalano sulle macchine.",
       "HURT_REPORT.WAITS": "{place}: il {calledAt} qualcuno ha chiamato per una persona ferita. Non c’è ancora una segnalazione.",
       "HURT_REPORT.blocks": "La legge conta dall’infortunio: fai la segnalazione, o di’ perché non serve.",
-      "why.HURT_REPORT.safety_incidents_manage": "Tieni tu gli incidenti di questa sede."
+      "LEFT_SIGN_IN_OPEN.OPEN": "L’ultimo giorno di {name} è stato il {day}. L’accesso all’ufficio funziona ancora.",
+      "LEFT_SIGN_IN_OPEN.blocks": "Può ancora leggere quello che legge l’ufficio: chiudi l’accesso.",
+      "why.HURT_REPORT.safety_incidents_manage": "Tieni tu gli incidenti di questa sede.",
+      "why.LEFT_SIGN_IN_OPEN.users_deactivate": "Tieni tu gli accessi."
     },
     "actions": {
       "menu": "Azioni su {record}",

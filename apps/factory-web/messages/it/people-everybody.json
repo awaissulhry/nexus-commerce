@@ -47,6 +47,7 @@
     "none": "Nessun accesso"
   },
   "need": {
+    "OFFICE_OPEN": "Accesso all’ufficio ancora aperto",
     "RECORD": "Nessuna scheda",
     "SKILL": "Nessun reparto"
   },
@@ -92,7 +93,8 @@
     "SET_SKILL": "Dai un reparto…",
     "STAYS": "Resta",
     "CAME_BACK": "È tornato…",
-    "OPEN_AGAIN": "Riapri"
+    "OPEN_AGAIN": "Riapri",
+    "CLOSE_OFFICE": "Chiudi l’accesso all’ufficio"
   },
   "waits": {
     "badges": "Lo fa il responsabile di reparto",
@@ -153,7 +155,7 @@
     "since": "dal {day}",
     "pinOwnAt": "Suo · scelto {day}, {time} su {tablet}",
     "pinOwnOn": "Suo · scelto {day}, {time}",
-    "ownerOnly": "Vede soldi che tu non vedi: solo il Titolare dà un telefono nuovo.",
+    "ownerOnly": "Vede soldi, o lavora dove tu non segui gli accessi: un telefono nuovo lo dà il Titolare, o chi li segue.",
     "pinToTell": "Nessuno. Firma con il PIN: creane uno e diglielo"
   },
   "office": {
@@ -262,7 +264,9 @@
     "tasks_one": "{count} compito è aperto. Passalo a qualcuno.",
     "tasks_other": "{count} compiti sono aperti. Passali a qualcuno.",
     "office": "L'accesso ufficio resta aperto finché qualcuno non lo chiude.",
-    "invitation": "Ha un invito aperto per l’ufficio. Ritiralo in Utenti."
+    "invitation": "Ha un invito aperto per l’ufficio. Ritiralo in Utenti.",
+    "subPastOffice": "L’ultimo giorno è passato: badge, PIN e squadra si fermano ora. L’accesso all’ufficio resta aperto: chiudilo sulla sua riga.",
+    "sameName": "Un accesso di reparto ha lo stesso nome e nessuna scheda del personale: {names}. Se è la stessa persona, uniscili prima (“Crea la scheda”): altrimenti quel badge continua a funzionare."
   },
   "back": {
     "title": "{name} è tornato",
@@ -373,10 +377,12 @@
     "takenBack_one": "1 persona tolta.",
     "takenBack_other": "{count} persone tolte.",
     "takenBackSome_one": "1 persona tolta. Restano: {names}.",
-    "takenBackSome_other": "{count} persone tolte. Restano: {names}."
+    "takenBackSome_other": "{count} persone tolte. Restano: {names}.",
+    "officeClosed": "{name} non può più entrare in ufficio. Per tornare indietro: “Riapri”."
   },
   "reason": {
-    "stays": "Resta"
+    "stays": "Resta",
+    "left": "È uscita dall’azienda."
   },
   "problem": {
     "read": "Non è stato possibile leggere le persone. Niente è perso.",

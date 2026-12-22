@@ -117,7 +117,8 @@
       "WORK_ORDER_CHANGE": "Work order changes to apply",
       "DESIGNER_WAITS": "Words and designs of designers to look at and send",
       "MACHINE_BROKEN": "Machines that wait for somebody",
-      "HURT_REPORT": "Calls for a hurt person without a report"
+      "HURT_REPORT": "Calls for a hurt person without a report",
+      "LEFT_SIGN_IN_OPEN": "People who left and can still sign in"
     },
     "severity": {
       "HIGH": "Urgent",
@@ -687,7 +688,10 @@
       "why.MACHINE_BROKEN.plant_requests_triage": "You answer what the benches report about machines.",
       "HURT_REPORT.WAITS": "{place}: somebody called for a person who is hurt on {calledAt}. There is no report yet.",
       "HURT_REPORT.blocks": "The law counts from the accident: make the report, or say why there is none.",
-      "why.HURT_REPORT.safety_incidents_manage": "You keep this site's incidents."
+      "LEFT_SIGN_IN_OPEN.OPEN": "The last day of {name} was {day}. Their office sign-in still works.",
+      "LEFT_SIGN_IN_OPEN.blocks": "They can still read what the office reads: close the sign-in.",
+      "why.HURT_REPORT.safety_incidents_manage": "You keep this site's incidents.",
+      "why.LEFT_SIGN_IN_OPEN.users_deactivate": "You look after the sign-ins."
     },
     "actions": {
       "menu": "Actions on {record}",

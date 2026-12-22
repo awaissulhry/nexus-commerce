@@ -33,6 +33,7 @@ import { reminders } from './reminders'
 import { workOrderChanges } from './work-order-changes'
 import { designerWaits } from './designer-waits'
 import { hurtReports } from './hurt-reports'
+import { leftSignIns } from './left-sign-ins'
 import { machinesBroken } from './machines'
 
 /** One source per kind of Today (factory-domain insights/attention ATTENTION_KINDS). */
@@ -86,4 +87,6 @@ export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
   MACHINE_BROKEN: machinesBroken,
   // Closed calls for a hurt person without a report.
   HURT_REPORT: hurtReports,
+  // People who left and can still sign in to the office.
+  LEFT_SIGN_IN_OPEN: leftSignIns,
 })

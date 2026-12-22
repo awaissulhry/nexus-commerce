@@ -435,12 +435,31 @@ describe('leaving and coming back', () => {
     const ola = await addUser(h, tenant, { email: 'ola@example.com', role: 'sales' })
     const made = await ok(hr.post('/people/employees/from-user', { siteId: site.id, userId: ola.id, firstName: 'Ola', lastName: 'Officeleaver', startDate: '2026-01-05' }), 201)
     await ok(hr.post(`/people/employees/${made.employee.id}/leaving`, { lastWorkingDay: addDays(today, -1), onlyNeeded: true }), 201)
-    // The office login is still open: somebody closes it; until then the leaving is not done, and nobody can say "Stays" any more.
-    for (const reader of [owner, hr, supervisor]) {
+    // The office login is still open: whoever may close it has the button, the others read who does; nobody can say "Stays" any more.
+    for (const reader of [hr, supervisor]) {
       const row = (await ok(reader.get('/people/everybody'))).people.find((one: any) => one.name === 'Ola Officeleaver')
-      if (row) expect(row).toMatchObject({ state: 'LEAVES', act: null, waitsFor: null, leaving: { openSteps: 1 } })
+      if (row) expect(row).toMatchObject({ state: 'LEAVES', needs: ['OFFICE_OPEN'], act: null, waitsFor: 'CLOSE_OFFICE', leaving: { openSteps: 1 } })
     }
-    expect(await rowOf(owner, 'Ola Officeleaver')).toBeDefined()
+    expect(await rowOf(owner, 'Ola Officeleaver')).toMatchObject({ act: 'CLOSE_OFFICE', office: { status: 'ACTIVE' } })
+  })
+
+  it('who left and can still sign in to the office stands on Today and in the list until somebody closes it, also when that step was skipped', async () => {
+    const olga = await addUser(h, tenant, { email: 'olga@example.com', role: 'sales' })
+    const made = await ok(hr.post('/people/employees/from-user', { siteId: site.id, userId: olga.id, firstName: 'Olga', lastName: 'Stillopen', startDate: '2026-01-05' }), 201)
+    const { leaver } = await ok(hr.post(`/people/employees/${made.employee.id}/leaving`, { lastWorkingDay: addDays(today, -1), onlyNeeded: true }), 201)
+    const step = leaver.steps.find((one: any) => one.kind === 'ACCESS_ENDED')
+    await ok(hr.post(`/people/leavers/${leaver.id}/steps/${step.id}/skip`, { version: leaver.version, reason: 'Made-up: later' }))
+    const todayOf = async (reader: Browser) => ((await ok(reader.get('/home/today?limit=200&kind=LEFT_SIGN_IN_OPEN'))).items as any[]).map((item) => item.record.label)
+    const row = await rowOf(owner, 'Olga Stillopen')
+    expect(row).toMatchObject({ state: 'LEFT', needs: ['OFFICE_OPEN'], act: 'CLOSE_OFFICE', office: { status: 'ACTIVE' }, may: { comeBack: true } })
+    expect(await todayOf(owner)).toEqual(expect.arrayContaining(['Olga Stillopen', 'Ola Officeleaver']))
+    // Whoever cannot close it is not asked.
+    expect(await todayOf(hr)).toEqual([])
+    // One press: nobody signs in any more, the row is as every old name, and Today is empty of them.
+    await stepped(owner)
+    await ok(owner.post(`/auth/users/${olga.id}/deactivate`, { version: row.office.version, reason: 'They left.' }))
+    expect(await rowOf(owner, 'Olga Stillopen')).toMatchObject({ state: 'LEFT', needs: [], act: 'CAME_BACK', office: { status: 'DEACTIVATED' } })
+    expect(await todayOf(owner)).not.toContain('Olga Stillopen')
   })
 
   it('a release that lets a ready-made role sign stops the PIN of who holds it; who signed before keeps theirs', async () => {
@@ -554,6 +573,10 @@ describe('a team of the people who exist', () => {
     await stepped(who)
     return (await ok(who.post('/auth/floor/workers', { siteId: site.id, displayName, roleIds: [operatorRole] }))).id as string
   }
+  const added = async (who: Browser, displayName: string) => {
+    await stepped(who)
+    return ok(who.post('/auth/floor/workers', { siteId: site.id, displayName, roleIds: [operatorRole] }))
+  }
   const recordOf = async (workerId: string) => (await admin(`SELECT "employeeId"::text AS id FROM "Worker" WHERE id = $1`, [workerId]))[0]!.id as string | null
 
   it('a floor worker who is added gets the staff record in the same act, where the one who adds keeps records; never a second one', async () => {
@@ -565,7 +588,11 @@ describe('a team of the people who exist', () => {
     // One word is no name of a record; and somebody of this name in the register is most likely the same person.
     expect(await recordOf(await worker(owner, 'Mononym'))).toBeNull()
     await ok(hr.post('/people/employees', { siteId: site.id, firstName: 'Nadia', lastName: 'Known', locale: 'en', startDate: '2026-01-05' }), 201)
-    expect(await recordOf(await worker(owner, 'nadia known'))).toBeNull()
+    const nadia = await added(owner, 'nadia known')
+    expect(await recordOf(nadia.id)).toBeNull()
+    // Said in the answer: until somebody joins the two, "Leaves…" on the record does not stop this badge.
+    expect(nadia.sameName).toEqual({ employeeId: expect.any(String), name: 'Nadia Known' })
+    expect((await added(owner, 'Nobody Alike')).sameName).toBeNull()
   })
 
   it('is made in one press with its people and its leader, by the role that keeps teams; nobody gets a new right', async () => {

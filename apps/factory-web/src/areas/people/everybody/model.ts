@@ -12,7 +12,8 @@ export const SHOWS = ['all', 'needs', 'office', 'floor', 'left'] as const
 export type Show = (typeof SHOWS)[number]
 export const showOf = (text: string | null | undefined): Show => ((SHOWS as readonly (string | null | undefined)[]).includes(text) ? (text as Show) : 'all')
 
-const gone = (person: Person): boolean => person.state === 'LEFT' || person.state === 'CLOSED'
+// Who left and can still sign in stays with the others until somebody closes it (as the API counts).
+const gone = (person: Person): boolean => (person.state === 'LEFT' && !person.needs.includes('OFFICE_OPEN')) || person.state === 'CLOSED'
 const IN: Readonly<Record<Show, (person: Person) => boolean>> = {
   all: (person) => !gone(person),
   needs: (person) => !gone(person) && person.needs.length > 0,
@@ -58,6 +59,7 @@ export const KEEPER: Readonly<Record<PersonAct, 'badges' | 'records' | 'logins'>
   SET_SKILL: 'records',
   STAYS: 'records',
   CAME_BACK: 'records',
+  CLOSE_OFFICE: 'logins',
 }
 
 /** Needs that the chips of "Signs in with" already say; the others get their own line. */

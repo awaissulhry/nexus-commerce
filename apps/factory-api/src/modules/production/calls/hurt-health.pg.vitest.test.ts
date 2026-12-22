@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { SYSTEM_ROLE_TEMPLATES } from '@nexus/factory-domain/auth/roles/templates'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 // The factory-db seeds are no package export: a test reads them where they live.
@@ -68,6 +69,10 @@ const SESSIONS: Record<string, SessionContext> = {
   office: officeWith(OFFICE, ['production.calls.view', 'production.calls.answer', 'files.read']),
   safety: officeWith(SAFETY, ['production.calls.view', 'production.calls.answer', 'files.read', 'safety.incidents.view', 'safety.incidents.report', 'safety.incidents.manage', 'safety.incidents.people']),
 }
+/** Every ready-made office role that reads the calls for help and is not of the safety people: the production manager, the supervisor, maintenance, the warehouse, quality … */
+const READERS = SYSTEM_ROLE_TEMPLATES.filter((role) => role.audience === 'office' && role.permissions.includes('production.calls.view') && !role.permissions.includes('safety.incidents.people'))
+for (const role of READERS) SESSIONS[role.key] = officeWith(newId(), role.permissions as Permission[])
+
 type Json = Record<string, any>
 const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await h.db.admin.query(sql, values)).rows as T[]
 const run = randomBytes(4).toString('hex')
@@ -143,6 +148,41 @@ describe('the health in a call for a person who is hurt', () => {
     expect((await ok('safety', 'GET', `/production/calls/${id}`)).call).toMatchObject({ note: WORDS, resolutionNote: ANSWER, healthHidden: false })
   })
 
+  it('no ready-made role of the office reads them through any route: the list, the call, its files, the paid pause; only place, time and state', async () => {
+    const keys = READERS.map((role) => role.key)
+    for (const key of ['production_manager', 'floor_supervisor', 'maintenance', 'quality_inspector', 'warehouse', 'read_only']) expect(keys).toContain(key)
+    const name = (await admin<{ name: string }>(`SELECT "displayName" AS name FROM "Worker" WHERE id = $1`, [A.operator]))[0]!.name
+    for (const key of keys) {
+      const one = await call(key, 'GET', `/production/calls/${id}`)
+      expect(one.statusCode, `${key} ${one.body}`).toBe(200)
+      expect(one.json().call, key).toMatchObject({ status: 'SOLVED', note: null, resolutionNote: null, caller: null, calledBy: null, waiting: null, healthHidden: true })
+      const all = await call(key, 'GET', `/production/calls?siteId=${A.siteA1}`)
+      expect(all.statusCode, `${key} ${all.body}`).toBe(200)
+      const row = (all.json().calls as Json[]).find((entry) => entry.id === id)
+      if (row) expect(row, key).toMatchObject({ note: null, calledBy: null, healthHidden: true })
+      for (const body of [one.body, JSON.stringify(row ?? {})]) {
+        expect(body, key).not.toMatch(/bleeding|bandaged/)
+        expect(body, key).not.toContain(name)
+      }
+    }
+  })
+
+  it('who closed their own call is not named by it, and the pause it booked shows no way from their name to it', async () => {
+    const own = (await hurt('tablet', { note: WORDS })).call.id as string
+    await ok('tablet', 'POST', `/production/calls/station/${own}/solve`, {})
+    const blocks = await admin<{ id: string }>(`SELECT id FROM "OffStandardEntry" WHERE "helpCallId" = $1`, [own])
+    const seen = (await ok('office', 'GET', `/production/calls/${own}`)).call
+    expect((seen.timeline as Json[]).find((step) => step.step === 'SOLVED')).toMatchObject({ by: { kind: 'WORKER', name: null } })
+    expect(seen.waiting).toBeNull()
+    for (const block of blocks) {
+      const answer = await call('production_manager', 'GET', `/production/offstandard/blocks/${block.id}`)
+      if (answer.statusCode === 200) expect(answer.json().block.helpCallId).toBeNull()
+    }
+    // The history: that words were written, that somebody was named, never who (its actor is who pressed, as in every history).
+    const rows = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'HelpCall' AND "recordId" = $1`, [own])
+    expect(JSON.stringify(rows)).not.toContain(A.operator)
+  })
+
   it('the record says everybody who came, with their times, also the one who could not', async () => {
     const { call: record } = await ok('safety', 'GET', `/production/calls/${id}`)
     expect(record.comers).toEqual([])
@@ -168,6 +208,16 @@ describe('the health in a call for a person who is hurt', () => {
     expect(await kept()).not.toContain('only a scratch')
     expect((await ok('safety', 'GET', `/production/calls/${second}`)).call.note).toBe('Made-up: only a scratch')
     expect((await ok('office', 'GET', `/production/calls/${second}`)).call.note).toBeNull()
+    // Somebody else said that it was a mistake: safety asks first. Their own mistake asks nothing.
+    const systemCaller = callerFor(h.database, systemContext(A.tenant, newId()))
+    expect(await hurtCallClosed(systemCaller, { callId: second })).toBe(true)
+    const own = (await hurt('tablet')).call.id as string
+    await ok('tablet', 'POST', `/production/calls/station/${own}/cancel`, {})
+    expect(await hurtCallClosed(systemCaller, { callId: own })).toBe(false)
+    const { calls } = await ok('safety', 'GET', '/safety/incidents/calls')
+    expect((calls as Json[]).find((entry) => entry.id === second)).toMatchObject({ calledOff: true, closedByNobody: false })
+    expect((calls as Json[]).some((entry) => entry.id === own)).toBe(false)
+    await ok('safety', 'POST', `/safety/incidents/calls/${second}/no-report`, { reason: 'BY_MISTAKE' })
   })
 
   it('its photos and voice notes: open for who hears it, then for safety only', async () => {

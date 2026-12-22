@@ -250,6 +250,13 @@ describe('three ways on, each with its way back', () => {
   })
 })
 
+/** The rule that says how long such a call keeps its health; null: none in force. */
+const termOf = (months: number | null) =>
+  admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica;
+    DELETE FROM "RetentionRule" WHERE "tenantId" = '${T.tenant}' AND "recordType" = 'HelpCall';
+    ${months === null ? '' : `INSERT INTO "RetentionRule" (id, "tenantId", key, "recordType", "keepMonths", "thenAction", "legalReason", active, "updatedAt") VALUES (gen_random_uuid(), '${T.tenant}', 'made-up-hurt-calls', 'HelpCall', ${months}, 'ANONYMISE', 'Made-up', true, now());`}
+    END $$`)
+
 describe('the health in such a call', () => {
   const place = { companyId: T.companyA, siteId: T.siteA1 }
   const actor = (session: string) => {
@@ -279,6 +286,21 @@ describe('the health in such a call', () => {
       INSERT INTO "StoredFile" (id, "tenantId", "companyId", "storeAccountId", "storageKey", kind, "contentType", "sizeBytes", sha256, "originalName", "recordType", "recordId", visibility, "floorSiteId", status, "availableAt")
       SELECT '${fileId}', '${T.tenant}', '${T.companyA}', (SELECT id FROM "IntegrationAccount" WHERE "tenantId" = '${T.tenant}' AND provider = 'R2' LIMIT 1), 'made-up/${fileId}', 'PHOTO', 'image/jpeg', 3, repeat('a', 64), 'photo.jpg', 'HelpCall', '${old}', '{OFFICE,FLOOR}', '${T.siteA1}', 'AVAILABLE', now();
       END $$`)
+    // What else names the person: the row's maker, the device and its press, the basket's work, where they went, who closed it (themself), the pause.
+    const blockId = newId()
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica;
+      UPDATE "HelpCall" SET "createdById" = "workerId", "deviceId" = '${T.tablet}', "clientEventId" = 'made-up-press', "solvedById" = "workerId", place = 'Made-up hall' WHERE id = '${old}';
+      INSERT INTO "OffStandardEntry" (id, "tenantId", "companyId", "siteId", "stationId", "workerId", "employeeId", "codeId", source, "helpCallId", "workDate", "startedAt", "endedAt", status, "approvedAt", "updatedAt")
+      VALUES ('${blockId}', '${T.tenant}', '${T.companyA}', '${T.siteA1}', '${T.cutStation}', '${T.operator}', '${EMPLOYEE}', gen_random_uuid(), 'HELP_CALL', '${old}', now() - interval '400 days', now() - interval '400 days', now() - interval '400 days' + interval '10 minutes', 'APPROVED', now(), now());
+      END $$`)
+    // One with a file on legal hold is kept whole, and is due again when the hold ends.
+    const onHold = await callOf({ hours: 24 * 400 })
+    const heldFile = newId()
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica;
+      INSERT INTO "StoredFile" (id, "tenantId", "companyId", "storeAccountId", "storageKey", kind, "contentType", "sizeBytes", sha256, "originalName", "recordType", "recordId", visibility, "floorSiteId", status, "availableAt", "legalHold")
+      SELECT '${heldFile}', "tenantId", "companyId", "storeAccountId", 'made-up/${heldFile}', kind, "contentType", "sizeBytes", sha256, "originalName", "recordType", '${onHold}', visibility, "floorSiteId", status, "availableAt", true FROM "StoredFile" WHERE id = '${fileId}';
+      END $$`)
+    await termOf(12)
     const day = new Date(Date.now() - 365 * 86_400_000)
     const scope = { companyId: T.companyA, exceptCompanies: [] }
     const { result } = await command(system(), { name: 'test.sweep', input: {} }, async (tools) => {
@@ -291,23 +313,60 @@ describe('the health in such a call', () => {
       return type.apply(tools.tx, 'ANONYMISE', due.ids, tools.now)
     })
     expect(result.applied).toBe(1)
-    const read = async (id: string) => (await admin(`SELECT "workerId", "employeeId", note, "resolutionNote", "healthErasedAt" IS NOT NULL AS erased, status::text AS status, "stationId" FROM "HelpCall" WHERE id = $1`, [id]))[0]
-    expect(await read(old)).toEqual({ workerId: null, employeeId: null, note: null, resolutionNote: null, erased: true, status: 'SOLVED', stationId: T.cutStation })
-    for (const id of [recent, OPEN, machine, reported]) expect(await read(id)).toMatchObject({ workerId: T.operator, erased: false })
+    const read = async (id: string) => (await admin(`SELECT "workerId", "employeeId", note, "resolutionNote", "createdById", "deviceId", "clientEventId", "solvedById", place, "healthErasedAt" IS NOT NULL AS erased, status::text AS status, "stationId" FROM "HelpCall" WHERE id = $1`, [id]))[0]
+    expect(await read(old)).toEqual({ workerId: null, employeeId: null, note: null, resolutionNote: null, createdById: null, deviceId: null, clientEventId: null, solvedById: null, place: null, erased: true, status: 'SOLVED', stationId: T.cutStation })
+    // Their pause stays as paid time and says nothing of the call. An erased call asks for no report any more.
+    expect((await admin(`SELECT source::text AS source, "helpCallId", "workerId" FROM "OffStandardEntry" WHERE id = $1`, [blockId]))[0]).toEqual({ source: 'SYSTEM', helpCallId: null, workerId: T.operator })
+    expect(await waits(old)).toBe(false)
+    for (const id of [recent, OPEN, machine, reported, onHold]) expect(await read(id)).toMatchObject({ workerId: T.operator, erased: false })
     expect((await admin(`SELECT status::text AS status FROM "StoredFile" WHERE id = $1`, [fileId]))[0]!.status).toBe('DELETED')
-    // The hourly purge takes it out of the store.
-    const removed: string[] = []
-    const store = { storage: { remove: async (_caller: unknown, _account: string, object: { key: string }) => void removed.push(object.key) } } as unknown as FilesRuntime
-    expect(await removeHurtCallFiles(system(), store, new Date())).toBe(1)
-    expect(removed).toEqual([`made-up/${fileId}`])
+    expect((await admin(`SELECT status::text AS status FROM "StoredFile" WHERE id = $1`, [heldFile]))[0]!.status).toBe('AVAILABLE')
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET "legalHold" = false WHERE id = '${heldFile}'; END $$`)
+    await command(system(), { name: 'test.sweep', input: {} }, async (tools) => {
+      const again = await type.due(tools.tx as never, scope as never, { instant: day, day }, tools.now, 100)
+      expect(again.ids).toEqual([onHold])
+      tools.audit({ recordType: 'RetentionSweep', recordId: newId(), after: { due: again.total } })
+      return type.apply(tools.tx, 'ANONYMISE', again.ids, tools.now)
+    })
+
+    // The hourly purge takes them out of the store, more than one page of them and however long ago; one that the store keeps back holds up no other,
+    // is said, and is asked again; one that is gone is never asked again.
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica;
+      INSERT INTO "StoredFile" (id, "tenantId", "companyId", "storeAccountId", "storageKey", kind, "contentType", "sizeBytes", sha256, "originalName", "recordType", "recordId", visibility, "floorSiteId", status, "deletedAt")
+      SELECT gen_random_uuid(), "tenantId", "companyId", "storeAccountId", 'made-up/more-' || n, kind, "contentType", "sizeBytes", sha256, "originalName", "recordType", "recordId", visibility, "floorSiteId", 'DELETED', now() - interval '90 days' FROM "StoredFile", generate_series(1, 450) n WHERE id = '${fileId}';
+      END $$`)
+    const asked: string[] = []
+    const stuck = new Set([`made-up/${fileId}`])
+    const said: unknown[] = []
+    const store = { storage: { remove: async (_caller: unknown, _account: string, object: { key: string }) => { asked.push(object.key); if (stuck.has(object.key)) throw new Error('made-up: the store does not answer') } } } as unknown as FilesRuntime
+    const log = { error: (what: unknown) => void said.push(what) }
+    expect(await removeHurtCallFiles(system(), store, new Date(), log)).toBe(451)
+    expect(asked).toHaveLength(452)
+    expect(said).toHaveLength(1)
+    stuck.clear()
+    asked.length = 0
+    expect(await removeHurtCallFiles(system(), store, new Date(), log)).toBe(1)
+    expect(asked).toEqual([`made-up/${fileId}`])
+    expect(await removeHurtCallFiles(system(), store, new Date(), log)).toBe(0)
   })
 
-  it('the database erases only a closed call of this kind, all at once, once, and never puts it back', async () => {
+  it('the database erases only a closed call of this kind whose term has passed, all at once, once, and never puts it back', async () => {
     const erase = (id: string, set = '') => database.withScope({ audience: 'office', tenantId: T.tenant, actorId: OFFICER_ID } as never, (db) => (db as { $executeRawUnsafe(sql: string): Promise<number> }).$executeRawUnsafe(`UPDATE "HelpCall" SET "healthErasedAt" = now(), "workerId" = NULL, "employeeId" = NULL, note = NULL, "resolutionNote" = NULL${set} WHERE id = '${id}'`))
-    const id = await callOf()
+    await termOf(12)
+    const id = await callOf({ hours: 24 * 400 })
+    await expect(erase(await callOf())).rejects.toThrow(/until the term of a retention rule has passed/)
     await expect(erase(OPEN)).rejects.toThrow(/only a closed call for a hurt person/)
     await expect(erase(await callOf({ type: OTHER_TYPE }))).rejects.toThrow(/only a closed call for a hurt person/)
     await expect(erase(id, `, "stationId" = gen_random_uuid()`)).rejects.toThrow(/changes nothing else/)
+    // Who closed it goes only where it is the person who called.
+    await expect(erase(id, `, "solvedById" = NULL`)).rejects.toThrow(/only where it is the person who called/)
+    // One with a report is kept with it; without an active rule nothing is ever erased.
+    const reported = await callOf({ hours: 24 * 400 })
+    await ok('officer', 'POST', '/safety/incidents', { companyId: T.companyA, siteId: T.siteA1, kind: 'INJURY', occurredAt: hoursAgo(24 * 400), what: 'Made-up old burn', helpCallId: reported }, 201)
+    await expect(erase(reported)).rejects.toThrow(/kept with the accident report/)
+    await termOf(null)
+    await expect(erase(id)).rejects.toThrow(/until the term of a retention rule has passed/)
+    await termOf(12)
     expect(await erase(id)).toBe(1)
     await expect(erase(id)).rejects.toThrow(/once/)
     await expect(database.withScope({ audience: 'office', tenantId: T.tenant, actorId: OFFICER_ID } as never, (db) => (db as { $executeRawUnsafe(sql: string): Promise<number> }).$executeRawUnsafe(`UPDATE "HelpCall" SET note = 'Made-up again' WHERE id = '${id}'`))).rejects.toThrow(/HelpCall_health_erased|check constraint/)

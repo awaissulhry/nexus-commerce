@@ -196,10 +196,11 @@ export async function createWorker(auth: OfficeAuth, request: FastifyRequest, bo
       // Somebody of this name stands in the register without a floor sign-in: most likely the same person, so no second record; the list of
       // everybody offers to join the two.
       const same = (text: string) => ({ equals: text, mode: 'insensitive' as const })
-      const twin = read && (await tx.employee.findFirst({ where: { companyId: site.companyId, status: 'ACTIVE', firstName: same(read.firstName), lastName: same(read.lastName), workers: { none: {} } }, select: { id: true } }))
+      const twin = read && (await tx.employee.findFirst({ where: { companyId: site.companyId, status: 'ACTIVE', firstName: same(read.firstName), lastName: same(read.lastName), workers: { none: {} } }, select: { id: true, firstName: true, lastName: true } }))
       if (read && !twin) await recordOfWorkerInCommand(tools, { workerId })
       const language = await languageOnForWorker({ tx, audit }, site, data.locale)
-      return { ...workerViewOf(await workerRow(tx, workerId), now), language }
+      // Said in the answer: until somebody joins the two, "Leaves…" on that record does not stop this badge.
+      return { ...workerViewOf(await workerRow(tx, workerId), now), language, sameName: twin ? { employeeId: twin.id, name: `${twin.firstName} ${twin.lastName}` } : null }
     })
     return result
   } catch (error) {

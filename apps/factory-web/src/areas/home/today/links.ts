@@ -19,6 +19,8 @@ export function queueItem(item: TodayItem, prefix: string, built: ReadonlySet<st
   if (item.kind === 'PORTAL_ORDER_REQUEST' && built.has(INCOMING_PAGE)) return { ...item, href: catalogueOrderHref(prefix, item.record.id), reviewHref: null }
   // ── end B-TH-239 ──
   // A broken machine opens the repairs: the next press stands on its row there.
+  // Who left and can still sign in: their row, with the button that closes it.
+  if (item.kind === 'LEFT_SIGN_IN_OPEN') return { ...item, href: `${prefix}/people/employees?who=${encodeURIComponent(item.record.id)}`, reviewHref: null }
   if (item.kind === 'HURT_REPORT') return { ...item, href: `${prefix}/plant/incidents`, reviewHref: null }
   if (item.kind === 'MACHINE_BROKEN') return { ...item, href: `${prefix}/plant/requests`, reviewHref: null }
   // An answer that waits for a second person opens the problem where the yes is one press.

@@ -81,6 +81,19 @@ describe('the first PIN', () => {
 })
 
 describe('leaving, coming back, taking back', () => {
+  it('who left and can still sign in to the office needs one thing: that somebody closes it', () => {
+    const left = { today: TODAY, record: { status: 'LEFT' as const, startDate: '2026-01-05', lastWorkingDay: null, departments: 1 }, floor: null, office: { status: 'ACTIVE' as const, invitationOpen: false } }
+    expect(needsOf(left)).toEqual(['OFFICE_OPEN'])
+    expect(actOf('LEFT', ['OFFICE_OPEN'], () => true)).toBe('CLOSE_OFFICE')
+    // HR cannot close it: they still have their own button.
+    expect(actOf('LEFT', ['OFFICE_OPEN'], (act) => act === 'CAME_BACK')).toBe('CAME_BACK')
+    for (const status of ['INVITED', 'SUSPENDED'] as const) expect(needsOf({ ...left, office: { status, invitationOpen: true } })).toEqual(['OFFICE_OPEN'])
+    expect(needsOf({ ...left, office: { status: 'DEACTIVATED', invitationOpen: false } })).toEqual([])
+    // The last day has passed and the case is still open: the same. On the last day itself they still work.
+    const leaving = (lastWorkingDay: string) => needsOf({ ...left, record: { ...left.record, status: 'ACTIVE', lastWorkingDay } })
+    expect(leaving('2026-12-21')).toContain('OFFICE_OPEN')
+    expect(leaving(TODAY)).not.toContain('OFFICE_OPEN')
+  })
   it('only the steps somebody needs, so the leaving closes by itself', () => {
     const has = { floorSignIns: 1, activeBadges: 1, officeAccount: false }
     const kinds = (openWork: boolean) => leaverStepsFor(has, { exitVisit: false, ppeReturn: false, onlyNeeded: { openWork } }, TODAY).map((step) => step.kind)

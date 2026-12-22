@@ -1,7 +1,7 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { choosesFirstPin, signsOnFloor } from '@nexus/factory-domain/auth/floor/first-pin'
 import { isPinLocked } from '@nexus/factory-domain/auth/floor/pin'
-import { moneyNotHeld } from '@nexus/factory-domain/auth/roles/roles'
+import { moneyNotHeld, uncoveredScope } from '@nexus/factory-domain/auth/roles/roles'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PEOPLE_VIEW } from '@nexus/factory-domain/people/employees/permissions'
@@ -114,13 +114,18 @@ async function firstPinsOf(client: Client, workers: readonly WorkerRow[]) {
   return chosen
 }
 
-/** The logins that see money the reader does not see: the Owner alone gives them a new phone (platform/auth/users/sign-in-link.ts). */
-async function moneyOfOthers(client: Client, readerId: string, userIds: readonly string[], now: Date): Promise<Set<string>> {
+/**
+ * The logins the reader makes no link into: they see money the reader does not see, or work where the reader's right does not reach. The Owner
+ * alone, or whoever reaches both, gives them a new phone (platform/auth/users/sign-in-link.ts).
+ */
+async function outOfHand(client: Client, context: OfficeContext, userIds: readonly string[], now: Date): Promise<Set<string>> {
+  const readerId = context.actorId
   if (await holdsOwnerRole(client as CommandTx, readerId, now)) return new Set()
   const held = await heldRolesToCome(client as CommandTx, [...new Set([...userIds, readerId])], now)
   const reader = (await heldRolesOf(client as CommandTx, [readerId], now)).get(readerId) ?? []
   const companies = await siteCompaniesOf(client as CommandTx, [...held.values()].flatMap((roles) => roles.flatMap((role) => role.scope.siteIds)))
-  return new Set(userIds.filter((id) => moneyNotHeld(reader, held.get(id) ?? [], companies).length > 0))
+  const reaches = (id: string) => (held.get(id) ?? []).every((role) => uncoveredScope(context.grants, role.scope, companies, 'users.resetPassword').length === 0)
+  return new Set(userIds.filter((id) => moneyNotHeld(reader, held.get(id) ?? [], companies).length > 0 || !reaches(id)))
 }
 
 /** Somebody added less than a day ago, whom the reader may take back again (add.ts says who of them really can). */
@@ -176,7 +181,7 @@ export async function everybody(caller: CommandCaller, query: { readonly siteId?
     const stays = await client.employeePastStay.findMany({ where: { employeeId: { in: recordIds }, takenBackAt: null, createdAt: { gt: new Date(now.getTime() - ADDED_UNDO_HOURS * 60 * 60_000) } }, orderBy: { createdAt: 'asc' }, select: { id: true, employeeId: true } })
     const letters = await noticesOf(client, workers.filter((row) => row.status === 'ACTIVE'))
     const chosen = await firstPinsOf(client, workers)
-    const money = logins.newPhone ? await moneyOfOthers(client, context.actorId, users.map((row) => row.id), now) : new Set<string>()
+    const money = logins.newPhone ? await outOfHand(client, context, users.map((row) => row.id), now) : new Set<string>()
     const { last, inNow } = await lastInOf(client, workers.map((row) => row.id), now)
     const gates = await workerGatesFor(client as CommandTx, siteIds)
 
@@ -290,7 +295,8 @@ export async function everybody(caller: CommandCaller, query: { readonly siteId?
     if (logins.view && !query.siteId) for (const login of users) if (!shownLogins.has(login.id)) people.push(rowOf(null, [], login))
     people.sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key))
 
-    const gone = (row: PersonRow) => row.state === 'LEFT' || row.state === 'CLOSED'
+    // Who left and can still sign in is no old name yet: the row stays with the others until somebody closes it.
+    const gone = (row: PersonRow) => (row.state === 'LEFT' && !row.needs.includes('OFFICE_OPEN')) || row.state === 'CLOSED'
     const here = people.filter((row) => !gone(row))
     const anywhere = (permission: Parameters<typeof holds>[1]) => holds(actor, permission)
     return {
@@ -346,6 +352,7 @@ function rightsOf(
   if (keeps) for (const act of ['MAKE_RECORD', 'SET_SKILL', 'CAME_BACK'] as const) acts.add(act)
   if (endsWork && now.leaving && !now.lastDayPassed) acts.add('STAYS')
   if (reopensLogin || reopensFloor) acts.add('OPEN_AGAIN')
+  if (loginHere && logins.close) acts.add('CLOSE_OFFICE')
   return {
     acts,
     may: {

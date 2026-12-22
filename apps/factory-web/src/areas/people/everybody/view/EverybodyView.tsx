@@ -231,12 +231,13 @@ function RowAct({ person, onAction }: { readonly person: Person; readonly onActi
     if (ask) return onAction({ type: 'ask', ask, person })
     if (act === 'STAYS') return onAction({ type: 'now', now: 'stays', person })
     if (act === 'SEND_AGAIN') return onAction({ type: 'now', now: 'sendAgain', person })
+    if (act === 'CLOSE_OFFICE') return onAction({ type: 'now', now: 'closeOffice', person })
     // The floor sign-in first, when it is the one that is off; else the office login.
     if (person.floor && !person.floor.active) return onAction({ type: 'now', now: 'openFloor', person })
     return onAction(person.office?.status === 'SUSPENDED' ? { type: 'now', now: 'openOffice', person } : { type: 'dialog', dialog: { kind: 'openLogin', person } })
   }
   return (
-    <Button size="sm" variant={person.needs[0] === 'PIN_LOCKED' ? 'primary' : 'secondary'} onClick={press}>
+    <Button size="sm" variant={act === 'CLOSE_OFFICE' || person.needs[0] === 'PIN_LOCKED' ? 'primary' : 'secondary'} onClick={press}>
       {act === 'OPEN_AGAIN' || act === 'CAME_BACK' ? <RotateCcw size={14} aria-hidden /> : null} {t(`act.${act}`)}
     </Button>
   )

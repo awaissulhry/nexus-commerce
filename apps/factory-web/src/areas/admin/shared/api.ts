@@ -367,7 +367,11 @@ export type Worker = z.infer<typeof workerSchema>
  * A worker just added or changed, and what became of their language at the site: THERE already, ON with this change, WAITS for a letter to
  * the workers in it, or the floor screens do not speak it (NO_WORDS); null: the change was not about a language.
  */
-const savedWorkerSchema = workerSchema.extend({ language: z.object({ locale: z.string(), state: z.enum(LANGUAGE_STATES), site: z.string() }).nullable() })
+const savedWorkerSchema = workerSchema.extend({
+  language: z.object({ locale: z.string(), state: z.enum(LANGUAGE_STATES), site: z.string() }).nullable(),
+  /** A staff record of the same name that has no floor sign-in: most likely the same person, and nobody joined the two (only of a new worker). */
+  sameName: z.object({ employeeId: z.string(), name: z.string() }).nullable().optional(),
+})
 export type WorkerLanguage = NonNullable<z.infer<typeof savedWorkerSchema>['language']>
 export type SavedWorker = z.infer<typeof savedWorkerSchema>
 

@@ -758,7 +758,10 @@
       "languageOn": "{language}: attivo a {site}",
       "languageWaits": "{language}: si attiva a {site} con la lettera ai lavoratori in questa lingua",
       "languageLetter": "Apri la lettera…",
-      "languageAsk": "Chiedi a chi gestisce “Privacy e informative” di pubblicarla in questa lingua."
+      "languageAsk": "Chiedi a chi gestisce “Privacy e informative” di pubblicarla in questa lingua.",
+      "sameName": "C’è già una scheda del personale di {name}",
+      "sameNameBody": "Non ha un accesso di reparto: è quasi certo la stessa persona. Finché non le unisci, “Esce…” su quella scheda non ferma questo badge.",
+      "join": "Unisci le due"
     },
     "bulk": {
       "suspend_one": "Sospendi {count}",

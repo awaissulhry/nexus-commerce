@@ -443,6 +443,12 @@ function Container() {
           undoOf(t(pause ? 'said.paused' : 'said.opened', { name }), () => changeUser(api, office!.userId, pause ? 'reactivate' : 'suspend', { version: office!.version + 1 }))
         })
       }
+      case 'closeOffice':
+        // Shut for good, as every old account: "Open again" invites them anew with the roles that end here.
+        return run('stepUp.sentence.default', async () => {
+          await changeUser(api, office!.userId, 'deactivate', { version: office!.version, reason: t('reason.left') })
+          toast(t('said.officeClosed', { name }), 'success')
+        })
       case 'undoComeBack':
         return run('stepUp.sentence.default', async () => {
           await takeBackComeBack(api, person.employeeId!, person.cameBack!.stayId, newIdempotencyKey())
