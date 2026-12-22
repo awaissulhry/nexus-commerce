@@ -12,6 +12,10 @@
   },
   "print": "Stampa le etichette",
   "printAgain": "Ristampa",
+  "printAllAgain": "Ristampa tutte e {count}",
+  "onlyOne": "Solo una:",
+  "box": "Collo {box}",
+  "printOneAgain": "Ristampa l’etichetta del collo {box}",
   "save": "Salva",
   "saved": "Salvato.",
   "sent_one": "{count} etichetta inviata alla stampante.",
@@ -34,6 +38,6 @@
     "open_other": "I colli {boxes} sono ancora aperti al banco di imballaggio: le loro etichette si stampano quando i colli sono chiusi.",
     "empty_one": "Il collo {boxes} è ancora vuoto: la sua etichetta si stampa quando contiene dei capi.",
     "empty_other": "I colli {boxes} sono ancora vuoti: le loro etichette si stampano quando contengono dei capi.",
-    "current": "L’etichetta di ogni collo è stampata e aggiornata: niente da stampare."
+    "current": "L’etichetta di ogni collo è stampata e aggiornata."
   }
 }
