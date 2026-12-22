@@ -1,16 +1,16 @@
 import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MARK_OWN_ROWS_MAX } from '@nexus/factory-domain/shipping/packaging/rules'
 import { createApiClient } from '../../../lib/api/client'
 import { ApiError } from '../../../lib/api/errors'
 import { LOCALES } from '../../../lib/i18n/locales'
 import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
-import { changeTemplate, createTemplate, listCustomers, listTemplates, ourLogoOf, switchOffTemplate, testLabel } from './api'
+import { changeTemplate, createTemplate, listCustomers, listTemplates, logoAddress, ourLogoOf, switchOffTemplate, testLabel } from './api'
 import { designScreen, SEED_CUSTOMERS, SEED_LOGO, SEED_ROWS, SEED_TEMPLATES, seedModel, seedTemplate } from './fixtures'
-import { inkOf, trimmedArea } from './logo-ink'
+import { inkOf, inkPictureAt, onClearGround, trimmedArea } from './logo-ink'
 import {
   addable,
   addField,
@@ -51,6 +51,7 @@ import {
   usualName,
   withoutLabel,
 } from './model'
+import { keptFocus } from './use-kept-focus'
 import { BoxLabelsView } from './view/BoxLabelsView'
 import { LabelPicture } from './view/LabelPicture'
 
@@ -227,10 +228,19 @@ describe('what the page says instead of nothing', () => {
 describe('a logo as it prints', () => {
   const pixels = (...values: readonly (readonly [number, number, number, number])[]) => new Uint8ClampedArray(values.flat())
   it('colours become ink or paper; a pale logo is stretched to black; a white one on nothing prints by its shape', () => {
-    expect(inkOf(pixels([200, 30, 30, 255], [255, 255, 255, 255]))).toEqual([true, false])
-    expect(inkOf(pixels([210, 210, 210, 255], [255, 255, 255, 255]))).toEqual([true, false])
-    expect(inkOf(pixels([255, 255, 255, 255], [255, 255, 255, 0]))).toEqual([true, false])
-    expect(inkOf(pixels([255, 255, 255, 255], [255, 255, 255, 255]))).toBeNull()
+    expect(inkOf(pixels([200, 30, 30, 255], [255, 255, 255, 255]), false)).toEqual([true, false])
+    expect(inkOf(pixels([210, 210, 210, 255], [255, 255, 255, 255]), false)).toEqual([true, false])
+    expect(inkOf(pixels([255, 255, 255, 255], [255, 255, 255, 0]), true)).toEqual([true, false])
+    expect(inkOf(pixels([255, 255, 255, 255], [255, 255, 255, 255]), false)).toBeNull()
+  })
+
+  it('a white logo that fills its trimmed area shows: the clear ground is looked for before the trim, as on paper', () => {
+    const [clear, white] = [[0, 0, 0, 0], [255, 255, 255, 255]] as const
+    const whole = pixels(clear, clear, clear, clear, white, clear, clear, clear, clear)
+    expect(trimmedArea(whole, 3, 3)).toEqual({ x: 1, y: 1, width: 1, height: 1 })
+    expect(onClearGround(whole)).toBe(true)
+    expect(onClearGround(pixels(white))).toBe(false)
+    expect(inkOf(pixels(white), onClearGround(whole))).toEqual([true])
   })
 
   it('its empty border goes, so the second logo ends at the label\'s right edge', () => {
@@ -344,6 +354,48 @@ describe('the API', () => {
   it('"Our logo" is the file of the company\'s branding; without one there is none', () => {
     expect(ourLogoOf('/branding/public/seed-company/logo/seed-file')).toEqual({ fileId: 'seed-file', src: '/api/branding/public/seed-company/logo/seed-file' })
     expect(ourLogoOf(null)).toBeNull()
+  })
+})
+
+describe('a saved logo after a reload', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const link = (url: string) =>
+    createApiClient({
+      baseUrl: '/api',
+      fetch: (async () => new Response(JSON.stringify({ download: { method: 'GET', url, headers: {}, expiresAt: '2026-12-22T12:00:00.000Z' } }), { status: 200, headers: { 'content-type': 'application/json' } })) as unknown as typeof globalThis.fetch,
+      company: 'DEMO',
+      csrfToken: () => 'csrf-demo',
+    })
+
+  it('is read where the browser reaches it, and that address is what is left when it cannot be read', async () => {
+    const asked: string[] = []
+    vi.stubGlobal('fetch', async (url: string) => {
+      asked.push(url)
+      return new Response(null, { status: 404 })
+    })
+    const address = await logoAddress(link('/local-files?token=seed.seed'), 'seed-file')
+    expect(await inkPictureAt(address)).toBe('/api/local-files?token=seed.seed')
+    expect(asked).toEqual(['/api/local-files?token=seed.seed'])
+    expect(await logoAddress(link('https://files.example/seed'), 'seed-file')).toBe('https://files.example/seed')
+  })
+})
+
+describe('the keyboard keeps its place when a pressed button is drawn anew', () => {
+  const place = (id: string, isConnected: boolean) => ({ id, isConnected, focus: vi.fn() }) as unknown as HTMLElement
+  const page = (there: readonly HTMLElement[], active: HTMLElement | null = null) => {
+    const body = place('', true)
+    return { body, activeElement: active ?? body, getElementById: (id: string) => there.find((element) => element.id === id) ?? null } as unknown as Document
+  }
+
+  it('on the same button, else on what stands instead of it; never taken from where the person went', () => {
+    const [gone, again, message, other] = [place('save', false), place('save', true), place('done', true), place('field', true)]
+    expect(keptFocus(gone, page([again, message]), ['done'])).toBe(again)
+    expect(again.focus).toHaveBeenCalledTimes(1)
+    expect(keptFocus(gone, page([message]), ['print', 'done'])).toBe(message)
+    expect(message.focus).toHaveBeenCalledTimes(1)
+    expect(keptFocus(gone, page([again], other), [])).toBeNull()
+    expect(keptFocus(again, page([again]), [])).toBe(again)
+    expect(again.focus).toHaveBeenCalledTimes(1)
   })
 })
 

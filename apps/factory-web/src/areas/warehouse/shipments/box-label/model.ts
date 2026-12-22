@@ -36,9 +36,10 @@ export interface BoxLabelActions {
  * What stands on the shipment: nothing without shipping.manage, before the first read, and when there is no row to type and no label
  * to print; the panel; or that they could not be read (with rows read before, the panel stays and says it too).
  */
-export function panelOf(read: { readonly manage: boolean; readonly label: BoxLabel | null; readonly unread: Words | null }): 'hidden' | 'unread' | 'rows' {
+export function panelOf(read: { readonly manage: boolean; readonly label: BoxLabel | null; readonly unread: Words | null; readonly printed?: boolean }): 'hidden' | 'unread' | 'rows' {
   if (!read.manage) return 'hidden'
-  if (hasPanel(read.label)) return 'rows'
+  // Labels printed here just now: the panel stays, to say so.
+  if (hasPanel(read.label) || (read.label && read.printed)) return 'rows'
   return read.unread ? 'unread' : 'hidden'
 }
 /** Why the rows were not read; null: this person may not see them (nothing to say, no panel). */

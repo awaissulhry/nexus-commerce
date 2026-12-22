@@ -28,6 +28,7 @@ export function BoxLabelPanel({ shipmentId, version, can, onChanged }: { shipmen
   const [noPrinter, setNoPrinter] = useState(false)
   const [done, setDone] = useState<Words | null>(null)
   const [boxes, setBoxes] = useState<BoxLabelModel['boxes']>(null)
+  const [wasPrinted, setWasPrinted] = useState(false)
   const key = useRef<string | null>(null)
 
   const load = useCallback(() => {
@@ -47,7 +48,7 @@ export function BoxLabelPanel({ shipmentId, version, can, onChanged }: { shipmen
     if (touchesShipment(change, shipmentId)) load()
   }, load)
 
-  const shown = panelOf({ manage: can.manage, label, unread })
+  const shown = panelOf({ manage: can.manage, label, unread, printed: wasPrinted })
   if (shown === 'unread' && unread) {
     return (
       <WithMessages namespaces={[BOX_LABEL_NS, DEPTH_NS]}>
@@ -82,6 +83,7 @@ export function BoxLabelPanel({ shipmentId, version, can, onChanged }: { shipmen
       .finally(() => setBusy(null))
   }
   const printed = () => {
+    setWasPrinted(true)
     setOutdated([])
     load()
     onChanged()
