@@ -20,6 +20,9 @@ import type { DepartmentTick, FillPlan } from './fill'
  *   departments  GET /admin/setup            a department for packing (a route ends there) and one before it; no work centre missing
  *   mail         GET /email/identities       a sending domain is verified (`ready`)
  *   baskets      GET /admin/setup            every active plant makes the baskets at the print
+ *   places       GET /admin/setup            every active plant has a goods-in place, one on hold, a store and one for finished goods
+ *   morningRun   GET /admin/setup            the plan runs every day at every active plant (it works out what to buy)
+ *   helpCalls    GET /admin/setup            every active site with a floor has help buttons
  *   letter       GET /privacy/overview       the worker notice is in force (without it no floor record names a worker: the law)
  *   workData     GET /privacy/overview       a signed DPIA is stored (the same)
  *   device       GET /auth/floor/devices     a tablet or phone is connected; one that waits for its code is "Waiting"
@@ -68,7 +71,7 @@ export const READ_RIGHTS: Readonly<Record<ReadName, string | null>> = {
   workers: 'workers.view',
 }
 
-export const POINT_IDS = ['company', 'site', 'tax', 'einvoice', 'numbers', 'sizes', 'departments', 'mail', 'baskets', 'letter', 'workData', 'device', 'printer', 'people'] as const
+export const POINT_IDS = ['company', 'site', 'tax', 'einvoice', 'numbers', 'sizes', 'departments', 'mail', 'baskets', 'places', 'morningRun', 'helpCalls', 'letter', 'workData', 'device', 'printer', 'people'] as const
 export type PointId = (typeof POINT_IDS)[number]
 export const ITALY_POINTS: readonly PointId[] = ['tax', 'einvoice']
 
@@ -83,6 +86,9 @@ export const POINT_READ: Readonly<Record<PointId, ReadName>> = {
   departments: 'setup',
   mail: 'identities',
   baskets: 'setup',
+  places: 'setup',
+  morningRun: 'setup',
+  helpCalls: 'setup',
   letter: 'privacy',
   workData: 'privacy',
   device: 'devices',
@@ -257,6 +263,43 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     return point('baskets', said('open', off.some((entry) => entry.may) ? 'detail.baskets.open' : 'detail.baskets.notMine', { names: namesOf(off.map((entry) => entry.name)) }), door)
   }
 
+  const places = (): Point => {
+    if (setup.state !== 'ok') return point('places', pending(setup))
+    const part = setup.value.places
+    if (!part) return point('places', notYours('inventory.locations.view'))
+    const door = link('/warehouse/locations')
+    if (part.sites.length === 0) return point('places', said('blocked', 'detail.blocked.site'), door)
+    const bare = part.sites.find((entry) => entry.missing.length > 0)
+    if (!bare) return point('places', said('done', 'detail.places.done', { names: namesOf(part.sites.map((entry) => entry.name)) }), door)
+    return point('places', said('open', bare.may ? 'detail.places.open' : 'detail.places.notMine', { name: bare.name, places: bare.missing.map((place) => place.name).join(', ') }), door)
+  }
+
+  const morningRun = (): Point => {
+    if (setup.state !== 'ok') return point('morningRun', pending(setup))
+    const part = setup.value.morningRun
+    if (!part) return point('morningRun', notYours('planning.view'))
+    const door = link('/planning/settings')
+    if (part.sites.length === 0) return point('morningRun', said('blocked', 'detail.blocked.site'), door)
+    const off = part.sites.filter((entry) => entry.at === null)
+    if (off.length === 0) return point('morningRun', said('done', 'detail.morningRun.done', { names: namesOf(part.sites.map((entry) => entry.name)) }), door)
+    return point('morningRun', said('open', off.some((entry) => entry.may) ? 'detail.morningRun.open' : 'detail.morningRun.notMine', { names: namesOf(off.map((entry) => entry.name)), time: part.usual }), door)
+  }
+
+  const helpCalls = (): Point => {
+    if (setup.state !== 'ok') return point('helpCalls', pending(setup))
+    const part = setup.value.helpCalls
+    if (!part) return point('helpCalls', notYours('production.calls.view'))
+    const door = link('/production/settings?tab=calls')
+    if (part.sites.length === 0) return point('helpCalls', said('blocked', 'detail.blocked.site'), door)
+    const bare = part.sites.filter((entry) => entry.calls === 0)
+    if (bare.length === 0) return point('helpCalls', said('done', 'detail.helpCalls.done', { names: namesOf(part.sites.map((entry) => entry.name)) }), door)
+    const names = { names: namesOf(bare.map((entry) => entry.name)) }
+    if (!bare.some((entry) => entry.may)) return point('helpCalls', said('open', 'detail.helpCalls.notMine', names), door)
+    // The factory's own list of help reasons is switched off: there is nothing to make them from.
+    if (!bare.some((entry) => entry.missing > 0)) return point('helpCalls', { ...said('open', 'detail.helpCalls.none', names), ...act('open', door) }, door)
+    return point('helpCalls', said('open', 'detail.helpCalls.open', names), door)
+  }
+
   const duty = (id: 'letter' | 'workData', key: string, view: string): Point => {
     const { privacy } = facts
     if (privacy.state !== 'ok') return point(id, pending(privacy))
@@ -298,7 +341,7 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
 
   return {
     order: [company(), site(), ...(inItaly.length > 0 ? [tax(), einvoice()] : []), numbers(), sizes(), departments(), mail()],
-    floor: [baskets(), duty('letter', 'workerNotice', 'notices'), duty('workData', 'dpia', 'dpia'), device(), printer(), people()],
+    floor: [baskets(), places(), morningRun(), helpCalls(), duty('letter', 'workerNotice', 'notices'), duty('workData', 'dpia', 'dpia'), device(), printer(), people()],
   }
 }
 

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
+import { LOCATION_KINDS } from '@nexus/factory-domain/inventory/locations/rules'
 import { DOCUMENT_KINDS } from '@nexus/factory-domain/numbering/kinds'
 import { READY_DEPARTMENTS } from '@nexus/factory-domain/production/departments/ready'
 import { departmentView } from '../../../modules/production/departments/contract'
@@ -46,6 +47,23 @@ export const basketsPart = output({
   sites: z.array(output({ siteId: id(), companyId: id(), name: z.string(), on: z.boolean(), may: z.boolean() })),
 })
 
+export const placesPart = output({
+  /** The active plants, how many places each has, and the usual ones it lacks (named in the company's language, as a press makes them). */
+  sites: z.array(output({ siteId: id(), companyId: id(), name: z.string(), places: number(), missing: z.array(output({ kind: z.enum(LOCATION_KINDS), name: z.string() })), may: z.boolean() })),
+})
+
+export const morningRunPart = output({
+  /** The active plants, and when the plan runs there every day (HH:MM in the site's time zone; null: only when somebody runs it). */
+  sites: z.array(output({ siteId: id(), companyId: id(), name: z.string(), at: z.string().nullable(), may: z.boolean() })),
+  /** The time a press sets. */
+  usual: z.string(),
+})
+
+export const helpCallsPart = output({
+  /** The active sites with a floor, how many help calls each has, and how many a press makes (only where there is none at all). */
+  sites: z.array(output({ siteId: id(), companyId: id(), name: z.string(), calls: number(), missing: number(), may: z.boolean() })),
+})
+
 export const machinesPart = output({
   may: z.boolean(),
   types: number(),
@@ -58,13 +76,16 @@ export const setupView = output({
   sizes: sizesPart.nullable(),
   departments: departmentsPart.nullable(),
   baskets: basketsPart.nullable(),
+  places: placesPart.nullable(),
+  morningRun: morningRunPart.nullable(),
+  helpCalls: helpCallsPart.nullable(),
   machines: machinesPart.nullable(),
 })
 export type SetupView = z.infer<typeof setupView>
 
 export const readSetupContract = defineContract({ response: { 200: setupView } })
 
-export const FILL_PARTS = ['numbers', 'sizes', 'departments', 'baskets', 'machines'] as const
+export const FILL_PARTS = ['numbers', 'sizes', 'departments', 'baskets', 'places', 'morningRun', 'helpCalls', 'machines'] as const
 export type FillPart = (typeof FILL_PARTS)[number]
 
 /** What the person saw in the list and pressed for. What is there already is left as it is; a part outside their rights is left out. */
@@ -77,12 +98,18 @@ export const fillBody = input({
   workCentres: z.boolean().optional(),
   /** The sites where a print makes the baskets from now on. */
   baskets: z.array(id()).max(200).optional(),
+  /** The sites that get the usual places they lack. */
+  places: z.array(id()).max(200).optional(),
+  /** The sites where the plan runs every morning from now on. */
+  morningRun: z.array(id()).max(200).optional(),
+  /** The sites that get the usual help calls. */
+  helpCalls: z.array(id()).max(200).optional(),
   machines: z.boolean().optional(),
 })
 export type FillBody = z.output<typeof fillBody>
 
 export const fillResult = output({
-  made: output({ numbers: number(), sizes: number(), departments: number(), workCentres: number(), baskets: number(), machines: number() }),
+  made: output({ numbers: number(), sizes: number(), departments: number(), workCentres: number(), baskets: number(), places: number(), morningRun: number(), helpCalls: number(), machines: number() }),
   /** The parts asked for that the person has no right to fill: nothing was done for them. */
   left: z.array(z.enum(FILL_PARTS)),
 })

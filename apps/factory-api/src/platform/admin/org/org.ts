@@ -7,6 +7,8 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { PostalAddress } from '@nexus/factory-domain/documents/model'
 import { sellerOf } from '@nexus/factory-domain/invoicing/document'
 import { NEW_SITE_FLOOR_CHECKS } from '@nexus/factory-domain/production/settings/floor-rules'
+import { morningRunOnInCommand } from '../../../modules/planning/settings/morning'
+import { usualCallsInCommand } from '../../../modules/production/calls/usual'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
 import { ApiError } from '../../../core/errors'
@@ -347,7 +349,8 @@ export async function editCompany(caller: CommandCaller, companyId: string, inpu
 
 const auditedSite = (row: SiteRow) => ({ companyId: row.companyId, code: row.code, name: row.name, kind: row.kind, address: row.address, timezone: row.timezone, status: row.status })
 
-/** org.createSite: a plant, warehouse or office of a company the caller manages sites of, with its floor rules (baskets at print on). */
+/** org.createSite: a plant, warehouse or office of a company the caller manages sites of, with its floor rules (baskets at print on), its help calls
+ *  (not an office) and the plan of every morning (a plant). */
 export async function createSite(caller: CommandCaller, input: CreateSiteBody, idempotencyKey?: string): Promise<SiteView> {
   const company = await caller.withClient((client) => client.company.findUnique({ where: { id: input.companyId }, select: { id: true, status: true, timezone: true } }))
   if (!company || !can(actor(caller), COMPANIES_VIEW, { companyId: company.id })) throw new NotFoundError('Company not found.')
@@ -355,7 +358,8 @@ export async function createSite(caller: CommandCaller, input: CreateSiteBody, i
   if (company.status !== 'ACTIVE') throw new DomainError('invalid_state', 'The company is archived.', [{ path: 'body/companyId', message: 'archived' }])
   const taken = await caller.withClient((client) => client.site.findFirst({ where: { code: input.code }, select: { id: true } }))
   if (taken) throw new ConflictError(`The tenant already has a site ${input.code}.`)
-  const { result } = await command(caller, { name: 'org.createSite', idempotencyKey, input }, async ({ tx, audit, now, context }) => {
+  const { result } = await command(caller, { name: 'org.createSite', idempotencyKey, input }, async (tools) => {
+    const { tx, audit, now, context } = tools
     const id = newId()
     const row = await tx.site.create({
       data: {
@@ -376,6 +380,9 @@ export async function createSite(caller: CommandCaller, input: CreateSiteBody, i
     // A new site starts with its floor rules on record: the defaults, and the print makes the baskets. Sites made before keep theirs.
     await tx.productionSettings.create({ data: { id, companyId: row.companyId, siteId: id, ...NEW_SITE_FLOOR_CHECKS, createdById: createdBy(context) }, select: { id: true } })
     audit({ recordType: 'ProductionSettings', recordId: id, companyId: row.companyId, siteId: id, after: { ...NEW_SITE_FLOOR_CHECKS } })
+    // Its floor can call for help from the first day, and a plant works out what to buy every morning. Both may be changed or switched off.
+    if (row.kind !== 'OFFICE') await usualCallsInCommand(tools, { id, companyId: row.companyId })
+    if (row.kind === 'PLANT') await morningRunOnInCommand(tools, { id, companyId: row.companyId })
     return siteView(row)
   })
   return result

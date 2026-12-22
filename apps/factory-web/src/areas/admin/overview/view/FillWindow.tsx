@@ -72,6 +72,26 @@ export function FillWindow({ plan, busy, problem, onClose, onFill }: { plan: Fil
         <p className="fw-setup-note">{t('fill.baskets')}</p>
       </>
     ),
+    places: () => (
+      <>
+        {plan.places.map((site) => (
+          <p key={site.siteId}>{t('fill.placesAt', { name: site.name, places: list(site.missing) })}.</p>
+        ))}
+        <p className="fw-setup-note">{t('fill.places')}</p>
+      </>
+    ),
+    morningRun: () => (
+      <>
+        <p>{list(plan.morningRun.map((site) => site.name))}.</p>
+        <p className="fw-setup-note">{t('fill.morningRun', { time: plan.morningRun[0]!.at })}</p>
+      </>
+    ),
+    helpCalls: () => (
+      <>
+        <p>{list(plan.helpCalls.map((site) => site.name))}.</p>
+        <p className="fw-setup-note">{t('fill.helpCalls')}</p>
+      </>
+    ),
     machines: () => <p>{t('fill.machines', { count: plan.machines })}</p>,
   }
 

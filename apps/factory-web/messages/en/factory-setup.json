@@ -34,6 +34,9 @@
     "departments": "Departments",
     "mail": "Your mail address",
     "baskets": "Baskets at print",
+    "places": "Places in the warehouse",
+    "morningRun": "What to buy, every morning",
+    "helpCalls": "Help buttons on the floor",
     "letter": "Letter to the workers",
     "workData": "Paper on work data",
     "device": "A tablet or phone",
@@ -131,6 +134,22 @@
       "none": "Add who works on the floor",
       "done_one": "1 person on the floor",
       "done_other": "{count} people on the floor"
+    },
+    "places": {
+      "open": "{name} lacks: {places}. “Fill in” makes them",
+      "notMine": "{name} lacks: {places}. Who keeps the warehouse makes them",
+      "done": "Ready at {names}"
+    },
+    "morningRun": {
+      "open": "Off at {names}. “Fill in” switches it on, at {time}",
+      "notMine": "Off at {names}. Who plans the work switches it on",
+      "done": "On at {names}"
+    },
+    "helpCalls": {
+      "open": "None at {names}: nobody there can call for help. “Fill in” makes them",
+      "notMine": "None at {names}: nobody there can call for help. The production manager makes them",
+      "none": "None at {names}: nobody there can call for help. Add them in Floor rules",
+      "done": "Ready at {names}"
     }
   },
   "size": {
@@ -149,6 +168,9 @@
       "departments_other": "{count} departments",
       "centres": "work centres",
       "baskets": "baskets at print",
+      "places": "places in the warehouse",
+      "morningRun": "what to buy every morning",
+      "helpCalls": "help buttons",
       "machines": "machine types"
     },
     "intro": "This is what is missing. Take a tick off to leave a thing out. Nothing that is there already changes.",
@@ -158,6 +180,9 @@
       "departments": "Departments",
       "centres": "Work centres",
       "baskets": "Baskets at print",
+      "places": "Places in the warehouse",
+      "morningRun": "What to buy, every morning",
+      "helpCalls": "Help buttons on the floor",
       "machines": "Machine types"
     },
     "start": "First number: {paper}",
@@ -169,6 +194,10 @@
     "centres": "The print needs them: {names}.",
     "centreAt": "{name} at {site}",
     "baskets": "“Print and start the work” then makes the baskets. You can switch it off in Floor rules.",
+    "placesAt": "{name}: {places}",
+    "places": "A delivery lands at the first place. Goods that wait lie on hold. You can change the names and add more places in the warehouse.",
+    "morningRun": "Every morning at {time} the plan works out what to buy and what to make from the orders. It orders nothing by itself. You can change the time or switch it off.",
+    "helpCalls": "One tap on a tablet or phone calls the team leader. If nobody answers, the office is told. You can say who answers each call in Floor rules.",
     "machines": "The usual types of machine and signs of trouble: {count} rows. You can change them."
   },
   "made": {
@@ -185,6 +214,12 @@
     "workCentres_other": "{count} work centres",
     "baskets_one": "baskets at print at 1 site",
     "baskets_other": "baskets at print at {count} sites",
+    "places_one": "1 place in the warehouse",
+    "places_other": "{count} places in the warehouse",
+    "morningRun_one": "what to buy every morning at 1 site",
+    "morningRun_other": "what to buy every morning at {count} sites",
+    "helpCalls_one": "1 help button",
+    "helpCalls_other": "{count} help buttons",
     "machines_one": "1 row for the machines",
     "machines_other": "{count} rows for the machines"
   },

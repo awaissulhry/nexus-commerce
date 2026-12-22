@@ -31,15 +31,21 @@ const SIZES: Permission[] = ['product.styles.view', 'product.styles.manage']
 const DEPARTMENTS: Permission[] = ['workorders.view', 'production.departments.manage']
 const FLOOR: Permission[] = ['production.settings.view', 'production.settings.manage']
 const MACHINES: Permission[] = ['plant.view', 'plant.machines.manage']
+const PLACES: Permission[] = ['inventory.locations.view', 'inventory.locations.manage']
+const MORNING: Permission[] = ['planning.view', 'planning.settings.manage']
+const CALLS: Permission[] = ['production.calls.view', 'production.calls.manage']
 
 const grant = (permissions: Permission[], companies: Grant['companies'] = 'all'): Grant => ({ permissions, companies, sites: 'all', parties: 'all' })
 const office = (permissions: Permission[], companies: Grant['companies'] = 'all'): SessionContext => ({ audience: 'office', tenantId: tenant, actorId: user, grants: [grant(permissions, companies)] })
 const SESSIONS: Record<string, SessionContext> = {
-  owner: office([...NUMBERS, ...SIZES, ...DEPARTMENTS, ...FLOOR, ...MACHINES, 'companies.view', 'companies.manage', 'sites.view', 'sites.manage']),
+  owner: office([...NUMBERS, ...SIZES, ...DEPARTMENTS, ...FLOOR, ...MACHINES, ...PLACES, ...MORNING, ...CALLS, 'companies.view', 'companies.manage', 'sites.view', 'sites.manage']),
   finance: office(NUMBERS),
   manager: office([...DEPARTMENTS, ...FLOOR]),
   oneCompany: office([...SIZES, ...DEPARTMENTS, ...MACHINES], [company]),
   reader: office(['workorders.view']),
+  storekeeper: office(PLACES),
+  // Keeps the places, but not over every customer: the warehouse holds everybody's goods.
+  oneCustomer: { audience: 'office', tenantId: tenant, actorId: user, grants: [{ permissions: PLACES, companies: 'all', sites: 'all', parties: [newId()] }] },
   stranger: office(['parties.view']),
 }
 
@@ -53,7 +59,9 @@ async function ok(session: string, method: 'GET' | 'POST', url: string, payload?
 }
 const setup = (session: string): Promise<Json> => ok(session, 'GET', '/admin/setup')
 const fill = (session: string, body: Json): Promise<Json> => ok(session, 'POST', '/admin/setup/fill', body)
-const NOTHING = { numbers: 0, sizes: 0, departments: 0, workCentres: 0, baskets: 0, machines: 0 }
+const NOTHING = { numbers: 0, sizes: 0, departments: 0, workCentres: 0, baskets: 0, places: 0, morningRun: 0, helpCalls: 0, machines: 0 }
+/** The words of the factory's own help-call list that are in use; the site gets a call for each it knows. */
+const CALL_WORDS = ['MATERIAL', 'SAFETY', 'SOMETHING_OF_OURS']
 
 let oldSite = ''
 
@@ -65,6 +73,9 @@ beforeAll(async () => {
   // A plant from before the switch existed: no floor rules of its own, so its prints make no baskets.
   oldSite = newId()
   await admin(`INSERT INTO "Site" (id, "tenantId", "companyId", code, name, kind) VALUES ($1, $2, $3, 'OLD', 'Seed old plant', 'PLANT')`, [oldSite, tenant, company])
+  for (const code of CALL_WORDS) await admin(`INSERT INTO "ReasonCode" (id, "tenantId", list, code, "labelIt", "labelEn") VALUES ($1, $2, 'HELP_CALL', $3, $3, $3)`, [newId(), tenant, code])
+  // The locked basket's ask was given to every site once: it is no help button.
+  await admin(`INSERT INTO "HelpCallType" (id, "tenantId", "companyId", "siteId", code, kind) VALUES ($1, $2, $3, $4, 'ASK_ACCESS', 'OTHER')`, [newId(), tenant, company, oldSite])
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
     { database, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null) },
@@ -86,11 +97,15 @@ describe('GET /admin/setup', () => {
     expect(all.sizes).toMatchObject({ may: true, lists: 0, missing: [{ code: 'EU-44-60' }, { code: 'S-XXL' }] })
     expect(all.departments).toEqual({ may: true, departments: [], missingCentres: [] })
     expect(all.baskets.sites).toEqual([{ siteId: oldSite, companyId: company, name: 'Seed old plant', on: false, may: true }])
+    expect(all.places.sites).toEqual([{ siteId: oldSite, companyId: company, name: 'Seed old plant', places: 0, missing: [expect.objectContaining({ kind: 'RECEIVING' }), expect.objectContaining({ kind: 'QUARANTINE' }), expect.objectContaining({ kind: 'WAREHOUSE' }), expect.objectContaining({ kind: 'FINISHED_GOODS' })], may: true }])
+    expect(all.morningRun).toEqual({ usual: '05:00', sites: [{ siteId: oldSite, companyId: company, name: 'Seed old plant', at: null, may: true }] })
+    expect(all.helpCalls.sites).toEqual([{ siteId: oldSite, companyId: company, name: 'Seed old plant', calls: 0, missing: 2, may: true }])
     expect(all.machines).toEqual({ may: true, types: 0, missing: STARTER_CLASSES.length + STARTER_SYMPTOMS.length })
 
     expect(await setup('finance')).toMatchObject({ numbers: { companies: [{ may: true }] }, sizes: null, departments: null, baskets: null, machines: null })
     expect(await setup('reader')).toMatchObject({ numbers: null, departments: { may: false }, baskets: null })
-    expect(await setup('stranger')).toEqual({ numbers: null, sizes: null, departments: null, baskets: null, machines: null })
+    expect(await setup('stranger')).toEqual({ numbers: null, sizes: null, departments: null, baskets: null, places: null, morningRun: null, helpCalls: null, machines: null })
+    expect((await setup('oneCustomer')).places).toEqual({ sites: [] })
     // The lists of the whole factory are filled by a role over every company.
     expect(await setup('oneCompany')).toMatchObject({ sizes: { may: false, missing: [] }, departments: { may: false }, machines: { may: false } })
   })
@@ -102,13 +117,16 @@ describe('POST /admin/setup/fill', () => {
     sizes: true,
     departments: [1, 2, 3, 4, 5, 6],
     baskets: [oldSite],
+    places: [oldSite],
+    morningRun: [oldSite],
+    helpCalls: [oldSite],
     machines: true,
   })
 
   it('does only the part a person may do, says which were left out, and refuses who may do none', async () => {
     const finance = await fill('finance', everything())
     expect(finance.made).toEqual({ ...NOTHING, numbers: START_KINDS.length })
-    expect([...finance.left].sort()).toEqual(['baskets', 'departments', 'machines', 'sizes'])
+    expect([...finance.left].sort()).toEqual(['baskets', 'departments', 'helpCalls', 'machines', 'morningRun', 'places', 'sizes'])
     expect(await admin(`SELECT count(*)::int AS n FROM "Department"`)).toEqual([{ n: 0 }])
     expect(await admin(`SELECT count(*)::int AS n FROM "SizeScale"`)).toEqual([{ n: 0 }])
     expect(await admin(`SELECT "startValue" FROM "NumberSeries" WHERE kind = 'INVOICE'`)).toEqual([{ startValue: 41 }])
@@ -147,14 +165,30 @@ describe('POST /admin/setup/fill', () => {
     expect(routeProblems([2, 4, 5].map((number) => ({ departmentId: at(number), isNew: true })), departments).errors).toEqual(['LAST_NOT_PACKING'])
   })
 
+  it('makes the usual places for who keeps them, only where the site has none that does the work, and each is found by itself', async () => {
+    expect((await call('oneCustomer', 'POST', '/admin/setup/fill', { places: [oldSite] })).statusCode).toBe(403)
+    // A plant with a dock and a bin of its own lacks two; the dock's code stays given.
+    const own = newId()
+    await admin(`INSERT INTO "Site" (id, "tenantId", "companyId", code, name, kind) VALUES ($1, $2, $3, 'OWN', 'Seed own plant', 'PLANT')`, [own, tenant, company])
+    for (const [code, kind] of [['DOCK', 'RECEIVING'], ['A-01', 'BIN'], ['HOLD', 'SHIPPING']]) await ok('storekeeper', 'POST', '/inventory/locations', { siteId: own, code, name: `Seed ${code}`, kind }, 201)
+    expect((await fill('storekeeper', { places: [own] })).made).toEqual({ ...NOTHING, places: 2 })
+    expect((await admin(`SELECT code, kind::text AS kind FROM "Location" WHERE "siteId" = $1 ORDER BY code`, [own])).map((row) => [row.code, row.kind])).toEqual([['A-01', 'BIN'], ['DOCK', 'RECEIVING'], ['FINISHED', 'FINISHED_GOODS'], ['HOLD', 'SHIPPING'], ['HOLD-2', 'QUARANTINE']])
+    // Goods that wait for quality find their shelf with nobody naming it.
+    const found = await ok('storekeeper', 'GET', `/inventory/locations/defaults/resolve?siteId=${own}&purpose=QUALITY`)
+    expect(found.location).toMatchObject({ code: 'HOLD-2' })
+    expect(await admin(`SELECT count(*)::int AS n FROM "AuditLog" WHERE "recordType" = 'Location' AND "siteId" = $1 AND action = 'setup.fill'`, [own])).toEqual([{ n: 2 }])
+    // The other tests count one plant.
+    await admin(`UPDATE "Site" SET status = 'ARCHIVED' WHERE id = $1`, [own])
+  })
+
   it('makes the rest for the Owner, and nothing at all the second time', async () => {
     const first = await fill('owner', everything())
-    expect(first).toEqual({ made: { ...NOTHING, sizes: 2, machines: STARTER_CLASSES.length + STARTER_SYMPTOMS.length }, left: [] })
+    expect(first).toEqual({ made: { ...NOTHING, sizes: 2, places: 4, morningRun: 1, helpCalls: 2, machines: STARTER_CLASSES.length + STARTER_SYMPTOMS.length }, left: [] })
     expect((await admin(`SELECT c.code, count(*)::int AS n FROM "SizeScale" c JOIN "Size" s ON s."scaleId" = c.id GROUP BY c.code ORDER BY c.code`))).toEqual([
       { code: 'EU-44-60', n: 9 },
       { code: 'S-XXL', n: 5 },
     ])
-    const tables = ['NumberSeries', 'SizeScale', 'Size', 'Department', 'Operation', 'WorkCentre', 'ProductionSettings', 'MachineClass', 'MachineSymptom']
+    const tables = ['NumberSeries', 'SizeScale', 'Size', 'Department', 'Operation', 'WorkCentre', 'ProductionSettings', 'Location', 'DefaultLocation', 'PlanningSettings', 'HelpCallType', 'MachineClass', 'MachineSymptom']
     const counts = async () => Object.fromEntries(await Promise.all(tables.map(async (table) => [table, (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "${table}"`))[0]!.n] as const)))
     const before = await counts()
     expect((await fill('owner', { ...everything(), workCentres: true })).made).toEqual(NOTHING)
@@ -162,7 +196,7 @@ describe('POST /admin/setup/fill', () => {
     // The page sees the same: nothing is missing.
     const after = await setup('owner')
     expect(after.numbers.companies[0].missing).toEqual([])
-    expect(after).toMatchObject({ sizes: { lists: 2, missing: [] }, departments: { missingCentres: [] }, baskets: { sites: [{ on: true }] }, machines: { missing: 0 } })
+    expect(after).toMatchObject({ sizes: { lists: 2, missing: [] }, departments: { missingCentres: [] }, baskets: { sites: [{ on: true }] }, places: { sites: [{ places: 4, missing: [] }] }, morningRun: { sites: [{ at: '05:00' }] }, helpCalls: { sites: [{ calls: 3, missing: 0 }] }, machines: { missing: 0 } })
   })
 
   it('gives a new site its work centres, and only those: its switch is on from the start', async () => {
@@ -171,6 +205,11 @@ describe('POST /admin/setup/fill', () => {
     expect(site).toBeTruthy()
     const seen = await setup('owner')
     expect(seen.baskets.sites.find((row: Json) => row.siteId === siteId).on).toBe(true)
+    // It works out what to buy every morning and its floor can call for help, from the first day.
+    expect(seen.morningRun.sites.find((row: Json) => row.siteId === siteId).at).toBe('05:00')
+    expect(seen.helpCalls.sites.find((row: Json) => row.siteId === siteId)).toMatchObject({ calls: 2, missing: 0 })
+    expect(await admin(`SELECT code FROM "HelpCallType" WHERE "siteId" = $1 ORDER BY "sortOrder"`, [siteId])).toEqual([{ code: 'SAFETY' }, { code: 'MATERIAL' }])
+    expect(seen.places.sites.find((row: Json) => row.siteId === siteId).missing).toHaveLength(4)
     expect(seen.departments.missingCentres.map((row: Json) => [row.siteCode, row.kind]).sort()).toEqual([
       ['NEW', 'CUTTING'],
       ['NEW', 'FINISHING'],
