@@ -53,7 +53,7 @@ export function LinkWindowView({ model, actions }: { readonly model: LinkWindowM
       subtitle={give.link === null ? give.brand : give.first ? t(mail === 'mailSent' ? 'done.subMail' : 'done.sub', { name }) : give.brand}
       leave={false}
       more={
-        give.link ? (
+        give.link && !give.signIn ? (
           <Button size="sm" onClick={() => actions?.onStop?.()} heldReason={model.stopping ? t('done.stopping') : null}>
             <Ban size={14} aria-hidden /> {t('done.stop')}
           </Button>
@@ -84,13 +84,13 @@ export function LinkWindowView({ model, actions }: { readonly model: LinkWindowM
               </p>
             )}
             <ul className="fw-nb-facts">
-              <Fact icon={<Clock size={15} />}>{t('done.until', { date: formatDate(give.expiresAt, { locale }) })}</Fact>
+              <Fact icon={<Clock size={15} />}>{give.signIn ? t('done.minutes') : t('done.until', { date: formatDate(give.expiresAt, { locale }) })}</Fact>
               <Fact icon={<User size={15} />}>
                 {t('done.once', { name })} {t('done.giveOnly', { name })}
               </Fact>
-              {give.first ? null : <Fact icon={<RefreshCw size={15} />}>{t('done.oldStopped')}</Fact>}
+              {give.first ? null : <Fact icon={<RefreshCw size={15} />}>{t(give.again && !give.signIn ? 'done.oldPassword' : 'done.oldStopped')}</Fact>}
               {!give.again && <Fact icon={<Bell size={15} />}>{t('done.hear', { name })}</Fact>}
-              <Fact icon={<Mail size={15} />}>{t(`done.${mail}`, { email: give.email })}</Fact>
+              <Fact icon={<Mail size={15} />}>{give.again ? t('done.againMail') : t(`done.${mail}`, { email: give.email })}</Fact>
             </ul>
           </>
         )}

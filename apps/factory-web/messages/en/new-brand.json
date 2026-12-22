@@ -110,7 +110,10 @@
     "stop": "Stop the link",
     "stopping": "Stopping…",
     "close": "Done",
-    "gone": "The link was shown one time only. Make a new one on the page of {brand}."
+    "gone": "The link was shown one time only. Make a new one on the page of {brand}.",
+    "minutes": "Works for 15 minutes.",
+    "againMail": "When mail is connected, they get a code by e-mail themselves.",
+    "oldPassword": "They choose a new password with it. The old one stops then."
   },
   "said": {
     "bothAfter": "and the login are made.",

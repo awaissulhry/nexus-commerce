@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { CAPABILITIES, PARTNER_KINDS } from '@nexus/factory-domain/auth/partners/kinds'
+import { LOGIN_STATES } from '@nexus/factory-domain/auth/partners/logins'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { LOCALES } from '@nexus/factory-domain/email/rules'
 import { notMoney } from '@nexus/factory-domain/money/marked'
@@ -98,6 +99,60 @@ export const organisationsContract = defineContract({
 const accessRoleView = roleView.extend({
   /** Only the Owner gives it from the office: a guest's role that sees prices — the Accountant (people.ts ownerGivesRole). */
   ownerGives: z.boolean(),
+})
+
+const loginState = z.enum(LOGIN_STATES)
+/** GET /partners/logins (logins.ts): who can sign in, for every organisation the reader may see; `partyId`: one of them. */
+export const loginsContract = defineContract({
+  querystring: input({ partyId: id().optional() }),
+  response: {
+    200: output({
+      mailReady: z.boolean(),
+      /** Until when the reader's last code holds; null: the next change asks one. */
+      codeUntil: instant().nullable(),
+      brands: z.array(
+        output({
+          party: output({ id: id(), code: z.string(), name: z.string(), country: z.string() }),
+          kinds: z.array(kind),
+          customer: z.boolean(),
+          /** Blocked or archived: nobody signs in, whatever stands below. */
+          closed: z.boolean(),
+          portalOn: z.boolean(),
+          /** What changing the switch sends (0: no settings yet). */
+          settingsVersion: z.number().int(),
+          may: output({ invite: z.boolean(), manage: z.boolean(), preview: z.boolean() }),
+          /** Its first contact with an e-mail and no login: whom to invite. */
+          contact: output({ name: z.string(), email: z.string(), phone: z.string().nullable(), language: z.enum(['it', 'en']) }).nullable(),
+          people: z.array(
+            output({
+              id: id(),
+              displayName: z.string(),
+              email: z.string(),
+              phone: z.string().nullable(),
+              locale: z.enum(['it', 'en']),
+              kind: kind.nullable(),
+              status: z.enum(STATUSES),
+              state: loginState,
+              roleKey: z.string().nullable(),
+              seesPrices: notMoney(z.boolean()),
+              admin: z.boolean(),
+              capabilities: z.array(capability),
+              since: instant().nullable(),
+              invitedAt: instant().nullable(),
+              last: output({ at: instant(), device: z.string().nullable(), place: z.string().nullable() }).nullable(),
+              link: output({ kind: z.enum(['INVITATION', 'PASSWORD']), sentAt: instant(), by: z.string().nullable(), expiresAt: instant() }).nullable(),
+              askedAt: instant().nullable(),
+              paused: output({ since: instant().nullable(), by: z.string().nullable() }).nullable(),
+              accessUntil: instant().nullable(),
+              heldBy: z.enum(['OFFICE', 'OTHER_ORGANISATION', 'FREE']).nullable(),
+              way: z.enum(['INVITATION', 'PASSWORD', 'SIGN_IN']).nullable(),
+              version: z.number().int(),
+            }),
+          ),
+        }),
+      ),
+    }),
+  },
 })
 
 export const portalAccessContract = defineContract({

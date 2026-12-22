@@ -63,5 +63,6 @@ describe('the link', () => {
     const it = welcomeMessage({ ...base, locale: 'it' })
     expect(it).toContain('Funziona una volta sola, fino al 29 dicembre.')
     expect(welcomeMessage({ ...base, locale: 'en', again: true })).toContain('you choose a new password')
+    expect(welcomeMessage({ ...base, locale: 'en', again: true, signIn: true })).toContain('It works once, for 15 minutes.')
   })
 })

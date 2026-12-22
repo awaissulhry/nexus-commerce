@@ -163,6 +163,8 @@ export interface LinkToGive {
   readonly first: boolean
   /** The person used the portal before: the link sets a new password. */
   readonly again?: boolean
+  /** With `again`, a supplier's or a workshop's person: the link signs them in, for 15 minutes; it cannot be stopped, it ends by itself. */
+  readonly signIn?: boolean
 }
 
 export const linkOf = (made: Made, draft: NewBrandDraft): LinkToGive | null =>
@@ -172,7 +174,7 @@ export const linkOf = (made: Made, draft: NewBrandDraft): LinkToGive | null =>
 
 /** The message that goes with the link, in the person's language. */
 export const messageOf = (give: LinkToGive, from: string, factory: string): string =>
-  give.link ? welcomeMessage({ locale: give.language, name: give.name, from, factory, link: give.link, expiresAt: new Date(give.expiresAt), again: give.again }) : ''
+  give.link ? welcomeMessage({ locale: give.language, name: give.name, from, factory, link: give.link, expiresAt: new Date(give.expiresAt), again: give.again, signIn: give.signIn }) : ''
 
 /** What became of the mail, as the link's window says it. */
 export const mailWords = (delivery: Delivery): 'mailOff' | 'mailSent' | 'mailFailed' => (delivery === 'sent' || delivery === 'already_sent' ? 'mailSent' : delivery === 'not_sent' ? 'mailFailed' : 'mailOff')

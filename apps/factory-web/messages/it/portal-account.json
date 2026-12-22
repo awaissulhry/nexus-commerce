@@ -356,7 +356,7 @@
     "failed": "Non siamo riusciti a leggere le vostre sessioni.",
     "preview": "Le sessioni sono di ciascuna persona: l'anteprima non le mostra.",
     "keptUntil": "collegato fino al {date}",
-    "timeoutsPassword": "Una sessione finisce dopo 30 minuti senza uso, e comunque dopo 12 ore. Con «Resta collegato» dura 30 giorni.",
+    "timeoutsPassword": "Una sessione finisce dopo 30 minuti senza uso, e comunque dopo 12 ore. Con «Restate collegati» dura 30 giorni.",
     "twoStepHeldPassword": "Non ancora disponibile. I cambi di persone o di password chiedono di nuovo la vostra password."
   },
   "endOthers": {

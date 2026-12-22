@@ -126,6 +126,10 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   orders and their login; it took the place of New customer. `NewBrand.tsx` the container (one press proves the code and makes everything),
   `LinkWindow.tsx` the link's window every first link is shown in once (WhatsApp, copy, stop). Doors: the Customers page (`?new=1`), the search
   (office-nav `PALETTE_ACTS`), All settings and Users (`view/LoginsDoor.tsx`).
+- `src/areas/sales/customers/logins/` — who can sign in (catalogue `logins`; one read, `GET /partners/logins`): `LoginsList` = Customers › Logins
+  (`?tab=logins`, `show=<filter>`), every brand, also one where nobody signs in; `LoginsCard` = one organisation, on a customer's People and on a
+  supplier's Portal access (it took the place of the people table there and answers `?invite=`). One state per person and its next act as a button
+  (`model.ts rowActs`), one window for every act with the code asked inside it only when the last one is old, Undo where the server has a counter-act.
 - `src/areas/sales/customers/portal/` — Portal access in the office (B-W2b-180; SCR-033-portal, SCR-057-portal): ONE tab both party
   records mount through the `portal` slot (`?tab=portal`; partners.view): the portal's switch, people at most, roles offered,
   What they see (`POST /partners/:id/preview`, then `/p/<code>` in a new

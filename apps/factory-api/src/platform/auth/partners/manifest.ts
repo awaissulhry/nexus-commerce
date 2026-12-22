@@ -7,6 +7,8 @@ import { defineManifest, SIGNED_IN } from '../../../core/manifest'
  */
 export const manifest = defineManifest({
   'GET /partners': { audiences: ['office'], permission: 'partners.view', scope: 'record' },
+  // Who can sign in, for every organisation the reader may see (logins.ts filters each with can()).
+  'GET /partners/logins': { audiences: ['office'], permission: 'partners.view', scope: 'record' },
   'GET /partners/:partyId': { audiences: ['office'], permission: 'partners.view', scope: 'record' },
   'POST /partners/:partyId/settings': { audiences: ['office'], permission: 'partners.manage', scope: 'record' },
   // B-PR-14: the customer's production limits (read with partners.view; written with partners.production.manage + step-up).

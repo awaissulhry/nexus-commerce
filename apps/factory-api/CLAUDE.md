@@ -465,6 +465,8 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   (`portal-switch.ts portalOnInCommand`): by itself where nobody was in yet, only with `openPortal` where people come back (409 `portal/off`).
   The first visit rings the bell of who made the link (`notices.ts`, device and place); the first portal terms published ring for who made a
   customer that has no login.
+- `GET /partners/logins[?partyId=]` (`logins.ts`; the state and the link that fits: factory-domain `auth/partners/logins`): every customer the reader may
+  see, also one where nobody signs in (its contact to invite); a supplier, a workshop or an adviser only while somebody of it has a login. No secret in it.
 - `POST /partners/:partyId/people/:userId/password-link[/stop]` (`password-link.ts`): a customer's person who was here before gets a link for a NEW password
   by hand, only while no mail can go (409 otherwise); the office never opens an account with a password as it stands (`sign-in-link` refuses it).
 - B-PR-14 (production limits card): `GET /partners/:partyId/production` (partners.view) and `PUT …/production`

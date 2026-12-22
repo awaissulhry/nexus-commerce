@@ -12,6 +12,7 @@ import {
   colleaguesContract,
   colleagueStatusContract,
   inviteContract,
+  loginsContract,
   myAccessContract,
   organisationsContract,
   passwordLinkContract,
@@ -34,12 +35,14 @@ import {
 import { manifest } from './manifest'
 import { factoryDesigner, factoryDesignerChoices, portalFactoryDesigner, setFactoryDesigner } from './designer' // B-CP-078
 import { changePerson, changeProduction, changeSettings, changeStatus, invitePerson, organisations, portalAccess, preview, productionLimits, resendInvitation, revokeInvitation, signInLink } from './office'
+import { logins } from './logins'
 import { passwordLink, stopPasswordLink } from './password-link'
 
 /**
  * Partner organisations, their people and roles (B-W2b-162; PLT-006, PLT-021, PLT-022, SAL-060, SCM-092):
  *
  * GET   /partners                                              the partner organisations (Admin › Users "Partners")
+ * GET   /partners/logins[?partyId=]                            who can sign in, organisation by organisation, each with one state
  * GET   /partners/:partyId                                     a party's Portal access: switch, limits, roles, people
  * POST  /partners/:partyId/settings                            portal on/off, people and roles allowed, production progress (C1)
  * GET   /partners/:partyId/production                          B-PR-14: the customer's production limits (the limits card)
@@ -68,6 +71,7 @@ export default defineRoutes('auth-partners', manifest, async (app) => {
   // Paths stay literal, one call each (scripts/factory/check-route-manifest.mjs reads them).
   const auth = () => officeAuthOf(app)
   app.get('/partners', { schema: organisationsContract }, (request) => organisations(auth(), request))
+  app.get('/partners/logins', { schema: loginsContract }, (request) => logins(auth(), request, request.query))
   app.get('/partners/:partyId', { schema: portalAccessContract }, (request) => portalAccess(auth(), request, request.params.partyId))
   app.post('/partners/:partyId/settings', { schema: settingsContract }, (request) => changeSettings(auth(), request, request.params.partyId, request.body, idempotencyKeyFrom(request)))
   // B-PR-14

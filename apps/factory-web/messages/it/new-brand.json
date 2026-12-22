@@ -110,7 +110,10 @@
     "stop": "Ferma il link",
     "stopping": "Un attimo…",
     "close": "Fatto",
-    "gone": "Il link si vede una volta sola. Fanne uno nuovo dalla pagina di {brand}."
+    "gone": "Il link si vede una volta sola. Fanne uno nuovo dalla pagina di {brand}.",
+    "minutes": "Vale per 15 minuti.",
+    "againMail": "Quando l’e-mail è collegata, la persona riceve un codice da sola.",
+    "oldPassword": "Con il link si sceglie una nuova password. La vecchia allora non vale più."
   },
   "said": {
     "bothAfter": "e l’accesso sono pronti.",

@@ -53,6 +53,7 @@ import { peopleTabBadgeOf } from './people/answer' // owr-s2-32 step 3: the tab'
 import { peopleCountOfFaces, usePeopleFaces } from './people/use-people-count' // owr-s2-32 step 3; owr-s2-39b step 6: the faces once, the count from them
 import { peopleCan } from './people/model' // owr-s2-32 step 3: the portal right of the count's read
 import { PeopleTab } from './view/people/PeopleTab'
+import { LoginsCard } from '../logins/Logins'
 import { PeopleNotices } from './view/people/PeopleNotices'
 import { useCustomerPrivacy } from '../depth/CustomerDepth'
 // F-CA-118: end
@@ -238,6 +239,7 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
   const peopleTab =
     named && record.party && tab === 'people' ? (
       <PeopleTab
+        logins={peopleCan(session.permissions).portal ? <LoginsCard partyId={partyId} /> : null}
         factory={factoryPeople ? <FactoryPeopleCard card={factoryPeople} prefix={prefix} /> : null}
         factoryPeople={factoryPeople ? factoryPeople.people : null}
         byCustomerHref={factoryPeople?.door ? `${prefix}/people/by-customer` : null /* owr-s2-18 (S2-23): the answer line's door, for who keeps the page */}

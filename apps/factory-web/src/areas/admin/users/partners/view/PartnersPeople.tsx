@@ -199,7 +199,7 @@ function People({ model, actions, tools, search }: { model: PartnersAudienceMode
   return (
     <>
       <NoticeLine notice={model.notice} onDismiss={actions?.onDismissNotice} />
-      <LoginsDoor prefix={model.prefix} mayMake={model.mayMake === true} maySee={false} />
+      <LoginsDoor prefix={model.prefix} mayMake={model.mayMake === true} maySee />
       <MetricStrip
         metrics={PARTNER_TILES.map((tile: PartnerTile) => ({
           label: t(`partners.tile.${tile}`),
