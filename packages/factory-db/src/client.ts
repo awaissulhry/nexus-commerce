@@ -55,7 +55,7 @@ export interface FactoryDatabaseOptions {
 }
 
 /**
- * The default number of clients kept: 13 × at most 160 MB of heap (plus 10-25 MB each outside it) stays well under the
+ * The default number of clients kept: 12 × at most 173 MB of heap (plus 10-25 MB each outside it) stays well under the
  * default ~4 GB heap. One tenant with a few sites and the parties signed in to the portal needs fewer.
  * 2026-11-17 (TH schema waves 5-7, #1556): one client measured 131.45 MB (client.vitest), past the 130 MB bound; as that
  * test says, the capacity went down first (16 → 15) and the bound up (130 → 138): 15 × 138 = 2070 MB ≤ 16 × 130 = 2080 MB,
@@ -64,8 +64,10 @@ export interface FactoryDatabaseOptions {
  * 14 × 148 = 2072 MB ≤ 2080 MB.
  * 2026-11-30 (owr- schema wave 1, owr-b-f1): 149.05 MB on GitHub, past 148; the same way again (14 → 13, 148 → 160):
  * 13 × 160 = 2080 MB ≤ 2080 MB.
+ * 2026-12-22 (the packages, looks and calls-for-help tables): 160.57 MB on GitHub, past 160; the same way again (13 → 12, 160 → 173):
+ * 12 × 173 = 2076 MB ≤ 2080 MB.
  */
-export const DEFAULT_CLIENT_CAPACITY = 13
+export const DEFAULT_CLIENT_CAPACITY = 12
 
 export interface FactoryDatabase {
   /** Runs `work` with the client of this scope. The scope is checked first; a missing tenant, site or party throws. */
