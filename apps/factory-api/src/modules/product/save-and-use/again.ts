@@ -5,7 +5,7 @@ import { copyRevisionInCommand } from '../bom/revisions'
 import { assertMayWrite, contextOf, isUniqueViolation, lockStyleRow, readRevisionFor } from '../bom/store'
 import { assertMayEditDraft } from '../drafts/may-edit'
 import type { AgainBody, SavedView } from './contract'
-import { assertMayPass, editRulePart, versionStarted } from './save'
+import { askForTheCheck, assertMayPass, editRulePart, ordersFor, versionStarted } from './save'
 import { overrideFor, putIntoUse } from './use'
 
 /**
@@ -31,11 +31,11 @@ export async function useAgain(caller: CommandCaller, target: { readonly styleId
     const was = await tx.styleRevision.findFirst({ where: { styleId, status: 'RELEASED' }, select: { id: true, revision: true } })
     const editRule = editRulePart(body.override)
     const id = await copyRevisionInCommand(tools, styleId, revisionId, { ...(body.note ? { changeNote: body.note } : {}), ...(editRule ? { override: editRule } : {}) })
-    const { ordersMoved } = await putIntoUse(tools, styleId, id, overrideFor(context, style.companyId, body.override))
-    return { version: await tx.styleRevision.findUniqueOrThrow({ where: { id }, select: { id: true, revision: true, version: true } }), used: true, made: true, was, ordersMoved, asked: null, askFailed: false }
+    const used = await putIntoUse(tools, styleId, id, overrideFor(context, style.companyId, body.override))
+    return { version: await tx.styleRevision.findUniqueOrThrow({ where: { id }, select: { id: true, revision: true, version: true } }), used: true, made: true, was, ...ordersFor(context, used.orders), certificates: used.certificates.map((number) => ({ number })) }
   }).catch((error: unknown) => {
     if (isUniqueViolation(error)) throw new ConflictError('Somebody changed this product at the same time: load it again.')
     throw error
   })
-  return result
+  return { ...result, asked: null, askFailed: false, check: await askForTheCheck(caller, styleId, result.certificates.length > 0 ? (body.checkAsk ?? null) : undefined, result.version.revision, idempotencyKey) }
 }

@@ -122,7 +122,7 @@ export const now = (rows: readonly NowRow[], extra: Partial<Now> = {}): Now => (
 const rightsOf = (role: string): NowRights => nowRights(ROLE_TEMPLATES.find((one) => one.key === role)!.permissions)
 const nothing = (): void => undefined
 const noActions = new Proxy({}, { get: () => nothing }) as NowActions
-const FIRST_ROW = row('0120', { reason: 'FIRST_YES', act: 'REST', group: 'DO', filters: [], first: { id: 'piece-1', version: 2, step: 'YES', note: 'Very nice.' } })
+const FIRST_ROW = row('0120', { reason: 'FIRST_YES', act: 'REST', group: 'DO', filters: [], first: { id: 'piece-1', version: 2, step: 'YES', note: 'Very nice.', other: null } })
 /** The page as a person sees it: the first row open, as it opens by itself. */
 function pageOf(rows: readonly NowRow[], role = 'production_manager', open: NowRow | null = openRowOf(rows, null)): NowModel {
   const answer = now(rows)
@@ -139,6 +139,7 @@ export const designScreen = defineDesignScreen<NowModel>({
     { id: 'manager', label: 'The production manager: the late order is open', model: pageOf(ALL_ROWS) },
     { id: 'start', label: 'An order to start', model: pageOf(ALL_ROWS, 'production_manager', START_ROW) },
     { id: 'first', label: 'One piece was made first: the customer said yes', model: pageOf(ALL_ROWS, 'production_manager', FIRST_ROW) },
+    { id: 'first-other', label: 'The yes was for another version', model: pageOf(ALL_ROWS, 'production_manager', { ...FIRST_ROW, first: { ...FIRST_ROW.first!, other: { en: 'The customer said yes to version 3. This is version 4. What changed: Made-up lining.', it: 'Il cliente ha detto di sì alla versione 3. Questa è la versione 4. Che cosa è cambiato: Fodera di prova.' } } }) },
     { id: 'sales', label: 'Sales', model: pageOf(ALL_ROWS, 'sales') },
     { id: 'calm', label: 'Nothing to do', model: pageOf([], 'production_manager', null) },
   ],

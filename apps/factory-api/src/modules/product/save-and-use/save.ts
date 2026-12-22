@@ -5,7 +5,7 @@ import { CHANGE_ORDER_RELEASE_CODES } from '@nexus/factory-domain/product/releas
 import { PRODUCT_ROUTING_MANAGE } from '@nexus/factory-domain/product/routing/permissions'
 import { EDIT_RULE_OVERRIDABLE } from '@nexus/factory-domain/product/lifecycle/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
-import type { RequestContext } from '../../../core/context'
+import { actorOf, type RequestContext } from '../../../core/context'
 import { addLineInCommand, changeLineInCommand, removeLineInCommand } from '../bom/lines'
 import { copyRevisionInCommand } from '../bom/revisions'
 import { assertMayWrite, contextOf, isUniqueViolation, lockStyleRow, readRevisionFor } from '../bom/store'
@@ -15,13 +15,17 @@ import { saveRouteStepsInCommand } from '../routing/save'
 import { askInTheSamePress } from '../new-product/ask'
 import type { SaveBody, SavedView } from './contract'
 import { overrideFor, putIntoUse } from './use'
+import type { OrderPlan } from './orders'
+import { maySeeOrder } from './who'
 
 /**
  * POST /product/styles/:styleId/save-and-use — a product is changed where it stands: its route and its materials, in ONE press. Of the version
  * in use the app makes the next one itself (a copy: ../bom/revisions), writes the changes into it and puts it into use; a started version
  * takes the changes and goes into use as it is. `use: false` keeps it started, for somebody else to look at (a designer's only way: who may
  * put a version into use holds product.bom.release), and `ask` writes them a card. All or nothing: a refusal leaves the version in use as it was, and the page keeps what
- * the person typed. Orders with pieces still to print take the new version in the same press; what is in work keeps its own (./orders.ts).
+ * the person typed. Orders with pieces still to print take the new version in the same press; what is in work keeps its own, and so does an
+ * order whose customer said yes to something else (./orders.ts; the page shows them before the press: ./look.ts). A change of what a
+ * certificate covers opens its check, and who does it gets a card.
  *
  * Stops: what is empty may stay empty (./use.ts); every other stop of the release asks as the release asks (409 `override/<CODE>`), and so
  * does the full way of a factory that lets products change only by a change order. A version somebody started stands in the way: 409
@@ -34,37 +38,68 @@ export async function saveAndUse(caller: CommandCaller, styleId: string, body: S
 
   const { result } = await command(caller, { name: 'product.saveAndUse', idempotencyKey, input: { styleId, ...body } }, async (tools) => {
     const { tx } = tools
-    await lockStyleRow(tx, styleId)
-    const seen = await tx.styleRevision.findUniqueOrThrow({ where: { id: body.revisionId }, select: { id: true, revision: true, version: true, status: true } })
-    if (seen.status === 'OBSOLETE') throw new ConflictError(`Version ${seen.revision} is not in use any more: load the product again.`)
-    if (seen.version !== body.version) throw new ConflictError('Somebody changed this product at the same time: load it again.')
+    const seen = await versionSeen(tools, styleId, body)
     const was = await tx.styleRevision.findFirst({ where: { styleId, status: 'RELEASED' }, select: { id: true, revision: true } })
 
-    let target = seen.id
-    let same: SameParts = { step: (id) => id, line: (id) => id }
-    if (seen.status === 'RELEASED') {
-      const started = await tx.styleRevision.findFirst({ where: { styleId, status: 'DRAFT' }, select: { revision: true } })
-      if (started) throw versionStarted(started.revision)
-      target = await copyRevisionInCommand(tools, styleId, seen.id, { ...(body.note ? { changeNote: body.note } : {}), ...(editRulePart(body.override) ? { override: editRulePart(body.override) } : {}) })
-      same = await partsOf(tools, seen.id, target)
-    }
-    if (body.materials) await writeMaterials(tools, styleId, target, body.materials, same)
-    if (body.route) await writeRoute(tools, styleId, target, body.route, same)
-    const { ordersMoved } = body.use ? await putIntoUse(tools, styleId, target, overrideFor(context, style.companyId, body.override)) : { ordersMoved: 0 }
+    const target = await writeVersion(tools, styleId, seen, body)
+    const used = body.use ? await putIntoUse(tools, styleId, target, overrideFor(context, style.companyId, body.override), body.orders) : { orders: [], certificates: [] }
 
     const version = await tx.styleRevision.findUniqueOrThrow({ where: { id: target }, select: { id: true, revision: true, version: true } })
-    return { version, used: body.use, made: target !== seen.id, was: was && was.id !== target ? was : null, ordersMoved }
+    return { version, used: body.use, made: target !== seen.id, was: was && was.id !== target ? was : null, ...ordersFor(context, used.orders), certificates: used.certificates.map((number) => ({ number })) }
   }).catch((error: unknown) => {
     if (isUniqueViolation(error)) throw new ConflictError('Somebody changed this product at the same time: load it again.')
     throw error
   })
   // The card for who puts it into use, in the same press.
   const { asked, askFailed } = await askInTheSamePress(caller, styleId, !body.use && body.ask ? [{ what: 'RELEASE', title: body.ask }] : [], idempotencyKey)
-  return { ...result, asked: asked[0]?.name ?? null, askFailed }
+  const check = await askForTheCheck(caller, styleId, result.certificates.length > 0 ? (body.checkAsk ?? null) : undefined, result.version.revision, idempotencyKey)
+  return { ...result, asked: asked[0]?.name ?? null, askFailed, check }
+}
+
+/** The version on the person's screen, locked, as they saw it. */
+export async function versionSeen({ tx }: CommandTools, styleId: string, body: Pick<SaveBody, 'revisionId' | 'version'>): Promise<{ readonly id: string; readonly revision: number; readonly status: string }> {
+  await lockStyleRow(tx, styleId)
+  const seen = await tx.styleRevision.findUniqueOrThrow({ where: { id: body.revisionId }, select: { id: true, revision: true, version: true, status: true } })
+  if (seen.status === 'OBSOLETE') throw new ConflictError(`Version ${seen.revision} is not in use any more: load the product again.`)
+  if (seen.version !== body.version) throw new ConflictError('Somebody changed this product at the same time: load it again.')
+  return seen
+}
+
+/** The changes written: into a copy of the version in use, or into the started one as it stands. Answers the version that holds them. */
+export async function writeVersion(tools: CommandTools, styleId: string, seen: { readonly id: string; readonly status: string }, body: SaveBody): Promise<string> {
+  let target = seen.id
+  let same: SameParts = { step: (id) => id, line: (id) => id }
+  if (seen.status === 'RELEASED') {
+    const started = await tools.tx.styleRevision.findFirst({ where: { styleId, status: 'DRAFT' }, select: { revision: true } })
+    if (started) throw versionStarted(started.revision)
+    const editRule = editRulePart(body.override)
+    target = await copyRevisionInCommand(tools, styleId, seen.id, { ...(body.note ? { changeNote: body.note } : {}), ...(editRule ? { override: editRule } : {}) })
+    same = await partsOf(tools, seen.id, target)
+  }
+  if (body.materials) await writeMaterials(tools, styleId, target, body.materials, same)
+  if (body.route) await writeRoute(tools, styleId, target, body.route, same)
+  return target
+}
+
+/** The orders as this person may see them: another brand's order moves with the product all the same, and is not counted here. */
+export function ordersFor(context: RequestContext, orders: readonly OrderPlan[]): Pick<SavedView, 'ordersMoved' | 'ordersStayed'> {
+  const actor = actorOf(context)
+  const mine = orders.filter((order) => maySeeOrder(actor, order))
+  return {
+    ordersMoved: mine.filter((order) => order.why === null).length,
+    ordersStayed: mine.flatMap((order) => (order.why === null ? [] : [{ id: order.id, number: order.number, version: order.version, yesTo: order.yesTo, why: order.why }])),
+  }
+}
+
+/** A card for who checks the certificate, in the same press. `title` undefined: nothing to check; null: the page sent no words of its own. */
+export async function askForTheCheck(caller: CommandCaller, styleId: string, title: string | null | undefined, revision: number, idempotencyKey?: string): Promise<SavedView['check']> {
+  if (title === undefined) return null
+  const { asked, askFailed } = await askInTheSamePress(caller, styleId, [{ what: 'CERTIFICATE', title: title ?? `Version ${revision} changes what the certificate covers: check it` }], idempotencyKey ? `${idempotencyKey}.check` : undefined)
+  return { asked: asked[0]?.name ?? null, failed: askFailed }
 }
 
 /** The rights of the press, each asked before anything is written. */
-function assertMaySave(context: RequestContext, companyId: string | null, status: 'DRAFT' | 'RELEASED' | 'OBSOLETE', body: SaveBody): void {
+export function assertMaySave(context: RequestContext, companyId: string | null, status: 'DRAFT' | 'RELEASED' | 'OBSOLETE', body: SaveBody): void {
   const materials = body.materials !== undefined
   if (!materials && body.route === undefined && status !== 'DRAFT') throw new ValidationError('Nothing is changed.', [{ path: 'body', message: 'Change the route or a material first.' }])
   if (body.route !== undefined) assertMayWrite(context, PRODUCT_ROUTING_MANAGE, companyId)

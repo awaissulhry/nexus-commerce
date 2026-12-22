@@ -4,7 +4,8 @@ import { businessDate } from '@nexus/factory-domain/core/time'
 import { MAX_BLOCK_SIZE } from '@nexus/factory-domain/numbering/blocks'
 import { basketsAtPrint, MAX_BASKET_BLOCK, tooManyBasketsWords } from '@nexus/factory-domain/production/baskets/at-print'
 // owr-ov-b1 (BLOCKS B13, B14, B16; the override kit): the release's passable stops, named with one reason.
-import { overrideOutcome, type OverrideInput, TICKED_WORDS } from '@nexus/factory-domain/core/overrides'
+import { OverrideNeededError, overrideOutcome, TICKED_WORDS, type OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { REST_WITHOUT_YES } from '@nexus/factory-domain/production/one-first/rules'
 import { passChecks } from '../../../platform/overrides/overrides' // owr-ov-bmig (B4)
 import { LABEL_NUMBER_PATH } from '@nexus/factory-domain/production/work-orders/release'
 import { NO_LABEL_PATH, RELEASE_OVERRIDE_WORDS } from '@nexus/factory-domain/production/work-orders/release-overrides'
@@ -40,13 +41,15 @@ import { layOwnWaysInCommand, ownWaysOf, wayAtCutting } from './own-ways'
 import { keepStructuresInCommand } from '../structures/keep' // owb-ss6 6.4 (b)
 import { dropMaterialMemo } from '../dispatch/material-memo'
 import { giveToOnlyTeam } from '../order-teams/no-team'
+import { certificateProblems } from '../../compliance/type-changes/waiting'
+import { keepWithoutYes, yesProblems } from '../one-first/yes'
 
 /**
  * POST /production/orders/:orderId/print-and-start (production.print.start; owb- order workflow, S3 ss2 step 2.2; settles L1, L6,
  * L7, L8; plan.md § 5 A, D, G, H). ONE command on the order (its version bump locks it), all or nothing — a refusal rolls back the
  * work orders and the baskets (withCreditHolds / withGateRecords still write their records after the rollback):
  *
- *   1. refused unless the order is CONFIRMED or IN_PRODUCTION and has no FIRST print ("Printed on … — use Print again…")
+ *   1. refused unless the order is CONFIRMED, IN_PRODUCTION or PARTLY_SHIPPED (its first piece left before the rest) and has no FIRST print ("Printed on … — use Print again…")
  *   2. the OrderPrint FIRST row, FIRST (its pages: each goods line's design page; its cards stay empty — the baskets come after it
  *      in this command, and the FIRST print prints every one of them: print numbers are 1 + the AGAIN rows naming a page or card)
  *   3. the missing DRAFTs, as "Make work orders…" makes them (one per style × site × revision × customer), for the person who prints
@@ -59,6 +62,8 @@ import { giveToOnlyTeam } from '../order-teams/no-team'
  *      and owr-ov-b1 (the Owner, 2026-12-04: "everything should be able to be overridden"): a release stop this person may pass
  *      (work-orders/release-overrides: BOM_GAP, SIZE_RANGE, RELEASE_SCOPE with product.bom.release, MEASUREMENTS — a made-to-measure
  *      unit's draft is made all the same in step 3) goes on only with `override: { reason, codes }` naming every one (the kit)
+ *      and so do the two questions of the whole order: REST_WITHOUT_YES (../one-first/yes: a first piece without the customer's yes, or a yes to
+ *      another version) and CERTIFICATE_CHECK (compliance/type-changes/waiting: a change of what the certificate covers, not checked yet)
  *   5. each DRAFT released (releaseInCommand: today's release, moved not changed — its credit gate and compliance gate included)
  *   6. the design of every line, and the order's picture, shared with the floor that makes them (shareDesignsWithFloor)
  *   7. where the site makes baskets at print (ProductionSettings.basketsAtPrint): the baskets of the work orders released here
@@ -99,7 +104,7 @@ const NO_CHANGE: ChangeWorkOrderSource = { changeId: 'print-and-start', inComman
 const DESIGN_WAITS = 'DESIGN_WAITS'
 const DESIGN_WAITS_WORDS = 'The customer had not approved the design yet: printed anyway.'
 
-export async function printAndStart(caller: CommandCaller, orderId: string, body: PrintAndStartInput, idempotencyKey?: string) {
+export async function printAndStart(caller: CommandCaller, orderId: string, body: PrintAndStartInput, idempotencyKey?: string, options: { /** Every stop that may be passed comes as the kit's own (`override/<CODE>`), the short material too: the page has the kit's window. */ readonly kit?: boolean } = {}) {
   const { order, context } = await printOrder(caller, orderId)
   const reason = body.materialReason?.trim() ? body.materialReason.trim() : null
   // "Start anyway", a tick: the release keeps why it went on in the app's own words.
@@ -115,6 +120,9 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         const earlier = (await printsOf(tx, current.id)).find((row) => row.kind === 'FIRST')
         if (earlier) refusedPrint('PRINTED', printedAlreadyWords(businessDate(earlier.createdAt)))
 
+        // The series of an order whose first piece has no yes: read before the print's own row stands there.
+        const yes = await yesProblems(tx, current.id)
+
         // 2. The FIRST print, first.
         const lines = await goodsLinesOf(tx, current.id)
         const lineIds = lines.map((line) => line.id)
@@ -128,17 +136,27 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
 
         // 3. + 4. The missing DRAFTs, as "Make work orders…" makes them, and today's release checks of every DRAFT — the ONE rule the
         // preview reads too (owr-s3-27: printChecksInCommand).
-        const { drafts, checks, refusals } = await printChecksInCommand(tools, context, current, lines, body.override ?? null)
+        const found = await printChecksInCommand(tools, context, current, lines, body.override ?? null)
+        const { drafts, checks } = found
+        const refusals = [...found.refusals, ...yes]
         // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its known sizes — the rest a warning, kept in the
         // print's audit (`warnings`). vid PR-17: a work order the print cannot make — its cause, a stop (STRUCTURE).
         const answer = printProblems(checks, [...refusals, ...(await sizesToFollowProblems(tx, lines)), ...(await waysAtPrint(tx, current.id, lines, drafts)).problems], releaseRightsOf(context, current.companyId))
-        const issuesOf = (problems: typeof answer.problems): Issue[] => problems.map((problem) => ({ path: `problem/${problem.code}`, message: problem.workOrderNumber ? `${problem.workOrderNumber}: ${problem.words}` : problem.words }))
+        const issuesOf = (problems: typeof answer.problems): Issue[] => problems.map((problem) => ({ path: `problem/${problem.code}`, message: problem.workOrderNumber ? `${problem.workOrderNumber}: ${problem.words}` : problem.words, ...(problem.said ? { words: problem.said } : {}) }))
         if (answer.refused) throw new DomainError('conflict', PRINT_REFUSED_WORDS.en, issuesOf(answer.problems))
+        if (options.kit) {
+          const codes = [...(answer.needsMaterialReason && reason === null ? ['MATERIAL'] : []), ...answer.overrideCodes]
+          const missing = overrideOutcome(codes.map((code) => ({ code, words: code, overridable: true })), body.override).refused.map((check) => check.code)
+          if (missing.length > 0) throw new OverrideNeededError(answer.problems.filter((problem) => missing.includes(problem.code)).map((problem) => ({ code: problem.code, words: problem.words, said: problem.said, overridable: true })))
+        }
         if (answer.needsMaterialReason && reason === null && !materialTicked) throw new DomainError('conflict', MATERIAL_REASON_WORDS.en, issuesOf(answer.problems))
         // owr-ov-b1: every passable stop named in the kit's override, with a reason (each release passes its own with it).
         if (overrideOutcome(answer.overrideCodes.map((code) => ({ code, words: code, overridable: true })), body.override).refused.length > 0) {
           throw new DomainError('conflict', RELEASE_OVERRIDE_WORDS.en, issuesOf(answer.problems))
         }
+        // What the whole order asks (the yes to its first piece, its certificate): passed here, once; each release passes its own below.
+        const asked = await passChecks(tools, refusals.flatMap((problem) => (problem.override ? [{ code: problem.override, words: problem.words, overridable: true }] : [])), body.override)
+        if (asked.some((check) => check.code === REST_WITHOUT_YES)) await keepWithoutYes(tools, [current.id])
         // The material shortage gone past with its reason: the override kit's note on every audit row of the print.
         if (answer.needsMaterialReason) tools.overridden(reason === null ? { codes: ['MATERIAL'], reason: '', ticked: ['MATERIAL'] } : { codes: ['MATERIAL'], reason })
 
@@ -332,6 +350,8 @@ export async function printChecksInCommand(
     checks.push({ workOrderNumber: workOrder.number, product: { id: header.styleId, code: facts.style.code }, checklist: checklistOf(facts, null), params: { ...params, ...labelParamsOf(facts.style) } })
     drafts.push({ id: workOrder.id, number: workOrder.number, siteId: workOrder.siteId, styleId: header.styleId, styleCode: facts.style.code, companyId: header.companyId, labelTemplateId: facts.label?.id ?? facts.ownLabel?.id ?? null, revisionId: header.styleRevisionId ?? null, made: !before.has(workOrder.id) })
   }
+  // A version that its certificate does not cover yet: asked before its work starts, of one piece too.
+  refusals.push(...(await certificateProblems(tx, drafts.map((draft) => draft.revisionId))))
   return { drafts, checks, refusals }
 }
 

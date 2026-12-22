@@ -25,7 +25,12 @@
     "orders_other": "{count} ordini non ancora stampati la prendono.",
     "again": "La versione {version} è di nuovo in uso. Il suo nuovo numero è {now}.",
     "asked": "La versione {version} è salvata. {name} ha una scheda per usarla.",
-    "kept": "La versione {version} è salvata. Nessuno la usa ancora."
+    "kept": "La versione {version} è salvata. Nessuno la usa ancora.",
+    "stayed_one": "{count} ordine tiene la sua versione: {orders}.",
+    "stayed_other": "{count} ordini tengono la loro versione: {orders}.",
+    "check": "{name} ha una scheda per controllare il certificato.",
+    "checkNobody": "Il controllo del certificato aspetta qualcuno che può farlo.",
+    "checkFailed": "La scheda per il controllo del certificato non è stata creata: dillo alla Qualità."
   },
   "old": {
     "title": "La versione {version} non è più in uso",
@@ -118,7 +123,12 @@
     "inWork_one": "{count} ordine in lavorazione resta come prima",
     "inWork_other": "{count} ordini in lavorazione restano come prima",
     "more": "e altri {count}",
-    "oneBasket": "Cambia un cesto in Produzione ora"
+    "oneBasket": "Cambia un cesto in Produzione ora",
+    "waiting_one": "{count} ordine non ancora stampato",
+    "waiting_other": "{count} ordini non ancora stampati",
+    "certificate": "Questo cambia quello che copre il certificato {numbers}",
+    "checker": "{name} riceve una scheda per controllarlo. Fino ad allora l’etichetta è rifiutata, e la stampa chiede prima.",
+    "noChecker": "La Qualità deve controllarlo. Fino ad allora l’etichetta è rifiutata, e la stampa chiede prima."
   },
   "bar": {
     "label": "Le tue modifiche",
@@ -127,7 +137,16 @@
     "none": "Niente è cambiato.",
     "started": "La versione {version} è iniziata. Nessuno la usa ancora.",
     "startedToo": "Vanno nella versione {version}, che è già iniziata.",
-    "undoAll": "Annulla tutto"
+    "undoAll": "Annulla tutto",
+    "take_one": "{count} ordine non ancora stampato la prende.",
+    "take_other": "{count} ordini non ancora stampati la prendono.",
+    "stay_one": "{count} ordine tiene la sua versione.",
+    "stay_other": "{count} ordini tengono la loro versione.",
+    "certificate": "Cambia quello che copre il certificato {numbers}: qualcuno deve controllarlo.",
+    "lookFirst": "Guarda chi riceve la modifica, poi premi di nuovo.",
+    "certificateOrders_one": "Cambia quello che copre il certificato {numbers}: {count} ordine aspetta il controllo.",
+    "certificateOrders_other": "Cambia quello che copre il certificato {numbers}: {count} ordini aspettano il controllo.",
+    "who": "Quali?"
   },
   "held": {
     "wrong": "Una quantità non è un numero sopra 0."
@@ -155,5 +174,16 @@
       "title": "I cartamodelli completi",
       "body": "File e pezzi del cartamodello"
     }
+  },
+  "checkAsk": "Controlla il certificato: la nuova versione di {name} cambia quello che copre",
+  "checkAskAgain": "Controlla il certificato: è di nuovo in uso la versione {version}",
+  "stay": {
+    "YES": "Il cliente ha detto di sì alla versione {version}.",
+    "SHIPPED": "Una parte è già partita. Il resto si fa uguale: versione {version}.",
+    "PRINTED_ROUTE": "È già stampato, con un suo percorso. Resta alla versione {version}.",
+    "ROUTE_GONE": "Il suo percorso non c’è nella nuova versione. Resta alla versione {version}.",
+    "PLANNED": "Il suo lavoro è già pianificato. Resta alla versione {version}.",
+    "TOGETHER": "Il suo lavoro è preparato insieme a un ordine che resta. Resta alla versione {version}.",
+    "LEFT": "Resta alla versione {version}."
   }
 }

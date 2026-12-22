@@ -23,6 +23,8 @@ const piece = output({
   basket: output({ bundleId: id(), name: z.string() }).nullable(),
   /** The customer's words, as the office heard them. */
   note: z.string().nullable(),
+  /** They said yes to another version than the order takes now: which, and what changed; null: the yes counts. */
+  other: words.nullable(),
   startedAt: instant(),
   answeredAt: instant().nullable(),
   /** Nobody worked on it yet: it can be taken back. */

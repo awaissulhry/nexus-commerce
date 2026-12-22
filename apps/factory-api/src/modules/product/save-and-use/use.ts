@@ -6,7 +6,7 @@ import type { CommandTools } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
 import { releaseRevisionInCommand } from '../bom/revisions'
 import { mayWrite } from '../materials/store'
-import { takeNewVersion } from './orders'
+import { takeNewVersion, type OrderPlan, type OrderTicks } from './orders'
 
 /** What a version has empty may stay empty (new-product NOTHING_STOPS: the page says each on "What is still open"); any other stop asks as the release does. */
 export function overrideFor(context: RequestContext, companyId: string | null, asked: OverrideInput | null | undefined): ReleaseBody['override'] {
@@ -16,11 +16,18 @@ export function overrideFor(context: RequestContext, companyId: string | null, a
   return { reason: asked?.reason ?? '', codes: [...new Set([...NOTHING_STOPS, ...(asked?.codes ?? [])])], ticked: [...new Set([...NOTHING_STOPS, ...ticked])] }
 }
 
-/** A draft goes into use, and the orders that are not printed yet take it. */
-export async function putIntoUse(tools: CommandTools, styleId: string, revisionId: string, override: ReleaseBody['override']): Promise<{ readonly ordersMoved: number }> {
+export interface PutIntoUse {
+  /** Every order that waited, on whatever version: it took the new one, or why not. */
+  readonly orders: readonly OrderPlan[]
+  /** The certificates that the change touches: a check of each is open now (compliance/type-changes), by number. */
+  readonly certificates: readonly string[]
+}
+
+/** A draft goes into use, and the orders that are not printed yet take it (./orders says which). */
+export async function putIntoUse(tools: CommandTools, styleId: string, revisionId: string, override: ReleaseBody['override'], ticks?: OrderTicks): Promise<PutIntoUse> {
   const { tx } = tools
-  const was = await tx.styleRevision.findFirst({ where: { styleId, status: 'RELEASED' }, select: { id: true, revision: true } })
   const draft = await tx.styleRevision.findUniqueOrThrow({ where: { id: revisionId }, select: { id: true, revision: true, version: true } })
   await releaseRevisionInCommand(tools, styleId, revisionId, { version: draft.version, ...(override ? { override } : {}) })
-  return { ordersMoved: was ? (await takeNewVersion(tools, styleId, was, draft)).length : 0 }
+  const reviews = await tx.typeChangeReview.findMany({ where: { revisionId, status: 'OPEN' }, select: { certificate: { select: { number: true } } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  return { orders: await takeNewVersion(tools, styleId, draft, ticks), certificates: [...new Set(reviews.map((review) => review.certificate.number))] }
 }

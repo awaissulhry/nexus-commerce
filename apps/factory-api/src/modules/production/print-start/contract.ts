@@ -14,7 +14,7 @@ const orderParams = input({ orderId: id() })
 
 // owr-gh-s2-print-words (glitch hunt T8): `params` — the numbers of the words, so the window says them in its own language by the code;
 // vid PR-17: and the names in them (a size, a range, a style code, the lines, a refusal's own words — factory-domain print-start/checks).
-const problem = output({ code: z.string(), class: z.enum(CHECK_CLASSES), workOrderNumber: z.string().nullable(), product: output({ id: id(), code: z.string() }).optional(), words: z.string(), params: z.record(z.string(), z.union([z.number().int(), z.string()])).optional() })
+const problem = output({ code: z.string(), class: z.enum(CHECK_CLASSES), workOrderNumber: z.string().nullable(), product: output({ id: id(), code: z.string() }).optional(), words: z.string(), params: z.record(z.string(), z.union([z.number().int(), z.string()])).optional(), /** The words in both languages, where the server has them. */ said: output({ en: z.string(), it: z.string() }).optional() })
 
 export const printStartPreviewContract = defineContract({
   params: orderParams,

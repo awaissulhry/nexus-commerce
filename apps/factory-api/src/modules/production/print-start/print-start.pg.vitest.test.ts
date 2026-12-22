@@ -1027,7 +1027,8 @@ describe('vid PR-17 — each refusal of the print\'s work orders in its own word
  * FR-2 (fix round 2026-12-21, R2 #16): the two rare causes of a work order the print cannot make were WORK_ORDERS, the create's
  * English inside the Italian words. Each has its own code now, picked by the create's issue path (never its English):
  *   - the lines' making site is not an active plant (archived since the order was taken): MAKING_SITE_INACTIVE;
- *   - the lines are ordered to a revision that is OBSOLETE now: REVISION_OBSOLETE, with the revision's number.
+ *   - the lines are ordered to a revision that is OBSOLETE now and never was in use: REVISION_OBSOLETE, with the revision's number. One that WAS
+ *     in use is whole: the order keeps it with a tick (OLD_VERSION).
  * The preview and the press say the same; no work order is made. Every name and number is made up.
  * WRITTEN, NOT RUN (Owner rule: tests at the end).
  */
@@ -1060,7 +1061,7 @@ describe('FR-2 — a making site that is not active and an obsolete revision: th
     const [line] = await admin<{ styleId: string }>(`SELECT "styleId" FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq LIMIT 1`, [order])
     // Revision 99 of the style, obsolete (a copy of one of its revisions, made up); every line of the style is ordered to it.
     const old = newId()
-    await force(`INSERT INTO "StyleRevision" SELECT * FROM jsonb_populate_record(NULL::"StyleRevision", (SELECT to_jsonb(r) || jsonb_build_object('id', $1::uuid, 'revision', 99, 'status', 'OBSOLETE') FROM "StyleRevision" r WHERE "styleId" = $2 ORDER BY revision DESC LIMIT 1))`, [old, line!.styleId])
+    await force(`INSERT INTO "StyleRevision" SELECT * FROM jsonb_populate_record(NULL::"StyleRevision", (SELECT to_jsonb(r) || jsonb_build_object('id', $1::uuid, 'revision', 99, 'status', 'OBSOLETE', 'releasedAt', NULL, 'releasedById', NULL) FROM "StyleRevision" r WHERE "styleId" = $2 ORDER BY revision DESC LIMIT 1))`, [old, line!.styleId])
     await force(`UPDATE "SalesOrderLine" SET "styleRevisionId" = $3 WHERE "orderId" = $1 AND "styleId" = $2`, [order, line!.styleId, old])
     const preview = await ok('sales', 'GET', `/production/orders/${order}/print-start`)
     const problems = preview.problems as Problem[]
@@ -1078,6 +1079,12 @@ describe('FR-2 — a making site that is not active and an obsolete revision: th
     expect(pressed.issues.map((issue: Json) => issue.path)).toContain('problem/REVISION_OBSOLETE')
     expect(pressed.issues.map((issue: Json) => issue.path)).not.toContain('problem/WORK_ORDERS')
     expect(await workOrdersOf(order)).toEqual([])
+    // The same revision, but it was in use once: a warning in both languages, no stop.
+    await force(`UPDATE "StyleRevision" SET "releasedAt" = now() WHERE id = $1`, [old])
+    const kept = await ok('sales', 'GET', `/production/orders/${order}/print-start`)
+    expect(kept.overrideCodes).toContain('OLD_VERSION')
+    const warning = (kept.problems as (Problem & { said?: { en: string; it: string } })[]).find((problem) => problem.code === 'OLD_VERSION')!
+    expect(warning).toMatchObject({ class: 'WARN', said: { en: expect.stringContaining('This order is made to version 99.'), it: expect.stringContaining('versione 99') } })
   })
 })
 // ── end FR-2 ──

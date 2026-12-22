@@ -41,6 +41,7 @@ export interface StartAsksActions {
 export function StartAsks({ model, actions }: { readonly model: StartAsksModel; readonly actions?: StartAsksActions }): ReactElement {
   const t = useT('print-start')
   const f = useFlowWords()
+  const locale = useLocale()
   const { preview, answers, materials, prefix } = model
   const { mustFix } = problemGroupsOf(preview.problems)
   const left = notStartingOf(preview)
@@ -50,6 +51,8 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
   const named = materials !== null && materials.missing.length > 0
   /** Each problem in this app's words by its code; the API's (English) words only for a code this app does not know. */
   const said = (problem: PrintProblem): string => {
+    // Words the server has in both languages win.
+    if (problem.said) return problem.said[locale === 'it' ? 'it' : 'en']
     const phrase = problemPhraseOf(problem)
     return phrase ? t(phrase.key, phrase.params) : problem.words
   }

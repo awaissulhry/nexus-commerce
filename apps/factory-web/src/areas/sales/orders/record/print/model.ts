@@ -100,6 +100,10 @@ export const PROBLEM_WORD_CODES = [
   'NO_CE_CLASS',
   'CHANGE_ORDER_NOT_APPROVED',
   'CHANGE_ORDER_NOT_EFFECTIVE',
+  // Said by the server in both languages (`said`); these stand in when it does not.
+  'OLD_VERSION',
+  'REST_WITHOUT_YES',
+  'CERTIFICATE_CHECK',
 ] as const
 
 const worded: ReadonlySet<string> = new Set(PROBLEM_WORD_CODES)

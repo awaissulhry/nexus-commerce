@@ -129,6 +129,7 @@
     "GIVEN_other": "{count} baskets are given",
     "WAITS": "It waits for its turn",
     "FIRST_YES": "The customer said yes",
+    "FIRST_OTHER": "The yes was for another version",
     "FIRST_CHANGE": "The customer wants a change",
     "FIRST_WAITS": "The first piece is made",
     "firstYes": "The first piece is good. The rest can be made",

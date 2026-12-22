@@ -20,6 +20,7 @@ export const oneFirstSchema = z.object({
       workOrder: z.object({ id: z.string(), number: z.string() }),
       basket: z.object({ bundleId: z.string(), name: z.string() }).nullable(),
       note: z.string().nullable(),
+      other: words.nullable(),
       startedAt: z.string(),
       answeredAt: z.string().nullable(),
       mayTakeBack: z.boolean(),

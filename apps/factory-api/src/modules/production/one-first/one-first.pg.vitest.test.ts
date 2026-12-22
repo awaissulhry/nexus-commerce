@@ -81,7 +81,7 @@ async function order(status = 'CONFIRMED'): Promise<string> {
     CREATE TEMP TABLE l AS SELECT * FROM "SalesOrderLine" WHERE "orderId" = (SELECT id FROM o);
     CREATE TEMP TABLE s AS SELECT * FROM "SalesOrderLineSize" WHERE "lineId" IN (SELECT id FROM l);
     UPDATE s SET id = ${v4('id', salt)}, "lineId" = ${v4('"lineId"', salt)};
-    UPDATE l SET id = ${v4('id', salt)}, "orderId" = ${v4('"orderId"', salt)}, "quoteLineId" = NULL;
+    UPDATE l SET id = ${v4('id', salt)}, "orderId" = ${v4('"orderId"', salt)}, "quoteLineId" = NULL, "styleRevisionId" = (SELECT r.id FROM "StyleRevision" r WHERE r."styleId" = l."styleId" AND r.status = 'RELEASED');
     UPDATE o SET id = ${v4('id', salt)}, number = '${number}', "quoteVersionId" = NULL, "customerRef" = '${number}-PO', "customerSeq" = NULL, status = '${status}';
     INSERT INTO "SalesOrder" SELECT * FROM o;
     INSERT INTO "SalesOrderLine" SELECT * FROM l;
@@ -223,13 +223,116 @@ describe('the customer’s answer, then the rest', () => {
     await ok('sales', 'POST', `/production/one-first/${piece.id}/answer`, { version: 1, answer: 'CHANGE', note: 'The logo two centimetres higher.' })
     expect(await rowOf(id)).toMatchObject({ reason: 'FIRST_CHANGE', first: { note: 'The logo two centimetres higher.' } })
     const rest = `/production/orders/${id}/make-the-rest`
-    expect(await paths('manager', rest, {})).toEqual(['override/REST_WITHOUT_YES'])
-    const override = { reason: 'Made-up: they said go on by phone', codes: ['REST_WITHOUT_YES'] }
-    let made = await call('manager', 'POST', rest, { override })
-    if (made.statusCode === 409) made = await call('manager', 'POST', rest, { override, materialReason: 'Made-up: it comes tomorrow' })
+    // Every stop at once, each one the person may pass: the short material too.
+    const stops = [...new Set(await paths('manager', rest, {}))]
+    expect(stops).toContain('override/REST_WITHOUT_YES')
+    expect(stops.every((path) => path.startsWith('override/'))).toBe(true)
+    const made = await call('manager', 'POST', rest, { override: { reason: 'Made-up: they said go on by phone', codes: stops.map((path) => path.slice('override/'.length)) } })
     expect(made.statusCode, made.body).toBe(200)
     const [kept] = await admin(`SELECT after FROM "AuditLog" WHERE "recordType" = 'FirstPiece' AND "recordId" = $1 AND after ? 'restWithoutYes' ORDER BY at DESC LIMIT 1`, [piece.id])
-    expect(kept!.after.overridden).toMatchObject({ codes: ['REST_WITHOUT_YES'], reason: 'Made-up: they said go on by phone' })
+    expect(kept!.after.overridden).toMatchObject({ codes: expect.arrayContaining(['REST_WITHOUT_YES']), reason: 'Made-up: they said go on by phone' })
+  })
+})
+
+describe('the series waits for the yes, by every door', () => {
+  const printUrl = (id: string) => `/production/orders/${id}/print-and-start`
+  const codesOf = (response: { readonly body: string }): string[] => ((JSON.parse(response.body) as Json).error.issues as { path: string }[]).map((issue) => issue.path.split('/').at(-1)!)
+  /** Every stop the server names, passed with one reason. */
+  async function anyway(session: string, url: string, reason: string, first: Json = {}): Promise<Json> {
+    let codes: string[] = []
+    for (let tries = 0; tries < 4; tries += 1) {
+      const response = await call(session, 'POST', url, { ...first, ...(codes.length > 0 ? { materialReason: reason, override: { reason, codes } } : {}) })
+      if (response.statusCode < 300) return response.json()
+      expect(response.statusCode, response.body).toBe(409)
+      expect(response.body).not.toMatch(/problem\/(WORK_ORDERS|REVISION)/)
+      codes = [...new Set([...codes, ...codesOf(response)])]
+    }
+    throw new Error(`Still refused: ${codes.join(', ')}`)
+  }
+  const piece = async (id: string) => (await ok('sales', 'GET', door(id))).piece as Json
+  const styleOf = async (id: string) => (await admin<{ style: string }>(`SELECT DISTINCT "styleId"::text AS style FROM "SalesOrderLine" WHERE "orderId" = $1`, [id]))[0]!.style
+  /** The product changes: one more of its first material with one amount. */
+  async function change(style: string): Promise<{ was: Json; version: Json }> {
+    const [now] = await admin<{ id: string; version: number }>(`SELECT id::text AS id, version FROM "StyleRevision" WHERE "styleId" = $1 AND status = 'RELEASED'`, [style])
+    const { bom } = await ok('manager', 'GET', `/product/styles/${style}/revisions/${now!.id}/bom`)
+    const line = (bom.lines as Json[]).find((one) => !one.sizeDependent)!
+    return (await ok('manager', 'POST', `/product/styles/${style}/save-and-use`, { revisionId: now!.id, version: now!.version, materials: { change: [{ lineId: line.id, qty: String(Number(line.qty) + 1) }] } })) as { was: Json; version: Json }
+  }
+
+  it('the Print window of the order says it and asks; with a reason it goes on, and both histories keep it', async () => {
+    const id = await order()
+    const { piece: first } = await started(id)
+    const preview = await ok('sales', 'GET', `/production/orders/${id}/print-start`)
+    expect(preview.overrideCodes).toContain('REST_WITHOUT_YES')
+    expect((preview.problems as Json[]).find((problem) => problem.code === 'REST_WITHOUT_YES')).toMatchObject({ class: 'WARN', said: { en: 'The customer did not say yes to the first piece yet.' } })
+    const refused = await call('sales', 'POST', printUrl(id), {})
+    expect(refused.statusCode, refused.body).toBe(409)
+    expect(codesOf(refused)).toContain('REST_WITHOUT_YES')
+    expect(await workOf(id)).toHaveLength(1)
+    await anyway('sales', printUrl(id), 'Made-up: they said yes by phone')
+    for (const [type, record] of [['FirstPiece', first.id], ['SalesOrder', id]] as const) {
+      const rows = await admin(`SELECT after FROM "AuditLog" WHERE "recordType" = $1 AND "recordId" = $2 AND after->'overridden'->'codes' ? 'REST_WITHOUT_YES'`, [type, record])
+      expect(rows.length, type).toBeGreaterThan(0)
+      expect(rows[0]!.after.overridden.reason).toBe('Made-up: they said yes by phone')
+    }
+  })
+
+  it('a work order made and released by hand asks too', async () => {
+    const id = await order()
+    await started(id)
+    const [line] = await admin<{ id: string }>(`SELECT id::text AS id FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq LIMIT 1`, [id])
+    const made = await ok('manager', 'POST', '/production/work-orders', { siteId: A.siteA1, lines: [{ salesOrderLineId: line!.id }] }, 201)
+    const url = `/production/work-orders/${made.workOrder.id}/release`
+    const materialOverride = { reason: 'Made-up: it comes tomorrow' }
+    const refused = await call('manager', 'POST', url, { version: made.workOrder.version, materialOverride })
+    expect(refused.statusCode, refused.body).toBe(409)
+    expect(codesOf(refused)).toContain('REST_WITHOUT_YES')
+    await ok('manager', 'POST', url, { version: made.workOrder.version, materialOverride, override: { reason: 'Made-up: they said go on by phone', codes: codesOf(refused) } })
+  })
+
+  it('a refused print leaves nothing in the history of the piece', async () => {
+    const id = await order()
+    const { piece: first } = await started(id)
+    const rows = () => admin(`SELECT id FROM "AuditLog" WHERE "recordType" = 'FirstPiece' AND "recordId" = $1`, [first.id])
+    const before = (await rows()).length
+    await force(`UPDATE "SalesOrder" SET status = 'CANCELLED' WHERE id = $1`, [id])
+    expect((await call('manager', 'POST', `/production/orders/${id}/make-the-rest`, { override: { reason: 'Made-up: go on', codes: ['REST_WITHOUT_YES'] } })).statusCode).toBe(409)
+    expect(await rows()).toHaveLength(before)
+  })
+
+  it('the yes is for the version they saw: another one asks again and says what changed; back to the same content, the yes counts again', async () => {
+    const id = await order()
+    const { piece: first } = await started(id)
+    await ok('sales', 'POST', `/production/one-first/${first.id}/answer`, { version: 1, answer: 'SAID_YES' })
+    const style = await styleOf(id)
+    const { was, version } = await change(style)
+    // The customer said yes: the order does not take the new version by itself.
+    const mine = (await admin<{ v: string }>(`SELECT DISTINCT "styleRevisionId"::text AS v FROM "SalesOrderLine" WHERE "orderId" = $1`, [id])).map((row) => row.v)
+    expect([[was.id], [version.id]]).toContainEqual(mine)
+    await force(`UPDATE "SalesOrderLine" SET "styleRevisionId" = $2 WHERE "orderId" = $1`, [id, version.id])
+    const rest = `/production/orders/${id}/make-the-rest`
+    const asked = await call('manager', 'POST', rest, {})
+    expect(asked.statusCode, asked.body).toBe(409)
+    expect(asked.body).toContain('override/REST_WITHOUT_YES')
+    expect(asked.body).toContain(`The customer said yes to version ${was.revision}. This is version ${version.revision}`)
+    // The version before is in use again: what they saw.
+    await ok('manager', 'POST', `/product/styles/${style}/revisions/${was.id}/use-again`, {})
+    const again = await call('manager', 'POST', rest, {})
+    expect(again.body).not.toContain('REST_WITHOUT_YES')
+  })
+
+  it('the first piece is with the customer: the rest is made all the same', async () => {
+    const id = await order()
+    const all = await piecesOf(id)
+    const { piece: first } = await started(id)
+    await ok('sales', 'POST', `/production/one-first/${first.id}/answer`, { version: 1, answer: 'SAID_YES' })
+    await force(`UPDATE "SalesOrder" SET status = 'PARTLY_SHIPPED' WHERE id = $1`, [id])
+    expect((await piece(id)).step).toBe('YES')
+    expect((await ok('sales', 'GET', `/production/orders/${id}/print-start`)).state).toBe('READY')
+    await anyway('manager', `/production/orders/${id}/make-the-rest`, 'Made-up: it comes tomorrow')
+    expect((await workOf(id)).reduce((sum, row) => sum + row.pieces, 0)).toBe(all)
+    // Printed once: a part-shipped order is not started twice.
+    expect(await paths('sales', printUrl(id), {})).toEqual(['refusal/PRINTED'])
   })
 })
 

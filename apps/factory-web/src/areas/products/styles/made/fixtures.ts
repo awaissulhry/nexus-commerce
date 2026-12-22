@@ -4,6 +4,7 @@ import { FIXED_DEPARTMENTS, type Department } from '../../../../lib/department/m
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { RoutingView } from '../api'
 import { demoBom, demoRouting, demoStyle } from '../demo/fixtures'
+import type { Look } from './api'
 import { added, changesOf, MADE_NS, NO_CHANGE, type Draft, type Facts, type Tile } from './model'
 import { MadeView, type MadeActions, type MadeModel } from './view/MadeView'
 
@@ -18,7 +19,7 @@ export const bom = demoBom()
 export const routing = { ...demoRouting(), steps: base.map((one, index) => ({ ...demoRouting().steps[0]!, id: one.stepId!, seq: (index + 1) * 10, department: { id: one.departmentId, number: index + 1 } })) } as RoutingView
 export const facts: Facts = { bom, routing, departments, amount: (value, uom) => `${value} ${uom}` }
 const nothing = () => undefined
-export const actions: MadeActions = { onRetry: nothing, onSelect: nothing, onMove: nothing, onPlace: nothing, onTakeOut: nothing, onAddDepartment: nothing, onTemplates: nothing, onTemplate: nothing, onAmount: nothing, onSizeAmount: nothing, onOut: nothing, onFind: nothing, onAdd: nothing, onDropNew: nothing, onUndoAll: nothing, onSave: nothing, onKeep: nothing, onAgain: nothing }
+export const actions: MadeActions = { onRetry: nothing, onSelect: nothing, onMove: nothing, onPlace: nothing, onTakeOut: nothing, onAddDepartment: nothing, onTemplates: nothing, onTemplate: nothing, onAmount: nothing, onSizeAmount: nothing, onOut: nothing, onTick: nothing, onFind: nothing, onAdd: nothing, onDropNew: nothing, onUndoAll: nothing, onSave: nothing, onKeep: nothing, onAgain: nothing }
 export const inUse = demoStyle().revisions.find((one) => one.status === 'RELEASED')!
 export const model = (change: Partial<MadeModel> = {}): MadeModel => ({
   style: { id: 'style-1', name: 'Made-up suit', archived: false },
@@ -31,6 +32,9 @@ export const model = (change: Partial<MadeModel> = {}): MadeModel => ({
   changes: [],
   wrong: [],
   who: { inWork: { count: 5, first: [{ id: 'o1', number: 'SO-1' }, { id: 'o2', number: 'SO-2' }, { id: 'o3', number: 'SO-3' }] }, next: { count: 1, first: [{ id: 'o4', number: 'SO-4' }] }, may: { use: true, materials: true, route: true } },
+  look: null,
+  ticks: {},
+  lookFirst: false,
   departments,
   templates: null,
   found: null,
@@ -45,6 +49,13 @@ export const model = (change: Partial<MadeModel> = {}): MadeModel => ({
 export const draft = (change: Partial<Draft>): Draft => ({ ...NO_CHANGE, ...change })
 export const plain = bom.lines.find((line) => !line.sizeDependent)!
 const change = draft({ route: added(base, 'd3', 'new-1'), amounts: { [plain.id]: '7' } })
+const waits = (number: string, change: Partial<Look['orders'][number]> = {}): Look['orders'][number] => ({ id: `o-${number}`, number, version: 2, yesTo: null, why: null, takes: true, mayTick: true, ...change })
+/** Three orders wait: one takes the change, the customer of one said yes to the version it has, a part of one left already. */
+export const look: Look = {
+  orders: [waits('SO-4'), waits('SO-5', { yesTo: 2, why: 'YES', takes: false }), waits('SO-6', { version: 1, why: 'SHIPPED', takes: false, mayTick: false })],
+  certificates: [],
+  checker: null,
+}
 export const changed = model({ draft: change, route: change.route, changes: changesOf(change, facts), selected: 's2' })
 export const old = model({ revision: { ...inUse, status: 'OBSOLETE' } })
 export const started = model({ revision: { ...inUse, status: 'DRAFT' } })
@@ -54,6 +65,8 @@ export const designScreen = defineDesignScreen<MadeModel>({
   title: 'Product › How it is made',
   view: ({ model: made }) => createElement(WithMessages, { namespaces: [MADE_NS, 'products'] }, createElement(MadeView, { model: made, actions })),
   cases: [
+    { id: 'orders', label: 'Orders wait: who takes it', model: { ...changed, look }, note: 'A tick takes an order along or leaves it; a lock is a fact.' },
+    { id: 'certificate', label: 'The certificate is touched', model: { ...changed, look: { ...look, certificates: [{ number: 'CE-DEMO-1' }], checker: 'Quinta' }, lookFirst: true } },
     { id: 'in-use', label: 'The version in use, nothing changed', model: model() },
     { id: 'changed', label: 'Two changes, a department picked', model: changed, note: 'The press stands at the foot; Undo all beside it.' },
     { id: 'started', label: 'A started version waits', model: started },

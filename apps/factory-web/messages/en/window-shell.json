@@ -12,10 +12,11 @@
     "goOn": "Go on anyway",
     "withoutIt": "Without it",
     "startAnyway": "Start anyway",
+    "thisVersion": "Make this version",
+    "leaveEmpty": "Leave it empty for now",
     "withoutWeight": "Without a weight",
-    "asAgreed": "Send as last agreed",
     "tickFirst": "Tick each line first.",
-    "comesLater": "It comes later",
-    "leaveEmpty": "Leave it empty for now"
+    "asAgreed": "Send as last agreed",
+    "comesLater": "It comes later"
   }
 }

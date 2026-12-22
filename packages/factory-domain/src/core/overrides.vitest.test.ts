@@ -39,9 +39,9 @@ describe('a tick for each stop', () => {
   const HELD: CheckResult = { code: 'ACCOUNT_ON_HOLD', words: 'The customer is on hold (made-up).', overridable: true }
 
   it('the one list: a missing number, a short material, a missing weight, a change the customer has not answered, an empty part of a product — nothing about money, a second person, a law or a right', () => {
-    expect(OVERRIDE_TICK_CODES).toEqual(['PO_NUMBER_REQUIRED', 'MATERIAL', 'PACK_WITHOUT_WEIGHTS', 'PACKAGE_CHANGE_WAITS', ...CONFIRM_TICK_CODES, ...PRINT_TICK_CODES])
+    expect(OVERRIDE_TICK_CODES).toEqual(['PO_NUMBER_REQUIRED', 'MATERIAL', 'PACK_WITHOUT_WEIGHTS', 'PACKAGE_CHANGE_WAITS', ...CONFIRM_TICK_CODES, ...PRINT_TICK_CODES, 'OLD_VERSION'])
     // What a new product may leave empty: a tick passes each of it.
-    expect(['NO_LINES', 'NO_STEPS', 'MINUTES_NOT_POSITIVE', 'QUANTITY_NOT_POSITIVE', 'SIZE_QUANTITY_MISSING', 'SIZE_QUANTITIES_ALL_ZERO', 'COLOUR_MISSING'].every(tickPasses)).toBe(true)
+    expect(['NO_LINES', 'NO_STEPS', 'MINUTES_NOT_POSITIVE', 'QUANTITY_NOT_POSITIVE', 'SIZE_QUANTITY_MISSING', 'SIZE_QUANTITIES_ALL_ZERO', 'COLOUR_MISSING', 'OLD_VERSION'].every(tickPasses)).toBe(true)
     // Kept back from the release, a protective product's leather and class, a change nobody approved: in words.
     for (const code of ['RELEASE_SCOPE', 'NO_LEATHER', 'NO_CE_CLASS', 'CHANGE_ORDER_NOT_APPROVED', 'CHANGE_ORDER_NOT_EFFECTIVE']) expect(tickPasses(code), code).toBe(false)
     expect(CONFIRM_TICK_CODES).toEqual(expect.arrayContaining(['SIZES_TO_FOLLOW', 'ADDRESS_LATER', 'MTM_AS_ORDER']))

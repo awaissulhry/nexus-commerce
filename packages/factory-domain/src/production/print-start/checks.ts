@@ -1,4 +1,5 @@
 import type { Issue } from '../../core/errors'
+import type { Words } from '../../sales/portal-ordering/rules'
 import { LABEL_NUMBER_PATH, type ReleaseCheckCode, type ReleaseChecklist } from '../work-orders/release'
 import { passableCodeOf, RELEASE_OVERRIDE_CODES, type ReleaseOverrideCode, type ReleaseOverrideRights } from '../work-orders/release-overrides'
 
@@ -49,7 +50,7 @@ export type CheckClass = (typeof CHECK_CLASSES)[number]
  * WORK_ORDER_SERIES, SAME_SIZE_TWICE) — and (owr-ov-b1, BLOCKS B27) BASKETS: more baskets than one print makes (the press refused it,
  * the preview never said it).
  */
-export const PRINT_EXTRA_CHECKS = ['COMPLIANCE_GATE', 'CREDIT_HOLD', 'CREDIT_WARN', 'WORK_ORDERS', 'BASKETS', 'PRODUCT_RELEASE', 'SIZES_TO_FOLLOW' /* owr-s2-ov2b */, 'MAKING_SITE', 'WORK_ORDER_SERIES', 'SAME_SIZE_TWICE' /* vid PR-17 */, 'MAKING_SITE_INACTIVE', 'REVISION_OBSOLETE' /* FR-2 */, 'WAY_NO_PLACE', 'WAY_TWICE', 'WAY_LAST_STAYS', 'WAY_AT_CUTTING'] as const
+export const PRINT_EXTRA_CHECKS = ['COMPLIANCE_GATE', 'CREDIT_HOLD', 'CREDIT_WARN', 'WORK_ORDERS', 'BASKETS', 'PRODUCT_RELEASE', 'SIZES_TO_FOLLOW' /* owr-s2-ov2b */, 'MAKING_SITE', 'WORK_ORDER_SERIES', 'SAME_SIZE_TWICE' /* vid PR-17 */, 'MAKING_SITE_INACTIVE', 'REVISION_OBSOLETE' /* FR-2 */, 'WAY_NO_PLACE', 'WAY_TWICE', 'WAY_LAST_STAYS', 'WAY_AT_CUTTING', 'REST_WITHOUT_YES', 'CERTIFICATE_CHECK'] as const
 export type PrintExtraCheck = (typeof PRINT_EXTRA_CHECKS)[number]
 
 /** The garments carry a serial number each, and the product has no label to print it on: "Make the standard label" in the same window. */
@@ -94,6 +95,10 @@ export const CHECK_CLASS: Readonly<Record<PrintCheckCode, CheckClass>> = Object.
   MEASUREMENTS: 'WARN',
   NO_LABEL: 'WARN', // owr-ov-b2 (BLOCKS B10)
   REVISION_DRAFT: 'WARN', // owr-ov-b3 (BLOCKS B9)
+  OLD_VERSION: 'WARN',
+  // What the whole order asks before its series starts: the yes to its first piece, and a check of its certificate that is not done.
+  REST_WITHOUT_YES: 'WARN',
+  CERTIFICATE_CHECK: 'WARN',
   LABEL_RETIRED: 'WARN', // owr-ov-bmig (BLOCKS B10)
   NO_WORK_CENTRE: 'WARN', // owr-ov-bmig (BLOCKS B12)
 })
@@ -116,6 +121,8 @@ export interface PrintProblem {
    * NO_LABEL, LABEL_NUMBER: `style`, `styleId` (the window makes that product's label).
    */
   readonly params?: ProblemParams | undefined
+  /** The words in both languages, where the server has them: the window says these. */
+  readonly said?: Words | undefined
 }
 
 export interface ProblemProduct {
@@ -152,6 +159,7 @@ export interface ExtraProblem {
   readonly override?: string | undefined
   /** owr-gh-s2-print-words (T8): the numbers of the words (PrintProblem `params`). */
   readonly params?: ProblemParams | undefined
+  readonly said?: Words | undefined
 }
 
 export interface PrintCheckAnswer {
@@ -182,11 +190,11 @@ export function printProblems(checks: readonly WorkOrderChecks[], extras: readon
       for (const issue of check.problems) {
         const code: PrintCheckCode = passableCodeOf(check.code, issue, rights) ?? (issue.path === LABEL_NUMBER_PATH ? LABEL_NUMBER : check.code)
         const params = entry.params?.[issue.path] // vid PR-17
-        problems.push({ code, class: CHECK_CLASS[code], workOrderNumber: entry.workOrderNumber, ...(entry.product ? { product: entry.product } : {}), words: wordsOf(issue), ...(params ? { params } : {}) })
+        problems.push({ code, class: CHECK_CLASS[code], workOrderNumber: entry.workOrderNumber, ...(entry.product ? { product: entry.product } : {}), words: wordsOf(issue), ...(params ? { params } : {}), ...(issue.words ? { said: issue.words } : {}) })
       }
     }
   }
-  for (const extra of extras) problems.push({ code: extra.override ?? extra.code, class: extra.override ? 'WARN' : CHECK_CLASS[extra.code], workOrderNumber: extra.workOrderNumber, ...(extra.product ? { product: extra.product } : {}), words: extra.words, ...(extra.params ? { params: extra.params } : {}) })
+  for (const extra of extras) problems.push({ code: extra.override ?? extra.code, class: extra.override ? 'WARN' : CHECK_CLASS[extra.code], workOrderNumber: extra.workOrderNumber, ...(extra.product ? { product: extra.product } : {}), words: extra.words, ...(extra.params ? { params: extra.params } : {}), ...(extra.said ? { said: extra.said } : {}) })
   const listed = new Set(problems.map((problem) => problem.code))
   // owr-ov-b3 (B9): the product's own codes a person may pass come after the work order's, each once.
   const productCodes = [...new Set(extras.flatMap((extra) => (extra.override ? [extra.override] : [])))]
