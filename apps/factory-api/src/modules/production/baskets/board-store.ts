@@ -13,7 +13,7 @@ import { reachedCheck, type OrderCheck } from '@nexus/factory-domain/quality/rel
 import { standingChecksOf } from '../../quality/final/basket-check'
 import { customerCodesOf } from '../dispatch/world'
 import { readOperationsOf, type OperationRow, type Reader } from '../scans/store'
-import { waitsFinalInspection } from './final-inspection'
+import { finalChecksOf } from './final-inspection'
 import { basketMaterialsFor, basketTeamsOf, basketWordsFor, designChangedOf, orderTeamsOf, type SmallPartsReads } from './store'
 import { toMeasureOf, type ToMeasure } from './to-measure'
 
@@ -320,14 +320,7 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
   const toMeasure = await toMeasureOf(db, bundles.map((bundle) => bundle.workOrderSizeId))
   const checks = await standingChecksOf(db, bundles.map((bundle) => checkedBasketOf(bundle.id, basketRoute(operationsOf.get(bundle.workOrderId) ?? [], (edits.get(bundle.id) ?? []) as RouteEditFact[]), (moves.get(bundle.id) ?? []) as BoardMove[])))
 
-  const orderChecks = await waitsFinalInspection(
-    db,
-    bundles.map((bundle) => {
-      const route = basketRoute(operationsOf.get(bundle.workOrderId) ?? [], (edits.get(bundle.id) ?? []) as RouteEditFact[])
-      const done = (FINISHED_WORK as readonly string[]).includes(bundle.workOrder.status)
-      return { ...bundle, reached: reachedCheck(route, done ? null : basketPlace(route, standing, bundle.id, (moves.get(bundle.id) ?? []) as BoardMove[]).operationId) }
-    }),
-  )
+  const orderChecks = await finalChecksOf(db, workOrderIds)
 
   const facts = bundles.map((bundle): BasketFact => {
     const operations = operationsOf.get(bundle.workOrderId) ?? []
@@ -471,10 +464,10 @@ export async function onlyTeamBaskets<Fact extends Pick<BasketFact, 'bundleId' |
  * plus its route edits, its standing reports plus its hand moves. Read in the caller's own scope (the floor reads its site's
  * bundles, scans, moves and edits).
  */
-export async function basketPlacesOf(db: Reader, bundleIds: readonly string[]): Promise<Map<string, { readonly workOrderId: string; readonly operationId: string | null; readonly reached: boolean }>> {
+export async function basketPlacesOf(db: Reader, bundleIds: readonly string[]): Promise<Map<string, { readonly workOrderId: string; readonly operationId: string | null; readonly reached: boolean; readonly past: boolean }>> {
   const ids = [...new Set(bundleIds)]
   const bundles = ids.length === 0 ? [] : await db.bundle.findMany({ where: { id: { in: ids } }, select: { id: true, workOrderId: true } })
-  const out = new Map<string, { workOrderId: string; operationId: string | null; /** It is at its quality step or past it. */ reached: boolean }>()
+  const out = new Map<string, { workOrderId: string; operationId: string | null; /** It is at its quality step or past it. */ reached: boolean; /** Past it. */ past: boolean }>()
   if (bundles.length === 0) return out
   const edits = groupBy(await db.basketRouteEdit.findMany({ where: { bundleId: { in: ids } }, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }], select: { bundleId: true, kind: true, operationId: true } }), (row) => row.bundleId)
   const moves = groupBy(await db.basketMove.findMany({ where: { bundleId: { in: ids } }, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }], select: { id: true, bundleId: true, kind: true, fromOperationId: true, toOperationId: true, undoesId: true, serverTime: true } }), (row) => row.bundleId)
@@ -484,7 +477,7 @@ export async function basketPlacesOf(db: Reader, bundleIds: readonly string[]): 
   for (const bundle of bundles) {
     const route = basketRoute(operationsOf.get(bundle.workOrderId) ?? [], (edits.get(bundle.id) ?? []) as RouteEditFact[])
     const { operationId } = basketPlace(route, standing, bundle.id, (moves.get(bundle.id) ?? []) as MoveFact[])
-    out.set(bundle.id, { workOrderId: bundle.workOrderId, operationId, reached: reachedCheck(route, operationId) })
+    out.set(bundle.id, { workOrderId: bundle.workOrderId, operationId, ...reachedCheck(route, operationId) })
   }
   return out
 }

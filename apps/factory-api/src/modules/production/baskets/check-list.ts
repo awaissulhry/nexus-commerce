@@ -17,7 +17,7 @@ import { shownPictures } from './pictures'
 import { BASKETS_MAX, basketFacts, basketPlacesOf, liveBasketIds, type BasketFact } from './board-store'
 import { needSecondPerson, wentOnSince } from './check-list-store'
 import { garmentsNow, readFinalHeader } from './check-state'
-import { finalWaitsAt } from './final-inspection'
+import { finalChecksOf } from './final-inspection'
 import { readMoves } from './store'
 
 /**
@@ -51,7 +51,7 @@ export async function basketChecks(caller: CommandCaller) {
         return move && !atQuality.has(bundleId) && move.fromOperationId !== null && quality.has(move.fromOperationId) ? [[bundleId, move] as const] : []
       }),
     )
-    const finals = await finalWaitsAt(db, places)
+    const finals = await finalChecksOf(db, [...places.values()].map((place) => place.workOrderId))
     const wanted = [...new Set([...atQuality, ...finals.keys(), ...sentBack.keys(), ...signed.map((row) => row.bundleId!)])]
     const { facts } = await basketFacts(db, { id: { in: wanted }, workOrder: { is: scope } }, now, { profiles: true }, true)
 

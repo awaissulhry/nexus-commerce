@@ -11,8 +11,8 @@ describe('garments that wait for a final inspection of the whole order', () => {
   })
   it('is reached at the quality step, past it, and past the last step', () => {
     const route = [{ id: 'sew', seq: 10, workCentreKind: 'SEWING' }, { id: 'check', seq: 20, workCentreKind: 'INSPECTION' }, { id: 'pack', seq: 30, workCentreKind: 'PACKING' }]
-    expect(['sew', 'check', 'pack', null].map((at) => reachedCheck(route, at))).toEqual([false, true, true, true])
-    expect(['pack', null].map((at) => reachedCheck(route.filter((step) => step.id !== 'check'), at))).toEqual([false, true])
+    expect(['sew', 'check', 'pack', null].map((at) => reachedCheck(route, at))).toEqual([{ reached: false, past: false }, { reached: true, past: false }, { reached: true, past: true }, { reached: true, past: true }])
+    expect(['pack', null].map((at) => reachedCheck(route.filter((step) => step.id !== 'check'), at).reached)).toEqual([false, true])
   })
   it('a passed check leaves the release, every other one the inspection', () => {
     expect([finalWaitOf({ why: 'PLAN', inspectionId: null }), finalWaitOf({ why: 'OPEN_CHECK', inspectionId: 'i' }), finalWaitOf({ why: 'PASSED_CHECK', inspectionId: 'i' })]).toEqual(['INSPECTION', 'INSPECTION', 'RELEASE'])

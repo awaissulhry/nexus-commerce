@@ -10,11 +10,12 @@ export const FINAL_WAITS = ['INSPECTION', 'RELEASE'] as const
 export type FinalWait = (typeof FINAL_WAITS)[number]
 
 /** A basket has reached its check: it stands at the last quality step of its own route, or past it (no step left counts; a route without one: only then). */
-export function reachedCheck(route: readonly { readonly id: string; readonly seq: number; readonly workCentreKind: string }[], operationId: string | null): boolean {
-  if (operationId === null) return true
+export function reachedCheck(route: readonly { readonly id: string; readonly seq: number; readonly workCentreKind: string }[], operationId: string | null): { readonly reached: boolean; readonly past: boolean } {
+  if (operationId === null) return { reached: true, past: true }
   const at = route.find((step) => step.id === operationId)?.seq
   const quality = route.filter((step) => step.workCentreKind === 'INSPECTION').sort((a, b) => b.seq - a.seq)[0]?.seq
-  return at !== undefined && quality !== undefined && at >= quality
+  const known = at !== undefined && quality !== undefined
+  return { reached: known && at >= quality, past: known && at > quality }
 }
 
 /** How the garments of a work order are checked, when it is not on the basket. Null: on the basket. */

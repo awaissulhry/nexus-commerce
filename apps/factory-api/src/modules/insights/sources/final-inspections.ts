@@ -2,8 +2,8 @@ import type { AttentionCandidate } from '@nexus/factory-domain/insights/attentio
 import { finalInspectionWords } from '@nexus/factory-domain/insights/words'
 import { QUALITY_INSPECTIONS_RECORD, QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
 import { finalWaitOf } from '@nexus/factory-domain/quality/release/final-waits'
-import { basketPlacesOf, liveBasketIds } from '../../production/baskets/board-store'
-import { finalWaitsAt } from '../../production/baskets/final-inspection'
+import { LIVE_WORK } from '../../production/baskets/board-store'
+import { finalChecksOf } from '../../production/baskets/final-inspection'
 import { systemView } from '../../production/scans/access'
 import { workOrderWhere } from '../../production/work-orders/scope'
 import { capped, dayOrNull, SOURCE_LIMIT, type Source } from './common'
@@ -14,11 +14,15 @@ import { capped, dayOrNull, SOURCE_LIMIT, type Source } from './common'
  * (quality.inspections.record over its company, site and customer); it opens Quality check at that order. The same question as that page's
  * list (production/baskets/final-inspection), so the two never disagree. Which work orders: the viewer's own (the customer wall included).
  */
+/** The most work orders on the floor one read looks at. */
+const MAX_WORK = 2000
+
 export const finalInspections: Source = async ({ caller, viewer }) => {
   const scope = workOrderWhere(viewer.actor, QUALITY_INSPECTIONS_VIEW)
   return systemView(caller).withClient(async (db) => {
-    const waits = [...(await finalWaitsAt(db, await basketPlacesOf(db, await liveBasketIds(db, { workOrder: { is: scope } }))))].filter(([, check]) => finalWaitOf(check) === 'INSPECTION')
-    if (waits.length === 0) return { kind: 'FINAL_INSPECTION', candidates: [], complete: true }
+    const live = await db.workOrder.findMany({ where: { AND: [scope, { status: { in: [...LIVE_WORK] } }] }, orderBy: { id: 'asc' }, take: MAX_WORK, select: { id: true } })
+    const waits = [...(await finalChecksOf(db, live.map((order) => order.id)))].filter(([, check]) => finalWaitOf(check) === 'INSPECTION')
+    if (waits.length === 0) return { kind: 'FINAL_INSPECTION', candidates: [], complete: live.length < MAX_WORK }
     const checkOf = new Map(waits)
     const bundles = await db.bundle.findMany({
       where: { id: { in: [...checkOf.keys()] } },
@@ -44,6 +48,6 @@ export const finalInspections: Source = async ({ caller, viewer }) => {
         act: [QUALITY_INSPECTIONS_RECORD],
       }
     })
-    return { kind: 'FINAL_INSPECTION', candidates, complete }
+    return { kind: 'FINAL_INSPECTION', candidates, complete: complete && live.length < MAX_WORK }
   })
 }
