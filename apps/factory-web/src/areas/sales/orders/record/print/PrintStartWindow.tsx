@@ -6,6 +6,7 @@ import { departmentByNo, type Department } from '../../../../../lib/department/m
 import { useDepartments } from '../../../../../lib/department/use-departments'
 import { useOfficeApi, useOfficeSession } from '../../../../../lib/session/context'
 import { WithMessages } from '../../../../../record-panels/i18n'
+import { StandardLabelAct } from '../../../../../record-panels/standard-label/StandardLabelAct'
 import { readLineRoutes } from '../../../../products/styles/routing/line/api'
 import { readProblem, writeProblem } from '../../../../warehouse/shipments/model'
 import { printAndStart, printStartPreview, readPlacements, type Placement, type PrintPreview } from './api'
@@ -213,6 +214,7 @@ function Container({ open, onClose, companyId, orderId, onStarted }: PrintStartW
           },
           onStart: () => void start(),
           onPlace: (salesOrderLineId, kind) => setPlacing({ salesOrderLineId, kind }),
+          labelAct: (styleId) => <StandardLabelAct key={styleId} styleId={styleId} onMade={load} />,
         }}
       />
       {placing ? (
