@@ -478,6 +478,10 @@
           "name": "Travelling shipments check",
           "what": "Every day at 07:10: shipments with no carrier news or past their expected day get a task."
         },
+        "packageReminder": {
+          "name": "Reminder of a changed package",
+          "what": "Every hour: a customer who has not answered a changed package for two days is reminded once."
+        },
         "systemHolds": {
           "name": "System shipment holds",
           "what": "Every 30 minutes: the system holds on shipments follow their causes."
