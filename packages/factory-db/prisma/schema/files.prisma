@@ -313,6 +313,9 @@ model StoredFile {
   scanCodePlacements     ScanCodePlacement[]        @relation("ScanCodePlacementFile")
   // owr-s3-6: the scan code's place on a measurement page of this sheet.
   measurementPagePlacements MeasurementPagePlacement[] @relation("MeasurementPagePlacementFile")
+  // packing.prisma (box labels, 2026-12-22): the box labels it is a logo of.
+  markTemplateLogos       ShippingMarkTemplate[] @relation("ShippingMarkTemplateLogo")
+  markTemplateSecondLogos ShippingMarkTemplate[] @relation("ShippingMarkTemplateSecondLogo")
 
   @@unique([tenantId, storageKey])
   // The target of the tenant-safe references from other rows (a company's logo, a document's PDF).

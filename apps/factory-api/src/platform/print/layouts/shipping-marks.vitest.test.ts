@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { cartonMarks } from '@nexus/factory-domain/shipping/cartons/marks'
+import { rowsOfFields } from '@nexus/factory-domain/shipping/packaging/rules'
 import { marksHeightMm, marksPdf, marksStockProblems, marksZpl } from './shipping-marks'
 
-const marks = cartonMarks(['SHIP_TO', 'CUSTOMER_ORDER', 'CARTON_NUMBER', 'SIZES', 'QUANTITY'], 'en', {
-  maker: 'Demo Pelle',
+const marks = cartonMarks({ rows: rowsOfFields(['SHIP_TO', 'CUSTOMER_ORDER', 'CARTON_NUMBER', 'SIZES', 'QUANTITY']), logos: [], showCode: true, language: 'en' }, {
   sender: null,
   shipTo: { name: 'Demo Brand ^XA', line1: 'Weg 2', postalCode: '10115', city: 'Berlin', country: 'DE' },
   customerOrder: 'PO-778',
@@ -15,6 +15,8 @@ const marks = cartonMarks(['SHIP_TO', 'CUSTOMER_ORDER', 'CARTON_NUMBER', 'SIZES'
   grossWeightKg: null,
   netWeightKg: null,
   dimensionsCm: null,
+  values: {},
+  webOrigin: 'https://factory.example',
 })
 
 describe("a carton's shipping marks laid out (B-W2b-384; LOG-013)", () => {
