@@ -6,6 +6,7 @@ import { Banner, ProgressBar } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../i18n/provider'
 import type { Box, BoxAct, BoxDoor, Boxes } from '../api'
+import { useKeptFocus } from '../keep-focus'
 import { allButton, BOX_NS, contentLines, failureWords, heldWords, LINES_SHOWN, receivedLine, rowAct, type BoxFailure } from '../model'
 import '../box-receipt.css'
 
@@ -22,7 +23,7 @@ export interface BoxListProps {
 
 /**
  * The boxes of one shipment (Design 2, the PC list): "Mark the other 2 received", a green bar with the count under it, and a row for
- * each box — its number and the code printed on it, what is in it, its pieces, and "Received", or who received it and when with "Undo". The portal order's Shipments
+ * each box — its number (for the office the code printed on it too), what is in it, its pieces, and "Received", or who received it and when with "Undo". The portal order's Shipments
  * tab and the office's shipment record draw the same list. The page brings the words (`box-receipt`).
  */
 export function BoxList({ boxes, door, busy = null, failure = null, held = null, onAct }: BoxListProps) {
@@ -31,24 +32,29 @@ export function BoxList({ boxes, door, busy = null, failure = null, held = null,
   const why = heldWords(boxes, door, t)
   const total = boxes.boxes.length
   const waiting = busy !== null ? t('saving') : held
+  const kept = useKeptFocus<HTMLDivElement>(busy)
+  const press = (key: string, act: BoxAct) => {
+    kept.pressed(key)
+    onAct?.(act)
+  }
   return (
-    <div className="fw-box-list">
+    <div className="fw-box-list" ref={kept.root}>
       {all ? (
         <div className="fw-box-list-head">
-          <Button size="sm" variant="secondary" heldReason={waiting} onClick={() => onAct?.({ kind: 'all' })}>
+          <Button size="sm" variant="secondary" heldReason={waiting} data-box-act="all" onClick={() => press('all', { kind: 'all' })}>
             {all}
           </Button>
         </div>
       ) : null}
       <ProgressBar className="fw-box-list-bar" height={8} tone="complete" value={total === 0 ? 0 : (boxes.received / total) * 100} ariaLabel={t('count', { count: total, received: boxes.received })} />
-      <span className="fw-box-list-count" role="status">
+      <span className="fw-box-list-count" role="status" tabIndex={-1} data-box-result="">
         {t('count', { count: total, received: boxes.received })}
       </span>
       {boxes.state === 'AT_OUR_WAREHOUSE' && boxes.received === total ? <p className="fw-box-list-why">{t('arrivedAtWarehouse')}</p> : null}
       {failure ? <Banner tone="danger" title={failureWords(failure, door, t)} /> : null}
       <ul className="fw-box-rows">
         {boxes.boxes.map((box) => (
-          <BoxRow key={box.parcelId} box={box} act={rowAct(boxes, box)} door={door} saving={busy !== null && busy.endsWith(`:${box.parcelId}`)} waiting={waiting} onAct={onAct} />
+          <BoxRow key={box.parcelId} box={box} act={rowAct(boxes, box)} door={door} saving={busy !== null && busy.endsWith(`:${box.parcelId}`)} waiting={waiting} onAct={(act) => press(box.parcelId, act)} />
         ))}
       </ul>
       {why ? <p className="fw-box-list-why">{why}</p> : null}
@@ -56,7 +62,7 @@ export function BoxList({ boxes, door, busy = null, failure = null, held = null,
   )
 }
 
-function BoxRow({ box, act, door, saving, waiting, onAct }: { box: Box; act: BoxAct | null; door: BoxDoor; saving: boolean; waiting: string | null; onAct?: (act: BoxAct) => void }) {
+function BoxRow({ box, act, door, saving, waiting, onAct }: { box: Box; act: BoxAct | null; door: BoxDoor; saving: boolean; waiting: string | null; onAct: (act: BoxAct) => void }) {
   const t = useT(BOX_NS)
   const locale = useLocale()
   const [open, setOpen] = useState(false)
@@ -67,7 +73,7 @@ function BoxRow({ box, act, door, saving, waiting, onAct }: { box: Box; act: Box
     <li className="fw-box-row">
       <div className="fw-box-row-n">
         <b>{t('box', { seq: box.seq })}</b>
-        {box.code ? <span className="fw-box-row-code">{box.code}</span> : null}
+        {door === 'office' && box.code ? <span className="fw-box-row-code">{box.code}</span> : null}
       </div>
       <div className="fw-box-row-what">
         {shown.length === 0 ? <span className="fw-box-muted">{t('empty')}</span> : null}
@@ -95,7 +101,8 @@ function BoxRow({ box, act, door, saving, waiting, onAct }: { box: Box; act: Box
             size="sm"
             variant={act.kind === 'undo' ? 'quiet' : 'primary'}
             heldReason={waiting}
-            onClick={() => onAct?.(act)}
+            data-box-act={box.parcelId}
+            onClick={() => onAct(act)}
             aria-label={t(act.kind === 'undo' ? 'undoOf' : 'receiveOf', { seq: box.seq })}
           >
             {act.kind === 'undo' ? <Undo2 size={13} aria-hidden /> : null} {saving ? t('saving') : t(act.kind === 'undo' ? 'undo' : 'receive')}

@@ -1,3 +1,4 @@
+import { leavingStands, undoNoticeWaitMs } from '@nexus/factory-domain/portal/notifications/undo-wait'
 import { events as shippingEvents } from '@nexus/factory-domain/shipping/events'
 import { InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { hasTestLabel } from '@nexus/factory-domain/shipping/exceptions/rules'
@@ -14,7 +15,8 @@ import { recipientsOf } from './office'
  * when a shipment leaves (a handler on the shipped event)"): shipment.status_changed → SHIPPED mails the customer's ACTIVE
  * ORDERS contacts each their own tracking link (once per address: a repeated event finds the link and mails nothing; a
  * suppressed address is skipped). A customer with no such contact gets nothing (the office sends it from the shipment's
- * Tracking & delivery tab). The command takes a key made from the event, so a repeated job answers from its receipt.
+ * Tracking & delivery tab). It waits the Undo's seconds (undoNoticeWaitMs): a leaving taken back by then mails nothing.
+ * The command takes a key made from the event, so a repeated job answers from its receipt.
  * Mail goes through the company's mail account: FAKE locally and in tests.
  */
 
@@ -28,12 +30,13 @@ export function trackingLinkHandler(runtime: { readonly email?: () => EmailRunti
   return defineHandler({
     name: TRACKING_LINK_HANDLER,
     events: ['shipment.status_changed'],
+    delayMs: undoNoticeWaitMs,
     async handle(event, tools) {
       const payload = statusChanged.parse(event.payload)
       if (payload.to !== 'SHIPPED') return
       const shipment = await tools.caller.withClient((client) => readShipment(client, payload.shipmentId))
       // Delivered before the job ran: the link still goes (the page answers until 60 days after delivery).
-      if (!shipment || (shipment.status !== 'SHIPPED' && shipment.status !== 'DELIVERED')) return
+      if (!shipment || (shipment.status !== 'SHIPPED' && shipment.status !== 'DELIVERED') || !leavingStands(shipment, event)) return
       // B-W2b-398: a shipment that left with TEST labels (test mode, B-W2b-390) mails nothing: no customer gets a TEST tracking number.
       const parcels = await tools.caller.withClient((client) => client.parcel.findMany({ where: { shipmentId: shipment.id }, select: { carrierParcelId: true, trackingNumber: true } }))
       if (hasTestLabel(parcels)) return

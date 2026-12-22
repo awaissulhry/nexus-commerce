@@ -8,6 +8,11 @@
     "lead": "This usually stops here:",
     "reason": "Why",
     "reasonHint": "It stays in the history, with your name.",
-    "reasonFirst": "Write a reason first (3 characters or more)."
+    "reasonFirst": "Write a reason first (3 characters or more).",
+    "goOn": "Go on anyway",
+    "withoutIt": "Without it",
+    "startAnyway": "Start anyway",
+    "withoutWeight": "Without a weight",
+    "tickFirst": "Tick each line first."
   }
 }

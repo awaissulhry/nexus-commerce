@@ -32,8 +32,9 @@ import { orderRefsOfShipment } from '../shipments/orders-of'
  *
  * Both take the cartons named, else those whose marks are due (./store labelsDue: a carton closed since, "n of N" moved by a carton
  * added or removed, a box the office packed). A box the office packed was never closed: its label carries its place and the count.
- * After "Mark packed" it is numbered (one packed before that rule takes its number with its first print); in a DRAFT the print leaves
- * no mark on it (its contents still change), nor once the goods left (its row is shut): only the shipment's history has it.
+ * After "Mark packed" it is numbered (one packed before that rule takes its number with its first print); in a DRAFT it
+ * keeps no number, only the mark, good until something on the label changes (./store draftLabelsDue) and so after "Mark packed"; once
+ * the goods left its row is shut: only the shipment's history has the print.
  * While the shipment is a DRAFT they first give every closed carton its place and the count ("n of N"), then record the marks printed (Parcel.marksPrintedAt) in one command on the Shipment. The order, the
  * customer, the ship-to and the sender are read as the tenant's system for a floor device (the floor reads none of them);
  * what the floor receives is the label itself.
@@ -150,8 +151,9 @@ async function recordMarks(
     const jobs = await jobsFor(tools)
     for (const entry of marked) {
       const parcel = now.parcels.find((row) => row.id === entry.parcelId)!
-      if (current.status === 'SHIPPED' || (current.status === 'DRAFT' && parcel.cartonNumber === null)) continue
-      const number = parcel.cartonNumber === null ? { cartonNumber: parcel.seq, cartonCount: now.parcels.length } : {}
+      if (current.status === 'SHIPPED') continue
+      // In a DRAFT a box the office packed stays without a number: whatever its label shows and then changes clears its mark (./store).
+      const number = parcel.cartonNumber === null && current.status !== 'DRAFT' ? { cartonNumber: parcel.seq, cartonCount: now.parcels.length } : {}
       await tools.tx.parcel.update({ where: { id: entry.parcelId }, data: { ...number, marksPrintedAt: tools.now, version: { increment: 1 } }, select: { id: true } })
     }
     tools.audit({ action: spec.name, recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { status: current.status, cartons: marked.map((entry) => ({ parcelId: entry.parcelId, code: entry.marks.code })), jobs: jobs.map((job) => job.jobId) } })

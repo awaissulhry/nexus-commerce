@@ -114,6 +114,7 @@
     "contactPerson": "your contact at {company}",
     "write": "Write an e-mail"
   },
+  "office": "I work at the factory",
   "unknown": {
     "title": "Which portal?",
     "none": "This page does not know whose portal to open. Open the address in your invitation e-mail, or the link in your sign-in e-mail.",

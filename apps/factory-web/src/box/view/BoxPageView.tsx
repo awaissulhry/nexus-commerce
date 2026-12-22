@@ -6,6 +6,7 @@ import { Banner } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../lib/i18n/provider'
 import type { BoxAct } from '../../lib/box-receipt/api'
+import { useKeptFocus } from '../../lib/box-receipt/keep-focus'
 import { BOX_NS, failureWords, heldWords, receivedSentence, rowAct, toComeWords } from '../../lib/box-receipt/model'
 import { BoxContents } from '../../lib/box-receipt/view/BoxContents'
 import { boxOf, type BoxPageModel } from '../model'
@@ -19,16 +20,21 @@ import '../box.css'
 export function BoxPageView({ model, onAct }: { model: BoxPageModel; onAct?: (act: BoxAct) => void }) {
   const t = useT(BOX_NS)
   const locale = useLocale()
+  const kept = useKeptFocus<HTMLElement>(model.busy)
   const box = boxOf(model)
   if (!box) return <BoxNotFoundView />
   const { boxes, door } = model
   const act = rowAct(boxes, box)
   const why = heldWords(boxes, door, t)
   const saving = model.busy !== null ? t('saving') : null
+  const press = (what: BoxAct) => {
+    kept.pressed(box.parcelId)
+    onAct?.(what)
+  }
   return (
-    <main id="main-content" className="fw-boxpage">
+    <main id="main-content" className="fw-boxpage" ref={kept.root}>
       <header className={`fw-boxpage-head${box.received ? ' is-received' : ''}`} aria-live="polite">
-        <h1>
+        <h1 tabIndex={-1} data-box-result="">
           {box.received ? <Check size={24} aria-hidden /> : null}
           {box.received ? t('page.received', { seq: box.seq }) : t('page.title', { seq: box.seq, count: boxes.boxes.length })}
         </h1>
@@ -55,7 +61,7 @@ export function BoxPageView({ model, onAct }: { model: BoxPageModel; onAct?: (ac
         {box.received ? <p>{toComeWords(boxes, locale, t)}</p> : null}
         {why ? <p>{why}</p> : null}
         {act ? (
-          <Button className="fw-boxpage-act" size="lg" touch variant={act.kind === 'undo' ? 'secondary' : 'primary'} heldReason={saving} onClick={() => onAct?.(act)}>
+          <Button className="fw-boxpage-act" size="lg" touch variant={act.kind === 'undo' ? 'secondary' : 'primary'} heldReason={saving} data-box-act={box.parcelId} onClick={() => press(act)}>
             {saving ?? t(act.kind === 'undo' ? 'undo' : 'receive')}
           </Button>
         ) : null}

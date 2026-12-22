@@ -24,6 +24,7 @@ import {
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { assertMay, assertMayPlan, mayPlanShipments, officeContextOf } from '../access'
+import { draftLabelsDue } from '../cartons/store'
 import { lockCells, tenantOf } from '../cells'
 import { carryHoldsInCommand, lockShipmentRow } from '../holds/store'
 import { syncSystemHoldsInCommand } from '../holds/system'
@@ -258,6 +259,8 @@ async function splitInCommand(tools: CommandTools, parent: ShipmentHeader, group
       left.set(line.id, after)
       tools.audit({ action: 'shipping.splitLine', recordType: 'ShipmentLine', recordId: line.id, companyId: parent.companyId, siteId: parent.siteId, before: { quantity: before }, after: { quantity: after } })
     }
+    // The label of a box the office packed says what lies in it (box labels, 2026-12-22).
+    await draftLabelsDue(tx, { shipmentId: parent.id })
     const added: { lineId: string; workOrderSizeId: string; quantity: number }[] = []
     for (const move of group.moves) {
       const line = byId.get(move.lineId)!

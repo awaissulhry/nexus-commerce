@@ -38,6 +38,7 @@
     "SERIAL_NEEDED": "Questo modello si traccia per seriale: scansiona l'etichetta seriale del capo.",
     "SIZE_NEEDED": "Questa etichetta di lotto non dice la taglia: tocca la taglia nella griglia.",
     "NOT_RELEASED": "Non ancora rilasciato dalla qualità: resta fuori dal cartone.",
+    "BEYOND_RELEASE": "Questi capi non sono ancora rilasciati dalla qualità: chiedi alla qualità o all'ufficio.",
     "NOT_FOR_ORDER": "Un campione fatto per nessun ordine: non parte con la spedizione di un ordine.",
     "OTHER_SHIPMENT": "Già imballato in un'altra spedizione.",
     "ALREADY_PACKED": "Già in un cartone di questa spedizione.",
@@ -75,6 +76,7 @@
       "open": "Aperto",
       "closed": "Chiuso",
       "labelled": "Etichetta del corriere applicata",
+      "marksFirst": "Etichetta collo da stampare",
       "marksDue": "Etichetta collo da ristampare"
     },
     "line": "{cell} × {count}",
@@ -114,11 +116,13 @@
     "open": "Chiudi il cartone {cartons}",
     "unweighed": "Pesa il cartone {cartons}",
     "empty": "Il cartone {cartons} è vuoto: toglilo",
-    "marks": "Ristampa l'etichetta collo del cartone {cartons}: il numero dei cartoni è cambiato",
+    "marksFirst": "Stampa l'etichetta collo del cartone {cartons}: non è ancora stampata",
+    "marks": "Ristampa l'etichetta collo del cartone {cartons}: quella stampata non è più aggiornata",
     "none": "Ogni capo è scansionato e ogni cartone chiuso e pesato: la spedizione si può imballare."
   },
   "main": {
     "close": "Chiudi il cartone {seq}",
+    "marksFirst": "Stampa le etichette collo",
     "marks": "Ristampa le etichette collo",
     "packed": "Imballata",
     "held": {
@@ -160,7 +164,7 @@
       "conflict": "Un cartone è cambiato mentre si preparava l'etichetta: stampala di nuovo.",
       "other": "L'etichetta collo non è stata stampata. Stampala di nuovo, o in PDF qui."
     },
-    "again": "Ristampa l'etichetta collo",
+    "again": "Stampa l'etichetta collo",
     "pdf": "Etichetta collo in PDF",
     "pdfTitle": "Etichette collo della spedizione {number}",
     "pdfPrint": "Stampa da questo tablet",
@@ -218,7 +222,7 @@
     "marks": {
       "printed_one": "Stampata sul cartone",
       "printed_other": "Stampate su tutti i {count} cartoni",
-      "due": "Da ristampare: apri la spedizione"
+      "due": "Da stampare: apri la spedizione"
     },
     "labelsState": {
       "printed": "Stampate",
@@ -265,7 +269,8 @@
     "marksState": {
       "open": "Non ancora: si stampa quando il cartone si chiude",
       "closed": "Stampata, aggiornata",
-      "marksDue": "Da ristampare: il numero dei cartoni è cambiato",
+      "marksFirst": "Non ancora stampata",
+      "marksDue": "Da ristampare: quella stampata non è più aggiornata",
       "labelled": "Stampata; c'è l'etichetta del corriere"
     },
     "openInPack": "Apri la spedizione in Imballa",

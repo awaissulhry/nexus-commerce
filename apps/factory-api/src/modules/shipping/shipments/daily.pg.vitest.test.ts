@@ -922,4 +922,19 @@ describe('owr-ov-dundo (BLOCKS D44, D47): undo shipped, undo delivered — with 
     // Not delivered or returned: nothing to undo.
     expect((await refused('undoer', 'POST', undoDelivered(), { override: { reason, codes: ['DELIVERY_UNDO'] } }, 409)).message).toMatch(/is shipped: only a delivery or a return is undone\.$/)
   })
+
+  it('D47 (box labels, fix wave 3): delivered without the DDT it needs, its delivery stays, in words at the door and in the act; one that travels without a DDT goes back', async () => {
+    const body = { override: { reason, codes: ['DELIVERY_UNDO'] } }
+    await force(`UPDATE "Shipment" SET status = 'DELIVERED', "deliveredAt" = now() WHERE id = $1`, [S.sb])
+    await force(`INSERT INTO "DdtCancellation" (id, "tenantId", "siteId", "partyId", "ddtId", reason, "cancelledAt")
+      SELECT gen_random_uuid(), d."tenantId", d."siteId", d."partyId", d.id, 'Made-up: printed wrong', now() FROM "Ddt" d WHERE d."shipmentId" = $1`, [S.sb])
+    const words = /^Shipment .+ has no valid DDT, and none is issued once the transport is over: its delivery is not undone\.$/
+    expect((await ok('undoer', 'GET', `/shipping/shipments/${S.sb}/undo`)).delivered).toEqual({ offered: true, held: expect.stringMatching(words) })
+    expect((await refused('undoer', 'POST', undoDelivered(), body, 409)).message).toMatch(words)
+    expect((await row()).status).toBe('DELIVERED')
+    // An immediate invoice travelled instead: nothing needs a DDT.
+    await force(`UPDATE "Shipment" SET "ddtRequired" = false WHERE id = $1`, [S.sb])
+    expect((await ok('undoer', 'GET', `/shipping/shipments/${S.sb}/undo`)).delivered).toEqual({ offered: true, held: null })
+    expect((await ok('undoer', 'POST', undoDelivered(), body)).shipment.status).toBe('SHIPPED')
+  })
 })

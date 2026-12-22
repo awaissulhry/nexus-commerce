@@ -73,6 +73,7 @@ export const designScreen = defineDesignScreen<PortalSignInViewModel>({
     { id: 'loading', label: 'Reading whose portal', model: { brand: null, screen: { kind: 'loading' } }, note: 'Skeleton in the card’s shape; "Still loading…" after about a second.' },
     { id: 'brand-failed', label: 'Branding could not load', model: { brand: null, brandFailed: true, screen: email() }, note: 'The page still works with the address it was given: generic name, DS colours.' },
     { id: 'unknown', label: 'Which portal? (no address)', model: { brand: null, screen: { kind: 'unknown', reason: 'none' } }, note: 'Opened without the invitation’s address on a device that never signed in: never a sign-up form.' },
+    { id: 'unknown-box', label: 'Which portal? (a box\'s QR with an unknown address): the way to the office', model: { brand: null, officeHref: '/sign-in?next=%2Fbox%2FSH-48213-2', screen: { kind: 'unknown', reason: 'not-found' } } },
     { id: 'unknown-not-found', label: 'Which portal? (unknown address)', model: { brand: null, screen: { kind: 'unknown', reason: 'not-found' } } },
     { id: 'email-field', label: 'Step 1 — form check', model: base(email('anna.demo'), { fieldErrors: { email: 'format' } }), note: 'After leaving the field or on submit; nothing is sent.' },
     { id: 'email-sending', label: 'Step 1 — sending', model: base(email(EMAIL), { busy: true }) },

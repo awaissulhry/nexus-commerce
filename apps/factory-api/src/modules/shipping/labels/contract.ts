@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { BOX_STATES } from '@nexus/factory-domain/shipping/box-receipt/rules'
+import { notMoney } from '@nexus/factory-domain/money/marked'
 import { MAX_LABEL_COPIES } from '@nexus/factory-domain/labels/zpl'
 import { MAX_PARCELS } from '@nexus/factory-domain/shipping/shipments'
 import { TRACKING_SOURCES, TRACKING_STATUSES } from '@nexus/factory-domain/shipping/labels/tracking'
@@ -158,7 +159,7 @@ export const trackingContract = defineContract({
         }),
       ),
       /** The boxes people received, and where the shipment is with them. */
-      boxes: output({ state: z.enum(BOX_STATES), received: z.number().int(), total: z.number().int() }),
+      boxes: output({ state: z.enum(BOX_STATES), received: z.number().int(), total: notMoney(z.number().int()) }),
       events: z.array(
         output({
           id: id(),

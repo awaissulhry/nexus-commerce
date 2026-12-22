@@ -1,11 +1,14 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useToast } from '@nexus/ui/components'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError, issuePath } from '../../../lib/api/errors'
-import { useT } from '../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../lib/i18n/provider'
+import { basketNameOf } from '../../../lib/production/basket-name'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
+import { useUndo } from '../../../lib/undo/use-undo'
 import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
 import { handPersonOf, takeBackOf } from '../../../lib/team-hand/model'
@@ -16,8 +19,8 @@ import { readHands, type OfficeHands } from '../hand/api'
 import { HAND_NS, handCanOf, handChipsOf, holderKeyOf } from '../hand/model'
 import { useHandActs } from '../hand/use-hand-acts'
 import { historyHref, HISTORY_RIGHT } from '../history/model'
-import { cardSchema, moveBasket, readBasket, solveCall, type BasketRead, type BoardCard, type MoveBody, type MoveReason } from './api'
-import { basketAnywayWords, BASKETS_NAMESPACE, BASKETS_NAMESPACES, printAgainReady, type MoveTarget } from './model'
+import { cardSchema, moveBasket, readBasket, solveCall, undoMove, type BasketRead, type BoardCard, type Moved, type MoveBody, type MoveReason } from './api'
+import { basketAnywayWords, BASKETS_NAMESPACE, BASKETS_NAMESPACES, movedTo, printAgainReady, type MoveTarget } from './model'
 import { BasketWindow } from './view/BasketWindow'
 
 /**
@@ -35,6 +38,8 @@ import { BasketWindow } from './view/BasketWindow'
  * S5 N25 (owner round 2026-12-17; picture office-basket): who has it and what each person does now (GET /production/baskets/hands), and the
  * hand acts of the Teams person window over the SAME engine (../hand/use-hand-acts.tsx): Give it to, Start for, Done for, Take back, each
  * closes the window and stands in the page's toast with its one Undo (a window open makes the toast inert); History of this basket.
+ * A move is the same since the office has the phone's Undo of it: the window closes, the toast says where the basket went, and Undo takes
+ * the move back on the server (the same take-back as the phone's); changed since, it says so and stays.
  */
 
 /** owr-s5-ov-c4-web: the move "Do it anyway…" holds, as it was sent (a give or a take back: the hand acts' own). */
@@ -88,6 +93,10 @@ function Host({ card, people, prefix, onClose, onChanged }: BasketWindowHostProp
   const t = useT(BASKETS_NAMESPACE)
   const api = useOfficeApi()
   const session = useOfficeSession()
+  const locale = useLocale()
+  const handWords = useT(HAND_NS)
+  const { toast } = useToast()
+  const { doneWithUndo } = useUndo()
   const [read, setRead] = useState<{ value: BasketRead | null; state: 'loading' | 'ready' | 'failed' }>({ value: null, state: 'loading' })
   const [backTo, setBackTo] = useState<MoveTarget | null>(null)
   const [busy, setBusy] = useState(false)
@@ -120,19 +129,14 @@ function Host({ card, people, prefix, onClose, onChanged }: BasketWindowHostProp
   }, [code, qr?.code])
 
   /** One act at a time. owr-s5-ov-c4-web: `held` — the act's warnings the person may pass open "Do it anyway…" (else the refusal, as before). */
-  const run = async (work: () => Promise<unknown>, doneWords: string, held?: (warnings: OverrideWarning[]) => HeldAct) => {
+  const run = async <T,>(work: () => Promise<T>, went: (answer: T) => void, held?: (warnings: OverrideWarning[]) => HeldAct) => {
     if (busy) return
     setBusy(true)
     setProblem(null)
     setDone(null)
     hand.clear()
     try {
-      await work()
-      setDone(doneWords)
-      setBackTo(null)
-      onChanged()
-      loadBasket()
-      loadHands() // S5 N25: at its new step it is nobody's yet
+      went(await work())
     } catch (error) {
       const warnings = held ? overrideWarningsOf(error) : null
       if (held && warnings) setAnyway(held(basketAnywayWords(warnings, t)))
@@ -142,17 +146,45 @@ function Host({ card, people, prefix, onClose, onChanged }: BasketWindowHostProp
     }
   }
 
+  /** Problem solved: the window stays and says it, with the basket as it is now. */
+  const solved = () => {
+    setDone(t('window.solvedDone'))
+    setBackTo(null)
+    onChanged()
+    loadBasket()
+    loadHands()
+  }
+
+  /** A move went: the page reads again, the window closes, and the toast says where the basket is, with its Undo. */
+  const moved = (body: MoveBody) => (answer: Moved) => {
+    onChanged()
+    onClose()
+    const groupId = answer.groupId
+    const message = t('window.moved', { code: basketNameOf(code), place: movedTo(read.value?.route.steps ?? [], body.toOperationId, locale) ?? t('column.ready') })
+    if (!groupId) return toast(message, 'success')
+    doneWithUndo({
+      message,
+      undo: async (key) => {
+        if ((await undoMove(api, groupId, key)).undone > 0) return 'undone'
+        toast(handWords('undo.changed'), 'danger')
+        return 'said'
+      },
+      onAnswer: onChanged,
+    })
+  }
+
   /** The move (a new client id, or the held one again with the override); a move that moved nothing says why. */
   const sendMove = (body: MoveBody, again: { readonly clientEventId: string; readonly override?: OverrideInput }) =>
     moveBasket(api, body, again).then((answer) => {
       if (answer.moved === 0) throw new StayedError(answer.stayWords?.[0] ?? t('window.stayed'))
+      return answer
     })
 
   const move = (target: MoveTarget, reason?: MoveReason) => {
     if (target.kind === 'BACK' && !reason) return setBackTo(target)
     const body: MoveBody = { bundleIds: [card.bundleId], toOperationId: target.operationId, kind: target.kind, ...(reason ? { reason } : {}) }
     const clientEventId = newIdempotencyKey()
-    void run(() => sendMove(body, { clientEventId }), t('window.moved'), (warnings) => ({ body, clientEventId, warnings }))
+    void run(() => sendMove(body, { clientEventId }), moved(body), (warnings) => ({ body, clientEventId, warnings }))
   }
 
   /** owr-s5-ov-c4-web: "Do it anyway…"'s act — the window closes FIRST, then the same act goes again with the reason. */
@@ -160,7 +192,7 @@ function Host({ card, people, prefix, onClose, onChanged }: BasketWindowHostProp
     const held = anyway
     if (!held) return
     setAnyway(null)
-    void run(() => sendMove(held.body, { clientEventId: held.clientEventId, override }), t('window.moved'))
+    void run(() => sendMove(held.body, { clientEventId: held.clientEventId, override }), moved(held.body))
   }
 
   const perms = session.permissions
@@ -231,7 +263,7 @@ function Host({ card, people, prefix, onClose, onChanged }: BasketWindowHostProp
           onClose: () => (busy || hand.busy ? undefined : onClose()),
           onMove: (target) => move(target),
           onReason: (reason) => (backTo ? move(backTo, reason) : undefined),
-          onSolve: () => (problemCall ? void run(() => solveCall(api, problemCall), t('window.solvedDone')) : undefined),
+          onSolve: () => (problemCall ? void run(() => solveCall(api, problemCall), solved) : undefined),
           onGive: (person) => {
             clearSaid()
             hand.give({ key: person.key, label: person.label }, card)

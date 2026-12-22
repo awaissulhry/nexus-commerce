@@ -3,12 +3,12 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { believedTime } from '@nexus/factory-domain/production/offstandard/rules'
 import { cartonRefusal, cellsOfPiece, openCarton, takeInto, type CartonParcel } from '@nexus/factory-domain/shipping/cartons/rules'
 import { MAX_PARCELS, nextParcelSeq } from '@nexus/factory-domain/shipping/shipments'
-import { command, type CommandCaller } from '../../../core/command'
+import { command } from '../../../core/command'
 import { holdOnPacking } from '../../quality/holds/checks'
-import { lockCells, tenantOf } from '../cells'
+import { floorUnreleasedReason, lockCells, tenantOf, type PackCallers } from '../cells'
 import { readShipment } from '../store'
 import { actorIdOf, benchShipment, changeContents, moveGarment, pieceOf, refused, refuseIfHeld } from '../cartons/garments'
-import { benchView, cartonLinesOf, cartonParcelsOf, readBench, renumberCartons } from '../cartons/store'
+import { benchView, cartonLinesOf, cartonParcelsOf, draftLabelsDue, pdfPrintedBoxes, readBench, renumberCartons } from '../cartons/store'
 
 /**
  * Scan into the carton (B-W2b-384; LOG-007, LOG-003, LOG-010; design floor.pack "Scan into the carton"): each garment the
@@ -35,8 +35,11 @@ export interface ScanBody {
   readonly occurredAt?: string | undefined
 }
 
-export async function scanIntoCarton(caller: CommandCaller, shipmentId: string, body: ScanBody, idempotencyKey?: string) {
+export async function scanIntoCarton(callers: PackCallers, shipmentId: string, body: ScanBody, idempotencyKey?: string) {
+  const { caller } = callers
   const { shipment } = await benchShipment(caller, shipmentId)
+  const floorReason = await floorUnreleasedReason(callers, shipment.id)
+  const pdfPrinted = await pdfPrintedBoxes(callers, shipment.id)
   const { result } = await command(
     caller,
     { name: 'shipping.scanIntoCarton', idempotencyKey, input: { shipmentId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } },
@@ -95,7 +98,7 @@ export async function scanIntoCarton(caller: CommandCaller, shipmentId: string, 
       }
       const holder =
         take.kind === 'MOVE'
-          ? await moveGarment(tools, current, source, take.intoLineId ? bench.lines.find((line) => line.id === take.intoLineId)! : null, cartonId, take.whole)
+          ? await moveGarment(tools, current, source, take.intoLineId ? bench.lines.find((line) => line.id === take.intoLineId)! : null, cartonId, take.whole, floorReason)
           : { id: source.id, parcelId: cartonId, size: source.size }
       // An ATTACH only gives the serial its carton: the garment is counted there already.
       if (take.kind !== 'ATTACH') await changeContents(tools, current, { id: holder.id, parcelId: cartonId, size: holder.size }, 1)
@@ -105,6 +108,8 @@ export async function scanIntoCarton(caller: CommandCaller, shipmentId: string, 
       }
       // A new carton changes N: the closed cartons take the new count (their marks to print again).
       const renumberedIds = carton ? [] : await renumberCartons(tools, current.id)
+      // So do the labels printed in the DRAFT of boxes without a number; or of the boxes a garment left and went into.
+      if (!carton || take.kind === 'MOVE') await draftLabelsDue(tools.tx, { shipmentId: current.id, ...(carton ? { parcelIds: [source.parcelId, cartonId] } : {}) })
 
       const after = (await readShipment(tools.tx, current.id))!
       const seq = carton?.seq ?? (await tools.tx.parcel.findUnique({ where: { id: cartonId }, select: { seq: true } }))?.seq
@@ -120,7 +125,7 @@ export async function scanIntoCarton(caller: CommandCaller, shipmentId: string, 
       tools.emit({ type: 'shipment.packing_changed', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, status: after.status, change: piece.kind === 'SERIAL' ? 'serials' : 'lines', partyId: current.partyId /* B-SA-004 */ } })
       return {
         scan: { kind: piece.kind, cellId: source.workOrderSizeId, parcelId: cartonId, cartonSeq: seq, shipmentLineId: holder.id, serialId: piece.kind === 'SERIAL' ? piece.serialId : null, newCarton: carton === null },
-        bench: await benchView(tools.tx, after),
+        bench: await benchView(tools.tx, after, pdfPrinted),
       }
     },
   )

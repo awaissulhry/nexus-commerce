@@ -1,5 +1,6 @@
 import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
+import { systemCallerOf } from '../../../platform/files/files'
 import {
   addParcelContract,
   changeParcelContract,
@@ -39,7 +40,7 @@ export default defineRoutes('shipping.packing', manifest, async (app) => {
   )
 
   app.put('/shipping/packing/:shipmentId/lines/:lineId/parcel', { schema: placeLineContract }, async (request) =>
-    placeLine(request, request.params.shipmentId, request.params.lineId, request.body, idempotencyKeyFrom(request)),
+    placeLine({ caller: request, system: systemCallerOf(request) }, request.params.shipmentId, request.params.lineId, request.body, idempotencyKeyFrom(request)),
   )
 
   app.post('/shipping/packing/:shipmentId/serials', { schema: packSerialContract }, async (request) => packSerial(request, request.params.shipmentId, request.body, idempotencyKeyFrom(request)))
@@ -57,5 +58,5 @@ export default defineRoutes('shipping.packing', manifest, async (app) => {
   )
 
   // B-W2b-387: a carton by the code its marks carry (Scan anything's card; the bench opens its shipment).
-  app.get('/shipping/cartons/scan', { schema: cartonScanContract }, async (request) => cartonOfCode(request, request.query.code))
+  app.get('/shipping/cartons/scan', { schema: cartonScanContract }, async (request) => cartonOfCode({ caller: request, system: systemCallerOf(request) }, request.query.code))
 })

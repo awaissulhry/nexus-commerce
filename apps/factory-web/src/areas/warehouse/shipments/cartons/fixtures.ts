@@ -19,6 +19,7 @@ const carton = (over: Partial<Carton> & Pick<Carton, 'id' | 'seq'>): Carton => (
   cartonCount: 3,
   marksPrintedAt: '2026-11-14T10:30:00.000Z',
   marksCurrent: true,
+  marksPrintedBefore: true,
   labelled: false,
   packagingType: { id: uid(50), name: 'Carton 60 × 40 × 40', kind: 'CARTON' },
   grossWeightKg: '8.4500',
@@ -70,8 +71,8 @@ const draftBench = bench({
   shipment: { id: uid(1), number: 'SH-26-0107', status: 'DRAFT', version: 4 },
   cartons: [
     carton({ id: uid(11), seq: 1, contents: [content(1, '50', 2, [serial(1), serial(2)])], garments: 2 }),
-    carton({ id: uid(12), seq: 2, closed: false, cartonNumber: null, cartonCount: null, marksPrintedAt: null, marksCurrent: false, packagingType: null, grossWeightKg: null, netWeightKg: null, lengthCm: null, widthCm: null, heightCm: null, contents: [content(3, '52', 1, [serial(5)])], garments: 1 }),
-    carton({ id: uid(14), seq: 3, closed: false, cartonNumber: null, cartonCount: null, marksPrintedAt: null, marksCurrent: false, packagingType: null, grossWeightKg: null, netWeightKg: null, lengthCm: null, widthCm: null, heightCm: null, contents: [], garments: 0 }),
+    carton({ id: uid(12), seq: 2, closed: false, cartonNumber: null, cartonCount: null, marksPrintedAt: null, marksCurrent: false, marksPrintedBefore: false, packagingType: null, grossWeightKg: null, netWeightKg: null, lengthCm: null, widthCm: null, heightCm: null, contents: [content(3, '52', 1, [serial(5)])], garments: 1 }),
+    carton({ id: uid(14), seq: 3, closed: false, cartonNumber: null, cartonCount: null, marksPrintedAt: null, marksCurrent: false, marksPrintedBefore: false, packagingType: null, grossWeightKg: null, netWeightKg: null, lengthCm: null, widthCm: null, heightCm: null, contents: [], garments: 0 }),
   ],
   openCartonId: uid(12),
   problems: ['NOT_SCANNED', 'CARTON_OPEN', 'MARKS_NOT_PRINTED'],

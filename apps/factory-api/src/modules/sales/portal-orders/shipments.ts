@@ -45,7 +45,7 @@ import type { ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
  * read). The carrier's own words of an event pass as written; no office note, no freight, no person.
  */
 
-const LIVE = { events: ['partner_notification.created'] }
+const LIVE = { events: ['partner_notification.created', /* a box received, taken back; the carrier's news */ 'shipment.tracking_recorded'] }
 
 // ── B-OS-006 (order shipments tab; X2-B1) ──
 /** A parcel's tracking number the customer may read: a carrier's label only — a TEST label (test mode) is never one. */
