@@ -25,6 +25,7 @@ import { addYears } from '../../../platform/files/rules'
 import { processFiles } from '../../../platform/files/service'
 import { officeOf } from '../../compliance/certificates/certificates'
 import { assertMayWrite, lockStyle } from '../styles/store'
+import { assertSignedFile } from './signed-file'
 import {
   assertTabReader,
   complianceCommand,
@@ -170,6 +171,13 @@ export async function uploadDocument(caller: CommandCaller, styleId: string, bod
       const revision = await tx.styleRevision.findFirst({ where: { id: body.revisionId, styleId }, select: { id: true, revision: true, labelTemplateId: true } })
       if (!revision) throw new ValidationError('The upload is not valid.', [{ path: 'body/revisionId', message: 'Not a revision of the style.' }])
       const announced = { revisionId: revision.id, originalName: body.originalName, sizeBytes: body.sizeBytes, sha256: body.sha256 }
+      // One file is one paper: the declaration given twice would open what waits for the other one.
+      const other = await tx.complianceDocument.findMany({ where: { styleId, kind: { not: body.kind }, origin: 'SIGNED', status: { not: 'WITHDRAWN' } }, select: { id: true, kind: true } })
+      const twin = other.length === 0 ? null : await tx.storedFile.findFirst({ where: { recordType: 'ComplianceDocument', recordId: { in: other.map((entry) => entry.id) }, sha256: body.sha256, status: 'AVAILABLE' }, select: { recordId: true } })
+      if (twin) {
+        const as = DOCUMENT_WORDS[other.find((entry) => entry.id === twin.recordId)!.kind as DocumentKind]
+        throw new ValidationError('The upload is not valid.', [{ path: 'body/sha256', message: `This very file is here already as the ${as}: choose the signed ${DOCUMENT_WORDS[body.kind]}.` }])
+      }
 
       const existing = await tx.complianceDocument.findFirst({
         // B-W2b-257: the signed document of that revision; a generated draft beside it never takes the signed upload.
@@ -279,13 +287,15 @@ export async function completeDocumentFile(
   const context = officeOf(caller)
   const { row, before } = await caller.withClient(async (client) => {
     const found = await readVisibleDocument(client, context, styleId, documentId)
-    const file = isUuid(fileId) ? await client.storedFile.findFirst({ where: { id: fileId, recordType: 'ComplianceDocument', recordId: documentId, kind: 'DOCUMENT' }, select: FILE_SELECT }) : null
+    const file = isUuid(fileId) ? await client.storedFile.findFirst({ where: { id: fileId, recordType: 'ComplianceDocument', recordId: documentId, kind: 'DOCUMENT' }, select: { ...FILE_SELECT, storeAccountId: true, storageKey: true } }) : null
     if (!file) throw new NotFoundError('File not found.')
     return { row: found, before: file }
   })
   mayUpload(context, row.companyId)
   if (row.status === 'WITHDRAWN') throw WITHDRAWN(row.kind as DocumentKind, row.language, row.revision)
 
+  // Looked into before it is confirmed: a file refused here never was the paper in force.
+  if (before.status === 'PENDING_UPLOAD') await assertSignedFile(caller, before)
   const file = await completeUpload(processFiles(), caller, fileId, idempotencyKey, { viaModule: true })
   const answer = async () => ({ document: await caller.withClient((client) => detailWith(client, documentId)), file })
   if (file.status !== 'AVAILABLE') return answer()
@@ -347,6 +357,36 @@ export async function completeDocumentFile(
     },
   )
   return answer()
+}
+
+/**
+ * POST …/documents/:documentId/files/:fileId/take-back | put-back: a wrong file is taken back at once, and that has its own way back. The file
+ * is kept (ten years, as every one); it is no paper any more: the one confirmed before it is in force again, or none, and then what waits for
+ * the paper waits anew. A new one follows on the same document. Goods released meanwhile stay released: that is taken back at their basket.
+ */
+export async function takeBackDocumentFile(caller: CommandCaller, styleId: string, documentId: string, fileId: string, back: boolean, idempotencyKey?: string): Promise<{ document: ComplianceDocumentDetail }> {
+  const context = officeOf(caller)
+  const row = await caller.withClient((client) => readVisibleDocument(client, context, styleId, documentId))
+  mayUpload(context, row.companyId)
+  if (row.status === 'WITHDRAWN') throw WITHDRAWN(row.kind as DocumentKind, row.language, row.revision)
+  await complianceCommand(
+    caller,
+    { name: back ? 'product.compliance.putBackDocumentFile' : 'product.compliance.takeBackDocumentFile', idempotencyKey, input: { styleId, documentId, fileId }, record: { type: 'ComplianceDocument', id: documentId } },
+    async ({ tx, audit, emit, now }) => {
+      const files = await readDocumentFiles(tx, [documentId])
+      const file = files.find((entry) => entry.id === fileId)
+      if (!file) throw new NotFoundError('File not found.')
+      if (file.status !== (back ? 'REMOVED' : 'AVAILABLE')) throw new InvalidStateError(back ? 'This file is not taken back.' : 'This file is no signed paper in force or before it.')
+      const style = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: { code: true } })
+      const before = currentFileOf(files)
+      await tx.storedFile.update({ where: { id: fileId }, data: { status: back ? 'AVAILABLE' : 'REMOVED', updatedAt: now, version: { increment: 1 } }, select: { id: true } })
+      const after = currentFileOf(await readDocumentFiles(tx, [documentId]))
+      audit({ recordType: 'ComplianceDocument', recordId: documentId, companyId: row.companyId, before: { inForce: before?.id ?? null }, after: { fileId, inForce: after?.id ?? null } })
+      emit({ type: 'style.compliance_document_taken_back', subject: documentId, companyId: row.companyId, payload: { styleId, code: style.code, documentId, kind: row.kind as DocumentKind, language: row.language, revision: row.revision, fileId, inForceFileId: after?.id ?? null } })
+      return documentId
+    },
+  )
+  return { document: await caller.withClient((client) => detailWith(client, documentId)) }
 }
 
 /** GET …/documents/:documentId/files/:fileId/download: a 60-second presigned GET (files.read too, the files platform's check). */

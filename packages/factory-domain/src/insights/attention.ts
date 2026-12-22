@@ -300,6 +300,7 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     live: [
       'style.compliance_document_issued',
       'style.compliance_document_replaced',
+      'style.compliance_document_taken_back',
       'style.revision_released',
       'compliance.certificate_expired',
       'compliance.label_assigned',
@@ -450,7 +451,7 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     view: CERTIFICATES_VIEW,
     act: [DECLARATIONS_MANAGE, CERTIFICATES_MANAGE],
     decide: 'OPEN',
-    live: ['quality.release_waits', 'quality.garments_released', 'style.compliance_document_issued', 'style.compliance_document_replaced', 'compliance.certificate_changed'],
+    live: ['quality.release_waits', 'quality.garments_released', 'style.compliance_document_issued', 'style.compliance_document_replaced', 'style.compliance_document_taken_back', 'compliance.certificate_changed'],
   }),
   // B-W2b-307: an SMV change proposed by someone else, waiting for a second person (never its proposer).
   SMV_CHANGE: rule({

@@ -28,4 +28,6 @@ export const uploadDocumentContract = defineContract({
   response: { 201: output({ document: complianceDocumentView, file: fileView, upload: presignedView }) },
 })
 export const completeDocumentFileContract = defineContract({ params: documentFile, response: { 200: output({ document: complianceDocumentDetail, file: fileView }) } })
+/** A wrong file taken back, or put back again. */
+export const takeBackDocumentFileContract = defineContract({ params: documentFile, response: { 200: output({ document: complianceDocumentDetail }) } })
 export const downloadDocumentFileContract = defineContract({ params: documentFile, response: { 200: output({ download: presignedView }) } })

@@ -7,6 +7,7 @@ import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window
 import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useToast } from '@nexus/ui/components'
+import { useUndo } from '../../../../lib/undo/use-undo'
 import { isApiError } from '../../../../lib/api/errors'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
@@ -30,6 +31,7 @@ import {
   confirmDocument,
   copyRevision,
   documentDownload,
+  takeBackDocument,
   exportBom,
   findMaterials,
   getLeathers,
@@ -679,6 +681,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
 
   // owr-s4-6 (C4; design prod.js:180): the Product sheet (PDF) — downloaded at once ("Downloaded: <name>"; "The sheet could not be made.").
   const { toast } = useToast()
+  const { doneWithUndo } = useUndo()
   const downloadSheet = () => {
     const style = styleRef.current
     if (!style) return
@@ -1109,6 +1112,15 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
               await createTask(api, { title: draft.title, description: draft.description.trim() || null, record: { type: 'Style', id: styleId }, assigneeId: draft.assigneeId, dueDate: draft.dueDate || null, checklist })
               setDialog(null)
             }, { key: 'notice.toldCompliance', tone: 'success' }),
+          onTakeBackPaper: (documentId, fileId) => {
+            const again = async () => setCompliance({ status: 'ready', value: await getCompliance(api, styleId, revisionId) })
+            void run(async () => {
+              await takeBackDocument(api, styleId, documentId, fileId)
+              await again()
+            }).then((went) => {
+              if (went) doneWithUndo({ message: t('compliance.docs.takenBack'), undo: async (key) => void (await takeBackDocument(api, styleId, documentId, fileId, true, key)), onAnswer: () => void again() })
+            })
+          },
           onDownload: (documentId, fileId) => {
             documentDownload(api, styleId, documentId, fileId)
               .then((download) => {

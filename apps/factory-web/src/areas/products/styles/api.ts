@@ -547,6 +547,11 @@ export function confirmDocument(api: ApiClient, styleId: string, documentId: str
   return api.post(`${stylePath(styleId)}/compliance/documents/${enc(documentId)}/files/${enc(fileId)}/complete`, { ...key() })
 }
 
+/** A wrong signed file is no paper any more (it is kept); `back`: it is one again. The one confirmed before it is in force meanwhile, or none. */
+export function takeBackDocument(api: ApiClient, styleId: string, documentId: string, fileId: string, back = false, idempotencyKey?: string): Promise<unknown> {
+  return api.post(`${stylePath(styleId)}/compliance/documents/${enc(documentId)}/files/${enc(fileId)}/${back ? 'put-back' : 'take-back'}`, idempotencyKey ? { idempotencyKey } : { ...key() })
+}
+
 const oneDownload = z.object({ download: presignedSchema })
 
 export function documentDownload(api: ApiClient, styleId: string, documentId: string, fileId: string): Promise<Presigned> {

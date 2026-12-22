@@ -17,11 +17,22 @@ export const readPapersToAdd = (api: ApiClient, styleId: string, workOrderId: st
 
 const announced = z.object({ document: z.object({ id: z.string() }), file: z.object({ id: z.string() }), upload: z.object({ url: z.string(), method: z.string(), headers: z.record(z.string(), z.string()), expiresAt: z.string() }) })
 
+/** A paper that is in: what takes it back. */
+export interface AddedPaper {
+  readonly documentId: string
+  readonly fileId: string
+}
+
 /** One signed PDF: announced, put into the store, confirmed. From then on it is the paper in force. `key` stays the same for a try again. */
-export async function addPaper(api: ApiClient, styleId: string, paper: { readonly revisionId: string; readonly kind: DocumentKind; readonly language: string }, file: File, key: string): Promise<void> {
+export async function addPaper(api: ApiClient, styleId: string, paper: { readonly revisionId: string; readonly kind: DocumentKind; readonly language: string }, file: File, key: string): Promise<AddedPaper> {
   const bytes = await file.arrayBuffer()
   const base = `/product/styles/${encodeURIComponent(styleId)}/compliance/documents`
   const answer = await api.post(base, { body: { ...paper, originalName: file.name, contentType: 'application/pdf', sizeBytes: bytes.byteLength, sha256: await sha256Hex(bytes) }, schema: announced, idempotencyKey: key })
   await putToStore(answer.upload as Parameters<typeof putToStore>[0], bytes)
   await api.post(`${base}/${encodeURIComponent(answer.document.id)}/files/${encodeURIComponent(answer.file.id)}/complete`, { idempotencyKey: `${key}.done` })
+  return { documentId: answer.document.id, fileId: answer.file.id }
 }
+
+/** A wrong paper is no paper any more (the file is kept); `back`: it is one again. */
+export const takeBackPaper = (api: ApiClient, styleId: string, paper: AddedPaper, key: string, back = false): Promise<unknown> =>
+  api.post(`/product/styles/${encodeURIComponent(styleId)}/compliance/documents/${encodeURIComponent(paper.documentId)}/files/${encodeURIComponent(paper.fileId)}/${back ? 'put-back' : 'take-back'}`, { idempotencyKey: key })

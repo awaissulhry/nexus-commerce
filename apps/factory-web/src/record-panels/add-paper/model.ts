@@ -22,8 +22,12 @@ export const slotsOf = (papers: PapersToAdd['papers'], picked: Readonly<Record<s
       : [{ key: paper.kind, kind: paper.kind, language: picked[paper.kind] ?? paper.choices[0] ?? 'en', choices: paper.choices }],
   )
 
-/** Why the button waits; null: it goes (with the papers that are there: one now and one later is fine). */
-export const uploadHeld = (slots: readonly Slot[], files: Readonly<Record<string, unknown>>, busy: boolean): 'busy' | 'noFile' | null => (busy ? 'busy' : slots.some((slot) => files[slot.key]) ? null : 'noFile')
+/** Why the button waits; null: it goes (with the papers that are there: one now and one later is fine). A paper counts at once, so each PDF is ticked as the signed one first. */
+export const uploadHeld = (slots: readonly Slot[], files: Readonly<Record<string, unknown>>, signed: Readonly<Record<string, boolean>>, busy: boolean): 'busy' | 'noFile' | 'notSigned' | null => {
+  if (busy) return 'busy'
+  const chosen = slots.filter((slot) => files[slot.key])
+  return chosen.length === 0 ? 'noFile' : chosen.every((slot) => signed[slot.key]) ? null : 'notSigned'
+}
 
 export const MAX_BYTES = 50 * 1024 * 1024
 /** A file that is no PDF is said before anything is sent. */

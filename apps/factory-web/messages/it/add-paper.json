@@ -10,7 +10,8 @@
   "who": "Il documento lo aggiunge chi tiene le dichiarazioni.",
   "signed": {
     "title": "Ho il documento firmato",
-    "body": "Il PDF viene conservato e vale subito. Poi i capi si possono rilasciare."
+    "body": "Il PDF viene conservato e vale subito. Poi i capi si possono rilasciare.",
+    "for": "Per {product}, versione {revision}."
   },
   "draft": {
     "title": "Non è ancora firmato",
@@ -29,7 +30,8 @@
   "onFile": "Aggiunto",
   "held": {
     "busy": "Invio in corso.",
-    "noFile": "Scegli prima un PDF."
+    "noFile": "Scegli prima un PDF.",
+    "notSigned": "Conferma che è quello firmato."
   },
   "file": {
     "notPdf": "Il documento firmato è solo un PDF.",
@@ -43,5 +45,9 @@
     "refused": "Non aggiunto."
   },
   "added_one": "Il documento è aggiunto.",
-  "added_other": "{count} documenti aggiunti."
+  "added_other": "{count} documenti aggiunti.",
+  "noRevision": "Questo prodotto non ha ancora una versione rilasciata: nessun documento può valere per lui. Rilascia prima la versione.",
+  "takeBack": "Annulla",
+  "takeBackOf": "Annulla: {paper}, {language}",
+  "isSigned": "È quello firmato: {paper}, {language}, versione {revision}"
 }

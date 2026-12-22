@@ -1,6 +1,6 @@
 import type { OpenPaper } from '@nexus/factory-domain/compliance/add-paper/rules'
 import { CERTIFICATES_MANAGE } from '@nexus/factory-domain/compliance/certificates/permissions'
-import { can, type Permission } from '@nexus/factory-domain/core/permissions'
+import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { DECLARATIONS_MANAGE } from '@nexus/factory-domain/product/compliance/permissions'
 import { clearedBy } from '@nexus/factory-domain/quality/release/basket'
@@ -9,6 +9,7 @@ import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { basketFacts, type BasketFact } from '../../production/baskets/board-store'
 import { readFinalHeader } from '../../production/baskets/check-state'
+import { reachesWorkOrder } from '../../production/work-orders/scope'
 import { systemView } from '../../production/scans/access'
 import { readCells } from '../../production/serials/store'
 import { certificateOf } from '../../quality/final/facts'
@@ -41,7 +42,9 @@ export const paperNamed = (papers: readonly OpenPaper[]): 'DECLARATION' | 'USER_
 
 export async function paperWaits(caller: CommandCaller): Promise<{ readonly waits: PaperWait[]; readonly complete: boolean }> {
   const actor = actorOf(officeOf(caller))
-  const adds = (right: Permission, fact: Pick<BasketFact, 'companyId' | 'siteId' | 'partyId'>) => can(actor, right, { companyId: fact.companyId, siteId: fact.siteId, ...(fact.partyId ? { partyId: fact.partyId } : {}) })
+  const adds = (right: Permission, fact: Pick<BasketFact, 'companyId' | 'siteId' | 'partyId'>) =>
+    // No one customer: only who reaches every customer reads its product and its baskets.
+    reachesWorkOrder(actor, right, { companyId: fact.companyId, siteId: fact.siteId, partyId: fact.partyId })
   if (!actor.grants.some((grant) => grant.permissions.includes(DECLARATIONS_MANAGE) || grant.permissions.includes(CERTIFICATES_MANAGE))) return { waits: [], complete: true }
   const now = serverClock.now()
   return systemView(caller).withClient(async (db) => {

@@ -425,7 +425,25 @@ describe('a paper is missing: the check is signed and kept, nothing is released'
     expect(await drafts(['home.view', 'compliance.declarations.manage'])).toEqual([expect.objectContaining({ anchor: `add-paper:${A.style}` })])
     expect(await drafts(['home.view'])).toEqual([])
 
-    for (const language of ['it', 'en']) await fileTravelDocuments(app, 'docs', A.style, revisionId, language)
+    // An older check of the same product that waits for something else (a second person, an undone press) does not hide it.
+    const elsewhere = newId()
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica;
+      INSERT INTO "Inspection" SELECT (jsonb_populate_record(NULL::"Inspection", to_jsonb(i) || jsonb_build_object('id', '${elsewhere}', 'number', 'MADE-UP-OLD', 'workOrderId', '${WO.floor.id}', 'bundleId', '${BASKETS.floor[0]!.id}', 'decidedAt', now() - interval '9 days'))).* FROM "Inspection" i WHERE i.id = '${answer.inspection.id}';
+      END $$`)
+    expect((await ok('keeper', 'GET', `/compliance/papers-to-add?styleId=${A.style}`)).papers).toEqual(both)
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; DELETE FROM "Inspection" WHERE id = '${elsewhere}'; END $$`)
+    // The bell rings until the last paper is in, then it is over; the release ends every one of this check.
+    const bell = newId()
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica;
+      INSERT INTO "Notification" (id, "tenantId", "userId", category, "eventId", "eventType", "recordType", "recordId", "recordLabel", "messageKey", params, "updatedAt")
+      VALUES ('${bell}', '${A.tenant}', '${A.brand}', 'ASSIGNMENT', gen_random_uuid(), 'quality.release_waits', 'Inspection', '${answer.inspection.id}', '${basket.code}', 'notifications.quality.releaseBothPapers', '{}', now());
+      END $$`)
+    const over = (payload: Json) => system.withClient((client) => client.$transaction((tx) => RELEASE_WAIT_RULES[1]!.settles!(ruleContext(tx, A.tenant, new Date()), payload)))
+    await fileTravelDocuments(app, 'docs', A.style, revisionId, 'it')
+    expect(await over({ styleId: A.style })).toEqual([])
+    await fileTravelDocuments(app, 'docs', A.style, revisionId, 'en')
+    expect(await over({ styleId: A.style })).toEqual([bell])
+    expect(await over({ inspectionId: answer.inspection.id })).toEqual([bell])
     expect((await ok('keeper', 'GET', asks)).papers).toEqual([])
     expect(await today('keeper')).toEqual([])
     expect((await basketRead(bench, basket)).check.standing).toMatchObject({ waits: [], mayRelease: true })

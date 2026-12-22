@@ -10,7 +10,8 @@
   "who": "Who keeps the declarations adds the paper.",
   "signed": {
     "title": "I have the signed paper",
-    "body": "The PDF is stored and counts at once. Then the pieces can be released."
+    "body": "The PDF is stored and counts at once. Then the pieces can be released.",
+    "for": "For {product}, version {revision}."
   },
   "draft": {
     "title": "It is not signed yet",
@@ -29,7 +30,8 @@
   "onFile": "Added",
   "held": {
     "busy": "It is being sent.",
-    "noFile": "Choose a PDF first."
+    "noFile": "Choose a PDF first.",
+    "notSigned": "Tick that it is the signed one."
   },
   "file": {
     "notPdf": "Only a PDF is the signed paper.",
@@ -43,5 +45,9 @@
     "refused": "Not added."
   },
   "added_one": "The paper is added.",
-  "added_other": "{count} papers are added."
+  "added_other": "{count} papers are added.",
+  "noRevision": "This product has no released version yet, so no paper can be for it. Release the version first.",
+  "takeBack": "Take it back",
+  "takeBackOf": "Take back: {paper}, {language}",
+  "isSigned": "This is the signed one: {paper}, {language}, version {revision}"
 }

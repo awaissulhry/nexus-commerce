@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { ArrowRight, CircleCheck, CircleMinus, CircleX, Download, ListTodo, ShieldCheck, Tag as TagIcon, Upload } from 'lucide-react'
+import { ArrowRight, CircleCheck, CircleMinus, CircleX, Download, ListTodo, ShieldCheck, Tag as TagIcon, Undo2, Upload } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, SummaryTable } from '@nexus/ui/components'
 import { Button, FilterChip, Input, Pill, RadioCard, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { FileDropzone, Modal } from '../../../../../lib/i18n/ds-parts'
@@ -490,6 +490,11 @@ function DocumentsCard({ compliance, model, actions }: { compliance: StyleCompli
               <Download size={13} aria-hidden /> {t('compliance.docs.download')}
             </Button>
           )}
+          {entry.document?.currentFile && model.can.declarations ? (
+            <Button size="sm" variant="quiet" heldReason={model.busy ? t('held.busy') : null} onClick={() => actions?.onTakeBackPaper?.(entry.document!.id, entry.document!.currentFile!.id)} aria-label={t('compliance.docs.takeBackOne', { language: entry.language.toUpperCase() })}>
+              <Undo2 size={13} aria-hidden /> {t('compliance.docs.takeBack')}
+            </Button>
+          ) : null}
           <Button size="sm" variant={entry.state === 'CURRENT' ? 'quiet' : 'secondary'} heldReason={held} onClick={() => actions?.onDialog?.({ kind: 'upload', documentKind: entry.kind, language: entry.language })} aria-label={t('compliance.docs.uploadOne', { language: entry.language.toUpperCase() })}>
             <Upload size={13} aria-hidden /> {t(entry.state === 'CURRENT' ? 'compliance.docs.newVersion' : 'compliance.docs.upload')}
           </Button>

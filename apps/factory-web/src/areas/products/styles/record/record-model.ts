@@ -266,6 +266,8 @@ export interface StyleRecordActions {
   // compliance
   onUpload?: (input: { kind: 'DECLARATION_OF_CONFORMITY' | 'USER_INFORMATION'; language: string; number: string | null; file: File }) => Promise<boolean>
   onDownload?: (documentId: string, fileId: string) => void
+  /** A wrong signed paper taken back: it opens nothing any more; the file is kept. */
+  onTakeBackPaper?: (documentId: string, fileId: string) => void
   onAssignLabel?: (templateId: string | null) => Promise<boolean>
   /** W2a: the task for Compliance (resolves true when it was made). */
   onTellCompliance?: (draft: TaskDraft) => Promise<boolean>

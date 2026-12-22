@@ -14,8 +14,11 @@ const papers = [
 ]
 const model = (over: Partial<AddPaperModel> = {}): AddPaperModel => ({
   product: 'SEED-1 Seed jacket',
+  revision: 3,
+  noRevision: false,
   slots: slotsOf(papers),
   files: {},
+  signed: {},
   done: [],
   problems: {},
   failed: null,
@@ -40,9 +43,13 @@ describe('what the window asks', () => {
 
   it('goes with one PDF; the rest may come later', () => {
     const slots = slotsOf(papers)
-    expect(uploadHeld(slots, {}, false)).toBe('noFile')
-    expect(uploadHeld(slots, { 'DECLARATION_OF_CONFORMITY:it': {} }, false)).toBeNull()
-    expect(uploadHeld(slots, { 'DECLARATION_OF_CONFORMITY:it': {} }, true)).toBe('busy')
+    const chosen = { 'DECLARATION_OF_CONFORMITY:it': {} }
+    expect(uploadHeld(slots, {}, {}, false)).toBe('noFile')
+    // A paper counts at once: each PDF is ticked as the signed one first.
+    expect(uploadHeld(slots, chosen, {}, false)).toBe('notSigned')
+    expect(uploadHeld(slots, chosen, { 'DECLARATION_OF_CONFORMITY:it': true }, false)).toBeNull()
+    expect(uploadHeld(slots, { ...chosen, USER_INFORMATION: {} }, { 'DECLARATION_OF_CONFORMITY:it': true }, false)).toBe('notSigned')
+    expect(uploadHeld(slots, chosen, { 'DECLARATION_OF_CONFORMITY:it': true }, true)).toBe('busy')
   })
 
   it('says before it sends that a file is no PDF', () => {
@@ -68,6 +75,20 @@ describe('the window', () => {
   it('tells who adds it to somebody who does not, and that nothing is missing any more', () => {
     expect(draw({ may: false })).toContain('Who keeps the declarations adds the paper.')
     expect(draw({ slots: [] })).toContain('No paper is missing any more')
+  })
+
+  it('says for which product and version, asks the tick beside a chosen PDF, and takes an added one back', () => {
+    const chosen = draw({ files: { 'DECLARATION_OF_CONFORMITY:it': 'made-up.pdf' } })
+    expect(chosen).toContain('For SEED-1 Seed jacket, version 3.')
+    expect(chosen).toContain('This is the signed one: EU declaration, Italian, version 3')
+    expect(draw()).not.toContain('This is the signed one')
+    expect(draw({ done: ['DECLARATION_OF_CONFORMITY:it'] })).toContain('Take it back')
+  })
+
+  it('a product without a version has its own words: never that nothing is missing', () => {
+    const html = draw({ slots: [], noRevision: true })
+    expect(html).toContain('no released version yet')
+    expect(html).not.toContain('No paper is missing')
   })
 
   it('has its words in both languages', () => {

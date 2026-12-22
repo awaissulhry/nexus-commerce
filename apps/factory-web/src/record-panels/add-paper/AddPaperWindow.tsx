@@ -6,8 +6,9 @@ import { newIdempotencyKey } from '../../lib/api/client'
 import { useT } from '../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../lib/session/context'
 import { companyPrefix } from '../../lib/session/session'
+import { useUndo } from '../../lib/undo/use-undo'
 import { WithMessages } from '../i18n'
-import { addPaper, readPapersToAdd, type PapersToAdd } from './api'
+import { addPaper, readPapersToAdd, takeBackPaper, type AddedPaper, type PapersToAdd } from './api'
 import { ADD_PAPER_NS, draftHref, fileProblem, mayAddPaper, refusalWords, slotsOf, uploadHeld, type Slot } from './model'
 import { AddPaperView, type AddPaperModel } from './view/AddPaperView'
 
@@ -37,12 +38,15 @@ function Window({ styleId, workOrderId = null, onAdded, onClose }: AddPaperProps
   const session = useOfficeSession()
   const t = useT(ADD_PAPER_NS)
   const { toast } = useToast()
+  const { doneWithUndo } = useUndo()
   const [asked, setAsked] = useState<PapersToAdd | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const [round, setRound] = useState(0)
   const [picked, setPicked] = useState<Readonly<Record<string, string>>>({})
   const [files, setFiles] = useState<Readonly<Record<string, File>>>({})
-  const [done, setDone] = useState<readonly string[]>([])
+  const [signed, setSigned] = useState<Readonly<Record<string, boolean>>>({})
+  /** What is in, by its line: until the window closes each has its own way back beside it. */
+  const [done, setDone] = useState<Readonly<Record<string, AddedPaper>>>({})
   const [problems, setProblems] = useState<AddPaperModel['problems']>({})
   const [busy, setBusy] = useState(false)
   /** One key for each PDF: a press repeated after a lost answer adds nothing twice; another file or language is another key. */
@@ -59,22 +63,23 @@ function Window({ styleId, workOrderId = null, onAdded, onClose }: AddPaperProps
   const forget = useCallback((key: string) => {
     keys.current.delete(key)
     setProblems((current) => Object.fromEntries(Object.entries(current).filter(([name]) => name !== key)))
+    // Another file, or another language: it is ticked anew.
+    setSigned((current) => ({ ...current, [key]: false }))
   }, [])
 
   const upload = async () => {
     const revisionId = asked?.revision?.id
     if (!slots || busy || !revisionId) return
     setBusy(true)
-    const added: string[] = []
+    const added: Record<string, AddedPaper> = {}
     const refused: Record<string, { key: string; words: string | null }> = {}
     for (const slot of slots) {
       const file = files[slot.key]
-      if (!file || done.includes(slot.key)) continue
+      if (!file || done[slot.key]) continue
       const key = keys.current.get(slot.key) ?? newIdempotencyKey()
       keys.current.set(slot.key, key)
       try {
-        await addPaper(api, styleId, { revisionId, kind: slot.kind, language: slot.language }, file, key)
-        added.push(slot.key)
+        added[slot.key] = await addPaper(api, styleId, { revisionId, kind: slot.kind, language: slot.language }, file, key)
       } catch (error) {
         keys.current.delete(slot.key)
         refused[slot.key] = refusalWords(error)
@@ -82,14 +87,41 @@ function Window({ styleId, workOrderId = null, onAdded, onClose }: AddPaperProps
     }
     setBusy(false)
     setProblems(refused)
-    const all = [...done, ...added]
+    const all = { ...done, ...added }
     setDone(all)
-    const whole = slots.every((slot) => all.includes(slot.key))
-    if (added.length > 0) {
-      toast(t('added', { count: added.length }), 'success')
-      onAdded(whole)
+    const whole = slots.every((slot) => all[slot.key])
+    const count = Object.keys(added).length
+    if (count > 0) onAdded(whole)
+    if (!whole) {
+      if (count > 0) toast(t('added', { count }), 'success')
+      return
     }
-    if (whole) onClose()
+    // The window goes: the way back stands at the foot of the page.
+    onClose()
+    const papers = Object.values(all)
+    doneWithUndo({
+      message: t('added', { count: papers.length }),
+      undo: async (key) => {
+        for (const paper of papers) await takeBackPaper(api, styleId, paper, `${key}.${paper.fileId}`)
+      },
+      onAnswer: () => onAdded(false),
+    })
+  }
+
+  const takeBack = async (key: string) => {
+    const paper = done[key]
+    if (!paper || busy) return
+    setBusy(true)
+    try {
+      await takeBackPaper(api, styleId, paper, newIdempotencyKey())
+      setDone((current) => Object.fromEntries(Object.entries(current).filter(([name]) => name !== key)))
+      setFiles((current) => Object.fromEntries(Object.entries(current).filter(([name]) => name !== key)))
+      forget(key)
+      onAdded(false)
+    } catch (error) {
+      setProblems((current) => ({ ...current, [key]: refusalWords(error) }))
+    }
+    setBusy(false)
   }
 
   const prefix = companyPrefix(session.company?.code ?? '')
@@ -97,14 +129,17 @@ function Window({ styleId, workOrderId = null, onAdded, onClose }: AddPaperProps
     <AddPaperView
       model={{
         product: asked ? `${asked.style.code} ${asked.style.name}` : null,
+        revision: asked?.revision?.revision ?? null,
+        noRevision: asked !== null && asked.revision === null,
         slots: asked && !asked.revision ? [] : slots,
         files: Object.fromEntries(Object.entries(files).map(([key, file]) => [key, file.name])),
-        done,
+        signed,
+        done: Object.keys(done),
         problems,
         failed,
         may: asked?.mayAdd ?? mayAddPaper(session.permissions),
         busy,
-        held: slots ? uploadHeld(slots.filter((slot) => !done.includes(slot.key)), files, busy) : null,
+        held: slots ? uploadHeld(slots.filter((slot) => !done[slot.key]), files, signed, busy) : null,
         drafts: (asked?.papers ?? []).map((paper) => ({ kind: paper.kind, href: draftHref(prefix, styleId, paper.kind) })),
       }}
       actions={{
@@ -118,6 +153,8 @@ function Window({ styleId, workOrderId = null, onAdded, onClose }: AddPaperProps
           forget(slot.key)
           setPicked((current) => ({ ...current, [slot.kind]: language }))
         },
+        onSigned: (slot, yes) => setSigned((current) => ({ ...current, [slot.key]: yes })),
+        onTakeBack: (slot) => void takeBack(slot.key),
         onUpload: () => void upload(),
         onClose,
         onRetry: () => setRound((count) => count + 1),
