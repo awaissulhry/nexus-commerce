@@ -584,7 +584,8 @@ describe('at the bench: tick, tick, passed and released', () => {
       INSERT INTO "TeamMember" (id, "tenantId", "siteId", "teamId", "employeeId", "isLead", since) VALUES ('${newId()}', '${A.tenant}', '${A.siteA1}', '${ours}', '${employee}', false, current_date - 30);
       INSERT INTO "OrderTeam" (id, "tenantId", "companyId", "partyId", "siteId", "salesOrderId", "teamId", "inCharge") VALUES ('${newId()}', '${A.tenant}', '${A.companyA}', '${A.brand}', '${A.siteA1}', '${order!.id}', '${theirs}', true)`)
     try {
-      expect((await basketRead(bench, basket)).restricted).toBe('OTHER_TEAM')
+      // The check is nobody's team's: it opens at once, nobody takes it from the other team first.
+      expect((await basketRead(bench, basket)).restricted).toBeNull()
       const seen = await home()
       expect(rowOf(seen)).toMatchObject({ code: basket.code, size: '50', check: { state: 'TO_CHECK' } })
       expect([seen.otherTeam, seen.onlyNamed]).toEqual([0, 0])

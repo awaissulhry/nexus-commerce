@@ -24,7 +24,7 @@ import { HELP_READY } from '../help'
 // The final check on this page: its points, the press and its PIN, "Not good" with one word.
 import { faultOfNote } from '@nexus/factory-domain/quality/final/tiles'
 import { followed } from '../../queue/online-first'
-import { checkedOnItsPage, notReleasedWords, signAfter, signOpened, stillWaits, takenOff, ticked, waitingCheckOf, waitsAheadOf, type SignHeld } from '../check/model'
+import { checkedOnItsPage, notReleasedWords, passesHere, signAfter, signOpened, stillWaits, takenOff, ticked, waitingCheckOf, waitsAheadOf, type SignHeld } from '../check/model'
 import { phoneJobsOf } from '../home/home-kit'
 import { BASKET_HOME, basketNameOf, deptOf, dockOf, elsewhereOf, garmentsHere, putFlash, qualityOf, startRouteOf, stepBarOf, stepDone, viewOf, type BasketView, type DoneFlash, mendersOf } from '../model'
 import { BASKET_NS } from '../parts'
@@ -311,7 +311,8 @@ export function BasketPage({ code }: { readonly code: string }) {
   const kindReasonFor = (operationId: string, act: 'start' | 'resume' | 'pause' | 'report'): { readonly kindReason?: string } =>
     (act === 'start' || act === 'report') && kindReason.current?.operationId === operationId ? { kindReason: kindReason.current.reason } : {}
 
-  const timing = (route: 'start' | 'resume' | 'pause') =>
+  /** `then`: what the same press does once the work runs (the first point at Quality); not when the Start was refused, or asks first. */
+  const timing = (route: 'start' | 'resume' | 'pause', then?: () => void) =>
     act(async () => {
       const operationId = view ? hereOperationOf(view) : null
       if (!view || !operationId) return { kind: 'unavailable' }
@@ -327,6 +328,7 @@ export function BasketPage({ code }: { readonly code: string }) {
       if (sent.kept) {
         feedback('success')
         setLoad((now) => (now.state === 'ready' && now.read.work ? { ...now, read: { ...now.read, work: { ...now.read.work, state: route === 'pause' ? 'PAUSED' : 'WORKING', mine: true } } } : now))
+        then?.()
         return null
       }
       if (!sent.answer.ok && route === 'start') setHeld(heldActOf('start', { clientScanId, body, note }, sent.answer.problem))
@@ -347,6 +349,7 @@ export function BasketPage({ code }: { readonly code: string }) {
       if (!sent.answer.ok) return takeOver ? takeOverProblemOf(sent.answer.problem, tb) : sent.answer.problem
       feedback('success')
       await read(scanned)
+      then?.()
       return null
     })
 
@@ -621,6 +624,12 @@ export function BasketPage({ code }: { readonly code: string }) {
     })
 
   // ---- the final check: "Passed and release", a second person's "Release" ---------------------------------------------------------------
+  /** "Passed" with a point still open: the page goes to that point, so nobody looks for it. */
+  const showOpenPoint = () => {
+    const open = document.querySelector<HTMLElement>('.fw-bk-qc-tile:not([data-done])')
+    open?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    open?.focus({ preventScroll: true })
+  }
   const sayShort = (words: string) => {
     if (qcSaidTimer.current) clearTimeout(qcSaidTimer.current)
     setQcSaid(words)
@@ -697,6 +706,17 @@ export function BasketPage({ code }: { readonly code: string }) {
       })
   }
 
+  const start = (then?: () => void) => {
+    if (!view) return
+    // Today's gate stands before every Start (a changed design not marked here opens it); the dock asks first anyway. owr-s5-41
+    // (model startRouteOf): Resume for one's own paused work; a Start otherwise — another worker's paused basket is taken over.
+    const go = () => void timing(startRouteOf(view), then)
+    if (gate.before([view.basket.workOrderId], go)) go()
+  }
+
+  /** The first point of the check starts the work: nobody looks at a garment without working on it, so nobody presses Start for it. */
+  const onceWorking = (go: () => void) => (dock.kind === 'start' ? start(go) : go())
+
   const onDock = (action: DockAction) => {
     // owr-s5-pr2a (C12, C13, C19): the pass of the hold, for who may pass it (a held dock draws it too).
     if (action === 'pass') return openPass()
@@ -704,17 +724,14 @@ export function BasketPage({ code }: { readonly code: string }) {
     if (dock.kind === 'onHold' && action !== 'pause') return
     switch (action) {
       case 'start':
-        if (!view) return
-        // Today's gate stands before every Start (a changed design not marked here opens it); the dock asks first anyway. owr-s5-41
-        // (model startRouteOf): Resume for one's own paused work; a Start otherwise — another worker's paused basket is taken over.
-        if (!gate.before([view.basket.workOrderId], () => void timing(startRouteOf(view)))) return
-        return void timing(startRouteOf(view))
+        return start()
       case 'pause':
         return void timing('pause')
       case 'notAllGood':
         return setCountsOpen(true)
       case 'done':
         if (dock.kind === 'working' && dock.held && view) {
+          showOpenPoint()
           return sayShort(qcFirstWords(tb, qcNeedsOf(steps, view.quality)))
         }
         return void done()
@@ -757,7 +774,7 @@ export function BasketPage({ code }: { readonly code: string }) {
     const operationId = hereOperationOf(view)
     switch (action.type) {
       case 'tick':
-        return tickStep(action.code, action.marks ? { points: action.marks, notOnIt: action.notOnIt ?? [] } : {})
+        return onceWorking(() => tickStep(action.code, action.marks ? { points: action.marks, notOnIt: action.notOnIt ?? [] } : {}))
       case 'takeOff':
         return tickStep(action.code, { off: true })
       case 'points':
@@ -767,7 +784,7 @@ export function BasketPage({ code }: { readonly code: string }) {
       case 'photo': {
         if (!online) return setProblem(tb('qc.photoOffline'))
         const step = steps.find((one) => one.code === action.code)
-        return setPhoto({ code: action.code, words: step?.words ?? action.code })
+        return onceWorking(() => setPhoto({ code: action.code, words: step?.words ?? action.code }))
       }
       // "Not good" asks what is wrong first: one tap on a word sends it back.
       case 'sendBack':
@@ -847,7 +864,7 @@ export function BasketPage({ code }: { readonly code: string }) {
         return noPhoto?.busy ? undefined : setNoPhoto(null)
       // The final check: a tile's points, "Not good" and its photo, the signature, a second person's Release.
       case 'pointsTick':
-        return tickStep(action.code, { points: action.marks, notOnIt: action.notOnIt })
+        return onceWorking(() => tickStep(action.code, { points: action.marks, notOnIt: action.notOnIt }))
       case 'pointsOff':
         return tickStep(action.code, { off: true })
       case 'pointsClose':
@@ -912,7 +929,7 @@ export function BasketPage({ code }: { readonly code: string }) {
         designPending: pendingNote !== null,
         elsewhere: view ? elsewhereOf(view) : false,
         dock: { dock, next: nextDept, here: hereDept, now: view ? (stepBarOf(view, locale).now?.dept ?? null) : null, canAsk: HELP_READY, busy: busy || sign?.busy === true, problem, said: qcSaid, operation, pass: view ? passOpenerOf(view, online) : null, override: held !== null },
-        qc: view && quality && dock.kind === 'working' && view.quality ? { steps, progress: quality, tiles: steps.some((step) => step.ticked !== undefined), packing: view.quality.atQuality === false && steps.some((step) => (step.points ?? []).length > 0), onItsPage: checkedOnItsPage(view.check) ? { opens: phoneJobsOf(me).includes('final') } : null, back: back && dock.notGood !== true ? { dept: deptOf(back.department, locale), name: back.name } : null, busy, noPhoto: noPhotoStepsOf(steps, view.can, online) } : null,
+        qc: view && quality && (dock.kind === 'working' || (dock.kind === 'start' && view.quality?.atQuality === true && passesHere(view.check))) && view.quality ? { steps, progress: quality, tiles: steps.some((step) => step.ticked !== undefined), packing: view.quality.atQuality === false && steps.some((step) => (step.points ?? []).length > 0), onItsPage: checkedOnItsPage(view.check) ? { opens: phoneJobsOf(me).includes('final') } : null, back: back && dock.kind === 'working' && dock.notGood !== true ? { dept: deptOf(back.department, locale), name: back.name } : null, busy, noPhoto: noPhotoStepsOf(steps, view.can, online) } : null,
         stepsOpen,
         askOpen,
         design: designOpen && view && ready && load.read.designPageHref ? { code: view.basket.code } : null,

@@ -177,8 +177,8 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     return read.workerTeam !== null && team !== null && team !== read.workerTeam
   }
   const hiddenFrom = (bundle: { readonly id: string; readonly workOrderId: string }) => !lead && !opened.has(bundle.id) && (restrictedOf(bundle) || otherTeam(bundle))
-  // The check is nobody's team's: whoever checks and releases here sees every basket that waits for them, whose ever team made it (what
-  // its card scanned here opens, "Help: take it" as before). One of a restricted order stays with the people it was given to.
+  // The check is nobody's team's: whoever checks and releases here sees every basket that waits for them, whose ever team made it (and
+  // the basket read opens it: ./read.ts checksIt). One of a restricted order stays with the people it was given to.
   const forCheck = new Set(mayCheck ? listed.filter((entry) => !restrictedOf(entry.bundle) && ((entry.passHere && entry.list === 'here') || waitsRelease(entry.bundle.id))).map((entry) => entry.bundle.id) : [])
   const sees = (bundle: { readonly id: string; readonly workOrderId: string }) => !hiddenFrom(bundle) || forCheck.has(bundle.id)
   const shown = listed.filter((entry) => sees(entry.bundle))

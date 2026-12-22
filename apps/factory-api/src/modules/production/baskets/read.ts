@@ -15,7 +15,7 @@ import { standingTicks } from '@nexus/factory-domain/production/checklists/rules
 import { checkedBasketOf, pointsTicked, stepDone } from '@nexus/factory-domain/quality/final/tiles'
 import { garmentsAtCheck } from '@nexus/factory-domain/quality/release/basket'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
-import { QUALITY_INSPECTIONS_RECORD, QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
+import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_RECORD, QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
 import { capAt, standingKey, standingScans, voidedIds, type ScanOperation } from '@nexus/factory-domain/production/scans/rules'
 import { openStretchOf, stretchesOf, takeOverAnywayOf } from '@nexus/factory-domain/production/terminal/rules'
 import { floorFaceOf, type LogActorRow } from '@nexus/factory-domain/sales/order-log/faces'
@@ -322,7 +322,10 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   const takeOverPlace = facts.place.operationId ? facts.operations.find((operation) => operation.id === facts.place.operationId) : undefined
   const mayTakeOver = openByOther && takeOverPlace !== undefined && takeOverAnywayOf({ rows: facts.timingRows, subject: facts.subject, place: { bundleCode: card.bundle.code, operation: takeOverPlace }, scanSubject: facts.scanSubject, takeOver: { lead, leaderTeamId, basketTeamId, restrictedToThem } }) !== null
   // owr-s5-6 (F2): another team's basket opens for the worker it was given to (by name, or taken with "Help: take it").
-  const restricted: BasketView['restricted'] = !floor ? null : order.floorRestricted && !lead && !facts.given ? 'RESTRICTED' : facts.workerTeam && basketTeamId && facts.workerTeam !== basketTeamId && !lead && !facts.given ? 'OTHER_TEAM' : null
+  // The check is nobody's team's: whoever checks and releases opens every team's basket at its quality step, as their home lists it (./home.ts
+  // forCheck). A restricted order stays with the people it was given to.
+  const checksIt = facts.place.operationId !== null && facts.route.find((operation) => operation.id === facts.place.operationId)?.workCentreKind === 'INSPECTION' && holds(actor, QUALITY_INSPECTIONS_RECORD) && holds(actor, QUALITY_GARMENTS_RELEASE)
+  const restricted: BasketView['restricted'] = !floor ? null : order.floorRestricted && !lead && !facts.given ? 'RESTRICTED' : facts.workerTeam && basketTeamId && facts.workerTeam !== basketTeamId && !lead && !facts.given && !checksIt ? 'OTHER_TEAM' : null
   const hidden = restricted === 'RESTRICTED'
   // owr-s5-15 (P/floor.js:53): the locked basket's one-tap ask — the site's active ASK_ACCESS type, and this person's ask that waits.
   const access: BasketView['access'] = !floor || !hidden ? null : await caller.withClient(async (db: Reader) => accessOf(db, floor, card.workOrder.siteId, facts.calls))
