@@ -11,17 +11,16 @@ import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { processEmail } from '../../../platform/email-out/service'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
-import { tellAskers } from '../ask-to-buy/convert'
 import { asPerson, codesOf } from '../po-approvals/approved-send'
 import { sendAs, type SendHost } from '../send'
-import { ORDER_BACK_ACTION } from './order'
+import { ORDER_BACK_ACTION, ORDER_GOING_ACTION } from './order'
 import { noteForPerson } from './tell-person'
 
 /**
  * The order goes when its Undo is over: the worker's handler of purchase_order.going. It waits what is left of the seconds, reads the order
  * again and sends it exactly as the Send window does (../send `sendAs`), as the person who pressed, with their rights as they are now:
- * mailed with the confirm link, or noted as ordered by WhatsApp or by phone (nothing leaves the app). Then the people who asked for what is
- * on it hear that it is ordered.
+ * mailed with the confirm link, or noted as ordered by WhatsApp or by phone (nothing leaves the app). The people who asked for what is on it
+ * hear it from the send itself (../ask-to-buy/convert tellAskers): not while a rule still asks a yes.
  *
  * Only the draft that was pressed goes: taken back or sent by hand meanwhile, nothing happens. Changed meanwhile, or refused in words (the
  * supplier blocked, the mail not accepted), it stays where it is and its person reads why: an internal note on the order's conversation that
@@ -68,7 +67,10 @@ export async function orderGoes(system: CommandCaller, event: { readonly eventId
       const order = await client.purchaseOrder.findUnique({ where: { id: purchaseOrderId }, select: { id: true, number: true, revision: true, status: true, version: true, companyId: true, siteId: true, partyId: true, contactId: true, note: true } })
       if (!order || order.status !== 'DRAFT') return null
       const takenBack = (await client.auditLog.count({ where: { recordType: 'PurchaseOrder', recordId: order.id, action: ORDER_BACK_ACTION, at: { gte: new Date(event.occurredAt) } } })) > 0
-      return { order, takenBack }
+      // Pressed again meanwhile (a colleague, another page): that press sends it as it is now, and nothing is wrong.
+      const again = await client.auditLog.findMany({ where: { recordType: 'PurchaseOrder', recordId: order.id, action: ORDER_GOING_ACTION, at: { gte: new Date(event.occurredAt) } }, select: { after: true } })
+      const pressedAgain = again.some((row) => Number((row.after as { orderVersion?: unknown } | null)?.orderVersion ?? 0) > orderVersion)
+      return { order, takenBack: takenBack || pressedAgain }
     })
   const found = await read()
   if (!found || found.takenBack) return 'SETTLED'
@@ -97,7 +99,6 @@ export async function orderGoes(system: CommandCaller, event: { readonly eventId
   const host: SendHost = { caller: person, link: (token) => `${email.webOrigin}/l#token=${encodeURIComponent(token)}`, system: () => system }
   try {
     const result = await sendAs(host, order.id, { version: orderVersion, message, ...(outside ? { outside: true } : {}), ...(codes.length > 0 ? { override: { codes, reason } } : {}) }, `po-going-${event.eventId}`)
-    await askersHear(system, order, event.eventId)
     if ('approval' in result) return 'ASKED'
     if (result.delivery === 'failed') await tellPresser(system, order, askedById, GOING_WORDS.mail(order.number), ['MAIL_FAILED'], event.eventId)
     return 'SENT'
@@ -109,16 +110,6 @@ export async function orderGoes(system: CommandCaller, event: { readonly eventId
     await tellPresser(system, order, askedById, GOING_WORDS.held(order.number, error.message), codesOf(error), event.eventId)
     return 'HELD'
   }
-}
-
-async function askersHear(system: CommandCaller, order: GoingOrder, key: string): Promise<void> {
-  const asked = await system.withClient((client) => client.purchaseRequest.count({ where: { status: 'CONVERTED', purchaseOrderLine: { is: { purchaseOrderId: order.id } } } }))
-  if (asked === 0) return
-  await command(system, { name: 'purchasing.tellAskers', idempotencyKey: `po-askers-${key}`, input: { purchaseOrderId: order.id } }, async (tools) => {
-    const told = await tellAskers(tools, order)
-    tools.audit({ action: 'purchasing.tellAskers', recordType: 'PurchaseOrder', recordId: order.id, companyId: order.companyId, siteId: order.siteId, after: { told } })
-    return { told }
-  })
 }
 
 export function orderGoesHandler(): EventHandler {

@@ -46,7 +46,7 @@ const today = () => businessDate(new Date())
 const place = { companyId: companyA, siteId: siteA1, supplierId: P2 }
 
 type Json = Record<string, any>
-type Method = 'GET' | 'POST'
+type Method = 'GET' | 'POST' | 'PUT'
 const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await h.db.admin.query(sql, values)).rows as T[]
 let counter = 0
 const key = (): string => `order-now-${++counter}-${newId()}`
@@ -61,6 +61,9 @@ const SESSIONS: Record<string, () => SessionContext> = {
   blind: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['purchasing.view', 'purchasing.manage', 'purchasing.send'])] }),
   // Prepares orders, does not send them.
   helper: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['purchasing.view', 'purchasing.manage', 'money.cost'])] }),
+  owner: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['approvals.view', 'approvals.rules.manage', 'money.cost'])] }),
+  // Works in the other company only.
+  elsewhere: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [{ permissions: ['tasks.manage'], companies: [seedId('company:B')], sites: 'all', parties: 'all' }] }),
   reader: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['purchasing.view'])] }),
   asker: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['tasks.manage'])] }),
   // Kept to this supplier: no customer.
@@ -258,11 +261,47 @@ describe('one press', () => {
     expect((await wall('helper', 'POST', '/purchasing/order-now', press(asked, 'LATER'), 201)).going).toBeNull()
   })
 
-  it('the database lets a request open again only while its line is on a draft', async () => {
+  it('the database lets a request open again only while its line is on a draft or a cancelled order', async () => {
     const asked = await ask()
     const pressed = await as('POST', '/purchasing/order-now', press(asked, 'PHONE'), 201)
     expect(await goes(pressed.order.id)).toBe('SENT')
     await expect(admin(`UPDATE "PurchaseRequest" SET status = 'OPEN', "convertedAt" = NULL, "convertedById" = NULL, "purchaseOrderLineId" = NULL WHERE id = $1`, [asked.id])).rejects.toThrow(/opens again only while/)
+  })
+})
+
+describe('what a person asked for never vanishes with the order', () => {
+  const told = async (id: string) => (await eventsOf('purchase_requests.status_changed', id)).map((event) => event.payload.to)
+  const versionOf = async (id: string) => (await admin<{ version: number }>(`SELECT version FROM "PurchaseOrder" WHERE id = $1`, [id]))[0]!.version
+  const cancel = async (id: string) => as('POST', `/purchasing/orders/${id}/cancel`, { version: await versionOf(id), reason: 'Not from them (made-up).' })
+
+  it('while a rule still asks a yes the asker hears nothing; cancelled then, it is to buy again; sent after the yes, they hear it once', async () => {
+    const [role] = await admin<{ id: string }>(`SELECT id FROM "Role" WHERE "tenantId" = $1 AND key = 'finance'`, [tenant])
+    const rule = (await wall('owner', 'POST', '/approvals/rules', { kind: 'PURCHASE_ORDER', companyId: companyA, name: 'Every order (made-up)', condition: { combinator: 'and', rows: [{ id: 'r1', field: 'netAmount', operator: 'gt', value: '1' }] }, approver: { roleId: role!.id }, sequence: 5, dueHours: 24 }, 201)).rule
+    const on = (await wall('owner', 'PUT', `/approvals/rules/${rule.id}`, { version: rule.version, active: true })).rule
+    try {
+      const asked = await ask()
+      const waits = await as('POST', '/purchasing/order-now', press(asked, 'MAIL'), 201)
+      expect(await goes(waits.order.id)).toBe('ASKED')
+      expect(await statusOf(waits.order.id)).toBe('PENDING_APPROVAL')
+      expect(await told(asked.id)).toEqual([])
+      await cancel(waits.order.id)
+      expect(await requestOf(asked.id)).toMatchObject({ status: 'OPEN', line: null })
+    } finally {
+      await wall('owner', 'PUT', `/approvals/rules/${rule.id}`, { version: on.version, active: false })
+    }
+  })
+
+  it('declined by the supplier, or sent and called off: it is to buy again', async () => {
+    for (const declined of [true, false]) {
+      const asked = await ask()
+      const pressed = await as('POST', '/purchasing/order-now', press(asked, 'PHONE'), 201)
+      expect(await goes(pressed.order.id)).toBe('SENT')
+      expect(await told(asked.id)).toEqual(['CONVERTED'])
+      if (declined) await admin(`UPDATE "PurchaseOrder" SET status = 'DECLINED', "declinedAt" = now(), "declineReason" = 'They have none (made-up).', version = version + 1 WHERE id = $1`, [pressed.order.id])
+      await cancel(pressed.order.id)
+      expect(await requestOf(asked.id)).toMatchObject({ status: 'OPEN', line: null })
+      expect(await told(asked.id)).toEqual(['CONVERTED', 'OPEN'])
+    }
   })
 })
 
@@ -299,6 +338,8 @@ describe('the tab "Ordered"', () => {
   it('names the colleagues who may order, for a person who asks one of them', async () => {
     const { people } = await wall('asker', 'GET', `/purchasing/who-may?act=BUY&companyId=${companyA}`)
     expect(people.map((person: Json) => person.id)).toContain(buyerUser.id)
+    // The people of a company are named only to who works there.
+    await wall('elsewhere', 'GET', `/purchasing/who-may?act=BUY&companyId=${companyA}`, undefined, 403)
     expect((await wall('asker', 'GET', `/purchasing/who-may?act=SALES&companyId=${companyA}`)).people.map((person: Json) => person.id)).not.toContain(buyerUser.id)
   })
 })

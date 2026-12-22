@@ -625,11 +625,11 @@ export async function cancelOrder(caller: CommandCaller, orderId: string, body: 
     assertPeggingReached(actorOf(context), PURCHASING_MANAGE, current, reach) // gh-c WS-PU-3: an act on what the plan pegs needs every party
     const revoked = told ? await revokeConfirmLinks(tools, current, context.actorId) : []
     const reopened = await reopenPlanLines(tools, current.id)
-    // What a person asked for goes back to the list instead of vanishing with the draft.
-    if (from === 'DRAFT') await reopenAsked(tools, current)
     // B-W2b-305: the request a waiting order asked is taken back with it (by the person cancelling; its hook makes it a draft first).
     if (from === 'PENDING_APPROVAL') await withdrawPending(tools, { kind: 'PURCHASE_ORDER', recordId: current.id, byId: context.actorId, words: reason })
     await tx.purchaseOrder.update({ where: { id: current.id }, data: { status: 'CANCELLED', cancelledAt: now, cancelReason: reason }, select: { id: true } })
+    // What a person asked for goes back to the list instead of vanishing with the order, whatever state it was in.
+    await reopenAsked(tools, current)
     // B-W2b-174: nothing is left for the supplier to confirm.
     await closeConfirmTasks(tools, current.id, 'CANCELLED')
     let outboundId: string | null = null
