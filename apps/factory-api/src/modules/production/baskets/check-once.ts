@@ -33,7 +33,7 @@ import { netReleasedOf, releasedBaskets, standingChecksOf, type StandingCheck } 
 import { cellGate, documentBlockers, makerCheck, MakerRefusedError, ReleaseRefusedError, type Identity } from '../../quality/final/facts'
 import { decideInCommand, openInCommand } from '../../quality/final/inspections'
 import { preRead, releaseInCommand, type PreRead, type ReleaseMay } from '../../quality/final/releases'
-import { lockRelease, makersOf, readInspection } from '../../quality/final/store'
+import { lockRelease, makersOf, readInspection, type Makers } from '../../quality/final/store'
 import { whoClears } from '../../quality/final/who-clears'
 import { bundleFlowOf } from '../bundles/flow'
 import { lockBundleForScan, readBundle, type BundleRow } from '../bundles/store'
@@ -191,7 +191,7 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
   const languages = await languagesOf(caller, (await caller.withClient((db: Reader) => readCells(db, header.id))).filter((cell) => cell.id === bundle.workOrderSizeId))
   const labels = await labelPrintGate(caller, gatedLabel(header), [bundle.workOrderSizeId])
   const gate = await caller.withClient(async (db: Reader) =>
-    cellGate(db, { tenantId: context.tenantId, header, cellId: bundle.workOrderSizeId, inspection, quantity: garments, serialIds: [], releaser: identity, inspector: inspection ? pre.inspector : identity, documents: pre.documents ?? (await documentBlockers(db, header)), today: businessDate(serverClock.now()) }),
+    cellGate(db, { tenantId: context.tenantId, header, cellId: bundle.workOrderSizeId, inspection, quantity: garments, serialIds: [], releaser: identity, inspector: inspection ? pre.inspector : identity, documents: pre.documents ?? (await documentBlockers(db, header)), today: businessDate(serverClock.now()), makers: facts.makers }),
   )
   const compliance = await finalReleaseGate(caller, gatedLabel(header), bundle.workOrderSizeId, { certificateRefusal: gate.certificate.allowed ? null : gate.facts.certificate.words })
   const pending = [...compliance.pending, ...(compliance.refusal?.gateRefusals ?? [])]
@@ -234,7 +234,7 @@ async function tickOwnSteps(tools: CommandTools, seen: Looked, stage: Looked['st
 }
 
 /** The report, the check opened and the check signed: the same functions as their own commands, in this one's transaction. */
-async function passInCommand(tools: CommandTools, seen: Looked, stage: Looked['stage'] & { kind: 'PASS' }, body: PassAndReleaseBody): Promise<{ readonly inspectionId: string; readonly scanId: string | null }> {
+async function passInCommand(tools: CommandTools, seen: Looked, stage: Looked['stage'] & { kind: 'PASS' }, makers: Makers, body: PassAndReleaseBody): Promise<{ readonly inspectionId: string; readonly scanId: string | null }> {
   const { context, header, bundle, garments, identity } = seen
   await scanWorkOrderLock(tools.tx, context.tenantId, header.id)
   await tickOwnSteps(tools, seen, stage)
@@ -255,14 +255,14 @@ async function passInCommand(tools: CommandTools, seen: Looked, stage: Looked['s
   // Every garment of the basket is looked at: the sample is the lot, and no defect is accepted.
   const opened = await openInCommand(
     partOf(tools, 'quality.inspection.open'),
-    { context, header, identity, assignee: { userId: null, workerId: null }, dueAt: null, bundleId: bundle.id },
+    { context, header, identity, assignee: { userId: null, workerId: null }, dueAt: null, bundleId: bundle.id, makers },
     { workOrderId: header.id, lotSize: garments, sampleSize: garments, inspectionLevel: '100 %', aqlMajor: '0', aqlMinor: '0', acceptMajor: 0, acceptMinor: 0 },
   )
   const { version } = (await readInspection(tools.tx, opened.id))!
   const faults = stage.answers.faults.map((fault) => `${CHECKLIST_ITEMS.find((item) => item.code === fault.code)?.words ?? fault.code}: ${fault.note}`)
   await decideInCommand(
     partOf(tools, 'quality.inspection.decide'),
-    { context, header, inspectionId: opened.id, binding: null, photoCounts: new Map(), identity, may: { softChecks: mayOn(context, QUALITY_INSPECTIONS_OVERRIDE, header) } },
+    { context, header, inspectionId: opened.id, binding: null, photoCounts: new Map(), identity, may: { softChecks: mayOn(context, QUALITY_INSPECTIONS_OVERRIDE, header) }, makers },
     { version, result: 'PASS', checklist: stage.answers.answers, ...(faults.length > 0 ? { overrideReason: faults.join(' · ') } : {}), ...(body.notMakerStatement !== undefined ? { notMakerStatement: body.notMakerStatement } : {}) },
   )
   return { inspectionId: opened.id, scanId: 'moved' in report ? null : report.id }
@@ -278,9 +278,11 @@ async function pressInCommand(tools: CommandTools, seen: Looked, body: PassAndRe
   const stands = await basketNow(tx, header, (await readBundle(tx, bundle.id))!)
   if (stands.released) refuse(releasedAlreadyRefusal(bundle.code))
   if (markOf(stands) !== seen.mark) refuse(changedMeanwhileRefusal(bundle.code))
+  // Who made the garments, read ONCE behind the lock for every rule of this press; the database asks its own at the signature and the release.
+  const makers = await makersOf(tx, header.id)
   let inspectionId: string
   let scanId: string | null = null
-  if (stage.kind === 'PASS') ({ inspectionId, scanId } = await passInCommand(tools, seen, stage, body))
+  if (stage.kind === 'PASS') ({ inspectionId, scanId } = await passInCommand(tools, seen, stage, makers, body))
   else inspectionId = stage.check.inspectionId
   await lockRelease(tx, context.tenantId, header.id)
 
@@ -297,6 +299,7 @@ async function pressInCommand(tools: CommandTools, seen: Looked, body: PassAndRe
     inspector: pre.inspector,
     documents: pre.documents ?? (await documentBlockers(tx, header)),
     today: businessDate(now),
+    makers,
   })
   let waits: ReleaseWait[] = [...releaseWaits(gate.checks), ...(seen.compliance.wait ? [seen.compliance.wait] : [])]
   let printed: PrintedLine[] = []
@@ -315,7 +318,7 @@ async function pressInCommand(tools: CommandTools, seen: Looked, body: PassAndRe
     printed = labelled.printed
     if (labelled.refusal) waits = [{ code: 'LABELS', message: labelled.refusal.message, fix: labelled.refusal.fix }]
     else {
-      const made = await releaseInCommand(partOf(tools, 'quality.garments.release'), { context, header, pre, may: NOTHING_PASSED }, { inspectionId, workOrderSizeId: bundle.workOrderSizeId, quantity: garments, ...(labelled.serialIds.length > 0 ? { serialIds: labelled.serialIds } : {}) })
+      const made = await releaseInCommand(partOf(tools, 'quality.garments.release'), { context, header, pre, may: NOTHING_PASSED, makers }, { inspectionId, workOrderSizeId: bundle.workOrderSizeId, quantity: garments, ...(labelled.serialIds.length > 0 ? { serialIds: labelled.serialIds } : {}) })
       release = { id: made.id, number: made.number, releasedAt: toUtcIso(now) }
     }
   }

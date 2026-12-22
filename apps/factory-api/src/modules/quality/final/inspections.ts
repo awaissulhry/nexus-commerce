@@ -69,7 +69,7 @@ import { finalWorkOrder, inspectorOf, mayOn, postedBy, signerOf, type FinalHeade
 import { assertAssignable, assignedView, assigneeNames, assigneeOf, isAssigned, isAssignee, type Assignee } from './assign'
 import { identityOf, MakerRefusedError, makerCheck, type Identity } from './facts'
 import { bindingOf, factsReader, finalPlans, identityFacts, measurementRow, measurementsOf, namedPlan, photosOf, readBinding, resultRow, resultsOf, stopRule, workOrderFacts, type Binding } from './plan'
-import { makersOf, readDefects, readInspection, readWorkOrderInspections, type DefectRow, type InspectionRow, type Reader } from './store'
+import { makersOf, readDefects, readInspection, readWorkOrderInspections, type DefectRow, type InspectionRow, type Makers, type Reader } from './store'
 
 /**
  * The final inspection of a work order's finished garments (B-W1-45; QHS-013, QHS-050, QHS-058; A1 §2.5 "Final release";
@@ -434,6 +434,8 @@ export interface OpenWork {
   readonly dueAt: Date | null
   /** The basket it judges (its lot is the basket's garments); left out: a lot of the work order. */
   readonly bundleId?: string | undefined
+  /** The makers of the work order, read in this command already. */
+  readonly makers?: Makers | undefined
 }
 
 /** One inspection opened, inside the caller's command: every rule of the opening, its row, audit and event. */
@@ -469,7 +471,7 @@ export async function openInCommand(tools: CommandTools, work: OpenWork, body: O
   const sampling = await samplingAtOpening(tx, header, body, named?.version ?? null)
   const problems = planProblems(sampling.plan, { pieces: await piecesOf(tx, header.id) })
   if (problems.length > 0) throw invalid('The sampling plan is not valid.', problems)
-  const maker = makerCheck(identity, await makersOf(tx, header.id), header.number)
+  const maker = makerCheck(identity, work.makers ?? (await makersOf(tx, header.id)), header.number)
   if (maker.made) throw new MakerRefusedError(maker.words)
   // owr-ov-d1 (BLOCKS D1 + D2): above the garments scanned as finished → 409 override/INSPECTION_LOT_OVER_FINISHED until the
   // inspector says why ("Inspect anyway"); a routing with no scanned operation counts the pieces as finished (no stop).
@@ -786,6 +788,8 @@ export interface DecideWork {
   /** The signer as people. */
   readonly identity: Identity
   readonly may: { readonly softChecks: boolean }
+  /** The makers of the work order, read in this command already. */
+  readonly makers?: Makers | undefined
 }
 
 /** One inspection signed, inside the caller's command (the caller proved the signature before it): every rule, the row, audit and event. */
@@ -802,7 +806,7 @@ export async function decideInCommand(tools: CommandTools, work: DecideWork, bod
   // owr-ov-d (BLOCKS D8): the sign's own reason box is the kit's reason; the database's Inspection guard reads the same code.
   const softChecks = checklistOverride(body.result, again)
   if (softChecks) await passChecks(tools, [softChecks], { reason: body.overrideReason ?? '', codes: [softChecks.code] })
-  const makers = await makersOf(tx, current.workOrderId)
+  const makers = work.makers ?? (await makersOf(tx, current.workOrderId))
   const maker = makerCheck(identity, makers, header.number)
   if (maker.made) throw new MakerRefusedError(maker.words)
   const statement = body.notMakerStatement ?? current.notMakerStatement

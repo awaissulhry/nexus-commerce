@@ -159,6 +159,8 @@ export interface GateInput {
   /** Read before (the office: in the transaction; the floor: through the system view). */
   readonly documents: readonly ComplianceCheck[]
   readonly today: BusinessDate
+  /** The makers of the work order, where the caller read them already (the database asks its own at the signature and the release). */
+  readonly makers?: Makers | undefined
 }
 
 export interface CellGate {
@@ -198,7 +200,7 @@ export async function cellGate(db: Reader, input: GateInput): Promise<CellGate> 
   }
   const certificate = await certificateOf(db, header, cell, input.today)
   const lots = (await lotsOfWorkOrder(db, header.id)).filter(lotHolds)
-  const makers = await makersOf(db, header.id)
+  const makers = input.makers ?? (await makersOf(db, header.id))
   const rule = await ruleInForce(db, input.tenantId, header.companyId)
   // owr-ov-d (BLOCKS D9): a release from an inspection that did not pass always needs a second person (the database: OVERRIDE).
   const reasons = secondPersonReasons({ overridden: Boolean(inspection?.overrideReason), rule: rule.rule, customerListed: cell.partyId !== null && rule.partyIds.includes(cell.partyId), conditions: rule.conditions, unpassed: inspection !== null && inspection.status !== 'PASSED' })

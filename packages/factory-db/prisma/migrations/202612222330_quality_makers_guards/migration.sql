@@ -4,7 +4,7 @@
 -- Who worked on the garments of a work order: ONE answer for the database and for apps/factory-api (modules/quality/final/store.ts
 -- makersOf reads the same function). ADDITIVE, and stricter but for the one question named at the release below: everybody who was a
 -- maker stays one. Every refusal stays a
--- check_violation (SQLSTATE 23514) of the functions that ask (factory_quality_check_not_maker, unchanged).
+-- check_violation (SQLSTATE 23514) of the functions that ask (factory_quality_check_not_maker: the same words).
 --
 -- NEW here:
 --   factory_quality_makers              one row per person who worked on them ("madeBy" a worker, "madeByUser" an office user); a row
@@ -26,6 +26,7 @@
 --
 -- REDEFINED here, each from its newest body:
 --   factory_quality_worker_made, factory_quality_makers_unnamed   (202612221601_quality_check_once_guards) read factory_quality_makers
+--   factory_quality_check_not_maker                               (the same) asks the same with the same words, and reads the makers once
 --   factory_quality_release_check                                 (202612032040_owr_ov_d_overrides_guards) no longer asks the inspector's
 --                                       written sentence ("I made none of these garments") again at the release from a SIGNED check: it
 --                                       was asked at the signature, of the records as they stood. What happens to the work order after it
@@ -111,13 +112,59 @@ CREATE FUNCTION "factory_quality_makers"(tenant uuid, work_order uuid) RETURNS T
 $$;
 
 CREATE OR REPLACE FUNCTION "factory_quality_worker_made"(tenant uuid, work_order uuid, worker uuid) RETURNS boolean LANGUAGE sql STABLE AS $$
-  SELECT EXISTS (SELECT 1 FROM "factory_quality_makers"(tenant, work_order) k WHERE k."madeBy" = worker)
-      -- A basket of the office's own hand: its maker is asked for by name too, as before (a worker is never an office user's id).
-      OR EXISTS (SELECT 1 FROM "factory_quality_makers"(tenant, work_order) k WHERE k."madeByUser" = worker)
+  -- A basket of the office's own hand: its maker is asked for by name too, as before (a worker is never an office user's id).
+  SELECT EXISTS (SELECT 1 FROM "factory_quality_makers"(tenant, work_order) k WHERE k."madeBy" = worker OR k."madeByUser" = worker)
 $$;
 
 CREATE OR REPLACE FUNCTION "factory_quality_makers_unnamed"(tenant uuid, work_order uuid) RETURNS boolean LANGUAGE sql STABLE AS $$
   SELECT EXISTS (SELECT 1 FROM "factory_quality_makers"(tenant, work_order) k WHERE k."madeBy" IS NULL AND k."madeByUser" IS NULL)
+$$;
+
+-- ---- factory_quality_check_not_maker (from 202612221601_quality_check_once_guards) -------------------------------
+CREATE OR REPLACE FUNCTION "factory_quality_check_not_maker"(tenant uuid, work_order uuid, worker uuid, office_user uuid, signed_statement boolean, what text, row_id uuid)
+RETURNS void LANGUAGE plpgsql AS $$
+DECLARE
+  linked uuid;
+  makers uuid[];
+  unnamed boolean;
+BEGIN
+  -- check once: the makers are read ONE time for every question below (factory_quality_worker_made and _makers_unnamed ask the same).
+  SELECT coalesce(array_agg(coalesce(k."madeBy", k."madeByUser")) FILTER (WHERE coalesce(k."madeBy", k."madeByUser") IS NOT NULL), ARRAY[]::uuid[]),
+         coalesce(bool_or(k."madeBy" IS NULL AND k."madeByUser" IS NULL), false)
+    INTO makers, unnamed
+    FROM "factory_quality_makers"(tenant, work_order) k;
+  IF worker IS NOT NULL THEN
+    IF worker = ANY (makers) THEN -- check once
+      RAISE EXCEPTION 'quality: worker % made garments of work order % (its cut logs or scans name them); the % % is by someone who made none of them (four-eyes, Reg. 2016/425)', worker, work_order, what, row_id
+        USING ERRCODE = 'check_violation';
+    END IF;
+  END IF;
+  -- An office user: a bundle made in the office names them; a worker linked to them is read only by the office (the floor
+  -- may not read Worker.userId, and never names an office user itself: the API checks the link for a floor release).
+  IF office_user IS NOT NULL THEN
+    IF EXISTS (SELECT 1 FROM "Bundle" b
+                WHERE b."tenantId" = tenant AND b."workOrderId" = work_order AND b."deviceId" IS NULL AND b."createdById" = office_user
+                  AND b."status" <> 'VOID' AND NOT b."madeAtPrint") THEN -- check once
+      RAISE EXCEPTION 'quality: user % made bundles of work order %; the % % is by someone who made none of the garments (four-eyes, Reg. 2016/425)', office_user, work_order, what, row_id
+        USING ERRCODE = 'check_violation';
+    END IF;
+    IF current_user <> 'factory_floor_runtime' THEN
+      SELECT w."id" INTO linked FROM "Worker" w
+       WHERE w."tenantId" = tenant AND w."userId" = office_user AND w."id" = ANY (makers) -- check once
+       LIMIT 1;
+      IF FOUND THEN
+        RAISE EXCEPTION 'quality: user % is worker %, who made garments of work order %; the % % is by someone who made none of them (four-eyes, Reg. 2016/425)', office_user, linked, work_order, what, row_id
+          USING ERRCODE = 'check_violation';
+      END IF;
+    END IF;
+  END IF;
+  IF NOT signed_statement THEN
+    IF unnamed THEN -- check once
+      RAISE EXCEPTION 'quality: the floor records of work order % do not name every maker (the site records the station, MES-278); the % % carries the inspector''s signed statement that they made none of the garments (PLAN §2.8)', work_order, what, row_id
+        USING ERRCODE = 'check_violation';
+    END IF;
+  END IF;
+END
 $$;
 
 -- ---- factory_quality_release_check (from 202612032040_owr_ov_d_overrides_guards) ---------------------------------
