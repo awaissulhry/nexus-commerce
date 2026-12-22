@@ -163,6 +163,9 @@ describe('owr-s2-a40a44 A44: both doors send the SAME cancel again with the over
     const dialogs = read('./view/DailyDialogs.tsx')
     expect(dialogs).toContain("import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywayWindow'")
     expect(dialogs).toContain("act={{ words: t('cancel.go'), run: (override) => actions?.onCancelAnyway?.(override), busy: model.busy }}")
-    expect(dialogs).toContain('export function CancelDialog({ order, model, actions }: { order: Order; model: CommandDialogModel; actions?: CommandDialogActions } /* F-CP-108: type only */)')
+    expect(dialogs).toContain('export function CancelDialog({ order, model, actions, asked = null }: { order: Order; model: CommandDialogModel; actions?: CommandDialogActions; asked?: { readonly customer: string } | null } /* F-CP-108: type only */)')
+    // The order page and the orders' own window (also when it answers a customer's ask) mount it: nobody else, no copy.
+    expect(read('./view/Dialogs.tsx')).toContain('<CancelDialog order={order} model={model} actions={actions} />')
+    expect(read('../list/commands/view/OrderCommandWindow.tsx')).toContain('<CancelDialog order={order} model={dialogModel} actions={dialogActions} asked={model.asked ?? null} />')
   })
 })
