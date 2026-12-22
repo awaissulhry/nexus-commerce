@@ -1,6 +1,7 @@
 {
   "meta": {
     "title": "Sign in",
+    "welcomeTitle": "Welcome",
     "privacyTitle": "Privacy notice",
     "unsubscribeTitle": "Your e-mails"
   },
