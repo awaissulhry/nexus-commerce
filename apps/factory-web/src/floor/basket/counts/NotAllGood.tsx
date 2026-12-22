@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Check, CircleAlert, UserCheck, WifiOff } from 'lucide-react'
+import { Check, CircleAlert, RotateCcw, UserCheck, WifiOff } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import type { Department } from '../../../lib/department/model'
 import { Modal } from '../../../lib/i18n/ds-parts'
@@ -81,9 +81,9 @@ export function NotAllGood({ open, code, size, toMeasure, cameBack, garments, ne
       labels={labels}
       footer={
         one ? undefined : (
-          <FloorButton size="lg" variant={none ? 'primary' : 'success'} block icon={none ? <UserCheck /> : <Check />} heldReason={held} onClick={() => (none ? tellNone() : onSend(countsOf(draft)))}>
+          <FloorButton size="lg" variant={none || cameBack ? 'primary' : 'success'} block icon={none || cameBack ? <UserCheck /> : <Check />} heldReason={held} onClick={() => (none ? tellNone() : onSend(countsOf(draft)))}>
             {none ? t('sendNone') : cameBack ? t('sendBack') : t('send', { count: draft.good })}
-            {none ? null : <DockChip dept={next} ready={t('ready')} />}
+            {none || cameBack ? null : <DockChip dept={next} ready={t('ready')} />}
           </FloorButton>
         )
       }
@@ -111,7 +111,11 @@ export function NotAllGood({ open, code, size, toMeasure, cameBack, garments, ne
         </>
       ) : (
         <>
-          {cameBack ? <p className="fw-floor-dialog-line">{t('cameBack')}</p> : null}
+          {cameBack ? (
+            <TaskLine tone="info" icon={<RotateCcw />}>
+              {t('cameBack')}
+            </TaskLine>
+          ) : null}
           <CountsBody
             draft={draft}
             fixed={['good']}
