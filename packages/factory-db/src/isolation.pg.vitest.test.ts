@@ -142,6 +142,7 @@ import { seedPackages } from './testing/packages' // packages a customer asks fo
 import { seedFirstPiece } from './testing/first-piece' // one piece of an order, made before the rest
 import { seedWarehouseParts } from './testing/warehouse-parts' // pieces that left our warehouse on their own
 import { seedBasketsPressesAnswers, type BasketsPressesAnswersFixture } from './testing/baskets-presses-answers' // a basket in a carton, a money press, a company's part, a portal answer
+import { seedChatWaitsOks } from './testing/chat-waits-oks' // messages of a chat that wait, and the OK under a message
 import { loadOwnership, loadSchema } from './tools'
 
 /**
@@ -666,6 +667,8 @@ async function adjustCopy(model: string, copy: Record<string, unknown>): Promise
   }
   // A basket lies once in a carton (its unique key): the copy goes to the shipment's empty carton (testing/baskets-presses-answers.ts).
   if (model === 'ParcelBasket') return { ...copy, parcelId: carton.parcelIds[1] }
+  // A person says OK once under a message (its unique key): the copy is another person's.
+  if (model === 'MessageOk') return { ...copy, byId: randomUUID() }
   // A press and a portal answer start WAITING, with nothing done: the seeded ones were taken back.
   if (model === 'MoneyPress') return { ...copy, status: 'WAITING', takenBackAt: null, takenBackById: null, version: 1 }
   if (model === 'ApprovalAnswerHold') return { ...copy, state: 'WAITING', endedAt: null, version: 1 }
@@ -1223,6 +1226,9 @@ beforeAll(async () => {
   // (testing/baskets-presses-answers.ts).
   carton = await seedBasketsPressesAnswers({ db: factory, namespace: 'iso-a' })
   await seedBasketsPressesAnswers({ db: factory, namespace: 'iso-b' })
+  // Messages of a chat that wait, and the OK under a message (no CLI seed change), in each tenant (testing/chat-waits-oks.ts).
+  await seedChatWaitsOks({ db: factory, namespace: 'iso-a' })
+  await seedChatWaitsOks({ db: factory, namespace: 'iso-b' })
   // Every seed of both tenants: under a full parallel run this takes more than a minute (B-TH-038: and over two on a machine
   // short of memory, 2026-11-17).
 }, 300_000)
@@ -1348,6 +1354,7 @@ it('covers every classified table and every runtime role', () => {
     'ChatGroup', // owr-b-1
     'ChatGroupMember', // owr-b-1
     'ChatMention', // owr-b-1
+    'ChatWait',
     'Chemical',
     'ClaimUse',
     'ClickingDie',
@@ -1566,6 +1573,7 @@ it('covers every classified table and every runtime role', () => {
     'MessageErasure', // owr-b-1
     'MessageHide', // owr-b-1
     'MessageMention',
+    'MessageOk',
     'MessageTemplate',
     'MoneyPress',
     'MoqRule',
