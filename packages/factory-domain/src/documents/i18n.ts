@@ -493,3 +493,15 @@ const COUNTRIES: Readonly<Record<string, Readonly<Record<DocumentLanguage, strin
 export function countryName(code: string, language: DocumentLanguage): string {
   return COUNTRIES[code.toUpperCase()]?.[language] ?? code.toUpperCase()
 }
+
+/** The same for any country of the world: the table's word, else the name the runtime knows, else the code (a box label goes everywhere). */
+export function countryNameAnywhere(code: string, language: DocumentLanguage): string {
+  const upper = code.toUpperCase()
+  const own = COUNTRIES[upper]?.[language]
+  if (own) return own
+  try {
+    return new Intl.DisplayNames([language], { type: 'region' }).of(upper) ?? upper
+  } catch {
+    return upper
+  }
+}

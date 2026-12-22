@@ -221,7 +221,7 @@ describe("a carton's shipping marks (LOG-013)", () => {
       ['SIZES', 'Taglie', ['50 × 2 · 52 × 3']],
       ['QUANTITY', 'Pezzi', ['5']],
       ['GROSS_WEIGHT', 'Peso lordo', ['12,4 kg']],
-      ['SHIP_TO', 'Consegnare a', ['Demo Brand GmbH', 'Weg 2', '10115 Berlin', 'Germania']],
+      ['SHIP_TO', 'Consegnare a', ['Demo Brand GmbH', 'Weg 2', '10115 Berlin', 'GERMANIA']],
       // As recorded for customs, never a "Made in Italy" claim.
       ['ORIGIN', 'Paese di origine', ['Italia']],
     ])
@@ -274,6 +274,13 @@ describe("a carton's shipping marks (LOG-013)", () => {
     expect(words('en')).toEqual(['Deliver to', 'PO', 'Box size'])
     expect(words('it')).toEqual(['Consegnare a', 'PO', 'Misure del collo'])
     expect(words('en', 'Own')).toEqual(['Own', 'Own', 'Own'])
+  })
+
+  it('an address ends with its country, by name and in capitals, wherever it is', () => {
+    const last = (country: string, language: string) => cartonMarks(template(rowsOfFields(['SHIP_TO']), { language }), { ...facts, shipTo: { ...facts.shipTo, country } }).rows[0]!.lines.at(-1)
+    expect(['DE', 'PK', 'US', 'TR'].map((country) => last(country, 'en'))).toEqual(['GERMANY', 'PAKISTAN', 'UNITED STATES', expect.stringMatching(/^T[UÜ]RK/)])
+    expect(['PK', 'JP'].map((country) => last(country, 'it'))).toEqual(['PAKISTAN', 'GIAPPONE'])
+    expect(last('??', 'en')).toBe('??')
   })
 
   it('the link names the portal to sign in to, each part encoded', () => {
