@@ -5,9 +5,12 @@ import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { useAbuseGuard } from '../../abuse/guard'
 import { usePortalOptions } from '../../auth/portal/service'
 import { freshGuard } from '../../auth/portal/testing/portal'
-import { addUser, Browser, enrolTotp, startHarness, type Answer, type Harness } from '../../auth/sessions/testing/harness'
+import { addUser, Browser, enrolTotp, notBehindSystemClock, startHarness, type Answer, type Harness } from '../../auth/sessions/testing/harness'
+import { storeGeneratedFile } from '../../files/files'
 import { ruleContext } from '../../notifications/fan-out'
 import { DESIGNER_RULES } from '../../notifications/rules/designer'
+import { systemContext } from '../../outbox/system'
+import { inTenant } from '../../search/partner/testing/world'
 import { callerFor, command } from '../../../core/command'
 import { ensureThread, writeMessage } from '../threads'
 import { adminOf, DESIGNER, everywhere, fileOf, idOf, onOrder, planted, pooled, portalAs, postedByPortal, s3World, written, type S3World } from '../chat/testing/s3-world'
@@ -27,6 +30,7 @@ import { adminOf, DESIGNER, everywhere, fileOf, idOf, onOrder, planted, pooled, 
 
 type Json = Record<string, any>
 const NS = 'descon'
+const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000', 'hex')
 const CUSTOMER_WORDS = 'CUSTOMERWORDS 22 cm please'
 const OTHER_WORDS = 'CUSTOMERWORDS and one more thing'
 
@@ -61,6 +65,11 @@ beforeAll(async () => {
   h.clock.set(new Date())
   freshGuard(h)
   world = await s3World(h, NS)
+  // This buyer answers designs too: the right to approve is a role beside their own.
+  await inTenant(h, world, async (client) => {
+    const role = await client.role.findUniqueOrThrow({ where: { tenantId_key: { tenantId: world.tenantId, key: 'partner-approve' } }, select: { id: true } })
+    await client.roleAssignment.create({ data: { id: newId(), userId: world.people.buyer.id, roleId: role.id, allCompanies: true, partyIds: [world.p1], validFrom: new Date(h.clock.now().getTime() - 60_000) }, select: { id: true } })
+  })
   buyer = await portalAs(h, world, world.people.buyer)
   R.order = await idOf(h, world, 'SalesOrder', 'SEED-SO-0001')
   R.other = await idOf(h, world, 'SalesOrder', 'SEED-SO-0002')
@@ -76,12 +85,15 @@ beforeAll(async () => {
   expect((await sales.signIn(NS, seller.email, seller.password)).status).toBe(200)
   await enrolTotp(h, sales)
   for (const orderId of [R.order, R.other]) await onOrder(h, world, 'SalesOrder', orderId, designerId)
+  // Sam follows the order: who follows it is told (the seed's own Sales follows it too), else everybody who may pass a thing on.
+  await onOrder(h, world, 'SalesOrder', R.order, salesId)
   await pooled(h, world, world.p1, designerId)
   const reply = await written(h, world, { type: 'SalesOrder', id: R.order }, { bodyText: 'Made-up: which size is the logo?', direction: 'OUTBOUND', channel: 'PORTAL' })
   R.thread = reply.threadId
   R.said = await postedByPortal(h, world, R.thread, world.p1, world.people.buyer, CUSTOMER_WORDS)
   R.more = await postedByPortal(h, world, R.thread, world.p1, world.people.buyer, OTHER_WORDS)
-  R.picture = await fileOf(h, world, { type: 'SalesOrder', id: R.order }, { kind: 'PHOTO', name: 'Made-up both logos.jpg' })
+  // A picture with its bytes in the store: a finished design is copied from it.
+  R.picture = (await storeGeneratedFile(h.files, callerFor(h.database, systemContext(world.tenantId, newId())), { companyId: world.companyA, recordType: 'SalesOrder', recordId: R.order, kind: 'PHOTO', originalName: 'Made-up both logos.png', contentType: 'image/png', body: PNG })).id
 }, 900_000)
 
 beforeEach(() => freshGuard(h))
@@ -252,6 +264,8 @@ describe('THINGS', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     const { request } = await ok(sales.post('/approvals-out', ask, key()), 201)
     expect((await passes(designer)).find((pass) => pass.id === design.id)).toMatchObject({ state: 'SENT' })
     const page = await ok(buyer.get(`/portal/approvals/${request.id}`))
+    // The office asked on the system's clock, the customer answers on the harness's: never before the question.
+    notBehindSystemClock(h.clock)
     await ok(buyer.post(`/portal/approvals/${request.id}/answer`, { decision: 'REFUSED', answer: 'CHANGEWORDS the blue is too dark', typedName: 'Made-up Buyer', version: page.request.version }, key()))
     // The office has the words and whom to pass them to; the designer nothing yet: no card, no line, no approval.
     const { changes } = await ok(sales.get(`/threads/SalesOrder/${R.order}/designer-passes`))
