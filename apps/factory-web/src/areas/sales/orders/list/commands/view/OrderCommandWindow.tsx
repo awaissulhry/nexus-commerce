@@ -107,7 +107,7 @@ export function Body({ model, actions }: { model: OrderCommandModel; actions?: O
     )
   }
   // The order page's dialogs read only these parts of its model and actions (Dialogs.tsx F-CP-108: type only).
-  const dialogModel: CommandDialogModel = { busy: model.busy, can: model.can, dialogProblem: model.dialogProblem, cancelCheck: model.cancelCheck, prefix: model.prefix, cancelAnyway: model.cancelAnyway ?? null /* owr-s2-a40a44 */ }
+  const dialogModel: CommandDialogModel = { busy: model.busy, can: model.can, dialogProblem: model.dialogProblem, cancelCheck: model.cancelCheck, prefix: model.prefix, cancelAnyway: model.cancelAnyway ?? null /* owr-s2-a40a44 */, ...(model.asked ? { draft: { reason: model.asked.words } } : {}) }
   const dialogActions: CommandDialogActions = {
     onDialog: close,
     onReady: actions?.onReady,
@@ -119,7 +119,7 @@ export function Body({ model, actions }: { model: OrderCommandModel; actions?: O
   }
   if (model.command === 'ready') return <ReadyDialog order={order} model={dialogModel} actions={dialogActions} />
   if (model.command === 'close') return <CloseDialog order={order} model={dialogModel} actions={dialogActions} />
-  if (model.command === 'cancel') return <CancelDialog order={order} model={dialogModel} actions={dialogActions} />
+  if (model.command === 'cancel') return <CancelDialog order={order} model={dialogModel} actions={dialogActions} asked={model.asked ?? null} />
   return <YesWindow order={order} model={model} actions={actions} />
 }
 

@@ -22,6 +22,7 @@ import { requestWords } from '../../words/request-words'
 import { DESIGN_APPLIES_WORDS } from '@nexus/factory-domain/sales/change-requests/rules'
 import type { RequestNotice } from '../use-request-review'
 import { CustomerOverrideSlot } from '../../../../_shared/customer-override/slot'
+import { OrderCommandWindow } from '../../../../sales/orders/list/commands/view/OrderCommandWindow'
 // F-SA-241: the window's new parts (On the floor now, Extra pieces, What happens next, Done · What happens next) for every door; its
 // layout comes with it (a door other than Home › Approvals has no approvals stylesheet of its own).
 import '../../approvals.css'
@@ -29,7 +30,7 @@ import { DoneSteps, FloorNow, NextSteps } from './NextSteps'
 import { ConversationTick } from './ConversationTick'
 import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywayWindow' // owr-ov-b4 (BLOCKS B49)
 import { ExtraPieces } from './ExtraPieces'
-import { designOptionsOffered, NO_CHOICES, outcomeHeld, planHeld, type TellTick } from '../model' // F-OP-107: outcomeHeld (the picker's props)
+import { designOptionsOffered, NO_CHOICES, opensCancelFirst, outcomeHeld, planHeld, type TellTick } from '../model' // F-OP-107: outcomeHeld (the picker's props)
 import {
   answerHeld,
   cardInputOf,
@@ -175,7 +176,9 @@ function OneReview({ review, grains, offline, busy = false, nav, actions }: Requ
   const choices = review.choices ?? NO_CHOICES
   const done = review.done ?? null
   const accepted = request?.status === 'ACCEPTED'
-  const fromPlan = waiting ? planHeld(plan, choices) : null
+  // A whole-order cancel: Accept opens the order's Cancel window, which says itself what stops it and asks what becomes of extra pieces.
+  const cancelFirst = request !== null && opensCancelFirst(request, plan)
+  const fromPlan = waiting && !cancelFirst ? planHeld(plan, choices) : null
   const planHeldText = fromPlan ? ('words' in fromPlan ? said(fromPlan.words, locale) : t(fromPlan.key, fromPlan.params)) : null
   // The change cannot be carried out as it stands (a colour already cut, a style of our own collection): said once in the window.
   const blockedWhy = waiting ? (plan?.next.find((step) => (step.kind === 'AMEND' || step.kind === 'STYLE_CHANGE') && step.state === 'NOT_POSSIBLE' && step.why !== null)?.why ?? null) : null
@@ -188,7 +191,7 @@ function OneReview({ review, grains, offline, busy = false, nav, actions }: Requ
   const answering = waiting && request.waitingOn === 'US' && (request.may.accept || request.may.refuse || request.may.counter)
   // Why it cannot be accepted as it stands (its state, our counter, who answers its kind) — said once in the window, not only on hover.
   const standingHeld = request && waiting ? answerHeld(request, 'accept', { offline: false, busy: false, price: grains.price }, 'words') : null
-  const dialog = review.dialog
+  const dialog = review.dialog ?? review.cancel ?? null
   const accept = (rushFloor: boolean) => {
     if (acceptHeld || dialog || done) return
     actions?.onAccept?.(rushFloor)
@@ -246,7 +249,7 @@ function OneReview({ review, grains, offline, busy = false, nav, actions }: Requ
           </>
         ) : (
           <Button size="sm" variant="primary" heldReason={acceptHeld} onClick={() => accept(false)} aria-keyshortcuts="a">
-            <Check size={14} aria-hidden /> {t(`${CR}.accept`)} <Kbd>A</Kbd>
+            <Check size={14} aria-hidden /> {t(cancelFirst ? `${CR}.acceptCancel` : `${CR}.accept`)} <Kbd>A</Kbd>
           </Button>
         )}
       </>
@@ -322,7 +325,7 @@ function OneReview({ review, grains, offline, busy = false, nav, actions }: Requ
             {plan && <FloorNow plan={plan} />}
             {/* F-SA-241 (R1, Round 4): extra pieces cut beyond the new figure — one outcome required before Accept. F-OP-107: the part's
                 plain props (the order page's strip, Close remaining lines and Cancel use the same). */}
-            {plan && plan.extra.total > 0 && (
+            {plan && plan.extra.total > 0 && !(cancelFirst && waiting) && (
               <ExtraPieces
                 name={`fw-apv-extra-${plan.request.id}`}
                 pieces={plan.extra.pieces.map((piece) => ({ key: `${piece.lineId}:${piece.size}`, line: piece.seq, words: piece.words }))}
@@ -406,7 +409,9 @@ function OneReview({ review, grains, offline, busy = false, nav, actions }: Requ
           </div>
         )}
       </DetailModal>
-      {request && dialog?.kind === 'counter' && <CounterDialog request={request} today={review.today} price={grains.price} busy={dialog.busy} problem={dialog.problem} initialNote={words} actions={actions} />}
+      {request && review.dialog?.kind === 'counter' && <CounterDialog request={request} today={review.today} price={grains.price} busy={review.dialog.busy} problem={review.dialog.problem} initialNote={words} actions={actions} />}
+      {/* The whole order is asked to be cancelled: the order's own Cancel window, filled in with the customer's words. */}
+      {review.cancel && <OrderCommandWindow model={review.cancel} actions={actions?.cancel} />}
       {/* owr-ov-b4 (the override kit, BLOCKS B49): a colour already cut — "Accept anyway" with a reason kept in the history. */}
       <DoItAnywayWindow open={Boolean(review.anyway)} onClose={() => actions?.onCloseAnyway?.()} warnings={review.anyway ?? []} act={{ words: t(`${CR}.accept`), run: (override) => actions?.onAcceptAnyway?.(override), busy }} />
     </>
@@ -629,17 +634,25 @@ function BatchAnswerDialog({ review, kind, words, offline, actions }: { review: 
           ? { phase: 'reading' as const }
           : phase
   const problems = [...(offline ? [t(`${CR}.held.offline`)] : []), ...(!accept && words.trim() === '' ? [t(`${CR}.held.words`)] : []), ...(current.length === 0 && dialog.lines !== null ? [t(`${CR}.held.noneCurrent`)] : [])]
+  // Whole orders asked to be cancelled: said before the one press that cancels them all.
+  const asked = review.batch.status === 'ready' ? review.batch.value : []
+  const cancels = accept ? current.filter((line) => asked.some((request) => request.id === line.requestId && opensCancelFirst(request))).length : 0
   const lead: ReactNode =
-    leftOut.length > 0 ? (
+    leftOut.length > 0 || cancels > 0 ? (
       <div className="fw-apv-review">
-        <p className="fw-apv-h">{t(`${CR}.batch.leftOut`, { count: leftOut.length })}</p>
-        <ul className="fw-apv-list">
-          {leftOut.map((line) => (
-            <li key={line.requestId}>
-              {line.orderNumber} — {t(line.leftOut!)}
-            </li>
-          ))}
-        </ul>
+        {cancels > 0 && <Banner tone="warning" title={t(`${CR}.batch.cancels`, { count: cancels })} />}
+        {leftOut.length > 0 && (
+          <>
+            <p className="fw-apv-h">{t(`${CR}.batch.leftOut`, { count: leftOut.length })}</p>
+            <ul className="fw-apv-list">
+              {leftOut.map((line) => (
+                <li key={line.requestId}>
+                  {line.orderNumber} — {t(line.leftOut!)}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </div>
     ) : undefined
   return (

@@ -7,6 +7,7 @@ import { OPTIONS, OPTIONS_PIECE, REPAIR, REPAIR_DONE, ROWS_WITH_SECOND, SECOND_T
 // owr-s5-ns-recut-w (no-stops S1b; C56): Make the recut ticket.
 import { RECUT_OPTIONS } from './demo/fixtures'
 import type { RecutDraft } from './model'
+import { REFUSED_ROW, WAITING_ROW } from './demo/fixtures'
 import { ScrapView, type ScrapModel } from './view/ScrapView'
 
 /**
@@ -72,6 +73,12 @@ export const designScreen = defineDesignScreen<ScrapCase>({
     { id: 'by-style', label: 'Pareto by style', model: page('manager', {}, 'by=style') },
     { id: 'bar', label: 'A bar pressed: only “Stain” rows', model: page('manager', {}, 'group=STAIN') },
     { id: 'approve-view', label: 'Tile Waiting for approval pressed', model: page('planner', {}, 'view=approve') },
+    { id: 'over-limit', label: 'Tile Over the limit pressed: the report that waits for a yes or no', model: page('planner', { rows: { items: [WAITING_ROW], problem: null }, tiles: { ...TILES, waitingApproval: 1 } }, 'view=overLimit') },
+    { id: 'over-limit-item', label: 'Detail: a report over the limit — Yes, it is scrap · No…', model: page('planner', { rows: { items: [WAITING_ROW], problem: null } }, `open=${WAITING_ROW.id}`) },
+    { id: 'over-limit-no', label: 'Detail: No… — the reasons', model: page('planner', { rows: { items: [WAITING_ROW], problem: null }, refusing: true }, `open=${WAITING_ROW.id}`) },
+    { id: 'over-limit-own', label: 'Detail: my own report — the server’s no, in words', model: page('planner', { rows: { items: [WAITING_ROW], problem: null }, problem: { key: 'overLimit.problem.own' } }, `open=${WAITING_ROW.id}`) },
+    { id: 'over-limit-reader', label: 'Detail: a reader without the right — it waits, no buttons', model: page('inspector', { rows: { items: [WAITING_ROW], problem: null } }, `open=${WAITING_ROW.id}`) },
+    { id: 'over-limit-refused', label: 'Detail: refused, with why', model: page('planner', { rows: { items: [REFUSED_ROW], problem: null } }, `open=${REFUSED_ROW.id}`) },
     { id: 'selected', label: 'Planner: two rows selected — Approve 1 (his own is not reached)', model: page('planner', { me: REDUCTIONS[0]!.createdBy!.id, selected: [row(1).id, row(2).id] }) },
     { id: 'selected-none', label: 'Selected rows with nothing to approve — Approve held with why', model: page('planner', { selected: [row(0).id, row(3).id] }) },
     { id: 'item', label: 'Detail: scrap 2 pieces · WO-26-0031 (leather per lot and hide; Replace)', model: page('manager', {}, `open=${row(0).id}`) },

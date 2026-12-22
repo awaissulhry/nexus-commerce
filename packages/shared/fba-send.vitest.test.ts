@@ -6,7 +6,7 @@ import {
   FBA_CANCELLABLE_STATUSES, FBA_CLAIMABLE_STATUSES, FBA_CLOSED_STATUSES, FBA_JOB_STATUSES, FBA_PERSON_STATUSES,
   FBA_AMAZON_STATUSES, FBA_PLAN_STATUSES, FBA_PLAN_STEPS, FBA_SEND_COPY, FBA_STEP_STATUS, MIXED_BOX_DEFAULT, MIXED_BOX_FILL,
   addressMissing, effectiveOwners, fbaAmazonPlanName, fbaInboundShown, fbaPlanCan, fbaOwnCarrier, fbaAutoStop, fbaPlanViewOf, isFbaPlanOpen, isFbaPlanUnderWay, isFbaPlanStatus, lengthCm, lineCases, lineUnits,
-  mixedBoxProblem, nextWorkingDay, planBoxes, sendProblems, sendSummary, unitWeightKg,
+  mixedBoxProblem, nextWorkingDay, planBoxes, sendProblems, sendSummary, unitFactChanges, unitWeightKg,
   type FbaBoxSku, type FbaSendDraft, type FbaSendSku, type FbaSendChoice,
 } from './fba-send.js'
 
@@ -431,7 +431,6 @@ describe('states, steps and what a person may do', () => {
     expect(FBA_CANCELLABLE_STATUSES).not.toContain('DRAFT')
     expect(FBA_SEND_COPY.status.DRAFT).toBe('Draft')
     expect(FBA_SEND_COPY.addToDraft(18)).toBe('Add to draft · 18 units')
-    expect(FBA_SEND_COPY.sendToAmazon(1)).toBe('Send to Amazon · 1 unit')
     expect(FBA_SEND_COPY.draftLink(18)).toBe('FBA draft · 18 units')
     expect(FBA_SEND_COPY.shipmentLink(1, 'Ready to ship')).toBe('FBA shipment · Ready to ship')
     expect(FBA_SEND_COPY.shipmentLink(3, 'Ready to ship')).toBe('FBA shipments · 3')
@@ -617,5 +616,21 @@ describe('FW-32: own carrier and stopping one plan', () => {
     expect(at([], { confirmedBy: 'u-anna' }).held).toContain('not booking')
     expect(at([], { status: 'READY_TO_SHIP' }).held).toContain('not booking')
     expect(at([], { status: 'HELD' }).stage).toBe('PICK')
+  })
+})
+
+describe('unitFactChanges — a weight and a size saved on the product', () => {
+  it('sends every number with its unit, once per product', () => {
+    expect(unitFactChanges(['a', 'b', 'a'], { weightKg: 0.45359237, size: { lengthCm: 30.004, widthCm: 25, heightCm: 8 } })).toEqual([
+      { id: 'a', field: 'weightValue', value: 0.454 }, { id: 'a', field: 'weightUnit', value: 'kg' },
+      { id: 'a', field: 'dimLength', value: 30 }, { id: 'a', field: 'dimWidth', value: 25 }, { id: 'a', field: 'dimHeight', value: 8 }, { id: 'a', field: 'dimUnit', value: 'cm' },
+      { id: 'b', field: 'weightValue', value: 0.454 }, { id: 'b', field: 'weightUnit', value: 'kg' },
+      { id: 'b', field: 'dimLength', value: 30 }, { id: 'b', field: 'dimWidth', value: 25 }, { id: 'b', field: 'dimHeight', value: 8 }, { id: 'b', field: 'dimUnit', value: 'cm' },
+    ])
+  })
+  it('leaves out what is not known: no 0, no half size', () => {
+    expect(unitFactChanges(['a'], { weightKg: 0.6 })).toEqual([{ id: 'a', field: 'weightValue', value: 0.6 }, { id: 'a', field: 'weightUnit', value: 'kg' }])
+    expect(unitFactChanges(['a'], { weightKg: 0.0002, size: { lengthCm: 30, widthCm: 0, heightCm: 8 } })).toEqual([])
+    expect(unitFactChanges(['a'], { weightKg: Number.NaN, size: null })).toEqual([])
   })
 })

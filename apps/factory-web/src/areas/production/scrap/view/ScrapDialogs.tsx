@@ -9,7 +9,7 @@ import { DetailModal, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { ScrapRow } from '../api'
-import { decideHeld, KIND_TONE, leftToReplace, moneyText, reasonWord, reductionOf, REPLACEMENT_TONE, replaceHeld, SCRAP_NAMESPACE, type Phrase, type ReplaceDraft } from '../model'
+import { APPROVAL_TONE, decideHeld, KIND_TONE, leftToReplace, noHeld, waitsForAnswer, moneyText, reasonWord, reductionOf, REPLACEMENT_TONE, replaceHeld, SCRAP_NAMESPACE, type Phrase, type ReplaceDraft } from '../model'
 import type { ScrapActions, ScrapModel } from './ScrapView'
 // B-W2b-126: second quality (MES-133) and a rework's repair (MES-132).
 import { Recycle as SecondIcon } from 'lucide-react'
@@ -17,6 +17,7 @@ import { downgradeOpenHeld } from '../model'
 import { RepairSection, SecondSection } from './SecondDialogs'
 // owr-s5-ns-recut-w (no-stops S1b; C56): Make the recut ticket of an open recut request.
 import { recutOpenHeld } from '../model'
+import { SCRAP_REFUSAL_REASONS, type ScrapRefusalReason } from '@nexus/factory-domain/production/scrap/approval'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../lib/i18n/rights'
 
@@ -33,6 +34,8 @@ const UNIT_WORDS: Readonly<Record<string, string>> = { FT2: 'ft²', M2: 'm²', D
  * decision on a lower order quantity — by another person than the one who asked (production.scrap.approve; a refusal
  * says why). The floor's scrap reports carry no photo yet (named gap). Replace… opens Replace scrapped quantity.
  * owr-s5-ns-recut-w (no-stops S1b): an OPEN recut request offers Make the recut ticket (production.recuts; a row with a bundle).
+ * A report over the site's limit waits for a yes or no: "Yes, it is scrap" and "No…" (a reason; "Other" with words) for who may answer
+ * (production.scrap.overLimit), once, for the whole report; the server refuses one's own. The keys A and R do it here too.
  */
 export function ScrapItemDialog({ model, row, ids, actions }: { model: ScrapModel; row: ScrapRow; ids: readonly string[]; actions?: ScrapActions }) {
   const t = useT(SCRAP_NAMESPACE)
@@ -42,10 +45,14 @@ export function ScrapItemDialog({ model, row, ids, actions }: { model: ScrapMode
   const held = say(t, decideHeld(reduction, model.can, model.me, model.busy))
   const [refusing, setRefusing] = useState(!!model.refusing)
   const [note, setNote] = useState('')
+  const [why, setWhy] = useState<ScrapRefusalReason | null>(null)
   useEffect(() => {
     setRefusing(!!model.refusing)
     setNote('')
+    setWhy(null)
   }, [row.id, model.refusing])
+  const answers = model.can.overLimit && waitsForAnswer(row)
+  const busyWhy = model.busy ? t('held.busy') : null
 
   // A approves, R refuses (never while typing): the design's keys.
   useEffect(() => {
@@ -60,6 +67,11 @@ export function ScrapItemDialog({ model, row, ids, actions }: { model: ScrapMode
       if (event.key === 'r' && !held && reduction) {
         event.preventDefault()
         setRefusing(true)
+      }
+      if (answers && !model.busy && !refusing && (event.key === 'a' || event.key === 'r')) {
+        event.preventDefault()
+        if (event.key === 'a') actions?.onAnswer?.(row, { yes: true })
+        else setRefusing(true)
       }
     }
     window.addEventListener('keydown', onKey)
@@ -92,6 +104,26 @@ export function ScrapItemDialog({ model, row, ids, actions }: { model: ScrapMode
           <Button size="sm" heldReason={replaceWhy} onClick={() => actions?.onReplace?.(row.id)}>
             <Scissors size={13} aria-hidden /> {t('replace.open')}
           </Button>
+          {answers && !refusing && (
+            <>
+              <Button size="sm" variant="danger-outline" heldReason={busyWhy} onClick={() => setRefusing(true)} aria-keyshortcuts="r">
+                <X size={13} aria-hidden /> {t('overLimit.no')}
+              </Button>
+              <Button size="sm" variant="primary" heldReason={busyWhy} onClick={() => actions?.onAnswer?.(row, { yes: true })} aria-keyshortcuts="a">
+                {model.busy ? <Spinner size={12} /> : <Check size={13} aria-hidden />} {t('overLimit.yes')}
+              </Button>
+            </>
+          )}
+          {answers && refusing && (
+            <>
+              <Button size="sm" onClick={() => setRefusing(false)}>
+                {t('common.cancel')}
+              </Button>
+              <Button size="sm" variant="danger" heldReason={busyWhy ?? say(t, noHeld({ reason: why, note }))} onClick={() => why && actions?.onAnswer?.(row, { yes: false, reason: why, note })}>
+                {model.busy ? <Spinner size={12} /> : <X size={13} aria-hidden />} {t('overLimit.noGo')}
+              </Button>
+            </>
+          )}
           {reduction && !refusing && (
             <>
               <Button size="sm" variant="danger-outline" heldReason={held} onClick={() => setRefusing(true)} aria-keyshortcuts="r">
@@ -138,6 +170,31 @@ export function ScrapItemDialog({ model, row, ids, actions }: { model: ScrapMode
             ...(model.can.cost ? [{ label: t('item.value'), value: moneyText(row.value, row.currency, locale), hint: t('item.valueHint') }] : []),
           ]}
         />
+        {row.approval && (
+          <section className="fw-sc-card" aria-label={t('overLimit.title')}>
+            <h3 className="fw-sc-h3">
+              {t('overLimit.title')} <Pill tone={APPROVAL_TONE[row.approval.state]}>{t(`overLimit.state.${row.approval.state}`)}</Pill>
+            </h3>
+            <p className="fw-sc-hint">{row.approval.limit === null ? t('overLimit.whyNoLimit') : t('overLimit.why', { limit: row.approval.limit })}</p>
+            {waitsForAnswer(row) && <p className="fw-sc-hint">{t(answers ? 'overLimit.means' : 'overLimit.waits')}</p>}
+            {row.approval.state === 'REFUSED' && row.approval.reason && (
+              <p className="fw-sc-hint">{row.approval.note ? t('overLimit.becauseNote', { reason: t(`overLimit.reason.${row.approval.reason}`), note: row.approval.note }) : t(`overLimit.reason.${row.approval.reason}`)}</p>
+            )}
+            {answers && refusing && (
+              <>
+                <fieldset className="fw-sc-choices">
+                  <legend className="fw-sc-h3">{t('overLimit.noWhy')}</legend>
+                  {SCRAP_REFUSAL_REASONS.map((reason) => (
+                    <RadioCard key={reason} variant="row" name="fw-sc-over-limit" value={reason} checked={why === reason} selected={why === reason} onChange={() => setWhy(reason)} title={t(`overLimit.reason.${reason}`)} />
+                  ))}
+                </fieldset>
+                <Field label={t(why === 'OTHER' ? 'overLimit.note' : 'overLimit.noteFree')}>
+                  <Textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} maxLength={500} />
+                </Field>
+              </>
+            )}
+          </section>
+        )}
         {row.kind === 'SECOND' && <SecondSection model={model} row={row} actions={actions} />}
         {row.kind !== 'SECOND' && row.source.type === 'REWORK' && <RepairSection model={model} />}
         {row.kind !== 'SECOND' && (

@@ -11,6 +11,8 @@ import { mintToken, tokenHash } from '../../auth/sessions/secrets'
 import { endSessions } from '../../auth/sessions/session-store'
 import { SIGN_IN_LINK_TTL_MS } from '../../auth/users/sign-in-link'
 import { normalizeEmail } from '../../auth/users/email'
+import { addStarterInCommand } from '../../../modules/plant/lists/lists'
+import { missingSeriesInCommand } from '../../numbering/start'
 import { standardReasonsInCommand } from '../../reasons/standard'
 import { ORG_CODE } from '../org/contract'
 
@@ -24,12 +26,15 @@ import { ORG_CODE } from '../org/contract'
  *      required), the first company (code, legal name, VAT number, country, and the language its own notes are written in:
  *      --locale, gh-b-6; the rest is set in Admin), the system roles from their templates (the worker's sync, roles/sync.ts),
  *      the standard reasons of every empty reason list (gh-b-6: the nightly job's code, reasons/standard.ts, so the pickers
- *      are full at once), the Owner role over every company (written straight in: nobody exists who could give it), the
+ *      are full at once), the ready machine types and the number series one order needs except the DDT's and the invoice's (their
+ *      first number is a person's choice and fixed after the first paper: Admin › All settings "Fill in" shows it first), the Owner role over every company (written straight in: nobody exists who could give it), the
  *      files account (R2 in FAKE mode: the local file store, which own-server keeps in FACTORY_LOCAL_FILES_DIR; nothing else
  *      can make it) and the Owner's invitation (72 hours);
  *   3. the invitation link `<web origin>/accept-invitation#token=…`, returned to the caller (the CLI writes it to a file
  *      only the server's user reads). The Owner opens it, sets a password, then sets up two-factor: until then the
  *      session holds no permission (invitations.ts accept, office/account.ts).
+ * NOT made here, because each is a choice of this factory: its departments (one with screens on the floor never closes again), its size
+ * lists and its sites. Admin › All settings asks for them on one page.
  * Refusals: any OTHER tenant exists (this makes the first business only), or a tenant with this slug already has people.
  * A tenant with this slug and no person is one an earlier run left when its command failed (the platform login may not
  * delete a tenant): it is used again.
@@ -66,6 +71,8 @@ export interface FirstCompany {
   readonly rolesCreated: number
   /** gh-b-6: the standard reasons added to the empty reason lists. */
   readonly reasonsAdded: number
+  /** The number series made for the company's papers (never a DDT's or an invoice's). */
+  readonly seriesMade: number
   readonly invitationExpiresAt: string
   /** The one-time sign-up link of the Owner: a secret, never logged. */
   readonly link: string
@@ -164,6 +171,8 @@ export async function makeFirstCompany(
     const roles = await syncRolesInCommand(tools)
     // gh-b-6 (B12): the reason pickers are full from the first sign-in, not after the next nightly run (03:25).
     const reasonsAdded = await standardReasonsInCommand(tools)
+    await addStarterInCommand(tools)
+    const seriesMade = (await missingSeriesInCommand(tools, companyId)).length
     const owner = await tx.role.findFirst({ where: { key: OWNER_TEMPLATE, system: true, audience: 'OFFICE' }, select: { id: true } })
     if (!owner) throw new FirstCompanyError('The owner role was not made by the template sync.')
     const assignmentId = newId()
@@ -181,7 +190,7 @@ export async function makeFirstCompany(
     const expiresAt = toUtcIso(new Date(now.getTime() + INVITATION_TTL_MS))
     await tx.invitation.create({ data: { id: invitationId, userId: ownerId, email: checked.ownerEmail, tokenHash: tokenHash(token.value), invitedById: null, createdAt: now, expiresAt }, select: { id: true } })
     audit({ recordType: 'Invitation', recordId: invitationId, after: { userId: ownerId, email: checked.ownerEmail, expiresAt } })
-    return { companyId, rolesCreated: roles.created, reasonsAdded, expiresAt }
+    return { companyId, rolesCreated: roles.created, reasonsAdded, seriesMade, expiresAt }
   }, settings)
 
   return {
@@ -190,6 +199,7 @@ export async function makeFirstCompany(
     ownerId,
     rolesCreated: result.rolesCreated,
     reasonsAdded: result.reasonsAdded,
+    seriesMade: result.seriesMade,
     invitationExpiresAt: result.expiresAt,
     link: `${checked.webOrigin}/accept-invitation#token=${encodeURIComponent(token.value)}`,
   }

@@ -10,12 +10,17 @@
  *      (Σ sealed cases × units per case never exceed the units).
  *   5. Drafts (Owner 2026-10-08): two "Add to draft" at once for one From + To make ONE draft holding both SKUs; two
  *      "Send to Amazon" at once without a shared key (two tabs) send it once and hold once.
+ *   6. "Send 36 units" (Easy Send): two presses at once without a shared key make one draft with 36 units, not 72; a press for
+ *      IT and one for DE at once (one Amazon stock) send the need once.
+ *   7. "Book" (Easy Send) in three tabs at once books one time, at the price it showed; another price never wins the race.
+ *   8. Shipped for the whole send (Easy Send): the same press twice, two people and a sale at once — every shipment leaves
+ *      once; a press while one shipment is already marked moves only the others.
  *
  * Why a real server: on PGlite (one connection) every transaction queues, so none of these can race there.
  * Part B's job (dispatchFbaPlan) is a spy: nothing reaches Amazon.
  *
  * 🔴 Needs a MULTI-CONNECTION PostgreSQL; without one the suite SKIPS. From the repo root:
- * `node scripts/run-real-postgres-tests.mjs --suites '[{"name":"fba send","file":"src/services/fba-inbound/fba-send-postgres.vitest.test.ts","expect":5}]'`
+ * `node scripts/run-real-postgres-tests.mjs --suites '[{"name":"fba send","file":"src/services/fba-inbound/fba-send-postgres.vitest.test.ts","expect":8}]'`
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
@@ -61,7 +66,7 @@ vi.mock('./contract.js', () => {
     FbaSendError, dispatchFbaPlan: vi.fn(async () => 'inline'),
     readSendDraft: from('./send.service.js', 'readSendDraft'), createSendPlan: from('./send.service.js', 'createSendPlan'),
     confirmChoice: from('./send.service.js', 'confirmChoice'), cancelPlan: from('./send.service.js', 'cancelPlan'), retryPlan: from('./send.service.js', 'retryPlan'),
-    markShipped: from('./ship.service.js', 'markShipped'), labelsFor: from('./ship.service.js', 'labelsFor'),
+    markShipped: from('./ship.service.js', 'markShipped'), markPlanShipped: from('./ship.service.js', 'markPlanShipped'), labelsFor: from('./ship.service.js', 'labelsFor'),
     readPlans: from('./read.service.js', 'readPlans'), readPlan: from('./read.service.js', 'readPlan'), readPlanList: from('./read.service.js', 'readPlanList'),
     addToDraft: from('./draft.service.js', 'addToDraft'), updateDraft: from('./draft.service.js', 'updateDraft'),
     deleteDraft: from('./draft.service.js', 'deleteDraft'), sendDraft: from('./draft.service.js', 'sendDraft'),
@@ -284,4 +289,107 @@ describe.skipIf(!concurrentDatabaseUrl())(`Step 4 Send to FBA — races on a rea
     expect(Number(holds[0].n)).toBe(1)
     expect(dispatchFbaPlan).toHaveBeenCalledTimes(1)
   }, 60_000)
+
+  it('6. "Send 36 units": presses at once make one draft with 36 units, never 72; IT and DE at once share one need', async () => {
+    const { draftFromNeed } = await import('./draft-from-need.service.js')
+    await q(`UPDATE "Marketplace" SET "marketplaceId" = 'APJ6JRA9NG5V4' WHERE code = 'IT'`)
+    await q(`INSERT INTO "Marketplace" (id,"workspaceId",channel,code,name,"marketplaceId",region,currency,language,"updatedAt") VALUES ($1,$2,'AMAZON','DE','Amazon Germany','A1PA6795UKMFR9','EU','EUR','de',now())`, [randomUUID(), WS])
+    const fba = randomUUID()
+    await q(`INSERT INTO "StockLocation" (id,"workspaceId",type,code,name,"servesMarketplaces","updatedAt") VALUES ($1,$2,'AMAZON_FBA','AMAZON-EU-FBA','Amazon FBA',ARRAY['IT','DE'],now())`, [fba, WS])
+    // 1 a day × 51 days = 51 wanted; 47, 26, 48 and 47 are at Amazon → 4 + 25 + 3 + 4 = 36.
+    const productIds: string[] = []
+    for (const atAmazon of [47, 26, 48, 47]) {
+      const p = await seed()
+      productIds.push(p.productId)
+      await q(`INSERT INTO "StockLevel" (id,"workspaceId","locationId","productId",quantity,reserved,available,"lastUpdatedAt") VALUES ($1,$2,$3,$4,$5,0,$5,now())`, [randomUUID(), WS, fba, p.productId, atAmazon])
+      await q(`INSERT INTO "DailySalesAggregate" (id,"workspaceId",sku,channel,marketplace,day,"unitsSold","updatedAt") SELECT gen_random_uuid()::text,$1,$2,'AMAZON','IT',(now() - (d || ' days')::interval)::date,1,now() FROM generate_series(1,30) d`, [WS, p.sku])
+      await inBusiness(() => database.client.channelListing.create({ data: {
+        productId: p.productId, channel: 'AMAZON', marketplace: 'DE', region: 'DE', channelMarket: 'AMAZON_DE', channelConnectionId: s.account, aliasKey: '',
+        listingStatus: 'ACTIVE', isPublished: true, fulfillmentMethod: 'FBA' } as never }))
+    }
+    const open = async () => (await q<{ id: string; units: string }>(`SELECT p.id, COALESCE(SUM(l.quantity),0)::text AS units FROM "FbaInboundPlanV2" p LEFT JOIN "FbaInboundPlanLine" l ON l."planRowId" = p.id WHERE p.status = 'DRAFT' AND p.source IS NOT NULL GROUP BY p.id`)).map((row) => Number(row.units))
+    const press = (market: string) => settled(inBusiness(() => draftFromNeed({ from: 'IT-MAIN', market, productIds }, person)))
+    for (let round = 0; round < 4; round++) {
+      for (const markets of [['IT', 'IT', 'IT'], ['IT', 'DE']]) {
+        await q(`DELETE FROM "FbaInboundPlanV2" WHERE status = 'DRAFT'`)
+        const presses = await Promise.all(markets.map(press))
+        expect(presses.map((r) => (r.ok ? 'ok' : String(r.error?.message)))).toEqual(markets.map(() => 'ok'))
+        expect(await open()).toEqual([36])
+      }
+    }
+    expect(dispatchFbaPlan).not.toHaveBeenCalled()
+  }, 120_000)
+
+  it('7. "Book": three presses at once in three tabs book one time; a press with another price never wins the race', async () => {
+    const expiresAt = new Date(Date.now() + 3_600_000).toISOString()
+    const options = { readAt: new Date().toISOString(), expiresAt, placements: [{
+      placementOptionId: 'po-1', status: 'OFFERED', expiresAt, fees: [], discounts: [],
+      shipments: [{ shipmentId: 'sh-1', destinationFc: 'MXP5', destinationTown: null, deliveryWindows: [], transport: [{
+        transportationOptionId: 'to-1', shipmentId: 'sh-1', carrierName: 'UPS', carrierCode: 'UPS', shippingMode: 'GROUND_SMALL_PARCEL', shippingSolution: 'AMAZON_PARTNERED_CARRIER',
+        quote: { cost: { amount: 23.4, currency: 'EUR' }, expiresAt: null, voidableUntil: null }, preconditions: [] }] }],
+    }] }
+    const press = (planId: string, carrierCents: number) => app.inject({ method: 'POST', url: `/api/fba/inbound/plans/${planId}/choice`, headers: { 'idempotency-key': randomUUID() },
+      payload: { placementOptionId: 'po-1', shipments: [{ shipmentId: 'sh-1', transportationOptionId: 'to-1', deliveryWindowOptionId: null }], shownPrice: { carrierCents, feeCents: 0, currency: 'EUR' } } })
+    for (let round = 0; round < 4; round++) {
+      const p = await seed()
+      const { planId } = await inBusiness(() => send.createSendPlan(createBody(p.productId), person, 'matrix'))
+      await q(`UPDATE "FbaInboundPlanV2" SET status='WAITING_FOR_CHOICE', "currentStep"='CONFIRM', "planId"=$2, options=$3::jsonb WHERE id=$1`, [planId, `wf-${planId}`, JSON.stringify(options)])
+      vi.mocked(dispatchFbaPlan).mockClear()
+      const presses = await Promise.all([press(planId, 2_200), press(planId, 2_340), press(planId, 2_340), press(planId, 2_340)])
+      expect(presses[0].statusCode).toBe(409)
+      expect(presses.slice(1).map((r) => r.statusCode).sort()).toEqual([200, 409, 409])
+      const [plan] = await q<{ status: string; choice: { agreed: unknown } }>(`SELECT status, choice FROM "FbaInboundPlanV2" WHERE id = $1`, [planId])
+      expect(plan).toMatchObject({ status: 'CONFIRMING', choice: { agreed: { carrierCents: 2_340, feeCents: 0, currency: 'EUR' } } })
+      expect(dispatchFbaPlan).toHaveBeenCalledTimes(1)
+    }
+  }, 60_000)
+
+  it('8. Shipped for the whole send: a double press, two people, a shipment marked meanwhile and a sale at once — every shipment leaves once', async () => {
+    /** 2 sealed cases + 3 loose (27 held) in three shipments: a case, a case, the loose units. Own carrier. */
+    const three = async () => {
+      const p = await seed()
+      const { planId } = await inBusiness(() => send.createSendPlan(createBody(p.productId), person, 'matrix'))
+      const shipments: Array<{ id: string; boxId: string }> = []
+      for (const [i, box] of S_BOXES.entries()) {
+        const id = randomUUID(), confirmation = `FBA15${p.productId.slice(0, 6).toUpperCase()}S${i + 1}`, boxId = `${confirmation}U000001`, units = box.kind === 'case' ? UPC : 3
+        await q(`INSERT INTO "FBAShipment" (id,"workspaceId","shipmentId",status,"destinationFC","planRowId","sourceLocationId",boxes,"createdAt","updatedAt") VALUES ($1,$2,$3,'WORKING','MXP5',$4,$5,$6::jsonb,now() + ($7 || ' ms')::interval,now())`,
+          [id, WS, confirmation, planId, locationId, JSON.stringify([{ ...box, boxId, items: [{ msku: p.sku, quantity: units }] }]), i])
+        await q(`INSERT INTO "FBAShipmentItem" (id,"workspaceId","shipmentId","productId","quantitySent") VALUES ($1,$2,$3,$4,$5)`, [randomUUID(), WS, id, p.productId, units])
+        shipments.push({ id, boxId })
+      }
+      await q(`UPDATE "FbaInboundPlanV2" SET status='READY_TO_SHIP', "currentStep"='TRACKING', "planId"=$2 WHERE id=$1`, [planId, `wf-${planId}`])
+      return { ...p, planId, shipments, tracking: { tracking: shipments.map(({ boxId }) => ({ boxId, trackingId: `T-${boxId}` })) } }
+    }
+    type Three = Awaited<ReturnType<typeof three>>
+    const press = (p: Three, key: string) => app.inject({ method: 'POST', url: `/api/fba/inbound/plans/${p.planId}/shipped`, payload: p.tracking, headers: { 'idempotency-key': key } })
+    const perShipment = async (p: Three) => (await q<{ n: string }>(`SELECT count(*)::text AS n FROM "StockMovement" WHERE "productId"=$1 AND reason='FBA_TRANSFER_OUT' GROUP BY "referenceId"`, [p.productId])).map((row) => Number(row.n))
+
+    for (let round = 0; round < 4; round++) {
+      const p = await three()
+      const key = randomUUID()
+      const [first, second, other, sold] = await Promise.all([press(p, key), press(p, key), press(p, randomUUID()), settled(sell(p.productId, 10))])
+      // The same press twice: one answer, or "still running". Two people: both are told the send is done.
+      expect([first.statusCode, second.statusCode].every((code) => code === 200 || code === 409)).toBe(true)
+      expect([first.statusCode, second.statusCode]).toContain(200)
+      expect(other.statusCode).toBe(200)
+      for (const answer of [first, second, other].filter((r) => r.statusCode === 200)) expect(answer.json()).toMatchObject({ done: true, message: null, plan: { status: 'SHIPPED' } })
+      expect(sold.ok).toBe(true)
+      expect(await perShipment(p)).toEqual([1, 1, 1])
+      expect(await state(p)).toEqual({ quantity: 14, reserved: 0, cases: 1 })
+      expect(Number((await q<{ s: string }>(`SELECT "shippedQuantity"::text AS s FROM "FbaInboundPlanLine" WHERE "planRowId"=$1`, [p.planId]))[0].s)).toBe(27)
+    }
+
+    // One shipment is marked by its own button while the whole send is pressed.
+    for (let round = 0; round < 4; round++) {
+      const p = await three()
+      const [one, all] = await Promise.all([
+        settled(inBusiness(() => ship.markShipped(p.shipments[1].id, { tracking: [p.tracking.tracking[1]] }, person))),
+        press(p, randomUUID()),
+      ])
+      expect(one.ok).toBe(true)
+      expect(all.json()).toMatchObject({ done: true, plan: { status: 'SHIPPED' } })
+      expect(await perShipment(p)).toEqual([1, 1, 1])
+      expect(await state(p)).toEqual({ quantity: 24, reserved: 0, cases: 2 })
+    }
+  }, 120_000)
 })

@@ -8,16 +8,20 @@
  *        type `supply-level`                 one per level change (FB-7 supply-alert-sender.service.ts): `href` = the
  *                                            page that acts (supplyHref), `meta` = { sku, productId, from, to, level,
  *                                            nextPage, nextWords, at }, `body` = "<own and Amazon facts>. Next: <step>"
+ *        type `fba-send`                     a send to Amazon that needs its person (easy send slice 7, plan-notify.ts):
+ *                                            its price is ready, its labels are ready, or it stopped; `href` = the send
  *        type `supply-alert-webhook-failed`  the alerts' webhook gave up (X17): under Everything only
  *   GET/PUT/DELETE /api/notifications/supply/snoozes[/:productId]   the person's snoozes and mutes (FB-6)
  *   GET  /api/settings/notifications/supply-alerts                  quiet hours and the digest time (X17: shown only while on)
  *
- * The bell's count is the unread SUPPLY entries of this business (the Notification isolation policy scopes the read).
+ * The bell's count is the unread SUPPLY entries of this business, a send to Amazon included (the Notification isolation
+ * policy scopes the read).
  * Nothing is decided in the bell: an entry is one link to the page that acts.
  */
 import { isSupplyLevel, type SupplyLevel, type SupplyPage } from '@nexus/shared/supply-status'
 
 export const SUPPLY_LEVEL_TYPE = 'supply-level'
+export const FBA_SEND_TYPE = 'fba-send'
 export const SUPPLY_WEBHOOK_FAILED_TYPE = 'supply-alert-webhook-failed'
 
 /** How many notices one read asks for (the API caps at 200; unread come first). */
@@ -110,14 +114,18 @@ export function supplyEntryOf(row: NotificationRow): SupplyEntry | null {
   }
 }
 
-export const isSupplyRow = (row: NotificationRow): boolean => supplyEntryOf(row) !== null
+/** What the Supply chip shows and the bell counts: a level change, or a send to Amazon that needs its person. */
+export const isSupplyRow = (row: NotificationRow): boolean => row.type === FBA_SEND_TYPE || supplyEntryOf(row) !== null
 
-/** The supply entries, newest first. */
-export function supplyEntries(rows: readonly NotificationRow[]): SupplyEntry[] {
-  return rows.map(supplyEntryOf).filter((e): e is SupplyEntry => e !== null).sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+/** One line of the Supply chip: `entry` for a level change; null for a send to Amazon (drawn from its row). */
+export interface BellItem { at: string; row: NotificationRow; entry: SupplyEntry | null }
+
+/** The lines of the Supply chip, newest first. */
+export function bellItems(rows: readonly NotificationRow[]): BellItem[] {
+  return rows.filter(isSupplyRow).map((row) => ({ at: row.createdAt, row, entry: supplyEntryOf(row) })).sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
 }
 
-/** The rows a chip shows (Supply: level changes only; Everything: all; Unread: every unread notice). */
+/** The rows a chip shows (Supply: level changes and sends to Amazon; Everything: all; Unread: every unread notice). */
 export function rowsForChip(rows: readonly NotificationRow[], chip: BellChip): NotificationRow[] {
   if (chip === 'supply') return rows.filter(isSupplyRow)
   if (chip === 'unread') return rows.filter((r) => r.readAt === null)
@@ -126,6 +134,9 @@ export function rowsForChip(rows: readonly NotificationRow[], chip: BellChip): N
 
 /** The bell's count (X14): unread supply entries for this business. */
 export const supplyUnreadCount = (rows: readonly NotificationRow[]): number => rows.filter((r) => r.readAt === null && isSupplyRow(r)).length
+
+/** What the bell button is called. */
+export const bellLabel = (unread: number): string => (unread > 0 ? `Notifications, ${unread} unread` : 'Notifications')
 
 /** The chips' numbers: Supply and Everything count the entries read; Unread is the API's exact count. */
 export function chipCounts(rows: readonly NotificationRow[], unreadCount: number): Record<BellChip, number> {

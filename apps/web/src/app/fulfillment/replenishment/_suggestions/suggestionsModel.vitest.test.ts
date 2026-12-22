@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { applyTicks, tickedRows } from '../_lib/treeTicks'
 import {
-  apiQuery, buildPage, eventBanner, eurUnitCents, euros, familyOf, filterRows, focusTarget, groupSorted, hasFilters,
+  apiQuery, buildPage, draftHoldWords, eventBanner, eurUnitCents, euros, familyOf, filterRows, focusTarget, groupSorted, hasFilters, orderStepOf, raiseWords,
   readFailedWords, readState, rowValueCents, sortRows, sortsOf, suggestionsAddress, suggestionsCsv, suggestionsQuery, tickNode,
   tiles, viewUnderAddress, whyLines, whyNotHere, type SuggestionRow,
 } from './suggestionsModel'
@@ -19,6 +19,46 @@ function row(over: Partial<SuggestionRow> & { sku: string }): SuggestionRow {
 
 const jacket = (size: string, over: Partial<SuggestionRow> = {}) =>
   row({ sku: `GALE-JKT-BLK-${size}`, parentId: 'gale', parentName: 'GALE Touring Jacket · Black', parentSku: 'GALE-JKT-BLK', ...over })
+
+describe('what the row offers: an old draft never hides the need', () => {
+  const po = (over: Partial<NonNullable<SuggestionRow['openPurchaseOrders']>[number]> = {}) =>
+    ({ purchaseOrderId: 'po1', poNumber: 'PO-1', status: 'DRAFT', expectedAt: null, remainingUnits: 1, supplierId: 's1', ...over })
+  const gap = (over: Partial<NonNullable<SuggestionRow['orderGap']>> = {}) =>
+    ({ need: 22, held: 0, covered: false, ask: 22, raise: null, noSupplier: false, draft: null, arrivalsCover: false, ...over })
+  const need22 = (over: Partial<SuggestionRow>) => row({ sku: 'BAG', reorderQuantity: 22, ...over })
+
+  it('the live case: a draft of 1 with no supplier, need 22 → order 22, never only "Open the draft"', () => {
+    const r = need22({ openPurchaseOrders: [po({ supplierId: null })], orderGap: gap() })
+    expect(orderStepOf(r)).toEqual({ kind: 'draft', ask: 22 })
+    expect(draftHoldWords(r)).toBeNull()
+  })
+  it('the same draft and no preferred supplier → Set supplier', () => {
+    const r = need22({ preferredSupplierId: null, supplierName: null, openPurchaseOrders: [po({ supplierId: null })], orderGap: gap({ noSupplier: true }) })
+    expect(orderStepOf(r).kind).toBe('supplier')
+  })
+  it('a draft of 1 with the supplier → Raise PO-1 1 → 22', () => {
+    const raise = { poId: 'po1', poNumber: 'PO-1', from: 1, to: 22 }
+    const r = need22({ openPurchaseOrders: [po()], orderGap: gap({ held: 1, raise, draft: { poId: 'po1', poNumber: 'PO-1' } }) })
+    const step = orderStepOf(r)
+    expect(step).toEqual({ kind: 'raise', ask: 22, raise })
+    expect(raiseWords(raise)).toBe('Raise PO-1 1 → 22')
+    expect(draftHoldWords(r)).toBe('1 of 22 on a draft')
+  })
+  it('a PO in review holds a part → the rest goes on a draft', () => {
+    const r = need22({ openPurchaseOrders: [po({ status: 'REVIEW', remainingUnits: 12 })], orderGap: gap({ held: 12, ask: 10, draft: { poId: 'po1', poNumber: 'PO-1' } }) })
+    expect(orderStepOf(r)).toEqual({ kind: 'draft', ask: 10 })
+  })
+  it('a draft that covers the need → Open that draft, not the first one', () => {
+    const r = need22({ openPurchaseOrders: [po({ supplierId: null }), po({ purchaseOrderId: 'po2', poNumber: 'PO-2', remainingUnits: 22 })], orderGap: gap({ held: 22, covered: true, ask: 0, draft: { poId: 'po2', poNumber: 'PO-2' } }) })
+    expect(orderStepOf(r)).toMatchObject({ kind: 'open', draft: { poNumber: 'PO-2' } })
+    expect(draftHoldWords(r)).toBe('In PO-2')
+  })
+  it('made in-house → a work order; an answer without the gap (an older server) → as before', () => {
+    expect(orderStepOf(row({ sku: 'GLV', isManufactured: true, preferredSupplierId: null }))).toEqual({ kind: 'make', ask: 48 })
+    expect(orderStepOf(row({ sku: 'A' }))).toEqual({ kind: 'draft', ask: 48 })
+    expect(orderStepOf(row({ sku: 'A', openPurchaseOrders: [po()] }))).toMatchObject({ kind: 'open', draft: { poNumber: 'PO-1' } })
+  })
+})
 
 describe('money in full euros', () => {
   it('never shows €100k–€999k ten times too big', () => {

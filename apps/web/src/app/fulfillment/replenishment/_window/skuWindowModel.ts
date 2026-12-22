@@ -7,6 +7,7 @@
  *   supplyLevelOf(row)              the header tag's level from the suggestion, until the supply status is read (L8, X10)
  *   heroOf(row, rec, opts)          R04 hero: "Order 168 today · 32 days late" + why, tone by severity
  *   whySteps(input)                 R04 "Why 168": the Waterfall steps; the parts always sum to the suggestion
+ *   askOf / windowStep              the footer after the drafts: raise the draft, set a supplier, or open the covering draft
  *   stepQuantity / casesWords       the footer quantity: steps by the case pack, "= 14 cases"
  *   euros / unitEuros / foreign     € first, whole euros for totals ("€5,796"), a foreign price after it ("(¥238.00)")
  *   draftOutcome(answer)            what a Draft PO / Work order answer means: made · already on a draft · 409 · failed · unknown
@@ -16,7 +17,8 @@
  *
  * Never a control that changes an Amazon FBA quantity: the Amazon numbers here are read only (RULINGS O8).
  */
-import { isAtRisk, levelOfUrgency, type SupplyLevel, type SupplyStatus } from '@nexus/shared/supply-status'
+import { isAtRisk, levelOfUrgency, type SupplyLevel, type SupplyOrderGap, type SupplyStatus } from '@nexus/shared/supply-status'
+import { orderAsk, raiseWords, type OrderRaise } from '../_suggestions/suggestionsModel'
 import { moneyWords, NO_MONEY } from '../../_lib/money'
 import { dayWords, clockWords, type WhenOptions } from '../../_lib/whenWords'
 
@@ -63,6 +65,8 @@ export interface WindowRow {
   constraintsApplied?: string[]
   servicePercentEffective?: number
   recommendationId?: string | null
+  /** What the drafts leave to order (the server's one rule). */
+  orderGap?: SupplyOrderGap | null
   landedCostPerUnitCents?: number | null
   unitCostCents?: number | null
   unitCostCurrency?: string
@@ -383,6 +387,32 @@ export function suggestedOf(row: WindowRow): number {
   return shortfall <= 0 ? 0 : Math.max(0, row.reorderQuantity)
 }
 
+/** What the footer starts at: the suggestion less what the drafts hold (a raise: the draft line's new number). */
+export const askOf = (row: WindowRow): number => (suggestedOf(row) === 0 ? 0 : orderAsk(row))
+
+export type WindowStep =
+  /** The drafts cover the need: open the draft (typing a quantity orders more anyway). */
+  | { kind: 'open'; poId: string; poNumber: string }
+  /** Nobody to buy from: a draft without a supplier reaches nobody. */
+  | { kind: 'supplier' }
+  | { kind: 'raise'; raise: OrderRaise; label: string; heldReason: string | null }
+  /** Draft PO, or a work order for a made SKU. */
+  | { kind: 'order' }
+
+/** The footer's one primary, for the supplier picked and the quantity typed. */
+export function windowStep(row: WindowRow, at: { supplierId: string | null; edited: boolean; qty: number | null }): WindowStep {
+  const gap = row.orderGap ?? null
+  if (gap?.covered && gap.need > 0 && gap.draft && !at.edited) return { kind: 'open', poId: gap.draft.poId, poNumber: gap.draft.poNumber }
+  if (row.isManufactured) return { kind: 'order' }
+  if (!at.supplierId) return { kind: 'supplier' }
+  const raise = gap?.raise
+  if (!raise || at.supplierId !== row.preferredSupplierId) return { kind: 'order' }
+  return {
+    kind: 'raise', raise, label: raiseWords(raise, at.qty ?? '—'),
+    heldReason: at.qty != null && at.qty <= raise.from ? `${raise.poNumber} already has ${raise.from}, and a raise never lowers a draft: open it to order less` : null,
+  }
+}
+
 /** The running total after the last step (start + steps); equals the last total's amount. */
 export function whyRunningTotal(steps: readonly WhyStep[]): number {
   let running = 0
@@ -456,8 +486,10 @@ export function draftOutcome(answer: DraftAnswer, opts: { qty: number; totalCent
     return { kind: 'unknown', title: 'Not sure it was made', desc: 'Nexus did not answer. Press again: the same press cannot make a second draft.' }
   }
   if (status === 409) {
-    const { error } = errorOf(body)
-    return { kind: 'conflict', title: 'Someone changed this first', desc: `${error ?? 'The numbers changed since you opened this window.'} Nothing new was made.` }
+    const { error, code } = errorOf(body)
+    // DRAFT_CHANGED (the draft to raise was sent, deleted or lost the line) already says that nothing was ordered.
+    const desc = code === 'DRAFT_CHANGED' && error ? error : `${error ?? 'The numbers changed since you opened this window.'} Nothing new was made.`
+    return { kind: 'conflict', title: 'Someone changed this first', desc }
   }
   if (status < 200 || status >= 300) {
     const { error, code } = errorOf(body)
@@ -468,7 +500,7 @@ export function draftOutcome(answer: DraftAnswer, opts: { qty: number; totalCent
       : `Nexus answered ${status}${code ? ` (${code})` : ''}. Nothing was saved.`
     return { kind: 'failed', title: what, desc, supplierTab }
   }
-  const b = (body ?? {}) as { id?: unknown; poNumber?: unknown; kind?: unknown; alreadyOnDraft?: unknown; addedToExisting?: unknown; items?: unknown }
+  const b = (body ?? {}) as { id?: unknown; poNumber?: unknown; kind?: unknown; alreadyOnDraft?: unknown; addedToExisting?: unknown; raised?: { from: number; to: number } | null; items?: unknown }
   const id = typeof b.id === 'string' ? b.id : null
   const poNumber = typeof b.poNumber === 'string' ? b.poNumber : null
   if (b.kind === 'WORK_ORDER' || opts.workOrder) {
@@ -481,11 +513,13 @@ export function draftOutcome(answer: DraftAnswer, opts: { qty: number; totalCent
     return { kind: 'already', title: 'Already on a draft', desc: `Already in draft ${poNumber ?? 'PO'}${units}. Nothing new was made.`, poId: id, poNumber }
   }
   const money = opts.totalCents != null ? ` · ${euros(opts.totalCents)}` : ''
+  const next = `The suggestion now says "In ${poNumber ?? 'a draft PO'}" and stays until the PO is sent or deleted. Prev/Next moves on to the next one.`
+  if (b.raised) return { kind: 'made', title: `${poNumber ?? 'The draft'} raised · ${b.raised.from} → ${b.raised.to} units${money}`, desc: next, poId: id, poNumber, workOrder: false }
   const added = b.addedToExisting === true ? `Added to the open draft ${poNumber ?? ''} of this supplier. `.replace('  ', ' ') : ''
   return {
     kind: 'made',
     title: `Draft ${poNumber ?? 'PO'} made · ${opts.qty} units${money}`,
-    desc: `${added}The suggestion now says "In ${poNumber ?? 'a draft PO'}" and stays until the PO is sent or deleted. Prev/Next moves on to the next one.`,
+    desc: `${added}${next}`,
     poId: id,
     poNumber,
     workOrder: false,

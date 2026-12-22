@@ -16,6 +16,7 @@ import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
+import { basketsAtPrintBySite } from '../print-start/store'
 import { floorChecksFor, scrapLimitHistory } from './floor-rules'
 import { qualificationRuleFor } from '../../people/skills/rule'
 
@@ -105,7 +106,7 @@ describe('floor rules per site (MES-294)', () => {
     const view = await ok('viewer', 'GET', `/production/settings/${siteA1}/floor-rules`)
     expect(view).toMatchObject({
       site: { id: siteA1 },
-      checks: { quantityGuard: 'STRICT', skippedOperationRule: 'WARN', scrapApprovalLimit: null, bundleCodeMode: 'ONE_CODE', stuckBundleHours: 4, qualificationRule: 'WARN' },
+      checks: { quantityGuard: 'STRICT', skippedOperationRule: 'WARN', scrapApprovalLimit: null, bundleCodeMode: 'ONE_CODE', stuckBundleHours: 4, qualificationRule: 'WARN', basketsAtPrint: true },
       isDefault: false,
       fixed: { undoWindowSeconds: 120, clockOffSeconds: 300, clockFlagSeconds: 86_400, offlineMaxHours: null, offlineMaxActions: null },
       idleSignOut: { idleMinutes: 10, shiftEnds: ['06:00', '14:00', '22:00'], isDefault: false },
@@ -130,12 +131,12 @@ describe('floor rules per site (MES-294)', () => {
     expect(await audits(siteA1)).toEqual([
       {
         action: 'production.changeFloorRules',
-        before: { quantityGuard: 'STRICT', skippedOperationRule: 'WARN', scrapApprovalLimit: null, qualificationRule: 'WARN' },
-        after: { quantityGuard: 'STRICT', skippedOperationRule: 'STRICT', scrapApprovalLimit: 5, qualificationRule: 'WARN' },
+        before: { quantityGuard: 'STRICT', skippedOperationRule: 'WARN', scrapApprovalLimit: null, qualificationRule: 'WARN', basketsAtPrint: true },
+        after: { quantityGuard: 'STRICT', skippedOperationRule: 'STRICT', scrapApprovalLimit: 5, qualificationRule: 'WARN', basketsAtPrint: true },
         reason: 'Leather is dear: the lead sees big scrap.',
       },
     ])
-    expect((await events(siteA1)).map((row) => row.payload)).toEqual([{ siteId: siteA1, fields: ['skippedOperationRule', 'scrapApprovalLimit'], quantityGuard: 'STRICT', skippedOperationRule: 'STRICT', scrapApprovalLimit: 5, qualificationRule: 'WARN' }])
+    expect((await events(siteA1)).map((row) => row.payload)).toEqual([{ siteId: siteA1, fields: ['skippedOperationRule', 'scrapApprovalLimit'], quantityGuard: 'STRICT', skippedOperationRule: 'STRICT', scrapApprovalLimit: 5, qualificationRule: 'WARN', basketsAtPrint: true }])
   })
 
   it('the same values again change nothing (no audit, no event); a stale version is refused; none takes the limit away', async () => {
@@ -176,6 +177,25 @@ describe('floor rules per site (MES-294)', () => {
     expect(event!.payload).toMatchObject({ siteId: siteA1, fields: ['qualificationRule'], qualificationRule: 'STRICT' })
     await no('manager', 'POST', `/production/settings/${siteA1}/floor-rules`, { qualificationRule: 'HOLD' }, 400)
     await ok('manager', 'POST', `/production/settings/${siteA1}/floor-rules`, { qualificationRule: 'WARN', version: changed.version })
+  })
+
+  it('baskets at print is one more rule: switched with a history row and an event; the print reads it; the same value again changes nothing', async () => {
+    const before = await ok('companyB', 'GET', `/production/settings/${siteB1}/floor-rules`)
+    expect(before.checks.basketsAtPrint).toBe(false)
+    const on = await ok('companyB', 'POST', `/production/settings/${siteB1}/floor-rules`, { basketsAtPrint: true, reason: 'One basket for each suit.', version: before.version })
+    expect(on).toMatchObject({ changed: true, changedFields: ['basketsAtPrint'], checks: { basketsAtPrint: true }, version: before.version + 1 })
+    expect(on.changeWords[0]).toBe('From now on: Print and start the work makes the baskets: one for each garment, before the cutting.')
+    expect((await audits(siteB1)).at(-1)).toMatchObject({ before: { basketsAtPrint: false }, after: { basketsAtPrint: true }, reason: 'One basket for each suit.' })
+    expect((await events(siteB1)).at(-1)!.payload).toMatchObject({ siteId: siteB1, fields: ['basketsAtPrint'], basketsAtPrint: true })
+    const read = await h.database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, (client) => basketsAtPrintBySite(client as never, [siteA1, siteB1]))
+    expect([read.get(siteA1), read.get(siteB1)]).toEqual([true, true])
+    const rows = (await audits(siteB1)).length
+    expect(await ok('companyB', 'POST', `/production/settings/${siteB1}/floor-rules`, { basketsAtPrint: true, version: on.version })).toMatchObject({ changed: false, version: on.version })
+    expect(await audits(siteB1)).toHaveLength(rows)
+    const off = await ok('companyB', 'POST', `/production/settings/${siteB1}/floor-rules`, { basketsAtPrint: false, version: on.version })
+    expect(off).toMatchObject({ changed: true, checks: { basketsAtPrint: false } })
+    await no('viewer', 'POST', `/production/settings/${siteB1}/floor-rules`, { basketsAtPrint: true }, 403)
+    await no('companyB', 'POST', `/production/settings/${siteB1}/floor-rules`, { basketsAtPrint: 'yes' }, 400)
   })
 
   it("the tablet reads its own site's checks and the undo window, never the legal basis", async () => {

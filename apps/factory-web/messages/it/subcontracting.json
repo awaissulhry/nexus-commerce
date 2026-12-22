@@ -46,7 +46,7 @@
     "cancel": {
       "state": "Si annulla solo una bozza o un ordine inviato la cui merce non è partita; questo è {status}."
     },
-    "out": "Parte del kit o dei capi è già uscita: falla prima rientrare.",
+    "out": "Parte del kit o dei capi è già uscita. Quello che è partito non si può ancora richiamare nell’app: registrane invece il rientro.",
     "close": {
       "state": "L’ordine si chiude quando tutti i capi sono rientrati; ora è {status}."
     },

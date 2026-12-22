@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseShipQueueParams } from '../_lib/outboundParams'
 import {
-  BULK_MAX, BULK_VERB_WORDS, NO_CREATE, NO_VERB, addCreateAnswer, addVerbAnswer, bulkChunks, bulkCreateLabel, countChangedAsk, createResult, matchingQuery,
+  BULK_MAX, BULK_VERB_WORDS, NO_CREATE, NO_VERB, addCreateAnswer, addVerbAnswer, allMatchingHolds, bulkChunks, bulkCreateLabel, countChangedAsk, createResult, matchingQuery,
   oneRun, rateColumnShown, retryOrders, uniqueOrders, verbFailedWords, waitingOffer,
 } from './bulkModel'
 import { queuePersistKeys, type QueueAnswer, type QueueOrder } from './queueModel'
@@ -155,6 +155,19 @@ describe('select all asks when the count moved (MUST 2)', () => {
   })
   it('the same number does not ask', () => {
     expect(countChangedAsk(64, 64, BULK_VERB_WORDS.create)).toBeNull()
+  })
+})
+
+describe('"all matching" survives a list that moves by itself', () => {
+  it('a person unticks a row: the page is given back', () => {
+    expect(allMatchingHolds('checkboxSelected', 24, 25)).toBe(false)
+    expect(allMatchingHolds('spaceKey', 24, 25)).toBe(false)
+  })
+  it('a new order pushes a ticked row off the page: still all matching', () => {
+    expect(allMatchingHolds('rowDataChanged', 24, 25)).toBe(true)
+  })
+  it('the whole page is ticked: still all matching', () => {
+    expect(allMatchingHolds('uiSelectAllCurrentPage', 25, 25)).toBe(true)
   })
 })
 

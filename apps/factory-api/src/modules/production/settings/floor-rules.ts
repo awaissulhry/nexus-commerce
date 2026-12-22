@@ -17,7 +17,7 @@ import {
   type LimitChange,
 } from '@nexus/factory-domain/production/settings/floor-rules'
 import { PRODUCTION_SETTINGS_MANAGE, PRODUCTION_SETTINGS_VIEW } from '@nexus/factory-domain/production/settings/permissions'
-import { command, type CommandCaller, type CommandTx } from '../../../core/command'
+import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import type { SiteView } from './contract'
 import { mayOn, siteOf } from './settings'
 
@@ -32,7 +32,7 @@ import { mayOn, siteOf } from './settings'
  *                                                    the tablets' settings keep it (FloorSettings, changed there)
  *   POST /production/settings/:siteId/floor-rules    ONE command on the site's row (made the first time with the other
  *                                                    defaults): the quantity guard, the sequence (skippedOperationRule),
- *                                                    the scrap approval limit, the qualification rule (B-W2b-81); audited
+ *                                                    the scrap approval limit, the qualification rule (B-W2b-81), the baskets at print; audited
  *                                                    before → after (with the reason when given); event
  *                                                    production.floor_rules_changed; the same values again change nothing
  *
@@ -43,7 +43,7 @@ import { mayOn, siteOf } from './settings'
 
 export const FLOOR_RULES_ACTION = 'production.changeFloorRules'
 
-const CHECKS_SELECT = { quantityGuard: true, skippedOperationRule: true, scrapApprovalLimit: true, bundleCodeMode: true, stuckBundleHours: true, qualificationRule: true } as const satisfies Prisma.ProductionSettingsSelect
+const CHECKS_SELECT = { quantityGuard: true, skippedOperationRule: true, scrapApprovalLimit: true, bundleCodeMode: true, stuckBundleHours: true, qualificationRule: true, basketsAtPrint: true } as const satisfies Prisma.ProductionSettingsSelect
 const ROW_SELECT = { ...CHECKS_SELECT, id: true, version: true, updatedAt: true } as const satisfies Prisma.ProductionSettingsSelect
 type Row = Prisma.ProductionSettingsGetPayload<{ select: typeof ROW_SELECT }>
 
@@ -67,7 +67,7 @@ export async function siteFloorChecks(db: Pick<CommandTx, 'productionSettings'>,
 }
 
 /** What the audit rows keep of the checks. */
-const audited = (checks: FloorChecks) => ({ quantityGuard: checks.quantityGuard, skippedOperationRule: checks.skippedOperationRule, scrapApprovalLimit: checks.scrapApprovalLimit, qualificationRule: checks.qualificationRule })
+const audited = (checks: FloorChecks) => ({ quantityGuard: checks.quantityGuard, skippedOperationRule: checks.skippedOperationRule, scrapApprovalLimit: checks.scrapApprovalLimit, qualificationRule: checks.qualificationRule, basketsAtPrint: checks.basketsAtPrint })
 
 const limitIn = (value: Prisma.JsonValue | null): number | null | undefined => {
   if (value === null || typeof value !== 'object' || Array.isArray(value) || !('scrapApprovalLimit' in value)) return undefined
@@ -128,6 +128,7 @@ export interface ChangeFloorRulesInput {
   readonly skippedOperationRule?: FloorRuleMode | undefined
   readonly scrapApprovalLimit?: number | null | undefined
   readonly qualificationRule?: FloorRuleMode | undefined
+  readonly basketsAtPrint?: boolean | undefined
   readonly reason?: string | null | undefined
   readonly version?: number | undefined
 }
@@ -162,7 +163,7 @@ export async function changeFloorRules(caller: CommandCaller, siteId: string, bo
       const beforeRow = existing ? await readRow(tools.tx, site.id) : null
       const before = floorChecksOf(beforeRow)
       const after = changedChecks(before, body)
-      const data = { quantityGuard: after.quantityGuard, skippedOperationRule: after.skippedOperationRule, scrapApprovalLimit: after.scrapApprovalLimit, qualificationRule: after.qualificationRule }
+      const data = audited(after)
       if (beforeRow) {
         await tools.tx.productionSettings.update({ where: { id: site.id }, data, select: { id: true } })
       } else {
@@ -176,13 +177,34 @@ export async function changeFloorRules(caller: CommandCaller, siteId: string, bo
         subject: site.id,
         companyId: site.companyId,
         siteId: site.id,
-        payload: { siteId: site.id, fields, quantityGuard: after.quantityGuard, skippedOperationRule: after.skippedOperationRule, scrapApprovalLimit: after.scrapApprovalLimit, qualificationRule: after.qualificationRule },
+        payload: { siteId: site.id, fields, ...audited(after) },
       })
       const view = await viewOf(tools.tx, site, await readRow(tools.tx, site.id), true)
       return { ...view, changed: true, changedFields: fields, changeWords: floorRulesChangeWords(before, after) }
     },
   )
   return result
+}
+
+/**
+ * "Make the baskets when I print" switched on at a site inside another command, whose caller has asked production.settings.manage
+ * there and shown the person the site ("Fill in the usual things"): the same row, history and event as the switch in Floor rules. False:
+ * it is on already, nothing changed.
+ */
+export async function basketsAtPrintOnInCommand(tools: CommandTools, site: { readonly id: string; readonly companyId: string }): Promise<boolean> {
+  const { tx, now, context } = tools
+  await tx.$queryRaw`SELECT "id" FROM "ProductionSettings" WHERE "id" = ${site.id}::uuid FOR UPDATE`
+  const row = await readRow(tx, site.id)
+  const before = floorChecksOf(row)
+  const after = changedChecks(before, { basketsAtPrint: true })
+  const fields = changedFields(before, after)
+  if (fields.length === 0) return false
+  const data = audited(after)
+  if (row) await tx.productionSettings.update({ where: { id: site.id }, data: { ...data, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
+  else await tx.productionSettings.create({ data: { id: site.id, companyId: site.companyId, siteId: site.id, ...data, createdAt: now, updatedAt: now, createdById: context.audience === 'office' ? context.actorId : null }, select: { id: true } })
+  tools.audit({ action: FLOOR_RULES_ACTION, recordType: 'ProductionSettings', recordId: site.id, companyId: site.companyId, siteId: site.id, before: audited(before), after: data })
+  tools.emit({ type: 'production.floor_rules_changed', subject: site.id, companyId: site.companyId, siteId: site.id, payload: { siteId: site.id, fields, ...data } })
+  return true
 }
 
 /**

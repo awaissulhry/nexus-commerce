@@ -70,6 +70,8 @@ import { keptImpactOf, LIVE_EVENTS, readCells, type OfficeRequestRow, type Reade
 
 const IN_WORK = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD'] as const
 const GOODS = ['SIZE_GRID', 'MADE_TO_MEASURE'] as const
+/** Some of the order left: it is no longer cancelled, only what is still to ship is closed. */
+const SOME_LEFT: ReadonlySet<string> = new Set(['PARTLY_SHIPPED', 'SHIPPED', 'DELIVERED', 'CLOSED'])
 
 /** The events after which the window reads its plan again. */
 export const APPLY_PLAN_LIVE_EVENTS = [...new Set([...LIVE_EVENTS, ...CHANGE_LIVE_EVENTS])] as const
@@ -218,10 +220,12 @@ export async function planOf(db: Reader, context: OfficeContext, row: OfficeRequ
     })
   const workOrdersLeftOut = workOrderIds.filter((id) => !reached(id)).length
 
+  // The whole order is asked to be cancelled, and none of it shipped: Accept cancels it. Once some of it left, Accept closes the rest.
+  const cancelsOrder = kind === 'CANCEL' && cells.length === 0 && !SOME_LEFT.has(order.status)
   // AMEND: this Accept.
   const amendment = accepted && row.amendmentId ? await db.salesOrderAmendment.findUnique({ where: { id: row.amendmentId }, select: { revision: true } }) : null
   const amend: Draft = {
-    ...amendStepOf({ kind, status, wholeCancel: kind === 'CANCEL' && cells.length === 0, revision: amendment?.revision ?? null, problems: held, mayAnswer: view?.mayAnswer ?? false }),
+    ...amendStepOf({ kind, status, wholeCancel: cancelsOrder, revision: amendment?.revision ?? null, problems: held, mayAnswer: view?.mayAnswer ?? false }),
     person: null,
     ref: accepted && row.amendmentId ? { type: 'SalesOrderAmendment', id: row.amendmentId, number: amendment ? String(amendment.revision) : null } : null,
     workOrder: null,
@@ -284,7 +288,7 @@ export async function planOf(db: Reader, context: OfficeContext, row: OfficeRequ
   const chosen = entries.find((entry) => entry.extraOutcome !== null)?.extraOutcome ?? null
 
   return {
-    request: { id: row.id, kind, status, version: row.version, orderId: order.id, orderNumber: order.number },
+    request: { id: row.id, kind, status, version: row.version, orderId: order.id, orderNumber: order.number, cancelsOrder },
     words: closed ? APPLY_WORDS.closed(status) : production ? APPLY_WORDS.production : null,
     extra: {
       pieces,

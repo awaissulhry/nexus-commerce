@@ -126,7 +126,7 @@ export const PACK_COPY = {
   reopenOne: (n: number) => `Reopen box ${n}`,
   takeOver: 'Take it over',
   send: 'Send the boxes to Amazon',
-  sendNote: 'Send to Amazon sends the weighed boxes (sizes, weights, contents). Changing a box later means asking Amazon for placement again.',
+  sendNote: 'The weighed boxes go to Amazon (sizes, weights, contents). Changing a box later means asking Amazon for placement again.',
   undoScan: 'Undo the scan',
   goTo: (n: number) => `Go to box ${n}`,
   wrongTitle: 'Scanned a wrong item',

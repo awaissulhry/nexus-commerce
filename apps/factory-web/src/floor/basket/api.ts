@@ -305,6 +305,8 @@ export const basketHomeSchema = z.object({
   comingNext: z.array(rowSchema),
   /** For who checks: the checked baskets whose release waits, and what this person released today. Optional (no default), as `given`. */
   checks: z.object({ waits: z.array(rowSchema), released: z.array(releasedSchema) }).nullable().optional(),
+  /** How many baskets of another team wait in this department for hands: a number only (an older server sends none). */
+  otherTeam: z.number().int().optional(),
 })
 export type BasketHome = z.infer<typeof basketHomeSchema>
 

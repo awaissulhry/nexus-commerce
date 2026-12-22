@@ -1,50 +1,52 @@
 'use client'
 
 /**
- * Outbound › FBA send window — step 1 "Quantities" (FBA v3 FW-28, board F50FbaSendQuantities): a draft's Now part.
+ * Outbound › FBA send window — a draft: ONE list, one number per SKU (easy send; FBA v3 FW-28).
  *
- *   Forecast read 02:00 · FBA stock read 01:40
- *   Units · Cartons · Weight · Volume · Supply                                   (DS MetricStrip)
- *   "You changed X from 52 to 72" · Undo                                         (after an edit)
- *   SKU · Supply · Need (forecast) · Amazon says · Send − n u + · Cartons · Why  (DS DataGrid)
- *   Why 96 · SKU: the waterfall │ Caps · Amazon's restock advice · the forecast  (DS Waterfall)
- *   Capacity · Apparel (December): at Amazon, booked, this send, left            (DS StageBar; the server's m³ of the saved draft)
+ *   From · To · Ready                                             (filled in; each may be changed)
+ *   one Banner per kind of whole-send problem (account, address, day, box)
+ *   SKU · Supply · Need · Send − n u + · Check · Why · remove     (DS DataGrid; "Need 25 · Use 25" under a line below it)
+ *   Add SKUs · "We prep and label" · the box of the loose units   (each with its Change; none is asked)
+ *   4 SKUs · 36 units · 2 boxes · 68.4 kg                         (the shared `sendSummary`: what Amazon is told)
+ *   › Numbers behind this send                                    (this month's storage limits, when each number was read)
  *
  * The quantities are the draft's own form (`useFbaDraftEditor`): an edit goes through its `onForm`, which saves the
- * draft as before (PATCH, 600 ms after the last change). Reads only here: GET /api/fulfillment/replenishment/fba (the
- * need, Amazon's advice, the From warehouse's free units) and GET /api/fulfillment/supply?ids= (the Supply column).
- * Nothing here changes an Amazon FBA quantity.
+ * draft as before (PATCH, 600 ms after the last change). Reads only here: GET /api/fulfillment/supply?ids= (the Supply
+ * column). Nothing here changes an Amazon FBA quantity.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, ChevronUp, CircleCheck, CircleAlert, Info, RotateCcw } from 'lucide-react'
+import { ChevronDown, ChevronUp, CircleCheck, CircleAlert, Info, Plus, RotateCcw, X } from 'lucide-react'
 
-import { lineUnits, type FbaPlanView, type FbaSendDraft, type FbaSendLine, type FbaSendSku, type FbaSendSummary } from '@nexus/shared/fba-send'
-import type { FbaSendSettings } from '@nexus/shared/fba-send-qty'
+import { FBA_SEND_COPY, lineUnits, type FbaPlanView, type FbaSendDraft, type FbaSendLine, type FbaSendSku, type FbaSendSummary } from '@nexus/shared/fba-send'
+import type { CaseOwner } from '@nexus/shared/stock-cases'
 import type { SupplyStatus } from '@nexus/shared/supply-status'
 
 import { StageBar } from '@/design-system/charts/stage-bar'
 import { Waterfall } from '@/design-system/charts/waterfall'
-import { Banner, MetricStrip, type Metric } from '@/design-system/components'
+import { Banner, DateField, Disclosure, Field, Listbox } from '@/design-system/components'
 import { IdentityCell } from '@/design-system/grid'
 import type { Column } from '@/design-system/grid/datagrid'
-import { Button, NumberStepper, Tag } from '@/design-system/primitives'
+import { Button, NumberStepper, Pill, SegmentedControl, Tag, ToolbarButton } from '@/design-system/primitives'
 import { SupplyLevelPill } from '@/design-system/viz/supply'
 import { getBackendUrl } from '@/lib/backend-url'
 import Link from '@/lib/workspaces/Link'
 
-import type { SendForm } from '@/app/products/[id]/edit/_studio/matrix/fba/sendToFba'
+import { OWNER_OPTIONS, locationOption, marketOption, ownersAsked, problemBanners, skuCheck, summaryLine, type SendForm } from '@/app/products/[id]/edit/_studio/matrix/fba/sendToFba'
 import { windowHref } from '../../../_area/window/windowParam'
 import { SKU_WINDOW } from '../../../replenishment/_lib/replParams'
 import { REPL_ROOT } from '../../../replenishment/_lib/replRoutes'
 import { supplyIdsUrl, type SupplyListAnswer } from '../../../_area/supply/stockSupplyModel'
 import { FBA_HOME } from '../../_lib/fbaLegacyRedirect'
 import { NEED_WATERFALL_GOOD } from '../views/fbaWaterfall'
-import { readSkuAnswer, type FbaSkuRow } from '../views/skus/skusModel'
 import {
-  QTY_COPY, adviceWords, capLines, capacityBars, capacityFresh, capacityNotes, changeWords, factsUrl, forecastWords, noMoreLabel, qtyMetrics, qtyRows, readAgesWords, skuNeed, steppedLine,
+  QTY_COPY, adviceWords, capLines, capacityBars, capacityFresh, capacityHint, capacityNotes, changeWords, forecastWords, noMoreLabel, ownersWords, qtyRows, readAgesWords, skuNeed, steppedLine,
   typedLine, whySteps, whyTitle, type QtyChange, type QtyRow, type SendCaps,
 } from './sendQuantitiesModel'
+import { BoxSizePicker } from './BoxSizePicker'
 import { SendRows } from './SendRows'
+import { SendUnitWeight, type SendUnitWeightParts } from './SendUnitWeight'
+import { addressLinks } from './unitWeightModel'
+import type { NeedFacts, NeedRead } from './useNeedFacts'
 import s from './sendQuantities.module.css'
 
 export interface SendQuantitiesParts {
@@ -55,11 +57,17 @@ export interface SendQuantitiesParts {
   /** Sending or deleting: the steppers are held. */
   disabled: boolean
   onForm: (change: (form: SendForm) => SendForm) => void
+  /** The SKUs whose product has no unit weight. */
+  weights: SendUnitWeightParts
+  /** The need of From and the market (`useNeedFacts`). */
+  need: NeedRead
+  onFrom: (code: string) => void
+  onMarket: (code: string) => void
+  onAdd: () => void
+  onRemove: (sku: FbaSendSku) => void
 }
 
 const n0 = (n: number) => Math.round(n).toLocaleString('en-GB')
-
-interface Facts { rows: Map<string, FbaSkuRow>; settings: FbaSendSettings; saved: Map<string, number>; fbaStockAt: string | null }
 
 async function readBody(path: string, signal: AbortSignal): Promise<{ status: number; body: unknown }> {
   const res = await fetch(`${getBackendUrl()}${path}`, { cache: 'no-store', signal })
@@ -67,38 +75,9 @@ async function readBody(path: string, signal: AbortSignal): Promise<{ status: nu
 }
 
 export function SendQuantities({ plan, parts, now }: { plan: FbaPlanView; parts: SendQuantitiesParts; now: number }) {
-  const { draft, form, summary, disabled, onForm } = parts
+  const { draft, form, summary, disabled, onForm, need } = parts
+  const { facts, error: factsError } = need
   const from = draft.from?.code ?? null
-  const market = draft.market
-
-  /* ── the forecast numbers (one read per draft, From and market; Try again reads again) ─────────── */
-
-  const linesRef = useRef(plan.lines)
-  linesRef.current = plan.lines
-  const [facts, setFacts] = useState<Facts | null>(null)
-  const [factsError, setFactsError] = useState<string | null>(null)
-  const [tick, setTick] = useState(0)
-  useEffect(() => {
-    setFacts(null); setFactsError(null)
-    if (!from) return
-    const ac = new AbortController()
-    readBody(factsUrl(from, market), ac.signal)
-      .then(({ status, body }) => {
-        const read = readSkuAnswer(status, body)
-        if (!read.ok) { setFactsError(read.message); return }
-        // This draft's units as the server counted them (they are in its open-draft numbers).
-        const saved = new Map(linesRef.current.map((l) => [l.productId, l.quantity]))
-        const sync = body && typeof body === 'object' ? (body as { fbaSync?: { lastRunAt?: unknown } }).fbaSync : undefined
-        setFacts({
-          rows: new Map(read.answer.rows.map((r) => [r.productId, r])),
-          settings: read.answer.settings,
-          saved,
-          fbaStockAt: typeof sync?.lastRunAt === 'string' ? sync.lastRunAt : null,
-        })
-      })
-      .catch((e: unknown) => { if (!ac.signal.aborted) setFactsError(e instanceof Error ? e.message : String(e)) })
-    return () => ac.abort()
-  }, [plan.id, from, market, tick])
 
   /* ── the Supply column (GET /api/fulfillment/supply?ids=…) ────────────────────────────────────── */
 
@@ -115,7 +94,7 @@ export function SendQuantities({ plan, parts, now }: { plan: FbaPlanView; parts:
       })
       .catch(() => {})
     return () => ac.abort()
-  }, [idsKey, tick])
+  }, [idsKey])
 
   /* ── the units when the window opened ("You · was 52") ───────────────────────────────────────── */
 
@@ -150,25 +129,33 @@ export function SendQuantities({ plan, parts, now }: { plan: FbaPlanView; parts:
     if (sku) setLine(sku, typedLine(value, sku), true)
   }, [typed, skuOf, setLine])
 
-  /* ── the Why panel: the first SKU until another is opened ─────────────────────────────────────── */
+  /** "Need 25 · Use 25": the whole line that fills the need, in one press. */
+  const fillNeed = (r: QtyRow) => {
+    const sku = skuOf.get(r.id)
+    if (!sku || !r.use) return
+    setLine(sku, r.use.line, true)
+    // The button is gone after its press: the number it wrote keeps the keyboard's place.
+    inputs.current.get(r.id)?.focus()
+  }
 
-  const [whyId, setWhyId] = useState<string | null | undefined>(undefined)
-  useEffect(() => { setWhyId(undefined) }, [plan.id])
-  const openId = whyId === undefined ? rows[0]?.id ?? null : whyId
+  /* ── the Why panel: closed until a SKU's Why is pressed ───────────────────────────────────────── */
+
+  const [openId, setWhyId] = useState<string | null>(null)
+  useEffect(() => { setWhyId(null) }, [plan.id])
+  const addRef = useRef<HTMLButtonElement>(null)
 
   const columns: Column<QtyRow>[] = [
     {
-      key: 'sku', label: QTY_COPY.columns[0], width: 280,
+      key: 'sku', label: QTY_COPY.columns.sku, width: 280,
       render: (r) => <IdentityCell image={r.imageUrl} title={r.name || r.sku} sub={<span className="nds-cell-sku">{r.sku}</span>} />,
     },
     {
-      key: 'supply', label: QTY_COPY.columns[1], width: 160,
+      key: 'supply', label: QTY_COPY.columns.supply, width: 150,
       render: (r) => (r.supply ? <span className={s.line}><SupplyLevelPill level={r.supply.level} /> {r.supply.words}</span> : '—'),
     },
-    { key: 'need', label: QTY_COPY.columns[2], width: 120, numeric: true, render: (r) => (r.need === null ? '—' : n0(r.need)) },
-    { key: 'amazon', label: QTY_COPY.columns[3], width: 110, numeric: true, render: (r) => (r.amazonSays === null ? '—' : n0(r.amazonSays)) },
+    { key: 'need', label: QTY_COPY.columns.need, width: 80, numeric: true, render: (r) => (r.need === null ? '—' : n0(r.need)) },
     {
-      key: 'send', label: QTY_COPY.columns[4], width: 190,
+      key: 'send', label: QTY_COPY.columns.send, width: 200,
       render: (r) => {
         const sku = skuOf.get(r.id)
         return (
@@ -191,6 +178,8 @@ export function SendQuantities({ plan, parts, now }: { plan: FbaPlanView; parts:
                 setLine(sku, steppedLine(form.lines[r.id], sku, n > r.units ? 1 : -1), true)
               }}
             />
+            {r.cartons && <span className={s.note}>{r.cartons}</span>}
+            {r.use && <Button size="sm" heldReason={disabled ? 'Working…' : null} aria-label={`${r.use.words} of ${r.sku}`} onClick={() => fillNeed(r)}>{r.use.words}</Button>}
             {r.notRead && <Tag tone="warning">{r.notRead}</Tag>}
             {r.cap && <Tag tone="warning">{r.cap}</Tag>}
             {/* + is held at the units free at From: the reason, unless the cap tag already says it. */}
@@ -200,15 +189,26 @@ export function SendQuantities({ plan, parts, now }: { plan: FbaPlanView; parts:
         )
       },
     },
-    { key: 'cartons', label: QTY_COPY.columns[5], width: 150, numeric: true, render: (r) => r.cartons },
     {
-      key: 'why', label: QTY_COPY.columns[6], width: 90,
+      key: 'check', label: QTY_COPY.columns.check, width: 170,
+      render: (r) => {
+        const check = summary ? skuCheck(summary, r.id, form.lines[r.id]) : null
+        return check ? <Pill tone={check.tone}>{check.text}</Pill> : '—'
+      },
+    },
+    {
+      key: 'why', label: '', width: 130,
       render: (r) => {
         const open = openId === r.id
+        const sku = skuOf.get(r.id)
         return (
-          <Button size="sm" variant="quiet" aria-expanded={open} aria-controls="fba-send-why" onClick={() => setWhyId(open ? null : r.id)}>
-            {open ? <ChevronUp size={13} aria-hidden /> : <ChevronDown size={13} aria-hidden />} {QTY_COPY.why}
-          </Button>
+          <span className={s.rowActions}>
+            <Button size="sm" variant="quiet" aria-label={`${QTY_COPY.why} ${n0(r.units)} of ${r.sku}`} aria-expanded={open} aria-controls="fba-send-why" onClick={() => setWhyId(open ? null : r.id)}>
+              {open ? <ChevronUp size={13} aria-hidden /> : <ChevronDown size={13} aria-hidden />} {QTY_COPY.why}
+            </Button>
+            {sku && <ToolbarButton label={FBA_SEND_COPY.removeSku(r.sku)} icon={<X size={14} />} tooltipAlign="end" disabled={disabled}
+              onClick={() => { parts.onRemove(sku); addRef.current?.focus() }} />}
+          </span>
         )
       },
     },
@@ -220,56 +220,109 @@ export function SendQuantities({ plan, parts, now }: { plan: FbaPlanView; parts:
   const caps: SendCaps = { capacity: plan.capacity, fresh, skuUnitsLimit: plan.skuUnitsLimit }
   const bars = capacityBars(plan.capacity)
 
-  const metrics: Metric[] = qtyMetrics(summary, rows, { read: plan.capacity, fresh }).map((m) => ({
-    label: m.label, value: m.value, hint: m.hint || undefined, accent: m.alert ? 'var(--nds-danger)' : undefined,
-  }))
   const ages = facts ? readAgesWords([...facts.rows.values()].filter((r) => skuOf.has(r.productId)), facts.fbaStockAt) : ''
   const changed = change ? changeWords(change, form.lines[change.productId], rows.find((r) => r.id === change.productId), plan.skuUnitsLimit) : null
 
+  const asked = ownersAsked(draft)
+  // A missing unit weight has its own field, in place of a banner.
+  const banners = summary ? problemBanners(summary.problems).filter((b) => b.code !== 'NO_UNIT_WEIGHT') : []
+  const bannersOf = (whole: boolean) => banners.filter((b) => b.whole === whole).map((b) => (
+    <Banner key={b.code} tone={b.tone} title={b.title}
+      action={b.code === 'NO_ADDRESS'
+        ? <span className={s.line}>{addressLinks(draft.address.missing).map((l) => <Button key={l.href} size="sm" asChild><Link href={l.href} target="_blank">{l.label}</Link></Button>)}</span>
+        : undefined}>
+      {b.messages.join(' · ')}
+    </Banner>
+  ))
+  const working = disabled ? 'Working…' : null
+
   return (
     <div className={s.wrap}>
-      {ages && <p className={s.ages}>{ages}</p>}
-      <MetricStrip metrics={metrics} size="sm" />
+      <div className={s.where}>
+        <Field label={FBA_SEND_COPY.from}>
+          <Listbox options={draft.locations.map(locationOption)} value={draft.from?.code} placeholder="Choose a warehouse" disabled={disabled} onChange={parts.onFrom} />
+        </Field>
+        <Field label={FBA_SEND_COPY.to}>
+          <Listbox options={draft.markets.map(marketOption)} value={draft.markets.some((m) => m.code === draft.market) ? draft.market : undefined}
+            placeholder={draft.market} disabled={disabled} onChange={parts.onMarket} />
+        </Field>
+        <Field label={FBA_SEND_COPY.ready}>
+          <DateField value={form.readyToShipOn} min={draft.today || undefined} disabled={disabled} onChange={(day) => onForm((f) => ({ ...f, readyToShipOn: day }))} />
+        </Field>
+      </div>
+      {bannersOf(true)}
       {factsError && (
-        <Banner tone="warning" title={QTY_COPY.readFailed} action={<Button size="sm" onClick={() => setTick((t) => t + 1)}><RotateCcw size={13} aria-hidden /> Try again</Button>}>
-          {factsError} The quantities still save; Need and Amazon says show “—”.
+        <Banner tone="warning" title={QTY_COPY.readFailed} action={<Button size="sm" onClick={need.again}><RotateCcw size={13} aria-hidden /> Try again</Button>}>
+          {factsError} The quantities still save; Need shows “—”.
         </Banner>
       )}
       {changed && change && (
         <Banner tone="info" title={changed.title}
-          action={<Button size="sm" heldReason={disabled ? 'Working…' : null} onClick={() => { const sku = skuOf.get(change.productId); if (sku) setLine(sku, change.prev, false) }}><RotateCcw size={13} aria-hidden /> {QTY_COPY.undo}</Button>}>
+          action={<Button size="sm" heldReason={working} onClick={() => { const sku = skuOf.get(change.productId); if (sku) setLine(sku, change.prev, false) }}><RotateCcw size={13} aria-hidden /> {QTY_COPY.undo}</Button>}>
           {changed.text}
         </Banner>
       )}
-      <SendRows label="How many to send" columns={columns} rows={rows} footer={['send', 'why']}
-        emptyState={<p className={s.note}>No SKU in this draft yet: SKUs below adds them.</p>} />
+      {/* Above the rows: on a phone the rows are long cards, and the missing weight is what holds the button. */}
+      <SendUnitWeight parts={parts.weights} disabled={disabled} />
+      <div aria-busy={parts.reading || undefined}>
+        <SendRows label={QTY_COPY.list} columns={columns} rows={rows} footer={['send', 'why']} emptyState={<p className={s.note}>{QTY_COPY.empty}</p>} />
+      </div>
       {openId && <WhyPanel row={rows.find((r) => r.id === openId) ?? null} facts={facts} line={form.lines[openId]} from={from ?? ''} now={now} caps={caps} />}
-      {bars.length > 0 && (
-        <div className={s.bars}>
-          {bars.map((b) => (
-            <div key={b.id} className={s.bar}>
-              <p className={s.barTitle}>{b.title}</p>
-              <StageBar variant="meter" size="sm" label={b.title} max={b.max}
-                segments={[
-                  { id: 'amazon', label: 'at Amazon', value: b.parts.atAmazon, tone: 'cat-1' },
-                  { id: 'booked', label: 'booked', value: b.parts.booked, tone: 'good' },
-                  { id: 'send', label: 'this send', value: b.parts.send, tone: b.over ? 'bad' : 'warn' },
-                ]}
-                words={<>{b.before}<b>{b.send}</b>{b.after}</>} wordsText={`${b.before}${b.send}${b.after}`} />
-            </div>
-          ))}
-        </div>
+      {bannersOf(false)}
+      <div className={s.options}>
+        <Button ref={addRef} size="sm" heldReason={working} onClick={parts.onAdd}><Plus size={14} aria-hidden /> {FBA_SEND_COPY.addSkus}</Button>
+        {summary && <p className={s.totals} role="status">{summaryLine(summary)}</p>}
+      </div>
+      {summary && summary.looseUnits > 0 && (
+        <Disclosure summary={summary.mixedLine ?? FBA_SEND_COPY.changeBox}>
+          <BoxSizePicker box={form.mixedBox} disabled={disabled} onBox={(mixedBox) => onForm((f) => ({ ...f, mixedBox }))} />
+        </Disclosure>
       )}
-      {bars.length > 0 && !fresh && <p className={s.note}>{QTY_COPY.capacitySaving}</p>}
-      <p className={s.note}>
-        <Info size={13} aria-hidden /> {[...capacityNotes(plan.capacity), QTY_COPY.capacityNote].join(' ')}{' '}
-        <Link href={`${FBA_HOME}?view=rules&rule=settings`}>{QTY_COPY.change}</Link>
-      </p>
+      {asked && (
+        <Disclosure summary={ownersWords(form.owners)}>
+          <div className={s.owners}>
+            {(['prepOwner', 'labelOwner'] as const).map((key) => (
+              <Field key={key} label={key === 'prepOwner' ? FBA_SEND_COPY.prepBy : FBA_SEND_COPY.labelsBy}>
+                <SegmentedControl ariaLabel={key === 'prepOwner' ? FBA_SEND_COPY.prepBy : FBA_SEND_COPY.labelsBy} size="sm" value={form.owners[key]} disabled={disabled}
+                  options={OWNER_OPTIONS.map((o) => ({ value: o.value, label: o.label }))} onChange={(v) => onForm((f) => ({ ...f, owners: { ...f.owners, [key]: v as CaseOwner } }))} />
+              </Field>
+            ))}
+            <span className={s.note}>{FBA_SEND_COPY.ownersHint}</span>
+          </div>
+        </Disclosure>
+      )}
+      {fresh && plan.capacity?.fits === false && <Banner tone="warning" title={`This send is ${capacityHint(plan.capacity, fresh)}`}>{plan.capacity.words}</Banner>}
+      <Disclosure summary={`${QTY_COPY.capacityTitle} · ${capacityHint(plan.capacity, fresh)}`}>
+        <div className={s.wrap}>
+          {bars.length > 0 && (
+            <div className={s.bars}>
+              {bars.map((b) => (
+                <div key={b.id} className={s.bar}>
+                  <p className={s.barTitle}>{b.title}</p>
+                  <StageBar variant="meter" size="sm" label={b.title} max={b.max}
+                    segments={[
+                      { id: 'amazon', label: 'at Amazon', value: b.parts.atAmazon, tone: 'cat-1' },
+                      { id: 'booked', label: 'booked', value: b.parts.booked, tone: 'good' },
+                      { id: 'send', label: 'this send', value: b.parts.send, tone: b.over ? 'bad' : 'warn' },
+                    ]}
+                    words={<>{b.before}<b>{b.send}</b>{b.after}</>} wordsText={`${b.before}${b.send}${b.after}`} />
+                </div>
+              ))}
+            </div>
+          )}
+          {bars.length > 0 && !fresh && <p className={s.note}>{QTY_COPY.capacitySaving}</p>}
+          <p className={s.note}>
+            <Info size={13} aria-hidden /> {[...capacityNotes(plan.capacity), QTY_COPY.capacityNote].join(' ')}{' '}
+            <Link href={`${FBA_HOME}?view=rules&rule=settings`}>{QTY_COPY.change}</Link>
+          </p>
+          {ages && <p className={s.note}>{ages}</p>}
+        </div>
+      </Disclosure>
     </div>
   )
 }
 
-function WhyPanel({ row, facts, line, from, now, caps: sendCaps }: { row: QtyRow | null; facts: Facts | null; line: FbaSendLine | undefined; from: string; now: number; caps: SendCaps }) {
+function WhyPanel({ row, facts, line, from, now, caps: sendCaps }: { row: QtyRow | null; facts: NeedFacts | null; line: FbaSendLine | undefined; from: string; now: number; caps: SendCaps }) {
   if (!row) return null
   const fact = facts?.rows.get(row.id) ?? null
   if (row.notRead || !facts || !fact) {

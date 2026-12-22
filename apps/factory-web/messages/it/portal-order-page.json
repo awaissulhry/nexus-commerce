@@ -536,7 +536,7 @@
     "lead": "La fabbrica ha confermato questo ordine. Quindi una modifica è una richiesta: la fabbrica dice sì o no. Prima non cambia nulla.",
     "line": {
       "title": "Cambiate una riga",
-      "hint": "Pezzi, materiale o taglie. Scrivete il nuovo valore nel foglio."
+      "hint": "Pezzi, materiale o taglie. Scrivete il nuovo valore nella riga."
     },
     "question": {
       "title": "Fate una domanda",

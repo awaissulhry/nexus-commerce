@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanName, closeRefusal, defaultOperationCode, DEPARTMENT_REFUSAL_CODES, DEPARTMENT_REFUSALS, departmentRefusalWords, DEPARTMENT_TONES, nameTakenBy, nextDepartmentNumber, orderRefusal, renameRefusal, seqAt, TURN_TONES, turnOf } from './rules'
+import { cleanName, closeRefusal, defaultOperationCode, DEPARTMENT_REFUSAL_CODES, DEPARTMENT_REFUSALS, departmentRefusalWords, DEPARTMENT_TONES, nameTakenBy, nextDepartmentNumber, nextSeq, orderRefusal, renameRefusal, seqAt, TURN_TONES, turnOf, workRefusal } from './rules'
 
 /** owb-pd1 1.3: keeping the factory's departments, pure. owr-s4-5 step 4: the icon and tone by turn, the factory's order. */
 describe('a new department (S4 settle 7; owr-s4-5 step 4, design prod.js deptAdd)', () => {
@@ -18,7 +18,12 @@ describe('a new department (S4 settle 7; owr-s4-5 step 4, design prod.js deptAdd
   it('takes the highest number ever given + 1 (a closed one keeps its number: none comes back)', () => {
     expect(nextDepartmentNumber([1, 2, 3, 4, 5, 6, 7, 8, 9])).toBe(10)
     expect(nextDepartmentNumber([1, 9, 4])).toBe(10)
-    expect(nextDepartmentNumber([])).toBe(1)
+    // 1 to 9 belong to the ready list: a department made by hand never takes one.
+    expect(nextDepartmentNumber([])).toBe(10)
+    expect(nextDepartmentNumber([2])).toBe(10)
+    expect(nextSeq([])).toBe(10)
+    // After every other one, also when the places have holes.
+    expect(nextSeq([20, 30, 90])).toBe(100)
     expect(defaultOperationCode(10)).toBe('DEPT-10')
   })
 })
@@ -54,6 +59,31 @@ describe('names', () => {
     expect(renameRefusal({ ...open, status: 'CLOSED' }, { name: 'Embroidery hall' })).toBe('CLOSED')
     expect(closeRefusal({ floorReady: true })).toBe('FLOOR_FIXED')
     expect(closeRefusal({ floorReady: false })).toBeNull()
+  })
+})
+
+describe('what happens in a department, said later', () => {
+  const free = { number: 12, name: 'Final check', status: 'ACTIVE', workCentreKind: 'ASSEMBLY', basketsHere: 0, openWorkOrders: 0, releasedRoutes: 0, rates: 0, routesEndHere: 0 }
+
+  it('may change while nothing carries the old kind; else the first thing in the way', () => {
+    expect(workRefusal(free)).toBeNull()
+    expect(workRefusal({ ...free, status: 'CLOSED', basketsHere: 1 })).toBe('WORK_CLOSED')
+    expect(workRefusal({ ...free, basketsHere: 2, openWorkOrders: 1 })).toBe('WORK_BASKETS')
+    expect(workRefusal({ ...free, openWorkOrders: 1, releasedRoutes: 1 })).toBe('WORK_ORDERS')
+    expect(workRefusal({ ...free, releasedRoutes: 1 })).toBe('WORK_ROUTES')
+    expect(workRefusal({ ...free, rates: 1 })).toBe('WORK_RATES')
+    expect(workRefusal({ ...free, workCentreKind: 'PACKING', routesEndHere: 1 })).toBe('WORK_LAST')
+  })
+
+  it('stays in a department of the ready list; one that only took its number may still be told', () => {
+    expect(workRefusal({ ...free, number: 5, name: 'Quality check', workCentreKind: 'INSPECTION' })).toBe('WORK_READY')
+    expect(workRefusal({ ...free, number: 5, name: 'Quality check' })).toBeNull()
+    expect(workRefusal({ ...free, number: 8 })).toBeNull()
+  })
+
+  it('names what stands in the way', () => {
+    expect(departmentRefusalWords('WORK_BASKETS', 'en', { names: 'B-0001, B-0002' })).toContain('B-0001, B-0002')
+    expect(departmentRefusalWords('WORK_ROUTES', 'it', { names: 'SEED-1' })).toContain('SEED-1')
   })
 })
 

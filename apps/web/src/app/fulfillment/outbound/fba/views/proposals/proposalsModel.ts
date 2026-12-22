@@ -630,7 +630,7 @@ export function approvedWords(p: Proposal, outcome: ApproveOutcome | null, draft
   return {
     banner: refusedLines.length
       ? { tone: 'warning' as const, title: `${n(added)} of ${n(added + refusedLines.length)} lines added · ${refusedLines.map((l) => l.sku).join(', ')} ${refusedLines.length === 1 ? 'was' : 'were'} already in the draft`, text: `A person added ${refusedLines.length === 1 ? 'it' : 'them'} to ${name} by hand after the run. The draft keeps their numbers; the run's were not added.` }
-      : { tone: 'success' as const, title: `Added to the draft ${name}`, text: draft ? `The draft now has ${plural(draft.skus, 'SKU')} and ${n(draft.units)} units. It waits in Shipments › Needs you with Send to Amazon.` : 'It waits in Shipments › Needs you with Send to Amazon.' },
+      : { tone: 'success' as const, title: `Added to the draft ${name}`, text: draft ? `The draft now has ${plural(draft.skus, 'SKU')} and ${n(draft.units)} units. It waits in Shipments › Needs you: open it to get Amazon’s price.` : 'It waits in Shipments › Needs you: open it to get Amazon’s price.' },
     title: draft ? `Draft ${draft.name} · ${n(draft.units)} units` : `Draft · ${n(units)} units added`,
     line: `Approved by ${who} ${whenText(p.decidedAt, timeZone)} · ${plural(added, 'line')} added to the draft. No Amazon call, no stock held.`.replace('  ', ' '),
   }

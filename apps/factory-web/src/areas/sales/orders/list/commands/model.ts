@@ -158,6 +158,13 @@ export function windowGoOf(command: WindowCommand): Words {
 }
 
 /** The ONE command window of the sheet (use-order-command-door keeps it; view/OrderCommandWindow draws it). */
+/** The customer's ask that the cancel's window answers. */
+export interface CancelAsked {
+  readonly customer: string
+  /** The customer's own words, else the reason they picked: the reason field starts with them. */
+  readonly words: string
+}
+
 export interface OrderCommandModel {
   readonly command: WindowCommand
   /** The row it was opened on (the number names the window while the order is read). */
@@ -173,6 +180,8 @@ export interface OrderCommandModel {
   readonly cancelCheck: Part<CancelCheck> | null
   /** owr-s2-a40a44 (BLOCKS A44): the cancel answered with warnings only (its draft work orders): the ONE "Do it anyway…" window. */
   readonly cancelAnyway?: { readonly warnings: readonly OverrideWarning[] } | null
+  /** Cancel order… opened to answer a customer's ask: who asked, and their words (the reason starts with them). */
+  readonly asked?: CancelAsked | null
   /** Confirm or refuse…: Refuse… is open on this yes. */
   readonly refuse: { readonly taskId: string } | null
   /** The reasons a no names, while Refuse… is open. */

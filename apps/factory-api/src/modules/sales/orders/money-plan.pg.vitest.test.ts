@@ -246,3 +246,26 @@ describe('B-OM-004 the walls: the money wall and the brand wall', { timeout: SLO
     expect(JSON.stringify(hidden)).not.toContain('OM-PLAN')
   })
 })
+
+// Last in the file: it adds credit notes to the order's goods invoice (224.80), which the tests above read as it was.
+describe('the cancel check counts an invoice only until it is credited in full', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const holding = async (): Promise<string[]> => {
+    const check = await read('sales', `/sales/orders/${orderId}/cancel-check`)
+    const block = (check.impact.blocks as Json[]).find((row) => row.code === 'INVOICE_ISSUED')
+    return block ? (block.refs as Json[]).map((ref) => ref.id) : []
+  }
+  const creditNote = (grossTotal: number, status: 'DRAFT' | 'ISSUED') => {
+    const id = newId()
+    return copy('Invoice', money.sampleInvoiceId, { id, docType: 'TD04', number: status === 'DRAFT' ? null : `NC-OM-${id.slice(-6)}`, status, depositRequestId: null, salesOrderId: orderId, creditOfId: ids.goods, grossTotal, xmlFileId: null, pdfFileId: null })
+  }
+
+  it('nothing credited, a part credited, a draft for the rest: the invoice holds it; credited in full: nothing does', async () => {
+    expect(await holding()).toEqual([ids.goods])
+    await planted([creditNote(10000, 'ISSUED')])
+    expect(await holding()).toEqual([ids.goods])
+    await planted([creditNote(12480, 'DRAFT')])
+    expect(await holding()).toEqual([ids.goods])
+    await planted([creditNote(12480, 'ISSUED')])
+    expect(await holding()).toEqual([])
+  })
+})

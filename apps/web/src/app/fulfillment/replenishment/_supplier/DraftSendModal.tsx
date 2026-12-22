@@ -4,7 +4,7 @@
  * Replenishment › By supplier — Draft & send (board R10), the same dialog idea as the Suggestions bulk draft (R03):
  *
  *   1 · Confirm   one row per supplier, by NAME: country · currency · shipping · SKUs · units · €; MOQ met / below with
- *                 "Round up to MOQ"; an open draft says its lines join it (no second PO, B4); a switch per supplier;
+ *                 "Round up to MOQ"; an open draft says which lines join it (no second PO, B4) and which it raises; a switch per supplier;
  *                 "Made in house" SKUs become work orders in the same step. Quantities edit in the supplier lines (R07).
  *   2 · Result    each PO with its lines and value (€ first, the supplier's currency after it), Factory PDF, E-mail, Copy
  *                 e-mail; the work orders apart; what the server skipped and the lines at 0, listed.
@@ -22,9 +22,9 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { commandConflictMessage, commandKeyFor, sendCommand } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
 import {
-  draftAnswerFrom, draftRequest, mailtoHref, resultRows, skippedWords, supplierMail, type DraftAnswer, type DraftGroup, type ResultRow,
+  createLabel, draftAnswerFrom, draftRequest, draftTotals, mailtoHref, openDraftWords, poMail, resultRows, skippedWords, type DraftAnswer, type DraftGroup, type ResultRow,
 } from '../_suggestions/bulkModel'
-import { rowValueCents, type SuggestionRow } from '../_suggestions/suggestionsModel'
+import { orderAsk, rowValueCents, type SuggestionRow } from '../_suggestions/suggestionsModel'
 import {
   bulkDraftIntent, draftAllLabel, euros, foreignValueWords, moqWords, roundUpToMoq, sendingLines, supplierMeta, toDraftGroups, valueWords, zeroLines,
   type SupplierGroup, type SupplierInfo,
@@ -61,10 +61,10 @@ export function DraftSendModal({ groups, make, notes, suppliers, heldReason, onQ
   const [mailFor, setMailFor] = useState<ResultRow | null>(null)
 
   const included = useMemo(() => groups.filter(g => !off.has(g.key) && sendingLines(g).length > 0), [groups, off])
-  const makeLines = make.filter(r => r.reorderQuantity > 0)
-  const units = included.reduce((n, g) => n + g.units, 0) + makeLines.reduce((n, r) => n + r.reorderQuantity, 0)
-  const cents = included.reduce((n, g) => n + g.valueCents, 0) + makeLines.reduce((n, r) => n + (rowValueCents(r) ?? 0), 0)
-  const key = commandKeyFor(bulkDraftIntent(included, makeLines.map(r => ({ productId: r.productId, qty: r.reorderQuantity }))))
+  const makeLines = make.map(r => ({ row: r, qty: orderAsk(r) })).filter(l => l.qty > 0)
+  const units = included.reduce((n, g) => n + g.units, 0) + makeLines.reduce((n, l) => n + l.qty, 0)
+  const cents = included.reduce((n, g) => n + g.valueCents, 0) + makeLines.reduce((n, l) => n + (rowValueCents(l.row, l.qty) ?? 0), 0)
+  const key = commandKeyFor(bulkDraftIntent(included, makeLines.map(l => ({ productId: l.row.productId, qty: l.qty }))))
 
   const draftGroupsNow = (): DraftGroup[] => {
     const list = toDraftGroups(included, notes)
@@ -72,7 +72,7 @@ export function DraftSendModal({ groups, make, notes, suppliers, heldReason, onQ
       list.push({
         key: 'make', kind: 'make', supplierId: null, name: 'Work orders · made in-house', currency: 'EUR', fxRate: null, leadTimeDays: null,
         openDraft: null, skipped: false, fill: null, note: '',
-        lines: makeLines.map(r => ({ row: r, qty: r.reorderQuantity, on: true, leftOut: null })),
+        lines: makeLines.map(l => ({ ...l, ask: l.qty, raise: null, on: true, leftOut: null })),
       })
     }
     return list
@@ -102,7 +102,7 @@ export function DraftSendModal({ groups, make, notes, suppliers, heldReason, onQ
     }
   }
 
-  if (mailFor) {
+  if (mailFor && done) {
     return <MailPreview row={mailFor} done={done} suppliers={suppliers} onClose={() => setMailFor(null)} onCopied={() => toast('E-mail copied.', 'success')} />
   }
 
@@ -132,11 +132,12 @@ export function DraftSendModal({ groups, make, notes, suppliers, heldReason, onQ
           stackOnPhone
           columns={['PO', 'Supplier', 'Lines', 'Value', 'Send to the supplier']}
           align={['left', 'left', 'left', 'left', 'left']}
-          widths={['110px', '22%', '22%', '16%', undefined]}
+          widths={['140px', '20%', '22%', '12%', undefined]}
           rows={pos.map(m => {
             const g = groups.find(x => x.supplierId === answer.createdPos.find(p => p.id === m.id)?.supplierId)
-            const foreign = g ? foreignValueWords(g) : null
-            const mail = mailOf(m, draftGroups, answer)
+            // With a raise the supplier's lines are on two rows or partly there already: only the euros are worked out per PO.
+            const foreign = g && !answer.raised?.some(r => r.supplierId === g.supplierId) ? foreignValueWords(g) : null
+            const mail = poMail(answer, draftGroups, m)
             return {
               id: m.id,
               cells: [
@@ -146,10 +147,12 @@ export function DraftSendModal({ groups, make, notes, suppliers, heldReason, onQ
                 <span key="v">{m.valueCents == null ? '—' : euros(m.valueCents)}{foreign && <span className={s.foreign}> {foreign}</span>}</span>,
                 <div key="a" className={s.rowActions}>
                   <Button size="sm" asChild><a href={pdfUrl(m.id)} target="_blank" rel="noopener"><Download size={13} aria-hidden /> Factory PDF</a></Button>
-                  <Button size="sm" onClick={() => setMailFor(m)}><Mail size={13} aria-hidden /> E-mail</Button>
-                  <Button size="sm" variant="quiet" onClick={() => { void navigator.clipboard?.writeText(mailText(m, mail)).then(() => toast('E-mail copied.', 'success')) }}>
-                    <Copy size={13} aria-hidden /> Copy e-mail
-                  </Button>
+                  {!m.raisedOnly && <Button size="sm" onClick={() => setMailFor(m)}><Mail size={13} aria-hidden /> E-mail</Button>}
+                  {!m.raisedOnly && (
+                    <Button size="sm" variant="quiet" onClick={() => { void navigator.clipboard?.writeText(mailText(m, mail)).then(() => toast('E-mail copied.', 'success')) }}>
+                      <Copy size={13} aria-hidden /> Copy e-mail
+                    </Button>
+                  )}
                 </div>,
               ],
             }
@@ -164,7 +167,6 @@ export function DraftSendModal({ groups, make, notes, suppliers, heldReason, onQ
   }
 
   const held = heldReason ?? (creating ? 'Drafting…' : included.length + makeLines.length === 0 ? 'Switch on at least one supplier' : null)
-  const posWord = included.length === 1 ? 'PO' : 'POs'
   return (
     <Modal
       open
@@ -178,8 +180,8 @@ export function DraftSendModal({ groups, make, notes, suppliers, heldReason, onQ
           <span className={s.cardSub}>{units.toLocaleString('en-GB')} units · {euros(cents)} · lines at 0 are skipped and listed</span>
           <span className={s.rowActions}>
             <Button onClick={onClose} heldReason={creating ? 'The drafts are being made' : null}>Cancel</Button>
-            <Button variant="primary" onClick={() => void create()} heldReason={held} aria-busy={creating || undefined}>
-              {creating ? 'Drafting…' : `Draft ${included.length} ${posWord}${makeLines.length ? ` + ${makeLines.length} work ${makeLines.length === 1 ? 'order' : 'orders'}` : ''}`}
+            <Button wrap variant="primary" onClick={() => void create()} heldReason={held} aria-busy={creating || undefined}>
+              {creating ? 'Drafting…' : createLabel(draftTotals(draftGroupsNow()), 'Draft')}
             </Button>
           </span>
         </div>
@@ -192,14 +194,15 @@ export function DraftSendModal({ groups, make, notes, suppliers, heldReason, onQ
           const m = moqWords(g.moq)
           const go = sendingLines(g).length
           const raise = roundUpToMoq(g)
+          const open = g.openDraft
           return (
             <section key={g.key} className={s.planRow} aria-label={g.name}>
               <div className={s.cellStack}>
                 <b>{g.name}</b>
                 <span className={s.cardSub}>{[supplierMeta(g), `${go} ${go === 1 ? 'SKU' : 'SKUs'}`, `${g.units.toLocaleString('en-GB')} u`, valueWords(g)].filter(Boolean).join(' · ')}</span>
-                {g.openDraft && (
+                {open && (
                   <span className={s.skipNote}>
-                    <Info size={13} aria-hidden /> Has draft <Link href={`/fulfillment/purchase-orders/${encodeURIComponent(g.openDraft.purchaseOrderId)}`} className="nds-cell-title-link">{g.openDraft.poNumber}</Link> already: its lines are added to that draft, no second PO.
+                    <Info size={13} aria-hidden /> <span>Has draft <Link href={`/fulfillment/purchase-orders/${encodeURIComponent(open.purchaseOrderId)}`} className="nds-cell-title-link">{open.poNumber}</Link> already. {openDraftWords(toDraftGroups([g])[0])}</span>
                   </span>
                 )}
               </div>
@@ -228,12 +231,6 @@ export function DraftSendModal({ groups, make, notes, suppliers, heldReason, onQ
   )
 }
 
-function mailOf(m: ResultRow, groups: readonly DraftGroup[], answer: DraftAnswer | null): { subject: string; body: string } {
-  const supplierId = answer?.createdPos.find(p => p.id === m.id)?.supplierId ?? null
-  const g = groups.find(x => x.kind === 'supplier' && x.supplierId === supplierId)
-  return supplierMail(m.ref, m.forWhom, g?.lines.filter(l => l.on && !l.leftOut) ?? [], pdfUrl(m.id))
-}
-
 function mailText(m: ResultRow, mail: { subject: string; body: string }): string {
   return `${m.email ? `To: ${m.email}\n` : ''}Subject: ${mail.subject}\n\n${mail.body}`
 }
@@ -241,13 +238,13 @@ function mailText(m: ResultRow, mail: { subject: string; body: string }): string
 /** R10 step 3: the e-mail to the supplier, previewed. Only "Open in mail app" leaves Nexus, into the person's own mail app. */
 function MailPreview({ row, done, suppliers, onClose, onCopied }: {
   row: ResultRow
-  done: { answer: DraftAnswer; draftGroups: DraftGroup[] } | null
+  done: { answer: DraftAnswer; draftGroups: DraftGroup[] }
   suppliers: ReadonlyMap<string, SupplierInfo>
   onClose: () => void
   onCopied: () => void
 }) {
-  const mail = mailOf(row, done?.draftGroups ?? [], done?.answer ?? null)
-  const po = done?.answer.createdPos.find(p => p.id === row.id)
+  const mail = poMail(done.answer, done.draftGroups, row)
+  const po = done.answer.createdPos.find(p => p.id === row.id)
   const info = po?.supplierId ? suppliers.get(po.supplierId) ?? null : null
   const email = row.email ?? info?.email ?? null
   const phone = info?.phone?.trim() || null
@@ -258,7 +255,7 @@ function MailPreview({ row, done, suppliers, onClose, onCopied }: {
       size="lg"
       onClose={onClose}
       title={`E-mail ${row.forWhom}`}
-      subtitle="Opens your mail app with this text; Nexus does not send it. The PO stays a draft until you mark it sent."
+      subtitle="Opens your mail app with this text; Nexus does not send it. Download the PDF and add it there. The PO stays a draft until you mark it sent."
       footer={(
         <div className={s.footRow}>
           <Button onClick={() => { void navigator.clipboard?.writeText(mailText({ ...row, email }, mail)).then(onCopied) }}><Copy size={13} aria-hidden /> Copy e-mail</Button>

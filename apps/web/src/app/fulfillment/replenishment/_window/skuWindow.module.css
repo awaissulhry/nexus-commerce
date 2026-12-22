@@ -54,6 +54,7 @@
 
 /* ─── footer (R04: live note + secondary left · quantity + supplier + primary right) ─── */
 .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; }
+.foot > :last-child { margin-left: auto; } /* a long primary on a second row stays right */
 .qtyBox { display: flex; align-items: center; gap: 6px; }
 .qtyInput { width: 96px; }
 .supplier { max-width: 240px; }

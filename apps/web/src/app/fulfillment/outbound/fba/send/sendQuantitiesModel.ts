@@ -1,9 +1,7 @@
 /**
- * Outbound › FBA — the send window's step 1 "Quantities" (FBA v3 FW-28, board F50FbaSendQuantities). Pure and tested.
+ * Outbound › FBA — the send window's draft: ONE list, one number per SKU (easy send; FBA v3 FW-28). Pure and tested.
  *
- *   strip   Units · Cartons · Weight · Volume · Supply (the draft as the shared `sendSummary` boxes it, and the SKUs'
- *           supply levels)
- *   table   SKU · Supply · Need (forecast) · Amazon says · Send (− n u +, one case a press) · Cartons · Why
+ *   list    SKU · Supply · Need · Send (− n u +, one case a press; "Need 25 · Use 25" below the need) · Check · Why
  *   why     the waterfall per SKU (forecast × days, season, FBA share, − at Amazon, − on the way, − open plans, = Need,
  *           whole cases) beside its caps (own stock floor), Amazon's restock advice and where the forecast came from
  *   edit    − / + moves one case; a typed number is rounded to whole cases and the row says "You · was 52"
@@ -11,12 +9,12 @@
  * The numbers are the server's: GET /api/fulfillment/replenishment/fba (the R-14 send quantity, FB-8 basis) for the
  * need, Amazon's advice and the From warehouse's free units, and the draft read for the cases. The need is the SKU's
  * need with THIS draft's own units given back (the server counts every open draft, this one too), through the shared
- * `fbaNeed` / `fbaWarehouseFree` / `fbaCapReason`, never a copy. Nothing here changes an Amazon FBA quantity: the
+ * `fbaSkuNeed` / `fbaCapReason`, never a copy. Nothing here changes an Amazon FBA quantity: the
  * person only chooses what we send.
  */
 import { fbaCapReason } from '@nexus/shared/fba-cap-reason'
-import { lineUnits, type FbaPlanCapacity, type FbaPlanView, type FbaSendLine, type FbaSendSku, type FbaSendSummary } from '@nexus/shared/fba-send'
-import { fbaNeed, fbaPack, fbaWarehouseFree, fbaTargetDays, type FbaSendSettings } from '@nexus/shared/fba-send-qty'
+import { FBA_SEND_MAX_UNITS_PER_SKU, lineUnits, type FbaPlanCapacity, type FbaPlanView, type FbaSendLine, type FbaSendOwners, type FbaSendSku } from '@nexus/shared/fba-send'
+import { fbaPack, fbaSkuNeed, fbaTargetDays, fbaUse, type FbaSendSettings, type FbaSkuNeed } from '@nexus/shared/fba-send-qty'
 import type { SupplyLevel, SupplyStatus } from '@nexus/shared/supply-status'
 
 import type { WaterfallStep } from '@/design-system/charts/waterfall'
@@ -27,7 +25,10 @@ import { STORAGE_WORDS, monthWords } from '../views/today/todayModel'
 export const QTY_COPY = {
   capacityUnread: 'The capacity of this month could not be read for this draft.',
   capacitySaving: 'Counted again when the draft is saved.',
-  columns: ['SKU', 'Supply', 'Need (forecast)', 'Amazon says', 'Send', 'Cartons', ''] as const,
+  columns: { sku: 'SKU', supply: 'Supply', need: 'Need', send: 'Send', check: 'Check' },
+  list: 'What goes to Amazon',
+  empty: 'No SKU in this send yet. Add SKUs: each comes in with what Amazon needs.',
+  capacityTitle: 'Amazon’s storage limits this month',
   why: 'Why',
   caps: 'Caps',
   advice: 'Amazon’s restock advice',
@@ -35,7 +36,6 @@ export const QTY_COPY = {
   capacityNote: 'Amazon has no capacity API: the monthly limits are the stored setting (Settings › FBA), typed from Seller Central.',
   change: 'Change',
   undo: 'Undo',
-  next: 'Next: cartons',
   readFailed: 'The forecast numbers could not be read',
 } as const
 
@@ -92,32 +92,9 @@ export function typedLine(units: number, sku: Pick<FbaSendSku, 'productId' | 'ca
 
 /* ── one SKU's numbers ────────────────────────────────────────────────────────────────────────── */
 
-/** The SKU's numbers with this draft's own units given back (the server counts every open draft, this one too). */
-export interface SkuNeed {
-  /** Units this SKU needs at Amazon, this draft left out. */
-  need: number
-  /** In open plans and the OTHER drafts. */
-  others: number
-  /** The From warehouse's free units for this send: available − the other drafts from it − the own floor. */
-  free: number
-  /** The From warehouse's available − the other drafts from it (before the own floor). */
-  has: number
-  /** Units the other drafts send from it. */
-  inDrafts: number
-  gross: number
-}
-
-/** `savedHere` = this SKU's units saved in this draft when the server counted (they are in its draft numbers). */
-export function skuNeed(row: FbaSkuRow, settings: FbaSendSettings, savedHere: number): SkuNeed {
-  const mine = Math.max(0, Math.floor(savedHere))
-  const others = Math.max(0, row.inOpenPlansOrDrafts - mine)
-  const need = fbaNeed({ speed: row.speed, available: row.fbaAvailable, inTransit: row.fbaInTransit, inPlansOrDrafts: others, settings })
-  const draftsHere = Math.max(0, (row.inOpenDraftsFromHere ?? 0) - mine)
-  const has = Math.max(0, (row.fromAvailable ?? 0) - draftsHere)
-  const free = fbaWarehouseFree({ fromAvailable: row.fromAvailable ?? 0, inOpenDraftsFromHere: draftsHere, keepBack: row.keepBack })
-  const gross = Math.ceil(Math.round(row.speed * fbaTargetDays(settings) * 1e6) / 1e6)
-  return { need, others, free, has, inDrafts: draftsHere, gross }
-}
+/** The need with this draft's own units given back: ONE sum for this window and the server's "Send 36 units". */
+export const skuNeed = fbaSkuNeed
+export type SkuNeed = FbaSkuNeed
 
 /** "Capped · own floor" / "Capped · own stock" under Send: the own warehouse holds the send below the need. */
 export function capTag(n: SkuNeed, row: FbaSkuRow, settings: FbaSendSettings, from: string, units: number): string | null {
@@ -129,6 +106,24 @@ export function capTag(n: SkuNeed, row: FbaSkuRow, settings: FbaSendSettings, fr
   // The last own limit is the one that binds (stock first, then the floor on what is left).
   const own = [...cap.reasons].reverse().find((r) => r.code === 'OWN_FLOOR' || r.code === 'OWN_STOCK')
   return own ? (own.code === 'OWN_FLOOR' ? 'Capped · own floor' : 'Capped · own stock') : null
+}
+
+/** The line that fills this SKU's need, packed as the send settings say; null = its need is not known, or it has none. */
+function fullLine(sku: Pick<FbaSendSku, 'productId'>, row: FbaSkuRow | null, settings: FbaSendSettings | null, savedHere: number): { need: number; units: number; line: FbaSendLine } | null {
+  if (!row || !settings || row.skip?.code === 'AMAZON_NOT_READ') return null
+  const n = skuNeed(row, settings, savedHere)
+  const pack = fbaUse(n, row.fromFreeSealed ?? [], settings, FBA_SEND_MAX_UNITS_PER_SKU)
+  return n.need > 0 && pack.units > 0 ? { need: n.need, units: pack.units, line: { productId: sku.productId, cases: pack.cases, looseUnits: pack.looseUnits } } : null
+}
+
+/** A SKU added in the window: its need, or 0 units while that is not known (typed by hand, or "Use" once it is read). */
+export const needLine = (sku: Pick<FbaSendSku, 'productId'>, row: FbaSkuRow | null, settings: FbaSendSettings | null, savedHere: number): FbaSendLine =>
+  fullLine(sku, row, settings, savedHere)?.line ?? zero(sku.productId)
+
+/** Who preps and labels, in one line; Amazon's work costs a fee a unit. */
+export function ownersWords(o: FbaSendOwners): string {
+  if (o.prepOwner === o.labelOwner) return o.prepOwner === 'SELLER' ? 'We prep and label' : 'Amazon preps and labels, for a fee'
+  return o.prepOwner === 'SELLER' ? 'We prep, Amazon labels for a fee' : 'Amazon preps for a fee, we label'
 }
 
 /* ── the Supply column ────────────────────────────────────────────────────────────────────────── */
@@ -155,11 +150,13 @@ export interface QtyRow {
   need: number | null
   /** Why the SKU's Amazon number cannot be used ("Amazon number not read: two seller SKUs"); null = it can. */
   notRead: string | null
-  amazonSays: number | null
   units: number
+  /** The line is below the need: one press writes the WHOLE line that fills it ("Need 25 · Use 25"); null = it is not. */
+  use: { words: string; units: number; line: FbaSendLine } | null
   step: number
   max: number
-  cartons: string
+  /** "4 × 24" when whole cases go; null = loose units only. */
+  cartons: string | null
   cap: string | null
   /** At the most it may send (+ held): why, in words ("All 24 free at IT-MAIN"); null when + still works. */
   full: string | null
@@ -205,6 +202,7 @@ export function qtyRows(i: QtyInput): QtyRow[] {
     const n = row && i.settings && !notRead ? skuNeed(row, i.settings, i.savedAtRead.get(s.productId) ?? 0) : null
     const status = i.supply.get(s.productId)
     const was = i.baseline.get(s.productId)
+    const full = fullLine(s, row, i.settings, i.savedAtRead.get(s.productId) ?? 0)
     return {
       id: s.productId,
       sku: s.sku,
@@ -213,28 +211,17 @@ export function qtyRows(i: QtyInput): QtyRow[] {
       supply: status ? { level: status.level, words: supplyWords(status) } : null,
       need: n ? n.need : null,
       notRead,
-      amazonSays: row?.amazonSays?.qty ?? null,
       units,
+      use: full && units < full.units ? { words: `Need ${n0(full.need)} · Use ${n0(full.units)}`, units: full.units, line: full.line } : null,
       step: stepOf(s),
       max: Math.max(units, s.free),
-      cartons: cartonsWords(line),
+      cartons: line?.cases.some((c) => c.cases > 0) ? cartonsWords(line) : null,
       cap: row && n && i.settings ? capTag(n, row, i.settings, i.from, units) : null,
       was: was !== undefined && was !== units ? was : null,
       full: fullWords(units, s.free, i.from),
     }
   })
 }
-
-/* ── the strip ────────────────────────────────────────────────────────────────────────────────── */
-
-export interface QtyMetric { id: string; label: string; value: string; hint: string; alert?: boolean }
-
-/** m³ of the boxes the shared rules planned (each box's outside size × how many). */
-export function boxesM3(summary: Pick<FbaSendSummary, 'plan'>): number {
-  return summary.plan.boxes.reduce((n, b) => n + (b.lengthCm * b.widthCm * b.heightCm * b.quantity) / 1e6, 0)
-}
-
-const LEVEL_WORDS: Record<SupplyLevel, string> = { OUT: 'Out', CRITICAL: 'Critical', LOW: 'Low', OK: 'OK', OVER: 'Over' }
 
 /* ── the month's capacity (the server's m³ of the SAVED draft, FB-21) ─────────────────────────── */
 
@@ -302,29 +289,6 @@ export function capacityNotes(capacity: FbaPlanCapacity | null | undefined): str
     byReason.set(why, [...(byReason.get(why) ?? []), STORAGE_WORDS[t.type] ?? t.type])
   }
   return [...byReason].map(([why, types]) => `${types.join(', ')}: ${why}.`)
-}
-
-/** Units · Cartons · Weight · Volume · Supply (board F50's strip). */
-export function qtyMetrics(summary: FbaSendSummary | null, rows: readonly QtyRow[], capacity?: { read: FbaPlanCapacity | null | undefined; fresh: boolean }): QtyMetric[] {
-  const capped = rows.filter((r) => r.cap).length
-  const count = (level: SupplyLevel) => rows.filter((r) => r.supply?.level === level).length
-  const risk = (['OUT', 'CRITICAL'] as const).filter((l) => count(l) > 0).map((l) => `${count(l)} ${LEVEL_WORDS[l]}`)
-  const low = count('LOW')
-  const judged = rows.filter((r) => r.supply).length
-  const s = summary
-  return [
-    { id: 'units', label: 'Units', value: s ? n0(s.units) : '—', hint: [s ? plural(s.skus, 'SKU') : null, capped ? `${capped} capped by own floor` : null].filter(Boolean).join(' · ') },
-    {
-      id: 'cartons', label: 'Cartons', value: s ? n0(s.boxes) : '—',
-      hint: s ? [s.caseBoxes ? `${s.caseBoxes} whole case${s.caseBoxes === 1 ? '' : 's'}` : null, s.mixedBoxes ? `${s.mixedBoxes} mixed` : null].filter(Boolean).join(' + ') : '',
-    },
-    { id: 'weight', label: 'Weight', value: s ? `${n1(s.weightKg)} kg` : '—', hint: 'est. from case templates' },
-    { id: 'volume', label: 'Volume', value: s ? `${(Math.round(boxesM3(s) * 100) / 100).toFixed(2)} m³` : '—', hint: capacityHint(capacity?.read, capacity?.fresh ?? true), alert: !!capacity?.fresh && capacity.read?.fits === false },
-    {
-      id: 'supply', label: 'Supply', value: judged === 0 ? '—' : risk.length ? risk.join(' · ') : low ? `${low} Low` : 'All OK',
-      hint: risk.length && low ? `${low} Low` : '', alert: risk.length > 0,
-    },
-  ]
 }
 
 /* ── the Why panel ────────────────────────────────────────────────────────────────────────────── */

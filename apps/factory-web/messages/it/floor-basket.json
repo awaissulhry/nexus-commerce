@@ -6,6 +6,8 @@
     "here": "In questo reparto",
     "next": "In arrivo",
     "nothingHere": "Nessun cesto qui ora",
+    "otherTeam_one": "{count} cesto di un'altra squadra aspetta qui",
+    "otherTeam_other": "{count} cesti di un'altra squadra aspettano qui",
     "noDepartment": "Prima scegli il tuo reparto: tocca il reparto in alto.",
     "loading": "Lettura dei cesti…",
     "offline": "Niente rete: i cesti si vedono quando torna. La scansione funziona.",

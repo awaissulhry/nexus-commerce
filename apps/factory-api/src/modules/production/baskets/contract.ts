@@ -293,6 +293,8 @@ export const homeView = output({
     waits: z.array(homeRowView),
     released: z.array(output({ releaseId: id(), bundleId: id(), code: z.string(), size: z.string(), garments: z.number().int(), releasedAt: instant(), undo: z.boolean() })),
   }).nullable(),
+  /** How many baskets of another team wait in this department for hands ("Help: take it"): a number only, never which ones. */
+  otherTeam: z.number().int().nonnegative(),
 })
 export type HomeView = z.infer<typeof homeView>
 

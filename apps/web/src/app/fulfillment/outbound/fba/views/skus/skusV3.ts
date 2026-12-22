@@ -28,6 +28,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
 
 export const STRIP_COPY = {
   title: 'Supply status at Amazon, every SKU in a rule',
+  titleAll: 'Supply status at Amazon, every FBA SKU',
   note: 'Send line: grey = at Amazon and on the way, blue = ours, tick = target cover in units. Amazon’s Restock advice sits beside ours; it is never used in our maths. Case packs are edited on the product.',
 } as const
 
@@ -261,21 +262,23 @@ export function runwayLine(row: Pick<FbaSkuRow, 'speed' | 'fbaAvailable' | 'fbaI
 
 export interface SkuProposalRef { id: string; status: string; planId: string | null; exception: boolean; decidedBy: string | null; productIds: string[]; runDay: string | null }
 
+/** `card` = an open card holds the SKU: it is decided there, so the window offers no send beside it. */
+export interface SkuWindowAction { card: boolean; label: string; href: string }
 /**
  * The footer's one primary step for this SKU: an open card stopped by a limit → its exception window (`?exception=`,
  * FW-22); an open card → the proposal; else the newest send the run made of it (`?plan=`) → "Open the booked send".
  */
-export function windowAction(productId: string, refs: readonly SkuProposalRef[], query: string): { label: string; href: string } | null {
+export function windowAction(productId: string, refs: readonly SkuProposalRef[], query: string): SkuWindowAction | null {
   const mine = refs.filter((r) => r.productIds.includes(productId))
   const open = mine.find((r) => r.status === 'PENDING')
   if (open?.exception) {
     const next = new URLSearchParams(query)
     next.set('exception', open.id)
-    return { label: 'Open the exception', href: `${FBA_HOME}?${next.toString()}` }
+    return { card: true, label: 'Open the exception', href: `${FBA_HOME}?${next.toString()}` }
   }
-  if (open) return { label: 'Open the proposal', href: `${FBA_HOME}?view=proposals&proposal=${encodeURIComponent(open.id)}` }
+  if (open) return { card: true, label: 'Open the proposal', href: `${FBA_HOME}?view=proposals&proposal=${encodeURIComponent(open.id)}` }
   const sent = mine.filter((r) => r.status === 'APPROVED' && r.planId).sort((a, b) => (b.runDay ?? '').localeCompare(a.runDay ?? ''))[0]
-  if (sent?.planId) return { label: /auto/i.test(sent.decidedBy ?? '') ? 'Open the booked send' : 'Open the send', href: `${FBA_HOME}?view=shipments&plan=${encodeURIComponent(sent.planId)}` }
+  if (sent?.planId) return { card: false, label: /auto/i.test(sent.decidedBy ?? '') ? 'Open the booked send' : 'Open the send', href: `${FBA_HOME}?view=shipments&plan=${encodeURIComponent(sent.planId)}` }
   return null
 }
 

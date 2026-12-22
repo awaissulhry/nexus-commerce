@@ -9,7 +9,7 @@
  *   ?exceptions=all[&code=]                  Today's "All exceptions" (FW-22, board F35): every card, one kind with `code`
  *   ?q= · ?market=IT,DE · ?from=IT-MAIN       the board's search and filters
  *   ?plan=<id>&tab=                           the plan window, on top of any view
- *   ?do=send|delete|ship                      a card's action that asks in the plan window (dropped once asked)
+ *   ?do=delete|ship                           a card's action that asks in the plan window (dropped once asked)
  * The old tabs `?view=drafts|active|done` still open: drafts → Needs you, active → Amazon working, done → Done.
  * Today is the landing view (FBA v3, Owner pick FA 1). An address with the board's keys and no view (`?lane=`, `?q=`,
  * `?market=`, `?from=` — an older saved Shipments address) still opens Shipments.
@@ -25,7 +25,7 @@ export { FBA_RUN_AT_DEFAULT }
 
 export { FBA_HOME_VIEWS, type FbaHomeView }
 
-export const PLAN_ASKS = ['send', 'delete', 'ship'] as const
+export const PLAN_ASKS = ['delete'] as const
 export type PlanAsk = (typeof PLAN_ASKS)[number]
 
 export interface FbaHomeParams {
@@ -49,6 +49,11 @@ export const VIEW_OWN_KEYS = ['exception', 'exceptions', 'code', 'proposal', 'sk
 const OLD_VIEW_LANE: Record<string, Lane> = { drafts: 'needs', active: 'working', done: 'done' }
 /** The old tabs' `view` values (drafts / active / done), written as their lane on load. */
 export const isOldView = (raw: string | null | undefined): boolean => !!raw && Object.prototype.hasOwnProperty.call(OLD_VIEW_LANE, raw.trim())
+/** An old tab, or a link that names a SKU and no view: the address is written with its view once, so it says what is shown. */
+export function needsViewWritten(query: string): boolean {
+  const q = new URLSearchParams(query)
+  return isOldView(q.get('view')) || (!q.get('view') && parseHomeParams(query).view === 'skus')
+}
 const list = (raw: string | null) => (raw ?? '').split(',').map((s) => s.trim()).filter(Boolean)
 
 export function parseHomeParams(query: string): FbaHomeParams {
@@ -58,7 +63,7 @@ export function parseHomeParams(query: string): FbaHomeParams {
   const lane = q.get('lane')
   // No (known) view: an old tab or a board key means Shipments (older saved addresses); else the landing view, Today.
   const boardKeys = old !== undefined || ['lane', 'q', 'market', 'from'].some((k) => q.has(k))
-  const view: FbaHomeView = (FBA_HOME_VIEWS as readonly string[]).includes(rawView) ? (rawView as FbaHomeView) : boardKeys ? 'shipments' : 'today'
+  const view: FbaHomeView = (FBA_HOME_VIEWS as readonly string[]).includes(rawView) ? (rawView as FbaHomeView) : boardKeys ? 'shipments' : q.has('sku') ? 'skus' : 'today'
   const tab = q.get('tab')
   const ask = q.get('do')
   return {
@@ -89,7 +94,7 @@ export function withHomeParams(current: string, change: Partial<FbaHomeParams>):
   if (!(FBA_HOME_VIEWS as readonly string[]).includes(next.get('view') ?? '')) {
     next.delete('view')
     // An old tab or a board key with no view was Shipments: written so (first), now that Today is the landing view.
-    if (now.view === 'shipments') next = new URLSearchParams([['view', 'shipments'], ...next.entries()])
+    if (now.view !== 'today') next = new URLSearchParams([['view', now.view], ...next.entries()])
     if (now.lane && change.lane === undefined) next.set('lane', now.lane)
   }
   next.delete('page')

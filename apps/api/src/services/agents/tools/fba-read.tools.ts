@@ -193,9 +193,11 @@ const fbaTodayTool: AgentTool = {
   }),
   requires: [F.inboundManage],
   description:
-    'What waits for a person in FBA today, as the FBA › Today and Exceptions pages show it: the sends that need a decision, what the last night did, the '
-    + 'days of cover per market, the space at Amazon, bookings that can still be voided, and the open exceptions with their fixes. With proposalId: one '
-    + 'exception in full. Claude reads the fixes; a person decides them in Nexus.',
+    'What waits for a person in FBA today, as the FBA › Today and Exceptions pages show it: the proposals to decide (needsYou.cards), the sends to act on '
+    + '(needsYou.sends: a draft not sent, a price to choose, labels to print, stopped), the SKUs low at Amazon with nothing on a send yet (low; null = could '
+    + 'not be checked, never none), what the last night did, the days of cover per market, the space at Amazon, '
+    + 'bookings that can still be voided, and the open exceptions with their fixes. With proposalId: one exception in full. Claude reads the fixes; a '
+    + 'person decides them in Nexus.',
   handler: (args, ctx) => fbaRead(ctx, async () => {
     const a = args as { proposalId?: string; code?: string; marketplace?: string; limit?: number; cursor?: string }
     if (a.proposalId) return { exception: await readException(a.proposalId, { isOwner: ctx.isOwner === true }) }

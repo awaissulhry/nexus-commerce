@@ -121,6 +121,10 @@ export function confirmLinesSaidOf(record: DraftRecord, asks: readonly LineAsk[]
 /** The Promised field as the window opens: the day the customer wants, when it is not past; else empty (the person types it). */
 export const promiseStartOf = (requested: string | null | undefined, today: string): string => (requested && requested.slice(0, 10) >= today ? requested.slice(0, 10) : '')
 
+/** What the Promised field holds, in words: the day the customer asked for, nothing yet (pick one); a day the person typed says itself. */
+export const promiseHintOf = (promise: string, requested: string | null | undefined): 'cf.promiseAsked' | 'cf.promisePick' | null =>
+  promise.trim() === '' ? 'cf.promisePick' : promise.trim() === requested?.slice(0, 10) ? 'cf.promiseAsked' : null
+
 /**
  * Why the promised day cannot be sent (a key of the flow's words): empty, or a day in the past; null: it can. owr-s2-ov2a (BLOCKS
  * A14): "No date yet" (`noDate`) sends none — the server takes an order without one; the day is promised later on the order.

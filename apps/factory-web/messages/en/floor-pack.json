@@ -58,7 +58,8 @@
   },
   "released": {
     "batches": "Released by quality: only released garments are on this shipment (batch {batches}).",
-    "plain": "Released by quality: only released garments are on this shipment."
+    "plain": "Released by quality: only released garments are on this shipment.",
+    "notAll": "Quality has not released every garment on this shipment yet."
   },
   "pack": {
     "unpack": "Unpack"

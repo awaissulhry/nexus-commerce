@@ -241,6 +241,8 @@ export interface AcceptBody {
   readonly version: number
   /** Our words to the customer (optional on an accept). */
   readonly answer: string | null
+  /** Sales' accept: why, as the order and its history keep it (left out: the ask's own words). */
+  readonly reason?: string
   /** RUSH only: "Accept and rush the floor" (true) or "Accept as urgent" (false). */
   readonly rushFloor?: boolean
   /** F-SA-241 (B-SA-042, R1): what happens to the pieces already cut beyond the new figures (Sales' accept; required when it leaves some). */
@@ -260,7 +262,7 @@ export async function acceptProduction(api: ApiClient, requestId: string, body: 
 /** Sales' accept (CHANGE, CANCEL, SPLIT_SHIPMENT): the amendment, the cancel or close-short, ship what is ready. */
 export function acceptSales(api: ApiClient, requestId: string, body: AcceptBody, idempotencyKey: string = newIdempotencyKey()): Promise<SalesAccept> {
   // F-SA-241: the extra pieces' outcome goes only when one is chosen (an accept that leaves none sends nothing).
-  const sent = { version: body.version, answer: answerOrNull(body.answer), ...(body.extraOutcome ? { extraOutcome: body.extraOutcome } : {}), ...(body.override ? { override: body.override } : {}) }
+  const sent = { version: body.version, answer: answerOrNull(body.answer), ...(body.reason ? { reason: body.reason } : {}), ...(body.extraOutcome ? { extraOutcome: body.extraOutcome } : {}), ...(body.override ? { override: body.override } : {}) }
   return api.post(`/sales/change-requests/${encodeURIComponent(requestId)}/accept`, { body: sent, schema: salesAcceptSchema, idempotencyKey })
 }
 
@@ -275,7 +277,8 @@ const stepRef = z.object({ type: z.string(), id: z.string(), number: z.string().
 
 export const applyPlanSchema = z.object({
   asOf: z.string(),
-  request: z.object({ id: z.string(), kind: z.enum(ORDER_REQUEST_KINDS), status: z.enum(REQUEST_STATUSES), version: z.number(), orderId: z.string(), orderNumber: z.string() }),
+  /** `cancelsOrder`: Accept cancels the whole order (false once some of it shipped: Accept closes the rest). An older server sends none. */
+  request: z.object({ id: z.string(), kind: z.enum(ORDER_REQUEST_KINDS), status: z.enum(REQUEST_STATUSES), version: z.number(), orderId: z.string(), orderNumber: z.string(), cancelsOrder: z.boolean().optional() }),
   /** Why there are no steps (refused, withdrawn, a production ask); null: the steps say it. */
   words: words.nullable(),
   floor: z

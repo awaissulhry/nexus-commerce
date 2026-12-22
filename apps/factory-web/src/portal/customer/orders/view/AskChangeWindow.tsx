@@ -1,5 +1,6 @@
 'use client'
 
+import NextLink from 'next/link'
 import type { ReactNode } from 'react'
 import { ArrowLeftRight, ChevronRight, Columns3, MessageSquare, X } from 'lucide-react'
 import { Modal } from '../../../../lib/i18n/ds-parts'
@@ -11,7 +12,7 @@ import '../../../../lib/order-claim/claim-window.css' // owr-s2-33: the choice c
  * owr-s2-17 (look S2-6, walk 40; prototype app.js `askchg` window: `micon t-blue` swap, "Ask for a change", "Your order 14 · <subject>")
  * — the band's ONE "Ask for a change…" opens this window as the design draws it: one sentence ("The factory confirmed this order. So a
  * change is an ask: the factory says yes or no. Nothing changes before that.") and three doors, each a choice card with its icon tile,
- * its words and a chevron — Change a line (the sheet: type the new value) · Ask a question (the chat of this order) · Ask to cancel the
+ * its words and a chevron — Change a line (THIS order's Lines tab: type the new value) · Ask a question (the chat of this order) · Ask to cancel the
  * order (the cancel ask). No steps, no foot, no "Make it urgent", no "Report a problem" (the design's band has none: a problem with a
  * parcel is Shipments' "Report a complaint or a return…"). A door that is not this person's says why on the card (a colleague who may
  * order asks). Draws its model; fetches nothing.
@@ -21,8 +22,8 @@ export interface AskChangeWindowModel {
   readonly open: boolean
   /** "Your order 14 · <subject>" — the customer's own number, never an office series. */
   readonly subtitle: string
-  /** The orders sheet, where a confirmed line's new value is typed (an ask). */
-  readonly sheetHref: string
+  /** This order's Lines tab, where a confirmed line's new value is typed (an ask). */
+  readonly linesHref: string
   /** Why "Change a line" / "Ask to cancel the order" are not this person's (words), or null. */
   readonly askHeld: string | null
   /** Why "Ask to cancel the order" cannot be asked now (the order's own rule, in words), or null. */
@@ -31,8 +32,8 @@ export interface AskChangeWindowModel {
 
 export interface AskChangeWindowActions {
   readonly onClose: () => void
-  /** "Change a line": the page goes to the sheet (a link; the window closes on the way). */
-  readonly onSheet?: () => void
+  /** "Change a line": this order's Lines tab opens (a link; the window closes on the way). */
+  readonly onLines?: () => void
   /** "Ask a question": the chat panel at this order. */
   readonly onChat?: () => void
   /** "Ask to cancel the order": the cancel ask (its own window with the fee and the lines). */
@@ -66,9 +67,9 @@ export function AskChangeBody({ model, actions }: { model: AskChangeWindowModel;
     )
     if (href && !held) {
       return (
-        <a className="fw-pord-choice" href={href} data-choice={key} onClick={() => onPick?.()}>
+        <NextLink className="fw-pord-choice" href={href} data-choice={key} onClick={() => onPick?.()}>
           {body}
-        </a>
+        </NextLink>
       )
     }
     return (
@@ -82,7 +83,7 @@ export function AskChangeBody({ model, actions }: { model: AskChangeWindowModel;
       <p className="fw-pord-choice-lead">{t('askChange.lead')}</p>
       <div className="fw-pord-choices">
         {/* owr-s2-36 (look round 6 M-40; P/app.js askchg `ic('kanban')`: a box with two lines down) — the columns icon. */}
-        {door('line', <Columns3 size={17} />, model.askHeld, actions.onSheet, model.sheetHref)}
+        {door('line', <Columns3 size={17} />, model.askHeld, actions.onLines, model.linesHref)}
         {door('question', <MessageSquare size={17} />, null, actions.onChat)}
         {door('cancel', <X size={17} />, model.askHeld ?? model.cancelHeld, actions.onCancel)}
       </div>

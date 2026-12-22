@@ -8,6 +8,8 @@
  *              is never written.
  *   twice      a second "Mark shipped" of the same shipment is a no-op that answers the plan: no second movement.
  *   refusals   one tracking number per box (unknown, missing, twice, empty); only when the plan is ready to ship.
+ *   one press  (Easy Send) markPlanShipped marks every shipment of the send: each stands on its own, a failed one is named
+ *              with its reason and the next press finishes only that one; what Amazon cancelled stays in the warehouse.
  *   partnered  (FB-1) an Amazon-partnered shipment needs no tracking (absent or empty list); rows sent are ignored (not stored);
  *              the tracking the runner already read from Amazon is kept.
  *   guard      FBA_TRANSFER_OUT / FBA_TRANSFER_IN are refused at an AMAZON_FBA and a SHOPIFY_LOCATION location.
@@ -39,7 +41,7 @@ vi.mock('../../lib/queue.js', () => {
   }
 })
 vi.mock('../product-read-cache.service.js', () => ({ productReadCacheService: { refresh: vi.fn(async () => undefined), refreshMany: vi.fn(async () => undefined), refreshInTransaction: vi.fn(async () => undefined) } }))
-const s = vi.hoisted(() => ({ account: '', labels: [] as unknown[], labelError: null as string | null }))
+const s = vi.hoisted(() => ({ account: '', labels: [] as unknown[], labelError: null as string | null, breakFor: null as string | null }))
 vi.mock('../../lib/amazon-sp-client.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/amazon-sp-client.js')>()),
   amazonAccount: vi.fn(async () => { if (!s.account) throw new Error('no Amazon account'); return { id: s.account } }),
@@ -52,10 +54,19 @@ vi.mock('../fba-inbound.service.js', async (importOriginal) => ({
     return { downloadUrl: 'https://labels.example.test/fresh.pdf' }
   }),
 }))
-vi.mock('../stock-movement.service.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../stock-movement.service.js')>()),
-  recascadeProduct: vi.fn(async () => ({ ok: true })),
-}))
+vi.mock('../stock-movement.service.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../stock-movement.service.js')>()
+  return {
+    ...real,
+    recascadeProduct: vi.fn(async () => ({ ok: true })),
+    // `breakFor`: the movement of this shipment is written, then the database fails (nothing of it may stay).
+    applyStockMovementInTx: async (...args: Parameters<typeof real.applyStockMovementInTx>) => {
+      const result = await real.applyStockMovementInTx(...args)
+      if (s.breakFor && args[1].referenceId === s.breakFor) throw new Error('connection reset by 10.0.0.7')
+      return result
+    },
+  }
+})
 vi.mock('./contract.js', () => {
   const HTTP: Record<string, number> = { NOT_FOUND: 404, REFUSED: 400, WRONG_STATE: 409, OPTION_UNKNOWN: 400, OPTIONS_EXPIRED: 409, NEEDS_PERSON: 403, TRACKING_INVALID: 400, LABELS_UNAVAILABLE: 409, NOT_BUILT: 501 }
   class FbaSendError extends Error {
@@ -145,7 +156,7 @@ beforeAll(async () => {
   })
 }, 180_000)
 
-beforeEach(() => { vi.mocked(dispatchFbaPlan).mockClear(); s.labels.length = 0; s.labelError = null })
+beforeEach(() => { vi.mocked(dispatchFbaPlan).mockClear(); s.labels.length = 0; s.labelError = null; s.breakFor = null })
 afterAll(async () => { vi.unstubAllEnvs(); await database?.close() })
 
 describe('markShipped — the units leave the From warehouse', () => {
@@ -272,5 +283,156 @@ describe('labelsFor — a fresh link per click', () => {
     const empty = await inside(() => db().fBAShipment.create({ data: { shipmentId: 'FBA15TEST3', destinationFC: 'MXP5', planRowId: ids.plan } }))
     expect(await caught(() => inside(() => ship.labelsFor(empty.id)))).toMatchObject({ code: 'LABELS_UNAVAILABLE' })
     expect(await caught(() => inside(() => ship.labelsFor('nope')))).toMatchObject({ code: 'NOT_FOUND' })
+  })
+})
+
+describe('markPlanShipped — one press for every shipment of the send', () => {
+  const PARTNERED = { transportationOptionId: 'to-p', carrierName: 'UPS', carrierCode: 'UPSN', shippingMode: 'GROUND_SMALL_PARCEL', shippingSolution: 'AMAZON_PARTNERED_CARRIER', deliveryWindow: null, quote: { code: 'EUR', amount: 24.5 } }
+  let n = 0
+  /** A new SKU with 20 units, sent as loose units: one shipment of one mixed box per entry of `units`. */
+  const make = async (units: number[], partnered = true) => {
+    const tag = `P${++n}`, sku = `TEST-ALL-${tag}`
+    const productId = await inside(async () => {
+      const d = db()
+      const id = (await d.product.create({ data: { sku, name: sku, basePrice: '10.00', weightValue: '0.5', weightUnit: 'kg', totalStock: 20 } as never })).id
+      await d.stockLevel.create({ data: { productId: id, locationId: ids.main, quantity: 20, reserved: 0, available: 20 } })
+      await d.productPackage.create({ data: { productId: id, fbaPrepOwner: 'SELLER', fbaLabelOwner: 'SELLER' } })
+      await d.channelListing.create({ data: { productId: id, channel: 'AMAZON', marketplace: 'IT', region: 'IT', channelMarket: 'AMAZON_IT', channelConnectionId: ids.account, aliasKey: '',
+        listingStatus: 'ACTIVE', isPublished: true, fulfillmentMethod: 'FBA' } as never })
+      return id
+    })
+    const total = units.reduce((sum, u) => sum + u, 0)
+    const { planId } = await inside(() => send.createSendPlan({ from: 'TEST-MAIN', market: 'IT', readyToShipOn: nextWorkingDay(send.romeToday()), lines: [{ productId, cases: [], looseUnits: total }] }, person, 'matrix'))
+    const shipments = await inside(async () => {
+      const d = db()
+      const out: Array<{ id: string; fba: string; boxId: string }> = []
+      for (const [i, quantity] of units.entries()) {
+        const fba = `FBA15${tag}S${i + 1}`, boxId = `${fba}U000001`
+        const row = await d.fBAShipment.create({ data: {
+          shipmentId: fba, destinationFC: `FC${i + 1}`, planRowId: planId, amazonShipmentId: `sh-${fba}`, sourceLocationId: ids.main, createdAt: new Date(Date.UTC(2026, 9, 8, 8, i)),
+          boxes: [{ boxId, kind: 'mixed', lengthCm: 60, widthCm: 40, heightCm: 40, weightKg: 2, items: [{ msku: sku, quantity }] }] as never,
+          ...(partnered ? { transport: PARTNERED as never } : {}), items: { create: [{ productId, quantitySent: quantity }] } } })
+        out.push({ id: row.id, fba, boxId })
+      }
+      await d.fbaInboundPlanV2.update({ where: { id: planId }, data: { status: 'READY_TO_SHIP', currentStep: 'TRACKING', planId: `wf-${tag}`, confirmedBy: 'u-owner', confirmedAt: new Date() } })
+      return out
+    })
+    vi.mocked(dispatchFbaPlan).mockClear() // making the plan asked the job once
+    return { productId, planId, shipments }
+  }
+  const press = (planId: string, body: unknown = {}, who = person) => inside(() => ship.markPlanShipped(planId, body as never, who))
+  const results = (answer: { shipments: Array<{ result: string }> }) => answer.shipments.map((row) => row.result)
+  const typed = (...boxIds: string[]) => ({ tracking: boxIds.map((boxId) => ({ boxId, trackingId: `T-${boxId}` })) })
+
+  it('one press marks all three; the units leave once; the job is asked once', async () => {
+    const p = await make([2, 3, 4])
+    const answer = await press(p.planId)
+    expect(answer).toMatchObject({ done: true, message: null, plan: { id: p.planId, status: 'SHIPPED', shippedUnits: 9 } })
+    expect(answer.shipments).toEqual(p.shipments.map((x, i) => ({ id: x.id, shipmentConfirmationId: x.fba, destinationFc: `FC${i + 1}`, result: 'SHIPPED', code: null, words: null, missingBoxIds: [] })))
+    expect(await level(p.productId)).toMatchObject({ quantity: 11, reserved: 0, available: 11 })
+    expect((await movements(p.productId)).map((m) => m.change).sort()).toEqual([-2, -3, -4])
+    expect(dispatchFbaPlan).toHaveBeenCalledTimes(1)
+    // Pressed again: nothing moves, the first person stays the one who shipped.
+    vi.mocked(dispatchFbaPlan).mockClear()
+    const again = await press(p.planId, {}, { actor: 'second@example.test', userId: 'u-2' })
+    expect(again).toMatchObject({ done: true, message: null })
+    expect(results(again)).toEqual(['ALREADY', 'ALREADY', 'ALREADY'])
+    expect(again.plan.shipments.every((x) => x.shippedBy === 'owner@example.test')).toBe(true)
+    expect(await movements(p.productId)).toHaveLength(3)
+    expect(dispatchFbaPlan).not.toHaveBeenCalled()
+  })
+
+  it('a shipment marked before is left alone: only the other one leaves', async () => {
+    const p = await make([2, 3])
+    await inside(() => ship.markShipped(p.shipments[0].id, {}, person))
+    const answer = await press(p.planId)
+    expect(results(answer)).toEqual(['ALREADY', 'SHIPPED'])
+    expect(answer).toMatchObject({ done: true, plan: { status: 'SHIPPED' } })
+    expect(await level(p.productId)).toMatchObject({ quantity: 15, reserved: 0 })
+    expect(await movements(p.productId)).toHaveLength(2)
+  })
+
+  it('own carrier: a box without a number holds only its shipment, and is named; the next press finishes only that one', async () => {
+    const p = await make([2, 3, 4], false)
+    const [one, two, three] = p.shipments
+    const answer = await press(p.planId, { tracking: [...typed(one.boxId, three.boxId).tracking, { boxId: two.boxId, trackingId: ' ' }] })
+    expect(results(answer)).toEqual(['SHIPPED', 'FAILED', 'SHIPPED'])
+    expect(answer.shipments[1]).toMatchObject({ code: 'TRACKING_INVALID', words: `Tracking missing for box ${two.boxId}`, missingBoxIds: [two.boxId] })
+    expect(answer.done).toBe(false)
+    expect(answer.message).toContain('2 of 3')
+    expect(answer.message).toContain(two.fba)
+    expect(answer.message).toContain(two.boxId)
+    expect(answer.plan.status).toBe('READY_TO_SHIP')
+    expect(await level(p.productId)).toMatchObject({ quantity: 14, reserved: 3, available: 11 })
+    // The window still holds every number: those of the marked shipments change nothing.
+    const next = await press(p.planId, typed(one.boxId, two.boxId, three.boxId))
+    expect(results(next)).toEqual(['ALREADY', 'SHIPPED', 'ALREADY'])
+    expect(next).toMatchObject({ done: true, message: null, plan: { status: 'SHIPPED' } })
+    expect(next.plan.shipments.find((x) => x.id === two.id)?.tracking).toMatchObject({ source: 'TYPED', boxes: [{ boxId: two.boxId, trackingId: `T-${two.boxId}` }] })
+    expect(await level(p.productId)).toMatchObject({ quantity: 11, reserved: 0 })
+    expect(await movements(p.productId)).toHaveLength(3)
+  })
+
+  it('no number at all: nothing leaves, every shipment says which boxes miss one', async () => {
+    const p = await make([2, 3], false)
+    const answer = await press(p.planId)
+    expect(answer.shipments.map((row) => row.missingBoxIds)).toEqual(p.shipments.map((x) => [x.boxId]))
+    expect(answer).toMatchObject({ done: false, plan: { status: 'READY_TO_SHIP' } })
+    expect(await movements(p.productId)).toEqual([])
+    expect(dispatchFbaPlan).not.toHaveBeenCalled()
+  })
+
+  it('too few units on the shelf stops one shipment, with the count to check; the others stand', async () => {
+    const p = await make([2, 9, 3])
+    const at = await level(p.productId)
+    const count = (quantity: number, reserved: number) => inside(() => db().stockLevel.update({ where: { id: at.id }, data: { quantity, reserved, available: quantity - reserved } }))
+    await count(8, 14)
+    const answer = await press(p.planId)
+    expect(results(answer)).toEqual(['SHIPPED', 'FAILED', 'SHIPPED'])
+    expect(answer.shipments[1]).toMatchObject({ code: 'REFUSED', missingBoxIds: [] })
+    expect(answer.shipments[1].words).toMatch(/^9 units leave, but only 6 are on hand/)
+    expect(await movements(p.productId)).toHaveLength(2)
+    const left = await level(p.productId)
+    expect(left.quantity).toBe(3)
+    await count(12, left.reserved)
+    expect(results(await press(p.planId))).toEqual(['ALREADY', 'SHIPPED', 'ALREADY'])
+    expect((await level(p.productId)).quantity).toBe(3)
+  })
+
+  it('a database fault on one shipment leaves nothing half done and does not stop the others; its words name no internals', async () => {
+    const p = await make([2, 3, 4])
+    s.breakFor = p.shipments[1].id
+    const answer = await press(p.planId)
+    expect(results(answer)).toEqual(['SHIPPED', 'FAILED', 'SHIPPED'])
+    expect(answer.shipments[1].words).toBeTruthy()
+    expect(JSON.stringify(answer)).not.toContain('10.0.0.7')
+    expect(await level(p.productId)).toMatchObject({ quantity: 14, reserved: 3 })
+    s.breakFor = null
+    expect(await press(p.planId)).toMatchObject({ done: true, plan: { status: 'SHIPPED' } })
+    expect(await level(p.productId)).toMatchObject({ quantity: 11, reserved: 0 })
+  })
+
+  it('a shipment Amazon cancelled is not marked: its units stay in the warehouse', async () => {
+    const p = await make([2, 3, 4])
+    await inside(() => db().fBAShipment.update({ where: { id: p.shipments[0].id }, data: { amazonStatus: 'DELETED' } }))
+    await inside(() => db().fBAShipment.update({ where: { id: p.shipments[2].id }, data: { status: 'CANCELLED' } }))
+    const answer = await press(p.planId)
+    expect(results(answer)).toEqual(['CANCELLED', 'SHIPPED', 'CANCELLED'])
+    expect(answer).toMatchObject({ done: true, message: null })
+    expect(await movements(p.productId)).toEqual([expect.objectContaining({ change: -3, referenceId: p.shipments[1].id })])
+    expect(await level(p.productId)).toMatchObject({ quantity: 17, reserved: 6 })
+  })
+
+  it('refused as a whole, with nothing marked: no such plan, not ready to ship, a box that is not of this send or is named twice', async () => {
+    const p = await make([2, 3], false)
+    const [one, two] = p.shipments
+    expect(await caught(() => press('no-such-plan'))).toMatchObject({ code: 'NOT_FOUND' })
+    for (const body of [typed(one.boxId, two.boxId, 'FBA15OTHERU000001'), typed(one.boxId, two.boxId, one.boxId), { tracking: 'T1' }]) {
+      expect(await caught(() => press(p.planId, body))).toMatchObject({ code: 'TRACKING_INVALID' })
+    }
+    await inside(() => db().fbaInboundPlanV2.update({ where: { id: p.planId }, data: { status: 'CONFIRMING', currentStep: 'LABELS' } }))
+    expect(await caught(() => press(p.planId, typed(one.boxId, two.boxId)))).toMatchObject({ code: 'WRONG_STATE' })
+    expect(await movements(p.productId)).toEqual([])
+    expect(await level(p.productId)).toMatchObject({ quantity: 20, reserved: 5 })
   })
 })

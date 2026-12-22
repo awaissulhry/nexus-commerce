@@ -2,8 +2,8 @@
 
 /**
  * FBA v3 FW-3 — Replenishment › Supply desk (boards X19 desktop, X20 phone): a VIEW on Replenishment. Every SKU at risk,
- * own and at Amazon, and the page that takes the next step. Nothing is decided here: no Draft PO, no send, never an
- * Amazon FBA quantity; each row's one link opens the page that acts at that SKU.
+ * own and at Amazon, and the page that takes the next step. No Draft PO and never an Amazon FBA quantity here: each row's
+ * one link opens the page that acts at that SKU, and a send to Amazon is one press that makes its draft (easy send).
  *
  *   Header      "Supply desk" · LiveNote · Send to FBA · By supplier (phone: Refresh + Send to FBA icons)
  *   At risk     the DS SupplyLadderBar on Out · Critical · Low (a part is the filter) + Where chips (All · Own only ·
@@ -53,11 +53,13 @@ import { SKU_WINDOW } from '../_lib/replParams'
 import { REPL_ROOT } from '../_lib/replRoutes'
 import { useOpenFamilies } from '../_lib/useOpenFamilies'
 import { useTreeTicks } from '../_lib/useTreeTicks'
+import { NO_PERMISSION } from '../../outbound/fba/fbaShipments'
+import { SendNeedButton, useSendNeed } from '../../outbound/fba/send/SendNeedButton'
 import { ReplFrame } from '../_shell/ReplShell'
 import { COLUMN_SPECS, DEFAULT_VISIBLE, NextWords, deskColumns, type DeskRow, type DeskVerbs } from './deskColumns'
 import {
   AT_RISK_LEVELS, DEFAULT_DESK, DESK_FAMILY, SORT_CHOICES, WHERE_LANES, actsInWords, addressHasDeskKeys, atRiskSummary, deskAddress, deskCsv,
-  deskListUrl, deskQuery, hasFilters, pageCards, pageCardsLine, shownSize, shownWords, whereChips, whereCountsOf, worstWords,
+  deskListUrl, deskQuery, hasFilters, pageCards, pageCardsLine, sendPress, shownSize, shownWords, whereChips, whereCountsOf, worstWords,
   type AtRiskLevel, type DeskSort, type DeskState,
 } from './deskModel'
 import s from './desk.module.css'
@@ -148,9 +150,14 @@ function SupplyDeskPage() {
   })
   const shown = tree.data
   const toggleRow = tree.toggle
-  const verbsRef = useRef<DeskVerbs>({ windowHref: hrefFor, tree: tree.control })
-  verbsRef.current = { windowHref: hrefFor, tree: tree.control }
-  const columnDefs = useMemo(() => deskColumns(verbsRef), [])
+  // A send to Amazon is one press here ("Send 25 units" makes the draft and opens it).
+  const sendHeld = !authed || has('inbound.manage') ? null : NO_PERMISSION
+  const onSendFailed = useCallback((words: string) => toast(words, 'warning'), [toast])
+  const sendNeed = useSendNeed(onSendFailed)
+  const verbs: DeskVerbs = { windowHref: hrefFor, tree: tree.control, sendHeld, onSendFailed }
+  const verbsRef = useRef<DeskVerbs>(verbs)
+  verbsRef.current = verbs
+  const columnDefs = useMemo(() => deskColumns(verbsRef), [sendHeld]) // eslint-disable-line react-hooks/exhaustive-deps -- its cells read the ref
   const apiRef = useRef<GridApi<DeskRow> | null>(null)
   const ticks = useTreeTicks<DeskRow>(
     useMemo(() => shown.map((d) => ({ id: d.id, leaves: d.kind === 'family' ? d.members.map((m) => m.productId) : d.child ? [] : [d.id] })), [shown]),
@@ -248,7 +255,15 @@ function SupplyDeskPage() {
     { key: 'j', label: 'Next row', run: () => moveFocus(1), repeat: true },
     { key: 'k', label: 'Previous row', run: () => moveFocus(-1), repeat: true },
     { key: 'Enter', label: 'Open the SKU', run: () => { const d = focusedRow(); if (d?.kind === 'family') toggleRow(d); else if (d) router.replace(hrefFor(d.row.sku), { scroll: false }) } },
-    { key: 'o', label: 'Open the page that acts', run: () => { const d = focusedRow(); if (d?.kind === 'sku' && d.row.next.href) router.push(d.row.next.href) } },
+    {
+      key: 'o', label: 'Send to Amazon, or open the page that acts', run: () => {
+        const d = focusedRow()
+        if (d?.kind !== 'sku') return
+        const send = sendPress(d.row)
+        if (!send) { if (d.row.next.href) router.push(d.row.next.href) } else if (sendHeld) toast(sendHeld, 'info')
+        else void sendNeed.press(send)
+      },
+    },
     ...AT_RISK_LEVELS.map((l, i) => ({ key: String(i + 1), label: `${SUPPLY_LABELS.levels[l]} only`, run: () => toggleLevel(l) })),
     { key: '0', label: 'Every level at risk', run: () => toggleLevel(null) },
     { key: 'r', label: 'Refresh', run: refresh },
@@ -411,7 +426,7 @@ function SupplyDeskPage() {
             photo={photoOf}
             cardMeta={levelPill}
             columns={CARD_COLUMNS}
-            fields={cardFields(hrefFor)}
+            fields={cardFields(hrefFor, sendHeld, onSendFailed)}
             search={<Input ref={searchRef} type="search" touch fieldClassName={s.phoneSearch} aria-label="Search SKU or title" placeholder="SKU, title" leadingIcon={<Search size={15} aria-hidden />} value={searchDraft} onChange={(e) => setSearchDraft(e.target.value)} />}
             tools={<FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={activeCount ? clearAll : undefined} activeCount={activeCount} />}
             state={read === 'failed' ? readFailed : emptyState}
@@ -518,7 +533,7 @@ const CARD_COLUMNS: ColDef<DeskRow>[] = [
 const photoOf = (d: DeskRow) => ({ src: d.kind === 'family' ? d.head.thumbnailUrl ?? d.members[0]?.thumbnailUrl ?? null : d.row.thumbnailUrl ?? d.parentPhoto })
 const levelPill = (d: DeskRow) => { const r = shownSize(d); return <SupplyLevelPill level={r.level} title={r.rule} /> }
 
-function cardFields(hrefFor: (sku: string) => string) {
+function cardFields(hrefFor: (sku: string) => string, sendHeld: string | null, onSendFailed: (words: string) => void) {
   return {
     name: {
       role: 'title' as const,
@@ -541,6 +556,8 @@ function cardFields(hrefFor: (sku: string) => string) {
       role: 'footer' as const,
       draw: (d: DeskRow) => {
         if (d.kind === 'family') return null
+        const send = sendPress(d.row)
+        if (send) return <SendNeedButton {...send} heldReason={sendHeld} onFailed={onSendFailed} phone block />
         const page = actsInWords(d.row)
         if (page && d.row.next.href) return <Button touch block asChild><Link href={d.row.next.href}>Open {page}</Link></Button>
         return <span className={s.cardSub}>{d.row.next.waits ? 'Waits' : 'Nothing to do'} · {d.row.rule}</span>

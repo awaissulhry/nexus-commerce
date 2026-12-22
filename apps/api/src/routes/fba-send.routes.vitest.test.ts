@@ -43,7 +43,8 @@ vi.mock('../services/fba-inbound/send.service.js', () => ({
   readSendDraft: vi.fn(), createSendPlan: vi.fn(), confirmChoice: vi.fn(), cancelPlan: vi.fn(), retryPlan: vi.fn(),
 }))
 vi.mock('../services/fba-inbound/draft.service.js', () => ({ addToDraft: vi.fn(), updateDraft: vi.fn(), deleteDraft: vi.fn(), sendDraft: vi.fn() }))
-vi.mock('../services/fba-inbound/ship.service.js', () => ({ markShipped: vi.fn(), labelsFor: vi.fn() }))
+vi.mock('../services/fba-inbound/draft-from-need.service.js', () => ({ draftFromNeed: vi.fn() }))
+vi.mock('../services/fba-inbound/ship.service.js', () => ({ markShipped: vi.fn(), markPlanShipped: vi.fn(), labelsFor: vi.fn() }))
 vi.mock('../services/fba-inbound/plan-detail.service.js', () => ({ readPlanDetail: vi.fn() }))
 vi.mock('../services/fba-inbound/read.service.js', () => ({
   readPlans: vi.fn(), readPlan: vi.fn(), readPlanList: vi.fn(),
@@ -56,9 +57,10 @@ import { permissionForRoute } from '../lib/auth/permissions-manifest.js'
 import { rbacHook } from '../lib/auth/rbac-hook.js'
 import { COMMAND_SCOPE_ROUTES, registerCommandIdempotency } from '../lib/command-idempotency.js'
 import {
-  addToDraft, cancelPlan, confirmChoice, createSendPlan, deleteDraft, FbaSendError, labelsFor, markShipped, readPlanDetail, readPlanList, readSendDraft,
+  addToDraft, cancelPlan, confirmChoice, createSendPlan, deleteDraft, FbaSendError, labelsFor, markPlanShipped, markShipped, readPlanDetail, readPlanList, readSendDraft,
   retryPlan, sendDraft, updateDraft,
 } from '../services/fba-inbound/contract.js'
+import { draftFromNeed } from '../services/fba-inbound/draft-from-need.service.js'
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
 const MANAGER = [F.inboundManage].join(',')
@@ -101,14 +103,22 @@ afterAll(async () => {
 describe('/api/fba/inbound — Send to FBA', () => {
   it('GET send-draft: the ids (comma list), From and market reach readSendDraft; no ids → 400; a refusal answers its status', async () => {
     vi.mocked(readSendDraft).mockResolvedValueOnce({ market: 'IT' } as never)
-    expect(await call('GET', '/api/fba/inbound/send-draft?productIds=a,b&from=TEST-MAIN&market=it')).toEqual({ status: 200, body: { market: 'IT' } })
-    expect(readSendDraft).toHaveBeenCalledWith({ productIds: ['a', 'b'], planId: null, from: 'TEST-MAIN', market: 'it' })
+    expect(await call('GET', '/api/fba/inbound/send-draft?productIds=a,b&from=TEST-MAIN&market=it')).toEqual({ status: 200, body: { market: 'IT', unitFactsBlocked: FBA_SEND_COPY.unitFacts.askEditor } })
+    expect(readSendDraft).toHaveBeenCalledWith({ productIds: ['a', 'b'], planId: null, from: 'TEST-MAIN', market: 'it', readListing: false })
     expect((await call('GET', '/api/fba/inbound/send-draft')).status).toBe(400)
     vi.mocked(readSendDraft).mockResolvedValueOnce({ draftId: 'draft-1' } as never)
-    expect((await call('GET', '/api/fba/inbound/send-draft?planId=draft-1')).body).toEqual({ draftId: 'draft-1' })
-    expect(readSendDraft).toHaveBeenLastCalledWith({ productIds: [], planId: 'draft-1', from: null, market: null })
+    expect((await call('GET', '/api/fba/inbound/send-draft?planId=draft-1')).body).toMatchObject({ draftId: 'draft-1' })
+    expect(readSendDraft).toHaveBeenLastCalledWith({ productIds: [], planId: 'draft-1', from: null, market: null, readListing: false })
     vi.mocked(readSendDraft).mockRejectedValueOnce(new FbaSendError('NOT_FOUND', 'Product not found'))
     expect(await call('GET', '/api/fba/inbound/send-draft?productIds=x')).toEqual({ status: 404, body: { ok: false, code: 'NOT_FOUND', error: 'Product not found', problems: [] } })
+  })
+
+  it('GET send-draft: a person who may edit products gets a working weight field, anyone else the words; readListing=1 asks for the listing', async () => {
+    vi.mocked(readSendDraft).mockResolvedValue({ market: 'IT' } as never)
+    const read = async (permissions: string) => (await call('GET', '/api/fba/inbound/send-draft?productIds=a&readListing=1', undefined, { 'x-test-permissions': permissions })).body.unitFactsBlocked
+    expect(await read([F.inboundManage, F.productsEdit].join(','))).toBeNull()
+    expect(await read(MANAGER)).toBe('Ask someone who may edit products')
+    expect(readSendDraft).toHaveBeenLastCalledWith(expect.objectContaining({ readListing: true }))
   })
 
   it('POST drafts ("Add to draft"): 200 { planId } as the signed-in person, source matrix; one Idempotency-Key runs once; the old POST plans is gone', async () => {
@@ -123,6 +133,23 @@ describe('/api/fba/inbound — Send to FBA', () => {
     expect((await call('POST', '/api/fba/inbound/drafts', body, { 'idempotency-key': 'add-refused' })).status).toBe(400)
     expect((await call('POST', '/api/fba/inbound/plans', body)).status).toBe(404)
     expect(createSendPlan).not.toHaveBeenCalled()
+  })
+
+  it('POST drafts/from-need ("Send 36 units"): the answer as the service gives it, also with no draft; one Idempotency-Key runs once', async () => {
+    const answer = { planId: 'draft-1', units: 36, lines: [], leftOut: [], message: null }
+    vi.mocked(draftFromNeed).mockResolvedValue(answer as never)
+    const body = { from: 'TEST-MAIN', market: 'IT', productIds: ['a'] }
+    const first = await call('POST', '/api/fba/inbound/drafts/from-need', body, { 'idempotency-key': 'need-once' })
+    expect(first).toEqual({ status: 200, body: answer })
+    expect(draftFromNeed).toHaveBeenCalledWith(body, WHO)
+    expect(await call('POST', '/api/fba/inbound/drafts/from-need', body, { 'idempotency-key': 'need-once' })).toEqual(first)
+    expect(draftFromNeed).toHaveBeenCalledTimes(1)
+    vi.mocked(draftFromNeed).mockResolvedValueOnce({ ...answer, planId: null, units: 0, message: 'No SKU needs units' } as never)
+    expect(await call('POST', '/api/fba/inbound/drafts/from-need')).toMatchObject({ status: 200, body: { planId: null, message: 'No SKU needs units' } })
+    expect(draftFromNeed).toHaveBeenLastCalledWith({}, WHO)
+    vi.mocked(draftFromNeed).mockRejectedValueOnce(new FbaSendError('REFUSED', FBA_SEND_COPY.problem.notWarehouse))
+    expect(await call('POST', '/api/fba/inbound/drafts/from-need', { from: 'X' })).toEqual({ status: 400, body: { ok: false, code: 'REFUSED', error: FBA_SEND_COPY.problem.notWarehouse, problems: [] } })
+    expect((await call('POST', '/api/fba/inbound/drafts/from-need', body, { 'x-test-permissions': VIEWER })).status).toBe(403)
   })
 
   it('PATCH / DELETE a draft and "Send to Amazon" (202, one Idempotency-Key runs once); DRAFT_EXISTS and WRONG_STATE are 409', async () => {
@@ -161,10 +188,15 @@ describe('/api/fba/inbound — Send to FBA', () => {
   })
 
   it('choice / cancel / retry: the person reaches the service; WRONG_STATE 409, OPTION_UNKNOWN 400, OPTIONS_EXPIRED 409', async () => {
-    const choice = { placementOptionId: 'po-1', shipments: [{ shipmentId: 'sh-1', transportationOptionId: 'to-1', deliveryWindowOptionId: 'dw-1' }] }
+    const shownPrice = { carrierCents: 2_340, feeCents: 0, currency: 'EUR' }
+    const choice = { placementOptionId: 'po-1', shipments: [{ shipmentId: 'sh-1', transportationOptionId: 'to-1', deliveryWindowOptionId: 'dw-1' }], shownPrice }
     vi.mocked(confirmChoice).mockResolvedValueOnce({ ...VIEW, status: 'CONFIRMING' } as never)
-    expect(await call('POST', '/api/fba/inbound/plans/plan-1/choice', choice, { 'idempotency-key': 'choice-1' })).toEqual({ status: 200, body: { ...VIEW, status: 'CONFIRMING' } })
-    expect(confirmChoice).toHaveBeenCalledWith('plan-1', choice, WHO)
+    const booked = await call('POST', '/api/fba/inbound/plans/plan-1/choice', choice, { 'idempotency-key': 'choice-1' })
+    expect(booked).toEqual({ status: 200, body: { ...VIEW, status: 'CONFIRMING' } })
+    expect(confirmChoice).toHaveBeenCalledWith('plan-1', choice, WHO, { agreed: shownPrice, inWindow: true })
+    // A double press with its one key books once.
+    expect(await call('POST', '/api/fba/inbound/plans/plan-1/choice', choice, { 'idempotency-key': 'choice-1' })).toEqual(booked)
+    expect(confirmChoice).toHaveBeenCalledTimes(1)
     // Who is the Owner comes from the session only (an Amazon fee is the Owner's to accept), never from the body.
     await call('POST', '/api/fba/inbound/plans/plan-1/choice', { ...choice, isOwner: true })
     expect(vi.mocked(confirmChoice).mock.lastCall![2]).toEqual(WHO)
@@ -191,6 +223,18 @@ describe('/api/fba/inbound — Send to FBA', () => {
     expect(retryPlan).toHaveBeenCalledTimes(1)
   })
 
+  it('choice without the price the button showed (an old browser tab), or with a price that is not one: refused, nothing reaches the booking', async () => {
+    const choice = { placementOptionId: 'po-1', shipments: [{ shipmentId: 'sh-1', transportationOptionId: 'to-1', deliveryWindowOptionId: null }] }
+    const price = { carrierCents: 2_340, feeCents: 0, currency: 'EUR' }
+    // `agreed` is the server's own field: it never stands for the price that was shown.
+    for (const wrong of [{}, { agreed: price }, { shownPrice: null }, { shownPrice: 2_340 }, { shownPrice: { ...price, carrierCents: 23.4 } }, { shownPrice: { ...price, carrierCents: -1 } }, { shownPrice: { ...price, feeCents: '0' } }, { shownPrice: { ...price, currency: '' } }]) {
+      const answer = await call('POST', '/api/fba/inbound/plans/plan-1/choice', { ...choice, ...wrong }, { 'x-test-owner': '1' })
+      expect(answer).toEqual({ status: 400, body: { ok: false, code: 'REFUSED', error: FBA_SEND_COPY.noShownPrice, problems: [] } })
+    }
+    expect(FBA_SEND_COPY.noShownPrice).toContain('Reload the page')
+    expect(confirmChoice).not.toHaveBeenCalled()
+  })
+
   it('shipments: labels answer a fresh link (409 when unavailable); shipped passes the tracking and the person', async () => {
     vi.mocked(labelsFor).mockResolvedValueOnce({ downloadUrl: 'https://labels.example.test/a.pdf' })
     expect(await call('GET', '/api/fba/inbound/shipments/s-1/labels')).toEqual({ status: 200, body: { downloadUrl: 'https://labels.example.test/a.pdf' } })
@@ -206,8 +250,26 @@ describe('/api/fba/inbound — Send to FBA', () => {
     expect((await call('POST', '/api/fba/inbound/shipments/s-1/shipped', { tracking: [] })).status).toBe(400)
   })
 
+  it('one press on Shipped: the tracking and the person reach the service; one key answers once, also a partial answer; a new key runs again', async () => {
+    const partial = { plan: VIEW, done: false, shipments: [{ id: 's-1', result: 'SHIPPED' }, { id: 's-2', result: 'FAILED' }], message: '1 of 2' }
+    vi.mocked(markPlanShipped).mockResolvedValue(partial as never)
+    const body = { tracking: [{ boxId: 'B1', trackingId: 'T1' }] }
+    const post = (key: string, payload: unknown = body, headers: Record<string, string> = {}) => call('POST', '/api/fba/inbound/plans/plan-1/shipped', payload, { 'idempotency-key': key, ...headers })
+    expect(await post('all-1')).toEqual({ status: 200, body: partial })
+    expect(await post('all-1')).toEqual({ status: 200, body: partial })
+    expect(markPlanShipped).toHaveBeenCalledTimes(1)
+    expect(markPlanShipped).toHaveBeenCalledWith('plan-1', body, WHO)
+    expect((await post('all-2')).status).toBe(200)
+    expect(markPlanShipped).toHaveBeenCalledTimes(2)
+    vi.mocked(markPlanShipped).mockRejectedValueOnce(new FbaSendError('WRONG_STATE', 'Not ready'))
+    expect(await post('all-3')).toMatchObject({ status: 409, body: { ok: false, code: 'WRONG_STATE', error: 'Not ready' } })
+    vi.mocked(markPlanShipped).mockClear()
+    expect((await post('all-4', body, { 'x-test-permissions': VIEWER })).status).toBe(403)
+    expect(markPlanShipped).not.toHaveBeenCalled()
+  })
+
   it('every POST is a durable command; the routes need inbound.manage (inventory.view alone is refused)', async () => {
-    for (const route of ['/api/fba/inbound/drafts', '/api/fba/inbound/plans/:id/send', '/api/fba/inbound/plans/:id/choice', '/api/fba/inbound/plans/:id/cancel', '/api/fba/inbound/plans/:id/retry', '/api/fba/inbound/shipments/:id/shipped']) {
+    for (const route of ['/api/fba/inbound/drafts', '/api/fba/inbound/drafts/from-need', '/api/fba/inbound/plans/:id/send', '/api/fba/inbound/plans/:id/choice', '/api/fba/inbound/plans/:id/cancel', '/api/fba/inbound/plans/:id/retry', '/api/fba/inbound/plans/:id/shipped', '/api/fba/inbound/shipments/:id/shipped']) {
       expect(COMMAND_SCOPE_ROUTES).toContain(route)
       expect(permissionForRoute('POST', route)).toBe('inbound.manage')
     }

@@ -991,7 +991,20 @@ export interface RulePlanFacts {
   readonly id: string
   readonly stage: PlanStage
   readonly approved: boolean
+  /** The plan's own "Applies to" names an operation: a first-piece rule on it has its step. */
+  readonly namesStep?: boolean
 }
+
+/** A first-piece rule that is on and names no step, neither itself nor its plan: it asks for a first piece at every step. */
+export const asksEveryStep = (draft: Pick<RuleDraft, 'active' | 'frequency' | 'planId' | 'chips'>, plans: readonly RulePlanFacts[]): boolean =>
+  draft.active && draft.frequency === 'FIRST_PIECE' && !draft.chips.some((chip) => chip.kind === 'OPERATION') && !plans.find((entry) => entry.id === draft.planId)?.namesStep
+
+/**
+ * A rule's problems that hold the list's Save. A rule kept from before without its step goes on as it is (the page says what to do
+ * beside it): it holds nothing until somebody changes it.
+ */
+export const heldProblemsOf = (draft: RuleDraft, changed: boolean, events: readonly EventFacts[], plans: readonly RulePlanFacts[]): Problem[] =>
+  ruleProblems(draft, events, plans).filter((entry) => entry.key !== 'rules.stepNeeded' || draft.id === null || changed)
 
 export interface EventFacts {
   readonly event: TriggerEvent
@@ -1013,6 +1026,7 @@ export function ruleProblems(draft: RuleDraft, events: readonly EventFacts[], pl
   else if (draft.active && !plan.approved) problems.push(problem(at('planId'), 'rules.noApproved'))
   if (!event.frequencies.includes(draft.frequency)) problems.push(problem(at('frequency'), 'rules.frequency'))
   else if (draft.frequency === 'FIRST_PIECE' && plan && plan.stage !== 'IN_LINE') problems.push(problem(at('frequency'), 'rules.firstPieceInLine'))
+  if (asksEveryStep(draft, plans)) problems.push(problem(at('appliesTo'), 'rules.stepNeeded'))
   if (draft.frequency === 'PERCENT_OF_OPERATIONS' && (draft.frequencyValue === '' || draft.frequencyValue < 1 || draft.frequencyValue > 100)) problems.push(problem(at('frequencyValue'), 'sampling.percent'))
   if (draft.frequency === 'EVERY_NTH_BUNDLE' && (draft.frequencyValue === '' || draft.frequencyValue < 1 || draft.frequencyValue > PLAN_LIMITS.everyNth)) problems.push(problem(at('frequencyValue'), 'sampling.everyNth', { max: PLAN_LIMITS.everyNth }))
   if (draft.dueHours !== '' && (!Number.isInteger(draft.dueHours) || draft.dueHours < 1 || draft.dueHours > DUE_HOURS_MAX)) problems.push(problem(at('dueHours'), 'rules.dueHoursRange', { max: DUE_HOURS_MAX }))

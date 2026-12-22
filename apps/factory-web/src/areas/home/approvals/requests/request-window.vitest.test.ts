@@ -13,7 +13,7 @@ import type { InboxViewModel } from '../model'
 import { REQUEST_CASES, REQUEST_FIXTURES } from './fixtures'
 // F-SA-240: the window from four doors — its own props, the door's list, the door's parts.
 import { CATALOGUE } from '../../../../lib/i18n/messages' // owr-s3-asks
-import { answerProblem, doorAddress, doorListOf, doorTargetOf, KNOWN_REQUEST_REFUSALS } from './model'
+import { answerProblem, cancelWordsOf, doorAddress, doorListOf, doorTargetOf, KNOWN_REQUEST_REFUSALS, opensCancelFirst } from './model'
 import { RequestDoorNoticeBanner, RequestDoorWindow, RequestReview, type RequestDoorParts, type RequestReviewProps } from './view/RequestReview'
 import type { ExtraPiecesProps } from './view/ExtraPieces' // op-fx1
 
@@ -420,5 +420,35 @@ describe('owr-s3-asks (N14 item 10): refusing what the customer agreed asks for 
     for (const locale of ['en', 'it'] as const)
       for (const key of ['stepUp.title', 'stepUp.sentence', 'stepUp.confirm', ...['wrong', 'locked', 'noAuthenticator', 'tooMany', 'failed'].map((name) => `stepUp.problem.${name}`), 'refusal.SECOND_PERSON', 'refusal.PENDING'])
         expect(CATALOGUE[locale].approvals?.[`customerRequest.${key}`], `${locale} ${key}`).toBeTruthy()
+  })
+})
+
+describe('a customer asks to cancel the whole order: Accept opens the order\'s Cancel window first, filled in with their words', () => {
+  const ask = { ...REQUEST_FIXTURES.CANCEL, wholeOrder: true, answeredIn: 'SALES' as const }
+
+  it('the whole order opens it; lines of it, an order of which some shipped (the plan says so) and every other ask are accepted at once', () => {
+    expect(opensCancelFirst(ask)).toBe(true)
+    expect(opensCancelFirst(ask, { request: { cancelsOrder: true } })).toBe(true)
+    expect(opensCancelFirst(ask, { request: { cancelsOrder: false } })).toBe(false)
+    expect(opensCancelFirst({ ...ask, wholeOrder: false })).toBe(false)
+    expect(opensCancelFirst({ ...ask, kind: 'CHANGE' })).toBe(false)
+  })
+
+  it('the reason starts with the customer\'s own words, else the reason they picked, in the page\'s language', () => {
+    const picked = { en: 'The delivery is too late', it: 'La consegna è troppo tardi' }
+    expect(cancelWordsOf({ note: ' The event was called off. ', reasonWords: picked }, 'en')).toBe('The event was called off.')
+    expect(cancelWordsOf({ note: null, reasonWords: picked }, 'it')).toBe('La consegna è troppo tardi')
+    expect(cancelWordsOf({ note: null, reasonWords: null }, 'en')).toBe('')
+  })
+
+  it('"Cancel order" there runs the ask\'s own Accept with the reason (never the plain cancel, which would refuse the ask)', () => {
+    const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+    const hook = read('./use-request-review.ts')
+    expect(hook).toContain("cancelDoor.open({ id: order.id, number: order.number }, 'cancel', {")
+    expect(hook).toContain('await acceptInSales(about, sent)')
+    expect(hook).toContain("if (order.status === 'PARTLY_SHIPPED') return await acceptInSales(about, { extraOutcome: choices.extraOutcome })")
+    const door = read('../../../sales/orders/list/commands/use-order-command-door.ts')
+    expect(door).toContain("if (answer) return void write(async () => (await answer.run({ reason, extraOutcome: extraOutcome ?? null }), null), 'cancel', true)")
+    expect(read('./view/RequestReview.tsx')).toContain('{review.cancel && <OrderCommandWindow model={review.cancel} actions={actions?.cancel} />}')
   })
 })

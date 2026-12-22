@@ -413,7 +413,8 @@ export const acceptContract = defineContract({
     reason: z.string().trim().min(1).max(MAX_REASON).optional(),
     /** B-SA-042 (R1): what happens to the pieces already cut beyond the new figures; required when Accept leaves some. */
     extraOutcome: z.enum(EXTRA_OUTCOMES).nullish(),
-    /** owr-ov-b4 (BLOCKS B49; the override kit): a colour already cut, accepted anyway — the reason (COLOUR_CUT). */
+    /** owr-ov-b4 (BLOCKS B49; the override kit): a colour already cut, accepted anyway — the reason (COLOUR_CUT); a whole-order cancel
+     * whose draft work orders go with it (CANCEL_DRAFT_WORK_ORDERS). */
     override: overrideField().optional(),
   }),
   response: {
@@ -499,7 +500,8 @@ export const applyPlanContract = defineContract({
   response: {
     200: output({
       asOf: instant(),
-      request: output({ id: id(), kind: z.enum(ORDER_REQUEST_KINDS), status: z.enum(REQUEST_STATUSES), version: z.number().int(), orderId: id(), orderNumber: z.string() }),
+      /** `cancelsOrder`: Accept cancels the whole order (a cancel ask for all of it, while none of it left): the office's Cancel window opens first. */
+      request: output({ id: id(), kind: z.enum(ORDER_REQUEST_KINDS), status: z.enum(REQUEST_STATUSES), version: z.number().int(), orderId: id(), orderNumber: z.string(), cancelsOrder: z.boolean() }),
       /** Why there are no steps (refused, withdrawn, a production ask answered in Home › Approvals); null: the steps say it. */
       words: words.nullable(),
       /** "On the floor now" (workorders.view over the order's customer; else null and named in `withheld`): the order's OWN cells. */

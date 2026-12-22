@@ -1,18 +1,13 @@
 /**
- * Outbound › FBA — the send window's step 5, Transport (FBA v3 FW-32, board F54FbaSendTransport). Pure and tested.
+ * Outbound › FBA — the carriers of a send and its booking (FBA v3 FW-32, board F54FbaSendTransport). Pure and tested.
  *
- * The server picks the placement and the carriers in ONE write (POST …/plans/:id/choice: Amazon's confirmPlacementOption,
- * confirmDeliveryWindowOptions and confirmTransportationOptions run together at CONFIRMING). So the window holds the two
- * steps apart, as it holds a draft's Cartons and Pack & weigh: "Pick option A" on Placement moves the window to Transport
- * (nothing is sent); Transport's "Book UPS · €231.40" is the one confirm, a DS Modal naming the €, and the only write.
- *
- *   pick     WAITING_FOR_CHOICE, the person on Transport: one card per kind of carrier Amazon quoted for the picked
- *            option — Amazon partnered parcel, Amazon partnered pallet, own carrier (with Amazon's delivery window). A
- *            kind is offered when EVERY shipment of the option has one; its € is Σ Amazon's quotes (never added for an
- *            own carrier; a price the person typed is shown as theirs). The cheapest partnered card says so.
+ *   pick     WAITING_FOR_CHOICE, under "Change": one card per kind of carrier Amazon quoted for the picked option — Amazon
+ *            partnered parcel, Amazon partnered pallet, own carrier (with Amazon's delivery window). A kind is offered when
+ *            EVERY shipment of the option has one; its € is Σ Amazon's quotes (never added for an own carrier; a price the
+ *            person typed is shown as theirs). The cheapest partnered card says so.
  *   booked   Amazon accepted the carriers (confirmTransportationOptions SUCCESS in the step log) for a partnered booking
- *            whose void window is open and no shipment is marked Shipped: the window stays on Transport with the €, the
- *            void deadline (Amazon's voidableUntil, read from the quote, NEVER assumed) and Void now, until "Next: labels".
+ *            whose void window is open and no shipment is marked Shipped: the €, and until when Amazon cancels it for free
+ *            (Amazon's voidableUntil, read from the quote, NEVER assumed).
  *   booking  CONFIRMING after Auto within limits picked (confirmedBy 'auto:…'): Nexus is booking; the void-window rule.
  *
  * Nothing here books, voids or changes an Amazon FBA quantity.
@@ -20,7 +15,6 @@
 import { FBA_AUTO_STOPPED, fbaAutoStopped, type FbaPlacementOption, type FbaPlanView, type FbaTransportOption } from '@nexus/shared/fba-send'
 
 import { moneyWords } from '../../../_lib/money'
-import { cheapestPicks } from '../fbaPlanNowModel'
 import { dayText, fcOf, ownTyped, pickupText, withTransport, type ChoicePicks } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 
 const TIME_ZONE = 'Europe/Rome'
@@ -47,8 +41,6 @@ export function deadlineWords(iso: string, now: number, timeZone = TIME_ZONE): s
 }
 
 export const TRANSPORT_COPY = {
-  next: 'Next: labels',
-  back: 'Back',
   stopRun: 'Stop the run for this plan',
   ownOptional: 'Amazon is not told any of this. Nexus keeps it with the shipment and counts the price in the costs.',
   autoRule: 'The 02:00 run books a partnered parcel by itself only when a working day starts inside its 24 h void window (no Saturday or holiday-eve bookings: those wait for the morning). Pallets always wait for a person until the first live pallet plan.',
@@ -113,9 +105,6 @@ export function pickedKind(option: FbaPlacementOption, picks: ChoicePicks): Carr
   if (kinds.size !== 1) return null
   return [...kinds][0]
 }
-
-/** The picks the window starts Transport with: the cheapest partnered parcel per shipment (F54: UPS is picked). */
-export const startPicks = (option: FbaPlacementOption): ChoicePicks => cheapestPicks(option)
 
 /** The three cards of F54 for the picked option. `market` IT adds the honest pallet words ("Not confirmed for Italy"). */
 export function carrierCards(plan: Pick<FbaPlanView, 'market' | 'options' | 'costs'> & Partial<Pick<FbaPlanView, 'readyToShipOn'>>, option: FbaPlacementOption, picks: ChoicePicks, opts: { timeZone?: string } = {}): CarrierCard[] {
@@ -200,10 +189,12 @@ function windowLines(option: FbaPlacementOption, picks: ChoicePicks, tz: string)
   return [{ icon: 'calendar', words: `Amazon's delivery window ${range}${by ? ` · confirm it by ${dayMonth(by, tz)} ${time(by, tz)}` : ''}` }]
 }
 
-/** "2 shipments · 15 boxes · 180.1 kg" (right of the Now title). Boxes and kg are Amazon's weighed boxes. */
-export function transportLine(plan: Pick<FbaPlanView, 'shipments'>, option: FbaPlacementOption): string {
-  const boxes = plan.shipments.reduce((n, s) => n + s.boxes.length, 0)
-  const kgs = plan.shipments.flatMap((s) => s.boxes.map((b) => b.weightKg)).filter((k): k is number => typeof k === 'number')
+/** "2 shipments · 15 boxes · 180.1 kg". Amazon's weighed boxes once it names the shipments, before that the plan's own. */
+export function transportLine(plan: Pick<FbaPlanView, 'shipments' | 'boxes'>, option: FbaPlacementOption): string {
+  const named = plan.shipments.flatMap((s) => s.boxes.map((b) => b.weightKg))
+  const weights = named.length ? named : (plan.boxes ?? []).map((b) => b.weighedKg ?? b.planKg)
+  const boxes = weights.length
+  const kgs = weights.filter((k): k is number => typeof k === 'number')
   const kg = kgs.length ? kgs.reduce((n, k) => n + k, 0) : null
   return [
     plural(option.shipments.length, 'shipment'),
@@ -212,28 +203,10 @@ export function transportLine(plan: Pick<FbaPlanView, 'shipments'>, option: FbaP
   ].filter(Boolean).join(' · ')
 }
 
-/** The footer's primary and the ask's words for the selected card: "Book UPS · €231.40". */
-export function bookWords(card: CarrierCard): { label: string; title: string; partnered: boolean } {
-  const who = card.kind === 'own' ? (card.carrier ?? 'own carrier') : card.kind === 'pallet' ? 'pallet' : (card.carrier ?? 'partnered parcel')
-  return {
-    label: card.cents !== null ? `Book ${who} · ${card.price}` : `Book ${who}`,
-    title: card.cents !== null ? `Book ${who} for ${card.price}?` : `Book ${who}?`,
-    partnered: card.kind !== 'own',
-  }
-}
-
 /** Why this person cannot book this option: Amazon takes a fee, and only the Owner accepts one. `isOwner` null = not read
  *  yet: nothing is held here, the server says it. */
 export const ownerFeeHeld = (plan: Pick<FbaPlanView, 'ownerFees'>, placementOptionId: string | null | undefined, isOwner: boolean | null): string | null =>
   isOwner === false && placementOptionId ? plan.ownerFees?.[placementOptionId] ?? null : null
-
-/** The words under the cards for the selected card (F54: what booking spends, and how long it can be voided). */
-export function transportNote(card: CarrierCard | null): string | null {
-  if (!card) return null
-  if (card.kind === 'parcel') return `Booking spends money: ${card.carrier ?? 'the carrier'} charges Amazon's quote; you can void it for 24 h.`
-  if (card.kind === 'pallet') return `Booking spends money: ${card.carrier ?? 'the carrier'} charges Amazon's quote; you can void it for 1 h.`
-  return 'Booking confirms Amazon\'s delivery window; your carrier bills you, not Amazon.'
-}
 
 /* ── booked: the void window ──────────────────────────────────────────────────────────────────── */
 
@@ -305,7 +278,7 @@ export function transportBooked(plan: FbaPlanView, now: number, opts: { timeZone
     // The same moment as the meter's "Booked 10:12": when Amazon confirmed it, not when the press was made.
     const at = `${dayMonth(bookedAt, tz)} ${time(bookedAt, tz)}`
     const by = plan.confirmedBy?.startsWith('auto:') ? 'Auto within limits' : plan.transport?.bookedByName ?? null
-    items.push({ label: 'Booked by', value: [by, at].filter(Boolean).join(' · ') })
+    items.push({ label: by ? 'Booked by' : 'Booked', value: [by, at].filter(Boolean).join(' · ') })
     items.push({ label: 'Charged as', value: TRANSPORT_COPY.chargedAs })
   }
   // FW-32 (3): the pick-up Amazon named, and the quote Amazon booked (its id, for a case with Amazon).
@@ -328,6 +301,10 @@ export function transportBooked(plan: FbaPlanView, now: number, opts: { timeZone
   }
 }
 
+const LINE_FACTS = new Set(['Booked by', 'Booked', 'Pick-up', 'Amazon quote id', 'Amazon quote ids'])
+/** What the one line after the booking still says: who booked it and when, the pick-up, Amazon's quote id (for a case with Amazon). */
+export const bookedFacts = (booked: Pick<TransportBooked, 'items'>): TransportBooked['items'] => booked.items.filter((i) => LINE_FACTS.has(i.label))
+
 /** Amazon's void window (F37 legend): parcel 24 h, pallet 1 h — only to place the bar's start when the booked time
  *  cannot be (the deadline itself is always Amazon's voidableUntil). */
 const VOID_HOURS = { PARCEL: 24, PALLET: 1 } as const
@@ -342,13 +319,6 @@ export function voidUsed(bookedAt: string | null, voidableUntil: string, now: nu
   const booked = bookedAt ? Date.parse(bookedAt) : NaN
   const start = Number.isFinite(booked) && booked <= now && booked < end ? booked : end - VOID_HOURS[mode] * 3_600_000
   return Math.min(1, Math.max(0, (now - start) / Math.max(1, end - start)))
-}
-
-/** "Void 23 h 30 m" for the header's second pill (F54). */
-export function voidPillWords(voidableUntil: string, now: number): string {
-  const minutes = Math.max(0, Math.floor((Date.parse(voidableUntil) - now) / 60_000))
-  const h = Math.floor(minutes / 60)
-  return h ? `Void ${h} h ${minutes % 60} m` : `Void ${minutes} m`
 }
 
 /** Auto within limits is booking (F54 fifth state): CONFIRMING with Auto's confirmedBy. */

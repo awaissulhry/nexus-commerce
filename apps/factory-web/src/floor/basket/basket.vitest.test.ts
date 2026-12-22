@@ -492,6 +492,23 @@ describe('the basket home at 390 px', () => {
     expect(draw(createElement(BasketHomeView, { model: homeModel(), onAction: () => undefined }), 'en')).not.toContain('fw-bk-given')
   })
 
+  it('baskets of another team wait here: ONE line with how many and "Help: take it", one tap to Scan on a phone; none: no line', () => {
+    const otherTeam = (count: number, extra: Partial<BasketHomeViewModel> = {}, home = basketHome()) =>
+      draw(createElement(BasketHomeView, { model: homeModel({ frame: PHONE_FRAME, lists: homeOf({ ...home, otherTeam: count }, []), ...extra }), onAction: () => undefined }), 'en')
+    const one = otherTeam(1)
+    expect(one).toContain('1 basket of another team waits here')
+    expect(one).toContain('Help: take it')
+    expect(otherTeam(3)).toContain('3 baskets of another team wait here')
+    expect(otherTeam(0)).not.toContain('another team')
+    // A button on a phone; with the scan field on the page (a tablet) the line only says it.
+    expect(one).toMatch(/<button[^>]*class="fw-fy [^>]*>(?:(?!<\/button>).)*another team/)
+    expect(otherTeam(1, { scanField: true })).toMatch(/<div class="fw-fy [^>]*>(?:(?!<\/div>).)*another team/)
+    // "No basket here now" is not said while one waits.
+    const empty = basketHome({ here: [], comingNext: [] })
+    expect(otherTeam(1, {}, empty)).not.toContain('No basket here now')
+    expect(otherTeam(0, {}, empty)).toContain('No basket here now')
+  })
+
   it('owb-fl-lm7: a Chains part with no step of this device says how many steps are done of how many', () => {
     const html = draw(createElement(BasketHomeView, { model: homeModel({ frame: PHONE_FRAME, chain: { name: 'Team wear', step: null, stepsDone: 1, steps: 6 } }), onAction: () => undefined }), 'en')
     expect(html).toContain('1/6')

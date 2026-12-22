@@ -7,7 +7,7 @@ import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandTools } f
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { aqlPlanFor } from '../../quality/aql/chain'
 import { bundleSubject, type BundleSubject } from '../../quality/triggers/facts'
-import { lockWorkOrderChecks } from '../../quality/triggers/open'
+import { letOnWithoutFirstPiece, lockWorkOrderChecks } from '../../quality/triggers/open'
 import type { Db as TriggerDb } from '../../quality/triggers/store'
 import { readPlans, variantsOfRow, type Db, type PlanRow } from './store'
 
@@ -27,7 +27,8 @@ import { readPlans, variantsOfRow, type Db, type PlanRow } from './store'
  *                in-process step take too (quality/triggers open.ts `lockWorkOrderChecks`): never a second OPEN check of
  *                the kind at that bundle and operation (every lot: at the operation), whoever opened the first — a rule or
  *                the checkpoint; a first piece only while its bundle is the only one at the operation and none is there
- *                yet (as the rules). The check names no operator.
+ *                yet, and none once somebody let the work order go on without its first piece (as the rules). The check
+ *                names no operator.
  *
  * Read first, as the tenant's system caller: an operation whose step names no plan costs three reads and writes nothing.
  * What opened is on the check's audit row (`byCheckpoint`) and the step's trail (product.checkpointOpened), with the event
@@ -89,6 +90,7 @@ export async function openCheckpointInCommand(tools: CommandTools, planned: Plan
   if (kind === 'FIRST_PIECE') {
     const held = await tx.inProcessCheck.count({ where: { workOrderId: subject.workOrderId, kind: 'FIRST_PIECE', status: { not: 'CANCELLED' }, OR: [{ workOrderOperationId: subject.workOrderOperationId }, { workOrderOperationId: null }] } })
     if (held > 0) return skip(tools, planned, 'FIRST_PIECE_DONE')
+    if (await letOnWithoutFirstPiece(tx, subject.workOrderId)) return skip(tools, planned, 'FIRST_PIECE_PASSED')
     const others = new Set((await tx.operationScan.findMany({ where: { workOrderId: subject.workOrderId, workOrderOperationId: subject.workOrderOperationId, bundleId: { not: subject.bundleId }, kind: { notIn: ['UNDO', 'CORRECTION'] } }, select: { bundleId: true } })).map((row) => row.bundleId)).size
     if (others > 0) return skip(tools, planned, 'FIRST_PIECE_LATE', others + 1)
   } else {

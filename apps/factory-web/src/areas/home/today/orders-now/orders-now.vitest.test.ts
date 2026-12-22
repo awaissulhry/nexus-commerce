@@ -1,13 +1,14 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { CONFIRMED_ROW, PRODUCTION_ROW, TILES, readRow } from '../../../sales/orders/list/office-sheet/fixtures'
-import { BOARD_RIGHT, LAST_CHANGES, basketProblemsOf, basketsByDepartmentOf, lastChangeFaceOf, lastChangeOrderOf, needHrefOf, needKeyOf, needsOf, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsBoard, readsTodayQueue, rowHrefOf, rowToneOf, sheetHrefOf, shortWhenOf, showsTodayList, todayTilesOf } from './model'
+import { BOARD_RIGHT, LAST_CHANGES, basketProblemsOf, basketsByDepartmentOf, doesOrderActs, lastChangeFaceOf, lastChangeOrderOf, lastChangePartOf, needHrefOf, needKeyOf, needsOf, needsOfReader, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsBoard, readsTodayQueue, rowHrefOf, rowToneOf, sheetHrefOf, shortWhenOf, showsTodayList, todayTilesOf } from './model'
 import { TILE_LOOK } from '../../../sales/orders/list/office-sheet/tile-look'
 import { fixedDepartments } from '../../../../lib/department/model'
 import { departmentWordsFor } from '../../../../lib/department/words'
 import { latestChangesSchema } from '../../../../lib/change-log/api'
 import { actionKeyOf, whatWordKeyOf } from '../../../../lib/change-log/model' // owr-s2-29
 import { ORDER_LOG_ACTIONS } from '@nexus/factory-domain/sales/order-log/faces' // owr-s2-29
+import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 
 describe('owb-of4 step 2 — Today’s six tiles are the Orders sheet’s, each a door to the sheet’s filter', () => {
   it('each tile’s door = the sheet filter id (the same six as the sheet, the same counts)', () => {
@@ -61,6 +62,30 @@ describe('owb-of-lm1 — Today is the prototype’s (office.js officeToday): til
     const warehouse = readRow({ id: 'w1', life: 'AT_OUR_WAREHOUSE', news: { ...PRODUCTION_ROW.news, problems: 0, label: 'RECEIVED' } })
     expect(needsOf([ready, trouble, warehouse, confirmed, sent]).map((need) => `${need.kind}:${need.row?.id}`)).toEqual(['confirm:s1', 'print:c1', 'problem:p1', 'ship:r1', 'labelHere:w1'])
     expect(needsOf([readRow({ id: 'd1', life: 'DELIVERED' })])).toEqual([])
+  })
+  it('"Needs you" holds a card only for who may do its act, by the real roles: nobody reads "Confirm the order" who may not confirm', () => {
+    const all = needsOf([
+      readRow({ id: 's1', life: 'SENT' }),
+      readRow({ id: 'c1', life: 'CONFIRMED' }),
+      readRow({ id: 'p1', life: 'IN_PRODUCTION', news: { ...PRODUCTION_ROW.news, problems: 1 } }),
+      readRow({ id: 'r1', life: 'READY_TO_SHIP' }),
+      readRow({ id: 'w1', life: 'AT_OUR_WAREHOUSE', news: { ...PRODUCTION_ROW.news, problems: 0, label: 'RECEIVED' } }),
+      readRow({ id: 'w2', life: 'AT_OUR_WAREHOUSE', news: { ...PRODUCTION_ROW.news, problems: 0, label: 'WAITS' } }),
+    ])
+    const kindsOf = (permissions: readonly string[]) => needsOfReader(all, permissions).map((need) => need.kind)
+    const role = (code: string): readonly string[] => templateOf(code)!.permissions
+    expect(kindsOf(role('owner'))).toEqual(['confirm', 'print', 'problem', 'ship', 'labelHere', 'labelWaits'])
+    expect(kindsOf(role('sales'))).toEqual(expect.arrayContaining(['confirm', 'print', 'problem', 'ship']))
+    expect(kindsOf(role('warehouse'))).not.toContain('confirm')
+    expect(kindsOf(role('warehouse'))).not.toContain('print')
+    expect(kindsOf(role('warehouse'))).toEqual(expect.arrayContaining(['ship', 'labelHere']))
+    // Each act alone, by its own right.
+    expect(kindsOf(['orders.view', 'production.print.start'])).toEqual(['print'])
+    expect(kindsOf(['orders.view', 'production.calls.answer'])).toEqual(['problem'])
+    expect(kindsOf(['orders.view', 'shipping.plan'])).toEqual(['ship', 'labelWaits'])
+    // Finance reads the orders and does none of these acts: its card holds what waits for it (today's queue), never "nothing needs you".
+    expect(kindsOf(role('finance'))).toEqual([])
+    expect([doesOrderActs(role('finance')), doesOrderActs(role('sales')), doesOrderActs(['orders.view'])]).toEqual([false, true, false])
   })
   it('"The factory now": every basket of the board by department', () => {
     const by = basketsByDepartmentOf([{ department: { number: 2 }, baskets: [{ bundleId: 'b1', salesOrderId: 'o1' }] }, { department: { number: 4 }, baskets: [] }])
@@ -185,17 +210,18 @@ describe('owr-s2-5 step 1 — Today as the prototype (office.js:46, :51): a prob
 })
 
 describe('owr-s2-18 — look round 2 (S2-21): Needs you as the prototype, the department tiles numbered, an empty tile "—"', () => {
-  it('a reader of every order: Needs you = the orders’ next acts only — the queue is read and drawn only for a reader of no order', () => {
+  it('who does the orders’ next acts: Needs you = these only — the queue is read and drawn for everyone else', () => {
     expect([readsTodayQueue(true), readsTodayQueue(false)]).toEqual([false, true])
     const part = readFileSync(new URL('./OrdersNow.tsx', import.meta.url), 'utf8')
-    expect(part).toContain('const queued = readsTodayQueue(orders)')
+    expect(part).toContain('const acts = orders && doesOrderActs(session.permissions)')
+    expect(part).toContain('const queued = readsTodayQueue(acts)')
     // the queue's read waits for a reader of no order; its rows and its "Show more" follow it
     expect(part).toMatch(/useEffect\(\(\) => \{\s*if \(!queued\) return\s*const control = new AbortController\(\)\s*fetchToday\(/)
     expect(part).toContain("const rowsNeeding = queued && queue.status === 'ready' ? queue.value.items.map((item) => queueItem(item, prefix)) : []")
     expect(part).toContain("{queued && queue.status === 'ready' && queue.value.cursor ? (")
     // ready and failed by what the reader reads: the sheet + the board, or the queue
-    expect(part).toContain("const ready = orders ? first.status !== 'loading' && board.status !== 'loading' : queue.status !== 'loading'")
-    expect(part).toContain("const needsFailed = orders ? first.status === 'failed' : queue.status === 'failed'")
+    expect(part).toContain("const ready = acts ? first.status !== 'loading' && board.status !== 'loading' : queue.status !== 'loading'")
+    expect(part).toContain("const needsFailed = acts ? first.status === 'failed' : queue.status === 'failed'")
     // pin moved: under Needs you no "The last changes could not be read now." line (Last changes says its own failure)
     expect(part).not.toContain("orders && first.status === 'failed' ? <p className=\"fw-onow-quiet\">{t('orders.changesFailed')}</p>")
   })
@@ -240,7 +266,11 @@ describe('owr-s2-32 step 2 — Last changes: the basket\'s number and from → t
   })
   it('the part draws the label after the noun and the from → to chips whenever the row has them (no web rule of its own)', () => {
     const part = readFileSync(new URL('./LastChanges.tsx', import.meta.url), 'utf8')
-    expect(part).toContain('{row.subject.label ? <span className="fw-onow-logi-sub">{row.subject.label}</span> : null}')
+    expect(part).toContain('{part ? <span className="fw-onow-logi-sub">{part}</span> : null}')
+    expect(lastChangePartOf({ kind: 'ORDER', label: 'B-0408' }, 'Line')).toBe('B-0408')
+    // A line is named by its number: "Pieces · Line 2 · 3 → 5", never a bare "2".
+    expect(lastChangePartOf({ kind: 'LINE', label: '2' }, 'Line')).toBe('Line 2')
+    expect(lastChangePartOf({ kind: 'ORDER', label: null }, 'Line')).toBeNull()
     expect(part).toContain('{row.from || row.to ? <FromTo row={row}')
   })
 })

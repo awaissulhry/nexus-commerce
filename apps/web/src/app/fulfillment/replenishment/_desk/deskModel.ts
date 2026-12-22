@@ -12,9 +12,10 @@
  * Read only: nothing here writes, and never an Amazon FBA quantity. The API (supply.routes.ts) is lane F's; the words of
  * the supply parts are F's (`@/design-system/viz/supply`), this file only lays them out for the desk.
  */
-import { supplySeverity, type SupplyLevel, type SupplyListRow, type SupplyPage, type SupplyStatus, type SupplyWhich } from '@nexus/shared/supply-status'
+import { isAtRisk, supplySeverity, type SupplyLevel, type SupplyListRow, type SupplyPage, type SupplyStatus, type SupplyWhich } from '@nexus/shared/supply-status'
 import { SUPPLY_LABELS } from '@/design-system/viz/supply/SupplyLabels'
 import { coverDaysText } from '@/design-system/viz/supply/supplyModel'
+import { needPress } from '../../outbound/fba/send/fromNeed'
 import type { FamilyRead, FamilyRow } from '../_lib/families'
 import { SUPPLY_PATH, sizeName, withSupplyFilter, type SupplyListAnswer } from '../../_area/supply/stockSupplyModel'
 
@@ -238,6 +239,16 @@ export function amazonCoverWords(s: SupplyStatus): string {
 /** The one button's words: the page that acts; null when no page acts (the row only waits, or nothing to do). */
 export function actsInWords(s: SupplyStatus): string | null {
   return s.next.page && s.next.href ? DESK_PAGE_NAMES[s.next.page] : null
+}
+
+/** "Send 25 units": a row whose next step is a send to Amazon does it here in one press; null = the row links to its page. */
+export function sendPress(s: SupplyStatus): { label: string; shown: number | null; productIds: string[] } | null {
+  const { inDrafts, sendQty } = s.pipeline.fba
+  if (s.next.page !== 'outbound' || s.next.waits || !isAtRisk(s.level)) return null
+  const productIds = [s.productId]
+  // The draft it is in may hold more SKUs: no number is named for it.
+  if (inDrafts > 0) return { label: 'Continue the draft', shown: null, productIds }
+  return sendQty !== null && sendQty > 0 ? { ...needPress({ units: sendQty, productIds }, []), productIds } : null
 }
 
 /** Under the next step: the rule that set the level ("cover 4 d ≤ ½ lead time 9 d"), the words the server gives. */

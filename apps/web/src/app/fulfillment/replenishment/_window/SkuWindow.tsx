@@ -12,6 +12,8 @@
  *            and story, live on `supply.status_changed`. The card has no button: the footer keeps the one primary.
  *   footer   live note + Dismiss… + Work order left · quantity (steps by the case pack) + "= 14 cases · €5,796" +
  *            supplier + the ONE primary "Draft PO · 168" right; after a draft: "In draft PO-2662 …" + Open PO-2662.
+ *            `windowStep`: a draft that holds too little → "Raise PO-2662 1 → 168"; nobody to buy from → "Set supplier";
+ *            the drafts cover the need → "Open PO-2662", until a person types another quantity.
  *            On a phone: quantity row, then the primary full width (44 px); the secondary actions in ⋯.
  *   states   reading (skeleton words) · read failed (EmptyState + Try again) · Draft PO failed (the server's reason) ·
  *            already on a draft / 409 (one banner + "Load the new numbers") · not sure it was made (press again: same key)
@@ -20,7 +22,7 @@
  * forecast detail (live: PO, stock and inbound events + 30 s); supplier comparison; recommendation history.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AlertCircle, Copy, ExternalLink, Factory, Minus, MoreHorizontal, Plus, RotateCw, ShoppingCart, Undo2, X } from 'lucide-react'
+import { AlertCircle, Copy, ExternalLink, Factory, Minus, MoreHorizontal, Plus, RotateCw, ShoppingCart, Undo2, Users, X } from 'lucide-react'
 import Link from '@/lib/workspaces/Link'
 import { browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
 import { emitInvalidation } from '@/lib/sync/invalidation-channel'
@@ -42,8 +44,8 @@ import { DISMISS_RULE, type RestoreAnswer } from '../_lib/dismissed'
 import { createDraftPress, pressWhat } from './draftPress'
 import { skuListRow, useSkuList } from './skuList'
 import {
-  bracketTab, casesWords, chosenSupplier, draftHeldReason, draftOutcome, euros, findRowBySku, listPosition, marketsWords, parseQuantity,
-  noEuroWhy, outsideListWords, stepQuantity, suggestedOf, supplyLevelOf, unitCentsFor, windowRowFrom, type DraftOutcome, type WindowRow,
+  askOf, bracketTab, casesWords, chosenSupplier, draftHeldReason, draftOutcome, euros, findRowBySku, listPosition, marketsWords, parseQuantity,
+  noEuroWhy, outsideListWords, stepQuantity, suggestedOf, supplyLevelOf, unitCentsFor, windowRowFrom, windowStep, type DraftOutcome, type WindowRow,
 } from './skuWindowModel'
 import { useWindowRead, sendJson } from './useWindowRead'
 import type { ComparisonBody, DetailBody, HistoryBody } from './windowTypes'
@@ -115,7 +117,8 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
     press.current = createDraftPress()
   }, [sku])
   const suggested = row ? suggestedOf(row) : 0
-  useEffect(() => { if (!edited) setQtyText(row ? String(suggested) : '') }, [row, suggested, edited])
+  const ask = row ? askOf(row) : 0
+  useEffect(() => { if (!edited) setQtyText(row ? String(ask) : '') }, [row, ask, edited])
 
   const chosen = chosenSupplier(candidates, picked ?? row?.preferredSupplierId ?? null)
   const casePack = chosen?.casePack ?? null
@@ -125,6 +128,9 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
   const make = row?.isManufactured === true
   const recId = row?.recommendationId ?? detail?.recommendation?.id ?? null
   const done = outcome?.kind === 'made' || outcome?.kind === 'already'
+  const supplierId = chosen?.supplierId ?? row?.preferredSupplierId ?? null
+  const next = row ? windowStep(row, { supplierId, edited, qty }) : null
+  const raisePoId = next?.kind === 'raise' ? next.raise.poId : null
 
   const reload = useCallback(() => {
     live.refresh(); comparison.reload(); history.reload(); refreshSupply()
@@ -133,8 +139,7 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
 
   const draft = useCallback(async (kind: 'po' | 'wo') => {
     if (!row || !productId || qty == null) return
-    const supplierId = kind === 'po' ? chosen?.supplierId ?? row.preferredSupplierId ?? null : null
-    const key = press.current.press(pressWhat({ kind, productId, supplierId, qty }))
+    const key = press.current.press(pressWhat({ kind, productId, supplierId: kind === 'po' ? supplierId : null, qty, raisePoId }))
     if (!key) return // the second click of a double click: the first one is still on its way
     setBusy(true)
     setFlash(null)
@@ -143,7 +148,8 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
         quantity: qty,
         supplierId: supplierId ?? undefined,
         recommendationId: recId ?? undefined,
-        quantityOverride: qty !== row.reorderQuantity ? qty : undefined,
+        quantityOverride: qty !== ask ? qty : undefined,
+        raisePoId: raisePoId ?? undefined,
       }, { 'Idempotency-Key': key })
       : await sendJson('POST', '/api/fulfillment/work-orders', {
         productId, quantity: qty, notes: 'Replenishment suggestion', recommendationId: recId ?? undefined,
@@ -156,7 +162,7 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
       emitInvalidation({ type: 'po.created', meta: { productId } })
       live.refresh(); history.reload(); refreshSupply()
     }
-  }, [row, productId, qty, chosen, recId, totalCents, live, history, refreshSupply])
+  }, [row, productId, qty, ask, supplierId, raisePoId, recId, totalCents, live, history, refreshSupply])
 
   const dismiss = useCallback(async () => {
     if (!recId) return
@@ -273,8 +279,8 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
   const tabs = SKU_WINDOW_TABS.map((id) => ({ id, label: TAB_LABEL[id], count: counts[id] ?? undefined }))
 
   // ── footer ──
-  const held = draftHeldReason(qty, { busy, reading: !row, done, nothingToOrder: suggested === 0 })
-  const step = (dir: 1 | -1) => { setEdited(true); setQtyText(String(stepQuantity(qty ?? suggested, casePack, dir))) }
+  const held = draftHeldReason(qty, { busy, reading: !row, done, nothingToOrder: ask === 0 }) ?? (next?.kind === 'raise' ? next.heldReason : null)
+  const step = (dir: 1 | -1) => { setEdited(true); setQtyText(String(stepQuantity(qty ?? ask, casePack, dir))) }
   const caseWords = qty != null ? `${narrow ? '' : '= '}${casesWords(qty, casePack)} · ` : ''
   const qtyBox = (
     <div className={styles.qtyBox}>
@@ -297,9 +303,19 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
       {candidates.map((c) => <option key={c.supplierId} value={c.supplierId}>{c.supplierName}{c.isCurrentlyPreferred ? ' · preferred' : ''}</option>)}
     </Select>
   ) : null
-  const primaryLabel = make ? `Work order · ${qty ?? '—'}` : `Draft PO · ${qty ?? '—'}`
-  const primary = (
-    <Button variant="primary" touch={narrow} className={narrow ? styles.wide : undefined} heldReason={held} onClick={() => void draft(make ? 'wo' : 'po')}>
+  const primaryLabel = next?.kind === 'raise' ? next.label : make ? `Work order · ${qty ?? '—'}` : `Draft PO · ${qty ?? '—'}`
+  const wide = narrow ? styles.wide : undefined
+  const primary = next?.kind === 'open' ? (
+    <Button variant="primary" touch={narrow} className={wide} asChild>
+      <Link href={`/fulfillment/purchase-orders/${encodeURIComponent(next.poId)}`}><ExternalLink size={14} aria-hidden /> Open {next.poNumber}</Link>
+    </Button>
+  ) : next?.kind === 'supplier' ? (
+    // While the suppliers are read the button waits, so it never turns into another one under the finger.
+    <Button variant="primary" touch={narrow} className={wide} heldReason={comparison.reading ? 'Reading the suppliers…' : active === 'supplier' ? 'Set the supplier on this tab' : null} onClick={() => onTab('supplier')}>
+      <Users size={14} aria-hidden /> Set supplier
+    </Button>
+  ) : (
+    <Button variant="primary" touch={narrow} className={wide} heldReason={held} onClick={() => void draft(make ? 'wo' : 'po')}>
       {make ? <Factory size={14} aria-hidden /> : <ShoppingCart size={14} aria-hidden />} {primaryLabel}
     </Button>
   )

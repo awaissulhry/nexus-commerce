@@ -15,7 +15,7 @@ import { WORKSPACE } from '../_area/env'
 
 const HOME = `/w/${WORKSPACE}/fulfillment/outbound/fba`
 const SHOTS = process.env.FW27_SHOTS ?? join(homedir(), 'nexus-commerce', 'docs', 'fulfillment-redesign', 'isr-v2', 'look', 'fw-27')
-const STEPS = ['Quantities', 'Cartons', 'Pack & weigh', 'Placement', 'Transport', 'Labels', 'Ship & track', 'Receiving']
+const STEPS = ['Units', 'Price', 'Book', 'Labels', 'Shipped', 'Receiving']
 
 async function openPlan(page: Page, plan: string, query = '') {
   const response = await page.goto(`${HOME}?plan=${plan}${query}`)
@@ -38,15 +38,15 @@ function writes(page: Page) {
 }
 
 test.describe('FBA send window frame @supply', () => {
-  test('F59 refused: 8 steps, Placement is your turn, Amazon\'s words with Try again; nothing written', async ({ page }) => {
+  test('F59 refused: 6 steps, Price is your turn, Amazon\'s words with Try again; nothing written', async ({ page }) => {
     const seen = writes(page)
     await openPlan(page, 'isr2_fba_plan_failed')
     const steps = rail(page).getByRole('listitem')
-    await expect(steps).toHaveCount(8)
+    await expect(steps).toHaveCount(6)
     for (const [i, name] of STEPS.entries()) await expect(steps.nth(i)).toContainText(name)
-    await expect(steps.nth(3)).toHaveAttribute('aria-current', 'step')
-    await expect(steps.nth(3)).toContainText('Your turn')
-    await expect(page.getByText('Now · pick where it goes')).toBeVisible()
+    await expect(steps.nth(1)).toHaveAttribute('aria-current', 'step')
+    await expect(steps.nth(1)).toContainText('Your turn')
+    await expect(page.getByText('Now · Amazon’s price')).toBeVisible()
     await expect(page.getByRole('dialog').first().getByText('Amazon refused the placement', { exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Try again' }).first()).toBeVisible()
     await expect(page.getByText('Failed', { exact: true }).first()).toBeVisible()
@@ -56,8 +56,8 @@ test.describe('FBA send window frame @supply', () => {
   test('F59 Amazon is working: the parts of the step and the next check', async ({ page }) => {
     await openPlan(page, 'isr2_fba_plan_placement')
     await expect(page.getByText('Now · Amazon is working')).toBeVisible()
-    await expect(page.getByText(/Amazon is working out the placement options/)).toBeVisible()
-    await expect(page.getByText(/You can close the window: Nexus keeps checking/)).toBeVisible()
+    await expect(page.getByText(/Amazon is working out where it goes/)).toBeVisible()
+    await expect(page.getByText(/You can close this window/)).toBeVisible()
     await expect(page.getByText('Waiting for Amazon').first()).toBeVisible()
   })
 

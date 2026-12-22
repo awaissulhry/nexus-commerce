@@ -14,7 +14,7 @@ import { marksPdfOf, printMarks } from './marks'
  * cartons of a shipment.
  */
 export default defineRoutes('shipping.cartons', manifest, async (app) => {
-  app.get('/shipping/packing/:shipmentId/cartons', { schema: benchContract }, async (request) => getBench(request, request.params.shipmentId))
+  app.get('/shipping/packing/:shipmentId/cartons', { schema: benchContract }, async (request) => getBench({ caller: request, system: systemCallerOf(request) }, request.params.shipmentId))
 
   app.post('/shipping/packing/:shipmentId/scan', { schema: scanContract }, async (request) => scanIntoCarton({ caller: request, system: systemCallerOf(request) }, request.params.shipmentId, request.body, idempotencyKeyFrom(request)))
 
@@ -35,5 +35,5 @@ export default defineRoutes('shipping.cartons', manifest, async (app) => {
     return reply.type('application/pdf').header('content-disposition', attachmentDisposition(fileName)).header('cache-control', 'no-store').send(pdf)
   })
 
-  app.get('/shipping/shipments/:shipmentId/cartons', { schema: benchContract }, async (request) => getShipmentCartons(request, request.params.shipmentId))
+  app.get('/shipping/shipments/:shipmentId/cartons', { schema: benchContract }, async (request) => getShipmentCartons({ caller: request, system: systemCallerOf(request) }, request.params.shipmentId))
 })

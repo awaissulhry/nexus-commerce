@@ -288,6 +288,8 @@ export interface HomeLists {
   readonly toCheck?: { readonly rows: readonly BasketRow[] } | null
   /** For who checks: what this person released today. Null: not such a person. */
   readonly released?: readonly ReleasedToday[] | null
+  /** How many baskets of another team wait here for hands (0: no line): a number, never which ones. */
+  readonly otherTeam?: number
 }
 
 const rank = (row: BasketRow): number => (row.flags.first ? 0 : row.flags.problem ? 1 : row.state === 'WORKING' ? 2 : 3)
@@ -306,6 +308,7 @@ export function homeOf(home: BasketHome, seen: readonly string[], gotIt: readonl
     here: check ? check.rest : here,
     next: home.comingNext.filter((row) => !first.has(row.bundleId)).sort((a, b) => a.code.localeCompare(b.code)),
     ...(home.checks ? { toCheck: check ? { rows: check.rows } : null, released: home.checks.released } : {}),
+    otherTeam: home.otherTeam ?? 0,
   }
 }
 

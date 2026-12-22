@@ -1,0 +1,56 @@
+import { z } from 'zod'
+import type { ApiClient } from '../../../lib/api/client'
+import { departmentsAnswerSchema } from '../../../lib/department/use-departments'
+
+/**
+ * "Get the factory ready" (apps/factory-api platform/admin/setup): `GET /admin/setup` says what the factory has and lacks of the usual
+ * things (a part is null when it is not the person's to read), `POST /admin/setup/fill` makes what the person saw in the list and
+ * pressed for. Only what is missing is made; a part outside the person's rights comes back in `left`.
+ */
+
+const setupSchema = z.object({
+  numbers: z
+    .object({
+      companies: z.array(
+        z.object({
+          companyId: z.string(),
+          code: z.string(),
+          name: z.string(),
+          may: z.boolean(),
+          needed: z.number(),
+          missing: z.array(z.object({ kind: z.string(), fiscal: z.boolean(), pattern: z.string() })),
+        }),
+      ),
+    })
+    .nullable(),
+  sizes: z.object({ may: z.boolean(), lists: z.number(), missing: z.array(z.object({ code: z.string(), name: z.string() })) }).nullable(),
+  departments: z
+    .object({
+      may: z.boolean(),
+      departments: departmentsAnswerSchema.shape.departments,
+      missingCentres: z.array(z.object({ siteId: z.string(), siteCode: z.string(), kind: z.string() })),
+    })
+    .nullable(),
+  baskets: z.object({ sites: z.array(z.object({ siteId: z.string(), companyId: z.string(), name: z.string(), on: z.boolean(), may: z.boolean() })) }).nullable(),
+  machines: z.object({ may: z.boolean(), types: z.number(), missing: z.number() }).nullable(),
+})
+export type SetupAnswer = z.infer<typeof setupSchema>
+
+export const readSetup = (api: ApiClient): Promise<SetupAnswer> => api.get('/admin/setup', { schema: setupSchema })
+
+export interface FillBody {
+  numbers?: { companyId: string; starts: { kind: string; startValue: number }[] }[]
+  sizes?: boolean
+  departments?: number[]
+  workCentres?: boolean
+  baskets?: string[]
+  machines?: boolean
+}
+
+const fillAnswer = z.object({
+  made: z.object({ numbers: z.number(), sizes: z.number(), departments: z.number(), workCentres: z.number(), baskets: z.number(), machines: z.number() }),
+  left: z.array(z.string()),
+})
+export type FillAnswer = z.infer<typeof fillAnswer>
+
+export const fillIn = (api: ApiClient, body: FillBody, idempotencyKey: string): Promise<FillAnswer> => api.post('/admin/setup/fill', { body, schema: fillAnswer, idempotencyKey })

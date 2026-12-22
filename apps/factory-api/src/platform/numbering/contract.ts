@@ -65,6 +65,17 @@ export const createSeriesContract = defineContract({
   response: { 201: output({ series: seriesView }) },
 })
 
+/**
+ * `POST /numbering/series/missing`: the series one order needs from the quote to the invoice (factory-domain numbering/start
+ * START_KINDS), only the ones the company has none of, in the usual shape. A DDT or invoice series is made only with the start number
+ * the person saw (`starts`): after its first paper the start is fixed. Asked twice, the second makes nothing.
+ */
+export const startNumbers = () => z.array(input({ kind: z.enum(['DDT', 'INVOICE']), startValue: number() })).max(2)
+export const missingSeriesContract = defineContract({
+  body: input({ companyId: id(), starts: startNumbers().optional() }),
+  response: { 200: output({ made: z.array(seriesView) }) },
+})
+
 export const setStartContract = defineContract({
   params: seriesParams,
   body: input({ startValue: number(), version: version() }),

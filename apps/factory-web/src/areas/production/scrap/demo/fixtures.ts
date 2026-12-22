@@ -20,9 +20,9 @@ export const NOW = Date.parse(at(30, 9, 30))
 
 const BASE = ['home.view', 'threads.read', 'threads.post', 'files.read']
 export const ROLES = {
-  owner: [...OWNER_PERMISSIONS, 'workorders.view', 'production.scrap.view', 'production.scrap', 'production.scrap.approve', 'production.cutting.view', 'money.cost', /* B-W2b-126 */ 'production.downgrade', /* owr-s5-ns-recut-w */ 'production.recuts'],
-  manager: [...BASE, 'workorders.view', 'production.scrap.view', 'production.scrap', 'production.scrap.approve', 'production.cutting.view', 'production.rework', /* B-W2b-126 */ 'production.downgrade', /* owr-s5-ns-recut-w */ 'production.recuts'],
-  planner: [...BASE, 'workorders.view', 'production.scrap.view', 'production.scrap.approve'],
+  owner: [...OWNER_PERMISSIONS, 'production.scrap.overLimit', 'workorders.view', 'production.scrap.view', 'production.scrap', 'production.scrap.approve', 'production.cutting.view', 'money.cost', /* B-W2b-126 */ 'production.downgrade', /* owr-s5-ns-recut-w */ 'production.recuts'],
+  manager: [...BASE, 'production.scrap.overLimit', 'workorders.view', 'production.scrap.view', 'production.scrap', 'production.scrap.approve', 'production.cutting.view', 'production.rework', /* B-W2b-126 */ 'production.downgrade', /* owr-s5-ns-recut-w */ 'production.recuts'],
+  planner: [...BASE, 'production.scrap.overLimit', 'workorders.view', 'production.scrap.view', 'production.scrap.approve'],
   inspector: [...BASE, 'workorders.view', 'production.scrap.view', 'production.rework'],
   finance: [...BASE, 'production.scrap.view', 'money.cost'],
   sales: [...BASE, 'orders.view'],
@@ -110,6 +110,9 @@ export const ROWS: ScrapRow[] = [
     station: null,
   },
 ]
+/** A report over the site's limit: 6 pieces with a limit of 3, waiting for a yes or no (its own cases only: the rows above need none). */
+export const WAITING_ROW: ScrapRow = scrap(8, { pieces: 6, approval: { state: 'WAITING', limit: 3, reason: null, note: null } })
+export const REFUSED_ROW: ScrapRow = scrap(9, { pieces: 5, approval: { state: 'REFUSED', limit: 3, reason: 'OTHER', note: 'Four of them are for the test (demo)' } })
 // Tiles: today 2 + 1 pieces scrapped (rows 1, 2), 1 rework open, 1 recut to cut, 2 lower quantities to approve.
 export const TILES: ScrapTiles = { scrapToday: 3, reworkOpen: 1, recutsToCut: 1, reductionsToApprove: 2 }
 

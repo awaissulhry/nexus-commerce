@@ -11,10 +11,10 @@
  * What it never does:
  *   - It never submits, approves or sends. The PO is created as DRAFT and nothing here calls the PO workflow; sending
  *     to a supplier is the workflow's `send` transition, which a person (or Claude, with approval) presses.
- *   - It never makes a second draft. A product that already has a PO line in DRAFT/REVIEW is skipped
- *     (`productsWithDraftPo`), and a recommendation that already has a PO is skipped. The recommendation is claimed
- *     with a guarded update inside the same transaction that creates the PO and sets `resultingPoId`, so two runs at
- *     once still make one draft.
+ *   - It never orders units twice. A product whose drafts (DRAFT/REVIEW) cover the need is skipped; when they hold only
+ *     a part, it drafts the rest and leaves those drafts alone (`robotOrderQuantity`, order-gap.ts). A recommendation
+ *     that already has a PO is skipped. The recommendation is claimed with a guarded update inside the same
+ *     transaction that creates the PO and sets `resultingPoId`, so two runs at once still make one draft.
  *   - It never writes in a dry run (PROPOSE, a preview, a demoted run): it reports what it would draft.
  *   - It never creates a PO worth more than what is left of the rule's value cap (`meta.valueCapRemainingCentsEur`).
  *
@@ -22,7 +22,7 @@
  */
 import { workspaceKey } from '@nexus/database/workspace-context'
 import prisma from '../../db.js'
-import { productsWithDraftPo } from '../auto-po.service.js'
+import { draftOrdersOf, robotOrderQuantity } from '../auto-po.service.js'
 import { convertCentsToEur } from '../fx-rate.service.js'
 import { publishPoEvent } from '../po-events.service.js'
 import { attachPoToRecommendation } from '../replenishment-recommendation.service.js'
@@ -79,7 +79,8 @@ export const createPoAction: ActionHandler = async (action, context, meta) => {
   }
   if (!(rec.reorderQuantity > 0)) return { type, ok: false, error: 'Recommendation has no reorder quantity' }
 
-  if ((await productsWithDraftPo([{ productId: rec.productId, sku: rec.sku }])).has(rec.productId)) {
+  const drafts = (await draftOrdersOf([rec])).get(rec.productId) ?? []
+  if (robotOrderQuantity(rec.reorderQuantity, drafts, null) === 0) {
     return skipped(type, 'PRODUCT_HAS_DRAFT_PO', { recommendationId: recId, productId: rec.productId })
   }
 
@@ -93,7 +94,10 @@ export const createPoAction: ActionHandler = async (action, context, meta) => {
   const { supplierId, why } = await chooseSupplier(strategy, rec.productId, rule?.preferredSupplierId ?? null)
   if (!supplierId) return { type, ok: false, error: `No supplier: ${why}` }
 
-  const quantity = rec.reorderQuantity
+  const offer = drafts.length > 0
+    ? (await prisma.supplierProduct.findMany({ where: { supplierId, productId: rec.productId }, select: { moq: true, casePack: true } }))[0] ?? null
+    : null
+  const quantity = robotOrderQuantity(rec.reorderQuantity, drafts, offer)
   const costs = await draftLineCosts(supplierId, [rec.productId])
   const unitCostCents = costs.costOf(rec.productId)
   const totalCents = unitCostCents * quantity

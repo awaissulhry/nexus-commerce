@@ -105,14 +105,15 @@ describe.skipIf(!serverUrl)(`supply status on real PostgreSQL (needs ${CONCURREN
     expect([...by.keys()].sort()).toEqual(['SUP-FBA', 'SUP-LOW', 'SUP-NOSALE', 'SUP-OUT', 'SUP-OVER'])
     expect(read.warnings).toEqual([])
 
-    expect(by.get('SUP-OUT')).toMatchObject({ level: 'OUT', rule: '0 sellable', where: { which: 'OWN', fba: null }, next: { words: 'Draft PO · 30', page: 'replenishment', href: '/fulfillment/replenishment?sku=SUP-OUT' } })
+    expect(by.get('SUP-OUT')).toMatchObject({ level: 'OUT', rule: '0 sellable', where: { which: 'OWN', fba: null }, next: { words: 'Set supplier to order 30', page: 'replenishment', href: '/fulfillment/replenishment?sku=SUP-OUT' } })
     expect(by.get('SUP-OVER')).toMatchObject({ level: 'OVER', where: { which: 'OWN' }, next: { page: 'stock' } })
     expect(by.get('SUP-NOSALE')).toMatchObject({ level: 'LOW', rule: 'no sales · 3 u ≤ low line 5 u', coverDays: { own: null, fba: null } })
 
     const low = by.get('SUP-LOW')!
     expect(low).toMatchObject({ level: 'LOW', rule: 'cover 8 d ≤ lead time 14 d', coverDays: { own: 8 } })
     expect(low.pipeline.inbound).toEqual({ units: 3, first: { shipmentId: ids.inbound, reference: 'PO-0418', eta: expect.any(String), late: true, lateDays: 1 } })
-    expect(low.next).toEqual({ words: 'PO-0418 1 d late', page: 'inbound', href: `/fulfillment/inbound?shipment=${ids.inbound}`, waits: true, late: true })
+    // The 3 late units are already in the 8 d and leave 30 to order: they do not hide it (the late inbound stays in the pipeline).
+    expect(low.next).toEqual({ words: 'Set supplier to order 30', page: 'replenishment', href: '/fulfillment/replenishment?sku=SUP-LOW', waits: false, late: false })
   }, 60_000)
 
   it('the FBA lane: Amazon cover from the FBA send read, the send quantity in the pipeline, Outbound acts', async () => {
@@ -134,7 +135,7 @@ describe.skipIf(!serverUrl)(`supply status on real PostgreSQL (needs ${CONCURREN
     expect(all.total).toBe(5)
     expect(all.rows.map((r) => r.level)).toEqual(['OUT', 'CRITICAL', 'LOW', 'LOW', 'OVER'])
     expect(all.counts).toEqual({ OUT: 1, CRITICAL: 1, LOW: 2, OK: 0, OVER: 1 })
-    expect(all.countsByPage).toEqual({ replenishment: 2, inbound: 1, stock: 0, outbound: 1 })
+    expect(all.countsByPage).toEqual({ replenishment: 3, inbound: 0, stock: 0, outbound: 1 })
     // FB-3c (X17): the one Out row sits in exactly one page's at-risk count.
     expect(Object.values(all.outByPage).reduce((a, b) => a + b, 0)).toBe(1)
     for (const [page, n] of Object.entries(all.outByPage)) expect(n).toBeLessThanOrEqual(all.countsByPage[page as keyof typeof all.countsByPage])

@@ -8,8 +8,8 @@ import { FBA_SEND_DEFAULTS, fbaRuleSettings, fbaSendQty, fbaTargetDays, type Fba
 
 import {
   countText, decisionWords, filterRows, flagPills, notReadCount, notReadTitle, lastRuns, marketsToRead, parseSkusParams, readHistory, readPending, readRules,
-  readRunLines, ruleLine, ruleOf, ruleWords, runwaySpec, skuRows, skusChange, skusCsv, skuWindowHref, supplyStoryHref, stripRows, windowRow, windowView,
-  type AutoRead, type AutoRule, type FbaSkuAnswer, type FbaSkuRow, type RunLine,
+  readRunLines, ruleLine, ruleOf, ruleWords, runwaySpec, skuRows, skusChange, skusCsv, skusPress, skuWindowHref, supplyStoryHref, stripRows, windowRow, windowView,
+  type AutoRead, type AutoRule, type FbaSkuAnswer, type FbaSkuRow, type RunLine, type SkuRowView,
 } from './skusModel'
 
 const settings: FbaSendSettings = { ...FBA_SEND_DEFAULTS, daysToAmazon: 9, safetyDays: 7, targetCoverDays: 35, packMode: 'CASE_ONLY', rounding: 'UP' }
@@ -206,6 +206,19 @@ describe('the rows', () => {
 
   it('without the rules read: rule and last run say "—"', () => {
     expect(skuRows(a, null)[0]).toMatchObject({ ruleText: '—', decisionText: '—' })
+  })
+
+  it('"Send 36 units" for the rows shown: the units of the SKUs that need some, one market a send', () => {
+    const at = (sku: string, over: Partial<SkuRowView> = {}): SkuRowView => ({ ...by('GALE-JKT-BLK-M'), sku, productId: sku, market: 'IT', sendNow: 0, inDrafts: 0, ...over })
+    const four = [at('M', { sendNow: 4 }), at('L', { sendNow: 25 }), at('XL', { sendNow: 3 }), at('XXL', { sendNow: 4 }), at('S')]
+    const draft = (units: number, over = {}) => ({ status: 'DRAFT', market: 'IT', from: 'IT-MAIN', units, ...over })
+    expect(skusPress(four, 'IT-MAIN', [])).toEqual({ label: 'Send 36 units', shown: 36, market: 'IT', productIds: ['M', 'L', 'XL', 'XXL'], held: null })
+    // Another market's draft, another warehouse's draft and a send that is no draft change nothing.
+    expect(skusPress(four, 'IT-MAIN', [draft(9, { market: 'DE' }), draft(9, { from: 'IT-2' }), draft(9, { status: 'READY_TO_SHIP' })])?.label).toBe('Send 36 units')
+    expect(skusPress(four, 'IT-MAIN', [draft(11)])).toMatchObject({ label: 'Continue · 47 units', shown: 47 })
+    expect(skusPress([at('L', { inDrafts: 25 })], 'IT-MAIN', [draft(36)])).toMatchObject({ label: 'Continue · 36 units', productIds: ['L'] })
+    expect(skusPress([at('S')], 'IT-MAIN', [draft(36)])).toBeNull()
+    expect(skusPress([...four, at('M', { market: 'DE', sendNow: 4 })], 'IT-MAIN', [])).toMatchObject({ label: 'Send to Amazon', held: 'Pick one market first: one send goes to one market.' })
   })
 
   it('filters: search, supply level, rule (or none), decision; v3 lists the SKUs in a rule', () => {

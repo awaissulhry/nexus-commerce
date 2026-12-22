@@ -13,7 +13,11 @@ const manage = { audiences: ['office'], permission: 'production.departments.mana
 export const manifest = defineManifest({
   'GET /production/departments': { audiences: ['office', 'floor'], permission: SIGNED_IN, scope: 'tenant' },
   'POST /production/departments': manage,
+  // The ready departments of the list, only the ones that are missing.
+  'POST /production/departments/ready': manage,
   'PATCH /production/departments/:departmentId': manage,
+  // What happens in it (its kind of work centre), while nothing carries the old one.
+  'POST /production/departments/:departmentId/work': manage,
   'POST /production/departments/:departmentId/close': manage,
   'POST /production/departments/:departmentId/open': manage,
   // owr-s4-5 step 4 (D4): the factory's order of its departments.

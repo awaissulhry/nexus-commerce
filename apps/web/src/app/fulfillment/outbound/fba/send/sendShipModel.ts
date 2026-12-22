@@ -1,16 +1,17 @@
 /**
- * Outbound › FBA — the send window's step 7, Ship & track (FBA v3 FW-34, boards F56 FbaSendShipTrack + F56 phone). Pure
- * and tested.
+ * Outbound › FBA — the send window's last press, Shipped, and the way to Amazon after it (easy send slice 5; FBA v3
+ * FW-34, boards F56 FbaSendShipTrack + F56 phone). Pure and tested.
  *
- *   partnered  Amazon's carrier gives the tracking per box: nobody types it (FB-1 fixed the server; the old window still
- *              asked for it). A person still confirms that the boxes left: the confirm moves our stock, and the Owner's rule
- *              is that Amazon's status never does (fba-status-poll.job.ts).
- *   own        one tracking number per box, pasted or scanned here; Confirm waits until every box has one.
+ *   Shipped    one press for every shipment still here (`shippedPress`). A person says that the boxes left: the press moves
+ *              our stock, and the Owner's rule is that Amazon's status never does (fba-status-poll.job.ts).
+ *   partnered  Amazon's carrier gives the tracking per box: nobody types it.
+ *   own        one tracking number per box, pasted or scanned here; Shipped waits until every box has one.
+ *   cancelled  a shipment Amazon cancelled is never marked: its units stay in the warehouse (the board's `cancelledLine`).
  *   states     a shipment says Amazon's own word (In transit, Delivered, …) once it left; before that a box says only
  *              whether it has a number. Carrier events per box are not in the read (NEED F), so no box says more than that.
- *   hold       one hold per plan on the units not shipped yet; it ends when the shipment is confirmed (the units leave).
+ *   hold       one hold per plan on the units not shipped yet; it ends when they are marked shipped (the units leave).
  */
-import { fbaIsPartnered, type FbaPlanView, type FbaShipmentView } from '@nexus/shared/fba-send'
+import { fbaIsPartnered, type FbaPlanShippedRequest, type FbaPlanView, type FbaShipmentView } from '@nexus/shared/fba-send'
 
 import { dayText, pickupText } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 import { shortDay } from '../fbaBoardModel'
@@ -24,12 +25,11 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
 const time = (at: number, timeZone: string) => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone }).format(at)
 
 export const SHIP_COPY = {
-  printBoxes: 'Print box labels',
+  shipped: 'Shipped',
+  marking: 'Marking shipped…',
   scan: 'Scan tracking',
   paste: 'Paste or scan',
-  partneredNothing: 'Partnered: nothing to confirm or type',
-  partneredType: 'Partnered: tracking comes from Amazon, nobody types it',
-  /** The server's own sentence (ship.service.ts): without boxes it refuses the confirm. */
+  /** The server's own sentence (ship.service.ts): without boxes it refuses the press. */
   noBoxes: 'Amazon has not given this shipment\'s boxes yet: wait for the labels.',
 } as const
 
@@ -55,8 +55,6 @@ export interface ShipCard {
   /** Own carrier: Amazon's delivery window, and the boxes that still need a number (the phone's line). */
   note: string | null
   missing: string | null
-  /** Why its confirm is held: boxes without a number, or no boxes from Amazon yet. */
-  held: string | null
   hold: { used: number; rest: number; before: string; left: string; after: string; tone: 'seq-3' | 'bad' } | null
   trackingColumn: string
   rows: ShipBoxRow[]
@@ -124,10 +122,9 @@ export function shipCards(plan: FbaPlanView, typed: Readonly<Record<string, Read
         window ? `Amazon's delivery window ${dayRangeWords(window.start, window.end, timeZone)}.` : null,
       ].filter(Boolean).join(' ') || null,
       missing: missing.length ? boxNumbers(missing) : null,
-      held: total === 0 ? SHIP_COPY.noBoxes : missing.length ? boxNumbers(missing) : null,
       hold: days === null ? null : days === 0
         ? { used: HOLD_DAYS, rest: 0, before: `The hold on ${plural(s.units, 'unit')} at ${from} ended: they are free again`, left: '', after: '', tone: 'bad' }
-        : { used: Math.max(0, HOLD_DAYS - days), rest: Math.min(HOLD_DAYS, days), before: `Hold on ${plural(s.units, 'unit')} at ${from} · `, left: `${days} d`, after: ' left · released when you confirm it shipped', tone: days <= 3 ? 'bad' : 'seq-3' },
+        : { used: Math.max(0, HOLD_DAYS - days), rest: Math.min(HOLD_DAYS, days), before: `Hold on ${plural(s.units, 'unit')} at ${from} · `, left: `${days} d`, after: ' left', tone: days <= 3 ? 'bad' : 'seq-3' },
       trackingColumn: `${carrier ?? 'Carrier'} tracking${partnered ? ' (from Amazon)' : ''}`,
       rows,
     }
@@ -136,26 +133,34 @@ export function shipCards(plan: FbaPlanView, typed: Readonly<Record<string, Read
   return cards.sort((a, b) => rank(a) - rank(b))
 }
 
-/** The shipments whose confirm is shown: every one still here. One that cannot be confirmed yet says why (`held`). */
-export const confirmable = (plan: Pick<FbaPlanView, 'status'>, cards: readonly ShipCard[]): ShipCard[] =>
-  plan.status === 'READY_TO_SHIP' ? cards.filter((c) => c.open) : []
-
-/** The footer's confirm (F56 "Confirm LEJ1 shipped") for the one shipment still here; with several each card has its own. */
-export function confirmShip(plan: Pick<FbaPlanView, 'status'>, cards: readonly ShipCard[]): { card: ShipCard; label: string; held: string | null } | null {
-  const open = confirmable(plan, cards)
-  return open.length === 1 ? { card: open[0], label: confirmLabel(open[0]), held: open[0].held } : null
+/**
+ * The one press on Shipped, or null when nothing is left to mark. It takes every shipment still here at once. `primary`:
+ * the labels are printed, or Amazon already has boxes, so it is the next thing to do. `words` say before the press what it
+ * does to the stock; `held` says why it waits.
+ */
+export function shippedPress(plan: Pick<FbaPlanView, 'status' | 'from'>, cards: readonly ShipCard[], printed: boolean): { primary: boolean; held: string | null; words: string } | null {
+  const open = plan.status === 'READY_TO_SHIP' ? cards.filter((c) => c.open) : []
+  if (!open.length) return null
+  const own = open.filter((c) => !c.partnered)
+  const missing = own.flatMap((c) => c.rows.filter((r) => !r.tracking).map((r) => r.n))
+  const primary = printed || cards.some((c) => c.ahead || !c.open)
+  const does = `Shipped takes ${plural(open.reduce((n, c) => n + c.shipment.units, 0), 'unit')} out of stock at ${plan.from?.code || plan.from?.name || 'the warehouse'}${own.length ? ' and sends the tracking numbers to Amazon' : ''}`
+  return {
+    primary,
+    held: open.some((c) => c.total === 0) ? SHIP_COPY.noBoxes : missing.length ? boxNumbers(missing) : null,
+    words: primary ? `${does}. Press it when the boxes have left.` : `Print labels changes no stock. ${does}: press it when the boxes have left.`,
+  }
 }
-export const confirmLabel = (card: Pick<ShipCard, 'fc'>): string => `Confirm ${card.fc} shipped`
 
-/** The words beside Print box labels (F56). */
-export function footerNote(cards: readonly ShipCard[]): string | null {
-  if (!cards.length || !cards.every((c) => c.partnered)) return null
-  return cards.some((c) => c.open) ? SHIP_COPY.partneredType : SHIP_COPY.partneredNothing
+/** What the press sends: the numbers of every own-carrier box still here, in one list; Amazon's carrier needs none. */
+export function shippedBody(cards: readonly ShipCard[]): FbaPlanShippedRequest {
+  const own = cards.filter((c) => c.open && !c.partnered)
+  return own.length ? { tracking: own.flatMap((c) => c.rows.flatMap((r) => (r.tracking ? [{ boxId: r.boxId, trackingId: r.tracking }] : []))) } : {}
 }
 
 /** "Now · on the way" · "Now · ready to ship · own carrier". */
 export function shipTitle(plan: Pick<FbaPlanView, 'status'>, cards: readonly ShipCard[]): string {
-  if (plan.status === 'SHIPPED') return 'Now · on the way'
+  if (plan.status === 'SHIPPED' || (cards.length > 0 && cards.every((c) => !c.open))) return 'Now · on the way'
   return cards.length && cards.every((c) => !c.partnered) ? 'Now · ready to ship · own carrier' : 'Now · ready to ship'
 }
 

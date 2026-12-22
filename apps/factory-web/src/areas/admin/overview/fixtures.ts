@@ -1,46 +1,108 @@
 import { createElement } from 'react'
+import { START_FISCAL_KINDS, START_KINDS, usualPattern } from '@nexus/factory-domain/numbering/start'
+import { USUAL_SCALES } from '@nexus/factory-domain/product/sizes/usual'
+import { READY_DEPARTMENTS, readyNames, type ReadyDepartment } from '@nexus/factory-domain/production/departments/ready'
 import { defineDesignScreen } from '../../../lib/design/design-screen'
-import { DEMO_USER } from '../../../shell/design-data'
+import type { DepartmentAnswer } from '../../../lib/department/model'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
-import { COMPANIES, DEVICES, inShell, NOW, PREFIX, PRINTERS, ROLES, USERS } from '../shared/fixtures'
+import { COMPANIES, DEVICES, inShell, NOW, PREFIX, PRINTERS, SITES, WORKERS } from '../shared/fixtures'
 import type { Attention } from '../security/api'
-import { ORDER_FLOW_KINDS, setupSteps, type OverviewFacts, type OverviewViewModel, type Read } from './model'
+import type { SetupAnswer } from './api'
+import { departmentTicks, fillPlanOf, firstTicks, readyOffers } from './fill'
+import { readyLists, type OverviewFacts, type OverviewViewModel, type Read } from './model'
 import { AdminOverviewView } from './view/AdminOverviewView'
+import { DepartmentWindow, type DepartmentDialog } from './view/DepartmentWindow'
+import { FillWindow } from './view/FillWindow'
 
-/** SCR-165 (W0 part: the set-up checklist) with made-up facts: each case is one set of reads the checklist met. */
+/** SCR-165, "Get the factory ready", with made-up facts: each case is one set of reads the two lists met. */
 
 const ok = <T,>(value: T): Read<T> => ({ state: 'ok', value })
-const facts: OverviewFacts = {
-  me: DEMO_USER.id,
-  companies: ok(COMPANIES),
-  identities: ok([{ domain: 'officina-demo.example.com', ready: false, status: 'ACTIVE' }]),
-  series: ok([{ companyId: COMPANIES[0]!.id, kind: 'INVOICE', status: 'ACTIVE' }]),
-  users: ok(USERS),
-  roles: ok(ROLES),
+const checking: Read<never> = { state: 'checking' }
+
+/** A department as the API answers it, made from the ready list. */
+export const departmentRow = (entry: ReadyDepartment, over: Partial<DepartmentAnswer> = {}): DepartmentAnswer => ({
+  id: `0190f0e2-7070-7000-8000-00000000000${entry.number}`,
+  number: entry.number,
+  name: entry.name,
+  shortName: entry.shortName,
+  nameI18n: { ...readyNames(entry) },
+  tone: entry.tone,
+  icon: entry.icon,
+  seq: entry.number * 10,
+  workCentreKind: entry.kind,
+  floorReady: entry.floorReady,
+  status: 'ACTIVE',
+  version: 1,
+  ...over,
+})
+export const SIX = READY_DEPARTMENTS.slice(0, 6).map((entry) => departmentRow(entry))
+
+const missingSeries = START_KINDS.map((kind) => ({ kind, fiscal: START_FISCAL_KINDS.includes(kind), pattern: usualPattern(kind) }))
+const plant = { siteId: SITES[0]!.id, companyId: SITES[0]!.companyId, name: SITES[0]!.name }
+
+/** Nothing of the usual things is there; the person may fill in every part. */
+export const EMPTY_SETUP: SetupAnswer = {
+  numbers: { companies: [{ companyId: COMPANIES[0]!.id, code: COMPANIES[0]!.code, name: 'Officina Demo', may: true, needed: START_KINDS.length, missing: missingSeries }] },
+  sizes: { may: true, lists: 0, missing: USUAL_SCALES.map(({ code, name }) => ({ code, name })) },
+  departments: { may: true, departments: [], missingCentres: [] },
+  baskets: { sites: [{ ...plant, on: false, may: true }] },
+  machines: { may: true, types: 0, missing: 14 },
+}
+export const FULL_SETUP: SetupAnswer = {
+  numbers: { companies: [{ ...EMPTY_SETUP.numbers!.companies[0]!, missing: [] }] },
+  sizes: { may: true, lists: 2, missing: [] },
+  departments: { may: true, departments: SIX, missingCentres: [] },
+  baskets: { sites: [{ ...plant, on: true, may: true }] },
+  machines: { may: true, types: 8, missing: 0 },
+}
+
+const duties = (done: boolean) => [
+  { key: 'workerNotice', done },
+  { key: 'dpia', done },
+]
+const privacy = (done: boolean): OverviewFacts['privacy'] => ok([{ company: { id: COMPANIES[0]!.id, name: 'Officina Demo' }, duties: duties(done) }])
+const sdi = (mode: string) => ok([{ provider: 'SDI', companyId: COMPANIES[0]!.id, mode, status: 'ACTIVE' }])
+
+const FACTS: OverviewFacts = {
+  companies: ok([COMPANIES[0]!]),
+  setup: ok(EMPTY_SETUP),
+  identities: ok([]),
+  devices: ok([]),
+  printers: ok([]),
+  privacy: privacy(false),
+  accounts: ok([]),
+  workers: ok([]),
+}
+const DONE: OverviewFacts = {
+  companies: ok([COMPANIES[0]!]),
+  setup: ok(FULL_SETUP),
+  identities: ok([{ domain: 'officina-demo.example.com', ready: true, status: 'ACTIVE' }]),
   devices: ok(DEVICES),
   printers: ok(PRINTERS),
-  privacy: ok([{ company: { id: COMPANIES[0]!.id }, duties: [{ done: true }, { done: false }, { done: false }] }]),
-  accounts: ok([{ provider: 'SDI', companyId: COMPANIES[0]!.id, mode: 'FAKE', status: 'ACTIVE' }]),
-  imports: ok([{ importerKey: 'inventory.opening', status: 'PLANNED' }]),
+  privacy: privacy(true),
+  accounts: sdi('LIVE'),
+  workers: ok(WORKERS),
 }
-const model = (over: Partial<OverviewFacts>, extra: Partial<OverviewViewModel> = {}): OverviewViewModel => ({
-  prefix: PREFIX,
-  steps: setupSteps({ ...facts, ...over }, PREFIX, OFFICE_PAGES),
-  checkedAt: NOW,
-  showAll: false,
-  ...extra,
-})
-const checking: Read<never> = { state: 'checking' }
-const allReady = model({
-  companies: ok([COMPANIES[0]!].map((company) => ({ ...company, sites: company.sites }))),
-  // gh-b-6 (B11): a series of every kind an order needs.
-  series: ok(ORDER_FLOW_KINDS.map((kind) => ({ companyId: COMPANIES[0]!.id, kind, status: 'ACTIVE' }))),
-  identities: ok([{ domain: 'officina-demo.example.com', ready: true, status: 'ACTIVE' }]),
-  roles: ok(ROLES.map((role) => ({ ...role, outdated: false, templateAdds: { permissionsAdded: [], grainsAdded: [] } }))),
-  privacy: ok([{ company: { id: COMPANIES[0]!.id }, duties: [{ done: true }] }]),
-  accounts: ok([{ provider: 'SDI', companyId: COMPANIES[0]!.id, mode: 'LIVE', status: 'ACTIVE' }]),
-  imports: ok([{ importerKey: 'inventory.opening', status: 'APPLIED' }]),
-})
+
+/** The page's model, as the container builds it from the reads. */
+function model(facts: OverviewFacts, extra: Partial<OverviewViewModel> = {}): OverviewViewModel {
+  const setup = facts.setup.state === 'ok' ? facts.setup.value : null
+  const rows = setup?.departments?.departments ?? []
+  const ticks = firstTicks(rows)
+  const plan = setup ? fillPlanOf(setup, ticks) : null
+  return {
+    prefix: PREFIX,
+    lists: readyLists(facts, plan?.departments.length ?? 0, PREFIX, OFFICE_PAGES),
+    showAll: false,
+    plan,
+    departments: setup?.departments ? { rows: departmentTicks(rows, ticks, 'en'), may: setup.departments.may, busy: false } : null,
+    ...extra,
+  }
+}
+const setupWith = (over: Partial<SetupAnswer>): OverviewFacts => ({ ...FACTS, setup: ok({ ...EMPTY_SETUP, ...over }) })
+
+const started = model({ ...DONE, privacy: privacy(false), accounts: sdi('FAKE'), devices: ok([{ status: 'PENDING' }]), printers: ok([]) })
+const allReady = model(DONE)
 
 // B-W2a-36: Needs attention, made-up facts (a connection, a domain, a tablet, the drill, two people without two-factor).
 const ATTENTION: Attention = {
@@ -54,46 +116,61 @@ const ATTENTION: Attention = {
   ],
   unread: [],
 }
-const ok2 = <T,>(value: T) => ({ state: 'ok' as const, value })
 
-function OverviewDesign({ model: viewModel }: { model: OverviewViewModel }) {
-  return inShell('/admin', createElement(AdminOverviewView, { model: viewModel }))
+/** A case may show one of the page's two windows over it. */
+type OverviewCase = OverviewViewModel & { readonly open?: 'fill' | DepartmentDialog }
+const noop = () => undefined
+
+function OverviewDesign({ model: { open, ...viewModel } }: { model: OverviewCase }) {
+  const over =
+    open === 'fill' && viewModel.plan
+      ? createElement(FillWindow, { plan: viewModel.plan, busy: false, problem: null, onClose: noop, onFill: noop })
+      : open && open !== 'fill'
+        ? createElement(DepartmentWindow, { dialog: open, offers: readyOffers([], 'en'), busy: false, problem: null, onClose: noop, onAdd: noop, onReady: noop, onWork: noop })
+        : null
+  return inShell('/admin', createElement(AdminOverviewView, { model: viewModel }, over))
 }
 
-export const designScreen = defineDesignScreen<OverviewViewModel>({
+const handMade = departmentRow(READY_DEPARTMENTS[4], { id: '0190f0e2-7070-7000-8000-000000000011', number: 11, name: 'Quality', shortName: 'Quality', nameI18n: null, workCentreKind: 'ASSEMBLY', floorReady: false })
+const wrongKind = model(setupWith({ departments: { may: true, departments: [SIX[1]!, SIX[3]!, handMade], missingCentres: [{ siteId: plant.siteId, siteCode: 'DN1', kind: 'SEWING' }] } }))
+
+export const designScreen = defineDesignScreen<OverviewCase>({
   screen: 'SCR-165',
-  title: 'All settings: get the factory ready (W0 checklist)',
+  title: 'All settings: get the factory ready',
   view: OverviewDesign,
   cases: [
-    {
-      id: 'normal',
-      label: 'Set-up under way',
-      model: model({}),
-      note: 'Each state is read from the API: Esempio cannot invoice yet and has no SDI connection, the mail domain waits for DNS, one tablet waits to be enrolled, an opening-stock import waits to be applied; the first company has only its invoice series, so the numbering step names the kinds an order still needs.',
-    },
-    { id: 'checking', label: 'Checking', model: model({ companies: checking, identities: checking, series: checking, users: checking, roles: checking, devices: checking, printers: checking, privacy: checking, accounts: checking, imports: checking }, { checkedAt: null }) },
-    {
-      id: 'first-day',
-      label: 'First day: nothing set up',
-      model: model({ companies: ok([]), identities: ok([]), series: ok([]), users: ok([USERS[0]!]), devices: ok([]), printers: ok([]), privacy: ok([]), accounts: ok([]), imports: ok([]) }),
-    },
-    {
-      id: 'some-failed',
-      label: 'Two checks failed',
-      model: model({ devices: { state: 'failed', problem: 'problem.unavailable' }, users: { state: 'failed', problem: 'problem.internal' } }),
-      note: 'A failed check says so with Try again; the other steps keep their state.',
-    },
+    { id: 'normal', label: 'First day: the company and its site are there', model: model(FACTS), note: 'Each state is read from the API. The six departments are ticked and not made yet; "Fill in" shows its list first.' },
+    { id: 'started', label: 'Filled in; the floor still waits', model: started, note: 'Nothing is left to fill in, so the band is gone. The e-invoice is connected as a test, one tablet waits for its code.' },
+    { id: 'checking', label: 'Checking', model: model({ companies: checking, setup: checking, identities: checking, devices: checking, printers: checking, privacy: checking, accounts: checking, workers: checking }) },
+    { id: 'first-day', label: 'No company yet', model: model({ ...FACTS, companies: ok([]), privacy: ok([]), setup: ok({ ...EMPTY_SETUP, numbers: { companies: [] }, baskets: { sites: [] } }) }) },
+    { id: 'outside-italy', label: 'A company outside Italy', model: model({ ...FACTS, companies: ok([{ ...COMPANIES[0]!, country: 'DE' }]) }), note: 'No e-invoice and no tax rule of Italy.' },
+    { id: 'two-companies', label: 'Two companies, the second one bare', model: model({ ...DONE, companies: ok(COMPANIES) }) },
+    { id: 'wrong-kind', label: 'A department known as something else', model: wrongKind, note: 'The page says it and offers "What happens here?".' },
+    { id: 'some-failed', label: 'Two checks failed', model: model({ ...FACTS, devices: { state: 'failed', problem: 'problem.unavailable' }, workers: { state: 'failed', problem: 'problem.internal' } }), note: 'A failed check says so with Try again; the other points keep their state.' },
     {
       id: 'no-rights',
-      label: 'An administrator without mail or privacy rights',
-      model: model({ identities: { state: 'no-right', need: 'email.send' }, privacy: { state: 'no-right', need: 'privacy.view' } }),
-      note: 'A read the person may not make is "Not checked" with the right it needs, never a guess.',
+      label: 'A person with one right only',
+      model: model({
+        ...FACTS,
+        setup: ok({ numbers: { companies: [{ ...EMPTY_SETUP.numbers!.companies[0]!, may: false }] }, sizes: { ...EMPTY_SETUP.sizes!, may: false }, departments: { ...EMPTY_SETUP.departments!, may: false }, baskets: EMPTY_SETUP.baskets, machines: null }),
+        identities: { state: 'no-right', need: 'email.send' },
+        privacy: { state: 'no-right', need: 'privacy.view' },
+        accounts: { state: 'no-right', need: 'integrations.view' },
+      }),
+      note: 'A read the person may not make is "Not checked" with the right it needs, never a guess. "Fill in" makes only their part.',
     },
-    { id: 'all-done', label: 'Every step done', model: allReady, note: 'Folded away; "Show set-up" brings it back.' },
-    { id: 'attention', label: 'Needs attention: what went wrong since', model: { ...allReady, attention: ok2(ATTENTION) }, note: 'W2a (B-W2a-36): each row opens the page that fixes it; Enter on a row too.' },
-    { id: 'attention-empty', label: 'Needs attention: nothing', model: { ...allReady, attention: ok2({ ...ATTENTION, items: [] }) } },
-    { id: 'attention-partial', label: 'Needs attention: some facts not yours to read', model: { ...allReady, attention: ok2({ ...ATTENTION, items: ATTENTION.items.slice(3), unread: ['integrationFailing', 'mailDomain', 'tabletUnseen'] }) } },
+    { id: 'made', label: 'After "Fill in"', model: { ...started, notice: { kind: 'made', answer: { made: { numbers: 12, sizes: 2, departments: 6, workCentres: 6, baskets: 1, machines: 14 }, left: [] } } } },
+    { id: 'made-part', label: 'After "Fill in": a part was left', model: { ...started, notice: { kind: 'made', answer: { made: { numbers: 0, sizes: 2, departments: 0, workCentres: 0, baskets: 0, machines: 0 }, left: ['numbers', 'departments'] } } } },
+    { id: 'refused', label: 'A department that cannot be closed now', model: { ...wrongKind, notice: { kind: 'said', tone: 'danger', key: 'refusal.WORK_BASKETS', params: { names: 'B-0001' } } } },
+    { id: 'window-fill', label: 'The list of "Fill in"', model: { ...model(FACTS), open: 'fill' } },
+    { id: 'window-another', label: 'Another department', model: { ...model(FACTS), open: { kind: 'new' } } },
+    { id: 'window-work', label: 'What happens here?', model: { ...wrongKind, open: { kind: 'work', tick: wrongKind.departments!.rows.find((tick) => tick.wrong)! } } },
+    { id: 'all-done', label: 'Every point done', model: allReady, note: 'The two lists fold to one line; "Show the points" brings them back.' },
+    { id: 'all-done-open', label: 'Every point done, shown', model: { ...allReady, showAll: true } },
+    { id: 'attention', label: 'Needs attention: what went wrong since', model: { ...allReady, attention: { state: 'ok', value: ATTENTION } }, note: 'W2a (B-W2a-36): each row opens the page that fixes it; Enter on a row too.' },
+    { id: 'attention-empty', label: 'Needs attention: nothing', model: { ...allReady, attention: { state: 'ok', value: { ...ATTENTION, items: [] } } } },
+    { id: 'attention-partial', label: 'Needs attention: some facts not yours to read', model: { ...allReady, attention: { state: 'ok', value: { ...ATTENTION, items: ATTENTION.items.slice(3), unread: ['integrationFailing', 'mailDomain', 'tabletUnseen'] } } } },
     { id: 'attention-loading', label: 'Needs attention: loading', model: { ...allReady, attention: { state: 'loading' } } },
-    { id: 'attention-error', label: 'Needs attention: could not be read', model: { ...allReady, attention: { state: 'failed', problem: 'problem.unavailable' } }, note: 'The checklist keeps working.' },
+    { id: 'attention-error', label: 'Needs attention: could not be read', model: { ...allReady, attention: { state: 'failed', problem: 'problem.unavailable' } }, note: 'The two lists keep working.' },
   ],
 })

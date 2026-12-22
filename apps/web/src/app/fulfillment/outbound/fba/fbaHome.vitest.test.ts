@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { fbaLegacyRedirect } from '../_lib/fbaLegacyRedirect'
-import { automationPill, isOldView, parseHomeParams, readAutomationHome, restockAge, withHomeParams, fbaSkusHeader, headerAges, pollsFor } from './fbaHome'
+import { automationPill, isOldView, needsViewWritten, parseHomeParams, readAutomationHome, restockAge, withHomeParams, fbaSkusHeader, headerAges, pollsFor } from './fbaHome'
 
 /** The FBA home (visual pass P2 §A1): the address, the old automation addresses, the header's words. */
 
@@ -11,10 +11,10 @@ const q = (s = '') => new URLSearchParams(s)
 describe('the address', () => {
   it('defaults to Today (FBA v3, Owner pick FA 1); reads the lane, search, filters, plan, tab and a card\'s ask', () => {
     expect(parseHomeParams('')).toMatchObject({ view: 'today', lane: null, q: '', market: [], from: [], plan: null, tab: 'overview', ask: null })
-    expect(parseHomeParams('lane=receiving&q=gale&market=de,it&from=IT-MAIN&plan=p1&tab=shipments&do=ship')).toMatchObject({
-      lane: 'receiving', q: 'gale', market: ['DE', 'IT'], from: ['IT-MAIN'], plan: 'p1', tab: 'shipments', ask: 'ship',
+    expect(parseHomeParams('lane=receiving&q=gale&market=de,it&from=IT-MAIN&plan=p1&tab=shipments&do=delete')).toMatchObject({
+      lane: 'receiving', q: 'gale', market: ['DE', 'IT'], from: ['IT-MAIN'], plan: 'p1', tab: 'shipments', ask: 'delete',
     })
-    expect(parseHomeParams('lane=nope&tab=nope&do=nope')).toMatchObject({ lane: null, tab: 'overview', ask: null })
+    expect(parseHomeParams('lane=nope&tab=nope&do=ship')).toMatchObject({ lane: null, tab: 'overview', ask: null })
   })
 
   it('every view is drawn in the home; an unknown one opens Today; board keys without a view open Shipments', () => {
@@ -52,13 +52,19 @@ describe('the address', () => {
     expect(withHomeParams('view=active&plan=p1&tab=shipments', {})).toBe('?view=shipments&plan=p1&tab=shipments&lane=working')
   })
 
+  it('a link that names only a SKU (Supply desk, Stock) opens it on SKUs, and closing it stays there', () => {
+    expect(parseHomeParams('sku=GALE-M').view).toBe('skus')
+    expect(withHomeParams('sku=GALE-M', {})).toBe('?view=skus&sku=GALE-M')
+    expect(['sku=GALE-M', 'view=done', 'view=skus&sku=a', 'plan=p1', ''].map(needsViewWritten)).toEqual([true, true, false, false, false])
+  })
+
   it('changes: a lane or search keep the rest; another view drops the board\'s state; closing a plan drops its tab and ask', () => {
     expect(withHomeParams('view=shipments', { lane: 'needs' })).toBe('?view=shipments&lane=needs')
     expect(withHomeParams('view=shipments&lane=needs&q=a', { lane: null })).toBe('?view=shipments&q=a')
     // An older saved Shipments address (board keys, no view) is written with its view.
     expect(withHomeParams('lane=needs&q=a', { lane: null })).toBe('?view=shipments&q=a')
     expect(withHomeParams('lane=needs&q=a&order=o1', { view: 'shipments' })).toBe('?view=shipments&order=o1')
-    expect(withHomeParams('view=shipments&lane=needs', { plan: 'p1', tab: 'shipments', ask: 'ship' })).toBe('?view=shipments&lane=needs&plan=p1&tab=shipments&do=ship')
+    expect(withHomeParams('view=shipments&lane=needs', { plan: 'p1', tab: 'shipments', ask: 'delete' })).toBe('?view=shipments&lane=needs&plan=p1&tab=shipments&do=delete')
     expect(withHomeParams('plan=p1&tab=skus&do=send', { plan: null })).toBe('')
     expect(withHomeParams('view=shipments', { market: ['DE', 'IT'] })).toBe('?view=shipments&market=DE%2CIT')
   })

@@ -128,6 +128,25 @@ describe('the cancel impact check (SAL-211)', () => {
   })
 })
 
+describe('the cancel and what Finance already took back', () => {
+  const base: CancelFacts = { status: 'CONFIRMED', workOrders: [], shipments: [], invoices: [], deposits: [], milestones: [], reservations: [], purchaseOrders: [] }
+  const blocksOf = (invoices: CancelFacts['invoices']) => cancelImpact({ ...base, invoices }).blocks.map((block) => [block.code, block.refs.map((ref) => ref.id)])
+
+  it('an invoice credited in full holds the cancel no longer, and its credit note never did', () => {
+    const credited = [{ id: 'i1', number: 'FT-1', docType: 'TD01', status: 'DELIVERED', creditedInFull: true }, { id: 'c1', number: 'NC-1', docType: 'TD04', status: 'DELIVERED' }]
+    expect(blocksOf(credited)).toEqual([])
+    expect(cancelImpact({ ...base, invoices: credited }).cancellable).toBe(true)
+    // A credit note still in draft is no invoice to remove first either.
+    expect(blocksOf([{ id: 'c2', number: null, docType: 'TD04', status: 'DRAFT' }])).toEqual([])
+  })
+
+  it('credited in part, or not at all, it still holds it, and only the invoice is named', () => {
+    const inPart = [{ id: 'i1', number: 'FT-1', docType: 'TD01', status: 'DELIVERED', creditedInFull: false }, { id: 'c1', number: 'NC-1', docType: 'TD04', status: 'DELIVERED' }]
+    expect(blocksOf(inPart)).toEqual([['INVOICE_ISSUED', ['i1']]])
+    expect(blocksOf([{ id: 'i1', number: 'FT-1', docType: 'TD24', status: 'ISSUED' }, { id: 'i2', number: 'FT-2', docType: 'TD01', status: 'ISSUED', creditedInFull: true }])).toEqual([['INVOICE_ISSUED', ['i1']]])
+  })
+})
+
 describe('the payment schedule (SAL-216)', () => {
   const DEP30: Instalment[] = [
     { sharePct: '30.0000', from: 'ORDER', days: 0, endOfMonth: false },

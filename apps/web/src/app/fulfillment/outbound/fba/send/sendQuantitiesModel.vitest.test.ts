@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import type { FbaPlanCapacity, FbaSendSku, FbaSendSummary } from '@nexus/shared/fba-send'
+import type { FbaPlanCapacity, FbaSendSku } from '@nexus/shared/fba-send'
 import { FBA_SEND_DEFAULTS } from '@nexus/shared/fba-send-qty'
 import type { SupplyStatus } from '@nexus/shared/supply-status'
 
 import type { FbaSkuRow } from '../views/skus/skusModel'
 import {
-  adviceWords, boxesM3, capLines, capTag, capacityBars, capacityFresh, capacityHint, capacityNotes, cartonsWords, changeWords, factsUrl, fullWords, noMoreLabel, qtyMetrics, qtyRows, readAgesWords, skuNeed, stepOf,
+  adviceWords, capLines, capTag, capacityBars, capacityFresh, capacityHint, capacityNotes, cartonsWords, changeWords, factsUrl, fullWords, needLine, noMoreLabel, ownersWords, qtyRows, readAgesWords, skuNeed, stepOf,
   steppedLine, supplyWords, typedLine, whySteps, whyTitle,
 } from './sendQuantitiesModel'
 
@@ -169,22 +169,45 @@ describe('caps', () => {
 })
 
 describe('rows and the strip', () => {
-  const summary = {
-    skus: 5, units: 217, boxes: 15, caseBoxes: 14, mixedBoxes: 1, weightKg: 177.2,
-    plan: { boxes: [{ lengthCm: 60, widthCm: 40, heightCm: 40, quantity: 1 }, { lengthCm: 50, widthCm: 50, heightCm: 40, quantity: 2 }] },
-  } as unknown as FbaSendSummary
   it('builds a row from the draft, the forecast numbers and the supply status', () => {
     const rows = qtyRows({
       skus: [sku()], lines: { gry: { productId: 'gry', cases: [{ unitsPerCase: 24, cases: 4 }], looseUnits: 0 } },
       facts: new Map([['gry', fact()]]), settings: S, savedAtRead: new Map([['gry', 96]]),
       supply: new Map([['gry', status('CRITICAL', 'FBA', 40, 3)]]), baseline: new Map([['gry', 72]]), from: 'IT-MAIN',
     })
-    expect(rows[0]).toMatchObject({ need: 87, amazonSays: 80, units: 96, step: 24, cartons: '4 × 24', cap: null, was: 72, supply: { level: 'CRITICAL', words: 'FBA 3 d' } })
+    expect(rows[0]).toMatchObject({ need: 87, use: null, units: 96, step: 24, cartons: '4 × 24', cap: null, was: 72, supply: { level: 'CRITICAL', words: 'FBA 3 d' } })
   })
   it('an Amazon number that was not read gives its reason, not a need', () => {
     const f = { ...fact(), skip: { code: 'AMAZON_NOT_READ' as const, words: 'Amazon number not read: two seller SKUs' } }
     const rows = qtyRows({ skus: [sku()], lines: {}, facts: new Map([['gry', f]]), settings: S, savedAtRead: new Map(), supply: new Map(), baseline: new Map(), from: 'IT-MAIN' })
     expect(rows[0]).toMatchObject({ need: null, notRead: 'Amazon number not read: two seller SKUs', cap: null })
+  })
+  it('a line below the need offers the WHOLE line that fills it ("Need 25 · Use 25"), never what is missing', () => {
+    const jacket = sku({ productId: 'jkt', sku: 'GALE-BLK-L', caseSizes: [], free: 31, freeSealed: [], freeLoose: 31 })
+    const f = fact({ productId: 'jkt', sku: 'GALE-BLK-L', speed: 25 / 51, fbaAvailable: 0, inOpenPlans: 0, inDrafts: 4, inOpenPlansOrDrafts: 4, keepBack: 0, fromAvailable: 31, fromFreeSealed: [], inOpenDraftsFromHere: 4 })
+    const base = { skus: [jacket], facts: new Map([['jkt', f]]), settings: S, savedAtRead: new Map([['jkt', 4]]), supply: new Map(), baseline: new Map(), from: 'IT-MAIN' }
+    const line = (looseUnits: number) => ({ jkt: { productId: 'jkt', cases: [], looseUnits } })
+    // The draft holds 4 of them already: the need (25) has them given back, so the line becomes 25, not 21 or 29.
+    expect(qtyRows({ ...base, lines: line(4) })[0].use).toEqual({ words: 'Need 25 · Use 25', units: 25, line: { productId: 'jkt', cases: [], looseUnits: 25 } })
+    expect(qtyRows({ ...base, lines: line(25) })[0].use).toBeNull()
+    expect(qtyRows({ ...base, lines: line(30) })[0].use).toBeNull()
+    // Less free than the need: it offers what can go.
+    expect(qtyRows({ ...base, lines: line(4), facts: new Map([['jkt', { ...f, fromAvailable: 19 }]]) })[0].use).toMatchObject({ words: 'Need 25 · Use 19', units: 19 })
+    // Amazon's number was not read: no need, so nothing to offer.
+    expect(qtyRows({ ...base, lines: line(4), facts: new Map([['jkt', { ...f, skip: { code: 'AMAZON_NOT_READ' as const, words: 'x' } }]]) })[0].use).toBeNull()
+  })
+  it('a SKU added in the window comes in with its need, not with 0', () => {
+    const jacket = sku({ productId: 'jkt', caseSizes: [], free: 31, freeSealed: [] })
+    const f = fact({ productId: 'jkt', speed: 25 / 51, fbaAvailable: 0, inOpenPlans: 0, inDrafts: 0, inOpenPlansOrDrafts: 0, keepBack: 0, fromAvailable: 31, fromFreeSealed: [], inOpenDraftsFromHere: 0 })
+    expect(needLine(jacket, f, S, 0)).toEqual({ productId: 'jkt', cases: [], looseUnits: 25 })
+    // Not read, or no need: 0 units, typed by hand.
+    expect(needLine(jacket, null, null, 0)).toEqual({ productId: 'jkt', cases: [], looseUnits: 0 })
+  })
+  it('who preps and labels, in one line', () => {
+    expect(ownersWords({ prepOwner: 'SELLER', labelOwner: 'SELLER' })).toBe('We prep and label')
+    expect(ownersWords({ prepOwner: 'AMAZON', labelOwner: 'AMAZON' })).toBe('Amazon preps and labels, for a fee')
+    expect(ownersWords({ prepOwner: 'SELLER', labelOwner: 'AMAZON' })).toBe('We prep, Amazon labels for a fee')
+    expect(ownersWords({ prepOwner: 'AMAZON', labelOwner: 'SELLER' })).toBe('Amazon preps for a fee, we label')
   })
   it('says why + is held at the units free at From (never a silent disabled +)', () => {
     expect(fullWords(24, 24, 'IT-MAIN')).toBe('All 24 free at IT-MAIN')
@@ -199,21 +222,7 @@ describe('rows and the strip', () => {
   })
   it('shows — without the forecast numbers', () => {
     const rows = qtyRows({ skus: [sku()], lines: {}, facts: null, settings: null, savedAtRead: new Map(), supply: new Map(), baseline: new Map(), from: 'IT-MAIN' })
-    expect(rows[0]).toMatchObject({ need: null, amazonSays: null, units: 0, supply: null, was: null })
-  })
-  it('counts the strip', () => {
-    expect(boxesM3(summary)).toBeCloseTo(0.296, 3)
-    const rows = [
-      { supply: { level: 'OUT' }, cap: null }, { supply: { level: 'CRITICAL' }, cap: null }, { supply: { level: 'LOW' }, cap: 'Capped · own floor' },
-      { supply: { level: 'LOW' }, cap: null }, { supply: { level: 'LOW' }, cap: null },
-    ] as unknown as Parameters<typeof qtyMetrics>[1]
-    expect(qtyMetrics(summary, rows, { read: CAPACITY, fresh: true }).map((m) => [m.label, m.value, m.hint])).toEqual([
-      ['Units', '217', '5 SKUs · 1 capped by own floor'],
-      ['Cartons', '15', '14 whole cases + 1 mixed'],
-      ['Weight', '177.2 kg', 'est. from case templates'],
-      ['Volume', '0.30 m³', 'fits December capacity'],
-      ['Supply', '1 Out · 1 Critical', '3 Low'],
-    ])
+    expect(rows[0]).toMatchObject({ need: null, use: null, units: 0, supply: null, was: null })
   })
   it('writes the supply cover', () => {
     expect(supplyWords(status('LOW', 'BOTH', 12, 20))).toBe('both 12 d')

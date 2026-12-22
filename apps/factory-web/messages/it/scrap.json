@@ -36,6 +36,7 @@
   "tile": {
     "scrapToday": "Scarti di oggi (pezzi)",
     "reworkOpen": "Rilavorazioni aperte",
+    "overLimit": "Oltre il limite: sì o no",
     "toApprove": "Riduzioni da approvare",
     "recuts": "Sostituzioni da tagliare",
     "downgraded": "Declassati a seconda scelta",
@@ -46,6 +47,7 @@
     "all": "Tutte le righe",
     "today": "Scarti di oggi",
     "rework": "Rilavorazioni aperte",
+    "overLimit": "Oltre il limite: sì o no",
     "approve": "In attesa di approvazione",
     "recuts": "Ritagli da fare",
     "second": "Seconda scelta"
@@ -262,6 +264,45 @@
     },
     "anyway": {
       "LOT_NOT_SAME_SHADE": "Il lotto {lot} è di un’altra tonalità rispetto al lotto del fascio: i pezzi nuovi potrebbero non combaciare."
+    }
+  },
+  "overLimit": {
+    "title": "Scarto oltre il limite",
+    "why": "Una sola dichiarazione ha scartato più del limite di {limit} pezzi.",
+    "whyNoLimit": "Una sola dichiarazione ha scartato più del limite.",
+    "waits": "Attende il sì o il no di un responsabile. Fino ad allora niente lo sostituisce.",
+    "means": "Sì: è scarto e si può sostituire. No: non va avanti come scarto e i numeri della dichiarazione vanno corretti. La risposta vale per tutta la dichiarazione e dopo non si cambia.",
+    "yes": "Sì, è scarto",
+    "no": "No…",
+    "noGo": "Rispondi no",
+    "noWhy": "Perché no?",
+    "note": "Scrivi perché in poche parole",
+    "noteFree": "Due parole (puoi lasciare vuoto)",
+    "becauseNote": "{reason}: {note}",
+    "state": {
+      "WAITING": "Attende",
+      "APPROVED": "Sì",
+      "REFUSED": "No"
+    },
+    "reason": {
+      "REWORK_INSTEAD": "Si può riparare",
+      "WRONG_COUNT": "Il conteggio è sbagliato",
+      "WRONG_REASON": "Il motivo è sbagliato",
+      "OTHER": "Altro"
+    },
+    "held": {
+      "reason": "Scegli perché no.",
+      "note": "Scrivi perché in poche parole."
+    },
+    "notice": {
+      "yes": "Cesto {bundle} ({number}): lo scarto è accettato.",
+      "no": "Cesto {bundle} ({number}): lo scarto è rifiutato. Correggi i numeri della sua dichiarazione."
+    },
+    "problem": {
+      "own": "Questo scarto l’hai dichiarato tu: il sì o il no lo dice un’altra persona.",
+      "answered": "Qualcuno ha già risposto.",
+      "corrected": "Nel frattempo la dichiarazione è stata annullata o corretta: non attende più niente.",
+      "closed": "L’ordine di produzione è finito: non attende più niente."
     }
   },
   "notice": {

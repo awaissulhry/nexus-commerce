@@ -5,8 +5,8 @@
  * row shows its worst size (look/TABLE-RULES.md). Product · Level (+ where) · Own cover · Amazon cover ·
  * pipeline dots (PO · Inbound · Own · Send · Amazon) · Next step (late in red) · Acts in · open.
  *
- * Nothing is decided here: "Acts in" is ONE link named after the page that acts, opening that page at this SKU
- * (`status.next.href`, the server's). A row whose step is already under way and has no page says "Waits". No column sorts
+ * "Acts in" is ONE link named after the page that acts, opening that page at this SKU (`status.next.href`, the
+ * server's); a send to Amazon is one press here ("Send 25 units" makes the draft and opens it: easy send). A row whose step is already under way and has no page says "Waits". No column sorts
  * on the client: the server sorts (the Sort chip). The supply parts are lane F's (`@/design-system/viz/supply`).
  */
 import type { MouseEvent, ReactNode, RefObject } from 'react'
@@ -16,15 +16,19 @@ import { rendererOwnsKeyboard, type ColDef, type ICellRendererParams } from '@/d
 import { Button, Tag } from '@/design-system/primitives'
 import { SUPPLY_LABELS, SupplyDots, SupplyLevelPill, supplyDots } from '@/design-system/viz/supply'
 import Link from '@/lib/workspaces/Link'
+import { SendNeedButton } from '../../outbound/fba/send/SendNeedButton'
 import { RowIdentity } from '../../_ui/table/RowIdentity'
 import type { ChildRowsControl } from '../../_ui/table/useChildRows'
 import { sizesWords, type FamilyRow } from '../_lib/families'
-import { actsInWords, amazonCoverWords, nextSubWords, ownCoverWords, shownSize, worstWords } from './deskModel'
+import { actsInWords, amazonCoverWords, nextSubWords, ownCoverWords, sendPress, shownSize, worstWords } from './deskModel'
 import s from './desk.module.css'
 
 export interface DeskVerbs {
   /** The address that opens the `?sku=` window over the desk. */
   windowHref: (sku: string) => string
+  /** Why this person may not send to Amazon, else null; and the words when a press opened no send. */
+  sendHeld: string | null
+  onSendFailed: (words: string) => void
   /** Which products are open (the shared child rows). */
   tree: ChildRowsControl<DeskRow>
 }
@@ -118,9 +122,11 @@ function NextCell({ data: shown }: ICellRendererParams<DeskRow>) {
   return <Stack main={<NextWords status={data} />} sub={nextSubWords(data)} />
 }
 
-function ActsInCell({ data: shown }: ICellRendererParams<DeskRow>) {
+function ActsInCell({ data: shown, verbs }: Cell) {
   if (!shown || shown.kind === 'family') return null // each size says its own page
   const data = shown.row
+  const send = sendPress(data)
+  if (send && verbs.current) return <SendNeedButton {...send} heldReason={verbs.current.sendHeld} onFailed={verbs.current.onSendFailed} />
   const page = actsInWords(data)
   if (page && data.next.href) {
     return (
@@ -154,6 +160,6 @@ export function deskColumns(verbs: RefObject<DeskVerbs>): ColDef<DeskRow>[] {
     { colId: 'amazonCover', headerName: 'Amazon cover', width: 130, cellRenderer: AmazonCoverCell, sortable: false, headerClass: 'ag-right-aligned-header' },
     { colId: 'pipeline', headerName: 'PO · Inbound · Own · Send · Amazon', width: 264, cellRenderer: PipelineCell, sortable: false },
     { colId: 'next', headerName: 'Next step', minWidth: 260, flex: 2, cellRenderer: NextCell, sortable: false },
-    { colId: 'actsIn', headerName: 'Acts in · open', width: 165, pinned: 'right', lockPinned: true, cellRenderer: ActsInCell, sortable: false, suppressKeyboardEvent: rendererOwnsKeyboard },
+    { colId: 'actsIn', headerName: 'Acts in · open', width: 165, pinned: 'right', lockPinned: true, cellRenderer: ActsInCell, cellRendererParams: p, sortable: false, suppressKeyboardEvent: rendererOwnsKeyboard },
   ]
 }

@@ -2,8 +2,9 @@
 
 /**
  * Replenishment › Suggestions — "Draft POs for n ticked SKUs" (board R03, steps 2 and 3). One dialog, grouped by supplier
- * NAME (`bulkModel.draftGroups`): per supplier its currency, lead time and total; the open-draft guard (the lines already
- * on that draft are left out; the server adds new lines to the open draft, so "Make a new PO" is held); quantities that
+ * NAME (`bulkModel.draftGroups`): per supplier its currency, lead time and total; the open-draft guard (a line whose
+ * drafts cover the need is left out, one on a draft that holds too little raises it, "raises PO-… 1 → 22"; the server adds
+ * new lines to the open draft, so "Make a new PO" is held); quantities that
  * step by the case pack; MOQ raises named with their cost and "Order N anyway"; the container fill (FCL/LCL, CBM, kg,
  * freight, the 90-day top-up); the reason for a changed quantity (overrideNotes). Work orders apart; SKUs with no
  * supplier listed under "Not drafted", not lost.
@@ -16,14 +17,14 @@
 import { useMemo, useState } from 'react'
 import { Copy, ExternalLink, FileText, Mail, ShoppingCart } from 'lucide-react'
 import { Banner, Modal, ProgressBar, SummaryTable, useToast } from '@/design-system/components'
-import { IdentityCell, SkuTag } from '@/design-system/grid'
+import { IdentityCell } from '@/design-system/grid'
 import { Button, Checkbox, Pill, Textarea } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandConflictMessage, sendCommand, useCommandKey } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
 import {
-  createLabel, draftAnswerFrom, draftGroups, draftRequest, draftTotals, fillWords, groupValueCents, mailtoHref, moqRaise, moqRaiseWords,
-  resultRows, skippedWords, supplierMail, totalsWords, type DraftAnswer, type DraftGroup,
+  createLabel, draftAnswerFrom, draftGroups, draftRequest, draftTotals, fillWords, groupValueCents, madeWords, mailtoHref, moqRaise, moqRaiseWords,
+  openDraftWords, orders, poMail, resultRows, skippedWords, totalsWords, type DraftAnswer, type DraftGroup,
 } from './bulkModel'
 import { PackStepper } from '../_lib/PackStepper'
 import { euros, rowValueCents, type ContainerFill, type SuggestionRow } from './suggestionsModel'
@@ -82,14 +83,12 @@ export function BulkDraftModal({ rows, fills, heldReason, windowHref, onClose, o
   if (answer) {
     const made = resultRows(answer, groups)
     const skipped = skippedWords(answer, rows)
-    const pos = answer.createdPos.length
-    const wos = answer.createdWorkOrders.length
     return (
       <Modal
         open
         size="xl"
         onClose={onClose}
-        title={`${pos} draft ${pos === 1 ? 'PO' : 'POs'}${wos ? ` and ${wos} work ${wos === 1 ? 'order' : 'orders'}` : ''} made`}
+        title={madeWords(answer)}
         subtitle={'The suggestions now show "In PO-…" and stay put until the PO is sent or deleted.'}
         footer={(
           <>
@@ -106,8 +105,7 @@ export function BulkDraftModal({ rows, fills, heldReason, windowHref, onClose, o
           align={['left', 'left', 'right', 'left']}
           widths={['22%', '30%', '14%', undefined]}
           rows={made.map(m => {
-            const g = groups.find(x => x.supplierId && m.kind === 'po' && answer.createdPos.find(p => p.id === m.id)?.supplierId === x.supplierId)
-            const mail = m.kind === 'po' ? supplierMail(m.ref, m.forWhom, g?.lines.filter(l => l.on && !l.leftOut) ?? [], pdfUrl(m.id)) : null
+            const mail = m.kind === 'po' && !m.raisedOnly ? poMail(answer, groups, m) : null
             return {
               id: m.id,
               cells: [
@@ -117,24 +115,26 @@ export function BulkDraftModal({ rows, fills, heldReason, windowHref, onClose, o
                     : <span>{m.ref}</span>}
                   <Pill tone={m.kind === 'po' ? 'neutral' : 'info'}>{m.kind === 'po' ? 'Draft' : 'Planned'}</Pill>
                 </span>,
-                <div key="for" className={s.cellStack}><span>{m.forWhom}</span><span className={s.cellSub}>{m.detail}</span></div>,
+                <div key="for" className={s.cellStack}><span>{m.forWhom}</span><span className={s.groupMeta}>{m.detail}</span></div>,
                 m.valueCents == null ? '—' : euros(m.valueCents),
-                m.kind === 'po' && mail ? (
+                m.kind === 'po' ? (
                   <div key="next" className={s.groupActions}>
                     <Button size="sm" asChild><a href={pdfUrl(m.id)} target="_blank" rel="noopener"><FileText size={13} aria-hidden /> Factory PDF</a></Button>
-                    <Button size="sm" asChild><a href={mailtoHref(m.email, mail)}><Mail size={13} aria-hidden /> E-mail supplier</a></Button>
-                    <Button size="sm" variant="quiet" className="icon" aria-label={`Copy the e-mail for ${m.ref}`}
-                      onClick={() => { void navigator.clipboard?.writeText(`${mail.subject}\n\n${mail.body}`).then(() => toast('E-mail copied.', 'success')) }}>
-                      <Copy size={13} aria-hidden />
-                    </Button>
+                    {mail && <Button size="sm" asChild><a href={mailtoHref(m.email, mail)}><Mail size={13} aria-hidden /> E-mail supplier</a></Button>}
+                    {mail && (
+                      <Button size="sm" variant="quiet" className="icon" aria-label={`Copy the e-mail for ${m.ref}`}
+                        onClick={() => { void navigator.clipboard?.writeText(`${mail.subject}\n\n${mail.body}`).then(() => toast('E-mail copied.', 'success')) }}>
+                        <Copy size={13} aria-hidden />
+                      </Button>
+                    )}
                   </div>
-                ) : <span key="next" className={s.cellSub}>Work orders: Purchase orders › Work orders</span>,
+                ) : <span key="next" className={s.groupMeta}>Work orders: Purchase orders › Work orders</span>,
               ],
             }
           })}
         />
         {skipped.length > 0 && <Banner tone="info" title="Left out by the server">{skipped.join(' · ')}</Banner>}
-        <p className={s.groupMeta}>E-mail supplier opens your mail app with the PDF link and the lines; nothing is sent by Nexus. Send the PO from Purchase orders.</p>
+        <p className={s.groupMeta}>E-mail supplier opens your mail app with the lines; add the Factory PDF there yourself. Nothing is sent by Nexus. Send the PO from Purchase orders.</p>
       </Modal>
     )
   }
@@ -154,7 +154,7 @@ export function BulkDraftModal({ rows, fills, heldReason, windowHref, onClose, o
           <span className={s.groupMeta}>{totalsWords(totals)}</span>
           <span className={s.groupActions}>
             <Button onClick={onClose} heldReason={creating ? 'The drafts are being created' : null}>Cancel</Button>
-            <Button variant="primary" onClick={() => void create()} heldReason={held} aria-busy={creating || undefined}>
+            <Button wrap variant="primary" onClick={() => void create()} heldReason={held} aria-busy={creating || undefined}>
               <ShoppingCart size={13} aria-hidden /> {creating ? 'Creating…' : createLabel(totals)}
             </Button>
           </span>
@@ -188,7 +188,7 @@ function GroupCard({ g, gi, edit, setLine, windowHref }: {
       </section>
     )
   }
-  const changed = g.lines.some(l => l.on && l.qty !== l.row.reorderQuantity)
+  const changed = g.lines.some(l => l.on && l.qty !== l.ask)
   const meta = g.kind === 'make'
     ? 'one work order per SKU, no supplier'
     : [g.currency !== 'EUR' ? `${g.currency} → EUR${g.fxRate ? ` at ${g.fxRate}` : ' (no rate: value unknown)'}` : 'EUR', g.leadTimeDays != null ? `lead time ${g.leadTimeDays} d` : null].filter(Boolean).join(' · ')
@@ -201,7 +201,7 @@ function GroupCard({ g, gi, edit, setLine, windowHref }: {
       {g.openDraft && (
         <>
           <Banner tone="warning" title={`Draft ${g.openDraft.poNumber} for ${g.name} is already open.`}>
-            New lines join that draft (no second PO). {g.lines.filter(l => l.leftOut).map(l => l.row.sku).join(', ') || 'No ticked SKU'} {g.lines.filter(l => l.leftOut).length === 1 ? 'is' : 'are'} already on it and left out here.
+            {openDraftWords(g)}
           </Banner>
           <div className={s.groupActions}>
             <Button size="sm" asChild><Link href={`/fulfillment/purchase-orders/${encodeURIComponent(g.openDraft.purchaseOrderId)}`}><ExternalLink size={13} aria-hidden /> Open {g.openDraft.poNumber}</Link></Button>
@@ -228,9 +228,15 @@ function GroupCard({ g, gi, edit, setLine, windowHref }: {
             cells: [
               <Checkbox key="on" aria-label={`Include ${l.row.sku}`} checked={l.on && !l.leftOut} disabled={off} onChange={e => setLine(gi, li, { on: e.currentTarget.checked })} />,
               <div key="sku" className={`${s.cellStack}${cls ? ` ${cls}` : ''}`}>
-                <IdentityCell image={l.row.thumbnailUrl ?? l.row.parentThumbnailUrl ?? null} title={<span title={l.row.name}>{l.row.name}</span>} sub={<><SkuTag>{l.row.sku}</SkuTag>{l.leftOut ? <span>· {l.leftOut}</span> : null}</>} />
+                <IdentityCell image={l.row.thumbnailUrl ?? l.row.parentThumbnailUrl ?? null} title={<span title={l.row.name}>{l.row.name}</span>} sub={<span className={s.wholeSku}>{l.row.sku}</span>} />
+                {l.leftOut && <span className={s.groupMeta}>{l.leftOut}</span>}
+                {l.raise && (
+                  <span className={s.groupMeta}>
+                    {orders(l) ? `raises ${l.raise.poNumber} ${l.raise.from} → ${l.qty}` : `${l.raise.poNumber} keeps ${l.raise.from}: a raise never lowers a draft`}
+                  </span>
+                )}
                 {raise && !l.leftOut && (
-                  <span className={s.cellSub}>
+                  <span className={s.groupMeta}>
                     {moqRaiseWords(raise)}{' '}
                     <Button size="xs" variant="link" heldReason={off ? 'Left out' : null} onClick={() => setLine(gi, li, { qty: raise.from })}>Order {raise.from} anyway</Button>
                   </span>
@@ -260,7 +266,7 @@ function FillLine({ fill }: { fill: ContainerFill }) {
   return (
     <div className={s.cellStack}>
       {pct != null && <ProgressBar ariaLabel={`Container fill ${Math.round(pct)} %`} value={Math.min(100, Math.max(0, pct))} />}
-      <span className={s.cellSub}>{fillWords(fill)}</span>
+      <span className={s.groupMeta}>{fillWords(fill)}</span>
     </div>
   )
 }

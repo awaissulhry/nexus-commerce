@@ -72,6 +72,7 @@ function poLine(id: string, status: string, ordered: number, received: number, e
       id: `po-${id}`,
       poNumber: `PO-${id}`,
       status,
+      supplierId: id === 'nosup' ? null : 'sup-a',
       expectedDeliveryDate: expectedInDays == null ? null : new Date(Date.now() + expectedInDays * DAY),
       supplierConfirmedDeliveryDate: null,
     },
@@ -198,6 +199,11 @@ describe('resolveAtp — open purchase orders', () => {
     expect(atp.totalOnOrder).toBe(0)
     expect(atp.onOrderWithinLeadTime).toBe(0)
     expect(atp.openPurchaseOrders.every((r) => !r.countsAsSupply)).toBe(true)
+  })
+
+  it('says which supplier an open PO is with; null for a draft nobody can send yet', async () => {
+    rows.po = [poLine('a', 'DRAFT', 30, 0), poLine('nosup', 'DRAFT', 1, 0)]
+    expect((await atpOf()).openPurchaseOrders.map((r) => [r.poNumber, r.supplierId])).toEqual([['PO-a', 'sup-a'], ['PO-nosup', null]])
   })
 
   it('a PO due after the lead time is in the total, not within the lead time', async () => {

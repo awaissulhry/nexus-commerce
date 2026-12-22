@@ -49,10 +49,10 @@ import { OutboundFrame } from '../_shell/OutboundShell'
 import { outboundHref } from '../_lib/outboundRoutes'
 import { FbaBoard } from './FbaBoard'
 import { FbaPlanModal } from './FbaPlanModal'
-import { NewDraftModal } from './NewDraftModal'
+import { NewSendPicker, startSendNow } from './send/NewSend'
 import { boardOrder, buildBoard, type BoardCard, type CardActionId, type Lane } from './fbaBoardModel'
 import {
-  FBA_HOME_VIEWS, HOME_COPY, VIEW_LABEL, automationPill, fbaSkusHeader, headerAges, isOldView, parseHomeParams, pollsFor, readAutomationHome, restockAge, viewIsBuilt, withHomeParams,
+  FBA_HOME_VIEWS, HOME_COPY, VIEW_LABEL, automationPill, fbaSkusHeader, headerAges, needsViewWritten, parseHomeParams, pollsFor, readAutomationHome, restockAge, viewIsBuilt, withHomeParams,
   type AutomationHomeAnswer, type FbaHomeParams, type FbaHomeView, type StockRead,
 } from './fbaHome'
 import ProposalsView from './views/ProposalsView'
@@ -60,7 +60,7 @@ import RulesView from './views/RulesView'
 import RunsView from './views/RunsView'
 import SkusView from './views/SkusView'
 import TodayView from './views/TodayView'
-import { TODAY_ROUTE, parseToday, readAgesWords } from './views/today/todayModel'
+import { TODAY_ROUTE, needsCount, parseToday, readAgesWords } from './views/today/todayModel'
 import { useStopAndVoid } from './views/today/StopVoidDialogs'
 import { useLevelControl } from './views/today/useLevelControl'
 import { withViewParams, type FbaViewContext } from './views/viewContext'
@@ -107,8 +107,8 @@ export default function FbaHomeClient() {
   const go = useCallback((change: Partial<FbaHomeParams>) => {
     router.replace(`${FBA_PATH}${withHomeParams(queryRef.current, change)}`, { scroll: false })
   }, [router])
-  // An old saved address (`?view=drafts|active|done`) is written as its lane once, so the address says what is shown.
-  const oldView = isOldView(new URLSearchParams(query).get('view'))
+  // An old saved address (`?view=drafts|active|done`) and a link with only a SKU are written with their view once.
+  const oldView = needsViewWritten(query)
   useEffect(() => { if (oldView) go({}) }, [oldView, go])
 
   // ── the board's read: every plan of the three tabs (newest 100 each) ──
@@ -174,16 +174,14 @@ export default function FbaHomeClient() {
   const todayLive = useAreaLive<unknown>({ url: TODAY_ROUTE, stream: 'outbound', invalidationTypes: ['fba.automation_changed'] })
   const today = useMemo(() => parseToday(todayLive.data), [todayLive.data])
   const { refresh: refreshToday } = todayLive
-  const supplyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useSupplyStatusChanged({
-    enabled: true,
-    stream: 'outbound',
-    onEvent: () => {
-      if (supplyTimer.current) return
-      supplyTimer.current = setTimeout(() => { supplyTimer.current = null; refreshToday() }, SUPPLY_DEBOUNCE_MS)
-    },
-  })
-  useEffect(() => () => { if (supplyTimer.current) clearTimeout(supplyTimer.current) }, [])
+  // Several events close together (a level change, a send that moves step by step) read Today once.
+  const todayTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const refreshTodaySoon = useCallback(() => {
+    if (todayTimer.current) return
+    todayTimer.current = setTimeout(() => { todayTimer.current = null; refreshToday() }, SUPPLY_DEBOUNCE_MS)
+  }, [refreshToday])
+  useSupplyStatusChanged({ enabled: true, stream: 'outbound', onEvent: refreshTodaySoon })
+  useEffect(() => () => { if (todayTimer.current) clearTimeout(todayTimer.current) }, [])
   // A read that answered but is not Today's shape is a failed read (never an empty Today that says "Nothing needs you").
   const todayShapeFailed = todayLive.data !== null && today === null
   const todayView = {
@@ -255,7 +253,8 @@ export default function FbaHomeClient() {
       if (planRef.current) void readPlan(planRef.current)
     }, LIVE_DEBOUNCE_MS)
   }, [load, readPlan])
-  useInvalidationChannel('inventory.stock_changed', (event) => { if (isFbaPlanEvent(event)) reload() })
+  // Today lists the sends that wait for a person, so a send that moved reads it again too.
+  useInvalidationChannel('inventory.stock_changed', (event) => { if (isFbaPlanEvent(event)) { reload(); refreshTodaySoon() } })
   useEffect(() => () => { if (debounce.current) clearTimeout(debounce.current) }, [])
   // A HELD plan waits for a setting (writes off, a sign-in), not for a job: it is not polled every 8 s (audit V); the
   // invalidation events and the next read show it moving.
@@ -270,10 +269,16 @@ export default function FbaHomeClient() {
   const [notice, setNotice] = useState<Notice | null>(null)
   const viewNotice = useCallback((n: { tone: Notice['tone']; title: string; description?: string } | null) => setNotice(n ? { ...n, description: n.description ?? '' } : null), [])
   const [newOpen, setNewOpen] = useState(false)
-  const onCreated = useCallback((planId: string, skus: number) => {
+  const [starting, setStarting] = useState(false)
+  const startNew = useCallback(async (picked: string[]) => {
     setNewOpen(false)
-    setNotice(NOTICES.created(skus))
-    go({ plan: planId, tab: 'skus' })
+    if (picked.length === 0) return
+    setStarting(true)
+    const made = await startSendNow(picked)
+    setStarting(false)
+    if (!made.ok) { setNotice({ tone: 'danger', title: 'The draft was not made', description: made.words }); return }
+    setNotice(NOTICES.created(made.skus))
+    go({ plan: made.planId })
     reload()
   }, [go, reload])
 
@@ -302,11 +307,8 @@ export default function FbaHomeClient() {
     setNotice(null)
     switch (action) {
       case 'retry': void retry(card); return
-      case 'send': go({ plan: card.id, tab: 'overview', ask: 'send' }); return
       case 'delete': go({ plan: card.id, tab: 'overview', ask: 'delete' }); return
-      case 'confirmShipped': go({ plan: card.id, tab: 'overview', ask: 'ship' }); return
-      // The Now part holds the boxes, the hold and Mark shipped (board F09).
-      case 'pack': go({ plan: card.id, tab: 'overview' }); return
+      // Everything else is pressed in the window: the price, the labels, Shipped.
       default: go({ plan: card.id, tab: 'overview' })
     }
   }, [go, retry])
@@ -315,7 +317,9 @@ export default function FbaHomeClient() {
   const lastOpen = useRef<string | null>(null)
   if (state.plan) lastOpen.current = state.plan
   const ids = useMemo(() => (board ? boardOrder(board, state.lane) : []), [board, state.lane])
-  const nav: DetailNav = { ids, current: state.plan ?? '', onGo: (id) => go({ plan: id }), noun: 'plan', offset: 0, total: ids.length }
+  // A plan the board does not show (just made, or filtered out) has no neighbours: no arrows.
+  const nav: DetailNav | undefined = state.plan && ids.includes(state.plan)
+    ? { ids, current: state.plan, onGo: (id) => go({ plan: id }), noun: 'plan', offset: 0, total: ids.length } : undefined
   const close = useCallback(() => go({ plan: null }), [go])
   const returnFocusTo = useCallback(() => (lastOpen.current ? openButton(lastOpen.current) : null), [])
   const applied = useCallback((plan: FbaPlanView) => { detailSeq.current += 1; setDetail({ id: plan.id, plan, error: null }); reload() }, [reload])
@@ -389,7 +393,7 @@ export default function FbaHomeClient() {
   const tabs = FBA_HOME_VIEWS.map((v) => ({
     id: v,
     label: VIEW_LABEL[v],
-    count: v === 'today' ? (today ? today.needsYou.count : null) : v === 'shipments' ? shipmentsCount : v === 'proposals' ? (auto ? auto.pendingProposals : null) : v === 'rules' ? (auto ? auto.rules.length : null) : v === 'skus' ? skuCount : undefined,
+    count: v === 'today' ? (today ? needsCount(today) : null) : v === 'shipments' ? shipmentsCount : v === 'proposals' ? (auto ? auto.pendingProposals : null) : v === 'rules' ? (auto ? auto.rules.length : null) : v === 'skus' ? skuCount : undefined,
     href: `${FBA_PATH}${withHomeParams('', { view: v })}`,
   }))
   const automationItems = [
@@ -419,7 +423,7 @@ export default function FbaHomeClient() {
   const actions = phone ? (
     <>
       {stopButton}
-      <Button size="sm" variant="secondary" className={s.touchIcon} aria-label={HOME_COPY.newDraft} heldReason={held} onClick={() => { setNotice(null); setNewOpen(true) }}><Plus size={15} aria-hidden /></Button>
+      <Button size="sm" variant="secondary" className={s.touchIcon} aria-label={HOME_COPY.newDraft} heldReason={held ?? (starting ? 'Opening the send…' : null)} onClick={() => { setNotice(null); setNewOpen(true) }}><Plus size={15} aria-hidden /></Button>
       <Menu
         label={<MoreHorizontal size={15} aria-label={HOME_COPY.more} />}
         triggerProps={{ className: `nds-btn sm ${s.touchIcon}`, 'aria-label': HOME_COPY.more }}
@@ -441,7 +445,7 @@ export default function FbaHomeClient() {
       {automationMenu}
       {stopButton}
       <Button size="sm" asChild><Link href={fnskuHref()}><Barcode size={13} aria-hidden /> {HOME_COPY.printLabels}</Link></Button>
-      <Button size="sm" variant="primary" heldReason={held} onClick={() => { setNotice(null); setNewOpen(true) }}><Plus size={13} aria-hidden /> {HOME_COPY.newDraft}</Button>
+      <Button size="sm" variant="primary" heldReason={held ?? (starting ? 'Opening the send…' : null)} onClick={() => { setNotice(null); setNewOpen(true) }}><Plus size={13} aria-hidden /> {starting ? 'Opening…' : HOME_COPY.newDraft}</Button>
     </>
   )
 
@@ -552,7 +556,7 @@ export default function FbaHomeClient() {
       />
       {level.confirm}
       {stopVoid.dialogs}
-      <NewDraftModal open={newOpen} heldReason={held} onClose={() => setNewOpen(false)} onCreated={onCreated} />
+      <NewSendPicker open={newOpen} onClose={() => setNewOpen(false)} onPicked={(ids) => void startNew(ids)} />
     </OutboundFrame>
   )
 }

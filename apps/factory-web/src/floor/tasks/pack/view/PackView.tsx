@@ -76,6 +76,8 @@ export interface BenchStep {
   main: BenchMain
   /** The hold in force (scans stop), by its reason. */
   hold: HoldReason | null
+  /** Quality released every garment on the shipment. */
+  allReleased: boolean
   flash: ScanFlash | null
   /** The next scan takes a garment out of this carton. */
   takeOut: { cartonId: string; seq: number } | null
@@ -303,7 +305,7 @@ export function PackView({ model, onAction, onFrame, camera }: PackViewProps) {
               {holdWords}
             </TaskLine>
           ) : (
-            <ReleasedLine head={head} t={t} />
+            <ReleasedLine head={head} all={bench.allReleased} t={t} />
           )}
           <div className="fw-task-split fw-pack-split">
             <section className="fw-floor-stack" aria-labelledby="fw-pack-carton">
@@ -535,8 +537,15 @@ function ShipmentStrip({ head, t, d, current }: { head: PackHead; t: Translate; 
   )
 }
 
-/** "Released?" (design gate): the API plans a shipment from released garments only; the batches it names. */
-function ReleasedLine({ head, t }: { head: PackHead; t: Translate }) {
+/** "Released?" (design gate): the batches it names; or that quality has not released every garment (put on with a reason, or taken back since). */
+function ReleasedLine({ head, all, t }: { head: PackHead; all: boolean; t: Translate }) {
+  if (!all) {
+    return (
+      <TaskLine tone="warning" icon={<ShieldAlert />}>
+        {t('released.notAll')}
+      </TaskLine>
+    )
+  }
   return (
     <TaskLine tone="success" icon={<ShieldCheck />}>
       {head.batches.length > 0 ? t('released.batches', { batches: head.batches.join(', ') }) : t('released.plain')}

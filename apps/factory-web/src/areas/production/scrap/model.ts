@@ -8,6 +8,7 @@ import type { Downgrade, DowngradeAsk, DowngradeOptions, RecutAsk, RecutLot, Rec
 // owr-s5-ns-recut-w (no-stops S1b; C56): the recut ticket of an open recut request.
 // N33: the filter bar above the list.
 import { SCRAP_ROW_VIEWS, type ScrapRowView } from '@nexus/factory-domain/production/scrap/rules'
+import { SCRAP_REFUSAL_TILES, type OverLimitRefusalCode, type ScrapApprovalState, type ScrapRefusalReason } from '@nexus/factory-domain/production/scrap/approval'
 import { SCRAP_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
 import { readTerm, withAsk } from '@nexus/factory-domain/views/filters/spec'
 import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
@@ -57,6 +58,8 @@ export interface ScrapCan {
   readonly downgrade: boolean
   /** owr-s5-ns-recut-w (no-stops S1b): production.recuts: make the recut ticket of an open recut request. */
   readonly recuts: boolean
+  /** production.scrap.overLimit: yes or no to a report's scrap over the site's limit (never one's own: the server checks it). */
+  readonly overLimit: boolean
 }
 
 export function scrapCanOf(permissions: readonly string[]): ScrapCan {
@@ -70,12 +73,13 @@ export function scrapCanOf(permissions: readonly string[]): ScrapCan {
     cutting: held.has('production.cutting.view'),
     downgrade: held.has('production.downgrade'),
     recuts: held.has('production.recuts'),
+    overLimit: held.has('production.scrap.overLimit'),
   }
 }
 
 // ---- the address ---------------------------------------------------------------------------------------------------------------
 
-export const SCRAP_VIEWS = ['all', 'today', 'rework', 'approve', 'recuts', /* B-W2b-126 */ 'second'] as const
+export const SCRAP_VIEWS = ['all', 'today', 'rework', 'overLimit', 'approve', 'recuts', /* B-W2b-126 */ 'second'] as const
 export type ScrapView = (typeof SCRAP_VIEWS)[number]
 export const PERIODS = ['7', '30', '90', 'all'] as const
 export type Period = (typeof PERIODS)[number]
@@ -131,7 +135,7 @@ export function addressOf(params: { get(name: string): string | null } | null): 
  */
 export const SCRAP_BAR = addressBar<typeof SCRAP_FILTERS, ScrapAddress>(SCRAP_FILTERS, {
   single: { customer: 'party' },
-  views: { key: 'view', field: 'kind', states: { second: 'SECOND' }, all: 'all', base: 'all', excludes: { today: ['REWORK', 'SECOND'], rework: ['SCRAP', 'SECOND'], approve: ['SECOND'], recuts: ['SECOND'] } },
+  views: { key: 'view', field: 'kind', states: { second: 'SECOND' }, all: 'all', base: 'all', excludes: { today: ['REWORK', 'SECOND'], rework: ['SCRAP', 'SECOND'], overLimit: ['REWORK', 'SECOND'], approve: ['SECOND'], recuts: ['SECOND'] } },
   // An older term is read last: the tile's own kind is said here too.
   older: { kind: (address) => address.kind ?? (address.view === 'second' ? 'SECOND' : null) },
   cleared: { kind: null },
@@ -144,7 +148,7 @@ export const viewAddress = (address: ScrapAddress, view: ScrapView): Partial<Scr
 const GROUP_FIELD = { reason: 'reason', operation: 'operation', style: 'product' } as const satisfies Record<Dimension, string>
 
 /** What is open is open whenever it was reported, and a day picked in the bar says its own days: the Period box is for the other rows. */
-export const periodApplies = (address: ScrapAddress): boolean => !['rework', 'approve', 'recuts'].includes(address.view) && !readTerm(SCRAP_FILTERS, address.f, () => true).asks.has('date')
+export const periodApplies = (address: ScrapAddress): boolean => !['rework', 'overLimit', 'approve', 'recuts'].includes(address.view) && !readTerm(SCRAP_FILTERS, address.f, () => true).asks.has('date')
 
 /**
  * What the page asks the API: `list` the rows (a pressed bar of the chart is one more filter), `chart` the rows the chart and the
@@ -156,7 +160,8 @@ export function askOf(address: ScrapAddress, now: number): { readonly list: Scra
   const term = SCRAP_BAR.term(address)
   const view = (SCRAP_ROW_VIEWS as readonly string[]).includes(address.view) ? (address.view as ScrapRowView) : undefined
   const from = periodApplies(address) ? periodFrom(address.period, now) : null
-  const ask = (f: string, since: string | null): ScrapAsk => ({ from: since, f: f || undefined, view, q: address.q.trim() || undefined })
+  const approval = address.view === 'overLimit' ? 'WAITING' : undefined
+  const ask = (f: string, since: string | null): ScrapAsk => ({ from: since, f: f || undefined, view, q: address.q.trim() || undefined, approval })
   const grouped = address.group ? withAsk(term, GROUP_FIELD[address.by], { kind: 'choice', values: [address.group] }) : term
   // The second-quality tile counts the garments of the Period whatever rows are shown.
   const since = readTerm(SCRAP_FILTERS, term, () => true).asks.has('date') ? null : periodFrom(address.period, now)
@@ -189,13 +194,14 @@ export function periodFrom(period: Period, now: number): string | null {
 // ---- tiles -----------------------------------------------------------------------------------------------------------------------
 
 export interface TileRule {
-  readonly id: 'scrapToday' | 'reworkOpen' | 'toApprove' | 'recuts' | 'downgraded'
+  readonly id: 'scrapToday' | 'reworkOpen' | 'overLimit' | 'toApprove' | 'recuts' | 'downgraded'
   /** The saved filter it sets. */
   readonly view: ScrapView
 }
 export const TILES: readonly TileRule[] = [
   { id: 'scrapToday', view: 'today' },
   { id: 'reworkOpen', view: 'rework' },
+  { id: 'overLimit', view: 'overLimit' },
   { id: 'toApprove', view: 'approve' },
   { id: 'recuts', view: 'recuts' },
   // B-W2b-126 (MES-133): the garments sent to second quality in the period, withdrawn ones left out.
@@ -213,6 +219,7 @@ export function tileValue(id: TileRule['id'], tiles: ScrapTiles | null, second: 
   if (!tiles) return '—'
   if (id === 'scrapToday') return String(tiles.scrapToday)
   if (id === 'reworkOpen') return String(tiles.reworkOpen)
+  if (id === 'overLimit') return tiles.waitingApproval === undefined ? '—' : String(tiles.waitingApproval)
   if (id === 'toApprove') return String(tiles.reductionsToApprove)
   return String(tiles.recutsToCut)
 }
@@ -299,6 +306,35 @@ export function approvable(rows: readonly ScrapRow[], open: readonly Replacement
     const reduction = reductionOf(row, open)
     return reduction && decideHeld(reduction, can, me, false) === null ? [reduction] : []
   })
+}
+
+// ---- a report over the site's limit: yes or no ------------------------------------------------------------------------------------
+
+export const APPROVAL_TONE: Readonly<Record<ScrapApprovalState, Tone>> = { WAITING: 'warning', APPROVED: 'success', REFUSED: 'neutral' }
+
+/** The row's report waits for a yes or no. */
+export const waitsForAnswer = (row: Pick<ScrapRow, 'source' | 'approval'>): boolean => row.source.type === 'SCAN' && row.approval?.state === 'WAITING'
+
+/** Why "No" is held (else null): no reason picked; "Other" without words (the same rule as the floor's). */
+export function noHeld(draft: { readonly reason: ScrapRefusalReason | null; readonly note: string }): Phrase | null {
+  if (!draft.reason) return phrase('overLimit.held.reason')
+  if (SCRAP_REFUSAL_TILES.find((tile) => tile.code === draft.reason)?.needsDetail && !draft.note.trim()) return phrase('overLimit.held.note')
+  return null
+}
+
+const OVER_LIMIT_PROBLEMS: Readonly<Partial<Record<OverLimitRefusalCode, string>>> = {
+  SELF_DECISION: 'overLimit.problem.own',
+  DECIDED_ALREADY: 'overLimit.problem.answered',
+  SCAN_VOIDED: 'overLimit.problem.corrected',
+  WORK_ORDER_CLOSED: 'overLimit.problem.closed',
+  NOTE_NEEDED: 'overLimit.held.reason',
+}
+
+/** A refused answer in words: its own reasons first (one's own report, answered or corrected meanwhile), else as every write. */
+export function overLimitProblem(error: unknown): Phrase {
+  const code = isApiError(error) ? error.issues.map((issue) => /(?:^|\/)refusal\/([A-Z_]+)$/.exec(issuePath(issue))?.[1]).find(Boolean) : undefined
+  const key = OVER_LIMIT_PROBLEMS[code as OverLimitRefusalCode]
+  return key ? phrase(key) : writeProblem(error)
 }
 
 // ---- Replace scrapped quantity --------------------------------------------------------------------------------------------------

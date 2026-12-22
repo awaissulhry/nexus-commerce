@@ -33,7 +33,8 @@ import { becauseWords, OPENED_ACTION, SKIPPED_ACTION, TRIGGER_RECORD, type PlanF
  *                            B-W2b-99: `lockWorkOrderChecks`): refused while one of its kind is OPEN at that bundle and
  *                            operation (every lot: at that operation); a first piece while one not cancelled is there
  *                            (the database holds the run on it), and only while its bundle is the only one at the
- *                            operation (it would stop work already in hand). No number (the plan names none).
+ *                            operation (it would stop work already in hand); none any more once somebody let the work order
+ *                            go on without its first piece (`letOnWithoutFirstPiece`). No number (the plan names none).
  *   a final inspection       (B-W2b-213, a PACKING rule) of the garments of the bundle's work order that wait: finished,
  *                            neither released nor in an open inspection (`garmentsToInspect`), under the work order's
  *                            lock (advisory `factory.final-inspection|tenant|<work order>`); none when nothing waits, the
@@ -58,6 +59,13 @@ export const lockWorkOrderChecks = (tx: Tx, workOrderId: string) =>
 /** B-W2b-213: one final inspection opened by rule at a time per work order (two packing reports never open two). */
 export const lockFinalSubject = (tx: Tx, workOrderId: string) =>
   tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.final-inspection', current_setting('factory.tenant_id', true), ${workOrderId}::text), 0))`
+
+/**
+ * Somebody with the right let this work order go on without its first piece (HoldPass FIRST_PIECE; production/baskets/pass.ts): one
+ * yes counts for the whole work order, so neither a rule nor a route's checkpoint asks for a first piece at a later step. A first
+ * piece that a person asks for by hand still holds its run.
+ */
+export const letOnWithoutFirstPiece = async (tx: Tx, workOrderId: string): Promise<boolean> => (await tx.holdPass.count({ where: { workOrderId, kind: 'FIRST_PIECE' } })) > 0
 
 export interface Opening {
   readonly rule: Pick<TriggerRow, 'id' | 'companyId' | 'event' | 'dueHours'>
@@ -195,6 +203,7 @@ export async function openInProcess(tools: Tools, opening: Opening & { readonly 
   if (kind === 'FIRST_PIECE') {
     const held = await tx.inProcessCheck.count({ where: { workOrderId: subject.workOrderId, kind: 'FIRST_PIECE', status: { not: 'CANCELLED' }, OR: [{ workOrderOperationId: subject.workOrderOperationId }, { workOrderOperationId: null }] } })
     if (held > 0) return skip(tools, opening, subject, 'FIRST_PIECE_DONE')
+    if (await letOnWithoutFirstPiece(tx, subject.workOrderId)) return skip(tools, opening, subject, 'FIRST_PIECE_PASSED')
     // Read again under the lock: other bundles reached the operation since the event; a hold now would stop them mid-work.
     const others = new Set((await tx.operationScan.findMany({ where: { workOrderId: subject.workOrderId, workOrderOperationId: subject.workOrderOperationId, bundleId: { not: subject.bundleId }, kind: { notIn: ['UNDO', 'CORRECTION'] } }, select: { bundleId: true } })).map((row) => row.bundleId)).size
     if (others > 0) return skip(tools, opening, subject, 'FIRST_PIECE_LATE', { count: others + 1 })

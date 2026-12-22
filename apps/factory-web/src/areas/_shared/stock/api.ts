@@ -261,9 +261,16 @@ export interface AdjustInput {
 export const postAdjustment = (api: ApiClient, body: AdjustInput, idempotencyKey: string) =>
   api.post('/inventory/adjustments', { body: Object.fromEntries(Object.entries(body).filter(([, value]) => value !== undefined && value !== null && value !== '')), schema: postedMoveSchema, idempotencyKey })
 
-/** inventory.reverse: the mirror of one move, with the reason (an issue or a return is reversed from its pick list). */
+/** inventory.reverse: the mirror of one move, with the reason (an issue to a work order or its return: `reversePicked`). */
 export const reverseMove = (api: ApiClient, moveId: string, note: string, idempotencyKey: string) =>
   api.post(`/inventory/moves/${seg(moveId)}/reverse`, { body: { note }, schema: z.object({ move: z.object({ id: z.string() }).loose(), reversed: z.string() }), idempotencyKey })
+
+/**
+ * inventory.reverse: an issue to a work order, or a return from it, taken back whole — every move its command posted — with the reason
+ * (`POST /inventory/picking/moves/:moveId/reverse`: it checks what was already cut of a hide, and gives the reservations back).
+ */
+export const reversePicked = (api: ApiClient, moveId: string, note: string, idempotencyKey: string) =>
+  api.post(`/inventory/picking/moves/${seg(moveId)}/reverse`, { body: { note }, schema: z.object({ reversal: z.object({ reversedId: z.string(), number: z.string() }).loose() }), idempotencyKey })
 
 // ---- hides (GET /inventory/hides…) --------------------------------------------------------------------------------------------
 

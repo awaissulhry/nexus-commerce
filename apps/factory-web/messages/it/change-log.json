@@ -78,6 +78,11 @@
     "STEP_SHOWN": "Stato",
     "DESIGNERS_SHARED": "Condiviso con i designer",
     "DESIGNERS_STOPPED": "Non più condiviso con i designer",
+    "PIECES_CHANGED": "Pezzi cambiati",
+    "ORDER_CHANGED": "Dati dell’ordine cambiati",
+    "LINES_CLOSED": "Resto della riga chiuso",
+    "LINES_REOPENED": "Riga di nuovo aperta",
+    "CHARGE_ADDED": "Costo aggiunto",
     "OTHER": "Una modifica"
   },
   "what": {
@@ -136,6 +141,11 @@
     "STEP_SHOWN": "Stato",
     "DESIGNERS_SHARED": "Che cosa vedono i designer",
     "DESIGNERS_STOPPED": "Che cosa vedono i designer",
+    "PIECES_CHANGED": "Pezzi",
+    "ORDER_CHANGED": "Dati dell’ordine",
+    "LINES_CLOSED": "Pezzi che non si faranno",
+    "LINES_REOPENED": "Riga di nuovo aperta",
+    "CHARGE_ADDED": "Costo aggiunto",
     "OTHER": "Una modifica"
   },
   "subject": {

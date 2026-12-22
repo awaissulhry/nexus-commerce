@@ -536,7 +536,7 @@
     "lead": "The factory confirmed this order. So a change is an ask: the factory says yes or no. Nothing changes before that.",
     "line": {
       "title": "Change a line",
-      "hint": "Pieces, material or sizes. Type the new value in the sheet."
+      "hint": "Pieces, material or sizes. Type the new value in the line."
     },
     "question": {
       "title": "Ask a question",

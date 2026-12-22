@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createElement } from 'react'
+import { DEPARTMENT_WORKS } from '@nexus/factory-domain/production/departments/ready'
 import { describe, expect, it } from 'vitest'
 import { departmentIconOf } from '../../../../../lib/department/icons'
 import { LOCALES } from '../../../../../lib/i18n/locales'
@@ -10,7 +11,7 @@ import { render, textOf } from '../../../../../lib/record-thread/parts/testing'
 import { DEPT_ROWS } from '../route/fixtures'
 import { deptLooksOf } from '../route/model'
 import { orderDepartments } from './departments-api'
-import { MANAGE_RIGHT, manageRowsOf, mayManage, nameProblemOf, orderAfterMove, renameOf, withDepartment } from './manage'
+import { goesOnFloor, MANAGE_RIGHT, manageRowsOf, mayManage, nameProblemOf, orderAfterMove, renameOf, withDepartment } from './manage'
 import { refusalOf } from './model'
 import { ManageDepartments, ManageSwitch, type ManageViewModel } from './view/ManageDepartments'
 
@@ -28,8 +29,8 @@ const words = (locale: (typeof LOCALES)[number]) => CATALOGUE[locale]['products-
 const has = (locale: (typeof LOCALES)[number], key: string) => key in words(locale) || (`${key}_one` in words(locale) && `${key}_other` in words(locale))
 const read = (file: string) => readFileSync(join(HERE, file), 'utf8')
 
-const view = (over: Partial<ManageViewModel> = {}): ManageViewModel => ({ rows: manageRowsOf(looks, new Set()), drafts: {}, newName: '', addHeld: null, busy: false, problem: null, done: null, ...over })
-const actions = { onDraft: () => undefined, onRename: () => undefined, onLock: () => undefined, onMove: () => undefined, onNewName: () => undefined, onAddDepartment: () => undefined }
+const view = (over: Partial<ManageViewModel> = {}): ManageViewModel => ({ rows: manageRowsOf(looks, new Set()), drafts: {}, works: {}, newName: '', newWork: '', addHeld: null, busy: false, problem: null, done: null, ...over })
+const actions = { onDraft: () => undefined, onRename: () => undefined, onLock: () => undefined, onMove: () => undefined, onWork: () => undefined, onSaveWork: () => undefined, onNewName: () => undefined, onNewWork: () => undefined, onAddDepartment: () => undefined }
 
 describe('who sees Manage', () => {
   it('only production.departments.manage: the designer and sales have no switch', () => {
@@ -149,6 +150,46 @@ describe('the name rules and the refusals in words', () => {
   })
 })
 
+describe('what happens here', () => {
+  const embroidery = { id: 'dept-10', number: 10, name: 'Embroidery', shortName: 'Embroidery', tone: 'red', icon: 'pin', status: 'ACTIVE' as const, workCentreKind: 'ASSEMBLY', floorReady: false, seq: 100, version: 1 }
+  const withOne = deptLooksOf([...DEPT_ROWS, embroidery], 'en')
+
+  it('is known for the ready departments and may be said of one made by hand; a closed one says nothing', () => {
+    expect(manageRowsOf(looks, new Set()).every((row) => row.work === null)).toBe(true)
+    expect(manageRowsOf(withOne, new Set()).find((row) => row.id === 'dept-10')!.work).toBe('OTHER')
+    // typed by hand under a ready number of another kind: it may still be put right
+    const wrong = deptLooksOf([{ ...embroidery, id: 'dept-6b', number: 6, name: 'Packing', shortName: 'Packing' }], 'en')
+    expect(manageRowsOf(wrong, new Set())[0]!.work).toBe('OTHER')
+    expect(manageRowsOf(deptLooksOf([{ ...embroidery, status: 'CLOSED' as const }], 'en'), new Set())[0]!.work).toBeNull()
+  })
+
+  it('asks it of a new department, and says before Add that one the floor works with keeps its name and stays open', () => {
+    const html = render(createElement(ManageDepartments, { model: view(), actions }))
+    expect(textOf(html)).toContain('What happens here?')
+    expect(textOf(html)).not.toContain('it cannot be closed')
+    expect(textOf(render(createElement(ManageDepartments, { model: view({ newWork: 'CHECK' }), actions })))).toContain('its name stays and it cannot be closed')
+    expect(textOf(render(createElement(ManageDepartments, { model: view({ newWork: 'OTHER' }), actions })))).toContain('You can still change its name or close it')
+    expect([goesOnFloor('CHECK'), goesOnFloor('PACKING'), goesOnFloor('OTHER')]).toEqual([true, true, false])
+    expect(read('RouteBuilderWindow.tsx')).toContain("setManageProblem({ key: 'manage.work.first' })")
+  })
+
+  it('another answer in a row waits for Save, with what it means', () => {
+    const rows = manageRowsOf(withOne, new Set())
+    const save = /<button[^>]*>(?:(?!<\/button>).)*Save<\/button>/s
+    expect(render(createElement(ManageDepartments, { model: view({ rows }), actions }))).not.toMatch(save)
+    const chosen = render(createElement(ManageDepartments, { model: view({ rows, works: { 'dept-10': 'SEWING' } }), actions }))
+    expect(chosen).toMatch(save)
+    expect(textOf(chosen)).toContain('its name stays and it cannot be closed')
+  })
+
+  it('a refusal names what stands in the way, in both languages', () => {
+    const refusal = refusalOf({ kind: 'conflict', code: 'conflict', issues: [{ path: 'refusal/WORK_BASKETS', message: 'Baskets stand …' }, { path: 'refusal/names', message: 'BK-0007, BK-0008' }] })
+    expect(refusal).toEqual({ key: 'refusal.WORK_BASKETS', params: { names: 'BK-0007, BK-0008' } })
+    for (const locale of LOCALES) for (const code of ['WORK_CLOSED', 'WORK_READY', 'WORK_BASKETS', 'WORK_ORDERS', 'WORK_ROUTES', 'WORK_RATES', 'WORK_LAST']) expect(has(locale, `refusal.${code}`), `${locale} ${code}`).toBe(true)
+    expect(textOf(render(createElement(ManageDepartments, { model: view({ problem: refusal }), actions }), 'it'))).toContain('BK-0007, BK-0008')
+  })
+})
+
 describe('what is sent and kept', () => {
   it('a rename: in English the base name and its short name; in Italian the Italian name, the others kept', () => {
     const row = { ...DEPT_ROWS[0]!, nameI18n: { ur: 'ڈیزائن' } }
@@ -262,7 +303,7 @@ describe('words', () => {
   it('every key Manage names exists in both languages', () => {
     const sources = ['manage.ts', 'view/ManageDepartments.tsx', 'RouteBuilderWindow.tsx'].map(read).join('\n')
     const keys = [...sources.matchAll(/['"`]((?:manage|refusal|builder|held)\.[A-Za-z_.]+[A-Za-z_])['"`]/g)].map((match) => match[1]!)
-    const named = [...new Set([...keys, 'manage.done.added', 'manage.done.renamed', 'manage.done.closed', 'manage.done.opened'])]
+    const named = [...new Set([...keys, 'manage.done.added', 'manage.done.renamed', 'manage.done.closed', 'manage.done.opened', ...DEPARTMENT_WORKS.map((work) => `manage.work.${work}`)])]
     expect(named.length).toBeGreaterThan(15)
     for (const locale of LOCALES) expect(named.filter((key) => !has(locale, key)), locale).toEqual([])
   })

@@ -8,9 +8,10 @@
  * breaks apart.
  *
  *   family row   the parent: the size that sets its supply level (X09), worst order-by, SUM of speed, stock, sales, order qty and value,
- *                "Draft PO · n" (the family's SKUs that need an order, in the bulk dialog)
- *   SKU row      Draft PO (one press, one draft) · Work order (made in-house) · Set supplier (opens the window on its
- *                Supplier tab) · Open PO-2655 (already on a draft: the decision sticks, the row is dimmed) + "…"
+ *                "Draft PO · n sizes" (the family's SKUs that need an order, in the bulk dialog; a SKU row counts units)
+ *   SKU row      Draft PO · 22 (one press, one draft) · Work order · 22 (made in-house) · Set supplier (opens the window on
+ *                its Supplier tab) · Raise PO-2655 1 → 22 (on a draft that holds too little) · Open PO-2655 (the drafts
+ *                cover the need: the decision sticks, the row is dimmed) + "…" (which also opens a draft that is too small)
  */
 import { Fragment, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { AlertTriangle, Clock, MoreHorizontal, ShoppingCart, Undo2, Wrench } from 'lucide-react'
@@ -21,9 +22,9 @@ import Link from '@/lib/workspaces/Link'
 import { RowIdentity } from '../../_ui/table/RowIdentity'
 import type { ChildRowsControl } from '../../_ui/table/useChildRows'
 import {
-  coverWords, euros, foreignWords, moneyOrDash, noSupplier, openDraftOf, orderByDay, orderByWords,
-  qtyReason, round1, rowValueCents, speedWords, supplierWords, whyEventNote, whyLines,
-  type DisplayRow, type Family, type SuggestionRow,
+  coverWords, draftHoldWords, euros, foreignWords, moneyOrDash, noSupplier, openDraftOf, orderByDay, orderByWords, orderStepOf,
+  qtyReason, raiseWords, round1, rowValueCents, speedWords, supplierWords, whyEventNote, whyLines,
+  type DisplayRow, type Family, type OrderStep, type SuggestionRow,
 } from './suggestionsModel'
 import { SuggestionSupplyCell } from './supplyParts'
 import s from './suggestions.module.css'
@@ -204,14 +205,14 @@ function SuggestedCell({ data, verbs }: Cell) {
     return <Stack num main={<span className={s.strong}>{f.orderQty}</span>} sub={`${euros(f.valueCents)}${f.noCost ? ` + ${f.noCost} no cost` : ''} · sum to order`} />
   }
   const r = data.row
-  const draft = openDraftOf(r)
+  const held = draftHoldWords(r)
   const value = rowValueCents(r)
   const foreign = foreignWords(r)
   return (
     <Stack
       num
       main={<span className={s.qtyLine}><span className={s.strong}>{r.reorderQuantity}</span><WhyButton r={r} href={v.windowHref(r.sku, 'overview')} /></span>}
-      sub={draft ? `In ${draft.poNumber}` : value == null ? `no cost · ${qtyReason(r)}` : `${moneyOrDash(value)} landed${foreign ? ` ${foreign}` : ''} · ${qtyReason(r)}`}
+      sub={held ?? (value == null ? `no cost · ${qtyReason(r)}` : `${moneyOrDash(value)} landed${foreign ? ` ${foreign}` : ''} · ${qtyReason(r)}`)}
     />
   )
 }
@@ -245,36 +246,58 @@ function AsinCell({ data }: ICellRendererParams<DisplayRow>) {
 /** The row's one action (the grid's; `RowAction` draws the same on a phone card). */
 function rowVerb(r: SuggestionRow, v: RowVerbs): RowVerb<DisplayRow> {
   if (r.dismissed) return { id: 'bringBack', label: 'Bring back', ariaLabel: () => `Bring back ${r.sku}`, onClick: () => v.bringBack([r]), disabled: () => (v.busy.has(r.productId) ? 'Working…' : v.heldReason) }
-  const draft = openDraftOf(r)
-  if (draft) return { id: 'open', label: `Open ${draft.poNumber}`, href: () => v.scoped(poHref(draft.purchaseOrderId)) }
-  if (noSupplier(r)) return { id: 'supplier', label: 'Set supplier', ariaLabel: () => `Set supplier for ${r.sku}`, onClick: () => v.open(r.sku, 'supplier') }
-  const words = r.isManufactured ? 'Work order' : 'Draft PO'
+  const step = orderStepOf(r)
+  if (step.kind === 'open') return { id: 'open', label: `Open ${step.draft.poNumber}`, href: () => v.scoped(poHref(step.draft.purchaseOrderId)) }
+  if (step.kind === 'supplier') return { id: 'supplier', label: 'Set supplier', ariaLabel: () => `Set supplier for ${r.sku}`, onClick: () => v.open(r.sku, 'supplier') }
+  const words = orderWords(r, step)
   return {
-    id: 'draft', label: words, tone: 'primary', onClick: () => v.draft(r),
-    ariaLabel: () => `${words} for ${r.reorderQuantity} × ${r.sku}`,
+    id: 'draft', label: words.label, tone: 'primary', onClick: () => v.draft(r),
+    ariaLabel: () => words.aria,
     disabled: () => (v.busy.has(r.productId) ? 'Working…' : v.heldReason),
   }
 }
 
 const poHref = (id: string) => `/fulfillment/purchase-orders/${encodeURIComponent(id)}`
 
+/** The words of the press that orders: "Raise PO-2655 1 → 22" · "Draft PO · 22" · "Work order · 22". */
+function orderWords(r: SuggestionRow, step: Exclude<OrderStep, { kind: 'open' | 'supplier' }>): { label: string; aria: string } {
+  if (step.kind === 'raise') return { label: raiseWords(step.raise), aria: `${raiseWords(step.raise)} for ${r.sku}` }
+  const what = step.kind === 'make' ? 'Work order' : 'Draft PO'
+  return { label: `${what} · ${step.ask}`, aria: `${what} for ${step.ask} × ${r.sku}` }
+}
+
+/** Button words that wrap on a narrow card, with the PO number kept in one piece. */
+function WholePo({ text, po }: { text: string; po: string }) {
+  const [before, after = ''] = text.split(po)
+  return <span>{before}<span className={s.wholePo}>{po}</span>{after}</span>
+}
+
 /** The phone card's action, 44 px. */
 export function RowAction({ r, v }: { r: SuggestionRow; v: RowVerbs }) {
-  const draft = openDraftOf(r)
+  const step = orderStepOf(r)
   const held = v.busy.has(r.productId) ? 'Working…' : v.heldReason
   if (r.dismissed) return <Button touch heldReason={held} onClick={() => v.bringBack([r])} aria-label={`Bring back ${r.sku}`}><Undo2 size={13} aria-hidden /> Bring back</Button>
-  if (draft) return <Button touch asChild><Link href={poHref(draft.purchaseOrderId)}>Open {draft.poNumber}</Link></Button>
-  if (noSupplier(r)) return <Button touch asChild><Link href={v.windowHref(r.sku, 'supplier')} scroll={false}>Set supplier</Link></Button>
-  const make = r.isManufactured
+  if (step.kind === 'open') return <Button touch wrap asChild><Link href={poHref(step.draft.purchaseOrderId)}><WholePo text={`Open ${step.draft.poNumber}`} po={step.draft.poNumber} /></Link></Button>
+  if (step.kind === 'supplier') return <Button touch asChild><Link href={v.windowHref(r.sku, 'supplier')} scroll={false}>Set supplier</Link></Button>
+  const words = orderWords(r, step)
   return (
-    <Button touch variant="primary" heldReason={held} onClick={() => v.draft(r)} aria-label={`${make ? 'Work order' : 'Draft PO'} for ${r.reorderQuantity} × ${r.sku}`}>
-      {make ? <Wrench size={13} aria-hidden /> : <ShoppingCart size={13} aria-hidden />} {make ? 'Work order' : 'Draft PO'} · {r.reorderQuantity}
+    <Button touch wrap variant="primary" heldReason={held} onClick={() => v.draft(r)} aria-label={words.aria}>
+      {step.kind === 'raise' ? <WholePo text={words.label} po={step.raise.poNumber} />
+        : <>{step.kind === 'make' ? <Wrench size={13} aria-hidden /> : <ShoppingCart size={13} aria-hidden />} {words.label}</>}
     </Button>
   )
 }
 
+/** The draft the SKU is on, when the row's own button does not open it. */
+function draftItem(r: SuggestionRow, v: RowVerbs): MenuItemDef[] {
+  const draft = openDraftOf(r)
+  if (!draft || (!r.dismissed && orderStepOf(r).kind === 'open')) return []
+  return [{ id: 'po', label: `Open ${draft.poNumber}`, href: v.scoped(poHref(draft.purchaseOrderId)) }]
+}
+
 const menuItems = (r: SuggestionRow, v: RowVerbs): MenuItemDef[] => [
   { id: 'open', label: 'Open the window', onSelect: () => v.open(r.sku) },
+  ...draftItem(r, v),
   { id: 'forecast', label: 'Forecast and channels', onSelect: () => v.open(r.sku, 'forecast') },
   { id: 'supplier', label: 'Suppliers', onSelect: () => v.open(r.sku, 'supplier') },
   ...(r.dismissed ? [] : [r.recommendationId
@@ -301,7 +324,7 @@ const actionColumn = (verbs: RefObject<RowVerbs>): ColDef<DisplayRow> => ({
         }]
       }
       return [{
-        id: 'family', label: `Draft PO · ${f.needing}`, onClick: () => v.draftFamily(f),
+        id: 'family', label: `Draft PO · ${f.needing} ${f.needing === 1 ? 'size' : 'sizes'}`, onClick: () => v.draftFamily(f),
         ariaLabel: () => `Draft PO for ${f.needing} ${f.needing === 1 ? 'size' : 'sizes'} of ${f.name}`,
         disabled: () => (f.needing ? v.heldReason : 'No size of this family needs an order'),
       }]
@@ -329,9 +352,9 @@ export const COLUMN_SPECS = [
 
 export const DEFAULT_VISIBLE = ['product', 'urgency', 'orderBy', 'cover', 'stock', 'suggested', 'supplier', 'action']
 
-/** A row that is already on a draft is dimmed. */
+/** A row whose drafts cover the need is dimmed. */
 const cellTone: NonNullable<ColDef<DisplayRow>['cellClass']> = (p) =>
-  p.data?.kind === 'sku' && openDraftOf(p.data.row) ? s.dimCell : undefined
+  p.data?.kind === 'sku' && orderStepOf(p.data.row).kind === 'open' ? s.dimCell : undefined
 
 export function suggestionColumns(verbs: RefObject<RowVerbs>): ColDef<DisplayRow>[] {
   const p = { verbs }
@@ -341,7 +364,7 @@ export function suggestionColumns(verbs: RefObject<RowVerbs>): ColDef<DisplayRow
     { colId: 'urgency', headerName: 'Supply status', width: 190, minWidth: 176, cellRenderer: SupplyStatusCell, suppressKeyboardEvent: rendererOwnsKeyboard, sortable: false },
     { colId: 'orderBy', headerName: 'Order by', width: 118, cellRenderer: OrderByCell, sortable: false },
     { colId: 'cover', headerName: 'Cover · sales', width: 128, cellRenderer: CoverCell, cellRendererParams: p, sortable: false },
-    { colId: 'stock', headerName: 'Stock · coming', width: 145, cellRenderer: StockCell, sortable: false, headerClass: 'ag-right-aligned-header' },
+    { colId: 'stock', headerName: 'Stock · coming', width: 178, cellRenderer: StockCell, sortable: false, headerClass: 'ag-right-aligned-header' },
     { colId: 'suggested', headerName: 'Suggested · value', width: 150, cellRenderer: SuggestedCell, cellRendererParams: p, sortable: false, headerClass: 'ag-right-aligned-header' },
     { colId: 'supplier', headerName: 'Supplier', minWidth: 170, flex: 1, cellRenderer: SupplierCell, sortable: false },
     { colId: 'math', headerName: 'Safety stock · EOQ', width: 180, cellRenderer: MathCell, sortable: false, hide: true },

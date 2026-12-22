@@ -9,8 +9,9 @@ import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { LIST_PAGES, recordAddress } from '../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
-import { approveReduction, askReplacement, getScrap, refuseReduction } from './api'
-import { canAs, ME, REDUCTIONS, ROWS } from './demo/fixtures'
+import { SCRAP_APPROVAL_STATES, SCRAP_REFUSAL_REASONS } from '@nexus/factory-domain/production/scrap/approval'
+import { answerOverLimit, approveReduction, askReplacement, getScrap, refuseReduction } from './api'
+import { canAs, ME, REDUCTIONS, ROWS, WAITING_ROW } from './demo/fixtures'
 import { designScreen } from './fixtures'
 import {
   addressOf,
@@ -22,6 +23,8 @@ import {
   leftToReplace,
   materialsText,
   moneyText,
+  noHeld,
+  overLimitProblem,
   pareto,
   periodApplies,
   periodFrom,
@@ -33,6 +36,7 @@ import {
   TILES,
   viewAddress,
   tileValue,
+  waitsForAnswer,
   writeProblem,
 } from './model'
 import { rightRef } from '../../../lib/i18n/rights'
@@ -46,6 +50,21 @@ import { rightRef } from '../../../lib/i18n/rights'
  */
 
 const address = (query = '') => addressOf(new URLSearchParams(query))
+
+/** The calls a client made: the method, the address, the body and the key. */
+function recorder(answers: Record<string, unknown>) {
+  const calls: Array<{ method: string; url: string; body: unknown; key: string | null }> = []
+  const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    const headers = new Headers(init?.headers)
+    calls.push({ method: init?.method ?? 'GET', url, body: init?.body ? JSON.parse(String(init.body)) : undefined, key: headers.get('idempotency-key') })
+    const path = new URL(url, 'http://x').pathname
+    const answer = Object.entries(answers).find(([prefix]) => path.endsWith(prefix))?.[1] ?? {}
+    return new Response(JSON.stringify(answer), { status: 200, headers: { 'content-type': 'application/json' } })
+  }) as typeof fetch
+  const api: ApiClient = createApiClient({ baseUrl: '/api', fetch: fetchFn, csrfToken: () => 'csrf' })
+  return { api, calls }
+}
 
 describe('scrap & rework: address and saved views', () => {
   it('reads and writes its address', () => {
@@ -66,11 +85,11 @@ describe('scrap & rework: address and saved views', () => {
     expect(addressText({ ...address(), view: 'today', group: 'STAIN' })).toBe('?view=today&group=STAIN')
     expect(periodFrom('all', 0)).toBeNull()
     expect(periodFrom('7', Date.parse('2026-10-30T00:00:00Z'))).toBe('2026-10-23T00:00:00.000Z')
-    expect(SCRAP_VIEWS).toEqual(['all', 'today', 'rework', 'approve', 'recuts', 'second'])
+    expect(SCRAP_VIEWS).toEqual(['all', 'today', 'rework', 'overLimit', 'approve', 'recuts', 'second'])
   })
 
   it('the tiles in figures; second quality is W2b (—)', () => {
-    expect(TILES.map((tile) => tileValue(tile.id, { scrapToday: 3, reworkOpen: 1, recutsToCut: 1, reductionsToApprove: 2 }))).toEqual(['3', '1', '2', '1', '—'])
+    expect(TILES.map((tile) => tileValue(tile.id, { scrapToday: 3, reworkOpen: 1, recutsToCut: 1, reductionsToApprove: 2, waitingApproval: 4 }))).toEqual(['3', '1', '4', '2', '1', '—'])
     expect(tileValue('scrapToday', null)).toBe('—')
   })
 })
@@ -118,7 +137,7 @@ describe('N33: the filter bar, and every filter asked of the API', () => {
   })
 
   it('open work is every date’s, and a day picked in the bar says its own days', () => {
-    expect(['rework', 'approve', 'recuts', 'today', 'all'].map((view) => periodApplies(address(`view=${view}`)))).toEqual([false, false, false, true, true])
+    expect(['rework', 'overLimit', 'approve', 'recuts', 'today', 'all'].map((view) => periodApplies(address(`view=${view}`)))).toEqual([false, false, false, false, true, true])
     expect(list('view=rework').from).toBeNull()
     expect(askOf(address('view=rework'), NOW).second.from).toBe('2026-09-30T10:00:00.000Z')
     expect(list('f=date:last-week').from).toBeNull()
@@ -194,20 +213,6 @@ describe('approve and replace', () => {
 })
 
 describe('the calls', () => {
-  function recorder(answers: Record<string, unknown>) {
-    const calls: Array<{ method: string; url: string; body: unknown; key: string | null }> = []
-    const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input)
-      const headers = new Headers(init?.headers)
-      calls.push({ method: init?.method ?? 'GET', url, body: init?.body ? JSON.parse(String(init.body)) : undefined, key: headers.get('idempotency-key') })
-      const path = new URL(url, 'http://x').pathname
-      const answer = Object.entries(answers).find(([prefix]) => path.endsWith(prefix))?.[1] ?? {}
-      return new Response(JSON.stringify(answer), { status: 200, headers: { 'content-type': 'application/json' } })
-    }) as typeof fetch
-    const api: ApiClient = createApiClient({ baseUrl: '/api', fetch: fetchFn, csrfToken: () => 'csrf' })
-    return { api, calls }
-  }
-
   it('reads the period, asks a recut, approves and refuses with their keys', async () => {
     const reduction = REDUCTIONS[1]!
     const { api, calls } = recorder({
@@ -230,6 +235,56 @@ describe('the calls', () => {
   })
 })
 
+describe('a report over the site’s limit: yes or no', () => {
+  const list = (query: string) => askOf(address(query), Date.parse('2026-10-30T10:00:00Z')).list
+  const refused = (code: string) => new ApiError('conflict', 409, 'refused', 'English', null, [{ path: `refusal/${code}`, message: 'English' }])
+
+  it('its tile asks only the waiting reports, whenever they were made', () => {
+    expect(list('view=overLimit')).toMatchObject({ approval: 'WAITING', from: null })
+    expect(list('view=overLimit').view).toBeUndefined()
+    expect(list('').approval).toBeUndefined()
+  })
+
+  it('a report waits by its own state; a rework never does', () => {
+    expect(waitsForAnswer(WAITING_ROW)).toBe(true)
+    expect(waitsForAnswer({ ...WAITING_ROW, approval: { ...WAITING_ROW.approval!, state: 'APPROVED' } })).toBe(false)
+    expect(ROWS.some(waitsForAnswer)).toBe(false)
+  })
+
+  it('a no needs its reason, and "Something else" needs words too', () => {
+    expect(noHeld({ reason: null, note: 'x' })).toEqual({ key: 'overLimit.held.reason' })
+    expect(noHeld({ reason: 'WRONG_COUNT', note: '' })).toBeNull()
+    expect(noHeld({ reason: 'OTHER', note: '  ' })).toEqual({ key: 'overLimit.held.note' })
+    expect(noHeld({ reason: 'OTHER', note: 'Kept for a test' })).toBeNull()
+  })
+
+  it('one’s own report, one answered or corrected meanwhile: said in its own words', () => {
+    expect(overLimitProblem(refused('SELF_DECISION'))).toEqual({ key: 'overLimit.problem.own' })
+    expect(overLimitProblem(refused('DECIDED_ALREADY'))).toEqual({ key: 'overLimit.problem.answered' })
+    expect(overLimitProblem(refused('SCAN_VOIDED'))).toEqual({ key: 'overLimit.problem.corrected' })
+    expect(overLimitProblem(new ApiError('forbidden', 403, 'no', 'English', null, []))).toEqual({ key: 'problem.forbidden' })
+  })
+
+  it('the yes and the no go to the report’s own address, once each by its key', async () => {
+    const { api, calls } = recorder({ '/approve': { scanId: WAITING_ROW.source.id }, '/refuse': { scanId: WAITING_ROW.source.id } })
+    await answerOverLimit(api, WAITING_ROW.source.id, { yes: true }, 'key-1')
+    await answerOverLimit(api, WAITING_ROW.source.id, { yes: false, reason: 'WRONG_COUNT', note: ' ' }, 'key-2')
+    await answerOverLimit(api, WAITING_ROW.source.id, { yes: false, reason: 'OTHER', note: ' Kept for a test ' }, 'key-3')
+    expect(calls.map((call) => [call.url.replace(/^.*\/over-limit\//, ''), call.key, call.body])).toEqual([
+      [`${WAITING_ROW.source.id}/approve`, 'key-1', {}],
+      [`${WAITING_ROW.source.id}/refuse`, 'key-2', { reason: 'WRONG_COUNT' }],
+      [`${WAITING_ROW.source.id}/refuse`, 'key-3', { reason: 'OTHER', note: 'Kept for a test' }],
+    ])
+  })
+
+  it('has its words in both languages: every state and every reason', () => {
+    for (const locale of LOCALES) {
+      const t = createTranslator(locale, messagesFor(locale, ['scrap']).scrap ?? {})
+      for (const key of [...SCRAP_APPROVAL_STATES.map((state) => `overLimit.state.${state}`), ...SCRAP_REFUSAL_REASONS.map((reason) => `overLimit.reason.${reason}`)]) expect(t(key), `${locale}: ${key}`).not.toBe(key)
+    }
+  })
+})
+
 describe('the page in the map', () => {
   it('is built; a rework order opens in its row', () => {
     expect(OFFICE_PAGES.has('/production/scrap')).toBe(true)
@@ -238,7 +293,7 @@ describe('the page in the map', () => {
   })
 })
 
-const LEFT_KEY = /\b(?:kind|view|tile|tiles|col|list|page|common|live|held|notice|problem|item|replace|replacement|approval|pareto|period|rework|bulk|csv|recut)\.[a-zA-Z_]+(?:\.[a-zA-Z_]+)*\b/
+const LEFT_KEY = /\b(?:kind|view|tile|tiles|col|list|page|common|live|held|notice|problem|item|replace|replacement|approval|pareto|period|rework|bulk|csv|recut|overLimit)\.[a-zA-Z_]+(?:\.[a-zA-Z_]+)*\b/
 const LEFT_PLACEHOLDER = /\{[a-zA-Z]+\}/
 const SAID = /\b(?:production\.[a-z.]+|workorders\.[a-z.]+|money\.cost)\b/g
 

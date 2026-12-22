@@ -300,6 +300,29 @@ export function familyWorst(statuses: ReadonlyArray<SupplyStatus>): SupplyFamily
 
 /* ── the next step ────────────────────────────────────────────────────────────────────────────── */
 
+/**
+ * What is still to order of one SKU after the drafts that exist. Decided in ONE place (the API's
+ * services/replenishment/order-gap.ts); every page only shows it.
+ */
+export interface SupplyOrderGap {
+  /** Units to order now. Sent orders and inbounds that land in time are already taken off. */
+  need: number
+  /** Units on draft orders (DRAFT, REVIEW) that have a supplier. A draft without one holds nothing. */
+  held: number
+  /** The drafts hold at least 90 % of the need (or nothing is needed). */
+  covered: boolean
+  /** Units one press orders (a raise: the new quantity of the draft's line). 0 when covered. */
+  ask: number
+  /** The preferred supplier's open draft whose line is too small: the press sets that line from → to. */
+  raise: { poId: string; poNumber: string; from: number; to: number } | null
+  /** Not covered, bought in, and nobody to buy from: set a supplier first. */
+  noSupplier: boolean
+  /** The draft with a supplier that holds the most of this SKU. */
+  draft: { poId: string; poNumber: string } | null
+  /** Units that land after the lead time are at least 90 % of the need: the next step waits for them. */
+  arrivalsCover: boolean
+}
+
 export interface SupplyNextFacts {
   productId: string
   sku: string
@@ -310,6 +333,8 @@ export interface SupplyNextFacts {
   reorderQuantity: number
   /** The order suggestion is dismissed until then (the hold of Replenishment); null or absent: it is not. */
   dismissedUntil?: string | null
+  /** What the drafts leave to order; null or absent: not known, and any order on its way or in draft is trusted. */
+  orderGap?: SupplyOrderGap | null
 }
 
 /** Where each page opens at this SKU. */
@@ -334,7 +359,8 @@ export function supplyDay(iso: string | null): string | null {
 /**
  * The next step: one sentence and the page that acts. The lane with the worse level acts (own on a tie). Own: an
  * inbound on its way → Inbound; a PO on order → Replenishment (waits); a draft PO → send it; a dismissed suggestion →
- * waits; else draft one. FBA: a plan
+ * waits; else draft one. With an order gap those three count only when they are enough: a draft of 1 for a need of 22
+ * says "Raise PO-… 1 → 22" (or "Set supplier"), never "Send PO-…". FBA: a plan
  * under way → waits; a draft → finish it; the send capped by own stock → the own pipeline; else send. Over: stop buying.
  */
 export function supplyNext(f: SupplyNextFacts): SupplyNext {
@@ -350,20 +376,26 @@ export function supplyNext(f: SupplyNextFacts): SupplyNext {
     return go('Slow mover · review', 'stock')
   }
 
+  const gap = f.orderGap ?? null
   const ownStep = (prefix = ''): SupplyNext => {
+    const arrives = !gap || gap.arrivalsCover
     const ib = f.pipeline.inbound.first
-    if (ib) {
+    if (ib && arrives) {
       const ref = ib.reference ?? 'Inbound'
       const when = ib.late ? `${ib.lateDays} d late` : ib.eta ? `lands ${supplyDay(ib.eta)}` : 'on the way'
       return go(`${prefix}${ref} ${when}`, 'inbound', { shipmentId: ib.shipmentId, waits: true, late: ib.late })
     }
     const po = f.pipeline.po.first
-    if (po && !po.draft) return go(`${prefix}${po.poNumber} on order${po.eta ? ` · lands ${supplyDay(po.eta)}` : ''}`, 'replenishment', { waits: true })
-    if (po && po.draft) return go(`${prefix}Send ${po.poNumber}`, 'replenishment')
+    if (po && !po.draft && arrives) return go(`${prefix}${po.poNumber} on order${po.eta ? ` · lands ${supplyDay(po.eta)}` : ''}`, 'replenishment', { waits: true })
+    const draftNumber = gap ? (gap.covered ? gap.draft?.poNumber : null) : po?.draft ? po.poNumber : null
+    if (draftNumber) return go(`${prefix}Send ${draftNumber}`, 'replenishment')
     if (f.dismissedUntil) {
       return { ...go(`${prefix}Order dismissed until ${supplyDay(f.dismissedUntil)}`, 'replenishment', { waits: true }), dismissedUntil: f.dismissedUntil }
     }
-    return go(`${prefix}Draft PO${f.reorderQuantity > 0 ? ` · ${f.reorderQuantity}` : ''}`, 'replenishment')
+    if (gap?.raise) return go(`${prefix}Raise ${gap.raise.poNumber} ${gap.raise.from} → ${gap.raise.to}`, 'replenishment')
+    if (gap?.noSupplier) return go(`${prefix}Set supplier to order ${gap.ask}`, 'replenishment')
+    const units = gap ? gap.ask : f.reorderQuantity
+    return go(`${prefix}Draft PO${units > 0 ? ` · ${units}` : ''}`, 'replenishment')
   }
   const fbaActs = fba !== null && isAtRisk(fba.level) && (!isAtRisk(own.level) || supplySeverity(fba.level) < supplySeverity(own.level))
   if (!fbaActs) return ownStep()

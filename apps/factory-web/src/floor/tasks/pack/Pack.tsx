@@ -82,7 +82,7 @@ const LIVE_PAUSE_MS = 1_500
 /** A missed live hint: the bench reads again this often while in view. */
 const BEAT_MS = 30_000
 /** Refusals that say the bench on screen is out of date. */
-const STALE: ReadonlySet<string> = new Set(['ON_HOLD', 'QUALITY_HOLD', 'NOT_DRAFT', 'CARTON_CLOSED', 'CARTON_LABELLED'])
+const STALE: ReadonlySet<string> = new Set(['BEYOND_RELEASE', 'ON_HOLD', 'QUALITY_HOLD', 'NOT_DRAFT', 'CARTON_CLOSED', 'CARTON_LABELLED'])
 
 export function FloorPack() {
   const store = useFloor()
@@ -805,6 +805,7 @@ function benchModel(
     left,
     main: benchMain(cartons, left),
     hold: bench.hold ? holdReasonOf(bench.hold.reason) : null,
+    allReleased: bench.allReleased,
     flash: screen.flash,
     takeOut: out ? { cartonId: out.id, seq: out.seq } : null,
     choosing: screen.choosing?.cellIds ?? null,

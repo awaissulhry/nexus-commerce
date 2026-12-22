@@ -202,8 +202,40 @@ export interface FbaBoxSku {
   unit: { lengthCm: number; widthCm: number; heightCm: number } | null
 }
 
+/**
+ * Where one unit's weight or size comes from. PRODUCT = stored on the product: the only one the boxes are counted with.
+ * AMAZON_STORED = Nexus read it from Amazon earlier; AMAZON_LISTING = read from the listing just now. The last two are
+ * suggestions: a person saves them on the product (`unitFactChanges`), then they are PRODUCT.
+ */
+export type FbaUnitFactSource = 'PRODUCT' | 'AMAZON_STORED' | 'AMAZON_LISTING'
+export interface FbaUnitWeightFact {
+  kg: number
+  source: FbaUnitFactSource
+  /** Where it comes from, to show beside the field. */
+  words: string
+}
+export interface FbaUnitSizeFact {
+  lengthCm: number
+  widthCm: number
+  heightCm: number
+  source: FbaUnitFactSource
+  words: string
+}
+/** One unit's weight and size with their source. A number whose unit is missing or unknown is never used: null. */
+export interface FbaUnitFacts {
+  /** null = not known: the window asks for it. */
+  weight: FbaUnitWeightFact | null
+  /** The product holds a weight Nexus cannot read, as stored (`0.6 (no unit)`): shown, never replaced by a suggestion. */
+  weightUnclear: string | null
+  /** null = not known: only a warning (the mixed boxes are then counted by weight). */
+  size: FbaUnitSizeFact | null
+  sizeUnclear: string | null
+}
+
 /** One SKU in the dialog (a parent is never sent: the draft expands it to its variations). */
 export interface FbaSendSku extends FbaBoxSku {
+  /** The unit's weight and size with their source. `unitWeightKg` and `unit` stay what the PRODUCT holds. */
+  unitFacts?: FbaUnitFacts
   name: string
   /** Units on hand at From (StockLevel.quantity). */
   onHand: number
@@ -219,7 +251,10 @@ export interface FbaSendSku extends FbaBoxSku {
   openPlanUnits: number
 }
 
-/** GET /api/fba/inbound/send-draft?productIds=a,b&from=IT-MAIN&market=IT → this. */
+/**
+ * GET /api/fba/inbound/send-draft?productIds=a,b&from=IT-MAIN&market=IT → this. With `&readListing=1` Nexus also asks
+ * Amazon's listing for the SKUs whose weight is still not known (slower; ask only when one is missing).
+ */
 export interface FbaSendDraft {
   /** The From warehouse (default: the business's default warehouse); null = the asked `from` is not an active warehouse. */
   from: FbaSendLocation | null
@@ -238,6 +273,8 @@ export interface FbaSendDraft {
   /** MIXED_BOX_DEFAULT unless the business set another. */
   mixedBox: FbaMixedBox
   skus: FbaSendSku[]
+  /** This person may not save a weight on a product: the words to show in place of the field. null = the field works. */
+  unitFactsBlocked?: string | null
   /** The open DRAFT for this From + To (`planId`), or null. With `?planId=` the draft's own From, To, day and box. */
   draftId: string | null
   /** That draft's lines for these SKUs (the dialog starts from them); [] when none. */
@@ -289,6 +326,67 @@ export interface FbaDraftAddRequest {
   readyToShipOn?: string | null
   mixedBox?: FbaMixedBox | null
   owners?: FbaSendOwners | null
+}
+/**
+ * POST /api/fba/inbound/drafts/from-need (Idempotency-Key) — "Send 36 units": what Amazon needs now, put in the ONE open draft
+ * for this From + To. A SKU already in the draft is NEVER changed (`use` = the line to write when the person wants the need).
+ * No Amazon call, no hold. Safe to press again: only SKUs that are missing are added. → 200 FbaDraftFromNeedAnswer.
+ */
+export interface FbaDraftFromNeedRequest {
+  /** StockLocation.code; absent = the business's default warehouse. */
+  from?: string | null
+  /** Market code; absent = IT. */
+  market?: string | null
+  /** Only these SKUs (a parent stands for its variations); absent = every SKU that needs units. */
+  productIds?: string[] | null
+}
+/** One line of the draft after the press, with the need beside it. */
+export interface FbaDraftNeedLine {
+  productId: string
+  sku: string
+  /** Units in the draft now. */
+  units: number
+  /** Units the SKU needs at Amazon, this draft's own units given back; null = not known (`words` says why). */
+  need: number | null
+  /** Units that may leave From in this send: available − other drafts − kept for the own channels; null = not known. */
+  free: number | null
+  /** The WHOLE line to save for "Use 25" (a save replaces the line); null = the line already has that or more. */
+  use: FbaSendLine | null
+  /** This press put it in; false = it was there already and nothing changed on it. */
+  added: boolean
+  /** Loose units and no unit weight: Amazon cannot be asked for a price until the weight is set. */
+  weightMissing: boolean
+  words: string | null
+}
+export type FbaNeedLeftOutCode = 'NOT_FOUND' | 'NOT_FBA' | 'NOT_READ' | 'NO_NEED' | 'NO_LISTING' | 'NO_STOCK' | 'NO_CASE' | 'DRAFT_FULL'
+/** A SKU that is not in the draft, and why. */
+export interface FbaNeedLeftOut {
+  productId: string
+  sku: string
+  /** null = not known. */
+  need: number | null
+  code: FbaNeedLeftOutCode
+  words: string
+}
+export interface FbaDraftFromNeedAnswer {
+  /** The draft; null = nothing can go, and no draft was made (`message` says why). */
+  planId: string | null
+  /** The From warehouse's code and the market's code. */
+  from: string
+  market: string
+  /** The draft's ready day; null = the next working day at "Get Amazon's price". */
+  readyToShipOn: string | null
+  /** The draft's day had passed: moved to the next working day. */
+  readyDayMoved: { from: string; to: string } | null
+  /** Σ units in the draft now. */
+  units: number
+  /** Every line of the draft, the ones that were there first. */
+  lines: FbaDraftNeedLine[]
+  /** With no `productIds`: only the SKUs that need units (or whose Amazon number is not read). */
+  leftOut: FbaNeedLeftOut[]
+  message: string | null
+  /** The business has more FBA SKUs than one read answers: not every SKU was looked at. */
+  truncated: boolean
 }
 /**
  * PATCH /api/fba/inbound/plans/:id — edit a DRAFT on the page (it saves as you type). Each field absent = keep. `lines`
@@ -358,9 +456,14 @@ export interface FbaChoiceRequest {
     /** FW-32: own carrier only — who carries it, what it costs and when it is picked up, as the person typed it. */
     own?: FbaOwnCarrier | null
   }>
-  /** Written by the server only, never taken from a request: the price a person approved away from the plan's window. The
-   *  job reads Amazon's price again and books only at this one. Absent = chosen in the window. */
+  /** Written by the server only, never taken from a request: the price a person said yes to. The job reads Amazon's price
+   *  again and books only at this one. Absent = Auto's own pick, a pallet, or a choice from before the price was kept. */
   agreed?: FbaAgreedPrice | null
+}
+/** The body of POST /api/fba/inbound/plans/:id/choice: the pick and the price its button showed (`fbaChoicePrice` of the
+ *  plan's `options` and `packing`). Without a price, or at another one than Amazon's now, nothing is booked. */
+export interface FbaBookRequest extends Omit<FbaChoiceRequest, 'agreed'> {
+  shownPrice: FbaAgreedPrice
 }
 /** The exact price of a choice: Amazon's carrier and Amazon's fees, in cents of `currency`. */
 export interface FbaAgreedPrice {
@@ -407,10 +510,45 @@ export function fbaOwnCarrier(raw: unknown, currency: string, today: string): { 
 /**
  * POST /api/fba/inbound/shipments/:id/shipped (`:id` = FBAShipment.id). Own carrier: one tracking number per box.
  * Amazon-partnered carrier (`fbaIsPartnered`): no tracking at all — Amazon's carrier gives the numbers (FB-1); rows sent
- * for a partnered shipment are refused.
+ * for a partnered shipment are ignored.
  */
 export interface FbaShippedRequest {
   tracking?: Array<{ boxId: string; trackingId: string }>
+}
+
+/**
+ * POST /api/fba/inbound/plans/:id/shipped (Idempotency-Key; `:id` = the plan) → 200 FbaPlanShippedAnswer. One press marks
+ * every shipment of the send. Each shipment stands on its own: one that fails does not undo the others, and the next press
+ * finishes only what is left. The next press needs a NEW key: the same key answers the same result again.
+ */
+export interface FbaPlanShippedRequest {
+  /** Own carrier: one number per box, the boxes of every shipment together. Amazon's partnered carrier: leave it out. */
+  tracking?: Array<{ boxId: string; trackingId: string }>
+}
+/** SHIPPED = marked by this press; ALREADY = it was marked before; CANCELLED = Amazon cancelled it, its units stay here;
+ *  FAILED = not marked, `words` says why. */
+export type FbaPlanShippedResult = 'SHIPPED' | 'ALREADY' | 'CANCELLED' | 'FAILED'
+export interface FbaPlanShippedRow {
+  /** FBAShipment.id. */
+  id: string
+  /** Amazon's shipment number (FBA15…). */
+  shipmentConfirmationId: string
+  destinationFc: string
+  result: FbaPlanShippedResult
+  /** FAILED: the reason's code (TRACKING_INVALID, REFUSED, WRONG_STATE, …); else null. */
+  code: string | null
+  /** FAILED: the reason; else null. */
+  words: string | null
+  /** FAILED for tracking: the boxes that still need a number; else []. */
+  missingBoxIds: string[]
+}
+export interface FbaPlanShippedAnswer {
+  plan: FbaPlanView
+  /** true = no shipment is left to mark. */
+  done: boolean
+  shipments: FbaPlanShippedRow[]
+  /** The sentence to show when something is left; null when done. */
+  message: string | null
 }
 /** GET /api/fba/inbound/shipments/:id/labels → a fresh link (never stored: it expires in minutes). */
 export interface FbaLabelsAnswer {
@@ -863,6 +1001,8 @@ export interface FbaPlanView {
   lines: FbaPlanLineView[]
   steps: FbaPlanStepEntry[]
   options: FbaPlanOptions | null
+  /** The packing fees, a part of every price (`fbaChoicePrice`); null = no way of packing is picked yet. */
+  packing?: Pick<FbaPackingSnapshot, 'fees'> | null
   choice: FbaChoiceRequest | null
   shipments: FbaShipmentView[]
   /** FAILED: Amazon's problems verbatim (the failed step's). */
@@ -1122,7 +1262,7 @@ const ADDRESS_LABEL: Record<FbaAddressField, string> = {
   name: 'company name', addressLine1: 'street', city: 'town', postalCode: 'postal code', countryCode: 'country', phoneNumber: 'phone',
 }
 /** Company fields live in Settings › Company; the rest is the warehouse's address (Locations). */
-const COMPANY_FIELDS: readonly FbaAddressField[] = ['name', 'phoneNumber']
+export const COMPANY_ADDRESS_FIELDS: readonly FbaAddressField[] = ['name', 'phoneNumber']
 const sizeText = (b: { lengthCm: number; widthCm: number; heightCm: number }) => `${b.lengthCm} × ${b.widthCm} × ${b.heightCm} cm`
 
 export const FBA_SEND_COPY = {
@@ -1143,12 +1283,18 @@ export const FBA_SEND_COPY = {
   changeBox: 'Change box size',
   metrics: { skus: 'SKUs', units: 'Units', boxes: 'Boxes', weight: 'Weight' },
   weight: (kg: number) => `${kg.toFixed(1)} kg`,
+  unitFacts: {
+    product: 'Stored on the product',
+    /** Shown beside a suggested value (`FbaUnitFactSource`). */
+    packageOf: { AMAZON_STORED: 'From Amazon: package', AMAZON_LISTING: 'From your Amazon listing: package' },
+    itemOf: { AMAZON_STORED: 'From Amazon: item without its package', AMAZON_LISTING: 'From your Amazon listing: item without its package' },
+    noUnit: 'no unit',
+    askEditor: 'Ask someone who may edit products',
+  },
   primary: (units: number) => `Create plan · ${plural(units, 'unit', 'units')}`,
   /** The Matrix dialog's button (Owner 2026-10-08): the SKUs go into the open draft. */
   addToDraft: (units: number) => `Add to draft · ${plural(units, 'unit', 'units')}`,
   addedToDraft: 'Added to draft',
-  /** The page's draft button: today's Create plan. */
-  sendToAmazon: (units: number) => `Send to Amazon · ${plural(units, 'unit', 'units')}`,
   deleteDraft: 'Delete draft',
   newDraft: 'New draft',
   addSkus: 'Add SKUs',
@@ -1192,6 +1338,8 @@ export const FBA_SEND_COPY = {
   confirmFinal: 'Final at Amazon: the shipments and fulfilment centres cannot change after this.',
   newOptions: 'Get new options',
   optionsExpired: 'Amazon\'s options expired. Get new options to choose again.',
+  /** A booking that does not name the price its button showed: a browser tab from before the change. */
+  noShownPrice: 'Reload the page: this booking came without the price you saw. Nothing was booked.',
   tryAgain: 'Try again',
   cancelPlan: 'Cancel plan',
   cancelConfirmed: 'Amazon may charge for a cancel outside the void window (partnered carrier only).',
@@ -1213,6 +1361,20 @@ export const FBA_SEND_COPY = {
   inboundDetail: (units: number, working: number, shipped: number, receiving: number) =>
     `inbound ${units} (working ${working}, shipped ${shipped}, receiving ${receiving})`,
   inPlan: (units: number, plan: string) => `${units} in Nexus plan ${plan}`,
+  /** "Send 36 units" (`FbaDraftFromNeedAnswer`): why a SKU is not in the draft, and why there is no draft. */
+  fromNeed: {
+    notFound: 'Product not found',
+    notFba: (sku: string) => `${sku}: not sold on FBA`,
+    notRead: (sku: string, why: string) => `${sku}: ${why}`,
+    noNeed: (sku: string, planned: number) => `${sku}: no units needed now${planned > 0 ? `, ${planned} already in other sends` : ''}`,
+    noSales: (sku: string) => `${sku}: no Amazon sales, so the need is not worked out. Type the units yourself`,
+    noStock: (sku: string, from: string) => `${sku}: no stock at ${from}`,
+    noneFree: (sku: string, units: number, from: string) => `${sku}: ${units} at ${from}, none free: kept for your own channels or in another draft`,
+    noCase: (sku: string, from: string) => `${sku}: no whole case fits: only whole cases are sent (Settings › FBA), and the free ones at ${from} do not fit the need`,
+    draftFull: (sku: string) => `${sku}: the draft is full (${FBA_SEND_MAX_SKUS} SKUs). Send this one first`,
+    nothing: 'No SKU needs units at Amazon now. No draft was made.',
+    noneCanGo: (skus: number) => `${plural(skus, 'SKU', 'SKUs')} cannot go now. No draft was made.`,
+  },
   /** The FBA cell's tooltip when Nexus's shipped units are more than Amazon's inbound count (`fbaInboundShown`). */
   sentNotCounted: (units: number) => `${units} shipped by Nexus — Amazon has not counted them yet`,
   /** One Banner title per kind of problem. */
@@ -1231,7 +1393,7 @@ export const FBA_SEND_COPY = {
     NO_CASE_SIZE: 'No case size',
     NO_CASE_DIMENSIONS: 'Case size or weight missing',
     CASE_OVER_LIMIT: 'Case over Amazon\'s box limit',
-    NO_UNIT_WEIGHT: 'No unit weight for loose units',
+    NO_UNIT_WEIGHT: 'No unit weight',
     NO_UNIT_SIZE: 'No unit size',
     UNIT_TOO_BIG: 'Unit does not fit the mixed box',
     IN_OPEN_PLAN: 'Already in an open plan',
@@ -1244,8 +1406,8 @@ export const FBA_SEND_COPY = {
     noAccount: (market: string) => `No Amazon account sells in ${market}`,
     noAddress: (missing: readonly FbaAddressField[], fromCode: string | null) => {
       const where: string[] = []
-      if (missing.some(f => !COMPANY_FIELDS.includes(f))) where.push(fromCode ? `Locations › ${fromCode}` : 'Locations')
-      if (missing.some(f => COMPANY_FIELDS.includes(f))) where.push('Settings › Company')
+      if (missing.some(f => !COMPANY_ADDRESS_FIELDS.includes(f))) where.push(fromCode ? `Locations › ${fromCode}` : 'Locations')
+      if (missing.some(f => COMPANY_ADDRESS_FIELDS.includes(f))) where.push('Settings › Company')
       return `The ship-from address needs: ${missing.map(f => ADDRESS_LABEL[f]).join(', ')}. Fill ${where.join(' and ')}.`
     },
     readyDate: 'The ready day must be today or later',
@@ -1300,6 +1462,40 @@ export function unitWeightKg(value: unknown, unit: unknown): number | null {
 /** `Product.dim*` + `dimUnit` in cm (cm, mm, m, in in any spelling or case). Unknown unit or ≤ 0 → null, never a guess. */
 export function lengthCm(value: unknown, unit: unknown): number | null {
   return convert(CM_PER, value, unit)
+}
+
+/** Kilograms and centimetres as `Product` stores them (3 and 2 decimals); null = nothing is left after rounding. */
+export function storedKg(kg: number | null | undefined): number | null {
+  const n = typeof kg === 'number' && Number.isFinite(kg) ? Math.round(kg * 1000) / 1000 : 0
+  return n > 0 ? n : null
+}
+export function storedCm(cm: number | null | undefined): number | null {
+  const n = typeof cm === 'number' && Number.isFinite(cm) ? Math.round(cm * 100) / 100 : 0
+  return n > 0 ? n : null
+}
+/** One change of `PATCH /api/products/bulk`. */
+export interface FbaUnitFactChange {
+  id: string
+  field: 'weightValue' | 'weightUnit' | 'dimLength' | 'dimWidth' | 'dimHeight' | 'dimUnit'
+  value: number | string
+}
+/**
+ * The `changes` of `PATCH /api/products/bulk` that save a weight (kg) and a size (cm) on these products: the number always
+ * goes with its unit. A size needs its three sides; what is not known is left out, never sent as 0.
+ */
+export function unitFactChanges(
+  productIds: readonly string[],
+  facts: { weightKg?: number | null; size?: { lengthCm: number; widthCm: number; heightCm: number } | null },
+): FbaUnitFactChange[] {
+  const kg = storedKg(facts.weightKg)
+  const sides = [facts.size?.lengthCm, facts.size?.widthCm, facts.size?.heightCm].map(storedCm)
+  const [length, width, height] = sides
+  return [...new Set(productIds)].flatMap((id): FbaUnitFactChange[] => [
+    ...(kg !== null ? [{ id, field: 'weightValue' as const, value: kg }, { id, field: 'weightUnit' as const, value: 'kg' }] : []),
+    ...(length !== null && width !== null && height !== null
+      ? [{ id, field: 'dimLength' as const, value: length }, { id, field: 'dimWidth' as const, value: width }, { id, field: 'dimHeight' as const, value: height }, { id, field: 'dimUnit' as const, value: 'cm' }]
+      : []),
+  ])
 }
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/

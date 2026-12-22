@@ -342,6 +342,13 @@ export const REFUSAL_CODES = [
   /* owr-s4-6b (D4; owr-s4-5 step 4): the factory's order of its departments */ 'ORDER_TWICE',
   'ORDER_UNKNOWN',
   'ORDER_MISSING',
+  /* what happens in a department that is there already: WORK_BASKETS, WORK_ORDERS, WORK_ROUTES and WORK_LAST name what stands in the way */ 'WORK_CLOSED',
+  'WORK_READY',
+  'WORK_BASKETS',
+  'WORK_ORDERS',
+  'WORK_ROUTES',
+  'WORK_RATES',
+  'WORK_LAST',
 ] as const
 const RULE_CODES: readonly string[] = ['TOO_FEW', 'LAST_NOT_PACKING', 'DEPARTMENT_CLOSED']
 /** What a refused write was about: NAME_TAKEN says the department's, the route's or the ready-made route's words. */
@@ -361,13 +368,23 @@ export function refusalCodesOf(error: unknown): string[] {
   return codes
 }
 
+/** What stands in the way, as the server names it (`refusal/names`: basket numbers, work orders, routes); null: it names nothing. */
+function refusalNamesOf(error: unknown): string | null {
+  const issues = (error as { issues?: ReadonlyArray<{ message?: unknown; path?: unknown }> } | null)?.issues ?? []
+  const named = issues.find((issue) => (Array.isArray(issue.path) ? issue.path.join('/') : issue.path) === 'refusal/names')
+  return typeof named?.message === 'string' ? named.message : null
+}
+
 /** A refused write in this web's words: a known refusal or rule code first, else by the kind of answer (conflict, forbidden …). */
 export function refusalOf(error: unknown, about: RefusalAbout = 'department'): Words {
   const codes = refusalCodesOf(error)
   const known = codes.find((code) => (REFUSAL_CODES as readonly string[]).includes(code))
   if (known === 'NAME_TAKEN' && about === 'route') return { key: 'refusal.NAME_TAKEN_ROUTE' }
   if (known === 'NAME_TAKEN' && about === 'template') return { key: 'refusal.NAME_TAKEN_TEMPLATE' }
-  if (known) return { key: `refusal.${known}` }
+  if (known) {
+    const names = refusalNamesOf(error)
+    return names ? { key: `refusal.${known}`, params: { names } } : { key: `refusal.${known}` }
+  }
   const rule = codes.find((code) => RULE_CODES.includes(code))
   if (rule) return { key: `rule.${rule}` }
   return { key: problemKeyOf(error) }

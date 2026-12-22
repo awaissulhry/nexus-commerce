@@ -195,6 +195,10 @@ const KIND_OF_KEY: Readonly<Partial<Record<OrderLogAction, Exclude<ChangeKind, '
   LINE_PUT_BACK: 'lines', // s2-sent-lines
   PEOPLE_CHANGED: 'lines',
   PRICES_TAKEN: 'lines',
+  PIECES_CHANGED: 'lines',
+  LINES_CLOSED: 'lines',
+  LINES_REOPENED: 'lines',
+  CHARGE_ADDED: 'lines',
   PROMISE_MOVED: 'dates',
   FILE_ADDED: 'design',
   ARTWORK_SHARED: 'design',

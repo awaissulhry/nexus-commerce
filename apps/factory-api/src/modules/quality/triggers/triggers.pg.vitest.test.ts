@@ -61,6 +61,8 @@ const A = {
   workshopReceipt: firstId('subcontract:SC-0002:receipt:1'),
   profileStd: id('inspection-plans:aql:AQL-STD'),
 }
+/** The library operations a rule's chip names (the work order's own operations copy them). */
+const LIBRARY = { sew: id('product:operation:SEW'), qc: id('product:operation:QC'), pack: id('product:operation:PACK') }
 let leatherLot = ''
 let leatherItem = ''
 
@@ -164,6 +166,8 @@ describe('"When inspections are created": the ordered rules (QHS-010)', () => {
     const [receipt, , share] = list.rules
     expect(receipt.appliesTo).toEqual([expect.objectContaining({ kind: 'MATERIAL', value: leatherItem, kindWords: { it: 'Materiale', en: 'Material' } })])
     expect(receipt.plan).toMatchObject({ id: A.incoming, stage: 'INCOMING', approved: { id: A.vIncoming1, number: 1 } })
+    // The practice first-piece rule names its step (sewing): no other step waits for a first piece.
+    expect(list.rules[1].appliesTo).toEqual([expect.objectContaining({ kind: 'OPERATION', value: LIBRARY.sew })])
     expect(share.frequencyWords).toEqual({ it: '10% delle operazioni', en: '10% of operations' })
     expect(share.eventWords).toEqual({ it: 'Operazione finita', en: 'Operation finished' })
     expect(receipt.opened).toEqual({ last30Days: 0, lastAt: null })
@@ -195,6 +199,10 @@ describe('"When inspections are created": the ordered rules (QHS-010)', () => {
     expect(paths(await refused('keeper', 'POST', '/quality/inspection-triggers', { ...base, appliesTo: [{ kind: 'STYLE', value: newId() }] }, 400))).toEqual(['body/appliesTo/0/value'])
     expect(paths(await refused('keeper', 'POST', '/quality/inspection-triggers', { ...base, companyId: A.companyB }, 400))).toEqual(['body/planId'])
     expect((await refused('viewer', 'POST', '/quality/inspection-triggers', base, 403)).code).toBe('forbidden')
+    // A first piece is checked at one step: a rule that is on names it, on its own chips; switched off it may wait.
+    const noStep = await refused('keeper', 'POST', '/quality/inspection-triggers', { ...base, frequency: 'FIRST_PIECE', frequencyValue: null }, 400)
+    expect(paths(noStep)).toEqual(['body/appliesTo'])
+    expect(noStep.message).toBe('Say at which step the first piece is checked: add its operation. Without one, the rule stops the order at every step.')
     // A plan with no approved version: refused active (409), kept switched off.
     const draftOnly = await ok('keeper', 'POST', '/quality/plans', { companyId: A.companyA, code: 'EOL-TRIGGER', stage: 'END_OF_LINE', name: 'End of line, made up' }, 201)
     const noVersion = await refused('keeper', 'POST', '/quality/inspection-triggers', { ...base, planId: draftOnly.plan.id, event: 'OPERATION_FINISHED' }, 409)
@@ -297,7 +305,7 @@ describe('scans: every Nth bundle and the first piece (QHS-011)', () => {
   })
 
   it('the first piece: held back once the run has gone on; opened while its bundle is alone, and the database then holds the run', async () => {
-    const first = await ok('keeper', 'POST', '/quality/inspection-triggers', { companyId: A.companyA, event: 'BUNDLE_SCAN', planId: A.inLine, frequency: 'FIRST_PIECE' }, 201)
+    const first = await ok('keeper', 'POST', '/quality/inspection-triggers', { companyId: A.companyA, event: 'BUNDLE_SCAN', planId: A.inLine, frequency: 'FIRST_PIECE', appliesTo: [LIBRARY.sew, LIBRARY.qc, LIBRARY.pack].map((value) => ({ kind: 'OPERATION', value })) }, 201)
     // At QC two bundles are scanned already: a hold now would stop work in hand.
     await handle(scanEvent(qc[0]!, A.bundles[0], A.opQc))
     const late = await trail(first.rule.id)
@@ -313,6 +321,23 @@ describe('scans: every Nth bundle and the first piece (QHS-011)', () => {
     const [check] = await admin<Json>(`SELECT * FROM "InProcessCheck" WHERE "tenantId" = $1 AND "workOrderOperationId" = $2`, [A.tenant, A.opPack])
     expect(check).toMatchObject({ kind: 'FIRST_PIECE', status: 'OPEN', bundleId: A.bundles[0], planVersionId: A.vInLine1 })
     await expect(report(A.bundles[1], A.opPack, 0)).rejects.toThrow(/first piece/i)
+    // Somebody lets the work order go on without it: that counts for every step, so the rule asks for no other first piece.
+    await h.db.admin.query('BEGIN')
+    try {
+      await h.db.admin.query("SET LOCAL session_replication_role = 'replica'")
+      await h.db.admin.query(`UPDATE "InProcessCheck" SET "workOrderOperationId" = $2 WHERE id = $1`, [check!.id, id('production:WO-0001:operation:10')])
+      await h.db.admin.query(
+        `INSERT INTO "HoldPass" (id, "tenantId", "companyId", "siteId", "workOrderId", kind, "recordId", reason, "givenAt", "givenByUserId") VALUES ($1, $2, $3, $4, $5, 'FIRST_PIECE', $6, 'Made up: the order goes on.', now(), $7)`,
+        [newId(), A.tenant, A.companyA, A.siteA1, A.workOrder, check!.id, newId()],
+      )
+      await h.db.admin.query('COMMIT')
+    } catch (error) {
+      await h.db.admin.query('ROLLBACK')
+      throw error
+    }
+    await handle(scanEvent(pack, A.bundles[0], A.opPack))
+    expect((await trail(first.rule.id)).map((entry) => entry.after.reason ?? entry.after.recordType)).toEqual(['FIRST_PIECE_LATE', 'FIRST_PIECE_DONE', 'InProcessCheck', 'FIRST_PIECE_PASSED'])
+    expect(await admin(`SELECT id FROM "InProcessCheck" WHERE "tenantId" = $1 AND "workOrderOperationId" = $2`, [A.tenant, A.opPack])).toEqual([])
   })
 })
 

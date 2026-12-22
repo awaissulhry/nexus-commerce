@@ -308,6 +308,17 @@ export function heldOperations(rows: readonly FirstPieceRow[], operationIds: rea
   return operationIds.filter((workOrderOperationId) => firstPieceHold(rows, { bundleId: '', workOrderOperationId }, passedIds).held)
 }
 
+/**
+ * The first pieces of a work order that nobody decided or passed yet, at any step whose run they really hold. Who lets the run go on
+ * at one step lets the whole work order go on, so the pass is given for these too. A REJECTED one is left out: quality said no to
+ * that piece, and only a yes at its own step passes it.
+ */
+export function undecidedFirstPieces<Row extends FirstPieceRow>(rows: readonly Row[], passedIds: ReadonlySet<string>): Row[] {
+  const sameRun = (a: FirstPieceRow, b: FirstPieceRow) => a.workOrderOperationId === null || a.workOrderOperationId === b.workOrderOperationId
+  const approved = rows.filter((row) => row.status !== 'CANCELLED' && row.outcome === 'APPROVED')
+  return rows.filter((row) => row.status === 'OPEN' && !passedIds.has(row.id) && !approved.some((other) => sameRun(other, row)))
+}
+
 export interface FirstPieceRefusal {
   readonly code: 'FIRST_PIECE'
   readonly message: string

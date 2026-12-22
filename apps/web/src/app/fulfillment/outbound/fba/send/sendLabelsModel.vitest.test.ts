@@ -5,7 +5,7 @@ import type { FbaPlanView } from '@nexus/shared/fba-send'
 
 import { sendNowTitle, sendPill, sendRail, sendStep } from './sendFrameModel'
 import {
-  atLabelsStep, boxPreview, boxRange, isBuildAnswer, itemPreview, labelBoxes, labelRunRows, labelsNote, labelsSlot, partialWords, pickedRun, printAllWords, printHeld, printedAt,
+  atLabelsStep, boxPreview, boxRange, isBuildAnswer, itemPreview, labelBoxes, labelRunRows, labelsNote, labelsSlot, partialWords, pickedRun, printHeld, printWords, printedAt,
   printedBanner, readLabelsView,
 } from './sendLabelsModel'
 
@@ -39,40 +39,34 @@ function view(over: Partial<FbaLabelFacts> = {}, printed: FbaLabelsView['printed
 const kept = { proofId: 'f1', url: 'https://x/y.pdf', at: '2026-12-15T09:58:00Z', by: 'anna@example.test', labels: 140 }
 
 describe('which step a plan ready to ship is on', () => {
-  it('not printed = Labels; printed = Ship & track; the window may hold either', () => {
-    expect(atLabelsStep(plan(), null, null)).toBe(true)
-    expect(atLabelsStep(plan(), view(), null)).toBe(true)
-    expect(atLabelsStep(plan(), view({}, kept), null)).toBe(false)
-    expect(atLabelsStep(plan(), view({}, kept), 'labels')).toBe(true)
-    expect(atLabelsStep(plan(), view(), 'ship')).toBe(false)
+  it('ready to ship = the labels, printed or not: nothing to step to', () => {
+    expect(atLabelsStep(plan())).toBe(true)
   })
-  it('a print of some rows or one box is not the full run: the step stays as it was', () => {
+  it('a print of some rows or one box is not the full run', () => {
     const some = { ...kept, partial: true, labels: 15, byName: 'Anna' }
-    expect(atLabelsStep(plan(), { printed: some, printedFull: null }, null)).toBe(true)
-    expect(atLabelsStep(plan(), { printed: some, printedFull: kept }, null)).toBe(false)
     expect(partialWords({ printed: some, printedFull: null }, NOW)).toBe('Printed 10:58 by Anna · 15 labels. The rest is not printed yet.')
     expect(partialWords({ printed: some, printedFull: kept }, NOW)).toBeNull()
   })
-  it('never back to Labels once something shipped, Amazon is ahead, or in another status', () => {
+  it('no labels any more once something shipped, Amazon is ahead, or in another status', () => {
     const half = plan()
     half.shipments[0].shippedAt = '2026-12-15T08:00:00Z'
-    expect(atLabelsStep(half, view(), 'labels')).toBe(false)
-    expect(atLabelsStep(plan({ amazonAhead: { shipmentId: 'fs-FBA15K2XQ7RM' } }), view(), null)).toBe(false)
-    expect(atLabelsStep(plan({ status: 'LABELS' }), view(), 'labels')).toBe(false)
+    expect(atLabelsStep(half)).toBe(false)
+    expect(atLabelsStep(plan({ amazonAhead: { shipmentId: 'fs-FBA15K2XQ7RM' } }))).toBe(false)
+    expect(atLabelsStep(plan({ status: 'LABELS' }))).toBe(false)
   })
   it('the frame says it: rail, title, pill', () => {
     const p = plan()
-    expect(sendStep(p, 0, false, false, true)).toEqual({ index: 5, who: 'you' })
-    expect(sendStep(p)).toEqual({ index: 6, who: 'you' })
+    expect(sendStep(p, false, true)).toEqual({ index: 3, who: 'you' })
+    expect(sendStep(p)).toEqual({ index: 4, who: 'you' })
     const at = sendRail(p, { now: NOW, labels: { at: true, note: null } })
-    expect(at[5]).toMatchObject({ label: 'Labels', state: 'current', yourTurn: true })
+    expect(at[3]).toMatchObject({ label: 'Labels', state: 'current', yourTurn: true })
     const past = sendRail(p, { now: NOW, labels: { at: false, note: '140 labels' } })
-    expect(past[5]).toMatchObject({ state: 'done', note: '140 labels' })
-    expect(past[6].state).toBe('current')
-    expect(sendNowTitle(p, 0, null, null, 'print')).toBe('Now · print everything once')
-    expect(sendNowTitle(p, 0, null, null, 'printed')).toBe('Now · printed')
+    expect(past[3]).toMatchObject({ state: 'done', note: '140 labels' })
+    expect(past[4].state).toBe('current')
+    expect(sendNowTitle(p, null, 'print')).toBe('Now · print the labels')
+    expect(sendNowTitle(p, null, 'printed')).toBe('Now · the boxes can go')
     expect(sendPill(p, { now: NOW, labels: 'print' })).toEqual({ words: 'Labels', tone: 'warning' })
-    expect(sendPill(p, { now: NOW, labels: 'printed' })).toEqual({ words: 'Labels', tone: 'info' })
+    expect(sendPill(p, { now: NOW, labels: 'printed' })).toEqual({ words: 'Ready to ship', tone: 'info' })
   })
 })
 
@@ -85,17 +79,17 @@ describe('the run (F55)', () => {
     ])
     expect(rows[0].forWords).toContain('incl. 9 for XAVIA-HLM-WHT-L (new: made by Amazon)')
     expect(rows[1].forWords).toBe('FBA15K2XQ7RM U000001–08 · FBA15K2XQ8TN U000001–07')
-    expect(rows[2].forWords).toBe('Sent by API · Amazon has it for this plan ✓')
+    expect(rows[2].forWords).toBe('Amazon has it for this plan ✓')
     expect(rows[3].forWords).toBe('Boxes 5 and 6 · top and side')
     expect(rows[4]).toMatchObject({ forWords: 'No pallets in this plan', printer: '—', prints: false })
-    expect(printAllWords(view(), false)).toBe('Print all · 140 labels')
-    expect(printAllWords(view(), true)).toBe('Print all · 140')
+    expect(printWords(view())).toBe('Print labels · 140')
+    expect(printWords(null)).toBe('Print labels')
   })
   it('unticked rows stay out of the run', () => {
     const v = view()
     expect(pickedRun(v, new Set())).toEqual({ kinds: null, labels: 140 })
     expect(pickedRun(v, new Set(['ITEM', 'HEAVY']))).toEqual({ kinds: ['BOX'], labels: 15 })
-    expect(printAllWords(v, false, new Set(['ITEM', 'HEAVY']))).toBe('Print 15 labels')
+    expect(printWords(v, new Set(['ITEM', 'HEAVY']))).toBe('Print 15 labels')
     expect(printHeld(v, new Set(['ITEM', 'BOX', 'HEAVY']))).toBe('Tick a row to print first')
   })
   it('printed: every row that prints says when; content stays Sent', () => {
@@ -130,7 +124,7 @@ describe('printed', () => {
   it('the banner: when, how many, what to stick where — never a login', () => {
     const b = printedBanner(view({}, kept), kept, NOW)
     expect(b.title).toBe('Printed 10:58 · 140 labels')
-    expect(b.text).toBe('Stick one box label on each box; Heavy on top and side of boxes 5 and 6. Box content went by API.')
+    expect(b.text).toBe('Stick one box label on each box; Heavy on top and side of boxes 5 and 6. Amazon has the box content.')
     expect(JSON.stringify(b)).not.toContain('anna@')
     expect(printedBanner(view({}, kept), { ...kept, byName: 'Anna' }, NOW).title).toBe('Printed 10:58 by Anna · 140 labels')
     expect(printedAt('2026-12-14T09:58:00Z', NOW)).toBe('Printed 14 Dec 10:58')

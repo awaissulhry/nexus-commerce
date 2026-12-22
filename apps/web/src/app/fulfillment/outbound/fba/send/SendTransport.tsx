@@ -2,12 +2,13 @@
 
 /**
  * Outbound › FBA — the send window's Transport step (FBA v3 FW-32, board F54FbaSendTransport). Words and rules:
- * `sendTransportModel.ts` (pure, tested). The one write (Book: POST …/choice) and Void now (the home's dialog) stay with
- * their owners: FbaPlanModal asks once naming the €, and the home's `useStopAndVoid` voids. Nothing here sends anything.
+ * `sendTransportModel.ts` (pure, tested). The one write (Book · €: POST …/choice) and Void now (the home's dialog) stay with
+ * their owners: FbaPlanModal's one button names the €, and the home's `useStopAndVoid` voids. Nothing here sends anything.
  *
  *   SendTransportPick    the carrier cards (partnered parcel · partnered pallet · own carrier), the chosen kind's carriers
  *                        and delivery windows when Amazon offers more than one, the note on what booking spends
- *   SendTransportBooked  the booking: €, the live void countdown, Void now, the void window bar, the shipments
+ *   SendBookedLine       the booking: €, how long Amazon still cancels it for free, Cancel this send; who, when, the pick-up
+ *   SendTransportBooked  a send that FAILED after Amazon booked it: €, the countdown, Void now, the shipments
  *   SendTransportAuto    Auto within limits is booking: the void-window rule
  */
 import type { ReactNode } from 'react'
@@ -23,7 +24,7 @@ import {
   DRAWER_COPY, NO_OWN, fcOf, ownTyped, transportText, windowText, windowsByStart, withOwn, withTransport, withWindow, type ChoicePicks,
 } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 import {
-  TRANSPORT_COPY, carrierCards, kindOf, pickedKind, transportNote, type CarrierCard, type CarrierIcon, type CarrierKind, type TransportBooked,
+  TRANSPORT_COPY, bookedFacts, carrierCards, kindOf, pickedKind, type CarrierCard, type CarrierIcon, type CarrierKind, type TransportBooked,
 } from './sendTransportModel'
 import s from './sendTransport.module.css'
 
@@ -43,21 +44,16 @@ const LINE_ICON: Readonly<Record<CarrierIcon, ReactNode>> = {
 
 /* ── pick ─────────────────────────────────────────────────────────────────────────────────────── */
 
-export function SendTransportPick({ plan, option, picks, onPicks, feeHeld = null }: {
+export function SendTransportPick({ plan, option, picks, onPicks }: {
   plan: FbaPlanView
   option: FbaPlacementOption
   picks: ChoicePicks
   onPicks: (picks: ChoicePicks) => void
-  /** Amazon takes a fee and this person is not the Owner: said here, and Book is held with the same words. */
-  feeHeld?: string | null
 }) {
   const cards = carrierCards(plan, option, picks)
   const kind = pickedKind(option, picks)
-  const selected = cards.find((c) => c.kind === kind) ?? null
-  const note = transportNote(selected)
   return (
     <section className={s.now} aria-label="Pick the carrier">
-      {feeHeld && <Banner tone="warning" title="The Owner books this send">{feeHeld}.</Banner>}
       <div className={s.cards} role="radiogroup" aria-label="Carriers">
         {cards.map((card) => (
           <CarrierCardView key={card.kind} plan={plan} card={card} on={card.kind === kind} onPick={() => card.picks && onPicks(card.picks)} />
@@ -65,7 +61,6 @@ export function SendTransportPick({ plan, option, picks, onPicks, feeHeld = null
       </div>
       {kind && <KindPicks option={option} kind={kind} picks={picks} onPicks={onPicks} />}
       {kind === 'own' && <OwnFields option={option} picks={picks} onPicks={onPicks} />}
-      {note && <p className={s.note}><Info size={13} aria-hidden /> {note}</p>}
     </section>
   )
 }
@@ -162,6 +157,21 @@ function KindPicks({ option, kind, picks, onPicks }: { option: FbaPlacementOptio
 }
 
 /* ── booked ───────────────────────────────────────────────────────────────────────────────────── */
+
+/** While the labels are made and printed: what is booked, and until when Amazon gives the money back. Voiding the carrier
+ *  cancels the whole send, so the button says that; the dialog behind it names the € and asks once. */
+export function SendBookedLine({ booked, heldReason, onCancel }: { booked: TransportBooked; heldReason: string | null; onCancel: () => void }) {
+  return (
+    <div className={s.booked} role="group" aria-label="Booked">
+      <p className={booked.urgent ? `${s.bookedWords} ${s.danger}` : s.bookedWords}>
+        <CircleCheck size={14} aria-hidden />
+        <span><b>{booked.title}</b> · free to cancel until {booked.until} (<Countdown to={booked.voidableUntil} label={(left) => `${left} left`} doneLabel="ended" />)</span>
+      </p>
+      <Button size="sm" className={s.touch} heldReason={heldReason} onClick={onCancel}>Cancel this send…</Button>
+      <p className={s.bookedFacts}>{bookedFacts(booked).map((f) => <span key={f.label}>{f.label}: <b>{f.value}</b></span>)}</p>
+    </div>
+  )
+}
 
 export function SendTransportBooked({ booked, voidHeld, onVoid }: {
   booked: TransportBooked

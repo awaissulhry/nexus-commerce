@@ -228,11 +228,13 @@
 
 .skipNote {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: var(--nds-space-6);
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-xs);
 }
+
+.skipNote > svg { flex: none; }
 
 .poFoot {
   display: flex;
@@ -483,4 +485,10 @@
   font-weight: 600;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+@media (max-width: 760px) {
+  .mailGrid,
+  .mailFacts { grid-template-columns: minmax(0, 1fr); }
+  .pdfThumb { min-height: 0; }
 }

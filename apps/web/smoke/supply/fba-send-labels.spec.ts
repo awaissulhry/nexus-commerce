@@ -67,36 +67,34 @@ async function tabbed(page: Page, presses: number) {
 }
 
 test.describe('FBA send window · Labels @supply', () => {
-  test('to print: the run, Print all once, printed, then Ship & track and back', async ({ page }) => {
+  test('to print: the run, Print labels once, printed; Shipped is there before and after', async ({ page }) => {
     const sent = await answerPrint(page)
     const win = await openPlan(page, TO_PRINT)
-    await expect(win.getByText('Now · print everything once')).toBeVisible()
+    await expect(win.getByText('Now · print the labels')).toBeVisible()
     await expect(step(page, 'Labels')).toHaveAttribute('aria-current', 'step')
     const table = win.getByRole('table', { name: 'Labels to print' })
     for (const row of ['FNSKU item labels', 'Box labels', 'Box content', 'Heavy labels', 'Pallet labels + bill of lading']) await expect(table.getByText(row, { exact: true })).toBeVisible()
+    await expect(win.getByRole('button', { name: 'Shipped', exact: true })).toBeVisible()
     expect(sent).toEqual([])
     const tab = page.waitForEvent('popup')
-    await win.getByRole('button', { name: /^Print all · \d+ labels?$/ }).click()
+    await win.getByRole('button', { name: /^Print labels · \d+$/ }).click()
     await tab
-    await expect(win.getByText('Now · printed')).toBeVisible()
+    await expect(win.getByText('Now · the boxes can go')).toBeVisible()
     await expect(win.getByText(/^Printed \d\d:\d\d · \d+ labels?$/)).toBeVisible()
     expect(sent).toHaveLength(1)
     expect(sent[0].body).toEqual({})
     expect(sent[0].key).toBeTruthy()
-    await win.getByRole('button', { name: 'Next: ship & track' }).click()
-    await expect(win.getByText('Now · ready to ship')).toBeVisible()
     await expect(step(page, 'Labels')).toContainText(/\d+ labels/)
-    await win.getByRole('button', { name: 'Labels', exact: true }).click()
-    await expect(win.getByText('Now · printed')).toBeVisible()
+    await expect(step(page, 'Shipped')).toHaveAttribute('aria-current', 'step')
+    await expect(win.getByRole('button', { name: 'Shipped', exact: true })).toBeVisible()
     expect(sent).toHaveLength(1)
   })
 
   test('reprint one box sends that box only', async ({ page }) => {
     const sent = await answerPrint(page)
     const win = await openPlan(page, PRINTED)
-    // Printed before: it opens on Ship & track.
-    await expect(win.getByText('Now · ready to ship')).toBeVisible()
-    await win.getByRole('button', { name: 'Labels', exact: true }).click()
+    // Printed before: the labels stay in the window, with what was printed.
+    await expect(win.getByText('Now · the boxes can go')).toBeVisible()
     await win.getByRole('button', { name: 'Reprint one box' }).click()
     const ask = page.getByRole('dialog', { name: 'Reprint' })
     await ask.getByRole('button', { name: 'Reprint box 1' }).click()
@@ -106,26 +104,23 @@ test.describe('FBA send window · Labels @supply', () => {
     await expect(win.getByText('Reprint box 1: done.')).toBeVisible()
   })
 
-  test('refused: the server\'s sentence, still to print, and the step can be passed', async ({ page, fences }) => {
+  test('refused: the server\'s sentence, still to print, and Shipped is not held by it', async ({ page, fences }) => {
     fences.allowConsoleError(/status of 503/)
     await answerPrint(page, 503)
     const win = await openPlan(page, TO_PRINT)
-    await win.getByRole('button', { name: /^Print all/ }).click()
+    await win.getByRole('button', { name: /^Print labels/ }).click()
     await expect(win.getByText('The labels were not printed')).toBeVisible()
     await expect(win.getByText('The file store is not set up on this server')).toBeVisible()
-    await expect(win.getByText('Now · print everything once')).toBeVisible()
-    await win.getByRole('button', { name: 'Next: ship & track' }).click()
-    await expect(win.getByText('Now · ready to ship')).toBeVisible()
+    await expect(win.getByText('Now · print the labels')).toBeVisible()
+    await expect(win.getByRole('button', { name: 'Shipped', exact: true })).not.toHaveAttribute('aria-disabled', 'true')
   })
 
   test('keyboard: Tab reaches the prints, Enter opens Reprint, Escape closes it', async ({ page }) => {
     const win = await openPlan(page, TO_PRINT)
     const names = await tabbed(page, 60)
-    for (const want of [/^Download PDF/, /^Next: ship & track/, /^Print all/]) expect(names.some((n) => want.test(n)), `${want} by Tab`).toBe(true)
+    for (const want of [/^Download PDF/, /^Shipped$/, /^Print labels/]) expect(names.some((n) => want.test(n)), `${want} by Tab`).toBe(true)
     await expect(win).toBeVisible()
     const printed = await openPlan(page, PRINTED)
-    await printed.getByRole('button', { name: 'Labels', exact: true }).focus()
-    await page.keyboard.press('Enter')
     await printed.getByRole('button', { name: 'Reprint one box' }).focus()
     await page.keyboard.press('Enter')
     const ask = page.getByRole('dialog', { name: 'Reprint' })
@@ -145,8 +140,7 @@ test.describe('FBA send window · Labels @supply', () => {
         await expect(win.getByText(/^Box labels$/).first()).toBeVisible()
         await page.screenshot({ path: join(SHOTS, `print-${w}-${mode}.png`) })
         await openPlan(page, PRINTED)
-        await win.getByRole('button', { name: 'Labels', exact: true }).click()
-        await expect(win.getByText('Now · printed')).toBeVisible()
+        await expect(win.getByText('Now · the boxes can go')).toBeVisible()
         await page.screenshot({ path: join(SHOTS, `printed-${w}-${mode}.png`) })
       }
     })

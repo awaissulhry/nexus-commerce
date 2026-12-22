@@ -31,10 +31,9 @@ import {
 
 /**
  * "First load, in order" (design 02 admin.import sec:guided; B-W2a-41, PLT-185) — FirstLoadChecklist, the area's
- * stand-in for the design's new DS part SetupChecklist with an action per step (admin/shared's SetupChecklist has one
- * link per step and no reconciliation; DS gap): the five steps in order, each with its state from the API, its
- * reconciliation (the sheet against what is loaded now; opening stock's quantities per unit and, only with the cost
- * grain, its value), the differences in words, and "Import the sheet", "Done" and "Nothing to load", each held with its
+ * stand-in for the design's new DS part SetupChecklist with an action per step: the five steps in order, each with its
+ * state from the API, its reconciliation (the sheet against what is loaded now; opening stock's quantities per unit
+ * and, only with the cost grain, its value), the differences in words, and "Import the sheet", "Done" and "Nothing to load", each held with its
  * reason. Fetches nothing (ImportPage.tsx reads the API).
  */
 

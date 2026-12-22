@@ -3,7 +3,7 @@ import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domai
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { TriggerChange } from '@nexus/factory-domain/quality-triggers/events'
 import type { Chip, Frequency } from '@nexus/factory-domain/quality/plans/rules'
-import { EVENT_RULES, inOrder, orderProblems, ruleProblems, TRIGGER_LIMITS, type TriggerEvent } from '@nexus/factory-domain/quality/triggers/rules'
+import { EVENT_RULES, firstPieceStepProblem, inOrder, orderProblems, ruleProblems, TRIGGER_LIMITS, type TriggerEvent } from '@nexus/factory-domain/quality/triggers/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { chipsOf } from '../plans/store'
 import { companyRules } from './read'
@@ -94,6 +94,12 @@ async function renumber(tx: Tools['tx'], ordered: readonly Pick<TriggerRow, 'id'
   return moved
 }
 
+/** A first-piece rule that is on names its step, on its own chips or on its plan's. */
+function stepProblems(rule: { readonly frequency: Frequency; readonly active: boolean; readonly appliesTo: readonly Chip[] }, plan: PlanFacts): Issue[] {
+  const problem = firstPieceStepProblem({ ...rule, planAppliesTo: plan.appliesTo })
+  return problem ? [problem] : []
+}
+
 // ---- a new rule --------------------------------------------------------------------------------------------------------
 
 export interface CreateBody {
@@ -126,7 +132,7 @@ export async function createRule(caller: CommandCaller, body: CreateBody, idempo
     const db = client as unknown as Db
     const plan = await planFor(db, body.companyId, body.planId)
     const frequency = frequencyFor(body, plan)
-    const problems = [...ruleProblems({ event: body.event, stage: plan.stage, appliesTo, ...frequency, dueHours: body.dueHours ?? null }), ...(await chipRefsProblems(db, body.companyId, appliesTo))]
+    const problems = [...ruleProblems({ event: body.event, stage: plan.stage, appliesTo, ...frequency, dueHours: body.dueHours ?? null }), ...(await chipRefsProblems(db, body.companyId, appliesTo)), ...stepProblems({ frequency: frequency.frequency, active, appliesTo }, plan)]
     if (problems.length > 0) refuse(problems, 'The rule is not valid.')
     return { plan, frequency }
   })
@@ -188,7 +194,7 @@ export async function editRule(caller: CommandCaller, triggerId: string, body: E
   const plan = await caller.withClient(async (client) => {
     const db = client as unknown as Db
     const plan = await planFor(db, before.companyId, next.planId)
-    const problems = [...ruleProblems({ event: next.event, stage: plan.stage, appliesTo: next.appliesTo, frequency: next.frequency, frequencyValue: next.frequencyValue, dueHours: next.dueHours }), ...(body.appliesTo ? await chipRefsProblems(db, before.companyId, body.appliesTo) : [])]
+    const problems = [...ruleProblems({ event: next.event, stage: plan.stage, appliesTo: next.appliesTo, frequency: next.frequency, frequencyValue: next.frequencyValue, dueHours: next.dueHours }), ...(body.appliesTo ? await chipRefsProblems(db, before.companyId, body.appliesTo) : []), ...stepProblems(next, plan)]
     if (problems.length > 0) refuse(problems, 'The change is not valid.')
     return plan
   })

@@ -27,8 +27,9 @@
  * SHIPPED / AT_AMAZON) — and publishes `fba.plan_changed`, so the Matrix drawer follows Amazon.
  *
  * Visual pass B3b: a plan shipment Nexus did not mark shipped that Amazon shows SHIPPED or later gets
- * `amazonShippedSeenAt` (once) — a flag the plan read turns into "Amazon shows it shipped — mark shipped". It never
- * marks the shipment shipped and never moves stock (Owner decision, plan §6.1). After the status pass the receiving
+ * `amazonShippedSeenAt` (once) — a flag the plan read turns into "Amazon shows it shipped — mark shipped", and one bell
+ * notice per send to its person (easy send pick 1). It never marks the shipment shipped and never moves stock (Owner
+ * decision, plan §6.1). After the status pass the receiving
  * sync reads what Amazon received (`syncFbaReceiving`, at most 40 shipments a tick).
  */
 
@@ -49,6 +50,7 @@ import { publishEvent } from '../lib/events/publish.js'
 import { FBA_EVENT_MAX_PRODUCTS } from '@nexus/shared/fba-send'
 import { isAmazonShippedOrLater } from '@nexus/shared/fba-receiving'
 import { syncFbaReceiving, type FbaReceivingSyncResult } from './fba-receiving-sync.js'
+import { FBA_SHIPPED_REMINDER, readSendAddress, writeSendNotice } from '../services/fba-inbound/plan-notify.js'
 
 let scheduledTask: ReturnType<typeof cron.schedule> | null = null
 let lastRunAt: Date | null = null
@@ -120,7 +122,7 @@ export async function runFbaStatusPoll(): Promise<{
       const mapped = mapAmazonShipmentStatusToLocal(amazon.ShipmentStatus)
       const seen = { amazonStatus: String(amazon.ShipmentStatus ?? ''), amazonStatusAt: new Date() }
       if (local.planRowId && !local.shippedAt && !local.amazonShippedSeenAt && isAmazonShippedOrLater(seen.amazonStatus)) {
-        await flagAmazonShipped(local.id, local.shipmentId, seen.amazonStatus, seen.amazonStatusAt)
+        await flagAmazonShipped({ ...local, planRowId: local.planRowId }, seen.amazonStatus, seen.amazonStatusAt)
       }
       if (mapped === local.status) {
         try {
@@ -168,13 +170,21 @@ export async function runFbaStatusPoll(): Promise<{
 /**
  * "Amazon shows it shipped, Nexus did not mark it": record when the poll first saw it. Compare-and-set (only while not
  * marked shipped and not flagged yet), so a person's "Shipped" in between wins. A flag only: no stock, no shippedAt.
+ * The first flagged shipment of a send reminds its person in the same transaction, so a send is reminded once.
  */
-async function flagAmazonShipped(shipmentRowId: string, shipmentId: string, amazonStatus: string, at: Date): Promise<void> {
+async function flagAmazonShipped(shipment: { id: string; shipmentId: string; planRowId: string }, amazonStatus: string, at: Date): Promise<void> {
   try {
-    const flagged = await prisma.fBAShipment.updateMany({ where: { id: shipmentRowId, shippedAt: null, amazonShippedSeenAt: null }, data: { amazonShippedSeenAt: at } })
-    if (flagged.count) logger.info('fba-status-poll: Amazon shows a shipment shipped that Nexus did not mark', { shipmentId, amazonStatus })
+    const to = await readSendAddress(shipment.planRowId)
+    const flagged = await prisma.$transaction(async (tx) => {
+      const { count } = await tx.fBAShipment.updateMany({ where: { id: shipment.id, shippedAt: null, amazonShippedSeenAt: null }, data: { amazonShippedSeenAt: at } })
+      if (!count) return false
+      const others = await tx.fBAShipment.count({ where: { planRowId: shipment.planRowId, id: { not: shipment.id }, shippedAt: null, amazonShippedSeenAt: { not: null } } })
+      if (to && !others) await writeSendNotice(tx, to, FBA_SHIPPED_REMINDER)
+      return true
+    })
+    if (flagged) logger.info('fba-status-poll: Amazon shows a shipment shipped that Nexus did not mark', { shipmentId: shipment.shipmentId, amazonStatus })
   } catch (err) {
-    logger.warn('fba-status-poll: amazonShippedSeenAt write failed', { shipmentId, error: err instanceof Error ? err.message : String(err) })
+    logger.warn('fba-status-poll: amazonShippedSeenAt write failed', { shipmentId: shipment.shipmentId, error: err instanceof Error ? err.message : String(err) })
   }
 }
 

@@ -38,6 +38,7 @@
     "SERIAL_NEEDED": "This style is traced by serial: scan the garment's serial label.",
     "SIZE_NEEDED": "This batch label names no size: tap the size on the grid.",
     "NOT_RELEASED": "Not released by quality yet: it stays out of the carton.",
+    "BEYOND_RELEASE": "These garments are not released by quality yet: ask quality or the office.",
     "NOT_FOR_ORDER": "A sample made for no order: it does not ship on an order's shipment.",
     "OTHER_SHIPMENT": "Packed in another shipment already.",
     "ALREADY_PACKED": "Already in a carton of this shipment.",

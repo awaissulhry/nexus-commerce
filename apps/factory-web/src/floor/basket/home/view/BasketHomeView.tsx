@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { ChevronLeft, ChevronRight, CircleAlert, CloudOff, Package, Route, RotateCcw, ScanLine } from 'lucide-react'
+import { ChevronLeft, ChevronRight, CircleAlert, CloudOff, Hand, Package, Route, RotateCcw, ScanLine } from 'lucide-react'
 import { FloorButton, ScanInput, type CameraScanner } from '@nexus/ui/floor'
 import { departmentToneClass, departmentToneOf } from '../../../../lib/department/model'
 import { departmentIconOf } from '../../../../lib/department/icons'
@@ -33,7 +33,9 @@ import { ChainStepName } from '../../../chains/view/ChainStepName' // owr-s5-f2:
  *   Scan           a phone: the big "Scan a basket" button in the department's colour (→ the phone's Scan page); a tablet keeps the
  *                  scan field (its scanner reads anywhere; owr-s5-4: in the phone's frame too, `scanField`)
  *   To check       for who checks: the baskets at the quality step and the checked ones whose release waits, then "Released today"
- *   In this department   the basket cards here ("Do this first" on top), or "No basket here now"
+ *   In this department   the basket cards here ("Do this first" on top), or "No basket here now"; under them ONE neutral line when
+ *                  baskets of another team wait here for hands: how many and "Help: take it", never which ones, whose or for whom. A tap
+ *                  opens Scan: the card of the basket the worker sees opens it, and "Help: take it" stands there
  *   Coming next    the baskets whose next step is here, read only
  *   Chains         the device's chain, when it stands on one (one tap → Chains)
  * owb-fl-lm1 (look match): the old "Other jobs" row is gone from the home — the prototype keeps a person's own things on Me, so Clock in
@@ -148,9 +150,10 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
             <BasketCards label={tb('check.toCheck')} rows={lists.toCheck.rows} model={model} changed={changed} rtl={rtl} onAction={onAction} />
           </HomeSection>
         ) : null}
-        {!lists?.toCheck || lists.here.length > 0 ? (
+        {!lists?.toCheck || lists.here.length > 0 || lists.otherTeam ? (
           <HomeSection id="fw-bk-here" words={fw('homePage.here')} count={lists ? lists.here.length : null} tone={department?.tone ?? null}>
             <HereBody model={model} changed={changed} rtl={rtl} onAction={onAction} />
+            {lists?.otherTeam ? <OtherTeamLine count={lists.otherTeam} onScan={phone && !model.scanField && !model.scanHeld ? () => onAction({ type: 'scanPage' }) : null} /> : null}
           </HomeSection>
         ) : null}
         {lists?.released ? <ReleasedTodayPart released={lists.released} online={model.frame.online} rtl={rtl} onUndo={(row) => onAction({ type: 'undoRelease', row })} /> : null}
@@ -195,6 +198,8 @@ function HereBody({ model, changed, rtl, onAction }: { readonly model: BasketHom
       </FloorState>
     )
   }
+  // Another team's basket waits here: "No basket here now" would not be true, and the line under this says it.
+  if (model.lists.here.length === 0 && model.lists.otherTeam) return null
   if (model.lists.here.length === 0) {
     return (
       <div className={`fw-hempty ${model.lists.next.length > 0 || model.lists.given.length > 0 ? 'is-row' : ''}`}>
@@ -204,6 +209,35 @@ function HereBody({ model, changed, rtl, onAction }: { readonly model: BasketHom
     )
   }
   return <BasketCards label={tb('homePage.here')} rows={model.lists.here} model={model} changed={changed} rtl={rtl} onAction={onAction} />
+}
+
+/**
+ * "1 basket of another team waits here · Help: take it". A phone: one tap to Scan. A tablet has its scan field on this page (its scanner
+ * reads anywhere), so there the line only says it.
+ */
+function OtherTeamLine({ count, onScan }: { readonly count: number; readonly onScan: (() => void) | null }) {
+  const tb = useT(BASKET_NS)
+  const fw = useFloorWords(BASKET_NS)
+  const body = (
+    <>
+      <span className="fw-fy-icon" aria-hidden="true">
+        <Hand />
+      </span>
+      <span className="fw-fy-text">
+        <span className="fw-fy-title">{tb('homePage.otherTeam', { count })}</span>
+        <span className="fw-fy-words">{fw('lock.helpTake')}</span>
+      </span>
+    </>
+  )
+  if (!onScan) return <div className={`fw-fy ${departmentToneClass('slate')}`}>{body}</div>
+  return (
+    <button type="button" className={`fw-fy ${departmentToneClass('slate')}`} onClick={onScan}>
+      {body}
+      <span className="fw-fy-go" aria-hidden="true">
+        <ScanLine />
+      </span>
+    </button>
+  )
 }
 
 /** The basket cards of a section (Given to you · In this department). */
