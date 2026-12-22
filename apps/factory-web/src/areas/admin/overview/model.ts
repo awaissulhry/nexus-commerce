@@ -27,6 +27,7 @@ import { lacksCalls, type DepartmentTick, type FillPlan } from './fill'
  *   price        GET /admin/setup            a price is in force (a list's, or an agreed one)
  *   portalRules  GET /privacy/overview       the rules of the portal are in force (without them nobody can be invited to it)
  *   customer     GET /admin/setup            a customer or a brand is there
+ *   packages     GET /admin/setup            the customers can ask for a package in the portal; off is a choice (`off`): it never holds the list back
  *   mail         GET /email/identities       a sending domain is verified (`ready`)
  *   baskets      GET /admin/setup            every active plant makes the baskets at the print
  *   places       GET /admin/setup            every active plant has a goods-in place, one on hold, a store and one for finished goods
@@ -90,7 +91,7 @@ export const READ_RIGHTS: Readonly<Record<ReadName, string | null>> = {
   workers: 'workers.view',
 }
 
-export const POINT_IDS = ['company', 'site', 'tax', 'einvoice', 'numbers', 'sizes', 'departments', 'product', 'price', 'portalRules', 'customer', 'mail', 'baskets', 'places', 'morningRun', 'helpCalls', 'cartons', 'letter', 'workData', 'floorNames', 'device', 'printer', 'people', 'languages', 'team'] as const
+export const POINT_IDS = ['company', 'site', 'tax', 'einvoice', 'numbers', 'sizes', 'departments', 'product', 'price', 'portalRules', 'customer', 'packages', 'mail', 'baskets', 'places', 'morningRun', 'helpCalls', 'cartons', 'letter', 'workData', 'floorNames', 'device', 'printer', 'people', 'languages', 'team'] as const
 export type PointId = (typeof POINT_IDS)[number]
 export const ITALY_POINTS: readonly PointId[] = ['tax', 'einvoice']
 
@@ -107,6 +108,7 @@ export const POINT_READ: Readonly<Record<PointId, ReadName>> = {
   price: 'setup',
   portalRules: 'privacy',
   customer: 'setup',
+  packages: 'setup',
   mail: 'identities',
   baskets: 'setup',
   places: 'setup',
@@ -123,8 +125,15 @@ export const POINT_READ: Readonly<Record<PointId, ReadName>> = {
   team: 'setup',
 }
 
-export type PointState = 'done' | 'open' | 'waiting' | 'blocked' | 'unknown' | 'failed' | 'checking'
+/** `off`: a switch that may stay off; it is no point to do and is not counted. */
+export type PointState = 'done' | 'open' | 'waiting' | 'blocked' | 'unknown' | 'failed' | 'checking' | 'off'
 export type PointAction = 'setUp' | 'connect' | 'add' | 'open'
+
+/** The company whose customers may ask for a package. */
+export interface PackagesOf {
+  readonly companyId: string
+  readonly name: string
+}
 
 export interface Point {
   readonly id: PointId
@@ -133,6 +142,8 @@ export interface Point {
   readonly detail: { readonly key: string; readonly params?: Readonly<Record<string, string | number>>; readonly problem?: string; /** Language codes, drawn as `{languages}` by their names. */ readonly languages?: readonly string[]; /** What is missing, each word (`field.<key>`) a link to its own field. */ readonly fields?: readonly { readonly key: PaperField; readonly href?: string }[] }
   /** The button of an open point that a page does. */
   readonly action?: { readonly label: PointAction; readonly href: string }
+  /** One press here does it: customers of this company can ask for a package from now on. */
+  readonly switchOn?: PackagesOf
   /** The page where it lives: the point's name is the link. */
   readonly href?: string
 }
@@ -160,8 +171,9 @@ export interface OverviewViewModel {
   logins?: { readonly mayMake: boolean; readonly maySee: boolean }
 }
 
-/** `made`: what "Fill in" made; `said`: a key of `products-route` (a department act, in the departments window's own words); `problem`: a key of `admin`. */
+/** `packages`: the switch for packages was pressed (it is taken back right there); `made`: what "Fill in" made; `said`: a key of `products-route` (a department act, in the departments window's own words); `problem`: a key of `admin`. */
 export type SetupNotice =
+  | ({ readonly kind: 'packages'; readonly on: boolean } & PackagesOf)
   | { readonly kind: 'made'; readonly answer: FillAnswer }
   | { readonly kind: 'said'; readonly tone: 'success' | 'danger'; readonly key: string; readonly params?: Readonly<Record<string, string | number>> }
   | { readonly kind: 'problem'; readonly key: string }
@@ -333,6 +345,18 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     return point('customer', { ...said('open', 'detail.customer.none'), ...act('add', link('/sales/customers?new=1')) }, door)
   }
 
+  /** Nothing for a person who may not see the switch, and nothing before there is a company: it is no point to do. */
+  const packages = (): Point[] => {
+    const part = setup.state === 'ok' ? setup.value.packages : null
+    if (!part || part.companies.length === 0) return []
+    const door = link('/warehouse/shipping')
+    const off = part.companies.filter((entry) => !entry.on)
+    if (off.length === 0) return [point('packages', said('done', 'detail.packages.done', { names: namesOf(part.companies.map((entry) => entry.name)) }), door)]
+    const mine = off.find((entry) => entry.may)
+    const words = said('off', part.companies.length > 1 ? 'detail.packages.offAt' : 'detail.packages.off', { name: (mine ?? off[0]!).name })
+    return [{ ...point('packages', words, door), ...(mine ? { switchOn: { companyId: mine.companyId, name: mine.name } } : {}) }]
+  }
+
   const mail = (): Point => {
     const { identities } = facts
     if (identities.state !== 'ok') return point('mail', pending(identities))
@@ -489,13 +513,13 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
   }
 
   return {
-    order: [company(), site(), ...(inItaly.length > 0 ? [tax(), einvoice()] : []), numbers(), sizes(), departments(), product(), price(), duty('portalRules', 'portalTerms', 'notices', 'PORTAL_TERMS'), customer(), mail()],
+    order: [company(), site(), ...(inItaly.length > 0 ? [tax(), einvoice()] : []), numbers(), sizes(), departments(), product(), price(), duty('portalRules', 'portalTerms', 'notices', 'PORTAL_TERMS'), customer(), ...packages(), mail()],
     floor: [baskets(), places(), morningRun(), helpCalls(), cartons(), duty('letter', 'workerNotice', 'notices', 'WORKER_FLOOR'), duty('workData', 'dpia', 'dpia'), floorNames(), device(), printer(), people(), languages(), team()],
   }
 }
 
 /** "2 of 12 done". */
 export const doneCount = (lists: ReadyLists): { readonly done: number; readonly total: number } => {
-  const all = [...lists.order, ...lists.floor]
+  const all = [...lists.order, ...lists.floor].filter((point) => point.state !== 'off')
   return { done: all.filter((point) => point.state === 'done').length, total: all.length }
 }

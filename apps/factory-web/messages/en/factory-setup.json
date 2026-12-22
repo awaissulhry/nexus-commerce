@@ -16,13 +16,15 @@
     "blocked": "needs another point first",
     "unknown": "not checked",
     "failed": "could not be checked",
-    "checking": "checking"
+    "checking": "checking",
+    "off": "off"
   },
   "act": {
     "setUp": "Set up…",
     "connect": "Connect…",
     "add": "Add…",
-    "open": "Open…"
+    "open": "Open…",
+    "switchOn": "Switch on"
   },
   "point": {
     "company": "Company, and what its papers need",
@@ -36,6 +38,7 @@
     "price": "A price",
     "portalRules": "Rules of the portal",
     "customer": "A first customer",
+    "packages": "Customers can ask you to send a package",
     "mail": "Your mail address",
     "baskets": "Baskets at print",
     "places": "Places in the warehouse",
@@ -131,6 +134,11 @@
       "notMine": "None yet. Who keeps the customers adds one",
       "done_one": "1 customer or brand",
       "done_other": "{count} customers and brands"
+    },
+    "packages": {
+      "off": "Off: no customer sees “Packages” in the portal",
+      "offAt": "{name}: off, its customers do not see “Packages” in the portal",
+      "done": "On: {names}"
     },
     "mail": {
       "none": "So that mails come from you",
@@ -337,5 +345,10 @@
     "fixed": "The route of a product is made of these. A grey tick stays: the floor works with it.",
     "notMine": "The production manager changes these.",
     "wrong": "{name} is known as “{work}”. Say what happens there, so that a route can use it for that."
+  },
+  "packages": {
+    "on": "The customers of {name} can ask for a package now.",
+    "off": "The customers of {name} can not ask for a package.",
+    "undo": "Undo"
   }
 }

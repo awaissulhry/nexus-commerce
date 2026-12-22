@@ -16,13 +16,15 @@
     "blocked": "serve prima un altro punto",
     "unknown": "non controllato",
     "failed": "controllo non riuscito",
-    "checking": "controllo in corso"
+    "checking": "controllo in corso",
+    "off": "spento"
   },
   "act": {
     "setUp": "Imposta…",
     "connect": "Collega…",
     "add": "Aggiungi…",
-    "open": "Apri…"
+    "open": "Apri…",
+    "switchOn": "Attiva"
   },
   "point": {
     "company": "Azienda, e che cosa serve ai documenti",
@@ -36,6 +38,7 @@
     "price": "Un prezzo",
     "portalRules": "Regole del portale",
     "customer": "Un primo cliente",
+    "packages": "I clienti possono chiederti di spedire un pacco",
     "mail": "Il tuo indirizzo di posta",
     "baskets": "Cesti alla stampa",
     "places": "Posti in magazzino",
@@ -131,6 +134,11 @@
       "notMine": "Ancora nessuno. Lo aggiunge chi gestisce i clienti",
       "done_one": "1 cliente o marchio",
       "done_other": "{count} clienti e marchi"
+    },
+    "packages": {
+      "off": "Spento: nessun cliente vede “Pacchi” nel portale",
+      "offAt": "{name}: spento, i suoi clienti non vedono “Pacchi” nel portale",
+      "done": "Attivo: {names}"
     },
     "mail": {
       "none": "Così le e-mail arrivano da te",
@@ -337,5 +345,10 @@
     "fixed": "Il percorso di un prodotto è fatto di questi. Una spunta grigia resta: la produzione lo usa.",
     "notMine": "Li cambia il responsabile di produzione.",
     "wrong": "{name} è conosciuto come “{work}”. Di’ che cosa si fa lì, così un percorso può usarlo per quello."
+  },
+  "packages": {
+    "on": "Ora i clienti di {name} possono chiedere un pacco.",
+    "off": "I clienti di {name} non possono chiedere un pacco.",
+    "undo": "Annulla"
   }
 }
