@@ -93,7 +93,6 @@ function brandOf(head: SignInHead): SignInBrand {
   return {
     ...brandingTokensOf(head.branding, 'portal'),
     companyId: head.company.id,
-    companyName: head.company.name,
     contactEmail: head.contact.email,
     legal: head.legal,
     mailOff: head.mailReady === false, // glitch hunt C1
@@ -385,7 +384,7 @@ export function PortalSignIn({ start }: { start: SignInStart }) {
     const notRead = (error: unknown) => {
       if (isApiError(error) && error.kind === 'not_found') {
         held.current.token = null
-        return setModel((current) => ({ brand: current.brand, brandFailed: current.brandFailed, offline: current.offline, autoFocus: true, screen: { kind: 'welcome-dead', company: current.brand?.companyName ?? null } }))
+        return setModel((current) => ({ brand: current.brand, brandFailed: current.brandFailed, offline: current.offline, autoFocus: true, screen: { kind: 'welcome-dead', company: current.brand?.name ?? null } }))
       }
       const wait = isApiError(error) && !wantsChallenge(error) ? retryAfterMs(error) : null
       show({ kind: 'welcome-failed' }, { banner: null, ...(wait ? { waitUntil: Date.now() + wait } : {}) })
@@ -580,7 +579,7 @@ export function PortalSignIn({ start }: { start: SignInStart }) {
   /** Start: the yes to the rules shown, and the one press that uses the invitation's link. */
   const startNow = async (password: string | undefined, keep: boolean) => {
     const { token, welcomeTerms } = held.current
-    if (!token) return show({ kind: 'welcome-dead', company: model.brand?.companyName ?? null })
+    if (!token) return show({ kind: 'welcome-dead', company: model.brand?.name ?? null })
     if (!welcomeTerms) return
     patch({ busy: true, problem: null, passwordRefused: null })
     try {
@@ -591,7 +590,7 @@ export function PortalSignIn({ start }: { start: SignInStart }) {
       if (!isApiError(error)) throw error
       if (error.kind === 'not_found') {
         held.current.token = null
-        return show({ kind: 'welcome-dead', company: model.brand?.companyName ?? null })
+        return show({ kind: 'welcome-dead', company: model.brand?.name ?? null })
       }
       const weak = passwordFaultOf(error)
       if (weak) return patch({ busy: false, checking: false, passwordRefused: weak })
@@ -608,7 +607,7 @@ export function PortalSignIn({ start }: { start: SignInStart }) {
   /** The new password of a person who was here before: the one press that uses the link the factory gave. */
   const setNewPassword = async (password: string, keep: boolean) => {
     const { token } = held.current
-    if (!token) return show({ kind: 'welcome-dead', company: model.brand?.companyName ?? null })
+    if (!token) return show({ kind: 'welcome-dead', company: model.brand?.name ?? null })
     patch({ busy: true, problem: null, passwordRefused: null })
     try {
       const signed = await setPasswordByLink(api, { token, password, keep }, checking)
@@ -618,7 +617,7 @@ export function PortalSignIn({ start }: { start: SignInStart }) {
       if (!isApiError(error)) throw error
       if (error.kind === 'not_found') {
         held.current.token = null
-        return show({ kind: 'welcome-dead', company: model.brand?.companyName ?? null })
+        return show({ kind: 'welcome-dead', company: model.brand?.name ?? null })
       }
       const weak = passwordFaultOf(error)
       if (weak) return patch({ busy: false, checking: false, passwordRefused: weak })

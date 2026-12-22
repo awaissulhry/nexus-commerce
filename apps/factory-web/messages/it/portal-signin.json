@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Accesso",
-    "welcomeTitle": "Benvenuti",
+    "welcomeTitle": "Il vostro accesso",
     "privacyTitle": "Informativa privacy",
     "unsubscribeTitle": "Le vostre e-mail"
   },
@@ -64,7 +64,7 @@
     "failed": "L'accesso non è riuscito per un problema nostro. Riprovate."
   },
   "first": {
-    "title": "Benvenuti in {portal}",
+    "title": "Buongiorno da {portal}",
     "lead": "Due brevi conferme, solo questa prima volta. Potete cambiarle in seguito.",
     "name": "Il vostro nome",
     "nameHint": "Come lo vedono in {company}.",
@@ -111,7 +111,7 @@
     "INVITATION_ENDED": "Il vostro invito al portale {company} non è più valido. Chiedetene uno nuovo a {contact}.",
     "PORTAL_OFF": "Il portale {company} non è ancora attivo per la vostra organizzazione. Contattate {contact}.",
     "TERMS_NOT_PUBLISHED": "Il portale {company} non è ancora aperto: le sue condizioni non sono pubblicate. Contattate {contact}.",
-    "contactPerson": "il vostro referente in {company}",
+    "contactAnonymous": "chi vi ha dato l’accesso",
     "write": "Scrivi un'e-mail"
   },
   "office": "Lavoro in fabbrica",
@@ -121,10 +121,10 @@
     "notFound": "Non conosciamo questo indirizzo del portale. Controllate l'indirizzo nell'e-mail di invito, o chiedete all'azienda che vi ha invitati."
   },
   "foot": {
-    "invite": "Il portale è su invito. Chiedete al vostro referente in {company}:",
-    "inviteNoContact": "Il portale è su invito. Chiedete al vostro referente in {company}.",
+    "invite": "Il portale è su invito. Chiedete a {company}:",
+    "inviteNoContact": "Il portale è su invito. Chiedete a {company}.",
     "inviteAnonymous": "Il portale è su invito. Chiedete al vostro referente nell'azienda che vi ha invitati.",
-    "privacy": "Informativa privacy di {company}",
+    "privacy": "Informativa privacy",
     "newTab": "si apre in una nuova scheda",
     "legal": "Dati dell'azienda"
   },
@@ -143,7 +143,7 @@
     "en": "inglese"
   },
   "welcome": {
-    "title": "Benvenuti, {name}",
+    "title": "Buongiorno, {name}",
     "lead": "Il vostro accesso per {organisation} da {company}. Una volta sola, un minuto.",
     "with": "Entrate con",
     "agree": "Ho letto le regole del portale di {company} e le accetto.",
