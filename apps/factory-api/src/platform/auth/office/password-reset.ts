@@ -6,6 +6,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { PasswordResetKind } from '@nexus/factory-db'
 import type { CommandTx } from '../../../core/command'
+import { holdsOwnerRole } from '../roles/assignments'
 import { PRE_SESSION_ACTOR_ID, type OfficeAuth } from '../sessions/office-auth'
 import { mintToken, parseToken, tokenHash } from '../sessions/secrets'
 import { endSessions } from '../sessions/session-store'
@@ -18,6 +19,8 @@ import { admitted } from '../token-gate'
  *   request   always the same answer, at once; the work (does the address have an account? a recent link already?)
  *             runs after the answer, so neither content nor time tells whether the address is known. A link already
  *             asked for in the last 5 minutes is not made again (no mail bombing). The link lives 1 hour.
+ *             From the factory's own mailbox a person without an authenticator gets none (linkIsEnough): their office gives a new
+ *             link and tells its code. The page says "no mail? ask your office" to every address.
  *   confirm   the token (single use, compare-and-set on usedAt), the password rules, then in one command: the new
  *             password, the lock cleared, every other open link of the person used up, every session ended (a reset
  *             means "lock everyone out"). Two-factor stays: the next sign-in still asks for a code.
@@ -54,13 +57,17 @@ export function requestPasswordReset(auth: OfficeAuth, request: FastifyRequest, 
     const tenant = await auth.inPlatform((client) => client.tenant.findUnique({ where: { slug }, select: { id: true, status: true } }))
     if (tenant?.status !== 'ACTIVE') return
     const user = await auth.inTenant(tenant.id, PRE_SESSION_ACTOR_ID, (client) =>
-      client.user.findUnique({ where: { tenantId_email: { tenantId: tenant.id, email } }, select: { id: true, status: true, audience: true, passwordHash: true } }),
+      client.user.findUnique({ where: { tenantId_email: { tenantId: tenant.id, email } }, select: { id: true, status: true, audience: true, passwordHash: true, totpConfirmedAt: true } }),
     )
     // A person who waits for a new phone (users/sign-in-link.ts) has no password and no code app: a link from here would let in whoever
     // reads the mailbox. Their office gives the link and tells its code. The answer is the same for every address.
     if (user?.passwordHash === null) return
     // B-W2b-159: a portal person's password is the portal's (portal/password.ts): no reset link of the Office, the same answer.
     if (!user || user.status !== 'ACTIVE' || user.audience !== 'OFFICE') return
+    if (user.totpConfirmedAt === null && !(await linkIsEnough(auth, tenant.id, user.id))) {
+      request.log.info({ userId: user.id }, 'no password link by mail: the own mailbox keeps it readable and this person has no authenticator; their office gives one')
+      return
+    }
     // Minted outside the command, only its hash goes in: the token reaches the mail and nothing else.
     const token = mintToken('office-reset', tenant.id, user.id)
     const hash = tokenHash(token.value)
@@ -87,6 +94,23 @@ export function requestPasswordReset(auth: OfficeAuth, request: FastifyRequest, 
     )
   }, request.log)
   return { status: 'requested' }
+}
+
+/**
+ * May a password link go by mail alone to a person WITHOUT an authenticator? The factory's own mailbox keeps what it sent, so whoever opens it
+ * could ask for the link, read it and come in as that person: then no, and their office helps with a link and a told code
+ * (users/sign-in-link.ts). Yes for an Owner whom nobody could help: no other active Owner with an authenticator (which that help asks for) is
+ * there, so nobody is ever locked out.
+ */
+async function linkIsEnough(auth: OfficeAuth, tenantId: string, userId: string): Promise<boolean> {
+  if (!(await auth.mailLeavesCopy(tenantId))) return true
+  return auth.inTenant(tenantId, PRE_SESSION_ACTOR_ID, async (client) => {
+    const now = auth.clock.now()
+    if (!(await holdsOwnerRole(client, userId, now))) return false
+    const others = await client.user.findMany({ where: { id: { not: userId }, audience: 'OFFICE', status: 'ACTIVE', totpConfirmedAt: { not: null } }, select: { id: true } })
+    for (const other of others) if (await holdsOwnerRole(client, other.id, now)) return false
+    return true
+  })
 }
 
 const INVALID = 'This reset link is not valid or has expired. Ask for a new one.'

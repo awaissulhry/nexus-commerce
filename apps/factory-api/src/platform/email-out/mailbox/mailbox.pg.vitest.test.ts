@@ -277,6 +277,57 @@ describe('mails through the mailbox', () => {
       for (const code of [told, again.body.code as string]) expect((await one(`SELECT count(*)::int AS n FROM "${table}" t WHERE to_jsonb(t)::text LIKE '%"' || $1 || '"%'`, [code])).n, `${table} ${code}`).toBe(0)
   })
 
+  it('never let somebody who reads this mailbox in with "Forgot password": without an authenticator no link goes, the office gives one with a code', async () => {
+    server.reset()
+    const plan = await addUser(h, a, { email: 'paula.plan@box-a.example.com', role: 'planner' })
+    const olga = await one(`SELECT id FROM "User" WHERE email = 'olga.owner@box-a.example.com'`)
+    /** Asks for a new password as anybody can; the mails that went for it. */
+    const forgot = async (email: string) => {
+      const [guest, before] = [new Browser(h.app), server.taken.length]
+      await guest.get('/auth/csrf')
+      expect((await guest.post('/auth/office/password/reset-request', { tenant: a.slug, email })).body).toEqual({ status: 'requested' })
+      await h.app.officeAuth!.settled()
+      return server.taken.slice(before).map((mail) => mail.to)
+    }
+    expect(await forgot(plan.email)).toEqual([])
+    // Who has an authenticator is asked for it at the sign-in: the link goes as ever.
+    expect(await forgot('sara.sales@box-a.example.com')).toEqual([['sara.sales@box-a.example.com']])
+
+    // The office helps: a link by mail, and a code beside it. The link alone sets no password.
+    const made = await owner.post(`/auth/users/${plan.id}/sign-in-link`, {})
+    expect(made.body, JSON.stringify(made.body)).toMatchObject({ delivery: 'sent', code: expect.stringMatching(/^\d{6}$/) })
+    const text = textOf(server.taken.at(-1)!.raw)
+    expect(text).not.toContain(made.body.code)
+    const token = decodeURIComponent(/#token=([^\s"<&]+)/.exec(text)![1]!)
+    const confirm = async (body: Json) => {
+      const guest = new Browser(h.app)
+      await guest.get('/auth/csrf')
+      return guest.post('/auth/office/password/reset', { token, password: 'quiet-harbour-lantern-58', ...body })
+    }
+    const alone = await confirm({})
+    expect([alone.status, alone.body.error.issues[0].path]).toEqual([400, 'code'])
+    expect((await confirm({ code: made.body.code })).body).toEqual({ status: 'password_set' })
+    const sara = await one(`SELECT id FROM "User" WHERE email = 'sara.sales@box-a.example.com'`)
+    expect('code' in (await owner.post(`/auth/users/${sara.id}/sign-in-link`, {})).body).toBe(false)
+
+    // The last Owner is never locked out: nobody could give them a link, so it goes by mail also without an authenticator.
+    const [kept] = await rows(`SELECT "totpSecretEnc" AS secret, "totpConfirmedAt" AS at FROM "User" WHERE id = $1`, [olga.id])
+    const phone = (id: string, on: boolean) => rows(`UPDATE "User" SET "totpSecretEnc" = $2, "totpConfirmedAt" = $3 WHERE id = $1`, [id, on ? kept!.secret : null, on ? kept!.at : null])
+    await phone(olga.id, false)
+    expect(await forgot('olga.owner@box-a.example.com')).toEqual([['olga.owner@box-a.example.com']])
+    // Another Owner who can help is there: then they do.
+    const second = await addUser(h, a, { email: 'omar.owner@box-a.example.com', role: 'owner' })
+    const again = async () => (await rows(`UPDATE "PasswordReset" SET "usedAt" = now() WHERE "userId" = $1 AND "usedAt" IS NULL`, [olga.id]), forgot('olga.owner@box-a.example.com'))
+    expect(await again()).toEqual([['olga.owner@box-a.example.com']]) // no: this Owner has no authenticator, so no fresh code
+    await phone(second.id, true)
+    expect(await again()).toEqual([])
+    await phone(olga.id, true)
+    expect(await again()).toEqual([['olga.owner@box-a.example.com']])
+    await rows(`UPDATE "User" SET status = 'SUSPENDED' WHERE id = ANY($1::uuid[])`, [[second.id, plan.id]])
+    // The day's count of the tests below begins without these mails.
+    await rows(`UPDATE "EmailOutbound" SET "sentAt" = "sentAt" - interval '2 days' WHERE "templateKey" = 'auth.password_reset'`)
+  })
+
   it('that one address refuses do not go, and are sent again as they were', async () => {
     server.reset({ refuse: { 'bea@customer.example': '550 5.1.1 The account does not exist.' } })
     const id = await write('bea@customer.example', 'The same words.')
