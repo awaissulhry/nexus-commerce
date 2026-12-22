@@ -102,6 +102,8 @@ export const printNeedsContract = defineContract({
           count: z.number().int(),
           /** The print cannot start without it; a short material passes with a reason. */
           stopsPrint: z.boolean(),
+          /** The reader may solve it; else they only learn that the print is stopped, and by what. */
+          maySolve: z.boolean(),
         }),
       ),
     }),

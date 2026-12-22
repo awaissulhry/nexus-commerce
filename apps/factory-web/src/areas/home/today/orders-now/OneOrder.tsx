@@ -11,11 +11,11 @@ import type { OrderRow, Point } from './one-order'
  * One order's row in "Needs you": its next step, and "+ 3 more on this order", which opens the other points under it, in place. `card` draws one
  * point as its card always was; `more` goes into the first one, after what comes next (`then`: "then: Print and start the work").
  */
-export function OneOrder({ row, card, after, opened = false }: { readonly row: OrderRow; readonly card: (point: Point, more?: ReactNode) => ReactNode; readonly after: (needs: readonly Need[]) => ReactNode; /** Drawn open (a test, a picture). */ readonly opened?: boolean }) {
+export function OneOrder({ row, card, after, opened = false }: { readonly row: OrderRow; readonly card: (point: Point, more?: ReactNode) => ReactNode; readonly after: (needs: readonly Need[], first: Point) => ReactNode; /** Drawn open (a test, a picture). */ readonly opened?: boolean }) {
   const t = useT('today')
   const id = useId()
   const [open, setOpen] = useState(opened)
-  const then = row.then.length > 0 ? after(row.then) : null
+  const then = row.then.length > 0 ? after(row.then, row.first) : null
   if (row.more.length === 0) return card(row.first, then)
   const Icon = open ? ChevronUp : ChevronDown
   const words = t('orders.moreOnOrder', { count: row.more.length })

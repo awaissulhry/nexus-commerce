@@ -1,6 +1,7 @@
 import { can, NO_ROWS, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import type { Prisma } from '@nexus/factory-db'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
+import { PRODUCTION_PRINT_START } from '@nexus/factory-domain/production/print-start/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -22,6 +23,9 @@ import { STANDING_PRINT } from './store'
  *
  * Only the person whose job it is gets it: somebody who may do everything (keeps the roles) is asked only when nobody else can. A row names an
  * order only within the reader's own reach of that right; never an amount.
+ *
+ * What STOPS the print is said to whoever starts it too, over the orders they may print: nobody reads "Print and start the work" for something
+ * that cannot be printed. `maySolve` says if the row is theirs to solve; a reader who may not learns that it is missing, and nothing else of it.
  */
 export const PRINT_NEEDS = ['CERTIFICATE', 'PRODUCT', 'MATERIAL'] as const
 export type PrintNeed = (typeof PRINT_NEEDS)[number]
@@ -47,30 +51,49 @@ export interface PrintNeedRow {
   readonly orders: { id: string; number: string }[]
   readonly count: number
   readonly stopsPrint: boolean
+  readonly maySolve: boolean
 }
 
 const COLUMNS = { company: 'companyId', party: 'partyId' } as const
-type OrderRow = { readonly id: string; readonly number: string; readonly companyId: string; readonly shipTo: unknown; readonly lines: readonly { readonly styleId: string; readonly styleRevisionId: string | null; readonly colourwayId: string; readonly sizes: readonly { readonly size: string }[] }[] }
+const ORDER_COLUMNS = {
+  id: true,
+  number: true,
+  companyId: true,
+  partyId: true,
+  shipTo: true,
+  lines: { where: { takenOut: false, closedShortAt: null, kind: { not: 'FEE' } }, select: { styleId: true, styleRevisionId: true, colourwayId: true, sizes: { select: { size: true } } } },
+} as const satisfies Prisma.SalesOrderSelect
+type OrderRow = { readonly id: string; readonly number: string; readonly companyId: string; readonly partyId: string; readonly shipTo: unknown; readonly lines: readonly { readonly styleId: string; readonly styleRevisionId: string | null; readonly colourwayId: string; readonly sizes: readonly { readonly size: string }[] }[] }
 
 export async function printNeeds(caller: CommandCaller): Promise<{ rows: PrintNeedRow[] }> {
   const context = officeContextOf(caller)
   const actor = actorOf(context)
   const now = serverClock.now()
   const held = PRINT_NEEDS.filter((kind) => can(actor, RIGHT[kind]))
-  if (held.length === 0) return { rows: [] }
+  const prints = can(actor, PRODUCTION_PRINT_START)
+  if (held.length === 0 && !prints) return { rows: [] }
   return caller.withClient(async (client) => {
     const mine = can(actor, KEEPS_ROLES) ? await withoutOthers(client, context.tenantId, held, now) : held
-    const rows: PrintNeedRow[] = []
-    for (const kind of mine) {
-      const reach = scopeWhere(actor, RIGHT[kind], COLUMNS)
-      if (reach === NO_ROWS) continue
-      const orders = await client.salesOrder.findMany({
+    const within = async (right: Permission): Promise<OrderRow[]> => {
+      const reach = scopeWhere(actor, right, COLUMNS)
+      if (reach === NO_ROWS) return []
+      return client.salesOrder.findMany({
         where: { AND: [reach as Prisma.SalesOrderWhereInput, { status: 'CONFIRMED', prints: { none: STANDING_PRINT } }] },
         orderBy: [{ promiseDate: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }, { id: 'asc' }],
         take: NEED_ORDERS_MAX,
-        select: { id: true, number: true, companyId: true, shipTo: true, lines: { where: { takenOut: false, closedShortAt: null, kind: { not: 'FEE' } }, select: { styleId: true, styleRevisionId: true, colourwayId: true, sizes: { select: { size: true } } } } },
+        select: ORDER_COLUMNS,
       })
-      rows.push(...(await NEEDS[kind](client, orders, now)))
+    }
+    const toPrint = prints ? await within(PRODUCTION_PRINT_START) : []
+    const rows: PrintNeedRow[] = []
+    for (const kind of PRINT_NEEDS) {
+      const own = mine.includes(kind) ? await within(RIGHT[kind]) : []
+      const seen = new Set(own.map((order) => order.id))
+      const others = stopsThePrint(kind) ? toPrint.filter((order) => !seen.has(order.id)) : []
+      const solves = (order: OrderRow) => can(actor, RIGHT[kind], { companyId: order.companyId, partyId: order.partyId })
+      for (const [maySolve, orders] of [[true, [...own, ...others.filter(solves)]], [false, others.filter((order) => !solves(order))]] as const) {
+        if (orders.length > 0) rows.push(...(await NEEDS[kind](client, orders, now)).map((row) => ({ ...row, maySolve })))
+      }
     }
     return { rows }
   })
@@ -83,22 +106,25 @@ async function withoutOthers(client: Parameters<typeof officePeopleWhoEach>[0], 
   return kinds.filter((kind) => others[kind].length === 0)
 }
 
+/** A row before it is known who reads it. */
+type Thing = Omit<PrintNeedRow, 'maySolve'>
+
 /** One row for a thing, with every order that waits for it. */
 class Rows {
-  private readonly found = new Map<string, { readonly row: Omit<PrintNeedRow, 'orders' | 'count' | 'amount'>; amount: PrintNeedRow['amount']; readonly orders: Map<string, string> }>()
+  private readonly found = new Map<string, { readonly row: Omit<Thing, 'orders' | 'count' | 'amount' | 'stopsPrint'>; amount: PrintNeedRow['amount']; readonly orders: Map<string, string> }>()
   add(kind: PrintNeed, on: PrintNeedRow['on'], order: Pick<OrderRow, 'id' | 'number'>, amount: PrintNeedRow['amount'] = null): void {
     const known = this.found.get(on.id) ?? { row: { kind, on }, amount: null, orders: new Map<string, string>() }
     known.orders.set(order.id, order.number)
     if (amount) known.amount = known.amount && known.amount.uom === amount.uom ? { ...amount, quantity: new Dec(known.amount.quantity).plus(amount.quantity).toFixed() } : amount
     this.found.set(on.id, known)
   }
-  all(): PrintNeedRow[] {
+  all(): Thing[] {
     return [...this.found.values()].map(({ row, amount, orders }) => ({ ...row, amount, orders: [...orders].map(([id, number]) => ({ id, number })), count: orders.size, stopsPrint: stopsThePrint(row.kind) }))
   }
 }
 
 type Client = Parameters<Parameters<CommandCaller['withClient']>[0]>[0]
-const NEEDS: Readonly<Record<PrintNeed, (client: Client, orders: readonly OrderRow[], now: Date) => Promise<PrintNeedRow[]>>> = {
+const NEEDS: Readonly<Record<PrintNeed, (client: Client, orders: readonly OrderRow[], now: Date) => Promise<Thing[]>>> = {
   async CERTIFICATE(client, orders, now) {
     const rows = new Rows()
     for (const order of orders) {

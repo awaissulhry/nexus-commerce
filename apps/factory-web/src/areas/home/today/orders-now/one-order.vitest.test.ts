@@ -9,6 +9,7 @@ import type { SheetRowRead } from '../../../sales/orders/list/office-sheet/api'
 import type { PriceWaiting } from '../../../sales/orders/price/api'
 import type { TodayItem } from '../model'
 import type { PrintNeedRow } from '../print-needs/api'
+import { PrintNeedCard } from '../print-needs/PrintNeedCards'
 import { needKeyOf, needsOf, type BasketProblem } from './model'
 import { onePerOrder, orderKey, pointsOf, type Point } from './one-order'
 import { OneOrder } from './OneOrder'
@@ -18,7 +19,7 @@ const row = (id: string, life: SheetRowRead['life'], over: object = {}) =>
   ({ kind: life === 'SENT' ? 'REQUEST' : 'ORDER', id, number: `SEED-${id}`, life, news: { design: null, problems: 0, label: null }, party: { name: 'Seed Racing' }, ...over }) as unknown as SheetRowRead
 const item = (kind: string, record: TodayItem['record'], params: Record<string, string> = {}) => ({ key: `${kind}:${record.id}`, kind, category: 'APPROVAL', record, words: { sentence: { key: kind, params } } }) as unknown as TodayItem
 const price = (kind: PriceWaiting['kind'], recordId: string) => ({ kind, recordId, number: `SEED-${recordId}`, subject: '', state: 'MISSING' }) as unknown as PriceWaiting
-const lack = (id: string, ...orders: string[]): PrintNeedRow => ({ kind: 'CERTIFICATE', stopsPrint: true, on: { id, name: 'Seed suit' }, amount: null, orders: orders.map((order) => ({ id: order, number: `SEED-${order}` })), count: orders.length })
+const lack = (id: string, ...orders: string[]): PrintNeedRow => ({ kind: 'CERTIFICATE', stopsPrint: true, maySolve: true, on: { id, name: 'Seed suit' }, amount: null, orders: orders.map((order) => ({ id: order, number: `SEED-${order}` })), count: orders.length })
 const show = (over: { rows?: SheetRowRead[]; baskets?: BasketProblem[]; prices?: PriceWaiting[]; lacks?: PrintNeedRow[]; items?: TodayItem[] }) => {
   const rows = over.rows ?? []
   const numbers = new Map(rows.map((entry) => [entry.number!, orderKey(entry.kind === 'ORDER' ? 'ORDER' : 'REQUEST', entry.id)] as const))
@@ -82,6 +83,26 @@ describe('one order, one row', () => {
   it('a row that names two orders belongs to none of them', () => {
     const two = item('WORK_ORDER_CHANGE', { type: 'WorkOrder', id: 'w1', label: 'SEED-WO-1' }, { from: 'SEED-O4', to: 'SEED-O5' })
     expect(show({ rows: [row('O4', 'CONFIRMED'), row('O5', 'CONFIRMED')], items: [two] })).toHaveLength(3)
+  })
+})
+
+describe('a thing that stops the print, for who may not solve it', () => {
+  const draw = (locale: 'en' | 'it', row: PrintNeedRow) => renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'today']) }, createElement(PrintNeedCard, { row, prefix: '/w/SCA' })))
+  it('says that it is missing and who adds it, with no button; one order that waits is the card’s door', () => {
+    const drawn = draw('en', { ...lack('s1', 'O4'), maySolve: false })
+    expect(drawn).toContain('Seed suit: the certificate is missing')
+    expect(drawn).toContain('The office adds it.')
+    expect(drawn).not.toContain('Add the certificate')
+    expect(drawn).not.toContain('/products/styles/')
+    expect(drawn).toContain('href="/w/SCA/sales/orders/O4"')
+    expect(draw('en', { ...lack('s1', 'O4', 'O5'), maySolve: false })).not.toContain('href=')
+    expect(draw('it', { ...lack('s1', 'O4'), kind: 'PRODUCT', maySolve: false })).toContain('L’ufficio lo rilascia.')
+    expect(draw('en', lack('s1', 'O4'))).toContain('Add the certificate')
+  })
+  it('the order’s row is that one, never "Print and start the work"', () => {
+    expect(show({ rows: [row('O4', 'CONFIRMED')], lacks: [{ ...lack('s1', 'O4'), maySolve: false }] }).map((entry) => [said(entry.first), entry.more.length])).toEqual([['lack', 0]])
+    const page = readFileSync(new URL('./OrdersNow.tsx', import.meta.url), 'utf8')
+    expect(page).toContain('if (!solves && held.length === 1) return null')
   })
 })
 

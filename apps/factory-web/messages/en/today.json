@@ -53,6 +53,11 @@
       "waits_other": "{orders} wait for it before the print",
       "waitsMore_one": "{orders} and {count} more wait for it before the print",
       "waitsMore_other": "{orders} and {count} more wait for it before the print",
+      "byOffice": {
+        "CERTIFICATE": "The office adds it.",
+        "PRODUCT": "The office releases it.",
+        "MATERIAL": "The office orders it."
+      },
       "press": {
         "CERTIFICATE": "Add the certificate",
         "PRODUCT": "Open the product",

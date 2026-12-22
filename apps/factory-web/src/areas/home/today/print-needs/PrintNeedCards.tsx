@@ -20,11 +20,15 @@ export function usePrintNeeds(): readonly PrintNeedRow[] | null {
   return rows
 }
 
-/** One card of Today: "Race suit: the certificate is missing · SO-1, SO-2 wait for it", with the door to the place where it is solved. */
+/**
+ * One card of Today: "Race suit: the certificate is missing · SO-1, SO-2 wait for it", with the door to the place where it is solved. Who may not
+ * solve it reads the same and who does ("The office adds it."); the card then opens the order, when one waits.
+ */
 export function PrintNeedCard({ row, prefix, picture, more: also }: { readonly row: PrintNeedRow; readonly prefix: string; readonly picture?: ReactNode; readonly more?: ReactNode }) {
   const t = useT('today')
   const { named, more } = ordersOf(row)
-  const href = needHref(prefix, row)
+  const place = needHref(prefix, row)
+  const href = row.maySolve ? place : row.count === 1 && row.orders[0] ? `${prefix}/sales/orders/${encodeURIComponent(row.orders[0].id)}` : undefined
   return (
     <RowCard
       tone={row.stopsPrint ? 'red' : 'yellow'}
@@ -34,9 +38,13 @@ export function PrintNeedCard({ row, prefix, picture, more: also }: { readonly r
       title={t(`orders.lacks.${row.kind}`, { name: row.on.name, amount: row.amount ? `${plainAmount(row.amount.quantity)} ${row.amount.uom}` : '' })}
       sub={more > 0 ? t('orders.lacks.waitsMore', { orders: named, count: more }) : t('orders.lacks.waits', { orders: named, count: row.count })}
     >
-      <Link className="nds-btn sm" href={href}>
-        {t(`orders.lacks.press.${row.kind}`)}
-      </Link>
+      {row.maySolve ? (
+        <Link className="nds-btn sm" href={place}>
+          {t(`orders.lacks.press.${row.kind}`)}
+        </Link>
+      ) : (
+        <span className="fw-onow-then">{t(`orders.lacks.byOffice.${row.kind}`)}</span>
+      )}
       {also}
     </RowCard>
   )

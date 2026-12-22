@@ -236,17 +236,22 @@ function Now() {
   })()
 
   // "then: Print and start the work": what comes when the row's point is solved, as a link; for several orders the first three by their number.
-  const afterOf = (held: readonly Need[]): ReactNode => (
-    <span className="fw-onow-then">
-      {t('orders.then', { act: held.length === 1 ? '' : needTitle(held[0]!) }).trim()}{' '}
-      {held.slice(0, NAMED).map((need) => (
-        <Link key={needKeyOf(need)} href={needHrefOf(prefix, need)}>
-          {held.length === 1 ? needTitle(need) : (need.row?.number ?? sheet('part.noNumber'))}
-        </Link>
-      ))}
-      {held.length > NAMED ? ` + ${held.length - NAMED}` : null}
-    </span>
-  )
+  // Who cannot solve it does not read of the print: one order is the card's own door, of several the numbers are.
+  const afterOf = (held: readonly Need[], first: Point): ReactNode => {
+    const solves = first.of !== 'lack' || first.lack.maySolve
+    if (!solves && held.length === 1) return null
+    return (
+      <span className="fw-onow-then">
+        {solves ? t('orders.then', { act: held.length === 1 ? '' : needTitle(held[0]!) }).trim() : null}{' '}
+        {held.slice(0, NAMED).map((need) => (
+          <Link key={needKeyOf(need)} href={needHrefOf(prefix, need)}>
+            {held.length === 1 ? needTitle(need) : (need.row?.number ?? sheet('part.noNumber'))}
+          </Link>
+        ))}
+        {held.length > NAMED ? ` + ${held.length - NAMED}` : null}
+      </span>
+    )
+  }
   // One point of "Needs you" as its card; `more`: "+ 3 more on this order", in the order's first card.
   const cardOf = (point: Point, more?: ReactNode): ReactNode => {
     if (point.of === 'price') return <PriceCard key={point.key} row={point.price} onOpen={setPricing} more={more} />

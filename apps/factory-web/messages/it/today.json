@@ -53,6 +53,11 @@
       "waits_other": "{orders} lo aspettano prima della stampa",
       "waitsMore_one": "{orders} e {count} altro lo aspettano prima della stampa",
       "waitsMore_other": "{orders} e altri {count} lo aspettano prima della stampa",
+      "byOffice": {
+        "CERTIFICATE": "L’ufficio lo aggiunge.",
+        "PRODUCT": "L’ufficio lo rilascia.",
+        "MATERIAL": "L’ufficio lo ordina."
+      },
       "press": {
         "CERTIFICATE": "Aggiungi il certificato",
         "PRODUCT": "Apri il prodotto",

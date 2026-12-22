@@ -44,7 +44,7 @@ export function pointsOf(lists: { readonly prices: readonly PriceWaiting[]; read
   const confirmed = new Set(lists.needs.filter((need) => need.kind === 'confirm').map(orderOfNeed))
   return [
     ...lists.prices.map((price): Point => ({ of: 'price', key: `price:${price.kind}:${price.recordId}`, order: orderKey(price.kind === 'ORDER' ? 'ORDER' : 'REQUEST', price.recordId), price })),
-    ...lists.lacks.map((lack): Point => ({ of: 'lack', key: `lack:${lack.kind}:${lack.on.id}`, order: orderOfLack(lack), lack })),
+    ...lists.lacks.map((lack): Point => ({ of: 'lack', key: `lack:${lack.kind}:${lack.on.id}${lack.maySolve ? '' : ':told'}`, order: orderOfLack(lack), lack })),
     ...lists.needs.map((need): Point => ({ of: 'need', key: lists.needKey(need), order: orderOfNeed(need), need })),
     ...lists.items.flatMap((item): Point[] => {
       const order = orderOfItem(item, lists.numbers)

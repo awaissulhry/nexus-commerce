@@ -259,11 +259,15 @@ describe('what confirmed orders lack before their print, for who solves it', () 
       const [row] = await mine('certificates')
       expect(row!.count).toBeGreaterThanOrEqual(2)
       // Every order that waits is named (Today says "then: print" for each), and the print cannot start without it.
-      expect(row).toMatchObject({ stopsPrint: true })
+      expect(row).toMatchObject({ stopsPrint: true, maySolve: true })
       expect(row!.orders.map((order: Json) => order.id)).toEqual(expect.arrayContaining([one, two]))
       expect(JSON.stringify(row)).not.toMatch(/amount":\{|unitPrice|partyId/)
-      // Sales confirms and prints, and does not keep the certificates: it is not asked.
-      expect(await mine('sales')).toEqual([])
+      // Sales confirms and prints, and does not keep the certificates: it reads the truth, that these wait and for what, and nothing else.
+      const [told, ...more] = await mine('sales')
+      expect(more).toEqual([])
+      expect(told).toMatchObject({ kind: 'CERTIFICATE', stopsPrint: true, maySolve: false, amount: null, on: { id: G.style } })
+      expect(told!.orders.map((order: Json) => order.id)).toEqual(expect.arrayContaining([one, two]))
+      expect(Object.keys(told!).sort()).toEqual(['amount', 'count', 'kind', 'maySolve', 'on', 'orders', 'stopsPrint'])
       expect((await call('reader', 'GET', '/production/print-start/needs')).statusCode).toBe(403)
       await force(`UPDATE "SalesOrder" SET status = 'CANCELLED', "cancelReason" = 'Made-up', "closedAt" = now() WHERE id = ANY($1::uuid[])`, [[one, two]])
       expect((await mine('certificates'))[0]?.count ?? 0).toBe(row!.count - 2)

@@ -12,6 +12,8 @@ const needsSchema = z.object({
       count: z.number().int(),
       /** The print cannot start without it (the server says so); a material that is short passes with a reason. */
       stopsPrint: z.boolean(),
+      /** The reader may solve it; else the row says who does, without a button. */
+      maySolve: z.boolean(),
     }),
   ),
 })
