@@ -39,6 +39,7 @@ const NOT_WRITES: readonly { readonly path: RegExp; readonly when?: (capture: Ca
   { path: /^\/shipping\/shipments\/[0-9a-f-]+\/ddt\/preview(\/pdf)?$/, why: 'the DDT as it would be (the SAMPLE draft): nothing stored, no number used' },
   { path: /^\/compliance\/certificates\/gate$/, why: 'a question to the certificate gate (the lapse check on a chosen day): it answers, it writes nothing' },
   { path: /^\/duplicates\/(parties|materials)\/check$/, why: 'a question to the duplicate check while a record is typed (the records it looks like): it answers, it writes nothing' },
+  { path: /^\/parties\/new-customer\/look$/, why: 'a question while a new brand is typed (New brand: a customer with a name like it, an address that is a login already): it answers, it writes nothing' },
   { path: /^\/threads\/unread$/, why: "the new-message counts of a page of records (B-TH-027: a read in a POST, its records in the body): it answers, it writes nothing" },
   // owr-s2-preview (END RUN 8): proved by apps/factory-api/src/modules/sales/orders/money-plan-acts.pg.vitest.test.ts "END RUN 8 — the money
   // plan's preview writes NOTHING" (rows, versions and times kept; no audit row, event or deposit page).
