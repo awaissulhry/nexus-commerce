@@ -138,6 +138,10 @@ describe('owb-of5 step 4: the open details are yellow lines (only what is not a 
         },
       },
     })
+    // How it is sized is no question of a row that names its sizes; without any it is.
+    const rows = productRowsOf(record.request)
+    const sizing = (sizes: readonly { size: string; quantity: number }[]) => openDetailsOf({ ...record.request.stillOpen!, items: [{ kind: 'SIZING', lineId: line.id, seq: 2, topic: null, state: 'NOT_DECIDED', confirmNeeds: false }] }, rows.map((row) => (row.id === line.id ? { ...row, pieces: sizes.length > 0 ? { mode: 'SIZES' as const, total: 1, sizes } : { mode: 'NONE' as const } } : row)), t)
+    expect([sizing([]).length, sizing([{ size: 'made to measure', quantity: 1 }]).length]).toEqual([1, 0])
     const open = openDetailsOf(record.request.stillOpen, productRowsOf(record.request), t)
     expect(open.map((entry) => entry.id)).toEqual([`row-${line.id}`, 'date'])
     expect(open[0]!.what).toBe('Leather')

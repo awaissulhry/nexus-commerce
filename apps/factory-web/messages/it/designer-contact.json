@@ -165,7 +165,10 @@
   },
   "look": {
     "title": "La grafica per {customer}",
-    "says": "{customer} riceve questa grafica e dice sì, o chiede una modifica.",
+    "count_one": "{count} grafica",
+    "count_other": "{count} grafiche",
+    "says_one": "{customer} riceve questa grafica e dice sì, o chiede una modifica.",
+    "says_other": "{customer} riceve queste {count} grafiche in un’unica domanda e dice sì, o chiede una modifica.",
     "send": "Invia a {customer}",
     "sendInstead": "Invia al suo posto",
     "replaces": "{customer} non ha ancora risposto all’ultima grafica. Questa prende il suo posto.",

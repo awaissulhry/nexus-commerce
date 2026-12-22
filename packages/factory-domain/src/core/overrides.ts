@@ -56,6 +56,8 @@ export const OVERRIDE_CODES_MAX = 20
 export const CONFIRM_TICK_CODES: readonly string[] = Object.freeze([
   'SIZES_TO_FOLLOW',
   'ADDRESS_LATER',
+  'INVOICE_ADDRESS_LATER',
+  'ADDRESSES_LATER',
   'MTM_AS_ORDER',
   'OWN_DESIGN_COMPLETED',
   'STYLE_ARCHIVED',

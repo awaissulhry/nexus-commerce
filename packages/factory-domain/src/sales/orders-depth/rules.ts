@@ -20,6 +20,9 @@ import { Dec, HUNDRED, ZERO } from '../../tax/decimal'
  *                both see the same facts.
  */
 
+/** The history row of an order made by a split: the order it came from, and each line it got with the line that was. */
+export const SPLIT_OFF_ACTION = 'orders.splitOff'
+
 export const SALES_ORDER_PRIORITY_LEVELS = ['LOW', 'NORMAL', 'HIGH', 'URGENT'] as const
 export type SalesOrderPriorityLevel = (typeof SALES_ORDER_PRIORITY_LEVELS)[number]
 export const isPriorityLevel = (value: unknown): value is SalesOrderPriorityLevel => typeof value === 'string' && (SALES_ORDER_PRIORITY_LEVELS as readonly string[]).includes(value)

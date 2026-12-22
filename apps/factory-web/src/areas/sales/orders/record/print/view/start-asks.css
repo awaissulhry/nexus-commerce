@@ -27,3 +27,5 @@
 .fw-pwin-look[open] > summary::before {
   transform: rotate(90deg);
 }
+/* The rest of a long list of materials, one press away. */
+.fw-start-more > summary { cursor: pointer; padding-block: var(--nds-space-4); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }

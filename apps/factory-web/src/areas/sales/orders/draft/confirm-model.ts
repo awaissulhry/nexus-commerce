@@ -148,7 +148,9 @@ export const promiseSaidOf = (state: { readonly promise: string; readonly noDate
  */
 export function openDetailsOf(stillOpen: StillOpen | undefined, rows: readonly ProductRow[], t: Translate): StillOpenEntry[] {
   if (!stillOpen) return []
-  return stillOpenEntries({ ...stillOpen, items: stillOpen.items.filter((item) => !item.confirmNeeds) }, rows, t)
+  // A row that names its sizes ("L", "made to measure") says how it is sized: nothing is open there.
+  const sized = new Set(rows.flatMap((row) => (row.pieces.mode === 'SIZES' && row.pieces.sizes.length > 0 ? [row.id] : [])))
+  return stillOpenEntries({ ...stillOpen, items: stillOpen.items.filter((item) => !item.confirmNeeds && !(item.kind === 'SIZING' && item.lineId !== null && sized.has(item.lineId))) }, rows, t)
 }
 
 /**

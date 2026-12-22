@@ -12,7 +12,7 @@ import { readLines } from '../portal-ordering/store'
  * later, each with who solves it and the place where. A person then goes to each place once, and comes back to one press.
  *
  *   HELD               a line still lacks its product or its pieces: the window's own fields ask it
- *   INVOICE_ADDRESS    the customer has no invoice address: on the customer's page
+ *   INVOICE_ADDRESS    the customer's invoice address cannot be used (it ended, or waits for our check): on the customer's page
  *   OTHER              any other problem that no reason passes (a price that does not read, an address in use that ended), in its own words
  *   CERTIFICATE        a product lacks what the law asks for the release: the Confirm goes on, the Print would stop
  */
@@ -33,12 +33,11 @@ export const NO_INVOICE_ADDRESS = 'body/billToAddressId'
 /** The stops of the Confirm itself: `held` = what the window's own fields still lack; `problems` = what its command answers beside the kit's checks. */
 export async function confirmStops(tx: CommandTx, request: { readonly partyId: string }, held: string | null, problems: readonly Issue[]): Promise<Ahead[]> {
   const out: Ahead[] = held ? [{ code: 'HELD', stops: 'CONFIRM', words: held, on: null }] : []
-  // Asked by itself too: a line that lacks its product hides every later check, and nobody should come back twice.
-  const billTo = await tx.partyAddress.findFirst({ where: { partyId: request.partyId, status: 'ACTIVE', isDefaultBillTo: true }, select: { id: true } })
+  // An address that is chosen and cannot be used. None at all is no stop: the window asks whether it comes later (sales/orders/order-stops).
   const said = problems.find((problem) => problem.path === NO_INVOICE_ADDRESS)
-  if (!billTo || said) {
+  if (said) {
     const party = await tx.party.findUnique({ where: { id: request.partyId }, select: { legalName: true, tradeName: true } })
-    out.push({ code: 'INVOICE_ADDRESS', stops: 'CONFIRM', words: said?.message ?? 'The customer has no default invoice address: add one or choose it.', on: { type: 'Party', id: request.partyId, label: party?.tradeName ?? party?.legalName ?? '' } })
+    out.push({ code: 'INVOICE_ADDRESS', stops: 'CONFIRM', words: said.message, on: { type: 'Party', id: request.partyId, label: party?.tradeName ?? party?.legalName ?? '' } })
   }
   for (const problem of problems) if (problem !== said && !out.some((entry) => entry.words === problem.message)) out.push({ code: 'OTHER', stops: 'CONFIRM', words: problem.message, on: null })
   return out

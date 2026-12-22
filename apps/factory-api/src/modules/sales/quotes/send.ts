@@ -120,6 +120,12 @@ export async function partySnapshotsOf(db: Reader, party: QuoteParty, taxMode: s
   return { billTo, shipTo: shipRow ? shipToSnapshot(asAddress(shipRow)) : null }
 }
 
+/** Who is invoiced while the customer has no invoice address yet (an order may be confirmed before it; the invoice takes the address of its own day). */
+export function billToWithoutAddress(party: QuoteParty): Omit<BillToSnapshot, 'address' | 'country'> {
+  const { address: _address, country: _country, ...who } = billToSnapshot({ legalName: party.row.legalName, kind: party.row.kind, identity: party.identity, viesConsultationNumber: null, address: { name: null, line1: '', line2: null, postalCode: '', city: '', province: null, country: '', contactName: null, phone: null } })
+  return who
+}
+
 const SENDABLE: readonly QuoteVersionStatus[] = ['DRAFT', 'APPROVED']
 
 interface SendFacts {
