@@ -13,6 +13,7 @@ import { pdfViewerLabels } from '../../../../lib/pdf/labels'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { orderedChecks, parseCc, sendHeld, type DocumentSendActions, type DocumentSendModel, type SendCheckItem } from '../model'
 import '../document-send.css'
+import { useMailNow } from '../../../../lib/mail-now/context'
 import { MailNowConnect, MailNowLine } from '../../../../lib/mail-now/view/MailNowLine'
 
 export type { DocumentSendModel, DocumentSendActions } from '../model'
@@ -63,6 +64,7 @@ function DocumentSend({ open, model, actions, extra, parts }: { open: boolean; m
   const t = useT('send')
   const shell = useT('shell')
   const locale = useLocale()
+  const mail = useMailNow()
   const cc = useMemo(() => parseCc(model.fields.cc), [model.fields.cc])
   const held =
     sendHeld(model, cc.invalid, {
@@ -77,7 +79,8 @@ function DocumentSend({ open, model, actions, extra, parts }: { open: boolean; m
     }) ??
     // B-W2b-432: the host's part says why Send waits (the language on screen is not the document's).
     parts?.held ??
-    null
+    // Nothing can leave now: the press would only be refused. A host that then makes a link to give by hand (noMail) is not held.
+    (mail && !mail.ready && !model.noMail && !model.result ? shell(`mailNow.not.${mail.because ?? 'NOT_CONNECTED'}`) : null)
   const send = () => {
     if (!held) actions?.onSend?.()
   }
@@ -144,6 +147,14 @@ function DocumentSend({ open, model, actions, extra, parts }: { open: boolean; m
                     { label: t('how.label'), value: model.how.kind === 'acceptLink' ? (model.how.until ? t('how.acceptLinkUntil', { date: formatDate(model.how.until, place) }) : t('how.acceptLink')) : t('how.pdfOnly') },
                   ]}
                 />
+                {/* gh-s1-mail-links (glitch hunt T1): from whose address it goes, or that nothing goes — in view before anything is typed. */}
+                {model.noMail ? (
+                  <Banner tone="warning" title={t('noMail.title')}>
+                    {t('noMail.body')} <MailNowConnect />
+                  </Banner>
+                ) : (
+                  <MailNowLine hand="paper" />
+                )}
                 <Field label={t('cc.label')} hint={t('cc.hint')} error={cc.invalid.length > 0 ? t('cc.invalid', { list: cc.invalid.join(', ') }) : undefined}>
                   <Input value={model.fields.cc} onChange={(event) => actions?.onField?.('cc', event.target.value)} placeholder={t('cc.placeholder')} inputMode="email" autoComplete="off" readOnly={!model.canSend || model.sending} />
                 </Field>
@@ -202,14 +213,6 @@ function DocumentSend({ open, model, actions, extra, parts }: { open: boolean; m
               </section>
 
               <p className="fw-send-freeze">{model.freezeNote}</p>
-              {/* gh-s1-mail-links (glitch hunt T1): mail off — said before the button, not found out after. */}
-              {model.noMail ? (
-                <Banner tone="warning" title={t('noMail.title')}>
-                  {t('noMail.body')} <MailNowConnect />
-                </Banner>
-              ) : (
-                <MailNowLine hand="paper" />
-              )}
               {model.problem && <Banner tone="danger" title={model.problem} />}
               {model.outside && (
                 // B-TH-202 (the brand wall): an address of another customer is refused by the send itself; the tick is recorded.
