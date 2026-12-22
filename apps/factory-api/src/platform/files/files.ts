@@ -836,12 +836,7 @@ export interface FileCopyTarget {
   readonly floorSiteId?: string | null | undefined
   readonly partyId?: string | null | undefined
   readonly retainUntil?: Date | null | undefined
-  /** The bytes the copy gets instead (a photo without what the camera wrote into it); null: nothing is copied. */
-  readonly rewrite?: ((body: Buffer) => Promise<{ readonly body: Buffer; readonly contentType: string } | null>) | undefined
 }
-
-/** `rewrite` said the file may not be copied. */
-export class NotCopiedError extends InvalidStateError {}
 
 /**
  * The first half of copying a stored file onto another record, OUTSIDE any transaction, like putGeneratedFile (B-W1-49:
@@ -863,16 +858,14 @@ export async function prepareFileCopy(runtime: FilesRuntime, caller: CommandCall
   // Session 5 N23 (the brand wall): a copy of a floor person's file out of a chat with the brand starts with its plain name — on the new
   // record nothing says where it came from to a portal reader; the office still reads the own name as the copy's origin.
   const originalName = target.originalName ?? (await caller.withClient((client) => plainFloorNames(client, [source])))[0]!.originalName
-  const written = target.rewrite ? await target.rewrite(body) : { body, contentType: source.contentType }
-  if (!written) throw new NotCopiedError('This file does not open; nothing was copied.')
   const prepared = await putGeneratedFile(runtime, caller, {
     companyId: target.companyId,
     recordType: target.recordType,
     recordId: target.recordId,
     kind: target.kind ?? source.kind,
     originalName,
-    contentType: written.contentType,
-    body: written.body,
+    contentType: source.contentType,
+    body,
     visibility: target.visibility,
     floorSiteId: target.floorSiteId,
     partyId: target.partyId,

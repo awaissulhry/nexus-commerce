@@ -303,6 +303,18 @@ describe('not good', () => {
     ])
     expect(await claimOf(done.badDelivery.id)).toEqual({ status: 'DRAFT', sent: false, remedy: 'REPLACEMENT' })
     await photo(done.badDelivery.id)
+    // A second picture that came from another customer's order (used on this bad delivery): it stays here.
+    await photo(done.badDelivery.id)
+    const [theirs] = await admin<{ id: string }>(`SELECT id FROM "StoredFile" WHERE "recordId" = $1 AND kind = 'PHOTO' ORDER BY "createdAt" DESC, id DESC LIMIT 1`, [done.badDelivery.id])
+    const original = newId()
+    await admin('BEGIN')
+    try {
+      await admin('SET LOCAL session_replication_role = replica')
+      await admin(`INSERT INTO "StoredFile" SELECT (jsonb_populate_record(NULL::"StoredFile", to_jsonb(f) || jsonb_build_object('id', $1::text, 'recordType', 'SalesOrder', 'recordId', (SELECT id::text FROM "SalesOrder" WHERE number = 'SEED-SO-0002' LIMIT 1), 'category', NULL, 'storageKey', f."storageKey" || '-original'))).* FROM "StoredFile" f WHERE f.id = $2`, [original, theirs!.id])
+      await admin(`UPDATE "StoredFile" SET "sourceFileId" = $2 WHERE id = $1`, [theirs!.id, original])
+    } finally {
+      await admin('COMMIT')
+    }
     expect(await tells(done.receipt.id)).toBe('TOLD')
     expect(await claimOf(done.badDelivery.id)).toEqual({ status: 'SENT', sent: true, remedy: 'REPLACEMENT' })
     const sent = h.ses.mails.at(-1)!

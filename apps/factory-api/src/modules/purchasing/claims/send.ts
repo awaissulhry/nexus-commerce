@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { legalProblems } from '@nexus/factory-domain/documents/legal'
@@ -12,7 +13,8 @@ import { command, type CommandCaller, type CommandTools } from '../../../core/co
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { companyLegalOf } from '../../../platform/documents/documents'
 import { sendEmail } from '../../../platform/email-out/outbound'
-import { NotCopiedError, prepareFileCopy, recordGeneratedFile, type PreparedGeneratedFile } from '../../../platform/files/files'
+import { contentWalledFor } from '../../../platform/files/content-wall'
+import { putGeneratedFile, readStoredFile, recordGeneratedFile, type PreparedGeneratedFile } from '../../../platform/files/files'
 import type { FilesRuntime } from '../../../platform/files/service'
 import { actorIdOf, senderOf, type Reader } from '../store'
 import { detailInCommand } from './claims'
@@ -161,7 +163,7 @@ export async function sendCheck(caller: CommandCaller, claimId: string) {
  * The send inside the caller's command (the claim's row is held: its version bump, or it was made in this command):
  * DRAFT | REJECTED → SENT, the discrepancies reported, the mail queued on the claim's thread when asked.
  */
-export async function sendInCommand(tools: CommandTools, context: OfficeContext, claimId: string, input: Omit<SendInput, 'version'>, letter: PreparedLetter | null = null, photos: readonly PreparedGeneratedFile[] = []): Promise<{ outboundId: string | null; recipients: number; letterId: string | null }> {
+export async function sendInCommand(tools: CommandTools, context: OfficeContext, claimId: string, input: Omit<SendInput, 'version'>, letter: PreparedLetter | null = null, photos: readonly PhotoForSupplier[] = []): Promise<{ outboundId: string | null; recipients: number; letterId: string | null }> {
   const { tx, now } = tools
   const claim = await claimInCommand(tx, claimId)
   const remedy = input.remedy ?? (claim.remedy as ClaimRemedy | null)
@@ -198,9 +200,9 @@ export async function sendInCommand(tools: CommandTools, context: OfficeContext,
     // B-W2b-14: the claim letter, kept as the claim's current version, goes with the mail.
     const kept = letter ? await keepLetterInCommand(tools, claimId, letter) : null
     letterId = kept?.id ?? null
-    // The photos the person added for the supplier: a copy shared with that supplier's party, the evidence of what travelled.
+    // The photos the person added for the supplier, shared with that supplier's party: the evidence of what travelled.
     const shown: string[] = []
-    for (const photo of photos) shown.push((await recordGeneratedFile(tools, photo, { details: { documentType: 'CLAIM_PHOTO_COPY', number: claim.number } })).id)
+    for (const photo of photos) shown.push((await recordGeneratedFile(tools, photo, { details: { documentType: 'CLAIM_PHOTO_COPY', number: claim.number, madeFromFileId: photo.madeFromFileId } })).id)
     const mail = await mailOf(tx, { ...claim, remedy }, language, recipientName, input.mail.message ?? null, kept !== null)
     const sent = await sendEmail(tools, {
       record: { type: CLAIM_RECORD, id: claimId },
@@ -232,39 +234,37 @@ export async function sendInCommand(tools: CommandTools, context: OfficeContext,
 const PHOTOS_AT_MOST = 5
 const PHOTO_BYTES = 8 * 1024 * 1024
 
+/** A photo made for the supplier, and the photo of ours it was made from (for our own record of what travelled). */
+type PhotoForSupplier = PreparedGeneratedFile & { readonly madeFromFileId: string }
+
 /**
- * The claim's own photos as copies for the supplier (prepareFileCopy, shared with its party): the picture alone, named "photo-1.jpg" and so
- * on. What our file was called and what the camera wrote into it (where, when) stays here, and so do the claim's photos. Too many, too big
- * or not to be opened: the first that fit go, the others stay on the claim.
+ * The claim's own photos for the supplier: the picture alone, a file of its own named "photo-1.jpg" and so on, shared with its party. What
+ * our file was called and what the camera wrote into it (where, when) stays here, and so do the claim's photos. It is no copy (a copy has
+ * its source's bytes and keeps that link), so the wall a copy carries is asked here first: a photo that came from another customer's record
+ * is not sent. Nor is one that shows prices. Too many, too big or not to be opened: the first that fit go, the others stay on the claim.
  */
-async function photosToSend(files: FilesRuntime, caller: CommandCaller, claim: ClaimRow): Promise<PreparedGeneratedFile[]> {
-  const rows = await caller.withClient((client) => client.storedFile.findMany({ where: { recordType: CLAIM_RECORD, recordId: claim.id, kind: 'PHOTO', category: 'CLAIM_PHOTO', status: 'AVAILABLE' }, select: { id: true, sizeBytes: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }))
-  const copies: PreparedGeneratedFile[] = []
+async function photosToSend(files: FilesRuntime, caller: CommandCaller, claim: ClaimRow): Promise<PhotoForSupplier[]> {
+  const { rows, walled } = await caller.withClient(async (client) => {
+    const found = await client.storedFile.findMany({
+      where: { recordType: CLAIM_RECORD, recordId: claim.id, kind: 'PHOTO', category: 'CLAIM_PHOTO', status: 'AVAILABLE', priced: false },
+      select: { id: true, sizeBytes: true, sha256: true, storeAccountId: true, storageKey: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    })
+    return { rows: found, walled: await contentWalledFor(client, claim.partyId, found.map((row) => row.id)) }
+  })
+  const photos: PhotoForSupplier[] = []
   let bytes = 0
   for (const row of rows) {
-    if (copies.length >= PHOTOS_AT_MOST || bytes + row.sizeBytes > PHOTO_BYTES) continue
-    try {
-      copies.push(
-        await prepareFileCopy(files, caller, row.id, {
-          companyId: claim.companyId,
-          recordType: CLAIM_RECORD,
-          recordId: claim.id,
-          kind: 'ATTACHMENT',
-          visibility: ['OFFICE', 'PARTNER'],
-          partyId: claim.partyId,
-          originalName: `photo-${copies.length + 1}.jpg`,
-          rewrite: async (body) => {
-            const plain = await plainPhoto(body)
-            return plain ? { body: plain, contentType: 'image/jpeg' } : null
-          },
-        }),
-      )
-      bytes += row.sizeBytes
-    } catch (error) {
-      if (!(error instanceof NotCopiedError)) throw error
-    }
+    if (walled.has(row.id) || photos.length >= PHOTOS_AT_MOST) continue
+    const ours = await readStoredFile(files, caller, row, row.sizeBytes)
+    if (createHash('sha256').update(ours).digest('hex') !== row.sha256) throw new ConflictError('A photo in the file store is not the one that was added; nothing was sent.')
+    const body = await plainPhoto(ours)
+    if (!body || bytes + body.length > PHOTO_BYTES) continue
+    bytes += body.length
+    const made = await putGeneratedFile(files, caller, { companyId: claim.companyId, recordType: CLAIM_RECORD, recordId: claim.id, kind: 'ATTACHMENT', originalName: `photo-${photos.length + 1}.jpg`, contentType: 'image/jpeg', body, visibility: ['OFFICE', 'PARTNER'], partyId: claim.partyId })
+    photos.push({ ...made, madeFromFileId: row.id })
   }
-  return copies
+  return photos
 }
 
 /**
