@@ -224,7 +224,7 @@ export function everyHandler(indexers: readonly SearchIndexer[]): readonly Event
 export function assertEveryHandler(): void {
   assertWorkerHandlers()
   const source = readFileSync(BACKGROUND, 'utf8')
-  const lists = [...source.matchAll(/^const (W2[AB]_\w+_HANDLERS): readonly EventHandler\[\] = (.+)$/gm)].map((match) => [match[1], [...match[2]!.matchAll(/(\w+)\(/g)].map((call) => call[1])] as const)
+  const lists = [...source.matchAll(/^const ([A-Z0-9_]+_HANDLERS): readonly EventHandler\[\] = (.+)$/gm)].map((match) => [match[1], [...match[2]!.matchAll(/(\w+)\(/g)].map((call) => call[1])] as const)
   expect(lists).toEqual(W2A_LISTS.map(([name, factories]) => [name, [...factories]]))
   const started = /startEventWorkers\(\{ kit, handlers: \[([^\]]*)\]/.exec(source)?.[1] ?? ''
   expect([...started.matchAll(/\.\.\.(\w+)/g)].map((match) => match[1])).toEqual(['HANDLERS', ...W2A_LISTS.map(([name]) => name)])
