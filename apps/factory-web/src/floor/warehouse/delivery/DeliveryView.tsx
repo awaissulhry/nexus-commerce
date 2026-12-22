@@ -182,7 +182,7 @@ export function DeliveryView({ model, onAction, onFrame }: { readonly model: Del
               <>
                 <ul className="fw-wh-lines" aria-label={t('delivery.lines')}>
                   {page.lines.map((entry) => (
-                    <CameRow key={entry.id} line={entry} came={model.came} locale={locale} onAction={onAction} />
+                    <CameRow key={entry.id} line={entry} agreed={page.customer === true} came={model.came} locale={locale} onAction={onAction} />
                   ))}
                 </ul>
                 <div className="fw-wh-two">
@@ -213,7 +213,7 @@ export function DeliveryView({ model, onAction, onFrame }: { readonly model: Del
 }
 
 /** One thing: its name, the number that came with − and +, and what of it is bad. */
-function CameRow({ line, came, locale, onAction }: { readonly line: DeliveryLine; readonly came: Came; readonly locale: string; readonly onAction: (action: DeliveryAction) => void }) {
+function CameRow({ line, agreed, came, locale, onAction }: { readonly line: DeliveryLine; /** A customer's own: agreed, not ordered. */ readonly agreed: boolean; readonly came: Came; readonly locale: string; readonly onAction: (action: DeliveryAction) => void }) {
   const t = useT(WAREHOUSE_NS)
   const tu = useT('floor-issue')
   const now = came[line.id] ?? { count: null, bad: null }
@@ -231,7 +231,7 @@ function CameRow({ line, came, locale, onAction }: { readonly line: DeliveryLine
           <bdi>{nameOf(line)}</bdi>
         </strong>
         <span className="fw-wh-sub">
-          {expected === null ? t('delivery.howMany') : less > 0 ? t('delivery.less', { quantity: amount(tu, less, unit, locale) }) : less < 0 ? t('delivery.more', { quantity: amount(tu, -less, unit, locale) }) : t('delivery.asOrdered')}
+          {expected === null ? t('delivery.howMany') : less > 0 ? t('delivery.less', { quantity: amount(tu, less, unit, locale) }) : less < 0 ? t('delivery.more', { quantity: amount(tu, -less, unit, locale) }) : t(agreed ? 'customer.asAgreed' : 'delivery.asOrdered')}
           {line.waits ? ` · ${t('delivery.waits')}` : ''}
           {line.tracking === 'HIDE' ? ` · ${t('delivery.notMeasured')}` : ''}
         </span>

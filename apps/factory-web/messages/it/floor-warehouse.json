@@ -281,7 +281,8 @@
       "title": "È arrivato questo?",
       "what": "Deve prenderlo in carico l’ufficio: non è gestito a lotti, quindi dopo non si vede di chi è. Lascialo all’ingresso.",
       "press": "Sì, dillo all’ufficio"
-    }
+    },
+    "asAgreed": "Come concordato"
   },
   "hole": {
     "press": "Ha un buco",

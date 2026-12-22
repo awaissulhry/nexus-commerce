@@ -84,7 +84,7 @@ describe('the page says only what is true', () => {
   it("a customer's own material: by its order, whose it is not said, nothing to claim of a supplier; what has no lots is the office's", () => {
     const own = { ...page, customer: true, order: { ...page.order, supplier: '', due: null, number: 'SO-77' }, lines: [page.lines[0]!] }
     const words = text({ page: { ...own, forOffice: ['Demo woven label'] } })
-    for (const said of ["A customer's material", 'SO-77', 'only for this order', 'Did this come?', 'Demo woven label', 'Yes, tell the office']) expect(words.replaceAll('&#x27;', "'"), said).toContain(said)
+    for (const said of ["A customer's material", 'SO-77', 'only for this order', 'Did this come?', 'Demo woven label', 'Yes, tell the office', 'As agreed']) expect(words.replaceAll('&#x27;', "'"), said).toContain(said)
     expect(words).not.toContain('Something is bad')
     // Only such things: nothing to take in, so no button that takes in.
     const none = text({ page: { ...own, lines: [], forOffice: ['Demo woven label'] } })

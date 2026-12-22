@@ -281,7 +281,8 @@
       "title": "Did this come?",
       "what": "The office has to take it in: it is not kept by lots, so nobody can see later whose it is. Leave it at the door.",
       "press": "Yes, tell the office"
-    }
+    },
+    "asAgreed": "As agreed"
   },
   "hole": {
     "press": "It has a hole",
