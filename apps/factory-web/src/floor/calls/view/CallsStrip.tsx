@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { Ambulance, BellRing, Check, ChevronDown, ChevronUp, Footprints, MapPin, Package } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
+import { EmergencyLine } from '../../frame/view/EmergencyLine'
 import { useDataLanguage } from '../../../lib/floor-words/data-words'
 import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import { useT } from '../../../lib/i18n/provider'
@@ -100,6 +101,7 @@ function CallCard({ call, now, sent, onAnswer, onBasket }: { call: CallForMe; no
             {fw(`act.${button.word}`)}
           </FloorButton>
         ))}
+        {call.hurt ? <EmergencyLine /> : null}
         {call.basket ? (
           <FloorButton size="lg" variant="secondary" block icon={<Package />} onClick={() => onBasket(call.basket!.code)}>
             {call.basket.name}

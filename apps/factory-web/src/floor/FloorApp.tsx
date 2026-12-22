@@ -48,6 +48,7 @@ import { backPathOf, phoneFrameOn, phoneNavOf, phonePageOf, PHONE_PATHS, undoSho
 import { PhoneHeadHost } from './frame/PhoneHeadHost'
 import { helpDoor } from './frame/help-door'
 import { guardSamePlace } from './frame/same-place'
+import { EmergencyNumber } from './frame/view/EmergencyLine'
 import { CorrectHost } from './basket/counts/CorrectHost'
 import { correctDoor } from './basket/counts/correct-door'
 import { forgetAllDepartments } from './frame/all-departments'
@@ -856,11 +857,13 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
     <I18nProvider locale={locale} messages={messages}>
       <FloorWordsProvider locale={spoken}>
         <FloorContext.Provider value={store}>
-          {load.status === 'ready' ? children : <Starting status={load.status} onRetry={() => void reload()} frame={frame('start.title')} />}
-          <PhoneHeadHost api={api} person={workingPersonOf(me)} on={phoneOn} online={online} locale={spoken} sessionEnded={sessionEnded} leader={Boolean(me?.permissions.includes('floor.lead'))} sessionKey={sessionKey} />
-          <PinAskHost gate={pinGate} api={api} sessionEnded={sessionEnded} />
-          {me?.permissions.includes('production.scan') ? <CorrectHost /> : null}
-          <FloorChatHost api={api} person={me?.worker.id ?? null} on={Boolean(me?.permissions.includes('floor.work'))} online={online} navigate={router.push} sessionEnded={sessionEnded} />
+          <EmergencyNumber number={me?.site.emergencyNumber ?? device?.site.emergencyNumber ?? null}>
+            {load.status === 'ready' ? children : <Starting status={load.status} onRetry={() => void reload()} frame={frame('start.title')} />}
+            <PhoneHeadHost api={api} person={workingPersonOf(me)} on={phoneOn} online={online} locale={spoken} sessionEnded={sessionEnded} leader={Boolean(me?.permissions.includes('floor.lead'))} sessionKey={sessionKey} />
+            <PinAskHost gate={pinGate} api={api} sessionEnded={sessionEnded} />
+            {me?.permissions.includes('production.scan') ? <CorrectHost /> : null}
+            <FloorChatHost api={api} person={me?.worker.id ?? null} on={Boolean(me?.permissions.includes('floor.work'))} online={online} navigate={router.push} sessionEnded={sessionEnded} />
+          </EmergencyNumber>
         </FloorContext.Provider>
       </FloorWordsProvider>
     </I18nProvider>

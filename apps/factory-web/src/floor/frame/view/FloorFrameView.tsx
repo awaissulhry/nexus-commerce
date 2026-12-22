@@ -23,6 +23,7 @@ import type { CallForMe } from '../../calls/api'
 import { waitingOf, type SentAnswers } from '../../calls/model'
 import { CallsStrip } from '../../calls/view/CallsStrip'
 import { PhoneBar, PhoneHead, PhoneTabs } from './PhoneBars'
+import { EmergencyLine } from './EmergencyLine'
 import '../../floor.css'
 
 /**
@@ -375,6 +376,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
       <Modal open={Boolean(frame.helpOpen)} onClose={() => send({ type: 'help', open: false })} title={t('frame.helpDialog.title')} size="sm" className="fw-floor-dialog">
         <div className="fw-floor-dialog-body">
           <p className="fw-floor-dialog-line">{t('frame.helpDialog.body')}</p>
+          <EmergencyLine />
           <p className="fw-floor-dialog-line fw-floor-muted">{t('frame.helpDialog.later')}</p>
           <div className="fw-floor-dialog-actions">
             <FloorButton size="lg" variant="primary" icon={<X />} onClick={() => send({ type: 'help', open: false })}>

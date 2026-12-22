@@ -18,6 +18,7 @@ import type { Translate } from '../../../../lib/i18n/messages'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { callAskWords } from '../../../../lib/line-board/model'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../../frame/view/FloorFrameView'
+import { EmergencyLine } from '../../../frame/view/EmergencyLine'
 import { FloorState } from '../../../frame/view/FloorState'
 import { useFloorPhotoWords } from '../../../basket/photo/words'
 import { tilesOf } from '../../reasons/model'
@@ -183,6 +184,9 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
       {t('hurt')}
     </FloorButton>
   )
+
+  const aboutHurt = (typeId: string | null | undefined) => station?.tiles.find((tile) => typeId != null && isOf(typeId, tile.type))?.type.code === 'SAFETY'
+  const urgent = step.kind === 'problem' || (step.kind === 'call' && station?.open.find((entry) => entry.id === step.callId)?.type.code === 'SAFETY') || (step.kind === 'queued' && (aboutHurt(step.typeId) || !online || step.ticks === 'refused'))
 
   switch (step.kind) {
     case 'loading':
@@ -420,7 +424,12 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
 
   return (
     <FloorFrameView frame={model.frame} onFrame={onFrame} actions={actions ? <FloorActionBar actions={actions} label={t('title')} /> : undefined}>
-      {body}
+      {/* A call to the colleagues never stands in for the ambulance: first where nobody can be called or the call is for a person hurt. */}
+      <div className="fw-floor-stack">
+        {urgent ? <EmergencyLine /> : null}
+        {body}
+        {urgent || step.kind === 'loading' ? null : <EmergencyLine />}
+      </div>
     </FloorFrameView>
   )
 }
