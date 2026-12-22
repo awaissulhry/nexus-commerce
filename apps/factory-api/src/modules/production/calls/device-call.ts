@@ -61,7 +61,13 @@ export async function sendHurtFromDevice(auth: OfficeAuth, request: FastifyReque
   const standsAt = own?.status === 'ACTIVE' ? own : null
   const station = standsAt ?? (await routedStationOf(system, at, { bundleId: null, typeId: type.id, lineId: device.lineId }).then((id) => system.withClient((db) => stationOf(db, id))))
   const site = (await system.withClient((db) => siteOf(db, device.siteId)))!
-  const place = standsAt ? null : await knownPlaceOf(system, device.companyId, { departmentId: null, lineId: device.lineId })
+  // Kept while its person was signed in, and sent when their session had ended: it says the department they were in at that moment.
+  const then = standsAt ? null : await system.withClient((db) => db.floorSession.findFirst({
+    where: { siteId: device.siteId, deviceId: device.id, departmentId: { not: null }, startedAt: { lte: who.pressedAt }, endsAt: { gte: who.pressedAt }, idleExpiresAt: { gte: who.pressedAt }, OR: [{ endedAt: null }, { endedAt: { gte: who.pressedAt } }] },
+    orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
+    select: { departmentId: true },
+  }))
+  const place = standsAt ? null : await knownPlaceOf(system, device.companyId, { departmentId: then?.departmentId ?? null, lineId: device.lineId })
   try {
     const { result } = await command(system, { name: 'production.sendDeviceCall', idempotencyKey: key, input: { deviceId: device.id }, ...(occurredAt ? { deviceTime: occurredAt } : {}) }, async (tools) => {
       const id = await raiseCallInCommand(tools, { context: at, pressedBy: null, site, station: station!, ...(standsAt ? {} : { elsewhere: { place } }), type, deviceStationId: device.stationId, body: { clientEventId: body.clientEventId }, occurredAt })

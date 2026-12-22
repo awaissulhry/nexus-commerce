@@ -7,7 +7,7 @@ import { basketTeamOf, orderTeamsOf, teamOfWorker } from '../baskets/store'
 import { stationForCall } from '../departments/stations'
 import { systemView } from '../scans/access'
 import { siteTimeZone, type Reader } from '../scans/store'
-import { callPlaceOf } from './store'
+import { sessionPlaceOf } from './store'
 
 /** Who sends the call, and where: a person signed in on a device, or the device alone. */
 export type CallSender = Pick<FloorContext, 'siteId' | 'deviceId' | 'actorId'>
@@ -38,7 +38,7 @@ export async function routedStationOf(caller: CommandCaller, context: CallSender
   const { bundleId, typeId } = call
   // A site with no station at all (every new factory), or a basket whose team has none and every other station is another team's: the call
   // makes the first one. It is never refused for that.
-  if (stations.length === 0) return stationForCall(caller, context.siteId, (await caller.withClient((db) => callPlaceOf(db, context))).departmentId)
+  if (stations.length === 0) return stationForCall(caller, context.siteId, (await caller.withClient((db) => sessionPlaceOf(db, context))).departmentId)
   if (stations.length <= 1 || bundleId === null || !typeId || !isUuid(typeId)) return stations[0]!
   // The same call about the basket is open already: a second tap finds it there.
   const open = await caller.withClient((db: Reader) => db.helpCall.findFirst({ where: { stationId: { in: [...stations] }, typeId, bundleId, status: { in: ['SENT', 'SEEN', 'ON_THE_WAY'] } }, orderBy: [{ sentAt: 'asc' }, { id: 'asc' }], select: { stationId: true } }))
