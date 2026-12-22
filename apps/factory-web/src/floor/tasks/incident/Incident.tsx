@@ -507,7 +507,7 @@ export function FloorIncident() {
         return setCurrent(startReport(null))
       case 'callHelp':
         return void callHelp()
-      case 'place':
+      case 'hurtPlace':
         return void sayPlace(action.departmentId)
       case 'openHelp':
         return router.push(TASK_ROUTES.help)
