@@ -95,6 +95,15 @@
   },
   "about": {
     "chip": "About: {thing}",
+    "kind": {
+      "SalesOrderLine": "a line of the order",
+      "Shipment": "a shipment",
+      "Invoice": "an invoice",
+      "DepositRequest": "a deposit",
+      "OrderGate": "a step of the order",
+      "OrderChangeRequest": "a change request",
+      "WorkOrder": "a work order"
+    },
     "drop": "Remove the reference"
   },
   "modeMenu": {

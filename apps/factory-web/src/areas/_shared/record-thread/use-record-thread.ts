@@ -37,7 +37,7 @@ import { putToStore, sha256Hex, storeUrl, StoreError } from '../../../record-pan
 import { checkReply, postNoteKeyed, readContacts, readDeliveries, readThreadPage, sendReplyKeyed, shareWithParty } from './api'
 // B-TH-236 / B-TH-237: the portal reply, Undo, the links and the amount; refusals in words.
 import { takeBackMail, type MessageLinks } from './api'
-import { sendWaiting, takeBackWaiting, useWaitingClock, waitingCard, waitingFrom, waitingIdOf, withWaiting, writeToCustomer, type WaitingMessage } from './waiting'
+import { draftOfTaken, sendWaiting, takeBackWaiting, useWaitingClock, waitingCard, waitingFrom, waitingIdOf, withWaiting, writeToCustomer, type LinkedMessage, type WaitingMessage } from './waiting'
 import { backInBox } from './state'
 // owr-s1-5 (5.2, 5.4, 5.5): a voice note (the chat's voice route), a floor note on an order (floor-notes), who sees the bin.
 import { announceVoice, postFloorNote } from './api'
@@ -905,13 +905,20 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   }
   useWaitingClock(server.waiting ?? [], (id) => sendWaiting(api, id), waitingMoved)
   /** Undo, or "Back to the box" for one that could not go: it never goes; its words and files stand in the box, before what was typed since. */
+  const linkedOf = (messageId: string | null | undefined): LinkedMessage | null => {
+    const message = messageId ? server.messages.find((item) => item.id === messageId) : undefined
+    const card = message ? cards.find((item) => item.id === message.id) : undefined
+    if (!message || !card) return messageId ? { at: new Date().toISOString(), who: party?.name ?? null } : null
+    const who = message.authorHidden ? null : message.author.name
+    return { at: message.at, who, quote: { name: who, ...(card.mine ? { you: true } : {}), tone: (card.senderKey ? tones.get(card.senderKey) : undefined) ?? senderTone(card.senderKey), line: excerptOf(card.body) } }
+  }
   const undoWaiting = async (id: string) => {
     try {
       const taken = await takeBackWaiting(api, id, `undo-${id}`)
       const kept = waitingWork.current.get(id)
       waitingWork.current.delete(id)
       setServer((now) => ({ ...now, waiting: (now.waiting ?? []).filter((item) => item.id !== id) }))
-      setWork((now) => ({ ...backInBox(now, kept ?? { draft: { mode: 'portal', body: taken.body, forFloor: false }, files: taken.attachments.map((file) => draftOfRecordFile({ id: file.id, name: file.originalName, sizeBytes: file.sizeBytes, contentType: file.contentType, shared: true /* they go with these words to the customer, as before */, available: file.status === 'AVAILABLE' }, `back-${file.id}`)) }), ...(taken.remindInDays !== undefined ? { followUp: true } : {}) }))
+      setWork((now) => ({ ...backInBox(now, kept ?? { draft: draftOfTaken(taken, linkedOf(taken.correctsMessageId ?? taken.replyToMessageId)), files: taken.attachments.map((file) => draftOfRecordFile({ id: file.id, name: file.originalName, sizeBytes: file.sizeBytes, contentType: file.contentType, shared: true /* they go with these words to the customer, as before */, available: file.status === 'AVAILABLE' }, `back-${file.id}`)) }), ...(taken.remindInDays !== undefined ? { followUp: true } : {}) }))
     } catch (error) {
       setNotice({ ns: 'record-thread-composer', key: refusalCode(error) === 'ALREADY_WENT' ? 'refusal.ALREADY_WENT' : 'refusal.undo', tone: 'warning' })
       void loadThread()

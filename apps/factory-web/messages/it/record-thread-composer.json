@@ -95,6 +95,15 @@
   },
   "about": {
     "chip": "Riguardo: {thing}",
+    "kind": {
+      "SalesOrderLine": "una riga dell’ordine",
+      "Shipment": "una spedizione",
+      "Invoice": "una fattura",
+      "DepositRequest": "un acconto",
+      "OrderGate": "un passaggio dell’ordine",
+      "OrderChangeRequest": "una richiesta di modifica",
+      "WorkOrder": "un ordine di lavoro"
+    },
     "drop": "Togli il riferimento"
   },
   "modeMenu": {

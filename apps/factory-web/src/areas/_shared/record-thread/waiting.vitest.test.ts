@@ -13,7 +13,8 @@ import { partnerWaitingFrom } from '../../../portal/shell/api'
 import { backInText, waitingMessageOf } from '../../../portal/shell/thread-model'
 import { waitingSchema } from './api'
 import { applyNewest, backInBox, EMPTY_SERVER, type Work } from './state'
-import { waitingCard, waitingCardId, waitingFrom, waitingIdOf, withWaiting, type WaitingMessage } from './waiting'
+import { ABOUT_KINDS } from '../../../lib/record-thread/composer/model'
+import { draftOfTaken, waitingCard, waitingCardId, waitingFrom, waitingIdOf, withWaiting, type WaitingMessage } from './waiting'
 
 /**
  * A message for the customer in its ten seconds, on the page: it stands at the end of the chat with "Goes in 7 s · Undo", for its writer alone; the server
@@ -31,6 +32,23 @@ describe('a message for the customer in its ten seconds', () => {
     expect(item.until).toBe(8_000)
     expect(waitingIdOf(waitingCardId('w1'))).toBe('w1')
     expect(waitingIdOf('0190f0e2-0000-7000-8000-000000000001')).toBeNull()
+  })
+  it('taken back on a page opened anew: what it answers or corrects and what it is about come back with the words', () => {
+    const taken = (over: Partial<WaitingMessage> = {}) => ({ ...waitingFrom(waitingSchema.parse(read()), 1_000), state: 'UNDONE' as const, body: 'Made-up: on Monday', replyToMessageId: 'm1', ...over })
+    const quote = { name: 'Bianca Buyer', tone: 1 as never, line: 'When does it leave?' }
+    expect(draftOfTaken(taken({ about: { kind: 'SalesOrderLine', id: 'l1' } }), { at: '2026-12-22T09:00:00.000Z', who: 'Bianca Buyer', quote })).toMatchObject({
+      mode: 'portal',
+      body: 'Made-up: on Monday',
+      link: { kind: 'reply', messageId: 'm1', who: 'Bianca Buyer', at: '2026-12-22T09:00:00.000Z', audience: 'shared', quote },
+      about: { ref: { kind: 'SalesOrderLine', id: 'l1' }, customer: '' },
+    })
+    expect(draftOfTaken(taken({ replyToMessageId: null, correctsMessageId: 'm2' }), null).link).toMatchObject({ kind: 'correct', messageId: 'm2', way: 'portal' })
+    const plain = draftOfTaken(taken({ replyToMessageId: null }), null)
+    expect(plain).toEqual({ mode: 'portal', body: 'Made-up: on Monday', forFloor: false })
+    // Only the part is known: the box says its kind.
+    const box = readFileSync(new URL('../../../lib/record-thread/composer/view/Composer.tsx', import.meta.url), 'utf8')
+    expect(box).toContain('t(`about.kind.${draft.about.ref.kind}`)')
+    for (const locale of ['en', 'it']) expect(Object.keys((JSON.parse(readFileSync(new URL(`../../../../messages/${locale}/record-thread-composer.json`, import.meta.url), 'utf8')) as { 'about'?: { kind: object } }).about?.kind ?? {}).sort(), locale).toEqual([...ABOUT_KINDS].sort())
   })
   it('its bubble: mine, "Goes in 7 s · Undo", no ticks and no menu; one that is going says so; one that could not go says why and gives the words back', () => {
     const html = draw(waitingFrom(read(), 1_000))

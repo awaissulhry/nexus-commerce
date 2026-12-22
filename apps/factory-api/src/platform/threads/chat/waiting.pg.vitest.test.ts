@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { CHAT_SWITCHES, CHAT_WAIT_MS } from '@nexus/factory-domain/threads/chat/waiting'
 import { command, type CommandCaller } from '../../../core/command'
+import { readOfficeOrderFiles } from '../../../modules/sales/orders/order-files'
 import { useServerClock } from '../../../core/time'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { useAbuseGuard } from '../../abuse/guard'
@@ -326,8 +327,10 @@ describe('no message is lost without a word', { timeout: SLOW_TEST_TIMEOUT_MS },
     later(CHAT_WAIT_MS + 1)
     expect((await sendWaiting(owner(), waiting.id)).waiting).toMatchObject({ state: 'SENT', body: 'Made-up: kept once', replyToMessageId: link.messageId })
     expect(await rowOf(waiting.id)).toEqual({ state: 'SENT', bodyText: '', extra: {} })
-    const back = (await writeToCustomer(owner(), ORDER(), { body: 'Made-up: taken back whole', replyToMessageId: link.messageId }, `wait-${newId()}`)).waiting
-    expect((await undoWaiting(owner(), back.id)).waiting).toMatchObject({ state: 'UNDONE', body: 'Made-up: taken back whole', replyToMessageId: link.messageId })
+    const line = (await adminOf(h)<{ id: string }>(`SELECT id::text AS id FROM "SalesOrderLine" WHERE "orderId" = $1 LIMIT 1`, [order]))[0]!.id
+    const back = (await writeToCustomer(owner(), ORDER(), { body: 'Made-up: taken back whole', replyToMessageId: link.messageId, about: { kind: 'SalesOrderLine', id: line } }, `wait-${newId()}`)).waiting
+    expect((await own()).find((one) => one.id === back.id)).toMatchObject({ about: { kind: 'SalesOrderLine', id: line } })
+    expect((await undoWaiting(owner(), back.id)).waiting).toMatchObject({ state: 'UNDONE', body: 'Made-up: taken back whole', replyToMessageId: link.messageId, about: { kind: 'SalesOrderLine', id: line } })
     expect(await rowOf(back.id)).toEqual({ state: 'UNDONE', bodyText: '', extra: {} })
     expect((await undoWaiting(owner(), back.id)).waiting.state).toBe('UNDONE')
     // The database itself refuses a second copy, and a change of what a waiting one says.
@@ -535,6 +538,11 @@ describe('the customer’s own message waits the same ten seconds', { timeout: S
     const { waiting } = (await press({ body: '', attachments: [mine.id] })).body as { waiting: { id: string; attachments: unknown[] } }
     expect(waiting.attachments).toHaveLength(1)
     expect(await inList()).toBe(false)
+    // Nor on the order's Files tab: now, and when it could not go.
+    const onTab = async () => JSON.stringify(await readOfficeOrderFiles(owner(), order)).includes(mine.id)
+    expect(await onTab()).toBe(false)
+    await planted(h, [{ sql: `UPDATE "ChatWait" SET state = 'FAILED', problem = 'CLOSED', version = version + 2 WHERE id = $1`, values: [waiting.id] }])
+    expect(await onTab()).toBe(false)
     await act(waiting.id, 'undo')
     expect(await inList()).toBe(false)
     expect((await adminOf(h)<{ status: string }>(`SELECT status::text AS status FROM "StoredFile" WHERE id = $1`, [mine.id]))[0]!.status).toBe('DELETED')
@@ -543,5 +551,6 @@ describe('the customer’s own message waits the same ten seconds', { timeout: S
     later(CHAT_WAIT_MS + 1)
     await byWorker(second.waiting.id)
     expect((await listFiles(owner(), { recordType: 'SalesOrder', recordId: order })).some((file) => file.id === kept.id)).toBe(true)
+    expect(JSON.stringify(await readOfficeOrderFiles(owner(), order))).toContain(kept.id)
   })
 })

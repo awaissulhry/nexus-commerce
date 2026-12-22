@@ -293,6 +293,9 @@ export const waitingView = output({
   /** SENT: the message it became. */
   messageId: id().nullable(),
   replyToMessageId: id().nullable(),
+  /** The writer's own message it corrects, and the part of its order it is about (absent: none): Undo puts all of it back into the box. */
+  correctsMessageId: id().optional(),
+  about: aboutView.optional(),
   /** The writer is reminded so many days after it went (absent: no reminder asked). */
   remindInDays: z.number().int().optional(),
 })

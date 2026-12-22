@@ -175,6 +175,7 @@ export const OFFICE_ONLY_ABOUT: ReadonlySet<AboutKind> = new Set<AboutKind>(['Wo
  */
 export interface DraftAbout {
   readonly ref: { readonly kind: AboutKind; readonly id: string } | null
+  /** Empty words (both): only the part is known, the box says its kind. */
   readonly office: string
   readonly customer: string | null
   /** A part with no ref: the office note's first line, in words ("About: Cut start planned · 22 Nov"). */

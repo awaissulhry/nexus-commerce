@@ -19,6 +19,7 @@ import { portalPersonNow } from '../../auth/portal/authenticator'
 import { heldRoles } from '../../auth/roles/access'
 import { defineHandler, type EventHandler } from '../../outbox/dispatch'
 import { systemContext } from '../../outbox/system'
+import type { AboutKind } from '../about'
 import type { AttachmentView } from '../contract'
 import { contactsInForce } from '../designer/contacts'
 import { hideFiles, showFiles, type FilesToShow } from '../designer/show-files'
@@ -79,10 +80,13 @@ export interface WaitingView {
   /** SENT: the message it became. */
   readonly messageId: string | null
   readonly replyToMessageId: string | null
+  readonly correctsMessageId?: string
+  readonly about?: { readonly kind: AboutKind; readonly id: string }
+  readonly remindInDays?: number
 }
 
 const viewOf = (row: Row, files: ReadonlyMap<string, AttachmentView>, now: Date): WaitingView => {
-  const { replyToMessageId, remindInDays } = extraShape.parse(row.extra)
+  const { replyToMessageId, correctsMessageId, about, remindInDays } = extraShape.parse(row.extra)
   return {
     id: row.id,
     state: row.state,
@@ -93,6 +97,8 @@ const viewOf = (row: Row, files: ReadonlyMap<string, AttachmentView>, now: Date)
     problem: row.problem as ChatWaitProblem | null,
     messageId: row.messageId,
     replyToMessageId: replyToMessageId ?? null,
+    ...(correctsMessageId ? { correctsMessageId } : {}),
+    ...(about ? { about: { kind: about.kind as AboutKind, id: about.id } } : {}),
     ...(remindInDays === undefined ? {} : { remindInDays }),
   }
 }
