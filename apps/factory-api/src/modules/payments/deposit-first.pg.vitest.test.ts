@@ -16,6 +16,8 @@ import { applySystemRoleChanges, systemRoleChanges } from '../../platform/auth/r
 import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness } from '../../platform/auth/sessions/testing/harness'
 import { systemContext } from '../../platform/outbox/system'
 import { fileTravelDocuments, TRAVEL_DOCUMENT_PERMISSIONS } from '../shipping/documents/testing/compliance'
+import { processFiles } from '../../platform/files/service'
+import { runMoneySweep } from '../invoicing/presses/sweep'
 import { allocatedDepositInvoiceHandler } from './deposit-invoice'
 // The seeds as written, and the clock in their week (it runs on from there).
 await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAsWritten())
@@ -230,5 +232,19 @@ describe('paid and shipped within the ten minutes, invoiced later', () => {
     const again = (await as('POST', '/invoicing/invoices/from-ddts', { ddtIds: [ddt.id] }, 201)).invoice
     expect(again.lines.filter((line: Json) => line.kind === 'DEPOSIT_DEDUCTION').map((line: Json) => line.grossAmount)).toEqual([-12000, -8000])
     expect((await as('GET', `/invoicing/invoices/${again.id}/checks`)).problems).toEqual([])
+  })
+})
+
+describe('the job of a deposit’s invoice is lost', () => {
+  it('fifteen minutes later the sweep makes it, once; money of a minute ago is left to its own step', async () => {
+    const request = newId()
+    await admin(`INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, "depositPct", currency, amount, "dueDate", "fiscalDocument", "fiscalRule") VALUES ($1, $2, $3, $4, $5, 'ACCONTO', 30, 'EUR', 9000, '2026-12-01', 'TD02', 'DEPOSIT_INVOICE_IT')`, [request, A.tenant, A.companyA, A.brand, money.shipping.quality.production.salesOrderId])
+    await pay(request, 9000, 'TRN-FIRST-0009', YESTERDAY())
+    const sweep = (minutes: number) => runMoneySweep({ database: h.database, log: { info() {}, error() {} }, runtime: () => ({ files: processFiles(), sdi: undefined as never, clock: { now: () => new Date(Date.now() + minutes * 60_000) } }) })
+    await sweep(1)
+    expect(await depositInvoices(request)).toEqual([])
+    await sweep(16)
+    await sweep(17)
+    expect(await depositInvoices(request)).toEqual([expect.objectContaining({ status: 'ISSUED', grossTotal: 9000 })])
   })
 })

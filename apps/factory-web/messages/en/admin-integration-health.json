@@ -281,6 +281,10 @@
         "sdiPoll": {
           "name": "E-invoice status check",
           "what": "Every 5 minutes: invoices sent to SDI that wait for an answer are asked about."
+        },
+        "moneySweep": {
+          "name": "Money acts that were late",
+          "what": "Invoices and reminders that wait on the server, and the invoice of a paid deposit: what got lost is done now, once."
         }
       },
       "links": {

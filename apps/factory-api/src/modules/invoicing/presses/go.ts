@@ -180,10 +180,18 @@ export async function goPress(runtime: PressRuntime, system: CommandCaller, pres
 }
 
 /** The job's last try failed too: a press that still waits is refused in words (nothing of it was done); one that acted stands as late. */
-async function giveUp(runtime: PressRuntime, system: CommandCaller, pressId: string, causationId: string): Promise<void> {
+export async function giveUp(runtime: PressRuntime, system: CommandCaller, pressId: string, causationId: string): Promise<void> {
   const row = await system.withClient((db) => readPress(db, pressId))
   if (row?.status !== 'WAITING' || pressWaitMs(row.goesAt, runtime.clock.now()) > 0) return
   await refuse(await asPerson(system, row.createdById, row.companyId, runtime.clock.now()), pressId, why('FAILED'), causationId)
+}
+
+/** It has its number, and half a day later its paper or its mail still cannot go: closed as "the mail did not go", which stands in To do. */
+export async function letGo(runtime: PressRuntime, system: CommandCaller, pressId: string, causationId: string): Promise<void> {
+  const row = await system.withClient((db) => readPress(db, pressId))
+  if (row?.status !== 'ACTED') return
+  const asked = askedOf(row)
+  await keep(await asPerson(system, row.createdById, row.companyId, runtime.clock.now()), pressId, asked.mail && !outcomeOf(row).mail ? { mail: { state: 'NOT_SENT', problem: 'NO_PAPER' } } : {}, true, causationId)
 }
 
 const TRIES = 8

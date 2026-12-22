@@ -32,6 +32,7 @@ export const JOB_CATALOGUE: readonly JobEntry[] = Object.freeze([
   job('roles.syncTemplates', '15 3 * * *', 'check'),
   job('compliance.certificateExpiry', '20 0 * * *', 'check'),
   job('invoicing.sdiPoll', '*/5 * * * *', 'check'),
+  job('invoicing.moneySweep', '* * * * *', 'check'),
   job('shipping.trackingPoll', '17 * * * *', 'check'),
   job('planning.nightlyRun', '*/5 * * * *', 'check'),
   job('exports.expire', '17 * * * *', 'check'),

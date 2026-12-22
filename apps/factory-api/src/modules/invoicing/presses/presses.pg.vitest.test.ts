@@ -25,6 +25,7 @@ import { serverClock } from '../../../core/time'
 import { processFiles } from '../../../platform/files/service'
 import { createSdiRuntime, useSdi, type SdiRuntime } from '../sdi/runtime'
 import { goPress, pressHandlers } from './go'
+import { runMoneySweep } from './sweep'
 // ---- B-W2b-F53: this file fixes its clock on a day of the seeds' story, so it runs the seeds as written (seed-calendar)
 await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAsWritten())
 // ---- B-W2b-F43: the clock is fixed at Friday 13 Nov 2026 09:00 UTC (10:00 at the plant), in the seeds' week, and runs on from
@@ -505,6 +506,40 @@ describe('an invoice that is not at the tax office', () => {
     await admin(`UPDATE "Company" SET country = 'PK', address = address || '{"country":"PK"}'::jsonb WHERE id = $1`, [A.companyA])
     expect((await as('GET', '/invoicing/work')).notSent.count).toBe(0)
     await admin(`UPDATE "Company" SET country = $2, address = $3::jsonb WHERE id = $1`, [A.companyA, company!.country, JSON.stringify(company!.address)])
+  })
+})
+
+describe('what the queue lost', () => {
+  const sweep = (after: number) => runMoneySweep({ database: h.database, log: { info() {}, error() {} }, runtime: () => ({ files: processFiles(), sdi, clock: { now: () => new Date(serverClock.now().getTime() + after) } }) })
+  it('a press whose job never ran goes with the sweep, once, and its mail once; before its time it is left alone', async () => {
+    await code()
+    const mine = await draft()
+    const [asked] = await ask([{ invoiceId: mine.id, version: mine.version }], { mail: true })
+    expect(asked!.problems).toEqual([])
+    await sweep(PRESS_WAIT_MS)
+    expect((await press(asked!.press.id)).status).toBe('WAITING')
+    await sweep(PRESS_WAIT_MS + 120_000)
+    await sweep(PRESS_WAIT_MS + 180_000)
+    await go(asked!.press.id)
+    expect(await press(asked!.press.id)).toMatchObject({ status: 'DONE', outcome: { mail: { state: 'QUEUED' } } })
+    expect((await invoice(mine.id)).number).toMatch(/^FT-/)
+    expect(await mails(mine.id)).toHaveLength(1)
+  })
+
+  it('killed between the number and the mail: the sweep finishes it with one mail', async () => {
+    await code()
+    const mine = await draft()
+    const [asked] = await ask([{ invoiceId: mine.id, version: mine.version }], { mail: true })
+    const files = processFiles()
+    // The machine stops while the paper is being made: the number is taken, nothing followed.
+    const broken = { ...files, storage: undefined } as never
+    await goPress({ files: broken, sdi, clock: { now: () => new Date(serverClock.now().getTime() + PRESS_WAIT_MS + 1000) } }, callerFor(h.database, systemContext(A.tenant, newId())), asked!.press.id, newId()).catch(() => undefined)
+    expect((await press(asked!.press.id)).status).toBe('ACTED')
+    expect(await mails(mine.id)).toEqual([])
+    await sweep(PRESS_WAIT_MS + 120_000)
+    await sweep(PRESS_WAIT_MS + 180_000)
+    expect((await press(asked!.press.id)).status).toBe('DONE')
+    expect(await mails(mine.id)).toHaveLength(1)
   })
 })
 

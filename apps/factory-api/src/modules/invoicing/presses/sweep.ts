@@ -1,0 +1,111 @@
+import type { FactoryDatabase } from '@nexus/factory-db'
+import { newId } from '@nexus/factory-domain/core/ids'
+import { DEPOSIT_INVOICE_WAIT_MINUTES } from '@nexus/factory-domain/invoicing/deposit'
+import { callerFor, type CommandCaller } from '../../../core/command'
+import { defineCron, type CronJob } from '../../../core/cron'
+import { serverClock } from '../../../core/time'
+import { processFiles } from '../../../platform/files/service'
+import { activeTenants, systemContext } from '../../../platform/outbox/system'
+import { depositInvoiceAfterPayment } from '../../payments/deposit-invoice'
+import { waitingDepositsOf } from '../../payments/deposit-waiting'
+import { processSdi } from '../sdi/runtime'
+import { giveUp, goPress, letGo, type PressRuntime } from './go'
+
+/**
+ * What the worker's queue lost is done all the same (scheduler, every minute): a job lives outside the database, and money must not hang on it.
+ *
+ *   a press       whose time is over by more than a minute goes now, by the very code of its job: safe to repeat, so exactly one number and one
+ *                 mail. One that still fails half an hour later is refused in words; one that has its number and waits for its paper or its mail
+ *                 half a day is let go with "the mail did not go", where a person finds it.
+ *   a deposit     paid more than fifteen minutes ago whose own invoice nobody made (and nobody refused): it is made now, by the one rule.
+ */
+const LATE_MS = 60_000
+const HOPELESS_MS = 30 * 60_000
+const PAPERLESS_MS = 12 * 3_600_000
+const DEPOSIT_LATE_MS = (DEPOSIT_INVOICE_WAIT_MINUTES + 5) * 60_000
+const DEPOSIT_LOOK_BACK_MS = 14 * 86_400_000
+const MOST = 50
+
+export interface SweepOptions {
+  readonly database: FactoryDatabase
+  readonly log: { info(facts: object, words: string): void; error(facts: object, words: string): void }
+  readonly runtime?: () => PressRuntime
+}
+
+async function sweepPresses(runtime: PressRuntime, caller: CommandCaller, options: SweepOptions): Promise<{ gone: number; failed: number }> {
+  const now = runtime.clock.now().getTime()
+  const rows = await caller.withClient((db) => db.moneyPress.findMany({ where: { status: { in: ['WAITING', 'ACTED'] }, goesAt: { lt: new Date(now - LATE_MS) } }, select: { id: true, status: true, goesAt: true }, orderBy: [{ goesAt: 'asc' }, { id: 'asc' }], take: MOST }))
+  let gone = 0
+  let failed = 0
+  for (const row of rows) {
+    const cause = newId()
+    try {
+      if ((await goPress(runtime, caller, row.id, cause)) !== 'nothing') gone++
+    } catch (error) {
+      failed++
+      const late = now - row.goesAt.getTime()
+      if (row.status === 'WAITING' && late > HOPELESS_MS) await giveUp(runtime, caller, row.id, cause)
+      else if (row.status === 'ACTED' && late > PAPERLESS_MS) await letGo(runtime, caller, row.id, cause)
+      else options.log.error({ err: error, pressId: row.id }, 'a money press that was late could not go')
+    }
+  }
+  return { gone, failed }
+}
+
+async function sweepDeposits(runtime: PressRuntime, caller: CommandCaller, options: SweepOptions): Promise<number> {
+  const now = runtime.clock.now().getTime()
+  // Only money placed lately enough to have been lost, and long enough ago for its own step to have run.
+  const placed = await caller.withClient((db) =>
+    db.paymentAllocation.findMany({
+      where: { amount: { gt: 0 }, reversalOfId: null, createdAt: { gt: new Date(now - DEPOSIT_LOOK_BACK_MS), lt: new Date(now - DEPOSIT_LATE_MS) }, depositRequest: { fiscalDocument: 'TD02', status: { in: ['OPEN', 'PAID'] }, orderId: { not: null } } },
+      select: { id: true, paymentId: true, depositRequestId: true, depositRequest: { select: { orderId: true } } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 500,
+    }),
+  )
+  if (placed.length === 0) return 0
+  const waiting = await caller.withClient((db) => waitingDepositsOf(db, [...new Set(placed.map((row) => row.depositRequest!.orderId!))]))
+  let made = 0
+  for (const deposit of waiting.filter((row) => !row.drafted)) {
+    for (const money of deposit.money) {
+      const allocation = placed.find((row) => row.paymentId === money.paymentId && row.depositRequestId === deposit.depositRequestId)
+      if (!allocation || now - money.writtenAt.getTime() < DEPOSIT_LATE_MS) continue
+      // Refused once with why: the office makes it, the sweep does not ask again every minute.
+      const held = await caller.withClient((db) => db.auditLog.findFirst({ where: { recordType: 'DepositRequest', recordId: deposit.depositRequestId, action: { endsWith: 'DepositInvoiceHeld' }, after: { path: ['paymentId'], equals: money.paymentId } }, select: { id: true } }))
+      if (held) continue
+      try {
+        if ((await depositInvoiceAfterPayment(caller, { paymentId: money.paymentId, depositRequestId: deposit.depositRequestId, paidOn: money.paidOn, through: { kind: 'ALLOCATION', allocationId: allocation.id, placedBy: 'invoicing.moneySweep' } }, newId())) === 'issued') made++
+      } catch (error) {
+        options.log.error({ err: error, depositRequestId: deposit.depositRequestId }, 'the invoice of a paid deposit that was late could not be made')
+      }
+    }
+  }
+  return made
+}
+
+/** One pass over every tenant (the cron's body; tests call it with a moved clock). */
+export async function runMoneySweep(options: SweepOptions): Promise<{ readonly presses: number; readonly failed: number; readonly deposits: number }> {
+  const runtime = (options.runtime ?? (() => ({ files: processFiles(), sdi: processSdi(), clock: serverClock })))()
+  const requestId = `money-sweep-${newId()}`
+  const sum = { presses: 0, failed: 0, deposits: 0 }
+  for (const tenantId of await activeTenants(options.database)) {
+    const caller = callerFor(options.database, systemContext(tenantId, requestId))
+    const presses = await sweepPresses(runtime, caller, options)
+    sum.presses += presses.gone
+    sum.failed += presses.failed
+    sum.deposits += await sweepDeposits(runtime, caller, options)
+  }
+  if (sum.presses + sum.failed + sum.deposits > 0) options.log.info(sum, 'money acts that were late are done')
+  return sum
+}
+
+/** The clustered cron (scheduler only; one replica per tick): every minute. */
+export function moneySweepCron(options: SweepOptions): CronJob {
+  return defineCron({
+    name: 'invoicing.moneySweep',
+    schedule: '* * * * *',
+    async run() {
+      await runMoneySweep(options)
+    },
+  })
+}
