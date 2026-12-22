@@ -9,7 +9,7 @@ import { holds } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { HOME_VIEW } from '@nexus/factory-domain/insights/permissions'
 import { eventFor } from '@nexus/factory-domain/events/define'
-import { CHAT_WAIT_MS, CHAT_WAIT_STUCK_MS, chatWaitProblemOf, mayUndoWait, undoLeftMs, waitIsDue, type ChatWaitProblem, type ChatWaitState } from '@nexus/factory-domain/threads/chat/waiting'
+import { CHAT_WAIT_GIVE_UP_MS, CHAT_WAIT_MS, CHAT_WAIT_STUCK_MS, chatWaitProblemOf, mayUndoWait, undoLeftMs, waitIsDue, type ChatWaitProblem, type ChatWaitState } from '@nexus/factory-domain/threads/chat/waiting'
 import { chatDoorWords } from '@nexus/factory-domain/threads/chat/words'
 import { events as threadEvents } from '@nexus/factory-domain/threads/events'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
@@ -247,11 +247,13 @@ export async function sendDue(system: CommandCaller, waitId: string, options: { 
     })
     return 'SENT'
   } catch (error) {
-    if (!(error instanceof DomainError)) {
+    const refused = error instanceof DomainError
+    if (!refused && now.getTime() - row.goesAt.getTime() < CHAT_WAIT_GIVE_UP_MS) {
       await letGo(system, row, version).catch(() => undefined)
       throw error // nobody's refusal: it is tried again
     }
-    const problem = chatWaitProblemOf({ code: error.code, paths: (error.issues ?? []).map((issue) => issue.path) })
+    // A refusal; or it failed for so long that it never goes: said to its writer, not tried for ever.
+    const problem = refused ? chatWaitProblemOf({ code: error.code, paths: (error.issues ?? []).map((issue) => issue.path) }) : 'OTHER'
     await command(system, { name: 'threads.chatWaitFailed', input: { waitId, problem } }, async (tools) => {
       await hideFiles(tools, { ...shown, companyId: row.companyId })
       await tools.tx.chatWait.updateMany({ where: { id: waitId, version, state: 'GOING' }, data: { state: 'FAILED', problem, version: { increment: 1 }, updatedAt: tools.now } })

@@ -162,7 +162,7 @@ async function filesToShowProblems(tx: CommandTx, context: OfficeContext, thread
   const actor = actorOf(context)
   const rows = await tx.storedFile.findMany({
     where: { id: { in: [...fileIds] } },
-    select: { id: true, companyId: true, partyId: true, visibility: true, createdById: true, createdAt: true, kind: true, category: true, documentTypeCode: true, priced: true, sourceFileId: true, seriesId: true, sha256: true, contentType: true },
+    select: { id: true, companyId: true, partyId: true, visibility: true, createdById: true, createdAt: true, kind: true, category: true, documentTypeCode: true, priced: true, sourceFileId: true, seriesId: true, sha256: true, contentType: true, supersededAt: true },
   })
   const walled = await contentWalledFor(tx, thread.partyId, fileIds)
   // The writer's own new file (below) is new in its bytes too: not one that another message carries, not the bytes of another customer's file.
@@ -182,6 +182,8 @@ async function filesToShowProblems(tx: CommandTx, context: OfficeContext, thread
       return [{ path: 'refusal/PICTURE_STAYS', message: why }, { path, message: why }]
     }
     if (file.visibility.includes('PARTNER')) return []
+    // An earlier version is never shared more widely (the database holds the same rule): the newest one goes.
+    if (file.supersededAt !== null) return [{ path, message: 'There is a newer version of this file: take that one.' }]
     if ((own && file.createdById === context.actorId) || can(actor, FILES_MANAGE, { companyId: file.companyId, siteId: null, partyId: thread.partyId })) return []
     if (!anothers.has(file.sha256) && mayOwnFileGo({ ...file, onAMessage: carried.has(fileId) }, context.actorId, now)) return []
     const words = chatDoorWords('NO_SHARE_RIGHT', 'office', 'en')
