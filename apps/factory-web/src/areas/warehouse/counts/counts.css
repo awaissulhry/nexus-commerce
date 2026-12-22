@@ -188,3 +188,19 @@ p.fw-cn-hint[role='status'] {
   gap: var(--nds-space-2);
   min-width: 0;
 }
+
+/* The band's step that waits, with why in words beside it. */
+.fw-cn-step {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--nds-space-4) var(--nds-space-12);
+  min-width: 0;
+}
+
+.fw-cn-why {
+  color: var(--nds-text-muted);
+  font-size: var(--nds-font-size-sm);
+  overflow-wrap: anywhere;
+}

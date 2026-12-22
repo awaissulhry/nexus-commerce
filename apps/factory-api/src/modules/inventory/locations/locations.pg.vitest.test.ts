@@ -121,6 +121,12 @@ describe('the location tree (SCM-176)', () => {
 })
 
 describe('the locations import (adapter)', () => {
+  it('is for a person who reaches every customer, as the page of the places is', () => {
+    const actor = (parties: 'all' | string[]) => ({ audience: 'office' as const, tenantId: newId(), userId: newId(), grants: [{ permissions: ['inventory.locations.manage', 'inventory.locations.view'] as const, companies: 'all' as const, sites: 'all' as const, parties }] })
+    expect(locationsImportAdapter.authorize!(actor('all') as never, { companyId: null }, [])).toEqual([])
+    expect(locationsImportAdapter.authorize!(actor([newId()]) as never, { companyId: null }, [])).toHaveLength(1)
+  })
+
   it('is registered, loads by site and code in the job’s company, creates parents first and updates name, kind and parent', async () => {
     expect(IMPORTERS).toContain(locationsImportAdapter)
     const caller = f.system()

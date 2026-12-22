@@ -254,6 +254,8 @@ export const sideKey = (side: LedgerRow['from']) => (side.kind === 'LOCATION' ? 
  */
 export function reverseProblemKey(kind: string, code: string, hasIssues: boolean, refusal: string | null = null): string {
   if (refusal === 'ALREADY_CUT') return 'rev.problem.cut'
+  if (refusal === 'MORE_THAN_AT_WORK_ORDER') return 'rev.problem.partBack'
+  if (refusal === 'PART_OF_SUBSTITUTE') return 'rev.problem.substitute'
   if (refusal === 'REVERSED_ALREADY') return 'rev.problem.changed'
   if (kind === 'conflict' && code === 'invalid_state') return 'rev.problem.notNow'
   if (kind === 'conflict' && hasIssues) return 'rev.problem.used'

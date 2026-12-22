@@ -149,7 +149,7 @@
     "TOO_MANY_LINES": "Un trasferimento ha al massimo 200 righe.",
     "NO_PICK_PLACE": "Ogni riga ha bisogno dell’ubicazione di prelievo.",
     "NOT_ENOUGH_STOCK": "Una riga prende più di quanto c’è ora nell’ubicazione.",
-    "LOT_NOT_SENT": "Un lotto bloccato o respinto non viaggia.",
+    "LOT_NOT_SENT": "È bloccato: prima lo libera la Qualità.",
     "LOT_REQUIRED": "Questo materiale è gestito a lotti: scegli il lotto.",
     "HIDE_REQUIRED": "Questo materiale è gestito pelle per pelle: una riga per pelle.",
     "NOT_TRACKED": "Questo materiale non ha lotti.",

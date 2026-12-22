@@ -64,6 +64,7 @@ import { orderDetailOf, orderSummaries, type OrderDetailView, type OrderSummaryV
 // B-W2b-111: an order is not closed while goods back on it wait for their incoming inspection.
 import { openInspectionsOfOrder } from './held'
 import { unbookedOf } from '../subcontract-depth/balance'
+import { otherCustomersLotIds } from '../../inventory/trace/wall'
 
 // B-W2b-176: the job's links and requests follow the order (../portal-jobs).
 import { settleJobInCommand } from '../portal-jobs/tasks'
@@ -900,6 +901,11 @@ export async function kitGoods(tx: CommandTx, order: Pick<OrderRow, 'companyId' 
   return { item, itemColourId, lotId, hideId, quantity: line.quantity, uom, baseQuantity: Number(base.baseQuantity).toFixed(4) }
 }
 
+/** The brand wall: another customer's own goods are nothing this work can take, and the answer is the one of a lot that is not there. */
+export async function assertOwnGoods(tx: CommandTx, order: Pick<OrderRow, 'workOrderId'>, lotId: string | null, at: string): Promise<void> {
+  if (lotId && (await otherCustomersLotIds(tx, { id: order.workOrderId }, [lotId])).size > 0) throw refuse([{ path: `${at}/lotId`, message: 'Not a lot of this material on the order’s site.' }])
+}
+
 /** purchasing.subcontract.manage: kit lines to send (PLANNED), typed. */
 export async function addKitLines(caller: CommandCaller, orderId: string, input: { readonly version: number; readonly lines: readonly KitLineInput[] }, idempotencyKey?: string): Promise<{ order: OrderDetailView }> {
   await officeOrder(caller, orderId, PURCHASING_SUBCONTRACT_MANAGE)
@@ -914,6 +920,7 @@ export async function addKitLines(caller: CommandCaller, orderId: string, input:
       let seq = existing.reduce((max, line) => Math.max(max, line.seq), 0)
       for (const [index, line] of input.lines.entries()) {
         const goods = await kitGoods(tools.tx, order, line, `body/lines/${index}`)
+        await assertOwnGoods(tools.tx, order, goods.lotId, `body/lines/${index}`)
         seq += SEQ_STEP
         const id = newId()
         await tools.tx.subcontractKitLine.create({
@@ -979,6 +986,7 @@ export async function editKitLine(caller: CommandCaller, orderId: string, lineId
         },
         'body',
       )
+      await assertOwnGoods(tools.tx, order, goods.lotId, 'body')
       await tools.tx.subcontractKitLine.update({
         where: { id: lineId },
         data: { lotId: goods.lotId, hideId: goods.hideId, itemColourId: goods.itemColourId, quantity: goods.quantity, uom: goods.uom, baseQuantity: goods.baseQuantity, ...(input.note !== undefined ? { note: blankToNull(input.note) } : {}), version: { increment: 1 } },

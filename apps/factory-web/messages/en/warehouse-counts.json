@@ -195,7 +195,7 @@
     "startFirst": "Start the count first: its lines are made when it starts.",
     "linesClosed": "The lines are history once the count is submitted.",
     "cancelled": "It is cancelled.",
-    "posted": "Its differences are posted: reverse a move in Movements instead.",
+    "posted": "Its differences are posted: reverse a move in History instead.",
     "reasonFirst": "Write the reason first (at least 3 characters).",
     "pickReason": "Pick a reason first.",
     "reasonDetail": "This reason asks for a note.",
@@ -212,6 +212,8 @@
     "start": "Start counting",
     "submit": "Submit",
     "approve": "Approve",
+    "yes": "Yes, write it in the stock",
+    "undo": "Undo",
     "apply_one": "Apply {count} difference",
     "apply_other": "Apply {count} differences",
     "signOff": "Sign off"
@@ -398,7 +400,7 @@
     "required": "Second person needed",
     "requiredYes": "Yes: over the limit, or a value is unknown",
     "requiredNo": "No: under the limit",
-    "reversal": "A posted difference is reversed move by move in Movements.",
+    "reversal": "A written difference goes back in Stock › History: the whole count, with a second yes when it needed one.",
     "lines": "Lines counted",
     "differing": "Lines that differ",
     "value": "Value of the differences",
@@ -481,7 +483,7 @@
       "move": "Move"
     },
     "total": "Total value of the differences:",
-    "reversal": "Reverse each move in Movements: an applied count is not undone as a whole.",
+    "reversal": "To take it back: Stock › History takes back the whole count. When a second person said yes to it, a second person says yes to that too.",
     "lockReason": "Why it goes into the soft-locked month",
     "lockReasonHint": "The count's day is in a month the books have soft-locked. Finance reads this reason with the moves."
   },
@@ -524,8 +526,8 @@
     "started": "Counting started: the expected quantities are frozen.",
     "submitted": "Submitted: the differences are valued.",
     "approved": "Approved: the differences can be applied.",
-    "applied_one": "{count} COUNT move posted.",
-    "applied_other": "{count} COUNT moves posted.",
+    "applied_one": "{count} difference is in the stock.",
+    "applied_other": "{count} differences are in the stock.",
     "signedOff": "Inventory {number} signed off: its valued list is frozen.",
     "cancelled": "Count {number} cancelled.",
     "edited": "Team and note saved.",
@@ -536,7 +538,9 @@
     "reasons_one": "Reason saved for {count} line.",
     "reasons_other": "Reason saved for {count} lines.",
     "found": "The found stock is a line of the count.",
-    "removed": "Line {seq} removed."
+    "removed": "Line {seq} removed.",
+    "back": "Count {number} is taken back: the stock is as it was before it.",
+    "backAsked": "To take it back a second person says yes: count {number} asks them."
   },
   "problem": {
     "TOO_EARLY": "A year-end inventory starts on its inventory date or after it.",
@@ -553,7 +557,7 @@
     "NOT_COUNTING": "The count is not counting any more: read it again.",
     "NOT_SUBMITTED": "The count is not submitted: read it again.",
     "NOT_DRAFT": "The count is started already: read it again.",
-    "NOT_CANCELLABLE": "Its differences are posted: reverse a move in Movements instead.",
+    "NOT_CANCELLABLE": "Its differences are posted: reverse a move in History instead.",
     "SIGNED_OFF": "Signed off already: its valued list is frozen.",
     "NOT_APPLIED": "It is signed off once its differences are applied.",
     "NOT_YEAR_END": "Only a year-end inventory has a valued list and a sign-off.",

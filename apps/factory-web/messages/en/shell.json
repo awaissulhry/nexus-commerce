@@ -262,7 +262,7 @@
     "warehouse": {
       "area": "Warehouse",
       "inbound": "Inbound",
-      "receipts": "Receipts",
+      "receipts": "Deliveries",
       "outbound": "Outbound",
       "shipments": "Shipments",
       "settings": "Settings",
@@ -271,7 +271,7 @@
       "stock": "Stock",
       "hides": "Hides",
       "lots": "Lots & traceability",
-      "moves": "Movements",
+      "moves": "History",
       "locations": "Locations",
       "inTheWarehouse": "In the warehouse",
       "picking": "Picking & kits",
