@@ -35,11 +35,11 @@ const ONE = '01900000-0000-7000-8000-000000000001'
 const TWO = '01900000-0000-7000-8000-000000000002'
 
 describe('B-PR-46b Approve N: kinds, limits, problems, codes', () => {
-  it('answers a yes to a sample, a swatch, an artwork, a proof, a new date or our counter-offer; a revised order, a concession and a signature need their own page', () => {
+  it('answers a yes to a sample, a swatch, an artwork, a proof, a new date or our counter-offer; a revised order, a price, a concession and a signature need their own page', () => {
     expect(BULK_APPROVE_MAX).toBe(50)
     expect(BULK_FILES_MAX).toBe(BULK_ASK_MAX)
     for (const kind of BULK_APPROVE_KINDS) expect(APPROVAL_KINDS as readonly string[]).toContain(kind)
-    expect(APPROVAL_KINDS.filter((kind) => !approvesInBulk(kind))).toEqual(['CONCESSION', 'REVISED_ORDER', 'SIGNATURE'])
+    expect(APPROVAL_KINDS.filter((kind) => !approvesInBulk(kind))).toEqual(['CONCESSION', 'REVISED_ORDER', 'SIGNATURE', 'ORDER_PRICE'])
     // The revised order is the one kind that shows prices on its page: never answered from a list.
     expect(APPROVAL_KINDS.filter((kind) => KIND_RULES[kind].price).every((kind) => !approvesInBulk(kind))).toBe(true)
     expect(approvesInBulk('NOT_A_KIND')).toBe(false)

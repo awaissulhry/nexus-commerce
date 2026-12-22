@@ -16,7 +16,7 @@ import { requestBandSchema } from '../../band/api'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { I18nProvider } from '../../../../../../lib/i18n/provider'
-import { DraftTab } from '../../../draft/view/DraftTab'
+import { DraftFilesTab } from '../../../draft/view/DraftFilesTab'
 import { recordTabs, abilitiesOf } from '../../../model'
 
 /**
@@ -326,25 +326,18 @@ describe('owr-s2-4 step 5 (O16, D11): a designer not on the order reads "This or
 })
 
 describe('owr-s2-4 (C-O7): a Draft / Sent order shows the design\'s tabs (prototype rec.js orderTabsOf office)', () => {
-  const html = (tab: 'production' | 'changes' | 'money' | 'shipments' | 'files', open = 0, files: { id: string; name: string }[] = []) => renderToString(createElement(I18nProvider, { locale: 'en', messages: {} }, createElement(DraftTab, { tab, open, files })))
+  const files = (files: { id: string; name: string }[] = []) => renderToString(createElement(I18nProvider, { locale: 'en', messages: {} }, createElement(DraftFilesTab, { files })))
   it('the tabs are the order page\'s, by the ONE rule: seven for sales and the owner; the designer has no Money and no Shipments', () => {
     expect(recordTabs(abilitiesOf(['orders.view', 'orders.manage']))).toEqual(['overview', 'lines', 'production', 'changes', 'money', 'shipments', 'files'])
     expect(recordTabs(abilitiesOf(['orders.view.own']))).not.toContain('money')
     // N14 (owner round 2026-12-17, Session 3; pin moved): the same list tells which doors a waiting row has.
-    expect(read('../../../draft/OfficeDraftPage.tsx')).toContain('const tabsOfReader = useMemo(() => recordTabs(abilitiesOf(session.permissions)), [session.permissions])')
+    expect(read('../../../draft/OfficeDraftPage.tsx')).toContain('const tabsOfReader = useMemo(() => recordTabs(abilitiesOf(session.permissions)).filter((tab) => BEFORE_CONFIRM_TABS.includes(tab)), [session.permissions])')
     expect(read('../../../draft/OfficeDraftPage.tsx')).toContain('tabs: tabsOfReader,')
   })
-  it('each later tab says the design\'s words for an order before the yes', () => {
-    expect(html('production')).toContain('Not followed yet: production starts when the order is confirmed.')
-    expect(html('changes')).toContain('Nothing waits.')
-    expect(html('changes')).toContain('No change yet.')
-    expect(html('changes', 2)).toContain('2 things wait: 2 still to do.')
-    expect(html('money')).toContain('No factory price yet.')
-    expect(html('shipments')).toContain('Not shipped yet.')
-    expect(html('shipments')).toContain('No piece is ready.')
-    expect(html('files')).toContain('No files yet, and nothing is asked.')
-    expect(html('files', 0, [{ id: 'f1', name: 'logo.pdf' }])).toContain('logo.pdf')
-    for (const key of ['owr.draftTabs.production', 'owr.draftTabs.changes', 'owr.draftTabs.money', 'owr.draftTabs.shipments', 'owr.draftTabs.files', 'owr.draftTabs.waits_one', 'owr.draftTabs.waits_other', 'owr.draftTabs.filesCount_one', 'owr.draftTabs.filesCount_other']) has(key)
+  it('before the yes it has its files; production, changes, money and shipments begin with the Confirm', () => {
+    expect(files()).toContain('No files yet, and nothing is asked.')
+    expect(files([{ id: 'f1', name: 'logo.pdf' }])).toContain('logo.pdf')
+    for (const key of ['owr.draftTabs.files', 'owr.draftTabs.filesCount_one', 'owr.draftTabs.filesCount_other', 'owr.draftTabs.noFiles']) has(key)
   })
 })
 

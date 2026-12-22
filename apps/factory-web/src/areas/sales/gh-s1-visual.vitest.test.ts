@@ -97,9 +97,9 @@ describe('V03-P21 / V03-P22 order lists', () => {
     const cells = read('../../lib/orders-sheet/view/SheetCells.tsx')
     const promised = cells.slice(cells.indexOf("case 'promised':"), cells.indexOf("case 'where':"))
     expect(promised).toContain('<span className="fw-osh-promised">')
-    expect(promised).toContain('<Pill tone="danger" title={t(\'part.late\', { count: order.daysLate })}>')
-    expect(promised).toContain('<span aria-hidden="true">{t(\'part.lateShort\', { count: order.daysLate })}</span>')
-    expect(promised).toContain('<span className="nds-vh">{t(\'part.late\', { count: order.daysLate })}</span>')
+    expect(promised).toContain('<Pill tone="danger" title={t(lateKeyOf(\'part\', late), { count: late.days })}>')
+    expect(promised).toContain('<span aria-hidden="true">{t(late.why === \'DAY_OVER\' ? \'part.lateShort\' : \'part.floorShort\', { count: late.days })}</span>')
+    expect(promised).toContain('<span className="nds-vh">{t(lateKeyOf(\'part\', late), { count: late.days })}</span>')
     expect(read('../../lib/orders-sheet/orders-sheet.css')).toMatch(/\.fw-osh-promised \{[^}]*flex-direction: column;/)
     for (const [locale, short] of [['en', '+{count} d'], ['it', '+{count} g']] as const) {
       const words = JSON.parse(read(`../../../messages/${locale}/orders-sheet.json`)) as { part: { lateShort: string } }

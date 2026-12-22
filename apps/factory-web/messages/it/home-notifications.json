@@ -440,7 +440,14 @@
         "customerSentDocument": "{customer} ha segnato come inviato il documento richiesto su {record}",
         "customerSentMeasurements": "{customer} ha segnato come inviate le misure richieste su {record}",
         "customerAnsweredMessage": "{customer} ha segnato come risposto il nostro messaggio su {record}",
-        "customerDidTask": "{customer} ha segnato come fatta la nostra richiesta su {record}"
+        "customerDidTask": "{customer} ha segnato come fatta la nostra richiesta su {record}",
+        "cameIn": "{customer} ha inviato un ordine: {record}",
+        "cameWithoutPrice": "{customer} ha inviato {record}: manca il prezzo, lo indichi tu",
+        "remindPrice": "{record} di {customer} aspetta il prezzo",
+        "remindDesign": "{record} di {customer} aspetta il design"
+      },
+      "returns": {
+        "customerAsks": "{customer} vuole restituire qualcosa: {record}"
       }
     },
     "fallback": "Novità su {record}",

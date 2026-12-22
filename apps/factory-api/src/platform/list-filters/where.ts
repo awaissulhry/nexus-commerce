@@ -55,22 +55,25 @@ export interface DayColumn<Where> {
   readonly column: (value: { gte?: Date; lte?: Date; lt?: Date } | null) => Where
   /** What "still open" means, for Late; absent: every row of the list is. */
   readonly open?: Where
+  /** Rows that are late for another reason than the day (the floor said so): the word Late keeps them too. */
+  readonly late?: Where
   /** The column is a moment, not a day: its days are this time zone's (the site's). Absent: a plain date column. */
   readonly zone?: string
 }
 
 /** A day field: its window AND any of its words. */
-export function dayWhere<Where extends object>(ask: DayAsk, { today, column, open, zone }: DayColumn<Where>): { AND: (Where | { AND: Where[] } | { OR: (Where | { AND: Where[] })[] })[] } {
+export function dayWhere<Where extends object>(ask: DayAsk, { today, column, open, late, zone }: DayColumn<Where>): { AND: (Where | { AND: Where[] } | { OR: (Where | { AND: Where[] })[] })[] } {
   const within = (range: DayRange): Where =>
     column(
       zone
         ? { ...(range.from ? { gte: businessDayRange(range.from, zone).start } : {}), ...(range.to ? { lt: businessDayRange(range.to, zone).end } : {}) }
         : { ...(range.from ? { gte: midnight(range.from) } : {}), ...(range.to ? { lte: midnight(range.to) } : {}) },
     )
-  const words = ask.words.map((word): Where | { AND: Where[] } => {
-    if (word === 'none') return column(null)
+  const words = ask.words.flatMap((word): (Where | { AND: Where[] })[] => {
+    if (word === 'none') return [column(null)]
     const days = within(wordRange(word, today))
-    return word === 'late' && open ? { AND: [days, open] } : days
+    if (word !== 'late') return [days]
+    return [open ? { AND: [days, open] } : days, ...(late ? [late] : [])]
   })
   return { AND: [...(ask.from !== null || ask.to !== null ? [within({ from: ask.from, to: ask.to })] : []), ...(words.length > 0 ? [{ OR: words }] : [])] }
 }

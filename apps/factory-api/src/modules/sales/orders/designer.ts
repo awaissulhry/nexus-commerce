@@ -4,6 +4,7 @@ import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { WORK_ROLE } from '@nexus/factory-domain/people/by-customer/rules'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
+import type { FactoryClient } from '@nexus/factory-db'
 import { liveAssignmentsOf } from '../../../platform/auth/roles/assignments'
 import { assertSees, officeContextOf } from './access'
 import { putPeopleOnOrder, putPeopleOnRequest } from './people-writer'
@@ -92,7 +93,7 @@ export async function giveToDesigner(caller: CommandCaller, body: { readonly ord
  * owr-s2-f1: each customer's Factory designer — PortalSettings.factoryDesignerId when that person is an active office person, else its
  * backup (factoryDesignerBackupId) when active; a customer with neither has no entry.
  */
-export async function customersDesigners(tx: CommandTx, partyIds: readonly string[]): Promise<Map<string, string>> {
+export async function customersDesigners(tx: FactoryClient | CommandTx, partyIds: readonly string[]): Promise<Map<string, string>> {
   const parties = [...new Set(partyIds)]
   const slots = parties.length > 0 ? await tx.portalSettings.findMany({ where: { partyId: { in: parties } }, select: { partyId: true, factoryDesignerId: true, factoryDesignerBackupId: true } }) : []
   const wanted = [...new Set(slots.flatMap((slot) => [slot.factoryDesignerId, slot.factoryDesignerBackupId]).filter((value): value is string => value !== null))]

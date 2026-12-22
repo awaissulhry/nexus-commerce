@@ -440,7 +440,14 @@
         "customerSentDocument": "{customer} marked the document we asked for on {record} as sent",
         "customerSentMeasurements": "{customer} marked the measurements we asked for on {record} as sent",
         "customerAnsweredMessage": "{customer} marked our message on {record} as answered",
-        "customerDidTask": "{customer} marked our request on {record} as done"
+        "customerDidTask": "{customer} marked our request on {record} as done",
+        "cameIn": "{customer} sent an order: {record}",
+        "cameWithoutPrice": "{customer} sent {record}: it has no price yet, you set it",
+        "remindPrice": "{record} of {customer} waits for its price",
+        "remindDesign": "{record} of {customer} waits for its design"
+      },
+      "returns": {
+        "customerAsks": "{customer} wants to send something back: {record}"
       }
     },
     "fallback": "News on {record}",

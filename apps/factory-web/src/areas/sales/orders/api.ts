@@ -18,6 +18,7 @@ import type { AcceptShortWhy } from '@nexus/factory-domain/sales/orders/money-pl
 import { PRODUCT_TYPES } from '@nexus/factory-domain/product/styles/rules' // owr-a-f15b (W10): a line's kind
 import { messageFields } from '../../../lib/order-message/schema' // N32, N9 (owner round 2026-12-17, Session 3)
 import { waitsField } from '../../../lib/order-waits/schema' // N14
+import { lateSchema } from '../../../lib/production/late'
 
 /**
  * Every call of the sales order screens (SCR-038 list and board, SCR-039 the order studio), with the answer's shape
@@ -161,6 +162,8 @@ export const orderRowSchema = z.object({
   requestedDate: z.string().nullable(),
   promiseDate: z.string().nullable(),
   daysLate: z.number().nullable(),
+  /** Late by the one rule: which of the two it is, and its days. */
+  late: lateSchema.nullable().optional(),
   currency: z.string(),
   netAmount: z.number().optional(),
   grossAmount: z.number().optional(),
@@ -672,6 +675,8 @@ export const orderSchema = z.object({
   promiseDate: z.string().nullable(),
   originalPromiseDate: z.string().nullable(),
   daysLate: z.number().nullable(),
+  /** Late by the one rule: which of the two it is, and its days. */
+  late: lateSchema.nullable().optional(),
   priority: z.number(),
   noWithdrawal: z.boolean(),
   depositRequired: z.boolean(),

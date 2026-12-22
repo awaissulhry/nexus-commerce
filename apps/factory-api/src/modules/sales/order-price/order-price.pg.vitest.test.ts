@@ -1,10 +1,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
+import { callerFor } from '../../../core/command'
 import { useAbuseGuard } from '../../../platform/abuse/guard'
 import { usePortalOptions } from '../../../platform/auth/portal/service'
 import { freshGuard } from '../../../platform/auth/portal/testing/portal'
 import { addUser, Browser, enrolTotp, notBehindSystemClock, START, startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
+import { fanOut } from '../../../platform/notifications/fan-out'
+import { systemContext } from '../../../platform/outbox/system'
 import { inTenant, partnerWorld, signIn, type PartnerWorld, type Person } from '../../../platform/search/partner/testing/world'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 
@@ -23,6 +26,7 @@ let world: PartnerWorld
 let owner: Browser
 let sales: Browser
 let salesB: Browser
+let designer: Browser
 let buyer: Browser
 let viewer: Browser
 let buyerB: Browser
@@ -100,6 +104,7 @@ beforeAll(async () => {
   owner = await officePerson('olga.owner', 'owner')
   sales = await officePerson('sam.sales', 'sales')
   salesB = await officePerson('bruno.sales', 'sales', [P3])
+  designer = await officePerson('dina.designer', 'designer')
   buyer = await signIn(h, world, world.people.buyer)
   viewer = await signIn(h, world, world.people.viewer)
   buyerB = await signIn(h, world, betaBuyer)
@@ -117,7 +122,31 @@ afterAll(async () => {
   await h?.close()
 })
 
+/** The bells an event of this record rings: each person's sentence. */
+async function rung(type: string, subject: string): Promise<Record<string, string[]>> {
+  const row = await one(`SELECT * FROM "OutboxEvent" WHERE type = $1 AND subject = $2 ORDER BY "occurredAt" DESC LIMIT 1`, [type, subject])
+  await fanOut(callerFor(h.database, systemContext(world.tenantId, `test-${newId()}`)), { eventId: row.id, type: row.type, version: row.version, context: row.context, tenantId: row.tenantId, companyId: row.companyId, siteId: row.siteId, subject: row.subject, correlationId: row.correlationId, causationId: row.causationId, source: row.source, occurredAt: new Date(row.occurredAt).toISOString(), payload: row.payload } as never)
+  const out: Record<string, string[]> = {}
+  for (const note of await admin<{ email: string; messageKey: string }>(`SELECT u.email, n."messageKey" FROM "Notification" n JOIN "User" u ON u.id = n."userId" WHERE n."recordId" = $1 AND n."eventType" = $2`, [subject, type])) {
+    const who = note.email.split('.')[0]!
+    out[who] = [...(out[who] ?? []), note.messageKey]
+  }
+  return out
+}
+
 describe('a sent order without a price', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('rings once: who takes orders hears that it came, who sets prices hears that the price is missing, another customer’s people hear nothing', async () => {
+    const order = await sentOrder('Made-up suits that ring')
+    const bells = await rung('portal_order_request.sent', order.id)
+    expect(bells.olga).toEqual(['notifications.orders.cameWithoutPrice'])
+    expect(bells.sam).toEqual(['notifications.orders.cameIn'])
+    expect(bells.bruno).toBeUndefined()
+    // Taken back by the customer before anybody looked: the same news rings nobody any more.
+    const again = await sentOrder('Made-up suits taken back')
+    await force(`UPDATE "PortalOrderRequest" SET status = 'DRAFT' WHERE id = $1`, [again.id])
+    expect(await rung('portal_order_request.sent', again.id)).toEqual({})
+  })
+
   it('says who sets it to everybody who reads it, never an amount; only who sees prices opens the window and has the card', async () => {
     const order = await sentOrder('Made-up lion suits')
     const seen = await as(sales, 'GET', `${priceUrl('REQUEST', order.id)}/state`)
@@ -133,6 +162,47 @@ describe('a sent order without a price', { timeout: SLOW_TEST_TIMEOUT_MS }, () =
     await as(salesB, 'GET', `${priceUrl('REQUEST', order.id)}/state`, undefined, 404)
     const window = await as(owner, 'GET', priceUrl('REQUEST', order.id))
     expect(window).toMatchObject({ kind: 'REQUEST', heard: true, open: true, lines: [{ lineId: order.lineId, pieces: 2, price: null, listed: null, agreed: false }] })
+  })
+
+  it('"Remind" rings whoever has it, once in four hours; with the price there, there is nobody to remind', async () => {
+    const order = await sentOrder('Made-up suits to remind')
+    const press = { kind: 'REQUEST', recordId: order.id, what: 'PRICE' }
+    const first = await as(sales, 'POST', '/sales/orders/remind', press)
+    expect(first.who.length).toBeGreaterThan(0)
+    expect((await rung('open_order_point.reminded', order.id)).olga).toEqual(['notifications.orders.remindPrice'])
+    expect((await as(sales, 'POST', '/sales/orders/remind', press)).at).toBe(first.at)
+    expect(await admin(`SELECT id FROM "OutboxEvent" WHERE type = 'open_order_point.reminded' AND subject = $1`, [order.id])).toHaveLength(1)
+    await as(salesB, 'POST', '/sales/orders/remind', press, 404)
+    await as(sales, 'POST', '/sales/orders/remind', { ...press, what: 'DESIGN' }, 409)
+    await setPrice(order, '620', false)
+    await as(sales, 'POST', '/sales/orders/remind', press, 409)
+  })
+
+  it('before the work starts: who has the design, from nobody to the wanted change; the customer’s words only for who reads them', async () => {
+    const order = await sentOrder('Made-up suits to draw')
+    const url = `/sales/orders/requests/${order.id}/before-work`
+    const design = async (who: Browser = sales) => (await as(who, 'GET', url)).design
+    expect(await as(sales, 'GET', url)).toMatchObject({ design: { step: 'NOBODY', designer: null, version: 0, words: null }, day: { wanted: null } })
+    await as(salesB, 'GET', url, undefined, 404)
+    const dina = await one<{ id: string; name: string }>(`SELECT id, "displayName" AS name FROM "User" WHERE email LIKE 'dina.designer.%'`)
+    await as(sales, 'POST', '/sales/orders/designer', { requestIds: [order.id], userId: dina.id })
+    expect(await design()).toMatchObject({ step: 'DESIGNER', designer: dina, version: 0 })
+    await force(`INSERT INTO "DesignerPass" (id, "tenantId", "partyId", "userId", "recordType", "recordId", kind, state, "createdById", "updatedAt", "threadId", "messageId") VALUES ($1, $2, $3, $4, 'PortalOrderRequest', $5, 'DESIGN', 'WAITS', $4, now(), $6, $7)`, [newId(), world.tenantId, world.p1, dina.id, order.id, newId(), newId()])
+    expect(await design()).toMatchObject({ step: 'OFFICE', designer: dina, version: 1 })
+    // The customer answers with a change (made-up: the answer of a price ask, as if it had been about the design).
+    await force(`UPDATE "DesignerPass" SET state = 'SENT', "movedAt" = now(), "movedById" = $2 WHERE "recordId" = $1`, [order.id, dina.id])
+    await setPrice(order, '620')
+    const [ask] = await asksOn(order.id)
+    await force(`UPDATE "ApprovalRequest" SET kind = 'ARTWORK' WHERE id = $1`, [ask!.id])
+    expect(await design()).toMatchObject({ step: 'CUSTOMER', approvalId: ask!.id, words: null })
+    await force(`UPDATE "ApprovalRequest" SET status = 'REFUSED', answer = 'Made-up: a bigger lion', "answeredAt" = now() WHERE id = $1`, [ask!.id])
+    expect(await design()).toMatchObject({ step: 'CHANGE', words: 'Made-up: a bigger lion' })
+    expect(await design(designer)).toMatchObject({ step: 'CHANGE', words: null })
+    // One press passes it on: the designer has it again; taken back, it is the office's again.
+    const { pass } = await as(sales, 'POST', `/threads/PortalOrderRequest/${order.id}/designer-passes/show`, { userId: dina.id, approvalRequestId: ask!.id }, 201)
+    expect(await design()).toMatchObject({ step: 'DESIGNER', designer: dina })
+    await as(sales, 'POST', `/designer-passes/${pass.id}/undo`, { version: pass.version })
+    expect(await design()).toMatchObject({ step: 'CHANGE' })
   })
 
   it('one press sets it and asks the customer; the money stays with who sees prices; taken back, all is as it was', async () => {

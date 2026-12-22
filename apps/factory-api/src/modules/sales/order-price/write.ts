@@ -1,4 +1,4 @@
-import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { AGREED_WORDS, priceText, samePrice } from '@nexus/factory-domain/pricing/agreed'
@@ -9,6 +9,7 @@ import { isAnswered, type ApprovalStatus } from '@nexus/factory-domain/approvals
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { NOT_A_PRICE_HOLDER } from '../brand-prices/store'
 import { applyAmendment } from '../orders/amend'
 import { prepareRevisedAsk } from '../orders/ask-revised'
 import { PRICES_WRITE_WORDS } from '../../pricing/prices-writes'
@@ -45,6 +46,8 @@ function pricedLines(facts: PriceFacts, body: SetOrderPriceBody): Priced[] {
     if (!line || named.has(entry.lineId)) throw new NotFoundError(LINE_GONE)
     named.add(entry.lineId)
     if (line.version !== entry.version) throw new ConflictError(AGREED_WORDS.stale.en)
+    // The contract leaves a price out only for who may not see it, and they never come this far.
+    if (entry.price === undefined) throw new ForbiddenError(NOT_A_PRICE_HOLDER)
     const price = priceText(entry.price)
     return { version: line.version, line: { lineId: line.lineId, before: line.price, byHand: line.byHand, price }, changes: !samePrice(line.price, price) }
   })

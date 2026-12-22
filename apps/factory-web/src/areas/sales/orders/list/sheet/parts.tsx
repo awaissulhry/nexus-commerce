@@ -41,6 +41,7 @@ import { DeptDots } from '../../../../../lib/orders-sheet/view/DeptDots'
 import type { SheetDepartmentStep } from '../../../../../lib/orders-sheet/model'
 import { dockClick } from '../../../../../lib/last-message-cell/view/LastMessageCell'
 import type { Unread } from '../../../../../lib/last-message-cell/model'
+import { lateKeyOf, lateOfOrder } from '../../../../../lib/production/late'
 import '../../../../../lib/orders-sheet/view/office-cards.css'
 // ---- end owr-s2-34
 // ---- end F-CW-102
@@ -387,17 +388,17 @@ function WhereLine({ row, t, s, first, title, prefix, doorHref, now, dots = true
  * lateFlag) — the order is late (red clock "Late"; its days late are the hint), else restricted on the floor (red lock "Restricted"),
  * else a quiet "—". The customer's urgency and our priority keep their own column (Customer urgency, in Customise).
  */
-export function urgencyFlagOf(row: Pick<OrderRow, 'daysLate' | 'restricted'>): 'late' | 'restricted' | null {
-  if ((row.daysLate ?? 0) > 0) return 'late'
+export function urgencyFlagOf(row: Pick<OrderRow, 'daysLate' | 'late' | 'restricted'>): 'late' | 'restricted' | null {
+  if (lateOfOrder(row)) return 'late'
   return row.restricted === true ? 'restricted' : null
 }
 
 export function UrgencyFlagCell({ row, t, s }: { row: OrderRow; t: Translate; s: Translate }) {
   const flag = urgencyFlagOf(row)
   if (!flag) return <span className="fw-sheet-quiet">—</span>
-  const late = flag === 'late'
+  const late = flag === 'late' ? lateOfOrder(row) : null
   const words = late ? s('office.chip.late') : s('design.restricted')
-  const hint = late ? t('list.daysLate', { count: row.daysLate ?? 0 }) : s('design.restrictedHint')
+  const hint = late ? t(lateKeyOf('list', late), { count: late.days }) : s('design.restrictedHint')
   return (
     <span className={`fw-oc-flag ${departmentToneClass('red')}`} title={hint} data-flag={flag}>
       {late ? <Clock size={12} aria-hidden /> : <Lock size={12} aria-hidden />}
@@ -438,7 +439,7 @@ export function QCardHead({ href, number, subject, promised, picture }: { href: 
  * and On hold, without the department bar), Late, Restricted. Nothing to say: nothing drawn (no empty line).
  */
 export function QCardChips({ row, t, s, prefix, doorHref }: { row: OrderRow; t: Translate; s: Translate; prefix?: string; doorHref?: ((requestId: string) => string) | null }) {
-  const late = (row.daysLate ?? 0) > 0
+  const late = lateOfOrder(row)
   const restricted = row.restricted === true
   const where = stageChipOf(row) ? <WhereItIsCell row={row} t={t} s={s} qcard prefix={prefix} doorHref={doorHref ?? null} /> : null
   if (!where && !late && !restricted) return null
@@ -446,7 +447,7 @@ export function QCardChips({ row, t, s, prefix, doorHref }: { row: OrderRow; t: 
     <span className="fw-sheet-qcard-c">
       {where}
       {late && (
-        <span className={`fw-oc-flag ${departmentToneClass('red')}`} title={t('list.daysLate', { count: row.daysLate ?? 0 })} data-flag="late">
+        <span className={`fw-oc-flag ${departmentToneClass('red')}`} title={t(lateKeyOf('list', late), { count: late.days })} data-flag="late">
           <Clock size={12} aria-hidden />
           {s('office.chip.late')}
         </span>

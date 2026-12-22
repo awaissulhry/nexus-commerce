@@ -23,7 +23,8 @@ import { brandRequestWhere } from '../../production/brand-requests/read'
 import { officeContextOf } from './access'
 import { customerUrgencyWhere } from './customer-urgency'
 import { limitedToSomeCustomers } from './customers'
-import { depositOpenWhere, lateWhere, whereOf } from './orders'
+import { floorSaysOf, lateWhere } from './late'
+import { depositOpenWhere, whereOf } from './orders'
 import { phaseCountsByParty } from './production-columns'
 import { asDay, dayOf, type Reader } from './store'
 
@@ -111,8 +112,8 @@ export async function partyWorkKeys(client: Reader, context: OfficeContext, toda
 
   // K1–K2: the seven phases (cw S1's counter; a customer with no order is absent from its map).
   for (const [partyId, phases] of await phaseCountsByParty(client, scoped())) of(partyId).phases = { ...phases }
-  // K3: late (the promise passed, not shipped yet).
-  for (const row of await client.salesOrder.groupBy({ by: ['partyId'], where: scoped(lateWhere(today)), _count: { _all: true } })) of(row.partyId).late = row._count._all
+  // K3: late, by the lists' one rule (./late).
+  for (const row of await client.salesOrder.groupBy({ by: ['partyId'], where: scoped(lateWhere(today, await floorSaysOf(client))), _count: { _all: true } })) of(row.partyId).late = row._count._all
   // K4: the requests to answer, the oldest first (its id is the review window's door); none reached: none.
   const reach = brandRequestWhere(actor)
   if (reach) {

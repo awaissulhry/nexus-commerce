@@ -5,6 +5,7 @@ import type { Translate } from '../../i18n/messages'
 import type { PromiseCellModel } from '../model'
 import { useCellWords } from '../words'
 import { DoorCell } from './DoorCell'
+import { lateKeyOf } from '../../production/late'
 import '../order-cells.css'
 
 /**
@@ -22,7 +23,7 @@ export function PromiseCell({ cell, t }: { cell: PromiseCellModel; t: Translate 
         <DoorCell door={cell.door} t={t}>
           {cell.day}
         </DoorCell>
-        {cell.lateDays !== null && cell.lateDays !== undefined && cell.lateDays > 0 && <Tag tone="danger">{words.orders('list.daysLate', { count: cell.lateDays })}</Tag>}
+        {cell.late ? <Tag tone="danger">{words.orders(lateKeyOf('list', cell.late), { count: cell.late.days })}</Tag> : null}
       </span>
     ) : (
       // cw fx5 (walk W-14): "No promise" / "Nessuna data promessa" wraps inside the cell (quieter, two lines), never cut.

@@ -36,7 +36,7 @@ import { officeDraftHref } from '../../customers/record/drafts/model'
 import { confirmDraft, createOfficeDraft, makeDraftStyle, officeDraftPort, readOfficeRequest, requestPreviewsRoute, restrictRequest, type ConfirmAnswer, type OfficeRead } from './api'
 import { useConfirmUndo } from './use-confirm-undo'
 import { useConfirmOrder } from './use-confirm-order' // owb-of5 step 4: the ONE Confirm window's state and send (the promised day)
-import { OfficeDraftView } from './view/OfficeDraftView'
+import { BEFORE_CONFIRM_TABS, OfficeDraftView } from './view/OfficeDraftView'
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
 import { officeFileRoutes } from '../../../_shared/record-thread/file-acts-api'
 // ---- owb-of5 step 1 (L3: Draft and Sent keep this page; of5 puts the order band on it): the band's read (owb-of1 Shape) and the picture's ports
@@ -49,6 +49,8 @@ import { requestHeadOf, requestTitleOf } from './request-title' // owr-s2-42 ite
 import { useFlowWords } from '../record/flow-words' // owr-s2-42 item 3: "New order", "Draft order" (the band's words)
 import { abilitiesOf, recordTabs, type RecordTab } from '../model' // owr-s2-4 (C-O7)
 import { useSetPrice } from '../price/use-set-price'
+import { BeforeWorkCard } from '../before-work/BeforeWorkCard'
+import { requestPiecesOf } from '../before-work/pieces'
 import { officeWaitDoorsOf, useOrderPage, withPageFacts } from '../record/page/use-order-page' // N14, N15, N32 (owner round 2026-12-17, Session 3)
 import { pictureSetSeen } from '../../../../lib/record-picture/changed' // N9
 import { ADD_TERM, draftAddDoorOf, withoutAddTerm } from '../../../../lib/order-draft/add-door' // owr-s2-fl1 row 1: S4's add=1 door
@@ -859,13 +861,13 @@ function OfficeDraftContainer() {
   // ---- end owr-s2-fl1 row 1
   // ---- N14, N15, N32 (owner round 2026-12-17, Session 3): the message card, "not read" and "Things that wait" of a Draft / Sent order — the
   // confirmed order's own parts; a row opens this page's Files or Changes tab (a tab this reader has), else its words.
-  const tabsOfReader = useMemo(() => recordTabs(abilitiesOf(session.permissions)), [session.permissions])
+  const tabsOfReader = useMemo(() => recordTabs(abilitiesOf(session.permissions)).filter((tab) => BEFORE_CONFIRM_TABS.includes(tab)), [session.permissions])
   const toTab = useCallback((tab: RecordTab) => (requestId ? router.replace(`${officeDraftHref(prefix, requestId)}${tab === 'overview' ? '' : `&tab=${tab}`}`, { scroll: false }) : undefined), [router, prefix, requestId])
   // The price of a sent order: its window over the page, for who sets prices.
   const { open: setPrice, window: priceWindow } = useSetPrice({ kind: 'REQUEST', recordId: record?.request.status === 'SENT' ? record.request.id : null, permissions: session.permissions, onDone: () => void read() })
   const waitDoors = useMemo(() => {
-    const doors = officeWaitDoorsOf({ tabs: tabsOfReader, toTab, openRequest: null, setPrice })
-    return { ...doors, APPROVAL: doors.CHANGE_REQUEST } // a Draft / Sent order has no Production dates: every yes waits in Changes
+    // Before the Confirm there are three tabs; a question to the customer stands in "Before the work starts" on the Overview.
+    return { ...officeWaitDoorsOf({ tabs: tabsOfReader, toTab, openRequest: null, setPrice }), APPROVAL: () => ({ run: () => toTab('overview') }) }
   }, [tabsOfReader, toTab, setPrice])
   const page = useOrderPage({
     api,
@@ -878,9 +880,28 @@ function OfficeDraftContainer() {
     permissions: session.permissions,
     search,
     doors: waitDoors,
-    onAllChanges: tabsOfReader.includes('changes') ? () => toTab('changes') : null,
+    onAllChanges: null, // what changed begins with the Confirm
   })
   // ---- end N14
+  // "Before the work starts": the four things of an order that is not confirmed yet, each with who has it.
+  const piecesNow = useMemo(() => (record ? requestPiecesOf(record.request, t) : null), [record, t])
+  const beforeWork =
+    record && requestId && piecesNow && (record.request.status === 'DRAFT' || record.request.status === 'SENT') ? (
+      <BeforeWorkCard
+        requestId={record.request.id}
+        customer={office?.request.party.name ?? band?.party.name ?? ''}
+        version={`${record.request.version}:${band?.version ?? 0}:${design.model?.state ?? ''}`}
+        pieces={piecesNow}
+        linesHref={`${officeDraftHref(prefix, record.request.id)}&tab=lines`}
+        holdHref={band?.customerOnHold && office ? `${prefix}/sales/customers/${encodeURIComponent(office.request.party.id)}?tab=terms` : null}
+        setPrice={setPrice}
+        look={design.model?.send ? { held: design.model.send.held, onLook: design.model.send.onSend } : null}
+        onChanged={() => {
+          design.reread()
+          readOffice(record.request.id)
+        }}
+      />
+    ) : null
   const view = (
     <OfficeDraftView
       thread={thread}
@@ -912,6 +933,7 @@ function OfficeDraftContainer() {
         done,
         band, // owb-of5
         page: record ? page : null, // N14, N15, N32 (Session 3)
+        beforeWork,
         design: design.model, // owr-s1-r5-3
         // owr-s2-f1 (finish row 3): Give the graphics to the designer — one press (orders.manage, as Add people), then the band again.
         designerGive: record && manages ? { busy: giveBusy.busy, problem: giveBusy.problem, onGive: giveDesigner } : null,

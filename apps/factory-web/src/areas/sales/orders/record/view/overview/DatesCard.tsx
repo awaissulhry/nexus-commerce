@@ -37,6 +37,7 @@ import { say as sayWords } from '../../overview/model'
 import { waitDatesOf, type WaitDate } from '../../overview/dates'
 import { printedOnceOf } from '../../print/model' // owr-s2-reprint: the Printed step reads the ONE first-print fact
 import { stillPacking } from '../../production/flow-now'
+import { lateOfOrder } from '../../../../../../lib/production/late'
 // ---- end F-OO-146
 
 /**
@@ -138,6 +139,7 @@ function Dates({ order, model, actions, waiting }: { order: Order; model: OrderR
     if (value.kind === 'same') return t('dates.planSame', { date: day(value.date) })
     return t(value.kind === 'after' ? 'dates.planAfter' : 'dates.planBefore', { date: day(value.date), days: value.days })
   }
+  const late = lateOfOrder(order)
   return (
     <OverviewCard
       className="fw-so-dates"
@@ -147,8 +149,8 @@ function Dates({ order, model, actions, waiting }: { order: Order; model: OrderR
       {...(model.flow
         ? {
             icon: <CalendarDays aria-hidden />,
-            tone: (order.daysLate ?? 0) > 0 ? ('red' as const) : ('emerald' as const),
-            answer: (order.daysLate ?? 0) > 0 ? <b>{f('lm.dates.late')}</b> : promise ? <>{f('lm.dates.promised')} <b>{day(promise.date)}</b>.</> : f('lm.dates.none'),
+            tone: late ? ('red' as const) : ('emerald' as const),
+            answer: late ? <b>{late.why === 'DAY_OVER' ? f('lm.dates.late') : f('lm.dates.floorSays', { count: late.days })}</b> : promise ? <>{f('lm.dates.promised')} <b>{day(promise.date)}</b>.</> : f('lm.dates.none'),
           }
         : {})}
       aside={model.flow ? <CardInfo title={t('overview.dates.title')}>{f('owr.info.dates')}</CardInfo> /* owr-s2-16: the card's ⓘ */ : 
@@ -173,7 +175,7 @@ function Dates({ order, model, actions, waiting }: { order: Order; model: OrderR
               <dd>
                 {promise ? (
                   <>
-                    {day(promise.date)} <LateFlag daysLate={order.daysLate} />
+                    {day(promise.date)} <LateFlag late={late} />
                   </>
                 ) : order.status === 'PENDING_APPROVAL' ? (
                   <span className="fw-so-hint">{f('lm.draft.promisedLater')}</span>

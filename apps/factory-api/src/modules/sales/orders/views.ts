@@ -15,6 +15,7 @@ import { Dec, HUNDRED } from '@nexus/factory-domain/tax/decimal'
 import { serverClock } from '../../../core/time'
 import { depositViewOf, DEPOSIT_COLUMNS } from '../deposits/deposits'
 import { readCancelFacts } from './impact'
+import { floorSaysOf, orderLateOf } from './late'
 import { dayOf, dayOrNull, moveFactsOf, readOrderFacts, type OrderFacts, type OrderRow, type Reader } from './store'
 // B-OP-023 (order page plan N5): each shipment's carrier, tracking, DDT and whether its number may be typed in place.
 import { readShipmentDetails, type ShipmentDetails, type ShipmentLink } from './store'
@@ -740,6 +741,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
     promiseDate,
     originalPromiseDate: dayOrNull(order.originalPromiseDate),
     daysLate: daysLate(order.status, promiseDate, today),
+    late: orderLateOf({ id: order.id, status: order.status, promiseDate }, today, await floorSaysOf(db, [order.id])),
     priority: order.priority,
     noWithdrawal: order.noWithdrawal,
     depositRequired: order.depositRequired,

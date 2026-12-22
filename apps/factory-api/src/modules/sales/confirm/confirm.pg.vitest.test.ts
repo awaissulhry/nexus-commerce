@@ -50,14 +50,16 @@ const idOf = (key: string) => seedUuid(ns, key)
 const A = { tenant: idOf('tenant'), companyA: idOf('company:A'), siteA1: idOf('site:A1'), customer: idOf('party:P1') }
 
 const grant = (permissions: Permission[]): Grant => ({ permissions, companies: 'all', sites: 'all', parties: 'all' })
-const office = (grants: Grant[]): SessionContext => ({ audience: 'office', tenantId: A.tenant, actorId: newId(), grants })
+/** The person behind the session "sales": a rule may name them. */
+const SALES_ID = newId()
+const office = (grants: Grant[], actorId = newId()): SessionContext => ({ audience: 'office', tenantId: A.tenant, actorId, grants })
 const fromTemplate = (key: string): Permission[] => {
   const template = templateOf(key)!
   return [...template.permissions, ...template.grains.map((grain) => grainPermission(grain) as Permission)]
 }
 const SESSIONS: Record<string, SessionContext> = {
   // The real Sales template: orders.manage and production.print.start, never product.styles.manage.
-  sales: office([grant(fromTemplate('sales'))]),
+  sales: office([grant(fromTemplate('sales'))], SALES_ID),
   // Reads orders, may not confirm one.
   reader: office([grant(['orders.view'])]),
 }
@@ -253,7 +255,7 @@ describe('a confirm taken back', () => {
     await admin(`UPDATE "SalesOrder" SET "priorityLevel" = 'URGENT', "urgentReason" = 'Made-up race on Sunday' WHERE id = $1`, [urgent])
     const rule = newId()
     // It names Sales itself, who may not say its own yes: the order waits, and nobody is asked (the test's people are no real users).
-    await force(`INSERT INTO "ApprovalRule" (id, "tenantId", "companyId", kind, name, condition, "approverUserId", active, "effectiveFrom", "updatedAt") VALUES ($1, $2, $3, 'SALES_ORDER', 'Made-up: urgent orders', $4, $5, true, now() - interval '1 day', now())`, [rule, A.tenant, A.companyA, JSON.stringify({ combinator: 'and', rows: [{ id: 'r1', field: 'priorityLevel', operator: 'eq', value: 'URGENT' }] }), SESSIONS.sales!.actorId])
+    await force(`INSERT INTO "ApprovalRule" (id, "tenantId", "companyId", kind, name, condition, "approverUserId", active, "effectiveFrom", "updatedAt") VALUES ($1, $2, $3, 'SALES_ORDER', 'Made-up: urgent orders', $4, $5, true, now() - interval '1 day', now())`, [rule, A.tenant, A.companyA, JSON.stringify({ combinator: 'and', rows: [{ id: 'r1', field: 'priorityLevel', operator: 'eq', value: 'URGENT' }] }), SALES_ID])
     try {
       const again = async (id: string) => {
         const look = await ok('sales', 'GET', `${orderUrl(id)}/confirm/look`)
@@ -325,5 +327,40 @@ describe('the start of the work taken back', () => {
     const acts = (await ok('sales', 'GET', `${orderUrl(id)}/take-backs`)).acts as Json[]
     expect(acts.map((act) => act.kind).sort()).toEqual(['CONFIRM', 'PRINT'])
     expect(acts.every((act) => act.door.held !== null && act.door.stands.length > 0)).toBe(true)
+  })
+})
+
+describe('late, the one rule of every page of Sales', () => {
+  it('the floor’s word makes an order late before its day is over; the lists, their numbers and the order’s page say the same; an answer ends it', async () => {
+    const id = await confirmedOrder()
+    await printOrder(id)
+    const [basket] = await basketsOf(id)
+    const [site] = await admin<{ siteId: string; workOrderId: string }>(`SELECT w."siteId", b."workOrderId" FROM "Bundle" b JOIN "WorkOrder" w ON w.id = b."workOrderId" WHERE b.id = $1`, [basket!.id])
+    const lateNow = async () => {
+      const list = await ok('sales', 'GET', '/sales/orders?late=true&limit=100')
+      const bar = await ok('sales', 'GET', `/sales/orders?f=${encodeURIComponent('promised:late')}&limit=100`)
+      const sheet = await ok('sales', 'GET', '/sales/orders/sheet?limit=100')
+      const board = await ok('sales', 'GET', '/sales/orders/board')
+      const own = (await ok('sales', 'GET', orderUrl(id))).order
+      const ids = (rows: Json[]) => rows.map((row) => row.id as string).sort()
+      expect(ids(bar.orders)).toEqual(ids(list.orders))
+      expect((board.tiles as Json[]).find((tile) => tile.key === 'late')?.count).toBe(list.orders.length)
+      expect(sheet.tiles.late).toBe(list.orders.length)
+      const row = (sheet.rows as Json[]).find((entry) => entry.id === id)!
+      expect(row.late).toEqual(own.late)
+      expect(row.news.late).toBe(own.late !== null)
+      expect((list.orders as Json[]).find((entry) => entry.id === id)?.late ?? null).toEqual(own.late)
+      return own.late as Json | null
+    }
+    expect(await lateNow()).toBeNull()
+    const warning = newId()
+    await force(`INSERT INTO "FloorLateWarning" (id, "tenantId", "siteId", "workOrderId", "bundleId", days, reason, state, "updatedAt") VALUES ($1, $2, $3, $4, $5, 2, 'MATERIAL', 'OPEN', now())`, [warning, A.tenant, site!.siteId, site!.workOrderId, basket!.id])
+    expect(await lateNow()).toEqual({ why: 'FLOOR_SAYS', days: 2 })
+    // The day that is over is a fact: it goes before what the floor expects.
+    await force(`UPDATE "SalesOrder" SET "promiseDate" = (now() - interval '4 days')::date WHERE id = $1`, [id])
+    expect(await lateNow()).toMatchObject({ why: 'DAY_OVER' })
+    await force(`UPDATE "SalesOrder" SET "promiseDate" = '2099-03-01' WHERE id = $1`, [id])
+    await force(`UPDATE "FloorLateWarning" SET state = 'KEPT', "answeredAt" = now(), "answeredById" = $2 WHERE id = $1`, [warning, SALES_ID])
+    expect(await lateNow()).toBeNull()
   })
 })

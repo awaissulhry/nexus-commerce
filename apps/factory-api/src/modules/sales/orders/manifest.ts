@@ -102,6 +102,8 @@ export const manifest = defineManifest({
   'POST /sales/order-requests/:requestId/seen': ORDER_READ,
   'POST /sales/order-requests/:requestId/unread': ORDER_READ,
   'GET /sales/orders/requests/:requestId/band': ORDER_READ,
+  'GET /sales/orders/requests/:requestId/before-work': ORDER_READ,
+  'POST /sales/orders/remind': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
   'POST /sales/orders/:orderId/restrict': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
   'GET /sales/orders/:orderId/payment-notices': { audiences: ['office'], permission: 'orders.view', scope: 'record' },
   'POST /sales/orders/:orderId/payment-notices/:noticeId/answer': { audiences: ['office'], permission: 'payments.record', scope: 'record' },

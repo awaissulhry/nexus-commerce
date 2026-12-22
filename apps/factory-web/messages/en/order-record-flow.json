@@ -505,7 +505,9 @@
       "promised": "Promised for",
       "none": "No promised date yet.",
       "left": "Left the factory",
-      "lateFlag": "Late"
+      "lateFlag": "Late",
+      "floorSays_one": "The floor says {count} day late",
+      "floorSays_other": "The floor says {count} days late"
     },
     "band": {
       "people_one": "{count} person",
@@ -530,14 +532,7 @@
     },
     "draft": {
       "where": "Where it is now",
-      "asks": "Asks & changes",
-      "onUs": "Waiting on us",
-      "waitsConfirm": "The order waits for your confirmation",
-      "confirmAtTop": "Confirm the order… is at the top of the page",
       "yourTurn": "your turn",
-      "stillOpen": "Still open",
-      "openLines": "Open Lines",
-      "dates": "Next dates",
       "wanted": "Wanted for",
       "notGiven": "Not given",
       "promisedLater": "Set when the order is confirmed",
@@ -778,23 +773,7 @@
       "head": "With sales"
     },
     "draftTabs": {
-      "production": "Production",
-      "changes": "Changes",
-      "money": "Money",
-      "shipments": "Shipments",
       "files": "Files",
-      "now": "Production now",
-      "waiting": "Waiting",
-      "waits_one": "{count} thing waits: {count} still to do.",
-      "waits_other": "{count} things wait: {count} still to do.",
-      "nothingWaits": "Nothing waits.",
-      "holdsOnProduction": "Holds and dates are on Production.",
-      "whatChanged": "What changed",
-      "noChange": "No change yet.",
-      "noPrice": "No factory price yet.",
-      "planStarts": "The payment plan starts when the price is set.",
-      "notShipped": "Not shipped yet.",
-      "noPieceReady": "No piece is ready.",
       "noFiles": "No files yet, and nothing is asked.",
       "filesCount_one": "{count} file.",
       "filesCount_other": "{count} files."

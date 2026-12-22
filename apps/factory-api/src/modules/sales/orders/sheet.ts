@@ -36,7 +36,7 @@ import { ownOrdersOf } from './on-the-order'
 import { designerFollowed } from './designer-helps' // owr-s2-2: "With the designer" through the ONE rule
 // owb-of2: the customer's own columns only through S1's ONE reader.
 import { ownColumnsOf, type RecordOwnColumns } from '../own-columns/read'
-import { lateWhere } from './orders'
+import { floorSaysOf, lateWhere, orderLateOf } from './late'
 import { ordersStillPacking } from '../../production/baskets/board-store'
 import { orderProductionColumns, type ProductionColumns } from './production-columns'
 import type { OrderSheetQuery, SheetLineView, SheetRowView } from './sheet-contract'
@@ -281,7 +281,7 @@ async function tilesOf(client: Reader, actor: Actor, orders: Prisma.SalesOrderWh
     waitingForPrint: await count({ AND: [shownStepWhere(['CONFIRMED']), { prints: { none: STANDING_PRINT } }] }),
     inProduction: await count(shownStepWhere(['IN_PRODUCTION'])),
     problems,
-    late: await count(lateWhere(today)),
+    late: await count(lateWhere(today, await floorSaysOf(client))),
     readyToShip: await count(shownStepWhere(['READY'])),
   }
 }
@@ -297,6 +297,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
   const requestRows = page.flatMap((entry) => (entry.kind === 'REQUEST' ? [entry.row] : []))
   const orderFacts = await orderFactsOf(client, context, actor, own, orderRows, today)
   const requestFacts = await requestFactsOf(client, actor, requestRows, today)
+  const floor = await floorSaysOf(client, orderRows.map((row) => row.id))
   const scopes = unique(page.map((entry) => `${entry.row.partyId}|${entry.row.companyId}`))
   const onHold = new Set<string>()
   for (const key of scopes) {
@@ -337,7 +338,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
       const row = entry.row
       const facts = orderFacts.of.get(row.id)!
       const promised = dayOrNull(row.promiseDate)
-      const late = daysLate(row.status as SalesOrderStatus, promised, today)
+      const late = orderLateOf({ id: row.id, status: row.status as SalesOrderStatus, promiseDate: promised }, today, floor)
       const design = orderFacts.design.get(row.id) ?? null
       // owr-s5-f1011 (row 40, the lead's Q4): the problem flag behind the work orders' wall (the same wall as `openIssues`): false without it.
       const seesProblems = mayOn(context, WORKORDERS_VIEW, scope)
@@ -355,7 +356,8 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
         factStatus: row.status as SalesOrderStatus, // N16: the facts, for the step window
         wantedFor: dayText(row.requestedDate),
         promised,
-        daysLate: late,
+        daysLate: daysLate(row.status as SalesOrderStatus, promised, today),
+        late,
         where: { stage: facts.production?.stage ?? null, health: facts.production?.health ?? null, held: facts.production?.held ?? false },
         picture,
         news: {
@@ -367,7 +369,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
           withDesigner: designers.has(row.id) && design !== 'APPROVED',
           design,
           problems: facts.production?.openIssues ?? 0,
-          late: (late ?? 0) > 0,
+          late: late !== null,
           label: facts.label,
           // N16: the next real act follows the facts' life, never a hand step's.
           // An order whose confirm was taken back waits for our yes: "Confirm" is its next act, unless somebody else has to say yes first.
@@ -403,6 +405,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
       wantedFor: dayText(row.requestedDate),
       promised: null,
       daysLate: null,
+      late: null,
       where: null,
       picture,
       news: {

@@ -11,7 +11,7 @@ import { DraftOverview, rowPiecesOf } from './view/DraftOverview'
 
 /**
  * owb-of-lm14 (LOOK MATCH B11; prototype rec.js orderBody for a Sent order, SEED-SO-0108) — a Draft/Sent order on its office page opens on
- * the order page's Overview (the same parts, read only): Where it is now, Asks & changes with ONE door (Confirm the order…), Next dates,
+ * the order page's Overview (the same parts, read only): Where it is now, "Before the work starts", what the customer wrote,
  * Linked records, Order facts; its Lines tab is the draft form (every write, L2/L3); a design case keeps today's one page.
  */
 
@@ -22,28 +22,21 @@ const base = { record, life: 'SENT' as const, number: 'SEED-RQ-0001', customer: 
 
 describe('owb-of-lm14: the Draft/Sent order\'s Overview', () => {
   it('Where it is now says the life ("Sent."), its steps, the next box with its facts, the lines "Not started"', () => {
-    const out = html(createElement(DraftOverview, { ...base, confirm: { held: null, onOpen: () => undefined } }))
+    const out = html(createElement(DraftOverview, base))
     expect(out).toContain('Where it is now')
     expect(out).toContain('Sent.')
     expect(out).toContain('Read it and confirm the order.')
-    expect(out).toContain('Open points')
     expect(out).toContain('Not started')
   })
-  it('Asks & changes: the order waits for your confirmation — your turn, ONE door: Confirm the order…', () => {
-    const out = html(createElement(DraftOverview, { ...base, confirm: { held: null, onOpen: () => undefined } }))
-    expect(out).toContain('The order waits for your confirmation')
-    expect(out).toContain('your turn')
-    expect(out).toContain('Confirm the order…')
-  })
-  it('a reader who may not confirm reads no such row and no door', () => {
-    const out = html(createElement(DraftOverview, { ...base, confirm: null }))
-    expect(out).not.toContain('The order waits for your confirmation')
+  it('"Before the work starts" stands right under it, before what the customer wrote; the page gives the card, for it reads', () => {
+    const out = html(createElement(DraftOverview, { ...base, beforeWork: createElement('p', null, 'the four lines') }))
+    expect(out.indexOf('Where it is now')).toBeLessThan(out.indexOf('the four lines'))
+    expect(out.indexOf('the four lines')).toBeLessThan(out.indexOf('Linked records'))
+    // One Confirm on the page: the band's.
     expect(out).not.toContain('Confirm the order…')
   })
-  it('Next dates, Linked records (the customer) and Order facts in words; no amount anywhere', () => {
-    const out = html(createElement(DraftOverview, { ...base, confirm: null }))
-    expect(out).toContain('Wanted for')
-    expect(out).toContain('Set when the order is confirmed')
+  it('Linked records (the customer) and Order facts in words; no amount anywhere', () => {
+    const out = html(createElement(DraftOverview, base))
     expect(out).toContain('Brand Alpha S.r.l.')
     expect(out).toContain('PO-ESEMPIO-1')
     expect(out).not.toMatch(/€|EUR/)
@@ -60,16 +53,15 @@ describe('owb-of-lm14: the page — tabs on the real page only; every write on L
   it('the design\'s tabs only with the picture\'s ports (the real page); a design case keeps today\'s page', () => {
     const view = read('./view/OfficeDraftView.tsx')
     expect(view).toContain('const body = model.picture ? (')
-    // owr-s2-4 (C-O7, pin moved): the design's seven tabs (by recordTabs) — Lines is the draft form, Overview the order's parts, the later
-    // tabs the design's words for an order before the yes (DraftTab); a design case keeps Overview · Lines.
-    // Session 2 PR 4 (pin moved): Lines is the ONE page with THE grid, for a Draft and a SENT order.
-    expect(view).toContain("{tab === 'lines' ? (\n        page\n      ) : tab !== 'overview' ? (\n        <DraftTab\n          tab={tab}")
-    expect(view).toContain("const shownTabs: readonly RecordTab[] = model.tabs ?? ['overview', 'lines']")
+    // Three tabs before the Confirm: the order, its lines, its files. An old address of a later tab opens the Overview.
+    expect(view).toContain("export const BEFORE_CONFIRM_TABS: readonly RecordTab[] = ['overview', 'lines', 'files']")
+    expect(view).toContain("{tab === 'lines' ? (\n        page\n      ) : tab !== 'overview' ? (\n        <DraftFilesTab\n")
+    expect(view).toContain("(shownTabs as readonly string[]).includes(asked) ? (asked as RecordTab) : 'overview'")
     expect(view).toContain('<Windows model={model} actions={actions} record={record} />')
     expect(view).toContain('{body}')
   })
   it('every new word is in English and Italian', () => {
-    const keys = ['where', 'asks', 'onUs', 'waitsConfirm', 'yourTurn', 'stillOpen', 'openLines', 'dates', 'wanted', 'notGiven', 'promisedLater', 'linked', 'customer', 'facts', 'order', 'theirPo', 'overview', 'lines', 'tabs'].map((key) => `lm.draft.${key}`)
+    const keys = ['where', 'wanted', 'notGiven', 'promisedLater', 'linked', 'customer', 'facts', 'order', 'theirPo', 'overview', 'lines', 'tabs'].map((key) => `lm.draft.${key}`)
     for (const locale of LOCALES) for (const key of keys) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
   })
 })
