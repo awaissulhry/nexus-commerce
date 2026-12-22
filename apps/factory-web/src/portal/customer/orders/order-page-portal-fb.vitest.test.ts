@@ -242,7 +242,7 @@ describe('L12 — "All changes" on a Draft / Sent order opens the four-part wind
   it('the page reads the newest Send of the request’s ONE log; no "Ask for a change…" before Confirm; the old log-only window is gone', () => {
     const page = readFileSync(new URL('./RequestOrderPage.tsx', import.meta.url), 'utf8')
     expect(page).toContain("page.rows.find((row) => actionKeyOf(row.action) === 'SENT')")
-    expect(page).toContain("stage: 'pre',")
+    expect(page).toContain('stage: changesStageOf(shown,')
     expect(page).toContain('ask: false,')
     expect(page).not.toContain('AllChangesWindow')
   })
