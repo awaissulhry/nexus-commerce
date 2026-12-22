@@ -126,8 +126,11 @@ BEGIN
       RAISE EXCEPTION 'sales: sales order % is delivered in the future', NEW."id"
         USING ERRCODE = 'check_violation';
     END IF;
+    -- Its shipments are those it is the first order of and those that carry its garments (202611190101).
     SELECT count(*) FILTER (WHERE s."status" = 'DELIVERED'), count(*) FILTER (WHERE s."status" = 'SHIPPED') INTO delivered, travelling
-      FROM "Shipment" s WHERE s."tenantId" = NEW."tenantId" AND s."salesOrderId" = NEW."id";
+      FROM "Shipment" s
+     WHERE s."tenantId" = NEW."tenantId"
+       AND s."id" IN (SELECT x."shipment_id" FROM "factory_order_shipments"(NEW."tenantId", NEW."id") x);
     IF delivered = 0 OR travelling > 0 THEN
       RAISE EXCEPTION 'sales: sales order % is DELIVERED once a shipment of it was delivered and none still travels (% delivered, % on the way)', NEW."id", delivered, travelling
         USING ERRCODE = 'check_violation';
