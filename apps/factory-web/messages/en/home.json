@@ -116,6 +116,7 @@
       "REMINDER": "Reminders that came back",
       "WORK_ORDER_CHANGE": "Work order changes to apply",
       "DESIGNER_WAITS": "Words and designs of designers to look at and send",
+      "PAPER_MISSING": "Papers that checked pieces wait for",
       "MACHINE_BROKEN": "Machines that wait for somebody",
       "HURT_REPORT": "Calls for a hurt person without a report",
       "LEFT_SIGN_IN_OPEN": "People who left and can still sign in",
@@ -687,6 +688,13 @@
       "DESIGNER_WAITS.blocks": "The customer gets nothing of it until you answer.",
       "why.DESIGNER_WAITS.threads_groups_manageOwn": "You look after what goes to this customer.",
       "why.DESIGNER_WAITS.threads_groups_manage": "You look after what goes to this customer.",
+      "PAPER_MISSING.DECLARATION": "The EU declaration of {style} is missing.",
+      "PAPER_MISSING.USER_INFORMATION": "The paper for the user of {style} is missing.",
+      "PAPER_MISSING.BOTH": "The EU declaration and the paper for the user of {style} are missing.",
+      "PAPER_MISSING.CERTIFICATE": "No certificate covers {style}.",
+      "PAPER_MISSING.blocks": "Checked and waiting for it: {baskets}.",
+      "why.PAPER_MISSING.compliance_declarations_manage": "You add the declarations and the papers for the user.",
+      "why.PAPER_MISSING.compliance_certificates_manage": "You keep the certificates.",
       "MACHINE_BROKEN.NOT_SAFE": "{machine} is not safe and is locked: {wrong}. Nobody goes there yet.",
       "MACHINE_BROKEN.REPORTED": "{machine} is broken: {wrong}. Nobody goes there yet.",
       "MACHINE_BROKEN.CALLED": "{machine} calls for help with a machine: {wrong}.",
@@ -957,10 +965,6 @@
         "body": "It answers a thread that was closed. Release it to put it in that thread anyway, or assign it to another record."
       }
     },
-    "putAway": {
-      "short": "Company put away",
-      "body": "It answers one of our threads, but this company is put away: nobody looks there. Assign it to a record of another company, open the company again, or throw the mail away."
-    },
     "whyTitle": {
       "TRIAGE": "No record found",
       "HELD": "Held for you",
@@ -1122,6 +1126,10 @@
       "forbidden": "You may not sort mail of this company.",
       "notFound": "This mail is no longer here.",
       "unavailable": "The factory server did not answer. Check the connection and try again."
+    },
+    "putAway": {
+      "short": "Company put away",
+      "body": "It answers one of our threads, but this company is put away: nobody looks there. Assign it to a record of another company, open the company again, or throw the mail away."
     }
   },
   "myProjects": {

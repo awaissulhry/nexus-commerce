@@ -23,11 +23,13 @@ const NOBODY: LabelRights = { printers: false, sizes: false, labels: false, cert
  * One thing a release waits for: what, who clears it, and when they were told (only when they were). A reader whose own role clears it is
  * not named to themselves: they get the button that opens the place to do it (a missing label: the one that makes it, here). `sizes`: only these of the pieces chosen wait for it.
  */
-export function WaitLine({ wait, prefix, sizes = null, labelAct, may = NOBODY }: { readonly wait: Wait; readonly prefix: string; /** What this reader may put right for a label. */ readonly may?: LabelRights | undefined; readonly sizes?: string | null; /** "Make the standard label" of the product. */ readonly labelAct?: ((styleId: string) => ReactNode) | undefined }) {
+export function WaitLine({ wait, prefix, sizes = null, labelAct, paperAct, may = NOBODY }: { readonly wait: Wait; readonly prefix: string; /** What this reader may put right for a label. */ readonly may?: LabelRights | undefined; readonly sizes?: string | null; /** "Make the standard label" of the product. */ readonly labelAct?: ((styleId: string) => ReactNode) | undefined; /** "Add the paper…" of the product, for who keeps the declarations. */ readonly paperAct?: ((styleId: string) => ReactNode) | undefined }) {
   const t = useT(CHECK_NS)
   const locale = useLocale()
   const people = usePeopleWords()
-  const way = wayTo(wait, prefix)
+  // A signed paper is added here, in a window over the page; everything else opens its own page.
+  const paper = wait.code === 'DOCUMENTS' && wait.mine && wait.styleId && paperAct ? paperAct(wait.styleId) : null
+  const way = paper ? null : wayTo(wait, prefix)
   const label = wayToLabel(wait, prefix, may)
   const facts = waitFacts(wait, { language: (code) => languageName(code, locale), paper: (code) => t(`paper.${code}`), list: (names) => new Intl.ListFormat(locale, { type: 'conjunction' }).format(names) })
   // Something on the label this page has no words for: the server's own sentence stands beside ours, so nobody has to guess.
@@ -37,9 +39,10 @@ export function WaitLine({ wait, prefix, sizes = null, labelAct, may = NOBODY }:
       <span>
         {sizes ? `${t('forSizes', { sizes })} ` : ''}
         {knownWait(wait.code) ? `${t(waitWords(wait), facts)}${more}` : `${wait.message} ${wait.fix}`}
-        {way ? ` ${t('youCan')}` : mayGoWithout(wait) ? ` ${t('without.may')}` : wait.code === 'LABELS' && wait.label === 'NO_TEMPLATE' ? ` ${t('without.number')}` : wait.people.length > 0 ? ` ${t('whoCan', { people: people(wait.people) })}` : ''}
-        {!way && !mayGoWithout(wait) && wait.toldAt ? ` ${t('toldAt', { time: formatTime(wait.toldAt, { locale }) })}` : ''}
+        {way || paper ? ` ${t('youCan')}` : mayGoWithout(wait) ? ` ${t('without.may')}` : wait.code === 'LABELS' && wait.label === 'NO_TEMPLATE' ? ` ${t('without.number')}` : wait.people.length > 0 ? ` ${t('whoCan', { people: people(wait.people) })}` : ''}
+        {!way && !paper && !mayGoWithout(wait) && wait.toldAt ? ` ${t('toldAt', { time: formatTime(wait.toldAt, { locale }) })}` : ''}
       </span>
+      {paper}
       {way ? (
         <Button size="sm" asChild>
           <Link href={way.href}>{t(`do.${way.key}`)}</Link>
@@ -56,7 +59,7 @@ export function WaitLine({ wait, prefix, sizes = null, labelAct, may = NOBODY }:
 }
 
 /** What the last press could not finish: passed but still waiting, refused, or a label that is not on the printer. The rest is in the toast. */
-export function OutcomeLines({ outcome, prefix, labelAct, may, onDismiss }: { readonly outcome: Outcome; readonly prefix: string; readonly may?: LabelRights | undefined; readonly labelAct?: ((styleId: string) => ReactNode) | undefined; readonly onDismiss: () => void }) {
+export function OutcomeLines({ outcome, prefix, labelAct, paperAct, may, onDismiss }: { readonly outcome: Outcome; readonly prefix: string; readonly may?: LabelRights | undefined; readonly labelAct?: ((styleId: string) => ReactNode) | undefined; readonly paperAct?: ((styleId: string) => ReactNode) | undefined; readonly onDismiss: () => void }) {
   const t = useT(CHECK_NS)
   const close = (
     <Button size="sm" variant="quiet" onClick={onDismiss}>
@@ -69,7 +72,7 @@ export function OutcomeLines({ outcome, prefix, labelAct, may, onDismiss }: { re
         <Banner key={row.bundleId} tone="info" title={t('outcome.waits', { piece: basketNameOf(row.code) })} action={close}>
           <ul className="fw-q-lines">
             {row.waits.map((wait) => (
-              <WaitLine key={wait.code} wait={wait} prefix={prefix} labelAct={labelAct} may={may} />
+              <WaitLine key={wait.code} wait={wait} prefix={prefix} labelAct={labelAct} paperAct={paperAct} may={may} />
             ))}
           </ul>
         </Banner>

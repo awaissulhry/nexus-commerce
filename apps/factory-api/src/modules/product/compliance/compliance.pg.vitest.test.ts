@@ -395,6 +395,60 @@ describe('the signed DoC and leaflet per revision and language (LOG-020; Reg. (E
     expect(fetched.rawPayload.equals(pdf('DoC it rev 1'))).toBe(true)
   })
 
+  it('looks into the file before it counts: a picture with the name of a PDF and the app\'s own draft open nothing; one file is one paper', async () => {
+    const send = async (kind: string, language: string, body: Buffer) => {
+      const announced = await ok('manager', 'POST', `/product/styles/${jacket}/compliance/documents`, { revisionId: rev1, kind, language, originalName: 'signed.pdf', contentType: 'application/pdf', sizeBytes: body.length, sha256: sha(body) }, 201)
+      expect((await app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: body })).statusCode).toBe(200)
+      const answer = await call('manager', 'POST', `/product/styles/${jacket}/compliance/documents/${announced.document.id}/files/${announced.file.id}/complete`)
+      return { status: answer.statusCode, path: answer.json().error?.issues?.[0]?.path, document: announced.document.id, file: announced.file.id }
+    }
+    const picture = await send('DECLARATION_OF_CONFORMITY', 'en', Buffer.from('\x89PNG made-up picture'))
+    expect(picture).toMatchObject({ status: 409, path: 'refusal/NOT_PDF' })
+    const draft = await send('DECLARATION_OF_CONFORMITY', 'en', Buffer.from('%PDF-1.3\n1 0 obj\n<< /Producer (Nexus Factory) >>\nendobj\n%%EOF\n'))
+    expect(draft).toMatchObject({ status: 409, path: 'refusal/OWN_DRAFT' })
+    expect(await admin('SELECT DISTINCT status::text AS status FROM "StoredFile" WHERE id = ANY($1::uuid[])', [[picture.file, draft.file]])).toEqual([{ status: 'PENDING_UPLOAD' }])
+    expect(await docStatus(draft.document)).toBe('DRAFT')
+    expect(statusesOf((await compliance(jacket)).documents.declarations)).toEqual([['it', 'CURRENT'], ['en', 'MISSING']])
+    // The declaration given once more as the leaflet.
+    const same = pdf('DoC it rev 1, signed again')
+    const twice = await call('manager', 'POST', `/product/styles/${jacket}/compliance/documents`, { revisionId: rev1, kind: 'USER_INFORMATION', language: 'en', originalName: 'leaflet.pdf', contentType: 'application/pdf', sizeBytes: same.length, sha256: sha(same) })
+    expect([twice.statusCode, twice.json().error.issues[0].path]).toEqual([400, 'body/sha256'])
+    expect(twice.json().error.issues[0].message).toMatch(/here already as the EU Declaration of Conformity/)
+    // One PDF that really holds both papers goes on with somebody's word for it, and the history keeps that word.
+    const both = await ok('manager', 'POST', `/product/styles/${jacket}/compliance/documents`, { revisionId: rev1, kind: 'USER_INFORMATION', language: 'en', originalName: 'leaflet.pdf', contentType: 'application/pdf', sizeBytes: same.length, sha256: sha(same), holdsBoth: true }, 201)
+    expect(await admin(`SELECT after->'upload'->'holdsBothPapers' AS both FROM "AuditLog" WHERE "recordType" = 'ComplianceDocument' AND "recordId" = $1 AND after->'upload'->'holdsBothPapers' IS NOT NULL`, [both.document.id])).toEqual([{ both: true }])
+  })
+
+  it('a language that was only announced is not needed; a wrong paper is taken back, a new one follows, and it can be put back', async () => {
+    const leaflets = async () => statusesOf((await compliance(jacket)).documents.leaflets)
+    const before = await leaflets()
+    const never = pdf('never arrives')
+    await ok('manager', 'POST', `/product/styles/${jacket}/compliance/documents`, { revisionId: rev1, kind: 'USER_INFORMATION', language: 'fr', originalName: 'fr.pdf', contentType: 'application/pdf', sizeBytes: never.length, sha256: sha(never) }, 201)
+    expect(await leaflets()).toEqual(before)
+
+    const url = (act: string, fileId: string) => `/product/styles/${jacket}/compliance/documents/${doc1.id}/files/${fileId}/${act}`
+    const newest = (await ok('viewer', 'GET', `/product/styles/${jacket}/compliance/documents/${doc1.id}`)).document.currentFile.id as string
+    expect((await call('viewer', 'POST', url('take-back', newest))).statusCode).toBe(403)
+    // The one before it is in force again; without any the language waits, and nothing of it is deleted.
+    expect((await ok('manager', 'POST', url('take-back', newest))).document).toMatchObject({ status: 'ISSUED', versions: 1, currentFile: { id: doc1.currentFile.id } })
+    expect((await call('manager', 'POST', url('take-back', newest))).statusCode).toBe(409)
+    expect((await ok('manager', 'POST', url('take-back', doc1.currentFile.id))).document).toMatchObject({ versions: 0, currentFile: null })
+    expect(statusesOf((await compliance(jacket)).documents.declarations)[0]).toEqual(['it', 'MISSING'])
+    expect(await reader().withClient((client) => currentDocFor(client, jacket, 1, 'DECLARATION_OF_CONFORMITY', 'it'))).toBeNull()
+    // What was taken back stands on the page: it can be opened and put back.
+    const shown = (await compliance(jacket)).documents.takenBack as Json[]
+    expect(shown.map((entry) => [entry.documentId, entry.kind, entry.language, entry.file.id]).sort()).toEqual([[doc1.id, 'DECLARATION_OF_CONFORMITY', 'it', newest], [doc1.id, 'DECLARATION_OF_CONFORMITY', 'it', doc1.currentFile.id]].sort())
+    expect((await ok('viewer', 'GET', `/product/styles/${jacket}/compliance/documents/${doc1.id}/files/${newest}/download`)).download.url).toEqual(expect.any(String))
+    expect(await admin('SELECT status::text AS status, "retainUntil" IS NOT NULL AS kept FROM "StoredFile" WHERE id = ANY($1::uuid[])', [[newest, doc1.currentFile.id]])).toEqual([{ status: 'REMOVED', kept: true }, { status: 'REMOVED', kept: true }])
+    // A new one follows on the same document; that one taken back too, and the first two put back as they were.
+    const again = await upload(jacket, rev1, 'DECLARATION_OF_CONFORMITY', 'it', pdf('DoC it rev 1, the right one'))
+    expect(again.document).toMatchObject({ id: doc1.id, versions: 1, currentFile: { id: again.file.id } })
+    await ok('manager', 'POST', url('take-back', again.file.id))
+    for (const fileId of [doc1.currentFile.id, newest]) await ok('manager', 'POST', url('put-back', fileId))
+    expect((await ok('viewer', 'GET', `/product/styles/${jacket}/compliance/documents/${doc1.id}`)).document).toMatchObject({ versions: 2, currentFile: { id: newest } })
+    expect(await admin(`SELECT count(*)::int AS n FROM "OutboxEvent" WHERE type = 'style.compliance_document_taken_back' AND subject = $1`, [doc1.id])).toEqual([{ n: 5 }])
+  })
+
   it('says the DoC is for an older revision once revision 2 is released, until revision 2\'s is uploaded', async () => {
     await admin(`UPDATE "StyleRevision" SET status = 'OBSOLETE' WHERE id = $1`, [rev1])
     await admin(`INSERT INTO "StyleRevision" (id, "tenantId", "styleId", revision, status, "labelTemplateId", "releasedAt") VALUES ($1, $2, $3, 2, 'RELEASED', $4, now())`, [rev2, tenantA, jacket, label])

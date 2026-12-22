@@ -62,7 +62,7 @@ describe('a garment label that cannot print: why, and the one thing to do', () =
 
   it('a paper that is missing in one language says the language', () => {
     expect(line({ code: 'DOCUMENTS', label: null, pass: null, papers: ['DECLARATION_OF_CONFORMITY', 'USER_INFORMATION'], languages: ['it'] })).toContain('Missing in Italian: the EU declaration and the paper for the user.')
-    expect(line({ code: 'DOCUMENTS', label: null, pass: null, papers: ['DECLARATION_OF_CONFORMITY'], languages: [] })).toContain('The EU declaration or the paper for the user is missing.')
+    expect(line({ code: 'DOCUMENTS', label: null, pass: null, papers: ['DECLARATION_OF_CONFORMITY'], languages: [] })).toContain('The EU declaration is missing.')
   })
 
   it('two sizes with two different reasons are two lines', () => {

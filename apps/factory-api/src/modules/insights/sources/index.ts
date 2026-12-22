@@ -1,5 +1,6 @@
 import type { AttentionKind } from '@nexus/factory-domain/insights/attention'
 import type { Source } from './common'
+import { missingPapers } from './missing-papers'
 import { registerDuty, styleHold } from './compliance'
 import { invoiceSdi, invoiceToIssue } from './invoicing'
 import { mailToSort } from './mail'
@@ -95,4 +96,6 @@ export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
   HURT_REPORT: hurtReports,
   // People who left and can still sign in to the office.
   LEFT_SIGN_IN_OPEN: leftSignIns,
+  // A paper that checked pieces wait for.
+  PAPER_MISSING: missingPapers,
 })

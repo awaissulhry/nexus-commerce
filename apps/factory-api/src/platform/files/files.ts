@@ -976,10 +976,10 @@ export function systemCallerOf(request: FastifyRequest): (tenantId: string) => C
 }
 
 /** A presigned GET for a file the caller may see (A1 §3.6: 60 seconds, always an attachment). */
-export async function downloadFile(runtime: FilesRuntime, callers: Callers, fileId: string, path: UploadPath = {}) {
+export async function downloadFile(runtime: FilesRuntime, callers: Callers, fileId: string, path: UploadPath & { /** A module that shows what was taken back to the office opens it (its own page, its own right). */ readonly takenBack?: boolean } = {}) {
   const context = contextOf(callers.caller)
   const row = await readVisible(callers.caller, fileId, path)
-  if (row.status !== 'AVAILABLE') throw new InvalidStateError(`This file is ${row.status}; only an available file can be downloaded.`)
+  if (row.status !== 'AVAILABLE' && !(path.takenBack && row.status === 'REMOVED' && context.audience === 'office')) throw new InvalidStateError(`This file is ${row.status}; only an available file can be downloaded.`)
   // B-TH-083: a measurement sheet's opening is recorded (who, when, how).
   await recordSheetOpening(callers.caller, row, 'download')
   const storeCaller = context.audience === 'office' ? callers.caller : callers.system(tenantOf(context))

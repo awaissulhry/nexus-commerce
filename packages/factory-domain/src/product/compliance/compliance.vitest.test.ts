@@ -177,6 +177,12 @@ describe('the DoC and the leaflet per language and revision (Reg. (EU) 2016/425 
     const documents = [doc({ language: 'fr' }), doc({ language: 'it' }), doc({ language: 'es', status: 'WITHDRAWN' }), doc({ language: 'de', kind: 'USER_INFORMATION' })]
     expect(documentLanguages('DECLARATION_OF_CONFORMITY', documents, ['it', 'en'])).toEqual(['it', 'en', 'fr'])
     expect(documentLanguages('USER_INFORMATION', documents, [])).toEqual(['de'])
+    // Announced and never arrived, or taken back: no paper, so nobody has to find one in that language.
+    const announced = doc({ language: 'en', status: 'DRAFT', currentFile: null, issuedAt: null, versions: 0 })
+    expect(documentLanguages('DECLARATION_OF_CONFORMITY', [announced, doc({ language: 'it' })], [])).toEqual(['it'])
+    expect(documentLanguages('DECLARATION_OF_CONFORMITY', [doc({ language: 'fr', currentFile: null, versions: 0 })], [])).toEqual([])
+    // The label still asks for its own.
+    expect(documentLanguages('DECLARATION_OF_CONFORMITY', [announced], ['en'])).toEqual(['en'])
   })
 
   it('supersedes the older revisions\' issued documents of the same kind and language', () => {

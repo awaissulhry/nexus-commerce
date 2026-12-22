@@ -399,11 +399,12 @@ export function documentStatus(kind: DocumentKind, language: string, revision: n
 
 /**
  * The languages to show for a kind: the ones the revision's garment label prints (the markets' languages, until W2b's
- * market rules), then any other language a document of that kind exists in (not withdrawn), alphabetically.
+ * market rules), then any other language a signed document of that kind is on file in (not withdrawn), alphabetically. One that was only
+ * announced (its file never arrived) or whose file was taken back is no paper: it makes no language needed.
  */
-export function documentLanguages(kind: DocumentKind, documents: readonly Pick<DocumentFacts, 'kind' | 'language' | 'status'>[], expected: readonly string[]): string[] {
+export function documentLanguages(kind: DocumentKind, documents: readonly Pick<DocumentFacts, 'kind' | 'language' | 'status' | 'currentFile'>[], expected: readonly string[]): string[] {
   const languages = [...new Set(expected.map((language) => language.trim().toLowerCase()).filter((language) => language !== ''))]
-  const others = [...new Set(documents.filter((document) => document.kind === kind && document.status !== 'WITHDRAWN').map((document) => document.language))]
+  const others = [...new Set(documents.filter((document) => document.kind === kind && document.status !== 'WITHDRAWN' && document.currentFile !== null).map((document) => document.language))]
     .filter((language) => !languages.includes(language))
     .sort()
   return [...languages, ...others]
