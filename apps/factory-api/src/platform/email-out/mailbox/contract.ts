@@ -15,8 +15,8 @@ export const mailboxView = output({
   status: z.enum(MAILBOX_STATUSES),
   /** May this person connect, pause, test and disconnect it (integrations.manage over every company)? */
   canManage: z.boolean(),
-  /** A test server (the practice factory): a connected mailbox sends nothing outside from here. */
-  testOnly: z.boolean(),
+  /** What a mailbox does on this server: LIVE mails leave; SANDBOX (a test server) only to the mailbox itself; FAKE (the practice factory) none. */
+  mode: z.enum(['FAKE', 'SANDBOX', 'LIVE']),
   /** Mail of some company goes another way (a verified domain): "no mailbox" does not mean "no mail" then. */
   otherSender: z.boolean(),
   mailbox: output({

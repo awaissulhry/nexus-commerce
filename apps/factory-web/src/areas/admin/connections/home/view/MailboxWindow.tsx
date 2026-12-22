@@ -11,7 +11,7 @@ import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import '../../../../sales/customers/new-brand/new-brand.css'
-import type { Tried } from '../api'
+import type { MailboxState, Tried } from '../api'
 import { NS, passwordHint, serviceWord, type DraftProblems, type MailboxDraft } from '../model'
 import { AppPasswordSteps } from './AppPasswordSteps'
 import { timeOf } from './ConnectionsHomeView'
@@ -27,7 +27,7 @@ export interface MailboxWindowModel {
   readonly draft: MailboxDraft
   /** The mailbox that is connected already, or was: "Connect again". */
   readonly again: boolean
-  readonly practice: boolean
+  readonly mode: MailboxState['mode']
   readonly wrong: DraftProblems
   readonly help: boolean
   readonly asksCode: boolean
@@ -80,8 +80,8 @@ export function MailboxWindow({ model, actions }: { readonly model: MailboxWindo
     return (
       <WindowShell open onClose={() => actions?.onClose?.()} title={t('done.title')} subtitle={done.state.mailbox?.address} icon={CheckCircle2} tone="emerald" act={model.waited > 0 ? { words: t('done.sendWaited', { count: model.waited }), onAct: () => actions?.onWaited?.() } : null}>
         <div className="fw-cnx-window" role="status">
-          <Banner tone="success" title={t(model.practice ? 'done.testPractice' : 'done.test', { to: done.test.to })}>
-            {t(model.practice ? 'done.practice' : 'done.testAt', { at: timeOf(done.test.at, model.now, locale) })}
+          <Banner tone="success" title={t(model.mode === 'FAKE' ? 'done.testPractice' : 'done.test', { to: done.test.to })}>
+            {t(model.mode === 'FAKE' ? 'done.practice' : 'done.testAt', { at: timeOf(done.test.at, model.now, locale) })}
           </Banner>
           <p>{t('done.from', { address: done.state.mailbox?.address ?? '' })}</p>
           {done.gone > 0 && <p>{t('done.gone', { count: done.gone })}</p>}
@@ -165,7 +165,7 @@ export function MailboxWindow({ model, actions }: { readonly model: MailboxWindo
             {model.help && <AppPasswordSteps />}
           </div>
         )}
-        {model.practice && <p className="fw-cnx-sub">{t('connect.practice')}</p>}
+        {model.mode !== 'LIVE' && <p className="fw-cnx-sub">{t(`connect.practice.${model.mode}`)}</p>}
         {model.asksCode && (
           <div className="fw-nb-code">
             <span className="fw-nb-login-words">

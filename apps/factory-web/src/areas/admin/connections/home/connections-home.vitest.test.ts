@@ -23,11 +23,11 @@ vi.stubGlobal('document', { body: null, activeElement: null })
 /** The page Connections: a state is only said when it is there, every line says what to do until then, and the key is never drawn. */
 
 const NOW = '2026-12-22T12:00:00.000Z'
-const NONE: MailboxState = { status: 'NOT_CONNECTED', canManage: true, testOnly: false, otherSender: false, mailbox: null, queue: null }
+const NONE: MailboxState = { status: 'NOT_CONNECTED', canManage: true, mode: 'LIVE', otherSender: false, mailbox: null, queue: null }
 const BOX: MailboxState = {
   status: 'WORKS',
   canManage: true,
-  testOnly: false,
+  mode: 'LIVE',
   otherSender: false,
   mailbox: { accountId: 'm1', version: 3, service: 'GMAIL', address: 'orders@seed-a.example', host: 'smtp.gmail.com', port: 465, mode: 'LIVE', connectedAt: NOW, testedAt: NOW, lastSentAt: '2026-12-22T10:41:00.000Z', problem: null },
   queue: { used: 12, dailyLimit: 400, keptFrom: 340, waiting: null },
@@ -86,7 +86,9 @@ describe('the lines', () => {
     const reader = home({ lines, mail: { ...NONE, canManage: false } })
     expect(reader).toContain('Ask the Owner or an administrator')
     expect(reader).not.toContain('Connect your mailbox…')
-    expect(home({ lines: linesOf(BOX, [], []), mail: { ...BOX, testOnly: true } })).toContain('Practice: nothing leaves')
+    expect(home({ lines: linesOf(BOX, [], []), mail: { ...BOX, mode: 'FAKE' } })).toContain('Practice: nothing leaves')
+    expect(home({ lines: linesOf(BOX, [], []), mail: { ...BOX, mode: 'SANDBOX' } })).toContain('Test server: mails go only to the mailbox itself')
+    expect(home({ lines: linesOf(BOX, [], []), mail: BOX })).not.toMatch(/Practice|Test server/)
   })
 
   it('keeps the page of before behind its own address', () => {
@@ -95,7 +97,7 @@ describe('the lines', () => {
 })
 
 describe('the window', () => {
-  const model: MailboxWindowModel = { draft: { ...EMPTY_DRAFT, address: 'orders@seed-a.example', password: 'abcd efgh ijkl mnop' }, again: false, practice: false, wrong: {}, help: false, asksCode: false, code: '', codeProblem: null, problem: null, refused: null, busy: false, done: null, now: NOW, waited: 0 }
+  const model: MailboxWindowModel = { draft: { ...EMPTY_DRAFT, address: 'orders@seed-a.example', password: 'abcd efgh ijkl mnop' }, again: false, mode: 'LIVE', wrong: {}, help: false, asksCode: false, code: '', codeProblem: null, problem: null, refused: null, busy: false, done: null, now: NOW, waited: 0 }
   const window = (change: Partial<MailboxWindowModel>, locale?: 'en' | 'it') => draw(createElement(MailboxWindow as ComponentType<{ model: MailboxWindowModel }>, { model: { ...model, ...change } }), locale)
 
   it('asks two things for Gmail and two more for another service', () => {

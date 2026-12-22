@@ -7,7 +7,10 @@
   "checkedBad_one": "1 connection does not answer. Look at its line.",
   "checkedBad_other": "{count} connections do not answer. Look at their lines.",
   "again": "Try again",
-  "practice": "Practice: nothing leaves",
+  "practice": {
+    "FAKE": "Practice: nothing leaves",
+    "SANDBOX": "Test server: mails go only to the mailbox itself"
+  },
   "tab": {
     "label": "Connections",
     "connections": "Connections",
@@ -183,7 +186,10 @@
     "whereLine": "Three pictures, one minute",
     "show": "Show me",
     "hide": "Hide",
-    "practice": "This is the practice factory: no mail leaves. Every password of 16 letters works here.",
+    "practice": {
+      "FAKE": "This is the practice factory: no mail leaves. Every password of 16 letters works here.",
+      "SANDBOX": "This is a test server: mails go only to this mailbox itself, never to a customer."
+    },
     "wrong": {
       "address": "Type your whole mail address.",
       "password": "Type the app password.",

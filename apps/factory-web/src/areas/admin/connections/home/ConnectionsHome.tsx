@@ -365,7 +365,7 @@ function Home({ view }: { readonly view: View }) {
   if (open?.kind === 'connect') {
     window = (
       <MailboxWindow
-        model={{ ...asked, draft, again: open.again, practice: mail?.testOnly ?? false, wrong, help, problem: said, done, now, waited: waitedCount(waited) }}
+        model={{ ...asked, draft, again: open.again, mode: mail?.mode ?? 'LIVE', wrong, help, problem: said, done, now, waited: waitedCount(waited) }}
         actions={{ onDraft: (next) => (setDraft(next), setWrong({})), onHelp: setHelp, onCode: setCode, onSubmit: () => void submitConnect(), onWaited: openWaited, onClose: close }}
       />
     )

@@ -7,7 +7,10 @@
   "checkedBad_one": "1 collegamento non risponde. Guarda la sua riga.",
   "checkedBad_other": "{count} collegamenti non rispondono. Guarda le loro righe.",
   "again": "Riprova",
-  "practice": "Prova: non parte nulla",
+  "practice": {
+    "FAKE": "Prova: non parte nulla",
+    "SANDBOX": "Server di prova: le email vanno solo alla casella stessa"
+  },
   "tab": {
     "label": "Collegamenti",
     "connections": "Collegamenti",
@@ -183,7 +186,10 @@
     "whereLine": "Tre figure, un minuto",
     "show": "Fammi vedere",
     "hide": "Nascondi",
-    "practice": "Questa è la fabbrica di prova: nessuna email parte. Qui va bene ogni password di 16 lettere.",
+    "practice": {
+      "FAKE": "Questa è la fabbrica di prova: nessuna email parte. Qui va bene ogni password di 16 lettere.",
+      "SANDBOX": "Questo è un server di prova: le email vanno solo a questa casella, mai a un cliente."
+    },
     "wrong": {
       "address": "Scrivi tutto il tuo indirizzo email.",
       "password": "Scrivi la password per le app.",

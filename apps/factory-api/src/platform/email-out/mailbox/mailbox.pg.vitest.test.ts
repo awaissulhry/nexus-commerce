@@ -109,7 +109,7 @@ afterAll(async () => {
 
 describe('connecting', () => {
   it('is for who keeps every connection, with a fresh code; before it, no mail goes and nobody says it did', async () => {
-    expect(await state()).toMatchObject({ status: 'NOT_CONNECTED', canManage: true, testOnly: false, mailbox: null, queue: null })
+    expect(await state()).toMatchObject({ status: 'NOT_CONNECTED', canManage: true, mode: 'LIVE', mailbox: null, queue: null })
     expect((await connect(sales)).status).toBe(403)
     const refused = await connect(owner)
     expect([refused.status, refused.body.error.issues]).toEqual([403, [{ path: 'stepUp', message: 'Required.' }]])

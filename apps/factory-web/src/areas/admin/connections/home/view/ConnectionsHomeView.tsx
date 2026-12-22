@@ -80,7 +80,7 @@ export function useLineWords(now: string, mail: MailboxState | null) {
   }
 }
 
-function Service({ line, title, whose, practice }: { readonly line: Line; readonly title: string; readonly whose: string; readonly practice: boolean }) {
+function Service({ line, title, whose, mode }: { readonly line: Line; readonly title: string; readonly whose: string; /** The mailbox's, once it is connected. */ readonly mode: MailboxState['mode'] | null }) {
   const t = useT(NS)
   const look = LOOK[line.kind]
   return (
@@ -91,9 +91,9 @@ function Service({ line, title, whose, practice }: { readonly line: Line; readon
       <span className="fw-cnx-cell">
         <b>{title}</b>
         <span className="fw-cnx-sub">{whose}</span>
-        {practice && line.kind === 'mail' && (
+        {mode && mode !== 'LIVE' && line.kind === 'mail' && (
           <span>
-            <Tag>{t('practice')}</Tag>
+            <Tag>{t(`practice.${mode}`)}</Tag>
           </span>
         )}
       </span>
@@ -191,7 +191,7 @@ export function ConnectionsHomeView({ model, actions, children, below }: { reado
                 return {
                   id: line.id,
                   cells: [
-                    <Service key="service" line={line} title={said.title} whose={said.whose} practice={model.mail?.testOnly === true && model.mail.mailbox !== null} />,
+                    <Service key="service" line={line} title={said.title} whose={said.whose} mode={model.mail?.mailbox ? model.mail.mode : null} />,
                     // In a cell of its own: the phone's stacked row would stretch it.
                     <span key="state" className="fw-cnx-cell">
                       <Pill tone={line.tone}>{said.state}</Pill>

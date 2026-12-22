@@ -93,7 +93,7 @@ async function viewIn(client: Db, runtime: Pick<EmailRuntime, 'mailboxMode'>, ac
   const canManage = await mayManage(client, actor)
   // Another way of mail (a verified domain) that sends for some company: the page says so instead of "no mail leaves".
   const other = await client.emailIdentity.count({ where: { status: 'ACTIVE', isDefault: true, verificationStatus: 'SUCCESS', dkimStatus: 'SUCCESS', account: { provider: { not: 'MAILBOX' }, status: 'ACTIVE' } } })
-  const base = { status, canManage, testOnly: runtime.mailboxMode !== 'LIVE', otherSender: other > 0 }
+  const base = { status, canManage, mode: runtime.mailboxMode, otherSender: other > 0 }
   if (!mailbox || status === 'NOT_CONNECTED') return { ...base, mailbox: null, queue: null }
   const { settings } = mailbox
   const [queue, last] = await Promise.all([queueView(client, mailbox, now), client.emailOutbound.findFirst({ where: { identity: { accountId: mailbox.id }, sentAt: { not: null } }, orderBy: { sentAt: 'desc' }, select: { sentAt: true } })])

@@ -14,7 +14,7 @@ export type MailboxStatus = (typeof MAILBOX_STATUSES)[number]
 export const mailboxSchema = z.object({
   status: z.enum(MAILBOX_STATUSES),
   canManage: z.boolean(),
-  testOnly: z.boolean(),
+  mode: z.enum(['FAKE', 'SANDBOX', 'LIVE']),
   otherSender: z.boolean(),
   mailbox: z
     .object({
