@@ -60,12 +60,14 @@ export interface WarehouseRow {
   readonly pieces: number
   readonly label: boolean
   readonly where: 'here' | 'way'
+  /** Pieces that left it on their own: the rest follows the same way, never whole. */
+  readonly gone: number
 }
 
 export function rowsOf(section: Pick<WarehouseSection, 'at' | 'onTheWay'>): WarehouseRow[] {
   return [
-    ...section.at.map((row) => ({ shipmentId: row.shipmentId, number: row.number, customer: row.customer, salesOrders: row.salesOrders, pieces: row.pieces, label: row.label, where: 'here' as const })),
-    ...section.onTheWay.map((row) => ({ shipmentId: row.shipmentId, number: row.number, customer: row.customer, salesOrders: row.salesOrders, pieces: row.pieces, label: row.labelSentAt !== null, where: 'way' as const })),
+    ...section.at.map((row) => ({ shipmentId: row.shipmentId, number: row.number, customer: row.customer, salesOrders: row.salesOrders, pieces: row.pieces, label: row.label, where: 'here' as const, gone: row.gone ?? 0 })),
+    ...section.onTheWay.map((row) => ({ shipmentId: row.shipmentId, number: row.number, customer: row.customer, salesOrders: row.salesOrders, pieces: row.pieces, label: row.labelSentAt !== null, where: 'way' as const, gone: 0 })),
   ]
 }
 

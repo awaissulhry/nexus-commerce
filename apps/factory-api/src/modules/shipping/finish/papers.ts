@@ -21,7 +21,8 @@ import { readShipment } from '../store'
  * delivery note. The box labels are painted as ever (../cartons/marks) and marked as printed; nothing else is written. Office only.
  */
 
-const FILE = { id: true, contentType: true, storeAccountId: true, storageKey: true } as const
+export const PAPER_FILE = { id: true, contentType: true, storeAccountId: true, storageKey: true } as const
+const FILE = PAPER_FILE
 const PICTURES = ['image/png', 'image/jpeg']
 
 /** The files somebody gave as the courier's label of this shipment: its package's, its warehouse leg's, the newest of its own. */
@@ -50,18 +51,33 @@ async function pictureAsPdf(bytes: Buffer): Promise<Buffer> {
   return Buffer.concat(chunks)
 }
 
+/** A stored paper as pages of a PDF: a PDF as it is, a picture of a label as one page; nothing when it can not be read. */
+export async function fileAsPdf(files: FilesRuntime, caller: CommandCaller, file: { readonly contentType: string; readonly storeAccountId: string; readonly storageKey: string }): Promise<Uint8Array[]> {
+  const bytes = await files.storage.read(caller, file.storeAccountId, file.storageKey, PACK_MAX_BYTES)
+  if (!bytes) return []
+  if (file.contentType === 'application/pdf') return [bytes]
+  return PICTURES.includes(file.contentType) ? [await pictureAsPdf(Buffer.from(bytes))] : []
+}
+
+/** The papers as one PDF. A courier's file that can not be joined never keeps ours from printing. */
+export function joinPapers(title: string, theirs: readonly Uint8Array[], ours: readonly Uint8Array[]): { pdf: Buffer; fileName: string } {
+  const merged = (parts: readonly Uint8Array[]) => ({ pdf: mergePdfs(parts, { title, maxPages: PACK_MAX_PAGES }).pdf, fileName: `${title.replace(/[\\/]/g, '-').slice(0, 120)}.pdf` })
+  try {
+    return merged([...theirs, ...ours])
+  } catch (error) {
+    if (!(error instanceof PdfMergeError)) throw error
+    if (ours.length === 0 || theirs.length === 0) throw new DomainError('conflict', `The papers can not be joined: ${error.message}`, [{ path: 'papers', message: error.message }])
+    return merged(ours)
+  }
+}
+
 /** The papers of one shipment, in their order: the courier's own label, then the ones that are ours. */
 async function partsOf(files: FilesRuntime, callers: PackCallers, shipmentId: string, idempotencyKey?: string): Promise<{ readonly number: string; readonly theirs: Uint8Array[]; readonly ours: Uint8Array[] }> {
   const { caller } = callers
   const context = officeContextOf(caller)
   const shipment = await caller.withClient((client) => readShipment(client, shipmentId))
   assertMay(context, SHIPPING_PACK, SHIPPING_PACK, shipment)
-  const read = async (file: { readonly contentType: string; readonly storeAccountId: string; readonly storageKey: string }): Promise<Uint8Array[]> => {
-    const bytes = await files.storage.read(caller, file.storeAccountId, file.storageKey, PACK_MAX_BYTES)
-    if (!bytes) return []
-    if (file.contentType === 'application/pdf') return [bytes]
-    return PICTURES.includes(file.contentType) ? [await pictureAsPdf(Buffer.from(bytes))] : []
-  }
+  const read = (file: Parameters<typeof fileAsPdf>[2]) => fileAsPdf(files, caller, file)
   const theirs: Uint8Array[] = []
   for (const label of await courierLabelFilesOf(caller, shipment!)) theirs.push(...(await read(label)))
   const ours: Uint8Array[] = []
@@ -83,15 +99,14 @@ export async function papersPdf(files: FilesRuntime, callers: PackCallers, shipm
   const words = 'There is no paper of this shipment yet: pack it first.'
   if (all.every((entry) => entry.theirs.length + entry.ours.length === 0)) throw new DomainError('invalid_state', words, [{ path: 'papers', message: words }])
   const title = `${all.map((entry) => entry.number).join(', ')} label and note`
-  const merged = (parts: readonly Uint8Array[]) => ({ pdf: mergePdfs(parts, { title, maxPages: PACK_MAX_PAGES }).pdf, fileName: `${title.replace(/[\\/]/g, '-').slice(0, 120)}.pdf` })
+  const inOrder = all.flatMap((entry) => [...entry.theirs, ...entry.ours])
+  // Several shipments: each one's label before its own papers; when a courier's file can not be joined, ours alone.
   try {
-    return merged(all.flatMap((entry) => [...entry.theirs, ...entry.ours]))
+    return joinPapers(title, [], inOrder)
   } catch (error) {
-    // A courier's file that can not be joined never keeps the box label and the note from printing.
-    if (!(error instanceof PdfMergeError)) throw error
     const ours = all.flatMap((entry) => entry.ours)
-    if (ours.length === 0 || all.every((entry) => entry.theirs.length === 0)) throw new DomainError('conflict', `The papers can not be joined: ${error.message}`, [{ path: 'papers', message: error.message }])
-    return merged(ours)
+    if (ours.length === 0 || ours.length === inOrder.length) throw error
+    return joinPapers(title, [], ours)
   }
 }
 

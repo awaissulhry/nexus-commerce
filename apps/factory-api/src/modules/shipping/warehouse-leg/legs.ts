@@ -15,6 +15,7 @@ import { liveDdtOf } from '../ddt/store'
 import { orderRefsOfShipments, ordersOfShipment, shipmentsOfOrderWhere } from '../shipments/orders-of'
 import { officeShipment, shipmentToPlan } from '../shipments/shipments'
 import { readShipment, type ShipmentHeader } from '../store'
+import { goneOf, partRefused, partsStand } from '../warehouse-parts/store'
 import { leavingWarningsOf } from './payment'
 import { labelFileOf, labelsByCustomer, legOf, legsOf, orderNotFound, refusedLeg, refuseFirst } from './store'
 
@@ -26,6 +27,8 @@ import { labelFileOf, labelsByCustomer, legOf, legsOf, orderNotFound, refusedLeg
  *   POST /shipping/shipments/:shipmentId/forward         shipping.manage: "Send on to the customer" — after it arrived, once; with
  *                                                        the live sale DDT unless it travels without one; a payment due is a
  *                                                        warning (PAYMENT_DUE_AT_SHIP, `overrides`); no label → allowed, logged
+ *                                                        whole: once some pieces left on their own (../warehouse-parts) the rest
+ *                                                        follows piece by piece
  *   POST /shipping/shipments/:shipmentId/customer-label  shipping.plan or shipping.manage: the customer's label, sent by the office
  *                                                        for the customer (a file the office put on the shipment)
  *   GET  /shipping/warehouse-legs?salesOrderId=          shipping.view: the legs of an order's shipments and what the reader may do
@@ -85,6 +88,8 @@ export async function sendOn(caller: CommandCaller, shipmentId: string, body: Fo
     const current = (await readShipment(tools.tx, shipment.id))!
     const leg = await legOf(tools.tx, current.id)
     if (!leg) refusedLeg('NO_LEG')
+    // Once pieces left on their own the rest goes the same way (../warehouse-parts), each with its own note.
+    if (leg.forwardedAt === null && (await partsStand(tools.tx, current.id))) partRefused('PARTS_LEFT')
     // The newest live DDT (../ddt/store.ts liveDdtOf): the sale DDT of Send on once issued (a second live one, after the transfer).
     const live = await liveDdtOf(tools.tx, current.id)
     refuseFirst(legProblems('FORWARD', { ...factsOf(current, leg), ddtRequired: current.ddtRequired, liveDdtReason: live?.reason ?? null }))
@@ -189,6 +194,7 @@ export async function orderLegs(caller: CommandCaller, query: { readonly salesOr
     const byCustomer = await labelsByCustomer(client, [...legs.values()].flatMap((leg) => (leg.customerLabelFileId ? [leg.customerLabelFileId] : [])))
     // owr-s3-4 step 1 (R6 B3): a payment step due before shipping still open on an order of the shipment — the row shows the yellow
     // line BEFORE "Send on" is pressed (the same rule Send on itself warns with: ./payment.ts leavingWarningsOf).
+    const gone = await goneOf(client, shipments.map((shipment) => shipment.id))
     const paymentDue = new Map<string, boolean>()
     for (const shipment of shipments) if (legs.has(shipment.id)) paymentDue.set(shipment.id, (await leavingWarningsOf(client, { id: shipment.id, salesOrderId: shipment.salesOrderId }, { toOurWarehouse: false })).length > 0)
     return {
@@ -208,13 +214,17 @@ export async function orderLegs(caller: CommandCaller, query: { readonly salesOr
             forwardedWithoutLabel: leg.forwardedWithoutLabel,
             label: leg.customerLabelFileId && leg.customerLabelAt ? { sentAt: iso(leg.customerLabelAt), byCustomer: byCustomer.get(leg.customerLabelFileId) ?? false, fileId: leg.customerLabelFileId } : null,
             paymentDue: paymentDue.get(shipment.id) ?? false, // owr-s3-4 (B3)
-            may: legMayOf({ shipmentStatus: shipment.status, arrived: leg.arrivedAt !== null, forwarded: leg.forwardedAt !== null }, { manage: mayOn(context, SHIPPING_MANAGE, scope), plan: mayOn(context, SHIPPING_PLAN, scope) }),
+            gone: gone.get(shipment.id) ?? 0,
+            may: wholeMayGo(legMayOf({ shipmentStatus: shipment.status, arrived: leg.arrivedAt !== null, forwarded: leg.forwardedAt !== null }, { manage: mayOn(context, SHIPPING_MANAGE, scope), plan: mayOn(context, SHIPPING_PLAN, scope) }), gone.get(shipment.id) ?? 0),
           },
         ]
       }),
     }
   })
 }
+
+/** Pieces that left on their own end "Send on" for the whole. */
+const wholeMayGo = <M extends { readonly sendOn: boolean }>(may: M, gone: number): M => (gone > 0 ? { ...may, sendOn: false } : may)
 
 const cityOf = (address: unknown): string | null => {
   if (address === null || typeof address !== 'object') return null
@@ -259,6 +269,9 @@ export async function ourWarehouses(caller: CommandCaller) {
     const pieces = new Map(
       (await client.shipmentLine.groupBy({ by: ['shipmentId'], where: { shipmentId: { in: shipments.map((shipment) => shipment.id) } }, _sum: { quantity: true } })).map((row) => [row.shipmentId, row._sum.quantity ?? 0]),
     )
+    // What is still there: the pieces that left on their own are not.
+    const gone = await goneOf(client, shipments.map((shipment) => shipment.id))
+    for (const [shipmentId, count] of gone) pieces.set(shipmentId, (pieces.get(shipmentId) ?? 0) - count)
     const customerOf = (partyId: string) => {
       const party = parties.get(partyId)
       return { partyId, code: party?.code ?? '', name: party?.legalName ?? '' }
@@ -280,6 +293,7 @@ export async function ourWarehouses(caller: CommandCaller) {
               customer: customerOf(leg.shipment.partyId),
               salesOrders: (orders.get(leg.shipment.id) ?? []).map((order) => ({ id: order.id, number: order.number })),
               pieces: pieces.get(leg.shipment.id) ?? 0,
+              gone: gone.get(leg.shipment.id) ?? 0,
               arrivedAt: iso(leg.arrivedAt!),
               labelSentAt: leg.customerLabelAt ? iso(leg.customerLabelAt) : null,
             })),

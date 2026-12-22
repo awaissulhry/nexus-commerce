@@ -471,7 +471,7 @@ export const shipmentSchema = z.object({
   papers: z.array(z.object({ fileId: z.string(), name: z.string(), contentType: z.string(), sizeBytes: z.number(), versionNo: z.number() })),
   // owb-po6.3 (server po2.6, S3's atWarehouseOf as is): the shipment waits at the factory's warehouse for the customer's label; absent:
   // not on the warehouse way (or the server not there yet) — no label card. `version`: the shipment as read (the label sends it back).
-  atWarehouse: z.object({ place: z.string(), city: z.string().nullable(), since: z.string().nullable(), sentOn: z.boolean(), labelSent: z.boolean() }).nullable().optional().catch(undefined),
+  atWarehouse: z.object({ place: z.string(), city: z.string().nullable(), since: z.string().nullable(), sentOn: z.boolean(), labelSent: z.boolean(), /* pieces that left it on their own, and how many are still there */ parts: z.array(z.object({ pieces: z.number(), sentAt: z.string(), to: z.string(), carrierName: z.string().nullable(), trackingNumber: z.string().nullable() })).optional(), left: z.number().optional() }).nullable().optional().catch(undefined),
   version: z.number().optional(),
   // Box labels with a QR: what is in each box and which arrived; null: no boxes (absent: a server before it).
   boxes: boxesSchema.nullable().optional(),

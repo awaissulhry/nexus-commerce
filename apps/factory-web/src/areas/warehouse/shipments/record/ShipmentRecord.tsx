@@ -105,6 +105,7 @@ import { packProblem, PACK_NS } from '../../pack-window/model'
 import { PAGE_NS } from '../page/model'
 import { OnePageView } from '../page/view/OnePageView'
 import { pictureReader } from '../../../../lib/record-picture/api'
+import { SentPieces } from '../../send-pieces/SentPieces'
 import { useLeaving } from '../../leaving/use-leaving'
 import { PackWindow } from '../../pack-window/PackWindow'
 import { DEPTH_NS } from '../queue/shared/depth'
@@ -758,6 +759,7 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
               mayChange: can.manage && liveDdt === null && (value.status === 'DRAFT' || value.status === 'PACKED'),
               busy: busy || leaving.busy,
               pictures,
+              pieces: leg ? <SentPieces shipmentId={value.id} onChanged={() => void load()} /> : null,
             }}
             actions={{
               onChange: () => openDialog({ kind: 'delivery' }),

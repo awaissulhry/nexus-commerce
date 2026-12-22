@@ -6,7 +6,8 @@
   "pieces_other": "{count} capi",
   "act": {
     "sendOn": "Inoltra al cliente",
-    "arrived": "È arrivata"
+    "arrived": "È arrivata",
+    "pieces": "Spedisci capi…"
   },
   "none": "L’azienda non ha un magazzino proprio.",
   "failed": "Impossibile caricare i nostri magazzini",
@@ -15,6 +16,8 @@
     "here": "Nel magazzino",
     "onTheWay": "In viaggio verso il magazzino",
     "label": "Etichetta ricevuta",
-    "noLabel": "Aspetta l’etichetta"
+    "noLabel": "Aspetta l’etichetta",
+    "gone_one": "{count} già partito",
+    "gone_other": "{count} già partiti"
   }
 }

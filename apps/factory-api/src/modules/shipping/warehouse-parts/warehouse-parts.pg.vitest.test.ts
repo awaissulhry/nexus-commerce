@@ -1,0 +1,211 @@
+import { randomBytes } from 'node:crypto'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { Redis } from 'ioredis'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { newId } from '@nexus/factory-domain/core/ids'
+import { localFileStore } from '../../../adapters/local-files/local'
+import { callerFor } from '../../../core/command'
+import { createFilesRuntime, processFiles, useFiles } from '../../../platform/files/service'
+import { createGateway } from '../../../platform/gateway/gateway'
+import { partnerFanOut } from '../../../platform/portal/notifications/fan-out'
+import { unsubscribeKeyOf } from '../../../platform/portal/notifications/mail'
+import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
+import { createSecretsService } from '../../../platform/secrets/envelope'
+import { localKeyProvider } from '../../../platform/secrets/local'
+import { shippedNotInvoiced } from '../../invoicing/from-shipment/queue'
+import { warehouseBoxes } from '../packages/pieces'
+import { packagesWorld, type Json, type World } from '../packages/testing/world'
+import { atWarehouseOf } from '../warehouse-leg/portal'
+import { partPapers } from './papers'
+
+/**
+ * One piece out of our warehouse, with the real routes on a real database (PostgreSQL 17, the runtime login, every guard): a box of three
+ * lies in a made-up warehouse; one goes to one rider with its own note, the others stay; the last one ends the leg; every one comes back.
+ */
+
+let w: World
+let redis: TestRedis
+let connection: Redis
+let localRoot: string
+const WAREHOUSE = newId()
+
+type Session = 'warehouse' | 'sales' | 'reader' | 'betaOnly'
+const post = (session: Session, url: string, body: Json = {}) => w.office(session, 'POST', url, body)
+const get = (session: Session, url: string) => w.office(session, 'GET', url)
+const parts = (id: string) => `/shipping/shipments/${id}/warehouse-parts`
+const rider = (name: string, more: Json = {}) => ({ name, line1: 'Demo Lane 2', postalCode: '20121', city: 'Milano', country: 'IT', ...more })
+const read = async (id: string): Promise<Json> => {
+  const answer = await get('warehouse', parts(id))
+  expect(answer.status, answer.text).toBe(200)
+  return answer.body
+}
+const send = async (id: string, pieces: Json[], to: Json, more: Json = {}) => post('warehouse', parts(id), { pieces, to, transportBy: 'CARRIER', carrierName: 'Seed Courier', packages: 1, grossWeightKg: '1.5', ...more })
+const refusal = (body: Json): string => body.error?.issues?.[0]?.path ?? JSON.stringify(body)
+const notesToBill = async (): Promise<Json[]> => {
+  const finance = callerFor(w.h.database, { audience: 'office', tenantId: w.tenantId, actorId: newId(), grants: [{ permissions: ['invoices.view', 'invoices.manage', 'money.price' as never], companies: 'all', sites: 'all', parties: 'all' }] })
+  return ((await shippedNotInvoiced(finance, { partyId: w.alpha })) as unknown as Json).customers.flatMap((customer: Json) => customer.ddts)
+}
+
+/** Three garments of the customer's second order, left with the way to our warehouse, arrived there. */
+async function boxInWarehouse(arrives = true): Promise<string> {
+  const cells = [await w.release(w.lines.alpha2.BLK, '50', 2), await w.release(w.lines.alpha2.RED, '52', 1)]
+  const made = await post('warehouse', '/shipping/shipments', { salesOrderId: w.orders.alpha2, lines: [{ workOrderSizeId: cells[0]!, quantity: 2 }, { workOrderSizeId: cells[1]!, quantity: 1 }], destination: { kind: 'OUR_WAREHOUSE', siteId: WAREHOUSE } })
+  expect(made.status, made.text).toBe(201)
+  const id = made.body.shipment.id as string
+  const left = await post('warehouse', `/shipping/packing/${id}/finish`, { boxes: [{ grossWeightKg: '6' }], transport: { kind: 'OUR_DRIVER' }, leaves: true })
+  expect(left.status, left.text).toBe(200)
+  if (arrives) expect((await post('warehouse', `/shipping/shipments/${id}/arrived`)).status).toBe(200)
+  return id
+}
+
+beforeAll(async () => {
+  w = await packagesWorld('warehouse-parts')
+  await w.admin(`INSERT INTO "IntegrationAccount" (id, "tenantId", provider, code, label, mode, "rateLimitPerMinute", "rateLimitBurst") VALUES ($1, $2, 'R2', 'files', 'Files', 'FAKE', 6000, 1000)`, [newId(), w.tenantId])
+  await w.admin(`UPDATE "NumberSeries" SET "lastIssuedDate" = NULL WHERE "tenantId" = $1 AND kind = 'DDT'`, [w.tenantId])
+  await w.force(`INSERT INTO "Site" SELECT * FROM jsonb_populate_record(NULL::"Site", (SELECT to_jsonb(s) || jsonb_build_object('id', $1::uuid, 'code', 'WH-DEMO', 'name', 'Demo warehouse', 'kind', 'WAREHOUSE', 'address', '{"line1": "Demo Street 9", "postalCode": "20100", "city": "Milano", "country": "IT"}'::jsonb) FROM "Site" s WHERE s.id = $2))`, [WAREHOUSE, w.siteId])
+  redis = testRedis()
+  connection = redis.connect()
+  localRoot = mkdtempSync(join(tmpdir(), 'warehouse-parts-'))
+  const secrets = createSecretsService({ providers: [localKeyProvider({ masterKey: randomBytes(32), environment: 'test' })] })
+  const gateway = createGateway({ environment: 'test', redis: connection, prefix: redis.prefix, secrets, sleep: async () => {}, log: { info() {}, warn() {}, error() {} } })
+  useFiles(createFilesRuntime({ gateway, local: localFileStore({ root: localRoot, environment: 'test' }) }))
+  await w.force(`UPDATE "SalesOrderLineSize" SET quantity = 40 WHERE "lineId" = ANY ($1::uuid[])`, [Object.values(w.lines.alpha2)])
+  await w.admin(`UPDATE "Company" SET "vatNumber" = 'IT12345670009', "fiscalCode" = '12345670009', "reaOffice" = 'MI', "reaNumber" = '0000001' WHERE id = $1`, [w.companyId])
+  await w.filePapers()
+}, 600_000)
+
+afterAll(async () => {
+  useFiles(undefined)
+  await w?.close()
+  await redis?.cleanup()
+  if (localRoot) rmSync(localRoot, { recursive: true, force: true })
+}, 60_000)
+
+describe('one piece to one rider, the others stay', () => {
+  let id: string
+  let first: Json
+
+  it('nothing leaves before it arrived there; then the window knows the pieces, the address and a weight to propose', async () => {
+    const away = await boxInWarehouse(false)
+    expect((await read(away)).held?.code).toBe('NOT_THERE')
+    expect((await post('warehouse', `/shipping/shipments/${away}/arrived`)).status).toBe(200)
+    id = away
+    const view = await read(id)
+    expect(view).toMatchObject({ left: 3, held: null, may: true, note: true, boxGrams: 6000, warehouse: { name: 'Demo warehouse', city: 'Milano' }, customs: { from: 'IT', by: 'AGENT' }, parts: [] })
+    expect(view.goods.map((row: Json) => row.left).sort()).toEqual([1, 2])
+    expect(view.addresses.length).toBeGreaterThan(0)
+  })
+
+  it('goes with its own delivery note: a sale from the warehouse, to the rider, with that piece only', async () => {
+    const goods = (await read(id)).goods as Json[]
+    const pair = goods.find((row) => row.left === 2)!
+    const sent = await send(id, [{ shipmentLineId: pair.shipmentLineId, quantity: 1 }], rider('Made-up Rider'), { trackingNumber: 'SEED-1' })
+    expect(sent.status, sent.text).toBe(201)
+    expect(sent.body).toMatchObject({ seq: 1, pieces: 1, left: 2, notePrinted: true })
+    first = sent.body
+    const [note] = await w.admin<Json>(`SELECT d.reason::text AS reason, d."siteId"::text AS site, d."shipmentId", d.lines, d.destination, d.recipient, d.remarks, p.id::text AS part FROM "Ddt" d JOIN "ShipmentWarehousePart" p ON p."ddtId" = d.id WHERE d.number = $1`, [sent.body.note])
+    expect(note).toMatchObject({ reason: 'SALE', site: WAREHOUSE, shipmentId: null, part: first.partId, destination: { name: 'Made-up Rider', city: 'Milano' } })
+    expect(note!.lines).toHaveLength(1)
+    expect(note!.lines[0]).toMatchObject({ quantity: '1' })
+    expect(note!.remarks).toContain('Demo warehouse')
+    const view = await read(id)
+    expect(view.left).toBe(2)
+    expect(view.parts).toEqual([expect.objectContaining({ seq: 1, trackingNumber: 'SEED-1', carrierName: 'Seed Courier', note: expect.objectContaining({ live: true }), back: null })])
+  })
+
+  it('every other door knows it: the rest counts, "Send on" and a note for the whole are over, no package takes the box whole', async () => {
+    const places = await get('warehouse', '/shipping/our-warehouses')
+    expect(places.body.warehouses.find((row: Json) => row.siteId === WAREHOUSE).atWarehouse.find((row: Json) => row.shipmentId === id).pieces).toBe(2)
+    const legs = (await get('warehouse', `/shipping/warehouse-legs?salesOrderId=${w.orders.alpha2}`)).body.legs as Json[]
+    expect(legs.find((leg) => leg.shipmentId === id)).toMatchObject({ gone: 1, may: { sendOn: false } })
+    expect(refusal((await post('warehouse', `/shipping/shipments/${id}/forward`, { carrier: null, trackingNumber: null })).body)).toBe('refusal/PARTS_LEFT')
+    expect(refusal((await post('warehouse', `/shipping/shipments/${id}/ddt`, {})).body)).toBe('refusal/PARTS_LEFT')
+    const boxes = await callerFor(w.h.database, { audience: 'office', tenantId: w.tenantId, actorId: newId(), grants: [] }).withClient((client) => warehouseBoxes(client, { companyId: w.companyId, partyId: w.alpha }, []))
+    expect(boxes.map((box) => box.shipmentId)).not.toContain(id)
+  })
+
+  it('the shipment stays whole for the order; only the piece that left is to be invoiced', async () => {
+    const [counts] = await w.admin<Json>(`SELECT sum(l.quantity)::int AS garments, s.status::text AS status FROM "Shipment" s JOIN "ShipmentLine" l ON l."shipmentId" = s.id WHERE s.id = $1 GROUP BY s.id`, [id])
+    expect(counts).toEqual({ garments: 3, status: 'SHIPPED' })
+    const mine = (await notesToBill()).filter((note) => note.shipmentId === id)
+    expect(mine).toHaveLength(1)
+    expect(mine[0]).toMatchObject({ number: first.note, lines: [expect.objectContaining({ shipped: '1' })] })
+  })
+
+  it('never more than are there, never a piece of another shipment, never without a place', async () => {
+    const goods = (await read(id)).goods as Json[]
+    expect(refusal((await send(id, [{ shipmentLineId: goods[0]!.shipmentLineId, quantity: 2 }], rider('Made-up Rider'))).body)).toBe('refusal/TOO_MANY')
+    expect(refusal((await send(id, [{ shipmentLineId: newId(), quantity: 1 }], rider('Made-up Rider'))).body)).toBe('refusal/NOT_ON_IT')
+    expect((await send(id, [{ shipmentLineId: goods[0]!.shipmentLineId, quantity: 1 }], rider('Made-up Rider'), { carrierName: '' })).status).toBe(400)
+    // The database holds it too, past the API.
+    await expect(w.admin(`UPDATE "ShipmentWarehousePart" SET pieces = 2, version = version + 1 WHERE id = $1`, [first.partId])).rejects.toThrow(/stays as it was sent/)
+    await expect(w.admin(`DELETE FROM "ShipmentWarehousePartLine" WHERE "partId" = $1`, [first.partId])).rejects.toThrow(/stay as they were written/)
+    await expect(w.admin(`UPDATE "ShipmentWarehouseLeg" SET "forwardedAt" = now(), "forwardedById" = $2, "forwardedWithoutLabel" = true, version = version + 1 WHERE "shipmentId" = $1`, [id, newId()])).rejects.toThrow(/when the last one left/)
+  })
+
+  it('who may not: a reader looks, Sales and a person of another brand do not send', async () => {
+    const goods = (await read(id)).goods as Json[]
+    const body = { pieces: [{ shipmentLineId: goods[0]!.shipmentLineId, quantity: 1 }], to: rider('Made-up Rider'), transportBy: 'SENDER', packages: 1, grossWeightKg: '1' }
+    expect((await get('reader', parts(id))).body).toMatchObject({ may: false })
+    expect((await post('reader', parts(id), body)).status).toBe(403)
+    expect((await post('sales', parts(id), body)).status).toBe(403)
+    expect((await get('betaOnly', parts(id))).status).toBe(404)
+    expect((await post('betaOnly', parts(id), body)).status).toBe(404)
+  })
+
+  it('the customer sees what left and what is still there, never who sent it; another brand sees nothing', async () => {
+    const seen = async (partyId: string) => callerFor(w.h.database, { audience: 'office', tenantId: w.tenantId, actorId: newId(), grants: [] }).withClient((client) => atWarehouseOf(client, { partyId, shipmentIds: [id] }))
+    expect((await seen(w.alpha)).get(id)).toMatchObject({ left: 2, sentOn: false, parts: [{ pieces: 1, to: 'Made-up Rider, Milano', carrierName: 'Seed Courier', trackingNumber: 'SEED-1' }] })
+    expect((await seen(w.beta)).size).toBe(0)
+  })
+
+  it('the customer hears that pieces left, once and with the courier; that they did not, only when it was told so', async () => {
+    const news = async (key: string) => w.admin<Json>(`SELECT "messageKey", params, "partyId"::text AS party FROM "Notification" WHERE "recordId" = $1 AND "messageKey" = $2`, [id, key])
+    const tell = async (type: string) => partnerFanOut(w.system, await w.lastEvent(type), { clock: w.h.clock, unsubscribeKey: unsubscribeKeyOf(w.h.auth.secrets) })
+    await tell('shipment.part_sent')
+    const told = await news('portal.shipment.part_sent')
+    expect(told.length).toBeGreaterThan(0)
+    expect(told.every((row) => row.party === w.alpha && row.params.carrier === 'Seed Courier')).toBe(true)
+    // One taken back before anybody was told: no news at all. The pieces are there again.
+    const goods = (await read(id)).goods as Json[]
+    const early = await send(id, [{ shipmentLineId: goods[0]!.shipmentLineId, quantity: 1 }], rider('Too Early'))
+    expect((await post('warehouse', `/shipping/warehouse-parts/${early.body.partId}/take-back`, { reason: 'too early' })).status).toBe(200)
+    await tell('shipment.part_sent')
+    expect(await news('portal.shipment.part_sent')).toHaveLength(told.length)
+    expect((await read(id)).left).toBe(2)
+  })
+
+  it('the last pieces end the leg; one taken back opens it, annuls its note and is there again', async () => {
+    const goods = (await read(id)).goods as Json[]
+    const rest = await send(id, goods.map((row) => ({ shipmentLineId: row.shipmentLineId, quantity: row.left })), rider('Second Rider', { country: 'DE', city: 'Berlin', postalCode: '10115' }), { transportBy: 'SENDER', carrierName: null })
+    expect(rest.status, rest.text).toBe(201)
+    expect(rest.body.left).toBe(0)
+    const leg = async () => (await w.admin<Json>(`SELECT "forwardedAt" IS NOT NULL AS gone FROM "ShipmentWarehouseLeg" WHERE "shipmentId" = $1`, [id]))[0]!.gone
+    expect(await leg()).toBe(true)
+    expect((await read(id)).held.code).toBe('ALL_GONE')
+    expect((await notesToBill()).filter((note) => note.shipmentId === id).map((note) => note.number).sort()).toEqual([first.note, rest.body.note].sort())
+
+    const back = await post('warehouse', `/shipping/warehouse-parts/${first.partId}/take-back`, { reason: 'the wrong rider' })
+    expect(back.status, back.text).toBe(200)
+    expect(back.body).toMatchObject({ pieces: 1, left: 1, note: first.note })
+    expect(await leg()).toBe(false)
+    expect((await w.admin<Json>(`SELECT count(*)::int AS n FROM "DdtCancellation" c JOIN "Ddt" d ON d.id = c."ddtId" WHERE d.number = $1`, [first.note]))[0]!.n).toBe(1)
+    expect((await notesToBill()).filter((note) => note.shipmentId === id).map((note) => note.number)).toEqual([rest.body.note])
+    expect(refusal((await post('warehouse', `/shipping/warehouse-parts/${first.partId}/take-back`, { reason: 'once more' })).body)).toBe('refusal/TAKEN_BACK')
+    // Its paper is gone with it; the other one's prints, as a PDF.
+    const warehouse = callerFor(w.h.database, { audience: 'office', tenantId: w.tenantId, actorId: newId(), grants: [{ permissions: ['shipping.view'], companies: 'all', sites: 'all', parties: 'all' }] })
+    await expect(partPapers(processFiles(), warehouse, first.partId)).rejects.toThrow('There is no paper of these pieces.')
+    expect((await partPapers(processFiles(), warehouse, rest.body.partId)).pdf.subarray(0, 5).toString()).toBe('%PDF-')
+    const refusedPaper = await post('warehouse', `/shipping/warehouse-parts/${first.partId}/papers`)
+    expect(refusedPaper.status, refusedPaper.text).toBe(409)
+    // The helper reads JSON; a PDF is none: an answer with an error in it would be read.
+    await expect(post('warehouse', `/shipping/warehouse-parts/${rest.body.partId}/papers`)).rejects.toThrow(/JSON|Unexpected|PDF/)
+    // It goes out again, as a new one.
+    const again = await send(id, [{ shipmentLineId: (await read(id)).goods[0].shipmentLineId, quantity: 1 }], rider('Right Rider'))
+    expect(again.body).toMatchObject({ seq: 4, left: 0 })
+    expect((await w.office('warehouse', 'PUT', `/shipping/warehouse-parts/${again.body.partId}/tracking`, { carrierName: null, trackingNumber: 'SEED-9' })).status).toBe(200)
+    expect((await read(id)).parts[0]).toMatchObject({ seq: 4, trackingNumber: 'SEED-9', carrierName: 'Seed Courier' })
+  })
+})

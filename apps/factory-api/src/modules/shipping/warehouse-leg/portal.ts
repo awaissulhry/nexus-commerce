@@ -72,6 +72,9 @@ export interface AtWarehouse {
   readonly sentOn: boolean
   /** The customer's label came. */
   readonly labelSent: boolean
+  /** Pieces of it that left the warehouse on their own, the newest first, and how many are still there; absent: none did. */
+  readonly parts?: readonly { readonly pieces: number; readonly sentAt: string; readonly to: string; readonly carrierName: string | null; readonly trackingNumber: string | null }[]
+  readonly left?: number
 }
 
 /**
@@ -89,6 +92,7 @@ export async function atWarehouseOf(db: FactoryClient | CommandTx, input: { read
   if (legs.length === 0) return new Map()
   const sites = await db.site.findMany({ where: { id: { in: [...new Set(legs.map((leg) => leg.warehouseSiteId))] } }, select: { id: true, name: true, address: true } })
   const siteOf = new Map(sites.map((site) => [site.id, site]))
+  const sent = await sentPartsOf(db, input.partyId, legs.map((leg) => leg.shipmentId))
   const cityOf = (address: unknown): string | null => {
     const city = address !== null && typeof address === 'object' ? (address as Record<string, unknown>).city : null
     return typeof city === 'string' && city.trim() !== '' ? city.trim() : null
@@ -96,7 +100,25 @@ export async function atWarehouseOf(db: FactoryClient | CommandTx, input: { read
   return new Map(
     legs.map((leg) => {
       const site = siteOf.get(leg.warehouseSiteId)
-      return [leg.shipmentId, { place: site?.name ?? '', city: cityOf(site?.address), since: leg.arrivedAt ? toUtcIso(leg.arrivedAt) : null, sentOn: leg.forwardedAt !== null, labelSent: leg.customerLabelFileId !== null }]
+      return [leg.shipmentId, { place: site?.name ?? '', city: cityOf(site?.address), since: leg.arrivedAt ? toUtcIso(leg.arrivedAt) : null, sentOn: leg.forwardedAt !== null, labelSent: leg.customerLabelFileId !== null, ...(sent.get(leg.shipmentId) ?? {}) }]
+    }),
+  )
+}
+
+/** What left our warehouse piece by piece, of the party's shipments (never who sent it): to whom, with what, and what is still there. */
+async function sentPartsOf(db: FactoryClient | CommandTx, partyId: string, shipmentIds: readonly string[]): Promise<Map<string, Required<Pick<AtWarehouse, 'parts' | 'left'>>>> {
+  const rows = await db.shipmentWarehousePart.findMany({ where: { shipmentId: { in: [...shipmentIds] }, partyId, takenBackAt: null }, select: { shipmentId: true, pieces: true, sentAt: true, shipTo: true, carrierName: true, trackingNumber: true }, orderBy: [{ sentAt: 'desc' }, { seq: 'desc' }] })
+  if (rows.length === 0) return new Map()
+  const ids = [...new Set(rows.map((row) => row.shipmentId))]
+  const garments = new Map((await db.shipmentLine.groupBy({ by: ['shipmentId'], where: { shipmentId: { in: ids } }, _sum: { quantity: true } })).map((row) => [row.shipmentId, row._sum.quantity ?? 0]))
+  const word = (value: unknown, key: string): string => {
+    const found = value !== null && typeof value === 'object' ? (value as Record<string, unknown>)[key] : null
+    return typeof found === 'string' ? found.trim() : ''
+  }
+  return new Map(
+    ids.map((id) => {
+      const own = rows.filter((row) => row.shipmentId === id)
+      return [id, { parts: own.map((row) => ({ pieces: row.pieces, sentAt: toUtcIso(row.sentAt), to: [word(row.shipTo, 'name'), word(row.shipTo, 'city')].filter(Boolean).join(', '), carrierName: row.carrierName, trackingNumber: row.trackingNumber })), left: (garments.get(id) ?? 0) - own.reduce((sum, row) => sum + row.pieces, 0) }]
     }),
   )
 }

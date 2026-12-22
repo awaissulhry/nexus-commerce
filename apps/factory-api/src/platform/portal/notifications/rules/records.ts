@@ -136,6 +136,8 @@ function draft(input: Omit<PartnerDraft, 'forReader'>, forReader: (draft: { comp
   return { ...input, forReader: forReader(input) }
 }
 
+const PART_TOLD = { partyId: true, companyId: true, shipmentId: true, carrierName: true, sentAt: true, takenBackAt: true, shipment: { select: { salesOrder: { select: { id: true, customerSeq: true } } } } } as const
+
 export const RECORD_RULES: readonly PartnerRule[] = Object.freeze([
   {
     name: 'portalNews.purchaseOrderSent',
@@ -241,6 +243,32 @@ export const RECORD_RULES: readonly PartnerRule[] = Object.freeze([
       if (last?.messageKey !== 'portal.shipment.shipped') return []
       const named = orderNamed(shipment.salesOrder)
       return [draft({ partyId: shipment.partyId, companyId: shipment.companyId, record: { type: 'Shipment', id: shipment.id, label: named.record.label }, messageKey: 'portal.shipment.not_left', params: named.params, anchor: null })]
+    },
+  },
+  {
+    // Some pieces left our warehouse on their own; one taken back inside the Undo's seconds is never told.
+    name: 'portalNews.partSent',
+    events: ['shipment.part_sent'],
+    async drafts(context, raw) {
+      const event = payload<{ partId: string }>(shippingEvents, 'shipment.part_sent', raw)
+      const part = await context.tx.shipmentWarehousePart.findUnique({ where: { id: event.partId }, select: PART_TOLD })
+      if (!part || part.takenBackAt !== null) return []
+      const named = orderNamed(part.shipment.salesOrder)
+      return [draft({ partyId: part.partyId, companyId: part.companyId, record: { type: 'Shipment', id: part.shipmentId, label: named.record.label }, messageKey: 'portal.shipment.part_sent', params: { ...named.params, carrier: part.carrierName }, anchor: null })]
+    },
+  },
+  {
+    // Marked too early: only for who was told that pieces left, and once.
+    name: 'portalNews.partNotSent',
+    events: ['shipment.part_taken_back'],
+    async drafts(context, raw) {
+      const event = payload<{ partId: string }>(shippingEvents, 'shipment.part_taken_back', raw)
+      const part = await context.tx.shipmentWarehousePart.findUnique({ where: { id: event.partId }, select: PART_TOLD })
+      if (!part) return []
+      const told = await context.tx.notification.findFirst({ where: { recordType: 'Shipment', recordId: part.shipmentId, partyId: { not: null }, messageKey: 'portal.shipment.part_sent', createdAt: { gte: part.sentAt } }, select: { id: true } })
+      if (!told) return []
+      const named = orderNamed(part.shipment.salesOrder)
+      return [draft({ partyId: part.partyId, companyId: part.companyId, record: { type: 'Shipment', id: part.shipmentId, label: named.record.label }, messageKey: 'portal.shipment.part_not_sent', params: named.params, anchor: null })]
     },
   },
   {

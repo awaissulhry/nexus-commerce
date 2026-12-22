@@ -27,6 +27,8 @@ export interface OnePageModel {
   readonly note: { readonly number: string; readonly at: string } | null
   readonly tracking: { readonly number: string; readonly url: string | null } | null
   readonly expectedAt: string | null
+  /** What of it lies in our warehouse and what left it piece by piece (areas/warehouse/send-pieces), mounted by the page. */
+  readonly pieces?: ReactNode
   /** The papers' list (areas/warehouse/papers-needed), mounted by the page; null: not read yet. */
   readonly papers: ReactNode | null
   readonly mayPrint: boolean
@@ -60,6 +62,8 @@ export function OnePageView({ model, actions = {} }: { readonly model: OnePageMo
           </li>
         ))}
       </ol>
+
+      {model.pieces}
 
       <div className="fw-spg-cols">
         <div className="fw-spg-col">

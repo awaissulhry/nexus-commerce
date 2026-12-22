@@ -14,6 +14,7 @@ import {
   type SourceDdtFacts,
   type SourceDdtRequest,
 } from '@nexus/factory-domain/shipping/ddt/sources'
+import { PART_SOURCE } from '@nexus/factory-domain/shipping/warehouse-leg/parts'
 import { SHIPPING_DDT_ISSUE, SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import type { TransportMode } from '@nexus/factory-domain/shipping/shipments/transport'
 import { command, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -223,6 +224,8 @@ export async function issueSourceDdtInCommand(tools: CommandTools, company: Comp
       tools.audit({ action: 'shipping.ddtOnKitLine', recordType: 'SubcontractKitLine', recordId: row.id, companyId: header.companyId, siteId: header.siteId, before: { ddtId: row.ddtId }, after: { ddtId: id, ddt: number.formatted } })
     }
   }
+  // Pieces from our warehouse name their note; one that replaces an annulled note takes its place.
+  if (header.type === PART_SOURCE) await tools.tx.shipmentWarehousePart.update({ where: { id: header.id }, data: { ddtId: id, version: { increment: 1 } }, select: { id: true } })
   if (header.type === 'SupplierClaim' && lineIds.length > 0) {
     const rows = await tools.tx.supplierClaimLine.findMany({ where: { id: { in: lineIds }, claimId: header.id }, select: { id: true, ddtId: true }, orderBy: { id: 'asc' } })
     // B-W2b-14 (B-W2a-44's follow-up): a claim line whose DDT was cancelled follows this replacement (the W2b claim line

@@ -22,6 +22,7 @@ import { ddtNotNeededWords, ddtRequiredRefusal } from '@nexus/factory-domain/shi
 import { handOverTimeProblems } from '@nexus/factory-domain/shipping/shipments'
 import { parseInstant } from '@nexus/factory-domain/core/time'
 import { packingChanged } from '../shipments/shipments'
+import { PART_WORDS, partRefusalPath } from '@nexus/factory-domain/shipping/warehouse-leg/parts'
 import { cancelSourceDdtProblems, DDT_SOURCE_TYPES, sourceDdtDocument, type DdtSourceType } from '@nexus/factory-domain/shipping/ddt/sources'
 import { SHIPPING_DDT_CANCEL, SHIPPING_DDT_ISSUE, SHIPPING_MANAGE, SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { shipmentMachine, type ShipmentStatus } from '@nexus/factory-domain/shipping/shipments'
@@ -52,7 +53,8 @@ import { whenShipped, type LeaveOptions } from '../shipments/leave'
 // B-OP-032 (order page N5): a shipment made elsewhere.
 import { elsewhereRefusalPath, nexusDdtWords } from '@nexus/factory-domain/shipping/elsewhere'
 import { lockedStatus, readShipment, shipmentFacts, type ShipmentHeader } from '../store'
-import { isSourceDdt, lockSource, sourceDdtView, sourceIssuedOf, sourceLanguageOf, sourceNumbersOf, type SourceDdtRow } from './sources-store'
+import { partRefused, partsStand } from '../warehouse-parts/store'
+import { isSourceDdt, lockSource, sourceDdtView, sourceIssuedOf, sourceLanguageOf, sourceNumbersOf, type SourceDdtRow, type SourceHeader } from './sources-store'
 import { ddtView, expectedDdtNumber, isShipmentDdt, issuedOf, languageOf, liveDdtOf, pdfFileIdOf, pdfFileIdsOf, readAnyDdt, readDdt, readDdtFacts, type AnyDdtRow, type DdtRow, type DdtView } from './store'
 // B-W2b-254 (PRD-272): the one compliance gate at the shipment (certificate coverage locked by the law, the operator, every requirement that blocks it).
 import { shipmentGate } from '../../compliance/gates/at-steps'
@@ -144,6 +146,7 @@ export async function previewDdt(caller: CommandCaller, shipmentId: string, body
   const elsewhere = await caller.withClient((client) => madeElsewhereWords(client, shipment.id))
   const all: Issue[] = [
     ...(elsewhere ? [{ path: elsewhereRefusalPath('NEXUS_DDT'), message: elsewhere }] : []),
+    ...(await caller.withClient((client) => partsStand(client, shipment.id)) ? [{ path: partRefusalPath('PARTS_LEFT'), message: PART_WORDS.PARTS_LEFT.en }] : []),
     ...issueStateProblems(shipment.status, facts.liveDdtNumber, body.ship === true, sendOnOf(facts, body)).map((message) => ({ path: 'state', message })),
     ...problems,
     ...(expectedNumber === null ? [{ path: 'company/numbering', message: 'The company has no single active DDT series: an administrator sets it up under numbering.' }] : []),
@@ -260,6 +263,8 @@ export async function issueInCommand(tools: CommandTools, shipmentId: string, co
   // B-OS-017 (L13): no DDT for a shipment set to travel without one (else it could be billed twice).
   const notNeeded = ddtNotNeededWords(current.ddtRequired)
   if (notNeeded) throw new DomainError('conflict', notNeeded, [{ path: 'refusal/DDT_NOT_NEEDED', message: notNeeded }])
+  // Pieces of it left our warehouse on their own, each with its note: one for the whole would name what is gone.
+  if (await partsStand(tools.tx, current.id)) partRefused('PARTS_LEFT')
   const facts = await readDdtFacts(tools.tx, current, company)
   const state = issueStateProblems(current.status, facts.liveDdtNumber, body.ship === true, sendOnOf(facts, body))
   if (state.length > 0) throw new InvalidStateError(state.join(' '))
@@ -626,35 +631,8 @@ export async function cancelDdtInCommand(tools: CommandTools, ddt: Pick<DdtRow, 
  * keep the DDT they named (a replacement names the new one; a supplier claim line's DDT is set once: see the notes).
  */
 async function cancelSourceDdt(caller: CommandCaller, ddt: SourceDdtRow, body: { version?: number | undefined; reason: string }, idempotencyKey?: string) {
-  const ref = { type: ddt.sourceType, id: ddt.sourceId }
   const { result } = await command(caller, { name: 'shipping.cancelSourceDdt', idempotencyKey, input: { ddtId: ddt.id, ...body } }, async (tools) => {
-    const source = await lockSource(tools.tx, ref)
-    if (!source) throw new InvalidStateError('The source record of this DDT is gone.')
-    if (body.version !== undefined && body.version !== source.version) throw new StaleVersionError(source.type, source.id, source.version, body.version)
-    const cancelled = (await tools.tx.ddtCancellation.count({ where: { ddtId: ddt.id } })) > 0
-    const invoices = await tools.tx.$queryRaw<InvoiceOfDdt[]>`
-      SELECT i."id"::text AS "id", i."number", i."status"::text AS "status" FROM "Invoice" i
-       WHERE i."tenantId" = ${tenantOf(tools.context)}::uuid
-         AND EXISTS (SELECT 1 FROM "InvoiceLine" l WHERE l."tenantId" = i."tenantId" AND l."invoiceId" = i."id" AND l."ddtId" = ${ddt.id}::uuid)
-       ORDER BY i."id" FOR UPDATE`
-    const { issued, drafts } = invoicesOfDdt(invoices)
-    const problems = cancelSourceDdtProblems({ cancelled, source, invoiceNumbers: issued })
-    if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
-    const cancellationId = newId()
-    await tools.tx.ddtCancellation.create({
-      data: { id: cancellationId, siteId: ddt.siteId, partyId: ddt.partyId, ddtId: ddt.id, reason: body.reason, cancelledAt: tools.now, createdById: actorIdOf(tools) },
-      select: { id: true },
-    })
-    tools.audit({
-      recordType: 'Ddt',
-      recordId: ddt.id,
-      companyId: ddt.companyId,
-      siteId: ddt.siteId,
-      before: { status: 'LIVE', number: ddt.number },
-      after: { status: 'CANCELLED', number: ddt.number, cancellationId, sourceType: source.type, sourceId: source.id, sourceState: source.state, draftInvoiceIds: drafts },
-      reason: body.reason,
-    })
-    tools.emit({ type: 'ddt.source_cancelled', subject: source.id, companyId: ddt.companyId, siteId: ddt.siteId, payload: { ddtId: ddt.id, sourceType: source.type, sourceId: source.id, number: ddt.number } })
+    const { source, drafts } = await cancelSourceDdtInCommand(tools, ddt.id, body.reason, body.version)
     const row = (await readAnyDdt(tools.tx, ddt.id)) as SourceDdtRow
     return {
       ddt: sourceDdtView(row, await pdfFileIdOf(tools.tx, ddt.id), source.number),
@@ -666,6 +644,40 @@ async function cancelSourceDdt(caller: CommandCaller, ddt: SourceDdtRow, body: {
     }
   })
   return result
+}
+
+/** Inside a command: the note of a source record is annulled with the reason and keeps its number (also ../warehouse-parts, the way back). */
+export async function cancelSourceDdtInCommand(tools: CommandTools, ddtId: string, reason: string, version?: number): Promise<{ source: SourceHeader; drafts: string[] }> {
+  const ddt = await readAnyDdt(tools.tx, ddtId)
+  if (!ddt || !isSourceDdt(ddt)) throw new NotFoundError('DDT not found.')
+  const source = await lockSource(tools.tx, { type: ddt.sourceType, id: ddt.sourceId })
+  if (!source) throw new InvalidStateError('The source record of this DDT is gone.')
+  if (version !== undefined && version !== source.version) throw new StaleVersionError(source.type, source.id, source.version, version)
+  const cancelled = (await tools.tx.ddtCancellation.count({ where: { ddtId: ddt.id } })) > 0
+  const invoices = await tools.tx.$queryRaw<InvoiceOfDdt[]>`
+    SELECT i."id"::text AS "id", i."number", i."status"::text AS "status" FROM "Invoice" i
+     WHERE i."tenantId" = ${tenantOf(tools.context)}::uuid
+       AND EXISTS (SELECT 1 FROM "InvoiceLine" l WHERE l."tenantId" = i."tenantId" AND l."invoiceId" = i."id" AND l."ddtId" = ${ddt.id}::uuid)
+     ORDER BY i."id" FOR UPDATE`
+  const { issued, drafts } = invoicesOfDdt(invoices)
+  const problems = cancelSourceDdtProblems({ cancelled, source, invoiceNumbers: issued })
+  if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
+  const cancellationId = newId()
+  await tools.tx.ddtCancellation.create({
+    data: { id: cancellationId, siteId: ddt.siteId, partyId: ddt.partyId, ddtId: ddt.id, reason, cancelledAt: tools.now, createdById: actorIdOf(tools) },
+    select: { id: true },
+  })
+  tools.audit({
+    recordType: 'Ddt',
+    recordId: ddt.id,
+    companyId: ddt.companyId,
+    siteId: ddt.siteId,
+    before: { status: 'LIVE', number: ddt.number },
+    after: { status: 'CANCELLED', number: ddt.number, cancellationId, sourceType: source.type, sourceId: source.id, sourceState: source.state, draftInvoiceIds: drafts },
+    reason,
+  })
+  tools.emit({ type: 'ddt.source_cancelled', subject: source.id, companyId: ddt.companyId, siteId: ddt.siteId, payload: { ddtId: ddt.id, sourceType: source.type, sourceId: source.id, number: ddt.number } })
+  return { source, drafts }
 }
 
 // ── B-OS-017 (order shipments tab; O7 B, L13, Owner D6): "This shipment travels without a DDT" (and back) ────────────────────

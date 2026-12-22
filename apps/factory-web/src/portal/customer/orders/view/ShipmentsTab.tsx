@@ -189,7 +189,8 @@ function Shipments({ model, record, read, actions }: { model: OrderRecordViewMod
           ))}
         </RowGroup>
       ) : null}
-      {shown.map((shipment) => (shipment.atWarehouse && !shipment.atWarehouse.sentOn ? <WarehouseNote key={`wh-${shipment.id}`} shipment={shipment} model={model} actions={actions} /> : null))}
+      {shown.map((shipment) => (shipment.atWarehouse && !shipment.atWarehouse.sentOn && !shipment.atWarehouse.parts ? <WarehouseNote key={`wh-${shipment.id}`} shipment={shipment} model={model} actions={actions} /> : null))}
+      {shown.map((shipment) => (shipment.atWarehouse?.parts ? <PiecesSent key={`parts-${shipment.id}`} leg={shipment.atWarehouse} /> : null))}
     </Section>
   )
 }
@@ -305,6 +306,23 @@ function WarehouseNote({ shipment, model, actions }: { shipment: ShipmentRead; m
             </Button>
           </label>
         )}
+      </div>
+    </div>
+  )
+}
+
+/** Pieces that left the factory's warehouse on their own: to whom, with what courier and number; and what is still there. */
+function PiecesSent({ leg }: { leg: NonNullable<ShipmentRead['atWarehouse']> }) {
+  const { day } = useOrderWords()
+  const page = usePageWords()
+  return (
+    <div className="fw-pord-note is-info" role="group" aria-label={page('ship.list.piecesTitle')}>
+      <Truck size={15} aria-hidden />
+      <div className="fw-pord-note-body">
+        <b>{(leg.left ?? 0) > 0 ? page('ship.list.piecesLeft', { count: leg.left ?? 0, place: leg.city ? `${leg.place}, ${leg.city}` : leg.place }) : page('ship.list.piecesNone')}</b>
+        {(leg.parts ?? []).map((part) => (
+          <span key={`${part.sentAt}-${part.to}`}>{[page('ship.list.piecesTo', { count: part.pieces, to: part.to }), [part.carrierName, part.trackingNumber].filter(Boolean).join(' '), day(part.sentAt.slice(0, 10))].filter(Boolean).join(' · ')}</span>
+        ))}
       </div>
     </div>
   )

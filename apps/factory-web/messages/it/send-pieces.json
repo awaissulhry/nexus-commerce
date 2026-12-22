@@ -1,0 +1,126 @@
+{
+  "open": "Spedisci capi…",
+  "title": "Spedisci capi da {warehouse}",
+  "titleShort": "Spedisci capi",
+  "sub": "{number} · {pieces} in magazzino",
+  "pieces_one": "{count} capo",
+  "pieces_other": "{count} capi",
+  "act": {
+    "print": "Spedisci e stampa",
+    "send": "È partito"
+  },
+  "foot": "Il documento di trasporto prende il numero quando premi.",
+  "readFailed": "Non è stato possibile leggere la spedizione",
+  "retry": "Riprova",
+  "what": {
+    "title": "Che cosa parte?",
+    "all": "Tutto quello che c’è",
+    "none": "Niente",
+    "there_one": "ce n’è {count}",
+    "there_other": "ce ne sono {count}",
+    "howMany": "Quanti di {piece}",
+    "less": "Uno in meno",
+    "more": "Uno in più",
+    "numbers_one": "Quale parte? {piece}",
+    "numbers_other": "Quali {count} partono? {piece}"
+  },
+  "to": {
+    "title": "A chi?",
+    "other": "Un’altra persona",
+    "otherText": "Un pilota, un negozio: scrivi l’indirizzo",
+    "name": "Nome",
+    "street": "Via e numero",
+    "postalCode": "CAP",
+    "city": "Città",
+    "country": "Paese"
+  },
+  "who": {
+    "title": "Chi la porta?",
+    "CARRIER": "Un corriere",
+    "SENDER": "Il nostro autista",
+    "RECIPIENT": "La ritirano loro",
+    "name": "Corriere",
+    "number": "Numero di tracciamento",
+    "later": "Puoi aggiungerlo dopo",
+    "label": "Aggiungi l’etichetta del corriere"
+  },
+  "weight": {
+    "title": "Peso",
+    "boxes": "Scatole",
+    "guess": "Il peso è una stima dalla scatola intera. Correggilo quando la pesi."
+  },
+  "unpaid": {
+    "title": "Un pagamento prima della spedizione è ancora aperto. Spedisci lo stesso",
+    "text": "La cronologia conserva la tua scelta."
+  },
+  "held": {
+    "reading": "Un momento…",
+    "busy": "Un momento…",
+    "pieces": "Scegli i capi che partono.",
+    "numbers": "Indica quali capi partono.",
+    "address": "Completa l’indirizzo.",
+    "carrier": "Indica il corriere.",
+    "weight": "Indica il peso.",
+    "unpaid": "C’è un pagamento aperto: conferma che parte lo stesso."
+  },
+  "why": {
+    "NO_LEG": "Questa spedizione non passa dal nostro magazzino.",
+    "NOT_THERE": "Non è ancora nel nostro magazzino.",
+    "ALL_GONE": "Nel nostro magazzino non ne è rimasto nulla.",
+    "WHOLE_NOTE": "Il documento per l’intera scatola è già fatto. Annullalo, oppure inoltra tutta la scatola.",
+    "IN_PACKAGE": "Il cliente ha chiesto tutta la scatola in un pacco. Rispondi prima al pacco.",
+    "NOTHING_CHOSEN": "Scegli i capi che partono.",
+    "NOT_ON_IT": "Uno di questi capi non è in questa spedizione.",
+    "TOO_MANY": "Non ce ne sono più così tanti.",
+    "WHICH_NUMBERS": "Indica quali capi partono, con il loro numero.",
+    "NO_ADDRESS": "Completa l’indirizzo.",
+    "NOT_A_LABEL": "Questo file non è un’etichetta di questa spedizione.",
+    "NOTE_RIGHT": "Non puoi fare o annullare un documento di trasporto. Chiedi a chi può.",
+    "TAKEN_BACK": "È già stata ripresa.",
+    "OVER": "La spedizione è arrivata: questo resta com’è.",
+    "PARTS_LEFT": "Alcuni capi sono già partiti: spedisci il resto allo stesso modo."
+  },
+  "problem": {
+    "lost": "Nessuna risposta. Riprova.",
+    "moved": "Qualcuno ha cambiato questa spedizione. Guarda di nuovo.",
+    "forbidden": "Non puoi farlo. Chiedi al magazzino.",
+    "not_found": "Non c’è più.",
+    "said": "Non ha funzionato"
+  },
+  "done": {
+    "sent_one": "{count} capo è partito. Restano {left}.",
+    "sent_other": "{count} capi sono partiti. Restano {left}.",
+    "last_one": "L’ultimo capo è partito dal nostro magazzino.",
+    "last_other": "Gli ultimi {count} capi sono partiti dal nostro magazzino.",
+    "note": "Documento di trasporto {number}.",
+    "notOpened": "Il documento non si è aperto: stampalo dalla spedizione.",
+    "undone_one": "{count} capo è di nuovo nel nostro magazzino.",
+    "undone_other": "{count} capi sono di nuovo nel nostro magazzino."
+  },
+  "card": {
+    "left": "{left} su {all} sono ancora qui",
+    "none": "È partito tutto",
+    "print": "Stampa di nuovo",
+    "back": "Riprendi…",
+    "more": "Altro",
+    "note": "documento {number}",
+    "noteGone": "documento {number} annullato",
+    "isBack": "ripresa"
+  },
+  "back": {
+    "title_one": "Riprendere {count} capo?",
+    "title_other": "Riprendere {count} capi?",
+    "act": "Riprendi",
+    "what": "I capi sono di nuovo nel nostro magazzino.",
+    "note": "Il documento {number} è annullato; il numero resta usato. Se il cliente era stato avvisato, sa che non è partito.",
+    "told": "Se il cliente era stato avvisato, sa che non è partito.",
+    "why": "Perché?",
+    "whyFirst": "Indica il motivo.",
+    "undo": "Annullato: spedito troppo presto",
+    "ready": {
+      "rider": "Persona sbagliata",
+      "piece": "Capo sbagliato",
+      "stays": "Resta qui"
+    }
+  }
+}

@@ -2,7 +2,7 @@
 
 import type { ReactElement } from 'react'
 import Link from 'next/link'
-import { CheckCircle2, Hourglass, Truck, Warehouse } from 'lucide-react'
+import { CheckCircle2, Hourglass, PackageOpen, Truck, Warehouse } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
@@ -34,6 +34,8 @@ export interface OurWarehousesViewModel {
 export interface OurWarehousesViewActions {
   readonly onSendOn?: (shipmentId: string) => void
   readonly onArrived?: (shipmentId: string) => void
+  /** "Send pieces…": some of it, to one person. */
+  readonly onPieces?: (shipmentId: string) => void
   readonly onRetry?: () => void
 }
 
@@ -137,6 +139,7 @@ function ShipmentCard({ row, model, actions }: { row: WarehouseRow; model: OurWa
                 <Truck size={12} aria-hidden /> {t('flag.onTheWay')}
               </Tag>
             )}
+            {row.gone > 0 ? <Tag>{t('flag.gone', { count: row.gone })}</Tag> : null}
             {row.label ? (
               <Tag tone="success">
                 <CheckCircle2 size={12} aria-hidden /> {t('flag.label')}
@@ -148,7 +151,12 @@ function ShipmentCard({ row, model, actions }: { row: WarehouseRow; model: OurWa
             )}
           </span>
         </div>
-        {here && model.acts.sendOn ? (
+        {here && model.acts.sendOn && row.pieces > (row.gone > 0 ? 0 : 1) ? (
+          <Button size="sm" onClick={() => actions.onPieces?.(row.shipmentId)}>
+            <PackageOpen size={14} aria-hidden /> {t('act.pieces')}
+          </Button>
+        ) : null}
+        {here && model.acts.sendOn && row.gone === 0 ? (
           <Button size="sm" onClick={() => actions.onSendOn?.(row.shipmentId)}>
             <Truck size={14} aria-hidden /> {t('act.sendOn')}
           </Button>

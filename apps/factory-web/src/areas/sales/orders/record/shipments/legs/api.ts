@@ -56,6 +56,8 @@ export const ourWarehouseSchema = z.object({
       customer: customerSchema,
       salesOrders: z.array(z.object({ id: z.string(), number: z.string() })),
       pieces: z.number(),
+      /** Pieces that left it on their own (absent on an older answer). */
+      gone: z.number().optional(),
       arrivedAt: z.string(),
       labelSentAt: z.string().nullable(),
     }),

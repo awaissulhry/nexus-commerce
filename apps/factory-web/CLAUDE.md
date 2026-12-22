@@ -169,6 +169,9 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   `useAskForPaper`: "Ask Quality…"), in "Pack…" and on the shipment. `src/areas/warehouse/shipments/page/` — a shipment on ONE page (catalogue `shipment-page`,
   CSS `fw-spg-`): the bare address `/warehouse/shipments/<id>`; its five parts keep their `?tab=` addresses, behind ⋯. Whether goods cross a customs border
   is asked with the read's `leavesFrom`, never with Italy.
+- `src/areas/warehouse/send-pieces/` — "Send pieces…" (catalogue `send-pieces`, CSS `fw-spc-`): `SendPieces`, one piece out of our warehouse to one
+  person (what, to whom, who brings it; one press, one PDF, Undo), opened from Shipping › In our warehouse and from the shipment; `SentPieces`, the
+  shipment's card of what is still there and what left, each with its paper and "Take back…".
 - `src/areas/warehouse/leaving/` — "It left" (catalogue `leaving`): `useLeaving` for one row or many with Undo and "Take back…";
   `useLeftNotice` = the message with Undo for a window that lets goods leave itself.
 - `src/areas/warehouse/packages/` — the office's side (catalogue `office-packages`, CSS prefix `fw-opk-`): `PackagesOnTop` is ONE part another

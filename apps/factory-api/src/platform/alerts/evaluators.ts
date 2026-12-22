@@ -10,6 +10,7 @@ import { plusCalendarDays } from '@nexus/factory-domain/timers/rules'
 import type { CommandTx } from '../../core/command'
 import { ddtDeadlines } from '../../modules/invoicing/from-shipment/deadlines'
 import { invoicedOf, readDdts, shippedOf } from '../../modules/invoicing/from-shipment/store'
+import { NOTES_TO_BILL } from '../../modules/shipping/warehouse-parts/store'
 import { readSubjects } from '../../modules/quality/holds/store'
 // B-PR-37 (the brand wall): the customers of the goods a hold holds.
 import { holdCustomersOf } from '../../modules/quality/wall'
@@ -322,7 +323,7 @@ const certificatesExpiring: Dated = async (tx, rule, now, only) => {
  */
 const invoiceDeadlines: Dated = async (tx, rule, now, only) => {
   const today = businessDate(now)
-  const where: Prisma.DdtWhereInput = { ...idIn(only), ...placeWhere(rule), cancellations: { none: {} }, shipment: { status: { in: ['SHIPPED', 'DELIVERED'] } } }
+  const where: Prisma.DdtWhereInput = { ...idIn(only), AND: [placeWhere(rule), NOTES_TO_BILL], cancellations: { none: {} } }
   const ddts = await readDdts(tx, where, FIND_LIMIT)
   const rows = notInvoiced(await shippedOf(tx, ddts), await invoicedOf(tx, ddts.map((ddt) => ddt.id)))
   const open = new Set(rows.filter((row) => row.notInvoiced.gt(0)).map((row) => row.ddtId))

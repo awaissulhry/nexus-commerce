@@ -100,6 +100,8 @@ export const TAKE_BACK_ACTION = 'portalOrdering.takeBack'
 export const LEG_ARRIVED_ACTION = 'shipping.warehouseLeg.arrived'
 export const LEG_FORWARDED_ACTION = 'shipping.warehouseLeg.forwarded'
 export const LEG_LABEL_ACTION = 'shipping.warehouseLeg.label'
+/** Some pieces went out of our warehouse on their own. */
+export const PART_SENT_ACTION = 'shipping.warehousePart.sent'
 /**
  * owr-s2-2 P10 (prototype files.js:79-90 flog "File asked" / "File arrived" / "File ask cancelled"): the customer's ask to the factory
  * for a file (CustomerFileAsk), written on the ask's ORDER record (SalesOrder or PortalOrderRequest) so the ONE log shows it to both
@@ -409,6 +411,7 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   [LEG_ARRIVED_ACTION]: 'AT_OUR_WAREHOUSE',
   [LEG_LABEL_ACTION]: 'LABEL_RECEIVED',
   [LEG_FORWARDED_ACTION]: 'SENT_ON',
+  [PART_SENT_ACTION]: 'SENT_ON',
   'shipping.recordPod': 'DELIVERED',
   'shipping.carrierPod': 'DELIVERED',
   'shipping.collectionDelivered': 'DELIVERED',
@@ -538,6 +541,7 @@ export const CUSTOMER_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   LEG_ARRIVED_ACTION,
   LEG_LABEL_ACTION,
   LEG_FORWARDED_ACTION,
+  PART_SENT_ACTION,
   'shipping.recordPod',
   'shipping.carrierPod',
   'shipping.collectionDelivered',

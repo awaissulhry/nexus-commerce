@@ -1,0 +1,126 @@
+{
+  "open": "Send pieces…",
+  "title": "Send pieces from {warehouse}",
+  "titleShort": "Send pieces",
+  "sub": "{number} · {pieces} there",
+  "pieces_one": "{count} piece",
+  "pieces_other": "{count} pieces",
+  "act": {
+    "print": "Send and print",
+    "send": "It left"
+  },
+  "foot": "The delivery note gets its number with this press.",
+  "readFailed": "The shipment could not be read",
+  "retry": "Try again",
+  "what": {
+    "title": "What goes?",
+    "all": "All that is there",
+    "none": "Nothing",
+    "there_one": "{count} is there",
+    "there_other": "{count} are there",
+    "howMany": "How many of {piece}",
+    "less": "One less",
+    "more": "One more",
+    "numbers_one": "Which one goes? {piece}",
+    "numbers_other": "Which {count} go? {piece}"
+  },
+  "to": {
+    "title": "To whom?",
+    "other": "Somebody else",
+    "otherText": "A rider, a shop: type the address",
+    "name": "Name",
+    "street": "Street and number",
+    "postalCode": "Postal code",
+    "city": "Town",
+    "country": "Country"
+  },
+  "who": {
+    "title": "Who brings it?",
+    "CARRIER": "A courier",
+    "SENDER": "Our own driver",
+    "RECIPIENT": "They collect it",
+    "name": "Courier",
+    "number": "Tracking number",
+    "later": "You can add it later",
+    "label": "Add the courier’s label"
+  },
+  "weight": {
+    "title": "Weight",
+    "boxes": "Boxes",
+    "guess": "The weight is a guess from the whole box. Correct it when you weigh it."
+  },
+  "unpaid": {
+    "title": "A payment before shipping is still open. Send it anyway",
+    "text": "The history keeps that you did."
+  },
+  "held": {
+    "reading": "One moment…",
+    "busy": "One moment…",
+    "pieces": "Choose the pieces that go.",
+    "numbers": "Say which garments go.",
+    "address": "Fill in the address.",
+    "carrier": "Say which courier.",
+    "weight": "Give the weight.",
+    "unpaid": "A payment is open: tick that it goes anyway."
+  },
+  "why": {
+    "NO_LEG": "This shipment does not go through our warehouse.",
+    "NOT_THERE": "It is not in our warehouse yet.",
+    "ALL_GONE": "Nothing of it is in our warehouse any more.",
+    "WHOLE_NOTE": "The delivery note for the whole box is made. Annul it, or send the whole box on.",
+    "IN_PACKAGE": "The customer asked for this whole box in a package. Answer the package first.",
+    "NOTHING_CHOSEN": "Choose the pieces that go.",
+    "NOT_ON_IT": "One of these pieces is not on this shipment.",
+    "TOO_MANY": "So many of them are not there any more.",
+    "WHICH_NUMBERS": "Say which garments go, by their numbers.",
+    "NO_ADDRESS": "Fill in the address.",
+    "NOT_A_LABEL": "This file is not a label of this shipment.",
+    "NOTE_RIGHT": "You may not make or annul a delivery note. Ask the person who may.",
+    "TAKEN_BACK": "It was taken back already.",
+    "OVER": "The shipment arrived: this stays as it is.",
+    "PARTS_LEFT": "Some pieces left already: send the rest the same way."
+  },
+  "problem": {
+    "lost": "No answer. Try again.",
+    "moved": "Somebody changed this shipment. Look again.",
+    "forbidden": "You may not do this. Ask the warehouse.",
+    "not_found": "It is not there any more.",
+    "said": "This did not work"
+  },
+  "done": {
+    "sent_one": "{count} piece left. {left} still there.",
+    "sent_other": "{count} pieces left. {left} still there.",
+    "last_one": "The last piece left our warehouse.",
+    "last_other": "The last {count} pieces left our warehouse.",
+    "note": "Delivery note {number}.",
+    "notOpened": "The paper did not open: print it from the shipment.",
+    "undone_one": "{count} piece is in our warehouse again.",
+    "undone_other": "{count} pieces are in our warehouse again."
+  },
+  "card": {
+    "left": "{left} of {all} are still there",
+    "none": "All of it left",
+    "print": "Print again",
+    "back": "Take back…",
+    "more": "More",
+    "note": "note {number}",
+    "noteGone": "note {number} annulled",
+    "isBack": "taken back"
+  },
+  "back": {
+    "title_one": "Take {count} piece back?",
+    "title_other": "Take {count} pieces back?",
+    "act": "Take back",
+    "what": "The pieces are in our warehouse again.",
+    "note": "Delivery note {number} is annulled; its number stays used. If the customer was told, they hear that it did not leave.",
+    "told": "If the customer was told, they hear that it did not leave.",
+    "why": "Why?",
+    "whyFirst": "Say why.",
+    "undo": "Undo: sent too early",
+    "ready": {
+      "rider": "Wrong person",
+      "piece": "Wrong piece",
+      "stays": "It stays here"
+    }
+  }
+}

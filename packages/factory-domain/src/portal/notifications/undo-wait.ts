@@ -15,10 +15,11 @@ export const UNDO_NOTICE_WAIT_MS = 12_000
  *   sales_order.created, .status_changed   an order confirmed
  *   portal_order_request.refused, inquiry.closed   a request refused or declined
  *   shipment.status_changed                a shipment that left
+ *   shipment.part_sent                     pieces that went out of our warehouse on their own
  *   payment.recorded, payment_notice.answered   a payment recorded; our answer to "I paid"
  *   package.moved                          our answer to a customer's package, and its own ask (the office is told late enough too)
  */
-export const UNDO_NOTICE_EVENTS: readonly string[] = Object.freeze(['sales_order.created', 'sales_order.status_changed', 'portal_order_request.refused', 'inquiry.closed', 'shipment.status_changed', 'payment.recorded', 'payment_notice.answered', 'package.moved'])
+export const UNDO_NOTICE_EVENTS: readonly string[] = Object.freeze(['sales_order.created', 'sales_order.status_changed', 'portal_order_request.refused', 'inquiry.closed', 'shipment.status_changed', 'shipment.part_sent', 'payment.recorded', 'payment_notice.answered', 'package.moved'])
 
 /** How long the notice of an event waits, from the event alone: what is left of the 12 seconds since the act, 0 for any other event. */
 export function undoNoticeWaitMs(event: { readonly type: string; readonly occurredAt: string }, now: Date): number {

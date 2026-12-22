@@ -397,7 +397,13 @@
       "tracking": "tracking {number}",
       "noTracking": "no tracking number yet",
       "whWaits": "Your order waits at the factory’s warehouse ({place}) for your shipping label.",
-      "whHave": "We have your shipping label. We send the order on."
+      "whHave": "We have your shipping label. We send the order on.",
+      "piecesTitle": "Pieces sent from the warehouse",
+      "piecesLeft_one": "{count} piece is still at {place}",
+      "piecesLeft_other": "{count} pieces are still at {place}",
+      "piecesNone": "All pieces left the warehouse",
+      "piecesTo_one": "{count} piece to {to}",
+      "piecesTo_other": "{count} pieces to {to}"
     },
     "claims": {
       "title": "Complaints & returns",
