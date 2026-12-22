@@ -1,12 +1,13 @@
 import { z } from 'zod'
 import type { FloorSyncKind } from '@nexus/factory-domain/floor-sync/kinds'
-import type { ApiClient } from '../../../lib/api/client'
+import { askAgainWhileBusy } from '../../../lib/api/ask-again'
+import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { presignedSchema } from '../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
 import type { HeardWords } from '../../calls/heard'
 import type { SentNote } from '../../me/sent-log'
 import { onlineFirst, type KeepsActions, type OnlineFirst } from '../../queue/online-first'
-import { floorRead, floorWrite, seg, type TaskOutcome } from '../../tasks/shared/task-api'
+import { floorRead, floorWrite, seg, taskProblemOf, type TaskOutcome } from '../../tasks/shared/task-api'
 import { CALL_ANSWER, CALL_SEND } from '../../tasks/help/model'
 
 /**
@@ -143,8 +144,13 @@ export async function uploadTo(api: ApiClient, base: string, file: Blob, name: s
   } catch {
     return { ok: false, problem: { kind: 'unavailable' } }
   }
-  const done = await floorWrite(api, 'POST', `${base}/${seg(first.value.file.id)}/complete`, { schema: completed })
-  return done.ok ? { ok: true, value: { fileId: done.value.file.id } } : done
+  try {
+    // The store takes so many files at once: a busy answer changed nothing, so it is asked again before anybody reads "failed".
+    const done = await askAgainWhileBusy(() => api.request('POST', `${base}/${seg(first.value.file.id)}/complete`, { body: {}, schema: completed, idempotencyKey: newIdempotencyKey() }))
+    return { ok: true, value: { fileId: done.file.id } }
+  } catch (error) {
+    return { ok: false, problem: taskProblemOf(error) }
+  }
 }
 
 /** A photo or a voice note onto the phone's own open call. */

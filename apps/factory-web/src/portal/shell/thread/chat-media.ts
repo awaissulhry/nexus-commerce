@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { askAgainWhileBusy } from '../../../lib/api/ask-again'
 import { browserAddress } from '../../../lib/api/browser-address'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import type { ThreadMediaPort } from '../../../lib/record-thread/card/use-thumbnails'
@@ -34,7 +35,7 @@ export async function uploadPortalFile(api: ApiClient, type: string, id: string,
     idempotencyKey: newIdempotencyKey(),
   })
   await putToStore(announced.upload, new Blob([bytes], { type: upload.contentType }))
-  const done = await api.post(`${filesPath(type, id)}/${enc(announced.file.id)}/complete`, { body: {}, schema: z.object({ file: portalFile }), idempotencyKey: newIdempotencyKey() })
+  const done = await askAgainWhileBusy(() => api.post(`${filesPath(type, id)}/${enc(announced.file.id)}/complete`, { body: {}, schema: z.object({ file: portalFile }), idempotencyKey: newIdempotencyKey() }))
   return done.file.status === 'AVAILABLE' ? done.file.id : null
 }
 
