@@ -858,7 +858,12 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    read by the four-eyes functions and by the API's `makersOf`: cuts, reports, part-counts and their teams at a step that works on the
    garment, the Done of a mended basket, baskets made by hand; a row with no name when nobody is named or a hand took a basket over such
    a step unreported — and `factory_quality_route_step_seq` (a step's place on ONE basket's own route); it redefines the check once's
-   `factory_quality_worker_made` and `factory_quality_makers_unnamed` to read it)):
+   `factory_quality_worker_made` and `factory_quality_makers_unnamed` to read it),
+   `…_production_help_call_place_guards` (a call for help never waits behind another person's, after its generated
+   `…_production_help_call_place_schema` — HelpCall's `standsElsewhere`, `place`, `perPerson`: NEW `factory_help_call_place_check` (a
+   SAFETY call is `perPerson`, set by the database; whether the sender stands at the station never changes), one open call per device,
+   type and person for a call that hangs elsewhere or a SAFETY one, and per person for SAFETY; the wave 2 guards' two
+   `HelpCall_one_open_per_station_type…` indexes made again narrower; first it moves the app's own place lines of old notes to `place`)):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new
