@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify'
-import { inLanguage } from '@nexus/factory-domain/threads/two-languages'
+import { questionIn } from '@nexus/factory-domain/approvals-out/own-questions'
 import { APPROVAL_MAIL_TEMPLATES, requestMail } from '@nexus/factory-domain/approvals-out/mail'
 import { KIND_RULES, type ApprovalKind, type ApprovalLocale, type ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { COUNTER_OFFER_RECORD } from '@nexus/factory-domain/approvals-out/kinds' // gh-s1-walk2-order (E16)
@@ -43,6 +43,7 @@ import { carriedRequestsOf, carriedWhere } from '../../modules/sales/orders/desi
 import type { ApprovalRecord, RecordAdapter } from './adapter'
 import { deliverMail, mailReadyFor, queueMail } from './mail'
 import { sameWords } from './adapter'
+import { orderPicturesOf, pictureMovedSince } from './picture-before'
 import { adapterFor, adapterOf } from './records'
 import { localeOf, lockRequest, OFFICE_COLUMNS, RECORD, readOfficeRow, revokeLinksInCommand, sourceKeyOf, type OfficeRow, type PartnerRow } from './store'
 
@@ -227,23 +228,6 @@ async function officeReads(client: Client, rows: readonly OfficeRow[]) {
       evidence: row.evidenceFileId ? (evidences.find((file) => file.id === row.evidenceFileId) ?? null) : null, // owr-buildc-ns9f
     }
   }
-}
-
-/** The picture of the orders whose design was asked, and since when: a question asks about a copy of it. */
-async function orderPicturesOf(client: Client, rows: readonly OfficeRow[]): Promise<Map<string, { readonly fileId: string | null; readonly setAt: Date | null }>> {
-  const out = new Map<string, { readonly fileId: string | null; readonly setAt: Date | null }>()
-  const idsOf = (type: string) => [...new Set(rows.filter((row) => row.kind === 'ARTWORK' && row.recordType === type).map((row) => row.recordId))]
-  const select = { id: true, pictureFileId: true, pictureSetAt: true } as const
-  const [orders, requests] = [idsOf('SalesOrder'), idsOf('PortalOrderRequest')]
-  if (orders.length > 0) for (const row of await client.salesOrder.findMany({ where: { id: { in: orders } }, select })) out.set(`SalesOrder:${row.id}`, { fileId: row.pictureFileId, setAt: row.pictureSetAt })
-  if (requests.length > 0) for (const row of await client.portalOrderRequest.findMany({ where: { id: { in: requests } }, select })) out.set(`PortalOrderRequest:${row.id}`, { fileId: row.pictureFileId, setAt: row.pictureSetAt })
-  return out
-}
-
-/** The order has another picture since the question went: the customer looks at, or said yes to, the picture before. */
-function pictureMovedSince(row: OfficeRow, picture: { readonly fileId: string | null; readonly setAt: Date | null } | undefined, files: readonly { readonly id: string; readonly sourceFileId: string | null }[]): boolean {
-  if (!picture?.fileId || !picture.setAt || picture.setAt.getTime() <= row.createdAt.getTime()) return false
-  return !files.some((file) => file.id === picture.fileId || file.sourceFileId === picture.fileId)
 }
 
 async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer | null = null, read?: Awaited<ReturnType<typeof officeReads>>) {
@@ -588,7 +572,7 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
   // the request mail's subject and question — the mail now says the party's own references too (its page's and receipt's rule: the
   // record's label and the question's numbers through partnerRecordWords / own); the request keeps the question as the office typed it.
   const theirs = partnerRecordWords(facts.refs, { type: body.recordType, id: body.recordId }, record.label)
-  const mailFacts = { companyName, kind: body.kind, label: theirs[locale], question: inLanguage(facts.refs.own(body.question.trim()), locale), dueAt: dueAt! }
+  const mailFacts = { companyName, kind: body.kind, label: theirs[locale], question: facts.refs.own(questionIn(body.question.trim(), locale)), dueAt: dueAt! }
   const sender = facts.user ? { userId: context.actorId, name: facts.user.displayName, email: facts.user.email } : null
 
   const { result, replayed } = await command(

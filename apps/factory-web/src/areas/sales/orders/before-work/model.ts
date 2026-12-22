@@ -47,13 +47,14 @@ function designLine({ customer, before, may, when }: LineFacts): WorkLine | null
   const acts: WorkLine['acts'][number][] = []
   if (step === 'NOBODY' && may.manage) acts.push(giveTo ? act('give', said('design.give', { name: giveTo.name })) : act('givePick', said('design.givePick')))
   if (step === 'OFFICE' && may.look) acts.push(act('look', said('design.look')))
+  if (step === 'BEFORE' && may.look) acts.push(act('look', said('design.again')))
   if (step === 'CHANGE') {
     if (designer && may.pass) acts.push(act('pass', said('design.pass', { name })))
     if (may.answer) acts.push(act('answer', said('design.answer')))
   }
   // A picture that is there already can go to the customer without a designer.
   if ((step === 'NOBODY' || step === 'CHANGE') && may.look) acts.push(act('look', said('design.look')))
-  if (may.draws && may.look && (step === 'NOBODY' || step === 'DESIGNER' || step === 'CHANGE')) acts.splice(0, acts.length, act('look', said('design.send')))
+  if (may.draws && may.look && (step === 'NOBODY' || step === 'DESIGNER' || step === 'CHANGE' || step === 'BEFORE')) acts.splice(0, acts.length, act('look', said('design.send')))
   if (step === 'DESIGNER' && designer && may.manage) acts.push(act('remindDesign', said('price.remind')))
   const params = { customer, name, version, when: at, words: words ?? '' }
   return {
@@ -62,7 +63,7 @@ function designLine({ customer, before, may, when }: LineFacts): WorkLine | null
     title: said(step === 'DESIGNER' && !designer ? 'design.DESIGNER_nobody' : `design.${step}`, params),
     sub: step === 'CHANGE' && words ? said('design.CHANGE_words', params) : (step === 'DESIGNER' && !since) || (step === 'OFFICE' && !designer) ? null : said(`design.${step}_sub`, params),
     acts,
-    mine: (may.draws && acts.length > 0) || (step === 'NOBODY' && may.manage) || (step === 'OFFICE' && may.look) || (step === 'CHANGE' && acts.length > 0),
+    mine: (may.draws && acts.length > 0) || (step === 'NOBODY' && may.manage) || (step === 'OFFICE' && may.look) || ((step === 'CHANGE' || step === 'BEFORE') && acts.length > 0),
     decide: step === 'CUSTOMER' ? approvalId : null,
   }
 }
