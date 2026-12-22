@@ -34,11 +34,17 @@ export interface LineOnScale {
   readonly questions: readonly SizeQuestion[]
 }
 
+/** The customer's own words for "made to measure", in the languages they write: that is their answer, nobody has to pick it again. */
+const MEASURED = /^\s*(made[\s-]*to[\s-]*measure|mtm|bespoke|custom[\s-]*(made|size)|(su|a)\s+misura|sur[\s-]*mesure|nach\s+ma(ß|ss)|ma(ß|ss)anfertigung|a\s+medida)\s*$/i
+export const saysMeasured = (words: string): boolean => MEASURED.test(words)
+
 const sameWords = (one: string, other: string): boolean => one.trim().toLocaleLowerCase('en') === other.trim().toLocaleLowerCase('en')
 
 /** The line with what the office picked for its sizes in words; a pick for a size the product has is left alone. */
 function withPicks(line: PlannedLine, facts: SizeFacts, as: AcceptAs, picks: readonly SizePick[]): { readonly line: PlannedLine; readonly words: readonly string[] } {
-  const mine = picks.filter((pick) => pick.lineId === line.requestLineId)
+  const said = as !== 'ORDER' ? [] : line.sizes.filter((row) => saysMeasured(row.size)).map((row): SizePick => ({ lineId: line.requestLineId, words: row.size, pick: 'MADE_TO_MEASURE' }))
+  // What the office picks goes before what the words say.
+  const mine = [...picks.filter((pick) => pick.lineId === line.requestLineId), ...said]
   if (mine.length === 0) return { line, words: [] }
   const known = new Set([...facts.range, ...facts.scale])
   const words: string[] = []

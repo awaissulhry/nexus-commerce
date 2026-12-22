@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Order } from '../../api'
 import type { PrintPreview } from '../print/api'
+import { problemPhraseOf } from '../print/model'
 import { missingRowsOf, saysWhatIsMissing } from './model'
 
 const problem = (code: string, cls: 'LAW' | 'WARN' | 'STRUCTURE', params?: Record<string, string | number>): PrintPreview['problems'][number] => ({ code, class: cls, workOrderNumber: null, words: code, ...(params ? { params } : {}) })
@@ -13,6 +14,17 @@ describe('what an order lacks before the print', () => {
   })
   it('keeps a problem with its own line as its own row', () => {
     expect(missingRowsOf({ state: 'READY', problems: [problem('SIZES_TO_FOLLOW', 'WARN', { line: 1, count: 2 }), problem('SIZES_TO_FOLLOW', 'WARN', { line: 2, count: 1 })] }, [])).toHaveLength(2)
+  })
+  it('the same thing of several products is one row that names them all', () => {
+    const of = (id: string) => ({ ...problem('CERTIFICATE', 'LAW'), product: { id, code: id } })
+    const rows = missingRowsOf({ state: 'READY', problems: [of('st-1'), of('st-2'), of('st-1')] }, [])
+    expect(rows.map((row) => [row.code, row.products.map((product) => product.code)])).toEqual([['CERTIFICATE', ['st-1', 'st-2']]])
+  })
+  it('a made-to-measure piece asks for its measures on this order, never for a size of the product', () => {
+    const [row] = missingRowsOf({ state: 'READY', problems: [problem('SIZE_RANGE', 'WARN', { line: 30, size: 'made to measure', range: '' })] }, [])
+    expect(row).toMatchObject({ solver: 'OFFICE' })
+    expect(problemPhraseOf(row!.problem!)?.key).toBe('start.problem.SIZE_MEASURED')
+    expect(missingRowsOf({ state: 'READY', problems: [problem('SIZE_RANGE', 'WARN', { line: 30, size: '64', range: '50, 52' })] }, [])[0]).toMatchObject({ solver: 'PRODUCTS' })
   })
   it('names the lines whose price comes later, never as a stop, also when the print is not read', () => {
     expect(missingRowsOf(null, [line(1, false), line(2, true), line(3, true, true)])).toEqual([expect.objectContaining({ code: 'PRICE', solver: 'FINANCE', stops: false, names: ['2'], count: 1 })])

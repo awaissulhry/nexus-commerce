@@ -117,7 +117,7 @@
     "usualCustomer": "The usual time for this customer: {days} days, from the last {count} orders.",
     "laterThanWanted": "Our usual day is later than this.",
     "asQuote": "As a quote",
-    "backLater": "You can take it back later in the order: the menu, Take back…",
+    "backLater": "You can take it back later: the menu, Take back…",
     "allAnswered": "All answered",
     "toAnswer_one": "{count} thing to answer",
     "toAnswer_other": "{count} things to answer",
@@ -125,6 +125,10 @@
     "clear": "Everything is clear",
     "clearWords": "Sizes, prices and address are there.",
     "clearNoPrice": "Sizes and address are there.",
+    "notChecked": {
+      "title": "We could not check this order now",
+      "words": "Press Confirm all the same: what is missing is asked then, and nothing is lost."
+    },
     "or": "{one} or {other}",
     "price": {
       "title": "The price comes later",
@@ -159,15 +163,25 @@
         "field": "Their number"
       },
       "SIZES_TO_FOLLOW": {
-        "title": "Line {lines}: the sizes are not there yet",
+        "title_one": "Line {lines}: the sizes are not there yet",
+        "title_other": "Lines {lines}: the sizes are not there yet",
         "words": "The pieces are counted. Their sizes can follow."
       },
       "ADDRESS_LATER": {
         "title": "There is no delivery address",
         "words": "The shipment asks for it before the goods leave."
       },
+      "INVOICE_ADDRESS_LATER": {
+        "title": "There is no invoice address",
+        "words": "The invoice asks for it."
+      },
+      "ADDRESSES_LATER": {
+        "title": "{customer} has no address yet",
+        "words": "The shipment asks for the delivery address, the invoice for its own."
+      },
       "MTM_AS_ORDER": {
-        "title": "Line {lines} is made to measure",
+        "title_one": "Line {lines} is made to measure",
+        "title_other": "Lines {lines} are made to measure",
         "words": "Its people and their measures stay with the order."
       },
       "OWN_DESIGN_COMPLETED": {
@@ -189,11 +203,13 @@
         "title": "A size of this line only"
       },
       "STYLE_NOT_SOLD": {
-        "title": "Line {lines}: not in this customer’s catalogue",
+        "title_one": "Line {lines}: not in this customer’s catalogue",
+        "title_other": "Lines {lines}: not in this customer’s catalogue",
         "words": "You can make it all the same."
       },
       "SIZES_NOT_TOTAL": {
-        "title": "Line {lines}: the sizes do not add up",
+        "title_one": "Line {lines}: the sizes do not add up",
+        "title_other": "Lines {lines}: the sizes do not add up",
         "words": "The pieces of the sizes count."
       },
       "SHIP_TO_ARCHIVED": {
@@ -230,6 +246,11 @@
       "WAITS_MEASURES": "This order will wait: the measures are not checked yet",
       "who": "It is made, not confirmed. {who} is asked. The customer hears “confirmed” only after that.",
       "nobody": "It is made, not confirmed. The customer hears “confirmed” only after that."
+    },
+    "yesWhenPriced": {
+      "title": "A second person is asked when the price is there",
+      "who": "The order goes on until then. {who} is asked about the sum.",
+      "nobody": "The order goes on until then."
     }
   },
   "cr": {
@@ -1080,9 +1101,12 @@
       "PRODUCTION": "Production",
       "FINANCE": "Finance",
       "QUALITY": "Quality",
-      "OFFICE": "You, on this order"
+      "OFFICE": "You, on this order",
+      "DECIDER": "The second person, in Approvals"
     },
-    "noList": "No list of materials yet: nobody can say what is short"
+    "noList": "No list of materials yet: nobody can say what is short",
+    "reading": "We are checking what else it needs…",
+    "notRead": "We could not check what else it needs. The print window asks it again."
   },
   "ahead": {
     "confirm_one": "One thing stops the Confirm",

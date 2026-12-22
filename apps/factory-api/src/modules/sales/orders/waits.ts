@@ -7,7 +7,7 @@ import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain
 import { ASKABLE_KINDS, isTaskFor } from '@nexus/factory-domain/portal/tasks/rules'
 import type { PartnerTaskKind } from '@nexus/factory-domain/portal/tasks/kinds'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
-import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
+import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { isMoneyWait, NO_WAITS, noticeWaits, paymentAskedNow, taskWaitOf, waitCountsOf, waitRowsOf, type OrderWaitCounts, type OrderWaitKind, type OrderWaits, type WaitFact, type WaitRow, type WaitSide } from '@nexus/factory-domain/sales/orders/waits'
 import { DESIGN_APPROVAL_KINDS } from '@nexus/factory-domain/sales/portal-orders/sheet-rows'
 import { actorOf, type OfficeContext } from '../../../core/context'
@@ -50,6 +50,8 @@ export interface WaitsReader {
   readonly side: WaitSide
   readonly seesMoney: (order: OrderScope) => boolean
   readonly seesApprovals: (order: OrderScope) => boolean
+  /** The office: a missing price, or one the customer finds too high, is the turn of who may set it; the others read on the page who that is. */
+  readonly setsPrice: (order: OrderScope) => boolean
   readonly seesProblems: (order: OrderScope) => boolean
   /** The office: whether the reader reads what the customer asks for in words (a factory designer does not: the designer's wall). */
   readonly readsCustomer: (order: OrderScope) => boolean
@@ -64,6 +66,7 @@ export const officeWaitsReader = (context: OfficeContext): WaitsReader => ({
   side: 'OFFICE',
   seesMoney: (order) => mayOn(context, PRICE, order) && mayOn(context, ORDERS_VIEW, order),
   seesApprovals: () => true,
+  setsPrice: (order) => mayOn(context, PRICE, order) && mayOn(context, ORDERS_MANAGE, order),
   seesProblems: (order) => mayOn(context, WORKORDERS_VIEW, order),
   readsCustomer: (order) => readsCustomerWords(actorOf(context), 'SalesOrder', { companyId: order.companyId, siteId: null, partyId: order.partyId }),
   isTaskForReader: () => true,
@@ -75,6 +78,7 @@ export const portalWaitsReader = (reader: Pick<PortalReader, 'actor' | 'seesPric
   seesMoney: () => reader.seesPrices,
   // End check (walk T5/T17): only a person who may answer an ask is told it is their turn (the approval page's own rule, portal.approve).
   seesApprovals: (order) => can(reader.actor, PORTAL_APPROVALS_VIEW, order) && can(reader.actor, PORTAL_APPROVE, order),
+  setsPrice: () => true,
   seesProblems: () => true,
   readsCustomer: () => true,
   isTaskForReader: (task, order) => isTaskFor(reader.actor, { ...task, ...order }),
@@ -163,7 +167,8 @@ type Add = (id: string | null | undefined, partyId: string, fact: WaitFact, mone
  */
 async function pricesThatWait(db: Reader, reader: WaitsReader, orderIds: readonly string[], requestIds: readonly string[], scopeOf: ReadonlyMap<string, OrderScope>, add: Add): Promise<void> {
   for (const row of orderIds.length === 0 ? [] : await db.salesOrderLine.groupBy({ by: ['orderId', 'partyId'], where: { orderId: { in: [...orderIds] }, takenOut: false, priceToFollow: true }, _min: { createdAt: true } })) {
-    if (row._min.createdAt) add(row.orderId, row.partyId, { kind: 'PRICE_MISSING', since: row._min.createdAt, door: { to: 'PRICE', id: row.orderId } })
+    const scope = scopeOf.get(row.orderId)
+    if (row._min.createdAt && scope && reader.setsPrice(scope)) add(row.orderId, row.partyId, { kind: 'PRICE_MISSING', since: row._min.createdAt, door: { to: 'PRICE', id: row.orderId } })
   }
   const was = orderIds.length === 0 ? [] : await db.portalOrderRequest.findMany({ where: { salesOrderId: { in: [...orderIds] } }, select: { id: true, salesOrderId: true } })
   const orderOf = new Map<string, string>([...orderIds.map((id) => [id, id] as const), ...requestIds.map((id) => [id, id] as const), ...was.map((row) => [row.id, row.salesOrderId!] as const)])
@@ -177,7 +182,7 @@ async function pricesThatWait(db: Reader, reader: WaitsReader, orderIds: readonl
     const scope = scopeOf.get(id)
     if (!scope || !reader.seesApprovals(scope)) continue
     if (ask.status === 'OPEN') add(id, ask.partyId, { kind: 'PRICE', since: ask.createdAt, due: ask.dueAt, door: { to: 'APPROVAL', id: ask.id } })
-    else if (ask.status === 'REFUSED') {
+    else if (ask.status === 'REFUSED' && reader.setsPrice(scope)) {
       const record = await priceRecordOf(db, orderIds.includes(id) ? 'ORDER' : 'REQUEST', id)
       if (record && (await priceFactsOf(db, record, now)).state === 'TOO_HIGH') add(id, ask.partyId, { kind: 'PRICE_TOO_HIGH', since: ask.answeredAt ?? ask.createdAt, door: { to: 'PRICE', id } })
     }

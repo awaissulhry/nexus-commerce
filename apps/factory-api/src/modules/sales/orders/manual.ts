@@ -36,7 +36,7 @@ import { orderLineProblems } from '../line-checks/documents'
 import type { LineCheckLine } from '../line-checks/index' // owr-s2-ov2a
 import { decideTreatment, type SheetCache } from '../quotes/pricing'
 import { quoteRulesFor } from '../quotes/rules'
-import { partySnapshotsOf } from '../quotes/send'
+import { billToWithoutAddress, partySnapshotsOf } from '../quotes/send'
 import { quotePartyOf, storedVat, type QuoteParty } from '../quotes/store'
 import { withCompanyTerms } from '../../parties/company-terms/in-force'
 import { orderTakingChecks } from '../../parties/holds/stops'
@@ -177,13 +177,14 @@ export async function planManualOrder(db: Reader, body: ManualOrderBody, now: Da
   const snapshots = await partySnapshotsOf(db, party, taxMode, billToAddressId, shipToAddressId, now)
   // B-W2b-F13b: an address a customer added in the portal is used once we approved it (the order keeps a snapshot: the API's).
   const checkWords = async (addressId: string | null) => (addressId ? addressUseProblem((await db.partyAddress.findUnique({ where: { id: addressId }, select: { approvalStatus: true } }))?.approvalStatus) : null)
-  if (!snapshots.billTo) issues.push({ path: 'body/billToAddressId', message: billToAddressId ? ((await checkWords(billToAddressId)) ?? 'Not an active invoice address of this customer.') : 'The customer has no default invoice address: add one or choose it.' })
-  // owr-s2-ov3 (BLOCKS A18, A11): no delivery address chosen and no default one — "Address later" (ADDRESS_LATER): the order's
-  // delivery address follows (the shipment asks for it). An address chosen that cannot be used stays a problem in words.
-  if (!snapshots.shipTo) {
-    if (shipToAddressId === null) stops.push(orderStopCheck('ADDRESS_LATER', ORDER_STOP_WORDS.addressLater, may))
-    else issues.push({ path: 'body/shipToAddressId', message: (await checkWords(shipToAddressId)) ?? 'Not an active delivery address of this customer.' })
-  }
+  // No address chosen and no default one: it may come later, with one yes. The shipment asks for the delivery address; the invoice for its own (it
+  // always takes the customer's of its day). An address that was chosen and cannot be used stays a problem in words.
+  const [billLater, shipLater] = [!snapshots.billTo && billToAddressId === null, !snapshots.shipTo && shipToAddressId === null]
+  if (billLater && shipLater) stops.push(orderStopCheck('ADDRESSES_LATER', ORDER_STOP_WORDS.addressesLater, may))
+  else if (billLater) stops.push(orderStopCheck('INVOICE_ADDRESS_LATER', ORDER_STOP_WORDS.invoiceAddressLater, may))
+  else if (shipLater) stops.push(orderStopCheck('ADDRESS_LATER', ORDER_STOP_WORDS.addressLater, may))
+  if (!snapshots.billTo && !billLater) issues.push({ path: 'body/billToAddressId', message: (await checkWords(billToAddressId)) ?? 'Not an active invoice address of this customer.' })
+  if (!snapshots.shipTo && !shipLater) issues.push({ path: 'body/shipToAddressId', message: (await checkWords(shipToAddressId)) ?? 'Not an active delivery address of this customer.' })
   const language = body.language ?? ((contact?.language ?? party.row.language) === 'it' ? 'it' : 'en')
 
   if (body.promiseDate && body.promiseDate < today) issues.push({ path: 'body/promiseDate', message: 'The promise date is today or later.' })
@@ -265,7 +266,8 @@ export async function planManualOrder(db: Reader, body: ManualOrderBody, now: Da
     taxMode,
     language,
     contactId,
-    billTo: snapshots.billTo,
+    // Without an address the order keeps who is invoiced: the name, and the tax details there are.
+    billTo: snapshots.billTo ?? billToWithoutAddress(party),
     shipTo: snapshots.shipTo,
     paymentTermsId: terms?.id ?? null,
     paymentTerms: defaults.paymentTerms,

@@ -11,7 +11,7 @@ import { Textarea } from '../../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { StopAnswer } from '../../../../../../lib/window-shell/view/StopAnswer'
-import { solverHrefOf, solverOf } from '../../before-print/model'
+import { solverHrefOf, solverOfProblem } from '../../before-print/model'
 import { useFlowWords } from '../../flow-words'
 import type { PrintPreview, PrintProblem } from '../api'
 import { askAnswered, goodToKnowOf, notStartingOf, openAsks, startAsksOf, type AskKey, type MaterialRow, type StartAnswers } from '../asks'
@@ -51,13 +51,8 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
     const phrase = problemPhraseOf(problem)
     return phrase ? t(phrase.key, phrase.params) : problem.words
   }
-  /** Which one: the product (its page is where most of it is solved), else the work order. */
-  const aboutOf = (problem: PrintProblem): ReactNode => {
-    const name = problem.product?.code ?? problem.workOrderNumber
-    return name ? <b>{name}: </b> : null
-  }
   const solver = (problem: PrintProblem): ReactNode => {
-    const who = solverOf(problem.code)
+    const who = solverOfProblem(problem)
     const href = prefix ? solverHrefOf(problem) : null
     return (
       <small className="fw-start-who">
@@ -67,9 +62,9 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
   }
   const rows = (problems: readonly PrintProblem[], who = true) => (
     <ul className="fw-print-problems">
-      {problems.map((problem, index) => (
+      {sameThingOnce(problems).map(({ problem, about }, index) => (
         <li key={`${problem.code}-${index}`}>
-          {aboutOf(problem)}
+          {about.length > 0 ? <b>{about.join(', ')}: </b> : null}
           {said(problem)} {who ? solver(problem) : null}
         </li>
       ))}
@@ -78,7 +73,7 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
   return (
     <>
       {mustFix.length > 0 ? (
-        <Banner tone="danger" icon={<CircleAlert size={18} aria-hidden />} title={t('start.mustFix', { count: mustFix.length })}>
+        <Banner tone="danger" icon={<CircleAlert size={18} aria-hidden />} title={t('start.mustFix', { count: sameThingOnce(mustFix).length })}>
           {rows(mustFix)}
         </Banner>
       ) : null}
@@ -122,14 +117,27 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
   )
 }
 
+/** The same thing of several products (or work orders) is one row that names them all; what has its own line or size stays its own row. */
+function sameThingOnce(problems: readonly PrintProblem[]): { readonly problem: PrintProblem; readonly about: readonly string[] }[] {
+  const rows = new Map<string, { problem: PrintProblem; about: string[] }>()
+  for (const problem of problems) {
+    const key = JSON.stringify([problem.code, problem.params ?? (problemPhraseOf(problem) ? null : problem.words)])
+    const row = rows.get(key) ?? { problem, about: [] }
+    const name = problem.product?.name ?? problem.product?.code ?? problem.workOrderNumber
+    if (name && !row.about.includes(name)) row.about.push(name)
+    rows.set(key, row)
+  }
+  return [...rows.values()]
+}
+
 /** Each missing material: its name, how much the order needs, what lies here for it, when the rest comes, the lines it is for. */
 export function Materials({ rows }: { readonly rows: readonly MaterialRow[] }): ReactElement {
   const t = useT('print-start')
   const locale = useLocale()
   const amount = (value: string, uom: string) => withUnit(value, uom as Uom, (unit) => t(`uom.${unit}`), locale)
-  return (
+  const list = (some: readonly MaterialRow[]) => (
     <ul className="fw-print-problems">
-      {rows.map((row) => (
+      {some.map((row) => (
         <li key={`${row.itemId}|${row.itemColourId ?? ''}`}>
           <b>{[row.name, row.colour].filter(Boolean).join(' · ')}</b>
           {row.lines.length > 0 ? ` (${t('start.material.lines', { lines: row.lines.join(', '), count: row.lines.length })})` : ''}:{' '}
@@ -139,4 +147,18 @@ export function Materials({ rows }: { readonly rows: readonly MaterialRow[] }): 
       ))}
     </ul>
   )
+  // A long list folds: the first ones say what kind of thing is short, the others are one press away.
+  const folded = rows.length > MATERIALS_SHOWN + 1 ? rows.slice(MATERIALS_SHOWN) : []
+  return (
+    <>
+      {list(folded.length > 0 ? rows.slice(0, MATERIALS_SHOWN) : rows)}
+      {folded.length > 0 ? (
+        <details className="fw-start-more">
+          <summary>{t('start.material.more', { count: folded.length })}</summary>
+          {list(folded)}
+        </details>
+      ) : null}
+    </>
+  )
 }
+const MATERIALS_SHOWN = 4

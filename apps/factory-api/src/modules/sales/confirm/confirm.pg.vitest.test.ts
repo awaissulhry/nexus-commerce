@@ -211,7 +211,7 @@ describe('the look at a Confirm', () => {
 
 describe('everything that stands in the way is said at once', () => {
   const lookNow = async (draft: { id: string; version: number }) => ok('sales', 'POST', `${requestUrl(draft.id)}/confirm/look`, { version: draft.version, as: 'ORDER' })
-  it('a line without its pieces, no invoice address and a product without its certificate: three stops in one look, each with its record', async () => {
+  it('a line without its pieces and a product without its certificate: every stop in one look, each with its record; an address that is missing is one yes', async () => {
     const draft = await draftWith({ kind: 'DESCRIBED', description: 'Made-up something', styleId: G.style, colourwayId: G.black })
     expect((await lookNow(draft)).ahead.map((stop: Json) => stop.code)).toEqual(['HELD'])
     const [was] = await admin<{ ppe: string }>(`SELECT "ppeCategory"::text AS ppe FROM "Style" WHERE id = $1`, [G.style])
@@ -224,13 +224,19 @@ describe('everything that stands in the way is said at once', () => {
       const look = await lookNow(draft)
       expect(look.ahead).toMatchObject([
         { code: 'HELD', stops: 'CONFIRM', on: null },
-        { code: 'INVOICE_ADDRESS', stops: 'CONFIRM', on: { type: 'Party', id: A.customer } },
         { code: 'CERTIFICATE', stops: 'PRINT', on: { type: 'Style', id: G.style } },
       ])
-      // An order whose lines are whole meets the address in words too, and the certificate stops nothing now.
-      const whole = await lookNow(await draftWith(jackets([{ size: '50', quantity: 1 }])))
-      expect(whole.ahead.map((stop: Json) => [stop.code, stop.stops])).toEqual([['INVOICE_ADDRESS', 'CONFIRM'], ['CERTIFICATE', 'PRINT']])
-      expect(whole.held).toBe(whole.ahead[0].words)
+      // An order whose lines are whole: the certificate stops nothing now; the invoice address may come later, with one tick.
+      const draftNow = await draftWith(jackets([{ size: '50', quantity: 1 }]))
+      const whole = await lookNow(draftNow)
+      expect(whole.ahead.map((stop: Json) => [stop.code, stop.stops])).toEqual([['CERTIFICATE', 'PRINT']])
+      expect(whole.held).toBeNull()
+      expect((whole.questions as Json[]).filter((question) => question.code.includes('ADDRESS'))).toEqual([expect.objectContaining({ code: 'INVOICE_ADDRESS_LATER', answer: 'TICK' })])
+      const { made } = await ok('sales', 'POST', `${requestUrl(draftNow.id)}/confirm`, { version: draftNow.version, as: 'ORDER', promiseDate: '2099-03-01', ...answersOf(whole) })
+      // The order keeps who is invoiced, and says no address that is not there.
+      const [order] = await admin<{ billTo: Json }>('SELECT "billTo" FROM "SalesOrder" WHERE id = $1', [made.salesOrderId])
+      expect(order!.billTo).toMatchObject({ legalName: expect.any(String) })
+      expect(order!.billTo.address).toBeUndefined()
       expect(JSON.stringify(look.ahead) + JSON.stringify(whole.ahead)).not.toMatch(/amount|unitPrice/i)
     } finally {
       await force(`UPDATE "Style" SET "ppeCategory" = $2::text::"PpeCategory" WHERE id = $1`, [G.style, was!.ppe])
@@ -279,6 +285,19 @@ describe('the answer of a Confirm says what is true', () => {
       expect((await orderNow(made.salesOrderId)).status).toBe('PENDING_APPROVAL')
     } finally {
       await force(`UPDATE "ApprovalRule" SET active = false WHERE id = $1`, [rule])
+    }
+    // A rule about the sum of an order that has no price yet: said before the press, the order goes on until the price is there.
+    const onSum = newId()
+    await force(`INSERT INTO "ApprovalRule" (id, "tenantId", "companyId", kind, name, condition, "approverUserId", active, "effectiveFrom", "updatedAt") SELECT $1, "tenantId", "companyId", kind, 'Made-up: from 1,000 euro', $3, "approverUserId", true, "effectiveFrom", now() FROM "ApprovalRule" WHERE id = $2`, [onSum, rule, JSON.stringify({ combinator: 'and', rows: [{ id: 'r1', field: 'orderValue', operator: 'gte', value: '1000' }] })])
+    try {
+      const draft = await draftWith(jackets([{ size: '50', quantity: 2 }]))
+      const look = await ok('sales', 'POST', `${requestUrl(draft.id)}/confirm/look`, { version: draft.version, as: 'ORDER', promiseDate: '2099-03-01' })
+      const codes = (look.notes as Json[]).map((note) => note.code)
+      expect(codes).toContain('PRICE_LATER')
+      expect(codes).toContain('YES_WHEN_PRICED')
+      expect(codes).not.toContain('WAITS_YES')
+    } finally {
+      await force(`UPDATE "ApprovalRule" SET active = false WHERE id = $1`, [onSum])
     }
     const plain = await draftWith(jackets([{ size: '50', quantity: 2 }]))
     const body = { version: plain.version, as: 'ORDER', promiseDate: '2099-03-01' }

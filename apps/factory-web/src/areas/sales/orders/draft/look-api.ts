@@ -12,13 +12,13 @@ const lookSchema = z.object({
   usualDay: z.object({ day: z.string(), days: z.number().int(), orders: z.number().int(), of: z.enum(['CUSTOMER', 'FACTORY']) }).nullable(),
   sizes: z.array(z.object({ lineId: z.string(), seq: z.number().int(), words: z.string(), sizes: z.array(z.string()) })),
   questions: z.array(z.object({ code: z.string(), words: z.string(), answer: z.enum(['TICK', 'WORDS', 'STOP']) })),
-  notes: z.array(z.object({ code: z.enum(['PRICE_LATER', 'WAITS_CREDIT', 'WAITS_YES', 'WAITS_MEASURES']), who: z.array(z.string()) })),
+  notes: z.array(z.object({ code: z.enum(['PRICE_LATER', 'YES_WHEN_PRICED', 'WAITS_CREDIT', 'WAITS_YES', 'WAITS_MEASURES']), who: z.array(z.string()) })),
   held: z.string().nullable(),
   /** Every stop at once, and what would stop the Print later, each with the record where it is solved. */
   ahead: z.array(z.object({ code: z.enum(['HELD', 'INVOICE_ADDRESS', 'OTHER', 'CERTIFICATE']), stops: z.enum(['CONFIRM', 'PRINT']), words: z.string(), on: z.object({ type: z.enum(['Party', 'Style']), id: z.string(), label: z.string() }).nullable() })),
 })
 export type Ahead = ConfirmLook['ahead'][number]
-export type ConfirmLook = z.infer<typeof lookSchema>
+export type ConfirmLook = z.infer<typeof lookSchema> & { /** The look did not come: nothing was checked. */ readonly unread?: true }
 export type SizeAsked = ConfirmLook['sizes'][number]
 export type Question = ConfirmLook['questions'][number]
 

@@ -663,10 +663,10 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
           ...(model.page ? { lead: <WaitsButton waits={model.page.waits.rows} side="office" other={model.page.waits.other} onOpen={model.page.waits.onShow} /> } : {}),
           // Session 5 N23 (Owner round 2026-12-17): "Chat with the floor" stands before the main button of the design's band.
           primary: model.flow ? (
-            <>
+            <span className="fw-flow-banddoors">
               <FloorChatDoor order={{ id: order.id, number: order.number, subject, party: order.party ? { id: order.partyId, name: customerNameOf(order.party) } : null }} />
               {primary}
-            </>
+            </span>
           ) : (
             primary
           ),

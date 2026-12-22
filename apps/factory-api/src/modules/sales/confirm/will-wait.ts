@@ -3,7 +3,7 @@ import type { OrderShape } from '@nexus/factory-domain/sales/orders-depth/rules'
 import type { CommandTx } from '../../../core/command'
 import { decidersOf } from '../../../platform/approvals/store'
 import { planCredit } from '../credit/check'
-import { orderRuleOf } from '../orders-depth/approval'
+import { orderRuleOf, yesWhenPriced } from '../orders-depth/approval'
 import { NAMES_MAX } from '../order-price/read'
 
 /**
@@ -26,6 +26,14 @@ export interface AboutOrder {
   /** The order itself, when it is made already: its own amount is no debt of the customer yet. */
   readonly orderId: string | null
   readonly measuresOpen: boolean
+}
+
+/** The price comes later, and a rule asks a second person about the sum: said before the press, the order goes on until then. */
+export async function askedWhenPriced(db: Reader, scope: { readonly companyId: string }, person: { readonly tenantId: string; readonly actorId: string }, now: Date): Promise<{ readonly code: 'YES_WHEN_PRICED'; readonly who: string[] } | null> {
+  const approver = await yesWhenPriced(db, scope.companyId, now)
+  if (!approver) return null
+  const people = await decidersOf(db, person.tenantId, { approverRoleId: approver.roleId, approverUserId: approver.userId }, { companyId: scope.companyId, siteId: null }, [], now)
+  return { code: 'YES_WHEN_PRICED', who: people.slice(0, NAMES_MAX).map((user) => user.name) }
 }
 
 export async function willWaitFor(db: Reader, order: AboutOrder, person: { readonly tenantId: string; readonly actorId: string }, now: Date): Promise<WillWait[]> {

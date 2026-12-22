@@ -82,6 +82,7 @@
       "NO_WORK_CENTRE": "This factory has no work place for a step of the product.",
       "SIZE_RANGE_LINE": "Line {line}: size {size} is not one of the product’s sizes ({range}).",
       "SIZE_RANGE_NONE": "Line {line}: size {size}. The product has no sizes of its own yet.",
+      "SIZE_MEASURED": "Line {line} is made to measure. Check that its measures are on the order.",
       "MAKING_SITE": "Choose the making site of {style} in Make work orders… first: its lines name no site and the company has several plants.",
       "WORK_ORDER_SERIES": "The company has no active work order number series: an administrator sets one up in Admin › Documents & numbering.",
       "SAME_SIZE_TWICE": "Lines {lines} are the same colour and size {size} of {style}: one work order holds one cell per colour and size. Make one of them its own work order first: Make work orders… in that line's menu.",
@@ -91,6 +92,8 @@
       "WAY_TWICE": "Line {line}: its way goes to {department} twice. A basket stops there once.",
       "WAY_LAST_STAYS": "Line {line}: its way does not end at {department}. Every basket ends there all the same.",
       "WAY_AT_CUTTING": "Line {lines} has its own way. This site makes the baskets at cutting: give them this way there.",
+      "PRICE_YES_WAITS": "A second person was asked about the price and has not answered yet.",
+      "PRICE_YES_NO": "A second person said no to the price.",
       "NO_LINES": "It has no list of materials yet.",
       "NO_STEPS": "It has no way through the factory yet: it gets one step, “Make”.",
       "QUANTITY_NOT_POSITIVE": "A material has no quantity.",
@@ -132,7 +135,9 @@
       "short": "needs {needed}, {there} is here, {missing} is missing.",
       "notCounted": "needs {needed}. Nobody counted it here yet.",
       "comes": "It comes on {day}.",
-      "notOrdered": "Not all of it is ordered."
+      "notOrdered": "Not all of it is ordered.",
+      "more_one": "Show {count} more",
+      "more_other": "Show {count} more"
     },
     "goodToKnow": "Good to know",
     "look": "Look at the pages and the card",
