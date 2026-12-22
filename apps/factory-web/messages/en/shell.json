@@ -813,32 +813,16 @@
       "settings": {
         "label": "Settings",
         "sub": "companies, logins, rules"
+      },
+      "payOffice": {
+        "label": "Pay office",
+        "sub": "the file they need each month"
       }
     },
     "tab": {
       "byArea": "By area",
       "offers": "Offers",
-      "now": "Now",
-      "byCustomer": "By customer",
-      "repairs": "Repairs",
-      "checksDue": "Checks due",
-      "safetyPapers": "Safety papers",
-      "doWeAgree": "Do we agree?",
-      "notPaid": "Not paid",
-      "cameIn": "Came in",
-      "weMustPay": "We must pay",
-      "planAgainstReal": "Plan against real",
-      "everybody": "Everybody",
-      "toSend": "To send",
-      "inOurWarehouse": "In our warehouse",
-      "deliveries": "Deliveries",
-      "history": "History",
-      "toBuy": "To buy",
-      "ordered": "Ordered",
-      "badDeliveries": "Bad deliveries",
-      "toDecide": "To decide",
-      "onHold": "On hold",
-      "missing": "Missing"
+      "notPaid": "Not paid"
     }
   },
   "bell": {
