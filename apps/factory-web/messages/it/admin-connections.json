@@ -71,7 +71,7 @@
         "how": "Uno per tutte le società. Un file pubblico gratuito: nulla da acquistare."
       },
       "WEB_PUSH": {
-        "name": "Allarmi sui telefoni",
+        "name": "Allarmi sui telefoni (Google, Apple)",
         "for": "Fa squillare i telefoni di chi deve venire quando qualcuno chiede aiuto, anche mentre il telefono dorme.",
         "how": "Uno per tutte le società. Nulla da acquistare: Apple, Google e Mozilla consegnano il messaggio chiuso a chiave, senza poterlo leggere. L'assistenza Nexus imposta le chiavi una volta."
       }

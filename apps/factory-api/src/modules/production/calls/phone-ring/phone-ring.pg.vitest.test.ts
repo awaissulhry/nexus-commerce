@@ -468,6 +468,7 @@ describe('a call for help rings', () => {
     const at = gotOf('red').at(-1)!.message
     expect(at.body).toMatch(/^SEW-01 · /)
     await older(sent.id, 60)
+    await replica(`UPDATE "AuditLog" SET at = at - interval '2 minutes' WHERE action = 'floor.session.pickDepartment' AND "tenantId" = $1`, [A.tenant])
     rangSince()
     expect((await send('caller', SAFETY_CODE)).id).toBe(sent.id)
     await work()
