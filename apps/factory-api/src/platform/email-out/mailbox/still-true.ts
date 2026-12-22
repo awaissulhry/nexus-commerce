@@ -18,7 +18,8 @@ import { addressOwnership } from '../mis-send/check'
  *                    both and sends it to the new one (movedOf)
  *   OTHER_CUSTOMER   the address belongs to somebody else's contact now, and nobody allowed exactly that when it was written
  *   NOT_DUE          a payment reminder: paid, partly paid or called off meanwhile
- *   OLD_PAPER        a newer version of the attached paper was made after the mail was written
+ *   OLD_PAPER        a newer version of the attached paper was made after the mail was written, or the order it confirms was changed
+ *   SENT_ANEW        somebody sent the same again (the same paper, or the same words to the same person): this one would arrive twice
  *   RECORD_OVER      the order or the purchase order was cancelled after the mail was written
  *
  * Reads only. The answer is a code; the mail then did not go and says it, and a person writes a new one.
@@ -42,13 +43,16 @@ export interface WrittenMail {
 export const isOldMail = (mail: Pick<WrittenMail, 'queuedAt'>, now: Date): boolean => now.getTime() - mail.queuedAt.getTime() > ASK_AGAIN_AFTER_MS
 
 export async function notTrueAnyMore(db: Db, mail: WrittenMail, now: Date): Promise<NotTrueAnyMore | null> {
-  return (await peopleOf(db, mail)) ?? (await recordOf(db, mail, now)) ?? (await paperOf(db, mail))
+  return (await peopleOf(db, mail)) ?? (await recordOf(db, mail, now)) ?? (await paperOf(db, mail)) ?? ((await sentAnew(db, mail)) ? 'SENT_ANEW' : null)
 }
 
 async function peopleOf(db: Db, mail: WrittenMail): Promise<NotTrueAnyMore | null> {
   const partyId = mail.threadId ? ((await db.thread.findUnique({ where: { id: mail.threadId }, select: { partyId: true } }))?.partyId ?? null) : null
   if (partyId === null) return null
   const addresses = [...new Set([...mail.to, ...mail.cc, ...mail.bcc].map(normalizeAddress))]
+  // A colleague in copy who left the factory reads our customers' mail no more.
+  const colleagues = await db.user.findMany({ where: { email: { in: addresses }, audience: 'OFFICE' }, select: { status: true } })
+  if (colleagues.some((colleague) => colleague.status === 'DEACTIVATED')) return 'CONTACT_GONE'
   const [contacts, users, ownership] = await Promise.all([
     db.partyContact.findMany({ where: { email: { in: addresses }, partyId }, select: { email: true, status: true } }),
     db.user.findMany({ where: { email: { in: addresses }, partyId, audience: 'PARTNER' }, select: { email: true, status: true } }),
@@ -153,12 +157,42 @@ async function isStillDue(db: Db, reminderId: string, now: Date): Promise<boolea
   return claimNow(knownReminderOf(row), new Map(open.map((invoice) => [invoice.id, invoice])), settings.ladder) === row.amountDue
 }
 
+const filesOf = async (db: Db, messageId: string | null): Promise<{ readonly files: readonly string[]; readonly words: string | null }> => {
+  const message = messageId ? await db.message.findUnique({ where: { id: messageId }, select: { attachmentFileIds: true, bodyText: true } }) : null
+  return { files: message?.attachmentFileIds ?? [], words: message?.bodyText ?? null }
+}
+
+/** Went, or waits to go, a later mail of this record with the same paper, or with the same words to one of the same people? */
+export async function sentAnew(db: Db, mail: WrittenMail): Promise<boolean> {
+  if (!mail.recordType || !mail.recordId) return false
+  const later = await db.emailOutbound.findMany({
+    where: { recordType: mail.recordType, recordId: mail.recordId, id: { not: mail.id }, queuedAt: { gt: mail.queuedAt }, status: { in: ['QUEUED', 'SENDING', 'SENT', 'DELIVERED'] }, messageId: { not: null } },
+    orderBy: { queuedAt: 'desc' },
+    take: 50,
+    select: { messageId: true, to: true },
+  })
+  if (later.length === 0) return false
+  const { files, words } = await filesOf(db, mail.messageId)
+  const papers = new Set(files.length === 0 ? [] : (await db.generatedDocument.findMany({ where: { fileId: { in: [...files] } }, select: { fileId: true } })).map((paper) => paper.fileId))
+  for (const other of later) {
+    const theirs = await filesOf(db, other.messageId)
+    if (theirs.files.some((file) => papers.has(file))) return true
+    if (words !== null && theirs.words === words && other.to.some((address) => mail.to.includes(address))) return true
+  }
+  return false
+}
+
+/** Read when asked only: the confirmation's own module sends mail itself. */
+const confirmationStands = async (db: Db, orderId: string, fileId: string): Promise<boolean> => (await import('../../../modules/sales/orders-depth/confirmation')).confirmationStands(db, orderId, fileId)
+
 async function paperOf(db: Db, mail: WrittenMail): Promise<NotTrueAnyMore | null> {
-  const files = mail.messageId ? ((await db.message.findUnique({ where: { id: mail.messageId }, select: { attachmentFileIds: true } }))?.attachmentFileIds ?? []) : []
+  const { files } = await filesOf(db, mail.messageId)
   if (files.length === 0) return null
-  const papers = await db.generatedDocument.findMany({ where: { fileId: { in: files } }, select: { recordType: true, recordId: true, kind: true, version: true } })
+  const papers = await db.generatedDocument.findMany({ where: { fileId: { in: [...files] } }, select: { fileId: true, recordType: true, recordId: true, kind: true, version: true } })
   for (const paper of papers) {
     if (await db.generatedDocument.findFirst({ where: { recordType: paper.recordType, recordId: paper.recordId, kind: paper.kind, version: { gt: paper.version }, createdAt: { gt: mail.queuedAt } }, select: { id: true } })) return 'OLD_PAPER'
+    // A confirmation whose order was changed since, with no newer paper made yet: it would confirm what is no longer agreed.
+    if (paper.kind === 'ORDER_CONFIRMATION' && !(await confirmationStands(db, paper.recordId, paper.fileId))) return 'OLD_PAPER'
   }
   return null
 }

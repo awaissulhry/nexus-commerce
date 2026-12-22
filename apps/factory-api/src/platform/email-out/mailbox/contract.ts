@@ -36,6 +36,8 @@ export const mailboxView = output({
   queue: output({
     /** The people mails went to in the last 24 hours, and the most in 24 hours. */
     used: z.number().int(),
+    /** Of these all but the codes people without a login asked for (they have a number of their own): what stands against `keptFrom`. */
+    papers: z.number().int(),
     dailyLimit: z.number().int(),
     /** The most a person may set: what the mail service itself lets go. */
     dailyMost: z.number().int(),

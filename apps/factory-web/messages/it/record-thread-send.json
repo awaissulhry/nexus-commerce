@@ -40,6 +40,7 @@
       "checking": "Controllo…",
       "refused": "Torna indietro: questo messaggio non può partire da qui",
       "officeFile": "Prima condividi o togli il file solo ufficio",
+      "photoPlace": "Togli la foto, o allegala come JPEG",
       "outside": "Spunta “Invia fuori da questo cliente”, o togli l'indirizzo"
     },
     "sendCorrection": "Invia la correzione a {party}"
@@ -79,6 +80,10 @@
     "OFFICE_FILE": {
       "title": "Solo ufficio: {items}.",
       "body": "Condividilo con {party} o toglilo prima che parta."
+    },
+    "PHOTO_PLACE": {
+      "title": "Questa foto non può partire per email: {items}.",
+      "body": "Questo tipo di foto dice dove è stata scattata, e non si può togliere. Allegala come JPEG."
     }
   },
   "notice": {

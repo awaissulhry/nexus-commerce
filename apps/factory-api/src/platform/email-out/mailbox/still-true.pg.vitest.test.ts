@@ -15,6 +15,7 @@ import { applySystemRoleChanges, systemRoleChanges } from '../../auth/roles/syst
 import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness } from '../../auth/sessions/testing/harness'
 import { systemContext } from '../../outbox/system'
 import { useSecrets } from '../../secrets/service'
+import { notSentTask, notSentTaskIdOf } from '../delivery-status/tasks'
 import { emailSendHandler } from '../outbound'
 import { runMailboxQueue } from './queue'
 await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAsWritten())
@@ -121,6 +122,15 @@ describe('a mail that waited', () => {
     await rows(`UPDATE "PartyContact" SET status = 'ACTIVE' WHERE "tenantId" = $1 AND email = $2`, [key('tenant'), CONTACT])
   })
 
+  it('does not go to a colleague in copy who left the factory', async () => {
+    const left = newId()
+    await rows(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, 'cleo.colleague@example.com', 'Cleo Colleague', 'ACTIVE')`, [left, key('tenant')])
+    const id = await waits(await order(), CONTACT, { cc: ['cleo.colleague@example.com'] })
+    await rows(`UPDATE "User" SET status = 'DEACTIVATED' WHERE id = $1`, [left])
+    expect(await dayOpens(id)).toMatchObject({ status: 'FAILED', failureCode: 'CONTACT_GONE' })
+    expect(server.taken).toEqual([])
+  })
+
   it('does not go to the old address of a person whose address was put right', async () => {
     const id = await waits(await order(), CONTACT)
     await rows(`UPDATE "PartyContact" SET email = 'accounts.right@example.com' WHERE "tenantId" = $1 AND email = $2`, [key('tenant'), CONTACT])
@@ -129,7 +139,12 @@ describe('a mail that waited', () => {
     expect(await shown(id)).toMatchObject({ again: 'SEND', moved: [{ from: CONTACT, to: 'accounts.right@example.com' }] })
     expect(await again(id)).toEqual([409, 'refusal/ADDRESS_CHANGED'])
     expect(server.taken).toEqual([])
-    expect((await owner.post(`/email/delivery/${id}/again`, { newAddress: true })).status).toBe(200)
+    expect((await owner.post(`/email/delivery/${id}/again`, { newAddresses: ['one.nobody.saw@example.com'] })).status).toBe(409) // it changed again since the look
+    // The old address is blocked too (it bounced once): that is no reason to hold back the new one.
+    await rows(`INSERT INTO "Suppression" (id, "tenantId", address, reason, at) VALUES ($1, $2, $3, 'BOUNCE', now())`, [newId(), key('tenant'), CONTACT])
+    expect((await shown(id)).again).toBe('SEND')
+    expect((await owner.post(`/email/delivery/${id}/again`, { newAddresses: ['accounts.right@example.com'] })).status).toBe(200)
+    await rows(`UPDATE "Suppression" SET "liftedAt" = now(), "liftedById" = (SELECT id FROM "User" WHERE "tenantId" = $1 AND email LIKE 'olga.owner%'), "liftReason" = 'Made up.' WHERE "tenantId" = $1 AND address = $2`, [key('tenant'), CONTACT])
     await work(id, TOMORROW)
     expect(server.taken.map((mail) => mail.to)).toEqual([['accounts.right@example.com']])
     expect(await mailOf(id)).toMatchObject({ status: 'SENT', to: ['accounts.right@example.com'] })
@@ -151,5 +166,41 @@ describe('a mail that waited', () => {
     expect(server.taken).toEqual([])
     const allowed = await waits(await order(), 'moved@example.com', { sendOutside: true })
     expect(await dayOpens(allowed)).toMatchObject({ status: 'SENT' })
+  })
+})
+
+describe('a mail that did not go', () => {
+  it('is a task for who sent it, with what to do; done when the same mail goes; none for what they were told already', async () => {
+    const system = callerFor(h.database, systemContext(key('tenant'), newId()))
+    const run = (id: string) => notSentTask(system, key('tenant'), id)
+    const task = async (id: string) => (await rows(`SELECT t.status, t.title, t.description, t."recordType", u.email AS who FROM "Task" t LEFT JOIN "User" u ON u.id = t."assigneeId" WHERE t.id = $1`, [notSentTaskIdOf(id)]))[0]
+    const send = async (words: string) => {
+      const answer = await owner.post(`/threads/SalesOrder/${(await order()).id}/emails`, { to: [CONTACT], subject: 'Your delivery day', body: words })
+      expect(answer.status, JSON.stringify(answer.body)).toBe(201)
+      await work(answer.body.email.id, TOMORROW)
+      return answer.body.email.id as string
+    }
+    server.reset({ refuse: { [CONTACT]: '550 5.1.1 The account does not exist.' } })
+    const id = await send('It comes on Friday.')
+    expect((await mailOf(id)).failureCode).toBe('ADDRESS_REFUSED')
+    expect(await run(id)).toBe('MADE')
+    expect(await task(id)).toMatchObject({ status: 'OPEN', recordType: 'SalesOrder', who: 'olga.owner@still-true.example.com' })
+    expect((await task(id))!.title).toMatch(/^(Mail did not go|Email non partita): Your delivery day \(/)
+    expect((await task(id))!.description).toMatch(/wrong letter|lettera sbagliata/)
+    expect(await run(id)).toBeNull() // the same news twice
+    // Sent again and refused again: the same task; then it goes, and the task is done by itself.
+    expect((await owner.post(`/email/delivery/${id}/again`, {})).status).toBe(200)
+    await work(id, TOMORROW)
+    expect([await run(id), (await task(id))!.status]).toEqual([null, 'OPEN'])
+    server.reset()
+    expect((await owner.post(`/email/delivery/${id}/again`, {})).status).toBe(200)
+    await work(id, TOMORROW)
+    expect([await run(id), (await task(id))!.status]).toEqual(['DONE', 'DONE'])
+    // A person disconnected the mailbox and read how many did not go: no task for each.
+    const other = await send('And this one waits.')
+    await rows(`SET session_replication_role = replica`)
+    await rows(`UPDATE "EmailOutbound" SET status = 'FAILED', "failedAt" = now(), "failureCode" = 'DISCONNECTED', "textKept" = true, "sentAt" = NULL, "sesMessageId" = NULL WHERE id = $1`, [other])
+    await rows(`SET session_replication_role = DEFAULT`)
+    expect(await run(other)).toBeNull()
   })
 })

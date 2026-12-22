@@ -132,7 +132,7 @@ import { largeUploadExpiryCron } from './platform/files/multipart/expiry'
 // B-W2b-162: partner people whose access ends within 7 days are told once (PLT-022).
 import { accessEndingCron } from './platform/auth/partners/access-ending'
 // B-W2b-167: partner notifications (fan-out + instant mails), the partner summaries, the partner task reminders.
-import { partnerNotificationsHandler } from './platform/portal/notifications/fan-out'
+import { partnerInstantMailHandler, partnerNotificationsHandler } from './platform/portal/notifications/fan-out'
 // B-W2b-185: paying online (the PAY_INVOICE requests; after a payment ended: TD02, receipt, cancel at the provider).
 import { onlinePaymentHandlers } from './modules/payments/online/follow-up'
 // B-W2b-170: the tracking page's link mailed when the goods leave.
@@ -188,7 +188,7 @@ import { inquiryFromAddressHandler } from './modules/sales/inquiries/from-mail'
 import { requestReceiptHandler } from './modules/sales/inquiries/receipt' // th-backend-g step 2: the receipt of a request made from a customer's mail
 // B-TH-013: the customer's answer takes a request waiting for it up again.
 import { resumeOnReplyHandler } from './modules/sales/inquiries/resume-on-reply'
-import { bounceTaskHandler } from './platform/email-out/delivery-status/tasks'
+import { bounceTaskHandler, notSentTaskHandler } from './platform/email-out/delivery-status/tasks'
 import { confirmationMailHandler } from './modules/sales/orders-depth/confirmation-mail'
 // B-W2b-398: delivery and return labels (the customer notice, tracking problems, the carrier's proof, used return labels).
 import { customerNoticeHandler } from './modules/shipping/notices/handler'
@@ -294,7 +294,7 @@ const W2B_125_HANDLERS: readonly EventHandler[] = incidentHandlers()
 const W2B_135_HANDLERS: readonly EventHandler[] = healthHandlers()
 const W2B_160_HANDLERS: readonly EventHandler[] = [stripPicturesHandler()]
 // B-W2b-167: an event that concerns a partner → its people's notifications (and the mails they get as it happens).
-const W2B_167_HANDLERS: readonly EventHandler[] = [partnerNotificationsHandler({ cookieSecret: () => env.FACTORY_COOKIE_SECRET })]
+const W2B_167_HANDLERS: readonly EventHandler[] = [partnerNotificationsHandler({ cookieSecret: () => env.FACTORY_COOKIE_SECRET }), /* its mails, in their own queue */ partnerInstantMailHandler({ cookieSecret: () => env.FACTORY_COOKIE_SECRET })]
 // B-W2b-185: paying online.
 const W2B_185_HANDLERS: readonly EventHandler[] = onlinePaymentHandlers()
 // B-W2b-170: shipment.status_changed → SHIPPED mails the customer's orders contacts the branded tracking page.
@@ -336,7 +336,7 @@ const W2B_386_HANDLERS: readonly EventHandler[] = [systemHoldsHandler()]
 // B-W2b-F55: + money placed on a deposit request by any other command (payments.record, payments.allocate, deposit received without it, an online late success) → its deposit invoice (TD02), the same rule.
 const W2B_393_HANDLERS: readonly EventHandler[] = [...suggestionHandlers(), bankDepositInvoiceHandler(), allocatedDepositInvoiceHandler()]
 // B-W2b-394: a sorted mail → the capture address's match and its team inbox; a mail to an inquiry address → its inquiry; a bounce → the sender's task.
-const W2B_394_HANDLERS: readonly EventHandler[] = [mailRouteHandler(), inquiryFromAddressHandler(), bounceTaskHandler(), /* a confirmation whose mail did not go is not "sent" */ confirmationMailHandler(), instantMailHandler(), /* B-TH-013 */ resumeOnReplyHandler(), /* th-backend-g step 2 */ requestReceiptHandler()]
+const W2B_394_HANDLERS: readonly EventHandler[] = [mailRouteHandler(), inquiryFromAddressHandler(), bounceTaskHandler(), notSentTaskHandler(), /* a confirmation whose mail did not go is not "sent" */ confirmationMailHandler(), instantMailHandler(), /* B-TH-013 */ resumeOnReplyHandler(), /* th-backend-g step 2 */ requestReceiptHandler()]
 // B-W2b-398
 const W2B_398_HANDLERS: readonly EventHandler[] = [customerNoticeHandler(), trackingProblemsHandler(), carrierPodHandler(), returnLabelsUsedHandler()]
 /** A customer's packages: a piece that quality released joins, a shipment that left or was cancelled is followed. */

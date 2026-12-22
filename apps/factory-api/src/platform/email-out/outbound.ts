@@ -5,7 +5,9 @@ import { outsideAddressWords, RECIPIENT_REFUSALS, recipientRule, type OutsideAdd
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { mayGoByMail, namesInMail } from '@nexus/factory-domain/email/attached'
 import { compose } from '@nexus/factory-domain/email/compose'
+import { isPicture, stripImageMetadata } from '@nexus/factory-domain/files/thumbs/strip'
 import { events as emailEvents } from '@nexus/factory-domain/email/events'
 import { privacyNoticeUrl } from '@nexus/factory-domain/email/footer'
 import { fromLine, messageIdFor, replyAddress, replySubject, threadingOf } from '@nexus/factory-domain/email/headers'
@@ -25,8 +27,7 @@ import {
   subjectProblems,
   suppressionProblems,
   type OutboundStatus,
-  type Recipients,
-} from '@nexus/factory-domain/email/rules'
+  type Recipients, type Locale } from '@nexus/factory-domain/email/rules'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { addressOwnership } from './mis-send/check' // B-TH-004
 import { cleanBody, MAX_BODY_LENGTH } from '@nexus/factory-domain/threads/rules'
@@ -69,10 +70,10 @@ import { bridgeOfThread } from '../threads/chat/bridge-walls'
 import { chatRefusal, OFFICE_DOOR } from '../threads/chat/refusals'
 import { pricedMayGo } from '../files/priced-send' // s3-files (N31)
 // The factory's own mailbox: a mail waits while it may not go, and what its mail service said is kept.
-import { isNoAnswerProblem, isSignInProblem, type EmailFailureCode, type EmailWaitReason, type MailboxProblem } from '@nexus/factory-domain/email/mailbox'
+import { isNoAnswerProblem, isNotTakenProblem, isSignInProblem, type EmailFailureCode, type EmailWaitReason, type MailboxProblem } from '@nexus/factory-domain/email/mailbox'
 import { MAILBOX_ROW, settingsOf, type Mailbox } from './mailbox/account'
 import type { SentMail } from './port'
-import { endSilence, heldWords, holdOf, LAPSED_WORDS, recordStop, sayFull, tooManyAsked } from './mailbox/queue'
+import { answersAgain, heldWords, holdOf, LAPSED_WORDS, recordStop, sayFull, tooManyAsked } from './mailbox/queue'
 import { saidOf } from './mailbox/said'
 import { isOldMail, notTrueAnyMore, writtenForIn } from './mailbox/still-true'
 
@@ -349,8 +350,10 @@ export async function sendEmail(tools: SendTools, input: ThreadMailInput): Promi
   const attachmentIssues = await attachmentProblems(tx, context, thread, attachments, 'PARTNER')
   problems.push(...attachmentIssues)
   if (attachments.length > 0 && attachmentIssues.length === 0) {
-    const sizes = await tx.storedFile.findMany({ where: { id: { in: attachments } }, select: { sizeBytes: true } })
-    problems.push(...attachmentSizeProblems(sizes.map((file) => file.sizeBytes)))
+    const files = await tx.storedFile.findMany({ where: { id: { in: attachments } }, select: { id: true, sizeBytes: true, contentType: true } })
+    problems.push(...attachmentSizeProblems(files.map((file) => file.sizeBytes)))
+    // A photo goes only without its place; the check before the press says the same (mis-send).
+    for (const [index, id] of attachments.entries()) if (!mayGoByMail(files.find((file) => file.id === id)!.contentType)) problems.push({ path: `body/attachments/${index}`, message: KEEPS_PLACE_WORDS })
   }
   problems.push(...suppressionProblems(recipients, await suppressedAmong(tx, allRecipients(recipients))))
   // B-TH-050: what it answers or corrects (a message of this conversation shared with the party; a mail corrects a mail).
@@ -697,9 +700,9 @@ export async function deliverWhenDue(runtime: EmailRuntime, caller: CommandCalle
       return 'failed'
     }
     // The factory's own mailbox: paused, stopped, silent, or the day's mails used up. The mail waits; one that cannot did not go.
-    const hold = mailbox && row.identity.status === 'ACTIVE' ? await holdOf(tools.tx, mailbox, row, tools.now) : null
+    const hold = mailbox && row.identity.status === 'ACTIVE' ? await holdOf(tools.tx, mailbox, { ...row, kept: isKept(row, options) }, tools.now) : null
     if (mailbox && hold) {
-      if (hold === 'DAILY_LIMIT') await sayFull(tools, mailbox, row)
+      if (hold === 'DAILY_LIMIT') await sayFull(tools, mailbox, { ...row, kept: isKept(row, options) })
       if (isKept(row, options)) {
         await wait(tools, row, hold)
         return 'settled'
@@ -714,7 +717,8 @@ export async function deliverWhenDue(runtime: EmailRuntime, caller: CommandCalle
     }
     const { count } = await tools.tx.emailOutbound.updateMany({
       where: { id: outboundId, status: row.status, attempts: row.attempts },
-      data: { status: 'SENDING', attempts: { increment: 1 }, claimedUntil: new Date(tools.now.getTime() + SEND_CLAIM_MS) },
+      // A mail that still waited (its event came twice) does not wait any more: it goes now.
+      data: { status: 'SENDING', waitingFor: null, attempts: { increment: 1 }, claimedUntil: new Date(tools.now.getTime() + SEND_CLAIM_MS) },
     })
     if (count !== 1) {
       tools.audit({ action: 'email.claimSkipped', recordType: 'EmailOutbound', recordId: outboundId, after: { status: row.status } })
@@ -731,10 +735,13 @@ export async function deliverWhenDue(runtime: EmailRuntime, caller: CommandCalle
     return { ...found, identity: await brandedIdentity(client, found.identity) }
   })
 
-  let failure: { readonly message: string; readonly retryable: boolean; readonly problem: MailboxProblem | null; readonly waitFor: EmailWaitReason | null } | null = null
+  let failure: { readonly message: string; readonly retryable: boolean; readonly problem: MailboxProblem | null; readonly waitFor: EmailWaitReason | null; readonly code: EmailFailureCode | null } | null = null
   let sent: SentMail | null = null
+  // Until the mail is made, nothing was asked of the mail service: a file store that is silent says nothing about the mailbox.
+  let made = false
   try {
     const raw = await options.build(row)
+    made = true
     sent = await runtime.mail.send(caller, row.identity.accountId, {
       outboundId: row.id,
       templateKey: row.templateKey,
@@ -745,7 +752,7 @@ export async function deliverWhenDue(runtime: EmailRuntime, caller: CommandCalle
       raw,
     })
   } catch (error) {
-    const own = mailboxOfMail(row) !== null
+    const own = made && mailboxOfMail(row) !== null
     // The wait ended while the mailbox's mail service had the mail in its hands: it may have gone, so it is not tried again by itself.
     const unanswered = own && error instanceof GatewayCallFailed && error.kind === 'timeout'
     const refused = error instanceof GatewayRefusal ? error.reason : null
@@ -754,20 +761,21 @@ export async function deliverWhenDue(runtime: EmailRuntime, caller: CommandCalle
     // the others. Our own limits (too many mails in this minute) hold it back too, and say nothing about the mailbox.
     const said = unanswered ? 'NOT_SURE' : own && (error instanceof GatewayCallFailed || refused === 'circuit_open') ? saidOf(error) : null
     const waitFor = !own ? null : isSignInProblem(said) ? 'SIGN_IN' : said === 'DAILY_LIMIT' ? 'DAILY_LIMIT' : refused === 'account_paused' ? 'PAUSED' : said === 'NOT_NOW' ? 'NOT_NOW' : isNoAnswerProblem(said) || refused === 'rate_limited' || refused === 'gateway_unavailable' ? 'NO_ANSWER' : null
-    failure = { message: error instanceof Error ? `${error.name}: ${error.message}` : String(error), retryable, problem: said, waitFor }
+    failure = { message: error instanceof Error ? `${error.name}: ${error.message}` : String(error), retryable, problem: said, waitFor, code: error instanceof PhotoKeepsPlace ? 'PHOTO_PLACE' : null }
   }
   // The mail service took it: from here on it went, whatever happens to our own note of it.
   if (!failure) {
     const outcome = await noteSent(run, row, options, sent!)
-    // It answers again after a silence: what waited goes on. Only our own note: it never changes what became of this mail.
-    if (mailboxOfMail(row)?.settings.silence) await run({ name: 'email.mailboxAnswers', input: { accountId: row.identity.accountId } }, (tools) => endSilence(tools, row.identity.accountId)).catch(() => undefined)
+    // It answers again after a silence, or takes mails again: what waited goes on. Only our own note: it never changes what became of this mail.
+    const known = mailboxOfMail(row)?.settings
+    if (known?.silence || known?.notTaken) await run({ name: 'email.mailboxAnswers', input: { accountId: row.identity.accountId } }, (tools) => answersAgain(tools, row.identity.accountId, true)).catch(() => undefined)
     return outcome
   }
 
-  if (failure.problem && failure.waitFor && failure.waitFor !== 'NOT_NOW') {
+  if (failure.problem && mailboxOfMail(row) && (failure.waitFor || isNotTakenProblem(failure.problem))) {
     const { problem } = failure
     await run({ name: 'email.mailboxStopped', input: { accountId: row.identity.accountId, problem } }, async (tools) => {
-      await recordStop(tools, row.identity.accountId, problem, row.identity.account.credentialsSecretId)
+      await recordStop(tools, row.identity.accountId, problem, row.identity.account.credentialsSecretId, outboundId)
       return null
     })
   }
@@ -785,7 +793,7 @@ export async function deliverWhenDue(runtime: EmailRuntime, caller: CommandCalle
       return null
     }
     if (!again) {
-      await fail(tools, { ...row, status: 'SENDING' }, options, failure.message, failure.waitFor === 'PAUSED' ? 'PAUSED' : (failure.problem ?? (failure.waitFor ? 'TOO_MANY_TRIES' : null)))
+      await fail(tools, { ...row, status: 'SENDING' }, options, failure.message, failure.waitFor === 'PAUSED' ? 'PAUSED' : (failure.code ?? failure.problem ?? (failure.waitFor ? 'TOO_MANY_TRIES' : null)))
       return null
     }
     const lastError = failureText(failure.message)
@@ -831,13 +839,35 @@ async function noteSent(run: <Result>(spec: CommandSpec, work: (tools: CommandTo
   return 'sent'
 }
 
+const KEEPS_PLACE_WORDS = 'This kind of photo keeps where it was taken, so it does not go by mail. Send it as a JPEG.'
+/** A photo that cannot be cleaned of the place it was taken at: its mail does not go. */
+class PhotoKeepsPlace extends Error {
+  override name = 'PhotoKeepsPlace'
+}
+/** Cleaned, a photo holds at most this much more than before (its turn is written anew). */
+const CLEANED_MORE_BYTES = 64 * 1024
+
+/** The number the record's customer counts it by (file names say "your order 15"), or null. */
+async function customerSeqOf(client: FactoryClient, recordType: string, id: string): Promise<number | null> {
+  const query = { where: { id }, select: { customerSeq: true } } as const
+  const row =
+    recordType === 'SalesOrder' ? await client.salesOrder.findUnique(query)
+    : recordType === 'Quote' ? await client.quote.findUnique(query)
+    : recordType === 'Inquiry' ? await client.inquiry.findUnique(query)
+    : recordType === 'ReturnAuthorisation' ? await client.returnAuthorisation.findUnique(query)
+    : recordType === 'Complaint' ? await client.complaint.findUnique(query)
+    : null
+  return row?.customerSeq ?? null
+}
+
 /**
- * The files a record mail attaches, with their bytes: each still AVAILABLE, of the thread's record and shared with its
+ * The files a record mail attaches, with their bytes and the names they go by (factory-domain email/attached.ts: a photo without its place and
+ * camera, always from the file itself; a neutral name, but for our own papers): each still AVAILABLE, of the thread's record and shared with its
  * party (checked again: a file may have changed since the mail was queued), together at most MAX_ATTACHMENT_BYTES, read
  * through the file store (one `files.read` gateway call each, never inside a command). A file that no longer qualifies
  * fails the mail (a plain Error: final); a store that does not answer fails the try (the gateway's error: retried).
  */
-async function attachmentsOf(runtime: EmailRuntime, caller: CommandCaller, thread: { readonly recordType: string; readonly recordId: string; readonly partyId: string | null }, fileIds: readonly string[], /* s3-files */ sender: { readonly tenantId: string; readonly userId: string | null; readonly now: Date } | null = null): Promise<MimeAttachment[]> {
+async function attachmentsOf(runtime: EmailRuntime, caller: CommandCaller, thread: { readonly recordType: string; readonly recordId: string; readonly partyId: string | null }, fileIds: readonly string[], locale: Locale, /* s3-files */ sender: { readonly tenantId: string; readonly userId: string | null; readonly now: Date } | null = null): Promise<MimeAttachment[]> {
   if (fileIds.length === 0) return []
   const rows = await caller.withClient((client) =>
     client.storedFile.findMany({
@@ -862,11 +892,22 @@ async function attachmentsOf(runtime: EmailRuntime, caller: CommandCaller, threa
   }
   const total = files.reduce((sum, file) => sum + file.sizeBytes, 0)
   if (total > MAX_ATTACHMENT_BYTES) throw new Error(`the attachments hold ${total} bytes; a mail carries at most ${MAX_ATTACHMENT_BYTES}`)
+  const { papers, customerSeq } = await caller.withClient(async (client) => ({
+    papers: new Set((await client.generatedDocument.findMany({ where: { fileId: { in: files.map((file) => file.id) } }, select: { fileId: true } })).map((paper) => paper.fileId)),
+    customerSeq: await customerSeqOf(client, thread.recordType, thread.recordId),
+  }))
+  const names = namesInMail(files.map((file) => ({ name: file.originalName, contentType: file.contentType, ownPaper: papers.has(file.id) })), locale, { recordType: thread.recordType, customerSeq })
   const attached: MimeAttachment[] = []
-  for (const file of files) {
-    const content = await runtime.files().read(caller, file.storeAccountId, file.storageKey, file.sizeBytes)
-    if (!content) throw new Error(`attachment ${file.id} is missing from the file store`)
-    attached.push({ filename: file.originalName, contentType: file.contentType, content })
+  for (const [index, file] of files.entries()) {
+    const stored = await runtime.files().read(caller, file.storeAccountId, file.storageKey, file.sizeBytes)
+    if (!stored) throw new Error(`attachment ${file.id} is missing from the file store`)
+    let content: Uint8Array = stored
+    if (isPicture(file.contentType)) {
+      const cleaned = stripImageMetadata(stored, file.contentType)
+      if (!cleaned.ok || cleaned.bytes.byteLength > file.sizeBytes + CLEANED_MORE_BYTES) throw new PhotoKeepsPlace(`attachment ${file.id} is a photo that cannot be cleaned of its place`)
+      content = cleaned.bytes
+    }
+    attached.push({ filename: names[index]!, contentType: file.contentType, content })
   }
   return attached
 }
@@ -884,7 +925,7 @@ export function threadMailBuilder(runtime: EmailRuntime, caller: CommandCaller, 
     // s3-files (N31; contract § 6): its writer, for a file marked priced since (attachmentsOf).
     const context = caller.factoryContext
     const sender = context && 'tenantId' in context && typeof context.tenantId === 'string' ? { tenantId: context.tenantId, userId: message.authorId, now: (clock ?? COMMAND_SETTINGS.clock).now() } : null
-    const attachments = await attachmentsOf(runtime, caller, thread, message.attachmentFileIds, sender)
+    const attachments = await attachmentsOf(runtime, caller, thread, message.attachmentFileIds, localeOf(row.locale), sender)
     const mail = compose(
       { template: 'thread.message', body: message.bodyText, senderName: message.authorName, companyName: identity.displayName, attachmentNames: attachments.map((file) => file.filename) },
       { locale: localeOf(row.locale), company, privacyUrl: privacyNoticeUrl(runtime.webOrigin, row.companyId) },

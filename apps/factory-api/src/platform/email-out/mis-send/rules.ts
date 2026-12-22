@@ -29,6 +29,8 @@ export const MIS_SEND_WARNINGS = [
   'INTERNAL_MENTION',
   /** An attachment is not shared with the party (the send refuses it). */
   'OFFICE_FILE',
+  /** A photo that keeps where it was taken and cannot be cleaned (HEIC): the send refuses it. */
+  'PHOTO_PLACE',
 ] as const
 export type MisSendWarning = (typeof MIS_SEND_WARNINGS)[number]
 

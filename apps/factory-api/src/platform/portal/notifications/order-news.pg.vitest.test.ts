@@ -22,7 +22,7 @@ import { freshGuard, mailedCode, portalBrowser } from '../../auth/portal/testing
 import { applySystemRoleChanges, systemRoleChanges } from '../../auth/roles/system-roles'
 import { startHarness, type Browser, type Harness } from '../../auth/sessions/testing/harness'
 import { systemContext } from '../../outbox/system'
-import { partnerFanOut, partnerFanOutEvents } from './fan-out'
+import { partnerFanOut, partnerFanOutEvents, partnerInstantMailHandler, partnerNotificationsHandler } from './fan-out'
 import { unsubscribeKeyOf } from './mail'
 // th3b follow-up 5: a task opened as the office's ask opens it, and the office's own view of it.
 import { command } from '../../../core/command'
@@ -227,11 +227,19 @@ describe('T06: the portal says "confirmed" only for a confirmed order (B-TH-006,
     await approve(waiting.id)
     expect(await statusOf(waiting.id)).toBe('CONFIRMED')
     const before = h.ses.mails.length
-    await fanOutAll()
+    // As the worker does it: the bell in its queue, then its mails in their own, from the event the bell made. A mail that is slow holds no bell.
+    const cookieSecret = () => LOCAL_COOKIE_SECRET
+    const run = async (handler: ReturnType<typeof partnerNotificationsHandler>) => {
+      for (const type of handler.events) for (const row of await outbox(type)) await handler.handle({ eventId: row.id, type: row.type, tenantId: T, companyId: row.companyId, siteId: null, payload: row.payload } as never, { caller: system(), attempt: 1 } as never)
+    }
+    await run(partnerNotificationsHandler({ cookieSecret, clock: h.clock }))
+    expect(h.ses.mails.length).toBe(before)
     expect((await newsOf(ids.aBuyer, waiting.id)).map((row) => [row.messageKey, row.eventType])).toEqual([
       ['portal.order.received', 'sales_order.created'],
       ['portal.order.confirmed', 'sales_order.status_changed'],
     ])
+    await run(partnerInstantMailHandler({ cookieSecret, clock: h.clock }))
+    await run(partnerInstantMailHandler({ cookieSecret, clock: h.clock })) // the same job twice mails nobody twice
     expect(await newsOf(ids.bBuyer, waiting.id)).toEqual([])
     const mails = h.ses.mails.slice(before).filter((mail) => mail.templateKey === 'portal.notification' && mail.to[0] === brandA.buyer)
     const seq = (await one<{ customerSeq: number }>('SELECT "customerSeq" FROM "SalesOrder" WHERE id = $1', [waiting.id])).customerSeq

@@ -8,7 +8,7 @@ import { MIN_DAILY_LIMIT } from '@nexus/factory-domain/email/mailbox'
 import { formatNumber } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { MailboxState, Waited } from '../api'
-import { firstNames, NS, waitedCount, waitedNames } from '../model'
+import { firstNames, NS, waitedCount, waitedNames, nearlyFull } from '../model'
 import { timeOf } from './ConnectionsHomeView'
 import '../home.css'
 
@@ -38,6 +38,7 @@ export function MailCard({ model, actions }: { readonly model: MailCardModel; re
   if (!mailbox || !queue) return null
   const first = firstNames(waitedNames(model.waited))
   const waited = waitedCount(model.waited)
+  const raised = nearlyFull(model.state)
   const time = (at: string) => timeOf(at, model.now, locale)
   const number = (value: number) => formatNumber(value, locale)
   return (
@@ -82,6 +83,18 @@ export function MailCard({ model, actions }: { readonly model: MailCardModel; re
             </span>
           </span>
         </div>
+        {raised !== null && (
+          <div className="fw-cnx-row">
+            <Gauge size={18} aria-hidden />
+            <span className="fw-cnx-cell">
+              <b>{t('card.nearlyFull')}</b>
+              <span className="fw-cnx-sub">{t('card.nearlyFullLine')}</span>
+            </span>
+            <Button size="sm" disabled={model.busy} onClick={() => actions?.onLimit?.(raised)}>
+              {t('card.raise', { limit: number(raised) })}
+            </Button>
+          </div>
+        )}
         <div className="fw-cnx-row">
           <Reply size={18} aria-hidden />
           <span className="fw-cnx-cell">

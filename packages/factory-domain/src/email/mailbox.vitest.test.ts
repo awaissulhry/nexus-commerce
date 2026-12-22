@@ -86,15 +86,16 @@ describe('what the mail service said', () => {
 
 describe('the mails of a day', () => {
   it('keeps the last mails of the day for invitations and sign-in links; notices stop first', () => {
-    expect(mailTurnOf({ templateKey: 'auth.invitation', onThread: false })).toBe('FIRST')
-    for (const templateKey of ['auth.portal_sign_in', 'auth.password_reset', 'links.files_renewed']) expect(mailTurnOf({ templateKey, onThread: false }), templateKey).toBe('PUBLIC')
-    expect(mailTurnOf({ templateKey: 'shipping.tracking_link', onThread: false })).toBe('FIRST')
-    expect(mailTurnOf({ templateKey: 'thread.message', onThread: true })).toBe('NORMAL')
-    expect(mailTurnOf({ templateKey: 'notifications.digest', onThread: false })).toBe('LAST')
-    expect(mailTurnOf({ templateKey: 'portal.notification', onThread: false })).toBe('LAST')
-    expect(mailTurnOf({ templateKey: 'auth.password_reset', onThread: false, byOffice: true })).toBe('FIRST') // an administrator sent it
-    expect((['FIRST', 'NORMAL', 'LAST', 'PUBLIC'] as const).map((turn) => turnLimit(100, turn))).toEqual([100, 50, 40, 30])
-    expect((['FIRST', 'NORMAL', 'LAST', 'PUBLIC'] as const).map((turn) => turnLimit(500, turn))).toEqual([500, 380, 304, 100])
+    expect(mailTurnOf({ templateKey: 'auth.invitation', onThread: false, canWait: false })).toBe('FIRST')
+    for (const templateKey of ['auth.portal_sign_in', 'auth.password_reset', 'links.files_renewed']) expect(mailTurnOf({ templateKey, onThread: false, canWait: false }), templateKey).toBe('PUBLIC')
+    expect(mailTurnOf({ templateKey: 'shipping.tracking_link', onThread: false, canWait: false })).toBe('FIRST')
+    expect(mailTurnOf({ templateKey: 'thread.message', onThread: true, canWait: true })).toBe('NORMAL')
+    expect(mailTurnOf({ templateKey: 'thread.message', onThread: true, canWait: false })).toBe('LINKS') // a quote, a purchase order: its link is kept nowhere
+    expect(mailTurnOf({ templateKey: 'notifications.digest', onThread: false, canWait: false })).toBe('LAST')
+    expect(mailTurnOf({ templateKey: 'portal.notification', onThread: false, canWait: false })).toBe('LAST')
+    expect(mailTurnOf({ templateKey: 'auth.password_reset', onThread: false, canWait: false, byOffice: true })).toBe('FIRST') // an administrator sent it
+    expect((['FIRST', 'LINKS', 'NORMAL', 'LAST', 'PUBLIC'] as const).map((turn) => turnLimit(100, turn))).toEqual([100, 70, 50, 40, 30])
+    expect((['FIRST', 'LINKS', 'NORMAL', 'LAST', 'PUBLIC'] as const).map((turn) => turnLimit(500, turn))).toEqual([500, 400, 380, 304, 100])
     const at = (used: number, turn: 'FIRST' | 'NORMAL' | 'LAST', recipients = 1) => fitsToday({ used, usedPublic: 0, dailyLimit: 100, recipients, turn })
     expect([at(39, 'LAST'), at(40, 'LAST'), at(49, 'NORMAL'), at(50, 'NORMAL'), at(99, 'FIRST'), at(100, 'FIRST')]).toEqual([true, false, true, false, true, false])
     expect(at(45, 'NORMAL', 6)).toBe(false) // every person a mail goes to counts
@@ -106,6 +107,10 @@ describe('the mails of a day', () => {
     expect([code(29, 29), code(30, 30), code(100, 0), code(5, 5, 20), code(6, 6, 20)]).toEqual([true, false, false, true, false])
     // However many ask: with all papers of the day and all codes gone, twenty are left for invitations.
     for (const limit of [20, 100, 500, 2_000]) expect(limit - turnLimit(limit, 'NORMAL') - turnLimit(limit, 'PUBLIC'), String(limit)).toBe(Math.min(20, limit / 5))
+    // The other way round: thirty codes take nothing from the papers (50), nor from a quote after them (20 more), and those nothing from the codes.
+    const after = (own: number, turn: 'NORMAL' | 'LINKS' | 'LAST') => fitsToday({ used: own + 30, usedPublic: 30, dailyLimit: 100, recipients: 1, turn })
+    expect([after(49, 'NORMAL'), after(50, 'NORMAL'), after(50, 'LINKS'), after(69, 'LINKS'), after(70, 'LINKS'), after(39, 'LAST'), after(40, 'LAST')]).toEqual([true, false, true, true, false, true, false])
+    expect(fitsToday({ used: 70, usedPublic: 0, dailyLimit: 100, recipients: 1, turn: 'LINKS' })).toBe(false) // thirty are the codes', asked for or not
     const many = (used: number, recipients = 45) => fitsToday({ used, usedPublic: 0, dailyLimit: 50, recipients, turn: 'NORMAL' })
     expect([many(0), many(5), many(6), many(0, 51)]).toEqual([true, true, false, false])
   })
@@ -133,9 +138,10 @@ describe('the mails of a day', () => {
   it('says when the next normal mail can go', () => {
     const now = new Date('2026-12-22T12:00:00.000Z')
     const hoursAgo = (hours: number) => new Date(now.getTime() - hours * 3_600_000)
-    expect(nextTurnAt([{ at: hoursAgo(3), recipients: 5 }], 20, now)).toBeNull()
-    const full = [{ at: hoursAgo(2), recipients: 9 }, { at: hoursAgo(20), recipients: 7 }]
+    expect(nextTurnAt([{ at: hoursAgo(3), recipients: 5, isPublic: false }], 20, now)).toBeNull()
+    const full = [{ at: hoursAgo(2), recipients: 9, isPublic: false }, { at: hoursAgo(20), recipients: 7, isPublic: false }]
     expect(nextTurnAt(full, 20, now)).toEqual(new Date(now.getTime() + 4 * 3_600_000))
+    expect(nextTurnAt([{ at: hoursAgo(3), recipients: 5, isPublic: false }, { at: hoursAgo(1), recipients: 6, isPublic: true }], 20, now)).toBeNull() // codes hold no paper back
   })
 })
 
