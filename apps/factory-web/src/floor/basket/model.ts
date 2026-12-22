@@ -130,6 +130,22 @@ export function previousStepOf(view: Pick<BasketView, 'route'>): BasketStep | nu
   return null
 }
 
+/** Who may mend what Quality found: the departments this basket passed before the check, each once (its last step there), in their order. */
+export interface Mender {
+  readonly operationId: string
+  readonly dept: Department
+  readonly departmentNumber: number
+}
+export function mendersOf(view: Pick<BasketView, 'route'>, locale: string): Mender[] {
+  const steps = counted(view.route.steps)
+  const at = steps.findIndex((step) => step.state === 'HERE')
+  const passed = (at < 0 ? [] : steps.slice(0, at)).flatMap((step): Mender[] => {
+    const dept = step.state === 'DONE' ? deptOf(step.department, locale) : null
+    return dept ? [{ operationId: step.operationId, dept, departmentNumber: dept.no }] : []
+  })
+  return passed.filter((one, index) => passed.findLastIndex((other) => other.departmentNumber === one.departmentNumber) === index)
+}
+
 // ---- the quality check: the ticks and the photos ("Passed" waits for all of them) ----------------------------------------------
 
 export interface QualityProgress {

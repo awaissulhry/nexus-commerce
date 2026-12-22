@@ -26,7 +26,7 @@ import { faultOfNote } from '@nexus/factory-domain/quality/final/tiles'
 import { followed } from '../../queue/online-first'
 import { checkedOnItsPage, notReleasedWords, signAfter, signOpened, stillWaits, takenOff, ticked, waitingCheckOf, waitsAheadOf, type SignHeld } from '../check/model'
 import { phoneJobsOf } from '../home/home-kit'
-import { BASKET_HOME, basketNameOf, deptOf, dockOf, elsewhereOf, garmentsHere, putFlash, qualityOf, startRouteOf, stepBarOf, stepDone, viewOf, type BasketView, type DoneFlash } from '../model'
+import { BASKET_HOME, basketNameOf, deptOf, dockOf, elsewhereOf, garmentsHere, putFlash, qualityOf, startRouteOf, stepBarOf, stepDone, viewOf, type BasketView, type DoneFlash, mendersOf } from '../model'
 import { BASKET_NS } from '../parts'
 import { countsOf } from '../counts/model'
 import { NotAllGood } from '../counts/NotAllGood'
@@ -279,6 +279,7 @@ export function BasketPage({ code }: { readonly code: string }) {
   const nextDept = view ? deptOf(view.next.department, locale) : null
   const hereDept = view && view.here.departmentId ? (departments.find((dept) => dept.id === view.here.departmentId) ?? null) : null
   const back = dock.kind === 'working' ? dock.back : null
+  const menders = back && view ? mendersOf(view, locale) : []
 
   // owr-s5-24 step 9 (b) (look W-93: "You reported bundle BN-… already at Op 10 at 21:16."): the dock says a refusal in the floor's words.
   const said = (found: TaskProblem): string => problemWordsOf(found, tb)
@@ -550,12 +551,12 @@ export function BasketPage({ code }: { readonly code: string }) {
     await read(scanned)
   }
 
-  const move = (kind: 'TAKEN_HERE' | 'BACK', toOperationId: string, faultNote?: string) =>
+  const move = (kind: 'TAKEN_HERE' | 'BACK', toOperationId: string, faultNote?: string, toDept?: Department) =>
     act(async () => {
       if (!view) return { kind: 'unavailable' }
       // owb-fl6: where it was and where it goes (the Undo bar's, and owr-s5-26 step 2: My record's "Basket B-… · from → to", P/core.js:584).
       const bar = stepBarOf(view, locale)
-      const to = kind === 'BACK' && back ? deptOf(back.department, locale) : hereDept
+      const to = kind === 'BACK' ? (toDept ?? (back ? deptOf(back.department, locale) : null)) : hereDept
       // owb-fl-f1c: online first, kept on the phone with no network (floor-sync production.baskets.move), as Done.
       // Fix round 21 Dec (FR-5, R3 #1): "Not good: send back" follows the basket's quality ticks kept on the phone, as Passed does — online
       // they are answered first; not answered (no network) → the move is kept behind them. Take it here follows nothing (as before).
@@ -852,7 +853,7 @@ export function BasketPage({ code }: { readonly code: string }) {
       case 'pointsClose':
         return setPointsCode(null)
       case 'notGood':
-        return back ? void move('BACK', back.operationId, action.note) : undefined
+        return void move('BACK', action.to.operationId, action.note, action.to.dept)
       case 'notGoodPhoto':
         return setNotGood('photo')
       case 'notGoodPhotoClose':
@@ -928,7 +929,7 @@ export function BasketPage({ code }: { readonly code: string }) {
         accessAsked,
         accessAskedAt,
         points: steps.find((step) => step.code === pointsCode) ?? null,
-        notGood: notGood === 'words' && back && view ? { code: basketNameOf(view.basket.code), to: deptOf(back.department, locale)?.shortName ?? back.name, busy, language: locale } : null,
+        notGood: notGood === 'words' && back && view && menders.length > 0 ? { code: basketNameOf(view.basket.code), menders, busy, language: locale } : null,
         notGoodPhoto: notGood === 'photo',
         sign: sign && view ? { act: sign.act, stage: sign.stage, busy: sign.busy, pinProblem: sign.pinProblem, code: basketNameOf(view.basket.code), size: view.basket.words.size, pieces: tb('facts.pieces', { count: view.check?.standing?.garments ?? view.check?.rights?.garments ?? view.basket.quantity }), name: me.worker.displayName, secondName: view.check?.rights?.secondName ?? false, missing: notReleasedWords(tb, stillWaits(waitsAheadOf(view.check), sign.body.override?.reason), locale), without: sign.body.override ? labelReasonWords(sign.body.override.reason, locale) : null } : null,
         justPassed,
