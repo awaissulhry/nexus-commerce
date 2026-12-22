@@ -81,6 +81,8 @@ export interface CustomerWaitThing {
 
 export interface CustomerWaitsAnswer {
   readonly partyId: string
+  /** The company never had a price list in force: the customer sees only its own products. */
+  readonly ownProductsOnly: boolean
   readonly orders: { readonly orderId: string; readonly number: string; readonly things: CustomerWaitThing[] }[]
 }
 
@@ -104,7 +106,7 @@ export async function customerWaits(caller: CommandCaller, partyId: string): Pro
       take: CUSTOMER_WAITS_ORDERS,
     })
     const things = await waitsOf(db, partyId, orders)
-    const ownProductsOnly = context.companyId !== null && !(await everHadList(db, context.companyId))
+    const ownProductsOnly = context.companyId ? !(await everHadList(db, context.companyId)) : false
     return { partyId, ownProductsOnly, orders: orders.flatMap((order) => ((things.get(order.id) ?? []).length > 0 ? [{ orderId: order.id, number: order.number, things: things.get(order.id)! }] : [])) }
   })
 }

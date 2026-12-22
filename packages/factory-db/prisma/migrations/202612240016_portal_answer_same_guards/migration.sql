@@ -1,7 +1,9 @@
 -- Written by hand. ADDITIVE: no table, column, index, grant or policy changes.
 --
--- factory_approval_answer_hold_guard is REDEFINED whole, every other rule word for word as in …_portal_answer_ends_guards; its trigger stays.
--- New: an update that changes nothing of an answer that waited is no change, as with every other record.
+-- factory_approval_answer_hold_guard is REDEFINED whole, every other rule word for word as in …_portal_answer_ends_guards. New:
+--
+--   no change      an update that changes nothing of an answer that waited is no change, as with every other record
+--   its trigger    comes AFTER the row, as the agreed prices' does: the wall between two companies speaks first
 
 CREATE OR REPLACE FUNCTION "factory_approval_answer_hold_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
@@ -55,3 +57,7 @@ BEGIN
   RETURN NEW;
 END
 $$;
+
+DROP TRIGGER "ApprovalAnswerHold_guard" ON "ApprovalAnswerHold";
+CREATE TRIGGER "ApprovalAnswerHold_guard" AFTER INSERT OR UPDATE OR DELETE ON "ApprovalAnswerHold"
+  FOR EACH ROW EXECUTE FUNCTION "factory_approval_answer_hold_guard"();
