@@ -10,7 +10,7 @@ vi.mock('../../../modules/people/privacy/worker-gate', () => ({ workerGatesFor: 
 vi.mock('../../../modules/production/terminal/timing', () => ({ openWorkOfWorkers: async (_: unknown, __: string, [worker]: string[]) => new Map([[worker, state.baskets.map((bundleId) => ({ bundleId }))]]) }))
 const { PEOPLE_RULES } = await import('./people')
 
-const [LEFT, LEADER, OTHER, TEAM, COMPANY, SITE, CASE] = Array.from({ length: 7 }, () => newId()) as [string, string, string, string, string, string, string]
+const [LEFT, LEADER, OTHER, TEAM, COMPANY, SITE, CASE, TENANT] = Array.from({ length: 8 }, () => newId()) as [string, string, string, string, string, string, string, string]
 const event = { caseId: CASE, employeeId: LEFT, outcome: 'DONE', by: 'OFFICE' }
 
 function context(over: { status?: string; leaders?: string[]; permissions?: Permission[]; member?: boolean } = {}): RuleContext {
@@ -25,9 +25,9 @@ function context(over: { status?: string; leaders?: string[]; permissions?: Perm
       worker: { findMany: async () => [{ id: 'w', siteId: SITE }] },
     } as unknown as RuleContext['tx'],
     event: null,
-    tenantId: newId(),
+    tenantId: TENANT,
     now: new Date(),
-    reader: async (userId) => ({ actor: { audience: 'office', actorId: userId, grants: [{ permissions, companies: 'all', sites: 'all', parties: 'all' }] } }) as never,
+    reader: async (userId) => ({ actor: { audience: 'office', tenantId: TENANT, actorId: userId, grants: [{ permissions, companies: 'all', sites: 'all', parties: 'all' }] } }) as never,
     people: async () => [],
   }
 }
