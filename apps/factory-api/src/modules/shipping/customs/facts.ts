@@ -1,6 +1,6 @@
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { paperLanguageOf } from '@nexus/factory-domain/documents/model'
-import type { DocumentParty, DocumentReference, PostalAddress } from '@nexus/factory-domain/documents/model'
+import type { DocumentLanguage, DocumentParty, DocumentReference, PostalAddress } from '@nexus/factory-domain/documents/model'
 import { incotermWords } from '@nexus/factory-domain/sales/quote-terms/rules'
 import type { CustomsLineInput } from '@nexus/factory-domain/shipping/customs/commercial-invoice'
 import { destinationClassOf, type DestinationClass } from '@nexus/factory-domain/shipping/customs/rules'

@@ -290,7 +290,7 @@ export function fittedWidths<T extends { readonly key: string; readonly width: n
   const own = columns.find((entry) => entry.key === taker)!.width
   if (own + 1000 - sum >= 150) return columns.map((entry) => (entry.key === taker ? { ...entry, width: entry.width + 1000 - sum } : entry))
   // Not enough room in the main column: every column gives its share.
-  const scaled = columns.map((entry) => ({ ...entry, width: Math.max(20, Math.round((entry.width * 1000) / sum)) }))
+  const scaled = columns.map((entry) => ({ ...entry, width: Math.max(DESIGN_LIMITS.columnWidth.min, Math.round((entry.width * 1000) / sum)) }))
   const off = 1000 - scaled.reduce((total, entry) => total + entry.width, 0)
   return scaled.map((entry) => (entry.key === taker ? { ...entry, width: entry.width + off } : entry))
 }
@@ -392,7 +392,7 @@ export const sameDesign = (a: unknown, b: unknown): boolean => JSON.stringify(or
 export function readyOf(design: PaperDesign): ReadyLook | null {
   const style = READY_LOOKS.find((ready) => ready === design.style)
   if (!style) return null
-  const brought = (row: Row): boolean => /^[hft]w\d$/.test(row.id)
+  const brought = (row: Row): boolean => /^[hft]w\d+x\d+$/.test(row.id)
   const bare = { ...design, colour: null, top: design.top.filter((row) => !brought(row)), foot: design.foot.filter((row) => !brought(row)), papers: Object.fromEntries(PAPERS.map((paper) => [paper, { ...design.papers[paper], after: design.papers[paper].after.filter((row) => !brought(row)) }])) }
   return sameDesign(bare, readyDesign(style)) ? style : null
 }
@@ -431,15 +431,30 @@ export const BEFORE_DESIGN: PaperDesign = Object.freeze({
   ) as PaperDesign['papers'],
 })
 
+/** Words in pieces a text can hold, cut between lines (a line longer than that between its letters). */
+function textsOf(words: string): string[] {
+  const max = DESIGN_LIMITS.words
+  const texts: string[] = []
+  let text = ''
+  for (const line of words.trim().split('\n').flatMap((entry) => (entry.length <= max ? [entry] : (entry.match(new RegExp(`.{1,${max}}`, 'gu')) ?? [])))) {
+    if (text !== '' && text.length + 1 + line.length > max) {
+      texts.push(text)
+      text = line
+    } else text = text === '' ? line : `${text}\n${line}`
+  }
+  return text.trim() === '' ? texts : [...texts, text]
+}
+
 /**
  * A design with the words a company wrote before there were looks (its document templates in use: above the lines, the terms, the
  * foot), each on its own paper and in its own language, so nothing a customer was told is lost when a look comes into use.
  */
 export function withTemplateWords(design: PaperDesign, templates: readonly LayoutTemplate[]): PaperDesign {
-  const wordsOf = (paper: Paper, key: 'header' | 'terms' | 'footer'): { it: string; en: string } | null => {
-    const said = (language: 'it' | 'en'): string => (templates.find((entry) => entry.type === documentTypeOf(paper) && entry.language === language)?.[key] ?? '').trim().slice(0, DESIGN_LIMITS.words)
-    const both = { it: said('it'), en: said('en') }
-    return both.it || both.en ? both : null
+  /** Long terms go into as many texts as they need, cut between lines. */
+  const wordsOf = (paper: Paper, key: 'header' | 'terms' | 'footer'): { it: string; en: string }[] => {
+    const said = (language: 'it' | 'en'): string[] => textsOf(templates.find((entry) => entry.type === documentTypeOf(paper) && entry.language === language)?.[key] ?? '')
+    const [it, en] = [said('it'), said('en')]
+    return Array.from({ length: Math.max(it.length, en.length) }, (_, index) => ({ it: it[index] ?? '', en: en[index] ?? '' }))
   }
   const text = (name: string, value: { it: string; en: string }, only?: Paper[], size = 9): Row =>
     one(name, at(0, 12, { id: `${name}t`, kind: 'text', words: value, size, bold: false, italic: false, ink: 'TEXT', ...(only ? { only } : {}) }))
@@ -447,15 +462,13 @@ export function withTemplateWords(design: PaperDesign, templates: readonly Layou
   const foot: Row[] = []
   const papers = { ...design.papers }
   PAPERS.forEach((paper, index) => {
-    const header = wordsOf(paper, 'header')
-    if (header) top.push(text(`hw${index}`, header, [paper]))
-    const footer = wordsOf(paper, 'footer')
-    if (footer) foot.push(text(`fw${index}`, footer, [paper], 7))
+    wordsOf(paper, 'header').forEach((words, part) => top.push(text(`hw${index}x${part}`, words, [paper])))
+    wordsOf(paper, 'footer').forEach((words, part) => foot.push(text(`fw${index}x${part}`, words, [paper], 7)))
     const terms = wordsOf(paper, 'terms')
-    if (terms) {
+    if (terms.length > 0) {
       const after = [...papers[paper].after]
       const fill = after.findIndex((entry) => entry.cells.some((item) => item.thing.kind === 'space' && item.thing.height === 'FILL'))
-      after.splice(fill < 0 ? after.length : fill, 0, text(`tw${index}`, terms))
+      after.splice(fill < 0 ? after.length : fill, 0, ...terms.map((words, part) => text(`tw${index}x${part}`, words)))
       papers[paper] = { ...papers[paper], after }
     }
   })

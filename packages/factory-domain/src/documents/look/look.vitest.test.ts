@@ -241,6 +241,11 @@ describe('words written before there were looks', () => {
     expect(said('QUOTE', 'en')).toEqual(['Our terms'])
     expect(said('DDT', 'it')).toEqual(['Piede'])
     expect(said('INVOICE', 'it')).toEqual([])
+    // Long terms go into as many texts as they need; not a word is lost.
+    const long = Array.from({ length: 120 }, (_, index) => `${index}. ${'x'.repeat(45)}`).join('\n')
+    const cut = withTemplateWords(readyDesign('CLEAR'), [word('QUOTE', 'en', { terms: long })])
+    expect(designProblems(cut)).toEqual([])
+    expect(cut.papers.QUOTE.after.flatMap((row) => row.cells).flatMap((cell) => (cell.thing.kind === 'text' ? [cell.thing.words.en] : [])).join('\n')).toBe(long)
     expect(withTemplateWords(readyDesign('CLEAR'), [])).toEqual(readyDesign('CLEAR'))
   })
 })

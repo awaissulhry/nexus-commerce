@@ -25,7 +25,6 @@ let tenantB: TestTenant
 let owner: Browser
 let sales: Browser
 let finance: Browser
-let readOnly: Browser
 let ownerB: Browser
 let companyA: string
 let companyA2: string
@@ -69,7 +68,6 @@ beforeAll(async () => {
   owner = await signedIn(tenant, 'owner@tpl-a.example.com', 'owner')
   sales = await signedIn(tenant, 'sales@tpl-a.example.com', 'sales')
   finance = await signedIn(tenant, 'finance@tpl-a.example.com', 'finance')
-  readOnly = await signedIn(tenant, 'reader@tpl-a.example.com', 'read_only')
   ownerB = await signedIn(tenantB, 'owner@tpl-b.example.com', 'owner')
 }, 180_000)
 
