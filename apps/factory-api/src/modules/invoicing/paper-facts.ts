@@ -30,6 +30,9 @@ export function paperWordsOf(value: unknown): Record<string, Record<string, stri
   )
 }
 
+/** Each line by what it bills, as a person's own words and what was kept of it know it again. */
+export const lineKeysOf = (lines: readonly LineRow[]): string[] => ownWordKeys(lines.map((line) => ({ code: line.itemCode, description: line.description, size: line.size })))
+
 const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null)
 
 function placeOf(value: unknown): (PostalAddress & { readonly name?: string | null }) | null {
@@ -53,7 +56,7 @@ export async function paperFactsOf(db: Reader, invoiceId: string, lines: readonl
   const shipmentIds = [...new Set(ddts.flatMap((ddt) => (ddt.shipmentId ? [ddt.shipmentId] : [])))]
   const shipments = shipmentIds.length > 0 ? await db.shipment.findMany({ where: { id: { in: shipmentIds } }, select: { shippedAt: true, carrierName: true, manualTrackingNumber: true, shipTo: true, parcels: { select: { trackingNumber: true }, orderBy: { seq: 'asc' } } }, orderBy: { shippedAt: 'asc' } }) : []
   const kept = paperWordsOf((await db.invoice.findUnique({ where: { id: invoiceId }, select: { paperWords: true } }))?.paperWords)
-  const keys = ownWordKeys(lines.map((line) => ({ code: line.itemCode, description: line.description, size: line.size })))
+  const keys = lineKeysOf(lines)
   // One place, one courier, one day: said only when every delivery of the bill says the same.
   const one = <T>(values: readonly (T | null)[]): T | null => (values.length > 0 && values.every((value) => value === values[0]) ? values[0]! : null)
   const places = shipments.map((shipment) => placeOf(shipment.shipTo))

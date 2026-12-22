@@ -25,7 +25,7 @@ import { printedDeclarationOf } from './intent/declarations'
 import { languageAndRateOf, printedCausale } from './language-currency/store'
 // B-W2b-401: the invoice a debit note adds to, the supplier's invoice a self-invoice integrates (DatiFattureCollegate).
 import { depthRelatedOf } from './self-invoices/hooks'
-import { paperFactsOf } from './paper-facts'
+import { lineKeysOf, paperFactsOf } from './paper-facts'
 import { dressAsIssued, keptPaperOf, paperSaid, seatOf, type KeptPaper } from './paper-kept'
 
 /**
@@ -71,15 +71,18 @@ export async function issuedInvoiceOf(db: Reader, invoiceId: string, shown: { re
   const { documentLookId, paperKept } = (await db.invoice.findUnique({ where: { id: invoice.id }, select: { documentLookId: true, paperKept: true } }))!
   const kept = keptPaperOf(paperKept)
   const said = await paperSaid(db, invoice, kept, paperLanguage, { deliverTo: paper.deliverTo, sent: paper.sent })
+  const keys = lineKeysOf(lines)
   const storedLines: StoredLine[] = lines.map((line, index) => {
+    // As the paper said it on its day (paper-kept.ts); a line written since, or an invoice from before that was kept, as it is now.
+    const was = kept?.lines.find((entry) => entry.key === keys[index])
     const ddt = ddts.find((entry) => entry.id === line.ddtId)
     const deposit = deposits.find((entry) => entry.id === line.depositInvoiceId)
     return {
       ...storedLineOf(line),
       ddtNumber: ddt?.number ?? null,
       deposit: deposit && deposit.number && deposit.issueDate ? { number: deposit.number, issueDate: day(deposit.issueDate) } : null,
-      options: line.salesOrderLineId ? (options.get(line.salesOrderLineId) ?? null) : null,
-      paper: paper.lines[index] ?? null,
+      options: was ? was.options[paperLanguage] : line.salesOrderLineId ? (options.get(line.salesOrderLineId) ?? null) : null,
+      paper: { ...paper.lines[index]!, ...(was ? { colour: was.colour, hsCode: was.hsCode, ddtNumber: was.ddtNumber, orderNumber: was.orderNumber, counts: was.counts } : {}) },
     }
   })
   const rate = printed.exchangeRate && printed.rateDate ? { exchangeRate: printed.exchangeRate, rateDate: printed.rateDate } : null

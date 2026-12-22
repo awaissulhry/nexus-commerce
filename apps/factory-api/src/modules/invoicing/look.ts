@@ -5,8 +5,9 @@ import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { composeDocument } from '@nexus/factory-domain/documents/compose'
 import { legalProblems } from '@nexus/factory-domain/documents/legal'
+import { wordsOfColumns } from '@nexus/factory-domain/documents/look/accounts'
 import { readyOf } from '@nexus/factory-domain/documents/look/design'
-import { isOwnColumn, ownWordKeys, paperOf, type Paper } from '@nexus/factory-domain/documents/look/papers'
+import { isOwnColumn, paperOf, type Paper } from '@nexus/factory-domain/documents/look/papers'
 import { paperLanguageOf, type DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { invoiceCopyOf } from '@nexus/factory-domain/invoicing/document'
 import { INVOICES_MANAGE, INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
@@ -22,7 +23,7 @@ import { renderDocumentPdf } from '../../platform/documents/pdf'
 import { onDraft } from './drafts'
 import { issuedInvoiceOf } from './invoice-files'
 import { numberPreview, seriesKindFor } from './issue'
-import { lookAtIssue, paperWordsOf } from './paper-facts'
+import { lineKeysOf, lookAtIssue, paperWordsOf } from './paper-facts'
 import { mayOn, officeContextOf, officeInvoice, readLines, type InvoiceRow } from './store'
 
 /**
@@ -110,7 +111,7 @@ export async function invoicePaper(caller: CommandCaller, invoiceId: string, que
     look: look && design ? { id: look.id, revision: look.revision, ready: readyOf(design), own: look.scope === 'PAPER' } : null,
     ownColumns: design ? design.papers[paperNameOf(invoice)].lines.columns.filter((column) => isOwnColumn(column.key)).map((column) => ({ key: column.key, label: column.label ?? { it: '', en: '' } })) : [],
     lineNames: lines.map((line) => [line.description, line.size].filter(Boolean).join(' · ')),
-    lineKeys: ownWordKeys(lines.map((line) => ({ code: line.itemCode, description: line.description, size: line.size }))),
+    lineKeys: lineKeysOf(lines),
     paperWords: paperWordsOf(words?.paperWords),
     document: asMoney('price', paper ? (JSON.parse(JSON.stringify(paper.document)) as Record<string, unknown>) : null),
     mayChange: invoice.status === 'DRAFT' && mayOn(officeContextOf(caller), INVOICES_MANAGE, { companyId: invoice.companyId, partyId: invoice.buyerPartyId }),
@@ -137,10 +138,10 @@ export async function putPaperWords(caller: CommandCaller, invoiceId: string, bo
   const columns = Object.keys(body.words)
   if (columns.length > 14 || columns.some((column) => !isOwnColumn(column))) throw new ValidationError('These are no columns of a look.', [{ path: 'body/words', message: 'Words go into the columns a look calls its own.' }])
   // A person who writes a draft never writes another account on it: the paper pays to the company's own.
-  const [strange] = await strangeAccountsIn(caller, invoice.companyId, columns.flatMap((column) => Object.values(body.words[column]!)))
+  const [strange] = await strangeAccountsIn(caller, invoice.companyId, wordsOfColumns(body.words))
   if (strange) throw new ValidationError('These words name another bank account.', [{ path: 'body/words/account', message: `These words name another bank account (${strange}). A paper names only the company's own.` }])
   return onDraft(caller, invoice, { name: 'invoices.setPaperWords', idempotencyKey, input: { invoiceId, ...body }, version: body.version }, async (tools, current) => {
-    const keys = new Set(ownWordKeys((await readLines(tools.tx, current.id)).map((line) => ({ code: line.itemCode, description: line.description, size: line.size }))))
+    const keys = new Set(lineKeysOf(await readLines(tools.tx, current.id)))
     // Words of a line the invoice no longer has go with it.
     const words = Object.fromEntries(columns.map((column) => [column, Object.fromEntries(Object.entries(body.words[column]!).flatMap(([key, value]) => (keys.has(key) && value.trim() !== '' ? [[key, value.trim().slice(0, 200)]] : [])))]))
     const row = await tools.tx.invoice.update({ where: { id: current.id }, data: { paperWords: words as Prisma.InputJsonValue, updatedAt: tools.now }, select: { version: true } })

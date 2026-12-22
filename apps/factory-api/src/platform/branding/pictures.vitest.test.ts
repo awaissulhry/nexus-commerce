@@ -6,7 +6,7 @@ import { attachLooks } from '@nexus/factory-domain/documents/look/attached'
 import { readyDesign, type PaperDesign } from '@nexus/factory-domain/documents/look/design'
 import { lookSample } from '@nexus/factory-domain/documents/look/sample'
 import { renderDocumentPdf } from '../documents/pdf'
-import { cleanPicture, PICTURE_SIDE_MAX, printablePicture } from './pictures'
+import { cleanPicture, PICTURE_SIDE_KEPT, PICTURE_SIDE_MAX, printablePicture } from './pictures'
 
 /** A person's picture opened with care (./pictures.ts): a broken or a huge one is refused, and never ends the process that prints. */
 
@@ -24,6 +24,12 @@ describe('a picture at its upload', () => {
     const jpeg = await cleanPicture(await plain(300, 100).flatten().jpeg().withMetadata({ orientation: 6 }).toBuffer())
     if (typeof jpeg === 'string') throw new Error(jpeg)
     expect([jpeg.contentType, imageSizeOf(jpeg.bytes)]).toEqual(['image/jpeg', { width: 100, height: 300 }])
+  })
+
+  it('is kept smaller when it has more points than a page shows', async () => {
+    const wide = await cleanPicture(await plain(3600, 900).png().toBuffer())
+    if (typeof wide === 'string') throw new Error(wide)
+    expect(imageSizeOf(wide.bytes)).toEqual({ width: PICTURE_SIDE_KEPT, height: PICTURE_SIDE_KEPT / 4 })
   })
 
   it('is refused when it does not open, or has too many points', async () => {

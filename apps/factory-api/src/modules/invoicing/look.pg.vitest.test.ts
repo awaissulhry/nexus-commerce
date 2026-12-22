@@ -39,7 +39,7 @@ const other = newId()
 const YEAR = businessDate(new Date()).slice(0, 4)
 
 const admin = async (sql: string, values: unknown[] = []): Promise<Json[]> => (await h.db.admin.query(sql, values)).rows as Json[]
-async function as(browser: Browser, method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, body?: unknown, status = 200): Promise<Json> {
+async function as(browser: Browser, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, body?: unknown, status = 200): Promise<Json> {
   const answer = await browser.send(method, url, method === 'GET' ? undefined : (body ?? {}))
   expect(answer.status, `${method} ${url} ${JSON.stringify(answer.body)}`).toBe(status)
   return answer.body as Json
@@ -138,6 +138,22 @@ describe('the look an invoice is issued with', () => {
   })
 })
 
+describe('a look taken back after an invoice was issued with it', () => {
+  it('is stopped; the next one brings the old words again, which the papers print in between', async () => {
+    const id = newId()
+    await admin(`INSERT INTO "DocumentTemplate" (id, "tenantId", "companyId", kind, language, revision, key, header, "fieldsShown") VALUES ($1, $2, $3, 'QUOTE', 'it', 1, $4, 'Condizioni di prova', '{}')`, [id, tenant.id, company, `doc:QUOTE:${company}:it:1`])
+    await admin(`UPDATE "DocumentTemplate" SET status = 'ACTIVE', "publishedAt" = now(), "publishedById" = $2 WHERE id = $1`, [id, newId()])
+    const wordsOf = async (lookId: string): Promise<string> => JSON.stringify((await as(owner, 'GET', `/documents/looks/${lookId}`)).look.design)
+    const { look: first } = await as(owner, 'POST', '/documents/looks/use-ready', { companyId: company, ready: 'CLEAR' }, 201)
+    expect(await wordsOf(first.id)).toContain('Condizioni di prova')
+    await issue((await draftFor()).id)
+    expect(await as(owner, 'POST', `/documents/looks/${first.id}/take-back`, { discard: true })).toEqual({ state: 'STOPPED' })
+    const { look: second } = await as(owner, 'POST', '/documents/looks/use-ready', { companyId: company, ready: 'BAND' }, 201)
+    expect(await wordsOf(second.id)).toContain('Condizioni di prova')
+    expect(await as(owner, 'POST', `/documents/looks/${second.id}/take-back`, { discard: true })).toEqual({ state: 'DELETED' })
+  })
+})
+
 describe('only this invoice', () => {
   it('a draft gets a look of its own, one press to use and one to go back; the next invoice looks as before; issued, it stays', async () => {
     const draft = await draftFor()
@@ -207,6 +223,27 @@ describe('only this invoice', () => {
     const top = [...look.design.top, { id: 'pay', cells: [{ at: 0, span: 12, thing: { id: 'payt', kind: 'text', words: { it: `Paga qui: ${strange}`, en: '' }, size: 14, bold: true, italic: false, ink: 'MINE' } }] }]
     const answer = await finance.send('PUT', `/documents/looks/${lookId}`, { version: look.version, design: { ...look.design, top } })
     expect([answer.status, (answer.body as Json).error.issues[0].path]).toEqual([400, 'body/design/account'])
+  })
+
+  it("asks to pay to an account of the company, whoever writes the draft and whenever that account changes", async () => {
+    const [ours, strange] = ['IT60X0542811101000000123456', 'DE89370400440532013000']
+    const account = (iban: string | null) => admin(`UPDATE "Company" SET "bankAccountHolder" = $2, iban = $3 WHERE id = $1`, [company, iban ? 'Seed Factory' : null, iban])
+    await account(ours)
+    const lines = [{ description: 'Tuta racing, nero, 52', itemCode: 'SUIT-1-BLK-52', quantity: '2', uom: 'PZ', unitPrice: '305.00' }]
+    const made = await finance.send('POST', '/invoicing/invoices', { companyId: company, buyerPartyId: customer, docType: 'TD01', payment: { method: 'MP05', dueDate: '2026-12-31', iban: strange }, lines })
+    expect([made.status, (made.body as Json).error.issues[0].path]).toEqual([400, 'body/payment/iban'])
+    const draft = await draftFor()
+    const changed = await finance.send('PATCH', `/invoicing/invoices/${draft.id}`, { payment: { method: 'MP05', dueDate: '2026-12-31', iban: strange } })
+    expect([changed.status, (changed.body as Json).error.issues[0].path]).toEqual([400, 'body/payment/iban'])
+    await as(finance, 'PATCH', `/invoicing/invoices/${draft.id}`, { payment: { method: 'MP05', dueDate: '2026-12-31', iban: 'IT60 X054 2811 1010 0000 0123 456' } })
+    // The company changed its account since: the old one is not asked for any more.
+    await account('GB82WEST12345698765432')
+    await stepUp(h, finance, financeSecret)
+    const stopped = await finance.send('POST', `/invoicing/invoices/${draft.id}/issue`, {})
+    expect([stopped.status, (stopped.body as Json).error.issues.map((issue: Json) => issue.path)]).toEqual([409, ['payment/iban']])
+    await account(ours)
+    expect((await issue(draft.id)).status).not.toBe('DRAFT')
+    await account(null)
   })
 
   it('a self-invoice takes no look, whatever is in use', async () => {

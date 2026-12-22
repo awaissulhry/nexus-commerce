@@ -17,8 +17,8 @@ import type { PriceBasis } from '@nexus/factory-domain/tax/vat-summary'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
 import { serverClock } from '../../core/time'
 import { billToFrom, depositInvoicedGross, partyFacts } from './facts'
-import { paperWordsOf } from './paper-facts'
-import { orderTermsSource, sourceOfPayment, storedSourceOf, termsJsonOf, type TermsSource } from './terms'
+import { lineKeysOf, paperWordsOf } from './paper-facts'
+import { orderTermsSource, sourceTyped, storedSourceOf, termsJsonOf, type TermsSource } from './terms'
 import { assertMay, invoiceDetail, officeContextOf, officeInvoice, readInvoice, readLines, type InvoiceDetail, type InvoiceRow } from './store'
 // B-W2b-392: tax rules as data on every draft.
 import { taxedLines } from './tax-codes/apply'
@@ -188,7 +188,7 @@ async function writeLines(tools: CommandTools, invoice: { id: string; buyerParty
   // A person's own words on the paper (Invoice.paperWords) hang on what a line says: they go along when it says it differently.
   const words = paperWordsOf((await tools.tx.invoice.findUnique({ where: { id: invoice.id }, select: { paperWords: true } }))?.paperWords)
   if (Object.keys(words).length > 0) {
-    const before = ownWordKeys((await readLines(tools.tx, invoice.id)).map((line) => ({ code: line.itemCode, description: line.description, size: line.size })))
+    const before = lineKeysOf(await readLines(tools.tx, invoice.id))
     const after = ownWordKeys(lines.map((line) => ({ code: line.core.itemCode, description: line.core.description, size: line.size })))
     await tools.tx.invoice.update({ where: { id: invoice.id }, data: { paperWords: carriedWords(words, before, after) }, select: { id: true } })
   }
@@ -301,7 +301,7 @@ export async function insertDraft(
   const facts = await partyFacts(tools.tx, draft.buyerPartyId, businessDate(tools.now), tools.now)
   const billTo = facts ? billToFrom(facts).billTo : null
   // B-W2a-54: the office's payment wins, else the source the flow names (the order's or customer's terms, an advance).
-  const source = draft.payment ? sourceOfPayment(draft.payment) : (draft.termsSource ?? null)
+  const source = draft.payment ? await sourceTyped(tools.tx, draft.companyId, draft.payment) : (draft.termsSource ?? null)
   const terms = await termsJsonOf(tools.tx, draft.companyId, source, totals.grossTotal, businessDate(tools.now))
   await tools.tx.invoice.create({
     data: {
@@ -535,7 +535,7 @@ export async function updateDraft(caller: CommandCaller, invoiceId: string, body
   const invoice = await officeInvoice(caller, invoiceId, INVOICES_MANAGE)
   return onDraft(caller, invoice, { name: 'invoices.updateDraft', idempotencyKey, input: { invoiceId, ...body }, version: body.version }, async (tools, current) => {
     const lines = await storedPrepared(tools.tx, current.id)
-    const source = body.payment === undefined ? storedSourceOf(current.paymentTerms) : sourceOfPayment(body.payment)
+    const source = body.payment === undefined ? storedSourceOf(current.paymentTerms) : await sourceTyped(tools.tx, current.companyId, body.payment)
     const totals = await refreshDraft(tools, current, lines, body.priceBasis ?? current.priceBasis, source)
     const data: Prisma.InvoiceUncheckedUpdateInput = {
       ...(body.causale !== undefined ? { causale: blankToNull(body.causale) } : {}),

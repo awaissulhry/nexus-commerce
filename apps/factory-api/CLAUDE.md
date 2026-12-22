@@ -1212,20 +1212,23 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
 - How the papers look (`src/platform/documents/looks/`, table DocumentLook; design as data, factory-domain `documents/look/`): one look =
   the nine papers in both languages; top and foot shared, columns and what stands after the lines each paper's own. A caller of
   `companyLegalOf` says whose paper it prints (`{ partyId, at? }`, an invoice `{ lookId }`): the newest look in use of that customer that
-  names the paper, else everybody's, else the paper as it was (`style: 'BEFORE'`, byte for byte: pdf.vitest pins it). `pdf.ts` paints
+  names the paper, else everybody's, else the paper as it was (`style: 'BEFORE'`). `pdf.ts` paints
   `arrangePaper(composed)` and decides no place itself; the web draws the same arrangement. No number of a paper comes from a look; what
   the law wants is moved, never taken off nor made too small to read (`designProblems` at save and use, `withRequired` when printing); the
   foot holds a third of a page (`pdf.ts footIsFull`); an account in its words that is not the company's asks for companies.bank.manage,
   and one invoice never names one (`strangeAccountsIn`). A used version never changes, nor is a picture it shows removed. An invoice keeps
   `documentLookId` and `paperKept` from its issue (`modules/invoicing/paper-kept.ts`: the company as it prints itself, logo, colour,
-  account, terms): its PDF made later is the same, byte for byte; the XML takes nothing of either; a self-invoice has no look. A look's
+  account, terms, what each line says from other records): its stored PDF never changes, and one made later has the same words and the
+  same look; the XML takes nothing of either; a self-invoice has no look. An account typed on a draft is the company's own, or the draft
+  and its issue are refused (`terms.ts sourceTyped`, `platform/documents/accounts.ts`). A ready look begins with the words and own columns
+  these papers print today (`looks.ts dressedReady`: of the look in use, else of the old template). A look's
   pictures (`looks/pictures.ts`, StoredFile recordType DocumentLook) are read through the looks alone, for who may see the look; every
   uploaded picture is opened and written again (`platform/branding/pictures.ts`). `modules/invoicing/look.ts`: an invoice's paper as data (price grain), a look for one draft
   (invoices.manage), the words of a look's own columns (`Invoice.paperWords`). No SVG is stored: the browser draws it as a PNG first.
 - Templates (`src/platform/templates/`, B-W2b-422; PLT-131, PLT-232, COL-016): a company's document templates (header, terms, footer,
   optional columns) are read, no longer written — `companyLegalOf` attaches its ACTIVE ones (`active.ts documentTemplatesIn`, office or
   system caller only), they print on a paper no look dresses (factory-domain documents/layouts.ts `layoutFor`), and their words come
-  along into the first look (`withTemplateWords`). E-mail templates per event and
+  along into a look for such a paper (`withTemplateWords`). E-mail templates per event and
   language (factory-domain templates/mail.ts MAIL_EVENTS: `service.status_changed`, `shipping.tracking_link`), a company's own
   or every company's: a mail reads them with `mailWordsOf` / `mailTemplateOf`, else the code's words. Saved replies (own with
   email.send, shared with email.replies.share) and `POST /templates/replies/:id/fill`; the partner contact's language

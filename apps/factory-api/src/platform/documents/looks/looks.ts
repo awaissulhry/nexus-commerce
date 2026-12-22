@@ -1,5 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import type { LogoUploadBody } from '@nexus/factory-domain/branding/contracts'
+import { imageSizeOf } from '@nexus/factory-domain/branding/rules'
 import { COMPANIES_MANAGE, DOCUMENTS_VIEW, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { BRANDING_MANAGE } from '@nexus/factory-domain/branding/permissions'
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
@@ -21,10 +22,11 @@ import { COMPANY_BANK_MANAGE } from '@nexus/factory-domain/sales/deposits/permis
 import { events as templateEvents, type LookChange } from '@nexus/factory-domain/templates/events'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { usableLogoFile } from '../../branding/logo'
+import { logoBytes, usableLogoFile } from '../../branding/logo'
 import { announcePicture, keepPicture, type PictureHome } from '../../branding/picture-upload'
 import { documentTemplatesIn } from '../../templates/active'
 import { lockSeries, namesOf, officeOf, person, refuseProblems } from '../../templates/store'
+import { companyAccountsOf } from '../accounts'
 import { companyLegalOf } from '../documents'
 import { footIsFull, renderDocumentPdf } from '../pdf'
 import { designOf, LOOK_VERSION, lookSurroundings, lookVersionOf, type Reader, type VersionRow } from './in-use'
@@ -209,6 +211,9 @@ export async function lookPageOf(caller: CommandCaller, lookId: string): Promise
 
 // ── writing ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+/** The points of all pictures of one look together: every PDF unpacks them all at once. */
+const PICTURE_POINTS_MAX = 16_000_000
+
 /**
  * What is wrong with a design, refused in one answer: its rules, its pictures (none this person may not see), what stands at the foot,
  * and an account its words name that is not the company's. `known`: the design whose words were there before this person wrote.
@@ -216,9 +221,14 @@ export async function lookPageOf(caller: CommandCaller, lookId: string): Promise
 export async function refuseDesign(caller: CommandCaller, look: Pick<LookRow, 'companyId' | 'scope'>, design: PaperDesign, known: PaperDesign | null = null): Promise<void> {
   const { companyId } = look
   const problems = designProblems(design)
+  let points = 0
   for (const fileId of pictureFiles(design)) {
-    if (!(await seenPicture(caller, companyId, fileId))) problems.push({ path: 'body/design/pictures', message: 'A picture of the look is not there: it is no picture of this company, or not one you may see.' })
+    const file = await seenPicture(caller, companyId, fileId)
+    if (!file) problems.push({ path: 'body/design/pictures', message: 'A picture of the look is not there: it is no picture of this company, or not one you may see.' })
+    const size = file ? imageSizeOf((await logoBytes(caller, file))?.bytes ?? new Uint8Array()) : null
+    points += size ? size.width * size.height : 0
   }
+  if (points > PICTURE_POINTS_MAX) problems.push({ path: 'body/design/pictures/points', message: 'The pictures of this look are too large together: take one off, or use smaller ones.' })
   const strange = await strangeAccountsIn(caller, companyId, wordsOfDesign(design), known ? wordsOfDesign(known) : [])
   if (strange.length > 0 && (look.scope === 'PAPER' || !can(actorOf(officeOf(caller)), COMPANY_BANK_MANAGE, { companyId }))) {
     problems.push({ path: 'body/design/account', message: look.scope === 'PAPER' ? `These words name another bank account (${strange[0]}). A paper of one invoice names only the company's own.` : `These words name a bank account that is not the company's (${strange[0]}): only who may change the company's account may write it.` })
@@ -230,8 +240,7 @@ export async function refuseDesign(caller: CommandCaller, look: Pick<LookRow, 'c
 /** The accounts some words name that are neither the company's own nor in `known`. */
 export async function strangeAccountsIn(caller: CommandCaller, companyId: string, words: readonly string[], known: readonly string[] = []): Promise<string[]> {
   if (strangeAccounts(words, [], known).length === 0) return []
-  const own = await caller.withClient(async (db) => [(await db.company.findUnique({ where: { id: companyId }, select: { iban: true } }))?.iban ?? null, ...(await db.bankAccount.findMany({ where: { companyId }, select: { iban: true } })).map((account) => account.iban)])
-  return strangeAccounts(words, own, known)
+  return strangeAccounts(words, await caller.withClient((db) => companyAccountsOf(db, companyId)), known)
 }
 
 /** Whether the words and pictures at the foot leave the legal line no room on some paper: measured as they are printed. */
@@ -277,9 +286,8 @@ async function startOf(db: FactoryClient, caller: CommandCaller, people: { reado
 }
 
 /**
- * A ready look with the words these people's papers say today: of the look that dresses each paper now; for a paper no look ever
- * dressed, of the company's old template. A paper that had a look once never gets the old words again: a person took them off, or not,
- * in that look.
+ * A ready look with the words these people's papers say today: of the look that dresses each paper now; a paper no look dresses now
+ * (none ever did, or the last one was stopped) prints the company's old template, so it brings the words of that.
  */
 async function dressedReady(db: FactoryClient, caller: CommandCaller, people: { readonly companyId: string; readonly partyId: string | null }, ready: PaperDesign, versions: ReturnType<typeof lookVersionOf>[]): Promise<PaperDesign> {
   const chosen = PAPERS.flatMap((paper) => {
@@ -288,8 +296,8 @@ async function dressedReady(db: FactoryClient, caller: CommandCaller, people: { 
   })
   const rows = await db.documentLook.findMany({ where: { id: { in: [...new Set(chosen.map((entry) => entry.id))] } }, select: { id: true, design: true } })
   const worn = Object.fromEntries(chosen.map((entry) => [entry.paper, shownDesign(rows.find((row) => row.id === entry.id)!)]))
-  const never = PAPERS.filter((paper) => !versions.some((version) => version.papers.includes(paper)))
-  return withWordsOf(never.length > 0 ? withTemplateWords(ready, await documentTemplatesIn(db, caller, people.companyId), never) : ready, worn)
+  const plain = PAPERS.filter((paper) => !chosen.some((entry) => entry.paper === paper))
+  return withWordsOf(plain.length > 0 ? withTemplateWords(ready, await documentTemplatesIn(db, caller, people.companyId), plain) : ready, worn)
 }
 
 /** startOf, and words brought along that are too many for the foot under the lines (measured after its read is over: a scope has one connection). */

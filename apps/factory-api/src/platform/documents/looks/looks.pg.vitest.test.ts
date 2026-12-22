@@ -133,7 +133,7 @@ describe('a ready look', () => {
 })
 
 describe('words of one’s own', () => {
-  it('the old ones come along before the first look alone; after it, the ones a person wrote do, and what they took off stays off', async () => {
+  it('come along as the papers say them now: the old ones while no look is in use, then the ones a person wrote, without what they took off', async () => {
     const { look: first } = await ok('POST', '/documents/looks/use-ready', { companyId: companyA, ready: 'CLEAR' })
     const mine = (await ok('POST', '/documents/looks', { companyId: companyA })).look
     expect(JSON.stringify(mine.design)).toContain('Made-up words for')
@@ -145,7 +145,15 @@ describe('words of one’s own', () => {
     const { design } = (await ok('GET', `/documents/looks/${next.id}`)).look
     expect(JSON.stringify(design)).toContain('Words of my own')
     expect(JSON.stringify(design)).not.toContain('Made-up words')
+    // Stopped, the papers print the company's old words again; so the next look brings those, and not the ones that are not printed.
+    const { lookIds } = await ok('POST', '/documents/looks/stop', { companyId: companyA })
+    const { look: later } = await ok('POST', '/documents/looks/use-ready', { companyId: companyA, ready: 'LETTER' })
+    const said = JSON.stringify((await ok('GET', `/documents/looks/${later.id}`)).look.design)
+    expect(said).toContain('Made-up words for')
+    expect(said).not.toContain('Words of my own')
     // Back to how it was, for the tests below.
+    expect(await ok('POST', `/documents/looks/${later.id}/take-back`, { discard: true })).toEqual({ state: 'DELETED' })
+    await ok('POST', '/documents/looks/resume', { companyId: companyA, lookIds })
     for (const id of [next.id, mine.id, first.id]) expect(await ok('POST', `/documents/looks/${id}/take-back`, { discard: true })).toEqual({ state: 'DELETED' })
   })
 })
@@ -302,6 +310,20 @@ describe('the walls', () => {
     await ok('POST', `/documents/looks/${own.id}/use`, { version: saved.version, partyId: brandTwo, papers: ['INVOICE'] })
     const deleted = await send('DELETE', `/files/${fileId}`)
     expect([deleted.status, deleted.body.error.message]).toEqual([409, MADE_WORDS.picture])
+  })
+
+  it('the pictures of one look have so many points together, and no more', async () => {
+    const own = (await ok('POST', '/documents/looks', { companyId: companyA, partyId: brandTwo })).look
+    const files: string[] = []
+    for (const red of [10, 90, 170]) {
+      const big = await sharp({ create: { width: 2400, height: 2400, channels: 3, background: { r: red, g: 30, b: 30 } } }).png().toBuffer()
+      files.push((await addPicture(own.id, big)).answer.body.picture.fileId)
+    }
+    const withAll = (ids: readonly string[]): PaperDesign => ({ ...own.design, top: [...own.design.top, { id: 'stamps', cells: ids.map((fileId, index) => ({ at: index * 4, span: 4, thing: { id: `stamp${index}`, kind: 'picture', fileId, height: 10 } })) }] })
+    const tooMany = await send('PUT', `/documents/looks/${own.id}`, { version: own.version, design: withAll(files) })
+    expect([tooMany.status, tooMany.body.error.issues[0].path]).toEqual([400, 'body/design/pictures/points'])
+    const saved = (await ok('PUT', `/documents/looks/${own.id}`, { version: own.version, design: withAll(files.slice(0, 2)) })).look
+    expect(await ok('DELETE', `/documents/looks/${own.id}?version=${saved.version}`)).toEqual({ deleted: own.id })
   })
 
   it('a picture that does not open is refused, and is not kept', async () => {

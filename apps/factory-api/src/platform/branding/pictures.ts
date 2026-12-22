@@ -7,13 +7,16 @@ import { imageSizeOf, LOGO_MAX_BYTES, logoTypeOf, type LogoContentType } from '@
  * broken one would end the process, not the paper; and a picture of a few kilobytes may hold gigabytes of points.
  *
  *   cleanPicture       at the upload: opened whole once, and written again (turned as its camera held it, eight bits, no strange
- *                      parts). What does not open, or is wider or higher than PICTURE_SIDE_MAX points, is refused.
+ *                      parts, at most PICTURE_SIDE_KEPT points on a side). What does not open, or is wider or higher than
+ *                      PICTURE_SIDE_MAX points, is refused.
  *   printablePicture   before a PDF is painted: the bytes, when they open to the last one; else null, and the paper is printed
  *                      without the picture. Pictures from before the upload wrote them again are looked at here for the first time.
  */
 
-/** Points on the longer side: far more than a page needs in print. */
+/** Points on the longer side of what a person may send. */
 export const PICTURE_SIDE_MAX = 4000
+/** … and of what is kept: a picture as wide as the page is still sharp in print. */
+export const PICTURE_SIDE_KEPT = 2400
 const OPENING = { limitInputPixels: PICTURE_SIDE_MAX * PICTURE_SIDE_MAX, failOn: 'error', pages: 1 } as const
 const MAX_SECONDS = 10
 
@@ -27,7 +30,7 @@ export async function cleanPicture(bytes: Buffer): Promise<{ readonly bytes: Buf
   try {
     // A picture of few colours stays one: written with all of them it would weigh many times more.
     const palette = (await sharp(bytes, OPENING).metadata()).isPalette
-    for (const side of [PICTURE_SIDE_MAX, 2400, 1600, 1000]) {
+    for (const side of [PICTURE_SIDE_KEPT, 1600, 1000]) {
       const picture = sharp(bytes, OPENING).timeout({ seconds: MAX_SECONDS }).rotate().resize({ width: side, height: side, fit: 'inside', withoutEnlargement: true }).toColourspace('srgb')
       const written = contentType === 'image/png' ? await picture.png({ compressionLevel: 9, palette }).toBuffer() : await picture.jpeg({ quality: 92 }).toBuffer()
       if (written.length <= LOGO_MAX_BYTES) return { bytes: written, contentType }

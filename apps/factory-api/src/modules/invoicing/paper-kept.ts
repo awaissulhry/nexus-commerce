@@ -7,16 +7,19 @@ import { isPaymentMethod, PAYMENT_METHODS, termsNameIn } from '@nexus/factory-do
 import type { CommandTx } from '../../core/command'
 import { companyLegalIn } from '../../platform/documents/documents'
 import { paperBrandingOf, type Dress } from '../../platform/documents/looks/in-use'
+import { orderLinesPrinted } from '../sales/configurator/printed'
 import { companyBankDetails } from '../sales/deposits/deposits'
-import { paperFactsOf } from './paper-facts'
+import { lineKeysOf, paperFactsOf } from './paper-facts'
 import type { InvoiceRow, LineRow, Reader } from './store'
 import { storedSourceOf } from './terms'
 
 /**
  * What an issued invoice's paper said on its day (Invoice.paperKept), beside its look, its words and its own columns: the company as it
- * printed itself, its colour and logo files, the account to pay to, the terms in words, where the goods went and how. A paper is made
- * once, right after the issue; but when the file store did not answer that day, or the tax office refused the file and it is corrected,
- * it is made later. A company that moved, changed its colours or its bank in between prints that paper as it was all the same.
+ * printed itself, its colour and logo files, the account to pay to, the terms in words, where the goods went and how, and what each
+ * line says from other records. A paper is made once, right after the issue, and that file stays as it is. It is made later when the
+ * file store did not answer that day, or when the tax office refused the file and it is corrected: a company that moved, changed its
+ * colours or its bank in between prints it with the same words and in the same look all the same. The program that paints it may be
+ * another one by then: that is not kept.
  *
  * Written once, inside the issue, and frozen with the rest of the invoice. An invoice from before this was kept (null) takes today's,
  * but never another seat or tax number than its own seller's (companyAsIssued). No amount is in it.
@@ -24,6 +27,9 @@ import { storedSourceOf } from './terms'
 
 const text = z.string().nullable()
 const place = z.object({ name: text.optional(), line1: z.string(), line2: text.optional(), postalCode: z.string(), city: z.string(), province: text.optional(), country: z.string() })
+const option = z.object({ group: z.string(), value: z.string(), text: text.optional(), colour: text.optional(), material: text.optional() })
+/** What a line says from other records: the colour's and the order's names, the delivery note, the customs code, the options sold. */
+const keptLine = z.object({ key: z.string(), colour: text, hsCode: text, ddtNumber: text, orderNumber: text, counts: z.boolean(), options: z.object({ it: z.array(option), en: z.array(option) }) })
 const kept = z.object({
   v: z.literal(1),
   company: z.object({
@@ -50,6 +56,8 @@ const kept = z.object({
   terms: z.object({ source: z.string(), it: text, en: text }),
   deliverTo: place.nullable(),
   sent: z.object({ day: text, courier: text, tracking: text }).nullable(),
+  /** By what each line bills (factory-domain ownWordKeys): a correction may write the lines again. */
+  lines: z.array(keptLine),
 })
 export type KeptPaper = z.infer<typeof kept>
 
@@ -81,6 +89,9 @@ export const seatOf = (billTo: BillTo): PostalAddress => ({ line1: billTo.addres
 export async function paperAtIssue(tx: CommandTx, invoice: Pick<InvoiceRow, 'id' | 'companyId'>, lines: readonly LineRow[], now: { readonly billTo: BillTo; readonly paymentTerms: unknown }): Promise<Prisma.InputJsonObject> {
   const company = (await companyLegalIn(tx, invoice.companyId))!
   const facts = await paperFactsOf(tx, invoice.id, lines, seatOf(now.billTo))
+  const sold = lines.flatMap((line) => (line.salesOrderLineId ? [line.salesOrderLineId] : []))
+  const [it, en] = [await orderLinesPrinted(tx, sold, 'it'), await orderLinesPrinted(tx, sold, 'en')]
+  const keys = lineKeysOf(lines)
   const said: KeptPaper = {
     v: 1,
     company: { ...company, tradeName: company.tradeName ?? null, country: company.country ?? null, soleShareholder: company.soleShareholder ?? null, inLiquidation: company.inLiquidation ?? null, pec: company.pec ?? null, documentFooter: company.documentFooter ?? null },
@@ -89,6 +100,11 @@ export async function paperAtIssue(tx: CommandTx, invoice: Pick<InvoiceRow, 'id'
     terms: { source: sourceKey(now.paymentTerms), it: await termsWordsOf(tx, now.paymentTerms, 'it'), en: await termsWordsOf(tx, now.paymentTerms, 'en') },
     deliverTo: facts.deliverTo,
     sent: facts.sent,
+    lines: lines.map((line, index) => {
+      const { colour = null, hsCode = null, ddtNumber = null, orderNumber = null, counts } = facts.lines[index]!
+      const of = line.salesOrderLineId ?? ''
+      return { key: keys[index]!, colour, hsCode, ddtNumber, orderNumber, counts: counts !== false, options: { it: it.get(of) ?? [], en: en.get(of) ?? [] } }
+    }),
   }
   return JSON.parse(JSON.stringify(said)) as Prisma.InputJsonObject
 }
