@@ -19,6 +19,8 @@ import { mayOn, officeContextOf } from '../access'
 import { cancelSourceDdtInCommand } from '../ddt/ddt'
 import { issueSourceDdtInCommand, printSourceDdt } from '../ddt/sources'
 import { sourceLanguageOf } from '../ddt/sources-store'
+import { closeAsksInCommand } from '../papers-needed/came'
+import { forgetAwaitedInCommand, markAwaitedInCommand } from '../documents/evidence'
 import { lawHoldsAt, lawPapersChecks } from '../documents/law'
 import { ordersOfShipment } from '../shipments/orders-of'
 import { officeShipment } from '../shipments/shipments'
@@ -26,7 +28,7 @@ import { readShipment } from '../store'
 import { leavingWarningsOf } from '../warehouse-leg/payment'
 import { labelFileOf, legOf } from '../warehouse-leg/store'
 import { partFactsOf, readPart } from './read'
-import { partLinesOf, partRefused, PART_SELECT } from './store'
+import { partLinesOf, partRefused, PART_SELECT, partNumber } from './store'
 
 /**
  * One piece out of our warehouse (rules factory-domain shipping/warehouse-leg/parts): one suit to one rider, the others stay.
@@ -137,6 +139,8 @@ export async function sendPart(files: FilesRuntime, caller: CommandCaller, shipm
       })
       note = { ddtId: issued.ddtId, number: issued.number }
     }
+    // To another state of the EU: the proof that these pieces arrived there is kept from now on.
+    await markAwaitedInCommand(tools, current, { partId, siteId: leg.warehouseSiteId, shipTo: address })
     const left = piecesLeft(await partLinesOf(tools.tx, current.id))
     // The last piece left: the shipment was sent on, whole, in parts.
     if (left === 0) await tools.tx.shipmentWarehouseLeg.update({ where: { id: leg.id }, data: { forwardedAt: tools.now, forwardedById: actorIdOf(tools), forwardedWithoutLabel: leg.customerLabelFileId === null, version: { increment: 1 } }, select: { id: true } })
@@ -165,6 +169,9 @@ export async function takePartBack(caller: CommandCaller, partId: string, body: 
       await cancelSourceDdtInCommand(tools, live.id, reason) // an issued invoice that bills it refuses here, in its own words
     }
     await tools.tx.shipmentWarehousePart.update({ where: { id: now.id }, data: { takenBackAt: tools.now, takenBackById: actorIdOf(tools), takenBackWhy: reason, version: { increment: 1 } }, select: { id: true } })
+    await forgetAwaitedInCommand(tools, current, now.id)
+    // Nobody makes a customs paper for pieces that did not leave.
+    await closeAsksInCommand(tools, { type: 'Shipment', id: current.id }, ['CUSTOMS_INVOICE', 'POSTAL_FORM'], partNumber(now), 'shipping.warehousePart.takenBack')
     const leg = (await legOf(tools.tx, current.id))!
     if (leg.forwardedAt !== null) await tools.tx.shipmentWarehouseLeg.update({ where: { id: leg.id }, data: { forwardedAt: null, forwardedById: null, forwardedWithoutLabel: false, version: { increment: 1 } }, select: { id: true } })
     const left = piecesLeft(await partLinesOf(tools.tx, current.id))

@@ -10,7 +10,7 @@ const facts = (more: Partial<NeedFacts> = {}, customs: Partial<NeedFacts['custom
   note: { required: true, number: null },
   products: [],
   customs: { destination: 'DOMESTIC', by: 'AGENT', fromEu: true, invoice: false, postalForm: null, entry: null, ...customs },
-  may: { note: true, law: false, customs: true },
+  may: { note: true, law: false, customs: true, entry: true },
   ...more,
 })
 const gloves = { styleId: 'style-1', code: 'DEMO-GLV-01', name: 'Rider gloves', revision: 2, declaration: false, leaflet: true }
@@ -78,7 +78,7 @@ describe('before the packing', () => {
     expect(said(needs)).toEqual(['DECLARATION MISSING QUALITY stops', 'LEAFLET THERE QUALITY', 'NOTE AFTER PACKING mine'])
     expect(stopping(needs)).toBe(1)
     expect(needs.filter(askable).map((need) => need.product?.name)).toEqual(['Rider gloves'])
-    expect(papersNeeded(facts({ products: [gloves], may: { note: true, law: true, customs: false } }))[0]).toMatchObject({ mine: true, stops: true })
+    expect(papersNeeded(facts({ products: [gloves], may: { note: true, law: true, customs: false, entry: false } }))[0]).toMatchObject({ mine: true, stops: true })
   })
 })
 

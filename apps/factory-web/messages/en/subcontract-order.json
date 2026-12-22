@@ -65,9 +65,9 @@
     "dockLabel": "The subcontract order’s thread",
     "more": "More actions",
     "jobSheet": "Print job sheet",
-    "printDdt": "Print kit DDT {number}",
-    "printDdtNone": "Print kit DDT",
-    "noDdt": "No live kit DDT yet: it is issued when the kit is sent.",
+    "printDdt": "Print kit delivery note {number}",
+    "printDdtNone": "Print kit delivery note",
+    "noDdt": "No live kit delivery note yet: it is issued when the kit is sent.",
     "reopen": "Back to draft",
     "cancel": "Cancel order…",
     "copyNumber": "Copy number",
@@ -76,7 +76,7 @@
   "journey": {
     "draft": "Draft",
     "sent": "Sent",
-    "kitOut": "Kit out (DDT) · in work",
+    "kitOut": "Kit out (delivery note) · in work",
     "back": "Back",
     "closed": "Closed",
     "short": "Step {step} of {count}: {label}",
@@ -84,7 +84,7 @@
   },
   "waits": {
     "draft": "A draft: the buyer sets the operations, pieces, fee and return date, then sends it to the workshop.",
-    "kit": "Sent to {workshop}: the warehouse sends the kit and the pieces with the DDT.",
+    "kit": "Sent to {workshop}: the warehouse sends the kit and the pieces with the delivery note.",
     "close": "Every piece is back: close the order.",
     "closed": "Closed on {date}.",
     "cancelled": "Cancelled: nothing went out.",
@@ -109,8 +109,8 @@
     "kitLineAdded": "Kit line added.",
     "kitPlanned": "The kit is planned from the work order’s materials.",
     "lineReturned": "The line is back in our stock and planned again.",
-    "printed": "The DDT’s PDF is printed again.",
-    "annulled": "DDT {number} is annulled: its number stays.",
+    "printed": "The delivery note’s PDF is printed again.",
+    "annulled": "Delivery note {number} is annulled: its number stays.",
     "copied": "{number} copied.",
     "kitRemoved_one": "{count} kit line removed.",
     "kitRemoved_other": "{count} kit lines removed."
@@ -188,15 +188,15 @@
       "lot": "Lot",
       "status": "Status",
       "sent": "Sent",
-      "ddt": "DDT",
+      "ddt": "Delivery note",
       "more": "Actions"
     },
     "noColour": "No colour",
     "untracked": "Not tracked by lot",
     "lotAtSend": "Lot picked when it is sent",
     "hide": "Hide {code}",
-    "noDdt": "Sent without a DDT",
-    "ddt": "DDT {number}",
+    "noDdt": "Sent without a delivery note",
+    "ddt": "Delivery note {number}",
     "remove": "Remove",
     "takeBack": "Take back (it never left)…",
     "rowMenu": "Actions for kit line {seq}",
@@ -209,7 +209,7 @@
       "body": "No kit line yet: the buyer plans it from the work order’s materials, or the pieces go alone.",
       "bodyEdit": "Plan it from the work order’s materials, or add the lines one by one. Leather tracked by the hide goes cut, as bundles."
     },
-    "floorLater": "Here the office sends the kit with its DDT; the warehouse can also send it from the tablet (Subcontract kits).",
+    "floorLater": "Here the office sends the kit with its delivery note; the warehouse can also send it from the tablet (Subcontract kits).",
     "count_one": "{count} kit line",
     "count_other": "{count} kit lines",
     "removeN_one": "Remove {count} line",
@@ -252,7 +252,7 @@
       "body": "Goods come back by operation and bundle: good, defective or scrapped at the workshop, with the unused material."
     },
     "receipt": "Receipt {n} · {date}",
-    "workshopDdt": "The workshop’s DDT",
+    "workshopDdt": "The workshop’s delivery note",
     "ddtOn": "{number} of {date}",
     "noDdt": "Not given",
     "recorded": "Recorded",
@@ -277,27 +277,27 @@
     "qualityLater": "The quality inspection of what came back is not linked from here yet."
   },
   "docs": {
-    "title": "Job sheet and kit DDTs",
+    "title": "Job sheet and kit delivery notes",
     "jobSheet": {
       "name": "Job sheet {number}",
       "status": "Printed and sent with the kit; no price on it. It opens in a new tab: print it, or save it as a PDF.",
       "open": "Open job sheet"
     },
     "ddt": {
-      "name": "Kit DDT {number}",
+      "name": "Kit delivery note {number}",
       "status_one": "{date} · {count} kit line",
       "status_other": "{date} · {count} kit lines"
     },
     "live": "Live",
     "annulled": "Annulled",
-    "noDdt": "No kit DDT yet: it is issued when the kit is sent.",
+    "noDdt": "No kit delivery note yet: it is issued when the kit is sent.",
     "show": "Show here",
     "openPdf": "Open PDF",
     "annul": "Annul…",
     "noFiles": "Opening a PDF needs the right to see a record's files.",
-    "noCancel": "Annulling a DDT needs the right to cancel an issued DDT.",
+    "noCancel": "Annulling a delivery note needs the right to cancel an issued delivery note.",
     "pdf": {
-      "missing": "The DDT is issued but its PDF was not stored: print it again."
+      "missing": "The delivery note is issued but its PDF was not stored: print it again."
     },
     "pdfLoading": "Reading the PDF…",
     "printAgain": "Print again",
@@ -384,26 +384,26 @@
     "confirm": "Take it back",
     "what": "{code} {name} never left: it goes back where it came from.",
     "reverse": "Its move into the workshop’s place is reversed and the line is planned again.",
-    "ddtFirst": "DDT {number} is live for it: annul the DDT in Documents first.",
+    "ddtFirst": "Delivery note {number} is live for it: annul the delivery note in Documents first.",
     "reason": "Why",
     "held": {
-      "ddtLive": "DDT {number} is live: the goods travelled with it. Annul it in Documents first.",
+      "ddtLive": "Delivery note {number} is live: the goods travelled with it. Annul it in Documents first.",
       "reason": "Say why it comes back."
     },
     "refused": {
-      "ddtLive": "Its DDT is live: annul it in Documents first, then take the line back."
+      "ddtLive": "Its delivery note is live: annul it in Documents first, then take the line back."
     }
   },
   "annul": {
-    "title": "Annul DDT {number}",
-    "confirm": "Annul the DDT",
+    "title": "Annul delivery note {number}",
+    "confirm": "Annul the delivery note",
     "keeps": "{number} keeps its number, marked annulled, for 10 years.",
     "lines": "Its kit lines stay sent: take back the ones that never left from the Kit tab.",
-    "replace": "Goods that travel still need a new DDT: send the kit again with one.",
+    "replace": "Goods that travel still need a new delivery note: send the kit again with one.",
     "reason": "Why",
     "held": {
       "reason": "Say why (at least 3 characters).",
-      "phrase": "Type the DDT number to confirm."
+      "phrase": "Type the delivery note number to confirm."
     }
   },
   "send": {
@@ -427,11 +427,11 @@
     "bundlesTitle": "Cut bundles that travel",
     "bundlesNoRight": "The work order’s bundles need the right to see work orders: type the pieces above.",
     "noBundles": "The work order has no active bundle.",
-    "bundlesHint": "Each bundle is listed on the DDT; with no pieces typed above, the whole-garment bundles count as the pieces sent.",
-    "ddtTitle": "DDT for work on our behalf",
-    "ddtIssue": "Issue the DDT now",
-    "ddtNoRight": "Issuing the DDT needs the right to issue DDTs: the kit goes without one and the warehouse issues it later.",
-    "ddtLater": "No DDT now: issue it before the goods leave the building.",
+    "bundlesHint": "Each bundle is listed on the delivery note; with no pieces typed above, the whole-garment bundles count as the pieces sent.",
+    "ddtTitle": "Delivery note for work on our behalf",
+    "ddtIssue": "Issue the delivery note now",
+    "ddtNoRight": "Issuing the delivery note needs the right to issue delivery notes: the kit goes without one and the warehouse issues it later.",
+    "ddtLater": "No delivery note now: issue it before the goods leave the building.",
     "ddt": {
       "reason": "Reason for the transport",
       "reasonText": "Reason in words",
@@ -450,8 +450,8 @@
       "weight": "Gross weight",
       "appearance": "Outward appearance",
       "appearanceHint": "Boxes, rolls, bundles…",
-      "remarks": "Remarks on the DDT",
-      "fixed": "The number comes from the series and is kept 10 years; the DDT never changes after this (a mistake is annulled)."
+      "remarks": "Remarks on the delivery note",
+      "fixed": "The number comes from the series and is kept 10 years; the delivery note never changes after this (a mistake is annulled)."
     },
     "held": {
       "loading": "Still reading where the material is…",
@@ -467,7 +467,7 @@
       "weight": "The gross weight in kilograms."
     },
     "refused": {
-      "ddtRight": "Your role may send the kit but not issue the DDT: send it without one.",
+      "ddtRight": "Your role may send the kit but not issue the delivery note: send it without one.",
       "lot": "A tracked material needs its lot: pick where it leaves from again.",
       "lotNotReleased": "Only a released lot goes to a workshop: pick another place or lot.",
       "hide": "A material tracked by the hide needs its hide.",
@@ -475,20 +475,20 @@
       "quantity": "A quantity was not accepted: check the units.",
       "pieces": "More pieces than are still to send.",
       "bundles": "A bundle is not of this work order or of a size this order sends.",
-      "tooManyBundles": "Too many lines for one DDT: send the bundles in two goes.",
+      "tooManyBundles": "Too many lines for one delivery note: send the bundles in two goes.",
       "transportBy": "Say who carries the goods.",
       "carrier": "Name the carrier.",
       "packages": "The packages were not accepted.",
       "weight": "The weight was not accepted: kilograms, up to three decimals.",
       "startAt": "The transport’s start is not accepted.",
-      "company": "The company’s legal details for the DDT are incomplete: complete them in Admin › Companies & sites.",
-      "recipient": "The workshop has no address for the DDT: add it to the workshop.",
+      "company": "The company’s legal details for the delivery note are incomplete: complete them in Admin › Companies & sites.",
+      "recipient": "The workshop has no address for the delivery note: add it to the workshop.",
       "stock": "Not enough of it at that place any more: pick again."
     },
     "done": {
-      "ddt": "Kit sent with DDT {number}.",
-      "pdfMissing": "Kit sent with DDT {number}: the DDT is issued but its PDF was not stored — print it again in Documents.",
-      "noDdt": "Kit sent without a DDT: issue it before the goods leave the building."
+      "ddt": "Kit sent with delivery note {number}.",
+      "pdfMissing": "Kit sent with delivery note {number}: the delivery note is issued but its PDF was not stored — print it again in Documents.",
+      "noDdt": "Kit sent without a delivery note: issue it before the goods leave the building."
     },
     "bundle_one": "{code} · {colourway} {size} · {count} garment",
     "bundle_other": "{code} · {colourway} {size} · {count} garments",
@@ -499,7 +499,7 @@
     "title": "Receive back · {number} from {workshop}",
     "confirm": "Record goods back",
     "when": "Came back on",
-    "ddtNumber": "The workshop’s DDT",
+    "ddtNumber": "The workshop’s delivery note",
     "ddtHint": "As printed on its delivery note.",
     "ddtDate": "Its date",
     "piecesTitle": "Pieces back",
@@ -539,7 +539,7 @@
       "returnMore": "{item}: at most {max} is at the workshop.",
       "returnTo": "{item}: pick where it goes.",
       "nothing": "Nothing is back yet: a piece or some material.",
-      "ddtNumber": "Type the number of the workshop’s DDT, or clear its date."
+      "ddtNumber": "Type the number of the workshop’s delivery note, or clear its date."
     },
     "refused": {
       "bundle": "A bundle is not of a size this operation sends, or comes back more than it holds.",

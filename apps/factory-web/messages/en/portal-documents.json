@@ -59,7 +59,7 @@
     "OTHER": "Other documents"
   },
   "kind": {
-    "DDT": "Delivery note (DDT)",
+    "DDT": "Delivery note",
     "PACKING_LIST": "Packing list",
     "PROOF_OF_DELIVERY": "Proof of delivery",
     "CMR": "CMR consignment note",
@@ -173,7 +173,7 @@
   },
   "sdi": {
     "ISSUED": "Issued",
-    "SENT": "Sent to SDI",
+    "SENT": "Sent as an e-invoice",
     "DELIVERED": "Delivered",
     "NOT_DELIVERABLE": "In your tax drawer",
     "ERROR": "Being corrected",
@@ -220,7 +220,7 @@
       "date": "Date",
       "due": "Due",
       "amount": "To pay",
-      "sdi": "SDI",
+      "sdi": "E-invoice",
       "files": "PDF and XML",
       "pay": "Pay"
     },
