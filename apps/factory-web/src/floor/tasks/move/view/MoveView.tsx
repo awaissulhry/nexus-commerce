@@ -188,7 +188,7 @@ export function MoveView({ model, onAction, onFrame, camera }: MoveViewProps) {
 
   return (
     <FloorFrameView frame={model.frame} onFrame={onFrame} actions={actions ? <FloorActionBar label={t('title')} actions={actions} /> : undefined}>
-      <div className="fw-move">
+      <div className="fw-move" data-phone={phone ? 'true' : undefined}>
         {phoneScan ? <PhoneScan camera={camera} resting={phoneScan.resting} hint={phoneScan.hint} inHand={model.step.kind === 'hand' ? (model.code ?? null) : null} label={floor('scan.camera.start')} onCode={(code) => send({ type: 'scan', code })} /> : null}
         {body}
       </div>

@@ -279,7 +279,7 @@ describe('the queue at run time', () => {
   })
 
   it('takes out what never left the device; not what a send named, also when no answer came', async () => {
-    const { queue, calls } = queueWith((call) => (call.path === '/floor/sync' && call.method === 'POST' ? new ApiError('network', 0, 'network', 'No answer.') : mine))
+    const { queue, calls } = queueWith((call) => (call.path === '/floor/sync' && call.method === 'POST' ? new ApiError('unavailable', 0, 'unavailable', 'No answer.') : mine))
     await queue.start()
     queue.setContext({ deviceId: DEVICE, workerId: ADA, numberKinds: [] })
     queue.setOnline(false)

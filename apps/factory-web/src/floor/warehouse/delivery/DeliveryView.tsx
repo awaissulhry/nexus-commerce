@@ -226,10 +226,10 @@ function PadWindow({ line, count, locale, onAction, onClose }: { readonly line: 
           ))}
         </div>
         <QuantityPad
-          label={t('one.quantity')}
+          // The unit stands in the label: a phone is too narrow for it beside a number of three digits.
+          label={`${t('one.quantity')} (${unit})`}
           value={value}
           onChange={setValue}
-          unit={unit}
           min={0}
           max={999_999}
           decimals={decimals}

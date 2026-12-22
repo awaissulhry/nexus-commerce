@@ -452,7 +452,7 @@ div.fw-wh-line-press {
 /* The ready answers beside the keypad. */
 .fw-wh-ready {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(74px, 1fr));
   gap: var(--nds-space-8);
 }
 .fw-wh-ready:empty {
