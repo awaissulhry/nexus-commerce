@@ -200,6 +200,9 @@ describe('ten seconds before the customer reads it', { timeout: SLOW_TEST_TIMEOU
 
   it('every refusal of a reply comes at the press: another customer named, words that look like a price, a designer who may not write to the customer, another customer’s order', async () => {
     await expect(writeToCustomer(owner(), ORDER(), { body: 'Made-up: that costs 480 euro.' })).rejects.toMatchObject({ code: 'conflict', issues: [{ path: 'refusal/NAMES_A_PRICE' }] })
+    // A picture no copy without its place can be made of: the customer could never open it, so the office hears it at the press.
+    const heic = await storeGeneratedFile(processFiles(), owner(), { companyId: world.companyA, recordType: 'SalesOrder', recordId: order, kind: 'PHOTO', originalName: 'Made-up.heic', contentType: 'image/heic', body: Buffer.from(`made-up ${newId()}`), visibility: ['OFFICE'] })
+    await expect(writeToCustomer(owner(), ORDER(), { body: 'Made-up: see', attachments: [heic.id] })).rejects.toMatchObject({ code: 'validation_failed', issues: expect.arrayContaining([expect.objectContaining({ path: 'refusal/PICTURE_STAYS' })]) })
     await expect(writeToCustomer(officeAs(h, world, world.office.designer, everywhere(DESIGNER)), ORDER(), { body: 'Made-up: hello' })).rejects.toThrow()
     await expect(writeToCustomer(officeAs(h, world, world.office.salesB, onlyParty(SALES, world.p3)), ORDER(), { body: 'Made-up: hello' })).rejects.toMatchObject({ code: 'not_found' })
     expect(await own()).toEqual([])

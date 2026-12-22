@@ -17,6 +17,7 @@ import type { MessageView, ThreadView } from './contract'
 import { designerStepOf, mayOnThread, mayShare, notShareableRefusal, wallScopeOf, type WallScope } from './records'
 import { threadPlaceOf } from './records' // B-SA-048
 import { assertTellsCustomer } from './designer-wall' // the designer's wall
+import { isPicture, isStrippable } from '@nexus/factory-domain/files/thumbs/strip'
 import { hideFiles, showFiles } from './designer/show-files'
 import { orderWallHolds } from './order-wall'
 import { attachmentProblems, CONTENT_WALL_WORDS, contextOf, ensureThread, messageViewOf, officeRecord, scopeOfThread, THREAD_OFFICE, threadViewOf, visibleAttachments, writeMessage, type RecordRef, type ThreadRow } from './threads'
@@ -161,7 +162,7 @@ async function filesToShowProblems(tx: CommandTx, context: OfficeContext, thread
   const actor = actorOf(context)
   const rows = await tx.storedFile.findMany({
     where: { id: { in: [...fileIds] } },
-    select: { id: true, companyId: true, partyId: true, visibility: true, createdById: true, createdAt: true, kind: true, category: true, documentTypeCode: true, priced: true, sourceFileId: true, seriesId: true, sha256: true },
+    select: { id: true, companyId: true, partyId: true, visibility: true, createdById: true, createdAt: true, kind: true, category: true, documentTypeCode: true, priced: true, sourceFileId: true, seriesId: true, sha256: true, contentType: true },
   })
   const walled = await contentWalledFor(tx, thread.partyId, fileIds)
   // The writer's own new file (below) is new in its bytes too: not one that another message carries, not the bytes of another customer's file.
@@ -175,6 +176,11 @@ async function filesToShowProblems(tx: CommandTx, context: OfficeContext, thread
     const file = byId.get(fileId)!
     const path = `body/attachments/${index}`
     if (walled.has(fileId) || (file.partyId !== null && file.partyId !== thread.partyId)) return [{ path, message: CONTENT_WALL_WORDS }]
+    // No copy without its place and camera data can be made of it, so the customer could never open it: said now, not to them later.
+    if (isPicture(file.contentType) && !isStrippable(file.contentType)) {
+      const why = chatDoorWords('PICTURE_STAYS', 'office', 'en')
+      return [{ path: 'refusal/PICTURE_STAYS', message: why }, { path, message: why }]
+    }
     if (file.visibility.includes('PARTNER')) return []
     if ((own && file.createdById === context.actorId) || can(actor, FILES_MANAGE, { companyId: file.companyId, siteId: null, partyId: thread.partyId })) return []
     if (!anothers.has(file.sha256) && mayOwnFileGo({ ...file, onAMessage: carried.has(fileId) }, context.actorId, now)) return []
