@@ -975,11 +975,11 @@ export const events = [
   defineEvent({
     type: 'production.department_changed',
     context: 'production',
-    description: 'A department of the factory was added, renamed, closed or opened again.',
+    description: 'A department of the factory was added, renamed, closed or opened again, or it was said what happens in it (its kind of work centre).',
     payload: z.strictObject({
       departmentId: z.uuid(),
       number: z.number().int().min(1),
-      change: z.enum(['CREATED', 'RENAMED', 'CLOSED', 'OPENED']),
+      change: z.enum(['CREATED', 'RENAMED', 'CLOSED', 'OPENED', 'WORK_CHANGED']),
     }),
     live: { permission: 'workorders.view', also: 'product.styles.view', fields: ['departmentId', 'number', 'change'] },
   }),

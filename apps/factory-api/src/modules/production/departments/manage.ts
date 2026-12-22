@@ -1,28 +1,28 @@
 import type { Prisma } from '@nexus/factory-db'
 import { DomainError, ForbiddenError, NotFoundError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
-import { isUuid, newId } from '@nexus/factory-domain/core/ids'
+import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { LOCALES } from '@nexus/factory-domain/email/rules'
-import type { CreateDepartmentBody, DepartmentMoveBody, DepartmentOrderBody, UpdateDepartmentBody } from '@nexus/factory-domain/production/departments/contracts'
+import type { CreateDepartmentBody, DepartmentMoveBody, DepartmentOrderBody, ReadyDepartmentsBody, UpdateDepartmentBody } from '@nexus/factory-domain/production/departments/contracts'
 import { PRODUCTION_DEPARTMENTS_MANAGE } from '@nexus/factory-domain/production/departments/permissions'
+import { READY_DEPARTMENTS, WORK_GIVES } from '@nexus/factory-domain/production/departments/ready'
 import {
   cleanName,
   closeRefusal,
-  defaultOperationCode,
   departmentRefusalWords,
   nameTakenBy,
-  NEW_DEPARTMENT,
   nextDepartmentNumber,
+  nextSeq,
   orderRefusal,
   renameRefusal,
   seqAt,
   turnOf,
-  type DepartmentRefusal,
 } from '@nexus/factory-domain/production/departments/rules'
-import { command, StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
+import { command, StaleVersionError, type CommandCaller, type CommandTx } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
 import { mayWrite } from '../../product/materials/store'
 import type { DepartmentView } from './contract'
+import { ensureWorkCentres, lockDepartments, refused, writeDepartment, writeReady } from './make'
 import { DEPARTMENT_COLUMNS, departmentViewOf } from './read'
 
 /**
@@ -31,11 +31,15 @@ import { DEPARTMENT_COLUMNS, departmentViewOf } from './read'
  * factory — every seeded one, and every one added here — by a grant over every company, as the operation library's
  * tenant-wide rows). Each act is ONE command with its audit rows and `production.department_changed`.
  *
- *   POST  /production/departments            { name, shortName? }                   → 201 { department }
- *         the next number (the highest ever given + 1, under the tenant's department lock, never one used before), owr-s4-5
- *         step 4: its icon and tone by turn (factory-domain turnOf), kind ASSEMBLY, not on the floor; AND its ONE default library operation
+ *   POST  /production/departments            { name, shortName?, work? }            → 201 { department }
+ *         the next number (the highest ever given + 1, under the tenant's department lock, never one used before, 10 or more),
+ *         owr-s4-5 step 4: its icon and tone by turn (factory-domain turnOf); its kind and floor screens by what happens there
+ *         (`work`, factory-domain WORK_GIVES; left out: OTHER = ASSEMBLY, not on the floor); AND its ONE default library operation
  *         (DEPT-<number>, the department's name and kind, 0 standard minutes, departmentDefault) — the step a route makes
- *         from the department (pd2).
+ *         from the department (pd2); AND one work centre of its kind at every plant that has none (./make ensureWorkCentres).
+ *   POST  /production/departments/ready      { numbers }                            → { made, workCentres, departments }
+ *         the ready departments of the list the factory lacks, with their work centres.
+ *   POST  /production/departments/:id/work   { version, work }                      → { department }   (./work)
  *   PATCH /production/departments/:id        { version, name?, shortName?, nameI18n? } → { department }
  *         renames the default operation with it (its name and names per language).
  *   POST  /production/departments/:id/close | /open  { version }                     → { department }
@@ -54,27 +58,20 @@ import { DEPARTMENT_COLUMNS, departmentViewOf } from './read'
  * of a company outside the person's grants.
  */
 
-const NUMBER_LOCK = 'factory.department'
-
-function officeContextOf(caller: CommandCaller): RequestContext {
+export function officeContextOf(caller: CommandCaller): RequestContext {
   const context = caller.factoryContext
   if (!context) throw new UnauthenticatedError()
   return context
 }
 
-function refused(code: DepartmentRefusal, facts: { readonly code?: string } = {}): DomainError {
-  const message = departmentRefusalWords(code, 'en', facts)
-  return new DomainError(code === 'NAME_EMPTY' || code.startsWith('ORDER_') ? 'validation_failed' : 'conflict', message, [{ path: `refusal/${code}`, message }])
-}
-
-function assertMayManage(context: RequestContext, companyId: string | null): void {
+export function assertMayManage(context: RequestContext, companyId: string | null): void {
   if (!mayWrite(actorOf(context), PRODUCTION_DEPARTMENTS_MANAGE, companyId)) {
     throw new ForbiddenError(companyId === null ? 'A department of the whole factory is kept only by a role over every company.' : 'Keeping the departments needs the right to keep them (the production manager).')
   }
 }
 
 /** The department as the person may keep it; another company's (outside the person's grants) or another tenant's is not found. */
-async function readForKeeping(caller: CommandCaller, departmentId: string) {
+export async function readForKeeping(caller: CommandCaller, departmentId: string) {
   const context = officeContextOf(caller)
   if (!isUuid(departmentId)) throw new NotFoundError('Department not found.')
   const row = await caller.withClient((client) => client.department.findUnique({ where: { id: departmentId }, select: { ...DEPARTMENT_COLUMNS, companyId: true } }))
@@ -82,60 +79,59 @@ async function readForKeeping(caller: CommandCaller, departmentId: string) {
   return row
 }
 
-/** The tenant's departments, one keeper at a time (numbers and names are decided under this lock). */
-async function lockDepartments(tx: CommandTx) {
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', ${NUMBER_LOCK}::text, current_setting('factory.tenant_id', true)), 0))`
-  return tx.department.findMany({ select: { id: true, number: true, name: true, shortName: true, tone: true, status: true, seq: true, version: true, companyId: true } })
-}
-
-const officeActor = (tools: CommandTools): string | null => (tools.context.audience === 'office' ? tools.context.actorId : null)
-
-async function viewInTx(tx: CommandTx, departmentId: string): Promise<DepartmentView> {
+export async function viewInTx(tx: CommandTx, departmentId: string): Promise<DepartmentView> {
   return departmentViewOf(await tx.department.findUniqueOrThrow({ where: { id: departmentId }, select: DEPARTMENT_COLUMNS }))
 }
 
 /** The department's ONE default library operation (owb-b1 G3: a partial unique), or null for one made before it had one. */
-const defaultOperationOf = (tx: CommandTx, departmentId: string) =>
-  tx.operation.findFirst({ where: { departmentId, departmentDefault: true }, select: { id: true, code: true, name: true, status: true, version: true } })
+export const defaultOperationOf = (tx: CommandTx, departmentId: string) =>
+  tx.operation.findFirst({ where: { departmentId, departmentDefault: true }, select: { id: true, code: true, name: true, status: true, version: true, workCentreKind: true } })
 
 const isUniqueViolation = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'P2002'
 
 // ---- add ---------------------------------------------------------------------------------------------------------------
 
-/** production.departments.create: a new department of the whole factory and its default library operation. */
+/** production.departments.create: a new department of the whole factory, its default library operation, and a work centre of its kind where a plant has none. */
 export async function createDepartment(caller: CommandCaller, body: CreateDepartmentBody, idempotencyKey?: string): Promise<DepartmentView> {
   const context = officeContextOf(caller)
   assertMayManage(context, null)
   const name = cleanName(body.name)
   if (name === '') throw refused('NAME_EMPTY')
   const shortName = cleanName(body.shortName) || name
+  const gives = WORK_GIVES[body.work ?? 'OTHER']
 
   const { result } = await command(caller, { name: 'production.departments.create', idempotencyKey, input: body }, async (tools) => {
-    const { tx, now } = tools
+    const { tx } = tools
     const departments = await lockDepartments(tx)
     if (nameTakenBy(name, departments) || nameTakenBy(shortName, departments)) throw refused('NAME_TAKEN')
     const number = nextDepartmentNumber(departments.map((department) => department.number))
     // owr-s4-5 step 4 (C2): the icon and the tone by turn (the design's deptAdd), never "the first free tone".
     const { icon, tone } = turnOf(number)
-    const code = defaultOperationCode(number)
-    if (await tx.operation.findFirst({ where: { code }, select: { id: true } })) throw refused('CODE_TAKEN', { code })
-    const id = newId()
-    const operationId = newId()
-    const createdById = officeActor(tools)
-    const kind = NEW_DEPARTMENT.workCentreKind
-    await tx.department.create({
-      data: { id, number, name, shortName, tone, icon, workCentreKind: kind, seq: seqAt(departments.length + 1), floorReady: NEW_DEPARTMENT.floorReady, createdAt: now, updatedAt: now, createdById },
-      select: { id: true },
-    })
-    await tx.operation.create({
-      data: { id: operationId, code, name, workCentreKind: kind, standardMinutes: '0', departmentId: id, departmentDefault: true, createdAt: now, updatedAt: now, createdById },
-      select: { id: true },
-    })
-    tools.audit({ recordType: 'Department', recordId: id, companyId: null, after: { number, name, shortName, tone, icon, workCentreKind: kind, floorReady: false, status: 'ACTIVE', defaultOperationId: operationId } })
-    tools.audit({ action: 'product.operations.create', recordType: 'Operation', recordId: operationId, companyId: null, after: { companyId: null, code, name, workCentreKind: kind, standardMinutes: '0', departmentId: id, departmentDefault: true, status: 'ACTIVE' } })
-    tools.emit({ type: 'production.department_changed', subject: id, companyId: null, payload: { departmentId: id, number, change: 'CREATED' } })
-    tools.emit({ type: 'operation.created', subject: operationId, companyId: null, payload: { operationId, code } })
+    const id = await writeDepartment(tools, { number, name, shortName, icon, tone, workCentreKind: gives.workCentreKind, seq: nextSeq(departments.map((department) => department.seq)), floorReady: gives.floorReady })
+    await ensureWorkCentres(tools, [gives.workCentreKind])
     return viewInTx(tx, id)
+  }).catch((error: unknown) => {
+    if (isUniqueViolation(error)) throw refused('NAME_TAKEN')
+    throw error
+  })
+  return result
+}
+
+/**
+ * production.departments.ready: the ready departments of `numbers` the factory lacks (names, kind, icon and tone of the list), and a
+ * work centre of each asked kind where a plant has none. Those it has are left as they are; asked twice, the second makes nothing.
+ */
+export async function makeReady(caller: CommandCaller, body: ReadyDepartmentsBody, idempotencyKey?: string): Promise<{ made: number; workCentres: number; departments: DepartmentView[] }> {
+  const context = officeContextOf(caller)
+  assertMayManage(context, null)
+  const { result } = await command(caller, { name: 'production.departments.ready', idempotencyKey, input: body }, async (tools) => {
+    const { tx } = tools
+    const made = await writeReady(tools, body.numbers)
+    const workCentres = await ensureWorkCentres(tools, READY_DEPARTMENTS.filter((entry) => body.numbers.includes(entry.number)).map((entry) => entry.kind))
+    const rows = await tx.department.findMany({ orderBy: [{ seq: 'asc' }, { number: 'asc' }], select: DEPARTMENT_COLUMNS })
+    // All there already: one row says so (every command is audited).
+    if (made.size === 0 && workCentres === 0) tools.audit({ recordType: 'Department', recordId: rows[0]!.id, companyId: null, after: { ready: 'unchanged', numbers: body.numbers } })
+    return { made: made.size, workCentres, departments: rows.map(departmentViewOf) }
   }).catch((error: unknown) => {
     if (isUniqueViolation(error)) throw refused('NAME_TAKEN')
     throw error

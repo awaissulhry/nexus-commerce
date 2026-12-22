@@ -100,6 +100,36 @@ describe('keeping the departments (owb-pd1 1.3)', () => {
     expect(await departmentOf(embroidery.id)).toMatchObject({ number: 10, status: 'ACTIVE' })
   })
 
+  it('asks what happens there: the right kind, on the floor at once, and one work centre of that kind at each plant that has none', async () => {
+    // The seed's plants have CUTTING, SEWING, INSPECTION and PACKING; the plain department before this one made ASSEMBLY at both.
+    const centres = () => admin<{ code: string; name: string; kind: string; site: string }>(`SELECT w.code, w.name, w.kind::text AS kind, s.code AS site FROM "WorkCentre" w JOIN "Site" s ON s.id = w."siteId" WHERE w.kind IN ('ASSEMBLY', 'FINISHING') ORDER BY s.code, w.code`)
+    expect(await centres()).toEqual([
+      { code: 'ASM', name: 'Assembly', kind: 'ASSEMBLY', site: 'A1' },
+      { code: 'ASM', name: 'Assembly', kind: 'ASSEMBLY', site: 'B1' },
+    ])
+    const washing = (await ok('manager', 'POST', '/production/departments', { name: 'Washing', work: 'FINISHING' }, 201)).department
+    expect(washing).toMatchObject({ number: 11, workCentreKind: 'FINISHING', floorReady: true })
+    expect((await defaultOperations(washing.id))[0]).toMatchObject({ code: 'DEPT-11', workCentreKind: 'FINISHING' })
+    expect((await centres()).filter((centre) => centre.kind === 'FINISHING')).toEqual([
+      { code: 'FIN', name: 'Patch & print', kind: 'FINISHING', site: 'A1' },
+      { code: 'FIN', name: 'Patch & print', kind: 'FINISHING', site: 'B1' },
+    ])
+    expect(await admin(`SELECT 1 FROM "AuditLog" WHERE action = 'org.createWorkCentre' AND "recordType" = 'WorkCentre'`)).toHaveLength(4)
+    // A second department of the kind needs no second work centre.
+    await ok('manager', 'POST', '/production/departments', { name: 'Ironing', work: 'FINISHING' }, 201)
+    expect(await centres()).toHaveLength(4)
+    expect((await call('manager', 'POST', '/production/departments', { name: 'Magic', work: 'MAGIC' })).statusCode).toBe(400)
+  })
+
+  it('makes only the ready departments that are missing: here none, twice', async () => {
+    const before = (await ok('manager', 'GET', '/production/departments')).departments
+    const answer = await ok('manager', 'POST', '/production/departments/ready', { numbers: [1, 2, 3, 4, 5, 6, 8] })
+    expect(answer).toMatchObject({ made: 0, workCentres: 0 })
+    expect(answer.departments).toEqual(before)
+    expect((await call('oneCompany', 'POST', '/production/departments/ready', { numbers: [1] })).statusCode).toBe(403)
+    expect((await call('reader', 'POST', '/production/departments/ready', { numbers: [1] })).statusCode).toBe(403)
+  })
+
   it('refuses a blank name (400) and a name another department answers to, letter case aside (409)', async () => {
     expect(await refused('manager', 'POST', '/production/departments', { name: '   ' }, 400)).toEqual({ code: 'NAME_EMPTY', message: 'A department needs a name.' })
     expect((await refused('manager', 'POST', '/production/departments', { name: 'EMBROIDERY' }, 409)).code).toBe('NAME_TAKEN')
@@ -114,7 +144,7 @@ describe('keeping the departments (owb-pd1 1.3)', () => {
     expect(closed).toMatchObject({ number: 10, status: 'CLOSED', version: 2 })
     expect((await defaultOperations(embroidery.id))[0]).toMatchObject({ code: 'DEPT-10', status: 'ARCHIVED' })
     const laser = (await ok('manager', 'POST', '/production/departments', { name: 'Laser cutting', shortName: 'Laser' }, 201)).department
-    expect(laser).toMatchObject({ number: 11, shortName: 'Laser', icon: 'boxes', tone: 'violet' })
+    expect(laser).toMatchObject({ number: 13, shortName: 'Laser', icon: 'scissors', tone: 'orange' })
     // The closed one's name stays taken.
     expect((await refused('manager', 'POST', '/production/departments', { name: 'Embroidery' }, 409)).code).toBe('NAME_TAKEN')
     // A closed one keeps its names: open it again first.
@@ -156,7 +186,7 @@ describe('keeping the departments (owb-pd1 1.3)', () => {
     const moved = await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AuditLog" WHERE action = 'production.departments.order' AND "recordType" = 'Department'`)
     expect(moved[0]!.n).toBeGreaterThan(0)
     // No "moved" event yet (it waits for S5's yes on production.department_changed): a screen reads the list again.
-    expect(await admin(`SELECT 1 FROM "OutboxEvent" WHERE type = 'production.department_changed' AND payload->>'change' NOT IN ('CREATED', 'RENAMED', 'CLOSED', 'OPENED')`)).toEqual([])
+    expect(await admin(`SELECT 1 FROM "OutboxEvent" WHERE type = 'production.department_changed' AND payload->>'change' NOT IN ('CREATED', 'RENAMED', 'CLOSED', 'OPENED', 'WORK_CHANGED')`)).toEqual([])
     // Refusals in words (400): one missing, one twice, one that is no department; a stale version (409).
     const fresh = (answer.departments as Json[]).map((row) => ({ id: row.id, version: row.version }))
     expect((await refused('manager', 'PUT', '/production/departments/order', { order: fresh.slice(1) }, 400)).code).toBe('ORDER_MISSING')
