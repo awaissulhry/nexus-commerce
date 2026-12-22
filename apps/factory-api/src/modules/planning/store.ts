@@ -225,7 +225,8 @@ export async function issuedTo(db: Reader, siteId: string, open: readonly string
   return [...net.values()].filter((entry) => entry.quantity.gt(0)).map((entry) => ({ ...entry, quantity: q4(entry.quantity) }))
 }
 
-const KIT_OUT = ['ISSUED', 'AT_WORKSHOP', 'PARTLY_RECEIVED', 'RECEIVED'] as const satisfies readonly SubcontractOrderStatus[]
+/** A closed job too: what it used and nobody booked is with its work order, never to be bought a second time. */
+const KIT_OUT = ['ISSUED', 'AT_WORKSHOP', 'PARTLY_RECEIVED', 'RECEIVED', 'CLOSED'] as const satisfies readonly SubcontractOrderStatus[]
 
 /**
  * What still lies at the workshops for each work order: its kits' lines that were sent, as far as the workshop's place still holds them
