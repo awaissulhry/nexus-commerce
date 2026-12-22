@@ -482,7 +482,7 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   no thread print (owr-b-21, owr-s2-25, owr-b-25: no `printThread`, no ThreadPrint; owr-b-27: no `printHref`); its custom fields are the frame's
   `fields` slot on its first tab.
 - Connections (`src/areas/admin/connections/home/`, catalogue `connections-home`): `/admin/connections` in plain words: one line for each
-  outside thing, "Connect your mailbox" (the password lives in the window's draft only), the mail card, `?view=not-sent|blocked`; the page
+  outside thing, "Connect your mailbox" (the password lives in the window's draft only; "New password…" for the same mailbox keeps the limit and every waiting mail, another address is said before the press to leave them behind), the mail card, `?view=not-sent|blocked`; the page
   of before is `?view=technician` (`#mail` and `#capture` lead there). `?connect=1` opens the window that repairs it (Today, the bell). Classes `fw-cnx-…`; `refusal.<CODE>` are the words of `MAIL_REFUSALS`. `src/lib/mail-now/`: `<MailNowLine hand="link|paper|message" />` in
   every window that sends mail: from whose address, or that it is not sent and what to do (from `GET /shell/notices`, given by OfficeShell).
   Beside "sent" on a record: `<PaperMailState record />` (`src/record-panels/`), silent while it is true, else why the mail waits or did not go.

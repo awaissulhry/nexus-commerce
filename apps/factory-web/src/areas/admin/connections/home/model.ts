@@ -123,6 +123,9 @@ export const EMPTY_DRAFT: MailboxDraft = { service: 'GMAIL', address: '', passwo
 
 export type DraftProblems = Partial<Record<'address' | 'password' | 'host', string>>
 
+/** Is a whole address typed that is not the one connected now? */
+export const otherAddress = (draft: Pick<MailboxDraft, 'address'>, connected: string | null): boolean => connected !== null && mailboxAddressOf(draft.address) !== null && mailboxAddressOf(draft.address) !== connected.toLowerCase()
+
 /** What is missing, as keys under `connect.wrong`. */
 export function draftProblems(draft: MailboxDraft): DraftProblems {
   return {
