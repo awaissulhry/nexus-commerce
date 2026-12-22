@@ -535,4 +535,45 @@ describe('what customers send themselves', () => {
     await refused('operator', 'POST', '/inventory/receipts/customer/all', { orderId, all: true }, 409)
     await asSeed(`UPDATE "SalesOrder" SET status = $2::"SalesOrderStatus" WHERE id = $1`, [orderId, was!.status])
   })
+
+  it('two orders of one customer: the one that ended takes nothing of what comes for the other; its delivery taken back, it is waited for again', async () => {
+    const { orderId, customer } = ((await ok('operator', 'GET', '/inventory/deliveries')).fromCustomers as Json[])[0]!
+    const [second, line, row] = [newId(), newId(), newId()]
+    await asSeed(`INSERT INTO "SalesOrder" SELECT (jsonb_populate_record(NULL::"SalesOrder", to_jsonb(o) || jsonb_build_object('id', $2::text, 'number', 'SEED-SO-9002', 'customerSeq', 9002, 'createdAt', now() + interval '1 day'))).* FROM "SalesOrder" o WHERE o.id = $1`, [orderId, second])
+    await asSeed(`INSERT INTO "SalesOrderLine" SELECT (jsonb_populate_record(NULL::"SalesOrderLine", to_jsonb(l) || jsonb_build_object('id', $2::text, 'orderId', $3::text))).* FROM "SalesOrderLine" l WHERE l.id = (SELECT "orderLineId" FROM "CustomerMaterial" WHERE "orderId" = $1)`, [orderId, line, second])
+    await asSeed(`INSERT INTO "CustomerMaterial" SELECT (jsonb_populate_record(NULL::"CustomerMaterial", to_jsonb(m) || jsonb_build_object('id', $2::text, 'orderId', $3::text, 'orderLineId', $4::text, 'expectedQuantity', '5', 'receivedQuantity', '0'))).* FROM "CustomerMaterial" m WHERE m."orderId" = $1`, [orderId, row, second, line])
+    const [place] = (await ok('operator', 'GET', `/inventory/deliveries/from-customer?orderId=${orderId}`)).places
+    const give = async (order: string, quantity: string, thatIsAll = false) =>
+      (await ok('warehouse', 'POST', '/inventory/receipts/customer', { siteId: A.siteA1, partyId: customer.id, orderId: order, locationId: place.id, thatIsAll, lines: [{ itemId: A.lining, itemColourId: A.liningGRY, quantity, uom: 'M' }] }, 201)).receipt.id as string
+    const kept = async () => (await admin<{ received: string; said: boolean }>(`SELECT "receivedQuantity"::float8::text AS received, "saidAllAt" IS NOT NULL AS said FROM "CustomerMaterial" WHERE "orderId" = ANY($1::uuid[]) ORDER BY "orderId" = $2 DESC`, [[orderId, second], orderId])).map((entry) => [entry.received, entry.said])
+    const first = await give(orderId, '6', true)
+    expect(await kept()).toEqual([['6', true], ['0', false]])
+    const other = await give(second, '5')
+    expect(await kept()).toEqual([['6', true], ['5', false]])
+    await ok('warehouse', 'POST', `/inventory/deliveries/${first}/back`, { reason: 'Made-up.' })
+    expect((await kept()).map(([, said]) => said)).toEqual([false, false])
+    expect((await kept()).reduce((sum, [received]) => sum + Number(received), 0)).toBe(5)
+    await ok('warehouse', 'POST', `/inventory/deliveries/${other}/back`, { reason: 'Made-up.' })
+    await asSeed(`DELETE FROM "CustomerMaterial" WHERE id = $1`, [row])
+  })
+
+  it('"that is all" ends what came short, never a material of which nothing came: that one stays asked', async () => {
+    const row = async () => ((await ok('operator', 'GET', '/inventory/deliveries')).fromCustomers as Json[])[0]!
+    const { orderId, customer } = await row()
+    const zip = newId()
+    await admin(`INSERT INTO "Item" SELECT (jsonb_populate_record(NULL::"Item", to_jsonb(i) || jsonb_build_object('id', $2::text, 'code', 'SEED-THEIR-ZIP', 'name', 'Seed zip of the customer', 'createdAt', now(), 'updatedAt', now()))).* FROM "Item" i WHERE i.id = $1`, [A.lining, zip])
+    await asSeed(`INSERT INTO "CustomerMaterial" SELECT (jsonb_populate_record(NULL::"CustomerMaterial", to_jsonb(m) || jsonb_build_object('id', $2::text, 'itemId', $3::text, 'itemColourId', NULL, 'bomLineId', $2::text, 'expectedQuantity', '30', 'receivedQuantity', '0'))).* FROM "CustomerMaterial" m WHERE m."orderId" = $1`, [orderId, newId(), zip])
+    const all = '/inventory/receipts/customer/all'
+    // Nothing of either came yet.
+    const no = await refused('operator', 'POST', all, { orderId, all: true }, 409)
+    expect((no.issues as Json[]).map((issue) => issue.path)).toEqual(['refusal/NOTHING_CAME'])
+    const window = await ok('operator', 'GET', `/inventory/deliveries/from-customer?orderId=${orderId}`)
+    expect(window.lines.map((line: Json) => [line.item.name, line.came])).toEqual(expect.arrayContaining([['Seed zip of the customer', false]]))
+    const came = (await ok('warehouse', 'POST', '/inventory/receipts/customer', { siteId: A.siteA1, partyId: customer.id, orderId, locationId: window.places[0].id, thatIsAll: true, lines: [{ itemId: A.lining, itemColourId: A.liningGRY, quantity: '2', uom: 'M' }] }, 201)).receipt
+    expect(await row()).toMatchObject({ things: 1, first: [{ name: 'Seed zip of the customer', quantity: '30.0000' }], waits: true, saidAll: { at: expect.any(String) } })
+    expect((await ok('operator', 'GET', `/inventory/deliveries/from-customer?orderId=${orderId}`)).lines.map((line: Json) => line.item.name)).toEqual(['Seed zip of the customer'])
+    await ok('warehouse', 'POST', `/inventory/deliveries/${came.id}/back`, { reason: 'Made-up.' })
+    expect(await row()).toMatchObject({ things: 2, saidAll: null })
+    await asSeed(`DELETE FROM "CustomerMaterial" WHERE "itemId" = $1`, [zip])
+  })
 })

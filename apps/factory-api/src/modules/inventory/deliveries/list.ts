@@ -142,7 +142,8 @@ async function fromCustomers(client: Reader, actor: Actor, query: { readonly com
     const all = open.filter((row) => row.orderId === orderId)
     const waits = all.filter((row) => !row.saidAllAt)
     const own = waits.length > 0 ? waits : all
-    const said = waits.length > 0 ? null : own.reduce((latest, row) => (row.saidAllAt! > latest.saidAllAt! ? row : latest))
+    const ended = all.filter((row) => row.saidAllAt)
+    const said = ended.length === 0 ? null : ended.reduce((latest, row) => (row.saidAllAt! > latest.saidAllAt! ? row : latest))
     const { companyId, partyId, order } = own[0]!
     const party = names.get(partyId)
     return {
@@ -154,6 +155,7 @@ async function fromCustomers(client: Reader, actor: Actor, query: { readonly com
       first: own.slice(0, FIRST).map((row) => ({ name: row.item.name, kind: row.item.kind, colour: row.itemColour?.name ?? null, quantity: quantityText(row.expectedQuantity.minus(row.receivedQuantity).toString()), uom: row.uom, hides: null })),
       wantedBy: dayOf(order.promiseDate),
       saidAll: said ? { at: toUtcIso(said.saidAllAt!), by: said.saidAllById ? (people.get(said.saidAllById)?.displayName ?? null) : null } : null,
+      waits: waits.length > 0,
       mayReceive: own.some((row) => mayAtPlantOf(INVENTORY_RECEIVE, row)),
     }
   })

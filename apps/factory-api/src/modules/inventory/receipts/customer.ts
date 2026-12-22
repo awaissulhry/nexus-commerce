@@ -11,7 +11,7 @@ import { CUSTOMER_MATERIAL_LIMITS, quantityProblem } from '@nexus/factory-domain
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { planInCommand, recountInCommand } from '../../sales/customer-materials/store'
+import { planNewLinesInCommand, recountInCommand } from '../../sales/customer-materials/store'
 import { officeContextOf } from '../ledger/access'
 import { postMoves, type MoveDraft } from '../ledger/post-moves'
 import { lotNumber, receiptNumber } from './numbers'
@@ -80,19 +80,25 @@ async function orderOf(tools: CommandTools, input: { readonly orderId: string | 
   return order
 }
 
-const lockOrder = (tools: CommandTools, orderId: string) => tools.tx.$queryRaw`SELECT 1 FROM "SalesOrder" WHERE id = ${orderId}::uuid FOR UPDATE`
+export const lockOrder = (tools: CommandTools, orderId: string) => tools.tx.$queryRaw`SELECT 1 FROM "SalesOrder" WHERE id = ${orderId}::uuid FOR UPDATE`
 
 /**
  * "That is all, go on" of an order's materials that did not come whole (`all`), or taken back: on the rows, with when and who; the row's
- * numbers stay as they are. Answers how many it said it of. The order's materials are planned first when nobody did.
+ * numbers stay as they are. A material of which nothing came is not ended by it: nobody could make the order without it, so it stays asked.
+ * Answers how many it said it of, and how many it left asked. A line that nobody planned yet is planned first, so it counts too.
  */
-async function sayAllInCommand(tools: CommandTools, order: { readonly id: string; readonly number: string; readonly companyId: string; readonly partyId: string }, all: boolean): Promise<number> {
+export async function sayAllInCommand(tools: CommandTools, order: { readonly id: string; readonly number: string; readonly companyId: string; readonly partyId: string }, all: boolean): Promise<{ readonly said: number; readonly asked: number }> {
   const { tx, now } = tools
   await lockOrder(tools, order.id)
-  if (all && (await tx.customerMaterial.count({ where: { orderId: order.id } })) === 0) await planInCommand(tools, order)
-  const rows = await tx.customerMaterial.findMany({ where: { orderId: order.id }, select: { id: true, expectedQuantity: true, receivedQuantity: true, saidAllAt: true, uom: true, itemId: true }, orderBy: { id: 'asc' } })
-  const open = rows.filter((row) => (all ? row.saidAllAt === null && row.receivedQuantity.lt(row.expectedQuantity) : row.saidAllAt !== null))
-  if (open.length === 0) return 0
+  if (all) await planNewLinesInCommand(tools, order)
+  const rows = await tx.customerMaterial.findMany({ where: { orderId: order.id }, select: { id: true, expectedQuantity: true, receivedQuantity: true, saidAllAt: true, uom: true, itemId: true, itemColourId: true }, orderBy: { id: 'asc' } })
+  const waits = rows.filter((row) => row.saidAllAt === null && row.receivedQuantity.lt(row.expectedQuantity))
+  // Two lines of the order may need one material: what came of it is for both.
+  const materialOf = (row: (typeof rows)[number]): string => `${row.itemId}|${row.itemColourId ?? ''}`
+  const here = new Set(rows.filter((row) => row.receivedQuantity.gt(0)).map(materialOf))
+  const asked = all ? waits.filter((row) => !here.has(materialOf(row))).length : 0
+  const open = all ? waits.filter((row) => here.has(materialOf(row))) : rows.filter((row) => row.saidAllAt !== null)
+  if (open.length === 0) return { said: 0, asked }
   const actorId = tools.context.audience === 'office' ? tools.context.actorId : null
   await tx.customerMaterial.updateMany({ where: { id: { in: open.map((row) => row.id) } }, data: { saidAllAt: all ? now : null, saidAllById: all ? actorId : null, updatedById: actorId, updatedAt: now, version: { increment: 1 } } })
   tools.audit({
@@ -103,7 +109,7 @@ async function sayAllInCommand(tools: CommandTools, order: { readonly id: string
     after: { order: order.number, thatIsAll: all, materials: open.map((row) => ({ id: row.id, itemId: row.itemId, expected: row.expectedQuantity.toFixed(4), received: row.receivedQuantity.toFixed(4), uom: row.uom })) },
   })
   tools.emit({ type: 'customer_material.changed', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, number: order.number, change: all ? 'SAID_ALL' : 'MORE_COMES', rows: open.length, partyId: order.partyId } })
-  return open.length
+  return { said: open.length, asked }
 }
 
 /** POST /inventory/receipts/customer/all */
@@ -120,7 +126,11 @@ export async function sayAll(caller: CommandCaller, body: { readonly orderId: st
   if (!order) throw new NotFoundError('Order not found.')
   if (order.status === 'CLOSED' || order.status === 'CANCELLED') throw new InvalidStateError(`${order.number} is ${order.status.toLowerCase()}: nothing is waited for any more.`)
   const { result } = await command(caller, { name: 'inventory.customerSaysAll', idempotencyKey, input: body }, async (tools) => {
-    const materials = await sayAllInCommand(tools, order, body.all)
+    const { said: materials, asked } = await sayAllInCommand(tools, order, body.all)
+    if (materials === 0 && asked > 0) {
+      const words = `Nothing of what is asked for ${order.number} came yet: it stays asked. If the customer never sends it, change who gives it on the order's list of materials.`
+      throw new DomainError('conflict', words, [{ path: 'refusal/NOTHING_CAME', message: words }])
+    }
     if (materials === 0) throw new InvalidStateError(body.all ? `Nothing is still to come for ${order.number} from its customer.` : `Nobody said "that is all" for ${order.number}.`)
     return { orderId: order.id, all: body.all, materials }
   })
@@ -145,8 +155,8 @@ export async function recordCustomerReceipt(caller: CommandCaller, body: Custome
     const order = await orderOf(tools, { orderId: body.orderId, partyId: party.id, companyId: site.companyId })
     const at = receivedAt ?? now
     if (at > now) throw invalid([{ path: 'body/receivedAt', message: 'Not in the future.' }])
-    // "That is all" is written on the order's materials: its row first, before the stock, as whoever changes the order takes them.
-    if (order && body.thatIsAll) await lockOrder(tools, order.id)
+    // Its materials are written on the order: its row first, before the stock, as whoever changes the order takes them.
+    if (order) await lockOrder(tools, order.id)
     const items = await tx.item.findMany({ where: { id: { in: [...new Set(body.lines.map((line) => line.itemId))] } }, select: { id: true, code: true, tracking: true, baseUom: true } })
     const lineIssues: Issue[] = []
     body.lines.forEach((line, index) => {
@@ -197,8 +207,8 @@ export async function recordCustomerReceipt(caller: CommandCaller, body: Custome
       siteId: site.id,
       payload: { receiptId, number, purchaseOrderId: null, purchaseOrderStatus: null, lotIds, quarantinedLotIds: [], hides: 0, moveIds: moves.map((move) => move.id), postedBy: 'OFFICE' },
     })
-    // The customer's materials: the named order planned when it keeps none yet, then every row of these materials counted.
-    if (order && (await tx.customerMaterial.count({ where: { orderId: order.id } })) === 0) await planInCommand(tools, order)
+    // The customer's materials: the named order planned (a line added since then counts too), then every row of these materials counted.
+    if (order) await planNewLinesInCommand(tools, order)
     const counted = await recountInCommand(tools, party.id, body.lines.map((line) => ({ itemId: line.itemId, itemColourId: line.itemColourId ?? null })))
     for (const changed of counted.orders) tools.emit({ type: 'customer_material.changed', subject: changed.id, companyId: changed.companyId, payload: { orderId: changed.id, number: changed.number, change: 'RECOUNTED', rows: changed.rows, partyId: changed.partyId /* B-SA-001: the order row's own */ } })
     if (order && body.thatIsAll) await sayAllInCommand(tools, order, true)

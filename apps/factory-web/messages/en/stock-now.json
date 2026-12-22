@@ -97,6 +97,7 @@
     "moreRows": "More orders are open than one page shows. Type a supplier or a number to find one.",
     "saidAll": "That is all, said on {day}",
     "saidAllBy": "That is all, said {name} on {day}",
+    "saidOfRest": "For the rest: {said}",
     "nothingMore": "nothing more comes",
     "moreComes": "More comes after all"
   },
@@ -323,7 +324,11 @@
     "saidAll": "{customer} sends nothing more for order {number}. Nobody waits for it now.",
     "doneAll": "In stock for {customer}: {number}. Nothing more comes for this order.",
     "moreComes": "It is still to come for order {number}.",
-    "moreProblem": "It could not be changed. Look at the list and try again."
+    "moreProblem": "It could not be changed. Look at the list and try again.",
+    "stillAsked": "Nothing of this came: {things}. It is still asked from the customer.",
+    "nothingCame": "Nothing of it came yet, so it stays asked. If the customer never sends it, change who gives it on the order’s list of materials.",
+    "saidAllBut": "It is noted for order {number}. Still to come: {things}.",
+    "doneAllBut": "In stock for {customer}: {number}. Still to come: {things}."
   },
   "uom": {
     "PCS": "pcs",

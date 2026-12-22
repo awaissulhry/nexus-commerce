@@ -96,6 +96,8 @@ export interface CountRow {
   readonly expected: string
   readonly used: string
   readonly returned: string
+  /** What it had when somebody said "that is all" of it: it takes no more of what comes for another order. Left out: nobody said it. */
+  readonly had?: string | undefined
 }
 
 /** What each row received, from what the customer sent of each material (key item|colour), oldest row first. */
@@ -116,7 +118,8 @@ export function shareReceived(rows: readonly CountRow[], received: ReadonlyMap<s
     // Then up to what each expects, oldest first.
     for (const row of group) {
       if (left.lte(0)) break
-      const room = dec(row.expected).minus(share.get(row.id)!)
+      const most = row.had !== undefined && dec(row.had).lt(dec(row.expected)) ? row.had : row.expected
+      const room = dec(most).minus(share.get(row.id)!)
       if (room.lte(0)) continue
       const take = room.lt(left) ? room : left
       share.set(row.id, share.get(row.id)!.plus(take))

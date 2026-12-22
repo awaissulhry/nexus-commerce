@@ -163,6 +163,18 @@ export async function planInCommand(tools: CommandTools, order: OrderLike, lineI
   return { made, changed, removed, kept, problems }
 }
 
+/** The lines of the order that keep no row: never planned, or added since then (a line without anything of the customer's among them). */
+export async function linesNotPlanned(db: Reader, orderId: string): Promise<string[]> {
+  const kept = new Set((await db.customerMaterial.findMany({ where: { orderId }, select: { orderLineId: true } })).map((row) => row.orderLineId))
+  return (await db.salesOrderLine.findMany({ where: { orderId, takenOut: false }, select: { id: true }, orderBy: [{ seq: 'asc' }, { id: 'asc' }] })).flatMap((line) => (kept.has(line.id) ? [] : [line.id]))
+}
+
+/** Plans those lines alone: what stands stays as it is. */
+export async function planNewLinesInCommand(tools: CommandTools, order: OrderLike): Promise<void> {
+  const lineIds = await linesNotPlanned(tools.tx, order.id)
+  if (lineIds.length > 0) await planInCommand(tools, order, lineIds)
+}
+
 // ---- the recount ------------------------------------------------------------------------------------------------------------
 
 const key = (itemId: string, itemColourId: string | null): string => `${itemId}|${itemColourId ?? '-'}`
@@ -224,7 +236,7 @@ export async function recountInCommand(tools: CommandTools, partyId: string, mat
     const target = named.length > 0 ? named : ofMaterial.slice(-1)
     for (const [rowId, part] of apportion(total.toFixed(4), target.map((row) => ({ id: row.id, weight: q(row.expectedQuantity) })))) add(returned, rowId, new Dec(part))
   }
-  const counted: CountRow[] = rows.map((row) => ({ id: row.id, itemId: row.itemId, itemColourId: row.itemColourId, expected: q(row.expectedQuantity), used: (used.get(row.id) ?? new Dec(0)).toFixed(4), returned: (returned.get(row.id) ?? new Dec(0)).toFixed(4) }))
+  const counted: CountRow[] = rows.map((row) => ({ id: row.id, itemId: row.itemId, itemColourId: row.itemColourId, expected: q(row.expectedQuantity), used: (used.get(row.id) ?? new Dec(0)).toFixed(4), returned: (returned.get(row.id) ?? new Dec(0)).toFixed(4), ...(row.saidAllAt ? { had: q(row.receivedQuantity) } : {}) }))
   const totals = new Map([...received.entries()].map(([material, value]) => [material, (value.lt(0) ? new Dec(0) : value).toFixed(4)]))
   const shared = shareReceived(counted, totals)
   let changedRows = 0
