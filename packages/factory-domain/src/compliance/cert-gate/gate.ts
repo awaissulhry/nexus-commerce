@@ -154,7 +154,7 @@ function measureReasons(cover: GateCover, coveredSizes: readonly string[], reque
   const { measurements, sizeMeasures } = request.madeToMeasure
   const waiting = coveredSizes.filter((size) => (request.madeToMeasure.notLookedAt ?? []).includes(size))
   if (waiting.length > 0) {
-    return [{ code: 'body_measures_not_looked_at', certificateId, message: `The covered sizes ${waiting.join(', ')} say the usual measures for men: look at them first (Products › Sizes), so that the certified range of certificate ${cover.certificate.number} is known.` }]
+    return [{ code: 'body_measures_not_looked_at', certificateId, message: `The covered sizes ${waiting.join(', ')} say the usual measures for men: look at them first (Products › Product set-up, under Sizes), so that the certified range of certificate ${cover.certificate.number} is known.` }]
   }
   // The ranges per point, over the covered sizes that give body measures.
   const ranges = new Map<string, { size: string; range: MeasureRange }[]>()

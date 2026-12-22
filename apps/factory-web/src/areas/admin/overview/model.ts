@@ -23,7 +23,7 @@ import { lacksCalls, type DepartmentTick, type FillPlan } from './fill'
  *   tax          GET /org/companies          (a company in Italy) its legal data is complete for an invoice (platform/admin/org `invoicing`)
  *   einvoice     GET /integrations/accounts  (a company in Italy) it has a live, active SDI connection
  *   numbers      GET /admin/setup            every active company has a series of each paper an order needs (factory-domain numbering/start)
- *   sizes        GET /admin/setup            a size list is in use
+ *   sizes        GET /admin/setup            a size list is in use, and somebody looked at the usual body measures of each
  *   departments  GET /admin/setup            a department for packing (a route ends there) and one before it; no work centre missing
  *   product      GET /admin/setup            a product is there that is not archived
  *   price        GET /admin/setup            a price is in force (a list's, or an agreed one)
@@ -131,7 +131,7 @@ export const POINT_READ: Readonly<Record<PointId, ReadName>> = {
 
 /** `off`: a switch that may stay off; it is no point to do and is not counted. */
 export type PointState = 'done' | 'open' | 'waiting' | 'blocked' | 'unknown' | 'failed' | 'checking' | 'off'
-export type PointAction = 'connect' | 'add' | 'open' | 'setUp'
+export type PointAction = 'connect' | 'add' | 'open' | 'setUp' | 'look'
 
 /** The company whose customers may ask for a package. */
 export interface PackagesOf {
@@ -313,6 +313,8 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     const part = setup.value.sizes
     if (!part) return point('sizes', notYours('product.styles.view'))
     const door = link('/products/sizes')
+    const [first] = part.look
+    if (first) return point('sizes', part.may ? { ...said('open', 'detail.sizes.look', { names: namesOf(part.look.map((list) => list.name)) }), ...act('look', link(`/products/sizes/${encodeURIComponent(first.id)}`, '/products/sizes/[id]')) } : said('open', 'detail.sizes.lookNotMine', { names: namesOf(part.look.map((list) => list.name)) }), door)
     if (part.lists > 0) return point('sizes', said('done', 'detail.sizes.done', { count: part.lists }), door)
     if (!part.may) return point('sizes', said('open', 'detail.sizes.notMine'), door)
     if (part.missing.length === 0) return point('sizes', { ...said('open', 'detail.sizes.none'), ...act('open', door) }, door)

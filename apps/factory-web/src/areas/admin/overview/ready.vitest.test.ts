@@ -101,6 +101,16 @@ describe('the two lists', () => {
     for (const id of ['numbers', 'sizes', 'departments', 'baskets', 'places', 'morningRun', 'helpCalls', 'emergency', 'cartons', 'product', 'price', 'customer', 'floorNames', 'languages', 'team']) expect([...full.order, ...full.floor].find((each) => each.id === id)!.state, id).toBe('done')
   })
 
+  it('sizes that still say the usual body measures are not done: one press opens the list where somebody says that they are right', () => {
+    const look = [{ id: 's-1', name: 'Seed 44 to 60' }, { id: 's-2', name: 'Seed S to XXL' }]
+    const of = (sizes: Partial<NonNullable<typeof FULL_SETUP.sizes>>) => point('sizes', { setup: ok({ ...FULL_SETUP, sizes: { ...FULL_SETUP.sizes!, ...sizes } }) })
+    expect(of({ look })).toMatchObject({ state: 'open', detail: { key: 'detail.sizes.look', params: { names: 'Seed 44 to 60, Seed S to XXL' } }, action: { label: 'look', href: `${PREFIX}/products/sizes/s-1` } })
+    // Who may not say it reads who does, without a button.
+    expect(of({ look, may: false })).toMatchObject({ state: 'open', detail: { key: 'detail.sizes.lookNotMine' } })
+    expect(of({ look, may: false }).action).toBeUndefined()
+    expect(of({ look: [] }).state).toBe('done')
+  })
+
   it('packages the customers may ask for: off is a choice with one press, never a point that holds the list back', () => {
     const own = EMPTY_SETUP.packages!.companies[0]!
     const of = (...companies: Partial<typeof own>[]) => setup({ packages: { companies: companies.map((each) => ({ ...own, ...each })) } })
