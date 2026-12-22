@@ -56,7 +56,7 @@ function Letters() {
   return (
     <Frame>
       <rect x="10" y="26" width="140" height="44" rx="4" fill="var(--nds-warning-soft)" stroke="var(--nds-border)" />
-      <text x="80" y="52" textAnchor="middle" fontWeight={600} {...text} fontSize={12} fontFamily="var(--nds-font-mono)">
+      <text x="80" y="52" textAnchor="middle" fontWeight={600} {...text} fontSize={10.5} fontFamily="var(--nds-font-mono)">
         abcd efgh ijkl mnop
       </text>
     </Frame>
@@ -75,23 +75,23 @@ export function AppPasswordSteps() {
     </a>
   )
   return (
-    <ol className="fw-ch-steps">
-      <li className="fw-ch-step">
+    <ol className="fw-cnx-steps">
+      <li className="fw-cnx-step">
         <SwitchOn label={t('steps.twoStep')} on={t('steps.on')} />
         <b>{t('steps.1.title')}</b>
-        <span className="fw-ch-sub">{t('steps.1.body')}</span>
+        <span className="fw-cnx-sub">{t('steps.1.body')}</span>
         {outside(TWO_STEP_PAGE, t('steps.1.open'))}
       </li>
-      <li className="fw-ch-step">
+      <li className="fw-cnx-step">
         <NameIt name={t('steps.name')} make={t('steps.make')} />
         <b>{t('steps.2.title')}</b>
-        <span className="fw-ch-sub">{t('steps.2.body')}</span>
+        <span className="fw-cnx-sub">{t('steps.2.body')}</span>
         {outside(APP_PASSWORDS_PAGE, t('steps.2.open'))}
       </li>
-      <li className="fw-ch-step">
+      <li className="fw-cnx-step">
         <Letters />
         <b>{t('steps.3.title')}</b>
-        <span className="fw-ch-sub">{t('steps.3.body')}</span>
+        <span className="fw-cnx-sub">{t('steps.3.body')}</span>
       </li>
     </ol>
   )

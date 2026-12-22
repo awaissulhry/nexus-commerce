@@ -56,16 +56,16 @@ export function WaitedWindow({ model, actions }: { readonly model: WaitedWindowM
       size="lg"
       act={{ words: model.gone !== null ? t('waited.going', { gone: model.gone, count }) : t('waited.go', { count }), held: count === 0 ? t('waited.none') : null, busy: model.busy, onAct: () => actions?.onSubmit?.() }}
     >
-      <div className="fw-ch-window">
+      <div className="fw-cnx-window">
         {model.refused && <Banner tone="danger" title={model.refused} />}
         {waited.people.length > 0 && (
           <section aria-label={t('waited.links')}>
             <b>{t('waited.links')}</b>
-            <ul className="fw-ch-list">
+            <ul className="fw-cnx-picks">
               {waited.people.map((person) => (
                 <li key={person.invitationId}>
-                  <Checkbox checked={ticked.has(person.invitationId)} onChange={(event) => actions?.onTick?.(person.invitationId, event.target.checked)} label={person.party ? t('waited.person', { name: person.name, party: person.party.name }) : person.name} />
-                  <span className="fw-ch-sub">{t('waited.since', { email: person.email, date: day(person.since) })}</span>
+                  <Checkbox checked={ticked.has(person.invitationId)} disabled={person.blocked} onChange={(event) => actions?.onTick?.(person.invitationId, event.target.checked)} label={person.party ? t('waited.person', { name: person.name, party: person.party.name }) : person.name} />
+                  <span className="fw-cnx-sub">{person.blocked ? t('waited.blocked', { email: person.email }) : t('waited.since', { email: person.email, date: day(person.since) })}</span>
                 </li>
               ))}
             </ul>
@@ -74,19 +74,19 @@ export function WaitedWindow({ model, actions }: { readonly model: WaitedWindowM
         {waited.papers.length > 0 && (
           <section aria-label={t('waited.papers')}>
             <b>{t('waited.papers')}</b>
-            <p className="fw-ch-sub">{t('waited.papersLine')}</p>
-            <ul className="fw-ch-list">
+            <p className="fw-cnx-sub">{t('waited.papersLine')}</p>
+            <ul className="fw-cnx-picks">
               {waited.papers.map((paper) => (
                 <li key={paper.orderId}>
-                  <Checkbox checked={ticked.has(paper.orderId)} disabled={paper.to === null} onChange={(event) => actions?.onTick?.(paper.orderId, event.target.checked)} label={t('waited.paper', { number: paper.number, customer: paper.customer })} />
-                  <span className="fw-ch-sub">{paper.to ? t('waited.since', { email: paper.to, date: day(paper.since) }) : t('waited.noAddress')}</span>
+                  <Checkbox checked={ticked.has(paper.orderId)} disabled={paper.to === null || paper.blocked} onChange={(event) => actions?.onTick?.(paper.orderId, event.target.checked)} label={t('waited.paper', { number: paper.number, customer: paper.customer })} />
+                  <span className="fw-cnx-sub">{!paper.to ? t('waited.noAddress') : paper.blocked ? t('waited.blocked', { email: paper.to }) : t('waited.since', { email: paper.to, date: day(paper.since) })}</span>
                 </li>
               ))}
             </ul>
           </section>
         )}
-        {anyPerson && <p className="fw-ch-sub">{t('waited.oldLink')}</p>}
-        {waited.ended > 0 && <p className="fw-ch-sub">{t('waited.ended', { count: waited.ended })}</p>}
+        {anyPerson && <p className="fw-cnx-sub">{t('waited.oldLink')}</p>}
+        {waited.ended > 0 && <p className="fw-cnx-sub">{t('waited.ended', { count: waited.ended })}</p>}
         {model.asksCode && (
           <div className="fw-nb-code">
             <span className="fw-nb-login-words">

@@ -63,9 +63,9 @@ export const setDailyLimit = (api: ApiClient, body: { readonly version: number; 
 // ---- what was made while no mail could go -----------------------------------------------------------------------------------------
 
 const waitedSchema = z.object({
-  people: z.array(z.object({ invitationId: z.string(), userId: z.string(), kind: z.enum(['OFFICE', 'PORTAL']), name: z.string(), email: z.string(), party: z.object({ id: z.string(), name: z.string() }).nullable(), since: z.string(), until: z.string() })),
+  people: z.array(z.object({ invitationId: z.string(), userId: z.string(), kind: z.enum(['OFFICE', 'PORTAL']), name: z.string(), email: z.string(), party: z.object({ id: z.string(), name: z.string() }).nullable(), since: z.string(), until: z.string(), blocked: z.boolean() })),
   ended: z.number(),
-  papers: z.array(z.object({ orderId: z.string(), number: z.string(), customer: z.string(), to: z.string().nullable(), since: z.string() })),
+  papers: z.array(z.object({ orderId: z.string(), number: z.string(), customer: z.string(), to: z.string().nullable(), since: z.string(), blocked: z.boolean() })),
 })
 export type Waited = z.infer<typeof waitedSchema>
 export type WaitedPerson = Waited['people'][number]
@@ -84,7 +84,7 @@ export const sendPaper = (api: ApiClient, paper: WaitedPaper): Promise<boolean> 
 
 // ---- the mails that did not go ------------------------------------------------------------------------------------------------------
 
-const notGoneMail = deliveryMailSchema.extend({ code: z.enum(EMAIL_FAILURE_CODES).nullable(), waitingFor: z.enum(EMAIL_WAIT_REASONS).nullable(), again: z.enum(['SEND', 'NEW_LINK']).nullable() })
+const notGoneMail = deliveryMailSchema.extend({ code: z.enum(EMAIL_FAILURE_CODES).nullable(), waitingFor: z.enum(EMAIL_WAIT_REASONS).nullable(), again: z.enum(['SEND', 'NEW_LINK', 'UNBLOCK']).nullable() })
 export type NotGoneMail = z.infer<typeof notGoneMail>
 const notGonePage = z.object({ mails: z.array(notGoneMail), nextBefore: z.string().nullable(), notGone: z.number(), blocked: z.number() })
 export type NotGonePage = z.infer<typeof notGonePage>

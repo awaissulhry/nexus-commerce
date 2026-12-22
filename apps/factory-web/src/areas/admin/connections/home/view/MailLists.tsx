@@ -22,6 +22,8 @@ export interface NotSentModel {
   readonly more: boolean
   readonly problem: string | null
   readonly prefix: string
+  /** The tab Blocked addresses. */
+  readonly blockedHref: string
   readonly now: string
   readonly busy: string | null
 }
@@ -54,18 +56,18 @@ export function NotSentList({ model, actions }: { readonly model: NotSentModel; 
           return {
             id: mail.id,
             cells: [
-              <span key="to" className="fw-ch-cell">
+              <span key="to" className="fw-cnx-cell">
                 {mail.to.join(', ')}
               </span>,
-              <span key="about" className="fw-ch-cell">
+              <span key="about" className="fw-cnx-cell">
                 {href ? <Link href={href}>{about}</Link> : about}
               </span>,
-              <span key="why" className="fw-ch-cell">
+              <span key="why" className="fw-cnx-cell">
                 {mail.waitingFor && <Pill tone="warning">{t('notSent.waits')}</Pill>}
                 {t(`why.${whyKey(mail)}`)}
               </span>,
               timeOf(mail.at, model.now, locale),
-              <span key="acts" className="fw-ch-acts">
+              <span key="acts" className="fw-cnx-acts">
                 {mail.again === 'SEND' ? (
                   <Button size="sm" disabled={model.busy === mail.id} onClick={() => actions?.onAgain?.(mail)}>
                     {t(mayArriveTwice(mail) ? 'notSent.againAsk' : 'notSent.again')}
@@ -74,6 +76,8 @@ export function NotSentList({ model, actions }: { readonly model: NotSentModel; 
                   <Button size="sm" disabled={model.busy === mail.id} onClick={() => actions?.onNewLink?.(mail)}>
                     {t('notSent.newLink')}
                   </Button>
+                ) : mail.again === 'UNBLOCK' ? (
+                  <Link href={model.blockedHref}>{t('notSent.blocked')}</Link>
                 ) : (
                   href && <Link href={href}>{t('notSent.open')}</Link>
                 )}
@@ -83,7 +87,7 @@ export function NotSentList({ model, actions }: { readonly model: NotSentModel; 
         })}
       />
       {model.more && (
-        <p className="fw-ch-more">
+        <p className="fw-cnx-more">
           <Button onClick={() => actions?.onMore?.()}>{t('notSent.more')}</Button>
         </p>
       )}
@@ -124,10 +128,10 @@ export function BlockedList({ model, actions }: { readonly model: BlockedModel; 
       rows={model.addresses.map((row) => ({
         id: row.id,
         cells: [
-          <span key="address" className="fw-ch-cell">
+          <span key="address" className="fw-cnx-cell">
             {row.address}
           </span>,
-          <span key="why" className="fw-ch-cell">
+          <span key="why" className="fw-cnx-cell">
             {t(`blocked.reason.${row.reason}`)}
           </span>,
           timeOf(row.at, model.now, locale),
@@ -149,7 +153,7 @@ export function LetWindow({ row, busy, refused, onGo, onClose }: { readonly row:
   const t = useT(NS)
   return (
     <WindowShell open onClose={() => onClose?.()} title={t('let.title')} subtitle={row.address} act={{ words: t('let.go'), busy, onAct: () => onGo?.() }}>
-      <div className="fw-ch-window">
+      <div className="fw-cnx-window">
         {refused && <Banner tone="danger" title={refused} />}
         {row.reason === 'COMPLAINT' && <Banner tone="warning" title={t('let.complaint')} />}
         <p>{t(`let.body.${row.reason}`)}</p>
@@ -163,7 +167,7 @@ export function HowToWindow({ kind, onClose }: { readonly kind: 'tax' | 'carrier
   const t = useT(NS)
   return (
     <WindowShell open onClose={() => onClose?.()} title={t(`how.${kind}.title`)} subtitle={t(`how.${kind}.line`)}>
-      <div className="fw-ch-window">
+      <div className="fw-cnx-window">
         <b>{t('how.now')}</b>
         <ol>
           <li>{t(`how.${kind}.1`)}</li>

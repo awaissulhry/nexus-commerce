@@ -56,8 +56,8 @@ export function mailLine(state: MailboxState): Line {
       : { ...base, tone: 'danger', state: 'notConnected', what: 'none', until: 'copy', act: 'connect' }
   }
   if (state.status === 'STOPPED') return { ...base, tone: 'danger', state: 'stopped', what: 'stopped', until: 'reconnect', act: 'reconnect', problem: mailbox.problem?.code ?? null, count: waiting?.count ?? 0 }
-  if (state.status === 'PAUSED') return { ...base, tone: 'warning', state: 'paused', what: 'paused', until: 'goOn', act: 'goOn', count: waiting?.count ?? 0 }
-  if (state.status === 'RESTS') return { ...base, tone: 'warning', state: 'rests', what: 'rests', until: 'byItself', act: 'pause', count: waiting?.count ?? 0, at: waiting?.nextAt ?? null }
+  if (state.status === 'PAUSED') return { ...base, tone: 'warning', state: 'paused', what: waiting ? 'paused' : 'pausedNone', until: 'goOn', act: 'goOn', count: waiting?.count ?? 0 }
+  if (state.status === 'RESTS') return { ...base, tone: 'warning', state: 'rests', what: waiting ? 'rests' : 'restsNone', until: 'byItself', act: 'pause', count: waiting?.count ?? 0, at: waiting?.nextAt ?? null }
   if (waiting) return { ...base, tone: 'warning', state: 'works', what: 'waits', until: 'byItself', act: 'pause', count: waiting.count, at: waiting.nextAt }
   return { ...base, tone: 'success', state: 'works', what: mailbox.lastSentAt ? 'nothingLast' : 'nothing', until: null, act: 'pause', at: mailbox.lastSentAt, address: mailbox.address }
 }
@@ -123,9 +123,11 @@ export const passwordHint = (draft: MailboxDraft): 'length' | null => (draft.ser
 
 // ---- what waited ------------------------------------------------------------------------------------------------------------------------
 
-export const waitedCount = (waited: Waited | null): number => (waited ? waited.people.length + waited.papers.filter((paper) => paper.to !== null).length : 0)
+/** What can go: whoever has an address no mail goes to (blocked), or none, is shown and not counted. */
+export const waitedNames = (waited: Waited | null): string[] => (waited ? [...waited.people.filter((person) => !person.blocked).map((person) => person.name), ...waited.papers.filter((paper) => paper.to !== null && !paper.blocked).map((paper) => paper.number)] : [])
+export const waitedCount = (waited: Waited | null): number => waitedNames(waited).length
 /** Ticked at first: the links. A paper may have been given by hand, so a person ticks it. */
-export const tickedAtFirst = (waited: Waited): string[] => waited.people.map((person) => person.invitationId)
+export const tickedAtFirst = (waited: Waited): string[] => waited.people.filter((person) => !person.blocked).map((person) => person.invitationId)
 /** "Vera Volta, Lars Apex, Sara Sales and 4 more" (`rest`: how many more). */
 export function firstNames(names: readonly string[], most = 3): { readonly shown: string; readonly rest: number } {
   return { shown: names.slice(0, most).join(', '), rest: Math.max(0, names.length - most) }

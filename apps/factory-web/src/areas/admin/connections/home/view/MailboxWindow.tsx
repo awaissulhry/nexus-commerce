@@ -79,7 +79,7 @@ export function MailboxWindow({ model, actions }: { readonly model: MailboxWindo
   if (done?.test) {
     return (
       <WindowShell open onClose={() => actions?.onClose?.()} title={t('done.title')} subtitle={done.state.mailbox?.address} icon={CheckCircle2} tone="emerald" act={model.waited > 0 ? { words: t('done.sendWaited', { count: model.waited }), onAct: () => actions?.onWaited?.() } : null}>
-        <div className="fw-ch-window" role="status">
+        <div className="fw-cnx-window" role="status">
           <Banner tone="success" title={t(model.practice ? 'done.testPractice' : 'done.test', { to: done.test.to })}>
             {t(model.practice ? 'done.practice' : 'done.testAt', { at: timeOf(done.test.at, model.now, locale) })}
           </Banner>
@@ -100,18 +100,18 @@ export function MailboxWindow({ model, actions }: { readonly model: MailboxWindo
       subtitle={t('connect.subtitle')}
       icon={Mail}
       tone="blue"
-      more={<span className="fw-ch-sub">{t('connect.locked')}</span>}
+      more={<span className="fw-cnx-sub">{t('connect.locked')}</span>}
       act={{ words: t('connect.go'), onAct: () => actions?.onSubmit?.(), busy: model.busy }}
     >
       <form
-        className="fw-ch-window"
+        className="fw-cnx-window"
         autoComplete="off"
         onSubmit={(event) => {
           event.preventDefault()
           if (!model.busy) actions?.onSubmit?.()
         }}
       >
-        <div ref={top} role="alert">
+        <div ref={top} role="alert" className="fw-cnx-said">
           {model.refused ? <Banner tone="danger" title={model.refused} /> : model.problem && <ProblemSaid service={draft.service} problem={model.problem} />}
         </div>
         <SelectableCardGroup
@@ -120,6 +120,7 @@ export function MailboxWindow({ model, actions }: { readonly model: MailboxWindo
           minCardWidth="9rem"
           value={draft.service}
           onChange={service}
+          labels={ds.selectableCard}
           options={MAILBOX_SERVICES.map((id) => ({ id, title: t(`connect.service.${id}.title`), children: t(`connect.service.${id}.line`) }))}
         />
         {draft.service === 'OUTLOOK' && <Banner tone="warning" title={t('connect.outlook.title')}>{t('connect.outlook.body')}</Banner>}
@@ -127,7 +128,7 @@ export function MailboxWindow({ model, actions }: { readonly model: MailboxWindo
           <Input type="email" inputMode="email" autoComplete="off" autoFocus={!model.problem} value={draft.address} onChange={(event) => set({ address: event.target.value })} />
         </Field>
         {draft.service === 'OTHER' && (
-          <div className="fw-ch-fields">
+          <div className="fw-cnx-fields">
             <Field label={t('connect.host')} hint={t('connect.hostHint')} error={wrong.host ? t(`connect.wrong.${wrong.host}`) : undefined}>
               <Input autoComplete="off" spellCheck={false} value={draft.host} onChange={(event) => set({ host: event.target.value })} />
             </Field>
@@ -150,12 +151,12 @@ export function MailboxWindow({ model, actions }: { readonly model: MailboxWindo
           <Input type="password" autoComplete="new-password" spellCheck={false} value={draft.password} onChange={(event) => set({ password: event.target.value })} />
         </Field>
         {draft.service === 'GMAIL' && (
-          <div className="fw-ch-ask">
-            <span className="fw-ch-service">
+          <div className="fw-cnx-ask">
+            <span className="fw-cnx-service">
               <HelpCircle size={18} aria-hidden />
-              <span className="fw-ch-cell">
+              <span className="fw-cnx-cell">
                 <b>{t('connect.where')}</b>
-                <span className="fw-ch-sub">{t('connect.whereLine')}</span>
+                <span className="fw-cnx-sub">{t('connect.whereLine')}</span>
               </span>
             </span>
             <Button type="button" size="sm" aria-expanded={model.help} onClick={() => actions?.onHelp?.(!model.help)}>
@@ -164,7 +165,7 @@ export function MailboxWindow({ model, actions }: { readonly model: MailboxWindo
             {model.help && <AppPasswordSteps />}
           </div>
         )}
-        {model.practice && <p className="fw-ch-sub">{t('connect.practice')}</p>}
+        {model.practice && <p className="fw-cnx-sub">{t('connect.practice')}</p>}
         {model.asksCode && (
           <div className="fw-nb-code">
             <span className="fw-nb-login-words">
@@ -197,14 +198,14 @@ export function DisconnectWindow({ model, actions }: { readonly model: Disconnec
   const ds = useDsWords()
   return (
     <WindowShell open onClose={() => actions?.onClose?.()} title={t('disconnect.title')} subtitle={model.address} icon={Unplug} tone="red" act={{ words: t('disconnect.go'), danger: true, busy: model.busy, onAct: () => actions?.onSubmit?.() }}>
-      <div className="fw-ch-window">
+      <div className="fw-cnx-window">
         {model.refused && <Banner tone="danger" title={model.refused} />}
-        <ul className="fw-ch-list">
+        <ul className="fw-cnx-list">
           <li>{t('disconnect.key')}</li>
           <li>{t('disconnect.stops')}</li>
           {model.waiting > 0 && <li>{t('disconnect.waiting', { count: model.waiting })}</li>}
         </ul>
-        <p className="fw-ch-sub">{t('disconnect.back')}</p>
+        <p className="fw-cnx-sub">{t('disconnect.back')}</p>
         {model.asksCode && (
           <div className="fw-nb-code">
             <span className="fw-nb-login-words">

@@ -400,7 +400,7 @@ function Home({ view }: { readonly view: View }) {
       >
         {view === 'not-sent' && (
           <NotSentList
-            model={{ mails: notSent.mails, more: notSent.next !== null, problem: notSent.problem, prefix, now, busy: busyMail }}
+            model={{ mails: notSent.mails, more: notSent.next !== null, problem: notSent.problem, prefix, blockedHref: hrefOf('blocked'), now, busy: busyMail }}
             actions={{ onAgain: (row) => (row.code === 'NOT_SURE' ? setOpen({ kind: 'twice', mail: row }) : void again(row, false)), onNewLink: openPeople, onMore: () => void loadNotSent(notSent.next), onRetry: () => void loadNotSent() }}
           />
         )}

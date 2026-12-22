@@ -7,11 +7,12 @@ import { I18nProvider, useT } from '../../../../lib/i18n/provider'
 import { MailNowProvider, type MailNow } from '../../../../lib/mail-now/context'
 import { MailNowLine } from '../../../../lib/mail-now/view/MailNowLine'
 import type { IntegrationAccount } from '../api'
-import type { MailboxState, Waited } from './api'
+import type { MailboxState, NotGoneMail, Waited } from './api'
 import { checkable, draftProblems, EMPTY_DRAFT, firstNames, linesOf, mailLine, passwordHint, tickedAtFirst, viewOf, waitedCount, whyKey } from './model'
 import { ConnectionsHomeView, type HomeModel } from './view/ConnectionsHomeView'
 import { MailboxWindow, type MailboxWindowModel } from './view/MailboxWindow'
 import { MailCard } from './view/MailCard'
+import { NotSentList } from './view/MailLists'
 import { WaitedWindow } from './view/WaitedWindow'
 
 // The windows draw in the page's body: here in place, so their words can be read.
@@ -48,7 +49,10 @@ describe('the lines', () => {
     expect(mailLine({ ...BOX, status: 'PAUSED', queue: waiting(2, 'PAUSED') })).toMatchObject({ tone: 'warning', act: 'goOn', count: 2 })
     expect(mailLine({ ...BOX, status: 'STOPPED', mailbox: { ...BOX.mailbox!, problem: { code: 'WRONG_PASSWORD', since: NOW } }, queue: waiting(4, 'SIGN_IN') })).toMatchObject({ tone: 'danger', act: 'reconnect', problem: 'WRONG_PASSWORD', count: 4 })
     expect(mailLine({ ...BOX, queue: waiting(3, 'DAILY_LIMIT', NOW) })).toMatchObject({ state: 'works', tone: 'warning', what: 'waits', until: 'byItself', count: 3 })
-    expect(mailLine({ ...BOX, status: 'RESTS', queue: waiting(3, 'DAILY_LIMIT') })).toMatchObject({ state: 'rests', at: null })
+    expect(mailLine({ ...BOX, status: 'RESTS', queue: waiting(3, 'DAILY_LIMIT') })).toMatchObject({ state: 'rests', what: 'rests', at: null })
+    // Nothing waits: no "0 mails wait".
+    expect(mailLine({ ...BOX, status: 'PAUSED' })).toMatchObject({ what: 'pausedNone' })
+    expect(mailLine({ ...BOX, status: 'RESTS' })).toMatchObject({ what: 'restsNone' })
   })
 
   it('never say that the tax office or a carrier works while only a test is there; the tax office only in Italy', () => {
@@ -132,22 +136,40 @@ describe('the window', () => {
   })
 })
 
+describe('a mail that did not go', () => {
+  const mail = { id: 'm', companyId: 'c1', kind: 'SIGN_IN', templateKey: 'auth.invitation', record: null, to: ['p0@example.com'], at: NOW, status: 'FAILED', code: 'BLOCKED_ADDRESS', waitingFor: null } as unknown as NotGoneMail
+  const list = (again: NotGoneMail['again']) => draw(createElement(NotSentList, { model: { mails: [{ ...mail, again }], more: false, problem: null, prefix: '/w/A', blockedHref: '?view=blocked', now: NOW, busy: null } }))
+  it('offers a new link; while the address is blocked, first the blocked addresses: nothing that would fail again', () => {
+    expect(list('NEW_LINK')).toContain('Send a new link')
+    const blocked = list('UNBLOCK')
+    expect(blocked).toContain('href="?view=blocked"')
+    expect(blocked).not.toContain('Send a new link')
+  })
+})
+
 describe('what waited', () => {
   const waited: Waited = {
-    people: ['Vera Volta', 'Lars Apex', 'Sara Sales', 'Nina New'].map((name, index) => ({ invitationId: `i${index}`, userId: `u${index}`, kind: 'OFFICE', name, email: `p${index}@example.com`, party: null, since: NOW, until: NOW })),
+    people: ['Vera Volta', 'Lars Apex', 'Sara Sales', 'Nina New'].map((name, index) => ({ invitationId: `i${index}`, userId: `u${index}`, kind: 'OFFICE', name, email: `p${index}@example.com`, party: null, since: NOW, until: NOW, blocked: false })),
     ended: 2,
-    papers: [{ orderId: 'o1', number: 'SEED-SO-0107', customer: 'Seed Racing', to: 'anna@example.com', since: NOW }, { orderId: 'o2', number: 'SEED-SO-0108', customer: 'Apex', to: null, since: NOW }],
+    papers: [{ orderId: 'o1', number: 'SEED-SO-0107', customer: 'Seed Racing', to: 'anna@example.com', since: NOW, blocked: false }, { orderId: 'o2', number: 'SEED-SO-0108', customer: 'Apex', to: null, since: NOW, blocked: false }],
   }
   it('ticks the links and never a paper; what has no address is not counted', () => {
     expect(tickedAtFirst(waited)).toEqual(['i0', 'i1', 'i2', 'i3'])
     expect([waitedCount(waited), waitedCount(null)]).toEqual([5, 0])
     expect(firstNames(['a', 'b', 'c', 'd'])).toEqual({ shown: 'a, b, c', rest: 1 })
   })
+  it('shows whom no mail reaches with the reason, never ticked and never counted', () => {
+    const some: Waited = { ...waited, people: waited.people.map((person, index) => ({ ...person, blocked: index === 0 })), papers: waited.papers.map((paper) => ({ ...paper, blocked: paper.to !== null })) }
+    expect(tickedAtFirst(some)).toEqual(['i1', 'i2', 'i3'])
+    expect(waitedCount(some)).toBe(3)
+    const drawn = draw(createElement(WaitedWindow, { model: { waited: some, ticked: new Set(tickedAtFirst(some)), asksCode: false, code: '', codeProblem: null, refused: null, busy: false, gone: null } }))
+    for (const words of ['Send 3', 'p0@example.com: no mail goes there, it is blocked', 'anna@example.com: no mail goes there']) expect(drawn, words).toContain(words)
+  })
   it('says before the press that a link given by hand stops, and what is not sent from here', () => {
     const drawn = draw(createElement(WaitedWindow, { model: { waited, ticked: new Set(tickedAtFirst(waited)), asksCode: false, code: '', codeProblem: null, refused: null, busy: false, gone: null } }))
     for (const words of ['Send 4', 'A link you gave by hand stops', 'SEED-SO-0107 · Seed Racing', '2 invitations ended meanwhile', 'Nothing goes by itself']) expect(drawn, words).toContain(words)
     const card = draw(createElement(MailCard, { model: { state: BOX, waited, now: NOW, busy: false } }))
-    for (const words of ['Vera Volta, Lars Apex, Sara Sales and 3 more', '12 of 400 mails in 24 hours', 'The last 60 are kept for invitations', 'the app does not read it']) expect(card, words).toContain(words)
+    for (const words of ['Vera Volta, Lars Apex, Sara Sales and 2 more', '12 of 400 mails in 24 hours', 'The last 60 are kept for invitations', 'the app does not read it']) expect(card, words).toContain(words)
   })
 })
 

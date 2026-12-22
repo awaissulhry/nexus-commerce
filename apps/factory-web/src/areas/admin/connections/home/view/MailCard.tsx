@@ -8,7 +8,7 @@ import { MAX_DAILY_LIMIT, MIN_DAILY_LIMIT } from '@nexus/factory-domain/email/ma
 import { formatNumber } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { MailboxState, Waited } from '../api'
-import { firstNames, NS, waitedCount } from '../model'
+import { firstNames, NS, waitedCount, waitedNames } from '../model'
 import { timeOf } from './ConnectionsHomeView'
 import '../home.css'
 
@@ -36,8 +36,7 @@ export function MailCard({ model, actions }: { readonly model: MailCardModel; re
   const locale = useLocale()
   const { mailbox, queue, canManage, status } = model.state
   if (!mailbox || !queue) return null
-  const names = [...(model.waited?.people.map((person) => person.name) ?? []), ...(model.waited?.papers.map((paper) => paper.number) ?? [])]
-  const first = firstNames(names)
+  const first = firstNames(waitedNames(model.waited))
   const waited = waitedCount(model.waited)
   const time = (at: string) => timeOf(at, model.now, locale)
   const number = (value: number) => formatNumber(value, locale)
@@ -45,22 +44,22 @@ export function MailCard({ model, actions }: { readonly model: MailCardModel; re
     <Card padded header={t('card.title', { address: mailbox.address })} headingLevel={2}>
       <div>
         {waited > 0 && (
-          <div className="fw-ch-row">
+          <div className="fw-cnx-row">
             <Send size={18} aria-hidden />
-            <span className="fw-ch-cell">
+            <span className="fw-cnx-cell">
               <b>{t('card.waited', { count: waited })}</b>
-              <span className="fw-ch-sub">{first.rest > 0 ? t('card.namesMore', { names: first.shown, count: first.rest }) : first.shown}</span>
+              <span className="fw-cnx-sub">{first.rest > 0 ? t('card.namesMore', { names: first.shown, count: first.rest }) : first.shown}</span>
             </span>
-            <Button size="sm" variant={status === 'WORKS' ? 'primary' : 'secondary'} onClick={() => actions?.onWaited?.()}>
+            <Button size="sm" variant={status === 'WORKS' ? 'primary' : 'secondary'} heldReason={status === 'PAUSED' ? t('card.heldPaused') : status === 'STOPPED' ? t('card.heldStopped') : null} onClick={() => actions?.onWaited?.()}>
               {t('card.sendThem')}
             </Button>
           </div>
         )}
-        <div className="fw-ch-row">
+        <div className="fw-cnx-row">
           <CheckCircle2 size={18} aria-hidden data-tone={status === 'STOPPED' ? undefined : 'success'} />
-          <span className="fw-ch-cell">
+          <span className="fw-cnx-cell">
             <b>{mailbox.lastSentAt ? t('card.last', { at: time(mailbox.lastSentAt) }) : t('card.noneYet')}</b>
-            <span className="fw-ch-sub">{mailbox.testedAt ? t('card.tested', { at: time(mailbox.testedAt) }) : t('card.notTested')}</span>
+            <span className="fw-cnx-sub">{mailbox.testedAt ? t('card.tested', { at: time(mailbox.testedAt) }) : t('card.notTested')}</span>
           </span>
           {canManage && status !== 'PAUSED' && (
             <Button size="sm" disabled={model.busy} onClick={() => actions?.onTest?.()}>
@@ -68,11 +67,11 @@ export function MailCard({ model, actions }: { readonly model: MailCardModel; re
             </Button>
           )}
         </div>
-        <div className="fw-ch-row">
+        <div className="fw-cnx-row">
           {queue.waiting ? <Clock3 size={18} aria-hidden /> : <Gauge size={18} aria-hidden />}
-          <span className="fw-ch-cell">
+          <span className="fw-cnx-cell">
             <b>{t('card.day', { used: number(queue.used), limit: number(queue.dailyLimit) })}</b>
-            <span className="fw-ch-sub">
+            <span className="fw-cnx-sub">
               {queue.waiting
                 ? queue.waiting.for === 'DAILY_LIMIT'
                   ? queue.waiting.nextAt
@@ -83,11 +82,11 @@ export function MailCard({ model, actions }: { readonly model: MailCardModel; re
             </span>
           </span>
         </div>
-        <div className="fw-ch-row">
+        <div className="fw-cnx-row">
           <Reply size={18} aria-hidden />
-          <span className="fw-ch-cell">
+          <span className="fw-cnx-cell">
             <b>{t('card.answers')}</b>
-            <span className="fw-ch-sub">{t('card.answersLine', { address: mailbox.address })}</span>
+            <span className="fw-cnx-sub">{t('card.answersLine', { address: mailbox.address })}</span>
           </span>
         </div>
         <Disclosure summary={t('technician.title')}>
@@ -106,14 +105,16 @@ function Technician({ state, busy, onLimit, onDisconnect }: { readonly state: Ma
   const value = Number(limit)
   const good = Number.isInteger(value) && value >= MIN_DAILY_LIMIT && value <= MAX_DAILY_LIMIT
   return (
-    <div className="fw-ch-window">
-      <p className="fw-ch-sub">{t('technician.server', { host: mailbox.host, port: mailbox.port, mode: t(`technician.mode.${mailbox.mode}`) })}</p>
+    <div className="fw-cnx-window">
+      <p className="fw-cnx-sub">{t('technician.server', { host: mailbox.host, port: mailbox.port, mode: t(`technician.mode.${mailbox.mode}`) })}</p>
       {state.canManage && (
         <>
-          <Field label={t('technician.limit')} hint={t('technician.limitHint')} error={good ? undefined : t('technician.limitWrong', { min: MIN_DAILY_LIMIT, max: MAX_DAILY_LIMIT })}>
-            <Input inputMode="numeric" value={limit} onChange={(event) => setLimit(event.target.value.replace(/\D/g, ''))} />
-          </Field>
-          <span className="fw-ch-acts">
+          <div className="fw-cnx-limit">
+            <Field label={t('technician.limit')} hint={t('technician.limitHint')} error={good ? undefined : t('technician.limitWrong', { min: MIN_DAILY_LIMIT, max: MAX_DAILY_LIMIT })}>
+              <Input inputMode="numeric" value={limit} onChange={(event) => setLimit(event.target.value.replace(/\D/g, ''))} />
+            </Field>
+          </div>
+          <span className="fw-cnx-acts">
             <Button size="sm" disabled={busy || !good || value === queue.dailyLimit} onClick={() => onLimit?.(value)}>
               {t('technician.save')}
             </Button>

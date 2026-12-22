@@ -84,13 +84,13 @@ function Service({ line, title, whose, practice }: { readonly line: Line; readon
   const t = useT(NS)
   const look = LOOK[line.kind]
   return (
-    <span className="fw-ch-service">
+    <span className="fw-cnx-service">
       <span className={`fw-wtile fw-dept-tone-${look.tone}`} aria-hidden="true">
         <look.icon />
       </span>
-      <span className="fw-ch-cell">
+      <span className="fw-cnx-cell">
         <b>{title}</b>
-        <span className="fw-ch-sub">{whose}</span>
+        <span className="fw-cnx-sub">{whose}</span>
         {practice && line.kind === 'mail' && (
           <span>
             <Tag>{t('practice')}</Tag>
@@ -107,11 +107,11 @@ function Acts({ line, mail, busy, actions, t }: { readonly line: Line; readonly 
   const mine = line.kind !== 'mail' || mail?.canManage === true
   if (!line.act) return null
   // Who may not connect it reads who can: no button that does nothing.
-  if (!mine) return <span className="fw-ch-sub">{t('line.mail.askOwner')}</span>
+  if (!mine) return <span className="fw-cnx-sub">{t('line.mail.askOwner')}</span>
   const main = line.act === 'connect' || line.act === 'reconnect' || line.act === 'goOn'
   const Icon = ICON[line.act]
   return (
-    <span className="fw-ch-acts">
+    <span className="fw-cnx-acts">
       <Button size="sm" variant={main && !(line.act === 'connect' && line.tone === 'success') ? 'primary' : 'secondary'} disabled={busy} onClick={() => actions?.onAct?.(line.act!, line)}>
         {Icon && <Icon size={14} aria-hidden />} {t(`act.${line.act}`)}
       </Button>
@@ -132,7 +132,7 @@ function Acts({ line, mail, busy, actions, t }: { readonly line: Line; readonly 
 }
 
 export const Reading = () => (
-  <div className="fw-ch-reading" aria-busy="true">
+  <div className="fw-cnx-reading" aria-busy="true">
     <Skeleton height={48} />
     <Skeleton height={48} />
     <Skeleton height={48} />
@@ -163,16 +163,16 @@ export function ConnectionsHomeView({ model, actions, children, below }: { reado
     ...(model.notSent === null ? [] : [{ id: 'not-sent', label: t('tab.notSent'), count: model.notSent, href: model.hrefOf('not-sent') }, { id: 'blocked', label: t('tab.blocked'), href: model.hrefOf('blocked') }]),
   ]
   return (
-    <div className="fw-ch">
-      <div className="fw-ch-head">
-        <p className="fw-ch-intro">{t('intro')}</p>
+    <div className="fw-cnx">
+      <div className="fw-cnx-head">
+        <p className="fw-cnx-intro">{t('intro')}</p>
         <Button size="sm" disabled={model.checking || !lines} onClick={() => actions?.onCheckAll?.()}>
           <RefreshCw size={14} aria-hidden /> {t(model.checking ? 'checking' : 'checkAll')}
         </Button>
       </div>
       <Card>
         <Tabs ariaLabel={t('tab.label')} tabs={tabs} active={view} onChange={() => undefined} linkAs={TabLink} overflow="scroll" />
-        <div className="fw-ch-panel">
+        <div className="fw-cnx-panel">
           {view !== 'connections' ? (
             children
           ) : model.problem ? (
@@ -192,13 +192,14 @@ export function ConnectionsHomeView({ model, actions, children, below }: { reado
                   id: line.id,
                   cells: [
                     <Service key="service" line={line} title={said.title} whose={said.whose} practice={model.mail?.testOnly === true && model.mail.mailbox !== null} />,
-                    <Pill key="state" tone={line.tone}>
-                      {said.state}
-                    </Pill>,
-                    <span key="what" className="fw-ch-cell">
+                    // In a cell of its own: the phone's stacked row would stretch it.
+                    <span key="state" className="fw-cnx-cell">
+                      <Pill tone={line.tone}>{said.state}</Pill>
+                    </span>,
+                    <span key="what" className="fw-cnx-cell">
                       {said.what}
                     </span>,
-                    <span key="until" className="fw-ch-cell">
+                    <span key="until" className="fw-cnx-cell">
                       {said.until}
                     </span>,
                     <Acts key="acts" line={line} mail={model.mail} busy={model.busy} actions={actions} t={t} />,
@@ -210,9 +211,9 @@ export function ConnectionsHomeView({ model, actions, children, below }: { reado
         </div>
       </Card>
       {view === 'connections' && below}
-      <p className="fw-ch-foot">
+      <p className="fw-cnx-foot">
         <Link href={model.hrefOf('technician')}>{t('technician.open')}</Link>
-        <span className="fw-ch-sub">{t('technician.hint')}</span>
+        <span className="fw-cnx-sub">{t('technician.hint')}</span>
       </p>
     </div>
   )

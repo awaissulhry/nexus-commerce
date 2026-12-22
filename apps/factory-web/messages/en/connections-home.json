@@ -24,7 +24,7 @@
   "technician": {
     "open": "For a technician",
     "hint": "Every service with its mode, calls and history.",
-    "title": "For a technician",
+    "title": "Server and daily limit",
     "server": "Server {host}, port {port}, encrypted. {mode}",
     "mode": {
       "LIVE": "Mails really leave.",
@@ -55,8 +55,10 @@
         "nothingLast": "Nothing. Last mail {at}, from {address}",
         "nothingDomain": "Nothing. Mails leave from your own web address",
         "stopped": "{service} says: {why}. No mail leaves",
+        "pausedNone": "No mail leaves",
         "paused_one": "No mail leaves. 1 mail waits",
         "paused_other": "No mail leaves. {count} mails wait",
+        "restsNone": "{service} takes no more mails today",
         "rests_one": "{service} takes no more mails today. 1 mail waits",
         "rests_other": "{service} takes no more mails today. {count} mails wait",
         "waits_one": "1 mail waits: today’s mails are used up. Invitations and sign-in links still go",
@@ -109,7 +111,7 @@
         "broken_other": "{count} do not work"
       },
       "what": {
-        "nothing": "Nothing. {names}",
+        "nothing": "Nothing. These work: {names}",
         "broken": "{names}"
       },
       "until": {
@@ -229,7 +231,7 @@
   "problem": {
     "WRONG_PASSWORD": {
       "title": "{service} says: the password is wrong",
-      "do": "Did you type your normal password? You need the app password: 16 letters. Copy it again, all of it. If 2-Step Verification is off, make it on first.",
+      "do": "Did you type your normal password? You need the app password: 16 letters. Copy it again, all of it. If 2-Step Verification is off, switch it on first.",
       "short": "the password is wrong"
     },
     "NEEDS_APP_PASSWORD": {
@@ -328,6 +330,8 @@
     "namesMore_one": "{names} and 1 more",
     "namesMore_other": "{names} and {count} more",
     "sendThem": "Send them…",
+    "heldPaused": "Mail is paused. Press “Go on” first.",
+    "heldStopped": "No mail can go. Connect the mailbox again first.",
     "last": "Last mail {at}",
     "noneYet": "No mail left yet",
     "tested": "Test mail {at}",
@@ -360,6 +364,7 @@
     "person": "{name} · {party}",
     "paper": "{number} · {customer}",
     "since": "{email} · made {date}",
+    "blocked": "{email}: no mail goes there, it is blocked. See “Blocked addresses”.",
     "noAddress": "The customer has no orders contact with a mail address",
     "oldLink": "Each person gets a new link. A link you gave by hand stops.",
     "ended_one": "1 invitation ended meanwhile. Invite that person again on their page.",
@@ -373,6 +378,7 @@
     "again": "Send again",
     "againAsk": "Send again…",
     "newLink": "Send a new link",
+    "blocked": "See blocked addresses",
     "open": "Open",
     "more": "Show more",
     "waits": "Waits",
@@ -407,8 +413,7 @@
       "NO_MAILBOX": "No mailbox was connected.",
       "DISCONNECTED": "The mailbox was disconnected.",
       "PAUSED": "Mail was paused.",
-      "WAITED_TOO_LONG": "It waited three days.",
-      "NOT_OUTSIDE": "This is a test server."
+      "WAITED_TOO_LONG": "It waited three days."
     }
   },
   "twice": {

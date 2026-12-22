@@ -24,7 +24,7 @@
   "technician": {
     "open": "Per un tecnico",
     "hint": "Ogni servizio con modo, chiamate e storia.",
-    "title": "Per un tecnico",
+    "title": "Server e limite al giorno",
     "server": "Server {host}, porta {port}, cifrato. {mode}",
     "mode": {
       "LIVE": "Le email partono davvero.",
@@ -55,8 +55,10 @@
         "nothingLast": "Niente. Ultima email {at}, da {address}",
         "nothingDomain": "Niente. Le email partono dal tuo indirizzo web",
         "stopped": "{service} dice: {why}. Nessuna email parte",
+        "pausedNone": "Nessuna email parte",
         "paused_one": "Nessuna email parte. 1 email aspetta",
         "paused_other": "Nessuna email parte. {count} email aspettano",
+        "restsNone": "{service} non accetta altre email oggi",
         "rests_one": "{service} non accetta altre email oggi. 1 email aspetta",
         "rests_other": "{service} non accetta altre email oggi. {count} email aspettano",
         "waits_one": "1 email aspetta: le email di oggi sono finite. Inviti e link di accesso partono ancora",
@@ -109,7 +111,7 @@
         "broken_other": "{count} non funzionano"
       },
       "what": {
-        "nothing": "Niente. {names}",
+        "nothing": "Niente. Funzionano: {names}",
         "broken": "{names}"
       },
       "until": {
@@ -189,7 +191,7 @@
     }
   },
   "steps": {
-    "twoStep": "Verifica in due passaggi",
+    "twoStep": "Due passaggi",
     "on": "Attiva",
     "name": "Fabbrica",
     "make": "Crea",
@@ -328,6 +330,8 @@
     "namesMore_one": "{names} e un’altra",
     "namesMore_other": "{names} e altre {count}",
     "sendThem": "Mandale…",
+    "heldPaused": "La posta è in pausa. Prima premi “Riprendi”.",
+    "heldStopped": "Nessuna email può partire. Prima ricollega la casella.",
     "last": "Ultima email {at}",
     "noneYet": "Nessuna email partita finora",
     "tested": "Email di prova {at}",
@@ -360,6 +364,7 @@
     "person": "{name} · {party}",
     "paper": "{number} · {customer}",
     "since": "{email} · fatto il {date}",
+    "blocked": "{email}: lì non parte nessuna email, è bloccato. Guarda “Indirizzi bloccati”.",
     "noAddress": "Il cliente non ha un contatto ordini con email",
     "oldLink": "Ogni persona riceve un nuovo link. Un link dato a mano smette di funzionare.",
     "ended_one": "1 invito nel frattempo è scaduto. Invita di nuovo la persona dalla sua pagina.",
@@ -373,6 +378,7 @@
     "again": "Manda di nuovo",
     "againAsk": "Manda di nuovo…",
     "newLink": "Manda un nuovo link",
+    "blocked": "Vai agli indirizzi bloccati",
     "open": "Apri",
     "more": "Mostra altre",
     "waits": "Aspetta",
@@ -407,8 +413,7 @@
       "NO_MAILBOX": "Nessuna casella era collegata.",
       "DISCONNECTED": "La casella è stata scollegata.",
       "PAUSED": "La posta era in pausa.",
-      "WAITED_TOO_LONG": "Ha aspettato tre giorni.",
-      "NOT_OUTSIDE": "Questo è un server di prova."
+      "WAITED_TOO_LONG": "Ha aspettato tre giorni."
     }
   },
   "twice": {
@@ -447,7 +452,7 @@
       "title": "Fatture elettroniche allo SDI",
       "line": "L’app non può ancora collegare lo SDI",
       "1": "Fai la fattura nell’app, come sempre.",
-      "2": "Dalla al tuo commercialista: la manda lui allo SDI.",
+      "2": "Dalla al tuo commercialista, che la manda allo SDI.",
       "3": "L’app non dice mai “inviata allo SDI” per questa fattura.",
       "later": "Serve un’azienda che inoltra le fatture allo SDI, con un contratto. Chiedi al commercialista quale usa, poi dillo al tuo tecnico."
     },
