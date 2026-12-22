@@ -6,7 +6,8 @@
 --                                and opens the same step again) AND …_deposit_paid_taken_back_guards (paid by mistake: asked for again)
 --   factory_portal_order_request_guard   …_orders_end_back_guards (a no taken back) AND …_portal_draft_discard_guards (a deleted draft waits)
 --   factory_agreed_price_guard   …_agreed_price_standing_guards (the price agreed before counts while a new one waits) AND
---                                …_portal_answer_holds_guards (a customer's yes that waits some seconds)
+--                                …_portal_answer_holds_guards (a customer's yes that waits some seconds) AND …_agreed_price_yes_and_standing_guards
+--                                (that price is the one that was agreed, with who and when)
 
 CREATE OR REPLACE FUNCTION "factory_deposit_request_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
@@ -431,6 +432,13 @@ BEGIN
        OR NEW."currency" IS DISTINCT FROM OLD."currency" OR NEW."createdAt" IS DISTINCT FROM OLD."createdAt"
        OR (NEW."version" <> OLD."version" + 1 AND NEW."version" <> OLD."version") THEN
       RAISE EXCEPTION 'agreed prices: price % keeps its customer, year, product, leather, step and currency; its version goes up by one', OLD."id"
+        USING ERRCODE = 'check_violation';
+    END IF;
+    -- The price that stood before is the one both said yes to, with that yes; it is only taken over from it, carried on, or cleared.
+    IF NEW."standingPrice" IS NOT NULL
+       AND (NEW."standingPrice", NEW."standingAgreedAt", NEW."standingAgreedById") IS DISTINCT FROM (OLD."standingPrice", OLD."standingAgreedAt", OLD."standingAgreedById")
+       AND (OLD."state"::text <> 'AGREED' OR (NEW."standingPrice", NEW."standingAgreedAt", NEW."standingAgreedById") IS DISTINCT FROM (OLD."unitPrice", OLD."agreedAt", OLD."agreedById")) THEN
+      RAISE EXCEPTION 'agreed prices: the price that stood before price % is the one that was agreed, with who and when', OLD."id"
         USING ERRCODE = 'check_violation';
     END IF;
     IF partner THEN
