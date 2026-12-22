@@ -212,6 +212,10 @@
   },
   "w": {
     "notifications": {
+      "quality": {
+        "releasePaper": "Il cesto {record} ha superato il controllo. Manca un documento: aggiungilo, poi rilascia il cesto",
+        "releaseSecond": "Il cesto {record} ha superato il controllo. Una seconda persona deve rilasciarlo"
+      },
       "mentioned": "{actor} ti ha menzionato su {record}",
       "designerAsked": "{customer} chiede a te, designer della fabbrica, su {record}",
       "mentionedOn": "{actor} ti ha menzionato su {records} ordini",

@@ -212,6 +212,10 @@
   },
   "w": {
     "notifications": {
+      "quality": {
+        "releasePaper": "Basket {record} passed its check. A paper is missing: add it, then release the basket",
+        "releaseSecond": "Basket {record} passed its check. A second person must release it"
+      },
       "mentioned": "{actor} mentioned you on {record}",
       "designerAsked": "{customer} asks you, the factory designer, on {record}",
       "mentionedOn": "{actor} mentioned you on {records} orders",

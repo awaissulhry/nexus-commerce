@@ -70,7 +70,8 @@ describe('SH-1 one list over both records', () => {
     expect(request.may).toEqual({ confirm: true, deleteDraft: false, editLines: 'DRAFT' })
     // owb-of-wf2: + departments (W5) and lastChange (W3), additive. owr-s2-40 (moved pin, D3 a): + pictures (the row's front + back pair).
     // N16 (#3250): + byHand, factStatus; N32/N15/N14 (#3260): + unread, snippet, waitCounts — additive.
-    expect(Object.keys(request).sort()).toEqual(['byHand', 'customerOnHold', 'daysLate', 'departments', 'factStatus', 'id', 'kind', 'lastChange', 'life', 'lines', 'may', 'news', 'number', 'party', 'picture', 'pictures', 'pieces', 'promised', 'restricted', 'snippet', 'subject', 'unread', 'version', 'waitCounts', 'wantedFor', 'where'])
+    // `beingPacked`: Packing still reports a basket of it, so the sheet says "Checked, being packed", not "Ready to ship" (a request: never).
+    expect(Object.keys(request).sort()).toEqual(['beingPacked', 'byHand', 'customerOnHold', 'daysLate', 'departments', 'factStatus', 'id', 'kind', 'lastChange', 'life', 'lines', 'may', 'news', 'number', 'party', 'picture', 'pictures', 'pieces', 'promised', 'restricted', 'snippet', 'subject', 'unread', 'version', 'waitCounts', 'wantedFor', 'where'])
     const order = page.rows.find((row) => row.id === w.ids.so1)!
     expect(order).toMatchObject({ kind: 'ORDER', number: 'SEED-SO-0001' })
     expect(order.where).toEqual(expect.objectContaining({ held: expect.any(Boolean) }))
