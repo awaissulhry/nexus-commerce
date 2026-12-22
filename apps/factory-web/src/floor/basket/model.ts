@@ -237,7 +237,9 @@ export const atQualityOf = (view: Pick<BasketView, 'quality'>): boolean => view.
 export function dockOf({ view, scanned, leader, designPending, stepsReady, quality, labelReason = null }: DockInput): Dock {
   if (view.restricted === 'RESTRICTED') return { kind: 'none' }
   // Who checks opens a basket whose signed check still waits, wherever it stands: what it waits for, and the next basket.
-  if (waitingCheckOf(view.check) && (readyOf(view.route.steps) || elsewhereOf(view))) return { kind: 'nextBasket' }
+  // On a phone with no department picked too, for who signed it: the step after the check is not theirs to start.
+  const signed = waitingCheckOf(view.check)
+  if (signed && (readyOf(view.route.steps) || elsewhereOf(view) || (signed.mine && view.here.departmentId === null))) return { kind: 'nextBasket' }
   if (readyOf(view.route.steps)) return { kind: 'none' }
   // owr-s5-f4 (look18 N5; P floor.js:50-53): another team's basket HERE is its card's "Help: take it" (no dock); in ANOTHER department it is
   // P's `felse` card — Take it here (the server's can.moveForward says it may), else its next step and Ask your team leader.

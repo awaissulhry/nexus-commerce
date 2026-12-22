@@ -9,6 +9,7 @@ import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_VIEW } from '@nexus/facto
 // owr-ov-d (BLOCKS D9, D11): release from an inspection that did not pass, and overs above a cell's pieces, with a reason.
 import { QUALITY_GARMENTS_OVERS_OVERRIDE, QUALITY_GARMENTS_RELEASE_OVERRIDE } from '@nexus/factory-domain/shipping/overrides/permissions'
 import { inspectionLabel } from '@nexus/factory-domain/quality/final/rules'
+import { lotBasketsOf } from '@nexus/factory-domain/quality/final/lots'
 import {
   fourEyesWords,
   judgedAgain,
@@ -287,8 +288,11 @@ export async function releaseInCommand(tools: CommandTools, work: ReleaseWork, b
 export async function releaseView(db: Reader, row: ReleaseRow, number: string) {
   const reversals = await readReversals(db, { releaseId: row.id })
   const reversed = reversals.reduce((sum, entry) => sum + entry.quantity, 0)
-  const checks = reversals.length === 0 ? [] : await decidedChecksOf(db, await readWorkOrderInspections(db, row.workOrderId))
-  const holds = (entry: (typeof reversals)[number]) => !judgedAgain({ since: entry.reversedAt, bundleId: row.bundleId, workOrderSizeId: row.workOrderSizeId, garments: entry.quantity }, checks)
+  const inspections = reversals.length === 0 ? [] : await readWorkOrderInspections(db, row.workOrderId)
+  const checks = await decidedChecksOf(db, inspections)
+  // Only a check of the baskets it was released from answers for garments taken back.
+  const baskets = lotBasketsOf(inspections.find((entry) => entry.id === row.inspectionId)?.lotBaskets).map((basket) => basket.bundleId)
+  const holds = (entry: (typeof reversals)[number]) => !judgedAgain({ since: entry.reversedAt, bundleId: row.bundleId, workOrderSizeId: row.workOrderSizeId, baskets, garments: entry.quantity }, checks)
   const held = reversals.filter(holds).reduce((sum, entry) => sum + entry.quantity, 0)
   const certificates = row.certificateIds.length ? await db.certificate.findMany({ where: { id: { in: row.certificateIds } }, select: { id: true, number: true, standard: true, ppeClass: true, status: true, validTo: true } }) : []
   const serials = await db.garmentSerial.findMany({ where: { releaseId: row.id }, select: { id: true, serial: true, status: true, shipmentLineId: true }, orderBy: { serial: 'asc' } })
@@ -453,12 +457,13 @@ export async function workOrderFinal(caller: CommandCaller, workOrderId: string,
   const asked = query.inspectionId === undefined ? null : (inspectionsRows.find((row) => row.id === query.inspectionId) ?? null)
   if (query.inspectionId !== undefined && !asked) throw new NotFoundError('Inspection not found.')
   const passed = [...inspectionsRows].reverse().filter((row) => row.status === 'PASSED')
-  const newestPassed = (asked?.bundleId && asked.status === 'PASSED' ? asked : null) ?? (asked && asked.bundleId === null ? passed.find((row) => row.bundleId === null) : null) ?? passed[0] ?? null
+  // The newest that passed; once its garments are all released, an older one whose own baskets still wait for their release.
+  const left = passed.length < 2 ? new Map<string, number>() : await caller.withClient(async (db) => new Map(await Promise.all(passed.map(async (row) => [row.id, row.lotSize - (await releasedFrom(db, row.id))] as const))))
+  const newest = passed.find((row, index) => (left.get(row.id) ?? 1) > 0 && (index === 0 || row.bundleId !== null || lotBasketsOf(row.lotBaskets).length > 0)) ?? passed[0] ?? null
+  const newestPassed = (asked?.bundleId && asked.status === 'PASSED' ? asked : null) ?? (asked && asked.bundleId === null ? (passed.find((row) => row.id === asked.id && lotBasketsOf(row.lotBaskets).length > 0) ?? passed.find((row) => row.bundleId === null)) : null) ?? newest
   const [newestInspector] = newestPassed ? await inspectorsOf([newestPassed]) : [null]
-  const basketIds = [asked?.bundleId, newestPassed?.bundleId].filter((id): id is string => Boolean(id))
-  const cellOfBasket = new Map(basketIds.length === 0 ? [] : (await caller.withClient((db) => db.bundle.findMany({ where: { id: { in: basketIds } }, select: { id: true, workOrderSizeId: true } }))).map((bundle) => [bundle.id, bundle.workOrderSizeId]))
-  const askedCell = asked?.bundleId ? cellOfBasket.get(asked.bundleId) : undefined
-  const judgedCell = newestPassed?.bundleId ? cellOfBasket.get(newestPassed.bundleId) : undefined
+  const askedBasket = asked?.bundleId
+  const askedCell = askedBasket ? (await caller.withClient((db) => db.bundle.findUnique({ where: { id: askedBasket }, select: { workOrderSizeId: true } })))?.workOrderSizeId : undefined
   // B-W2a-75: the holds the bench shows (the NCR's number: the floor's role reads no NCR, so as the tenant's system).
   const holds = await (context.audience === 'office' ? caller : asTenantSystem(caller)).withClient((client) => benchHolds(client, header.id))
   return caller.withClient(async (client) => {
@@ -479,8 +484,7 @@ export async function workOrderFinal(caller: CommandCaller, workOrderId: string,
         pieces: cell.quantity,
         released: counts.released - counts.reversed,
         labelsPrinted: (await labelsOfCell(db, cell.id)).printed,
-        // A check of one basket releases garments of its own colour and size only.
-        releasable: judgedCell !== undefined && cell.id !== judgedCell ? 0 : releasable(gate.facts),
+        releasable: releasable(gate.facts),
         readySerials: gate.readySerials,
         summary: releaseSummary(gate.checks),
         checks: gate.checks,

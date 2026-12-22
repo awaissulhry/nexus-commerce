@@ -3,7 +3,7 @@ import { basketPlace } from '@nexus/factory-domain/production/baskets/place'
 import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
 import { standingKey, standingScans, type ScanFact, type ScanOperation } from '@nexus/factory-domain/production/scans/rules'
 import { checkedBasketOf, passStepOf } from '@nexus/factory-domain/quality/final/tiles'
-import { lotCovers } from '@nexus/factory-domain/quality/final/lots'
+import { lookedAt, lotBasketsOf } from '@nexus/factory-domain/quality/final/lots'
 import { readEdits, readMoves } from '../../production/baskets/store'
 import { bundleFlowsOf } from '../../production/bundles/flow'
 import { readOperationsOf } from '../../production/scans/store'
@@ -17,6 +17,7 @@ import type { Reader } from './store'
  * inspection's own page, a lot at a time. Its baskets come to the quality step and WAIT there:
  *
  *   the inspection   counts the garments that stand at the quality step as finished: they are what it looks at (./inspections.ts, ./bench.ts)
+ *   opened           it keeps which baskets it looks at (./lot-baskets.ts): one that comes later waits for its own
  *   passed           it writes the Done of those baskets itself (production/baskets/passed-lot.ts): they go on with its result
  *   a Done before    is refused in words (production/scans/hooks/checklist.ts), and Packing takes no basket whose quality step nobody did
  *
@@ -33,6 +34,8 @@ export interface WaitingBasket {
   readonly garments: number
   /** It had passed the quality step before and came back: those garments are counted as finished already. */
   readonly cameBack: boolean
+  /** When it was last sent back to be mended; null: never. */
+  readonly since: Date | null
 }
 
 export interface WaitingOrder {
@@ -67,7 +70,7 @@ async function basketsOf(db: Reader, workOrderIds: readonly string[]) {
 
 /** The passed inspections of whole lots (they name no basket), by work order. */
 async function passedLots(db: Reader, workOrderIds: readonly string[]) {
-  return db.inspection.findMany({ where: { workOrderId: { in: [...workOrderIds] }, bundleId: null, status: 'PASSED' }, select: { workOrderId: true, lotSize: true, decidedAt: true } })
+  return db.inspection.findMany({ where: { workOrderId: { in: [...workOrderIds] }, bundleId: null, status: 'PASSED' }, select: { workOrderId: true, lotSize: true, lotBaskets: true } })
 }
 
 /** The garments that stand at the quality step of a work order and were never reported there: the inspection may look at them. */
@@ -81,18 +84,25 @@ export async function waitForInspection(db: Reader, workOrderIds: readonly strin
   const orders = await db.workOrder.findMany({ where: { id: { in: [...workOrderIds] } }, select: { id: true, styleId: true, companyId: true } })
   const paged = []
   for (const order of orders) if ((await lotCheckOf(db, order.id)) !== null || (await planApplies(db, order))) paged.push(order.id)
-  if (paged.length === 0) return []
-  const rows = await basketsOf(db, paged)
-  const lots = await passedLots(db, paged)
-  return paged.flatMap((workOrderId) => {
+  return (await atQuality(db, paged)).filter((order) => order.baskets.length > 0 || order.past > 0)
+}
+
+/** The same of any work order, also one that no plan names: what an inspection of a lot opened now can look at. */
+export async function atQuality(db: Reader, workOrderIds: readonly string[]): Promise<WaitingOrder[]> {
+  if (workOrderIds.length === 0) return []
+  const rows = await basketsOf(db, workOrderIds)
+  const lots = await passedLots(db, workOrderIds)
+  return workOrderIds.map((workOrderId) => {
     const own = rows.filter((row) => row.bundle.workOrderId === workOrderId)
-    const passed = lots.filter((lot) => lot.workOrderId === workOrderId)
-    const reported = own.reduce((sum, row) => sum + (row.reported?.goodQuantity ?? 0), 0)
+    const passed = lots.filter((lot) => lot.workOrderId === workOrderId).map((lot) => ({ lotSize: lot.lotSize, baskets: lotBasketsOf(lot.lotBaskets) }))
+    const seen = (row: (typeof own)[number]) => passed.some((lot) => lookedAt(lot.baskets, { bundleId: row.bundle.id, garments: row.garments, since: row.since }))
     const baskets = own
-      .filter((row) => row.here && row.garments > 0 && !lotCovers({ lots: passed, since: row.since, others: reported - (row.reported?.goodQuantity ?? 0), garments: row.garments }))
-      .map((row): WaitingBasket => ({ bundleId: row.bundle.id, code: row.bundle.code, workOrderId, workOrderSizeId: row.bundle.workOrderSizeId, passStepId: row.passStepId, garments: row.garments, cameBack: row.reported !== null }))
-    const past = Math.max(0, own.reduce((sum, row) => sum + (row.here ? 0 : (row.reported?.goodQuantity ?? 0)), 0) - passed.reduce((sum, lot) => sum + lot.lotSize, 0))
-    return baskets.length > 0 || past > 0 ? [{ workOrderId, baskets, past }] : []
+      .filter((row) => row.here && row.garments > 0 && !seen(row))
+      .map((row): WaitingBasket => ({ bundleId: row.bundle.id, code: row.bundle.code, workOrderId, workOrderSizeId: row.bundle.workOrderSizeId, passStepId: row.passStepId, garments: row.garments, cameBack: row.reported !== null, since: row.since }))
+    // Went on with no inspection that named them: less what older inspections looked at by number alone.
+    const gone = own.reduce((sum, row) => sum + (row.here || seen(row) ? 0 : (row.reported?.goodQuantity ?? 0)), 0)
+    const byNumber = passed.reduce((sum, lot) => sum + Math.max(0, lot.lotSize - lot.baskets.reduce((named, basket) => named + basket.garments, 0)), 0)
+    return { workOrderId, baskets, past: Math.max(0, gone - byNumber) }
   })
 }
 

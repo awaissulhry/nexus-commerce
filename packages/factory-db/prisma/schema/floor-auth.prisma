@@ -453,10 +453,12 @@ model FloorSession {
   /// their last session on their own phone and not said today: it opens their work, and no call for help ever names it as the place.
   placeToldAt   DateTime?              @db.Timestamptz(3)
   /// "Help this team today": the team whose baskets open for this worker as their own on `helpDay` (the site's business day), said by the
-  /// worker themselves with one press. The person's newest session with that day counts, on every device; taken back: the day stays and the
+  /// worker themselves with one press. Their newest word of that day counts, on every device; taken back: the day stays and the
   /// team is null.
   helpTeamId    String?                @db.Uuid
   helpDay       DateTime?              @db.Date
+  /// When they said it, or took it back: the newest word of the day counts, not the newest session.
+  helpSaidAt    DateTime?              @db.Timestamptz(3)
   /// The person said "I am at the warehouse" on their phone. It is no department of the factory (no basket passes it, no customer sees it),
   /// so it stands here: then there is no department and no station (…_floor_warehouse_place_guards), and a call for help names no other place.
   atWarehouse   Boolean                @default(false)

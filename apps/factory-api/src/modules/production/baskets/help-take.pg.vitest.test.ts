@@ -226,6 +226,22 @@ describe('"Help this team today"', () => {
     expect(await admin<Json>(`SELECT after FROM "AuditLog" WHERE action = 'production.baskets.helpTeam'`)).toEqual([{ after: expect.objectContaining({ helpTeamId: A.teamA }) }])
   })
 
+  it('the newest word of the day counts, whichever session is newer: another device signed in later does not bring the team back', async () => {
+    // A tablet, signed in after the phone, where they had said the same team before.
+    const [tablet, session] = [newId(), newId()]
+    await admin(`INSERT INTO "Device" (id, "tenantId", "companyId", "siteId", mode, name, kind, status, "enrolledAt") VALUES ($1, $2, $3, $4, 'STATION', 'Second tablet', 'TABLET', 'ACTIVE', now())`, [tablet, A.tenant, A.companyA, A.siteA1])
+    await admin(
+      `INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt", "helpTeamId", "helpDay", "helpSaidAt")
+       SELECT $1, "tenantId", "siteId", $2, "workerId", $3, now() + interval '1 minute', now() + interval '1 minute', "idleExpiresAt" + interval '1 hour', "endsAt" + interval '1 hour', "helpTeamId", "helpDay", "helpSaidAt" - interval '1 minute' FROM "FloorSession" WHERE id = $4`,
+      [session, tablet, randomBytes(32).toString('hex'), A.phoneSession],
+    )
+    const key = eventId()
+    expect((await call('worker', 'POST', '/production/baskets/help-team/stop', { clientEventId: key }, key)).statusCode).toBe(200)
+    expect((await read()).restricted).toBe('OTHER_TEAM')
+    await admin('DELETE FROM "FloorSession" WHERE id = $1', [session]).catch(() => replica('DELETE FROM "FloorSession" WHERE id = $1', [session]))
+    expect((await helps()).statusCode).toBe(200)
+  })
+
   it('a restricted order stays shut for who only helps', async () => {
     await replica('UPDATE "SalesOrder" SET "floorRestricted" = true, "floorRestrictedAt" = now() WHERE id = $1', [orderId])
     try {

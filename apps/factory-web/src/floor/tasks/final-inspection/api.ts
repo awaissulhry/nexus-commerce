@@ -28,6 +28,8 @@ export const benchRowSchema = z.object({
   style: z.object({ code: z.string(), name: z.string() }),
   pieces: z.number(),
   finished: z.number().nullable(),
+  /** The baskets that wait at the quality step for their inspection, and garments that went past it with none (optional: an older API leaves it out). */
+  waiting: z.object({ baskets: z.array(z.object({ bundleId: z.string(), code: z.string(), garments: z.number(), open: z.boolean().optional() })), past: z.number() }).optional(),
   released: z.number(),
   openInspectionId: z.string().nullable(),
   /** B-W2b-17: the open inspection's number, due time and assignee (optional: an older API leaves it out). */
@@ -94,6 +96,8 @@ export const inspectionSchema = z.object({
   label: z.string(),
   workOrderId: z.string(),
   status: z.enum(INSPECTION_STATUSES),
+  /** The baskets it looks at: they go on when it passes (optional: an older API leaves it out). */
+  baskets: z.array(z.object({ bundleId: z.string(), code: z.string().nullable(), garments: z.number() })).optional(),
   plan: z.object({ lotSize: z.number(), sampleSize: z.number(), inspectionLevel: z.string(), aqlMajor: decimal, aqlMinor: decimal, acceptMajor: z.number(), acceptMinor: z.number(), hundredPercent: z.boolean() }),
   checklist: z.array(z.object({ code: z.string(), ok: z.boolean().nullable(), note: z.string().nullable() })),
   defects: z.array(z.object({ id: z.string(), defectClass: z.enum(DEFECT_CLASSES), code: z.string(), description: z.string().nullable(), quantity: z.number(), workOrderSizeId: z.string().nullable(), note: z.string().nullable() })),
@@ -157,7 +161,7 @@ export const readFinal = (api: ApiClient, workOrderId: string) => floorRead(api,
 
 export const readInspection = (api: ApiClient, inspectionId: string) => floorRead(api, `/quality/inspections/${seg(inspectionId)}`, { schema: inspectionReadSchema })
 
-export const openInspection = (api: ApiClient, body: { workOrderId: string; lotSize: number; sampleSize: number; inspectionLevel: string; aqlMajor: string; aqlMinor: string; acceptMajor: number; acceptMinor: number }, key: string) =>
+export const openInspection = (api: ApiClient, body: { workOrderId: string; lotSize: number; basketIds?: readonly string[]; sampleSize: number; inspectionLevel: string; aqlMajor: string; aqlMinor: string; acceptMajor: number; acceptMinor: number }, key: string) =>
   write(api, 'POST', '/quality/inspections', body, inspectionAnswer, key)
 
 export const recordChecklist = (api: ApiClient, inspectionId: string, body: { version: number; checklist: readonly { code: string; ok: boolean | null; note: string | null }[]; notMakerStatement?: boolean }, key: string) =>

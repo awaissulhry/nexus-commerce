@@ -525,7 +525,7 @@
     "sentBack": "Quality sent it back",
     "cameBack": "It came back: work on it again",
     "waitsInspection": "Final inspection first",
-    "waitsInspectionLine": "It looks at every garment of this order that waits here. When it passes, this basket goes on by itself.",
+    "waitsInspectionLine": "Press the big button to check it. When it passes, this basket goes on by itself.",
     "notChecked": "Not checked yet",
     "notCheckedLine": "This product has a final inspection. Bring the basket back to Quality.",
     "countNo": "Your team leader said no to the new count",

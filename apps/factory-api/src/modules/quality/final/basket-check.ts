@@ -2,6 +2,7 @@ import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
 import type { ScanRefusal } from '@nexus/factory-domain/production/scans/rules'
 import { answersPackaging, checkedBasketOf, leavesPackaging, type CheckedBasket } from '@nexus/factory-domain/quality/final/tiles'
 import { checkSignedRefusal, releasedBasketRefusal, type PageWhy } from '@nexus/factory-domain/quality/release/basket'
+import type { LotBasket } from '@nexus/factory-domain/quality/final/lots'
 import { applicablePlans } from '@nexus/factory-domain/quality/final/plan'
 import { readEdits, readMoves } from '../../production/baskets/store'
 import { readOperationsOf } from '../../production/scans/store'
@@ -137,12 +138,28 @@ export async function standingChecksOf(db: Reader, baskets: readonly CheckedBask
 
 /** The same for baskets whose route and moves the caller has not read. */
 export async function standingChecksOfBaskets(db: Reader, baskets: readonly { readonly bundleId: string; readonly workOrderId: string }[]): Promise<Map<string, StandingCheck>> {
-  if (baskets.length === 0) return new Map()
+  return baskets.length === 0 ? new Map() : standingChecksOf(db, await checkedBasketsOf(db, baskets))
+}
+
+async function checkedBasketsOf(db: Reader, baskets: readonly { readonly bundleId: string; readonly workOrderId: string }[]): Promise<CheckedBasket[]> {
   const ids = baskets.map((basket) => basket.bundleId)
   const moves = await readMoves(db, ids)
   const edits = await readEdits(db, ids)
   const operations = await readOperationsOf(db, baskets.map((basket) => basket.workOrderId))
-  return standingChecksOf(db, baskets.map(({ bundleId, workOrderId }) => checkedBasketOf(bundleId, basketRoute(operations.get(workOrderId) ?? [], edits.get(bundleId) ?? []), moves.get(bundleId) ?? [])))
+  return baskets.map(({ bundleId, workOrderId }) => checkedBasketOf(bundleId, basketRoute(operations.get(workOrderId) ?? [], edits.get(bundleId) ?? []), moves.get(bundleId) ?? []))
+}
+
+/** Of the baskets an inspection of a lot named, the ones that did not go back since it was opened, and of which no report was taken back: what it looked at still stands. */
+export async function stillAsThen(db: Reader, workOrderId: string, lot: readonly LotBasket[]): Promise<LotBasket[]> {
+  if (lot.length === 0) return []
+  const baskets = new Map((await checkedBasketsOf(db, lot.map(({ bundleId }) => ({ bundleId, workOrderId })))).map((basket) => [basket.bundleId, basket]))
+  const undone = await db.operationScan.findMany({ where: { kind: 'UNDO', bundleId: { in: [...baskets.keys()] } }, select: { bundleId: true, workOrderOperationId: true, serverTime: true } })
+  return lot.filter(({ bundleId, at }) => {
+    const basket = baskets.get(bundleId)
+    const then = Date.parse(at)
+    if (!basket || basket.passStepId === null || (basket.since !== null && then <= basket.since.getTime())) return false
+    return !undone.some((row) => row.bundleId === bundleId && basket.upTo.includes(row.workOrderOperationId) && row.serverTime.getTime() > then)
+  })
 }
 
 /** The code of the basket a signed check of ONE basket no longer speaks of; null: it still does, or it is a check of the whole lot. */

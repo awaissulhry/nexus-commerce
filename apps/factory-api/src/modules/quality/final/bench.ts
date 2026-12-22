@@ -1,4 +1,5 @@
-import { garmentsAtQuality } from './waits-inspection'
+import { lotBasketsOf } from '@nexus/factory-domain/quality/final/lots'
+import { atQuality, garmentsAtQuality } from './waits-inspection'
 import type { Prisma } from '@nexus/factory-db'
 import { QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
 import { RELEASE_STATUSES } from '@nexus/factory-domain/quality/release/rules'
@@ -52,7 +53,7 @@ export async function benchWorkOrders(caller: CommandCaller, query: BenchQuery) 
     )
     const openRows = await db.inspection.findMany({
       where: { workOrderId: { in: orders.map((order) => order.id) }, status: 'OPEN' },
-      select: { id: true, workOrderId: true, number: true, dueAt: true, assignedInspectorId: true, assignedInspectorWorkerId: true },
+      select: { id: true, workOrderId: true, number: true, lotBaskets: true, dueAt: true, assignedInspectorId: true, assignedInspectorWorkerId: true },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     })
     const open = new Map(openRows.reverse().map((row) => [row.workOrderId, row.id]))
@@ -71,6 +72,9 @@ export async function benchWorkOrders(caller: CommandCaller, query: BenchQuery) 
       const values = [...progress.values()].map((cell) => cell.checked)
       // Garments that stand at the quality step count: they wait for this inspection (./waits-inspection.ts).
       const finished = values.length === 0 ? 0 : values.some((value) => value === null) ? null : values.reduce<number>((sum, value) => sum + (value ?? 0), 0) + (await garmentsAtQuality(db, order.id))
+      const [waiting] = await atQuality(db, [order.id])
+      // Baskets that an open inspection looks at already.
+      const looked = new Set(openRows.filter((row) => row.workOrderId === order.id).flatMap((row) => lotBasketsOf(row.lotBaskets).map((basket) => basket.bundleId)))
       const counts = await releasedPerCell(db, cells.map((cell) => cell.id))
       const released = [...counts.values()].reduce((sum, entry) => sum + entry.released - entry.reversed, 0)
       const ready = (RELEASE_STATUSES as readonly string[]).includes(order.status) && finished !== null && finished > released
@@ -86,6 +90,7 @@ export async function benchWorkOrders(caller: CommandCaller, query: BenchQuery) 
         style: styles.get(order.styleId) ?? { code: '', name: '' },
         pieces,
         finished,
+        waiting: { baskets: (waiting?.baskets ?? []).map(({ bundleId, code, garments }) => ({ bundleId, code, garments, open: looked.has(bundleId) })), past: waiting?.past ?? 0 },
         released,
         openInspectionId: open.get(order.id) ?? null,
         openInspection: (() => {

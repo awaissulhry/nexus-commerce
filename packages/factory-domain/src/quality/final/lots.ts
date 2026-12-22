@@ -1,25 +1,40 @@
 import type { ScanRefusal } from '../../production/scans/rules'
 
-/**
- * A lot is a number of garments of a work order that one inspection looked at (it names no basket). Whether a basket at the quality step is one of
- * them: the passed lots together hold the garments that went on already (`others`) and this basket's; and a basket that came back to be mended
- * needs an inspection signed since (`since`): the one before spoke of what its garments were then.
- */
-export function lotCovers(input: { readonly lots: readonly { readonly lotSize: number; readonly decidedAt: Date | null }[]; readonly since: Date | null; readonly others: number; readonly garments: number }): boolean {
-  const { since } = input
-  if (since !== null && !input.lots.some((lot) => lot.decidedAt !== null && lot.decidedAt.getTime() > since.getTime())) return false
-  return input.lots.reduce((sum, lot) => sum + lot.lotSize, 0) >= input.others + input.garments
+/** A basket that an inspection of a lot looks at, as it is kept when the inspection is opened: with the garments it held then, and when that was. */
+export interface LotBasket {
+  readonly bundleId: string
+  readonly garments: number
+  readonly at: string
 }
 
-/** The baskets a passed lot takes along, the oldest first, as far as its number goes; `looked`: garments of it that went on before. */
-export function lotTakes<Basket extends { readonly garments: number }>(lotSize: number, looked: number, baskets: readonly Basket[]): Basket[] {
-  let left = lotSize - looked
-  return baskets.filter((basket) => {
-    if (basket.garments > left) return false
-    left -= basket.garments
-    return true
-  })
+/** The baskets a stored inspection names (Inspection.lotBaskets); none: opened before they were kept, by a rule, or for less than what waited. */
+export const lotBasketsOf = (value: unknown): readonly LotBasket[] =>
+  Array.isArray(value) ? value.filter((entry): entry is LotBasket => entry !== null && typeof entry === 'object' && typeof (entry as LotBasket).bundleId === 'string' && typeof (entry as LotBasket).garments === 'number' && typeof (entry as LotBasket).at === 'string') : []
+
+type AtQuality = { readonly bundleId: string; readonly garments: number }
+export type LotChoice<Basket> = { readonly ok: true; readonly baskets: readonly Basket[] } | { readonly ok: false; readonly why: 'NOT_HERE' | 'MORE_THAN_LOT' | 'LESS_THAN_LOT' }
+
+/**
+ * Which baskets a lot is, when the inspection is opened. The inspector names them (`named`): each one waits at the quality step now, and together
+ * they are the lot, no more and no less (with `past`, at most). Nobody named any: they are all that waits, when the lot is as many as that (with `past`, the garments that had gone
+ * on unchecked before); a smaller lot names none, for nobody said which of them somebody looks at.
+ */
+export function basketsOfLot<Basket extends AtQuality>(input: { readonly lotSize: number; readonly past: number; readonly waiting: readonly Basket[]; readonly named?: readonly string[] | undefined }): LotChoice<Basket> {
+  const garments = (baskets: readonly Basket[]) => baskets.reduce((sum, basket) => sum + basket.garments, 0)
+  if (input.named === undefined) return { ok: true, baskets: input.past + garments(input.waiting) <= input.lotSize ? input.waiting : [] }
+  const chosen = input.waiting.filter((basket) => input.named!.includes(basket.bundleId))
+  if (chosen.length !== new Set(input.named).size) return { ok: false, why: 'NOT_HERE' }
+  if (garments(chosen) > input.lotSize) return { ok: false, why: 'MORE_THAN_LOT' }
+  // A lot larger than its baskets would release garments that nobody looked at.
+  return garments(chosen) + input.past < input.lotSize ? { ok: false, why: 'LESS_THAN_LOT' } : { ok: true, baskets: chosen }
 }
+
+/**
+ * Is this basket, as it stands now, one that the inspection looked at? It names it, with as many garments or more, and the basket did not go back to be
+ * mended since (`since`): what came later into it, or was changed in it, nobody saw.
+ */
+export const lookedAt = (lot: readonly LotBasket[], basket: AtQuality & { readonly since: Date | null }): boolean =>
+  lot.some((entry) => entry.bundleId === basket.bundleId && basket.garments <= entry.garments && (basket.since === null || Date.parse(entry.at) > basket.since.getTime()))
 
 const refused = (code: ScanRefusal['code'], message: string, fix: string): ScanRefusal => ({ code, message, fix, final: false })
 

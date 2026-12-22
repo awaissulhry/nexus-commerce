@@ -15,6 +15,8 @@ import { HeldLine, ListFooter, PinSign, ProblemState, ReasonGrid, TaskCard, Task
 import type { PickerList } from '../../reasons/model'
 import { ReasonPickerBody, useDoneHeld, type ReasonPickerModel } from '../../reasons/view/ReasonPicker'
 import { assigneeKey, CHECKLIST_GROUPS, groupsDone, groupState, itemsOf, openOf, reasonsOf, type Answer, type BenchAssignee, type Check, type ChecklistGroup, type HoldHeld, type Plan, type PlanField, type ReleaseHeld } from '../model'
+import type { LotPick } from '../model'
+import { LooksAt, LotPicks } from './LotPicks'
 // B-W2b-109: the bench on its plan (AQL sample, checks, measurements, serial or batch check, photo set) and scan to start.
 import { PinSignBlock } from '@nexus/ui/components/PinSignBlock/index'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
@@ -75,6 +77,10 @@ export interface CellModel {
 }
 
 export interface OrderModel {
+  /** Baskets that wait for the next inspection, while garments of a passed one are to be released. */
+  waits?: number
+  /** The baskets its open inspection looks at. */
+  looks?: readonly { readonly bundleId: string; readonly code: string | null; readonly garments: number }[] | undefined
   id: string
   number: string
   batchNumber: string | null
@@ -142,7 +148,7 @@ export type FinalStep =
   | { kind: 'loading'; code?: string | null }
   | { kind: 'pick'; rows: BenchRowModel[]; scanned?: { code: string; why: 'notFound' | 'notReady'; status?: string } | null }
   | { kind: 'gate'; order: OrderModel }
-  | { kind: 'plan'; order: OrderModel; plan: Plan; field: PlanField | null; maxLot: number }
+  | { kind: 'plan'; order: OrderModel; plan: Plan; field: PlanField | null; maxLot: number; picks?: readonly LotPick[]; picked?: ReadonlySet<string> }
   | { kind: 'checklist'; order: OrderModel; inspection: InspectionModel; group: ChecklistGroup; failing: string | null }
   | { kind: 'sign'; order: OrderModel; inspection: InspectionModel; result: 'PASS' | 'FAIL'; statement: boolean }
   | { kind: 'release'; order: OrderModel; cell: CellModel; quantity: number; signing: boolean; refused: Check[] }
@@ -183,7 +189,8 @@ export type FinalAction =
   | { type: 'back' }
   | { type: 'home' }
   | { type: 'retry' }
-  | { type: 'start' }
+  /** `next`: another inspection, for the baskets that still wait. */
+  | { type: 'start'; next?: boolean }
   | { type: 'plan-field'; field: PlanField | null }
   | { type: 'plan-value'; field: PlanField; value: number }
   | { type: 'open-inspection' }
@@ -209,6 +216,8 @@ export type FinalAction =
   // B-W2b-109
   | { type: 'bench'; action: BenchAction }
   | { type: 'plan-lot'; value: number }
+  /** A basket in or out of the lot. */
+  | { type: 'pick-basket'; id: string }
   | { type: 'plan-edit'; editing: boolean }
   | { type: 'open-on-plan' }
   | { type: 'bench-sign' }
@@ -245,7 +254,17 @@ function CheckLine({ check, t }: { check: Check; t: Translate }) {
   )
 }
 
-function OrderStrip({ order, t, extra }: { order: OrderModel; t: Translate; extra?: string | null }) {
+/** The order, and whose garments its open inspection looks at. */
+function OrderStrip(props: { order: OrderModel; t: Translate; extra?: string | null }) {
+  return (
+    <>
+      <OrderLine {...props} />
+      <LooksAt baskets={props.order.looks} />
+    </>
+  )
+}
+
+function OrderLine({ order, t, extra }: { order: OrderModel; t: Translate; extra?: string | null }) {
   const open = order.cells.reduce((sum, cell) => sum + openOf(cell.checks).length, 0)
   const parts = [order.number, order.batchNumber ? t('strip.batch', { batch: order.batchNumber }) : null, open > 0 ? t('strip.checksOpen', { count: open }) : t('strip.checksOk'), extra].filter(Boolean)
   return (
@@ -396,6 +415,11 @@ export function FinalView({ model, onAction, onFrame, camera }: FinalViewProps) 
               {t('gate.othersOpen', { label: order.open.label })}
             </TaskLine>
           ) : null}
+          {order.main === 'release' && (order.waits ?? 0) > 0 ? (
+            <FloorButton size="lg" block variant="secondary" icon={<ClipboardCheck />} heldReason={model.online ? null : t('offline.held')} onClick={() => send({ type: 'start', next: true })}>
+              {t('gate.next', { count: order.waits ?? 0 })}
+            </FloorButton>
+          ) : null}
           <OrderCard order={order} t={t} />
           {order.made ? (
             <TaskLine tone="danger" icon={<UserRoundX />}>
@@ -437,9 +461,11 @@ export function FinalView({ model, onAction, onFrame, camera }: FinalViewProps) 
 
     case 'plan': {
       const { plan } = step
+      const picks = step.picks ?? []
       const fields: { field: PlanField; value: number; words: string }[] = [
         // Every garment of the lot is checked (the AQL sample is W2b): the lot's row says so.
-        { field: 'lotSize', value: plan.lotSize, words: t('plan.hundred', { count: plan.lotSize }) },
+        // Picked baskets say the lot: no number to type.
+        ...(picks.length > 0 ? [] : [{ field: 'lotSize' as const, value: plan.lotSize, words: t('plan.hundred', { count: plan.lotSize }) }]),
         { field: 'acceptMajor', value: plan.acceptMajor, words: t('plan.acceptMajor', { count: plan.acceptMajor }) },
         { field: 'acceptMinor', value: plan.acceptMinor, words: t('plan.acceptMinor', { count: plan.acceptMinor }) },
       ]
@@ -451,6 +477,12 @@ export function FinalView({ model, onAction, onFrame, camera }: FinalViewProps) 
               {t('plan.title')}
             </h2>
             <p className="fw-floor-lead">{t('plan.lead')}</p>
+            {picks.length > 0 ? (
+              <>
+                <LotPicks picks={picks} picked={step.picked ?? new Set()} onPick={(id) => send({ type: 'pick-basket', id })} />
+                <p className="fw-floor-lead">{t('plan.hundred', { count: plan.lotSize })}</p>
+              </>
+            ) : null}
             <div className="fw-final-plan">
               {fields.map((entry) => (
                 <FloorButton key={entry.field} size="lg" variant={step.field === entry.field ? 'primary' : 'secondary'} icon={<Pencil />} aria-pressed={step.field === entry.field} onClick={() => send({ type: 'plan-field', field: step.field === entry.field ? null : entry.field })}>
@@ -717,7 +749,7 @@ export function FinalView({ model, onAction, onFrame, camera }: FinalViewProps) 
       body = (
         <>
           <OrderStrip order={step.order} t={t} />
-          <PlanOpenBody open={step.open} onLot={(value) => send({ type: 'plan-lot', value })} onEdit={(editing) => send({ type: 'plan-edit', editing })} />
+          <PlanOpenBody open={step.open} onLot={(value) => send({ type: 'plan-lot', value })} onEdit={(editing) => send({ type: 'plan-edit', editing })} onPick={(id) => send({ type: 'pick-basket', id })} />
           {offlineHeld ? <HeldLine text={offlineHeld} /> : null}
         </>
       )
