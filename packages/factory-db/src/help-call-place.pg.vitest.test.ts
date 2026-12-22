@@ -27,6 +27,8 @@ import { MIGRATIONS_DIR } from './tools'
 
 const NS = 'help-call-place'
 const UNIQUE = /duplicate key|Unique constraint/i
+/** The rule of the minute speaks for itself (a trigger, with the code of a second row). */
+const SAME_MINUTE = /23505[\s\S]*HelpCall_one_open_per_moment/
 const key = (name: string): string => seedUuid(NS, name)
 const siteA = key('site:A1')
 const sew1 = key('site:A1:station:SEW-01')
@@ -116,7 +118,7 @@ describe('one open call: of whom', () => {
     await send({ typeId: safety, deviceId: devices.tablet, ...operator })
     // Somebody else on the same tablet, whom the call does not name.
     await send({ typeId: safety, deviceId: devices.tablet })
-    await expect(send({ typeId: safety, deviceId: devices.tablet })).rejects.toThrow(UNIQUE)
+    await expect(send({ typeId: safety, deviceId: devices.tablet })).rejects.toThrow(SAME_MINUTE)
     await expect(send({ typeId: safety, deviceId: devices.phone, standsElsewhere: true, ...operator })).rejects.toThrow(UNIQUE)
     await send({ typeId: safety, deviceId: devices.other, standsElsewhere: true })
     expect((await admin(`SELECT count(*)::int AS n FROM "HelpCall" WHERE "typeId" = $1::uuid AND status = 'SENT'`, [safety]))[0]).toEqual({ n: 3 })
@@ -128,7 +130,7 @@ describe('one open call: of whom', () => {
     const nobody = (seconds: number) => send({ typeId: safety, deviceId: devices.tablet, sentAt: at(seconds) })
     expect(CALL_LIMITS.samePressMs).toBe(60_000)
     await nobody(0)
-    await expect(nobody(59)).rejects.toThrow(UNIQUE)
+    await expect(nobody(59)).rejects.toThrow(SAME_MINUTE)
     // A minute later it may be somebody else's; one kept on the device comes in with its own time, before the first.
     expect(await nobody(61)).toBeTruthy()
     expect(await nobody(-61)).toBeTruthy()

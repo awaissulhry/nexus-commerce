@@ -195,7 +195,7 @@ export interface Draft {
   readonly wantedOn: string | null
   readonly word: string
 }
-export const EMPTY: Draft = Object.freeze({ picks: {}, boxes: [], to: null, courier: { kind: 'FACTORY_PICKS', name: null }, whenNotReady: 'ASK', wantedOn: null, word: '' })
+export const EMPTY: Draft = Object.freeze<Draft>({ picks: {}, boxes: [], to: null, courier: { kind: 'FACTORY_PICKS', name: null }, whenNotReady: 'ASK', wantedOn: null, word: '' })
 
 export const pickRow = (draft: Draft, row: PieceRow, quantity: number): Draft => {
   const { [rowKey(row)]: _gone, ...rest } = draft.picks
