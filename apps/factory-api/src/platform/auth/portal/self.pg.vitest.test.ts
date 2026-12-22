@@ -111,7 +111,7 @@ describe('sign-in and sessions (SAL-066)', { timeout: SLOW_TEST_TIMEOUT_MS }, ()
     expect(listed.body.sessions).toHaveLength(2)
     expect(listed.body.sessions.filter((row: { current: boolean }) => row.current)).toHaveLength(1)
     expect(listed.body.sessions.map((row: { userAgent: string }) => row.userAgent)).toEqual(expect.arrayContaining([expect.stringContaining('iPhone'), expect.stringContaining('Macintosh')]))
-    expect(Object.keys(listed.body.sessions[0]).sort()).toEqual(['absoluteExpiresAt', 'createdAt', 'current', 'id', 'idleExpiresAt', 'lastSeenAt', 'userAgent'])
+    expect(Object.keys(listed.body.sessions[0]).sort()).toEqual(['absoluteExpiresAt', 'createdAt', 'current', 'id', 'idleExpiresAt', 'kept', 'lastSeenAt', 'userAgent'])
 
     const ended = await laptop.post('/portal/sessions/end-others')
     expect(ended.status, JSON.stringify(ended.body)).toBe(200)

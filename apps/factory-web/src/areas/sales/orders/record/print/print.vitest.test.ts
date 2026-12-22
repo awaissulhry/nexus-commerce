@@ -54,6 +54,7 @@ const PREVIEW: PrintPreview = {
     { salesOrderLineId: 'line-3', label: 'Patch', fileId: null, pageCount: null, placed: false, contentType: null, measurement: null },
   ],
   placed: { done: 1, of: 3 },
+  floorFiles: [],
   designWaits: false,
   printedAgain: [],
   card: { customerCode: 'C-ALPHA', dueDate: '2026-12-15' },

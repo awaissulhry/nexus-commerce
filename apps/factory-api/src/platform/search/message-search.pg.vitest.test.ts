@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import type { EventEnvelope } from '@nexus/factory-domain/events/envelope'
 import { seedUuid, type SeedContext } from '../../../../../packages/factory-db/src/seeding'
@@ -59,6 +60,8 @@ const SESSIONS: Record<string, SessionContext> = {
   alphaOnly: office([grant([...VIEWS, 'threads.read'], { parties: [alpha] })]),
   betaOnly: office([grant([...VIEWS, 'threads.read'], { parties: [beta] })]),
   noThreads: office([grant(VIEWS)]),
+  // The ready-made role of who checks the quality: reads conversations, sees no orders.
+  inspector: office([grant(templateOf('quality_inspector')!.permissions)]),
 }
 const system = () => callerFor(database, systemContext(tenantId, `msg-search-${newId()}`))
 
@@ -146,6 +149,19 @@ describe('B-TH-097: search inside messages (office only)', () => {
     expect(ids(betaAnswer)).toEqual([written.betaShared, written.betaNote].sort())
     expect(betaAnswer.results.flatMap((row: Json) => findMarkers(row, fixtureMarkers(BRAND_ALPHA)))).toEqual([])
     expect((await messages('noThreads')).results).toEqual([])
+  })
+
+  it('who sees no orders (a quality inspector) finds no word of an order’s conversation, nor how many there are; the other conversations stay', async () => {
+    const { permissions } = templateOf('quality_inspector')!
+    expect([permissions.includes('threads.read'), permissions.includes('orders.view')]).toEqual([true, false])
+    const answer = await messages('inspector')
+    expect(ids(answer)).toEqual([written.betaShared, written.betaNote].sort())
+    expect(answer.total).toBe(2)
+    expect(answer.counts).toEqual([{ recordType: 'Message', count: 2 }])
+    expect(JSON.stringify(answer)).not.toMatch(/lining arrives on Friday|SEED-SO-0001/)
+    // Asked for this one order's conversation: nothing, as for an order nobody has.
+    const inOrder = await messages('inspector', `&recordType=SalesOrder&recordId=${alphaOrder}`)
+    expect([inOrder.results, inOrder.total]).toEqual([[], 0])
   })
 
   it('messages never mix into the records of the palette or of every type: only when asked', async () => {

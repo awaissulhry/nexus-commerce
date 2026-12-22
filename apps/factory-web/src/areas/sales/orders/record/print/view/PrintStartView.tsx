@@ -1,7 +1,7 @@
 'use client'
 
 import { Fragment, type ReactElement, type ReactNode } from 'react'
-import { AlertTriangle, CircleAlert, Printer, ScanLine } from 'lucide-react'
+import { AlertTriangle, CircleAlert, Printer, ScanLine, Users } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Note } from '../../../../../../lib/note/Note'
 import { Textarea } from '../../../../../../lib/i18n/ds-parts'
@@ -60,12 +60,16 @@ export interface PrintStartViewModel {
   readonly sampleSteps: readonly Department[]
   /** owb-ss-lm2a: a tap on a design page opens Place the scan code (production.print.start). */
   readonly mayPlace: boolean
+  /** The person said no to the one team the order goes to (the preview's `onlyTeam`). */
+  readonly leaveNoTeam?: boolean
 }
 
 export interface PrintStartViewActions {
   readonly onClose: () => void
   readonly onReason?: (reason: string) => void
   readonly onStart?: () => void
+  /** Give the order to the site's only team at the press, or leave it without one. */
+  readonly onLeaveNoTeam?: (leave: boolean) => void
   /** owb-ss-lm2a: Place the scan code, at this piece. */
   /** Place the scan code at this piece, on this page (owr-s3-6: its measurement page too). */
   readonly onPlace?: (salesOrderLineId: string, kind: 'DESIGN' | 'MEASUREMENTS') => void
@@ -129,6 +133,13 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
   const first = model.pieces[0] ?? null
   const firstPage = first?.pages.find((page) => page.kind === 'DESIGN') ?? first?.pages[0] ?? null
   // owr-s3-25 (26A; prototype ui.js:289 basketPic): the sample card shows the first piece's garment; none: its design page (as before).
+  // What the floor will open of this piece: read here before the press (a drawing can hold a price or a name).
+  const floorGets = (lineId: string): string => {
+    const file = preview.floorFiles.find((one) => one.lineIds.includes(lineId))
+    if (!file) return t('start.floor.none')
+    const name = file.name ?? t('start.floor.design')
+    return file.stays ? t(`start.floor.stays.${file.stays}`, { name }) : t(`start.floor.gets.${file.of}`, { name })
+  }
   const cardPicture = first?.pictureDrawn?.src ?? firstPage?.drawn?.src ?? null
   return (
     <>
@@ -170,6 +181,17 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
         </Field>
       ) : null}
       <p className="fw-print-sum">{withParts(sentence, parts)}</p>
+      {/* An order without a team goes to its site's only team at the press: said before it, and one press leaves it without. */}
+      {preview.onlyTeam ? (
+        <Note
+          tone="info"
+          icon={<Users aria-hidden />}
+          lead={model.leaveNoTeam ? t('start.onlyTeam.left') : t('start.onlyTeam.goes', { team: preview.onlyTeam.name })}
+          door={{ label: model.leaveNoTeam ? t('start.onlyTeam.give', { team: preview.onlyTeam.name }) : t('start.onlyTeam.leave'), onClick: () => actions.onLeaveNoTeam?.(!model.leaveNoTeam) }}
+        >
+          {model.leaveNoTeam ? null : t('start.onlyTeam.why')}
+        </Note>
+      ) : null}
       {preview.pages.length > 0 && model.pieces.length === 0 && sum.pages > 0 ? <PartReading rows={2} height={120} /> : null}
       {sum.pages === 0 ? <p className="fw-print-mu">{t('start.noPages')}</p> : null}
       {model.pieces.map((piece) => (
@@ -180,6 +202,7 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
             {/* owr-s3-fin2 (audit row 53; office.js:163 `code on ${n || 'the basket card only'}`) */}
             <span className="fw-print-mu">{t('start.pieceLine', { on: piece.pages.length, count: piece.pages.length, codes: piece.pages.length || t('start.codeOnCard') })}</span>
           </div>
+          <p className="fw-print-mu">{floorGets(piece.salesOrderLineId)}</p>
           <div className="fw-print-row">
             {piece.pages.map((page) => (
               <PageTile key={page.key} page={page} label={piece.label} codeNumber={piece.codeNumber} mayPlace={model.mayPlace} onPlace={() => actions.onPlace?.(piece.salesOrderLineId, page.kind)} />

@@ -6,18 +6,21 @@ import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
-import { useOfficeApi } from '../../../../lib/session/context'
+import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
+import { companyPrefix } from '../../../../lib/session/session'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { useLiveBus } from '../../../../shell/live/use-live'
 import { stepUpProblem } from '../../../admin/shared/model'
 import { changePartnerPerson, changePartnerStatus, changeSettings, invitePartner, portalPasswordLink, portalSignInLink, resendInvitation, revokeInvitation, stopPasswordLink } from '../../../admin/users/partners/api'
 import { dayOf, endOfDay, PARTNER_LIVE_EVENTS, partnerProblem, portalAddress } from '../../../admin/users/partners/model'
 import { openPreview } from '../../../admin/users/partners/preview'
+import { writeHref } from '../../../admin/privacy/model'
 import { LinkWindow } from '../new-brand/LinkWindow'
-import type { LinkToGive } from '../new-brand/model'
+import { NS as NEW_BRAND_NS, type LinkToGive, type RulesMissing } from '../new-brand/model'
+import { useAskToPublish } from '../new-brand/use-ask-to-publish'
 import { proveCode } from '../new-brand/prove-code'
 import { readLogins, type Login, type LoginBrand, type Logins } from './api'
-import { actsAtOnce, draftFor, draftProblems, kindOfRole, linkToGive, needsCode, NS, type LoginWindow, type PersonDraft } from './model'
+import { actsAtOnce, draftFor, draftProblems, invites, kindOfRole, linkToGive, needsCode, NS, type LoginWindow, type PersonDraft } from './model'
 import { ActWindowView } from './view/ActWindowView'
 
 /**
@@ -34,6 +37,9 @@ export interface LoginsState {
   readonly retry: () => void
   readonly open: (window: LoginWindow) => void
   readonly preview: (brand: LoginBrand) => void
+  /** The companies whose portal rules are missing, as the page says them; `askRules`: "Ask <name>". */
+  readonly rules: readonly RulesMissing[]
+  readonly askRules: (companyId: string) => void
   /** The windows of these acts: mounted once by the host. */
   readonly windows: ReactNode
 }
@@ -60,6 +66,9 @@ export function useLogins(partyId: string | null): LoginsState {
   const key = useRef<string | null>(null)
   const codeUntil = useRef<string | null>(null)
   const today = dayOf(new Date())
+  const session = useOfficeSession()
+  const prefix = companyPrefix(session.company?.code ?? '')
+  const asking = useAskToPublish(api, useT(NEW_BRAND_NS))
 
   const load = useCallback(async () => {
     try {
@@ -78,6 +87,20 @@ export function useLogins(partyId: string | null): LoginsState {
     },
     onReconnect: () => void load(),
   })
+
+  // While the portal rules are missing: read again when the person comes back from writing them in the other tab.
+  const waitsForRules = (answer?.rulesMissing.length ?? 0) > 0
+  useEffect(() => {
+    if (!waitsForRules) return
+    const onFocus = () => void load()
+    globalThis.addEventListener('focus', onFocus)
+    return () => globalThis.removeEventListener('focus', onFocus)
+  }, [waitsForRules, load])
+  const rules: RulesMissing[] = (answer?.rulesMissing ?? []).map((entry) => ({ companyId: entry.company.id, ...(session.companies.length > 1 ? { at: entry.company.name } : {}), mayPublish: entry.mayPublish, ask: entry.ask, asked: asking.askedOf(entry.company.id), href: writeHref(prefix, entry.company.id, 'PORTAL_TERMS') }))
+  const askRules = (companyId: string) => {
+    const missing = answer?.rulesMissing.find((entry) => entry.company.id === companyId)
+    if (missing?.ask) void asking.ask(companyId, missing.ask.id, '').then((done) => (done ? undefined : toast(access('problem.internal'), 'danger')))
+  }
 
   const close = () => {
     setWindow(null)
@@ -233,18 +256,20 @@ export function useLogins(partyId: string | null): LoginsState {
   // changed it" sends the version the person now reads.
   const brandNow = window ? (answer?.brands.find((brand) => brand.party.id === window.brand.party.id) ?? window.brand) : null
   const fresh = window && brandNow ? ({ ...window, brand: brandNow, person: window.person && (brandNow.people.find((person) => person.id === window.person?.id) ?? window.person) } as LoginWindow) : null
+  const windowRules = fresh && invites(fresh) ? (rules.find((entry) => entry.companyId === fresh.brand.rulesMissingAt) ?? null) : null
   const windows = (
     <>
       {draft && fresh ? (
         <ActWindowView
           key={`${fresh.kind}:${fresh.person?.id ?? fresh.brand.party.id}`}
-          model={{ window: fresh, draft, problems: tried ? draftProblems(fresh.kind, draft, today) : {}, refused: refused ? access(refused) : null, asksCode: needsCode(codeUntil.current, Date.now()), code, codeProblem, busy, today, mailReady: answer?.mailReady ?? false }}
+          model={{ window: fresh, draft, problems: tried ? draftProblems(fresh.kind, draft, today) : {}, refused: refused ? access(refused) : null, asksCode: needsCode(codeUntil.current, Date.now()), code, codeProblem, busy, today, mailReady: answer?.mailReady ?? false, rules: windowRules }}
           actions={{
             onDraft: (next) => {
               key.current = null
               setDraft(next)
               setRefused(null)
             },
+            onAskRules: () => (windowRules ? askRules(windowRules.companyId) : undefined),
             onCode: setCode,
             onSubmit: () => void press(fresh, draft),
             onClose: close,
@@ -262,5 +287,5 @@ export function useLogins(partyId: string | null): LoginsState {
       />
     </>
   )
-  return { answer, problem, retry: () => void load(), open, preview, windows }
+  return { answer, problem, retry: () => void load(), open, preview, rules, askRules, windows }
 }

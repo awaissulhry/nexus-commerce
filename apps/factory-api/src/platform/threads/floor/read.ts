@@ -7,7 +7,6 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
-import { smallAddresses } from '../../../modules/product/images/small-pictures'
 // owr-s5-1 (file src): the floor files' short links.
 import { dispositionOf, PREVIEW_URL_SECONDS } from '@nexus/factory-domain/files/preview/rules'
 // Session 5 (Owner round 2026-12-17, N24): papers on the floor (a PDF opens in the browser, another paper downloads), Update / Question.
@@ -17,6 +16,8 @@ import { isStorageKey } from '@nexus/factory-domain/files/keys'
 import { storeCall } from '../../files/files'
 import { processFiles } from '../../files/service'
 import { basketHome } from '../../../modules/production/baskets/home'
+import { shownPictures } from '../../../modules/production/baskets/pictures'
+import type { BasketPictureView } from '../../../modules/production/baskets/pictures-contract'
 import { basketScopesOf, basketWordsFor, orderFactsOf } from '../../../modules/production/baskets/store'
 import { systemView } from '../../../modules/production/scans/access'
 import type { Reader } from '../../../modules/production/scans/store'
@@ -156,12 +157,6 @@ export interface LastView {
   readonly fileWaits?: true
 }
 
-export interface PictureView {
-  readonly fileId: string
-  readonly src: string
-  readonly expiresAt: string | null
-}
-
 export interface ChatRowView {
   readonly key: string
   readonly kind: FloorChatKind
@@ -170,7 +165,7 @@ export interface ChatRowView {
   /** A basket's customer CODE · what it is; null for "Floor · everybody" (the web's words). */
   readonly sub: string | null
   readonly basketId: string | null
-  readonly picture: PictureView | null
+  readonly picture: BasketPictureView | null
   readonly last: LastView | null
   readonly lastAt: string | null
   /** Session 5 N23 (screens): the office closed this chat with the brand (read, never written in); absent: open. */
@@ -509,7 +504,7 @@ interface BasketRowFacts {
   readonly code: string
   readonly customerCode: string | null
   readonly label: string | null
-  readonly picture: PictureView | null
+  readonly picture: BasketPictureView | null
 }
 
 const subOf = (basket: Pick<BasketRowFacts, 'customerCode' | 'label'>): string | null => [basket.customerCode, basket.label].filter((part): part is string => Boolean(part)).join(' · ') || null
@@ -546,21 +541,16 @@ async function talkBaskets(caller: CommandCaller, context: FloorContext, skip: R
   const listed = theirs.filter((bundle) => !closed.has(bundle.id)).sort((a, b) => order.get(a.id)! - order.get(b.id)!).slice(0, FLOOR_CHAT_LIMITS.baskets)
   if (listed.length === 0) return []
   const facts = new Map<string, Awaited<ReturnType<typeof orderFactsOf>>>()
-  for (const bundle of listed) facts.set(bundle.id, await system.withClient((db: Reader) => orderFactsOf(db, { workOrderId: bundle.workOrderId, workOrderSizeId: bundle.workOrderSizeId, siteId: context.siteId })))
+  for (const bundle of listed) facts.set(bundle.id, await system.withClient((db: Reader) => orderFactsOf(db, { workOrderId: bundle.workOrderId, workOrderSizeId: bundle.workOrderSizeId })))
   const words = await caller.withClient((db: Reader) => basketWordsFor(db, listed))
-  // The pictures: one small address per distinct order picture (the phone home's way).
-  const fileIds = [...new Set([...facts.values()].flatMap((one) => (one.picture ? [one.picture.fileId] : [])))]
-  const files = fileIds.length === 0 ? [] : await system.withClient((db: Reader) => db.storedFile.findMany({ where: { id: { in: fileIds } }, select: { id: true, contentType: true, originalName: true, storeAccountId: true, thumbnailKey: true } }))
-  const addresses = await smallAddresses(system, files)
+  const pictures = await system.withClient((db: Reader) => shownPictures(system, db, listed.map((bundle) => bundle.workOrderSizeId), 'floor'))
   return listed.map((bundle) => {
-    const fileId = facts.get(bundle.id)?.picture?.fileId
-    const address = fileId ? addresses.get(fileId) : undefined
     return {
       id: bundle.id,
       code: bundle.code,
       customerCode: facts.get(bundle.id)?.customerCode ?? null,
       label: words.get(bundle.id)?.label ?? null,
-      picture: fileId && address ? { fileId, src: address.url, expiresAt: address.expiresAt } : null,
+      picture: pictures.get(bundle.workOrderSizeId) ?? null,
     }
   })
 }

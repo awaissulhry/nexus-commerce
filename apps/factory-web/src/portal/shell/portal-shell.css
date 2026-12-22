@@ -1398,3 +1398,15 @@ span.fw-pband-pic {
 
   /* pp-fx6 (re-walk N-02): the fold's phone fix went with the fold (N17, 2026-12-17: the band no longer folds). */
 }
+
+/* On paper the frame is as long as its page (as the office's frame, office-shell.css): a long paper is not cut after its first sheet. */
+@media print {
+  .fw-portal,
+  .fw-pbody,
+  .fw-ppage {
+    display: block;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+}

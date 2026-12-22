@@ -1,5 +1,17 @@
 {
   "start": {
+    "floor": {
+      "none": "The floor sees the picture of the product: this piece has no design.",
+      "design": "the design",
+      "gets": {
+        "LINE": "The floor gets {name}.",
+        "ORDER": "The floor gets the picture of the order: {name}."
+      },
+      "stays": {
+        "PRICES": "{name} stays in the office: it shows prices.",
+        "OTHER": "{name} stays in the office: the floor may not open it."
+      }
+    },
     "title": "Print and start the work",
     "act": "Print and start the work",
     "readFailed": "What prints could not be read",
@@ -85,6 +97,16 @@
       "SAME_SIZE_TWICE": "Lines {lines} are the same colour and size {size} of {style}: one work order holds one cell per colour and size. Make one of them its own work order first: Make work orders… in that line's menu.",
       "MAKING_SITE_INACTIVE": "The making site of {style} is not an active plant: choose another one in Make work orders… first.",
       "REVISION_OBSOLETE": "The order lines of {style} are made to revision {revision}, which is obsolete: a person who manages the products decides which revision they are made to."
+    },
+    "onlyTeam": {
+      "goes": "This order has no team yet: it goes to {team}.",
+      "why": "It is the only team here. Its team leader gives out the baskets.",
+      "leave": "Leave it without a team",
+      "left": "The order stays without a team.",
+      "give": "Give it to {team}",
+      "given": "The order went to {team}.",
+      "takenOff": "The order has no team now.",
+      "other": "The order has another team now: change it on the order."
     }
   },
   "held": {
@@ -159,6 +181,7 @@
     }
   },
   "sheet": {
+    "toMeasure": "Made to measure",
     "title": "The print sheet",
     "titleFirst": "First print · {number}",
     "titleAgain": "Print again · {number}",

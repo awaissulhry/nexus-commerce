@@ -118,6 +118,19 @@ export async function orderLinesArtwork(db: Reader, lines: readonly { readonly i
   return out
 }
 
+type Artwork = Awaited<ReturnType<typeof artworkOf>>[number]
+
+/**
+ * The design of a line: its newest drawing that is ready, a PDF or a picture. ONE rule for the page Print prints, the picture its baskets show
+ * and the file the floor gets (sales/orders/floor-designs.ts), so paper, phone and office never show two different designs of one line.
+ */
+export const designOf = (artwork: readonly Artwork[]): Artwork | null => artwork.find((file) => file.status === 'AVAILABLE' && (/^application\/pdf\b/i.test(file.contentType) || file.contentType.startsWith('image/'))) ?? null
+
+/** The design of each of these lines, by line id (a line without one is left out). */
+export async function lineDesigns(db: Reader, lines: readonly { readonly id: string; readonly quoteLineId: string | null }[]): Promise<Map<string, Artwork>> {
+  return new Map([...(await orderLinesArtwork(db, lines))].flatMap(([lineId, artwork]) => { const design = designOf(artwork); return design ? [[lineId, design] as const] : [] }))
+}
+
 function bodyProblems(body: ArtworkBody): void {
   const problem = artworkTypeProblem(body.contentType)
   if (problem) throw new ValidationError(problem, [{ path: 'body/contentType', message: problem }])

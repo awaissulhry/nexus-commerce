@@ -117,6 +117,9 @@ export type LoginWindow =
   | { readonly kind: 'invite' | 'closeDoor' | 'openDoor'; readonly brand: LoginBrand; readonly person: null; /** Whom the window starts with (a contact's ⋯). */ readonly start?: { readonly name: string; readonly email: string } }
 export type WindowKind = LoginWindow['kind']
 
+/** These send an invitation: they wait for the portal rules of the company. */
+export const invites = (window: LoginWindow): boolean => window.kind === 'invite' || (window.kind === 'newLink' && (window.person.way ?? 'INVITATION') === 'INVITATION')
+
 /** These act at once when no code is asked; the others tell first what happens, or ask something. */
 export const actsAtOnce = (kind: WindowKind): boolean => kind === 'stopLink' || kind === 'letIn' || kind === 'openDoor'
 

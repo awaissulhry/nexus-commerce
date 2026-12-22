@@ -202,6 +202,8 @@ describe('step 7 — the design window shows the DESIGN SHEET: Front · Back, Me
     code: CODE,
     product: 'Race suit (made up)',
     label: 'Race suit (made up)',
+    design: null,
+    toMeasure: null,
     front: { fileId: '00000000-0000-4000-8000-0000000000f1', src: 'https://example.com/design/front.png', expiresAt: null },
     back: null,
     measurements: [
@@ -243,7 +245,9 @@ describe('step 7 — the design window shows the DESIGN SHEET: Front · Back, Me
 
   it('the sheet: Front (its picture) · Back (the shirt mark: no back picture), Measurements (cm), Details with "Not decided yet"', () => {
     const html = drawBody({})
-    const at = ['Front', 'Back', 'Measurements (cm)', 'Chest', '104', 'Details', 'Product', 'Material', 'Size', 'Pieces'].map((words) => html.indexOf(words))
+    // The size comes first of all, in big letters; it is a row of Details too.
+    expect(html.indexOf('<strong><bdi>52</bdi></strong>')).toBeGreaterThan(-1)
+    const at = ['Front', 'Back', 'Measurements (cm)', 'Chest', '104', 'Details', 'Product', 'Material', '<td>Size', 'Pieces'].map((words) => html.indexOf(words))
     expect(at.every((index) => index >= 0)).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
     expect(html).toContain('src="https://example.com/design/front.png"')
@@ -269,7 +273,7 @@ describe('step 7 — the design window shows the DESIGN SHEET: Front · Back, Me
 
   it('the read takes the server\'s answer (owr-s5-20 design.ts) and drops anything else; the words in en, it and Urdu', () => {
     const parsed = basketDesignSchema.parse({ ...DESIGN, price: 10, customerCode: 'C-1' })
-    expect(Object.keys(parsed).sort()).toEqual(['back', 'bundleId', 'code', 'details', 'front', 'label', 'measurements', 'product'])
+    expect(Object.keys(parsed).sort()).toEqual(['back', 'bundleId', 'code', 'design', 'details', 'front', 'label', 'measurements', 'product', 'toMeasure'])
     for (const key of ['front', 'back', 'measures', 'details', 'product', 'material', 'size', 'pieces', 'noMeasures', 'reading', 'offline', 'failed']) {
       expect(CATALOGUE.en['floor-basket']![`design.${key}`], key).toBeTruthy()
       expect(CATALOGUE.it['floor-basket']![`design.${key}`], key).toBeTruthy()

@@ -524,7 +524,10 @@ describe('SCR-183 design cases (owb-po-lm1)', () => {
   it('on the first day: three doors in place of tiles that say 0, and where the first order will stand', () => {
     const html = caseHtml('first-day', 'en')
     for (const words of ['Start here', 'Send your first order', 'Say hello to the factory', 'Add a colleague', 'No order yet. Your first one stands here, with its picture and its place in the factory.']) expect(html, words).toContain(words)
-    for (const words of ['data-tile', 'Nothing waits for you', 'nds-btn primary lg']) expect(html, words).not.toContain(words) // no second button for the first order
+    // The page itself: the phone's bar at its foot always holds New order.
+    const page = html.slice(html.indexOf('<main'), html.indexOf('</main>'))
+    expect(page).toContain('Start here')
+    for (const words of ['data-tile', 'Nothing waits for you', '>New order<', 'nds-btn primary lg']) expect(page, words).not.toContain(words) // no second button for the first order
     expect(isFirstDay({ count: 0, items: [], chips: [] } as unknown as HomeOrdersRead)).toBe(true)
     expect(isFirstDay({ count: 1, items: [], chips: [] } as unknown as HomeOrdersRead)).toBe(false)
     expect(isFirstDay(null)).toBe(false)

@@ -501,7 +501,7 @@ describe('owr-s5-7 — a molded part (its product type profile marked small part
 
 // ---- owr-s3-18 (lane owr-, S3): the order picture's floor stamp never fails a print ---------------------------------------------------
 /**
- * Step 6 of the print (sales/orders/floor-picture stampOrderPictureForFloor) flags the order's chosen picture for the floor of the
+ * Step 6 of the print (sales/orders/floor-designs shareDesignsWithFloor) flags the order's chosen picture for the floor of the
  * site ONLY when the database takes the flag: the current version of a file of the site's own company. A picture "of the whole
  * factory" (StoredFile.companyId null: orders.picture.set and factory_order_picture_check allow it) or a superseded version was
  * refused by factory_stored_file_guard, and the whole print rolled back (409, at every try). Now such a file is left as it is and the
@@ -513,7 +513,7 @@ describe('owr-s5-7 — a molded part (its product type profile marked small part
  * WRITTEN, NOT RUN (Owner rule). Run with `node scripts/factory/run-pg-tests.mjs print-start`.
  */
 describe('owr-s3-18 — the order picture’s floor stamp never fails a print', () => {
-  const REASON = 'Print and start the work: the floor sees the order picture'
+  const REASON = 'Print and start the work: the floor sees the design of each line'
   const MATERIAL = 'Test: leather on its way'
   interface FileFacts {
     visibility: string[]
@@ -565,7 +565,7 @@ describe('owr-s3-18 — the order picture’s floor stamp never fails a print', 
   // Set by the first case, read by the second (as `ids` above).
   let normal = { order: '', file: '' }
 
-  it('the normal case: a picture of the site’s own company is flagged ONCE for that floor (version + 1, one audit row); the cards show the garment, not it', async () => {
+  it('the normal case: a picture of the site’s own company is flagged ONCE for that floor (version + 1, one audit row); a line with no design of its own shows it on its cards, as on the phone', async () => {
     const made = await orderWithPicture('SO-PRINT-PIC', 'COMPANY')
     normal = { order: made.order, file: made.file }
     const before = await fileOf(made.file)
@@ -575,12 +575,10 @@ describe('owr-s3-18 — the order picture’s floor stamp never fails a print', 
     const stamps = await stampsOf(made.file)
     expect(stamps).toHaveLength(1)
     expect(stamps[0]).toMatchObject({ before: { visibility: ['OFFICE'], floorSiteId: null }, after: { visibility: ['OFFICE', 'FLOOR'], floorSiteId: A.siteA1 }, reason: REASON })
-    // owr-s3-25 (26A, the Owner's yes of 2026-12-02): a card shows the garment (the style's FRONT picture of its colour version, the
-    // floor's rule), else the line's design page — no longer the order's picture (the floor still gets it, stamped above, for its own
-    // basket screens).
+    // A card shows what its basket shows on the phone (production/baskets/pictures.ts): the design of the line, else the order's picture.
     const cards = await cardsOf(made.order)
     expect(cards.length).toBeGreaterThan(0)
-    expect(cards.every((card) => card.pictureFileId !== made.file)).toBe(true)
+    expect(cards.every((card) => card.pictureFileId === made.file)).toBe(true)
   })
 
   it('a second print stamps nothing twice: a second FIRST print is refused, Print again only reads — the file and its ONE audit row stay', async () => {
@@ -1017,3 +1015,39 @@ describe('FR-2 — a making site that is not active and an obsolete revision: th
   })
 })
 // ── end FR-2 ──
+
+describe('an order without a team goes to the only team of its site at the press (../order-teams/no-team.ts)', () => {
+  const teamsOf = (id: string) => admin<{ teamId: string; givenBy: string; inCharge: boolean; createdById: string | null }>(`SELECT "teamId"::text AS "teamId", "givenBy"::text AS "givenBy", "inCharge", "createdById"::text AS "createdById" FROM "OrderTeam" WHERE "salesOrderId" = $1 AND "endedAt" IS NULL`, [id])
+  const copy = async (number: string): Promise<string> => {
+    await admin(copyOrderSql(seedA.quality.production.salesOrderId, number))
+    return orderId(number)
+  }
+  const TEAM = newId()
+
+  it('the window names it; the press gives it with the work and the baskets; a no leaves the order without; two teams: nobody is named', async () => {
+    const [company] = await admin<{ id: string }>(`SELECT "companyId"::text AS id FROM "Site" WHERE id = $1`, [A.siteA1])
+    const before = await admin<{ id: string }>(`SELECT id::text AS id FROM "Team" WHERE "siteId" = $1 AND status = 'ACTIVE' AND "takesOrders"`, [A.siteA1])
+    await force(`UPDATE "Team" SET "takesOrders" = false WHERE id = ANY($1::uuid[])`, [before.map((row) => row.id)])
+    await force(`INSERT INTO "Team" (id, "tenantId", "companyId", "siteId", code, name) VALUES ($1, $2, $3, $4, 'PRINT-1', 'Seed Print Team')`, [TEAM, A.tenant, company!.id, A.siteA1])
+    try {
+      const given = await copy('SO-PRINT-TEAM')
+      const left = await copy('SO-PRINT-NO-TEAM')
+      expect((await ok('sales', 'GET', `/production/orders/${given}/print-start`)).onlyTeam).toEqual({ id: TEAM, name: 'Seed Print Team' })
+      await ok('sales', 'POST', start(given), { version: await versionOf(given), materialReason: 'Test: leather on its way' })
+      expect(await teamsOf(given)).toEqual([{ teamId: TEAM, givenBy: 'USER', inCharge: true, createdById: (SESSIONS.sales as { actorId: string }).actorId }])
+      expect((await basketsOf(given)).length).toBeGreaterThan(0)
+      expect((await ok('planner', 'GET', `/production/orders/${given}/teams`)).rows).toHaveLength(1)
+      // Printed: the window has nothing more to give.
+      expect((await ok('sales', 'GET', `/production/orders/${given}/print-start`)).onlyTeam).toBeNull()
+
+      await ok('sales', 'POST', start(left), { version: await versionOf(left), materialReason: 'Test: leather on its way', noTeam: true })
+      expect(await teamsOf(left)).toEqual([])
+
+      await force(`UPDATE "Team" SET "takesOrders" = true WHERE id = $1`, [before[0]?.id ?? TEAM])
+      if (before.length > 0) expect((await ok('sales', 'GET', `/production/orders/${await copy('SO-PRINT-TWO-TEAMS')}/print-start`)).onlyTeam).toBeNull()
+    } finally {
+      await force(`UPDATE "Team" SET "takesOrders" = true WHERE id = ANY($1::uuid[])`, [before.map((row) => row.id)])
+      await force(`UPDATE "Team" SET "takesOrders" = false WHERE id = $1`, [TEAM])
+    }
+  })
+})

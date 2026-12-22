@@ -12,6 +12,8 @@ describe('owr-s5-2 — the basket home reads again on Do this first and Will be 
     expect(homeReadsAgainOn('production.basket_late_told')).toBe(true)
     // owr-s5-ov-c4-web (pin moved; C41): the quality inspector's send back is read again on too (the team leader is told).
     expect(homeReadsAgainOn('production.basket_sent_back')).toBe(true)
+    // A new design of baskets already printed: the phone shows it, and says so.
+    expect(homeReadsAgainOn('production.design_on_floor_changed')).toBe(true)
     // S5 N25 (pin moved): and when a basket was given to this person or taken back ("Given to you" stands first).
     expect(homeReadsAgainOn('dispatch.assignment_changed')).toBe(true)
     for (const type of ['production.scan_recorded', 'help_call.raised', 'production.basket', '']) expect(homeReadsAgainOn(type), type).toBe(false)

@@ -226,12 +226,16 @@ export function startHeldOf(input: { readonly may: boolean; readonly preview: Pr
   return null
 }
 
-/** The start's body: the version read, the material reason and (owr-ov-b1) the kit's override, each only when it is asked for. */
-export function startBodyOf(preview: ReasonAsk & Pick<PrintPreview, 'version'>, reason: string): StartBody {
-  if (!reasonShown(preview)) return { version: preview.version }
+/**
+ * The start's body: the version read, the material reason and (owr-ov-b1) the kit's override, each only when it is asked for; `leaveNoTeam`:
+ * the person said no to the one team the window names.
+ */
+export function startBodyOf(preview: ReasonAsk & Pick<PrintPreview, 'version' | 'onlyTeam'>, reason: string, leaveNoTeam = false): StartBody {
+  const team = leaveNoTeam && preview.onlyTeam ? { noTeam: true as const } : {}
+  if (!reasonShown(preview)) return { version: preview.version, ...team }
   const words = reason.trim()
   const codes = codesOf(preview)
-  return { version: preview.version, ...(preview.needsMaterialReason ? { materialReason: words } : {}), ...(codes.length > 0 ? { override: { reason: words, codes: [...codes] } } : {}) }
+  return { version: preview.version, ...team, ...(preview.needsMaterialReason ? { materialReason: words } : {}), ...(codes.length > 0 ? { override: { reason: words, codes: [...codes] } } : {}) }
 }
 
 // ---- Print again ---------------------------------------------------------------------------------------------------------------

@@ -110,7 +110,8 @@ describe('step 1 — the leader\'s buttons on a waiting line, as the prototype (
 
   it('the state chips: Told (yellow ⌛) · The team leader comes (blue) · It is at the office now (red); Asked · Works on it', () => {
     expect(forYouChipOf(line('PROBLEM', { call: call({ state: 'SENT' }) }))).toEqual({ key: 'card.state.TOLD', tone: 'warning', mark: 'hourglass' })
-    expect(forYouChipOf(line('PROBLEM', { call: call({ state: 'SEEN' }) }))).toEqual({ key: 'card.state.COMES', tone: 'info', mark: 'comes' })
+    expect(forYouChipOf(line('PROBLEM', { call: call({ state: 'SEEN' }) }))).toEqual({ key: 'card.state.SEEN', tone: 'info', mark: 'hourglass' })
+    expect(forYouChipOf(line('PROBLEM', { call: call({ state: 'ON_THE_WAY' }) }))).toEqual({ key: 'card.state.COMES', tone: 'info', mark: 'comes' })
     expect(forYouChipOf(line('PROBLEM', { call: call({ state: 'SENT', escalated: true }) }))).toEqual({ key: 'card.state.OFFICE', tone: 'danger', mark: 'office' })
     expect(forYouChipOf(line('ASK', { call: call({ typeCode: 'ASK_OTHER', state: 'SENT' }) }))).toEqual({ key: 'ask.state.asked', tone: 'warning', mark: 'hourglass' })
     expect(forYouChipOf(line('ASK', { call: call({ typeCode: 'ASK_OTHER', state: 'ON_THE_WAY' }) }))).toEqual({ key: 'ask.state.taken', tone: 'info', mark: 'play' })

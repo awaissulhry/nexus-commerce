@@ -7,7 +7,7 @@ import { PRODUCTION_PRINT_START } from '@nexus/factory-domain/production/print-s
 import { openSizes } from '@nexus/factory-domain/production/work-orders/cells'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
-import { artworkOf } from '../../sales/configurator/artwork'
+import { lineDesigns } from '../../sales/configurator/artwork'
 import { designFileOk, designImageOf, type DesignImageRow } from '../baskets/design-sheet'
 import { officeContextOf } from '../work-orders/access'
 import { readOrderLines } from '../work-orders/store'
@@ -76,13 +76,7 @@ export async function goodsLinesOf(db: Reader, orderId: string): Promise<PrintLi
 
 /** Each line's design page: its newest AVAILABLE artwork file (a PDF or a picture), or none. */
 export async function designFilesOf(db: Reader, lines: readonly PrintLine[]): Promise<Map<string, { fileId: string; contentType: string }>> {
-  const out = new Map<string, { fileId: string; contentType: string }>()
-  for (const line of lines) {
-    const files = await artworkOf(db, { kind: 'ORDER', line: { id: line.id, quoteLineId: line.quoteLineId } })
-    const file = files.find((entry) => entry.status === 'AVAILABLE' && (entry.contentType === 'application/pdf' || entry.contentType.startsWith('image/')))
-    if (file) out.set(line.id, { fileId: file.fileId, contentType: file.contentType })
-  }
-  return out
+  return new Map([...(await lineDesigns(db, lines))].map(([lineId, file]) => [lineId, { fileId: file.fileId, contentType: file.contentType }]))
 }
 
 /**
@@ -91,7 +85,7 @@ export async function designFilesOf(db: Reader, lines: readonly PrintLine[]): Pr
  * the caller reads it only for a person who holds sales.measurements.view over the order (the files route checks and records each
  * opening again). A made-to-measure worksheet is a generated document of its own route, not a page here.
  */
-export async function measurementFilesOf(db: Reader, lines: readonly PrintLine[]): Promise<Map<string, { fileId: string; contentType: string }>> {
+export async function measurementFilesOf(db: Reader, lines: readonly Pick<PrintLine, 'id'>[]): Promise<Map<string, { fileId: string; contentType: string }>> {
   const out = new Map<string, { fileId: string; contentType: string }>()
   if (lines.length === 0) return out
   const rows = await db.storedFile.findMany({

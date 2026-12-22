@@ -45,7 +45,6 @@ const openPeopleMore = async (page: Page): Promise<void> => {
 
 /** The customer of the first order (made up): an Italian brand that sells under its own label. */
 export const CUSTOMER = {
-  code: 'GF-BRAND',
   legalName: 'Marchio Esempio Golden S.r.l.',
   vatNumber: '01234560009',
   sdiCode: 'GFC0DE1',
@@ -59,30 +58,32 @@ export default defineStage({
     const sales = await flow.desk('sales')
     const { page } = sales
 
-    const party = await flow.step('sales makes the customer: tax identity, legal name, roles customer + brand', async () => {
+    const party = await flow.step('sales makes the brand in the one window "New brand": its name and its tax details; it becomes customer + brand with a short code of its own', async () => {
+      const N = words('new-brand')
       await sales.go('/sales/customers')
-      // F1 (browser run 3, 46659673783: this step waited 30 s for a "New customer" button and found none): since owr-s2-32 (#2462)
-      // the customers list has ONE "More" menu in its top card's head, and "New customer" is a line of it (PartiesListView
-      // leanMenuItems) — no button of its own. The words come from the catalogues the page draws them from.
-      await chooseFromMenu(
-        page.locator('.fw-pty').getByRole('button', { name: exactly(words('customers-list')('lean.more')) }).first(),
-        page.getByRole('menuitem', { name: exactly(words('parties')('customers.new.action')) }),
-      )
+      // "New brand…" is the list's one main button, beside "More" (areas/parties/_shared/view PartiesListView). It opens ONE window for the
+      // brand, its person and a login (areas/sales/customers/new-brand). Here the brand alone: its people come in the contacts step below.
+      await press(page.locator('.fw-pty').getByRole('button', { name: exactly(words('parties')('customers.new.action')) }).first())
       const form = dialog(page)
       await expect(form).toBeVisible()
-      // #3235: the name comes first and tax details are optional; their fields show once the kind of customer for tax is chosen.
-      await form.getByRole('textbox', { name: 'Name', exact: true }).fill(CUSTOMER.legalName)
-      await form.getByRole('textbox', { name: 'Code', exact: true }).fill(CUSTOMER.code)
+      await form.getByRole('textbox', { name: N('name.BRAND'), exact: true }).fill(CUSTOMER.legalName)
+      // The tax details wait in the fold; their fields show once the kind of customer for tax is chosen.
+      await press(form.locator('summary').filter({ hasText: N('more') }))
       await expect(form.getByRole('textbox', { name: 'VAT number', exact: true })).toHaveCount(0)
       await form.getByRole('combobox', { name: 'Tax mode', exact: true }).selectOption('IT_B2B')
       await form.getByRole('textbox', { name: 'VAT number', exact: true }).fill(CUSTOMER.vatNumber)
       await form.getByRole('textbox', { name: 'Codice fiscale', exact: true }).fill(CUSTOMER.vatNumber)
       await form.getByRole('textbox', { name: 'SDI recipient code', exact: true }).fill(CUSTOMER.sdiCode)
-      await form.getByRole('checkbox', { name: 'Brand', exact: true }).check()
-      const made = await answerOf(page, 'POST', /^\/parties$/, () => press(form.getByRole('button', { name: 'Create customer' })))
+      const made = await answerOf(page, 'POST', /^\/parties\/new-customer$/, () => press(form.getByRole('button', { name: N('go.BRAND'), exact: true })))
+      // No person was typed: no login, and nothing to send.
+      expect(made.login).toBeNull()
+      // The window closes and says what is made; its name opens the record.
+      await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 15_000 })
+      await press(page.getByRole('link', { name: CUSTOMER.legalName, exact: true }).first())
       await page.waitForURL(/\/sales\/customers\/[0-9a-f-]{36}/)
+      expect(page.url()).toContain(made.party.id as string)
       await flow.shot(page, 'customer-made')
-      return made.party as Record<string, any>
+      return (await flow.read(page, `/parties/${made.party.id}`)).party as Record<string, any>
     })
     flow.state.party = { id: party.id, code: party.code }
     expect(party.roles).toEqual(expect.arrayContaining(['CUSTOMER', 'BRAND']))
@@ -583,7 +584,7 @@ export default defineStage({
     // ---- end cq T.2
 
     const saved = (await flow.read(page, `/parties/${party.id}`)).party
-    expect(saved).toMatchObject({ code: CUSTOMER.code, legalName: CUSTOMER.legalName })
+    expect(saved).toMatchObject({ code: party.code, legalName: CUSTOMER.legalName })
     expect(saved.contacts.map((contact: Record<string, any>) => contact.email).sort()).toEqual([CUSTOMER.orders.email, CUSTOMER.invoices.email].sort())
     await flow.settle()
   },

@@ -1,0 +1,42 @@
+import { createElement } from 'react'
+import { renderToString } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { messagesFor } from '../../../../../lib/i18n/messages'
+import { I18nProvider } from '../../../../../lib/i18n/provider'
+import { previewSchema, type PrintPreview } from './api'
+import { designScreen } from './fixtures'
+import { startBodyOf } from './model'
+import { PrintStartReady, type PrintStartViewModel } from './view/PrintStartView'
+
+/** An order without a team goes to its site's only team when its work is printed and started: the window says so before the press. */
+
+const caseOf = (id: string) => designScreen.cases.find((entry) => entry.id === id)!.model as PrintStartViewModel
+const draw = (id: string, locale: 'en' | 'it' = 'en'): string => {
+  const model = caseOf(id)
+  const props = { locale, messages: messagesFor(locale, ['print-start', 'shipments']), children: createElement(PrintStartReady, { preview: model.preview!, model }) }
+  return renderToString(createElement(I18nProvider, props)).replace(/<!-- -->/g, '')
+}
+
+describe('the one team an order goes to at the print', () => {
+  it('is named before the press, with one press to leave the order without a team', () => {
+    expect(draw('only-team')).toContain('This order has no team yet: it goes to Team Noor.')
+    expect(draw('only-team')).toContain('Leave it without a team')
+    expect(draw('only-team', 'it')).toContain('va a Team Noor')
+    const left = draw('only-team-left')
+    expect(left).toContain('The order stays without a team.')
+    expect(left).toContain('Give it to Team Noor')
+    expect(left).not.toContain('it goes to Team Noor')
+    // An order with a team, or a site with several: nothing is said, and an older server says nothing.
+    expect(draw('ready')).not.toContain('Team Noor')
+    expect(previewSchema.parse({ ...caseOf('ready').preview! }).onlyTeam).toBeUndefined()
+  })
+
+  it('the start sends the no, and only a no', () => {
+    const preview = caseOf('only-team').preview as PrintPreview
+    expect(startBodyOf(preview, '')).toEqual({ version: preview.version })
+    expect(startBodyOf(preview, '', true)).toEqual({ version: preview.version, noTeam: true })
+    expect(startBodyOf({ ...preview, needsMaterialReason: true }, 'It comes tomorrow', true)).toEqual({ version: preview.version, noTeam: true, materialReason: 'It comes tomorrow' })
+    // No team was named: there is nothing to say no to.
+    expect(startBodyOf({ ...preview, onlyTeam: null }, '', true)).toEqual({ version: preview.version })
+  })
+})

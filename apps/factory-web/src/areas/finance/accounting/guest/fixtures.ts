@@ -1,5 +1,6 @@
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
+import { rulesOf } from '../../../sales/customers/new-brand/fixtures'
 import { inShell, type Role } from '../demo/fixtures'
 import type { Accountants, Firm } from './api'
 import { accountantRows, blankInvite, mayGive, type InviteDraft } from './model'
@@ -46,6 +47,7 @@ function answerOf(over: Partial<Accountants> = {}): Accountants {
     ],
     // F-CP-159 (follow-up 13): finance manages the access; only the Owner gives it (`give`).
     may: { manage: true, give: false },
+    rulesMissing: null,
     asOf: at(0),
     ...over,
   }
@@ -70,6 +72,7 @@ function base(over: Partial<AccountantAccessModel> = {}, answer: Accountants = a
       may: answer.may.manage,
       // F-CP-159: the Owner gives the access (the answer's `may.give`); every other role reads it held in words.
       owner: mayGive(answer),
+      rules: null,
       selected: [],
       busy: null,
       notice: null,
@@ -103,6 +106,7 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'selected', label: 'Two chosen · End access (2)', model: base({ selected: rowsOf().map((row) => row.id) }) },
     { id: 'invite', label: 'Pop-up: Give access (blank)', model: asOwner({ invite: { ...invite(), problems: { partyId: 'office.invite.problem.firm', displayName: 'office.invite.problem.name', email: 'office.invite.problem.email' } } }), note: 'Give access waits with the first missing field in words; access lasts three months by default and always ends.' },
     { id: 'invite-filled', label: 'Pop-up: Give access (filled)', model: asOwner({ invite: invite(FILLED) }) },
+    { id: 'invite-rules', label: 'Pop-up: the portal rules are missing', model: asOwner({ invite: invite(FILLED), rules: rulesOf(true) }), note: 'Said first, with the button that opens the window to write them.' },
     { id: 'invite-every-company', label: 'Pop-up: a firm of every company', model: asOwner({ invite: invite({ ...FILLED, partyId: AUDITORS.party.id }) }), note: 'The warning says the person can open any company whose portal they sign in to.' },
     { id: 'invite-refused', label: 'Pop-up: refused (the address is someone else’s)', model: asOwner({ invite: invite(FILLED, 'office.problem.email') }) },
     { id: 'change', label: 'Pop-up: Change the end (the Owner)', model: asOwner({ change: { row: rowsOf()[0]!, until: at(24 * 80).slice(0, 10), problem: null, busy: false, today: TODAY } }) },

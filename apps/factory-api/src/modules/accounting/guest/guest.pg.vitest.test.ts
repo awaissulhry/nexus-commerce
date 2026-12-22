@@ -168,7 +168,7 @@ describe('the Owner gives the accountant access (FIN-158, PLT-022; B-CP-011)', {
     expect(before.may.manage).toBe(true)
     // B-CP-011 (follow-up 13): the list says before the click who gives the access — finance manages it, the Owner gives it.
     expect(before.may).toEqual({ manage: true, give: false })
-    expect((await ok(owner.get(`/accounting/accountants?companyId=${companyA}`))).may).toEqual({ manage: true, give: true })
+    expect(await ok(owner.get(`/accounting/accountants?companyId=${companyA}`))).toMatchObject({ may: { manage: true, give: true }, rulesMissing: null })
     expect(before.downloads).toEqual([])
     const body = { companyId: companyA, partyId: firmId, email: people.accountant, displayName: 'Anna Conti', locale: 'it', accessUntil: inAYear() }
     h.clock.advance(6 * 60_000)

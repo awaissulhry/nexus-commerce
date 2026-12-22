@@ -8,10 +8,11 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { basketNameOf } from '../../../../lib/production/basket-name'
 import { ReadState } from '../../_shared/parts'
 import type { WaitingRow } from '../api'
-import { CHECK_NS } from '../model'
+import { CHECK_NS, mayGoWithout, releaseHeldBy } from '../model'
 import { PaneHead, PaneMenu } from './CheckPane'
 import type { OnAction, QualityCheckModel } from './model'
 import { usePeopleWords, WaitLine } from './Outcome'
+import { WithoutLabel } from './WithoutLabel'
 
 /**
  * Baskets whose check is signed: when and with which words, what the release waits for and who clears it, and one Release for the ones
@@ -24,8 +25,9 @@ export function ReleasePane({ model, rows, onAction }: { readonly model: Quality
   const baskets = model.baskets.value
   if (model.baskets.problem) return <ReadState problem={model.baskets.problem} loading={false} onRetry={() => onAction({ type: 'retry' })} />
   const standingOf = (row: WaitingRow) => baskets?.find((basket) => basket.basket.id === row.bundleId)?.check?.standing ?? null
-  const ready = rows.filter((row) => standingOf(row)?.mayRelease)
-  const held = model.busy ? t('held.busy') : baskets === null ? t('held.reading') : ready.length === rows.length ? null : t(rows.length === 1 ? 'held.waits' : 'held.waitsSome')
+  const asksLabel = rows.some((row) => standingOf(row)?.mayRelease && standingOf(row)!.waits.some(mayGoWithout))
+  const stop = baskets === null ? { key: 'held.reading' } : releaseHeldBy(rows, baskets, model.labelReason)
+  const held = model.busy ? t('held.busy') : stop ? t(stop.key) : null
   return (
     <>
       <PaneHead model={model} rows={rows} />
@@ -50,7 +52,7 @@ export function ReleasePane({ model, rows, onAction }: { readonly model: Quality
                   {waits.length > 0 || standing.secondPerson ? (
                     <ul className="fw-q-lines">
                       {waits.map((wait) => (
-                        <WaitLine key={wait.code} wait={wait} />
+                        <WaitLine key={wait.code} wait={wait} prefix={model.prefix} />
                       ))}
                       {standing.secondPerson ? (
                         <li>
@@ -70,6 +72,7 @@ export function ReleasePane({ model, rows, onAction }: { readonly model: Quality
           })}
         </ul>
       )}
+      {asksLabel ? <WithoutLabel reason={model.labelReason} busy={model.busy} onReason={(reason) => onAction({ type: 'labelReason', reason })} /> : null}
       <div className="fw-qc-foot">
         <Button variant="primary" heldReason={held} onClick={() => onAction({ type: 'press' })}>
           {model.busy ? <Spinner size={14} /> : <Check size={16} aria-hidden />} {rows.length === 1 ? t('press.only') : t('press.onlyMany', { count: rows.length })}

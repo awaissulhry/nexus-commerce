@@ -53,17 +53,21 @@ export const printStartPreviewContract = defineContract({
           workOrderNumber: z.string().nullable(),
           /** owr-s3-25 (25A): what the window writes under the code — `workOrderNumber`, else the order's number and the line's place. */
           codeNumber: z.string(),
-          /** owr-s3-25 (26A): the line's garment picture (its style's FRONT picture of that colour version, the floor's rule); null: none. */
+          /** The picture its basket cards carry (../baskets/pictures.ts: the design of the line, else the order's picture, else the product's front); null: none. */
           picture: output({ fileId: id(), contentType: z.string() }).nullable(),
         }),
       ),
       placed: output({ done: z.number().int(), of: z.number().int() }),
       /** owb-ss-lm2a: the design still waits for the customer's yes (the window warns; it never stops the print). */
+      /** The files the floor gets with this print, and what stays in the office (`stays`: why). `name`: only for who may open the order's files. */
+      floorFiles: z.array(output({ fileId: id(), name: z.string().nullable(), contentType: z.string(), of: z.enum(['LINE', 'ORDER']), lineIds: z.array(id()), stays: z.enum(['PRICES', 'OTHER']).nullable() })),
       designWaits: z.boolean(),
       /** owb-ss-lm2b: the last three prints again, newest first: when, who (an office name), why, the words, how many pages and cards. */
       printedAgain: z.array(output({ at: instant(), by: z.string().nullable(), reason: z.enum(PRINT_AGAIN_REASONS), note: z.string().nullable(), pages: z.number().int(), cards: z.number().int() })),
       /** owb-ss-lm2a: what the sample basket card prints — the customer's CODE, never the name; the due day. */
       card: output({ customerCode: z.string(), dueDate: z.string().nullable() }),
+      /** The team the order goes to at the press: it has none yet, and its site has only this one; null: nothing is given by itself. */
+      onlyTeam: output({ id: id(), name: z.string() }).nullable(),
     }),
   },
 })
@@ -75,6 +79,8 @@ export const printAndStartContract = defineContract({
     materialReason: z.string().trim().min(3).max(500).optional(),
     /** owr-ov-b1 (the override kit): the preview's `overrideCodes` passed with one reason (3 to 500 characters). */
     override: overrideField().optional(),
+    /** Not to the preview's `onlyTeam`: the order stays without a team. */
+    noTeam: z.boolean().optional(),
   }),
   response: { 200: output({ printId: id(), orderId: id(), workOrders: z.array(output({ id: id(), number: z.string() })), baskets: z.number().int(), version: z.number().int() }) },
 })

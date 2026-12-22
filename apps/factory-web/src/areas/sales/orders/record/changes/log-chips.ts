@@ -38,6 +38,8 @@ const CHIP_OF: Readonly<Partial<Record<OrderLogAction, Exclude<LogChip, 'all'>>>
   FILE_PUT_BACK: 'design',
   ARTWORK_SHARED: 'design',
   PICTURE_SET: 'design',
+  DESIGN_ON_FLOOR: 'design',
+  FILE_READERS_CHANGED: 'design',
   DRAFT_STARTED: 'status',
   SENT: 'status',
   TAKEN_BACK: 'status',

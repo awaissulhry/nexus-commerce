@@ -17,6 +17,7 @@ import { requireFreshStepUp, requireStepUp } from '../../../platform/auth/office
 import { HAND_LINK_PATH, handLinkToken, writeHandLink } from '../../../platform/auth/partners/hand-link' // glitch hunt C1
 import { mailInvitation, settingsEventFields } from '../../../platform/auth/partners/office'
 import { holdsOwnerRole } from '../../../platform/auth/roles/assignments'
+import { portalRulesState } from '../../../platform/auth/portal/rules-state'
 import { changeInCommand, inviteInCommand, revokeInCommand, statusInCommand, STATUS_TARGET } from '../../../platform/auth/partners/people'
 import { lockParty, partyById, peopleOf, personOf, settingsOf, type PartnerParty } from '../../../platform/auth/partners/store'
 import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
@@ -147,11 +148,13 @@ export async function accountants(app: FastifyInstance, request: FastifyRequest,
     // prices — the same rule as the commands (people.ts assertOwnerGivesGuestPrices); a yes/no of the reader's own right only.
     const give = manage && (!seesPrices(partnerTemplateOf(ACCOUNTANT_ROLE_KEY)?.grains ?? []) || (await holdsOwnerRole(client, context.actorId, now)))
     // ── end B-CP-011 ──
+    const rules = await portalRulesState(client, context, companyId, now)
     return {
       company: { id: company.id, code: company.code, name: company.tradeName ?? company.legalName },
       firms,
       downloads,
       may: { manage, give },
+      rulesMissing: rules.published ? null : { mayPublish: rules.mayPublish, ask: rules.ask },
       asOf: toUtcIso(now),
     }
   })

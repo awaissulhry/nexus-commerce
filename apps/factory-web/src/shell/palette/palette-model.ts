@@ -1,4 +1,4 @@
-import { parseScanId, SCAN_TYPES, type ScanIdProblem, type ScanType } from '@nexus/factory-domain/numbering/scan-id'
+import { parseScanId, SCAN_TYPES, splitAsPrinted, type ScanIdProblem, type ScanType } from '@nexus/factory-domain/numbering/scan-id'
 import type { SearchMatch } from '@nexus/factory-domain/search/contracts'
 
 /**
@@ -116,11 +116,12 @@ const compactOf = (query: string) => query.toUpperCase().replace(/[\s-]+/g, '')
 
 /**
  * Whether the query is shaped like a label code: two letters that name a label type, then 9 to 11 Crockford symbols
- * (tag 2 + reference 6–8 + check 1). Only then is it read as one; anything else is a page search or a number.
+ * (tag 2 + reference 6–8 + check 1), its hyphens where a label prints them. Only then is it read as one; anything else is a page
+ * search or a number (`WO-2026-03942` holds as many signs, and its record opens).
  */
 export function looksLikeLabel(query: string): boolean {
   const compact = compactOf(query)
-  return /^[A-Z]{2}[0-9A-Z]{9,11}$/.test(compact) && TYPE_BY_CODE.has(compact.slice(0, 2))
+  return splitAsPrinted(query.toUpperCase().replace(/\s+/g, '')) && /^[A-Z]{2}[0-9A-Z]{9,11}$/.test(compact) && TYPE_BY_CODE.has(compact.slice(0, 2))
 }
 
 const fold = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()

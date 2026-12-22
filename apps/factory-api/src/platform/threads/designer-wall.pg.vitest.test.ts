@@ -402,6 +402,26 @@ describe('WRITES: an order the office did not give', { timeout: 15 * 60_000 }, (
     expect(text((await designer.get(`/files?recordType=SalesOrder&recordId=${R.other}`)).body)).not.toContain(file)
   })
 
+  it('the numbers on the task tiles say nothing of an order they are not on: they count what the list shows, and no more', async () => {
+    const sales = await salesPerson()
+    const customerOf = async (orderId: string) => (await admin<{ partyId: string }>(`SELECT "partyId" FROM "SalesOrder" WHERE id = $1`, [orderId]))[0]!.partyId
+    const read = async (who: Browser, orderId: string) => {
+      const answer = await who.get(`/tasks?scope=PARTY&partyId=${await customerOf(orderId)}&limit=100`)
+      expect(answer.status, text(answer.body)).toBe(200)
+      return { noDate: (answer.body.tiles as Json[]).find((tile) => tile.tile === 'NO_DATE')!.count as number, titles: (answer.body.items as Json[]).map((item) => item.title as string) }
+    }
+    for (const [orderId, title, reached] of [[R.other, 'Made-up: far task', 0], [R.order, 'Made-up: near task', 1]] as const) {
+      const [theirs, office] = [await read(designer, orderId), await read(sales, orderId)]
+      const made = await sales.post('/tasks', { title, record: { type: 'SalesOrder', id: orderId }, assigneeId: null }, key())
+      expect(made.status, text(made.body)).toBe(201)
+      const after = await read(designer, orderId)
+      expect([after.noDate - theirs.noDate, after.titles.includes(title)], title).toEqual([reached, reached === 1])
+      // The office reads and counts both.
+      const officeAfter = await read(sales, orderId)
+      expect([officeAfter.noDate - office.noDate, officeAfter.titles.includes(title)], title).toEqual([1, true])
+    }
+  })
+
   it('a follow row they made themselves gives nothing, can be left, and makes room for the office’s', async () => {
     await planted(h, [{ sql: `INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason, "createdById") VALUES ($1, $2, 'SalesOrder', $3, $4, 'CHOSE', $4)`, values: [newId(), world.tenantId, R.other, designerId] }])
     expect((await designer.get(`/threads/SalesOrder/${R.other}`)).status).toBe(404)
