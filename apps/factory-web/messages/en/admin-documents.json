@@ -28,8 +28,8 @@
     "later": "Label templates come in a later step.",
     "pattern": {
       "aria": "Pattern {pattern}",
-      "year4": "year (2026)",
-      "year2": "year (26)",
+      "year4": "year",
+      "year2": "year, 2 digits",
       "yearOf": "year ({year})",
       "counter_one": "number",
       "counter_other": "number, {count} digits",
@@ -129,8 +129,8 @@
       "none": "None"
     },
     "yearToken": {
-      "YYYY": "2026 (four digits)",
-      "YY": "26 (two digits)",
+      "YYYY": "{year} (four digits)",
+      "YY": "{year} (two digits)",
       "none": "No year"
     },
     "random": {

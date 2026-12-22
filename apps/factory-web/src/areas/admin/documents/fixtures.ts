@@ -103,11 +103,11 @@ export const designScreen = defineDesignScreen<DocumentsViewModel>({
     { id: 'numbers', label: 'Every series of every company, with the fiscal check', model: base(), note: 'Next number as it will print, the pattern as chips; the DDT series was moved past 181–188 after a restore, so the check says which numbers Nexus did not issue.' },
     { id: 'one-company', label: 'One company', model: base({ companyId: demo.id }) },
     { id: 'new-series', label: 'New series: built from chips', model: base({ dialog: { kind: 'new' } }), note: 'The first number shows as it will print, live.' },
-    { id: 'new-series-lot', label: 'New series: a lot series that never starts again', model: base({ dialog: { kind: 'new', draft: { ...newDraft(demo.id, 'LOT'), code: 'B', start: '5001' } } }) },
+    { id: 'new-series-lot', label: 'New series: a lot series that never starts again', model: base({ dialog: { kind: 'new', draft: { ...newDraft(demo.id, 'LOT', NOW.slice(0, 10)), code: 'B', start: '5001' } } }) },
     {
       id: 'new-series-problem',
       label: 'New series: a typed pattern with problems',
-      model: base({ dialog: { kind: 'new', tried: true, draft: { ...newDraft(demo.id, 'INVOICE'), typed: true, pattern: 'FATTURA-ITALIA-{YYYY}-{N:9}', code: 'b', start: '0' } } }),
+      model: base({ dialog: { kind: 'new', tried: true, draft: { ...newDraft(demo.id, 'INVOICE', NOW.slice(0, 10)), typed: true, pattern: 'FATTURA-ITALIA-{YYYY}-{N:9}', code: 'b', start: '0' } } }),
       note: 'Create is held with the count; each field says what is wrong, in our words.',
     },
     { id: 'series-unused', label: 'A series with nothing issued: its start can change', model: base({ dialog: { kind: 'series', seriesId: creditNote.id } }) },
