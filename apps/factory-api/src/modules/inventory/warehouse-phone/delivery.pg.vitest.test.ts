@@ -146,6 +146,26 @@ describe('a delivery at the door', { timeout: 120_000 }, () => {
     expect(leather.every((thing: Json) => thing.waitsForQuality)).toBe(true)
   })
 
+  it('a roll gets its label at the door, once, with the number its scan is asked for; then nobody writes it by hand', async () => {
+    await w.admin(
+      `INSERT INTO "Printer" (id, "tenantId", "companyId", "siteId", code, name, kind, relay, "relayTarget", dpi, "labelWidthMm", "labelHeightMm") VALUES (gen_random_uuid(), $1, $2, $3, 'LBL-W', 'Made-up tag printer', 'LABEL_ZPL', 'FAKE', 'made-up-printer:9100', 203, 100, 100)`,
+      [A.tenant, A.companyA, A.siteA1],
+    )
+    try {
+      const order = await w.makeOrder([{ itemId: ZIP, quantity: '3', uom: 'PCS' }, { itemId: A.lining, colourId: A.liningGRY, quantity: '7.5', uom: 'M' }])
+      const page = await read(order.id)
+      const answer = await w.ok('printing', 'POST', at(order.id), all(page), 201, 'with-label')
+      expect(answer).toMatchObject({ labels: 1, toMark: [] })
+      await w.ok('printing', 'POST', at(order.id), all(page), 201, 'with-label')
+      const jobs = await w.admin<{ scan: string; code: string; zpl: string }>(`SELECT j."scanId" AS scan, l.code, j.zpl FROM "PrintJob" j JOIN "Lot" l ON l.id = j."recordId" JOIN "GoodsReceiptLine" r ON r.id = l."receiptLineId" WHERE r."receiptId" = $1`, [answer.receiptId])
+      expect(jobs).toHaveLength(1)
+      expect(jobs[0]!.scan).toBe(jobs[0]!.code)
+      for (const said of [jobs[0]!.code, 'Seed mesh lining', '7,5 m']) expect(jobs[0]!.zpl).toContain(said)
+    } finally {
+      await w.admin(`UPDATE "Printer" SET status = 'ARCHIVED' WHERE code = 'LBL-W'`)
+    }
+  })
+
   it('two people press at the same moment: one takes it in, the other reads that it changed', async () => {
     const order = await w.makeOrder([{ itemId: ZIP, quantity: '50', uom: 'PCS' }])
     const page = await read(order.id)

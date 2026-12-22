@@ -46,6 +46,8 @@ const SESSIONS: Record<string, SessionContext> = {
   phone: floor(),
   second: floor({ device: PHONE_2, actor: A.lead }),
   tablet: floor({ device: A.tablet }),
+  /** A phone whose person may print labels too. */
+  printing: floor({ permissions: [...FLOOR, 'print.view', 'print.labels'] }),
   sewer: floor({ permissions: ['floor.work', 'production.scan'] }),
   otherSite: floor({ site: A.siteB1, company: A.companyB, device: A.tabletB, actor: idOf('worker:B1:operator') }),
   otherTenant: floor({ tenant: seedUuid(OTHER, 'tenant'), site: seedUuid(OTHER, 'site:A1'), company: seedUuid(OTHER, 'company:A'), device: seedUuid(OTHER, 'device:A1:cutting'), actor: seedUuid(OTHER, 'worker:A1:operator') }),

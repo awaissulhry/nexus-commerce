@@ -26,7 +26,7 @@ import { untoldGoesToo } from '../receipts/untold'
 import { readItems, readOrderLines, readReceiptMoves, RECEIPT_COLUMNS } from '../receipts/store'
 import { moveOrderAfterFloorReceipt } from '../receiving/progress'
 import { expectedOrder, receiverOf } from '../receiving/read'
-import { queueTags } from '../receiving/tags'
+import { queueLotLabels, queueTags } from '../receiving/tags'
 
 /** "3 pcs", "2,5 m": a quantity as people write it, in the paper's language. */
 const amountWords = (quantity: string, uom: Uom, locale: 'it' | 'en'): string =>
@@ -186,7 +186,14 @@ export async function takeIn(caller: CommandCaller & { readonly log?: { warn(det
   } catch (error) {
     caller.log?.warn({ err: error, receiptId: result.receiptId }, 'warehouse phone: the labels were not printed')
   }
-  const { faults, ...answer } = result
+  // A roll or a box gets its label too; where none could be sent to the printer, its number is written on it.
+  const printed = await queueLotLabels(caller, context, result.receiptId, (error, code) => caller.log?.warn({ err: error, lot: code }, 'warehouse phone: a lot label was refused')).catch((error: unknown) => {
+    caller.log?.warn({ err: error, receiptId: result.receiptId }, 'warehouse phone: the lot labels were not printed')
+    return new Set<string>()
+  })
+  if (printed.size > 0) labels = (labels ?? 0) + printed.size
+  const { faults, ...rest } = result
+  const answer = { ...rest, toMark: rest.toMark.filter((lot) => !printed.has(lot.code)) }
   const written = await writeFaults(asTenantSystem(caller, context), { receiptId: result.receiptId, faults, workerId: context.actorId }, keyFor('take-in-faults', key)).catch((error: unknown) => {
     caller.log?.warn({ err: error, receiptId: result.receiptId }, 'warehouse phone: what is not good was not written on the receipt')
     return false
