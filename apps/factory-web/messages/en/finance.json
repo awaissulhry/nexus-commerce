@@ -168,7 +168,10 @@
     "textHint": "Printed after the reason on the credit note",
     "title": "Credit note for {number}",
     "unitPrice": "Unit price",
-    "unitPriceHint": "The invoiced price or lower"
+    "unitPriceHint": "The invoiced price or lower",
+    "goSend": "Make it and send",
+    "keepDraft": "Keep it as a draft",
+    "afterSend": "10 seconds Undo. After that the credit note has its number for good and goes to the customer."
   },
   "creditReason": {
     "BILLING_ERROR": "Billing error",
@@ -1205,7 +1208,8 @@
     "money": "Deposits & payments",
     "rejected": "Rejected by SDI",
     "sdi": "SDI status",
-    "sdiDocuments": "SDI & documents"
+    "sdiDocuments": "SDI & documents",
+    "documentsOnly": "Files"
   },
   "tile": {
     "atSdi": "Waiting at SDI",

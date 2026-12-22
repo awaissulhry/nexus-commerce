@@ -1,0 +1,104 @@
+/* One invoice: the paper at reading size, its cards beside it (under it where the page is narrow). DS tokens only; the paper keeps its own colours. */
+.fw-ivf {
+  display: grid;
+  gap: var(--nds-space-16);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+.fw-ivf-paper {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+
+.fw-ivf-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+
+/* The parts of a card under each other, with room between them. */
+.fw-ivf-card > :last-child > * + * {
+  margin-top: var(--nds-space-12);
+}
+
+.fw-ivf-checks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fw-ivf-checks > li {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-8);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-md);
+}
+
+.fw-ivf-checks > li > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.fw-ivf-checks > li > svg {
+  flex: none;
+}
+
+.fw-ivf-checks > .is-ok > svg {
+  color: var(--nds-success);
+}
+
+.fw-ivf-checks > .is-warning {
+  background: var(--nds-pill-warning-bg);
+}
+
+.fw-ivf-checks > .is-stop {
+  background: var(--nds-pill-danger-bg);
+}
+
+.fw-ivf-facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+  margin: 0;
+}
+
+.fw-ivf-facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+}
+
+.fw-ivf-facts dt {
+  color: var(--nds-text-2);
+}
+
+.fw-ivf-facts dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.fw-ivf-facts > .is-sum {
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.fw-ivf-doors {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+}
+
+@media (min-width: 1024px) {
+  .fw-ivf {
+    grid-template-columns: minmax(0, 7fr) minmax(300px, 3fr);
+  }
+}

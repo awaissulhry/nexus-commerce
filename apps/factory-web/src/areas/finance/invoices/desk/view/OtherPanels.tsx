@@ -287,7 +287,8 @@ export function UnsentPanel({ press, mail, link, busy, problem, invoiceHref, wha
           ))}
         </Select>
       )}
-      <PaperWays link={link} busy={busy} onDownload={onDownload} onCopy={onCopy} onWhatsApp={whatsApp} />
+      {/* The link is the main button while no mail can go. */}
+      <PaperWays link={link} busy={busy} onDownload={onDownload} onCopy={mail?.maySend ? onCopy : undefined} onWhatsApp={whatsApp} />
       <a className="fw-fin-link" href={invoiceHref}>
         <ExternalLink size={14} aria-hidden /> {t('side.openInvoice')}
       </a>
@@ -300,9 +301,11 @@ export function PaperWays({ link, busy, onDownload, onCopy, onWhatsApp }: { read
   const t = useT('finance-desk')
   return (
     <div className="fw-ivd-ways">
-      <Button size="sm" disabled={busy !== null} aria-busy={busy === 'copy' || undefined} onClick={onCopy}>
-        <Copy size={14} aria-hidden /> {t(link ? 'unsent.copied' : 'unsent.copy')}
-      </Button>
+      {onCopy && (
+        <Button size="sm" disabled={busy !== null} aria-busy={busy === 'copy' || undefined} onClick={onCopy}>
+          <Copy size={14} aria-hidden /> {t(link ? 'unsent.copied' : 'unsent.copy')}
+        </Button>
+      )}
       <Button size="sm" disabled={busy !== null} aria-busy={busy === 'download' || undefined} onClick={onDownload}>
         <Download size={14} aria-hidden /> {t('unsent.download')}
       </Button>

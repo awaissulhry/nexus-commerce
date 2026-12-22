@@ -1,17 +1,18 @@
 'use client'
 
 import { useMemo } from 'react'
-import { ExternalLink, FileText, Mail, MoreHorizontal, Send } from 'lucide-react'
+import { ExternalLink, MoreHorizontal, Send } from 'lucide-react'
 import { BEFORE_DESIGN } from '@nexus/factory-domain/documents/look/design'
 import { Banner, Menu, type MenuItemDef } from '@nexus/ui/components'
-import { Button, Checkbox, Select, Spinner } from '@nexus/ui/primitives'
+import { Button, Spinner } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { paperOnScreen, pictureSrcOf } from '../../../../admin/documents/looks/paper/on-screen'
 import { PaperView } from '../../../../admin/documents/looks/paper/view/PaperView'
 import { dayInstant, money, romeToday, type Phrase } from '../../../_shared/model'
 import type { Look, PaperFrame } from '../api'
-import { mailProblemKey, stopWords, warningsOf, type Before, type PanelModel } from '../model'
+import { isStop, stopWords, type Before, type PanelModel } from '../model'
+import { GoesTo } from './GoesTo'
 import { PanelFrame } from './PanelFrame'
 
 /** The paper as the customer will see it, drawn by the very rules of the PDF. */
@@ -79,10 +80,8 @@ export function InvoicePanel({
         {model.problem ? <Banner tone="danger" title={f(model.problem)} action={<Button size="sm" onClick={onRetry}>{f('common.retry')}</Button>} /> : <p className="fw-fin-hint" role="status"><Spinner size={14} /> {t('side.reading')}</p>}
       </PanelFrame>
     )
-  const stops = look.problems.filter((entry) => warningsOf([entry]) === null)
+  const stops = look.problems.filter(isStop)
   const credit = look.docType === 'TD04'
-  const contact = look.mail.contacts.find((entry) => entry.id === before.contactId) ?? look.mail.contacts[0] ?? null
-  const cannotMail = look.mail.contacts.length === 0 || look.mail.problem === 'NO_RIGHT'
   const sends = before.mail || before.taxOffice
   const held = !mayIssue ? t('held.issue') : !look.ready ? t('held.repair') : null
   return (
@@ -105,24 +104,7 @@ export function InvoicePanel({
       onClose={onClose}
       foot={
         <>
-          <div className="fw-ivd-ticks">
-            <Checkbox checked={before.mail && !cannotMail} disabled={cannotMail} onChange={(event) => onBefore?.({ ...before, mail: event.target.checked })} label={<><Mail size={14} aria-hidden /> <b>{contact ? t('mail.to', { name: contact.name }) : t('mail.nobody')}</b> <span className="fw-fin-hint">{cannotMail ? t(mailProblemKey(look.mail.contacts.length === 0 ? 'NO_CONTACT' : look.mail.problem)) : t('mail.withPdf')}</span></>} />
-            {before.mail && look.mail.contacts.length > 1 && (
-              <Select size="sm" aria-label={t('mail.who')} value={contact?.id ?? ''} onChange={(event) => onBefore?.({ ...before, contactId: event.target.value })}>
-                {look.mail.contacts.map((entry) => (
-                  <option key={entry.id} value={entry.id}>
-                    {entry.name} · {entry.email}
-                  </option>
-                ))}
-              </Select>
-            )}
-            {before.mail && !cannotMail && look.mail.problem === 'NO_MAILBOX' && <p className="fw-fin-hint">{t('mail.noMailbox')}</p>}
-            {look.taxOffice === 'none' ? (
-              <p className="fw-fin-hint">{t('tax.none')}</p>
-            ) : look.taxOffice ? (
-              <Checkbox checked={before.taxOffice} onChange={(event) => onBefore?.({ ...before, taxOffice: event.target.checked })} label={<><FileText size={14} aria-hidden /> <b>{t('tax.name')}</b> <span className="fw-fin-hint">{t(look.taxOffice === 'practice' ? 'tax.practice' : 'tax.file')}</span></>} />
-            ) : null}
-          </div>
+          <GoesTo look={look} before={before} onBefore={onBefore} />
           {problem && <Banner tone="danger" title={problem.key.startsWith('finance:') ? f(problem.key.slice(8), problem.params) : t(problem.key, problem.params)} />}
           <div className="fw-ivd-go">
             {more.length > 0 && <Menu label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('side.more') }} items={[...more]} />}

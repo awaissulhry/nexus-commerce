@@ -272,7 +272,12 @@
   }
 
   .fw-ivd-back {
-    display: inline-flex;
+    display: flex;
+    flex-basis: 100%;
+  }
+
+  .fw-ivd-side-head {
+    flex-wrap: wrap;
   }
 }
 

@@ -351,7 +351,7 @@ export function journeyOf(invoice: Pick<Invoice, 'status' | 'docType' | 'openAmo
 export type NextKind = 'issue' | 'send' | 'fix' | 'sendAgain' | 'recordPayment'
 
 /** The band's primary by state, and why it waits for this person (or null). */
-export function nextStepOf(invoice: Pick<Invoice, 'status' | 'docType' | 'openAmount' | 'filesPending'>, sdi: Pick<Sdi, 'state' | 'canSend'> | null, can: FinanceAbilities, checks: Pick<Checks, 'ready' | 'problems'> | null): { kind: NextKind | null; held: Phrase | null } {
+export function nextStepOf(invoice: Pick<Invoice, 'status' | 'docType' | 'openAmount' | 'filesPending'>, sdi: Pick<Sdi, 'state' | 'canSend'> | null, can: FinanceAbilities, checks: Pick<Checks, 'ready' | 'problems'> | null, /** The company has no connection to the tax office. */ noTaxOffice = false): { kind: NextKind | null; held: Phrase | null } {
   const status = invoice.status
   if (status === 'DRAFT') {
     if (!can.issueInvoices) return { kind: 'issue', held: phrase('held.noIssue') }
@@ -361,9 +361,9 @@ export function nextStepOf(invoice: Pick<Invoice, 'status' | 'docType' | 'openAm
   }
   const action = sdi?.state.next.action ?? null
   if (status === 'REJECTED' || action === 'FIX_AND_RESEND') return { kind: 'fix', held: can.issueInvoices ? null : phrase('held.noIssue') }
-  if (status === 'ISSUED' || action === 'SEND') return { kind: 'send', held: !can.issueInvoices ? phrase('held.noIssue') : sdi && !sdi.canSend ? phrase('held.sdiNotNow') : null }
-  if (status === 'ERROR' || action === 'SEND_AGAIN') return { kind: 'sendAgain', held: !can.issueInvoices ? phrase('held.noIssue') : sdi && !sdi.canSend ? phrase('held.sdiNotNow') : null }
-  if ((status === 'DELIVERED' || status === 'NOT_DELIVERABLE' || status === 'SENT') && PAYABLE.includes(invoice.docType) && (invoice.openAmount ?? 0) > 0) {
+  if (!noTaxOffice && (status === 'ISSUED' || action === 'SEND')) return { kind: 'send', held: !can.issueInvoices ? phrase('held.noIssue') : sdi && !sdi.canSend ? phrase('held.sdiNotNow') : null }
+  if (!noTaxOffice && (status === 'ERROR' || action === 'SEND_AGAIN')) return { kind: 'sendAgain', held: !can.issueInvoices ? phrase('held.noIssue') : sdi && !sdi.canSend ? phrase('held.sdiNotNow') : null }
+  if ((noTaxOffice || status === 'DELIVERED' || status === 'NOT_DELIVERABLE' || status === 'SENT') && PAYABLE.includes(invoice.docType) && (invoice.openAmount ?? 0) > 0) {
     return { kind: 'recordPayment', held: can.recordPayments ? null : phrase('held.noRecord') }
   }
   return { kind: null, held: null }

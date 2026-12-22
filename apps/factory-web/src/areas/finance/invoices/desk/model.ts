@@ -1,3 +1,4 @@
+import { ISSUE_WARNING_CODES } from '@nexus/factory-domain/invoicing/checks'
 import { onePerCustomer } from '@nexus/factory-domain/invoicing/presses/rules'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
 import { checkOf, type FinanceAbilities, type Phrase } from '../../_shared/model'
@@ -104,7 +105,9 @@ export interface Before {
 /** How the ticks stand first: the mail when it can go, the tax office only when the company is linked to it. */
 export const beforeOf = (look: Look): Before => ({ contactId: look.mail.contacts[0]?.id ?? null, mail: look.mail.contacts.length > 0 && look.mail.problem !== 'NO_RIGHT', taxOffice: look.taxOffice === 'linked' || look.taxOffice === 'practice', message: '' })
 
-/** A stop said at once, with the place that repairs it; a warning goes along and asks nothing here. */
+/** A warning asks for a reason at the press; everything else stops the invoice until it is repaired. */
+export const isStop = (problem: { readonly code: string }): boolean => !ISSUE_WARNING_CODES.includes(problem.code)
+/** A stop said at once, with the place that repairs it. */
 export const stopWords = (problem: PressProblem): { readonly key: string; readonly fix: ReturnType<typeof checkOf>['fix'] } => checkOf(problem)
 
 const MAIL_PROBLEMS = ['NO_MAILBOX', 'NO_CONTACT', 'BOUNCED', 'NO_PAPER', 'NO_RIGHT', 'REFUSED'] as const

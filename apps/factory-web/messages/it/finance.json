@@ -168,7 +168,10 @@
     "textHint": "Stampato dopo il motivo nella nota di credito",
     "title": "Nota di credito per {number}",
     "unitPrice": "Prezzo unitario",
-    "unitPriceHint": "Il prezzo fatturato o meno"
+    "unitPriceHint": "Il prezzo fatturato o meno",
+    "goSend": "Fai e invia",
+    "keepDraft": "Tienila come bozza",
+    "afterSend": "10 secondi per annullare. Dopo la nota di credito ha il suo numero per sempre e va al cliente."
   },
   "creditReason": {
     "BILLING_ERROR": "Errore di fatturazione",
@@ -1205,7 +1208,8 @@
     "money": "Acconti e incassi",
     "rejected": "Scartata dallo SDI",
     "sdi": "Stato SDI",
-    "sdiDocuments": "SDI e documenti"
+    "sdiDocuments": "SDI e documenti",
+    "documentsOnly": "File"
   },
   "tile": {
     "atSdi": "In attesa presso lo SDI",
