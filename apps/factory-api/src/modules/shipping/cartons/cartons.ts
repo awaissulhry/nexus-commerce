@@ -4,11 +4,13 @@ import { isParcelPackaging, overweight } from '@nexus/factory-domain/shipping/pa
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { parcelMeasureProblems } from '@nexus/factory-domain/shipping/shipments'
 import { command, type CommandCaller } from '../../../core/command'
+import { codeOf, nameRefOf } from '../../production/baskets/read'
 import { floorUnreleasedReason, lockCells, tenantOf, type PackCallers } from '../cells'
 import { readShipment } from '../store'
+import { basketOutOfCarton, changeBasketOfLabel } from './baskets'
 import { benchShipment, changeContents, moveGarment, pieceOf, refused, refuseIfHeld } from './garments'
 import { printMarks } from './marks'
-import { benchView, cartonLinesOf, cartonParcelsOf, defaultCartonFor, draftLabelsDue, pdfPrintedBoxes, readBench, renumberCartons, scannedOf } from './store'
+import { benchView, cartonLinesOf, cartonParcelsOf, defaultCartonFor, draftLabelsDue, pdfPrintedBoxes, readBench, renumberCartons, scannedOf, settleBaskets } from './store'
 
 /**
  * The packing bench's cartons (B-W2b-384; LOG-007, LOG-010, LOG-013, LOG-008; design floor.pack "Scan into the carton",
@@ -17,8 +19,8 @@ import { benchView, cartonLinesOf, cartonParcelsOf, defaultCartonFor, draftLabel
  *   getBench            the bench's view (shipping.pack; office and the site's floor): the size grid, the cartons and
  *                       their contents with serials and batches, the open carton, the packaging to choose and the default
  *   getShipmentCartons  the same for the office's shipment record (shipping.view)
- *   takeOut             one garment out of a carton (its serial, SKU, barcode or batch label): back to its cell's loose line,
- *                       its serial out of the shipment; a closed carton opens again
+ *   takeOut             one garment out of a carton (its serial, SKU, barcode or batch label), or every garment of a basket (its
+ *                       card): back to its cell's loose line, its serial out of the shipment; a closed carton opens again
  *   closeCarton         stores the carton's contents: every garment of it scanned, its packaging (the one chosen, its own,
  *                       or the default for its garments; a carton, box or pallet in use of the shipment's company), its gross
  *                       weight when given, its number "n of N" (the other closed cartons take the count); then prints its
@@ -41,10 +43,11 @@ export async function getShipmentCartons(callers: PackCallers, shipmentId: strin
   return caller.withClient((client) => benchView(client, shipment, pdfPrinted))
 }
 
-/** shipping.pack: one scanned garment out of the carton. */
+/** shipping.pack: one scanned garment, or a whole basket by its card, out of the carton. */
 export async function takeOut(callers: PackCallers, shipmentId: string, parcelId: string, body: { version?: number | undefined; code: string; cellId?: string | undefined }, idempotencyKey?: string) {
   const { caller } = callers
   const { shipment } = await benchShipment(caller, shipmentId)
+  const code = nameRefOf(body.code) ? await codeOf(caller, body.code.trim(), shipment.siteId) : body.code
   const floorReason = await floorUnreleasedReason(callers, shipment.id)
   const pdfPrinted = await pdfPrintedBoxes(callers, shipment.id)
   const { result } = await command(caller, { name: 'shipping.takeOutOfCarton', idempotencyKey, input: { shipmentId, parcelId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } }, async (tools) => {
@@ -56,21 +59,31 @@ export async function takeOut(callers: PackCallers, shipmentId: string, parcelId
     if (!carton) throw new NotFoundError('Carton not found in this shipment.')
     if (carton.labelled) refused(cartonRefusal('CARTON_LABELLED', { seq: carton.seq }))
     const lines = cartonLinesOf(bench)
-    const piece = await pieceOf(tools.tx, body.code, body.cellId ?? null, bench.lines)
+    const piece = await pieceOf(tools.tx, code, body.cellId ?? null, bench.lines)
     if (!piece) refused({ code: 'UNKNOWN_CODE', message: `Code ${body.code.trim()} is not a garment label of this factory: no serial, SKU, barcode or batch has it.` })
-    // A serial in this carton is taken out whatever its state now; any other piece must be one this shipment carries.
-    const inThisCarton = piece.kind === 'SERIAL' && piece.onThisShipment && piece.parcelId === carton.id
-    const cells = inThisCarton ? { ok: true as const, cellIds: [piece.cellId] } : cellsOfPiece(piece, lines, (id) => parcels.find((parcel) => parcel.id === id)?.seq ?? null)
-    if (!cells.ok) refused(cells.refusal)
-    const decided = takeOutOf(lines, cells.cellIds, carton.id, piece.kind === 'SERIAL' ? { serialLineId: piece.shipmentLineId, serialParcelId: piece.parcelId } : { serialLineId: null, serialParcelId: null }, piece.kind === 'SERIAL' ? `Serial ${piece.serial}` : `Code ${body.code.trim()}`)
-    if (!decided.ok) refused(decided.refusal)
-    const line = bench.lines.find((entry) => entry.id === decided.out.lineId)!
-    await lockCells(tools.tx, tenantOf(tools.context), [line.workOrderSizeId])
-    // Its contents and its serial first (a line is removed only without contents), then the garment back to the loose line.
-    await changeContents(tools, current, { id: line.id, parcelId: carton.id, size: line.size }, -1)
-    if (piece.kind === 'SERIAL') await tools.tx.garmentSerial.update({ where: { id: piece.serialId }, data: { shipmentLineId: null, version: { increment: 1 } }, select: { id: true } })
-    const into = decided.out.intoLineId ? bench.lines.find((entry) => entry.id === decided.out.intoLineId)! : null
-    const holder = await moveGarment(tools, current, line, into, null, decided.out.whole, floorReason)
+    const outOf = async (): Promise<{ readonly cellId: string; readonly fromLineId: string; readonly toLineId: string; readonly quantity: number }> => {
+      if (piece.kind === 'BASKET') {
+        await lockCells(tools.tx, tenantOf(tools.context), [piece.cellId])
+        return { cellId: piece.cellId, ...(await basketOutOfCarton(tools, current, piece, carton.id, floorReason)) }
+      }
+      // A serial in this carton is taken out whatever its state now; any other piece must be one this shipment carries.
+      const inThisCarton = piece.kind === 'SERIAL' && piece.onThisShipment && piece.parcelId === carton.id
+      const cells = inThisCarton ? { ok: true as const, cellIds: [piece.cellId] } : cellsOfPiece(piece, lines, (id) => parcels.find((parcel) => parcel.id === id)?.seq ?? null)
+      if (!cells.ok) refused(cells.refusal)
+      const decided = takeOutOf(lines, cells.cellIds, carton.id, piece.kind === 'SERIAL' ? { serialLineId: piece.shipmentLineId, serialParcelId: piece.parcelId } : { serialLineId: null, serialParcelId: null }, piece.kind === 'SERIAL' ? `Serial ${piece.serial}` : `Code ${body.code.trim()}`)
+      if (!decided.ok) refused(decided.refusal)
+      const line = bench.lines.find((entry) => entry.id === decided.out.lineId)!
+      await lockCells(tools.tx, tenantOf(tools.context), [line.workOrderSizeId])
+      // Its contents and its serial first (a line is removed only without contents), then the garment back to the loose line.
+      await changeContents(tools, current, { id: line.id, parcelId: carton.id, size: line.size }, -1)
+      if (piece.kind === 'SERIAL') await tools.tx.garmentSerial.update({ where: { id: piece.serialId }, data: { shipmentLineId: null, version: { increment: 1 } }, select: { id: true } })
+      const into = decided.out.intoLineId ? bench.lines.find((entry) => entry.id === decided.out.intoLineId)! : null
+      const holder = await moveGarment(tools, current, line, into, null, decided.out.whole, floorReason)
+      if (piece.kind === 'SERIAL') await changeBasketOfLabel(tools, current, carton.id, piece, -1)
+      else await settleBaskets(tools.tx, current.id)
+      return { cellId: line.workOrderSizeId, fromLineId: line.id, toLineId: holder.id, quantity: 1 }
+    }
+    const out = await outOf()
     // A closed carton opens again: its contents changed, so its number and marks no longer say what it holds.
     const reopened = carton.closed
     if (reopened) await tools.tx.parcel.update({ where: { id: carton.id }, data: { cartonNumber: null, cartonCount: null, marksPrintedAt: null, version: { increment: 1 } }, select: { id: true } })
@@ -81,11 +94,11 @@ export async function takeOut(callers: PackCallers, shipmentId: string, parcelId
       recordId: current.id,
       companyId: current.companyId,
       siteId: current.siteId,
-      after: { code: body.code.trim(), kind: piece.kind, parcelId: carton.id, cartonSeq: carton.seq, fromLineId: line.id, toLineId: holder.id, serialId: piece.kind === 'SERIAL' ? piece.serialId : null, reopened },
+      after: { code: body.code.trim(), kind: piece.kind, parcelId: carton.id, cartonSeq: carton.seq, fromLineId: out.fromLineId, toLineId: out.toLineId, quantity: out.quantity, serialId: piece.kind === 'SERIAL' ? piece.serialId : null, reopened },
     })
     tools.emit({ type: 'shipment.packing_changed', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, status: current.status, change: piece.kind === 'SERIAL' ? 'serials' : 'lines', partyId: current.partyId /* B-SA-004 */ } })
     const after = (await readShipment(tools.tx, current.id))!
-    return { takenOut: { parcelId: carton.id, cartonSeq: carton.seq, cellId: line.workOrderSizeId, serialId: piece.kind === 'SERIAL' ? piece.serialId : null, reopened }, bench: await benchView(tools.tx, after, pdfPrinted) }
+    return { takenOut: { parcelId: carton.id, cartonSeq: carton.seq, cellId: out.cellId, serialId: piece.kind === 'SERIAL' ? piece.serialId : null, quantity: out.quantity, reopened }, bench: await benchView(tools.tx, after, pdfPrinted) }
   })
   return result
 }

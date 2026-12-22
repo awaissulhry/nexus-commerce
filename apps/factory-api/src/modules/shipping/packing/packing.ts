@@ -145,7 +145,7 @@ type Change = 'lines' | 'parcels' | 'serials' | 'status'
 type PackingView = Awaited<ReturnType<typeof packingView>>
 
 /** One packing command on the shipment, answered with the packing view after it. */
-async function packCommand<Extra extends object = Record<never, never>>(
+export async function packCommand<Extra extends object = Record<never, never>>(
   caller: CommandCaller,
   shipmentId: string,
   spec: { name: `shipping.${string}`; idempotencyKey: string | undefined; input: object; version: number | undefined; change: Change },
@@ -401,7 +401,8 @@ export async function unpackSerial(caller: CommandCaller, shipmentId: string, se
 
 // ---- DRAFT ⇄ PACKED -------------------------------------------------------------------------------------------------
 
-async function move(tools: CommandTools, shipment: ShipmentHeader, from: 'DRAFT' | 'PACKED', to: 'DRAFT' | 'PACKED', override?: OverrideInput) {
+/** DRAFT ⇄ PACKED inside a packing command (../packing-phone opens a box of a packed shipment again with it). */
+export async function moveInCommand(tools: CommandTools, shipment: ShipmentHeader, from: 'DRAFT' | 'PACKED', to: 'DRAFT' | 'PACKED', override?: OverrideInput) {
   await lockedStatus(tools, shipment.id, [from], to === 'PACKED' ? 'it is packed' : 'it is unpacked')
   let warnings: CheckResult[] = []
   // Box labels (2026-12-22): the office's own boxes take their number here; unpacked, they are open again.
@@ -428,12 +429,12 @@ async function move(tools: CommandTools, shipment: ShipmentHeader, from: 'DRAFT'
 
 /** shipping.pack: DRAFT → PACKED once every garment is in a weighed parcel (and every serial-tracked garment has its serial). */
 export async function packShipment(caller: CommandCaller, shipmentId: string, body: { version?: number | undefined; override?: OverrideInput | undefined }, idempotencyKey?: string) {
-  return packCommand(caller, shipmentId, { name: 'shipping.packShipment', idempotencyKey, input: body, version: body.version, change: 'status' }, (tools, shipment) => move(tools, shipment, 'DRAFT', 'PACKED', body.override))
+  return packCommand(caller, shipmentId, { name: 'shipping.packShipment', idempotencyKey, input: body, version: body.version, change: 'status' }, (tools, shipment) => moveInCommand(tools, shipment, 'DRAFT', 'PACKED', body.override))
 }
 
 /** shipping.pack: PACKED → DRAFT, to change the packing, while no carrier label and no live DDT name it. */
 export async function unpackShipment(caller: CommandCaller, shipmentId: string, body: { version?: number | undefined }, idempotencyKey?: string) {
-  return packCommand(caller, shipmentId, { name: 'shipping.unpackShipment', idempotencyKey, input: body, version: body.version, change: 'status' }, (tools, shipment) => move(tools, shipment, 'PACKED', 'DRAFT'))
+  return packCommand(caller, shipmentId, { name: 'shipping.unpackShipment', idempotencyKey, input: body, version: body.version, change: 'status' }, (tools, shipment) => moveInCommand(tools, shipment, 'PACKED', 'DRAFT'))
 }
 
 // ---- the office's documents on the station's printer (SCR-098 "Documents") ------------------------------------------

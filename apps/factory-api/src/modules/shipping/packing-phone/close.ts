@@ -1,0 +1,78 @@
+import { DomainError } from '@nexus/factory-domain/core/errors'
+import { openAgainRefusal, OPEN_AGAIN_WORDS } from '@nexus/factory-domain/shipping/packing/phone'
+import type { CommandCaller } from '../../../core/command'
+import { closeCarton } from '../cartons/cartons'
+import { printMarks } from '../cartons/marks'
+import type { PackCallers } from '../cells'
+import { liveDdtOf } from '../ddt/store'
+import { moveInCommand, packCommand, packShipment } from '../packing/packing'
+import { finishBaskets, type BasketsFinished } from './baskets'
+import { phoneBox, phoneShipment } from './read'
+
+/**
+ * "Close and print": one press ends a box. It is closed with its weight and its packaging, its label with the QR code goes to the label
+ * printer, its baskets are through packing (with the press the packer says that every piece has its hang tag, its paper and its bag), and
+ * when nothing is left to pack the shipment is packed: the office prints the delivery note and sends it. Every step is the command the
+ * other screens use, each with its own part of this press's key, so a press sent again over a bad network does nothing twice.
+ *
+ * Not marked packed: a package that waits for a piece (it joins when quality releases it), and a shipment with pieces still outside.
+ *
+ * "Open the box again" is the way back: the box takes pieces again, a packed shipment is a draft again, and the printed label is not good
+ * any more (the next close prints a new one). Until something official names it: the delivery note, or a bought courier label.
+ */
+
+export interface CloseBox {
+  readonly grossWeightKg: string
+  readonly packagingTypeId?: string | undefined
+}
+
+export async function closeBox(callers: PackCallers & { readonly system: (tenantId: string) => CommandCaller }, shipmentId: string, parcelId: string, body: CloseBox, key: string) {
+  const { caller } = callers
+  const { system } = await phoneShipment(caller, shipmentId)
+  const { closed, marks, bench } = await closeCarton(callers, shipmentId, parcelId, { grossWeightKg: body.grossWeightKg, ...(body.packagingTypeId ? { packagingTypeId: body.packagingTypeId } : {}) }, `${key}.close`)
+  const baskets: BasketsFinished = await finishBaskets(caller, system, shipmentId, key)
+  const waits = (await phoneBox(callers, shipmentId)).box.waits
+  let packed = bench.shipment.status === 'PACKED'
+  let problem: string | null = null
+  if (!packed && waits === null && !bench.problems.some((entry) => entry !== 'MARKS_NOT_PRINTED')) {
+    try {
+      await packShipment(caller, shipmentId, {}, `${key}.pack`)
+      packed = true
+    } catch (error) {
+      if (!(error instanceof DomainError)) throw error
+      problem = error.message
+    }
+  }
+  // Boxes closed before it say another "1 of N" now: their labels print again with this press, to go over the old ones.
+  let again: { readonly jobId: string; readonly parcelId: string }[] = []
+  if (packed && bench.problems.includes('MARKS_NOT_PRINTED') && marks.printed) {
+    try {
+      again = (await printMarks(callers, shipmentId, {}, `${key}.again`)).jobs
+    } catch (error) {
+      if (!(error instanceof DomainError)) throw error
+    }
+  }
+  return {
+    closed: { boxId: closed.parcelId, box: closed.cartonNumber, boxes: closed.cartonCount, pieces: closed.garments, overweight: closed.warnings.includes('OVERWEIGHT') },
+    label: { printed: marks.printed, jobs: [...marks.jobIds.map((jobId) => ({ jobId, boxId: closed.parcelId })), ...again.filter((job) => job.parcelId !== closed.parcelId).map((job) => ({ jobId: job.jobId, boxId: job.parcelId }))], problem: marks.problem?.message ?? null },
+    baskets,
+    packed,
+    problem,
+    ...(await phoneBox(callers, shipmentId)),
+  }
+}
+
+export async function openBoxAgain(callers: PackCallers, shipmentId: string, parcelId: string, key: string) {
+  const { caller } = callers
+  await phoneShipment(caller, shipmentId)
+  await packCommand(caller, shipmentId, { name: 'shipping.openBoxAgain', idempotencyKey: key, input: { parcelId }, version: undefined, change: 'parcels' }, async (tools, shipment) => {
+    const parcel = await tools.tx.parcel.findFirst({ where: { id: parcelId, shipmentId: shipment.id }, select: { id: true, seq: true, cartonNumber: true, cartonCount: true, trackingNumber: true, labelledAt: true } })
+    const labelled = (await tools.tx.parcel.count({ where: { shipmentId: shipment.id, OR: [{ trackingNumber: { not: null } }, { labelledAt: { not: null } }] } })) > 0
+    const refusal = parcel === null ? 'NOT_CLOSED' : openAgainRefusal({ status: shipment.status, closed: parcel.cartonNumber !== null, note: (await liveDdtOf(tools.tx, shipment.id)) !== null, courierLabel: labelled })
+    if (refusal || !parcel) throw new DomainError('conflict', OPEN_AGAIN_WORDS[refusal ?? 'NOT_CLOSED'], [{ path: `refusal/${refusal ?? 'NOT_CLOSED'}`, message: OPEN_AGAIN_WORDS[refusal ?? 'NOT_CLOSED'] }])
+    if (shipment.status === 'PACKED') await moveInCommand(tools, shipment, 'PACKED', 'DRAFT')
+    await tools.tx.parcel.update({ where: { id: parcel.id }, data: { cartonNumber: null, cartonCount: null, marksPrintedAt: null, version: { increment: 1 } }, select: { id: true } })
+    tools.audit({ action: 'shipping.openBoxAgain', recordType: 'Parcel', recordId: parcel.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { cartonNumber: parcel.cartonNumber, cartonCount: parcel.cartonCount }, after: { shipmentId: shipment.id, seq: parcel.seq, cartonNumber: null } })
+  })
+  return phoneBox(callers, shipmentId)
+}
