@@ -59,7 +59,7 @@ export const portalTaskSchema = z.object({
   canUndo: z.boolean(),
   // owr-s1-19 (owr-s3-21 § 4, not landed yet; optional: absent = undefined): the CUSTOMER's own number the label names (never SO- / QT- /
   // RQ-; null: none, or none yet) and what the label says after it (null: nothing). Read by nobody yet (S2's Home will).
-  yours: z.object({ kind: z.enum(['ORDER', 'QUOTE', 'REQUEST']), seq: z.number(), words }).nullable().optional(),
+  yours: z.object({ kind: z.enum(['ORDER', 'QUOTE', 'REQUEST', 'RETURN', 'COMPLAINT']), seq: z.number(), words }).nullable().optional(),
   detail: words.nullable().optional(),
   // owr-s2-43 (S1's yes; owr-s3-22 #2514): the approval's kind (its code) when the task answers one of the party's own approvals; ABSENT on
   // every other task (no key). The order page reads it (order-tasks: its rows); nothing guesses the kind from the label's words any more.

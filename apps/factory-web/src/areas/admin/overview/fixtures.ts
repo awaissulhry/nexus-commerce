@@ -10,7 +10,7 @@ import { standardReasonsOf } from '@nexus/factory-domain/reasons/standard'
 import { READY_DEPARTMENTS, readyNames, type ReadyDepartment } from '@nexus/factory-domain/production/departments/ready'
 import { defineDesignScreen } from '../../../lib/design/design-screen'
 import type { DepartmentAnswer } from '../../../lib/department/model'
-import { navPages, OFFICE_NAV, OFFICE_PAGES, officeNavFor } from '../../../shell/nav/office-nav'
+import { navAddresses, OFFICE_NAV, OFFICE_PAGES, officeNavFor } from '../../../shell/nav/office-nav'
 import { GROUPS, settingsFor } from '../../../shell/palette/find-list'
 import { brand, login, MOTO, VERA } from '../../sales/customers/logins/fixtures'
 import type { SettingsFacts } from '../settings/api'
@@ -154,7 +154,7 @@ export const LOGINS = { mailReady: false, codeUntil: null, rulesMissing: [], bra
 
 /** The owner holds every right. */
 const every = (): boolean => true
-export const contextOf = (can: (right: string) => boolean = every, locale = 'en'): CardContext => ({ can, prefix: PREFIX, opens: new Set(navPages(officeNavFor(can, OFFICE_NAV)).map((page) => page.href)), locale, now: new Date(NOW) })
+export const contextOf = (can: (right: string) => boolean = every, locale = 'en'): CardContext => ({ can, prefix: PREFIX, opens: navAddresses(officeNavFor(can, OFFICE_NAV)), locale, now: new Date(NOW) })
 
 /** The page's model, as the container builds it from the reads. */
 function model(facts: OverviewFacts, extra: Partial<OverviewViewModel> = {}, more: SettingsFacts = BARE, can: (right: string) => boolean = every, logins: typeof LOGINS = { ...LOGINS, brands: [] }): OverviewViewModel {

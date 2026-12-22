@@ -10,7 +10,7 @@ import { CATALOGUE, createTranslator } from '../../../lib/i18n/messages'
 import { useLocale } from '../../../lib/i18n/provider'
 import { companyPrefix, usesPart } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
-import { navPages, OFFICE_NAV, OFFICE_PAGES, officeNavFor } from '../../../shell/nav/office-nav'
+import { navAddresses, OFFICE_NAV, OFFICE_PAGES, officeNavFor } from '../../../shell/nav/office-nav'
 import { actsFor, GROUPS, settingsFor, type CardId } from '../../../shell/palette/find-list'
 import { NewBrand } from '../../sales/customers/new-brand/NewBrand'
 import { BankWindow, type BankOf } from '../new-company/BankWindow'
@@ -123,7 +123,7 @@ export function AdminOverview() {
   // ---- the cards: which this person may change something on, each from the facts
   const context = useMemo<CardContext>(() => {
     const can = (right: string) => held.has(right)
-    return { can, prefix, opens: new Set(navPages(officeNavFor(can, OFFICE_NAV)).map((page) => page.href)), locale, now: readAt }
+    return { can, prefix, opens: navAddresses(officeNavFor(can, OFFICE_NAV)), locale, now: readAt }
   }, [held, prefix, locale, readAt])
   const shown = useMemo(() => new Set(cardsFor(context.can)), [context])
   // The rules that are not the usual ones, beside the settings they stand on (the company's, and the site's of the top bar or the first one).

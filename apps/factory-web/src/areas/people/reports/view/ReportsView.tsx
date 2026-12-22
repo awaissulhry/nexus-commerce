@@ -451,7 +451,7 @@ function DayDialog({ read, prefix, actions }: { read: ReportRead<DayRecord>; pre
             columns={[t('day.when'), t('day.who'), t('day.change'), t('day.why')]}
             align={[undefined, undefined, undefined, 'left']}
             stackOnPhone
-            rows={day.corrections.map((entry) => ({ id: entry.id, cells: [formatDateTime(entry.at, { locale, timeZone: TIME_ZONE }), entry.by, `${hours(entry.minutesBefore, locale)} → ${hours(entry.minutesAfter, locale)}`, entry.reason] }))}
+            rows={day.corrections.map((entry) => ({ id: entry.id, cells: [formatDateTime(entry.at, { locale, timeZone: TIME_ZONE }), entry.by ?? '—', `${hours(entry.minutesBefore, locale)} → ${hours(entry.minutesAfter, locale)}`, entry.reason] }))}
           />
         </div>
       )}

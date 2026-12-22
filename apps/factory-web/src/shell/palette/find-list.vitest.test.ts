@@ -3,7 +3,7 @@ import { FACTORY_PERMISSIONS } from '@nexus/factory-domain/auth/permissions/cata
 import { ROLE_TEMPLATES } from '@nexus/factory-domain/auth/roles/templates'
 import { LOCALES } from '../../lib/i18n/locales'
 import { CATALOGUE, createTranslator } from '../../lib/i18n/messages'
-import { navPages, OFFICE_NAV, officeNavFor } from '../nav/office-nav'
+import { navAddresses, navPages, OFFICE_NAV, officeNavFor } from '../nav/office-nav'
 import { ACTS, actsFor, CARDS, findAmong, findScore, foldWords, GROUPS, oneTypo, SETTINGS, settingsFor, type Findable } from './find-list'
 import { findTexts } from './find-words'
 
@@ -20,7 +20,7 @@ const rightsOf = (key: string) => {
 describe('the list', () => {
   it('names each setting once, on a page the menu has, with a right that exists', () => {
     expect(new Set(SETTINGS.map((entry) => entry.id)).size).toBe(SETTINGS.length)
-    const pages = new Set(navPages(OFFICE_NAV).map((page) => page.href))
+    const pages = navAddresses(OFFICE_NAV)
     for (const entry of SETTINGS) {
       expect(pages.has(entry.page), `${entry.id}: ${entry.page}`).toBe(true)
       // A rule about money needs the right to see that money (a grain of the person's roles, not a permission).
@@ -76,7 +76,7 @@ describe('only what the person may open', () => {
   it('each role finds a setting exactly when its page is in the menu of the role', () => {
     for (const role of officeRoles) {
       const can = rightsOf(role.key)
-      const open = new Set(navPages(officeNavFor(can)).map((page) => page.href))
+      const open = navAddresses(officeNavFor(can))
       const found = settingsFor(can, 'c1').map((entry) => entry.id)
       expect(found, role.key).toEqual(SETTINGS.filter((entry) => open.has(entry.page) && (!entry.needs || can(entry.needs))).map((entry) => entry.id))
     }
@@ -127,7 +127,7 @@ describe('what can be started', () => {
     expect(officeRoles.length).toBeGreaterThanOrEqual(16)
     for (const role of officeRoles) {
       const can = rightsOf(role.key)
-      const open = new Set(navPages(officeNavFor(can)).map((page) => page.href))
+      const open = navAddresses(officeNavFor(can))
       for (const act of actsFor(can)) {
         const entry = ACTS.find((one) => one.id === act.id)!
         expect(open.has(entry.page), `${role.key} ${act.id}`).toBe(true)

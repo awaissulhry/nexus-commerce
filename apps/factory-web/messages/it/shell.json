@@ -814,32 +814,16 @@
       "settings": {
         "label": "Impostazioni",
         "sub": "società, accessi, regole"
+      },
+      "payOffice": {
+        "label": "Ufficio paghe",
+        "sub": "il file che serve ogni mese"
       }
     },
     "tab": {
       "byArea": "Per area",
       "offers": "Offerte",
-      "now": "Adesso",
-      "byCustomer": "Per cliente",
-      "repairs": "Riparazioni",
-      "checksDue": "Controlli in scadenza",
-      "safetyPapers": "Documenti di sicurezza",
-      "doWeAgree": "Siamo d’accordo?",
-      "notPaid": "Non pagate",
-      "cameIn": "Incassato",
-      "weMustPay": "Da pagare",
-      "planAgainstReal": "Previsto e reale",
-      "everybody": "Tutti",
-      "toSend": "Da spedire",
-      "inOurWarehouse": "Nel nostro magazzino",
-      "deliveries": "Consegne",
-      "history": "Storico",
-      "toBuy": "Da comprare",
-      "ordered": "Ordinato",
-      "badDeliveries": "Consegne sbagliate",
-      "toDecide": "Da decidere",
-      "onHold": "Bloccati",
-      "missing": "Mancanti"
+      "notPaid": "Non pagate"
     }
   },
   "bell": {

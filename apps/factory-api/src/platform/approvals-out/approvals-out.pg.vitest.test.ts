@@ -456,7 +456,7 @@ describe('withdrawn and expired requests open nothing', () => {
     expect(page.may.answer).toBe(true)
     await viaLink(token, 'POST', '/link/approval/approve?language=en', { decision: 'APPROVED', typedName: 'Anna Demo' })
     expect(await one('SELECT status FROM "ApprovalRequest" WHERE id = $1', [made.request.id])).toEqual({ status: 'APPROVED' })
-    expect(await one(`SELECT after->>'late' AS late FROM "AuditLog" WHERE "recordType" = 'ApprovalRequest' AND "recordId" = $1 AND after->>'status' = 'APPROVED'`, [made.request.id])).toEqual({ late: 'true' })
+    expect(await one(`SELECT after->>'late' AS late FROM "AuditLog" WHERE "recordType" = 'ApprovalRequest' AND "recordId" = $1 AND action = 'approvalsOut.answer' AND after->>'status' = 'APPROVED'`, [made.request.id])).toEqual({ late: 'true' })
     expect((await as(owner, 'GET', `/approvals-out/${made.request.id}`)).request.answer).toMatchObject({ late: true })
     // A request expired before (EXPIRED never changes again) stays closed: its answer is refused in words.
     const old = await as(owner, 'POST', '/approvals-out', { kind: 'LEATHER', recordType: 'SalesOrder', recordId: pricing.money.sales.orderId, email: BRAND_QA, question: 'Approve the other grain.', fileIds: [photo], send: false }, 201)
