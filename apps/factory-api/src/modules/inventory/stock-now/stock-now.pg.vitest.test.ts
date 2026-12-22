@@ -640,7 +640,8 @@ describe('the second person of a big count', { timeout: 120_000 }, () => {
     // 400 zips are worth less than the limit, twice 400 are not.
     const first = await countRack('warehouse', start - 400)
     expect(first.waits).toBeNull()
-    vi.setSystemTime(new Date(Date.now() + 3 * 86_400_000))
+    // The made-up clock stays behind the database's: it refuses a place blocked in the future.
+    vi.setSystemTime(new Date(Date.now() + 86_400_000))
     const again = await countRack('warehouse', start - 800)
     expect(again.waits).toBe('SECOND_PERSON')
     expect(await zipsAt(RACK)).toBe(start - 400)
@@ -656,7 +657,6 @@ describe('the second person of a big count', { timeout: 120_000 }, () => {
   })
 
   it('a count that needed a yes goes back with a yes: one press asks, nothing moves before, and it is asked once', async () => {
-    vi.setSystemTime(new Date(Date.now() + 31 * 86_400_000))
     await adjust(RACK, '5000')
     const start = await zipsAt(RACK)
     const big = await countRack('warehouse', 100)
