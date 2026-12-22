@@ -24,17 +24,19 @@ describe('the report of a call for a person who is hurt', () => {
   })
 
   it('asks for a report unless the one who called took it back before anybody stood there', () => {
-    const solved = { status: 'SOLVED', lapsed: false, callerId: 'a', closedById: null, helped: false }
+    const solved = { status: 'SOLVED', lapsed: false, callerId: 'a', closedById: null, helped: false, calledTwice: false }
     const back = { ...solved, status: 'CANCELLED', closedById: 'a' }
     expect(asksForReport(solved)).toBe(true)
     expect(asksForReport(back)).toBe(false)
     expect([asksForReport({ ...back, helped: true }), takenBackWithHelp({ ...back, helped: true }), calledOffByAnother(back)]).toEqual([true, true, false])
+    // They had called before in the same accident: taking back the last call says nothing of the first.
+    expect([asksForReport({ ...back, calledTwice: true }), asksForReport({ ...back, calledTwice: true, helped: true })]).toEqual([true, true])
     // Somebody else, the system, or nobody known.
     expect([asksForReport({ ...back, closedById: 'b' }), takenBackWithHelp({ ...back, closedById: 'b', helped: true })]).toEqual([true, false])
     expect(asksForReport({ ...back, lapsed: true })).toBe(true)
     expect(asksForReport({ ...back, callerId: null, closedById: null })).toBe(true)
     // Still open: nothing yet.
-    expect(asksForReport({ ...solved, status: 'SENT', helped: true })).toBe(false)
+    expect([asksForReport({ ...solved, status: 'SENT', helped: true }), asksForReport({ ...solved, status: 'SENT', calledTwice: true })]).toEqual([false, false])
   })
 
   it('waits until a report names it or somebody says why not', () => {
