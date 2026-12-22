@@ -32,7 +32,7 @@ import { partnerPage } from './page'
 import { adapterOf } from './records'
 import { settleRequest } from './settle'
 import { namesOfApprovals } from './shown'
-import { localeOf, lockRequest, readPartner, RECORD, refOf, sharedWithParty, sourceKeyOf, type PartnerRow } from './store' // owr-buildc-ns9f: + sharedWithParty
+import { localeOf, lockRequest, readOpenOfCompany, readPartner, RECORD, refOf, sharedWithParty, sourceKeyOf, type PartnerRow } from './store' // owr-buildc-ns9f: + sharedWithParty
 import { clientAddressOf } from '../../core/client-address'
 // B-PR-26: a priced counter-offer is answered only by a customer role with prices, in the portal.
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
@@ -262,6 +262,9 @@ export interface ChatAnswer {
   readonly finalAt: Date
 }
 
+/** The open requests of a customer that are looked through for one chat. */
+const OPEN_MAX = 500
+
 /**
  * The open questions whose answer belongs into this record's chat, the first due first, and the reader's own answers to them that can still be taken
  * back. One with an answer that waits is not asked again. The reader's own walls: the customer's (row-level security), the page's rights.
@@ -269,22 +272,26 @@ export interface ChatAnswer {
 export async function questionsOfChat(request: FastifyRequest, chat: { readonly type: string; readonly id: string }, now: Date): Promise<{ questions: ChatQuestion[]; answered: ChatAnswer[] }> {
   const who = portalWho(request)
   const system = systemCallerOf(request)(who.tenantId)
-  const { ids, holds } = await request.withClient(async (client) => ({
-    ids: await client.approvalRequest.findMany({ where: { companyId: who.companyId, status: 'OPEN' }, orderBy: [{ dueAt: 'asc' }, { id: 'asc' }], take: 100, select: { id: true } }),
+  const { rows, holds } = await request.withClient(async (client) => ({
+    rows: await readOpenOfCompany(client, who.companyId, OPEN_MAX),
     holds: await client.approvalAnswerHold.findMany({ where: { companyId: who.companyId, state: 'WAITING' }, select: { id: true, requestId: true, decision: true, heldById: true, finalAt: true } }),
   }))
   const held = new Map(holds.map((hold) => [hold.requestId, hold] as const))
+  // Which of them stand in this chat: one scope for all of them (a customer can have hundreds open; most are of other chats).
+  const here = await system.withClient(async (client) => {
+    const out: PartnerRow[] = []
+    for (const row of rows) {
+      const kind = row.kind as ApprovalKind
+      const record = await adapterOf(kind, row.recordType)?.read(client, row.recordId, kind, { partyId: row.partyId, now })
+      if (record?.thread && record.partyId === row.partyId && record.thread.type === chat.type && record.thread.id === chat.id) out.push(row)
+    }
+    return out
+  })
   const questions: ChatQuestion[] = []
   const answered: ChatAnswer[] = []
-  for (const { id } of ids) {
-    const hold = held.get(id)
+  for (const row of here) {
+    const hold = held.get(row.id)
     if (hold && hold.heldById !== who.userId) continue // a colleague's: only they take it back
-    const row = await request.withClient((client) => readPartner(client, id))
-    if (!row) continue
-    const kind = row.kind as ApprovalKind
-    const adapter = adapterOf(kind, row.recordType)
-    const record = adapter ? await system.withClient((client) => adapter.read(client, row.recordId, kind, { partyId: row.partyId, now })) : null
-    if (!record?.thread || record.partyId !== row.partyId || record.thread.type !== chat.type || record.thread.id !== chat.id) continue
     if (hold) {
       answered.push({ holdId: hold.id, decision: hold.decision as ApprovalDecision, finalAt: hold.finalAt })
       continue
