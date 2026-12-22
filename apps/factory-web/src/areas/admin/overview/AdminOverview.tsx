@@ -17,19 +17,19 @@ import { BankWindow, type BankOf } from '../new-company/BankWindow'
 import { NewCompany } from '../new-company/NewCompany'
 import { addDepartment, addReadyDepartments, sayWork, setDepartmentOpen } from '../../products/styles/routing/builder/departments-api'
 import { refusalOf } from '../../products/styles/routing/builder/model'
-import { listAccounts } from '../connections/api'
 import { readAttention, type Attention, type AttentionItem } from '../security/api'
 import { attentionWords } from '../security/view/AttentionSection'
 import { readSettingsFacts } from '../settings/api'
 import { cardsFor, companiesCard, connectionsCard, floorCard, papersCard, peopleCard, type CardAct, type CardContext, type CardFacts, type CardModel } from '../settings/cards'
 import { LoginsCard, type LoginsHandle } from '../settings/LoginsCard'
-import { listCompanies, listDevices, listIdentities, listPrinters, listWorkers, privacyOverview } from '../shared/api'
+import type { privacyOverview } from '../shared/api'
 import { problemKey } from '../shared/model'
 import { putEmergency, type EmergencySite } from '../shared/emergency/emergency'
 import { EmergencyWindow } from '../shared/emergency/view/EmergencyWindow'
-import { fillIn, readSetup, type FillBody } from './api'
+import { fillIn, type FillBody } from './api'
 import { departmentTicks, fillPlanOf, firstTicks, readyOffers, type DepartmentTick } from './fill'
 import { POINT_READ, READ_RIGHTS, readyLists, type OverviewViewModel, type Read, type ReadName, type SetupNotice } from './model'
+import { overviewReads } from './reads'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { PartsWindow } from '../parts/PartsWindow'
 import { readRules } from '../rules/api'
@@ -95,17 +95,7 @@ export function AdminOverview() {
         return
       }
       if (!quiet) setFacts((current) => ({ ...current, [name]: CHECKING }))
-      const work: Record<FactName, () => Promise<unknown>> = {
-        companies: () => listCompanies(api),
-        setup: () => readSetup(api),
-        identities: () => listIdentities(api),
-        devices: () => listDevices(api),
-        printers: () => listPrinters(api),
-        privacy: () => privacyOverview(api),
-        accounts: () => listAccounts(api),
-        workers: () => listWorkers(api),
-        more: () => readSettingsFacts(api),
-      }
+      const work: Record<FactName, () => Promise<unknown>> = { ...overviewReads(api), more: () => readSettingsFacts(api) }
       try {
         const value = await work[name]()
         setFacts((current) => ({ ...current, [name]: { state: 'ok', value } }))

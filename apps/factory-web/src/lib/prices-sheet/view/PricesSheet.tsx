@@ -60,6 +60,7 @@ import {
   mayTypeOurs,
   mayTypeOwn,
   orderKey,
+  orderNameOf,
   priceRowHeightOf,
   priceTyped,
   refusalToastOf,
@@ -85,6 +86,7 @@ import type { PriceLine, PriceOrder, PricesRead } from '../schema'
 import { CustomiseWindow } from './CustomiseWindow'
 import { DeleteDraftWindow } from './DeleteDraftWindow'
 import { EqualWindow } from './EqualWindow'
+import { FreeWindow } from './FreeWindow'
 import { PriceCards } from './PriceCards'
 import { PriceKpis } from './PriceKpis'
 import { IdentityCell, ValueCell, actColumnOf, type GridRow, type PricesContext } from './PriceCells'
@@ -220,6 +222,8 @@ function Sheet(props: PricesSheetProps) {
   /** owr-s4-23: the draft whose bin was pressed ("Delete this draft?" asks first), by its order key. */
   const [deleting, setDeleting] = useState<string | null>(null)
   const [customising, setCustomising] = useState(false)
+  /** A price of 0 that waits for its words, and the cell it was typed in. */
+  const [freeing, setFreeing] = useState<{ readonly act: Extract<PricesAct, { kind: 'ours' }>; readonly cell: string } | null>(null)
   const [hidden, setColumnShown] = useHiddenColumns(door)
 
   const orders = useMemo(() => read?.orders ?? [], [read])
@@ -326,6 +330,12 @@ function Sheet(props: PricesSheetProps) {
         } else {
           if (sameAmount(price, line.factory.price)) return void typedRef.current.delete(cell)
           act = { kind: 'ours', order, line, price }
+          // Free of charge: its words first, then the price.
+          if (sameAmount(price, '0')) {
+            typedRef.current.set(cell, raw)
+            setFreeing({ act, cell })
+            return
+          }
         }
       }
       const answer = await run(act)
@@ -740,6 +750,26 @@ function Sheet(props: PricesSheetProps) {
           busy={busy}
           onDelete={() => void run({ kind: 'deleteDraft', order: deletingOrder }).then(() => setDeleting(null))}
           onClose={() => setDeleting(null)}
+        />
+      )}
+      {freeing && (
+        <FreeWindow
+          name={`${freeing.act.line.product} · ${orderNameOf(freeing.act.order, door, t, locale)}`}
+          t={t}
+          busy={busy}
+          onSave={(freeReason) =>
+            void run({ ...freeing.act, freeReason }).then((answer) => {
+              if (!answer.ok) return
+              typedRef.current.delete(freeing.cell)
+              setFreeing(null)
+            })
+          }
+          onClose={() => {
+            // Not free after all: the cell shows its price again.
+            typedRef.current.delete(freeing.cell)
+            setFreeing(null)
+            apiRef.current?.refreshCells({ force: true, suppressFlash: true })
+          }}
         />
       )}
       {customising && <CustomiseWindow door={door} hidden={hidden} t={t} onChange={setColumnShown} onClose={() => setCustomising(false)} />}

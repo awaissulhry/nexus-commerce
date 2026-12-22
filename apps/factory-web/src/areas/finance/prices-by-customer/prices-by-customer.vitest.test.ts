@@ -73,9 +73,12 @@ describe('owr-s4-4 4.3 — the office routes (server A Shape)', () => {
     const { api, calls } = recording({ line })
     expect(await runOfficePricesAct(api, { kind: 'ours', order, line, price: '500.00' })).toBe(1)
     expect(await runOfficePricesAct(api, { kind: 'back', order, line })).toBe(1)
+    // A price of 0 goes with its words.
+    expect(await runOfficePricesAct(api, { kind: 'ours', order, line, price: '0', freeReason: 'Made-up: a gift' })).toBe(1)
     expect(calls.map((call) => [call.method, call.path, call.body])).toEqual([
       ['PUT', '/pricing/prices/lines/j1', { orderId: 'so-0110', price: '500.00', version: 3 }],
       ['POST', '/pricing/prices/lines/j1/back', { orderId: 'so-0110', version: 3 }],
+      ['PUT', '/pricing/prices/lines/j1', { orderId: 'so-0110', price: '0', version: 3, freeReason: 'Made-up: a gift' }],
     ])
   })
 

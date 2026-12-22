@@ -63,7 +63,7 @@ export type OfficeView = 'sheet' | 'list'
 export const viewFromAddress = (params: { get(name: string): string | null } | null): OfficeView => (params?.get('view') === 'list' ? 'list' : 'sheet')
 
 export type OfficeWindowState =
-  | { readonly kind: 'pick'; readonly seed: { readonly column: SheetColumnId; readonly value: string }; readonly party?: string | null } /* FR-11: the door's customer, chosen */
+  | { readonly kind: 'pick'; readonly seed: { readonly column: SheetColumnId; readonly value: string }; readonly party?: string | null; readonly product?: string } /* FR-11: the door's customer, chosen */
   | { readonly kind: 'delete'; readonly rows: readonly SheetRowRead[] }
   | { readonly kind: 'asks'; readonly row: SheetRowRead }
   | { readonly kind: 'review'; readonly row: SheetRowRead; readonly lineId: string; readonly sizes: Readonly<Record<string, number>> }

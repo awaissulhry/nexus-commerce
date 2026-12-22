@@ -328,5 +328,13 @@
   },
   "where": {
     "problem": "Un cesto di questo pezzo ha un problema"
+  },
+  "free": {
+    "title": "Perché è gratis?",
+    "label": "Perché questa riga è gratis?",
+    "hint": "Va in fattura a 0. Queste parole restano nella storia, per chi vede i prezzi.",
+    "example": "Per esempio: un regalo, o una riparazione dovuta",
+    "held": "Prima scrivi perché.",
+    "save": "Salva il prezzo di 0"
   }
 }
