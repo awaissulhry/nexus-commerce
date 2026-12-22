@@ -79,6 +79,15 @@ async function fromBubbleMenu(page: Page, bubble: Locator, row: string): Promise
   await bubble.hover()
   await chooseFromMenu(bubble.locator('button.fw-rt-msg-more').first(), page.getByRole('menuitem', { name: row, exact: true }))
 }
+/** The cursor is in the box and stays there: the answered message is lit after the panel opened, and its row takes the cursor for a moment. */
+async function expectCursorStays(page: Page): Promise<void> {
+  const box = cardOf(page).locator('.fw-rt-composer textarea').first()
+  await expect(async () => {
+    await expect(box, 'the box takes the cursor').toBeFocused({ timeout: 2_000 })
+    await page.waitForTimeout(500)
+    await expect(box, 'and keeps it').toBeFocused({ timeout: 100 })
+  }).toPass({ timeout: 30_000 })
+}
 const feedHead = (page: Page): Locator => cardOf(page).locator('.fw-rth.fw-aoc-head')
 
 async function boxOf(locator: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
@@ -319,23 +328,26 @@ export default defineStage({
       const line = allItem(page, FROM_ALPHA)
       await seen(line, 60_000)
       await fromBubbleMenu(page, line, CARD('menu.answerThere'))
+      // The answer is in place once the box names its message. Before that the panel, which just opened, has the cursor in the box already.
+      const replying = cardOf(page).getByRole('group', { name: startsWith(lead(BOX('link.replying'))) })
+      await seen(replying, 60_000)
       // owr-s1-26: the focus first — expectPicked opens the head's ⋮ (the pick lives there since owr-s1-4) and Esc gives the focus to it.
-      const box = cardOf(page).locator('.fw-rt-composer textarea').first()
-      await expect(box, 'the box takes the focus').toBeFocused({ timeout: 30_000 })
+      await expectCursorStays(page)
       await expectPicked(page, OD('record.dock.order'))
       // W2.3: the audience chip (its name "Who reads what you write: …") and the box's data-mode say it is a reply, not an office note.
       await expect(cardOf(page).locator('.fw-rt-composer').first(), 'a reply, not an office note').not.toHaveAttribute('data-mode', 'note')
       // owr-s1-26: the three audience chips since owr-s1-5 (pressed = in use) — Customer sees it, not Office note.
       await expect(customerChip(cardOf(page)).first(), 'Customer sees it in use').toHaveAttribute('aria-pressed', 'true')
       await expect(audienceChip(cardOf(page)).first(), 'Office note not in use').not.toHaveAttribute('aria-pressed', 'true')
-      await seen(cardOf(page).getByRole('group', { name: startsWith(lead(BOX('link.replying'))) }))
+      await seen(replying)
       await flow.shot(page, 'answer-reply')
 
       await go('?tab=overview&thread=all')
       const note = allItem(page, GENERAL_NOTE)
       await seen(note, 60_000)
       await fromBubbleMenu(page, note, CARD('menu.answerThere'))
-      await expect(cardOf(page).locator('.fw-rt-composer textarea').first()).toBeFocused({ timeout: 30_000 }) // owr-s1-26: before the ⋮
+      await expect(cardOf(page).locator('.fw-rt-composer').first(), 'an office note').toHaveAttribute('data-mode', 'note', { timeout: 60_000 })
+      await expectCursorStays(page) // owr-s1-26: before the ⋮
       await expectPicked(page, OD('record.dock.general', { customer }))
       await expect(cardOf(page).locator('.fw-rt-composer').first()).toHaveAttribute('data-mode', 'note')
       await expect(audienceChip(cardOf(page)).first(), 'Office note in use').toHaveAttribute('aria-pressed', 'true') // owr-s1-26: the three chips
