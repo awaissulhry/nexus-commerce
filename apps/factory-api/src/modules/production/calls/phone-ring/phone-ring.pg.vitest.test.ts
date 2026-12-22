@@ -392,7 +392,7 @@ describe('a call for help rings', () => {
     expect(rangSince()).toEqual({})
   })
 
-  it('"I am here" is told without a sound and it rings no more by itself; a new press of the person rings everybody all the same', async () => {
+  it('"I am here" is told without a sound and it rings no more by itself; a new press of the person rings everybody who may answer', async () => {
     const sent = await send('caller', SAFETY_CODE)
     await work()
     rangSince()
@@ -405,7 +405,8 @@ describe('a call for help rings', () => {
     const pressed = await send('caller', SAFETY_CODE)
     expect(pressed.id).toBe(sent.id)
     await work()
-    expect(rangSince()).toEqual({ red: ['Someone is hurt'], line: ['Someone is hurt'], aider: ['Someone is hurt'] })
+    // Nobody is there after all: everybody who may answer is asked, also the inspector, whom the first ring left alone.
+    expect(rangSince()).toEqual({ red: ['Someone is hurt'], line: ['Someone is hurt'], aider: ['Someone is hurt'], inspector: ['Someone is hurt'] })
     await tick(30)
     expect(rangSince()).toEqual({})
   })
