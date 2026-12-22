@@ -433,6 +433,7 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   (`type.<Type>`, `chip.<Type>`, new status codes) to `messages/*/search.json` and the type to `SEARCH_TYPES`, its icon to
   `RecordTypeIcon` and its view permission to `SEARCH_VIEW_PERMISSIONS` (B-W2b-23: 32 types; a type without a page of its own,
   `Ddt`, opens its record panels — the navigation test's PANELS_ONLY).
+- `src/record-panels/standard-label/` — "Make the standard label" in one press (`StandardLabelAct`, catalogue `standard-label`), drawn on the page that stopped for it: Print and start the work, Quality check. A view gets it as `labelAct(styleId)` from its container.
 - `src/record-panels/` — what stays of the old record panels (B-TH-280 removed RecordPanels, its Thread / Files / History /
   Tasks panels and its print form): the shared record modules — `api.ts` (threads, files, uploads), `store.ts`, `live.ts`
   (`useLiveChanges`), `model.ts` (file words, upload rules, live parts), `i18n.tsx` (`WithMessages`: a screen with its own

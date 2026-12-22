@@ -11,6 +11,7 @@ import { companyPrefix } from '../../../lib/session/session'
 import { undoRefusalSaid } from '../../../lib/undo/model'
 import { useUndo } from '../../../lib/undo/use-undo'
 import { useUndoWords } from '../../../lib/undo/words'
+import { StandardLabelAct } from '../../../record-panels/standard-label/StandardLabelAct'
 import { isStepUpCancelled, liveMatches, useLive, useStepUp } from '../_shared/hooks'
 import { failedAgain, failedRead, problemKey, qualityCan, ready, reading, type Notice, type Read } from '../_shared/model'
 import { QualityMessages, StepUpDialog } from '../_shared/parts'
@@ -293,6 +294,8 @@ function QualityCheckContainer() {
           outcome,
           notice,
           signer: session.user.displayName,
+          // The label made, the lists and the piece are read again: the wait is gone.
+          labelAct: (styleId) => <StandardLabelAct key={styleId} styleId={styleId} onMade={() => void load()} />,
           can: { orders: holds.has('orders.view') || holds.has('orders.view.own'), workOrders: quality.workOrdersView, bundles: holds.has('production.bundles.view'), record: quality.inspectionsRecord, reverse: quality.garmentsReverse },
         }}
         onAction={onAction}

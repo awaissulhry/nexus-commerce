@@ -63,6 +63,7 @@ const SESSIONS: Record<string, SessionContext> = {
   sales: office([grant(fromTemplate('sales'))]),
   designer: office([grant(fromTemplate('designer'))]),
   planner: office([grant(['workorders.view', 'workorders.manage', 'workorders.release', 'orders.view'])]),
+  labels: office([grant(['compliance.certificates.view', 'compliance.labels.manage', 'product.styles.view'])]),
 }
 
 type Json = Record<string, any>
@@ -112,7 +113,7 @@ const piecesOf = async (id: string) => (await admin<{ n: number }>(`SELECT coale
 const workOrdersOf = (id: string) => admin<{ id: string; number: string; status: string }>(`SELECT DISTINCT w.id, w.number, w.status::text AS status FROM "WorkOrder" w JOIN "WorkOrderSize" c ON c."workOrderId" = w.id JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE l."orderId" = $1 ORDER BY w.number`, [id])
 const basketsOf = (id: string) => admin<{ id: string; code: string; madeAtPrint: boolean; cutLogIds: string[]; quantity: number }>(`SELECT b.id, b.code, b."madeAtPrint", b."cutLogIds"::text[] AS "cutLogIds", b.quantity FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE l."orderId" = $1 ORDER BY b.code`, [id])
 // Filled in order by the cases below (each case reads only the ids an earlier case set).
-const ids = {} as { deposit: string; off: string; on: string; print: string; honest: string; follow: string /* owr-s2-ov2b */ }
+const ids = {} as { deposit: string; off: string; on: string; print: string; honest: string; follow: string /* owr-s2-ov2b */; label: string }
 
 beforeAll(async () => {
   db = await migratedDatabase('print_start')
@@ -122,10 +123,11 @@ beforeAll(async () => {
   // The floor's call types (owb-b1: PAPER "Page lost or damaged" on every seeded site), for Print again's solved PAPER call.
   await seedAndon({ db: database, namespace: ns })
   const so2 = seedA.quality.production.salesOrderId
-  for (const number of ['SO-PRINT-ON', 'SO-PRINT-OFF', 'SO-PRINT-DEPOSIT', 'SO-PRINT-HONEST', 'SO-PRINT-FOLLOW']) await admin(copyOrderSql(so2, number))
+  for (const number of ['SO-PRINT-ON', 'SO-PRINT-OFF', 'SO-PRINT-DEPOSIT', 'SO-PRINT-HONEST', 'SO-PRINT-FOLLOW', 'SO-PRINT-LABEL']) await admin(copyOrderSql(so2, number))
   ids.on = await orderId('SO-PRINT-ON')
   ids.off = await orderId('SO-PRINT-OFF')
   ids.deposit = await orderId('SO-PRINT-DEPOSIT')
+  ids.label = await orderId('SO-PRINT-LABEL')
   // Site A1 makes its baskets at print (the base seed turns it on there; set again here, made-up fact).
   await force(`UPDATE "ProductionSettings" SET "basketsAtPrint" = true WHERE id = $1`, [A.siteA1])
   // A second plant of company A with the switch off (a copy of site A1's row: its work centres and settings), for SO-PRINT-OFF.
@@ -246,6 +248,47 @@ describe('owr-s3-27 — the preview names every refusal the press will give, bef
     expect(preview).toMatchObject({ state: 'READY', refused: false })
     expect((preview.problems as Problem[]).every((problem) => problem.class === 'WARN')).toBe(true)
     expect(await workOrdersOf(ids.on)).toEqual([])
+  })
+})
+
+describe('a product with no garment label: said before the press, and made in one press', () => {
+  type Problem = { code: string; class: string; params?: Record<string, string | number> }
+  let style: { id: string; code: string; revision: string; label: string }
+  const labelProblems = async () => ((await ok('sales', 'GET', `/production/orders/${ids.label}/print-start`)).problems as Problem[]).filter((problem) => ['NO_LABEL', 'LABEL_NUMBER', 'LABEL_TEMPLATE'].includes(problem.code))
+
+  beforeAll(async () => {
+    ;[style] = (await admin<typeof style>(
+      `SELECT s.id::text, s.code, r.id::text AS revision, r."labelTemplateId"::text AS label FROM "SalesOrderLine" l JOIN "Style" s ON s.id = l."styleId" JOIN "StyleRevision" r ON r."styleId" = s.id AND r.status = 'RELEASED' WHERE l."orderId" = $1 AND l.kind = 'SIZE_GRID' ORDER BY l.seq LIMIT 1`,
+      [ids.label],
+    )) as [typeof style]
+    // A new factory: the released revision names no label, and the product has none of its own.
+    await force('UPDATE "StyleRevision" SET "labelTemplateId" = NULL WHERE id = $1', [style.revision])
+    await force('UPDATE "LabelTemplate" SET "styleId" = NULL WHERE "styleId" = $1', [style.id])
+  })
+  afterAll(async () => {
+    await force('UPDATE "StyleRevision" SET "labelTemplateId" = $2 WHERE id = $1', [style.revision, style.label])
+    await force(`UPDATE "Style" SET "garmentTracking" = 'BATCH' WHERE id = $1`, [style.id])
+  })
+
+  it('traced by batch it is a warning; with a number on each garment the work does not start; the label made, both are gone and the print goes on', async () => {
+    const params = { style: style.code, styleId: style.id }
+    expect(await labelProblems()).toEqual([expect.objectContaining({ code: 'NO_LABEL', class: 'WARN', params })])
+    await force(`UPDATE "Style" SET "garmentTracking" = 'SERIAL' WHERE id = $1`, [style.id])
+    expect(await labelProblems()).toEqual([expect.objectContaining({ code: 'LABEL_NUMBER', class: 'STRUCTURE', params })])
+    const stop = await refused('sales', 'POST', start(ids.label), { version: await versionOf(ids.label), materialReason: 'Test: leather on its way', override: { reason: 'Test: without a label', codes: ['NO_LABEL'] } }, 409)
+    expect((stop.issues as Json[]).map((issue) => issue.path)).toContain('problem/LABEL_NUMBER')
+
+    const made = await ok('labels', 'POST', '/compliance/labels/standard', { styleId: style.id, companyId: A.companyA }, 201)
+    expect(made).toMatchObject({ made: true, label: { code: `LBL-${style.code}` } })
+    // From the product's own facts: the maker, both languages, the fibres of its lining, the phrase for its leather.
+    const [label] = await admin<Json>('SELECT status::text, "styleId"::text AS style, languages, "makerName", "makerAddress", composition, "animalOriginPhrase" AS animal FROM "LabelTemplate" WHERE id = $1', [made.label.id])
+    expect(label).toMatchObject({ status: 'ACTIVE', style: style.id, languages: ['it', 'en'], animal: true })
+    expect([label!.makerName, label!.makerAddress].every((words) => words !== '')).toBe(true)
+    expect((label!.composition as Json[]).map((part) => part.part)).toContain('lining')
+    expect(await labelProblems()).toEqual([])
+    const printed = await ok('sales', 'POST', start(ids.label), { version: await versionOf(ids.label), materialReason: 'Test: leather on its way' })
+    // The released revision is frozen without a label, so the work order names none: its garments use the product's own.
+    expect(await admin(`SELECT DISTINCT "labelTemplateId" AS label FROM "WorkOrder" WHERE id = ANY($1::uuid[]) AND "styleId" = $2`, [printed.workOrders.map((workOrder: Json) => workOrder.id), style.id])).toEqual([{ label: null }])
   })
 })
 
