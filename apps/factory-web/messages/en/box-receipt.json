@@ -1,0 +1,87 @@
+{
+  "box": "Box {seq}",
+  "empty": "Nothing noted inside",
+  "pieces_one": "{count} piece",
+  "pieces_other": "{count} pieces",
+  "piecesWord": "pieces",
+  "count_one": "{received} of {count} box received",
+  "count_other": "{received} of {count} boxes received",
+  "receive": "Received",
+  "receiveOf": "Received: box {seq}",
+  "undo": "Undo",
+  "undoOf": "Undo: box {seq} is not received",
+  "saving": "Saving…",
+  "receivedWord": "Received:",
+  "receivedBy": "{when} by {who}",
+  "by": {
+    "factory": "the factory"
+  },
+  "markAll_one": "Mark {count} received",
+  "markAll_other": "Mark all {count} received",
+  "markOther_one": "Mark the other {count} received",
+  "markOther_other": "Mark the other {count} received",
+  "showAll": "Show all ({count})",
+  "showLess": "Show less",
+  "showAllOf": "Show all that is in box {seq}",
+  "showLessOf": "Show less of box {seq}",
+  "toCome_one": "Box {boxes} is still to come.",
+  "toCome_other": "Boxes {boxes} are still to come.",
+  "allReceived_one": "The box is received.",
+  "allReceived_other": "All {count} boxes are received.",
+  "failed": "Not saved. Try again.",
+  "retry": "Try again",
+  "state": {
+    "PACKING": "not sent yet",
+    "ON_THE_WAY": "on the way",
+    "TO_OUR_WAREHOUSE": "on the way to the factory's warehouse",
+    "AT_OUR_WAREHOUSE": "at the factory's warehouse",
+    "DELIVERED": "delivered",
+    "CAME_BACK": "came back to the factory",
+    "CANCELLED": "cancelled"
+  },
+  "held": {
+    "office": {
+      "NOT_LEFT": "The shipment has not left yet: its boxes can be received after it leaves.",
+      "CANCELLED": "The shipment is cancelled.",
+      "CAME_BACK": "The shipment came back to the factory.",
+      "AT_OUR_WAREHOUSE": "The shipment is at our warehouse: the customer receives the boxes after you send them on.",
+      "DELIVERED": "The last box made the shipment delivered. To take a box back, use Undo delivered on the shipment first."
+    },
+    "portal": {
+      "NOT_LEFT": "The shipment has not left the factory yet: you can mark the boxes received after it leaves.",
+      "CANCELLED": "The shipment is cancelled.",
+      "CAME_BACK": "The shipment came back to the factory.",
+      "AT_OUR_WAREHOUSE": "The boxes go to the factory's warehouse first: you can mark them received after they are sent on to you.",
+      "DELIVERED": "The shipment is delivered. To take a box back, ask the factory."
+    }
+  },
+  "page": {
+    "title": "Box {seq} of {count}",
+    "received": "Box {seq} received",
+    "shipment": "Shipment {number}, {state}",
+    "inside_one": "piece inside",
+    "inside_other": "pieces inside",
+    "whole": "Open the whole shipment",
+    "alsoIn": "Another company has a box with this code too:"
+  },
+  "notFound": {
+    "title": "Not found",
+    "text": "No box with this code. Check the code on the label."
+  },
+  "signIn": {
+    "title": "Sign in to see this box",
+    "text": "Where do you have your account?",
+    "portal": "I receive the goods (customer portal)",
+    "office": "I work at the factory (office)"
+  },
+  "unavailable": {
+    "title": "The page did not open",
+    "text": "The factory's server did not answer. Try again in a moment."
+  },
+  "card": {
+    "title": "Boxes received",
+    "what": "What is in each box, and which ones arrived.",
+    "loading": "Reading the boxes…",
+    "failed": "The boxes could not be read."
+  }
+}

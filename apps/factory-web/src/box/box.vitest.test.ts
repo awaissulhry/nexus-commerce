@@ -1,0 +1,66 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import type { Locale } from '../lib/i18n/locales'
+import { messagesFor } from '../lib/i18n/messages'
+import { I18nProvider } from '../lib/i18n/provider'
+import { SAMPLE_SHIPMENT, sampleBoxes } from '../lib/box-receipt/design-data'
+import { designScreen } from './fixtures'
+import { boxHref, boxOf, officeBoxData, portalBoxData, signInDoor } from './model'
+
+const draw = (id: string, locale: Locale = 'en') =>
+  renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, createElement(designScreen.view, { model: designScreen.cases.find((entry) => entry.id === id)!.model })))
+const textOf = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+
+describe('/box/<code> (Design 2)', () => {
+  it('says the box, the shipment, the pieces and the contents by order, product and size; one button', () => {
+    const html = draw('open')
+    const text = textOf(html)
+    for (const words of ['Box 2 of 3', 'Shipment SH-48213, on the way', '12', 'pieces inside', 'PO-78', 'JKT-02 Racing jacket, Black', 'PO-81', 'GLV-07 Summer glove, White', 'Open the whole shipment']) expect(text, words).toContain(words)
+    expect(html.match(/<button/g)).toHaveLength(1)
+    expect(text).not.toContain('Undo')
+  })
+
+  it('received: who and when, what is still to come, Undo', () => {
+    const text = textOf(draw('received'))
+    for (const words of ['Box 2 received', '22 Dec, 14:05 by Lia Cliente', 'Box 3 is still to come.', 'Undo']) expect(text, words).toContain(words)
+  })
+
+  it('nothing to press: a reader, a shipment that has not left (with why), the last box (the factory undoes it)', () => {
+    for (const id of ['reader', 'not-left', 'last']) expect(draw(id), id).not.toContain('<button')
+    expect(textOf(draw('not-left'))).toContain('has not left the factory yet')
+    expect(textOf(draw('last'))).toContain('ask the factory')
+  })
+
+  it('a wrong code: the one answer, in both languages', () => {
+    expect(textOf(draw('not-found'))).toContain('No box with this code. Check the code on the label.')
+    expect(textOf(draw('not-found', 'it'))).toContain('Nessun collo con questo codice.')
+  })
+
+  it('no catalogue key is drawn as itself', () => {
+    for (const entry of designScreen.cases) for (const locale of ['en', 'it'] as const) expect(textOf(draw(entry.id, locale)), `${entry.id} ${locale}`).not.toMatch(/\b(?:page|held|state|notFound|signIn|unavailable)\.[a-zA-Z_]+/)
+  })
+})
+
+describe('where the page leads', () => {
+  const boxes = sampleBoxes()
+
+  it("the whole shipment: the portal order's Shipments tab, the office record's Carrier & tracking tab", () => {
+    expect(portalBoxData('SH-1-2', { number: 'SH-1', seq: 2, orderId: 'o1', boxes }, 'SEED C1').shipmentHref).toBe(`/p/SEED%20C1/orders/o1?tab=shipments#shipment-${SAMPLE_SHIPMENT}`)
+    const office = officeBoxData('SH-1-2', { number: 'SH-1', seq: 2, company: { id: 'c1', code: 'SCA', name: 'Seed A' }, alsoIn: [{ id: 'c2', code: 'SCB', name: 'Seed B' }], boxes })
+    expect(office).toMatchObject({ company: 'SCA', shipmentHref: `/w/SCA/warehouse/shipments/${SAMPLE_SHIPMENT}?tab=carrier`, alsoIn: [{ name: 'Seed B', href: '/box/SH-1-2?company=c2' }] })
+    expect(boxHref('SH/26-2')).toBe('/box/SH%2F26-2')
+  })
+
+  it("the box of the code among its shipment's", () => {
+    expect(boxOf({ boxes, seq: 3 })?.seq).toBe(3)
+    expect(boxOf({ boxes, seq: 9 })).toBeNull()
+  })
+
+  it('signed out: the door this device knows, else the page asks', () => {
+    expect(signInDoor({ portal: true, office: false })).toBe('portal')
+    expect(signInDoor({ portal: false, office: true })).toBe('office')
+    expect(signInDoor({ portal: true, office: true })).toBeNull()
+    expect(signInDoor({ portal: false, office: false })).toBeNull()
+  })
+})

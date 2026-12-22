@@ -19,6 +19,10 @@ import { customerNumberOf } from '@nexus/factory-domain/sales/customer-numbers' 
 import { trackingPageOf } from '@nexus/factory-domain/shipping/labels/tracking' // B-OP-034: a typed link, https only
 import { isTestLabel } from '@nexus/factory-domain/shipping/test-mode/rules' // B-OS-006
 import { atWarehouseOf } from '../../shipping/warehouse-leg/portal' // owb- po2.6 (S3's ss1, imported)
+// Box labels with a QR (2026-12-22): the boxes of each shipment, what is in them and which arrived.
+import { isBoxReceiptEvent } from '@nexus/factory-domain/shipping/box-receipt/rules'
+import { portalBoxReader } from '../../shipping/box-receipt/portal'
+import { boxesOf } from '../../shipping/box-receipt/store'
 // owb-po-lms1: the order's returns and complaints (the cases' own rights and open rule).
 import { can } from '@nexus/factory-domain/core/permissions'
 import { PORTAL_COMPLAINTS_VIEW, PORTAL_RETURNS_VIEW } from '@nexus/factory-domain/sales/portal-returns/permissions'
@@ -122,6 +126,7 @@ export async function orderShipments(app: FastifyInstance, request: FastifyReque
   // owb- po2.6 (S3's seam, ss1): a shipment that goes through the factory's warehouse first — where it is there, as S3 answers it (the
   // tenant's scope after the partner read found the shipments; S3's party filter keeps the brand wall; no person field).
   const legs = await reader.inTenant((client) => atWarehouseOf(client, { partyId: reader.session.partyId, shipmentIds: read.shipments.map((row) => row.id) }))
+  const boxes = await reader.inTenant((client) => boxesOf(client, read.shipments, portalBoxReader(reader)))
   const names = await reader.inTenant((client) => namesOf(client, [...new Set(read.lines.map((line) => line.styleId))], [...new Set(read.lines.map((line) => line.colourwayId))]))
   const lineOf = new Map(read.lines.map((line) => [line.id, line]))
   const styleOf = (lineId: string) => {
@@ -137,7 +142,8 @@ export async function orderShipments(app: FastifyInstance, request: FastifyReque
   const latest = latestByShipment(read.tracking)
 
   const shipments = read.shipments.map((shipment) => {
-    const events = read.tracking.filter((event) => event.shipmentId === shipment.id)
+    // A box received by a person is the boxes' own state (`boxes`), never the carrier's news: received at the factory's warehouse is not delivered.
+    const events = read.tracking.filter((event) => event.shipmentId === shipment.id && !isBoxReceiptEvent(event))
     const status = customerShipmentStatusOf(shipment.status, latest.get(shipment.id) ?? [])
     return {
       id: shipment.id,
@@ -187,6 +193,7 @@ export async function orderShipments(app: FastifyInstance, request: FastifyReque
       // B-OP-044 (N6): "also N pieces of your order #12": the customer's other orders on this shipment (B-OP-047: N6 on).
       otherOrders: otherOrdersOn(read, shipment.id, order.partyId),
       papers: read.papers.filter((file) => file.recordId === shipment.id && !walled.has(file.id)).map((file) => ({ fileId: file.id, name: file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes, versionNo: file.versionNo })),
+      boxes: ((view) => (view && view.boxes.length > 0 ? view : null))(boxes.get(shipment.id)),
       atWarehouse: legs.get(shipment.id) ?? null, // owb- po2.6: S3's value as is (null: it goes straight to the customer)
     }
   })

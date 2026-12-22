@@ -15,6 +15,7 @@ import {
   packagingTypeProblems,
   perShipmentRowsOf,
   rowsOfFields,
+  takenOverMarkValues,
   SHIPPING_MARK_FIELDS,
   templateFor,
   type LiveDefault,
@@ -148,6 +149,10 @@ describe('carton mark templates (LOG-013)', () => {
     expect(markValueProblems(rows, [{ rowId: 'season', value: null }, { rowId: 'season', value: 'a' }, { rowId: 'care', value: 'a' }, { rowId: 'off', value: 'a' }]).map((issue) => issue.path)).toEqual(['body/values/1/rowId', 'body/values/2/rowId', 'body/values/3/rowId'])
     expect(mergedMarkValues({ season: 'SS27', gone: 'x' }, [{ rowId: 'season', value: ' SS27 ' }])).toEqual({ values: { season: 'SS27', gone: 'x' }, changed: [] })
     expect(mergedMarkValues({ season: 'SS27' }, [{ rowId: 'season', value: ' ' }])).toEqual({ values: {}, changed: ['season'] })
+    // Garments put onto another shipment: its own values stay, one it does not have comes along.
+    expect(takenOverMarkValues({}, { season: 'SS27' })).toEqual({ values: { season: 'SS27' }, taken: ['season'] })
+    expect(takenOverMarkValues({ season: 'AW27' }, { season: 'SS27', drop: 'D1' })).toEqual({ values: { season: 'AW27', drop: 'D1' }, taken: ['drop'] })
+    expect(takenOverMarkValues({ season: 'AW27' }, {})).toEqual({ values: { season: 'AW27' }, taken: [] })
     expect(markValuesOf(null)).toEqual({})
     expect(markValuesOf({ season: 'SS27', bad: 3 })).toEqual({ season: 'SS27' })
   })

@@ -1,0 +1,20 @@
+/*
+ * The page a box's QR opens (/box/<code>), drawn for a phone; on a wide screen the same column in the middle. The foot stays at the
+ * bottom of the screen. Controls are the design system's; semantic tokens only.
+ */
+.fw-boxpage { display: flex; flex-direction: column; width: 100%; max-width: 480px; min-height: 100dvh; margin: 0 auto; background: var(--nds-surface); color: var(--nds-text); }
+.fw-boxpage h1 { display: flex; align-items: center; gap: var(--nds-space-8); margin: 0; font-size: 26px; font-weight: var(--nds-font-weight-bold); line-height: 1.2; }
+.fw-boxpage p { margin: 0; }
+.fw-boxpage-head { padding: var(--nds-space-20) var(--nds-space-16); border-bottom: 1px solid var(--nds-border); }
+.fw-boxpage-head p { margin-top: var(--nds-space-4); font-size: var(--nds-font-size-md-minus); color: var(--nds-text-2); overflow-wrap: anywhere; }
+.fw-boxpage-head.is-received, .fw-boxpage-head.is-received p { color: var(--nds-success-text); }
+.fw-boxpage-head.is-received { background: var(--nds-success-soft); }
+.fw-boxpage-body { display: grid; flex: 1 0 auto; align-content: start; gap: var(--nds-space-18); padding: var(--nds-space-16); }
+.fw-boxpage-count { font-size: var(--nds-font-size-md); }
+.fw-boxpage-count b { font-size: 28px; font-variant-numeric: tabular-nums; }
+.fw-boxpage-also { font-size: var(--nds-font-size-base); color: var(--nds-text-2); }
+.fw-boxpage-also a { margin-right: var(--nds-space-8); color: var(--nds-text-link); }
+.fw-boxpage-foot { position: sticky; bottom: 0; display: grid; gap: var(--nds-space-10); padding: var(--nds-space-12) var(--nds-space-16) calc(var(--nds-space-16) + env(safe-area-inset-bottom)); border-top: 1px solid var(--nds-border); background: var(--nds-surface); font-size: var(--nds-font-size-md-minus); }
+.fw-boxpage .fw-boxpage-act { justify-content: center; width: 100%; padding: 13px; font-size: 16px; }
+.fw-boxpage-link { justify-self: center; padding: var(--nds-space-4); color: var(--nds-text-link); }
+.fw-boxpage.is-plain { justify-content: center; gap: var(--nds-space-12); padding: var(--nds-space-16); }

@@ -82,9 +82,32 @@ const TROLLEY_LABEL = /^(?:[A-Z0-9]{1,10}-)?T-?\d{1,4}$/
 /** Is this code a trolley's label (any case, spaces around it dropped)? */
 export const isTrolleyLabel = (raw: string): boolean => TROLLEY_LABEL.test(raw.trim().toUpperCase())
 
+/**
+ * The code a box label's QR names: the QR holds a web link (`https://<any host>/box/<code>`), the bars and the print hold the bare code.
+ * Only that shape: http(s), exactly one segment after `/box/`, no query, no anchor, no sign-in in it, and a code shaped like a carton's
+ * marks. Null: anything else, read as it is.
+ */
+export function boxCodeOfLink(raw: string): string | null {
+  let url: URL
+  try {
+    url = new URL(raw.trim())
+  } catch {
+    return null
+  }
+  if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.username || url.password || url.search || url.hash) return null
+  const segment = /^\/box\/([^/]+)$/.exec(url.pathname)?.[1]
+  if (!segment) return null
+  try {
+    const code = decodeURIComponent(segment)
+    return /^[\x21-\x7e]{3,80}$/.test(code) && isCartonMarks(code) ? code : null
+  } catch {
+    return null
+  }
+}
+
 /** What a scanned or typed code is, before anything is asked. */
 export function readScan(raw: string, scanTag: string | null): ScanRead {
-  const code = raw.trim()
+  const code = boxCodeOfLink(raw) ?? raw.trim()
   // B-W2b-F16: a cut ticket's number shares the carton label's CT: read it first, or it reads as a misread carton.
   if (isCutTicketNumber(code)) return { kind: 'free', code: code.toUpperCase(), cutTicket: true }
   // B-W2b-F17: a trolley's label is no label code either: named by its own shape.

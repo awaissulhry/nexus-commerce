@@ -1,0 +1,89 @@
+import type { ReactNode } from 'react'
+import { cookies } from 'next/headers'
+import { redirect } from 'next/navigation'
+import { BoxPage, BoxUnavailable } from '../../../box/BoxPage'
+import { boxHref, officeBoxData, portalBoxData, signInDoor, type BoxPageData } from '../../../box/model'
+import { BoxNotFoundView, BoxSignInView } from '../../../box/view/BoxPageView'
+import { isApiError } from '../../../lib/api/errors'
+import { serverApi } from '../../../lib/api/server'
+import { fetchOfficeBox, fetchPortalBox } from '../../../lib/box-receipt/api'
+import { BOX_NS, boxCodeOfSegment } from '../../../lib/box-receipt/model'
+import { pickLocale, type Locale } from '../../../lib/i18n/locales'
+import { messagesFor, type Reader } from '../../../lib/i18n/messages'
+import { pageTitle } from '../../../lib/i18n/page-title'
+import { I18nProvider, ReaderProvider } from '../../../lib/i18n/provider'
+import { requestLocale } from '../../../lib/i18n/server'
+import { landingCompany, SCOPE_COOKIE } from '../../../lib/session/scope-memory'
+import { loadOfficeSession } from '../../../lib/session/server'
+import { localeOfPerson, signInHref as portalSignInHref } from '../../../portal/shell/model'
+import { loadPortalSession, portalServerApi } from '../../../portal/shell/server'
+import { PORTAL_ADDRESS_COOKIE } from '../../../portal/signin/model'
+import { signInHref as officeSignInHref, TENANT_COOKIE } from '../../(auth)/_auth/auth-model'
+
+export const generateMetadata = pageTitle('titles:box')
+
+type Search = Promise<Record<string, string | string[] | undefined>>
+
+/**
+ * `/box/<shipment number>-<box number>` — what the QR on a box's label opens. The office session is asked first, then the portal's (a
+ * person may hold both): each API answers only the boxes its person may see, and a wrong code and somebody else's box are the same
+ * "Not found". Signed out: the sign-in this device knows (the portal's or the office's), else the choice of the two, and back here.
+ */
+export default async function BoxCodePage({ params, searchParams }: { params: Promise<{ code: string }>; searchParams: Search }) {
+  // Next hands the address's part as it was sent (encoded): decoded once, here.
+  const code = boxCodeOfSegment((await params).code)
+  const { company } = await searchParams
+  const jar = await cookies()
+  if (code === null) return page(await requestLocale(), 'office', <BoxNotFoundView />)
+  const path = boxHref(code)
+
+  const office = await loadOfficeSession()
+  if (office.kind === 'signed_in') {
+    const { session } = office
+    const locale = pickLocale({ person: session.user.locale })
+    const scope = landingCompany(jar.get(SCOPE_COOKIE)?.value, { tenantId: session.tenant.id, userId: session.user.id }, session.company?.code ?? null, session.companies.map((entry) => entry.code))
+    const found = await foundOr(async () => officeBoxData(code, await fetchOfficeBox(await serverApi({ company: scope }), code, typeof company === 'string' ? company : null)))
+    if (found === 'unavailable') return page(locale, 'office', <BoxUnavailable />)
+    if (found) return page(locale, 'office', <BoxPage data={found} />)
+  }
+
+  const portal = await loadPortalSession()
+  if (portal.kind === 'signed_in') {
+    const { me } = portal
+    // The first visit's terms come first, on the portal's sign-in page.
+    if (me.termsDue && office.kind !== 'signed_in') redirect(portalSignInHref(path))
+    const locale = localeOfPerson(me.user.locale)
+    const found = me.termsDue ? null : await foundOr(async () => portalBoxData(code, await fetchPortalBox(await portalServerApi(), code), me.party.code))
+    if (found === 'unavailable') return page(locale, 'outside', <BoxUnavailable />)
+    if (found) return page(locale, 'outside', <BoxPage data={found} />)
+    return page(locale, 'outside', <BoxNotFoundView />)
+  }
+  if (office.kind === 'signed_in') return page(pickLocale({ person: office.session.user.locale }), 'office', <BoxNotFoundView />)
+
+  const locale = await requestLocale()
+  if (office.kind === 'unavailable' || portal.kind === 'unavailable') return page(locale, 'office', <BoxUnavailable />)
+  // An office session that opens nothing here: a sign-in would only bring the person back.
+  if (office.kind === 'forbidden') return page(locale, 'office', <BoxNotFoundView />)
+  const door = signInDoor({ portal: jar.has(PORTAL_ADDRESS_COOKIE), office: jar.has(TENANT_COOKIE) })
+  if (door === 'portal') redirect(portalSignInHref(path))
+  if (door === 'office') redirect(officeSignInHref(path))
+  return page(locale, 'outside', <BoxSignInView portalHref={portalSignInHref(path)} officeHref={officeSignInHref(path)} />)
+}
+
+const page = (locale: Locale, reader: Reader, children: ReactNode): ReactNode => (
+  <ReaderProvider reader={reader}>
+    <I18nProvider locale={locale} messages={messagesFor(locale, ['shell', BOX_NS])}>
+      {children}
+    </I18nProvider>
+  </ReaderProvider>
+)
+
+/** The box, null when this person has none with the code (404, no right to see shipments, a code of another shape), or that the API is away. */
+async function foundOr(read: () => Promise<BoxPageData>): Promise<BoxPageData | 'unavailable' | null> {
+  try {
+    return await read()
+  } catch (error) {
+    if (!isApiError(error)) throw error
+    return ['not_found', 'forbidden', 'step_up', 'invalid', 'signed_out'].includes(error.kind) ? null : 'unavailable'
+  }
+}

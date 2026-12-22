@@ -18,7 +18,8 @@ import { isOpenForCustomer } from '@nexus/factory-domain/sales/portal-orders/sta
 import { customerStepOf, type HandStep } from '@nexus/factory-domain/sales/orders/step-set' // N16: the step shown to the customer
 import { handStepOf, standingStepsOf } from '../orders/step-read' // N16: the ONE read of the step by hand
 import { priceText } from '@nexus/factory-domain/sales/quotes/quotes'
-import type { TrackingStatus } from '@nexus/factory-domain/shipping/labels/tracking'
+import type { TrackingSource, TrackingStatus } from '@nexus/factory-domain/shipping/labels/tracking'
+import { isBoxReceiptEvent } from '@nexus/factory-domain/shipping/box-receipt/rules'
 import { addressFor } from '@nexus/factory-domain/brand-privacy/rules' // N22 (session 6)
 import { lineAddressFor } from '../../brand-privacy/mask'
 import { orderPrivacy } from '../../brand-privacy/portal'
@@ -153,9 +154,11 @@ function nextShipmentOf(shipments: readonly PortalShipmentRow[], latest: Readonl
  * Each shipment's parcels' latest tracking statuses, from its events in time order: an event of the whole shipment (no
  * parcel) is news for every parcel tracked so far, or the shipment's only status while no parcel has an event.
  */
-export function latestByShipment(events: readonly { shipmentId: string; parcelId: string | null; status: TrackingStatus }[]): Map<string, TrackingStatus[]> {
+export function latestByShipment(events: readonly { shipmentId: string; parcelId: string | null; status: TrackingStatus; carrierStatusCode?: string | null; source?: TrackingSource }[]): Map<string, TrackingStatus[]> {
   const latest = new Map<string, { parcels: Map<string, TrackingStatus>; whole: TrackingStatus | null }>()
   for (const event of events) {
+    // One box received by a person says nothing of the others: the shipment's words stay the carrier's until every box came.
+    if (event.source && isBoxReceiptEvent({ parcelId: event.parcelId, carrierStatusCode: event.carrierStatusCode ?? null, source: event.source })) continue
     const entry = latest.get(event.shipmentId) ?? { parcels: new Map<string, TrackingStatus>(), whole: null }
     if (event.parcelId === null) {
       entry.whole = event.status

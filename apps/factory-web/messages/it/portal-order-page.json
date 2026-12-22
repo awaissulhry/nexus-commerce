@@ -354,6 +354,7 @@
       }
     },
     "list": {
+      "boxesOf": "Colli della spedizione {seq}",
       "title": "Spedizioni",
       "info": "Come viaggia il vostro ordine. Ogni pacco ha il suo numero di tracciamento.",
       "none": "Ancora niente spedito. Vi avvisiamo qui quando parte un pacco.",

@@ -49,6 +49,8 @@ import type { PriceCheckActions, PriceCheckModel } from './PriceCheck' // F-CP-1
 import { AskChangeWindow, type AskChangeWindowActions, type AskChangeWindowModel } from './AskChangeWindow'
 import { ClaimWindow, type ClaimWindowActions, type ClaimWindowModel } from '../../../../lib/order-claim/view/ClaimWindow' // owr-s2-6 (P7) → owr-s2-33: ONE window, both doors
 import { AsksChangesWindow } from './AsksChangesWindow' // owr-s2-6 (walks 7 + 119)
+import type { BoxAct } from '../../../../lib/box-receipt/api'
+import type { BoxFailure } from '../../../../lib/box-receipt/model'
 import type { ReadOrderLog } from '../../../../lib/change-log/api'
 import { waitsOf } from '../asks-count' // N14
 import { asksOf } from './OverviewTab'
@@ -184,6 +186,8 @@ export interface OrderRecordViewModel {
   /** owb-po6.3: the shipment whose label is being sent, and why "Send the shipping label" waits (a preview, offline, no upload right). */
   labelBusy?: string | null
   labelHeld?: string | null
+  /** The boxes received one by one (lib/box-receipt): the press being saved, what went wrong on which shipment, why none works now. */
+  boxActs?: { readonly busy: string | null; readonly failure: { readonly shipmentId: string; readonly why: BoxFailure } | null; readonly held: string | null }
 }
 
 export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRetryQuality, onReport, onPhoto */, Partial<FilesActs> /* owb-po-lm4: the Files tab's doors (useFilesTabActs) */ {
@@ -244,6 +248,8 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
   onNoticeClose?: () => void
   /** owb-po6.3: the label file picked for a shipment at the factory's warehouse: uploaded on the shipment, then sent. */
   onSendLabel?: (shipmentId: string, file: File) => void
+  /** A box received, taken back, or every box still to come. */
+  onBox?: (shipmentId: string, act: BoxAct) => void
   // F-PR-12a: the order's production read again; the hold banner's "Ask a question" (the order's docked conversation).
   onRetryProduction?: () => void
   onAsk?: () => void
