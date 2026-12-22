@@ -343,7 +343,8 @@ function supplierChoice(raw: Raw, facts: Facts, need: Need, siteId: string, choi
   if (site) return { id: site, from: 'SITE' }
   const best = sourceFor(facts.sources, need)?.partyId
   if (best) return { id: best, from: 'SOURCE' }
-  const fallback = raw.kind === 'PLAN' ? raw.row.supplierId : facts.items.get(need.itemId)?.defaultSupplierId
+  // A plan line without a supplier takes the one written on the material since the plan was counted.
+  const fallback = (raw.kind === 'PLAN' ? raw.row.supplierId : null) ?? facts.items.get(need.itemId)?.defaultSupplierId
   return fallback ? { id: fallback, from: 'DEFAULT' } : { id: null, from: null }
 }
 

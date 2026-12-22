@@ -42,7 +42,11 @@
     "reason": "Perché",
     "reasonHint": "A che cosa serve, perché il buyer possa decidere.",
     "note": "Nota per chi approva (facoltativa)",
-    "noteHint": "Letta solo se una regola di approvazione chiede prima un sì."
+    "noteHint": "Letta solo se una regola di approvazione chiede prima un sì.",
+    "say": "Di che cosa hai bisogno?",
+    "sayHint": "Scrivilo in modo che chi compra lo trovi: che cosa, misura, marca.",
+    "sayExample": "per esempio: colla per toppe, 1 litro",
+    "notInList": "Non è in questo elenco"
   },
   "shortage": {
     "short": "Mancano",
@@ -94,7 +98,8 @@
     "unit": "Scegli l'unità.",
     "needDate": "Scegli un giorno da oggi in poi.",
     "reason": "Di' perché serve.",
-    "selectFirst": "Seleziona prima le richieste."
+    "selectFirst": "Seleziona prima le richieste.",
+    "say": "Scrivi di che cosa hai bisogno."
   },
   "problem": {
     "read": "Il server non ha risposto come previsto. Riprova.",

@@ -255,6 +255,7 @@ export const manifest = defineManifest({
   'POST /purchasing/ask-to-buy/from-shortage': { audiences: ['office'], permission: 'purchasing.requests.ask', scope: 'record' },
   'POST /purchasing/ask-to-buy/cancel': { audiences: ['office'], permission: 'purchasing.requests.ask', scope: 'record' },
   'POST /purchasing/ask-to-buy/reject': { audiences: ['office'], permission: 'purchasing.manage', scope: 'record' },
+  'POST /purchasing/ask-to-buy/:requestId/material': { audiences: ['office'], permission: 'purchasing.manage', scope: 'record' },
   // B-W2b-328 (SCM-076, SCM-077, SCM-186): purchase lines by kind (./line-kinds), office only; the order checked with can() over
   // its company, site and supplier, as every order route.
   'GET /purchasing/orders/:purchaseOrderId/line-kinds': { audiences: ['office'], permission: 'purchasing.view', scope: 'record' },
@@ -332,4 +333,6 @@ export const manifest = defineManifest({
   'POST /purchasing/orders/:purchaseOrderId/back': { audiences: ['office'], permission: 'purchasing.manage', scope: 'record' },
   'GET /purchasing/ordered': { audiences: ['office'], permission: 'purchasing.view', scope: 'record' },
   'GET /purchasing/buying/counts': { audiences: ['office'], permission: 'purchasing.view', scope: 'record' },
+  // Names of the colleagues who may buy or may move a promise, for a person who asks one of them with a task.
+  'GET /purchasing/who-may': { audiences: ['office'], permission: 'tasks.manage', scope: 'record' },
 })

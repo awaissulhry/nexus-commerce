@@ -17,7 +17,7 @@ const fixesSchema = z.object({
     .object({
       purchaseOrder: z.object({ id: z.string(), number: z.string(), status: z.string() }),
       supplier: named.nullable(),
-      line: z.object({ id: z.string(), seq: z.number(), item: z.string() }),
+      line: z.object({ id: z.string(), seq: z.number(), item: z.string(), name: z.string().optional() }),
       supplyDate: day.nullable(),
       needDate: day.nullable(),
       daysLate: z.number().nullable(),

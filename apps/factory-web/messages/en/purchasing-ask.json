@@ -42,7 +42,11 @@
     "reason": "Why",
     "reasonHint": "What it is for, so the buyer can decide.",
     "note": "Note for the approver (optional)",
-    "noteHint": "Read only if an approval rule asks a yes first."
+    "noteHint": "Read only if an approval rule asks a yes first.",
+    "say": "What do you need?",
+    "sayHint": "Say it so that the buyer finds it: what, size, brand.",
+    "sayExample": "for example: glue for patches, 1 litre",
+    "notInList": "It is not in this list"
   },
   "shortage": {
     "short": "Short",
@@ -94,7 +98,8 @@
     "unit": "Pick the unit.",
     "needDate": "Pick a day from today on.",
     "reason": "Say why it is needed.",
-    "selectFirst": "Select requests first."
+    "selectFirst": "Select requests first.",
+    "say": "Say what you need."
   },
   "problem": {
     "read": "The server did not answer as expected. Try again.",

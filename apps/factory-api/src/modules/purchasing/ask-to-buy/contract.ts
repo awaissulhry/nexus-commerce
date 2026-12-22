@@ -54,7 +54,8 @@ const approvalView = output({
 
 const askBody = {
   siteId: id(),
-  itemId: id(),
+  /** The material; null: it is not in our list yet, and the description says what is meant (the buyer names the material before it is ordered). */
+  itemId: id().nullable(),
   itemColourId: id().nullable().optional(),
   /** Words of one's own about it (size, model, brand), at most 2000 characters. */
   description: z.string().max(ASK_LIMITS.description).nullable().optional(),
@@ -162,4 +163,11 @@ export const optionsContract = defineContract({
       more: z.boolean(),
     }),
   },
+})
+
+/** A request for something that was not in the list: the buyer says which material it is, in one of its units; it is ordered as any other then. */
+export const nameMaterialContract = defineContract({
+  params: input({ requestId: id() }),
+  body: input({ version, itemId: id(), itemColourId: id().nullable().optional(), quantity: quantity.optional(), uom: z.enum(UOMS) }),
+  response: { 200: output({ request: requestView }) },
 })

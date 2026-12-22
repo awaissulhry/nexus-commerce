@@ -221,7 +221,7 @@ import { chasePreview, chaseSupplier } from './expediting/chase'
 import { expeditingWorklist, orderDemand } from './expediting/worklist'
 
 // B-W2b-332: ask to buy (./ask-to-buy).
-import { askFromShortage, askOptions, askToBuy, cancelRequests as cancelAsked, getAsked, listAsked, rejectRequests as rejectAsked } from './ask-to-buy/ask'
+import { askFromShortage, askOptions, askToBuy, cancelRequests as cancelAsked, getAsked, listAsked, nameMaterial, rejectRequests as rejectAsked } from './ask-to-buy/ask'
 import * as askContracts from './ask-to-buy/contract'
 // B-W2b-328: purchase lines by kind (./line-kinds).
 import { getLineKindsContract, putLineKindContract } from './line-kinds/contract'
@@ -231,6 +231,7 @@ import { getLineKinds } from './line-kinds/read'
 import * as orderNowContracts from './order-now/contract'
 import { goNow, orderBack, orderNow } from './order-now/order'
 import { buyingCounts, orderedList } from './order-now/ordered'
+import { whoMay } from './order-now/who'
 import { orderThings, orderWindow } from './order-now/window'
 // B-W2b-347: sample and development orders (./sample-orders).
 import { sampleChoices } from './sample-orders/choices'
@@ -691,6 +692,7 @@ export default defineRoutes('purchasing', manifest, async (app) => {
   app.post('/purchasing/ask-to-buy/cancel', { schema: askContracts.cancelContract }, async (request) => cancelAsked(request, request.body, idempotencyKeyFrom(request)))
 
   app.post('/purchasing/ask-to-buy/reject', { schema: askContracts.rejectContract }, async (request) => rejectAsked(request, request.body, idempotencyKeyFrom(request)))
+  app.post('/purchasing/ask-to-buy/:requestId/material', { schema: askContracts.nameMaterialContract }, async (request) => nameMaterial(request, request.params.requestId, request.body, idempotencyKeyFrom(request)))
 
   // B-W2b-311 (SCM-002, SCM-004, SCM-008, SCM-012, SCM-016): suppliers in depth (./suppliers-depth).
   app.get('/purchasing/suppliers', { schema: suppliersDepthContracts.listSuppliersContract }, async (request) => listSuppliers(request, request.query))
@@ -805,4 +807,5 @@ export default defineRoutes('purchasing', manifest, async (app) => {
   app.post('/purchasing/orders/:purchaseOrderId/back', { schema: orderNowContracts.orderBackContract }, async (request) => orderBack(request, request.params.purchaseOrderId, request.body, idempotencyKeyFrom(request)))
   app.get('/purchasing/ordered', { schema: orderNowContracts.orderedContract }, async (request) => orderedList(request, request.query))
   app.get('/purchasing/buying/counts', { schema: orderNowContracts.buyingCountsContract }, async (request) => buyingCounts(request, request.query))
+  app.get('/purchasing/who-may', { schema: orderNowContracts.whoMayContract }, async (request) => whoMay(request, request.query))
 })

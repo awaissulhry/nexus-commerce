@@ -125,7 +125,7 @@ export function lineText(line: SupplierLine, language: DocumentLanguage): string
   }
   if (line.note) parts.push(line.note)
   // A line that goes without a price says so, so nobody reads its 0,00 as a gift.
-  if (Number(line.unitPrice) === 0) parts.push(words.priceAgreed)
+  if (/^0+(\.0*)?$/.test(line.unitPrice)) parts.push(words.priceAgreed)
   return parts.join(' · ')
 }
 

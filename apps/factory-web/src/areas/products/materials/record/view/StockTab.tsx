@@ -40,6 +40,7 @@ export function StockTab({ material, model }: { material: MaterialView; model: M
   const colourOf = (id: string | null) => (id ? (material.colours.find((colour) => colour.id === id)?.code ?? '—') : t('material.stock.noColour'))
   return (
     <div className="fw-lib-stack">
+      {model.always}
       <MetricStrip
         metrics={[
           { label: t('material.stock.onHand'), value: qty(sum('onHand')), hint: material.kind === 'LEATHER' ? t('material.stock.hides', { count: hides }) : t('material.stock.onHandHint') },

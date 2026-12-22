@@ -680,6 +680,22 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   risk; what each line blocks), `GET|POST …/chase` (purchasing.send; a mail without link or price; `purchase_order.chased`).
   Cancel of a waiting order withdraws its request (orders.ts). PG: `po-approvals/*.pg`, `expediting/*.pg`.
 
+## Buying in one press (`src/modules/purchasing/order-now/`, `modules/planning/{after-confirm.ts,always/}`)
+- `POST /purchasing/order-now` (purchasing.manage + .send; LATER: manage only): ONE command makes a NEW draft of one supplier and site from things of
+  the queue (at the versions read) and things added by hand, runs the send's checks now, and emits `purchase_order.going`. The order STAYS a draft for
+  the seconds of its Undo (factory-domain `purchasing/order-now`, the wait of undo-wait); the worker's `purchasing.orderGoes` (going.ts) then sends that
+  very version as the person who pressed (send.ts sendAs: MAIL with its link; WHATSAPP, PHONE = "outside the app"). Changed or refused meanwhile: it stays a
+  draft, an internal note names the person, `purchase_order.going_held`. `POST /purchasing/orders/:id/go` = a waiting draft goes the same way.
+- `POST /purchasing/orders/:id/back` {back: LIST | DRAFT} = the Undo: a compare-and-set on the draft, so exactly one of worker and Undo wins; LIST
+  removes the lines (plan lines and asked requests open again) and cancels the order. After it left: 409 `stands/PurchaseOrder/<id>`.
+- `ask-to-buy/convert.ts reopenAsked`: a request CONVERTED into a line of a DRAFT opens again when the line or the draft goes (the …_buying_request_back
+  guard allows exactly that). Its asker is told only once the order went (`tellAskers`). A request may name no material (words only); the buyer names it
+  with `POST /purchasing/ask-to-buy/:id/material` before it is ordered.
+- Reads: `POST …/order-now/window` (facts of the window: contact, language, price AGREED | LAST | USUAL), `GET …/order-now/things`, `GET /purchasing/ordered`
+  (the tab; our orders that wait only for a reader of every party), `GET /purchasing/buying/counts`, `GET /purchasing/who-may?act=BUY|SALES`.
+- Worker `planning.afterConfirm`: an order confirmed, taken back or cancelled → the plan of its sites again (trigger ORDER), only where the morning run is
+  on; a burst is one run. `GET|PUT /planning/always` = "you want 20 always": MIN_MAX over the same ItemPlanning row (factory-domain settings/always).
+
 ## Integrations (`src/platform/{gateway,secrets,inbound}/`, plan A1 §4, §5.4)
 - `gateway/`: EVERY call to an outside service is `processGateway().call(gatewayAccount(caller, accountId),
   { name, idempotent, idempotencyKey?, request? }, async (call) => …)`. It re-reads the IntegrationAccount (office or

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { reachesEveryParty } from '@nexus/factory-domain/core/permissions'
+import { reachesEveryParty, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
@@ -9,10 +9,11 @@ import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
-import { blocksOf, workLinesOf, type Blocked } from '../expediting/lines'
+import { blocksOf, workLinesOf, type Blocked, type WorkLine } from '../expediting/lines'
 import { orderWall } from '../orders'
 import { requestCounts } from '../requests/queue'
 import { claimWall } from '../claims/claims'
+import { askedWall } from '../plan-wall'
 import { dayOf, officeContextOf, quantityText, seesCost } from '../store'
 import type { ORDERED_STATES } from './contract'
 
@@ -85,12 +86,12 @@ export async function orderedList(caller: CommandCaller, query: { readonly siteI
     })
     const page = rows.slice(0, PAGE)
     const ids = page.map((order) => order.id)
-    const read = ids.length === 0 ? { lines: [] } : await workLinesOf(client, [{ id: { in: ids } }], today, now)
+    const waitingLines: readonly WorkLine[] = ids.length === 0 ? [] : (await workLinesOf(client, [{ id: { in: ids } }], today, now)).lines
     const reached = page.filter((order) => reachesEveryParty(actor, PURCHASING_VIEW, { companyId: order.companyId, siteId: order.siteId }))
     const every = new Set(reached.map((order) => order.id))
-    const { blocks } = await blocksOf(client, read.lines.filter((line) => every.has(line.purchaseOrderId)).map((line) => ({ id: line.lineId, siteId: line.order.siteId, expectedDate: line.expectedDate })))
+    const { blocks } = await blocksOf(client, waitingLines.filter((line) => every.has(line.purchaseOrderId)).map((line) => ({ id: line.lineId, siteId: line.order.siteId, expectedDate: line.expectedDate })))
     const orders = page.map((order) => {
-      const open = read.lines.filter((line) => line.purchaseOrderId === order.id)
+      const open = waitingLines.filter((line) => line.purchaseOrderId === order.id)
       const next = [...open].sort((a, b) => a.expectedDate.localeCompare(b.expectedDate))[0] ?? null
       const wanted = dayOf(order.requestedDate) ?? order.lines.map((line) => dayOf(line.needDate)!).sort()[0] ?? null
       const state = STATE_OF[order.status as (typeof ORDERED_OPEN)[number]]
@@ -133,6 +134,8 @@ export async function buyingCounts(caller: CommandCaller, query: { readonly site
   return caller.withClient(async (client) => {
     const ordered = await client.purchaseOrder.count({ where: { AND: [orderWall(actor), { status: { in: [...ORDERED_OPEN] } }, site] } })
     const bad = await client.supplierClaim.count({ where: { AND: [claimWall(actor), { status: { in: [...OPEN_CLAIM_STATUSES] } }, site] } })
-    return { toBuy: open, ordered, bad }
+    // Asked for in words only: the buyer says first which material it is, so the list of things to buy does not count it.
+    const words = await client.purchaseRequest.count({ where: { AND: [scopeWhere(actor, PURCHASING_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.PurchaseRequestWhereInput, askedWall(actor), { status: 'OPEN', itemId: null }, site] } })
+    return { toBuy: open + words, ordered, bad }
   })
 }

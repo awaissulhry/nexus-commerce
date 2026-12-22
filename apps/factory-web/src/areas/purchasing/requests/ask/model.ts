@@ -44,6 +44,8 @@ export interface AskDraft {
   siteId: string | null
   itemId: string | null
   itemColourId: string | null
+  /** The thing is not in the list of materials: the person says in words what is meant, the buyer finds the material. */
+  notInList?: boolean
   description: string
   quantity: string
   uom: Uom | null
@@ -119,6 +121,11 @@ export function withMaterial(draft: AskDraft, material: AskMaterial | null): Ask
   return { ...draft, itemId: material.id, itemColourId: material.colours.length === 1 ? material.colours[0]!.id : null, uom }
 }
 
+/** "It is not in the list": words instead of a material, counted in pieces unless the person says another unit; and back. */
+export const withoutMaterial = (draft: AskDraft, on: boolean): AskDraft => ({ ...draft, notInList: on, itemId: null, itemColourId: null, uom: on ? 'PCS' : null })
+/** The units such a thing is asked in. */
+export const FREE_UNITS: readonly Uom[] = ['PCS', 'SET', 'BOX', 'ROLL', 'KG', 'L', 'M', 'M2']
+
 /** Why "Send request" is held, or null (the button stays focusable and says it). */
 export function sendHeld(model: Pick<AskModel, 'can' | 'draft' | 'options' | 'busy' | 'offline' | 'done'>): Phrase | null {
   const { draft } = model
@@ -132,10 +139,16 @@ export function sendHeld(model: Pick<AskModel, 'can' | 'draft' | 'options' | 'bu
   if (draft.mode === 'OFFICE') {
     if (!draft.siteId) return phrase('held.site')
     const material = materialOf(model.options.value, draft.itemId)
-    if (!material) return phrase('held.material')
-    if (material.colours.length > 1 && !draft.itemColourId) return phrase('held.colour')
-    if (quantityOf(draft.quantity) === null) return phrase('held.quantity')
-    if (!draft.uom || !material.units.includes(draft.uom)) return phrase('held.unit')
+    if (draft.notInList) {
+      if (draft.description.trim() === '') return phrase('held.say')
+      if (quantityOf(draft.quantity) === null) return phrase('held.quantity')
+      if (!draft.uom) return phrase('held.unit')
+    } else {
+      if (!material) return phrase('held.material')
+      if (material.colours.length > 1 && !draft.itemColourId) return phrase('held.colour')
+      if (quantityOf(draft.quantity) === null) return phrase('held.quantity')
+      if (!draft.uom || !material.units.includes(draft.uom)) return phrase('held.unit')
+    }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.needDate) || draft.needDate < today) return phrase('held.needDate')
   }
   if (draft.reason.trim() === '') return phrase('held.reason')
@@ -146,8 +159,8 @@ export function sendHeld(model: Pick<AskModel, 'can' | 'draft' | 'options' | 'bu
 export function askBodyOf(draft: AskDraft): AskBody {
   return {
     siteId: draft.siteId!,
-    itemId: draft.itemId!,
-    itemColourId: draft.itemColourId,
+    itemId: draft.notInList ? null : draft.itemId!,
+    itemColourId: draft.notInList ? null : draft.itemColourId,
     description: draft.description.trim() || null,
     quantity: draft.quantity.trim().replace(',', '.'),
     uom: draft.uom!,

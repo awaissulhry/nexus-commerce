@@ -1,5 +1,6 @@
 import { Suspense } from 'react'
 import { officeTitle } from '../../../../../../shell/office/page-title'
+import { BuyingPageTabs } from '../../../../../../areas/purchasing/buying/PageTabs'
 import { SuppliersPage as SuppliersList } from '../../../../../../areas/purchasing/suppliers/list/SuppliersPage'
 
 export const generateMetadata = officeTitle('shell:nav.purchasing.suppliers')
@@ -12,6 +13,7 @@ export const generateMetadata = officeTitle('shell:nav.purchasing.suppliers')
 export default function SuppliersPage() {
   return (
     <Suspense>
+      <BuyingPageTabs on="suppliers" />
       <SuppliersList />
     </Suspense>
   )

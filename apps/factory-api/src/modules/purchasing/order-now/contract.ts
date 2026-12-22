@@ -5,6 +5,7 @@ import { UOMS } from '@nexus/factory-domain/product/units/units'
 import { MAX_LINES, PURCHASE_ORDER_STATUSES } from '@nexus/factory-domain/purchasing/orders'
 import { MAX_ORDER_WORD, ORDER_BACK, ORDER_HOWS } from '@nexus/factory-domain/purchasing/order-now/order-now'
 import { REQUEST_KINDS } from '@nexus/factory-domain/purchasing/requests/requests'
+import { WHO_ACTS } from './who'
 
 /**
  * Buying in one press (the "Order from …" window, its Undo, the tab "Ordered" and the numbers on the tabs of Buying). Prices are costs:
@@ -170,4 +171,10 @@ export const orderedContract = defineContract({
 export const buyingCountsContract = defineContract({
   querystring: input({ siteId: id().optional() }),
   response: { 200: output({ toBuy: z.number().int(), ordered: z.number().int(), bad: z.number().int() }) },
+})
+
+/** Who may do what the reader may not (they are asked with a task). */
+export const whoMayContract = defineContract({
+  querystring: input({ act: z.enum(WHO_ACTS), companyId: id(), siteId: id().optional() }),
+  response: { 200: output({ people: z.array(output({ id: id(), name: z.string() })) }) },
 })
